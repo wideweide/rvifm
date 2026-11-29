@@ -1185,3 +1185,10 @@
 
 - [x] M110-1 目录聚合标识基于现有 git_cache，无递归查询（见 SPEC M110；2026-11-30 完成：child_counts + git_dir_status_span）
 - [x] M110-2 回归测试 + 文档/验收/门禁（见 SPEC M110；2026-11-30 完成：m1101 + 全门禁）
+
+## M111 — md 预览与 frecency 显示/导航复核（2026-11-30，见 SPEC M111 节）
+
+- [ ] M111-1 view 模式 md 预览完整 + G 到末屏（见 SPEC M111）
+- [ ] M111-2 frecency 当前条目得分反显下可读（见 SPEC M111）
+- [ ] M111-3 frecency 预览 j/k、/、n/N 导航可用（见 SPEC M111）
+- [ ] M111-4 文档/验收/门禁（见 SPEC M111）

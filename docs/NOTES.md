@@ -1944,3 +1944,11 @@ rvifm record  → 静默记录访问
 - M110 复用 `parse_status` 已有的首段聚合数据，新增 `child_counts` 与 `git_dir_status_span`，目录条目显示 `M3` 徽标；无递归/无额外 git 调用。
 - 全门禁通过：fmt、clippy -D warnings、build、test（730 单元 + 14 集成，CI 用 --test-threads=1）、cargo deny check、harness 十三条、rvifm --version 1.6.0。
 - 本批不 bump、不 tag、不发布；Release 仍为 v1.6.0。
+
+### 2026-11-30 — M111 蒸馏决策（md 预览 + frecency 复核）
+
+- **来源**：用户新一轮实测（本轮对话），按 §8.2 投递；原文不复制。
+- **编号**：TASKS 最大 M110，取 M111。
+- **证据**：`state.rs:1034` `text_from_str(&text, 100)` 硬编码 100 列，与实际预览区宽度无关；`mod.rs:1103` MD 结果同步 `line_count` 仅在 `generation == preview_generation` 时生效，其它预览请求会抬高 generation 丢弃结果（G 失效嫌疑）；`render.rs:1482` 选中行得分为 `Color::Black`，叠加整行 `REVERSED` 后前景/背景反转易成黑块；`keys.rs:1175` `handle_key` 顶端 `if pane_frecency.is_some() { return frec_pane_key(...) }` 会在 `FrecencyPreviewSearch` 模式下继续吞掉按键，`/` 与 n/N 可能无法真正输入/跳转。
+- **边界**：不恢复 M109 已删的 `:diff`；不引入新依赖；`pick` 仍只读。
+- **执行口径**：本轮仅蒸馏登记，等待用户确认；不 bump / tag / Release。

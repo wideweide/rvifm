@@ -2452,6 +2452,19 @@ append_rules = [
 **OUT_OF_SCOPE**
 - 不做子目录递归遍历、不新增 git 查询、不显示完整差异内容；不恢复 `:diff` overlay。
 
+## M111 — md 预览与 frecency 显示/导航复核（2026-11-30 蒸馏，待确认执行）
+
+**来源**：用户新一轮实测反馈（本轮对话），按 §8.2 投递，不复制原文。
+
+**MUST**
+- `:view` 模式 Markdown 预览「有内容但渲染不完整、G 到不了最后」：修正 MD 样式行生成与实际预览区宽度的匹配（当前 `text_from_str(&text, 100)` 硬编码 100 列），并确保查看器 `line_count`/`total_lines` 与渲染行数一致、`G` 落到末屏；复用 viewer 导航/search 链，不另起一套。
+- frecency 搜索列表当前光标条目的得分显示为「黑色块」：M105-3 的选中行 `Color::Black` + `REVERSED` 叠加导致前景/背景反转后不可读；修正为在反显背景下明确可读的得分前景（或让得分 Span 不参与整行 REVERSED），并补渲染断言。
+- frecency 预览补齐 `:view` 预览的导航能力：`j/k`（列表光标移动/预览滚动语义明确）、`/` 进入预览内搜索、`n/N` 命中跳转须真正可用。核查 `handle_key` 顶端 `pane_frecency.is_some()` 提前路由是否吞掉 `FrecencyPreviewSearch` 输入态的按键。
+- 文档/验收/门禁（仅提交代码，是否发布另行授权）。
+
+**OUT_OF_SCOPE**
+- 不恢复已删除的 `:diff`（M109）；不引入新依赖；Markdown 仍用 `pulldown-cmark-mdcat` 库模式；`pick` 仍只读。
+
 ## 6. 待定事项
 
 6.1 为已定稿项，作为执行依据，不再需要每轮决策；6.2 为仍未拍板项，执行到对应任务时必须先决策并写入 `NOTES.md`。
