@@ -1922,3 +1922,9 @@ rvifm record  → 静默记录访问
 - **证据**：`render_view_path`（app/preview.rs:48）的 `quick = !tab.preview_focus && tab.pane_frecency.is_none_or(|p| !p.preview_focus)` 对 `:view` 与 frecency 一视同仁——`:view` 进入时 `preview_focus=false`，图片被判为 quick 只显示元数据；应改为仅 frecency 场景使用 quick，`:view` 直接渲染。
 - **边界**：不动 ImageEngine/协议探测/缓存，不动 PDF/文本/OFFICE 路径；`pick` 仍只读。
 - **执行口径**：本轮仅蒸馏登记，等待用户确认；不 bump / tag / Release。
+
+### 2026-11-29 — M108 批处理收尾
+
+- 2/2 完成；新增 m1081 回归测试，区分 `:view` 直出图与 frecency 元数据优先。
+- 全门禁通过：fmt、clippy -D warnings、build、test（736 单元 + 14 集成，CI 用 --test-threads=1）、cargo deny check、harness 十三条、rvifm --version 1.6.0。
+- 本批不 bump、不 tag、不发布；Release 仍为 v1.6.0。

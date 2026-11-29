@@ -5,6 +5,10 @@
 
 ## [Unreleased]
 
+### M108 图片预览场景分流（仅提交代码，未授权 bump / tag / Release）
+
+- `:view` 图片直接进入全量渲染（不再显示「仅元数据」快速态）；frecency 未聚焦预览仍先显示元数据，进入预览区后再加载图像，保留快速导航性能。
+
 ### M107 Markdown 预览与 frecency 体验复核（仅提交代码，未授权 bump / tag / Release）
 
 - MD 渲染完成时同步查看器行数（G 到末屏）；frecency 预览也发起异步 md 渲染，消除常驻「渲染中」。

@@ -47,6 +47,9 @@ pub(crate) fn render_view_path(
     let tab = state.active_tab();
     // M49-9/10：快速切换时只做轻量预览；预览获焦（Tab 进入）后才全量加载。
     let quick = !tab.preview_focus && tab.pane_frecency.as_ref().is_none_or(|p| !p.preview_focus);
+    // M108：图片快判定与 `:view` 解耦——`:view` 目的就是看图，直接进入全量
+    // 渲染；只有 frecency 预览未聚焦时才先显示元数据（找文件的快速导航）。
+    let image_quick = tab.pane_frecency.as_ref().is_some_and(|p| !p.preview_focus);
     // M81：标题栏与目录栏同源；下方完整方框边框用 :diff 弹窗同一套焦点样式。
     let focused = !quick;
     let title_style = if focused {
@@ -76,7 +79,7 @@ pub(crate) fn render_view_path(
         crate::preview::preview_kind(&path),
         crate::preview::PreviewKind::Image
     ) {
-        if quick {
+        if image_quick {
             let inner = area;
             let size = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
             frame.render_widget(

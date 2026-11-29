@@ -1172,5 +1172,5 @@
 
 ## M108 — 图片预览场景分流（2026-11-29，见 SPEC M108 节）
 
-- [ ] M108-1 `:view` 图片直接渲染 + frecency 保持元数据优先（见 SPEC M108）
-- [ ] M108-2 文档/验收/门禁（见 SPEC M108）
+- [x] M108-1 `:view` 图片直接渲染 + frecency 保持元数据优先（见 SPEC M108；2026-11-29 完成：image_quick 仅 frecency + m1081）
+- [x] M108-2 文档/验收/门禁（见 SPEC M108；2026-11-29 完成：GUIDE/CHANGELOG + 全门禁）

@@ -17317,3 +17317,71 @@ fn m1071_viewer_goto_bottom_uses_synced_md_line_count() {
     tab.viewer_goto(false, 10);
     assert_eq!(tab.viewer.as_ref().unwrap().scroll, 40, "G 应到末屏");
 }
+
+#[test]
+fn m1081_view_image_renders_directly_frecency_keeps_metadata_quick() {
+    let tmp = TempDir::new().unwrap();
+    let img = tmp.path().join("pic.png");
+    fs::write(&img, b"not-a-real-png").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let area = ratatui::layout::Rect::new(0, 0, 60, 16);
+    let text_of = |terminal: &ratatui::Terminal<ratatui::backend::TestBackend>| -> String {
+        let buf = terminal.backend().buffer().clone();
+        (0..16u16)
+            .flat_map(|y| {
+                (0..60u16)
+                    .map(|x| buf[(x, y)].symbol().to_owned())
+                    .collect::<Vec<_>>()
+            })
+            .collect()
+    };
+
+    // :view 场景（无 frecency 面板）：不得出现「仅元数据」快速提示。
+    state.active_tab_mut().view_mode = true;
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(60, 16)).unwrap();
+    terminal
+        .draw(|f| crate::app::preview::render_view_path(f, &state, &img, area, None))
+        .unwrap();
+    let view_text: String = text_of(&terminal)
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect();
+    assert!(
+        !view_text.contains("大小:14字节"),
+        ":view 图片应直接渲染（不显元数据）: {view_text}"
+    );
+
+    // frecency 场景（预览未聚焦）：仍显示元数据快速提示。
+    state.active_tab_mut().view_mode = false;
+    state.active_tab_mut().pane_frecency = Some(crate::tab::FrecencyPane {
+        entries: Vec::new(),
+        query: String::new(),
+        cursor: 0,
+        normal: true,
+        g_pending: false,
+        preview_open: true,
+        preview_focus: false,
+        preview_scroll: 0,
+        preview_query: None,
+        preview_match: 0,
+        d_pending: false,
+        y_pending: false,
+        last_deleted: None,
+        r_pending: false,
+        last_keyword: None,
+        visual: None,
+        last_deleted_many: Vec::new(),
+        pending_confirm: None,
+    });
+    terminal
+        .draw(|f| crate::app::preview::render_view_path(f, &state, &img, area, None))
+        .unwrap();
+    let frec_text: String = text_of(&terminal)
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect();
+    assert!(
+        frec_text.contains("大小:14字节"),
+        "frecency 图片未聚焦应先显元数据: {frec_text}"
+    );
+}
