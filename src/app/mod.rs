@@ -195,18 +195,10 @@ pub(crate) enum InputMode {
     Normal,
     /// M55-2：`O` 实时递归查找（输入实时过滤，j/k 为输入字符，↑↓ 移动）。
     LiveFind,
-    /// M69：git diff 只读 overlay（数据存于 AppState.git_diff）。
-    GitDiff,
     /// M93-1：`:du` 后台扫描结果视图。
     DuView { cursor: usize },
     /// M93-2：`:dup` 查重结果视图。
     DupView { cursor: usize },
-    /// M69：diff 补丁内搜索输入。
-    GitDiffSearch { input: String },
-    /// M70：git 写操作确认。
-    GitDiffConfirm { op: crate::state::GitOp },
-    /// M70：git commit 信息输入。
-    GitCommitInput { input: String },
     /// M56-8：100% 模块重入时的重置确认（from_list 决定取消后回列表还是 Normal）。
     TutorResetConfirm { module_id: String, from_list: bool },
     /// 命令行模式：正在输入 `:` 后的内容。M24-6 增历史浏览游标（模式局部）
@@ -358,8 +350,6 @@ fn ime_editable_mode(mode: &InputMode) -> bool {
     matches!(
         mode,
         InputMode::LiveFind
-            | InputMode::GitDiffSearch { .. }
-            | InputMode::GitCommitInput { .. }
             | InputMode::Command { .. }
             | InputMode::Search { .. }
             | InputMode::Filter { .. }
@@ -409,8 +399,6 @@ pub(crate) enum ExecOutcome {
     Quit,
     /// 打开帮助覆盖层（`:help`，M5-3；完整帮助页在 M6-2）。
     EnterHelp,
-    /// M69：打开 git diff 只读 overlay。
-    EnterGitDiff,
     /// M93-2：打开查重结果视图。
     EnterDupView,
     /// M93-5：后台归档解压作业（测试态仍同步执行，故仅生产构造）。
@@ -547,69 +535,6 @@ fn enter_tutor_sandbox(state: &mut AppState) {
         tab.right = pane;
     }
     tab.focus = crate::tab::Focus::Left;
-}
-
-/// M70：执行 git 写操作并刷新 diff overlay（失败不改本地视图）。
-fn run_git_op(state: &mut AppState, op: &crate::state::GitOp, msg: &mut Option<String>) {
-    let Some(diff) = state.git_diff.as_ref() else {
-        return;
-    };
-    let root = diff.root.clone();
-    let result = match op {
-        crate::state::GitOp::StageAll => crate::git::stage_all(&root),
-        crate::state::GitOp::Amend => crate::git::amend_last(&root),
-        crate::state::GitOp::DiscardFile(path) => crate::git::discard_file(&root, path),
-        crate::state::GitOp::Commit(text) => crate::git::commit(&root, text),
-        crate::state::GitOp::Pull => crate::git::pull(&root),
-        crate::state::GitOp::Push => crate::git::push(&root),
-        crate::state::GitOp::DiscardHunk(path, index, _) => {
-            let Some(data) = diff.data.get(path) else {
-                *msg = Some("差异数据未就绪".to_owned());
-                return;
-            };
-            let original = std::fs::read(root.join(path)).ok();
-            let dirty_warning = std::process::Command::new("git")
-                .args(["status", "--porcelain"])
-                .current_dir(&root)
-                .output()
-                .ok()
-                .filter(|o| !o.stdout.is_empty())
-                .map(|_| "⚠ 工作区有未提交修改，反向 apply 可能受影响；请先保存现场\n")
-                .unwrap_or_default();
-            let _ = dirty_warning;
-            match crate::git::discard_hunk(&root, path, &data.hunks, *index) {
-                Ok(out) => {
-                    if let Some(bytes) = original {
-                        state.git_undo = Some((root.join(path), bytes));
-                    }
-                    Ok(out)
-                }
-                Err(e) => Err(e),
-            }
-        }
-    };
-    // M79-1：git 写操作后旧状态列标记必须立即失效（无论成功与否）。
-    crate::git::clear_git_cache(state);
-    match result {
-        Ok(out) => {
-            *msg = Some(format!(
-                "git: {}",
-                if out.is_empty() {
-                    "完成".to_owned()
-                } else {
-                    out
-                }
-            ));
-            if let Ok(fresh) = crate::state::GitDiffSession::open(root) {
-                state.git_diff = Some(fresh);
-            }
-        }
-        Err(e) => {
-            let err = crate::state::AppError::from_git(&e);
-            let _ = err.kind; // 状态栏按 hint 给出可操作提示（M94-5）
-            *msg = Some(err.render());
-        }
-    }
 }
 
 /// M56-8：模块是否已全部掌握（按稳定 item id 判定，进度按模块 id 查）。
@@ -1205,19 +1130,6 @@ fn run_with_initial_mode(
         state.drain_preview_results();
         // M85：收割后台 resize+encode 结果（ThreadProtocol 更新）。
         state.drain_image_resizes();
-        // M69-2：收割后台 diff 结果，按需为当前文件投递只读 diff 任务。
-        if let Some(diff) = state.git_diff.as_mut() {
-            diff.drain();
-            // M72-2：打开 :diff 即加载当前光标文件的补丁（右栏无需先 Tab）。
-            let target = diff.selected_path().map(str::to_owned);
-            let staged = diff
-                .files
-                .get(diff.cursor)
-                .is_some_and(|(_, x, y)| *x != ' ' && *y == ' ');
-            if let Some(path) = target {
-                diff.request(&path, staged, state.config.git.diff_context);
-            }
-        }
         // M55-2：抽干实时递归扫描结果（每帧限量，避免大量条目阻塞绘制）。
         if let Some(lf) = state.live_find.as_mut() {
             lf.drain(256);
@@ -1924,21 +1836,6 @@ fn run_with_initial_mode(
                                 }
                                 Ok(ExecOutcome::EnterQueue { cursor }) => {
                                     mode = InputMode::Queue { cursor };
-                                }
-                                Ok(ExecOutcome::EnterGitDiff) => {
-                                    // M69：只在本地 git 仓库打开；失败给可读提示并保持原状态。
-                                    let base = state.active_tab().focus_base().to_path_buf();
-                                    match crate::git::require_repo_root(&base)
-                                        .and_then(crate::state::GitDiffSession::open)
-                                    {
-                                        Ok(session) => {
-                                            state.git_diff = Some(session);
-                                            mode = InputMode::GitDiff;
-                                        }
-                                        Err(e) => {
-                                            msg = Some(format!("diff: {e}"));
-                                        }
-                                    }
                                 }
                                 Ok(ExecOutcome::EnterTutorList) => {
                                     // M42-1：:tutor 无参 → 模块列表覆盖层。
@@ -2783,287 +2680,6 @@ fn run_with_initial_mode(
                                     *cursor = (*cursor).min(len.saturating_sub(1));
                                 }
                             }
-                        }
-                    }
-                }
-                InputMode::GitDiff => {
-                    // M69：只读 diff overlay 的局部键位（不触发 Normal 全局绑定）。
-                    if key.kind != KeyEventKind::Press {
-                        continue;
-                    }
-                    let n = input.count.take().unwrap_or(1).max(1);
-                    let mut exit = false;
-                    let mut undo = false;
-                    let mut pending_op: Option<crate::state::GitOp> = None;
-                    if let Some(diff) = state.git_diff.as_mut() {
-                        // M106-3：全屏双栏对照时文件列表让位，所有导航键作用于补丁；
-                        // 行数/hunk 起点用最近一帧缓存，避免每次按键重算整份 diff。
-                        let patch_only = diff.side_by_side && diff.fullscreen;
-                        let files_visible = !patch_only;
-                        match key.code {
-                            KeyCode::Esc | KeyCode::Char('q') => {
-                                if diff.exit_step() {
-                                    exit = true;
-                                } else {
-                                    msg = Some(
-                                        "已退出双栏对照（再按 Esc/q 退出 git 模块）".to_owned(),
-                                    );
-                                }
-                            }
-                            KeyCode::Tab => {
-                                diff.focus = match diff.focus {
-                                    crate::state::DiffFocus::Files => {
-                                        crate::state::DiffFocus::Patch
-                                    }
-                                    crate::state::DiffFocus::Patch => {
-                                        crate::state::DiffFocus::Files
-                                    }
-                                };
-                            }
-                            KeyCode::Char('j') | KeyCode::Down
-                                if files_visible
-                                    && diff.focus == crate::state::DiffFocus::Files =>
-                            {
-                                diff.cursor =
-                                    (diff.cursor + n).min(diff.files.len().saturating_sub(1));
-                            }
-                            KeyCode::Char('k') | KeyCode::Up
-                                if files_visible
-                                    && diff.focus == crate::state::DiffFocus::Files =>
-                            {
-                                diff.cursor = diff.cursor.saturating_sub(n);
-                            }
-                            KeyCode::Char('g') | KeyCode::Char('G')
-                                if files_visible
-                                    && diff.focus == crate::state::DiffFocus::Files =>
-                            {
-                                diff.cursor = if key.code == KeyCode::Char('g') {
-                                    0
-                                } else {
-                                    diff.files.len().saturating_sub(1)
-                                };
-                            }
-                            KeyCode::Char('j') | KeyCode::Down => {
-                                let last = diff.row_count.get().saturating_sub(1);
-                                diff.patch_scroll = (diff.patch_scroll + n).min(last);
-                            }
-                            KeyCode::Char('k') | KeyCode::Up => {
-                                diff.patch_scroll = diff.patch_scroll.saturating_sub(n);
-                            }
-                            KeyCode::Char('g') | KeyCode::Char('G') => {
-                                diff.patch_scroll = if key.code == KeyCode::Char('g') {
-                                    0
-                                } else {
-                                    diff.row_count.get().saturating_sub(1)
-                                };
-                            }
-                            KeyCode::Char('J') => {
-                                let starts = diff.hunk_starts.borrow().clone();
-                                if !starts.is_empty() {
-                                    diff.hunk = (diff.hunk + 1).min(starts.len() - 1);
-                                    diff.patch_scroll = starts[diff.hunk];
-                                }
-                            }
-                            KeyCode::Char('K') => {
-                                diff.hunk = diff.hunk.saturating_sub(1);
-                                let starts = diff.hunk_starts.borrow().clone();
-                                if let Some(row) = starts.get(diff.hunk) {
-                                    diff.patch_scroll = *row;
-                                }
-                            }
-                            KeyCode::Char('h') | KeyCode::Left => {
-                                diff.hscroll = diff.hscroll.saturating_sub(2);
-                            }
-                            KeyCode::Char('l') | KeyCode::Right => {
-                                diff.hscroll = diff.hscroll.saturating_add(2);
-                            }
-                            // M82：`|` 切换全屏左右对照（与 ziggity 一致）。
-                            KeyCode::Char('|') => {
-                                diff.side_by_side = !diff.side_by_side;
-                                diff.fullscreen = diff.side_by_side;
-                            }
-                            KeyCode::Char('=') if diff.side_by_side => diff.full = !diff.full,
-                            KeyCode::Char('w') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-                                diff.wrap = !diff.wrap;
-                            }
-                            KeyCode::Char('/') => {
-                                mode = InputMode::GitDiffSearch {
-                                    input: String::new(),
-                                };
-                            }
-                            KeyCode::Char('n') | KeyCode::Char('N') => {
-                                if let Some(q) = diff.query.clone() {
-                                    let (rows, _) = diff.rows(diff.render_width.get());
-                                    let lower = q.to_lowercase();
-                                    let hits: Vec<usize> = rows
-                                        .iter()
-                                        .enumerate()
-                                        .filter(|(_, r)| r.to_lowercase().contains(&lower))
-                                        .map(|(i, _)| i)
-                                        .collect();
-                                    if !hits.is_empty() {
-                                        let cur = hits
-                                            .iter()
-                                            .position(|p| *p == diff.patch_scroll)
-                                            .unwrap_or(0);
-                                        let next = if key.code == KeyCode::Char('n') {
-                                            (cur + 1) % hits.len()
-                                        } else {
-                                            cur.checked_sub(1).unwrap_or(hits.len() - 1)
-                                        };
-                                        diff.patch_scroll = hits[next];
-                                    }
-                                }
-                            }
-                            // M71：块级丢弃（先预览确认，丢弃后 u 可撤销）。
-                            KeyCode::Char('D') if diff.focus == crate::state::DiffFocus::Patch => {
-                                if !state.config.git.hunk_discard {
-                                    msg = Some(
-                                        "hunk 丢弃为实验性功能，默认关闭（[git] hunk_discard=true 开启）"
-                                            .to_owned(),
-                                    );
-                                } else if let Some(data) = diff.selected() {
-                                    let path = data.path.clone();
-                                    let preview =
-                                        crate::gitdiff::hunk_preview(&data.hunks, diff.hunk);
-                                    mode = InputMode::GitDiffConfirm {
-                                        op: crate::state::GitOp::DiscardHunk(
-                                            path, diff.hunk, preview,
-                                        ),
-                                    };
-                                }
-                            }
-                            KeyCode::Char('u') => undo = true,
-                            // M70：lazygit 兼容写键（仅 diff overlay 内生效）。
-                            KeyCode::Char('a') => {
-                                mode = InputMode::GitDiffConfirm {
-                                    op: crate::state::GitOp::StageAll,
-                                };
-                            }
-                            KeyCode::Char('A') => {
-                                let op = crate::state::GitOp::Amend;
-                                if state.config.git.confirm_destructive {
-                                    mode = InputMode::GitDiffConfirm { op };
-                                } else {
-                                    pending_op = Some(op);
-                                }
-                            }
-                            KeyCode::Char('d')
-                                if files_visible
-                                    && diff.focus == crate::state::DiffFocus::Files =>
-                            {
-                                if let Some(path) = diff.selected_path().map(str::to_owned) {
-                                    let op = crate::state::GitOp::DiscardFile(path);
-                                    if state.config.git.confirm_destructive {
-                                        mode = InputMode::GitDiffConfirm { op };
-                                    } else {
-                                        pending_op = Some(op);
-                                    }
-                                }
-                            }
-                            KeyCode::Char('c') => {
-                                mode = InputMode::GitCommitInput {
-                                    input: String::new(),
-                                };
-                            }
-                            KeyCode::Char('p') => {
-                                mode = InputMode::GitDiffConfirm {
-                                    op: crate::state::GitOp::Pull,
-                                };
-                            }
-                            KeyCode::Char('P') => {
-                                mode = InputMode::GitDiffConfirm {
-                                    op: crate::state::GitOp::Push,
-                                };
-                            }
-                            _ => {}
-                        }
-                    }
-                    if undo {
-                        if let Some((path, bytes)) = state.git_undo.take() {
-                            match std::fs::write(&path, bytes) {
-                                Ok(()) => {
-                                    msg = Some(format!("已撤销丢弃：{}", path.display()));
-                                    if let Some(diff) = state.git_diff.as_mut() {
-                                        diff.data.clear();
-                                        diff.pending.clear();
-                                        diff.generation = diff.generation.wrapping_add(1);
-                                    }
-                                }
-                                Err(e) => msg = Some(format!("撤销失败: {e}")),
-                            }
-                        } else {
-                            msg = Some("没有可撤销的 hunk 丢弃".to_owned());
-                        }
-                    }
-                    if let Some(op) = pending_op {
-                        run_git_op(&mut state, &op, &mut msg);
-                    }
-                    if exit {
-                        state.git_diff = None;
-                        mode = InputMode::Normal;
-                    }
-                }
-                InputMode::GitDiffSearch {
-                    input: search_input,
-                } => {
-                    if key.kind == KeyEventKind::Press {
-                        match command_input(search_input, key) {
-                            CmdInput::Submit => {
-                                let q = search_input.trim().to_owned();
-                                if let Some(diff) = state.git_diff.as_mut() {
-                                    diff.query = (!q.is_empty()).then_some(q.clone());
-                                    diff.patch_scroll = if q.is_empty() {
-                                        0
-                                    } else {
-                                        let (rows, _) = diff.rows(diff.render_width.get());
-                                        let lower = q.to_lowercase();
-                                        rows.iter()
-                                            .position(|r| r.to_lowercase().contains(&lower))
-                                            .unwrap_or(0)
-                                    };
-                                }
-                                mode = InputMode::GitDiff;
-                            }
-                            CmdInput::Cancel => mode = InputMode::GitDiff,
-                            CmdInput::Continue => {
-                                if let Some(diff) = state.git_diff.as_mut() {
-                                    diff.query =
-                                        (!search_input.is_empty()).then(|| search_input.clone());
-                                }
-                            }
-                        }
-                    }
-                }
-                InputMode::GitCommitInput {
-                    input: commit_input,
-                } => {
-                    if key.kind == KeyEventKind::Press {
-                        match command_input(commit_input, key) {
-                            CmdInput::Submit => {
-                                let text = commit_input.trim().to_owned();
-                                if !text.is_empty() {
-                                    mode = InputMode::GitDiffConfirm {
-                                        op: crate::state::GitOp::Commit(text),
-                                    };
-                                } else {
-                                    mode = InputMode::GitDiff;
-                                }
-                            }
-                            CmdInput::Cancel => mode = InputMode::GitDiff,
-                            CmdInput::Continue => {}
-                        }
-                    }
-                }
-                InputMode::GitDiffConfirm { op } => {
-                    if key.kind == KeyEventKind::Press {
-                        match key.code {
-                            KeyCode::Char('y') | KeyCode::Enter => {
-                                let operation = op.clone();
-                                run_git_op(&mut state, &operation, &mut msg);
-                                mode = InputMode::GitDiff;
-                            }
-                            _ => mode = InputMode::GitDiff,
                         }
                     }
                 }

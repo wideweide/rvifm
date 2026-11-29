@@ -5,6 +5,11 @@
 
 ## [Unreleased]
 
+### M109 移除内建 :diff（仅提交代码，未授权 bump / tag / Release）
+
+- 全删 diff overlay（`gitdiff.rs`、渲染/键位/会话/`GitOp` 写键、`similar` 依赖）；保留 git 状态列、分支摘要与 `:log`/`:blame`/`:stash`/`:branch`/`gi` 只读基础。
+- 专业 git 操作继续由 `gi`/`:gi` 外部工具承载；历史 M69/M70/M71/M82/M106 标记为「已被 M109 取代」。
+
 ### M108 图片预览场景分流（仅提交代码，未授权 bump / tag / Release）
 
 - `:view` 图片直接进入全量渲染（不再显示「仅元数据」快速态）；frecency 未聚焦预览仍先显示元数据，进入预览区后再加载图像，保留快速导航性能。

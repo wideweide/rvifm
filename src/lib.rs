@@ -10,7 +10,6 @@ pub mod archive;
 pub mod config;
 pub mod frecency;
 pub mod git;
-pub mod gitdiff;
 pub mod highlight;
 pub mod hooks;
 pub mod icons;

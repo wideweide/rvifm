@@ -96,7 +96,6 @@ O          实时递归查找：后台流式扫描当前目录全部子文件，
 dd / u     删除/恢复 frecency 记录（非文件）
 yf/yn/yc   复制光标结果的路径/名称/内容（不跳转）
 gi         查找光标目录/文件所在 git 仓库并启动交互 git TUI
-:diff      只读 git 差异 overlay：左栏变更文件、右栏补丁（异步计算，不写仓库）
 '{字符}    marks 跳转（先 m{字符} 标记；多字符 keyword 搜索高优先级匹配）
 ```
 
@@ -389,7 +388,6 @@ engine。从其它窗口切回 rvifm（终端 FocusGained）或在 Normal 模式
 | `:remote` | SFTP |
 | `:jobs` `:trash` `:file` `:history` | 任务 / 暂存区 / 详情 / 历史 |
 | `:!` `s` `gi` | 外部命令 / shell / git TUI |
-| `:diff` | 内建差异：只读浏览 j/k 行、J/K hunk、`|` 对照、`=` 完整文件、`^w` 换行；写键 a/A/d/c/p/P（lazygit 语义，带确认）、D 块级丢弃（实验性，u 撤销） |
 | `:q` `:help` | 退出 / 帮助 |
 
 ---
@@ -417,10 +415,9 @@ engine。从其它窗口切回 rvifm（终端 FocusGained）或在 Normal 模式
 - 命令行诊断：`rvifm doctor` 输出版本、配置路径、主题与远端依赖快照，不修改文件。
 - 上述命令均已进入 `:命令` 补全与 `:help`，向导相应模块可练习。
 
-## M106 git diff 体验
+## M106 git diff 体验（已于 M109 移除）
 
-- `:diff` 文件列表标题含项目名与分支；`/` 搜索命中黄底高亮，`n`/`N` 在补丁/双栏/完整文件视图均可跳转。
-- `|` 进双栏对照后 `Esc`/`q` 只返回普通 diff（再按一次才退出 git 模块）；`=` 切换完整文件且保留差异高亮。
+内建 `:diff` overlay 已在 M109 全删；专业 git 操作使用 `gi`/`:gi` 外部工具。
 
 ## M107 frecency 体验细化
 

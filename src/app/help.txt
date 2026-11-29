@@ -133,10 +133,6 @@ rvifm 帮助（vim 风格文件管理器）
                   内容判定，单文件 64MB 上限、超限按不同计；只读）
   dp / do         对比结果视图同步：dp 取回另一侧条目到当前侧（仅 >）；
                   do 删除当前侧多出条目（仅 <，暂存可恢复）；u 可逆
-   :diff           只读 git 差异：左栏变更文件、右栏补丁；j/k 逐行 J/K 跳 hunk，
-                   / 搜索 n/N；| 左右对照、= 完整文件、^w 换行；Tab 切栏 Esc/q 退出
-                   a 暂存/取消暂存、A 修补提交、d 放弃文件、c 提交、p 拉取、P 推送（均确认）
-                   D 放弃当前 hunk（实验性，预览确认后可 u 撤销）
   :view           同 w
   Ctrl-G          文件详情对话框
   :jobs           后台作业列表（j/k 选择、x 取消、p 暂停/恢复、Enter 详情、Esc 关闭）
@@ -287,8 +283,7 @@ M53 标签栏对齐与预览提升：
   文本按视口渲染+始终高亮（M83）；行缓存按 (path,mtime,size) 失效；快速 j/k 150ms 防抖。
   图片协议查询用 `[preview] image_protocol_query`（false 直接 halfblocks）或 RVIFM_IMAGE_PROTOCOL_QUERY=0 关闭；`.deb` 用 dpkg-deb -c 列成员。
 
-M82–M85（git diff 体验 / 文本预览 / 归档打开 / 图片流水线）：
-  `:diff` 补丁语法高亮，`|` 全屏左右对照（词级差异高亮），`=` 完整文件，`J/K` 跳 hunk；
+M82–M85（git diff 体验 / 文本预览 / 归档打开 / 图片流水线；`:diff` 已于 M109 移除）：
   文本预览始终高亮、`/` 黄底叠加、缺失文件首行「文件不存在」；
   归档文本成员 `l`/Enter 优先新窗口打开；图片 resize+encode 后台化（ThreadProtocol）。
 

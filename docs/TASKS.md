@@ -888,20 +888,20 @@
 - [x] M68-3 功能/快捷键/手册/tutor 一致性扫描（见 SPEC M68-3）；2026-11-27 完成：README/GUIDE/help 同步；Windows 路径分隔符断言、macOS 长路径过滤标记渲染漂移修复，m683 通过
 - [x] M68-4 文档/验收/门禁 + CI（见 SPEC M68-4）；本地 652 单测 + 14 集成 + 九条 harness 绿；CI 由推送后新 run 验证，不声称绿
 
-## M69 — :diff 只读浏览（Git P1，2026-11-27 蒸馏，见 SPEC M69 节）
+## M69（已被 M109 取代） — :diff 只读浏览（Git P1，2026-11-27 蒸馏，见 SPEC M69 节）
 
 - [x] M69-1 gitdiff 补丁解析与渲染纯函数（见 SPEC M69-1）；2026-11-27 完成：gitdiff.rs 解析 hunks + 统一/左右对照渲染，单测通过
 - [x] M69-2 :diff overlay + 文件列表 + 异步 worker（见 SPEC M69-2）；2026-11-27 完成：GitDiffSession + git CLI 只读命令 + generation 收割，m692 真实仓库端到端通过
 - [x] M69-3 右栏导航/搜索/对照/换行快捷键（见 SPEC M69-3）；2026-11-27 完成：j/k、J/K、gg/G、/ n/N、h/l、|、=、^w、Tab、Esc/q 局部键位
 - [x] M69-4 文档/验收/门禁（见 SPEC M69-4）；2026-11-27 完成：GUIDE/help/CHANGELOG/NOTES/STATE/PLAN 同步 + 全门禁
 
-## M70 — Git 文件级写操作（Git P2，2026-11-27 蒸馏，见 SPEC M70 节）
+## M70（已被 M109 取代） — Git 文件级写操作（Git P2，2026-11-27 蒸馏，见 SPEC M70 节）
 
 - [x] M70-1 a/A/d/c/p/P 写操作 + 确认 + 结果回显（见 SPEC M70）；2026-11-27 完成：git CLI 写函数 + GitDiffConfirm/GitCommitInput + 成功后刷新 session，m701 通过
 - [x] M70-2 `[git] confirm_destructive` 配置（见 SPEC M70）；2026-11-27 完成：默认 true，m702 通过
 - [x] M70-3 文档/验收/门禁（见 SPEC M70）；2026-11-27 完成：GUIDE/help/CHANGELOG/STATE/PLAN 同步 + 全门禁
 
-## M71 — 块级 hunk 丢弃（Git P3，2026-11-27 蒸馏，见 SPEC M71 节）
+## M71（已被 M109 取代） — 块级 hunk 丢弃（Git P3，2026-11-27 蒸馏，见 SPEC M71 节）
 
 - [x] M71-1 D 丢弃当前 hunk + 预览确认 + u 撤销（见 SPEC M71）；2026-11-27 完成：反向 `git apply -R` 单 hunk + 原文备份恢复，m711 通过；修复补丁解析器多 hunk 覆盖 bug
 - [x] M71-2 文档/验收/门禁（见 SPEC M71）；2026-11-27 完成：GUIDE/help/CHANGELOG/STATE/PLAN/NOTES 同步 + 全门禁
@@ -969,7 +969,7 @@
 - [x] M81-3 预览标题栏下方完整方框 + :diff 同源边框（见 SPEC M81）
 - [x] M81-4 文档/验收/门禁（见 SPEC M81）
 
-## M82 — git diff 体验（2026-11-27，见 SPEC M82 节）
+## M82（已被 M109 取代） — git diff 体验（2026-11-27，见 SPEC M82 节）
 
 - [x] M82-1 补丁语法高亮（见 SPEC M82）
 - [x] M82-2 全屏对照 + 连续分隔 + 词级差异（见 SPEC M82）
@@ -1152,7 +1152,7 @@
 - [x] M105-7 `r` 移除 bookmark 的删除式确认提示（见 SPEC M105；2026-11-29 完成：状态行优先显示 msg + m1057）
 - [x] M105-8 文档/验收/门禁（见 SPEC M105；2026-11-29 完成：GUIDE/help/CHANGELOG + 全门禁）
 
-## M106 — git diff 体验修复（2026-11-29，见 SPEC M106 节）
+## M106（已被 M109 取代） — git diff 体验修复（2026-11-29，见 SPEC M106 节）
 
 - [x] M106-1 diff 文件列表标题加项目名/分支信息（见 SPEC M106；2026-11-29 完成：git::repo_info + m1061）
 - [x] M106-2 补丁面板 `/` 搜索与 n/N 在三种视图生效（见 SPEC M106；2026-11-29 完成：命中高亮 + render_width 对齐 + m1062）
@@ -1177,9 +1177,9 @@
 
 ## M109 — 移除内建 :diff（2026-11-29，见 SPEC M109 节）
 
-- [ ] M109-1 删除 diff overlay 专属代码与依赖（见 SPEC M109）
-- [ ] M109-2 清理测试/tutor/文档与历史批次标记（见 SPEC M109）
-- [ ] M109-3 文档/验收/门禁（见 SPEC M109）
+- [x] M109-1 删除 diff overlay 专属代码与依赖（见 SPEC M109；2026-11-30 完成：gitdiff.rs/mod/render/state/similar 全清）
+- [x] M109-2 清理测试/tutor/文档与历史批次标记（见 SPEC M109；2026-11-30 完成：tutor 127→126 + 历史批次取代标记）
+- [x] M109-3 文档/验收/门禁（见 SPEC M109；2026-11-30 完成：CHANGELOG + 全门禁）
 
 ## M110 — 目录条目的 git 状态轻量聚合标识（2026-11-29，见 SPEC M110 节）
 
