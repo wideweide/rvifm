@@ -1,11 +1,5 @@
 use super::*;
 
-/// Windows 上 git 默认 `core.autocrlf=true`，checkout/discard 后文件是 CRLF；
-/// 断言文本语义时统一归一化，避免宿主设置改变测试结果（AGENTS §7）。
-fn lf(s: &str) -> String {
-    s.replace("\r\n", "\n")
-}
-
 #[test]
 fn m563_tutor_dialog_geometry_and_progress_bar() {
     // M56-3/M56-4：80% 居中对话框、极小终端全屏降级、带边框进度条。
@@ -17036,5 +17030,26 @@ fn m1081_view_image_renders_directly_frecency_keeps_metadata_quick() {
     assert!(
         frec_text.contains("大小:14字节"),
         "frecency 图片未聚焦应先显元数据: {frec_text}"
+    );
+}
+
+#[test]
+fn m1101_directory_git_aggregate_count_from_existing_status() {
+    let raw = b" M dir/a.txt\0?? dir/b.txt\0 M other.txt\0";
+    let status = crate::git::parse_status("", raw);
+    assert!(status.entries.get("dir").is_some(), "目录条目应有聚合状态");
+    assert_eq!(
+        status.child_counts.get("dir"),
+        Some(&2),
+        "只按首段聚合，无递归查询"
+    );
+    assert_eq!(status.child_counts.get("other.txt"), Some(&1));
+    let span = crate::app::render::git_dir_status_span(crate::git::GitStatus::Modified, 2);
+    assert_eq!(span.content.as_ref(), "M2 ");
+    assert_eq!(
+        crate::app::render::git_dir_status_span(crate::git::GitStatus::Modified, 1)
+            .content
+            .as_ref(),
+        "M  "
     );
 }

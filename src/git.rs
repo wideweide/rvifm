@@ -61,6 +61,9 @@ pub struct GitDirStatus {
     pub diff_summary: Option<String>,
     /// 直接子项名 → 状态（子目录取其内部条目聚合）。
     pub entries: HashMap<String, GitStatus>,
+    /// M110：直接子项名 → 其内部变更条目数（由同一份 porcelain 首段聚合，
+    /// 无递归查询）；目录条目据此显示轻量计数徽标。
+    pub child_counts: HashMap<String, usize>,
 }
 
 /// 逐级向上探测仓库根（`.git` 目录或 worktree 文件）。
@@ -250,6 +253,8 @@ pub fn parse_status(rel_dir: &str, raw: &[u8]) -> GitDirStatus {
         if status.entries.get(&child) == Some(&GitStatus::Conflicted) {
             continue; // 冲突优先保留
         }
+        // M110：同一条 porcelain 记录按首段累加计数（无额外 git 查询）。
+        *status.child_counts.entry(child.clone()).or_insert(0) += 1;
         status.entries.insert(child, child_status);
     }
     status

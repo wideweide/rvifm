@@ -5,6 +5,10 @@
 
 ## [Unreleased]
 
+### M110 目录 git 状态轻量聚合（仅提交代码，未授权 bump / tag / Release）
+
+- 文件列表目录条目显示 `M{count}` 聚合徽标，数据仅来自当前目录 `git status` 首段聚合（无递归 git 查询）。
+
 ### M109 移除内建 :diff（仅提交代码，未授权 bump / tag / Release）
 
 - 全删 diff overlay（`gitdiff.rs`、渲染/键位/会话/`GitOp` 写键、`similar` 依赖）；保留 git 状态列、分支摘要与 `:log`/`:blame`/`:stash`/`:branch`/`gi` 只读基础。

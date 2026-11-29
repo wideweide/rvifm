@@ -710,6 +710,13 @@ pub(crate) fn render_right_pane(
                 spans.push(Span::from(" ".repeat(pad)));
                 // M25-5：git 状态字符列（占位空格保持列对齐）。
                 match git_map.and_then(|m| m.entries.get(&item.name)) {
+                    Some(st) if item.is_dir => spans.push(crate::app::render::git_dir_status_span(
+                        *st,
+                        git_map
+                            .and_then(|m| m.child_counts.get(&item.name))
+                            .copied()
+                            .unwrap_or(1),
+                    )),
                     Some(st) => spans.push(git_status_span(*st)),
                     None => spans.push(Span::from(" ".repeat(GIT_STATUS_WIDTH))),
                 }

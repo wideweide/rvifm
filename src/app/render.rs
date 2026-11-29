@@ -391,6 +391,20 @@ pub(crate) const MIN_ATTRS_INNER_WIDTH: usize = 55;
 /// M25-5：git 状态列宽（状态字符 + 2 空格间隔）。
 pub(crate) const GIT_STATUS_WIDTH: usize = 3;
 
+/// M110：目录条目的 git 聚合标识——基于当前目录已有的 `child_counts`
+/// （`git status` 首段聚合），不发起任何递归/额外 git 查询。`M3` 表示
+/// 该子目录内有 3 个变更条目；≤1 时退化为原单字符标记。
+pub(crate) fn git_dir_status_span(st: crate::git::GitStatus, count: usize) -> Span<'static> {
+    let base = git_status_span(st);
+    if count <= 1 {
+        return base;
+    }
+    let color = base.style.fg.unwrap_or(Color::Reset);
+    let text = format!("{}{}", st.marker(), count.min(99));
+    let pad = GIT_STATUS_WIDTH.saturating_sub(text.chars().count());
+    Span::styled(format!("{text}{}", " ".repeat(pad)), Style::new().fg(color))
+}
+
 /// M25-5：git 状态显示 span（着色；M/D 红、A 绿、R/T 黄、? 青、U 品红）。
 pub(crate) fn git_status_span(st: crate::git::GitStatus) -> Span<'static> {
     let color = match st {
@@ -1942,6 +1956,13 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                     spans.push(Span::from(" ".repeat(pad)));
                     // M25-5：git 状态字符列（占位空格保持列对齐）。
                     match git_map.and_then(|m| m.entries.get(&item.name)) {
+                        Some(st) if item.is_dir => spans.push(git_dir_status_span(
+                            *st,
+                            git_map
+                                .and_then(|m| m.child_counts.get(&item.name))
+                                .copied()
+                                .unwrap_or(1),
+                        )),
                         Some(st) => spans.push(git_status_span(*st)),
                         None => spans.push(Span::from(" ".repeat(GIT_STATUS_WIDTH))),
                     }

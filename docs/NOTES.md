@@ -1937,3 +1937,10 @@ rvifm record  → 静默记录访问
 - **M110 关键事实**：`parse_status`（git.rs:195+）**已经**把 `git status --porcelain` 的子目录变更按首段聚合成直接子项并标 `Modified`；`render.rs:2205` 已对文件与目录一视同仁地取 `git_map.entries.get(&item.name)`。因此 M110 不是新查询，而是把已有聚合数据升级为可见计数徽标（如 M3）——严禁引入递归/每目录 git 子进程。
 - **历史处理**：M69/M70/M71/M82/M106 为已勾选批次，按用户裁决标记为「已被 M109 取代」，不改写历史勾选；NOTES 记理由。
 - **执行口径**：本轮仅蒸馏登记，等待用户确认；不 bump / tag / Release。
+
+### 2026-11-30 — M109/M110 批处理收尾
+
+- M109 全删内建 `:diff`（gitdiff.rs 654 行 + render 158 行 + mod 176 行 + state 类型 + similar 依赖 + 9 个测试 + tutor 条目）；git 状态列、`gi`/`:gi` 与只读 git 基础保留。历史批次 M69/M70/M71/M82/M106 标注「已被 M109 取代」，SPEC 对应 MUST 正文清空，避免旧需求复活（回答用户「为何不直接删历史批次」：保留链条与引用，清空生效要求）。
+- M110 复用 `parse_status` 已有的首段聚合数据，新增 `child_counts` 与 `git_dir_status_span`，目录条目显示 `M3` 徽标；无递归/无额外 git 调用。
+- 全门禁通过：fmt、clippy -D warnings、build、test（730 单元 + 14 集成，CI 用 --test-threads=1）、cargo deny check、harness 十三条、rvifm --version 1.6.0。
+- 本批不 bump、不 tag、不发布；Release 仍为 v1.6.0。
