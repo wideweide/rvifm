@@ -2455,6 +2455,35 @@ append_rules = [
 **OUT_OF_SCOPE**
 - 不引入新依赖；不改变 `pick` 只读与 frecency 评分语义。
 
+## M109 — 移除内建 :diff（2026-11-29 蒸馏，用户拍板 A 全删，待确认执行）
+
+**来源**：用户评估结论——内建 `:diff` 是 lazygit/ziggity 的简化复刻、功能少且不专业，全删以瘦身；专业 git 操作由 `gi`/`:gi` 外部工具承载。按 §8.2 投递。
+
+**MUST**
+- 删除 diff overlay 及其专属代码：`src/gitdiff.rs`（654 行）、`render_git_diff`/`highlight_diff_line`、`InputMode::{GitDiff,GitDiffSearch,GitDiffConfirm,GitCommitInput}`、`GitDiffSession`/`GitOp`/`DiffFocus`、`git_diff`/`git_undo` 状态、`run_git_op` 及 mod.rs 中约 176 行 GitDiff 处理分支。
+- 删除只服务 diff 的 git 写辅助（`stage_all`/`amend_last`/`discard_file`/`commit`/`pull`/`push`/`discard_hunk`/`repo_info`）；**保留**被状态列、`:log`/`:blame`/`:stash`/`:branch`、`gi` 共用的只读 git 基础设施（`run_git`/`query_status`/`parse_status`/`repo_root`/`require_repo_root`/`find_git_tui` 等）。
+- 移除 `similar` 依赖（仅 `gitdiff.rs` 词级差异使用）；核对 `Cargo.lock`。
+- 清理测试（app/tests.rs 约 49 处 diff 断言）、tutor 条目 `git_diff_fullscreen`（严格计数 127→126）、help/GUIDE/README/CHANGELOG 中的 `:diff` 与写键说明。
+- 历史批次 M69/M70/M71/M82/M106 标记为**已被 M109 取代**（保留历史记录，不改写勾选状态）；TASKS/PLAN/ACCEPTANCE 增 M109 行。
+- 文档/验收/门禁（仅提交代码，是否发布另行授权）。
+
+**OUT_OF_SCOPE**
+- 不删除 git 状态列与分支/diff 摘要状态栏（属文件列表能力，继续保留）；不引入新依赖；不改 `gi` 外包边界。
+
+## M110 — 目录条目的 git 状态轻量聚合标识（2026-11-29 蒸馏，待确认执行）
+
+**来源**：用户在拍板全删 diff 的同时提出——在文件夹上标识基于当前目录 git 状态的轻量聚合，不做递归查询。
+
+**MUST**
+- 文件列表目录条目显示 git 聚合标识，数据**只来自当前目录已有的 `GitDirStatus.entries`**（`git status --porcelain` 已在 `parse_status` 中按首段把子目录变更聚合为直接子项），**不得对每个子目录再发起 git 子进程或递归扫描**。
+- 聚合标识至少体现「该目录下有 N 个变更项」（如 `M3` 数字徽标），冲突优先与未跟踪语义与现有文件状态列一致；无变更的目录保持占位对齐。
+- 沿用 `git_column` 开关与 `git_cache` 缓存；窄屏行为与现有属性列一致；不增加新配置段。
+- 补回归测试：构造 `GitDirStatus`（含 `dir/a.txt`、`dir/b.txt` 两条变更）断言目录条目得到计数 2 且无额外 git 调用。
+- 文档/验收/门禁（仅提交代码，是否发布另行授权）。
+
+**OUT_OF_SCOPE**
+- 不做子目录递归遍历、不新增 git 查询、不显示完整差异内容；不恢复 `:diff` overlay。
+
 ## 6. 待定事项
 
 6.1 为已定稿项，作为执行依据，不再需要每轮决策；6.2 为仍未拍板项，执行到对应任务时必须先决策并写入 `NOTES.md`。

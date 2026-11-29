@@ -73,3 +73,10 @@
 - crates.io `rvifm 1.6.0` 已发布（API `max_version=1.6.0`），实现双渠道交付闭环。
 - 自审追加：首次 tag run 46140235498 因 fuzz 25m 超时 + harness 在 tag 误注入 CI 结论而取消；已放宽 fuzz 到 45m、harness 仅 main 运行，重打 tag 后 46145048740 全绿；Release 归档由 `--clobber` 重传，版本不变。
 - 发布前自审修复：deny 许可证精确豁免、harness 入 CI + 阶段上界规则、排序补齐、传输队列 spawn/暂停边角、CI 性能阈值抖动。
+
+## 评估摘要（2026-11-29，用户拍板：全删 :diff + 目录 git 轻量聚合）
+
+- 用户判断内建 `:diff` 与 lazygit/ziggity 同质且更弱，决定方案 A 全删以瘦身；专业 git 操作继续由 `gi`/`:gi` 外部工具承载（符合不做插件边界）。
+- diff 专属足迹约 1000+ 行 + `similar` 依赖；git 状态列与其它 git 命令基础设施保留。
+- 新增目录聚合标识需求：复用 `parse_status` 已有的首段聚合数据，不做递归 git 查询。
+- 结论投递：SPEC M109/M110、TASKS/PLAN/ACCEPTANCE/STATE/NOTES；本轮仅登记，等待确认执行。

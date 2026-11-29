@@ -1928,3 +1928,12 @@ rvifm record  → 静默记录访问
 - 2/2 完成；新增 m1081 回归测试，区分 `:view` 直出图与 frecency 元数据优先。
 - 全门禁通过：fmt、clippy -D warnings、build、test（736 单元 + 14 集成，CI 用 --test-threads=1）、cargo deny check、harness 十三条、rvifm --version 1.6.0。
 - 本批不 bump、不 tag、不发布；Release 仍为 v1.6.0。
+
+### 2026-11-29 — M109/M110 蒸馏决策（用户拍板 A 全删 diff）
+
+- **用户裁决**：内建 `:diff` 是 lazygit/ziggity 的简化复刻，全删瘦身（方案 A）；专业 git 操作由 `gi`/`:gi` 外部工具承载。同时新增「目录条目基于当前目录 git 状态的轻量聚合标识，不做递归查询」。
+- **编号**：TASKS 最大 M108，取 M109（全删）与 M110（目录聚合）。
+- **已核证据**：diff 专属代码 = gitdiff.rs 654 行 + render.rs render_git_diff 158 行 + mod.rs GitDiff 分支 176 行 + state.rs GitDiffSession/GitOp/DiffFocus/git_diff/git_undo + app/tests.rs 约 49 处断言；`similar` 依赖仅 gitdiff.rs 使用（词级差异）；git 写辅助 stage_all/amend_last/discard_file/commit/pull/push/discard_hunk/repo_info 仅 diff 路径调用（测试直调 3 处需清理或保留直测）。`git.rs` 的 run_git/query_status/parse_status/repo_root/require_repo_root/find_git_tui 仍被状态列与 :log/:blame/:stash/:branch/gi 共用，保留。
+- **M110 关键事实**：`parse_status`（git.rs:195+）**已经**把 `git status --porcelain` 的子目录变更按首段聚合成直接子项并标 `Modified`；`render.rs:2205` 已对文件与目录一视同仁地取 `git_map.entries.get(&item.name)`。因此 M110 不是新查询，而是把已有聚合数据升级为可见计数徽标（如 M3）——严禁引入递归/每目录 git 子进程。
+- **历史处理**：M69/M70/M71/M82/M106 为已勾选批次，按用户裁决标记为「已被 M109 取代」，不改写历史勾选；NOTES 记理由。
+- **执行口径**：本轮仅蒸馏登记，等待用户确认；不 bump / tag / Release。
