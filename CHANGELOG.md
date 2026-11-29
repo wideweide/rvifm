@@ -5,6 +5,11 @@
 
 ## [Unreleased]
 
+### M111 md 预览与 frecency 显示/导航复核（仅提交代码，未授权 bump / tag / Release）
+
+- MD 预览按实际宽度换行、行数同步不再被 generation 漂移丢弃并清 pending，G 到末屏。
+- frecency 选中行得分不再黑块；预览 j/k 滚动内容、Ctrl+J/K 切条目、`/` 搜索、n/N 命中跳转与 `:view` 对齐。
+
 ### M110 目录 git 状态轻量聚合（仅提交代码，未授权 bump / tag / Release）
 
 - 文件列表目录条目显示 `M{count}` 聚合徽标，数据仅来自当前目录 `git status` 首段聚合（无递归 git 查询）。

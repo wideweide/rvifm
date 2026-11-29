@@ -1188,7 +1188,7 @@
 
 ## M111 — md 预览与 frecency 显示/导航复核（2026-11-30，见 SPEC M111 节）
 
-- [ ] M111-1 view 模式 md 预览完整 + G 到末屏（见 SPEC M111）
-- [ ] M111-2 frecency 当前条目得分反显下可读（见 SPEC M111）
-- [ ] M111-3 frecency 预览 j/k、/、n/N 导航可用（见 SPEC M111）
-- [ ] M111-4 文档/验收/门禁（见 SPEC M111）
+- [x] M111-1 view 模式 md 预览完整 + G 到末屏（见 SPEC M111；2026-11-30 完成：wrap 自适应 + 行数同步/清 pending）
+- [x] M111-2 frecency 当前条目得分反显下可读（见 SPEC M111；2026-11-30 完成：选中行不设黑前景 + m1112）
+- [x] M111-3 frecency 预览 j/k、/、n/N 导航可用（见 SPEC M111；2026-11-30 完成：j/k 滚预览、Ctrl+J/K 切条目、n/N 命中 + m1113）
+- [x] M111-4 文档/验收/门禁（见 SPEC M111；2026-11-30 完成：CHANGELOG/GUIDE + 全门禁）

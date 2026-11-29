@@ -16661,8 +16661,8 @@ fn m1054_jk_moves_frecency_cursor_while_preview_focused() {
         },
     );
     pane = state.active_tab().pane_frecency.clone().unwrap();
-    assert_eq!(pane.cursor, 1, "j 应移动列表光标");
-    assert_eq!(pane.preview_scroll, 0, "切换条目后预览滚动归零");
+    assert_eq!(pane.preview_scroll, 8, "M111-3：j 应滚动预览内容");
+    assert_eq!(pane.cursor, 0, "j 不应移动列表光标");
     crate::app::keys::frec_pane_key(
         &mut state,
         &mut input,
@@ -16675,8 +16675,8 @@ fn m1054_jk_moves_frecency_cursor_while_preview_focused() {
         },
     );
     pane = state.active_tab().pane_frecency.clone().unwrap();
-    assert_eq!(pane.cursor, 1, "Ctrl+J 不应移动光标");
-    assert_eq!(pane.preview_scroll, 1, "Ctrl+J 应滚动预览");
+    assert_eq!(pane.cursor, 1, "M111-3：Ctrl+J 移动列表光标");
+    assert_eq!(pane.preview_scroll, 0, "切换条目后预览滚动归零");
 }
 
 #[test]
@@ -17051,5 +17051,118 @@ fn m1101_directory_git_aggregate_count_from_existing_status() {
             .content
             .as_ref(),
         "M  "
+    );
+}
+
+#[test]
+fn m1113_frecency_preview_navigation_matches_view() {
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("a.txt"), "alpha\nbeta\ngamma\n").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.active_tab_mut().pane_frecency = Some(crate::tab::FrecencyPane {
+        entries: vec![crate::frecency::ScoredEntry {
+            path: tmp.path().join("a.txt").to_string_lossy().into_owned(),
+            topic: "file".to_owned(),
+            keyword: String::new(),
+            score: 1.0,
+            grade: crate::frecency::Grade::None,
+            last_visit: 0,
+        }],
+        query: String::new(),
+        cursor: 0,
+        normal: true,
+        g_pending: false,
+        preview_open: true,
+        preview_focus: true,
+        preview_scroll: 0,
+        preview_query: Some("beta".to_owned()),
+        preview_match: 0,
+        d_pending: false,
+        y_pending: false,
+        last_deleted: None,
+        r_pending: false,
+        last_keyword: None,
+        visual: None,
+        last_deleted_many: Vec::new(),
+        pending_confirm: None,
+    });
+    let mut input = crate::app::InputState::default();
+    let mut msg = None;
+    // j/k 滚动预览（与 :view 一致），不动列表光标。
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('j'),
+        KeyModifiers::NONE,
+    );
+    let pane = state.active_tab().pane_frecency.as_ref().unwrap();
+    assert_eq!(pane.preview_scroll, 1);
+    assert_eq!(pane.cursor, 0);
+    // n/N 命中跳转到匹配行（"beta" 在第 2 行 → 下标 1）。
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('n'),
+        KeyModifiers::NONE,
+    );
+    let pane = state.active_tab().pane_frecency.as_ref().unwrap();
+    assert_eq!(pane.preview_scroll, 1, "n 应跳到匹配行");
+    // `/` 进入预览搜索态（由 Outcome 返回）。
+    let outcome = press(
+        &mut state,
+        &mut input,
+        KeyCode::Char('/'),
+        KeyModifiers::NONE,
+    );
+    assert!(matches!(outcome, Outcome::EnterFrecencyPreviewSearch));
+}
+
+#[test]
+fn m1112_selected_score_not_black_under_reverse() {
+    use crate::frecency::{Grade, ScoredEntry};
+    let tmp = TempDir::new().unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.active_tab_mut().pane_frecency = Some(crate::tab::FrecencyPane {
+        entries: vec![ScoredEntry {
+            path: tmp.path().join("a.txt").to_string_lossy().into_owned(),
+            topic: "file".to_owned(),
+            keyword: String::new(),
+            score: 42.5,
+            grade: Grade::None,
+            last_visit: 0,
+        }],
+        query: String::new(),
+        cursor: 0,
+        normal: true,
+        g_pending: false,
+        preview_open: false,
+        preview_focus: false,
+        preview_scroll: 0,
+        preview_query: None,
+        preview_match: 0,
+        d_pending: false,
+        y_pending: false,
+        last_deleted: None,
+        r_pending: false,
+        last_keyword: None,
+        visual: None,
+        last_deleted_many: Vec::new(),
+        pending_confirm: None,
+    });
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 12)).unwrap();
+    terminal
+        .draw(|f| crate::app::render::render_frecency_panes(f, &state))
+        .unwrap();
+    let buf = terminal.backend().buffer().clone();
+    let row: String = (0..80u16)
+        .map(|x| buf[(x, 2)].symbol().to_owned())
+        .collect();
+    let cell = row.find("42.5").expect("得分应可见") as u16;
+    assert_ne!(
+        buf[(cell, 2)].fg,
+        Color::Black,
+        "选中行得分不得设黑前景（REVERSED 后会成黑块）"
     );
 }

@@ -275,7 +275,10 @@ pub(crate) fn render_view_path(
                 .take(inner.height.max(1) as usize)
                 .cloned()
                 .collect();
-            frame.render_widget(Paragraph::new(shown), inner);
+            frame.render_widget(
+                Paragraph::new(shown).wrap(ratatui::widgets::Wrap { trim: false }),
+                inner,
+            );
         } else {
             frame.render_widget(Paragraph::new("Markdown 渲染中…"), inner);
         }

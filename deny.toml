@@ -56,6 +56,10 @@ ignore = [
     "RUSTSEC-2024-0436",
     # RUSTSEC-2026-0192（ttf-parser 弃维护）：pdf-inspector 传递依赖
     # （字体度量读取；真 PDF 渲染走 pdf-visual 可选链）。
+    # RUSTSEC-2026-0620（curve25519-dalek AVX-512 后端算术 bug）：russh 传
+    # 递依赖；仅在使用 AVX-512 后端（显式 --cfg 或 target-cpu=native）时受影响，
+    # rvifm 默认构建不启用该后端，暴露面不适用。
+    "RUSTSEC-2026-0620",
     "RUSTSEC-2026-0192",
 ]
 

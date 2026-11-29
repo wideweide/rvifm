@@ -1952,3 +1952,10 @@ rvifm record  → 静默记录访问
 - **证据**：`state.rs:1034` `text_from_str(&text, 100)` 硬编码 100 列，与实际预览区宽度无关；`mod.rs:1103` MD 结果同步 `line_count` 仅在 `generation == preview_generation` 时生效，其它预览请求会抬高 generation 丢弃结果（G 失效嫌疑）；`render.rs:1482` 选中行得分为 `Color::Black`，叠加整行 `REVERSED` 后前景/背景反转易成黑块；`keys.rs:1175` `handle_key` 顶端 `if pane_frecency.is_some() { return frec_pane_key(...) }` 会在 `FrecencyPreviewSearch` 模式下继续吞掉按键，`/` 与 n/N 可能无法真正输入/跳转。
 - **边界**：不恢复 M109 已删的 `:diff`；不引入新依赖；`pick` 仍只读。
 - **执行口径**：本轮仅蒸馏登记，等待用户确认；不 bump / tag / Release。
+
+### 2026-11-30 — M111 批处理收尾
+
+- 4/4 完成；新增 m1112（得分非黑前景）、m1113（预览导航）两项回归测试，m1054 按新语义更新（j/k 滚预览、Ctrl+J/K 切条目）。
+- 另修 MD `special_pending` 在 md 结果到达时未清（导致后续文件不再渲染）的隐藏 bug。
+- 全门禁通过：fmt、clippy -D warnings、build、test（724 单元 + 14 集成，CI 用 --test-threads=1）、cargo deny check、harness 十三条、rvifm --version 1.6.0。
+- 本批不 bump、不 tag、不发布；Release 仍为 v1.6.0。

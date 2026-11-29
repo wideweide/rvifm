@@ -1101,19 +1101,24 @@ fn run_with_initial_mode(
         crate::git::sync_status_trigger(&mut state);
         // M97：收割 Markdown 渲染结果（generation 丢弃过期结果）。
         while let Ok((generation, path, lines)) = state.md_rx.try_recv() {
+            // M111-1：MD 结果无论代次是否匹配都要清 pending——否则 md 路径的
+            // `special_pending` 永不复位，后续文件/重试再也不会发起渲染请求。
+            if state.special_pending.as_deref() == Some(path.as_path()) {
+                state.special_pending = None;
+            }
+            // M111-1：行数同步不依赖 generation——其它预览请求抬高 generation
+            // 时，只要路径仍是当前查看目标，就应同步真实渲染行数，否则 G 到不了末尾。
+            let count = lines.len();
+            if let Some(v) = state
+                .active_tab_mut()
+                .viewer
+                .as_mut()
+                .filter(|v| v.path.as_deref() == Some(path.as_path()))
+            {
+                v.line_count = count;
+                v.total_lines = count;
+            }
             if generation == state.preview_generation {
-                // M107-1：MD 样式行可能与原始文本行数不同（换行/块渲染），
-                // 同步查看器行数，保证 G/j-k 滚动覆盖完整渲染结果。
-                let count = lines.len();
-                if let Some(v) = state
-                    .active_tab_mut()
-                    .viewer
-                    .as_mut()
-                    .filter(|v| v.path.as_deref() == Some(path.as_path()))
-                {
-                    v.line_count = count;
-                    v.total_lines = count;
-                }
                 let key = path.clone();
                 state.md_preview.insert(key, (path, lines));
             }

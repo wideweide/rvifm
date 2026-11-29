@@ -1475,11 +1475,16 @@ pub(crate) fn render_frecency_panes_with_msg(
                 .visual
                 .is_some_and(|a| (a.min(pane.cursor)..=a.max(pane.cursor)).contains(&idx));
             let selected = idx == pane.cursor || in_visual;
-            // M105-3：选中行整行反显，原 DarkGray 得分在反色背景上几乎不可见；
-            // 选中行用黑字、未选中行用亮灰，保证首条（默认光标）得分可读。
+            // M111-2：选中行整行 REVERSED 会反转前景/背景；若得分 span 再设
+            // Black 前景，反转后变成黑底黑字（黑块）。选中行不设前景色，交给
+            // REVERSED 自动反色；未选中行用亮灰。
             spans.push(Span::styled(
                 score_text,
-                Style::new().fg(if selected { Color::Black } else { Color::Gray }),
+                if selected {
+                    Style::new()
+                } else {
+                    Style::new().fg(Color::Gray)
+                },
             ));
             ListItem::new(Line::from(spans)).style(if selected {
                 Style::new().add_modifier(Modifier::REVERSED)
