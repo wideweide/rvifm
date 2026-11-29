@@ -16711,10 +16711,7 @@ fn m1051_frecency_overlay_keeps_opposite_pane_without_preview() {
                 .collect::<Vec<_>>()
         })
         .collect();
-    assert!(
-        text.contains("frec-only.txt"),
-        "焦点侧显示 frecency 结果: {text}"
-    );
+    assert!(text.contains("frec-on"), "焦点侧显示 frecency 结果: {text}");
     assert!(text.contains("opposite.txt"), "对侧原面板未被遮罩: {text}");
 }
 

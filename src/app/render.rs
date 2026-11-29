@@ -1404,11 +1404,19 @@ pub(crate) fn render_frecency_panes_with_msg(
             } else {
                 format!(" ✦{}", e.keyword)
             };
-            let mut spans = vec![
-                Span::from(LIST_LEADING_BLANK),
-                Span::from(icon_prefix(icon.glyph, false, state.config.ui.icons)),
-            ];
-            spans.extend(highlight_query_spans(&e.path, &pane.query));
+            // M107-2：得分列固定保留宽度，路径按剩余预算截断——否则长路径
+            // 会把行尾得分挤出可视区，表现为「当前条目的分数没显示」。
+            let score_text = format!("{:>7.1}", e.score);
+            let icon_s = icon_prefix(icon.glyph, false, state.config.ui.icons);
+            let used = LIST_LEADING_BLANK.chars().count()
+                + icon_s.chars().count()
+                + bm.chars().count()
+                + score_text.len()
+                + 1;
+            let budget = (inner.width as usize).saturating_sub(used).max(4);
+            let path_text = clip_name(&e.path, budget);
+            let mut spans = vec![Span::from(LIST_LEADING_BLANK), Span::from(icon_s)];
+            spans.extend(highlight_query_spans(&path_text, &pane.query));
             spans.extend(highlight_query_spans(&bm, &pane.query));
             // M75-3：v 可视选择范围与当前光标同样反显。
             let in_visual = pane
@@ -1418,7 +1426,7 @@ pub(crate) fn render_frecency_panes_with_msg(
             // M105-3：选中行整行反显，原 DarkGray 得分在反色背景上几乎不可见；
             // 选中行用黑字、未选中行用亮灰，保证首条（默认光标）得分可读。
             spans.push(Span::styled(
-                format!("{:>7.1}", e.score),
+                score_text,
                 Style::new().fg(if selected { Color::Black } else { Color::Gray }),
             ));
             ListItem::new(Line::from(spans)).style(if selected {
