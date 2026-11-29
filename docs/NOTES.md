@@ -1959,3 +1959,11 @@ rvifm record  → 静默记录访问
 - 另修 MD `special_pending` 在 md 结果到达时未清（导致后续文件不再渲染）的隐藏 bug。
 - 全门禁通过：fmt、clippy -D warnings、build、test（724 单元 + 14 集成，CI 用 --test-threads=1）、cargo deny check、harness 十三条、rvifm --version 1.6.0。
 - 本批不 bump、不 tag、不发布；Release 仍为 v1.6.0。
+
+### 2026-11-30 — M112 蒸馏决策（命令补全布局/Normal 增强）
+
+- **来源**：用户实测反馈（本轮对话），按 §8.2 投递；原文不复制。
+- **编号**：TASKS 最大 M111，取 M112。
+- **证据**：`render.rs:2918` 状态栏按 comp 是否在 normal 显示 `EDIT/SEARCH/NORMAL`；`command_completion_rect`（render.rs:1059）`h = count+2 clamp 5..height-3`，无输入/少量候选时接近满屏；`keys.rs:57` `command_input` 处理输入键、补全导航走 Tab；`app/mod.rs:1580-1680` 补全 Normal 态仅少量键位。
+- **边界**：外部命令仍是外部进程 + TOML + stdin/stdout，不引插件/脚本引擎；dd/u 作用于补全候选（命令历史/注册表项）而非直接执行命令。
+- **执行口径**：本轮仅蒸馏登记，等待用户确认；不 bump / tag / Release。
