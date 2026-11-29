@@ -1893,3 +1893,12 @@ rvifm record  → 静默记录访问
 - 全门禁通过：fmt、clippy -D warnings、build、test（732 单元 + 14 集成）、cargo deny check、harness 十三条、rvifm --version 1.6.0。
 - 并行单测偶发临时目录竞态（`m791_git_cache_ttl_and_clear` 等），串行/CI `--test-threads=1` 复跑全绿。
 - 本批不 bump、不 tag、不发布；Release 仍为 v1.6.0。
+
+### 2026-11-29 — M107 蒸馏决策（md 预览 + frecency 复核）
+
+- **来源**：用户新一轮实测（本轮对话），按 §8.2 投递；原文不复制进职责文档。
+- **编号**：TASKS 最大 M106，取 M107。
+- **与 M105 的关系**：M105-2/3/4 已做「标题即输入框 + 下划线 + 得分黑字 + j/k 移动 + Tab 切预览」，本轮反馈表明仍需细化——搜索态标题背景须回到高亮、底横线同宽、Normal 标题带 filter 信息；得分在选中行仍被遮挡；Tab 在禁用预览时应失效而非退出预览。按新反馈投递 M107，执行时以本批为准。
+- **证据**：`render_frecency_panes`（render.rs:1345）Normal 标题固定串无 filter；搜索态标题无背景样式（仅下划线 span）；`frec_pane_key`（keys.rs:720）预览态 `Tab|Space|Esc` 统一 `preview_focus=false`、`w|q` 也退出，Normal 态 `KeyCode::Char(c)` 可打印字符直接切搜索态；`render_view_path`（app/preview.rs:264）md 未命中缓存显示「渲染中…」、`G` 走 viewer 导航链需复核末尾语义。
+- **边界**：不引入新依赖、Markdown 仍库模式、`pick` 仍只读、评分算法/marks 语义不变。
+- **执行口径**：本轮仅蒸馏登记，等待用户确认；不 bump / tag / Release。
