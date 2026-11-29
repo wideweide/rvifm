@@ -992,6 +992,34 @@ fn run_with_initial_mode(
                 state.ensure_special_preview(&path, external);
             }
         }
+        // M107-3：frecency 预览也需发起重型预览（md/Office/归档）的异步
+        // 渲染请求——此前只对普通 viewer 目标触发，导致 md 在 frecency
+        // 预览永远停在「渲染中…」。
+        if let Some(pane) = state.active_tab().pane_frecency.as_ref() {
+            if state.config.preview.frecency_preview || pane.preview_focus {
+                let visible = crate::app::exec::filter_jump(&pane.entries, &pane.query);
+                if let Some(entry) = visible.get(pane.cursor) {
+                    let fpath = std::path::PathBuf::from(&entry.path);
+                    let fkind = crate::preview::preview_kind(&fpath);
+                    let fis_md = fpath.extension().is_some_and(|e| {
+                        matches!(
+                            e.to_string_lossy().to_ascii_lowercase().as_str(),
+                            "md" | "markdown"
+                        )
+                    });
+                    let fspecial = matches!(
+                        fkind,
+                        crate::preview::PreviewKind::Office | crate::preview::PreviewKind::Archive
+                    ) || (fis_md && state.config.preview.markdown_render)
+                        || (fkind == crate::preview::PreviewKind::Pdf
+                            && state.config.preview.pdf_image_pages == 0);
+                    if fspecial {
+                        let external = state.config.preview.archive_external_listing;
+                        state.ensure_special_preview(&fpath, external);
+                    }
+                }
+            }
+        }
         // M53-3：归档成员预览——光标变化时解出临时只读副本（按 key 缓存）。
         {
             let tab = state.active_tab();
@@ -1808,6 +1836,8 @@ fn run_with_initial_mode(
                                             normal: false,
                                             g_pending: false,
                                             preview_focus: false,
+                                            preview_open: false,
+
                                             preview_scroll: 0,
                                             preview_query: None,
                                             preview_match: 0,
@@ -2535,6 +2565,8 @@ fn run_with_initial_mode(
                                 normal: false,
                                 g_pending: false,
                                 preview_focus: false,
+                                preview_open: false,
+
                                 preview_scroll: 0,
                                 preview_query: None,
                                 preview_match: 0,

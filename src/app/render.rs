@@ -1440,7 +1440,7 @@ pub(crate) fn render_frecency_panes_with_msg(
     );
 
     // M76-3：默认不启动 frecency 预览，仅 w 开启后渲染。
-    if (state.config.preview.frecency_preview || pane.preview_focus)
+    if (state.config.preview.frecency_preview || pane.preview_open)
         && let Some(entry) = visible.get(pane.cursor)
     {
         // M105-1：预览区完整覆盖对侧（含原 pane 高亮），不留透明缝隙。

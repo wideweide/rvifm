@@ -687,6 +687,8 @@ pub struct FrecencyPane {
     pub normal: bool,
     /// gg 待决。
     pub g_pending: bool,
+    /// M99/M107-3：预览区是否已由 `w` 打开（与焦点分离）；禁用预览时 Tab 失效。
+    pub preview_open: bool,
     /// M49-1：预览区是否获得焦点（Tab 切换，列表始终可见）。
     pub preview_focus: bool,
     /// M49-1：预览滚动与搜索态（复用 ViewerState 渲染链）。

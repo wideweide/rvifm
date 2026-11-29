@@ -360,6 +360,8 @@ fn frec_state_with(entries: Vec<crate::frecency::ScoredEntry>, query: &str) -> A
         normal: true,
         g_pending: false,
         preview_focus: false,
+        preview_open: false,
+
         preview_scroll: 0,
         preview_query: None,
         preview_match: 0,
@@ -782,6 +784,8 @@ fn m598_frecency_tab_enters_preview_and_backtab_is_disabled() {
         normal: true,
         g_pending: false,
         preview_focus: false,
+        preview_open: false,
+
         preview_scroll: 0,
         preview_query: None,
         preview_match: 0,
@@ -793,6 +797,13 @@ fn m598_frecency_tab_enters_preview_and_backtab_is_disabled() {
         visual: None,
         last_deleted_many: Vec::new(),
     });
+    // M107-3：Tab 仅在预览已打开（w）后才切换焦点。
+    state
+        .active_tab_mut()
+        .pane_frecency
+        .as_mut()
+        .unwrap()
+        .preview_open = true;
     let mut input = crate::app::InputState::default();
     let mut msg = None;
     press_msg(
@@ -3838,6 +3849,8 @@ fn m551_search_input_line_has_border_and_caret() {
         normal,
         g_pending: false,
         preview_focus: false,
+        preview_open: false,
+
         preview_scroll: 0,
         preview_query: None,
         preview_match: 0,
@@ -3961,6 +3974,8 @@ fn m534_frecency_r_removes_record_not_file() {
         normal: true,
         g_pending: false,
         preview_focus: false,
+        preview_open: false,
+
         preview_scroll: 0,
         preview_query: None,
         preview_match: 0,
@@ -4169,6 +4184,8 @@ fn m521_frecency_default_opposite_preview_and_view_always_opposite() {
         normal: true,
         g_pending: false,
         preview_focus: false,
+        preview_open: false,
+
         preview_scroll: 0,
         preview_query: None,
         preview_match: 0,
@@ -4255,6 +4272,8 @@ fn m4912_frecency_title_filter_and_search_esc_keeps_query() {
         normal: false,
         g_pending: false,
         preview_focus: false,
+        preview_open: false,
+
         preview_scroll: 0,
         preview_query: None,
         preview_match: 0,
@@ -4310,6 +4329,8 @@ fn m4915_frecency_dd_delete_and_u_restore() {
         normal: true,
         g_pending: false,
         preview_focus: false,
+        preview_open: false,
+
         preview_scroll: 0,
         preview_query: None,
         preview_match: 0,
@@ -4449,6 +4470,8 @@ fn m491_frecency_preview_fixed_on_right() {
         normal: true,
         g_pending: false,
         preview_focus: false,
+        preview_open: false,
+
         preview_scroll: 0,
         preview_query: None,
         preview_match: 0,
@@ -4480,6 +4503,12 @@ fn m491_frecency_preview_fixed_on_right() {
         row(1, 41, 80)
     );
 
+    state
+        .active_tab_mut()
+        .pane_frecency
+        .as_mut()
+        .unwrap()
+        .preview_open = true;
     let mut input = crate::app::InputState::default();
     let outcome = press(&mut state, &mut input, KeyCode::Tab, KeyModifiers::NONE);
     assert!(matches!(outcome, Outcome::Continue));
@@ -5242,6 +5271,8 @@ fn m34_5_frecency_pane_title_icons_and_query_echo() {
         normal: false,
         g_pending: false,
         preview_focus: false,
+        preview_open: false,
+
         preview_scroll: 0,
         preview_query: None,
         preview_match: 0,
@@ -5298,6 +5329,8 @@ fn m475_frecency_pane_is_borderless_and_click_matches_list() {
         normal: true,
         g_pending: false,
         preview_focus: false,
+        preview_open: false,
+
         preview_scroll: 0,
         preview_query: None,
         preview_match: 0,
@@ -11815,6 +11848,8 @@ fn fix8_mouse_click_in_frecency_pane_jumps_focused_right_pane() {
         normal: false,
         g_pending: false,
         preview_focus: false,
+        preview_open: false,
+
         preview_scroll: 0,
         preview_query: None,
         preview_match: 0,
@@ -11868,6 +11903,8 @@ fn fix8_frecency_preview_uses_view_renderer_for_images_and_text() {
             normal: false,
             g_pending: false,
             preview_focus: false,
+            preview_open: false,
+
             preview_scroll: 0,
             preview_query: None,
             preview_match: 0,
@@ -15308,6 +15345,8 @@ fn m862_frecency_d_batch_and_dd_current() {
         normal: true,
         g_pending: false,
         preview_focus: false,
+        preview_open: false,
+
         preview_scroll: 0,
         preview_query: None,
         preview_match: 0,
@@ -16647,6 +16686,8 @@ fn m1051_frecency_overlay_keeps_opposite_pane_without_preview() {
         normal: true,
         g_pending: false,
         preview_focus: false,
+        preview_open: false,
+
         preview_scroll: 0,
         preview_query: None,
         preview_match: 0,
@@ -16697,6 +16738,8 @@ fn m1053_first_row_score_is_visible() {
         normal: true,
         g_pending: false,
         preview_focus: false,
+        preview_open: false,
+
         preview_scroll: 0,
         preview_query: None,
         preview_match: 0,
@@ -16751,6 +16794,8 @@ fn m1054_jk_moves_frecency_cursor_while_preview_focused() {
         normal: true,
         g_pending: false,
         preview_focus: true,
+        preview_open: true,
+
         preview_scroll: 7,
         preview_query: None,
         preview_match: 0,
@@ -16818,6 +16863,8 @@ fn m1055_multi_delete_focus_follows_below_item() {
         normal: true,
         g_pending: false,
         preview_focus: false,
+        preview_open: false,
+
         preview_scroll: 0,
         preview_query: None,
         preview_match: 0,
@@ -16875,6 +16922,8 @@ fn m1057_frecency_status_shows_confirmation_message() {
         normal: true,
         g_pending: false,
         preview_focus: false,
+        preview_open: false,
+
         preview_scroll: 0,
         preview_query: None,
         preview_match: 0,
@@ -16977,4 +17026,81 @@ fn m1063_side_by_side_exit_is_layered() {
     assert!(!diff.exit_step(), "第一次只退出对照");
     assert!(!diff.side_by_side && !diff.fullscreen && !diff.full);
     assert!(diff.exit_step(), "第二次才退出 git 模块");
+}
+
+#[test]
+fn m1073_tab_disabled_when_preview_closed_and_toggles_focus_when_open() {
+    let tmp = TempDir::new().unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.active_tab_mut().pane_frecency = Some(crate::tab::FrecencyPane {
+        entries: Vec::new(),
+        query: String::new(),
+        cursor: 0,
+        normal: true,
+        g_pending: false,
+        preview_open: false,
+        preview_focus: false,
+        preview_scroll: 0,
+        preview_query: None,
+        preview_match: 0,
+        d_pending: false,
+        y_pending: false,
+        last_deleted: None,
+        r_pending: false,
+        last_keyword: None,
+        visual: None,
+        last_deleted_many: Vec::new(),
+    });
+    let mut input = crate::app::InputState::default();
+    let mut msg = None;
+    // 禁用预览：Tab 失效，不进入预览焦点。
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Tab,
+        KeyModifiers::NONE,
+    );
+    assert!(
+        !state
+            .active_tab()
+            .pane_frecency
+            .as_ref()
+            .unwrap()
+            .preview_focus
+    );
+    assert!(msg.as_deref().is_some_and(|m| m.contains("预览未启用")));
+    // 启用预览后：Tab 切换焦点（进入预览）。
+    state
+        .active_tab_mut()
+        .pane_frecency
+        .as_mut()
+        .unwrap()
+        .preview_open = true;
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Tab,
+        KeyModifiers::NONE,
+    );
+    assert!(
+        state
+            .active_tab()
+            .pane_frecency
+            .as_ref()
+            .unwrap()
+            .preview_focus
+    );
+    // 再按 Tab：回到搜索区，预览仍保持打开（不退出）。
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Tab,
+        KeyModifiers::NONE,
+    );
+    let pane = state.active_tab().pane_frecency.as_ref().unwrap();
+    assert!(!pane.preview_focus);
+    assert!(pane.preview_open, "Tab 不得关闭预览");
 }

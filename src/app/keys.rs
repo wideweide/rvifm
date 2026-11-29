@@ -687,6 +687,7 @@ pub(crate) fn frec_pane_key(
     key: KeyEvent,
 ) -> Outcome {
     let _fixed_side = state.config.preview.fixed_side;
+    let preview_cfg = state.config.preview.frecency_preview;
     let Some(pane) = state.active_tab_mut().pane_frecency.as_mut() else {
         return Outcome::Continue;
     };
@@ -728,7 +729,12 @@ pub(crate) fn frec_pane_key(
                     pane.preview_scroll = matches[pane.preview_match];
                 }
             }
-            KeyCode::Char('w') | KeyCode::Char('q') => pane.preview_focus = false,
+            KeyCode::Char('w') => {
+                // M107-3：w 关闭预览（回到搜索区），Tab 只切焦点不退出。
+                pane.preview_open = false;
+                pane.preview_focus = false;
+            }
+            KeyCode::Char('q') => pane.preview_focus = false,
             KeyCode::BackTab => {
                 // M86-2：frecency 打开期间原 tab 焦点切换快捷键失效。
                 *msg = Some("frecency 面板打开期间不可切换标签焦点".to_owned());
@@ -799,8 +805,12 @@ pub(crate) fn frec_pane_key(
                 pane.g_pending = false;
             }
             KeyCode::Tab => {
-                // M59-8：Tab 固定进/出预览焦点（与布局开关无关）。
-                pane.preview_focus = !pane.preview_focus;
+                // M107-3：禁用预览时 Tab 失效；启用后仅切换搜索/预览焦点。
+                if pane.preview_open || preview_cfg {
+                    pane.preview_focus = !pane.preview_focus;
+                } else {
+                    *msg = Some("预览未启用（按 w 打开）".to_owned());
+                }
             }
             KeyCode::BackTab => {
                 // M86-2：frecency 打开期间原 tab 焦点切换快捷键失效。
@@ -980,9 +990,10 @@ pub(crate) fn frec_pane_key(
                 }
             }
             KeyCode::Char('w') => {
-                // M86-2：w 只激活 frecency 预览栏；不再改焦点/进入 view 模式。
+                // M86-2/M107-3：w 打开预览并把焦点交给预览栏（Tab 切换焦点）。
+                pane.preview_open = true;
                 pane.preview_focus = true;
-                *msg = Some("已进入 frecency 预览栏（Tab/Esc 返回）".to_owned());
+                *msg = Some("已进入 frecency 预览栏（Tab 切换焦点，Esc 返回搜索）".to_owned());
             }
             // M75-3：v 切换可视选择（锚点=当前可见结果下标）。
             KeyCode::Char('v') => {
