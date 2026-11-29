@@ -1350,10 +1350,18 @@ pub(crate) fn render_frecency_panes_with_msg(
     let [topline, inner] =
         Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(frec_area);
     frame.render_widget(ratatui::widgets::Clear, topline);
+    let title_base = vifm_style("TopLineSel");
     if pane.normal {
-        let title_spans = vec![Span::from("Frecency - 高频目录/文件搜索 - NORMAL 模式")];
+        // M107-4：Normal 标题显示当前过滤词（与目录栏 `[filter …]` 同源）。
+        let filter = if pane.query.is_empty() {
+            String::new()
+        } else {
+            format!(" - [filter {}]", pane.query)
+        };
+        // 焦点 pane 在双栏下约半屏宽，标题须精简才能显示 filter 信息。
+        let title = format!("Frecency - NORMAL{filter}");
         frame.render_widget(
-            Paragraph::new(Line::from(title_spans)).style(vifm_style("TopLineSel")),
+            Paragraph::new(Line::from(Span::from(title))).style(title_base),
             topline,
         );
     } else {
@@ -1362,30 +1370,28 @@ pub(crate) fn render_frecency_panes_with_msg(
             .map(|d| d.as_millis() % 1000 < 500)
             .unwrap_or(true);
         let caret = if blink { "▋" } else { " " };
-        // 预览获得焦点时输入失焦：颜色与其它组件焦点样式同源同步。
-        // 单行空间无法容纳完整边框，改用下划线（标题行下方横线）表示输入态。
-        let focused = !pane.preview_focus;
-        let input_fg = if focused {
-            Color::LightYellow
-        } else {
-            Color::DarkGray
-        };
-        frame.render_widget(
-            Paragraph::new(Line::from(vec![
-                Span::styled("/", Style::new().fg(input_fg)),
-                Span::styled(
-                    pane.query.clone(),
-                    Style::new().fg(input_fg).add_modifier(Modifier::UNDERLINED),
-                ),
-                Span::styled(
-                    caret,
-                    Style::new()
-                        .fg(input_fg)
-                        .add_modifier(Modifier::BOLD | Modifier::UNDERLINED),
-                ),
-            ])),
-            topline,
-        );
+        // M107-4：搜索标题与 Normal 标题共用高亮背景/字体色；底横线铺满
+        // 整行（每个 span 都带下划线，并用空格补齐到标题宽度）；保留光标。
+        let mut spans = vec![
+            Span::styled("/", Style::new().add_modifier(Modifier::UNDERLINED)),
+            Span::styled(
+                pane.query.clone(),
+                Style::new().add_modifier(Modifier::UNDERLINED),
+            ),
+            Span::styled(
+                caret,
+                Style::new().add_modifier(Modifier::BOLD | Modifier::UNDERLINED),
+            ),
+        ];
+        let used: usize = spans.iter().map(|s| s.content.chars().count()).sum();
+        let fill = (topline.width as usize).saturating_sub(used);
+        if fill > 0 {
+            spans.push(Span::styled(
+                " ".repeat(fill),
+                Style::new().add_modifier(Modifier::UNDERLINED),
+            ));
+        }
+        frame.render_widget(Paragraph::new(Line::from(spans)).style(title_base), topline);
     }
     let frec_items: Vec<ListItem> = visible
         .iter()

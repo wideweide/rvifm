@@ -3909,6 +3909,11 @@ fn m551_search_input_line_has_border_and_caret() {
         .draw(|f| crate::app::render::render_frecency_panes(f, &state))
         .unwrap();
     assert!(row(&terminal, 1).contains("NORMAL"));
+    assert!(
+        row(&terminal, 1).contains("[filterabc]"),
+        "Normal 标题应含 filter: {:?}",
+        row(&terminal, 1)
+    );
     let status = row(&terminal, 11);
     assert!(!status.contains('▋'), "Normal 态不应有输入框光标: {status}");
     assert!(status.contains("NORMAL"), "{status}");
