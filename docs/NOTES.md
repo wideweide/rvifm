@@ -1902,3 +1902,8 @@ rvifm record  → 静默记录访问
 - **证据**：`render_frecency_panes`（render.rs:1345）Normal 标题固定串无 filter；搜索态标题无背景样式（仅下划线 span）；`frec_pane_key`（keys.rs:720）预览态 `Tab|Space|Esc` 统一 `preview_focus=false`、`w|q` 也退出，Normal 态 `KeyCode::Char(c)` 可打印字符直接切搜索态；`render_view_path`（app/preview.rs:264）md 未命中缓存显示「渲染中…」、`G` 走 viewer 导航链需复核末尾语义。
 - **边界**：不引入新依赖、Markdown 仍库模式、`pick` 仍只读、评分算法/marks 语义不变。
 - **执行口径**：本轮仅蒸馏登记，等待用户确认；不 bump / tag / Release。
+
+### 2026-11-29 — M107 用户澄清与执行口径
+
+- 用户确认执行，并澄清：`.md` 一直显示「渲染中」**仅发生在 frecency 预览**，`:view` 模式预览正常。因此 M107-1 的 md 完整性/G 仍保留，M107-3 的重点是把 `ensure_special_preview` 的触发覆盖到 frecency 选中路径。
+- 已核根因：`app/mod.rs:975` 只对 `active_tab().preview_target()` 调 `ensure_special_preview`；`render_frecency_panes` 仅渲染 `md_preview.peek()`，从不发请求 → 缓存永远为空 → 「渲染中…」常驻。

@@ -2431,6 +2431,7 @@ append_rules = [
 
 **MUST**
 - `:view` 模式下 `.md` 预览有内容但**渲染不完整**（内容截断/未铺满），且 `G` 无法跳到最后一行：修复 Markdown 样式行的生成完整性与查看器 `G`/滚动到末尾的语义（复用 viewer 导航/search 链，不另起一套）。
+- 用户澄清（2026-11-29）：`.md`「一直渲染中」只在 **frecency 预览**出现，`:view` 模式预览正常；根因是 run 循环只对 `active_tab().preview_target()` 调 `ensure_special_preview`，frecency 选中路径从未发起异步 Markdown 渲染请求（见 NOTES）。
 - frecency 搜索列表**当前光标条目的分数被遮挡/未显示**：M105-3 的黑字方案仍未达预期，需在反显高亮下保证行尾得分稳定可见（如得分列单独 Span 不被整行 REVERSED 吞掉、或调整布局）。
 - `.md` 条目在 frecency 预览一直显示「渲染中…」：修复 `md_preview` 缓存命中与异步渲染完成后的刷新/通知链，使结果真正落到预览面板。
 - 预览文本文件按 `Tab` 未进入预览区而是退出了 frecency 预览：明确 `Tab` 语义——**禁用预览时 Tab 失效（不切焦点、不退出）；启用预览后 Tab 仅切换搜索区/预览区焦点**；退出预览用 `Esc`/`w` 等既有键，不再由 Tab 触发退出。
