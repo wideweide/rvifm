@@ -372,6 +372,8 @@ fn frec_state_with(entries: Vec<crate::frecency::ScoredEntry>, query: &str) -> A
         last_keyword: None,
         visual: None,
         last_deleted_many: Vec::new(),
+
+        pending_confirm: None,
     });
     state
 }
@@ -499,10 +501,11 @@ fn m753_visual_multi_delete_and_restore() {
         KeyCode::Char('d'),
         KeyModifiers::NONE,
     );
+    // M107-5：弹出确认后按 y 执行删除。
     press(
         &mut state,
         &mut input,
-        KeyCode::Char('d'),
+        KeyCode::Char('y'),
         KeyModifiers::NONE,
     );
     let pane = state.active_tab().pane_frecency.as_ref().unwrap();
@@ -796,6 +799,8 @@ fn m598_frecency_tab_enters_preview_and_backtab_is_disabled() {
         last_keyword: None,
         visual: None,
         last_deleted_many: Vec::new(),
+
+        pending_confirm: None,
     });
     // M107-3：Tab 仅在预览已打开（w）后才切换焦点。
     state
@@ -3861,6 +3866,8 @@ fn m551_search_input_line_has_border_and_caret() {
         last_keyword: None,
         visual: None,
         last_deleted_many: Vec::new(),
+
+        pending_confirm: None,
     };
     let row = |terminal: &ratatui::Terminal<ratatui::backend::TestBackend>, y: u16| -> String {
         let buf = terminal.backend().buffer().clone();
@@ -3991,6 +3998,8 @@ fn m534_frecency_r_removes_record_not_file() {
         last_keyword: None,
         visual: None,
         last_deleted_many: Vec::new(),
+
+        pending_confirm: None,
     });
     // M59-9：r 仅清 keyword/mark（保留条目与分数），y 二次确认，u 连 keyword 恢复。
     state
@@ -4009,7 +4018,16 @@ fn m534_frecency_r_removes_record_not_file() {
         KeyCode::Char('r'),
         KeyModifiers::NONE,
     );
-    assert!(state.active_tab().pane_frecency.as_ref().unwrap().r_pending);
+    assert!(
+        state
+            .active_tab()
+            .pane_frecency
+            .as_ref()
+            .unwrap()
+            .pending_confirm
+            .is_some(),
+        "r 应弹出确认（M107-5）"
+    );
     assert_eq!(
         state
             .active_tab()
@@ -4201,6 +4219,8 @@ fn m521_frecency_default_opposite_preview_and_view_always_opposite() {
         last_keyword: None,
         visual: None,
         last_deleted_many: Vec::new(),
+
+        pending_confirm: None,
     });
     let backend = ratatui::backend::TestBackend::new(80, 12);
     let mut terminal = ratatui::Terminal::new(backend).unwrap();
@@ -4289,6 +4309,8 @@ fn m4912_frecency_title_filter_and_search_esc_keeps_query() {
         last_keyword: None,
         visual: None,
         last_deleted_many: Vec::new(),
+
+        pending_confirm: None,
     });
     let backend = ratatui::backend::TestBackend::new(100, 12);
     let mut terminal = ratatui::Terminal::new(backend).unwrap();
@@ -4346,6 +4368,8 @@ fn m4915_frecency_dd_delete_and_u_restore() {
         last_keyword: None,
         visual: None,
         last_deleted_many: Vec::new(),
+
+        pending_confirm: None,
     });
     let mut input = crate::app::InputState::default();
     press(
@@ -4369,6 +4393,12 @@ fn m4915_frecency_dd_delete_and_u_restore() {
         &mut state,
         &mut input,
         KeyCode::Char('d'),
+        KeyModifiers::NONE,
+    );
+    press(
+        &mut state,
+        &mut input,
+        KeyCode::Char('y'),
         KeyModifiers::NONE,
     );
     let pane = state.active_tab().pane_frecency.as_ref().unwrap();
@@ -4487,6 +4517,8 @@ fn m491_frecency_preview_fixed_on_right() {
         last_keyword: None,
         visual: None,
         last_deleted_many: Vec::new(),
+
+        pending_confirm: None,
     });
     let backend = ratatui::backend::TestBackend::new(80, 12);
     let mut terminal = ratatui::Terminal::new(backend).unwrap();
@@ -5288,6 +5320,8 @@ fn m34_5_frecency_pane_title_icons_and_query_echo() {
         last_keyword: None,
         visual: None,
         last_deleted_many: Vec::new(),
+
+        pending_confirm: None,
     });
     let backend = ratatui::backend::TestBackend::new(80, 12);
     let mut terminal = ratatui::Terminal::new(backend).unwrap();
@@ -5346,6 +5380,8 @@ fn m475_frecency_pane_is_borderless_and_click_matches_list() {
         last_keyword: None,
         visual: None,
         last_deleted_many: Vec::new(),
+
+        pending_confirm: None,
     });
     let area = ratatui::layout::Rect::new(0, 0, 80, 12);
     let backend = ratatui::backend::TestBackend::new(80, 12);
@@ -11865,6 +11901,8 @@ fn fix8_mouse_click_in_frecency_pane_jumps_focused_right_pane() {
         last_keyword: None,
         visual: None,
         last_deleted_many: Vec::new(),
+
+        pending_confirm: None,
     });
     let area = ratatui::layout::Rect::new(0, 0, 100, 30);
     let [_, _, right, _] = pane_layout(area, crate::config::LayoutMode::Dual, false);
@@ -11920,6 +11958,8 @@ fn fix8_frecency_preview_uses_view_renderer_for_images_and_text() {
             last_keyword: None,
             visual: None,
             last_deleted_many: Vec::new(),
+
+            pending_confirm: None,
         });
         state.config.preview.frecency_preview = true;
         let backend = ratatui::backend::TestBackend::new(100, 30);
@@ -15362,6 +15402,8 @@ fn m862_frecency_d_batch_and_dd_current() {
         last_keyword: None,
         visual: Some(0),
         last_deleted_many: Vec::new(),
+
+        pending_confirm: None,
     });
     let mut input = crate::app::InputState::default();
     let mut msg = None;
@@ -15370,6 +15412,22 @@ fn m862_frecency_d_batch_and_dd_current() {
         &mut input,
         &mut msg,
         KeyCode::Char('d'),
+        KeyModifiers::NONE,
+    );
+    assert!(
+        state
+            .active_tab()
+            .pane_frecency
+            .as_ref()
+            .unwrap()
+            .pending_confirm
+            .is_some(),
+        "v 多选后 d 应弹出确认: {msg:?}"
+    );
+    press(
+        &mut state,
+        &mut input,
+        KeyCode::Char('y'),
         KeyModifiers::NONE,
     );
     assert_eq!(
@@ -15381,7 +15439,7 @@ fn m862_frecency_d_batch_and_dd_current() {
             .entries
             .len(),
         1,
-        "v 多选后 d 应立即批量删除: {msg:?}"
+        "确认后批量删除: {msg:?}"
     );
     press_msg(
         &mut state,
@@ -15424,6 +15482,12 @@ fn m862_frecency_d_batch_and_dd_current() {
         &mut input,
         &mut msg,
         KeyCode::Char('d'),
+        KeyModifiers::NONE,
+    );
+    press(
+        &mut state,
+        &mut input,
+        KeyCode::Char('y'),
         KeyModifiers::NONE,
     );
     assert_eq!(
@@ -16703,6 +16767,8 @@ fn m1051_frecency_overlay_keeps_opposite_pane_without_preview() {
         last_keyword: None,
         visual: None,
         last_deleted_many: Vec::new(),
+
+        pending_confirm: None,
     });
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 24)).unwrap();
     terminal
@@ -16752,6 +16818,8 @@ fn m1053_first_row_score_is_visible() {
         last_keyword: None,
         visual: None,
         last_deleted_many: Vec::new(),
+
+        pending_confirm: None,
     });
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 12)).unwrap();
     terminal
@@ -16808,6 +16876,8 @@ fn m1054_jk_moves_frecency_cursor_while_preview_focused() {
         last_keyword: None,
         visual: None,
         last_deleted_many: Vec::new(),
+
+        pending_confirm: None,
     };
     state.active_tab_mut().pane_frecency = Some(pane.clone());
     let mut input = crate::app::InputState::default();
@@ -16877,6 +16947,8 @@ fn m1055_multi_delete_focus_follows_below_item() {
         last_keyword: None,
         visual: Some(1),
         last_deleted_many: Vec::new(),
+
+        pending_confirm: None,
     };
     let mut msg = None;
     crate::app::keys::frecency_delete_indices(&mut pane, vec![1, 2], &mut msg);
@@ -16936,6 +17008,8 @@ fn m1057_frecency_status_shows_confirmation_message() {
         last_keyword: None,
         visual: None,
         last_deleted_many: Vec::new(),
+
+        pending_confirm: None,
     });
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 12)).unwrap();
     terminal
@@ -17052,6 +17126,8 @@ fn m1073_tab_disabled_when_preview_closed_and_toggles_focus_when_open() {
         last_keyword: None,
         visual: None,
         last_deleted_many: Vec::new(),
+
+        pending_confirm: None,
     });
     let mut input = crate::app::InputState::default();
     let mut msg = None;
@@ -17105,4 +17181,69 @@ fn m1073_tab_disabled_when_preview_closed_and_toggles_focus_when_open() {
     let pane = state.active_tab().pane_frecency.as_ref().unwrap();
     assert!(!pane.preview_focus);
     assert!(pane.preview_open, "Tab 不得关闭预览");
+}
+
+#[test]
+fn m1075_delete_and_bookmark_use_same_popup_confirm() {
+    use crate::tab::{FrecencyConfirm, FrecencyConfirmAction};
+    let tmp = TempDir::new().unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let make = |confirm: FrecencyConfirm| crate::tab::FrecencyPane {
+        entries: Vec::new(),
+        query: String::new(),
+        cursor: 0,
+        normal: true,
+        g_pending: false,
+        preview_open: false,
+        preview_focus: false,
+        preview_scroll: 0,
+        preview_query: None,
+        preview_match: 0,
+        d_pending: false,
+        y_pending: false,
+        last_deleted: None,
+        r_pending: false,
+        last_keyword: None,
+        visual: None,
+        last_deleted_many: Vec::new(),
+        pending_confirm: Some(confirm),
+    };
+    for (title, action) in [
+        (
+            "删除记录".to_owned(),
+            FrecencyConfirmAction::Delete(vec![("file".to_owned(), "/tmp/a".to_owned())]),
+        ),
+        (
+            "移除书签 k".to_owned(),
+            FrecencyConfirmAction::RemoveBookmark(
+                "file".to_owned(),
+                "/tmp/a".to_owned(),
+                "k".to_owned(),
+            ),
+        ),
+    ] {
+        state.active_tab_mut().pane_frecency = Some(make(FrecencyConfirm {
+            title,
+            lines: vec!["/tmp/a".to_owned()],
+            action,
+        }));
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 20)).unwrap();
+        terminal
+            .draw(|f| render(f, &state, &InputMode::Normal, None))
+            .unwrap();
+        let buf = terminal.backend().buffer().clone();
+        let text: String = (0..20u16)
+            .flat_map(|y| {
+                (0..80u16)
+                    .map(|x| buf[(x, y)].symbol().to_owned())
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        assert!(
+            text.replace(' ', "").contains("y/Enter=确认"),
+            "同风格确认弹窗: {text}"
+        );
+        assert!(text.contains("/tmp/a"), "确认项可见: {text}");
+    }
 }

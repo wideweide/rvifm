@@ -1317,6 +1317,38 @@ pub(crate) fn render_live_find(frame: &mut Frame, state: &AppState, msg: Option<
 /// M23-6：Frecency Pane 渲染——焦点 pane 显示搜索+结果，对侧显示光标
 /// 条目的快速预览（PreviewRenderer，文本 100 行截断 + 标记）。
 #[cfg_attr(not(test), allow(dead_code))]
+/// M107-5：frecency 删除/移除书签的弹出确认——与文件删除确认同风格
+/// （红框 + ⚠ 标题 + y 反显），但作用于 frecency 记录而非文件。
+fn render_frecency_confirm(frame: &mut Frame, confirm: &crate::tab::FrecencyConfirm) {
+    use ratatui::layout::{Constraint, Layout};
+    let area = frame.area();
+    let rect = confirm_rect(area, CONFIRM_LIST_HEIGHT + 3);
+    let border = Style::new().fg(Color::Red).add_modifier(Modifier::BOLD);
+    let title = format!("⚠ {}", confirm.title);
+    let centered = Line::from(title).style(border).centered();
+    let block = ratatui::widgets::Block::bordered()
+        .title(centered)
+        .border_style(border);
+    frame.render_widget(ratatui::widgets::Clear, rect);
+    let inner = block.inner(rect);
+    frame.render_widget(block, rect);
+    let [body, foot] = Layout::vertical([Constraint::Min(1), Constraint::Length(1)]).areas(inner);
+    let lines: Vec<Line> = confirm
+        .lines
+        .iter()
+        .take(CONFIRM_LIST_HEIGHT)
+        .map(|p| Line::from(format!("  {p}")))
+        .collect();
+    frame.render_widget(Paragraph::new(lines), body);
+    frame.render_widget(
+        Line::from("y/Enter=确认  Esc/其它=取消")
+            .style(Style::new().add_modifier(Modifier::BOLD))
+            .centered(),
+        foot,
+    );
+}
+
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn render_frecency_panes(frame: &mut Frame, state: &AppState) {
     render_frecency_panes_with_msg(frame, state, None);
 }
@@ -1499,6 +1531,10 @@ pub(crate) fn render_frecency_panes_with_msg(
             )),
             status_area,
         );
+    }
+    // M107-5：删除/移除书签共用弹出确认，覆盖在面板之上。
+    if let Some(confirm) = &pane.pending_confirm {
+        render_frecency_confirm(frame, confirm);
     }
 }
 

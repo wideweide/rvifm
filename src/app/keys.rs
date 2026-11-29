@@ -641,6 +641,7 @@ fn tag_move_impl(state: &mut AppState, msg: &mut Option<String>, down: bool, n: 
 }
 
 /// M86-2：删除指定下标的 frecency 记录（仅数据，不删文件）；`u` 可恢复。
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn frecency_delete_indices(
     pane: &mut crate::tab::FrecencyPane,
     indices: Vec<usize>,
@@ -692,6 +693,38 @@ pub(crate) fn frec_pane_key(
         return Outcome::Continue;
     };
     if key.kind != KeyEventKind::Press {
+        return Outcome::Continue;
+    }
+    // M107-5：弹出确认优先拦截所有键——y/Enter 执行，其它取消。
+    if let Some(confirm) = pane.pending_confirm.take() {
+        match key.code {
+            KeyCode::Char('y') | KeyCode::Enter => match confirm.action {
+                crate::tab::FrecencyConfirmAction::Delete(targets) => {
+                    for (topic, path) in &targets {
+                        let _ = crate::frecency::remove_entry(topic, path);
+                        pane.last_deleted_many.push((topic.clone(), path.clone()));
+                        pane.entries.retain(|e| e.path != *path);
+                    }
+                    *msg = Some(format!(
+                        "已删除 {} 条 frecency 记录（u 恢复）",
+                        targets.len()
+                    ));
+                }
+                crate::tab::FrecencyConfirmAction::RemoveBookmark(topic, path, keyword) => {
+                    match crate::frecency::set_keyword_topic_now(&path, &topic, "") {
+                        Ok(()) => {
+                            pane.last_keyword = Some((topic, path.clone(), keyword.clone()));
+                            if let Some(e) = pane.entries.iter_mut().find(|e| e.path == path) {
+                                e.keyword.clear();
+                            }
+                            *msg = Some(format!("已移除书签 {keyword}（u 恢复）"));
+                        }
+                        Err(e) => *msg = Some(format!("移除书签失败: {e}")),
+                    }
+                }
+            },
+            _ => *msg = Some("已取消".to_owned()),
+        }
         return Outcome::Continue;
     }
     let visible_len = filter_jump(&pane.entries, &pane.query).len();
@@ -864,12 +897,29 @@ pub(crate) fn frec_pane_key(
                 if let Some(anchor) = pane.visual.take() {
                     pane.d_pending = false;
                     let hi = pane.cursor.max(anchor).min(visible.len().saturating_sub(1));
-                    frecency_delete_indices(pane, (pane.cursor.min(anchor)..=hi).collect(), msg);
+                    let targets: Vec<(String, String)> = (pane.cursor.min(anchor)..=hi)
+                        .filter_map(|i| visible.get(i))
+                        .map(|e| (e.topic.clone(), e.path.clone()))
+                        .collect();
+                    if !targets.is_empty() {
+                        pane.pending_confirm = Some(crate::tab::FrecencyConfirm {
+                            title: "删除选中记录".to_owned(),
+                            lines: targets.iter().map(|(_, p)| p.clone()).collect(),
+                            action: crate::tab::FrecencyConfirmAction::Delete(targets),
+                        });
+                    }
                 } else if !pane.d_pending {
                     pane.d_pending = true;
                 } else {
                     pane.d_pending = false;
-                    frecency_delete_indices(pane, vec![pane.cursor], msg);
+                    if let Some(e) = visible.get(pane.cursor) {
+                        let targets = vec![(e.topic.clone(), e.path.clone())];
+                        pane.pending_confirm = Some(crate::tab::FrecencyConfirm {
+                            title: "删除记录".to_owned(),
+                            lines: vec![e.path.clone()],
+                            action: crate::tab::FrecencyConfirmAction::Delete(targets),
+                        });
+                    }
                 }
             }
             KeyCode::Char('r') => {
@@ -879,8 +929,16 @@ pub(crate) fn frec_pane_key(
                     if entry.keyword.is_empty() {
                         *msg = Some("该条目无 bookmark/mark 记录".to_owned());
                     } else {
-                        pane.r_pending = true;
-                        *msg = Some(format!("确认移除书签 {} ? y=确认 其它=取消", entry.keyword));
+                        pane.pending_confirm = Some(crate::tab::FrecencyConfirm {
+                            title: format!("移除书签 {}", entry.keyword),
+                            lines: vec![entry.path.clone()],
+                            action: crate::tab::FrecencyConfirmAction::RemoveBookmark(
+                                entry.topic.clone(),
+                                entry.path.clone(),
+                                entry.keyword.clone(),
+                            ),
+                        });
+                        *msg = None;
                     }
                 }
             }

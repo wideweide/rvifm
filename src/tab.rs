@@ -706,6 +706,24 @@ pub struct FrecencyPane {
     pub visual: Option<usize>,
     /// M75-3：批量 dd 删除的记录，供 u 批量恢复。
     pub last_deleted_many: Vec<(String, String)>,
+    /// M107-5：待确认操作（弹出层，y 确认，其它键取消）。
+    pub pending_confirm: Option<FrecencyConfirm>,
+}
+
+/// M107-5：frecency 面板内的弹出确认（删除记录/移除书签共用同风格）。
+#[derive(Debug, Clone)]
+pub struct FrecencyConfirm {
+    pub title: String,
+    pub lines: Vec<String>,
+    pub action: FrecencyConfirmAction,
+}
+
+#[derive(Debug, Clone)]
+pub enum FrecencyConfirmAction {
+    /// (topic, path) 列表——删除记录。
+    Delete(Vec<(String, String)>),
+    /// (topic, path, keyword)——移除书签（保留条目与分数）。
+    RemoveBookmark(String, String, String),
 }
 
 /// M18-1：运行时排序字段。

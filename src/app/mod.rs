@@ -995,8 +995,13 @@ fn run_with_initial_mode(
         // M107-3：frecency 预览也需发起重型预览（md/Office/归档）的异步
         // 渲染请求——此前只对普通 viewer 目标触发，导致 md 在 frecency
         // 预览永远停在「渲染中…」。
-        if let Some(pane) = state.active_tab().pane_frecency.as_ref() {
-            if state.config.preview.frecency_preview || pane.preview_focus {
+        if let Some(pane) = state
+            .active_tab()
+            .pane_frecency
+            .as_ref()
+            .filter(|p| state.config.preview.frecency_preview || p.preview_open)
+        {
+            {
                 let visible = crate::app::exec::filter_jump(&pane.entries, &pane.query);
                 if let Some(entry) = visible.get(pane.cursor) {
                     let fpath = std::path::PathBuf::from(&entry.path);
@@ -1848,6 +1853,8 @@ fn run_with_initial_mode(
                                             last_keyword: None,
                                             visual: None,
                                             last_deleted_many: Vec::new(),
+
+                                            pending_confirm: None,
                                         });
                                     mode = InputMode::Normal;
                                 }
@@ -2577,6 +2584,8 @@ fn run_with_initial_mode(
                                 last_keyword: None,
                                 visual: None,
                                 last_deleted_many: Vec::new(),
+
+                                pending_confirm: None,
                             });
                         }
                         Outcome::EditFile { path } => {
