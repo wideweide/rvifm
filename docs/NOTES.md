@@ -1914,3 +1914,11 @@ rvifm record  → 静默记录访问
 - 7/7 完成；新增 m1071/m1073/m1075/m1076 四项回归测试，更新 m551/m1051/m534/m753/m862/m4915 等以适配新语义。
 - 全门禁通过：fmt、clippy -D warnings、build、test（735 单元 + 14 集成，CI 用 --test-threads=1）、cargo deny check、harness 十三条、rvifm --version 1.6.0。并行单测偶发已知临时目录/db 锁竞态，串行复跑全绿。
 - 本批不 bump、不 tag、不发布；Release 仍为 v1.6.0。
+
+### 2026-11-29 — M108 蒸馏决策（图片预览场景分流）
+
+- **来源**：用户实测反馈，按 §8.2 投递；原文不复制。
+- **编号**：TASKS 最大 M107，取 M108。
+- **证据**：`render_view_path`（app/preview.rs:48）的 `quick = !tab.preview_focus && tab.pane_frecency.is_none_or(|p| !p.preview_focus)` 对 `:view` 与 frecency 一视同仁——`:view` 进入时 `preview_focus=false`，图片被判为 quick 只显示元数据；应改为仅 frecency 场景使用 quick，`:view` 直接渲染。
+- **边界**：不动 ImageEngine/协议探测/缓存，不动 PDF/文本/OFFICE 路径；`pick` 仍只读。
+- **执行口径**：本轮仅蒸馏登记，等待用户确认；不 bump / tag / Release。
