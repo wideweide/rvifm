@@ -1076,26 +1076,19 @@ pub(crate) fn frec_pane_key(
                 pane.g_pending = false;
                 return Outcome::Continue;
             }
-            // M75-1：`c` 清空查询并进入搜索态。
+            // M107-6：`c` 清空查询但仍留在 Normal（只有 / 重新进入搜索态）。
             KeyCode::Char('c') => {
                 pane.d_pending = false;
                 pane.y_pending = false;
-                pane.normal = false;
                 pane.query.clear();
                 pane.cursor = 0;
                 pane.g_pending = false;
-                *msg = Some("已清空 frecency 搜索词".to_owned());
+                *msg = Some("已清空搜索词（按 / 重新搜索）".to_owned());
                 return Outcome::Continue;
             }
-            KeyCode::Char(c) => {
-                // 可打印字符回搜索态（携带字符重新筛选）。
-                pane.d_pending = false;
-                pane.y_pending = false;
-                pane.normal = false;
-                pane.query.clear();
-                pane.query.push(c);
-                pane.cursor = 0;
-                pane.g_pending = false;
+            // M107-6：Normal 态严格拦截——任意其它可打印字符不得触发检索。
+            KeyCode::Char(c) if !c.is_whitespace() => {
+                *msg = Some(format!("NORMAL 模式：按 / 进入搜索（忽略 {c}）"));
             }
             _ => {}
         }

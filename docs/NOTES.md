@@ -1908,3 +1908,9 @@ rvifm record  → 静默记录访问
 - 用户确认执行，并澄清：`.md` 一直显示「渲染中」**仅发生在 frecency 预览**，`:view` 模式预览正常。因此 M107-1 的 md 完整性/G 仍保留，M107-3 的重点是把 `ensure_special_preview` 的触发覆盖到 frecency 选中路径。
 - 已核根因：`app/mod.rs:975` 只对 `active_tab().preview_target()` 调 `ensure_special_preview`；`render_frecency_panes` 仅渲染 `md_preview.peek()`，从不发请求 → 缓存永远为空 → 「渲染中…」常驻。
 - M107-3 实现：新增 `FrecencyPane::preview_open`（与 `preview_focus` 分离）；`w` 打开预览并聚焦，Tab 仅在打开时切焦点；Esc/q/Tab 不再关闭预览（关闭用 w 或退出面板）。run 循环补 frecency 选中路径的 `ensure_special_preview`，修复 md 常驻「渲染中」。
+
+### 2026-11-29 — M107 批处理收尾
+
+- 7/7 完成；新增 m1071/m1073/m1075/m1076 四项回归测试，更新 m551/m1051/m534/m753/m862/m4915 等以适配新语义。
+- 全门禁通过：fmt、clippy -D warnings、build、test（735 单元 + 14 集成，CI 用 --test-threads=1）、cargo deny check、harness 十三条、rvifm --version 1.6.0。并行单测偶发已知临时目录/db 锁竞态，串行复跑全绿。
+- 本批不 bump、不 tag、不发布；Release 仍为 v1.6.0。

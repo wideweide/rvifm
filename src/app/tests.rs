@@ -17247,3 +17247,73 @@ fn m1075_delete_and_bookmark_use_same_popup_confirm() {
         assert!(text.contains("/tmp/a"), "确认项可见: {text}");
     }
 }
+
+#[test]
+fn m1076_normal_mode_ignores_printable_keys_except_slash() {
+    let tmp = TempDir::new().unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.active_tab_mut().pane_frecency = Some(crate::tab::FrecencyPane {
+        entries: Vec::new(),
+        query: "old".to_owned(),
+        cursor: 0,
+        normal: true,
+        g_pending: false,
+        preview_open: false,
+        preview_focus: false,
+        preview_scroll: 0,
+        preview_query: None,
+        preview_match: 0,
+        d_pending: false,
+        y_pending: false,
+        last_deleted: None,
+        r_pending: false,
+        last_keyword: None,
+        visual: None,
+        last_deleted_many: Vec::new(),
+        pending_confirm: None,
+    });
+    let mut input = crate::app::InputState::default();
+    let mut msg = None;
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('x'),
+        KeyModifiers::NONE,
+    );
+    let pane = state.active_tab().pane_frecency.as_ref().unwrap();
+    assert!(pane.normal, "任意字符不得退出 Normal 模式");
+    assert_eq!(pane.query, "old", "任意字符不得改写查询");
+    assert!(msg.as_deref().is_some_and(|m| m.contains("按 /")));
+    // `/` 重新进入搜索态，且不把斜杠写入 query。
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('/'),
+        KeyModifiers::NONE,
+    );
+    let pane = state.active_tab().pane_frecency.as_ref().unwrap();
+    assert!(
+        !pane.normal && pane.query == "old",
+        "/ 只切换模式不写 query"
+    );
+}
+
+#[test]
+fn m1071_viewer_goto_bottom_uses_synced_md_line_count() {
+    let tmp = TempDir::new().unwrap();
+    let mut tab = Tab::from_physical(tmp.path(), Config::default()).unwrap();
+    tab.viewer = Some(crate::tab::ViewerState {
+        scroll: 0,
+        line_count: 50, // MD 渲染后的样式行数（由 run 循环同步）
+        total_lines: 50,
+        query: None,
+        match_line: 0,
+        hex: false,
+        page: 0,
+        path: Some(tmp.path().join("doc.md")),
+    });
+    tab.viewer_goto(false, 10);
+    assert_eq!(tab.viewer.as_ref().unwrap().scroll, 40, "G 应到末屏");
+}

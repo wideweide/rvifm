@@ -1177,7 +1177,20 @@ fn run_with_initial_mode(
         // M97：收割 Markdown 渲染结果（generation 丢弃过期结果）。
         while let Ok((generation, path, lines)) = state.md_rx.try_recv() {
             if generation == state.preview_generation {
-                state.md_preview.insert(path.clone(), (path, lines));
+                // M107-1：MD 样式行可能与原始文本行数不同（换行/块渲染），
+                // 同步查看器行数，保证 G/j-k 滚动覆盖完整渲染结果。
+                let count = lines.len();
+                if let Some(v) = state
+                    .active_tab_mut()
+                    .viewer
+                    .as_mut()
+                    .filter(|v| v.path.as_deref() == Some(path.as_path()))
+                {
+                    v.line_count = count;
+                    v.total_lines = count;
+                }
+                let key = path.clone();
+                state.md_preview.insert(key, (path, lines));
             }
         }
         // M93-1：收割 `:du` 后台扫描结果并打开视图。
