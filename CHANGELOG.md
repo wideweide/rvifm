@@ -5,6 +5,11 @@
 
 ## [Unreleased]
 
+### M112 命令补全布局与 Normal 增强（仅提交代码，未授权 bump / tag / Release）
+
+- 补全改 fzf 式方框 + 顶部 `>` 输入框，取消 [EDIT]/[SEARCH]/[NORMAL] 提示，高度不超过半屏。
+- ↑/↓ 直接导航候选；Normal 态 `v` 可视选择；外部命令 dd 两段确认、u 恢复。
+
 ### M111 md 预览与 frecency 显示/导航复核（仅提交代码，未授权 bump / tag / Release）
 
 - MD 预览按实际宽度换行、行数同步不再被 generation 漂移丢弃并清 pending，G 到末屏。

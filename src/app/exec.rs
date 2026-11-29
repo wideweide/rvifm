@@ -680,6 +680,7 @@ pub(crate) fn build_command_list_comp(
         normal: false,
         external,
         d_pending: false,
+        visual: None,
     }
 }
 

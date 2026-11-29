@@ -166,6 +166,7 @@ pub(crate) fn tab_complete(
             normal: false,
             external: false,
             d_pending: false,
+            visual: None,
         });
     }
     // AUDIT-8：去 expect——comp 缺失（不可达）时安全返回 0（无候选补全）。

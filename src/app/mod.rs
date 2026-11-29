@@ -390,6 +390,8 @@ pub(crate) struct CmdComp {
     pub(crate) external: bool,
     /// M87-4：Normal 态 dd 两键删除待确认。
     pub(crate) d_pending: bool,
+    /// M112-2：Normal 态可视选择锚点（候选下标）。
+    pub(crate) visual: Option<usize>,
 }
 
 /// `:` 命令执行结果（M2-6）：退出请求或完成（可携带提示）。
@@ -1558,12 +1560,29 @@ fn run_with_initial_mode(
                     };
                     let handled = if key.kind == KeyEventKind::Press {
                         match key.code {
-                            KeyCode::Up | KeyCode::Char('k') if ctrl || normal => {
+                            // M112-2：↑/↓ 无论 SEARCH 还是 Normal 态都导航补全候选
+                            // （此前仅 ctrl/normal，SEARCH 下被历史导航吞掉）。
+                            KeyCode::Up | KeyCode::Char('k')
+                                if comp.as_ref().is_some_and(|c| !c.candidates.is_empty()) =>
+                            {
                                 move_sel(comp, -1);
                                 Some(CmdInput::Continue)
                             }
-                            KeyCode::Down | KeyCode::Char('j') if ctrl || normal => {
+                            KeyCode::Down | KeyCode::Char('j')
+                                if comp.as_ref().is_some_and(|c| !c.candidates.is_empty()) =>
+                            {
                                 move_sel(comp, 1);
+                                Some(CmdInput::Continue)
+                            }
+                            // M112-2：Normal 态 v 切换可视选择锚点（与文件列表一致）。
+                            KeyCode::Char('v') if normal => {
+                                if let Some(c) = comp.as_mut() {
+                                    c.visual = if c.visual.is_some() {
+                                        None
+                                    } else {
+                                        Some(c.index)
+                                    };
+                                }
                                 Some(CmdInput::Continue)
                             }
                             KeyCode::Char('g') if normal => {
@@ -1605,6 +1624,8 @@ fn run_with_initial_mode(
                                     }
                                 } else if let Some(c) = comp.as_mut() {
                                     c.d_pending = true;
+                                    msg =
+                                        Some("再按 d 确认删除外部命令记录（Esc 取消）".to_owned());
                                 }
                                 Some(CmdInput::Continue)
                             }
@@ -1623,8 +1644,10 @@ fn run_with_initial_mode(
                                 }
                                 Some(CmdInput::Continue)
                             }
-                            KeyCode::Esc if comp.is_some() && !normal => {
+                            KeyCode::Esc if comp.is_some() => {
                                 if let Some(c) = comp.as_mut() {
+                                    // M112-3：Esc 取消 dd 待确认，并回到 Normal。
+                                    c.d_pending = false;
                                     c.normal = true;
                                 }
                                 Some(CmdInput::Continue)

@@ -3221,6 +3221,7 @@ fn m583_space_accept_keeps_command_head() {
         normal: false,
         external: false,
         d_pending: false,
+        visual: None,
     };
     assert_eq!(
         crate::app::keys::completion_accept("ls b", &comp).as_deref(),
@@ -3263,7 +3264,7 @@ fn m584_completion_offset_follows_selection() {
     assert_eq!(completion_offset(9, 10, 5), 5);
     let area = ratatui::layout::Rect::new(0, 0, 80, 24);
     let rect = crate::app::render::command_completion_rect(area, 12);
-    assert_eq!(rect.height, 14, "12 项 + 2 边框应全部可见");
+    assert_eq!(rect.height, 10, "M112-1：半屏上限（24 行 → 10）");
 }
 
 #[test]
@@ -3283,7 +3284,7 @@ fn m501_command_completion_internal_pool_and_overlay() {
     assert!(rect.height <= area.height.saturating_sub(3), "{rect:?}");
     assert!(rect.height >= 5, "{rect:?}");
     let small = crate::app::render::command_completion_rect(area, 3);
-    assert_eq!(small.height, 5, "少候选时保持最小可读高度");
+    assert_eq!(small.height, 6, "M112-1：3 项 + 上下输入框/边框 = 6 行");
 }
 
 #[test]
@@ -17165,4 +17166,12 @@ fn m1112_selected_score_not_black_under_reverse() {
         Color::Black,
         "选中行得分不得设黑前景（REVERSED 后会成黑块）"
     );
+}
+
+#[test]
+fn m1121_completion_rect_capped_at_half_screen() {
+    let area = ratatui::layout::Rect::new(0, 0, 80, 24);
+    let many = crate::app::render::command_completion_rect(area, 200);
+    assert!(many.height <= area.height / 2, "补全高度须≤半屏: {many:?}");
+    assert_eq!(many.y + many.height, area.y + area.height, "底部对齐");
 }

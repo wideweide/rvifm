@@ -1060,11 +1060,12 @@ pub(crate) fn command_completion_rect(
     area: ratatui::layout::Rect,
     count: usize,
 ) -> ratatui::layout::Rect {
-    let max_h = area.height.saturating_sub(3) as usize;
+    // M112-1：补全高度不超过半屏（fzf 观感），候选多时靠滚动条/↑↓ 导航。
+    let max_h = (area.height / 2).saturating_sub(2) as usize;
     let h = count
-        .saturating_add(2)
+        .saturating_add(3)
         .clamp(5, max_h.max(5))
-        .min(area.height as usize);
+        .min(area.height.saturating_sub(2) as usize);
     ratatui::layout::Rect {
         x: area.x,
         y: area.y + area.height.saturating_sub(h as u16),
@@ -2904,23 +2905,16 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         InputMode::SortDialog { .. } => Line::from(String::new()), // 排序对话框提前 return，不可达
         InputMode::ContextMenu { .. } => Line::from(String::new()), // 菜单覆盖层提前 return，不可达
         InputMode::HistoryMenu { .. } => Line::from(String::new()), // 历史菜单提前 return，不可达
-        InputMode::Command { input, comp, .. } => {
-            // M58-2：500ms 翻转的可见光标；M87-1 标注 SEARCH/NORMAL/EDIT。
+        InputMode::Command { input, .. } => {
+            // M112-1：取消 [EDIT]/[SEARCH]/[NORMAL] 提示（干扰继续输入），
+            // 只显示输入与闪烁光标；补全状态由方框内的 `>` 输入框体现。
             let blink = (std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap_or_default()
                 .as_millis()
                 / 500)
                 .is_multiple_of(2);
-            let phase = match comp {
-                Some(c) if c.normal => "NORMAL",
-                Some(_) => "SEARCH",
-                None => "EDIT",
-            };
-            Line::from(format!(
-                ":{input} [{phase}]{}",
-                if blink { "▋" } else { " " }
-            ))
+            Line::from(format!(":{input}{}", if blink { "▋" } else { " " }))
         }
         InputMode::Search { input, .. } => {
             // FIX-1：输入期实时匹配计数；无匹配 0/0 并提示。
@@ -3097,7 +3091,9 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
     }
     // M50-1：命令补全浮层（复用 frecency overlay 的 List/选中样式语义）。
     if let InputMode::Command {
-        comp: Some(comp), ..
+        input: cmd_input,
+        comp: Some(comp),
+        ..
     } = mode
         && !comp.candidates.is_empty()
     {
@@ -3132,7 +3128,33 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         }
         let rect = command_completion_rect(frame.area(), comp.candidates.len());
         frame.render_widget(ratatui::widgets::Clear, rect);
-        let visible = rect.height.saturating_sub(2) as usize;
+        // M112-1：fzf 式方框——整框一个边框，顶部 `>` 输入框 + 下方候选列表。
+        let box_block = ratatui::widgets::Block::bordered().border_style(vifm_style("Border"));
+        let box_inner = box_block.inner(rect);
+        frame.render_widget(box_block, rect);
+        let [input_line, list_area] = ratatui::layout::Layout::vertical([
+            ratatui::layout::Constraint::Length(1),
+            ratatui::layout::Constraint::Min(0),
+        ])
+        .areas(box_inner);
+        let blink = (std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis()
+            / 500)
+            .is_multiple_of(2);
+        frame.render_widget(
+            Paragraph::new(Line::from(vec![
+                Span::styled("> ", Style::new().fg(Color::LightYellow)),
+                Span::from(cmd_input.clone()),
+                Span::styled(
+                    if blink { "▋" } else { " " },
+                    Style::new().fg(Color::LightYellow),
+                ),
+            ])),
+            input_line,
+        );
+        let visible = list_area.height as usize;
         let total = comp.candidates.len();
         // M58-4：选中项始终滚入可见区（与索引同源推导，不在多处保存状态）。
         let offset = completion_offset(comp.index, total, visible);
@@ -3154,7 +3176,11 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                     .filter(|d| !d.is_empty())
                     .cloned()
                     .unwrap_or_else(|| "文件/路径".to_owned());
-                let style = if i == comp.index {
+                // M112-2：Normal 态 v 可视范围与光标同样高亮。
+                let in_visual = comp
+                    .visual
+                    .is_some_and(|a| (a.min(comp.index)..=a.max(comp.index)).contains(&i));
+                let style = if i == comp.index || in_visual {
                     vifm_style("Selected")
                 } else {
                     Style::new()
@@ -3172,13 +3198,6 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                 .style(style)
             })
             .collect();
-        frame.render_widget(
-            Paragraph::new(lines).block(
-                ratatui::widgets::Block::bordered()
-                    .title("命令补全（Tab 循环 / Space 选定到输入栏 / Enter 执行）")
-                    .border_style(vifm_style("Border")),
-            ),
-            rect,
-        );
+        frame.render_widget(Paragraph::new(lines), list_area);
     }
 }
