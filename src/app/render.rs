@@ -2557,6 +2557,7 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         field,
         format_idx,
         checksum_idx,
+        target_side: _,
     } = mode
     {
         // M48-8：只清空/绘制对话框自身矩形，不再遮罩整个界面。

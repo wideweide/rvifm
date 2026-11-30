@@ -302,6 +302,8 @@ pub(crate) enum InputMode {
     /// 归档创建对话框（M25-4：`:archive` 无参）——名称/格式/校验三字段。
     ArchiveDialog {
         input: String,
+        /// M119：首参显式目标栏（None = 对侧）。
+        target_side: Option<crate::tab::Focus>,
         /// 当前字段：0=名称 1=格式 2=校验。
         field: usize,
         /// 格式下标（zip/tar/tar.gz）。
@@ -453,6 +455,8 @@ pub(crate) enum ExecOutcome {
     /// 打开归档创建对话框（M25-4：`:archive` 无参；input 预填光标条目名）。
     ShowArchiveDialog {
         input: String,
+        /// M119：`left`/`right` 显式目标栏（None = 对侧）。
+        target_side: Option<crate::tab::Focus>,
     },
     /// 打开暂存区菜单（M13-10：`:trash`，条目已读好）。
     ShowTrash {
@@ -1991,7 +1995,7 @@ fn run_with_initial_mode(
                                         }
                                     }
                                 }
-                                Ok(ExecOutcome::ShowArchiveDialog { input }) => {
+                                Ok(ExecOutcome::ShowArchiveDialog { input, target_side }) => {
                                     // M25-4：格式缺省 zip；校验下标取 [archive] checksum。
                                     let checksum_idx =
                                         match ops::Checksum::parse(&state.config.archive.checksum)
@@ -2003,6 +2007,7 @@ fn run_with_initial_mode(
                                         };
                                     mode = InputMode::ArchiveDialog {
                                         input,
+                                        target_side,
                                         field: 0,
                                         format_idx: 0,
                                         checksum_idx,
@@ -2972,6 +2977,7 @@ fn run_with_initial_mode(
                 }
                 InputMode::ArchiveDialog {
                     input,
+                    target_side,
                     field,
                     format_idx,
                     checksum_idx,
@@ -2982,6 +2988,7 @@ fn run_with_initial_mode(
                         match handle_archive_dialog_key(
                             &mut state,
                             input,
+                            *target_side,
                             field,
                             format_idx,
                             checksum_idx,

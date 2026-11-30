@@ -3578,99 +3578,72 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
             }
         }
         Some("archive") => {
-            // M25-3/M25-4：归档创建——`[格式] <名> [checksum=md5|sha256|none]`；
-            // 无参 → 交互对话框（名称预填光标条目名）；缺格式从扩展名推断；
-            // 校验未显式给定时取 `[archive] checksum`（默认 md5）。
-            let args: Vec<&str> = parts.collect();
+            // M25-3/M25-4/M48-8：归档创建；M119：可选首参 left/right 指定
+            // 产物栏（其它参数保持默认/原语义），缺省仍为对侧栏。
+            let all: Vec<&str> = parts.collect();
+            let (side, args): (Option<crate::tab::Focus>, Vec<&str>) = match all.split_first() {
+                Some((s, rest)) if *s == "left" => (Some(crate::tab::Focus::Left), rest.to_vec()),
+                Some((s, rest)) if *s == "right" => (Some(crate::tab::Focus::Right), rest.to_vec()),
+                _ => (None, all),
+            };
             let default_checksum =
                 ops::Checksum::parse(&state.config.archive.checksum).unwrap_or(ops::Checksum::Md5);
+            let plan = |format, name: &str, checksum| match side {
+                None => archive_plan(state, format, name, checksum),
+                Some(_) => archive_plan_with_side(state, format, name, checksum, side),
+            };
             match args.as_slice() {
                 [] => {
-                    // M48-8：无参按默认方式直接执行（zip + 配置校验 + 预填名），
-                    // 不再打开对话框；交互入口改 `-i`。
+                    // 默认：zip + 配置校验 + 预填名；M119 仅覆盖目标栏。
                     let name = format!("{}.zip", archive_default_name(state));
-                    let (op, names, target, base) = archive_plan(
-                        state,
+                    let (op, names, target, base) = plan(
                         ops::ArchiveFormat::Zip,
                         &name,
                         default_checksum,
                     )?;
-                    Ok(ExecOutcome::SpawnJob {
-                        op,
-                        names,
-                        target,
-                        base,
-                    })
+                    Ok(ExecOutcome::SpawnJob { op, names, target, base })
                 }
                 ["-i"] => {
-                    // M25-4 + M45-9c + M48-8：`-i` 打开对话框。单文件预填原名；
-                    // 多选（tags/v 连续选区）预填当前目录名（父目录名）。
                     let input = archive_default_name(state);
-                    Ok(ExecOutcome::ShowArchiveDialog { input })
+                    Ok(ExecOutcome::ShowArchiveDialog {
+                        input,
+                        target_side: side,
+                    })
                 }
-                // M45-9②：`[名, checksum=…]`——格式名参推断（缺格式名时
-                // 从文件名扩展名推断），校验显式给值。必须先于 [fmt, name] 臂，
-                // 否则会被当成「未知格式 <名>」。
                 [name, kv] if kv.starts_with("checksum=") => {
                     let format = ops::ArchiveFormat::infer(name).ok_or_else(|| {
                         format!("archive: 无法从 {name} 推断格式（内建 zip/tar/tar.gz/7z；CLI rar/cab/lzh/tar.xz/tar.bz2/tar.zst）")
                     })?;
                     let checksum = ops::Checksum::parse(&kv["checksum=".len()..])
                         .ok_or_else(|| "archive: 校验类型需 md5 / sha256 / none".to_owned())?;
-                    let (op, names, target, base) = archive_plan(state, format, name, checksum)?;
-                    Ok(ExecOutcome::SpawnJob {
-                        op,
-                        names,
-                        target,
-                        base,
-                    })
+                    let (op, names, target, base) = plan(format, name, checksum)?;
+                    Ok(ExecOutcome::SpawnJob { op, names, target, base })
                 }
                 [fmt, name] => {
                     let format = ops::ArchiveFormat::parse(fmt)
                         .ok_or_else(|| format!("archive: 未知格式 {fmt}（内建 zip/tar/tar.gz/7z；CLI rar/cab/lzh/tar.xz/tar.bz2/tar.zst）"))?;
-                    let (op, names, target, base) =
-                        archive_plan(state, format, name, default_checksum)?;
-                    // M26-1：创建在后台线程执行（UI 不阻塞），完成回包入撤销栈。
-                    Ok(ExecOutcome::SpawnJob {
-                        op,
-                        names,
-                        target,
-                        base,
-                    })
+                    let (op, names, target, base) = plan(format, name, default_checksum)?;
+                    Ok(ExecOutcome::SpawnJob { op, names, target, base })
                 }
                 [name] => {
                     let format = ops::ArchiveFormat::infer(name).ok_or_else(|| {
                         "archive: 无法从扩展名推断格式（内建 zip/tar/tar.gz/7z；CLI rar/cab/lzh/tar.xz/tar.bz2/tar.zst）".to_owned()
                     })?;
-                    let (op, names, target, base) =
-                        archive_plan(state, format, name, default_checksum)?;
-                    Ok(ExecOutcome::SpawnJob {
-                        op,
-                        names,
-                        target,
-                        base,
-                    })
+                    let (op, names, target, base) = plan(format, name, default_checksum)?;
+                    Ok(ExecOutcome::SpawnJob { op, names, target, base })
                 }
                 [fmt, name, kv] if kv.starts_with("checksum=") => {
                     let format = ops::ArchiveFormat::parse(fmt)
                         .ok_or_else(|| format!("archive: 未知格式 {fmt}（内建 zip/tar/tar.gz/7z；CLI rar/cab/lzh/tar.xz/tar.bz2/tar.zst）"))?;
                     let checksum = ops::Checksum::parse(&kv["checksum=".len()..])
                         .ok_or_else(|| "archive: 校验类型需 md5 / sha256 / none".to_owned())?;
-                    let (op, names, target, base) = archive_plan(state, format, name, checksum)?;
-                    Ok(ExecOutcome::SpawnJob {
-                        op,
-                        names,
-                        target,
-                        base,
-                    })
+                    let (op, names, target, base) = plan(format, name, checksum)?;
+                    Ok(ExecOutcome::SpawnJob { op, names, target, base })
                 }
-                [_, _, _] => {
-                    Err("archive: 参数错误（:archive [zip|tar|tar.gz] <名> [checksum=md5|sha256|none]）".to_owned())
-                }
-                _ => Err("archive: 参数过多（:archive [zip|tar|tar.gz] <名> [checksum=md5|sha256|none]）".to_owned()),
+                [_, _, _] => Err("archive: 参数错误（:archive [left|right] [zip|tar|tar.gz] <名> [checksum=md5|sha256|none]）".to_owned()),
+                _ => Err("archive: 参数过多（:archive [left|right] [zip|tar|tar.gz] <名> [checksum=md5|sha256|none]）".to_owned()),
             }
         }
-        // M49-5：`:gi` 为主命令，`:gitui` 保留兼容别名（gitui 是外部软件名）。
         Some("gi") | Some("gitui") => {
             // M25-6：`:gitui` 同 gi 语义——PATH 优先级探测，复用 RunUserCommand
             // 分流（terminal_in_new_window 一致）。
@@ -5975,9 +5948,11 @@ pub(crate) const ARCHIVE_CHECKSUMS: [ops::Checksum; 3] = [
 /// 名称字段（field=0）接收字符输入/退格；Enter 返回作业参数（M26-1：
 /// 创建在后台线程执行，run 循环 spawn）；Esc 取消。名称空 → 留在对话
 /// 框提示；计划失败留在对话框（名称保留可改）。
+#[allow(clippy::too_many_arguments)] // M119：显式目标栏参数由调用方传入，保持原有字段拆分。
 pub(crate) fn handle_archive_dialog_key(
     state: &mut AppState,
     input: &mut String,
+    side: Option<crate::tab::Focus>,
     field: &mut usize,
     format_idx: &mut usize,
     checksum_idx: &mut usize,
@@ -5992,11 +5967,12 @@ pub(crate) fn handle_archive_dialog_key(
                 *msg = Some("archive: 名称不能为空".to_owned());
                 return ArchiveDialogOutcome::None;
             }
-            match archive_plan(
+            match archive_plan_with_side(
                 state,
                 ARCHIVE_FORMATS[*format_idx],
                 &name,
                 ARCHIVE_CHECKSUMS[*checksum_idx],
+                side,
             ) {
                 Ok((op, names, target, base)) => ArchiveDialogOutcome::Exec {
                     op,
@@ -6087,6 +6063,17 @@ pub(crate) fn archive_plan(
     name: &str,
     checksum: ops::Checksum,
 ) -> Result<(String, Vec<String>, PathBuf, PathBuf), String> {
+    archive_plan_with_side(state, format, name, checksum, None)
+}
+
+/// M119：显式目标栏（`left`/`right`）覆盖默认的对侧栏；其余参数不变。
+pub(crate) fn archive_plan_with_side(
+    state: &AppState,
+    format: ops::ArchiveFormat,
+    name: &str,
+    checksum: ops::Checksum,
+    side: Option<crate::tab::Focus>,
+) -> Result<(String, Vec<String>, PathBuf, PathBuf), String> {
     if name.trim().is_empty() {
         return Err("archive: 名称不能为空".to_owned());
     }
@@ -6106,9 +6093,21 @@ pub(crate) fn archive_plan(
     };
     let clean_name = crate::app::render::strip_archive_ext(name);
     let target_name = format!("{clean_name}.{fmt_name}");
-    // M47-3：源 = 焦点 pane 的物理目录与条目；产物 = 对侧 pane 目录。
+    // M47-3/M118-17：源 = 焦点 pane 的物理目录与条目；产物默认 = 对侧。
+    // M119：显式 left/right 覆盖产物栏（可与焦点同侧）。
     let base = physical_base(state)?;
-    let dest_base = opposite_physical_base(state);
+    let tab = state.active_tab();
+    let dest_base = match side {
+        None => opposite_physical_base(state),
+        Some(crate::tab::Focus::Left) => match &tab.location {
+            Location::Physical(p) => p.clone(),
+            _ => return Err("archive: 左栏不是物理目录，无法写入".to_owned()),
+        },
+        Some(crate::tab::Focus::Right) => match &tab.right.location {
+            Location::Physical(p) => p.clone(),
+            _ => return Err("archive: 右栏不是物理目录，无法写入".to_owned()),
+        },
+    };
     // 目标已存在 → 同步预检（快速反馈；create_archive 内的同名不覆盖仍兜底）。
     if dest_base.join(&target_name).exists() {
         return Err(format!(
@@ -6120,11 +6119,7 @@ pub(crate) fn archive_plan(
                 .replace('\\', "/")
         ));
     }
-    // M45-9a：tags 优先（保留原语义——tag 可指向已消失条目，作业体须报
-    // 源缺失，不能被 entries 过滤掉）；tags 为空时增补 v 可视选区（原实现
-    // 只取光标条目，v 多选连续文件只打一个——用户实测缺陷）；再退光标。
-    // M47-3：以上集合均取焦点 pane。
-    let tab = state.active_tab();
+    // M45-9a：tags 优先…（原注释保留）；M47-3：集合均取焦点 pane。
     let entries = tab.focused_entries();
     let names: Vec<String> = if !tab.focused_tags().is_empty() {
         let mut names: Vec<String> = tab.focused_tags().iter().cloned().collect();

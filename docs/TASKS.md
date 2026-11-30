@@ -1249,3 +1249,7 @@
 - [x] M118-17 :archive 在焦点对侧生成（见 SPEC M118-17）
 - [x] M118-18 粘贴冲突 r/s/S/a/o/O（见 SPEC M118-18）
 - [x] M118-19 补全 Normal 外部命令 dd 确认层 + shell 历史同步（见 SPEC M118-19）
+
+## M119 — `:archive left|right` 显式目标栏（见 SPEC M119 节）
+
+- [x] M119-1 `:archive left/right` 首参 + 默认参数（见 SPEC M119-1..4）

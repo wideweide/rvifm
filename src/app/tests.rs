@@ -2878,6 +2878,7 @@ fn m459c_archive_dialog_layout_and_stripping() {
     let state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
     let mode = InputMode::ArchiveDialog {
         input: "bundle.zip".to_owned(),
+        target_side: None,
         field: 1,
         format_idx: 0,
         checksum_idx: 0,
@@ -2973,6 +2974,7 @@ fn m254_dialog_keys_flow() {
         handle_archive_dialog_key(
             &mut state,
             &mut input,
+            None,
             &mut field,
             &mut format_idx,
             &mut checksum_idx,
@@ -2985,6 +2987,7 @@ fn m254_dialog_keys_flow() {
     handle_archive_dialog_key(
         &mut state,
         &mut input,
+        None,
         &mut field,
         &mut format_idx,
         &mut checksum_idx,
@@ -2995,6 +2998,7 @@ fn m254_dialog_keys_flow() {
     handle_archive_dialog_key(
         &mut state,
         &mut input,
+        None,
         &mut field,
         &mut format_idx,
         &mut checksum_idx,
@@ -3005,6 +3009,7 @@ fn m254_dialog_keys_flow() {
     handle_archive_dialog_key(
         &mut state,
         &mut input,
+        None,
         &mut field,
         &mut format_idx,
         &mut checksum_idx,
@@ -3015,6 +3020,7 @@ fn m254_dialog_keys_flow() {
     handle_archive_dialog_key(
         &mut state,
         &mut input,
+        None,
         &mut field,
         &mut format_idx,
         &mut checksum_idx,
@@ -3025,6 +3031,7 @@ fn m254_dialog_keys_flow() {
     handle_archive_dialog_key(
         &mut state,
         &mut input,
+        None,
         &mut field,
         &mut format_idx,
         &mut checksum_idx,
@@ -3036,6 +3043,7 @@ fn m254_dialog_keys_flow() {
     handle_archive_dialog_key(
         &mut state,
         &mut input,
+        None,
         &mut field,
         &mut format_idx,
         &mut checksum_idx,
@@ -3045,6 +3053,7 @@ fn m254_dialog_keys_flow() {
     let outcome = handle_archive_dialog_key(
         &mut state,
         &mut input,
+        None,
         &mut field,
         &mut format_idx,
         &mut checksum_idx,
@@ -3085,6 +3094,7 @@ fn m254_dialog_keys_flow() {
         handle_archive_dialog_key(
             &mut state,
             &mut input,
+            None,
             &mut field,
             &mut format_idx,
             &mut checksum_idx,
@@ -3098,6 +3108,7 @@ fn m254_dialog_keys_flow() {
         handle_archive_dialog_key(
             &mut state,
             &mut empty,
+            None,
             &mut field,
             &mut format_idx,
             &mut checksum_idx,
@@ -3117,7 +3128,7 @@ fn m254_exec_noargs_opens_dialog_prefilled() {
     let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
     state.active_tab_mut().cursor = 0;
     match exec_command_impl(&mut state, "archive -i") {
-        Ok(ExecOutcome::ShowArchiveDialog { input }) => assert_eq!(input, "a.txt"),
+        Ok(ExecOutcome::ShowArchiveDialog { input, .. }) => assert_eq!(input, "a.txt"),
         other => panic!("expected ShowArchiveDialog, got {other:?}"),
     }
     let outcome = exec_command_impl(&mut state, "archive").unwrap();
@@ -3129,7 +3140,7 @@ fn m254_exec_noargs_opens_dialog_prefilled() {
     let tmp2 = TempDir::new().unwrap();
     let mut s2 = AppState::new(Tab::from_physical(tmp2.path(), Config::default()).unwrap());
     match exec_command_impl(&mut s2, "archive -i") {
-        Ok(ExecOutcome::ShowArchiveDialog { input }) => assert_eq!(input, ""),
+        Ok(ExecOutcome::ShowArchiveDialog { input, .. }) => assert_eq!(input, ""),
         other => panic!("expected ShowArchiveDialog, got {other:?}"),
     }
 }
@@ -17800,4 +17811,51 @@ fn m118_tab_keys_bound() {
         ]),
         Some(Action::TabClose)
     );
+}
+
+#[test]
+fn m119_archive_explicit_target_side() {
+    let tmp = TempDir::new().unwrap();
+    let left = tmp.path().join("left");
+    let right = tmp.path().join("right");
+    fs::create_dir(&left).unwrap();
+    fs::create_dir(&right).unwrap();
+    fs::write(left.join("a.txt"), "A").unwrap();
+    fs::write(right.join("b.txt"), "B").unwrap();
+    let mut state = AppState::new(Tab::from_physical(&left, Config::default()).unwrap());
+    state.active_tab_mut().right.location = crate::tab::Location::Physical(right.clone());
+    state.active_tab_mut().right.entries =
+        crate::tab::Pane::from_physical(&right, Config::default())
+            .unwrap()
+            .entries;
+
+    // 焦点左 + `:archive left` → 显式写回左栏（源也是左栏）。
+    match exec_command_impl(&mut state, "archive left").unwrap() {
+        ExecOutcome::SpawnJob { target, base, .. } => {
+            assert_eq!(base, left);
+            assert_eq!(target, left.join("a.txt.zip"));
+        }
+        other => panic!("expected SpawnJob, got {other:?}"),
+    }
+
+    // 焦点右 + `:archive right` + 完整参数 → 显式写回右栏。
+    state.active_tab_mut().focus = crate::tab::Focus::Right;
+    match exec_command_impl(&mut state, "archive right tar b.tar checksum=none").unwrap() {
+        ExecOutcome::SpawnJob {
+            target, base, op, ..
+        } => {
+            assert_eq!(base, right);
+            assert_eq!(target, right.join("b.tar"));
+            assert_eq!(op, "archive:tar:none");
+        }
+        other => panic!("expected SpawnJob, got {other:?}"),
+    }
+
+    // `-i` 同样可携带显式目标栏。
+    match exec_command_impl(&mut state, "archive left -i").unwrap() {
+        ExecOutcome::ShowArchiveDialog { target_side, .. } => {
+            assert_eq!(target_side, Some(crate::tab::Focus::Left));
+        }
+        other => panic!("expected ShowArchiveDialog, got {other:?}"),
+    }
 }
