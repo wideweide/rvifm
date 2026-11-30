@@ -17353,3 +17353,32 @@ fn m1121_completion_rect_capped_at_half_screen() {
     assert!(many.height <= area.height / 2, "补全高度须≤半屏: {many:?}");
     assert_eq!(many.y + many.height, area.y + area.height, "底部对齐");
 }
+
+#[test]
+fn m1141_md_viewer_line_count_not_overwritten_by_raw_payload() {
+    // M114：Markdown 渲染行数（2597）不能被原始文本行数（1598）覆盖，
+    // 否则 G 用错误行数滚动，停在文件中段（用户实测 M40-3）。
+    let tmp = TempDir::new().unwrap();
+    let md = tmp.path().join("doc.md");
+    fs::write(&md, "# title\n\nbody\n").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.active_tab_mut().view_mode = true;
+    state.active_tab_mut().viewer = Some(crate::tab::ViewerState {
+        scroll: 0,
+        line_count: 100, // 渲染后行数（由 md 结果同步）
+        total_lines: 100,
+        query: None,
+        match_line: 0,
+        hex: false,
+        page: 0,
+        path: Some(md.clone()),
+    });
+    // 模拟一帧：refresh_viewer_async 对 md 不应发起原始文本 Viewer 载荷。
+    state.refresh_viewer_async();
+    let raw = state.preview_rx.try_recv();
+    assert!(
+        raw.is_err(),
+        "md 不应发起覆盖行数的原始 Viewer 载荷: {raw:?}"
+    );
+    assert_eq!(state.active_tab().viewer.as_ref().unwrap().line_count, 100);
+}

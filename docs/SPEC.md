@@ -2497,6 +2497,20 @@ append_rules = [
 **OUT_OF_SCOPE**
 - 不改 Markdown 渲染库与依赖，不改变 frecency 评分或 `pick` 只读语义。
 
+## M114 — Markdown 大文件末屏滚动修复（2026-11-30 蒸馏并执行，热修）
+
+**来源**：用户复测 M113 反馈——小文件正常，`docs/ACCEPTANCE.md`（1598 源行）大文件 `G` 停在 M40-3（源 980 行），反复 j 停在 M43-3/4/5（源 1003 行），到不了末尾 M113-4。
+
+**根因**：`refresh_viewer_async()` 每帧为预览目标投递**原始文本** Viewer 载荷；`drain_preview_results()` 用它覆盖 `tab.viewer.line_count`（原文 1598 行），而渲染用的是 md 后台渲染的**样式行**（宽度 80 → 2597 行）。`G`/j 用错误的 1598 行钳制滚动 → 停在文件中段。
+
+**MUST**
+- Markdown（`markdown_render` 开启）目标不得由原始文本 Viewer 载荷覆盖行数；由 md 后台渲染结果独占 `line_count`/`total_lines`。
+- 回归测试固化：md 预览不发起原始 Viewer 载荷、渲染行数不被覆盖。
+- 文档/验收/门禁（仅提交代码，是否发布另行授权）。
+
+**OUT_OF_SCOPE**
+- 不恢复 `:diff`（M109）；不改渲染宽度/缓存策略；`pick` 仍只读。
+
 ## 6. 待定事项
 
 6.1 为已定稿项，作为执行依据，不再需要每轮决策；6.2 为仍未拍板项，执行到对应任务时必须先决策并写入 `NOTES.md`。

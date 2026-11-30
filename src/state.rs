@@ -823,6 +823,17 @@ impl AppState {
         let Some(target) = tab.refresh_viewer_follow() else {
             return;
         };
+        // M114：Markdown 走专用异步渲染且行数是「渲染后样式行」，不能被原始
+        // 文本 Viewer 载荷的行数覆盖——否则 G 用原文行数滚动，落在文件中段。
+        let is_md = target.extension().is_some_and(|e| {
+            matches!(
+                e.to_string_lossy().to_ascii_lowercase().as_str(),
+                "md" | "markdown"
+            )
+        });
+        if is_md && self.config.preview.markdown_render {
+            return;
+        }
         self.preview_generation = self.preview_generation.wrapping_add(1);
         let generation = self.preview_generation;
         let tx = self.preview_tx.clone();

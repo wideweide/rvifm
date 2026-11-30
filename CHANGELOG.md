@@ -5,6 +5,10 @@
 
 ## [Unreleased]
 
+### M114 Markdown 大文件末屏滚动热修（仅提交代码，未授权 bump / tag / Release）
+
+- 修复大 md 文件 G/j 停在文件中段：md 预览行数由后台渲染独占，不再被原始文本 Viewer 载荷覆盖。
+
 ### M112 命令补全布局与 Normal 增强（仅提交代码，未授权 bump / tag / Release）
 
 - 补全改 fzf 式方框 + 顶部 `>` 输入框，取消 [EDIT]/[SEARCH]/[NORMAL] 提示，高度不超过半屏。

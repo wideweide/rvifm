@@ -1204,3 +1204,8 @@
 
 - [x] M113-1 Markdown 宽度/异步缓存、`:view` 与 frecency `/`/`n/N`/高亮、G 末屏、搜索栏对比度（见 SPEC M113；2026-11-30 完成：渲染行导航 + PreviewBottom viewport + m1131–m1134）
 - [x] M113-2 文档/验收/质量门禁（见 SPEC M113；2026-11-30 完成：记录回归根因与门禁结果）
+
+## M114 — Markdown 大文件末屏滚动修复（2026-11-30，见 SPEC M114 节）
+
+- [x] M114-1 md 预览行数不被原始 Viewer 载荷覆盖 + G/j 到末屏（见 SPEC M114；2026-11-30 完成：refresh_viewer_async 跳过 md + m1141）
+- [x] M114-2 文档/验收/门禁（见 SPEC M114；2026-11-30 完成）

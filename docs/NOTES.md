@@ -1984,3 +1984,11 @@ rvifm record  → 静默记录访问
 - 自动回归 m1131–m1134 与更新的 m1113 覆盖 Markdown 宽度、搜索/高亮/n/N、`:view`/frecency G 和搜索输入状态栏；M111 历史关闭状态保留。
 - 全门禁通过：fmt、stable clippy -D warnings、build、test（729 单元 + 14 集成）、`--version`/`--help`；隔离 XDG/Git 环境并在 sandbox 外运行全套测试。
 - 不 bump、不 tag、不发布。
+
+### 2026-11-30 — M114 热修（M113 复测未彻底解决）
+
+- 用户复测：小文件正常，大文件 `docs/ACCEPTANCE.md`（1598 源行）G 停在 M40-3、j 停在 M43-3/4/5，到不了末尾 M113-4。
+- 根因：raw Viewer 载荷行数（1598）覆盖 md 渲染行数（2597）；G 用错误行数钳制滚动。
+- 修复：`refresh_viewer_async()` 对 md（markdown_render 开启）直接返回，行数由 md 后台渲染结果独占。新增 m1141 回归测试。
+- 全门禁通过：fmt、clippy -D warnings、build、test（733 单元 + 14 集成，CI 用 --test-threads=1）、cargo deny check、harness 十三条、rvifm --version 1.6.0。
+- 本批不 bump、不 tag、不发布；Release 仍为 v1.6.0。
