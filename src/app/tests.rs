@@ -2879,6 +2879,7 @@ fn m459c_archive_dialog_layout_and_stripping() {
     let mode = InputMode::ArchiveDialog {
         input: "bundle.zip".to_owned(),
         target_side: None,
+        target_dir: None,
         field: 1,
         format_idx: 0,
         checksum_idx: 0,
@@ -2975,6 +2976,7 @@ fn m254_dialog_keys_flow() {
             &mut state,
             &mut input,
             None,
+            None,
             &mut field,
             &mut format_idx,
             &mut checksum_idx,
@@ -2988,6 +2990,7 @@ fn m254_dialog_keys_flow() {
         &mut state,
         &mut input,
         None,
+        None,
         &mut field,
         &mut format_idx,
         &mut checksum_idx,
@@ -2998,6 +3001,7 @@ fn m254_dialog_keys_flow() {
     handle_archive_dialog_key(
         &mut state,
         &mut input,
+        None,
         None,
         &mut field,
         &mut format_idx,
@@ -3010,6 +3014,7 @@ fn m254_dialog_keys_flow() {
         &mut state,
         &mut input,
         None,
+        None,
         &mut field,
         &mut format_idx,
         &mut checksum_idx,
@@ -3021,6 +3026,7 @@ fn m254_dialog_keys_flow() {
         &mut state,
         &mut input,
         None,
+        None,
         &mut field,
         &mut format_idx,
         &mut checksum_idx,
@@ -3031,6 +3037,7 @@ fn m254_dialog_keys_flow() {
     handle_archive_dialog_key(
         &mut state,
         &mut input,
+        None,
         None,
         &mut field,
         &mut format_idx,
@@ -3044,6 +3051,7 @@ fn m254_dialog_keys_flow() {
         &mut state,
         &mut input,
         None,
+        None,
         &mut field,
         &mut format_idx,
         &mut checksum_idx,
@@ -3053,6 +3061,7 @@ fn m254_dialog_keys_flow() {
     let outcome = handle_archive_dialog_key(
         &mut state,
         &mut input,
+        None,
         None,
         &mut field,
         &mut format_idx,
@@ -3095,6 +3104,7 @@ fn m254_dialog_keys_flow() {
             &mut state,
             &mut input,
             None,
+            None,
             &mut field,
             &mut format_idx,
             &mut checksum_idx,
@@ -3108,6 +3118,7 @@ fn m254_dialog_keys_flow() {
         handle_archive_dialog_key(
             &mut state,
             &mut empty,
+            None,
             None,
             &mut field,
             &mut format_idx,
@@ -3249,6 +3260,8 @@ fn m583_space_accept_keeps_command_head() {
         external: false,
         d_pending: false,
         visual: None,
+        tags: std::collections::BTreeSet::new(),
+        y_pending: false,
     };
     assert_eq!(
         crate::app::keys::completion_accept("ls b", &comp).as_deref(),
@@ -14874,8 +14887,8 @@ fn m42_1_tutor_render_list_and_panel() {
     );
     assert!(all.contains("预期:"), "expected 行: {all}");
     assert!(
-        all.contains("[Ctrl+Y]掌握"),
-        "右列键提示须带 Ctrl（M45-8b）: {all}"
+        all.contains("掌握进度0/9"),
+        "右列仅保留掌握进度（M120-6）: {all}"
     );
     let top_row: String = (0..70).map(|x| buf.buffer()[(x, 0)].symbol()).collect();
     assert!(
@@ -16482,8 +16495,9 @@ fn m1001_tutor_session_narrow_single_column() {
     }
     let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
     assert!(compact.contains("预期:"), "窄屏仍显示预期: {compact}");
-    assert!(compact.contains("掌握0/"), "计数并入底部提示行: {compact}");
-    assert!(compact.contains("Ctrl+Y掌握"), "底部快捷键提示: {compact}");
+    // M120-6：窄屏单列无右列计数，模块向导也不再显示右下 Ctrl+Y/N/Q 提示。
+    assert!(!compact.contains("Ctrl+Y掌握"), "不应有右下提示: {compact}");
+    assert!(!compact.contains("掌握进度"), "窄屏右列隐藏: {compact}");
 }
 
 #[test]
@@ -17858,4 +17872,25 @@ fn m119_archive_explicit_target_side() {
         }
         other => panic!("expected ShowArchiveDialog, got {other:?}"),
     }
+}
+
+#[test]
+fn m120_archive_absolute_target_dir() {
+    let tmp = TempDir::new().unwrap();
+    let left = tmp.path().join("left");
+    let dest = tmp.path().join("out");
+    fs::create_dir(&left).unwrap();
+    fs::create_dir(&dest).unwrap();
+    fs::write(left.join("a.txt"), "A").unwrap();
+    let state = AppState::new(Tab::from_physical(&left, Config::default()).unwrap());
+    let (_, _, target, base) = crate::app::exec::archive_plan_with_dest(
+        &state,
+        crate::ops::ArchiveFormat::Zip,
+        "a.zip",
+        crate::ops::Checksum::Md5,
+        Some(dest.clone()),
+    )
+    .unwrap();
+    assert_eq!(base, left);
+    assert_eq!(target, dest.join("a.zip"));
 }

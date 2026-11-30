@@ -293,9 +293,7 @@ pub(crate) fn pane_gap_area(area: ratatui::layout::Rect) -> ratatui::layout::Rec
     gap
 }
 
-/// M118-12：pane 顶部路径文本文本（含前缀）——物理目录后追加 ` (branch)`
-/// （仿 fish）；非仓库/未就绪/关闭 git 列时只显示路径。
-/// M118-7：预览最大化区域——占满标签栏与状态栏之间的主区（左右双栏并集）。
+/// M118-7：预览最大化区域——占满标签栏与状态栏之间的主区。
 pub(crate) fn zoomed_preview_area(area: ratatui::layout::Rect) -> ratatui::layout::Rect {
     let [_, left, right, _] = pane_layout(area, crate::config::LayoutMode::Dual, false);
     ratatui::layout::Rect {
@@ -306,16 +304,36 @@ pub(crate) fn zoomed_preview_area(area: ratatui::layout::Rect) -> ratatui::layou
     }
 }
 
-pub(crate) fn pane_path_text(state: &AppState, location: &Location, prefix: &str) -> String {
-    let mut text = format!("{prefix}{}", location.display_path().replace('\\', "/"));
-    if state.config.ui.git_column
+/// M120-5：pane 顶部路径行（蓝色分支 Span，fish 风格）。
+pub(crate) fn pane_path_line(
+    state: &AppState,
+    location: &Location,
+    prefix: &str,
+    filter: Option<&str>,
+    width: u16,
+) -> ratatui::text::Line<'static> {
+    let branch = if state.config.ui.git_column
         && let Location::Physical(dir) = location
         && let Some(Some(st)) = state.git_cache.get(dir)
-        && let Some(branch) = &st.branch
     {
-        text.push_str(&format!(" ({branch})"));
+        st.branch.clone()
+    } else {
+        None
+    };
+    let branch_w = branch
+        .as_deref()
+        .map(|b| unicode_width::UnicodeWidthStr::width(format!(" ({b})").as_str()) as u16)
+        .unwrap_or(0);
+    let path = format!("{prefix}{}", location.display_path().replace('\\', "/"));
+    let base = path_line_text_fit(path, filter, width.saturating_sub(branch_w));
+    let mut spans: Vec<Span<'static>> = vec![Span::from(base)];
+    if let Some(b) = branch {
+        spans.push(Span::styled(
+            format!(" ({b})"),
+            Style::new().fg(Color::Blue),
+        ));
     }
-    text
+    ratatui::text::Line::from(spans)
 }
 
 /// M47-2/M65-补：pane 顶部路径行文本——路径后追加当前 pane 的过滤状态；
@@ -368,25 +386,13 @@ fn vifm_fallback(name: &str) -> Style {
 
 /// M80-2：选中项背景同源——焦点用主题选中背景，失焦取更浅一档。
 pub(crate) fn selected_row_style(focused: bool) -> Style {
-    let base = crate::theme::style("selected")
-        .bg
-        .or_else(|| vifm_style("TopLineSel").bg)
-        .unwrap_or(Color::White);
     if focused {
         // 焦点侧保留反显语义（与既有列表/测试一致）。
         return Style::new().add_modifier(Modifier::REVERSED);
     }
-    let bg = match base {
-        Color::Rgb(r, g, b) => Color::Rgb(
-            r.saturating_add(255) / 2,
-            g.saturating_add(255) / 2,
-            b.saturating_add(255) / 2,
-        ),
-        Color::Black | Color::DarkGray => Color::Gray,
-        Color::Gray => Color::White,
-        other => other,
-    };
-    Style::new().bg(bg)
+    // M120-9：非焦点侧光标行/Visual 选区用独立蓝色背景，与大小/日期的
+    // DarkGray 前景明确区分，不再取「更浅一档」的白色。
+    Style::new().fg(Color::White).bg(Color::Rgb(40, 60, 90))
 }
 
 /// M21-F1：pane 边框焦点态——主题命名样式（focused_border/unfocused_border）
@@ -855,6 +861,17 @@ pub(crate) fn tutor_rank_color(name: &str) -> Color {
         "真仙" => Color::LightMagenta,
         _ => Color::Reset,
     }
+}
+
+/// M120-6：按掌握率取对应境界颜色（复用 `tutor_rank_color` 的等级色阶）。
+pub(crate) fn tutor_rank_color_for_pct(pct: usize) -> Color {
+    let name = TUTOR_RANKS
+        .iter()
+        .rev()
+        .find(|(_, _, min)| pct >= *min)
+        .map(|(_, name, _)| *name)
+        .unwrap_or("入门");
+    tutor_rank_color(name)
 }
 
 /// 境界表：(符号, 中文, 最低掌握率%)。真仙的阈值 101 表示只能由「100% 且零错题」达成。
@@ -1543,7 +1560,18 @@ pub(crate) fn render_frecency_panes_with_msg(
         frame.render_widget(ratatui::widgets::Clear, preview_area);
         let path = std::path::PathBuf::from(&entry.path);
         if pane.preview_metadata_only && !pane.preview_focus {
-            let text = crate::app::exec::file_info_text(&path, &entry.path);
+            let text = if let Some((w, h, fmt)) = crate::preview::image_dimensions(&path) {
+                format!(
+                    "{}\n尺寸: {}×{}\n格式: {}\n路径: {}",
+                    crate::app::exec::file_info_text(&path, &entry.path),
+                    w,
+                    h,
+                    fmt,
+                    entry.path
+                )
+            } else {
+                crate::app::exec::file_info_text(&path, &entry.path)
+            };
             let lines: Vec<Line> = text.lines().map(Line::from).collect();
             frame.render_widget(
                 Paragraph::new(lines).block(
@@ -1644,11 +1672,17 @@ fn render_tutor_list(
                 .map(|p| p.mastered.len())
                 .unwrap_or(0);
             let label = tutor_progress_label(total, mastered);
-            Line::from(if narrow {
-                format!("{label} {:<14} {}", m.id, m.name)
-            } else {
-                format!("{label} {:<14} {} — {}", m.id, m.name, m.description)
-            })
+            // M120-6：等级图标（进度标签）按掌握率着色（此前只有顶部境界着色）。
+            let pct = mastered.saturating_mul(100).checked_div(total).unwrap_or(0);
+            let label_style = Style::new().fg(tutor_rank_color_for_pct(pct));
+            Line::from(vec![
+                Span::styled(label, label_style),
+                Span::from(if narrow {
+                    format!(" {:<14} {}", m.id, m.name)
+                } else {
+                    format!(" {:<14} {} — {}", m.id, m.name, m.description)
+                }),
+            ])
         })
         .collect();
     // M118-16：弹窗边框用主题焦点/强调色（与其它 pane 同源）。
@@ -1658,7 +1692,7 @@ fn render_tutor_list(
         .title("🎓 向导模式 (:tutor)");
     let inner = block.inner(dialog);
     frame.render_widget(block, dialog);
-    let status_h = (if narrow { 4u16 } else { 5u16 }).min(inner.height.saturating_sub(2));
+    let status_h = 4u16.min(inner.height.saturating_sub(2));
     let [mut list_area, status_area] =
         Layout::vertical([Constraint::Min(0), Constraint::Length(status_h)]).areas(inner);
     if let Some(q) = search {
@@ -1678,7 +1712,7 @@ fn render_tutor_list(
     let mut list_state = ListState::default().with_selected(Some(cursor));
     frame.render_stateful_widget(list, list_area, &mut list_state);
     if status_area.height >= 2 {
-        let (done, mods, mastered, total, pct) = tutor_overall_progress(&state.tutor_progress);
+        let (done, mods, mastered, total, _pct) = tutor_overall_progress(&state.tutor_progress);
         let rank = tutor_rank(&state.tutor_progress);
         // M86-4：去掉方框与「·」小圆点，顶部一条分割线与上方分隔；
         // 获奖标题放在分割线下方左对齐，境界图标按级别着色。
@@ -1687,8 +1721,13 @@ fn render_tutor_list(
             height: 1,
             ..status_area
         };
+        // M120-6：学习进度区上方横线用焦点/强调色，与外框连通。
+        let divider_color = pane_border_style(true).fg.unwrap_or(Color::DarkGray);
         frame.render_widget(
-            Paragraph::new("─".repeat(status_area.width as usize)),
+            Paragraph::new(Span::styled(
+                "─".repeat(status_area.width as usize),
+                Style::new().fg(divider_color),
+            )),
             divider,
         );
         let body = ratatui::layout::Rect {
@@ -1721,13 +1760,8 @@ fn render_tutor_list(
         };
         let lines = vec![
             title,
-            Line::from(format!(
-                "模块 {done}/{mods}  功能点 {mastered}/{total}  已掌握本系统 {pct}% 的功能"
-            )),
-            Line::from(Span::styled(
-                hint,
-                Style::new().fg(pane_border_style(true).fg.unwrap_or(Color::DarkGray)),
-            )),
+            Line::from(format!("模块 {done}/{mods} · 功能点 {mastered}/{total}")),
+            Line::from(hint),
         ];
         frame.render_widget(Paragraph::new(lines), body);
     }
@@ -1839,8 +1873,10 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
     } else {
         let left_inner = if borders {
             let left_pane = ratatui::widgets::Block::bordered()
-                .title(path_line_text_fit(
-                    pane_path_text(state, &tab.location, if narrow { "[左] " } else { "" }),
+                .title(pane_path_line(
+                    state,
+                    &tab.location,
+                    if narrow { "[左] " } else { "" },
                     tab.filter.as_deref(),
                     left_area.width,
                 ))
@@ -1857,11 +1893,13 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                 vifm_style("TopLine")
             };
             frame.render_widget(
-                Paragraph::new(Line::from(path_line_text_fit(
-                    pane_path_text(state, &tab.location, if narrow { "[左] " } else { "" }),
+                Paragraph::new(pane_path_line(
+                    state,
+                    &tab.location,
+                    if narrow { "[左] " } else { "" },
                     tab.filter.as_deref(),
                     left_area.width,
-                )))
+                ))
                 .style(path_style),
                 topline,
             );
@@ -1932,16 +1970,19 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         } else {
             None
         };
+        // M120-10：名称预算再留 1 列间隙——长文件名被 clip_name 截到预算时，
+        // 旧实现 `pad.max(1)` 会多出 1 列把日期列右推，表现为日期不对齐。
         let name_budget = if show_attrs {
             (left_inner.width as usize).saturating_sub(
                 LIST_LEADING_BLANK.len()
                     + 2
                     + ATTRS_WIDTH
                     + 2
-                    + if git_col { GIT_STATUS_WIDTH } else { 0 },
+                    + if git_col { GIT_STATUS_WIDTH } else { 0 }
+                    + 1,
             )
         } else {
-            (left_inner.width as usize).saturating_sub(4 + LIST_LEADING_BLANK.len())
+            (left_inner.width as usize).saturating_sub(5 + LIST_LEADING_BLANK.len())
         };
         let list_items: Vec<ListItem> = tab
             .entries
@@ -2558,6 +2599,7 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         format_idx,
         checksum_idx,
         target_side: _,
+        target_dir: _,
     } = mode
     {
         // M48-8：只清空/绘制对话框自身矩形，不再遮罩整个界面。
@@ -2860,11 +2902,8 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
             frame.render_widget(Paragraph::new(lines).block(block), panel_area);
         } else if let Some(item) = module.items.get(*idx) {
             let inner = block.inner(panel_area);
-            let [body, hint_line] = ratatui::layout::Layout::vertical([
-                ratatui::layout::Constraint::Min(0),
-                ratatui::layout::Constraint::Length(1),
-            ])
-            .areas(inner);
+            // M120-6：移除底部按键提示行，正文占满内区（紧凑布局）。
+            let body = inner;
             let (left, separator, right) = if narrow {
                 // M100-1：窄屏单列——去掉竖线与右侧计数列。
                 (
@@ -2900,12 +2939,7 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
             // M86-4：去掉进度条；右侧仅保留计数，按键提示移到面板底部，
             // 提示与操作区之间用竖线分隔，长提示换行不再压住按键提示。
             // M118-16：右侧信息四行；导航栏竖线与边框同色，连通上下横线。
-            let right_lines = vec![
-                Line::from(format!("掌握进度 {mastered}/{total}")),
-                Line::from("[Ctrl+Y]掌握"),
-                Line::from("[Ctrl+N]未掌握"),
-                Line::from("[Ctrl+Q]退出"),
-            ];
+            let right_lines = vec![Line::from(format!("掌握进度 {mastered}/{total}"))];
             let sep_style = Style::new().fg(pane_border_style(true).fg.unwrap_or(Color::DarkGray));
             let sep_lines: Vec<Line> = (0..body.height)
                 .map(|_| Line::from(Span::styled("│", sep_style)))
@@ -2922,18 +2956,6 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                     right,
                 );
             }
-            let (hint, align) = if narrow {
-                (
-                    format!("掌握 {mastered}/{total} · Ctrl+Y 掌握 / Ctrl+N 未掌握 / Ctrl+Q 退出"),
-                    ratatui::layout::Alignment::Left,
-                )
-            } else {
-                (
-                    "[Ctrl+Y] 掌握   [Ctrl+N] 未掌握   [Ctrl+Q] 退出".to_owned(),
-                    ratatui::layout::Alignment::Right,
-                )
-            };
-            frame.render_widget(Paragraph::new(Line::from(hint)).alignment(align), hint_line);
         } else {
             // idx 越界兜底（正常不可达：done 先于越界成立）。
             frame.render_widget(
@@ -3055,17 +3077,21 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                     } else {
                         format!(" {}", crate::tab::format_size(item.size))
                     };
+                    // M120-5：[文件名 · 大小 · 日期]，权限/所有者与计数右对齐。
                     format!(
-                        " {} [{}]{} {}",
+                        " {} [{}] · {} · {}",
                         item.name,
                         class.label(),
-                        size,
+                        if size.is_empty() { "-" } else { size.trim() },
                         crate::tab::format_mtime(item.mtime)
                     )
                 }
                 None => String::new(),
             };
-            let mut spans = Vec::new();
+            let mut spans: Vec<Span<'static>> = vec![Span::styled(
+                " NORMAL ",
+                Style::new().fg(Color::Black).bg(Color::LightCyan),
+            )];
             if let Some(text) = &state.statusline_text {
                 spans.push(Span::from(format!("{text} | ")));
             }
@@ -3289,17 +3315,30 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
             .as_millis()
             / 500)
             .is_multiple_of(2);
-        frame.render_widget(
-            Paragraph::new(Line::from(vec![
+        // M120-3：Normal 态不显示输入框/光标——用高亮背景显示 NORMAL 与
+        // 当前 filter；SEARCH 态保留 `>` 输入框与闪烁光标。
+        let input_display = if comp.normal {
+            Line::from(vec![
+                Span::styled(
+                    " NORMAL ",
+                    Style::new().fg(Color::Black).bg(Color::LightCyan),
+                ),
+                Span::styled(
+                    format!(" {cmd_input}"),
+                    Style::new().fg(Color::Black).bg(Color::LightCyan),
+                ),
+            ])
+        } else {
+            Line::from(vec![
                 Span::styled("> ", Style::new().fg(Color::LightYellow)),
                 Span::from(cmd_input.clone()),
                 Span::styled(
                     if blink { "▋" } else { " " },
                     Style::new().fg(Color::LightYellow),
                 ),
-            ])),
-            input_line,
-        );
+            ])
+        };
+        frame.render_widget(Paragraph::new(input_display), input_line);
         let visible = list_area.height as usize;
         let total = comp.candidates.len();
         // M58-4：选中项始终滚入可见区（与索引同源推导，不在多处保存状态）。
@@ -3326,8 +3365,9 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                 let in_visual = comp
                     .visual
                     .is_some_and(|a| (a.min(comp.index)..=a.max(comp.index)).contains(&i));
-                let style = if i == comp.index || in_visual {
-                    vifm_style("Selected")
+                // M120-3：t/v 多选与目录列表焦点侧选中背景同源。
+                let style = if i == comp.index || in_visual || comp.tags.contains(&i) {
+                    selected_row_style(true)
                 } else {
                     Style::new()
                 };

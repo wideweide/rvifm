@@ -167,6 +167,8 @@ pub(crate) fn tab_complete(
             external: false,
             d_pending: false,
             visual: None,
+            tags: std::collections::BTreeSet::new(),
+            y_pending: false,
         });
     }
     // AUDIT-8：去 expect——comp 缺失（不可达）时安全返回 0（无候选补全）。
@@ -804,7 +806,10 @@ pub(crate) fn frec_pane_key(
     // M111-3：预览聚焦时导航与 `:view` 对齐——j/k 滚动预览内容，/ 搜索，n/N 跳转；
     // Ctrl+J/K 移动列表光标（切换预览目标）。
     if pane.preview_focus {
-        if !matches!(key.code, KeyCode::Char('g') | KeyCode::Char('z')) {
+        if !matches!(
+            key.code,
+            KeyCode::Char('g') | KeyCode::Char('z') | KeyCode::Char('M')
+        ) {
             pane.g_pending = false;
             pane.z_pending = false;
         }
@@ -831,14 +836,11 @@ pub(crate) fn frec_pane_key(
                     pane.g_pending = true;
                 }
             }
-            // M118-7：`zz` 仅预览区切换最大化/半屏（列表 `zz` 仍为视口居中）。
-            KeyCode::Char('z') => {
-                if pane.z_pending {
-                    pane.z_pending = false;
-                    pane.preview_zoom = !pane.preview_zoom;
-                } else {
-                    pane.z_pending = true;
-                }
+            // M120-1：`zM`（大写 M）切换最大化/半屏；`zz` 仍是列表视口居中。
+            KeyCode::Char('z') => pane.z_pending = true,
+            KeyCode::Char('M') if pane.z_pending => {
+                pane.z_pending = false;
+                pane.preview_zoom = !pane.preview_zoom;
             }
             KeyCode::Char('J') if ctrl => {
                 pane.cursor = (pane.cursor + 1).min(bottom);
@@ -1155,12 +1157,21 @@ pub(crate) fn frec_pane_key(
                 }
             }
             KeyCode::Char('w') => {
-                // M118-9：w 只打开元数据预览，焦点留在搜索区，不渲染整图；
-                // 再按 Tab 才进入完整预览。
+                // M120-2：图片只显示元数据（尺寸/格式），其它类型直接显示内容；
+                // 焦点留在搜索区，Tab 才进入完整预览。
+                let visible = filter_jump(&pane.entries, &pane.query);
+                let is_image = visible
+                    .get(pane.cursor)
+                    .map(|e| crate::image::is_image_file(std::path::Path::new(&e.path)))
+                    .unwrap_or(false);
                 pane.preview_open = true;
                 pane.preview_focus = false;
-                pane.preview_metadata_only = true;
-                *msg = Some("已打开预览（元数据；Tab 进入完整预览）".to_owned());
+                pane.preview_metadata_only = is_image;
+                *msg = if is_image {
+                    Some("已打开图片元数据预览（Tab 进入完整预览）".to_owned())
+                } else {
+                    Some("已打开预览（Tab 进入完整预览）".to_owned())
+                };
             }
             // M75-3：v 切换可视选择（锚点=当前可见结果下标）。
             KeyCode::Char('v') => {
@@ -2114,8 +2125,10 @@ pub(crate) fn handle_key(
     // `:` 放行进入命令模式。
     if state.active_tab().viewer.is_some() && state.active_tab().preview_focus {
         // M118-7：g/zz 为两键序列前缀——其它键先清除待决状态。
-        if !matches!(key.code, KeyCode::Char('g') | KeyCode::Char('z'))
-            && let Some(v) = state.active_tab_mut().viewer.as_mut()
+        if !matches!(
+            key.code,
+            KeyCode::Char('g') | KeyCode::Char('z') | KeyCode::Char('M')
+        ) && let Some(v) = state.active_tab_mut().viewer.as_mut()
         {
             v.g_pending = false;
             v.z_pending = false;
@@ -2187,16 +2200,21 @@ pub(crate) fn handle_key(
                 }
                 return Outcome::Continue;
             }
-            // M118-7：`zz` 仅预览区切换最大化/半屏。
+            // M120-1：`zM` 切换查看器最大化；`zz` 归列表视口居中。
             KeyCode::Char('z') => {
                 input.count = None;
                 if let Some(v) = state.active_tab_mut().viewer.as_mut() {
-                    if v.z_pending {
-                        v.z_pending = false;
-                        v.zoom = !v.zoom;
-                    } else {
-                        v.z_pending = true;
-                    }
+                    v.z_pending = true;
+                }
+                return Outcome::Continue;
+            }
+            KeyCode::Char('M') => {
+                input.count = None;
+                if let Some(v) = state.active_tab_mut().viewer.as_mut()
+                    && v.z_pending
+                {
+                    v.z_pending = false;
+                    v.zoom = !v.zoom;
                 }
                 return Outcome::Continue;
             }
@@ -2765,6 +2783,77 @@ fn dispatch_right_pane(
 /// 忽略）；标签栏/状态栏不响应；右键上下文菜单保持左 pane（SPEC M41
 /// SIMPLIFIED）。Visual 选择由 tab.visual 锚点 + 光标移动自然延伸，鼠标
 /// 只移动光标不破坏选区。
+/// M120-7：拖选释放后的复制文本——目录列表取起止行条目路径，预览取当前
+/// 文件路径，命令补全取输入内容；失败/无内容返回空串（调用方提示）。
+fn mouse_drag_text(
+    state: &AppState,
+    mode: &InputMode,
+    start: (u16, u16),
+    end: (u16, u16),
+    area: ratatui::layout::Rect,
+) -> String {
+    if let InputMode::Command {
+        input,
+        comp: Some(_),
+        ..
+    } = mode
+    {
+        return input.clone();
+    }
+    if !matches!(mode, InputMode::Normal) {
+        return String::new();
+    }
+    let tab = state.active_tab();
+    let [_, left, right, _] =
+        crate::app::render::pane_layout(area, state.config.ui.layout(), tab.view_mode);
+    let inside = |pane: ratatui::layout::Rect| {
+        let col = start.0.min(end.0);
+        let row_lo = start.1.min(end.1);
+        let row_hi = start.1.max(end.1);
+        col >= pane.x
+            && col < pane.x + pane.width
+            && row_hi >= pane.y
+            && row_lo < pane.y + pane.height
+    };
+    if inside(left) || inside(right) {
+        let mk = |col: u16, row: u16, right_pane: bool| {
+            let ev = ratatui::crossterm::event::MouseEvent {
+                kind: MouseEventKind::Down(MouseButton::Left),
+                column: col,
+                row,
+                modifiers: ratatui::crossterm::event::KeyModifiers::NONE,
+            };
+            if right_pane {
+                crate::app::render::hit_right_index(state, &ev, area)
+            } else {
+                crate::app::render::hit_entry_index(state, &ev, area)
+            }
+        };
+        let right_pane = inside(right) && !inside(left);
+        let lo = mk(start.0, start.1.min(end.1), right_pane);
+        let hi = mk(end.0, end.1.max(end.1), right_pane);
+        if let (Some(lo), Some(hi)) = (lo, hi) {
+            let (base, entries) = if right_pane {
+                (tab.right.location.base_dir(), &tab.right.entries)
+            } else {
+                (tab.location.base_dir(), &tab.entries)
+            };
+            return (lo..=hi.min(entries.len().saturating_sub(1)))
+                .filter_map(|i| {
+                    entries
+                        .get(i)
+                        .map(|e| base.join(&e.name).to_string_lossy().into_owned())
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
+        }
+    }
+    // 预览区（或其它区域）：当前预览/光标文件路径。
+    tab.preview_target()
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
 pub(crate) fn handle_mouse(
     state: &mut AppState,
     mode: &InputMode,
@@ -2772,6 +2861,34 @@ pub(crate) fn handle_mouse(
     msg: &mut Option<String>,
     area: ratatui::layout::Rect,
 ) {
+    // M120-7：拖选释放自动复制——目录列表（路径）、预览（当前文件）、
+    // 命令补全（命令内容）三处；无二次确认。
+    match mouse.kind {
+        MouseEventKind::Drag(MouseButton::Left) => {
+            state.mouse_drag.get_or_insert((mouse.column, mouse.row));
+            return;
+        }
+        MouseEventKind::Up(MouseButton::Left) => {
+            if let Some((start_col, start_row)) = state.mouse_drag.take() {
+                let text = mouse_drag_text(
+                    state,
+                    mode,
+                    (start_col, start_row),
+                    (mouse.column, mouse.row),
+                    area,
+                );
+                if !text.is_empty() {
+                    // M120-8：复制成功不通知；仅失败/无可复制内容提示。
+                    crate::app::exec::copy_to_clipboard(&text);
+                    *msg = None;
+                } else {
+                    *msg = Some("无可复制内容".to_owned());
+                }
+            }
+            return;
+        }
+        _ => {}
+    }
     if !matches!(mode, InputMode::Normal) {
         return; // Command/Search 等输入模式忽略鼠标（SPEC M15 SIMPLIFIED）。
     }

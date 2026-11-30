@@ -602,18 +602,16 @@ pub(crate) fn render_right_pane(
     // M99-1：窄屏单栏时明确标注焦点侧别。
     let narrow = state.config.ui.narrow_threshold > 0
         && frame.area().width < state.config.ui.narrow_threshold;
-    let right_path = crate::app::render::pane_path_text(
+    let right_path_line = crate::app::render::pane_path_line(
         state,
         &tab.right.location,
         if narrow { "[右] " } else { "" },
+        tab.right.filter.as_deref(),
+        area.width,
     );
     let inner = if borders {
         let pane = ratatui::widgets::Block::bordered()
-            .title(crate::app::render::path_line_text_fit(
-                right_path.clone(),
-                tab.right.filter.as_deref(),
-                area.width,
-            ))
+            .title(right_path_line.clone())
             .border_style(pane_border_style(focused));
         let inner = pane.inner(area);
         frame.render_widget(pane, area);
@@ -627,12 +625,7 @@ pub(crate) fn render_right_pane(
             vifm_style("TopLine")
         };
         frame.render_widget(
-            Paragraph::new(Line::from(crate::app::render::path_line_text_fit(
-                right_path.clone(),
-                tab.right.filter.as_deref(),
-                area.width,
-            )))
-            .style(path_style),
+            Paragraph::new(right_path_line.clone()).style(path_style),
             topline,
         );
         rest

@@ -304,6 +304,8 @@ pub(crate) enum InputMode {
         input: String,
         /// M119：首参显式目标栏（None = 对侧）。
         target_side: Option<crate::tab::Focus>,
+        /// M120-11：显式绝对目标目录。
+        target_dir: Option<std::path::PathBuf>,
         /// 当前字段：0=名称 1=格式 2=校验。
         field: usize,
         /// 格式下标（zip/tar/tar.gz）。
@@ -400,6 +402,10 @@ pub(crate) struct CmdComp {
     pub(crate) d_pending: bool,
     /// M112-2：Normal 态可视选择锚点（候选下标）。
     pub(crate) visual: Option<usize>,
+    /// M120-3：Normal 态 `t` 多选集合。
+    pub(crate) tags: std::collections::BTreeSet<usize>,
+    /// M120-3：`yy` 两键待决。
+    pub(crate) y_pending: bool,
 }
 
 /// `:` 命令执行结果（M2-6）：退出请求或完成（可携带提示）。
@@ -457,6 +463,8 @@ pub(crate) enum ExecOutcome {
         input: String,
         /// M119：`left`/`right` 显式目标栏（None = 对侧）。
         target_side: Option<crate::tab::Focus>,
+        /// M120-11：显式绝对目标目录。
+        target_dir: Option<std::path::PathBuf>,
     },
     /// 打开暂存区菜单（M13-10：`:trash`，条目已读好）。
     ShowTrash {
@@ -1593,6 +1601,19 @@ fn run_with_initial_mode(
                             c.offset = c.offset.min(c.index);
                         }
                     };
+                    // M120-3：多选集合（t 标记优先，其次 v 可视段，最后光标项）。
+                    let selection = |c: &CmdComp| -> Vec<usize> {
+                        let mut idx: Vec<usize> = if !c.tags.is_empty() {
+                            c.tags.iter().copied().collect()
+                        } else if let Some(a) = c.visual {
+                            (a.min(c.index)..=a.max(c.index)).collect()
+                        } else {
+                            vec![c.index]
+                        };
+                        idx.sort_unstable();
+                        idx.dedup();
+                        idx
+                    };
                     let mut confirm_external: Option<Vec<String>> = None;
                     let handled = if key.kind == KeyEventKind::Press {
                         match key.code {
@@ -1649,6 +1670,16 @@ fn run_with_initial_mode(
                                 }
                                 Some(CmdInput::Continue)
                             }
+                            // M120-3：t 多选候选（背景与焦点目录列表一致）。
+                            KeyCode::Char('t') if normal => {
+                                if let Some(c) = comp.as_mut() {
+                                    if !c.tags.remove(&c.index) {
+                                        c.tags.insert(c.index);
+                                    }
+                                    c.y_pending = false;
+                                }
+                                Some(CmdInput::Continue)
+                            }
                             KeyCode::Char('g') if normal => {
                                 if let Some(c) = comp.as_mut() {
                                     c.index = 0;
@@ -1662,32 +1693,78 @@ fn run_with_initial_mode(
                                 }
                                 Some(CmdInput::Continue)
                             }
+                            // M120-3/M120-12：仅外部命令历史——多选 d 删全部，
+                            // dd 删光标单条；内部命令一律拒绝。
                             KeyCode::Char('d')
                                 if normal && comp.as_ref().is_some_and(|c| c.external) =>
                             {
-                                let remove = comp.as_ref().is_some_and(|c| c.d_pending);
-                                if remove {
-                                    // M118-19：弹确认层列出待删项（v 选区或当前项）。
+                                let sel = comp.as_ref().map(selection).unwrap_or_default();
+                                let multi = sel.len() > 1;
+                                let dd = comp.as_ref().is_some_and(|c| c.d_pending);
+                                if multi || dd {
+                                    let idx = if multi {
+                                        sel
+                                    } else {
+                                        vec![comp.as_ref().map(|c| c.index).unwrap_or(0)]
+                                    };
                                     let targets: Vec<String> = comp
                                         .as_ref()
                                         .map(|c| {
-                                            let (lo, hi) = match c.visual {
-                                                Some(a) => (a.min(c.index), a.max(c.index)),
-                                                None => (c.index, c.index),
-                                            };
-                                            (lo..=hi.min(c.candidates.len().saturating_sub(1)))
+                                            idx.into_iter()
                                                 .filter_map(|i| c.candidates.get(i).cloned())
                                                 .collect()
                                         })
                                         .unwrap_or_default();
+                                    if let Some(c) = comp.as_mut() {
+                                        c.d_pending = false;
+                                    }
                                     if !targets.is_empty() {
                                         msg = None;
                                         confirm_external = Some(targets);
                                     }
                                 } else if let Some(c) = comp.as_mut() {
                                     c.d_pending = true;
-                                    msg =
-                                        Some("再按 d 确认删除外部命令记录（Esc 取消）".to_owned());
+                                    msg = Some(if multi {
+                                        "按 d 删除选中的外部命令记录".to_owned()
+                                    } else {
+                                        "再按 d 删除当前外部命令记录".to_owned()
+                                    });
+                                }
+                                Some(CmdInput::Continue)
+                            }
+                            KeyCode::Char('d') if normal => {
+                                // 内部命令：不与目录删除共享实现，明确拒绝。
+                                if let Some(c) = comp.as_mut() {
+                                    c.d_pending = false;
+                                }
+                                msg = Some("内部命令不允许删除".to_owned());
+                                Some(CmdInput::Continue)
+                            }
+                            KeyCode::Char('y') if normal => {
+                                // M120-3：yy 复制命令内容（多选则逐行）到系统剪贴板。
+                                let copy = comp.as_ref().is_some_and(|c| c.y_pending);
+                                if copy {
+                                    let text = comp
+                                        .as_ref()
+                                        .map(|c| {
+                                            selection(c)
+                                                .into_iter()
+                                                .filter_map(|i| c.candidates.get(i).cloned())
+                                                .collect::<Vec<_>>()
+                                                .join("\n")
+                                        })
+                                        .unwrap_or_default();
+                                    crate::app::exec::copy_to_clipboard(&text);
+                                    if let Some(c) = comp.as_mut() {
+                                        c.y_pending = false;
+                                    }
+                                    msg = Some(format!(
+                                        "已复制 {} 条命令到剪贴板",
+                                        text.lines().count()
+                                    ));
+                                } else if let Some(c) = comp.as_mut() {
+                                    c.y_pending = true;
+                                    c.d_pending = false;
                                 }
                                 Some(CmdInput::Continue)
                             }
@@ -1995,7 +2072,11 @@ fn run_with_initial_mode(
                                         }
                                     }
                                 }
-                                Ok(ExecOutcome::ShowArchiveDialog { input, target_side }) => {
+                                Ok(ExecOutcome::ShowArchiveDialog {
+                                    input,
+                                    target_side,
+                                    target_dir,
+                                }) => {
                                     // M25-4：格式缺省 zip；校验下标取 [archive] checksum。
                                     let checksum_idx =
                                         match ops::Checksum::parse(&state.config.archive.checksum)
@@ -2008,6 +2089,7 @@ fn run_with_initial_mode(
                                     mode = InputMode::ArchiveDialog {
                                         input,
                                         target_side,
+                                        target_dir,
                                         field: 0,
                                         format_idx: 0,
                                         checksum_idx,
@@ -2978,6 +3060,7 @@ fn run_with_initial_mode(
                 InputMode::ArchiveDialog {
                     input,
                     target_side,
+                    target_dir,
                     field,
                     format_idx,
                     checksum_idx,
@@ -2989,6 +3072,7 @@ fn run_with_initial_mode(
                             &mut state,
                             input,
                             *target_side,
+                            target_dir.clone(),
                             field,
                             format_idx,
                             checksum_idx,

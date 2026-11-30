@@ -1253,3 +1253,18 @@
 ## M119 — `:archive left|right` 显式目标栏（见 SPEC M119 节）
 
 - [x] M119-1 `:archive left/right` 首参 + 默认参数（见 SPEC M119-1..4）
+
+## M120 — 用户实测批次 4（2026-11-30，见 SPEC M120 节）
+
+- [x] M120-1 预览 zM/实时搜索键位与 zt/zb 保持（见 SPEC M120-1）
+- [x] M120-2 frecency w 图片元数据/其它内容语义与 GUIDE（见 SPEC M120-2）
+- [x] M120-3 命令补全 Normal 显示/多选/dd/d/yy 与隔离（见 SPEC M120-3）
+- [x] M120-4 压缩 VFS frecency 记录 host 路径（见 SPEC M120-4）
+- [x] M120-5 状态栏四段布局与路径分支蓝色（见 SPEC M120-5）
+- [x] M120-6 tutor 进度区与向导布局（见 SPEC M120-6）
+- [x] M120-7 鼠标拖选释放自动 OSC52 复制（见 SPEC M120-7）
+- [x] M120-8 移除成功类通知并记例外（见 SPEC M120-8）
+- [x] M120-9 非焦点侧选中背景色（见 SPEC M120-9）
+- [x] M120-10 长文件名日期列对齐（见 SPEC M120-10）
+- [x] M120-11 :archive left/right/绝对路径目标（见 SPEC M120-11）
+- [x] M120-12 补全删除与目录删除上下文隔离（见 SPEC M120-12）

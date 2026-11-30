@@ -695,6 +695,8 @@ pub(crate) fn build_command_list_comp(
         external,
         d_pending: false,
         visual: None,
+        tags: std::collections::BTreeSet::new(),
+        y_pending: false,
     }
 }
 
@@ -3457,14 +3459,10 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
             let _ = (&host, &dest_dir, tab_id);
             #[allow(unreachable_code)]
             match extract_members(state, &host, &[String::new()], &dest_dir) {
-                Ok(applied) => {
+                Ok(_applied) => {
                     crate::app::jobs::refresh_tab_panes(state, tab_id);
-                    Ok(ExecOutcome::Done {
-                        msg: Some(format!(
-                            "extract: {applied} 个成员已解压到 {}（u 可撤销）",
-                            dest_dir.display()
-                        )),
-                    })
+                    // M120-8：成功完成不再通知（错误/警告/确认保留）。
+                    Ok(ExecOutcome::Done { msg: None })
                 }
                 Err(failures) => Err(format!(
                     "extract: 失败 {}: {}",
@@ -3586,11 +3584,21 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
                 Some((s, rest)) if *s == "right" => (Some(crate::tab::Focus::Right), rest.to_vec()),
                 _ => (None, all),
             };
+            // M120-11：left/right 之后的绝对路径目标（类似 :extract）。
+            let (target_dir, args): (Option<PathBuf>, Vec<&str>) = match args.split_first() {
+                Some((p, rest)) if std::path::Path::new(p).is_absolute() => {
+                    (Some(PathBuf::from(p)), rest.to_vec())
+                }
+                _ => (None, args),
+            };
             let default_checksum =
                 ops::Checksum::parse(&state.config.archive.checksum).unwrap_or(ops::Checksum::Md5);
-            let plan = |format, name: &str, checksum| match side {
-                None => archive_plan(state, format, name, checksum),
-                Some(_) => archive_plan_with_side(state, format, name, checksum, side),
+            let plan = |format, name: &str, checksum| {
+                if let Some(dir) = target_dir.clone() {
+                    archive_plan_with_dest(state, format, name, checksum, Some(dir))
+                } else {
+                    archive_plan_with_side(state, format, name, checksum, side)
+                }
             };
             match args.as_slice() {
                 [] => {
@@ -3608,6 +3616,7 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
                     Ok(ExecOutcome::ShowArchiveDialog {
                         input,
                         target_side: side,
+                        target_dir,
                     })
                 }
                 [name, kv] if kv.starts_with("checksum=") => {
@@ -4890,8 +4899,13 @@ pub(crate) fn open_selected(state: &mut AppState, msg: &mut Option<String>) {
         // 只读虚拟目录（M7-4），不被系统 opener 抢占；不支持格式
         // （.7z/.rar，M7-9）经同一路径给出解压提示。
         if crate::archive::is_archive_file(&name) || crate::archive::is_unsupported_archive(&name) {
+            // M120-4：进入归档虚拟目录时记录物理 host 路径（不记录虚拟内路径），
+            // 供 o/:j/:J 检索。
+            let host = tab.focus_base().join(&name);
             if let Err(e) = state.active_tab_mut().focused_enter_selected(cfg) {
                 *msg = Some(format!("进入失败: {e}"));
+            } else {
+                record_file_open(state, state.active, &host);
             }
             return;
         }
@@ -5948,11 +5962,12 @@ pub(crate) const ARCHIVE_CHECKSUMS: [ops::Checksum; 3] = [
 /// 名称字段（field=0）接收字符输入/退格；Enter 返回作业参数（M26-1：
 /// 创建在后台线程执行，run 循环 spawn）；Esc 取消。名称空 → 留在对话
 /// 框提示；计划失败留在对话框（名称保留可改）。
-#[allow(clippy::too_many_arguments)] // M119：显式目标栏参数由调用方传入，保持原有字段拆分。
+#[allow(clippy::too_many_arguments)] // M119/M120：显式目标栏与目录参数由调用方传入。
 pub(crate) fn handle_archive_dialog_key(
     state: &mut AppState,
     input: &mut String,
     side: Option<crate::tab::Focus>,
+    target_dir: Option<PathBuf>,
     field: &mut usize,
     format_idx: &mut usize,
     checksum_idx: &mut usize,
@@ -5967,12 +5982,23 @@ pub(crate) fn handle_archive_dialog_key(
                 *msg = Some("archive: 名称不能为空".to_owned());
                 return ArchiveDialogOutcome::None;
             }
-            match archive_plan_with_side(
+            let dest = target_dir.or_else(|| match side {
+                None => None,
+                Some(crate::tab::Focus::Left) => match &state.active_tab().location {
+                    Location::Physical(p) => Some(p.clone()),
+                    _ => None,
+                },
+                Some(crate::tab::Focus::Right) => match &state.active_tab().right.location {
+                    Location::Physical(p) => Some(p.clone()),
+                    _ => None,
+                },
+            });
+            match archive_plan_with_dest(
                 state,
                 ARCHIVE_FORMATS[*format_idx],
                 &name,
                 ARCHIVE_CHECKSUMS[*checksum_idx],
-                side,
+                dest,
             ) {
                 Ok((op, names, target, base)) => ArchiveDialogOutcome::Exec {
                     op,
@@ -6057,16 +6083,17 @@ pub(crate) fn archive_default_name(state: &AppState) -> String {
     }
 }
 
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn archive_plan(
     state: &AppState,
     format: ops::ArchiveFormat,
     name: &str,
     checksum: ops::Checksum,
 ) -> Result<(String, Vec<String>, PathBuf, PathBuf), String> {
-    archive_plan_with_side(state, format, name, checksum, None)
+    archive_plan_with_dest(state, format, name, checksum, None)
 }
 
-/// M119：显式目标栏（`left`/`right`）覆盖默认的对侧栏；其余参数不变。
+/// M119：显式目标栏覆盖默认对侧栏。
 pub(crate) fn archive_plan_with_side(
     state: &AppState,
     format: ops::ArchiveFormat,
@@ -6074,11 +6101,31 @@ pub(crate) fn archive_plan_with_side(
     checksum: ops::Checksum,
     side: Option<crate::tab::Focus>,
 ) -> Result<(String, Vec<String>, PathBuf, PathBuf), String> {
+    let dest = match side {
+        None => None,
+        Some(crate::tab::Focus::Left) => match &state.active_tab().location {
+            Location::Physical(p) => Some(p.clone()),
+            _ => return Err("archive: 左栏不是物理目录，无法写入".to_owned()),
+        },
+        Some(crate::tab::Focus::Right) => match &state.active_tab().right.location {
+            Location::Physical(p) => Some(p.clone()),
+            _ => return Err("archive: 右栏不是物理目录，无法写入".to_owned()),
+        },
+    };
+    archive_plan_with_dest(state, format, name, checksum, dest)
+}
+
+/// M120-11：显式绝对目标目录（类似 `:extract <路径>`）；`None` = 对侧栏。
+pub(crate) fn archive_plan_with_dest(
+    state: &AppState,
+    format: ops::ArchiveFormat,
+    name: &str,
+    checksum: ops::Checksum,
+    dest: Option<PathBuf>,
+) -> Result<(String, Vec<String>, PathBuf, PathBuf), String> {
     if name.trim().is_empty() {
         return Err("archive: 名称不能为空".to_owned());
     }
-    // M48-8：产物名去旧扩展名再按格式补真实扩展名——对话框预填的光标文件名
-    // （如 `doc.md`）不再与源文件冲突，任意字段回车都能真正执行。
     let fmt_name = match format {
         ops::ArchiveFormat::Zip => "zip",
         ops::ArchiveFormat::Tar => "tar",
@@ -6093,22 +6140,11 @@ pub(crate) fn archive_plan_with_side(
     };
     let clean_name = crate::app::render::strip_archive_ext(name);
     let target_name = format!("{clean_name}.{fmt_name}");
-    // M47-3/M118-17：源 = 焦点 pane 的物理目录与条目；产物默认 = 对侧。
-    // M119：显式 left/right 覆盖产物栏（可与焦点同侧）。
     let base = physical_base(state)?;
-    let tab = state.active_tab();
-    let dest_base = match side {
-        None => opposite_physical_base(state),
-        Some(crate::tab::Focus::Left) => match &tab.location {
-            Location::Physical(p) => p.clone(),
-            _ => return Err("archive: 左栏不是物理目录，无法写入".to_owned()),
-        },
-        Some(crate::tab::Focus::Right) => match &tab.right.location {
-            Location::Physical(p) => p.clone(),
-            _ => return Err("archive: 右栏不是物理目录，无法写入".to_owned()),
-        },
-    };
-    // 目标已存在 → 同步预检（快速反馈；create_archive 内的同名不覆盖仍兜底）。
+    let dest_base = dest.unwrap_or_else(|| opposite_physical_base(state));
+    if !dest_base.is_dir() {
+        return Err(format!("archive: 目标目录不存在: {}", dest_base.display()));
+    }
     if dest_base.join(&target_name).exists() {
         return Err(format!(
             "archive: 目标已存在: {}（不覆盖）",
@@ -6119,7 +6155,7 @@ pub(crate) fn archive_plan_with_side(
                 .replace('\\', "/")
         ));
     }
-    // M45-9a：tags 优先…（原注释保留）；M47-3：集合均取焦点 pane。
+    let tab = state.active_tab();
     let entries = tab.focused_entries();
     let names: Vec<String> = if !tab.focused_tags().is_empty() {
         let mut names: Vec<String> = tab.focused_tags().iter().cloned().collect();
