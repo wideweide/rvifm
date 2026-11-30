@@ -804,6 +804,10 @@ pub(crate) fn frec_pane_key(
     // M111-3：预览聚焦时导航与 `:view` 对齐——j/k 滚动预览内容，/ 搜索，n/N 跳转；
     // Ctrl+J/K 移动列表光标（切换预览目标）。
     if pane.preview_focus {
+        if !matches!(key.code, KeyCode::Char('g') | KeyCode::Char('z')) {
+            pane.g_pending = false;
+            pane.z_pending = false;
+        }
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
         match key.code {
             KeyCode::Tab | KeyCode::Char(' ') | KeyCode::Esc => pane.preview_focus = false,
@@ -814,8 +818,27 @@ pub(crate) fn frec_pane_key(
                 pane.preview_scroll = pane.preview_scroll.saturating_sub(1);
             }
             KeyCode::Char('G') => {
+                pane.g_pending = false;
                 let height = viewport_h.saturating_sub(4).max(1) as usize;
                 pane.preview_scroll = preview_line_count.saturating_sub(height);
+            }
+            // M118-7：`g` 是序列前缀——单按不动作，`gg` 才到顶。
+            KeyCode::Char('g') => {
+                if pane.g_pending {
+                    pane.g_pending = false;
+                    pane.preview_scroll = 0;
+                } else {
+                    pane.g_pending = true;
+                }
+            }
+            // M118-7：`zz` 仅预览区切换最大化/半屏（列表 `zz` 仍为视口居中）。
+            KeyCode::Char('z') => {
+                if pane.z_pending {
+                    pane.z_pending = false;
+                    pane.preview_zoom = !pane.preview_zoom;
+                } else {
+                    pane.z_pending = true;
+                }
             }
             KeyCode::Char('J') if ctrl => {
                 pane.cursor = (pane.cursor + 1).min(bottom);
@@ -918,6 +941,9 @@ pub(crate) fn frec_pane_key(
                 // M107-3：禁用预览时 Tab 失效；启用后仅切换搜索/预览焦点。
                 if pane.preview_open || preview_cfg {
                     pane.preview_focus = !pane.preview_focus;
+                    if pane.preview_focus {
+                        pane.preview_metadata_only = false;
+                    }
                 } else {
                     *msg = Some("预览未启用（按 w 打开）".to_owned());
                 }
@@ -1114,7 +1140,11 @@ pub(crate) fn frec_pane_key(
                     } else if let Some(bin) = crate::git::find_git_tui() {
                         let cfg = state.config.ui.clone();
                         match run_external_target_with_dir(&cfg, bin, &probe) {
-                            ExternalRun::Multiplexer(m) => *msg = Some(m),
+                            ExternalRun::Multiplexer(m) => {
+                                if !m.is_empty() {
+                                    *msg = Some(m);
+                                }
+                            }
                             ExternalRun::CurrentPane(cmd) => {
                                 return Outcome::RunUserCommand { cmd };
                             }
@@ -1125,10 +1155,12 @@ pub(crate) fn frec_pane_key(
                 }
             }
             KeyCode::Char('w') => {
-                // M86-2/M107-3：w 打开预览并把焦点交给预览栏（Tab 切换焦点）。
+                // M118-9：w 只打开元数据预览，焦点留在搜索区，不渲染整图；
+                // 再按 Tab 才进入完整预览。
                 pane.preview_open = true;
-                pane.preview_focus = true;
-                *msg = Some("已进入 frecency 预览栏（Tab 切换焦点，Esc 返回搜索）".to_owned());
+                pane.preview_focus = false;
+                pane.preview_metadata_only = true;
+                *msg = Some("已打开预览（元数据；Tab 进入完整预览）".to_owned());
             }
             // M75-3：v 切换可视选择（锚点=当前可见结果下标）。
             KeyCode::Char('v') => {
@@ -1227,8 +1259,11 @@ pub(crate) fn frec_pane_key(
             pane.cursor = pane.cursor.saturating_sub(1);
         }
         KeyCode::Tab => {
-            // M59-8：Search 态同样固定进/出预览。
+            // M59-8：Search 态同样固定进/出预览；进入时切到完整预览。
             pane.preview_focus = !pane.preview_focus;
+            if pane.preview_focus {
+                pane.preview_metadata_only = false;
+            }
         }
         KeyCode::BackTab => {
             *msg = Some("frecency 面板打开期间不可切换标签焦点".to_owned());
@@ -1514,6 +1549,15 @@ pub(crate) fn handle_key(
                     state.active_tab_mut().cursor_top();
                 }
             }
+            Some(Action::TabNew) => {
+                state.new_tab_here();
+            }
+            Some(Action::TabClose) => {
+                if state.close_tab() {
+                    return Some(Outcome::Quit);
+                }
+                *msg = Some("标签已关闭（不可撤销）".to_owned());
+            }
             Some(Action::NextTab) => match count {
                 Some(n) => state.goto_tab(n),
                 None => state.next_tab(),
@@ -1793,7 +1837,9 @@ pub(crate) fn handle_key(
                         let run_dir = state.active_tab().focus_base().to_path_buf();
                         match crate::app::exec::run_external_target_with_dir(&ui, bin, &run_dir) {
                             ExternalRun::Multiplexer(m) => {
-                                *msg = Some(m);
+                                if !m.is_empty() {
+                                    *msg = Some(m);
+                                }
                                 Outcome::Continue
                             }
                             ExternalRun::CurrentPane(cmd) => Outcome::RunUserCommand { cmd },
@@ -2067,6 +2113,13 @@ pub(crate) fn handle_key(
     // M17 VIEW-1：查看器内滚动/搜索/退出全部作用于查看器（列表光标不动）；
     // `:` 放行进入命令模式。
     if state.active_tab().viewer.is_some() && state.active_tab().preview_focus {
+        // M118-7：g/zz 为两键序列前缀——其它键先清除待决状态。
+        if !matches!(key.code, KeyCode::Char('g') | KeyCode::Char('z'))
+            && let Some(v) = state.active_tab_mut().viewer.as_mut()
+        {
+            v.g_pending = false;
+            v.z_pending = false;
+        }
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
         let half = (viewport_h.saturating_sub(1) / 2).max(1) as usize;
         match key.code {
@@ -2110,6 +2163,9 @@ pub(crate) fn handle_key(
             }
             KeyCode::Char('G') => {
                 input.count = None;
+                if let Some(v) = state.active_tab_mut().viewer.as_mut() {
+                    v.g_pending = false;
+                }
                 // The general key handler receives the list viewport height.
                 // PreviewBottom gives the viewer only the lower half, so use
                 // its actual inner height when calculating the final screen.
@@ -2117,11 +2173,31 @@ pub(crate) fn handle_key(
                 state.active_tab_mut().viewer_goto(false, viewer_height);
                 return Outcome::Continue;
             }
+            // M118-7：单按 `g` 不动作，`gg` 才跳顶。
             KeyCode::Char('g') => {
                 input.count = None;
-                state
-                    .active_tab_mut()
-                    .viewer_goto(true, viewport_h as usize);
+                let tab = state.active_tab_mut();
+                if let Some(v) = tab.viewer.as_mut() {
+                    if v.g_pending {
+                        v.g_pending = false;
+                        tab.viewer_goto(true, viewport_h as usize);
+                    } else {
+                        v.g_pending = true;
+                    }
+                }
+                return Outcome::Continue;
+            }
+            // M118-7：`zz` 仅预览区切换最大化/半屏。
+            KeyCode::Char('z') => {
+                input.count = None;
+                if let Some(v) = state.active_tab_mut().viewer.as_mut() {
+                    if v.z_pending {
+                        v.z_pending = false;
+                        v.zoom = !v.zoom;
+                    } else {
+                        v.z_pending = true;
+                    }
+                }
                 return Outcome::Continue;
             }
             KeyCode::Char('/') => {
@@ -2344,13 +2420,18 @@ pub(crate) fn handle_key(
         return Outcome::Continue;
     }
 
-    // Esc：退出可视选择（M3-1）；M47-2：清除焦点 pane 的过滤状态。
+    // Esc：退出可视选择并清除标记（M3-1/M118-3）；M47-2：清除焦点 pane
+    // 的过滤状态。
     if key.code == KeyCode::Esc {
         input.count = None;
-        if state.active_tab().visual.is_some() {
-            state.active_tab_mut().exit_visual();
-            // M33-2：退出 visual → 还原 normal 主表。
-            input.switch_mode_map(None);
+        let had_visual = state.active_tab().focused_visual_range().is_some();
+        let had_tags = state.active_tab().tagged_count_focused() > 0;
+        if had_visual || had_tags {
+            state.active_tab_mut().clear_selection_focused();
+            if had_visual {
+                // M33-2：退出 visual → 还原 normal 主表。
+                input.switch_mode_map(None);
+            }
         }
         if state.active_tab().focused_filter().is_some() {
             let config = state.config.clone();

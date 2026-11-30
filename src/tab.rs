@@ -687,6 +687,12 @@ pub struct FrecencyPane {
     pub normal: bool,
     /// gg 待决。
     pub g_pending: bool,
+    /// M118-7：zz 待决（仅预览区生效）。
+    pub z_pending: bool,
+    /// M118-7：预览最大化（zz 切换）。
+    pub preview_zoom: bool,
+    /// M118-9：`w` 打开的元数据预览（不渲染整图、焦点留在搜索区）。
+    pub preview_metadata_only: bool,
     /// M99/M107-3：预览区是否已由 `w` 打开（与焦点分离）；禁用预览时 Tab 失效。
     pub preview_open: bool,
     /// M49-1：预览区是否获得焦点（Tab 切换，列表始终可见）。
@@ -784,6 +790,11 @@ pub struct ViewerState {
     pub page: u32,
     /// M42：当前查看的目标文件（预览跟随：光标换文件时据此判断重建）。
     pub path: Option<std::path::PathBuf>,
+    /// M118-7：`g` 序列待决（单按不跳顶）。
+    pub g_pending: bool,
+    /// M118-7：`z` 序列待决 / 查看器最大化。
+    pub z_pending: bool,
+    pub zoom: bool,
 }
 
 /// M39-1：二进制判定——前 8KB 含 NUL 字节即视为二进制（hex 查看器进入）。
@@ -883,6 +894,29 @@ impl Tab {
             name: None,
             cursor_memory: std::collections::HashMap::new(),
         })
+    }
+
+    /// M118-2：克隆当前视图——双栏路径、高亮条目与滚动位置；不复制
+    /// tag/可视选择/搜索/过滤/预览等瞬态状态（新标签应保持干净）。
+    pub fn cloned_view(&self) -> Self {
+        let mut tab = self.clone();
+        tab.search = None;
+        tab.visual = None;
+        tab.tags.clear();
+        tab.filter = None;
+        tab.pending_rename = None;
+        tab.viewer = None;
+        tab.pane_frecency = None;
+        tab.archive_preview_key = None;
+        tab.archive_preview_tmp = None;
+        tab.viewer_pending = None;
+        tab.archive_preview_pending = None;
+        tab.preview_focus = false;
+        tab.visual = None;
+        tab.right.visual = None;
+        tab.right.tags.clear();
+        tab.right.filter = None;
+        tab
     }
 
     /// 任意 Location 的条目加载（NAV-3：历史跳转后恢复条目列表用）。
@@ -1361,6 +1395,17 @@ impl Tab {
         }
     }
 
+    /// M118-3：清空焦点 pane 的 tag 与可视选择（两者并存时一并清除）。
+    pub fn clear_selection_focused(&mut self) {
+        if self.focus == Focus::Right {
+            self.right.visual = None;
+            self.right.tags.clear();
+        } else {
+            self.visual = None;
+            self.tags.clear();
+        }
+    }
+
     pub fn clear_tags_focused(&mut self) {
         if self.focus == Focus::Right {
             self.right.tags.clear();
@@ -1626,6 +1671,10 @@ impl Tab {
             hex,
             page: 0,
             path: target,
+
+            g_pending: false,
+            z_pending: false,
+            zoom: false,
         });
     }
 
@@ -2408,6 +2457,60 @@ pub fn load_entries(dir: &Path, config: &Config) -> std::io::Result<Vec<FileItem
     Ok(items)
 }
 
+/// M118-11：八进制权限串（如 `644`）转 `rw-r--r--` 形式；非 3 位输入
+/// 原样返回（Windows 的 `ro`/`rw` 等）。
+pub(crate) fn rwx_string(perm: &str) -> String {
+    let digits: Vec<u8> = perm.bytes().filter(|b| b.is_ascii_digit()).collect();
+    if digits.len() != 3 {
+        return perm.to_owned();
+    }
+    let mut out = String::with_capacity(9);
+    for (i, d) in digits.iter().enumerate() {
+        let v = d - b'0';
+        out.push(if v & 4 != 0 { 'r' } else { '-' });
+        out.push(if v & 2 != 0 { 'w' } else { '-' });
+        // 执行位在目录语义上仍是 x；保持与 chmod 一致的原始位。
+        out.push(if v & 1 != 0 { 'x' } else { '-' });
+        let _ = i;
+    }
+    out
+}
+
+/// M118-11：状态栏所有者名。Unix 读一次 `/etc/passwd` 建 uid→name 缓存；
+/// 其它平台或查不到时回退 uid 数字/空串。
+#[cfg(unix)]
+pub(crate) fn owner_name(path: &std::path::Path) -> String {
+    use std::os::unix::fs::MetadataExt;
+    static CACHE: std::sync::OnceLock<std::collections::HashMap<u32, String>> =
+        std::sync::OnceLock::new();
+    let uid = match std::fs::metadata(path) {
+        Ok(m) => m.uid(),
+        Err(_) => return String::new(),
+    };
+    let map = CACHE.get_or_init(|| {
+        let mut map = std::collections::HashMap::new();
+        if let Ok(text) = std::fs::read_to_string("/etc/passwd") {
+            for line in text.lines() {
+                let mut parts = line.split(':');
+                let (Some(name), Some(_pw), Some(uid)) = (parts.next(), parts.next(), parts.next())
+                else {
+                    continue;
+                };
+                if let Ok(uid) = uid.parse::<u32>() {
+                    map.entry(uid).or_insert_with(|| name.to_owned());
+                }
+            }
+        }
+        map
+    });
+    map.get(&uid).cloned().unwrap_or_else(|| uid.to_string())
+}
+
+#[cfg(not(unix))]
+pub(crate) fn owner_name(_path: &std::path::Path) -> String {
+    String::new()
+}
+
 /// 权限摘要：unix 用 3 位八进制；Windows 仅区分只读。
 #[cfg(unix)]
 pub(crate) fn perm_string(meta: &std::fs::Metadata) -> String {
@@ -2427,16 +2530,25 @@ pub(crate) fn perm_string(meta: &std::fs::Metadata) -> String {
 
 /// 字节数格式化：`B` / `KiB` / `MiB` / `GiB`（1 位小数）。
 pub(crate) fn format_size(size: u64) -> String {
+    // M118-1：统一为紧凑的 K/M/G（1024 基，对齐 `ls -lh` 观感）——小于 10
+    // 保留一位小数，否则取整，避免列表/弹窗被宽单位挤占列宽。
     const KIB: f64 = 1024.0;
+    fn scaled(v: f64, unit: char) -> String {
+        if v < 10.0 {
+            format!("{v:.1}{unit}")
+        } else {
+            format!("{v:.0}{unit}")
+        }
+    }
     let s = size as f64;
     if size < 1024 {
-        format!("{size} B")
+        format!("{size}B")
     } else if size < 1024_u64.pow(2) {
-        format!("{:.1} KiB", s / KIB)
+        scaled(s / KIB, 'K')
     } else if size < 1024_u64.pow(3) {
-        format!("{:.1} MiB", s / KIB / KIB)
+        scaled(s / KIB / KIB, 'M')
     } else {
-        format!("{:.1} GiB", s / KIB / KIB / KIB)
+        scaled(s / KIB / KIB / KIB, 'G')
     }
 }
 
@@ -2460,6 +2572,10 @@ mod tests {
             hex: false,
             page: 0,
             path: None,
+
+            g_pending: false,
+            z_pending: false,
+            zoom: false,
         });
         tab.viewer_goto(false, 10);
         assert_eq!(tab.viewer.as_ref().unwrap().scroll, 90);
@@ -2850,11 +2966,19 @@ mod tests {
 
     #[test]
     fn format_size_units() {
-        assert_eq!(format_size(0), "0 B");
-        assert_eq!(format_size(512), "512 B");
-        assert_eq!(format_size(2048), "2.0 KiB");
-        assert_eq!(format_size(1024 * 1024), "1.0 MiB");
-        assert_eq!(format_size(3 * 1024 * 1024 * 1024), "3.0 GiB");
+        assert_eq!(format_size(0), "0B");
+        assert_eq!(format_size(512), "512B");
+        assert_eq!(format_size(2048), "2.0K");
+        assert_eq!(format_size(12 * 1024), "12K");
+        assert_eq!(format_size(1024 * 1024), "1.0M");
+        assert_eq!(format_size(3 * 1024 * 1024 * 1024), "3.0G");
+    }
+
+    #[test]
+    fn m118_rwx_string_and_owner() {
+        assert_eq!(rwx_string("644"), "rw-r--r--");
+        assert_eq!(rwx_string("755"), "rwxr-xr-x");
+        assert_eq!(rwx_string("ro"), "ro");
     }
 
     #[test]

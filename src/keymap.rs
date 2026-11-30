@@ -90,6 +90,10 @@ pub enum Action {
     // 多标签
     NextTab,
     PrevTab,
+    /// M118-10：`gn` 新建标签（克隆当前视图）。
+    TabNew,
+    /// M118-10：`gc` 关闭当前标签。
+    TabClose,
     // 模式与命令
     EnterCommand,
     /// M50-4：打开外部命令输入模式（预填 `!`）；不设默认绑定。
@@ -150,6 +154,8 @@ impl Action {
             "undo" => Undo,
             "next_tab" | "tab_next" => NextTab,
             "prev_tab" | "tab_prev" => PrevTab,
+            "tab_new" | "new_tab" | "tabnew" => TabNew,
+            "tab_close" | "close_tab" | "tabclose" => TabClose,
             "enter_command" | "command" => EnterCommand,
             "open_external_command_line" => OpenExternalCommandLine,
             "open_jump" | "jump" => OpenJump,
@@ -308,6 +314,8 @@ impl Keymap {
             (vec![k(Char('='))], StartFilter),
             (vec![k(Char('g')), k(Char('t'))], NextTab),
             (vec![k(Char('g')), k(Char('T'))], PrevTab),
+            (vec![k(Char('g')), k(Char('n'))], TabNew),
+            (vec![k(Char('g')), k(Char('c'))], TabClose),
             (vec![k(Char(':'))], EnterCommand),
             (vec![k(Char('o'))], OpenJump),
             // M54 ZKEY-2..4：z 系列两键序列（兄弟目录跳转不内置）。

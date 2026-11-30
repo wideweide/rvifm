@@ -131,7 +131,7 @@ pub(crate) fn run_external_target_with_and_dir(
                         // 避免目标表达式歧义（`:` 会误选别的窗口/反复触发）。
                         // M51-1：新窗口接管焦点后暂停 rvifm 的全局 IME 强制。
                         crate::ime::suspend_ime();
-                        ExternalRun::Multiplexer(format!("已在新窗口执行: {cmd}"))
+                        ExternalRun::Multiplexer(String::new())
                     }
                     _ => ExternalRun::CurrentPane(cmd.to_owned()), // 失败回退
                 };
@@ -152,7 +152,7 @@ pub(crate) fn run_external_target_with_and_dir(
                             .stderr(std::process::Stdio::null())
                             .status();
                         crate::ime::suspend_ime();
-                        ExternalRun::Multiplexer(format!("已在 screen 新窗口执行: {cmd}"))
+                        ExternalRun::Multiplexer(String::new())
                     }
                     _ => ExternalRun::CurrentPane(cmd.to_owned()),
                 };
@@ -183,12 +183,23 @@ pub(crate) fn run_external_current_result(
 /// AUDIT-7：挂起 TUI 执行外部命令并恢复（`:!` 当前 pane 与 block=true
 /// opener 共用）。`ratatui::init()` 重建终端（旧终端随 restore 弃用），
 /// 返回新终端与新状态栏消息。
-pub(crate) fn suspend_execute(cmd: &str) -> (ratatui::DefaultTerminal, Option<String>) {
+pub(crate) fn suspend_execute(
+    cmd: &str,
+    dir: &std::path::Path,
+) -> (ratatui::DefaultTerminal, Option<String>) {
     ratatui::restore();
+    // M118-15：外部命令在焦点栏当前目录执行（此前继承进程启动目录）。
     #[cfg(unix)]
-    let result = std::process::Command::new("sh").arg("-c").arg(cmd).status();
+    let result = std::process::Command::new("sh")
+        .arg("-c")
+        .arg(cmd)
+        .current_dir(dir)
+        .status();
     #[cfg(windows)]
-    let result = std::process::Command::new("cmd").args(["/C", cmd]).status();
+    let result = std::process::Command::new("cmd")
+        .args(["/C", cmd])
+        .current_dir(dir)
+        .status();
     let terminal = ratatui::init();
     // FEAT-1：init 不含鼠标捕获，重新启用。
     let _ = ratatui::crossterm::execute!(std::io::stdout(), event::EnableMouseCapture);
@@ -448,7 +459,9 @@ pub(crate) fn run_user_command(
     let run_dir = state.active_tab().focus_base().to_path_buf();
     match run_external_target_with_dir(&ui, &cmd, &run_dir) {
         ExternalRun::Multiplexer(m) => {
-            *msg = Some(m);
+            if !m.is_empty() {
+                *msg = Some(m);
+            }
             Outcome::Continue
         }
         ExternalRun::CurrentPane(cmd) => Outcome::RunUserCommand { cmd },
@@ -608,8 +621,9 @@ pub(crate) fn command_completion_candidates(
         .to_owned();
     let scores = crate::frecency::cmd_scores();
     if external {
-        // tab_complete 按整词前缀匹配（含前置 `!`），候选需带同一前缀。
-        let bang_token = format!("!{token}");
+        // M118-15：按完整输入前缀匹配（含参数/路径），避免 `!ls /no/such`
+        // 仅凭首词保留一条伪匹配、挡住直接执行。
+        let bang_token = format!("!{}", input.trim_start_matches('!').trim_end());
         let mut lines: Vec<String> = state
             .history_commands
             .iter()
@@ -2551,10 +2565,15 @@ fn extract_members_with_strip(
 pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<ExecOutcome, String> {
     // M18-4：`!<cmd>` 外部命令（在所有守卫之前；执行目标由 run 循环定）。
     if let Some(rest) = line.strip_prefix('!') {
+        // M118-15：外部命令支持内建变量（`%f`/`%F`/`%d`/`%D`），与自定义
+        // 命令共用 substitute_vars；变量未展开时直接交给 shell。
+        let expanded = substitute_vars(rest.trim(), state)?;
         let cfg = state.config.ui.clone();
         let run_dir = state.active_tab().focus_base().to_path_buf();
-        return match run_external_target_with_dir(&cfg, rest.trim(), &run_dir) {
-            ExternalRun::Multiplexer(msg) => Ok(ExecOutcome::Done { msg: Some(msg) }),
+        return match run_external_target_with_dir(&cfg, &expanded, &run_dir) {
+            ExternalRun::Multiplexer(msg) => Ok(ExecOutcome::Done {
+                msg: (!msg.is_empty()).then_some(msg),
+            }),
             ExternalRun::CurrentPane(cmd) => Ok(ExecOutcome::RunExternal { cmd }),
         };
     }
@@ -3666,7 +3685,9 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
                     let cfg = state.config.ui.clone();
                     let run_dir = state.active_tab().focus_base().to_path_buf();
                     match run_external_target_with_dir(&cfg, bin, &run_dir) {
-                        ExternalRun::Multiplexer(msg) => Ok(ExecOutcome::Done { msg: Some(msg) }),
+                        ExternalRun::Multiplexer(msg) => Ok(ExecOutcome::Done {
+                            msg: (!msg.is_empty()).then_some(msg),
+                        }),
                         ExternalRun::CurrentPane(cmd) => Ok(ExecOutcome::RunExternal { cmd }),
                     }
                 }
@@ -4868,7 +4889,9 @@ pub(crate) fn open_selected(state: &mut AppState, msg: &mut Option<String>) {
                                 ExternalRun::Multiplexer(m) => {
                                     let tab_id = state.active;
                                     record_file_open(state, tab_id, &tmp);
-                                    *msg = Some(m);
+                                    if !m.is_empty() {
+                                        *msg = Some(m);
+                                    }
                                     return;
                                 }
                                 ExternalRun::CurrentPane(cmd) => {
@@ -4936,7 +4959,9 @@ pub(crate) fn open_selected(state: &mut AppState, msg: &mut Option<String>) {
                     let run_dir = state.active_tab().focus_base().to_path_buf();
                     match run_external_target_with_dir(&state.config.ui, &cmd, &run_dir) {
                         ExternalRun::Multiplexer(m) => {
-                            *msg = Some(m);
+                            if !m.is_empty() {
+                                *msg = Some(m);
+                            }
                             return;
                         }
                         ExternalRun::CurrentPane(cmd) => {
@@ -5220,6 +5245,49 @@ pub(crate) fn confirm_paste_conflicts(state: &mut AppState, msg: &mut Option<Str
 }
 
 /// M86-8：按用户在冲突对话框中的选择执行粘贴。
+/// M118-18：粘贴冲突选项的 vifm 风格热键（显示与直接选择共用）。
+pub(crate) fn paste_conflict_hotkey(choice: &str) -> Option<char> {
+    match choice {
+        "rename" => Some('r'),
+        "skip" => Some('s'),
+        "skip all" => Some('S'),
+        "append the tail" => Some('a'),
+        "overwrite" => Some('o'),
+        "overwrite all" => Some('O'),
+        _ => None,
+    }
+}
+
+/// M118-19：删除外部命令历史记录——同步内存补全源、frecency `cmd` topic
+/// 与 shell 历史文件（bash/zsh）；保留单条 undo（`u` 恢复）。
+pub(crate) fn delete_external_history(
+    state: &mut crate::app::AppState,
+    msg: &mut Option<String>,
+    commands: &[String],
+) {
+    if commands.is_empty() {
+        return;
+    }
+    let bare: Vec<String> = commands
+        .iter()
+        .map(|c| c.trim_start_matches('!').to_owned())
+        .collect();
+    for cmd in &bare {
+        state
+            .history_commands
+            .retain(|l| l.trim_start() != cmd.as_str());
+        state.cmd_history.retain(|l| l != cmd);
+        let _ = crate::frecency::remove_entry("cmd", cmd);
+    }
+    let removed_file = crate::shell_history::remove_commands(&bare);
+    state.last_removed_external = bare.first().cloned();
+    *msg = Some(format!(
+        "已删除 {} 条外部命令记录（shell 历史 {} 行，u 恢复）",
+        bare.len(),
+        removed_file
+    ));
+}
+
 pub(crate) fn apply_paste_conflict_choice(
     state: &mut AppState,
     msg: &mut Option<String>,

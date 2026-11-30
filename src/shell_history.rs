@@ -246,3 +246,47 @@ mod tests {
         assert_eq!(parse_zsh(text), vec!["git status", "ls", "plain"]);
     }
 }
+
+/// M118-19：从 shell 历史文件移除给定命令（整行精确匹配，zsh 元数据行
+/// 保留前缀仅替换命令段）。返回移除行数；读取失败时跳过对应文件。
+pub fn remove_commands(commands: &[String]) -> usize {
+    if commands.is_empty() {
+        return 0;
+    }
+    let mut removed = 0usize;
+    for path in history_paths() {
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        let is_zsh = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| n.contains("zsh"));
+        let mut kept = Vec::new();
+        let mut changed = false;
+        for line in text.lines() {
+            let bare = if is_zsh && is_zsh_meta(line) {
+                line.split_once(';')
+                    .map(|(_, cmd)| cmd.trim())
+                    .unwrap_or(line.trim())
+            } else {
+                line.trim()
+            };
+            if commands.iter().any(|c| c == bare) {
+                removed += 1;
+                changed = true;
+            } else {
+                kept.push(line);
+            }
+        }
+        if changed {
+            let mut out = kept.join("\n");
+            out.push('\n');
+            if std::fs::write(&path, out).is_ok() {
+                // 重写后旧签名失效；下次启动会重新扫描（不重复记账）。
+                let _ = std::fs::remove_file(crate::config::data_dir().join("shell_history.json"));
+            }
+        }
+    }
+    removed
+}

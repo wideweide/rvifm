@@ -486,6 +486,9 @@ pub struct AppState {
     pub dir_load_tx: std::sync::mpsc::Sender<DirLoadResult>,
     pub dir_load_rx: std::sync::mpsc::Receiver<DirLoadResult>,
     pub dir_generation: u64,
+    /// M118-4：按 (tab_id, 右栏?) 记录目录加载代次——双栏并行请求时各自
+    /// 只应用最新结果，避免互相顶掉导致列表不刷新。
+    pub pane_generations: std::collections::HashMap<(usize, bool), u64>,
     /// M103-1：传输 worker 完成通道（UI 只消费事件，不阻塞等待）。
     pub transfer_tx: std::sync::mpsc::Sender<TransferDone>,
     pub transfer_rx: std::sync::mpsc::Receiver<TransferDone>,
@@ -528,7 +531,7 @@ pub struct AppState {
         std::cell::RefCell<PreviewCache<HighlightCacheKey, std::sync::Arc<Vec<String>>>>,
     /// M21-F5：外部变更监听——watcher 持有监听目标（活动 tab 的物理目录），
     /// rx 承接事件。归档/远端视图不监听（None）；监听失败静默降级。
-    pub watcher: Option<(std::path::PathBuf, notify::RecommendedWatcher)>,
+    pub watcher: Option<(Vec<std::path::PathBuf>, notify::RecommendedWatcher)>,
     pub watch_rx: Option<std::sync::mpsc::Receiver<notify::Event>>,
     /// M21-F9：l/Enter 已实时记录的访问次数（tab 序号 + 侧别 L/R + 归一化
     /// 路径）——退出批量刷写（GAP-2）据此按次数去重，同一访问不重复计分。
@@ -1086,6 +1089,7 @@ impl AppState {
     ) {
         self.dir_generation = self.dir_generation.wrapping_add(1);
         let generation = self.dir_generation;
+        self.pane_generations.insert((tab_id, right), generation);
         let tx = self.dir_load_tx.clone();
         let path = dir.to_path_buf();
         #[cfg(test)]
@@ -1124,7 +1128,12 @@ impl AppState {
     /// M92-1：收割目录加载结果；仅当前代次且路径仍匹配才应用。
     pub fn drain_dir_loads(&mut self, config: &Config) {
         while let Ok(result) = self.dir_load_rx.try_recv() {
-            if result.generation != self.dir_generation {
+            let current = self
+                .pane_generations
+                .get(&(result.tab_id, result.right))
+                .copied()
+                .unwrap_or(0);
+            if result.generation != current {
                 continue;
             }
             let Some(tab) = self.tabs.get_mut(result.tab_id) else {
@@ -1331,6 +1340,10 @@ impl AppState {
                         hex: result.payload.hex,
                         page: 0,
                         path: Some(result.payload.path),
+
+                        g_pending: false,
+                        z_pending: false,
+                        zoom: false,
                     });
                 }
             }
@@ -1383,6 +1396,7 @@ impl AppState {
             dir_load_tx: dir_tx,
             dir_load_rx: dir_rx,
             dir_generation: 0,
+            pane_generations: std::collections::HashMap::new(),
             transfer_tx: transfer_channel.0,
             transfer_rx: transfer_channel.1,
             du_tx,
@@ -1575,17 +1589,12 @@ impl AppState {
         self.active = idx;
     }
 
-    /// 以当前 tab 的落点目录新建标签（M1-5 `:tabnew`）。
-    /// 目录读取失败时返回 `false`，不产生副作用。
+    /// M1-5 `:tabnew` / M118-2：克隆当前标签——双栏路径、光标与滚动位置
+    /// 原样继承；tag/搜索/过滤等瞬态不复制。
     pub fn new_tab_here(&mut self) -> bool {
-        let dir = self.active_tab().location.base_dir().to_path_buf();
-        match Tab::from_physical(&dir, self.config.clone()) {
-            Ok(tab) => {
-                self.push_tab(tab);
-                true
-            }
-            Err(_) => false,
-        }
+        let tab = self.active_tab().cloned_view();
+        self.push_tab(tab);
+        true
     }
 }
 

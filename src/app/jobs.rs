@@ -37,12 +37,24 @@ pub(crate) fn refresh_tab_panes(state: &mut AppState, tab_id: usize) {
     }
 }
 
-/// M21-F5：监听目标——活动 tab 的物理目录；归档/远端视图不监听（None）。
+/// M21-F5/M118-4：监听目标——焦点 pane 的物理目录；归档/远端视图不监听。
 pub(crate) fn watch_target(tab: &Tab) -> Option<std::path::PathBuf> {
-    match &tab.location {
+    let location = if tab.focus == crate::tab::Focus::Right {
+        &tab.right.location
+    } else {
+        &tab.location
+    };
+    match location {
         Location::Physical(p) => Some(p.clone()),
         _ => None,
     }
+}
+
+/// M118-4：双栏监听目标——左右同时监听，焦点在右栏时外部工具变更也能
+/// 触发刷新；去重后保持稳定顺序。
+pub(crate) fn watch_targets(tab: &Tab) -> Vec<std::path::PathBuf> {
+    // M118-4：只监听焦点 pane 的物理目录（切换焦点时 sync 自动重挂）。
+    watch_target(tab).into_iter().collect()
 }
 
 /// M21-F5：事件相关性——创建/删除/重命名/修改触发刷新；访问类忽略。
@@ -59,15 +71,19 @@ pub(crate) fn fs_event_relevant(kind: &notify::EventKind) -> bool {
 /// TUI 照常工作）。
 pub(crate) fn sync_watcher(state: &mut AppState) {
     use notify::Watcher as _;
-    let target = watch_target(state.active_tab());
-    if state.watcher.as_ref().map(|(p, _)| p.as_path()) == target.as_deref() {
+    let targets = watch_targets(state.active_tab());
+    if state
+        .watcher
+        .as_ref()
+        .is_some_and(|(dirs, _)| dirs == &targets)
+    {
         return;
     }
     state.watcher = None;
     state.watch_rx = None;
-    let Some(dir) = target else {
+    if targets.is_empty() {
         return;
-    };
+    }
     let (tx, rx) = std::sync::mpsc::channel();
     let Ok(mut watcher) = notify::recommended_watcher(move |res| {
         if let Ok(ev) = res {
@@ -76,13 +92,15 @@ pub(crate) fn sync_watcher(state: &mut AppState) {
     }) else {
         return;
     };
-    if watcher
-        .watch(&dir, notify::RecursiveMode::NonRecursive)
-        .is_err()
-    {
-        return;
+    for dir in &targets {
+        if watcher
+            .watch(dir, notify::RecursiveMode::NonRecursive)
+            .is_err()
+        {
+            return;
+        }
     }
-    state.watcher = Some((dir, watcher));
+    state.watcher = Some((targets, watcher));
     state.watch_rx = Some(rx);
 }
 
@@ -167,7 +185,9 @@ fn execute_archive_job(
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
-    match ops::create_archive(tab_id, base, &name, format, names) {
+    // M118-17：产物写入 target 所在目录（对侧栏），源条目仍从 base 读取。
+    let dest_dir = target.parent().unwrap_or(base);
+    match ops::create_archive_to(tab_id, base, dest_dir, &name, format, names) {
         Ok(op) => {
             let dest = match &op {
                 UndoableOp::Create { path, .. } => path.clone(),

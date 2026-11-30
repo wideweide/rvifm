@@ -3,9 +3,9 @@
 > 本文件是中断恢复的锚点：只回答“现在跑到哪、下一步是什么”。需求定义见 [SPEC.md](SPEC.md)，任务清单见 [TASKS.md](TASKS.md)，决策理由见 [NOTES.md](NOTES.md)，评估结论见 [REVIEW.md](REVIEW.md)。详细历史以 git log 为准，本文件不重复流水账。
 
 - **更新时间**：2026-11-30
-- **当前阶段**：**M0–M117（M0–M117 全部完成；FIX/REL-4 + FIX-7/8/9 + REL-7 全部实现关闭）；v1.6.0 GitHub Release + crates.io 1.6.0 已发布**（2026-11-28；人工项 deferred）。
-- **当前任务**：无未勾选任务；M117 已完成（4/4，真实终端原生协议视觉验证 deferred）。沿用「代码提交后推送，版本/tag/Release 另行授权」口径。
-- **阶段状态**：M0–M38-3 + AUDIT + MISC 全部完成（744 单测 + 14 集成，checkpoint 2bff891）；M11-6 清单第 1 项 foot 已过；**0.9.0/0.10.0 经用户决策跳过不再发布**（版本序列 0.8.0 → 0.11.0 → 0.11.1）
+- **当前阶段**：**M0–M118（M0–M118 全部完成；FIX/REL-4 + FIX-7/8/9 + REL-7 全部实现关闭）；v1.6.0 GitHub Release + crates.io 1.6.0 已发布**（2026-11-28；人工项 deferred）。
+- **当前任务**：无未勾选任务；M118 批次 19 项全部完成并通过质量门禁。沿用「代码提交后推送，版本/tag/Release 另行授权」口径。
+- **阶段状态**：M0–M38-3 + AUDIT + MISC 全部完成（751 单测 + 14 集成，checkpoint 2bff891）；M11-6 清单第 1 项 foot 已过；**0.9.0/0.10.0 经用户决策跳过不再发布**（版本序列 0.8.0 → 0.11.0 → 0.11.1）
 - **基线**：不固化 commit hash，以执行时的 `HEAD` 为准；提交文档后 HEAD 变化属正常，无需回改本文档
 
 ## 进行中 / 暂停 / 延期
@@ -26,6 +26,8 @@
 
 
 ## 批次关闭记录
+
+- M118（2026-11-30，用户实测批次 3；19/19 项完成，未发版）：大小显示统一 K/M/G；tabnew 克隆双栏视图；Esc 清选择；双栏目录加载代次隔离 + 焦点栏 notify；移除新窗口成功提示；删除确认取焦点栏 tags；预览 g/gg/zz 与实时搜索；`:view` 跟随当前文件；frecency `w` 元数据预览；`gc`/`gn`；状态栏三段布局 + 路径分支；CJK 列宽对齐；补全 Tab/Shift+Tab/Esc 语义、完整前缀匹配、`%f`、焦点栏 cwd；tutor 布局/着色；归档产物落对侧；粘贴冲突六键；补全 dd 确认层 + shell 历史/frecency 同步。744 单测 + 14 集成通过（751 个 `#[test]` 声明）；fmt、clippy -D warnings、build、`--version`/`--help`、harness 13 条全绿；**不触发版本 bump/tag/GitHub Release**。
 
 - M113（2026-11-30，Markdown viewer/frecency 搜索修复；2/2）：mdcat 按 pane 宽度渲染并缓存晚到结果；`:view`/frecency 检索共用显示行，修复 `n/N`、黄底黑字；`G` 按 PreviewBottom viewer 内容高度定位末屏；搜索输入栏去掉「查看器」后缀。729 单测 + 14 集成通过；fmt、stable clippy -D warnings、build、`--version`/`--help` 通过；不发布。
 

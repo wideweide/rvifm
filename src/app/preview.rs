@@ -29,16 +29,14 @@ pub(crate) fn render_view_content(
     let tab = state.active_tab();
     // M52-1：`:view` 恒对侧预览，目标取焦点栏光标文件（M34-4 焦点感知语义）。
     // M53-3：归档成员走临时只读副本（由事件循环按光标解出）。
-    // M59-6：查看器已提交的路径优先——避免 150ms 防抖期间用新路径渲染旧
-    // `ViewerState`（典型症状：从二进制切到 Markdown 先闪出 hex）。
-    let path = if tab.view_mode && tab.viewer.is_some() {
-        tab.viewer.as_ref().and_then(|v| v.path.clone())
-    } else {
-        None
-    }
-    .or_else(|| {
-        tab.preview_path()
-            .or_else(|| tab.archive_preview_tmp.clone())
+    // M118-8：当前光标文件优先——防抖期间显示「预览生成中」占位，稳定后
+    // 直接渲染新文件，不再停留在第一个已提交文件。
+    let path = tab.preview_target().or_else(|| {
+        if tab.view_mode {
+            tab.viewer.as_ref().and_then(|v| v.path.clone())
+        } else {
+            None
+        }
     });
     let Some(path) = path else {
         let pane = ratatui::widgets::Block::bordered()
@@ -604,10 +602,10 @@ pub(crate) fn render_right_pane(
     // M99-1：窄屏单栏时明确标注焦点侧别。
     let narrow = state.config.ui.narrow_threshold > 0
         && frame.area().width < state.config.ui.narrow_threshold;
-    let right_path = format!(
-        "{}{}",
+    let right_path = crate::app::render::pane_path_text(
+        state,
+        &tab.right.location,
         if narrow { "[右] " } else { "" },
-        tab.right.location.display_path().replace('\\', "/")
     );
     let inner = if borders {
         let pane = ratatui::widgets::Block::bordered()

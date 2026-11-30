@@ -262,6 +262,10 @@ fn m803_preview_uses_titled_frame_not_blue_border() {
         hex: false,
         page: 0,
         path: Some(tmp.path().join("a.txt")),
+
+        g_pending: false,
+        z_pending: false,
+        zoom: false,
     });
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 20)).unwrap();
     terminal
@@ -281,8 +285,8 @@ fn m803_preview_uses_titled_frame_not_blue_border() {
 }
 
 #[test]
-fn m596_committed_preview_path_avoids_binary_flash() {
-    // M59-6：查看器已提交路径优先于当前光标路径（防抖期间不渲染新文件的旧状态）。
+fn m596_current_preview_path_shows_pending_target() {
+    // M118-8：当前光标文件优先——防抖期间渲染目标文件内容（不再停留旧文件）。
     let tmp = TempDir::new().unwrap();
     fs::write(tmp.path().join("a.txt"), "AAA-committed").unwrap();
     fs::write(tmp.path().join("b.txt"), "BBB-pending").unwrap();
@@ -298,6 +302,10 @@ fn m596_committed_preview_path_avoids_binary_flash() {
         hex: false,
         page: 0,
         path: Some(tmp.path().join("a.txt")),
+
+        g_pending: false,
+        z_pending: false,
+        zoom: false,
     });
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 20)).unwrap();
     terminal
@@ -310,8 +318,8 @@ fn m596_committed_preview_path_avoids_binary_flash() {
                 .collect::<String>()
         })
         .collect();
-    assert!(all.contains("AAA-committed"), "{all}");
-    assert!(!all.contains("BBB-pending"), "{all}");
+    assert!(all.contains("BBB-pending"), "应渲染当前光标文件: {all}");
+    assert!(!all.contains("AAA-committed"), "不应停留旧文件: {all}");
 }
 
 fn rank_progress(
@@ -352,7 +360,6 @@ fn frec_state_with(entries: Vec<crate::frecency::ScoredEntry>, query: &str) -> A
         query: query.to_owned(),
         cursor: 0,
         normal: true,
-        g_pending: false,
         preview_focus: false,
         preview_open: false,
 
@@ -368,6 +375,11 @@ fn frec_state_with(entries: Vec<crate::frecency::ScoredEntry>, query: &str) -> A
         last_deleted_many: Vec::new(),
 
         pending_confirm: None,
+
+        z_pending: false,
+        preview_zoom: false,
+        preview_metadata_only: false,
+        g_pending: false,
     });
     state
 }
@@ -592,7 +604,6 @@ fn m598_frecency_tab_enters_preview_and_backtab_is_disabled() {
         query: String::new(),
         cursor: 0,
         normal: true,
-        g_pending: false,
         preview_focus: false,
         preview_open: false,
 
@@ -608,6 +619,11 @@ fn m598_frecency_tab_enters_preview_and_backtab_is_disabled() {
         last_deleted_many: Vec::new(),
 
         pending_confirm: None,
+
+        z_pending: false,
+        preview_zoom: false,
+        preview_metadata_only: false,
+        g_pending: false,
     });
     // M107-3：Tab 仅在预览已打开（w）后才切换焦点。
     state
@@ -3355,8 +3371,14 @@ fn m514_paste_conflict_dialog_shows_key_hints() {
         "应提示选择处理方式: {compact}"
     );
     assert!(compact.contains("取消"), "{compact}");
-    assert!(compact.contains("j/k"), "{compact}");
-    assert!(compact.contains("rename"), "应列出选项: {compact}");
+    assert!(
+        compact.contains("j/k") || compact.contains("r/s/S"),
+        "{compact}"
+    );
+    assert!(
+        compact.contains("[r]ename") || compact.contains("rename"),
+        "应列出选项: {compact}"
+    );
 }
 
 #[test]
@@ -3660,7 +3682,6 @@ fn m551_search_input_line_has_border_and_caret() {
         query: query.to_owned(),
         cursor: 0,
         normal,
-        g_pending: false,
         preview_focus: false,
         preview_open: false,
 
@@ -3676,6 +3697,11 @@ fn m551_search_input_line_has_border_and_caret() {
         last_deleted_many: Vec::new(),
 
         pending_confirm: None,
+
+        z_pending: false,
+        preview_zoom: false,
+        preview_metadata_only: false,
+        g_pending: false,
     };
     let row = |terminal: &ratatui::Terminal<ratatui::backend::TestBackend>, y: u16| -> String {
         let buf = terminal.backend().buffer().clone();
@@ -3792,7 +3818,6 @@ fn m534_frecency_r_removes_record_not_file() {
         query: String::new(),
         cursor: 0,
         normal: true,
-        g_pending: false,
         preview_focus: false,
         preview_open: false,
 
@@ -3808,6 +3833,11 @@ fn m534_frecency_r_removes_record_not_file() {
         last_deleted_many: Vec::new(),
 
         pending_confirm: None,
+
+        z_pending: false,
+        preview_zoom: false,
+        preview_metadata_only: false,
+        g_pending: false,
     });
     // M59-9：r 仅清 keyword/mark（保留条目与分数），y 二次确认，u 连 keyword 恢复。
     state
@@ -4013,7 +4043,6 @@ fn m521_frecency_default_opposite_preview_and_view_always_opposite() {
         query: String::new(),
         cursor: 0,
         normal: true,
-        g_pending: false,
         preview_focus: false,
         preview_open: false,
 
@@ -4029,6 +4058,11 @@ fn m521_frecency_default_opposite_preview_and_view_always_opposite() {
         last_deleted_many: Vec::new(),
 
         pending_confirm: None,
+
+        z_pending: false,
+        preview_zoom: false,
+        preview_metadata_only: false,
+        g_pending: false,
     });
     let backend = ratatui::backend::TestBackend::new(80, 12);
     let mut terminal = ratatui::Terminal::new(backend).unwrap();
@@ -4103,7 +4137,6 @@ fn m4912_frecency_title_filter_and_search_esc_keeps_query() {
         query: "alpha".to_owned(),
         cursor: 0,
         normal: false,
-        g_pending: false,
         preview_focus: false,
         preview_open: false,
 
@@ -4119,6 +4152,11 @@ fn m4912_frecency_title_filter_and_search_esc_keeps_query() {
         last_deleted_many: Vec::new(),
 
         pending_confirm: None,
+
+        z_pending: false,
+        preview_zoom: false,
+        preview_metadata_only: false,
+        g_pending: false,
     });
     let backend = ratatui::backend::TestBackend::new(100, 12);
     let mut terminal = ratatui::Terminal::new(backend).unwrap();
@@ -4162,7 +4200,6 @@ fn m4915_frecency_dd_delete_and_u_restore() {
         query: String::new(),
         cursor: 0,
         normal: true,
-        g_pending: false,
         preview_focus: false,
         preview_open: false,
 
@@ -4178,6 +4215,11 @@ fn m4915_frecency_dd_delete_and_u_restore() {
         last_deleted_many: Vec::new(),
 
         pending_confirm: None,
+
+        z_pending: false,
+        preview_zoom: false,
+        preview_metadata_only: false,
+        g_pending: false,
     });
     let mut input = crate::app::InputState::default();
     press(
@@ -4311,7 +4353,6 @@ fn m491_frecency_preview_fixed_on_right() {
         query: String::new(),
         cursor: 0,
         normal: true,
-        g_pending: false,
         preview_focus: false,
         preview_open: false,
 
@@ -4327,6 +4368,11 @@ fn m491_frecency_preview_fixed_on_right() {
         last_deleted_many: Vec::new(),
 
         pending_confirm: None,
+
+        z_pending: false,
+        preview_zoom: false,
+        preview_metadata_only: false,
+        g_pending: false,
     });
     let backend = ratatui::backend::TestBackend::new(80, 12);
     let mut terminal = ratatui::Terminal::new(backend).unwrap();
@@ -4496,7 +4542,12 @@ fn m256_status_bar_shows_branch_and_diff() {
                 .collect::<String>()
         })
         .collect();
-    assert!(all.contains("[main +2 -1]"), "状态栏分支+摘要: {all}");
+    // M118-12：路径标题追加分支（fish 风格）；状态栏不再显示分支。
+    assert!(all.contains("(main)"), "路径标题应显示分支: {all}");
+    assert!(
+        !all.contains("[main +2 -1]"),
+        "状态栏不再显示分支摘要: {all}"
+    );
 }
 
 #[test]
@@ -5114,7 +5165,6 @@ fn m34_5_frecency_pane_title_icons_and_query_echo() {
         query: "ma".to_owned(),
         cursor: 1,
         normal: false,
-        g_pending: false,
         preview_focus: false,
         preview_open: false,
 
@@ -5130,6 +5180,11 @@ fn m34_5_frecency_pane_title_icons_and_query_echo() {
         last_deleted_many: Vec::new(),
 
         pending_confirm: None,
+
+        z_pending: false,
+        preview_zoom: false,
+        preview_metadata_only: false,
+        g_pending: false,
     });
     let backend = ratatui::backend::TestBackend::new(80, 12);
     let mut terminal = ratatui::Terminal::new(backend).unwrap();
@@ -5174,7 +5229,6 @@ fn m475_frecency_pane_is_borderless_and_click_matches_list() {
         query: String::new(),
         cursor: 0,
         normal: true,
-        g_pending: false,
         preview_focus: false,
         preview_open: false,
 
@@ -5190,6 +5244,11 @@ fn m475_frecency_pane_is_borderless_and_click_matches_list() {
         last_deleted_many: Vec::new(),
 
         pending_confirm: None,
+
+        z_pending: false,
+        preview_zoom: false,
+        preview_metadata_only: false,
+        g_pending: false,
     });
     let area = ratatui::layout::Rect::new(0, 0, 80, 12);
     let backend = ratatui::backend::TestBackend::new(80, 12);
@@ -11629,8 +11688,8 @@ fn renders_active_tab_list_and_status_bar() {
     let status = row(9).trim().to_owned();
     assert!(!status.contains(&dir_name), "状态栏不应显示路径: {status}");
     assert!(
-        status.contains("2 items"),
-        "status bar missing count: {status}"
+        status.contains("1/2") || status.contains("2/2"),
+        "status bar missing scroll count: {status}"
     );
 }
 
@@ -11695,7 +11754,6 @@ fn fix8_mouse_click_in_frecency_pane_jumps_focused_right_pane() {
         query: String::new(),
         cursor: 0,
         normal: false,
-        g_pending: false,
         preview_focus: false,
         preview_open: false,
 
@@ -11711,6 +11769,11 @@ fn fix8_mouse_click_in_frecency_pane_jumps_focused_right_pane() {
         last_deleted_many: Vec::new(),
 
         pending_confirm: None,
+
+        z_pending: false,
+        preview_zoom: false,
+        preview_metadata_only: false,
+        g_pending: false,
     });
     let area = ratatui::layout::Rect::new(0, 0, 100, 30);
     let [_, _, right, _] = pane_layout(area, crate::config::LayoutMode::Dual, false);
@@ -11752,7 +11815,6 @@ fn fix8_frecency_preview_uses_view_renderer_for_images_and_text() {
             query: String::new(),
             cursor: 0,
             normal: false,
-            g_pending: false,
             preview_focus: false,
             preview_open: false,
 
@@ -11768,6 +11830,11 @@ fn fix8_frecency_preview_uses_view_renderer_for_images_and_text() {
             last_deleted_many: Vec::new(),
 
             pending_confirm: None,
+
+            z_pending: false,
+            preview_zoom: false,
+            preview_metadata_only: false,
+            g_pending: false,
         });
         state.config.preview.frecency_preview = true;
         let backend = ratatui::backend::TestBackend::new(100, 30);
@@ -11990,7 +12057,7 @@ fn m21f1_panes_bordered_and_path_in_title_at_two_sizes() {
         assert!(row(1).contains(&dir_name), "路径在 pane 顶部: {}", row(1));
         let status = row(h - 1);
         assert!(!status.contains(&dir_name), "状态栏无路径: {status}");
-        assert!(status.contains("1 items"), "状态栏保留条目数: {status}");
+        assert!(status.contains("1/1"), "状态栏保留滚动计数: {status}");
     }
     // M27-2 vifm 模式（pane_borders=false，默认）：无整框、顶部路径行
     // TopLine 白底（非焦点）、间隔列分隔线。
@@ -12105,8 +12172,13 @@ fn m21f1_status_bar_shows_selected_details() {
     let status: String = (0..160u16).map(|x| buf[(x, 9)].symbol()).collect();
 
     assert!(status.contains("doc.txt"), "详情含名称: {status}");
-    assert!(status.contains("5 B"), "详情含大小: {status}");
-    assert!(status.contains(&perm), "详情含权限: {status}");
+    assert!(status.contains("5B"), "详情含大小: {status}");
+    // M118-11：权限改为 rwx 形式，原八进制串不再出现。
+    assert!(!status.contains(&perm), "状态栏不再显示裸权限: {status}");
+    assert!(
+        status.contains(&crate::tab::rwx_string(&perm)),
+        "详情含 rwx 权限: {status}"
+    );
     assert!(
         status.contains(&crate::tab::format_mtime(stamp)),
         "详情含时间: {status}"
@@ -12847,7 +12919,7 @@ fn m21e1_attrs_column_adaptive_and_config_switch() {
     let buf = draw_at(&state, 160, 24);
     let rows = entry_rows(&buf, 160, 24);
     let row = rows.iter().find(|r| r.contains("doc.txt")).unwrap();
-    assert!(row.contains("5 B"), "大小列可见: {row}");
+    assert!(row.contains("5B"), "大小列可见: {row}");
     assert!(row.contains(&stamp), "日期列可见: {row}");
 
     // 窄终端 80：属性列隐藏，文件名完整。
@@ -12856,7 +12928,7 @@ fn m21e1_attrs_column_adaptive_and_config_switch() {
     let row = rows.iter().find(|r| r.contains("doc.txt")).unwrap();
     assert!(row.contains("doc.txt"), "文件名优先: {row}");
     assert!(!row.contains(&stamp), "窄终端隐藏日期列: {row}");
-    assert!(!row.contains("5 B"), "窄终端隐藏大小列: {row}");
+    assert!(!row.contains("5B"), "窄终端隐藏大小列: {row}");
 
     // 配置开关：attrs_column = false → 宽终端也不显示。
     state.config.ui.attrs_column = false;
@@ -15196,7 +15268,6 @@ fn m862_frecency_d_batch_and_dd_current() {
         query: String::new(),
         cursor: 1,
         normal: true,
-        g_pending: false,
         preview_focus: false,
         preview_open: false,
 
@@ -15212,6 +15283,11 @@ fn m862_frecency_d_batch_and_dd_current() {
         last_deleted_many: Vec::new(),
 
         pending_confirm: None,
+
+        z_pending: false,
+        preview_zoom: false,
+        preview_metadata_only: false,
+        g_pending: false,
     });
     let mut input = crate::app::InputState::default();
     let mut msg = None;
@@ -16282,7 +16358,7 @@ fn m992_narrow_detail_mode_shows_second_line() {
         }
     }
     let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
-    assert!(compact.contains("4.0KiB"), "第二行应显示大小: {compact}");
+    assert!(compact.contains("4.0K"), "第二行应显示大小: {compact}");
     assert!(compact.contains('·'), "第二行分隔符: {compact}");
 }
 
@@ -16521,7 +16597,6 @@ fn m1051_frecency_overlay_keeps_opposite_pane_without_preview() {
         query: String::new(),
         cursor: 0,
         normal: true,
-        g_pending: false,
         preview_focus: false,
         preview_open: false,
 
@@ -16537,6 +16612,11 @@ fn m1051_frecency_overlay_keeps_opposite_pane_without_preview() {
         last_deleted_many: Vec::new(),
 
         pending_confirm: None,
+
+        z_pending: false,
+        preview_zoom: false,
+        preview_metadata_only: false,
+        g_pending: false,
     });
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 24)).unwrap();
     terminal
@@ -16572,7 +16652,6 @@ fn m1053_first_row_score_is_visible() {
         query: String::new(),
         cursor: 0,
         normal: true,
-        g_pending: false,
         preview_focus: false,
         preview_open: false,
 
@@ -16588,6 +16667,11 @@ fn m1053_first_row_score_is_visible() {
         last_deleted_many: Vec::new(),
 
         pending_confirm: None,
+
+        z_pending: false,
+        preview_zoom: false,
+        preview_metadata_only: false,
+        g_pending: false,
     });
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 12)).unwrap();
     terminal
@@ -16630,7 +16714,6 @@ fn m1054_jk_moves_frecency_cursor_while_preview_focused() {
         query: String::new(),
         cursor: 0,
         normal: true,
-        g_pending: false,
         preview_focus: true,
         preview_open: true,
 
@@ -16646,6 +16729,11 @@ fn m1054_jk_moves_frecency_cursor_while_preview_focused() {
         last_deleted_many: Vec::new(),
 
         pending_confirm: None,
+
+        z_pending: false,
+        preview_zoom: false,
+        preview_metadata_only: false,
+        g_pending: false,
     };
     state.active_tab_mut().pane_frecency = Some(pane.clone());
     let mut input = crate::app::InputState::default();
@@ -16703,7 +16791,6 @@ fn m1055_multi_delete_focus_follows_below_item() {
         query: String::new(),
         cursor: 1,
         normal: true,
-        g_pending: false,
         preview_focus: false,
         preview_open: false,
 
@@ -16719,6 +16806,11 @@ fn m1055_multi_delete_focus_follows_below_item() {
         last_deleted_many: Vec::new(),
 
         pending_confirm: None,
+
+        z_pending: false,
+        preview_zoom: false,
+        preview_metadata_only: false,
+        g_pending: false,
     };
     let mut msg = None;
     crate::app::keys::frecency_delete_indices(&mut pane, vec![1, 2], &mut msg);
@@ -16763,7 +16855,6 @@ fn m1073_tab_disabled_when_preview_closed_and_toggles_focus_when_open() {
         query: String::new(),
         cursor: 0,
         normal: true,
-        g_pending: false,
         preview_open: false,
         preview_focus: false,
         preview_scroll: 0,
@@ -16778,6 +16869,11 @@ fn m1073_tab_disabled_when_preview_closed_and_toggles_focus_when_open() {
         last_deleted_many: Vec::new(),
 
         pending_confirm: None,
+
+        z_pending: false,
+        preview_zoom: false,
+        preview_metadata_only: false,
+        g_pending: false,
     });
     let mut input = crate::app::InputState::default();
     let mut msg = None;
@@ -16843,7 +16939,6 @@ fn m1075_delete_and_bookmark_use_same_popup_confirm() {
         query: String::new(),
         cursor: 0,
         normal: true,
-        g_pending: false,
         preview_open: false,
         preview_focus: false,
         preview_scroll: 0,
@@ -16857,6 +16952,11 @@ fn m1075_delete_and_bookmark_use_same_popup_confirm() {
         visual: None,
         last_deleted_many: Vec::new(),
         pending_confirm: Some(confirm),
+
+        z_pending: false,
+        preview_zoom: false,
+        preview_metadata_only: false,
+        g_pending: false,
     };
     for (title, action) in [
         (
@@ -16907,7 +17007,6 @@ fn m1076_normal_mode_ignores_printable_keys_except_slash() {
         query: "old".to_owned(),
         cursor: 0,
         normal: true,
-        g_pending: false,
         preview_open: false,
         preview_focus: false,
         preview_scroll: 0,
@@ -16921,6 +17020,11 @@ fn m1076_normal_mode_ignores_printable_keys_except_slash() {
         visual: None,
         last_deleted_many: Vec::new(),
         pending_confirm: None,
+
+        z_pending: false,
+        preview_zoom: false,
+        preview_metadata_only: false,
+        g_pending: false,
     });
     let mut input = crate::app::InputState::default();
     let mut msg = None;
@@ -16963,6 +17067,10 @@ fn m1071_viewer_goto_bottom_uses_synced_md_line_count() {
         hex: false,
         page: 0,
         path: Some(tmp.path().join("doc.md")),
+
+        g_pending: false,
+        z_pending: false,
+        zoom: false,
     });
     tab.viewer_goto(false, 10);
     assert_eq!(tab.viewer.as_ref().unwrap().scroll, 40, "G 应到末屏");
@@ -16984,6 +17092,10 @@ fn m1131_markdown_viewer_search_highlight_and_previous_next_match() {
         hex: false,
         page: 0,
         path: Some(path.clone()),
+
+        g_pending: false,
+        z_pending: false,
+        zoom: false,
     });
     let rendered = vec![
         "Intro".to_owned(),
@@ -17054,6 +17166,10 @@ fn m1132_viewer_bottom_uses_preview_bottom_viewport() {
         hex: false,
         page: 0,
         path: Some(tmp.path().join("doc.md")),
+
+        g_pending: false,
+        z_pending: false,
+        zoom: false,
     });
     state.active_tab_mut().preview_focus = true;
     let mut input = crate::app::InputState::default();
@@ -17149,7 +17265,6 @@ fn m1081_view_image_renders_directly_frecency_keeps_metadata_quick() {
         query: String::new(),
         cursor: 0,
         normal: true,
-        g_pending: false,
         preview_open: true,
         preview_focus: false,
         preview_scroll: 0,
@@ -17163,6 +17278,11 @@ fn m1081_view_image_renders_directly_frecency_keeps_metadata_quick() {
         visual: None,
         last_deleted_many: Vec::new(),
         pending_confirm: None,
+
+        z_pending: false,
+        preview_zoom: false,
+        preview_metadata_only: false,
+        g_pending: false,
     });
     terminal
         .draw(|f| crate::app::preview::render_view_path(f, &state, &img, area, None))
@@ -17224,7 +17344,6 @@ fn m1113_frecency_preview_navigation_matches_view() {
         query: String::new(),
         cursor: 0,
         normal: true,
-        g_pending: false,
         preview_open: true,
         preview_focus: true,
         preview_scroll: 0,
@@ -17238,6 +17357,11 @@ fn m1113_frecency_preview_navigation_matches_view() {
         visual: None,
         last_deleted_many: Vec::new(),
         pending_confirm: None,
+
+        z_pending: false,
+        preview_zoom: false,
+        preview_metadata_only: false,
+        g_pending: false,
     });
     let mut input = crate::app::InputState::default();
     let mut msg = None;
@@ -17315,7 +17439,6 @@ fn m1112_selected_score_not_black_under_reverse() {
         query: String::new(),
         cursor: 0,
         normal: true,
-        g_pending: false,
         preview_open: false,
         preview_focus: false,
         preview_scroll: 0,
@@ -17329,6 +17452,11 @@ fn m1112_selected_score_not_black_under_reverse() {
         visual: None,
         last_deleted_many: Vec::new(),
         pending_confirm: None,
+
+        z_pending: false,
+        preview_zoom: false,
+        preview_metadata_only: false,
+        g_pending: false,
     });
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 12)).unwrap();
     terminal
@@ -17372,6 +17500,10 @@ fn m1141_md_viewer_line_count_not_overwritten_by_raw_payload() {
         hex: false,
         page: 0,
         path: Some(md.clone()),
+
+        g_pending: false,
+        z_pending: false,
+        zoom: false,
     });
     // 模拟一帧：refresh_viewer_async 对 md 不应发起原始文本 Viewer 载荷。
     state.refresh_viewer_async();
@@ -17562,5 +17694,110 @@ fn m1173_image_decode_failure_is_reported_not_stuck() {
     assert_eq!(
         state.image_preview_status(&bad),
         crate::state::ImagePreviewStatus::Failed
+    );
+}
+
+#[test]
+fn m118_tabnew_clones_view_without_transients() {
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("a.txt"), "a").unwrap();
+    let mut tab = crate::tab::Tab::from_physical(tmp.path(), Config::default()).unwrap();
+    tab.cursor = 0;
+    tab.scroll = 0;
+    tab.tags.insert("a.txt".to_owned());
+    tab.visual = Some(0);
+    let cloned = tab.cloned_view();
+    assert_eq!(cloned.location, tab.location);
+    assert_eq!(cloned.cursor, tab.cursor);
+    assert_eq!(cloned.scroll, tab.scroll);
+    assert!(cloned.tags.is_empty());
+    assert!(cloned.visual.is_none());
+}
+
+#[test]
+fn m118_esc_clears_focused_selection() {
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("a.txt"), "a").unwrap();
+    let mut tab = crate::tab::Tab::from_physical(tmp.path(), Config::default()).unwrap();
+    tab.tags.insert("a.txt".to_owned());
+    tab.visual = Some(0);
+    tab.right.tags.insert("a.txt".to_owned());
+    tab.clear_selection_focused();
+    assert!(tab.tags.is_empty() && tab.visual.is_none());
+    assert_eq!(tab.right.tags.len(), 1, "另一栏不受影响");
+    tab.focus = crate::tab::Focus::Right;
+    tab.clear_selection_focused();
+    assert!(tab.right.tags.is_empty());
+}
+
+#[test]
+fn m118_archive_plan_targets_opposite_pane() {
+    let tmp = TempDir::new().unwrap();
+    let left = tmp.path().join("left");
+    let right = tmp.path().join("right");
+    fs::create_dir(&left).unwrap();
+    fs::create_dir(&right).unwrap();
+    fs::write(left.join("a.txt"), "a").unwrap();
+    let mut state =
+        AppState::new(crate::tab::Tab::from_physical(&left, Config::default()).unwrap());
+    state.active_tab_mut().right.location = crate::tab::Location::Physical(right.clone());
+    state.active_tab_mut().right.entries =
+        crate::tab::Pane::from_physical(&right, Config::default())
+            .unwrap()
+            .entries;
+    let (_, _, target, base) = crate::app::exec::archive_plan(
+        &state,
+        crate::ops::ArchiveFormat::Zip,
+        "left.zip",
+        crate::ops::Checksum::Md5,
+    )
+    .unwrap();
+    assert_eq!(base, left);
+    assert_eq!(target, right.join("left.zip"));
+}
+
+#[test]
+fn m118_external_completion_no_match_with_args() {
+    let tmp = TempDir::new().unwrap();
+    let state =
+        AppState::new(crate::tab::Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    assert!(
+        crate::app::exec::command_completion_candidates("!ls /no/such/path", &state)
+            .0
+            .is_empty()
+    );
+}
+
+#[test]
+fn m118_paste_conflict_hotkeys() {
+    for (name, key) in [
+        ("rename", 'r'),
+        ("skip", 's'),
+        ("skip all", 'S'),
+        ("append the tail", 'a'),
+        ("overwrite", 'o'),
+        ("overwrite all", 'O'),
+    ] {
+        assert_eq!(crate::app::exec::paste_conflict_hotkey(name), Some(key));
+    }
+}
+
+#[test]
+fn m118_tab_keys_bound() {
+    let keymap = crate::keymap::Keymap::default_map();
+    use crate::keymap::{Action, Key};
+    assert_eq!(
+        keymap.lookup(&[
+            Key::plain(ratatui::crossterm::event::KeyCode::Char('g')),
+            Key::plain(ratatui::crossterm::event::KeyCode::Char('n'))
+        ]),
+        Some(Action::TabNew)
+    );
+    assert_eq!(
+        keymap.lookup(&[
+            Key::plain(ratatui::crossterm::event::KeyCode::Char('g')),
+            Key::plain(ratatui::crossterm::event::KeyCode::Char('c'))
+        ]),
+        Some(Action::TabClose)
     );
 }

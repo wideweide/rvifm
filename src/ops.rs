@@ -733,12 +733,25 @@ pub fn create_archive(
     format: ArchiveFormat,
     names: &[String],
 ) -> std::io::Result<UndoableOp> {
+    create_archive_to(tab_id, base, base, name, format, names)
+}
+
+/// M118-17：归档产物写入选定目录（`:archive` 的对侧栏），源条目仍从
+/// `base` 读取。`create_archive` 等价于 `dest_dir == base`。
+pub fn create_archive_to(
+    tab_id: usize,
+    base: &Path,
+    dest_dir: &Path,
+    name: &str,
+    format: ArchiveFormat,
+    names: &[String],
+) -> std::io::Result<UndoableOp> {
     let final_name = if name.to_lowercase().ends_with(format.ext()) {
         name.to_owned()
     } else {
         format!("{name}{}", format.ext())
     };
-    let dest = validate_new_name(base, &final_name)?;
+    let dest = validate_new_name(dest_dir, &final_name)?;
     let mut sources = Vec::new();
     for n in names {
         let p = base.join(n);

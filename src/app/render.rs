@@ -293,6 +293,31 @@ pub(crate) fn pane_gap_area(area: ratatui::layout::Rect) -> ratatui::layout::Rec
     gap
 }
 
+/// M118-12：pane 顶部路径文本文本（含前缀）——物理目录后追加 ` (branch)`
+/// （仿 fish）；非仓库/未就绪/关闭 git 列时只显示路径。
+/// M118-7：预览最大化区域——占满标签栏与状态栏之间的主区（左右双栏并集）。
+pub(crate) fn zoomed_preview_area(area: ratatui::layout::Rect) -> ratatui::layout::Rect {
+    let [_, left, right, _] = pane_layout(area, crate::config::LayoutMode::Dual, false);
+    ratatui::layout::Rect {
+        x: left.x,
+        y: left.y,
+        width: right.x.saturating_add(right.width).saturating_sub(left.x),
+        height: left.height,
+    }
+}
+
+pub(crate) fn pane_path_text(state: &AppState, location: &Location, prefix: &str) -> String {
+    let mut text = format!("{prefix}{}", location.display_path().replace('\\', "/"));
+    if state.config.ui.git_column
+        && let Location::Physical(dir) = location
+        && let Some(Some(st)) = state.git_cache.get(dir)
+        && let Some(branch) = &st.branch
+    {
+        text.push_str(&format!(" ({branch})"));
+    }
+    text
+}
+
 /// M47-2/M65-补：pane 顶部路径行文本——路径后追加当前 pane 的过滤状态；
 /// 按可用宽度从左侧省略路径，保证过滤标记不会被挤出视口。
 pub(crate) fn path_line_text_fit(path: String, filter: Option<&str>, width: u16) -> String {
@@ -384,7 +409,7 @@ pub(crate) fn pane_border_style(focused: bool) -> Style {
 
 /// M21-E1/M24-1：属性列布局——大小列 10 列右对齐 + 分隔 2 列 + 时间列
 /// 16 列（`yyyy-mm-dd HH:mm`，分钟精度）。
-pub(crate) const ATTRS_WIDTH: usize = 10 + 2 + 16;
+pub(crate) const ATTRS_WIDTH: usize = 6 + 2 + 16;
 /// 属性列显示所需的最小 pane 内区宽度（窄终端隐藏属性列，文件名优先）。
 pub(crate) const MIN_ATTRS_INNER_WIDTH: usize = 55;
 
@@ -1383,6 +1408,11 @@ pub(crate) fn render_frecency_panes_with_msg(
         pane_layout(frame.area(), crate::config::LayoutMode::Dual, false);
     let (frec_area, preview_area) =
         preview_layout_areas(frame.area(), tab.focus, state.config.preview.fixed_side);
+    let preview_area = if pane.preview_zoom {
+        zoomed_preview_area(frame.area())
+    } else {
+        preview_area
+    };
     // M105-1：先清焦点侧整块区域，原列表条目的焦点高亮背景不得从
     // 搜索/预览层缝隙透出；对侧不清除，保持原目录面板可见（仅供查看）。
     frame.render_widget(ratatui::widgets::Clear, frec_area);
@@ -1512,17 +1542,38 @@ pub(crate) fn render_frecency_panes_with_msg(
         // M105-1：预览区完整覆盖对侧（含原 pane 高亮），不留透明缝隙。
         frame.render_widget(ratatui::widgets::Clear, preview_area);
         let path = std::path::PathBuf::from(&entry.path);
-        let viewer = pane.preview_focus.then(|| crate::tab::ViewerState {
-            scroll: pane.preview_scroll,
-            line_count: 0,
-            total_lines: 0,
-            query: pane.preview_query.clone(),
-            match_line: pane.preview_match,
-            hex: false,
-            page: 0,
-            path: Some(path.clone()),
-        });
-        crate::app::preview::render_view_path(frame, state, &path, preview_area, viewer.as_ref());
+        if pane.preview_metadata_only && !pane.preview_focus {
+            let text = crate::app::exec::file_info_text(&path, &entry.path);
+            let lines: Vec<Line> = text.lines().map(Line::from).collect();
+            frame.render_widget(
+                Paragraph::new(lines).block(
+                    ratatui::widgets::Block::bordered().title("预览 · 元数据（Tab 进入完整预览）"),
+                ),
+                preview_area,
+            );
+        } else {
+            let viewer = pane.preview_focus.then(|| crate::tab::ViewerState {
+                scroll: pane.preview_scroll,
+                line_count: 0,
+                total_lines: 0,
+                query: pane.preview_query.clone(),
+                match_line: pane.preview_match,
+                hex: false,
+                page: 0,
+                path: Some(path.clone()),
+
+                g_pending: false,
+                z_pending: false,
+                zoom: false,
+            });
+            crate::app::preview::render_view_path(
+                frame,
+                state,
+                &path,
+                preview_area,
+                viewer.as_ref(),
+            );
+        }
     }
     // M105-2：输入框已上移到标题行；状态行只给模式提示，不再画第二套输入框。
     // M105-7：r→y 等确认提示此前被这里的状态提示覆盖，改为优先显示 msg。
@@ -1600,26 +1651,14 @@ fn render_tutor_list(
             })
         })
         .collect();
+    // M118-16：弹窗边框用主题焦点/强调色（与其它 pane 同源）。
     let block = ratatui::widgets::Block::bordered()
         .style(Style::new().bg(Color::Black))
-        .title("🎓 向导模式 (:tutor)")
-        .title_bottom(
-            ratatui::text::Line::from(if editing {
-                if narrow {
-                    " ↑↓ Enter Esc "
-                } else {
-                    " ↑↓=选择 Enter=应用 Esc=清除 "
-                }
-            } else if narrow {
-                " j/k Enter / q "
-            } else {
-                " j/k=选择 Enter/l=进入 /=搜索 d=重置 q/Esc=关闭 "
-            })
-            .centered(),
-        );
+        .border_style(pane_border_style(true))
+        .title("🎓 向导模式 (:tutor)");
     let inner = block.inner(dialog);
     frame.render_widget(block, dialog);
-    let status_h = (if narrow { 3u16 } else { 5u16 }).min(inner.height.saturating_sub(2));
+    let status_h = (if narrow { 4u16 } else { 5u16 }).min(inner.height.saturating_sub(2));
     let [mut list_area, status_area] =
         Layout::vertical([Constraint::Min(0), Constraint::Length(status_h)]).areas(inner);
     if let Some(q) = search {
@@ -1668,10 +1707,26 @@ fn render_tutor_list(
             Span::from(format!(" {}  ", rank.name)),
             Span::from(rank.stage.to_owned()),
         ]);
+        // M118-16：按键提示移到进度标题下一行，不再占用底部边框标题。
+        let hint = if editing {
+            if narrow {
+                "↑↓ Enter Esc"
+            } else {
+                "↑↓=选择 Enter=应用 Esc=清除"
+            }
+        } else if narrow {
+            "j/k Enter / q"
+        } else {
+            "j/k=选择 Enter/l=进入 /=搜索 d=重置 q/Esc=关闭"
+        };
         let lines = vec![
             title,
             Line::from(format!(
                 "模块 {done}/{mods}  功能点 {mastered}/{total}  已掌握本系统 {pct}% 的功能"
+            )),
+            Line::from(Span::styled(
+                hint,
+                Style::new().fg(pane_border_style(true).fg.unwrap_or(Color::DarkGray)),
             )),
         ];
         frame.render_widget(Paragraph::new(lines), body);
@@ -1763,6 +1818,11 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         && layout == crate::config::LayoutMode::PreviewBottom
         && let Some(bottom) = viewer_rect(main_area, layout, viewing)
     {
+        let bottom = if tab.viewer.as_ref().is_some_and(|v| v.zoom) {
+            zoomed_preview_area(frame.area())
+        } else {
+            bottom
+        };
         crate::app::preview::render_view_content(frame, state, bottom);
     }
     // M39-6：Single——查看器占全宽（列表隐藏）；Dual——对侧预览。
@@ -1770,16 +1830,17 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         // M99-1：单栏下直接渲染焦点右栏（左栏区域复用为唯一视图）。
         crate::app::preview::render_right_pane(frame, state, mode, left_area);
     } else if single_viewer || view_in_left {
-        crate::app::preview::render_view_content(frame, state, left_area);
+        let view_area = if tab.viewer.as_ref().is_some_and(|v| v.zoom) {
+            zoomed_preview_area(frame.area())
+        } else {
+            left_area
+        };
+        crate::app::preview::render_view_content(frame, state, view_area);
     } else {
         let left_inner = if borders {
             let left_pane = ratatui::widgets::Block::bordered()
                 .title(path_line_text_fit(
-                    format!(
-                        "{}{}",
-                        if narrow { "[左] " } else { "" },
-                        tab.location.display_path().replace('\\', "/")
-                    ),
+                    pane_path_text(state, &tab.location, if narrow { "[左] " } else { "" }),
                     tab.filter.as_deref(),
                     left_area.width,
                 ))
@@ -1797,11 +1858,7 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
             };
             frame.render_widget(
                 Paragraph::new(Line::from(path_line_text_fit(
-                    format!(
-                        "{}{}",
-                        if narrow { "[左] " } else { "" },
-                        tab.location.display_path().replace('\\', "/")
-                    ),
+                    pane_path_text(state, &tab.location, if narrow { "[左] " } else { "" }),
                     tab.filter.as_deref(),
                     left_area.width,
                 )))
@@ -1957,7 +2014,10 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                 }
                 // M24-1：名称填充至固定列宽（属性列对齐）+ 属性列（分钟精度日期）。
                 if show_attrs {
-                    let name_width = display_name.chars().count() + (item.is_dir as usize);
+                    // M118-13：按终端显示宽度（CJK 占 2 列）填充，不能用字符数，
+                    // 否则混合宽度文件名会让属性/日期列右移错位。
+                    let name_width = unicode_width::UnicodeWidthStr::width(display_name.as_str())
+                        + (item.is_dir as usize);
                     let pad = name_budget.saturating_sub(name_width).max(1);
                     spans.push(Span::from(" ".repeat(pad)));
                     // M25-5：git 状态字符列（占位空格保持列对齐）。
@@ -1977,8 +2037,7 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                     } else {
                         crate::tab::format_size(item.size)
                     };
-                    let attr =
-                        format!("{:>10}  {}", size, crate::tab::format_mtime_min(item.mtime));
+                    let attr = format!("{:>6}  {}", size, crate::tab::format_mtime_min(item.mtime));
                     spans.push(Span::styled(attr, Style::new().add_modifier(Modifier::DIM)));
                 }
                 // M9-2：图标颜色经 opaline 样式染色（命名样式缺失时回落默认）。
@@ -2055,16 +2114,38 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
             );
             return;
         }
+        InputMode::ConfirmExternalDelete {
+            cursor,
+            scroll,
+            targets,
+        } => {
+            let paths: Vec<std::path::PathBuf> = targets
+                .iter()
+                .map(|s| std::path::PathBuf::from(s.trim_start_matches('!')))
+                .collect();
+            render_confirm(frame, &paths, false, None, *cursor, *scroll);
+            return;
+        }
         InputMode::ConfirmPaste { cursor, scroll } => {
             // M86-8：渲染可选择的冲突处理选项（同路径/异路径选项集不同）。
             let options: Vec<String> = state
                 .paste_conflict_options()
                 .into_iter()
                 .enumerate()
-                .map(|(i, opt)| format!("{} {}", if i == *cursor { "▶" } else { " " }, opt))
+                .map(|(i, opt)| {
+                    let label = crate::app::exec::paste_conflict_hotkey(opt)
+                        .map(|c| {
+                            let mut chars = opt.chars();
+                            let rest: String = chars.by_ref().skip(1).collect();
+                            let _ = chars;
+                            format!("[{c}]{rest}")
+                        })
+                        .unwrap_or_else(|| opt.to_owned());
+                    format!("{} {}", if i == *cursor { "▶" } else { " " }, label)
+                })
                 .collect();
             let rect = confirm_rect(frame.area(), CONFIRM_LIST_HEIGHT + 3);
-            let footer = Line::from("j/k=选择  y/Enter=应用  Esc=取消");
+            let footer = Line::from("r/s/S/a/o/O=直接选择  j/k=移动  Enter=应用  Esc=取消");
             let lines: Vec<Line> = options
                 .iter()
                 .enumerate()
@@ -2098,14 +2179,18 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
             return;
         }
         InputMode::ConfirmTagDelete { cursor, scroll } => {
-            // 标记是名字集合——按焦点 pane 的 base_dir 还原为完整路径并排序。
+            // 标记是名字集合——按焦点 pane 的 tags/base_dir 还原为完整路径并
+            // 排序（M118-6：此前恒用左栏 tags，右栏多选确认弹窗会列空/列错）。
             let base = if tab.focus == crate::tab::Focus::Right {
                 tab.right.location.base_dir()
             } else {
                 tab.location.base_dir()
             };
-            let mut paths: Vec<std::path::PathBuf> =
-                tab.tags.iter().map(|name| base.join(name)).collect();
+            let mut paths: Vec<std::path::PathBuf> = tab
+                .focused_tags()
+                .iter()
+                .map(|name| base.join(name))
+                .collect();
             paths.sort();
             render_confirm(
                 frame,
@@ -2813,11 +2898,17 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
             }
             // M86-4：去掉进度条；右侧仅保留计数，按键提示移到面板底部，
             // 提示与操作区之间用竖线分隔，长提示换行不再压住按键提示。
+            // M118-16：右侧信息四行；导航栏竖线与边框同色，连通上下横线。
             let right_lines = vec![
-                Line::from(format!("掌握 {mastered}/{total}")),
-                Line::from(format!("未掌握 {skipped}")),
+                Line::from(format!("掌握进度 {mastered}/{total}")),
+                Line::from("[Ctrl+Y]掌握"),
+                Line::from("[Ctrl+N]未掌握"),
+                Line::from("[Ctrl+Q]退出"),
             ];
-            let sep_lines: Vec<Line> = (0..body.height).map(|_| Line::from("│")).collect();
+            let sep_style = Style::new().fg(pane_border_style(true).fg.unwrap_or(Color::DarkGray));
+            let sep_lines: Vec<Line> = (0..body.height)
+                .map(|_| Line::from(Span::styled("│", sep_style)))
+                .collect();
             frame.render_widget(block, panel_area);
             frame.render_widget(
                 Paragraph::new(left_lines).wrap(ratatui::widgets::Wrap { trim: true }),
@@ -2931,7 +3022,7 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
             }
         }
         InputMode::Filter { input } => Line::from(format!("={input}")),
-        InputMode::FrecencyPreviewSearch { input } => Line::from(format!("预览搜索 /{input}")),
+        InputMode::FrecencyPreviewSearch { input } => Line::from(format!("/{input}")),
         InputMode::HelpView { .. } => Line::from(String::new()), // 帮助覆盖层提前 return
         InputMode::HelpSearch { input, .. } => Line::from(format!("/{input}")), // 同上，保持语义一致
         InputMode::JumpSelect { .. } => Line::from(String::new()), // 选择器覆盖层提前 return，不可达
@@ -2940,7 +3031,8 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         InputMode::FileInfo { .. } => Line::from(String::new()), // 详情覆盖层提前 return，不可达
         InputMode::Confirm { .. }
         | InputMode::ConfirmTagDelete { .. }
-        | InputMode::ConfirmPaste { .. } => {
+        | InputMode::ConfirmPaste { .. }
+        | InputMode::ConfirmExternalDelete { .. } => {
             Line::from(String::new()) // M46-10：居中弹窗提前 return，不可达
         }
         InputMode::AskPass { input, op } => {
@@ -2963,11 +3055,10 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                         format!(" {}", crate::tab::format_size(item.size))
                     };
                     format!(
-                        " {} [{}]{} {} {}",
+                        " {} [{}]{} {}",
                         item.name,
                         class.label(),
                         size,
-                        item.perm,
                         crate::tab::format_mtime(item.mtime)
                     )
                 }
@@ -2981,7 +3072,6 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                 selected,
                 Style::new().add_modifier(Modifier::BOLD),
             ));
-            spans.push(Span::from(format!(" | {} items", tab.entries.len())));
             if let Some(r) = &tab.results {
                 // M17 SRCH：结果视图指示（类别 + 查询 + 条数 + 截断）。
                 let kind = match r.kind {
@@ -3011,18 +3101,6 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                         if r.truncated { " 已截断" } else { "" }
                     ))
                 });
-            }
-            // M25-6：git 分支 + diff 摘要（per-dir 异步缓存；非仓库/未就绪隐藏）。
-            if state.config.ui.git_column
-                && let Location::Physical(dir) = &tab.location
-                && let Some(Some(st)) = state.git_cache.get(dir)
-                && let Some(branch) = &st.branch
-            {
-                let text = match st.diff_summary.as_deref() {
-                    Some(diff) if !diff.is_empty() => format!("  [{branch} {diff}]"),
-                    _ => format!("  [{branch}]"),
-                };
-                spans.push(Span::from(text).style(Style::new().add_modifier(Modifier::DIM)));
             }
             if let Some(specs) = &tab.sort {
                 // M18-1/M18-2：排序指示（多字段 join）。
@@ -3072,6 +3150,73 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                 spans.push(Span::styled(
                     format!("  [{m}]"),
                     Style::new().add_modifier(Modifier::BOLD),
+                ));
+            }
+            // M118-11：右对齐两段——次右为焦点条目权限（rwx 形式）/所有者，
+            // 最右为滚动计数 `当前位置/总数`；git 分支不再进状态栏。
+            let (perm, owner) = if tab.on_parent_row {
+                (String::new(), String::new())
+            } else {
+                match tab.focused_entries().get(tab.focused_cursor()) {
+                    Some(item) => {
+                        let owner = match tab.focus {
+                            crate::tab::Focus::Left => {
+                                if let Location::Physical(base) = &tab.location {
+                                    crate::tab::owner_name(&base.join(&item.name))
+                                } else {
+                                    String::new()
+                                }
+                            }
+                            crate::tab::Focus::Right => {
+                                if let Location::Physical(base) = &tab.right.location {
+                                    crate::tab::owner_name(&base.join(&item.name))
+                                } else {
+                                    String::new()
+                                }
+                            }
+                        };
+                        (crate::tab::rwx_string(&item.perm), owner)
+                    }
+                    None => (String::new(), String::new()),
+                }
+            };
+            let info = if perm.is_empty() && owner.is_empty() {
+                String::new()
+            } else if owner.is_empty() {
+                perm
+            } else if perm.is_empty() {
+                owner
+            } else {
+                format!("{perm} {owner}")
+            };
+            let total = tab.focused_entries().len();
+            let pos = if total == 0 {
+                0
+            } else {
+                tab.focused_cursor() + 1
+            };
+            let count = format!("{pos}/{total}");
+            let right = if info.is_empty() {
+                format!("  {count} ")
+            } else {
+                format!("  {info}  {count} ")
+            };
+            let used: usize = spans
+                .iter()
+                .map(|sp| unicode_width::UnicodeWidthStr::width(sp.content.as_ref()))
+                .sum();
+            let right_w = unicode_width::UnicodeWidthStr::width(right.as_str());
+            let width = status_area.width as usize;
+            if width > used + right_w {
+                spans.push(Span::from(" ".repeat(width - used - right_w)));
+                spans.push(Span::styled(
+                    right,
+                    Style::new().add_modifier(Modifier::DIM),
+                ));
+            } else {
+                spans.push(Span::styled(
+                    format!(" {right}"),
+                    Style::new().add_modifier(Modifier::DIM),
                 ));
             }
             Line::from(spans)

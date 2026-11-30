@@ -235,6 +235,12 @@ pub(crate) enum InputMode {
     ConfirmTagDelete { cursor: usize, scroll: usize },
     /// M48-5：粘贴同名冲突的阻塞确认（复用删除确认视觉）。
     ConfirmPaste { cursor: usize, scroll: usize },
+    /// M118-19：补全 Normal 态删除外部命令记录前的确认层（列出待删项）。
+    ConfirmExternalDelete {
+        cursor: usize,
+        scroll: usize,
+        targets: Vec<String>,
+    },
     /// M48-10：导师列表搜索输入（按模块名过滤并跳转）。
     TutorListSearch { input: String, cursor: usize },
     /// 全屏帮助视图（FEAT-4，`:help`）：独立滚动状态（与目录列表无关），
@@ -1014,9 +1020,11 @@ fn run_with_initial_mode(
         // AUDIT-7：block=true opener 的挂起执行（open_selected 经
         // state.pending_external 转交；与 :! 同款 TUI 挂起/恢复语义）。
         if let Some(cmd) = state.pending_external.take() {
+            // M118-15：在焦点栏当前目录执行（先取目录再 take，避免借用冲突）。
+            let run_dir = state.active_tab().focus_base().to_path_buf();
             // M78-2：跨外部命令成对 suspend/resume，避免周期强制切英文干扰外部程序。
             crate::ime::suspend_ime();
-            (terminal, msg) = suspend_execute(&cmd);
+            (terminal, msg) = suspend_execute(&cmd, &run_dir);
             crate::ime::resume_ime();
         }
         // M13-8：收割后台作业更新（撤销栈入栈 + 状态刷新 + 提示）。
@@ -1581,20 +1589,49 @@ fn run_with_initial_mode(
                             c.offset = c.offset.min(c.index);
                         }
                     };
+                    let mut confirm_external: Option<Vec<String>> = None;
                     let handled = if key.kind == KeyEventKind::Press {
                         match key.code {
-                            // M112-2：↑/↓ 无论 SEARCH 还是 Normal 态都导航补全候选
-                            // （此前仅 ctrl/normal，SEARCH 下被历史导航吞掉）。
-                            KeyCode::Up | KeyCode::Char('k')
+                            // M112-2/M118-14：↑/↓ 两种模式都导航；Tab/Shift+Tab
+                            // 恢复导航（此前被吞）；j/k 仅在 Normal 态或 Ctrl 修饰
+                            // 时导航，SEARCH 态保留输入能力。
+                            KeyCode::Up
                                 if comp.as_ref().is_some_and(|c| !c.candidates.is_empty()) =>
                             {
                                 move_sel(comp, -1);
                                 Some(CmdInput::Continue)
                             }
-                            KeyCode::Down | KeyCode::Char('j')
+                            KeyCode::Down
                                 if comp.as_ref().is_some_and(|c| !c.candidates.is_empty()) =>
                             {
                                 move_sel(comp, 1);
+                                Some(CmdInput::Continue)
+                            }
+                            KeyCode::Char('k')
+                                if (normal || ctrl)
+                                    && comp.as_ref().is_some_and(|c| !c.candidates.is_empty()) =>
+                            {
+                                move_sel(comp, -1);
+                                Some(CmdInput::Continue)
+                            }
+                            KeyCode::Char('j')
+                                if (normal || ctrl)
+                                    && comp.as_ref().is_some_and(|c| !c.candidates.is_empty()) =>
+                            {
+                                move_sel(comp, 1);
+                                Some(CmdInput::Continue)
+                            }
+                            KeyCode::Tab
+                                if !ctrl
+                                    && comp.as_ref().is_some_and(|c| !c.candidates.is_empty()) =>
+                            {
+                                move_sel(comp, 1);
+                                Some(CmdInput::Continue)
+                            }
+                            KeyCode::BackTab
+                                if comp.as_ref().is_some_and(|c| !c.candidates.is_empty()) =>
+                            {
+                                move_sel(comp, -1);
                                 Some(CmdInput::Continue)
                             }
                             // M112-2：Normal 态 v 切换可视选择锚点（与文件列表一致）。
@@ -1626,24 +1663,22 @@ fn run_with_initial_mode(
                             {
                                 let remove = comp.as_ref().is_some_and(|c| c.d_pending);
                                 if remove {
-                                    if let Some(cmd) = comp
+                                    // M118-19：弹确认层列出待删项（v 选区或当前项）。
+                                    let targets: Vec<String> = comp
                                         .as_ref()
-                                        .and_then(|c| c.candidates.get(c.index))
-                                        .cloned()
-                                    {
-                                        let bare = cmd.trim_start_matches('!').to_owned();
-                                        state
-                                            .history_commands
-                                            .retain(|l| l.trim_start() != bare.as_str());
-                                        state.cmd_history.retain(|l| l != &bare);
-                                        state.last_removed_external = Some(bare);
-                                        *comp = Some(crate::app::exec::build_command_list_comp(
-                                            &state, input,
-                                        ));
-                                        if let Some(c) = comp.as_mut() {
-                                            c.normal = true;
-                                        }
-                                        msg = Some("已删除外部命令记录（u 恢复）".to_owned());
+                                        .map(|c| {
+                                            let (lo, hi) = match c.visual {
+                                                Some(a) => (a.min(c.index), a.max(c.index)),
+                                                None => (c.index, c.index),
+                                            };
+                                            (lo..=hi.min(c.candidates.len().saturating_sub(1)))
+                                                .filter_map(|i| c.candidates.get(i).cloned())
+                                                .collect()
+                                        })
+                                        .unwrap_or_default();
+                                    if !targets.is_empty() {
+                                        msg = None;
+                                        confirm_external = Some(targets);
                                     }
                                 } else if let Some(c) = comp.as_mut() {
                                     c.d_pending = true;
@@ -1668,7 +1703,12 @@ fn run_with_initial_mode(
                                 Some(CmdInput::Continue)
                             }
                             KeyCode::Esc if comp.is_some() => {
-                                if let Some(c) = comp.as_mut() {
+                                // M118-14：SEARCH 态空输入 Esc 直接退出补全；非空
+                                // 回到 Normal（候选保留）；Normal 态 Esc 退出补全。
+                                let was_normal = comp.as_ref().is_some_and(|c| c.normal);
+                                if was_normal || input.is_empty() {
+                                    *comp = None;
+                                } else if let Some(c) = comp.as_mut() {
                                     // M112-3：Esc 取消 dd 待确认，并回到 Normal。
                                     c.d_pending = false;
                                     c.normal = true;
@@ -1692,7 +1732,6 @@ fn run_with_initial_mode(
                                     Some(CmdInput::Continue)
                                 }
                             }
-                            KeyCode::Tab => Some(CmdInput::Continue),
                             KeyCode::Char('\'') if !*cmd_mark_pending => {
                                 *cmd_mark_pending = true;
                                 input.push('\'');
@@ -1732,7 +1771,16 @@ fn run_with_initial_mode(
                     } else {
                         None
                     };
-                    match handled.unwrap_or_else(|| command_input(input, key)) {
+                    let action = handled.unwrap_or_else(|| command_input(input, key));
+                    if let Some(targets) = confirm_external.take() {
+                        mode = InputMode::ConfirmExternalDelete {
+                            cursor: 0,
+                            scroll: 0,
+                            targets,
+                        };
+                        continue;
+                    }
+                    match action {
                         CmdInput::Continue => {}
                         CmdInput::Cancel => mode = InputMode::Normal,
                         CmdInput::Submit => {
@@ -1816,6 +1864,9 @@ fn run_with_initial_mode(
                                             cursor: 0,
                                             normal: false,
                                             g_pending: false,
+                                            z_pending: false,
+                                            preview_zoom: false,
+                                            preview_metadata_only: false,
                                             preview_focus: false,
                                             preview_open: false,
 
@@ -1998,7 +2049,8 @@ fn run_with_initial_mode(
                                 Ok(ExecOutcome::RunExternal { cmd }) => {
                                     // M18-4：:! 当前 pane 路径——挂起 TUI 执行后恢复
                                     // （AUDIT-7 起与 block=true opener 共用 suspend_execute）。
-                                    (terminal, msg) = suspend_execute(&cmd);
+                                    let run_dir = state.active_tab().focus_base().to_path_buf();
+                                    (terminal, msg) = suspend_execute(&cmd, &run_dir);
                                 }
                                 Err(m) => msg = Some(m),
                             }
@@ -2023,7 +2075,13 @@ fn run_with_initial_mode(
                     }
                 },
                 InputMode::FrecencyPreviewSearch { input } => match command_input(input, key) {
-                    CmdInput::Continue => {}
+                    // M118-7：输入即实时高亮（Vim incsearch 语义）。
+                    CmdInput::Continue => {
+                        if let Some(pane) = state.active_tab_mut().pane_frecency.as_mut() {
+                            pane.preview_query = (!input.trim().is_empty()).then(|| input.clone());
+                            pane.preview_match = 0;
+                        }
+                    }
                     CmdInput::Cancel => {
                         mode = InputMode::Normal;
                         msg = None;
@@ -2342,6 +2400,37 @@ fn run_with_initial_mode(
                         }
                     }
                 }
+                InputMode::ConfirmExternalDelete {
+                    cursor,
+                    scroll,
+                    targets,
+                } => {
+                    if key.kind == KeyEventKind::Press {
+                        match key.code {
+                            KeyCode::Char('j') | KeyCode::Down => {
+                                let max = targets.len().saturating_sub(1);
+                                *cursor = cursor.saturating_add(1).min(max);
+                                if *cursor >= *scroll + crate::app::render::CONFIRM_LIST_HEIGHT {
+                                    *scroll = *cursor - crate::app::render::CONFIRM_LIST_HEIGHT + 1;
+                                }
+                            }
+                            KeyCode::Char('k') | KeyCode::Up => {
+                                *cursor = cursor.saturating_sub(1);
+                                if *cursor < *scroll {
+                                    *scroll = *cursor;
+                                }
+                            }
+                            KeyCode::Char('y') | KeyCode::Enter => {
+                                let cmds = targets.clone();
+                                mode = InputMode::Normal;
+                                crate::app::exec::delete_external_history(
+                                    &mut state, &mut msg, &cmds,
+                                );
+                            }
+                            _ => mode = InputMode::Normal,
+                        }
+                    }
+                }
                 InputMode::ConfirmPaste { cursor, scroll } => {
                     if key.kind == KeyEventKind::Press {
                         match key.code {
@@ -2366,6 +2455,19 @@ fn run_with_initial_mode(
                                 crate::app::exec::apply_paste_conflict_choice(
                                     &mut state, &mut msg, choice,
                                 );
+                            }
+                            // M118-18：vifm 风格单键选择 [r]/[s]/[S]/[a]/[o]/[O]。
+                            KeyCode::Char(c @ ('r' | 's' | 'S' | 'a' | 'o' | 'O')) => {
+                                let choice =
+                                    state.paste_conflict_options().into_iter().find(|opt| {
+                                        crate::app::exec::paste_conflict_hotkey(opt) == Some(c)
+                                    });
+                                if let Some(choice) = choice {
+                                    mode = InputMode::Normal;
+                                    crate::app::exec::apply_paste_conflict_choice(
+                                        &mut state, &mut msg, choice,
+                                    );
+                                }
                             }
                             KeyCode::Esc => {
                                 mode = InputMode::Normal;
@@ -2532,6 +2634,9 @@ fn run_with_initial_mode(
                                 cursor: 0,
                                 normal: false,
                                 g_pending: false,
+                                z_pending: false,
+                                preview_zoom: false,
+                                preview_metadata_only: false,
                                 preview_focus: false,
                                 preview_open: false,
 
@@ -2583,7 +2688,11 @@ fn run_with_initial_mode(
                             let shell =
                                 std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".to_owned());
                             match run_external_target_with_dir(&ui, &shell, &run_dir) {
-                                ExternalRun::Multiplexer(m) => msg = Some(m),
+                                ExternalRun::Multiplexer(m) => {
+                                    if !m.is_empty() {
+                                        msg = Some(m);
+                                    }
+                                }
                                 ExternalRun::CurrentPane(cmd) => {
                                     ratatui::restore();
                                     let result = std::process::Command::new("sh")
