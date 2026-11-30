@@ -1214,3 +1214,8 @@
 
 - [x] M115-1 md 缓存命中时每帧校正 viewer 行数 + G 末屏（见 SPEC M115；2026-11-30 完成：sync_markdown_viewer_line_count + m1151）
 - [x] M115-2 文档/验收/门禁 + 指定文件多宽度实测（见 SPEC M115；2026-11-30 完成）
+
+## M116 — 裁掉 Markdown 预览末尾的链接引用块（2026-11-30，见 SPEC M116 节）
+
+- [x] M116-1 md 渲染裁剪文末 `[n]: target` 引用块 + 回归测试（见 SPEC M116；2026-11-30 完成：strip_mdcat_reference_block + m1161）
+- [x] M116-2 文档/验收/门禁 + 指定文件实测（见 SPEC M116；2026-11-30 完成）

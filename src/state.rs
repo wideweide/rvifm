@@ -5,6 +5,45 @@ use std::path::PathBuf;
 use crate::config::Config;
 use crate::tab::Tab;
 
+/// M116：裁掉 mdcat Ratatui 渲染器在文末追加的 `[n]: target` 链接引用块。
+/// Ratatui span 不能携带超链接，mdcat 会把链接目标集中列在末尾；文件预览
+/// 中这些目标既不可点击也不是正文，`G` 到末尾时只剩噪声。只裁剪「结尾处
+/// 由空行分隔、全部形如 `[数字]: 目标`」的连续块，正文/代码块不受影响。
+pub(crate) fn strip_mdcat_reference_block(
+    mut lines: Vec<ratatui::text::Line<'static>>,
+) -> Vec<ratatui::text::Line<'static>> {
+    fn blank(line: &ratatui::text::Line<'static>) -> bool {
+        line.spans.iter().all(|s| s.content.trim().is_empty())
+    }
+    fn reference(line: &ratatui::text::Line<'static>) -> bool {
+        let text: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
+        let Some(rest) = text.trim_start().strip_prefix('[') else {
+            return false;
+        };
+        let Some((index, target)) = rest.split_once("]: ") else {
+            return false;
+        };
+        !index.is_empty() && index.chars().all(|c| c.is_ascii_digit()) && !target.trim().is_empty()
+    }
+    let mut end = lines.len();
+    while end > 0 && blank(&lines[end - 1]) {
+        end -= 1;
+    }
+    let mut start = end;
+    while start > 0 && reference(&lines[start - 1]) {
+        start -= 1;
+    }
+    if start == end {
+        return lines;
+    }
+    let mut cut = start;
+    while cut > 0 && blank(&lines[cut - 1]) {
+        cut -= 1;
+    }
+    lines.truncate(cut);
+    lines
+}
+
 /// M83：文本预览/高亮缓存键（路径 + mtime 秒 + 字节数）。
 pub type HighlightCacheKey = (PathBuf, u64, u64);
 
@@ -1144,7 +1183,7 @@ impl AppState {
                     .and_then(|text| {
                         pulldown_cmark_mdcat::ratatui::text_from_str(&text, markdown_width).ok()
                     })
-                    .map(|text| text.lines)
+                    .map(|text| strip_mdcat_reference_block(text.lines))
                     .unwrap_or_default();
                 let _ = md_tx.send((generation, target, markdown_width, lines));
             });

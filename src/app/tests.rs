@@ -17447,3 +17447,39 @@ fn m1151_md_viewer_line_count_synced_from_cache_after_toggle_view() {
         "G 应到文件末屏"
     );
 }
+
+#[test]
+fn m1161_mdcat_reference_block_stripped_from_markdown_preview() {
+    // M116：mdcat Ratatui 渲染器会在文末追加 `[n]: target` 链接引用块；
+    // 文件预览应裁掉，否则 G 到末尾只看到 TASKS.md / SPEC.md 之类噪声。
+    let plain = |lines: &[ratatui::text::Line<'static>]| -> Vec<String> {
+        lines
+            .iter()
+            .map(|l| l.spans.iter().map(|s| s.content.as_ref()).collect())
+            .collect()
+    };
+    let md = "# Title\n\nSee [TASKS.md](TASKS.md) and [SPEC.md](SPEC.md).\n\nLast line.\n";
+    let rendered = pulldown_cmark_mdcat::ratatui::text_from_str(md, 40).unwrap();
+    let raw = plain(&rendered.lines);
+    assert!(
+        raw.iter().any(|l| l.trim_start().starts_with("[1]: ")),
+        "mdcat 应追加链接引用块: {raw:?}"
+    );
+    let stripped = crate::state::strip_mdcat_reference_block(rendered.lines);
+    let text = plain(&stripped);
+    assert!(
+        !text.iter().any(|l| l.trim_start().starts_with("[1]: ")),
+        "引用块应被裁掉: {text:?}"
+    );
+    assert_eq!(
+        text.last().map(|s| s.trim()),
+        Some("Last line."),
+        "最后一行应为正文: {text:?}"
+    );
+
+    // 没有链接的文档：行数与内容保持不变。
+    let doc = pulldown_cmark_mdcat::ratatui::text_from_str("plain\n", 40).unwrap();
+    let before = doc.lines.len();
+    let after = crate::state::strip_mdcat_reference_block(doc.lines);
+    assert_eq!(after.len(), before);
+}

@@ -2001,3 +2001,12 @@ rvifm record  → 静默记录访问
 - 用用户指定文件实测：`docs/ACCEPTANCE.md` 在 56/76/96/116/156 列下，`G` 后末屏均可见 M113-4 行（临时探针验证后移除）。
 - 全门禁通过：fmt、clippy -D warnings、build、test（738 单元 + 14 集成，CI 用 --test-threads=1）、cargo deny check、harness 十三条、rvifm --version 1.6.0。
 - 本批不 bump、不 tag、不发布；Release 仍为 v1.6.0。
+
+### 2026-11-30 — M116 热修（G 末尾多出链接引用块）
+
+- 用户复测 M115：G 正常到末尾，但末尾多出 `[1]:TASKS.md` `[2]:SPEC.md` `[3]:RELEASE_CHECKLIST.md`。
+- 确认：不是正文，是 `pulldown-cmark-mdcat` Ratatui 渲染器为弥补 span 无超链接而追加的链接目标清单；ACCEPTANCE.md 恰有这 3 个唯一链接。
+- 修复：新增 `state::strip_mdcat_reference_block`，仅裁剪末尾「空行 + 连续 `[数字]: 目标`」块；含链接文档裁后末行为正文，无链接文档行数不变（m1161）。
+- `docs/ACCEPTANCE.md` 实测：56/96/156 列下原始末尾为 3 条引用 + 空行，裁剪后末行为 M115-2 正文。
+- 全门禁通过：fmt、clippy -D warnings、build、test（739 单元 + 14 集成，CI 用 --test-threads=1）、cargo deny check、harness 十三条、rvifm --version 1.6.0。
+- 本批不 bump、不 tag、不发布；Release 仍为 v1.6.0。
