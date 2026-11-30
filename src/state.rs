@@ -5,6 +5,18 @@ use std::path::PathBuf;
 use crate::config::Config;
 use crate::tab::Tab;
 
+/// M117：图片解码超时窗口（超过即提示「解码超时」，不无限等待）。
+pub const IMAGE_DECODE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// M117：图片预览状态——渲染层据此显示「解码中/超时/失败」。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ImagePreviewStatus {
+    Ready,
+    Decoding,
+    TimedOut,
+    Failed,
+}
+
 /// M116：裁掉 mdcat Ratatui 渲染器在文末追加的 `[n]: target` 链接引用块。
 /// Ratatui span 不能携带超链接，mdcat 会把链接目标集中列在末尾；文件预览
 /// 中这些目标既不可点击也不是正文，`G` 到末尾时只剩噪声。只裁剪「结尾处
@@ -489,6 +501,10 @@ pub struct AppState {
     /// M60-3：后台解码完成的图片（路径 + DynamicImage）与在途目标。
     pub decoded_preview: Option<(PathBuf, image::DynamicImage)>,
     pub image_pending: Option<PathBuf>,
+    /// M117：在途解码的起始时刻——超过 5 秒在预览区提示「解码超时」。
+    pub image_pending_since: Option<std::time::Instant>,
+    /// M117：最近一次解码失败（路径 + 时刻）；5 秒冷却后允许重试。
+    pub image_failed: Option<(PathBuf, std::time::Instant)>,
     /// M85：图片 job 独立代次——viewer job 递增不再丢弃在途图片结果。
     pub image_generation: u64,
     /// M85：当前图片的线程化协议（每图独立通道，避免 id 重置碰撞）。
@@ -824,6 +840,46 @@ impl AppState {
     /// Return the displayed Markdown rows for the active viewer, when the
     /// current target is rendered as Markdown. Search/navigation uses these
     /// rows so generated formatting and highlighting stay in the same index.
+    /// M117：当前预览实际会渲染的图片目标，以及是否完整渲染。
+    /// frecency 面板打开时以选中条目为准（未聚焦只显示元数据，不需要解码）；
+    /// 否则取 tab 的预览目标（普通侧栏与 `:view` 都要完整渲染）。
+    pub fn rendered_image_target(&self) -> Option<(PathBuf, bool)> {
+        let tab = self.active_tab();
+        if let Some(pane) = tab.pane_frecency.as_ref() {
+            if !(self.config.preview.frecency_preview || pane.preview_open) {
+                return None;
+            }
+            let visible = crate::app::exec::filter_jump(&pane.entries, &pane.query);
+            let path = visible.get(pane.cursor).map(|e| PathBuf::from(&e.path))?;
+            return Some((path, pane.preview_focus));
+        }
+        tab.preview_target().map(|p| (p, true))
+    }
+
+    /// M117：图片预览状态（Ready / Decoding / TimedOut / Failed）。
+    pub fn image_preview_status(&self, path: &std::path::Path) -> ImagePreviewStatus {
+        if self
+            .decoded_preview
+            .as_ref()
+            .is_some_and(|(p, _)| p == path)
+        {
+            return ImagePreviewStatus::Ready;
+        }
+        if self.image_pending.as_deref() == Some(path) {
+            if self
+                .image_pending_since
+                .is_some_and(|t| t.elapsed() >= IMAGE_DECODE_TIMEOUT)
+            {
+                return ImagePreviewStatus::TimedOut;
+            }
+            return ImagePreviewStatus::Decoding;
+        }
+        if self.image_failed.as_ref().is_some_and(|(p, _)| p == path) {
+            return ImagePreviewStatus::Failed;
+        }
+        ImagePreviewStatus::Decoding
+    }
+
     pub(crate) fn markdown_viewer_lines(&self) -> Option<Vec<String>> {
         if !self.config.preview.markdown_render {
             return None;
@@ -948,7 +1004,16 @@ impl AppState {
         if self.image_pending.as_deref() == Some(path) {
             return;
         }
+        // M117：失败后冷却 5 秒再重试，避免失败图每帧重解码、闪烁不停。
+        if let Some((failed, at)) = self.image_failed.as_ref()
+            && failed == path
+            && at.elapsed() < IMAGE_DECODE_TIMEOUT
+        {
+            return;
+        }
+        self.image_failed = None;
         self.image_pending = Some(path.to_path_buf());
+        self.image_pending_since = Some(std::time::Instant::now());
         let target = path.to_path_buf();
         self.image_generation = self.image_generation.wrapping_add(1);
         let generation = self.image_generation;
@@ -1217,12 +1282,22 @@ impl AppState {
                 PreviewJobKind::Image => {
                     if self.image_pending.as_deref() == Some(result.payload.path.as_path()) {
                         self.image_pending = None;
+                        self.image_pending_since = None;
                     }
                     if result.generation != self.image_generation {
                         continue;
                     }
-                    if let Some(img) = result.image {
-                        self.decoded_preview = Some((result.payload.path, img));
+                    match result.image {
+                        Some(img) => {
+                            self.image_failed = None;
+                            self.decoded_preview = Some((result.payload.path, img));
+                        }
+                        // M117：解码失败不再静默丢弃——记录后显示失败提示，
+                        // 冷却期结束再重试，绝不无限停在「解码中」。
+                        None => {
+                            self.image_failed =
+                                Some((result.payload.path, std::time::Instant::now()));
+                        }
                     }
                 }
                 PreviewJobKind::Special => {
@@ -1319,6 +1394,8 @@ impl AppState {
             highlighter_cache: std::cell::RefCell::new(None),
             decoded_preview: None,
             image_pending: None,
+            image_pending_since: None,
+            image_failed: None,
             image_generation: 0,
             thread_preview: std::cell::RefCell::new(None),
             special_preview: PreviewCache::new(8),

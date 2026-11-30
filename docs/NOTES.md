@@ -2010,3 +2010,14 @@ rvifm record  → 静默记录访问
 - `docs/ACCEPTANCE.md` 实测：56/96/156 列下原始末尾为 3 条引用 + 空行，裁剪后末行为 M115-2 正文。
 - 全门禁通过：fmt、clippy -D warnings、build、test（739 单元 + 14 集成，CI 用 --test-threads=1）、cargo deny check、harness 十三条、rvifm --version 1.6.0。
 - 本批不 bump、不 tag、不发布；Release 仍为 v1.6.0。
+
+### 2026-11-30 — M117 图片预览热修
+
+- 根因：解码投递被 `preview_focus` 门控；M108 分流后 `:view`（未 Tab）与普通侧栏都直接完整渲染图片，但解码从未启动 → 永久「图片解码中」。frecency 聚焦时还按 tab 预览目标取图，路径错位。
+- 修复：`AppState::rendered_image_target()` 统一给出实际预览目标与「是否完整渲染」；完整渲染即 `ensure_image_preview`。frecency 未聚焦仍只显示元数据。
+- 超时/失败：在途 5 秒显示超时；失败记录 `image_failed`，5 秒冷却内不重复投递，之后重试。
+- 几何：新增 `fit_centered_rect`（按 `Picker::font_size` 协议尺度、较小比例等比、不放大、不裁剪、居中），替换旧的 fit-width + 顶部裁剪；`encode_for_area` 与线程化预览共用该矩形。
+- 测试：m1171（无焦点触发）、m1172（超时/失败/冷却）、m1173（损坏图失败不卡 pending）、m1174（几何）、m1175（halfblocks/Sixel/Kitty 同一矩形）。
+- 真实终端下的 Sixel/Kitty 视觉验证为人工项，已登记 deferred；几何与 headless 编码已验证。
+- 全门禁通过：fmt、clippy -D warnings、build、test（744 单元 + 14 集成，CI 用 --test-threads=1）、cargo deny check、harness 十三条、rvifm --version 1.6.0。
+- 本批不 bump、不 tag、不发布；Release 仍为 v1.6.0。

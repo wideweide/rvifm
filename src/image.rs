@@ -36,17 +36,6 @@ fn safe_font_size(picker: &Picker) -> FontSize {
     if plausible { fs } else { FontSize::new(10, 20) }
 }
 
-/// M45-4a / M46-1：虚拟高度上限（单位：格）。超高图片只保留顶部一屏，
-/// 不再向 `SlicedProtocol` 提交 3 屏虚拟图形——原生协议的绝对定位图形不受
-/// widget 裁剪约束，会在窗格外（甚至窗口顶部）残留。纯函数便于测试。
-const MAX_SLICE_SCREENS: u32 = 3;
-fn clamp_slice_height(dh: u16, pane_height: u16) -> u16 {
-    let max = (pane_height as u32)
-        .saturating_mul(MAX_SLICE_SCREENS)
-        .min(u16::MAX as u32) as u16;
-    dh.min(max).max(1)
-}
-
 /// M46-1：纯几何规划。产出图片最终绘制矩形与（超高时）源图顶部裁剪像素
 /// 高度。关键不变量：`rect` 严格落在调用方传入的预览窗格 `area` 内，且协议
 /// 尺寸 == `rect` 尺寸——从源头杜绝"虚拟图形/绝对定位图形超出预览区"。
@@ -57,45 +46,39 @@ struct ImagePlan {
 }
 
 fn plan_image(area: Rect, img_w: u32, img_h: u32, fw: f64, fh: f64) -> ImagePlan {
+    let fw = fw.round().max(1.0) as u32;
+    let fh = fh.round().max(1.0) as u32;
+    ImagePlan {
+        rect: fit_centered_rect(area, img_w, img_h, fw, fh),
+        crop_px: None,
+    }
+}
+
+/// M117：按当前渲染协议的像素/单元格尺度，计算图片在预览区内的绘制矩形。
+/// - 小于预览区：按实际单元尺寸（不放大）水平+垂直居中；
+/// - 超过预览区：等比缩放到「宽/高约束中较小的比例」完整可见，不裁剪、不拉伸；
+/// - `fw/fh` 是协议字体单元（`Picker::font_size`），判断与取整都以它为准。
+pub(crate) fn fit_centered_rect(area: Rect, img_w: u32, img_h: u32, fw: u32, fh: u32) -> Rect {
+    if area.width == 0 || area.height == 0 {
+        return area;
+    }
     let iw = img_w.max(1) as f64;
     let ih = img_h.max(1) as f64;
-    let cell_w = (iw / fw).ceil().max(1.0);
-    let cell_h = (ih / fh).ceil().max(1.0);
-    // 原尺寸放得下：不放大，居中。
-    if cell_w <= area.width as f64 && cell_h <= area.height as f64 {
-        let w = (cell_w as u16).clamp(1, area.width);
-        let h = (cell_h as u16).clamp(1, area.height);
-        return ImagePlan {
-            rect: Rect {
-                x: area.x + (area.width - w) / 2,
-                y: area.y + (area.height - h) / 2,
-                width: w,
-                height: h,
-            },
-            crop_px: None,
-        };
-    }
-    // 超出：fit-width。
-    let scale = (area.width as f64 * fw) / iw;
-    let dh = ((ih * scale / fh).ceil() as u16).max(1);
-    if dh <= area.height {
-        return ImagePlan {
-            rect: Rect {
-                x: area.x,
-                y: area.y + (area.height - dh) / 2,
-                width: area.width,
-                height: dh,
-            },
-            crop_px: None,
-        };
-    }
-    // 超高：只取顶部一屏，源图裁到对应像素高度；协议尺寸恰好等于窗格尺寸，
-    // 不再生成 3 屏虚拟图形（M46-1 真修复）。
-    let rows = clamp_slice_height(dh, area.height).min(area.height).max(1);
-    let crop = ((rows as f64 * fh) / scale).ceil() as u32;
-    ImagePlan {
-        rect: area,
-        crop_px: Some(crop.clamp(1, img_h.max(1))),
+    let fw = fw.max(1) as u64;
+    let fh = fh.max(1) as u64;
+    // 像素预算 → 取宽高约束中较小的缩放比例；`Fit` 语义不放大。
+    let target_w = (area.width as u64 * fw).min(iw as u64) as f64;
+    let target_h = (area.height as u64 * fh).min(ih as u64) as f64;
+    let ratio = (target_w / iw).min(target_h / ih);
+    let out_w = ((iw * ratio).round() as u64).max(1);
+    let out_h = ((ih * ratio).round() as u64).max(1);
+    let width = out_w.div_ceil(fw).max(1).min(area.width as u64) as u16;
+    let height = out_h.div_ceil(fh).max(1).min(area.height as u64) as u16;
+    Rect {
+        x: area.x + (area.width - width) / 2,
+        y: area.y + (area.height - height) / 2,
+        width,
+        height,
     }
 }
 
@@ -245,6 +228,13 @@ impl ImageEngine {
     /// 真正的缩放/编码由 ThreadProtocol 交给 worker 线程。
     pub(crate) fn resize_protocol(&self, img: image::DynamicImage) -> StatefulProtocol {
         self.picker.new_resize_protocol(img)
+    }
+
+    /// M117：当前渲染协议的单元格尺度（字体宽/高，已做合理性钳制）。
+    /// 图片「是否超过预览区」「占多少格」都以它为准。
+    pub(crate) fn font_size_cells(&self) -> (u32, u32) {
+        let fs = safe_font_size(&self.picker);
+        (u32::from(fs.width.max(1)), u32::from(fs.height.max(1)))
     }
 
     /// 当前协议名（帮助页/调试用）。
@@ -508,17 +498,11 @@ mod tests {
         #[allow(deprecated)]
         let valid = Picker::from_fontsize(FontSize::new(9, 18));
         assert!(fs_eq(safe_font_size(&valid), 9, 18), "合理值保留");
-
-        // 虚拟高度钳制：至多 3 屏，至少 1 行。
-        assert_eq!(clamp_slice_height(1000, 12), 36);
-        assert_eq!(clamp_slice_height(5, 12), 5);
-        assert_eq!(clamp_slice_height(0, 12), 1);
     }
 
     #[test]
     fn m34_9_large_image_fit_width_top_slice() {
-        // M34-9：大于窗格 → fit-width（内容到达右缘；旧 Fit 受高度约束缩在
-        // 中部）+ 超高部分顶部切片不越界。
+        // M117：大图按「宽/高较小比例」等比缩放到完整可见，居中不裁剪。
         let engine = ImageEngine::halfblocks();
         let tmp = tempfile::TempDir::new().unwrap();
         let path = tmp.path().join("big.png");
@@ -532,40 +516,98 @@ mod tests {
             .unwrap();
         let cells = content_cells(terminal.backend().buffer());
         assert!(!cells.is_empty(), "内容存在");
+        // 600x600 在 40x12 格、10x20 单元下等比得到 24x12，左右居中。
         assert!(
-            cells.iter().any(|(x, _)| *x >= 38),
-            "fit-width：内容到达右缘"
-        );
-        assert!(
-            cells.iter().all(|(x, y)| *x < 40 && *y < 12),
-            "切片不越界: {:?}",
+            cells.iter().all(|(x, y)| (8..32).contains(x) && *y < 12),
+            "大图应等比 fit 并居中: {:?}",
             cells.iter().max().unwrap()
         );
     }
 
-    /// M46-1：几何规划产出矩形严格落在预览 pane 内；超高图改为等高裁剪，
-    /// 不再产生超过窗格高度的虚拟图形。
+    /// M117：几何规划在协议尺度下等比 fit + 居中，不放大、不裁剪。
     #[test]
     fn m461_image_plan_stays_within_pane() {
         let pane = Rect::new(20, 5, 30, 10);
-        // 小图：居中且在 pane 内。
+        let within = |r: Rect| {
+            r.x >= pane.x
+                && r.y >= pane.y
+                && r.right() <= pane.right()
+                && r.bottom() <= pane.bottom()
+                && r.width > 0
+                && r.height > 0
+        };
+        // 小图：按协议单元 1x1，垂直+水平居中，不放大。
         let small = plan_image(pane, 8, 8, 10.0, 20.0);
         assert!(small.crop_px.is_none());
-        assert!(
-            small.rect.x >= pane.x
-                && small.rect.y >= pane.y
-                && small.rect.right() <= pane.right()
-                && small.rect.bottom() <= pane.bottom()
-        );
-        // 大图（fit-width 后仍超高）：目标矩形 == pane，源图被裁剪。
+        assert!(within(small.rect));
+        assert_eq!((small.rect.width, small.rect.height), (1, 1));
+        assert_eq!(small.rect.x, pane.x + (pane.width - 1) / 2);
+        assert_eq!(small.rect.y, pane.y + (pane.height - 1) / 2);
+
+        // 大图：等比 fit 到 20x10，完整可见，不裁剪、不变形。
         let huge = plan_image(pane, 600, 600, 10.0, 20.0);
-        assert_eq!(huge.rect, pane);
-        let crop = huge.crop_px.expect("超高图必须裁剪源图");
-        assert!((1..=600).contains(&crop), "crop={crop}");
-        // 中等图：fit-width 后高度放得下，不裁剪。
+        assert!(huge.crop_px.is_none(), "大图不得裁剪");
+        assert!(within(huge.rect));
+        assert_eq!((huge.rect.width, huge.rect.height), (20, 10));
+        assert_eq!(huge.rect.x, pane.x + (pane.width - 20) / 2);
+
+        // 横长图：宽到 pane 宽，高按比例缩小并居中。
         let medium = plan_image(pane, 600, 60, 10.0, 20.0);
         assert!(medium.crop_px.is_none());
-        assert!(medium.rect.width == pane.width && medium.rect.height <= pane.height);
+        assert!(within(medium.rect));
+        assert_eq!(medium.rect.width, pane.width);
+        let expected_h = ((60.0 * (pane.width as f64 * 10.0 / 600.0)).round() as u32)
+            .div_ceil(20)
+            .max(1);
+        assert_eq!(medium.rect.height, expected_h as u16);
+    }
+
+    /// M117：居中/等比缩放以协议尺度计算；小图不放大，大图完整可见且居中。
+    #[test]
+    fn m1174_fit_centered_rect_uses_protocol_scale() {
+        let area = Rect::new(10, 3, 40, 12);
+        // 小图（8x8 @10x20）→ 1x1 居中，不放大。
+        let small = fit_centered_rect(area, 8, 8, 10, 20);
+        assert_eq!((small.width, small.height), (1, 1));
+        assert_eq!(small.x, area.x + (area.width - 1) / 2);
+        assert_eq!(small.y, area.y + (area.height - 1) / 2);
+        // 宽图：宽满预览区，高按比例缩小并垂直居中。
+        let wide = fit_centered_rect(area, 600, 60, 10, 20);
+        assert_eq!(wide.width, area.width);
+        assert_eq!(wide.height, 30u32.div_ceil(20) as u16);
+        assert_eq!(wide.y, area.y + (area.height - wide.height) / 2);
+        // 高图：高满预览区，宽按比例缩小并水平居中；完整可见不裁剪。
+        let tall = fit_centered_rect(area, 60, 600, 10, 20);
+        assert_eq!(tall.height, area.height);
+        assert!(tall.width < area.width);
+        assert_eq!(tall.x, area.x + (area.width - tall.width) / 2);
+        // 不同协议尺度（halfblocks 1x2）同样居中。
+        let hb = fit_centered_rect(area, 8, 8, 1, 2);
+        assert_eq!((hb.width, hb.height), (8, 4));
+        assert_eq!(hb.y, area.y + (area.height - 4) / 2);
+    }
+
+    /// M117：halfblocks / Sixel / Kitty 三种协议使用同一套居中与缩放矩形。
+    #[test]
+    fn m1175_center_and_scale_consistent_across_protocols() {
+        use ratatui_image::picker::ProtocolType;
+        let area = Rect::new(0, 0, 40, 12);
+        let frame_area = Rect::new(0, 0, 80, 24);
+        let expected = fit_centered_rect(area, 600, 600, 10, 20);
+        for protocol in [
+            ProtocolType::Halfblocks,
+            ProtocolType::Sixel,
+            ProtocolType::Kitty,
+        ] {
+            let mut picker = Picker::halfblocks();
+            picker.set_protocol_type(protocol);
+            let engine = ImageEngine { picker };
+            let img = image::DynamicImage::new_rgba8(600, 600);
+            let (_proto, rect) = engine
+                .encode_for_area(img, area, frame_area)
+                .unwrap_or_else(|e| panic!("{protocol:?} 编码失败: {e}"));
+            assert_eq!(rect, expected, "{protocol:?} 应使用同一居中缩放矩形");
+        }
     }
 
     /// M46-1：图片渲染只落在传入的预览子矩形内，不向窗口其它区域溢出。

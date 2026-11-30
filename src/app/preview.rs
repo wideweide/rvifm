@@ -163,16 +163,34 @@ pub(crate) fn render_view_path(
             if preview_state.retry_after.is_some_and(|t| t > now) {
                 frame.render_widget(Paragraph::new("图片编码失败，稍后重试…"), inner);
             } else {
-                // 记录完整矩形（含坐标），布局变化由 ThreadProtocol 自动发 resize。
-                preview_state.rect = inner;
+                // M117：按协议尺度等比 fit 并居中；小图保持实际大小。
+                let rect = state
+                    .decoded_preview
+                    .as_ref()
+                    .filter(|(p, _)| p == &path)
+                    .map(|(_, img)| {
+                        let (fw, fh) = state.image_engine.font_size_cells();
+                        crate::image::fit_centered_rect(inner, img.width(), img.height(), fw, fh)
+                    })
+                    .unwrap_or(inner);
+                // 记录当前绘制矩形（含坐标），布局变化由 ThreadProtocol 自动发 resize。
+                preview_state.rect = rect;
                 frame.render_stateful_widget(
                     ratatui_image::StatefulImage::new().resize(ratatui_image::Resize::Fit(None)),
-                    inner,
+                    rect,
                     &mut preview_state.proto,
                 );
             }
         } else {
-            frame.render_widget(Paragraph::new("图片解码中…（后台加载）"), inner);
+            // M117：解码超时/失败给出明确提示，不再无限停在「解码中」。
+            let text = match state.image_preview_status(&path) {
+                crate::state::ImagePreviewStatus::TimedOut => {
+                    "图片解码超时（>5 秒），后台仍在尝试…"
+                }
+                crate::state::ImagePreviewStatus::Failed => "图片解码失败，稍后重试…",
+                _ => "图片解码中…（后台加载）",
+            };
+            frame.render_widget(Paragraph::new(text), inner);
         }
         return;
     }

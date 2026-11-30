@@ -17483,3 +17483,84 @@ fn m1161_mdcat_reference_block_stripped_from_markdown_preview() {
     let after = crate::state::strip_mdcat_reference_block(doc.lines);
     assert_eq!(after.len(), before);
 }
+
+#[test]
+fn m1171_view_image_decode_starts_without_preview_focus() {
+    // M117：M108 分流后，`:view`（w）未按 Tab 也应启动图片解码——
+    // 此前仅在 preview_focus 时解码，导致永久停在「图片解码中」。
+    let tmp = TempDir::new().unwrap();
+    let png = tmp.path().join("pic.png");
+    image::DynamicImage::new_rgb8(4, 4).save(&png).unwrap();
+    fs::write(tmp.path().join("note.txt"), "x").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let idx = state
+        .active_tab()
+        .entries
+        .iter()
+        .position(|e| e.name == "pic.png")
+        .unwrap();
+    state.active_tab_mut().cursor = idx;
+    assert!(state.active_tab_mut().toggle_view());
+    assert!(!state.active_tab().preview_focus, "w 不进入预览焦点");
+
+    let (target, full) = state.rendered_image_target().expect("应识别图片目标");
+    assert_eq!(target, png);
+    assert!(full, "普通 viewer 图片应完整渲染");
+    state.ensure_image_preview(&target);
+    assert_eq!(state.image_pending.as_deref(), Some(png.as_path()));
+}
+
+#[test]
+fn m1172_image_decode_timeout_and_failure_states() {
+    let tmp = TempDir::new().unwrap();
+    let png = tmp.path().join("pic.png");
+    image::DynamicImage::new_rgb8(4, 4).save(&png).unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+
+    // 在途解码超过 5 秒 → 超时提示（不再无限「解码中」）。
+    state.image_pending = Some(png.clone());
+    state.image_pending_since = Some(std::time::Instant::now() - std::time::Duration::from_secs(6));
+    assert_eq!(
+        state.image_preview_status(&png),
+        crate::state::ImagePreviewStatus::TimedOut
+    );
+
+    // 解码失败 → Failed；冷却期内不重复投递解码。
+    state.image_pending = None;
+    state.image_pending_since = None;
+    state.image_failed = Some((png.clone(), std::time::Instant::now()));
+    assert_eq!(
+        state.image_preview_status(&png),
+        crate::state::ImagePreviewStatus::Failed
+    );
+    state.ensure_image_preview(&png);
+    assert!(state.image_pending.is_none(), "失败冷却期内不应重复解码");
+
+    // 冷却结束后允许重试。
+    state.image_failed = Some((
+        png.clone(),
+        std::time::Instant::now() - std::time::Duration::from_secs(6),
+    ));
+    state.ensure_image_preview(&png);
+    assert_eq!(state.image_pending.as_deref(), Some(png.as_path()));
+}
+
+#[test]
+fn m1173_image_decode_failure_is_reported_not_stuck() {
+    // 损坏图片：后台解码失败必须在结果收割后标记 Failed，而不是永远 Decoding。
+    let tmp = TempDir::new().unwrap();
+    let bad = tmp.path().join("bad.png");
+    fs::write(&bad, b"not a png").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.ensure_image_preview(&bad);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while state.image_pending.is_some() && std::time::Instant::now() < deadline {
+        state.drain_preview_results();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(state.image_pending.is_none(), "失败后不得永久 pending");
+    assert_eq!(
+        state.image_preview_status(&bad),
+        crate::state::ImagePreviewStatus::Failed
+    );
+}

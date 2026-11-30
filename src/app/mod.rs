@@ -891,15 +891,10 @@ fn run_with_initial_mode(
         {
             state.viewport_text = crate::viewport::ViewportText::open(&path).ok();
         }
-        // M60-3：获焦图片预览后台解码（UI 线程只做协议编码）。
-        let focus = state.active_tab().preview_focus
-            || state
-                .active_tab()
-                .pane_frecency
-                .as_ref()
-                .is_some_and(|p| p.preview_focus);
-        if focus
-            && let Some(path) = state.active_tab().preview_target()
+        // M117：只要图片会被完整渲染就启动后台解码。此前只在预览获焦时解码，
+        // `:view`（`w`）未按 Tab、普通侧栏预览都会永久停在「图片解码中」。
+        if let Some((path, full)) = state.rendered_image_target()
+            && full
             && crate::preview::preview_kind(&path) == crate::preview::PreviewKind::Image
         {
             state.ensure_image_preview(&path);
