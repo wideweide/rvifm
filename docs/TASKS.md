@@ -1209,3 +1209,8 @@
 
 - [x] M114-1 md 预览行数不被原始 Viewer 载荷覆盖 + G/j 到末屏（见 SPEC M114；2026-11-30 完成：refresh_viewer_async 跳过 md + m1141）
 - [x] M114-2 文档/验收/门禁（见 SPEC M114；2026-11-30 完成）
+
+## M115 — Markdown 查看器缓存命中的行数校正（2026-11-30，见 SPEC M115 节）
+
+- [x] M115-1 md 缓存命中时每帧校正 viewer 行数 + G 末屏（见 SPEC M115；2026-11-30 完成：sync_markdown_viewer_line_count + m1151）
+- [x] M115-2 文档/验收/门禁 + 指定文件多宽度实测（见 SPEC M115；2026-11-30 完成）

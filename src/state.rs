@@ -816,6 +816,53 @@ impl AppState {
     }
 
     /// M60-1：目标稳定后投递后台预览任务（不阻塞 UI 线程）。
+    /// M115：查看器行数校正。`toggle_view()`（`w`）用原始文本行数初始化
+    /// `line_count`，但 Markdown 实际展示的是后台渲染的**样式行**（宽度换行后
+    /// 常为源行数的 1.5–2 倍）。当该文件此前已在预览窗格渲染并命中缓存时，
+    /// `ensure_special_preview_at_width` 直接返回，不会有异步结果来同步行数，
+    /// 于是 `G` 用原文行数钳制滚动、停在文件中段。这里每帧按缓存校正。
+    pub fn sync_markdown_viewer_line_count(&mut self, markdown_width: u16) {
+        if !self.config.preview.markdown_render {
+            return;
+        }
+        let Some(tab) = self.tabs.get(self.active) else {
+            return;
+        };
+        if !tab.view_mode {
+            return;
+        }
+        let Some(v) = tab.viewer.as_ref() else {
+            return;
+        };
+        let Some(path) = v.path.clone() else {
+            return;
+        };
+        let is_md = path.extension().is_some_and(|e| {
+            matches!(
+                e.to_string_lossy().to_ascii_lowercase().as_str(),
+                "md" | "markdown"
+            )
+        });
+        if !is_md {
+            return;
+        }
+        let n = match self.md_preview.peek(&path) {
+            Some((_, width, lines)) if *width == markdown_width => lines.len(),
+            _ => return,
+        };
+        if n == 0 {
+            return;
+        }
+        if let Some(tab) = self.tabs.get_mut(self.active)
+            && let Some(v) = tab.viewer.as_mut()
+            && v.path.as_deref() == Some(path.as_path())
+        {
+            v.line_count = n;
+            v.total_lines = n;
+            v.scroll = v.scroll.min(n.saturating_sub(1));
+        }
+    }
+
     pub fn refresh_viewer_async(&mut self) {
         let Some(tab) = self.tabs.get_mut(self.active) else {
             return;

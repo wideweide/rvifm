@@ -17382,3 +17382,68 @@ fn m1141_md_viewer_line_count_not_overwritten_by_raw_payload() {
     );
     assert_eq!(state.active_tab().viewer.as_ref().unwrap().line_count, 100);
 }
+
+#[test]
+fn m1151_md_viewer_line_count_synced_from_cache_after_toggle_view() {
+    // M115：复现用户步骤——预览窗格已缓存 md → `w` 打开查看器（行数取原始
+    // 文本）→ `G`。若不同步渲染行数，G 会停在文件中段。
+    let tmp = TempDir::new().unwrap();
+    let path = tmp.path().join("big.md");
+    let mut text = String::new();
+    for i in 0..200 {
+        text.push_str(&format!("- 第 {i} 条：{}\n", "很长的说明文字".repeat(20)));
+    }
+    fs::write(&path, &text).unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let idx = state
+        .active_tab()
+        .entries
+        .iter()
+        .position(|e| e.name == "big.md")
+        .expect("fixture 应出现在列表中");
+    state.active_tab_mut().cursor = idx;
+
+    // 预览窗格先完成 md 渲染（真实流程中 `w` 之前已缓存）。
+    let width = 60u16;
+    state.ensure_special_preview_at_width(&path, false, width);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while state.md_preview.peek(&path).is_none() && std::time::Instant::now() < deadline {
+        if let Ok((_g, p, w, lines)) = state.md_rx.try_recv() {
+            state.md_preview.insert(p.clone(), (p, w, lines));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    let rendered = state
+        .md_preview
+        .peek(&path)
+        .map(|(_, _, lines)| lines.len())
+        .expect("md 渲染应完成");
+    assert!(
+        rendered > text.lines().count(),
+        "样式行数应多于源行数: rendered={rendered} source={}",
+        text.lines().count()
+    );
+
+    // `w` 打开查看器：初始行数来自原始文本。
+    assert!(state.active_tab_mut().toggle_view());
+    assert!(state.active_tab().view_mode);
+    assert_eq!(
+        state.active_tab().viewer.as_ref().unwrap().line_count,
+        text.lines().count(),
+        "toggle_view 初始行数来自原始文本"
+    );
+
+    // 帧循环校正后，行数应与渲染结果一致。
+    state.sync_markdown_viewer_line_count(width);
+    let v = state.active_tab().viewer.as_ref().unwrap();
+    assert_eq!(v.line_count, rendered, "查看器行数须同步为渲染行数");
+    assert_eq!(v.total_lines, rendered);
+
+    // G 到末屏：滚动位置应为 渲染行数 - 视口高度。
+    state.active_tab_mut().viewer_goto(false, 10);
+    assert_eq!(
+        state.active_tab().viewer.as_ref().unwrap().scroll,
+        rendered - 10,
+        "G 应到文件末屏"
+    );
+}

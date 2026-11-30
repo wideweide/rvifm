@@ -1992,3 +1992,12 @@ rvifm record  → 静默记录访问
 - 修复：`refresh_viewer_async()` 对 md（markdown_render 开启）直接返回，行数由 md 后台渲染结果独占。新增 m1141 回归测试。
 - 全门禁通过：fmt、clippy -D warnings、build、test（733 单元 + 14 集成，CI 用 --test-threads=1）、cargo deny check、harness 十三条、rvifm --version 1.6.0。
 - 本批不 bump、不 tag、不发布；Release 仍为 v1.6.0。
+
+### 2026-11-30 — M115 热修（M114 复测仍未解决）
+
+- 用户复测步骤：定位 `docs/ACCEPTANCE.md` → `w` 开预览 → `Tab` 进预览 → `G`，仍停在 M40-3；连续 `j` 停在 M43-3/4/5。
+- 真正根因不在异步覆盖（M114 已挡住），而在 `toggle_view()` 用 `viewer_lines()` 源文本行数初始化 `line_count`；md 已在预览窗格渲染并命中缓存时 `ensure_special_preview_at_width` 直接返回，没有异步结果再把行数改成样式行数。
+- 修复：新增 `AppState::sync_markdown_viewer_line_count(width)`，帧循环在算出 md 列宽后按缓存校正行数并钳制滚动；新增 m1151 回归测试。
+- 用用户指定文件实测：`docs/ACCEPTANCE.md` 在 56/76/96/116/156 列下，`G` 后末屏均可见 M113-4 行（临时探针验证后移除）。
+- 全门禁通过：fmt、clippy -D warnings、build、test（738 单元 + 14 集成，CI 用 --test-threads=1）、cargo deny check、harness 十三条、rvifm --version 1.6.0。
+- 本批不 bump、不 tag、不发布；Release 仍为 v1.6.0。

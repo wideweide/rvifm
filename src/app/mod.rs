@@ -880,6 +880,9 @@ fn run_with_initial_mode(
         state.refresh_viewer_async();
         let markdown_width =
             crate::app::preview::markdown_preview_width(&state, terminal.size()?.width);
+        // M115：md 若已命中缓存，不会再发异步渲染结果；必须在此按缓存校正
+        // 查看器行数，否则 `G`/`j` 用源文件行数滚动，停在文件中段。
+        state.sync_markdown_viewer_line_count(markdown_width);
         // M61：大文件映射视口读取器（mmap 是 O(1)，不读内容）。
         let virtual_threshold = state.config.preview.virtual_text_threshold;
         if let Some(path) = state.active_tab().preview_target()
