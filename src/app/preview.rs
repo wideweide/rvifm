@@ -1,4 +1,21 @@
 use super::*;
+
+/// Width passed to mdcat, matching the pane that displays the preview.
+pub(crate) fn markdown_preview_width(state: &AppState, terminal_width: u16) -> u16 {
+    let columns = if state.active_tab().pane_frecency.is_some() {
+        terminal_width.saturating_sub(1) / 2
+    } else {
+        match state.config.ui.layout() {
+            crate::config::LayoutMode::Single | crate::config::LayoutMode::PreviewBottom => {
+                terminal_width
+            }
+            crate::config::LayoutMode::Dual | crate::config::LayoutMode::PreviewRight => {
+                terminal_width.saturating_sub(1) / 2
+            }
+        }
+    };
+    columns.saturating_sub(4).max(1)
+}
 use std::fs;
 
 /// M34-4：查看器内容渲染（M17 VIEW-1 文本 + 图片/目录/PDF/Office 分流）——
@@ -268,12 +285,29 @@ pub(crate) fn render_view_path(
         )
     });
     if is_md && state.config.preview.markdown_render {
-        if let Some((_, lines)) = state.md_preview.peek(&path) {
+        let width = markdown_preview_width(state, frame.area().width);
+        if let Some((_, rendered_width, lines)) = state.md_preview.peek(&path)
+            && *rendered_width == width
+        {
             let shown: Vec<Line> = lines
                 .iter()
                 .skip(viewer.scroll)
                 .take(inner.height.max(1) as usize)
-                .cloned()
+                .map(|line| {
+                    let Some(query) = viewer.query.as_deref() else {
+                        return line.clone();
+                    };
+                    let plain = line
+                        .spans
+                        .iter()
+                        .map(|span| span.content.as_ref())
+                        .collect::<String>();
+                    let Some((start, end)) = crate::tab::match_range(&plain, query) else {
+                        return line.clone();
+                    };
+                    let spans = overlay_query_spans(line.spans.to_vec(), start, end);
+                    Line::from(spans)
+                })
                 .collect();
             frame.render_widget(
                 Paragraph::new(shown).wrap(ratatui::widgets::Wrap { trim: false }),
@@ -485,7 +519,7 @@ fn render_fallback_lines(frame: &mut Frame, path: &std::path::Path, area: ratatu
     frame.render_widget(Paragraph::new(lines), area);
 }
 
-/// M83：查询命中字节区间叠加黄底到语法着色片段（保留前景色）。
+/// M83/M113：查询命中字节区间叠加黄底和黑字，确保高亮文字对比清晰。
 fn overlay_query_spans(spans: Vec<Span<'static>>, start: usize, end: usize) -> Vec<Span<'static>> {
     let mut out = Vec::with_capacity(spans.len() + 2);
     let mut pos = 0usize;
@@ -506,7 +540,8 @@ fn overlay_query_spans(spans: Vec<Span<'static>>, start: usize, end: usize) -> V
         if b > a {
             out.push(Span::styled(
                 span.content[a..b].to_owned(),
-                span.style.patch(Style::new().bg(Color::LightYellow)),
+                span.style
+                    .patch(Style::new().fg(Color::Black).bg(Color::LightYellow)),
             ));
         }
         if b < len {

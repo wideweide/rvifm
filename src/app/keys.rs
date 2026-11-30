@@ -522,6 +522,64 @@ fn frecency_preview_match_lines(pane: &crate::tab::FrecencyPane) -> Vec<usize> {
         .collect()
 }
 
+fn frecency_markdown_match_lines(state: &AppState) -> Option<Vec<usize>> {
+    let pane = state.active_tab().pane_frecency.as_ref()?;
+    let query = pane.preview_query.as_ref()?.to_lowercase();
+    let visible = filter_jump(&pane.entries, &pane.query);
+    let entry = visible.get(pane.cursor)?;
+    let path = std::path::PathBuf::from(&entry.path);
+    if !matches!(
+        path.extension()?
+            .to_string_lossy()
+            .to_ascii_lowercase()
+            .as_str(),
+        "md" | "markdown"
+    ) {
+        return None;
+    }
+    let Some((_, _, lines)) = state.md_preview.peek(&path) else {
+        return Some(Vec::new());
+    };
+    Some(
+        lines
+            .iter()
+            .enumerate()
+            .filter(|(_, line)| {
+                line.spans
+                    .iter()
+                    .map(|span| span.content.as_ref())
+                    .collect::<String>()
+                    .to_lowercase()
+                    .contains(&query)
+            })
+            .map(|(index, _)| index)
+            .collect(),
+    )
+}
+
+fn frecency_preview_line_count(state: &AppState) -> usize {
+    let Some(pane) = state.active_tab().pane_frecency.as_ref() else {
+        return 0;
+    };
+    let visible = filter_jump(&pane.entries, &pane.query);
+    let Some(entry) = visible.get(pane.cursor) else {
+        return 0;
+    };
+    let path = std::path::PathBuf::from(&entry.path);
+    if matches!(
+        path.extension()
+            .map(|e| e.to_string_lossy().to_ascii_lowercase()),
+        Some(ext) if ext == "md" || ext == "markdown"
+    ) {
+        return state
+            .md_preview
+            .peek(&path)
+            .map(|(_, _, lines)| lines.len())
+            .unwrap_or(0);
+    }
+    crate::preview::preview_lines(&path, 100_000).len()
+}
+
 /// M55-2/3：实时递归查找按键处理。返回 true 表示退出该模式。
 /// j/k 是输入字符（与搜索态一致），↑↓/Ctrl+J/K 才是移动；Esc 取消，Enter 跳转。
 pub(crate) fn live_find_key(state: &mut AppState, msg: &mut Option<String>, key: KeyEvent) -> bool {
@@ -688,9 +746,21 @@ pub(crate) fn frec_pane_key(
     _input: &mut InputState,
     msg: &mut Option<String>,
     key: KeyEvent,
+    viewport_h: u16,
 ) -> Outcome {
     let _fixed_side = state.config.preview.fixed_side;
     let preview_cfg = state.config.preview.frecency_preview;
+    let search_preview = matches!(key.code, KeyCode::Char('n') | KeyCode::Char('N'));
+    let markdown_matches = if search_preview {
+        frecency_markdown_match_lines(state)
+    } else {
+        None
+    };
+    let preview_line_count = if key.code == KeyCode::Char('G') {
+        frecency_preview_line_count(state)
+    } else {
+        0
+    };
     let Some(pane) = state.active_tab_mut().pane_frecency.as_mut() else {
         return Outcome::Continue;
     };
@@ -743,6 +813,10 @@ pub(crate) fn frec_pane_key(
             KeyCode::Char('k') | KeyCode::Up if !ctrl => {
                 pane.preview_scroll = pane.preview_scroll.saturating_sub(1);
             }
+            KeyCode::Char('G') => {
+                let height = viewport_h.saturating_sub(4).max(1) as usize;
+                pane.preview_scroll = preview_line_count.saturating_sub(height);
+            }
             KeyCode::Char('J') if ctrl => {
                 pane.cursor = (pane.cursor + 1).min(bottom);
                 pane.preview_scroll = 0;
@@ -754,7 +828,9 @@ pub(crate) fn frec_pane_key(
             KeyCode::Char('/') => return Outcome::EnterFrecencyPreviewSearch,
             KeyCode::Char('n') | KeyCode::Char('N') => {
                 let forward = key.code == KeyCode::Char('n');
-                let matches = frecency_preview_match_lines(pane);
+                let matches = markdown_matches
+                    .clone()
+                    .unwrap_or_else(|| frecency_preview_match_lines(pane));
                 if matches.is_empty() {
                     *msg = Some("预览中无匹配".to_owned());
                 } else {
@@ -1175,7 +1251,7 @@ pub(crate) fn handle_key(
 ) -> Outcome {
     // M23-6：Frecency Pane 模式——全部键路由到 pane 键处理。
     if state.active_tab().pane_frecency.is_some() {
-        return frec_pane_key(state, input, msg, key);
+        return frec_pane_key(state, input, msg, key, viewport_h);
     }
     // M55-2：`O` 进入实时递归查找（仅 Normal 模式、本地目录；两键序列不冲突）。
     if key.kind == KeyEventKind::Press
@@ -2034,9 +2110,11 @@ pub(crate) fn handle_key(
             }
             KeyCode::Char('G') => {
                 input.count = None;
-                state
-                    .active_tab_mut()
-                    .viewer_goto(false, viewport_h as usize);
+                // The general key handler receives the list viewport height.
+                // PreviewBottom gives the viewer only the lower half, so use
+                // its actual inner height when calculating the final screen.
+                let viewer_height = viewer_content_height(state, viewport_h);
+                state.active_tab_mut().viewer_goto(false, viewer_height);
                 return Outcome::Continue;
             }
             KeyCode::Char('g') => {
@@ -2052,14 +2130,40 @@ pub(crate) fn handle_key(
             }
             KeyCode::Char('n') => {
                 input.count = None;
-                if !state.active_tab_mut().viewer_jump_match(true) {
+                let jumped = if let Some(lines) = state.markdown_viewer_lines() {
+                    let query = state
+                        .active_tab()
+                        .viewer
+                        .as_ref()
+                        .and_then(|v| v.query.clone())
+                        .unwrap_or_default();
+                    state
+                        .active_tab_mut()
+                        .viewer_jump_match_lines(true, &query, &lines)
+                } else {
+                    state.active_tab_mut().viewer_jump_match(true)
+                };
+                if !jumped {
                     *msg = Some("无匹配".to_owned());
                 }
                 return Outcome::Continue;
             }
             KeyCode::Char('N') => {
                 input.count = None;
-                if !state.active_tab_mut().viewer_jump_match(false) {
+                let jumped = if let Some(lines) = state.markdown_viewer_lines() {
+                    let query = state
+                        .active_tab()
+                        .viewer
+                        .as_ref()
+                        .and_then(|v| v.query.clone())
+                        .unwrap_or_default();
+                    state
+                        .active_tab_mut()
+                        .viewer_jump_match_lines(false, &query, &lines)
+                } else {
+                    state.active_tab_mut().viewer_jump_match(false)
+                };
+                if !jumped {
                     *msg = Some("无匹配".to_owned());
                 }
                 return Outcome::Continue;
@@ -2523,6 +2627,17 @@ pub(crate) fn handle_key(
         }
     }
     Outcome::Continue
+}
+
+fn viewer_content_height(state: &AppState, viewport_h: u16) -> usize {
+    let main_height = viewport_h.saturating_sub(1);
+    let viewer_height = if state.config.ui.layout() == crate::config::LayoutMode::PreviewBottom {
+        main_height.saturating_sub(main_height / 2)
+    } else {
+        main_height
+    };
+    // render_view_path uses a title row and a bordered content box.
+    viewer_height.saturating_sub(3).max(1) as usize
 }
 
 fn dispatch_right_pane(

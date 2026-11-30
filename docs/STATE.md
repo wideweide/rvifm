@@ -2,9 +2,9 @@
 
 > 本文件是中断恢复的锚点：只回答“现在跑到哪、下一步是什么”。需求定义见 [SPEC.md](SPEC.md)，任务清单见 [TASKS.md](TASKS.md)，决策理由见 [NOTES.md](NOTES.md)，评估结论见 [REVIEW.md](REVIEW.md)。详细历史以 git log 为准，本文件不重复流水账。
 
-- **更新时间**：2026-11-27
-- **当前阶段**：**M0–M112（M0–M112 全部完成；FIX/REL-4 + FIX-7/8/9 + REL-7 全部实现关闭）；v1.6.0 GitHub Release + crates.io 1.6.0 已发布**（2026-11-28；main CI 46143616681 全绿，tag run 46145048740 三归档 + SHA256SUMS；人工项 deferred）。
-- **当前任务**：无未勾选任务；M112 已完成（4/4）。沿用「代码提交后推送，版本/tag/Release 另行授权」口径。
+- **更新时间**：2026-11-30
+- **当前阶段**：**M0–M113（M0–M113 全部完成；FIX/REL-4 + FIX-7/8/9 + REL-7 全部实现关闭）；v1.6.0 GitHub Release + crates.io 1.6.0 已发布**（2026-11-28；人工项 deferred）。
+- **当前任务**：无未勾选任务；M113 已完成（2/2）。沿用「代码提交后推送，版本/tag/Release 另行授权」口径。
 - **阶段状态**：M0–M38-3 + AUDIT + MISC 全部完成（732 单测 + 14 集成，checkpoint 2bff891）；M11-6 清单第 1 项 foot 已过；**0.9.0/0.10.0 经用户决策跳过不再发布**（版本序列 0.8.0 → 0.11.0 → 0.11.1）
 - **基线**：不固化 commit hash，以执行时的 `HEAD` 为准；提交文档后 HEAD 变化属正常，无需回改本文档
 
@@ -26,6 +26,8 @@
 
 
 ## 批次关闭记录
+
+- M113（2026-11-30，Markdown viewer/frecency 搜索修复；2/2）：mdcat 按 pane 宽度渲染并缓存晚到结果；`:view`/frecency 检索共用显示行，修复 `n/N`、黄底黑字；`G` 按 PreviewBottom viewer 内容高度定位末屏；搜索输入栏去掉「查看器」后缀。729 单测 + 14 集成通过；fmt、stable clippy -D warnings、build、`--version`/`--help` 通过；不发布。
 
 > 措辞约定（M90-5）：以下为**时点快照**。「本机 Linux 绿」= 本机 fmt/clippy/build/test/harness 通过；
 > 「CI 三平台绿」= 最近一次 main run 的 ubuntu/windows/macos test + fuzz + supply-chain 全绿；

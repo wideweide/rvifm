@@ -1803,6 +1803,18 @@ impl Tab {
         let Some((lines, _total)) = self.viewer_lines() else {
             return;
         };
+        self.viewer_search_commit_lines(query, &lines);
+    }
+
+    /// Search a rendered Markdown line set so match indexes use the same rows
+    /// that the viewer displays (including generated headings/list/table rows).
+    pub(crate) fn viewer_search_commit_lines(&mut self, query: &str, lines: &[String]) {
+        if query.is_empty() {
+            if let Some(v) = self.viewer.as_mut() {
+                v.query = None;
+            }
+            return;
+        }
         let Some(v) = self.viewer.as_mut() else {
             return;
         };
@@ -1833,18 +1845,29 @@ impl Tab {
         let Some((lines, _total)) = self.viewer_lines() else {
             return false;
         };
+        self.viewer_jump_match_lines(forward, query, &lines)
+    }
+
+    pub(crate) fn viewer_jump_match_lines(
+        &mut self,
+        forward: bool,
+        query: &str,
+        lines: &[String],
+    ) -> bool {
+        let Some(v) = self.viewer.clone() else {
+            return false;
+        };
         if lines.is_empty() {
             return false;
         }
         let lower = query.to_lowercase();
         let len = lines.len();
-        let start = if forward {
-            v.match_line + 1
-        } else {
-            v.match_line + len - 1
-        };
-        for i in 0..len {
-            let idx = (start + i) % len;
+        for step in 1..len {
+            let idx = if forward {
+                (v.match_line + step) % len
+            } else {
+                (v.match_line + len - (step % len)) % len
+            };
             if lines[idx].to_lowercase().contains(&lower) {
                 if let Some(vv) = self.viewer.as_mut() {
                     vv.match_line = idx;

@@ -2482,6 +2482,21 @@ append_rules = [
 - 不引入插件系统/脚本引擎；外部命令仍为外部进程 + TOML + stdin/stdout 边界。
 - 不恢复已删的 `:diff`（M109）；`pick` 仍只读。
 
+## M113 — Markdown 查看器搜索与末屏修复（2026-11-30 用户实测）
+
+**来源**：用户要求检查并修复 Markdown 预览与查看器检索体验；M111 关闭后仍复现，作为新回归任务跟踪。
+
+**MUST**
+- Markdown viewer 的渲染列宽适配当前 pane；异步结果即使遇到其它预览抬高 generation 也必须缓存。`:view` 与 frecency 的 `/`、`n/N` 使用已渲染 Markdown 行进行匹配、定位与高亮，避免搜索原始标记后索引偏离显示行；`n/N` 必须跳过当前命中行并循环到其它命中。
+- `G` 使用实际 viewer 内容区高度计算末屏；`:view` 的 `PreviewBottom` 按下半屏计算，frecency 预览也应跳至预览内容末屏。
+- Viewer 搜索状态栏只显示 `/输入`，模式说明不得占用输入区域。
+- 黄色查询背景使用清晰的前景色（黑色）保证对比度；Markdown viewer 同样叠加查询高亮。
+- 回归测试覆盖 Markdown 显示行搜索/高亮/n/N、`PreviewBottom` 的 `G`、搜索状态栏。
+- 文档/验收/质量门禁，仅提交代码，不 bump/tag/Release。
+
+**OUT_OF_SCOPE**
+- 不改 Markdown 渲染库与依赖，不改变 frecency 评分或 `pick` 只读语义。
+
 ## 6. 待定事项
 
 6.1 为已定稿项，作为执行依据，不再需要每轮决策；6.2 为仍未拍板项，执行到对应任务时必须先决策并写入 `NOTES.md`。

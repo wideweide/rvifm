@@ -16180,9 +16180,9 @@ fn m971_markdown_preview_renders_heading() {
     state.ensure_special_preview(&path, false);
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     while state.md_preview.peek(&path).is_none() && std::time::Instant::now() < deadline {
-        if let Ok((generation, p, lines)) = state.md_rx.try_recv() {
+        if let Ok((generation, p, width, lines)) = state.md_rx.try_recv() {
             if generation == state.preview_generation {
-                state.md_preview.insert(p.clone(), (p, lines));
+                state.md_preview.insert(p.clone(), (p, width, lines));
             }
         }
     }
@@ -16660,6 +16660,7 @@ fn m1054_jk_moves_frecency_cursor_while_preview_focused() {
             kind: KeyEventKind::Press,
             ..key(KeyCode::Char('j'))
         },
+        24,
     );
     pane = state.active_tab().pane_frecency.clone().unwrap();
     assert_eq!(pane.preview_scroll, 8, "M111-3：j 应滚动预览内容");
@@ -16674,6 +16675,7 @@ fn m1054_jk_moves_frecency_cursor_while_preview_focused() {
             kind: KeyEventKind::Press,
             ..key(KeyCode::Char('J'))
         },
+        24,
     );
     pane = state.active_tab().pane_frecency.clone().unwrap();
     assert_eq!(pane.cursor, 1, "M111-3：Ctrl+J 移动列表光标");
@@ -16967,6 +16969,147 @@ fn m1071_viewer_goto_bottom_uses_synced_md_line_count() {
 }
 
 #[test]
+fn m1131_markdown_viewer_search_highlight_and_previous_next_match() {
+    let tmp = TempDir::new().unwrap();
+    let path = tmp.path().join("doc.md");
+    fs::write(&path, "# Intro\nneedle one\n## More\nneedle two\n").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.config.ui.layout = Some("single".to_owned());
+    state.active_tab_mut().viewer = Some(crate::tab::ViewerState {
+        scroll: 0,
+        line_count: 4,
+        total_lines: 4,
+        query: None,
+        match_line: 0,
+        hex: false,
+        page: 0,
+        path: Some(path.clone()),
+    });
+    let rendered = vec![
+        "Intro".to_owned(),
+        "needle one".to_owned(),
+        "More".to_owned(),
+        "needle two".to_owned(),
+    ]
+    .into_iter()
+    .map(|line| ratatui::text::Line::from(line))
+    .collect();
+    state.md_preview.insert(path.clone(), (path, 56, rendered));
+
+    let lines = state.markdown_viewer_lines().unwrap();
+    state
+        .active_tab_mut()
+        .viewer_search_commit_lines("needle", &lines);
+    assert_eq!(state.active_tab().viewer.as_ref().unwrap().match_line, 1);
+    assert!(
+        state
+            .active_tab_mut()
+            .viewer_jump_match_lines(true, "needle", &lines)
+    );
+    assert_eq!(state.active_tab().viewer.as_ref().unwrap().match_line, 3);
+    assert!(
+        state
+            .active_tab_mut()
+            .viewer_jump_match_lines(false, "needle", &lines)
+    );
+    assert_eq!(state.active_tab().viewer.as_ref().unwrap().match_line, 1);
+
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(60, 12)).unwrap();
+    terminal
+        .draw(|f| {
+            crate::app::preview::render_view_path(
+                f,
+                &state,
+                &tmp.path().join("doc.md"),
+                f.area(),
+                state.active_tab().viewer.as_ref(),
+            )
+        })
+        .unwrap();
+    let buf = terminal.backend().buffer().clone();
+    let mut highlighted = 0;
+    for y in 0..12u16 {
+        for x in 0..60u16 {
+            let cell = &buf[(x, y)];
+            if cell.bg == Color::LightYellow {
+                highlighted += 1;
+                assert_eq!(cell.fg, Color::Black, "黄底命中字应为黑色以保证对比");
+            }
+        }
+    }
+    assert!(highlighted > 0, "Markdown 查询命中应有黄底");
+}
+
+#[test]
+fn m1132_viewer_bottom_uses_preview_bottom_viewport() {
+    let tmp = TempDir::new().unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.config.ui.layout = Some("preview-bottom".to_owned());
+    state.active_tab_mut().viewer = Some(crate::tab::ViewerState {
+        scroll: 0,
+        line_count: 50,
+        total_lines: 50,
+        query: None,
+        match_line: 0,
+        hex: false,
+        page: 0,
+        path: Some(tmp.path().join("doc.md")),
+    });
+    state.active_tab_mut().preview_focus = true;
+    let mut input = crate::app::InputState::default();
+    let mut msg = None;
+    crate::app::keys::handle_key(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyEvent::new(KeyCode::Char('G'), KeyModifiers::NONE),
+        23,
+    );
+    assert_eq!(state.active_tab().viewer.as_ref().unwrap().scroll, 42);
+}
+
+#[test]
+fn m1133_viewer_search_status_has_no_mode_suffix() {
+    let tmp = TempDir::new().unwrap();
+    let state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let mode = InputMode::ViewerSearch {
+        input: "query".to_owned(),
+    };
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(60, 12)).unwrap();
+    terminal.draw(|f| render(f, &state, &mode, None)).unwrap();
+    let buf = terminal.backend().buffer().clone();
+    let status = (0..60u16)
+        .map(|x| buf[(x, 11)].symbol())
+        .collect::<String>();
+    assert!(status.contains("/query"), "{status}");
+    assert!(!status.contains("查看器"), "{status}");
+}
+
+#[test]
+fn m1134_markdown_worker_uses_viewport_width() {
+    let tmp = TempDir::new().unwrap();
+    let path = tmp.path().join("wide.md");
+    fs::write(
+        &path,
+        "# Heading\nA paragraph that wraps for a narrow viewer.\n",
+    )
+    .unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.ensure_special_preview_at_width(&path, false, 32);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while state.md_preview.peek(&path).is_none() && std::time::Instant::now() < deadline {
+        if let Ok((generation, p, width, lines)) = state.md_rx.try_recv() {
+            if generation == state.preview_generation {
+                state.md_preview.insert(p.clone(), (p, width, lines));
+            }
+        }
+        std::thread::yield_now();
+    }
+    let (_, width, _) = state.md_preview.peek(&path).expect("Markdown 应渲染完成");
+    assert_eq!(*width, 32, "mdcat 应按 viewer pane 列宽渲染");
+}
+
+#[test]
 fn m1081_view_image_renders_directly_frecency_keeps_metadata_quick() {
     let tmp = TempDir::new().unwrap();
     let img = tmp.path().join("pic.png");
@@ -17058,11 +17201,20 @@ fn m1101_directory_git_aggregate_count_from_existing_status() {
 #[test]
 fn m1113_frecency_preview_navigation_matches_view() {
     let tmp = TempDir::new().unwrap();
-    fs::write(tmp.path().join("a.txt"), "alpha\nbeta\ngamma\n").unwrap();
+    let path = tmp.path().join("a.md");
+    fs::write(&path, "# Intro\nneedle one\n## More\nneedle two\n").unwrap();
     let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let mut md_lines = vec!["Intro", "needle one", "More", "needle two"]
+        .into_iter()
+        .map(ratatui::text::Line::from)
+        .collect::<Vec<_>>();
+    md_lines.extend((4..40).map(|i| ratatui::text::Line::from(format!("tail {i}"))));
+    state
+        .md_preview
+        .insert(path.clone(), (path.clone(), 40, md_lines));
     state.active_tab_mut().pane_frecency = Some(crate::tab::FrecencyPane {
         entries: vec![crate::frecency::ScoredEntry {
-            path: tmp.path().join("a.txt").to_string_lossy().into_owned(),
+            path: path.to_string_lossy().into_owned(),
             topic: "file".to_owned(),
             keyword: String::new(),
             score: 1.0,
@@ -17076,7 +17228,7 @@ fn m1113_frecency_preview_navigation_matches_view() {
         preview_open: true,
         preview_focus: true,
         preview_scroll: 0,
-        preview_query: Some("beta".to_owned()),
+        preview_query: Some("needle".to_owned()),
         preview_match: 0,
         d_pending: false,
         y_pending: false,
@@ -17100,7 +17252,7 @@ fn m1113_frecency_preview_navigation_matches_view() {
     let pane = state.active_tab().pane_frecency.as_ref().unwrap();
     assert_eq!(pane.preview_scroll, 1);
     assert_eq!(pane.cursor, 0);
-    // n/N 命中跳转到匹配行（"beta" 在第 2 行 → 下标 1）。
+    // Markdown 搜索使用 mdcat 显示行：n 到第二次命中，N 回到第一次。
     press_msg(
         &mut state,
         &mut input,
@@ -17109,7 +17261,33 @@ fn m1113_frecency_preview_navigation_matches_view() {
         KeyModifiers::NONE,
     );
     let pane = state.active_tab().pane_frecency.as_ref().unwrap();
-    assert_eq!(pane.preview_scroll, 1, "n 应跳到匹配行");
+    assert_eq!(pane.preview_scroll, 3, "n 应跳到渲染后的第二个命中行");
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('N'),
+        KeyModifiers::NONE,
+    );
+    let pane = state.active_tab().pane_frecency.as_ref().unwrap();
+    assert_eq!(pane.preview_scroll, 1, "N 应跳回渲染后的第一个命中行");
+    crate::app::keys::handle_key(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyEvent::new(KeyCode::Char('G'), KeyModifiers::NONE),
+        12,
+    );
+    assert_eq!(
+        state
+            .active_tab()
+            .pane_frecency
+            .as_ref()
+            .unwrap()
+            .preview_scroll,
+        32,
+        "frecency Markdown 预览 G 应定位到末屏"
+    );
     // `/` 进入预览搜索态（由 Outcome 返回）。
     let outcome = press(
         &mut state,

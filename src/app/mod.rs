@@ -878,6 +878,8 @@ fn run_with_initial_mode(
         // M42：预览跟随——焦点留在原 pane 时，任何输入/鼠标/命令导致的
         // 光标或目录变化，都在绘制前同步到对侧预览（预览窗格内不跟随）。
         state.refresh_viewer_async();
+        let markdown_width =
+            crate::app::preview::markdown_preview_width(&state, terminal.size()?.width);
         // M61：大文件映射视口读取器（mmap 是 O(1)，不读内容）。
         let virtual_threshold = state.config.preview.virtual_text_threshold;
         if let Some(path) = state.active_tab().preview_target()
@@ -916,7 +918,7 @@ fn run_with_initial_mode(
                     && state.config.preview.pdf_image_pages == 0);
             if special {
                 let external = state.config.preview.archive_external_listing;
-                state.ensure_special_preview(&path, external);
+                state.ensure_special_preview_at_width(&path, external, markdown_width);
             }
         }
         // M107-3：frecency 预览也需发起重型预览（md/Office/归档）的异步
@@ -947,7 +949,7 @@ fn run_with_initial_mode(
                             && state.config.preview.pdf_image_pages == 0);
                     if fspecial {
                         let external = state.config.preview.archive_external_listing;
-                        state.ensure_special_preview(&fpath, external);
+                        state.ensure_special_preview_at_width(&fpath, external, markdown_width);
                     }
                 }
             }
@@ -1102,11 +1104,14 @@ fn run_with_initial_mode(
         }
         crate::git::sync_status_trigger(&mut state);
         // M97：收割 Markdown 渲染结果（generation 丢弃过期结果）。
-        while let Ok((generation, path, lines)) = state.md_rx.try_recv() {
+        while let Ok((_generation, path, width, lines)) = state.md_rx.try_recv() {
             // M111-1：MD 结果无论代次是否匹配都要清 pending——否则 md 路径的
             // `special_pending` 永不复位，后续文件/重试再也不会发起渲染请求。
             if state.special_pending.as_deref() == Some(path.as_path()) {
                 state.special_pending = None;
+            }
+            if state.md_preview_pending.as_ref() == Some(&(path.clone(), width)) {
+                state.md_preview_pending = None;
             }
             // M111-1：行数同步不依赖 generation——其它预览请求抬高 generation
             // 时，只要路径仍是当前查看目标，就应同步真实渲染行数，否则 G 到不了末尾。
@@ -1120,10 +1125,30 @@ fn run_with_initial_mode(
                 v.line_count = count;
                 v.total_lines = count;
             }
-            if generation == state.preview_generation {
-                let key = path.clone();
-                state.md_preview.insert(key, (path, lines));
+            let search_lines: Vec<String> = lines
+                .iter()
+                .map(|line| {
+                    line.spans
+                        .iter()
+                        .map(|span| span.content.as_ref())
+                        .collect::<String>()
+                })
+                .collect();
+            let pending_query = state
+                .active_tab()
+                .viewer
+                .as_ref()
+                .filter(|v| v.path.as_deref() == Some(path.as_path()))
+                .and_then(|v| v.query.clone());
+            if let Some(query) = pending_query {
+                state
+                    .active_tab_mut()
+                    .viewer_search_commit_lines(&query, &search_lines);
             }
+            // Markdown results are path/width keyed and safe to cache even if
+            // another preview kind advanced the shared generation meanwhile.
+            let key = path.clone();
+            state.md_preview.insert(key, (path, width, lines));
         }
         // M93-1：收割 `:du` 后台扫描结果并打开视图。
         if let Ok(result) = state.du_rx.try_recv() {
@@ -2903,7 +2928,14 @@ fn run_with_initial_mode(
                         CmdInput::Submit => {
                             let query = std::mem::take(input);
                             mode = InputMode::Normal;
-                            state.active_tab_mut().viewer_search_commit(query.trim());
+                            let query = query.trim().to_owned();
+                            if let Some(lines) = state.markdown_viewer_lines() {
+                                state
+                                    .active_tab_mut()
+                                    .viewer_search_commit_lines(&query, &lines);
+                            } else {
+                                state.active_tab_mut().viewer_search_commit(&query);
+                            }
                         }
                     }
                 }

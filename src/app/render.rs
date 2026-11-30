@@ -2866,7 +2866,7 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         InputMode::TutorList { .. } | InputMode::TutorListSearch { .. } => {
             Line::from(String::new()) // 列表覆盖层提前 return，不可达
         }
-        InputMode::ViewerSearch { input } => Line::from(format!("/{}（查看器）", input)),
+        InputMode::ViewerSearch { input } => Line::from(format!("/{input}")),
         InputMode::ArchiveDialog { input, field, .. } => {
             // M25-4：对话框激活字段指示（覆盖层提前 return，实际不可达）。
             let f = match field {

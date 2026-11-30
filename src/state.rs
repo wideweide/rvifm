@@ -457,14 +457,15 @@ pub struct AppState {
     /// M60-4：Office/归档/PDF 文本预览的后台行缓存（仅内存）。
     pub special_preview: PreviewCache<PathBuf, (PathBuf, Vec<String>)>,
     /// M97：Markdown 样式行后台渲染结果（与 viewer 同源导航）。
-    pub md_preview: PreviewCache<PathBuf, (PathBuf, Vec<ratatui::text::Line<'static>>)>,
+    pub md_preview: PreviewCache<PathBuf, (PathBuf, u16, Vec<ratatui::text::Line<'static>>)>,
     /// M98-2：外部 statusline 生成器结果与通道（异步、不阻塞绘制）。
     pub statusline_text: Option<String>,
     pub statusline_tx: std::sync::mpsc::Sender<String>,
     pub statusline_rx: std::sync::mpsc::Receiver<String>,
     /// M97：Markdown 渲染结果通道（独立于 PreviewJobResult，避免改动所有构造点）。
-    pub md_tx: std::sync::mpsc::Sender<(u64, PathBuf, Vec<ratatui::text::Line<'static>>)>,
-    pub md_rx: std::sync::mpsc::Receiver<(u64, PathBuf, Vec<ratatui::text::Line<'static>>)>,
+    pub md_tx: std::sync::mpsc::Sender<(u64, PathBuf, u16, Vec<ratatui::text::Line<'static>>)>,
+    pub md_rx: std::sync::mpsc::Receiver<(u64, PathBuf, u16, Vec<ratatui::text::Line<'static>>)>,
+    pub md_preview_pending: Option<(PathBuf, u16)>,
     pub special_pending: Option<PathBuf>,
     /// M53-5/M83：文本预览行缓存（key = path+mtime+size），`Arc` 让命中
     /// 只克隆指针，避免每帧整文件 `Vec<String>` 拷贝。
@@ -781,6 +782,39 @@ pub struct ThreadPreview {
 }
 
 impl AppState {
+    /// Return the displayed Markdown rows for the active viewer, when the
+    /// current target is rendered as Markdown. Search/navigation uses these
+    /// rows so generated formatting and highlighting stay in the same index.
+    pub(crate) fn markdown_viewer_lines(&self) -> Option<Vec<String>> {
+        if !self.config.preview.markdown_render {
+            return None;
+        }
+        let path = self.active_tab().viewer.as_ref()?.path.as_ref()?;
+        let is_markdown = path.extension().is_some_and(|e| {
+            matches!(
+                e.to_string_lossy().to_ascii_lowercase().as_str(),
+                "md" | "markdown"
+            )
+        });
+        if !is_markdown {
+            return None;
+        }
+        let Some((_, _, lines)) = self.md_preview.peek(path) else {
+            return Some(Vec::new());
+        };
+        Some(
+            lines
+                .iter()
+                .map(|line| {
+                    line.spans
+                        .iter()
+                        .map(|span| span.content.as_ref())
+                        .collect::<String>()
+                })
+                .collect(),
+        )
+    }
+
     /// M60-1：目标稳定后投递后台预览任务（不阻塞 UI 线程）。
     pub fn refresh_viewer_async(&mut self) {
         let Some(tab) = self.tabs.get_mut(self.active) else {
@@ -1006,6 +1040,15 @@ impl AppState {
 
     /// M60-4：Office/归档/PDF 文本预览行后台计算（缓存未命中时）。
     pub fn ensure_special_preview(&mut self, path: &std::path::Path, external_enabled: bool) {
+        self.ensure_special_preview_at_width(path, external_enabled, 100);
+    }
+
+    pub fn ensure_special_preview_at_width(
+        &mut self,
+        path: &std::path::Path,
+        external_enabled: bool,
+        markdown_width: u16,
+    ) {
         let is_md = path.extension().is_some_and(|e| {
             matches!(
                 e.to_string_lossy().to_ascii_lowercase().as_str(),
@@ -1013,13 +1056,21 @@ impl AppState {
             )
         });
         if is_md {
-            if self.md_preview.peek(&path.to_path_buf()).is_some() {
+            if self
+                .md_preview
+                .peek(&path.to_path_buf())
+                .is_some_and(|(_, width, _)| *width == markdown_width)
+            {
                 return;
             }
         } else if self.special_preview.peek(&path.to_path_buf()).is_some() {
             return;
         }
-        if self.special_pending.as_deref() == Some(path) {
+        if is_md && self.md_preview_pending.as_ref() == Some(&(path.to_path_buf(), markdown_width))
+        {
+            return;
+        }
+        if !is_md && self.special_pending.as_deref() == Some(path) {
             return;
         }
         self.special_pending = Some(path.to_path_buf());
@@ -1027,14 +1078,17 @@ impl AppState {
         self.preview_generation = self.preview_generation.wrapping_add(1);
         let generation = self.preview_generation;
         if is_md {
+            self.md_preview_pending = Some((target.clone(), markdown_width));
             let md_tx = self.md_tx.clone();
             std::thread::spawn(move || {
                 let lines = std::fs::read_to_string(&target)
                     .ok()
-                    .and_then(|text| pulldown_cmark_mdcat::ratatui::text_from_str(&text, 100).ok())
+                    .and_then(|text| {
+                        pulldown_cmark_mdcat::ratatui::text_from_str(&text, markdown_width).ok()
+                    })
                     .map(|text| text.lines)
                     .unwrap_or_default();
-                let _ = md_tx.send((generation, target, lines));
+                let _ = md_tx.send((generation, target, markdown_width, lines));
             });
             return;
         }
@@ -1177,6 +1231,7 @@ impl AppState {
             md_preview: PreviewCache::new(8),
             md_tx,
             md_rx,
+            md_preview_pending: None,
             special_pending: None,
             text_preview_cache: std::cell::RefCell::new(PreviewCache::new(16)),
             watcher: None,

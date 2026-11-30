@@ -1974,3 +1974,13 @@ rvifm record  → 静默记录访问
 - 补全框内输入行显示 `cmd_input`（含 head+token），状态栏不再显示模式标注。
 - 全门禁通过：fmt、clippy -D warnings、build、test（725 单元 + 14 集成，CI 用 --test-threads=1）、cargo deny check、harness 十三条、rvifm --version 1.6.0。
 - 本批不 bump、不 tag、不发布；Release 仍为 v1.6.0。
+
+### 2026-11-30 — M113 Markdown 查看器回归根因
+
+- Markdown `/` 与 `n/N` 先前复用原始文件行索引，展示文本由 mdcat 生成，二者行索引可能错位；搜索现改用渲染行，`n/N` 明确跳过当前命中。
+- mdcat 的 100 列硬编码与 pane 实际宽度不同；渲染任务现按当前布局宽度生成，path/width 作为结果元数据，并缓存晚到的 Markdown 结果，不让其它预览任务的 generation 丢弃它。
+- `G` 的通用按键高度取自列表视口；`PreviewBottom` 查看器实际只占下半屏，改为按 viewer 内容区高度计算末屏；frecency 预览也可按其内容高度跳到末屏。
+- 搜索状态栏的「（查看器）」后缀移除；黄色命中统一覆写为黑色前景，保证高亮可读。
+- 自动回归 m1131–m1134 与更新的 m1113 覆盖 Markdown 宽度、搜索/高亮/n/N、`:view`/frecency G 和搜索输入状态栏；M111 历史关闭状态保留。
+- 全门禁通过：fmt、stable clippy -D warnings、build、test（729 单元 + 14 集成）、`--version`/`--help`；隔离 XDG/Git 环境并在 sandbox 外运行全套测试。
+- 不 bump、不 tag、不发布。
