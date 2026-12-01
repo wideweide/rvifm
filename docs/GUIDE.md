@@ -451,3 +451,7 @@ engine。从其它窗口切回 rvifm（终端 FocusGained）或在 Normal 模式
 按 `w` 打开对侧预览，焦点留在列表；`Tab` 切进预览区后，按键按 Vim Normal 方式操作文本（`z M` 最大化、`yy`/`v`/`V` 复制文本、`/` 即时搜索），`w`/`Esc` 关闭预览并回到列表。`:view`/`w` 渲染图片本体，frecency 图片只显示元数据。
 
 完整状态 × 按键 × 结果矩阵与状态栏 `N/M` 三态见 [PREVIEW-CONTRACT.md](PREVIEW-CONTRACT.md)；行为理由见 `NOTES.md`。
+
+## 命令模式（M123）
+
+`:` 进入内部命令补全、`:!` 进入外部命令历史；Tab/方向键导航，Enter 填充、`Ctrl-Enter` 直接执行；Esc 从搜索进 Normal 再退出（vim 的 `Enter` 在本模式被“执行”占用，故用 Esc），`Ctrl-C` 直接取消。Normal 下 `v` 进 Visual、`t` 标记、`dd`/`d` 删除外部命令历史、`yy` 复制；内部命令不允许删除。完整状态矩阵见 [COMMAND-CONTRACT.md](COMMAND-CONTRACT.md)。

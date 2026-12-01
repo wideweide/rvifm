@@ -3052,16 +3052,44 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         InputMode::SortDialog { .. } => Line::from(String::new()), // 排序对话框提前 return，不可达
         InputMode::ContextMenu { .. } => Line::from(String::new()), // 菜单覆盖层提前 return，不可达
         InputMode::HistoryMenu { .. } => Line::from(String::new()), // 历史菜单提前 return，不可达
-        InputMode::Command { input, .. } => {
-            // M112-1：取消 [EDIT]/[SEARCH]/[NORMAL] 提示（干扰继续输入），
-            // 只显示输入与闪烁光标；补全状态由方框内的 `>` 输入框体现。
+        InputMode::Command { input, comp, .. } => {
+            // M123：状态栏承担状态标签与按键提示；输入框/背景只显示内容。
             let blink = (std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap_or_default()
                 .as_millis()
                 / 500)
                 .is_multiple_of(2);
-            Line::from(format!(":{input}{}", if blink { "▋" } else { " " }))
+            let (prefix, hint) = match comp {
+                None => (":", ""),
+                Some(c) if c.normal => {
+                    let visual = c.visual.is_some() || !c.tags.is_empty();
+                    if visual {
+                        (
+                            "-- Visual --",
+                            " d 删除 · t 标记 · yy 复制 · Esc 返回 · Ctrl-C 取消",
+                        )
+                    } else {
+                        ("-- Normal --", " Esc 填充当前输入内容 · Ctrl-C 取消")
+                    }
+                }
+                Some(c) if c.candidates.is_empty() => (
+                    ":",
+                    " 无匹配项 · Enter 直接执行 · Esc 进入 Normal · Ctrl-C 取消",
+                ),
+                Some(_) => (
+                    ":",
+                    " Enter 填充 · Ctrl-Enter 直接执行 · Esc 进入 Normal · Ctrl-C 取消",
+                ),
+            };
+            Line::from(format!(
+                "{prefix}{input}{}{hint}",
+                if prefix == ":" {
+                    if blink { "▋" } else { " " }
+                } else {
+                    ""
+                }
+            ))
         }
         InputMode::Search { input, .. } => {
             // FIX-1：输入期实时匹配计数；无匹配 0/0 并提示。
@@ -3386,16 +3414,14 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         // M120-3：Normal 态不显示输入框/光标——用高亮背景显示 NORMAL 与
         // 当前 filter；SEARCH 态保留 `>` 输入框与闪烁光标。
         let input_display = if comp.normal {
-            Line::from(vec![
-                Span::styled(
-                    " NORMAL ",
-                    Style::new().fg(Color::Black).bg(Color::LightCyan),
-                ),
-                Span::styled(
-                    format!(" {cmd_input}"),
-                    Style::new().fg(Color::Black).bg(Color::LightCyan),
-                ),
-            ])
+            // M123：Normal 背景铺满命令框，只显示 filter 内容，不显示 "Normal" 字样。
+            let text = format!(" {cmd_input}");
+            let used = unicode_width::UnicodeWidthStr::width(text.as_str());
+            let fill = (input_line.width as usize).saturating_sub(used);
+            Line::from(Span::styled(
+                format!("{text}{}", " ".repeat(fill)),
+                Style::new().fg(Color::Black).bg(Color::LightCyan),
+            ))
         } else {
             Line::from(vec![
                 Span::styled("> ", Style::new().fg(Color::LightYellow)),

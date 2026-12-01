@@ -2660,6 +2660,21 @@ append_rules = [
 
 **OUT_OF_SCOPE**
 - 不把 goal 原文或聊天全文复制进文档；不为其它功能域新建契约（仅提供模板）。
+
+## M123 — 命令模式行为契约（2026-12-01 蒸馏）
+
+**来源**：用户提供的 DeepSeek 分享（对上一版命令补全契约的修正）。按 AGENTS §8 蒸馏；行为规则只写入 `docs/COMMAND-CONTRACT.md`，本 SPEC 仅保留 MUST 边界。
+
+**MUST**
+1. 新增 `docs/COMMAND-CONTRACT.md`：S0 未激活 / S1 Search / S2 Normal / S3 Visual 的状态定义与行为矩阵；S1↔S2 用 `Esc` 与 `/`，`Tab` 仅 S1 导航；`Ctrl-C` 在 S1/S2/S3 直接取消回 S0；S3 为 Vim Visual（`j/k` 扩展选区、`t` 标记、`d` 删除、`yy` 复制、`v/Esc` 退出）。
+2. 代码对齐：Esc 语义不依赖输入是否为空；S2 背景覆盖整个命令框且只显示 filter 内容，不显示 “Normal” 字样；状态栏左侧显示 `-- Normal --` / `-- Visual --` / 命令提示；S2 支持 `v/t/J/K`、`/`、`dd/d`、`yy`；S3 `j/k` 扩展选区、`v/Esc` 退出；内部命令 `dd/d` 拒绝删除。
+3. 内置变量对内部/外部命令都生效，新增带引号变体 `%"f`/`%"F`/`%"d`/`%"D`；外部命令在焦点栏当前目录执行。
+4. 文档同步：AGENTS/SPEC/GUIDE/ACCEPTANCE/NOTES/STATE/TASKS/PLAN 引用契约，不复制矩阵。
+
+**OUT_OF_SCOPE**
+- 不复制聊天原文或 goal 全文；不引入新依赖；命令历史/frecency 评分语义不变。
+
+**契约引用**：命令模式的完整状态矩阵见 `docs/COMMAND-CONTRACT.md` §2–§8；本节只保留 MUST 边界。
 ## 6. 待定事项
 
 6.1 为已定稿项，作为执行依据，不再需要每轮决策；6.2 为仍未拍板项，执行到对应任务时必须先决策并写入 `NOTES.md`。

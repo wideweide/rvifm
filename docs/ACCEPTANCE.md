@@ -1672,3 +1672,9 @@
 
 - [x] M122-1 契约矩阵中的行为与实现一致：S1 `w` 关闭、单键 `y` 选区复制、`/` 两入口实时高亮、S1 状态栏 `-- 预览--`。
 - [x] M122-2 PREVIEW-CONTRACT/TEMPLATE 落盘；AGENTS/SPEC/GUIDE/ACCEPTANCE/NOTES 引用一致。
+
+## 127. M123 — 命令模式行为契约（见 SPEC M123 节；矩阵见 COMMAND-CONTRACT.md §3）
+
+- [x] M123-1 COMMAND-CONTRACT 落盘；AGENTS/SPEC/GUIDE/ACCEPTANCE/NOTES 引用一致。
+- [x] M123-2 Esc 两级退出、Ctrl-C 直接取消、S2 只显示 filter、S3 Visual 与 t/J/K/dd/d/yy 行为符合契约。
+- [x] M123-3 `%"f` 等引号变体、内部命令变量展开、外部命令焦点栏 cwd。

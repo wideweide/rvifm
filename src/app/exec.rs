@@ -422,14 +422,20 @@ pub(crate) fn substitute_vars(template: &str, state: &AppState) -> Result<String
             s.to_owned()
         }
     };
+    // M123：`%"x` 变体无论配置如何都强制加双引号。
+    let force_quote = |s: &str| -> String { format!("\"{}\"", s.replace('"', "\\\"")) };
+    let focus_dir_s = focus_dir.to_string_lossy().replace(sep, "/");
+    let cursor_path_s = cursor_path.to_string_lossy().replace(sep, "/");
+    let other_dir_s = other_dir.to_string_lossy().replace(sep, "/");
     let out = template
-        .replace("%d", &quote(&focus_dir.to_string_lossy().replace(sep, "/")))
+        .replace("%\"D", &force_quote(&other_dir_s))
+        .replace("%\"F", &force_quote(&cursor_path_s))
+        .replace("%\"d", &force_quote(&focus_dir_s))
+        .replace("%\"f", &force_quote(cursor_name))
+        .replace("%d", &quote(&focus_dir_s))
         .replace("%f", &quote(cursor_name))
-        .replace(
-            "%F",
-            &quote(&cursor_path.to_string_lossy().replace(sep, "/")),
-        )
-        .replace("%D", &quote(&other_dir.to_string_lossy().replace(sep, "/")))
+        .replace("%F", &quote(&cursor_path_s))
+        .replace("%D", &quote(&other_dir_s))
         .replace("%g", &quote(&g));
     if template.contains("%g") && g.is_empty() {
         return Err("不是 git 仓库".to_owned());
@@ -2579,7 +2585,9 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
             ExternalRun::CurrentPane(cmd) => Ok(ExecOutcome::RunExternal { cmd }),
         };
     }
-    let mut parts = line.split_whitespace();
+    // M123：内置变量对内部命令同样生效（!: 外部分支已在上文展开）。
+    let expanded = substitute_vars(line, state)?;
+    let mut parts = expanded.split_whitespace();
     let cmd_head = parts.next();
     // FEAT-2：`..` 行仅导航——写操作与详情命令拒绝（cd/q/help/tree 例外）。
     if state.active_tab().on_parent_row {

@@ -1279,3 +1279,9 @@
 
 - [x] M122-1 核对并补齐契约与实现差异（w 切换/y 与 yy/实时搜索/预览状态提示）（见 SPEC M122-2）
 - [x] M122-2 新增 PREVIEW-CONTRACT/CONTRACT-TEMPLATE 并更新 harness 文档引用（见 SPEC M122-1/3）
+
+## M123 — 命令模式行为契约（2026-12-01，见 SPEC M123 节）
+
+- [x] M123-1 落盘 COMMAND-CONTRACT 并同步 harness 文档引用（见 SPEC M123-1/4）
+- [x] M123-2 代码对齐状态机/Visual/键位/视觉与提示（见 SPEC M123-2）
+- [x] M123-3 内置变量引号变体与内部命令展开（见 SPEC M123-3）

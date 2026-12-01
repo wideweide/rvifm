@@ -17975,3 +17975,28 @@ fn m120_archive_absolute_target_dir() {
     assert_eq!(base, left);
     assert_eq!(target, dest.join("a.zip"));
 }
+
+#[test]
+fn m123_substitute_quoted_variants() {
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("a.txt"), "A").unwrap();
+    let state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let out = crate::app::exec::substitute_vars("%\"f %f %\"d", &state).unwrap();
+    assert!(out.contains("\"a.txt\""), "引号变体应强制加引号: {out}");
+    assert!(
+        out.contains(&format!("\"{}\"", tmp.path().display())),
+        "目录引号变体: {out}"
+    );
+    assert!(out.contains(" a.txt"), "裸变量保持原语义: {out}");
+}
+
+#[test]
+fn m123_internal_command_expands_vars() {
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("a.txt"), "A").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    // 内部命令 :cd 的变量应展开；目标是文件会失败，但错误里不再是字面 %f。
+    let err = crate::app::exec::exec_command_impl(&mut state, "cd %f").unwrap_err();
+    assert!(!err.contains("%f"), "变量应已展开: {err}");
+    assert!(err.contains("a.txt"), "错误应含展开后的参数: {err}");
+}

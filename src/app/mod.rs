@@ -1671,6 +1671,26 @@ fn run_with_initial_mode(
                                 }
                                 Some(CmdInput::Continue)
                             }
+                            // M123：J/K 连续多选当前及下一条/上一条。
+                            KeyCode::Char('J') if normal => {
+                                if let Some(c) = comp.as_mut() {
+                                    let next =
+                                        (c.index + 1).min(c.candidates.len().saturating_sub(1));
+                                    c.tags.insert(c.index);
+                                    c.tags.insert(next);
+                                    c.index = next;
+                                }
+                                Some(CmdInput::Continue)
+                            }
+                            KeyCode::Char('K') if normal => {
+                                if let Some(c) = comp.as_mut() {
+                                    let prev = c.index.saturating_sub(1);
+                                    c.tags.insert(c.index);
+                                    c.tags.insert(prev);
+                                    c.index = prev;
+                                }
+                                Some(CmdInput::Continue)
+                            }
                             // M120-3：t 多选候选（背景与焦点目录列表一致）。
                             KeyCode::Char('t') if normal => {
                                 if let Some(c) = comp.as_mut() {
@@ -1700,10 +1720,12 @@ fn run_with_initial_mode(
                                 if normal && comp.as_ref().is_some_and(|c| c.external) =>
                             {
                                 let sel = comp.as_ref().map(selection).unwrap_or_default();
-                                let multi = sel.len() > 1;
+                                let has_selection = comp
+                                    .as_ref()
+                                    .is_some_and(|c| c.visual.is_some() || !c.tags.is_empty());
                                 let dd = comp.as_ref().is_some_and(|c| c.d_pending);
-                                if multi || dd {
-                                    let idx = if multi {
+                                if has_selection || dd {
+                                    let idx = if has_selection {
                                         sel
                                     } else {
                                         vec![comp.as_ref().map(|c| c.index).unwrap_or(0)]
@@ -1725,7 +1747,7 @@ fn run_with_initial_mode(
                                     }
                                 } else if let Some(c) = comp.as_mut() {
                                     c.d_pending = true;
-                                    msg = Some(if multi {
+                                    msg = Some(if has_selection {
                                         "按 d 删除选中的外部命令记录".to_owned()
                                     } else {
                                         "再按 d 删除当前外部命令记录".to_owned()
@@ -1748,11 +1770,18 @@ fn run_with_initial_mode(
                                     let text = comp
                                         .as_ref()
                                         .map(|c| {
-                                            selection(c)
-                                                .into_iter()
-                                                .filter_map(|i| c.candidates.get(i).cloned())
-                                                .collect::<Vec<_>>()
-                                                .join("\n")
+                                            if c.visual.is_some() {
+                                                selection(c)
+                                                    .into_iter()
+                                                    .filter_map(|i| c.candidates.get(i).cloned())
+                                                    .collect::<Vec<_>>()
+                                                    .join("\n")
+                                            } else {
+                                                c.candidates
+                                                    .get(c.index)
+                                                    .cloned()
+                                                    .unwrap_or_default()
+                                            }
                                         })
                                         .unwrap_or_default();
                                     crate::app::exec::copy_to_clipboard(&text);
@@ -1784,16 +1813,40 @@ fn run_with_initial_mode(
                                 }
                                 Some(CmdInput::Continue)
                             }
+                            // M123：Ctrl-C 在任意补全态直接取消（不保留 filter）。
+                            KeyCode::Char('c') if ctrl => {
+                                input.clear();
+                                *comp = None;
+                                Some(CmdInput::Cancel)
+                            }
                             KeyCode::Esc if comp.is_some() => {
-                                // M118-14：SEARCH 态空输入 Esc 直接退出补全；非空
-                                // 回到 Normal（候选保留）；Normal 态 Esc 退出补全。
+                                // M123：Esc 两级退出——S1→S2→S0（与输入是否为空无关）；
+                                // S3 Visual 下先退出 Visual 回 S2。
                                 let was_normal = comp.as_ref().is_some_and(|c| c.normal);
-                                if was_normal || input.is_empty() {
+                                let visual = comp
+                                    .as_ref()
+                                    .is_some_and(|c| c.visual.is_some() || !c.tags.is_empty());
+                                if was_normal && visual {
+                                    if let Some(c) = comp.as_mut() {
+                                        c.visual = None;
+                                        c.tags.clear();
+                                        c.d_pending = false;
+                                        c.y_pending = false;
+                                    }
+                                } else if was_normal {
                                     *comp = None;
                                 } else if let Some(c) = comp.as_mut() {
-                                    // M112-3：Esc 取消 dd 待确认，并回到 Normal。
                                     c.d_pending = false;
+                                    c.y_pending = false;
                                     c.normal = true;
+                                }
+                                Some(CmdInput::Continue)
+                            }
+                            KeyCode::Char('/') if normal => {
+                                if let Some(c) = comp.as_mut() {
+                                    c.normal = false;
+                                    c.d_pending = false;
+                                    c.y_pending = false;
                                 }
                                 Some(CmdInput::Continue)
                             }

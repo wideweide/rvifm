@@ -14,7 +14,7 @@
 6. [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md) 中对应阶段的验收标准。
 7. 需要理解“为什么”时再读 [docs/NOTES.md](docs/NOTES.md)。
 
-修改**预览区**相关代码前，必须先读 [docs/PREVIEW-CONTRACT.md](docs/PREVIEW-CONTRACT.md)；行为变更须同步更新其中的状态 × 按键矩阵，而不是只改代码。
+修改**预览区**相关代码前，必须先读 [docs/PREVIEW-CONTRACT.md](docs/PREVIEW-CONTRACT.md)；修改**命令模式**相关代码前，必须先读 [docs/COMMAND-CONTRACT.md](docs/COMMAND-CONTRACT.md)。行为变更须同步更新对应契约的状态 × 按键矩阵，而不是只改代码。
 
 ## 2. 文档职责边界
 
@@ -30,13 +30,14 @@
 | `docs/NOTES.md` | 为什么这么定、放弃了什么 | 当前进度 |
 | `docs/REVIEW.md` | 最新评估结论与整改建议（非执行契约，结论已投递到上述职责文档）；历史版本归档于 `docs/reviews/REVIEW-<日期>.md` | 需求定义、任务排序 |
 | `docs/PREVIEW-CONTRACT.md` | 预览区的状态 × 按键 × 结果行为契约 | 实现细节、设计理由、任务进度 |
+| `docs/COMMAND-CONTRACT.md` | 命令模式的状态 × 按键 × 结果行为契约 | 实现细节、设计理由、任务进度 |
 
 **不在 Agent 读写范围**（随笔/成本记录，不属于规格/决策/任务；不读取、不修改、不追加，整理文档时跳过、不纳入“待维护”清单）：
 
 - `docs/JOURNEY.md`：开发历程与感想
 - `docs/AI-COST-CASE.md`：token 消耗案例记录
 
-冲突处理优先级：**PREVIEW-CONTRACT 的行为规则（仅预览域） > SPEC 的“做什么” > NOTES 的“为什么” > PLAN 的顺序 > TASKS 的勾选状态 > STATE 的位置记录**。若仍冲突，停止该任务，把冲突写入 `docs/NOTES.md` 的“待定事项”，不要自行发明需求。
+冲突处理优先级：**PREVIEW-CONTRACT / COMMAND-CONTRACT 的行为规则（各自域内） > SPEC 的“做什么” > NOTES 的“为什么” > PLAN 的顺序 > TASKS 的勾选状态 > STATE 的位置记录**。若仍冲突，停止该任务，把冲突写入 `docs/NOTES.md` 的“待定事项”，不要自行发明需求。
 
 ## 3. 每轮执行循环
 

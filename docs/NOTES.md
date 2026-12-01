@@ -2069,3 +2069,12 @@ rvifm record  → 静默记录访问
 
 - 采用按功能域拆分的持续行为契约（`docs/PREVIEW-CONTRACT.md`，模板 `docs/CONTRACT-TEMPLATE.md`）：Goal 是一次性执行指令，契约是长期行为规则。行为规则只在契约写一次；SPEC 写 MUST 边界、NOTES 写理由、GUIDE 写用法、ACCEPTANCE 写验证、AGENTS 规定代码变更须同步矩阵。
 - 核对 M121 实现与契约后补齐四处差异：S1 再按 `w` 关闭预览；预览焦点可视选择后单键 `y` 复制选区（`yy` 仍复制当前行）；`:view` 搜索输入期同样实时高亮/计数；S1 状态栏也显示 `-- 预览--`。
+
+### 2026-12-01 — 命令模式契约决策
+
+- 采用 `docs/COMMAND-CONTRACT.md` 作为命令模式长期行为契约（延续 PREVIEW-CONTRACT 的分层方式）；行为规则只写一次，GUIDE/SPEC/ACCEPTANCE 引用。
+- S1↔S2 用 Esc 与 `/`（对齐 vim Search ↔ Normal）；vim 用 `/`+Enter 进 Normal，但本命令模式 Enter 已被“执行”占用，故用 Esc——这是被迫取舍，契约明确记录。Ctrl-C 在任意态直接取消且不保留 filter。
+- S3 为 Vim Visual：`j/k` 扩展/收缩选区、`t` 标记、`v/Esc` 退出，与目录列表 v/t 语义一致；`J/K` 连续多选放在 S2（Normal）。
+- S2 背景铺满命令框且只显示 filter 内容，不显示 “Normal” 字样；状态栏负责显示 `-- Normal --` / `-- Visual --`。
+- `dd`/`d`/`yy`/`v`/`t`/`J`/`K` 在命令模式只作用于命令历史，不与目录文件操作共享实现；内部命令删除明确拒绝。
+- 内置变量对内部/外部命令都生效，新增 `%"f` 等强制引号变体；外部命令基于焦点栏当前目录执行。

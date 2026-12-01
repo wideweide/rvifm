@@ -3,9 +3,9 @@
 > 本文件是中断恢复的锚点：只回答“现在跑到哪、下一步是什么”。需求定义见 [SPEC.md](SPEC.md)，任务清单见 [TASKS.md](TASKS.md)，决策理由见 [NOTES.md](NOTES.md)，评估结论见 [REVIEW.md](REVIEW.md)。详细历史以 git log 为准，本文件不重复流水账。
 
 - **更新时间**：2026-11-30
-- **当前阶段**：**M0–M122（M0–M122 全部完成；FIX/REL-4 + FIX-7/8/9 + REL-7 全部实现关闭）；v1.6.0 GitHub Release + crates.io 1.6.0 已发布**（2026-11-28；人工项 deferred）。
-- **当前任务**：无未勾选任务；M122 两项全部完成并通过质量门禁。沿用「代码提交后推送，版本/tag/Release 另行授权」口径。
-- **阶段状态**：M0–M38-3 + AUDIT + MISC 全部完成（755 单测 + 14 集成，checkpoint 2bff891）；M11-6 清单第 1 项 foot 已过；**0.9.0/0.10.0 经用户决策跳过不再发布**（版本序列 0.8.0 → 0.11.0 → 0.11.1）
+- **当前阶段**：**M0–M123（M0–M123 全部完成；FIX/REL-4 + FIX-7/8/9 + REL-7 全部实现关闭）；v1.6.0 GitHub Release + crates.io 1.6.0 已发布**（2026-11-28；人工项 deferred）。
+- **当前任务**：无未勾选任务；M123 三项全部完成并通过质量门禁。沿用「代码提交后推送，版本/tag/Release 另行授权」口径。
+- **阶段状态**：M0–M38-3 + AUDIT + MISC 全部完成（757 单测 + 14 集成，checkpoint 2bff891）；M11-6 清单第 1 项 foot 已过；**0.9.0/0.10.0 经用户决策跳过不再发布**（版本序列 0.8.0 → 0.11.0 → 0.11.1）
 - **基线**：不固化 commit hash，以执行时的 `HEAD` 为准；提交文档后 HEAD 变化属正常，无需回改本文档
 
 ## 进行中 / 暂停 / 延期
@@ -26,6 +26,8 @@
 
 
 ## 批次关闭记录
+
+- M123（2026-12-01，命令模式行为契约与对齐；3/3 完成，未发版）：新增 `docs/COMMAND-CONTRACT.md`；Esc 两级退出（不依赖输入）、Ctrl-C 直接取消、S2 背景只显示 filter、S3 Visual 的 j/k/t/d/yy/v/Esc、J/K 连续多选、状态栏提示三态；内部变量展开与 `%"x` 引号变体；AGENTS/SPEC/GUIDE/ACCEPTANCE/NOTES 引用契约。750 单测 + 14 集成通过（757 个 `#[test]` 声明）；fmt、clippy -D warnings、build、`--version`、harness 13 条全绿；**不触发版本 bump/tag/GitHub Release**。
 
 - M122（2026-12-01，预览行为契约落盘；2/2 完成，未发版）：新增 `docs/PREVIEW-CONTRACT.md`（S0–S3 状态 × 按键矩阵）与 `docs/CONTRACT-TEMPLATE.md`；核对并补齐四处实现差异（S1 再按 `w` 关闭、可视选择后单键 `y` 复制选区、`:view` 搜索实时高亮/计数、S1 状态栏 `-- 预览--`）；AGENTS/SPEC/GUIDE/ACCEPTANCE/NOTES/STATE/TASKS/PLAN 均改为引用契约而非复制矩阵。748 单测 + 14 集成通过（755 个 `#[test]` 声明）；fmt、clippy -D warnings、build、`--version`、harness 13 条全绿；**不触发版本 bump/tag/GitHub Release**。
 
