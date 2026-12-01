@@ -1311,3 +1311,14 @@
 - [x] CONTRACT-3 按审计实现焦点图标+模式名 badge、废弃旧文案（见 SPEC CONTRACT-3）
 - [x] CONTRACT-4 COMMAND-CONTRACT 实现核查与补齐：逐条对照 S1/S2/S3 行为矩阵 + §6 上下文隔离 + §8 鼠标拖选，缺失项修复（见 SPEC CONTRACT-4；完成后暂停待确认）
 - [x] CONTRACT-5 VIEW-CONTRACT 实现核查与补齐：逐条对照 §3 行为矩阵 + §6 隔离 + §3.5 拖选，缺失项修复（见 SPEC CONTRACT-5；V5-1 zz 视口居中已落地；V5-2/V5-3 实时过滤 deferred）
+
+## SEARCH — O/:find/:grep 交互式搜索结果视图（2026-12-01，蒸馏自 DeepSeek 对话；见 SPEC SEARCH 节）
+
+> 需求背景：参考 frecency 的 Vim 模式与 view 支持，为 O（:find）和 :grep 增加 SEARCH-CONTRACT 定义的交互式搜索结果视图。实时扫描后端（spawn_live_find / InputMode::LiveFind / O 触发 / 深度20护栏）已在 M55-2 完成，本批次在此基础上叠加 S1/S2/S3 状态机 + 查看区 + Visual 选择。
+
+- [ ] SEARCH-1 新建 SEARCH-CONTRACT.md 并同步 STATUSLINE/SPEC/AGENTS：STATUSLINE §3 增 FIND SEARCH/FIND NORMAL/FIND VIEW/GREP SEARCH/GREP NORMAL/GREP VIEW 共 6 行映射；SPEC 增 MUST/SIMPLIFIED/OUT_OF_SCOPE 分级；AGENTS 文档导航增 SEARCH-CONTRACT 条目
+- [ ] SEARCH-2 S1 Search 模式：O 进 S1 顶部输入框 + 后台实时递归扫描（复用 M55-2 spawn_live_find）；输入即流式过滤；↑/↓/Ctrl-J/K/Tab 导航结果列表（焦点仍在输入框）；Enter 进 S2 / Esc-Ctrl-C 直接回 S0；状态栏显示 scanning… N results / 无匹配；深度20 + 条目50,000 护栏
+- [ ] SEARCH-3 S2 Normal 模式 + 查看区：S2 不显示输入框；j/k/gg/G/数字前缀导航 + 对侧预览；/ 回 S1 保留 query；Tab 切查看区（S2'/S3' 完全复用 VIEW-CONTRACT §3.3/§3.4）；l/Enter 定位结果（文件→父目录、目录→cd）；yy 复制路径；Esc/Ctrl-C 退出回 S0；结果列表只读（dd/d 无删除）
+- [ ] SEARCH-4 S3 Visual 选择 + 多选复制：S2 v 进 S3（vim Visual 语义）；j/k 扩展/收缩；t 标记选区；yy 复制多行路径；v/Esc 退出回 S2；Ctrl-C 退出视图回 S0；J/K 在 S2 连续选中
+- [ ] SEARCH-5 :grep 结果接入 + 预览定位：:grep pattern 直接进 S2（条目为 路径:行号:内容）；查看区定位到首个命中行并高亮；:grep 的 S1 交互模式可选（若实现，与 O 共享 S1 但数据源为内容搜索）
+- [ ] SEARCH-6 文档同步：GUIDE.md 增搜索结果视图教程；ACCEPTANCE.md 补 SEARCH-2..5 验收条目；NOTES.md 记录三个关键决策理由

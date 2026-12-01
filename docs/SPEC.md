@@ -2758,3 +2758,39 @@ append_rules = [
 （无。所有已知待定项均已定稿。）
 
 > 已定稿不再列此处：keymap-rs 降级（自写 Trie，NOTES 2026-11-13）、tar 变体排期（M7-8/M26-4）、大目录性能阈值（M6-4 已验收）、pending 合并职责、keyword 长度分工、发布规则、compaction 阈值、短别名 `rv`（均 2026-11-19）。
+
+## SEARCH — O/:find/:grep 交互式搜索结果视图（2026-12-01，蒸馏自 DeepSeek 对话）
+
+**背景**：参考 frecency 的 Vim 模式与 view 支持，为 O（:find）和 :grep 增加完整的交互式搜索结果视图契约。实时扫描后端（M55-2 的 spawn_live_find / InputMode::LiveFind / O 触发 / 深度20护栏）已完成，本批次在此基础上叠加 S1/S2/S3 状态机。
+
+**MUST**：
+- 新建 `docs/SEARCH-CONTRACT.md`，定义 S0–S3 状态 + S2'/S3' 查看区的完整行为矩阵
+- O 进 S1（Search 模式）：顶部输入框 + 实时递归扫描 + ↑/↓/Ctrl-J/K/Tab 导航结果列表（焦点在输入框）+ Enter 进 S2 + Esc/Ctrl-C 直接回 S0
+- `:find pattern` / `:grep pattern` 保持一次性扫描、直接进 S2 的语义，不破坏现有命令行形式
+- S2（Normal 模式）：j/k/gg/G 导航结果 + 对侧预览跟随 + `/` 回 S1（保留 query）+ Tab 切 S2' + v 进 S3 + t 标记 + J/K 连续选中 + l/Enter 定位结果（文件→父目录、目录→cd）+ yy 复制路径 + Esc/Ctrl-C 回 S0
+- S3（Visual 选择）：v 进 Visual + j/k 扩展/收缩 + t 标记选区 + yy 复制多行路径 + v/Esc 回 S2 + Ctrl-C 回 S0
+- S2'/S3' 查看区**完全复用** VIEW-CONTRACT §3.3/§3.4，不另写一套查看逻辑
+- STATUSLINE-CONTRACT §3 增 6 行映射：FIND SEARCH / FIND NORMAL / FIND VIEW / GREP SEARCH / GREP NORMAL / GREP VIEW
+- 结果列表只读：dd/d 不执行删除（搜索结果是只读视图）
+- 深度 20 + 条目 50,000 护栏；超出停止并提示
+- `:grep pattern` 结果条目为 `路径:行号:内容`，查看区定位到命中行并高亮
+
+**SIMPLIFIED**：
+- SEARCH-2 实时流式 UI 若实现成本过高，可先交付"输入后回车才扫描"的简化版，实时流式标记为 deferred
+- `:grep` 的 S1 交互模式（无 pattern 进 S1 输入）可选，若实现则与 O 共享 S1 但数据源为内容搜索
+- `J/K` 在 S2 连续选中可在 SEARCH-4 内落地，不阻塞 SEARCH-3
+
+**OUT_OF_SCOPE**：
+- 搜索结果列表的 dd/d 删除语义（只读视图）
+- 远端（SSH/SFTP）递归搜索（SPEC M17 已定）
+- 异步并发 grep（当前 grep 走后台线程流式即可）
+- 结果持久化（搜索结果是临时虚拟目录，退出视图即清）
+- 搜索结果的多标签共享（每个 tab 独立）
+- 搜索历史 / query 历史（不进 frecency，退出即丢）
+
+**硬约束**：
+- S1 的 Esc 直接退出到 S0（不两级）——与 frecency 的"S1→S2→S0"不同，理由见 NOTES
+- 查看区完全复用 VIEW-CONTRACT 组件，零新增逻辑
+- 不破坏 `:find pattern` / `:grep pattern` 现有命令行形式语义
+- 扫描在后台线程，UI 不阻塞
+- 不引入新的 TUI 框架或外部依赖

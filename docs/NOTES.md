@@ -346,6 +346,22 @@ rvifm record  → 静默记录访问
 - **影响文件**：`docs/SPEC.md` §5 M12、`docs/TASKS.md` M12-1～M12-5、`docs/ACCEPTANCE.md` §15、`AGENTS.md` §5.7。
 - **待定/风险**：Windows 提权（UAC 机制不同）尽力而为；TUI 内 askpass 被 sudo 子进程调用时的终端 I/O 交接细节在 M12-2 实现。
 
+## 7.1 SEARCH 批次三个关键设计决策（2026-12-01，蒸馏自 DeepSeek 对话）
+
+蒸馏来源：DeepSeek 分享链接 https://chat.deepseek.com/share/1fl9tisu091yl2ldrx。需求背景：参考 frecency 的 Vim 模式与 view 支持，为 O（:find）和 :grep 增加交互式搜索结果视图契约。
+
+**决策①：`:find pattern`（命令行）和 `O`（交互）共享视图，但进入状态不同。** :find 直接进 S2（有结果），O 先进 S1（输入 query）。命令行形式语义完全保留，交互形式是叠加在同一虚拟目录之上的 S1 搜索层。`InputMode::LiveFind`（M55-2 已完成）升级为完整 S1/S2/S3 状态机。
+
+**决策②：S1 的 Esc 直接退出，不做两级。** frecency 是 S1 → S2 → S0 两级退出（SEARCH 模式 Esc 先保留 query 退 Normal）。但搜索结果视图的 S1 是"我想搜点什么，正在输入"，Esc 的语义自然是"我不想搜了，取消"；此时 query 是空的或刚输入一半，没有保留价值（与 frecency"搜索历史"保留 query 的语义不同）。S2 的 Esc 语义是"退出结果视图，回到正常浏览"，和 S1 不矛盾。
+
+**决策③：结果列表只读（dd/d 不删除）。** 搜索结果是临时虚拟目录（`tab.results: Option<SearchResults>`），退出视图即清空。对这个虚拟目录执行 dd/d 没有意义——删的是搜索结果条目，不是源文件。要删除的话退出视图、在真正的目录列表里操作。这也避免了撤销栈需要感知虚拟目录内删除的额外复杂度。
+
+**实现现状**：M55-2 已完成 `spawn_live_find` + `InputMode::LiveFind` + O 触发 + 深度 20 护栏 + 后台流式扫描。本批次（SEARCH-1..6）是在这个后端基础上叠加 S1 UI 交互层（输入框、实时过滤、↑/↓ 导航、Esc 退出）+ S2/S3 状态切换 + 查看区 + Visual 选择。
+
+**查看区复用**：S2'/S3' 完全复用 VIEW-CONTRACT §3.3/§3.4（`preview_nav.rs` 共享组件），零新增逻辑。这是本次设计最重要的复用点。
+
+**影响文件**：`docs/SEARCH-CONTRACT.md`（新建）、`docs/STATUSLINE-CONTRACT.md` §3（增 6 行映射）、`docs/SPEC.md` SEARCH 节（MUST/SIMPLIFIED/OUT_OF_SCOPE）、`docs/TASKS.md` SEARCH-1..6、`docs/ACCEPTANCE.md` 验收条目、`docs/GUIDE.md` 教程、`docs/STATE.md`（批次状态）。代码侧：`src/app/mod.rs`（InputMode 扩展 + LiveFind 升级）、`src/tab.rs`（results 虚拟目录状态扩展）、`src/app/preview_nav.rs`（搜索结果查看入口）。
+
 ## 8. 待定事项
 
 执行到对应任务时必须先决策，并更新本文档与 [SPEC.md](SPEC.md) 的待定列表：
