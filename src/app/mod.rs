@@ -33,6 +33,7 @@ mod keys;
 mod preview;
 mod preview_nav;
 mod render;
+pub(crate) mod selection;
 
 pub(crate) use exec::*;
 pub(crate) use jobs::*;
@@ -1028,6 +1029,8 @@ fn run_with_initial_mode(
             }
         }
         terminal.draw(|frame| render(frame, &state, &mode, msg.as_deref()))?;
+        // M126：快照渲染缓冲区，供鼠标文本选区抽取“所见字符”。
+        state.screen_buf = Some(terminal.current_buffer_mut().clone());
         // 列表区高度 = 终端高度 - 状态栏 1 行。
         let viewport_h = terminal.size()?.height.saturating_sub(1);
         // AUDIT-7：block=true opener 的挂起执行（open_selected 经

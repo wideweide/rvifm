@@ -464,6 +464,10 @@ pub struct AppState {
     pub last_removed_external: Option<String>,
     /// M120-7：鼠标拖选起点（列, 行），释放后自动 OSC52 复制。
     pub mouse_drag: Option<(u16, u16)>,
+    /// M126：文本选区（屏幕坐标）；纯文本区域渲染叠加高亮并复制所见文本。
+    pub text_selection: Option<crate::app::selection::TextSelection>,
+    /// M126：最近一帧渲染缓冲区快照（用于选区文本抽取）。
+    pub screen_buf: Option<ratatui::buffer::Buffer>,
     /// M19-2：远端会话表（会话名 → 协议后端；`Box<dyn RemoteFs>`）。
     pub remote_sessions: std::collections::BTreeMap<String, Box<dyn crate::remote::RemoteFs>>,
     /// M36-7：传输队列（粘贴入队；`:queue` 覆盖层消费/取消）。
@@ -1466,6 +1470,8 @@ impl AppState {
             pending_paste_same_dir: false,
             last_removed_external: None,
             mouse_drag: None,
+            text_selection: None,
+            screen_buf: None,
             remote_sessions: std::collections::BTreeMap::new(),
             transfer_queue: Vec::new(),
             history_commands: Vec::new(),
