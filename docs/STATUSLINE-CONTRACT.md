@@ -38,6 +38,12 @@
 | COMMAND-CONTRACT | S1 Search | `COMMAND` |
 | COMMAND-CONTRACT | S2 Normal | `COMMAND NORMAL` |
 | COMMAND-CONTRACT | S3 Visual | `COMMAND VISUAL` |
+| SEARCH-CONTRACT | S1 Search 输入中（O 进入） | `FIND SEARCH` |
+| SEARCH-CONTRACT | S2 Normal 导航 | `FIND NORMAL` |
+| SEARCH-CONTRACT | S2'/S3' 焦点在查看区 | `FIND VIEW` |
+| SEARCH-CONTRACT | S1 Search 输入中（`:grep` 交互） | `GREP SEARCH` |
+| SEARCH-CONTRACT | S2 Normal 导航 | `GREP NORMAL` |
+| SEARCH-CONTRACT | S2'/S3' 焦点在查看区 | `GREP VIEW` |
 | （未来）tutor | 向导模式 | `TUTOR` |
 | （未来）归档创建 | 进行中 | `ARCHIVE` |
 

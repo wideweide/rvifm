@@ -3659,52 +3659,66 @@ fn m553_live_find_input_filter_move_and_enter_jump() {
     let key = |code: KeyCode, mods: KeyModifiers| KeyEvent::new(code, mods);
     let none = KeyModifiers::NONE;
     // 输入 a → 命中 2 项。
-    assert!(!live_find_key(
+    let (out, new_normal) = live_find_key(
         &mut state,
         &mut msg,
-        key(KeyCode::Char('a'), none)
-    ));
+        key(KeyCode::Char('a'), none),
+        false,
+    );
+    assert_eq!(out, crate::app::keys::LiveFindOutcome::Stay);
+    assert_eq!(new_normal, None);
     assert_eq!(state.live_find.as_ref().unwrap().query, "a");
     assert_eq!(state.live_find.as_ref().unwrap().filtered.len(), 2);
     // j/k 是输入字符（aj 无命中），不是移动。
-    assert!(!live_find_key(
+    let _ = live_find_key(
         &mut state,
         &mut msg,
-        key(KeyCode::Char('j'), none)
-    ));
+        key(KeyCode::Char('j'), none),
+        false,
+    );
     assert_eq!(state.live_find.as_ref().unwrap().query, "aj");
     assert!(state.live_find.as_ref().unwrap().filtered.is_empty());
-    assert!(!live_find_key(
+    let _ = live_find_key(
         &mut state,
         &mut msg,
-        key(KeyCode::Backspace, none)
-    ));
+        key(KeyCode::Backspace, none),
+        false,
+    );
     assert_eq!(state.live_find.as_ref().unwrap().filtered.len(), 2);
     // ↑↓ 移动光标（j/k 之外的导航键）。
-    assert!(!live_find_key(
+    let _ = live_find_key(
         &mut state,
         &mut msg,
-        key(KeyCode::Down, none)
-    ));
-    assert_eq!(state.live_find.as_ref().unwrap().cursor, 1);
-    assert!(!live_find_key(&mut state, &mut msg, key(KeyCode::Up, none)));
-    assert_eq!(state.live_find.as_ref().unwrap().cursor, 0);
-    // Enter 跳转到选中项，并计入 live_recorded（record 唯一写入入口的记账）。
-    assert!(live_find_key(
-        &mut state,
-        &mut msg,
-        key(KeyCode::Enter, none)
-    ));
-    // 测试直接调用 handler；事件循环收到 true 后 take + stop（此处模拟）。
-    if let Some(lf) = state.live_find.take() {
-        lf.stop.store(true, std::sync::atomic::Ordering::Relaxed);
-    }
-    assert!(state.live_find.is_none(), "跳转后应退出实时模式");
-    assert!(!state.live_recorded.is_empty(), "跳转应登记一次真实访问");
-    assert!(
-        msg.as_deref().is_some_and(|m| m.contains("定位")),
-        "{msg:?}"
+        key(KeyCode::Down, none),
+        false,
     );
+    assert_eq!(state.live_find.as_ref().unwrap().cursor, 1);
+    let _ = live_find_key(
+        &mut state,
+        &mut msg,
+        key(KeyCode::Up, none),
+        false,
+    );
+    assert_eq!(state.live_find.as_ref().unwrap().cursor, 0);
+    // S1 Enter：提交进 S2（不再跳转条目，SEARCH-CONTRACT 差异）。
+    let (out, new_normal) = live_find_key(
+        &mut state,
+        &mut msg,
+        key(KeyCode::Enter, none),
+        false,
+    );
+    assert_eq!(out, crate::app::keys::LiveFindOutcome::Stay);
+    assert_eq!(new_normal, Some(true)); // SEARCH-CONTRACT：Enter → S2
+    // SEARCH-CONTRACT：S1 Enter 提交进 S2，不退出、不跳转条目、不登记 live_recorded。
+    assert!(
+        state.live_find.is_some(),
+        "S1 Enter 提交进 S2，live_find 仍保留"
+    );
+    assert!(
+        state.live_recorded.is_empty(),
+        "S1 Enter 不跳转，不登记访问"
+    );
+    assert!(msg.is_none(), "提交进 S2 时 msg 清空");
 }
 
 #[test]

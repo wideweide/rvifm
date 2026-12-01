@@ -1386,7 +1386,12 @@ fn render_input_line(frame: &mut Frame, area: ratatui::layout::Rect, query: &str
 
 /// M55-2：`O` 实时递归查找渲染——复用 frecency 的列表几何/图标/高亮，
 /// 状态栏带边框输入框与 scanning 计数。
-pub(crate) fn render_live_find(frame: &mut Frame, state: &AppState, msg: Option<&str>) {
+pub(crate) fn render_live_find(
+    frame: &mut Frame,
+    state: &AppState,
+    msg: Option<&str>,
+    normal: bool,
+) {
     let Some(lf) = state.live_find.as_ref() else {
         return;
     };
@@ -1397,7 +1402,15 @@ pub(crate) fn render_live_find(frame: &mut Frame, state: &AppState, msg: Option<
     let [topline, inner] =
         Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(main);
     frame.render_widget(ratatui::widgets::Clear, topline);
-    let title = if lf.scanning {
+    let title = if normal {
+        // SEARCH-CONTRACT S2：Normal 导航态 topline 简化显示。
+        format!(
+            "实时递归查找 · /{} · NORMAL  [{} 项{}]",
+            lf.query,
+            lf.filtered.len(),
+            if lf.truncated { "，已截断" } else { "" }
+        )
+    } else if lf.scanning {
         format!(
             "实时递归查找  /{}  [scanning {} 项{}]",
             lf.query,
@@ -1447,13 +1460,29 @@ pub(crate) fn render_live_find(frame: &mut Frame, state: &AppState, msg: Option<
         inner,
         &mut list_state,
     );
-    let hint = format!(
-        "↑↓/Ctrl+J/K=移动（j/k 为输入） Enter=跳转 Esc=退出  匹配 {}/{} 项{}",
-        lf.filtered.len(),
-        lf.all.len(),
-        msg.map(|m| format!("  {m}")).unwrap_or_default()
-    );
-    render_input_line(frame, status_area, &lf.query, hint);
+    if normal {
+        // SEARCH-CONTRACT S2：底部状态行显示 FIND NORMAL badge + 提示。
+        let hint = format!(
+            "FIND NORMAL  ·  {}/{} 项  ·  j/k  l  /  Esc{}",
+            lf.filtered.len(),
+            lf.all.len(),
+            msg.map(|m| format!("  ·  {m}")).unwrap_or_default()
+        );
+        frame.render_widget(
+            Paragraph::new(Line::from(Span::from(hint)))
+                .style(pane_border_style(true).add_modifier(Modifier::BOLD)),
+            status_area,
+        );
+    } else {
+        // S1：保留原输入行（query 显示 + 提示）。
+        let hint = format!(
+            "↑↓/Ctrl+J/K=移动 Enter=提交 Esc=退出  匹配 {}/{} 项{}",
+            lf.filtered.len(),
+            lf.all.len(),
+            msg.map(|m| format!("  {m}")).unwrap_or_default()
+        );
+        render_input_line(frame, status_area, &lf.query, hint);
+    }
 }
 
 /// M23-6：Frecency Pane 渲染——焦点 pane 显示搜索+结果，对侧显示光标
@@ -1943,9 +1972,12 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         );
         return;
     }
-    // M55-2：`O` 实时递归查找覆盖整屏（与目录列表共用几何/图标/主题）。
-    if matches!(mode, InputMode::LiveFind) && state.live_find.is_some() {
-        render_live_find(frame, state, msg);
+    // M55-2 + SEARCH-CONTRACT：O 实时递归查找覆盖整屏。S1/S2 都走覆盖层；
+    // normal=false（S1 Search）画输入行，normal=true（S2 Normal）画 FIND NORMAL badge。
+    if let InputMode::LiveFind { normal } = mode
+        && state.live_find.is_some()
+    {
+        render_live_find(frame, state, msg, *normal);
         return;
     }
     let tab = state.active_tab();
@@ -3128,7 +3160,7 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         }
     }
     let status = match mode {
-        InputMode::LiveFind => Line::from(String::new()), // 覆盖层提前 return，不可达（M55-2）
+        InputMode::LiveFind { normal: _ } => Line::from(String::new()), // 覆盖层提前 return，不可达
         InputMode::DuView { .. }
         | InputMode::DupView { .. }
         | InputMode::TutorResetConfirm { .. } => {

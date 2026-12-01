@@ -195,8 +195,10 @@ const CMD_RANKED_LIMIT: usize = 100;
 pub(crate) enum InputMode {
     #[default]
     Normal,
-    /// M55-2：`O` 实时递归查找（输入实时过滤，j/k 为输入字符，↑↓ 移动）。
-    LiveFind,
+    /// M55-2：`O` 实时递归查找。SEARCH-CONTRACT 升级：`normal=false` 为 S1
+    /// Search 模式（输入框 + 实时过滤 + Enter 提交进 S2）；`normal=true`
+    /// 为 S2 Normal 模式（结果列表导航 + l/Enter 执行 + / 回 S1 + Esc 退出）。
+    LiveFind { normal: bool },
     /// M93-1：`:du` 后台扫描结果视图。
     DuView { cursor: usize },
     /// M93-2：`:dup` 查重结果视图。
@@ -366,7 +368,7 @@ pub(crate) fn ime_periodic_due(
 fn ime_editable_mode(mode: &InputMode) -> bool {
     matches!(
         mode,
-        InputMode::LiveFind
+        InputMode::LiveFind { normal: false }
             | InputMode::Command { .. }
             | InputMode::Search { .. }
             | InputMode::Filter { .. }
@@ -2795,13 +2797,22 @@ fn run_with_initial_mode(
                         }
                     }
                 }
-                InputMode::LiveFind => {
-                    // M55-2/3：实时递归查找——按键由专用 handler 处理；返回 true 表示退出。
-                    if crate::app::keys::live_find_key(&mut state, &mut msg, key) {
-                        if let Some(lf) = state.live_find.take() {
-                            lf.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+                InputMode::LiveFind { normal } => {
+                    // M55-2 + SEARCH-CONTRACT：实时递归查找，S1 输入 / S2 Normal 导航。
+                    let (out, new_normal) =
+                        crate::app::keys::live_find_key(&mut state, &mut msg, key, *normal);
+                    match out {
+                        crate::app::keys::LiveFindOutcome::Exit => {
+                            if let Some(lf) = state.live_find.take() {
+                                lf.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+                            }
+                            mode = InputMode::Normal;
                         }
-                        mode = InputMode::Normal;
+                        crate::app::keys::LiveFindOutcome::Stay => {
+                            if let Some(n) = new_normal {
+                                mode = InputMode::LiveFind { normal: n };
+                            }
+                        }
                     }
                 }
                 InputMode::Normal => {
@@ -2870,7 +2881,7 @@ fn run_with_initial_mode(
                             };
                         }
                         Outcome::EnterLiveFind => {
-                            mode = InputMode::LiveFind;
+                            mode = InputMode::LiveFind { normal: false };
                         }
                         Outcome::EnterViewerSearch => {
                             mode = InputMode::ViewerSearch {
