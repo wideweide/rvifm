@@ -602,62 +602,84 @@ pub(crate) fn frecency_preview_line_count(state: &AppState) -> usize {
 /// SEARCH-CONTRACT：LiveFind 按键处理结果。
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum LiveFindOutcome {
-    /// 正常留在 LiveFind；`Option<bool>` = 新的 normal 子态（None=不变）。
-    Stay,
+    /// 正常留在 LiveFind；transition = (new_normal, new_focus_viewer)，None=不变。
+    Stay((Option<bool>, Option<bool>)),
     /// 退出 LiveFind 回 Normal（后台线程 stop）。
     Exit,
 }
 
-/// M55-2 + SEARCH-CONTRACT：实时递归查找——S1 输入 / S2 Normal 导航。
+/// M55-2 + SEARCH-CONTRACT：实时递归查找——S1 输入 / S2 Normal 导航 / S2' 查看区。
 pub(crate) fn live_find_key(
     state: &mut AppState,
     msg: &mut Option<String>,
     key: KeyEvent,
     normal: bool,
-) -> (LiveFindOutcome, Option<bool>) {
+    focus_viewer: bool,
+) -> LiveFindOutcome {
     if key.kind != KeyEventKind::Press {
-        return (LiveFindOutcome::Stay, None);
+        return LiveFindOutcome::Stay((None, None));
     }
     let Some(lf) = state.live_find.as_mut() else {
-        return (LiveFindOutcome::Exit, None);
+        return LiveFindOutcome::Exit;
     };
     let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
-    let alt = key.modifiers.contains(KeyModifiers::ALT);
 
-    // SEARCH-CONTRACT：S2 Normal 模式分支。
+    // SEARCH-CONTRACT：S2' 查看区焦点——Tab/Esc 切回列表，Esc/Ctrl-C 退出整个视图。
+    if focus_viewer {
+        match key.code {
+            KeyCode::Tab => {
+                return LiveFindOutcome::Stay((None, Some(false)));
+            }
+            KeyCode::Esc | KeyCode::Char('w') => {
+                // Esc/w 关闭查看区回 S2（保留 normal=true）。
+                return LiveFindOutcome::Stay((None, Some(false)));
+            }
+            KeyCode::Char('c') if ctrl => {
+                // Ctrl-C 退出整个视图回 S0。
+                return LiveFindOutcome::Exit;
+            }
+            // 其余查看区按键交给 preview_nav 处理——但 render_live_find 是覆盖层，
+            // preview_nav 不在这里。SEARCH-3 简化版：查看区按键暂为 no-op。
+            // TODO(SEARCH-3-full): 把 j/k/gg/G/n/N/yy/zM/zz 路由给 preview_nav。
+            _ => {}
+        }
+        return LiveFindOutcome::Stay((None, None));
+    }
+
+    // SEARCH-CONTRACT：S2 Normal 模式（结果列表导航，输入框隐藏）。
     if normal {
         match key.code {
             KeyCode::Esc | KeyCode::Char('c') if ctrl => {
-                // Esc / Ctrl-C：退出搜索视图回 S0（stop 后台）。
+                // Esc/Ctrl-C：退出搜索视图回 S0（stop 后台）。
                 *msg = None;
-                return (LiveFindOutcome::Exit, None);
+                return LiveFindOutcome::Exit;
             }
             KeyCode::Char('/') => {
                 // / 回 S1，保留 query 可编辑（光标回 0 让用户能立刻看到 query）。
                 lf.cursor = 0;
-                return (LiveFindOutcome::Stay, Some(false));
+                return LiveFindOutcome::Stay((Some(false), Some(false)));
+            }
+            KeyCode::Tab => {
+                // Tab 切查看区（查看区焦点 S2'）。
+                return LiveFindOutcome::Stay((None, Some(true)));
             }
             KeyCode::Char('j') | KeyCode::Down => {
                 lf.cursor = (lf.cursor + 1).min(lf.filtered.len().saturating_sub(1));
-                return (LiveFindOutcome::Stay, None);
             }
             KeyCode::Char('k') | KeyCode::Up => {
                 lf.cursor = lf.cursor.saturating_sub(1);
-                return (LiveFindOutcome::Stay, None);
             }
             KeyCode::Char('G') => {
                 lf.cursor = lf.filtered.len().saturating_sub(1);
-                return (LiveFindOutcome::Stay, None);
             }
             KeyCode::Char('g') => {
                 lf.cursor = 0;
-                return (LiveFindOutcome::Stay, None);
             }
             KeyCode::Char('l') | KeyCode::Enter => {
                 // 执行跳转（同 M55-2 Enter 逻辑）。
                 let Some(item) = lf.selected().cloned() else {
                     *msg = Some("无匹配条目".to_owned());
-                    return (LiveFindOutcome::Stay, None);
+                    return LiveFindOutcome::Stay((None, None));
                 };
                 let entry = crate::frecency::ScoredEntry {
                     path: item.path.to_string_lossy().replace('\\', "/"),
@@ -677,11 +699,11 @@ pub(crate) fn live_find_key(
                     Err(e) => e,
                 });
                 crate::app::exec::record_live_visit(state, state.active, side);
-                return (LiveFindOutcome::Exit, None);
+                return LiveFindOutcome::Exit;
             }
             _ => {}
         }
-        return (LiveFindOutcome::Stay, None);
+        return LiveFindOutcome::Stay((None, None));
     }
 
     // SEARCH-CONTRACT：S1 Search 输入模式（原 M55-2 逻辑）。
@@ -689,47 +711,39 @@ pub(crate) fn live_find_key(
         KeyCode::Esc => {
             // S1 Esc：直接退出回 S0（不两级），理由见 NOTES §7.1。
             *msg = None;
-            return (LiveFindOutcome::Exit, None);
+            return LiveFindOutcome::Exit;
         }
         KeyCode::Backspace => {
             lf.query.pop();
             lf.cursor = 0;
             lf.refilter();
-            return (LiveFindOutcome::Stay, None);
         }
         KeyCode::Enter => {
             // S1 Enter：提交 query 进 S2。空 query 或无匹配也允许进入（结果为 0）。
             *msg = None;
-            if lf.filtered.is_empty() && !lf.query.is_empty() {
-                // 有 query 但无匹配 → 还是进 S2（空结果列表），让用户 / 回 S1 改 query。
-            }
-            return (LiveFindOutcome::Stay, Some(true));
+            return LiveFindOutcome::Stay((Some(true), Some(false)));
         }
         KeyCode::Down | KeyCode::Char('j') if ctrl => {
             lf.cursor = (lf.cursor + 1).min(lf.filtered.len().saturating_sub(1));
-            return (LiveFindOutcome::Stay, None);
         }
         KeyCode::Up | KeyCode::Char('k') if ctrl => {
             lf.cursor = lf.cursor.saturating_sub(1);
-            return (LiveFindOutcome::Stay, None);
         }
         KeyCode::Down => {
             lf.cursor = (lf.cursor + 1).min(lf.filtered.len().saturating_sub(1));
-            return (LiveFindOutcome::Stay, None);
         }
         KeyCode::Up => {
             lf.cursor = lf.cursor.saturating_sub(1);
-            return (LiveFindOutcome::Stay, None);
         }
-        KeyCode::Char(c) if !ctrl && !alt => {
+        KeyCode::Char(c) => {
+            // 输入字符加入 query 并重过滤。
             lf.query.push(c);
             lf.cursor = 0;
             lf.refilter();
-            return (LiveFindOutcome::Stay, None);
         }
         _ => {}
     }
-    (LiveFindOutcome::Stay, None)
+    LiveFindOutcome::Stay((None, None))
 }
 
 /// M89-2：标记当前条目并沿方向移动 N 步（共 N+1 项）。

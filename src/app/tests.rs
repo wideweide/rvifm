@@ -3659,14 +3659,17 @@ fn m553_live_find_input_filter_move_and_enter_jump() {
     let key = |code: KeyCode, mods: KeyModifiers| KeyEvent::new(code, mods);
     let none = KeyModifiers::NONE;
     // 输入 a → 命中 2 项。
-    let (out, new_normal) = live_find_key(
+    let outcome = live_find_key(
         &mut state,
         &mut msg,
         key(KeyCode::Char('a'), none),
         false,
+        false,
     );
-    assert_eq!(out, crate::app::keys::LiveFindOutcome::Stay);
-    assert_eq!(new_normal, None);
+    assert!(matches!(
+        outcome,
+        crate::app::keys::LiveFindOutcome::Stay((None, None))
+    ));
     assert_eq!(state.live_find.as_ref().unwrap().query, "a");
     assert_eq!(state.live_find.as_ref().unwrap().filtered.len(), 2);
     // j/k 是输入字符（aj 无命中），不是移动。
@@ -3674,6 +3677,7 @@ fn m553_live_find_input_filter_move_and_enter_jump() {
         &mut state,
         &mut msg,
         key(KeyCode::Char('j'), none),
+        false,
         false,
     );
     assert_eq!(state.live_find.as_ref().unwrap().query, "aj");
@@ -3683,32 +3687,26 @@ fn m553_live_find_input_filter_move_and_enter_jump() {
         &mut msg,
         key(KeyCode::Backspace, none),
         false,
+        false,
     );
     assert_eq!(state.live_find.as_ref().unwrap().filtered.len(), 2);
     // ↑↓ 移动光标（j/k 之外的导航键）。
-    let _ = live_find_key(
-        &mut state,
-        &mut msg,
-        key(KeyCode::Down, none),
-        false,
-    );
+    let _ = live_find_key(&mut state, &mut msg, key(KeyCode::Down, none), false, false);
     assert_eq!(state.live_find.as_ref().unwrap().cursor, 1);
-    let _ = live_find_key(
-        &mut state,
-        &mut msg,
-        key(KeyCode::Up, none),
-        false,
-    );
+    let _ = live_find_key(&mut state, &mut msg, key(KeyCode::Up, none), false, false);
     assert_eq!(state.live_find.as_ref().unwrap().cursor, 0);
     // S1 Enter：提交进 S2（不再跳转条目，SEARCH-CONTRACT 差异）。
-    let (out, new_normal) = live_find_key(
+    let outcome = live_find_key(
         &mut state,
         &mut msg,
         key(KeyCode::Enter, none),
         false,
+        false,
     );
-    assert_eq!(out, crate::app::keys::LiveFindOutcome::Stay);
-    assert_eq!(new_normal, Some(true)); // SEARCH-CONTRACT：Enter → S2
+    assert!(matches!(
+        outcome,
+        crate::app::keys::LiveFindOutcome::Stay((Some(true), Some(false)))
+    ));
     // SEARCH-CONTRACT：S1 Enter 提交进 S2，不退出、不跳转条目、不登记 live_recorded。
     assert!(
         state.live_find.is_some(),

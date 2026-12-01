@@ -195,10 +195,11 @@ const CMD_RANKED_LIMIT: usize = 100;
 pub(crate) enum InputMode {
     #[default]
     Normal,
-    /// M55-2：`O` 实时递归查找。SEARCH-CONTRACT 升级：`normal=false` 为 S1
-    /// Search 模式（输入框 + 实时过滤 + Enter 提交进 S2）；`normal=true`
-    /// 为 S2 Normal 模式（结果列表导航 + l/Enter 执行 + / 回 S1 + Esc 退出）。
-    LiveFind { normal: bool },
+    /// M55-2：`O` 实时递归查找。SEARCH-CONTRACT 升级：
+    /// - `normal=false` 为 S1 Search 模式（输入框 + 实时过滤 + Enter 提交进 S2）；
+    /// - `normal=true, focus_viewer=false` 为 S2 Normal 模式（结果列表导航 + l/Enter 执行 + / 回 S1）；
+    /// - `normal=true, focus_viewer=true` 为 S2' 查看区焦点（查看区行为复用 VIEW-CONTRACT §3.3/§3.4）。
+    LiveFind { normal: bool, focus_viewer: bool },
     /// M93-1：`:du` 后台扫描结果视图。
     DuView { cursor: usize },
     /// M93-2：`:dup` 查重结果视图。
@@ -368,8 +369,10 @@ pub(crate) fn ime_periodic_due(
 fn ime_editable_mode(mode: &InputMode) -> bool {
     matches!(
         mode,
-        InputMode::LiveFind { normal: false }
-            | InputMode::Command { .. }
+        InputMode::LiveFind {
+            normal: false,
+            focus_viewer: false,
+        } | InputMode::Command { .. }
             | InputMode::Search { .. }
             | InputMode::Filter { .. }
             | InputMode::HelpSearch { .. }
@@ -2797,20 +2800,42 @@ fn run_with_initial_mode(
                         }
                     }
                 }
-                InputMode::LiveFind { normal } => {
-                    // M55-2 + SEARCH-CONTRACT：实时递归查找，S1 输入 / S2 Normal 导航。
-                    let (out, new_normal) =
-                        crate::app::keys::live_find_key(&mut state, &mut msg, key, *normal);
-                    match out {
+                InputMode::LiveFind {
+                    normal,
+                    focus_viewer,
+                } => {
+                    // M55-2 + SEARCH-CONTRACT：实时递归查找，S1 / S2 列表 / S2' 查看区三态。
+                    let outcome = crate::app::keys::live_find_key(
+                        &mut state,
+                        &mut msg,
+                        key,
+                        *normal,
+                        *focus_viewer,
+                    );
+                    match outcome {
                         crate::app::keys::LiveFindOutcome::Exit => {
                             if let Some(lf) = state.live_find.take() {
                                 lf.stop.store(true, std::sync::atomic::Ordering::Relaxed);
                             }
                             mode = InputMode::Normal;
                         }
-                        crate::app::keys::LiveFindOutcome::Stay => {
-                            if let Some(n) = new_normal {
-                                mode = InputMode::LiveFind { normal: n };
+                        crate::app::keys::LiveFindOutcome::Stay((new_normal, new_focus_viewer)) => {
+                            // transition: (new_normal, new_focus_viewer)，None=不变
+                            if let (Some(n), Some(fv)) = (new_normal, new_focus_viewer) {
+                                mode = InputMode::LiveFind {
+                                    normal: n,
+                                    focus_viewer: fv,
+                                };
+                            } else if let Some(n) = new_normal {
+                                mode = InputMode::LiveFind {
+                                    normal: n,
+                                    focus_viewer: *focus_viewer,
+                                };
+                            } else if let Some(fv) = new_focus_viewer {
+                                mode = InputMode::LiveFind {
+                                    normal: *normal,
+                                    focus_viewer: fv,
+                                };
                             }
                         }
                     }
@@ -2881,7 +2906,10 @@ fn run_with_initial_mode(
                             };
                         }
                         Outcome::EnterLiveFind => {
-                            mode = InputMode::LiveFind { normal: false };
+                            mode = InputMode::LiveFind {
+                                normal: false,
+                                focus_viewer: false,
+                            };
                         }
                         Outcome::EnterViewerSearch => {
                             mode = InputMode::ViewerSearch {

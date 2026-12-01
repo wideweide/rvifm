@@ -1385,48 +1385,95 @@ fn render_input_line(frame: &mut Frame, area: ratatui::layout::Rect, query: &str
 }
 
 /// M55-2：`O` 实时递归查找渲染——复用 frecency 的列表几何/图标/高亮，
-/// 状态栏带边框输入框与 scanning 计数。
+/// M55-2 + SEARCH-CONTRACT：实时递归查找整屏覆盖。
+/// S1 覆盖整屏（tab_bar + topline + 列表 + 状态栏输入行）；
+/// S2/S2' 走双 pane 布局（左列表 + 右预览）；badge 按子态显示 FIND SEARCH / FIND NORMAL / FIND VIEW。
 pub(crate) fn render_live_find(
     frame: &mut Frame,
     state: &AppState,
     msg: Option<&str>,
     normal: bool,
+    focus_viewer: bool,
 ) {
     let Some(lf) = state.live_find.as_ref() else {
         return;
     };
-    let [tab_bar_area, main, _right, status_area] =
-        pane_layout(frame.area(), crate::config::LayoutMode::Dual, false);
+    // S1 还是覆盖整屏（双 pane GeometryMode::Single），S2/S2' 开启双 pane 布局。
+    let [tab_bar_area, main, right, status_area] = if normal {
+        pane_layout(frame.area(), crate::config::LayoutMode::Dual, true)
+    } else {
+        pane_layout(frame.area(), crate::config::LayoutMode::Dual, false)
+    };
     let tab_spans = tab_bar_spans(state, tab_bar_area.width, false);
     frame.render_widget(Paragraph::new(Line::from(tab_spans)), tab_bar_area);
+
+    // SEARCH-CONTRACT：S2/S2' 画右侧查看区（预览 pane）。
+    if normal {
+        let item = lf.selected().cloned();
+        let preview_title = item
+            .as_ref()
+            .map(|i| {
+                format!(
+                    "查看: {}",
+                    i.path
+                        .file_name()
+                        .map(|s| s.to_string_lossy().to_string())
+                        .unwrap_or_default()
+                )
+            })
+            .unwrap_or_else(|| "查看: 无选中".to_owned());
+        frame.render_widget(
+            ratatui::widgets::Block::default()
+                .title(Line::from(Span::styled(
+                    preview_title,
+                    Style::default().add_modifier(Modifier::BOLD),
+                )))
+                .borders(ratatui::widgets::Borders::ALL)
+                .border_style(pane_border_style(focus_viewer)),
+            right,
+        );
+        if let Some(entry) = item {
+            // SEARCH-CONTRACT：查看区完全复用 VIEW-CONTRACT 的渲染路径。
+            // viewer_state 暂传 None（LiveFind 独立状态机，不带 ViewerState）。
+            let preview_area = right.inner(ratatui::layout::Margin::new(1, 1));
+            crate::app::preview::render_view_path(frame, state, &entry.path, preview_area, None);
+        }
+    }
+
+    // 左侧列表区（S1 或 S2 都在这里）。
     let [topline, inner] =
         Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(main);
     frame.render_widget(ratatui::widgets::Clear, topline);
-    let title = if normal {
-        // SEARCH-CONTRACT S2：Normal 导航态 topline 简化显示。
+    let badge_title = if normal && focus_viewer {
         format!(
-            "实时递归查找 · /{} · NORMAL  [{} 项{}]",
+            "实时递归查找  FIND VIEW  cursor={}/{}",
+            lf.cursor + 1,
+            lf.filtered.len()
+        )
+    } else if normal {
+        format!(
+            "实时递归查找  FIND NORMAL  /{} [{} 项{}]",
             lf.query,
             lf.filtered.len(),
             if lf.truncated { "，已截断" } else { "" }
         )
     } else if lf.scanning {
         format!(
-            "实时递归查找  /{}  [scanning {} 项{}]",
+            "实时递归查找  FIND SEARCH  /{} [scanning {} 项{}]",
             lf.query,
             lf.all.len(),
             if lf.truncated { "，已截断" } else { "" }
         )
     } else {
         format!(
-            "实时递归查找  /{}  [{} 项{}]",
+            "实时递归查找  FIND SEARCH  /{} [{} 项{}]",
             lf.query,
             lf.filtered.len(),
             if lf.truncated { "，已截断" } else { "" }
         )
     };
     frame.render_widget(
-        Paragraph::new(title).style(pane_border_style(true).add_modifier(Modifier::BOLD)),
+        Paragraph::new(badge_title).style(pane_border_style(true).add_modifier(Modifier::BOLD)),
         topline,
     );
     let items: Vec<ListItem> = lf
@@ -1460,28 +1507,38 @@ pub(crate) fn render_live_find(
         inner,
         &mut list_state,
     );
-    if normal {
-        // SEARCH-CONTRACT S2：底部状态行显示 FIND NORMAL badge + 提示。
-        let hint = format!(
-            "FIND NORMAL  ·  {}/{} 项  ·  j/k  l  /  Esc{}",
-            lf.filtered.len(),
-            lf.all.len(),
-            msg.map(|m| format!("  ·  {m}")).unwrap_or_default()
-        );
-        frame.render_widget(
-            Paragraph::new(Line::from(Span::from(hint)))
-                .style(pane_border_style(true).add_modifier(Modifier::BOLD)),
-            status_area,
-        );
+
+    // 状态栏：S1 画输入行，S2/S2' 画 badge 提示行。
+    let badge = if normal && focus_viewer {
+        "FIND VIEW"
+    } else if normal {
+        "FIND NORMAL"
     } else {
-        // S1：保留原输入行（query 显示 + 提示）。
+        "FIND SEARCH"
+    };
+    if !normal {
         let hint = format!(
-            "↑↓/Ctrl+J/K=移动 Enter=提交 Esc=退出  匹配 {}/{} 项{}",
+            "Enter 提交 Esc 退出  匹配 {}/{} 项{}",
             lf.filtered.len(),
             lf.all.len(),
             msg.map(|m| format!("  {m}")).unwrap_or_default()
         );
         render_input_line(frame, status_area, &lf.query, hint);
+    } else {
+        let hint = match focus_viewer {
+            true => format!(
+                "{badge}  ·  Tab 回列表  Esc/w 关闭  Ctrl-C 退出  ·  cursor={}/{}",
+                lf.cursor + 1,
+                lf.filtered.len()
+            ),
+            false => format!(
+                "{badge}  ·  j/k  l  /  Tab 查看  Esc 退出  ·  {}/{} 项{}",
+                lf.cursor + 1,
+                lf.filtered.len(),
+                msg.map(|m| format!("  ·  {m}")).unwrap_or_default()
+            ),
+        };
+        frame.render_widget(Paragraph::new(Line::from(Span::from(hint))), status_area);
     }
 }
 
@@ -1972,12 +2029,15 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         );
         return;
     }
-    // M55-2 + SEARCH-CONTRACT：O 实时递归查找覆盖整屏。S1/S2 都走覆盖层；
-    // normal=false（S1 Search）画输入行，normal=true（S2 Normal）画 FIND NORMAL badge。
-    if let InputMode::LiveFind { normal } = mode
+    // M55-2 + SEARCH-CONTRACT：O 实时递归查找覆盖整屏。S1/S2/S2' 都走覆盖层；
+    // normal=false（S1 Search）画输入行，normal=true（S2/S2'）画 FIND NORMAL badge。
+    if let InputMode::LiveFind {
+        normal,
+        focus_viewer,
+    } = mode
         && state.live_find.is_some()
     {
-        render_live_find(frame, state, msg, *normal);
+        render_live_find(frame, state, msg, *normal, *focus_viewer);
         return;
     }
     let tab = state.active_tab();
@@ -3160,7 +3220,10 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         }
     }
     let status = match mode {
-        InputMode::LiveFind { normal: _ } => Line::from(String::new()), // 覆盖层提前 return，不可达
+        InputMode::LiveFind {
+            normal: _,
+            focus_viewer: _,
+        } => Line::from(String::new()), // 覆盖层提前 return，不可达
         InputMode::DuView { .. }
         | InputMode::DupView { .. }
         | InputMode::TutorResetConfirm { .. } => {

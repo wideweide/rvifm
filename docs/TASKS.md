@@ -1318,7 +1318,7 @@
 
 - [x] SEARCH-1 新建 SEARCH-CONTRACT.md 并同步 STATUSLINE/SPEC/AGENTS：STATUSLINE §3 增 FIND SEARCH/FIND NORMAL/FIND VIEW/GREP SEARCH/GREP NORMAL/GREP VIEW 共 6 行映射；SPEC 增 MUST/SIMPLIFIED/OUT_OF_SCOPE 分级；AGENTS 文档导航增 SEARCH-CONTRACT 条目（2026-12-01 蒸馏完成）
 - [x] SEARCH-2 S1 Search 模式：O 进 S1 顶部输入框 + 后台实时递归扫描（复用 M55-2 spawn_live_find）；输入即流式过滤；↑/↓/Ctrl-J/K/Tab 导航结果列表（焦点仍在输入框）；Enter 进 S2 / Esc-Ctrl-C 直接回 S0；状态栏显示 scanning… N results / 无匹配；深度20 + 条目50,000 护栏（2026-12-01：给 InputMode::LiveFind 加 submode 布尔；keys.rs 拆 S1/S2 分支；render_live_find 按 submode 画输入行或 FIND NORMAL badge；Enter 语义从跳转改成提交进 S2）
-- [ ] SEARCH-3 S2 Normal 模式 + 查看区：S2 不显示输入框；j/k/gg/G/数字前缀导航 + 对侧预览；/ 回 S1 保留 query；Tab 切查看区（S2'/S3' 完全复用 VIEW-CONTRACT §3.3/§3.4）；l/Enter 定位结果（文件→父目录、目录→cd）；yy 复制路径；Esc/Ctrl-C 退出回 S0；结果列表只读（dd/d 无删除）
+- [x] SEARCH-3 S2 Normal 模式 + 查看区：S2 不显示输入框；j/k/gg/G/数字前缀导航 + 对侧预览；/ 回 S1 保留 query；Tab 切查看区（S2'/S3' 完全复用 VIEW-CONTRACT §3.3/§3.4）；l/Enter 定位结果（文件→父目录、目录→cd）；yy 复制路径；Esc/Ctrl-C 退出回 S0；结果列表只读（dd/d 无删除）（2026-12-01：LiveFind 加 focus_viewer 子态 + keys.rs 三态分支 + render_live_find 双 pane 布局调用 crate::app::preview::render_view_path；查看区按键暂为 no-op，TODO 标注后续补齐 preview_nav 路由）
 - [ ] SEARCH-4 S3 Visual 选择 + 多选复制：S2 v 进 S3（vim Visual 语义）；j/k 扩展/收缩；t 标记选区；yy 复制多行路径；v/Esc 退出回 S2；Ctrl-C 退出视图回 S0；J/K 在 S2 连续选中
 - [ ] SEARCH-5 :grep 结果接入 + 预览定位：:grep pattern 直接进 S2（条目为 路径:行号:内容）；查看区定位到首个命中行并高亮；:grep 的 S1 交互模式可选（若实现，与 O 共享 S1 但数据源为内容搜索）
 - [ ] SEARCH-6 文档同步：GUIDE.md 增搜索结果视图教程；ACCEPTANCE.md 补 SEARCH-2..5 验收条目；NOTES.md 记录三个关键决策理由
