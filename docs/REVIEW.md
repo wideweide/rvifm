@@ -80,3 +80,22 @@
 - diff 专属足迹约 1000+ 行 + `similar` 依赖；git 状态列与其它 git 命令基础设施保留。
 - 新增目录聚合标识需求：复用 `parse_status` 已有的首段聚合数据，不做递归 git 查询。
 - 结论投递：SPEC M109/M110、TASKS/PLAN/ACCEPTANCE/STATE/NOTES；本轮仅登记，等待确认执行。
+
+## 状态栏审计（2026-12-01，CONTRACT-2，对照 STATUSLINE-CONTRACT §2/§3）
+
+审计范围：`src/app/render.rs` 状态栏渲染（约 L3100–L3450）与 `src/state.rs` 的 `InputMode` 分派。只读审计，未改代码。
+
+| 契约要求 | 当前实现 | 状态 | 代码位置 |
+|---|---|---|---|
+| ① 焦点图标 ◀/▶（badge 前缀） | 无焦点图标；badge 只有模式名文本 | ❌ 缺失 | render.rs:3201/3206/3431 |
+| ② 模式名英文大写、与 §3 映射一致 | 仅 ` NORMAL `；无 `VISUAL`/`FRECENCY NORMAL`/`FRECENCY SEARCH`/`VIEW`/`FRECENCY VIEW`/`COMMAND` 系列；预览焦点统一显示 `-- 预览--`，未区分 ：view 与 frecency 查看 | ❌ 不一致 | render.rs:3189-3208（Normal 分支）；frecency 复用同一 NORMAL badge |
+| ③ 无 `-- 预览--` / `-- Normal --` 旧文案残留 | 存在 3 处：`-- 预览--`（preview_focus badge）、`-- Normal --`（命令 S2）、`-- Visual --`（命令 S3）；命令 S1 仅 `:` 前缀提示、无模式 badge | ❌ 残留 | render.rs:3201、3140±、3143±（Command S2/S3 分支文本） |
+| ④ 背景色统一主题 token（与目录列表 Normal 一致） | 硬编码 `Color::LightCyan` + `Color::Black` 前景，共 3 处；未走主题 token，Light 主题下不一致 | ❌ 不一致 | render.rs:3201、3206、3431 |
+| ⑤ 焦点切换时模式名正确更新 | badge 随 `tab.preview_focus`/输入模式重渲染，逻辑上联动；但因无焦点图标且未区分 :view/frecency，切换后显示内容不满足映射表 | ⚠️ 部分 | render.rs:3189-3208（按 mode/preview_focus 分派） |
+
+**附加发现**：
+- 命令模式 S1（Search 输入中）左段是 `:` + 输入 + 按键提示，无 badge 背景（M123 设计），需按契约补 `COMMAND` badge 或在 STATUSLINE §3 明示豁免——建议 CONTRACT-3 一并实现。
+- 目录列表 Visual 状态：左段仍 ` NORMAL `，VISUAL 信息在中段 `VISUAL (n selected)` 文本（render.rs:3250-3252）；契约要求左段 badge 为 `VISUAL`，中段计数可保留。
+- 状态栏自定义文本 `state.statusline_text`（render.rs:3209）优先级高于 badge，不受本契约约束，保留。
+
+**整改建议**（供 CONTRACT-3）：新增主题 token（如 `statusline_badge_bg`，回退 LightCyan）→ 统一 badge 构造函数（焦点图标 + 模式名）→ 按 InputMode + tab 状态查 §3 映射产出模式名 → 移除 3 处旧文案分支。
