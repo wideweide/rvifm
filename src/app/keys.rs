@@ -2738,9 +2738,23 @@ fn mouse_text_selection_clip(
             | InputMode::HelpSearch { .. }
             | InputMode::TutorList { .. }
             | InputMode::TutorListSearch { .. }
-    ) || state.tutor.is_some()
-    {
+    ) {
         return Some(area);
+    }
+    if state.tutor.is_some() {
+        // 向导会话：仅底部面板是文本区；面板之外（目录列表）仍是语义复制。
+        let narrow = area.width < 80;
+        let panel_h = (area.height / 4).clamp(6, if narrow { 8 } else { 10 });
+        let panel_y = area.height.saturating_sub(panel_h + 1);
+        let panel = ratatui::layout::Rect {
+            x: 0,
+            y: panel_y,
+            width: area.width,
+            height: panel_h,
+        };
+        if start.1 >= panel.y && start.1 < panel.y + panel.height {
+            return Some(panel);
+        }
     }
     if let InputMode::Command { comp: Some(_), .. } = mode {
         return None; // 命令补全：语义复制
@@ -2921,6 +2935,7 @@ pub(crate) fn handle_mouse(
         MouseEventKind::Up(MouseButton::Left) => {
             let sel = state.text_selection.take();
             if let Some((start_col, start_row)) = state.mouse_drag.take() {
+                let moved = (start_col, start_row) != (mouse.column, mouse.row);
                 let text_mode =
                     mouse_text_selection_clip(state, mode, (start_col, start_row), area).is_some();
                 if let Some(sel) = sel.filter(|s| s.exceeds_cell_threshold()) {
@@ -2933,9 +2948,10 @@ pub(crate) fn handle_mouse(
                         crate::app::exec::copy_to_clipboard(&text);
                         *msg = None;
                     } else {
+                        // M126-7：纯文本区域无可见文本可复制。
                         *msg = Some("无可复制内容".to_owned());
                     }
-                } else if !text_mode {
+                } else if !text_mode && moved {
                     // 语义区域：保持 M120-7 路径/命令复制语义。
                     let text = mouse_drag_text(
                         state,
@@ -2954,9 +2970,9 @@ pub(crate) fn handle_mouse(
             return;
         }
         MouseEventKind::Down(MouseButton::Left) => {
-            // 新按下时清除旧选区；拖选起点在 Drag 记录。
+            // 新按下时清除旧选区，并记录拖选起点（按下位置比首个 Drag 更准）。
             state.text_selection = None;
-            state.mouse_drag = None;
+            state.mouse_drag = Some((mouse.column, mouse.row));
         }
         _ => {
             state.text_selection = None;

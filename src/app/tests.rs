@@ -16332,10 +16332,10 @@ fn m971_markdown_preview_renders_heading() {
     state.ensure_special_preview(&path, false);
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     while state.md_preview.peek(&path).is_none() && std::time::Instant::now() < deadline {
-        if let Ok((generation, p, width, lines)) = state.md_rx.try_recv() {
-            if generation == state.preview_generation {
-                state.md_preview.insert(p.clone(), (p, width, lines));
-            }
+        if let Ok((generation, p, width, lines)) = state.md_rx.try_recv()
+            && generation == state.preview_generation
+        {
+            state.md_preview.insert(p.clone(), (p, width, lines));
         }
     }
     assert!(
@@ -17208,7 +17208,7 @@ fn m1131_markdown_viewer_search_highlight_and_previous_next_match() {
         "needle two".to_owned(),
     ]
     .into_iter()
-    .map(|line| ratatui::text::Line::from(line))
+    .map(ratatui::text::Line::from)
     .collect();
     state.md_preview.insert(path.clone(), (path, 56, rendered));
 
@@ -17320,10 +17320,10 @@ fn m1134_markdown_worker_uses_viewport_width() {
     state.ensure_special_preview_at_width(&path, false, 32);
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     while state.md_preview.peek(&path).is_none() && std::time::Instant::now() < deadline {
-        if let Ok((generation, p, width, lines)) = state.md_rx.try_recv() {
-            if generation == state.preview_generation {
-                state.md_preview.insert(p.clone(), (p, width, lines));
-            }
+        if let Ok((generation, p, width, lines)) = state.md_rx.try_recv()
+            && generation == state.preview_generation
+        {
+            state.md_preview.insert(p.clone(), (p, width, lines));
         }
         std::thread::yield_now();
     }
@@ -17410,7 +17410,7 @@ fn m1081_view_image_renders_directly_frecency_keeps_metadata_quick() {
 fn m1101_directory_git_aggregate_count_from_existing_status() {
     let raw = b" M dir/a.txt\0?? dir/b.txt\0 M other.txt\0";
     let status = crate::git::parse_status("", raw);
-    assert!(status.entries.get("dir").is_some(), "目录条目应有聚合状态");
+    assert!(status.entries.contains_key("dir"), "目录条目应有聚合状态");
     assert_eq!(
         status.child_counts.get("dir"),
         Some(&2),
@@ -18077,4 +18077,121 @@ fn m125_both_panes_show_full_date_with_long_name() {
     let right: String = row[40..].iter().collect();
     assert!(left.contains(&stamp), "左栏日期应完整: {left}");
     assert!(right.contains(&stamp), "右栏日期应完整: {right}");
+}
+
+/// M126-2：帧快照必须取自 `CompletedFrame::buffer`；若取 draw 之后的
+/// `current_buffer_mut()`，拿到的是被 swap_buffers 重置的空缓冲区。
+#[test]
+fn m126_2_draw_snapshot_keeps_rendered_frame() {
+    let (_tmp, mut state) = make_state(2);
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 20)).unwrap();
+    draw_and_snapshot(&mut terminal, &mut state, &InputMode::Normal, None).unwrap();
+    let buf = state.screen_buf.as_ref().expect("应有帧快照");
+    assert_eq!(buf.area, ratatui::layout::Rect::new(0, 0, 80, 20));
+    let text: String = buf.content.iter().map(|c| c.symbol()).collect();
+    assert!(
+        text.chars().any(|c| !c.is_whitespace()),
+        "快照应含渲染文本（空缓冲区即旧缺陷）"
+    );
+    let sel = crate::app::selection::TextSelection {
+        start: (0, 0),
+        end: (79, 19),
+        clip: Some(buf.area),
+    };
+    assert!(!crate::app::selection::extract_text(buf, sel).is_empty());
+}
+
+/// M126-2：帮助页拖选释放后应复制所见文本——成功时清空状态栏消息；
+/// 空缓冲区旧缺陷会落到「无可复制内容」。
+#[test]
+fn m126_2_help_drag_copies_visible_text() {
+    let (_tmp, mut state) = make_state(2);
+    let mode = InputMode::HelpView {
+        scroll: 0,
+        search: None,
+    };
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 20)).unwrap();
+    draw_and_snapshot(&mut terminal, &mut state, &mode, None).unwrap();
+    let area = ratatui::layout::Rect::new(0, 0, 80, 20);
+    let mut msg: Option<String> = None;
+    let ev = |kind: MouseEventKind, column: u16, row: u16| MouseEvent {
+        kind,
+        column,
+        row,
+        modifiers: KeyModifiers::NONE,
+    };
+    // 帮助页正文从第 1 行开始（第 0 行是标题边框）。
+    handle_mouse(
+        &mut state,
+        &mode,
+        &ev(MouseEventKind::Down(MouseButton::Left), 2, 1),
+        &mut msg,
+        area,
+    );
+    handle_mouse(
+        &mut state,
+        &mode,
+        &ev(MouseEventKind::Drag(MouseButton::Left), 20, 3),
+        &mut msg,
+        area,
+    );
+    handle_mouse(
+        &mut state,
+        &mode,
+        &ev(MouseEventKind::Up(MouseButton::Left), 20, 3),
+        &mut msg,
+        area,
+    );
+    assert!(state.text_selection.is_none(), "释放后清除选区");
+    assert!(msg.is_none(), "帮助页拖选应复制所见文本，实际提示: {msg:?}");
+}
+
+/// M126-2：tutor 会话里拖选底部面板应复制所见提示文本；
+/// 面板之外的列表行仍是语义复制（不绘制文本选区）。
+#[test]
+fn m126_2_tutor_panel_drag_copies_prompt_text() {
+    let base = crate::tutor::module_by_id("core_nav").unwrap();
+    let (_tmp, mut state) = make_state(2);
+    state.tutor = Some(crate::tutor::TutorSession {
+        module: base,
+        idx: 0,
+        marks: Vec::new(),
+        done: false,
+        review: false,
+    });
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 24)).unwrap();
+    draw_and_snapshot(&mut terminal, &mut state, &InputMode::Normal, None).unwrap();
+    let area = ratatui::layout::Rect::new(0, 0, 80, 24);
+    // 面板高度 6、其下保留 1 行状态栏 → 面板起始行 17。
+    let panel_row = 18;
+    let mut msg: Option<String> = None;
+    let ev = |kind: MouseEventKind, column: u16, row: u16| MouseEvent {
+        kind,
+        column,
+        row,
+        modifiers: KeyModifiers::NONE,
+    };
+    handle_mouse(
+        &mut state,
+        &InputMode::Normal,
+        &ev(MouseEventKind::Down(MouseButton::Left), 2, panel_row),
+        &mut msg,
+        area,
+    );
+    handle_mouse(
+        &mut state,
+        &InputMode::Normal,
+        &ev(MouseEventKind::Drag(MouseButton::Left), 30, panel_row + 1),
+        &mut msg,
+        area,
+    );
+    handle_mouse(
+        &mut state,
+        &InputMode::Normal,
+        &ev(MouseEventKind::Up(MouseButton::Left), 30, panel_row + 1),
+        &mut msg,
+        area,
+    );
+    assert!(state.text_selection.is_none(), "释放后清除选区");
+    assert!(msg.is_none(), "tutor 面板拖选应复制文本，实际: {msg:?}");
 }

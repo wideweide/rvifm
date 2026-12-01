@@ -1189,7 +1189,6 @@ impl AppState {
                 entries,
             });
             self.drain_dir_loads(&config);
-            return;
         }
         #[cfg(not(test))]
         std::thread::spawn(move || {

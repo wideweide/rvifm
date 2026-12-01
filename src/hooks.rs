@@ -137,7 +137,6 @@ pub fn record_async(record: crate::frecency::EntryRecord) {
     #[cfg(test)]
     {
         let _ = record;
-        return;
     }
     #[cfg(not(test))]
     let _ = visit_sender().send((record, None));

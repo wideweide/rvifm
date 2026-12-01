@@ -744,6 +744,21 @@ fn initial_mode_for_startup(config_exists: bool) -> InputMode {
     }
 }
 
+/// M126：绘制一帧并快照该帧缓冲区。
+///
+/// 必须用 `CompletedFrame::buffer`——`draw` 末尾会 `swap_buffers` 并重置新的
+/// current buffer，之后 `terminal.current_buffer_mut()` 取到的是空缓冲区。
+fn draw_and_snapshot<B: ratatui::backend::Backend>(
+    terminal: &mut ratatui::Terminal<B>,
+    state: &mut AppState,
+    mode: &InputMode,
+    msg: Option<&str>,
+) -> Result<(), B::Error> {
+    let completed = terminal.draw(|frame| render(frame, state, mode, msg))?;
+    state.screen_buf = Some(completed.buffer.clone());
+    Ok(())
+}
+
 /// 事件循环：进入时终端已由 `ratatui::init` 处于 raw mode + 备用屏。
 pub fn run(terminal: ratatui::DefaultTerminal) -> std::io::Result<()> {
     // 必须在 `ensure_default_config()` 生成默认配置之前判断。
@@ -1028,9 +1043,8 @@ fn run_with_initial_mode(
                 tab.archive_preview_tmp = None;
             }
         }
-        terminal.draw(|frame| render(frame, &state, &mode, msg.as_deref()))?;
-        // M126：快照渲染缓冲区，供鼠标文本选区抽取“所见字符”。
-        state.screen_buf = Some(terminal.current_buffer_mut().clone());
+        // M126：绘制并快照渲染缓冲区，供鼠标文本选区抽取“所见字符”。
+        draw_and_snapshot(&mut terminal, &mut state, &mode, msg.as_deref())?;
         // 列表区高度 = 终端高度 - 状态栏 1 行。
         let viewport_h = terminal.size()?.height.saturating_sub(1);
         // AUDIT-7：block=true opener 的挂起执行（open_selected 经

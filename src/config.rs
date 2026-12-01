@@ -779,6 +779,64 @@ pub fn quickjump_alias(c: char) -> Option<String> {
     QUICKJUMP.get().and_then(|m| m.get(&c.to_string()).cloned())
 }
 
+/// M98-1：把主题名写回用户配置的 `[ui] theme`（不存在则创建最小配置）。
+pub fn set_theme_in_config(name: &str) -> std::io::Result<()> {
+    let path = config_path();
+    let mut body = std::fs::read_to_string(&path).unwrap_or_default();
+    let escaped = name.replace('\\', "\\\\").replace('"', "\\\"");
+    let line = format!("theme = \"{escaped}\"");
+    let mut found = false;
+    let lines: Vec<String> = body
+        .lines()
+        .map(|l| {
+            if l.trim_start().starts_with("theme =") {
+                found = true;
+                format!(
+                    "{}{}",
+                    l.chars()
+                        .take_while(|c| c.is_whitespace())
+                        .collect::<String>(),
+                    line
+                )
+            } else {
+                l.to_owned()
+            }
+        })
+        .collect();
+    body = lines.join("\n") + "\n";
+    if !found {
+        body.push_str("\n[ui]\n");
+        body.push_str(&line);
+        body.push('\n');
+    }
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::write(&path, body)
+}
+
+/// M98-2：TOML 深合并（包覆盖基础表，新增键追加）。
+fn merge_toml(base: &mut toml::Value, pack: toml::Value) {
+    let Some(pack_table) = pack.as_table() else {
+        *base = pack;
+        return;
+    };
+    let Some(base_table) = base.as_table_mut() else {
+        return;
+    };
+    for (key, value) in pack_table {
+        if let Some(existing) = base_table.get_mut(key) {
+            merge_toml(existing, value.clone());
+        } else {
+            base_table.insert(key.clone(), value.clone());
+        }
+    }
+}
+
+fn default_true() -> bool {
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1203,62 +1261,4 @@ dl = "bad"
         assert_eq!(cfg.preview.image_max_side, 1600);
         assert!(cfg.preview.image_protocol_query);
     }
-}
-
-/// M98-1：把主题名写回用户配置的 `[ui] theme`（不存在则创建最小配置）。
-pub fn set_theme_in_config(name: &str) -> std::io::Result<()> {
-    let path = config_path();
-    let mut body = std::fs::read_to_string(&path).unwrap_or_default();
-    let escaped = name.replace('\\', "\\\\").replace('"', "\\\"");
-    let line = format!("theme = \"{escaped}\"");
-    let mut found = false;
-    let lines: Vec<String> = body
-        .lines()
-        .map(|l| {
-            if l.trim_start().starts_with("theme =") {
-                found = true;
-                format!(
-                    "{}{}",
-                    l.chars()
-                        .take_while(|c| c.is_whitespace())
-                        .collect::<String>(),
-                    line
-                )
-            } else {
-                l.to_owned()
-            }
-        })
-        .collect();
-    body = lines.join("\n") + "\n";
-    if !found {
-        body.push_str("\n[ui]\n");
-        body.push_str(&line);
-        body.push('\n');
-    }
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    std::fs::write(&path, body)
-}
-
-/// M98-2：TOML 深合并（包覆盖基础表，新增键追加）。
-fn merge_toml(base: &mut toml::Value, pack: toml::Value) {
-    let Some(pack_table) = pack.as_table() else {
-        *base = pack;
-        return;
-    };
-    let Some(base_table) = base.as_table_mut() else {
-        return;
-    };
-    for (key, value) in pack_table {
-        if let Some(existing) = base_table.get_mut(key) {
-            merge_toml(existing, value.clone());
-        } else {
-            base_table.insert(key.clone(), value.clone());
-        }
-    }
-}
-
-fn default_true() -> bool {
-    true
 }

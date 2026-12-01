@@ -230,23 +230,6 @@ fn mtime(path: &Path) -> Option<u64> {
         .map(|d| d.as_secs())
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn parse_bash_skips_comments_and_meta() {
-        let text = "ls -la\n#comment\n: 1700000000\n\ngit status\n";
-        assert_eq!(parse_bash(text), vec!["ls -la", "git status"]);
-    }
-
-    #[test]
-    fn parse_zsh_strips_extended_history_prefix() {
-        let text = ": 1700000000:0;git status\n: 1700000001:3;ls\nplain\n";
-        assert_eq!(parse_zsh(text), vec!["git status", "ls", "plain"]);
-    }
-}
-
 /// M118-19：从 shell 历史文件移除给定命令（整行精确匹配，zsh 元数据行
 /// 保留前缀仅替换命令段）。返回移除行数；读取失败时跳过对应文件。
 pub fn remove_commands(commands: &[String]) -> usize {
@@ -289,4 +272,21 @@ pub fn remove_commands(commands: &[String]) -> usize {
         }
     }
     removed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_bash_skips_comments_and_meta() {
+        let text = "ls -la\n#comment\n: 1700000000\n\ngit status\n";
+        assert_eq!(parse_bash(text), vec!["ls -la", "git status"]);
+    }
+
+    #[test]
+    fn parse_zsh_strips_extended_history_prefix() {
+        let text = ": 1700000000:0;git status\n: 1700000001:3;ls\nplain\n";
+        assert_eq!(parse_zsh(text), vec!["git status", "ls", "plain"]);
+    }
 }

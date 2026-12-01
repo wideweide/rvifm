@@ -59,7 +59,6 @@ impl TextSelection {
 /// - 跳过 `skip` 单元格（图像协议占位）；
 /// - 每行去除尾部人造空格；
 /// - 跨行以 `\n` 连接。
-#[allow(dead_code)] // M126-2 接入鼠标拖选复制
 pub fn extract_text(buf: &Buffer, sel: TextSelection) -> String {
     let ((col_min, row_min), (col_max, row_max)) = sel.normalized();
     let area = buf.area;
@@ -122,6 +121,60 @@ pub fn extract_text(buf: &Buffer, sel: TextSelection) -> String {
         }
     }
     out.join("\n")
+}
+
+/// M126：在渲染后叠加文本选区高亮。
+pub(crate) fn render_overlay(frame: &mut ratatui::Frame<'_>, state: &crate::state::AppState) {
+    let Some(sel) = state.text_selection else {
+        return;
+    };
+    if !sel.exceeds_cell_threshold() {
+        return;
+    }
+    let style = selection_style();
+    let buf = frame.buffer_mut();
+    let area = buf.area;
+    let ((col_min, row_min), (col_max, row_max)) = sel.normalized();
+    let clip = sel.clip.unwrap_or(area);
+    for row in row_min..=row_max {
+        if row < area.y || row >= area.y.saturating_add(area.height) {
+            continue;
+        }
+        if row < clip.y || row >= clip.y.saturating_add(clip.height) {
+            continue;
+        }
+        let (from_col, to_col) = if row_min == row_max {
+            (col_min, col_max)
+        } else if row == row_min {
+            (col_min, clip.x.saturating_add(clip.width.saturating_sub(1)))
+        } else if row == row_max {
+            (clip.x, col_max)
+        } else {
+            (clip.x, clip.x.saturating_add(clip.width.saturating_sub(1)))
+        };
+        let mut col = from_col.max(area.x).max(clip.x);
+        let right = to_col
+            .min(area.x.saturating_add(area.width.saturating_sub(1)))
+            .min(clip.x.saturating_add(clip.width.saturating_sub(1)));
+        while col <= right {
+            if let Some(cell) = buf.cell_mut((col, row))
+                && !matches!(cell.diff_option, ratatui::buffer::CellDiffOption::Skip)
+            {
+                cell.set_style(style);
+            }
+            col = col.saturating_add(1);
+        }
+    }
+}
+
+fn selection_style() -> ratatui::style::Style {
+    // 主题 Visual/选中色优先；缺失回退反色。
+    let s = crate::theme::style("visual");
+    if s.fg.is_some() || s.bg.is_some() || !s.add_modifier.is_empty() {
+        s
+    } else {
+        ratatui::style::Style::new().add_modifier(ratatui::style::Modifier::REVERSED)
+    }
 }
 
 #[cfg(test)]
@@ -196,52 +249,19 @@ mod tests {
         let text = extract_text(&buf, sel);
         assert_eq!(text, "PREVIEW\nPREVIEW");
     }
-}
 
-/// M126：在渲染后叠加文本选区高亮。
-pub(crate) fn render_overlay(frame: &mut ratatui::Frame<'_>, state: &crate::state::AppState) {
-    let Some(sel) = state.text_selection else {
-        return;
-    };
-    if !sel.exceeds_cell_threshold() {
-        return;
-    }
-    let style = selection_style();
-    let buf = frame.buffer_mut();
-    let area = buf.area;
-    let ((col_min, row_min), (col_max, row_max)) = sel.normalized();
-    for row in row_min..=row_max {
-        if row < area.y || row >= area.y.saturating_add(area.height) {
-            continue;
-        }
-        let (from_col, to_col) = if row_min == row_max {
-            (col_min, col_max)
-        } else if row == row_min {
-            (col_min, area.x.saturating_add(area.width.saturating_sub(1)))
-        } else if row == row_max {
-            (area.x, col_max)
-        } else {
-            (area.x, area.x.saturating_add(area.width.saturating_sub(1)))
+    #[test]
+    fn extract_text_full_screen_like_help() {
+        let area = Rect::new(0, 0, 80, 10);
+        let mut buf = Buffer::empty(area);
+        buf.set_string(2, 2, "Help line one", ratatui::style::Style::default());
+        buf.set_string(2, 3, "Help line two", ratatui::style::Style::default());
+        let sel = TextSelection {
+            start: (2, 2),
+            end: (15, 3),
+            clip: Some(area),
         };
-        let mut col = from_col.max(area.x);
-        let right = to_col.min(area.x.saturating_add(area.width.saturating_sub(1)));
-        while col <= right {
-            if let Some(cell) = buf.cell_mut((col, row))
-                && !matches!(cell.diff_option, ratatui::buffer::CellDiffOption::Skip)
-            {
-                cell.set_style(style);
-            }
-            col = col.saturating_add(1);
-        }
-    }
-}
-
-fn selection_style() -> ratatui::style::Style {
-    // 主题 Visual/选中色优先；缺失回退反色。
-    let s = crate::theme::style("visual");
-    if s.fg.is_some() || s.bg.is_some() || !s.add_modifier.is_empty() {
-        s
-    } else {
-        ratatui::style::Style::new().add_modifier(ratatui::style::Modifier::REVERSED)
+        let text = extract_text(&buf, sel);
+        assert!(text.contains("Help line"), "{text:?}");
     }
 }

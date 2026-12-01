@@ -2099,3 +2099,5 @@ rvifm record  → 静默记录访问
 - **冲突决策**：有有效文本选区复制选中文本；无有效选区时，文件列表/命令补全保持原语义；纯文本区域（预览/help/tutor/diff）不做文件路径兜底复制，提示“无可复制内容”。
 - **逃生舱**：`[ui] mouse_capture=false` 关闭鼠标捕获，恢复终端原生选择，但牺牲 rvifm 鼠标点击/滚轮/右键菜单。
 - **剪贴板**：OSC52 优先，失败后 best-effort 回退平台命令（wl-copy/xclip/pbcopy/clip）；不引入 GUI 剪贴板 crate。
+- **踩坑（2026-12-01，M126-2 修复）**：快照必须在 `terminal.draw` 内或取 `CompletedFrame::buffer`；draw 末尾 `swap_buffers` 会重置新的 current buffer，draw 之后调用 `terminal.current_buffer_mut()` 得到的是空缓冲区——表现为选区高亮正常但抽取文本为空、复制无内容。现由 `draw_and_snapshot` 统一封装。
+- **拖选起点**：按下（Down）即记录起点，释放时若无位移（start==end）仍按单击处理，不触发语义复制；面板内拖选复制所见文本，面板外仍走路径语义。
