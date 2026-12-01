@@ -387,7 +387,7 @@ pub(crate) enum CmdInput {
 
 /// M24-7：命令行 Tab 补全状态——`head` 为输入中最后一个空白分隔词之前的
 /// 部分，`candidates` 为焦点 pane 条目名的前缀匹配结果，`index` 为循环位置。
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub(crate) struct CmdComp {
     head: String,
     candidates: Vec<String>,

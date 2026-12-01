@@ -2892,7 +2892,9 @@ fn mouse_text_selection_clip(
 
 /// M120-7：拖选释放后的复制文本——目录列表取起止行条目路径，预览取当前
 /// 文件路径，命令补全取输入内容；失败/无内容返回空串（调用方提示）。
-fn mouse_drag_text(
+/// M120-7/M126-7：语义拖选文本——命令补全拖选复制输入内容；文件列表拖选
+/// 复制条目完整路径（按行拼接）。纯文本区域不经过此函数。
+pub(crate) fn mouse_drag_text(
     state: &AppState,
     mode: &InputMode,
     start: (u16, u16),

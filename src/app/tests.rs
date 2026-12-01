@@ -18308,3 +18308,45 @@ fn m126_3_clipboard_fallback_programs_cover_platforms() {
 fn m126_3_copy_to_clipboard_stub_succeeds_in_tests() {
     assert!(crate::app::exec::copy_to_clipboard("hello"));
 }
+
+/// M126-7：语义拖选保持不变——文件列表拖选复制条目完整路径（按行拼接），
+/// 不进入文本选区；命令补全拖选复制输入内容。
+#[test]
+fn m126_4_semantic_drag_still_copies_paths_and_input() {
+    let (_tmp, state) = make_state(2);
+    let area = ratatui::layout::Rect::new(0, 0, 80, 24);
+    let [_, left, _right, _] =
+        crate::app::render::pane_layout(area, crate::config::LayoutMode::Dual, false);
+    // 文件列表：拖选覆盖多条目 → 每行完整路径。
+    let paths = crate::app::keys::mouse_drag_text(
+        &state,
+        &InputMode::Normal,
+        (left.x, left.y + 2),
+        (left.x + 5, left.y + 4),
+        area,
+    );
+    let tmp = state.active_tab().location.base_dir().to_path_buf();
+    let prefix = tmp.to_str().unwrap();
+    let lines: Vec<_> = paths.lines().collect();
+    assert!(!lines.is_empty(), "列表拖选应复制条目路径: {paths:?}");
+    for l in lines {
+        assert!(l.starts_with(prefix), "每行应为完整路径: {l:?}");
+    }
+    // 命令补全：拖选复制输入行原文。
+    let cmd = InputMode::Command {
+        input: ":e test".to_owned(),
+        hist_pos: None,
+        draft: String::new(),
+        comp: Some(crate::app::CmdComp::default()),
+        cmd_mark_pending: false,
+        ranked: Vec::new(),
+    };
+    let input = crate::app::keys::mouse_drag_text(
+        &state,
+        &cmd,
+        (left.x, left.y),
+        (left.x + 3, left.y + 1),
+        area,
+    );
+    assert_eq!(input, ":e test");
+}
