@@ -99,3 +99,5 @@
 - 状态栏自定义文本 `state.statusline_text`（render.rs:3209）优先级高于 badge，不受本契约约束，保留。
 
 **整改建议**（供 CONTRACT-3）：新增主题 token（如 `statusline_badge_bg`，回退 LightCyan）→ 统一 badge 构造函数（焦点图标 + 模式名）→ 按 InputMode + tab 状态查 §3 映射产出模式名 → 移除 3 处旧文案分支。
+
+**CONTRACT-3 整改结果**（2026-12-01）：①–⑤ 全部落地。badge 背景走主题 `statusline_badge` 命名样式（缺失回退 LightCyan 黑字，Light 主题可配）；模式名映射固化为纯函数 `statusline_mode_name`（frecency 三态 / VIEW / VISUAL / NORMAL），焦点图标 `statusline_focus_icon` 按查看器实际覆盖侧推导；命令模式补 `COMMAND` / `COMMAND NORMAL` / `COMMAND VISUAL` badge（S1 保留 `:` 输入与按键提示）；`-- 预览--` / `-- Normal --` / `-- Visual --` 三处旧文案移除；命令补全框 Normal 态填充与 badge 同源。回归：`contract3_mode_name_matches_statusline_mapping` + `contract3_statusline_badge_rendered_no_legacy_text`（TestBackend）。VIEW-CONTRACT §3.1 同步（S1 badge 语义）。

@@ -18350,3 +18350,156 @@ fn m126_4_semantic_drag_still_copies_paths_and_input() {
     );
     assert_eq!(input, ":e test");
 }
+
+// ── CONTRACT-3：状态栏 badge（STATUSLINE-CONTRACT §2/§3） ─────────────────
+
+fn frecency_pane_fixture(normal: bool, preview_focus: bool) -> crate::tab::FrecencyPane {
+    crate::tab::FrecencyPane {
+        entries: Vec::new(),
+        query: String::new(),
+        cursor: 0,
+        normal,
+        preview_focus,
+        preview_open: preview_focus,
+        preview_scroll: 0,
+        preview_query: None,
+        preview_match: 0,
+        d_pending: false,
+        y_pending: false,
+        last_deleted: None,
+        r_pending: false,
+        last_keyword: None,
+        visual: None,
+        last_deleted_many: Vec::new(),
+        pending_confirm: None,
+        z_pending: false,
+        preview_zoom: false,
+        preview_metadata_only: false,
+        g_pending: false,
+        preview_visual: None,
+        preview_y_pending: false,
+        preview_last_path: None,
+    }
+}
+
+#[test]
+fn contract3_mode_name_matches_statusline_mapping() {
+    // 纯函数形态的 §3 映射表：frecency 三态 / VIEW / VISUAL / NORMAL。
+    let tmp = TempDir::new().unwrap();
+    let mut tab = Tab::from_physical(tmp.path(), Config::default()).unwrap();
+    assert_eq!(
+        crate::app::render::statusline_mode_name(&tab),
+        "NORMAL",
+        "目录列表 Normal → NORMAL"
+    );
+    tab.visual = Some(0);
+    assert_eq!(
+        crate::app::render::statusline_mode_name(&tab),
+        "VISUAL",
+        "目录列表 Visual → VISUAL"
+    );
+    tab.visual = None;
+    tab.view_mode = true;
+    tab.preview_focus = true;
+    assert_eq!(
+        crate::app::render::statusline_mode_name(&tab),
+        "VIEW",
+        ":view 焦点在查看区（S2）→ VIEW"
+    );
+    tab.view_mode = false;
+    tab.preview_focus = false;
+    tab.pane_frecency = Some(frecency_pane_fixture(true, false));
+    assert_eq!(
+        crate::app::render::statusline_mode_name(&tab),
+        "FRECENCY NORMAL",
+        "frecency Normal 导航 → FRECENCY NORMAL"
+    );
+    tab.pane_frecency = Some(frecency_pane_fixture(false, false));
+    assert_eq!(
+        crate::app::render::statusline_mode_name(&tab),
+        "FRECENCY SEARCH",
+        "frecency Search 输入中 → FRECENCY SEARCH"
+    );
+    tab.pane_frecency = Some(frecency_pane_fixture(true, true));
+    assert_eq!(
+        crate::app::render::statusline_mode_name(&tab),
+        "FRECENCY VIEW",
+        "焦点在 frecency 查看区（S2）→ FRECENCY VIEW"
+    );
+}
+
+#[test]
+fn contract3_statusline_badge_rendered_no_legacy_text() {
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("a.txt"), "").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let status_of = |state: &AppState, mode: &InputMode| {
+        let backend = ratatui::backend::TestBackend::new(80, 24);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        terminal.draw(|f| render(f, state, mode, None)).unwrap();
+        let buf = terminal.backend().buffer().clone();
+        (0..80u16)
+            .map(|x| buf[(x, 23)].symbol())
+            .collect::<String>()
+    };
+
+    // Normal：◀ + NORMAL badge；旧 `-- 预览--` 文案废弃。
+    let status = status_of(&state, &InputMode::Normal);
+    assert!(status.contains("◀ NORMAL"), "status: {status}");
+    assert!(!status.contains("预览"), "旧文案废弃: {status}");
+
+    // 焦点切到右栏：▶。
+    state.active_tab_mut().focus = crate::tab::Focus::Right;
+    let status = status_of(&state, &InputMode::Normal);
+    assert!(status.contains("▶ NORMAL"), "status: {status}");
+    state.active_tab_mut().focus = crate::tab::Focus::Left;
+
+    // 目录列表 Visual：左段 badge 为 VISUAL。
+    state.active_tab_mut().visual = Some(0);
+    let status = status_of(&state, &InputMode::Normal);
+    assert!(status.contains("◀ VISUAL"), "status: {status}");
+    state.active_tab_mut().visual = None;
+
+    // :view 焦点在查看区（S2）：VIEW badge（旧 `-- 预览--` 废弃）。
+    let tab = state.active_tab_mut();
+    tab.view_mode = true;
+    tab.preview_focus = true;
+    let status = status_of(&state, &InputMode::Normal);
+    assert!(status.contains("VIEW"), "status: {status}");
+    assert!(!status.contains("预览"), "旧文案废弃: {status}");
+    let tab = state.active_tab_mut();
+    tab.view_mode = false;
+    tab.preview_focus = false;
+
+    // 命令模式 S1：COMMAND badge + `:` 输入。
+    let cmd = |comp: Option<CmdComp>| InputMode::Command {
+        input: "cd".to_owned(),
+        hist_pos: None,
+        draft: String::new(),
+        comp,
+        cmd_mark_pending: false,
+        ranked: Vec::new(),
+    };
+    let status = status_of(&state, &cmd(None));
+    assert!(status.contains("COMMAND"), "status: {status}");
+    assert!(status.contains(":cd"), "status: {status}");
+
+    // 命令模式 S2：COMMAND NORMAL；旧 `-- Normal --` 废弃。
+    let comp = CmdComp {
+        normal: true,
+        ..CmdComp::default()
+    };
+    let status = status_of(&state, &cmd(Some(comp)));
+    assert!(status.contains("COMMAND NORMAL"), "status: {status}");
+    assert!(!status.contains("-- Normal --"), "旧文案废弃: {status}");
+
+    // 命令模式 S3：COMMAND VISUAL；旧 `-- Visual --` 废弃。
+    let comp = CmdComp {
+        normal: true,
+        visual: Some(0),
+        ..CmdComp::default()
+    };
+    let status = status_of(&state, &cmd(Some(comp)));
+    assert!(status.contains("COMMAND VISUAL"), "status: {status}");
+    assert!(!status.contains("-- Visual --"), "旧文案废弃: {status}");
+}

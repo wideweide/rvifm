@@ -1854,6 +1854,82 @@ fn render_tutor_list(
     }
 }
 
+/// CONTRACT-3/STATUSLINE-CONTRACT §2：状态栏 badge 背景——主题提供
+/// `statusline_badge` 命名样式时优先（Light 主题适配入口），未提供时回退
+/// 16 色 LightCyan 底黑字（与目录列表 Normal 历史视觉一致）。
+fn statusline_badge_style() -> Style {
+    let s = crate::theme::style("statusline_badge");
+    if s.fg.is_some() || s.bg.is_some() {
+        return s;
+    }
+    Style::new().fg(Color::Black).bg(Color::LightCyan)
+}
+
+/// CONTRACT-3/STATUSLINE-CONTRACT §3：状态栏左段模式名（映射表唯一事实来源，
+/// 此函数即映射表的代码形态）。仅依赖 tab 状态：frecency pane → FRECENCY
+/// 系列（Search 输入中 / Normal 导航 / 焦点在预览区）；`:view` 焦点在查看区
+/// → VIEW；目录列表 Visual → VISUAL；其余 → NORMAL。
+pub(crate) fn statusline_mode_name(tab: &crate::tab::Tab) -> &'static str {
+    if let Some(p) = &tab.pane_frecency {
+        if p.preview_focus {
+            return "FRECENCY VIEW";
+        }
+        return if p.normal {
+            "FRECENCY NORMAL"
+        } else {
+            "FRECENCY SEARCH"
+        };
+    }
+    if tab.preview_focus {
+        return "VIEW";
+    }
+    if tab.focused_visual_range().is_some() {
+        return "VISUAL";
+    }
+    "NORMAL"
+}
+
+/// CONTRACT-3/STATUSLINE-CONTRACT §2：焦点图标——◀ 焦点在左栏，▶ 右栏。
+/// 预览区焦点时按查看器实际覆盖侧推导：frecency 预览固定在对侧 pane
+/// （M86-2）；`:view` 覆盖侧由布局决定（pane_covered_by_viewer），覆盖
+/// 单侧时取该侧，无法定侧（Single/PreviewBottom）时跟随焦点栏。
+pub(crate) fn statusline_focus_icon(state: &AppState, tab: &crate::tab::Tab) -> &'static str {
+    fn icon(f: crate::tab::Focus) -> &'static str {
+        match f {
+            crate::tab::Focus::Left => "◀",
+            crate::tab::Focus::Right => "▶",
+        }
+    }
+    if tab.pane_frecency.as_ref().is_some_and(|p| p.preview_focus) {
+        return icon(match tab.focus {
+            crate::tab::Focus::Left => crate::tab::Focus::Right,
+            crate::tab::Focus::Right => crate::tab::Focus::Left,
+        });
+    }
+    if tab.preview_focus {
+        let layout = state.config.ui.layout();
+        let covers = |p: crate::tab::Focus| pane_covered_by_viewer(layout, true, tab.focus, p);
+        match (
+            covers(crate::tab::Focus::Left),
+            covers(crate::tab::Focus::Right),
+        ) {
+            (true, false) => return "◀",
+            (false, true) => return "▶",
+            _ => {}
+        }
+    }
+    icon(tab.focus)
+}
+
+/// CONTRACT-3/STATUSLINE-CONTRACT §2：左段 badge span——`<焦点图标> <模式名>`，
+/// 整体覆盖 badge 背景色。
+fn statusline_badge_span(state: &AppState, tab: &crate::tab::Tab, name: &str) -> Span<'static> {
+    Span::styled(
+        format!(" {} {name} ", statusline_focus_icon(state, tab)),
+        statusline_badge_style(),
+    )
+}
+
 pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg: Option<&str>) {
     // M99-3：极小终端直接给出可读提示，不渲染破碎布局。
     if frame.area().width < 30 || frame.area().height < 6 {
@@ -3067,8 +3143,12 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
             Line::from(String::new()) // 列表覆盖层提前 return，不可达
         }
         InputMode::ViewerSearch { input } => {
+            // CONTRACT-3：:view 预览区搜索（VIEW-CONTRACT S3）→ VIEW badge。
             let (cur, total) = preview_live_match_counts(state, input);
-            Line::from(format!("/{input}  [{cur}/{total}]"))
+            Line::from(vec![
+                statusline_badge_span(state, tab, "VIEW"),
+                Span::from(format!("/{input}  [{cur}/{total}]")),
+            ])
         }
         InputMode::ArchiveDialog { input, field, .. } => {
             // M25-4：对话框激活字段指示（覆盖层提前 return，实际不可达）。
@@ -3109,43 +3189,50 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         InputMode::ContextMenu { .. } => Line::from(String::new()), // 菜单覆盖层提前 return，不可达
         InputMode::HistoryMenu { .. } => Line::from(String::new()), // 历史菜单提前 return，不可达
         InputMode::Command { input, comp, .. } => {
-            // M123：状态栏承担状态标签与按键提示；输入框/背景只显示内容。
+            // CONTRACT-3/STATUSLINE-CONTRACT §3：S1=COMMAND、S2=COMMAND
+            // NORMAL、S3=COMMAND VISUAL（旧 `-- Normal --`/`-- Visual --`
+            // 文案废弃）；M123 的按键提示保留在 badge 之后。
             let blink = (std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap_or_default()
                 .as_millis()
                 / 500)
                 .is_multiple_of(2);
-            let (prefix, hint) = match comp {
-                None => (":", ""),
+            let (badge, prefix, hint) = match comp {
+                None => ("COMMAND", ":", ""),
                 Some(c) if c.normal => {
                     let visual = c.visual.is_some() || !c.tags.is_empty();
                     if visual {
                         (
-                            "-- Visual --",
+                            "COMMAND VISUAL",
+                            "",
                             " d 删除 · t 标记 · yy 复制 · Esc 返回 · Ctrl-C 取消",
                         )
                     } else {
-                        ("-- Normal --", " Esc 填充当前输入内容 · Ctrl-C 取消")
+                        ("COMMAND NORMAL", "", " Esc 填充当前输入内容 · Ctrl-C 取消")
                     }
                 }
                 Some(c) if c.candidates.is_empty() => (
+                    "COMMAND",
                     ":",
                     " 无匹配项 · Enter 直接执行 · Esc 进入 Normal · Ctrl-C 取消",
                 ),
                 Some(_) => (
+                    "COMMAND",
                     ":",
                     " Enter 填充 · Ctrl-Enter 直接执行 · Esc 进入 Normal · Ctrl-C 取消",
                 ),
             };
-            Line::from(format!(
-                "{prefix}{input}{}{hint}",
-                if prefix == ":" {
+            let mut spans = vec![statusline_badge_span(state, tab, badge)];
+            if prefix == ":" {
+                spans.push(Span::from(format!(
+                    "{prefix}{input}{}{hint}",
                     if blink { "▋" } else { " " }
-                } else {
-                    ""
-                }
-            ))
+                )));
+            } else {
+                spans.push(Span::from(format!("{input}{hint}")));
+            }
+            Line::from(spans)
         }
         InputMode::Search { input, .. } => {
             // FIX-1：输入期实时匹配计数；无匹配 0/0 并提示。
@@ -3163,8 +3250,12 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         }
         InputMode::Filter { input } => Line::from(format!("={input}")),
         InputMode::FrecencyPreviewSearch { input } => {
+            // CONTRACT-3：frecency 预览区搜索（VIEW-CONTRACT S3）→ FRECENCY VIEW。
             let (cur, total) = preview_live_match_counts(state, input);
-            Line::from(format!("/{input}  [{cur}/{total}]"))
+            Line::from(vec![
+                statusline_badge_span(state, tab, "FRECENCY VIEW"),
+                Span::from(format!("/{input}  [{cur}/{total}]")),
+            ])
         }
         InputMode::HelpView { .. } => Line::from(String::new()), // 帮助覆盖层提前 return
         InputMode::HelpSearch { input, .. } => Line::from(format!("/{input}")), // 同上，保持语义一致
@@ -3187,25 +3278,10 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
             ))
         }
         InputMode::Normal => {
-            // M124/STATUS-FIX-1：三段布局——左=模式/提示，中=弹性空白，
-            // 右=文件信息组（文件名·大小·日期 → rwxr owner → N/M）。
-            let preview_focus = tab.preview_focus
-                || tab.view_mode
-                || tab
-                    .pane_frecency
-                    .as_ref()
-                    .is_some_and(|p| p.preview_focus || p.preview_open);
-            let mut spans: Vec<Span<'static>> = if preview_focus {
-                vec![Span::styled(
-                    " -- 预览-- ",
-                    Style::new().fg(Color::Black).bg(Color::LightCyan),
-                )]
-            } else {
-                vec![Span::styled(
-                    " NORMAL ",
-                    Style::new().fg(Color::Black).bg(Color::LightCyan),
-                )]
-            };
+            // M124/STATUS-FIX-1：三段布局——左=模式 badge（CONTRACT-3：
+            // 焦点图标 + §3 映射模式名），中=弹性空白，右=文件信息组。
+            let mut spans: Vec<Span<'static>> =
+                vec![statusline_badge_span(state, tab, statusline_mode_name(tab))];
             if let Some(text) = &state.statusline_text {
                 spans.push(Span::from(format!("{text} | ")));
             }
@@ -3421,6 +3497,7 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
             .is_multiple_of(2);
         // M120-3：Normal 态不显示输入框/光标——用高亮背景显示 NORMAL 与
         // 当前 filter；SEARCH 态保留 `>` 输入框与闪烁光标。
+        // CONTRACT-3：背景与状态栏 badge 同源（statusline_badge_style）。
         let input_display = if comp.normal {
             // M123：Normal 背景铺满命令框，只显示 filter 内容，不显示 "Normal" 字样。
             let text = format!(" {cmd_input}");
@@ -3428,7 +3505,7 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
             let fill = (input_line.width as usize).saturating_sub(used);
             Line::from(Span::styled(
                 format!("{text}{}", " ".repeat(fill)),
-                Style::new().fg(Color::Black).bg(Color::LightCyan),
+                statusline_badge_style(),
             ))
         } else {
             Line::from(vec![
