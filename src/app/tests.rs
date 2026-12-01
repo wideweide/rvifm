@@ -3272,6 +3272,7 @@ fn m583_space_accept_keeps_command_head() {
         visual: None,
         tags: std::collections::BTreeSet::new(),
         y_pending: false,
+        count: 0,
     };
     assert_eq!(
         crate::app::keys::completion_accept("ls b", &comp).as_deref(),
@@ -18502,4 +18503,127 @@ fn contract3_statusline_badge_rendered_no_legacy_text() {
     let status = status_of(&state, &cmd(Some(comp)));
     assert!(status.contains("COMMAND VISUAL"), "status: {status}");
     assert!(!status.contains("-- Visual --"), "旧文案废弃: {status}");
+}
+
+// ── CONTRACT-4：COMMAND-CONTRACT 差异修复回归 ──────────────────────────────
+
+fn cmd_comp(candidates: &[&str]) -> CmdComp {
+    CmdComp {
+        candidates: candidates.iter().map(|s| s.to_string()).collect(),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn contract4_digit_accumulate() {
+    // CONTRACT-4：S2 数字键累计 count；'0' 不累计；非数字不累计。
+    let mut c = cmd_comp(&["a", "b", "c", "d", "e", "f", "g"]);
+    c.accumulate_digit('1');
+    assert_eq!(c.count, 1);
+    c.accumulate_digit('2');
+    assert_eq!(c.count, 12); // 1*10+2
+    c.accumulate_digit('3');
+    assert_eq!(c.count, 123);
+    // saturating_mul 溢出保护（count 足够大）。
+    c.count = usize::MAX / 10;
+    c.accumulate_digit('9');
+    assert!(c.count >= usize::MAX / 10);
+}
+
+#[test]
+fn contract4_navigate_jump_by_count() {
+    // CONTRACT-4：S2 Nj/Nk 按 count 步长导航，消费后清零；边界处停住不循环。
+    let mut c = cmd_comp(&["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"]);
+    c.index = 2;
+    c.count = 3;
+    c.navigate(true); // 3j → index = 5
+    assert_eq!(c.index, 5);
+    assert_eq!(c.count, 0);
+
+    c.index = 5;
+    c.count = 3;
+    c.navigate(false); // 3k → index = 2
+    assert_eq!(c.index, 2);
+    assert_eq!(c.count, 0);
+
+    // 到边界停住（不循环）。
+    c.index = 8;
+    c.count = 10;
+    c.navigate(true);
+    assert_eq!(c.index, 9, "到尾边界停住");
+    assert_eq!(c.count, 0);
+
+    c.index = 1;
+    c.count = 5;
+    c.navigate(false);
+    assert_eq!(c.index, 0, "到首边界停住（saturating_sub）");
+    assert_eq!(c.count, 0);
+
+    // count=0 时单步（count.max(1)=1）。
+    c.index = 3;
+    c.count = 0;
+    c.navigate(true);
+    assert_eq!(c.index, 4);
+}
+
+#[test]
+fn contract4_goto_absolute_position() {
+    // CONTRACT-4：Ng/Gg 按 count 绝对定位；无 count 时 G→尾 / g→首。
+    let mut c = cmd_comp(&["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"]);
+    c.index = 9;
+    c.count = 0;
+    c.goto(false); // gg → index=0
+    assert_eq!(c.index, 0);
+    c.count = 0;
+    c.goto(true); // G → index=9
+    assert_eq!(c.index, 9);
+
+    c.index = 2;
+    c.count = 4;
+    c.goto(false); // 4g → index=3
+    assert_eq!(c.index, 3);
+    assert_eq!(c.count, 0);
+
+    c.index = 2;
+    c.count = 8;
+    c.goto(true); // 8G → index=7
+    assert_eq!(c.index, 7);
+
+    // count 超出候选长度 → 截断到尾。
+    c.index = 0;
+    c.count = 99;
+    c.goto(true);
+    assert_eq!(c.index, 9);
+}
+
+#[test]
+fn contract4_toggle_tags_visual_range() {
+    // CONTRACT-4：有 visual 选区时 t 整段翻转；全部已标记 → 全部移除，否则全部插入。
+    let mut c = cmd_comp(&["a", "b", "c", "d", "e"]);
+    c.index = 4;
+    c.visual = Some(2); // 选区 2..=4
+
+    // 全部未标记 → 插入整段。
+    c.toggle_tags();
+    assert!(c.tags.contains(&2) && c.tags.contains(&3) && c.tags.contains(&4));
+    assert_eq!(c.tags.len(), 3);
+
+    // 再按 t → 全部移除。
+    c.toggle_tags();
+    assert!(c.tags.is_empty());
+
+    // 混合状态（部分标记）→ 补齐整段。
+    c.tags.insert(3);
+    c.toggle_tags();
+    assert_eq!(c.tags.len(), 3, "混合→全部插入");
+    assert!(c.tags.contains(&2) && c.tags.contains(&3) && c.tags.contains(&4));
+
+    // 无 visual 选区 → 只切光标项（S3 取消 visual 后等价 S2 t）。
+    c.visual = None;
+    c.index = 1;
+    c.tags.clear();
+    c.toggle_tags();
+    assert!(c.tags.contains(&1));
+    c.toggle_tags();
+    assert!(c.tags.is_empty());
 }

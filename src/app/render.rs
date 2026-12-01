@@ -2317,6 +2317,7 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
             cursor,
             scroll,
             targets,
+            ..
         } => {
             let paths: Vec<std::path::PathBuf> = targets
                 .iter()

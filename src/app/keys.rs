@@ -169,6 +169,7 @@ pub(crate) fn tab_complete(
             visual: None,
             tags: std::collections::BTreeSet::new(),
             y_pending: false,
+            count: 0,
         });
     }
     // AUDIT-8：去 expect——comp 缺失（不可达）时安全返回 0（无候选补全）。

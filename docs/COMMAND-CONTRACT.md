@@ -29,7 +29,7 @@
 
 | 从 | 键 | 到 | 行为 |
 | --- | --- | --- | --- |
-| S0 | `:` / `:!` | S1 | 进入补全，状态栏显示 `-- 命令 --` |
+| S0 | `:` / `:!` | S1 | 进入补全；状态栏左段 badge 见 STATUSLINE-CONTRACT §3 |
 | S1 | `Esc` | S2 | 输入框/光标隐藏，filter 保留为只读 |
 | S2 | `/` | S1 | 恢复输入框与光标 |
 | S2 | `v` | S3 | 进入 Visual |
@@ -62,11 +62,12 @@
 | `j/k/gg/G`、数字前缀 | 导航 |
 | `/` | → S1 |
 | `v` | → S3 |
-| `t` | 标记/取消标记当前项 |
+| `t` | 无选区时标记/取消标记当前项；S3 有 visual 选区时整段翻转标记 |
 | `J/K` | 连续选中当前及下一条/上一条 |
 | `dd` | 删除光标单条（仅外部命令） |
-| `d`（有选中/标记） | 删除全部选中/标记（仅外部命令） |
+| `d`（有选中/标记） | 删除全部选中/标记（仅外部命令）；确认后回 S2（保留 filter） |
 | `yy` | 复制当前行（OSC52） |
+| `u` | 恢复最近删除的外部命令记录（仅外部） |
 | `dd/d`（内部命令） | 提示“内部命令不允许删除” |
 | `Esc` | → S0（保留 filter 内容） |
 | `Ctrl-C` | → S0（不保留） |
@@ -76,7 +77,7 @@
 | 键 | 行为 |
 | --- | --- |
 | `j/k` | 移动光标并扩展/收缩选区（Vim Visual 语义） |
-| `t` | 标记当前项或选区内条目 |
+| `t` | 有 visual 选区时整段翻转标记；无选区时标记/取消标记当前项 |
 | `d` | 删除选区内的外部命令历史；清空选区回 S2 |
 | `yy` | 复制选区命令（每行一条）；停留 S3 |
 | `v/Esc` | 退出 Visual，清空选区回 S2 |
@@ -85,8 +86,8 @@
 ## 4. 视觉约定
 
 - S2：高亮背景铺满命令框宽度，**只显示 filter 内容**，不显示 “Normal” 字样；
-  状态栏左侧显示 `-- Normal --`（Visual 时为 `-- Visual --`）。
-- S3：选中项背景与焦点目录列表的 Visual 选中色一致；颜色由主题 token 决定。
+  状态栏左段 badge（`COMMAND NORMAL`）见 STATUSLINE-CONTRACT §3。
+- S3：选中项背景与焦点目录列表的 Visual 选中色一致；badge `COMMAND VISUAL` 见 STATUSLINE-CONTRACT §3。
 
 ## 5. 内部 / 外部命令边界
 
@@ -105,8 +106,8 @@
 | --- | --- |
 | S1 有选中 | `Enter 填充 · Ctrl-Enter 直接执行 · Esc 进入 Normal · Ctrl-C 取消` |
 | S1 无选中 | `无匹配项 · Enter 直接执行 · Esc 进入 Normal · Ctrl-C 取消` |
-| S2 | `-- Normal --` · filter 内容 · `Esc 填充 · Ctrl-C 取消` |
-| S3 | `-- Visual --` · `d 删除 · t 标记 · yy 复制 · Esc 返回 · Ctrl-C 取消` |
+| S2 | badge `COMMAND NORMAL` · filter 内容 · `Esc 填充 · Ctrl-C 取消` |
+| S3 | badge `COMMAND VISUAL` · `d 删除 · t 标记 · yy 复制 · Esc 返回 · Ctrl-C 取消` |
 
 ## 8. 键位上下文隔离
 

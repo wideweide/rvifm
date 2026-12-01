@@ -741,6 +741,7 @@ pub(crate) fn build_command_list_comp(
         visual: None,
         tags: std::collections::BTreeSet::new(),
         y_pending: false,
+        count: 0,
     }
 }
 

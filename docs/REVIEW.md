@@ -101,3 +101,23 @@
 **整改建议**（供 CONTRACT-3）：新增主题 token（如 `statusline_badge_bg`，回退 LightCyan）→ 统一 badge 构造函数（焦点图标 + 模式名）→ 按 InputMode + tab 状态查 §3 映射产出模式名 → 移除 3 处旧文案分支。
 
 **CONTRACT-3 整改结果**（2026-12-01）：①–⑤ 全部落地。badge 背景走主题 `statusline_badge` 命名样式（缺失回退 LightCyan 黑字，Light 主题可配）；模式名映射固化为纯函数 `statusline_mode_name`（frecency 三态 / VIEW / VISUAL / NORMAL），焦点图标 `statusline_focus_icon` 按查看器实际覆盖侧推导；命令模式补 `COMMAND` / `COMMAND NORMAL` / `COMMAND VISUAL` badge（S1 保留 `:` 输入与按键提示）；`-- 预览--` / `-- Normal --` / `-- Visual --` 三处旧文案移除；命令补全框 Normal 态填充与 badge 同源。回归：`contract3_mode_name_matches_statusline_mapping` + `contract3_statusline_badge_rendered_no_legacy_text`（TestBackend）。VIEW-CONTRACT §3.1 同步（S1 badge 语义）。
+
+## 命令模式审计（2026-12-01，CONTRACT-4，对照 COMMAND-CONTRACT）
+
+审计范围：`src/app/mod.rs` 命令补全按键处理器（约 L1611–L2100）、`src/app/exec.rs`（`build_command_list_comp`/`substitute_vars`/`copy_to_clipboard`）、`src/app/render.rs` 状态栏 Command 分支（L3191）、`src/app/keys.rs` 拖选分层（L2807/L2897）。用户指令「检查并修复，排队后顺序执行」，本节为审计 + 修复规格。
+
+**已符合契约**（抽查通过，不改）：§3.1 全部状态转换（`:` 建 comp 进 S1、Esc 两级、`/` 回 S1、v 进出 S3、Ctrl-C 直接取消、Enter 填充/Ctrl-Enter 执行）；§3.2 实时过滤默认首项、↑↓/Ctrl-J/K/Tab/BackTab 导航、无匹配提示原文；§3.3 j/k/g/G、t、J/K、dd/d 两键+仅外部、yy（OSC52+平台回退）、内部命令拒绝文案原文；§4 S2 补全框只显示 filter；§5 内外边界；§6 `%f/%F/%d/%D` + `%"x` 强制引号 + 焦点栏 cwd；§7 S1/S3 提示文案；§8 键位隔离（独立处理器不共享目录删除路径）；§8.1 拖选语义复制（补全区返回 None + `mouse_drag_text` 复制输入行）。
+
+**差异清单与修复规格**：
+
+| # | 契约条款 | 现状 | 修复 |
+|---|---|---|---|
+| C4-1 | §3.3 「`j/k/gg/G`、数字前缀」导航 | 无数字前缀（Nj/Nk/Ngg 不可用） | `CmdComp` 增 `count: usize` 字段（`#[derive(Default)]` 兼容既有构造点）；S2 Normal 态数字键累计计数，`j/k` 乘以计数、`g`（gg）按 `count-1` 绝对定位；非数字键或导航后清零；`0` 单独按下不开计数（避免与候选冲突时歧义，纯计数语义） |
+| C4-2 | §3.4 「t 标记当前项或选区内条目」 | S3 下 t 仅切换光标当前项 | 有 visual 选区（anchor 存在）时：选区范围已全部在 tags → 整段移除，否则整段插入（翻转，与文件列表 M89-1 同语义）；无选区维持现状；停留 S3 |
+| C4-3 | §3.4 「d 删除…；清空选区回 S2」 | 经 `ConfirmExternalDelete` 确认层后 `mode = InputMode::Normal` 直接退出命令模式 | 确认层 y/Enter 与取消分支均改为：重建 `InputMode::Command`（保留 filter 输入行、`build_command_list_comp` 重建候选、`normal=true`）回到 S2；删除执行与 `last_removed_external` 撤销链路不变 |
+| C4-4 | §3.3 矩阵缺 `u` 行 | 实现已支持 S2 `u` 恢复最近删除的外部命令记录 | 文档同步：§3.3 增「`u` | 恢复最近删除的外部命令记录（仅外部）」 |
+| C4-5 | §2 已声明「本文不写状态栏文案」，但 §3.1 S0 行残留 `-- 命令 --`、§4 残留 `-- Normal --`/`-- Visual --`、§7 S2/S3 行残留旧文案 | CONTRACT-3 已废弃三处旧文案（现 COMMAND/COMMAND NORMAL/COMMAND VISUAL badge，唯一事实来源 STATUSLINE-CONTRACT §3）；§7 S2 实际提示为「Esc 填充当前输入内容 · Ctrl-C 取消」 | 文档同步：§3.1 S0 行去掉状态栏文案；§4 第二条改为引用 STATUSLINE-CONTRACT §3；§7 S2/S3 行改为 badge 名 + 实际提示文案 |
+
+验证：`cargo fmt` → `cargo clippy --all-targets -- -D warnings` → `cargo build` → `cargo test` → `--version`；新增回归测试（数字前缀导航、S3 t 选区标记、确认删除后回 S2）置于 `src/app/tests.rs`。CONTRACT-5（VIEW-CONTRACT）按同一流程排队在后。
+
+**CONTRACT-4 整改结果**（2026-12-01）：①–⑤ 全部落地。`CmdComp` 新增 `count: usize` 字段（normal 态数字前缀计数），抽出 `accumulate_digit` / `navigate(down)` / `goto(go_bottom)` / `toggle_tags` 四个 helper 方法，match 块简化为单行调用。`InputMode::ConfirmExternalDelete` 增 `input_snapshot` / `was_normal` 字段，确认层 y/Enter 与 cancel 分支均重建 `InputMode::Command`（filter 保留、`comp.normal` 恢复原状态）——删除后不再把用户扔回目录浏览。COMMAND-CONTRACT 文档：§3.1 S0 行改 badge 引用；§3.3 增 `u` 行、`t` 改"无选区时标记当前项；S3 有 visual 时整段翻转"、`d` 补"确认后回 S2"；§3.4 `t` 改翻转语义；§4/§7 旧 `-- 命令 --` / `-- Normal --` / `-- Visual --` 全改为引用 STATUSLINE-CONTRACT §3。回归 4 个（helper 单元测试 + 边界覆盖）：`contract4_digit_accumulate` / `contract4_navigate_jump_by_count` / `contract4_goto_absolute_position` / `contract4_toggle_tags_visual_range`。773 单测 + 14 集成通过；fmt、clippy -D warnings、build、`--version` 全绿；**不触发版本 bump/tag/GitHub Release**。

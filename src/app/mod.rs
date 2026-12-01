@@ -238,10 +238,15 @@ pub(crate) enum InputMode {
     /// M48-5：粘贴同名冲突的阻塞确认（复用删除确认视觉）。
     ConfirmPaste { cursor: usize, scroll: usize },
     /// M118-19：补全 Normal 态删除外部命令记录前的确认层（列出待删项）。
+    /// CONTRACT-4：退出后重建原 Command 模式（保留 filter 与 normal 状态）。
     ConfirmExternalDelete {
         cursor: usize,
         scroll: usize,
         targets: Vec<String>,
+        /// 进入确认层时的命令输入行（filter 内容），退出时用于重建 comp。
+        input_snapshot: String,
+        /// 进入确认层时 comp.normal 状态（重建后恢复 S2/S1）。
+        was_normal: bool,
     },
     /// M48-10：导师列表搜索输入（按模块名过滤并跳转）。
     TutorListSearch { input: String, cursor: usize },
@@ -408,6 +413,71 @@ pub(crate) struct CmdComp {
     pub(crate) tags: std::collections::BTreeSet<usize>,
     /// M120-3：`yy` 两键待决。
     pub(crate) y_pending: bool,
+    /// CONTRACT-4：Normal 态数字前缀计数（j/k/gg/G 导航前缀）。
+    pub(crate) count: usize,
+}
+
+impl CmdComp {
+    /// CONTRACT-4：Normal 态数字键累计 count（仅 '1'..'9'；'0' 不清 count）。
+    pub(crate) fn accumulate_digit(&mut self, c: char) {
+        if let Some(d) = c.to_digit(10) {
+            let d = d as usize;
+            // 允许 0 作为纯计数（不单独触发导航）；saturating 防溢出。
+            self.count = self
+                .count
+                .checked_mul(10)
+                .and_then(|v| v.checked_add(d))
+                .unwrap_or(usize::MAX);
+        }
+    }
+
+    /// CONTRACT-4：j/k 方向导航（不循环，到边界停住），消费 count。
+    pub(crate) fn navigate(&mut self, down: bool) {
+        let step = self.count.max(1);
+        let n = self.candidates.len();
+        if down {
+            self.index = (self.index + step).min(n.saturating_sub(1));
+        } else {
+            self.index = self.index.saturating_sub(step);
+        }
+        self.offset = self.offset.min(self.index);
+        self.count = 0;
+    }
+
+    /// CONTRACT-4：g/gg/G 绝对定位，消费 count。
+    /// - `go_bottom=false`: 无 count → index=0；有 count → index=count-1
+    /// - `go_bottom=true`: 无 count → index=last；有 count → index=count-1
+    pub(crate) fn goto(&mut self, go_bottom: bool) {
+        let n = self.candidates.len();
+        if self.count > 0 {
+            self.index = (self.count - 1).min(n.saturating_sub(1));
+            self.count = 0;
+        } else if go_bottom {
+            self.index = n.saturating_sub(1);
+        } else {
+            self.index = 0;
+            self.offset = 0;
+        }
+    }
+
+    /// CONTRACT-4：t 标记——有 visual 选区时整段翻转，否则只切光标项。
+    pub(crate) fn toggle_tags(&mut self) {
+        if let Some(anchor) = self.visual {
+            let lo = anchor.min(self.index);
+            let hi = anchor.max(self.index);
+            let all_in = (lo..=hi).all(|i| self.tags.contains(&i));
+            for i in lo..=hi {
+                if all_in {
+                    self.tags.remove(&i);
+                } else {
+                    self.tags.insert(i);
+                }
+            }
+        } else if !self.tags.remove(&self.index) {
+            self.tags.insert(self.index);
+        }
+        self.y_pending = false;
+    }
 }
 
 /// `:` 命令执行结果（M2-6）：退出请求或完成（可携带提示）。
@@ -1668,14 +1738,22 @@ fn run_with_initial_mode(
                                 if (normal || ctrl)
                                     && comp.as_ref().is_some_and(|c| !c.candidates.is_empty()) =>
                             {
-                                move_sel(comp, -1);
+                                if ctrl {
+                                    move_sel(comp, -1);
+                                } else if let Some(c) = comp.as_mut() {
+                                    c.navigate(false);
+                                }
                                 Some(CmdInput::Continue)
                             }
                             KeyCode::Char('j')
                                 if (normal || ctrl)
                                     && comp.as_ref().is_some_and(|c| !c.candidates.is_empty()) =>
                             {
-                                move_sel(comp, 1);
+                                if ctrl {
+                                    move_sel(comp, 1);
+                                } else if let Some(c) = comp.as_mut() {
+                                    c.navigate(true);
+                                }
                                 Some(CmdInput::Continue)
                             }
                             KeyCode::Tab
@@ -1723,25 +1801,31 @@ fn run_with_initial_mode(
                                 Some(CmdInput::Continue)
                             }
                             // M120-3：t 多选候选（背景与焦点目录列表一致）。
+                            // CONTRACT-4：有 visual 选区时整段翻转（对齐 M89-1 文件列表语义）。
                             KeyCode::Char('t') if normal => {
                                 if let Some(c) = comp.as_mut() {
-                                    if !c.tags.remove(&c.index) {
-                                        c.tags.insert(c.index);
-                                    }
-                                    c.y_pending = false;
+                                    c.toggle_tags();
                                 }
                                 Some(CmdInput::Continue)
                             }
+                            // CONTRACT-4：g 支持数字前缀（绝对定位）；无 count 时 = gg（首项）。
                             KeyCode::Char('g') if normal => {
                                 if let Some(c) = comp.as_mut() {
-                                    c.index = 0;
-                                    c.offset = 0;
+                                    c.goto(false);
                                 }
                                 Some(CmdInput::Continue)
                             }
                             KeyCode::Char('G') if normal => {
                                 if let Some(c) = comp.as_mut() {
-                                    c.index = c.candidates.len().saturating_sub(1);
+                                    c.goto(true);
+                                }
+                                Some(CmdInput::Continue)
+                            }
+                            // CONTRACT-4：S2 Normal 态数字键累计 count，供 j/k/gg/G 导航使用。
+                            // 0 单独按下不清 count（纯计数语义，避免与候选歧义）。
+                            KeyCode::Char(c @ '1'..='9') if normal => {
+                                if let Some(cmp) = comp.as_mut() {
+                                    cmp.accumulate_digit(c);
                                 }
                                 Some(CmdInput::Continue)
                             }
@@ -1942,10 +2026,13 @@ fn run_with_initial_mode(
                     };
                     let action = handled.unwrap_or_else(|| command_input(input, key));
                     if let Some(targets) = confirm_external.take() {
+                        let prev_normal = comp.as_ref().is_some_and(|c| c.normal);
                         mode = InputMode::ConfirmExternalDelete {
                             cursor: 0,
                             scroll: 0,
                             targets,
+                            input_snapshot: input.clone(),
+                            was_normal: prev_normal,
                         };
                         continue;
                     }
@@ -2595,6 +2682,8 @@ fn run_with_initial_mode(
                     cursor,
                     scroll,
                     targets,
+                    input_snapshot,
+                    was_normal,
                 } => {
                     if key.kind == KeyEventKind::Press {
                         match key.code {
@@ -2613,12 +2702,50 @@ fn run_with_initial_mode(
                             }
                             KeyCode::Char('y') | KeyCode::Enter => {
                                 let cmds = targets.clone();
-                                mode = InputMode::Normal;
+                                let snap = input_snapshot.clone();
+                                let norm = *was_normal;
                                 crate::app::exec::delete_external_history(
                                     &mut state, &mut msg, &cmds,
                                 );
+                                // CONTRACT-4：删除后重建 Command 回 S1/S2。
+                                let new_comp =
+                                    crate::app::exec::build_command_list_comp(&state, &snap);
+                                mode = InputMode::Command {
+                                    input: snap,
+                                    hist_pos: None,
+                                    draft: String::new(),
+                                    comp: Some(new_comp),
+                                    ranked: crate::frecency::cmd_history_ranked(
+                                        &state.cmd_history,
+                                        CMD_RANKED_LIMIT,
+                                    ),
+                                    cmd_mark_pending: false,
+                                };
+                                if let InputMode::Command { comp: Some(c), .. } = &mut mode {
+                                    c.normal = norm;
+                                }
                             }
-                            _ => mode = InputMode::Normal,
+                            _ => {
+                                // CONTRACT-4：取消也回到 Command，保留原 filter/normal。
+                                let snap = input_snapshot.clone();
+                                let norm = *was_normal;
+                                let new_comp =
+                                    crate::app::exec::build_command_list_comp(&state, &snap);
+                                mode = InputMode::Command {
+                                    input: snap,
+                                    hist_pos: None,
+                                    draft: String::new(),
+                                    comp: Some(new_comp),
+                                    ranked: crate::frecency::cmd_history_ranked(
+                                        &state.cmd_history,
+                                        CMD_RANKED_LIMIT,
+                                    ),
+                                    cmd_mark_pending: false,
+                                };
+                                if let InputMode::Command { comp: Some(c), .. } = &mut mode {
+                                    c.normal = norm;
+                                }
+                            }
                         }
                     }
                 }
