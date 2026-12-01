@@ -3484,4 +3484,5 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
             .collect();
         frame.render_widget(Paragraph::new(lines), list_area);
     }
+    crate::app::selection::render_overlay(frame, state);
 }

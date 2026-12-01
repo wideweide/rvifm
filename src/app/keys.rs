@@ -2724,6 +2724,91 @@ fn dispatch_right_pane(
 /// 忽略）；标签栏/状态栏不响应；右键上下文菜单保持左 pane（SPEC M41
 /// SIMPLIFIED）。Visual 选择由 tab.visual 锚点 + 光标移动自然延伸，鼠标
 /// 只移动光标不破坏选区。
+/// M126：该拖选是否应走“文本选区”（所见字符）而非语义复制。
+fn mouse_text_selection_mode(
+    state: &AppState,
+    mode: &InputMode,
+    start: (u16, u16),
+    area: ratatui::layout::Rect,
+) -> bool {
+    if matches!(
+        mode,
+        InputMode::HelpView { .. }
+            | InputMode::HelpSearch { .. }
+            | InputMode::TutorList { .. }
+            | InputMode::TutorListSearch { .. }
+    ) || state.tutor.is_some()
+    {
+        return true;
+    }
+    if let InputMode::Command { comp: Some(_), .. } = mode {
+        return false; // 命令补全：语义复制
+    }
+    if !matches!(mode, InputMode::Normal) {
+        return false;
+    }
+    let tab = state.active_tab();
+    let layout = state.config.ui.layout();
+    let viewing = tab.view_mode;
+    // frecency 预览 pane：文本选区；frecency 列表：语义复制（路径/条目）。
+    if let Some(pane) = tab.pane_frecency.as_ref() {
+        let (list, preview) = crate::app::render::preview_layout_areas(
+            area,
+            tab.focus,
+            state.config.preview.fixed_side,
+        );
+        let in_preview = start.0 >= preview.x
+            && start.0 < preview.x + preview.width
+            && start.1 >= preview.y
+            && start.1 < preview.y + preview.height;
+        let in_list = start.0 >= list.x
+            && start.0 < list.x + list.width
+            && start.1 >= list.y
+            && start.1 < list.y + list.height;
+        if in_preview && pane.preview_open {
+            return true;
+        }
+        if in_list {
+            return false;
+        }
+        return in_preview;
+    }
+    let [_, left, right, _] = crate::app::render::pane_layout(area, layout, viewing);
+    let in_left = start.0 >= left.x
+        && start.0 < left.x + left.width
+        && start.1 >= left.y
+        && start.1 < left.y + left.height;
+    let in_right = start.0 >= right.x
+        && start.0 < right.x + right.width
+        && start.1 >= right.y
+        && start.1 < right.y + right.height;
+    if !in_left && !in_right {
+        // 预览底栏/其它区域：文本选区
+        return true;
+    }
+    let preview_left = viewing
+        && layout == crate::config::LayoutMode::Dual
+        && tab.focus == crate::tab::Focus::Right;
+    let preview_right = viewing
+        && layout == crate::config::LayoutMode::Dual
+        && tab.focus == crate::tab::Focus::Left;
+    let single_preview = viewing && layout == crate::config::LayoutMode::Single;
+    if in_left && (preview_left || single_preview) {
+        return true;
+    }
+    if in_right && preview_right {
+        return true;
+    }
+    if in_right
+        && (layout == crate::config::LayoutMode::PreviewRight
+            || tab.preview_focus
+            || tab.pane_frecency.as_ref().is_some_and(|p| p.preview_focus))
+    {
+        return true;
+    }
+    false
+}
+
 /// M120-7：拖选释放后的复制文本——目录列表取起止行条目路径，预览取当前
 /// 文件路径，命令补全取输入内容；失败/无内容返回空串（调用方提示）。
 fn mouse_drag_text(
@@ -2802,33 +2887,62 @@ pub(crate) fn handle_mouse(
     msg: &mut Option<String>,
     area: ratatui::layout::Rect,
 ) {
-    // M120-7：拖选释放自动复制——目录列表（路径）、预览（当前文件）、
-    // 命令补全（命令内容）三处；无二次确认。
+    // M126：拖选——纯文本区域选区高亮+复制所见文本；语义区域保持原复制语义。
     match mouse.kind {
         MouseEventKind::Drag(MouseButton::Left) => {
-            state.mouse_drag.get_or_insert((mouse.column, mouse.row));
-            return;
-        }
-        MouseEventKind::Up(MouseButton::Left) => {
-            if let Some((start_col, start_row)) = state.mouse_drag.take() {
-                let text = mouse_drag_text(
-                    state,
-                    mode,
-                    (start_col, start_row),
-                    (mouse.column, mouse.row),
-                    area,
-                );
-                if !text.is_empty() {
-                    // M120-8：复制成功不通知；仅失败/无可复制内容提示。
-                    crate::app::exec::copy_to_clipboard(&text);
-                    *msg = None;
-                } else {
-                    *msg = Some("无可复制内容".to_owned());
-                }
+            let start = *state.mouse_drag.get_or_insert((mouse.column, mouse.row));
+            let sel = crate::app::selection::TextSelection {
+                start,
+                end: (mouse.column, mouse.row),
+            };
+            if sel.exceeds_cell_threshold() && mouse_text_selection_mode(state, mode, start, area) {
+                state.text_selection = Some(sel);
             }
             return;
         }
-        _ => {}
+        MouseEventKind::Up(MouseButton::Left) => {
+            let sel = state.text_selection.take();
+            if let Some((start_col, start_row)) = state.mouse_drag.take() {
+                let text_mode =
+                    mouse_text_selection_mode(state, mode, (start_col, start_row), area);
+                if let Some(sel) = sel.filter(|s| s.exceeds_cell_threshold()) {
+                    let text = state
+                        .screen_buf
+                        .as_ref()
+                        .map(|buf| crate::app::selection::extract_text(buf, sel))
+                        .unwrap_or_default();
+                    if !text.is_empty() {
+                        crate::app::exec::copy_to_clipboard(&text);
+                        *msg = None;
+                    } else {
+                        *msg = Some("无可复制内容".to_owned());
+                    }
+                } else if !text_mode {
+                    // 语义区域：保持 M120-7 路径/命令复制语义。
+                    let text = mouse_drag_text(
+                        state,
+                        mode,
+                        (start_col, start_row),
+                        (mouse.column, mouse.row),
+                        area,
+                    );
+                    if !text.is_empty() {
+                        crate::app::exec::copy_to_clipboard(&text);
+                        *msg = None;
+                    }
+                }
+                // 纯文本区域下阈值内释放（单击）：不复制，不打扰。
+            }
+            return;
+        }
+        MouseEventKind::Down(MouseButton::Left) => {
+            // 新按下时清除旧选区；拖选起点在 Drag 记录。
+            state.text_selection = None;
+            state.mouse_drag = None;
+        }
+        _ => {
+            state.text_selection = None;
+        }
     }
     if !matches!(mode, InputMode::Normal) {
         return; // Command/Search 等输入模式忽略鼠标（SPEC M15 SIMPLIFIED）。

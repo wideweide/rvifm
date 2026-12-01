@@ -169,3 +169,51 @@ mod tests {
         assert_eq!(text, "A你B");
     }
 }
+
+/// M126：在渲染后叠加文本选区高亮。
+pub(crate) fn render_overlay(frame: &mut ratatui::Frame<'_>, state: &crate::state::AppState) {
+    let Some(sel) = state.text_selection else {
+        return;
+    };
+    if !sel.exceeds_cell_threshold() {
+        return;
+    }
+    let style = selection_style();
+    let buf = frame.buffer_mut();
+    let area = buf.area;
+    let ((col_min, row_min), (col_max, row_max)) = sel.normalized();
+    for row in row_min..=row_max {
+        if row < area.y || row >= area.y.saturating_add(area.height) {
+            continue;
+        }
+        let (from_col, to_col) = if row_min == row_max {
+            (col_min, col_max)
+        } else if row == row_min {
+            (col_min, area.x.saturating_add(area.width.saturating_sub(1)))
+        } else if row == row_max {
+            (area.x, col_max)
+        } else {
+            (area.x, area.x.saturating_add(area.width.saturating_sub(1)))
+        };
+        let mut col = from_col.max(area.x);
+        let right = to_col.min(area.x.saturating_add(area.width.saturating_sub(1)));
+        while col <= right {
+            if let Some(cell) = buf.cell_mut((col, row))
+                && !matches!(cell.diff_option, ratatui::buffer::CellDiffOption::Skip)
+            {
+                cell.set_style(style);
+            }
+            col = col.saturating_add(1);
+        }
+    }
+}
+
+fn selection_style() -> ratatui::style::Style {
+    // 主题 Visual/选中色优先；缺失回退反色。
+    let s = crate::theme::style("visual");
+    if s.fg.is_some() || s.bg.is_some() || !s.add_modifier.is_empty() {
+        s
+    } else {
+        ratatui::style::Style::new().add_modifier(ratatui::style::Modifier::REVERSED)
+    }
+}
