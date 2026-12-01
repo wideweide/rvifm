@@ -2725,12 +2725,13 @@ fn dispatch_right_pane(
 /// SIMPLIFIED）。Visual 选择由 tab.visual 锚点 + 光标移动自然延伸，鼠标
 /// 只移动光标不破坏选区。
 /// M126：该拖选是否应走“文本选区”（所见字符）而非语义复制。
-fn mouse_text_selection_mode(
+/// 返回 Some(裁剪区域) 表示文本选区，None 表示语义复制。
+fn mouse_text_selection_clip(
     state: &AppState,
     mode: &InputMode,
     start: (u16, u16),
     area: ratatui::layout::Rect,
-) -> bool {
+) -> Option<ratatui::layout::Rect> {
     if matches!(
         mode,
         InputMode::HelpView { .. }
@@ -2739,13 +2740,13 @@ fn mouse_text_selection_mode(
             | InputMode::TutorListSearch { .. }
     ) || state.tutor.is_some()
     {
-        return true;
+        return Some(area);
     }
     if let InputMode::Command { comp: Some(_), .. } = mode {
-        return false; // 命令补全：语义复制
+        return None; // 命令补全：语义复制
     }
     if !matches!(mode, InputMode::Normal) {
-        return false;
+        return None;
     }
     let tab = state.active_tab();
     let layout = state.config.ui.layout();
@@ -2766,12 +2767,12 @@ fn mouse_text_selection_mode(
             && start.1 >= list.y
             && start.1 < list.y + list.height;
         if in_preview && pane.preview_open {
-            return true;
+            return Some(preview);
         }
         if in_list {
-            return false;
+            return None;
         }
-        return in_preview;
+        return if in_preview { Some(preview) } else { None };
     }
     let [_, left, right, _] = crate::app::render::pane_layout(area, layout, viewing);
     let in_left = start.0 >= left.x
@@ -2783,8 +2784,22 @@ fn mouse_text_selection_mode(
         && start.1 >= right.y
         && start.1 < right.y + right.height;
     if !in_left && !in_right {
-        // 预览底栏/其它区域：文本选区
-        return true;
+        // 预览底栏/其它区域：文本选区。
+        if viewing && layout == crate::config::LayoutMode::PreviewBottom {
+            let [_, main, _status] = ratatui::layout::Layout::vertical([
+                ratatui::layout::Constraint::Length(1),
+                ratatui::layout::Constraint::Min(0),
+                ratatui::layout::Constraint::Length(1),
+            ])
+            .areas(area);
+            let [_, bottom] = ratatui::layout::Layout::vertical([
+                ratatui::layout::Constraint::Ratio(1, 2),
+                ratatui::layout::Constraint::Ratio(1, 2),
+            ])
+            .areas(main);
+            return Some(bottom);
+        }
+        return Some(area);
     }
     let preview_left = viewing
         && layout == crate::config::LayoutMode::Dual
@@ -2794,19 +2809,19 @@ fn mouse_text_selection_mode(
         && tab.focus == crate::tab::Focus::Left;
     let single_preview = viewing && layout == crate::config::LayoutMode::Single;
     if in_left && (preview_left || single_preview) {
-        return true;
+        return Some(left);
     }
     if in_right && preview_right {
-        return true;
+        return Some(right);
     }
     if in_right
         && (layout == crate::config::LayoutMode::PreviewRight
             || tab.preview_focus
             || tab.pane_frecency.as_ref().is_some_and(|p| p.preview_focus))
     {
-        return true;
+        return Some(right);
     }
-    false
+    None
 }
 
 /// M120-7：拖选释放后的复制文本——目录列表取起止行条目路径，预览取当前
@@ -2891,12 +2906,15 @@ pub(crate) fn handle_mouse(
     match mouse.kind {
         MouseEventKind::Drag(MouseButton::Left) => {
             let start = *state.mouse_drag.get_or_insert((mouse.column, mouse.row));
-            let sel = crate::app::selection::TextSelection {
-                start,
-                end: (mouse.column, mouse.row),
-            };
-            if sel.exceeds_cell_threshold() && mouse_text_selection_mode(state, mode, start, area) {
-                state.text_selection = Some(sel);
+            if let Some(clip) = mouse_text_selection_clip(state, mode, start, area) {
+                let sel = crate::app::selection::TextSelection {
+                    start,
+                    end: (mouse.column, mouse.row),
+                    clip: Some(clip),
+                };
+                if sel.exceeds_cell_threshold() {
+                    state.text_selection = Some(sel);
+                }
             }
             return;
         }
@@ -2904,7 +2922,7 @@ pub(crate) fn handle_mouse(
             let sel = state.text_selection.take();
             if let Some((start_col, start_row)) = state.mouse_drag.take() {
                 let text_mode =
-                    mouse_text_selection_mode(state, mode, (start_col, start_row), area);
+                    mouse_text_selection_clip(state, mode, (start_col, start_row), area).is_some();
                 if let Some(sel) = sel.filter(|s| s.exceeds_cell_threshold()) {
                     let text = state
                         .screen_buf

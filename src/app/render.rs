@@ -2333,6 +2333,7 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
     // 后落到普通双栏，表现为"内容被清空"）。
     if let InputMode::HelpView { scroll, search } = mode {
         render_help_overlay(frame, *scroll, search.as_deref(), None);
+        crate::app::selection::render_overlay(frame, state);
         return;
     }
     if let InputMode::HelpSearch {
@@ -2342,6 +2343,7 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
     } = mode
     {
         render_help_overlay(frame, *scroll, search.as_deref(), Some(input));
+        crate::app::selection::render_overlay(frame, state);
         return;
     }
     if let InputMode::FileInfo { path, text } = mode {
@@ -2516,11 +2518,13 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
     }
     if let InputMode::TutorList { cursor, search } = mode {
         render_tutor_list(frame, state, *cursor, search.as_deref(), false);
+        crate::app::selection::render_overlay(frame, state);
         return;
     }
     if let InputMode::TutorListSearch { input, cursor } = mode {
         // M56-5：键入即实时过滤——复用同一列表渲染，输入行带光标。
         render_tutor_list(frame, state, *cursor, Some(input.as_str()), true);
+        crate::app::selection::render_overlay(frame, state);
         return;
     }
     if let InputMode::JobDetail { index } = mode {

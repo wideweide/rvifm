@@ -13,6 +13,8 @@ pub struct TextSelection {
     pub start: (u16, u16),
     /// 当前/释放点 (col, row)。
     pub end: (u16, u16),
+    /// 可选裁剪区域（高亮/抽取限制在该区域内）。
+    pub clip: Option<ratatui::layout::Rect>,
 }
 
 impl TextSelection {
@@ -61,23 +63,29 @@ impl TextSelection {
 pub fn extract_text(buf: &Buffer, sel: TextSelection) -> String {
     let ((col_min, row_min), (col_max, row_max)) = sel.normalized();
     let area = buf.area;
+    let clip = sel.clip.unwrap_or(area);
     let mut out = Vec::new();
     for row in row_min..=row_max {
         if row < area.y || row >= area.y.saturating_add(area.height) {
             continue;
         }
+        if row < clip.y || row >= clip.y.saturating_add(clip.height) {
+            continue;
+        }
         let (from_col, to_col) = if row_min == row_max {
             (col_min, col_max)
         } else if row == row_min {
-            (col_min, area.x.saturating_add(area.width.saturating_sub(1)))
+            (col_min, clip.x.saturating_add(clip.width.saturating_sub(1)))
         } else if row == row_max {
-            (area.x, col_max)
+            (clip.x, col_max)
         } else {
-            (area.x, area.x.saturating_add(area.width.saturating_sub(1)))
+            (clip.x, clip.x.saturating_add(clip.width.saturating_sub(1)))
         };
         let mut line = String::new();
-        let mut col = from_col.max(area.x);
-        let right = to_col.min(area.x.saturating_add(area.width.saturating_sub(1)));
+        let mut col = from_col.max(area.x).max(clip.x);
+        let right = to_col
+            .min(area.x.saturating_add(area.width.saturating_sub(1)))
+            .min(clip.x.saturating_add(clip.width.saturating_sub(1)));
         while col <= right {
             let Some(cell) = buf.cell((col, row)) else {
                 col = col.saturating_add(1);
@@ -127,11 +135,13 @@ mod tests {
         let s = TextSelection {
             start: (1, 1),
             end: (2, 1),
+            clip: None,
         };
         assert!(!s.exceeds_cell_threshold());
         let s2 = TextSelection {
             start: (1, 1),
             end: (4, 1),
+            clip: None,
         };
         assert!(s2.exceeds_cell_threshold());
         assert!(s2.contains(2, 1));
@@ -147,11 +157,13 @@ mod tests {
         let sel = TextSelection {
             start: (1, 0),
             end: (3, 0),
+            clip: None,
         };
         assert_eq!(extract_text(&buf, sel), "ell");
         let sel2 = TextSelection {
             start: (0, 0),
             end: (4, 1),
+            clip: None,
         };
         assert_eq!(extract_text(&buf, sel2), "hello\nworld");
     }
@@ -164,9 +176,25 @@ mod tests {
         let sel = TextSelection {
             start: (0, 0),
             end: (9, 0),
+            clip: None,
         };
         let text = extract_text(&buf, sel);
         assert_eq!(text, "A你B");
+    }
+
+    #[test]
+    fn extract_text_respects_clip() {
+        let area = Rect::new(0, 0, 20, 2);
+        let mut buf = Buffer::empty(area);
+        buf.set_string(0, 0, "LEFTPREVIEWRIGHT", ratatui::style::Style::default());
+        buf.set_string(0, 1, "LEFTPREVIEWRIGHT", ratatui::style::Style::default());
+        let sel = TextSelection {
+            start: (0, 0),
+            end: (19, 1),
+            clip: Some(Rect::new(4, 0, 7, 2)),
+        };
+        let text = extract_text(&buf, sel);
+        assert_eq!(text, "PREVIEW\nPREVIEW");
     }
 }
 
