@@ -18288,3 +18288,23 @@ fn m126_2b_help_clip_excludes_border() {
         "帮助全选复制不应含边框线: {text:?}"
     );
 }
+
+/// M126-3：平台剪贴板回退清单覆盖 SPEC 平台集合。
+#[test]
+fn m126_3_clipboard_fallback_programs_cover_platforms() {
+    let progs = crate::app::exec::clipboard_fallback_programs();
+    let names: Vec<_> = progs.iter().map(|(p, _)| *p).collect();
+    assert_eq!(names, ["wl-copy", "xclip", "pbcopy", "clip"]);
+    assert!(
+        progs
+            .iter()
+            .any(|(p, a)| *p == "xclip" && a.contains(&"-selection")),
+        "xclip 需带 -selection clipboard"
+    );
+}
+
+/// M126-3：测试下 copy_to_clipboard 走 stub 且返回成功（调用方可分支）。
+#[test]
+fn m126_3_copy_to_clipboard_stub_succeeds_in_tests() {
+    assert!(crate::app::exec::copy_to_clipboard("hello"));
+}

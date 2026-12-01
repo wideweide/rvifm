@@ -2102,3 +2102,4 @@ rvifm record  → 静默记录访问
 - **踩坑（2026-12-01，M126-2 修复）**：快照必须在 `terminal.draw` 内或取 `CompletedFrame::buffer`；draw 末尾 `swap_buffers` 会重置新的 current buffer，draw 之后调用 `terminal.current_buffer_mut()` 得到的是空缓冲区——表现为选区高亮正常但抽取文本为空、复制无内容。现由 `draw_and_snapshot` 统一封装。
 - **拖选起点**：按下（Down）即记录起点，释放时若无位移（start==end）仍按单击处理，不触发语义复制；面板内拖选复制所见文本，面板外仍走路径语义。
 - **边框溢出修复（2026-12-01，M126-2b）**：选区裁剪矩形原样取 pane/面板全矩形（含 `Block::bordered` 边框），高亮溢出到边框、复制内容带外框表格线。修复：所有文本选区 clip 内缩到边框内区——帮助/向导列表对话框 `inset1`，tutor 面板 `inset1`，预览（:view/frecency）`preview_text_area`（标题 1 行 + 边框内缩，与 `render_view_path` 几何同源）。另在 `extract_text` 跳过行首 DIM 样式 gutter（预览行号 `   N │ `/`▶ ` 装饰，按字符集 + DIM modifier 识别），复制 toml/代码不再带 `   1 │ ` 前缀。
+- **剪贴板回退判定（2026-12-01，M126-3）**：OSC52 无法感知终端是否受理，采用 stdout 是否 tty 作为可达性启发——非 tty（重定向/管道/CI）直接走平台命令回退（wl-copy → xclip -selection clipboard → pbcopy → clip，best-effort 顺序尝试）；tty 下 OSC52 写成功即视为送达。全部失败返回 false，由调用方统一提示「复制失败：剪贴板不可用」。测试 cfg 下 stub 直接成功，不写 stdout、不起子进程。

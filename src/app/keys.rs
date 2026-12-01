@@ -890,8 +890,11 @@ pub(crate) fn frec_pane_key(
                 return Outcome::EnterFrecencyPreviewSearch;
             }
             super::preview_nav::PreviewOutcome::Copy(text) => {
-                crate::app::exec::copy_to_clipboard(&text);
-                *msg = None;
+                if crate::app::exec::copy_to_clipboard(&text) {
+                    *msg = None;
+                } else {
+                    *msg = Some("复制失败：剪贴板不可用".to_owned());
+                }
                 return Outcome::Continue;
             }
         }
@@ -1140,8 +1143,11 @@ pub(crate) fn frec_pane_key(
                     } else {
                         std::fs::read_to_string(&entry.path).unwrap_or_else(|_| entry.path.clone())
                     };
-                    copy_to_clipboard(&text);
-                    *msg = Some(format!("copied {what}: {text}"));
+                    if copy_to_clipboard(&text) {
+                        *msg = Some(format!("copied {what}: {text}"));
+                    } else {
+                        *msg = Some("复制失败：剪贴板不可用".to_owned());
+                    }
                 }
             }
             KeyCode::Char('i') if pane.g_pending => {
@@ -1483,13 +1489,18 @@ pub(crate) fn handle_key(
                         .map(|p| p.to_string_lossy().replace('\\', "/"))
                         .collect::<Vec<_>>()
                         .join("\n");
-                    copy_to_clipboard(&text);
+                    // M126-6：系统剪贴板失败仅提示，yank 缓冲仍生效（P/p 可用）。
+                    if !copy_to_clipboard(&text) {
+                        *msg = Some("复制失败：剪贴板不可用".to_owned());
+                    }
                     state.yank = Some(crate::state::YankBuffer {
                         paths,
                         cut: false,
                         source,
                     });
-                    *msg = Some(format!("copied {} 项", names.len()));
+                    if msg.is_none() {
+                        *msg = Some(format!("copied {} 项", names.len()));
+                    }
                 }
                 return Outcome::Continue;
             }
@@ -1722,8 +1733,11 @@ pub(crate) fn handle_key(
                 } else {
                     what
                 };
-                copy_to_clipboard(&text);
-                *msg = Some(format!("copied {what}"));
+                if copy_to_clipboard(&text) {
+                    *msg = Some(format!("copied {what}"));
+                } else {
+                    *msg = Some("复制失败：剪贴板不可用".to_owned());
+                }
             }
             Some(Action::OpenEditor) => {
                 // M23-10：e——$EDITOR 打开光标文件（目录提示不支持）。
@@ -2216,8 +2230,11 @@ pub(crate) fn handle_key(
                 return Outcome::EnterViewerSearch;
             }
             super::preview_nav::PreviewOutcome::Copy(text) => {
-                crate::app::exec::copy_to_clipboard(&text);
-                *msg = None;
+                if crate::app::exec::copy_to_clipboard(&text) {
+                    *msg = None;
+                } else {
+                    *msg = Some("复制失败：剪贴板不可用".to_owned());
+                }
                 return Outcome::Continue;
             }
         }
@@ -2980,8 +2997,11 @@ pub(crate) fn handle_mouse(
                         .map(|buf| crate::app::selection::extract_text(buf, sel))
                         .unwrap_or_default();
                     if !text.is_empty() {
-                        crate::app::exec::copy_to_clipboard(&text);
-                        *msg = None;
+                        if crate::app::exec::copy_to_clipboard(&text) {
+                            *msg = None;
+                        } else {
+                            *msg = Some("复制失败：剪贴板不可用".to_owned());
+                        }
                     } else {
                         // M126-7：纯文本区域无可见文本可复制。
                         *msg = Some("无可复制内容".to_owned());

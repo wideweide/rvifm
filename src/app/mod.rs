@@ -759,6 +759,14 @@ fn draw_and_snapshot<B: ratatui::backend::Backend>(
     Ok(())
 }
 
+/// M126-5：按 `[ui] mouse_capture` 门控启用鼠标捕获——false 时不发送
+/// EnableMouseCapture，rvifm 不处理鼠标事件，终端原生选择生效。
+pub(crate) fn enable_mouse_capture(enabled: bool) {
+    if enabled {
+        let _ = ratatui::crossterm::execute!(std::io::stdout(), event::EnableMouseCapture);
+    }
+}
+
 /// 事件循环：进入时终端已由 `ratatui::init` 处于 raw mode + 备用屏。
 pub fn run(terminal: ratatui::DefaultTerminal) -> std::io::Result<()> {
     // 必须在 `ensure_default_config()` 生成默认配置之前判断。
@@ -779,8 +787,6 @@ fn run_with_initial_mode(
             }
         };
     }
-    // FEAT-1：启用鼠标捕获（单击聚焦/滚轮滚动）；禁用在 main 的 restore 后统一执行。
-    let _ = ratatui::crossterm::execute!(std::io::stdout(), event::EnableMouseCapture);
     // M47-6：终端焦点事件用于从其它窗口切回时防御性切英文（不支持的终端
     // 不会发该事件，Normal 模式 Esc 兜底）。
     let _ = ratatui::crossterm::execute!(std::io::stdout(), event::EnableFocusChange);
@@ -797,6 +803,9 @@ fn run_with_initial_mode(
             config::Config::default()
         }
     };
+    // M126-5：鼠标捕获按 `[ui] mouse_capture` 门控（默认启用；禁用时终端
+    // 原生选择生效）。禁用在 main 的 restore 后统一执行。
+    enable_mouse_capture(config.ui.mouse_capture);
     // M16 NAV-1：加载 [quickjump] char→keyword 别名（一次）。
     config::init_quickjump();
     // AUDIT-13：[ui] theme 启动激活（内置优先、用户主题次之；失败提示
@@ -1054,7 +1063,7 @@ fn run_with_initial_mode(
             let run_dir = state.active_tab().focus_base().to_path_buf();
             // M78-2：跨外部命令成对 suspend/resume，避免周期强制切英文干扰外部程序。
             crate::ime::suspend_ime();
-            (terminal, msg) = suspend_execute(&cmd, &run_dir);
+            (terminal, msg) = suspend_execute(&cmd, &run_dir, state.config.ui.mouse_capture);
             crate::ime::resume_ime();
         }
         // M13-8：收割后台作业更新（撤销栈入栈 + 状态刷新 + 提示）。
@@ -1806,14 +1815,17 @@ fn run_with_initial_mode(
                                             }
                                         })
                                         .unwrap_or_default();
-                                    crate::app::exec::copy_to_clipboard(&text);
+                                    if crate::app::exec::copy_to_clipboard(&text) {
+                                        msg = Some(format!(
+                                            "已复制 {} 条命令到剪贴板",
+                                            text.lines().count()
+                                        ));
+                                    } else {
+                                        msg = Some("复制失败：剪贴板不可用".to_owned());
+                                    }
                                     if let Some(c) = comp.as_mut() {
                                         c.y_pending = false;
                                     }
-                                    msg = Some(format!(
-                                        "已复制 {} 条命令到剪贴板",
-                                        text.lines().count()
-                                    ));
                                 } else if let Some(c) = comp.as_mut() {
                                     c.y_pending = true;
                                     c.d_pending = false;
@@ -2191,10 +2203,7 @@ fn run_with_initial_mode(
                                     ratatui::restore();
                                     let result = batch_rename_flow(&mut state, &base, &names);
                                     terminal = ratatui::init();
-                                    let _ = ratatui::crossterm::execute!(
-                                        std::io::stdout(),
-                                        event::EnableMouseCapture
-                                    );
+                                    crate::app::enable_mouse_capture(state.config.ui.mouse_capture);
                                     msg = match result {
                                         Ok(m) => Some(m),
                                         Err(e) => Some(e),
@@ -2216,7 +2225,11 @@ fn run_with_initial_mode(
                                     // M18-4：:! 当前 pane 路径——挂起 TUI 执行后恢复
                                     // （AUDIT-7 起与 block=true opener 共用 suspend_execute）。
                                     let run_dir = state.active_tab().focus_base().to_path_buf();
-                                    (terminal, msg) = suspend_execute(&cmd, &run_dir);
+                                    (terminal, msg) = suspend_execute(
+                                        &cmd,
+                                        &run_dir,
+                                        state.config.ui.mouse_capture,
+                                    );
                                 }
                                 Err(m) => msg = Some(m),
                             }
@@ -2793,10 +2806,7 @@ fn run_with_initial_mode(
                                 .arg(&cmd)
                                 .status();
                             terminal = ratatui::init();
-                            let _ = ratatui::crossterm::execute!(
-                                std::io::stdout(),
-                                event::EnableMouseCapture
-                            );
+                            crate::app::enable_mouse_capture(state.config.ui.mouse_capture);
                             msg = match result {
                                 Ok(st) if st.success() => Some(format!("命令完成: {cmd}")),
                                 Ok(st) => Some(format!("命令失败: {cmd}（退出码 {}）", st)),
@@ -2851,10 +2861,7 @@ fn run_with_initial_mode(
                                     }
                                 });
                             terminal = ratatui::init();
-                            let _ = ratatui::crossterm::execute!(
-                                std::io::stdout(),
-                                event::EnableMouseCapture
-                            );
+                            crate::app::enable_mouse_capture(state.config.ui.mouse_capture);
                             msg = Some(match result {
                                 Ok(()) => format!("编辑完成: {}", path.display()),
                                 Err(e) => format!("编辑失败: {e}"),
@@ -2882,10 +2889,7 @@ fn run_with_initial_mode(
                                         .status();
                                     terminal = ratatui::init();
                                     // FEAT-1：init 不含鼠标捕获，重新启用。
-                                    let _ = ratatui::crossterm::execute!(
-                                        std::io::stdout(),
-                                        event::EnableMouseCapture
-                                    );
+                                    crate::app::enable_mouse_capture(state.config.ui.mouse_capture);
                                     msg = run_external_current_result(result);
                                 }
                             }
@@ -2896,10 +2900,7 @@ fn run_with_initial_mode(
                             let result = batch_rename_flow(&mut state, &base, &names);
                             terminal = ratatui::init();
                             // FEAT-1：init 不含鼠标捕获，重新启用。
-                            let _ = ratatui::crossterm::execute!(
-                                std::io::stdout(),
-                                event::EnableMouseCapture
-                            );
+                            crate::app::enable_mouse_capture(state.config.ui.mouse_capture);
                             msg = match result {
                                 Ok(m) => Some(m),
                                 Err(e) => Some(e),

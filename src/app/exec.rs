@@ -186,6 +186,7 @@ pub(crate) fn run_external_current_result(
 pub(crate) fn suspend_execute(
     cmd: &str,
     dir: &std::path::Path,
+    mouse_capture: bool,
 ) -> (ratatui::DefaultTerminal, Option<String>) {
     ratatui::restore();
     // M118-15：外部命令在焦点栏当前目录执行（此前继承进程启动目录）。
@@ -201,8 +202,8 @@ pub(crate) fn suspend_execute(
         .current_dir(dir)
         .status();
     let terminal = ratatui::init();
-    // FEAT-1：init 不含鼠标捕获，重新启用。
-    let _ = ratatui::crossterm::execute!(std::io::stdout(), event::EnableMouseCapture);
+    // FEAT-1/M126-5：init 不含鼠标捕获，按 `[ui] mouse_capture` 门控重新启用。
+    crate::app::enable_mouse_capture(mouse_capture);
     (terminal, run_external_current_result(result))
 }
 
@@ -483,18 +484,55 @@ pub(crate) fn osc52_sequence(text: &str) -> String {
     )
 }
 
-/// M23-10：写入剪贴板（OSC52 写 stdout；失败静默——状态栏反馈由调用方）。
-/// 测试下不写 stdout（OSC52 序列噪声）；序列本身由 osc52_sequence 覆盖。
-pub(crate) fn copy_to_clipboard(text: &str) {
-    #[cfg(not(test))]
-    {
-        use std::io::Write as _;
-        let _ = std::io::stdout().write_all(osc52_sequence(text).as_bytes());
-        let _ = std::io::stdout().flush();
-    }
+/// M126-6：平台剪贴板命令回退清单（按序 best-effort）。
+pub(crate) fn clipboard_fallback_programs() -> &'static [(&'static str, &'static [&'static str])] {
+    &[
+        ("wl-copy", &[]),
+        ("xclip", &["-selection", "clipboard"]),
+        ("pbcopy", &[]),
+        ("clip", &[]),
+    ]
+}
+
+/// M126-6：复制文本到剪贴板——OSC52 优先；stdout 非 tty（重定向/管道，
+/// 序列无法送达终端）时或写失败时，回退平台剪贴板命令（wl-copy/xclip
+/// -selection clipboard/pbcopy/clip，均 best-effort）。全部失败返回 false，
+/// 状态栏可读提示由调用方给出。测试下不写 stdout、不起子进程。
+pub(crate) fn copy_to_clipboard(text: &str) -> bool {
     #[cfg(test)]
     {
         let _ = osc52_sequence(text); // 保持序列路径可达（dead-code 抑制）
+        true
+    }
+    #[cfg(not(test))]
+    {
+        use std::io::IsTerminal as _;
+        use std::io::Write as _;
+        let osc_plausible = std::io::stdout().is_terminal();
+        if osc_plausible {
+            let ok = std::io::stdout()
+                .write_all(osc52_sequence(text).as_bytes())
+                .and_then(|_| std::io::stdout().flush())
+                .is_ok();
+            if ok {
+                return true;
+            }
+        }
+        clipboard_fallback_programs().iter().any(|(program, args)| {
+            let Ok(mut child) = std::process::Command::new(program)
+                .args(*args)
+                .stdin(std::process::Stdio::piped())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .spawn()
+            else {
+                return false;
+            };
+            if let Some(mut stdin) = child.stdin.take() {
+                let _ = stdin.write_all(text.as_bytes());
+            }
+            matches!(child.wait(), Ok(st) if st.success())
+        })
     }
 }
 

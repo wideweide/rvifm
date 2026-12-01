@@ -251,6 +251,10 @@ pub struct UiConfig {
     /// M92-2：懒加载属性——目录首屏只取名称/类型，size/mtime 按可见行补齐。
     #[serde(default)]
     pub lazy_attrs: bool,
+    /// M126-5：鼠标捕获开关——false 时启动及外部命令恢复后均不启用捕获，
+    /// rvifm 不处理鼠标事件，终端原生选择生效。
+    #[serde(default = "default_true")]
+    pub mouse_capture: bool,
 }
 
 /// M39-6：主区布局模式——`[ui] layout`。
@@ -309,6 +313,7 @@ impl Default for UiConfig {
             narrow_list_mode: "filename".to_owned(),
             icons: true,
             lazy_attrs: true,
+            mouse_capture: true,
         }
     }
 }
@@ -1260,5 +1265,15 @@ dl = "bad"
         let cfg = Config::default();
         assert_eq!(cfg.preview.image_max_side, 1600);
         assert!(cfg.preview.image_protocol_query);
+    }
+
+    #[test]
+    fn m1263_mouse_capture_default_true_and_parse_false() {
+        assert!(Config::default().ui.mouse_capture);
+        let parsed: Config = toml::from_str("[ui]\nmouse_capture = false\n").unwrap();
+        assert!(!parsed.ui.mouse_capture, "显式 false 应生效");
+        // 模板/旧配置不含该键时回落 true，行为不变。
+        let legacy: Config = toml::from_str("[ui]\nicons = true\n").unwrap();
+        assert!(legacy.ui.mouse_capture);
     }
 }
