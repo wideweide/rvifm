@@ -2913,26 +2913,38 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
             }
             let base = physical_base(state)?;
             let show_hidden = state.config.show_hidden;
-            let (items, truncated) = if is_grep {
-                crate::search::grep_files(&base, &pattern, show_hidden)
-                    .map_err(|e| format!("grep: {e}"))?
-            } else {
-                crate::search::find_files(&base, &pattern, show_hidden)
-            };
+            if is_grep {
+                // SEARCH-5：本地 grep → LiveFind 状态机（直接 S2，无 S1 输入态）。
+                let lf = crate::state::LiveFindState::new_grep(
+                    base.clone(),
+                    pattern.clone(),
+                    show_hidden,
+                )
+                .map_err(|e| format!("grep: {e}"))?;
+                let n = lf.filtered.len();
+                let truncated = lf.truncated;
+                state.live_find = Some(lf);
+                return Ok(ExecOutcome::EnterLiveFind {
+                    normal: true,
+                    focus_viewer: false,
+                    msg: Some(format!(
+                        "grep: {n} 个结果{}",
+                        if truncated { "（已截断）" } else { "" }
+                    )),
+                });
+            }
+            let (items, truncated) = crate::search::find_files(&base, &pattern, show_hidden);
             let n = items.len();
-            let kind = if is_grep {
-                crate::search::SearchKind::Grep
-            } else {
-                crate::search::SearchKind::Find
-            };
-            state
-                .active_tab_mut()
-                .enter_results(kind, pattern, base, items, truncated);
+            state.active_tab_mut().enter_results(
+                crate::search::SearchKind::Find,
+                pattern,
+                base,
+                items,
+                truncated,
+            );
             Ok(ExecOutcome::Done {
                 msg: Some(format!(
-                    "{}: {} 个结果{}",
-                    if is_grep { "grep" } else { "find" },
-                    n,
+                    "find: {n} 个结果{}",
                     if truncated { "（已截断）" } else { "" }
                 )),
             })

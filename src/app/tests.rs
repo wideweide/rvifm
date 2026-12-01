@@ -3622,7 +3622,7 @@ fn m552_live_find_streams_and_respects_depth_guard() {
     }
     fs::create_dir_all(&deep).unwrap();
     fs::write(deep.join("deep.txt"), "").unwrap();
-    let mut lf = crate::state::LiveFindState::new(root, false);
+    let mut lf = crate::state::LiveFindState::new_find(root, false);
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
     while lf.scanning && std::time::Instant::now() < deadline {
         lf.drain(64);
@@ -3648,7 +3648,7 @@ fn m553_live_find_input_filter_move_and_enter_jump() {
         fs::write(root.join(name), "").unwrap();
     }
     let mut state = AppState::new(Tab::from_physical(&root, Config::default()).unwrap());
-    let mut lf = crate::state::LiveFindState::new(root, false);
+    let mut lf = crate::state::LiveFindState::new_find(root, false);
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
     while lf.scanning && std::time::Instant::now() < deadline {
         lf.drain(64);
@@ -10766,48 +10766,34 @@ fn srch2_grep_results_with_line_numbers_and_errors() {
     fs::write(tmp.path().join("code.rs"), "fn main() {}\n// TODO fix\n").unwrap();
     let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
 
-    // :grep TODO → 条目显示 路径:行号: 内容。
+    // :grep TODO → EnterLiveFind，live_find 已填充。
     match exec_command_impl(&mut state, "grep TODO") {
-        Ok(ExecOutcome::Done { msg: m }) => {
-            assert!(m.as_deref().unwrap().contains("1 个结果"), "m: {m:?}");
+        Ok(ExecOutcome::EnterLiveFind {
+            normal: true,
+            focus_viewer: false,
+            msg: Some(ref m),
+        }) => {
+            assert!(m.contains("1 个结果"), "m: {m}");
         }
-        other => panic!("expected Done, got {other:?}"),
+        other => panic!("expected EnterLiveFind, got {other:?}"),
     }
-    assert!(state.active_tab().in_results());
-    assert!(
-        state.active_tab().entries[0].name.contains("code.rs:2:"),
-        "显示 路径:行号: 内容: {}",
-        state.active_tab().entries[0].name
-    );
+    let lf = state.live_find.as_ref().expect("live_find 已设");
+    assert_eq!(lf.mode, crate::search::SearchKind::Grep);
+    assert_eq!(lf.filtered.len(), 1);
+    let item = &lf.all[lf.filtered[0]];
+    assert_eq!(item.line, Some(2));
+    assert!(item.text.contains("TODO"));
+    assert!(item.path.ends_with("code.rs"));
 
-    // 定位：退出结果视图 + 光标停在命中文件。
-    let mut msg = None;
-    let layers = config::keymap_layers();
-    let keymap = crate::keymap::Keymap::with_layers(layers.prepend, layers.append, layers.replace);
-    let mut input = InputState::with_keymap(keymap);
-    press_msg(
-        &mut state,
-        &mut input,
-        &mut msg,
-        KeyCode::Char('l'),
-        KeyModifiers::NONE,
-    );
-    assert!(!state.active_tab().in_results());
-    assert_eq!(state.active_tab().entries[0].name, "code.rs");
-
-    // 非法正则：可读错误，不 panic、不进入结果视图。
+    // 非法正则：可读错误，不 panic、不进入 live_find。
     let err = exec_command_impl(&mut state, "grep ([");
     assert!(err.is_err(), "非法正则应报错");
-    assert!(!state.active_tab().in_results());
-
-    // 状态栏结果指示（重进结果视图断言 query 展示）。
-    let _ = exec_command_impl(&mut state, "grep TODO");
-    assert!(state.active_tab().in_results());
+    assert!(state.live_find.is_some()); // 上一次的 live_find 仍在（没清）
 }
 
 #[test]
 fn view1_viewer_search_and_line_jump() {
-    // / 搜索定位首个匹配 + 高亮；n/N 循环；grep 命中打开查看器定位行。
+    // / 搜索定位首个匹配 + 高亮；n/N 循环。
     let tmp = TempDir::new().unwrap();
     let mut content = String::new();
     for i in 0..50 {
@@ -10818,13 +10804,23 @@ fn view1_viewer_search_and_line_jump() {
     fs::create_dir_all(tmp.path().join("d")).unwrap();
     let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
 
-    // :grep TARGET → 结果视图 → w 打开查看器 → 视口定位命中行（3）。
-    let _ = exec_command_impl(&mut state, "grep TARGET");
-    assert!(state.active_tab().in_results());
+    // 光标导航到 f.txt（遍历找到它）。
     let layers = config::keymap_layers();
     let keymap = crate::keymap::Keymap::with_layers(layers.prepend, layers.append, layers.replace);
     let mut input = InputState::with_keymap(keymap);
     let mut msg = None;
+    loop {
+        if state.active_tab().entries[state.active_tab().cursor].name == "f.txt" {
+            break;
+        }
+        press_msg(
+            &mut state,
+            &mut input,
+            &mut msg,
+            KeyCode::Char('j'),
+            KeyModifiers::NONE,
+        );
+    }
     press_msg(
         &mut state,
         &mut input,
@@ -10832,7 +10828,7 @@ fn view1_viewer_search_and_line_jump() {
         KeyCode::Char('w'),
         KeyModifiers::NONE,
     );
-    assert!(state.active_tab().view_mode);
+    assert!(state.active_tab().view_mode, "w 进查看器");
     let v = state.active_tab().viewer.as_ref().unwrap();
     assert_eq!(v.scroll, 0, "首个命中在第 1 行（-2 钳制为 0）");
 

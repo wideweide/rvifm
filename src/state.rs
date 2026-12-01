@@ -595,12 +595,15 @@ pub struct FilterSnapshot {
     pub right: Vec<Option<String>>,
 }
 
-/// M55-2/3：实时递归查找会话（仅内存；后台流式扫描 + 增量子串过滤）。
+/// M55-2/3 + SEARCH-5：实时递归查找会话（仅内存；后台流式扫描 + 增量子串过滤）
+/// 或一次性 grep 结果。两者共享 S1/S2/S2' 状态机。
 #[derive(Debug)]
 pub struct LiveFindState {
     pub root: PathBuf,
     pub query: String,
-    /// 已扫描到的全部文件（按到达顺序）。
+    /// SEARCH-5：区分 Find（实时扫描/O）和 Grep（:grep 一次性内容搜索）。
+    pub mode: crate::search::SearchKind,
+    /// 已扫描到的全部条目（实时到达顺序 / grep 同步结果顺序）。
     pub all: Vec<crate::search::ResultItem>,
     /// 当前 query 命中的 `all` 下标。
     pub filtered: Vec<usize>,
@@ -619,14 +622,15 @@ pub struct LiveFindState {
 }
 
 impl LiveFindState {
-    /// 启动后台扫描（复用 `:find` 的 ignore 语义），初始 query 为空 = 全部文件。
-    pub fn new(root: PathBuf, show_hidden: bool) -> Self {
+    /// SEARCH-2：启动后台扫描（O 键触发），初始 query 为空 = 全部文件。
+    pub fn new_find(root: PathBuf, show_hidden: bool) -> Self {
         let (tx, rx) = std::sync::mpsc::channel();
         let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         crate::search::spawn_live_find(tx, root.clone(), show_hidden, stop.clone());
         Self {
             root,
             query: String::new(),
+            mode: crate::search::SearchKind::Find,
             all: Vec::new(),
             filtered: Vec::new(),
             cursor: 0,
@@ -638,6 +642,31 @@ impl LiveFindState {
             tags: std::collections::BTreeSet::new(),
             y_pending: false,
         }
+    }
+
+    /// SEARCH-5：:grep 一次性内容搜索结果，直接进入 S2（无 S1 输入态）。
+    pub fn new_grep(root: PathBuf, pattern: String, show_hidden: bool) -> Result<Self, String> {
+        let (items, truncated) = crate::search::grep_files(&root, &pattern, show_hidden)?;
+        let filtered: Vec<usize> = (0..items.len()).collect();
+        Ok(Self {
+            root,
+            query: pattern,
+            mode: crate::search::SearchKind::Grep,
+            all: items,
+            filtered,
+            cursor: 0,
+            scanning: false,
+            truncated,
+            stop: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            rx: {
+                // grep 无后台线程——用一个永不会收到的 channel（stop 已置空）。
+                let (_tx, rx) = std::sync::mpsc::channel();
+                rx
+            },
+            visual: None,
+            tags: std::collections::BTreeSet::new(),
+            y_pending: false,
+        })
     }
 
     /// 大小写不敏感子串匹配（多词 AND；不做模糊评分/正则）。

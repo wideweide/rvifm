@@ -1545,7 +1545,7 @@ pub(crate) fn handle_key(
         match state.active_tab().focused_location() {
             crate::tab::Location::Physical(root) => {
                 let root = root.clone();
-                state.live_find = Some(crate::state::LiveFindState::new(
+                state.live_find = Some(crate::state::LiveFindState::new_find(
                     root,
                     state.config.show_hidden,
                 ));

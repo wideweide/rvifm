@@ -1444,29 +1444,33 @@ pub(crate) fn render_live_find(
     let [topline, inner] =
         Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(main);
     frame.render_widget(ratatui::widgets::Clear, topline);
+    let (title_prefix, badge_name) = match lf.mode {
+        crate::search::SearchKind::Grep => ("grep 内容搜索", "GREP"),
+        _ => ("实时递归查找", "FIND"),
+    };
     let badge_title = if normal && focus_viewer {
         format!(
-            "实时递归查找  FIND VIEW  cursor={}/{}",
+            "{title_prefix}  {badge_name} VIEW  cursor={}/{}",
             lf.cursor + 1,
             lf.filtered.len()
         )
     } else if normal {
         format!(
-            "实时递归查找  FIND NORMAL  /{} [{} 项{}]",
+            "{title_prefix}  {badge_name} NORMAL  /{} [{} 项{}]",
             lf.query,
             lf.filtered.len(),
             if lf.truncated { "，已截断" } else { "" }
         )
     } else if lf.scanning {
         format!(
-            "实时递归查找  FIND SEARCH  /{} [scanning {} 项{}]",
+            "{title_prefix}  {badge_name} SEARCH  /{} [scanning {} 项{}]",
             lf.query,
             lf.all.len(),
             if lf.truncated { "，已截断" } else { "" }
         )
     } else {
         format!(
-            "实时递归查找  FIND SEARCH  /{} [{} 项{}]",
+            "{title_prefix}  {badge_name} SEARCH  /{} [{} 项{}]",
             lf.query,
             lf.filtered.len(),
             if lf.truncated { "，已截断" } else { "" }
@@ -1487,10 +1491,17 @@ pub(crate) fn render_live_find(
                 Span::from(LIST_LEADING_BLANK),
                 Span::from(icon_prefix(icon.glyph, false, state.config.ui.icons)),
             ];
-            spans.extend(highlight_query_spans(
-                &item.path.to_string_lossy().replace('\\', "/"),
-                &lf.query,
-            ));
+            let display = if lf.mode == crate::search::SearchKind::Grep {
+                // SEARCH-5：grep 模式条目 = path:line: content（截断 content 到可用宽度）。
+                let shown = item.path.to_string_lossy().replace('\\', "/");
+                match item.line {
+                    Some(ln) => format!("{shown}:{ln}: {}", item.text),
+                    None => format!("{shown}: {}", item.text),
+                }
+            } else {
+                item.path.to_string_lossy().replace('\\', "/")
+            };
+            spans.extend(highlight_query_spans(&display, &lf.query));
             ListItem::new(Line::from(spans)).style(if idx == lf.cursor {
                 Style::new().add_modifier(Modifier::REVERSED)
             } else {
@@ -1510,11 +1521,11 @@ pub(crate) fn render_live_find(
 
     // 状态栏：S1 画输入行，S2/S2' 画 badge 提示行。
     let badge = if normal && focus_viewer {
-        "FIND VIEW"
+        format!("{badge_name} VIEW")
     } else if normal {
-        "FIND NORMAL"
+        format!("{badge_name} NORMAL")
     } else {
-        "FIND SEARCH"
+        format!("{badge_name} SEARCH")
     };
     if !normal {
         let hint = format!(

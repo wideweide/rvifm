@@ -570,6 +570,12 @@ pub(crate) enum ExecOutcome {
         base: PathBuf,
         names: Vec<String>,
     },
+    /// SEARCH-5：进入搜索结果状态机（:grep 直接进 S2；exec 已设置 live_find）。
+    EnterLiveFind {
+        normal: bool,
+        focus_viewer: bool,
+        msg: Option<String>,
+    },
     /// 当前 pane 执行外部命令（M18-4：`:!`；run 循环挂起 TUI 后执行）。
     RunExternal {
         cmd: String,
@@ -2289,6 +2295,20 @@ fn run_with_initial_mode(
                                     // M16 NAV-2：:history → 历史菜单（游标落在当前视图）。
                                     let cur = state.active_tab().hist_pos;
                                     mode = InputMode::HistoryMenu { cursor: cur };
+                                }
+                                Ok(ExecOutcome::EnterLiveFind {
+                                    normal,
+                                    focus_viewer,
+                                    msg: m,
+                                }) => {
+                                    // SEARCH-5：:grep 结果 → LiveFind S2 状态机。
+                                    mode = InputMode::LiveFind {
+                                        normal,
+                                        focus_viewer,
+                                    };
+                                    if let Some(m) = m {
+                                        msg = Some(m);
+                                    }
                                 }
                                 Ok(ExecOutcome::BatchRename { base, names }) => {
                                     // M21-E4：:rename 无参 → 与 cw/R 同管线。
