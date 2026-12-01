@@ -2725,6 +2725,27 @@ fn dispatch_right_pane(
 /// SIMPLIFIED）。Visual 选择由 tab.visual 锚点 + 光标移动自然延伸，鼠标
 /// 只移动光标不破坏选区。
 /// M126：该拖选是否应走“文本选区”（所见字符）而非语义复制。
+/// M126-2b：有边框块的内区（四边内缩 1）——复制/高亮不落在外框表格线上。
+pub(crate) fn inset1(r: ratatui::layout::Rect) -> ratatui::layout::Rect {
+    ratatui::layout::Rect {
+        x: r.x.saturating_add(1),
+        y: r.y.saturating_add(1),
+        width: r.width.saturating_sub(2),
+        height: r.height.saturating_sub(2),
+    }
+}
+
+/// M126-2b：预览文本区几何——标题行 1 + 方框边框（与 `render_view_path`
+/// 同源：`area` = 标题 1 行 + `Block::bordered` 方框）。选区裁剪到内容内区。
+pub(crate) fn preview_text_area(r: ratatui::layout::Rect) -> ratatui::layout::Rect {
+    ratatui::layout::Rect {
+        x: r.x.saturating_add(1),
+        y: r.y.saturating_add(2),
+        width: r.width.saturating_sub(2),
+        height: r.height.saturating_sub(3),
+    }
+}
+
 /// 返回 Some(裁剪区域) 表示文本选区，None 表示语义复制。
 fn mouse_text_selection_clip(
     state: &AppState,
@@ -2734,15 +2755,25 @@ fn mouse_text_selection_clip(
 ) -> Option<ratatui::layout::Rect> {
     if matches!(
         mode,
-        InputMode::HelpView { .. }
-            | InputMode::HelpSearch { .. }
-            | InputMode::TutorList { .. }
-            | InputMode::TutorListSearch { .. }
+        InputMode::HelpView { .. } | InputMode::HelpSearch { .. }
     ) {
-        return Some(area);
+        // 帮助覆盖层：全屏 Block::bordered，裁剪到边框内区。
+        return Some(inset1(area));
+    }
+    if matches!(
+        mode,
+        InputMode::TutorList { .. } | InputMode::TutorListSearch { .. }
+    ) {
+        // 向导模块列表：80% 居中对话框 + 边框，与 render_tutor_list 同源。
+        let narrow =
+            state.config.ui.narrow_threshold > 0 && area.width < state.config.ui.narrow_threshold;
+        return Some(inset1(crate::app::render::tutor_dialog_rect_for(
+            area, narrow,
+        )));
     }
     if state.tutor.is_some() {
-        // 向导会话：仅底部面板是文本区；面板之外（目录列表）仍是语义复制。
+        // 向导会话：仅底部面板是文本区（面板 Block::bordered，裁剪到内区）；
+        // 面板之外（目录列表）仍是语义复制。
         let narrow = area.width < 80;
         let panel_h = (area.height / 4).clamp(6, if narrow { 8 } else { 10 });
         let panel_y = area.height.saturating_sub(panel_h + 1);
@@ -2753,7 +2784,7 @@ fn mouse_text_selection_clip(
             height: panel_h,
         };
         if start.1 >= panel.y && start.1 < panel.y + panel.height {
-            return Some(panel);
+            return Some(inset1(panel));
         }
     }
     if let InputMode::Command { comp: Some(_), .. } = mode {
@@ -2781,12 +2812,16 @@ fn mouse_text_selection_clip(
             && start.1 >= list.y
             && start.1 < list.y + list.height;
         if in_preview && pane.preview_open {
-            return Some(preview);
+            return Some(preview_text_area(preview));
         }
         if in_list {
             return None;
         }
-        return if in_preview { Some(preview) } else { None };
+        return if in_preview {
+            Some(preview_text_area(preview))
+        } else {
+            None
+        };
     }
     let [_, left, right, _] = crate::app::render::pane_layout(area, layout, viewing);
     let in_left = start.0 >= left.x
@@ -2811,7 +2846,7 @@ fn mouse_text_selection_clip(
                 ratatui::layout::Constraint::Ratio(1, 2),
             ])
             .areas(main);
-            return Some(bottom);
+            return Some(preview_text_area(bottom));
         }
         return Some(area);
     }
@@ -2823,17 +2858,17 @@ fn mouse_text_selection_clip(
         && tab.focus == crate::tab::Focus::Left;
     let single_preview = viewing && layout == crate::config::LayoutMode::Single;
     if in_left && (preview_left || single_preview) {
-        return Some(left);
+        return Some(preview_text_area(left));
     }
     if in_right && preview_right {
-        return Some(right);
+        return Some(preview_text_area(right));
     }
     if in_right
         && (layout == crate::config::LayoutMode::PreviewRight
             || tab.preview_focus
             || tab.pane_frecency.as_ref().is_some_and(|p| p.preview_focus))
     {
-        return Some(right);
+        return Some(preview_text_area(right));
     }
     None
 }

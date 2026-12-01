@@ -4,7 +4,7 @@
 
 - **更新时间**：2026-12-01
 - **当前阶段**：**M0–M126（进行中；M0–M125 全部完成；FIX/REL-4 + FIX-7/8/9 + REL-7 全部实现关闭）；v1.6.0 GitHub Release + crates.io 1.6.0 已发布**（2026-11-28；人工项 deferred）。
-- **当前任务**：M126-2 已完成（2026-12-01）：拖选高亮/复制缺陷已修（快照改取 `CompletedFrame::buffer`），preview/help/tutor/frecency 预览均接入并有回归测试；下一步 M126-3。
+- **当前任务**：M126-2 已完成（2026-12-01，含 2b 修复）：拖选高亮/复制缺陷已修（快照改取 `CompletedFrame::buffer`），选区 clip 内缩到边框内区（tutor 溢出/外框表格线不入复制）、行号 gutter 不入复制；preview/help/tutor/frecency 预览均接入并有回归测试；下一步 M126-3。
 - **阶段状态**：M0–M38-3 + AUDIT + MISC 全部完成（764 单测 + 14 集成，checkpoint 2bff891）；M11-6 清单第 1 项 foot 已过；**0.9.0/0.10.0 经用户决策跳过不再发布**（版本序列 0.8.0 → 0.11.0 → 0.11.1）
 - **基线**：不固化 commit hash，以执行时的 `HEAD` 为准；提交文档后 HEAD 变化属正常，无需回改本文档
 

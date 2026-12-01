@@ -85,6 +85,8 @@ pub fn extract_text(buf: &Buffer, sel: TextSelection) -> String {
         let right = to_col
             .min(area.x.saturating_add(area.width.saturating_sub(1)))
             .min(clip.x.saturating_add(clip.width.saturating_sub(1)));
+        // M126-2b：行首 DIM 装饰 gutter（预览行号 `   N │ `/`▶ `）不入复制内容。
+        let mut at_line_head = true;
         while col <= right {
             let Some(cell) = buf.cell((col, row)) else {
                 col = col.saturating_add(1);
@@ -101,6 +103,17 @@ pub fn extract_text(buf: &Buffer, sel: TextSelection) -> String {
                 col = col.saturating_add(w);
                 continue;
             }
+            if at_line_head
+                && !sym.is_empty()
+                && cell.modifier.contains(ratatui::style::Modifier::DIM)
+                && sym
+                    .chars()
+                    .all(|c| c.is_ascii_digit() || c == ' ' || c == '│' || c == '▶')
+            {
+                col = col.saturating_add(w);
+                continue;
+            }
+            at_line_head = false;
             if sym.is_empty() {
                 line.push(' ');
             } else {

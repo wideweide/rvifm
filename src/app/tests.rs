@@ -18195,3 +18195,96 @@ fn m126_2_tutor_panel_drag_copies_prompt_text() {
     assert!(state.text_selection.is_none(), "释放后清除选区");
     assert!(msg.is_none(), "tutor 面板拖选应复制文本，实际: {msg:?}");
 }
+
+/// M126-2b：预览拖选复制不含外框表格线与行号 gutter。
+/// `render_view_path` 几何 = 标题 1 行 + `Block::bordered`；选区裁剪到内容
+/// 内区（`preview_text_area`），行首 DIM 样式的 `   N │ ` gutter 不入复制文本。
+#[test]
+fn m126_2b_preview_copy_excludes_border_and_gutter() {
+    let tmp = TempDir::new().unwrap();
+    let path = tmp.path().join("demo.toml");
+    fs::write(&path, "# line one\n# line two\n").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.active_tab_mut().view_mode = true;
+    // 焦点左栏 → Dual+view 下预览在右栏。
+    state.active_tab_mut().focus = crate::tab::Focus::Left;
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(40, 12)).unwrap();
+    let area = ratatui::layout::Rect::new(0, 0, 40, 12);
+    // Dual + view + 焦点左栏 → 预览在右栏。
+    let [_, _left, right, _] =
+        crate::app::render::pane_layout(area, crate::config::LayoutMode::Dual, true);
+    let completed = terminal
+        .draw(|f| crate::app::preview::render_view_path(f, &state, &path, right, None))
+        .unwrap();
+    state.screen_buf = Some(completed.buffer.clone());
+    let mode = InputMode::Normal;
+    let mut msg: Option<String> = None;
+    let ev = |kind: MouseEventKind, column: u16, row: u16| MouseEvent {
+        kind,
+        column,
+        row,
+        modifiers: KeyModifiers::NONE,
+    };
+    let sx = right.x + 1; // 内容起始列（含 gutter 与正文）
+    handle_mouse(
+        &mut state,
+        &mode,
+        &ev(MouseEventKind::Down(MouseButton::Left), sx, right.y + 3),
+        &mut msg,
+        area,
+    );
+    handle_mouse(
+        &mut state,
+        &mode,
+        &ev(MouseEventKind::Drag(MouseButton::Left), sx + 8, right.y + 4),
+        &mut msg,
+        area,
+    );
+    handle_mouse(
+        &mut state,
+        &mode,
+        &ev(MouseEventKind::Up(MouseButton::Left), sx + 8, right.y + 4),
+        &mut msg,
+        area,
+    );
+    assert!(msg.is_none(), "预览拖选应成功复制，实际: {msg:?}");
+    // 同一 clip 抽取验证内容：不含边框竖线，也不含行号 gutter 前缀。
+    let buf = state.screen_buf.as_ref().unwrap();
+    let clip = crate::app::keys::preview_text_area(right);
+    let sel = crate::app::selection::TextSelection {
+        start: (clip.x, clip.y),
+        end: (clip.x + clip.width - 1, clip.y + 1),
+        clip: Some(clip),
+    };
+    let text = crate::app::selection::extract_text(buf, sel);
+    assert!(
+        !text.contains('│'),
+        "复制内容不应含外框/gutter 竖线: {text:?}"
+    );
+    assert!(text.contains("# line"), "应含预览正文: {text:?}");
+}
+
+/// M126-2b：帮助覆盖层裁剪到边框内区——全选整屏复制不含四周边框线。
+#[test]
+fn m126_2b_help_clip_excludes_border() {
+    let (_tmp, mut state) = make_state(2);
+    let mode = InputMode::HelpView {
+        scroll: 0,
+        search: None,
+    };
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(40, 12)).unwrap();
+    draw_and_snapshot(&mut terminal, &mut state, &mode, None).unwrap();
+    let area = ratatui::layout::Rect::new(0, 0, 40, 12);
+    let clip = crate::app::keys::inset1(area);
+    let buf = state.screen_buf.as_ref().unwrap();
+    let sel = crate::app::selection::TextSelection {
+        start: (0, 0),
+        end: (39, 11),
+        clip: Some(clip),
+    };
+    let text = crate::app::selection::extract_text(buf, sel);
+    assert!(
+        !text.contains('│') && !text.contains('─'),
+        "帮助全选复制不应含边框线: {text:?}"
+    );
+}
