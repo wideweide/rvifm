@@ -648,11 +648,64 @@ pub(crate) fn live_find_key(
 
     // SEARCH-CONTRACT：S2 Normal 模式（结果列表导航，输入框隐藏）。
     if normal {
+        // SEARCH-4：Visual 模式处理——有 visual anchor 时 v/ Esc 退出；j/k 扩展/收缩选区。
+        if let Some(_anchor) = lf.visual {
+            // Visual 态：j/k 移动光标（隐式扩展/收缩选区）。
+            match key.code {
+                KeyCode::Char('j') | KeyCode::Down => {
+                    lf.cursor = (lf.cursor + 1).min(lf.filtered.len().saturating_sub(1));
+                }
+                KeyCode::Char('k') | KeyCode::Up => {
+                    lf.cursor = lf.cursor.saturating_sub(1);
+                }
+                KeyCode::Char('G') => {
+                    lf.cursor = lf.filtered.len().saturating_sub(1);
+                }
+                KeyCode::Char('g') => {
+                    lf.cursor = 0;
+                }
+                KeyCode::Char('v') | KeyCode::Esc => {
+                    // v/Esc 退出 Visual 回 S2 Normal（清空选区）。
+                    lf.visual = None;
+                }
+                KeyCode::Char('c') if ctrl => {
+                    // Ctrl-C 退出整个视图回 S0。
+                    *msg = None;
+                    return LiveFindOutcome::Exit;
+                }
+                KeyCode::Char('t') => {
+                    // SEARCH-4：S3 t 标记 anchor..=cursor 范围内所有条目（整段翻转）。
+                    if let Some(anchor) = lf.visual {
+                        let lo = anchor.min(lf.cursor);
+                        let hi = anchor.max(lf.cursor);
+                        let all_marked = (lo..=hi).all(|idx| lf.tags.contains(&idx));
+                        if all_marked {
+                            for idx in lo..=hi {
+                                lf.tags.remove(&idx);
+                            }
+                        } else {
+                            for idx in lo..=hi {
+                                lf.tags.insert(idx);
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+            return LiveFindOutcome::Stay((None, None));
+        }
+
+        // S2 Normal（非 Visual）按键处理。
         match key.code {
             KeyCode::Esc | KeyCode::Char('c') if ctrl => {
                 // Esc/Ctrl-C：退出搜索视图回 S0（stop 后台）。
                 *msg = None;
                 return LiveFindOutcome::Exit;
+            }
+            KeyCode::Char('v') => {
+                // SEARCH-4：v 进 Visual。anchor 为当前 cursor。
+                lf.visual = Some(lf.cursor);
+                return LiveFindOutcome::Stay((None, None));
             }
             KeyCode::Char('/') => {
                 // / 回 S1，保留 query 可编辑（光标回 0 让用户能立刻看到 query）。
@@ -662,6 +715,81 @@ pub(crate) fn live_find_key(
             KeyCode::Tab => {
                 // Tab 切查看区（查看区焦点 S2'）。
                 return LiveFindOutcome::Stay((None, Some(true)));
+            }
+            KeyCode::Char('t') => {
+                // SEARCH-4：t 标记当前 filtered 条目。
+                if !lf.tags.remove(&lf.cursor) {
+                    lf.tags.insert(lf.cursor);
+                }
+                lf.y_pending = false;
+                return LiveFindOutcome::Stay((None, None));
+            }
+            KeyCode::Char('J') => {
+                // SEARCH-4：S2 J 连续选中——下移一行并标记该行。
+                lf.tags.insert(lf.cursor);
+                lf.cursor = (lf.cursor + 1).min(lf.filtered.len().saturating_sub(1));
+                lf.tags.insert(lf.cursor);
+                lf.y_pending = false;
+                return LiveFindOutcome::Stay((None, None));
+            }
+            KeyCode::Char('K') => {
+                // SEARCH-4：S2 K 连续选中——上移一行并标记该行。
+                lf.tags.insert(lf.cursor);
+                lf.cursor = lf.cursor.saturating_sub(1);
+                lf.tags.insert(lf.cursor);
+                lf.y_pending = false;
+                return LiveFindOutcome::Stay((None, None));
+            }
+            KeyCode::Char('y') => {
+                // SEARCH-4：yy 两键复制。两键后复制 Visual 或 tags 或当前条目。
+                if lf.y_pending {
+                    lf.y_pending = false;
+                    let paths: Vec<String> = if let Some(anchor) = lf.visual {
+                        // Visual：anchor..=cursor 范围内所有条目路径。
+                        let lo = anchor.min(lf.cursor);
+                        let hi = anchor.max(lf.cursor);
+                        (lo..=hi)
+                            .filter_map(|idx| {
+                                lf.filtered.get(idx).and_then(|all_idx| {
+                                    lf.all
+                                        .get(*all_idx)
+                                        .map(|i| i.path.to_string_lossy().replace('\\', "/"))
+                                })
+                            })
+                            .collect()
+                    } else if !lf.tags.is_empty() {
+                        // t 标记集。
+                        lf.tags
+                            .iter()
+                            .filter_map(|idx| {
+                                lf.filtered.get(*idx).and_then(|all_idx| {
+                                    lf.all
+                                        .get(*all_idx)
+                                        .map(|i| i.path.to_string_lossy().replace('\\', "/"))
+                                })
+                            })
+                            .collect()
+                    } else {
+                        // 无选区：当前条目。
+                        lf.selected()
+                            .map(|i| i.path.to_string_lossy().replace('\\', "/"))
+                            .into_iter()
+                            .collect()
+                    };
+                    if paths.is_empty() {
+                        *msg = Some("无路径可复制".to_owned());
+                        return LiveFindOutcome::Stay((None, None));
+                    }
+                    let text = paths.join("\n");
+                    if crate::app::exec::copy_to_clipboard(&text) {
+                        *msg = Some(format!("复制 {} 路径到剪贴板", paths.len()));
+                    } else {
+                        *msg = Some("复制失败".to_owned());
+                    }
+                    return LiveFindOutcome::Stay((None, None));
+                }
+                lf.y_pending = true;
+                return LiveFindOutcome::Stay((None, None));
             }
             KeyCode::Char('j') | KeyCode::Down => {
                 lf.cursor = (lf.cursor + 1).min(lf.filtered.len().saturating_sub(1));

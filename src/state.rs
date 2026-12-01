@@ -610,6 +610,12 @@ pub struct LiveFindState {
     /// 退出时置位，后台线程据此停止遍历。
     pub stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
     pub rx: std::sync::mpsc::Receiver<crate::search::LiveFindUpdate>,
+    /// SEARCH-4：v 进入 Visual 选择后的 anchor 下标（在 filtered 内）。None=非 Visual。
+    pub visual: Option<usize>,
+    /// SEARCH-4：t 标记的 filtered 条目下标集合。
+    pub tags: std::collections::BTreeSet<usize>,
+    /// SEARCH-4：yy 两键待决。
+    pub y_pending: bool,
 }
 
 impl LiveFindState {
@@ -628,6 +634,9 @@ impl LiveFindState {
             truncated: false,
             stop,
             rx,
+            visual: None,
+            tags: std::collections::BTreeSet::new(),
+            y_pending: false,
         }
     }
 
