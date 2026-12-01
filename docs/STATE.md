@@ -4,7 +4,7 @@
 
 - **更新时间**：2026-12-01
 - **当前阶段**：**M0–M126（进行中；M0–M125 全部完成；FIX/REL-4 + FIX-7/8/9 + REL-7 全部实现关闭）；v1.6.0 GitHub Release + crates.io 1.6.0 已发布**（2026-11-28；人工项 deferred）。
-- **当前任务**：CONTRACT-1/2 已完成（2026-12-01）：VIEW-CONTRACT 改名 + STATUSLINE-CONTRACT 新建 + 全局引用替换；状态栏审计报告已写 REVIEW.md（5 项：焦点图标缺失、模式名不齐、旧文案 3 处、背景色硬编码、联动部分满足）。**按 goal 暂停**：CONTRACT-3 待用户确认审计摘要后执行。
+- **当前任务**：CONTRACT 批次进行中（2026-12-01）：CONTRACT-1/2 已完成；队列 CONTRACT-3（状态栏 badge）→ CONTRACT-4（COMMAND-CONTRACT 核查修复）→ CONTRACT-5（VIEW-CONTRACT 核查修复），4/5 各自审计后暂停待确认。
 - **阶段状态**：M0–M38-3 + AUDIT + MISC 全部完成（764 单测 + 14 集成，checkpoint 2bff891）；M11-6 清单第 1 项 foot 已过；**0.9.0/0.10.0 经用户决策跳过不再发布**（版本序列 0.8.0 → 0.11.0 → 0.11.1）
 - **基线**：不固化 commit hash，以执行时的 `HEAD` 为准；提交文档后 HEAD 变化属正常，无需回改本文档
 
@@ -20,8 +20,9 @@
 
 ## 下一步
 
-1. CONTRACT-3：按审计报告实现 `<焦点图标> <模式名>` badge、替换 3 处旧文案、背景色统一主题 token（待用户确认审计摘要）。
-2. M126 真实终端人工补验：OSC52 送达、`mouse_capture=false` 后终端原生选择。
+1. CONTRACT-3：状态栏 `<焦点图标> <模式名>` badge（主题 token）、替换 3 处旧文案、补 COMMAND/VISUAL badge（用户已确认审计，开始执行）。
+2. CONTRACT-4：COMMAND-CONTRACT 逐条核查（S1/S2/S3 矩阵 + §6 隔离 + §8 拖选），差异写 REVIEW.md，暂停待确认后修复。
+3. CONTRACT-5：VIEW-CONTRACT 逐条核查（§3 矩阵 + §6 隔离 + §3.5 拖选），同上流程。
 3. M126-4 同步文档与回归测试。
 
 
