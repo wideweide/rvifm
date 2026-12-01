@@ -117,11 +117,26 @@ SEARCH 态标题改用焦点边框色 + 加粗，底部为**带边框输入框 +
 frecency 面板内 `Tab` **固定进/出预览**（与 `[preview] fixed_side` 无关，M59-8）；
 `Shift+Tab` 才切换左右栏。frecency SEARCH 态 `j/k` 仍是输入字符，进入预览后 `j/k` 滚动。
 
-`O` 实时递归查找（M55）：Normal 模式在本地目录按 `O` 进入全屏查找界面。后台线程复用 `:find`
-的 ignore 遍历（gitignore/.ignore、隐藏文件按 `show_hidden`），深度 20 / 条目 5 万护栏；
-结果显示 `scanning N` 与最终总数。输入框同样有边框/光标，`j/k` 是输入字符，`↑↓`/`Ctrl+J/K`
-移动，`Enter` 定位到文件所在目录并选中（记一次真实访问），`Esc` 退出并停止扫描。
-该模式不写 frecency redb、不替代 `:find`；仅支持本地目录。
+`O` 实时递归查找（M55 + SEARCH-1..5）：Normal 模式在本地目录按 `O` 进入全屏查找界面。
+后台线程复用 `:find` 的 ignore 遍历（gitignore/.ignore、隐藏文件按 `show_hidden`），深度 20 / 条目 5 万护栏。
+
+SEARCH 状态机（`docs/SEARCH-CONTRACT.md`）：
+
+| 状态 | 进入方式 | 退出方式 | 特征 |
+|---|---|---|---|
+| **S1 输入态** | `O` 键 | Enter 提交 / Esc 直接回 S0 | 顶部输入框 + 光标；`↑↓`/`Ctrl+J/K` 导航 |
+| **S2 Normal** | S1 Enter 提交 / `:grep pattern` | Esc/Ctrl-C 回 S0 | 双 pane（左列表 + 右预览）；输入框隐藏 |
+| **S2' 查看区焦点** | S2 Tab | Tab 回 S2 | 查看区可滚动/搜索 |
+| **S3 Visual** | S2 按 `v` | v/Esc 回 S2 | j/k 隐式扩展/收缩选区 |
+| **S3' 查看区焦点** | S3 Tab | Tab 回 S3 | 查看区可滚动/搜索 |
+
+S2/S3 键位（SEARCH-3/4）：`j/k/gg/G` 导航、`v` 进 Visual、`t` 标记/取消标记条目、
+`J/K` 连续选中、`yy` 复制（Visual 范围 → t 标记集 → 当前条目；OSC52 优先）、
+`/` 回 S1 保留 query、`Tab` 切查看区、`l/Enter` 定位（文件→父目录、目录→cd）、
+`Esc`/`Ctrl-C` 退出回 S0。结果列表只读（无 dd/d 删除）。
+
+`:grep pattern` 直接进 S2（跳过 S1 输入态），条目格式 `path:line: content`；
+后台同步扫描（非流式），条目上限 1 万。查看区暂不自动定位到命中行。
 
 ## 3. 浏览
 

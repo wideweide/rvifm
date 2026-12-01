@@ -366,28 +366,57 @@
 
 ## 19. M17 — 递归搜索与查看器批次（SRCH-1/2 + VIEW-1，见 SPEC M17 节）
 
-### SRCH-1 :find
+### SRCH-1 :find（命令行形式，仍走 enter_results 虚拟目录）
 
-- [ ] `:find src` 在含多层子目录的仓库内列出全路径命中（尊重 .gitignore——target/node_modules 等不出现）。
-- [ ] 结果为当前栏虚拟目录：j/k/gg/G/Ctrl-u/d 导航正常；yy 复制的是命中文件路径。
-- [ ] 光标移动时对侧预览跟随显示命中文件内容。
-- [ ] `l`/Enter：跳到命中文件所在目录、光标停在该文件；Esc/h：退出结果视图回到原目录。
-- [ ] 结果视图内 dd/DD/cw/rename/t/v 被拒绝并有提示；程序不 panic。
-- [ ] `:find` 重执行替换结果；结果超 1 万截断且有提示。
+- [x] `:find src` 在含多层子目录的仓库内列出全路径命中（尊重 .gitignore——target/node_modules 等不出现）。
+- [x] 结果为当前栏虚拟目录：j/k/gg/G/Ctrl-u/d 导航正常；yy 复制的是命中文件路径。
+- [x] 光标移动时对侧预览跟随显示命中文件内容。
+- [x] `l`/Enter：跳到命中文件所在目录、光标停在该文件；Esc/h：退出结果视图回到原目录。
+- [x] 结果视图内 dd/DD/cw/rename/t/v 被拒绝并有提示；程序不 panic。
+- [x] `:find` 重执行替换结果；结果超 1 万截断且有提示。
 
-### SRCH-2 :grep
+### SRCH-2 :grep（命令行形式，SEARCH-5 起走 LiveFind 状态机）
 
-- [ ] `:grep TODO` 列出 `路径:行号: 内容` 形式的命中。
-- [ ] `:grep ([`（非法正则）状态栏可读错误，不 panic。
-- [ ] 二进制文件（含 NUL 字节）与非 UTF-8 文件被跳过，不 panic。
-- [ ] 选中定位文件语义与 :find 一致。
+- [x] `:grep TODO` 进入 LiveFind S2 状态机（ExecOutcome::EnterLiveFind），不写 Tab.results 虚拟目录。
+- [x] 结果条目格式 `path:line: content`；result.line 与 result.text 正确填充。
+- [x] `:grep ([`（非法正则）返回可读错误，不 panic，不污染 live_find。
+- [x] 二进制文件（含 NUL 字节）与非 UTF-8 文件被跳过，不 panic。
+- [x] 进入后 mode=SearchKind::Grep、scanning=false、filtered=all（一次性结果）。
+
+### SEARCH-2 S1 输入态（O 键触发）
+
+- [x] LiveFindState 新增 normal 子态；O 进 InputMode::LiveFind {normal:false}。
+- [x] Enter 提交进 S2（normal:true），Esc 直接回 S0（不两级）。
+- [x] 输入框有边框和光标；↑↓/Ctrl-J/K 导航结果列表（焦点仍在输入框）。
+- [x] 深度 20 + 条目 5 万护栏；后台线程不写 frecency redb。
+
+### SEARCH-3 S2 Normal + 查看区
+
+- [x] S2 输入框隐藏；双 pane 布局（左列表 + 右预览）。
+- [x] j/k/gg/G 导航；/ 回 S1 保留 query；Tab 切 S2' 查看区焦点。
+- [x] l/Enter 定位（文件→父目录、目录→cd）；yy 复制当前条目路径。
+- [x] Esc/Ctrl-C 退出回 S0；结果列表只读（dd/d 无删除）。
+
+### SEARCH-4 S3 Visual + J/K 连续选中 + t 选区标记
+
+- [x] S2 v 进 S3；j/k 隐式扩展/收缩选区；v/Esc 退出回 S2。
+- [x] S3 t 整段翻转标记（全部有则全消，否则全标）。
+- [x] S2 J/K 连续选中——下移/上移并标记当前+新光标两行。
+- [x] yy 优先级：Visual 范围 → t 标记集 → 当前条目；OSC52 优先 + 平台回退。
+
+### SEARCH-5 :grep 接入 LiveFind
+
+- [x] :grep 同步跑 grep_files，构造 LiveFindState::new_grep（无后台线程、scanning=false）。
+- [x] ExecOutcome::EnterLiveFind {normal:true} 进 InputMode::LiveFind（直接 S2，跳过 S1）。
+- [x] render_live_find 按 mode 区分 GREP/FIND badge 标题和列表条目格式。
+- [ ] 查看区自动定位到首个命中行（SIMPLIFIED，留后续）。
 
 ### VIEW-1 查看器
 
-- [ ] 结果视图按 `w`：右 pane 显示行号 + 完整内容；j/k/gg/G/Ctrl-u/d 滚动流畅。
-- [ ] `/word` 定位第一个匹配并高亮；`n`/`N` 循环跳转。
-- [ ] `:grep` 命中打开查看器时视口定位到命中行。
-- [ ] q/Esc/w 退出查看器回到列表导航，状态不变。
+- [x] 结果视图按 `w`：右 pane 显示行号 + 完整内容；j/k/gg/G/Ctrl-u/d 滚动流畅（普通目录路径）。
+- [x] `/word` 定位第一个匹配并高亮；`n`/`N` 循环跳转。
+- [ ] `:grep` 命中打开查看器时视口定位到命中行（SEARCH-5 SIMPLIFIED，留后续）。
+- [x] q/Esc/w 退出查看器回到列表导航，状态不变。
 
 ## 20. M21 — UI/UX 打磨批次（M21-F1～F9 + M21-E1～E8，见 SPEC M21 节）
 
