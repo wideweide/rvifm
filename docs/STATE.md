@@ -4,7 +4,7 @@
 
 - **更新时间**：2026-12-01
 - **当前阶段**：**M0–M126（进行中；M0–M125 全部完成；FIX/REL-4 + FIX-7/8/9 + REL-7 全部实现关闭）；v1.6.0 GitHub Release + crates.io 1.6.0 已发布**（2026-11-28；人工项 deferred）。
-- **当前任务**：CONTRACT 批次进行中（2026-12-01）：CONTRACT-1/2/3/4 已完成；当前任务 CONTRACT-5（VIEW-CONTRACT 核查修复），逐条对照 §3 矩阵 + §6 隔离 + §3.5 拖选，差异写 REVIEW.md 后修复。
+- **当前任务**：CONTRACT 批次已完成（2026-12-01，CONTRACT-1 至 CONTRACT-5 全部落地；CONTRACT-5 的 V5-2/V5-3 实时过滤 deferred）。CONTRACT 审计队列空。
 - **阶段状态**：M0–M38-3 + AUDIT + MISC 全部完成（764 单测 + 14 集成，checkpoint 2bff891）；M11-6 清单第 1 项 foot 已过；**0.9.0/0.10.0 经用户决策跳过不再发布**（版本序列 0.8.0 → 0.11.0 → 0.11.1）
 - **基线**：不固化 commit hash，以执行时的 `HEAD` 为准；提交文档后 HEAD 变化属正常，无需回改本文档
 
@@ -30,6 +30,8 @@
 - CONTRACT-3（2026-12-01，状态栏 badge；1/1 完成，未发版）：badge 构造统一（焦点图标 ◀/▶ 按 pane_covered_by_viewer 推导覆盖侧 + §3 模式名纯函数 `statusline_mode_name`）；背景走主题 `statusline_badge` 命名样式（回退 LightCyan 黑字）；补 `COMMAND`/`COMMAND NORMAL`/`COMMAND VISUAL`；移除 `-- 预览--`/`-- Normal --`/`-- Visual --`；命令补全框 Normal 填充与 badge 同源；VIEW-CONTRACT §3.1 同步；新增 2 个回归测试。769 单测 + 14 集成通过；fmt、clippy -D warnings、build、`--version` 全绿；**不触发版本 bump/tag/GitHub Release**。环境插曲：rustup 升级 stable（1.95→1.100.1）与 `~/.local/bin/clippy-driver`（clippy 0.1.95 旧拷贝）并存导致 clippy 元数据不兼容全量报错，已隔离旧 wrapper（.bak + 符号链接指向 rustup 代理）并 clean 重建。
 
 - CONTRACT-4（2026-12-01，命令模式核查补齐；5/5 完成，未发版）：差异清单 5 项全部落地——① `CmdComp` 增 `count: usize` + helper `accumulate_digit` / `navigate` / `goto` / `toggle_tags`，S2 数字前缀 Nj/Nk/Ng/G 可用；② S3 有 visual 选区时 `t` 整段翻转（对齐 M89-1）；③ 外部删除确认层 y/Enter 与 cancel 分支均重建 `InputMode::Command`（filter/normal 保留）；④ COMMAND-CONTRACT §3.3 补 `u` 行；⑤ COMMAND-CONTRACT §3.1 S0/§4/§7 旧 `-- 命令 --`/`-- Normal --`/`-- Visual --` 残留全改为 STATUSLINE-CONTRACT §3 badge 引用。4 个 helper 单元测试。773 单测 + 14 集成通过；fmt、clippy -D warnings、build、`--version` 全绿；**不触发版本 bump/tag/GitHub Release**。
+
+- CONTRACT-5（2026-12-01，预览区核查；1/3 差异落地，2 deferred，未发版）：V5-1 `zz` 视口居中已落地——在 `preview_nav.rs` 加 `KeyCode::Char('z') if *self.z_pending` 分支（**必须在裸 z 之前**，Rust match 按顺序匹配），scroll = saturating_sub(half).min(max_scroll)，消费 z_pending；回归 `contract5_zz_viewport_center`（preview_nav 自带 tests 模块内 3 case：正常居中、上钳制、行数未知不动）。V5-2/V5-3（§3.4 S3 实时过滤、n/N 在搜索输入态）因实现成本和渲染性能考量 deferred，需用户决策。774 单测 + 14 集成通过；fmt、clippy -D warnings、build、`--version` 全绿；**不触发版本 bump/tag/GitHub Release**。
 
 - M125（2026-12-01，左栏 git 占位列溢出修复；1/1 完成，未发版）：双根因——窄栏 `git_col=false` 时仍无条件渲染 3 列 git 占位（名称预算未预留），且左栏属性文本仍是旧的 `{:>6}`+分钟日期，与共享预算口径不一致；改为仅 `git_col=true` 时渲染占位、左栏属性文本复用共享 `list_attr_text`，左右双栏日期完整度一致；补 80×24 双栏回归。753 单测 + 14 集成通过（760 个 `#[test]` 声明）；fmt、clippy -D warnings、build、`--version`、harness 13 条全绿；**不触发版本 bump/tag/GitHub Release**。
 

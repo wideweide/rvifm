@@ -121,3 +121,19 @@
 验证：`cargo fmt` → `cargo clippy --all-targets -- -D warnings` → `cargo build` → `cargo test` → `--version`；新增回归测试（数字前缀导航、S3 t 选区标记、确认删除后回 S2）置于 `src/app/tests.rs`。CONTRACT-5（VIEW-CONTRACT）按同一流程排队在后。
 
 **CONTRACT-4 整改结果**（2026-12-01）：①–⑤ 全部落地。`CmdComp` 新增 `count: usize` 字段（normal 态数字前缀计数），抽出 `accumulate_digit` / `navigate(down)` / `goto(go_bottom)` / `toggle_tags` 四个 helper 方法，match 块简化为单行调用。`InputMode::ConfirmExternalDelete` 增 `input_snapshot` / `was_normal` 字段，确认层 y/Enter 与 cancel 分支均重建 `InputMode::Command`（filter 保留、`comp.normal` 恢复原状态）——删除后不再把用户扔回目录浏览。COMMAND-CONTRACT 文档：§3.1 S0 行改 badge 引用；§3.3 增 `u` 行、`t` 改"无选区时标记当前项；S3 有 visual 时整段翻转"、`d` 补"确认后回 S2"；§3.4 `t` 改翻转语义；§4/§7 旧 `-- 命令 --` / `-- Normal --` / `-- Visual --` 全改为引用 STATUSLINE-CONTRACT §3。回归 4 个（helper 单元测试 + 边界覆盖）：`contract4_digit_accumulate` / `contract4_navigate_jump_by_count` / `contract4_goto_absolute_position` / `contract4_toggle_tags_visual_range`。773 单测 + 14 集成通过；fmt、clippy -D warnings、build、`--version` 全绿；**不触发版本 bump/tag/GitHub Release**。
+
+## 预览区审计（2026-12-01，CONTRACT-5，对照 VIEW-CONTRACT）
+
+审计范围：`src/app/preview_nav.rs`（两入口共享的键位组件）、`src/app/keys.rs`（preview_focus 路由 + `[`/`]` 翻页）、`src/app/mod.rs`（ViewerSearch InputMode）、`src/app/render.rs`（预览渲染）。用户指令「检查并修复」，本节为审计 + 修复规格。
+
+**已符合契约**（抽查通过，不改）：§3.1 全部状态转换（w/`:view`→S1、w/Esc→S0、Tab↔S1/S2、`/`→S3）；§3.2 S1 态 j/k/gg/G 跟随光标→预览重渲染；§3.3 j/k/gg/G/N+j/k 滚动、n/N 匹配循环、yy/v/V/y、`/`、z M 最大化、w/Esc 关闭、Tab 回列表、Ctrl-d/u 翻半屏；`[`/`]` 翻页（keys.rs 拦截在 preview_nav 之前走 `viewer_prev/next_page`）；§3.5 拖选叠加 + 边框裁剪（M126 实现已过 CONTRACT-3）；§5 N/M 目录 vs 预览 vs 搜索语义。
+
+**差异清单与修复规格**：
+
+| # | 契约条款 | 现状 | 修复 |
+|---|---|---|---|
+| V5-1 | §3.3 `zz` 视口居中（光标不动，scroll 调视口中央） | preview_nav 只处理 zM 最大化；`z_pending` 遇到第二 z 会被 `_` 分支清掉，什么也不做 | 在 preview_nav match 块加 `KeyCode::Char('z') if *self.z_pending` 分支（**必须在裸 z 之前**，Rust match 按顺序），scroll = saturating_sub(half).min(max_scroll)；消费 z_pending |
+| V5-2 | §3.4 字符输入 → 实时过滤并高亮匹配 | ViewerSearch InputMode 只有 Enter 提交（`viewer_search_commit`），无逐字实时 | 轻量方案：在 command_input 处理字符追加后，立即调 `viewer_search_live` 重算 query + match_index + 重渲染高亮（代价：大文件时每敲一个字 O(行数) 重算 + 可能引发渲染抖动）。**重决策**：当前 commit 方案与实时过滤差异较大，先做 V5-1 确定性修复，V5-2/V5-3 列入待决策（需用户拍板） |
+| V5-3 | §3.4 `n/N` 在 S3 搜索输入态跳匹配 | ViewerSearch InputMode 不识别 n/N，command_input 把它们当普通字符追加 | 同上：待决策 |
+
+验证（V5-1 实现）：`cargo fmt` → `cargo clippy --all-targets -- -D warnings` → `cargo build` → `cargo test` → `--version`；新增回归测试 `contract5_zz_viewport_center`（preview_nav 自带 tests 模块内，覆盖正常居中、上钳制、行数未知不动）。V5-2/V5-3 记录为 deferred，不阻塞 CONTRACT-5 批次关闭。

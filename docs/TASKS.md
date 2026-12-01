@@ -1310,4 +1310,4 @@
 - [x] CONTRACT-2 状态栏模式标识只读审计，报告写 REVIEW.md（见 SPEC CONTRACT-2；完成后暂停待确认）
 - [x] CONTRACT-3 按审计实现焦点图标+模式名 badge、废弃旧文案（见 SPEC CONTRACT-3）
 - [x] CONTRACT-4 COMMAND-CONTRACT 实现核查与补齐：逐条对照 S1/S2/S3 行为矩阵 + §6 上下文隔离 + §8 鼠标拖选，缺失项修复（见 SPEC CONTRACT-4；完成后暂停待确认）
-- [ ] CONTRACT-5 VIEW-CONTRACT 实现核查与补齐：逐条对照 §3 行为矩阵 + §6 隔离 + §3.5 拖选，缺失项修复（见 SPEC CONTRACT-5；完成后暂停待确认）
+- [x] CONTRACT-5 VIEW-CONTRACT 实现核查与补齐：逐条对照 §3 行为矩阵 + §6 隔离 + §3.5 拖选，缺失项修复（见 SPEC CONTRACT-5；V5-1 zz 视口居中已落地；V5-2/V5-3 实时过滤 deferred）

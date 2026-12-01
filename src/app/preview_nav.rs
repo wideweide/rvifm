@@ -126,6 +126,20 @@ impl<'a> PreviewNav<'a> {
                     *self.g_pending = true;
                 }
             }
+            // 带 guard 的 zz 必须在裸 z 之前（Rust match 按顺序匹配）。
+            KeyCode::Char('z') if *self.z_pending => {
+                // CONTRACT-5：zz → 视口居中（光标不动，scroll 调到视口中央）。
+                // 目录列表里 ViewportCenter 语义是 cursor - h/2；预览语义相同。
+                let half = (viewport_h / 2).max(1);
+                if self.line_count == 0 {
+                    // 行数未知时不动（保持既有语义）。
+                } else {
+                    let new_scroll = (*self.scroll).saturating_sub(half);
+                    let max_scroll = self.line_count.saturating_sub(viewport_h.max(1));
+                    *self.scroll = new_scroll.min(max_scroll);
+                }
+                *self.z_pending = false;
+            }
             KeyCode::Char('z') => {
                 *self.z_pending = true;
                 *self.g_pending = false;
@@ -286,5 +300,38 @@ mod tests {
             PreviewOutcome::Copy(text) => assert_eq!(text, "needle a\ntwo"),
             other => panic!("expected Copy, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn contract5_zz_viewport_center() {
+        // CONTRACT-5：zz → 视口居中（光标不动，scroll 调到视口中央）。
+        let mut f = Fixture::new(20);
+        let lines: Vec<String> = (0..20).map(|i| format!("line {i}")).collect();
+        // 光标在 15，视口高 10 → 居中后 scroll = 15 - 5 = 10（但 line_count=20 时 max_scroll=20-10=10，正好）。
+        f.scroll = 15;
+        f.nav()
+            .handle_key(KeyCode::Char('z'), false, None, 10, &lines);
+        f.nav()
+            .handle_key(KeyCode::Char('z'), false, None, 10, &lines);
+        assert_eq!(f.scroll, 10, "zz 把光标 15 居中到视口中心");
+        assert!(!f.z_pending, "zz 消费 z_pending");
+
+        // 光标在 2，居中后 scroll = max(0, 2 - 5) = 0（不会下溢）。
+        f.scroll = 2;
+        f.z_pending = false;
+        f.nav()
+            .handle_key(KeyCode::Char('z'), false, None, 10, &lines);
+        f.nav()
+            .handle_key(KeyCode::Char('z'), false, None, 10, &lines);
+        assert_eq!(f.scroll, 0);
+
+        // 行数未知（0）→ zz 不动。
+        f.scroll = 5;
+        f.line_count = 0;
+        f.nav()
+            .handle_key(KeyCode::Char('z'), false, None, 10, &lines);
+        f.nav()
+            .handle_key(KeyCode::Char('z'), false, None, 10, &lines);
+        assert_eq!(f.scroll, 5, "行数未知时 zz 不动");
     }
 }
