@@ -885,6 +885,82 @@ impl AppState {
         ImagePreviewStatus::Decoding
     }
 
+    /// M121：当前预览焦点下的显示行（Markdown 用缓存样式行去样式）。
+    pub(crate) fn preview_focus_lines(&self) -> Option<Vec<String>> {
+        let tab = self.active_tab();
+        if tab.viewer.is_some() && tab.preview_focus {
+            return Some(
+                self.markdown_viewer_lines()
+                    .unwrap_or_else(|| tab.viewer_lines().map(|(l, _)| l).unwrap_or_default()),
+            );
+        }
+        if tab.pane_frecency.as_ref().is_some_and(|p| p.preview_focus) {
+            let pane = tab.pane_frecency.as_ref()?;
+            let entry = crate::app::frecency_visible_entry(pane)?;
+            let path = std::path::PathBuf::from(&entry.path);
+            // 不存在的物理目标不产生占位行（避免把预览滚动钳到 0/1 行）。
+            if !path.exists() && !path.is_dir() {
+                return Some(Vec::new());
+            }
+            if matches!(
+                path.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()),
+                Some(ext) if ext == "md" || ext == "markdown"
+            ) && let Some((_, _, lines)) = self.md_preview.peek(&path)
+            {
+                return Some(
+                    lines
+                        .iter()
+                        .map(|l| {
+                            l.spans
+                                .iter()
+                                .map(|s| s.content.as_ref())
+                                .collect::<String>()
+                        })
+                        .collect(),
+                );
+            }
+            return Some(
+                crate::preview::preview_lines(&path, 100_000)
+                    .into_iter()
+                    .map(|l| l.content.as_ref().to_owned())
+                    .collect(),
+            );
+        }
+        None
+    }
+
+    /// M121：`N/M` 三态——预览焦点时返回 (当前, 总数, 是否匹配计数)。
+    pub(crate) fn preview_status_counts(&self) -> Option<(usize, usize, bool)> {
+        let tab = self.active_tab();
+        let lines = self.preview_focus_lines()?;
+        let (scroll, query, match_index) = if tab.preview_focus {
+            let v = tab.viewer.as_ref()?;
+            (v.scroll, v.query.clone(), v.match_line)
+        } else {
+            let p = tab.pane_frecency.as_ref()?;
+            (p.preview_scroll, p.preview_query.clone(), p.preview_match)
+        };
+        if let Some(q) = query
+            && !q.is_empty()
+        {
+            let needle = q.to_lowercase();
+            let m: Vec<usize> = lines
+                .iter()
+                .enumerate()
+                .filter(|(_, l)| l.to_lowercase().contains(&needle))
+                .map(|(i, _)| i)
+                .collect();
+            if !m.is_empty() {
+                return Some(((match_index % m.len()) + 1, m.len(), true));
+            }
+        }
+        Some((
+            scroll.saturating_add(1).min(lines.len().max(1)),
+            lines.len(),
+            false,
+        ))
+    }
+
     pub(crate) fn markdown_viewer_lines(&self) -> Option<Vec<String>> {
         if !self.config.preview.markdown_render {
             return None;
@@ -1346,6 +1422,8 @@ impl AppState {
                         g_pending: false,
                         z_pending: false,
                         zoom: false,
+                        visual: None,
+                        y_pending: false,
                     });
                 }
             }

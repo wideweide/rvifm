@@ -714,6 +714,12 @@ pub struct FrecencyPane {
     pub last_deleted_many: Vec<(String, String)>,
     /// M107-5：待确认操作（弹出层，y 确认，其它键取消）。
     pub pending_confirm: Option<FrecencyConfirm>,
+    /// M121：预览区文本可视选择锚点。
+    pub preview_visual: Option<usize>,
+    /// M121：预览区 `yy` 两键待决。
+    pub preview_y_pending: bool,
+    /// M121：上次预览目标路径（用于切文件重置滚动/搜索状态）。
+    pub preview_last_path: Option<String>,
 }
 
 /// M107-5：frecency 面板内的弹出确认（删除记录/移除书签共用同风格）。
@@ -795,6 +801,10 @@ pub struct ViewerState {
     /// M118-7：`z` 序列待决 / 查看器最大化。
     pub z_pending: bool,
     pub zoom: bool,
+    /// M121：预览区文本可视选择锚点（`y`/`v`/`V` 用）。
+    pub visual: Option<usize>,
+    /// M121：预览区 `yy` 两键待决。
+    pub y_pending: bool,
 }
 
 /// M39-1：二进制判定——前 8KB 含 NUL 字节即视为二进制（hex 查看器进入）。
@@ -1675,6 +1685,8 @@ impl Tab {
             g_pending: false,
             z_pending: false,
             zoom: false,
+            visual: None,
+            y_pending: false,
         });
     }
 
@@ -2576,6 +2588,8 @@ mod tests {
             g_pending: false,
             z_pending: false,
             zoom: false,
+            visual: None,
+            y_pending: false,
         });
         tab.viewer_goto(false, 10);
         assert_eq!(tab.viewer.as_ref().unwrap().scroll, 90);

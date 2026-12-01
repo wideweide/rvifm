@@ -116,7 +116,7 @@ pub(crate) fn hist_next(
 
 /// 取输入最后一个空白分隔词；返回（词前部分, 词）。字符边界按 char_indices
 /// 处理，多字节安全。
-#[cfg_attr(not(test), allow(dead_code))]
+#[allow(dead_code)]
 pub(crate) fn split_last_word(s: &str) -> (String, String) {
     match s.char_indices().rfind(|&(_, c)| c.is_whitespace()) {
         Some((i, _)) => (s[..=i].to_owned(), s[i + 1..].to_owned()),
@@ -128,7 +128,7 @@ pub(crate) fn split_last_word(s: &str) -> (String, String) {
 /// （焦点 pane 条目，M21-E1 同源）；输入自上次补全后未改动则循环到下一
 /// 候选（尾→首环绕），否则重建候选列表。返回候选总数（调用方超 10 个
 /// 时显示计数）。无候选时不改输入。
-#[cfg_attr(not(test), allow(dead_code))]
+#[allow(dead_code)]
 pub(crate) fn tab_complete(
     input: &mut String,
     comp: &mut Option<CmdComp>,
@@ -180,7 +180,7 @@ pub(crate) fn tab_complete(
 }
 
 /// M58-3：Space 选定——把当前候选写回输入（替换最后一个词），保留头部参数。
-#[cfg_attr(not(test), allow(dead_code))]
+#[allow(dead_code)]
 pub(crate) fn completion_accept(input: &str, comp: &CmdComp) -> Option<String> {
     let candidate = comp.candidates.get(comp.index)?;
     let (head, _) = split_last_word(input);
@@ -503,7 +503,8 @@ pub(crate) const SORT_FIELDS: [(KeyCode, KeyCode, &str, crate::tab::SortField); 
 /// Normal 态：j/k/gg/G 移动，l/Enter 跳转，y/n/f/c 复制，e 编辑，w view，
 /// Esc 退出 pane 模式，Tab 切换焦点。
 /// M49-1：预览搜索命中的行号（复用 PreviewRenderer 的纯文本行）。
-fn frecency_preview_match_lines(pane: &crate::tab::FrecencyPane) -> Vec<usize> {
+#[allow(dead_code)]
+pub(crate) fn frecency_preview_match_lines(pane: &crate::tab::FrecencyPane) -> Vec<usize> {
     let Some(query) = pane.preview_query.as_ref() else {
         return Vec::new();
     };
@@ -524,6 +525,7 @@ fn frecency_preview_match_lines(pane: &crate::tab::FrecencyPane) -> Vec<usize> {
         .collect()
 }
 
+#[allow(dead_code)]
 fn frecency_markdown_match_lines(state: &AppState) -> Option<Vec<usize>> {
     let pane = state.active_tab().pane_frecency.as_ref()?;
     let query = pane.preview_query.as_ref()?.to_lowercase();
@@ -559,7 +561,16 @@ fn frecency_markdown_match_lines(state: &AppState) -> Option<Vec<usize>> {
     )
 }
 
-fn frecency_preview_line_count(state: &AppState) -> usize {
+/// M121：frecency 当前过滤后的光标条目（供预览行/status 共用）。
+pub(crate) fn frecency_visible_entry(
+    pane: &crate::tab::FrecencyPane,
+) -> Option<crate::frecency::ScoredEntry> {
+    filter_jump(&pane.entries, &pane.query)
+        .get(pane.cursor)
+        .cloned()
+}
+
+pub(crate) fn frecency_preview_line_count(state: &AppState) -> usize {
     let Some(pane) = state.active_tab().pane_frecency.as_ref() else {
         return 0;
     };
@@ -568,6 +579,9 @@ fn frecency_preview_line_count(state: &AppState) -> usize {
         return 0;
     };
     let path = std::path::PathBuf::from(&entry.path);
+    if !path.exists() && !path.is_dir() {
+        return 0;
+    }
     if matches!(
         path.extension()
             .map(|e| e.to_string_lossy().to_ascii_lowercase()),
@@ -703,7 +717,7 @@ fn tag_move_impl(state: &mut AppState, msg: &mut Option<String>, down: bool, n: 
 }
 
 /// M86-2：删除指定下标的 frecency 记录（仅数据，不删文件）；`u` 可恢复。
-#[cfg_attr(not(test), allow(dead_code))]
+#[allow(dead_code)]
 pub(crate) fn frecency_delete_indices(
     pane: &mut crate::tab::FrecencyPane,
     indices: Vec<usize>,
@@ -745,20 +759,25 @@ pub(crate) fn frecency_delete_indices(
 
 pub(crate) fn frec_pane_key(
     state: &mut AppState,
-    _input: &mut InputState,
+    input: &mut InputState,
     msg: &mut Option<String>,
     key: KeyEvent,
     viewport_h: u16,
 ) -> Outcome {
     let _fixed_side = state.config.preview.fixed_side;
     let preview_cfg = state.config.preview.frecency_preview;
-    let search_preview = matches!(key.code, KeyCode::Char('n') | KeyCode::Char('N'));
-    let markdown_matches = if search_preview {
-        frecency_markdown_match_lines(state)
+    // M121：预览焦点行数据在借用 pane 之前算好，避免借用冲突。
+    let preview_focused = state
+        .active_tab()
+        .pane_frecency
+        .as_ref()
+        .is_some_and(|p| p.preview_focus);
+    let preview_lines = if preview_focused {
+        state.preview_focus_lines().unwrap_or_default()
     } else {
-        None
+        Vec::new()
     };
-    let preview_line_count = if key.code == KeyCode::Char('G') {
+    let preview_total = if preview_focused {
         frecency_preview_line_count(state)
     } else {
         0
@@ -766,6 +785,22 @@ pub(crate) fn frec_pane_key(
     let Some(pane) = state.active_tab_mut().pane_frecency.as_mut() else {
         return Outcome::Continue;
     };
+    // M121：仅当「已知上次目标」发生变化才重置，首次同步只记录路径。
+    let now_path = frecency_visible_entry(pane).map(|e| e.path);
+    if let Some(old) = pane.preview_last_path.clone()
+        && now_path.as_deref() != Some(old.as_str())
+    {
+        pane.preview_scroll = 0;
+        pane.preview_query = None;
+        pane.preview_match = 0;
+        pane.preview_visual = None;
+        pane.preview_y_pending = false;
+        pane.g_pending = false;
+        pane.z_pending = false;
+    }
+    if pane.preview_last_path.is_none() {
+        pane.preview_last_path = now_path;
+    }
     if key.kind != KeyEventKind::Press {
         return Outcome::Continue;
     }
@@ -803,80 +838,63 @@ pub(crate) fn frec_pane_key(
     }
     let visible_len = filter_jump(&pane.entries, &pane.query).len();
     let bottom = visible_len.saturating_sub(1);
-    // M111-3：预览聚焦时导航与 `:view` 对齐——j/k 滚动预览内容，/ 搜索，n/N 跳转；
-    // Ctrl+J/K 移动列表光标（切换预览目标）。
+    // M121：frecency 预览聚焦——复用共享预览 Nav（与 `:view` 同源）。
     if pane.preview_focus {
-        if !matches!(
-            key.code,
-            KeyCode::Char('g') | KeyCode::Char('z') | KeyCode::Char('M')
-        ) {
-            pane.g_pending = false;
-            pane.z_pending = false;
+        if matches!(key.code, KeyCode::Char('J') | KeyCode::Char('K'))
+            && key.modifiers.contains(KeyModifiers::CONTROL)
+        {
+            if key.code == KeyCode::Char('J') {
+                pane.cursor = (pane.cursor + 1).min(bottom);
+            } else {
+                pane.cursor = pane.cursor.saturating_sub(1);
+            }
+            pane.preview_scroll = 0;
+            return Outcome::Continue;
+        }
+        if key.code == KeyCode::BackTab {
+            *msg = Some("frecency 面板打开期间不可切换标签焦点".to_owned());
+            return Outcome::Continue;
         }
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
-        match key.code {
-            KeyCode::Tab | KeyCode::Char(' ') | KeyCode::Esc => pane.preview_focus = false,
-            KeyCode::Char('j') | KeyCode::Down if !ctrl => {
-                pane.preview_scroll = pane.preview_scroll.saturating_add(1);
+        let count = input.count.take();
+        let lines = preview_lines.clone();
+        let viewport_lines = viewport_h.saturating_sub(4).max(1) as usize;
+        let outcome = {
+            let mut nav = super::preview_nav::PreviewNav {
+                scroll: &mut pane.preview_scroll,
+                line_count: preview_total.max(lines.len()),
+                query: &mut pane.preview_query,
+                match_index: &mut pane.preview_match,
+                visual: &mut pane.preview_visual,
+                y_pending: &mut pane.preview_y_pending,
+                g_pending: &mut pane.g_pending,
+                z_pending: &mut pane.z_pending,
+                zoom: &mut pane.preview_zoom,
+            };
+            nav.handle_key(key.code, ctrl, count, viewport_lines, &lines)
+        };
+        match outcome {
+            super::preview_nav::PreviewOutcome::Continue => return Outcome::Continue,
+            super::preview_nav::PreviewOutcome::BackToList => {
+                pane.preview_focus = false;
+                return Outcome::Continue;
             }
-            KeyCode::Char('k') | KeyCode::Up if !ctrl => {
-                pane.preview_scroll = pane.preview_scroll.saturating_sub(1);
-            }
-            KeyCode::Char('G') => {
-                pane.g_pending = false;
-                let height = viewport_h.saturating_sub(4).max(1) as usize;
-                pane.preview_scroll = preview_line_count.saturating_sub(height);
-            }
-            // M118-7：`g` 是序列前缀——单按不动作，`gg` 才到顶。
-            KeyCode::Char('g') => {
-                if pane.g_pending {
-                    pane.g_pending = false;
-                    pane.preview_scroll = 0;
-                } else {
-                    pane.g_pending = true;
-                }
-            }
-            // M120-1：`zM`（大写 M）切换最大化/半屏；`zz` 仍是列表视口居中。
-            KeyCode::Char('z') => pane.z_pending = true,
-            KeyCode::Char('M') if pane.z_pending => {
-                pane.z_pending = false;
-                pane.preview_zoom = !pane.preview_zoom;
-            }
-            KeyCode::Char('J') if ctrl => {
-                pane.cursor = (pane.cursor + 1).min(bottom);
-                pane.preview_scroll = 0;
-            }
-            KeyCode::Char('K') if ctrl => {
-                pane.cursor = pane.cursor.saturating_sub(1);
-                pane.preview_scroll = 0;
-            }
-            KeyCode::Char('/') => return Outcome::EnterFrecencyPreviewSearch,
-            KeyCode::Char('n') | KeyCode::Char('N') => {
-                let forward = key.code == KeyCode::Char('n');
-                let matches = markdown_matches
-                    .clone()
-                    .unwrap_or_else(|| frecency_preview_match_lines(pane));
-                if matches.is_empty() {
-                    *msg = Some("预览中无匹配".to_owned());
-                } else {
-                    let step = if forward { 1 } else { matches.len() - 1 };
-                    pane.preview_match = (pane.preview_match + step) % matches.len();
-                    pane.preview_scroll = matches[pane.preview_match];
-                }
-            }
-            KeyCode::Char('w') => {
-                // M107-3：w 关闭预览（回到搜索区），Tab 只切焦点不退出。
+            super::preview_nav::PreviewOutcome::Close => {
                 pane.preview_open = false;
                 pane.preview_focus = false;
+                pane.preview_metadata_only = false;
+                *msg = None;
+                return Outcome::Continue;
             }
-            KeyCode::Char('q') => pane.preview_focus = false,
-            KeyCode::BackTab => {
-                // M86-2：frecency 打开期间原 tab 焦点切换快捷键失效。
-                *msg = Some("frecency 面板打开期间不可切换标签焦点".to_owned());
+            super::preview_nav::PreviewOutcome::Search => {
+                return Outcome::EnterFrecencyPreviewSearch;
             }
-            _ => {}
+            super::preview_nav::PreviewOutcome::Copy(text) => {
+                crate::app::exec::copy_to_clipboard(&text);
+                *msg = None;
+                return Outcome::Continue;
+            }
         }
-        return Outcome::Continue;
     }
     // M23-7（修订）：Normal 态键位与 Normal 一致（作用于光标结果条目）。
     if pane.normal {
@@ -2123,162 +2141,77 @@ pub(crate) fn handle_key(
 
     // M17 VIEW-1：查看器内滚动/搜索/退出全部作用于查看器（列表光标不动）；
     // `:` 放行进入命令模式。
+    // M17/M121：查看器焦点——所有按键由共享预览 Nav 处理，不触发文件操作。
     if state.active_tab().viewer.is_some() && state.active_tab().preview_focus {
-        // M118-7：g/zz 为两键序列前缀——其它键先清除待决状态。
-        if !matches!(
-            key.code,
-            KeyCode::Char('g') | KeyCode::Char('z') | KeyCode::Char('M')
-        ) && let Some(v) = state.active_tab_mut().viewer.as_mut()
-        {
-            v.g_pending = false;
-            v.z_pending = false;
+        if matches!(key.code, KeyCode::Char('[') | KeyCode::Char(']')) {
+            input.count = None;
+            if key.code == KeyCode::Char('[') {
+                state.active_tab_mut().viewer_prev_page();
+            } else {
+                state.active_tab_mut().viewer_next_page();
+            }
+            return Outcome::Continue;
+        }
+        if key.code == KeyCode::Char(':') {
+            return Outcome::Continue; // 放行进入命令模式
+        }
+        if key.code == KeyCode::Char('G') {
+            // M113-2：PreviewBottom 下按查看器实际高度定位末屏。
+            input.count = None;
+            let bottom_h = viewer_content_height(state, viewport_h);
+            let tab = state.active_tab_mut();
+            if let Some(v) = tab.viewer.as_mut() {
+                v.g_pending = false;
+            }
+            tab.viewer_goto(false, bottom_h);
+            return Outcome::Continue;
         }
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
-        let half = (viewport_h.saturating_sub(1) / 2).max(1) as usize;
-        match key.code {
-            KeyCode::Tab => {
-                // M42：预览窗格内 Tab → 焦点返回原 pane（预览保持开启）。
-                input.count = None;
+        let count = input.count.take();
+        let lines = state.preview_focus_lines().unwrap_or_default();
+        let viewport_lines = viewport_h.saturating_sub(1).max(1) as usize;
+        let outcome = {
+            let tab = state.active_tab_mut();
+            let Some(v) = tab.viewer.as_mut() else {
+                return Outcome::Continue;
+            };
+            let mut nav = super::preview_nav::PreviewNav {
+                scroll: &mut v.scroll,
+                line_count: v.line_count.max(lines.len()),
+                query: &mut v.query,
+                match_index: &mut v.match_line,
+                visual: &mut v.visual,
+                y_pending: &mut v.y_pending,
+                g_pending: &mut v.g_pending,
+                z_pending: &mut v.z_pending,
+                zoom: &mut v.zoom,
+            };
+            nav.handle_key(key.code, ctrl, count, viewport_lines, &lines)
+        };
+        match outcome {
+            super::preview_nav::PreviewOutcome::Continue => return Outcome::Continue,
+            super::preview_nav::PreviewOutcome::BackToList => {
                 state.active_tab_mut().preview_focus = false;
                 input.switch_mode_map(None);
-                *msg = Some("view: 焦点返回目录列表（Tab 再次进入预览）".to_owned());
+                *msg = None;
                 return Outcome::Continue;
             }
-            KeyCode::Char('w') | KeyCode::Esc | KeyCode::Char('q') => {
-                input.count = None;
+            super::preview_nav::PreviewOutcome::Close => {
                 input.switch_mode_map(None);
                 let tab = state.active_tab_mut();
                 tab.viewer = None;
                 tab.view_mode = false;
                 tab.preview_focus = false;
-                *msg = Some("已退出查看器".to_owned());
+                *msg = None;
                 return Outcome::Continue;
             }
-            KeyCode::Char('j') | KeyCode::Down => {
-                input.count = None;
-                state.active_tab_mut().viewer_scroll(1, half);
-                return Outcome::Continue;
-            }
-            KeyCode::Char('k') | KeyCode::Up => {
-                input.count = None;
-                state.active_tab_mut().viewer_scroll(-1, half);
-                return Outcome::Continue;
-            }
-            KeyCode::Char('d') if ctrl => {
-                input.count = None;
-                state.active_tab_mut().viewer_scroll(2, half);
-                return Outcome::Continue;
-            }
-            KeyCode::Char('u') if ctrl => {
-                input.count = None;
-                state.active_tab_mut().viewer_scroll(-2, half);
-                return Outcome::Continue;
-            }
-            KeyCode::Char('G') => {
-                input.count = None;
-                if let Some(v) = state.active_tab_mut().viewer.as_mut() {
-                    v.g_pending = false;
-                }
-                // The general key handler receives the list viewport height.
-                // PreviewBottom gives the viewer only the lower half, so use
-                // its actual inner height when calculating the final screen.
-                let viewer_height = viewer_content_height(state, viewport_h);
-                state.active_tab_mut().viewer_goto(false, viewer_height);
-                return Outcome::Continue;
-            }
-            // M118-7：单按 `g` 不动作，`gg` 才跳顶。
-            KeyCode::Char('g') => {
-                input.count = None;
-                let tab = state.active_tab_mut();
-                if let Some(v) = tab.viewer.as_mut() {
-                    if v.g_pending {
-                        v.g_pending = false;
-                        tab.viewer_goto(true, viewport_h as usize);
-                    } else {
-                        v.g_pending = true;
-                    }
-                }
-                return Outcome::Continue;
-            }
-            // M120-1：`zM` 切换查看器最大化；`zz` 归列表视口居中。
-            KeyCode::Char('z') => {
-                input.count = None;
-                if let Some(v) = state.active_tab_mut().viewer.as_mut() {
-                    v.z_pending = true;
-                }
-                return Outcome::Continue;
-            }
-            KeyCode::Char('M') => {
-                input.count = None;
-                if let Some(v) = state.active_tab_mut().viewer.as_mut()
-                    && v.z_pending
-                {
-                    v.z_pending = false;
-                    v.zoom = !v.zoom;
-                }
-                return Outcome::Continue;
-            }
-            KeyCode::Char('/') => {
-                input.count = None;
+            super::preview_nav::PreviewOutcome::Search => {
                 return Outcome::EnterViewerSearch;
             }
-            KeyCode::Char('n') => {
-                input.count = None;
-                let jumped = if let Some(lines) = state.markdown_viewer_lines() {
-                    let query = state
-                        .active_tab()
-                        .viewer
-                        .as_ref()
-                        .and_then(|v| v.query.clone())
-                        .unwrap_or_default();
-                    state
-                        .active_tab_mut()
-                        .viewer_jump_match_lines(true, &query, &lines)
-                } else {
-                    state.active_tab_mut().viewer_jump_match(true)
-                };
-                if !jumped {
-                    *msg = Some("无匹配".to_owned());
-                }
+            super::preview_nav::PreviewOutcome::Copy(text) => {
+                crate::app::exec::copy_to_clipboard(&text);
+                *msg = None;
                 return Outcome::Continue;
-            }
-            KeyCode::Char('N') => {
-                input.count = None;
-                let jumped = if let Some(lines) = state.markdown_viewer_lines() {
-                    let query = state
-                        .active_tab()
-                        .viewer
-                        .as_ref()
-                        .and_then(|v| v.query.clone())
-                        .unwrap_or_default();
-                    state
-                        .active_tab_mut()
-                        .viewer_jump_match_lines(false, &query, &lines)
-                } else {
-                    state.active_tab_mut().viewer_jump_match(false)
-                };
-                if !jumped {
-                    *msg = Some("无匹配".to_owned());
-                }
-                return Outcome::Continue;
-            }
-            KeyCode::Char('[') => {
-                // M39-2：PDF 查看器翻页（上一页；第 1 页停留；其余查看器 no-op）。
-                input.count = None;
-                state.active_tab_mut().viewer_prev_page();
-                return Outcome::Continue;
-            }
-            KeyCode::Char(']') => {
-                // M39-2：PDF 查看器翻页（下一页；越界页渲染失败可见，[ 退回）。
-                input.count = None;
-                state.active_tab_mut().viewer_next_page();
-                return Outcome::Continue;
-            }
-            KeyCode::Char(':') => {} // 放行：进入命令模式
-            _ => {
-                input.count = None;
-
-                return Outcome::Continue; // 查看器消费其余按键（列表不动）
             }
         }
     }
@@ -2728,6 +2661,7 @@ pub(crate) fn handle_key(
     Outcome::Continue
 }
 
+#[allow(dead_code)]
 fn viewer_content_height(state: &AppState, viewport_h: u16) -> usize {
     let main_height = viewport_h.saturating_sub(1);
     let viewer_height = if state.config.ui.layout() == crate::config::LayoutMode::PreviewBottom {

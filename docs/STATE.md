@@ -3,9 +3,9 @@
 > 本文件是中断恢复的锚点：只回答“现在跑到哪、下一步是什么”。需求定义见 [SPEC.md](SPEC.md)，任务清单见 [TASKS.md](TASKS.md)，决策理由见 [NOTES.md](NOTES.md)，评估结论见 [REVIEW.md](REVIEW.md)。详细历史以 git log 为准，本文件不重复流水账。
 
 - **更新时间**：2026-11-30
-- **当前阶段**：**M0–M120（M0–M120 全部完成；FIX/REL-4 + FIX-7/8/9 + REL-7 全部实现关闭）；v1.6.0 GitHub Release + crates.io 1.6.0 已发布**（2026-11-28；人工项 deferred）。
-- **当前任务**：无未勾选任务；M120 批次 12 项全部完成并通过质量门禁。沿用「代码提交后推送，版本/tag/Release 另行授权」口径。
-- **阶段状态**：M0–M38-3 + AUDIT + MISC 全部完成（753 单测 + 14 集成，checkpoint 2bff891）；M11-6 清单第 1 项 foot 已过；**0.9.0/0.10.0 经用户决策跳过不再发布**（版本序列 0.8.0 → 0.11.0 → 0.11.1）
+- **当前阶段**：**M0–M121（M0–M121 全部完成；FIX/REL-4 + FIX-7/8/9 + REL-7 全部实现关闭）；v1.6.0 GitHub Release + crates.io 1.6.0 已发布**（2026-11-28；人工项 deferred）。
+- **当前任务**：无未勾选任务；M121 三项全部完成并通过质量门禁。沿用「代码提交后推送，版本/tag/Release 另行授权」口径。
+- **阶段状态**：M0–M38-3 + AUDIT + MISC 全部完成（755 单测 + 14 集成，checkpoint 2bff891）；M11-6 清单第 1 项 foot 已过；**0.9.0/0.10.0 经用户决策跳过不再发布**（版本序列 0.8.0 → 0.11.0 → 0.11.1）
 - **基线**：不固化 commit hash，以执行时的 `HEAD` 为准；提交文档后 HEAD 变化属正常，无需回改本文档
 
 ## 进行中 / 暂停 / 延期
@@ -26,6 +26,8 @@
 
 
 ## 批次关闭记录
+
+- M121（2026-12-01，预览区行为统一；3/3 完成，未发版）：抽出共享 `preview_nav` 组件；`:view`/`w` 与 frecency `w` 统一预览焦点键位（j/k/gg/G/5j/n/N/搜索/yy/v/V/z M）、状态栏 `-- 预览--` 与 N/M 三态、关闭后焦点回列表；`:view` 图片渲染本体、frecency 图片仅元数据；切文件不残留状态；GUIDE/SPEC/NOTES/ACCEPTANCE 同步。748 单测 + 14 集成通过（755 个 `#[test]` 声明）；fmt、clippy -D warnings、build、`--version`、harness 13 条全绿；**不触发版本 bump/tag/GitHub Release**。
 
 - M120（2026-11-30，用户实测批次 4；12/12 完成，未发版）：预览 `zM`/即时搜索与 `zz`/`zt`/`zb` 语义隔离；frecency `w` 图片元数据/其它内容；补全 Normal 无输入框、v/t 多选、dd/d 仅外部命令、内部命令拒绝、yy 复制并上下文隔离；归档 VFS 记录 host 路径；状态栏四段布局 + 路径蓝色分支；tutor 进度区紧凑化/着色/去右下提示；鼠标拖选释放自动 OSC52（无成功提示）；成功通知移除并记例外；非焦点选中背景与长文件名日期列对齐；`:archive` 支持绝对路径目标。746 单测 + 14 集成通过（753 个 `#[test]` 声明）；fmt、clippy -D warnings、build、`--version`、harness 13 条全绿；**不触发版本 bump/tag/GitHub Release**。
 

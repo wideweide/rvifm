@@ -31,6 +31,7 @@ pub mod exec;
 mod jobs;
 mod keys;
 mod preview;
+mod preview_nav;
 mod render;
 
 pub(crate) use exec::*;
@@ -1963,6 +1964,9 @@ fn run_with_initial_mode(
                                             last_deleted_many: Vec::new(),
 
                                             pending_confirm: None,
+                                            preview_visual: None,
+                                            preview_y_pending: false,
+                                            preview_last_path: None,
                                         });
                                     mode = InputMode::Normal;
                                 }
@@ -2170,6 +2174,11 @@ fn run_with_initial_mode(
                         }
                     }
                     CmdInput::Cancel => {
+                        // M121：Esc 退出搜索，恢复滚动位置显示。
+                        if let Some(pane) = state.active_tab_mut().pane_frecency.as_mut() {
+                            pane.preview_query = None;
+                            pane.preview_match = 0;
+                        }
                         mode = InputMode::Normal;
                         msg = None;
                     }
@@ -2739,6 +2748,9 @@ fn run_with_initial_mode(
                                 last_deleted_many: Vec::new(),
 
                                 pending_confirm: None,
+                                preview_visual: None,
+                                preview_y_pending: false,
+                                preview_last_path: None,
                             });
                         }
                         Outcome::EditFile { path } => {
@@ -3122,7 +3134,14 @@ fn run_with_initial_mode(
                     // M17 VIEW-1：查看器搜索输入——Enter 提交定位，Esc 取消。
                     match command_input(input, key) {
                         CmdInput::Continue => {}
-                        CmdInput::Cancel => mode = InputMode::Normal,
+                        CmdInput::Cancel => {
+                            // M121：Esc 退出搜索，清除查询以恢复滚动位置显示。
+                            if let Some(v) = state.active_tab_mut().viewer.as_mut() {
+                                v.query = None;
+                                v.match_line = 0;
+                            }
+                            mode = InputMode::Normal;
+                        }
                         CmdInput::Submit => {
                             let query = std::mem::take(input);
                             mode = InputMode::Normal;

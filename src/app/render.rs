@@ -425,6 +425,34 @@ pub(crate) const GIT_STATUS_WIDTH: usize = 3;
 /// M110：目录条目的 git 聚合标识——基于当前目录已有的 `child_counts`
 /// （`git status` 首段聚合），不发起任何递归/额外 git 查询。`M3` 表示
 /// 该子目录内有 3 个变更条目；≤1 时退化为原单字符标记。
+/// M121：预览搜索输入期实时匹配计数（当前匹配/总匹配）。
+fn preview_live_match_counts(state: &AppState, query: &str) -> (usize, usize) {
+    let lines = state.preview_focus_lines().unwrap_or_default();
+    let needle = query.trim().to_lowercase();
+    if needle.is_empty() {
+        return (0, 0);
+    }
+    let m: Vec<usize> = lines
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| l.to_lowercase().contains(&needle))
+        .map(|(i, _)| i)
+        .collect();
+    if m.is_empty() {
+        return (0, 0);
+    }
+    let tab = state.active_tab();
+    let idx = if tab.preview_focus {
+        tab.viewer.as_ref().map(|v| v.match_line).unwrap_or(0)
+    } else {
+        tab.pane_frecency
+            .as_ref()
+            .map(|p| p.preview_match)
+            .unwrap_or(0)
+    };
+    ((idx % m.len()) + 1, m.len())
+}
+
 pub(crate) fn git_dir_status_span(st: crate::git::GitStatus, count: usize) -> Span<'static> {
     let base = git_status_span(st);
     if count <= 1 {
@@ -1593,6 +1621,8 @@ pub(crate) fn render_frecency_panes_with_msg(
                 g_pending: false,
                 z_pending: false,
                 zoom: false,
+                visual: None,
+                y_pending: false,
             });
             crate::app::preview::render_view_path(
                 frame,
@@ -2980,7 +3010,10 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         InputMode::TutorList { .. } | InputMode::TutorListSearch { .. } => {
             Line::from(String::new()) // 列表覆盖层提前 return，不可达
         }
-        InputMode::ViewerSearch { input } => Line::from(format!("/{input}")),
+        InputMode::ViewerSearch { input } => {
+            let (cur, total) = preview_live_match_counts(state, input);
+            Line::from(format!("/{input}  [{cur}/{total}]"))
+        }
         InputMode::ArchiveDialog { input, field, .. } => {
             // M25-4：对话框激活字段指示（覆盖层提前 return，实际不可达）。
             let f = match field {
@@ -3045,7 +3078,10 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
             }
         }
         InputMode::Filter { input } => Line::from(format!("={input}")),
-        InputMode::FrecencyPreviewSearch { input } => Line::from(format!("/{input}")),
+        InputMode::FrecencyPreviewSearch { input } => {
+            let (cur, total) = preview_live_match_counts(state, input);
+            Line::from(format!("/{input}  [{cur}/{total}]"))
+        }
         InputMode::HelpView { .. } => Line::from(String::new()), // 帮助覆盖层提前 return
         InputMode::HelpSearch { input, .. } => Line::from(format!("/{input}")), // 同上，保持语义一致
         InputMode::JumpSelect { .. } => Line::from(String::new()), // 选择器覆盖层提前 return，不可达
@@ -3088,10 +3124,20 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                 }
                 None => String::new(),
             };
-            let mut spans: Vec<Span<'static>> = vec![Span::styled(
-                " NORMAL ",
-                Style::new().fg(Color::Black).bg(Color::LightCyan),
-            )];
+            // M121：预览获焦时状态栏左侧显示 `-- 预览--`，替换其它模式提示。
+            let preview_focus =
+                tab.preview_focus || tab.pane_frecency.as_ref().is_some_and(|p| p.preview_focus);
+            let mut spans: Vec<Span<'static>> = if preview_focus {
+                vec![Span::styled(
+                    " -- 预览-- ",
+                    Style::new().fg(Color::Black).bg(Color::LightCyan),
+                )]
+            } else {
+                vec![Span::styled(
+                    " NORMAL ",
+                    Style::new().fg(Color::Black).bg(Color::LightCyan),
+                )]
+            };
             if let Some(text) = &state.statusline_text {
                 spans.push(Span::from(format!("{text} | ")));
             }
@@ -3216,11 +3262,28 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
             } else {
                 format!("{perm} {owner}")
             };
-            let total = tab.focused_entries().len();
-            let pos = if total == 0 {
-                0
+            // M121：N/M 三态——预览=滚动/总行（搜索=匹配/总匹配）；
+            // 列表=文件索引/总数（frecency=匹配索引/过滤后总数）。
+            let (pos, total) = if let Some((cur, tot, _)) = state.preview_status_counts() {
+                (cur, tot)
+            } else if let Some(pane) = &tab.pane_frecency {
+                let visible = crate::app::exec::filter_jump(&pane.entries, &pane.query);
+                (
+                    if visible.is_empty() {
+                        0
+                    } else {
+                        pane.cursor + 1
+                    },
+                    visible.len(),
+                )
             } else {
-                tab.focused_cursor() + 1
+                let total = tab.focused_entries().len();
+                let pos = if total == 0 {
+                    0
+                } else {
+                    tab.focused_cursor() + 1
+                };
+                (pos, total)
             };
             let count = format!("{pos}/{total}");
             let right = if info.is_empty() {

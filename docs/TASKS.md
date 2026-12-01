@@ -1268,3 +1268,9 @@
 - [x] M120-10 长文件名日期列对齐（见 SPEC M120-10）
 - [x] M120-11 :archive left/right/绝对路径目标（见 SPEC M120-11）
 - [x] M120-12 补全删除与目录删除上下文隔离（见 SPEC M120-12）
+
+## M121 — 预览区行为统一（2026-12-01，见 SPEC M121 节）
+
+- [x] M121-1 VIEW-W：`:view`/`w` 预览焦点键位与状态栏三态（见 SPEC M121-1）
+- [x] M121-2 VIEW-FRECENCY-W：frecency `w` 预览焦点键位与状态栏三态（见 SPEC M121-2）
+- [x] M121-3 VIEW-DOC：GUIDE/SPEC/NOTES/ACCEPTANCE 同步（见 SPEC M121-3）

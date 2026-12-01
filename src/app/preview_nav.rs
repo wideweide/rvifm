@@ -1,0 +1,291 @@
+//! M121：预览区 Vim Normal 模式共享组件。
+//!
+//! `:view` 与 frecency 预览共用本模块的键位、选区与状态计数逻辑，避免
+//! 两套并行实现。调用方只提供可变字段借用与当前预览行文本。
+
+use ratatui::crossterm::event::KeyCode;
+
+/// 预览键位结果（不携带文件操作语义）。
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum PreviewOutcome {
+    Continue,
+    /// Tab：焦点回列表（预览保持开启）。
+    BackToList,
+    /// w/Esc/q：关闭预览（焦点回列表）。
+    Close,
+    /// `/`：进入搜索输入。
+    Search,
+    /// yy / v+y：复制文本（已组装好内容）。
+    Copy(String),
+}
+
+/// 预览区可变状态借用（两个预览实现都映射到这里）。
+pub(crate) struct PreviewNav<'a> {
+    pub scroll: &'a mut usize,
+    pub line_count: usize,
+    pub query: &'a mut Option<String>,
+    pub match_index: &'a mut usize,
+    pub visual: &'a mut Option<usize>,
+    pub y_pending: &'a mut bool,
+    pub g_pending: &'a mut bool,
+    pub z_pending: &'a mut bool,
+    pub zoom: &'a mut bool,
+}
+
+impl<'a> PreviewNav<'a> {
+    /// 大小写敏感匹配（搜空串 = 无匹配）。
+    pub fn matches(&self, lines: &[String]) -> Vec<usize> {
+        let Some(q) = self.query.as_ref() else {
+            return Vec::new();
+        };
+        if q.is_empty() {
+            return Vec::new();
+        }
+        let needle = q.to_lowercase();
+        lines
+            .iter()
+            .enumerate()
+            .filter(|(_, line)| line.to_lowercase().contains(&needle))
+            .map(|(i, _)| i)
+            .collect()
+    }
+
+    /// 当前行（滚动位置即光标；visual 仅作选区锚点）。
+    pub fn current_index(&self) -> usize {
+        *self.scroll
+    }
+
+    pub fn selection_range(&self, lines_len: usize) -> (usize, usize) {
+        let a = self.current_index().min(lines_len.saturating_sub(1));
+        match *self.visual {
+            Some(anchor) => (
+                anchor.min(lines_len.saturating_sub(1)),
+                a.max(anchor.min(lines_len.saturating_sub(1))),
+            ),
+            None => (a, a),
+        }
+    }
+
+    /// yy = 当前行；v/V 选区 = 锚点到当前行。
+    pub fn copy_text(&self, lines: &[String]) -> String {
+        let (lo, hi) = self.selection_range(lines.len());
+        (lo..=hi.min(lines.len().saturating_sub(1)))
+            .filter_map(|i| lines.get(i))
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    /// 共享键位处理。`count` 为数字前缀（如 `5j` 的 5）。
+    pub fn handle_key(
+        &mut self,
+        code: KeyCode,
+        ctrl: bool,
+        count: Option<usize>,
+        viewport_h: usize,
+        lines: &[String],
+    ) -> PreviewOutcome {
+        let n = count.unwrap_or(1).max(1);
+        let half = (viewport_h / 2).max(1);
+        // 行数未知（0）时不钳制，保持既有预览滚动语义。
+        let max = if self.line_count == 0 {
+            usize::MAX
+        } else {
+            self.line_count - 1
+        };
+        match code {
+            KeyCode::Tab => return PreviewOutcome::BackToList,
+            KeyCode::Char('w') | KeyCode::Esc | KeyCode::Char('q') => {
+                return PreviewOutcome::Close;
+            }
+            KeyCode::Char('/') => {
+                *self.y_pending = false;
+                return PreviewOutcome::Search;
+            }
+            KeyCode::Char('j') | KeyCode::Down => {
+                *self.scroll = (*self.scroll).saturating_add(n).min(max);
+            }
+            KeyCode::Char('k') | KeyCode::Up => {
+                *self.scroll = (*self.scroll).saturating_sub(n);
+            }
+            KeyCode::Char('d') if ctrl => {
+                *self.scroll = (*self.scroll).saturating_add(half).min(max);
+            }
+            KeyCode::Char('u') if ctrl => {
+                *self.scroll = (*self.scroll).saturating_sub(half);
+            }
+            KeyCode::Char('G') => {
+                *self.g_pending = false;
+                *self.scroll = self.line_count.saturating_sub(viewport_h.max(1));
+            }
+            KeyCode::Char('g') => {
+                if *self.g_pending {
+                    *self.g_pending = false;
+                    *self.scroll = 0;
+                } else {
+                    *self.g_pending = true;
+                }
+            }
+            KeyCode::Char('z') => {
+                *self.z_pending = true;
+                *self.g_pending = false;
+            }
+            KeyCode::Char('M') if *self.z_pending => {
+                *self.z_pending = false;
+                *self.zoom = !*self.zoom;
+            }
+            KeyCode::Char('n') | KeyCode::Char('N') => {
+                let m = self.matches(lines);
+                if !m.is_empty() {
+                    let step = if code == KeyCode::Char('n') {
+                        1
+                    } else {
+                        m.len() - 1
+                    };
+                    *self.match_index = (*self.match_index + step * n) % m.len();
+                    *self.scroll = m[*self.match_index];
+                }
+            }
+            KeyCode::Char('v') | KeyCode::Char('V') => {
+                *self.visual = if self.visual.is_some() {
+                    None
+                } else {
+                    Some(*self.scroll)
+                };
+                *self.y_pending = false;
+            }
+            KeyCode::Char('y') => {
+                if *self.y_pending {
+                    let text = self.copy_text(lines);
+                    *self.y_pending = false;
+                    *self.visual = None;
+                    return PreviewOutcome::Copy(text);
+                }
+                *self.y_pending = true;
+            }
+            _ => {
+                *self.g_pending = false;
+                *self.z_pending = false;
+                *self.y_pending = false;
+            }
+        }
+        PreviewOutcome::Continue
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Fixture {
+        scroll: usize,
+        line_count: usize,
+        query: Option<String>,
+        match_index: usize,
+        visual: Option<usize>,
+        y_pending: bool,
+        g_pending: bool,
+        z_pending: bool,
+        zoom: bool,
+    }
+
+    impl Fixture {
+        fn new(lines: usize) -> Self {
+            Self {
+                scroll: 0,
+                line_count: lines,
+                query: None,
+                match_index: 0,
+                visual: None,
+                y_pending: false,
+                g_pending: false,
+                z_pending: false,
+                zoom: false,
+            }
+        }
+        fn nav(&mut self) -> PreviewNav<'_> {
+            PreviewNav {
+                scroll: &mut self.scroll,
+                line_count: self.line_count,
+                query: &mut self.query,
+                match_index: &mut self.match_index,
+                visual: &mut self.visual,
+                y_pending: &mut self.y_pending,
+                g_pending: &mut self.g_pending,
+                z_pending: &mut self.z_pending,
+                zoom: &mut self.zoom,
+            }
+        }
+    }
+
+    #[test]
+    fn m121_preview_nav_count_and_sequences() {
+        let mut f = Fixture::new(20);
+        let lines: Vec<String> = (0..20).map(|i| format!("line {i}")).collect();
+        let out = f
+            .nav()
+            .handle_key(KeyCode::Char('j'), false, Some(5), 10, &lines);
+        assert_eq!(out, PreviewOutcome::Continue);
+        assert_eq!(f.scroll, 5, "5j 下移 5 行");
+        f.nav()
+            .handle_key(KeyCode::Char('g'), false, None, 10, &lines);
+        f.nav()
+            .handle_key(KeyCode::Char('g'), false, None, 10, &lines);
+        assert_eq!(f.scroll, 0, "gg 到顶");
+        f.nav()
+            .handle_key(KeyCode::Char('z'), false, None, 10, &lines);
+        f.nav()
+            .handle_key(KeyCode::Char('M'), false, None, 10, &lines);
+        assert!(f.zoom, "zM 切换最大化");
+        // 先 zM 关掉，再验证 zz 不会切换（视口居中语义保留）。
+        f.nav()
+            .handle_key(KeyCode::Char('z'), false, None, 10, &lines);
+        f.nav()
+            .handle_key(KeyCode::Char('M'), false, None, 10, &lines);
+        assert!(!f.zoom);
+        f.nav()
+            .handle_key(KeyCode::Char('z'), false, None, 10, &lines);
+        f.nav()
+            .handle_key(KeyCode::Char('z'), false, None, 10, &lines);
+        assert!(!f.zoom, "zz 不触发最大化");
+    }
+
+    #[test]
+    fn m121_preview_nav_search_and_yank() {
+        let mut f = Fixture::new(4);
+        let lines = vec![
+            "one".to_owned(),
+            "needle a".to_owned(),
+            "two".to_owned(),
+            "needle b".to_owned(),
+        ];
+        *f.nav().query = Some("needle".to_owned());
+        f.nav()
+            .handle_key(KeyCode::Char('n'), false, None, 4, &lines);
+        assert_eq!(f.scroll, 3, "n 跳到第二个匹配");
+        f.nav()
+            .handle_key(KeyCode::Char('N'), false, None, 4, &lines);
+        assert_eq!(f.scroll, 1, "N 跳回第一个匹配");
+        f.nav()
+            .handle_key(KeyCode::Char('y'), false, None, 4, &lines);
+        let out = f
+            .nav()
+            .handle_key(KeyCode::Char('y'), false, None, 4, &lines);
+        match out {
+            PreviewOutcome::Copy(text) => assert_eq!(text, "needle a"),
+            other => panic!("expected Copy, got {other:?}"),
+        }
+        f.nav()
+            .handle_key(KeyCode::Char('v'), false, None, 4, &lines);
+        f.scroll = 2;
+        f.nav()
+            .handle_key(KeyCode::Char('y'), false, None, 4, &lines);
+        let out = f
+            .nav()
+            .handle_key(KeyCode::Char('y'), false, None, 4, &lines);
+        match out {
+            PreviewOutcome::Copy(text) => assert_eq!(text, "needle a\ntwo"),
+            other => panic!("expected Copy, got {other:?}"),
+        }
+    }
+}
