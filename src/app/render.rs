@@ -1398,16 +1398,35 @@ pub(crate) fn render_live_find(
     let Some(lf) = state.live_find.as_ref() else {
         return;
     };
-    // S1 还是覆盖整屏（双 pane GeometryMode::Single），S2/S2' 开启双 pane 布局。
-    let [tab_bar_area, main, right, status_area] = if normal {
-        pane_layout(frame.area(), crate::config::LayoutMode::Dual, true)
+    let focus = state.active_tab().focus;
+    // SEARCH-CONTRACT：列表替换焦点栏、预览在对侧——与 frecency 一致。
+    let [tab_bar_area, _left, _right, status_area] =
+        pane_layout(frame.area(), crate::config::LayoutMode::Dual, false);
+    let (list_area, preview_area) = if normal {
+        // S2/S2'：双 pane 布局——列表在焦点栏，预览在对侧。
+        preview_layout_areas(frame.area(), focus, false)
     } else {
-        pane_layout(frame.area(), crate::config::LayoutMode::Dual, false)
+        // S1 单 pane：列表占满 tab_bar 和 status 之间的 main 区。
+        let [_tb, main, _st] = Layout::vertical([
+            Constraint::Length(1),
+            Constraint::Min(0),
+            Constraint::Length(1),
+        ])
+        .areas(frame.area());
+        (
+            main,
+            ratatui::layout::Rect {
+                x: 0,
+                y: 0,
+                width: 0,
+                height: 0,
+            },
+        )
     };
     let tab_spans = tab_bar_spans(state, tab_bar_area.width, false);
     frame.render_widget(Paragraph::new(Line::from(tab_spans)), tab_bar_area);
 
-    // SEARCH-CONTRACT：S2/S2' 画右侧查看区（预览 pane）。
+    // SEARCH-CONTRACT：S2/S2' 画预览 pane（位置由 focus 决定）。
     if normal {
         let item = lf.selected().cloned();
         let preview_title = item
@@ -1430,19 +1449,17 @@ pub(crate) fn render_live_find(
                 )))
                 .borders(ratatui::widgets::Borders::ALL)
                 .border_style(pane_border_style(focus_viewer)),
-            right,
+            preview_area,
         );
         if let Some(entry) = item {
-            // SEARCH-CONTRACT：查看区完全复用 VIEW-CONTRACT 的渲染路径。
-            // viewer_state 暂传 None（LiveFind 独立状态机，不带 ViewerState）。
-            let preview_area = right.inner(ratatui::layout::Margin::new(1, 1));
-            crate::app::preview::render_view_path(frame, state, &entry.path, preview_area, None);
+            let pv_inner = preview_area.inner(ratatui::layout::Margin::new(1, 1));
+            crate::app::preview::render_view_path(frame, state, &entry.path, pv_inner, None);
         }
     }
 
-    // 左侧列表区（S1 或 S2 都在这里）。
+    // 列表区（S1 或 S2 都在这里；焦点栏位置）。
     let [topline, inner] =
-        Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(main);
+        Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(list_area);
     frame.render_widget(ratatui::widgets::Clear, topline);
     let (title_prefix, badge_name) = match lf.mode {
         crate::search::SearchKind::Grep => ("grep 内容搜索", "GREP"),
