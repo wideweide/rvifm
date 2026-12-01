@@ -2647,14 +2647,14 @@ append_rules = [
 - `z M` 为两键序列、大小写敏感；`zz` 保留视口居中（ZKEY-4），`zt/zb` 不变。
 - 状态栏 `N/M` 三态见 M121-1/M121-2 列表；搜索输入与 `n/N` 跳转显示匹配计数，`Esc` 后恢复滚动/总行。
 - 图片：`w`/`:view` 渲染本体（ratatui-image 协议探测/halfblocks 回退）；frecency 仅元数据。
-- 预览区状态 × 按键 × 结果的完整行为矩阵见 `docs/PREVIEW-CONTRACT.md` §3–§6；本节只保留 MUST 边界，不复制键位表。
+- 预览区状态 × 按键 × 结果的完整行为矩阵见 `docs/VIEW-CONTRACT.md` §3–§6；本节只保留 MUST 边界，不复制键位表。
 
 ## M122 — 预览行为契约落盘（2026-12-01 蒸馏）
 
 **来源**：用户提供的对话分享（DeepSeek），内容是「把预览行为提取为持续有效的行为契约，而非一次性执行指令」。按 AGENTS §8 蒸馏；代码主体已在 M121 实现，本批次负责核对差异并落盘。
 
 **MUST**
-1. 新增 `docs/PREVIEW-CONTRACT.md` 与 `docs/CONTRACT-TEMPLATE.md`：用 S0–S3 状态定义 + 行为矩阵描述 `:view`/`w` 与 frecency `w` 两个入口的共享/差异；只写行为规则，不写理由/任务编号。
+1. 新增 `docs/VIEW-CONTRACT.md`（原名 PREVIEW-CONTRACT，CONTRACT-1 起改名）与 `docs/CONTRACT-TEMPLATE.md`：用 S0–S3 状态定义 + 行为矩阵描述 `:view`/`w` 与 frecency `w` 两个入口的共享/差异；只写行为规则，不写理由/任务编号。
 2. 核对并补齐契约与实现的差异：S1 再按 `w` 关闭预览；预览焦点单键 `y`（可视选择后）复制选区、`yy` 复制当前行；`/` 输入期两入口均实时高亮并显示匹配计数；S1（预览已开、焦点在列表）状态栏也显示 `-- 预览--`。
 3. 更新 `AGENTS / SPEC / GUIDE / ACCEPTANCE / NOTES / STATE / TASKS / PLAN`：行为规则只写一次（CONTRACT），其它文档引用；理由进 NOTES。
 
@@ -2714,6 +2714,20 @@ append_rules = [
 7. **冲突决策**：有有效文本选区时复制选中文本；无有效文本选区时，文件列表/命令补全保持原语义；纯文本区域无选区释放不做文件路径兜底复制，状态栏提示“无可复制内容”。
 
 **OUT_OF_SCOPE**：不做全局任意屏幕区域的通用文本选区；不改变文件列表拖选为文本复制；不引入 GUI 剪贴板 crate；不承诺所有终端/复用器的 OSC52 行为一致。
+
+## M127 — 契约改名与状态栏模式标识（CONTRACT 批次，2026-12-01 蒸馏）
+
+**来源**：用户 2026-12-01 需求确认（DeepSeek 分享链接蒸馏）：`PREVIEW-CONTRACT` 改名 `VIEW-CONTRACT`，新建 `STATUSLINE-CONTRACT`，统一状态栏模式标识。偏差裁决（用户已确认）：VIEW-CONTRACT 内容以仓库现版为准（保留 M126 §3.5 鼠标拖选矩阵），不整体替换为链接草稿版；只改名 + 调整状态栏引用。
+
+**MUST**
+1. **CONTRACT-1 改名与新建**：`docs/PREVIEW-CONTRACT.md` 重命名为 `docs/VIEW-CONTRACT.md`（保留现版内容）；新建 `docs/STATUSLINE-CONTRACT.md`（状态栏三段结构 + 模式名映射表）；全局替换 `PREVIEW-CONTRACT` 引用（AGENTS/SPEC/GUIDE/NOTES/ACCEPTANCE/STATE/代码注释），仓库无残留；COMMAND-CONTRACT 更新引用并注明"状态栏显示名见 STATUSLINE §3"；AGENTS 文档导航加 STATUSLINE-CONTRACT 条目。
+2. **CONTRACT-2 只读审计**：对照契约逐项检查状态栏实现：①焦点图标 ◀/▶；②模式名英文大写且与映射表一致；③`-- 预览--`/`-- Normal --` 等旧文案残留；④背景色统一 token；⑤焦点切换时模式名更新。报告写 `docs/REVIEW.md`「状态栏审计」章节（| 契约要求 | 当前实现 | 状态 | 代码位置 |），不改代码。完成后暂停，输出审计摘要待用户确认。
+3. **CONTRACT-3 按审计实现**：`<焦点图标> <模式名>` badge（主题背景 token）；替换全部旧文案为映射表模式名（`NORMAL`/`VISUAL`/`FRECENCY SEARCH`/`FRECENCY NORMAL`/`VIEW`/`FRECENCY VIEW`/`COMMAND` 系列）；焦点切换联动；移除旧文案分支。可按"旧文案→焦点图标→背景色"分三次提交，同一轮内完成。
+4. **职责边界**：模式名映射唯一事实来源是 STATUSLINE-CONTRACT §3；功能契约只定义状态、不写状态栏文案；三份契约职责不重叠。
+5. **焦点图标**：`◀`/`▶` 纯文本，不依赖 Nerd Font；Nerd Font 图标仅作可选增强。
+6. **停止规则**：任一任务编译/测试迭代超过 5 轮，NOTES 记卡点、STATE 标 blocked。
+
+**OUT_OF_SCOPE**：不改变状态栏右段（文件信息 + 权限 + N/M）布局；不引入 Nerd Font 硬依赖；不改 VIEW/COMMAND 契约的行为矩阵（仅引用调整）。
 
 ## 6. 待定事项
 

@@ -4,7 +4,7 @@
 
 - **更新时间**：2026-12-01
 - **当前阶段**：**M0–M126（进行中；M0–M125 全部完成；FIX/REL-4 + FIX-7/8/9 + REL-7 全部实现关闭）；v1.6.0 GitHub Release + crates.io 1.6.0 已发布**（2026-11-28；人工项 deferred）。
-- **当前任务**：M126 全部完成（2026-12-01）：选区复制（2/2b）、mouse_capture + 剪贴板回退（3）、契约/文档/回归测试同步（4）；真实终端鼠标/剪贴板人工项见下。
+- **当前任务**：CONTRACT-1/2 已完成（2026-12-01）：VIEW-CONTRACT 改名 + STATUSLINE-CONTRACT 新建 + 全局引用替换；状态栏审计报告已写 REVIEW.md（5 项：焦点图标缺失、模式名不齐、旧文案 3 处、背景色硬编码、联动部分满足）。**按 goal 暂停**：CONTRACT-3 待用户确认审计摘要后执行。
 - **阶段状态**：M0–M38-3 + AUDIT + MISC 全部完成（764 单测 + 14 集成，checkpoint 2bff891）；M11-6 清单第 1 项 foot 已过；**0.9.0/0.10.0 经用户决策跳过不再发布**（版本序列 0.8.0 → 0.11.0 → 0.11.1）
 - **基线**：不固化 commit hash，以执行时的 `HEAD` 为准；提交文档后 HEAD 变化属正常，无需回改本文档
 
@@ -20,8 +20,8 @@
 
 ## 下一步
 
-1. M126 阶段验收已过（本地门禁全绿：fmt/clippy/build/test/767+14/smoke）；真实终端人工项 deferred：OSC52 在真实终端的送达、`mouse_capture=false` 后终端原生选择。
-2. 后续任务以 `docs/TASKS.md` 第一个未勾任务为准；若无未勾任务，按 AGENTS §3 自动发布规则处理（版本 bump + tag + GitHub Release，crates.io 由人工发起）。
+1. CONTRACT-3：按审计报告实现 `<焦点图标> <模式名>` badge、替换 3 处旧文案、背景色统一主题 token（待用户确认审计摘要）。
+2. M126 真实终端人工补验：OSC52 送达、`mouse_capture=false` 后终端原生选择。
 3. M126-4 同步文档与回归测试。
 
 
@@ -33,7 +33,7 @@
 
 - M123（2026-12-01，命令模式行为契约与对齐；3/3 完成，未发版）：新增 `docs/COMMAND-CONTRACT.md`；Esc 两级退出（不依赖输入）、Ctrl-C 直接取消、S2 背景只显示 filter、S3 Visual 的 j/k/t/d/yy/v/Esc、J/K 连续多选、状态栏提示三态；内部变量展开与 `%"x` 引号变体；AGENTS/SPEC/GUIDE/ACCEPTANCE/NOTES 引用契约。750 单测 + 14 集成通过（757 个 `#[test]` 声明）；fmt、clippy -D warnings、build、`--version`、harness 13 条全绿；**不触发版本 bump/tag/GitHub Release**。
 
-- M122（2026-12-01，预览行为契约落盘；2/2 完成，未发版）：新增 `docs/PREVIEW-CONTRACT.md`（S0–S3 状态 × 按键矩阵）与 `docs/CONTRACT-TEMPLATE.md`；核对并补齐四处实现差异（S1 再按 `w` 关闭、可视选择后单键 `y` 复制选区、`:view` 搜索实时高亮/计数、S1 状态栏 `-- 预览--`）；AGENTS/SPEC/GUIDE/ACCEPTANCE/NOTES/STATE/TASKS/PLAN 均改为引用契约而非复制矩阵。748 单测 + 14 集成通过（755 个 `#[test]` 声明）；fmt、clippy -D warnings、build、`--version`、harness 13 条全绿；**不触发版本 bump/tag/GitHub Release**。
+- M122（2026-12-01，预览行为契约落盘；2/2 完成，未发版）：新增 `docs/PREVIEW-CONTRACT.md`（S0–S3 状态 × 按键矩阵；CONTRACT-1 起改名 `docs/VIEW-CONTRACT.md`）与 `docs/CONTRACT-TEMPLATE.md`；核对并补齐四处实现差异（S1 再按 `w` 关闭、可视选择后单键 `y` 复制选区、`:view` 搜索实时高亮/计数、S1 状态栏 `-- 预览--`）；AGENTS/SPEC/GUIDE/ACCEPTANCE/NOTES/STATE/TASKS/PLAN 均改为引用契约而非复制矩阵。748 单测 + 14 集成通过（755 个 `#[test]` 声明）；fmt、clippy -D warnings、build、`--version`、harness 13 条全绿；**不触发版本 bump/tag/GitHub Release**。
 
 - M121（2026-12-01，预览区行为统一；3/3 完成，未发版）：抽出共享 `preview_nav` 组件；`:view`/`w` 与 frecency `w` 统一预览焦点键位（j/k/gg/G/5j/n/N/搜索/yy/v/V/z M）、状态栏 `-- 预览--` 与 N/M 三态、关闭后焦点回列表；`:view` 图片渲染本体、frecency 图片仅元数据；切文件不残留状态；GUIDE/SPEC/NOTES/ACCEPTANCE 同步。748 单测 + 14 集成通过（755 个 `#[test]` 声明）；fmt、clippy -D warnings、build、`--version`、harness 13 条全绿；**不触发版本 bump/tag/GitHub Release**。
 

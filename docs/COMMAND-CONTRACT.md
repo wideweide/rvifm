@@ -21,6 +21,8 @@
 - **S2** Normal：补全列表内导航；不显示输入框/光标，高亮背景只显示 filter 内容。
 - **S3** Visual：S2 按 `v` 进入；`j/k` 扩展/收缩选区，`t` 标记。
 
+状态栏左段显示名（`COMMAND` / `COMMAND NORMAL` / `COMMAND VISUAL`）见 `STATUSLINE-CONTRACT.md` §3；本文不写状态栏文案。
+
 ## 3. 行为矩阵
 
 ### 3.1 状态转换
@@ -120,4 +122,4 @@
 ## 9. 与其它文档的关系
 
 SPEC 写 MUST；NOTES 写理由；GUIDE 写用户用法；ACCEPTANCE 引用 §3 验证；
-AGENTS 规定修改命令模式代码前先读本文并同步矩阵。预览区隔离原则见 `PREVIEW-CONTRACT.md` §6。
+AGENTS 规定修改命令模式代码前先读本文并同步矩阵。预览区隔离原则见 `VIEW-CONTRACT.md` §6；状态栏左段模式名（`COMMAND` 系列）见 `STATUSLINE-CONTRACT.md` §3。

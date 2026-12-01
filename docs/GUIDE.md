@@ -450,7 +450,7 @@ engine。从其它窗口切回 rvifm（终端 FocusGained）或在 Normal 模式
 
 按 `w` 打开对侧预览，焦点留在列表；`Tab` 切进预览区后，按键按 Vim Normal 方式操作文本（`z M` 最大化、`yy`/`v`/`V` 复制文本、`/` 即时搜索），`w`/`Esc` 关闭预览并回到列表。`:view`/`w` 渲染图片本体，frecency 图片只显示元数据。
 
-完整状态 × 按键 × 结果矩阵与状态栏 `N/M` 三态见 [PREVIEW-CONTRACT.md](PREVIEW-CONTRACT.md)；行为理由见 `NOTES.md`。
+完整状态 × 按键 × 结果矩阵与状态栏 `N/M` 三态见 [VIEW-CONTRACT.md](VIEW-CONTRACT.md)；行为理由见 `NOTES.md`。
 
 ## 命令模式（M123）
 

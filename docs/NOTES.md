@@ -2067,7 +2067,7 @@ rvifm record  → 静默记录访问
 
 ### 2026-12-01 — 行为契约分层
 
-- 采用按功能域拆分的持续行为契约（`docs/PREVIEW-CONTRACT.md`，模板 `docs/CONTRACT-TEMPLATE.md`）：Goal 是一次性执行指令，契约是长期行为规则。行为规则只在契约写一次；SPEC 写 MUST 边界、NOTES 写理由、GUIDE 写用法、ACCEPTANCE 写验证、AGENTS 规定代码变更须同步矩阵。
+- 采用按功能域拆分的持续行为契约（`docs/VIEW-CONTRACT.md`，原名 PREVIEW-CONTRACT，CONTRACT-1 起改名；模板 `docs/CONTRACT-TEMPLATE.md`）：Goal 是一次性执行指令，契约是长期行为规则。行为规则只在契约写一次；SPEC 写 MUST 边界、NOTES 写理由、GUIDE 写用法、ACCEPTANCE 写验证、AGENTS 规定代码变更须同步矩阵。
 - 核对 M121 实现与契约后补齐四处差异：S1 再按 `w` 关闭预览；预览焦点可视选择后单键 `y` 复制选区（`yy` 仍复制当前行）；`:view` 搜索输入期同样实时高亮/计数；S1 状态栏也显示 `-- 预览--`。
 
 ### 2026-12-01 — 命令模式契约决策

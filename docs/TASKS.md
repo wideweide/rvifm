@@ -1278,7 +1278,7 @@
 ## M122 — 预览行为契约落盘（2026-12-01，见 SPEC M122 节）
 
 - [x] M122-1 核对并补齐契约与实现差异（w 切换/y 与 yy/实时搜索/预览状态提示）（见 SPEC M122-2）
-- [x] M122-2 新增 PREVIEW-CONTRACT/CONTRACT-TEMPLATE 并更新 harness 文档引用（见 SPEC M122-1/3）
+- [x] M122-2 新增 VIEW-CONTRACT（原名 PREVIEW-CONTRACT）/CONTRACT-TEMPLATE 并更新 harness 文档引用（见 SPEC M122-1/3）
 
 ## M123 — 命令模式行为契约（2026-12-01，见 SPEC M123 节）
 
@@ -1303,3 +1303,9 @@
 - [x] M126-2 纯文本区域选区高亮与复制接入（见 SPEC M126-1/2/3/7）
 - [x] M126-3 mouse_capture 配置与剪贴板回退（见 SPEC M126-5/6）
 - [x] M126-4 文档同步与回归测试（见 SPEC M126 节）
+
+## CONTRACT — 契约改名与状态栏模式标识（2026-12-01，见 SPEC CONTRACT 节）
+
+- [x] CONTRACT-1 PREVIEW-CONTRACT 改名 VIEW-CONTRACT、新建 STATUSLINE-CONTRACT、全局替换引用（见 SPEC CONTRACT-1）
+- [x] CONTRACT-2 状态栏模式标识只读审计，报告写 REVIEW.md（见 SPEC CONTRACT-2；完成后暂停待确认）
+- [ ] CONTRACT-3 按审计实现焦点图标+模式名 badge、废弃旧文案（见 SPEC CONTRACT-3）

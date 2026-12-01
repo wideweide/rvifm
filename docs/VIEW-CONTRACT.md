@@ -1,7 +1,8 @@
-# PREVIEW-CONTRACT
+# VIEW-CONTRACT
 
-> 本文定义 rvifm 预览区的交互契约，适用于 `:view` / `w` 与 frecency 预览。
-> 只描述行为规则；设计理由见 `NOTES.md`，需求分级见 `SPEC.md`，用户教程见 `GUIDE.md`，验证见 `ACCEPTANCE.md`。
+> 本文定义 rvifm 浏览/查看模式（预览区）的交互契约，适用于 `:view` / `w` 与 frecency 预览。
+> 只描述行为规则；设计理由见 `NOTES.md`，需求分级见 `SPEC.md`，用户教程见 `GUIDE.md`，
+> 验证见 `ACCEPTANCE.md`，状态栏左段模式名见 `STATUSLINE-CONTRACT.md`。
 
 ## 1. 适用入口
 
@@ -87,6 +88,8 @@
 
 ## 5. 状态栏 `N/M`
 
+`N/M` 三态语义如下；状态栏左段模式名（`VIEW` / `FRECENCY VIEW`）与布局见 `STATUSLINE-CONTRACT.md`。
+
 | 上下文 | 状态 | 含义 |
 | --- | --- | --- |
 | 列表（rvifm） | 任意 | 当前文件索引 / 目录条目总数 |
@@ -105,4 +108,5 @@
 - `NOTES.md`：`z M`、图片策略、上下文隔离的设计理由。
 - `GUIDE.md`：用户向简述并链接本文，不复制矩阵。
 - `ACCEPTANCE.md`：验收引用本文 §3。
-- `AGENTS.md`：修改预览代码前先读本文；行为变更须同步矩阵。
+- `STATUSLINE-CONTRACT.md`：状态栏左段模式名（`VIEW` / `FRECENCY VIEW`）与布局；本文 §5 的 `N/M` 语义被其引用。
+- `AGENTS.md`：修改查看模式代码前先读本文；行为变更须同步矩阵。

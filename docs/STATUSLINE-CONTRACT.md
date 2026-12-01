@@ -1,0 +1,65 @@
+# STATUSLINE-CONTRACT
+
+> 本文定义 rvifm 状态栏的渲染契约：左段模式标识、中段弹性空白、右段文件信息。
+> 各功能的状态语义和按键行为见对应功能契约（VIEW / COMMAND 等）；
+> 本文只定义"状态如何显示在状态栏"。
+> 只写行为规则；设计理由见 `NOTES.md`，需求分级见 `SPEC.md`，用户教程见 `GUIDE.md`，验证见 `ACCEPTANCE.md`。
+
+## 1. 整体结构
+
+状态栏从左到右分三段：
+
+    [左段: 模式标识] [中段: 弹性空白] [右段: 文件信息组]
+
+- **左段**：焦点图标 + 模式名，整体覆盖主题背景色（badge）。
+- **中段**：弹性空白，随终端宽度伸缩。
+- **右段**：文件信息组，整体右对齐。
+
+## 2. 左段：模式标识
+
+格式：`<焦点图标> <模式名>`
+
+- **焦点图标**：`◀` 表示焦点在左栏，`▶` 表示焦点在右栏。
+  Nerd Font 图标可作为可选增强，但必须有 `◀`/`▶` 降级，不得 panic。
+- **模式名**：英文大写，与 §3 映射表一致。
+- **背景色**：使用主题统一背景 token，与目录列表 Normal 一致；badge（图标 + 模式名）整体覆盖背景色。
+- **废弃旧文案**：`-- 预览--` / `-- Normal --` / `-- 命令 --` 等带横线的旧文案全部废弃，统一为 §3 映射表中的英文大写格式。
+
+## 3. 模式名映射表（唯一事实来源）
+
+| 来源契约 | 状态 | 模式名 |
+|---|---|---|
+| 目录列表 | Normal | `NORMAL` |
+| 目录列表 | Visual | `VISUAL` |
+| frecency | Search 输入中 | `FRECENCY SEARCH` |
+| frecency | Normal 导航 | `FRECENCY NORMAL` |
+| VIEW-CONTRACT | S2/S3，焦点在 `:view` 查看区 | `VIEW` |
+| VIEW-CONTRACT | S2/S3，焦点在 frecency 查看区 | `FRECENCY VIEW` |
+| COMMAND-CONTRACT | S1 Search | `COMMAND` |
+| COMMAND-CONTRACT | S2 Normal | `COMMAND NORMAL` |
+| COMMAND-CONTRACT | S3 Visual | `COMMAND VISUAL` |
+| （未来）tutor | 向导模式 | `TUTOR` |
+| （未来）归档创建 | 进行中 | `ARCHIVE` |
+
+**规则**：模式名的唯一事实来源是本表。新增模式时，在功能契约定义状态，在本表加一行映射；**不在功能契约里写状态栏文案**。
+
+## 4. 右段：文件信息组
+
+布局：`[文件名 · 大小 · 日期] [rwxr-xr-x owner] [N/M]`（现有右段布局保持不变）
+
+- 整体右对齐；内部字段固定分隔，不参与弹性拉伸。
+- 显示当前焦点栏当前条目；焦点切换时更新。
+- `N/M` 三态语义见 VIEW-CONTRACT §5（列表/查看/搜索三态）。
+
+## 5. 中段：弹性空白
+
+吸收左段和右段之外的剩余宽度。
+
+## 6. 与其它文档的关系
+
+- **VIEW-CONTRACT.md**：查看模式状态语义（S0–S3）与 `N/M` 三态；本文 §3 引用其状态名映射为 `VIEW` / `FRECENCY VIEW`。
+- **COMMAND-CONTRACT.md**：命令模式状态语义（S1/S2/S3）；本文 §3 把其映射为 `COMMAND` 系列。
+- **SPEC.md**：状态栏的 MUST 边界引用本文。
+- **GUIDE.md**：用户说明链接本文，不复制映射表。
+- **NOTES.md**：`VIEW` 代替 `-- 预览--`、`◀`/`▶` 不依赖 Nerd Font 的决策。
+- **AGENTS.md**：修改状态栏渲染代码前先读本文并同步映射表。

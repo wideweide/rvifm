@@ -1660,7 +1660,7 @@
 - [x] M120-11 `:archive left|right|绝对路径` 生效。
 - [x] M120-12 补全删除与文件删除互不误触发。
 
-## 125. M121 — 预览区行为统一（见 SPEC M121 节；行为矩阵见 PREVIEW-CONTRACT.md §3）
+## 125. M121 — 预览区行为统一（见 SPEC M121 节；行为矩阵见 VIEW-CONTRACT.md §3）
 
 - [x] M121-1 `:view`/`w` 预览状态栏 `-- 预览--`；预览焦点 j/k/gg/G/5j/n/N/yy/v/V/搜索/z M；w/Esc 焦点回列表；所有类型渲染内容；内容跟随光标。
 - [x] M121-2 frecency `w` 同类语义；列表 N/M 为匹配索引/总数；图片仅元数据；w/Esc 焦点回 frecency 列表。
@@ -1671,7 +1671,7 @@
 ## 126. M122 — 预览行为契约落盘（见 SPEC M122 节）
 
 - [x] M122-1 契约矩阵中的行为与实现一致：S1 `w` 关闭、单键 `y` 选区复制、`/` 两入口实时高亮、S1 状态栏 `-- 预览--`。
-- [x] M122-2 PREVIEW-CONTRACT/TEMPLATE 落盘；AGENTS/SPEC/GUIDE/ACCEPTANCE/NOTES 引用一致。
+- [x] M122-2 VIEW-CONTRACT（原名 PREVIEW-CONTRACT）/TEMPLATE 落盘；AGENTS/SPEC/GUIDE/ACCEPTANCE/NOTES 引用一致。
 
 ## 127. M123 — 命令模式行为契约（见 SPEC M123 节；矩阵见 COMMAND-CONTRACT.md §3）
 
@@ -1698,3 +1698,10 @@
 - [x] M126-A4 单击不误触发选区；拖选后鼠标点击/滚轮/右键行为正常。
 - [x] M126-A5 `mouse_capture=false` 不启用鼠标捕获，终端原生选择可用，rvifm 鼠标事件不拦截。
 - [x] M126-A6 OSC52 失败回退平台命令；全部失败有可读提示。
+
+## 127. CONTRACT — 契约改名与状态栏模式标识（见 SPEC CONTRACT 节）
+
+- [x] CONTRACT-A1 仓库无 PREVIEW-CONTRACT 失效引用；三份契约互相指向正确；模式名映射只在 STATUSLINE-CONTRACT §3 一处。
+- [x] CONTRACT-A2 审计报告覆盖契约 5 项要求，旧文案残留位置全部列出（REVIEW.md「状态栏审计」）。
+- [ ] CONTRACT-A3 焦点在左/右列表显示 ◀/▶ NORMAL；查看区显示 VIEW / FRECENCY VIEW；frecency 搜索中显示 FRECENCY SEARCH；命令模式显示 COMMAND 系列。
+- [ ] CONTRACT-A4 全局无 `-- 预览--` / `-- Normal --` / `-- Visual --` 旧文案；badge 背景色走统一主题 token，Light 主题一致。
