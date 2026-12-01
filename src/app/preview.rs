@@ -753,17 +753,21 @@ pub(crate) fn render_right_pane(
                 let name_width = crate::app::render::list_name_width(&display_name, item.is_dir);
                 let pad = name_budget.saturating_sub(name_width);
                 spans.push(Span::from(" ".repeat(pad)));
-                // M25-5：git 状态字符列（占位空格保持列对齐）。
-                match git_map.and_then(|m| m.entries.get(&item.name)) {
-                    Some(st) if item.is_dir => spans.push(crate::app::render::git_dir_status_span(
-                        *st,
-                        git_map
-                            .and_then(|m| m.child_counts.get(&item.name))
-                            .copied()
-                            .unwrap_or(1),
-                    )),
-                    Some(st) => spans.push(git_status_span(*st)),
-                    None => spans.push(Span::from(" ".repeat(GIT_STATUS_WIDTH))),
+                // M125：仅在 git 列启用时渲染占位（右栏同口径）。
+                if git_col {
+                    match git_map.and_then(|m| m.entries.get(&item.name)) {
+                        Some(st) if item.is_dir => {
+                            spans.push(crate::app::render::git_dir_status_span(
+                                *st,
+                                git_map
+                                    .and_then(|m| m.child_counts.get(&item.name))
+                                    .copied()
+                                    .unwrap_or(1),
+                            ))
+                        }
+                        Some(st) => spans.push(git_status_span(*st)),
+                        None => spans.push(Span::from(" ".repeat(GIT_STATUS_WIDTH))),
+                    }
                 }
                 let size = if item.is_dir {
                     "<DIR>".to_owned()

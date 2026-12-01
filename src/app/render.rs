@@ -2139,24 +2139,28 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                     let name_width = list_name_width(&display_name, item.is_dir);
                     let pad = name_budget.saturating_sub(name_width);
                     spans.push(Span::from(" ".repeat(pad)));
-                    // M25-5：git 状态字符列（占位空格保持列对齐）。
-                    match git_map.and_then(|m| m.entries.get(&item.name)) {
-                        Some(st) if item.is_dir => spans.push(git_dir_status_span(
-                            *st,
-                            git_map
-                                .and_then(|m| m.child_counts.get(&item.name))
-                                .copied()
-                                .unwrap_or(1),
-                        )),
-                        Some(st) => spans.push(git_status_span(*st)),
-                        None => spans.push(Span::from(" ".repeat(GIT_STATUS_WIDTH))),
+                    // M125：仅在 git 列启用时渲染状态字符/占位；窄栏禁用时
+                    // 不写入 3 列占位，避免左栏日期被挤出。
+                    if git_col {
+                        match git_map.and_then(|m| m.entries.get(&item.name)) {
+                            Some(st) if item.is_dir => spans.push(git_dir_status_span(
+                                *st,
+                                git_map
+                                    .and_then(|m| m.child_counts.get(&item.name))
+                                    .copied()
+                                    .unwrap_or(1),
+                            )),
+                            Some(st) => spans.push(git_status_span(*st)),
+                            None => spans.push(Span::from(" ".repeat(GIT_STATUS_WIDTH))),
+                        }
                     }
                     let size = if item.is_dir {
                         "<DIR>".to_owned()
                     } else {
                         crate::tab::format_size(item.size)
                     };
-                    let attr = format!("{:>6}  {}", size, crate::tab::format_mtime_min(item.mtime));
+                    // M125：与名称预算同源——共享属性文本（右对齐 size + 日期）。
+                    let attr = list_attr_text(&size, item.mtime, date_format.unwrap());
                     spans.push(Span::styled(attr, Style::new().add_modifier(Modifier::DIM)));
                 }
                 // M9-2：图标颜色经 opaline 样式染色（命名样式缺失时回落默认）。

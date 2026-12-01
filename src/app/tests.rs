@@ -18046,3 +18046,35 @@ fn m124_status_bar_right_group_uses_focused_entry() {
     );
     assert!(right.contains("1/1"), "N/M 在最右段: {right}");
 }
+
+#[test]
+fn m125_both_panes_show_full_date_with_long_name() {
+    let name = "ungoogled-chromium-146.0.7680.177-1-x86_64_linux";
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join(name), "x").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let stamp = crate::tab::format_mtime(1_700_000_000);
+    for item in state.active_tab_mut().entries.iter_mut() {
+        item.mtime = 1_700_000_000;
+    }
+    state.active_tab_mut().right.location =
+        crate::tab::Location::Physical(tmp.path().to_path_buf());
+    let mut right = crate::tab::Pane::from_physical(tmp.path(), Config::default()).unwrap();
+    for item in right.entries.iter_mut() {
+        item.mtime = 1_700_000_000;
+    }
+    state.active_tab_mut().right.entries = right.entries;
+
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 24)).unwrap();
+    terminal
+        .draw(|f| render(f, &state, &InputMode::Normal, None))
+        .unwrap();
+    let buf = terminal.backend().buffer().clone();
+    let row: Vec<char> = (0..80u16)
+        .map(|x| buf[(x, 3)].symbol().chars().next().unwrap_or(' '))
+        .collect();
+    let left: String = row[..39].iter().collect();
+    let right: String = row[40..].iter().collect();
+    assert!(left.contains(&stamp), "左栏日期应完整: {left}");
+    assert!(right.contains(&stamp), "右栏日期应完整: {right}");
+}
