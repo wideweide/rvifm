@@ -415,10 +415,67 @@ pub(crate) fn pane_border_style(focused: bool) -> Style {
 
 /// M21-E1/M24-1：属性列布局——大小列 10 列右对齐 + 分隔 2 列 + 时间列
 /// 16 列（`yyyy-mm-dd HH:mm`，分钟精度）。
-pub(crate) const ATTRS_WIDTH: usize = 6 + 2 + 16;
-/// 属性列显示所需的最小 pane 内区宽度（窄终端隐藏属性列，文件名优先）。
-pub(crate) const MIN_ATTRS_INNER_WIDTH: usize = 55;
+/// M124：日期列格式随列宽降级——完整 `yyyy-mm-dd HH:mm:ss`（19 列）或
+/// 短格式 `MM-DD HH:mm`（11 列）；更窄则隐藏属性列。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ListDateFormat {
+    Full,
+    Short,
+}
 
+impl ListDateFormat {
+    pub(crate) fn width(self) -> usize {
+        match self {
+            ListDateFormat::Full => 19,
+            ListDateFormat::Short => 11,
+        }
+    }
+
+    pub(crate) fn text(self, secs: u64) -> String {
+        match self {
+            ListDateFormat::Full => crate::tab::format_mtime(secs),
+            ListDateFormat::Short => crate::tab::format_mtime_short(secs),
+        }
+    }
+}
+
+/// M124：按 pane 内区宽度选日期格式（阈值经左右双栏 80/60 列验收推导）。
+pub(crate) fn list_date_format(inner_width: usize) -> Option<ListDateFormat> {
+    if inner_width >= 34 {
+        Some(ListDateFormat::Full)
+    } else if inner_width >= 26 {
+        Some(ListDateFormat::Short)
+    } else {
+        None
+    }
+}
+
+/// M124：属性列固定最小宽度（size 6 + 两空格 + 日期）。
+pub(crate) fn list_attr_width(date: ListDateFormat) -> usize {
+    5 + 1 + date.width()
+}
+
+/// M124：名称列预算——为属性/git/间隙预留，保证日期列不被挤出。
+pub(crate) fn list_name_budget(inner_width: usize, git_col: bool, date: ListDateFormat) -> usize {
+    inner_width.saturating_sub(
+        LIST_LEADING_BLANK.len()
+            + 2
+            + list_attr_width(date)
+            + 2
+            + if git_col { GIT_STATUS_WIDTH } else { 0 }
+            + 1,
+    )
+}
+
+/// M124：大小列右对齐、日期列右对齐（统一左右两栏）。
+pub(crate) fn list_attr_text(size: &str, mtime: u64, date: ListDateFormat) -> String {
+    format!("{:>5} {}", size, date.text(mtime))
+}
+
+/// M124：按终端显示宽度计算名称占位（CJK 全角计 2）。
+pub(crate) fn list_name_width(name: &str, is_dir: bool) -> usize {
+    unicode_width::UnicodeWidthStr::width(name) + (is_dir as usize)
+}
 /// M25-5：git 状态列宽（状态字符 + 2 空格间隔）。
 pub(crate) const GIT_STATUS_WIDTH: usize = 3;
 
@@ -1986,12 +2043,11 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         // M21-E1：属性列自适应——配置开关 + 窄终端隐藏（文件名优先）。
         // M99-2：窄屏不挤占水平空间；detail 模式用第二行显示元数据。
         let narrow_detail = narrow && state.config.ui.narrow_list_mode == "detail";
-        let show_attrs = state.config.ui.attrs_column
-            && !narrow
-            && left_inner.width as usize >= MIN_ATTRS_INNER_WIDTH
-            && tab.tree.is_none(); // 树视图相对路径较长，不挤属性列
+        let date_format = list_date_format(left_inner.width as usize);
+        let show_attrs =
+            state.config.ui.attrs_column && date_format.is_some() && tab.tree.is_none();
         // M25-5：git 状态列（属性区内；开关 + 就绪数据，否则占位对齐）。
-        let git_col = show_attrs && state.config.ui.git_column;
+        let git_col = show_attrs && state.config.ui.git_column && left_inner.width >= 42;
         let git_map = if git_col {
             match &tab.location {
                 Location::Physical(p) => state.git_cache.get(p).and_then(|o| o.as_ref()),
@@ -2003,14 +2059,7 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         // M120-10：名称预算再留 1 列间隙——长文件名被 clip_name 截到预算时，
         // 旧实现 `pad.max(1)` 会多出 1 列把日期列右推，表现为日期不对齐。
         let name_budget = if show_attrs {
-            (left_inner.width as usize).saturating_sub(
-                LIST_LEADING_BLANK.len()
-                    + 2
-                    + ATTRS_WIDTH
-                    + 2
-                    + if git_col { GIT_STATUS_WIDTH } else { 0 }
-                    + 1,
-            )
+            list_name_budget(left_inner.width as usize, git_col, date_format.unwrap())
         } else {
             (left_inner.width as usize).saturating_sub(5 + LIST_LEADING_BLANK.len())
         };
@@ -2087,9 +2136,8 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                 if show_attrs {
                     // M118-13：按终端显示宽度（CJK 占 2 列）填充，不能用字符数，
                     // 否则混合宽度文件名会让属性/日期列右移错位。
-                    let name_width = unicode_width::UnicodeWidthStr::width(display_name.as_str())
-                        + (item.is_dir as usize);
-                    let pad = name_budget.saturating_sub(name_width).max(1);
+                    let name_width = list_name_width(&display_name, item.is_dir);
+                    let pad = name_budget.saturating_sub(name_width);
                     spans.push(Span::from(" ".repeat(pad)));
                     // M25-5：git 状态字符列（占位空格保持列对齐）。
                     match git_map.and_then(|m| m.entries.get(&item.name)) {
@@ -3131,29 +3179,8 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
             ))
         }
         InputMode::Normal => {
-            // M21-F1：状态栏不再显示路径（路径移到 pane 顶部），底部显示
-            // 选中项详情——名称 [类型] 大小 权限 时间。
-            let selected = match tab.entries.get(tab.cursor) {
-                Some(item) => {
-                    let class = item.filetype_class();
-                    let size = if item.is_dir {
-                        String::new()
-                    } else {
-                        format!(" {}", crate::tab::format_size(item.size))
-                    };
-                    // M120-5：[文件名 · 大小 · 日期]，权限/所有者与计数右对齐。
-                    format!(
-                        " {} [{}] · {} · {}",
-                        item.name,
-                        class.label(),
-                        if size.is_empty() { "-" } else { size.trim() },
-                        crate::tab::format_mtime(item.mtime)
-                    )
-                }
-                None => String::new(),
-            };
-            // M121：预览获焦时状态栏左侧显示 `-- 预览--`，替换其它模式提示。
-            // M122：S1（预览已开、焦点在列表）同样显示预览状态提示。
+            // M124/STATUS-FIX-1：三段布局——左=模式/提示，中=弹性空白，
+            // 右=文件信息组（文件名·大小·日期 → rwxr owner → N/M）。
             let preview_focus = tab.preview_focus
                 || tab.view_mode
                 || tab
@@ -3174,42 +3201,21 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
             if let Some(text) = &state.statusline_text {
                 spans.push(Span::from(format!("{text} | ")));
             }
-            spans.push(Span::styled(
-                selected,
-                Style::new().add_modifier(Modifier::BOLD),
-            ));
             if let Some(r) = &tab.results {
-                // M17 SRCH：结果视图指示（类别 + 查询 + 条数 + 截断）。
                 let kind = match r.kind {
                     crate::search::SearchKind::Find => "find",
                     crate::search::SearchKind::Grep => "grep",
                     crate::search::SearchKind::Compare => "compare",
                     crate::search::SearchKind::RenamePreview => "rename-preview",
                 };
-                // M24-8：compare 无查询词，状态栏只显示条数。
-                // M28-2：rename 预览——追加剧键提示（y 应用整批 / Esc 取消）。
-                if r.kind == crate::search::SearchKind::RenamePreview {
-                    spans.push(Span::from("  [y=应用整批 / Esc=取消]"));
-                }
-                spans.push(if r.query.is_empty() {
-                    Span::from(format!(
-                        "  [{}: {} 项{}]",
-                        kind,
-                        r.items.len(),
-                        if r.truncated { " 已截断" } else { "" }
-                    ))
-                } else {
-                    Span::from(format!(
-                        "  [{}: {} — {} 项{}]",
-                        kind,
-                        r.query,
-                        r.items.len(),
-                        if r.truncated { " 已截断" } else { "" }
-                    ))
-                });
+                spans.push(Span::from(format!(
+                    "  [{}: {} 项{}]",
+                    kind,
+                    r.items.len(),
+                    if r.truncated { " 已截断" } else { "" }
+                )));
             }
             if let Some(specs) = &tab.sort {
-                // M18-1/M18-2：排序指示（多字段 join）。
                 let text = specs
                     .iter()
                     .map(|s| {
@@ -3229,27 +3235,15 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                     .join(",");
                 spans.push(Span::from(format!("  [sort: {text}]")));
             }
-            if let Some(s) = &tab.search {
-                if s.query.is_empty() {
-                    spans.push(Span::from(format!("  /{}", s.query)));
-                } else {
-                    // FIX-1：已提交搜索的匹配计数（n/N 移动后随光标同步）。
-                    let (cur, total) = tab.search_status(&s.query);
-                    let mut text = format!("  /{}  [{cur}/{total}]", s.query);
-                    if total == 0 {
-                        text.push_str("  无匹配");
-                    }
-                    spans.push(Span::from(text));
-                }
+            if let Some(sq) = &tab.search {
+                let (cur, total) = tab.search_status(&sq.query);
+                spans.push(Span::from(format!("  /{}  [{cur}/{total}]", sq.query)));
             }
-            // M47-2：过滤状态移到对应 pane 的顶部路径行，状态栏不再显示。
             if let Some((lo, hi)) = tab.focused_visual_range() {
-                // M3-1：可视选择指示（含行数，闭区间）；M47-8 取焦点栏。
                 spans.push(Span::from(format!("  VISUAL ({} selected)", hi - lo + 1)));
             }
             let tagged = tab.tagged_count_focused();
             if tagged > 0 {
-                // M3-2：tag 计数指示。
                 spans.push(Span::from(format!("  {tagged} tagged")));
             }
             if let Some(m) = msg {
@@ -3258,10 +3252,16 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                     Style::new().add_modifier(Modifier::BOLD),
                 ));
             }
-            // M118-11：右对齐两段——次右为焦点条目权限（rwx 形式）/所有者，
-            // 最右为滚动计数 `当前位置/总数`；git 分支不再进状态栏。
-            let (perm, owner) = if tab.on_parent_row {
-                (String::new(), String::new())
+            // 右段：当前焦点栏条目信息。
+            let status_w = status_area.width as usize;
+            let date_fmt = if status_w >= 110 {
+                ListDateFormat::Full
+            } else {
+                ListDateFormat::Short
+            };
+            let name_budget = status_w.saturating_sub(52).max(12);
+            let (perm, owner, name_part) = if tab.on_parent_row {
+                (String::new(), String::new(), String::new())
             } else {
                 match tab.focused_entries().get(tab.focused_cursor()) {
                     Some(item) => {
@@ -3281,22 +3281,19 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                                 }
                             }
                         };
-                        (crate::tab::rwx_string(&item.perm), owner)
+                        let size = if item.is_dir {
+                            "-".to_owned()
+                        } else {
+                            crate::tab::format_size(item.size)
+                        };
+                        let shown = clip_name(&item.name, name_budget);
+                        let name_part =
+                            format!("{} · {} · {}", shown, size, date_fmt.text(item.mtime));
+                        (crate::tab::rwx_string(&item.perm), owner, name_part)
                     }
-                    None => (String::new(), String::new()),
+                    None => (String::new(), String::new(), String::new()),
                 }
             };
-            let info = if perm.is_empty() && owner.is_empty() {
-                String::new()
-            } else if owner.is_empty() {
-                perm
-            } else if perm.is_empty() {
-                owner
-            } else {
-                format!("{perm} {owner}")
-            };
-            // M121：N/M 三态——预览=滚动/总行（搜索=匹配/总匹配）；
-            // 列表=文件索引/总数（frecency=匹配索引/过滤后总数）。
             let (pos, total) = if let Some((cur, tot, _)) = state.preview_status_counts() {
                 (cur, tot)
             } else if let Some(pane) = &tab.pane_frecency {
@@ -3318,27 +3315,30 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                 };
                 (pos, total)
             };
-            let count = format!("{pos}/{total}");
-            let right = if info.is_empty() {
-                format!("  {count} ")
-            } else {
-                format!("  {info}  {count} ")
-            };
+            let mut parts = Vec::new();
+            if !name_part.is_empty() {
+                parts.push(name_part);
+            }
+            if !perm.is_empty() || !owner.is_empty() {
+                parts.push(format!("{perm} {owner}").trim().to_owned());
+            }
+            parts.push(format!("{pos}/{total}"));
+            let right = format!(" {} ", parts.join(" · "));
             let used: usize = spans
                 .iter()
                 .map(|sp| unicode_width::UnicodeWidthStr::width(sp.content.as_ref()))
                 .sum();
             let right_w = unicode_width::UnicodeWidthStr::width(right.as_str());
-            let width = status_area.width as usize;
-            if width > used + right_w {
-                spans.push(Span::from(" ".repeat(width - used - right_w)));
+            if status_w > used + right_w {
+                // M124：中间为弹性空白（随终端宽度增长）。
+                spans.push(Span::from(" ".repeat(status_w - used - right_w)));
                 spans.push(Span::styled(
                     right,
                     Style::new().add_modifier(Modifier::DIM),
                 ));
             } else {
                 spans.push(Span::styled(
-                    format!(" {right}"),
+                    right,
                     Style::new().add_modifier(Modifier::DIM),
                 ));
             }

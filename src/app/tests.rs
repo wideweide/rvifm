@@ -5375,6 +5375,8 @@ fn fix1_render_search_highlight_and_count() {
         fs::write(tmp.path().join(name), "").unwrap();
     }
     let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    // M124：本测试不关注属性列，关闭以避免日期列影响断言。
+    state.config.ui.attrs_column = false;
     let mut msg = None;
     live_search_jump(&mut state, 0, "src", &mut msg); // cursor → 1
 
@@ -5433,6 +5435,8 @@ fn m462_search_highlight_only_on_focused_pane() {
         fs::write(tmp.path().join(name), "").unwrap();
     }
     let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    // M124：本测试不关注属性列，关闭以避免日期列影响断言。
+    state.config.ui.attrs_column = false;
     let mut msg = None;
     live_search_jump(&mut state, 0, "src", &mut msg);
 
@@ -7589,6 +7593,8 @@ fn m458c_tutor_panel_does_not_hide_bottom_entry() {
         fs::write(tmp.path().join(format!("f{i:02}.txt")), "").unwrap();
     }
     let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    // M124：本测试不关注属性列，关闭以避免日期列影响断言。
+    state.config.ui.attrs_column = false;
     let module = crate::tutor::module_by_id("core_nav").unwrap();
     state.tutor = Some(crate::tutor::TutorSession {
         module: module.clone(),
@@ -8033,6 +8039,8 @@ fn view_mode_toggle_switches_preview_completeness() {
     fs::write(tmp.path().join("long.txt"), &content).unwrap();
     fs::write(tmp.path().join("short.txt"), "SHORT MARKER").unwrap();
     let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    // M124：本测试不关注属性列，关闭以避免日期列影响断言。
+    state.config.ui.attrs_column = false;
 
     // 摘要模式：默认截断（仅窗口高度行）。
     assert!(!state.active_tab().view_mode);
@@ -12022,6 +12030,8 @@ fn preview_pane_renders_image_and_text_by_kind() {
     img.write_to(&mut png, image::ImageFormat::Png).unwrap();
     fs::write(tmp.path().join("pic.png"), png.into_inner()).unwrap();
     let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    // M124：本测试不关注属性列，关闭以避免日期列影响断言。
+    state.config.ui.attrs_column = false;
 
     let backend = ratatui::backend::TestBackend::new(80, 10);
     let mut terminal = ratatui::Terminal::new(backend).unwrap();
@@ -12247,11 +12257,7 @@ fn m21f1_status_bar_shows_selected_details() {
         status.contains(&crate::tab::format_mtime(stamp)),
         "详情含时间: {status}"
     );
-    // TestBackend 渲染 CJK 全角为"字+空格"（FEAT-4 教训）：去空格后比对。
-    assert!(
-        status.replace(' ', "").contains("[文件]"),
-        "详情含类型标签: {status}"
-    );
+    // M124：类型标签不再进状态栏右段（文件信息组为 名称/大小/日期）。
     // 状态栏不再显示路径（M21-F1）。
     let dir_name = tmp
         .path()
@@ -12986,13 +12992,16 @@ fn m21e1_attrs_column_adaptive_and_config_switch() {
     assert!(row.contains("5B"), "大小列可见: {row}");
     assert!(row.contains(&stamp), "日期列可见: {row}");
 
-    // 窄终端 80：属性列隐藏，文件名完整。
+    // M124：80 列双栏仍显示完整日期（文件名空间相应收窄）。
     let buf = draw_at(&state, 80, 24);
     let rows = entry_rows(&buf, 80, 24);
-    let row = rows.iter().find(|r| r.contains("doc.txt")).unwrap();
-    assert!(row.contains("doc.txt"), "文件名优先: {row}");
-    assert!(!row.contains(&stamp), "窄终端隐藏日期列: {row}");
-    assert!(!row.contains("5B"), "窄终端隐藏大小列: {row}");
+    let row = rows
+        .iter()
+        .find(|r| r.contains("doc.txt"))
+        .unwrap_or_else(|| panic!("rows: {rows:?}"));
+    assert!(row.contains("doc.txt"), "短文件名可见: {row}");
+    assert!(row.contains(&stamp), "80 列日期完整度与右栏一致: {row}");
+    assert!(row.contains("5B"), "80 列大小列可见: {row}");
 
     // 配置开关：attrs_column = false → 宽终端也不显示。
     state.config.ui.attrs_column = false;
@@ -16647,6 +16656,8 @@ fn m1051_frecency_overlay_keeps_opposite_pane_without_preview() {
     let right = TempDir::new().unwrap();
     fs::write(right.path().join("opposite.txt"), "R").unwrap();
     let mut state = AppState::new(Tab::from_physical(left.path(), Config::default()).unwrap());
+    // M124：本测试不关注属性列，关闭以避免日期列影响断言。
+    state.config.ui.attrs_column = false;
     state.active_tab_mut().right =
         crate::tab::Pane::from_physical(right.path(), Config::default()).unwrap();
     state.active_tab_mut().pane_frecency = Some(crate::tab::FrecencyPane {
@@ -17999,4 +18010,39 @@ fn m123_internal_command_expands_vars() {
     let err = crate::app::exec::exec_command_impl(&mut state, "cd %f").unwrap_err();
     assert!(!err.contains("%f"), "变量应已展开: {err}");
     assert!(err.contains("a.txt"), "错误应含展开后的参数: {err}");
+}
+
+#[test]
+fn m124_list_date_format_thresholds() {
+    use crate::app::render::{ListDateFormat, list_attr_text, list_date_format};
+    assert_eq!(list_date_format(80), Some(ListDateFormat::Full));
+    assert_eq!(list_date_format(30), Some(ListDateFormat::Short));
+    assert_eq!(list_date_format(20), None);
+    let full = list_attr_text("1.0K", 0, ListDateFormat::Full);
+    let short = list_attr_text("1.0K", 0, ListDateFormat::Short);
+    assert!(full.starts_with(" 1.0K "), "size 右对齐: {full}");
+    assert!(short.contains("1.0K "), "短日期格式保留 size: {short}");
+}
+
+#[test]
+fn m124_status_bar_right_group_uses_focused_entry() {
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("left.txt"), "L").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(120, 10)).unwrap();
+    let draw = |t: &mut ratatui::Terminal<ratatui::backend::TestBackend>, s: &AppState| {
+        t.draw(|f| render(f, s, &InputMode::Normal, None)).unwrap();
+        (0..120u16)
+            .map(|x| t.backend().buffer()[(x, 9)].symbol())
+            .collect::<String>()
+    };
+    let left = draw(&mut terminal, &state);
+    assert!(left.contains("left.txt"), "左焦点状态栏含左栏条目: {left}");
+    state.active_tab_mut().focus = crate::tab::Focus::Right;
+    let right = draw(&mut terminal, &state);
+    assert!(
+        right.contains("left.txt"),
+        "右焦点仍显示同目录条目: {right}"
+    );
+    assert!(right.contains("1/1"), "N/M 在最右段: {right}");
 }

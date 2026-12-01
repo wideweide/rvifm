@@ -253,6 +253,24 @@ pub fn format_mtime_min(secs: u64) -> String {
     }
 }
 
+/// M124：窄栏降级日期格式 `MM-DD HH:mm`（11 列）。
+pub fn format_mtime_short(secs: u64) -> String {
+    if secs == 0 {
+        return "-".to_owned();
+    }
+    let Ok(ts) = jiff::Timestamp::from_second(secs as i64) else {
+        return "-".to_owned();
+    };
+    let z = ts.to_zoned(jiff::tz::TimeZone::system());
+    format!(
+        "{:02}-{:02} {:02}:{:02}",
+        z.date().month() as u32,
+        z.date().day(),
+        z.time().hour(),
+        z.time().minute()
+    )
+}
+
 /// M24-2：自然排序比较器——分段解析数字/非数字，数字段按 u64 值比较、
 /// 非数字段按字典序；大小写不敏感（`Config.ignore_case_sort` 在接线处
 /// 分流到 [`natural_cmp_case`]）。"1.txt" < "2.txt" < "10.txt"。

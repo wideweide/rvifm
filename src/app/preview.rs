@@ -676,11 +676,11 @@ pub(crate) fn render_right_pane(
             let narrow = state.config.ui.narrow_threshold > 0
                 && frame.area().width < state.config.ui.narrow_threshold;
             let narrow_detail = narrow && state.config.ui.narrow_list_mode == "detail";
-            let show_attrs = state.config.ui.attrs_column
-                && !narrow
-                && list_area.width as usize >= MIN_ATTRS_INNER_WIDTH;
+            // M124：右栏与左栏共用日期格式/列宽推导，消除右栏日期被截断。
+            let date_format = crate::app::render::list_date_format(list_area.width as usize);
+            let show_attrs = state.config.ui.attrs_column && date_format.is_some();
             // M25-5：git 状态列（与左 pane 同口径；右 pane 独立目录缓存）。
-            let git_col = show_attrs && state.config.ui.git_column;
+            let git_col = show_attrs && state.config.ui.git_column && list_area.width >= 42;
             let git_map = if git_col {
                 match &tab.right.location {
                     Location::Physical(p) => state.git_cache.get(p).and_then(|o| o.as_ref()),
@@ -690,12 +690,10 @@ pub(crate) fn render_right_pane(
                 None
             };
             let name_budget = if show_attrs {
-                (list_area.width as usize).saturating_sub(
-                    crate::app::render::LIST_LEADING_BLANK.len()
-                        + 2
-                        + ATTRS_WIDTH
-                        + 2
-                        + if git_col { GIT_STATUS_WIDTH } else { 0 },
+                crate::app::render::list_name_budget(
+                    list_area.width as usize,
+                    git_col,
+                    date_format.unwrap(),
                 )
             } else {
                 (list_area.width as usize)
@@ -752,8 +750,8 @@ pub(crate) fn render_right_pane(
                 }
             }
             if show_attrs {
-                let name_width = display_name.chars().count() + (item.is_dir as usize);
-                let pad = name_budget.saturating_sub(name_width).max(1);
+                let name_width = crate::app::render::list_name_width(&display_name, item.is_dir);
+                let pad = name_budget.saturating_sub(name_width);
                 spans.push(Span::from(" ".repeat(pad)));
                 // M25-5：git 状态字符列（占位空格保持列对齐）。
                 match git_map.and_then(|m| m.entries.get(&item.name)) {
@@ -772,7 +770,8 @@ pub(crate) fn render_right_pane(
                 } else {
                     crate::tab::format_size(item.size)
                 };
-                let attr = format!("{:>10}  {}", size, crate::tab::format_mtime_min(item.mtime));
+                let attr =
+                    crate::app::render::list_attr_text(&size, item.mtime, date_format.unwrap());
                 spans.push(Span::styled(attr, Style::new().add_modifier(Modifier::DIM)));
             }
             let mut li = if narrow_detail {
