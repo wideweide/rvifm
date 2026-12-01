@@ -150,11 +150,12 @@ fn apply_session(state: &mut AppState, file: &SessionFile) -> Vec<String> {
     for tab in &file.tabs {
         // M32-3：kind 分派——archive/remote 恢复失败跳过该 tab
         //（不 panic、不阻塞其余 tab）；physical 行为与 M25-1 一致。
+        let archive_relocated = tab.kind.as_str() == "archive";
         let mut built = match tab.kind.as_str() {
             "archive" => {
                 // Windows 盘符（C:/...）含冒号——rsplit_once 以最后的冒号
                 // 切分（inner 无冒号语义；host 保留完整盘符路径）。
-                let (host, inner) = match tab.path.rsplit_once(':') {
+                let (host, _inner) = match tab.path.rsplit_once(':') {
                     Some((h, i)) => (PathBuf::from(h), PathBuf::from(i)),
                     None => continue,
                 };
@@ -162,21 +163,17 @@ fn apply_session(state: &mut AppState, file: &SessionFile) -> Vec<String> {
                     skipped.push(format!("归档文件缺失: {}，已跳过", host.display()));
                     continue;
                 }
-                // 基座 tab 用临时目录（host 是归档文件，from_physical 对
-                // 文件路径 read_dir 失败）——navigate_to 加载归档条目。
-                match crate::tab::Tab::from_physical(&std::env::temp_dir(), cfg.clone()) {
+                // 启动恢复时不进入归档 VFS（大归档解析慢）；改为定位到宿主文件。
+                let Some(parent) = host.parent() else {
+                    skipped.push(format!("归档 {} 无父目录，已跳过", host.display()));
+                    continue;
+                };
+                match crate::tab::Tab::from_physical(parent, cfg.clone()) {
                     Ok(mut t) => {
-                        if t.navigate_to(
-                            crate::tab::Location::Archive {
-                                host: host.clone(),
-                                inner: inner.clone(),
-                            },
-                            cfg.clone(),
-                        )
-                        .is_err()
+                        if let Some(name) = host.file_name().and_then(|n| n.to_str())
+                            && let Some(idx) = t.entries.iter().position(|e| e.name == name)
                         {
-                            skipped.push(format!("归档 {} 打开失败，已跳过", host.display()));
-                            continue;
+                            t.cursor = idx;
                         }
                         t
                     }
@@ -215,8 +212,10 @@ fn apply_session(state: &mut AppState, file: &SessionFile) -> Vec<String> {
                 }
             }
         };
-        built.cursor = tab.cursor.min(built.entries.len().saturating_sub(1));
-        built.on_parent_row = tab.on_parent_row && built.has_parent_row();
+        if !archive_relocated {
+            built.cursor = tab.cursor.min(built.entries.len().saturating_sub(1));
+            built.on_parent_row = tab.on_parent_row && built.has_parent_row();
+        }
         built.focus = if tab.focus == "right" {
             crate::tab::Focus::Right
         } else {
@@ -232,6 +231,22 @@ fn apply_session(state: &mut AppState, file: &SessionFile) -> Vec<String> {
         {
             pane.cursor = tab.right_cursor.min(pane.entries.len().saturating_sub(1));
             built.right = pane;
+        } else if tab.right_kind == "archive"
+            && let Some(rpath) = &tab.right_path
+            && let Some((h, _i)) = rpath.rsplit_once(':')
+        {
+            let host = PathBuf::from(h);
+            if host.is_file()
+                && let Some(parent) = host.parent()
+                && let Ok(mut pane) = crate::tab::Pane::from_physical(parent, cfg.clone())
+            {
+                if let Some(name) = host.file_name().and_then(|n| n.to_str())
+                    && let Some(idx) = pane.entries.iter().position(|e| e.name == name)
+                {
+                    pane.cursor = idx;
+                }
+                built.right = pane;
+            }
         }
         restored.push(built);
     }
@@ -357,8 +372,12 @@ mod tests {
         assert_eq!(skipped, Vec::<String>::new(), "有效归档无跳过");
         assert_eq!(fresh.tabs.len(), 2);
         assert!(
-            matches!(fresh.tabs[1].location, Location::Archive { .. }),
-            "归档恢复进入 Archive Location"
+            matches!(fresh.tabs[1].location, Location::Physical(_)),
+            "归档启动恢复定位到宿主目录，不进入 VFS"
+        );
+        assert_eq!(
+            fresh.tabs[1].entries[fresh.tabs[1].cursor].name, "a.zip",
+            "应选中归档宿主文件"
         );
 
         // host 缺失 → 跳过 + 原因。

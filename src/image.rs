@@ -138,8 +138,12 @@ pub fn is_image_file(path: &Path) -> bool {
 }
 
 /// 图片渲染引擎：持有协议探测结果，统一渲染入口。
+///
+/// 启动时默认**不做** 2s 协议查询（避免拖慢启动）；当允许查询时标记
+/// `probe_pending`，由事件循环在空闲时探测，或在首次图片渲染前惰性探测。
 pub struct ImageEngine {
-    picker: Picker,
+    picker: std::cell::RefCell<Picker>,
+    probe_pending: std::cell::Cell<bool>,
 }
 
 /// M60/M59 用户确认：默认做一次带超时的原生协议查询（tmux/screen 下也查），
@@ -166,6 +170,7 @@ impl std::fmt::Debug for ImageEngine {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ImageEngine")
             .field("protocol", &self.protocol_name())
+            .field("probe_pending", &self.probe_pending.get())
             .finish()
     }
 }
@@ -176,21 +181,29 @@ impl ImageEngine {
     /// 非 TTY（CI、管道、测试）**不做 stdio 查询**——查询会向
     /// stdout 写转义序列并阻塞等待响应。
     pub fn detect() -> Self {
-        Self::detect_with(true)
+        Self::detect_immediate(true)
+    }
+
+    /// 立即执行协议查询（兼容旧语义，frecency/pick 等非启动路径使用）。
+    pub fn detect_immediate(config_allow: bool) -> Self {
+        let engine = Self::detect_deferred(config_allow);
+        engine.probe_if_pending();
+        engine
     }
 
     /// M85：`[preview] image_protocol_query=false` 时直接 halfblocks，
     /// 连 2s 协议查询都不发起（配置在 AppState 构造前即可决定）。
+    /// 启动路径使用延迟探测：先 halfblocks，空闲时/首次图片渲染前再查询。
     pub fn detect_with(config_allow: bool) -> Self {
+        Self::detect_deferred(config_allow)
+    }
+
+    /// 延迟探测：允许查询时仅标记 pending，不阻塞启动。
+    pub fn detect_deferred(config_allow: bool) -> Self {
         use ratatui::crossterm::tty::IsTty;
         if !config_allow || !std::io::stdout().is_tty() {
             return Self::halfblocks();
         }
-        // 默认做一次协议查询（ratatui-image 内置 2s 超时），tmux/screen 下也查；
-        // 若终端不回传响应则回退 halfblocks。可用
-        // `RVIFM_IMAGE_PROTOCOL_QUERY=0` 显式跳过查询（避免启动等待）。
-        let tmux = std::env::var_os("TMUX");
-        let sty = std::env::var_os("STY");
         let allow = match std::env::var_os("RVIFM_IMAGE_PROTOCOL_QUERY") {
             Some(v) => {
                 let v = v.to_string_lossy().to_ascii_lowercase();
@@ -198,6 +211,8 @@ impl ImageEngine {
             }
             None => true,
         };
+        let tmux = std::env::var_os("TMUX");
+        let sty = std::env::var_os("STY");
         let allow_query = should_query_protocol(
             tmux.as_deref(),
             sty.as_deref(),
@@ -205,41 +220,61 @@ impl ImageEngine {
             tmux_passthrough_on(),
         );
         if !allow_query {
-            // halfblocks 无条件可用；passthrough 未开启时原生查询拿不到响应。
             return Self::halfblocks();
         }
+        Self {
+            picker: std::cell::RefCell::new(Picker::halfblocks()),
+            probe_pending: std::cell::Cell::new(true),
+        }
+    }
+
+    /// 是否有待执行的协议探测。
+    pub fn needs_probe(&self) -> bool {
+        self.probe_pending.get()
+    }
+
+    /// 空闲时/首次图片渲染前执行一次协议探测（幂等）。探测在当前线程
+    /// 同步执行，最长等待 ratatui-image 内置超时（约 2s）。
+    pub fn probe_if_pending(&self) {
+        if !self.probe_pending.get() {
+            return;
+        }
+        self.probe_pending.set(false);
         let picker = Picker::from_query_stdio().unwrap_or_else(|_| Picker::halfblocks());
-        Self { picker }
+        *self.picker.borrow_mut() = picker;
     }
 
     /// 强制 halfblocks（非 TTY 环境：CI / 测试 / 管道）。
     pub fn halfblocks() -> Self {
         Self {
-            picker: Picker::halfblocks(),
+            picker: std::cell::RefCell::new(Picker::halfblocks()),
+            probe_pending: std::cell::Cell::new(false),
         }
     }
 
     /// M85：配置关闭协议查询时立即切 halfblocks（无需重启）。
     pub fn force_halfblocks(&mut self) {
-        self.picker = Picker::halfblocks();
+        self.probe_pending.set(false);
+        *self.picker.borrow_mut() = Picker::halfblocks();
     }
 
     /// M85：把已解码图包装为可后台 resize+编码的协议状态。构造本身不编码，
     /// 真正的缩放/编码由 ThreadProtocol 交给 worker 线程。
     pub(crate) fn resize_protocol(&self, img: image::DynamicImage) -> StatefulProtocol {
-        self.picker.new_resize_protocol(img)
+        self.probe_if_pending();
+        self.picker.borrow().new_resize_protocol(img)
     }
 
     /// M117：当前渲染协议的单元格尺度（字体宽/高，已做合理性钳制）。
     /// 图片「是否超过预览区」「占多少格」都以它为准。
     pub(crate) fn font_size_cells(&self) -> (u32, u32) {
-        let fs = safe_font_size(&self.picker);
+        let fs = safe_font_size(&self.picker.borrow());
         (u32::from(fs.width.max(1)), u32::from(fs.height.max(1)))
     }
 
     /// 当前协议名（帮助页/调试用）。
     pub fn protocol_name(&self) -> &'static str {
-        match self.picker.protocol_type() {
+        match self.picker.borrow().protocol_type() {
             ProtocolType::Halfblocks => "halfblocks",
             ProtocolType::Sixel => "sixel",
             ProtocolType::Kitty => "kitty",
@@ -289,8 +324,10 @@ impl ImageEngine {
                 "空预览区",
             ));
         }
+        // 首次渲染前惰性探测（空闲探测未完成时的兜底）。
+        self.probe_if_pending();
         // M45-4a：字体尺寸合理性钳制（原生协议探测兜底 10×20）。
-        let fs = safe_font_size(&self.picker);
+        let fs = safe_font_size(&self.picker.borrow());
         let plan = plan_image(
             area,
             img.width(),
@@ -306,6 +343,7 @@ impl ImageEngine {
         };
         let protocol = self
             .picker
+            .borrow_mut()
             .new_protocol(
                 img,
                 Size::new(plan.rect.width, plan.rect.height),
@@ -601,7 +639,10 @@ mod tests {
         ] {
             let mut picker = Picker::halfblocks();
             picker.set_protocol_type(protocol);
-            let engine = ImageEngine { picker };
+            let engine = ImageEngine {
+                picker: std::cell::RefCell::new(picker),
+                probe_pending: std::cell::Cell::new(false),
+            };
             let img = image::DynamicImage::new_rgba8(600, 600);
             let (_proto, rect) = engine
                 .encode_for_area(img, area, frame_area)

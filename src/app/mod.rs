@@ -1459,6 +1459,11 @@ fn run_with_initial_mode(
         // 有待决序列时预算收缩到超时余量（AUDIT-6）。
         let polled = event::poll(std::time::Duration::from_millis(poll_ms))?;
         let key_ev = if polled { event::read().ok() } else { None };
+        // 启动后空闲时延迟探测图片协议（避免阻塞启动）；首次图片渲染前
+        // 仍有 lazy probe 兜底（见 ImageEngine::encode_for_area）。
+        if !polled && state.image_engine.needs_probe() {
+            state.image_engine.probe_if_pending();
+        }
         // M51-1：焦点事件优先——失焦暂停全局 IME 强制，回焦恢复。
         if matches!(key_ev, Some(Event::FocusLost)) {
             crate::ime::suspend_ime();
