@@ -1175,6 +1175,13 @@ pub(crate) fn frec_pane_key(
                 }
             }
             KeyCode::Char('w') => {
+                // M122：S1 再按 w 关闭预览（契约 §3.1）。
+                if pane.preview_open && !pane.preview_focus {
+                    pane.preview_open = false;
+                    pane.preview_metadata_only = false;
+                    *msg = None;
+                    return Outcome::Continue;
+                }
                 // M120-2：图片只显示元数据（尺寸/格式），其它类型直接显示内容；
                 // 焦点留在搜索区，Tab 才进入完整预览。
                 let visible = filter_jump(&pane.entries, &pane.query);

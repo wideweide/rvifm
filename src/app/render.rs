@@ -3125,8 +3125,13 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                 None => String::new(),
             };
             // M121：预览获焦时状态栏左侧显示 `-- 预览--`，替换其它模式提示。
-            let preview_focus =
-                tab.preview_focus || tab.pane_frecency.as_ref().is_some_and(|p| p.preview_focus);
+            // M122：S1（预览已开、焦点在列表）同样显示预览状态提示。
+            let preview_focus = tab.preview_focus
+                || tab.view_mode
+                || tab
+                    .pane_frecency
+                    .as_ref()
+                    .is_some_and(|p| p.preview_focus || p.preview_open);
             let mut spans: Vec<Span<'static>> = if preview_focus {
                 vec![Span::styled(
                     " -- 预览-- ",

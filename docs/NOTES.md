@@ -2064,3 +2064,8 @@ rvifm record  → 静默记录访问
 - 预览焦点下 `yy`/`v`/`V`/`y` 只作用于预览文本（OSC52 复制当前行或选区），与目录列表的 yank/visual 文件操作隔离——两者共用动作名但上下文不同。
 - frecency 图片只显示元数据（尺寸/格式）而非渲染本体：frecency 的定位是"快速找文件"，避免大图解码阻塞导航；`:view`/`w` 则明确要渲染本体（ratatui-image 协议探测 + halfblocks 回退）。
 - 共享组件 `src/app/preview_nav.rs` 统一两处预览的键位、选区与复制逻辑；`:view` 与 frecency 只提供状态借用与行数据，不再并行维护两套键位实现。
+
+### 2026-12-01 — 行为契约分层
+
+- 采用按功能域拆分的持续行为契约（`docs/PREVIEW-CONTRACT.md`，模板 `docs/CONTRACT-TEMPLATE.md`）：Goal 是一次性执行指令，契约是长期行为规则。行为规则只在契约写一次；SPEC 写 MUST 边界、NOTES 写理由、GUIDE 写用法、ACCEPTANCE 写验证、AGENTS 规定代码变更须同步矩阵。
+- 核对 M121 实现与契约后补齐四处差异：S1 再按 `w` 关闭预览；预览焦点可视选择后单键 `y` 复制选区（`yy` 仍复制当前行）；`:view` 搜索输入期同样实时高亮/计数；S1 状态栏也显示 `-- 预览--`。

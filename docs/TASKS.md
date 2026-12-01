@@ -1274,3 +1274,8 @@
 - [x] M121-1 VIEW-W：`:view`/`w` 预览焦点键位与状态栏三态（见 SPEC M121-1）
 - [x] M121-2 VIEW-FRECENCY-W：frecency `w` 预览焦点键位与状态栏三态（见 SPEC M121-2）
 - [x] M121-3 VIEW-DOC：GUIDE/SPEC/NOTES/ACCEPTANCE 同步（见 SPEC M121-3）
+
+## M122 — 预览行为契约落盘（2026-12-01，见 SPEC M122 节）
+
+- [x] M122-1 核对并补齐契约与实现差异（w 切换/y 与 yy/实时搜索/预览状态提示）（见 SPEC M122-2）
+- [x] M122-2 新增 PREVIEW-CONTRACT/CONTRACT-TEMPLATE 并更新 harness 文档引用（见 SPEC M122-1/3）

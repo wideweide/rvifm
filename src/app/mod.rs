@@ -2411,7 +2411,14 @@ fn run_with_initial_mode(
                 } => {
                     // FEAT-4：帮助页搜索输入——Enter 提交定位，Esc 取消回视图。
                     match command_input(input, key) {
-                        CmdInput::Continue => {}
+                        // M122：输入期实时高亮（与 frecency 预览搜索同源）。
+                        CmdInput::Continue => {
+                            if let Some(v) = state.active_tab_mut().viewer.as_mut() {
+                                let q = input.trim();
+                                v.query = (!q.is_empty()).then(|| q.to_owned());
+                                v.match_line = 0;
+                            }
+                        }
                         CmdInput::Cancel => {
                             mode = InputMode::HelpView {
                                 scroll: *scroll,

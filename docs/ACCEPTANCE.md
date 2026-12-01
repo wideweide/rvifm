@@ -1660,10 +1660,15 @@
 - [x] M120-11 `:archive left|right|绝对路径` 生效。
 - [x] M120-12 补全删除与文件删除互不误触发。
 
-## 125. M121 — 预览区行为统一（见 SPEC M121 节）
+## 125. M121 — 预览区行为统一（见 SPEC M121 节；行为矩阵见 PREVIEW-CONTRACT.md §3）
 
 - [x] M121-1 `:view`/`w` 预览状态栏 `-- 预览--`；预览焦点 j/k/gg/G/5j/n/N/yy/v/V/搜索/z M；w/Esc 焦点回列表；所有类型渲染内容；内容跟随光标。
 - [x] M121-2 frecency `w` 同类语义；列表 N/M 为匹配索引/总数；图片仅元数据；w/Esc 焦点回 frecency 列表。
 - [x] M121-3 四处文档一致，无矛盾。
   - VIEW-W 补充：`-- 预览--` 替换模式提示；`5j`/`gg/G`/`z M`/`yy`/`v+y`；关闭后焦点回列表；图片渲染本体。
   - VIEW-FRECENCY-W 补充：列表 N/M 为匹配索引/总数；图片仅元数据；`w`/`Esc` 回 frecency 列表。
+
+## 126. M122 — 预览行为契约落盘（见 SPEC M122 节）
+
+- [x] M122-1 契约矩阵中的行为与实现一致：S1 `w` 关闭、单键 `y` 选区复制、`/` 两入口实时高亮、S1 状态栏 `-- 预览--`。
+- [x] M122-2 PREVIEW-CONTRACT/TEMPLATE 落盘；AGENTS/SPEC/GUIDE/ACCEPTANCE/NOTES 引用一致。

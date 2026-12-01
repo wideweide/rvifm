@@ -155,7 +155,8 @@ impl<'a> PreviewNav<'a> {
                 *self.y_pending = false;
             }
             KeyCode::Char('y') => {
-                if *self.y_pending {
+                // 可视选择后单键 y 即复制选区；无选区时 yy 两键复制当前行。
+                if self.visual.is_some() || *self.y_pending {
                     let text = self.copy_text(lines);
                     *self.y_pending = false;
                     *self.visual = None;
@@ -278,8 +279,6 @@ mod tests {
         f.nav()
             .handle_key(KeyCode::Char('v'), false, None, 4, &lines);
         f.scroll = 2;
-        f.nav()
-            .handle_key(KeyCode::Char('y'), false, None, 4, &lines);
         let out = f
             .nav()
             .handle_key(KeyCode::Char('y'), false, None, 4, &lines);
