@@ -2942,3 +2942,25 @@ append_rules = [
 - 不调整 `post_paste_cursor` 的匹配规则；不扩展到右栏光标保持（右栏粘贴定位由 `Pane::refresh` 消费 pending focus 完成，不受该回退影响）。
 
 **门禁**：`cargo fmt` / `cargo clippy -- -D warnings` / `cargo build` / `cargo test` / `--version`；零新 crate；不触发版本 bump/tag/GitHub Release。
+
+## STATUSLINE-3SEG — 三段式状态栏全模式对齐（2026-12-02 蒸馏）
+
+**来源**：用户 2026-12-02 实测反馈与审计（见 REVIEW「状态栏审计」）。STATUSLINE-CONTRACT §1/§2/§4 要求所有模式统一“左 badge + 中段弹性空白 + 右段文件信息组”，实际只有目录列表 Normal 分支完整实现。
+
+**MUST**
+
+1. **SL3SEG-1 共享构造与主题 token**：在 `src/app/render.rs` 抽出唯一的三段式状态栏构造函数（左段 badge + 中段弹性空白 + 右段文件信息组），所有模式复用，不各写一套。badge 背景优先取主题命名样式 `statusline_badge`；未定义时从主题 token `bg.highlight`（背景）与 `text.primary`（前景）推导；两者均缺失才回退 16 色 LightCyan/黑字。回退链与 Light 主题可读性须有测试。
+2. **SL3SEG-2 全模式接入**：公共 `status` 分派的所有**可达**分支（Normal/Visual/View/frecency、Command 各态、ViewerSearch、FrecencyPreviewSearch、目录 Search/Filter/Rename、口令与指纹输入）以及 `render_live_find`（FIND/GREP 六态）与 `render_frecency_panes_with_msg` 覆盖层，最终渲染都必须经过共享构造。FIND/GREP 与 FRECENCY 的模式名须显示在**状态栏 badge**（带焦点图标与统一背景），不得只在 pane 标题行或纯文本提示里出现；覆盖层不得在绘制后清空状态栏。
+3. **SL3SEG-3 映射表与回归测试**：STATUSLINE-CONTRACT §3 为新增 badge 的模式补映射行（模式名英文大写）；ACCEPTANCE 补对应条目。回归测试用 `TestBackend` 断言各模式状态栏最终帧含 badge 文本、焦点图标、右段文件信息（`N/M` 与当前条目名）及 badge 背景色；覆盖层用例须断言最终帧而非中间帧。
+
+**SIMPLIFIED**
+
+- 全屏弹窗（确认框、菜单、帮助、向导、作业详情等）有独立的覆盖层状态栏约定，不在本批次改造范围；保持“提前 return，不可达”分支现状。
+- 中段弹性空白沿用现有 `unicode_width` 计算口径；右段沿用 M124 的三段文件信息格式，不重排字段。
+
+**OUT_OF_SCOPE**
+
+- 不改变任何模式按键语义、键位映射、状态机转换；不新增 crate；不改 tutor 判定与持久化。
+- 不修改 STATUSLINE-CONTRACT §3 已有映射行的模式名；仅追加新行。
+
+**门禁**：`cargo fmt` / `cargo clippy -- -D warnings` / `cargo build` / `cargo test` / `--version` / `harness_check`；不触发版本 bump/tag/GitHub Release。

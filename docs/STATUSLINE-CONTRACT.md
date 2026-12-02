@@ -22,7 +22,7 @@
 - **焦点图标**：`◀` 表示焦点在左栏，`▶` 表示焦点在右栏。
   Nerd Font 图标可作为可选增强，但必须有 `◀`/`▶` 降级，不得 panic。
 - **模式名**：英文大写，与 §3 映射表一致。
-- **背景色**：使用主题统一背景 token，与目录列表 Normal 一致；badge（图标 + 模式名）整体覆盖背景色。
+- **背景色**：优先取主题命名样式 `statusline_badge`；未定义时从主题 token `bg.highlight`（背景）与 `text.primary`（前景）推导（与目录列表当前行同源，Dark/Light 自动适配）；两者均缺失时回退 16 色 LightCyan 底黑字。badge（图标 + 模式名）整体覆盖背景色。
 - **废弃旧文案**：`-- 预览--` / `-- Normal --` / `-- 命令 --` 等带横线的旧文案全部废弃，统一为 §3 映射表中的英文大写格式。
 
 ## 3. 模式名映射表（唯一事实来源）
@@ -39,6 +39,12 @@
 | COMMAND-CONTRACT | S2 Normal | `COMMAND NORMAL` |
 | COMMAND-CONTRACT | S3 Visual | `COMMAND VISUAL` |
 | COMMAND-CONTRACT | S4 Args（CMD-EXT 参数/帮助面板） | `COMMAND ARGS` |
+| 目录列表 | Search 输入中（`/`） | `SEARCH` |
+| 目录列表 | Filter 输入中（`=`） | `FILTER` |
+| 目录列表 | 重命名输入 | `RENAME` |
+| 提权 | sudo 口令输入 | `ASKPASS` |
+| 远端 | 口令输入 | `REMOTE PASS` |
+| 远端 | 首连指纹确认 | `REMOTE FINGERPRINT` |
 | SEARCH-CONTRACT | S1 Search 输入中（O 进入） | `FIND SEARCH` |
 | SEARCH-CONTRACT | S2 Normal 导航 | `FIND NORMAL` |
 | SEARCH-CONTRACT | S2'/S3' 焦点在查看区 | `FIND VIEW` |

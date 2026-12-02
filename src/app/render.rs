@@ -1704,46 +1704,6 @@ pub(crate) fn highlight_query_spans(value: &str, query: &str) -> Vec<Span<'stati
     spans
 }
 
-/// M55-1/3：单行带边框输入框 + 可见光标 + 右侧提示（frecency 搜索与实时递归共用）。
-fn render_input_line(frame: &mut Frame, area: ratatui::layout::Rect, query: &str, hint: String) {
-    frame.render_widget(ratatui::widgets::Clear, area);
-    if area.width < 12 {
-        frame.render_widget(Paragraph::new(hint), area);
-        return;
-    }
-    let hint_w = (hint.chars().count() as u16).min(area.width / 2);
-    let input_w = area.width.saturating_sub(hint_w).max(12).min(area.width);
-    let input_area = ratatui::layout::Rect {
-        x: area.x,
-        y: area.y,
-        width: input_w,
-        height: area.height,
-    };
-    let hint_area = ratatui::layout::Rect {
-        x: area.x.saturating_add(input_w),
-        y: area.y,
-        width: area.width.saturating_sub(input_w),
-        height: area.height,
-    };
-    let block = ratatui::widgets::Block::new()
-        .borders(ratatui::widgets::Borders::LEFT | ratatui::widgets::Borders::RIGHT)
-        .border_style(pane_border_style(true));
-    let spans = vec![
-        Span::styled("/", Style::new().fg(Color::LightYellow)),
-        Span::from(query.to_owned()),
-        Span::styled(
-            "▋",
-            Style::new()
-                .fg(Color::LightYellow)
-                .add_modifier(Modifier::BOLD),
-        ),
-    ];
-    frame.render_widget(Paragraph::new(Line::from(spans)).block(block), input_area);
-    if hint_area.width > 0 {
-        frame.render_widget(Paragraph::new(hint), hint_area);
-    }
-}
-
 /// M55-2：`O` 实时递归查找渲染——复用 frecency 的列表几何/图标/高亮，
 /// M55-2 + SEARCH-CONTRACT：实时递归查找整屏覆盖。
 /// S1 覆盖整屏（tab_bar + topline + 列表 + 状态栏输入行）；
@@ -1896,7 +1856,7 @@ pub(crate) fn render_live_find(
         &mut list_state,
     );
 
-    // 状态栏：S1 画输入行，S2/S2' 画 badge 提示行。
+    // STATUSLINE-3SEG：S1/S2/S2' 统一走三段式状态栏，模式名显示在左段 badge。
     let badge = if normal && focus_viewer {
         format!("{badge_name} VIEW")
     } else if normal {
@@ -1904,30 +1864,38 @@ pub(crate) fn render_live_find(
     } else {
         format!("{badge_name} SEARCH")
     };
-    if !normal {
-        let hint = format!(
-            "Enter 提交 Esc 退出  匹配 {}/{} 项{}",
+    let hint = if !normal {
+        format!(
+            "/{}  ·  Enter 提交 Esc 退出  匹配 {}/{} 项{}",
+            lf.query,
             lf.filtered.len(),
             lf.all.len(),
             msg.map(|m| format!("  {m}")).unwrap_or_default()
-        );
-        render_input_line(frame, status_area, &lf.query, hint);
+        )
+    } else if focus_viewer {
+        format!(
+            "Tab 回列表 · Esc/w 关闭 · Ctrl-C 退出  ·  cursor={}/{}",
+            lf.cursor + 1,
+            lf.filtered.len()
+        )
     } else {
-        let hint = match focus_viewer {
-            true => format!(
-                "{badge}  ·  Tab 回列表  Esc/w 关闭  Ctrl-C 退出  ·  cursor={}/{}",
-                lf.cursor + 1,
-                lf.filtered.len()
-            ),
-            false => format!(
-                "{badge}  ·  j/k  l  /  Tab 查看  Esc 退出  ·  {}/{} 项{}",
-                lf.cursor + 1,
-                lf.filtered.len(),
-                msg.map(|m| format!("  ·  {m}")).unwrap_or_default()
-            ),
-        };
-        frame.render_widget(Paragraph::new(Line::from(Span::from(hint))), status_area);
-    }
+        format!(
+            "j/k  l  /  Tab 查看 · Esc 退出  ·  {}/{} 项{}",
+            lf.cursor + 1,
+            lf.filtered.len(),
+            msg.map(|m| format!("  ·  {m}")).unwrap_or_default()
+        )
+    };
+    frame.render_widget(
+        statusline_three_segments(
+            state,
+            status_area.width,
+            &badge,
+            vec![Span::from(hint)],
+            None,
+        ),
+        status_area,
+    );
 }
 
 /// M23-6：Frecency Pane 渲染——焦点 pane 显示搜索+结果，对侧显示光标
@@ -2164,34 +2132,36 @@ pub(crate) fn render_frecency_panes_with_msg(
             );
         }
     }
-    // M105-2：输入框已上移到标题行；状态行只给模式提示，不再画第二套输入框。
-    // M105-7：r→y 等确认提示此前被这里的状态提示覆盖，改为优先显示 msg。
-    frame.render_widget(ratatui::widgets::Clear, status_area);
-    if let Some(m) = msg.filter(|m| !m.is_empty()) {
-        frame.render_widget(
-            Paragraph::new(Line::from(Span::styled(
-                format!("⚠ {m}"),
-                Style::new()
-                    .fg(Color::LightYellow)
-                    .add_modifier(Modifier::BOLD),
-            ))),
-            status_area,
-        );
+    // STATUSLINE-3SEG：覆盖层不再 Clear 状态栏——模式名走左段 badge，
+    // 中段只放按键提示；M105-7 的确认提示优先显示。
+    let body = if let Some(m) = msg.filter(|m| !m.is_empty()) {
+        vec![Span::styled(
+            format!("⚠ {m}"),
+            Style::new()
+                .fg(Color::LightYellow)
+                .add_modifier(Modifier::BOLD),
+        )]
     } else if pane.normal {
-        let hint = format!(
-            "NORMAL 模式｜j/k/gg/G=移动 l/Enter=跳转 d=批量删 dd=删当前 u=恢复 r=清书签(y确认) yf/yn/yc=复制 Tab=预览焦点 w=view Esc=关闭（{} 项）",
+        vec![Span::from(format!(
+            "j/k/gg/G=移动 l/Enter=跳转 d=批量删 dd=删当前 u=恢复 r=清书签(y确认) yf/yn/yc=复制 Tab=预览焦点 w=view Esc=关闭（{} 项）",
             visible.len()
-        );
-        frame.render_widget(Paragraph::new(hint), status_area);
+        ))]
     } else {
-        frame.render_widget(
-            Paragraph::new(format!(
-                "搜索模式｜关键词实时过滤，Esc 回 NORMAL，Enter 跳转（{} 项）",
-                visible.len()
-            )),
-            status_area,
-        );
-    }
+        vec![Span::from(format!(
+            "关键词实时过滤，Esc 回 NORMAL，Enter 跳转（{} 项）",
+            visible.len()
+        ))]
+    };
+    frame.render_widget(
+        statusline_three_segments(
+            state,
+            status_area.width,
+            statusline_mode_name(tab),
+            body,
+            None,
+        ),
+        status_area,
+    );
     // M107-5：删除/移除书签共用弹出确认，覆盖在面板之上。
     if let Some(confirm) = &pane.pending_confirm {
         render_frecency_confirm(frame, confirm);
@@ -2372,10 +2342,19 @@ fn render_tutor_list(
 /// CONTRACT-3/STATUSLINE-CONTRACT §2：状态栏 badge 背景——主题提供
 /// `statusline_badge` 命名样式时优先（Light 主题适配入口），未提供时回退
 /// 16 色 LightCyan 底黑字（与目录列表 Normal 历史视觉一致）。
-fn statusline_badge_style() -> Style {
+pub(crate) fn statusline_badge_style() -> Style {
     let s = crate::theme::style("statusline_badge");
     if s.fg.is_some() || s.bg.is_some() {
         return s;
+    }
+    // STATUSLINE-3SEG：内置主题没有 `statusline_badge` 命名样式，改从主题
+    // token 推导（与目录列表当前行同源），Dark/Light 自动适配；token 缺失
+    // 才回退 16 色。
+    if let (Some(bg), Some(fg)) = (
+        crate::theme::color_token("bg.highlight"),
+        crate::theme::color_token("text.primary"),
+    ) {
+        return Style::new().fg(fg).bg(bg);
     }
     Style::new().fg(Color::Black).bg(Color::LightCyan)
 }
@@ -2443,6 +2422,119 @@ fn statusline_badge_span(state: &AppState, tab: &crate::tab::Tab, name: &str) ->
         format!(" {} {name} ", statusline_focus_icon(state, tab)),
         statusline_badge_style(),
     )
+}
+
+/// STATUSLINE-CONTRACT §4：右段文件信息组——当前焦点栏条目 + 位置。
+/// 从原 Normal 分支抽出，供所有模式共用（M124 的字段格式与宽度口径不变）。
+fn statusline_file_info_span(
+    state: &AppState,
+    tab: &crate::tab::Tab,
+    width: usize,
+) -> Span<'static> {
+    let date_fmt = if width >= 110 {
+        ListDateFormat::Full
+    } else {
+        ListDateFormat::Short
+    };
+    let name_budget = width.saturating_sub(52).max(12);
+    let (perm, owner, name_part) = if tab.on_parent_row {
+        (String::new(), String::new(), String::new())
+    } else {
+        match tab.focused_entries().get(tab.focused_cursor()) {
+            Some(item) => {
+                let owner = match tab.focus {
+                    crate::tab::Focus::Left => {
+                        if let Location::Physical(base) = &tab.location {
+                            crate::tab::owner_name(&base.join(&item.name))
+                        } else {
+                            String::new()
+                        }
+                    }
+                    crate::tab::Focus::Right => {
+                        if let Location::Physical(base) = &tab.right.location {
+                            crate::tab::owner_name(&base.join(&item.name))
+                        } else {
+                            String::new()
+                        }
+                    }
+                };
+                let size = if item.is_dir {
+                    "-".to_owned()
+                } else {
+                    crate::tab::format_size(item.size)
+                };
+                let shown = clip_name(&item.name, name_budget);
+                let name_part = format!("{} · {} · {}", shown, size, date_fmt.text(item.mtime));
+                (crate::tab::rwx_string(&item.perm), owner, name_part)
+            }
+            None => (String::new(), String::new(), String::new()),
+        }
+    };
+    let (pos, total) = if let Some((cur, tot, _)) = state.preview_status_counts() {
+        (cur, tot)
+    } else if let Some(pane) = &tab.pane_frecency {
+        let visible = crate::app::exec::filter_jump(&pane.entries, &pane.query);
+        (
+            if visible.is_empty() {
+                0
+            } else {
+                pane.cursor + 1
+            },
+            visible.len(),
+        )
+    } else {
+        let total = tab.focused_entries().len();
+        let pos = if total == 0 {
+            0
+        } else {
+            tab.focused_cursor() + 1
+        };
+        (pos, total)
+    };
+    let mut parts = Vec::new();
+    if !name_part.is_empty() {
+        parts.push(name_part);
+    }
+    if !perm.is_empty() || !owner.is_empty() {
+        parts.push(format!("{perm} {owner}").trim().to_owned());
+    }
+    parts.push(format!("{pos}/{total}"));
+    Span::styled(
+        format!(" {} ", parts.join(" · ")),
+        Style::new().add_modifier(Modifier::DIM),
+    )
+}
+
+/// STATUSLINE-CONTRACT §1/§2/§4：所有模式共用的三段式状态栏——
+/// `[左: badge] [中段: 弹性空白] [右: 文件信息组]`，右对齐整体右段。
+pub(crate) fn statusline_three_segments(
+    state: &AppState,
+    width: u16,
+    badge: &str,
+    mut body: Vec<Span<'static>>,
+    msg: Option<&str>,
+) -> Line<'static> {
+    let tab = state.active_tab();
+    let mut spans = Vec::with_capacity(body.len() + 4);
+    spans.push(statusline_badge_span(state, tab, badge));
+    spans.append(&mut body);
+    if let Some(text) = msg.filter(|t| !t.is_empty()) {
+        spans.push(Span::styled(
+            format!("  [{text}]"),
+            Style::new().add_modifier(Modifier::BOLD),
+        ));
+    }
+    let right = statusline_file_info_span(state, tab, width as usize);
+    let used: usize = spans
+        .iter()
+        .map(|sp| unicode_width::UnicodeWidthStr::width(sp.content.as_ref()))
+        .sum();
+    let right_w = unicode_width::UnicodeWidthStr::width(right.content.as_ref());
+    if (width as usize) > used + right_w {
+        spans.push(Span::from(" ".repeat(width as usize - used - right_w)));
+    }
+    spans.push(right);
+    Line::from(spans)
 }
 
 pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg: Option<&str>) {
@@ -3676,52 +3768,57 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
             );
         }
     }
-    let status = match mode {
+    // STATUSLINE-3SEG：所有可达模式只产出 (badge, 中段文本)，统一由
+    // statusline_three_segments 拼成三段式状态栏；覆盖层不得绕开此构造。
+    let (badge, body): (String, Vec<Span<'static>>) = match mode {
         InputMode::LiveFind {
             normal: _,
             focus_viewer: _,
-        } => Line::from(String::new()), // 覆盖层提前 return，不可达
+        } => (String::new(), Vec::new()), // 覆盖层提前 return，不可达
         InputMode::DuView { .. }
         | InputMode::DupView { .. }
         | InputMode::TutorResetConfirm { .. } => {
-            Line::from(String::new()) // 确认框提前 return，不可达（M56-8）
+            (String::new(), Vec::new()) // 确认框提前 return，不可达（M56-8）
         }
         InputMode::JobDetail { .. } => {
-            Line::from(String::new()) // 详情覆盖层提前 return，不可达（M28-3）
+            (String::new(), Vec::new()) // 详情覆盖层提前 return，不可达（M28-3）
         }
         InputMode::Queue { .. } => {
-            Line::from(String::new()) // 队列覆盖层提前 return，不可达（M36-7）
+            (String::new(), Vec::new()) // 队列覆盖层提前 return，不可达（M36-7）
         }
         InputMode::TutorList { .. } | InputMode::TutorListSearch { .. } => {
-            Line::from(String::new()) // 列表覆盖层提前 return，不可达
+            (String::new(), Vec::new()) // 列表覆盖层提前 return，不可达
         }
         InputMode::ViewerSearch { input } => {
-            // CONTRACT-3：:view 预览区搜索（VIEW-CONTRACT S3）→ VIEW badge。
+            // VIEW-CONTRACT S3：查看区搜索 → VIEW badge。
             let (cur, total) = preview_live_match_counts(state, input);
-            Line::from(vec![
-                statusline_badge_span(state, tab, "VIEW"),
-                Span::from(format!("/{input}  [{cur}/{total}]")),
-            ])
+            (
+                "VIEW".to_owned(),
+                vec![Span::from(format!("/{input}  [{cur}/{total}]"))],
+            )
         }
-        InputMode::ArchiveDialog { input, field, .. } => {
-            // M25-4：对话框激活字段指示（覆盖层提前 return，实际不可达）。
-            let f = match field {
-                1 => "格式",
-                2 => "校验",
-                _ => "名称",
-            };
-            Line::from(format!(":{input}（{f}）"))
+        InputMode::ArchiveDialog { .. } => {
+            // 覆盖层提前 return，实际不可达。
+            (String::new(), Vec::new())
         }
         InputMode::RemotePass { name, input, .. } => {
             // M22-3：masked 渲染（`*` 逐字符替换，同 AskPass）。
             let masked = "*".repeat(input.chars().count());
-            Line::from(format!(
-                "远端口令（{name}）: {masked} [Enter=连接 Esc=取消]"
-            ))
+            (
+                "REMOTE PASS".to_owned(),
+                vec![Span::from(format!(
+                    "远端口令（{name}）: {masked} [Enter=连接 Esc=取消]"
+                ))],
+            )
         }
         InputMode::RemoteFingerprint { fp, .. } => {
             // M39-4：首连指纹确认——指纹展示 + y/n。
-            Line::from(format!("主机指纹 {fp} [y=接受并写入 known_hosts n=拒绝]"))
+            (
+                "REMOTE FINGERPRINT".to_owned(),
+                vec![Span::from(format!(
+                    "主机指纹 {fp} [y=接受并写入 known_hosts n=拒绝]"
+                ))],
+            )
         }
         InputMode::Rename { input, pos, .. } => {
             // M21-E4：插入光标可视化（'▏' 标记当前插入位）。
@@ -3736,24 +3833,25 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
             if *pos >= chars.len() {
                 s.push('▏');
             }
-            Line::from(format!("重命名: {s} [Enter=应用 Esc=取消]"))
+            (
+                "RENAME".to_owned(),
+                vec![Span::from(format!("重命名: {s} [Enter=应用 Esc=取消]"))],
+            )
         }
-        InputMode::SortDialog { .. } => Line::from(String::new()), // 排序对话框提前 return，不可达
-        InputMode::ContextMenu { .. } => Line::from(String::new()), // 菜单覆盖层提前 return，不可达
-        InputMode::HistoryMenu { .. } => Line::from(String::new()), // 历史菜单提前 return，不可达
+        InputMode::SortDialog { .. } => (String::new(), Vec::new()), // 提前 return，不可达
+        InputMode::ContextMenu { .. } => (String::new(), Vec::new()), // 覆盖层提前 return
+        InputMode::HistoryMenu { .. } => (String::new(), Vec::new()), // 覆盖层提前 return
         InputMode::Command { input, comp, .. } => {
             // CONTRACT-3/STATUSLINE-CONTRACT §3：S1=COMMAND、S2=COMMAND
-            // NORMAL、S3=COMMAND VISUAL（旧 `-- Normal --`/`-- Visual --`
-            // 文案废弃）；M123 的按键提示保留在 badge 之后。
+            // NORMAL、S3=COMMAND VISUAL、S4=COMMAND ARGS。
             let blink = (std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap_or_default()
                 .as_millis()
                 / 500)
                 .is_multiple_of(2);
-            let (badge, prefix, hint) = match comp {
+            let (name, prefix, hint) = match comp {
                 None => ("COMMAND", ":", ""),
-                // CMD-EXT-2/3：S4 参数面板（状态名映射见 STATUSLINE-CONTRACT §3）。
                 Some(c) if c.arg.is_some() => (
                     "COMMAND ARGS",
                     ":",
@@ -3782,65 +3880,62 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                     " Enter 填充（具体命令名补空格）· Ctrl-Enter 直接执行 · Esc 进入 Normal · Ctrl-C 取消",
                 ),
             };
-            let mut spans = vec![statusline_badge_span(state, tab, badge)];
-            if prefix == ":" {
-                spans.push(Span::from(format!(
-                    "{prefix}{input}{}{hint}",
-                    if blink { "▋" } else { " " }
-                )));
+            let text = if prefix == ":" {
+                format!("{prefix}{input}{}{hint}", if blink { "▋" } else { " " })
             } else {
-                spans.push(Span::from(format!("{input}{hint}")));
-            }
-            Line::from(spans)
+                format!("{input}{hint}")
+            };
+            (name.to_owned(), vec![Span::from(text)])
         }
         InputMode::Search { input, .. } => {
             // FIX-1：输入期实时匹配计数；无匹配 0/0 并提示。
             let query = input.trim();
-            if query.is_empty() {
-                Line::from(format!("/{input}"))
+            let text = if query.is_empty() {
+                format!("/{input}")
             } else {
                 let (cur, total) = tab.search_status(query);
                 let mut text = format!("/{input}  [{cur}/{total}]");
                 if total == 0 {
                     text.push_str("  无匹配");
                 }
-                Line::from(text)
-            }
+                text
+            };
+            ("SEARCH".to_owned(), vec![Span::from(text)])
         }
-        InputMode::Filter { input } => Line::from(format!("={input}")),
+        InputMode::Filter { input } => ("FILTER".to_owned(), vec![Span::from(format!("={input}"))]),
         InputMode::FrecencyPreviewSearch { input } => {
-            // CONTRACT-3：frecency 预览区搜索（VIEW-CONTRACT S3）→ FRECENCY VIEW。
+            // VIEW-CONTRACT S3：frecency 查看区搜索 → FRECENCY VIEW badge。
             let (cur, total) = preview_live_match_counts(state, input);
-            Line::from(vec![
-                statusline_badge_span(state, tab, "FRECENCY VIEW"),
-                Span::from(format!("/{input}  [{cur}/{total}]")),
-            ])
+            (
+                "FRECENCY VIEW".to_owned(),
+                vec![Span::from(format!("/{input}  [{cur}/{total}]"))],
+            )
         }
-        InputMode::HelpView { .. } => Line::from(String::new()), // 帮助覆盖层提前 return
-        InputMode::HelpSearch { input, .. } => Line::from(format!("/{input}")), // 同上，保持语义一致
-        InputMode::JumpSelect { .. } => Line::from(String::new()), // 选择器覆盖层提前 return，不可达
-        InputMode::Jobs { .. } => Line::from(String::new()), // 作业菜单覆盖层提前 return，不可达
-        InputMode::TrashMenu { .. } => Line::from(String::new()), // 暂存区覆盖层提前 return，不可达
-        InputMode::FileInfo { .. } => Line::from(String::new()), // 详情覆盖层提前 return，不可达
+        InputMode::HelpView { .. } => (String::new(), Vec::new()), // 覆盖层提前 return
+        InputMode::HelpSearch { .. } => (String::new(), Vec::new()), // 同上，保持语义一致
+        InputMode::JumpSelect { .. } => (String::new(), Vec::new()), // 覆盖层提前 return
+        InputMode::Jobs { .. } => (String::new(), Vec::new()),     // 作业菜单覆盖层提前 return
+        InputMode::TrashMenu { .. } => (String::new(), Vec::new()), // 暂存区覆盖层提前 return
+        InputMode::FileInfo { .. } => (String::new(), Vec::new()), // 详情覆盖层提前 return
         InputMode::Confirm { .. }
         | InputMode::ConfirmTagDelete { .. }
         | InputMode::ConfirmPaste { .. }
         | InputMode::ConfirmExternalDelete { .. } => {
-            Line::from(String::new()) // M46-10：居中弹窗提前 return，不可达
+            (String::new(), Vec::new()) // M46-10：居中弹窗提前 return，不可达
         }
         InputMode::AskPass { input, op } => {
             // M12-3：密码 masked 渲染（`*` 逐字符替换），带操作描述。
             let masked = "*".repeat(input.chars().count());
-            Line::from(format!(
-                "sudo 密码: {masked} [Enter=确认 Esc=取消] {}",
-                op.describe()
-            ))
+            (
+                "ASKPASS".to_owned(),
+                vec![Span::from(format!(
+                    "sudo 密码: {masked} [Enter=确认 Esc=取消] {}",
+                    op.describe()
+                ))],
+            )
         }
         InputMode::Normal => {
-            // M124/STATUS-FIX-1：三段布局——左=模式 badge（CONTRACT-3：
-            // 焦点图标 + §3 映射模式名），中=弹性空白，右=文件信息组。
-            let mut spans: Vec<Span<'static>> =
-                vec![statusline_badge_span(state, tab, statusline_mode_name(tab))];
+            let mut spans: Vec<Span<'static>> = Vec::new();
             if let Some(text) = &state.statusline_text {
                 spans.push(Span::from(format!("{text} | ")));
             }
@@ -3889,105 +3984,10 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
             if tagged > 0 {
                 spans.push(Span::from(format!("  {tagged} tagged")));
             }
-            if let Some(m) = msg {
-                spans.push(Span::styled(
-                    format!("  [{m}]"),
-                    Style::new().add_modifier(Modifier::BOLD),
-                ));
-            }
-            // 右段：当前焦点栏条目信息。
-            let status_w = status_area.width as usize;
-            let date_fmt = if status_w >= 110 {
-                ListDateFormat::Full
-            } else {
-                ListDateFormat::Short
-            };
-            let name_budget = status_w.saturating_sub(52).max(12);
-            let (perm, owner, name_part) = if tab.on_parent_row {
-                (String::new(), String::new(), String::new())
-            } else {
-                match tab.focused_entries().get(tab.focused_cursor()) {
-                    Some(item) => {
-                        let owner = match tab.focus {
-                            crate::tab::Focus::Left => {
-                                if let Location::Physical(base) = &tab.location {
-                                    crate::tab::owner_name(&base.join(&item.name))
-                                } else {
-                                    String::new()
-                                }
-                            }
-                            crate::tab::Focus::Right => {
-                                if let Location::Physical(base) = &tab.right.location {
-                                    crate::tab::owner_name(&base.join(&item.name))
-                                } else {
-                                    String::new()
-                                }
-                            }
-                        };
-                        let size = if item.is_dir {
-                            "-".to_owned()
-                        } else {
-                            crate::tab::format_size(item.size)
-                        };
-                        let shown = clip_name(&item.name, name_budget);
-                        let name_part =
-                            format!("{} · {} · {}", shown, size, date_fmt.text(item.mtime));
-                        (crate::tab::rwx_string(&item.perm), owner, name_part)
-                    }
-                    None => (String::new(), String::new(), String::new()),
-                }
-            };
-            let (pos, total) = if let Some((cur, tot, _)) = state.preview_status_counts() {
-                (cur, tot)
-            } else if let Some(pane) = &tab.pane_frecency {
-                let visible = crate::app::exec::filter_jump(&pane.entries, &pane.query);
-                (
-                    if visible.is_empty() {
-                        0
-                    } else {
-                        pane.cursor + 1
-                    },
-                    visible.len(),
-                )
-            } else {
-                let total = tab.focused_entries().len();
-                let pos = if total == 0 {
-                    0
-                } else {
-                    tab.focused_cursor() + 1
-                };
-                (pos, total)
-            };
-            let mut parts = Vec::new();
-            if !name_part.is_empty() {
-                parts.push(name_part);
-            }
-            if !perm.is_empty() || !owner.is_empty() {
-                parts.push(format!("{perm} {owner}").trim().to_owned());
-            }
-            parts.push(format!("{pos}/{total}"));
-            let right = format!(" {} ", parts.join(" · "));
-            let used: usize = spans
-                .iter()
-                .map(|sp| unicode_width::UnicodeWidthStr::width(sp.content.as_ref()))
-                .sum();
-            let right_w = unicode_width::UnicodeWidthStr::width(right.as_str());
-            if status_w > used + right_w {
-                // M124：中间为弹性空白（随终端宽度增长）。
-                spans.push(Span::from(" ".repeat(status_w - used - right_w)));
-                spans.push(Span::styled(
-                    right,
-                    Style::new().add_modifier(Modifier::DIM),
-                ));
-            } else {
-                spans.push(Span::styled(
-                    right,
-                    Style::new().add_modifier(Modifier::DIM),
-                ));
-            }
-            Line::from(spans)
+            (statusline_mode_name(tab).to_owned(), spans)
         }
     };
+    let status = statusline_three_segments(state, status_area.width, &badge, body, msg);
     // M27-2：状态行——vifm 模式套 StatusLine 样式（黑字白底回退）。
     let status_para = if state.config.ui.pane_borders {
         Paragraph::new(status)

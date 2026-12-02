@@ -1741,8 +1741,8 @@
 
 - [x] CONTRACT-A1 仓库无 PREVIEW-CONTRACT 失效引用；三份契约互相指向正确；模式名映射只在 STATUSLINE-CONTRACT §3 一处。
 - [x] CONTRACT-A2 审计报告覆盖契约 5 项要求，旧文案残留位置全部列出（REVIEW.md「状态栏审计」）。
-- [ ] CONTRACT-A3 焦点在左/右列表显示 ◀/▶ NORMAL；查看区显示 VIEW / FRECENCY VIEW；frecency 搜索中显示 FRECENCY SEARCH；命令模式显示 COMMAND 系列。
-- [ ] CONTRACT-A4 全局无 `-- 预览--` / `-- Normal --` / `-- Visual --` 旧文案；badge 背景色走统一主题 token，Light 主题一致。
+- [x] CONTRACT-A3 焦点在左/右列表显示 ◀/▶ NORMAL；查看区显示 VIEW / FRECENCY VIEW；frecency 搜索中显示 FRECENCY SEARCH；命令模式显示 COMMAND 系列。（STATUSLINE-3SEG 全模式接入后复验通过）
+- [x] CONTRACT-A4 全局无 `-- 预览--` / `-- Normal --` / `-- Visual --` 旧文案；badge 背景色走统一主题 token，Light 主题一致。（旧文案仅存测试注释；badge 走 `statusline_badge` 命名样式 → `bg.highlight`/`text.primary` token → 16 色回退，snowwhite 含所需 token）
 
 ## 131. TUTOR-BADGE — 向导进度区徽章条重做（见 SPEC TUTOR-BADGE 节）
 
@@ -1830,6 +1830,13 @@
 - [x] IZ2-2 切换后光标保持原文件名/最近邻居，且基于**新** entries 定位。
 - [x] IZ2-3 zM/zO 过滤器临时重置/恢复同样立即应用。
 - [x] IZ2-4 门禁全绿；不触发版本 bump/tag/Release。
+
+## 137. STATUSLINE-3SEG — 三段式状态栏全模式对齐（见 SPEC STATUSLINE-3SEG 节）
+
+- [x] SL3-A1 Normal/Visual/View/frecency、Command 各态、目录 Search/Filter/Rename、口令与指纹输入等可达模式的状态栏均含：左段 badge（焦点图标 + §3 模式名）、中段弹性空白、右段文件信息组（`N/M` 与当前条目名）。（`sl3seg_input_modes_render_three_segments`）
+- [x] SL3-A2 FIND/GREP 六态（SEARCH/NORMAL/VIEW）与 FRECENCY 三态在**状态栏 badge** 显示模式名；`render_live_find` 与 `render_frecency_panes_with_msg` 的最终帧不再用纯文本提示覆盖 badge。（`sl3seg_live_find_and_frecency_overlays_keep_three_segments`）
+- [x] SL3-A3 badge 背景优先取主题命名样式，未定义时从 `bg.highlight`/`text.primary` token 推导；Light 主题可读；token 均缺失时保留 16 色 LightCyan/黑字回退。（`statusline_badge_style` 回退链；snowwhite 含两 token）
+- [x] SL3-A4 STATUSLINE-CONTRACT §3 补齐新增模式行；`TestBackend` 回归测试断言各模式最终帧的 badge 文本/背景、焦点图标与右段；`cargo fmt` / `clippy -D warnings` / `build` / `test` / `--version` / `harness_check` 全绿；不触发版本 bump/tag/Release。（800 单测 + 14 集成）
 
 ## 136. LIST-CURSOR-2 — 粘贴后 fs 监听刷新不得回退光标（见 SPEC LIST-CURSOR-2 节）
 

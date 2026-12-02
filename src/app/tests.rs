@@ -3833,9 +3833,10 @@ fn m551_search_input_line_has_border_and_caret() {
         })
         .collect();
     assert!(!all.contains('│'), "不应再画完整边框: {all}");
+    // STATUSLINE-3SEG：模式名走状态栏 badge（不再用中文“搜索模式”占位）。
     assert!(
-        all.replace(' ', "").contains("搜索模式"),
-        "状态行给出模式提示: {all}"
+        all.replace(' ', "").contains("FRECENCYSEARCH"),
+        "状态行应给出 FRECENCY SEARCH badge: {all}"
     );
 
     state.active_tab_mut().pane_frecency = Some(pane(true, "abc"));
@@ -18638,6 +18639,173 @@ fn contract3_statusline_badge_rendered_no_legacy_text() {
     let status = status_of(&state, &cmd(Some(comp)));
     assert!(status.contains("COMMAND VISUAL"), "status: {status}");
     assert!(!status.contains("-- Visual --"), "旧文案废弃: {status}");
+}
+
+// ── STATUSLINE-3SEG：三段式状态栏全模式对齐 ────────────────────────────────
+
+#[test]
+fn sl3seg_input_modes_render_three_segments() {
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("a.txt"), "payload").unwrap();
+    let state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let badge_bg = crate::app::render::statusline_badge_style().bg;
+    assert!(badge_bg.is_some(), "badge 必须有统一背景色");
+    let status_of = |state: &AppState, mode: &InputMode| -> (String, bool) {
+        let backend = ratatui::backend::TestBackend::new(160, 24);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        terminal.draw(|f| render(f, state, mode, None)).unwrap();
+        let buf = terminal.backend().buffer().clone();
+        let text: String = (0..160u16)
+            .map(|x| buf[(x, 23)].symbol().to_owned())
+            .collect();
+        let has_badge_bg = (0..160u16).any(|x| buf[(x, 23)].bg == badge_bg.unwrap());
+        (text, has_badge_bg)
+    };
+    let cmd = |comp: Option<CmdComp>| InputMode::Command {
+        input: "cd".to_owned(),
+        hist_pos: None,
+        draft: String::new(),
+        comp,
+        cmd_mark_pending: false,
+        ranked: Vec::new(),
+    };
+    let cases: Vec<(&str, InputMode)> = vec![
+        ("NORMAL", InputMode::Normal),
+        (
+            "SEARCH",
+            InputMode::Search {
+                input: "a".to_owned(),
+                origin: 0,
+            },
+        ),
+        (
+            "FILTER",
+            InputMode::Filter {
+                input: "a".to_owned(),
+            },
+        ),
+        (
+            "RENAME",
+            InputMode::Rename {
+                path: tmp.path().join("a.txt"),
+                input: "b.txt".to_owned(),
+                pos: 1,
+            },
+        ),
+        (
+            "VIEW",
+            InputMode::ViewerSearch {
+                input: "a".to_owned(),
+            },
+        ),
+        (
+            "FRECENCYVIEW",
+            InputMode::FrecencyPreviewSearch {
+                input: "a".to_owned(),
+            },
+        ),
+        ("COMMAND", cmd(None)),
+        (
+            "COMMANDNORMAL",
+            cmd(Some(CmdComp {
+                normal: true,
+                ..CmdComp::default()
+            })),
+        ),
+    ];
+    for (badge, mode) in cases {
+        let (text, has_bg) = status_of(&state, &mode);
+        let compact = text.replace(' ', "");
+        assert!(compact.contains(badge), "{badge} badge 缺失: {text}");
+        assert!(compact.contains('◀'), "{badge} 缺焦点图标: {text}");
+        assert!(compact.contains("1/1"), "{badge} 缺右段文件信息: {text}");
+        assert!(has_bg, "{badge} 缺统一 badge 背景: {text}");
+    }
+}
+
+#[test]
+fn sl3seg_live_find_and_frecency_overlays_keep_three_segments() {
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("a.txt"), "payload").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let badge_bg = crate::app::render::statusline_badge_style().bg.unwrap();
+    let status_of_live = |state: &AppState, normal: bool, focus_viewer: bool| -> (String, bool) {
+        let backend = ratatui::backend::TestBackend::new(160, 24);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        terminal
+            .draw(|f| {
+                render(
+                    f,
+                    state,
+                    &InputMode::LiveFind {
+                        normal,
+                        focus_viewer,
+                    },
+                    None,
+                )
+            })
+            .unwrap();
+        let buf = terminal.backend().buffer().clone();
+        let text: String = (0..160u16)
+            .map(|x| buf[(x, 23)].symbol().to_owned())
+            .collect();
+        let has_badge_bg = (0..160u16).any(|x| buf[(x, 23)].bg == badge_bg);
+        (text, has_badge_bg)
+    };
+
+    let mut lf = crate::state::LiveFindState::new_find(tmp.path().to_path_buf(), false);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while lf.scanning && std::time::Instant::now() < deadline {
+        lf.drain(64);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert!(!lf.scanning);
+    state.live_find = Some(lf);
+    for (normal, focus_viewer, expected) in [
+        (false, false, "FINDSEARCH"),
+        (true, false, "FINDNORMAL"),
+        (true, true, "FINDVIEW"),
+    ] {
+        let (text, has_bg) = status_of_live(&state, normal, focus_viewer);
+        let compact = text.replace(' ', "");
+        assert!(compact.contains(expected), "{expected}: {text}");
+        assert!(compact.contains("1/1"), "{expected} 缺右段: {text}");
+        assert!(has_bg, "{expected} 缺 badge 背景: {text}");
+    }
+
+    let grep = crate::state::LiveFindState::new_grep(
+        tmp.path().to_path_buf(),
+        "payload".to_owned(),
+        false,
+    )
+    .unwrap();
+    state.live_find = Some(grep);
+    let (text, has_bg) = status_of_live(&state, false, false);
+    let compact = text.replace(' ', "");
+    assert!(compact.contains("GREPSEARCH"), "{text}");
+    assert!(has_bg);
+
+    state.active_tab_mut().pane_frecency = Some(frecency_pane_fixture(false, false));
+    let backend = ratatui::backend::TestBackend::new(160, 24);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal
+        .draw(|f| crate::app::render::render_frecency_panes(f, &state))
+        .unwrap();
+    let buf = terminal.backend().buffer().clone();
+    let text: String = (0..160u16)
+        .map(|x| buf[(x, 23)].symbol().to_owned())
+        .collect();
+    let compact = text.replace(' ', "");
+    assert!(
+        compact.contains("FRECENCYSEARCH"),
+        "frecency 覆盖层 badge: {text}"
+    );
+    // 右段 N/M 走 frecency 列表三态（fixture 无条目 → 0/0）。
+    assert!(compact.contains("0/0"), "frecency 覆盖层缺右段: {text}");
+    assert!(
+        (0..160u16).any(|x| buf[(x, 23)].bg == badge_bg),
+        "frecency 覆盖层缺 badge 背景: {text}"
+    );
 }
 
 // ── CONTRACT-4：COMMAND-CONTRACT 差异修复回归 ──────────────────────────────

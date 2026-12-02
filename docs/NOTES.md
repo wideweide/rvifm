@@ -2223,3 +2223,11 @@ rvifm record  → 静默记录访问
 - **方案**：`refresh_on_fs_change` 在刷新前检查本 tab 是否持有 `pending_focus_name`；若持有则本轮跳过“按 `cur_name` 回退”分支（定位已由 `post_paste_cursor` 完成）。无 pending 的普通 fs 变更语义保持不变。
 - **测试掩盖**：`#[cfg(test)]` 下 `request_dir_load` 同步并立即 `drain_dir_loads`（`state.rs:1216-1231`），使得直接调用 `paste_yanked` 的用例看不到该竞争；回归测试须手动构造“pending 已设置、异步结果未收割、fs 刷新先到”的状态。同一类掩盖在 IME-ZOOM-2 已出现过一次。
 - **验证记录**：移除 `paste_focus_pending` 守卫后新测试失败（光标为 `old.txt`），恢复后通过；全量 798 单测首跑曾遇 `exec_j_and_big_j_open_jump_selectors` / `fix7_2_frecency_o_dispatches_from_both_panes` 两个偶发失败，二者单独运行均通过、重跑全量 798 全绿，与本批次改动无关（未触碰其路径）。
+
+### 2026-12-02 — STATUSLINE-3SEG 审计结论与方案
+
+- **实测差距**：STATUSLINE-CONTRACT §1/§2/§4 要求所有模式统一三段式状态栏，实际只有 `InputMode::Normal` 分支（`render.rs:3839-3989`）实现完整布局。Command/`ViewerSearch`/`FrecencyPreviewSearch` 只有 badge + 文本、无右段；`Search`/`Filter`/`Rename`/口令类分支连 badge 都没有。
+- **覆盖层吞掉 badge**：`render_live_find` 在 `render.rs:2463-2471` 早退，FIND/GREP 六态只在 pane 标题行与纯文本提示中出现；`render_frecency_panes_with_msg` 在 `render.rs:2169` 对 status_area 执行 `Clear` 后画中文提示，把公共分派已画好的 `FRECENCY NORMAL/VIEW` badge 擦掉。这是用户“很多模式没对齐”的主要来源。
+- **方案**：抽出唯一共享构造（左 badge + 弹性空白 + 右文件信息），所有可达模式与两个覆盖层复用；FIND/GREP/FRECENCY 的模式名从此显示在状态栏 badge，标题行/提示行保留各自语义文本但不作为模式名展示位。
+- **主题 token**：`statusline_badge` 命名样式在所有内置主题均未定义，导致永远走硬编码 LightCyan 回退，与契约 §2“主题统一背景 token”不符。改为命名样式优先 → `bg.highlight`/`text.primary` token 推导（与目录列表当前行同源）→ 16 色回退；这样 Dark/Light 主题自动适配，无需为每套主题加专用样式。
+- **测试盲区**：`contract3_statusline_badge_rendered_no_legacy_text` 只断言 `status.contains("COMMAND")` 等文本，不检查背景色、右段、覆盖层最终帧，所以契约缺口长期未被发现；新增测试改为断言最终帧的 span 样式与右段内容。
