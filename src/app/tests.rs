@@ -6021,8 +6021,8 @@ fn fix3_corrupt_archive_reports_error_and_stays() {
 
 #[test]
 fn fix3_unsupported_archive_prompts_extract() {
-    // M7-9/M26-3：`.rar` 仍为"解压提示"（无读端依赖）；`.7z` 升级为
-    // ArchiveFs 虚拟浏览——损坏归档 → 可读错误（不 panic、不误开系统程序）。
+    // FILE-OPEN：VFS 仅显式归档格式；.7z 仍 VFS（损坏 → 可读错误），
+    // .rar 不进入 VFS（走系统 opener/回退路径）。
     let tmp = TempDir::new().unwrap();
     fs::write(tmp.path().join("a.7z"), b"7z fake").unwrap();
     fs::write(tmp.path().join("a.rar"), b"rar fake").unwrap();
@@ -6056,9 +6056,10 @@ fn fix3_unsupported_archive_prompts_extract() {
         KeyCode::Char('l'),
         KeyModifiers::NONE,
     );
-    let m = msg.as_deref().unwrap();
-    assert!(m.contains("解压"), "rar 提示解压: {m:?}");
-    assert!(matches!(state.active_tab().location, Location::Physical(_)));
+    assert!(
+        matches!(state.active_tab().location, Location::Physical(_)),
+        "rar 不应进入 VFS"
+    );
 }
 
 #[test]

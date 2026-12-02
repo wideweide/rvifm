@@ -443,12 +443,7 @@ impl Pane {
                 let full = base.join(&name);
                 if is_dir {
                     Some(Location::Physical(full))
-                } else if crate::archive::is_unsupported_archive(&name) {
-                    return Err(std::io::Error::new(
-                        std::io::ErrorKind::Unsupported,
-                        "该归档格式不支持虚拟浏览，请解压后浏览",
-                    ));
-                } else if crate::archive::is_archive_file(&name) {
+                } else if crate::archive::is_vfs_archive(&name) {
                     Some(Location::Archive {
                         host: full,
                         inner: std::path::PathBuf::new(),
@@ -2241,14 +2236,8 @@ impl Tab {
                     };
                     return Ok(());
                 }
-                // 归档文件：进入虚拟根目录（M7-4）；不支持的格式给出解压提示（M7-9）。
-                if crate::archive::is_unsupported_archive(&name) {
-                    return Err(std::io::Error::new(
-                        std::io::ErrorKind::Unsupported,
-                        "该归档格式不支持虚拟浏览，请解压后浏览",
-                    ));
-                }
-                if crate::archive::is_archive_file(&name) {
+                // FILE-OPEN：归档 VFS 仅对显式归档格式生效。
+                if crate::archive::is_vfs_archive(&name) {
                     let target = Location::Archive {
                         host: target,
                         inner: PathBuf::new(),

@@ -4954,10 +4954,8 @@ pub(crate) fn open_selected(state: &mut AppState, msg: &mut Option<String>) {
     }
     if is_file && is_physical {
         let name = tab.focused_entries()[tab.focused_cursor()].name.clone();
-        // FIX-3：归档文件（zip/tar/tar.gz…）走 enter_selected 进入
-        // 只读虚拟目录（M7-4），不被系统 opener 抢占；不支持格式
-        // （.7z/.rar，M7-9）经同一路径给出解压提示。
-        if crate::archive::is_archive_file(&name) || crate::archive::is_unsupported_archive(&name) {
+        // FILE-OPEN：归档 VFS 仅对显式归档格式生效；Office/ODF/其它文件走系统 opener。
+        if crate::archive::is_vfs_archive(&name) {
             // M120-4：进入归档虚拟目录时记录物理 host 路径（不记录虚拟内路径），
             // 供 o/:j/:J 检索。
             let host = tab.focus_base().join(&name);

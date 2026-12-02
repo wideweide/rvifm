@@ -1777,7 +1777,7 @@
 - [x] PD-2 鼠标快速点击多个条目，预览区不反复闪烁。
 - [x] PD-3 慢速移动时预览正常跟随，无明显延迟；加载期间保持上一次内容或 spinner，不闪空白。
 - [x] PD-4 `[ui] preview_debounce_ms` 可配置，默认 100。
-- [ ] FO-1 `.docx` 上按 `l`/`Enter` 走系统 opener，不进入归档 VFS。
-- [ ] FO-2 `.xlsx/.pptx/.odt/.ods/.odp/.doc/.xls/.ppt` 行为与 FO-1 一致。
-- [ ] FO-3 `.zip/.tar.gz/.7z` 仍可进入只读 VFS 浏览。
-- [ ] FO-4 GUIDE 列出“进入 VFS 的归档格式”与“走系统 opener 的文档格式”，与实现一致。
+- [x] FO-1 `.docx` 上按 `l`/`Enter` 走系统 opener，不进入归档 VFS。
+- [x] FO-2 `.xlsx/.pptx/.odt/.ods/.odp/.doc/.xls/.ppt` 行为与 FO-1 一致。
+- [x] FO-3 `.zip/.tar.gz/.7z` 仍可进入只读 VFS 浏览。
+- [x] FO-4 GUIDE 列出“进入 VFS 的归档格式”与“走系统 opener 的文档格式”，与实现一致。

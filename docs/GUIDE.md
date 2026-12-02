@@ -46,7 +46,7 @@ rvifm --help                 # 命令行帮助
 
 ```
 j / k      光标下移/上移（首尾环绕）
-l / Enter  进入目录或归档；普通文件交给系统默认程序打开
+l / Enter  进入目录或可浏览归档；Office/ODF/普通文件走系统默认程序打开
 h          返回上级目录
 gg / G     跳到顶部 / 末项
 Ctrl-d / Ctrl-u   半页下翻 / 上翻
@@ -73,16 +73,20 @@ cw         批量重命名（$EDITOR 编辑名单）
 ### 2.3 归档（浏览与创建）
 
 ```
-l          在 .zip/.jar/.tar*/.7z 上按 l 直接"进入"归档（只读虚拟目录）
+l / Enter  在可浏览归档上按 l 直接进入只读 VFS
 h          在归档根返回归档所在物理目录
 :archive zip backup    把焦点 pane 的标记集合（无标记 = 光标条目）打包为 backup.zip，产物落在对侧 pane
 :archive                无参打开交互对话框（格式/校验文件可选）
 ```
 
+**进入 VFS 的归档格式**（只读虚拟目录）：`.zip` `.tar` `.tar.gz` `.tgz` `.tar.xz` `.tar.bz2` `.tar.zst` `.7z`。
+
+**走系统 opener 的文档格式**（不进入 VFS）：Office `.docx/.xlsx/.pptx/.doc/.xls/.ppt`、ODF `.odt/.ods/.odp`；`l`/`Enter` 交给系统默认程序（xdg-open/gio open/open/start）。
+
 创建支持 zip / tar / tar.gz / **7z**（内建）与 rar / cab / lzh / tar.xz / tar.bz2 /
 tar.zst（外部 CLI 降级，需 PATH 有对应工具）；完成后生成校验文件
 （默认 md5，可 sha256/none）。`:archive 名.zip checksum=sha256` 可省格式名参，
-从扩展名推断。`.rar` 不支持虚拟浏览（提示解压）。
+从扩展名推断。
 
 `:extract`（无参）取焦点 pane 光标下的归档，解压到**对侧 pane**，也可 `left`/`right`/`当前`/`对侧`/路径指定；
 归档虚拟目录内 `yy` 标记成员后到物理目录 `p`/`P` 按成员解压，均可用 `u` 撤销。
@@ -272,8 +276,8 @@ f / F {字符}  首字符快速定位
 
 ## 7. 归档
 
-- **浏览**：`.zip` `.jar` `.tar` `.tar.gz` `.tgz` `.tar.bz2` `.tar.zst`
-  `.tar.xz` `.7z` 直接当目录浏览（只读；归档内不进撤销栈）。
+- **VFS 浏览**（只读虚拟目录）：`.zip` `.tar` `.tar.gz` `.tgz` `.tar.xz` `.tar.bz2` `.tar.zst` `.7z`。
+- **系统 opener**（不进入 VFS）：Office `.docx/.xlsx/.pptx/.doc/.xls/.ppt`、ODF `.odt/.ods/.odp`。
 - **创建**：`:archive [zip|tar|tar.gz|7z] <名> [checksum=md5|sha256|none]`（内建四种）；
   rar/cab/lzh/tar.xz/tar.bz2/tar.zst 走外部 CLI（PATH 探测，缺失时优雅终止）。
 - 大目录打包后台执行（`:jobs` 可见/可取消）；完成后生成校验文件。

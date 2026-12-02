@@ -1016,22 +1016,32 @@ impl ArchiveFs for RarFs {
     }
 }
 
-/// M39-3：zip 容器扩展名白名单（zip/jar + Office 三件套 + APK/WAR）——
-/// 只读虚拟浏览复用 ZipFs；**is_archive_file 与 open_dispatch 共用本表**
-/// （M34-6 三表漂移教训的制度化：新容器只改这一处）。魔数 PK 校验在
-/// `ZipFs::open`（非 zip 内容 → 损坏/加密可读错误，M7-7）。
-const ZIP_CONTAINERS: &[&str] = &[".zip", ".jar", ".docx", ".xlsx", ".pptx", ".apk", ".war"];
+/// ZIP 容器扩展名白名单（zip/jar/apk/war）。Office/ODF 也是 zip 容器但
+/// 不作为归档 VFS 浏览目标——由 `is_vfs_archive`/open 分发排除（FILE-OPEN）。
+const ZIP_CONTAINERS: &[&str] = &[".zip", ".jar", ".apk", ".war"];
 
 /// zip 容器判定（小写名）。
 fn is_zip_container(n: &str) -> bool {
     ZIP_CONTAINERS.iter().any(|e| n.ends_with(e))
 }
 
-/// 判断文件名是否为支持虚拟浏览的归档（M7-4 + M26-3 扩展 `.7z` + M34-6
-/// 扩展 `.jar`——zip 容器，复用 ZipFs + M39-3 白名单）。`.rar` 不在内——
-/// 按 M7-9 提示解压（调用方负责）。
+/// FILE-OPEN：归档 VFS 仅对显式归档格式生效。
+pub fn is_vfs_archive(name: &str) -> bool {
+    let n = name.to_ascii_lowercase();
+    n.ends_with(".zip")
+        || n.ends_with(".tar")
+        || n.ends_with(".tar.gz")
+        || n.ends_with(".tgz")
+        || n.ends_with(".tar.bz2")
+        || n.ends_with(".tar.zst")
+        || n.ends_with(".tar.xz")
+        || n.ends_with(".7z")
+}
+
+/// 判断文件名是否为可识别的归档文件（filetype/预览等通用识别）。
+/// Office/ODF zip 容器不归入此处，避免被当作归档 VFS。
 pub fn is_archive_file(name: &str) -> bool {
-    let n = name.to_lowercase();
+    let n = name.to_ascii_lowercase();
     is_zip_container(&n)
         || n.ends_with(".tar")
         || n.ends_with(".tar.gz")
@@ -1040,7 +1050,6 @@ pub fn is_archive_file(name: &str) -> bool {
         || n.ends_with(".tar.zst")
         || n.ends_with(".tar.xz")
         || n.ends_with(".7z")
-        // M46-9：deb（ar 容器）与 rar（外部只读工具）。.apk 已在 zip 白名单。
         || n.ends_with(".deb")
         || n.ends_with(".rar")
 }
@@ -1527,38 +1536,29 @@ mod tests {
 
     #[test]
     fn m393_zip_container_whitelist() {
-        // M39-3：通用 zip 容器白名单——docx/xlsx/pptx/apk/war 虚拟浏览；
-        // 单一常量表（is_archive_file 与 open_dispatch 共用，M34-6 三表
-        // 漂移制度化）；is_unsupported_archive 不受影响（仍仅 .rar）。
-        for ext in [".docx", ".xlsx", ".pptx", ".apk", ".war"] {
+        // FILE-OPEN：Office/ODF zip 容器不再作为归档 VFS；apk/war 仍是可识别
+        // 归档，但 VFS 仅显式归档格式。
+        for ext in [".docx", ".xlsx", ".pptx", ".odt", ".ods", ".odp"] {
             let name = format!("doc{ext}");
-            assert!(is_archive_file(&name), "{name} 入支持列表");
-            assert!(
-                is_archive_file(&format!("DOC{ext}").to_uppercase()),
-                "大小写不敏感"
-            );
-            assert!(!is_unsupported_archive(&name), "{name} 非不支持归档");
+            assert!(!is_archive_file(&name), "{name} 不应识别为归档");
+            assert!(!is_vfs_archive(&name), "{name} 不应进入 VFS");
         }
-        // roundtrip：zip 改名 .docx → ZipFs 浏览/读取；非 zip 内容 → 可读错误。
-        let tmp = TempDir::new().unwrap();
-        std::fs::write(tmp.path().join("a.txt"), "AAA").unwrap();
-        crate::ops::create_archive(
-            0,
-            tmp.path(),
-            "t.zip",
-            crate::ops::ArchiveFormat::Zip,
-            &["a.txt".to_owned()],
-        )
-        .unwrap();
-        let docx = tmp.path().join("doc.docx");
-        std::fs::rename(tmp.path().join("t.zip"), &docx).unwrap();
-        let mut fsx = open_dispatch(&docx).unwrap();
-        assert!(fsx.list("/").unwrap().iter().any(|i| i.path == "a.txt"));
-        assert_eq!(fsx.read("/a.txt").unwrap(), b"AAA");
-        // 魔数校验（ZipFs::open）：非 zip 内容的 .docx → 损坏可读错误。
-        let bad = tmp.path().join("bad.docx");
-        std::fs::write(&bad, b"not a zip at all").unwrap();
-        assert!(open_dispatch(&bad).is_err(), "非 zip 内容可读拒绝");
+        for ext in [".apk", ".war", ".jar"] {
+            let name = format!("pkg{ext}");
+            assert!(is_archive_file(&name), "{name} 仍为可识别归档");
+            assert!(!is_vfs_archive(&name), "{name} 不应进入 VFS");
+        }
+        for name in [
+            "a.zip",
+            "a.tar",
+            "a.tar.gz",
+            "a.tar.xz",
+            "a.tar.bz2",
+            "a.tar.zst",
+            "a.7z",
+        ] {
+            assert!(is_vfs_archive(name), "{name} 应为 VFS 归档");
+        }
     }
 
     #[test]
