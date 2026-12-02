@@ -1819,3 +1819,14 @@
 
 - [x] CE5-1 COMMAND-CONTRACT §2/§3/§5/§7/§9、STATUSLINE §3、GUIDE 命令模式段、NOTES 一致无矛盾。（S4/补空格/参数补全分层均已同步；GUIDE 旧“no 参数补全”边界改为分层说明）
 - [x] CE5-2 `cargo fmt` / `clippy -D warnings` / `build` / `test` / `--version` / `harness_check` 全绿；未触发版本 bump/tag/Release。（793 单测 + 14 集成通过）
+
+## 135. IME-ZOOM — 命令模式输入法默认开启与 z 系列即时刷新（见 SPEC IME-ZOOM 节）
+
+- [x] IZ1-1 `Config::default().ui.command_mode_force_ascii == true`；旧配置（无该键）解析为 true；显式 `false` 仍为 false。
+- [x] IZ1-2 命令模式不触发 1s 周期 `force_english` 与 `FocusGained` 兜底（纯函数断言）；其它非可编辑模式仍触发。
+- [x] IZ1-3 进入命令模式边界切一次英文；退出恢复进入前状态（CMD-EXT-1 既有测试不回归）。
+- [x] IZ1-4 默认配置模板 / GUIDE / NOTES 同步；零新增依赖。
+- [ ] IZ2-1 za/zo/zm 切换后 entries 立即含/不含隐藏文件；不受 `#[cfg(test)]` 同步特判掩盖（覆盖非 test 路径的同步刷新函数）。
+- [ ] IZ2-2 切换后光标保持原文件名/最近邻居，且基于**新** entries 定位。
+- [ ] IZ2-3 zM/zO 过滤器临时重置/恢复同样立即应用。
+- [ ] IZ2-4 门禁全绿；不触发版本 bump/tag/Release。

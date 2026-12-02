@@ -2204,3 +2204,9 @@ rvifm record  → 静默记录访问
 - **PREVIEW-LOADING 实现**：`braille_spinner(elapsed_ms)` 纯函数（`⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏`，100ms 帧）。选择盲文序列理由：单列宽、终端兼容性好、与 opencode 对齐、动画感清晰；`[ui] animations=false` 或 `NO_COLOR` 降级为静态 `[⋯] 加载中…`，不闪烁。复用现有 100ms 事件循环 tick（`seq_poll_plan`）与 `render::anim_elapsed_ms()`。
 - **PREVIEW-DEBOUNCE 根因与方案**：文本 viewer 已有 150ms 防抖（`refresh_viewer_follow`），但 image/special/MD 在事件循环每帧无门控直接 `ensure_*`，快速移动产生重复 worker；`drain_preview_results` 仅丢弃 stale 显示。方案：`preview_debounce_ms`（默认 100）统一门控 viewer/image/special/frecency special，`viewer_pending` 在未稳定时阻止 ensure；stale 结果仍由 generation 丢弃；加载态保持 spinner/旧内容不闪空白。
 - **FILE-OPEN 根因与修复**：`ZIP_CONTAINERS` 含 `.docx/.xlsx/.pptx` 且 `is_archive_file`/open 分发共用，导致 `exec.rs`/`tab.rs` 在 opener 前把 Office zip 容器送入 VFS。修复：新增 `is_vfs_archive`（仅 `.zip/.tar/.tar.gz/.tgz/.tar.xz/.tar.bz2/.tar.zst/.7z`），VFS 进入改用它；`ZIP_CONTAINERS` 移除 Office 容器，Office/ODF 不再识别为归档，`l`/`Enter` 落到系统 opener；GUIDE 同步“进入 VFS 的归档格式 / 走系统 opener 的文档格式”。
+
+### 2026-12-02 — IME-ZOOM 蒸馏登记与 IME-ZOOM-1 折中方案
+
+- **WHY（默认改 true）**：CMD-EXT-1 原默认 false 导致用户"直接测试不生效"——旧 `config.toml` 生成于功能加入之前且程序不覆盖已有配置，serde 取默认 false。改为默认 true 让开箱即用；显式 `false` 仍可关闭，零新增依赖。
+- **WHY（命令模式排除 1s 周期兜底）**：原 `ime_editable_mode_for` 在 force_ascii=true 时把命令模式判为"非可编辑"，导致 M48-9 的 1 秒周期 `force_english` 在命令模式持续触发——中文用户若输入 `:grep 中文模式`、中文文件名等会被每秒切回英文。折中方案仅保留进入边界切一次（`ime_was_command` 边），周期兜底与 FocusGained 兜底改用 `ime_periodic_editable`（命令模式返回 true = 跳过），状态转换边界仍用 `ime_editable_mode_for` 以保证退出后 saved 状态不被覆盖、后续文本输入模式照常恢复中文。
+- **测试掩盖的坑**：`#[cfg(test)]` 下 IME worker 用注入 runner，周期兜底依赖真实事件循环时序，自动测试只覆盖纯函数判定；真实桌面往返仍 deferred（终端 TUI 无法保证输入法切换可靠性）。

@@ -33,9 +33,11 @@ pane_separator = false
 # layout = "dual"
 # 旧配置兼容项；M57 起 :help 只在应用内打开，此键不再生效
 # help_in_new_window = true
-# CMD-EXT-1：进入命令模式（:）自动切英文，退出恢复原输入法状态（默认关；
-# 依赖桌面已有 fcitx5/ibus 命令，工具不可用时静默降级，不阻塞命令模式）
-command_mode_force_ascii = false
+# CMD-EXT-1 / IME-ZOOM-1：进入命令模式（:）自动切英文，退出恢复原输入法状态。
+# 默认开：仅在进入边界切一次，命令模式不参与 1s 周期兜底（中文用户可在命令模式
+# 内自行切中文而不被打断）。依赖桌面已有 fcitx5/ibus 命令，不可用时静默降级。
+# 设为 false 可关闭此行为。
+command_mode_force_ascii = true
 
 # ── 预览 ────────────────────────────────────────────────────────────────
 # M99：窄屏（<80 列）自动单栏；0 禁用；列表密度 filename|detail

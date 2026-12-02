@@ -4,7 +4,7 @@
 
 - **更新时间**：2026-12-02
 - **当前阶段**：**M0–M126（已完成；FIX/REL-4 + FIX-7/8/9 + REL-7 全部实现关闭）；v1.6.0 GitHub Release + crates.io 1.6.0 已发布**（2026-11-28；人工项 deferred）。CURSOR-PREVIEW-OPEN 批次（2026-12-02 蒸馏）**5/5 完成，未发版**。CMD-EXT 批次（2026-12-02 蒸馏）**5/5 完成，未发版**。
-- **当前任务**：无未勾选任务（CMD-EXT 5/5 完成；等待下一批指令；人工桌面输入法验证 deferred）。
+- **当前任务**：IME-ZOOM-2（TASKS.md 第一个未勾任务；z 系列切换后目录立即应用）。
 - **阶段状态**：M0–M38-3 + AUDIT + MISC 全部完成（checkpoint 2bff891；单测数见各批次关闭记录，当前值以 `src/` 内 `#[test]` 计数为准）；M11-6 清单第 1 项 foot 已过；**0.9.0/0.10.0 经用户决策跳过不再发布**（版本序列 0.8.0 → 0.11.0 → 0.11.1）
 - **基线**：不固化 commit hash，以执行时的 `HEAD` 为准；提交文档后 HEAD 变化属正常，无需回改本文档
 
@@ -28,6 +28,8 @@
 
 
 ## 批次关闭记录
+
+- IME-ZOOM-1（2026-12-02，命令模式输入法默认开启折中方案；1/2 子任务完成，未发版）：`command_mode_force_ascii` 默认改 true（serde `default_true` + 配置模板同步），新增 `ime_periodic_editable` 把命令模式排除出 1s 周期兜底与 FocusGained 兜底（仅进入边界切一次），状态转换边界仍用 `ime_editable_mode_for` 保 saved 状态。2 项回归测试；795 单测 + 14 集成通过；fmt/clippy/build/`--version`/harness 全绿；**不触发版本 bump/tag/Release**。
 
 - CMD-EXT（2026-12-02，命令模式扩展批次收尾；5/5 完成，未发版）：COMMAND-CONTRACT §2/§3/§5/§7/§9 + STATUSLINE §3/§6 + GUIDE §11.5/M123/配置表 + NOTES 同步；`COMMAND-CONTRACT` §7 S1 提示与 render.rs 实际文案一致；793 单测 + 14 集成 + `--version`/`--help` + harness_check 全绿；**不触发版本 bump/tag/GitHub Release**（用户明确要求）。真实桌面输入法往返验证 deferred（环境依赖）。
 - CMD-EXT-4（2026-12-02，外部命令 `--help` 轻量解析；4/5 子任务完成，未发版）：`parse_help_output` 纯函数（`-` 开头 token、去尾逗号、每行≤3、总≤40）、`external_arg_help_with` 注入 runner（`--help` → `-h` 回退）、`external_arg_help_memo` 按命令名缓存（含失败结果），全程 Result 忽略静默降级；3 项回归测试。793 单测通过；fmt/clippy -D warnings/build/`--version`/harness 全绿；**不触发版本 bump/tag/Release**。

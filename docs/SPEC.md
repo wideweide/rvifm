@@ -2903,3 +2903,22 @@ append_rules = [
 - 不做参数值语义校验（S4 仅填充文本）；不修改 `%` 变量展开与命令执行链路。
 
 **门禁**：每任务 `cargo fmt` / `cargo clippy -- -D warnings` / `cargo build` / `cargo test` / `--version`；TUI 改动按 ACCEPTANCE 用 `TestBackend` 验证；`harness_check` 通过；不触发版本 bump/tag/GitHub Release。
+
+## IME-ZOOM — 命令模式输入法默认开启与 z 系列即时刷新（2026-12-02 蒸馏）
+
+**MUST**
+
+1. **IME-ZOOM-1 命令模式输入法默认开启（折中方案）**：`[ui] command_mode_force_ascii` 默认值由 `false` 改为 `true`；进入命令模式时切一次英文，退出恢复进入前状态。命令模式**不参与** 1 秒周期 `force_english` 兜底与 `FocusGained` 兜底——仅进入边界触发一次，避免中文用户在命令模式输入中文内容时被周期打断。工具不可用/无输入法框架时静默降级，不阻塞命令模式、不在状态栏报错。
+2. **IME-ZOOM-2 z 系列切换后目录立即应用**：`za`/`zo`/`zm`（隐藏文件切换）与 `zM`/`zO`（过滤器临时重置/恢复）改变 `show_hidden`/过滤器后，目录条目**立即应用**，不等待后台异步加载的下一帧；光标在**新**条目集合上保持原文件/最近邻居。
+
+**SIMPLIFIED**
+
+- 保持 `src/ime.rs` worker 与 `[ime]` 后端，零新增依赖。折中方案仅调整"默认开关"与"周期兜底适用范围"，不改变 FIX-9 既有 Normal/文本输入边界策略。
+- 即时刷新仅针对 z 系列低频操作同步刷新目录；其它路径维持 M92-1 后台 `ListLoader`。
+
+**OUT_OF_SCOPE**
+
+- 不改变 za/zo/zm/zM/zO 的键位映射与语义（仅修复应用时机与光标落点）。
+- 不改变 tutor 判定逻辑、持久化格式与快捷键语义。
+
+**门禁**：每任务 `cargo fmt` / `cargo clippy --all-targets -- -D warnings` / `cargo build` / `cargo test` / `--version` / `harness_check`；不触发版本 bump/tag/GitHub Release。

@@ -1377,3 +1377,8 @@
 - [x] CMD-EXT-3 内部命令静态参数 Schema（archive/sync/extract/find/grep/chmod/du/dup）+ S4 渲染（见 SPEC 3）
 - [x] CMD-EXT-4 外部命令 `--help` 轻量解析 + 按命令名缓存 + 失败降级（见 SPEC 4）
 - [x] CMD-EXT-5 文档同步：COMMAND-CONTRACT §2/3/5/7/9、STATUSLINE §3、GUIDE、NOTES（见 SPEC 5）
+
+## IME-ZOOM — 命令模式输入法默认开启与 z 系列即时刷新（2026-12-02 蒸馏，见 SPEC IME-ZOOM 节）
+
+- [x] IME-ZOOM-1 `[ui] command_mode_force_ascii` 默认 true + 命令模式排除 1s 周期兜底（仅进入边界切英文）（见 SPEC 1）
+- [ ] IME-ZOOM-2 za/zo/zm/zM/zO 切换后目录立即应用 + 新条目上保持光标（见 SPEC 2）

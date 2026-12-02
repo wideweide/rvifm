@@ -285,10 +285,11 @@ pub struct UiConfig {
     /// PREVIEW-DEBOUNCE：光标移动/点击后预览触发防抖（毫秒，默认 100）。
     #[serde(default = "default_preview_debounce_ms")]
     pub preview_debounce_ms: u64,
-    /// CMD-EXT-1：进入命令模式（`:`）自动切英文、退出恢复原输入法状态。
-    /// 默认 false——保持 FIX-9 既有语义（命令模式属文本输入态，恢复中文）。
-    /// true 时复用 `[ime]` 后端；工具不可用静默降级，不阻塞命令模式。
-    #[serde(default)]
+    /// CMD-EXT-1/IME-ZOOM-1：进入命令模式（`:`）自动切英文、退出恢复原输入法状态。
+    /// 默认 true（折中方案）：仅进入边界切一次，命令模式不参与 1s 周期兜底，
+    /// 中文用户可在命令模式内自行切中文而不被周期打断。
+    /// 复用 `[ime]` 后端；工具不可用静默降级，不阻塞命令模式。显式 false 可关闭。
+    #[serde(default = "default_true")]
     pub command_mode_force_ascii: bool,
 }
 
@@ -351,7 +352,7 @@ impl Default for UiConfig {
             mouse_capture: true,
             animations: true,
             preview_debounce_ms: 100,
-            command_mode_force_ascii: false,
+            command_mode_force_ascii: true,
         }
     }
 }

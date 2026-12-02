@@ -743,11 +743,15 @@ fn cmdext1_command_mode_forces_ascii_is_opt_in_and_preserves_saved_state() {
 
 #[test]
 fn cmdext1_config_default_false_and_parse_true() {
-    assert!(!Config::default().ui.command_mode_force_ascii);
-    let parsed: Config = toml::from_str("[ui]\ncommand_mode_force_ascii = true\n").unwrap();
-    assert!(parsed.ui.command_mode_force_ascii);
+    // IME-ZOOM-1：默认值由 false 改为 true（折中方案）；显式 false 仍可关闭。
+    assert!(Config::default().ui.command_mode_force_ascii);
+    let parsed: Config = toml::from_str("[ui]\ncommand_mode_force_ascii = false\n").unwrap();
+    assert!(!parsed.ui.command_mode_force_ascii);
     let legacy: Config = toml::from_str("[ui]\nicons = true\n").unwrap();
-    assert!(!legacy.ui.command_mode_force_ascii, "旧配置默认 false");
+    assert!(
+        legacy.ui.command_mode_force_ascii,
+        "旧配置（无该键）取默认 true"
+    );
 }
 
 #[test]
@@ -19204,4 +19208,56 @@ fn cmdext4_external_help_cache_avoids_repeat_execution() {
     let second = crate::app::exec::external_arg_help_memo("!git status", &mut map, run);
     assert_eq!(first, second, "按命令名 git 缓存，参数行不同不影响");
     assert_eq!(*calls.borrow(), 1, "第二次不重复执行 --help");
+}
+
+// ── IME-ZOOM-1：命令模式默认强制英文 + 周期兜底排除 ──────────────────────────
+
+#[test]
+fn imezoom1_command_mode_excluded_from_periodic_force() {
+    let command = InputMode::Command {
+        input: String::new(),
+        hist_pos: None,
+        draft: String::new(),
+        comp: None,
+        ranked: Vec::new(),
+        cmd_mark_pending: false,
+    };
+    // 命令模式即使开启强制英文，周期兜底也视为"可编辑"（跳过 force_english）。
+    assert!(ime_periodic_editable(&command, true));
+    // 状态转换边界判定仍保持原语义（用于在进入时切一次、退出不覆盖 saved）。
+    assert!(!ime_editable_mode_for(&command, true));
+    // 其它非可编辑模式（Normal）仍参与周期兜底。
+    assert!(!ime_periodic_editable(&InputMode::Normal, true));
+    // 文本输入模式（Search）本来就不参与周期兜底。
+    let search = InputMode::Search {
+        input: String::new(),
+        origin: 0,
+    };
+    assert!(ime_periodic_editable(&search, true));
+}
+
+#[test]
+fn imezoom1_periodic_due_never_fires_for_command_mode() {
+    let command = InputMode::Command {
+        input: String::new(),
+        hist_pos: None,
+        draft: String::new(),
+        comp: None,
+        ranked: Vec::new(),
+        cmd_mark_pending: false,
+    };
+    let now = std::time::Instant::now();
+    let past = now - std::time::Duration::from_secs(2);
+    // 已到期（past < now），但命令模式被排除 → 不触发。
+    assert!(!ime_periodic_due(
+        now,
+        past,
+        ime_periodic_editable(&command, true)
+    ));
+    // 同样到期的 Normal 仍触发。
+    assert!(ime_periodic_due(
+        now,
+        past,
+        ime_periodic_editable(&InputMode::Normal, true)
+    ));
 }

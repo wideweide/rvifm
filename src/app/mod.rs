@@ -444,6 +444,17 @@ fn ime_editable_mode_for(mode: &InputMode, force_ascii: bool) -> bool {
     }
 }
 
+/// IME-ZOOM-1：1s 周期兜底与 FocusGained 兜底使用的"可编辑态"判定。
+/// 命令模式即使 `command_mode_force_ascii=true` 也只在**进入边界**切一次英文，
+/// 不参与周期兜底——否则中文用户在命令模式输入中文会被每秒强制打断。
+/// 状态转换边界仍用 `ime_editable_mode_for`（保证退出后 saved 状态不被覆盖）。
+pub(crate) fn ime_periodic_editable(mode: &InputMode, force_ascii: bool) -> bool {
+    if force_ascii && matches!(mode, InputMode::Command { .. }) {
+        return true;
+    }
+    ime_editable_mode_for(mode, force_ascii)
+}
+
 /// 命令行单键处理结果。
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum CmdInput {
@@ -1732,7 +1743,7 @@ fn run_with_initial_mode(
         // M47-6：切回终端窗口且不在可编辑模式时切英文；多数终端不发送此事件，
         // 故 Normal 模式 Esc 也触发（见下方 Normal 分支）。
         if matches!(key_ev, Some(Event::FocusGained))
-            && !ime_editable_mode_for(&mode, state.config.ui.command_mode_force_ascii)
+            && !ime_periodic_editable(&mode, state.config.ui.command_mode_force_ascii)
         {
             ime_worker.force_english();
             next_ime_force =
@@ -1743,7 +1754,7 @@ fn run_with_initial_mode(
         if ime_periodic_due(
             std::time::Instant::now(),
             next_ime_force,
-            ime_editable_mode_for(&mode, state.config.ui.command_mode_force_ascii),
+            ime_periodic_editable(&mode, state.config.ui.command_mode_force_ascii),
         ) {
             ime_worker.force_english();
             next_ime_force =
