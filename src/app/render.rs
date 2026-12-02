@@ -1986,7 +1986,10 @@ fn render_tutor_list(
         .title("🎓 向导模式 (:tutor)");
     let inner = block.inner(dialog);
     frame.render_widget(block, dialog);
-    let status_h = 4u16.min(inner.height.saturating_sub(2));
+    // TUTOR-ANIM：进度区需要 5 行（1 分割线 + 4 内容）才能展示完整动画：
+    // Row1 shimmer 境界标题 | Row2 呼吸 █░ 进度条 | Row3 Sparkline | Row4 hint。
+    // 真实终端高度足够时 status_h=6 → body=5；TestBackend 高度不足时自动降级。
+    let status_h = 6u16.min(inner.height.saturating_sub(2));
     let [mut list_area, status_area] =
         Layout::vertical([Constraint::Min(0), Constraint::Length(status_h)]).areas(inner);
     if let Some(q) = search {
