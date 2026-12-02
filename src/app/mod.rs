@@ -1022,7 +1022,17 @@ fn run_with_initial_mode(
             && full
             && crate::preview::preview_kind(&path) == crate::preview::PreviewKind::Image
         {
-            state.ensure_image_preview(&path);
+            let debounce_ms = state.config.ui.preview_debounce_ms;
+            let dominated = state
+                .active_tab()
+                .viewer_pending
+                .as_ref()
+                .is_some_and(|(p, since)| {
+                    p != &path || !crate::tab::preview_debounce_due(*since, debounce_ms)
+                });
+            if !dominated {
+                state.ensure_image_preview(&path);
+            }
         }
         // M60-4：Office/归档/PDF 文本的重型解析走后台（PDF 视觉页仍需 Frame，留在 UI 线程）。
         if let Some(path) = state.active_tab().preview_target() {
@@ -1040,41 +1050,78 @@ fn run_with_initial_mode(
                 || (kind == crate::preview::PreviewKind::Pdf
                     && state.config.preview.pdf_image_pages == 0);
             if special {
-                let external = state.config.preview.archive_external_listing;
-                state.ensure_special_preview_at_width(&path, external, markdown_width);
+                let debounce_ms = state.config.ui.preview_debounce_ms;
+                let dominated =
+                    state
+                        .active_tab()
+                        .viewer_pending
+                        .as_ref()
+                        .is_some_and(|(p, since)| {
+                            p != &path || !crate::tab::preview_debounce_due(*since, debounce_ms)
+                        });
+                if !dominated {
+                    let external = state.config.preview.archive_external_listing;
+                    state.ensure_special_preview_at_width(&path, external, markdown_width);
+                }
             }
         }
-        // M107-3：frecency 预览也需发起重型预览（md/Office/归档）的异步
-        // 渲染请求——此前只对普通 viewer 目标触发，导致 md 在 frecency
-        // 预览永远停在「渲染中…」。
-        if let Some(pane) = state
-            .active_tab()
-            .pane_frecency
-            .as_ref()
-            .filter(|p| state.config.preview.frecency_preview || p.preview_open)
-        {
-            {
+        // M107-3/PREVIEW-DEBOUNCE：frecency 预览重型预览也做防抖。
+        let frecency_special_target = {
+            let debounce_ms = state.config.ui.preview_debounce_ms;
+            let frecency_preview_enabled = state.config.preview.frecency_preview;
+            let pane_opt = state
+                .active_tab_mut()
+                .pane_frecency
+                .as_mut()
+                .filter(|p| p.preview_open || frecency_preview_enabled);
+            if let Some(pane) = pane_opt {
                 let visible = crate::app::exec::filter_jump(&pane.entries, &pane.query);
                 if let Some(entry) = visible.get(pane.cursor) {
                     let fpath = std::path::PathBuf::from(&entry.path);
-                    let fkind = crate::preview::preview_kind(&fpath);
-                    let fis_md = fpath.extension().is_some_and(|e| {
-                        matches!(
-                            e.to_string_lossy().to_ascii_lowercase().as_str(),
-                            "md" | "markdown"
-                        )
-                    });
-                    let fspecial = matches!(
-                        fkind,
-                        crate::preview::PreviewKind::Office | crate::preview::PreviewKind::Archive
-                    ) || (fis_md && state.config.preview.markdown_render)
-                        || (fkind == crate::preview::PreviewKind::Pdf
-                            && state.config.preview.pdf_image_pages == 0);
-                    if fspecial {
-                        let external = state.config.preview.archive_external_listing;
-                        state.ensure_special_preview_at_width(&fpath, external, markdown_width);
+                    let key = fpath.to_string_lossy().to_string();
+                    match pane.preview_debounce_since.as_ref() {
+                        Some((k, since)) if k == &key => {
+                            if crate::tab::preview_debounce_due(*since, debounce_ms) {
+                                pane.preview_debounce_since = None;
+                                Some(fpath)
+                            } else {
+                                None
+                            }
+                        }
+                        Some(_) => {
+                            pane.preview_debounce_since = Some((key, std::time::Instant::now()));
+                            None
+                        }
+                        None => {
+                            // 目标已稳定或首次：视为已稳定，交由 ensure 去重。
+                            Some(fpath)
+                        }
                     }
+                } else {
+                    pane.preview_debounce_since = None;
+                    None
                 }
+            } else {
+                None
+            }
+        };
+        if let Some(fpath) = frecency_special_target {
+            let fkind = crate::preview::preview_kind(&fpath);
+            let fis_md = fpath.extension().is_some_and(|e| {
+                matches!(
+                    e.to_string_lossy().to_ascii_lowercase().as_str(),
+                    "md" | "markdown"
+                )
+            });
+            let fspecial = matches!(
+                fkind,
+                crate::preview::PreviewKind::Office | crate::preview::PreviewKind::Archive
+            ) || (fis_md && state.config.preview.markdown_render)
+                || (fkind == crate::preview::PreviewKind::Pdf
+                    && state.config.preview.pdf_image_pages == 0);
+            if fspecial {
+                let external = state.config.preview.archive_external_listing;
+                state.ensure_special_preview_at_width(&fpath, external, markdown_width);
             }
         }
         // M53-3：归档成员预览——光标变化时解出临时只读副本（按 key 缓存）。
@@ -1101,7 +1148,11 @@ fn run_with_initial_mode(
                             .archive_preview_pending
                             .as_ref()
                             .is_some_and(|(k, since)| {
-                                k == &key && crate::tab::preview_debounce_due(*since)
+                                k == &key
+                                    && crate::tab::preview_debounce_due(
+                                        *since,
+                                        state.config.ui.preview_debounce_ms,
+                                    )
                             });
                         let registered = state
                             .active_tab()
@@ -2152,6 +2203,7 @@ fn run_with_initial_mode(
                                             preview_visual: None,
                                             preview_y_pending: false,
                                             preview_last_path: None,
+                                            preview_debounce_since: None,
                                         });
                                     mode = InputMode::Normal;
                                 }
@@ -3044,6 +3096,7 @@ fn run_with_initial_mode(
                                 preview_visual: None,
                                 preview_y_pending: false,
                                 preview_last_path: None,
+                                preview_debounce_since: None,
                             });
                         }
                         Outcome::EditFile { path } => {

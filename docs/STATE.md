@@ -4,7 +4,7 @@
 
 - **更新时间**：2026-12-02
 - **当前阶段**：**M0–M126（已完成；FIX/REL-4 + FIX-7/8/9 + REL-7 全部实现关闭）；v1.6.0 GitHub Release + crates.io 1.6.0 已发布**（2026-11-28；人工项 deferred）。CURSOR-PREVIEW-OPEN 批次（2026-12-02 蒸馏）进行中。
-- **当前任务**：`PREVIEW-DEBOUNCE`——修复 `w` 预览快速移动反复加载（防抖 + 旧请求丢弃）；见 `docs/TASKS.md` 第 133 节。
+- **当前任务**：`FILE-OPEN`——Office/ODF 默认系统 opener，不进归档 VFS；归档 VFS 仅显式归档格式；见 `docs/TASKS.md` 第 133 节。
 - **阶段状态**：M0–M38-3 + AUDIT + MISC 全部完成（checkpoint 2bff891；单测数见各批次关闭记录，当前值以 `src/` 内 `#[test]` 计数为准）；M11-6 清单第 1 项 foot 已过；**0.9.0/0.10.0 经用户决策跳过不再发布**（版本序列 0.8.0 → 0.11.0 → 0.11.1）
 - **基线**：不固化 commit hash，以执行时的 `HEAD` 为准；提交文档后 HEAD 变化属正常，无需回改本文档
 
@@ -22,8 +22,8 @@
 
 ## 下一步
 
-1. `PREVIEW-DEBOUNCE`：诊断根因并实现 `preview_debounce_ms`（默认 100）防抖 + 旧请求丢弃，快速移动只渲染最终结果；门禁绿后提交。
-2. 按序执行 `FILE-OPEN` → `CONTRACT-DOC`；每任务门禁绿后更新 TASKS/STATE 并提交。
+1. `FILE-OPEN`：诊断 Office/ODF 被当归档根因，修正 open/enter 分发与 VFS 范围，更新 GUIDE；门禁绿后提交。
+2. `CONTRACT-DOC`：同步 VIEW/COMMAND/SEARCH/GUIDE/NOTES/ACCEPTANCE/AGENTS；门禁绿后提交。
 3. CONTRACT-5 V5-2/V5-3、M11-6 真实终端大图、TUTOR-BADGE-M1 等人工项仍 deferred。
 
 

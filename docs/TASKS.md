@@ -1364,6 +1364,6 @@
 
 - [x] LIST-CURSOR-1 审计并统一删除/粘贴后光标定位：契约写入 VIEW/COMMAND/SEARCH + 共享 `post_delete_cursor`/`post_paste_cursor`（见 SPEC 1）
 - [x] PREVIEW-LOADING 预览加载盲文 spinner：`braille_spinner` 纯函数 + `<spinner> 加载中…` + animations/NO_COLOR 降级（见 SPEC 2）
-- [ ] PREVIEW-DEBOUNCE `w` 预览防抖/取消：`preview_debounce_ms` 默认 100 + 移动重置 + 旧请求丢弃（见 SPEC 3）
+- [x] PREVIEW-DEBOUNCE `w` 预览防抖/取消：`preview_debounce_ms` 默认 100 + 移动重置 + 旧请求丢弃（见 SPEC 3）
 - [ ] FILE-OPEN Office/ODF 默认系统 opener，不进归档 VFS；归档 VFS 仅显式归档格式（见 SPEC 4）
 - [ ] CONTRACT-DOC 契约与文档同步：VIEW/COMMAND/SEARCH/GUIDE/NOTES/ACCEPTANCE/AGENTS（见 SPEC 5）

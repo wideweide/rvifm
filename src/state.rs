@@ -1085,7 +1085,8 @@ impl AppState {
         let Some(tab) = self.tabs.get_mut(self.active) else {
             return;
         };
-        let Some(target) = tab.refresh_viewer_follow() else {
+        let debounce_ms = self.config.ui.preview_debounce_ms;
+        let Some(target) = tab.refresh_viewer_follow(debounce_ms) else {
             return;
         };
         // M114：Markdown 走专用异步渲染且行数是「渲染后样式行」，不能被原始

@@ -752,6 +752,8 @@ pub struct FrecencyPane {
     pub preview_y_pending: bool,
     /// M121：上次预览目标路径（用于切文件重置滚动/搜索状态）。
     pub preview_last_path: Option<String>,
+    /// PREVIEW-DEBOUNCE：预览目标防抖（路径, 时间戳）。
+    pub preview_debounce_since: Option<(String, std::time::Instant)>,
 }
 
 /// M107-5：frecency 面板内的弹出确认（删除记录/移除书签共用同风格）。
@@ -883,9 +885,9 @@ pub(crate) fn sort_entries_specs(entries: &mut [FileItem], specs: &[SortSpec], c
     });
 }
 
-/// M53-8：预览防抖到期判定（纯函数；150ms 内快速切换不重建）。
-pub(crate) fn preview_debounce_due(since: std::time::Instant) -> bool {
-    since.elapsed() >= std::time::Duration::from_millis(150)
+/// PREVIEW-DEBOUNCE：预览防抖到期判定（纯函数；默认 100ms，可配置）。
+pub(crate) fn preview_debounce_due(since: std::time::Instant, debounce_ms: u64) -> bool {
+    since.elapsed() >= std::time::Duration::from_millis(debounce_ms)
 }
 
 /// LIST-CURSOR-1：删除后光标定位（所有列表类 Normal 模式共用）。
@@ -1792,9 +1794,9 @@ impl Tab {
 
     /// M42：预览跟随——焦点留在原 pane 时，光标移动/目录切换后把对侧预览
     /// 切到当前光标文件；同一文件只钳制滚动位置（保留滚动）。
-    /// M53-8：目标稳定 150ms 才重建（快速 j/k 不生成中间预览）。
+    /// PREVIEW-DEBOUNCE：目标稳定 `debounce_ms` 才重建（快速 j/k 不生成中间预览）。
     /// M60-1：稳定后返回待加载目标（不再同步读盘）；由 AppState 交给后台 worker。
-    pub fn refresh_viewer_follow(&mut self) -> Option<PathBuf> {
+    pub fn refresh_viewer_follow(&mut self, debounce_ms: u64) -> Option<PathBuf> {
         if !self.view_mode || self.preview_focus {
             return None;
         }
@@ -1815,7 +1817,7 @@ impl Tab {
         let stable = self
             .viewer_pending
             .as_ref()
-            .is_some_and(|(p, since)| p == &target && preview_debounce_due(*since));
+            .is_some_and(|(p, since)| p == &target && preview_debounce_due(*since, debounce_ms));
         if stable {
             self.viewer_pending = None;
             Some(target)

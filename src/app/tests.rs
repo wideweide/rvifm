@@ -387,6 +387,7 @@ fn frec_state_with(entries: Vec<crate::frecency::ScoredEntry>, query: &str) -> A
         preview_visual: None,
         preview_y_pending: false,
         preview_last_path: None,
+        preview_debounce_since: None,
     });
     state
 }
@@ -634,6 +635,7 @@ fn m598_frecency_tab_enters_preview_and_backtab_is_disabled() {
         preview_visual: None,
         preview_y_pending: false,
         preview_last_path: None,
+        preview_debounce_since: None,
     });
     // M107-3：Tab 仅在预览已打开（w）后才切换焦点。
     state
@@ -778,8 +780,8 @@ fn press_follow(
     mods: KeyModifiers,
 ) -> Outcome {
     let out = press_msg(state, input, msg, code, mods);
-    state.active_tab_mut().refresh_viewer_follow();
-    // M53-8：测试模拟「用户停顿后」——强制刷新目标（生产由 150ms 防抖完成）。
+    state.active_tab_mut().refresh_viewer_follow(0);
+    // M53-8/PREVIEW-DEBOUNCE：测试模拟「用户停顿后」——强制刷新目标。
     if state.active_tab().view_mode && !state.active_tab().preview_focus {
         state.active_tab_mut().activate_viewer();
         state.active_tab_mut().viewer_pending = None;
@@ -3753,6 +3755,7 @@ fn m551_search_input_line_has_border_and_caret() {
         preview_visual: None,
         preview_y_pending: false,
         preview_last_path: None,
+        preview_debounce_since: None,
     };
     let row = |terminal: &ratatui::Terminal<ratatui::backend::TestBackend>, y: u16| -> String {
         let buf = terminal.backend().buffer().clone();
@@ -3813,10 +3816,13 @@ fn m551_search_input_line_has_border_and_caret() {
 
 #[test]
 fn m538_preview_debounce_skips_rapid_targets() {
-    // M53-8：快速切换期间的中间目标不应立即重建预览。
-    assert!(!crate::tab::preview_debounce_due(std::time::Instant::now()));
+    // M53-8/PREVIEW-DEBOUNCE：快速切换期间的中间目标不应立即重建预览。
+    assert!(!crate::tab::preview_debounce_due(
+        std::time::Instant::now(),
+        100
+    ));
     let old = std::time::Instant::now() - std::time::Duration::from_millis(200);
-    assert!(crate::tab::preview_debounce_due(old));
+    assert!(crate::tab::preview_debounce_due(old, 100));
 }
 
 #[test]
@@ -3892,6 +3898,7 @@ fn m534_frecency_r_removes_record_not_file() {
         preview_visual: None,
         preview_y_pending: false,
         preview_last_path: None,
+        preview_debounce_since: None,
     });
     // M59-9：r 仅清 keyword/mark（保留条目与分数），y 二次确认，u 连 keyword 恢复。
     state
@@ -4120,6 +4127,7 @@ fn m521_frecency_default_opposite_preview_and_view_always_opposite() {
         preview_visual: None,
         preview_y_pending: false,
         preview_last_path: None,
+        preview_debounce_since: None,
     });
     let backend = ratatui::backend::TestBackend::new(80, 12);
     let mut terminal = ratatui::Terminal::new(backend).unwrap();
@@ -4217,6 +4225,7 @@ fn m4912_frecency_title_filter_and_search_esc_keeps_query() {
         preview_visual: None,
         preview_y_pending: false,
         preview_last_path: None,
+        preview_debounce_since: None,
     });
     let backend = ratatui::backend::TestBackend::new(100, 12);
     let mut terminal = ratatui::Terminal::new(backend).unwrap();
@@ -4283,6 +4292,7 @@ fn m4915_frecency_dd_delete_and_u_restore() {
         preview_visual: None,
         preview_y_pending: false,
         preview_last_path: None,
+        preview_debounce_since: None,
     });
     let mut input = crate::app::InputState::default();
     press(
@@ -4439,6 +4449,7 @@ fn m491_frecency_preview_fixed_on_right() {
         preview_visual: None,
         preview_y_pending: false,
         preview_last_path: None,
+        preview_debounce_since: None,
     });
     let backend = ratatui::backend::TestBackend::new(80, 12);
     let mut terminal = ratatui::Terminal::new(backend).unwrap();
@@ -5254,6 +5265,7 @@ fn m34_5_frecency_pane_title_icons_and_query_echo() {
         preview_visual: None,
         preview_y_pending: false,
         preview_last_path: None,
+        preview_debounce_since: None,
     });
     let backend = ratatui::backend::TestBackend::new(80, 12);
     let mut terminal = ratatui::Terminal::new(backend).unwrap();
@@ -5321,6 +5333,7 @@ fn m475_frecency_pane_is_borderless_and_click_matches_list() {
         preview_visual: None,
         preview_y_pending: false,
         preview_last_path: None,
+        preview_debounce_since: None,
     });
     let area = ratatui::layout::Rect::new(0, 0, 80, 12);
     let backend = ratatui::backend::TestBackend::new(80, 12);
@@ -11853,6 +11866,7 @@ fn fix8_mouse_click_in_frecency_pane_jumps_focused_right_pane() {
         preview_visual: None,
         preview_y_pending: false,
         preview_last_path: None,
+        preview_debounce_since: None,
     });
     let area = ratatui::layout::Rect::new(0, 0, 100, 30);
     let [_, _, right, _] = pane_layout(area, crate::config::LayoutMode::Dual, false);
@@ -11917,6 +11931,7 @@ fn fix8_frecency_preview_uses_view_renderer_for_images_and_text() {
             preview_visual: None,
             preview_y_pending: false,
             preview_last_path: None,
+            preview_debounce_since: None,
         });
         state.config.preview.frecency_preview = true;
         let backend = ratatui::backend::TestBackend::new(100, 30);
@@ -15376,6 +15391,7 @@ fn m862_frecency_d_batch_and_dd_current() {
         preview_visual: None,
         preview_y_pending: false,
         preview_last_path: None,
+        preview_debounce_since: None,
     });
     let mut input = crate::app::InputState::default();
     let mut msg = None;
@@ -16731,6 +16747,7 @@ fn m1051_frecency_overlay_keeps_opposite_pane_without_preview() {
         preview_visual: None,
         preview_y_pending: false,
         preview_last_path: None,
+        preview_debounce_since: None,
     });
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 24)).unwrap();
     terminal
@@ -16789,6 +16806,7 @@ fn m1053_first_row_score_is_visible() {
         preview_visual: None,
         preview_y_pending: false,
         preview_last_path: None,
+        preview_debounce_since: None,
     });
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 12)).unwrap();
     terminal
@@ -16854,6 +16872,7 @@ fn m1054_jk_moves_frecency_cursor_while_preview_focused() {
         preview_visual: None,
         preview_y_pending: false,
         preview_last_path: None,
+        preview_debounce_since: None,
     };
     state.active_tab_mut().pane_frecency = Some(pane.clone());
     let mut input = crate::app::InputState::default();
@@ -16934,6 +16953,7 @@ fn m1055_multi_delete_focus_follows_below_item() {
         preview_visual: None,
         preview_y_pending: false,
         preview_last_path: None,
+        preview_debounce_since: None,
     };
     let mut msg = None;
     crate::app::keys::frecency_delete_indices(&mut pane, vec![1, 2], &mut msg);
@@ -17000,6 +17020,7 @@ fn m1073_tab_disabled_when_preview_closed_and_toggles_focus_when_open() {
         preview_visual: None,
         preview_y_pending: false,
         preview_last_path: None,
+        preview_debounce_since: None,
     });
     let mut input = crate::app::InputState::default();
     let mut msg = None;
@@ -17086,6 +17107,7 @@ fn m1075_delete_and_bookmark_use_same_popup_confirm() {
         preview_visual: None,
         preview_y_pending: false,
         preview_last_path: None,
+        preview_debounce_since: None,
     };
     for (title, action) in [
         (
@@ -17157,6 +17179,7 @@ fn m1076_normal_mode_ignores_printable_keys_except_slash() {
         preview_visual: None,
         preview_y_pending: false,
         preview_last_path: None,
+        preview_debounce_since: None,
     });
     let mut input = crate::app::InputState::default();
     let mut msg = None;
@@ -17424,6 +17447,7 @@ fn m1081_view_image_renders_directly_frecency_keeps_metadata_quick() {
         preview_visual: None,
         preview_y_pending: false,
         preview_last_path: None,
+        preview_debounce_since: None,
     });
     terminal
         .draw(|f| crate::app::preview::render_view_path(f, &state, &img, area, None))
@@ -17506,6 +17530,7 @@ fn m1113_frecency_preview_navigation_matches_view() {
         preview_visual: None,
         preview_y_pending: false,
         preview_last_path: None,
+        preview_debounce_since: None,
     });
     let mut input = crate::app::InputState::default();
     let mut msg = None;
@@ -17604,6 +17629,7 @@ fn m1112_selected_score_not_black_under_reverse() {
         preview_visual: None,
         preview_y_pending: false,
         preview_last_path: None,
+        preview_debounce_since: None,
     });
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 12)).unwrap();
     terminal
@@ -18411,6 +18437,7 @@ fn frecency_pane_fixture(normal: bool, preview_focus: bool) -> crate::tab::Frece
         preview_visual: None,
         preview_y_pending: false,
         preview_last_path: None,
+        preview_debounce_since: None,
     }
 }
 
