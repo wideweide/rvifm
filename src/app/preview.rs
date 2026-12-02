@@ -18,6 +18,27 @@ pub(crate) fn markdown_preview_width(state: &AppState, terminal_width: u16) -> u
 }
 use std::fs;
 
+/// PREVIEW-LOADING：盲文 spinner 帧（100ms 切换）。纯函数，可测试。
+pub(crate) fn braille_spinner(elapsed_ms: u64) -> &'static str {
+    const FRAMES: [&str; 10] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
+    FRAMES[((elapsed_ms / 100) as usize) % FRAMES.len()]
+}
+
+/// PREVIEW-LOADING：预览加载提示。animations=false 或 NO_COLOR 时静态 `[⋯]`。
+pub(crate) fn preview_loading_label(state: &AppState, suffix: &str) -> String {
+    let anim_on = state.config.ui.animations && std::env::var_os("NO_COLOR").is_none();
+    let head = if anim_on {
+        braille_spinner(crate::app::render::anim_elapsed_ms())
+    } else {
+        "[⋯]"
+    };
+    if suffix.is_empty() {
+        format!("{head} 加载中…")
+    } else {
+        format!("{head} 加载中… {suffix}")
+    }
+}
+
 /// M34-4：查看器内容渲染（M17 VIEW-1 文本 + 图片/目录/PDF/Office 分流）——
 /// 对侧 pane 复用：render_right_pane（焦点左）与 render()（焦点右）分派到
 /// 非焦点 pane。预览目标 = preview_path()（M34-4 起焦点感知）。
@@ -183,10 +204,10 @@ pub(crate) fn render_view_path(
             // M117：解码超时/失败给出明确提示，不再无限停在「解码中」。
             let text = match state.image_preview_status(&path) {
                 crate::state::ImagePreviewStatus::TimedOut => {
-                    "图片解码超时（>5 秒），后台仍在尝试…"
+                    "图片解码超时（>5 秒），后台仍在尝试…".to_owned()
                 }
-                crate::state::ImagePreviewStatus::Failed => "图片解码失败，稍后重试…",
-                _ => "图片解码中…（后台加载）",
+                crate::state::ImagePreviewStatus::Failed => "图片解码失败，稍后重试…".to_owned(),
+                _ => preview_loading_label(state, ""),
             };
             frame.render_widget(Paragraph::new(text), inner);
         }
@@ -283,9 +304,9 @@ pub(crate) fn render_view_path(
     {
         frame.render_widget(
             Paragraph::new(vec![
-                Line::from(format!(
-                    "预览生成中… {}",
-                    path.display().to_string().replace('\\', "/")
+                Line::from(preview_loading_label(
+                    state,
+                    &path.display().to_string().replace('\\', "/"),
                 )),
                 Line::from("（后台加载；移动光标或按 Esc 可取消等待）"),
             ]),
@@ -330,7 +351,7 @@ pub(crate) fn render_view_path(
                 inner,
             );
         } else {
-            frame.render_widget(Paragraph::new("Markdown 渲染中…"), inner);
+            frame.render_widget(Paragraph::new(preview_loading_label(state, "")), inner);
         }
         return;
     }
@@ -347,6 +368,8 @@ pub(crate) fn render_view_path(
                     .map(|l| Line::from(l.clone()))
                     .collect::<Vec<_>>();
                 frame.render_widget(Paragraph::new(rendered), inner);
+            } else if state.special_pending.as_deref() == Some(path.as_path()) {
+                frame.render_widget(Paragraph::new(preview_loading_label(state, "")), inner);
             } else {
                 let preview = crate::preview::render_preview(&path, inner.height.max(1) as usize);
                 frame.render_widget(preview.into_paragraph(), inner);
@@ -366,6 +389,8 @@ pub(crate) fn render_view_path(
                     .map(|l| Line::from(l.clone()))
                     .collect::<Vec<_>>();
                 frame.render_widget(Paragraph::new(rendered), inner);
+            } else if state.special_pending.as_deref() == Some(path.as_path()) {
+                frame.render_widget(Paragraph::new(preview_loading_label(state, "")), inner);
             } else {
                 let preview = crate::preview::archive_preview_cached_with_config(
                     &path,
@@ -395,15 +420,38 @@ pub(crate) fn render_view_path(
                     }
                 } else {
                     // 视觉不可用（文本层足够且无 prefer / 渲染失败）→ 文本回退。
-                    let preview =
-                        crate::preview::render_preview(&path, inner.height.max(1) as usize);
-                    frame.render_widget(preview.into_paragraph(), inner);
+                    if let Some((_, lines)) = state.special_preview.peek(&path) {
+                        let rendered = lines
+                            .iter()
+                            .take(inner.height.max(1) as usize)
+                            .map(|l| Line::from(l.clone()))
+                            .collect::<Vec<_>>();
+                        frame.render_widget(Paragraph::new(rendered), inner);
+                    } else if state.special_pending.as_deref() == Some(path.as_path()) {
+                        frame
+                            .render_widget(Paragraph::new(preview_loading_label(state, "")), inner);
+                    } else {
+                        let preview =
+                            crate::preview::render_preview(&path, inner.height.max(1) as usize);
+                        frame.render_widget(preview.into_paragraph(), inner);
+                    }
                 }
                 return;
             }
             let inner = area;
-            let preview = crate::preview::render_preview(&path, inner.height.max(1) as usize);
-            frame.render_widget(preview.into_paragraph(), inner);
+            if let Some((_, lines)) = state.special_preview.peek(&path) {
+                let rendered = lines
+                    .iter()
+                    .take(inner.height.max(1) as usize)
+                    .map(|l| Line::from(l.clone()))
+                    .collect::<Vec<_>>();
+                frame.render_widget(Paragraph::new(rendered), inner);
+            } else if state.special_pending.as_deref() == Some(path.as_path()) {
+                frame.render_widget(Paragraph::new(preview_loading_label(state, "")), inner);
+            } else {
+                let preview = crate::preview::render_preview(&path, inner.height.max(1) as usize);
+                frame.render_widget(preview.into_paragraph(), inner);
+            }
             return;
         }
         _ => {}

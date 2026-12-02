@@ -16319,7 +16319,7 @@ fn m961_preview_shows_optimistic_placeholder() {
         }
     }
     let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
-    assert!(compact.contains("预览生成中"), "{compact}");
+    assert!(compact.contains("加载中"), "{compact}");
 }
 
 #[test]

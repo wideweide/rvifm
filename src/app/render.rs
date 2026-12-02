@@ -1042,7 +1042,7 @@ pub(crate) fn tutor_rank(progress: &crate::tutor::TutorProgress) -> TutorRank {
 
 static ANIM_START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
 
-fn anim_elapsed_ms() -> u64 {
+pub(crate) fn anim_elapsed_ms() -> u64 {
     let start = ANIM_START.get_or_init(std::time::Instant::now);
     start.elapsed().as_millis() as u64
 }

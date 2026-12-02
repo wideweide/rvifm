@@ -278,6 +278,13 @@ pub struct UiConfig {
     /// rvifm 不处理鼠标事件，终端原生选择生效。
     #[serde(default = "default_true")]
     pub mouse_capture: bool,
+    /// LIST-CURSOR-1/PREVIEW-LOADING：UI 动画开关（spinner/shimmer 等）；false 或
+    /// NO_COLOR 时降级为静态提示。
+    #[serde(default = "default_true")]
+    pub animations: bool,
+    /// PREVIEW-DEBOUNCE：光标移动/点击后预览触发防抖（毫秒，默认 100）。
+    #[serde(default = "default_preview_debounce_ms")]
+    pub preview_debounce_ms: u64,
 }
 
 /// M39-6：主区布局模式——`[ui] layout`。
@@ -337,6 +344,8 @@ impl Default for UiConfig {
             icons: true,
             lazy_attrs: true,
             mouse_capture: true,
+            animations: true,
+            preview_debounce_ms: 100,
         }
     }
 }
@@ -864,6 +873,10 @@ fn merge_toml(base: &mut toml::Value, pack: toml::Value) {
 
 fn default_true() -> bool {
     true
+}
+
+fn default_preview_debounce_ms() -> u64 {
+    100
 }
 
 #[cfg(test)]
