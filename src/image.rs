@@ -82,6 +82,20 @@ pub(crate) fn fit_centered_rect(area: Rect, img_w: u32, img_h: u32, fw: u32, fh:
     }
 }
 
+/// 按最终协议实际占据的单元格尺寸在 area 内横纵双向居中。
+/// 与 `fit_centered_rect` 的区别：尺寸由协议 `size_for` 决定，避免 cell
+/// 取整与预计算矩形不一致时图片贴左上角。
+pub(crate) fn centered_rect(area: Rect, size: ratatui::layout::Size) -> Rect {
+    let width = size.width.min(area.width);
+    let height = size.height.min(area.height);
+    Rect {
+        x: area.x + area.width.saturating_sub(width) / 2,
+        y: area.y + area.height.saturating_sub(height) / 2,
+        width,
+        height,
+    }
+}
+
 /// 支持图片预览的扩展名（小写比较）。
 const IMAGE_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "bmp"];
 
@@ -94,10 +108,10 @@ pub fn decode(path: &Path) -> std::io::Result<image::DynamicImage> {
         .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
 }
 
-/// M62-1/M85：后台预缩放（显式 Nearest，速度优先）。把大图先缩到
+/// M62-1/M85：后台预缩放（Lanczos3，清晰度优先）。把大图先缩到
 /// `max_side` 以内，后台再做精确视口 resize+编码（M85 ThreadProtocol）。
-/// `fast_image_resize` 6.x 默认是 Lanczos3 卷积，旧的"默认 Nearest"注释
-/// 是错的；这里显式 `ResizeAlg::Nearest`，避免大图预缩放成为首帧瓶颈。
+/// 预缩放在解码线程执行，不阻塞 UI；保持 1600 上限不变，仅提升缩放质量，
+/// 避免 Nearest 两次采样造成的锯齿/细节丢失。
 pub const PREVIEW_MAX_SIDE: u32 = 1600;
 
 pub fn decode_for_preview(path: &Path, max_side: u32) -> std::io::Result<image::DynamicImage> {
@@ -120,8 +134,9 @@ pub fn decode_for_preview(path: &Path, max_side: u32) -> std::io::Result<image::
     .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
     let mut dst_view =
         fast_image_resize::images::Image::new(width, height, fast_image_resize::PixelType::U8x4);
-    let options =
-        fast_image_resize::ResizeOptions::new().resize_alg(fast_image_resize::ResizeAlg::Nearest);
+    let options = fast_image_resize::ResizeOptions::new().resize_alg(
+        fast_image_resize::ResizeAlg::Convolution(fast_image_resize::FilterType::Lanczos3),
+    );
     resizer
         .resize(&src_view, &mut dst_view, Some(&options))
         .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
@@ -347,7 +362,7 @@ impl ImageEngine {
             .new_protocol(
                 img,
                 Size::new(plan.rect.width, plan.rect.height),
-                Resize::Fit(None),
+                Resize::Fit(Some(ratatui_image::FilterType::Lanczos3)),
             )
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
         Ok((protocol, plan.rect))
@@ -649,6 +664,21 @@ mod tests {
                 .unwrap_or_else(|e| panic!("{protocol:?} 编码失败: {e}"));
             assert_eq!(rect, expected, "{protocol:?} 应使用同一居中缩放矩形");
         }
+    }
+
+    #[test]
+    fn m1176_centered_rect_centers_both_axes() {
+        let area = Rect::new(10, 3, 40, 12);
+        let r = centered_rect(area, ratatui::layout::Size::new(20, 4));
+        assert_eq!((r.x, r.y, r.width, r.height), (20, 7, 20, 4));
+        assert_eq!(r.x - area.x, area.right() - r.right(), "水平居中");
+        assert_eq!(r.y - area.y, area.bottom() - r.bottom(), "垂直居中");
+        // 奇数余量时左/上少一列，但两侧误差不超过 1。
+        let odd = centered_rect(Rect::new(0, 0, 41, 13), ratatui::layout::Size::new(20, 5));
+        assert_eq!((odd.x, odd.y), (10, 4));
+        // 协议尺寸超出可用区域时钳制到 area。
+        let big = centered_rect(area, ratatui::layout::Size::new(100, 100));
+        assert_eq!(big, area);
     }
 
     /// M46-1：图片渲染只落在传入的预览子矩形内，不向窗口其它区域溢出。

@@ -2277,3 +2277,10 @@ rvifm record  → 静默记录访问
 - **实现**：`pane_path_line` 只对路径本体裁剪，依次拼接 侧别前缀+路径、蓝色分支 Span、过滤 Span；宽度预算扣除三者，长路径时优先保留分支与过滤标记。
 - **文档**：SPEC M47-2、GUIDE 过滤段、ACCEPTANCE M120-5 同步顺序；TASKS 登记 FILTER-ORDER-1。
 - **验证**：新增 `m472_filter_marker_follows_git_branch`（断言 `(main)` 位于 `[filter:` 之前）；807 单测 + 14 集成全绿。
+
+### 2026-12-03 — 图片双向居中与缩放清晰度（IMG-FIT-QUALITY）
+
+- **保持上限**：用户要求保留 `[preview] image_max_side=1600`，因此预览像素大于 1600 时图片仍以 1600 为上限，不放大；仅修复居中与清晰度。
+- **居中**：原实现先按字节尺寸预计算 cell 矩形，再交给 `StatefulImage`，协议取整后可能比矩形小 1 格并贴左上角。改为用 `ThreadProtocol::size_for(Resize::Fit, area)` 取协议实际 cell 尺寸，再由 `centered_rect` 横纵双向居中；协议尚未就绪时回退 `fit_centered_rect`。
+- **清晰度**：原链路 `fast_image_resize Nearest 4000→1600` + ratatui-image `Nearest 1600→目标` 两次最近邻采样导致细节丢失。改为两段都使用 Lanczos3；实测预缩放 46ms→约 100ms（解码线程）、最终 26ms→约 42ms（编码 worker），UI 线程不增加阻塞。
+- **验证**：新增 `m1176_centered_rect_centers_both_axes`（水平/垂直边距相等、奇数余量、超界钳制）；808 单测 + 14 集成、fmt/clippy -D warnings/build 通过。

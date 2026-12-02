@@ -182,20 +182,37 @@ pub(crate) fn render_view_path(
             if preview_state.retry_after.is_some_and(|t| t > now) {
                 frame.render_widget(Paragraph::new("图片编码失败，稍后重试…"), inner);
             } else {
-                // M117：按协议尺度等比 fit 并居中；小图保持实际大小。
-                let rect = state
-                    .decoded_preview
-                    .as_ref()
-                    .filter(|(p, _)| p == &path)
-                    .map(|(_, img)| {
-                        let (fw, fh) = state.image_engine.font_size_cells();
-                        crate::image::fit_centered_rect(inner, img.width(), img.height(), fw, fh)
+                // M117：按协议实际 cell 尺寸横纵双向居中；小图保持实际大小。
+                // 使用 Lanczos3 做最终缩放，避免两次 Nearest 采样导致细节发糊。
+                let fit = ratatui_image::Resize::Fit(Some(ratatui_image::FilterType::Lanczos3));
+                let rect = preview_state
+                    .proto
+                    .size_for(
+                        fit.clone(),
+                        ratatui::layout::Size::new(inner.width, inner.height),
+                    )
+                    .map(|size| crate::image::centered_rect(inner, size))
+                    .or_else(|| {
+                        state
+                            .decoded_preview
+                            .as_ref()
+                            .filter(|(p, _)| p == &path)
+                            .map(|(_, img)| {
+                                let (fw, fh) = state.image_engine.font_size_cells();
+                                crate::image::fit_centered_rect(
+                                    inner,
+                                    img.width(),
+                                    img.height(),
+                                    fw,
+                                    fh,
+                                )
+                            })
                     })
                     .unwrap_or(inner);
                 // 记录当前绘制矩形（含坐标），布局变化由 ThreadProtocol 自动发 resize。
                 preview_state.rect = rect;
                 frame.render_stateful_widget(
-                    ratatui_image::StatefulImage::new().resize(ratatui_image::Resize::Fit(None)),
+                    ratatui_image::StatefulImage::new().resize(fit),
                     rect,
                     &mut preview_state.proto,
                 );

@@ -1412,6 +1412,10 @@
 - [x] GREP-HITLINE `:grep` 查看区命中行定位与高亮（见 SEARCH-CONTRACT §4；2026-12-02 落地：`sync_preview_to_selection` 滚到命中行 + pattern 高亮）
 - [x] V5-2/V5-3 `:view` 预览搜索输入态逐字实时过滤与 `n/N` 跳匹配（见 VIEW-CONTRACT §3.4；2026-12-02 落地：`viewer_search_input_key` 统一字符/退格实时同步 + 已有查询时 `n/N` 跳转）
 
+## IMG-FIT-QUALITY — 图片双向居中与缩放清晰度（2026-12-03）
+
+- [x] IMG-FIT-QUALITY-1 保持 1600 上限；按协议实际 cell 尺寸横纵双向居中；预缩放与最终 fit 改 Lanczos3 提升清晰度；新增 `centered_rect` 回归测试（2026-12-03：808 单测 + 14 集成全绿）
+
 ## CONTRACT-ALIGN — 契约落地口径统一（2026-12-02 审计整改，见 REVIEW「契约落地全面审计」）
 
 - [x] CONTRACT-ALIGN-1 契约标注落地状态：SEARCH §3.5/§4、VIEW §3.4 加 SIMPLIFIED/deferred 引用块；ACCEPTANCE 补未勾原因；TASKS/NOTES 登记 deferred 项。
