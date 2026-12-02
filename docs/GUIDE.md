@@ -162,6 +162,29 @@ S2/S3 键位（SEARCH-3/4）：`j/k/gg/G` 导航、`v` 进 Visual、`t` 标记/�
 | 渡劫 | ⚡ | `↯` | 100% 且有错题 | 全部掌握但存在未掌握记录 | 天劫加身，高风险操作不惧 |
 | 真仙 | ★ | `★` | 100% 且零错题 | **全部掌握且零错题** | 功德圆满，出师 |
 
+#### 境界视觉说明（颜色递进）
+
+低阶冷灰 → 中阶暖金 → 高阶紫蓝 → 渡劫赤红 → 真仙亮金；颜色本身讲了一个
+"从凡到仙"的故事。下表 TUI 列是与代码一致的主题 token 映射链。
+
+| 境界 | 文档主色 | 色值 | TUI 主题 token |
+|---|---|---|---|
+| 入门 | 灰绿 | `#7A9E7E` | `text.muted` |
+| 炼气 | 青灰 | `#6E8B9E` | `accent.deep` |
+| 筑基 | 土棕 | `#A0846C` | `accent.tertiary` |
+| 金丹 | 金色 | `#D4A017` | `accent.primary` |
+| 元婴 | 琥珀 | `#E07B39` | `success` |
+| 化神 | 紫色 | `#9B59B6` | `blue_dim` / `info` |
+| 炼虚 | 蓝紫 | `#7B68C4` | `accent.secondary` |
+| 合体 | 深蓝 | `#4A6FA5` | `orange_dim` / `warning` |
+| 大乘 | 银白 | `#C0C0C0` | `yellow` / `warning` |
+| 渡劫 | 赤红 | `#C0392B` | `error` |
+| 真仙 | 亮金 | `#F1C40F` | `accent.gold` / `accent.bright` |
+
+> 十六进制色值**仅供文档示意**，TUI 实际使用主题 token，不硬编码 RGB；
+> 切换 gruvbox / dracula / snowwhite 时境界颜色自动跟随。`accent.gold` /
+> `accent.bright` 为主题可选自定义 token，缺失时按上表回退链落到标准 token。
+
 ## 3. 浏览
 
 - 双栏模型：左右是能力一致的独立目录列表，快捷键与目录/文件命令作用于焦点 pane；

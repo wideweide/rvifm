@@ -1355,7 +1355,7 @@
 
 - [x] RANK-DOC-1 README 定位 quote 后插入修仙广告段落（原文或软化版待确认，见 SPEC RANK-DOC 1）
 - [x] RANK-DOC-2 GUIDE 新增修仙境界章节，阈值/解锁条件按 `TUTOR_RANKS`+`tutor_rank` 实际值校正（见 SPEC RANK-DOC 2）
-- [ ] RANK-DOC-3 GUIDE 颜色递进表与 TUI token 映射同步现状代码（或按确认改代码，见 SPEC RANK-DOC 3）
+- [x] RANK-DOC-3 GUIDE 颜色递进表与 TUI token 映射同步现状代码（或按确认改代码，见 SPEC RANK-DOC 3）
 - [ ] RANK-DOC-4 符号列与双宽降级方案落地（默认仅文档记录，见 SPEC RANK-DOC 4）
 - [ ] RANK-DOC-5 Tutor 视觉说明交叉引用 TUTOR-BADGE 节 + 文档门禁（见 SPEC RANK-DOC 5–6）
 - [deferred] RANK-DOC-6 可选升级符号应用到 tutor 显示（用户未确认，默认不做）
