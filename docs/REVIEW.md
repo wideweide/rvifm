@@ -137,3 +137,42 @@
 | V5-3 | §3.4 `n/N` 在 S3 搜索输入态跳匹配 | ViewerSearch InputMode 不识别 n/N，command_input 把它们当普通字符追加 | 同上：待决策 |
 
 验证（V5-1 实现）：`cargo fmt` → `cargo clippy --all-targets -- -D warnings` → `cargo build` → `cargo test` → `--version`；新增回归测试 `contract5_zz_viewport_center`（preview_nav 自带 tests 模块内，覆盖正常居中、上钳制、行数未知不动）。V5-2/V5-3 记录为 deferred，不阻塞 CONTRACT-5 批次关闭。
+
+
+## 契约落地全面审计（2026-12-02）
+
+**范围**：`VIEW-CONTRACT` / `COMMAND-CONTRACT` / `SEARCH-CONTRACT` / `STATUSLINE-CONTRACT` 四份契约（`CONTRACT-TEMPLATE` 为模板，无行为规则）；对照 `src/` 实现、`ACCEPTANCE` / `SPEC` / `TASKS` / `NOTES` / `GUIDE` / `AGENTS` / `STATE` / `PLAN`，并复核 `scripts/harness_check.py` 十三条规则。
+
+**重要前提**：`harness_check` 只校验文档间一致性（版本、批次勾选、测试计数、发布事实、向导映射等），**不校验契约条款是否被代码落实，也不校验 ACCEPTANCE 未勾项**。因此“十三条全绿”不能作为契约落地的证据。
+
+### 逐份结论
+
+| 契约 | 落地结论 | 依据 |
+|---|---|---|
+| STATUSLINE-CONTRACT | 已落地 | STATUSLINE-3SEG 后所有可达模式走共享三段式构造；FIND/GREP/FRECENCY badge 在覆盖层最终帧生效；`statusline_badge` token 回退链完整；CONTRACT-A3/A4 已复验勾选。全屏弹窗按 SPEC SIMPLIFIED 的独立覆盖层约定处理。 |
+| COMMAND-CONTRACT | 基本落地 | CONTRACT-4 与 CMD-EXT 各节验收全勾；LIST-CURSOR-1 的 §3.6 已由共享 `post_delete_cursor`/`post_paste_cursor` 落地；未发现新增差距。 |
+| VIEW-CONTRACT | 部分落地 | §3.4 的“字符输入实时过滤并高亮匹配”与“`n/N` 在搜索输入态跳匹配”（V5-2/V5-3）仍 deferred；其余 §3.1/§3.2/§3.3/§3.5/§4/§5/§6/§7 抽查通过。 |
+| SEARCH-CONTRACT | 部分落地 | §3.5 S2'/S3' 查看区按键矩阵未落地（仅 Tab/Esc/w/Ctrl-C 可用）；§4 `:grep` 结果“定位到命中行并高亮”未落地。其余 S1/S2/S3 交互抽查通过。 |
+
+### 具体差距（含证据）
+
+1. **SEARCH-CONTRACT §3.5 与实现冲突（高）**：契约列出查看区 `j/k/gg/G`、数字前缀、`/`、`n/N`、`yy`/`v`+`y`、`z M`、`zz` 全部复用 VIEW §3.3/§3.4；但 `src/app/keys.rs:642-644` 明确写着“查看区按键暂为 no-op，TODO(SEARCH-3-full)”，实际只处理 `Tab`/`Esc`/`w`/`Ctrl-C`。`TASKS.md` SEARCH-3 自述“查看区按键暂为 no-op”，`GUIDE.md:136/138` 却写“查看区可滚动/搜索”，`ACCEPTANCE.md` SEARCH-3 也未覆盖查看区按键。同一事实出现三种口径。
+2. **SEARCH-CONTRACT §4 与验收/GUIDE 冲突（高）**：契约称 `:grep` 结果“文本预览并定位到命中行；命中行高亮”；`render_live_find` 调用 `render_view_path(..., None)` 未传行号，`ACCEPTANCE.md:412` 该项仍未勾选并注明“SIMPLIFIED，留后续”，`GUIDE.md:146` 也写“查看区暂不自动定位到命中行”。契约是唯一声称已实现的文档。
+3. **VIEW-CONTRACT §3.4 与 TASKS 冲突（中）**：契约把 V5-2/V5-3 写成规范行为；`TASKS.md:1313` CONTRACT-5 勾选说明明确“V5-2/V5-3 实时过滤 deferred”，本文件前文 V5 差异表亦已记录为待决策。契约未标注例外，读者会误以为已实现。
+4. **STATUSLINE-CONTRACT §3 措辞陈旧（低）**：`TUTOR` / `ARCHIVE` 仍标“（未来）”，而 tutor 与归档创建均已存在；两者作为全屏覆盖层不渲染状态栏，按 SPEC STATUSLINE-3SEG/OVERLAY-OPAQUE 的独立约定处理，但映射表未说明该豁免。
+
+### 跨文档一致性问题
+
+- `ACCEPTANCE.md` 章节编号乱序：`## 127. CONTRACT` 出现在 `## 130` 之后，`## 137. STATUSLINE-3SEG` 出现在 `## 136` 之前。
+- `ACCEPTANCE.md` 的 `## 132. RANK-DOC（待确认）` 与 `TASKS.md` 全勾、`STATE.md` “5/5 完成”冲突。
+- `ACCEPTANCE.md` 仍有 **114 项未勾选**，集中在 M15（40）、M16（17）、M28（10）、M30（10）等历史批次，而对应 TASKS 批次已全勾；多为人工验收未闭合，`harness_check` 不检查这一维度。
+- `harness_check` 规则未覆盖“契约矩阵行 ↔ 验收条目”的映射完整性，也未覆盖 ACCEPTANCE 未勾与 TASKS 勾选的一致性。
+
+### 整改建议（按优先级）
+
+1. 先统一口径：若暂不实现，给 SEARCH §3.5/§4、VIEW §3.4 加“SIMPLIFIED/deferred”标注并在 ACCEPTANCE 明确未勾原因；若决定实现，则补 `preview_nav` 路由与 grep 命中行定位，再同步三份文档。
+2. 修正 ACCEPTANCE 章节编号与 RANK-DOC 标题，对 114 项历史未勾项统一处理（勾选或标 deferred）。
+3. 增强 `harness_check`：新增规则校验 ACCEPTANCE 未勾项与 TASKS 勾选状态的关系，以及契约矩阵关键行在 ACCEPTANCE 中有对应条目。
+4. STATUSLINE §3 的“（未来）”改为“全屏覆盖层不渲染状态栏（见 SPEC STATUSLINE-3SEG SIMPLIFIED）”。
+
+**结论**：契约体系本身结构清晰、职责边界文档化完整，且 STATUSLINE/COMMAND 已基本落地；但 SEARCH 与 VIEW 存在契约超前于实现的条款，harness 自动化无法发现这类漂移，属于“文档一致但行为未兑现”的盲区。
