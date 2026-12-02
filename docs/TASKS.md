@@ -1366,4 +1366,4 @@
 - [x] PREVIEW-LOADING 预览加载盲文 spinner：`braille_spinner` 纯函数 + `<spinner> 加载中…` + animations/NO_COLOR 降级（见 SPEC 2）
 - [x] PREVIEW-DEBOUNCE `w` 预览防抖/取消：`preview_debounce_ms` 默认 100 + 移动重置 + 旧请求丢弃（见 SPEC 3）
 - [x] FILE-OPEN Office/ODF 默认系统 opener，不进归档 VFS；归档 VFS 仅显式归档格式（见 SPEC 4）
-- [ ] CONTRACT-DOC 契约与文档同步：VIEW/COMMAND/SEARCH/GUIDE/NOTES/ACCEPTANCE/AGENTS（见 SPEC 5）
+- [x] CONTRACT-DOC 契约与文档同步：VIEW/COMMAND/SEARCH/GUIDE/NOTES/ACCEPTANCE/AGENTS（见 SPEC 5）

@@ -114,10 +114,22 @@
 
 预览区的 `yy` / `v` / `V` / `y` / `/` / `n` / `N` 只作用于预览文本，不触发目录列表的文件操作或跳转语义。预览内容随列表光标移动自动更新；切换条目不残留上次渲染状态。
 
-## 7. 与其它文档的关系
+## 7. 加载指示与防抖（PREVIEW-LOADING / PREVIEW-DEBOUNCE）
+
+| 场景 | 行为 |
+| --- | --- |
+| 异步预览生成中（文本/图片/Office/PDF/目录 tree 等） | 显示 `<spinner> 加载中…`；spinner 帧 `⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏`，100ms 切换，复用现有 tick |
+| `[ui] animations = false` 或 `NO_COLOR` | 显示静态 `[⋯] 加载中…`，不闪烁 |
+| 光标移动/鼠标点击切换预览目标 | 延迟 `[ui] preview_debounce_ms`（默认 100）后发起渲染；窗口内再次移动重置计时 |
+| 旧请求在光标已移动后返回 | 丢弃，不渲染（generation/request-id 或目标快照比对） |
+| 防抖/加载等待期间 | 保持上一次内容或 spinner，不闪空白 |
+
+同步预览类型无 spinner。
+
+## 8. 与其它文档的关系
 
 - `SPEC.md`：MUST / SIMPLIFIED / OUT_OF_SCOPE 分级。
-- `NOTES.md`：`z M`、图片策略、上下文隔离的设计理由。
+- `NOTES.md`：`z M`、图片策略、上下文隔离、spinner/防抖的设计理由。
 - `GUIDE.md`：用户向简述并链接本文，不复制矩阵。
 - `ACCEPTANCE.md`：验收引用本文 §3。
 - `STATUSLINE-CONTRACT.md`：状态栏左段模式名（`VIEW` / `FRECENCY VIEW`）与布局；本文 §5 的 `N/M` 语义被其引用。

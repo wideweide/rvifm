@@ -2192,13 +2192,7 @@ rvifm record  → 静默记录访问
 ### 2026-12-02 — CURSOR-PREVIEW-OPEN 蒸馏登记与 LIST-CURSOR-1 审计
 
 - **批次目标**：统一列表类 Normal 模式删除/粘贴后光标定位，预览加载改盲文 spinner，修复 `w` 预览快速移动反复加载，Office/ODF 默认走系统 opener 不进归档 VFS，同步契约/文档。任务顺序固定：LIST-CURSOR-1 → PREVIEW-LOADING → PREVIEW-DEBOUNCE → FILE-OPEN → CONTRACT-DOC。
-- **LIST-CURSOR-1 审计（实现前）**：
-  - 目录列表单删：`dd` → `ConfirmDelete` → `execute_delete` → `refresh_tab_panes` → 异步 `drain_dir_loads` 仅 `cursor = cursor.min(len-1)`（`state.rs:1291`）；删除项下方元素上移到原索引，**已符合**单删“下一项/末项上方”。
-  - 目录列表批量删：`execute_tag_delete` 后 `Tab::refresh` 记名跟随 + clamp（`tab.rs:1305-1314`），对散列 tag 不稳健；**需修正**为“区块后下一项/末项上方”。
-  - 目录列表粘贴：`paste_yanked` 末尾 `refresh_tab_panes`（`exec.rs:5269`）仅 clamp，无“首个粘贴项”定位；**需修正**。
-  - frecency 结果列表：`frecency_delete_indices`（`keys.rs:924-961`）有 below_path 逻辑但仅测试调用（dead）；实时 confirm 删除分支（`keys.rs:1011-1024`）仅 `retain`，无 cursor 调整/ clamp；**需修正**复用 below_path 逻辑。frecency 无粘贴。
-  - cmdcomp 外部历史删除：确认后 `delete_external_history` + `build_command_list_comp`（`exec.rs:726-746`）强制 `index: 0`；**需修正**为“下一项/末项上方”。
-  - `:find`/`:grep` 标准结果视图：只读，无删除（`Action::DeleteSelected` 在 `in_results()` 且非 `results_actions_enabled()` 时返回“搜索结果视图只读”，`keys.rs:1825-1829`）；**已符合（不适用）**。`live_find_key` 无删除分支。
-  - 结论：统一抽 `post_delete_cursor`/`post_paste_cursor`（或等价共享 helper），覆盖目录/frecency/cmdcomp；目录单删可保留现状但应纳入统一语义验证。
-- **PREVIEW-DEBOUNCE 根因假设（审计）**：文本 viewer 有 150ms `preview_debounce_due`（`tab.rs:872-875`，`refresh_viewer_follow`），但 image（`rendered_image_target`/`ensure_image_preview`）与 special/MD（`ensure_special_preview_at_width`）无时间防抖，每帧/每路径变动直接起 worker；`drain_preview_results` 按 generation 丢弃 stale 显示，但不能阻止重复工作/占位闪烁。`preview_generation` 由 Viewer/Special/MD 共享，`image_generation` 独立。
-- **FILE-OPEN 根因（审计）**：`archive.rs` `ZIP_CONTAINERS` 含 `.docx/.xlsx/.pptx`，`is_archive_file`/`open_dispatch` 共用；`exec.rs:4960` 在 opener 前将任何 archive 文件送入 VFS；`tab.rs` `enter_selected` 同样按 `is_archive_file` 进 Archive。预览侧 `preview_kind` 已优先识别 Office，但 open 分发未对齐。修复需在 open/enter 路径前排除 Office/ODF（并补全 ODF 扩展）或拆分“可预览归档容器”与“可浏览归档 VFS”。
+- **LIST-CURSOR-1 审计与实现**：目录单删原已符合“下一项/末项上方”；批量删原依赖 name-follow（散列 tag 不稳）；粘贴原仅 clamp；frecency live confirm 删除无 cursor 调整、`frecency_delete_indices` 为 dead code；cmdcomp 外部历史删除确认后强制 `index:0`；`:find`/`:grep` 标准结果只读不适用。统一为 `post_delete_cursor` / `post_paste_cursor`，目录 pending focus anchor 统一消费（drain_dir_loads/Tab::refresh/Pane::refresh），frecency/cmdcomp 复用同一语义。
+- **PREVIEW-LOADING 实现**：`braille_spinner(elapsed_ms)` 纯函数（`⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏`，100ms 帧）。选择盲文序列理由：单列宽、终端兼容性好、与 opencode 对齐、动画感清晰；`[ui] animations=false` 或 `NO_COLOR` 降级为静态 `[⋯] 加载中…`，不闪烁。复用现有 100ms 事件循环 tick（`seq_poll_plan`）与 `render::anim_elapsed_ms()`。
+- **PREVIEW-DEBOUNCE 根因与方案**：文本 viewer 已有 150ms 防抖（`refresh_viewer_follow`），但 image/special/MD 在事件循环每帧无门控直接 `ensure_*`，快速移动产生重复 worker；`drain_preview_results` 仅丢弃 stale 显示。方案：`preview_debounce_ms`（默认 100）统一门控 viewer/image/special/frecency special，`viewer_pending` 在未稳定时阻止 ensure；stale 结果仍由 generation 丢弃；加载态保持 spinner/旧内容不闪空白。
+- **FILE-OPEN 根因与修复**：`ZIP_CONTAINERS` 含 `.docx/.xlsx/.pptx` 且 `is_archive_file`/open 分发共用，导致 `exec.rs`/`tab.rs` 在 opener 前把 Office zip 容器送入 VFS。修复：新增 `is_vfs_archive`（仅 `.zip/.tar/.tar.gz/.tgz/.tar.xz/.tar.bz2/.tar.zst/.7z`），VFS 进入改用它；`ZIP_CONTAINERS` 移除 Office 容器，Office/ODF 不再识别为归档，`l`/`Enter` 落到系统 opener；GUIDE 同步“进入 VFS 的归档格式 / 走系统 opener 的文档格式”。
