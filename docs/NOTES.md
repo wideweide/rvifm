@@ -2270,3 +2270,10 @@ rvifm record  → 静默记录访问
 - **处置**：`path_line_text_fit` 始终按 `width - suffix` 裁剪并按需加 `…`；左栏 Block 标题传 `width - 2`，右栏有边框时同样预留 2 列，无边框 Paragraph 不受影响。
 - **二次回归**：首轮修复后 `m991` 又暴露窄屏长路径把 `[右]` 前缀裁掉——裁剪保留的是尾部，前缀在头部。改为只对路径本体裁剪（预算扣除 `prefix` 与分支宽度），再把前缀拼回。
 - **验证**：新增 `m256_long_path_keeps_branch_in_bordered_title`、`m991_narrow_long_path_keeps_side_prefix`（修复前稳定失败、修复后通过）；806 单测 + 14 集成、fmt/clippy -D warnings/build 全绿。
+
+### 2026-12-02 — 路径行过滤标记排在分支之后（FILTER-ORDER）
+
+- **决策**：状态栏已不显示分支/过滤，两者都在 pane 顶部路径行；分支属于路径的语义修饰（`path (main)`），过滤是附加状态，因此顺序定为 `路径 (分支)  [filter: pattern]`，避免 `path [filter] (main)` 把分支与路径割裂。
+- **实现**：`pane_path_line` 只对路径本体裁剪，依次拼接 侧别前缀+路径、蓝色分支 Span、过滤 Span；宽度预算扣除三者，长路径时优先保留分支与过滤标记。
+- **文档**：SPEC M47-2、GUIDE 过滤段、ACCEPTANCE M120-5 同步顺序；TASKS 登记 FILTER-ORDER-1。
+- **验证**：新增 `m472_filter_marker_follows_git_branch`（断言 `(main)` 位于 `[filter:` 之前）；807 单测 + 14 集成全绿。

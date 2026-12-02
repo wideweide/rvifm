@@ -7067,6 +7067,34 @@ fn render_shows_filter_indicator() {
 }
 
 #[test]
+fn m472_filter_marker_follows_git_branch() {
+    // 路径行顺序：path (main)  [filter: pattern]——过滤标记在分支之后。
+    let (_tmp, mut state) = make_state(2);
+    let dir = state.active_tab().location.base_dir().to_path_buf();
+    state.git_cache.insert(
+        dir,
+        Some(crate::git::GitDirStatus {
+            branch: Some("main".to_owned()),
+            ..Default::default()
+        }),
+    );
+    state.active_tab_mut().filter = Some("*.txt".to_owned());
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(120, 10)).unwrap();
+    terminal
+        .draw(|frame| render(frame, &state, &InputMode::Normal, None))
+        .unwrap();
+    let buffer = terminal.backend().buffer().clone();
+    let row: String = (0..60u16).map(|x| buffer[(x, 1)].symbol()).collect();
+    let branch_at = row
+        .find("(main)")
+        .unwrap_or_else(|| panic!("缺分支标记: {row}"));
+    let filter_at = row
+        .find("[filter:")
+        .unwrap_or_else(|| panic!("缺过滤标记: {row}"));
+    assert!(branch_at < filter_at, "过滤标记应排在分支之后: {row}");
+}
+
+#[test]
 fn m472_filter_applies_to_focused_pane_and_esc_clears() {
     // M47-2：右栏过滤只筛右栏，Esc 清除；左栏不受影响。
     let tmp = TempDir::new().unwrap();

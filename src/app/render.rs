@@ -325,12 +325,20 @@ pub(crate) fn pane_path_line(
         .map(|b| unicode_width::UnicodeWidthStr::width(format!(" ({b})").as_str()) as u16)
         .unwrap_or(0);
     let path_text = location.display_path().replace('\\', "/");
+    // 过滤标记排在分支之后：path (branch)  [filter: pattern]。
+    let filter_suffix = filter
+        .map(|f| format!("  [filter: {f}]"))
+        .unwrap_or_default();
+    let filter_w = filter_suffix.chars().count() as u16;
     // 侧别前缀（[左]/[右]）必须保留：只对路径本体做尾部裁剪，再拼回前缀。
     let prefix_w = unicode_width::UnicodeWidthStr::width(prefix) as u16;
     let fitted = path_line_text_fit(
         path_text,
-        filter,
-        width.saturating_sub(branch_w).saturating_sub(prefix_w),
+        None,
+        width
+            .saturating_sub(branch_w)
+            .saturating_sub(prefix_w)
+            .saturating_sub(filter_w),
     );
     let base = format!("{prefix}{fitted}");
     let mut spans: Vec<Span<'static>> = vec![Span::from(base)];
@@ -339,6 +347,9 @@ pub(crate) fn pane_path_line(
             format!(" ({b})"),
             Style::new().fg(Color::Blue),
         ));
+    }
+    if !filter_suffix.is_empty() {
+        spans.push(Span::from(filter_suffix));
     }
     ratatui::text::Line::from(spans)
 }
