@@ -3779,7 +3779,7 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                 Some(_) => (
                     "COMMAND",
                     ":",
-                    " Enter 填充 · Ctrl-Enter 直接执行 · Esc 进入 Normal · Ctrl-C 取消",
+                    " Enter 填充（具体命令名补空格）· Ctrl-Enter 直接执行 · Esc 进入 Normal · Ctrl-C 取消",
                 ),
             };
             let mut spans = vec![statusline_badge_span(state, tab, badge)];

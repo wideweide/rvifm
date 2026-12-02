@@ -65,7 +65,7 @@
 ## 6. 与其它文档的关系
 
 - **VIEW-CONTRACT.md**：查看模式状态语义（S0–S3）与 `N/M` 三态；本文 §3 引用其状态名映射为 `VIEW` / `FRECENCY VIEW`。
-- **COMMAND-CONTRACT.md**：命令模式状态语义（S1/S2/S3）；本文 §3 把其映射为 `COMMAND` 系列。
+- **COMMAND-CONTRACT.md**：命令模式状态语义（S1/S2/S3 + CMD-EXT 的 S4 参数面板）；本文 §3 把其映射为 `COMMAND` 系列与 `COMMAND ARGS`。
 - **SPEC.md**：状态栏的 MUST 边界引用本文。
 - **GUIDE.md**：用户说明链接本文，不复制映射表。
 - **NOTES.md**：`VIEW` 代替 `-- 预览--`、`◀`/`▶` 不依赖 Nerd Font 的决策。

@@ -1376,4 +1376,4 @@
 - [x] CMD-EXT-2 回车补空格 + S4 状态定义：COMMAND/STATUSLINE 契约矩阵与映射（见 SPEC 2）
 - [x] CMD-EXT-3 内部命令静态参数 Schema（archive/sync/extract/find/grep/chmod/du/dup）+ S4 渲染（见 SPEC 3）
 - [x] CMD-EXT-4 外部命令 `--help` 轻量解析 + 按命令名缓存 + 失败降级（见 SPEC 4）
-- [ ] CMD-EXT-5 文档同步：COMMAND-CONTRACT §2/3/5/7/9、STATUSLINE §3、GUIDE、NOTES（见 SPEC 5）
+- [x] CMD-EXT-5 文档同步：COMMAND-CONTRACT §2/3/5/7/9、STATUSLINE §3、GUIDE、NOTES（见 SPEC 5）

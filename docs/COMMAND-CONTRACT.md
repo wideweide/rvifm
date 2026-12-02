@@ -117,12 +117,14 @@
 - S2：高亮背景铺满命令框宽度，**只显示 filter 内容**，不显示 “Normal” 字样；
   状态栏左段 badge（`COMMAND NORMAL`）见 STATUSLINE-CONTRACT §3。
 - S3：选中项背景与焦点目录列表的 Visual 选中色一致；badge `COMMAND VISUAL` 见 STATUSLINE-CONTRACT §3。
+- S4：补全浮层上方显示命令说明（内部 Schema / 外部 `--help` 摘要），下方为参数候选；badge `COMMAND ARGS` 见 STATUSLINE-CONTRACT §3。
 
 ## 5. 内部 / 外部命令边界
 
 - 补全候选：内置表 / shell 历史完整行。
 - 删除历史：内部命令禁止；外部命令允许单条（`dd`）与批量（`d`）。
 - 命令书签与内置变量：两者都支持。
+- 参数候选（CMD-EXT）：内部命令来自静态 Schema（`CMD_ARG_SCHEMAS`，含参数名/候选值/说明，覆盖 `archive`/`sync`/`extract`/`find`/`grep`/`chmod`/`du`/`dup`）；外部命令来自 `<cmd> --help`（或 `-h`）轻量提取 `-` 开头参数行，按命令名缓存、失败显示“无参数信息”，不集成全量补全引擎。
 
 ## 6. 内置变量
 
@@ -133,10 +135,11 @@
 
 | 状态 | 提示 |
 | --- | --- |
-| S1 有选中 | `Enter 填充 · Ctrl-Enter 直接执行 · Esc 进入 Normal · Ctrl-C 取消` |
+| S1 有选中 | `Enter 填充（具体命令名补一个空格）· Ctrl-Enter 直接执行 · Esc 进入 Normal · Ctrl-C 取消` |
 | S1 无选中 | `无匹配项 · Enter 直接执行 · Esc 进入 Normal · Ctrl-C 取消` |
 | S2 | badge `COMMAND NORMAL` · filter 内容 · `Esc 填充 · Ctrl-C 取消` |
 | S3 | badge `COMMAND VISUAL` · `d 删除 · t 标记 · yy 复制 · Esc 返回 · Ctrl-C 取消` |
+| S4 | badge `COMMAND ARGS` · `↑↓/j/k 选择参数 · Enter 填充 · Esc 返回 · Ctrl-C 取消` |
 
 ## 8. 键位上下文隔离
 
@@ -152,4 +155,5 @@
 ## 9. 与其它文档的关系
 
 SPEC 写 MUST；NOTES 写理由；GUIDE 写用户用法；ACCEPTANCE 引用 §3 验证；
-AGENTS 规定修改命令模式代码前先读本文并同步矩阵。预览区隔离原则见 `VIEW-CONTRACT.md` §6；状态栏左段模式名（`COMMAND` 系列）见 `STATUSLINE-CONTRACT.md` §3。
+AGENTS 规定修改命令模式代码前先读本文并同步矩阵。预览区隔离原则见 `VIEW-CONTRACT.md` §6；状态栏左段模式名（`COMMAND` / `COMMAND ARGS` 系列）见 `STATUSLINE-CONTRACT.md` §3。
+CMD-EXT 批次文档同步范围：本文 §2/§3/§5/§7/§9、`STATUSLINE-CONTRACT.md` §3、`GUIDE.md` §11.5、`NOTES.md` 决策记录；输入法切换可靠性依赖用户环境，见 `SPEC.md` CMD-EXT 节与 NOTES。

@@ -351,7 +351,7 @@ PDF 查看器：`[`/`]` 逐页翻页（任意页按需渲染；`[preview] pdf_im
 
 | 文件 | 作用 |
 |---|---|
-| `config.toml` | 键位分层（`[normal]`/`[visual]`/`[view]` 的 prepend/append/replace）、opener 规则、`[ui]`（theme/pane_borders/help_in_new_window…）、`[preview]`、`[frecency]`、`[keymap]`、`[command]`（scan_shell_history / quote_expansion）、Linux `[ime]` |
+| `config.toml` | 键位分层（`[normal]`/`[visual]`/`[view]` 的 prepend/append/replace）、opener 规则、`[ui]`（theme/pane_borders/help_in_new_window/command_mode_force_ascii…）、`[preview]`、`[frecency]`、`[keymap]`、`[command]`（scan_shell_history / quote_expansion）、Linux `[ime]` |
 | `keymap.example.toml` / `opener.example.toml` | 首次启动生成的键位/打开规则示例（复制片段到 `config.toml` 即可生效） |
 | `themes/<名>.toml` | 用户主题（opaline TOML） |
 | `remotes.toml` | SFTP 远端覆盖（在**数据目录**：Linux/macOS `~/.local/share/rvifm/`、Windows `%LOCALAPPDATA%\rvifm\`） |
@@ -419,12 +419,15 @@ engine。从其它窗口切回 rvifm（终端 FocusGained）或在 Normal 模式
 - 数据源：输入以 `!` 开头取外部命令历史，否则取内部命令列表；SEARCH 输入实时过滤并默认选中首项。
 - 导航：`↑/↓`、`Ctrl+j/Ctrl+k` 两模式通用；Normal 另支持 `j/k/gg/G` 与 `yy`；`Tab` 不再作为导航键。
 - 选定：**有匹配项时** `Enter` 把选中项填充到命令区（可再编辑后回车执行），`Ctrl+Enter` 直接执行；无匹配项时两者都执行输入内容。
+- CMD-EXT 回车补空格：填充**具体命令名**（内部精确命令或已匹配的外部命令历史行）时自动补一个空格，光标停在空格后（如 `:archive ` → 输入 `left` 后回车执行）；模糊前缀（仅作过滤词，非精确命令名）不补。
+- CMD-EXT 帮助/参数面板（S4）：`:archive`/`:sync`/`:extract`/`:find`/`:grep`/`:chmod`/`:du`/`:dup` 等有参数的命令回车后进入参数面板，上方显示命令说明、下方显示参数候选；`j/k`/`↑↓` 导航、`Enter` 填充参数、`Esc` 返回补全列表、`Ctrl-C` 退出命令模式。外部命令（`:!git` 等）会轻量尝试其 `--help`/`-h` 提取 `-` 开头参数作候选，失败则显示“无参数信息”（不保证覆盖率）。参数候选仅为文本填充，不做语义校验。
+- CMD-EXT 输入法自动切换（可选）：`[ui] command_mode_force_ascii = true`（默认 `false`）时，进入命令模式尝试切英文、退出恢复原输入法状态；依赖桌面已有 fcitx5/ibus/Win32 IME 命令，工具不可用时静默降级、不阻塞命令模式。终端 TUI 无法保证切换可靠性，详见 NOTES。
 - 多行外部命令在顶部「外部命令预览」框显示；外部命令执行后状态栏显示返回码（成功为 0）。
 - 外部命令（含参数/路径）写入 frecency `cmd` topic；独立 `rvifm cmd [query]` 可用只读选择器（fzf Ctrl+R 同款）。
 
 - `:` 开头：仅补全**内部命令**（名 + 描述，按使用频率 frecency 排序 → 前缀 → 字母序）。
 - `:!` 开头：仅补全 **shell 历史中的完整命令行**（带参数）；fzf Ctrl+R 同款，读已落盘历史，当前仍打开的 shell 会话中新命令可能缺失。
-- Normal 态外部命令源支持 `dd` 删除误输命令、`u` 恢复；只记录执行成功的命令。不做 PATH 扫描、不做 `execve` 守护、不做参数补全。
+- Normal 态外部命令源支持 `dd` 删除误输命令、`u` 恢复；只记录执行成功的命令。不做 PATH 扫描、不做 `execve` 守护；参数补全仅限上文 CMD-EXT 的静态 Schema 与外部 `--help` 轻量提取，不做全量补全引擎。
 - `[command] scan_shell_history = true`（默认开，增量读取）：完整命令行（含参数/路径）作为候选并写入 frecency `cmd` topic（M58-5）；可在配置中关闭。
 - 无内置 `!` 快捷键；需要快捷入口时自定义：
   ```toml
@@ -533,7 +536,7 @@ engine。从其它窗口切回 rvifm（终端 FocusGained）或在 Normal 模式
 
 ## 命令模式（M123）
 
-`:` 进入内部命令补全、`:!` 进入外部命令历史；Tab/方向键导航，Enter 填充、`Ctrl-Enter` 直接执行；Esc 从搜索进 Normal 再退出（vim 的 `Enter` 在本模式被“执行”占用，故用 Esc），`Ctrl-C` 直接取消。Normal 下 `v` 进 Visual、`t` 标记、`dd`/`d` 删除外部命令历史、`yy` 复制；内部命令不允许删除。完整状态矩阵见 [COMMAND-CONTRACT.md](COMMAND-CONTRACT.md)。
+`:` 进入内部命令补全、`:!` 进入外部命令历史；Tab/方向键导航，Enter 填充（具体命令名补一个空格）、`Ctrl-Enter` 直接执行；有参数信息的命令 Enter 后进入 S4 参数面板（见 §11.5）；Esc 从搜索进 Normal 再退出（vim 的 `Enter` 在本模式被“执行”占用，故用 Esc），`Ctrl-C` 直接取消。Normal 下 `v` 进 Visual、`t` 标记、`dd`/`d` 删除外部命令历史、`yy` 复制；内部命令不允许删除。完整状态矩阵见 [COMMAND-CONTRACT.md](COMMAND-CONTRACT.md)。
 
 ## 状态栏布局（M124）
 

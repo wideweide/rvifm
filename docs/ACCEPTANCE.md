@@ -1817,5 +1817,5 @@
 
 ### CMD-EXT-5 文档同步与门禁
 
-- [ ] CE5-1 COMMAND-CONTRACT §2/§3/§5/§7/§9、STATUSLINE §3、GUIDE 命令模式段、NOTES 一致无矛盾。
-- [ ] CE5-2 `cargo fmt` / `clippy -D warnings` / `build` / `test` / `--version` / `harness_check` 全绿；未触发版本 bump/tag/Release。
+- [x] CE5-1 COMMAND-CONTRACT §2/§3/§5/§7/§9、STATUSLINE §3、GUIDE 命令模式段、NOTES 一致无矛盾。（S4/补空格/参数补全分层均已同步；GUIDE 旧“no 参数补全”边界改为分层说明）
+- [x] CE5-2 `cargo fmt` / `clippy -D warnings` / `build` / `test` / `--version` / `harness_check` 全绿；未触发版本 bump/tag/Release。（793 单测 + 14 集成通过）
