@@ -3753,6 +3753,12 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                 .is_multiple_of(2);
             let (badge, prefix, hint) = match comp {
                 None => ("COMMAND", ":", ""),
+                // CMD-EXT-2/3：S4 参数面板（状态名映射见 STATUSLINE-CONTRACT §3）。
+                Some(c) if c.arg.is_some() => (
+                    "COMMAND ARGS",
+                    ":",
+                    " ↑↓/j/k 选择参数 · Enter 填充 · Esc 返回 · Ctrl-C 取消",
+                ),
                 Some(c) if c.normal => {
                     let visual = c.visual.is_some() || !c.tags.is_empty();
                     if visual {
@@ -4031,7 +4037,10 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                 );
             }
         }
-        let rect = command_completion_rect(frame.area(), comp.candidates.len());
+        // CMD-EXT-2/3：S4 面板高度按参数候选数计算（上方便捷说明占 2 行）。
+        let arg_count = comp.arg.as_ref().map(|a| a.args.len() + 2);
+        let rect =
+            command_completion_rect(frame.area(), arg_count.unwrap_or(comp.candidates.len()));
         frame.render_widget(ratatui::widgets::Clear, rect);
         // M112-1：fzf 式方框——整框一个边框，顶部 `>` 输入框 + 下方候选列表。
         let box_block = ratatui::widgets::Block::bordered().border_style(vifm_style("Border"));
@@ -4078,44 +4087,69 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         let thumb_lo = offset.saturating_mul(visible) / total.max(1);
         let thumb_hi =
             ((offset + visible).saturating_mul(visible) / total.max(1)).max(thumb_lo + 1);
-        let lines: Vec<Line> = comp
-            .candidates
-            .iter()
-            .enumerate()
-            .skip(offset)
-            .take(visible)
-            .enumerate()
-            .map(|(row, (i, name))| {
-                // M58-1：描述常显（路径候选无专有说明时给通用描述）。
-                let desc = comp
-                    .descs
-                    .get(i)
-                    .filter(|d| !d.is_empty())
-                    .cloned()
-                    .unwrap_or_else(|| "文件/路径".to_owned());
-                // M112-2：Normal 态 v 可视范围与光标同样高亮。
-                let in_visual = comp
-                    .visual
-                    .is_some_and(|a| (a.min(comp.index)..=a.max(comp.index)).contains(&i));
-                // M120-3：t/v 多选与目录列表焦点侧选中背景同源。
-                let style = if i == comp.index || in_visual || comp.tags.contains(&i) {
+        let lines: Vec<Line> = if let Some(arg) = comp.arg.as_ref() {
+            // CMD-EXT-2/3：上方命令说明 + 下方参数候选（选中行高亮）。
+            let mut out = vec![
+                Line::from(Span::styled(
+                    format!(" {}", arg.help),
+                    Style::new().fg(Color::LightYellow),
+                )),
+                Line::from(""),
+            ];
+            for (i, (value, desc)) in arg.args.iter().enumerate().skip(offset).take(visible) {
+                let style = if i == arg.index {
                     selected_row_style(true)
                 } else {
                     Style::new()
                 };
-                let marker = if row >= thumb_lo && row <= thumb_hi {
-                    "█"
-                } else {
-                    "░"
-                };
-                Line::from(vec![
-                    Span::from(format!(" {:<20}", name)),
-                    Span::from(desc),
-                    Span::from(format!(" {marker}")),
-                ])
-                .style(style)
-            })
-            .collect();
+                out.push(
+                    Line::from(vec![
+                        Span::from(format!(" {:<20}", value)),
+                        Span::from(desc.as_str()),
+                    ])
+                    .style(style),
+                );
+            }
+            out
+        } else {
+            comp.candidates
+                .iter()
+                .enumerate()
+                .skip(offset)
+                .take(visible)
+                .enumerate()
+                .map(|(row, (i, name))| {
+                    // M58-1：描述常显（路径候选无专有说明时给通用描述）。
+                    let desc = comp
+                        .descs
+                        .get(i)
+                        .filter(|d| !d.is_empty())
+                        .cloned()
+                        .unwrap_or_else(|| "文件/路径".to_owned());
+                    // M112-2：Normal 态 v 可视范围与光标同样高亮。
+                    let in_visual = comp
+                        .visual
+                        .is_some_and(|a| (a.min(comp.index)..=a.max(comp.index)).contains(&i));
+                    // M120-3：t/v 多选与目录列表焦点侧选中背景同源。
+                    let style = if i == comp.index || in_visual || comp.tags.contains(&i) {
+                        selected_row_style(true)
+                    } else {
+                        Style::new()
+                    };
+                    let marker = if row >= thumb_lo && row <= thumb_hi {
+                        "█"
+                    } else {
+                        "░"
+                    };
+                    Line::from(vec![
+                        Span::from(format!(" {:<20}", name)),
+                        Span::from(desc),
+                        Span::from(format!(" {marker}")),
+                    ])
+                    .style(style)
+                })
+                .collect()
+        };
         frame.render_widget(Paragraph::new(lines), list_area);
     }
     crate::app::selection::render_overlay(frame, state);

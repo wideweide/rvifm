@@ -1794,11 +1794,11 @@
 
 ### CMD-EXT-2 回车补空格 + S4 状态定义
 
-- [ ] CE2-1 `:archive` 回车填充后输入行变为 `:archive `（尾部一个空格、光标在其后）。
-- [ ] CE2-2 模糊前缀（未确定具体命令，如 `:arc` 且有二义候选）回车不补空格。
-- [ ] CE2-3 有参数 Schema/帮助信息的命令回车后进入 S4；无参数的命令维持原填充/执行行为。
-- [ ] CE2-4 COMMAND-CONTRACT §2 含 S4 定义、§3 含 Enter 规则；STATUSLINE §3 含 `COMMAND ARGS` 映射，TestBackend 断言 badge。
-- [ ] CE2-5 S1/S2/S3 既有判定与快捷键语义不回归（contract4 系列测试通过）。
+- [x] CE2-1 `:archive` 回车填充后输入行变为 `:archive `（尾部一个空格、光标在其后）。（`cmdext2_enter_appends_single_space_only_for_exact_command`）
+- [x] CE2-2 模糊前缀（未确定具体命令，如 `:arc` 且有二义候选）回车不补空格。（同上：`arch` 不补）
+- [x] CE2-3 有参数 Schema/帮助信息的命令回车后进入 S4；无参数的命令维持原填充/执行行为。（`cd` 补空格但不进 S4；`archive` 进 S4）
+- [x] CE2-4 COMMAND-CONTRACT §2 含 S4 定义、§3 含 Enter 规则；STATUSLINE §3 含 `COMMAND ARGS` 映射，TestBackend 断言 badge。（`cmdext2_statusline_shows_command_args_badge`）
+- [x] CE2-5 S1/S2/S3 既有判定与快捷键语义不回归（contract4 系列测试通过）。
 
 ### CMD-EXT-3 内部命令参数 Schema
 

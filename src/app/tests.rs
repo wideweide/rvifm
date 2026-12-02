@@ -3310,6 +3310,7 @@ fn m583_space_accept_keeps_command_head() {
         tags: std::collections::BTreeSet::new(),
         y_pending: false,
         count: 0,
+        arg: None,
     };
     assert_eq!(
         crate::app::keys::completion_accept("ls b", &comp).as_deref(),
@@ -18987,4 +18988,118 @@ fn rank_doc_p4_info_line_symbols_only() {
             "符号按宽度降级: {compact}"
         );
     }
+}
+
+// ── CMD-EXT-2：回车补空格 + S4 参数面板 ──────────────────────────────────────
+
+#[test]
+fn cmdext2_enter_appends_single_space_only_for_exact_command() {
+    // 具体内部命令名 → 补一个空格；模糊前缀（非精确项）→ 不补。
+    let (filled, s4, submit) = command_enter_decision("archive", false, false);
+    assert_eq!(filled, "archive ");
+    assert!(s4, "archive 有参数 Schema → 进入 S4");
+    assert!(!submit);
+
+    let (filled, s4, _) = command_enter_decision("arch", false, false);
+    assert_eq!(filled, "arch", "模糊前缀不补空格");
+    assert!(!s4);
+
+    // 无参数命令（cd 在精确表中但无 Schema）→ 补空格但不进 S4。
+    let (filled, s4, _) = command_enter_decision("cd", false, false);
+    assert_eq!(filled, "cd ");
+    assert!(!s4);
+
+    // Ctrl-Enter：补空格且直接执行，不进 S4。
+    let (filled, s4, submit) = command_enter_decision("archive", false, true);
+    assert_eq!(filled, "archive ");
+    assert!(!s4);
+    assert!(submit);
+
+    // 外部命令历史行 → 补空格并进入 S4（CMD-EXT-4 解析）。
+    let (filled, s4, _) = command_enter_decision("git status", true, false);
+    assert_eq!(filled, "git status ");
+    assert!(s4);
+}
+
+#[test]
+fn cmdext2_arg_state_navigation_and_fill() {
+    let mut arg = build_arg_state("archive", false);
+    assert_eq!(arg.command, "archive");
+    assert!(arg.help.contains(":archive"));
+    assert_eq!(arg.args.len(), 2);
+    assert_eq!(arg.selected(), Some("left"));
+    arg.navigate(true);
+    assert_eq!(arg.selected(), Some("right"));
+    arg.navigate(true);
+    assert_eq!(arg.selected(), Some("right"), "到边界停住");
+    arg.navigate(false);
+    assert_eq!(arg.selected(), Some("left"));
+
+    // S4 填充：值 + 一个空格（模拟按键逻辑的输入变更）。
+    let mut input = "archive ".to_owned();
+    input.push_str(arg.selected().unwrap());
+    input.push(' ');
+    assert_eq!(input, "archive left ");
+}
+
+#[test]
+fn cmdext2_statusline_shows_command_args_badge() {
+    let tmp = TempDir::new().unwrap();
+    let state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    // candidates 留空避免浮层覆盖状态栏（浮层渲染本身由另一测试覆盖）。
+    let mut comp = CmdComp {
+        normal: false,
+        ..CmdComp::default()
+    };
+    comp.arg = Some(build_arg_state("archive", false));
+    let mode = InputMode::Command {
+        input: "archive ".to_owned(),
+        hist_pos: None,
+        draft: String::new(),
+        comp: Some(comp),
+        ranked: Vec::new(),
+        cmd_mark_pending: false,
+    };
+    // S4 浮层会覆盖底部数行；用更高终端让状态栏（最后一行）可见。
+    let backend = ratatui::backend::TestBackend::new(80, 40);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal.draw(|f| render(f, &state, &mode, None)).unwrap();
+    let buf = terminal.backend().buffer().clone();
+    let status: String = (0..80u16)
+        .map(|x| buf[(x, 39)].symbol().to_owned())
+        .collect();
+    assert!(status.contains("COMMAND ARGS"), "S4 badge: {status}");
+}
+
+#[test]
+fn cmdext2_arg_panel_renders_help_and_candidates() {
+    let tmp = TempDir::new().unwrap();
+    let state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let mut comp = CmdComp {
+        candidates: vec!["archive".to_owned()],
+        ..CmdComp::default()
+    };
+    comp.arg = Some(build_arg_state("archive", false));
+    let mode = InputMode::Command {
+        input: "archive ".to_owned(),
+        hist_pos: None,
+        draft: String::new(),
+        comp: Some(comp),
+        ranked: Vec::new(),
+        cmd_mark_pending: false,
+    };
+    let backend = ratatui::backend::TestBackend::new(80, 40);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal.draw(|f| render(f, &state, &mode, None)).unwrap();
+    let buf = terminal.backend().buffer().clone();
+    let mut all = String::new();
+    for y in 0..40u16 {
+        for x in 0..80u16 {
+            all.push_str(buf[(x, y)].symbol());
+        }
+    }
+    let compact: String = all.chars().filter(|c| !c.is_whitespace()).collect();
+    assert!(compact.contains("archive"), "面板显示命令: {compact}");
+    assert!(compact.contains("left"), "面板显示 left 候选: {compact}");
+    assert!(compact.contains("right"), "面板显示 right 候选: {compact}");
 }

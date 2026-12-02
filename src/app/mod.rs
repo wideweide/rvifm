@@ -387,6 +387,46 @@ fn ime_editable_mode(mode: &InputMode) -> bool {
     )
 }
 
+/// CMD-EXT-2：Enter 填充决策（纯函数，便于回归测试）。
+/// 返回 `(填充后的输入, 是否进入 S4, 是否提交执行)`。
+/// 仅“具体命令名”（内部精确表 / 已匹配外部命令行）追加一个空格；
+/// 模糊前缀（非精确项）不追加。
+pub(crate) fn command_enter_decision(
+    selected: &str,
+    external: bool,
+    ctrl: bool,
+) -> (String, bool, bool) {
+    let exact = if external {
+        crate::app::exec::is_external_command_line(selected)
+    } else {
+        crate::app::exec::COMMAND_NAMES.contains(&selected)
+    };
+    let mut filled = selected.to_owned();
+    if exact {
+        filled.push(' ');
+    }
+    let enter_s4 = !ctrl && exact && crate::app::exec::command_has_arg_info(selected, external);
+    (filled, enter_s4, ctrl)
+}
+
+/// CMD-EXT-2/3：构造 S4 参数面板状态（内部静态 Schema；外部 CMD-EXT-4 解析）。
+pub(crate) fn build_arg_state(selected: &str, external: bool) -> CmdArgState {
+    let (help, args) = if external {
+        crate::app::exec::external_arg_help_cached(selected)
+    } else if let Some((help, args)) = crate::app::exec::internal_arg_info(selected) {
+        (help, args)
+    } else {
+        ("无参数信息".to_owned(), Vec::new())
+    };
+    CmdArgState {
+        command: selected.to_owned(),
+        help,
+        args,
+        index: 0,
+        external,
+    }
+}
+
 /// CMD-EXT-1：命令模式在 `[ui] command_mode_force_ascii = true` 时不算
 /// “文本输入态”——沿用 FIX-9 的 Normal↔editable 边界即可实现“进入切英文、
 /// 退出不破坏保存态”：进入时幂等 `force_english`（不覆盖 saved），退出后
@@ -437,6 +477,43 @@ pub(crate) struct CmdComp {
     pub(crate) y_pending: bool,
     /// CONTRACT-4：Normal 态数字前缀计数（j/k/gg/G 导航前缀）。
     pub(crate) count: usize,
+    /// CMD-EXT-2/3：S4 帮助/参数面板状态。Some 表示处于 S4；作为 CmdComp
+    /// 子状态保存，Esc 清空即回 S2，不触碰 S1/S2/S3 既有判定逻辑。
+    pub(crate) arg: Option<CmdArgState>,
+}
+
+/// CMD-EXT-2：S4 参数/帮助面板（上方说明 + 下方参数候选）。
+#[derive(Debug, Clone, PartialEq, Default)]
+pub(crate) struct CmdArgState {
+    /// 命令名（内部不含 `!`；外部含 `!` 前缀）。
+    pub(crate) command: String,
+    /// 上方说明：内部命令静态描述 / 外部命令 `--help` 摘要。
+    pub(crate) help: String,
+    /// 参数候选（值 + 说明）。
+    pub(crate) args: Vec<(String, String)>,
+    /// 当前选中参数下标。
+    pub(crate) index: usize,
+    /// 数据源是否为外部命令。
+    pub(crate) external: bool,
+}
+
+impl CmdArgState {
+    pub(crate) fn navigate(&mut self, down: bool) {
+        let n = self.args.len();
+        if n == 0 {
+            return;
+        }
+        if down {
+            self.index = (self.index + 1).min(n - 1);
+        } else {
+            self.index = self.index.saturating_sub(1);
+        }
+    }
+
+    /// 当前选中参数值（S4 Enter 填充用）。
+    pub(crate) fn selected(&self) -> Option<&str> {
+        self.args.get(self.index).map(|(v, _)| v.as_str())
+    }
 }
 
 impl CmdComp {
@@ -1800,7 +1877,51 @@ fn run_with_initial_mode(
                         idx
                     };
                     let mut confirm_external: Option<Vec<String>> = None;
-                    let handled = if key.kind == KeyEventKind::Press {
+                    // CMD-EXT-2/3：S4 参数面板优先处理（不触碰 S1/S2/S3 判定）。
+                    let s4_handled = if key.kind == KeyEventKind::Press {
+                        if let Some(arg) = comp.as_mut().and_then(|c| c.arg.as_mut()) {
+                            match key.code {
+                                KeyCode::Up | KeyCode::Char('k') => {
+                                    arg.navigate(false);
+                                    Some(CmdInput::Continue)
+                                }
+                                KeyCode::Down | KeyCode::Char('j') => {
+                                    arg.navigate(true);
+                                    Some(CmdInput::Continue)
+                                }
+                                KeyCode::Enter => {
+                                    if let Some(value) = arg.selected().map(str::to_owned) {
+                                        input.push_str(&value);
+                                        input.push(' ');
+                                    }
+                                    if let Some(c) = comp.as_mut() {
+                                        c.arg = None;
+                                    }
+                                    Some(CmdInput::Continue)
+                                }
+                                KeyCode::Esc => {
+                                    if let Some(c) = comp.as_mut() {
+                                        c.arg = None;
+                                        c.normal = true;
+                                    }
+                                    Some(CmdInput::Continue)
+                                }
+                                KeyCode::Char('c') if ctrl => {
+                                    input.clear();
+                                    *comp = None;
+                                    Some(CmdInput::Cancel)
+                                }
+                                _ => Some(CmdInput::Continue),
+                            }
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    };
+                    let handled = if s4_handled.is_some() {
+                        s4_handled
+                    } else if key.kind == KeyEventKind::Press {
                         match key.code {
                             // M112-2/M118-14：↑/↓ 两种模式都导航；Tab/Shift+Tab
                             // 恢复导航（此前被吞）；j/k 仅在 Normal 态或 Ctrl 修饰
@@ -2054,14 +2175,26 @@ fn run_with_initial_mode(
                             KeyCode::Enter
                                 if comp.as_ref().is_some_and(|c| !c.candidates.is_empty()) =>
                             {
-                                let selected = comp
+                                let (selected, external) = comp
                                     .as_ref()
-                                    .and_then(|c| c.candidates.get(c.index))
-                                    .cloned()
+                                    .map(|c| {
+                                        (
+                                            c.candidates.get(c.index).cloned().unwrap_or_default(),
+                                            c.external,
+                                        )
+                                    })
                                     .unwrap_or_default();
-                                *input = selected;
-                                if ctrl {
+                                let (filled, enter_s4, submit) =
+                                    command_enter_decision(&selected, external, ctrl);
+                                *input = filled;
+                                if submit {
                                     Some(CmdInput::Submit)
+                                } else if enter_s4 {
+                                    // CMD-EXT-2/3：有参数信息 → 进入 S4（补空格已就位）。
+                                    if let Some(c) = comp.as_mut() {
+                                        c.arg = Some(build_arg_state(&selected, external));
+                                    }
+                                    Some(CmdInput::Continue)
                                 } else {
                                     // 填充后可继续编辑，下一次 Enter 才执行。
                                     *comp = None;

@@ -742,6 +742,7 @@ pub(crate) fn build_command_list_comp(
         tags: std::collections::BTreeSet::new(),
         y_pending: false,
         count: 0,
+        arg: None,
     }
 }
 
@@ -2264,6 +2265,57 @@ pub(crate) fn command_infos() -> Vec<(String, String)> {
                 .collect()
         })
         .clone()
+}
+
+/// CMD-EXT-2/3：内部命令静态参数 Schema（Rust 表）。
+/// 元组：(命令名, 上方说明, [(参数候选, 说明)])。CMD-EXT-3 将补齐全部 8 个命令。
+type ArgSchema = (
+    &'static str,
+    &'static str,
+    &'static [(&'static str, &'static str)],
+);
+
+pub(crate) static CMD_ARG_SCHEMAS: &[ArgSchema] = &[(
+    "archive",
+    ":archive [left|right] — 将焦点/另一侧目录打包为归档",
+    &[("left", "打包焦点栏目录"), ("right", "打包另一侧目录")],
+)];
+
+/// CMD-EXT-2：查询内部命令的参数信息（说明 + 候选）。
+pub(crate) fn internal_arg_info(name: &str) -> Option<(String, Vec<(String, String)>)> {
+    CMD_ARG_SCHEMAS
+        .iter()
+        .find(|(n, _, _)| *n == name)
+        .map(|(_, help, args)| {
+            (
+                (*help).to_owned(),
+                args.iter()
+                    .map(|(v, d)| ((*v).to_owned(), (*d).to_owned()))
+                    .collect(),
+            )
+        })
+}
+
+/// CMD-EXT-2：外部命令补全项是完整命令行（可能带空白/参数），非空即视为已匹配。
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) fn is_external_command_line(selected: &str) -> bool {
+    !selected.trim().is_empty()
+}
+
+/// CMD-EXT-4：外部命令 `--help` 解析入口（暂返回“无参数信息”，下一任务实现）。
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) fn external_arg_help_cached(_selected: &str) -> (String, Vec<(String, String)>) {
+    ("无参数信息（外部命令）".to_owned(), Vec::new())
+}
+
+/// CMD-EXT-2：判断填充的具体命令名是否“有参数信息”，决定是否进入 S4。
+pub(crate) fn command_has_arg_info(selected: &str, external: bool) -> bool {
+    if external {
+        // CMD-EXT-4：外部命令先尝试 --help 解析；此处仅作进入 S4 的开关，
+        // 由调用方进一步构造 ArgState（失败时显示“无参数信息”）。
+        return true;
+    }
+    internal_arg_info(selected).is_some()
 }
 
 pub(crate) const COMMAND_NAMES: &[&str] = &[
