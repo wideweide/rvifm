@@ -1408,8 +1408,8 @@
 
 > 来源：REVIEW「契约落地全面审计」发现的“契约超前于实现”条款。按 AGENTS §8 蒸馏：契约加落地状态标注、ACCEPTANCE 补未勾原因，本处登记为 deferred，不作为待办阻塞后续任务。
 
-- [deferred] SEARCH-VIEWER-KEYS 搜索结果 S2'/S3' 查看区按键路由 `preview_nav`（见 SEARCH-CONTRACT §3.5；当前仅 Tab/Esc/w/Ctrl-C 生效）
-- [deferred] GREP-HITLINE `:grep` 查看区命中行定位与高亮（见 SEARCH-CONTRACT §4；当前 `render_view_path(..., None)`）
+- [x] SEARCH-VIEWER-KEYS 搜索结果 S2'/S3' 查看区按键路由 `preview_nav`（见 SEARCH-CONTRACT §3.5；2026-12-02 落地：j/k/gg/G/数字前缀/n/N/yy/v+y/z M/zz + `/` 查看区搜索）
+- [x] GREP-HITLINE `:grep` 查看区命中行定位与高亮（见 SEARCH-CONTRACT §4；2026-12-02 落地：`sync_preview_to_selection` 滚到命中行 + pattern 高亮）
 - [deferred] V5-2/V5-3 `:view` 预览搜索输入态逐字实时过滤与 `n/N` 跳匹配（见 VIEW-CONTRACT §3.4；需用户拍板后实现）
 
 ## CONTRACT-ALIGN — 契约落地口径统一（2026-12-02 审计整改，见 REVIEW「契约落地全面审计」）

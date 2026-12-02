@@ -185,3 +185,11 @@
 4. **措辞修正（已完成）**：STATUSLINE-CONTRACT §3 的 `TUTOR`/`ARCHIVE` 由“（未来）”改为全屏覆盖层豁免说明，与 SPEC STATUSLINE-3SEG SIMPLIFIED、OVERLAY-OPAQUE 一致。
 
 **保留的已知缺口**（未改实现，已登记 deferred）：SEARCH §3.5 查看区按键路由、SEARCH §4 grep 命中行定位、VIEW §3.4 V5-2/V5-3。若后续决定实现，按契约目标行为补齐后同步撤销对应 deferred 标注并勾选验收项。
+
+### 2026-12-02 — SEARCH 查看区与 grep 命中行落地（用户指令「其它真正执行」）
+
+- **SEARCH-VIEWER-KEYS 已实现**：`LiveFindState` 增加 `preview: ViewerState` / `preview_lines` / `viewer_search`；`live_find_key` 在 `focus_viewer` 下复用 `preview_nav`（j/k/gg/G/数字前缀/Ctrl-d/u/n/N/yy/v+y/z M/zz），`/` 进入查看区搜索输入态（字符实时过滤高亮、n/N 跳匹配、Enter 提交、Esc 取消）；S2 列表导航与进入查看区时调用 `sync_preview_to_selection` 对齐状态。
+- **GREP-HITLINE 已实现**：`:grep` 选中条目在 `sync_preview_to_selection` 中按 `ResultItem.line` 滚到命中行，并以 grep pattern 作为 `query` 高亮；`render_live_find` 将 `lf.preview` 传给 `render_view_path`。
+- **SEARCH-CONTRACT §5 N/M 已补齐**：LiveFind 状态栏右段改为 S1/S2 结果索引、S2' 滚动行/总行。
+- **回归测试**：`search_viewer_keys_grep_hitline_scroll`、`search_viewer_slash_search_live_filter_and_jump`；803 单测 + 14 集成通过。
+- **仍保留 deferred**：仅 V5-2/V5-3（`:view` 预览搜索输入态实时过滤与 n/N）仍需用户拍板。

@@ -398,7 +398,7 @@
 - [x] j/k/gg/G 导航；/ 回 S1 保留 query；Tab 切 S2' 查看区焦点。
 - [x] l/Enter 定位（文件→父目录、目录→cd）；yy 复制当前条目路径。
 - [x] Esc/Ctrl-C 退出回 S0；结果列表只读（dd/d 无删除）。
-- [ ] 查看区 `j/k/gg/G`、数字前缀、`/`、`n/N`、`yy`/`v`+`y`、`z M`、`zz` 路由至 `preview_nav`（SIMPLIFIED deferred；当前仅 `Tab`/`Esc`/`w`/`Ctrl-C` 生效，见 SEARCH-CONTRACT §3.5 落地状态）。
+- [x] 查看区 `j/k/gg/G`、数字前缀、`/`、`n/N`、`yy`/`v`+`y`、`z M`、`zz` 路由至 `preview_nav`（2026-12-02 落地；`search_viewer_keys_grep_hitline_scroll` / `search_viewer_slash_search_live_filter_and_jump`）。
 
 ### SEARCH-4 S3 Visual + J/K 连续选中 + t 选区标记
 
@@ -412,7 +412,7 @@
 - [x] :grep 同步跑 grep_files，构造 LiveFindState::new_grep（无后台线程、scanning=false）。
 - [x] ExecOutcome::EnterLiveFind {normal:true} 进 InputMode::LiveFind（直接 S2，跳过 S1）。
 - [x] render_live_find 按 mode 区分 GREP/FIND badge 标题和列表条目格式。
-- [ ] 查看区自动定位到首个命中行并高亮（SIMPLIFIED deferred；见 SEARCH-CONTRACT §4 落地状态、GUIDE §2.4）。
+- [x] 查看区自动定位到首个命中行并高亮（2026-12-02 落地；`search_viewer_keys_grep_hitline_scroll`）。
 
 ### VIEW-1 查看器
 

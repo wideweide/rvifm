@@ -2243,3 +2243,10 @@ rvifm record  → 静默记录访问
 - **决策**：对 REVIEW「契约落地全面审计」发现的三个超前条款，采取“契约标注 + 验收未勾 + TASKS deferred”的统一口径，不改实现。理由：V5-2/V5-3 在 REVIEW V5 差异表中已明确“需用户拍板”；SEARCH-3/SEARCH-5 的简化是 SEARCH 批次既有裁决，且实现需复用 `preview_nav` 与 grep 行号定位，属于新功能而非 bug 修复。
 - **投递**：SEARCH-CONTRACT §3.5/§4 与 VIEW-CONTRACT §3.4 加“落地状态”引用块；ACCEPTANCE SEARCH-3/SEARCH-5/CONTRACT 补未勾原因；TASKS 新增 CONTRACT-DEFERRED 节三条 `[deferred]`。
 - **WHY（契约与验收分离）**：契约保留目标行为（便于后续补齐时无需重写规格），但显式标注未落地状态，避免读者把“契约写了”误认为“已实现”；验收条目保留未勾选，使缺口可被自动化规则发现。
+
+### 2026-12-02 — SEARCH 查看区按键与 grep 命中行实现
+
+- **决策**：用户指令「其它真正执行」后，把 SEARCH-VIEWER-KEYS 与 GREP-HITLINE 从 deferred 改为实现；V5-2/V5-3 仍留待用户拍板。
+- **实现**：查看区复用既有 `preview_nav`，不新写一套键位；`LiveFindState` 持有 `ViewerState`（滚动/查询/选区/缩放）与 `preview_lines` 缓存，S2 列表导航/进入查看区时 `sync_preview_to_selection` 对齐当前条目，grep 命中行据此初始化 `scroll/match_line/query`。
+- **WHY（`/` 搜索输入态 n/N 即跳转）**：与 VIEW-CONTRACT §3.4 / V5-3 的语义一致；代价是搜索输入态无法输入 n/N 字符，属契约既有取舍，记于契约落地状态。
+- **N/M**：LiveFind 覆盖层状态栏右段改为 S1/S2 结果索引、S2' 滚动行/总行，符合 SEARCH-CONTRACT §5。

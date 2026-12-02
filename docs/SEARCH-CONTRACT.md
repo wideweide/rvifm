@@ -90,7 +90,7 @@
 
 查看区的行为完全复用 VIEW-CONTRACT §3.3/§3.4。
 
-> **落地状态（2026-12-02 审计）**：SIMPLIFIED / deferred。当前仅 `Tab` 回结果列表、`Esc`/`w` 关闭查看区、`Ctrl-C` 退出整个视图生效；下表 `j/k/gg/G`、数字前缀、`/`、`n/N`、`yy`/`v`+`y`、`z M`、`zz` 为**目标行为**，尚未路由至 `preview_nav`（`src/app/keys.rs:642-644` 有 TODO）。见 TASKS「SEARCH-VIEWER-KEYS」、ACCEPTANCE「SEARCH-3」与 REVIEW「契约落地全面审计」。
+> **落地状态（2026-12-02）**：已落地。查看区按键经共享 `preview_nav` 路由（`src/app/keys.rs` 的 `live_find_key`）；`/` 进入查看区搜索输入态，字符实时过滤高亮、`n/N` 跳匹配、`Enter` 提交、`Esc` 取消。
 
 | 按键 | 结果 |
 |---|---|
@@ -124,7 +124,7 @@
 | `:find` 结果（文件/目录路径） | 文件：文本/图片/Office/PDF 按 VIEW-CONTRACT §4 分派；目录：浅层 tree 预览 |
 | `:grep` 结果（文件:行号:内容） | 文本预览并定位到命中行；命中行高亮 |
 
-> **落地状态（2026-12-02 审计）**：`:find` 一行已落地；`:grep` 一行为 SIMPLIFIED / deferred——查看区目前只渲染文本（`render_view_path(..., None)`），不自动定位或高亮命中行。见 TASKS「GREP-HITLINE」、ACCEPTANCE「SEARCH-5」未勾项、GUIDE §2.4 与 REVIEW「契约落地全面审计」。
+> **落地状态（2026-12-02）**：已落地。`:grep` 结果选中时查看区自动滚到命中行并以 pattern 高亮（`LiveFindState::sync_preview_to_selection`）。
 
 查看区位置：始终在焦点 pane 的对侧（对齐 VIEW-CONTRACT 的对侧语义）。
 

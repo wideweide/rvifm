@@ -3063,6 +3063,7 @@ fn run_with_initial_mode(
                         key,
                         *normal,
                         *focus_viewer,
+                        viewport_h as usize,
                     );
                     match outcome {
                         crate::app::keys::LiveFindOutcome::Exit => {

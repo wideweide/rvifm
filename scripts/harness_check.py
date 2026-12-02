@@ -213,9 +213,7 @@ check("R14-ACC-DEFERRED", not _unmarked,
 
 # ── R15：契约简化项在 ACCEPTANCE 有对应未勾条目 ─────────────────────
 # 契约超前于实现时必须有可见的验收缺口，避免“契约写了=已实现”的误读。
-_required_contract_tokens = (
-    "V5-2", "V5-3", "命中行并高亮", "查看区 `j/k/gg/G`",
-)
+_required_contract_tokens = ("V5-2", "V5-3")
 _missing_tokens = [t for t in _required_contract_tokens if t not in acceptance]
 check("R15-CONTRACT-COVERAGE", not _missing_tokens,
       f"ACCEPTANCE 缺少契约简化项对应条目: {_missing_tokens}" if _missing_tokens else "")

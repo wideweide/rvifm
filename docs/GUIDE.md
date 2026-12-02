@@ -139,11 +139,11 @@ SEARCH 状态机（`docs/SEARCH-CONTRACT.md`）：
 
 S2/S3 键位（SEARCH-3/4）：`j/k/gg/G` 导航、`v` 进 Visual、`t` 标记/取消标记条目、
 `J/K` 连续选中、`yy` 复制（Visual 范围 → t 标记集 → 当前条目；OSC52 优先）、
-`/` 回 S1 保留 query、`Tab` 切查看区、`l/Enter` 定位（文件→父目录、目录→cd）、
+`/` 回 S1 保留 query、`Tab` 切查看区（查看区复用预览键位：`j/k/gg/G`、`/` 搜索、`n/N`、`yy`、`z M`、`zz`）、`l/Enter` 定位（文件→父目录、目录→cd）、
 `Esc`/`Ctrl-C` 退出回 S0。结果列表只读（无 dd/d 删除）。
 
 `:grep pattern` 直接进 S2（跳过 S1 输入态），条目格式 `path:line: content`；
-后台同步扫描（非流式），条目上限 1 万。查看区暂不自动定位到命中行。
+后台同步扫描（非流式），条目上限 1 万。查看区自动定位到命中行并以 pattern 高亮。
 
 ### 2.5 修仙境界（学习进度）
 

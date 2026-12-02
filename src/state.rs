@@ -619,6 +619,12 @@ pub struct LiveFindState {
     pub tags: std::collections::BTreeSet<usize>,
     /// SEARCH-4：yy 两键待决。
     pub y_pending: bool,
+    /// SEARCH-VIEWER-KEYS：S2'/S3' 查看区渲染状态（滚动/搜索/选区/缩放）。
+    pub preview: crate::tab::ViewerState,
+    /// SEARCH-VIEWER-KEYS：当前选中条目的文本行缓存（查看区导航/复制用）。
+    pub preview_lines: Vec<String>,
+    /// SEARCH-VIEWER-KEYS：S3' 查看区搜索输入态（Some = 正在输入 query）。
+    pub viewer_search: Option<String>,
 }
 
 impl LiveFindState {
@@ -641,6 +647,9 @@ impl LiveFindState {
             visual: None,
             tags: std::collections::BTreeSet::new(),
             y_pending: false,
+            preview: crate::tab::ViewerState::default(),
+            preview_lines: Vec::new(),
+            viewer_search: None,
         }
     }
 
@@ -666,7 +675,57 @@ impl LiveFindState {
             visual: None,
             tags: std::collections::BTreeSet::new(),
             y_pending: false,
+            preview: crate::tab::ViewerState::default(),
+            preview_lines: Vec::new(),
+            viewer_search: None,
         })
+    }
+
+    /// SEARCH-VIEWER-KEYS / GREP-HITLINE：查看区状态是否已对齐当前选中条目。
+    pub fn preview_matches_selection(&self) -> bool {
+        self.filtered
+            .get(self.cursor)
+            .and_then(|&i| self.all.get(i))
+            .is_some_and(|it| self.preview.path.as_deref() == Some(it.path.as_path()))
+    }
+
+    /// SEARCH-VIEWER-KEYS / GREP-HITLINE：把查看区状态对齐到当前选中条目。
+    /// grep 命中条目直接滚到命中行并以 query 高亮；其它从顶部开始。
+    pub fn sync_preview_to_selection(&mut self) {
+        let item = self
+            .filtered
+            .get(self.cursor)
+            .and_then(|&i| self.all.get(i))
+            .cloned();
+        let Some(item) = item else {
+            self.preview = crate::tab::ViewerState::default();
+            self.preview_lines.clear();
+            return;
+        };
+        self.preview_lines = std::fs::read_to_string(&item.path)
+            .ok()
+            .map(|s| {
+                s.lines()
+                    .take(100_000)
+                    .map(|l| l.to_owned())
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        let mut v = crate::tab::ViewerState {
+            path: Some(item.path.clone()),
+            line_count: self.preview_lines.len(),
+            total_lines: self.preview_lines.len(),
+            ..Default::default()
+        };
+        if self.mode == crate::search::SearchKind::Grep
+            && let Some(ln) = item.line
+        {
+            let idx = ln.saturating_sub(1).min(v.line_count.saturating_sub(1));
+            v.scroll = idx;
+            v.match_line = idx;
+            v.query = Some(self.query.clone());
+        }
+        self.preview = v;
     }
 
     /// 大小写不敏感子串匹配（多词 AND；不做模糊评分/正则）。

@@ -1773,7 +1773,10 @@ pub(crate) fn render_live_find(
         );
         if let Some(entry) = item {
             let pv_inner = preview_area.inner(ratatui::layout::Margin::new(1, 1));
-            crate::app::preview::render_view_path(frame, state, &entry.path, pv_inner, None);
+            // SEARCH-VIEWER-KEYS / GREP-HITLINE：把查看区滚动/搜索/命中行状态传给渲染器。
+            let viewer_ok = lf.preview.path.as_deref() == Some(entry.path.as_path());
+            let viewer = viewer_ok.then_some(&lf.preview);
+            crate::app::preview::render_view_path(frame, state, &entry.path, pv_inner, viewer);
         }
     }
 
@@ -1886,6 +1889,23 @@ pub(crate) fn render_live_find(
             msg.map(|m| format!("  ·  {m}")).unwrap_or_default()
         )
     };
+    // SEARCH-CONTRACT §5：N/M 语义——S1/S2 用结果索引/结果数；S2' 用滚动行/总行。
+    let (nm_now, nm_total) = if focus_viewer {
+        (lf.preview.scroll + 1, lf.preview.line_count)
+    } else {
+        (
+            if lf.filtered.is_empty() {
+                0
+            } else {
+                lf.cursor + 1
+            },
+            lf.filtered.len(),
+        )
+    };
+    let right = Some(Span::styled(
+        format!(" {nm_now}/{nm_total} "),
+        Style::new().add_modifier(Modifier::DIM),
+    ));
     frame.render_widget(
         statusline_three_segments(
             state,
@@ -1893,6 +1913,7 @@ pub(crate) fn render_live_find(
             &badge,
             vec![Span::from(hint)],
             None,
+            right,
         ),
         status_area,
     );
@@ -2158,6 +2179,7 @@ pub(crate) fn render_frecency_panes_with_msg(
             status_area.width,
             statusline_mode_name(tab),
             body,
+            None,
             None,
         ),
         status_area,
@@ -2513,6 +2535,7 @@ pub(crate) fn statusline_three_segments(
     badge: &str,
     mut body: Vec<Span<'static>>,
     msg: Option<&str>,
+    right_override: Option<Span<'static>>,
 ) -> Line<'static> {
     let tab = state.active_tab();
     let mut spans = Vec::with_capacity(body.len() + 4);
@@ -2524,7 +2547,8 @@ pub(crate) fn statusline_three_segments(
             Style::new().add_modifier(Modifier::BOLD),
         ));
     }
-    let right = statusline_file_info_span(state, tab, width as usize);
+    let right =
+        right_override.unwrap_or_else(|| statusline_file_info_span(state, tab, width as usize));
     let used: usize = spans
         .iter()
         .map(|sp| unicode_width::UnicodeWidthStr::width(sp.content.as_ref()))
@@ -4025,7 +4049,7 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
             (statusline_mode_name(tab).to_owned(), spans)
         }
     };
-    let status = statusline_three_segments(state, status_area.width, &badge, body, msg);
+    let status = statusline_three_segments(state, status_area.width, &badge, body, msg, None);
     // M27-2：状态行——vifm 模式套 StatusLine 样式（黑字白底回退）。
     let status_para = if state.config.ui.pane_borders {
         Paragraph::new(status)

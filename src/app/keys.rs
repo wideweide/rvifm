@@ -616,6 +616,7 @@ pub(crate) fn live_find_key(
     key: KeyEvent,
     normal: bool,
     focus_viewer: bool,
+    viewport_h: usize,
 ) -> LiveFindOutcome {
     if key.kind != KeyEventKind::Press {
         return LiveFindOutcome::Stay((None, None));
@@ -625,12 +626,84 @@ pub(crate) fn live_find_key(
     };
     let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
 
-    // SEARCH-CONTRACT：S2' 查看区焦点——Tab/Esc 切回列表，Esc/Ctrl-C 退出整个视图。
+    // SEARCH-CONTRACT §3.5：S2'/S3' 查看区焦点——复用 preview_nav。
     if focus_viewer {
-        match key.code {
-            KeyCode::Tab => {
-                return LiveFindOutcome::Stay((None, Some(false)));
+        // S3' 查看区搜索输入态：字符实时过滤高亮，n/N 跳匹配，Enter 提交，Esc 取消。
+        if lf.viewer_search.is_some() {
+            match key.code {
+                KeyCode::Esc => {
+                    lf.viewer_search = None;
+                    lf.preview.query = None;
+                }
+                KeyCode::Enter => {
+                    lf.viewer_search = None;
+                }
+                KeyCode::Backspace => {
+                    let mut b = lf.viewer_search.take().unwrap_or_default();
+                    b.pop();
+                    lf.preview.query = Some(b.clone());
+                    lf.viewer_search = Some(b);
+                    // 实时定位到首个命中行（空 query / 无匹配保持原地）。
+                    let needle = lf.preview.query.as_deref().unwrap_or("").to_lowercase();
+                    if !needle.is_empty()
+                        && let Some(first) = lf
+                            .preview_lines
+                            .iter()
+                            .position(|l| l.to_lowercase().contains(&needle))
+                    {
+                        lf.preview.scroll = first;
+                        lf.preview.match_line = first;
+                    }
+                }
+                KeyCode::Char('n') | KeyCode::Char('N') => {
+                    let needle = lf.preview.query.as_deref().unwrap_or("").to_lowercase();
+                    if !needle.is_empty() {
+                        let matches: Vec<usize> = lf
+                            .preview_lines
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, l)| l.to_lowercase().contains(&needle))
+                            .map(|(i, _)| i)
+                            .collect();
+                        if !matches.is_empty() {
+                            let cur = matches
+                                .iter()
+                                .position(|&m| m >= lf.preview.scroll)
+                                .unwrap_or(0);
+                            let step = if key.code == KeyCode::Char('n') {
+                                1
+                            } else {
+                                matches.len() - 1
+                            };
+                            let idx = matches[(cur + step) % matches.len()];
+                            lf.preview.scroll = idx;
+                            lf.preview.match_line = idx;
+                        }
+                    }
+                }
+                KeyCode::Char(c) if !ctrl => {
+                    let mut b = lf.viewer_search.take().unwrap_or_default();
+                    b.push(c);
+                    lf.preview.query = Some(b.clone());
+                    lf.viewer_search = Some(b);
+                    let needle = lf.preview.query.as_deref().unwrap_or("").to_lowercase();
+                    if !needle.is_empty()
+                        && let Some(first) = lf
+                            .preview_lines
+                            .iter()
+                            .position(|l| l.to_lowercase().contains(&needle))
+                    {
+                        lf.preview.scroll = first;
+                        lf.preview.match_line = first;
+                    }
+                }
+                _ => {}
             }
+            return LiveFindOutcome::Stay((None, None));
+        }
+        // 退出/切回列表。
+        match key.code {
+            KeyCode::Tab => return LiveFindOutcome::Stay((None, Some(false))),
             KeyCode::Esc | KeyCode::Char('w') => {
                 // Esc/w 关闭查看区回 S2（保留 normal=true）。
                 return LiveFindOutcome::Stay((None, Some(false)));
@@ -639,10 +712,43 @@ pub(crate) fn live_find_key(
                 // Ctrl-C 退出整个视图回 S0。
                 return LiveFindOutcome::Exit;
             }
-            // 其余查看区按键交给 preview_nav 处理——但 render_live_find 是覆盖层，
-            // preview_nav 不在这里。SEARCH-3 简化版：查看区按键暂为 no-op。
-            // TODO(SEARCH-3-full): 把 j/k/gg/G/n/N/yy/zM/zz 路由给 preview_nav。
             _ => {}
+        }
+        // 普通查看区导航：共享 preview_nav（j/k/gg/G/N+j/k/Ctrl-d/u/n/N/yy/v/y/z M/zz）。
+        let lines = lf.preview_lines.clone();
+        let max = lines.len();
+        lf.preview.line_count = max;
+        lf.preview.total_lines = max;
+        let outcome = {
+            let mut nav = super::preview_nav::PreviewNav {
+                scroll: &mut lf.preview.scroll,
+                line_count: max,
+                query: &mut lf.preview.query,
+                match_index: &mut lf.preview.match_line,
+                visual: &mut lf.preview.visual,
+                y_pending: &mut lf.preview.y_pending,
+                g_pending: &mut lf.preview.g_pending,
+                z_pending: &mut lf.preview.z_pending,
+                zoom: &mut lf.preview.zoom,
+            };
+            nav.handle_key(key.code, ctrl, None, viewport_h, &lines)
+        };
+        match outcome {
+            super::preview_nav::PreviewOutcome::Continue => {}
+            super::preview_nav::PreviewOutcome::BackToList
+            | super::preview_nav::PreviewOutcome::Close => {
+                return LiveFindOutcome::Stay((None, Some(false)));
+            }
+            super::preview_nav::PreviewOutcome::Search => {
+                lf.viewer_search = Some(lf.preview.query.clone().unwrap_or_default());
+            }
+            super::preview_nav::PreviewOutcome::Copy(text) => {
+                if crate::app::exec::copy_to_clipboard(&text) {
+                    *msg = Some(format!("已复制 {} 行", text.lines().count()));
+                } else {
+                    *msg = Some("复制失败：剪贴板不可用".to_owned());
+                }
+            }
         }
         return LiveFindOutcome::Stay((None, None));
     }
@@ -693,6 +799,7 @@ pub(crate) fn live_find_key(
                 }
                 _ => {}
             }
+            lf.sync_preview_to_selection();
             return LiveFindOutcome::Stay((None, None));
         }
 
@@ -714,7 +821,10 @@ pub(crate) fn live_find_key(
                 return LiveFindOutcome::Stay((Some(false), Some(false)));
             }
             KeyCode::Tab => {
-                // Tab 切查看区（查看区焦点 S2'）。
+                // Tab 切查看区（查看区焦点 S2'）；若查看区状态未对齐当前条目先同步。
+                if !lf.preview_matches_selection() {
+                    lf.sync_preview_to_selection();
+                }
                 return LiveFindOutcome::Stay((None, Some(true)));
             }
             KeyCode::Char('t') => {
@@ -731,6 +841,7 @@ pub(crate) fn live_find_key(
                 lf.cursor = (lf.cursor + 1).min(lf.filtered.len().saturating_sub(1));
                 lf.tags.insert(lf.cursor);
                 lf.y_pending = false;
+                lf.sync_preview_to_selection();
                 return LiveFindOutcome::Stay((None, None));
             }
             KeyCode::Char('K') => {
@@ -739,6 +850,7 @@ pub(crate) fn live_find_key(
                 lf.cursor = lf.cursor.saturating_sub(1);
                 lf.tags.insert(lf.cursor);
                 lf.y_pending = false;
+                lf.sync_preview_to_selection();
                 return LiveFindOutcome::Stay((None, None));
             }
             KeyCode::Char('y') => {
@@ -832,6 +944,7 @@ pub(crate) fn live_find_key(
             }
             _ => {}
         }
+        lf.sync_preview_to_selection();
         return LiveFindOutcome::Stay((None, None));
     }
 
@@ -850,6 +963,7 @@ pub(crate) fn live_find_key(
         KeyCode::Enter => {
             // S1 Enter：提交 query 进 S2。空 query 或无匹配也允许进入（结果为 0）。
             *msg = None;
+            lf.sync_preview_to_selection();
             return LiveFindOutcome::Stay((Some(true), Some(false)));
         }
         KeyCode::Down | KeyCode::Char('j') if ctrl => {

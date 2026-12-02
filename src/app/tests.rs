@@ -3707,6 +3707,7 @@ fn m553_live_find_input_filter_move_and_enter_jump() {
         key(KeyCode::Char('a'), none),
         false,
         false,
+        12,
     );
     assert!(matches!(
         outcome,
@@ -3721,6 +3722,7 @@ fn m553_live_find_input_filter_move_and_enter_jump() {
         key(KeyCode::Char('j'), none),
         false,
         false,
+        12,
     );
     assert_eq!(state.live_find.as_ref().unwrap().query, "aj");
     assert!(state.live_find.as_ref().unwrap().filtered.is_empty());
@@ -3730,12 +3732,27 @@ fn m553_live_find_input_filter_move_and_enter_jump() {
         key(KeyCode::Backspace, none),
         false,
         false,
+        12,
     );
     assert_eq!(state.live_find.as_ref().unwrap().filtered.len(), 2);
     // ↑↓ 移动光标（j/k 之外的导航键）。
-    let _ = live_find_key(&mut state, &mut msg, key(KeyCode::Down, none), false, false);
+    let _ = live_find_key(
+        &mut state,
+        &mut msg,
+        key(KeyCode::Down, none),
+        false,
+        false,
+        12,
+    );
     assert_eq!(state.live_find.as_ref().unwrap().cursor, 1);
-    let _ = live_find_key(&mut state, &mut msg, key(KeyCode::Up, none), false, false);
+    let _ = live_find_key(
+        &mut state,
+        &mut msg,
+        key(KeyCode::Up, none),
+        false,
+        false,
+        12,
+    );
     assert_eq!(state.live_find.as_ref().unwrap().cursor, 0);
     // S1 Enter：提交进 S2（不再跳转条目，SEARCH-CONTRACT 差异）。
     let outcome = live_find_key(
@@ -3744,6 +3761,7 @@ fn m553_live_find_input_filter_move_and_enter_jump() {
         key(KeyCode::Enter, none),
         false,
         false,
+        12,
     );
     assert!(matches!(
         outcome,
@@ -19604,4 +19622,113 @@ fn ovq1_fullscreen_overlays_are_opaque() {
             "{name} 内部未铺主题 surface 背景"
         );
     }
+}
+
+#[test]
+fn search_viewer_keys_grep_hitline_scroll() {
+    // SEARCH-VIEWER-KEYS / GREP-HITLINE：grep 命中行定位 + 查看区 j/k/G/gg/Tab。
+    let tmp = TempDir::new().unwrap();
+    let mut content = String::new();
+    for i in 0..40 {
+        if i == 5 {
+            content.push_str("needle here\n");
+        } else {
+            content.push_str(&format!("line {i}\n"));
+        }
+    }
+    fs::write(tmp.path().join("a.txt"), content).unwrap();
+    let mut lf =
+        crate::state::LiveFindState::new_grep(tmp.path().to_path_buf(), "needle".to_owned(), false)
+            .unwrap();
+    lf.sync_preview_to_selection();
+    assert_eq!(lf.preview.scroll, 5, "grep 命中行定位到第 6 行");
+    assert_eq!(lf.preview.match_line, 5);
+    assert_eq!(lf.preview.query.as_deref(), Some("needle"));
+    assert_eq!(lf.preview.line_count, 40);
+
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.live_find = Some(lf);
+    let mut msg = None;
+    let ck = |c: char| KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE);
+    let _ = live_find_key(&mut state, &mut msg, ck('j'), true, true, 10);
+    assert_eq!(state.live_find.as_ref().unwrap().preview.scroll, 6);
+    let _ = live_find_key(&mut state, &mut msg, ck('G'), true, true, 10);
+    assert_eq!(state.live_find.as_ref().unwrap().preview.scroll, 30);
+    let _ = live_find_key(&mut state, &mut msg, ck('g'), true, true, 10);
+    let _ = live_find_key(&mut state, &mut msg, ck('g'), true, true, 10);
+    assert_eq!(state.live_find.as_ref().unwrap().preview.scroll, 0);
+    let out = live_find_key(
+        &mut state,
+        &mut msg,
+        KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE),
+        true,
+        true,
+        10,
+    );
+    assert_eq!(
+        out,
+        crate::app::keys::LiveFindOutcome::Stay((None, Some(false)))
+    );
+}
+
+#[test]
+fn search_viewer_slash_search_live_filter_and_jump() {
+    // S3'：/ 进入查看区搜索，字符实时过滤高亮，n/N 跳匹配，Enter 提交，Esc 取消。
+    let tmp = TempDir::new().unwrap();
+    let content: String = (0..20).map(|i| format!("ab line {i}\n")).collect();
+    fs::write(tmp.path().join("a.txt"), content).unwrap();
+    let mut lf =
+        crate::state::LiveFindState::new_grep(tmp.path().to_path_buf(), "ab".to_owned(), false)
+            .unwrap();
+    lf.sync_preview_to_selection();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.live_find = Some(lf);
+    let mut msg = None;
+    let ck = |c: char| KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE);
+    let _ = live_find_key(&mut state, &mut msg, ck('/'), true, true, 10);
+    assert_eq!(
+        state.live_find.as_ref().unwrap().viewer_search.as_deref(),
+        Some("ab")
+    );
+    // 输入 x → 无匹配；Backspace 回到 "ab" → 定位首个命中。
+    let _ = live_find_key(&mut state, &mut msg, ck('x'), true, true, 10);
+    assert_eq!(
+        state.live_find.as_ref().unwrap().preview.query.as_deref(),
+        Some("abx")
+    );
+    let _ = live_find_key(
+        &mut state,
+        &mut msg,
+        KeyEvent::new(KeyCode::Backspace, KeyModifiers::NONE),
+        true,
+        true,
+        10,
+    );
+    let lf = state.live_find.as_ref().unwrap();
+    assert_eq!(lf.preview.query.as_deref(), Some("ab"));
+    assert_eq!(lf.preview.scroll, 0);
+    // n 跳下一个匹配行。
+    let _ = live_find_key(&mut state, &mut msg, ck('n'), true, true, 10);
+    assert_eq!(state.live_find.as_ref().unwrap().preview.scroll, 1);
+    // Enter 提交。
+    let _ = live_find_key(
+        &mut state,
+        &mut msg,
+        KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE),
+        true,
+        true,
+        10,
+    );
+    assert!(state.live_find.as_ref().unwrap().viewer_search.is_none());
+    // 再 / 后 Esc 取消并清空高亮。
+    let _ = live_find_key(&mut state, &mut msg, ck('/'), true, true, 10);
+    let _ = live_find_key(
+        &mut state,
+        &mut msg,
+        KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE),
+        true,
+        true,
+        10,
+    );
+    assert!(state.live_find.as_ref().unwrap().preview.query.is_none());
 }
