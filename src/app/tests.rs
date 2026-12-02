@@ -14898,6 +14898,8 @@ fn m42_1_tutor_render_list_and_panel() {
     // M100-1：本用例验证宽屏排版，显式关闭窄屏断点（70 列 < 默认 80）。
     let mut state = state;
     state.config.ui.narrow_threshold = 0;
+    // 宿主数据目录的真实 tutor_progress.toml 不得影响本用例（AGENTS §7 测试隔离）。
+    state.tutor_progress = Default::default();
     let compact = |buf: &ratatui::backend::TestBackend, w: u16, h: u16| {
         (0..h)
             .map(|y| {
@@ -18871,5 +18873,55 @@ fn badge_a2_progress_area_height_adapts_to_badge_rows() {
         assert!(compact.contains("模块"), "信息行存在: {compact}");
         assert!(compact.contains("功能点"), "信息行存在: {compact}");
         assert!(compact.contains("%"), "百分比存在: {compact}");
+    }
+}
+
+// ===== RANK-DOC P4：升级符号仅出现在信息行，徽章条不渲染 =====
+
+#[test]
+fn rank_doc_p4_info_line_symbols_only() {
+    let (_tmp, mut state) = make_state(3);
+    state.tutor_progress = Default::default(); // 入门 → 符号 ∘
+    assert_eq!(crate::app::render::rank_info_symbol("入门", 80), "∘");
+    assert_eq!(crate::app::render::rank_info_symbol("合体", 80), "⬥");
+    assert_eq!(crate::app::render::rank_info_symbol("入门", 36), "");
+    // 徽章条只渲染境界名，不含任何升级符号。
+    let badges = badge_test_badges();
+    let strip = badge_flat(&crate::app::render::render_rank_badges(&badges, 0, 0, 80));
+    for symbol in ["∘", "◌", "▦", "◉", "◎", "✦", "⟡", "⬥", "✶", "ϟ", "✵"] {
+        assert!(
+            !strip.contains(symbol),
+            "徽章条不应渲染符号 {symbol}: {strip}"
+        );
+    }
+    for (w, h, expect_symbol) in [(80u16, 24u16, true), (36, 20, false)] {
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(w, h)).unwrap();
+        terminal
+            .draw(|f| {
+                render(
+                    f,
+                    &state,
+                    &InputMode::TutorList {
+                        cursor: 0,
+                        search: None,
+                    },
+                    None,
+                )
+            })
+            .unwrap();
+        let mut text = String::new();
+        for y in 0..h {
+            for x in 0..w {
+                text.push_str(terminal.backend().buffer()[(x, y)].symbol());
+            }
+        }
+        let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+        assert!(compact.contains("入门"), "信息行保留境界名: {compact}");
+        assert_eq!(
+            compact.contains("∘入门"),
+            expect_symbol,
+            "符号按宽度降级: {compact}"
+        );
     }
 }

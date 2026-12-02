@@ -1198,6 +1198,38 @@ fn rank_color_tokens(name: &str) -> &'static [&'static str] {
     }
 }
 
+/// RANK-DOC P4：信息行升级符号（**仅信息行使用，徽章条不渲染符号**）。
+/// 每项为 (境界, 主符号, 回退符号)；主符号显示宽度 > 1 时用回退，避免双宽破坏
+/// 列对齐。`width < 40` 时整枚省略（调用方也已省略）。不改 `TutorRank.symbol`。
+const INFO_RANK_SYMBOLS: &[(&str, &str, &str)] = &[
+    ("入门", "∘", "○"),
+    ("炼气", "◌", "○"),
+    ("筑基", "▦", "▤"),
+    ("金丹", "◉", "●"),
+    ("元婴", "◎", "◉"),
+    ("化神", "✦", "✧"),
+    ("炼虚", "⟡", "◇"),
+    ("合体", "⬥", "◆"),
+    ("大乘", "✶", "✦"),
+    ("渡劫", "ϟ", "↯"),
+    ("真仙", "✵", "★"),
+];
+
+/// 取当前境界的信息行符号；极窄终端返回空串。纯函数。
+pub(crate) fn rank_info_symbol(name: &str, width: usize) -> &'static str {
+    if width < 40 {
+        return "";
+    }
+    let Some((_, primary, fallback)) = INFO_RANK_SYMBOLS.iter().find(|(n, _, _)| *n == name) else {
+        return "";
+    };
+    if unicode_width::UnicodeWidthStr::width(*primary) > 1 {
+        fallback
+    } else {
+        primary
+    }
+}
+
 /// 按境界名取主题色（主题未激活时回退 16 色）。
 pub(crate) fn tutor_rank_theme_color(name: &str) -> Color {
     for token in rank_color_tokens(name) {
@@ -2309,7 +2341,7 @@ fn render_tutor_list(
         }
         // TUTOR-BADGE-2：信息行——境界名 · 小阶段 · 模块 N/M · 功能点 N/M · 百分比。
         // 窄屏用紧凑分隔符避免溢出（境界名仍完整）。
-        let info = if frame.area().width >= 60 {
+        let rest = if frame.area().width >= 60 {
             format!(
                 "{} · {} · 模块 {}/{} · 功能点 {}/{} · {}%",
                 rank.name, rank.stage, done, mods, mastered, total, pct
@@ -2320,7 +2352,19 @@ fn render_tutor_list(
                 rank.name, rank.stage, done, mods, mastered, total, pct
             )
         };
-        frame.render_widget(Paragraph::new(info), rows[n_badge]);
+        // RANK-DOC P4（TUTOR-BADGE-2 附加项）：信息行境界名前的升级符号，
+        // muted 前景、无背景；徽章条本身不渲染符号；<40 列省略。
+        let mut info_spans: Vec<Span<'static>> = Vec::new();
+        let symbol = rank_info_symbol(rank.name, frame.area().width as usize);
+        if !symbol.is_empty() {
+            let muted_fg = crate::theme::color_token("text.muted")
+                .or_else(|| crate::theme::color_token("text.dim"))
+                .unwrap_or(Color::DarkGray);
+            info_spans.push(Span::styled(symbol.to_owned(), Style::new().fg(muted_fg)));
+            info_spans.push(Span::from(" "));
+        }
+        info_spans.push(Span::from(rest));
+        frame.render_widget(Paragraph::new(Line::from(info_spans)), rows[n_badge]);
         frame.render_widget(Paragraph::new(hint), rows[n_badge + 1]);
     }
 }

@@ -1759,4 +1759,4 @@
 - [x] RANK-A2 GUIDE 修仙境界章节 11 境界表与代码一致：入门≥0 / 炼气≥1 / 筑基≥5+core_nav / 金丹≥15 / 元婴≥30 / 化神≥45 / 炼虚≥60 / 合体≥75 / 大乘≥90 / 渡劫=100+错题 / 真仙=100+零错题；四小阶段说明准确。
 - [x] RANK-A3 颜色递进表与 TUTOR-BADGE token 映射一致，TUI 无硬编码 RGB；若改代码则对比色回归通过。
 - [x] RANK-A4 符号列与双宽降级按确认方案落地；未确认时仅文档记录且注明符号不在徽章条渲染；m641 如改符号则同步通过。
-- [ ] RANK-A5 Tutor 视觉说明与现有 TUTOR-BADGE 节交叉引用不重复；harness_check 13 条全绿；不触发版本 bump。
+- [x] RANK-A5 Tutor 视觉说明与现有 TUTOR-BADGE 节交叉引用不重复；harness_check 13 条全绿；不触发版本 bump。

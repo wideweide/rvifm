@@ -2178,3 +2178,12 @@ rvifm record  → 静默记录访问
 - **颜色 token 冲突**：草稿色值/token（青灰 muted+accent.secondary、紫 `accent.purple`、银白 `bright` 等）与已落地的 `rank_color_tokens` 不同；十六进制值是叙事示意，TUI 硬约束是不硬编码 RGB。`accent.purple` 非 opaline 标准 token（标准集只有 primary/secondary/tertiary/deep；gruvbox 的 `purple` 在 palette 层），若采用需回退链。默认同步文档表到代码，待拍板。
 - **绝对化广告语**："人类历史上第一个支持修仙的文件管理系统"是梗，不构成可验证事实；README 既有客观定位（参考 vifm、非 fork、非行为兼容）与版本状态行不可被广告语替代，故登记时只插入段落、不改定位句，是否软化待拍板。
 - **可选升级符号**：草稿第三节仅一句"将升级符号应用到 tutor 相关显示中"，且与第二节"可选"标注重复；按 NOISE/CUT 处理——默认 deferred，不自行决定应用。
+
+
+### 2026-12-02 — RANK-DOC 用户拍板与信息行升级符号
+
+- **P1**：README 修仙广告语**原文照登**，"人类历史上第一个支持修仙的文件管理系统"保留为梗；README 原有"参考 vifm、非 fork、不追求行为级兼容"定位句不动。梗不进 SPEC 客观定位。
+- **P2**：境界符号**零代码改动**——GUIDE 保留"文档图标 / TUI 符号"两列作记录，并注明"当前 TUI 徽章条只显示境界名，符号列仅供文档参考"；不改 `TutorRank.symbol`、不碰 m641、不重做 BADGE-1 验收。
+- **P3**：GUIDE 颜色表同步**已落地的 TUTOR-BADGE token 映射链**（text.muted → accent.deep → accent.tertiary → accent.primary → success → blue_dim/info → accent.secondary → orange_dim/warning → yellow/warning → error → accent.gold/bright）；删除草稿里的 `accent.purple` 与"muted + accent.secondary 边"等非标准写法；十六进制色值列保留但加注"仅供文档示意，TUI 实际使用主题 token"。
+- **P4**：升级符号 `∘/◌/▦/◉/◎/✦/⟡/⬥/✶/ϟ/✵` **仅用于信息行**，徽章条内不渲染符号；`⬥` 显示宽度 ≤1 时直接使用，回退 `◆` 仅在显示宽度 >1 时启用；<40 列省略符号只留境界名。符号用 muted 前景、无背景。此项作为已关闭的 TUTOR-BADGE-2 附加项实现，**不新增任务编号**。
+- **WHY（信息行而非徽章条）**：徽章条每个块已是「 境界名 」+ 背景色，塞入符号会改变 BADGE-1 的块宽与 66 显示列的换行布局并重做验收；信息行是纯文本行，符号作为前缀零布局风险，且满足"将升级符号应用到 tutor 相关显示"的诉求。
