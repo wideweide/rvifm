@@ -16490,8 +16490,18 @@ fn m1001_tutor_dialog_full_width_on_narrow() {
     let area = ratatui::layout::Rect::new(0, 0, 60, 20);
     let narrow = tutor_dialog_rect_for(area, true);
     assert_eq!((narrow.x, narrow.width, narrow.height), (0, 60, 16));
+    // TUTOR-BADGE：11 个 CJK 徽章一行约 66 显示列，宽屏也用全宽对话框，
+    // 否则 80 列终端内区只有 62 列会被迫换行（高度仍 80%）。
     let wide = tutor_dialog_rect_for(area, false);
-    assert_eq!((wide.x, wide.width), (6, 48));
+    assert_eq!((wide.x, wide.width, wide.height), (0, 60, 16));
+    let full = ratatui::layout::Rect::new(0, 0, 80, 24);
+    assert_eq!(
+        (
+            tutor_dialog_rect_for(full, false).x,
+            tutor_dialog_rect_for(full, false).width
+        ),
+        (0, 80)
+    );
 }
 
 #[test]
@@ -16555,9 +16565,20 @@ fn m1001_tutor_session_narrow_single_column() {
     }
     let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
     assert!(compact.contains("预期:"), "窄屏仍显示预期: {compact}");
-    // M120-6：窄屏单列无右列计数，模块向导也不再显示右下 Ctrl+Y/N/Q 提示。
-    assert!(!compact.contains("Ctrl+Y掌握"), "不应有右下提示: {compact}");
-    assert!(!compact.contains("掌握进度"), "窄屏右列隐藏: {compact}");
+    // TUTOR-BADGE-4：窄屏无右列，三行提示并入单列内容，仍可读且不重叠。
+    assert!(
+        compact.contains("[Ctrl+Y]掌握"),
+        "窄屏保留 Ctrl+Y 提示: {compact}"
+    );
+    assert!(
+        compact.contains("[Ctrl+N]未掌握"),
+        "窄屏保留 Ctrl+N 提示: {compact}"
+    );
+    assert!(
+        compact.contains("[Ctrl+Q]退出"),
+        "窄屏保留 Ctrl+Q 提示: {compact}"
+    );
+    assert!(compact.contains("预期:"), "提示未挤压学习内容: {compact}");
 }
 
 #[test]
@@ -18633,4 +18654,222 @@ fn contract4_toggle_tags_visual_range() {
     assert!(c.tags.contains(&1));
     c.toggle_tags();
     assert!(c.tags.is_empty());
+}
+
+// ===== TUTOR-BADGE：境界徽章条 / 不透明弹窗 / 右侧提示 =====
+
+fn badge_test_badges() -> Vec<crate::app::render::RankBadge> {
+    [
+        "入门", "炼气", "筑基", "金丹", "元婴", "化神", "炼虚", "合体", "大乘", "渡劫", "真仙",
+    ]
+    .iter()
+    .map(|name| crate::app::render::RankBadge {
+        name: (*name).to_owned(),
+        color: crate::app::render::tutor_rank_theme_color(name),
+    })
+    .collect()
+}
+
+fn badge_flat(lines: &[ratatui::text::Line<'static>]) -> String {
+    lines
+        .iter()
+        .flat_map(|l| l.spans.iter())
+        .map(|s| s.content.as_ref())
+        .collect()
+}
+
+#[test]
+fn badge_a1_badge_strip_colors_and_contrast() {
+    let _guard = crate::theme::TEST_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    crate::theme::set_builtin("gruvbox-dark").unwrap();
+    let badges = badge_test_badges();
+    let lines = crate::app::render::render_rank_badges(&badges, 3, 0, 80);
+    assert_eq!(lines.len(), 1, "80 列一行显示");
+    let flat = badge_flat(&lines);
+    for b in &badges {
+        assert!(
+            flat.contains(&format!(" {} ", b.name)),
+            "不截断境界名: {flat}"
+        );
+    }
+    // 已达成：主题色背景 + luminance 对比前景色。
+    for (i, span) in lines[0].spans.iter().enumerate().take(3) {
+        assert_eq!(span.style.bg, Some(badges[i].color));
+        assert_eq!(
+            span.style.fg,
+            Some(crate::app::render::contrast_foreground(badges[i].color))
+        );
+    }
+    // 深色背景白字、亮色背景黑字（主题 token 决定，luminance 自动推导）。
+    for name in ["渡劫", "合体", "化神"] {
+        assert_eq!(
+            crate::app::render::contrast_foreground(crate::app::render::tutor_rank_theme_color(
+                name
+            )),
+            ratatui::style::Color::White,
+            "深色 {name} 应白字"
+        );
+    }
+    for name in ["真仙", "大乘", "金丹"] {
+        assert_eq!(
+            crate::app::render::contrast_foreground(crate::app::render::tutor_rank_theme_color(
+                name
+            )),
+            ratatui::style::Color::Black,
+            "亮色 {name} 应黑字"
+        );
+    }
+    crate::theme::reset_active();
+}
+
+#[test]
+fn badge_a2_wrap_and_narrow_degrade() {
+    let badges = badge_test_badges();
+    assert_eq!(
+        crate::app::render::render_rank_badges(&badges, 3, 0, 80).len(),
+        1
+    );
+    assert_eq!(
+        crate::app::render::render_rank_badges(&badges, 3, 0, 60).len(),
+        2,
+        "60 列两行"
+    );
+    assert_eq!(
+        crate::app::render::render_rank_badges(&badges, 3, 0, 40).len(),
+        2,
+        "40 列两行（降级前）"
+    );
+    let narrow = crate::app::render::render_rank_badges(&badges, 3, 0, 36);
+    assert_eq!(narrow.len(), 1, "<40 列降级单行");
+    let flat = badge_flat(&narrow);
+    assert!(flat.contains("…"), "降级用省略号: {flat}");
+    assert!(flat.contains(" 筑基 "));
+    assert!(flat.contains(" 金丹 "));
+    assert!(flat.contains(" 元婴 "));
+    assert!(!flat.contains(" 真仙 "), "降级只显示当前 ±1: {flat}");
+    // 换行后所有境界名仍完整（不截断）。
+    let flat_wide = badge_flat(&crate::app::render::render_rank_badges(&badges, 3, 0, 60));
+    for b in &badges {
+        assert!(flat_wide.contains(&format!(" {} ", b.name)), "{flat_wide}");
+    }
+}
+
+#[test]
+fn badge_a5_static_when_animation_off() {
+    let badges = badge_test_badges();
+    let a = crate::app::render::render_rank_badges(&badges, 3, 0, 80);
+    let b = crate::app::render::render_rank_badges(&badges, 3, 0, 80);
+    assert_eq!(badge_flat(&a), badge_flat(&b));
+    assert_eq!(a[0].spans[3].style, b[0].spans[3].style);
+    // elapsed_ms 推进时当前境界呼吸 + shimmer 生效（纯函数，仅传时间戳）。
+    let c = crate::app::render::render_rank_badges(&badges, 3, 400, 80);
+    assert_ne!(a[0].spans[3].style.bg, c[0].spans[3].style.bg);
+    // 静态时前景仍按对比度选择（不是随意灰字）。
+    let bg = a[0].spans[3].style.bg.unwrap_or(Color::Reset);
+    let fg = a[0].spans[3].style.fg.unwrap_or(Color::Reset);
+    if crate::app::render::color_luminance(bg) > 0.5 {
+        assert!(crate::app::render::color_luminance(fg) < 0.5);
+    } else {
+        assert!(crate::app::render::color_luminance(fg) > 0.5);
+    }
+}
+
+#[test]
+fn badge_a3_reset_confirm_is_opaque() {
+    let _guard = crate::theme::TEST_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    crate::theme::set_builtin("gruvbox-dark").unwrap();
+    let (_tmp, state) = make_state(3);
+    let mode = InputMode::TutorResetConfirm {
+        module_id: "core_nav".to_owned(),
+        from_list: true,
+    };
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 20)).unwrap();
+    terminal.draw(|f| render(f, &state, &mode, None)).unwrap();
+    let surface_bg = crate::app::render::tutor_surface_style().bg.unwrap();
+    // 弹窗内区（第 10 行中段）必须有主题 surface 底色，不透出下层内容。
+    // CJK 续格在 TestBackend 下会残留 Reset（已知伪影），只断言 ASCII 文本区。
+    for x in 6..13u16 {
+        let cell = &terminal.backend().buffer()[(x, 10)];
+        assert_eq!(cell.bg, surface_bg, "弹窗背景应铺满 surface: ({x},10)");
+    }
+    // 边框用主题焦点色（与 tutor 主弹窗一致）。
+    let border_fg = pane_border_style(true).fg;
+    let top = &terminal.backend().buffer()[(40, 7)];
+    assert_eq!(Some(top.fg), border_fg);
+    crate::theme::reset_active();
+}
+
+#[test]
+fn badge_a4_module_wizard_right_hints() {
+    let tmp = TempDir::new().unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let base = crate::tutor::module_by_id("core_nav").unwrap();
+    state.tutor = Some(crate::tutor::TutorSession {
+        module: base.clone(),
+        idx: 0,
+        marks: Vec::new(),
+        done: false,
+        review: false,
+    });
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(90, 24)).unwrap();
+    terminal
+        .draw(|f| render(f, &state, &InputMode::Normal, None))
+        .unwrap();
+    let mut text = String::new();
+    for y in 0..24u16 {
+        for x in 0..90u16 {
+            text.push_str(terminal.backend().buffer()[(x, y)].symbol());
+        }
+    }
+    let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+    assert!(compact.contains("掌握进度"), "右侧计数保留: {compact}");
+    assert!(compact.contains("[Ctrl+Y]掌握"), "右侧掌握提示: {compact}");
+    assert!(
+        compact.contains("[Ctrl+N]未掌握"),
+        "右侧未掌握提示: {compact}"
+    );
+    assert!(compact.contains("[Ctrl+Q]退出"), "右侧退出提示: {compact}");
+}
+
+#[test]
+fn badge_a2_progress_area_height_adapts_to_badge_rows() {
+    let (_tmp, state) = make_state(3);
+    for (w, h, expect_lines) in [(80u16, 24u16, 3usize), (60, 20, 4), (40, 20, 4)] {
+        let badges = badge_test_badges();
+        let lines = crate::app::render::render_rank_badges(&badges, 0, 0, w as usize);
+        assert_eq!(
+            lines.len() + 2,
+            expect_lines,
+            "{w} 列进度区行数（徽章 + 信息 + 快捷键）"
+        );
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(w, h)).unwrap();
+        terminal
+            .draw(|f| {
+                render(
+                    f,
+                    &state,
+                    &InputMode::TutorList {
+                        cursor: 0,
+                        search: None,
+                    },
+                    None,
+                )
+            })
+            .unwrap();
+        let mut text = String::new();
+        for y in 0..h {
+            for x in 0..w {
+                text.push_str(terminal.backend().buffer()[(x, y)].symbol());
+            }
+        }
+        let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+        assert!(compact.contains("模块"), "信息行存在: {compact}");
+        assert!(compact.contains("功能点"), "信息行存在: {compact}");
+        assert!(compact.contains("%"), "百分比存在: {compact}");
+    }
 }

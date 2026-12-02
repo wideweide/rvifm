@@ -1336,3 +1336,13 @@
 - [x] TUTOR-ANIM-R2 分段境界条替换 Sparkline：移除 Sparkline，新增 11 段 `tutor_realm_bars(current_rank, elapsed_ms, breath_on, narrow)`，已达成段 `███` 境界主题色，当前段前两位 `▓▓` 末位随呼吸在 `░↔▒` 间脉动，未达成 `░░░` muted；窄屏模式缩写为单字（2026-12-02：R2 渲染 Row3）
 - [x] TUTOR-ANIM-R3 右侧境界 ASCII 大图：`TUTOR_RANK_ART: [&str; 11]` 静态表（每个境界 6×9 单宽 Unicode 字符图案，边框用 `╭╮╰╯│─╔╗╚╝`，中心用 `○◉◆★↯✦` 等）；`render_rank_art` 逐字符写 Buffer，边框在呼吸上扬时亮化为 fg、中心符号 REVERSED 反色制造脉动（2026-12-02：零新 crate）
 - [x] TUTOR-ANIM-R4 降级条件收紧：anim_on 从 body.height>=4 改为 body.height>=8 + body.width>=60（左栏 4 行 + 右栏 6 行大图需要足够空间）；不满足走静态 3 行降级（境界名无 shimmer + 静态 █░ 进度条 + hint）。m42_1/m864 在 base commit（e2e59ce）即稳定 FAIL，与本批次无关（TutorSession 会话渲染路径，断言掌握进度 0/9 但 make_state(3) 预置已掌握，属历史测试 bug，不在本批次修复范围）
+
+## TUTOR-BADGE — 向导进度区徽章条重做（2026-12-02 蒸馏，见 SPEC TUTOR-BADGE 节）
+
+> 来源：用户 2026-12-02 需求（重做进度区为 11 段带背景色境界徽章条 + 弹窗背景修复 + 模块向导右侧三行提示）。沿用 TUTOR-ANIM 零新 crate / 纯函数动画口径。顺序：BADGE-1 → 2 → 3 → 4 → 5（BADGE-3 为独立修复项，如与进度区冲突可提前单独提交）。编号沿用 TUTOR-ANIM 前缀取 TUTOR-BADGE（无数字批次号，不影响 harness R13）。
+
+- [x] TUTOR-BADGE-1 境界徽章条：`render_rank_badges(ranks,current,elapsed_ms,width) -> Vec<Line>`；11 境界「 名 」文字块，已达成主题色背景+对比前景、当前呼吸+前景 shimmer、未达成灰度；luminance 前景选择；按 width 换行；<40 列当前±1 + `…`；移除 Sparkline / LineGauge / 右侧大图（见 SPEC TUTOR-BADGE 1–4）
+- [x] TUTOR-BADGE-2 进度区高度自适应：总行数 = 境界条实际行数 + 信息行 1 + 快捷键行 1；信息行 `境界名 · 小阶段 · 模块 N/M · 功能点 N/M · 百分比`；80 列 3 行 / 60 列 4 行 / 40 列 4 行（见 SPEC TUTOR-BADGE 5–6）
+- [x] TUTOR-BADGE-3 弹窗背景不透明：向导模块重置确认框（含退出/跳过等全部 tutor 弹窗）用主题 surface/bg 填充 + Clear 清屏 + 焦点边框色，消除下层内容透出（见 SPEC TUTOR-BADGE 7）
+- [x] TUTOR-BADGE-4 模块向导右侧三行提示：`掌握进度 …` 下方左对齐显示 `[Ctrl+Y] 掌握` / `[Ctrl+N] 未掌握` / `[Ctrl+Q] 退出`，muted 前景，与进度区底部导航提示不重复（见 SPEC TUTOR-BADGE 8）
+- [x] TUTOR-BADGE-5 降级与文档：animation=false / NO_COLOR 静态条（前景仍按对比度选）+ GUIDE 视觉说明 + NOTES 四项理由 + 质量门禁（见 SPEC TUTOR-BADGE 9–10）

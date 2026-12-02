@@ -100,8 +100,8 @@ impl Default for ArchiveConfig {
 }
 
 /// TUTOR-ANIM：[tutor] 表——向导进度区动画开关。
-/// `animation`：true（默认）= 境界 shimmer + LineGauge 呼吸 + Sparkline 动态；
-///              false = 全部降级为静态高亮（无闪烁、零计算）。
+/// `animation`：true（默认）= 境界徽章条背景呼吸 + 文字 shimmer；
+///              false = 徽章条静态（仍按背景亮度选黑/白前景，无闪烁、零计算）。
 /// `animation_tick_ms`：动画帧间隔（默认 100ms；Termux 等慢终端可调至 150–200）。
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 #[serde(default)]

@@ -2141,3 +2141,28 @@ rvifm record  → 静默记录访问
 - **拖选起点**：按下（Down）即记录起点，释放时若无位移（start==end）仍按单击处理，不触发语义复制；面板内拖选复制所见文本，面板外仍走路径语义。
 - **边框溢出修复（2026-12-01，M126-2b）**：选区裁剪矩形原样取 pane/面板全矩形（含 `Block::bordered` 边框），高亮溢出到边框、复制内容带外框表格线。修复：所有文本选区 clip 内缩到边框内区——帮助/向导列表对话框 `inset1`，tutor 面板 `inset1`，预览（:view/frecency）`preview_text_area`（标题 1 行 + 边框内缩，与 `render_view_path` 几何同源）。另在 `extract_text` 跳过行首 DIM 样式 gutter（预览行号 `   N │ `/`▶ ` 装饰，按字符集 + DIM modifier 识别），复制 toml/代码不再带 `   1 │ ` 前缀。
 - **剪贴板回退判定（2026-12-01，M126-3）**：OSC52 无法感知终端是否受理，采用 stdout 是否 tty 作为可达性启发——非 tty（重定向/管道/CI）直接走平台命令回退（wl-copy → xclip -selection clipboard → pbcopy → clip，best-effort 顺序尝试）；tty 下 OSC52 写成功即视为送达。全部失败返回 false，由调用方统一提示「复制失败：剪贴板不可用」。测试 cfg 下 stub 直接成功，不写 stdout、不起子进程。
+
+### 2026-12-02 — TUTOR-BADGE 进度区徽章条重做决策
+
+- **放弃右侧境界大图（TUTOR-ANIM-R3 `TUTOR_RANK_ART`/`render_rank_art`）**：6 行 × 9 列
+  的 ASCII 海报吃掉进度区右列约 30% 宽度和 6 行高度，与「11 个离散境界」的语义关联弱
+  （图案主要靠边框亮度/中心符号脉动，读起来像装饰而非状态）；移除后进度区全部横向空间
+  归还徽章条，高度按实际内容伸缩。连带移除 `LineGauge` 思路（其只能表达单一百分比，
+  无法表达 11 段的已达成/当前/未达成三态；当前源码中 Sparkline/LineGauge 早在 R2 已清，
+  本次只清理 config.rs 的过期注释）。
+- **徽章条替代 Sparkline**：`tutor_realm_bars`/Sparkline 用柱高（`███`/`▓▓`/`░░░`）表达
+  热度，缺少「境界名」文字与背景色块，读者需要对照颜色表才能定位；改为「 境界名 」
+  文字块后一段同时承载名称、层级色、状态三态，且换行时整块移动不截断名称。
+- **前景色 luminance 判断**：用感知加权 `0.2126R + 0.7152G + 0.0722B`，阈值 0.5 决定
+  黑/白前景，避免为 11 个境界逐个人工配对前景色；切换 Light/Dark 或用户主题时自动保持
+  可读。当前境界的 shimmer 峰值按底色明暗选「更亮白」或「略亮深灰」，扫光过程中对比不失效。
+- **弹窗透明根因与修复**：`TutorResetConfirm` 原实现只给 Block 设 `Style::new().bg(Color::Black)`
+  且无 `Clear`；ratatui 中 Paragraph 的文本单元以默认 Reset 背景覆盖 Block 底色，
+  于是文字区透出下层目录列表，且 Black 硬编码不随主题。修复为「先 Clear 矩形 →
+  主题 surface/bg 铺满 Block 与每个 Span → 焦点边框色」； tutor 列表对话框、Session 面板、
+  进度状态区同口径，全部默认生效无新配置。
+- **全宽对话框取舍**：11 个 CJK 境界名按显示宽度每块 6 列、合计 66 列；80 列终端若沿用
+  M56-3 的 80% 对话框，内区仅 62 列会被迫换行。故 `tutor_dialog_rect_for` 改为全宽
+  （高度仍 80%，极小终端全屏），80 列一行、60 列两行；`tutor_dialog_rect` 保留供几何测试。
+- **提交粒度说明**：BADGE-1～4 共用 `render_tutor_list` 与同一组纯函数，拆提交会产生
+  无法独立编译的中间态，故同域一次落地（各验收项分别有回归测试）；BADGE-5 文档单独提交。

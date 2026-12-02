@@ -1743,3 +1743,11 @@
 - [x] CONTRACT-A2 审计报告覆盖契约 5 项要求，旧文案残留位置全部列出（REVIEW.md「状态栏审计」）。
 - [ ] CONTRACT-A3 焦点在左/右列表显示 ◀/▶ NORMAL；查看区显示 VIEW / FRECENCY VIEW；frecency 搜索中显示 FRECENCY SEARCH；命令模式显示 COMMAND 系列。
 - [ ] CONTRACT-A4 全局无 `-- 预览--` / `-- Normal --` / `-- Visual --` 旧文案；badge 背景色走统一主题 token，Light 主题一致。
+
+## 131. TUTOR-BADGE — 向导进度区徽章条重做（见 SPEC TUTOR-BADGE 节）
+
+- [x] BADGE-A1 11 个境界块依次显示，文本为「 境界名 」，已达成有主题色背景+对比前景、当前呼吸+前景 shimmer、未达成灰色；深色（渡劫/合体/化神）白字、亮色（真仙/大乘/金丹）黑字。
+- [x] BADGE-A2 80 列一行显示、60 列自动换行两行、<40 列降级为当前境界及前后各一 + `…`；境界名不截断；进度区高度 = 徽章行数 + 信息行 1 + 快捷键行 1，宽屏 3 行 / 60 列 4 行 / 40 列 4 行，信息行格式 `境界名 · 小阶段 · 模块 N/M · 功能点 N/M · 百分比` 且不溢出。
+- [x] BADGE-A3 触发「向导模块重置」确认框，背景完全遮住下层内容无文字/图标透出；退出/跳过等其它 tutor 弹窗同样不透明；弹窗边框与 tutor 主弹窗同色（主题焦点边框）。TestBackend 快照断言。
+- [x] BADGE-A4 进入任一模块向导界面，右侧「掌握进度」下方显示 `[Ctrl+Y] 掌握` / `[Ctrl+N] 未掌握` / `[Ctrl+Q] 退出` 三行，muted 前景且左对齐；与底部导航提示不重复；按 Ctrl+Y/N/Q 分别触发对应动作；窄屏可读不重叠。
+- [x] BADGE-A5 `animation=false` / NO_COLOR 时徽章条静态（无呼吸/shimmer），未达成仍灰，信息行与快捷键行不变；GUIDE/NOTES 更新一致；零新 crate，fmt/clippy/build/test/`--version`/harness_check 全绿，不触发版本 bump。

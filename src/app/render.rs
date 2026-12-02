@@ -841,6 +841,9 @@ pub(crate) fn tutor_panel_height(total_height: u16) -> u16 {
 
 /// M56-3：向导对话框几何——居中的 80%×80%；极小终端（≤40 列或 ≤10 行）
 /// 降级为全屏，避免对话框过小无法阅读。纯函数便于测试。
+/// TUTOR-BADGE 起实际渲染走全宽 `tutor_dialog_rect_for`，本函数保留供几何测试
+/// 与历史口径对照。
+#[allow(dead_code)]
 pub(crate) fn tutor_dialog_rect(area: ratatui::layout::Rect) -> ratatui::layout::Rect {
     use ratatui::layout::Rect;
     if area.width <= 40 || area.height <= 10 {
@@ -856,15 +859,15 @@ pub(crate) fn tutor_dialog_rect(area: ratatui::layout::Rect) -> ratatui::layout:
     }
 }
 
-/// M100-1：窄屏对话框用全宽（保留垂直比例），宽屏走原 80% 居中逻辑。
+/// TUTOR-BADGE-1/2：向导列表对话框用全宽（高度仍 80%，极小终端全屏）。
+/// 11 个 CJK 境界徽章每行需约 66 显示列，80% 宽的对话框在 80 列终端内区只有
+/// 62 列会强制换行；改为全宽后 80 列一行、60 列两行、40 列两行降级显示。
+/// 窄屏（M100-1）本来就是全宽，此函数统一两种路径。
 pub(crate) fn tutor_dialog_rect_for(
     area: ratatui::layout::Rect,
-    narrow: bool,
+    _narrow: bool,
 ) -> ratatui::layout::Rect {
     use ratatui::layout::Rect;
-    if !narrow {
-        return tutor_dialog_rect(area);
-    }
     if area.height <= 10 {
         return area;
     }
@@ -1031,82 +1034,9 @@ pub(crate) fn tutor_rank(progress: &crate::tutor::TutorProgress) -> TutorRank {
     }
 }
 
-// ===== TUTOR-ANIM-R1/R2/R3：动画时间轴 + 纯函数（零状态，传时间戳即得帧数据）=====
-
-/// 11 个境界的 ASCII 字符大图（6 行 × 9 列，单宽 Unicode 字符）。
-/// 静态表，零依赖；render 时直接 Frame::render_widget 画 Block 或逐格画。
-/// 边框或中心符号随呼吸系数轻微变化（见 tutor_rank_art()）。
-const TUTOR_RANK_ART: [&str; 11] = [
-    // 0 入门
-    "╭───────╮\n│  ○    │\n│   ·   │\n│  ○    │\n│       │\n╰───────╯",
-    // 1 炼气
-    "╭───────╮\n│   ◉   │\n│  ╱╲  │\n│  ╲╱  │\n│   ◉   │\n╰───────╯",
-    // 2 筑基
-    "╭───────╮\n│  ▲▲▲  │\n│ ╱   ╲ │\n│ ╲   ╱ │\n│  ▼▼▼  │\n╰───────╯",
-    // 3 金丹
-    "╭───────╮\n│  ╭─╮  │\n│  │◆│  │\n│  ╰─╯  │\n│   ◉   │\n╰───────╯",
-    // 4 元婴
-    "╭───────╮\n│   ☉   │\n│  ╱│╲  │\n│  ╲│╱  │\n│   ☉   │\n╰───────╯",
-    // 5 化神
-    "╭───────╮\n│  ✦✦✦  │\n│ ╱ ╲ │ │\n│ ╲ ╱ │ │\n│  ✦✦✦  │\n╰───────╯",
-    // 6 炼虚
-    "╭───────╮\n│  ◆◆◆  │\n│ ╱  ╲  │\n│ ╲  ╱  │\n│  ◆◆◆  │\n╰───────╯",
-    // 7 合体
-    "╭───────╮\n│ ★◉★  │\n│  ╱╲  │\n│  ╲╱  │\n│ ★◉★  │\n╰───────╯",
-    // 8 大乘
-    "╭───────╮\n│ ╔═══╗ │\n│ ║ ◉ ║ │\n│ ║ ◉ ║ │\n│ ╚═══╝ │\n╰───────╯",
-    // 9 渡劫
-    "╭───────╮\n│  ⚡↯⚡ │\n│  ╱╲╱╲ │\n│  ╲╱╲╱ │\n│  ⚡↯⚡ │\n╰───────╯",
-    // 10 真仙
-    "╭───────╮\n│   ★   │\n│  ╱│╲  │\n│ ╲ ╱ ╲ │\n│  ★ ✦  │\n╰───────╯",
-];
-
-/// R3：把境界大图渲染到给定 Rect，边框亮度或中心符号随呼吸脉动。
-/// 直接写 frame.buffer（因为是逐字符覆盖，Block::render 不方便做脉动）。
-pub(crate) fn render_rank_art(
-    frame: &mut Frame,
-    area: ratatui::layout::Rect,
-    rank_idx: usize,
-    elapsed_ms: u64,
-    fg: Color,
-    breath_on: bool,
-) {
-    let breath = if breath_on {
-        tutor_breath_coef(elapsed_ms)
-    } else {
-        1.0
-    };
-    let bright = if breath > 1.05 { fg } else { Color::DarkGray };
-    let art = TUTOR_RANK_ART[rank_idx.min(10)];
-    let buf = frame.buffer_mut();
-    for (y, line) in art.lines().enumerate() {
-        let ay = area
-            .y
-            .saturating_add(y as u16)
-            .min(area.y + area.height - 1);
-        for (x, ch) in line.chars().enumerate() {
-            let ax = area.x.saturating_add(x as u16).min(area.x + area.width - 1);
-            let cell = &mut buf[(ax, ay)];
-            match ch {
-                '╭' | '╮' | '╰' | '╯' | '│' | '─' | '╔' | '╗' | '╚' | '╝' => {
-                    cell.set_symbol(&ch.to_string())
-                        .set_style(Style::new().fg(bright));
-                }
-                ' ' | '.' => { /* 留空 */ }
-                _ => {
-                    let st = if breath_on && breath > 1.02 {
-                        Style::new()
-                            .fg(fg)
-                            .add_modifier(Modifier::BOLD | Modifier::REVERSED)
-                    } else {
-                        Style::new().fg(fg).add_modifier(Modifier::BOLD)
-                    };
-                    cell.set_symbol(&ch.to_string()).set_style(st);
-                }
-            }
-        }
-    }
-}
+// ===== TUTOR-ANIM / TUTOR-BADGE：动画时间轴 + 纯函数（零状态，传时间戳即得帧数据）=====
+// TUTOR-BADGE：原 TUTOR-ANIM-R3 的右侧境界 ASCII 大图（TUTOR_RANK_ART /
+// render_rank_art）已移除——改为 11 段带背景色的境界徽章条（见 render_rank_badges）。
 
 // ===== R1：全局动画时间轴 =====
 
@@ -1166,7 +1096,24 @@ fn color_to_rgb(c: Color) -> Option<(u8, u8, u8)> {
     match c {
         Color::Rgb(r, g, b) => Some((r, g, b)),
         Color::Indexed(i) => ansi_indexed_to_rgb(i),
-        _ => None,
+        // 命名 ANSI 色（主题未激活的回退色）也要参与 luminance/呼吸计算。
+        Color::Black => Some((0, 0, 0)),
+        Color::Red => Some((128, 0, 0)),
+        Color::Green => Some((0, 128, 0)),
+        Color::Yellow => Some((128, 128, 0)),
+        Color::Blue => Some((0, 0, 128)),
+        Color::Magenta => Some((128, 0, 128)),
+        Color::Cyan => Some((0, 128, 128)),
+        Color::Gray => Some((192, 192, 192)),
+        Color::DarkGray => Some((128, 128, 128)),
+        Color::LightRed => Some((255, 0, 0)),
+        Color::LightGreen => Some((0, 255, 0)),
+        Color::LightYellow => Some((255, 255, 0)),
+        Color::LightBlue => Some((0, 0, 255)),
+        Color::LightMagenta => Some((255, 0, 255)),
+        Color::LightCyan => Some((0, 255, 255)),
+        Color::White => Some((255, 255, 255)),
+        Color::Reset => None,
     }
 }
 
@@ -1222,56 +1169,191 @@ pub(crate) fn tutor_breath_coef(elapsed_ms: u64) -> f64 {
     1.0 + phase * 0.15
 }
 
-/// R2：分段境界条——11 段，每段返回一行的 Span（静态 or 脉动）。
-/// `rank_levels[i]` = true 表示该境界已达成或当前；返回 Vec<Line>。
-/// 当前段末位呼吸在 ░↔▒ 间切换；已达成段全 █ + 境界色；未达成段 ░░░ muted。
-pub(crate) fn tutor_realm_bars(
-    current_rank: usize,
-    elapsed_ms: u64,
-    breath_on: bool,
-    narrow: bool,
-) -> Vec<Line<'static>> {
-    let breath = if breath_on {
-        tutor_breath_coef(elapsed_ms)
-    } else {
-        1.0
-    };
-    let breath_pulse = if breath_on && breath > 1.05 {
-        '▒'
-    } else {
-        '░'
-    };
-    let mut spans: Vec<Span<'static>> = Vec::with_capacity(50);
-    for (i, rank_name) in TUTOR_RANKS.iter().map(|r| r.1).enumerate() {
-        let rank_abbr: String = if narrow {
-            rank_name
-                .chars()
-                .next()
-                .map(|c| c.to_string())
-                .unwrap_or_default()
-        } else {
-            rank_name.to_owned()
-        };
-        let color = tutor_rank_color(rank_name);
-        let fill: String = if i < current_rank {
-            "███".to_owned()
-        } else if i == current_rank {
-            let last = if breath_on { breath_pulse } else { '▒' };
-            let mut s = String::from("▓▓");
-            s.push(last);
-            s
-        } else {
-            "░░░".to_owned()
-        };
-        let style = if i <= current_rank {
-            Style::new().fg(color).add_modifier(Modifier::BOLD)
-        } else {
-            Style::new().fg(Color::DarkGray)
-        };
-        spans.push(Span::styled(rank_abbr, style));
-        spans.push(Span::styled(format!("{fill}  "), style));
+// ===== TUTOR-BADGE：11 段境界徽章条（纯函数，零新 crate） =====
+
+/// 单个境界徽章的数据：名称 + 从主题 token 解析出的背景色。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct RankBadge {
+    pub name: String,
+    pub color: Color,
+}
+
+/// 境界 → 主题 token 回退链。自定义 `accent.gold` / `accent.bright` 若主题
+/// 提供则优先（真仙=金光），否则回退到 opaline 标准 token 或 palette 名，
+/// 最后才回退 16 色常量（不硬编码 RGB）。
+fn rank_color_tokens(name: &str) -> &'static [&'static str] {
+    match name {
+        "入门" => &["text.muted"],
+        "炼气" => &["accent.deep"],
+        "筑基" => &["accent.tertiary"],
+        "金丹" => &["accent.primary", "warning"],
+        "元婴" => &["success"],
+        "化神" => &["blue_dim", "info"],
+        "炼虚" => &["accent.secondary"],
+        "合体" => &["orange_dim", "warning"],
+        "大乘" => &["yellow", "warning"],
+        "渡劫" => &["error"],
+        "真仙" => &["accent.gold", "yellow", "accent.primary"],
+        _ => &["text.muted"],
     }
-    vec![Line::from(spans)]
+}
+
+/// 按境界名取主题色（主题未激活时回退 16 色）。
+pub(crate) fn tutor_rank_theme_color(name: &str) -> Color {
+    for token in rank_color_tokens(name) {
+        if let Some(c) = crate::theme::color_token(token) {
+            return c;
+        }
+    }
+    tutor_rank_color(name)
+}
+
+/// 背景亮度（感知加权 0–1）。用于自动选黑/白前景，保证对比。
+pub(crate) fn color_luminance(c: Color) -> f64 {
+    let (r, g, b) = color_to_rgb(c).unwrap_or((128, 128, 128));
+    (0.2126 * r as f64 + 0.7152 * g as f64 + 0.0722 * b as f64) / 255.0
+}
+
+/// 前景色：背景亮（luminance > 0.5）用黑字，否则白字。
+/// 每个境界的前景色由此自动推导，不硬编码。
+pub(crate) fn contrast_foreground(bg: Color) -> Color {
+    if color_luminance(bg) > 0.5 {
+        Color::Black
+    } else {
+        Color::White
+    }
+}
+
+/// 把 RGB 三通道按系数缩放（呼吸：0.8–1.0 倍亮度）。非 RGB 颜色原样返回。
+fn scale_luminance(c: Color, factor: f64) -> Color {
+    match color_to_rgb(c) {
+        Some((r, g, b)) => {
+            let f = factor.clamp(0.0, 1.0);
+            Color::Rgb(
+                (r as f64 * f).round() as u8,
+                (g as f64 * f).round() as u8,
+                (b as f64 * f).round() as u8,
+            )
+        }
+        None => c,
+    }
+}
+
+/// 当前境界背景的呼吸亮度系数（0.8–1.0，1.6s 周期）。复用现有
+/// `tutor_breath_coef`（0.85–1.15）线性映射，不新增时间源。
+fn badge_breath_factor(elapsed_ms: u64) -> f64 {
+    let coef = tutor_breath_coef(elapsed_ms);
+    (0.8 + (coef - 0.85) / 0.30 * 0.2).clamp(0.8, 1.0)
+}
+
+/// TUTOR-BADGE-3：tutor 弹窗统一不透明底色（主题 surface/bg，回退 Black/White）。
+/// 自定义 `surface` token 优先，其次 bg.base / bg.panel，均为主题 token，
+/// 不硬编码具体 RGB；用户无需配置。
+pub(crate) fn tutor_surface_style() -> Style {
+    let bg = crate::theme::color_token("surface")
+        .or_else(|| crate::theme::color_token("bg.base"))
+        .or_else(|| crate::theme::color_token("bg.panel"))
+        .unwrap_or(Color::Black);
+    let fg = crate::theme::color_token("text.primary")
+        .or_else(|| crate::theme::color_token("text.secondary"))
+        .unwrap_or(Color::White);
+    Style::new().bg(bg).fg(fg)
+}
+
+fn badge_muted_colors() -> (Color, Color) {
+    let bg = crate::theme::color_token("bg.active")
+        .or_else(|| crate::theme::color_token("bg.elevated"))
+        .unwrap_or(Color::DarkGray);
+    let fg = crate::theme::color_token("text.muted")
+        .or_else(|| crate::theme::color_token("text.dim"))
+        .unwrap_or(Color::Gray);
+    (bg, fg)
+}
+
+/// 构造单个徽章的 Span（文本为「 境界名 」，前后各一空格）。
+/// `i < current` 已达成：主题色背景 + luminance 对比前景；
+/// `i == current` 当前：主题色背景呼吸 + 前景 shimmer；
+/// `i > current` 未达成：灰背景 + 灰文字。
+fn badge_spans(badge: &RankBadge, i: usize, current: usize, elapsed_ms: u64) -> Vec<Span<'static>> {
+    let text = format!(" {} ", badge.name);
+    let (muted_bg, muted_fg) = badge_muted_colors();
+    if i > current {
+        return vec![Span::styled(text, Style::new().fg(muted_fg).bg(muted_bg))];
+    }
+    if i < current {
+        let fg = contrast_foreground(badge.color);
+        return vec![Span::styled(
+            text,
+            Style::new()
+                .fg(fg)
+                .bg(badge.color)
+                .add_modifier(Modifier::BOLD),
+        )];
+    }
+    // 当前：背景呼吸到 80%–100%，前景扫光（永远保持对比）。
+    let bg = scale_luminance(badge.color, badge_breath_factor(elapsed_ms));
+    let base = contrast_foreground(badge.color);
+    let peak = if color_luminance(badge.color) > 0.5 {
+        Color::Rgb(48, 48, 48) // 亮底：仍为深字，扫过时略亮
+    } else {
+        Color::White // 暗底：白字，扫过时更亮
+    };
+    tutor_shimmer(&text, elapsed_ms, true, base, peak)
+        .into_iter()
+        .map(|s| Span::styled(s.content.into_owned(), s.style.bg(bg)))
+        .collect()
+}
+
+/// TUTOR-BADGE-1：把 11 个境界渲染为带背景色的徽章条，按显示宽度自动换行，
+/// 返回实际行数（进度区高度由此自适应）。纯函数：只传 `elapsed_ms`，零状态。
+///
+/// - `width` 为本区域可用宽度（含 2 列边框余量，内部按 `width - 2` 换行）；
+/// - `width < 40` 降级为只显示当前境界及前后各一个，中间用 `…` 表示省略；
+/// - 境界名绝不截断；单个徽章超宽时独占一行。
+pub(crate) fn render_rank_badges(
+    ranks: &[RankBadge],
+    current: usize,
+    elapsed_ms: u64,
+    width: usize,
+) -> Vec<Line<'static>> {
+    if ranks.is_empty() {
+        return Vec::new();
+    }
+    let cur = current.min(ranks.len() - 1);
+    // 极窄终端：当前 ±1 段 + 省略号（不渲染全部 11 段）。
+    if width < 40 {
+        let start = cur.saturating_sub(1);
+        let end = (cur + 1).min(ranks.len() - 1);
+        let mut spans = Vec::new();
+        let (muted_bg, muted_fg) = badge_muted_colors();
+        if start > 0 {
+            spans.push(Span::styled("…", Style::new().fg(muted_fg).bg(muted_bg)));
+        }
+        for (i, badge) in ranks.iter().enumerate().take(end + 1).skip(start) {
+            spans.extend(badge_spans(badge, i, cur, elapsed_ms));
+        }
+        if end + 1 < ranks.len() {
+            spans.push(Span::styled("…", Style::new().fg(muted_fg).bg(muted_bg)));
+        }
+        return vec![Line::from(spans)];
+    }
+    let max_cols = width.saturating_sub(2).max(1);
+    let mut lines = Vec::new();
+    let mut spans: Vec<Span<'static>> = Vec::new();
+    let mut used = 0usize;
+    for (i, badge) in ranks.iter().enumerate() {
+        let badge_w = unicode_width::UnicodeWidthStr::width(format!(" {} ", badge.name).as_str());
+        if used > 0 && used + badge_w > max_cols {
+            lines.push(Line::from(std::mem::take(&mut spans)));
+            used = 0;
+        }
+        used += badge_w;
+        spans.extend(badge_spans(badge, i, cur, elapsed_ms));
+    }
+    if !spans.is_empty() {
+        lines.push(Line::from(spans));
+    }
+    lines
 }
 
 /// M56-11：成就徽章——完成首模块 🏅 / 全模块 100% 🏆 / 零错题通过 ⭐。
@@ -2136,19 +2218,31 @@ fn render_tutor_list(
         })
         .collect();
     // M118-16：弹窗边框用主题焦点/强调色（与其它 pane 同源）。
-    // TUTOR-ANIM：bg 不硬编码 Black——让 Block 继承终端默认，Light/Dark 主题
-    // 下弹窗与主内容区背景一致，不再割裂。
+    // TUTOR-BADGE-3：弹窗底色用主题 surface/bg 铺满（Clear 之后绘制），
+    // 保证下层目录列表不透过空白区；边框沿用焦点色。
     let block = ratatui::widgets::Block::bordered()
-        .style(Style::new())
+        .style(tutor_surface_style())
         .border_style(pane_border_style(true))
         .title("🎓 向导模式 (:tutor)");
     let inner = block.inner(dialog);
     frame.render_widget(block, dialog);
-    // TUTOR-ANIM-R3：进度区左右分栏（左 4 行 + 右 6 行大图）——status_h 需要至少 10 行
-    // 才能放下 1 分割线 + 9 行内容（左 4 + 右 6 共享 1 行间距）。真实终端弹窗高度
-    // ≥ 24 时 inner.height = 22 → status_h = 10 → body = 9；TestBackend 70×14 弹窗
-    // 高度 = 11 → inner = 9 → status_h = 7 → body = 6（< 8），自动降级。
-    let status_h = 10u16.min(inner.height.saturating_sub(2));
+    // TUTOR-BADGE-2：进度区高度 = 徽章条实际行数 + 信息行 1 + 快捷键行 1
+    // + 顶部 1 分割线；不再固定行数，也不预留空行。
+    let (done, mods, mastered, total, pct) = tutor_overall_progress(&state.tutor_progress);
+    let rank = tutor_rank(&state.tutor_progress);
+    let anim_on = state.config.tutor.animation && std::env::var_os("NO_COLOR").is_none();
+    // animation=false / NO_COLOR：elapsed_ms = 0 → 徽章条静态（不呼吸、不 shimmer）。
+    let elapsed_ms = if anim_on { anim_elapsed_ms() } else { 0 };
+    let badges: Vec<RankBadge> = TUTOR_RANKS
+        .iter()
+        .map(|(_, name, _)| RankBadge {
+            name: (*name).to_owned(),
+            color: tutor_rank_theme_color(name),
+        })
+        .collect();
+    let badge_lines =
+        render_rank_badges(&badges, rank.index, elapsed_ms, frame.area().width as usize);
+    let status_h = (badge_lines.len() as u16 + 3).min(inner.height.saturating_sub(2));
     let [mut list_area, status_area] =
         Layout::vertical([Constraint::Min(0), Constraint::Length(status_h)]).areas(inner);
     if let Some(q) = search {
@@ -2167,11 +2261,12 @@ fn render_tutor_list(
         .highlight_symbol("▶ ");
     let mut list_state = ListState::default().with_selected(Some(cursor));
     frame.render_stateful_widget(list, list_area, &mut list_state);
-    if status_area.height >= 2 {
-        let (done, mods, mastered, total, pct) = tutor_overall_progress(&state.tutor_progress);
-        let rank = tutor_rank(&state.tutor_progress);
-        let elapsed_ms = anim_elapsed_ms();
+    if status_area.height >= 3 {
         frame.render_widget(ratatui::widgets::Clear, status_area);
+        frame.render_widget(
+            ratatui::widgets::Block::new().style(tutor_surface_style()),
+            status_area,
+        );
         let divider = ratatui::layout::Rect {
             height: 1,
             ..status_area
@@ -2189,14 +2284,6 @@ fn render_tutor_list(
             height: status_area.height.saturating_sub(1),
             ..status_area
         };
-        // TUTOR-ANIM-R4：需要 body.height >= 8 + 宽度 >= 60 才能显示完整
-        // 左栏 4 行 + 右栏 6 行大图。不够则走降级路径（静态 3 行）。
-        let body_wide = body.width >= 60;
-        let body_tall = body.height >= 8;
-        let anim_on = state.config.tutor.animation
-            && std::env::var_os("NO_COLOR").is_none()
-            && body_wide
-            && body_tall;
         let hint = if editing {
             if narrow {
                 "↑↓ Enter Esc"
@@ -2208,123 +2295,33 @@ fn render_tutor_list(
         } else {
             "j/k=选择 Enter/l=进入 /=搜索 d=重置 q/Esc=关闭"
         };
-
-        // ===== TUTOR-ANIM：动画进度区 vs 降级路径 =====
-        if anim_on {
-            // R3：左右分栏——左栏文字进度（4 行），右栏 6 行大图。
-            // 左栏约 60%，右栏约 30%（剩 10% 间距）。
-            let [left, right] =
-                Layout::horizontal([Constraint::Percentage(65), Constraint::Percentage(35)])
-                    .areas(body);
-
-            // 右栏 6 行大图（R3）。
-            let rank_fg = tutor_rank_color(rank.name);
-            render_rank_art(frame, right, rank.index, elapsed_ms, rank_fg, true);
-
-            // 左栏 4 行（R1 + R2）。
-            let [row1, row2, row3, row4] = Layout::vertical([
-                Constraint::Length(1),
-                Constraint::Length(1),
-                Constraint::Length(1),
-                Constraint::Min(0),
-            ])
-            .areas(left);
-
-            // Row 1：R1 — 前景色 shimmer 境界符号+名称 + 统计。
-            // peak 色用 rank_fg 与白色插值 → 扫过时字"变亮"。
-            let shimmer_text = format!("{}·{}", rank.symbol, rank.name);
-            let shimmer_spans =
-                tutor_shimmer(&shimmer_text, elapsed_ms, true, rank_fg, Color::White);
-            let mut title_spans: Vec<Span> = shimmer_spans;
-            title_spans.push(Span::from(format!(
-                "  模块 {done}/{mods} · 功能点 {mastered}/{total}  {}/{}",
-                rank.name, rank.stage
-            )));
-            frame.render_widget(Paragraph::new(Line::from(title_spans)), row1);
-
-            // Row 2：呼吸填充进度条 + 百分比。
-            let ratio = if total == 0 {
-                0.0
-            } else {
-                mastered as f64 / total as f64
-            };
-            let breath = tutor_breath_coef(elapsed_ms);
-            let widths = row2.width as usize;
-            let filled = (widths as f64 * ratio * breath).clamp(0.0, widths as f64) as usize;
-            let fill_style = Style::new()
-                .fg(tutor_rank_color_for_pct(pct))
-                .add_modifier(Modifier::BOLD);
-            let mut spans: Vec<Span> = Vec::with_capacity(3);
-            if filled > 0 {
-                spans.push(Span::styled("█".repeat(filled.min(widths)), fill_style));
-            }
-            if widths > filled {
-                spans.push(Span::styled(
-                    "░".repeat(widths - filled),
-                    Style::new().fg(Color::DarkGray),
-                ));
-            }
-            spans.push(Span::styled(
-                format!(" {pct}%"),
-                Style::new().fg(rank_fg).add_modifier(Modifier::BOLD),
-            ));
-            frame.render_widget(Paragraph::new(Line::from(spans)), row2);
-
-            // Row 3：R2 — 分段境界条（11 段，当前段末位脉动）。
-            let bars = tutor_realm_bars(rank.index, elapsed_ms, true, narrow);
-            frame.render_widget(Paragraph::new(bars), row3);
-
-            // Row 4：按键提示。
-            frame.render_widget(Paragraph::new(hint), row4);
-        } else {
-            // 降级路径：animation=false / NO_COLOR / 高度不够 → 静态 3 行。
-            let [r1, r2, r3] = Layout::vertical([
-                Constraint::Length(1),
-                Constraint::Length(1),
-                Constraint::Min(0),
-            ])
-            .areas(body);
-            let rank_fg = tutor_rank_color(rank.name);
-            let title = Line::from(vec![
-                Span::styled(
-                    format!("{}  {}  ", rank.symbol, rank.name),
-                    Style::new().fg(rank_fg).add_modifier(Modifier::BOLD),
-                ),
-                Span::from(format!(
-                    "模块 {done}/{mods} · 功能点 {mastered}/{total}  {}/{}",
-                    rank.name, rank.stage
-                )),
-            ]);
-            frame.render_widget(Paragraph::new(title), r1);
-            let ratio = if total == 0 {
-                0.0
-            } else {
-                mastered as f64 / total as f64
-            };
-            let widths = r2.width as usize;
-            let filled = (widths as f64 * ratio.clamp(0.0, 1.0)) as usize;
-            let mut spans: Vec<Span> = Vec::with_capacity(2);
-            if filled > 0 {
-                spans.push(Span::styled(
-                    "█".repeat(filled),
-                    Style::new()
-                        .fg(tutor_rank_color_for_pct(pct))
-                        .add_modifier(Modifier::BOLD),
-                ));
-            }
-            if widths > filled {
-                spans.push(Span::styled(
-                    "░".repeat(widths - filled),
-                    Style::new().fg(Color::DarkGray),
-                ));
-            }
-            spans.push(Span::styled(
-                format!(" {pct}%"),
-                Style::new().fg(rank_fg).add_modifier(Modifier::BOLD),
-            ));
-            frame.render_widget(Paragraph::new(Line::from(spans)), r2);
-            frame.render_widget(Paragraph::new(hint), r3);
+        // TUTOR-BADGE-2：徽章行 + 信息行 + 快捷键行，高度随徽章行数自适应。
+        let n_badge = badge_lines
+            .len()
+            .min(body.height.saturating_sub(2) as usize);
+        let mut constraints: Vec<Constraint> =
+            (0..n_badge).map(|_| Constraint::Length(1)).collect();
+        constraints.push(Constraint::Length(1)); // 信息行
+        constraints.push(Constraint::Min(0)); // 快捷键行
+        let rows = Layout::vertical(constraints).split(body);
+        for (line, area) in badge_lines.iter().take(n_badge).zip(rows.iter()) {
+            frame.render_widget(Paragraph::new(line.clone()), *area);
         }
+        // TUTOR-BADGE-2：信息行——境界名 · 小阶段 · 模块 N/M · 功能点 N/M · 百分比。
+        // 窄屏用紧凑分隔符避免溢出（境界名仍完整）。
+        let info = if frame.area().width >= 60 {
+            format!(
+                "{} · {} · 模块 {}/{} · 功能点 {}/{} · {}%",
+                rank.name, rank.stage, done, mods, mastered, total, pct
+            )
+        } else {
+            format!(
+                "{}·{}·模块{}/{}·功能点{}/{}·{}%",
+                rank.name, rank.stage, done, mods, mastered, total, pct
+            )
+        };
+        frame.render_widget(Paragraph::new(info), rows[n_badge]);
+        frame.render_widget(Paragraph::new(hint), rows[n_badge + 1]);
     }
 }
 
@@ -3055,18 +3052,25 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         return;
     }
     if let InputMode::TutorResetConfirm { module_id, .. } = mode {
-        // M74-2：确认框不整帧清除，双栏上下文保留。
-
+        // M74-2：只清确认框矩形，双栏上下文保留在框外。
+        // TUTOR-BADGE-3：先 Clear 再绘制，并用主题 surface/bg 铺满 + 焦点边框，
+        // 杜绝下层文字/图标从空白区透出（原实现无 Clear 且硬编码 Black）。
+        let surface = tutor_surface_style();
         let lines = vec![
-            Line::from("本模块已全部掌握，重置后将重新显示所有条目。是否重置？"),
-            Line::from(format!("模块：{module_id}")),
-            Line::from("y/Enter=重置并重新学习   n/Esc=取消"),
+            Line::from(Span::styled(
+                "本模块已全部掌握，重置后将重新显示所有条目。是否重置？",
+                surface,
+            )),
+            Line::from(Span::styled(format!("模块：{module_id}"), surface)),
+            Line::from(Span::styled("y/Enter=重置并重新学习   n/Esc=取消", surface)),
         ];
         let area = confirm_rect(frame.area(), lines.len());
+        frame.render_widget(ratatui::widgets::Clear, area);
         frame.render_widget(
-            Paragraph::new(lines).block(
+            Paragraph::new(lines).style(surface).block(
                 ratatui::widgets::Block::bordered()
-                    .style(Style::new().bg(Color::Black))
+                    .style(surface)
+                    .border_style(pane_border_style(true))
                     .title("向导模块重置"),
             ),
             area,
@@ -3476,8 +3480,11 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         // M42-1：底部 Tutor Panel——主 TUI 背景保持可见（操作上下文），
         // 面板占底部约 1/4（状态栏其下不受影响）。左列 prompt/expected，
         // 右列进度与按键提示；done 为结算 Summary。
-        // M100-1：窄屏面板上限降到 8 行，给软键盘弹出后留更多列表空间。
-        let panel_h = (frame.area().height / 4).clamp(6, if narrow { 8 } else { 10 });
+        // TUTOR-BADGE-4：面板下限提到 8 行，窄屏也要容得下右侧三行提示；
+        // 上限 10 与主渲染 `tutor_panel_height` 的收缩口径一致。
+        let panel_h = (frame.area().height / 4)
+            .clamp(8, 10)
+            .min(frame.area().height.saturating_sub(2));
         let panel_y = frame.area().height.saturating_sub(panel_h + 1);
         let panel_area = ratatui::layout::Rect {
             x: 0,
@@ -3527,8 +3534,10 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
             review = if *review { "（复习）" } else { "" }
         );
         // M86-4：tutor 面板外框统一用焦点样式（与其它 pane 同源）。
+        // TUTOR-BADGE-3：Clear 后用主题 surface/bg 铺满面板，内容不透出。
         let block = ratatui::widgets::Block::bordered()
             .title(title)
+            .style(tutor_surface_style())
             .border_style(pane_border_style(true));
         if *done {
             let lines = vec![
@@ -3579,10 +3588,26 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                     "🔧 环境依赖（{req}）——无此环境可 Ctrl+N 跳过"
                 )));
             }
-            // M86-4：去掉进度条；右侧仅保留计数，按键提示移到面板底部，
-            // 提示与操作区之间用竖线分隔，长提示换行不再压住按键提示。
-            // M118-16：右侧信息四行；导航栏竖线与边框同色，连通上下横线。
-            let right_lines = vec![Line::from(format!("掌握进度 {mastered}/{total}"))];
+            // TUTOR-BADGE-4：右侧「掌握进度」下方补三行判定/退出快捷键提示，
+            // 与进度区底部的导航提示（j/k=选择 等）分工不重复；muted 前景、
+            // 与「掌握进度」左对齐。窄屏无右列时并入单列内容，仍可读。
+            let muted_fg = crate::theme::color_token("text.muted")
+                .or_else(|| crate::theme::color_token("text.dim"))
+                .unwrap_or(Color::DarkGray);
+            let hint_style = Style::new().fg(muted_fg);
+            let hint_lines = [
+                Line::from(Span::styled("[Ctrl+Y] 掌握", hint_style)),
+                Line::from(Span::styled("[Ctrl+N] 未掌握", hint_style)),
+                Line::from(Span::styled("[Ctrl+Q] 退出", hint_style)),
+            ];
+            let mut right_lines = vec![Line::from(Span::styled(
+                format!("掌握进度 {mastered}/{total}"),
+                hint_style,
+            ))];
+            right_lines.extend(hint_lines.iter().cloned());
+            if narrow {
+                left_lines.extend(hint_lines.iter().cloned());
+            }
             let sep_style = Style::new().fg(pane_border_style(true).fg.unwrap_or(Color::DarkGray));
             let sep_lines: Vec<Line> = (0..body.height)
                 .map(|_| Line::from(Span::styled("│", sep_style)))

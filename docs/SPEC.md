@@ -2794,3 +2794,30 @@ append_rules = [
 - 不破坏 `:find pattern` / `:grep pattern` 现有命令行形式语义
 - 扫描在后台线程，UI 不阻塞
 - 不引入新的 TUI 框架或外部依赖
+
+## TUTOR-BADGE — 向导进度区徽章条重做（2026-12-02 蒸馏；取代 TUTOR-ANIM-R1~R4 视觉方案）
+
+**来源**：用户 2026-12-02 需求。重做 tutor 进度区视觉：移除右侧境界大图与 LineGauge 进度条，改为 11 段带背景色的境界徽章条；修复「向导模块重置」确认弹窗背景透出；模块向导右侧补三行判定/退出快捷键提示。保持 tutor 判定逻辑、进度持久化格式、快捷键语义不变。
+
+**MUST**
+
+1. **进度区结构**：移除右侧境界 ASCII 大图（`TUTOR_RANK_ART` / `render_rank_art`）与 `LineGauge` 进度条；进度区不再固定行数，按实际内容调整高度。
+2. **境界徽章条纯函数**：`render_rank_badges(ranks, current, elapsed_ms, width) -> Vec<Line>`；11 个境界各渲染为一个 `Span`，文本格式为「 境界名 」（前后各一空格），背景色 = 该境界主题色；返回实际行数。已达成 = 主题色背景 + 对比前景色；当前 = 主题色背景呼吸（亮度 80%–100% 脉动）+ 文字前景色 shimmer；未达成 = muted 灰背景 + 灰文字。所有动画为纯函数，仅传 `elapsed_ms`，零新 crate。
+3. **前景色对比**：按背景 luminance 自动选黑/白（luminance > 0.5 用黑字，否则白字），不硬编码每个境界的前前景色；`animation=false` / NO_COLOR 时静态（不呼吸、不 shimmer），前景色仍按对比度选择。
+4. **颜色映射**：严格按境界表取主题 token（入门 muted → 真仙 accent.gold/bright），使用主题 token，不硬编码 RGB。深色背景（渡劫/合体/化神）白字，亮色背景（真仙/大乘/金丹）黑字。
+5. **换行与降级**：按 width 自动换行，进度区高度随行数增加，不截断境界名；80 列一行、60 列两行；极窄终端（< 40 列）降级为只显示当前境界及前后各一个，中间用 `…` 表示省略（宽屏不省略）。
+6. **进度区高度自适应**：总高度 = 境界条实际行数 + 信息行 1 行 + 快捷键提示行 1 行；不预留固定空行。信息行格式 `境界名 · 小阶段 · 模块 N/M · 功能点 N/M · 百分比`。宽屏（≥80 列）3 行、60 列 4 行、40 列 4 行；信息行不溢出。
+7. **弹窗不透明**：tutor 全部弹窗（含「向导模块重置」确认框、退出确认、跳过确认等）背景不透明，使用主题 surface/bg 填充；弹窗区域先 `Clear` 清屏再绘制；边框使用主题焦点边框色，与 tutor 主弹窗一致。不要求用户配置。
+8. **模块向导右侧三行提示**：选中具体模块后的模块向导界面，在右侧「掌握进度 …」下方显示三行左对齐提示 `[Ctrl+Y] 掌握`、`[Ctrl+N] 未掌握`、`[Ctrl+Q] 退出`，muted 前景色；与进度区底部导航类提示不重复（底部保留 `j/k=选择` 等），窄屏仍可读且不挤压左侧学习内容区。按键行为与提示一致（Ctrl+Y/N/Q 分别掌握/未掌握/退出）。
+9. **文档**：GUIDE.md 更新 tutor 视觉说明（徽章条、颜色递进表、对比前景色规则、换行/降级、animation 开关、右侧三行提示、弹窗不透明为修复项）；NOTES.md 记录放弃右侧大图与 LineGauge 的理由、徽章条替代 Sparkline 的理由、luminance 前景判断的设计、弹窗背景透明根因与修复。
+10. **门禁**：每任务 `cargo fmt` / `cargo clippy -- -D warnings` / `cargo build` / `cargo test` / `--version` 全绿；TUI 改动按 ACCEPTANCE 用 `TestBackend` 验证；`harness_check` 通过；零新 crate、不触发版本 bump。
+
+**SIMPLIFIED**
+
+- 徽章条换行若与现有布局冲突，优先保证 80 列一行显示；窄屏换行作为增强。
+- 呼吸/ shimmer 用纯函数按 `elapsed_ms` 计算，不引入定时器、不改主循环（沿用 TUTOR-ANIM 的 `OnceLock<Instant>` 时间轴口径）。
+
+**OUT_OF_SCOPE**
+
+- 不改 tutor 判定逻辑（Ctrl+Y/N/Q、Mastered/Skipped/错题本）、进度持久化格式、快捷键语义与 tutor 条目维护规则。
+- 不恢复 Sparkline / LineGauge / 右侧大图；不引入图形化或新 TUI 框架；不为弹窗引入用户配置项（修复项默认生效）。

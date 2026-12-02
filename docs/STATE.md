@@ -2,10 +2,10 @@
 
 > 本文件是中断恢复的锚点：只回答“现在跑到哪、下一步是什么”。需求定义见 [SPEC.md](SPEC.md)，任务清单见 [TASKS.md](TASKS.md)，决策理由见 [NOTES.md](NOTES.md)，评估结论见 [REVIEW.md](REVIEW.md)。详细历史以 git log 为准，本文件不重复流水账。
 
-- **更新时间**：2026-12-01
-- **当前阶段**：**M0–M126（进行中；M0–M125 全部完成；FIX/REL-4 + FIX-7/8/9 + REL-7 全部实现关闭）；v1.6.0 GitHub Release + crates.io 1.6.0 已发布**（2026-11-28；人工项 deferred）。
-- **当前任务**：CONTRACT 批次已完成（2026-12-01，CONTRACT-1 至 CONTRACT-5 全部落地；CONTRACT-5 的 V5-2/V5-3 实时过滤 deferred）。CONTRACT 审计队列空。
-- **阶段状态**：M0–M38-3 + AUDIT + MISC 全部完成（764 单测 + 14 集成，checkpoint 2bff891）；M11-6 清单第 1 项 foot 已过；**0.9.0/0.10.0 经用户决策跳过不再发布**（版本序列 0.8.0 → 0.11.0 → 0.11.1）
+- **更新时间**：2026-12-02
+- **当前阶段**：**M0–M126（进行中；M0–M125 全部完成；FIX/REL-4 + FIX-7/8/9 + REL-7 全部实现关闭）；v1.6.0 GitHub Release + crates.io 1.6.0 已发布**（2026-11-28；人工项 deferred）。TUTOR-BADGE 批次（2026-12-02）进行中。
+- **当前任务**：无未勾任务——TUTOR-BADGE 批次 5/5 完成（2026-12-02；未发版）。CONTRACT 批次已完成（2026-12-01，CONTRACT-1 至 CONTRACT-5 全部落地；CONTRACT-5 的 V5-2/V5-3 实时过滤 deferred）。
+- **阶段状态**：M0–M38-3 + AUDIT + MISC 全部完成（checkpoint 2bff891；单测数见各批次关闭记录，当前值以 `src/` 内 `#[test]` 计数为准）；M11-6 清单第 1 项 foot 已过；**0.9.0/0.10.0 经用户决策跳过不再发布**（版本序列 0.8.0 → 0.11.0 → 0.11.1）
 - **基线**：不固化 commit hash，以执行时的 `HEAD` 为准；提交文档后 HEAD 变化属正常，无需回改本文档
 
 ## 进行中 / 暂停 / 延期
@@ -20,13 +20,13 @@
 
 ## 下一步
 
-1. CONTRACT-4：COMMAND-CONTRACT 逐条核查（S1/S2/S3 矩阵 + §6 隔离 + §8 拖选），差异写 REVIEW.md，暂停待确认后修复。
-2. CONTRACT-5：VIEW-CONTRACT 逐条核查（§3 矩阵 + §6 隔离 + §3.5 拖选），同上流程。
-3. M126-4 同步文档与回归测试。
+1. 无待办任务（CONTRACT-5 的 V5-2/V5-3 实时过滤、M11-6 真实终端大图等人工项仍 deferred）。
+2. 新需求按 AGENTS §8 蒸馏登记后再执行。
 
 
 ## 批次关闭记录
 
+- TUTOR-BADGE（2026-12-02，向导进度区徽章条重做；5/5 完成，未发版）：移除右侧 ASCII 大图与几何条，新增 `render_rank_badges` 纯函数（11 境界「 名 」背景色块 + luminance 黑/白前景 + 当前 80%–100% 呼吸 + shimmer + 按宽换行 + <40 列当前±1/`…`）；进度区高度随徽章行数自适应（信息行 + 快捷键行）；向导列表对话框改全宽以容纳 66 显示列 CJK 徽章；`TutorResetConfirm`/列表/面板/状态区统一 Clear + 主题 surface/bg + 焦点边框；模块向导右侧补 Ctrl+Y/N/Q 三行提示（窄屏并入单列）。7 个新增回归测试 + 4 个旧测试适配；780 单测 + 14 集成通过；fmt、clippy -D warnings、build、`--version`、harness_check 13 条全绿；**不触发版本 bump/tag/GitHub Release**。
 - CONTRACT-3（2026-12-01，状态栏 badge；1/1 完成，未发版）：badge 构造统一（焦点图标 ◀/▶ 按 pane_covered_by_viewer 推导覆盖侧 + §3 模式名纯函数 `statusline_mode_name`）；背景走主题 `statusline_badge` 命名样式（回退 LightCyan 黑字）；补 `COMMAND`/`COMMAND NORMAL`/`COMMAND VISUAL`；移除 `-- 预览--`/`-- Normal --`/`-- Visual --`；命令补全框 Normal 填充与 badge 同源；VIEW-CONTRACT §3.1 同步；新增 2 个回归测试。769 单测 + 14 集成通过；fmt、clippy -D warnings、build、`--version` 全绿；**不触发版本 bump/tag/GitHub Release**。环境插曲：rustup 升级 stable（1.95→1.100.1）与 `~/.local/bin/clippy-driver`（clippy 0.1.95 旧拷贝）并存导致 clippy 元数据不兼容全量报错，已隔离旧 wrapper（.bak + 符号链接指向 rustup 代理）并 clean 重建。
 
 - CONTRACT-4（2026-12-01，命令模式核查补齐；5/5 完成，未发版）：差异清单 5 项全部落地——① `CmdComp` 增 `count: usize` + helper `accumulate_digit` / `navigate` / `goto` / `toggle_tags`，S2 数字前缀 Nj/Nk/Ng/G 可用；② S3 有 visual 选区时 `t` 整段翻转（对齐 M89-1）；③ 外部删除确认层 y/Enter 与 cancel 分支均重建 `InputMode::Command`（filter/normal 保留）；④ COMMAND-CONTRACT §3.3 补 `u` 行；⑤ COMMAND-CONTRACT §3.1 S0/§4/§7 旧 `-- 命令 --`/`-- Normal --`/`-- Visual --` 残留全改为 STATUSLINE-CONTRACT §3 badge 引用。4 个 helper 单元测试。773 单测 + 14 集成通过；fmt、clippy -D warnings、build、`--version` 全绿；**不触发版本 bump/tag/GitHub Release**。

@@ -230,6 +230,15 @@ pub fn style(style_name: &str) -> RtStyle {
     rt
 }
 
+/// TUTOR-BADGE：按名称读取主题 token（也可命中 palette 名，opaline 的
+/// `try_color` 自带 token → palette 回退）。缺失返回 `None`，调用方自行决定
+/// 回退链；这样境界徽章、弹窗底色都能走主题 token 而非硬编码 RGB。
+pub fn color_token(name: &str) -> Option<RtColor> {
+    let slot = ACTIVE.read().ok()?;
+    let state = slot.as_ref()?;
+    state.theme.try_color(name).map(|c| to_rt_color(&c))
+}
+
 /// M34-1：vifm 高亮组 → 主题标准 token 通用推导（数据驱动，无主题分支）。
 /// 主题直接提供该命名样式时由 `vifm_style` 优先采用；缺失时按组从 opaline
 /// 内置主题通用词表（accent/bg/text）推导；任一所需 token 缺失返回 None
