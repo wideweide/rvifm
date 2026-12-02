@@ -2000,7 +2000,7 @@ pub(crate) fn handle_key(
                     Some(Action::HideHiddenFiles) => false,
                     _ => !current,
                 };
-                refresh_tab_panes(state, state.active);
+                crate::app::jobs::refresh_tab_panes_sync(state, state.active);
                 if let Some(name) = keep {
                     let tab = state.active_tab_mut();
                     let idx = tab.focused_entries().iter().position(|i| i.name == name);
@@ -2032,7 +2032,7 @@ pub(crate) fn handle_key(
                     tab.filter = None;
                     tab.right.filter = None;
                 }
-                refresh_tab_panes(state, state.active);
+                crate::app::jobs::refresh_tab_panes_sync(state, state.active);
                 *msg = Some("filters: 临时重置（zM 恢复）".to_owned());
                 return Some(Outcome::Continue);
             }
@@ -2048,7 +2048,7 @@ pub(crate) fn handle_key(
                 for (tab, right) in state.tabs.iter_mut().zip(snapshot.right) {
                     tab.right.filter = right;
                 }
-                refresh_tab_panes(state, state.active);
+                crate::app::jobs::refresh_tab_panes_sync(state, state.active);
                 *msg = Some("filters: 已恢复".to_owned());
                 return Some(Outcome::Continue);
             }

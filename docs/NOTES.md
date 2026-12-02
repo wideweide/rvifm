@@ -2210,3 +2210,8 @@ rvifm record  → 静默记录访问
 - **WHY（默认改 true）**：CMD-EXT-1 原默认 false 导致用户"直接测试不生效"——旧 `config.toml` 生成于功能加入之前且程序不覆盖已有配置，serde 取默认 false。改为默认 true 让开箱即用；显式 `false` 仍可关闭，零新增依赖。
 - **WHY（命令模式排除 1s 周期兜底）**：原 `ime_editable_mode_for` 在 force_ascii=true 时把命令模式判为"非可编辑"，导致 M48-9 的 1 秒周期 `force_english` 在命令模式持续触发——中文用户若输入 `:grep 中文模式`、中文文件名等会被每秒切回英文。折中方案仅保留进入边界切一次（`ime_was_command` 边），周期兜底与 FocusGained 兜底改用 `ime_periodic_editable`（命令模式返回 true = 跳过），状态转换边界仍用 `ime_editable_mode_for` 以保证退出后 saved 状态不被覆盖、后续文本输入模式照常恢复中文。
 - **测试掩盖的坑**：`#[cfg(test)]` 下 IME worker 用注入 runner，周期兜底依赖真实事件循环时序，自动测试只覆盖纯函数判定；真实桌面往返仍 deferred（终端 TUI 无法保证输入法切换可靠性）。
+
+### 2026-12-02 — IME-ZOOM-2 z 系列即时刷新根因与方案
+
+- **WHY（"目录未立即应用"根因）**：`za/zo/zm/zM/zO` 切换 `show_hidden`/过滤器后调用 `refresh_tab_panes`，后者对物理目录走 M92-1 后台 `request_dir_load`（异步 spawn + generation），需等下一帧 `drain_dir_loads` 才落地；而 `#[cfg(test)]` 下 `request_dir_load` 被特判为同步并立即 drain，测试因此长期"通过"却掩盖了真实异步时序。另外切换后立即用旧 `focused_entries()` 定位光标，异步结果回来只做 clamp、不保持原文件名。
+- **方案**：新增 `refresh_tab_panes_sync`（`src/app/jobs.rs`），z 系列五个分支改走同步 `Tab::refresh`/`Pane::refresh`，切换后立即反映到 entries；光标定位在同步刷新后的**新** entries 上完成，保持原文件/最近邻居。这是低频操作，同步 `read_dir` 开销可接受；其它路径仍保留 M92-1 后台加载。回归测试直接调用同步函数，不依赖 `#[cfg(test)]` 异步特判。

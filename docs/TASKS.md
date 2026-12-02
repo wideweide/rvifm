@@ -1381,4 +1381,4 @@
 ## IME-ZOOM — 命令模式输入法默认开启与 z 系列即时刷新（2026-12-02 蒸馏，见 SPEC IME-ZOOM 节）
 
 - [x] IME-ZOOM-1 `[ui] command_mode_force_ascii` 默认 true + 命令模式排除 1s 周期兜底（仅进入边界切英文）（见 SPEC 1）
-- [ ] IME-ZOOM-2 za/zo/zm/zM/zO 切换后目录立即应用 + 新条目上保持光标（见 SPEC 2）
+- [x] IME-ZOOM-2 za/zo/zm/zM/zO 切换后目录立即应用 + 新条目上保持光标（见 SPEC 2）

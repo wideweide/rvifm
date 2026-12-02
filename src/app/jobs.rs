@@ -37,6 +37,17 @@ pub(crate) fn refresh_tab_panes(state: &mut AppState, tab_id: usize) {
     }
 }
 
+/// IME-ZOOM-2：z 系列（za/zo/zm/zM/zO）低频切换用的**同步**双 pane 刷新。
+/// 不走 M92-1 后台 ListLoader——切换 show_hidden/过滤器后必须立即反映到 entries，
+/// 不能等下一帧收割异步结果（旧行为在 `#[cfg(test)]` 同步特判下被掩盖）。
+pub(crate) fn refresh_tab_panes_sync(state: &mut AppState, tab_id: usize) {
+    let cfg = state.config.clone();
+    if let Some(tab) = state.tabs.get_mut(tab_id) {
+        let _ = tab.refresh(cfg.clone());
+        let _ = tab.right.refresh(cfg);
+    }
+}
+
 /// M21-F5/M118-4：监听目标——焦点 pane 的物理目录；归档/远端视图不监听。
 pub(crate) fn watch_target(tab: &Tab) -> Option<std::path::PathBuf> {
     let location = if tab.focus == crate::tab::Focus::Right {

@@ -19261,3 +19261,73 @@ fn imezoom1_periodic_due_never_fires_for_command_mode() {
         ime_periodic_editable(&InputMode::Normal, true)
     ));
 }
+
+// ── IME-ZOOM-2：z 系列切换后目录立即应用（覆盖非 test 异步路径） ────────────
+
+#[test]
+fn imezoom2_sync_refresh_applies_hidden_change_immediately() {
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join(".hidden"), "h").unwrap();
+    fs::write(tmp.path().join("visible"), "v").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    assert!(
+        !state
+            .active_tab()
+            .entries
+            .iter()
+            .any(|i| i.name == ".hidden"),
+        "初始隐藏文件不可见"
+    );
+    state.config.show_hidden = true;
+    crate::app::jobs::refresh_tab_panes_sync(&mut state, 0);
+    assert!(
+        state
+            .active_tab()
+            .entries
+            .iter()
+            .any(|i| i.name == ".hidden"),
+        "同步刷新后立即含隐藏文件"
+    );
+    state.config.show_hidden = false;
+    crate::app::jobs::refresh_tab_panes_sync(&mut state, 0);
+    assert!(
+        !state
+            .active_tab()
+            .entries
+            .iter()
+            .any(|i| i.name == ".hidden"),
+        "同步刷新后立即排除隐藏文件"
+    );
+}
+
+#[test]
+fn imezoom2_hidden_toggle_keeps_cursor_on_new_entries() {
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join(".hidden"), "h").unwrap();
+    fs::write(tmp.path().join("visible"), "v").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let idx = state
+        .active_tab()
+        .entries
+        .iter()
+        .position(|i| i.name == "visible")
+        .unwrap();
+    state.active_tab_mut().cursor = idx;
+    let mut input = crate::app::InputState::default();
+    let mut msg = None;
+    for key in ['z', 'a'] {
+        press_msg(
+            &mut state,
+            &mut input,
+            &mut msg,
+            KeyCode::Char(key),
+            KeyModifiers::NONE,
+        );
+    }
+    let tab = state.active_tab();
+    let name = tab
+        .focused_entries()
+        .get(tab.focused_cursor())
+        .map(|i| i.name.clone());
+    assert_eq!(name.as_deref(), Some("visible"), "切换后光标跟随原文件");
+}
