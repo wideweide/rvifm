@@ -19026,13 +19026,22 @@ fn cmdext2_arg_state_navigation_and_fill() {
     let mut arg = build_arg_state("archive", false);
     assert_eq!(arg.command, "archive");
     assert!(arg.help.contains(":archive"));
-    assert_eq!(arg.args.len(), 2);
+    assert!(arg.args.len() >= 2, "至少含 left/right 两个候选");
     assert_eq!(arg.selected(), Some("left"));
     arg.navigate(true);
     assert_eq!(arg.selected(), Some("right"));
-    arg.navigate(true);
-    assert_eq!(arg.selected(), Some("right"), "到边界停住");
-    arg.navigate(false);
+    let last = arg.args.len() - 1;
+    for _ in 0..last {
+        arg.navigate(true);
+    }
+    assert_eq!(
+        arg.selected(),
+        Some(arg.args[last].0.as_str()),
+        "到边界停住"
+    );
+    for _ in 0..last {
+        arg.navigate(false);
+    }
     assert_eq!(arg.selected(), Some("left"));
 
     // S4 填充：值 + 一个空格（模拟按键逻辑的输入变更）。
@@ -19102,4 +19111,32 @@ fn cmdext2_arg_panel_renders_help_and_candidates() {
     assert!(compact.contains("archive"), "面板显示命令: {compact}");
     assert!(compact.contains("left"), "面板显示 left 候选: {compact}");
     assert!(compact.contains("right"), "面板显示 right 候选: {compact}");
+}
+
+// ── CMD-EXT-3：内部命令参数 Schema ───────────────────────────────────────────
+
+#[test]
+fn cmdext3_all_required_internal_commands_have_arg_schemas() {
+    for name in [
+        "archive", "sync", "extract", "find", "grep", "chmod", "du", "dup",
+    ] {
+        let (help, args) = crate::app::exec::internal_arg_info(name)
+            .unwrap_or_else(|| panic!("命令 {name} 缺少 Schema"));
+        assert!(help.contains(name), "{name} 说明含命令名: {help}");
+        assert!(!args.is_empty(), "{name} 至少有一个参数候选");
+        for (value, desc) in &args {
+            assert!(!value.is_empty() && !desc.is_empty(), "{name} 候选项完整");
+        }
+    }
+}
+
+#[test]
+fn cmdext3_sync_schema_shows_l2r_r2l() {
+    let mut arg = build_arg_state("sync", false);
+    let values: Vec<&str> = arg.args.iter().map(|(v, _)| v.as_str()).collect();
+    assert!(values.contains(&"l2r"), "sync 含 l2r: {values:?}");
+    assert!(values.contains(&"r2l"), "sync 含 r2l: {values:?}");
+    assert_eq!(arg.selected(), Some("l2r"));
+    arg.navigate(true);
+    assert_eq!(arg.selected(), Some("r2l"));
 }

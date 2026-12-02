@@ -1802,11 +1802,11 @@
 
 ### CMD-EXT-3 内部命令参数 Schema
 
-- [ ] CE3-1 `:archive` 进入 S4 显示说明 + `left`/`right` 等候选；选中 `Enter` 后输入行 `:archive left `。
-- [ ] CE3-2 `:sync` 进入 S4 显示 `l2r`/`r2l` 等候选。
-- [ ] CE3-3 `:extract`/`:find`/`:grep`/`:chmod`/`:du`/`:dup` 均有静态 Schema 且在 S4 可见。
-- [ ] CE3-4 S4 `j/k`/`↑↓` 导航、`Enter` 填充参数、`Esc` 回 S2、`Ctrl-C` 退出命令模式。
-- [ ] CE3-5 Schema 维护方式记入 NOTES 或 GUIDE。
+- [x] CE3-1 `:archive` 进入 S4 显示说明 + `left`/`right` 等候选；选中 `Enter` 后输入行 `:archive left `。（`cmdext2_arg_panel_renders_help_and_candidates` + `cmdext2_arg_state_navigation_and_fill`）
+- [x] CE3-2 `:sync` 进入 S4 显示 `l2r`/`r2l` 等候选。（`cmdext3_sync_schema_shows_l2r_r2l`）
+- [x] CE3-3 `:extract`/`:find`/`:grep`/`:chmod`/`:du`/`:dup` 均有静态 Schema 且在 S4 可见。（`cmdext3_all_required_internal_commands_have_arg_schemas`）
+- [x] CE3-4 S4 `j/k`/`↑↓` 导航、`Enter` 填充参数、`Esc` 回 S2、`Ctrl-C` 退出命令模式。（S4 按键分支 + `CmdArgState::navigate`）
+- [x] CE3-5 Schema 维护方式记入 NOTES 或 GUIDE。（`exec.rs` `CMD_ARG_SCHEMAS` 注释 + NOTES 2026-12-02）
 
 ### CMD-EXT-4 外部命令 `--help` 轻量解析
 

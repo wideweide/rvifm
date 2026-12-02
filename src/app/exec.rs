@@ -2268,18 +2268,79 @@ pub(crate) fn command_infos() -> Vec<(String, String)> {
 }
 
 /// CMD-EXT-2/3：内部命令静态参数 Schema（Rust 表）。
-/// 元组：(命令名, 上方说明, [(参数候选, 说明)])。CMD-EXT-3 将补齐全部 8 个命令。
+/// 元组：(命令名, 上方说明, [(参数候选, 说明)])。
+/// 维护方式：新增命令时在此表加一行（参数名/候选值/说明），并同步 `src/app/help.txt`
+/// 与 `docs/GUIDE.md` 命令模式段；候选仅填充文本，不做语义校验。
 type ArgSchema = (
     &'static str,
     &'static str,
     &'static [(&'static str, &'static str)],
 );
 
-pub(crate) static CMD_ARG_SCHEMAS: &[ArgSchema] = &[(
-    "archive",
-    ":archive [left|right] — 将焦点/另一侧目录打包为归档",
-    &[("left", "打包焦点栏目录"), ("right", "打包另一侧目录")],
-)];
+pub(crate) static CMD_ARG_SCHEMAS: &[ArgSchema] = &[
+    (
+        "archive",
+        ":archive [left|right|/目标目录] [格式] <名> [checksum=md5|sha256|none] — 打包目录为归档",
+        &[
+            ("left", "打包焦点栏目录"),
+            ("right", "打包另一侧目录"),
+            ("checksum=md5", "附加 MD5 校验和"),
+            ("checksum=sha256", "附加 SHA-256 校验和"),
+            ("checksum=none", "不生成校验和"),
+        ],
+    ),
+    (
+        "sync",
+        ":sync [l2r|r2l] [--apply] [--delete] — 两栏目录同步",
+        &[
+            ("l2r", "左栏同步到右栏"),
+            ("r2l", "右栏同步到左栏"),
+            ("--apply", "实际应用同步（否则仅预览）"),
+            ("--delete", "同步时删除目标多余条目"),
+        ],
+    ),
+    (
+        "extract",
+        ":extract [目录] — 归档解压到磁盘（缺省对侧 pane，u 可撤销）",
+        &[("left", "解压到左栏目录"), ("right", "解压到右栏目录")],
+    ),
+    (
+        "find",
+        ":find {模式} — 递归文件名查找（结果虚拟目录，上限 1 万）",
+        &[
+            ("--case-sensitive", "区分大小写"),
+            ("--max-depth=", "限制递归深度"),
+        ],
+    ),
+    (
+        "grep",
+        ":grep {模式} — 内容搜索（regex；上限 1 万）",
+        &[
+            ("--case-sensitive", "区分大小写"),
+            ("--fixed-strings", "按字面量匹配（非 regex）"),
+            ("--glob=", "限定文件通配模式"),
+        ],
+    ),
+    (
+        "chmod",
+        ":chmod [-R] <mode> — 批量属性（八进制/符号 u+x；POSIX only）",
+        &[
+            ("-R", "递归应用到子目录"),
+            ("u+x", "给属主添加执行权限"),
+            ("755", "八进制权限 755"),
+        ],
+    ),
+    (
+        "du",
+        ":du — 磁盘占用（总计 + top-5）",
+        &[("--top=", "显示前 N 项（默认 5）")],
+    ),
+    (
+        "dup",
+        ":dup — 查重（SHA-256 精确比对）",
+        &[("--min-size=", "仅比较大于等于指定大小的条目")],
+    ),
+];
 
 /// CMD-EXT-2：查询内部命令的参数信息（说明 + 候选）。
 pub(crate) fn internal_arg_info(name: &str) -> Option<(String, Vec<(String, String)>)> {

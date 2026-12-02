@@ -4,7 +4,7 @@
 
 - **更新时间**：2026-12-02
 - **当前阶段**：**M0–M126（已完成；FIX/REL-4 + FIX-7/8/9 + REL-7 全部实现关闭）；v1.6.0 GitHub Release + crates.io 1.6.0 已发布**（2026-11-28；人工项 deferred）。CURSOR-PREVIEW-OPEN 批次（2026-12-02 蒸馏）**5/5 完成，未发版**。CMD-EXT 批次（2026-12-02 蒸馏）**登记完成，执行中，未发版**。
-- **当前任务**：CMD-EXT-3（TASKS.md 第一个未勾任务；内部命令参数 Schema 扩展）。
+- **当前任务**：CMD-EXT-4（TASKS.md 第一个未勾任务；外部命令 `--help` 轻量解析）。
 - **阶段状态**：M0–M38-3 + AUDIT + MISC 全部完成（checkpoint 2bff891；单测数见各批次关闭记录，当前值以 `src/` 内 `#[test]` 计数为准）；M11-6 清单第 1 项 foot 已过；**0.9.0/0.10.0 经用户决策跳过不再发布**（版本序列 0.8.0 → 0.11.0 → 0.11.1）
 - **基线**：不固化 commit hash，以执行时的 `HEAD` 为准；提交文档后 HEAD 变化属正常，无需回改本文档
 
@@ -22,12 +22,13 @@
 
 ## 下一步
 
-1. CMD-EXT-3 → 4 → 5 按序执行；每任务门禁后勾选 TASKS 并更新本文件。
+1. CMD-EXT-4 → 5 按序执行；每任务门禁后勾选 TASKS 并更新本文件。
 2. CONTRACT-5 V5-2/V5-3、M11-6 真实终端大图、TUTOR-BADGE-M1 等人工项仍 deferred。
 
 
 ## 批次关闭记录
 
+- CMD-EXT-3（2026-12-02，内部命令静态参数 Schema；3/5 子任务完成，未发版）：`CMD_ARG_SCHEMAS` 覆盖 archive/sync/extract/find/grep/chmod/du/dup（参数名/候选/说明），S4 渲染上方说明+下方候选，维护方式注释于 `exec.rs` + NOTES；2 项回归测试。790 单测通过；fmt/clippy -D warnings/build/`--version`/harness 全绿；**不触发版本 bump/tag/Release**。
 - CMD-EXT-2（2026-12-02，回车补空格 + S4 状态定义；2/5 子任务完成，未发版）：`command_enter_decision` 纯函数（精确命令名补一个空格、模糊前缀不补、Ctrl-Enter 不进 S4）；`CmdArgState` 作为 `CmdComp` 子状态实现 S4（j/k/↑↓/Enter/Esc/Ctrl-C）；COMMAND §2/3.5 + STATUSLINE §3 `COMMAND ARGS` 映射；4 项回归测试。788 单测 + 14 集成通过；fmt/clippy -D warnings/build/`--version`/harness 全绿；**不触发版本 bump/tag/Release**。
 - CMD-EXT-1（2026-12-02，命令模式输入法自动切换；1/5 子任务完成，未发版）：`[ui] command_mode_force_ascii`（默认 false）复用 FIX-9 IME worker——force=true 时 Command 不计入 editable，`force_english` 幂等切英文且不覆盖 saved，quit 时 worker shutdown 恢复；配置模板 + 3 项回归测试。784 单测 + 14 集成通过；fmt/clippy -D warnings/build/`--version`/harness 全绿；**不触发版本 bump/tag/GitHub Release**。
 - CURSOR-PREVIEW-OPEN（2026-12-02，光标定位/预览加载/Office 打开修复；5/5 完成，未发版）：LIST-CURSOR-1 统一 `post_delete_cursor`/`post_paste_cursor`，覆盖目录/frecency/cmdcomp 并写入 VIEW/COMMAND/SEARCH §3.6；PREVIEW-LOADING 新增 `braille_spinner` 纯函数与 `<spinner> 加载中…`，`[ui] animations=false`/`NO_COLOR` 静态 `[⋯]` 降级；PREVIEW-DEBOUNCE `preview_debounce_ms`（默认 100）统一门控 viewer/image/special/frecency special，旧 generation 丢弃；FILE-OPEN 新增 `is_vfs_archive`（仅 .zip/.tar/.tar.gz/.tgz/.tar.xz/.tar.bz2/.tar.zst/.7z），Office/ODF 走系统 opener，GUIDE 同步格式边界。全批门禁全绿；**不触发版本 bump/tag/GitHub Release**。
