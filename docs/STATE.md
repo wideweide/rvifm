@@ -4,7 +4,7 @@
 
 - **更新时间**：2026-12-02
 - **当前阶段**：**M0–M126（已完成；FIX/REL-4 + FIX-7/8/9 + REL-7 全部实现关闭）；v1.6.0 GitHub Release + crates.io 1.6.0 已发布**（2026-11-28；人工项 deferred）。CURSOR-PREVIEW-OPEN 批次（2026-12-02 蒸馏）**5/5 完成，未发版**。CMD-EXT 批次（2026-12-02 蒸馏）**5/5 完成，未发版**。IME-ZOOM 批次（2026-12-02 蒸馏）**2/2 完成，未发版**。
-- **当前任务**：无未勾选任务（OVERLAY-OPAQUE 2/2 完成；等待下一批指令；真实桌面输入法往返仍 deferred）。
+- **当前任务**：无未勾选任务（CONTRACT-ALIGN 4/4 完成；等待下一批指令；真实桌面输入法往返仍 deferred）。
 - **阶段状态**：M0–M38-3 + AUDIT + MISC 全部完成（checkpoint 2bff891；单测数见各批次关闭记录，当前值以 `src/` 内 `#[test]` 计数为准）；M11-6 清单第 1 项 foot 已过；**0.9.0/0.10.0 经用户决策跳过不再发布**（版本序列 0.8.0 → 0.11.0 → 0.11.1）
 - **基线**：不固化 commit hash，以执行时的 `HEAD` 为准；提交文档后 HEAD 变化属正常，无需回改本文档
 
@@ -22,13 +22,14 @@
 
 ## 下一步
 
-1. 无未勾选任务；等待下一批指令。OVERLAY-OPAQUE 2/2 完成、未发版；人工项仍 deferred。
+1. 无未勾选任务；等待下一批指令。CONTRACT-ALIGN 4/4 完成、未发版；人工项仍 deferred。
 2. CMD-EXT-1 真实桌面输入法往返（fcitx5/ibus/Win32 IME）因终端 TUI 环境依赖 deferred，可人工补验。
 3. CONTRACT-5 V5-2/V5-3、M11-6 真实终端大图、TUTOR-BADGE-M1 等人工项仍 deferred。
 
 
 ## 批次关闭记录
 
+- CONTRACT-ALIGN（2026-12-02，契约落地口径统一审计整改；4/4 完成，未发版）：契约加“落地状态”标注（SEARCH §3.5/§4、VIEW §3.4），ACCEPTANCE 补 3 项 deferred 原因并顺序重编号至 139、106 项历史未勾项统一标「人工验收 deferred」，harness_check 增至 15 条（R14 未勾项须有延期标记、R15 契约简化项须有验收条目，负向验证通过），STATUSLINE §3 明确全屏覆盖层豁免；契约/验收/TASKS/NOTES/REVIEW 同步。harness_check 十五条全绿；**不触发版本 bump/tag/GitHub Release**。
 - OVERLAY-OPAQUE（2026-12-02，七个全屏覆盖层背景透出修复；2/2 完成，未发版）：FileInfo/TrashMenu/DupView/DuView/Queue/JobDetail/Jobs 加 `Clear` + `tutor_surface_style()` 主题 surface/bg 铺满与焦点边框；新增 `ovq1_fullscreen_overlays_are_opaque`（20 文件目录断言内部无 `file_08.txt`、标题与边框存在、背景为 surface token）。801 单测 + 14 集成通过；fmt/clippy -D warnings/build/`--version`/harness_check 全绿；**不触发版本 bump/tag/GitHub Release**。
 - STATUSLINE-3SEG（2026-12-02，三段式状态栏全模式对齐；3/3 完成，未发版）：抽出 `statusline_three_segments`/`statusline_file_info_span`，所有可达模式与 FIND/GREP/frecency 覆盖层统一复用；badge 背景走 `statusline_badge` 命名样式 → `bg.highlight`/`text.primary` token → 16 色回退；STATUSLINE §3 补 6 行新模式映射，CONTRACT-A3/A4 复验勾选。新增 2 个 TestBackend 回归测试（含覆盖层最终帧），800 单测 + 14 集成通过；fmt/clippy -D warnings/build/`--version`/harness_check 全绿；**不触发版本 bump/tag/GitHub Release**。
 - LIST-CURSOR-2（2026-12-02，粘贴后 fs 监听刷新不得回退光标；1/1 完成，未发版）：`refresh_on_fs_change` 在 `pending_focus_name` 待消费时跳过 `cur_name` 回退；新增 `lc2_fs_refresh_keeps_paste_cursor_when_dir_load_pending`（移除修复即失败，光标落在 `old.txt`）。798 单测 + 14 集成通过；fmt/clippy -D warnings/build/`--version`/harness_check 全绿；**不触发版本 bump/tag/GitHub Release**。

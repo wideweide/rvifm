@@ -1403,3 +1403,18 @@
 
 - [x] OVERLAY-OPAQUE-1 七个全屏覆盖层加 Clear + 主题 surface/bg 铺满，消除透出（见 SPEC 1；2026-12-02：801 单测 + 14 集成全绿，未发版）
 - [x] OVERLAY-OPAQUE-2 多文件目录 TestBackend 回归测试 + 文档同步与门禁（见 SPEC 2；2026-12-02）
+
+## CONTRACT-DEFERRED — 契约简化/延期项登记（2026-12-02 审计）
+
+> 来源：REVIEW「契约落地全面审计」发现的“契约超前于实现”条款。按 AGENTS §8 蒸馏：契约加落地状态标注、ACCEPTANCE 补未勾原因，本处登记为 deferred，不作为待办阻塞后续任务。
+
+- [deferred] SEARCH-VIEWER-KEYS 搜索结果 S2'/S3' 查看区按键路由 `preview_nav`（见 SEARCH-CONTRACT §3.5；当前仅 Tab/Esc/w/Ctrl-C 生效）
+- [deferred] GREP-HITLINE `:grep` 查看区命中行定位与高亮（见 SEARCH-CONTRACT §4；当前 `render_view_path(..., None)`）
+- [deferred] V5-2/V5-3 `:view` 预览搜索输入态逐字实时过滤与 `n/N` 跳匹配（见 VIEW-CONTRACT §3.4；需用户拍板后实现）
+
+## CONTRACT-ALIGN — 契约落地口径统一（2026-12-02 审计整改，见 REVIEW「契约落地全面审计」）
+
+- [x] CONTRACT-ALIGN-1 契约标注落地状态：SEARCH §3.5/§4、VIEW §3.4 加 SIMPLIFIED/deferred 引用块；ACCEPTANCE 补未勾原因；TASKS/NOTES 登记 deferred 项。
+- [x] CONTRACT-ALIGN-2 ACCEPTANCE 章节顺序与编号修正（127 重复 → 128，139 收尾），RANK-DOC 去“待确认”，106 项历史未勾项统一标「人工验收 deferred」。
+- [x] CONTRACT-ALIGN-3 harness_check 增 R14（未勾项须带 deferred/人工标记）与 R15（契约简化项在验收有对应条目），共 15 条；负向验证通过。
+- [x] CONTRACT-ALIGN-4 STATUSLINE §3 去掉 TUTOR/ARCHIVE“（未来）”，明确全屏覆盖层不渲染状态栏的豁免。

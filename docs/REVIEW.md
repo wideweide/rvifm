@@ -176,3 +176,12 @@
 4. STATUSLINE §3 的“（未来）”改为“全屏覆盖层不渲染状态栏（见 SPEC STATUSLINE-3SEG SIMPLIFIED）”。
 
 **结论**：契约体系本身结构清晰、职责边界文档化完整，且 STATUSLINE/COMMAND 已基本落地；但 SEARCH 与 VIEW 存在契约超前于实现的条款，harness 自动化无法发现这类漂移，属于“文档一致但行为未兑现”的盲区。
+
+### 2026-12-02 — 契约落地审计整改执行结果（CONTRACT-ALIGN 4/4）
+
+1. **口径统一（已完成）**：SEARCH-CONTRACT §3.5/§4 与 VIEW-CONTRACT §3.4 加“落地状态”引用块，明确哪些按键/行为为 deferred；ACCEPTANCE 对应补未勾原因；TASKS 新增 `CONTRACT-DEFERRED` 三条 `[deferred]`；NOTES 记录“契约保留目标行为但显式标注未落地”的决策。
+2. **验收文档整理（已完成）**：ACCEPTANCE 章节按 127–139 顺序重排（消除重复 127 与乱序），RANK-DOC 去“待确认”；106 项历史未勾项统一标「人工验收 deferred」，并在文件头说明两类未勾项含义。
+3. **自动化补强（已完成）**：`scripts/harness_check.py` 增 R14（未勾项必须带 deferred/人工验收标记）与 R15（契约简化项必须在 ACCEPTANCE 有对应条目），输出改为十五条；已做负向验证（去掉标记/token 后规则如期报错）。
+4. **措辞修正（已完成）**：STATUSLINE-CONTRACT §3 的 `TUTOR`/`ARCHIVE` 由“（未来）”改为全屏覆盖层豁免说明，与 SPEC STATUSLINE-3SEG SIMPLIFIED、OVERLAY-OPAQUE 一致。
+
+**保留的已知缺口**（未改实现，已登记 deferred）：SEARCH §3.5 查看区按键路由、SEARCH §4 grep 命中行定位、VIEW §3.4 V5-2/V5-3。若后续决定实现，按契约目标行为补齐后同步撤销对应 deferred 标注并勾选验收项。

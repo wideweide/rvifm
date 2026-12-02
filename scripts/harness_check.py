@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""M35-2：harness 一致性检查（十三条规则）。
+"""M35-2：harness 一致性检查（十五条规则；R14/R15 为契约落地口径审计增补）。
 
 CI（required check）与本地 pre-commit 共用。退出码非 0 = 存在漂移。
 用法：python3 scripts/harness_check.py [repo_root]
@@ -197,10 +197,33 @@ stage_max = int(range_m.group(1)) if range_m else (int(first_m.group(1)) if firs
 check("R13-STAGE", stage_max == max_batch,
       f"STATE 当前阶段上界 M{stage_max} ≠ TASKS 最大批次 M{max_batch}")
 
+# ── R14：ACCEPTANCE 未勾项必须带 deferred/人工验收标记 ──────────────
+# 历史批次的未勾项要么已勾选，要么明确标注延期原因；裸 `- [ ]` 会造成
+# “TASKS 已全勾但验收仍悬空”的审计盲区（见 REVIEW「契约落地全面审计」）。
+_unchecked_markers = ("deferred", "人工验收", "SIMPLIFIED", "留后续", "待确认", "待验")
+_body_start = acceptance.find("## 2. M0")
+_acc_body = acceptance[_body_start:] if _body_start >= 0 else acceptance
+_unmarked = [
+    line for line in _acc_body.splitlines()
+    if line.startswith("- [ ]") and not any(m in line for m in _unchecked_markers)
+]
+check("R14-ACC-DEFERRED", not _unmarked,
+      f"ACCEPTANCE 有 {len(_unmarked)} 个未勾项缺少 deferred/人工验收标记，"
+      f"首例: {_unmarked[0][:80]}" if _unmarked else "")
+
+# ── R15：契约简化项在 ACCEPTANCE 有对应未勾条目 ─────────────────────
+# 契约超前于实现时必须有可见的验收缺口，避免“契约写了=已实现”的误读。
+_required_contract_tokens = (
+    "V5-2", "V5-3", "命中行并高亮", "查看区 `j/k/gg/G`",
+)
+_missing_tokens = [t for t in _required_contract_tokens if t not in acceptance]
+check("R15-CONTRACT-COVERAGE", not _missing_tokens,
+      f"ACCEPTANCE 缺少契约简化项对应条目: {_missing_tokens}" if _missing_tokens else "")
+
 # ── 结果 ─────────────────────────────────────────────────────────────
 if problems:
     print(f"harness_check: {len(problems)} 项不一致")
     for p in problems:
         print("  " + p)
     sys.exit(1)
-print("harness_check: OK（十三条规则全部通过）")
+print("harness_check: OK（十五条规则全部通过）")

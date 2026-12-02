@@ -2237,3 +2237,9 @@ rvifm record  → 静默记录访问
 - **验证方法**：TestBackend 100×24、目录含 20 个文件，逐模式渲染 21 个全屏覆盖层并打印首/中/末行。全部无 panic；提示文案都在标题或底栏，证实覆盖层不采用三段式状态栏是合理约定（STATUSLINE-3SEG 排除项）。
 - **透出根因**：FileInfo/TrashMenu/DupView/DuView/Queue/JobDetail/Jobs 直接把 `Paragraph + Block::bordered()` 画在 `frame.area()`，既无 `Clear` 也无主题背景；而 `render()` 在覆盖层匹配前已绘制左右 pane，故边框内空白单元保留底层文件行。实测 FileInfo 第 12 行显示 `file_08.txt 1B ...`。
 - **方案**：与 TUTOR-BADGE-3 同源——先 `Clear` 整帧，再用 `tutor_surface_style()`（surface/bg.base/bg.panel → Black/White 回退）铺满，Block 保留焦点边框。居中弹窗的外围底层可见属设计预期，不动。
+
+### 2026-12-02 — 契约落地口径统一决策
+
+- **决策**：对 REVIEW「契约落地全面审计」发现的三个超前条款，采取“契约标注 + 验收未勾 + TASKS deferred”的统一口径，不改实现。理由：V5-2/V5-3 在 REVIEW V5 差异表中已明确“需用户拍板”；SEARCH-3/SEARCH-5 的简化是 SEARCH 批次既有裁决，且实现需复用 `preview_nav` 与 grep 行号定位，属于新功能而非 bug 修复。
+- **投递**：SEARCH-CONTRACT §3.5/§4 与 VIEW-CONTRACT §3.4 加“落地状态”引用块；ACCEPTANCE SEARCH-3/SEARCH-5/CONTRACT 补未勾原因；TASKS 新增 CONTRACT-DEFERRED 节三条 `[deferred]`。
+- **WHY（契约与验收分离）**：契约保留目标行为（便于后续补齐时无需重写规格），但显式标注未落地状态，避免读者把“契约写了”误认为“已实现”；验收条目保留未勾选，使缺口可被自动化规则发现。
