@@ -377,6 +377,28 @@ rvifm record  → 静默记录访问
 
 已迁移至 [AGENTS.md](../AGENTS.md) §8（唯一维护点，含文档职责边界、信息类型投递、新需求处理流程与禁止事项）。
 
+## 7.2 TUTOR-ANIM 进度区呼吸感动画决策（2026-12-02，蒸馏自 DeepSeek 对话）
+
+蒸馏来源：DeepSeek 分享链接 https://chat.deepseek.com/share/1gzc9kyry5lq67p1u3。需求背景：tutor 进度区两个视觉问题（左侧 DarkGray 百分比过淡 / 底部 Black 背景硬编码）+ 呼吸感动画增强。
+
+### 决策一：零新 crate，不引 tui-shimmer / tui-skeleton / tui-chart
+
+- **背景**：原提案列出三档方案（零依赖 Sparkline+LineGauge+sin / 轻量增强 tui-skeleton / tui-shimmer 文字 shimmer）。tui-shimmer 约 30 行核心逻辑（Phase + Span::styled），tui-skeleton Breathe/Sweep 无状态纯时间戳。
+- **结论**：完全不用 crate。ratatui 0.30.2 原生有 Sparkline + LineGauge（已确认 src/widgets.rs export）；shimmer 和呼吸 sin 各 10 行纯函数足够。
+- **理由**：50 行自写零新 crate 负担，避免依赖树膨胀；动画状态"纯时间戳驱动"符合原提案"不要自己维护动画状态机"原则。
+
+### 决策二：OnceLock<Instant> 全局时间轴，不启 ratatui EnableTick
+
+- **背景**：原提案建议"事件循环 tick 驱动，不维护复杂动画状态机"。ratatui EnableTick 会给 poll 额外 Tick 事件，改造主循环结构。
+- **结论**：用 `std::sync::OnceLock<std::time::Instant>` 存进程内唯一动画起点；render() 内部 `start.elapsed().as_millis()` 当帧时间戳。现有 poll 超时 100ms（空闲时）= 动画帧频，无需额外事件。
+- **理由**：零事件循环改造；774 测试零改动（render 签名不变，调用点不传 elapsed_ms）；anim_elapsed_ms() 线程安全（OnceLock 懒初始化）。
+
+### 决策三：anim_on 条件 body.height >= 4，降级路径自动回退
+
+- **背景**：真实终端高度足够时 4 行 anim_on 路径；TestBackend 测试用 70×14 弹窗只有 body.height ≤ 2，硬塞动画会挤没 hint。
+- **结论**：条件 = `Config.animation && NO_COLOR.is_none() && body.height >= 4`；不满足走静态 3 行降级路径（旧测试格式）。
+- **理由**：测试 774 全绿不需要改 Config（走降级）；真实终端默认 24+ 行自动进动画；NO_COLOR 自动降级为单色纯静态。
+
 ## 10. 决策记录模板
 
 新增决策时使用：

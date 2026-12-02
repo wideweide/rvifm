@@ -61,6 +61,9 @@ pub struct Config {
     /// M98-2：配置包（相对配置目录的 TOML 片段，按序深合并）。
     #[serde(default)]
     pub packs: Vec<String>,
+    /// TUTOR-ANIM：[tutor] 表——向导进度区动画开关。
+    #[serde(default)]
+    pub tutor: TutorConfig,
 }
 
 /// FIX-9：[ime] 输入法切换选项；默认仅 Linux 开启自动检测。
@@ -92,6 +95,26 @@ impl Default for ArchiveConfig {
     fn default() -> Self {
         Self {
             checksum: "md5".to_owned(),
+        }
+    }
+}
+
+/// TUTOR-ANIM：[tutor] 表——向导进度区动画开关。
+/// `animation`：true（默认）= 境界 shimmer + LineGauge 呼吸 + Sparkline 动态；
+///              false = 全部降级为静态高亮（无闪烁、零计算）。
+/// `animation_tick_ms`：动画帧间隔（默认 100ms；Termux 等慢终端可调至 150–200）。
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct TutorConfig {
+    pub animation: bool,
+    pub animation_tick_ms: u64,
+}
+
+impl Default for TutorConfig {
+    fn default() -> Self {
+        Self {
+            animation: true,
+            animation_tick_ms: 100,
         }
     }
 }
@@ -403,6 +426,7 @@ impl Default for Config {
             hooks: std::collections::BTreeMap::new(),
             hook_abort: false,
             packs: Vec::new(),
+            tutor: TutorConfig::default(),
         }
     }
 }

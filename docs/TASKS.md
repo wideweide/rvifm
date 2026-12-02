@@ -1322,3 +1322,8 @@
 - [x] SEARCH-4 S3 Visual 选择 + 多选复制：S2 v 进 S3（vim Visual 语义）；j/k 扩展/收缩；t 标记选区；yy 复制多行路径；v/Esc 退出回 S2；Ctrl-C 退出视图回 S0；J/K 在 S2 连续选中（2026-12-01：LiveFindState 增 visual/tags/y_pending 三字段；keys.rs S2 块首加 Visual 态分支 + v/t/y/J/K 五个键处理；clipboard 走 exec::copy_to_clipboard 复用 OSC52 优先 + 平台回退；774 单测 + 14 集成全绿）
 - [x] SEARCH-5 :grep 结果接入 LiveFind 状态机 + 预览：:grep pattern 直接进 S2（条目格式 path:line: content）；LiveFindState 增 mode: SearchKind 字段（Find/Grep）+ new_grep 构造器同步跑 grep_files；exec.rs :grep 入口不再走 enter_results 虚拟目录，而是 ExecOutcome::EnterLiveFind 进 InputMode::LiveFind { normal: true }；render_live_find 按 mode 区分 GREP/FIND badge 标题 + 列表条目格式；查看区暂不做命中行定位（留后续 SIMPLIFIED）（2026-12-01：state.rs LiveFindState 增 mode/new_grep + new 改名 new_find；mod.rs 增 ExecOutcome::EnterLiveFind 变体 + match 分支；exec.rs 本地 grep 块改走 LiveFind；render.rs 三处 Find/Grep 区分；2 个旧 Tab.results 路径测试适配重写；774 单测 + 14 集成全绿）
 - [x] SEARCH-6 文档同步：GUIDE.md O 键段追加 SEARCH 状态机表 + S2/S3 键位 + :grep 说明；ACCEPTANCE.md SRCH-1 保持 enter_results、SRCH-2 改 LiveFind、SEARCH-2/3/4/5 分节验收条目；NOTES.md 决策理由已在 SEARCH-1 蒸馏阶段落盘（2026-12-01：批次全量完成）
+
+## TUTOR-ANIM — 向导进度区呼吸感动画（2026-12-02，零新 crate）
+
+- [x] TUTOR-ANIM-1 视觉修复 + 动画三纯函数：render.rs tutor_rank_color 进度标签加 Bold 让 DarkGray 不那么淡；Block 背景不再硬编码 Color::Black 改 Style::new() 继承主题；加 OnceLock<Instant> 全局动画时间轴 + 三个无状态 helper（tutor_shimmer 扫描高光 / tutor_breath_coef sin 呼吸 / tutor_sparkline_heights 11 柱热度）；TutorRank 加 index 字段给 Sparkline 定位当前境界（2026-12-02：774 单测 + 14 集成全绿，clippy -D warnings 干净，零新 crate）
+- [x] TUTOR-ANIM-2 进度区 4 行动画版 vs 降级路径：anim_on 条件 body.height >= 4（shimmer 境界标题 → 呼吸 █░ 进度条 → Sparkline 11 柱热度 → hint）；降级路径（Config animation=false / NO_COLOR / body<4）静态 3 行兼容旧测试；4 个 tutor 测试断言更新（m42_1/m43_1/m864/m1001）适配新格式（2026-12-02：TestBackend 高度 14 时自动走降级，真实终端高度足够时自动进动画）

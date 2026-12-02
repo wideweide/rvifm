@@ -418,6 +418,15 @@
 - [ ] `:grep` 命中打开查看器时视口定位到命中行（SEARCH-5 SIMPLIFIED，留后续）。
 - [x] q/Esc/w 退出查看器回到列表导航，状态不变。
 
+### TUTOR-ANIM 进度区呼吸感动画
+
+- [x] 视觉修复：进度标签 tutor_rank_color_for_pct 加 Bold，低境界 DarkGray 不再过淡；弹窗 Block 背景从硬编码 Color::Black 改 Style::new() 继承终端主题色，Light/Dark 一致。
+- [x] 配置开关：Config 新增 [tutor] animation=bool 默认 true；animation_tick_ms=u64 默认 100（预留）。
+- [x] 动画三纯函数（零状态，OnceLock<Instant> 全局时间轴）：tutor_shimmer 扫描高光（4s 周期）+ tutor_breath_coef sin 呼吸（0.85..1.15，1.6s 周期）+ tutor_sparkline_heights 11 柱热度（已达成=60 / 当前=100*breath / 未达成=10）。
+- [x] 进度区 4 行 anim_on 路径（body.height >= 4）：Row1 shimmer 境界标题 + 统计 / Row2 █░ 呼吸进度条 / Row3 ratatui Sparkline 原生 / Row4 hint。
+- [x] 降级路径（animation=false / NO_COLOR / body<4）：静态 3 行标题 + 进度条 + hint，兼容旧测试。
+- [x] 774 lib + 14 integration 全绿；clippy -D warnings 干净；零新 crate（Sparkline 用 ratatui 0.30.2 原生）。
+
 ## 20. M21 — UI/UX 打磨批次（M21-F1～F9 + M21-E1～E8，见 SPEC M21 节）
 
 ### M21-F1 界面风格

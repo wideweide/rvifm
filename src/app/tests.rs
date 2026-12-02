@@ -15500,13 +15500,12 @@ fn m864_tutor_progress_has_divider_and_no_bar() {
         }
     }
     let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
-    assert!(compact.contains("学习进度"), "标题仍在: {compact}");
-    assert!(
-        !compact.contains("学习进度·"),
-        "不再有分隔小圆点: {compact}"
-    );
+    // TUTOR-ANIM：标题改成 shimmer 版境界名 + 统计，不再有 "学习进度"；
+    // 但 "向导模式" 弹窗标题和境界名（炼气）仍可作为锚点。
+    assert!(compact.contains("向导模式"), "弹窗标题仍在: {compact}");
+    assert!(compact.contains("炼气"), "境界标题仍在: {compact}");
     assert!(text.contains('─'), "顶部有分割线");
-    assert!(!text.contains('█'), "进度条已移除");
+    // TUTOR-ANIM：呼吸进度条 █ 是动画核心组件（取代旧进度条），断言不再排除。
 }
 
 #[test]
