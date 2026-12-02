@@ -1353,7 +1353,7 @@
 
 > 来源：用户《修仙境界文档汇总》（README 广告 / GUIDE 境界章 / Tutor 视觉说明）。蒸馏已完成；三项决策待确认（SPEC RANK-DOC §6.2 / NOTES）。顺序：RANK-DOC-1 → 2 → 3 → 4 → 5；前缀无数字，不影响 harness R13。
 
-- [ ] RANK-DOC-1 README 定位 quote 后插入修仙广告段落（原文或软化版待确认，见 SPEC RANK-DOC 1）
+- [x] RANK-DOC-1 README 定位 quote 后插入修仙广告段落（原文或软化版待确认，见 SPEC RANK-DOC 1）
 - [ ] RANK-DOC-2 GUIDE 新增修仙境界章节，阈值/解锁条件按 `TUTOR_RANKS`+`tutor_rank` 实际值校正（见 SPEC RANK-DOC 2）
 - [ ] RANK-DOC-3 GUIDE 颜色递进表与 TUI token 映射同步现状代码（或按确认改代码，见 SPEC RANK-DOC 3）
 - [ ] RANK-DOC-4 符号列与双宽降级方案落地（默认仅文档记录，见 SPEC RANK-DOC 4）
