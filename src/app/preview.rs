@@ -655,7 +655,8 @@ pub(crate) fn render_right_pane(
         &tab.right.location,
         if narrow { "[右] " } else { "" },
         tab.right.filter.as_deref(),
-        area.width,
+        // 有边框时标题只占内宽（去掉左右边框），否则长路径会挤掉分支标记。
+        area.width.saturating_sub(if borders { 2 } else { 0 }),
     );
     let inner = if borders {
         let pane = ratatui::widgets::Block::bordered()

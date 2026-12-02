@@ -2263,3 +2263,9 @@ rvifm record  → 静默记录访问
 - **根因**：均为平台差异导致的测试断言，不是产品缺陷——① `m21f1` 在 Windows 的 `perm` 已是 `rw`/`ro` 摘要，与 `rwx_string` 相同，“裸权限不出现”的负向断言必然失败；② `m123` 期望串用 `Path::display()`（Windows 反斜杠），而变量展开统一 `/`；③ `m1051` 80 列画布下 Windows 长临时路径把 `frec-only.txt` 截断成 `AppDa….txt`。
 - **处置**：`m21f1` 负向断言仅在 `cfg!(unix)` 下执行；`m123` 期望目录先 `.replace('\\', "/")`；`m1051` 画布放宽到 200 列。均为测试夹具修正，不改产品行为。
 - **验证**：本地 804 单测 + 14 集成；Windows 侧以推送后的 CI run 为准。
+
+### 2026-12-02 — macOS CI 长路径分支标题修复（CI-MAC-1）
+
+- **根因（产品缺陷，非测试夹具）**：`pane_path_line` 的路径文本经 `path_line_text_fit` 处理，但该函数在无 filter 时直接返回完整路径；长路径（macOS `/var/folders/...` 临时目录）把后续 ` (main)` Span 推到标题区宽度之外，被 Block 边框标题裁掉。Linux `/tmp` 路径短，测试未暴露。
+- **处置**：`path_line_text_fit` 始终按 `width - suffix` 裁剪并按需加 `…`；左栏 Block 标题传 `width - 2`，右栏有边框时同样预留 2 列，无边框 Paragraph 不受影响。
+- **验证**：新增 `m256_long_path_keeps_branch_in_bordered_title`（修复前稳定失败、修复后通过）；805 单测 + 14 集成、fmt/clippy -D warnings/build 全绿。

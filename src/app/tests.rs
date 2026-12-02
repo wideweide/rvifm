@@ -4686,6 +4686,37 @@ fn m256_status_bar_shows_branch_and_diff() {
 }
 
 #[test]
+fn m256_long_path_keeps_branch_in_bordered_title() {
+    // 长路径 + 边框标题：路径占满标题区时分支 (main) 不得被边框裁掉。
+    let tmp = TempDir::new().unwrap();
+    let mut dir = tmp.path().to_path_buf();
+    for i in 0..3 {
+        dir = dir.join(format!("very_long_directory_name_segment_{i}"));
+    }
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("f00"), "").unwrap();
+    let mut state = AppState::new(Tab::from_physical(&dir, Config::default()).unwrap());
+    let st = crate::git::GitDirStatus {
+        branch: Some("main".to_owned()),
+        ..Default::default()
+    };
+    state.git_cache.insert(dir, Some(st));
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(120, 10)).unwrap();
+    terminal
+        .draw(|f| render(f, &state, &InputMode::Normal, None))
+        .unwrap();
+    let buf = terminal.backend().buffer().clone();
+    let all: String = (0..10u16)
+        .map(|y| {
+            (0..120u16)
+                .map(|x| buf[(x, y)].symbol())
+                .collect::<String>()
+        })
+        .collect();
+    assert!(all.contains("(main)"), "长路径标题应保留分支: {all}");
+}
+
+#[test]
 fn m256_exec_gitui_conditionally() {
     let (_tmp, mut state) = make_state(1);
     // M48-FIX：非 git 仓库先拒绝（避免 gitui 反复提示建仓库）。

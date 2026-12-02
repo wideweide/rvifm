@@ -339,10 +339,11 @@ pub(crate) fn pane_path_line(
 /// M47-2/M65-补：pane 顶部路径行文本——路径后追加当前 pane 的过滤状态；
 /// 按可用宽度从左侧省略路径，保证过滤标记不会被挤出视口。
 pub(crate) fn path_line_text_fit(path: String, filter: Option<&str>, width: u16) -> String {
-    let Some(f) = filter else {
-        return path;
-    };
-    let suffix = format!("  [filter: {f}]");
+    // 无过滤时也必须按可用宽度裁剪：否则长路径会挤占后续分支 Span，
+    // 被 Block/Paragraph 直接裁掉（macOS 长临时目录曾暴露此问题）。
+    let suffix = filter
+        .map(|f| format!("  [filter: {f}]"))
+        .unwrap_or_default();
     let max = (width as usize).saturating_sub(suffix.chars().count());
     let chars: Vec<char> = path.chars().collect();
     if chars.len() <= max {
@@ -2678,7 +2679,8 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                     &tab.location,
                     if narrow { "[左] " } else { "" },
                     tab.filter.as_deref(),
-                    left_area.width,
+                    // Block 标题可用宽度 = 区域宽度 - 左右边框，避免长路径把分支裁掉。
+                    left_area.width.saturating_sub(2),
                 ))
                 .border_style(pane_border_style(left_focused));
             let inner = left_pane.inner(left_area);
