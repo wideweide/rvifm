@@ -12583,6 +12583,43 @@ fn m21f5_refresh_follows_cursor_name_and_clamps_on_delete() {
 }
 
 #[test]
+fn lc2_fs_refresh_keeps_paste_cursor_when_dir_load_pending() {
+    // LIST-CURSOR-2：粘贴已落盘并写入 pending_focus_name，但 M92-1 后台
+    // ListLoader 结果尚未收割时 notify 刷新先到——旧实现会按刷新前记录的
+    // cur_name 把光标反查回粘贴前条目（契约 LC-3 因此失效）。
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("old.txt"), "old").unwrap();
+    fs::write(tmp.path().join("pasted.txt"), "new").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let old_idx = state
+        .active_tab()
+        .entries
+        .iter()
+        .position(|e| e.name == "old.txt")
+        .unwrap();
+    state.active_tab_mut().cursor = old_idx; // 粘贴前的光标
+    // 模拟 paste_yanked 写下的 anchor（异步结果尚未收割）。
+    state.active_tab_mut().pending_focus_name = Some("pasted.txt".to_owned());
+
+    refresh_on_fs_change(&mut state);
+
+    assert_eq!(
+        state.active_tab().pending_focus_name,
+        None,
+        "本轮刷新应消费 anchor"
+    );
+    assert_eq!(
+        state
+            .active_tab()
+            .entries
+            .get(state.active_tab().cursor)
+            .map(|e| e.name.as_str()),
+        Some("pasted.txt"),
+        "光标停在被粘贴文件，不回退到粘贴前条目"
+    );
+}
+
+#[test]
 fn m21f5_watcher_receives_create_event_and_refresh_picks_it_up() {
     // 端到端：物理目录挂监听 → 外部创建文件 → 事件到达 → 刷新可见。
     let tmp = TempDir::new().unwrap();

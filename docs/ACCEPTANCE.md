@@ -1830,3 +1830,9 @@
 - [x] IZ2-2 切换后光标保持原文件名/最近邻居，且基于**新** entries 定位。
 - [x] IZ2-3 zM/zO 过滤器临时重置/恢复同样立即应用。
 - [x] IZ2-4 门禁全绿；不触发版本 bump/tag/Release。
+
+## 136. LIST-CURSOR-2 — 粘贴后 fs 监听刷新不得回退光标（见 SPEC LIST-CURSOR-2 节）
+
+- [x] LC2-1 `pending_focus_name` 已设置且 notify 刷新先于后台 `ListLoader` 结果触发时，最终光标落在被粘贴的第一个文件上，而非粘贴前条目。（`lc2_fs_refresh_keeps_paste_cursor_when_dir_load_pending`：去掉修复后该测试失败，断言光标为 `old.txt` 而非 `pasted.txt`）
+- [x] LC2-2 无 `pending_focus_name` 的普通 fs 变更（外部新建/删除文件）仍按原文件名保持光标，行为不回归。（`m21f5_refresh_follows_cursor_name_and_clamps_on_delete` 通过）
+- [x] LC2-3 `cargo fmt` / `clippy -D warnings` / `build` / `test` / `--version` 全绿；零新 crate；不触发版本 bump/tag/Release。（798 单测 + 14 集成 + harness_check 13 条）

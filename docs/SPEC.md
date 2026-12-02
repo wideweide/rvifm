@@ -2922,3 +2922,23 @@ append_rules = [
 - 不改变 tutor 判定逻辑、持久化格式与快捷键语义。
 
 **门禁**：每任务 `cargo fmt` / `cargo clippy --all-targets -- -D warnings` / `cargo build` / `cargo test` / `--version` / `harness_check`；不触发版本 bump/tag/GitHub Release。
+
+## LIST-CURSOR-2 — 粘贴后 fs 监听刷新不得回退光标（2026-12-02 蒸馏）
+
+**来源**：用户 2026-12-02 实测反馈。LIST-CURSOR-1 已写入“粘贴后光标定位到被粘贴的第一个条目”并实现 `post_paste_cursor`，但真实 TUI 按 `p` 后光标仍停在粘贴前条目。根因与方案记 NOTES。
+
+**MUST**
+
+1. 粘贴写入的 `pending_focus_name` 被本轮刷新（`Tab::refresh` / `Pane::refresh`）消费并完成定位后，禁止再用刷新前记录的 `cur_name` 把光标改写回旧条目；无 pending focus 的普通 fs 变更保持原“按名字保持光标”语义不变。
+2. 回归测试必须覆盖真实异步时序：粘贴已落盘、`pending_focus_name` 已设置、后台 `ListLoader` 结果尚未收割时 notify 刷新先触发，断言最终光标落在被粘贴文件。
+3. 不改变删除后光标定位（`post_delete_cursor`）、普通 fs 变更光标跟随、右栏粘贴定位语义；不触发版本 bump/tag/GitHub Release。
+
+**SIMPLIFIED**
+
+- 仅修正 `refresh_on_fs_change` 中的“旧名回退”分支，不重写 fs 监听/刷新架构，也不改 `pending_focus_name` 的传递方式。
+
+**OUT_OF_SCOPE**
+
+- 不调整 `post_paste_cursor` 的匹配规则；不扩展到右栏光标保持（右栏粘贴定位由 `Pane::refresh` 消费 pending focus 完成，不受该回退影响）。
+
+**门禁**：`cargo fmt` / `cargo clippy -- -D warnings` / `cargo build` / `cargo test` / `--version`；零新 crate；不触发版本 bump/tag/GitHub Release。

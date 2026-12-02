@@ -2215,3 +2215,11 @@ rvifm record  → 静默记录访问
 
 - **WHY（"目录未立即应用"根因）**：`za/zo/zm/zM/zO` 切换 `show_hidden`/过滤器后调用 `refresh_tab_panes`，后者对物理目录走 M92-1 后台 `request_dir_load`（异步 spawn + generation），需等下一帧 `drain_dir_loads` 才落地；而 `#[cfg(test)]` 下 `request_dir_load` 被特判为同步并立即 drain，测试因此长期"通过"却掩盖了真实异步时序。另外切换后立即用旧 `focused_entries()` 定位光标，异步结果回来只做 clamp、不保持原文件名。
 - **方案**：新增 `refresh_tab_panes_sync`（`src/app/jobs.rs`），z 系列五个分支改走同步 `Tab::refresh`/`Pane::refresh`，切换后立即反映到 entries；光标定位在同步刷新后的**新** entries 上完成，保持原文件/最近邻居。这是低频操作，同步 `read_dir` 开销可接受；其它路径仍保留 M92-1 后台加载。回归测试直接调用同步函数，不依赖 `#[cfg(test)]` 异步特判。
+
+### 2026-12-02 — LIST-CURSOR-2 根因：fs 监听刷新覆盖粘贴光标定位
+
+- **现象**：契约与验收（LC-3）均声明“粘贴后光标定位到被粘贴的第一个条目”，代码链路也完整（`paste_yanked` 写 `pending_focus_name` → `drain_dir_loads`/`Tab::refresh` 消费 → `post_paste_cursor` 定位），但真实 TUI 按 `p` 后光标仍停在粘贴前条目。
+- **根因**：粘贴创建文件触发 notify 的 `Create` 事件（`app/mod.rs` 主循环约 150ms 去抖后调用 `refresh_on_fs_change`）。该函数在刷新**前**记下 `cur_name`，`tab.refresh()` 消费 `pending_focus_name` 并把光标移到新文件后，`jobs.rs:140-144` 又按 `cur_name` 把光标反查回旧条目。随后到达的异步 `ListLoader` 结果因 pending 已被消费，只做 clamp，不再纠正。
+- **方案**：`refresh_on_fs_change` 在刷新前检查本 tab 是否持有 `pending_focus_name`；若持有则本轮跳过“按 `cur_name` 回退”分支（定位已由 `post_paste_cursor` 完成）。无 pending 的普通 fs 变更语义保持不变。
+- **测试掩盖**：`#[cfg(test)]` 下 `request_dir_load` 同步并立即 `drain_dir_loads`（`state.rs:1216-1231`），使得直接调用 `paste_yanked` 的用例看不到该竞争；回归测试须手动构造“pending 已设置、异步结果未收割、fs 刷新先到”的状态。同一类掩盖在 IME-ZOOM-2 已出现过一次。
+- **验证记录**：移除 `paste_focus_pending` 守卫后新测试失败（光标为 `old.txt`），恢复后通过；全量 798 单测首跑曾遇 `exec_j_and_big_j_open_jump_selectors` / `fix7_2_frecency_o_dispatches_from_both_panes` 两个偶发失败，二者单独运行均通过、重跑全量 798 全绿，与本批次改动无关（未触碰其路径）。

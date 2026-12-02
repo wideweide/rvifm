@@ -1382,3 +1382,9 @@
 
 - [x] IME-ZOOM-1 `[ui] command_mode_force_ascii` 默认 true + 命令模式排除 1s 周期兜底（仅进入边界切英文）（见 SPEC 1）
 - [x] IME-ZOOM-2 za/zo/zm/zM/zO 切换后目录立即应用 + 新条目上保持光标（见 SPEC 2）
+
+## LIST-CURSOR-2 — 粘贴后 fs 监听刷新不得回退光标（2026-12-02，见 SPEC LIST-CURSOR-2 节）
+
+> 来源：用户 2026-12-02 实测反馈——契约写了“粘贴后光标定位到被粘贴的第一个条目”，但真实 TUI 按 `p` 后光标仍停在粘贴前的条目。
+
+- [x] LIST-CURSOR-2 修复 notify 自动刷新覆盖粘贴光标定位 + 补异步时序回归测试（见 SPEC LIST-CURSOR-2；2026-12-02：798 单测 + 14 集成全绿，未发版）

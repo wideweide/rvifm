@@ -125,6 +125,10 @@ pub(crate) fn refresh_on_fs_change(state: &mut AppState) -> Option<String> {
         .get(state.tabs[active].cursor)
         .map(|i| i.name.clone());
     let cfg = state.config.clone();
+    // LIST-CURSOR-2：粘贴已写入 pending_focus_name、但后台 ListLoader 结果
+    // 尚未收割时，notify 刷新会先到这里。下面的 tab.refresh() 会消费 pending
+    // 并用 post_paste_cursor 定位到被粘贴条目，因此不能再按 cur_name 回退。
+    let paste_focus_pending = state.tabs[active].pending_focus_name.is_some();
     let mut err: Option<String> = None;
     if let Some(tab) = state.tabs.get_mut(active) {
         if let Err(e) = tab.refresh(cfg.clone()) {
@@ -135,6 +139,9 @@ pub(crate) fn refresh_on_fs_change(state: &mut AppState) -> Option<String> {
     }
     if err.is_some() {
         return err;
+    }
+    if paste_focus_pending {
+        return None;
     }
     let tab = &state.tabs[active];
     let new_cursor = cur_name
