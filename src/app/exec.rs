@@ -2363,10 +2363,122 @@ pub(crate) fn is_external_command_line(selected: &str) -> bool {
     !selected.trim().is_empty()
 }
 
-/// CMD-EXT-4：外部命令 `--help` 解析入口（暂返回“无参数信息”，下一任务实现）。
+/// CMD-EXT-4：外部命令 `--help` 轻量解析（纯函数，便于回归测试）。
+/// 启发式：逐行取以 `-` 开头的 token 作参数名，行其余作说明；去重、限 40 条。
+/// 不追求准确率，不解析 man，不执行 shell。
+pub(crate) fn parse_help_output(output: &str) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for line in output.lines() {
+        let t = line.trim();
+        if t.len() > 200 {
+            continue;
+        }
+        let mut per_line = 0;
+        for raw in t.split_whitespace() {
+            if per_line >= 3 {
+                break;
+            }
+            let token = raw.trim_end_matches([',', ':', ';']);
+            if token.starts_with('-')
+                && token.len() > 1
+                && token
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || "-_=./".contains(c))
+                && seen.insert(token.to_owned())
+            {
+                let desc = t.split_once(raw).map(|(_, rest)| rest.trim()).unwrap_or("");
+                out.push((token.to_owned(), desc.to_owned()));
+                per_line += 1;
+            }
+        }
+        if out.len() >= 40 {
+            break;
+        }
+    }
+    out
+}
+
+/// CMD-EXT-4：单命令解析结果类型（说明 + 参数候选）。
+type ArgHelp = (String, Vec<(String, String)>);
+
+/// CMD-EXT-4：按命令名缓存的 `--help` 解析（含失败结果，避免重复执行）。
+static EXTERNAL_HELP_CACHE: std::sync::OnceLock<
+    std::sync::Mutex<std::collections::HashMap<String, ArgHelp>>,
+> = std::sync::OnceLock::new();
+
+/// CMD-EXT-4：执行一次 `--help`（失败再试 `-h`）并解析；注入 runner 便于测试。
+pub(crate) fn external_arg_help_with<F>(selected: &str, run: F) -> (String, Vec<(String, String)>)
+where
+    F: Fn(&str, &str) -> Option<String>,
+{
+    let program = selected
+        .trim()
+        .trim_start_matches('!')
+        .split_whitespace()
+        .next()
+        .unwrap_or("");
+    if program.is_empty() {
+        return ("无参数信息".to_owned(), Vec::new());
+    }
+    let output = run(program, "--help")
+        .or_else(|| run(program, "-h"))
+        .unwrap_or_default();
+    let args = parse_help_output(&output);
+    let help = if args.is_empty() {
+        format!("{program}：无参数信息")
+    } else {
+        format!("{program} --help（轻量提取 {} 项）", args.len())
+    };
+    (help, args)
+}
+
+/// CMD-EXT-4：带缓存的解析（注入 map 便于测试缓存命中，不重复执行 --help）。
+pub(crate) fn external_arg_help_memo<F>(
+    selected: &str,
+    map: &mut std::collections::HashMap<String, ArgHelp>,
+    run: F,
+) -> (String, Vec<(String, String)>)
+where
+    F: Fn(&str, &str) -> Option<String>,
+{
+    let program = selected
+        .trim()
+        .trim_start_matches('!')
+        .split_whitespace()
+        .next()
+        .unwrap_or("")
+        .to_owned();
+    if let Some(hit) = map.get(&program) {
+        return hit.clone();
+    }
+    let result = external_arg_help_with(selected, run);
+    map.insert(program, result.clone());
+    result
+}
+
+/// CMD-EXT-4：外部命令参数信息入口（真实进程 runner，缓存按命令名）。
 #[cfg_attr(not(test), allow(dead_code))]
-pub(crate) fn external_arg_help_cached(_selected: &str) -> (String, Vec<(String, String)>) {
-    ("无参数信息（外部命令）".to_owned(), Vec::new())
+pub(crate) fn external_arg_help_cached(selected: &str) -> (String, Vec<(String, String)>) {
+    let cache =
+        EXTERNAL_HELP_CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+    let run = |prog: &str, flag: &str| -> Option<String> {
+        let out = std::process::Command::new(prog)
+            .arg(flag)
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null())
+            .output()
+            .ok()?;
+        if !out.status.success() {
+            return None;
+        }
+        String::from_utf8(out.stdout).ok()
+    };
+    let mut map = match cache.lock() {
+        Ok(m) => m,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    external_arg_help_memo(selected, &mut map, run)
 }
 
 /// CMD-EXT-2：判断填充的具体命令名是否“有参数信息”，决定是否进入 S4。

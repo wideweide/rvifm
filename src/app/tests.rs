@@ -19140,3 +19140,68 @@ fn cmdext3_sync_schema_shows_l2r_r2l() {
     arg.navigate(true);
     assert_eq!(arg.selected(), Some("r2l"));
 }
+
+// ── CMD-EXT-4：外部命令 --help 轻量解析 ──────────────────────────────────────
+
+#[test]
+fn cmdext4_parse_help_output_extracts_dashed_args() {
+    let out = "usage: git [-v] <cmd>\n  --version   show version\n  -h, --help  show help\n  -C <path>   chdir\nrandom text without flag\n";
+    let args = crate::app::exec::parse_help_output(out);
+    let values: Vec<&str> = args.iter().map(|(v, _)| v.as_str()).collect();
+    assert!(values.contains(&"--version"), "{values:?}");
+    assert!(values.contains(&"-h"), "{values:?}");
+    assert!(values.contains(&"--help"), "{values:?}");
+    assert!(values.contains(&"-C"), "{values:?}");
+    assert!(!values.iter().any(|v| v.contains("random")), "{values:?}");
+    assert!(
+        args.iter()
+            .find(|(v, _)| v == "--help")
+            .unwrap()
+            .1
+            .contains("show help")
+    );
+    assert!(crate::app::exec::parse_help_output("no flags here").is_empty());
+}
+
+#[test]
+fn cmdext4_external_help_falls_back_to_short_flag_and_degrades() {
+    let calls = std::cell::RefCell::new(Vec::new());
+    let run = |prog: &str, flag: &str| -> Option<String> {
+        calls.borrow_mut().push((prog.to_owned(), flag.to_owned()));
+        match flag {
+            "--help" => None,
+            "-h" => Some("  -a  alpha\n  --beta  beta\n".to_owned()),
+            _ => None,
+        }
+    };
+    let (help, args) = crate::app::exec::external_arg_help_with("!git status", run);
+    assert_eq!(
+        calls.borrow().as_slice(),
+        &[
+            ("git".to_owned(), "--help".to_owned()),
+            ("git".to_owned(), "-h".to_owned()),
+        ]
+    );
+    assert!(help.contains("git"));
+    let values: Vec<&str> = args.iter().map(|(v, _)| v.as_str()).collect();
+    assert_eq!(values, vec!["-a", "--beta"]);
+
+    // 无 --help / -h 输出 → 降级“无参数信息”，不报错。
+    let (help, args) = crate::app::exec::external_arg_help_with("!nosuchcmd", |_, _| None);
+    assert!(help.contains("无参数信息"), "{help}");
+    assert!(args.is_empty());
+}
+
+#[test]
+fn cmdext4_external_help_cache_avoids_repeat_execution() {
+    let calls = std::cell::RefCell::new(0usize);
+    let run = |_: &str, _: &str| -> Option<String> {
+        *calls.borrow_mut() += 1;
+        Some("  --foo  foo\n".to_owned())
+    };
+    let mut map = std::collections::HashMap::new();
+    let first = crate::app::exec::external_arg_help_memo("!git log", &mut map, run);
+    let second = crate::app::exec::external_arg_help_memo("!git status", &mut map, run);
+    assert_eq!(first, second, "按命令名 git 缓存，参数行不同不影响");
+    assert_eq!(*calls.borrow(), 1, "第二次不重复执行 --help");
+}

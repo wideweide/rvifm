@@ -1888,7 +1888,7 @@ rvifm record  → 静默记录访问
 - **来源与排查**：用户指令要求落实 `ed59c326..HEAD` 范围任务；实测该范围仅 4 个提交（LIST-CURSOR-1 之后的 CURSOR-PREVIEW-OPEN 批次），CMD-EXT 从未进入 harness 文档与代码，故按 §8.3 先蒸馏登记再执行（此前 agent 未登记 = 根因）。
 - **WHY 输入法复用**：FIX-9 已实现 `src/ime.rs` 命令后端（Fcitx/Fcitx5/IBus，`[ime] enabled` + 注入 runner 测试，零新增依赖），M47-6/M48-9/M51-1/M78-2 持续加固。本批 `[ui] command_mode_force_ascii` 只做“命令模式单独触发切英文/退出恢复”的门控，沿用同一 worker/后端，不引入 `im-switch` crate；终端 TUI 无法保证输入法切换可靠性，依赖 fcitx5/ibus/Win32 IME 桌面会话，真实桌面往返验证 deferred。
 - **WHY S4 分层**：S1/S2/S3 既有判定/快捷键语义不改，S4 作为命令选中后“参数/帮助”扩展态，`CmdComp` 增子态而非新 overlay；回车补空格只针对确定命令名（内部命令或已匹配外部命令），模糊前缀不补，避免把过滤词当成命令。
-- **参数补全分层策略**：内部命令用 Rust 静态表（参数名/候选/说明，维护时同步改 `src/app/exec.rs` 的 schema 表 + help.txt + GUIDE）；外部命令 `--help`/`-h` 轻量启发式（正则取 `-` 开头行、缓存按命令名、失败显示“无参数信息”），不集成 carapace-rs、不追求全量覆盖，准确率取决于外部工具输出格式。
+- **参数补全分层策略**：内部命令用 Rust 静态表（参数名/候选/说明，维护时同步改 `src/app/exec.rs` 的 `CMD_ARG_SCHEMAS` + help.txt + GUIDE）；外部命令 `--help`/`-h` 轻量启发式（`parse_help_output` 逐行扫 `-` 开头 token、去尾部逗号、每行最多 3 项、限 40 项，按命令名缓存含失败结果），不集成 carapace-rs、不追求全量覆盖，准确率取决于外部工具输出格式——只认 `-` 开头的行，不解析 man 页面/位置参数/嵌套 subcommand，某些工具 `--help` 写 stderr 或非零退出会降级为“无参数信息”，此为已知局限。
 - **边界**：不新增依赖；不修改命令执行链与 `%` 变量展开；不触发版本 bump/tag/Release。
 
 ### 2026-11-28 — v1.6.0 发布后 CI 自审（M101-7）

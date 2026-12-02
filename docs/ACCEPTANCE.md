@@ -1810,10 +1810,10 @@
 
 ### CMD-EXT-4 外部命令 `--help` 轻量解析
 
-- [ ] CE4-1 `:!git` 回车后 S4 尝试显示 `git --help` 提取的参数候选（注入 runner 断言调用与候选渲染）。
-- [ ] CE4-2 解析失败/无输出/无 `--help` 的二进制：S4 显示“无参数信息”或回退普通输入，不报错。
-- [ ] CE4-3 同一命令第二次进入 S4 不重复执行 `--help`（缓存命中断言）。
-- [ ] CE4-4 不集成 carapace-rs；NOTES 记录准确率局限。
+- [x] CE4-1 `:!git` 回车后 S4 尝试显示 `git --help` 提取的参数候选（注入 runner 断言调用与候选渲染）。（`cmdext4_external_help_falls_back_to_short_flag_and_degrades` 断言 `--help` → `-h` 调用序列与候选）
+- [x] CE4-2 解析失败/无输出/无 `--help` 的二进制：S4 显示“无参数信息”或回退普通输入，不报错。（同上降级分支）
+- [x] CE4-3 同一命令第二次进入 S4 不重复执行 `--help`（缓存命中断言）。（`cmdext4_external_help_cache_avoids_repeat_execution`）
+- [x] CE4-4 不集成 carapace-rs；NOTES 记录准确率局限。（NOTES 2026-12-02 段）
 
 ### CMD-EXT-5 文档同步与门禁
 
