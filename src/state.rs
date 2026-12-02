@@ -1258,23 +1258,26 @@ impl AppState {
             let Some(tab) = self.tabs.get_mut(result.tab_id) else {
                 continue;
             };
-            let (loc, entries_ref, cursor_ref, filter_ref, sort_ref) = if result.right {
-                (
-                    &tab.right.location,
-                    &mut tab.right.entries,
-                    &mut tab.right.cursor,
-                    &tab.right.filter,
-                    &tab.right.sort,
-                )
-            } else {
-                (
-                    &tab.location,
-                    &mut tab.entries,
-                    &mut tab.cursor,
-                    &tab.filter,
-                    &tab.sort,
-                )
-            };
+            let (loc, entries_ref, cursor_ref, filter_ref, sort_ref, pending_focus) =
+                if result.right {
+                    (
+                        &tab.right.location,
+                        &mut tab.right.entries,
+                        &mut tab.right.cursor,
+                        &tab.right.filter,
+                        &tab.right.sort,
+                        &mut tab.right.pending_focus_name,
+                    )
+                } else {
+                    (
+                        &tab.location,
+                        &mut tab.entries,
+                        &mut tab.cursor,
+                        &tab.filter,
+                        &tab.sort,
+                        &mut tab.pending_focus_name,
+                    )
+                };
             if loc.base_dir() != result.path.as_path() {
                 continue;
             }
@@ -1288,7 +1291,20 @@ impl AppState {
                 crate::tab::sort_entries_specs(&mut loaded, specs, config);
             }
             *entries_ref = loaded;
-            *cursor_ref = (*cursor_ref).min(entries_ref.len().saturating_sub(1));
+            if let Some(name) = pending_focus.take() {
+                let idx = crate::tab::post_paste_cursor(
+                    std::slice::from_ref(&name),
+                    entries_ref.iter().map(|e| e.name.as_str()),
+                )
+                .or_else(|| entries_ref.iter().position(|i| i.name == name));
+                if let Some(idx) = idx {
+                    *cursor_ref = idx;
+                } else {
+                    *cursor_ref = (*cursor_ref).min(entries_ref.len().saturating_sub(1));
+                }
+            } else {
+                *cursor_ref = (*cursor_ref).min(entries_ref.len().saturating_sub(1));
+            }
         }
     }
 
@@ -1740,6 +1756,7 @@ mod tests {
             hist_pos: 0,
             results: None,
             pending_rename: None,
+            pending_focus_name: None,
             viewer: None,
             pane_frecency: None,
             sort: None,
@@ -1775,6 +1792,7 @@ mod tests {
             hist_pos: 0,
             results: None,
             pending_rename: None,
+            pending_focus_name: None,
             viewer: None,
             pane_frecency: None,
             sort: None,

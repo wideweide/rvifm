@@ -2851,3 +2851,29 @@ append_rules = [
 - P2 符号方案：仅文档记录（推荐）/ 改 `TutorRank.symbol` 为 ⊙、↯ 并更新 m641 / 重新引入徽章条（不推荐）。
 - P3 颜色方案：GUIDE 表同步现状代码（推荐）/ 改代码 token 为文档建议（需处理非标准 token 与对比色回归）。
 - P4 可选升级符号是否应用（默认否）。
+
+
+## CURSOR-PREVIEW-OPEN — 光标定位/预览加载/Office 打开修复（2026-12-02 蒸馏）
+
+**来源**：用户 2026-12-02 指令。按 AGENTS §8 蒸馏：REQ 入本节，WHY/根因入 NOTES，验证入 ACCEPTANCE，任务登记 TASKS。执行顺序：LIST-CURSOR-1 → PREVIEW-LOADING → PREVIEW-DEBOUNCE → FILE-OPEN → CONTRACT-DOC。
+
+**MUST**
+
+1. **LIST-CURSOR-1 光标定位规则**：规则适用于所有列表类 Normal 模式（目录列表、frecency 结果列表、`:find`/`:grep` 结果列表、命令补全结果列表）。单个删除后光标定位到被删除条目的下一个条目；若下方无条目，定位到上方第一个条目。批量删除（Visual/tag）后光标定位到被删除区块之后的下一个条目；若下方无条目，定位到上方第一个条目。粘贴后光标定位到被粘贴的第一个条目。规则写入 VIEW-CONTRACT/COMMAND-CONTRACT/SEARCH-CONTRACT；代码统一实现 `post_delete_cursor` 与 `post_paste_cursor`，各列表模式共用，不各写一套。`:find`/`:grep` 标准结果视图只读，无删除，跳过。
+2. **PREVIEW-LOADING 盲文 spinner**：新增纯函数 `braille_spinner(elapsed_ms) -> &'static str`，帧序列 `⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏`，100ms 切换。所有异步生成的预览类型（文本/图片/Office/PDF/目录 tree 等）加载中显示 `<spinner> 加载中…`，随 tick 动画；加载完成后消失。`[ui] animations = false` 或 `NO_COLOR` 时显示静态 `[⋯] 加载中…`，不闪烁。复用现有 tick 机制，不新增定时器，不引入新依赖。
+3. **PREVIEW-DEBOUNCE `w` 预览防抖/取消**：诊断根因后修复。光标移动/鼠标点击后延迟 `[ui] preview_debounce_ms`（默认 100，范围 80–120ms 语义由默认值覆盖；可配置）再发起预览渲染；延迟窗口内再次移动重置计时。已发起旧请求返回时若当前光标已移动则丢弃，不渲染（请求序号/光标快照比对）。加载期间保持上一次内容或显示 spinner，不闪烁空白。优先复用现有 generation/request-id 机制。
+4. **FILE-OPEN Office/ODF 默认系统 opener**：诊断根因后修正。归档 VFS 仅对显式归档格式生效：`.zip/.tar/.tar.gz/.tar.xz/.tar.bz2/.tar.zst/.7z`。Office（`.docx/.xlsx/.pptx/.doc/.xls/.ppt`）与 ODF（`.odt/.ods/.odp`）不进入 VFS，`l`/`Enter` 走系统 opener。更具体的 opener 规则优先（对齐 vifm `filextype`/`filetype`、yazi opener 顺序）。不破坏现有 zip/tar VFS 浏览。更新 GUIDE “进入 VFS 的归档格式”与“走系统 opener 的文档格式”。
+5. **CONTRACT-DOC 契约与文档同步**：VIEW/COMMAND/SEARCH 契约更新光标定位规则；GUIDE 更新预览加载动画、防抖说明、Office 打开与归档 VFS 适用范围；NOTES 记录统一实现、盲文序列理由、防抖根因方案、Office 误判归档根因修复；ACCEPTANCE 补四项验收；AGENTS 文档导航区确认相关契约引用完整。
+6. **门禁**：每任务 `cargo fmt` / `cargo clippy -- -D warnings` / `cargo build` / `cargo test` / `rvifm --version`；TUI 改动按 ACCEPTANCE 用 `TestBackend` 验证；`harness_check` 通过；零新 crate；不改 tutor 判定/持久化/快捷键语义；不触发版本 bump/tag/GitHub Release（除非用户另行授权）。任一任务编译/测试迭代超过 5 轮：提交 WIP 或 stash，NOTES 记录卡点，STATE 标记 blocked，继续下一个不依赖它的任务。
+
+**SIMPLIFIED**
+
+- LIST-CURSOR-1 若 frecency/`:find`/`:grep` 在某模式下确无删除/粘贴能力，契约写明“只读/不适用”，代码不强行加能力。
+- PREVIEW-LOADING 可先覆盖已有 `预览生成中…`/`图片解码中…`/`Markdown 渲染中…` 占位；同步预览类型无 spinner。
+- PREVIEW-DEBOUNCE 若现有 generation 机制已足够丢弃旧结果，仅补时间防抖与配置项；不重写预览架构。
+
+**OUT_OF_SCOPE**
+
+- 不引入新依赖；不改变 tutor 判定逻辑、持久化格式、快捷键语义。
+- 不扩展归档 VFS 支持 Office 写入；不改变 zip/tar/7z 等显式归档的只读 VFS 行为。
+- 不新增通用动画框架；spinner 仅用于预览加载提示。

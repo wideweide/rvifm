@@ -807,6 +807,7 @@ fn tab_at(path: &str) -> Tab {
         hist_pos: 0,
         results: None,
         pending_rename: None,
+        pending_focus_name: None,
         viewer: None,
         pane_frecency: None,
         sort: None,

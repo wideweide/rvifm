@@ -3,8 +3,8 @@
 > 本文件是中断恢复的锚点：只回答“现在跑到哪、下一步是什么”。需求定义见 [SPEC.md](SPEC.md)，任务清单见 [TASKS.md](TASKS.md)，决策理由见 [NOTES.md](NOTES.md)，评估结论见 [REVIEW.md](REVIEW.md)。详细历史以 git log 为准，本文件不重复流水账。
 
 - **更新时间**：2026-12-02
-- **当前阶段**：**M0–M126（进行中；M0–M125 全部完成；FIX/REL-4 + FIX-7/8/9 + REL-7 全部实现关闭）；v1.6.0 GitHub Release + crates.io 1.6.0 已发布**（2026-11-28；人工项 deferred）。TUTOR-BADGE 批次（2026-12-02）进行中。
-- **当前任务**：无待执行任务——RANK-DOC 批次 5/5 完成（2026-12-02，用户已拍板 P1–P4；P4 升级符号作为 TUTOR-BADGE-2 附加项落地，不新增编号）。TUTOR-BADGE 批次 5/5 完成（未发版）。CONTRACT 批次已完成（2026-12-01，CONTRACT-1 至 CONTRACT-5 全部落地；CONTRACT-5 的 V5-2/V5-3 实时过滤 deferred）。
+- **当前阶段**：**M0–M126（已完成；FIX/REL-4 + FIX-7/8/9 + REL-7 全部实现关闭）；v1.6.0 GitHub Release + crates.io 1.6.0 已发布**（2026-11-28；人工项 deferred）。CURSOR-PREVIEW-OPEN 批次（2026-12-02 蒸馏）进行中。
+- **当前任务**：`PREVIEW-LOADING`——预览加载盲文 spinner（`braille_spinner` 纯函数 + `<spinner> 加载中…` + animations/NO_COLOR 降级）；见 `docs/TASKS.md` 第 133 节。
 - **阶段状态**：M0–M38-3 + AUDIT + MISC 全部完成（checkpoint 2bff891；单测数见各批次关闭记录，当前值以 `src/` 内 `#[test]` 计数为准）；M11-6 清单第 1 项 foot 已过；**0.9.0/0.10.0 经用户决策跳过不再发布**（版本序列 0.8.0 → 0.11.0 → 0.11.1）
 - **基线**：不固化 commit hash，以执行时的 `HEAD` 为准；提交文档后 HEAD 变化属正常，无需回改本文档
 
@@ -22,8 +22,9 @@
 
 ## 下一步
 
-1. 无待办任务（RANK-DOC 5/5 完成；CONTRACT-5 V5-2/V5-3、M11-6 真实终端大图、TUTOR-BADGE-M1 等人工项仍 deferred）。
-2. 新需求按 AGENTS §8 蒸馏登记、用户确认后执行。
+1. `PREVIEW-LOADING`：实现 `braille_spinner` 纯函数、预览加载态动画、`[ui] animations`/`NO_COLOR` 静态降级；门禁绿后提交。
+2. 按序执行 `PREVIEW-DEBOUNCE` → `FILE-OPEN` → `CONTRACT-DOC`；每任务门禁绿后更新 TASKS/STATE 并提交。
+3. CONTRACT-5 V5-2/V5-3、M11-6 真实终端大图、TUTOR-BADGE-M1 等人工项仍 deferred。
 
 
 ## 批次关闭记录

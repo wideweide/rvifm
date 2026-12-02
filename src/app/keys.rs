@@ -932,14 +932,17 @@ pub(crate) fn frecency_delete_indices(
         .filter_map(|i| visible.get(*i).cloned())
         .collect();
     let count = targets.len();
-    // M105-5：删除前记住被删区间下方的条目；删除后按路径重新定位光标，
-    // 即使条目整体上移，焦点仍落在该条目上（而非保持原行号）。
-    let below_path = indices
-        .iter()
-        .copied()
-        .max()
-        .and_then(|i| visible.get(i.saturating_add(1)))
-        .map(|e| e.path.clone());
+    // LIST-CURSOR-1：统一删除光标定位——区块后下一项，无则上方第一个。
+    let del_idx: Vec<usize> = {
+        let mut v: Vec<usize> = indices
+            .iter()
+            .copied()
+            .filter(|i| *i < visible.len())
+            .collect();
+        v.sort_unstable();
+        v.dedup();
+        v
+    };
     for entry in targets {
         let topic = entry.topic.clone();
         let path = entry.path.clone();
@@ -948,15 +951,8 @@ pub(crate) fn frecency_delete_indices(
         pane.entries.retain(|e| e.path != entry.path);
     }
     let remain: Vec<_> = filter_jump(&pane.entries, &pane.query);
-    let deleted_before = indices.iter().filter(|i| **i <= pane.cursor).count();
-    pane.cursor = below_path
-        .as_deref()
-        .and_then(|p| remain.iter().position(|e| e.path == p))
-        .unwrap_or_else(|| {
-            pane.cursor
-                .saturating_sub(deleted_before)
-                .min(remain.len().saturating_sub(1))
-        });
+    let target = crate::tab::post_delete_cursor(&del_idx, visible.len());
+    pane.cursor = target.min(remain.len().saturating_sub(1));
     *msg = Some(format!("已删除 {count} 条 frecency 记录（u 恢复）"));
 }
 
@@ -1012,11 +1008,23 @@ pub(crate) fn frec_pane_key(
         match key.code {
             KeyCode::Char('y') | KeyCode::Enter => match confirm.action {
                 crate::tab::FrecencyConfirmAction::Delete(targets) => {
+                    // LIST-CURSOR-1：批量删除后光标定位到区块后下一项；无则上方第一个。
+                    let visible = filter_jump(&pane.entries, &pane.query);
+                    let mut deleted_indices: Vec<usize> = targets
+                        .iter()
+                        .filter_map(|(_, p)| visible.iter().position(|e| &e.path == p))
+                        .collect();
+                    deleted_indices.sort_unstable();
+                    deleted_indices.dedup();
                     for (topic, path) in &targets {
                         let _ = crate::frecency::remove_entry(topic, path);
                         pane.last_deleted_many.push((topic.clone(), path.clone()));
                         pane.entries.retain(|e| e.path != *path);
                     }
+                    let remain = filter_jump(&pane.entries, &pane.query);
+                    let old_len = visible.len();
+                    let target = crate::tab::post_delete_cursor(&deleted_indices, old_len);
+                    pane.cursor = target.min(remain.len().saturating_sub(1));
                     *msg = Some(format!(
                         "已删除 {} 条 frecency 记录（u 恢复）",
                         targets.len()

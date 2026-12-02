@@ -1760,3 +1760,24 @@
 - [x] RANK-A3 颜色递进表与 TUTOR-BADGE token 映射一致，TUI 无硬编码 RGB；若改代码则对比色回归通过。
 - [x] RANK-A4 符号列与双宽降级按确认方案落地；未确认时仅文档记录且注明符号不在徽章条渲染；m641 如改符号则同步通过。
 - [x] RANK-A5 Tutor 视觉说明与现有 TUTOR-BADGE 节交叉引用不重复；harness_check 13 条全绿；不触发版本 bump。
+
+## 133. CURSOR-PREVIEW-OPEN — 光标定位/预览加载/Office 打开修复（见 SPEC CURSOR-PREVIEW-OPEN 节）
+
+- [x] LC-1 目录列表单个删除后光标落在被删条目的下一个条目；删除最后一项后光标落在新的最后一项。
+- [x] LC-2 目录列表批量删除（Visual/tag）后光标落在被删区块之后的下一个条目；下方无条目时落在上方第一个条目。
+- [x] LC-3 目录列表粘贴后光标落在被粘贴的第一个文件上。
+- [x] LC-4 frecency 结果列表删除（若支持）后光标行为与 LC-1/LC-2 一致；不支持则契约标注只读/不适用。
+- [x] LC-5 命令补全 Normal 模式删除外部命令历史条目后光标落在下一个；删最后一项落在新的最后一项。
+- [x] LC-6 `:find`/`:grep` 标准结果视图只读，无删除能力；契约标注只读。
+- [x] LC-7 VIEW-CONTRACT/COMMAND-CONTRACT/SEARCH-CONTRACT 三份契约均含“删除/粘贴后的光标定位”规则且一致。
+- [ ] PL-1 大文件预览加载中显示盲文 spinner（`⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏`，100ms 帧）+ `加载中…`，完成后消失。
+- [ ] PL-2 切换文件时旧 spinner 停止，新预览开始加载；不残留旧动画状态。
+- [ ] PL-3 `[ui] animations = false` 或 `NO_COLOR` 时显示静态 `[⋯] 加载中…`，无闪烁。
+- [ ] PD-1 快速连按 j/k 10 次，预览区只在停止后渲染一次最终结果，不反复加载。
+- [ ] PD-2 鼠标快速点击多个条目，预览区不反复闪烁。
+- [ ] PD-3 慢速移动时预览正常跟随，无明显延迟；加载期间保持上一次内容或 spinner，不闪空白。
+- [ ] PD-4 `[ui] preview_debounce_ms` 可配置，默认 100。
+- [ ] FO-1 `.docx` 上按 `l`/`Enter` 走系统 opener，不进入归档 VFS。
+- [ ] FO-2 `.xlsx/.pptx/.odt/.ods/.odp/.doc/.xls/.ppt` 行为与 FO-1 一致。
+- [ ] FO-3 `.zip/.tar.gz/.7z` 仍可进入只读 VFS 浏览。
+- [ ] FO-4 GUIDE 列出“进入 VFS 的归档格式”与“走系统 opener 的文档格式”，与实现一致。

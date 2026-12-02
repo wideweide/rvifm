@@ -360,6 +360,8 @@ pub struct Pane {
     pub tags: HashSet<String>,
     /// M47-4：右 pane 独立的 `:sort` 规格（刷新后重应用）。
     pub sort: Option<Vec<SortSpec>>,
+    /// LIST-CURSOR-1：刷新/异步加载后聚焦的目标条目名（删除/粘贴光标定位）。
+    pub pending_focus_name: Option<String>,
 }
 
 impl Pane {
@@ -389,6 +391,7 @@ impl Pane {
             visual: None,
             tags: HashSet::new(),
             sort: None,
+            pending_focus_name: None,
         })
     }
 
@@ -561,7 +564,16 @@ impl Pane {
                 if let Some(specs) = self.sort.clone() {
                     sort_entries_specs(&mut self.entries, &specs, &config);
                 }
-                if self.cursor >= self.entries.len() {
+                if let Some(name) = self.pending_focus_name.take() {
+                    if let Some(idx) = post_paste_cursor(
+                        std::slice::from_ref(&name),
+                        self.entries.iter().map(|e| e.name.as_str()),
+                    ) {
+                        self.cursor = idx;
+                    } else {
+                        self.cursor = self.cursor.min(self.entries.len().saturating_sub(1));
+                    }
+                } else if self.cursor >= self.entries.len() {
                     self.cursor = self.entries.len().saturating_sub(1);
                 }
             }
@@ -678,6 +690,8 @@ pub struct Tab {
     /// M28-2：`:rename` 结构化预览待应用计划（(旧路径, 新名) 对；仅含将
     /// 重命名的条目）。进入 RenamePreview 结果视图时设置，退出/应用时清空。
     pub pending_rename: Option<Vec<(PathBuf, String)>>,
+    /// LIST-CURSOR-1：刷新/异步加载后聚焦的目标条目名（删除/粘贴光标定位）。
+    pub pending_focus_name: Option<String>,
     /// M18-1/M18-2：运行时排序状态（`S` 对话框 / `:sort`；None = 默认顺序；
     /// 多字段经 :sort，对话框写单元素）。
     pub sort: Option<Vec<SortSpec>>,
@@ -874,6 +888,61 @@ pub(crate) fn preview_debounce_due(since: std::time::Instant) -> bool {
     since.elapsed() >= std::time::Duration::from_millis(150)
 }
 
+/// LIST-CURSOR-1：删除后光标定位（所有列表类 Normal 模式共用）。
+///
+/// 规则：定位到被删区块之后的下一个条目；若下方无条目，定位到上方第一个条目。
+/// `deleted` 为旧列表中的下标（可乱序/重复）；返回新列表中的光标下标。
+pub fn post_delete_cursor(deleted: &[usize], old_len: usize) -> usize {
+    if old_len == 0 {
+        return 0;
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    for &i in deleted {
+        if i < old_len {
+            seen.insert(i);
+        }
+    }
+    let new_len = old_len.saturating_sub(seen.len());
+    if new_len == 0 {
+        return 0;
+    }
+    let min_d = seen.iter().next().copied();
+    let max_d = seen.iter().next_back().copied();
+    let new_idx = |old: usize| -> usize { old.saturating_sub(seen.range(..old).count()) };
+    if let Some(max_d) = max_d {
+        for old in (max_d + 1)..old_len {
+            if !seen.contains(&old) {
+                return new_idx(old).min(new_len - 1);
+            }
+        }
+    }
+    if let Some(min_d) = min_d {
+        for old in (0..min_d).rev() {
+            if !seen.contains(&old) {
+                return new_idx(old).min(new_len - 1);
+            }
+        }
+    }
+    0
+}
+
+/// LIST-CURSOR-1：粘贴后光标定位（所有列表类 Normal 模式共用）。
+///
+/// 规则：定位到被粘贴的第一个条目。`pasted_names` 按粘贴顺序；返回新列表中
+/// 第一个能匹配的条目下标，找不到则 None（调用方回退 clamp）。
+pub fn post_paste_cursor<'a>(
+    pasted_names: &[String],
+    entries: impl IntoIterator<Item = &'a str>,
+) -> Option<usize> {
+    let names: Vec<&str> = entries.into_iter().collect();
+    for p in pasted_names {
+        if let Some(idx) = names.iter().position(|n| *n == p.as_str()) {
+            return Some(idx);
+        }
+    }
+    None
+}
+
 impl Tab {
     /// M45-3e：离开当前位置前记忆光标。
     fn remember_cursor(&mut self) {
@@ -900,6 +969,7 @@ impl Tab {
             hist_pos: 0,
             results: None,
             pending_rename: None,
+            pending_focus_name: None,
             viewer: None,
             pane_frecency: None,
             sort: None,
@@ -933,6 +1003,8 @@ impl Tab {
         tab.tags.clear();
         tab.filter = None;
         tab.pending_rename = None;
+        tab.pending_focus_name = None;
+        tab.right.pending_focus_name = None;
         tab.viewer = None;
         tab.pane_frecency = None;
         tab.archive_preview_key = None;
@@ -1306,12 +1378,22 @@ impl Tab {
         if self.sort.is_some() {
             self.sort_entries(&config);
         }
-        if let Some(name) = keep_name
+        if let Some(name) = self.pending_focus_name.take() {
+            if let Some(idx) = post_paste_cursor(
+                std::slice::from_ref(&name),
+                self.entries.iter().map(|e| e.name.as_str()),
+            ) {
+                self.cursor = idx;
+            } else {
+                self.cursor = self.cursor.min(self.entries.len().saturating_sub(1));
+            }
+        } else if let Some(name) = keep_name
             && let Some(idx) = self.entries.iter().position(|i| i.name == name)
         {
             self.cursor = idx;
+        } else {
+            self.cursor = self.cursor.min(self.entries.len().saturating_sub(1));
         }
-        self.cursor = self.cursor.min(self.entries.len().saturating_sub(1));
         self.visual = self
             .visual
             .map(|a| a.min(self.entries.len().saturating_sub(1)));
@@ -3265,6 +3347,7 @@ mod tests {
             hist_pos: 0,
             results: None,
             pending_rename: None,
+            pending_focus_name: None,
             viewer: None,
             pane_frecency: None,
             sort: None,
@@ -3384,6 +3467,7 @@ mod tests {
             hist_pos: 0,
             results: None,
             pending_rename: None,
+            pending_focus_name: None,
             viewer: None,
             pane_frecency: None,
             sort: None,

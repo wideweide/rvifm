@@ -5146,6 +5146,29 @@ pub(crate) fn paste_yanked(state: &mut AppState, force_move: bool, msg: &mut Opt
         let strip = common_inner_prefix(&roots);
         match extract_members_with_strip(state, host, &roots, &base, &strip) {
             Ok(applied) => {
+                // LIST-CURSOR-1：粘贴后光标定位到被粘贴的第一个条目。
+                let first_name = roots.first().map(|r| {
+                    let strip_prefix = strip.trim_matches('/');
+                    let rel = if strip_prefix.is_empty() {
+                        r.clone()
+                    } else {
+                        r.strip_prefix(strip_prefix)
+                            .map(|s| s.trim_start_matches('/').to_owned())
+                            .unwrap_or_else(|| {
+                                r.rsplit('/').next().unwrap_or(r.as_str()).to_owned()
+                            })
+                    };
+                    rel.split('/').next().unwrap_or(&rel).to_string()
+                });
+                if let Some(name) = first_name
+                    && let Some(tab) = state.tabs.get_mut(tab_id)
+                {
+                    if tab.focus == crate::tab::Focus::Right {
+                        tab.right.pending_focus_name = Some(name);
+                    } else {
+                        tab.pending_focus_name = Some(name);
+                    }
+                }
                 // M46-5：粘贴解压后立即刷新目标 pane 列表。
                 crate::app::jobs::refresh_tab_panes(state, tab_id);
                 *msg = Some(format!(
@@ -5207,6 +5230,7 @@ pub(crate) fn paste_yanked(state: &mut AppState, force_move: bool, msg: &mut Opt
     }
     let mut done = 0usize;
     let mut first_err: Option<String> = None;
+    let mut first_pasted_name: Option<String> = None;
     for path in &buffer.paths {
         let name = path
             .file_name()
@@ -5258,12 +5282,28 @@ pub(crate) fn paste_yanked(state: &mut AppState, force_move: bool, msg: &mut Opt
         match result {
             Ok(op) => {
                 state.undo_stack.push(op);
+                if first_pasted_name.is_none() {
+                    first_pasted_name = dest
+                        .file_name()
+                        .and_then(|s| s.to_str())
+                        .map(|s| s.to_string());
+                }
                 done += 1;
             }
             Err(e) => {
                 first_err = Some(e.to_string());
                 break;
             }
+        }
+    }
+    // LIST-CURSOR-1：粘贴后光标定位到被粘贴的第一个条目。
+    if let Some(name) = first_pasted_name
+        && let Some(tab) = state.tabs.get_mut(state.active)
+    {
+        if tab.focus == crate::tab::Focus::Right {
+            tab.right.pending_focus_name = Some(name);
+        } else {
+            tab.pending_focus_name = Some(name);
         }
     }
     refresh_tab_panes(state, state.active);
@@ -5786,6 +5826,7 @@ pub(crate) fn paste_remote_to_local(
     let verb = if do_move { "Moved" } else { "Copied" };
     let mut done = 0usize;
     let mut first_err: Option<String> = None;
+    let mut first_pasted_name: Option<String> = None;
     let tab_id = state.active;
     for src in &buffer.paths {
         // M91-3：流式下载（1MB 块），不再把远端文件整体读进内存。
@@ -5837,6 +5878,12 @@ pub(crate) fn paste_remote_to_local(
                     path: dest.clone(),
                     recursive: false,
                 });
+                if first_pasted_name.is_none() {
+                    first_pasted_name = dest
+                        .file_name()
+                        .and_then(|s| s.to_str())
+                        .map(|s| s.to_string());
+                }
                 done += 1;
             }
             Err(e) => {
@@ -5855,6 +5902,16 @@ pub(crate) fn paste_remote_to_local(
                 let _ = be.remove_permanent(src);
             }
         });
+    }
+    // LIST-CURSOR-1：粘贴后光标定位到被粘贴的第一个条目。
+    if let Some(name) = first_pasted_name
+        && let Some(tab) = state.tabs.get_mut(state.active)
+    {
+        if tab.focus == crate::tab::Focus::Right {
+            tab.right.pending_focus_name = Some(name);
+        } else {
+            tab.pending_focus_name = Some(name);
+        }
     }
     refresh_tab_panes(state, state.active);
     match (done, first_err) {
@@ -6339,10 +6396,59 @@ pub(crate) fn execute_delete(
         return match result {
             Ok(()) => {
                 *msg = Some("永久删除（不可恢复）".to_owned());
-                if let Some(tab) = state.tabs.get_mut(tab_id)
-                    && let Err(e) = tab.refresh(cfg)
-                {
-                    *msg = Some(format!("刷新失败: {e}"));
+                if let Some(tab) = state.tabs.get_mut(tab_id) {
+                    // LIST-CURSOR-1: 单删后光标定位到下一个条目；无则上方第一个。
+                    let name = path
+                        .file_name()
+                        .and_then(|s| s.to_str())
+                        .map(str::to_string);
+                    if let Some(name) = name {
+                        let (entries, pending, focus_right) =
+                            if tab.focus == crate::tab::Focus::Right {
+                                (
+                                    tab.right
+                                        .entries
+                                        .iter()
+                                        .map(|e| e.name.clone())
+                                        .collect::<Vec<_>>(),
+                                    true,
+                                    true,
+                                )
+                            } else {
+                                (
+                                    tab.entries
+                                        .iter()
+                                        .map(|e| e.name.clone())
+                                        .collect::<Vec<_>>(),
+                                    false,
+                                    false,
+                                )
+                            };
+                        let _ = pending;
+                        if let Some(idx) = entries.iter().position(|n| *n == name) {
+                            let target = crate::tab::post_delete_cursor(&[idx], entries.len());
+                            let survivors: Vec<String> = entries
+                                .iter()
+                                .enumerate()
+                                .filter(|(i, _)| *i != idx)
+                                .map(|(_, n)| n.clone())
+                                .collect();
+                            let tn = survivors.get(target).cloned();
+                            if focus_right {
+                                tab.right.pending_focus_name = tn;
+                            } else {
+                                tab.pending_focus_name = tn;
+                            }
+                        }
+                    }
+                    let refresh_res = if tab.focus == crate::tab::Focus::Right {
+                        tab.right.refresh(cfg)
+                    } else {
+                        tab.refresh(cfg)
+                    };
+                    if let Err(e) = refresh_res {
+                        *msg = Some(format!("刷新失败: {e}"));
+                    }
                 }
                 None
             }
@@ -6360,6 +6466,31 @@ pub(crate) fn execute_delete(
         Ok(op) => {
             state.undo_stack.push(op);
             *msg = None;
+            // LIST-CURSOR-1: 单删后光标定位到下一个条目；无则上方第一个。
+            if let Some(tab) = state.tabs.get_mut(tab_id) {
+                let name = path
+                    .file_name()
+                    .and_then(|s| s.to_str())
+                    .map(str::to_string);
+                if let Some(name) = name {
+                    let (entries, pending) = if tab.focus == crate::tab::Focus::Right {
+                        (&tab.right.entries, &mut tab.right.pending_focus_name)
+                    } else {
+                        (&tab.entries, &mut tab.pending_focus_name)
+                    };
+                    if let Some(idx) = entries.iter().position(|i| i.name == name) {
+                        let target = crate::tab::post_delete_cursor(&[idx], entries.len());
+                        // post_delete_cursor returns index in new list; map back to surviving name
+                        let survivors: Vec<&str> = entries
+                            .iter()
+                            .enumerate()
+                            .filter(|(i, _)| *i != idx)
+                            .map(|(_, e)| e.name.as_str())
+                            .collect();
+                        *pending = survivors.get(target).map(|s| (*s).to_string());
+                    }
+                }
+            }
             refresh_tab_panes(state, tab_id);
             None
         }
@@ -6412,9 +6543,47 @@ pub(crate) fn execute_tag_delete(state: &mut AppState, msg: &mut Option<String>)
             }
         }
     }
+    // LIST-CURSOR-1：批量删除后光标定位到区块后下一项；无则上方第一个。
     let cfg = state.config.clone();
     if let Some(tab) = state.tabs.get_mut(state.active) {
-        let _ = tab.refresh(cfg);
+        let focus_right = tab.focus == crate::tab::Focus::Right;
+        let entries: Vec<String> = if focus_right {
+            tab.right.entries.iter().map(|e| e.name.clone()).collect()
+        } else {
+            tab.entries.iter().map(|e| e.name.clone()).collect()
+        };
+        let deleted_indices: Vec<usize> = entries
+            .iter()
+            .enumerate()
+            .filter(|(_, e)| names.iter().any(|n| n == *e))
+            .map(|(i, _)| i)
+            .collect();
+        let target_name = if !deleted_indices.is_empty() {
+            let target = crate::tab::post_delete_cursor(&deleted_indices, entries.len());
+            let deleted_set: std::collections::HashSet<usize> =
+                deleted_indices.iter().copied().collect();
+            let survivors: Vec<String> = entries
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| !deleted_set.contains(i))
+                .map(|(_, e)| e.clone())
+                .collect();
+            survivors.get(target).cloned()
+        } else {
+            None
+        };
+        if let Some(tn) = target_name {
+            if focus_right {
+                tab.right.pending_focus_name = Some(tn);
+            } else {
+                tab.pending_focus_name = Some(tn);
+            }
+        }
+        if focus_right {
+            let _ = tab.right.refresh(cfg);
+        } else {
+            let _ = tab.refresh(cfg);
+        }
         // M86-6：只清焦点栏的标记，不影响另一栏的选择集。
         tab.clear_tags_focused();
     }

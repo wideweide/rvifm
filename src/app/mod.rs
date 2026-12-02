@@ -2729,12 +2729,30 @@ fn run_with_initial_mode(
                                 let cmds = targets.clone();
                                 let snap = input_snapshot.clone();
                                 let norm = *was_normal;
+                                // LIST-CURSOR-1：删除前计算光标目标（下一项/无则上方）。
+                                let old_comp =
+                                    crate::app::exec::build_command_list_comp(&state, &snap);
+                                let deleted_indices: Vec<usize> = old_comp
+                                    .candidates
+                                    .iter()
+                                    .enumerate()
+                                    .filter(|(_, c)| cmds.iter().any(|t| t == *c))
+                                    .map(|(i, _)| i)
+                                    .collect();
+                                let target = crate::tab::post_delete_cursor(
+                                    &deleted_indices,
+                                    old_comp.candidates.len(),
+                                );
                                 crate::app::exec::delete_external_history(
                                     &mut state, &mut msg, &cmds,
                                 );
                                 // CONTRACT-4：删除后重建 Command 回 S1/S2。
-                                let new_comp =
+                                let mut new_comp =
                                     crate::app::exec::build_command_list_comp(&state, &snap);
+                                new_comp.normal = norm;
+                                if !new_comp.candidates.is_empty() {
+                                    new_comp.index = target.min(new_comp.candidates.len() - 1);
+                                }
                                 mode = InputMode::Command {
                                     input: snap,
                                     hist_pos: None,
@@ -2746,9 +2764,6 @@ fn run_with_initial_mode(
                                     ),
                                     cmd_mark_pending: false,
                                 };
-                                if let InputMode::Command { comp: Some(c), .. } = &mut mode {
-                                    c.normal = norm;
-                                }
                             }
                             _ => {
                                 // CONTRACT-4：取消也回到 Command，保留原 filter/normal。

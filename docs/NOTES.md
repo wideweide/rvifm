@@ -2187,3 +2187,18 @@ rvifm record  → 静默记录访问
 - **P3**：GUIDE 颜色表同步**已落地的 TUTOR-BADGE token 映射链**（text.muted → accent.deep → accent.tertiary → accent.primary → success → blue_dim/info → accent.secondary → orange_dim/warning → yellow/warning → error → accent.gold/bright）；删除草稿里的 `accent.purple` 与"muted + accent.secondary 边"等非标准写法；十六进制色值列保留但加注"仅供文档示意，TUI 实际使用主题 token"。
 - **P4**：升级符号 `∘/◌/▦/◉/◎/✦/⟡/⬥/✶/ϟ/✵` **仅用于信息行**，徽章条内不渲染符号；`⬥` 显示宽度 ≤1 时直接使用，回退 `◆` 仅在显示宽度 >1 时启用；<40 列省略符号只留境界名。符号用 muted 前景、无背景。此项作为已关闭的 TUTOR-BADGE-2 附加项实现，**不新增任务编号**。
 - **WHY（信息行而非徽章条）**：徽章条每个块已是「 境界名 」+ 背景色，塞入符号会改变 BADGE-1 的块宽与 66 显示列的换行布局并重做验收；信息行是纯文本行，符号作为前缀零布局风险，且满足"将升级符号应用到 tutor 相关显示"的诉求。
+
+
+### 2026-12-02 — CURSOR-PREVIEW-OPEN 蒸馏登记与 LIST-CURSOR-1 审计
+
+- **批次目标**：统一列表类 Normal 模式删除/粘贴后光标定位，预览加载改盲文 spinner，修复 `w` 预览快速移动反复加载，Office/ODF 默认走系统 opener 不进归档 VFS，同步契约/文档。任务顺序固定：LIST-CURSOR-1 → PREVIEW-LOADING → PREVIEW-DEBOUNCE → FILE-OPEN → CONTRACT-DOC。
+- **LIST-CURSOR-1 审计（实现前）**：
+  - 目录列表单删：`dd` → `ConfirmDelete` → `execute_delete` → `refresh_tab_panes` → 异步 `drain_dir_loads` 仅 `cursor = cursor.min(len-1)`（`state.rs:1291`）；删除项下方元素上移到原索引，**已符合**单删“下一项/末项上方”。
+  - 目录列表批量删：`execute_tag_delete` 后 `Tab::refresh` 记名跟随 + clamp（`tab.rs:1305-1314`），对散列 tag 不稳健；**需修正**为“区块后下一项/末项上方”。
+  - 目录列表粘贴：`paste_yanked` 末尾 `refresh_tab_panes`（`exec.rs:5269`）仅 clamp，无“首个粘贴项”定位；**需修正**。
+  - frecency 结果列表：`frecency_delete_indices`（`keys.rs:924-961`）有 below_path 逻辑但仅测试调用（dead）；实时 confirm 删除分支（`keys.rs:1011-1024`）仅 `retain`，无 cursor 调整/ clamp；**需修正**复用 below_path 逻辑。frecency 无粘贴。
+  - cmdcomp 外部历史删除：确认后 `delete_external_history` + `build_command_list_comp`（`exec.rs:726-746`）强制 `index: 0`；**需修正**为“下一项/末项上方”。
+  - `:find`/`:grep` 标准结果视图：只读，无删除（`Action::DeleteSelected` 在 `in_results()` 且非 `results_actions_enabled()` 时返回“搜索结果视图只读”，`keys.rs:1825-1829`）；**已符合（不适用）**。`live_find_key` 无删除分支。
+  - 结论：统一抽 `post_delete_cursor`/`post_paste_cursor`（或等价共享 helper），覆盖目录/frecency/cmdcomp；目录单删可保留现状但应纳入统一语义验证。
+- **PREVIEW-DEBOUNCE 根因假设（审计）**：文本 viewer 有 150ms `preview_debounce_due`（`tab.rs:872-875`，`refresh_viewer_follow`），但 image（`rendered_image_target`/`ensure_image_preview`）与 special/MD（`ensure_special_preview_at_width`）无时间防抖，每帧/每路径变动直接起 worker；`drain_preview_results` 按 generation 丢弃 stale 显示，但不能阻止重复工作/占位闪烁。`preview_generation` 由 Viewer/Special/MD 共享，`image_generation` 独立。
+- **FILE-OPEN 根因（审计）**：`archive.rs` `ZIP_CONTAINERS` 含 `.docx/.xlsx/.pptx`，`is_archive_file`/`open_dispatch` 共用；`exec.rs:4960` 在 opener 前将任何 archive 文件送入 VFS；`tab.rs` `enter_selected` 同样按 `is_archive_file` 进 Archive。预览侧 `preview_kind` 已优先识别 Office，但 open 分发未对齐。修复需在 open/enter 路径前排除 Office/ODF（并补全 ODF 扩展）或拆分“可预览归档容器”与“可浏览归档 VFS”。
