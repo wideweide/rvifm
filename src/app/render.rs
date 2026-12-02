@@ -2144,10 +2144,11 @@ fn render_tutor_list(
         .title("🎓 向导模式 (:tutor)");
     let inner = block.inner(dialog);
     frame.render_widget(block, dialog);
-    // TUTOR-ANIM：进度区需要 5 行（1 分割线 + 4 内容）才能展示完整动画：
-    // Row1 shimmer 境界标题 | Row2 呼吸 █░ 进度条 | Row3 Sparkline | Row4 hint。
-    // 真实终端高度足够时 status_h=6 → body=5；TestBackend 高度不足时自动降级。
-    let status_h = 6u16.min(inner.height.saturating_sub(2));
+    // TUTOR-ANIM-R3：进度区左右分栏（左 4 行 + 右 6 行大图）——status_h 需要至少 10 行
+    // 才能放下 1 分割线 + 9 行内容（左 4 + 右 6 共享 1 行间距）。真实终端弹窗高度
+    // ≥ 24 时 inner.height = 22 → status_h = 10 → body = 9；TestBackend 70×14 弹窗
+    // 高度 = 11 → inner = 9 → status_h = 7 → body = 6（< 8），自动降级。
+    let status_h = 10u16.min(inner.height.saturating_sub(2));
     let [mut list_area, status_area] =
         Layout::vertical([Constraint::Min(0), Constraint::Length(status_h)]).areas(inner);
     if let Some(q) = search {
