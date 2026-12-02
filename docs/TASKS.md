@@ -1418,3 +1418,7 @@
 - [x] CONTRACT-ALIGN-2 ACCEPTANCE 章节顺序与编号修正（127 重复 → 128，139 收尾），RANK-DOC 去“待确认”，106 项历史未勾项统一标「人工验收 deferred」。
 - [x] CONTRACT-ALIGN-3 harness_check 增 R14（未勾项须带 deferred/人工标记）与 R15（契约简化项在验收有对应条目），共 15 条；负向验证通过。
 - [x] CONTRACT-ALIGN-4 STATUSLINE §3 去掉 TUTOR/ARCHIVE“（未来）”，明确全屏覆盖层不渲染状态栏的豁免。
+
+## CI-WIN — Windows 平台测试断言修复（2026-12-02）
+
+- [x] CI-WIN-1 修复三处 Windows 平台相关断言：m21f1 裸权限仅在 Unix 校验、m123 目录引号比较先规范化 `/`、m1051 放宽画布避免长临时路径截断（2026-12-02：Windows CI 3 例失败；本地 804 单测 + 14 集成全绿）

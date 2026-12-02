@@ -12332,7 +12332,11 @@ fn m21f1_status_bar_shows_selected_details() {
     assert!(status.contains("doc.txt"), "详情含名称: {status}");
     assert!(status.contains("5B"), "详情含大小: {status}");
     // M118-11：权限改为 rwx 形式，原八进制串不再出现。
-    assert!(!status.contains(&perm), "状态栏不再显示裸权限: {status}");
+    // Windows 的 perm 本身已是 "rw"/"ro" 摘要（非八进制），与 rwx_string 相同，
+    // 仅在 Unix 八进制形态下校验“裸权限不出现”。
+    if cfg!(unix) {
+        assert!(!status.contains(&perm), "状态栏不再显示裸权限: {status}");
+    }
     assert!(
         status.contains(&crate::tab::rwx_string(&perm)),
         "详情含 rwx 权限: {status}"
@@ -16845,14 +16849,15 @@ fn m1051_frecency_overlay_keeps_opposite_pane_without_preview() {
         preview_last_path: None,
         preview_debounce_since: None,
     });
-    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 24)).unwrap();
+    // Windows 的临时目录路径更长，放宽画布避免 frecency 条目名被截断。
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(200, 24)).unwrap();
     terminal
         .draw(|f| render(f, &state, &InputMode::Normal, None))
         .unwrap();
     let buf = terminal.backend().buffer().clone();
     let text: String = (0..24u16)
         .flat_map(|y| {
-            (0..80u16)
+            (0..200u16)
                 .map(|x| buf[(x, y)].symbol().to_owned())
                 .collect::<Vec<_>>()
         })
@@ -18148,8 +18153,10 @@ fn m123_substitute_quoted_variants() {
     let state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
     let out = crate::app::exec::substitute_vars("%\"f %f %\"d", &state).unwrap();
     assert!(out.contains("\"a.txt\""), "引号变体应强制加引号: {out}");
+    // 变量展开统一使用 / 分隔；Windows 的 display() 为反斜杠，先规范化再比较。
+    let expected_dir = tmp.path().display().to_string().replace('\\', "/");
     assert!(
-        out.contains(&format!("\"{}\"", tmp.path().display())),
+        out.contains(&format!("\"{expected_dir}\"")),
         "目录引号变体: {out}"
     );
     assert!(out.contains(" a.txt"), "裸变量保持原语义: {out}");

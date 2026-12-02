@@ -2257,3 +2257,9 @@ rvifm record  → 静默记录访问
 - **取舍**：已有查询时 `n`/`N` 保留为跳转键、不进入输入缓冲，因此查询中后续出现的 n/N 无法键入；与 SEARCH-CONTRACT S3' 既有实现一致（见本节上一条 WHY）。无查询时 n/N 仍按普通字符输入，新查询可以 n 开头。
 - **性能**：输入期每次字符/退格重算一次行匹配，行来源为 `preview_focus_lines`（非 Markdown 会读文件）；与 REVIEW 建议的轻量方案一致，未引入防抖。
 - **验证**：新增 `v52_v53_viewer_search_input_live_filter_and_jump`；804 单测 + 14 集成，fmt/clippy -D warnings/build 全绿。
+
+### 2026-12-02 — Windows CI 三例失败修复（CI-WIN-1）
+
+- **根因**：均为平台差异导致的测试断言，不是产品缺陷——① `m21f1` 在 Windows 的 `perm` 已是 `rw`/`ro` 摘要，与 `rwx_string` 相同，“裸权限不出现”的负向断言必然失败；② `m123` 期望串用 `Path::display()`（Windows 反斜杠），而变量展开统一 `/`；③ `m1051` 80 列画布下 Windows 长临时路径把 `frec-only.txt` 截断成 `AppDa….txt`。
+- **处置**：`m21f1` 负向断言仅在 `cfg!(unix)` 下执行；`m123` 期望目录先 `.replace('\\', "/")`；`m1051` 画布放宽到 200 列。均为测试夹具修正，不改产品行为。
+- **验证**：本地 804 单测 + 14 集成；Windows 侧以推送后的 CI run 为准。
