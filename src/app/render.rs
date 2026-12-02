@@ -324,8 +324,15 @@ pub(crate) fn pane_path_line(
         .as_deref()
         .map(|b| unicode_width::UnicodeWidthStr::width(format!(" ({b})").as_str()) as u16)
         .unwrap_or(0);
-    let path = format!("{prefix}{}", location.display_path().replace('\\', "/"));
-    let base = path_line_text_fit(path, filter, width.saturating_sub(branch_w));
+    let path_text = location.display_path().replace('\\', "/");
+    // 侧别前缀（[左]/[右]）必须保留：只对路径本体做尾部裁剪，再拼回前缀。
+    let prefix_w = unicode_width::UnicodeWidthStr::width(prefix) as u16;
+    let fitted = path_line_text_fit(
+        path_text,
+        filter,
+        width.saturating_sub(branch_w).saturating_sub(prefix_w),
+    );
+    let base = format!("{prefix}{fitted}");
     let mut spans: Vec<Span<'static>> = vec![Span::from(base)];
     if let Some(b) = branch {
         spans.push(Span::styled(

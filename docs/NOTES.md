@@ -2268,4 +2268,5 @@ rvifm record  → 静默记录访问
 
 - **根因（产品缺陷，非测试夹具）**：`pane_path_line` 的路径文本经 `path_line_text_fit` 处理，但该函数在无 filter 时直接返回完整路径；长路径（macOS `/var/folders/...` 临时目录）把后续 ` (main)` Span 推到标题区宽度之外，被 Block 边框标题裁掉。Linux `/tmp` 路径短，测试未暴露。
 - **处置**：`path_line_text_fit` 始终按 `width - suffix` 裁剪并按需加 `…`；左栏 Block 标题传 `width - 2`，右栏有边框时同样预留 2 列，无边框 Paragraph 不受影响。
-- **验证**：新增 `m256_long_path_keeps_branch_in_bordered_title`（修复前稳定失败、修复后通过）；805 单测 + 14 集成、fmt/clippy -D warnings/build 全绿。
+- **二次回归**：首轮修复后 `m991` 又暴露窄屏长路径把 `[右]` 前缀裁掉——裁剪保留的是尾部，前缀在头部。改为只对路径本体裁剪（预算扣除 `prefix` 与分支宽度），再把前缀拼回。
+- **验证**：新增 `m256_long_path_keeps_branch_in_bordered_title`、`m991_narrow_long_path_keeps_side_prefix`（修复前稳定失败、修复后通过）；806 单测 + 14 集成、fmt/clippy -D warnings/build 全绿。

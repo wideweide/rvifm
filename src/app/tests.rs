@@ -16575,6 +16575,41 @@ fn m991_narrow_screen_shows_focused_right_pane() {
 }
 
 #[test]
+fn m991_narrow_long_path_keeps_side_prefix() {
+    // 长路径触发尾部裁剪时，窄屏侧别前缀 [右] 不得被裁掉。
+    let left = TempDir::new().unwrap();
+    let right = TempDir::new().unwrap();
+    let mut dir = right.path().to_path_buf();
+    for i in 0..3 {
+        dir = dir.join(format!("long_narrow_segment_{i}"));
+    }
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("right.txt"), "R").unwrap();
+    let mut state = AppState::new(Tab::from_physical(left.path(), Config::default()).unwrap());
+    state.active_tab_mut().right =
+        crate::tab::Pane::from_physical(&dir, Config::default()).unwrap();
+    state.active_tab_mut().focus = crate::tab::Focus::Right;
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(60, 20)).unwrap();
+    terminal
+        .draw(|f| render(f, &state, &InputMode::Normal, None))
+        .unwrap();
+    let buf = terminal.backend().buffer().clone();
+    let text: String = (0..20u16)
+        .map(|y| {
+            (0..60u16)
+                .map(|x| buf[(x, y)].symbol().to_owned())
+                .collect::<String>()
+        })
+        .collect();
+    let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+    assert!(
+        compact.contains("[右]"),
+        "长路径下侧别前缀应保留: {compact}"
+    );
+    assert!(compact.contains("right.txt"), "{compact}");
+}
+
+#[test]
 fn m992_narrow_detail_mode_shows_second_line() {
     let tmp = TempDir::new().unwrap();
     fs::write(tmp.path().join("big.txt"), vec![b'x'; 4096]).unwrap();

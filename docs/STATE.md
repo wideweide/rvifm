@@ -29,7 +29,7 @@
 
 ## 批次关闭记录
 
-- CI-MAC（2026-12-02，长路径分支标题被裁修复；1/1 完成，未发版）：根因是 `path_line_text_fit` 在无过滤时直接返回完整路径，长路径挤占后续分支 Span 后被边框标题裁掉；改为始终按可用宽度裁剪，左栏 Block 标题与右栏（有边框时）均预留 2 列边框。新增 `m256_long_path_keeps_branch_in_bordered_title`；805 单测 + 14 集成全绿；fmt/clippy -D warnings/build 通过；**不触发版本 bump/tag/GitHub Release**。
+- CI-MAC（2026-12-02，长路径标题裁剪修复；1/1 完成，未发版）：根因是 `path_line_text_fit` 在无过滤时直接返回完整路径，长路径挤占后续分支 Span 后被边框标题裁掉；改为始终按可用宽度裁剪，左栏 Block 标题与右栏（有边框时）均预留 2 列边框，且裁剪只作用于路径本体、保留窄屏 `[左]`/`[右]` 前缀。新增 `m256_long_path_keeps_branch_in_bordered_title`、`m991_narrow_long_path_keeps_side_prefix`；806 单测 + 14 集成全绿；fmt/clippy -D warnings/build 通过；**不触发版本 bump/tag/GitHub Release**。
 - CI-WIN（2026-12-02，Windows 平台测试断言修复；1/1 完成，未发版）：`m21f1` 裸权限断言仅在 Unix 八进制形态校验（Windows perm 本身为 `rw`/`ro`）；`m123` 目录引号变体比较先把 `display()` 反斜杠规范化为 `/`；`m1051` TestBackend 画布 80→200，避免 Windows 长临时路径把 frecency 条目名截断。本地 804 单测 + 14 集成全绿；fmt/clippy -D warnings/build 通过；**不触发版本 bump/tag/GitHub Release**。
 - V5（2026-12-02，查看区搜索输入态实时过滤与 n/N 跳转；2/2 完成，未发版）：新增 `viewer_search_input_key`（mod.rs）统一输入态处理——字符/退格即时同步 `viewer.query` 并调用 `viewer_search_commit_lines` 定位首个匹配（Markdown 用渲染样式行，索引与 S2 同源）；已有查询时 `n/N` 跳上/下一匹配且不进入输入缓冲，无查询时仍可正常键入；VIEW/ACCEPTANCE/TASKS/NOTES/REVIEW 同步。新增 1 个回归测试；804 单测 + 14 集成通过；fmt/clippy -D warnings/build 全绿；**不触发版本 bump/tag/GitHub Release**。
 - SEARCH-VIEWER-GREP（2026-12-02，搜索查看区按键与 grep 命中行落地；2/2 完成，未发版）：`LiveFindState` 增加 `preview/preview_lines/viewer_search`，`live_find_key` 在查看区复用 `preview_nav`（滚动/数字前缀/n/N/yy/选区/z M/zz），`/` 查看区搜索输入态字符实时过滤高亮 + n/N 跳匹配；`:grep` 选中滚到命中行并以 pattern 高亮；LiveFind 状态栏 N/M 改为结果索引/滚动行。新增 2 个回归测试；803 单测 + 14 集成通过；fmt/clippy -D warnings/build/harness 十五条全绿；**不触发版本 bump/tag/GitHub Release**。V5-2/V5-3 仍 deferred。
