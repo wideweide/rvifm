@@ -2250,3 +2250,10 @@ rvifm record  → 静默记录访问
 - **实现**：查看区复用既有 `preview_nav`，不新写一套键位；`LiveFindState` 持有 `ViewerState`（滚动/查询/选区/缩放）与 `preview_lines` 缓存，S2 列表导航/进入查看区时 `sync_preview_to_selection` 对齐当前条目，grep 命中行据此初始化 `scroll/match_line/query`。
 - **WHY（`/` 搜索输入态 n/N 即跳转）**：与 VIEW-CONTRACT §3.4 / V5-3 的语义一致；代价是搜索输入态无法输入 n/N 字符，属契约既有取舍，记于契约落地状态。
 - **N/M**：LiveFind 覆盖层状态栏右段改为 S1/S2 结果索引、S2' 滚动行/总行，符合 SEARCH-CONTRACT §5。
+
+### 2026-12-02 — V5-2/V5-3 查看区搜索输入态落地（用户拍板）
+
+- **决策**：按用户拍板实现 VIEW-CONTRACT §3.4 的实时过滤与 n/N 跳转；抽出 `viewer_search_input_key`（`src/app/mod.rs`）统一输入态处理，字符/退格后同步 `viewer.query` 并调用 `viewer_search_commit_lines` 定位首个匹配（Markdown 用渲染样式行，索引与 S2 同源）。
+- **取舍**：已有查询时 `n`/`N` 保留为跳转键、不进入输入缓冲，因此查询中后续出现的 n/N 无法键入；与 SEARCH-CONTRACT S3' 既有实现一致（见本节上一条 WHY）。无查询时 n/N 仍按普通字符输入，新查询可以 n 开头。
+- **性能**：输入期每次字符/退格重算一次行匹配，行来源为 `preview_focus_lines`（非 Markdown 会读文件）；与 REVIEW 建议的轻量方案一致，未引入防抖。
+- **验证**：新增 `v52_v53_viewer_search_input_live_filter_and_jump`；804 单测 + 14 集成，fmt/clippy -D warnings/build 全绿。

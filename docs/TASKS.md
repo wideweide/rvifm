@@ -1410,7 +1410,7 @@
 
 - [x] SEARCH-VIEWER-KEYS 搜索结果 S2'/S3' 查看区按键路由 `preview_nav`（见 SEARCH-CONTRACT §3.5；2026-12-02 落地：j/k/gg/G/数字前缀/n/N/yy/v+y/z M/zz + `/` 查看区搜索）
 - [x] GREP-HITLINE `:grep` 查看区命中行定位与高亮（见 SEARCH-CONTRACT §4；2026-12-02 落地：`sync_preview_to_selection` 滚到命中行 + pattern 高亮）
-- [deferred] V5-2/V5-3 `:view` 预览搜索输入态逐字实时过滤与 `n/N` 跳匹配（见 VIEW-CONTRACT §3.4；需用户拍板后实现）
+- [x] V5-2/V5-3 `:view` 预览搜索输入态逐字实时过滤与 `n/N` 跳匹配（见 VIEW-CONTRACT §3.4；2026-12-02 落地：`viewer_search_input_key` 统一字符/退格实时同步 + 已有查询时 `n/N` 跳转）
 
 ## CONTRACT-ALIGN — 契约落地口径统一（2026-12-02 审计整改，见 REVIEW「契约落地全面审计」）
 

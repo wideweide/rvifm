@@ -463,6 +463,52 @@ pub(crate) enum CmdInput {
     Cancel,
 }
 
+/// V5-2/V5-3：查看区搜索输入态按键（VIEW-CONTRACT §3.4）。
+///
+/// 字符/退格即时同步 viewer.query 并重算首个匹配（实时高亮）；
+/// n/N 不进入输入缓冲，直接跳上/下一个匹配。
+/// 输入态的行来源与 S2 一致（Markdown 用渲染样式行），保证匹配索引同源。
+pub(crate) fn viewer_search_input_key(
+    state: &mut AppState,
+    input: &mut String,
+    key: KeyEvent,
+) -> CmdInput {
+    // n/N 仅在已有查询时作为跳转键；无查询时仍可正常键入（如新查询以 n 开头）。
+    let nav_query = state
+        .active_tab()
+        .viewer
+        .as_ref()
+        .and_then(|v| v.query.clone());
+    if let Some(query) = nav_query
+        && key.kind == KeyEventKind::Press
+        && matches!(key.code, KeyCode::Char('n') | KeyCode::Char('N'))
+        && !key.modifiers.contains(KeyModifiers::CONTROL)
+        && !key.modifiers.contains(KeyModifiers::ALT)
+    {
+        let forward = key.code == KeyCode::Char('n');
+        if let Some(lines) = state.preview_focus_lines() {
+            state
+                .active_tab_mut()
+                .viewer_jump_match_lines(forward, &query, &lines);
+        }
+        return CmdInput::Continue;
+    }
+    let cmd = command_input(input, key);
+    // 只有会改变输入内容的按键才重算；导航/修饰键不触发磁盘读取。
+    if cmd == CmdInput::Continue
+        && key.kind == KeyEventKind::Press
+        && matches!(key.code, KeyCode::Char(_) | KeyCode::Backspace)
+    {
+        let query = input.trim().to_owned();
+        if let Some(lines) = state.preview_focus_lines() {
+            state
+                .active_tab_mut()
+                .viewer_search_commit_lines(&query, &lines);
+        }
+    }
+    cmd
+}
+
 /// M24-7：命令行 Tab 补全状态——`head` 为输入中最后一个空白分隔词之前的
 /// 部分，`candidates` 为焦点 pane 条目名的前缀匹配结果，`index` 为循环位置。
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -3634,8 +3680,9 @@ fn run_with_initial_mode(
                     }
                 }
                 InputMode::ViewerSearch { input } => {
-                    // M17 VIEW-1：查看器搜索输入——Enter 提交定位，Esc 取消。
-                    match command_input(input, key) {
+                    // M17 VIEW-1 + V5-2/V5-3：输入期即时过滤/高亮，n/N 跳匹配，
+                    // Enter 提交定位，Esc 取消。
+                    match viewer_search_input_key(&mut state, input, key) {
                         CmdInput::Continue => {}
                         CmdInput::Cancel => {
                             // M121：Esc 退出搜索，清除查询以恢复滚动位置显示。

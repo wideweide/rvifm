@@ -1726,8 +1726,8 @@
 - [x] CONTRACT-A2 审计报告覆盖契约 5 项要求，旧文案残留位置全部列出（REVIEW.md「状态栏审计」）。
 - [x] CONTRACT-A3 焦点在左/右列表显示 ◀/▶ NORMAL；查看区显示 VIEW / FRECENCY VIEW；frecency 搜索中显示 FRECENCY SEARCH；命令模式显示 COMMAND 系列。（STATUSLINE-3SEG 全模式接入后复验通过）
 - [x] CONTRACT-A4 全局无 `-- 预览--` / `-- Normal --` / `-- Visual --` 旧文案；badge 背景色走统一主题 token，Light 主题一致。（旧文案仅存测试注释；badge 走 `statusline_badge` 命名样式 → `bg.highlight`/`text.primary` token → 16 色回退，snowwhite 含所需 token）
-- [ ] V5-2 VIEW-CONTRACT §3.4：查看区搜索输入态逐字实时过滤并高亮（deferred，需用户拍板；当前仅 Enter 提交后高亮）。
-- [ ] V5-3 VIEW-CONTRACT §3.4：查看区搜索输入态 `n/N` 跳匹配（deferred，需用户拍板；当前被当作普通字符输入）。
+- [x] V5-2 VIEW-CONTRACT §3.4：查看区搜索输入态逐字实时过滤并高亮（2026-12-02 落地：字符/退格即时同步 viewer.query 并定位首个匹配）。
+- [x] V5-3 VIEW-CONTRACT §3.4：查看区搜索输入态 `n/N` 跳匹配（2026-12-02 落地：已有查询时 n/N 跳转且不进入输入缓冲）。
 
 ## 129. M124 — 列表与状态栏三处修复（见 SPEC M124 节）
 

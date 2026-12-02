@@ -193,3 +193,10 @@
 - **SEARCH-CONTRACT §5 N/M 已补齐**：LiveFind 状态栏右段改为 S1/S2 结果索引、S2' 滚动行/总行。
 - **回归测试**：`search_viewer_keys_grep_hitline_scroll`、`search_viewer_slash_search_live_filter_and_jump`；803 单测 + 14 集成通过。
 - **仍保留 deferred**：仅 V5-2/V5-3（`:view` 预览搜索输入态实时过滤与 n/N）仍需用户拍板。
+
+### 2026-12-02 — V5-2/V5-3 落地（用户拍板）
+
+- **V5-2**：`viewer_search_input_key` 在字符/退格后即时同步 `viewer.query` 并重算首个匹配，预览高亮随输入更新。
+- **V5-3**：已有查询时 `n`/`N` 跳上/下一匹配且不进入输入缓冲；无查询时仍作普通字符输入。
+- **回归**：`v52_v53_viewer_search_input_live_filter_and_jump`；804 单测 + 14 集成通过。VIEW §3.4 deferred 标注撤销，ACCEPTANCE V5-2/V5-3 勾选。
+- **已知取舍**：输入态 n/N 为保留键，查询中后续 n/N 不可键入，与 SEARCH S3' 一致。

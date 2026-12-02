@@ -19732,3 +19732,77 @@ fn search_viewer_slash_search_live_filter_and_jump() {
     );
     assert!(state.live_find.as_ref().unwrap().preview.query.is_none());
 }
+
+#[test]
+fn v52_v53_viewer_search_input_live_filter_and_jump() {
+    // V5-2/V5-3：输入态逐字实时过滤/高亮、n/N 跳匹配且不进入输入缓冲。
+    let tmp = TempDir::new().unwrap();
+    let path = tmp.path().join("doc.md");
+    fs::write(&path, "a\ntarget one\nb\ntarget two\n").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.active_tab_mut().viewer = Some(crate::tab::ViewerState {
+        scroll: 0,
+        line_count: 4,
+        total_lines: 4,
+        query: None,
+        match_line: 0,
+        hex: false,
+        page: 0,
+        path: Some(path.clone()),
+        g_pending: false,
+        z_pending: false,
+        zoom: false,
+        visual: None,
+        y_pending: false,
+    });
+    state.active_tab_mut().preview_focus = true;
+    state.active_tab_mut().view_mode = true;
+    let rendered = vec!["a", "target one", "b", "target two"]
+        .into_iter()
+        .map(ratatui::text::Line::from)
+        .collect();
+    state.md_preview.insert(path.clone(), (path, 56, rendered));
+
+    let mut input = String::new();
+    for c in "target".chars() {
+        let cmd = viewer_search_input_key(
+            &mut state,
+            &mut input,
+            KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE),
+        );
+        assert_eq!(cmd, CmdInput::Continue);
+    }
+    assert_eq!(input, "target");
+    let v = state.active_tab().viewer.as_ref().unwrap();
+    assert_eq!(v.query.as_deref(), Some("target"), "输入期即同步查询");
+    assert_eq!(v.match_line, 1, "实时定位首个匹配（行 1）");
+    assert_eq!(v.scroll, 0);
+
+    // n/N 跳匹配，且不改变输入内容。
+    let cmd = viewer_search_input_key(
+        &mut state,
+        &mut input,
+        KeyEvent::new(KeyCode::Char('n'), KeyModifiers::NONE),
+    );
+    assert_eq!(cmd, CmdInput::Continue);
+    assert_eq!(input, "target");
+    assert_eq!(state.active_tab().viewer.as_ref().unwrap().match_line, 3);
+    let _ = viewer_search_input_key(
+        &mut state,
+        &mut input,
+        KeyEvent::new(KeyCode::Char('N'), KeyModifiers::NONE),
+    );
+    assert_eq!(input, "target");
+    assert_eq!(state.active_tab().viewer.as_ref().unwrap().match_line, 1);
+
+    // 退格后即时更新查询；清空则取消高亮。
+    for _ in 0.."target".len() {
+        let _ = viewer_search_input_key(
+            &mut state,
+            &mut input,
+            KeyEvent::new(KeyCode::Backspace, KeyModifiers::NONE),
+        );
+    }
+    assert!(input.is_empty());
+    assert!(state.active_tab().viewer.as_ref().unwrap().query.is_none());
+}
