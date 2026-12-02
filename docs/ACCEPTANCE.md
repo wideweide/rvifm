@@ -1781,3 +1781,41 @@
 - [x] FO-2 `.xlsx/.pptx/.odt/.ods/.odp/.doc/.xls/.ppt` 行为与 FO-1 一致。
 - [x] FO-3 `.zip/.tar.gz/.7z` 仍可进入只读 VFS 浏览。
 - [x] FO-4 GUIDE 列出“进入 VFS 的归档格式”与“走系统 opener 的文档格式”，与实现一致。
+
+## 134. CMD-EXT — 命令模式扩展（见 SPEC CMD-EXT 节；矩阵见 COMMAND-CONTRACT.md §2/§3）
+
+### CMD-EXT-1 输入法自动切换（可选）
+
+- [x] CE1-1 `[ui] command_mode_force_ascii = false` 默认；`true` 可被 TOML 解析，配置模板含该项。（`cmdext1_config_default_false_and_parse_true`）
+- [x] CE1-2 配置为 `true` 且 IME 后端可用时，进入 `:` 命令模式切英文、退出（S0）恢复进入前状态；注入 runner 断言命令序列，不触碰宿主输入法。（`cmdext1_command_mode_forces_ascii_is_opt_in_and_preserves_saved_state` + `cmdext1_command_force_english_keeps_saved_state_for_restore`）
+- [x] CE1-3 后端不可用（命令缺失/失败/非 Linux）时静默降级：无 panic、无状态栏错误、命令模式功能正常。（ImeManager 所有命令 Result 忽略；非 Linux Worker 无 tx）
+- [x] CE1-4 `false` 时完全保持 FIX-9 既有模式边界行为；零新增 Cargo 依赖。（`ime_command_forces_ascii(...,false)=false`；Cargo.toml 未改）
+- [x] CE1-5 NOTES 记录终端 TUI 无法保证输入法切换可靠性、依赖桌面环境（人工项可 deferred）。（NOTES 2026-12-02 CMD-EXT 蒸馏决策）
+
+### CMD-EXT-2 回车补空格 + S4 状态定义
+
+- [ ] CE2-1 `:archive` 回车填充后输入行变为 `:archive `（尾部一个空格、光标在其后）。
+- [ ] CE2-2 模糊前缀（未确定具体命令，如 `:arc` 且有二义候选）回车不补空格。
+- [ ] CE2-3 有参数 Schema/帮助信息的命令回车后进入 S4；无参数的命令维持原填充/执行行为。
+- [ ] CE2-4 COMMAND-CONTRACT §2 含 S4 定义、§3 含 Enter 规则；STATUSLINE §3 含 `COMMAND ARGS` 映射，TestBackend 断言 badge。
+- [ ] CE2-5 S1/S2/S3 既有判定与快捷键语义不回归（contract4 系列测试通过）。
+
+### CMD-EXT-3 内部命令参数 Schema
+
+- [ ] CE3-1 `:archive` 进入 S4 显示说明 + `left`/`right` 等候选；选中 `Enter` 后输入行 `:archive left `。
+- [ ] CE3-2 `:sync` 进入 S4 显示 `l2r`/`r2l` 等候选。
+- [ ] CE3-3 `:extract`/`:find`/`:grep`/`:chmod`/`:du`/`:dup` 均有静态 Schema 且在 S4 可见。
+- [ ] CE3-4 S4 `j/k`/`↑↓` 导航、`Enter` 填充参数、`Esc` 回 S2、`Ctrl-C` 退出命令模式。
+- [ ] CE3-5 Schema 维护方式记入 NOTES 或 GUIDE。
+
+### CMD-EXT-4 外部命令 `--help` 轻量解析
+
+- [ ] CE4-1 `:!git` 回车后 S4 尝试显示 `git --help` 提取的参数候选（注入 runner 断言调用与候选渲染）。
+- [ ] CE4-2 解析失败/无输出/无 `--help` 的二进制：S4 显示“无参数信息”或回退普通输入，不报错。
+- [ ] CE4-3 同一命令第二次进入 S4 不重复执行 `--help`（缓存命中断言）。
+- [ ] CE4-4 不集成 carapace-rs；NOTES 记录准确率局限。
+
+### CMD-EXT-5 文档同步与门禁
+
+- [ ] CE5-1 COMMAND-CONTRACT §2/§3/§5/§7/§9、STATUSLINE §3、GUIDE 命令模式段、NOTES 一致无矛盾。
+- [ ] CE5-2 `cargo fmt` / `clippy -D warnings` / `build` / `test` / `--version` / `harness_check` 全绿；未触发版本 bump/tag/Release。

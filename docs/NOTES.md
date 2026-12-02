@@ -1883,6 +1883,14 @@ rvifm record  → 静默记录访问
 - M103 自审修复两处边角：worker `spawn` 失败时复位 `in_flight`/`Pending`（否则队列永久卡住）；暂停/取消的队首先轮转到队尾（否则阻塞后续条目）。
 - M103 非 SFTP 后端（测试 mock 等）仍走同步路径；暂停/取消只丢弃 worker 结果保持 UI 一致，不中断已在途 IO。
 
+### 2026-12-02 — CMD-EXT 蒸馏决策（命令模式扩展）
+
+- **来源与排查**：用户指令要求落实 `ed59c326..HEAD` 范围任务；实测该范围仅 4 个提交（LIST-CURSOR-1 之后的 CURSOR-PREVIEW-OPEN 批次），CMD-EXT 从未进入 harness 文档与代码，故按 §8.3 先蒸馏登记再执行（此前 agent 未登记 = 根因）。
+- **WHY 输入法复用**：FIX-9 已实现 `src/ime.rs` 命令后端（Fcitx/Fcitx5/IBus，`[ime] enabled` + 注入 runner 测试，零新增依赖），M47-6/M48-9/M51-1/M78-2 持续加固。本批 `[ui] command_mode_force_ascii` 只做“命令模式单独触发切英文/退出恢复”的门控，沿用同一 worker/后端，不引入 `im-switch` crate；终端 TUI 无法保证输入法切换可靠性，依赖 fcitx5/ibus/Win32 IME 桌面会话，真实桌面往返验证 deferred。
+- **WHY S4 分层**：S1/S2/S3 既有判定/快捷键语义不改，S4 作为命令选中后“参数/帮助”扩展态，`CmdComp` 增子态而非新 overlay；回车补空格只针对确定命令名（内部命令或已匹配外部命令），模糊前缀不补，避免把过滤词当成命令。
+- **参数补全分层策略**：内部命令用 Rust 静态表（参数名/候选/说明，维护时同步改 `src/app/exec.rs` 的 schema 表 + help.txt + GUIDE）；外部命令 `--help`/`-h` 轻量启发式（正则取 `-` 开头行、缓存按命令名、失败显示“无参数信息”），不集成 carapace-rs、不追求全量覆盖，准确率取决于外部工具输出格式。
+- **边界**：不新增依赖；不修改命令执行链与 `%` 变量展开；不触发版本 bump/tag/Release。
+
 ### 2026-11-28 — v1.6.0 发布后 CI 自审（M101-7）
 
 - tag run 46140235498 的 fuzz job 两次超过 `timeout-minutes: 25`（安装 nightly/cargo-fuzz + 5 靶构建 + 480s fuzz 在慢 runner 上超预算），导致 tag 整条 run 取消。Workflow 放宽到 45m。

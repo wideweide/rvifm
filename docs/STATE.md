@@ -3,8 +3,8 @@
 > 本文件是中断恢复的锚点：只回答“现在跑到哪、下一步是什么”。需求定义见 [SPEC.md](SPEC.md)，任务清单见 [TASKS.md](TASKS.md)，决策理由见 [NOTES.md](NOTES.md)，评估结论见 [REVIEW.md](REVIEW.md)。详细历史以 git log 为准，本文件不重复流水账。
 
 - **更新时间**：2026-12-02
-- **当前阶段**：**M0–M126（已完成；FIX/REL-4 + FIX-7/8/9 + REL-7 全部实现关闭）；v1.6.0 GitHub Release + crates.io 1.6.0 已发布**（2026-11-28；人工项 deferred）。CURSOR-PREVIEW-OPEN 批次（2026-12-02 蒸馏）**5/5 完成，未发版**。
-- **当前任务**：无（TASKS.md 无未勾选任务；等待下一批指令或人工验证项）。
+- **当前阶段**：**M0–M126（已完成；FIX/REL-4 + FIX-7/8/9 + REL-7 全部实现关闭）；v1.6.0 GitHub Release + crates.io 1.6.0 已发布**（2026-11-28；人工项 deferred）。CURSOR-PREVIEW-OPEN 批次（2026-12-02 蒸馏）**5/5 完成，未发版**。CMD-EXT 批次（2026-12-02 蒸馏）**登记完成，执行中，未发版**。
+- **当前任务**：CMD-EXT-2（TASKS.md 第一个未勾任务；回车补空格 + S4 状态定义）。
 - **阶段状态**：M0–M38-3 + AUDIT + MISC 全部完成（checkpoint 2bff891；单测数见各批次关闭记录，当前值以 `src/` 内 `#[test]` 计数为准）；M11-6 清单第 1 项 foot 已过；**0.9.0/0.10.0 经用户决策跳过不再发布**（版本序列 0.8.0 → 0.11.0 → 0.11.1）
 - **基线**：不固化 commit hash，以执行时的 `HEAD` 为准；提交文档后 HEAD 变化属正常，无需回改本文档
 
@@ -22,12 +22,13 @@
 
 ## 下一步
 
-1. 无未勾选任务；等待下一批指令。
+1. CMD-EXT-2 → 3 → 4 → 5 按序执行；每任务门禁后勾选 TASKS 并更新本文件。
 2. CONTRACT-5 V5-2/V5-3、M11-6 真实终端大图、TUTOR-BADGE-M1 等人工项仍 deferred。
 
 
 ## 批次关闭记录
 
+- CMD-EXT-1（2026-12-02，命令模式输入法自动切换；1/5 子任务完成，未发版）：`[ui] command_mode_force_ascii`（默认 false）复用 FIX-9 IME worker——force=true 时 Command 不计入 editable，`force_english` 幂等切英文且不覆盖 saved，quit 时 worker shutdown 恢复；配置模板 + 3 项回归测试。784 单测 + 14 集成通过；fmt/clippy -D warnings/build/`--version`/harness 全绿；**不触发版本 bump/tag/GitHub Release**。
 - CURSOR-PREVIEW-OPEN（2026-12-02，光标定位/预览加载/Office 打开修复；5/5 完成，未发版）：LIST-CURSOR-1 统一 `post_delete_cursor`/`post_paste_cursor`，覆盖目录/frecency/cmdcomp 并写入 VIEW/COMMAND/SEARCH §3.6；PREVIEW-LOADING 新增 `braille_spinner` 纯函数与 `<spinner> 加载中…`，`[ui] animations=false`/`NO_COLOR` 静态 `[⋯]` 降级；PREVIEW-DEBOUNCE `preview_debounce_ms`（默认 100）统一门控 viewer/image/special/frecency special，旧 generation 丢弃；FILE-OPEN 新增 `is_vfs_archive`（仅 .zip/.tar/.tar.gz/.tgz/.tar.xz/.tar.bz2/.tar.zst/.7z），Office/ODF 走系统 opener，GUIDE 同步格式边界。全批门禁全绿；**不触发版本 bump/tag/GitHub Release**。
 - TUTOR-BADGE（2026-12-02，向导进度区徽章条重做；5/5 完成，未发版）：移除右侧 ASCII 大图与几何条，新增 `render_rank_badges` 纯函数（11 境界「 名 」背景色块 + luminance 黑/白前景 + 当前 80%–100% 呼吸 + shimmer + 按宽换行 + <40 列当前±1/`…`）；进度区高度随徽章行数自适应（信息行 + 快捷键行）；向导列表对话框改全宽以容纳 66 显示列 CJK 徽章；`TutorResetConfirm`/列表/面板/状态区统一 Clear + 主题 surface/bg + 焦点边框；模块向导右侧补 Ctrl+Y/N/Q 三行提示（窄屏并入单列）。7 个新增回归测试 + 4 个旧测试适配；780 单测 + 14 集成通过；fmt、clippy -D warnings、build、`--version`、harness_check 13 条全绿；**不触发版本 bump/tag/GitHub Release**。
 - CONTRACT-3（2026-12-01，状态栏 badge；1/1 完成，未发版）：badge 构造统一（焦点图标 ◀/▶ 按 pane_covered_by_viewer 推导覆盖侧 + §3 模式名纯函数 `statusline_mode_name`）；背景走主题 `statusline_badge` 命名样式（回退 LightCyan 黑字）；补 `COMMAND`/`COMMAND NORMAL`/`COMMAND VISUAL`；移除 `-- 预览--`/`-- Normal --`/`-- Visual --`；命令补全框 Normal 填充与 badge 同源；VIEW-CONTRACT §3.1 同步；新增 2 个回归测试。769 单测 + 14 集成通过；fmt、clippy -D warnings、build、`--version` 全绿；**不触发版本 bump/tag/GitHub Release**。环境插曲：rustup 升级 stable（1.95→1.100.1）与 `~/.local/bin/clippy-driver`（clippy 0.1.95 旧拷贝）并存导致 clippy 元数据不兼容全量报错，已隔离旧 wrapper（.bak + 符号链接指向 rustup 代理）并 clean 重建。

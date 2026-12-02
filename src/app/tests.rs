@@ -717,6 +717,40 @@ fn m562_first_run_enters_guide_mode() {
 }
 
 #[test]
+fn cmdext1_command_mode_forces_ascii_is_opt_in_and_preserves_saved_state() {
+    // CMD-EXT-1：命令模式在 force_ascii=true 时按“英文态”处理（不算 editable），
+    // 进入时幂等 force_english 不覆盖 saved；false 时完全保持 FIX-9 语义。
+    let command = InputMode::Command {
+        input: String::new(),
+        hist_pos: None,
+        draft: String::new(),
+        comp: None,
+        ranked: Vec::new(),
+        cmd_mark_pending: false,
+    };
+    assert!(!ime_command_forces_ascii(&command, false));
+    assert!(ime_command_forces_ascii(&command, true));
+    assert!(ime_editable_mode(&command), "默认仍为文本输入态");
+    assert!(!ime_editable_mode_for(&command, true), "开启后视为英文态");
+    assert!(ime_editable_mode_for(
+        &InputMode::Search {
+            input: String::new(),
+            origin: 0,
+        },
+        true
+    ));
+}
+
+#[test]
+fn cmdext1_config_default_false_and_parse_true() {
+    assert!(!Config::default().ui.command_mode_force_ascii);
+    let parsed: Config = toml::from_str("[ui]\ncommand_mode_force_ascii = true\n").unwrap();
+    assert!(parsed.ui.command_mode_force_ascii);
+    let legacy: Config = toml::from_str("[ui]\nicons = true\n").unwrap();
+    assert!(!legacy.ui.command_mode_force_ascii, "旧配置默认 false");
+}
+
+#[test]
 fn fix9_text_entry_modes_control_ime_transitions() {
     assert!(!ime_editable_mode(&InputMode::Normal));
     assert!(ime_editable_mode(&InputMode::Search {

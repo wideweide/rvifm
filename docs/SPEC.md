@@ -2877,3 +2877,29 @@ append_rules = [
 - 不引入新依赖；不改变 tutor 判定逻辑、持久化格式、快捷键语义。
 - 不扩展归档 VFS 支持 Office 写入；不改变 zip/tar/7z 等显式归档的只读 VFS 行为。
 - 不新增通用动画框架；spinner 仅用于预览加载提示。
+
+## CMD-EXT — 命令模式扩展：输入法/回车补空格/帮助参数面板（2026-12-02 蒸馏）
+
+> 来源：用户 2026-12-02 指令（前序 agent 从 `ed59c326` 起未落实）。按 AGENTS §8 蒸馏；行为矩阵只写入 `docs/COMMAND-CONTRACT.md`，模式名只写入 `docs/STATUSLINE-CONTRACT.md` §3。顺序：CMD-EXT-1 → 2 → 3 → 4 → 5。
+
+**MUST**
+
+1. **CMD-EXT-1 输入法自动切换（可选）**：新增 `[ui] command_mode_force_ascii = true|false`（默认 `false`）。为 `true` 时进入命令模式（S1）尝试切英文、退出（S0）恢复进入前状态；工具不可用/无输入法框架时静默降级，不阻塞命令模式、不在状态栏报错。**复用现有 `src/ime.rs` 命令后端**（Fcitx/Fcitx5/IBus，零新增 Cargo 依赖），不引入 `im-switch` crate、不硬依赖。此功能依赖用户桌面环境（fcitx5/ibus/Win32 IME），终端 TUI 无法保证可靠性，理由记 NOTES。
+2. **CMD-EXT-2 回车补空格 + S4 状态定义**：COMMAND-CONTRACT §2 新增 S4 参数补全状态；§3 矩阵更新：S1/S2 中 `Enter` 填充**具体命令名**（内部命令或已匹配的外部命令）到输入行时自动追加**一个**空格，光标在其后；模糊前缀（未确定具体命令）不追加。S2 选中命令后若该命令有参数 Schema 或参数信息 → `Enter` 进入 S4；否则维持原行为（填充/执行）。STATUSLINE §3 增 `COMMAND ARGS` 映射。
+3. **CMD-EXT-3 内部命令参数 Schema**：为至少 `:archive` / `:sync` / `:extract` / `:find` / `:grep` / `:chmod` / `:du` / `:dup` 定义静态参数 Schema（Rust 表）：参数名、候选值、说明。S4 上方显示命令说明、下方显示参数候选；`j/k`/`↑↓` 导航、`Enter` 填充参数到输入行（保持尾部一个空格）、`Esc` 返回 S2、`Ctrl-C` 退出命令模式。Schema 维护方式记 NOTES/GUIDE。
+4. **CMD-EXT-4 外部命令 `--help` 轻量解析**：外部命令首次进入 S4 时尝试 `<cmd> --help`（或 `-h`），启发式提取以 `-` 开头的参数行作候选；失败/无输出时 S4 仅显示说明或“无参数信息”，不报错。按命令名缓存结果，避免重复执行。**不集成 carapace-rs**，不追求全量覆盖；局限记 NOTES。
+5. **CMD-EXT-5 文档同步**：COMMAND-CONTRACT §2/§3/§5/§7/§9、STATUSLINE §3、GUIDE、NOTES 一致无矛盾；ACCEPTANCE 补 CMD-EXT 节。
+
+**SIMPLIFIED**
+
+- 输入法切换复用 FIX-9 既有 IME worker 与 `[ime]` 后端；`[ui] command_mode_force_ascii` 仅决定命令模式是否单独触发“进入切英文/退出恢复”，不替换既有 Normal/文本输入边界策略。
+- 外部 `--help` 解析尽力而为：仅取 `--help`/`-h` 首行输出、启发式匹配 `^\s*-{1,2}[A-Za-z]`，超时不等待；不解析 man、不执行 shell、不引入正则 crate。
+- S4 复用命令补全浮层几何与 `CmdComp` 骨架，不新建独立 overlay 组件。
+
+**OUT_OF_SCOPE**
+
+- 不引入新依赖（`im-switch` 仅作可选外部工具概念，不作为 crate）；不集成 carapace-rs 作为全量补全引擎。
+- 不改变 S1/S2/S3 既有判定逻辑和快捷键语义（仅 `Enter` 行为按本批扩展）。
+- 不做参数值语义校验（S4 仅填充文本）；不修改 `%` 变量展开与命令执行链路。
+
+**门禁**：每任务 `cargo fmt` / `cargo clippy -- -D warnings` / `cargo build` / `cargo test` / `--version`；TUI 改动按 ACCEPTANCE 用 `TestBackend` 验证；`harness_check` 通过；不触发版本 bump/tag/GitHub Release。

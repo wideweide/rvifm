@@ -1367,3 +1367,13 @@
 - [x] PREVIEW-DEBOUNCE `w` 预览防抖/取消：`preview_debounce_ms` 默认 100 + 移动重置 + 旧请求丢弃（见 SPEC 3）
 - [x] FILE-OPEN Office/ODF 默认系统 opener，不进归档 VFS；归档 VFS 仅显式归档格式（见 SPEC 4）
 - [x] CONTRACT-DOC 契约与文档同步：VIEW/COMMAND/SEARCH/GUIDE/NOTES/ACCEPTANCE/AGENTS（见 SPEC 5）
+
+## CMD-EXT — 命令模式扩展：输入法/回车补空格/帮助参数面板（2026-12-02 蒸馏，见 SPEC CMD-EXT 节）
+
+> 来源：用户 2026-12-02 指令（前序 agent 未落实）。顺序：CMD-EXT-1 → 2 → 3 → 4 → 5；不触发版本 bump/tag/Release。输入法已有方案（FIX-9 `src/ime.rs`）优先复用。
+
+- [x] CMD-EXT-1 输入法自动切换（可选）：`[ui] command_mode_force_ascii` 默认 false，复用 IME worker，进入命令模式切英文/退出恢复，不可用静默降级（见 SPEC 1）
+- [ ] CMD-EXT-2 回车补空格 + S4 状态定义：COMMAND/STATUSLINE 契约矩阵与映射（见 SPEC 2）
+- [ ] CMD-EXT-3 内部命令静态参数 Schema（archive/sync/extract/find/grep/chmod/du/dup）+ S4 渲染（见 SPEC 3）
+- [ ] CMD-EXT-4 外部命令 `--help` 轻量解析 + 按命令名缓存 + 失败降级（见 SPEC 4）
+- [ ] CMD-EXT-5 文档同步：COMMAND-CONTRACT §2/3/5/7/9、STATUSLINE §3、GUIDE、NOTES（见 SPEC 5）

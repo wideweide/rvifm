@@ -387,6 +387,23 @@ fn ime_editable_mode(mode: &InputMode) -> bool {
     )
 }
 
+/// CMD-EXT-1：命令模式在 `[ui] command_mode_force_ascii = true` 时不算
+/// “文本输入态”——沿用 FIX-9 的 Normal↔editable 边界即可实现“进入切英文、
+/// 退出不破坏保存态”：进入时幂等 `force_english`（不覆盖 saved），退出后
+/// saved 保留进入前状态，后续真正的文本输入模式照常恢复。
+pub(crate) fn ime_command_forces_ascii(mode: &InputMode, force_ascii: bool) -> bool {
+    force_ascii && matches!(mode, InputMode::Command { .. })
+}
+
+/// CMD-EXT-1：按配置修正后的 editable 判定（run 循环统一使用）。
+fn ime_editable_mode_for(mode: &InputMode, force_ascii: bool) -> bool {
+    if ime_command_forces_ascii(mode, force_ascii) {
+        false
+    } else {
+        ime_editable_mode(mode)
+    }
+}
+
 /// 命令行单键处理结果。
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum CmdInput {
@@ -948,7 +965,9 @@ fn run_with_initial_mode(
     let ime_worker = crate::ime::ImeWorker::start(state.config.ime.clone());
     startup_step!("ime_worker");
     // Worker 启动时即处理初始 Normal 状态；后续转换由事件循环边界驱动。
-    let mut ime_was_editable = ime_editable_mode(&mode);
+    let mut ime_was_editable =
+        ime_editable_mode_for(&mode, state.config.ui.command_mode_force_ascii);
+    let mut ime_was_command = matches!(mode, InputMode::Command { .. });
     // M48-9：终端不发 FocusGained 时仍周期探测切英文（1s 量级；事件循环每
     // 100ms 醒来一次，故无需额外线程）。仅在 Normal 模式生效，不覆盖已保存态。
     const IME_PERIODIC_MS: u64 = 1_000;
@@ -1635,7 +1654,9 @@ fn run_with_initial_mode(
         }
         // M47-6：切回终端窗口且不在可编辑模式时切英文；多数终端不发送此事件，
         // 故 Normal 模式 Esc 也触发（见下方 Normal 分支）。
-        if matches!(key_ev, Some(Event::FocusGained)) && !ime_editable_mode(&mode) {
+        if matches!(key_ev, Some(Event::FocusGained))
+            && !ime_editable_mode_for(&mode, state.config.ui.command_mode_force_ascii)
+        {
             ime_worker.force_english();
             next_ime_force =
                 std::time::Instant::now() + std::time::Duration::from_millis(IME_PERIODIC_MS);
@@ -1645,7 +1666,7 @@ fn run_with_initial_mode(
         if ime_periodic_due(
             std::time::Instant::now(),
             next_ime_force,
-            ime_editable_mode(&mode),
+            ime_editable_mode_for(&mode, state.config.ui.command_mode_force_ascii),
         ) {
             ime_worker.force_english();
             next_ime_force =
@@ -3729,7 +3750,18 @@ fn run_with_initial_mode(
                 handle_mouse(&mut state, &mode, &mouse, &mut msg, area);
             }
         } // if event::poll && let Event::Key
-        let ime_is_editable = ime_editable_mode(&mode);
+        let ime_is_editable =
+            ime_editable_mode_for(&mode, state.config.ui.command_mode_force_ascii);
+        // CMD-EXT-1：命令模式强制英文时，进入边界额外发一次幂等 force_english
+        // （不覆盖 saved），确保即使此前不是 Normal 态也切到英文；工具不可用
+        // 时 ImeManager 静默降级。
+        if state.config.ui.command_mode_force_ascii
+            && matches!(mode, InputMode::Command { .. })
+            && !ime_was_command
+        {
+            ime_worker.force_english();
+        }
+        ime_was_command = matches!(mode, InputMode::Command { .. });
         if ime_is_editable != ime_was_editable {
             if ime_is_editable {
                 ime_worker.enter_editable();

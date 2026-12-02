@@ -493,6 +493,33 @@ mod tests {
     }
 
     #[test]
+    fn cmdext1_command_force_english_keeps_saved_state_for_restore() {
+        // CMD-EXT-1：进入命令模式只发幂等 force_english（不覆盖 saved），
+        // 退出后 saved 仍可恢复进入前的中文状态。
+        let runner = FakeRunner::new([
+            ok("2\n"), // enter_normal：保存激活态 + 切英文
+            ok(""),    // force_english：查询
+            ok("1\n"), // force_english：已英文，不再切换
+            ok(""),    // enter_editable：恢复
+        ]);
+        let mut manager = ImeManager::new(runner, ImeConfig::default());
+        manager.enter_normal();
+        manager.force_english();
+        manager.enter_editable();
+        let calls = manager.runner.calls.borrow();
+        assert_eq!(calls[1], ("fcitx5-remote".into(), vec!["-c".into()]));
+        assert!(
+            calls
+                .iter()
+                .any(|(p, a)| p == "fcitx5-remote" && a.is_empty())
+        );
+        assert_eq!(
+            calls.last().unwrap(),
+            &("fcitx5-remote".into(), vec!["-o".into()])
+        );
+    }
+
+    #[test]
     fn m476_force_english_switches_ibus_and_throttles() {
         let runner = FakeRunner::new([Err(()), Err(()), ok("rime\n"), ok("")]);
         let mut manager = ImeManager::new(runner, ImeConfig::default());
