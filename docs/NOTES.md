@@ -2168,3 +2168,13 @@ rvifm record  → 静默记录访问
   无法独立编译的中间态，故同域一次落地（各验收项分别有回归测试）；BADGE-5 文档单独提交。
 
 - 人工项（2026-12-02）：真实终端的呼吸/扫光观感与弹窗遮挡需人工确认；headless `TestBackend` 已验证徽章行数/前景对比/透明度/边框色，自动化部分验收通过，故该项 deferred 不阻塞批次。
+
+
+### 2026-12-02 — RANK-DOC 蒸馏核对与冲突记录（待用户确认）
+
+- **蒸馏投递**：README 广告段落 → SPEC RANK-DOC-1 / ACCEPTANCE RANK-A1；GUIDE 境界章节 → SPEC RANK-DOC-2 / RANK-A2；颜色表 → SPEC RANK-DOC-3 / RANK-A3；符号 → SPEC RANK-DOC-4 / RANK-A4；视觉说明 → SPEC RANK-DOC-5 / RANK-A5。TASKS 登记 RANK-DOC-1～5（+ RANK-DOC-6 deferred）。用户要求"等待确认"，故**未改 README/GUIDE 一个字**。
+- **阈值表冲突（文档已自带"以代码为准"条款）**：草稿的 0–5/5–15/…/95–100 均分映射与 `TUTOR_RANKS` 不符；代码为 0/1/5/15/30/45/60/75/90/100/101（真仙哨兵 101 表示 100%+零错题），且首项掌握强制炼气、`core_nav` 完成强制筑基、100% 有错封顶渡劫。执行时按代码值改表，不按草稿。
+- **符号冲突**：草稿要求 `⚗`/`⚡` 在 TUI 降级为 `⊙`/`↯`；但 TUTOR-BADGE 后进度区只渲染境界名，符号仅在 `TutorRank.symbol`（`label()` dead_code + m641 断言 ▤）。Unicode 宽度实测 `⚡`=W、`⚗`=N，双宽风险主要来自 `⚡`。改符号无显示收益且要动测试，默认仅文档记录，待拍板。
+- **颜色 token 冲突**：草稿色值/token（青灰 muted+accent.secondary、紫 `accent.purple`、银白 `bright` 等）与已落地的 `rank_color_tokens` 不同；十六进制值是叙事示意，TUI 硬约束是不硬编码 RGB。`accent.purple` 非 opaline 标准 token（标准集只有 primary/secondary/tertiary/deep；gruvbox 的 `purple` 在 palette 层），若采用需回退链。默认同步文档表到代码，待拍板。
+- **绝对化广告语**："人类历史上第一个支持修仙的文件管理系统"是梗，不构成可验证事实；README 既有客观定位（参考 vifm、非 fork、非行为兼容）与版本状态行不可被广告语替代，故登记时只插入段落、不改定位句，是否软化待拍板。
+- **可选升级符号**：草稿第三节仅一句"将升级符号应用到 tutor 相关显示中"，且与第二节"可选"标注重复；按 NOISE/CUT 处理——默认 deferred，不自行决定应用。

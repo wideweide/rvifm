@@ -1751,3 +1751,12 @@
 - [x] BADGE-A3 触发「向导模块重置」确认框，背景完全遮住下层内容无文字/图标透出；退出/跳过等其它 tutor 弹窗同样不透明；弹窗边框与 tutor 主弹窗同色（主题焦点边框）。TestBackend 快照断言。
 - [x] BADGE-A4 进入任一模块向导界面，右侧「掌握进度」下方显示 `[Ctrl+Y] 掌握` / `[Ctrl+N] 未掌握` / `[Ctrl+Q] 退出` 三行，muted 前景且左对齐；与底部导航提示不重复；按 Ctrl+Y/N/Q 分别触发对应动作；窄屏可读不重叠。
 - [x] BADGE-A5 `animation=false` / NO_COLOR 时徽章条静态（无呼吸/shimmer），未达成仍灰，信息行与快捷键行不变；GUIDE/NOTES 更新一致；零新 crate，fmt/clippy/build/test/`--version`/harness_check 全绿，不触发版本 bump。
+
+
+## 132. RANK-DOC — 修仙境界文档汇总（见 SPEC RANK-DOC 节；待确认）
+
+- [ ] RANK-A1 README 定位 quote 后、状态行前有修仙广告段落；客观定位与版本状态行未改；harness_check R7/R11 绿。
+- [ ] RANK-A2 GUIDE 修仙境界章节 11 境界表与代码一致：入门≥0 / 炼气≥1 / 筑基≥5+core_nav / 金丹≥15 / 元婴≥30 / 化神≥45 / 炼虚≥60 / 合体≥75 / 大乘≥90 / 渡劫=100+错题 / 真仙=100+零错题；四小阶段说明准确。
+- [ ] RANK-A3 颜色递进表与 TUTOR-BADGE token 映射一致，TUI 无硬编码 RGB；若改代码则对比色回归通过。
+- [ ] RANK-A4 符号列与双宽降级按确认方案落地；未确认时仅文档记录且注明符号不在徽章条渲染；m641 如改符号则同步通过。
+- [ ] RANK-A5 Tutor 视觉说明与现有 TUTOR-BADGE 节交叉引用不重复；harness_check 13 条全绿；不触发版本 bump。

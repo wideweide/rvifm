@@ -4,7 +4,7 @@
 
 - **更新时间**：2026-12-02
 - **当前阶段**：**M0–M126（进行中；M0–M125 全部完成；FIX/REL-4 + FIX-7/8/9 + REL-7 全部实现关闭）；v1.6.0 GitHub Release + crates.io 1.6.0 已发布**（2026-11-28；人工项 deferred）。TUTOR-BADGE 批次（2026-12-02）进行中。
-- **当前任务**：无未勾任务——TUTOR-BADGE 批次 5/5 完成（2026-12-02；未发版）。CONTRACT 批次已完成（2026-12-01，CONTRACT-1 至 CONTRACT-5 全部落地；CONTRACT-5 的 V5-2/V5-3 实时过滤 deferred）。
+- **当前任务**：RANK-DOC 批次已蒸馏登记（5 项 + 1 项 deferred），**等待用户确认 4 项决策后执行**（P1 广告语 / P2 符号 / P3 颜色 token / P4 升级符号）；TUTOR-BADGE 批次 5/5 完成（2026-12-02；未发版）。CONTRACT 批次已完成（2026-12-01，CONTRACT-1 至 CONTRACT-5 全部落地；CONTRACT-5 的 V5-2/V5-3 实时过滤 deferred）。
 - **阶段状态**：M0–M38-3 + AUDIT + MISC 全部完成（checkpoint 2bff891；单测数见各批次关闭记录，当前值以 `src/` 内 `#[test]` 计数为准）；M11-6 清单第 1 项 foot 已过；**0.9.0/0.10.0 经用户决策跳过不再发布**（版本序列 0.8.0 → 0.11.0 → 0.11.1）
 - **基线**：不固化 commit hash，以执行时的 `HEAD` 为准；提交文档后 HEAD 变化属正常，无需回改本文档
 
@@ -18,11 +18,13 @@
 - FIX-9-M1：真实 Linux IBus/Fcitx/Fcitx5 桌面会话人工验收 deferred；后端行为由注入 runner 自动测试，待用户在相应桌面登录后补验。
 - FIX-9-CI：Windows/macOS 条件编译验收 deferred；本机未安装这两个平台 target，交由对应 CI runner。
 - TUTOR-BADGE-M1：真实终端徽章呼吸/扫光与弹窗遮挡视觉确认 deferred（TestBackend 自动化部分已验收：行数/对比/透明度/边框色）。
+- RANK-DOC：蒸馏完成但**未执行**——用户明确要求"总结汇报准备执行的任务，等待确认"；四项决策见 SPEC §6.2，未确认前不落笔 README/GUIDE。
 
 ## 下一步
 
-1. 无待办任务（CONTRACT-5 的 V5-2/V5-3 实时过滤、M11-6 真实终端大图等人工项仍 deferred）。
-2. 新需求按 AGENTS §8 蒸馏登记后再执行。
+1. **等待确认 RANK-DOC 四项决策**（SPEC §6.2 / NOTES 2026-12-02 条目），确认前不执行 RANK-DOC-1～5。
+2. 确认后按 TASKS 顺序执行 RANK-DOC-1 → 2 → 3 → 4 → 5，逐任务勾选/提交。
+3. 既有 deferred 项（CONTRACT-5 V5-2/V5-3、M11-6 真实终端大图、TUTOR-BADGE-M1 等）不因本批次改变。
 
 
 ## 批次关闭记录

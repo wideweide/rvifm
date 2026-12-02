@@ -1347,3 +1347,15 @@
 - [x] TUTOR-BADGE-4 模块向导右侧三行提示：`掌握进度 …` 下方左对齐显示 `[Ctrl+Y] 掌握` / `[Ctrl+N] 未掌握` / `[Ctrl+Q] 退出`，muted 前景，与进度区底部导航提示不重复（见 SPEC TUTOR-BADGE 8）
 - [x] TUTOR-BADGE-5 降级与文档：animation=false / NO_COLOR 静态条（前景仍按对比度选）+ GUIDE 视觉说明 + NOTES 四项理由 + 质量门禁（见 SPEC TUTOR-BADGE 9–10）
 - [deferred] TUTOR-BADGE-M1 真实终端下徽章呼吸/扫光与弹窗不透明视觉确认（TestBackend 已覆盖几何、颜色、遮挡；需人工）
+
+
+## RANK-DOC — 修仙境界文档汇总（2026-12-02 蒸馏，见 SPEC RANK-DOC 节；**待确认后执行**）
+
+> 来源：用户《修仙境界文档汇总》（README 广告 / GUIDE 境界章 / Tutor 视觉说明）。蒸馏已完成；三项决策待确认（SPEC RANK-DOC §6.2 / NOTES）。顺序：RANK-DOC-1 → 2 → 3 → 4 → 5；前缀无数字，不影响 harness R13。
+
+- [ ] RANK-DOC-1 README 定位 quote 后插入修仙广告段落（原文或软化版待确认，见 SPEC RANK-DOC 1）
+- [ ] RANK-DOC-2 GUIDE 新增修仙境界章节，阈值/解锁条件按 `TUTOR_RANKS`+`tutor_rank` 实际值校正（见 SPEC RANK-DOC 2）
+- [ ] RANK-DOC-3 GUIDE 颜色递进表与 TUI token 映射同步现状代码（或按确认改代码，见 SPEC RANK-DOC 3）
+- [ ] RANK-DOC-4 符号列与双宽降级方案落地（默认仅文档记录，见 SPEC RANK-DOC 4）
+- [ ] RANK-DOC-5 Tutor 视觉说明交叉引用 TUTOR-BADGE 节 + 文档门禁（见 SPEC RANK-DOC 5–6）
+- [deferred] RANK-DOC-6 可选升级符号应用到 tutor 显示（用户未确认，默认不做）
