@@ -1396,3 +1396,10 @@
 - [x] SL3SEG-1 抽出共享三段式状态栏构造 + badge 样式改走主题 token（见 SPEC 1；2026-12-02：800 单测 + 14 集成全绿，未发版）
 - [x] SL3SEG-2 所有可达模式与覆盖层接入共享构造，STATUSLINE §3 映射表补齐新模式行（见 SPEC 2；2026-12-02）
 - [x] SL3SEG-3 回归测试（含覆盖层最终帧）+ 文档同步与门禁（见 SPEC 3；2026-12-02）
+
+## OVERLAY-OPAQUE — 七个全屏覆盖层背景透出修复（2026-12-02，见 SPEC OVERLAY-OPAQUE 节）
+
+> 来源：用户 2026-12-02 “验证全屏弹窗覆盖层”审计——FileInfo/TrashMenu/DupView/DuView/Queue/JobDetail/Jobs 未清空区域，底层目录列表从弹窗内部透出。
+
+- [x] OVERLAY-OPAQUE-1 七个全屏覆盖层加 Clear + 主题 surface/bg 铺满，消除透出（见 SPEC 1；2026-12-02：801 单测 + 14 集成全绿，未发版）
+- [x] OVERLAY-OPAQUE-2 多文件目录 TestBackend 回归测试 + 文档同步与门禁（见 SPEC 2；2026-12-02）

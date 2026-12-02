@@ -2964,3 +2964,21 @@ append_rules = [
 - 不修改 STATUSLINE-CONTRACT §3 已有映射行的模式名；仅追加新行。
 
 **门禁**：`cargo fmt` / `cargo clippy -- -D warnings` / `cargo build` / `cargo test` / `--version` / `harness_check`；不触发版本 bump/tag/GitHub Release。
+
+## OVERLAY-OPAQUE — 七个全屏覆盖层背景透出修复（2026-12-02 蒸馏）
+
+**来源**：用户 2026-12-02 “验证全屏弹窗覆盖层”审计。21 个覆盖层均渲染无 panic，但 FileInfo/TrashMenu/DupView/DuView/Queue/JobDetail/Jobs 七个全屏带边框覆盖层未 Clear 也未铺主题背景，底层目录列表从弹窗内部透出（与 TUTOR-BADGE-3 / M46-7 同类问题）。
+
+**MUST**
+
+1. **OVERLAY-OPAQUE-1** 上述七个覆盖层在绘制前对 `frame.area()` 执行 `Clear`，并用主题 surface/bg 样式铺满整块区域（复用 `tutor_surface_style()`：surface → bg.base → bg.panel → Black/White 回退）；不得硬编码具体 RGB。边框仍用主题焦点色，标题提示文案不变。
+2. **OVERLAY-OPAQUE-2** 新增 `TestBackend` 回归测试：在含 20 个文件的目录渲染七个模式，断言弹窗内部行不出现底层文件名、边框与提示标题仍存在；`cargo fmt` / `clippy -D warnings` / `build` / `test` / `--version` / `harness_check` 全绿；不触发版本 bump/tag/GitHub Release。
+
+**SIMPLIFIED**
+
+- 居中弹窗（Confirm 系列、TutorResetConfirm、TutorList/Search、ArchiveDialog、JumpSelect）已对自身矩形 Clear，外围露出底层属预期，不改。
+- HelpView/HelpSearch、SortDialog/HistoryMenu/ContextMenu 已不透明，不改。
+
+**OUT_OF_SCOPE**
+
+- 不改变七个覆盖层的按键语义、标题文案与数据加载逻辑；不调整三段式状态栏。

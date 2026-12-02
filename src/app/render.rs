@@ -3038,10 +3038,17 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
     }
     if let InputMode::FileInfo { path, text } = mode {
         // M13-5：文件详情对话框覆盖层（任意键关闭）。
+        // OVERLAY-OPAQUE：先 Clear 再铺主题 surface/bg，杜绝底层列表透出。
         let _ = path;
+        let surface = tutor_surface_style();
+        frame.render_widget(ratatui::widgets::Clear, frame.area());
         frame.render_widget(
-            Paragraph::new(text.clone())
-                .block(ratatui::widgets::Block::bordered().title("文件详情（任意键关闭）")),
+            Paragraph::new(text.clone()).style(surface).block(
+                ratatui::widgets::Block::bordered()
+                    .style(surface)
+                    .border_style(pane_border_style(true))
+                    .title("文件详情（任意键关闭）"),
+            ),
             frame.area(),
         );
         return;
@@ -3057,9 +3064,15 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                 lines.push(Line::from(format!("{mark}{} → {}", e.staged, e.orig)));
             }
         }
+        let surface = tutor_surface_style();
+        frame.render_widget(ratatui::widgets::Clear, frame.area());
         frame.render_widget(
-            Paragraph::new(lines)
-                .block(ratatui::widgets::Block::bordered().title("暂存区（Enter=恢复 Esc=关闭）")),
+            Paragraph::new(lines).style(surface).block(
+                ratatui::widgets::Block::bordered()
+                    .style(surface)
+                    .border_style(pane_border_style(true))
+                    .title("暂存区（Enter=恢复 Esc=关闭）"),
+            ),
             frame.area(),
         );
         return;
@@ -3085,9 +3098,15 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         } else {
             vec![Line::from("扫描中…")]
         };
+        let surface = tutor_surface_style();
+        frame.render_widget(ratatui::widgets::Clear, frame.area());
         frame.render_widget(
-            Paragraph::new(lines)
-                .block(ratatui::widgets::Block::bordered().title("查重结果（j/k 选择 Esc 关闭）")),
+            Paragraph::new(lines).style(surface).block(
+                ratatui::widgets::Block::bordered()
+                    .style(surface)
+                    .border_style(pane_border_style(true))
+                    .title("查重结果（j/k 选择 Esc 关闭）"),
+            ),
             frame.area(),
         );
         return;
@@ -3122,9 +3141,14 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         } else {
             vec![Line::from("扫描中…")]
         };
+        let surface = tutor_surface_style();
+        frame.render_widget(ratatui::widgets::Clear, frame.area());
         frame.render_widget(
-            Paragraph::new(lines).block(
-                ratatui::widgets::Block::bordered().title("磁盘占用（j/k 选择 dd 删除 Esc 关闭）"),
+            Paragraph::new(lines).style(surface).block(
+                ratatui::widgets::Block::bordered()
+                    .style(surface)
+                    .border_style(pane_border_style(true))
+                    .title("磁盘占用（j/k 选择 dd 删除 Esc 关闭）"),
             ),
             frame.area(),
         );
@@ -3178,9 +3202,13 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                 ));
             }
         }
+        let surface = tutor_surface_style();
+        frame.render_widget(ratatui::widgets::Clear, frame.area());
         frame.render_widget(
-            Paragraph::new(lines).block(
+            Paragraph::new(lines).style(surface).block(
                 ratatui::widgets::Block::bordered()
+                    .style(surface)
+                    .border_style(pane_border_style(true))
                     .title("传输队列（j/k=选择 p=暂停/恢复 r=重试 x=取消 Esc=关闭）"),
             ),
             frame.area(),
@@ -3271,9 +3299,15 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         } else {
             lines.push(Line::from("（作业不存在）"));
         }
+        let surface = tutor_surface_style();
+        frame.render_widget(ratatui::widgets::Clear, frame.area());
         frame.render_widget(
-            Paragraph::new(lines)
-                .block(ratatui::widgets::Block::bordered().title("作业详情（Enter）")),
+            Paragraph::new(lines).style(surface).block(
+                ratatui::widgets::Block::bordered()
+                    .style(surface)
+                    .border_style(pane_border_style(true))
+                    .title("作业详情（Enter）"),
+            ),
             frame.area(),
         );
         return;
@@ -3319,9 +3353,13 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                 ));
             }
         }
+        let surface = tutor_surface_style();
+        frame.render_widget(ratatui::widgets::Clear, frame.area());
         frame.render_widget(
-            Paragraph::new(lines).block(
+            Paragraph::new(lines).style(surface).block(
                 ratatui::widgets::Block::bordered()
+                    .style(surface)
+                    .border_style(pane_border_style(true))
                     .title("后台作业（j/k=选择 x=取消 p=暂停/恢复 Enter=详情 Esc=关闭）"),
             ),
             frame.area(),

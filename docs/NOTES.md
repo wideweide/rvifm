@@ -2231,3 +2231,9 @@ rvifm record  → 静默记录访问
 - **方案**：抽出唯一共享构造（左 badge + 弹性空白 + 右文件信息），所有可达模式与两个覆盖层复用；FIND/GREP/FRECENCY 的模式名从此显示在状态栏 badge，标题行/提示行保留各自语义文本但不作为模式名展示位。
 - **主题 token**：`statusline_badge` 命名样式在所有内置主题均未定义，导致永远走硬编码 LightCyan 回退，与契约 §2“主题统一背景 token”不符。改为命名样式优先 → `bg.highlight`/`text.primary` token 推导（与目录列表当前行同源）→ 16 色回退；这样 Dark/Light 主题自动适配，无需为每套主题加专用样式。
 - **测试盲区**：`contract3_statusline_badge_rendered_no_legacy_text` 只断言 `status.contains("COMMAND")` 等文本，不检查背景色、右段、覆盖层最终帧，所以契约缺口长期未被发现；新增测试改为断言最终帧的 span 样式与右段内容。
+
+### 2026-12-02 — OVERLAY-OPAQUE 审计与方案
+
+- **验证方法**：TestBackend 100×24、目录含 20 个文件，逐模式渲染 21 个全屏覆盖层并打印首/中/末行。全部无 panic；提示文案都在标题或底栏，证实覆盖层不采用三段式状态栏是合理约定（STATUSLINE-3SEG 排除项）。
+- **透出根因**：FileInfo/TrashMenu/DupView/DuView/Queue/JobDetail/Jobs 直接把 `Paragraph + Block::bordered()` 画在 `frame.area()`，既无 `Clear` 也无主题背景；而 `render()` 在覆盖层匹配前已绘制左右 pane，故边框内空白单元保留底层文件行。实测 FileInfo 第 12 行显示 `file_08.txt 1B ...`。
+- **方案**：与 TUTOR-BADGE-3 同源——先 `Clear` 整帧，再用 `tutor_surface_style()`（surface/bg.base/bg.panel → Black/White 回退）铺满，Block 保留焦点边框。居中弹窗的外围底层可见属设计预期，不动。

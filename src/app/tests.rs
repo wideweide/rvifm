@@ -19536,3 +19536,72 @@ fn imezoom2_hidden_toggle_keeps_cursor_on_new_entries() {
         .map(|i| i.name.clone());
     assert_eq!(name.as_deref(), Some("visible"), "切换后光标跟随原文件");
 }
+
+#[test]
+fn ovq1_fullscreen_overlays_are_opaque() {
+    // OVERLAY-OPAQUE：七个全屏覆盖层必须 Clear + 主题 surface 铺满，
+    // 底层目录列表不得从弹窗内部透出。
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("a.txt"), "payload").unwrap();
+    for i in 0..20 {
+        fs::write(tmp.path().join(format!("file_{i:02}.txt")), "x").unwrap();
+    }
+    let state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let path = tmp.path().join("a.txt");
+    let surface_bg = crate::app::render::tutor_surface_style()
+        .bg
+        .expect("surface 背景色");
+    let cases: Vec<(&str, InputMode, &str)> = vec![
+        (
+            "FileInfo",
+            InputMode::FileInfo {
+                path: path.clone(),
+                text: "info".to_owned(),
+            },
+            "文件详情",
+        ),
+        (
+            "TrashMenu",
+            InputMode::TrashMenu {
+                cursor: 0,
+                items: Vec::new(),
+            },
+            "暂存区",
+        ),
+        ("DupView", InputMode::DupView { cursor: 0 }, "查重结果"),
+        ("DuView", InputMode::DuView { cursor: 0 }, "磁盘占用"),
+        ("Queue", InputMode::Queue { cursor: 0 }, "传输队列"),
+        ("JobDetail", InputMode::JobDetail { index: 0 }, "作业详情"),
+        ("Jobs", InputMode::Jobs { cursor: 0 }, "后台作业"),
+    ];
+    for (name, mode, title) in cases {
+        let backend = ratatui::backend::TestBackend::new(100, 24);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        terminal.draw(|f| render(f, &state, &mode, None)).unwrap();
+        let buf = terminal.backend().buffer().clone();
+        let interior: String = (2..22u16)
+            .flat_map(|y| {
+                (1..99u16)
+                    .map(|x| buf[(x, y)].symbol().to_owned())
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        assert!(
+            !interior.contains("file_08.txt"),
+            "{name} 仍有底层列表透出: {interior}"
+        );
+        let header: String = (0..100u16)
+            .map(|x| buf[(x, 0)].symbol().to_owned())
+            .collect();
+        assert!(
+            header.replace(' ', "").contains(title),
+            "{name} 标题缺失: {header}"
+        );
+        assert_eq!(buf[(0, 0)].symbol(), "┌", "{name} 边框缺失");
+        assert_eq!(
+            buf[(50, 12)].bg,
+            surface_bg,
+            "{name} 内部未铺主题 surface 背景"
+        );
+    }
+}
