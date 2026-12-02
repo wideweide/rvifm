@@ -17,6 +17,7 @@
 - REL-3b：**已完成**——用户鉴权后回填 v1.0.0/v1.1.0 的 `SHA256SUMS.txt`（各 4 行，API 核实）。
 - FIX-9-M1：真实 Linux IBus/Fcitx/Fcitx5 桌面会话人工验收 deferred；后端行为由注入 runner 自动测试，待用户在相应桌面登录后补验。
 - FIX-9-CI：Windows/macOS 条件编译验收 deferred；本机未安装这两个平台 target，交由对应 CI runner。
+- TUTOR-BADGE-M1：真实终端徽章呼吸/扫光与弹窗遮挡视觉确认 deferred（TestBackend 自动化部分已验收：行数/对比/透明度/边框色）。
 
 ## 下一步
 

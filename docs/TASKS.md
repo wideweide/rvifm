@@ -1346,3 +1346,4 @@
 - [x] TUTOR-BADGE-3 弹窗背景不透明：向导模块重置确认框（含退出/跳过等全部 tutor 弹窗）用主题 surface/bg 填充 + Clear 清屏 + 焦点边框色，消除下层内容透出（见 SPEC TUTOR-BADGE 7）
 - [x] TUTOR-BADGE-4 模块向导右侧三行提示：`掌握进度 …` 下方左对齐显示 `[Ctrl+Y] 掌握` / `[Ctrl+N] 未掌握` / `[Ctrl+Q] 退出`，muted 前景，与进度区底部导航提示不重复（见 SPEC TUTOR-BADGE 8）
 - [x] TUTOR-BADGE-5 降级与文档：animation=false / NO_COLOR 静态条（前景仍按对比度选）+ GUIDE 视觉说明 + NOTES 四项理由 + 质量门禁（见 SPEC TUTOR-BADGE 9–10）
+- [deferred] TUTOR-BADGE-M1 真实终端下徽章呼吸/扫光与弹窗不透明视觉确认（TestBackend 已覆盖几何、颜色、遮挡；需人工）
