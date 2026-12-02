@@ -1031,11 +1031,85 @@ pub(crate) fn tutor_rank(progress: &crate::tutor::TutorProgress) -> TutorRank {
     }
 }
 
-// ===== TUTOR-ANIM：动画时间轴 + 纯函数（零状态，传时间戳即得帧数据）=====
+// ===== TUTOR-ANIM-R1/R2/R3：动画时间轴 + 纯函数（零状态，传时间戳即得帧数据）=====
 
-/// TUTOR-ANIM：全局动画时间起点（OnceLock——进程内唯一）。
-/// render() 每次调用时取 `start.elapsed().as_millis()` 当帧时间戳，
-/// 所有动画纯函数按此时间戳计算帧数据（零状态）。
+/// 11 个境界的 ASCII 字符大图（6 行 × 9 列，单宽 Unicode 字符）。
+/// 静态表，零依赖；render 时直接 Frame::render_widget 画 Block 或逐格画。
+/// 边框或中心符号随呼吸系数轻微变化（见 tutor_rank_art()）。
+const TUTOR_RANK_ART: [&str; 11] = [
+    // 0 入门
+    "╭───────╮\n│  ○    │\n│   ·   │\n│  ○    │\n│       │\n╰───────╯",
+    // 1 炼气
+    "╭───────╮\n│   ◉   │\n│  ╱╲  │\n│  ╲╱  │\n│   ◉   │\n╰───────╯",
+    // 2 筑基
+    "╭───────╮\n│  ▲▲▲  │\n│ ╱   ╲ │\n│ ╲   ╱ │\n│  ▼▼▼  │\n╰───────╯",
+    // 3 金丹
+    "╭───────╮\n│  ╭─╮  │\n│  │◆│  │\n│  ╰─╯  │\n│   ◉   │\n╰───────╯",
+    // 4 元婴
+    "╭───────╮\n│   ☉   │\n│  ╱│╲  │\n│  ╲│╱  │\n│   ☉   │\n╰───────╯",
+    // 5 化神
+    "╭───────╮\n│  ✦✦✦  │\n│ ╱ ╲ │ │\n│ ╲ ╱ │ │\n│  ✦✦✦  │\n╰───────╯",
+    // 6 炼虚
+    "╭───────╮\n│  ◆◆◆  │\n│ ╱  ╲  │\n│ ╲  ╱  │\n│  ◆◆◆  │\n╰───────╯",
+    // 7 合体
+    "╭───────╮\n│ ★◉★  │\n│  ╱╲  │\n│  ╲╱  │\n│ ★◉★  │\n╰───────╯",
+    // 8 大乘
+    "╭───────╮\n│ ╔═══╗ │\n│ ║ ◉ ║ │\n│ ║ ◉ ║ │\n│ ╚═══╝ │\n╰───────╯",
+    // 9 渡劫
+    "╭───────╮\n│  ⚡↯⚡ │\n│  ╱╲╱╲ │\n│  ╲╱╲╱ │\n│  ⚡↯⚡ │\n╰───────╯",
+    // 10 真仙
+    "╭───────╮\n│   ★   │\n│  ╱│╲  │\n│ ╲ ╱ ╲ │\n│  ★ ✦  │\n╰───────╯",
+];
+
+/// R3：把境界大图渲染到给定 Rect，边框亮度或中心符号随呼吸脉动。
+/// 直接写 frame.buffer（因为是逐字符覆盖，Block::render 不方便做脉动）。
+pub(crate) fn render_rank_art(
+    frame: &mut Frame,
+    area: ratatui::layout::Rect,
+    rank_idx: usize,
+    elapsed_ms: u64,
+    fg: Color,
+    breath_on: bool,
+) {
+    let breath = if breath_on {
+        tutor_breath_coef(elapsed_ms)
+    } else {
+        1.0
+    };
+    let bright = if breath > 1.05 { fg } else { Color::DarkGray };
+    let art = TUTOR_RANK_ART[rank_idx.min(10)];
+    let buf = frame.buffer_mut();
+    for (y, line) in art.lines().enumerate() {
+        let ay = area
+            .y
+            .saturating_add(y as u16)
+            .min(area.y + area.height - 1);
+        for (x, ch) in line.chars().enumerate() {
+            let ax = area.x.saturating_add(x as u16).min(area.x + area.width - 1);
+            let cell = &mut buf[(ax, ay)];
+            match ch {
+                '╭' | '╮' | '╰' | '╯' | '│' | '─' | '╔' | '╗' | '╚' | '╝' => {
+                    cell.set_symbol(&ch.to_string())
+                        .set_style(Style::new().fg(bright));
+                }
+                ' ' | '.' => { /* 留空 */ }
+                _ => {
+                    let st = if breath_on && breath > 1.02 {
+                        Style::new()
+                            .fg(fg)
+                            .add_modifier(Modifier::BOLD | Modifier::REVERSED)
+                    } else {
+                        Style::new().fg(fg).add_modifier(Modifier::BOLD)
+                    };
+                    cell.set_symbol(&ch.to_string()).set_style(st);
+                }
+            }
+        }
+    }
+}
+
+// ===== R1：全局动画时间轴 =====
+
 static ANIM_START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
 
 fn anim_elapsed_ms() -> u64 {
@@ -1043,45 +1117,104 @@ fn anim_elapsed_ms() -> u64 {
     start.elapsed().as_millis() as u64
 }
 
-/// TUTOR-ANIM：给一段文本生成带扫过高亮光带的 Vec<Span>。
-/// `elapsed_ms` 驱动高光位置（4s 周期）；`on` 关闭时退化为静态高亮。
+/// R1：前景色逐字符渐变扫过（base→peak 插值），字背景不动。
+/// 4s 周期；扫描位置 pos ∈ [-3, n+3]，距离 ≤3 线性插值亮度。
+/// `on=false` 时整段 base 色静态。背景始终 Color::Reset。
 pub(crate) fn tutor_shimmer<'a>(
     text: &'a str,
     elapsed_ms: u64,
     on: bool,
-    fg: Color,
+    base: Color,
+    peak: Color,
 ) -> Vec<Span<'a>> {
     if !on || text.is_empty() {
         return vec![Span::styled(
             text,
-            Style::new().fg(fg).add_modifier(Modifier::BOLD),
+            Style::new().fg(base).add_modifier(Modifier::BOLD),
         )];
     }
     let chars: Vec<char> = text.chars().collect();
-    let n = chars.len();
+    let n = chars.len() as f32;
     let period_ms = 4000u64;
     let phase = (elapsed_ms % period_ms) as f32 / period_ms as f32;
-    let center = phase * n as f32;
-    let half = 1.5f32;
-    let mut spans = Vec::with_capacity(3);
+    let pos = phase * (n + 6.0) - 3.0;
+    let mut spans = Vec::with_capacity(chars.len());
     for (i, &c) in chars.iter().enumerate() {
-        let dist = (i as f32 - center).abs();
-        if dist <= half {
-            spans.push(Span::styled(
-                c.to_string(),
-                Style::new()
-                    .fg(fg)
-                    .add_modifier(Modifier::BOLD | Modifier::REVERSED),
-            ));
-        } else {
-            spans.push(Span::styled(c.to_string(), Style::new().fg(fg)));
+        let dist = (i as f32 - pos).abs();
+        let b = (1.0 - dist / 3.0).clamp(0.0, 1.0);
+        let col = lerp_color(base, peak, b);
+        let mut style = Style::new().fg(col);
+        if b > 0.5 {
+            style = style.add_modifier(Modifier::BOLD);
         }
+        spans.push(Span::styled(c.to_string(), style));
     }
     spans
 }
 
+/// R1: 两个 Color 之间线性插值（R/G/B 分量）。非 Rgb 回退到 base。
+fn lerp_color(a: Color, b: Color, t: f32) -> Color {
+    let (ar, ag, ab) = color_to_rgb(a).unwrap_or((128, 128, 128));
+    let (br, bg, bb) = color_to_rgb(b).unwrap_or((255, 255, 255));
+    let r = (ar as f32 + (br as f32 - ar as f32) * t).clamp(0.0, 255.0) as u8;
+    let g = (ag as f32 + (bg as f32 - ag as f32) * t).clamp(0.0, 255.0) as u8;
+    let b = (ab as f32 + (bb as f32 - ab as f32) * t).clamp(0.0, 255.0) as u8;
+    Color::Rgb(r, g, b)
+}
+
+fn color_to_rgb(c: Color) -> Option<(u8, u8, u8)> {
+    match c {
+        Color::Rgb(r, g, b) => Some((r, g, b)),
+        Color::Indexed(i) => ansi_indexed_to_rgb(i),
+        _ => None,
+    }
+}
+
+/// ANSI 256 色索引 → RGB。真实终端可能只显示 16 色，但插值能工作（
+/// 退化成近邻）；NO_COLOR 环境已在上层降级掉。
+fn ansi_indexed_to_rgb(i: u8) -> Option<(u8, u8, u8)> {
+    // 0..15: 标准 16 色（近似）
+    let base16: [(u8, u8, u8); 16] = [
+        (0, 0, 0),
+        (128, 0, 0),
+        (0, 128, 0),
+        (128, 128, 0),
+        (0, 0, 128),
+        (128, 0, 128),
+        (0, 128, 128),
+        (192, 192, 192),
+        (128, 128, 128),
+        (255, 0, 0),
+        (0, 255, 0),
+        (255, 255, 0),
+        (0, 0, 255),
+        (255, 0, 255),
+        (0, 255, 255),
+        (255, 255, 255),
+    ];
+    if i < 16 {
+        return Some(base16[i as usize]);
+    }
+    // 16..231: 6×6×6 cube
+    if (16..=231).contains(&i) {
+        let v = i - 16;
+        let ci = (v / 36) % 6;
+        let cj = (v / 6) % 6;
+        let ck = v % 6;
+        let cube = [0, 95, 135, 175, 215, 255];
+        return Some((cube[ci as usize], cube[cj as usize], cube[ck as usize]));
+    }
+    // 232..255: grayscale
+    if (232..=255).contains(&i) {
+        let g = 8 + (i - 232) * 10;
+        return Some((g, g, g));
+    }
+    None
+}
+
+// ===== R2：呼吸/sin 波动（保留） =====
+
 /// TUTOR-ANIM：呼吸/sin 波动——返回 0.85..1.15 之间的系数。
-/// 周期约 1.6s（Shell prompt 式呼吸感）。纯 std::f64::sin。
 pub(crate) fn tutor_breath_coef(elapsed_ms: u64) -> f64 {
     let period_s = 1.6f64;
     let t = (elapsed_ms as f64 / 1000.0) / period_s;
@@ -1089,31 +1222,56 @@ pub(crate) fn tutor_breath_coef(elapsed_ms: u64) -> f64 {
     1.0 + phase * 0.15
 }
 
-/// TUTOR-ANIM：11 个境界的 Sparkline 热度数据（纯函数）。
-/// 返回 [u64; 11]，给 ratatui Sparkline 直接消费。
-/// 已达成 = 60，当前 = 100 * 呼吸系数，未达成 = 10。
-/// `breath_on=false` 时呼吸系数恒 1.0（静态）。
-pub(crate) fn tutor_sparkline_heights(
+/// R2：分段境界条——11 段，每段返回一行的 Span（静态 or 脉动）。
+/// `rank_levels[i]` = true 表示该境界已达成或当前；返回 Vec<Line>。
+/// 当前段末位呼吸在 ░↔▒ 间切换；已达成段全 █ + 境界色；未达成段 ░░░ muted。
+pub(crate) fn tutor_realm_bars(
     current_rank: usize,
     elapsed_ms: u64,
     breath_on: bool,
-) -> [u64; 11] {
+    narrow: bool,
+) -> Vec<Line<'static>> {
     let breath = if breath_on {
         tutor_breath_coef(elapsed_ms)
     } else {
         1.0
     };
-    let mut data = [0u64; 11];
-    for (i, v) in data.iter_mut().enumerate() {
-        if i < current_rank {
-            *v = 60;
-        } else if i == current_rank {
-            *v = (100.0 * breath).clamp(85.0, 115.0) as u64;
+    let breath_pulse = if breath_on && breath > 1.05 {
+        '▒'
+    } else {
+        '░'
+    };
+    let mut spans: Vec<Span<'static>> = Vec::with_capacity(50);
+    for (i, rank_name) in TUTOR_RANKS.iter().map(|r| r.1).enumerate() {
+        let rank_abbr: String = if narrow {
+            rank_name
+                .chars()
+                .next()
+                .map(|c| c.to_string())
+                .unwrap_or_default()
         } else {
-            *v = 10;
-        }
+            rank_name.to_owned()
+        };
+        let color = tutor_rank_color(rank_name);
+        let fill: String = if i < current_rank {
+            "███".to_owned()
+        } else if i == current_rank {
+            let last = if breath_on { breath_pulse } else { '▒' };
+            let mut s = String::from("▓▓");
+            s.push(last);
+            s
+        } else {
+            "░░░".to_owned()
+        };
+        let style = if i <= current_rank {
+            Style::new().fg(color).add_modifier(Modifier::BOLD)
+        } else {
+            Style::new().fg(Color::DarkGray)
+        };
+        spans.push(Span::styled(rank_abbr, style));
+        spans.push(Span::styled(format!("{fill}  "), style));
     }
-    data
+    vec![Line::from(spans)]
 }
 
 /// M56-11：成就徽章——完成首模块 🏅 / 全模块 100% 🏆 / 零错题通过 ⭐。
@@ -2030,11 +2188,14 @@ fn render_tutor_list(
             height: status_area.height.saturating_sub(1),
             ..status_area
         };
-        // TUTOR-ANIM：需要 body.height >= 4 才能画 shimmer + 进度条 + Sparkline + hint 四行；
-        // 不够则走降级路径（静态 3 行）。
+        // TUTOR-ANIM-R4：需要 body.height >= 8 + 宽度 >= 60 才能显示完整
+        // 左栏 4 行 + 右栏 6 行大图。不够则走降级路径（静态 3 行）。
+        let body_wide = body.width >= 60;
+        let body_tall = body.height >= 8;
         let anim_on = state.config.tutor.animation
             && std::env::var_os("NO_COLOR").is_none()
-            && body.height >= 4;
+            && body_wide
+            && body_tall;
         let hint = if editing {
             if narrow {
                 "↑↓ Enter Esc"
@@ -2049,26 +2210,38 @@ fn render_tutor_list(
 
         // ===== TUTOR-ANIM：动画进度区 vs 降级路径 =====
         if anim_on {
+            // R3：左右分栏——左栏文字进度（4 行），右栏 6 行大图。
+            // 左栏约 60%，右栏约 30%（剩 10% 间距）。
+            let [left, right] =
+                Layout::horizontal([Constraint::Percentage(65), Constraint::Percentage(35)])
+                    .areas(body);
+
+            // 右栏 6 行大图（R3）。
+            let rank_fg = tutor_rank_color(rank.name);
+            render_rank_art(frame, right, rank.index, elapsed_ms, rank_fg, true);
+
+            // 左栏 4 行（R1 + R2）。
             let [row1, row2, row3, row4] = Layout::vertical([
                 Constraint::Length(1),
                 Constraint::Length(1),
                 Constraint::Length(1),
                 Constraint::Min(0),
             ])
-            .areas(body);
+            .areas(left);
 
-            // Row 1：shimmer 境界符号+名称 + 统计 + stage。
-            let rank_fg = tutor_rank_color(rank.name);
-            let shimmer_text = format!("{}  {}  ", rank.symbol, rank.name);
-            let shimmer_spans = tutor_shimmer(&shimmer_text, elapsed_ms, true, rank_fg);
-            let mut title_spans = shimmer_spans;
+            // Row 1：R1 — 前景色 shimmer 境界符号+名称 + 统计。
+            // peak 色用 rank_fg 与白色插值 → 扫过时字"变亮"。
+            let shimmer_text = format!("{}·{}", rank.symbol, rank.name);
+            let shimmer_spans =
+                tutor_shimmer(&shimmer_text, elapsed_ms, true, rank_fg, Color::White);
+            let mut title_spans: Vec<Span> = shimmer_spans;
             title_spans.push(Span::from(format!(
-                "模块 {done}/{mods} · 功能点 {mastered}/{total}  {}/{}",
+                "  模块 {done}/{mods} · 功能点 {mastered}/{total}  {}/{}",
                 rank.name, rank.stage
             )));
             frame.render_widget(Paragraph::new(Line::from(title_spans)), row1);
 
-            // Row 2：呼吸填充进度条 + 百分比（█ 填充 / ░ 空白）。
+            // Row 2：呼吸填充进度条 + 百分比。
             let ratio = if total == 0 {
                 0.0
             } else {
@@ -2096,12 +2269,11 @@ fn render_tutor_list(
             ));
             frame.render_widget(Paragraph::new(Line::from(spans)), row2);
 
-            // Row 3：Sparkline — 11 个境界热度分布（ratatui 原生）。
-            let heights = tutor_sparkline_heights(rank.index, elapsed_ms, true);
-            let spark = ratatui::widgets::Sparkline::default().data(heights);
-            frame.render_widget(spark, row3);
+            // Row 3：R2 — 分段境界条（11 段，当前段末位脉动）。
+            let bars = tutor_realm_bars(rank.index, elapsed_ms, true, narrow);
+            frame.render_widget(Paragraph::new(bars), row3);
 
-            // Row 4：按键提示（保留原有 hint 不变）。
+            // Row 4：按键提示。
             frame.render_widget(Paragraph::new(hint), row4);
         } else {
             // 降级路径：animation=false / NO_COLOR / 高度不够 → 静态 3 行。

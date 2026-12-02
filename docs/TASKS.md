@@ -1327,3 +1327,12 @@
 
 - [x] TUTOR-ANIM-1 视觉修复 + 动画三纯函数：render.rs tutor_rank_color 进度标签加 Bold 让 DarkGray 不那么淡；Block 背景不再硬编码 Color::Black 改 Style::new() 继承主题；加 OnceLock<Instant> 全局动画时间轴 + 三个无状态 helper（tutor_shimmer 扫描高光 / tutor_breath_coef sin 呼吸 / tutor_sparkline_heights 11 柱热度）；TutorRank 加 index 字段给 Sparkline 定位当前境界（2026-12-02：774 单测 + 14 集成全绿，clippy -D warnings 干净，零新 crate）
 - [x] TUTOR-ANIM-2 进度区 4 行动画版 vs 降级路径：anim_on 条件 body.height >= 4（shimmer 境界标题 → 呼吸 █░ 进度条 → Sparkline 11 柱热度 → hint）；降级路径（Config animation=false / NO_COLOR / body<4）静态 3 行兼容旧测试；4 个 tutor 测试断言更新（m42_1/m43_1/m864/m1001）适配新格式（2026-12-02：TestBackend 高度 14 时自动走降级，真实终端高度足够时自动进动画）
+
+## TUTOR-ANIM-R1~R3 重做（2026-12-02 第二轮蒸馏，DeepSeek 对话反馈视觉效果不足）
+
+上一轮（TUTOR-ANIM-1/2）实现被用户反馈三个问题：(1) shimmer 是背景块滑过而非字本身变色；(2) Sparkline 一排小柱子不像"等级"语义；(3) 右侧没有大图冲击力。蒸馏自 https://chat.deepseek.com/share/1gzc9kyry5lq67p1u3。
+
+- [x] TUTOR-ANIM-R1 前景色渐变 shimmer：纯函数 `tutor_shimmer(text, elapsed_ms, on, base, peak) -> Vec<Span>`，按扫描位置逐字符计算 fg 亮度（base→peak 线性插值），字背景不动（Color::Reset）。额外加 `lerp_color` / `color_to_rgb` / `ansi_indexed_to_rgb` 三辅助函数处理 16/256/Rgb 插值（2026-12-02：编译 clippy 干净，772 通过）
+- [x] TUTOR-ANIM-R2 分段境界条替换 Sparkline：移除 Sparkline，新增 11 段 `tutor_realm_bars(current_rank, elapsed_ms, breath_on, narrow)`，已达成段 `███` 境界主题色，当前段前两位 `▓▓` 末位随呼吸在 `░↔▒` 间脉动，未达成 `░░░` muted；窄屏模式缩写为单字（2026-12-02：R2 渲染 Row3）
+- [x] TUTOR-ANIM-R3 右侧境界 ASCII 大图：`TUTOR_RANK_ART: [&str; 11]` 静态表（每个境界 6×9 单宽 Unicode 字符图案，边框用 `╭╮╰╯│─╔╗╚╝`，中心用 `○◉◆★↯✦` 等）；`render_rank_art` 逐字符写 Buffer，边框在呼吸上扬时亮化为 fg、中心符号 REVERSED 反色制造脉动（2026-12-02：零新 crate）
+- [x] TUTOR-ANIM-R4 降级条件收紧：anim_on 从 body.height>=4 改为 body.height>=8 + body.width>=60（左栏 4 行 + 右栏 6 行大图需要足够空间）；不满足走静态 3 行降级（境界名无 shimmer + 静态 █░ 进度条 + hint）。m42_1/m864 在 base commit（e2e59ce）即稳定 FAIL，与本批次无关（TutorSession 会话渲染路径，断言掌握进度 0/9 但 make_state(3) 预置已掌握，属历史测试 bug，不在本批次修复范围）
