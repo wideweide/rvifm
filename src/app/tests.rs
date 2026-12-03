@@ -11191,7 +11191,8 @@ fn m181_sort_dialog_keys_apply_and_close() {
 
 #[test]
 fn m181_sort_dialog_opens_and_renders() {
-    // S → EnterSortDialog；渲染：字段说明 + 当前排序状态 + 遮罩。
+    // SORT-UI：S → EnterSortDialog；弹窗不遮双栏、标题仅「排序」、四字段 +
+    // 两行提示，Clear + 主题 surface 不透明。
     let tmp = TempDir::new().unwrap();
     fs::write(tmp.path().join("a.txt"), "").unwrap();
     let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
@@ -11226,12 +11227,67 @@ fn m181_sort_dialog_opens_and_renders() {
         .flat_map(|y| (0..80u16).map(move |x| (x, y)))
         .map(|(x, y)| buffer[(x, y)].symbol())
         .collect();
-    assert!(all.contains("size"), "字段说明: {all}");
+    // TestBackend 下 CJK 占双格，逐格拼接会插入空格；比较前统一去空白。
+    let compact = |s: &str| -> String { s.chars().filter(|c| !c.is_whitespace()).collect() };
+    let all_c = compact(&all);
+    for label in ["(n)ame", "(m)mtime", "(s)ize", "(e)xtension"] {
+        assert!(all_c.contains(label), "字段列表缺 {label}: {all}");
+    }
+    assert!(all_c.contains("[desc→asc]"), "当前排序 + 待定方向: {all}");
+    assert!(all_c.contains("排序"), "标题: {all}");
+    assert!(!all_c.contains("字母=直接应用"), "标题不得带旧提示");
+    assert!(all_c.contains(&compact(SORT_HINT_NAV)), "底部第一行: {all}");
     assert!(
-        all.contains("desc"),
-        "当前排序状态（合并格式 [desc → asc]）: {all}"
+        all_c.contains(&compact(SORT_HINT_KEYS)),
+        "底部第二行: {all}"
     );
-    assert!(buffer[(0, 1)].symbol().trim().is_empty(), "遮罩生效");
+    let popup = sort_dialog_rect(ratatui::layout::Rect::new(0, 0, 80, 24));
+    assert!(
+        buffer[(popup.x + 2, popup.y + 1)].style().bg.is_some(),
+        "弹窗区域必须不透明铺底"
+    );
+    assert!(
+        !buffer[(0, 1)].symbol().trim().is_empty(),
+        "弹窗之外双栏仍可见（不得全屏遮罩）"
+    );
+}
+
+#[test]
+fn sortui_field_keys_apply_asc_and_desc() {
+    // SORT-UI：n/N/m/M/s/S/e/E 直接应用对应字段，小写升、大写降。
+    use crate::app::keys::handle_sort_dialog_key;
+    use crate::tab::SortField;
+    let cases = [
+        ('n', SortField::Name, false),
+        ('N', SortField::Name, true),
+        ('m', SortField::Mtime, false),
+        ('M', SortField::Mtime, true),
+        ('s', SortField::Size, false),
+        ('S', SortField::Size, true),
+        ('e', SortField::Ext, false),
+        ('E', SortField::Ext, true),
+    ];
+    let tmp = TempDir::new().unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    for (ch, field, desc) in cases {
+        let mut cursor = 0usize;
+        let mut pending = false;
+        let mut msg = None;
+        let outcome = handle_sort_dialog_key(
+            &mut state,
+            KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE),
+            &mut cursor,
+            &mut pending,
+            &mut msg,
+        );
+        match outcome {
+            SortDialogOutcome::Apply(spec) => {
+                assert_eq!(spec.field, field, "键 {ch} 字段");
+                assert_eq!(spec.desc, desc, "键 {ch} 方向");
+            }
+            other => panic!("键 {ch} 应直接应用并关闭，实际 {other:?}"),
+        }
+    }
 }
 
 #[test]

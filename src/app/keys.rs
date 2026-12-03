@@ -467,35 +467,29 @@ pub(crate) fn handle_right_key(
 /// `t`（tag 标记）、`q`/`Ctrl-C`、`:`。
 /// M18-1：排序对话框字段表（小写键, 大写键, 说明, 字段）——字母直接应用；
 /// 对话框内 `s`/`S` 是"大小"字段键，不触发 shell（模态）。
-pub(crate) const SORT_FIELDS: [(KeyCode, KeyCode, &str, crate::tab::SortField); 5] = [
+pub(crate) const SORT_FIELDS: [(KeyCode, KeyCode, &str, crate::tab::SortField); 4] = [
     (
         KeyCode::Char('n'),
         KeyCode::Char('N'),
-        "名称 name",
+        "(n)ame",
         crate::tab::SortField::Name,
-    ),
-    (
-        KeyCode::Char('t'),
-        KeyCode::Char('T'),
-        "自然 natural",
-        crate::tab::SortField::Natural,
     ),
     (
         KeyCode::Char('m'),
         KeyCode::Char('M'),
-        "修改时间 mtime",
+        "(m)mtime",
         crate::tab::SortField::Mtime,
     ),
     (
         KeyCode::Char('s'),
         KeyCode::Char('S'),
-        "大小 size",
+        "(s)ize",
         crate::tab::SortField::Size,
     ),
     (
         KeyCode::Char('e'),
         KeyCode::Char('E'),
-        "扩展名 ext",
+        "(e)xtension",
         crate::tab::SortField::Ext,
     ),
 ];

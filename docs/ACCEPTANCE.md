@@ -1862,3 +1862,9 @@
 - [x] SB-1 根因写入 NOTES：`Tab::navigate_to`/`hist_jump` 重载条目后未重应用已保存排序（显示顺序退化，非状态被清空）。
 - [x] SB-2 mtime 降序 → 进入 zip → 进入归档子目录 → `h` 返回两次，排序状态与列表顺序均保持（`sortbug_archive_navigation_keeps_sort_order`）。
 - [x] SB-3 `cargo fmt` / `clippy -D warnings` / `build` / `test` / `--version` / `harness_check` 全绿；不改变排序算法与字段语义。
+
+### SORT-UI（排序弹窗）
+
+- [x] SU-1 `S` 弹窗仅清/绘制弹窗矩形，双栏仍可见；区域用主题 surface 不透明铺底，焦点色边框，无底层透出（`m181_sort_dialog_opens_and_renders`）。
+- [x] SU-2 标题仅「排序」；四字段行 `(n)ame` / `(m)mtime` / `(s)ize` / `(e)xtension`，当前字段高亮并显示 asc/desc；底部两行提示文案与规格逐字一致。
+- [x] SU-3 `j/k/↑/↓` 导航、`space` 仅切换方向不应用、`enter` 应用、`Esc` 取消（`m181_sort_dialog_keys_apply_and_close`）；`n/N/m/M/s/S/e/E` 直接应用对应字段升/降并关闭（`sortui_field_keys_apply_asc_and_desc`），弹窗内 `s/S` 不触发 shell。

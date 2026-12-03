@@ -18,6 +18,24 @@ pub(crate) fn context_menu_rect(area: ratatui::layout::Rect) -> ratatui::layout:
     }
 }
 
+/// SORT-UI：排序弹窗底部两行提示（文案由用户固定，勿改）。
+pub(crate) const SORT_HINT_NAV: &str = "j/k/↑/↓=导航  space=切换升降序  enter=应用排序";
+pub(crate) const SORT_HINT_KEYS: &str = "首字母直接应用排序，小写升序，大写降序";
+
+/// SORT-UI：排序弹窗矩形——居中、不遮双栏；宽容纳两行提示，高容纳 4 字段
+/// + 1 空行 + 2 行提示 + 上下边框。
+pub(crate) fn sort_dialog_rect(area: ratatui::layout::Rect) -> ratatui::layout::Rect {
+    use ratatui::layout::Rect;
+    let w = 50u16.min(area.width);
+    let h = 9u16.min(area.height);
+    Rect {
+        x: area.x + area.width.saturating_sub(w) / 2,
+        y: area.y + area.height.saturating_sub(h) / 2,
+        width: w,
+        height: h,
+    }
+}
+
 /// M21-F1：整体几何——标签栏 1 行 + 主区 + 状态栏 1 行。M39-6：主区按
 /// `[ui] layout`——Single = 左全宽（右零宽）；PreviewBottom 且 view 模式 =
 /// 上下半分（列表上半、查看器下半经 `viewer_rect`）；其余左右半分。
@@ -3412,16 +3430,13 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         return;
     }
     if let InputMode::SortDialog { cursor, desc } = mode {
-        // M18-1：排序对话框（固定尺寸居中遮罩）。
-        let area = frame.area();
-        frame.render_widget(ratatui::widgets::Clear, area);
-        frame.render_widget(
-            ratatui::widgets::Block::new().style(Style::new().bg(Color::Black)),
-            area,
-        );
-        let popup = context_menu_rect(area);
+        // SORT-UI：只清弹窗矩形，双栏保持可见；Clear 后用主题 surface 铺不透明底。
+        let popup = sort_dialog_rect(frame.area());
+        let surface = tutor_surface_style();
+        frame.render_widget(ratatui::widgets::Clear, popup);
+        frame.render_widget(ratatui::widgets::Block::new().style(surface), popup);
         let cur_sort = state.active_tab().sort.clone();
-        let lines: Vec<Line> = SORT_FIELDS
+        let mut lines: Vec<Line> = SORT_FIELDS
             .iter()
             .enumerate()
             .map(|(idx, (_lo, _hi, label, field))| {
@@ -3450,10 +3465,15 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                 }
             })
             .collect();
+        lines.push(Line::from(""));
+        lines.push(Line::from(SORT_HINT_NAV));
+        lines.push(Line::from(SORT_HINT_KEYS));
         frame.render_widget(
-            Paragraph::new(lines).block(
+            Paragraph::new(lines).style(surface).block(
                 ratatui::widgets::Block::bordered()
-                    .title("排序（字母=直接应用 空格=换向 回车=应用 Esc=取消）"),
+                    .style(surface)
+                    .border_style(pane_border_style(true))
+                    .title("排序"),
             ),
             popup,
         );
