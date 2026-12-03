@@ -261,6 +261,15 @@ try:
               f"{_en} 仍含过期统计（127 项 / 100% 覆盖）")
     check("R16-EN-LINK", "README.en.md" in readme,
           "中文 README 缺 README.en.md 英文入口")
+
+    # DOC-METRICS-EXT：STATE 状态行测试计数与 doc_metrics.py 一致（单一事实源）。
+    for _line in state.splitlines():
+        if _line.startswith("- **当前阶段**") or _line.startswith("- **阶段状态**"):
+            for _m in re.finditer(r"(\d+) 单测", _line):
+                if int(_m.group(1)) != metrics["tests_src"]:
+                    check("R16-STATE-COUNT", False,
+                          f"STATE 状态行写 {_m.group(1)} 单测，"
+                          f"doc_metrics 实测 {metrics['tests_src']}: {_line[:60]}")
 except Exception as _e:
     check("R16-TUTOR", False, f"doc_metrics 执行失败: {_e}")
 
