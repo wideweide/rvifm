@@ -521,9 +521,30 @@ engine。从其它窗口切回 rvifm（终端 FocusGained）或在 Normal 模式
 - 命令行诊断：`rvifm doctor` 输出版本、配置路径、主题与远端依赖快照，不修改文件。
 - 上述命令均已进入 `:命令` 补全与 `:help`，向导相应模块可练习。
 
-## M106 git diff 体验（已于 M109 移除）
+## M106 git diff 体验（已于 M109 移除）→ GI-MIGRATE 迁移指南
 
-内建 `:diff` overlay 已在 M109 全删；专业 git 操作使用 `gi`/`:gi` 外部工具。
+内建 `:diff` overlay 已在 M109 全删（lazygit/ziggity 的简化复刻，瘦身决策见 NOTES）；专业 git 操作由 `gi`/`:gi` 外部工具承载。迁移路径：
+
+**推荐配置（装一个即可，均零配置可用）**
+
+- `gi`/`:gi` 按 PATH 顺序探测 `gitui` → `ziggity` → `lazygit`，命中即在新窗口（或 `[ui] terminal_in_new_window = false` 时当前 pane）启动，起始目录取焦点栏目录；三个工具均未安装时给可读提示（不报错退出）。
+- 安装示例：`brew install gitui` / `brew install lazygit` / `cargo install gitui`；Windows scoop/choco 均有包。装好后无需任何 rvifm 配置。
+- 焦点目录不在 git 仓库时 `gi` 直接拒绝启动（防 gitui 在非仓库目录刷屏）。
+
+**操作对照表（内建只读命令 vs 外部 TUI）**
+
+| 需求 | rvifm 内建 | lazygit / gitui 对应操作 |
+|---|---|---|
+| 看 diff / 逐 hunk 应用 | ~~`:diff`~~（M109 已删） | `gi` 打开后 `空格` 展开文件、`e` 进入 hunk 模式 |
+| 暂存 / 取消暂存 | —（内建无写操作） | 外部 TUI 内 `空格` 切换暂存 |
+| 提交 | — | 外部 TUI 内 `c`（信息面板） |
+| 分支切换 / 新建 | `:branch`（只读列表 + checkout 提示） | 外部 TUI `b` 一键切换 |
+| 日志浏览 | `:log`（只读分页） | 外部 TUI `F` 过滤日志 |
+| 谁改了这行 | `:blame`（只读行级注释） | 外部 TUI `b` blame 模式 |
+| 暂存现场管理 | `:stash`（只读列表） | 外部 TUI `S` stash 面板 |
+| 文件级写操作（a/A/d/c/p/P） | —（M109 一并移除） | 外部 TUI 内直接操作 |
+
+内建 git 命令（`：log`/`:blame`/`:stash`/`:branch`）保持只读定位用途：快速看一眼、不想离开 rvifm 时用；需要暂存/提交/写操作时按 `gi` 切外部 TUI，完成后 rvifm 的 git 状态列与分支摘要自动刷新。
 
 ## M107 frecency 体验细化
 

@@ -3,8 +3,8 @@
 > 本文件是中断恢复的锚点：只回答“现在跑到哪、下一步是什么”。需求定义见 [SPEC.md](SPEC.md)，任务清单见 [TASKS.md](TASKS.md)，决策理由见 [NOTES.md](NOTES.md)，评估结论见 [REVIEW.md](REVIEW.md)。详细历史以 git log 为准，本文件不重复流水账。
 
 - **更新时间**：2026-12-03
-- **当前阶段**：**M0–M126（已完成；FIX/REL-4 + FIX-7/8/9 + REL-7 全部实现关闭）；v1.6.0 GitHub Release + crates.io 1.6.0 已发布**（2026-11-28；人工项 deferred）。AUDIT-SELF 批次（2026-12-03）**3/3 完成，未发版**。SORT 批次（2026-12-03 用户指令，优先）**4/4 完成，未发版**。I18N 批次**5 项全状态落定**（I18N-1/2/3 已完成，I18N-4/5 deferred；英文 README/GUIDE 基线注释齐备）。AUDIT-EXTRACT 批次（2026-12-03 蒸馏）**3/8 完成**（CI-FLAKY、QUEUE-WORKER、DOC-METRICS-EXT），剩余 GI-MIGRATE / SORT-PREFETCH / BENCH-PR / THUMB-GRID / FTP-WEBDAV 待执行。
-- **当前任务**：GI-MIGRATE（GUIDE 补 `gi` + lazygit/gitui 推荐配置与操作对照表，承接 M109 移除 `:diff`；见 SPEC AUDIT-EXTRACT §4）。
+- **当前阶段**：**M0–M126（已完成；FIX/REL-4 + FIX-7/8/9 + REL-7 全部实现关闭）；v1.6.0 GitHub Release + crates.io 1.6.0 已发布**（2026-11-28；人工项 deferred）。AUDIT-SELF 批次（2026-12-03）**3/3 完成，未发版**。SORT 批次（2026-12-03 用户指令，优先）**4/4 完成，未发版**。I18N 批次**5 项全状态落定**（I18N-1/2/3 已完成，I18N-4/5 deferred；英文 README/GUIDE 基线注释齐备）。AUDIT-EXTRACT 批次（2026-12-03 蒸馏）**4/8 完成**（CI-FLAKY、QUEUE-WORKER、DOC-METRICS-EXT、GI-MIGRATE），剩余 SORT-PREFETCH / BENCH-PR / THUMB-GRID / FTP-WEBDAV 待执行。
+- **当前任务**：SORT-PREFETCH（全量 stat+排序 1.48s 做后台预取/排序进度提示，目标 <1s；见 SPEC AUDIT-EXTRACT §5）。
 - **阶段状态**：M0–M38-3 + AUDIT + MISC 全部完成（checkpoint 2bff891；单测数见各批次关闭记录，当前值以 `src/` 内 `#[test]` 计数为准）；M11-6 清单第 1 项 foot 已过；**0.9.0/0.10.0 经用户决策跳过不再发布**（版本序列 0.8.0 → 0.11.0 → 0.11.1）
 - **基线**：不固化 commit hash，以执行时的 `HEAD` 为准；提交文档后 HEAD 变化属正常，无需回改本文档
 
@@ -29,7 +29,7 @@
 
 ## 批次关闭记录
 
-- AUDIT-EXTRACT（2026-12-03，审计报告剩余任务逐项执行；3/8 完成，未发版）：CI-FLAKY（ci.yml retry 自动重跑 + macOS CJK 画布根因闭环）、QUEUE-WORKER（远端粘贴入队静默 bug 修复，同步路径明确）、DOC-METRICS-EXT（R16 增 R16-STATE-COUNT：STATE 状态行测试数与 `doc_metrics.py --json` 实测一致，负向验证通过；doc_metrics 已含 tests_src/tests_integration/version）。剩余 GI-MIGRATE / SORT-PREFETCH / BENCH-PR / THUMB-GRID / FTP-WEBDAV 待执行；harness 十六条全绿；**不触发版本 bump/tag/GitHub Release**。
+- AUDIT-EXTRACT（2026-12-03，审计报告剩余任务逐项执行；4/8 完成，未发版）：CI-FLAKY（ci.yml retry 自动重跑 + macOS CJK 画布根因闭环）、QUEUE-WORKER（远端粘贴入队静默 bug 修复，同步路径明确）、DOC-METRICS-EXT（R16 增 R16-STATE-COUNT：STATE 状态行测试数与 `doc_metrics.py --json` 实测一致，负向验证通过；doc_metrics 已含 tests_src/tests_integration/version）、GI-MIGRATE（GUIDE M106 段扩展为迁移指南：PATH 探测顺序 gitui→ziggity→lazygit、推荐安装、内建只读命令 vs 外部 TUI 操作对照表、写操作分工）。剩余 SORT-PREFETCH / BENCH-PR / THUMB-GRID / FTP-WEBDAV 待执行；harness 十六条全绿；**不触发版本 bump/tag/GitHub Release**。
 - SORT（2026-12-03，排序弹窗/归档返回排序保持/每 pane 持久化；4/4 完成，未发版）：SORT-BUG 根因入 NOTES（`navigate_to`/`hist_jump` 重载条目未重应用 sort），修复后归档内导航与 h 返回保持排序；SORT-UI 弹窗改非全屏主题不透明浮层、标题仅「排序」、四字段快捷键与固定两行提示；SORT-PERSIST 排序按 tab/pane 独立、克隆值拷贝、`session.toml` 增 `sort`/`right_sort` 子表跨会话保持，旧格式按默认补齐。新增 4 项回归测试（归档往返、弹窗渲染、八键映射、克隆、会话往返/旧格式）；812 单测 + 14 集成全绿；fmt/clippy -D warnings/build/`--version`/harness 十六条全绿；**不触发版本 bump/tag/GitHub Release**。
 - AUDIT-SELF（2026-12-03，自查审计整改；3/3 完成，未发版）：文档数字自愈（向导 127→126、覆盖 100%→60/62 即 96.8%，`left`/`right` 为 `:archive` 目标栏参数不计入教学命令）；新增 `scripts/doc_metrics.py` 单一事实源 + harness_check R16（共十六条）；`preview.rs`/`render.rs` 4 处 `date_format.unwrap()` 改 `match`/`if let`（`show_attrs` 蕴含 `date_format.is_some()`，行为不变、消除 panic）。808 单测 + 14 集成全绿；fmt/clippy -D warnings/build/`--version`/harness 十六条全绿；**不触发版本 bump/tag/GitHub Release**。
 - IMG-FIT-QUALITY（2026-12-03，图片双向居中与缩放清晰度；1/1 完成，未发版）：保持 `image_max_side=1600` 上限；居中改用协议实际 cell 尺寸（`centered_rect`），避免取整差导致贴边；预缩放与最终 fit 均改 Lanczos3（预缩放解码线程 ~100ms、最终 ~42ms，均为后台/worker，不阻塞 UI）。新增 `m1176_centered_rect_centers_both_axes`；808 单测 + 14 集成全绿；fmt/clippy -D warnings/build 通过；**不触发版本 bump/tag/GitHub Release**。
