@@ -3,8 +3,8 @@
 > 本文件是中断恢复的锚点：只回答“现在跑到哪、下一步是什么”。需求定义见 [SPEC.md](SPEC.md)，任务清单见 [TASKS.md](TASKS.md)，决策理由见 [NOTES.md](NOTES.md)，评估结论见 [REVIEW.md](REVIEW.md)。详细历史以 git log 为准，本文件不重复流水账。
 
 - **更新时间**：2026-12-03
-- **当前阶段**：**M0–M126（已完成；FIX/REL-4 + FIX-7/8/9 + REL-7 全部实现关闭）；v1.6.0 GitHub Release + crates.io 1.6.0 已发布**（2026-11-28；人工项 deferred）。AUDIT-SELF 批次（2026-12-03）**3/3 完成，未发版**。I18N 批次（2026-12-03 蒸馏）WIP 已提交 `84b2390`，**暂停，待 SORT 批次后恢复**。SORT 批次（2026-12-03 用户指令，优先）**登记 4 项，执行中**。
-- **当前任务**：SORT-DOC（GUIDE/SPEC/NOTES/ACCEPTANCE 同步；SORT-BUG/UI/PERSIST 已完成）。
+- **当前阶段**：**M0–M126（已完成；FIX/REL-4 + FIX-7/8/9 + REL-7 全部实现关闭）；v1.6.0 GitHub Release + crates.io 1.6.0 已发布**（2026-11-28；人工项 deferred）。AUDIT-SELF 批次（2026-12-03）**3/3 完成，未发版**。SORT 批次（2026-12-03 用户指令，优先）**4/4 完成，未发版**。I18N 批次 WIP 已提交 `84b2390`，**暂停，待后续恢复**。
+- **当前任务**：无可执行未勾任务；I18N 批次暂停待恢复（人工项仍 deferred）。
 - **阶段状态**：M0–M38-3 + AUDIT + MISC 全部完成（checkpoint 2bff891；单测数见各批次关闭记录，当前值以 `src/` 内 `#[test]` 计数为准）；M11-6 清单第 1 项 foot 已过；**0.9.0/0.10.0 经用户决策跳过不再发布**（版本序列 0.8.0 → 0.11.0 → 0.11.1）
 - **基线**：不固化 commit hash，以执行时的 `HEAD` 为准；提交文档后 HEAD 变化属正常，无需回改本文档
 
@@ -29,6 +29,7 @@
 
 ## 批次关闭记录
 
+- SORT（2026-12-03，排序弹窗/归档返回排序保持/每 pane 持久化；4/4 完成，未发版）：SORT-BUG 根因入 NOTES（`navigate_to`/`hist_jump` 重载条目未重应用 sort），修复后归档内导航与 h 返回保持排序；SORT-UI 弹窗改非全屏主题不透明浮层、标题仅「排序」、四字段快捷键与固定两行提示；SORT-PERSIST 排序按 tab/pane 独立、克隆值拷贝、`session.toml` 增 `sort`/`right_sort` 子表跨会话保持，旧格式按默认补齐。新增 4 项回归测试（归档往返、弹窗渲染、八键映射、克隆、会话往返/旧格式）；812 单测 + 14 集成全绿；fmt/clippy -D warnings/build/`--version`/harness 十六条全绿；**不触发版本 bump/tag/GitHub Release**。
 - AUDIT-SELF（2026-12-03，自查审计整改；3/3 完成，未发版）：文档数字自愈（向导 127→126、覆盖 100%→60/62 即 96.8%，`left`/`right` 为 `:archive` 目标栏参数不计入教学命令）；新增 `scripts/doc_metrics.py` 单一事实源 + harness_check R16（共十六条）；`preview.rs`/`render.rs` 4 处 `date_format.unwrap()` 改 `match`/`if let`（`show_attrs` 蕴含 `date_format.is_some()`，行为不变、消除 panic）。808 单测 + 14 集成全绿；fmt/clippy -D warnings/build/`--version`/harness 十六条全绿；**不触发版本 bump/tag/GitHub Release**。
 - IMG-FIT-QUALITY（2026-12-03，图片双向居中与缩放清晰度；1/1 完成，未发版）：保持 `image_max_side=1600` 上限；居中改用协议实际 cell 尺寸（`centered_rect`），避免取整差导致贴边；预缩放与最终 fit 均改 Lanczos3（预缩放解码线程 ~100ms、最终 ~42ms，均为后台/worker，不阻塞 UI）。新增 `m1176_centered_rect_centers_both_axes`；808 单测 + 14 集成全绿；fmt/clippy -D warnings/build 通过；**不触发版本 bump/tag/GitHub Release**。
 - FILTER-ORDER（2026-12-02，路径行过滤标记顺序调整；1/1 完成，未发版）：路径行由 `路径 [filter] (分支)` 改为 `路径 (分支)  [filter]`；`pane_path_line` 宽度预算同时扣除侧别前缀、分支与过滤段，只对路径本体裁剪。新增 `m472_filter_marker_follows_git_branch`；807 单测 + 14 集成全绿；fmt/clippy -D warnings/build 通过；**不触发版本 bump/tag/GitHub Release**。

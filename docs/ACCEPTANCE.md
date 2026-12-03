@@ -1874,3 +1874,9 @@
 - [x] SP-1 排序状态为每 tab 左右 pane 各自持有且与目录解耦；默认 name 升序（`None`）。新建标签值拷贝克隆（含左右 pane），克隆后互不影响（`sortpersist_tabnew_clones_sort_independently`）。
 - [x] SP-2 跨会话恢复各 tab 左右 pane 排序：`session.toml` 扩展 `sort`/`right_sort` 子表并在恢复时应用（`sortpersist_roundtrip_per_pane_and_legacy_default`）；格式变更与粒度选择记入 NOTES。
 - [x] SP-3 旧会话缺字段或排序记录与 tab 数不匹配时按默认补齐、不报错；切换目录排序不变（SORT-BUG 回归覆盖）。零新依赖，不触发版本发布。
+
+### SORT-DOC（文档同步）
+
+- [x] SD-1 GUIDE §9 新增排序弹窗字段快捷键、两行提示文案、每 pane 独立/克隆/会话持久化规则；`help.txt` 的 `S` 行同步新键位。
+- [x] SD-2 SPEC SORT 节含覆盖 M18 旧边界的 MUST 与门禁；NOTES 记录归档排序重置根因、弹窗不做全屏遮罩理由、排序粒度与 `session.toml` 格式变更；本 ACCEPTANCE 补齐三项验收。
+- [x] SD-3 `harness_check` 十六条规则与全量门禁全绿；不触发版本 bump/tag/Release。

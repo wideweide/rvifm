@@ -2312,3 +2312,9 @@ rvifm record  → 静默记录访问
 - **克隆**：`Tab::cloned_view()` 由 `#[derive(Clone)]` 值拷贝 `sort`/`right.sort`，随后只清瞬态（search/visual/tags/filter/viewer 等），排序不在清除列表；新增断言确认克隆后改新 tab 不影响源 tab。
 - **会话格式变更**：`session.toml` 的 `SessionTab` 新增 `sort` / `right_sort`（`Option<Vec<SortSpec>>`，`#[serde(default)]`）。TOML 形态为 `[[tabs.sort]]` / `[[tabs.right_sort]]` 子表（字段 `field = "Name"|"Natural"|"Mtime"|"Size"|"Ext"`、`desc = bool`）；`SortField`/`SortSpec` 因此新增 serde 派生。旧会话缺这两节 → `None` → 默认排序，不报错；tab 数与排序记录不匹配也按默认补齐，不是错误态。
 - **恢复路径**：左栏用现有 `Tab::apply_sort_multi`（含 lazy_attrs 下 size/mtime 的 `fill_all_attrs`），右栏新增 `Pane::apply_sort_multi`（与 `Pane::refresh` 的重应用同源）；两者都按原文件名重新定位光标。跨会话保持已落地，无需 deferred；排序不写入 TOML 配置。
+
+### 2026-12-03 — SORT-UI 弹窗形态（WHY）
+
+- **不做全屏遮罩**：排序是对双栏列表的临时修饰，用户需要边看两侧条目边决定字段；原实现 `Clear` 整个 frame 并铺黑底，把双栏上下文全部抹掉。改为只对弹窗矩形 `Clear` + 主题 surface 铺底（复用 `tutor_surface_style()`），边框用 `pane_border_style(true)` 焦点色，弹窗外部保持列表原样；与 FIX-5/TUTOR-BADGE-3 的「矩形级不透明」口径一致。
+- **字段收敛为四个**：弹窗只列 `name`/`mtime`/`size`/`extension`（按用户指定的 `(n)ame` 等格式），`natural` 仍是合法排序字段，但仅由 `:sort natural` 使用，不进弹窗；避免把用户没要求的快捷键塞进界面。
+- **提示文案固定**：底部两行按用户给的原文逐字落地为常量 `SORT_HINT_NAV`/`SORT_HINT_KEYS`，标题仅「排序」；TestBackend 断言时先去空白再匹配（CJK 双格会插入空格，属测试画布表示而非渲染差异）。
