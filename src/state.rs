@@ -522,6 +522,8 @@ pub struct AppState {
     pub image_generation: u64,
     /// M85：当前图片的线程化协议（每图独立通道，避免 id 重置碰撞）。
     pub thread_preview: std::cell::RefCell<Option<ThreadPreview>>,
+    /// THUMB-GRID：缩略图解码缓存（路径 → 图；满则整体清空）。
+    pub thumb_cache: crate::thumbs::ThumbCache,
     /// M60-4：Office/归档/PDF 文本预览的后台行缓存（仅内存）。
     pub special_preview: PreviewCache<PathBuf, (PathBuf, Vec<String>)>,
     /// M97：Markdown 样式行后台渲染结果（与 viewer 同源导航）。
@@ -1772,6 +1774,7 @@ impl AppState {
             image_failed: None,
             image_generation: 0,
             thread_preview: std::cell::RefCell::new(None),
+            thumb_cache: std::cell::RefCell::new(std::collections::HashMap::new()),
             special_preview: PreviewCache::new(8),
             statusline_text: None,
             statusline_tx,
@@ -1978,6 +1981,7 @@ mod tests {
             pending_rename: None,
             pending_focus_name: None,
             viewer: None,
+            thumb_grid: None,
             pane_frecency: None,
             sort: None,
             pending_sort: None,
@@ -2015,6 +2019,7 @@ mod tests {
             pending_rename: None,
             pending_focus_name: None,
             viewer: None,
+            thumb_grid: None,
             pane_frecency: None,
             sort: None,
             pending_sort: None,

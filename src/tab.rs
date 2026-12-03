@@ -745,6 +745,8 @@ pub struct Tab {
     pub pending_sort: Option<PendingSort>,
     /// M17 VIEW-1：交互式查看器状态（view_mode 激活时右 pane）。
     pub viewer: Option<ViewerState>,
+    /// THUMB-GRID：缩略图网格模式（`:thumbs` 进入；路径快照 + 焦点下标）。
+    pub thumb_grid: Option<crate::thumbs::ThumbGrid>,
     /// M23-6：焦点 pane 的 Frecency 内嵌搜索（Pane 模式，非浮层）。
     pub pane_frecency: Option<FrecencyPane>,
     /// M19-2：进入远端前的本地位置（`h` 在远端根目录时返回此地）。
@@ -1028,6 +1030,7 @@ impl Tab {
             pending_rename: None,
             pending_focus_name: None,
             viewer: None,
+            thumb_grid: None,
             pane_frecency: None,
             sort: None,
             pending_sort: None,
@@ -3447,6 +3450,7 @@ mod tests {
             pending_rename: None,
             pending_focus_name: None,
             viewer: None,
+            thumb_grid: None,
             pane_frecency: None,
             sort: None,
             pending_sort: None,
@@ -3568,6 +3572,7 @@ mod tests {
             pending_rename: None,
             pending_focus_name: None,
             viewer: None,
+            thumb_grid: None,
             pane_frecency: None,
             sort: None,
             pending_sort: None,

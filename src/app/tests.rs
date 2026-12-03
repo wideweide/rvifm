@@ -849,6 +849,7 @@ fn tab_at(path: &str) -> Tab {
         pending_rename: None,
         pending_focus_name: None,
         viewer: None,
+        thumb_grid: None,
         pane_frecency: None,
         sort: None,
         pending_sort: None,
@@ -9154,6 +9155,123 @@ fn m39_1_hex_viewer_binary_and_goto() {
     }
     assert!(s.contains("00000000"), "hex 行偏移可见: {s}");
     assert!(s.contains("AAAAAAAA"), "ASCII 侧栏可见: {s}");
+}
+
+#[test]
+fn thumb_grid_command_and_render() {
+    // THUMB-GRID：:thumbs 收集当前目录全部图片进网格；再执行退出；
+    // 无图片目录报错；渲染标题与焦点格可见。
+    fn solid_png(w: u32, h: u32) -> Vec<u8> {
+        let rgba = image::RgbaImage::from_pixel(w, h, image::Rgba([255, 0, 0, 255]));
+        let img = image::DynamicImage::ImageRgba8(rgba);
+        let mut out = std::io::Cursor::new(Vec::new());
+        img.write_to(&mut out, image::ImageFormat::Png).unwrap();
+        out.into_inner()
+    }
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("a.png"), solid_png(40, 20)).unwrap();
+    fs::write(tmp.path().join("b.jpg"), solid_png(30, 30)).unwrap();
+    fs::write(tmp.path().join("c.txt"), b"hello").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+
+    assert!(exec_command_impl(&mut state, "thumbs").is_ok());
+    let grid = state.active_tab().thumb_grid.as_ref().unwrap();
+    assert_eq!(grid.paths.len(), 2, "仅图片条目入网格");
+    assert!(state.active_tab().view_mode, "网格复用 view 模式右 pane");
+    assert_eq!(grid.focus, 0);
+
+    // 焦点移动（j/l 语义由 keys 层用 cols 计算；此处直接验证聚焦钳制）。
+    state.active_tab_mut().thumb_grid.as_mut().unwrap().focus = 5;
+    let backend = ratatui::backend::TestBackend::new(120, 40);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal
+        .draw(|f| render(f, &state, &InputMode::Normal, Some("")))
+        .unwrap();
+    let buf = terminal.backend().buffer();
+    let mut s = String::new();
+    for y in 0..40u16 {
+        for x in 0..120u16 {
+            s.push_str(buf[(x, y)].symbol());
+        }
+    }
+    assert!(s.contains("thumbs"), "网格标题可见: {s}");
+    assert!(s.contains("a.png"), "格标题文件名可见: {s}");
+
+    // 再执行 :thumbs → 退出网格。
+    assert!(exec_command_impl(&mut state, "thumbs").is_ok());
+    assert!(state.active_tab().thumb_grid.is_none());
+
+    // 无图片目录 → 可读报错。
+    let empty = TempDir::new().unwrap();
+    let mut state2 = AppState::new(Tab::from_physical(empty.path(), Config::default()).unwrap());
+    let r = exec_command_impl(&mut state2, "thumbs");
+    assert!(r.is_err() && r.unwrap_err().contains("无图片"));
+}
+
+#[test]
+fn thumb_grid_key_navigation() {
+    // THUMB-GRID：网格内 j/k/h/l 按列数移动并钳制；Enter 打开选中图
+    // 进入普通预览（thumb_grid 清除、viewer 指向该路径）。
+    let tmp = TempDir::new().unwrap();
+    for i in 0..5 {
+        let rgba = image::RgbaImage::from_pixel(20, 10, image::Rgba([0, 255, 0, 255]));
+        let img = image::DynamicImage::ImageRgba8(rgba);
+        let mut out = std::io::Cursor::new(Vec::new());
+        img.write_to(&mut out, image::ImageFormat::Png).unwrap();
+        fs::write(tmp.path().join(format!("im{i}.png")), out.into_inner()).unwrap();
+    }
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    assert!(exec_command_impl(&mut state, "thumbs").is_ok());
+    // 模拟首帧渲染写入的列数（3 列）。
+    state
+        .active_tab_mut()
+        .thumb_grid
+        .as_mut()
+        .unwrap()
+        .cols
+        .set(3);
+
+    let mut input = InputState::default();
+    press(
+        &mut state,
+        &mut input,
+        KeyCode::Char('l'),
+        KeyModifiers::NONE,
+    );
+    assert_eq!(state.active_tab().thumb_grid.as_ref().unwrap().focus, 1);
+    press(
+        &mut state,
+        &mut input,
+        KeyCode::Char('j'),
+        KeyModifiers::NONE,
+    );
+    // 1 + 3 = 4（钳制到 n-1 = 4）。
+    assert_eq!(state.active_tab().thumb_grid.as_ref().unwrap().focus, 4);
+    press(
+        &mut state,
+        &mut input,
+        KeyCode::Char('k'),
+        KeyModifiers::NONE,
+    );
+    // 4 - 3 = 1。
+    assert_eq!(state.active_tab().thumb_grid.as_ref().unwrap().focus, 1);
+    press(
+        &mut state,
+        &mut input,
+        KeyCode::Char('h'),
+        KeyModifiers::NONE,
+    );
+    assert_eq!(state.active_tab().thumb_grid.as_ref().unwrap().focus, 0);
+
+    // Enter：退出网格并进入该图普通预览。
+    press(&mut state, &mut input, KeyCode::Enter, KeyModifiers::NONE);
+    assert!(state.active_tab().thumb_grid.is_none());
+    let viewer = state.active_tab().viewer.as_ref().unwrap();
+    assert_eq!(
+        viewer.path.as_ref().unwrap(),
+        &tmp.path().join("im0.png"),
+        "Enter 打开焦点格图片"
+    );
 }
 
 #[test]

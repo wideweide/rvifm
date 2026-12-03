@@ -2551,6 +2551,7 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "tabname",
     "tabnew",
     "tag",
+    "thumbs",
     "colorscheme",
     "touch",
     "trash",
@@ -4953,6 +4954,37 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
                 } else {
                     "view: 已关闭预览".to_owned()
                 }),
+            })
+        }
+        Some("thumbs") => {
+            // THUMB-GRID：缩略图网格（当前目录全部图片；解码/编码与
+            // 单图预览同源）。
+            let tab = state.active_tab_mut();
+            if tab.thumb_grid.is_some() {
+                tab.thumb_grid = None;
+                return Ok(ExecOutcome::Done {
+                    msg: Some("thumbs: 已退出缩略图网格".to_owned()),
+                });
+            }
+            let (entries, root) = match tab.focused_location() {
+                crate::tab::Location::Physical(p) => (tab.focused_entries(), p.as_path()),
+                _ => {
+                    return Err("thumbs: 仅支持本地目录".to_owned());
+                }
+            };
+            let paths = crate::thumbs::image_files_in(entries, root);
+            if paths.is_empty() {
+                return Err("thumbs: 当前目录无图片文件".to_owned());
+            }
+            tab.view_mode = true;
+            tab.preview_focus = false;
+            tab.thumb_grid = Some(crate::thumbs::ThumbGrid {
+                paths,
+                focus: 0,
+                cols: std::cell::Cell::new(1),
+            });
+            Ok(ExecOutcome::Done {
+                msg: Some("thumbs: 缩略图网格已开启（j/k 移动，Enter 打开）".to_owned()),
             })
         }
         Some(cmd @ ("select" | "unselect")) => {

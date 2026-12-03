@@ -2348,3 +2348,12 @@ rvifm record  → 静默记录访问
 - **防过期**：补齐分块携带 pane 目录代次（与 M92-1 DirLoad 同套 `pane_generations`），期间换目录/换 pane 即作废；`attrs_inflight: HashSet<(tab, right)>` 防同 pane 重复 worker；`drain_dir_loads` 应用目录加载成功后自动触发预取（首屏落定即开始补齐，`:sort` 到达时数据多半已就绪）。
 - **口径纪律**：bench.md 双基线（首屏 450ms / 全量 1.48s）分开记录；SORT-PREFETCH 只改变「全量路径何时发生、阻塞与否」，不改变 stat 总量，不混算加速比。
 - **测试态口径**：cfg(test) 下 `load_entries` 仍全量 stat，lazy 异步语义仅非测试态生效；测试通过手工清空元数据模拟 lazy 首屏（`sort_prefetch_pending_sort_applied_after_background_fill`、`drain_dir_loads_triggers_attrs_prefetch`）。
+
+### 2026-12-03 — THUMB-GRID 缩略图网格设计（AUDIT-EXTRACT §7）
+
+- **入口与形态**：`:thumbs` 命令进入（键位系统无空闲单键可绑，命令入口与 `:view`/`o` 同族）；复用 view 模式右 pane（`tab.thumb_grid: Option<ThumbGrid>`，`view_mode = true`），不新增布局模式。网格内 `j/k/h/l` 按列数移动焦点格（列数首帧渲染时按预览区宽度写入 `ThumbGrid.cols: Cell<u16>`），`Enter` 打开焦点格图片进普通预览，`Esc`/再执行 `:thumbs` 退出。
+- **同源纪律**：解码走 `decode_for_preview(path, THUMB_MAX_SIDE=192)`（与单图预览同一函数，仅 max side 更小），编码走 `ImageEngine::render_dynamic`（协议探测 → halfblocks 回退链由 engine 内部决定，无硬编码分支）；解码缓存 `AppState.thumb_cache: RefCell<HashMap<PathBuf, DynamicImage>>` 按路径命中零解码，满 64 整体清空（简单可预期，不引入 LRU）。
+- **只读本地目录**：`image_files_in` 仅收集 `is_image_file` 的非目录条目；归档/远端目录报错「仅支持本地目录」——远端浏览的图片网格不在本任务范围（FTP-WEBDAV 批次另议）。
+- **按键路由位置**：网格路由插在查看器焦点路由之前、`preview_owns_key` 之后；`q`/`Ctrl-C`/`命令模式` 等不受拦截（`_ => {}` 放行），`:` 交由正常分发进命令模式（曾误拦 `:` 返回 Continue 阻断命令输入，已修正）。
+- **文档联动**：VIEW-CONTRACT 新增 S4 状态 + §3.1 转换行 + §3.5 键矩阵；命令总数 62→63 使 tutor 覆盖率口径 60/62（96.8%）→ 60/63（95.2%），README/GUIDE 同步（harness R16 校验）。
+- **rustc ICE**：rustc 1.100.1 增量编译在改动能触发 trait 求解查询时报 ICE（`implementations_of_trait`），`cargo clean -p rvifm` 或 `CARGO_INCREMENTAL=0` 可绕过；非代码问题，NOTES 留档。

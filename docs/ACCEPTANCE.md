@@ -1891,7 +1891,7 @@
 - [ ] AE-GI-MIGRATE GUIDE 含 `gi` + lazygit/gitui 配置与操作对照表（待验）
 - [x] AE-SORT-PREFETCH 全量 stat+排序有预取/进度提示，双基线口径不混算（2026-12-03：lazy 模式下 `:sort size/mtime` 挂起排序 + 后台分块补齐（4096/块）+ 完成自动应用 + 状态栏「补齐元数据 k/n」进度；bench.md 双基线口径分开记录，不混算）
 - [x] AE-BENCH-PR PR 触发 bench 回归门禁（2026-12-03：bench.yml 增 `pull_request: types: [labeled]` + job 级 `if`（label `bench` / schedule / dispatch 三路），打 `bench` 标签即跑 450.97ms ±10% 阈值门禁，nightly 兜底；YAML 校验通过）
-- [ ] AE-THUMB-GRID 缩略图网格模式可用且与预览栈同源（待验）
+- [x] AE-THUMB-GRID 缩略图网格模式可用且与预览栈同源（2026-12-03：`:thumbs` 进入本地目录图片网格，j/k/h/l 按列数移动焦点，Enter 打开进普通预览，Esc/`:thumbs` 退出；解码走 `decode_for_preview`（max side 192）+ 编码走 `ImageEngine::render_dynamic`，与单图预览同源；解码缓存按路径命中；VIEW-CONTRACT §2/§3.1/§3.5 已同步 S4 状态矩阵；5 单元测试 + 2 集成测试全绿）
 - [ ] AE-FTP-WEBDAV FTP/WebDAV 浏览走 RemoteFs 抽象与既有只读边界（待验）
 
 ## 142. I18N — 英文文档分层与滞后基线（见 SPEC I18N 节，待逐项执行）

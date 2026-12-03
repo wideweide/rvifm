@@ -33,4 +33,5 @@ pub mod state;
 pub mod store;
 pub mod tab;
 pub mod theme;
+pub mod thumbs;
 pub mod tutor;

@@ -2480,6 +2480,69 @@ pub(crate) fn handle_key(
         return Outcome::Continue;
     }
 
+    // THUMB-GRID：网格模式按键——焦点留列表即可导航（预览对侧渲染网格）。
+    // Enter 打开选中图进入普通预览；Esc 退出网格（view 模式保持）；其余按键
+    // 放行（q 退出等不受影响）。
+    if state.active_tab().view_mode && state.active_tab().thumb_grid.is_some() {
+        match key.code {
+            KeyCode::Char('j')
+            | KeyCode::Down
+            | KeyCode::Char('k')
+            | KeyCode::Up
+            | KeyCode::Char('h')
+            | KeyCode::Left
+            | KeyCode::Char('l')
+            | KeyCode::Right => {
+                let (n, cols, focus) = {
+                    let tab = state.active_tab();
+                    match tab.thumb_grid.as_ref() {
+                        Some(g) => (g.paths.len(), g.cols.get().max(1) as usize, g.focus),
+                        None => return Outcome::Continue,
+                    }
+                };
+                if n == 0 {
+                    return Outcome::Continue;
+                }
+                let mut next = focus as i64;
+                match key.code {
+                    KeyCode::Char('j') | KeyCode::Down => next += cols as i64,
+                    KeyCode::Char('k') | KeyCode::Up => next -= cols as i64,
+                    KeyCode::Char('l') | KeyCode::Right => next += 1,
+                    KeyCode::Char('h') | KeyCode::Left => next -= 1,
+                    _ => {}
+                }
+                next = next.max(0).min(n as i64 - 1);
+                state.active_tab_mut().thumb_grid.as_mut().unwrap().focus = next as usize;
+                *msg = Some(format!("缩略图 {}/{}", next + 1, n));
+                return Outcome::Continue;
+            }
+            KeyCode::Enter => {
+                let path = {
+                    let tab = state.active_tab();
+                    tab.thumb_grid
+                        .as_ref()
+                        .and_then(|g| g.paths.get(g.focus).cloned())
+                };
+                if let Some(path) = path {
+                    let tab = state.active_tab_mut();
+                    tab.thumb_grid = None;
+                    tab.viewer = Some(crate::tab::ViewerState {
+                        path: Some(path),
+                        ..Default::default()
+                    });
+                    *msg = Some("缩略图网格已退出，进入图片预览".to_owned());
+                }
+                return Outcome::Continue;
+            }
+            KeyCode::Esc => {
+                state.active_tab_mut().thumb_grid = None;
+                *msg = Some("thumbs: 已退出缩略图网格".to_owned());
+                return Outcome::Continue;
+            }
+            _ => {} // `:` 等其余按键放行（命令模式由正常分发处理）
+        }
+    }
+
     // M17 VIEW-1：查看器内滚动/搜索/退出全部作用于查看器（列表光标不动）；
     // `:` 放行进入命令模式。
     // M17/M121：查看器焦点——所有按键由共享预览 Nav 处理，不触发文件操作。

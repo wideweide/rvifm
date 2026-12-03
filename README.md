@@ -10,7 +10,7 @@
 > **安装说明**：crates.io 已对齐 1.6.0，`cargo install rvifm` 可安装当前版本；
 > 最新功能请下载 GitHub Release 归档（v1.6.0）。CI 三平台结论以最近一次 main run 为准。
 
-**当前状态：v1.6.0（2026-11-28 发布；GitHub Release 三 musl 归档 + SHA256SUMS，crates.io 1.6.0）。** 本版本涵盖 M86–M104：流式传输与队列后台化、异步目录与排序正确性修复、运维深度（du/dup/checksum/sync/extract）、Git 扩展与 doctor/undolist/split/join、Markdown 预览、轻量扩展点与钩子、Termux/窄屏适配、CI 可信度收口；向导 14 模块 126 项，覆盖 60/62 条命令（96.8%）。人工终端项（原生协议大图、rar 工具环境、真实 IME 桌面会话）保持 deferred。**用户手册见 [docs/GUIDE.md](docs/GUIDE.md)**，执行协议见 [AGENTS.md](AGENTS.md)，进度见 [docs/STATE.md](docs/STATE.md)。
+**当前状态：v1.6.0（2026-11-28 发布；GitHub Release 三 musl 归档 + SHA256SUMS，crates.io 1.6.0）。** 本版本涵盖 M86–M104：流式传输与队列后台化、异步目录与排序正确性修复、运维深度（du/dup/checksum/sync/extract）、Git 扩展与 doctor/undolist/split/join、Markdown 预览、轻量扩展点与钩子、Termux/窄屏适配、CI 可信度收口；向导 14 模块 126 项，覆盖 60/63 条命令（95.2%）。人工终端项（原生协议大图、rar 工具环境、真实 IME 桌面会话）保持 deferred。**用户手册见 [docs/GUIDE.md](docs/GUIDE.md)**，执行协议见 [AGENTS.md](AGENTS.md)，进度见 [docs/STATE.md](docs/STATE.md)。
 
 ## 文档导航
  
@@ -89,7 +89,7 @@ vifm 是一个成熟、强大的双栏文件管理器，但它的许多核心能
 
 ## 核心特性
 
-- **向导模式**：`:tutor` 交互式教程+自验清单——**14 个模块 126 项，覆盖 60/62 条命令（96.8%）**（透明放行边学边练：Ctrl+Y 掌握 / Ctrl+N 记错题本 / Ctrl+Q 退出后可 `:tutor` 重进 / 模块完成 Enter 回列表；有记录模块只显示错题且编号不变；进度按稳定 ID 持久化、`:tutor reset <模块>` 重置）。首次无配置自动进入，模块首项为「向导模式用法」；练习在临时沙箱 `left/`、`right/` 目录进行，操作真实生效但不会写入 frecency。学习进度栏显示修仙境界（入门 ○ → 真仙 ★），新手上手与发布前自验两用
+- **向导模式**：`:tutor` 交互式教程+自验清单——**14 个模块 126 项，覆盖 60/63 条命令（95.2%）**（透明放行边学边练：Ctrl+Y 掌握 / Ctrl+N 记错题本 / Ctrl+Q 退出后可 `:tutor` 重进 / 模块完成 Enter 回列表；有记录模块只显示错题且编号不变；进度按稳定 ID 持久化、`:tutor reset <模块>` 重置）。首次无配置自动进入，模块首项为「向导模式用法」；练习在临时沙箱 `left/`、`right/` 目录进行，操作真实生效但不会写入 frecency。学习进度栏显示修仙境界（入门 ○ → 真仙 ★），新手上手与发布前自验两用
 - **多标签**：`:tabnew` / `:tabclose` / `gt` / `gT` / `N gt` / `:tabmove`，每个 tab 独立状态
 - **vim 风格浏览**：`j/k/h/l`、`gg/G`、`Ctrl-u/Ctrl-d`、`/` 搜索（smart-case）、`n/N`、`=` glob 过滤（作用于焦点 pane，状态显示在该栏顶部路径，Esc 清除）
 - **文件操作与撤销**：复制、移动、删除（应用内暂存可恢复）、重命名、新建、符号链接创建（`:link`，Windows 目录联接回退）、结构化批量重命名（`:rename s/<pat>/<repl>/[i]` / `prefix=` / `suffix=` / `seq=`，预览确认），`u` 逆序撤销（含跨 tab）

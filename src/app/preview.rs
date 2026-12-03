@@ -48,6 +48,12 @@ pub(crate) fn render_view_content(
     area: ratatui::layout::Rect,
 ) {
     let tab = state.active_tab();
+    // THUMB-GRID：网格模式直接渲染缩略图网格（解码/编码与单图预览
+    // 同源，走 ImageEngine 同一路径）。
+    if let Some(grid) = tab.thumb_grid.as_ref() {
+        render_thumb_grid(frame, state, area, grid);
+        return;
+    }
     // M52-1：`:view` 恒对侧预览，目标取焦点栏光标文件（M34-4 焦点感知语义）。
     // M53-3：归档成员走临时只读副本（由事件循环按光标解出）。
     // M118-8：当前光标文件优先——防抖期间显示「预览生成中」占位，稳定后
@@ -69,6 +75,40 @@ pub(crate) fn render_view_content(
         return;
     };
     render_view_path(frame, state, &path, area, tab.viewer.as_ref());
+}
+
+/// THUMB-GRID：缩略图网格渲染（标题 + 边框 + 网格；焦点格反显）。
+fn render_thumb_grid(
+    frame: &mut Frame,
+    state: &AppState,
+    area: ratatui::layout::Rect,
+    grid: &crate::thumbs::ThumbGrid,
+) {
+    let focused = state.active_tab().preview_focus;
+    let title_style = if focused {
+        crate::app::render::vifm_style("TopLineSel")
+    } else {
+        crate::app::render::vifm_style("TopLine")
+    };
+    let title_label = format!(
+        "thumbs · 缩略图网格（{} 张，j/k 移动，Enter 打开，Esc 退出）",
+        grid.paths.len()
+    );
+    let [title_area, box_area] = ratatui::layout::Layout::vertical([
+        ratatui::layout::Constraint::Length(1),
+        ratatui::layout::Constraint::Min(0),
+    ])
+    .areas(area);
+    frame.render_widget(ratatui::widgets::Clear, title_area);
+    frame.render_widget(
+        ratatui::widgets::Paragraph::new(ratatui::text::Line::from(title_label)).style(title_style),
+        title_area,
+    );
+    let box_block = ratatui::widgets::Block::bordered()
+        .border_style(crate::app::render::pane_border_style(true));
+    let inner = box_block.inner(box_area);
+    frame.render_widget(box_block, box_area);
+    crate::thumbs::render_grid(frame, &state.thumb_cache, &state.image_engine, inner, grid);
 }
 
 /// FIX-8：按给定路径复用 `:view` 的图片、Office/PDF、目录、语法高亮与
