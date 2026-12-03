@@ -2356,4 +2356,5 @@ rvifm record  → 静默记录访问
 - **只读本地目录**：`image_files_in` 仅收集 `is_image_file` 的非目录条目；归档/远端目录报错「仅支持本地目录」——远端浏览的图片网格不在本任务范围（FTP-WEBDAV 批次另议）。
 - **按键路由位置**：网格路由插在查看器焦点路由之前、`preview_owns_key` 之后；`q`/`Ctrl-C`/`命令模式` 等不受拦截（`_ => {}` 放行），`:` 交由正常分发进命令模式（曾误拦 `:` 返回 Continue 阻断命令输入，已修正）。
 - **文档联动**：VIEW-CONTRACT 新增 S4 状态 + §3.1 转换行 + §3.5 键矩阵；命令总数 62→63 使 tutor 覆盖率口径 60/62（96.8%）→ 60/63（95.2%），README/GUIDE 同步（harness R16 校验）。
+- **FTP-WEBDAV 决策（2026-12-03）**：FTP/WebDAV 纯 std 实现，不引入 FTP/WebDAV crate。FTP 控制连接用 `Mutex<BufReader<TcpStream>>` 内部可变性，PASV 数据连接每次 `accept()`；MLSD 优先、`ls -l` 回退；RETR/STOR/DELE/MKD/RNFR+RNTO/SIZE/MDTM。WebDAV 纯 HTTP/1.1（Connection: close，每请求新建连接），PROPFIND（ Depth:1/0）、GET/PUT/DELETE/MKCOL/MOVE；Basic auth 自写 base64；multistatus 字符串扫描解析（命名空间前缀兼容）。config 侧 `RemoteEntry.protocol` 字段（"ftp"/"webdav"，缺省 SFTP），`:remote <name>` 按 protocol 路由。口令经 AskPass 注入不落盘。命令总数 63→65 使 tutor 覆盖率口径 60/63（95.2%）→ 60/65（92.3%），README/GUIDE 同步（harness R16 校验）。
 - **rustc ICE**：rustc 1.100.1 增量编译在改动能触发 trait 求解查询时报 ICE（`implementations_of_trait`），`cargo clean -p rvifm` 或 `CARGO_INCREMENTAL=0` 可绕过；非代码问题，NOTES 留档。

@@ -4163,25 +4163,59 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
                         let entry = all.get(name).ok_or_else(|| {
                             format!("remote: 未配置 `{name}`（:remote 无参查看）")
                         })?;
-                        let params = entry.to_params(name);
-                        match remote_connect_enter(state, name, params) {
-                            Ok(m) => return Ok(ExecOutcome::Done { msg: Some(m) }),
-                            Err(RemoteConnectErr::Fingerprint { name, params, fp }) => {
-                                // M39-4：ask 首连 → 指纹确认覆盖层。
-                                return Ok(ExecOutcome::RemoteFingerprint {
-                                    name,
-                                    params: *params,
-                                    fp,
-                                });
+                        let root = entry.root.clone().unwrap_or_else(|| PathBuf::from("/"));
+                        match entry.protocol.as_deref() {
+                            Some("ftp") => {
+                                match crate::remote::ftp::FtpBackend::connect(entry.to_ftp_params())
+                                {
+                                    Ok(backend) => {
+                                        register_remote_session(state, name, Box::new(backend));
+                                        remote_enter(state, name, &root)?;
+                                        return Ok(ExecOutcome::Done {
+                                            msg: Some(format!(
+                                                "remote: 已进入 {name}（FTP；h 返回本地目录）"
+                                            )),
+                                        });
+                                    }
+                                    Err(e) => return Err(format!("remote: FTP 连接失败: {e}")),
+                                }
                             }
-                            Err(RemoteConnectErr::Auth { name, params }) => {
-                                // M22-3：公钥认证失败 → 口令输入（不落盘）。
-                                return Ok(ExecOutcome::RemotePass {
-                                    name,
-                                    params: *params,
-                                });
+                            Some("webdav") => match crate::remote::webdav::WebDavBackend::connect(
+                                entry.to_webdav_params(name),
+                            ) {
+                                Ok(backend) => {
+                                    register_remote_session(state, name, Box::new(backend));
+                                    remote_enter(state, name, &root)?;
+                                    return Ok(ExecOutcome::Done {
+                                        msg: Some(format!(
+                                            "remote: 已进入 {name}（WebDAV；h 返回本地目录）"
+                                        )),
+                                    });
+                                }
+                                Err(e) => return Err(format!("remote: WebDAV 连接失败: {e}")),
+                            },
+                            _ => {
+                                let params = entry.to_params(name);
+                                match remote_connect_enter(state, name, params) {
+                                    Ok(m) => return Ok(ExecOutcome::Done { msg: Some(m) }),
+                                    Err(RemoteConnectErr::Fingerprint { name, params, fp }) => {
+                                        // M39-4：ask 首连 → 指纹确认覆盖层。
+                                        return Ok(ExecOutcome::RemoteFingerprint {
+                                            name,
+                                            params: *params,
+                                            fp,
+                                        });
+                                    }
+                                    Err(RemoteConnectErr::Auth { name, params }) => {
+                                        // M22-3：公钥认证失败 → 口令输入（不落盘）。
+                                        return Ok(ExecOutcome::RemotePass {
+                                            name,
+                                            params: *params,
+                                        });
+                                    }
+                                    Err(RemoteConnectErr::Other(e)) => return Err(e),
+                                }
                             }
-                            Err(RemoteConnectErr::Other(e)) => return Err(e),
                         }
                     }
                     let root = crate::remote::config::load_remotes_toml(

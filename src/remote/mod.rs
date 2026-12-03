@@ -172,8 +172,10 @@ pub trait RemoteFs {
 }
 
 pub mod config;
+pub mod ftp;
 pub mod known_hosts;
 pub mod sftp;
+pub mod webdav;
 
 #[cfg(test)]
 mod tests {

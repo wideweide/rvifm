@@ -23,6 +23,8 @@ pub struct RemoteEntry {
     pub strict_host_key: Option<String>,
     /// M39-4：ProxyJump 跳板（`host[:port]`；仅 ssh config 透传，SIMPLIFIED）。
     pub proxy_jump: Option<String>,
+    /// FTP-WEBDAV：协议类型（`protocol = "ftp" | "webdav"`；缺省 SFTP）。
+    pub protocol: Option<String>,
 }
 
 impl RemoteEntry {
@@ -53,6 +55,36 @@ impl RemoteEntry {
             strict_host_key: strict,
             accept_new_host_key: false,
             proxy_jump: self.proxy_jump.clone(),
+        }
+    }
+
+    /// FTP-WEBDAV：FTP 连接参数（protocol = "ftp" 条目）。
+    pub fn to_ftp_params(&self) -> super::ftp::FtpParams {
+        super::ftp::FtpParams {
+            host: self.host.clone(),
+            port: self.port.unwrap_or(21),
+            user: self.user.clone().unwrap_or_else(|| "anonymous".to_owned()),
+            password: None, // FTP 口令经 AskPass 流程注入（SIMPLIFIED：remotes.toml 不存明文口令）
+            root: self.root.clone(),
+        }
+    }
+
+    /// FTP-WEBDAV：带口令的 FTP 参数（AskPass 注入后调用）。
+    pub fn to_ftp_params_with_password(&self, password: &str) -> super::ftp::FtpParams {
+        let mut p = self.to_ftp_params();
+        p.password = Some(password.to_owned());
+        p
+    }
+
+    /// FTP-WEBDAV：WebDAV 连接参数（protocol = "webdav" 条目）。
+    pub fn to_webdav_params(&self, name: &str) -> super::webdav::WebDavParams {
+        super::webdav::WebDavParams {
+            host: self.host.clone(),
+            port: self.port.unwrap_or(80),
+            user: self.user.clone().unwrap_or_default(),
+            password: None, // 同 FTP：口令经 AskPass 注入
+            root: self.root.clone().unwrap_or_else(|| PathBuf::from("/")),
+            name: name.to_owned(),
         }
     }
 }
@@ -103,6 +135,10 @@ pub fn load_remotes_toml(path: &Path) -> BTreeMap<String, RemoteEntry> {
                     .and_then(|v| v.as_str())
                     .map(String::from),
                 proxy_jump: None, // 仅 ssh config 透传（SIMPLIFIED）
+                protocol: table
+                    .get("protocol")
+                    .and_then(|v| v.as_str())
+                    .map(String::from),
             },
         );
     }
@@ -225,6 +261,7 @@ pub fn resolve_all(remotes_path: &Path, ssh_config_path: &Path) -> BTreeMap<Stri
                 known_hosts: None,
                 strict_host_key: None,
                 proxy_jump: f.and_then(|x| x.proxy_jump),
+                protocol: None, // ssh config 别名缺省 SFTP
             }
         });
     }
