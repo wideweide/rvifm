@@ -2985,27 +2985,40 @@ append_rules = [
 
 - 不改变七个覆盖层的按键语义、标题文案与数据加载逻辑；不调整三段式状态栏。
 
-## I18N — 英文 README 与文档数字门禁（2026-12-03 蒸馏）
+## I18N — 英文文档分层与滞后基线（2026-12-03 蒸馏，同日调整）
 
-**来源**：全面审计报告（2026-12-03）§8 M131「英文界面/文档」；用户 2026-12-03 裁决范围——仅英文 README + 门禁，中文保持唯一事实源（见 NOTES 同日条目）。
+**来源**：全面审计报告（2026-12-03）§8 M131「英文界面/文档」，用户 2026-12-03 裁决范围与三处调整（tutor 界面文字提级、发布不自动翻译、补滞后基线；见 NOTES 同日条目）。核心原则：**中文唯一事实源，英文派生视图**。
+
+**分层**
+
+| 层 | 内容 | 处理 |
+|---|---|---|
+| L0 | AGENTS / SPEC / PLAN / TASKS / ACCEPTANCE / STATE / NOTES / REVIEW / 5 份契约 | 不译；英文档不作为验收依据 |
+| L1（第一梯队，发布前更新） | `README.en.md`、`GUIDE.en.md`、tutor 界面文字（导航提示 / 按钮 / 状态栏） | 手动发起翻译；头部标 commit 基线；不进指标扫描 |
+| L2（第二梯队，稳定后翻译） | tutor 126 项条目内容英文版 | 等 L1 稳定且有国际用户反馈后再做 |
+| L3（暂不做） | TUI 其他界面文字（`help.txt` / 状态消息）全量 i18n | 另立里程碑，与文档翻译分开 |
 
 **MUST**
 
-1. **I18N-1 英文 README**：新增 `README.en.md`，作为对外分享的最小集（定位 / 与 vifm 对比 / 核心特性 / 安装 / 快速开始 / 配置理念 / 非目标 / 链接回中文文档）。首行标明「译自 README.md（中文权威）；数字勿手改」。中文 `README.md` 的文档导航表加英文入口。
-2. **I18N-2 数字门禁**：`scripts/doc_metrics.py --json` 新增 `version`（读 `Cargo.toml`）；`harness_check.py` R16 扩展校验英文 README 的版本号与 `Cargo.toml` 一致、不含过期统计（127 项 / 100% 覆盖等）、中文 README 含英文入口链接。
+1. **I18N-1 英文 README**：`README.en.md` 作为对外分享最小集（定位 / 与 vifm 对比 / 核心特性 / 安装 / 快速开始 / 配置理念 / 非目标 / 链接回中文文档）；首行标「译自 README.md（中文权威）；数字勿手改」**并加滞后基线注释** `<!-- Translated from README.md @ <commit-hash>, version <x.y.z> -->`；中文 README 文档导航加英文入口。
+2. **I18N-2 数字门禁**：`scripts/doc_metrics.py --json` 输出 `version`（读 `Cargo.toml`）与英文档头部基线 hash；harness R16 扩展校验英文档版本号与 `Cargo.toml` 一致、不含过期统计（127 项 / 100% 覆盖等）、中文 README 含英文入口链接。英文档**不进指标扫描**。
+3. **I18N-3 第一梯队完整版**：`GUIDE.en.md` + tutor 界面文字英文化；两者头部同样标 commit 基线。手动发起、用户审校后合并；不在发布时自动执行。
+4. **I18N-4（可延期）**：tutor 126 项条目内容英文版；不进入 `doc_metrics` 扫描，不冲击 126 项计数。
+5. **I18N-5（另立项）**：TUI 全面 i18n（`help.txt` / 状态消息 / 配置模板），与文档翻译分开。
+6. **发布前检查**（见 AGENTS.md §3「发布前检查（I18N）」）：只检查基线 hash/版本并输出滞后提醒，不自动翻译；翻译由用户确认后作为独立任务发起。
 
 **SIMPLIFIED**
 
-- 英文 README 不硬编码向导项数/命令覆盖率等统计，只写版本号；这些数字以中文 README/GUIDE 与 `doc_metrics.py` 为事实源。
-- 不翻译 harness 文档（AGENTS/SPEC/PLAN/TASKS/ACCEPTANCE/STATE/NOTES/REVIEW / 契约）；不做逐行全译。
+- 英文档不硬编码向导项数/命令覆盖率等统计，只写版本号与基线 hash；这些数字以中文 README/GUIDE 与 `doc_metrics.py` 为事实源。
+- tutor 界面文字先译、条目内容后译；「计数翻倍」担忧由「英文文件不进指标扫描」解决，不构成降级理由。
+- 不翻译 harness 文档；发布门禁只保证英文档不误导用户，不保证每次发布都最新。
 
 **OUT_OF_SCOPE**
 
-- 不做 TUI 界面 i18n（`help.txt` / tutor / 状态消息 / 英文配置模板）；不新增 crate。
-- 不新建 `GUIDE.en.md`（后续按用户反馈再立项）。
-- 不触发版本 bump/tag/GitHub Release。
+- 不把发布流程改为自动翻译；不新增 crate；不触发版本 bump/tag/GitHub Release。
+- 英文文档不作为验收依据；行为变更以中文契约 / SPEC 为准。
 
-**门禁**：`harness_check` 十六条规则全绿；`--version` 冒烟；不触发版本发布。
+**门禁**：`harness_check` 十六条规则全绿；`--version` 冒烟；英文档头部基线可解析；不触发版本发布。
 
 ## SORT — 排序弹窗、归档返回保持与每 pane 持久化（2026-12-03 蒸馏；优先批次）
 

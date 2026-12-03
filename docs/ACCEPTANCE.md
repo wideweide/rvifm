@@ -1893,3 +1893,13 @@
 - [ ] AE-BENCH-PR PR 触发 bench 回归门禁（待验）
 - [ ] AE-THUMB-GRID 缩略图网格模式可用且与预览栈同源（待验）
 - [ ] AE-FTP-WEBDAV FTP/WebDAV 浏览走 RemoteFs 抽象与既有只读边界（待验）
+
+## 142. I18N — 英文文档分层与滞后基线（见 SPEC I18N 节，待逐项执行）
+
+> 本批次 I18N-1/2 为 WIP（暂停），I18N-3 待发起，I18N-4/5 deferred；下列条目在对应任务执行后勾选。
+
+- [ ] IA-1 `README.en.md` 头部含 `Translated from @ <hash>, version <x.y.z>` 注释且版本与 `Cargo.toml` 一致，中文 README 含英文入口（待验）
+- [ ] IA-2 `doc_metrics.py --json` 输出 `version` 与英文档基线 hash；R16 校验英文档版本/过期数字/入口链接，且英文档不进入指标扫描（待验）
+- [ ] IA-3 AGENTS.md §3 含发布前检查（I18N）：只输出滞后提醒、不自动翻译，翻译由用户手动发起（待验）
+- [ ] IA-4 `GUIDE.en.md` 与 tutor 界面文字英文化（第一梯队），头部标基线、人工审校后合并（待验）
+- [ ] IA-5 tutor 条目英文版与 TUI 全面 i18n 分别标 deferred / 另立项，未混入第一梯队（待验）

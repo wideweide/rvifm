@@ -1438,12 +1438,15 @@
 - [x] AUDIT-SELF-2 新增 `scripts/doc_metrics.py` 作为指标单一事实源；`harness_check.py` 增 R16（README/GUIDE 数字与实测一致），共十六条规则
 - [x] AUDIT-SELF-3 `preview.rs`/`render.rs` 4 处 `date_format.unwrap()` 改 `match`/`if let` 守卫，消除潜在 panic（`show_attrs` 蕴含 `date_format.is_some()`，行为不变）
 
-## I18N — 英文 README 与文档数字门禁（2026-12-03 蒸馏，见 SPEC I18N 节）
+## I18N — 英文文档分层与滞后基线（2026-12-03 蒸馏并调整，见 SPEC I18N 节）
 
-> 来源：全面审计报告（2026-12-03）§8 M131。用户裁决范围：仅英文 README + 门禁；中文保持唯一事实源，界面 i18n 与 GUIDE 全译另立里程碑。
+> 来源：全面审计报告 §8 M131；用户 2026-12-03 三处调整：tutor 界面文字提至第一梯队、发布不自动翻译、英文档加 commit 基线。分层见 SPEC：L0 不译 / L1 第一梯队 / L2 tutor 条目 / L3 TUI i18n 另立。
 
-- [~] I18N-1 新增 `README.en.md`（分享用最小集，首行标注译自中文权威、数字勿手改）+ 中文 README 文档导航加英文入口（暂停：WIP 已提交 84b2390，SORT 批次优先）
-- [~] I18N-2 `doc_metrics.py --json` 新增 `version`；harness R16 扩展校验英文 README 版本/过期数字/入口链接，十六条规则全绿（暂停：SORT 批次优先）
+- [~] I18N-1 `README.en.md`（分享最小集 + 头部 `Translated from @ <hash>, version <x.y.z>` 基线注释）+ 中文 README 加英文入口（暂停：WIP 已提交 84b2390）
+- [~] I18N-2 `doc_metrics.py --json` 输出 `version` + 英文档基线 hash；R16 校验版本/过期数字/入口链接，英文档不进指标扫描（暂停）
+- [ ] I18N-3 `GUIDE.en.md` + tutor 界面文字英文化（第一梯队完整版，头部标基线；手动发起、人工审校）
+- [deferred] I18N-4 tutor 126 项条目内容英文版（第二梯队，等 L1 稳定且有国际用户反馈后再做）
+- [deferred] I18N-5 TUI 全面 i18n：`help.txt`/状态消息/配置模板（L3，另立里程碑）
 
 ## SORT — 排序弹窗、归档返回保持与每 pane 持久化（2026-12-03 蒸馏，见 SPEC SORT 节；**用户指令优先批次**）
 

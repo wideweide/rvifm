@@ -2326,3 +2326,10 @@ rvifm record  → 静默记录访问
 - **不重复登记**：sftp 覆盖率（`M40-4`/`M94-2`）、fuzz 24h（`M40-2`/`M94-3`）、`app/tests.rs` 拆分（`M94-4`）、1GB 断网验收（`M91-6`）已在 TASKS 标 deferred，审计再次点名不构成新增。
 - **编号冲突检查**：`CI-FLAKY`/`QUEUE-WORKER`/`DOC-METRICS-EXT`/`GI-MIGRATE`/`SORT-PREFETCH`/`BENCH-PR`/`THUMB-GRID`/`FTP-WEBDAV` 在 `docs/` 与 `src/` 均零命中，无重号。
 - **顺序**：工程/质量项（CI、队列、文档指标、迁移文档）优先，性能项次之，THUMB-GRID/FTP-WEBDAV 属产品增强排后；本批次仅登记，未开始执行。
+
+### 2026-12-03 — I18N 方案三处调整（WHY，覆盖同日早先的范围裁决）
+
+- **tutor 归属纠正**：早先把 tutor 整体放 L0 不译，是混淆了「界面文字」与「条目内容」。界面文字（导航提示、掌握/未掌握按钮、Ctrl+Y 等）是用户首次打开就看到的入口级文案，应进 L1 第一梯队；126 项条目描述属教学内容、变动频繁，留 L2。「计数翻倍」不是降级理由——英文档不进 `doc_metrics` 扫描即可解决。
+- **发布不自动翻译**：翻译质量需人工审校，机翻 GUIDE 569 行与 tutor 描述的术语一致性风险高；每次发布全量重译成本不可控，小版本号变更尤为浪费，也违背「避免反复修改」初衷。改为 AGENTS.md §3「发布前检查（I18N）」：只校验基线 hash/版本并输出滞后提醒，用户确认后手动发起 `I18N-TRANSLATE` 任务。发布门禁只保证英文档不误导用户，不保证每次都最新。
+- **滞后基线**：`README.en.md` / `GUIDE.en.md` 头部加 `<!-- Translated from <file> @ <commit-hash>, version <x.y.z> -->`；任何人都能一眼看出英文档基于哪个 commit、落后多少。发布前检查即比对 hash 与当前 HEAD 中文侧是否有实质变更。
+- **分层落定**：L0 harness/契约不译且英文档不作验收依据；L1 README.en + GUIDE.en + tutor 界面文字（手动发起翻译、头部标基线）；L2 tutor 条目英文版（延期）；L3 TUI 全面 i18n（另立项）。任务拆为 I18N-1/2/3/4/5，其中 4/5 deferred。

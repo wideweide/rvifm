@@ -90,6 +90,13 @@
 
 自动发布（REL-1 解耦，2026-11-22 同日两度修订）：当 `TASKS.md` 中全部任务完成（勾选或明确 `deferred`）且 CI 全绿时，**自动执行版本 bump + tag/GitHub Release**（归档可逆，不等待人工决策，见 PLAN §4）；**crates.io publish 仅由人工发起**——何时发布由人决定，人工验证可使用 `:tutor` 自行验证（随 M42），无强制门禁文档（RELEASE_CHECKLIST.md 已废除，见 SPEC REL 节）。发布失败按停止条件 2 处理。crates.io 沿用执行机已存凭据。
 
+### 发布前检查（I18N，2026-12-03 裁决）
+
+- 检查 `README.en.md` / `GUIDE.en.md` 头部标注的 commit hash 与版本号（`<!-- Translated from <file> @ <hash>, version <x.y.z> -->`）。
+- 若英文档基线落后于当前 HEAD 且中文侧有实质变更，**只输出提醒**：`英文文档滞后于 commit <hash>，是否发起 I18N-TRANSLATE 任务？`
+- **不自动翻译**；由用户确认后手动发起翻译任务（`I18N-3` / `I18N-TRANSLATE`），Agent 翻译、用户审校后合并。发布门禁只保证英文档不误导用户，不保证每次发布英文都最新。
+- 英文文档**不作为验收依据**；任何行为变更以中文契约 / SPEC 为准。英文档不进入 `doc_metrics.py` 指标扫描与 §8 蒸馏投递范围。
+
 ### 剩余预算门控与断点落地（2026-11-19 增补）
 
 **门控标准**：以“剩余 token / Credits 是否足以完成**最小可落地成果（MDO）**”判断是否继续，不以“感觉差不多”作为继续依据。
