@@ -1442,8 +1442,8 @@
 
 > 来源：全面审计报告 §8 M131；用户 2026-12-03 三处调整：tutor 界面文字提至第一梯队、发布不自动翻译、英文档加 commit 基线。分层见 SPEC：L0 不译 / L1 第一梯队 / L2 tutor 条目 / L3 TUI i18n 另立。
 
-- [~] I18N-1 `README.en.md`（分享最小集 + 头部 `Translated from @ <hash>, version <x.y.z>` 基线注释）+ 中文 README 加英文入口（暂停：WIP 已提交 84b2390）
-- [~] I18N-2 `doc_metrics.py --json` 输出 `version` + 英文档基线 hash；R16 校验版本/过期数字/入口链接，英文档不进指标扫描（暂停）
+- [x] I18N-1 `README.en.md` 头部加翻译基线注释 + 中文 README 加英文入口（2026-12-03：WIP `84b2390` + 本次补基线，已验收）
+- [x] I18N-2 `doc_metrics.py --json` 输出 `version` + 英文档基线 hash；R16 校验版本/过期数字/入口链接，英文档不进指标扫描（2026-12-03：harness 十六条全绿）
 - [ ] I18N-3 `GUIDE.en.md` + tutor 界面文字英文化（第一梯队完整版，头部标基线；手动发起、人工审校）
 - [deferred] I18N-4 tutor 126 项条目内容英文版（第二梯队，等 L1 稳定且有国际用户反馈后再做）
 - [deferred] I18N-5 TUI 全面 i18n：`help.txt`/状态消息/配置模板（L3，另立里程碑）

@@ -5,6 +5,12 @@
 
 ## [Unreleased]
 
+### I18N 第一批（2026-12-03，未发版）
+
+- `README.en.md` 头部加翻译基线注释（`Translated from README.md @ <hash>, version <x.y.z>`），中文 README 文档导航加英文入口。
+- `scripts/doc_metrics.py` 输出版本号与英文档基线 hash；harness R16 扩展校验英文文档版本/过期统计/入口链接，英文档不进指标扫描。
+- AGENTS.md 增「发布前检查（I18N）」：只输出滞后提醒、不自动翻译，翻译由用户手动发起。
+
 ### 审计整改（2026-12-03）
 
 - 文档：向导计数 127→126、覆盖率 60/62（96.8%）；新增 `scripts/doc_metrics.py` 作为单一事实源。

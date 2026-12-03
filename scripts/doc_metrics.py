@@ -37,6 +37,16 @@ def main() -> int:
         for p in (root / "tests").rglob("*.rs")
     )
 
+    # I18N-2：版本号读 Cargo.toml；英文档基线注释只读头部（英文档不进指标扫描）。
+    manifest = (root / "Cargo.toml").read_text(encoding="utf-8")
+    vm = re.search(r'^version = "([^"]+)"', manifest, re.M)
+    version = vm.group(1) if vm else ""
+    en_path = root / "README.en.md"
+    en_head = "\n".join(en_path.read_text(encoding="utf-8").splitlines()[:6]) if en_path.exists() else ""
+    bm = re.search(r"Translated from README\.md @ ([0-9a-f]+), version ([0-9.]+)", en_head)
+    baseline_commit = bm.group(1) if bm else ""
+    baseline_version = bm.group(2) if bm else ""
+
     data = {
         "tutor_modules": len(tutor_files),
         "tutor_items": tutor_items,
@@ -46,6 +56,9 @@ def main() -> int:
         "missing_commands": missing,
         "tests_src": tests_src,
         "tests_integration": tests_integration,
+        "version": version,
+        "en_baseline_commit": baseline_commit,
+        "en_baseline_version": baseline_version,
     }
     if args.json:
         print(json.dumps(data, ensure_ascii=False, indent=2))
@@ -53,6 +66,8 @@ def main() -> int:
         print(f"tutor: {data['tutor_modules']} 模块 / {tutor_items} 项")
         print(f"commands: {len(covered)}/{len(commands)} 覆盖（{pct}%），缺: {', '.join(missing) or '无'}")
         print(f"tests: {tests_src} 单元 + {tests_integration} 集成")
+        print(f"version: {version or '(缺失)'}")
+        print(f"en baseline: {baseline_commit or '(缺失)'} @ {baseline_version or '(缺失)'}")
     return 0
 
 if __name__ == "__main__":

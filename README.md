@@ -24,6 +24,7 @@
 | [docs/STATE.md](docs/STATE.md) | 当前阶段、任务、下一步、预算、环境 |
 | [docs/NOTES.md](docs/NOTES.md) | 关键决策、取舍、已放弃方案与待定事项 |
 | [docs/REVIEW.md](docs/REVIEW.md) | 全面评估报告（合规、缺陷、优化点与整改建议） |
+| [README.en.md](README.en.md) | English overview（派生视图；中文为唯一事实源） |
 
 ## 为什么做这个
 

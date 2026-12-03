@@ -243,6 +243,20 @@ try:
         if "覆盖 100%" in _current and metrics["coverage_pct"] < 100:
             check("R16-TUTOR-PCT", False,
                   f"{_doc} 仍写覆盖 100%，实际 {metrics['coverage_pct']}%")
+
+    # I18N-2：英文档头部基线 + 版本号；英文档不进指标扫描（只校验头部注释）。
+    _en_text = read("README.en.md")
+    _en_head = "\n".join(_en_text.splitlines()[:6])
+    _bm = re.search(r"Translated from README\.md @ ([0-9a-f]+), version ([0-9.]+)", _en_head)
+    check("R16-EN-BASELINE", bool(_bm),
+          "README.en.md 缺 Translated from @ <hash>, version <x.y.z> 基线注释" if not _bm else "")
+    if _bm:
+        check("R16-EN-VER", _bm.group(2) == metrics["version"],
+              f"英文文档版本 {_bm.group(2)} ≠ Cargo.toml {metrics['version']}")
+    check("R16-EN-LINK", "README.en.md" in readme,
+          "中文 README 缺 README.en.md 英文入口")
+    check("R16-EN-STALE", not re.search(r"127\s+items|100%\s+coverage|14\s+modules\s+127", _en_text),
+          "英文 README 仍含过期统计（127 项 / 100% 覆盖）")
 except Exception as _e:
     check("R16-TUTOR", False, f"doc_metrics 执行失败: {_e}")
 

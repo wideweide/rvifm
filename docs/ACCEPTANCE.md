@@ -1898,8 +1898,8 @@
 
 > 本批次 I18N-1/2 为 WIP（暂停），I18N-3 待发起，I18N-4/5 deferred；下列条目在对应任务执行后勾选。
 
-- [ ] IA-1 `README.en.md` 头部含 `Translated from @ <hash>, version <x.y.z>` 注释且版本与 `Cargo.toml` 一致，中文 README 含英文入口（待验）
-- [ ] IA-2 `doc_metrics.py --json` 输出 `version` 与英文档基线 hash；R16 校验英文档版本/过期数字/入口链接，且英文档不进入指标扫描（待验）
-- [ ] IA-3 AGENTS.md §3 含发布前检查（I18N）：只输出滞后提醒、不自动翻译，翻译由用户手动发起（待验）
+- [x] IA-1 `README.en.md` 头部含 `Translated from @ <hash>, version <x.y.z>` 注释且版本与 `Cargo.toml` 一致，中文 README 含英文入口（R16-EN-BASELINE/VER/LINK 全过）
+- [x] IA-2 `doc_metrics.py --json` 输出 `version` 与英文档基线 hash；R16 校验英文档版本/过期数字/入口链接，且英文档不进入指标扫描（`README.en.md` 不在 R16 中文循环内）
+- [x] IA-3 AGENTS.md §3 含发布前检查（I18N）：只输出滞后提醒、不自动翻译，翻译由用户手动发起（已落盘于 `335bb54`）
 - [ ] IA-4 `GUIDE.en.md` 与 tutor 界面文字英文化（第一梯队），头部标基线、人工审校后合并（待验）
 - [ ] IA-5 tutor 条目英文版与 TUI 全面 i18n 分别标 deferred / 另立项，未混入第一梯队（待验）
