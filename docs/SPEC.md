@@ -2984,3 +2984,25 @@ append_rules = [
 **OUT_OF_SCOPE**
 
 - 不改变七个覆盖层的按键语义、标题文案与数据加载逻辑；不调整三段式状态栏。
+
+## I18N — 英文 README 与文档数字门禁（2026-12-03 蒸馏）
+
+**来源**：全面审计报告（2026-12-03）§8 M131「英文界面/文档」；用户 2026-12-03 裁决范围——仅英文 README + 门禁，中文保持唯一事实源（见 NOTES 同日条目）。
+
+**MUST**
+
+1. **I18N-1 英文 README**：新增 `README.en.md`，作为对外分享的最小集（定位 / 与 vifm 对比 / 核心特性 / 安装 / 快速开始 / 配置理念 / 非目标 / 链接回中文文档）。首行标明「译自 README.md（中文权威）；数字勿手改」。中文 `README.md` 的文档导航表加英文入口。
+2. **I18N-2 数字门禁**：`scripts/doc_metrics.py --json` 新增 `version`（读 `Cargo.toml`）；`harness_check.py` R16 扩展校验英文 README 的版本号与 `Cargo.toml` 一致、不含过期统计（127 项 / 100% 覆盖等）、中文 README 含英文入口链接。
+
+**SIMPLIFIED**
+
+- 英文 README 不硬编码向导项数/命令覆盖率等统计，只写版本号；这些数字以中文 README/GUIDE 与 `doc_metrics.py` 为事实源。
+- 不翻译 harness 文档（AGENTS/SPEC/PLAN/TASKS/ACCEPTANCE/STATE/NOTES/REVIEW / 契约）；不做逐行全译。
+
+**OUT_OF_SCOPE**
+
+- 不做 TUI 界面 i18n（`help.txt` / tutor / 状态消息 / 英文配置模板）；不新增 crate。
+- 不新建 `GUIDE.en.md`（后续按用户反馈再立项）。
+- 不触发版本 bump/tag/GitHub Release。
+
+**门禁**：`harness_check` 十六条规则全绿；`--version` 冒烟；不触发版本发布。

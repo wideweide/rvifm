@@ -1437,3 +1437,10 @@
 - [x] AUDIT-SELF-1 文档数字自愈：向导计数 127→126、覆盖率 100%→60/62（96.8%），README/GUIDE/CHANGELOG 与实测一致
 - [x] AUDIT-SELF-2 新增 `scripts/doc_metrics.py` 作为指标单一事实源；`harness_check.py` 增 R16（README/GUIDE 数字与实测一致），共十六条规则
 - [x] AUDIT-SELF-3 `preview.rs`/`render.rs` 4 处 `date_format.unwrap()` 改 `match`/`if let` 守卫，消除潜在 panic（`show_attrs` 蕴含 `date_format.is_some()`，行为不变）
+
+## I18N — 英文 README 与文档数字门禁（2026-12-03 蒸馏，见 SPEC I18N 节）
+
+> 来源：全面审计报告（2026-12-03）§8 M131。用户裁决范围：仅英文 README + 门禁；中文保持唯一事实源，界面 i18n 与 GUIDE 全译另立里程碑。
+
+- [ ] I18N-1 新增 `README.en.md`（分享用最小集，首行标注译自中文权威、数字勿手改）+ 中文 README 文档导航加英文入口
+- [ ] I18N-2 `doc_metrics.py --json` 新增 `version`；harness R16 扩展校验英文 README 版本/过期数字/入口链接，十六条规则全绿

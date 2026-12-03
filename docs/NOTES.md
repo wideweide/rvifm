@@ -2291,3 +2291,9 @@ rvifm record  → 静默记录访问
 - **自愈机制**：harness R16 直接调用 `doc_metrics.py --json` 比对 README/GUIDE 当前说明行（跳过历史里程碑表行），避免再次人工抄错数字。
 - **unwrap 加固**：`show_attrs` 定义为 `... && date_format.is_some()`，两处 `if let` 块均在 `if show_attrs` 内，`date_format` 必为 `Some`；改写只为消除潜在 panic，不改变渲染行为与列宽预算。
 - **验证**：808 单测 + 14 集成；fmt/clippy -D warnings/build/`--version`/harness 十六条全绿；未发版、不触发版本 bump/tag/GitHub Release。
+
+### 2026-12-03 — I18N 范围裁决（WHY）
+
+- **中文是唯一事实源**：AGENTS/SPEC/PLAN/TASKS/ACCEPTANCE/STATE/NOTES/REVIEW/契约文档与 `assets/tutor/*.toml` 保持中文；按 §8 蒸馏规则，需求决策只投递到中文文档。再做一套英文规格会造成解释分叉，而且 tutor 全译会让「126 项」指标翻倍、破坏现有计数测试。
+- **英文是派生视图**：只做分享用最小集 `README.en.md`，首行标注译自中文权威；不硬编码向导项数/覆盖率等统计，只写版本号（由 harness R16 校验）。中文 README 加英文入口，反向链接由门禁保证。
+- **范围收缩**：用户裁决不做界面 i18n（`help.txt` 还被 `exec.rs:2233` 解析为命令描述、tutor 126 项、状态消息），不做 `GUIDE.en.md` 全译（569 行随批次变动，维护成本高）；这两项按反馈另立里程碑。
