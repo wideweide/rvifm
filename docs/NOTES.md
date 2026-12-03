@@ -2334,3 +2334,9 @@ rvifm record  → 静默记录访问
 - **发布不自动翻译**：翻译质量需人工审校，机翻 GUIDE 569 行与 tutor 描述的术语一致性风险高；每次发布全量重译成本不可控，小版本号变更尤为浪费，也违背「避免反复修改」初衷。改为 AGENTS.md §3「发布前检查（I18N）」：只校验基线 hash/版本并输出滞后提醒，用户确认后手动发起 `I18N-TRANSLATE` 任务。发布门禁只保证英文档不误导用户，不保证每次都最新。
 - **滞后基线**：`README.en.md` / `GUIDE.en.md` 头部加 `<!-- Translated from <file> @ <commit-hash>, version <x.y.z> -->`；任何人都能一眼看出英文档基于哪个 commit、落后多少。发布前检查即比对 hash 与当前 HEAD 中文侧是否有实质变更。
 - **分层落定**：L0 harness/契约不译且英文档不作验收依据；L1 README.en + GUIDE.en + tutor 界面文字（手动发起翻译、头部标基线）；L2 tutor 条目英文版（延期）；L3 TUI 全面 i18n（另立项）。任务拆为 I18N-1/2/3/4/5，其中 4/5 deferred。
+
+### 2026-12-03 — git 松散对象损坏（踩坑，不重写历史）
+
+- **现象**：提交时 git 报 `损坏的松散对象 d7b24e60…`（blob，docs/ACCEPTANCE.md 旧版），`git gc` 失败。
+- **定位**：`git log --find-object` 确认仅两个历史提交（`82bb944` M89-1、`bf1fa37` decision）引用该 blob；当前 HEAD 与近期提交全部完好，`git log`/harness/提交不受影响。blob 尾部字节损坏（inflate CRC 不匹配），前 1294 行中大部分可读但无法恢复原始字节。
+- **处置**：不重写历史（两提交为决策记录，重写风险大于收益）；删除 `.git/gc.log` 止住自动清理反复失败；该对象保留原样。历史提交 `git show <commit>:docs/ACCEPTANCE.md` 尾部可能乱码，不影响执行（验收以当前 ACCEPTANCE.md 为准）。
