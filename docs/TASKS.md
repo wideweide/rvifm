@@ -1442,5 +1442,14 @@
 
 > 来源：全面审计报告（2026-12-03）§8 M131。用户裁决范围：仅英文 README + 门禁；中文保持唯一事实源，界面 i18n 与 GUIDE 全译另立里程碑。
 
-- [ ] I18N-1 新增 `README.en.md`（分享用最小集，首行标注译自中文权威、数字勿手改）+ 中文 README 文档导航加英文入口
-- [ ] I18N-2 `doc_metrics.py --json` 新增 `version`；harness R16 扩展校验英文 README 版本/过期数字/入口链接，十六条规则全绿
+- [~] I18N-1 新增 `README.en.md`（分享用最小集，首行标注译自中文权威、数字勿手改）+ 中文 README 文档导航加英文入口（暂停：WIP 已提交 84b2390，SORT 批次优先）
+- [~] I18N-2 `doc_metrics.py --json` 新增 `version`；harness R16 扩展校验英文 README 版本/过期数字/入口链接，十六条规则全绿（暂停：SORT 批次优先）
+
+## SORT — 排序弹窗、归档返回保持与每 pane 持久化（2026-12-03 蒸馏，见 SPEC SORT 节；**用户指令优先批次**）
+
+> 来源：用户 2026-12-03 指令（A/B/C）。顺序：SORT-BUG → SORT-UI → SORT-PERSIST → SORT-DOC；先诊断根因写 NOTES 再改代码。本节覆盖 M18 旧边界「排序 tab 持有、不持久化」。
+
+- [ ] SORT-BUG 诊断并修复进入归档后 `h` 返回排序被重置（根因先写 NOTES；mtime 降序 → 进 zip → h 返回仍保持）
+- [ ] SORT-UI 排序弹窗界面调整（无全屏遮罩、Clear + 主题不透明背景、标题「排序」、四字段快捷键/导航/space/enter/Esc、底部两行提示）
+- [ ] SORT-PERSIST 每 tab 每 pane 独立排序 + 新建标签值拷贝克隆 + 跨会话持久化（会话格式扩展按 NOTES 记录）
+- [ ] SORT-DOC GUIDE / SPEC / NOTES / ACCEPTANCE 同步（字段快捷键、状态栏提示、持久化与克隆规则、根因与格式变更）

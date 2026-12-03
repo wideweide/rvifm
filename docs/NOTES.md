@@ -2297,3 +2297,11 @@ rvifm record  → 静默记录访问
 - **中文是唯一事实源**：AGENTS/SPEC/PLAN/TASKS/ACCEPTANCE/STATE/NOTES/REVIEW/契约文档与 `assets/tutor/*.toml` 保持中文；按 §8 蒸馏规则，需求决策只投递到中文文档。再做一套英文规格会造成解释分叉，而且 tutor 全译会让「126 项」指标翻倍、破坏现有计数测试。
 - **英文是派生视图**：只做分享用最小集 `README.en.md`，首行标注译自中文权威；不硬编码向导项数/覆盖率等统计，只写版本号（由 harness R16 校验）。中文 README 加英文入口，反向链接由门禁保证。
 - **范围收缩**：用户裁决不做界面 i18n（`help.txt` 还被 `exec.rs:2233` 解析为命令描述、tutor 126 项、状态消息），不做 `GUIDE.en.md` 全译（569 行随批次变动，维护成本高）；这两项按反馈另立里程碑。
+
+### 2026-12-03 — SORT-BUG 根因诊断（归档 `h` 返回排序"重置"，先诊断后修复）
+
+- **现象**：设为 mtime 降序 → `l`/`Enter` 进入 zip → `h` 返回，列表回到默认「目录优先 + 名称升序」。
+- **根因（代码定位）**：不是排序状态被清空，而是**显示顺序被重新加载覆盖**。`Tab.sort` 始终保持 `Some(S)`，但左栏导航咽喉 `Tab::navigate_to`（`src/tab.rs:1035-1051`）在 `self.entries = entries`（:1044）后只重置 cursor/scroll，**没有像 `Tab::refresh`（:1375-1377）那样重新应用 `self.sort`**。`h` 从 Archive 根返回 Physical 时走 `Tab::return_parent` → `navigate_to`，新载入的物理目录由 `load_entries`（:2547-2559）按默认名称顺序产生，直接覆盖原有排序；`return_parent` 随后按文件名重定位光标（:2301-2305），所以光标看着正确、顺序却退化了。同一缺口在 `Tab::hist_jump`（:1081）；归档内 Archive → Archive 导航同理。
+- **排除项**：`Tab::from_physical` / `Pane::from_physical`（`sort: None`，:972/:393）只在启动、新建标签、会话恢复时调用，导航路径不重建对象；生产代码里唯一显式 `sort = None` 在 `exec.rs:1460`，仅远端跳转，与归档无关。
+- **右栏免疫**：`Pane::refresh`（:549-580）覆盖 Physical + Archive 且末尾重应用 sort；左栏 `Tab::refresh` 对非 Physical 提前 no-op（:1366-1368），且导航根本不经过 refresh。
+- **修复方向**：`Tab::navigate_to` 写入 entries 后、恢复光标前按 `self.sort` 重排；`hist_jump` 同样处理。不改排序算法/字段语义、不改排序状态存储位置。

@@ -3006,3 +3006,28 @@ append_rules = [
 - 不触发版本 bump/tag/GitHub Release。
 
 **门禁**：`harness_check` 十六条规则全绿；`--version` 冒烟；不触发版本发布。
+
+## SORT — 排序弹窗、归档返回保持与每 pane 持久化（2026-12-03 蒸馏；优先批次）
+
+**来源**：用户 2026-12-03 指令三件事（A 弹窗 / B 归档返回排序重置 / C 持久化与克隆）。顺序 SORT-BUG → SORT-UI → SORT-PERSIST → SORT-DOC。本节覆盖 M18 的 `SIMPLIFIED`「排序状态为单字段（tab 持有）」与 `OUT_OF_SCOPE`「排序持久化到配置」两条旧边界；M18/M24-2 的排序字段语义与算法不变。
+
+**MUST**
+
+1. **SORT-BUG** 先诊断根因（进入归档是否重建 pane、`h` 返回是否恢复原 pane 排序字段、Location 切换是否触发重置），把根因写入 NOTES 后再改代码。修复后：mtime 降序 → `l`/`Enter` 进入 zip → `h` 返回 → 排序仍为 mtime 降序；归档内切目录再返回同样保持。归档内浏览不得改变物理 pane 的排序状态。
+2. **SORT-UI** `S` 弹出排序弹窗：不做全屏遮罩，双栏保持可见；弹窗区域 `Clear` 后填主题 surface 不透明背景，边框用焦点色，无底层透出。标题仅「排序」。字段行格式 `(n)ame` / `(m)mtime` / `(s)ize` / `(e)xtension`，左侧字母即快捷键；当前字段高亮并显示升/降序。底部两行提示严格为：`j/k/↑/↓=导航  space=切换升降序  enter=应用排序` 与 `首字母直接应用排序，小写升序，大写降序`。弹窗内 `j/k/↑/↓` 导航、`space` 仅切换当前字段升降不应用、`enter` 应用并关闭；`n/N/m/M/s/S/e/E` 直接应用对应字段升/降并关闭；`Esc` 取消不改变排序。弹窗内 `s/S` 为 size 升/降，不触发 Normal 的 shell。
+3. **SORT-PERSIST** 排序状态为 tab 的每个 pane 独立持有、与目录解耦（切换目录不影响）；默认 name 升序。新建标签时值拷贝当前 tab 左右 pane 排序到新 tab，克隆后互不影响。跨会话保持每 tab 每 pane 的排序；依赖现有会话持久化机制，未覆盖则扩展会话文件格式并在 NOTES 记录格式变更。会话记录与 tab 数不匹配时按默认补齐，不报错。
+4. **SORT-DOC** GUIDE/SPEC/NOTES/ACCEPTANCE 同步：弹窗字段快捷键与两行提示、持久化与克隆规则、归档排序重置根因、不做全屏遮罩理由、会话格式变更。
+
+**SIMPLIFIED**
+
+- 不改变排序字段语义（`name`/`mtime`/`size`/`extension`/`natural`）与现有排序算法（`sort_entries_specs`、`natural_cmp`、`fill_all_attrs`）。
+- 会话排序扩展保持向后兼容：缺字段的旧会话按默认 name 升序补齐；不引入新依赖。
+- 若跨会话持久化扩展成本过高，可先交付「当前会话内每 tab 每 pane 独立 + 克隆」，跨会话项标 `deferred` 并在 NOTES 记录拆分原因。
+
+**OUT_OF_SCOPE**
+
+- 不做全屏遮罩、不改状态栏/列表其它渲染、不改键位系统。
+- 不新增 crate；不触发版本 bump/tag/GitHub Release。
+- 不把排序写入 TOML 配置（只走会话持久化）。
+
+**门禁**：`cargo fmt` / `cargo clippy -- -D warnings` / `cargo build` / `cargo test` / `--version` / `harness_check`；新增 `TestBackend` 回归测试；每任务独立提交。
