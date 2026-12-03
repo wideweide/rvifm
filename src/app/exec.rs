@@ -3030,8 +3030,32 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
             let args = parts.collect::<Vec<&str>>().join(" ");
             let specs = parse_sort_spec(&args)?;
             let cfg = state.config.clone();
+            let right = state.active_tab().focus == crate::tab::Focus::Right;
+            // SORT-PREFETCH：lazy_attrs 下元数据未补齐时先后台补齐、排序挂起，
+            // 补齐完成自动应用——消除大目录 1.48s 同步 stat 阻塞（目标 <1s）。
+            if cfg.ui.lazy_attrs && state.active_tab().attrs_missing(right) > 0 {
+                let key = (state.active, right);
+                let (root, names) = (
+                    state.active_tab().slot_root(right),
+                    state.active_tab().slot_names(right),
+                );
+                if !state.attrs_inflight.contains(&key)
+                    && let (Some(root), names) = (root, names)
+                {
+                    let generation = state.pane_generations.get(&key).copied().unwrap_or(0);
+                    state.request_attrs_prefetch(state.active, right, generation, root, names);
+                }
+                state.active_tab_mut().pending_sort =
+                    Some(crate::tab::PendingSort { specs, right });
+                return Ok(ExecOutcome::Done {
+                    msg: Some(format!(
+                        "元数据补齐中（{} 项），完成后自动排序",
+                        state.active_tab().attrs_missing(right)
+                    )),
+                });
+            }
             let tab = state.active_tab_mut();
-            if tab.focus == crate::tab::Focus::Right {
+            if right {
                 tab.apply_sort_multi_focused(specs.clone(), cfg);
             } else {
                 tab.apply_sort_multi(specs.clone(), cfg);

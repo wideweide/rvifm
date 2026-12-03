@@ -195,6 +195,40 @@ pub fn is_exec_name(name: &str) -> bool {
 }
 
 impl FileItem {
+    /// SORT-PREFETCH：worker 后台重建条目——stat 语义与 `load_entries` 一致
+    /// （`std::fs::metadata` 跟随符号链接取目标元数据、断链回退 lstat；
+    /// 图标按路径重算）。stat 失败（条目已消失）返回 None，调用方保留原条目。
+    pub fn from_path(root: &std::path::Path, name: &str) -> Option<Self> {
+        let path = root.join(name);
+        let meta = std::fs::metadata(&path)
+            .or_else(|_| std::fs::symlink_metadata(&path))
+            .ok()?;
+        let is_link = std::fs::symlink_metadata(&path)
+            .map(|m| m.file_type().is_symlink())
+            .unwrap_or(false);
+        let is_dir = meta.is_dir();
+        let size = meta.len();
+        let perm = perm_string(&meta);
+        let mtime = meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let is_exec = !is_dir && is_executable(&meta, name);
+        let icon = crate::icons::icon_for_entry(&path, is_exec, crate::icons::active_theme());
+        Some(Self {
+            icon,
+            name: name.to_owned(),
+            is_dir,
+            is_link,
+            is_exec,
+            size,
+            perm,
+            mtime,
+        })
+    }
+
     /// 文件类型分类（M21-F1）。归档判定复用 M7 的扩展名探测
     /// （支持 + 不支持虚拟浏览的并集都算归档着色）。
     pub fn filetype_class(&self) -> FileTypeClass {
@@ -706,6 +740,9 @@ pub struct Tab {
     /// M18-1/M18-2：运行时排序状态（`S` 对话框 / `:sort`；None = 默认顺序；
     /// 多字段经 :sort，对话框写单元素）。
     pub sort: Option<Vec<SortSpec>>,
+    /// SORT-PREFETCH：元数据补齐完成前挂起的排序（lazy_attrs 下 `:sort size`
+    /// 先挂起、后台补齐完成后由 `drain_attrs_prefetch` 自动应用）。
+    pub pending_sort: Option<PendingSort>,
     /// M17 VIEW-1：交互式查看器状态（view_mode 激活时右 pane）。
     pub viewer: Option<ViewerState>,
     /// M23-6：焦点 pane 的 Frecency 内嵌搜索（Pane 模式，非浮层）。
@@ -799,6 +836,13 @@ pub enum SortField {
 pub struct SortSpec {
     pub field: SortField,
     pub desc: bool,
+}
+
+/// SORT-PREFETCH：元数据补齐完成前挂起的排序请求（补齐后自动应用）。
+#[derive(Debug, Clone)]
+pub struct PendingSort {
+    pub specs: Vec<SortSpec>,
+    pub right: bool,
 }
 
 impl SortField {
@@ -986,6 +1030,7 @@ impl Tab {
             viewer: None,
             pane_frecency: None,
             sort: None,
+            pending_sort: None,
             pre_remote: None,
             visual: None,
             filter: None,
@@ -1330,6 +1375,43 @@ impl Tab {
             filled += 1;
         }
         filled
+    }
+
+    /// SORT-PREFETCH：目标槽位未补齐元数据的条目数（lazy_attrs 首屏跳过的
+    /// stat 代价；> 0 时 `:sort size/mtime` 应走后台补齐而非同步阻塞）。
+    pub fn attrs_missing(&self, right: bool) -> usize {
+        let entries = if right {
+            &self.right.entries
+        } else {
+            &self.entries
+        };
+        entries
+            .iter()
+            .filter(|i| i.mtime == 0 && i.perm.is_empty())
+            .count()
+    }
+
+    /// SORT-PREFETCH：目标槽位目录根（仅物理目录；归档/结果视图无 stat 补齐）。
+    pub fn slot_root(&self, right: bool) -> Option<std::path::PathBuf> {
+        let loc = if right {
+            &self.right.location
+        } else {
+            &self.location
+        };
+        match loc {
+            Location::Physical(p) => Some(p.clone()),
+            _ => None,
+        }
+    }
+
+    /// SORT-PREFETCH：目标槽位条目名快照（worker 后台 stat 用）。
+    pub fn slot_names(&self, right: bool) -> Vec<String> {
+        let entries = if right {
+            &self.right.entries
+        } else {
+            &self.entries
+        };
+        entries.iter().map(|i| i.name.clone()).collect()
     }
 
     /// M18-1：就地应用单字段排序（对话框入口；光标保持在同一文件上）。
@@ -3367,6 +3449,7 @@ mod tests {
             viewer: None,
             pane_frecency: None,
             sort: None,
+            pending_sort: None,
             pre_remote: None,
             visual: None,
             filter: None,
@@ -3487,6 +3570,7 @@ mod tests {
             viewer: None,
             pane_frecency: None,
             sort: None,
+            pending_sort: None,
             pre_remote: None,
             visual: None,
             filter: None,

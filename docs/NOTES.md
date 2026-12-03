@@ -2340,3 +2340,11 @@ rvifm record  → 静默记录访问
 - **现象**：提交时 git 报 `损坏的松散对象 d7b24e60…`（blob，docs/ACCEPTANCE.md 旧版），`git gc` 失败。
 - **定位**：`git log --find-object` 确认仅两个历史提交（`82bb944` M89-1、`bf1fa37` decision）引用该 blob；当前 HEAD 与近期提交全部完好，`git log`/harness/提交不受影响。blob 尾部字节损坏（inflate CRC 不匹配），前 1294 行中大部分可读但无法恢复原始字节。
 - **处置**：不重写历史（两提交为决策记录，重写风险大于收益）；删除 `.git/gc.log` 止住自动清理反复失败；该对象保留原样。历史提交 `git show <commit>:docs/ACCEPTANCE.md` 尾部可能乱码，不影响执行（验收以当前 ACCEPTANCE.md 为准）。
+
+### 2026-12-03 — SORT-PREFETCH 设计口径（审计 §7「全量 stat+排序 1.48s」的处置）
+
+- **目标解读**：「目标 <1s」指的是**用户等待**而非 stat 总量——1.48s 的逐条 stat 物理上不会消失（后台 worker 仍要 stat 完 100k 条目），但可以不让它阻塞 UI。选「后台预取 + 挂起排序」而非「排序进度条」：前者按 SPEC 允许的「后台预取**或**进度提示」两个都做，用户 `:sort size` 亚毫秒返回、补齐完成自动生效。
+- **挂起点**：`Tab.pending_sort`（每 pane 一个）。lazy 模式下 `attrs_missing > 0` 时 `:sort` 不再同步 `fill_all_attrs`，而是投递后台补齐并挂起；`drain_attrs_prefetch` 收割分块（4096/块）写回条目，`done` 后应用挂起排序并提示「元数据补齐完成，已自动排序」。
+- **防过期**：补齐分块携带 pane 目录代次（与 M92-1 DirLoad 同套 `pane_generations`），期间换目录/换 pane 即作废；`attrs_inflight: HashSet<(tab, right)>` 防同 pane 重复 worker；`drain_dir_loads` 应用目录加载成功后自动触发预取（首屏落定即开始补齐，`:sort` 到达时数据多半已就绪）。
+- **口径纪律**：bench.md 双基线（首屏 450ms / 全量 1.48s）分开记录；SORT-PREFETCH 只改变「全量路径何时发生、阻塞与否」，不改变 stat 总量，不混算加速比。
+- **测试态口径**：cfg(test) 下 `load_entries` 仍全量 stat，lazy 异步语义仅非测试态生效；测试通过手工清空元数据模拟 lazy 首屏（`sort_prefetch_pending_sort_applied_after_background_fill`、`drain_dir_loads_triggers_attrs_prefetch`）。

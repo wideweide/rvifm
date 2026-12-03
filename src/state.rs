@@ -495,6 +495,10 @@ pub struct AppState {
     /// M118-4：按 (tab_id, 右栏?) 记录目录加载代次——双栏并行请求时各自
     /// 只应用最新结果，避免互相顶掉导致列表不刷新。
     pub pane_generations: std::collections::HashMap<(usize, bool), u64>,
+    /// SORT-PREFETCH：后台元数据补齐通道与在飞标记（防同 pane 重复 worker）。
+    pub attrs_tx: std::sync::mpsc::Sender<AttrsPrefetch>,
+    pub attrs_rx: std::sync::mpsc::Receiver<AttrsPrefetch>,
+    pub attrs_inflight: std::collections::HashSet<(usize, bool)>,
     /// M103-1：传输 worker 完成通道（UI 只消费事件，不阻塞等待）。
     pub transfer_tx: std::sync::mpsc::Sender<TransferDone>,
     pub transfer_rx: std::sync::mpsc::Receiver<TransferDone>,
@@ -922,6 +926,62 @@ pub struct DirLoadResult {
     pub entries: std::io::Result<Vec<crate::tab::FileItem>>,
 }
 
+/// SORT-PREFETCH：后台元数据补齐分块（generation 防过期；done 收尾）。
+/// items 为 `Option<FileItem>`——stat 失败（条目已消失）保留原条目，
+/// 索引对齐不因个别失败而错位。
+pub struct AttrsPrefetch {
+    pub generation: u64,
+    pub tab_id: usize,
+    pub right: bool,
+    pub start: usize,
+    pub total: usize,
+    pub items: Vec<Option<crate::tab::FileItem>>,
+    pub done: bool,
+}
+
+/// SORT-PREFETCH：后台补齐 worker——按名 stat 重建条目并分块回传
+/// （chunk 4096；stat 失败回传 None，UI 侧保留原条目，索引不错位）。
+fn spawn_attrs_worker(
+    tx: std::sync::mpsc::Sender<AttrsPrefetch>,
+    generation: u64,
+    tab_id: usize,
+    right: bool,
+    root: std::path::PathBuf,
+    names: Vec<String>,
+) {
+    std::thread::spawn(move || {
+        const CHUNK: usize = 4096;
+        let total = names.len();
+        let mut start = 0usize;
+        while start < total {
+            let end = (start + CHUNK).min(total);
+            let items: Vec<Option<crate::tab::FileItem>> = names[start..end]
+                .iter()
+                .map(|name| crate::tab::FileItem::from_path(&root, name))
+                .collect();
+            let _ = tx.send(AttrsPrefetch {
+                generation,
+                tab_id,
+                right,
+                start,
+                total,
+                items,
+                done: false,
+            });
+            start = end;
+        }
+        let _ = tx.send(AttrsPrefetch {
+            generation,
+            tab_id,
+            right,
+            start: total,
+            total,
+            items: Vec::new(),
+            done: true,
+        });
+    });
+}
+
 /// M103-1：传输 worker 完成事件（只含标识与结果，UI 据此更新队列）。
 pub struct TransferDone {
     pub src: PathBuf,
@@ -1306,6 +1366,9 @@ impl AppState {
 
     /// M92-1：收割目录加载结果；仅当前代次且路径仍匹配才应用。
     pub fn drain_dir_loads(&mut self, config: &Config) {
+        // SORT-PREFETCH：首屏落定后触发后台补齐（收集参数，循环外投递，
+        // 避免与 tab 借用冲突）。
+        let mut prefetch_triggers: Vec<(usize, bool, u64, PathBuf, Vec<String>)> = Vec::new();
         while let Ok(result) = self.dir_load_rx.try_recv() {
             let current = self
                 .pane_generations
@@ -1318,6 +1381,12 @@ impl AppState {
             let Some(tab) = self.tabs.get_mut(result.tab_id) else {
                 continue;
             };
+            // SORT-PREFETCH：换目录后旧挂起排序失效（按 pane 清除）。
+            if let Some(p) = tab.pending_sort.as_ref()
+                && p.right == result.right
+            {
+                tab.pending_sort = None;
+            }
             let (loc, entries_ref, cursor_ref, filter_ref, sort_ref, pending_focus) =
                 if result.right {
                     (
@@ -1350,6 +1419,17 @@ impl AppState {
             if let Some(specs) = sort_ref {
                 crate::tab::sort_entries_specs(&mut loaded, specs, config);
             }
+            // SORT-PREFETCH：物理目录 + lazy_attrs + 非空 → 后台补齐全量
+            // 元数据（:sort size/mtime 到达时数据已就绪，无同步 stat 阻塞）。
+            let slot_loc = if result.right {
+                &tab.right.location
+            } else {
+                &tab.location
+            };
+            let names = (config.ui.lazy_attrs
+                && matches!(slot_loc, crate::tab::Location::Physical(_))
+                && !loaded.is_empty())
+            .then(|| loaded.iter().map(|i| i.name.clone()).collect::<Vec<_>>());
             *entries_ref = loaded;
             if let Some(name) = pending_focus.take() {
                 let idx = crate::tab::post_paste_cursor(
@@ -1365,7 +1445,83 @@ impl AppState {
             } else {
                 *cursor_ref = (*cursor_ref).min(entries_ref.len().saturating_sub(1));
             }
+            if let Some(names) = names {
+                prefetch_triggers.push((
+                    result.tab_id,
+                    result.right,
+                    result.generation,
+                    result.path.clone(),
+                    names,
+                ));
+            }
         }
+        for (tab_id, right, generation, root, names) in prefetch_triggers {
+            self.request_attrs_prefetch(tab_id, right, generation, root, names);
+        }
+    }
+
+    /// SORT-PREFETCH：投递后台元数据补齐（同 pane 在飞时跳过，防重复 worker）。
+    /// generation 取投递时该 pane 的目录代次——期间换目录即作废。
+    pub fn request_attrs_prefetch(
+        &mut self,
+        tab_id: usize,
+        right: bool,
+        generation: u64,
+        root: std::path::PathBuf,
+        names: Vec<String>,
+    ) {
+        if !self.attrs_inflight.insert((tab_id, right)) {
+            return;
+        }
+        let tx = self.attrs_tx.clone();
+        spawn_attrs_worker(tx, generation, tab_id, right, root, names);
+    }
+
+    /// SORT-PREFETCH：收割补齐分块（代次校验，过期丢弃）；完成时应用挂起
+    /// 排序。返回进度提示（mod.rs 在状态栏空闲时展示）。
+    pub fn drain_attrs_prefetch(&mut self, config: &Config) -> Option<String> {
+        let mut progress: Option<String> = None;
+        while let Ok(chunk) = self.attrs_rx.try_recv() {
+            let key = (chunk.tab_id, chunk.right);
+            let current = self.pane_generations.get(&key).copied().unwrap_or(0);
+            if chunk.generation != current {
+                // 期间换过目录：作废（在飞标记一并清除）。
+                self.attrs_inflight.remove(&key);
+                continue;
+            }
+            let Some(tab) = self.tabs.get_mut(chunk.tab_id) else {
+                continue;
+            };
+            let entries = if chunk.right {
+                &mut tab.right.entries
+            } else {
+                &mut tab.entries
+            };
+            let n = chunk
+                .items
+                .len()
+                .min(entries.len().saturating_sub(chunk.start));
+            for (i, new) in chunk.items.iter().take(n).enumerate() {
+                if let Some(item) = new {
+                    entries[chunk.start + i] = item.clone();
+                }
+            }
+            if chunk.done {
+                self.attrs_inflight.remove(&key);
+                if let Some(pending) = tab.pending_sort.take() {
+                    let cfg = config.clone();
+                    if pending.right {
+                        tab.apply_sort_multi_focused(pending.specs, cfg);
+                    } else {
+                        tab.apply_sort_multi(pending.specs, cfg);
+                    }
+                    progress = Some("元数据补齐完成，已自动排序".to_owned());
+                }
+            } else {
+                progress = Some(format!("补齐元数据 {}/{}", chunk.start + n, chunk.total));
+            }
+        }
+        progress
     }
 
     /// M86-8：粘贴冲突选项——同路径（原地粘贴）只给 rename/skip/skip all；
@@ -1566,6 +1722,7 @@ impl AppState {
         let preview_channel = std::sync::mpsc::channel();
         let transfer_channel = std::sync::mpsc::channel::<TransferDone>();
         let (dir_tx, dir_rx) = std::sync::mpsc::channel();
+        let (attrs_tx, attrs_rx) = std::sync::mpsc::channel();
         let (du_tx, du_rx) = std::sync::mpsc::channel();
         let (md_tx, md_rx) = std::sync::mpsc::channel();
         let (statusline_tx, statusline_rx) = std::sync::mpsc::channel();
@@ -1597,6 +1754,9 @@ impl AppState {
             dir_load_rx: dir_rx,
             dir_generation: 0,
             pane_generations: std::collections::HashMap::new(),
+            attrs_tx,
+            attrs_rx,
+            attrs_inflight: std::collections::HashSet::new(),
             transfer_tx: transfer_channel.0,
             transfer_rx: transfer_channel.1,
             du_tx,
@@ -1820,6 +1980,7 @@ mod tests {
             viewer: None,
             pane_frecency: None,
             sort: None,
+            pending_sort: None,
             pre_remote: None,
             visual: None,
             filter: None,
@@ -1856,6 +2017,7 @@ mod tests {
             viewer: None,
             pane_frecency: None,
             sort: None,
+            pending_sort: None,
             pre_remote: None,
             visual: None,
             filter: None,

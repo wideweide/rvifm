@@ -1488,6 +1488,13 @@ fn run_with_initial_mode(
         // M92-1：收割后台目录加载结果（代次 + 路径双校验）。
         let dir_cfg = state.config.clone();
         state.drain_dir_loads(&dir_cfg);
+        // SORT-PREFETCH：收割后台元数据补齐进度（状态栏提示；完成时
+        // 自动应用挂起排序）。
+        if let Some(progress) = state.drain_attrs_prefetch(&dir_cfg)
+            && msg.is_none()
+        {
+            msg = Some(progress);
+        }
         // M60-1：收割后台预览载荷（只接受当前代次；快速导航不渲染中间预览）。
         state.drain_preview_results();
         // M85：收割后台 resize+encode 结果（ThreadProtocol 更新）。

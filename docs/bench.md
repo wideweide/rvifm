@@ -57,3 +57,12 @@ cargo bench --bench rvifm_bench -- copy_1gb # 单组
 - **全量基线** `full_attrs_sort_100k`：`lazy_attrs=false`，逐条 stat 后按 size 排序，代表 `:sort size` / `:sort mtime` 在 lazy 模式下补齐元数据后的真实代价。
 - 两套基线并列记录；6.83 s → 450.97 ms 只描述首屏路径变化，**不代表全量元数据路径也加速 15×**。
 - 全量基线本机实测（Linux/rustc 1.95，sample_size=10）：`[1.4194 s 1.4798 s 1.5553 s]`，中位 **1.48 s**；该数字与旧 6.83 s 跨平台不可直接比较。
+
+## SORT-PREFETCH 口径（2026-12-03）
+
+- lazy 模式下 `:sort size/mtime` 不再同步 stat 全量：元数据缺失时挂起排序并触发
+  后台分块补齐（4096/块），完成自动应用；状态栏展示「补齐元数据 k/n」进度。
+- 1.48 s 的 stat 总量不消失（后台 worker 仍要逐条 stat），但**不再阻塞 UI**；
+  `full_attrs_sort_100k` 基准继续代表补齐工作的真实代价，与首屏 450.97 ms
+  口径分开，不混算。
+- 用户体感口径：`:sort size` 命令本身亚毫秒返回；排序结果在补齐完成后生效。

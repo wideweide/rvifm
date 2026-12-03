@@ -851,6 +851,7 @@ fn tab_at(path: &str) -> Tab {
         viewer: None,
         pane_frecency: None,
         sort: None,
+        pending_sort: None,
         pre_remote: None,
         visual: None,
         filter: None,
@@ -16335,6 +16336,132 @@ fn m922_fill_visible_attrs_completes_lazy_metadata() {
     let item = &state.active_tab().entries[target];
     assert_eq!(item.size, 7, "可见行补齐 size");
     assert!(!item.perm.is_empty(), "可见行补齐 perm");
+}
+
+#[test]
+fn sort_prefetch_pending_sort_applied_after_background_fill() {
+    let tmp = TempDir::new().unwrap();
+    // 大小各异：按 size 升序应为 b(1) < a(4) < c(10)。
+    fs::write(tmp.path().join("a"), "aaaa").unwrap();
+    fs::write(tmp.path().join("b"), "a").unwrap();
+    fs::write(tmp.path().join("c"), "aaaaaaaaaa").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.config.ui.lazy_attrs = true;
+    // 模拟 lazy 首屏：清空元数据（cfg(test) 下 load_entries 全量 stat）。
+    for item in state.active_tab_mut().entries.iter_mut() {
+        item.size = 0;
+        item.mtime = 0;
+        item.perm.clear();
+    }
+    // SORT-PREFETCH：元数据未补齐时 `:sort size` 挂起 + 提示，不同步阻塞。
+    let outcome = crate::app::exec::exec_command_impl(&mut state, "sort size").unwrap();
+    match outcome {
+        crate::app::ExecOutcome::Done { msg } => {
+            assert!(
+                msg.as_ref().unwrap().contains("元数据补齐中"),
+                "进度提示: {msg:?}"
+            );
+        }
+        _ => panic!("应返回 Done"),
+    }
+    assert!(
+        state.active_tab().pending_sort.is_some(),
+        "排序已挂起（等待后台补齐）"
+    );
+    // 后台补齐完成后自动应用挂起排序。
+    let mut applied = false;
+    let mut last_progress: Option<String> = None;
+    for _ in 0..200 {
+        let cfg = state.config.clone();
+        if let Some(progress) = state.drain_attrs_prefetch(&cfg) {
+            last_progress = Some(progress);
+        }
+        if state.active_tab().pending_sort.is_none() {
+            applied = true;
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert!(applied, "补齐完成自动应用挂起排序");
+    if let Some(p) = last_progress {
+        assert!(
+            p.contains("补齐元数据") || p.contains("元数据补齐完成"),
+            "进度提示: {p}"
+        );
+    }
+    let names: Vec<&str> = state
+        .active_tab()
+        .entries
+        .iter()
+        .map(|i| i.name.as_str())
+        .collect();
+    assert_eq!(names, vec!["b", "a", "c"], "按 size 升序");
+    assert!(
+        state
+            .active_tab()
+            .entries
+            .iter()
+            .all(|i| i.mtime != 0 || !i.perm.is_empty()),
+        "补齐后全部条目带元数据"
+    );
+}
+
+#[test]
+fn drain_dir_loads_triggers_attrs_prefetch() {
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("x"), "12345").unwrap();
+    let mut cfg = Config::default();
+    cfg.ui.lazy_attrs = true;
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), cfg.clone()).unwrap());
+    // 模拟后台 lazy 首屏结果：条目在、元数据未 stat。
+    let loaded: Vec<crate::tab::FileItem> = state
+        .active_tab()
+        .entries
+        .iter()
+        .cloned()
+        .map(|mut e| {
+            e.size = 0;
+            e.mtime = 0;
+            e.perm.clear();
+            e
+        })
+        .collect();
+    state
+        .dir_load_tx
+        .send(crate::state::DirLoadResult {
+            generation: 0,
+            tab_id: 0,
+            right: false,
+            path: tmp.path().to_path_buf(),
+            entries: Ok(loaded),
+        })
+        .unwrap();
+    let cfg = state.config.clone();
+    state.drain_dir_loads(&cfg);
+    assert!(
+        state.attrs_inflight.contains(&(0, false)),
+        "目录加载落定后自动触发后台补齐"
+    );
+    let mut filled = false;
+    for _ in 0..200 {
+        let cfg = state.config.clone();
+        state.drain_attrs_prefetch(&cfg);
+        if state
+            .active_tab()
+            .entries
+            .iter()
+            .all(|i| i.mtime != 0 || !i.perm.is_empty())
+        {
+            filled = true;
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert!(filled, "后台补齐完成（条目带元数据）");
+    assert!(
+        !state.attrs_inflight.contains(&(0, false)),
+        "完成后清除在飞标记"
+    );
 }
 
 #[test]

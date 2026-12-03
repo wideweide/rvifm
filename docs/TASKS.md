@@ -1465,7 +1465,7 @@
 - [x] QUEUE-WORKER 修复远端粘贴 `queue=true + 多文件` 入队永不执行的静默 bug（删除半成品入队分支，统一同步执行）；transfer_queue/transfer_tx/transfer_rx 通道标注为 M103 半成品待补齐（SPEC 选项 2：明确限定同步路径 + bug 修复）
 - [x] DOC-METRICS-EXT 把 STATE 测试计数纳入 `doc_metrics.py`/R16 一致性校验（见 SPEC 3；2026-12-03：R16 增 R16-STATE-COUNT，STATE 状态行测试数与 doc_metrics 实测一致，负向验证通过）
 - [x] GI-MIGRATE GUIDE 补 `gi` + lazygit/gitui 推荐配置与操作对照表，承接 M109 移除 `:diff`（见 SPEC 4；2026-12-03：M106 段扩展为迁移指南——PATH 探测顺序、推荐安装、对照表、内建只读命令分工）
-- [ ] SORT-PREFETCH 全量 stat+排序 1.48s 做后台预取/排序进度提示，目标 <1s（见 SPEC 5）
+- [x] SORT-PREFETCH 全量 stat+排序 1.48s 做后台预取/排序进度提示，目标 <1s（见 SPEC 5；2026-12-03：`:sort size/mtime` 在 lazy 模式下挂起排序并后台分块补齐（4096/块），完成自动应用，状态栏展示「补齐元数据 k/n」进度；命令亚毫秒返回不阻塞 UI；bench.md 双基线口径分开记录）
 - [ ] BENCH-PR bench 从 nightly 扩到 PR 标签触发，防止性能回归（见 SPEC 6）
 - [ ] THUMB-GRID 缩略图网格模式（见 SPEC 7）
 - [ ] FTP-WEBDAV FTP/WebDAV 远端支持（见 SPEC 8）
