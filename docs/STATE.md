@@ -4,7 +4,7 @@
 
 - **更新时间**：2026-12-03
 - **当前阶段**：**M0–M126（已完成；FIX/REL-4 + FIX-7/8/9 + REL-7 全部实现关闭）；v1.6.0 GitHub Release + crates.io 1.6.0 已发布**（2026-11-28；人工项 deferred）。AUDIT-SELF 批次（2026-12-03）**3/3 完成，未发版**。I18N 批次（2026-12-03 蒸馏）WIP 已提交 `84b2390`，**暂停，待 SORT 批次后恢复**。SORT 批次（2026-12-03 用户指令，优先）**登记 4 项，执行中**。
-- **当前任务**：SORT-PERSIST（每 tab 每 pane 独立 + 克隆 + 跨会话持久化；SORT-BUG/SORT-UI 已完成）。
+- **当前任务**：SORT-DOC（GUIDE/SPEC/NOTES/ACCEPTANCE 同步；SORT-BUG/UI/PERSIST 已完成）。
 - **阶段状态**：M0–M38-3 + AUDIT + MISC 全部完成（checkpoint 2bff891；单测数见各批次关闭记录，当前值以 `src/` 内 `#[test]` 计数为准）；M11-6 清单第 1 项 foot 已过；**0.9.0/0.10.0 经用户决策跳过不再发布**（版本序列 0.8.0 → 0.11.0 → 0.11.1）
 - **基线**：不固化 commit hash，以执行时的 `HEAD` 为准；提交文档后 HEAD 变化属正常，无需回改本文档
 

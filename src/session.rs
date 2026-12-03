@@ -45,6 +45,11 @@ struct SessionTab {
     right_kind: String,
     #[serde(default)]
     right_cursor: usize,
+    /// SORT-PERSIST：每 tab 左右 pane 的排序（每 pane 独立；缺省 = 默认名称升序）。
+    #[serde(default)]
+    sort: Option<Vec<crate::tab::SortSpec>>,
+    #[serde(default)]
+    right_sort: Option<Vec<crate::tab::SortSpec>>,
 }
 
 /// 会话文件路径（与 config.toml 同目录）。
@@ -99,6 +104,8 @@ pub fn serialize_session(state: &AppState) -> String {
                     right_kind,
                     right_path: Some(right_path),
                     right_cursor: tab.right.cursor,
+                    sort: tab.sort.clone(),
+                    right_sort: tab.right.sort.clone(),
                 }
             })
             .collect(),
@@ -248,6 +255,18 @@ fn apply_session(state: &mut AppState, file: &SessionFile) -> Vec<String> {
                 built.right = pane;
             }
         }
+        // SORT-PERSIST：每 tab 左右 pane 独立恢复排序（与目录解耦）。旧会话
+        // 缺 sort/right_sort 字段 → None → 保持默认名称升序，不报错。
+        if let Some(specs) = tab.sort.clone()
+            && !specs.is_empty()
+        {
+            built.apply_sort_multi(specs, cfg.clone());
+        }
+        if let Some(specs) = tab.right_sort.clone()
+            && !specs.is_empty()
+        {
+            built.right.apply_sort_multi(specs, &cfg);
+        }
         restored.push(built);
     }
     if restored.is_empty() {
@@ -307,6 +326,89 @@ mod tests {
         assert_eq!(fresh.tabs[1].cursor, 1);
         assert_eq!(fresh.tabs[1].focus, crate::tab::Focus::Right);
         assert_eq!(fresh.tabs[0].location.base_dir(), tmp.path());
+    }
+
+    #[test]
+    fn sortpersist_roundtrip_per_pane_and_legacy_default() {
+        use crate::tab::{SortField, SortSpec};
+        let tmp = TempDir::new().unwrap();
+        for name in ["a.txt", "b.txt", "c.txt"] {
+            fs::write(tmp.path().join(name), name).unwrap();
+        }
+        let cfg = Config::default();
+        let mut state = AppState::new(Tab::from_physical(tmp.path(), cfg.clone()).unwrap());
+        state.active_tab_mut().apply_sort_multi(
+            vec![SortSpec {
+                field: SortField::Name,
+                desc: true,
+            }],
+            cfg.clone(),
+        );
+        state.active_tab_mut().right.apply_sort_multi(
+            vec![SortSpec {
+                field: SortField::Mtime,
+                desc: true,
+            }],
+            &cfg,
+        );
+        state
+            .tabs
+            .push(Tab::from_physical(tmp.path(), cfg.clone()).unwrap());
+
+        let text = serialize_session(&state);
+        let file = parse_session(&text).expect("应可解析");
+        assert_eq!(
+            file.tabs[0].sort.as_ref().unwrap()[0],
+            SortSpec {
+                field: SortField::Name,
+                desc: true
+            }
+        );
+        assert_eq!(
+            file.tabs[0].right_sort.as_ref().unwrap()[0],
+            SortSpec {
+                field: SortField::Mtime,
+                desc: true
+            }
+        );
+
+        let mut fresh = AppState::new(Tab::from_physical(tmp.path(), cfg.clone()).unwrap());
+        apply_session(&mut fresh, &file);
+        assert_eq!(
+            fresh.tabs[0].sort.as_ref().unwrap()[0].field,
+            SortField::Name
+        );
+        assert!(fresh.tabs[0].sort.as_ref().unwrap()[0].desc);
+        assert_eq!(
+            fresh.tabs[0].right.sort.as_ref().unwrap()[0].field,
+            SortField::Mtime
+        );
+        assert!(
+            fresh.tabs[1].sort.is_none(),
+            "无排序记录的 tab 使用默认名称升序"
+        );
+
+        // 旧会话格式（无 sort/right_sort 字段）静默降级为默认，不报错。
+        let mut legacy_lines = Vec::new();
+        let mut skipping = false;
+        for line in text.lines() {
+            if line.starts_with("[[tabs.sort]]") || line.starts_with("[[tabs.right_sort]]") {
+                skipping = true;
+                continue;
+            }
+            if skipping && line.starts_with('[') {
+                skipping = false;
+            }
+            if !skipping {
+                legacy_lines.push(line);
+            }
+        }
+        let legacy = legacy_lines.join("\n");
+        let legacy_file = parse_session(&legacy).expect("旧会话仍可解析");
+        let mut fresh2 = AppState::new(Tab::from_physical(tmp.path(), cfg.clone()).unwrap());
+        apply_session(&mut fresh2, &legacy_file);
+        assert!(fresh2.tabs[0].sort.is_none());
+        assert!(fresh2.tabs[0].right.sort.is_none());
     }
 
     #[test]
@@ -454,6 +556,8 @@ mod tests {
                     right_path: None,
                     right_kind: String::new(),
                     right_cursor: 0,
+                    sort: None,
+                    right_sort: None,
                 },
                 SessionTab {
                     path: "/nonexistent-dir-xyz-12345".to_owned(),
@@ -465,6 +569,8 @@ mod tests {
                     right_path: None,
                     right_kind: String::new(),
                     right_cursor: 0,
+                    sort: None,
+                    right_sort: None,
                 },
             ],
         };

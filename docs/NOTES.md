@@ -2305,3 +2305,10 @@ rvifm record  → 静默记录访问
 - **排除项**：`Tab::from_physical` / `Pane::from_physical`（`sort: None`，:972/:393）只在启动、新建标签、会话恢复时调用，导航路径不重建对象；生产代码里唯一显式 `sort = None` 在 `exec.rs:1460`，仅远端跳转，与归档无关。
 - **右栏免疫**：`Pane::refresh`（:549-580）覆盖 Physical + Archive 且末尾重应用 sort；左栏 `Tab::refresh` 对非 Physical 提前 no-op（:1366-1368），且导航根本不经过 refresh。
 - **修复方向**：`Tab::navigate_to` 写入 entries 后、恢复光标前按 `self.sort` 重排；`hist_jump` 同样处理。不改排序算法/字段语义、不改排序状态存储位置。
+
+### 2026-12-03 — SORT-PERSIST 粒度与会话格式变更（WHY）
+
+- **粒度**：排序挂在 tab 的每个 pane（`Tab.sort` / `Pane.sort`，均为 `Option<Vec<SortSpec>>`），与 Location/目录解耦；默认 `None` = 目录优先 + 名称升序，满足"默认 name 升序"且旧会话零迁移。选 per-pane 而非 per-tab 是因为左右栏本就各自持有 `:sort`（M47-4），克隆与搜索/预览都按 pane 投影。
+- **克隆**：`Tab::cloned_view()` 由 `#[derive(Clone)]` 值拷贝 `sort`/`right.sort`，随后只清瞬态（search/visual/tags/filter/viewer 等），排序不在清除列表；新增断言确认克隆后改新 tab 不影响源 tab。
+- **会话格式变更**：`session.toml` 的 `SessionTab` 新增 `sort` / `right_sort`（`Option<Vec<SortSpec>>`，`#[serde(default)]`）。TOML 形态为 `[[tabs.sort]]` / `[[tabs.right_sort]]` 子表（字段 `field = "Name"|"Natural"|"Mtime"|"Size"|"Ext"`、`desc = bool`）；`SortField`/`SortSpec` 因此新增 serde 派生。旧会话缺这两节 → `None` → 默认排序，不报错；tab 数与排序记录不匹配也按默认补齐，不是错误态。
+- **恢复路径**：左栏用现有 `Tab::apply_sort_multi`（含 lazy_attrs 下 size/mtime 的 `fill_all_attrs`），右栏新增 `Pane::apply_sort_multi`（与 `Pane::refresh` 的重应用同源）；两者都按原文件名重新定位光标。跨会话保持已落地，无需 deferred；排序不写入 TOML 配置。

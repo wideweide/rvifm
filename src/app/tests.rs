@@ -11291,6 +11291,52 @@ fn sortui_field_keys_apply_asc_and_desc() {
 }
 
 #[test]
+fn sortpersist_tabnew_clones_sort_independently() {
+    // SORT-PERSIST：新建标签值拷贝左右 pane 排序；克隆后改动互不影响。
+    use crate::tab::{SortField, SortSpec};
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("a.txt"), "").unwrap();
+    let cfg = Config::default();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), cfg.clone()).unwrap());
+    state.active_tab_mut().apply_sort_multi(
+        vec![SortSpec {
+            field: SortField::Name,
+            desc: false,
+        }],
+        cfg.clone(),
+    );
+    state.active_tab_mut().right.apply_sort_multi(
+        vec![SortSpec {
+            field: SortField::Mtime,
+            desc: true,
+        }],
+        &cfg,
+    );
+
+    assert!(state.new_tab_here());
+    assert_eq!(state.tabs.len(), 2);
+    assert_eq!(state.tabs[1].sort, state.tabs[0].sort);
+    assert_eq!(state.tabs[1].right.sort, state.tabs[0].right.sort);
+
+    state.tabs[1].apply_sort_multi(
+        vec![SortSpec {
+            field: SortField::Size,
+            desc: true,
+        }],
+        cfg,
+    );
+    assert_eq!(
+        state.tabs[1].sort.as_ref().unwrap()[0].field,
+        SortField::Size
+    );
+    assert_eq!(
+        state.tabs[0].sort.as_ref().unwrap()[0].field,
+        SortField::Name,
+        "新 tab 改动不得影响源 tab"
+    );
+}
+
+#[test]
 fn m18_2_parse_sort_spec_and_multi_exec() {
     // 解析：多字段 + 方向。
     let specs = parse_sort_spec("name,size desc").unwrap();

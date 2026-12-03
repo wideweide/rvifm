@@ -1868,3 +1868,9 @@
 - [x] SU-1 `S` 弹窗仅清/绘制弹窗矩形，双栏仍可见；区域用主题 surface 不透明铺底，焦点色边框，无底层透出（`m181_sort_dialog_opens_and_renders`）。
 - [x] SU-2 标题仅「排序」；四字段行 `(n)ame` / `(m)mtime` / `(s)ize` / `(e)xtension`，当前字段高亮并显示 asc/desc；底部两行提示文案与规格逐字一致。
 - [x] SU-3 `j/k/↑/↓` 导航、`space` 仅切换方向不应用、`enter` 应用、`Esc` 取消（`m181_sort_dialog_keys_apply_and_close`）；`n/N/m/M/s/S/e/E` 直接应用对应字段升/降并关闭（`sortui_field_keys_apply_asc_and_desc`），弹窗内 `s/S` 不触发 shell。
+
+### SORT-PERSIST（每 pane 独立、克隆、跨会话）
+
+- [x] SP-1 排序状态为每 tab 左右 pane 各自持有且与目录解耦；默认 name 升序（`None`）。新建标签值拷贝克隆（含左右 pane），克隆后互不影响（`sortpersist_tabnew_clones_sort_independently`）。
+- [x] SP-2 跨会话恢复各 tab 左右 pane 排序：`session.toml` 扩展 `sort`/`right_sort` 子表并在恢复时应用（`sortpersist_roundtrip_per_pane_and_legacy_default`）；格式变更与粒度选择记入 NOTES。
+- [x] SP-3 旧会话缺字段或排序记录与 tab 数不匹配时按默认补齐、不报错；切换目录排序不变（SORT-BUG 回归覆盖）。零新依赖，不触发版本发布。

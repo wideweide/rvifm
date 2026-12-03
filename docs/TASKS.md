@@ -1451,5 +1451,5 @@
 
 - [x] SORT-BUG 诊断并修复进入归档后 `h` 返回排序被重置（根因先写 NOTES；`navigate_to`/`hist_jump` 重载后重应用 sort；2026-12-03：809 单测 + 14 集成全绿）
 - [x] SORT-UI 排序弹窗界面调整（无全屏遮罩、Clear + 主题不透明背景、标题「排序」、四字段快捷键/导航/space/enter/Esc、底部两行提示；2026-12-03：两处 TestBackend 回归 + 810 单测全绿）
-- [ ] SORT-PERSIST 每 tab 每 pane 独立排序 + 新建标签值拷贝克隆 + 跨会话持久化（会话格式扩展按 NOTES 记录）
+- [x] SORT-PERSIST 每 tab 每 pane 独立排序 + 新建标签值拷贝克隆 + 跨会话持久化（`session.toml` 增 `sort`/`right_sort` 子表，格式变更入 NOTES；2026-12-03：2 项回归通过）
 - [ ] SORT-DOC GUIDE / SPEC / NOTES / ACCEPTANCE 同步（字段快捷键、状态栏提示、持久化与克隆规则、根因与格式变更）

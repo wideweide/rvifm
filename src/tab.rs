@@ -579,6 +579,22 @@ impl Pane {
         Ok(())
     }
 
+    /// SORT-PERSIST：会话恢复时把持久化的排序应用到右 pane（与 `refresh`
+    /// 的重应用同源），光标按原文件名重新定位。
+    pub fn apply_sort_multi(&mut self, specs: Vec<SortSpec>, config: &Config) {
+        if specs.is_empty() {
+            return;
+        }
+        let keep = self.entries.get(self.cursor).map(|e| e.name.clone());
+        self.sort = Some(specs.clone());
+        sort_entries_specs(&mut self.entries, &specs, config);
+        if let Some(name) = keep
+            && let Some(idx) = self.entries.iter().position(|e| e.name == name)
+        {
+            self.cursor = idx;
+        }
+    }
+
     pub fn has_parent_row(&self) -> bool {
         match &self.location {
             Location::Physical(p) => p
@@ -767,8 +783,8 @@ pub enum FrecencyConfirmAction {
     RemoveBookmark(String, String, String),
 }
 
-/// M18-1：运行时排序字段。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// M18-1：运行时排序字段。SORT-PERSIST：会话 TOML 序列化需 serde 派生。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum SortField {
     Name,
     /// M24-2：自然排序（数字感知，1.txt < 2.txt < 10.txt）。
@@ -778,8 +794,8 @@ pub enum SortField {
     Ext,
 }
 
-/// M18-1：排序规格（字段 + 方向）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// M18-1：排序规格（字段 + 方向）。SORT-PERSIST：会话 TOML 序列化需 serde 派生。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct SortSpec {
     pub field: SortField,
     pub desc: bool,
