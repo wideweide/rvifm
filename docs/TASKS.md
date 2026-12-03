@@ -1444,7 +1444,7 @@
 
 - [x] I18N-1 `README.en.md` 头部加翻译基线注释 + 中文 README 加英文入口（2026-12-03：WIP `84b2390` + 本次补基线，已验收）
 - [x] I18N-2 `doc_metrics.py --json` 输出 `version` + 英文档基线 hash；R16 校验版本/过期数字/入口链接，英文档不进指标扫描（2026-12-03：harness 十六条全绿）
-- [ ] I18N-3 `GUIDE.en.md` + tutor 界面文字英文化（第一梯队完整版，头部标基线；手动发起、人工审校）
+- [x] I18N-3 `GUIDE.en.md` + tutor 界面文字英文化（第一梯队完整版，头部标基线 `@ 5950253`；2026-12-03：tutor.rs 沙箱提示/错误消息英文化 + GUIDE.en.md 从 267 行补齐到 438 行，覆盖完整修仙境界表 + §13 详细命令表 + Later additions M99–M124 完整翻译 + TUTOR-BADGE 视觉规格）
 - [deferred] I18N-4 tutor 126 项条目内容英文版（第二梯队，等 L1 稳定且有国际用户反馈后再做）
 - [deferred] I18N-5 TUI 全面 i18n：`help.txt`/状态消息/配置模板（L3，另立里程碑）
 

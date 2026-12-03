@@ -2,7 +2,7 @@
 
 > **定位**：本手册面向初次使用者，按主题分节、每节给最小示例。TUI 内的
 > 速查请按 `:help`（帮助页随版本内嵌）；配置细节与项目背景见
-> [README](../README.md)。rvifm 参考 vifm 的交互范式，非 fork、非行为级兼容。
+> [README](../README.md)。英文版见 [GUIDE.en.md](GUIDE.en.md)（派生视图，中文为唯一事实源）。rvifm 参考 vifm 的交互范式，非 fork、非行为级兼容。
 
 ## 1. 安装与启动
 

@@ -154,11 +154,11 @@ pub fn ensure_sandbox() -> std::io::Result<(PathBuf, PathBuf)> {
     let samples: &[(&Path, &str)] = &[
         (
             &left.join("notes.txt"),
-            "rvifm 向导沙箱：可安全练习 j/k、yy、p、dd。\n",
+            "rvifm tutor sandbox: safe place to practice j/k, yy, p, dd.\n",
         ),
         (
             &left.join("readme.md"),
-            "# 练习用 Markdown\n\n- 真实操作\n- 可用 u 撤销\n",
+            "# Practice Markdown\n\n- Real file operations\n- Undo with `u`\n",
         ),
         (
             &left.join("data.json"),
@@ -166,7 +166,7 @@ pub fn ensure_sandbox() -> std::io::Result<(PathBuf, PathBuf)> {
         ),
         (
             &right.join("backup.txt"),
-            "右侧练习目录：试试跨栏 yank / put。\n",
+            "Right-side practice directory: try cross-pane yank / put.\n",
         ),
         (
             &right.join("blob.bin"),
@@ -184,7 +184,7 @@ pub fn ensure_sandbox() -> std::io::Result<(PathBuf, PathBuf)> {
 /// 解析模块 TOML 为 [`TutorModule`]。
 pub fn parse_module(text: &str) -> Result<TutorModule, String> {
     let file: TutorModuleFile =
-        toml::from_str(text).map_err(|e| format!("tutor 模块解析失败: {e}"))?;
+        toml::from_str(text).map_err(|e| format!("tutor module parse failed: {e}"))?;
     Ok(TutorModule {
         id: file.module.id,
         name: file.module.name,
@@ -574,7 +574,7 @@ expected = \"e\"\nrequires = \"editor,sudo\"\n";
     #[test]
     fn parse_module_reports_error_for_broken_text() {
         let err = parse_module("not [ valid toml").unwrap_err();
-        assert!(err.contains("解析失败"), "err: {err}");
+        assert!(err.contains("parse failed"), "err: {err}");
         // 缺 items 字段（serde default）→ 空条目模块仍可解析，但测试固化
         // 的内嵌内容不会出现该形态。
         let m = parse_module("[module]\nid = \"x\"\nname = \"X\"").unwrap();
