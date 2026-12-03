@@ -755,15 +755,12 @@ pub(crate) fn render_right_pane(
             } else {
                 None
             };
-            let name_budget = if show_attrs {
-                crate::app::render::list_name_budget(
-                    list_area.width as usize,
-                    git_col,
-                    date_format.unwrap(),
-                )
-            } else {
-                (list_area.width as usize)
-                    .saturating_sub(4 + crate::app::render::LIST_LEADING_BLANK.len())
+            let name_budget = match (show_attrs, date_format) {
+                (true, Some(fmt)) => {
+                    crate::app::render::list_name_budget(list_area.width as usize, git_col, fmt)
+                }
+                _ => (list_area.width as usize)
+                    .saturating_sub(4 + crate::app::render::LIST_LEADING_BLANK.len()),
             };
             let display_name = clip_name(&item.name, name_budget);
             // M46-3：与左 pane M45-2a 同款守卫——当前行/可视选择行去除文件
@@ -840,9 +837,10 @@ pub(crate) fn render_right_pane(
                 } else {
                     crate::tab::format_size(item.size)
                 };
-                let attr =
-                    crate::app::render::list_attr_text(&size, item.mtime, date_format.unwrap());
-                spans.push(Span::styled(attr, Style::new().add_modifier(Modifier::DIM)));
+                if let Some(fmt) = date_format {
+                    let attr = crate::app::render::list_attr_text(&size, item.mtime, fmt);
+                    spans.push(Span::styled(attr, Style::new().add_modifier(Modifier::DIM)));
+                }
             }
             let mut li = if narrow_detail {
                 let size = if item.is_dir {

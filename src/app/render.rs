@@ -2791,10 +2791,9 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         };
         // M120-10：名称预算再留 1 列间隙——长文件名被 clip_name 截到预算时，
         // 旧实现 `pad.max(1)` 会多出 1 列把日期列右推，表现为日期不对齐。
-        let name_budget = if show_attrs {
-            list_name_budget(left_inner.width as usize, git_col, date_format.unwrap())
-        } else {
-            (left_inner.width as usize).saturating_sub(5 + LIST_LEADING_BLANK.len())
+        let name_budget = match (show_attrs, date_format) {
+            (true, Some(fmt)) => list_name_budget(left_inner.width as usize, git_col, fmt),
+            _ => (left_inner.width as usize).saturating_sub(5 + LIST_LEADING_BLANK.len()),
         };
         let list_items: Vec<ListItem> = tab
             .entries
@@ -2893,8 +2892,10 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                         crate::tab::format_size(item.size)
                     };
                     // M125：与名称预算同源——共享属性文本（右对齐 size + 日期）。
-                    let attr = list_attr_text(&size, item.mtime, date_format.unwrap());
-                    spans.push(Span::styled(attr, Style::new().add_modifier(Modifier::DIM)));
+                    if let Some(fmt) = date_format {
+                        let attr = list_attr_text(&size, item.mtime, fmt);
+                        spans.push(Span::styled(attr, Style::new().add_modifier(Modifier::DIM)));
+                    }
                 }
                 // M9-2：图标颜色经 opaline 样式染色（命名样式缺失时回落默认）。
                 let base_style = crate::theme::style("file_icon");

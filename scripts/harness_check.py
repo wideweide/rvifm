@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""M35-2：harness 一致性检查（十五条规则；R14/R15 为契约落地口径审计增补）。
+"""M35-2：harness 一致性检查（十六条规则；R14/R15 为契约落地口径审计增补，R16 为文档数字自愈）。
 
 CI（required check）与本地 pre-commit 共用。退出码非 0 = 存在漂移。
 用法：python3 scripts/harness_check.py [repo_root]
@@ -218,10 +218,38 @@ _missing_tokens = [t for t in _required_contract_tokens if t not in acceptance]
 check("R15-CONTRACT-COVERAGE", not _missing_tokens,
       f"ACCEPTANCE 缺少契约简化项对应条目: {_missing_tokens}" if _missing_tokens else "")
 
+# ── R16：向导条目数/命令覆盖率与 README/GUIDE 一致 ───────────────────
+try:
+    import json as _json
+    import subprocess as _sp
+    metrics = _json.loads(_sp.check_output(
+        [sys.executable, str(root / "scripts" / "doc_metrics.py"), "--json"],
+        text=True,
+    ))
+    for _doc, _text in (("README.md", readme), ("docs/GUIDE.md", read("docs", "GUIDE.md"))):
+        # 只看"当前状态/当前说明"行；跳过历史里程碑表（| ... 已完成 ...）。
+        _current = "\n".join(
+            _line for _line in _text.splitlines()
+            if not _line.lstrip().startswith("|") and "已完成" not in _line
+        )
+        for _m in re.finditer(r"14\s*(?:个)?模块\s*(\d+)\s*项", _current):
+            check("R16-TUTOR-COUNT", int(_m.group(1)) == metrics["tutor_items"],
+                  f"{_doc} 写 {_m.group(1)} 项，实际 {metrics['tutor_items']}")
+        for _m in re.finditer(r"(\d+)\s*/\s*(\d+)\s*条命令", _current):
+            got = (int(_m.group(1)), int(_m.group(2)))
+            want = (metrics["commands_covered"], metrics["commands_total"])
+            check("R16-TUTOR-COVER", got == want,
+                  f"{_doc} 写 {got[0]}/{got[1]}，实际 {want[0]}/{want[1]}")
+        if "覆盖 100%" in _current and metrics["coverage_pct"] < 100:
+            check("R16-TUTOR-PCT", False,
+                  f"{_doc} 仍写覆盖 100%，实际 {metrics['coverage_pct']}%")
+except Exception as _e:
+    check("R16-TUTOR", False, f"doc_metrics 执行失败: {_e}")
+
 # ── 结果 ─────────────────────────────────────────────────────────────
 if problems:
     print(f"harness_check: {len(problems)} 项不一致")
     for p in problems:
         print("  " + p)
     sys.exit(1)
-print("harness_check: OK（十五条规则全部通过）")
+print("harness_check: OK（十六条规则全部通过）")

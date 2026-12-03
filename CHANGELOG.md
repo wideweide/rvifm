@@ -5,6 +5,12 @@
 
 ## [Unreleased]
 
+### 审计整改（2026-12-03）
+
+- 文档：向导计数 127→126、覆盖率 60/62（96.8%）；新增 `scripts/doc_metrics.py` 作为单一事实源。
+- 门禁：`harness_check.py` 新增 R16（README/GUIDE 数字与实测一致），共十六条规则。
+- 代码：`preview.rs` / `render.rs` 的 4 处守卫式 `date_format.unwrap()` 改为 `match` / `if let`。
+
 ### M117 图片预览解码触发与居中/等比缩放（仅提交代码，未授权 bump / tag / Release）
 
 - 修复 `:view`/侧栏图片预览卡在「解码中」：完整渲染即启动后台解码，不再依赖预览焦点。
