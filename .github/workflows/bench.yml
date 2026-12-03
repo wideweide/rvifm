@@ -1,14 +1,22 @@
 name: Bench
 
 # M92-5：nightly 性能门禁——100k 目录首屏加载不得劣化超过 ±10%。
+# BENCH-PR：扩到 PR 标签触发——给 PR 打 `bench` 标签即跑同一门禁，
+# 性能敏感 PR 可主动触发，防回归无人发现（nightly 仍兜底）。
 on:
   schedule:
     - cron: '17 3 * * *'
   workflow_dispatch:
+  pull_request:
+    types: [labeled]
 
 jobs:
   bench:
     runs-on: ubuntu-latest
+    if: >
+      github.event_name == 'schedule' ||
+      github.event_name == 'workflow_dispatch' ||
+      github.event.label.name == 'bench'
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable

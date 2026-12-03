@@ -24,6 +24,12 @@ cargo bench --bench rvifm_bench -- copy_1gb # 单组
 | frecency_replay/replay_100k_events | 65.0 ms | 10 万事件重放（≈0.65 µs/事件） |
 | copy_1gb/copy_file_chunked_1gb | 570 ms | ≈ **1.79 GB/s** 吞吐（M36-1 分块复制） |
 
+## 触发门禁（M92-5 + BENCH-PR）
+
+- nightly cron（`17 3 * * *`）兜底 + `workflow_dispatch` 手动；**PR 打 `bench` 标签**
+  即触发同一门禁（`pull_request: types: [labeled]`，job 级 if 限定 label 名），
+  性能敏感 PR 可主动跑 ±10% 阈值回归检查，防回归无人发现。
+
 ## 复跑口径
 
 - 100k 与 1GB 语料首次生成较慢（本机数分钟），criterion 二次运行复用
