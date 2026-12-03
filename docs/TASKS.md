@@ -1431,3 +1431,9 @@
 ## FILTER-ORDER — 路径行过滤标记排在分支之后（2026-12-02）
 
 - [x] FILTER-ORDER-1 路径行顺序改为 `路径 (分支)  [filter: pattern]`，过滤标记不再夹在路径与分支之间；宽度预算同时扣除前缀/分支/过滤段；新增顺序回归测试（2026-12-02：807 单测 + 14 集成全绿）
+
+## AUDIT-SELF — 自查审计整改（2026-12-03，见 CHANGELOG「审计整改」段）
+
+- [x] AUDIT-SELF-1 文档数字自愈：向导计数 127→126、覆盖率 100%→60/62（96.8%），README/GUIDE/CHANGELOG 与实测一致
+- [x] AUDIT-SELF-2 新增 `scripts/doc_metrics.py` 作为指标单一事实源；`harness_check.py` 增 R16（README/GUIDE 数字与实测一致），共十六条规则
+- [x] AUDIT-SELF-3 `preview.rs`/`render.rs` 4 处 `date_format.unwrap()` 改 `match`/`if let` 守卫，消除潜在 panic（`show_attrs` 蕴含 `date_format.is_some()`，行为不变）

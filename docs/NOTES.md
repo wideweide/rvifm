@@ -2284,3 +2284,10 @@ rvifm record  → 静默记录访问
 - **居中**：原实现先按字节尺寸预计算 cell 矩形，再交给 `StatefulImage`，协议取整后可能比矩形小 1 格并贴左上角。改为用 `ThreadProtocol::size_for(Resize::Fit, area)` 取协议实际 cell 尺寸，再由 `centered_rect` 横纵双向居中；协议尚未就绪时回退 `fit_centered_rect`。
 - **清晰度**：原链路 `fast_image_resize Nearest 4000→1600` + ratatui-image `Nearest 1600→目标` 两次最近邻采样导致细节丢失。改为两段都使用 Lanczos3；实测预缩放 46ms→约 100ms（解码线程）、最终 26ms→约 42ms（编码 worker），UI 线程不增加阻塞。
 - **验证**：新增 `m1176_centered_rect_centers_both_axes`（水平/垂直边距相等、奇数余量、超界钳制）；808 单测 + 14 集成、fmt/clippy -D warnings/build 通过。
+
+### 2026-12-03 — 自查审计整改（AUDIT-SELF）
+
+- **数字口径**：README/GUIDE 原写「14 模块 127 项、覆盖 100%」为过时表述。以 `scripts/doc_metrics.py` 扫描 `assets/tutor/*.toml` 与 `src/app/exec.rs` 为单一事实源，实测 126 项、60/62 条命令（96.8%）；未覆盖的 `left`/`right` 是 `:archive left|right` 的目标栏参数而非独立教学命令，故不追求 100%。
+- **自愈机制**：harness R16 直接调用 `doc_metrics.py --json` 比对 README/GUIDE 当前说明行（跳过历史里程碑表行），避免再次人工抄错数字。
+- **unwrap 加固**：`show_attrs` 定义为 `... && date_format.is_some()`，两处 `if let` 块均在 `if show_attrs` 内，`date_format` 必为 `Some`；改写只为消除潜在 panic，不改变渲染行为与列宽预算。
+- **验证**：808 单测 + 14 集成；fmt/clippy -D warnings/build/`--version`/harness 十六条全绿；未发版、不触发版本 bump/tag/GitHub Release。

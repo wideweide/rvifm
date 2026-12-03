@@ -29,6 +29,7 @@
 
 ## 批次关闭记录
 
+- AUDIT-SELF（2026-12-03，自查审计整改；3/3 完成，未发版）：文档数字自愈（向导 127→126、覆盖 100%→60/62 即 96.8%，`left`/`right` 为 `:archive` 目标栏参数不计入教学命令）；新增 `scripts/doc_metrics.py` 单一事实源 + harness_check R16（共十六条）；`preview.rs`/`render.rs` 4 处 `date_format.unwrap()` 改 `match`/`if let`（`show_attrs` 蕴含 `date_format.is_some()`，行为不变、消除 panic）。808 单测 + 14 集成全绿；fmt/clippy -D warnings/build/`--version`/harness 十六条全绿；**不触发版本 bump/tag/GitHub Release**。
 - IMG-FIT-QUALITY（2026-12-03，图片双向居中与缩放清晰度；1/1 完成，未发版）：保持 `image_max_side=1600` 上限；居中改用协议实际 cell 尺寸（`centered_rect`），避免取整差导致贴边；预缩放与最终 fit 均改 Lanczos3（预缩放解码线程 ~100ms、最终 ~42ms，均为后台/worker，不阻塞 UI）。新增 `m1176_centered_rect_centers_both_axes`；808 单测 + 14 集成全绿；fmt/clippy -D warnings/build 通过；**不触发版本 bump/tag/GitHub Release**。
 - FILTER-ORDER（2026-12-02，路径行过滤标记顺序调整；1/1 完成，未发版）：路径行由 `路径 [filter] (分支)` 改为 `路径 (分支)  [filter]`；`pane_path_line` 宽度预算同时扣除侧别前缀、分支与过滤段，只对路径本体裁剪。新增 `m472_filter_marker_follows_git_branch`；807 单测 + 14 集成全绿；fmt/clippy -D warnings/build 通过；**不触发版本 bump/tag/GitHub Release**。
 - CI-MAC（2026-12-02，长路径标题裁剪修复；1/1 完成，未发版）：根因是 `path_line_text_fit` 在无过滤时直接返回完整路径，长路径挤占后续分支 Span 后被边框标题裁掉；改为始终按可用宽度裁剪，左栏 Block 标题与右栏（有边框时）均预留 2 列边框，且裁剪只作用于路径本体、保留窄屏 `[左]`/`[右]` 前缀。新增 `m256_long_path_keeps_branch_in_bordered_title`、`m991_narrow_long_path_keeps_side_prefix`；806 单测 + 14 集成全绿；fmt/clippy -D warnings/build 通过；**不触发版本 bump/tag/GitHub Release**。
