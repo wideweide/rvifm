@@ -1034,7 +1034,7 @@ impl Tab {
     /// （落在 ".." 行的 vifm 语义）。
     pub fn navigate_to(&mut self, new: Location, config: Config) -> std::io::Result<()> {
         // 先加载，成功才变更状态（损坏归档等失败路径无副作用，M7-4 契约）。
-        let entries = Self::load_for(&new, config)?;
+        let entries = Self::load_for(&new, config.clone())?;
         // M45-3e：离开前记忆当前光标（失败路径无副作用——记忆亦不写）。
         self.remember_cursor();
         self.history.truncate(self.hist_pos + 1);
@@ -1042,6 +1042,11 @@ impl Tab {
         self.hist_pos = self.history.len() - 1;
         self.location = new;
         self.entries = entries;
+        // SORT-BUG：导航重新载入的条目是 load_entries 默认名序，必须在此
+        // 重应用已保存的排序（状态本身未清空）；先排序再恢复光标。
+        if self.sort.is_some() {
+            self.sort_entries(&config);
+        }
         self.cursor = 0;
         self.scroll = 0;
         // M45-3e：重返已访问位置时还原其记忆光标（首次进入仍为 0）。
@@ -1075,10 +1080,14 @@ impl Tab {
             return Ok(false);
         }
         let loc = self.history[new_pos].clone();
-        let entries = Self::load_for(&loc, config)?;
+        let entries = Self::load_for(&loc, config.clone())?;
         self.hist_pos = new_pos;
         self.location = loc;
         self.entries = entries;
+        // SORT-BUG：历史跳转同样重载入条目，需保持与 navigate_to 一致的排序。
+        if self.sort.is_some() {
+            self.sort_entries(&config);
+        }
         self.cursor = 0;
         self.scroll = 0;
         self.on_parent_row = false;

@@ -16876,6 +16876,72 @@ fn m1021_sort_mtime_refills_lazy_attrs_on_focused_pane() {
 }
 
 #[test]
+fn sortbug_archive_navigation_keeps_sort_order() {
+    use std::io::Write as _;
+    let tmp = TempDir::new().unwrap();
+    // 名称序 a<b<c，mtime 序 a>b>c；bundle.zip 最新，故意夹在中间之外。
+    for (name, secs) in [("a.txt", 3000u64), ("b.txt", 2000), ("c.txt", 1000)] {
+        let p = tmp.path().join(name);
+        fs::write(&p, name.as_bytes()).unwrap();
+        let modified = std::time::UNIX_EPOCH + std::time::Duration::from_secs(secs);
+        std::fs::File::options()
+            .write(true)
+            .open(&p)
+            .unwrap()
+            .set_modified(modified)
+            .unwrap();
+    }
+    {
+        let file = std::fs::File::create(tmp.path().join("bundle.zip")).unwrap();
+        let mut w = zip::ZipWriter::new(file);
+        let opts = zip::write::SimpleFileOptions::default();
+        w.add_directory("sub/", opts).unwrap();
+        w.start_file("sub/x.txt", opts).unwrap();
+        w.write_all(b"x").unwrap();
+        w.finish().unwrap();
+    }
+    let cfg = Config::default();
+    let mut tab = Tab::from_physical(tmp.path(), cfg.clone()).unwrap();
+    tab.apply_sort_multi(
+        vec![crate::tab::SortSpec {
+            field: crate::tab::SortField::Mtime,
+            desc: true,
+        }],
+        cfg.clone(),
+    );
+    let name_order: Vec<String> = tab.entries.iter().map(|e| e.name.clone()).collect();
+    assert_eq!(name_order[0], "bundle.zip", "归档产物最新");
+    assert_eq!(&name_order[1..], &["a.txt", "b.txt", "c.txt"]);
+
+    let zip_idx = tab
+        .entries
+        .iter()
+        .position(|e| e.name == "bundle.zip")
+        .unwrap();
+    tab.cursor = zip_idx;
+    tab.enter_selected(cfg.clone()).unwrap();
+    assert!(matches!(tab.location, Location::Archive { .. }), "进入归档");
+    let sub_idx = tab.entries.iter().position(|e| e.name == "sub").unwrap();
+    tab.cursor = sub_idx;
+    tab.enter_selected(cfg.clone()).unwrap();
+    assert!(
+        matches!(&tab.location, Location::Archive { inner, .. } if inner != std::path::Path::new("")),
+        "进入归档子目录"
+    );
+    tab.return_parent(cfg.clone()).unwrap();
+    tab.return_parent(cfg.clone()).unwrap();
+    assert!(
+        matches!(tab.location, Location::Physical(_)),
+        "h 返回物理目录"
+    );
+    let spec = &tab.sort.as_ref().unwrap()[0];
+    assert_eq!(spec.field, crate::tab::SortField::Mtime);
+    assert!(spec.desc, "mtime 降序状态不得被导航清空");
+    let after: Vec<String> = tab.entries.iter().map(|e| e.name.clone()).collect();
+    assert_eq!(after, name_order, "h 返回后显示顺序不得退化为默认名序");
+}
+
+#[test]
 fn m1032_queue_part_offset_reads_resume_meta() {
     let dest = std::path::PathBuf::from("/tmp/rvifm-m1032-target.bin");
     let part = crate::app::exec::resume_part_path("xfer", &dest);

@@ -1854,3 +1854,11 @@
 - [x] OVQ-1 在含 20 个文件的目录渲染 FileInfo/TrashMenu/DupView/DuView/Queue/JobDetail/Jobs，弹窗内部不出现底层文件名；边框与标题提示仍可见。
 - [x] OVQ-2 铺底使用主题 surface/bg token（经 `tutor_surface_style()`），无硬编码 RGB；Light/Dark 主题均可读。
 - [x] OVQ-3 `cargo fmt` / `clippy -D warnings` / `build` / `test` / `--version` / `harness_check` 全绿；不触发版本 bump/tag/Release。
+
+## 140. SORT — 排序弹窗、归档返回保持与每 pane 持久化（见 SPEC SORT 节）
+
+### SORT-BUG（归档返回排序保持）
+
+- [x] SB-1 根因写入 NOTES：`Tab::navigate_to`/`hist_jump` 重载条目后未重应用已保存排序（显示顺序退化，非状态被清空）。
+- [x] SB-2 mtime 降序 → 进入 zip → 进入归档子目录 → `h` 返回两次，排序状态与列表顺序均保持（`sortbug_archive_navigation_keeps_sort_order`）。
+- [x] SB-3 `cargo fmt` / `clippy -D warnings` / `build` / `test` / `--version` / `harness_check` 全绿；不改变排序算法与字段语义。
