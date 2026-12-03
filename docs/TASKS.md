@@ -1462,7 +1462,7 @@
 > 来源：《rvifm 全面审计报告（2026-12-03）》§7 风险登记 / §8 建议。已按用户要求剔除提交/推送/发布类（M127、nightly、包分发、macOS 归档）；`I18N` 单列批次（暂停），sftp 覆盖率/fuzz 24h/测试拆分/1GB 断网等已在 TASKS 标 deferred，不重复登记。编号冲突检查：8 个前缀在 `docs/` 与 `src/` 均零命中。本批次仅登记，待后续逐项执行。
 
 - [x] CI-FLAKY CI 加 flaky 标记与失败自动重跑（nick-fields/retry@v2, max_attempts:2）；12-02 连续红灯根因核查——**非平台抖动而是 macOS CJK 画布跨平台 bug**（m991 窄屏侧别前缀被长临时路径挤出，已由 CI-MAC-1 两步修复根治），详细结论入 NOTES §8 已闭环项
-- [ ] QUEUE-WORKER 非 SFTP/mock 后端传输队列统一 worker 或明确测试限定（见 SPEC 2）
+- [x] QUEUE-WORKER 修复远端粘贴 `queue=true + 多文件` 入队永不执行的静默 bug（删除半成品入队分支，统一同步执行）；transfer_queue/transfer_tx/transfer_rx 通道标注为 M103 半成品待补齐（SPEC 选项 2：明确限定同步路径 + bug 修复）
 - [ ] DOC-METRICS-EXT 把 STATE 测试计数纳入 `doc_metrics.py`/R16 一致性校验（见 SPEC 3）
 - [ ] GI-MIGRATE GUIDE 补 `gi` + lazygit/gitui 推荐配置与操作对照表，承接 M109 移除 `:diff`（见 SPEC 4）
 - [ ] SORT-PREFETCH 全量 stat+排序 1.48s 做后台预取/排序进度提示，目标 <1s（见 SPEC 5）

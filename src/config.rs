@@ -371,7 +371,10 @@ pub struct KeymapConfig {
 pub struct TransferConfig {
     /// 冲突策略：ask（缺省）/overwrite/skip/rename/newer。
     pub conflict_policy: String,
-    /// M36-7：粘贴入队（true = 多选传输排队顺序执行；缺省 false = 同步直传）。
+    /// M36-7：粘贴入队（原始设计=true 时多选传输排队顺序执行；
+    /// 当前 transfer_queue / transfer_tx / transfer_rx 通道已建但 worker
+    /// 未消费——M103 半成品，待后续里程碑补齐。queue=true 当前等同 false，
+    /// 所有传输同步直执行）。
     pub queue: bool,
     /// M91-5：单次整文件读入的内存上限（字节），超限拒绝并降级为重试队列项。
     pub max_in_memory_bytes: u64,

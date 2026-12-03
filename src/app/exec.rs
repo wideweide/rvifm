@@ -5851,38 +5851,10 @@ pub(crate) fn paste_yanked_remote(
     let mut done = 0usize;
     let mut first_err: Option<String> = None;
     let tab_id = state.active;
-    // M36-7：[transfer] queue = true 且多文件 → 入队（:queue 顺序消费）。
-    if state.config.transfer.queue && buffer.paths.len() > 1 {
-        for src in &buffer.paths {
-            let name = src
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            let dest = if dir == std::path::Path::new("/") {
-                PathBuf::from(format!("/{name}"))
-            } else {
-                dir.join(&name)
-            };
-            state.transfer_queue.push(crate::state::TransferQueueEntry {
-                direction: crate::app::TransferDirection::Upload,
-                src: src.clone(),
-                dest,
-                tab_id,
-                remote: remote.clone(),
-                state: crate::state::TransferState::Pending,
-                transferred: 0,
-                retries: 0,
-                error: None,
-                in_flight: false,
-            });
-        }
-        *msg = Some(format!(
-            "已入队 {} 项上传（:queue 查看进度）",
-            buffer.paths.len()
-        ));
-        refresh_tab_panes(state, tab_id);
-        return;
-    }
+    // M36-7 原始设计：queue=true 时多文件传输入队由后台 worker 顺序执行。
+    // 当前 transfer_queue / transfer_tx / transfer_rx 通道已建但 worker 未
+    // 消费（M103 半成品，待补齐）。为消除"入队永不执行"的静默 bug，此处
+    // 跳过入队逻辑，所有传输统一走下方同步路径。queue=true 当前等同 false。
     // M36-8：任一 src 为目录 → RecurseUpload（walk 展开 + 逐文件）。
     if buffer.paths.iter().any(|s| s.is_dir()) {
         let entries: Vec<(PathBuf, PathBuf)> = buffer

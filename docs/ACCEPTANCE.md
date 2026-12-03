@@ -1886,7 +1886,7 @@
 > 本批次当前仅登记；下列条目在对应任务执行、验收后勾选。
 
 - [x] AE-CI-FLAKY CI 有 nick-fields/retry@v2 自动重跑（test step max_attempts:2），12-02 五次红灯根因已核实为 macOS CJK 画布跨平台 bug（非环境抖动），结论入 NOTES §8 已闭环项
-- [ ] AE-QUEUE-WORKER 非 SFTP/mock 队列不阻塞 UI 线程，或测试限定口径明确入文档（待验）
+- [x] AE-QUEUE-WORKER 远端粘贴 queue=true 静默 bug 已修（入队分支改为直执行）；transfer_queue 通道标注为 M103 半成品；本地/远端粘贴均同步（SPEC 选项 2）
 - [ ] AE-DOC-METRICS STATE 测试计数与 `doc_metrics.py` 一致且被 R16 校验（待验）
 - [ ] AE-GI-MIGRATE GUIDE 含 `gi` + lazygit/gitui 配置与操作对照表（待验）
 - [ ] AE-SORT-PREFETCH 全量 stat+排序有预取/进度提示，双基线口径不混算（待验）
