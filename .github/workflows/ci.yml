@@ -58,19 +58,26 @@ jobs:
       - name: check linux target (all-targets)
         if: matrix.os == 'ubuntu-latest'
         run: cargo check --locked --target x86_64-unknown-linux-gnu --all-targets
+      # CI-FLAKY：nick-fields/retry@v2 给 test step 加 1 次自动重跑。
+      # 偶发 flaky（runner 资源抖动、临时文件竞争等）能自愈；连续两次失败
+      # 才判定为真回归，触发 publish failure digest 注解。
       - name: test
-        shell: bash
-        run: |
-          set -o pipefail
-          if RUST_BACKTRACE=1 cargo test --locked -- --test-threads=1 2>&1 | tee test-output.txt; then
-            exit 0
-          else
-            # 失败行以 ::error:: 注解输出（check-run annotations 匿名可读）。
-            grep -E "FAILED|panicked at" -A2 test-output.txt | head -40 | while IFS= read -r line; do
-              echo "::error::$line"
-            done
-            exit 1
-          fi
+        uses: nick-fields/retry@v2
+        with:
+          timeout_minutes: 30
+          max_attempts: 2
+          retry_wait_seconds: 30
+          command: |
+            set -o pipefail
+            if RUST_BACKTRACE=1 cargo test --locked -- --test-threads=1 2>&1 | tee test-output.txt; then
+              exit 0
+            else
+              # 失败行以 ::error:: 注解输出（check-run annotations 匿名可读）。
+              grep -E "FAILED|panicked at" -A2 test-output.txt | head -40 | while IFS= read -r line; do
+                echo "::error::$line"
+              done
+              exit 1
+            fi
       # 失败诊断：把失败摘要作为 check-run annotation 追加（匿名 API 可读）。
       - name: publish failure digest
         if: failure()

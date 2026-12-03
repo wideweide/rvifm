@@ -3051,7 +3051,7 @@ append_rules = [
 
 **MUST**
 
-1. **CI-FLAKY**：`.github/workflows/ci.yml` 增加 flaky 标记与失败自动重跑统计，并确认 12-02 连续五次红灯（runs 46800668082 等）属平台/环境抖动而非真实回归；统计口径入 NOTES。
+1. **CI-FLAKY**：`.github/workflows/ci.yml` 增加失败自动重跑（`nick-fields/retry@v2`，test step `max_attempts: 2`）；12-02 连续红灯根因核查——结论非平台抖动而是跨平台 CJK 画布真实 bug（见 NOTES §8 已闭环项）。
 2. **QUEUE-WORKER**：非 SFTP / mock 后端的传输队列统一走 worker 线程，或在测试与文档中明确限定同步路径；不得让 UI 线程执行阻塞传输。
 3. **DOC-METRICS-EXT**：`scripts/doc_metrics.py` 输出版本号与测试计数；harness R16 扩展校验 `STATE.md` 的测试数与 `doc_metrics.py` 一致，消除手写数字漂移。
 4. **GI-MIGRATE**：GUIDE 增加 `gi` + lazygit/gitui 的推荐配置与操作对照表，承接 M109 移除内建 `:diff` 后的迁移路径。

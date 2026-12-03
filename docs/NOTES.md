@@ -372,6 +372,7 @@ rvifm record  → 静默记录访问
 - **【已决策 2026-11-19】短别名 `rv`**：提供，与 `rvifm` 并存；项目名/crate/主二进制名不变。
 - 【已决策 2026-11-13】keymap-rs 评估（M10-2）：聚合 crate 不存在；keymap-core/seq/config 均为 0.1.2（下载 500–700，单维护者，MSRV 1.85）。采纳自写轻量 Trie 解析层，TOML 分层自实现。理由：低采用量 crate 的供应链风险高于自写 ~40 行解析器的维护成本。
 - 【已闭环】tar 变体排期（M7-8 读端 + M26-4 外部 CLI）、大目录性能阈值（M6-4 验收）、主题备选（opaline 持续使用）。
+- 【已闭环 2026-12-03】12-02 五次 CI 红灯根因（CI-FLAKY 任务）：**不是 runner 环境抖动**。run 46603536278–46919019672 连续 14 次红灯全部集中在 `test (macos-latest)`，失败项为 `m991_narrow_screen_shows_focused_right_pane`——TestBackend 画布断言 `compact.contains("[右]")` 失败，因 macOS `TempDir` 临时路径（`/var/folders/.../T/.tmpXXXXXX`）比 Linux `/tmp/.tmpXXXXXX` 长 30–40 字符，窄屏（60 列）路径渲染时 `[右]` 侧别前缀被挤出画布边界。两轮修复 commit 根治：`2055809 CI-MAC-1: keep branch marker in long bordered path title`（左栏路径标题裁剪预留 2 列边框）+ `a0be752 CI-MAC-1: preserve narrow side prefix when fitting long paths`（`path_line_text_fit` 始终按可用宽度裁剪并预留窄屏前缀）。修复后 run 46923134474 起持续全绿。CI 防未来偶发 flaky：ci.yml test step 加 `nick-fields/retry@v2` `max_attempts: 2`（1 次重试），连续两次失败才判定为真回归。
 
 ## 9. 文档蒸馏规则
 
