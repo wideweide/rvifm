@@ -2318,3 +2318,11 @@ rvifm record  → 静默记录访问
 - **不做全屏遮罩**：排序是对双栏列表的临时修饰，用户需要边看两侧条目边决定字段；原实现 `Clear` 整个 frame 并铺黑底，把双栏上下文全部抹掉。改为只对弹窗矩形 `Clear` + 主题 surface 铺底（复用 `tutor_surface_style()`），边框用 `pane_border_style(true)` 焦点色，弹窗外部保持列表原样；与 FIX-5/TUTOR-BADGE-3 的「矩形级不透明」口径一致。
 - **字段收敛为四个**：弹窗只列 `name`/`mtime`/`size`/`extension`（按用户指定的 `(n)ame` 等格式），`natural` 仍是合法排序字段，但仅由 `:sort natural` 使用，不进弹窗；避免把用户没要求的快捷键塞进界面。
 - **提示文案固定**：底部两行按用户给的原文逐字落地为常量 `SORT_HINT_NAV`/`SORT_HINT_KEYS`，标题仅「排序」；TestBackend 断言时先去空白再匹配（CJK 双格会插入空格，属测试画布表示而非渲染差异）。
+- **本地门禁插曲**：SORT 批次收尾时 `cargo test` 两次遇到不同用例报 `frecency 存储打开失败: Database already open. Cannot acquire lock.`（并行线程争用 redb），单用例与 `--test-threads=1` 均全绿；与代码改动无关，已并入 CI-FLAKY 任务的调查范围。另 clippy 一次 ICE（`check_mod_privacy`），清 `target/debug/incremental` 后恢复，属工具链缓存问题。
+
+### 2026-12-03 — AUDIT-EXTRACT 蒸馏说明
+
+- **来源与边界**：《rvifm 全面审计报告（2026-12-03）》§7/§8 的 9 项新任务中，`I18N` 已单列批次（WIP `84b2390`，暂停）；其余 8 项登记为 AUDIT-EXTRACT。按用户要求剔除 M127 交付闭环（bump/tag/SHA/crates publish）、nightly 通道、包分发与 macOS 归档。
+- **不重复登记**：sftp 覆盖率（`M40-4`/`M94-2`）、fuzz 24h（`M40-2`/`M94-3`）、`app/tests.rs` 拆分（`M94-4`）、1GB 断网验收（`M91-6`）已在 TASKS 标 deferred，审计再次点名不构成新增。
+- **编号冲突检查**：`CI-FLAKY`/`QUEUE-WORKER`/`DOC-METRICS-EXT`/`GI-MIGRATE`/`SORT-PREFETCH`/`BENCH-PR`/`THUMB-GRID`/`FTP-WEBDAV` 在 `docs/` 与 `src/` 均零命中，无重号。
+- **顺序**：工程/质量项（CI、队列、文档指标、迁移文档）优先，性能项次之，THUMB-GRID/FTP-WEBDAV 属产品增强排后；本批次仅登记，未开始执行。

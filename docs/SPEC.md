@@ -3031,3 +3031,30 @@ append_rules = [
 - 不把排序写入 TOML 配置（只走会话持久化）。
 
 **门禁**：`cargo fmt` / `cargo clippy -- -D warnings` / `cargo build` / `cargo test` / `--version` / `harness_check`；新增 `TestBackend` 回归测试；每任务独立提交。
+
+## AUDIT-EXTRACT — 审计报告剩余任务（2026-12-03 蒸馏）
+
+**来源**：《rvifm 全面审计报告（2026-12-03）》§7 风险登记 / §8 建议。用户要求剔除提交/推送/发布相关内容；8 项前缀编号冲突检查通过（docs/ 与 src/ 零命中）。本批次仅登记，后续逐项执行、逐项补验收。
+
+**MUST**
+
+1. **CI-FLAKY**：`.github/workflows/ci.yml` 增加 flaky 标记与失败自动重跑统计，并确认 12-02 连续五次红灯（runs 46800668082 等）属平台/环境抖动而非真实回归；统计口径入 NOTES。
+2. **QUEUE-WORKER**：非 SFTP / mock 后端的传输队列统一走 worker 线程，或在测试与文档中明确限定同步路径；不得让 UI 线程执行阻塞传输。
+3. **DOC-METRICS-EXT**：`scripts/doc_metrics.py` 输出版本号与测试计数；harness R16 扩展校验 `STATE.md` 的测试数与 `doc_metrics.py` 一致，消除手写数字漂移。
+4. **GI-MIGRATE**：GUIDE 增加 `gi` + lazygit/gitui 的推荐配置与操作对照表，承接 M109 移除内建 `:diff` 后的迁移路径。
+5. **SORT-PREFETCH**：全量 stat + 排序 1.48s 基线做后台预取或排序进度提示，目标 <1s；与首屏 450ms 基线口径分开记录，不得混算。
+6. **BENCH-PR**：bench 从 nightly 扩到 PR 标签触发（或同等 PR 门禁），防止性能回归无人发现。
+7. **THUMB-GRID**：新增缩略图网格模式（竞品差距项）；与现有半blocks 图片预览栈同源，不做内嵌视频。
+8. **FTP-WEBDAV**：新增 FTP/WebDAV 远端支持（竞品差距项）；复用现有 RemoteFs 抽象与会话/预览边界。
+
+**SIMPLIFIED**
+
+- 各项可独立拆分提交；硬约束按 §5（尤其预览回退链、远端只读边界、无新必需依赖）。
+- THUMB-GRID / FTP-WEBDAV 属可选产品增强，可排在上述工程项之后。
+
+**OUT_OF_SCOPE**
+
+- 不重复登记已 deferred 的 sftp 覆盖率、fuzz 24h、`app/tests.rs` 拆分、1GB 断网验收。
+- 不做版本 bump/tag/GitHub Release；不含提交/推送/发布流程本身。
+
+**门禁**：逐项按 `AGENTS.md` §3 执行；当前批次仅登记，不触发版本发布。

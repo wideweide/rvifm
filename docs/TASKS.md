@@ -1453,3 +1453,16 @@
 - [x] SORT-UI 排序弹窗界面调整（无全屏遮罩、Clear + 主题不透明背景、标题「排序」、四字段快捷键/导航/space/enter/Esc、底部两行提示；2026-12-03：两处 TestBackend 回归 + 810 单测全绿）
 - [x] SORT-PERSIST 每 tab 每 pane 独立排序 + 新建标签值拷贝克隆 + 跨会话持久化（`session.toml` 增 `sort`/`right_sort` 子表，格式变更入 NOTES；2026-12-03：2 项回归通过）
 - [x] SORT-DOC GUIDE / SPEC / NOTES / ACCEPTANCE 同步（字段快捷键、两行提示、持久化与克隆规则、根因与格式变更；2026-12-03：4/4 批次关闭）
+
+## AUDIT-EXTRACT — 审计报告剩余任务登记（2026-12-03 蒸馏，见 SPEC AUDIT-EXTRACT 节）
+
+> 来源：《rvifm 全面审计报告（2026-12-03）》§7 风险登记 / §8 建议。已按用户要求剔除提交/推送/发布类（M127、nightly、包分发、macOS 归档）；`I18N` 单列批次（暂停），sftp 覆盖率/fuzz 24h/测试拆分/1GB 断网等已在 TASKS 标 deferred，不重复登记。编号冲突检查：8 个前缀在 `docs/` 与 `src/` 均零命中。本批次仅登记，待后续逐项执行。
+
+- [ ] CI-FLAKY CI 加 flaky 统计与失败自动重跑，确认 12-02 五次红灯非环境抖动（见 SPEC 1）
+- [ ] QUEUE-WORKER 非 SFTP/mock 后端传输队列统一 worker 或明确测试限定（见 SPEC 2）
+- [ ] DOC-METRICS-EXT 把 STATE 测试计数纳入 `doc_metrics.py`/R16 一致性校验（见 SPEC 3）
+- [ ] GI-MIGRATE GUIDE 补 `gi` + lazygit/gitui 推荐配置与操作对照表，承接 M109 移除 `:diff`（见 SPEC 4）
+- [ ] SORT-PREFETCH 全量 stat+排序 1.48s 做后台预取/排序进度提示，目标 <1s（见 SPEC 5）
+- [ ] BENCH-PR bench 从 nightly 扩到 PR 标签触发，防止性能回归（见 SPEC 6）
+- [ ] THUMB-GRID 缩略图网格模式（见 SPEC 7）
+- [ ] FTP-WEBDAV FTP/WebDAV 远端支持（见 SPEC 8）

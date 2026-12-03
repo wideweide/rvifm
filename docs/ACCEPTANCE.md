@@ -1880,3 +1880,16 @@
 - [x] SD-1 GUIDE §9 新增排序弹窗字段快捷键、两行提示文案、每 pane 独立/克隆/会话持久化规则；`help.txt` 的 `S` 行同步新键位。
 - [x] SD-2 SPEC SORT 节含覆盖 M18 旧边界的 MUST 与门禁；NOTES 记录归档排序重置根因、弹窗不做全屏遮罩理由、排序粒度与 `session.toml` 格式变更；本 ACCEPTANCE 补齐三项验收。
 - [x] SD-3 `harness_check` 十六条规则与全量门禁全绿；不触发版本 bump/tag/Release。
+
+## 141. AUDIT-EXTRACT — 审计报告剩余任务登记（见 SPEC AUDIT-EXTRACT 节，待逐项执行）
+
+> 本批次当前仅登记；下列条目在对应任务执行、验收后勾选。
+
+- [ ] AE-CI-FLAKY CI 有 flaky 统计/失败重跑，12-02 五次红灯结论入 NOTES（待验）
+- [ ] AE-QUEUE-WORKER 非 SFTP/mock 队列不阻塞 UI 线程，或测试限定口径明确入文档（待验）
+- [ ] AE-DOC-METRICS STATE 测试计数与 `doc_metrics.py` 一致且被 R16 校验（待验）
+- [ ] AE-GI-MIGRATE GUIDE 含 `gi` + lazygit/gitui 配置与操作对照表（待验）
+- [ ] AE-SORT-PREFETCH 全量 stat+排序有预取/进度提示，双基线口径不混算（待验）
+- [ ] AE-BENCH-PR PR 触发 bench 回归门禁（待验）
+- [ ] AE-THUMB-GRID 缩略图网格模式可用且与预览栈同源（待验）
+- [ ] AE-FTP-WEBDAV FTP/WebDAV 浏览走 RemoteFs 抽象与既有只读边界（待验）
