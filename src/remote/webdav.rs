@@ -519,7 +519,7 @@ HTTP/1.1 207 Multi-Status\r\nContent-Type: text/xml\r\n\r\n\
 
     #[test]
     fn parse_http_response_status_and_body() {
-        let buf = format!("HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\nabc").into_bytes();
+        let buf = b"HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\nabc".to_vec();
         let (code, body) = parse_http_response(&buf).unwrap();
         assert_eq!(code, 200);
         assert_eq!(body, b"abc");
@@ -611,7 +611,7 @@ HTTP/1.1 207 Multi-Status\r\nContent-Type: text/xml\r\n\r\n\
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
         thread::spawn(move || {
-            let mut state = State::new(addr.port());
+            let mut state = State::new();
             while let Ok((mut conn, _)) = listener.accept() {
                 // 读请求：客户端发完即等响应——读超时截断防死锁。
                 let _ = conn.set_read_timeout(Some(Duration::from_millis(200)));
@@ -780,14 +780,12 @@ HTTP/1.1 207 Multi-Status\r\nContent-Type: text/xml\r\n\r\n\
         });
 
         struct State {
-            port: u16,
             files: std::collections::HashMap<String, Vec<u8>>,
             dirs: std::collections::HashSet<String>,
         }
         impl State {
-            fn new(port: u16) -> Self {
+            fn new() -> Self {
                 Self {
-                    port,
                     files: std::collections::HashMap::new(),
                     dirs: std::collections::HashSet::new(),
                 }

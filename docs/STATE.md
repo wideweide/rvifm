@@ -2,9 +2,9 @@
 
 > 本文件是中断恢复的锚点：只回答“现在跑到哪、下一步是什么”。需求定义见 [SPEC.md](SPEC.md)，任务清单见 [TASKS.md](TASKS.md)，决策理由见 [NOTES.md](NOTES.md)，评估结论见 [REVIEW.md](REVIEW.md)。详细历史以 git log 为准，本文件不重复流水账。
 
-- **更新时间**：2026-12-03
-- **当前阶段**：**M0–M126（已完成；FIX/REL-4 + FIX-7/8/9 + REL-7 全部实现关闭）；v1.6.0 GitHub Release + crates.io 1.6.0 已发布**（2026-11-28；人工项 deferred）。AUDIT-SELF 批次（2026-12-03）**3/3 完成，未发版**。SORT 批次（2026-12-03 用户指令，优先）**4/4 完成，未发版**。I18N 批次**5 项全状态落定**（I18N-1/2/3 已完成，I18N-4/5 deferred；英文 README/GUIDE 基线注释齐备）。AUDIT-EXTRACT 批次（2026-12-03 蒸馏）**8/8 完成**（CI-FLAKY、QUEUE-WORKER、DOC-METRICS-EXT、GI-MIGRATE、SORT-PREFETCH、BENCH-PR、THUMB-GRID、FTP-WEBDAV）
-- **当前任务**：FTP-WEBDAV（FTP/WebDAV 远端支持，见 SPEC AUDIT-EXTRACT §8）。
+- **更新时间**：2026-12-04
+- **当前阶段**：**M0–M126（已完成；FIX/REL-4 + FIX-7/8/9 + REL-7 全部实现关闭）；v1.6.0 GitHub Release + crates.io 1.6.0 已发布**（2026-11-28；人工项 deferred）。AUDIT-SELF 批次（2026-12-03）**3/3 完成，未发版**。SORT 批次（2026-12-03 用户指令，优先）**4/4 完成，未发版**。I18N 批次**5 项全状态落定**（I18N-1/2/3 已完成，I18N-4/5 deferred；英文 README/GUIDE 基线注释齐备）。AUDIT-EXTRACT 批次（2026-12-03 蒸馏）**8/8 完成**（CI-FLAKY、QUEUE-WORKER、DOC-METRICS-EXT、GI-MIGRATE、SORT-PREFETCH、BENCH-PR、THUMB-GRID、FTP-WEBDAV）。DOC-README 批次（2026-12-04 蒸馏）**6/6 完成，未发版**。FIX-CLIPPY 批次（2026-12-04）**1/1 完成，未发版**。
+- **当前任务**：无未勾任务；DOC-README 与 FIX-CLIPPY 均已关闭。
 - **阶段状态**：M0–M38-3 + AUDIT + MISC 全部完成（checkpoint 2bff891；单测数见各批次关闭记录，当前值以 `src/` 内 `#[test]` 计数为准）；M11-6 清单第 1 项 foot 已过；**0.9.0/0.10.0 经用户决策跳过不再发布**（版本序列 0.8.0 → 0.11.0 → 0.11.1）
 - **基线**：不固化 commit hash，以执行时的 `HEAD` 为准；提交文档后 HEAD 变化属正常，无需回改本文档
 
@@ -22,13 +22,15 @@
 
 ## 下一步
 
-1. AUDIT-EXTRACT 剩余任务：FTP-WEBDAV（可选增强项，见 SPEC AUDIT-EXTRACT §8）。
+1. 无未勾任务；`README.en.md` 基线 `@ 335bb54` 落后于当前 HEAD，按 I18N 规则只输出提醒、不自动翻译（需用户手动发起翻译批次）。
 2. CMD-EXT-1 真实桌面输入法往返（fcitx5/ibus/Win32 IME）因终端 TUI 环境依赖 deferred，可人工补验。
 3. M11-6 真实终端大图、TUTOR-BADGE-M1 等人工项仍 deferred。
 
 
 ## 批次关闭记录
 
+- FIX-CLIPPY（2026-12-04，rustc 1.100 新 lint 使 HEAD 既有代码不再过门禁；1/1 完成，未发版）：`jobs.rs` if-let-else 改 `?`；`ftp.rs` thread_local 用 `const { ... }`；`webdav.rs` 测试 HTTP 响应改字节字面量 `.to_vec()`、删测试 State 未读 `port` 字段（WebDavParams 仍用真实端口）。`cargo test` 首跑遇 rustc 1.100.1 增量缓存 ICE，清 `target/debug/incremental` 后 841 单测 + 14 集成全绿；fmt / clippy all-targets -D warnings / build / `--version` / harness 十六条全绿；不触发版本 bump/tag/GitHub Release。
+- DOC-README（2026-12-04，README 对外表述收敛与功能覆盖自评外置；6/6 完成，未发版）：顶部状态段压缩为两行（当前版本 + 定位 + TASKS/STATE 链接），开发路线里程碑表与末尾孤儿行删除、改留 PLAN/TASKS 链接，错乱残留的提权平台边界说明一并移除；「与 vifm 的对比」表上方加大模型调研生成 / 未实时跟踪竞品版本声明；核心特性补 `o` / `O` / `:grep` 三种搜索入口与「结果可继续操作」；「与同类工具的定位」改为概括 + `docs/COMPARISON.md` 链接。新建 `docs/COMPARISON.md`：22 类目 = 18 原生 / 2 部分外部 / 2 主动不做，逐项带 SPEC/TASKS 依据，删 82% 百分比与竞品自评列，主动不做用 `—`。harness 十六条全绿；不触发版本 bump/tag/GitHub Release。
 - AUDIT-EXTRACT（2026-12-03，审计报告剩余任务逐项执行；8/8 完成，未发版）：CI-FLAKY（ci.yml retry 自动重跑 + macOS CJK 画布根因闭环）、QUEUE-WORKER（远端粘贴入队静默 bug 修复，同步路径明确）、DOC-METRICS-EXT（R16 增 R16-STATE-COUNT：STATE 状态行测试数与 `doc_metrics.py --json` 实测一致，负向验证通过；doc_metrics 已含 tests_src/tests_integration/version）、GI-MIGRATE（GUIDE M106 段扩展为迁移指南：PATH 探测顺序 gitui→ziggity→lazygit、推荐安装、内建只读命令 vs 外部 TUI 操作对照表、写操作分工）、SORT-PREFETCH（lazy 模式 `:sort size/mtime` 挂起排序 + 后台分块补齐 4096/块 + 完成自动应用 + 状态栏进度「补齐元数据 k/n」；drain_dir_loads 落定自动触发预取；换目录/换 pane 代次作废；814 单测 + 14 集成全绿）、BENCH-PR（bench.yml 增 PR 标签触发：label `bench` / schedule / dispatch 三路门禁，YAML 校验通过）、THUMB-GRID（`:thumbs` 缩略图网格：S4 状态，j/k/h/l 按列数移焦点、Enter 打开进普通预览、Esc/`:thumbs` 退出；解码 `decode_for_preview`（max side 192）+ 编码 `ImageEngine::render_dynamic` 与单图预览同源；按路径解码缓存；VIEW-CONTRACT §2/§3.1/§3.5 同步 S4 矩阵；README/GUIDE 覆盖率口径 60/62→60/63）、FTP-WEBDAV（FTP/WebDAV 远端支持：纯 std 实现，FTP 控制连接 Mutex 内部可变性 + PASV 数据连接，MLSD/`ls -l` 回退；WebDAV 纯 HTTP/1.1 Connection: close，PROPFIND Depth:1/0、GET/PUT/DELETE/MKCOL/MOVE，multistatus 字符串扫描解析；config `protocol` 字段路由 `:remote`；838 单测 + 14 集成全绿；README/GUIDE 覆盖率口径 60/63→60/65）。harness 十六条全绿；**不触发版本 bump/tag/GitHub Release**。
 - SORT（2026-12-03，排序弹窗/归档返回排序保持/每 pane 持久化；4/4 完成，未发版）：SORT-BUG 根因入 NOTES（`navigate_to`/`hist_jump` 重载条目未重应用 sort），修复后归档内导航与 h 返回保持排序；SORT-UI 弹窗改非全屏主题不透明浮层、标题仅「排序」、四字段快捷键与固定两行提示；SORT-PERSIST 排序按 tab/pane 独立、克隆值拷贝、`session.toml` 增 `sort`/`right_sort` 子表跨会话保持，旧格式按默认补齐。新增 4 项回归测试（归档往返、弹窗渲染、八键映射、克隆、会话往返/旧格式）；812 单测 + 14 集成全绿；fmt/clippy -D warnings/build/`--version`/harness 十六条全绿；**不触发版本 bump/tag/GitHub Release**。
 - AUDIT-SELF（2026-12-03，自查审计整改；3/3 完成，未发版）：文档数字自愈（向导 127→126、覆盖 100%→60/62 即 96.8%，`left`/`right` 为 `:archive` 目标栏参数不计入教学命令）；新增 `scripts/doc_metrics.py` 单一事实源 + harness_check R16（共十六条）；`preview.rs`/`render.rs` 4 处 `date_format.unwrap()` 改 `match`/`if let`（`show_attrs` 蕴含 `date_format.is_some()`，行为不变、消除 panic）。808 单测 + 14 集成全绿；fmt/clippy -D warnings/build/`--version`/harness 十六条全绿；**不触发版本 bump/tag/GitHub Release**。

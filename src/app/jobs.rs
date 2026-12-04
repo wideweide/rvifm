@@ -137,10 +137,9 @@ pub(crate) fn refresh_on_fs_change(state: &mut AppState) -> Option<String> {
 
     // 记录 refresh 前双 pane 的光标位置（双 pane 都可能因 pending 消费而
     // 被 refresh 内部改动——粘贴可能发生在右栏）。
-    let (left_cursor_before, right_cursor_before) = if let Some(tab) = state.tabs.get(active) {
+    let (left_cursor_before, right_cursor_before) = {
+        let tab = state.tabs.get(active)?;
         (tab.cursor, tab.right.cursor)
-    } else {
-        return None;
     };
 
     let mut err: Option<String> = None;

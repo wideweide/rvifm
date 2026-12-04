@@ -200,3 +200,13 @@
 - **V5-3**：已有查询时 `n`/`N` 跳上/下一匹配且不进入输入缓冲；无查询时仍作普通字符输入。
 - **回归**：`v52_v53_viewer_search_input_live_filter_and_jump`；804 单测 + 14 集成通过。VIEW §3.4 deferred 标注撤销，ACCEPTANCE V5-2/V5-3 勾选。
 - **已知取舍**：输入态 n/N 为保留键，查询中后续 n/N 不可键入，与 SEARCH S3' 一致。
+
+### 2026-12-04 — README 对外表述评估（已投递 DOC-README）
+
+- 六条评估：五条采纳（状态段两行、开发路线删表留链、删孤儿行、对比表加调研声明、三种搜索入口分开写）；第六条（功能覆盖对标表入 README）不直接采纳。
+- 理由：自评表的竞品版本与 82% 百分比无法从现有文档核实，README 容错率低；改为 `docs/COMPARISON.md` + README 概括链接，删百分比、主动不做用 `—`、不列竞品自评列。
+- 蒸馏投递：REQ/CUT 见 SPEC DOC-README 节；SEQ 见 TASKS / PLAN；HOW 见 ACCEPTANCE §143；WHY 见 NOTES 同日条目。
+
+### 2026-12-04 — FIX-CLIPPY 门禁阻断与闭环（已投递）
+
+- DOC-README 的 cargo 门禁被 HEAD 既有 clippy lint 阻断（rustc 1.100 新 lint），单独登记 FIX-CLIPPY 并修复 4 处；全部门禁复绿后与 DOC-README 一并提交。

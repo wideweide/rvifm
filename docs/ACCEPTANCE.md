@@ -1903,3 +1903,16 @@
 - [x] IA-3 AGENTS.md §3 含发布前检查（I18N）：只输出滞后提醒、不自动翻译，翻译由用户手动发起（已落盘于 `335bb54`）
 - [ ] IA-4 `GUIDE.en.md` 与 tutor 界面文字英文化（第一梯队），头部标基线、人工审校后合并（待验）
 - [ ] IA-5 tutor 条目英文版与 TUI 全面 i18n 分别标 deferred / 另立项，未混入第一梯队（待验）
+
+## 143. DOC-README — README 表述收敛与自评外置（见 SPEC DOC-README 节）
+
+- [x] AR-1 README 顶部状态为两行，不含里程碑编号 / AUDIT 完成数；安装说明与版本对齐说明保留
+- [x] AR-2 README 无开发路线里程碑表、无末尾孤儿行、无表格错乱的提权平台边界说明；仅保留 PLAN/TASKS 链接
+- [x] AR-3 「与 vifm 的对比」表上方有调研生成 + 未实时跟踪竞品版本声明
+- [x] AR-4 核心特性含 `o` / `O` / `:grep` 三条语义及「结果可作为虚拟列表继续操作」表述
+- [x] AR-5 「与同类工具的定位」为概括 + docs/COMPARISON.md 链接，README 无自评对标表
+- [x] AR-6 docs/COMPARISON.md 存在：22 类目逐项带依据、无百分比、主动不做用 `—`、无竞品自评列
+
+## 144. FIX-CLIPPY — 既有 clippy lint 修复（见 SPEC FIX-CLIPPY 节）
+
+- [x] FC-1 `cargo clippy -- -D warnings` 与 `cargo clippy --all-targets -- -D warnings` 全绿，4 处既有 lint 已消除且行为未变（841 单元 + 14 集成通过）

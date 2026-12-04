@@ -2391,3 +2391,19 @@ rvifm record  → 静默记录访问
 - **根因**：`paste_yanked` 写 `pending_focus_name` 后调 `refresh_tab_panes`（物理目录走后台 ListLoader）。但粘贴触发的 fs-watch 同步刷新会**提前**走到 `Tab::refresh`/`Pane::refresh`，在旧列表（data.json 尚未加载）上消费 pending → 定位失败 → pending 丢失 → 后台 drain 应用新列表时光标无定位。
 - **修复**：定位失败时**保留** `pending_focus_name`（不消费），等目标条目出现（drain 应用新列表）再定位并清除。`Tab::refresh`、`Pane::refresh` 的 else 分支只钳制光标、**不** `take` pending；`drain_dir_loads` 仅在找到目标时 `take`。回归测试 `repro_right_pane_paste_cursor_on_pasted`（端到端）+ `repro_paste_pending_retained_when_target_absent`（保留语义）。
 - **验证**：`cargo build` 通过；`cargo test --lib` 821 passed / 18 failed（环境相关既有，与基线一致）。
+
+### 2026-12-04 — README 六条评估的蒸馏与取舍（DOC-README）
+
+- **WHY**：README 顶部状态段与开发路线表会随发版持续过期，且复述 TASKS/STATE/PLAN 已有信息；进度锚点只保留一份，README 只放链接。
+- **WHY**：对比表须声明「大模型调研 + 作者经验、未实时跟踪竞品版本」，避免读者误以为维护者实时跟踪竞品，并降低每次竞品发版的更新压力。
+- **CUT**：22 类目自评表与原稿「82%」不进 README——自评容错率低、类目权重人为设定会制造精确感、竞品版本无从核实。改为 `docs/COMPARISON.md`，只写「18 原生 / 2 部分外部 / 2 主动不做」。
+- **CUT**：不列竞品 `●`/`◐`/`○` 评级列——现有材料无法标注参考版本，逐项自评一旦失实会连累整表可信度。
+- **符号口径**：主动不做用 `—`（插件系统、内建 Git diff 外包 `gi`），与「做不到」的 `○` 区分。
+- **资料来源**：用户 2026-12-04 逐条评估；仓库内不存在 22 类目原表，v1.5/28 类目版本见 `docs/reviews/REVIEW-2026-11-28.md` §5（已过时，未直接沿用）。
+- **I18N**：`README.en.md` 头部基线 `@ 335bb54` 落后于当前 HEAD；按 AGENTS §3 只输出提醒，不自动翻译。
+
+### 2026-12-04 — FIX-CLIPPY：rustc 1.100 新 lint 使 HEAD 既有代码不再过门禁
+
+- **WHY**：DOC-README 为 docs-only 改动，但 `cargo clippy -- -D warnings` 在既有代码上失败——rustc 1.100 引入 `question_mark`、`missing_const_for_thread_local`、`useless_format` 等 lint，加上测试内未读字段 `port`。不是本次改动引入，按「不顺手做相邻任务」先单独登记 FIX 批次。
+- **取舍**：用 `?` 替代 if-let-else；thread_local 用 `const { ... }`；HTTP 响应字节用字节字面量 `.to_vec()`；测试 State 删未读 `port` 字段（`WebDavParams` 仍用真实端口，行为不变）。
+- **踩坑**：`cargo test` 首跑在 rustc 1.100.1 增量缓存上 ICE（rmeta decoder `Box<dyn Any>`），`rm -rf target/debug/incremental` 后重跑 841 单测 + 14 集成全绿；属工具链缓存问题，非代码缺陷。

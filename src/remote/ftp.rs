@@ -528,7 +528,7 @@ mod tests {
         use std::thread;
 
         thread_local! {
-            static DATA: RefCell<Option<std::net::TcpListener>> = RefCell::new(None);
+            static DATA: RefCell<Option<std::net::TcpListener>> = const { RefCell::new(None) };
         }
 
         fn reply(w: &mut impl Write, s: &str) {

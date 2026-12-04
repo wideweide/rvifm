@@ -3071,3 +3071,44 @@ append_rules = [
 - 不做版本 bump/tag/GitHub Release；不含提交/推送/发布流程本身。
 
 **门禁**：逐项按 `AGENTS.md` §3 执行；当前批次仅登记，不触发版本发布。
+
+## DOC-README — README 对外表述收敛与功能覆盖自评外置（2026-12-04 蒸馏）
+
+**来源**：用户 2026-12-04 对 README 的六条逐条评估结论。五条采纳；第六条（对标表入 README）谨慎处理，改为外置 `docs/COMPARISON.md`。
+
+**MUST**
+
+1. **DOC-README-1** 顶部状态段压缩为两行：当前版本 + 一句话定位 + TASKS/STATE 链接；不列举里程碑编号、AUDIT 完成数等会持续过期的信息。安装说明段（含 `已对齐 <版本>`）保留——harness R11 依赖。
+2. **DOC-README-2** 删除「开发路线」里程碑表与末尾孤儿行，改为一句 harness 模式 + PLAN/TASKS 链接；表格错乱残留的「提权平台边界」说明一并删除。
+3. **DOC-README-3** 「与 vifm 的对比」表上方加「基于大模型调研与作者使用经验、未实时跟踪竞品版本、以官方文档为准」声明；措辞避免“我们更强”的暗示。
+4. **DOC-README-4** 「核心特性」补三种搜索入口一条：`o` frecency / `O` 递归文件名 / `:grep` 内容；结果作为虚拟列表可继续导航、预览、批量操作。
+5. **DOC-README-5** 「与同类工具的定位」表改为概括 + `docs/COMPARISON.md` 链接；README 不放自评对标表。
+6. **DOC-README-6** 新建 `docs/COMPARISON.md`：逐项核实 rvifm 侧能力并标注 SPEC/TASKS 依据；删除百分比；主动不做用 `—`；不列竞品 `●`/`◐`/`○` 自评列（版本不可核实）。
+
+**OUT_OF_SCOPE**
+
+- 不把 22 类目自评表、82% 百分比、竞品评级放进 README。
+- 不自动翻译 `README.en.md`；英文基线滞后只做提醒（I18N 规则）。
+- 不改版本号，不触发版本 bump / tag / GitHub Release。
+
+**门禁**：`harness_check` 十六条；docs-only 改动无需新增单测；不触发发布。
+
+## FIX-CLIPPY — 既有 clippy -D warnings 失败修复（2026-12-04 蒸馏）
+
+**来源**：DOC-README 批次执行质量门禁时，`cargo clippy -- -D warnings` 在 HEAD 既有代码上失败；rustc 1.100 新增 lint 使旧代码不再通过。此批次仅修 lint，不改行为。
+
+**MUST**
+
+1. **FIX-CLIPPY-1** 修复 4 处既有 lint：`src/app/jobs.rs` 的 `clippy::question_mark`（if-let-else 改 `?`）、`src/remote/ftp.rs` 的 `clippy::missing_const_for_thread_local`（`const { RefCell::new(None) }`）、`src/remote/webdav.rs` 测试中的 `clippy::useless_format`（字节字面量 `.to_vec()`）与 `dead_code`（删除测试 State 未使用的 `port` 字段及构造参数）。
+
+**SIMPLIFIED**
+
+- 不改函数行为与测试语义；`e2e_webdav_roundtrip` 中 `addr` 仍用于 `WebDavParams.port`，只删测试 State 内的冗余字段。
+- `cargo test` 前清理 `target/debug/incremental`：rustc 1.100.1 增量缓存曾触发 ICE（rmeta decoder `Box<dyn Any>`），清缓存后全绿。
+
+**OUT_OF_SCOPE**
+
+- 不处理 `Cargo.toml` 的 `main.rs` 多 bin target 警告（非 `-D warnings` 范围）。
+- 不改版本号、不触发发布。
+
+**门禁**：`cargo fmt --check` / `cargo clippy --all-targets -- -D warnings` / `cargo build` / `cargo test`（841 单测 + 14 集成）/ `--version` / `harness_check` 十六条。

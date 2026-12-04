@@ -1469,3 +1469,20 @@
 - [x] BENCH-PR bench 从 nightly 扩到 PR 标签触发，防止性能回归（见 SPEC 6；2026-12-03：bench.yml 增 `pull_request: types: [labeled]`，job 级 if 限定 label=`bench` 或 schedule/workflow_dispatch，打标签即跑 ±10% 阈值门禁）
 - [x] THUMB-GRID 缩略图网格模式（见 SPEC 7）
 - [x] FTP-WEBDAV FTP/WebDAV 远端支持（见 SPEC 8）
+
+## DOC-README — README 表述收敛与功能覆盖自评外置（2026-12-04 蒸馏，见 SPEC DOC-README 节）
+
+> 来源：用户 2026-12-04 对 README 的六条逐条评估。五条采纳、一条改为外置自评文档。编号冲突检查：`DOC-README` 前缀在 docs/ 与 src/ 零命中。
+
+- [x] DOC-README-1 状态段压缩为两行（当前版本 + 定位 + TASKS/STATE 链接；见 SPEC DOC-README 1）
+- [x] DOC-README-2 删除开发路线表、末尾孤儿行与表格错乱残留的提权平台边界说明（见 SPEC DOC-README 2）
+- [x] DOC-README-3 对比表上方加大模型调研生成 / 未实时跟踪竞品版本声明（见 SPEC DOC-README 3）
+- [x] DOC-README-4 核心特性补 `o` / `O` / `:grep` 三种搜索入口与可操作结果（见 SPEC DOC-README 4）
+- [x] DOC-README-5 与同类工具定位改为概括 + COMPARISON.md 链接（见 SPEC DOC-README 5）
+- [x] DOC-README-6 新建 docs/COMPARISON.md（22 类目 = 18 原生 / 2 部分外部 / 2 主动不做；无百分比、无竞品自评列；见 SPEC DOC-README 6）
+
+## FIX-CLIPPY — 既有 clippy lint 修复（2026-12-04，见 SPEC FIX-CLIPPY 节）
+
+> 来源：DOC-README 批次门禁阻断；编号冲突检查：`FIX-CLIPPY` 前缀在 docs/ 与 src/ 零命中。
+
+- [x] FIX-CLIPPY-1 修 4 处既有 clippy lint（jobs.rs question_mark、ftp.rs const thread_local、webdav.rs useless_format + 测试 State dead_code；fmt/clippy all-targets/build/test 841+14/harness 十六条全绿；见 SPEC FIX-CLIPPY 1）
