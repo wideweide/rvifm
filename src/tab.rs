@@ -1920,8 +1920,15 @@ impl Tab {
     /// M42：预览跟随——焦点留在原 pane 时，光标移动/目录切换后把对侧预览
     /// 切到当前光标文件；同一文件只钳制滚动位置（保留滚动）。
     /// PREVIEW-DEBOUNCE：目标稳定 `debounce_ms` 才重建（快速 j/k 不生成中间预览）。
+    /// FIX-15：`ready` 谓词报告目标内容是否已就绪（md/special/image 缓存命中）——
+    /// 已就绪目标直接跳过 pending/「加载中」占位路径，否则回访已预览过的文件
+    /// 也会闪加载（viewer.path 只由文本 Viewer 载荷更新，md/归档/图片冻结在
+    /// `w` 激活文件，导致每次回访都重新进入 pending）。
     /// M60-1：稳定后返回待加载目标（不再同步读盘）；由 AppState 交给后台 worker。
-    pub fn refresh_viewer_follow(&mut self, debounce_ms: u64) -> Option<PathBuf> {
+    pub fn refresh_viewer_follow<F>(&mut self, debounce_ms: u64, ready: F) -> Option<PathBuf>
+    where
+        F: Fn(&PathBuf) -> bool,
+    {
         if !self.view_mode || self.preview_focus {
             return None;
         }
@@ -1939,6 +1946,11 @@ impl Tab {
             return None;
         }
         let target = target?;
+        if ready(&target) {
+            // 缓存命中：不设 pending（渲染直接走缓存分支，不闪「加载中」）。
+            self.viewer_pending = None;
+            return None;
+        }
         let stable = self
             .viewer_pending
             .as_ref()
@@ -1951,6 +1963,23 @@ impl Tab {
                 self.viewer_pending = Some((target, std::time::Instant::now()));
             }
             None
+        }
+    }
+
+    /// FIX-15：后台预览结果到达后同步查看器目标（md/special 走各自 drain，
+    /// 此前只更新缓存不更新 `viewer.path`——`viewer.path` 冻结在 `w` 激活
+    /// 文件，回访任意其它文件都重新进入 pending/占位路径，缓存命中也闪
+    /// 「加载中」。统一在此落盘，`refresh_viewer_follow` 的同目标快路径
+    /// 与行数同步（`G` 到末尾）随之生效。非 view 模式/预览获焦时不落盘。
+    pub(crate) fn commit_viewer_target(&mut self, path: PathBuf, line_count: usize, total: usize) {
+        if !self.view_mode || self.preview_focus {
+            return;
+        }
+        if let Some(v) = self.viewer.as_mut() {
+            v.path = Some(path);
+            v.line_count = line_count;
+            v.total_lines = total;
+            v.scroll = 0;
         }
     }
 

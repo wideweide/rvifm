@@ -2376,7 +2376,7 @@ rvifm record  → 静默记录访问
 - **frecency 批量删除 300+ 太慢**：`remove_entry` 逐条打开 store（300+ 次打开/写/退避）。新增 `remove_entries` 批量函数（单次打开 store、一次事务追加全部墓碑），frecency 批量删除两处调用点改用它。
 - **frecency 状态栏提示**：`d=批量删 dd=删当前` 改为 `dd=删当前(多选后d=批量删)`，与 M86-2 语义一致。
 - **验证**：`cargo test --lib` 821 passed / 18 failed（均为环境相关既有失败，与基线一致，无回归）。
-- **待终端复现**：预览反复加载（w + 快速移动/点击）、normal 无 gg 返首——debounce/gg 逻辑经代码审查正确，需真实终端场景复现定位。
+- **待终端复现**：预览反复加载（w + 快速移动/点击）、normal 无 gg 返首——debounce/gg 逻辑经代码审查正确，需真实终端场景复现定位。（**预览反复加载已由 FIX-15 闭环**：用户实测复现——viewer.path 冻结导致缓存命中也闪加载；`ready` 谓词修复，见 2026-12-04 FIX-15 条目。normal 无 gg 返首仍待复现。）
 
 ### 2026-12-03 — 排序状态焦点化修复（SM 快捷键只作用于焦点栏）
 
@@ -2446,3 +2446,11 @@ rvifm record  → 静默记录访问
 - **WHY**：`mime_of` 改 `text/plain` 会让旧的 `mime = "application/json"` 自定义规则静默失效，原「不受影响」措辞不准确；改为明确迁移说明（name glob），默认配置仍无感。
 - **WHY**：`cmd.contains("vim")` 会被 `nvim` 命中，收紧为 `starts_with("vim ")`；测试按文件名定位 cursor，避免依赖默认排序口径。
 - **取舍**：不改 FIX-13 运行时行为，仅整改文档编号、注释、迁移说明与测试断言。
+
+### 2026-12-04 — FIX-15：预览反复加载（viewer.path 冻结）与 S1 Esc 关闭预览
+
+- **现象**：`w` 打开预览后快速 j/k/↑/↓ 或鼠标点击条目，对侧预览区反复「加载中」；md 文件（docs 目录）几乎每次重现。
+- **根因**：`viewer.path` 只由文本 Viewer 载荷 drain 更新；md/Office/归档/图片走各自缓存 drain，**从不更新 viewer.path**——它冻结在 `w` 激活时的文件。`refresh_viewer_follow` 拿 `viewer.path` 与目标比较：目标 ≠ 冻结路径就设 `viewer_pending`，渲染层据此显示「加载中」占位。于是**任何**非激活文件的每次回访（哪怕 md 缓存命中、内容早已渲染完成）都重新进入 pending/占位路径——快速移动时占位连续闪现，即「反复加载」。
+- **修复**：① `refresh_viewer_follow` 增 `ready` 谓词（md/special/image 缓存命中直接跳过 pending，占位只出现在真正需要加载时）；② `commit_viewer_target` 在 md/special drain 到达后同步 `viewer.path`/行数（`G` 到末尾、行数同步随之生效）；③ `target_preview_ready` 落 state.rs，`refresh_viewer_async` 接收 md 宽度（缓存键含宽度）。
+- **Esc 特性**：S1（焦点在目录列表）按 Esc 关闭预览，与 `w` 同义、焦点留列表——此前 S1 只能再按 `w`。VIEW-CONTRACT §3.1/§3.2/§7 同步。
+- **验证**：`fix15_cached_md_revisit_skips_loading_pending`（去掉 ready 谓词即失败，断言回访已缓存 md 不设 pending）、`fix15_esc_closes_preview_in_s1`；846 单测 + 14 集成全绿。

@@ -105,7 +105,7 @@ fn press_follow(
     mods: KeyModifiers,
 ) -> Outcome {
     let out = press_msg(state, input, msg, code, mods);
-    state.active_tab_mut().refresh_viewer_follow(0);
+    state.active_tab_mut().refresh_viewer_follow(0, |_| false);
     // M53-8/PREVIEW-DEBOUNCE：测试模拟「用户停顿后」——强制刷新目标。
     if state.active_tab().view_mode && !state.active_tab().preview_focus {
         state.active_tab_mut().activate_viewer();

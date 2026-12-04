@@ -1524,3 +1524,10 @@
 > 来源：commit `72a5712` 只读 review 报告的全部必修 / 建议 / 可选；前缀 `FIX-14` 在 docs/ 与 src/ 无历史批次命中。
 
 - [x] FIX-14-1 ACCEPTANCE FIX-13 节重编号 146→149 并同步 TASKS 引用；既有重号 M35→151、M114→152；两处 FIX-11 注释改正；NOTES/GUIDE/CHANGELOG 补 `application/json` 迁移说明；`starts_with("vim ")` 与按文件名定位 cursor 两项可选修复；harness R14 增章节号唯一检查（2026-12-04；844 单测 + 14 集成、harness 十六条全绿）
+
+## FIX-15 — 预览反复加载回归 + S1 Esc 关闭预览（2026-12-04 增补；用户实测，见 VIEW-CONTRACT §3.1/§7）
+
+> 来源：用户 2026-12-04 实测——`w` 打开预览后快速 j/k/↑/↓ 或鼠标点击条目，对侧预览区反复加载（md 文件几乎每次重现；NOTES 2026-12-03「待终端复现」项闭环）。编号沿用 FIX 批次先例取 FIX-15（FIX-14 已被 review 整改占用）。
+
+- [x] FIX-15-1 根因修复：`refresh_viewer_follow` 新增 `ready` 谓词（md/special/image 缓存命中跳过 pending/「加载中」占位路径）+ `commit_viewer_target`（md/special drain 到达后同步 viewer.path，此前冻结在 `w` 激活文件导致每次回访重新进入 pending）；`target_preview_ready` 落 state.rs，`refresh_viewer_async` 增 md 宽度参数；回归 `fix15_cached_md_revisit_skips_loading_pending`（去掉谓词即失败）
+- [x] FIX-15-2 S1（焦点在目录列表）`Esc` 关闭预览（与 `w` 同义，焦点留列表）；VIEW-CONTRACT §3.1/§3.2/§7、GUIDE §3 同步；回归 `fix15_esc_closes_preview_in_s1`（2026-12-04：846 单测 + 14 集成全绿；未发版）

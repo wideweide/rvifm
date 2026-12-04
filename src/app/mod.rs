@@ -1155,11 +1155,13 @@ fn run_with_initial_mode(
             };
             state.fill_visible_attrs(state.active, right_focus, scroll, list_h);
         }
-        // M42：预览跟随——焦点留在原 pane 时，任何输入/鼠标/命令导致的
-        // 光标或目录变化，都在绘制前同步到对侧预览（预览窗格内不跟随）。
-        state.refresh_viewer_async();
         let markdown_width =
             crate::app::preview::markdown_preview_width(&state, terminal.size()?.width);
+        // M42：预览跟随——焦点留在原 pane 时，任何输入/鼠标/命令导致的
+        // 光标或目录变化，都在绘制前同步到对侧预览（预览窗格内不跟随）。
+        // FIX-15：md 宽度先算好传入——缓存命中的回访目标不进入 pending/
+        // 「加载中」占位路径（此前 md 回访已预览文件也反复闪加载）。
+        state.refresh_viewer_async(markdown_width);
         // M115：md 若已命中缓存，不会再发异步渲染结果；必须在此按缓存校正
         // 查看器行数，否则 `G`/`j` 用源文件行数滚动，停在文件中段。
         state.sync_markdown_viewer_line_count(markdown_width);
@@ -1448,11 +1450,14 @@ fn run_with_initial_mode(
             // M111-1：行数同步不依赖 generation——其它预览请求抬高 generation
             // 时，只要路径仍是当前查看目标，就应同步真实渲染行数，否则 G 到不了末尾。
             let count = lines.len();
-            if let Some(v) = state
-                .active_tab_mut()
-                .viewer
-                .as_mut()
-                .filter(|v| v.path.as_deref() == Some(path.as_path()))
+            // FIX-15：md 结果到达后同步查看器目标（此前只同步行数、路径不
+            // 动——viewer.path 冻结在 `w` 激活文件，回访其它 md 重新闪加载）。
+            if state.active_tab().view_mode && !state.active_tab().preview_focus {
+                state
+                    .active_tab_mut()
+                    .commit_viewer_target(path.clone(), count, count);
+            } else if let Some(v) = state.active_tab_mut().viewer.as_mut()
+                && v.path.as_deref() == Some(path.as_path())
             {
                 v.line_count = count;
                 v.total_lines = count;

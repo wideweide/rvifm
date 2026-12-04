@@ -4,7 +4,7 @@
 
 - **更新时间**：2026-12-04
 - **当前阶段**：**M0–M126（已完成；FIX/REL-4 + FIX-7/8/9 + REL-7 全部实现关闭）；v1.6.0 GitHub Release + crates.io 1.6.0 已发布**（2026-11-28；人工项 deferred）。AUDIT-SELF 批次（2026-12-03）**3/3 完成，未发版**。SORT 批次（2026-12-03 用户指令，优先）**4/4 完成，未发版**。I18N 批次**5 项全状态落定**（I18N-1/2/3 已完成，I18N-4/5 deferred；英文 README/GUIDE 基线注释齐备）。AUDIT-EXTRACT 批次（2026-12-03 蒸馏）**8/8 完成**（CI-FLAKY、QUEUE-WORKER、DOC-METRICS-EXT、GI-MIGRATE、SORT-PREFETCH、BENCH-PR、THUMB-GRID、FTP-WEBDAV）。DOC-README 批次（2026-12-04 蒸馏）**6/6 完成，未发版**。FIX-CLIPPY 批次（2026-12-04）**1/1 完成，未发版**。
-- **当前任务**：无未勾任务；FIX-11、FIX-12、FIX-13 与 FIX-14 均已关闭。
+- **当前任务**：无未勾任务；FIX-11、FIX-12、FIX-13、FIX-14 与 FIX-15 均已关闭。
 - **阶段状态**：M0–M38-3 + AUDIT + MISC 全部完成（checkpoint 2bff891；单测数见各批次关闭记录，当前值以 `src/` 内 `#[test]` 计数为准）；M11-6 清单第 1 项 foot 已过；**0.9.0/0.10.0 经用户决策跳过不再发布**（版本序列 0.8.0 → 0.11.0 → 0.11.1）
 - **基线**：不固化 commit hash，以执行时的 `HEAD` 为准；提交文档后 HEAD 变化属正常，无需回改本文档
 
@@ -30,6 +30,7 @@
 
 ## 批次关闭记录
 
+- FIX-15（2026-12-04，预览反复加载回归 + S1 Esc 关闭预览；2/2 完成，未发版）：用户实测——`w` 打开预览后快速 j/k/↑/↓ 或鼠标点击条目，对侧预览区反复加载（md 几乎每次重现；NOTES 2026-12-03「待终端复现」项闭环）。根因：`viewer.path` 只由文本 Viewer 载荷 drain 更新，md/Office/归档/图片冻结在 `w` 激活文件——`refresh_viewer_follow` 对任何其它目标都设 pending，缓存命中也闪「加载中」占位。修复：① `refresh_viewer_follow` 增 `ready` 谓词（md/special/image 缓存命中跳过 pending/占位）；② `commit_viewer_target` 在 md/special drain 到达后同步 viewer.path/行数；③ `target_preview_ready` 落 state.rs，`refresh_viewer_async` 增 md 宽度参数；④ S1 `Esc` 关闭预览（与 `w` 同义）。回归 `fix15_cached_md_revisit_skips_loading_pending`（去掉谓词即失败）、`fix15_esc_closes_preview_in_s1`；VIEW-CONTRACT §3.1/§3.2/§7、GUIDE、ACCEPTANCE §153、TASKS FIX-15 节同步。846 单测 + 14 集成 + fmt / clippy all-targets -D warnings / build / `--version` / harness 十六条全绿；不触发版本 bump/tag/GitHub Release。
 - FIX-14（2026-12-04，review 72a5712 全项整改；1/1 完成，未发版）：ACCEPTANCE 章节号去重——FIX-13 146→149、既有重号 M35→151 / M114→152，同步 TASKS 引用；两处误写 FIX-11 的注释改正；NOTES/GUIDE/CHANGELOG 补 `application/json` 旧 mime 规则迁移说明（改 name glob）；`m94_json` 断言收紧为 `starts_with("vim ")`，`fix13_*` 按文件名定位 cursor；`harness_check` R14 增 ACCEPTANCE 章节号唯一检查（R14-ACC-NUM，负向自检通过）。844 单测 + 14 集成 + fmt / clippy all-targets -D warnings / build / `--version` / harness 十六条全绿；不触发版本 bump/tag/GitHub Release。
 - FIX-13（2026-12-04，JSON 家族默认 vim 打开回归；1/1 完成，未发版）：用户实测——.json 不被识别为文本，l/Enter 未用默认 vim 打开。根因：`mime_of` 把 json 归为 `application/json`，默认 `text/*` opener 规则不命中，落系统 opener（桌面默认应用）——`is_text_like` 与 opener 归类不一致；旧回归测试 `m94_json` 用**空规则表**断言 `SystemDefault`，未覆盖真实默认配置，修复形同虚设。修复：`mime_of` json/jsonc/json5 改归 `text/plain`（与 `is_text_like` 同源，name glob `*.json` 规则不受影响）；重写 `m94_json` 用 `Config::default()` 规则表断言 vim 动作；新增 `fix13_json_opens_with_default_vim_via_text_rule`（`open_selected` + `pending_external` 端到端，两个测试去掉修复均失败）。844 单测 + 14 集成 + fmt / clippy all-targets -D warnings / build / `--version` / harness 十六条全绿；不触发版本 bump/tag/GitHub Release。
 - FIX-12（2026-12-04，AGENTS §11 契约清单位置措辞小修；1/1 完成，未发版）：§11 触发规则原写「README 文档导航中的契约清单」但该表无契约条目，改为指向 `docs/*-CONTRACT.md`（VIEW / COMMAND / STATUSLINE / SEARCH，见 §1 必读顺序）；review 流程语义与模板本体不变。harness 十六条全绿；不触发版本 bump/tag/GitHub Release。

@@ -309,6 +309,57 @@ fn m538_preview_debounce_skips_rapid_targets() {
 }
 
 #[test]
+fn fix14_cached_md_revisit_skips_loading_pending() {
+    // FIX-15 回归：`w` 打开预览后快速 j/k（或鼠标点击）移动，回访**已渲染
+    // 完成**的 md 不得重新进入 pending/「加载中」占位路径——此前
+    // viewer.path 只由文本 Viewer 载荷更新、md 冻结在 `w` 激活文件，导致
+    // 每次回访（哪怕缓存命中）都设 pending，预览区反复闪「加载中」。
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("a.md"), "# a\n").unwrap();
+    fs::write(tmp.path().join("b.md"), "# b\n").unwrap();
+    fs::write(tmp.path().join("c.md"), "# c\n").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.active_tab_mut().view_mode = true;
+    state.active_tab_mut().activate_viewer(); // `w`：viewer 落在 a.md
+    let width = crate::app::preview::markdown_preview_width(&state, 80);
+    // b.md 已渲染完成（模拟 md 后台结果到达后的缓存命中）。
+    let b = tmp.path().join("b.md");
+    state.md_preview.insert(
+        b.clone(),
+        (
+            b.clone(),
+            width,
+            vec![ratatui::text::Line::from("B rendered")],
+        ),
+    );
+    // 光标移到 b.md（preview_target 跟随）。
+    state.active_tab_mut().cursor = 1;
+    state.refresh_viewer_async(width);
+    assert!(
+        state.active_tab().viewer_pending.is_none(),
+        "回访已缓存的 md 不得进入 pending/加载中占位: {:?}",
+        state.active_tab().viewer_pending
+    );
+    // 未缓存目标（c.md）仍应设 pending——真实加载的反馈保留。
+    state.active_tab_mut().viewer = Some(crate::tab::ViewerState {
+        path: Some(b.clone()),
+        ..Default::default()
+    });
+    state.active_tab_mut().cursor = 2;
+    state.active_tab_mut().viewer_pending = None;
+    state.refresh_viewer_async(width);
+    assert!(
+        state.active_tab().viewer_pending.is_some(),
+        "未缓存目标仍应设 pending（加载反馈）: {:?}",
+        state.active_tab().viewer_pending
+    );
+    assert!(
+        state.active_tab().viewer_pending.as_ref().unwrap().0 == tmp.path().join("c.md"),
+        "pending 应为当前目标 c.md"
+    );
+}
+
+#[test]
 fn m535_quick_text_preview_shows_at_least_36_lines() {
     // M53-5：快速预览按行截取至少 36 行（充满预览区），不再截 300 字。
     let tmp = TempDir::new().unwrap();

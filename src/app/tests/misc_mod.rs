@@ -1291,7 +1291,7 @@ fn m1141_md_viewer_line_count_not_overwritten_by_raw_payload() {
         y_pending: false,
     });
     // 模拟一帧：refresh_viewer_async 对 md 不应发起原始文本 Viewer 载荷。
-    state.refresh_viewer_async();
+    state.refresh_viewer_async(crate::app::preview::markdown_preview_width(&state, 80));
     let raw = state.preview_rx.try_recv();
     assert!(
         raw.is_err(),

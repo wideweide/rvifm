@@ -1202,25 +1202,35 @@ impl AppState {
         }
     }
 
-    pub fn refresh_viewer_async(&mut self) {
+    pub fn refresh_viewer_async(&mut self, markdown_width: u16) {
+        let debounce_ms = self.config.ui.preview_debounce_ms;
+        // FIX-15：先算「目标是否已就绪」（md/special/image 缓存命中）——
+        // 已就绪回访不进入 pending/「加载中」占位路径（borrow 顺序：先不可
+        // 变借用算 ready，再可变借用刷新）。
+        let target = self.active_tab().preview_target();
+        let ready = target
+            .as_ref()
+            .is_some_and(|p| self.target_preview_ready(p, markdown_width));
         let Some(tab) = self.tabs.get_mut(self.active) else {
             return;
         };
-        let debounce_ms = self.config.ui.preview_debounce_ms;
-        let Some(target) = tab.refresh_viewer_follow(debounce_ms) else {
-            return;
-        };
+        let _ = tab.refresh_viewer_follow(debounce_ms, |_| ready);
         // M114：Markdown 走专用异步渲染且行数是「渲染后样式行」，不能被原始
         // 文本 Viewer 载荷的行数覆盖——否则 G 用原文行数滚动，落在文件中段。
-        let is_md = target.extension().is_some_and(|e| {
+        let is_md = target.as_ref().is_some_and(|p| {
             matches!(
-                e.to_string_lossy().to_ascii_lowercase().as_str(),
-                "md" | "markdown"
+                p.extension()
+                    .map(|e| e.to_string_lossy().to_ascii_lowercase())
+                    .as_deref(),
+                Some("md" | "markdown")
             )
         });
         if is_md && self.config.preview.markdown_render {
             return;
         }
+        let Some(target) = target else {
+            return;
+        };
         self.preview_generation = self.preview_generation.wrapping_add(1);
         let generation = self.preview_generation;
         let tx = self.preview_tx.clone();
@@ -1234,6 +1244,38 @@ impl AppState {
                 image: None,
             });
         });
+    }
+
+    /// FIX-15：预览目标内容是否已就绪——md 按 (路径, 宽度) 缓存、Office/归档/
+    /// PDF(纯文本) 按 special 缓存、图片按解码缓存命中；文本走 Viewer worker
+    /// （viewer.path 已更新，回访不闪）。就绪目标跳过 pending/占位，
+    /// 避免「回访已预览过的 md/归档文件也反复闪加载中」。
+    fn target_preview_ready(&self, path: &std::path::PathBuf, markdown_width: u16) -> bool {
+        let is_md = path.extension().is_some_and(|e| {
+            matches!(
+                e.to_string_lossy().to_ascii_lowercase().as_str(),
+                "md" | "markdown"
+            )
+        });
+        if is_md {
+            return self
+                .md_preview
+                .peek(path)
+                .is_some_and(|(_, w, _)| *w == markdown_width);
+        }
+        match crate::preview::preview_kind(path) {
+            crate::preview::PreviewKind::Office | crate::preview::PreviewKind::Archive => {
+                self.special_preview.peek(path).is_some()
+            }
+            crate::preview::PreviewKind::Pdf if self.config.preview.pdf_image_pages == 0 => {
+                self.special_preview.peek(path).is_some()
+            }
+            crate::preview::PreviewKind::Image => self
+                .decoded_preview
+                .as_ref()
+                .is_some_and(|(p, _)| p == path),
+            _ => false,
+        }
     }
 
     /// M60-3/M85：图片解码投递后台；同路径已有解码或在途则跳过。
@@ -1680,10 +1722,15 @@ impl AppState {
                     if self.special_pending.as_deref() == Some(result.payload.path.as_path()) {
                         self.special_pending = None;
                     }
-                    self.special_preview.insert(
-                        result.payload.path.clone(),
-                        (result.payload.path, result.payload.lines),
-                    );
+                    let lines_len = result.payload.lines.len();
+                    let path = result.payload.path.clone();
+                    self.special_preview
+                        .insert(path.clone(), (result.payload.path, result.payload.lines));
+                    // FIX-15：Office/归档结果到达后同步查看器目标（此前只入
+                    // 缓存，viewer.path 冻结——回访已预览的归档成员也闪加载）。
+                    if let Some(tab) = self.tabs.get_mut(self.active) {
+                        tab.commit_viewer_target(path, lines_len, lines_len);
+                    }
                 }
                 PreviewJobKind::Viewer => {
                     if result.generation != self.preview_generation {

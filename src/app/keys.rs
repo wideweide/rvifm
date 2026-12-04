@@ -2785,9 +2785,25 @@ pub(crate) fn handle_key(
     }
 
     // Esc：退出可视选择并清除标记（M3-1/M118-3）；M47-2：清除焦点 pane
-    // 的过滤状态。
+    // 的过滤状态。FIX-15：S1（焦点在目录列表、预览已开）Esc 关闭预览——
+    // 与 `w` 同义，焦点留列表（此前只能再按 `w` 关闭）。
     if key.code == KeyCode::Esc {
         input.count = None;
+        {
+            let tab = state.active_tab();
+            if tab.view_mode
+                && tab.viewer.is_some()
+                && !tab.preview_focus
+                && tab.thumb_grid.is_none()
+            {
+                let tab = state.active_tab_mut();
+                tab.view_mode = false;
+                tab.viewer = None;
+                tab.preview_focus = false;
+                *msg = None;
+                return Outcome::Continue;
+            }
+        }
         let had_visual = state.active_tab().focused_visual_range().is_some();
         let had_tags = state.active_tab().tagged_count_focused() > 0;
         if had_visual || had_tags {

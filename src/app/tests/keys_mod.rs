@@ -934,6 +934,51 @@ fn mouse_click_on_viewer_pane_keeps_focus_and_text_drag_works() {
 }
 
 #[test]
+fn fix14_esc_closes_preview_in_s1() {
+    // FIX-15：`w` 打开预览、焦点在目录列表（S1）时 Esc 关闭预览（与 `w`
+    // 同义，焦点留列表）；此前 S1 只能再按 `w` 关闭。
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("a.md"), "# a\n").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let layers = config::keymap_layers();
+    let keymap = crate::keymap::Keymap::with_layers(layers.prepend, layers.append, layers.replace);
+    let mut input = InputState::with_keymap(keymap);
+    let mut msg = None;
+    // `w` 开启 view 模式（viewer 落在 a.md，焦点留列表）。
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('w'),
+        KeyModifiers::NONE,
+    );
+    assert!(state.active_tab().view_mode, "w 应开启预览");
+    assert!(state.active_tab().viewer.is_some(), "viewer 应已创建");
+    assert!(!state.active_tab().preview_focus, "焦点仍在目录列表（S1）");
+    // Esc 关闭预览，焦点留列表。
+    let outcome = press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Esc,
+        KeyModifiers::NONE,
+    );
+    assert_eq!(outcome, Outcome::Continue);
+    assert!(!state.active_tab().view_mode, "Esc 应关闭预览");
+    assert!(state.active_tab().viewer.is_none(), "viewer 应清除");
+    // 再按 Esc：不残留副作用（无 view 模式时保持既有清 visual/filter 语义）。
+    let outcome = press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Esc,
+        KeyModifiers::NONE,
+    );
+    assert_eq!(outcome, Outcome::Continue);
+    assert!(!state.active_tab().view_mode, "Esc 不应重开预览");
+}
+
+#[test]
 fn filter_jump_empty_query_shows_all_and_ranked_order() {
     // M8-12：空查询全显且保持传入序（load_jump_entries 返回时已按
     // aging ranked 排序，选择器不再二次排序）。

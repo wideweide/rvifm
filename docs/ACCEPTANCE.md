@@ -1947,3 +1947,10 @@
 ## 150. FIX-14 — review 72a5712 全项整改（见 SPEC FIX-14 节）
 
 - [x] RC-3 ACCEPTANCE 章节号唯一（FIX-13 §149、FIX-14 §150、既有重号 M35 §151 / M114 §152），TASKS 引用已同步；注释 FIX 号正确；`application/json` 迁移说明已入 NOTES/GUIDE/CHANGELOG；vim 命令断言用 `starts_with`，测试按文件名定位；`R14-ACC-NUM` 负向自检通过，844 单测 + 14 集成与 harness 十六条全绿
+
+## 153. FIX-15 — 预览反复加载回归 + S1 Esc 关闭预览（见 VIEW-CONTRACT §3.1/§7）
+
+- [x] FV-1 `refresh_viewer_follow` 新增 `ready` 谓词：md/special/image 缓存命中的回访目标跳过 pending/「加载中」占位路径（此前 viewer.path 冻结在 `w` 激活文件，每次回访——哪怕缓存命中——都设 pending，预览区反复闪加载；`fix15_cached_md_revisit_skips_loading_pending` 去掉谓词即失败）
+- [x] FV-2 md/Office/归档结果到达后经 `commit_viewer_target` 同步 viewer.path/行数（`target_preview_ready` 落 state.rs；`refresh_viewer_async` 增 md 宽度参数）
+- [x] FV-3 S1（焦点在目录列表）`Esc` 关闭预览，焦点留列表（与 `w` 同义；`fix15_esc_closes_preview_in_s1`）；VIEW-CONTRACT §3.1/§3.2/§7 与 GUIDE 同步
+- [x] FV-4 `cargo fmt` / `clippy --all-targets -D warnings` / `build` / `test` / `--version` 全绿（846 单测 + 14 集成）；不触发版本 bump/tag/Release
