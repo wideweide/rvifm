@@ -3,8 +3,8 @@
 > 本文件是中断恢复的锚点：只回答“现在跑到哪、下一步是什么”。需求定义见 [SPEC.md](SPEC.md)，任务清单见 [TASKS.md](TASKS.md)，决策理由见 [NOTES.md](NOTES.md)，评估结论见 [REVIEW.md](REVIEW.md)。详细历史以 git log 为准，本文件不重复流水账。
 
 - **更新时间**：2026-12-05
-- **当前阶段**：**M0–M126（已完成；FIX/REL-4 + FIX-7/8/9 + REL-7 全部实现关闭）；v1.6.0 GitHub Release + crates.io 1.6.0 已发布**（2026-11-28；人工项 deferred）。AUDIT-SELF 批次（2026-12-03）**3/3 完成，未发版**。SORT 批次（2026-12-03 用户指令，优先）**4/4 完成，未发版**。I18N 批次**5 项全状态落定**（I18N-1/2/3 已完成，I18N-4/5 deferred；英文 README/GUIDE 基线注释齐备）。AUDIT-EXTRACT 批次（2026-12-03 蒸馏）**8/8 完成**（CI-FLAKY、QUEUE-WORKER、DOC-METRICS-EXT、GI-MIGRATE、SORT-PREFETCH、BENCH-PR、THUMB-GRID、FTP-WEBDAV）。DOC-README 批次（2026-12-04 蒸馏）**6/6 完成，未发版**。FIX-CLIPPY 批次（2026-12-04）**1/1 完成，未发版**。FIX-18 批次（2026-12-04 用户复测）**3/3 完成，未发版**。REPLACE 批次（2026-12-05 蒸馏；`:replace` 交互式替换，用户确认三处分叉）**2/4，执行中**。
-- **当前任务**：REPLACE-3（交互输入与逐一确认：输入行两段提示与正则校验、grep 无参数复用 pattern、y/n/a/q、对侧查看区定位高亮）；REPLACE-1/2 已关闭；FIX-11～FIX-19 均已关闭。
+- **当前阶段**：**M0–M126（已完成；FIX/REL-4 + FIX-7/8/9 + REL-7 全部实现关闭）；v1.6.0 GitHub Release + crates.io 1.6.0 已发布**（2026-11-28；人工项 deferred）。AUDIT-SELF 批次（2026-12-03）**3/3 完成，未发版**。SORT 批次（2026-12-03 用户指令，优先）**4/4 完成，未发版**。I18N 批次**5 项全状态落定**（I18N-1/2/3 已完成，I18N-4/5 deferred；英文 README/GUIDE 基线注释齐备）。AUDIT-EXTRACT 批次（2026-12-03 蒸馏）**8/8 完成**（CI-FLAKY、QUEUE-WORKER、DOC-METRICS-EXT、GI-MIGRATE、SORT-PREFETCH、BENCH-PR、THUMB-GRID、FTP-WEBDAV）。DOC-README 批次（2026-12-04 蒸馏）**6/6 完成，未发版**。FIX-CLIPPY 批次（2026-12-04）**1/1 完成，未发版**。FIX-18 批次（2026-12-04 用户复测）**3/3 完成，未发版**。REPLACE 批次（2026-12-05 蒸馏；`:replace` 交互式替换，用户确认三处分叉）**3/4，执行中**。
+- **当前任务**：REPLACE-4（撤销 `ReplaceSession`、grep 结果列表刷新、GUIDE/NOTES/ACCEPTANCE 对齐、help/tutor/CHANGELOG/覆盖率口径）；REPLACE-1/2/3 已关闭（交互输入、y/n/a/q 确认与对侧查看区已落地，撤销入栈尚未接入）；FIX-11～FIX-19 均已关闭。
 - **阶段状态**：M0–M38-3 + AUDIT + MISC 全部完成（checkpoint 2bff891；单测数见各批次关闭记录，当前值以 `src/` 内 `#[test]` 计数为准）；M11-6 清单第 1 项 foot 已过；**0.9.0/0.10.0 经用户决策跳过不再发布**（版本序列 0.8.0 → 0.11.0 → 0.11.1）
 - **基线**：不固化 commit hash，以执行时的 `HEAD` 为准；提交文档后 HEAD 变化属正常，无需回改本文档
 
@@ -23,7 +23,7 @@
 
 ## 下一步
 
-1. 执行 REPLACE 批次（顺序 REPLACE-1 → REPLACE-4，见 SPEC REPLACE 节）：契约 → 命令解析与目标列表收集 → 交互输入与逐一确认 → 撤销、刷新与文档；每任务一次提交并过 AGENTS §6 全量门禁，不触发发版。
+1. 执行 REPLACE-4（批次最后一项，见 SPEC REPLACE 4）：`UndoableOp::ReplaceSession` 入栈 / `u` 整会话还原、grep 结果列表刷新与撤销恢复、GUIDE 教程与 NOTES 取舍、help.txt / tutor 条目（126→127）/ README·GUIDE 覆盖率（61/66）/ CHANGELOG；完成后跑批次收尾（TASKS 勾选、PLAN 行改完成、STATE 批次关闭记录），不触发发版。
 2. CMD-EXT-1 真实桌面输入法往返（fcitx5/ibus/Win32 IME）因终端 TUI 环境依赖 deferred，可人工补验。
 3. M11-6 真实终端大图、TUTOR-BADGE-M1 等人工项仍 deferred。
 4. `README.en.md` 基线 `@ 335bb54` 落后于当前 HEAD，按 I18N 规则只输出提醒、不自动翻译（需用户手动发起翻译批次）。

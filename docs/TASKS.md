@@ -1567,5 +1567,5 @@
 
 - [x] REPLACE-1 契约更新：COMMAND-CONTRACT §10（`:replace`：三种形式 / 适用列表与优先级 / 跳过规则 / 交互输入 / y·n·a·q 确认流程 / 会话级撤销与刷新）、SEARCH-CONTRACT（S2/S3 `:` 放行、S2'/S3' 不响应、只读例外、grep 章节引用）、STATUSLINE-CONTRACT 不新增模式名注记、VIEW-CONTRACT §8 指针、ACCEPTANCE §157（2026-12-05；docs-only，harness 十六条全绿）
 - [x] REPLACE-2 命令解析与目标列表收集：`src/replace.rs` 纯逻辑层（`/模式/替换/` 解析、文件预检读入、逐行匹配计划、`y`/`n`/`a` 应用引擎与写盘）+ `src/app/replace.rs`（目标优先级 t → v → 特殊列表 → 普通目录列表拒绝；目录 / 二进制 / 非 UTF-8 / 符号链接 / 远端 / 归档内 / 过大跳过计数；`replace` 进命令表与补全描述、结果视图守卫豁免、keymap `Action::Replace` 无默认绑定）、搜索结果视图列表焦点放行 `:` 与命令后回流（`settle_after_command`）；交互输入与确认 UI 随 REPLACE-3（2026-12-05：rustup stable 1.100.1 下 883 单测 + 14 集成（隔离 HOME）、fmt / clippy all-targets -D warnings / build / `--version` / harness 十六条全绿，未发版）
-- [ ] REPLACE-3 交互输入与逐一确认：输入行两段提示与正则校验变红、grep 无参数复用 pattern、y/n/a/q 确认流程与对侧查看区定位高亮、会话级入栈（见 SPEC REPLACE 3）
+- [x] REPLACE-3 交互输入与逐一确认：`InputMode` 三个标记变体 + `AppState.replace` 流程状态、输入行两段提示与正则校验变红（Enter 不生效）、grep 无参数复用 pattern 只提示「替换为」、y/n/a/q 确认（`a` 二次确认，Enter 仅在此等同 y）、对侧查看区同源样式定位匹配行并高亮当前处（会话内存渲染）、列表光标跟随与退出恢复、进度提示不新增模式名、keymap 入口守卫对齐；撤销入栈随 REPLACE-4（2026-12-05：rustup stable 1.100.1 下 896 单测 + 14 集成（隔离 HOME）、fmt / clippy all-targets -D warnings / build / `--version` / harness 十六条全绿，未发版）
 - [ ] REPLACE-4 撤销、刷新与文档：`ReplaceSession` 撤销、grep 列表刷新、GUIDE/NOTES/ACCEPTANCE 对齐、help/tutor/CHANGELOG/覆盖率口径（见 SPEC REPLACE 4）

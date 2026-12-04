@@ -2141,9 +2141,12 @@ pub(crate) fn handle_key(
                 return Some(Outcome::EnterExternalCommandLine);
             }
             Some(Action::Replace) => {
-                // REPLACE：无默认绑定；等价于无参数 `:replace`。
+                // REPLACE：无默认绑定；等价于无参数 `:replace`。无法进入流程
+                // （普通目录列表 / 没有可替换文件）时提示后留在 Normal。
                 match crate::app::replace::start_replace(state, None) {
-                    Ok(crate::app::ExecOutcome::Done { msg: text }) => *msg = text,
+                    Ok(crate::app::ExecOutcome::EnterReplace) => {
+                        return Some(Outcome::EnterReplace);
+                    }
                     Ok(_) => {}
                     Err(e) => *msg = Some(e),
                 }
@@ -3435,6 +3438,10 @@ pub(crate) fn handle_mouse(
     msg: &mut Option<String>,
     area: ratatui::layout::Rect,
 ) {
+    // REPLACE-3：:replace 流程只响应键盘（COMMAND-CONTRACT §10.4/§10.5）。
+    if crate::app::replace::is_replace_mode(mode) {
+        return;
+    }
     // M126：拖选——纯文本区域选区高亮+复制所见文本；语义区域保持原复制语义。
     match mouse.kind {
         MouseEventKind::Drag(MouseButton::Left) => {

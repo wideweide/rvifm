@@ -18,6 +18,19 @@ pub const REPLACE_MAX_TOTAL_BYTES: u64 = 128 * 1024 * 1024;
 /// `:replace` 参数用法提示（解析失败的错误文案）。
 const USAGE: &str = "用法: :replace /模式/替换/（或无参数进入交互输入）";
 
+/// 会话发生在哪种列表（决定目标来源、替换后的刷新与查看区接入方式）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReplaceContext {
+    /// 目录列表（焦点 pane）：`= ` 过滤 / `t` 标记 / `v` 可视选择。
+    Pane,
+    /// 静态结果视图（本地 `:find`；远端结果整体跳过）。
+    Results,
+    /// frecency 面板。
+    Frecency,
+    /// 搜索结果视图（`O` / 本地 `:grep`）。
+    LiveFind,
+}
+
 /// 解析 `/pattern/replacement/`：pattern 为第一个与第二个未转义 `/` 之间的
 /// 文本，replacement 为其后到结尾 `/` 的文本（结尾 `/` 可省略，可含 `/`）；
 /// `\/` 为字面 `/`。纯函数便于测试。
@@ -438,6 +451,33 @@ impl ReplaceSession {
             .map(|s| s.to_string_lossy().into_owned())
             .unwrap_or_else(|| file.path.display().to_string());
         Some((name, item.line))
+    }
+
+    /// 当前处的文件路径（查看区 / 列表光标定位用）。
+    pub fn current_path(&self) -> Option<&Path> {
+        self.files
+            .get(self.current()?.file)
+            .map(|f| f.path.as_path())
+    }
+
+    /// 当前处匹配在当前行内容内的字节区间 [start, end)——已计入同行先前
+    /// 替换造成的偏移；会话结束或文件不可得时为 None。
+    pub fn current_span(&self) -> Option<(usize, usize)> {
+        let item = self.current()?;
+        let shift = self
+            .deltas
+            .get(&(item.file, item.line))
+            .copied()
+            .unwrap_or(0);
+        let start = (item.start as i64 + shift).max(0) as usize;
+        let end = (item.end as i64 + shift).max(start as i64) as usize;
+        Some((start, end))
+    }
+
+    /// 当前处所在行的内容（不含行尾符）。
+    pub fn current_line(&self) -> Option<&str> {
+        let item = self.current()?;
+        self.files.get(item.file)?.line_content(item.line)
     }
 
     /// `y`：替换当前处并写盘，前进到下一处。写入失败记为失败并同样前进。

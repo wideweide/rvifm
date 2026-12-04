@@ -1779,7 +1779,10 @@ pub(crate) fn render_live_find(
     };
     // 零宽占位——预览 pane 未渲染时的 sentinel。
     let zero = ratatui::layout::Rect::new(0, 0, 0, 0);
-    let (list_area, preview_area) = if !normal || !lf.preview_open {
+    // REPLACE-3：:replace 确认流程期间对侧查看区必定显示（定位到匹配处），
+    // 不看浏览开关；退出后由流程恢复进入前的开关状态。
+    let replace_viewer = crate::app::replace::viewer_in_live_find(state);
+    let (list_area, preview_area) = if !normal || (!lf.preview_open && !replace_viewer) {
         // S1 输入态 或 S2 浏览未开启（:find 默认）——单 pane 列表占满。
         (main_area, zero)
     } else {
@@ -1790,7 +1793,7 @@ pub(crate) fn render_live_find(
     frame.render_widget(Paragraph::new(Line::from(tab_spans)), tab_bar_area);
 
     // SEARCH-CONTRACT：S2/S2' 画预览 pane（位置由 focus 决定；浏览未开启时无 pane）。
-    if normal && lf.preview_open {
+    if normal && (lf.preview_open || replace_viewer) {
         let item = lf.selected().cloned();
         let preview_title = item
             .as_ref()
@@ -1834,7 +1837,10 @@ pub(crate) fn render_live_find(
             );
             rest
         };
-        if let Some(entry) = item {
+        if replace_viewer {
+            // REPLACE-3：会话内存中的当前文件（定位到匹配行并高亮当前匹配处）。
+            crate::app::replace::render_viewer(frame, state, pv_inner);
+        } else if let Some(entry) = item {
             // SEARCH-VIEWER-KEYS / GREP-HITLINE：把查看区滚动/搜索/命中行状态传给渲染器。
             let viewer_ok = lf.preview.path.as_deref() == Some(entry.path.as_path());
             let viewer = viewer_ok.then_some(&lf.preview);
@@ -1968,15 +1974,10 @@ pub(crate) fn render_live_find(
         format!(" {nm_now}/{nm_total} "),
         Style::new().add_modifier(Modifier::DIM),
     ));
+    // REPLACE-3：:replace 流程期间中段改为输入行 / 进度提示（不新增模式名）。
+    let body = crate::app::replace::status_body(state).unwrap_or_else(|| vec![Span::from(hint)]);
     frame.render_widget(
-        statusline_three_segments(
-            state,
-            status_area.width,
-            &badge,
-            vec![Span::from(hint)],
-            None,
-            right,
-        ),
+        statusline_three_segments(state, status_area.width, &badge, body, None, right),
         status_area,
     );
 }
@@ -2163,13 +2164,17 @@ pub(crate) fn render_frecency_panes_with_msg(
     );
 
     // M76-3：默认不启动 frecency 预览，仅 w 开启后渲染。
-    if (state.config.preview.frecency_preview || pane.preview_open)
+    // REPLACE-3：:replace 确认流程期间对侧必定显示当前文件（定位到匹配处）。
+    let replace_viewer = crate::app::replace::viewer_in_frecency(state);
+    if (state.config.preview.frecency_preview || pane.preview_open || replace_viewer)
         && let Some(entry) = visible.get(pane.cursor)
     {
         // M105-1：预览区完整覆盖对侧（含原 pane 高亮），不留透明缝隙。
         frame.render_widget(ratatui::widgets::Clear, preview_area);
         let path = std::path::PathBuf::from(&entry.path);
-        if pane.preview_metadata_only && !pane.preview_focus {
+        if replace_viewer {
+            crate::app::replace::render_viewer(frame, state, preview_area);
+        } else if pane.preview_metadata_only && !pane.preview_focus {
             let text = if let Some((w, h, fmt)) = crate::preview::image_dimensions(&path) {
                 format!(
                     "{}\n尺寸: {}×{}\n格式: {}\n路径: {}",
@@ -2216,8 +2221,10 @@ pub(crate) fn render_frecency_panes_with_msg(
         }
     }
     // STATUSLINE-3SEG：覆盖层不再 Clear 状态栏——模式名走左段 badge，
-    // 中段只放按键提示；M105-7 的确认提示优先显示。
-    let body = if let Some(m) = msg.filter(|m| !m.is_empty()) {
+    // 中段只放按键提示；REPLACE-3 的输入行 / 进度提示与 M105-7 的确认提示优先显示。
+    let body = if let Some(spans) = crate::app::replace::status_body(state) {
+        spans
+    } else if let Some(m) = msg.filter(|m| !m.is_empty()) {
         vec![Span::styled(
             format!("⚠ {m}"),
             Style::new()
@@ -2645,6 +2652,12 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         && state.live_find.is_some()
     {
         render_live_find(frame, state, msg, *normal, *focus_viewer);
+        return;
+    }
+    // REPLACE-3：搜索结果视图内的 :replace 流程（交互输入 / 逐一确认）仍由
+    // 搜索视图覆盖层渲染，列表保持结果列表焦点态；输入行 / 进度提示在状态栏。
+    if crate::app::replace::is_replace_mode(mode) && state.live_find.is_some() {
+        render_live_find(frame, state, msg, true, false);
         return;
     }
     let tab = state.active_tab();
@@ -3917,6 +3930,14 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         InputMode::TutorList { .. } | InputMode::TutorListSearch { .. } => {
             (String::new(), Vec::new()) // 列表覆盖层提前 return，不可达
         }
+        InputMode::ReplaceInput | InputMode::ReplaceConfirm | InputMode::ReplaceConfirmAll => {
+            // REPLACE-3：不新增状态栏模式名——badge 取进入前列表所属模式名；
+            // 中段为输入行 / 进度提示（COMMAND-CONTRACT §10.4/§10.5）。
+            (
+                statusline_mode_name(tab).to_owned(),
+                crate::app::replace::status_body(state).unwrap_or_default(),
+            )
+        }
         InputMode::ViewerSearch { input } => {
             // VIEW-CONTRACT S3：查看区搜索 → VIEW badge。
             let (cur, total) = preview_live_match_counts(state, input);
@@ -4114,6 +4135,12 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
             }
             (statusline_mode_name(tab).to_owned(), spans)
         }
+    };
+    // REPLACE-3：:replace 流程期间不叠加旧消息，状态栏中段只留输入行 / 进度提示。
+    let msg = if crate::app::replace::is_replace_mode(mode) {
+        None
+    } else {
+        msg
     };
     let status = statusline_three_segments(state, status_area.width, &badge, body, msg, None);
     // M27-2：状态行——vifm 模式套 StatusLine 样式（黑字白底回退）。

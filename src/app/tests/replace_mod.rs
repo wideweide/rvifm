@@ -1,6 +1,11 @@
 use super::*;
 use crate::app::keys::LiveFindOutcome;
-use crate::app::replace::{PlanOutcome, ReplaceContext, plan_replace, settle_after_command};
+use crate::app::replace::{
+    ConfirmOutcome, InputOutcome, confirm_key, finish, hint, input_key, mode_for, plan_replace,
+    rest_mode, settle_after_command, status_body, viewer_in_frecency, viewer_in_live_find,
+    viewer_in_pane,
+};
+use crate::replace::ReplaceContext;
 
 /// 三个含 foo 的文件 + 一个目录（目录内也有 foo，用于验证不递归）。
 fn state_with_files() -> (TempDir, AppState) {
@@ -15,21 +20,96 @@ fn state_with_files() -> (TempDir, AppState) {
 }
 
 fn planned(state: &AppState, pattern: &str, replacement: &str) -> crate::replace::ReplaceSession {
-    match plan_replace(state, pattern, replacement).unwrap() {
-        PlanOutcome::Planned(plan) => plan.session,
-        PlanOutcome::NoTargets(msg) => panic!("应进入计划: {msg}"),
-    }
+    plan_replace(state, pattern, replacement).unwrap()
 }
 
-fn done_msg(outcome: ExecOutcome) -> String {
-    match outcome {
-        ExecOutcome::Done { msg } => msg.unwrap_or_default(),
-        other => panic!("expected Done, got {other:?}"),
-    }
+/// Err 文案（没有可替换目标 / 正则非法等：状态栏报错，不进入流程）。
+fn err_msg<T: std::fmt::Debug>(result: Result<T, String>) -> String {
+    result.unwrap_err()
 }
 
 fn char_key(c: char) -> KeyEvent {
     KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE)
+}
+
+fn key(code: KeyCode) -> KeyEvent {
+    KeyEvent::new(code, KeyModifiers::NONE)
+}
+
+fn filter(state: &mut AppState, pattern: &str) {
+    let cfg = state.config.clone();
+    state.active_tab_mut().apply_filter(pattern, cfg);
+}
+
+/// 执行 `:replace ...` 并断言进入流程。
+fn enter(state: &mut AppState, line: &str) {
+    match exec_command_impl(state, line).unwrap() {
+        ExecOutcome::EnterReplace => {}
+        other => panic!("expected EnterReplace, got {other:?}"),
+    }
+}
+
+fn flow(state: &AppState) -> &crate::app::replace::ReplaceFlow {
+    state.replace.as_ref().expect("流程进行中")
+}
+
+fn hint_text(state: &AppState) -> (String, bool) {
+    let (text, invalid) = hint(state).expect("有提示行");
+    (text, invalid)
+}
+
+/// 输入阶段按键（返回结果与写入的状态栏消息）。
+fn press(state: &mut AppState, k: KeyEvent) -> (InputOutcome, Option<String>) {
+    let mut msg = None;
+    let outcome = input_key(state, &mut msg, k);
+    (outcome, msg)
+}
+
+/// 在输入阶段逐字符键入。
+fn type_input(state: &mut AppState, text: &str) {
+    for c in text.chars() {
+        assert_eq!(press(state, char_key(c)).0, InputOutcome::Stay, "键入 {c}");
+    }
+}
+
+/// 焦点 pane 上指定条目的光标所在文件名。
+fn cursor_name(state: &AppState) -> String {
+    let tab = state.active_tab();
+    tab.focused_entries()[tab.focused_cursor()].name.clone()
+}
+
+/// 状态栏 / 标题比对用：TestBackend 下宽字符占「字 + 空」两格，去掉全部空白
+/// 再比较（与既有渲染测试同口径）。
+fn compact(row: &str) -> String {
+    row.replace(' ', "")
+}
+
+/// 用 TestBackend 渲染并按行拼接文本。
+fn rendered(state: &AppState, mode: InputMode, w: u16, h: u16) -> Vec<String> {
+    rendered_cells(state, mode, w, h)
+        .iter()
+        .map(|row| {
+            row.iter()
+                .map(|cell| cell.symbol().to_owned())
+                .collect::<String>()
+        })
+        .collect()
+}
+
+fn rendered_cells(
+    state: &AppState,
+    mode: InputMode,
+    w: u16,
+    h: u16,
+) -> Vec<Vec<ratatui::buffer::Cell>> {
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(w, h)).unwrap();
+    terminal
+        .draw(|frame| render(frame, state, &mode, None))
+        .unwrap();
+    let buffer = terminal.backend().buffer().clone();
+    (0..h)
+        .map(|y| (0..w).map(|x| buffer[(x, y)].clone()).collect())
+        .collect()
 }
 
 /// 在焦点 pane 上按文件名摆出 `v` 选区（锚点 lo、光标 hi）。
@@ -53,19 +133,23 @@ fn replace2_filtered_list_targets() {
     let cfg = state.config.clone();
     state.active_tab_mut().apply_filter("*.txt", cfg);
 
-    // 命令路径：解析 → 收集 → 计划。
-    let msg = done_msg(exec_command_impl(&mut state, "replace /foo/bar/").unwrap());
-    assert!(msg.contains("2 处匹配"), "{msg}");
+    // 命令路径：解析 → 收集 → 计划 → 进入逐一确认（REPLACE-3）。
+    enter(&mut state, "replace /foo/bar/");
+    assert_eq!(flow(&state).context, ReplaceContext::Pane);
+    assert_eq!(flow(&state).session.as_ref().unwrap().total(), 2);
+    // 放弃流程：不修改任何文件。
+    assert_eq!(
+        confirm_key(&mut state, key(KeyCode::Esc)),
+        ConfirmOutcome::Exit
+    );
+    finish(&mut state);
+    assert_eq!(
+        fs::read_to_string(tmp.path().join("a.txt")).unwrap(),
+        "foo one\n"
+    );
 
     // 计划路径：目标 = 过滤出的 a.txt / b.txt，执行后只有它们被改。
-    let context = plan_replace(&state, "foo", "bar").unwrap();
-    let mut session = match context {
-        PlanOutcome::Planned(plan) => {
-            assert_eq!(plan.context, ReplaceContext::Pane);
-            plan.session
-        }
-        other => panic!("unexpected: {other:?}"),
-    };
+    let mut session = planned(&state, "foo", "bar");
     assert_eq!(session.files.len(), 2, "过滤外的 c.log / sub 不进目标");
     session.apply_rest();
     assert_eq!(
@@ -88,8 +172,13 @@ fn replace2_visual_selection_targets() {
     // v 多选（a.txt..b.txt）后执行 → 只对选中文件执行。
     let (tmp, mut state) = state_with_files();
     select_range(&mut state, "a.txt", "b.txt");
-    let msg = done_msg(exec_command_impl(&mut state, "replace /foo/bar/").unwrap());
-    assert!(msg.contains("2 处匹配"), "{msg}");
+    enter(&mut state, "replace /foo/bar/");
+    assert_eq!(flow(&state).session.as_ref().unwrap().total(), 2);
+    assert_eq!(
+        confirm_key(&mut state, key(KeyCode::Esc)),
+        ConfirmOutcome::Exit
+    );
+    finish(&mut state);
     let mut session = planned(&state, "foo", "bar");
     assert_eq!(session.files.len(), 2);
     session.apply_rest();
@@ -188,21 +277,22 @@ fn replace2_no_targets_message() {
     let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
     let cfg = state.config.clone();
     state.active_tab_mut().apply_filter("*", cfg);
-    let msg = done_msg(exec_command_impl(&mut state, "replace /x/y/").unwrap());
+    let msg = err_msg(exec_command_impl(&mut state, "replace /x/y/"));
     assert_eq!(msg, "无可替换文件；跳过条目 2（目录 1、二进制 1）");
+    assert!(state.replace.is_none(), "不进入流程");
 
     // 无参数形式同样先做条目级校验：过滤结果只有目录时立即提示。
-    let cfg = state.config.clone();
-    state.active_tab_mut().apply_filter("only*", cfg);
-    let msg = done_msg(exec_command_impl(&mut state, "replace").unwrap());
+    filter(&mut state, "only*");
+    let msg = err_msg(exec_command_impl(&mut state, "replace"));
     assert_eq!(msg, "无可替换文件；跳过条目 1（目录 1）");
+    assert!(state.replace.is_none());
 
     // 有目标文件但没有匹配。
     let (tmp, mut state) = state_with_files();
-    let cfg = state.config.clone();
-    state.active_tab_mut().apply_filter("*.txt", cfg);
-    let msg = done_msg(exec_command_impl(&mut state, "replace /zzz/y/").unwrap());
+    filter(&mut state, "*.txt");
+    let msg = err_msg(exec_command_impl(&mut state, "replace /zzz/y/"));
     assert_eq!(msg, "无可替换文件（2 个文件中没有匹配）", "{msg}");
+    assert!(state.replace.is_none());
     assert_eq!(
         fs::read_to_string(tmp.path().join("a.txt")).unwrap(),
         "foo one\n"
@@ -212,13 +302,13 @@ fn replace2_no_targets_message() {
 #[test]
 fn replace2_parse_errors_do_not_plan() {
     let (tmp, mut state) = state_with_files();
-    let cfg = state.config.clone();
-    state.active_tab_mut().apply_filter("*.txt", cfg);
-    // 缺分隔符 / 正则非法：可读错误，不修改文件。
+    filter(&mut state, "*.txt");
+    // 缺分隔符 / 正则非法：可读错误，不修改文件，不进入流程。
     let err = exec_command_impl(&mut state, "replace /foo").unwrap_err();
     assert!(err.contains("用法"), "{err}");
     let err = exec_command_impl(&mut state, "replace /([/x/").unwrap_err();
     assert!(err.contains("正则无效"), "{err}");
+    assert!(state.replace.is_none());
     assert_eq!(
         fs::read_to_string(tmp.path().join("a.txt")).unwrap(),
         "foo one\n"
@@ -308,8 +398,17 @@ fn replace2_frecency_and_find_results_targets() {
     let collected = crate::app::replace::collect_targets(&state).unwrap();
     assert_eq!(collected.context, ReplaceContext::Results);
     assert_eq!(collected.targets.len(), 1);
-    let msg = done_msg(exec_command_impl(&mut state, "replace /foo/bar/").unwrap());
-    assert!(msg.contains("1 处匹配"), "{msg}");
+    enter(&mut state, "replace /foo/bar/");
+    assert_eq!(flow(&state).context, ReplaceContext::Results);
+    assert_eq!(flow(&state).session.as_ref().unwrap().total(), 1);
+    // 静态结果视图：确认期间列表光标停在匹配条目，对侧查看区接管。
+    assert!(viewer_in_pane(&state));
+    assert_eq!(state.active_tab().cursor, 0, "c.log 是结果里的第一项");
+    assert_eq!(
+        confirm_key(&mut state, key(KeyCode::Esc)),
+        ConfirmOutcome::Exit
+    );
+    finish(&mut state);
 
     // :compare / :rename 预览视图不支持。
     state.active_tab_mut().results.as_mut().unwrap().kind = crate::search::SearchKind::Compare;
@@ -441,5 +540,595 @@ fn replace2_action_replace_has_no_default_binding() {
     assert!(
         desc.contains("替换") && !desc.starts_with(":replace"),
         "{desc}"
+    );
+}
+
+#[test]
+fn replace3_interactive_input_enters_confirm() {
+    // 无参数 :replace → 状态栏依次提示「查找:」「替换为:」，Enter 进入逐一确认。
+    let (tmp, mut state) = state_with_files();
+    filter(&mut state, "*.txt");
+    enter(&mut state, "replace");
+    assert_eq!(mode_for(&state), InputMode::ReplaceInput);
+    // 空输入：输入行变红，Enter 不生效。
+    assert_eq!(
+        hint_text(&state),
+        (
+            "查找: ▏  [正则无效或为空：Enter 不生效 · Esc 取消]".to_owned(),
+            true
+        )
+    );
+    assert_eq!(press(&mut state, key(KeyCode::Enter)).0, InputOutcome::Stay);
+    assert_eq!(mode_for(&state), InputMode::ReplaceInput);
+
+    type_input(&mut state, "foo");
+    assert_eq!(
+        hint_text(&state),
+        ("查找: foo▏  [Enter 下一步 · Esc 取消]".to_owned(), false)
+    );
+    assert_eq!(press(&mut state, key(KeyCode::Enter)).0, InputOutcome::Stay);
+    assert_eq!(
+        hint_text(&state).0,
+        "替换为: ▏  [Enter 开始确认 · Esc 取消]"
+    );
+    assert_eq!(mode_for(&state), InputMode::ReplaceInput);
+    // 替换文本允许为空（删除匹配）；这里用 bar。
+    type_input(&mut state, "bar");
+    let (outcome, msg) = press(&mut state, key(KeyCode::Enter));
+    assert_eq!(outcome, InputOutcome::EnterConfirm);
+    assert_eq!(msg, None);
+    assert_eq!(mode_for(&state), InputMode::ReplaceConfirm);
+    let session = flow(&state).session.as_ref().unwrap();
+    assert_eq!(
+        (
+            session.total(),
+            session.pattern.as_str(),
+            session.replacement.as_str()
+        ),
+        (2, "foo", "bar")
+    );
+    // 确认期间对侧查看区接管，列表光标停在第一处所在条目。
+    assert!(viewer_in_pane(&state));
+    assert!(state.active_tab().view_mode);
+    assert_eq!(cursor_name(&state), "a.txt");
+    assert_eq!(hint_text(&state).0, "替换 1/2 · a.txt:1 · y/n/a/q");
+
+    // Esc 退出：恢复进入前状态，未改文件。
+    assert_eq!(
+        confirm_key(&mut state, key(KeyCode::Esc)),
+        ConfirmOutcome::Exit
+    );
+    assert_eq!(
+        finish(&mut state).as_deref(),
+        Some("已替换 0 处（0 个文件）")
+    );
+    assert!(!state.active_tab().view_mode, "恢复进入前的预览开关");
+    assert!(state.replace.is_none());
+    assert_eq!(rest_mode(&state), InputMode::Normal);
+    assert_eq!(
+        fs::read_to_string(tmp.path().join("a.txt")).unwrap(),
+        "foo one\n"
+    );
+
+    // 输入阶段 Esc 取消：无消息、无残留、不修改文件。
+    enter(&mut state, "replace");
+    type_input(&mut state, "fo");
+    assert_eq!(
+        press(&mut state, key(KeyCode::Esc)),
+        (InputOutcome::Cancel, None)
+    );
+    assert!(state.replace.is_none());
+    assert_eq!(
+        fs::read_to_string(tmp.path().join("b.txt")).unwrap(),
+        "foo two\n"
+    );
+}
+
+#[test]
+fn replace3_input_no_match_reports_message() {
+    // 交互输入的 pattern 没有匹配：不进入确认，状态栏提示。
+    let (tmp, mut state) = state_with_files();
+    filter(&mut state, "*.txt");
+    enter(&mut state, "replace");
+    type_input(&mut state, "zzz");
+    assert_eq!(press(&mut state, key(KeyCode::Enter)).0, InputOutcome::Stay);
+    let (outcome, msg) = press(&mut state, key(KeyCode::Enter));
+    assert_eq!(outcome, InputOutcome::Cancel);
+    assert_eq!(msg.as_deref(), Some("无可替换文件（2 个文件中没有匹配）"));
+    assert!(state.replace.is_none());
+    assert!(!state.active_tab().view_mode);
+    assert!(tmp.path().join("a.txt").exists());
+}
+
+#[test]
+fn replace3_yn_y_replaces_two() {
+    // y 逐处替换并写盘；最后一处处理完自动退出。
+    let (tmp, mut state) = state_with_files();
+    filter(&mut state, "*.txt");
+    enter(&mut state, "replace /foo/bar/");
+    assert_eq!(confirm_key(&mut state, char_key('y')), ConfirmOutcome::Stay);
+    assert_eq!(
+        fs::read_to_string(tmp.path().join("a.txt")).unwrap(),
+        "bar one\n"
+    );
+    assert_eq!(
+        fs::read_to_string(tmp.path().join("b.txt")).unwrap(),
+        "foo two\n",
+        "未确认处不写盘"
+    );
+    assert_eq!(hint_text(&state).0, "替换 2/2 · b.txt:1 · y/n/a/q");
+    assert_eq!(cursor_name(&state), "b.txt", "列表光标跟上当前处所在条目");
+    assert_eq!(
+        confirm_key(&mut state, char_key('y')),
+        ConfirmOutcome::Exit,
+        "最后一处处理完自动退出"
+    );
+    assert_eq!(
+        fs::read_to_string(tmp.path().join("b.txt")).unwrap(),
+        "bar two\n"
+    );
+    assert_eq!(
+        finish(&mut state).as_deref(),
+        Some("已替换 2 处（2 个文件）")
+    );
+    assert!(state.replace.is_none());
+}
+
+#[test]
+fn replace3_a_confirm_all() {
+    // a → 二次确认「将替换 N 处」→ y 全部替换并退出；目录条目计入跳过。
+    let (tmp, mut state) = state_with_files();
+    filter(&mut state, "*");
+    enter(&mut state, "replace /foo/bar/");
+    assert_eq!(
+        confirm_key(&mut state, char_key('a')),
+        ConfirmOutcome::PromptAll
+    );
+    assert_eq!(mode_for(&state), InputMode::ReplaceConfirmAll);
+    assert_eq!(
+        hint_text(&state).0,
+        "将替换 3 处，确认？ [y=全部替换 其它键=返回]"
+    );
+    // 二次确认前没有任何修改。
+    assert_eq!(
+        fs::read_to_string(tmp.path().join("a.txt")).unwrap(),
+        "foo one\n"
+    );
+    assert_eq!(confirm_key(&mut state, char_key('y')), ConfirmOutcome::Exit);
+    for (name, want) in [
+        ("a.txt", "bar one\n"),
+        ("b.txt", "bar two\n"),
+        ("c.log", "bar three\n"),
+    ] {
+        assert_eq!(fs::read_to_string(tmp.path().join(name)).unwrap(), want);
+    }
+    // 目录内的文件不动（不递归）。
+    assert_eq!(
+        fs::read_to_string(tmp.path().join("sub").join("inner.txt")).unwrap(),
+        "foo inner\n"
+    );
+    assert_eq!(
+        finish(&mut state).as_deref(),
+        Some("已替换 3 处（3 个文件）；跳过条目 1（目录 1）")
+    );
+}
+
+#[test]
+fn replace3_a_cancel_returns_to_confirm() {
+    let (tmp, mut state) = state_with_files();
+    filter(&mut state, "*");
+    enter(&mut state, "replace /foo/bar/");
+    assert_eq!(
+        confirm_key(&mut state, char_key('a')),
+        ConfirmOutcome::PromptAll
+    );
+    // 二次确认按其它键：退回逐一确认，停在当前处，未修改任何文件。
+    assert_eq!(
+        confirm_key(&mut state, char_key('n')),
+        ConfirmOutcome::BackToConfirm
+    );
+    assert_eq!(mode_for(&state), InputMode::ReplaceConfirm);
+    assert_eq!(hint_text(&state).0, "替换 1/3 · a.txt:1 · y/n/a/q");
+    assert_eq!(
+        fs::read_to_string(tmp.path().join("a.txt")).unwrap(),
+        "foo one\n"
+    );
+    // 退回后 y 只替换当前一处。
+    assert_eq!(confirm_key(&mut state, char_key('y')), ConfirmOutcome::Stay);
+    assert_eq!(
+        fs::read_to_string(tmp.path().join("a.txt")).unwrap(),
+        "bar one\n"
+    );
+    assert_eq!(
+        fs::read_to_string(tmp.path().join("b.txt")).unwrap(),
+        "foo two\n"
+    );
+
+    // 二次确认的 Enter 等同 y：全部替换。
+    assert_eq!(
+        confirm_key(&mut state, char_key('a')),
+        ConfirmOutcome::PromptAll
+    );
+    assert_eq!(
+        confirm_key(&mut state, key(KeyCode::Enter)),
+        ConfirmOutcome::Exit
+    );
+    assert_eq!(
+        fs::read_to_string(tmp.path().join("c.log")).unwrap(),
+        "bar three\n"
+    );
+    assert_eq!(
+        finish(&mut state).as_deref(),
+        Some("已替换 3 处（3 个文件）；跳过条目 1（目录 1）")
+    );
+}
+
+#[test]
+fn replace3_invalid_regex_red_enter_blocked() {
+    // 交互输入：非法正则 → 输入行变红，Enter 不生效。
+    let (tmp, mut state) = state_with_files();
+    filter(&mut state, "*.txt");
+    enter(&mut state, "replace");
+    type_input(&mut state, "([");
+    let (text, invalid) = hint_text(&state);
+    assert!(invalid, "{text}");
+    assert!(text.contains("正则无效"), "{text}");
+    let spans = status_body(&state).expect("流程期间状态栏中段为提示");
+    assert_eq!(spans[0].style.fg, Some(Color::Red), "输入行变红");
+    assert_eq!(press(&mut state, key(KeyCode::Enter)).0, InputOutcome::Stay);
+    assert_eq!(mode_for(&state), InputMode::ReplaceInput);
+
+    // 去掉非法部分后恢复可提交。
+    press(&mut state, key(KeyCode::Backspace));
+    press(&mut state, key(KeyCode::Backspace));
+    type_input(&mut state, "foo");
+    assert!(!hint_text(&state).1);
+    assert_eq!(status_body(&state).unwrap()[0].style.fg, None);
+    assert_eq!(press(&mut state, key(KeyCode::Enter)).0, InputOutcome::Stay);
+    assert_eq!(
+        hint_text(&state).0,
+        "替换为: ▏  [Enter 开始确认 · Esc 取消]"
+    );
+
+    // 有参数形式：正则非法 → 状态栏报错，不进入流程（COMMAND-CONTRACT §10.1）。
+    state.replace = None;
+    let err = exec_command_impl(&mut state, "replace /([/x/").unwrap_err();
+    assert!(err.contains("正则无效"), "{err}");
+    assert!(state.replace.is_none());
+    assert_eq!(
+        fs::read_to_string(tmp.path().join("a.txt")).unwrap(),
+        "foo one\n"
+    );
+}
+
+#[test]
+fn replace3_grep_reuses_pattern_line_scoped() {
+    // :grep 结果列表内无参数 :replace：只提示「替换为:」，复用 grep 的 pattern，
+    // 且只替换结果中列出的行（逐行确认）。
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("a.txt"), "foo l1\nfoo l2\nkeep l3\n").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    exec_command_impl(&mut state, "grep foo").unwrap();
+    state.live_find.as_mut().unwrap().preview_open = false;
+    enter(&mut state, "replace");
+    assert_eq!(mode_for(&state), InputMode::ReplaceInput);
+    assert_eq!(flow(&state).context, ReplaceContext::LiveFind);
+    assert!(
+        hint_text(&state).0.starts_with("替换为: "),
+        "不提示查找阶段"
+    );
+    assert_eq!(flow(&state).pattern.as_deref(), Some("foo"));
+    type_input(&mut state, "bar");
+    assert_eq!(
+        press(&mut state, key(KeyCode::Enter)).0,
+        InputOutcome::EnterConfirm
+    );
+    let session = flow(&state).session.as_ref().unwrap();
+    assert_eq!(session.total(), 2, "两条 grep 结果 = 两处");
+    assert_eq!(hint_text(&state).0, "替换 1/2 · a.txt:1 · y/n/a/q");
+
+    // 搜索视图内：对侧查看区由流程接管，浏览开关不被改动。
+    assert!(viewer_in_live_find(&state));
+    assert!(!state.live_find.as_ref().unwrap().preview_open);
+    assert_eq!(state.live_find.as_ref().unwrap().cursor, 0);
+
+    assert_eq!(confirm_key(&mut state, char_key('y')), ConfirmOutcome::Stay);
+    assert_eq!(
+        fs::read_to_string(tmp.path().join("a.txt")).unwrap(),
+        "bar l1\nfoo l2\nkeep l3\n",
+        "y 只替换当前这一行"
+    );
+    assert_eq!(hint_text(&state).0, "替换 2/2 · a.txt:2 · y/n/a/q");
+    assert_eq!(
+        state.live_find.as_ref().unwrap().cursor,
+        1,
+        "结果列表光标跟上"
+    );
+    // n 跳过最后一处 → 流程结束，回到结果列表 S2。
+    assert_eq!(confirm_key(&mut state, char_key('n')), ConfirmOutcome::Exit);
+    assert_eq!(
+        finish(&mut state).as_deref(),
+        Some("已替换 1 处（1 个文件），跳过 1 处")
+    );
+    assert_eq!(
+        rest_mode(&state),
+        InputMode::LiveFind {
+            normal: true,
+            focus_viewer: false
+        }
+    );
+    assert_eq!(
+        state.live_find.as_ref().unwrap().cursor,
+        0,
+        "恢复进入前的光标"
+    );
+}
+
+#[test]
+fn replace3_status_progress_hint() {
+    // 进度提示「替换 N/M · file:line · y/n/a/q」在状态栏中段；不新增模式名。
+    let (_tmp, mut state) = state_with_files();
+    filter(&mut state, "*.txt");
+    enter(&mut state, "replace /foo/bar/");
+    assert_eq!(hint_text(&state).0, "替换 1/2 · a.txt:1 · y/n/a/q");
+    assert_eq!(confirm_key(&mut state, char_key('n')), ConfirmOutcome::Stay);
+    assert_eq!(hint_text(&state).0, "替换 2/2 · b.txt:1 · y/n/a/q");
+    assert_eq!(statusline_mode_name(state.active_tab()), "NORMAL");
+    let rows = rendered(&state, mode_for(&state), 100, 12);
+    let status = compact(rows.last().unwrap());
+    assert!(status.contains("NORMAL"), "badge 保持 NORMAL: {status}");
+    assert!(status.contains("替换2/2·b.txt:1·y/n/a/q"), "{status}");
+    // 流程结束后状态栏不再出现提示。
+    assert_eq!(
+        confirm_key(&mut state, key(KeyCode::Esc)),
+        ConfirmOutcome::Exit
+    );
+    finish(&mut state);
+    assert!(status_body(&state).is_none());
+    let rows = rendered(&state, InputMode::Normal, 100, 12);
+    assert!(!rows.last().unwrap().contains("y/n/a/q"));
+
+    // 输入阶段：输入行在状态栏中段。
+    enter(&mut state, "replace");
+    type_input(&mut state, "ab");
+    let rows = rendered(&state, InputMode::ReplaceInput, 100, 12);
+    let status = compact(rows.last().unwrap());
+    assert!(status.contains("查找:ab"), "{status}");
+    assert_eq!(statusline_mode_name(state.active_tab()), "NORMAL");
+}
+
+#[test]
+fn replace3_viewer_positions_at_match() {
+    // 对侧查看区显示当前文件：匹配行上方留 3 行上下文、▶ gutter、命中处黄底黑字。
+    let tmp = TempDir::new().unwrap();
+    let mut text = String::new();
+    for i in 1..=20 {
+        text.push_str(&format!("line {i}\n"));
+    }
+    fs::write(
+        tmp.path().join("a.txt"),
+        text.replace("line 12", "needle here"),
+    )
+    .unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    select_range(&mut state, "a.txt", "a.txt");
+    enter(&mut state, "replace /needle/found/");
+
+    let cells = rendered_cells(&state, InputMode::ReplaceConfirm, 120, 20);
+    let row = |y: usize| -> String { cells[y].iter().map(|c| c.symbol().to_owned()).collect() };
+    // 末行是状态栏（焦点图标可能含 ▶），只在主区找 gutter。
+    let hit = (1..cells.len() - 1)
+        .find(|&y| row(y).contains("▶"))
+        .expect("匹配行带 ▶ gutter");
+    assert!(row(hit).contains("needle here"), "{}", row(hit));
+    assert!(row(hit).contains("  12 ▶"), "{}", row(hit));
+    assert!(row(hit - 1).contains("11 │"), "上一行: {}", row(hit - 1));
+    assert!(row(hit - 3).contains("9 │"), "视口从匹配行上方 3 行开始");
+    assert!(!row(hit - 4).contains("8 │"), "更早的行不在视口内");
+    // 命中处（needle，6 个字符）黄底黑字；行内其余字符不是黄底。
+    let yellow: String = cells[hit]
+        .iter()
+        .filter(|c| c.bg == Color::LightYellow)
+        .map(|c| c.symbol().to_owned())
+        .collect();
+    assert_eq!(yellow, "needle", "只有当前匹配处高亮");
+    assert!(
+        cells[hit]
+            .iter()
+            .filter(|c| c.bg == Color::LightYellow)
+            .all(|c| c.fg == Color::Black),
+        "命中处黑字"
+    );
+    // 标题与查看区同源样式（文件名 · 替换确认）。
+    assert!(
+        (0..cells.len()).any(|y| compact(&row(y)).contains("a.txt·替换确认")),
+        "查看区标题"
+    );
+
+    // y 之后查看区显示替换后的行（读会话内存，不读盘缓存）。
+    assert_eq!(confirm_key(&mut state, char_key('y')), ConfirmOutcome::Exit);
+    assert_eq!(
+        fs::read_to_string(tmp.path().join("a.txt")).unwrap(),
+        text.replace("line 12", "found here")
+    );
+}
+
+#[test]
+fn replace3_q_keeps_done_part() {
+    // q / Esc / Ctrl-C 中途退出：已完成部分保留，未确认处不动。
+    let (tmp, mut state) = state_with_files();
+    filter(&mut state, "*");
+    enter(&mut state, "replace /foo/bar/");
+    assert_eq!(confirm_key(&mut state, char_key('y')), ConfirmOutcome::Stay);
+    assert_eq!(confirm_key(&mut state, char_key('n')), ConfirmOutcome::Stay);
+    // Enter / 其它键在逐一确认中不生效（只有 a 的二次确认用 Enter）。
+    assert_eq!(
+        confirm_key(&mut state, key(KeyCode::Enter)),
+        ConfirmOutcome::Stay
+    );
+    assert_eq!(
+        fs::read_to_string(tmp.path().join("c.log")).unwrap(),
+        "foo three\n"
+    );
+    assert_eq!(confirm_key(&mut state, char_key('q')), ConfirmOutcome::Exit);
+    assert_eq!(
+        finish(&mut state).as_deref(),
+        Some("已替换 1 处（1 个文件），跳过 1 处；跳过条目 1（目录 1）")
+    );
+    assert_eq!(
+        fs::read_to_string(tmp.path().join("a.txt")).unwrap(),
+        "bar one\n"
+    );
+    assert_eq!(
+        fs::read_to_string(tmp.path().join("b.txt")).unwrap(),
+        "foo two\n"
+    );
+    assert_eq!(
+        fs::read_to_string(tmp.path().join("c.log")).unwrap(),
+        "foo three\n"
+    );
+
+    // Ctrl-C 退出。
+    enter(&mut state, "replace /foo/bar/");
+    assert_eq!(
+        confirm_key(
+            &mut state,
+            KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL)
+        ),
+        ConfirmOutcome::Exit
+    );
+    finish(&mut state);
+    assert_eq!(
+        fs::read_to_string(tmp.path().join("b.txt")).unwrap(),
+        "foo two\n"
+    );
+
+    // 恢复进入前的光标位置：进入前光标在 c.log（已替换），退出后仍停在 c.log。
+    let tab = state.active_tab_mut();
+    let idx = tab.entries.iter().position(|i| i.name == "c.log").unwrap();
+    tab.cursor = idx;
+    enter(&mut state, "replace /bar/baz/");
+    assert_eq!(cursor_name(&state), "a.txt", "光标跟到第一处");
+    assert_eq!(
+        confirm_key(&mut state, key(KeyCode::Esc)),
+        ConfirmOutcome::Exit
+    );
+    finish(&mut state);
+    assert_eq!(cursor_name(&state), "c.log");
+}
+
+#[test]
+fn replace3_frecency_viewer_and_badge() {
+    // frecency 面板内：对侧查看区由流程接管，badge 保持 FRECENCY NORMAL。
+    let (tmp, _keep) = state_with_files();
+    let entry = |path: &Path, topic: &str| crate::frecency::ScoredEntry {
+        path: path.to_string_lossy().replace('\\', "/"),
+        topic: topic.to_owned(),
+        keyword: String::new(),
+        score: 0.0,
+        grade: crate::frecency::Grade::None,
+        last_visit: 0,
+    };
+    let entries = vec![
+        entry(&tmp.path().join("a.txt"), "file"),
+        entry(&tmp.path().join("b.txt"), "file"),
+    ];
+    let mut state = frec_state_with(entries, "");
+    enter(&mut state, "replace /foo/bar/");
+    assert_eq!(flow(&state).context, ReplaceContext::Frecency);
+    assert!(viewer_in_frecency(&state));
+    assert_eq!(statusline_mode_name(state.active_tab()), "FRECENCY NORMAL");
+    assert_eq!(hint_text(&state).0, "替换 1/2 · a.txt:1 · y/n/a/q");
+    let cells = rendered_cells(&state, InputMode::ReplaceConfirm, 120, 20);
+    let row = |y: usize| -> String { cells[y].iter().map(|c| c.symbol().to_owned()).collect() };
+    let status = compact(&row(19));
+    assert!(status.contains("FRECENCYNORMAL"), "{status}");
+    assert!(status.contains("替换1/2·a.txt:1·y/n/a/q"), "{status}");
+    assert!(
+        (0..cells.len()).any(|y| compact(&row(y)).contains("a.txt·替换确认")),
+        "对侧查看区显示当前文件"
+    );
+    assert_eq!(confirm_key(&mut state, char_key('n')), ConfirmOutcome::Stay);
+    assert_eq!(
+        state.active_tab().pane_frecency.as_ref().unwrap().cursor,
+        1,
+        "光标跟到 b.txt"
+    );
+    assert_eq!(confirm_key(&mut state, char_key('q')), ConfirmOutcome::Exit);
+    finish(&mut state);
+    assert_eq!(
+        state.active_tab().pane_frecency.as_ref().unwrap().cursor,
+        0,
+        "恢复进入前的光标"
+    );
+}
+
+#[test]
+fn replace3_live_find_viewer_and_badge() {
+    // 搜索结果视图内：仍由搜索视图覆盖层渲染，badge 保持 GREP NORMAL，
+    // 对侧查看区显示当前匹配行，状态栏中段为进度提示。
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("a.txt"), "x\nneedle here\n").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    exec_command_impl(&mut state, "grep needle").unwrap();
+    state.live_find.as_mut().unwrap().preview_open = false;
+    enter(&mut state, "replace");
+    type_input(&mut state, "found");
+    assert_eq!(
+        press(&mut state, key(KeyCode::Enter)).0,
+        InputOutcome::EnterConfirm
+    );
+
+    let cells = rendered_cells(&state, InputMode::ReplaceConfirm, 120, 20);
+    let row = |y: usize| -> String { cells[y].iter().map(|c| c.symbol().to_owned()).collect() };
+    let status = compact(&row(19));
+    assert!(status.contains("GREPNORMAL"), "{status}");
+    assert!(status.contains("替换1/1·a.txt:2·y/n/a/q"), "{status}");
+    let hit = (1..cells.len() - 1)
+        .find(|&y| row(y).contains("▶"))
+        .expect("匹配行带 ▶ gutter");
+    assert!(row(hit).contains("needle here"), "{}", row(hit));
+    let yellow: String = cells[hit]
+        .iter()
+        .filter(|c| c.bg == Color::LightYellow)
+        .map(|c| c.symbol().to_owned())
+        .collect();
+    assert_eq!(yellow, "needle");
+
+    // 流程结束回到结果列表 S2。
+    assert_eq!(confirm_key(&mut state, char_key('q')), ConfirmOutcome::Exit);
+    finish(&mut state);
+    assert_eq!(
+        rest_mode(&state),
+        InputMode::LiveFind {
+            normal: true,
+            focus_viewer: false
+        }
+    );
+}
+
+#[test]
+fn replace3_keymap_entry_guards() {
+    // keymap `replace` 入口（等价无参数 :replace）与命令入口的守卫同口径。
+    let (tmp, mut state) = state_with_files();
+    filter(&mut state, "*.txt");
+    // `..` 行：仅导航。
+    state.active_tab_mut().on_parent_row = true;
+    let err = crate::app::replace::start_replace(&mut state, None).unwrap_err();
+    assert_eq!(err, "`..` 行仅导航（j 向下离开）: replace");
+    assert!(state.replace.is_none());
+    state.active_tab_mut().on_parent_row = false;
+
+    // 有目标：进入交互输入。
+    match crate::app::replace::start_replace(&mut state, None).unwrap() {
+        ExecOutcome::EnterReplace => {}
+        other => panic!("expected EnterReplace, got {other:?}"),
+    }
+    assert_eq!(mode_for(&state), InputMode::ReplaceInput);
+    assert_eq!(flow(&state).context, ReplaceContext::Pane);
+    assert_eq!(press(&mut state, key(KeyCode::Esc)).0, InputOutcome::Cancel);
+    assert_eq!(
+        fs::read_to_string(tmp.path().join("a.txt")).unwrap(),
+        "foo one\n"
     );
 }

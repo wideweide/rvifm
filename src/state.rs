@@ -478,6 +478,8 @@ pub struct AppState {
     pub filter_snapshot: Option<crate::state::FilterSnapshot>,
     /// M55-2：`O` 实时递归查找会话（仅内存，退出即丢弃）。
     pub live_find: Option<crate::state::LiveFindState>,
+    /// REPLACE-3：进行中的 `:replace` 流程（交互输入 / 逐一确认；仅内存）。
+    pub replace: Option<crate::app::replace::ReplaceFlow>,
     /// M60-1：预览后台 worker 回传通道 + 代次（只接受当前代次的结果）。
     pub preview_tx: std::sync::mpsc::Sender<crate::state::PreviewJobResult>,
     pub preview_rx: std::sync::mpsc::Receiver<crate::state::PreviewJobResult>,
@@ -1836,6 +1838,7 @@ impl AppState {
             history_commands: Vec::new(),
             filter_snapshot: None,
             live_find: None,
+            replace: None,
             preview_tx: preview_channel.0,
             preview_rx: preview_channel.1,
             preview_generation: 0,

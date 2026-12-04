@@ -33,7 +33,7 @@ mod keys;
 mod preview;
 mod preview_nav;
 mod render;
-mod replace;
+pub(crate) mod replace;
 pub(crate) mod selection;
 
 pub(crate) use exec::*;
@@ -174,6 +174,8 @@ pub(crate) enum Outcome {
     },
     /// 用 $EDITOR 打开文件（M23-10：e；run 循环挂起 TUI 执行）。
     EditFile { path: PathBuf },
+    /// REPLACE-3：keymap `replace` 已建立流程（`AppState.replace`），进入对应输入模式。
+    EnterReplace,
 }
 
 /// 跳转选择器视角（M8-12）：Unified = 合一表 + 全局统一时钟；Dir/File =
@@ -349,6 +351,14 @@ pub(crate) enum InputMode {
         params: crate::remote::sftp::SftpParams,
         fp: String,
     },
+    /// REPLACE-3：`:replace` 交互输入（查找 / 替换为）——输入行在状态栏；
+    /// 数据在 `AppState.replace`（COMMAND-CONTRACT §10.4）。
+    ReplaceInput,
+    /// REPLACE-3：`:replace` 逐一确认（y/n/a/q）；对侧查看区定位到匹配处
+    /// （COMMAND-CONTRACT §10.5）。不新增状态栏模式名。
+    ReplaceConfirm,
+    /// REPLACE-3：`:replace` 中 `a` 的二次确认（将替换 N 处）。
+    ReplaceConfirmAll,
 }
 
 /// M92-3：外部变更刷新去抖判定（150ms 窗口）。纯函数便于测试。
@@ -385,6 +395,7 @@ fn ime_editable_mode(mode: &InputMode) -> bool {
             | InputMode::RemotePass { .. }
             | InputMode::FrecencyPreviewSearch { .. }
             | InputMode::TutorListSearch { .. }
+            | InputMode::ReplaceInput
     )
 }
 
@@ -732,6 +743,9 @@ pub(crate) enum ExecOutcome {
     RunExternal {
         cmd: String,
     },
+    /// REPLACE-3：`:replace` 已建立流程（`AppState.replace`），进入交互输入 /
+    /// 逐一确认（COMMAND-CONTRACT §10）。
+    EnterReplace,
 }
 
 /// M42-1：向导模式模块列表按键结果。
@@ -2588,6 +2602,11 @@ fn run_with_initial_mode(
                                         msg = Some(m);
                                     }
                                 }
+                                Ok(ExecOutcome::EnterReplace) => {
+                                    // REPLACE-3：:replace → 交互输入 / 逐一确认
+                                    // （模式由流程阶段决定）。
+                                    mode = crate::app::replace::mode_for(&state);
+                                }
                                 Ok(ExecOutcome::BatchRename { base, names }) => {
                                     // M21-E4：:rename 无参 → 与 cw/R 同管线。
                                     ratatui::restore();
@@ -2623,6 +2642,32 @@ fn run_with_initial_mode(
                                 }
                                 Err(m) => msg = Some(m),
                             }
+                        }
+                    }
+                }
+                InputMode::ReplaceInput => {
+                    // REPLACE-3：:replace 交互输入（COMMAND-CONTRACT §10.4）。
+                    match crate::app::replace::input_key(&mut state, &mut msg, key) {
+                        crate::app::replace::InputOutcome::Stay => {}
+                        crate::app::replace::InputOutcome::EnterConfirm => {
+                            mode = InputMode::ReplaceConfirm;
+                        }
+                        crate::app::replace::InputOutcome::Cancel => {
+                            mode = crate::app::replace::rest_mode(&state);
+                        }
+                    }
+                }
+                InputMode::ReplaceConfirm | InputMode::ReplaceConfirmAll => {
+                    // REPLACE-3：逐一确认 y/n/a/q（COMMAND-CONTRACT §10.5）；流程
+                    // 结束时恢复进入前的列表 / 查看区状态并给出汇总。
+                    use crate::app::replace::ConfirmOutcome;
+                    match crate::app::replace::confirm_key(&mut state, key) {
+                        ConfirmOutcome::Stay => {}
+                        ConfirmOutcome::PromptAll => mode = InputMode::ReplaceConfirmAll,
+                        ConfirmOutcome::BackToConfirm => mode = InputMode::ReplaceConfirm,
+                        ConfirmOutcome::Exit => {
+                            msg = crate::app::replace::finish(&mut state);
+                            mode = crate::app::replace::rest_mode(&state);
                         }
                     }
                 }
@@ -3406,6 +3451,10 @@ fn run_with_initial_mode(
                         Outcome::EnterRename { path, input, pos } => {
                             // M21-E4：I/cc/A → 内联重命名模式。
                             mode = InputMode::Rename { path, input, pos };
+                        }
+                        Outcome::EnterReplace => {
+                            // REPLACE-3：keymap `replace` → :replace 流程。
+                            mode = crate::app::replace::mode_for(&state);
                         }
                     }
                 }

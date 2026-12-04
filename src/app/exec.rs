@@ -2856,7 +2856,9 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
     let mut parts = expanded.split_whitespace();
     let cmd_head = parts.next();
     // FEAT-2：`..` 行仅导航——写操作与详情命令拒绝（cd/q/help/tree 例外）。
-    if state.active_tab().on_parent_row {
+    // REPLACE-2：搜索结果视图内按 `:` 执行命令时，底层目录列表的光标行 /
+    // 树视图状态与当前列表无关，不参与这两条守卫。
+    if state.active_tab().on_parent_row && state.live_find.is_none() {
         match cmd_head {
             // M24-8：compare 只读且不依赖光标位置，`..` 行放行。
             Some(
@@ -2901,7 +2903,7 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
         }
     }
     // M13-7：树视图只读——除 :tree（退出）/ :q / :help 外的命令拒绝。
-    if state.active_tab().in_tree() {
+    if state.active_tab().in_tree() && state.live_find.is_none() {
         match cmd_head {
             Some("tree") | Some("q" | "quit") | Some("help") | Some("colorscheme")
             | Some("tutor") => {}

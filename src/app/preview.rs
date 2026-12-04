@@ -47,6 +47,13 @@ pub(crate) fn render_view_content(
     state: &AppState,
     area: ratatui::layout::Rect,
 ) {
+    // REPLACE-3：:replace 确认流程期间，对侧查看区显示会话内存中的当前文件
+    // （定位到匹配行并高亮当前匹配处；COMMAND-CONTRACT §10.5）——不读盘，
+    // 已替换处即时可见。
+    if crate::app::replace::viewer_in_pane(state) {
+        crate::app::replace::render_viewer(frame, state, area);
+        return;
+    }
     let tab = state.active_tab();
     // THUMB-GRID：网格模式直接渲染缩略图网格（解码/编码与单图预览
     // 同源，走 ImageEngine 同一路径）。
@@ -646,7 +653,12 @@ fn render_fallback_lines(frame: &mut Frame, path: &std::path::Path, area: ratatu
 }
 
 /// M83/M113：查询命中字节区间叠加黄底和黑字，确保高亮文字对比清晰。
-fn overlay_query_spans(spans: Vec<Span<'static>>, start: usize, end: usize) -> Vec<Span<'static>> {
+/// REPLACE-3：`:replace` 确认流程的查看区复用同一叠加（当前匹配处）。
+pub(crate) fn overlay_query_spans(
+    spans: Vec<Span<'static>>,
+    start: usize,
+    end: usize,
+) -> Vec<Span<'static>> {
     let mut out = Vec::with_capacity(spans.len() + 2);
     let mut pos = 0usize;
     for span in spans {

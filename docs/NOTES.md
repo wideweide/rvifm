@@ -2506,6 +2506,18 @@ rvifm record  → 静默记录访问
 - **自行决策（按既有规则推导）**：匹配语义与 `:grep` 同口径（`regex::Regex::new` 大小写敏感、逐行匹配，`^`/`$` 为行首行尾）；跳过规则补充不存在的文件、远端条目、归档内成员（AGENTS §5.1）、单文件 > 16 MiB，目标总量 > 128 MiB 拒绝执行；写入失败计入失败数并继续，不接入 M12 提权；`:compare`/`:rename` 预览视图不支持；`a` 二次确认 `y`/Enter 执行、其余键退回逐一确认；撤销时若 grep 列表仍开着，一并恢复被移除的条目。
 - **会话级撤销的取舍**：一次会话的全部替换是一个用户意图，逐处入栈会让 `u` 只回退最后一处，与「可逆」预期不符；代价是原始内容须在内存保存到会话结束，故不承诺退出 rvifm 后仍可撤销，也不做落盘备份。实现层取舍随 REPLACE-4 补记。
 
+### 2026-12-05 — REPLACE-3 落地：交互输入、逐一确认与对侧查看区
+
+- **流程状态放 `AppState.replace`，`InputMode` 只加三个标记变体**（`ReplaceInput` / `ReplaceConfirm` / `ReplaceConfirmAll`）。WHY：查看区与状态栏的渲染函数（`render_live_find`、`render_frecency_panes_with_msg`）拿不到 `InputMode`；把阶段数据塞进模式枚举要改一长串调用点。标记变体 + 状态字段让按键与渲染各取所需，结束只需 `rest_mode` 回流。
+- **查看区是「与查看区同源的专用渲染」，不是调用 `render_view_path`**。WHY：磁盘源查看器的行缓存键是（路径, mtime 秒, 大小）——同长替换在同一秒内完成时缓存不失效，会显示替换前的旧内容；而且它需要 `ViewerState`（滚动 / 搜索态）才能定位。专用渲染直接读会话内存的行切片，复用 `overlay_query_spans`、`Highlighter`、gutter 格式与标题 / 边框样式，视觉与查看区一致。用户裁决的「对侧查看区定位并高亮」行为不变，只是实现路径不同（COMMAND-CONTRACT §10.5 / VIEW-CONTRACT §8 / SPEC 裁决措辞已同步）。
+- **只高亮当前匹配处**，不是行内全部 pattern 命中。WHY：同一行多处逐个确认时全部高亮分不清当前是哪一处；黄底黑字只落在即将被替换的那一段。
+- **不改动用户的浏览开关**：搜索视图内靠渲染期判定强制双栏，`lf.preview_open` 不变；目录列表 / 静态结果才临时置 `tab.view_mode` 并在结束时恢复。WHY：少一份需要恢复的状态。代价是 `Single` 布局下确认期间列表不可见，契约已写明。
+- **逐一确认不绑 `Enter`**，只有 `a` 的二次确认把 `Enter` 当 `y`。WHY：连续按 Enter 误触会把整批替换写盘。
+- **写盘前释放 mmap 视口**：`y` 前按当前文件路径丢弃 `viewport_text`，`a` 全部替换前无条件清空。WHY：Windows 不允许写被映射的文件。
+- **keymap 入口补守卫**：`start_replace` 加与 `exec_command_impl` 同口径的树视图 / `..` 行 / 远端守卫；同时在搜索结果视图内让 `..` 行与树视图两条底层列表守卫不参与——否则底层光标恰在 `..` 行时，结果列表里的 `:replace` 会被误拒（SEARCH-CONTRACT §7 已记）。
+- **测试口径**：TestBackend 把宽字符渲染成「字 + 空」两格，状态栏 / 标题断言先去空白再比对，与既有渲染测试一致。
+- **门禁**：rustup stable 1.100.1；`cargo fmt` / `clippy --all-targets -D warnings` / `build` / 896 单测 + 14 集成（隔离 HOME）/ `--version` / harness 十六条全绿，未发版。
+
 ### 2026-12-05 — REPLACE-2 落地：解析、目标收集与搜索视图 `:` 放行
 
 - **分层**：`src/replace.rs` 只放不依赖 UI 的纯逻辑（解析 / 文件预检读入 / 匹配计划 / 应用写盘），`src/app/replace.rs` 放需要读 `AppState` 的目标收集与入口。WHY：目标收集要按上下文（目录列表 / 搜索结果视图 / frecency 面板 / 静态结果）读不同结构，而匹配与应用对任何来源一视同仁——分开后前者可独立演进，后者可脱离 UI 单测。
