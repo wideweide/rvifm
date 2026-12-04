@@ -699,7 +699,8 @@ pub(crate) fn live_find_key(
         match key.code {
             KeyCode::Tab => return LiveFindOutcome::Stay((None, Some(false))),
             KeyCode::Esc | KeyCode::Char('w') => {
-                // Esc/w 关闭查看区回 S2（保留 normal=true）。
+                // FIX-19：Esc/w 关闭浏览 pane 回 S2（保留 normal=true）。
+                lf.preview_open = false;
                 return LiveFindOutcome::Stay((None, Some(false)));
             }
             KeyCode::Char('c') if ctrl => {
@@ -815,11 +816,26 @@ pub(crate) fn live_find_key(
                 return LiveFindOutcome::Stay((Some(false), Some(false)));
             }
             KeyCode::Tab => {
+                // FIX-19：浏览须先经 w 开启（与目录列表/frecency 同模型）——
+                // 未开启时 Tab 只提示，不切焦点。
+                if !lf.preview_open {
+                    *msg = Some("预览未开启（按 w 打开）".to_owned());
+                    return LiveFindOutcome::Stay((None, None));
+                }
                 // Tab 切查看区（查看区焦点 S2'）；若查看区状态未对齐当前条目先同步。
                 if !lf.preview_matches_selection() {
                     lf.sync_preview_to_selection();
                 }
                 return LiveFindOutcome::Stay((None, Some(true)));
+            }
+            KeyCode::Char('w') => {
+                // FIX-19：w 开启/关闭浏览 pane（对齐 VIEW-CONTRACT S0→S1；
+                // :find 默认关、:grep 默认开，此处为切换）。
+                lf.preview_open = !lf.preview_open;
+                if lf.preview_open {
+                    lf.sync_preview_to_selection();
+                }
+                return LiveFindOutcome::Stay((None, None));
             }
             KeyCode::Char('t') => {
                 // SEARCH-4：t 标记当前 filtered 条目。

@@ -5,6 +5,11 @@
 
 ## [Unreleased]
 
+### FIX-18/19（2026-12-04，未发版）
+
+- frecency：可视选择提示文案改为「d 批量删除」（与 M86-2 语义一致）；`g_pending` 泄漏修复——`g` 后按不动光标的键（v/w/d/y 等）不再残留 pending，消除「无 gg 返首」；`u` 批量恢复改走 `restore_entries`（单次事务），300 条恢复从约 22s 降到约 0.2s。
+- 搜索视图浏览一致性（SEARCH-CONTRACT §4.1/§4.2）：`:find`/`O` 结果列表默认不显示对侧预览（`w` 开启、`Tab` 只切焦点，与目录列表/frecency 同模型）；`:grep` 默认显示预览（命中行上下文即结果主体）；预览 pane 边框随 `[ui] pane_borders`（默认无边框 + TopLine 式标题行），不再无条件带外边框。
+
 ### FIX-13/14（2026-12-04，未发版）
 
 - JSON 家族（`.json` / `.jsonc` / `.json5`）按 `text/plain` 归类，默认 `text/*` 规则以 `edit_text`（vim）打开；自定义 `mime = "application/json"` 规则需改为 name glob。

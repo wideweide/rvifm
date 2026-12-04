@@ -131,14 +131,14 @@ SEARCH 状态机（`docs/SEARCH-CONTRACT.md`）：
 | 状态 | 进入方式 | 退出方式 | 特征 |
 |---|---|---|---|
 | **S1 输入态** | `O` 键 | Enter 提交 / Esc 直接回 S0 | 顶部输入框 + 光标；`↑↓`/`Ctrl+J/K` 导航 |
-| **S2 Normal** | S1 Enter 提交 / `:grep pattern` | Esc/Ctrl-C 回 S0 | 双 pane（左列表 + 右预览）；输入框隐藏 |
-| **S2' 查看区焦点** | S2 Tab | Tab 回 S2 | 查看区可滚动/搜索 |
+| **S2 Normal** | S1 Enter 提交 / `:grep pattern` / `:find pattern` | Esc/Ctrl-C 回 S0 | 输入框隐藏；`:grep` 双 pane（左列表 + 右预览），`:find` 单栏列表（`w` 开启预览后分屏） |
+| **S2' 查看区焦点** | S2 `w` 开启预览后按 `Tab`（`:grep` 预览默认已开，直接 `Tab`） | Tab 回 S2 | 查看区可滚动/搜索 |
 | **S3 Visual** | S2 按 `v` | v/Esc 回 S2 | j/k 隐式扩展/收缩选区 |
 | **S3' 查看区焦点** | S3 Tab | Tab 回 S3 | 查看区可滚动/搜索 |
 
 S2/S3 键位（SEARCH-3/4）：`j/k/gg/G` 导航、`v` 进 Visual、`t` 标记/取消标记条目、
 `J/K` 连续选中、`yy` 复制（Visual 范围 → t 标记集 → 当前条目；OSC52 优先）、
-`/` 回 S1 保留 query、`Tab` 切查看区（查看区复用预览键位：`j/k/gg/G`、`/` 搜索、`n/N`、`yy`、`z M`、`zz`）、`l/Enter` 定位（文件→父目录、目录→cd）、
+`/` 回 S1 保留 query、`w` 开启/关闭对侧预览（`:find` 默认未开启）、`Tab` 切查看区（**预览须已开启**；查看区复用预览键位：`j/k/gg/G`、`/` 搜索、`n/N`、`yy`、`z M`、`zz`）、`l/Enter` 定位（文件→父目录、目录→cd）、
 `Esc`/`Ctrl-C` 退出回 S0。结果列表只读（无 dd/d 删除）。
 
 `:grep pattern` 直接进 S2（跳过 S1 输入态），条目格式 `path:line: content`；

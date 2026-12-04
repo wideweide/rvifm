@@ -1582,3 +1582,217 @@ fn v52_v53_viewer_search_input_live_filter_and_jump() {
     assert!(input.is_empty());
     assert!(state.active_tab().viewer.as_ref().unwrap().query.is_none());
 }
+
+#[test]
+fn fix19_find_s2_preview_closed_by_default() {
+    // FIX-19：:find/O 的 S2 浏览默认未开启——Tab 只提示不切焦点；w 开启后方可 Tab。
+    let tmp = TempDir::new().unwrap();
+    for name in ["alpha.txt", "beta.txt"] {
+        fs::write(tmp.path().join(name), "").unwrap();
+    }
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let mut lf = crate::state::LiveFindState::new_find(tmp.path().to_path_buf(), false);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while lf.scanning && std::time::Instant::now() < deadline {
+        lf.drain(64);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    state.live_find = Some(lf);
+    assert!(
+        !state.live_find.as_ref().unwrap().preview_open,
+        ":find S2 浏览默认未开启"
+    );
+    let mut msg = None;
+    let ck = |c: char| KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE);
+    // Tab：浏览未开启 → 提示，不切焦点。
+    let out = live_find_key(
+        &mut state,
+        &mut msg,
+        KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE),
+        true,
+        false,
+        12,
+    );
+    assert!(
+        msg.as_deref().is_some_and(|m| m.contains("预览未开启")),
+        "Tab 未开启浏览应提示: {msg:?}"
+    );
+    assert!(
+        matches!(out, crate::app::keys::LiveFindOutcome::Stay((None, None))),
+        "Tab 不得切焦点: {out:?}"
+    );
+    // w 开启浏览。
+    let _ = live_find_key(&mut state, &mut msg, ck('w'), true, false, 12);
+    assert!(
+        state.live_find.as_ref().unwrap().preview_open,
+        "w 应开启浏览"
+    );
+    // Tab 现在可切焦点进 S2'。
+    let out = live_find_key(
+        &mut state,
+        &mut msg,
+        KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE),
+        true,
+        false,
+        12,
+    );
+    assert!(
+        matches!(
+            out,
+            crate::app::keys::LiveFindOutcome::Stay((None, Some(true)))
+        ),
+        "浏览开启后 Tab 应切查看区焦点: {out:?}"
+    );
+}
+
+#[test]
+fn fix19_grep_s2_preview_open_by_default() {
+    // FIX-19：:grep 的 S2 浏览默认已开启（命中行上下文即结果主体）。
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("a.txt"), "needle line\n").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.live_find = Some(
+        crate::state::LiveFindState::new_grep(tmp.path().to_path_buf(), "needle".to_owned(), false)
+            .unwrap(),
+    );
+    assert!(
+        state.live_find.as_ref().unwrap().preview_open,
+        ":grep S2 浏览默认已开启"
+    );
+    // w 为关闭/切换。
+    let mut msg = None;
+    let ck = |c: char| KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE);
+    let _ = live_find_key(&mut state, &mut msg, ck('w'), true, false, 12);
+    assert!(
+        !state.live_find.as_ref().unwrap().preview_open,
+        "grep 下 w 应关闭浏览"
+    );
+    let _ = live_find_key(&mut state, &mut msg, ck('w'), true, false, 12);
+    assert!(
+        state.live_find.as_ref().unwrap().preview_open,
+        "再按 w 应重新开启"
+    );
+}
+
+#[test]
+fn fix19_grep_s2_viewer_close_clears_preview_open() {
+    // FIX-19：S2' 内 Esc/w 关闭浏览回 S2（preview_open 复位，Tab 不再直接切焦点）。
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("a.txt"), "needle line\n").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.live_find = Some(
+        crate::state::LiveFindState::new_grep(tmp.path().to_path_buf(), "needle".to_owned(), false)
+            .unwrap(),
+    );
+    let mut msg = None;
+    // Tab 进 S2'（浏览默认开启）。
+    let out = live_find_key(
+        &mut state,
+        &mut msg,
+        KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE),
+        true,
+        false,
+        12,
+    );
+    assert!(matches!(
+        out,
+        crate::app::keys::LiveFindOutcome::Stay((None, Some(true)))
+    ));
+    // Esc 关闭浏览回 S2。
+    let out = live_find_key(
+        &mut state,
+        &mut msg,
+        KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE),
+        true,
+        true,
+        12,
+    );
+    assert!(matches!(
+        out,
+        crate::app::keys::LiveFindOutcome::Stay((None, Some(false)))
+    ));
+    assert!(
+        !state.live_find.as_ref().unwrap().preview_open,
+        "S2' Esc 应关闭浏览"
+    );
+    // 再 Tab 须先 w 开启。
+    let _ = live_find_key(
+        &mut state,
+        &mut msg,
+        KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE),
+        true,
+        false,
+        12,
+    );
+    assert!(
+        msg.as_deref().is_some_and(|m| m.contains("预览未开启")),
+        "关闭后 Tab 应提示: {msg:?}"
+    );
+}
+
+#[test]
+fn fix19_find_s2_render_matches_contract() {
+    // FIX-19 渲染：:find S2 浏览未开启时无对侧 pane（列表占满焦点栏）；
+    // w 开启后出现「查看:」标题行；边框随 [ui] pane_borders。
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("alpha.txt"), "alpha content\n").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.config.ui.pane_borders = false;
+    let mut lf = crate::state::LiveFindState::new_find(tmp.path().to_path_buf(), false);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while lf.scanning && std::time::Instant::now() < deadline {
+        lf.drain(64);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    state.live_find = Some(lf);
+    let mode = InputMode::LiveFind {
+        normal: true,
+        focus_viewer: false,
+    };
+    let text_of = |terminal: &ratatui::Terminal<ratatui::backend::TestBackend>| {
+        let buf = terminal.backend().buffer().clone();
+        let mut out = String::new();
+        for y in 0..24u16 {
+            for x in 0..80u16 {
+                out.push_str(buf[(x, y)].symbol());
+            }
+        }
+        // CJK 宽字符在缓冲区占 2 格（次格为占位符），去掉全部空白后断言。
+        out.chars()
+            .filter(|c: &char| !c.is_whitespace())
+            .collect::<String>()
+    };
+    // S2 浏览未开启：整帧无「查看:」标题（列表占满焦点栏）。
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 24)).unwrap();
+    terminal.draw(|f| render(f, &state, &mode, None)).unwrap();
+    assert!(
+        !text_of(&terminal).contains("查看:"),
+        "S2 浏览未开启时不得渲染对侧 pane"
+    );
+    // w 开启 → 「查看: alpha.txt」出现。
+    let mut msg = None;
+    let _ = live_find_key(
+        &mut state,
+        &mut msg,
+        KeyEvent::new(KeyCode::Char('w'), KeyModifiers::NONE),
+        true,
+        false,
+        12,
+    );
+    let mut terminal2 = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 24)).unwrap();
+    terminal2.draw(|f| render(f, &state, &mode, None)).unwrap();
+    let opened = text_of(&terminal2);
+    assert!(
+        opened.contains("查看:") && opened.contains("alpha.txt"),
+        "w 开启后应渲染对侧 pane 标题: {opened}"
+    );
+    // pane_borders=true → 预览 pane 带边框字符。
+    state.config.ui.pane_borders = true;
+    let mut terminal3 = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 24)).unwrap();
+    terminal3.draw(|f| render(f, &state, &mode, None)).unwrap();
+    let bordered = text_of(&terminal3);
+    assert!(
+        bordered.contains('┃') || bordered.contains('│') || bordered.contains('║'),
+        "pane_borders=true 时预览 pane 应带边框: {bordered}"
+    );
+}

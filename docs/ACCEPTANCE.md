@@ -1964,3 +1964,9 @@
 - [x] F18-1 `v` 多选后状态栏消息为「d 批量删除」（不再写 dd）；`fix18_v_message_says_single_d` 通过（撤掉文案修复即失败，已验证）
 - [x] F18-2 `g`→`v`→`g` 不跳首条（pending 已清；不动光标的键是真实泄漏场景）；`gg` 仍跳首条、`G` 仍跳末条；`fix18_g_pending_cleared_by_unrelated_key` + `fix18_gg_still_jumps_to_first` 通过（撤掉守卫即失败，已验证）
 - [x] F18-3 `u` 批量恢复走 `restore_entries`（单次 store 打开 + 单次事务）；debug 实测：逐条对照 50 条 3.66s（≈73ms/条，外推 300 条约 22s）→ 批量 300 条 209ms（约 100 倍）；`fix18_restore_entries_batch_roundtrip` + `fix18_u_restores_many_entries` 通过
+
+## 156. FIX-19 — 搜索视图浏览一致性（见 SEARCH-CONTRACT §4.1/§4.2）
+
+- [x] F19-1 `:find`/`O` S2 浏览默认未开启（列表占满焦点栏），`w` 开启、`Tab` 仅在浏览已开启时切焦点（S2'）；`:grep` S2 浏览默认开启（`w` 为关闭/切换）；`fix19_find_s2_preview_closed_by_default` + `fix19_grep_s2_preview_open_by_default` + `fix19_grep_s2_viewer_close_clears_preview_open` 通过
+- [x] F19-2 预览 pane 边框读 `[ui] pane_borders`（默认无边框 + TopLine 式标题行，焦点/非焦点配色与目录列表同源），`render_live_find` 无条件 `Borders::ALL` 移除；`fix19_find_s2_render_matches_contract` 通过（S2 无对侧渲染 / w 开启后出现「查看:」标题 / pane_borders=true 带边框）
+- [x] F19-3 文档同步：SEARCH-CONTRACT 落地注记替换已知不一致注记、GUIDE 状态表与键位说明、help.txt M55 段、CHANGELOG 未发布段；860 单测 + 14 集成与 harness 十六条全绿

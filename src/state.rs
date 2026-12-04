@@ -631,6 +631,8 @@ pub struct LiveFindState {
     pub preview_lines: Vec<String>,
     /// SEARCH-VIEWER-KEYS：S3' 查看区搜索输入态（Some = 正在输入 query）。
     pub viewer_search: Option<String>,
+    /// FIX-19：S2 浏览 pane 是否已开启（`w` 开启；`:find` 默认关、`:grep` 默认开）。
+    pub preview_open: bool,
 }
 
 impl LiveFindState {
@@ -656,6 +658,7 @@ impl LiveFindState {
             preview: crate::tab::ViewerState::default(),
             preview_lines: Vec::new(),
             viewer_search: None,
+            preview_open: false,
         }
     }
 
@@ -684,6 +687,8 @@ impl LiveFindState {
             preview: crate::tab::ViewerState::default(),
             preview_lines: Vec::new(),
             viewer_search: None,
+            // FIX-19：:grep 浏览默认已开启（命中行上下文即结果主体）。
+            preview_open: true,
         })
     }
 

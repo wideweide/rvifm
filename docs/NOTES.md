@@ -2489,5 +2489,6 @@ rvifm record  → 静默记录访问
 - **用户需求三条**：① `o/O/:find` 按名字找文件，默认**不显示**浏览；② `:grep` 按内容匹配找文件，默认**显示**浏览；③ `o/O/:find/:grep` 的浏览组件与目录列表样式一致。已发现不一致：`O`/`:grep` 预览 pane 仍无条件带外边框（`render_live_find` 的 `Block::borders(Borders::ALL)` 不读 `[ui] pane_borders`，而目录列表默认无边框——M27-2 起 `[ui] pane_borders` 默认 false）。
 - **契约补登**：SEARCH-CONTRACT 新增 §4.1（默认显隐按搜索方式区分：find 不显示/grep 显示）与 §4.2（浏览 pane 与目录列表同源样式：边框读配置、TopLine 标题行、渲染复用 `render_view_path`）；§3.3 S2 键表「对侧预览跟随」行改为按模式区分；SPEC SEARCH MUST 的 S2 行同步引用 §4.1。
 - **流程**：用户明确「检查并完善契约，等我确认再落地执行」——本轮只改契约 + 登记 FIX-19（unchecked），不动代码；确认后再实现（`:find` S2 列表占满焦点栏、`render_live_find` 边框配置化）+ 文档同步。
+- **落地（同日用户确认后执行）**：`LiveFindState.preview_open` 状态位（find=false/grep=true）；S2 `w` 切换 + `Tab` 门控 + S2' `Esc`/`w` 复位；渲染 S2 未开启时列表占满焦点栏、预览边框配置化（TopLine 式标题行与目录列表同源）。测试踩坑：渲染断言需先 drain 扫描线程（否则 filtered 为空标题为「无选中」）、CJK 宽字符占两格须去空白后断言。
 - **取舍**：`:find` 默认不显示浏览与 frecency 面板一致（Tab 进入才对分），浏览体验在三个列表场景（目录/frecency/搜索）对齐；`:grep` 因命中行上下文是结果主体而默认显示。
 - **契约修正（同日用户指正）**：初版 ﾧ4.1 写「`:find` 按 Tab（S2 → S2'）」省略了前提——浏览 pane 由 `w` 开启、`Tab` 只切焦点（目录列表/frecency 的 VIEW-CONTRACT 模型：S0 `w`→S1 开启、S1 `Tab`→S2 进焦点）。已修正 ﾧ3.1/§3.3/§4.1：`w` 开启浏览、`Tab` 前提=浏览已开启、S2' 内 `Esc`/`w` 关闭。**实现偏差**同步登记：当前 `live_find_key` S2 的 Tab 直接进入 S2'（自动同步内容）、`w` 在 S2 空操作——FIX-19 落地时改为 `w` 开启（新状态位）+ `Tab` 仅切焦点。
