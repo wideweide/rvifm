@@ -1970,3 +1970,26 @@
 - [x] F19-1 `:find`/`O` S2 浏览默认未开启（列表占满焦点栏），`w` 开启、`Tab` 仅在浏览已开启时切焦点（S2'）；`:grep` S2 浏览默认开启（`w` 为关闭/切换）；`fix19_find_s2_preview_closed_by_default` + `fix19_grep_s2_preview_open_by_default` + `fix19_grep_s2_viewer_close_clears_preview_open` 通过
 - [x] F19-2 预览 pane 边框读 `[ui] pane_borders`（默认无边框 + TopLine 式标题行，焦点/非焦点配色与目录列表同源），`render_live_find` 无条件 `Borders::ALL` 移除；`fix19_find_s2_render_matches_contract` 通过（S2 无对侧渲染 / w 开启后出现「查看:」标题 / pane_borders=true 带边框）
 - [x] F19-3 文档同步：SEARCH-CONTRACT 落地注记替换已知不一致注记、GUIDE 状态表与键位说明、help.txt M55 段、CHANGELOG 未发布段；860 单测 + 14 集成与 harness 十六条全绿
+
+## 157. REPLACE — `:replace` 交互式替换（见 SPEC REPLACE 节 / COMMAND-CONTRACT §10）
+
+未勾项均为「待验」：对应任务完成时勾选并补门禁结论。
+
+- [x] R1-1 COMMAND-CONTRACT §10、SEARCH-CONTRACT（grep 章节引用、S2/S3 `:` 放行、只读例外）、STATUSLINE-CONTRACT §3 注记、VIEW-CONTRACT §8 指针与本文一致，无矛盾（2026-12-05 自检：交叉引用逐条核对，harness 十六条全绿）
+- [ ] R2-1 在 `=` 过滤列表执行 `:replace /foo/bar/`，对过滤出的文件执行替换（待验：`replace2_filtered_list_targets`）
+- [ ] R2-2 在 `v` 多选后执行 `:replace`，对选中文件执行；`t` 标记优先于 `v` 选区（待验：`replace2_visual_selection_targets`、`replace2_tags_take_precedence`）
+- [ ] R2-3 在普通目录列表执行 `:replace`，提示「请先用 = 过滤或 v/t 选择文件」且不修改任何文件（待验：`replace2_plain_listing_refused`）
+- [ ] R2-4 目标列表含目录时目录被跳过、不递归；二进制 / 非 UTF-8 / 符号链接 / 不存在的文件计入跳过数量；无目标文件时提示「无可替换文件」（待验：`replace2_skips_dirs_binary_symlink`、`replace2_no_targets_message`）
+- [ ] R2-5 `/pattern/replacement/` 形式：合法 → 进入确认流程；缺分隔符或正则非法 → 可读错误且不进入确认流程（待验：`replace2_parse_args`、`replace2_invalid_regex_reports_error`）
+- [ ] R2-6 搜索结果视图：焦点在结果列表（S2/S3）时 `:` 进入命令模式，取消/执行后回到结果列表；焦点在查看区（S2'/S3'）时 `:` 无效；命令改变目录则退出搜索视图（待验：`replace2_colon_passthrough_in_search_view`、`replace2_colon_inert_in_viewer_focus`、`replace2_colon_exit_on_location_change`）
+- [ ] R3-1 `:replace` 无参数，输入 `foo` 和 `bar`，进入确认流程（待验：`replace3_interactive_input_enters_confirm`）
+- [ ] R3-2 逐一 `y`/`n`/`y` 替换 2 处；`u` 一次撤销这 2 处（待验：`replace3_yn_y_replaces_two`、`replace4_u_restores_session`）
+- [ ] R3-3 按 `a` 出现二次确认「将替换 K 处，确认？」，`y` 后全部替换并退出；`n`/`Esc` 退回逐一确认（待验：`replace3_a_confirm_all`、`replace3_a_cancel_returns_to_confirm`）
+- [ ] R3-4 输入非法正则时输入行变红、`Enter` 不生效；空 pattern 同样不生效（待验：`replace3_invalid_regex_red_enter_blocked`）
+- [ ] R3-5 `:grep` 结果列表无参数形式：只提示「替换为: 」，复用 grep pattern，只替换结果中列出的行（待验：`replace3_grep_reuses_pattern_line_scoped`）
+- [ ] R3-6 确认流程状态栏显示「替换 N/M · file:line · y/n/a/q」，且不出现新的状态栏模式名（待验：`replace3_status_progress_hint`）
+- [ ] R3-7 确认期间对侧查看区定位到匹配行并按 pattern 高亮；`q`/`Esc` 退出后已完成部分入栈（待验：`replace3_viewer_positions_at_match`、`replace3_q_keeps_done_part`）
+- [ ] R4-1 `u` 一次撤销整个替换会话：全部被改文件恢复原始内容，未改文件不动（待验：`replace4_u_restores_session`）
+- [ ] R4-2 `:grep` 结果列表替换后刷新：不再匹配的条目移除、仍匹配的更新行内容；撤销后恢复被移除的条目（待验：`replace4_grep_list_refresh`、`replace4_undo_restores_removed_entries`）
+- [ ] R4-3 捕获组 `$1` / `${name}` 替换正确；CRLF 行尾与文件权限保持不变（待验：`replace4_capture_groups`、`replace4_preserves_crlf_and_permissions`）
+- [ ] R4-4 GUIDE / NOTES / 本文 / COMMAND-CONTRACT §10 一致；help.txt、tutor 条目（126→127）、README/GUIDE 覆盖率口径（61/66）、CHANGELOG 同步；harness 十六条全绿（待验：REPLACE-4 自检）

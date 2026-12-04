@@ -159,3 +159,4 @@
 - `ACCEPTANCE.md`：验收引用本文 §3。
 - `STATUSLINE-CONTRACT.md`：状态栏左段模式名（`VIEW` / `FRECENCY VIEW`）与布局；本文 §5 的 `N/M` 语义被其引用。
 - `AGENTS.md`：修改查看模式代码前先读本文；行为变更须同步矩阵。
+- `COMMAND-CONTRACT.md` §10：`:replace` 确认流程复用本文的查看区渲染（只读展示——定位到匹配行并高亮，不接收查看区按键，退出后恢复进入前的预览开关状态）。

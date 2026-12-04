@@ -1564,7 +1564,7 @@
 
 > 来源：用户新增 `:replace`（对当前列表中的文件条目执行正则替换）。编号冲突检查：`REPLACE` 前缀在 docs/ 与 src/ 无历史批次命中。冲突检查三处均已处理——① `:grep` 结果视图不响应 `:`（SEARCH-CONTRACT S2 无命令模式入口）→ 仅结果列表焦点放行；② SPEC M17「搜索替换（amber 路线）」OUT_OF_SCOPE 与「结果视图只读」→ `:replace` 登记为唯一例外；③ 新命令使覆盖率分母 65→66 且 M43-6 要求补 tutor 条目 → 文档联动纳入 REPLACE-4。
 
-- [ ] REPLACE-1 契约更新：COMMAND-CONTRACT §10（`:replace`）/ SEARCH-CONTRACT grep 章节与 `:` 放行·只读例外 / STATUSLINE-CONTRACT 不新增模式名注记 / ACCEPTANCE §157（见 SPEC REPLACE 1）
+- [x] REPLACE-1 契约更新：COMMAND-CONTRACT §10（`:replace`：三种形式 / 适用列表与优先级 / 跳过规则 / 交互输入 / y·n·a·q 确认流程 / 会话级撤销与刷新）、SEARCH-CONTRACT（S2/S3 `:` 放行、S2'/S3' 不响应、只读例外、grep 章节引用）、STATUSLINE-CONTRACT 不新增模式名注记、VIEW-CONTRACT §8 指针、ACCEPTANCE §157（2026-12-05；docs-only，harness 十六条全绿）
 - [ ] REPLACE-2 命令解析与目标列表收集：三种形式解析、目标列表优先级（t → v → 特殊列表 → 提示）、跳过规则与计数、搜索结果视图列表焦点放行 `:`（见 SPEC REPLACE 2）
 - [ ] REPLACE-3 交互输入与逐一确认：输入行两段提示与正则校验变红、grep 无参数复用 pattern、y/n/a/q 确认流程与对侧查看区定位高亮、会话级入栈（见 SPEC REPLACE 3）
 - [ ] REPLACE-4 撤销、刷新与文档：`ReplaceSession` 撤销、grep 列表刷新、GUIDE/NOTES/ACCEPTANCE 对齐、help/tutor/CHANGELOG/覆盖率口径（见 SPEC REPLACE 4）
