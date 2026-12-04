@@ -593,13 +593,18 @@ impl Pane {
                 if let Some(specs) = self.sort.clone() {
                     sort_entries_specs(&mut self.entries, &specs, &config);
                 }
-                if let Some(name) = self.pending_focus_name.take() {
+                if let Some(name) = self.pending_focus_name.clone() {
                     if let Some(idx) = post_paste_cursor(
                         std::slice::from_ref(&name),
                         self.entries.iter().map(|e| e.name.as_str()),
                     ) {
+                        self.pending_focus_name = None;
                         self.cursor = idx;
+                        // LIST-CURSOR-4：定位到 entries 内后必须清 on_parent_row——
+                        // entries 不含 `../`，渲染时会看 on_parent_row 决定高亮目标。
+                        self.on_parent_row = false;
                     } else {
+                        // 目标尚未出现（旧列表/时序）：保留 pending 等后台加载再定位。
                         self.cursor = self.cursor.min(self.entries.len().saturating_sub(1));
                     }
                 } else if self.cursor >= self.entries.len() {
@@ -1469,6 +1474,16 @@ impl Tab {
         std::mem::swap(&mut self.sort, &mut self.right.sort);
     }
 
+    /// 焦点 pane 应用排序（左右 pane 各自独立持有排序状态，与目录解耦；
+    /// 切换目录不影响已保存排序）。焦点在右栏时投影右栏，左栏时直接应用。
+    pub fn apply_sort_focused(&mut self, specs: Vec<SortSpec>, config: Config) {
+        if self.focus == Focus::Right {
+            self.apply_sort_multi_focused(specs, config);
+        } else {
+            self.apply_sort_multi(specs, config);
+        }
+    }
+
     /// 重读当前物理目录条目并钳制光标（删除/撤销后刷新，M2-2）。
     /// M18-1：刷新后重应用 tab 排序，光标尽量保持在同一文件。
     /// 归档位置为 no-op（M7 接入）。
@@ -1485,13 +1500,18 @@ impl Tab {
         if self.sort.is_some() {
             self.sort_entries(&config);
         }
-        if let Some(name) = self.pending_focus_name.take() {
+        if let Some(name) = self.pending_focus_name.clone() {
             if let Some(idx) = post_paste_cursor(
                 std::slice::from_ref(&name),
                 self.entries.iter().map(|e| e.name.as_str()),
             ) {
+                self.pending_focus_name = None;
                 self.cursor = idx;
+                // LIST-CURSOR-4：同 Pane::refresh——定位到 entries 内后清 on_parent_row。
+                self.on_parent_row = false;
             } else {
+                // 目标尚未出现在当前列表（旧列表/时序）：保留 pending，
+                // 等后台加载结果（drain）再定位，避免 fs-watch 同步刷新提前消费。
                 self.cursor = self.cursor.min(self.entries.len().saturating_sub(1));
             }
         } else if let Some(name) = keep_name

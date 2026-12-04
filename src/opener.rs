@@ -525,6 +525,21 @@ mod tests {
     }
 
     #[test]
+    fn m94_json_is_text_and_opens_with_default_editor() {
+        // 回归：.json 必须识别为文本，且无规则时以系统默认（vim）打开。
+        let dir = tempfile::TempDir::new().unwrap();
+        let json = dir.path().join("data.json");
+        std::fs::write(&json, b"{\"a\":1,\"b\":[2,3]}").unwrap();
+        assert!(is_text_like(&json), ".json 应识别为文本");
+        assert_eq!(mime_of(&json), "application/json");
+        // 无 opener 规则 → SystemDefault（默认编辑器 vim）。
+        let layers = crate::opener::OpenLayers::default();
+        let defs = std::collections::BTreeMap::new();
+        let actions = resolve_open_actions(&layers, &defs, &json);
+        assert_eq!(actions, vec![OpenAction::SystemDefault]);
+    }
+
+    #[test]
     fn mime_match_patterns() {
         // AUDIT-7：`*` 全匹配 / `image/*` 前缀 / 精确值，大小写不敏感。
         assert!(mime_match("*", "anything/x"));

@@ -1052,12 +1052,14 @@ pub(crate) fn frecency_delete_indices(
         v.dedup();
         v
     };
-    for entry in targets {
-        let topic = entry.topic.clone();
-        let path = entry.path.clone();
-        let _ = crate::frecency::remove_entry(&topic, &path);
-        pane.last_deleted_many.push((topic, path));
-        pane.entries.retain(|e| e.path != entry.path);
+    let batch: Vec<(String, String)> = targets
+        .iter()
+        .map(|e| (e.topic.clone(), e.path.clone()))
+        .collect();
+    let _ = crate::frecency::remove_entries(&batch);
+    for entry in &batch {
+        pane.last_deleted_many.push(entry.clone());
+        pane.entries.retain(|e| e.path != entry.1);
     }
     let remain: Vec<_> = filter_jump(&pane.entries, &pane.query);
     let target = crate::tab::post_delete_cursor(&del_idx, visible.len());
@@ -1125,8 +1127,12 @@ pub(crate) fn frec_pane_key(
                         .collect();
                     deleted_indices.sort_unstable();
                     deleted_indices.dedup();
-                    for (topic, path) in &targets {
-                        let _ = crate::frecency::remove_entry(topic, path);
+                    let batch: Vec<(String, String)> = targets
+                        .iter()
+                        .map(|(t, p)| (t.clone(), p.clone()))
+                        .collect();
+                    let _ = crate::frecency::remove_entries(&batch);
+                    for (topic, path) in &batch {
                         pane.last_deleted_many.push((topic.clone(), path.clone()));
                         pane.entries.retain(|e| e.path != *path);
                     }
@@ -3099,6 +3105,13 @@ fn dispatch_right_pane(
         std::mem::swap(&mut tab.filter, &mut tab.right.filter);
         std::mem::swap(&mut tab.visual, &mut tab.right.visual);
         std::mem::swap(&mut tab.tags, &mut tab.right.tags);
+        // LIST-CURSOR-3：pending_focus_name 也必须随数据一起 swap——Normal 模式下
+        // paste_yanked 根据 focus 判断把 pending 写到哪个槽位，dispatch_right_pane
+        // 临时把 focus 设为 Left 欺骗共用逻辑，pending 必须跟着数据一起移动。
+        std::mem::swap(
+            &mut tab.pending_focus_name,
+            &mut tab.right.pending_focus_name,
+        );
         tab.focus = crate::tab::Focus::Left;
     }
     let outcome = handle_key(state, input, msg, key, viewport_h);
@@ -3112,6 +3125,10 @@ fn dispatch_right_pane(
         std::mem::swap(&mut tab.filter, &mut tab.right.filter);
         std::mem::swap(&mut tab.visual, &mut tab.right.visual);
         std::mem::swap(&mut tab.tags, &mut tab.right.tags);
+        std::mem::swap(
+            &mut tab.pending_focus_name,
+            &mut tab.right.pending_focus_name,
+        );
         tab.focus = crate::tab::Focus::Right;
     }
     outcome
@@ -3526,6 +3543,8 @@ pub(crate) fn handle_mouse(
                 }
             } else {
                 let Some(idx) = hit_entry_index(state, mouse, area) else {
+                    // 空白区（列表下方无条目）：仅聚焦该 pane，不打开高亮条目。
+                    state.active_tab_mut().focus = crate::tab::Focus::Left;
                     return;
                 };
                 let was_focused_row = {
@@ -3572,6 +3591,8 @@ pub(crate) fn handle_mouse(
                 return;
             }
             let Some(idx) = hit_right_index(state, mouse, area) else {
+                // 空白区（列表下方无条目）：仅聚焦该 pane，不打开高亮条目。
+                state.active_tab_mut().focus = crate::tab::Focus::Right;
                 return;
             };
             let was_focused_row = {

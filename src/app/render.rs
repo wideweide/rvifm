@@ -786,8 +786,12 @@ pub(crate) fn hit_entry_index(
     }
     let offset = tab.scroll;
     let idx = (mouse.row - inner.y - has_parent as u16) as usize;
-    idx.checked_add(offset)?;
-    Some(idx.min(tab.entries.len().saturating_sub(1)))
+    let idx = idx.checked_add(offset)?;
+    // 空白区（列表下方无条目）返回 None——仅聚焦该 pane，不打开高亮条目。
+    if idx >= tab.entries.len() {
+        return None;
+    }
+    Some(idx)
 }
 
 /// M41-3：右 pane 命中索引——与左 pane 一样计入可见的 `..` 行，条目从其后
@@ -826,8 +830,12 @@ pub(crate) fn hit_right_index(
     }
     let offset = tab.right.scroll;
     let idx = (mouse.row - inner.y - parent as u16) as usize;
-    idx.checked_add(offset)?;
-    Some(idx.min(tab.right.entries.len().saturating_sub(1)))
+    let idx = idx.checked_add(offset)?;
+    // 空白区（列表下方无条目）返回 None——仅聚焦该 pane，不打开高亮条目。
+    if idx >= tab.right.entries.len() {
+        return None;
+    }
+    Some(idx)
 }
 
 /// M45-9c：归档创建对话框矩形——比通用右键菜单更宽（64 列上限），纯函数
@@ -2201,7 +2209,7 @@ pub(crate) fn render_frecency_panes_with_msg(
         )]
     } else if pane.normal {
         vec![Span::from(format!(
-            "j/k/gg/G=移动 l/Enter=跳转 d=批量删 dd=删当前 u=恢复 r=清书签(y确认) yf/yn/yc=复制 Tab=预览焦点 w=view Esc=关闭（{} 项）",
+            "j/k/gg/G=移动 l/Enter=跳转 dd=删当前(多选后d=批量删) u=恢复 r=清书签(y确认) yf/yn/yc=复制 Tab=预览焦点 w=view Esc=关闭（{} 项）",
             visible.len()
         ))]
     } else {

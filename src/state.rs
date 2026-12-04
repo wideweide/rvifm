@@ -1389,26 +1389,35 @@ impl AppState {
             {
                 tab.pending_sort = None;
             }
-            let (loc, entries_ref, cursor_ref, filter_ref, sort_ref, pending_focus) =
-                if result.right {
-                    (
-                        &tab.right.location,
-                        &mut tab.right.entries,
-                        &mut tab.right.cursor,
-                        &tab.right.filter,
-                        &tab.right.sort,
-                        &mut tab.right.pending_focus_name,
-                    )
-                } else {
-                    (
-                        &tab.location,
-                        &mut tab.entries,
-                        &mut tab.cursor,
-                        &tab.filter,
-                        &tab.sort,
-                        &mut tab.pending_focus_name,
-                    )
-                };
+            let (
+                loc,
+                entries_ref,
+                cursor_ref,
+                on_parent_row_ref,
+                filter_ref,
+                sort_ref,
+                pending_focus,
+            ) = if result.right {
+                (
+                    &tab.right.location,
+                    &mut tab.right.entries,
+                    &mut tab.right.cursor,
+                    &mut tab.right.on_parent_row,
+                    &tab.right.filter,
+                    &tab.right.sort,
+                    &mut tab.right.pending_focus_name,
+                )
+            } else {
+                (
+                    &tab.location,
+                    &mut tab.entries,
+                    &mut tab.cursor,
+                    &mut tab.on_parent_row,
+                    &tab.filter,
+                    &tab.sort,
+                    &mut tab.pending_focus_name,
+                )
+            };
             if loc.base_dir() != result.path.as_path() {
                 continue;
             }
@@ -1433,14 +1442,16 @@ impl AppState {
                 && !loaded.is_empty())
             .then(|| loaded.iter().map(|i| i.name.clone()).collect::<Vec<_>>());
             *entries_ref = loaded;
-            if let Some(name) = pending_focus.take() {
-                let idx = crate::tab::post_paste_cursor(
-                    std::slice::from_ref(&name),
+            if let Some(name) = pending_focus.as_ref() {
+                let found = crate::tab::post_paste_cursor(
+                    std::slice::from_ref(name),
                     entries_ref.iter().map(|e| e.name.as_str()),
                 )
-                .or_else(|| entries_ref.iter().position(|i| i.name == name));
-                if let Some(idx) = idx {
+                .or_else(|| entries_ref.iter().position(|i| i.name == name.as_str()));
+                if let Some(idx) = found {
                     *cursor_ref = idx;
+                    *on_parent_row_ref = false; // LIST-CURSOR-4：entries 内定位后清 on_parent_row
+                    pending_focus.take();
                 } else {
                     *cursor_ref = (*cursor_ref).min(entries_ref.len().saturating_sub(1));
                 }

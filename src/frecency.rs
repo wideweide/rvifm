@@ -1162,6 +1162,42 @@ pub fn remove_entry(topic: &str, path: &str) -> std::io::Result<()> {
     degraded_write_at(&pending, &tomb, "数据库写入连续失败")
 }
 
+/// 批量删除 frecency 条目（单次打开 store、一次事务追加全部墓碑；避免
+/// 逐条 remove_entry 的 300+ 次 store 打开/写/退避）。任一条失败降级 pending。
+pub fn remove_entries(entries: &[(String, String)]) -> std::io::Result<()> {
+    if entries.is_empty() {
+        return Ok(());
+    }
+    let db_path = crate::config::frecency_db_path();
+    let pending = db_path
+        .parent()
+        .unwrap_or(Path::new("."))
+        .join("events.pending");
+    let store = match Store::open(&db_path) {
+        Ok(s) => s,
+        Err(e) => {
+            for (topic, path) in entries {
+                let _ = degraded_write_at(&pending, &tombstone_record(topic, path), &e);
+            }
+            return Ok(());
+        }
+    };
+    merge_pending(&store, &pending)?;
+    let tombs: Vec<EntryRecord> = entries
+        .iter()
+        .map(|(topic, path)| tombstone_record(topic, path))
+        .collect();
+    match store.append_events_batch(&tombs) {
+        Ok(_) => Ok(()),
+        Err(e) => {
+            for tomb in &tombs {
+                let _ = degraded_write_at(&pending, tomb, &e);
+            }
+            Ok(())
+        }
+    }
+}
+
 fn tombstone_record(topic: &str, path: &str) -> EntryRecord {
     EntryRecord {
         path: path.replace('\\', "/").to_string(),

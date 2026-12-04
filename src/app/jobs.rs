@@ -115,20 +115,34 @@ pub(crate) fn sync_watcher(state: &mut AppState) {
     state.watch_rx = Some(rx);
 }
 
-/// M21-F5：外部变更后刷新活动 tab 双 pane——光标跟随原条目名（仍在时），
-/// 否则钳制在列表内。AUDIT-8：刷新的权限/IO 失败不再静默——返回可读
-/// 提示（调用方进状态栏）；失败时列表未更新，光标保持原位。
+/// M21-F5：外部变更后刷新活动 tab 双 pane。AUDIT-8：刷新的权限/IO 失败
+/// 不再静默——返回可读提示（调用方进状态栏）；失败时列表未更新，光标
+/// 保持原位。
+///
+/// LIST-CURSOR-2 修复（2026-12-04）：tab.refresh() / right.refresh() 内部
+/// 已完整处理光标保持（普通 fs 变更 → 按旧条目名 keep_name 保持光标；
+/// 粘贴 → pending_focus_name 消费后 post_paste_cursor 定位到被粘贴条目）。
+/// 原来的 cur_name 回退逻辑在 refresh 末尾按 refresh 前记录的旧条目名反查
+/// 光标——与 refresh 内部的 keep_name 分支行为完全冗余（两者用同一个名字、
+/// 在同一个新列表里 position 查找），但会破坏粘贴场景下的正确定位：
+/// refresh 内部已经把光标移到被粘贴条目，末尾 cur_name 回退又把它覆盖
+/// 回旧条目。之前的 paste_focus_pending 守卫只查左栏 pending 且是刷新前
+/// 快照，存在双重漏洞（焦点在右栏时漏检；pending 被 tab.refresh 内部消费
+/// 后快照失效）。修复方案：删掉冗余的 cur_name 回退，改用「refresh 前后
+/// 光标是否变化」来守护——如果 refresh 改变了任意 pane 的光标，说明它有
+/// 合理的定位逻辑，直接返回不干扰。
 pub(crate) fn refresh_on_fs_change(state: &mut AppState) -> Option<String> {
     let active = state.active;
-    let cur_name = state.tabs[active]
-        .entries
-        .get(state.tabs[active].cursor)
-        .map(|i| i.name.clone());
     let cfg = state.config.clone();
-    // LIST-CURSOR-2：粘贴已写入 pending_focus_name、但后台 ListLoader 结果
-    // 尚未收割时，notify 刷新会先到这里。下面的 tab.refresh() 会消费 pending
-    // 并用 post_paste_cursor 定位到被粘贴条目，因此不能再按 cur_name 回退。
-    let paste_focus_pending = state.tabs[active].pending_focus_name.is_some();
+
+    // 记录 refresh 前双 pane 的光标位置（双 pane 都可能因 pending 消费而
+    // 被 refresh 内部改动——粘贴可能发生在右栏）。
+    let (left_cursor_before, right_cursor_before) = if let Some(tab) = state.tabs.get(active) {
+        (tab.cursor, tab.right.cursor)
+    } else {
+        return None;
+    };
+
     let mut err: Option<String> = None;
     if let Some(tab) = state.tabs.get_mut(active) {
         if let Err(e) = tab.refresh(cfg.clone()) {
@@ -137,18 +151,20 @@ pub(crate) fn refresh_on_fs_change(state: &mut AppState) -> Option<String> {
             err = Some(format!("自动刷新失败: {e}"));
         }
     }
-    if err.is_some() {
-        return err;
+    if let Some(e) = err {
+        return Some(e);
     }
-    if paste_focus_pending {
+
+    // 如果任意 pane 的光标被 refresh 改动，说明有合理的定位逻辑（pending
+    // 消费 / keep_name 保持 / 钳制），直接返回不覆盖。双 pane 都没变时
+    // 说明是无 pending 的普通 fs 变更且当前条目仍在列表中，refresh 内部
+    // 的 keep_name 也没改变光标——原来的 cur_name 回退在这里完全冗余，
+    // 直接返回即可。
+    if let Some(tab) = state.tabs.get(active)
+        && (tab.cursor != left_cursor_before || tab.right.cursor != right_cursor_before)
+    {
         return None;
     }
-    let tab = &state.tabs[active];
-    let new_cursor = cur_name
-        .as_deref()
-        .and_then(|n| tab.entries.iter().position(|i| i.name == n))
-        .unwrap_or_else(|| tab.cursor.min(tab.entries.len().saturating_sub(1)));
-    state.tabs[active].cursor = new_cursor;
     None
 }
 

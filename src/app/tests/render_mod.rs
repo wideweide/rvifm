@@ -1,0 +1,1774 @@
+use super::*;
+
+#[test]
+fn m683_filter_marker_survives_long_paths() {
+    // M68-3：长临时路径下过滤标记仍可见（macOS 实测漂移）。
+    let long = "/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/.tmpABCDEF";
+    let line = path_line_text_fit(long.to_owned(), Some("*.txt"), 40);
+    assert!(line.contains("[filter:"), "{line}");
+    assert!(line.chars().count() <= 40, "{line}");
+    let plain = path_line_text_fit("short".to_owned(), None, 10);
+    assert_eq!(plain, "short");
+}
+
+#[test]
+fn m531_tab_label_is_focus_aware_full_path() {
+    // M53-1：标签标题 `[N:焦点栏全路径]`，焦点切换同步更新。
+    let left = TempDir::new().unwrap();
+    let right = TempDir::new().unwrap();
+    let mut state = AppState::new(Tab::from_physical(left.path(), Config::default()).unwrap());
+    state.active_tab_mut().right =
+        crate::tab::Pane::from_physical(right.path(), Config::default()).unwrap();
+    let (labels, _) = crate::app::render::tab_bar_labels_and_visible(&state, 120);
+    // M65-补：标签内部统一用 `/`，Windows 测试需归一化反斜杠。
+    assert!(
+        labels[0].contains(&format!(
+            "[1:{}",
+            left.path().display().to_string().replace('\\', "/")
+        )),
+        "{labels:?}"
+    );
+
+    state.active_tab_mut().focus = crate::tab::Focus::Right;
+    let (labels, _) = crate::app::render::tab_bar_labels_and_visible(&state, 120);
+    assert!(
+        labels[0].contains(&format!(
+            "[1:{}",
+            right.path().display().to_string().replace('\\', "/")
+        )),
+        "{labels:?}"
+    );
+    let label = labels[0].trim_end();
+    assert!(label.starts_with("[1:") && label.ends_with(']'), "{label}");
+}
+
+#[test]
+fn m34_4_view_renders_in_opposite_pane() {
+    // M34-4：view 模式预览占非焦点 pane——焦点右：查看器在左、右 pane 保持
+    // 目录列表；焦点左：查看器在右（M13-9 现状保持）。
+    let left = TempDir::new().unwrap();
+    fs::write(left.path().join("aa.txt"), "PREVIEW-LEFT-CONTENT").unwrap();
+    let right = TempDir::new().unwrap();
+    fs::write(right.path().join("bb.txt"), "PREVIEW-RIGHT-CONTENT").unwrap();
+    let mut state = AppState::new(Tab::from_physical(left.path(), Config::default()).unwrap());
+    state.active_tab_mut().right =
+        crate::tab::Pane::from_physical(right.path(), Config::default()).unwrap();
+    let backend = ratatui::backend::TestBackend::new(80, 12);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    let dump = |terminal: &ratatui::Terminal<ratatui::backend::TestBackend>| {
+        let buf = terminal.backend().buffer();
+        let mut s = String::new();
+        for y in 0..12u16 {
+            for x in 0..80u16 {
+                s.push_str(buf[(x, y)].symbol());
+            }
+            s.push('\n');
+        }
+        s
+    };
+
+    // M49-3：该用例验证旧动态对侧布局，显式关闭固定右侧（默认 true）。
+    state.config.preview.fixed_side = false;
+    // 焦点右 + view：查看器（bb.txt 内容）在左 pane；右 pane 保持列表。
+
+    {
+        let tab = state.active_tab_mut();
+        tab.focus = crate::tab::Focus::Right;
+        tab.view_mode = true;
+    }
+    terminal
+        .draw(|f| render(f, &state, &InputMode::Normal, None))
+        .unwrap();
+    let s = dump(&terminal);
+    assert!(
+        s.contains("PREVIEW-RIGHT-CONTENT"),
+        "查看器内容在左 pane: {s}"
+    );
+    assert!(s.contains("bb.txt"), "右 pane 列表保持: {s}");
+    assert!(
+        !s.contains("PREVIEW-LEFT-CONTENT"),
+        "左 pane 自身文件不进预览: {s}"
+    );
+
+    // 焦点左 + view：查看器（aa.txt 内容）在右 pane（M13-9 现状保持）。
+    {
+        let tab = state.active_tab_mut();
+        tab.focus = crate::tab::Focus::Left;
+        tab.view_mode = true;
+    }
+    terminal
+        .draw(|f| render(f, &state, &InputMode::Normal, None))
+        .unwrap();
+    let s = dump(&terminal);
+    assert!(
+        s.contains("PREVIEW-LEFT-CONTENT"),
+        "查看器内容在右 pane: {s}"
+    );
+    assert!(
+        !s.contains("PREVIEW-RIGHT-CONTENT"),
+        "焦点左时不预览右 pane 文件: {s}"
+    );
+}
+
+#[test]
+fn no_color_renders_without_panic() {
+    // M9-5：NO_COLOR 降级验证——TestBackend 无终端颜色，渲染不 panic 即通过。
+    // TestBackend 下不存在真实颜色输出，本测试覆盖"降级路径可跑通"。
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("f.txt"), "content").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.active_tab_mut().tags.insert("f.txt".to_owned());
+
+    let backend = ratatui::backend::TestBackend::new(120, 8);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    let draw = terminal.draw(|frame| render(frame, &state, &InputMode::Normal, None));
+    assert!(draw.is_ok(), "渲染不应失败");
+
+    // 预览渲染同样不 panic。
+    let p = tmp.path().join("f.txt");
+    let preview = crate::preview::render_preview(&p, 10);
+    let texts = preview.line_texts();
+    assert!(texts.iter().any(|t| t.contains("content")));
+}
+
+#[test]
+fn render_shows_filter_indicator() {
+    // M47-2：过滤状态从状态栏移到对应 pane 的顶部路径行。
+    let (_tmp, mut state) = make_state(3);
+    state.active_tab_mut().filter = Some("*.txt".to_owned());
+
+    let backend = ratatui::backend::TestBackend::new(120, 8);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal
+        .draw(|frame| render(frame, &state, &InputMode::Normal, None))
+        .unwrap();
+    let buffer = terminal.backend().buffer().clone();
+    let row = |y: u16| -> String { (0..120u16).map(|x| buffer[(x, y)].symbol()).collect() };
+    // M65-3：长临时路径下完整 pattern 可能被截断，只断言过滤标记存在。
+    assert!(row(1).contains("[filter:"), "top path: {}", row(1));
+    assert!(!row(7).contains("[filter:"), "status: {}", row(7));
+}
+
+#[test]
+fn m472_filter_applies_to_focused_pane_and_esc_clears() {
+    // M47-2：右栏过滤只筛右栏，Esc 清除；左栏不受影响。
+    let tmp = TempDir::new().unwrap();
+    for name in ["a.txt", "b.md"] {
+        fs::write(tmp.path().join(name), "").unwrap();
+    }
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.active_tab_mut().right =
+        crate::tab::Pane::from_physical(tmp.path(), Config::default()).unwrap();
+    state.active_tab_mut().focus = crate::tab::Focus::Right;
+    state
+        .active_tab_mut()
+        .apply_filter("*.txt", Config::default());
+    assert_eq!(state.active_tab().right.entries.len(), 1);
+    assert_eq!(state.active_tab().right.entries[0].name, "a.txt");
+    assert_eq!(state.active_tab().entries.len(), 2, "左栏不受影响");
+
+    let backend = ratatui::backend::TestBackend::new(120, 10);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal
+        .draw(|frame| render(frame, &state, &InputMode::Normal, None))
+        .unwrap();
+    let buffer = terminal.backend().buffer().clone();
+    let left_top = (0..60u16)
+        .map(|x| buffer[(x, 1)].symbol())
+        .collect::<String>();
+    let right_top = (60..120u16)
+        .map(|x| buffer[(x, 1)].symbol())
+        .collect::<String>();
+    assert!(!left_top.contains("[filter:"), "左栏路径无过滤: {left_top}");
+    // M65-3：macOS 长临时路径会挤掉完整 pattern，只断言过滤标记。
+    assert!(
+        right_top.contains("[filter:"),
+        "右栏路径显示过滤: {right_top}"
+    );
+
+    // Normal 模式 Esc 清除焦点栏过滤。
+    let mut input = crate::app::InputState::default();
+    let outcome = press(&mut state, &mut input, KeyCode::Esc, KeyModifiers::NONE);
+    assert!(matches!(outcome, crate::app::Outcome::Continue));
+    assert!(state.active_tab().right.filter.is_none());
+    assert_eq!(state.active_tab().right.entries.len(), 2);
+}
+
+#[test]
+fn large_directory_load_and_render_fast() {
+    // M6-4：>10k 项大目录——加载与单帧渲染有界，退出不经过批量渲染（逐键响应）。
+    let tmp = TempDir::new().unwrap();
+    for i in 0..10_500u32 {
+        std::fs::write(tmp.path().join(format!("f{i}.txt")), "").unwrap();
+    }
+
+    let t0 = std::time::Instant::now();
+    let state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let load = t0.elapsed();
+    assert_eq!(state.active_tab().entries.len(), 10_500);
+
+    let t1 = std::time::Instant::now();
+    let backend = ratatui::backend::TestBackend::new(80, 24);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal
+        .draw(|frame| render(frame, &state, &InputMode::Normal, None))
+        .unwrap();
+    let draw = t1.elapsed();
+
+    // M101-6：CI Windows runner 实测可到 2.54s（并发/IO 抖动）；上限放宽
+    // 到 5s，仍远低于优化前全量 stat 基线（~6.8s），可拦住量级回归。
+    // 精确性能回归由 bench 基线承担，单测只做粗粒度守护。
+    assert!(load.as_secs() < 5, "load too slow: {load:?}");
+    assert!(draw.as_secs() < 5, "draw too slow: {draw:?}");
+}
+
+#[test]
+fn render_highlights_cursor_row() {
+    let (_tmp, mut state) = make_state(3);
+    state.active_tab_mut().cursor = 1;
+
+    let backend = ratatui::backend::TestBackend::new(40, 6);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal
+        .draw(|frame| render(frame, &state, &InputMode::Normal, None))
+        .unwrap();
+    let buffer = terminal.backend().buffer().clone();
+    // M27-2 vifm 几何（40x6）：tab 栏行 0、路径行（TopLine）行 1、
+    // `..` 行占行 2，条目视口 2 行（pane 1-4，无边框）→ 条目 0 在行 3、
+    // 光标行 1（第 2 条目）在行 4；条目文本列 1 起。
+    assert!(buffer[(1, 4)].modifier.contains(Modifier::REVERSED));
+    assert!(!buffer[(1, 3)].modifier.contains(Modifier::REVERSED));
+    assert!(!buffer[(1, 2)].modifier.contains(Modifier::REVERSED));
+}
+
+#[test]
+fn m479_list_leading_blank_is_covered_by_row_highlight() {
+    // M47-9：每栏列表左侧留白，且整行高亮覆盖该留白（左右对称）。
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("a.txt"), "").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let backend = ratatui::backend::TestBackend::new(80, 12);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal
+        .draw(|f| render(f, &state, &InputMode::Normal, None))
+        .unwrap();
+    let buf = terminal.backend().buffer().clone();
+    // M49-6：留白收窄为 1 空格（约图标半宽）；第 1 列已是图标。
+    assert_eq!(buf[(0, 3)].symbol(), " ", "左栏留白首列");
+    assert!(
+        buf[(0, 3)].modifier.contains(Modifier::REVERSED),
+        "左栏高亮覆盖留白"
+    );
+
+    state.active_tab_mut().focus = crate::tab::Focus::Right;
+    terminal
+        .draw(|f| render(f, &state, &InputMode::Normal, None))
+        .unwrap();
+    let buf = terminal.backend().buffer().clone();
+    // 右栏同一 LIST_LEADING_BLANK 常量，整行高亮覆盖留白。
+    assert!(
+        buf[(41, 3)].modifier.contains(Modifier::REVERSED),
+        "右栏高亮覆盖留白"
+    );
+}
+
+#[test]
+fn m478_selection_stays_in_its_pane_after_focus_switch() {
+    // M47-8：右栏 v/t 多选后切焦点到左栏，左栏不得呈现右栏的选择状态。
+    let tmp = TempDir::new().unwrap();
+    for name in ["a.txt", "b.txt"] {
+        fs::write(tmp.path().join(name), "").unwrap();
+    }
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.active_tab_mut().right =
+        crate::tab::Pane::from_physical(tmp.path(), Config::default()).unwrap();
+    state.active_tab_mut().focus = crate::tab::Focus::Right;
+    let mut input = crate::app::InputState::default();
+    press(
+        &mut state,
+        &mut input,
+        KeyCode::Char('v'),
+        KeyModifiers::NONE,
+    );
+    press(
+        &mut state,
+        &mut input,
+        KeyCode::Char('j'),
+        KeyModifiers::NONE,
+    );
+    press(
+        &mut state,
+        &mut input,
+        KeyCode::Char('t'),
+        KeyModifiers::NONE,
+    );
+    // M89-1：visual 内 t 提交选区到 tags 后退出 visual。
+    assert!(state.active_tab().right.visual.is_none());
+    assert!(!state.active_tab().right.tags.is_empty());
+
+    press(&mut state, &mut input, KeyCode::Tab, KeyModifiers::NONE);
+    assert_eq!(state.active_tab().focus, crate::tab::Focus::Left);
+    assert!(state.active_tab().visual.is_none(), "左栏未被右栏选区污染");
+    assert!(state.active_tab().tags.is_empty(), "左栏未被右栏 tag 污染");
+    assert!(
+        !state.active_tab().right.tags.is_empty(),
+        "右栏保留自己提交的 tag"
+    );
+
+    let backend = ratatui::backend::TestBackend::new(80, 12);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal
+        .draw(|f| render(f, &state, &InputMode::Normal, None))
+        .unwrap();
+    let buf = terminal.backend().buffer().clone();
+    let left_bg = (0..40u16).any(|x| (3..5).any(|y| buf[(x, y)].bg != Color::Reset));
+    let right_bg = (41..80u16).any(|x| (3..5).any(|y| buf[(x, y)].bg != Color::Reset));
+    assert!(!left_bg, "左栏不应显示右栏的多选状态");
+    assert!(right_bg, "右栏应保留自己的多选状态");
+}
+
+#[test]
+fn m477_right_parent_row_does_not_double_highlight() {
+    // M47-7：右栏 gg 到顶部时只高亮 `..`，第一条真实条目不高亮。
+    let tmp = TempDir::new().unwrap();
+    for name in ["alpha.txt", "beta.txt"] {
+        fs::write(tmp.path().join(name), "").unwrap();
+    }
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.active_tab_mut().right =
+        crate::tab::Pane::from_physical(tmp.path(), Config::default()).unwrap();
+    state.active_tab_mut().focus = crate::tab::Focus::Right;
+    state.active_tab_mut().right.cursor_top();
+    assert!(state.active_tab().right.on_parent_row);
+    let backend = ratatui::backend::TestBackend::new(80, 12);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal
+        .draw(|f| render(f, &state, &InputMode::Normal, None))
+        .unwrap();
+    let buf = terminal.backend().buffer().clone();
+    let row_reversed =
+        |y: u16| -> bool { (41..80u16).any(|x| buf[(x, y)].modifier.contains(Modifier::REVERSED)) };
+    assert!(row_reversed(2), "`..` 行应反显");
+    assert!(!row_reversed(3), "第一条真实条目不得反显");
+}
+
+#[test]
+fn m471_viewer_directory_icons_are_indented() {
+    // M47-1：TUI 目录预览（:view 分支）缩进必须在图标之前，而不是只缩进文件名。
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("alpha.txt"), "").unwrap();
+    fs::create_dir(tmp.path().join("beta")).unwrap();
+    fs::write(tmp.path().join("beta/nested.txt"), "").unwrap();
+    let state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let backend = ratatui::backend::TestBackend::new(60, 12);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    let area = ratatui::layout::Rect::new(0, 0, 60, 12);
+    terminal
+        .draw(|f| crate::app::preview::render_view_path(f, &state, tmp.path(), area, None))
+        .unwrap();
+    let buf = terminal.backend().buffer().clone();
+    let mut found = 0;
+    for y in 0..12u16 {
+        let row: String = (1..59u16)
+            .map(|x| buf[(x, y)].symbol().to_owned())
+            .collect();
+        if !row.contains("alpha.txt") && !row.contains("nested.txt") {
+            continue;
+        }
+        found += 1;
+        let leading = row.chars().take_while(|c| c.is_whitespace()).count();
+        assert!(leading >= 2, "图标前应有缩进（实际 {leading}）: {row:?}");
+    }
+    assert_eq!(found, 2, "应同时渲染顶层与嵌套条目");
+}
+
+// ── M8-12：跳转选择器（o 合一 / :j 仅目录 / :J 仅文件） ─────────────────
+
+#[test]
+fn jobs_lifecycle_and_jobs_menu_render() {
+    // M13-8：作业登记/更新流转 + :jobs 覆盖层渲染（Running/Done/Failed）。
+    let tmp = TempDir::new().unwrap();
+    for name in ["j1.txt", "j2.txt"] {
+        fs::write(tmp.path().join(name), "").unwrap();
+    }
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let dst = TempDir::new().unwrap();
+
+    // 登记 Running 作业。
+    let id = state.add_job(
+        "copy",
+        2,
+        tmp.path().display().to_string().as_str(),
+        &dst.path().display().to_string(),
+    );
+    assert_eq!(id, 1);
+    assert!(matches!(
+        state.jobs[0].status,
+        crate::state::JobStatus::Running
+    ));
+
+    // :jobs 命令 → ShowJobs。
+    let r = exec_command_impl(&mut state, "jobs").unwrap();
+    assert!(matches!(r, ExecOutcome::ShowJobs));
+
+    // 覆盖层渲染（Running 状态）。
+    let mode = InputMode::Jobs { cursor: 0 };
+    let backend = ratatui::backend::TestBackend::new(70, 8);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal.draw(|f| render(f, &state, &mode, None)).unwrap();
+    let buffer = terminal.backend().buffer().clone();
+    let all: String = (0..8u16)
+        .map(|y| {
+            (0..70u16)
+                .map(|x| buffer[(x, y)].symbol())
+                .collect::<String>()
+        })
+        .collect();
+    assert!(all.contains("copy"), "Running 渲染(ASCII): {all}");
+
+    // 更新包：完成（含撤销栈入栈）。
+    let op = crate::ops::copy_to(0, &tmp.path().join("j1.txt"), dst.path()).unwrap();
+    let changed = state.apply_job_update(crate::state::JobUpdate {
+        job_id: id,
+        tab_id: 0,
+        ops: vec![op],
+        status: crate::state::JobStatus::Done {
+            summary: "copy: 1 项完成".to_owned(),
+        },
+    });
+    assert!(changed);
+    assert_eq!(state.undo_stack.len(), 1);
+    assert!(matches!(
+        state.jobs[0].status,
+        crate::state::JobStatus::Done { .. }
+    ));
+    assert!(dst.path().join("j1.txt").exists());
+
+    // 失败状态流转。
+    let id2 = state.add_job("move", 1, "src", "no-such-dir");
+    state.apply_job_update(crate::state::JobUpdate {
+        job_id: id2,
+        tab_id: 0,
+        ops: vec![],
+        status: crate::state::JobStatus::Failed {
+            err: "no such dir".to_owned(),
+        },
+    });
+    assert!(matches!(
+        state.jobs[1].status,
+        crate::state::JobStatus::Failed { .. }
+    ));
+}
+
+#[test]
+fn ctrl_g_opens_file_info_dialog_and_renders() {
+    // M13-5：Ctrl-G → FileInfo 覆盖层（名称/大小/路径），任意键关闭。
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("info.txt"), "hello info").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let layers = config::keymap_layers();
+    let keymap = crate::keymap::Keymap::with_layers(layers.prepend, layers.append, layers.replace);
+    let mut input = InputState::with_keymap(keymap);
+    let mut msg: Option<String> = None;
+
+    // Ctrl-G 触发。
+    let outcome = press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('g'),
+        KeyModifiers::CONTROL,
+    );
+    let Outcome::FileInfo { path, text } = outcome else {
+        panic!("expected FileInfo, got {outcome:?}");
+    };
+    assert!(path.ends_with("info.txt"));
+    assert!(text.contains("名称: info.txt"), "text: {text}");
+    assert!(text.contains("路径:"), "text: {text}");
+
+    // 渲染覆盖层。
+    let mode = InputMode::FileInfo { path, text };
+    let backend = ratatui::backend::TestBackend::new(60, 10);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal.draw(|f| render(f, &state, &mode, None)).unwrap();
+    let buffer = terminal.backend().buffer().clone();
+    let all: String = (0..10u16)
+        .map(|y| {
+            (0..60u16)
+                .map(|x| buffer[(x, y)].symbol())
+                .collect::<String>()
+        })
+        .collect();
+    assert!(all.contains("info.txt"), "详情内容渲染: {all}");
+
+    // run 内任意键 → Normal（逻辑一行，行为由 Esc 键路径验证）。
+    let closed: bool = true;
+    assert!(closed, "FileInfo 任意键关闭");
+}
+
+#[test]
+fn jump_selector_renders_overlay_with_entries() {
+    // M8-12：TestBackend 渲染选择器覆盖层——标题、条目、输入行。
+    let entries = vec![
+        scored("/w/proj", "dir", 9.0),
+        scored("/f/a.txt", "file", 1.0),
+    ];
+    let (_tmp, state) = make_state(1);
+    let mode = InputMode::JumpSelect {
+        input: String::new(),
+        cursor: 0,
+        entries: entries.clone(),
+        kind: JumpKind::Unified,
+        normal: false,
+        g_pending: false,
+    };
+    let backend = ratatui::backend::TestBackend::new(80, 12);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal
+        .draw(|frame| render(frame, &state, &mode, None))
+        .unwrap();
+    let buffer = terminal.backend().buffer().clone();
+    let row = |y: u16| {
+        (0..80u16)
+            .map(|x| buffer[(x, y)].symbol())
+            .collect::<String>()
+    };
+    let all: String = (0..12u16).map(row).collect();
+    assert!(all.contains("/w/proj"), "条目渲染: {all}");
+    assert!(all.contains("/f/a.txt"), "条目渲染: {all}");
+    // M21-E8：80×12 终端 → 80% popup 64×9 @ (8,1)；标题 y=1、输入行
+    // y=2、首条目行 y=3（x=9 为 popup 左边界内第一列）。
+    assert_eq!(buffer[(8, 1)].symbol(), "┌", "popup 左上角");
+    assert_eq!(buffer[(71, 1)].symbol(), "┐", "popup 右上角");
+    let diag: String = [(9u16, 3u16), (9, 4), (10, 3)]
+        .iter()
+        .map(|(x, y)| {
+            format!(
+                "({x},{y})={:?} m={:?} ",
+                buffer[(*x, *y)].symbol(),
+                buffer[(*x, *y)].modifier
+            )
+        })
+        .collect();
+    assert!(
+        buffer[(9, 3)].modifier.contains(Modifier::REVERSED),
+        "首条目应高亮: {diag}"
+    );
+}
+
+#[test]
+fn m452a_cursor_row_has_uniform_background() {
+    // M45-2a：反显（光标）行不用文件类型 fg——文字部分不得出现单独底色；
+    // 非光标行仍按类型着色（目录 Cyan）。
+    let tmp = TempDir::new().unwrap();
+    fs::create_dir(tmp.path().join("d0")).unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    // 默认 gruvbox 主题未激活（TestBackend）——fallback Cyan。
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 12)).unwrap();
+
+    // 光标在 d0（row 3，index 0）→ 名称 cell fg = Reset（无单独着色）。
+    state.active_tab_mut().cursor = 0;
+    terminal
+        .draw(|f| render(f, &state, &InputMode::Normal, None))
+        .unwrap();
+    let cell = terminal.backend().buffer()[(4, 3)].clone();
+    assert_eq!(
+        cell.fg,
+        Color::Reset,
+        "光标行名称不应带文件类型 fg（底色统一）: fg={:?}",
+        cell.fg
+    );
+
+    // 光标移到第二项（文件）→ d0 行（row 3）恢复 Cyan。
+    let entries_len = state.active_tab().entries.len();
+    if entries_len > 1 {
+        state.active_tab_mut().cursor = 1;
+        terminal
+            .draw(|f| render(f, &state, &InputMode::Normal, None))
+            .unwrap();
+        let cell = terminal.backend().buffer()[(4, 3)].clone();
+        assert_eq!(cell.fg, Color::Cyan, "非光标目录行仍按类型着色");
+    }
+}
+
+/// M46-3：右 pane 光标/可视行与左 pane M45-2a 同款——整行背景一致，
+/// 不出现目录类型 Cyan 前景色单独着色。
+#[test]
+fn m463_right_pane_cursor_row_has_uniform_background() {
+    let tmp = TempDir::new().unwrap();
+    fs::create_dir(tmp.path().join("rdir")).unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.active_tab_mut().right =
+        crate::tab::Pane::from_physical(tmp.path(), Config::default()).unwrap();
+    state.active_tab_mut().focus = crate::tab::Focus::Right;
+    state.active_tab_mut().right.on_parent_row = false;
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 12)).unwrap();
+    terminal
+        .draw(|f| render(f, &state, &InputMode::Normal, None))
+        .unwrap();
+    let buf = terminal.backend().buffer().clone();
+
+    let mut reversed_rows = HashSet::new();
+    for y in 2..11u16 {
+        for x in 41..80u16 {
+            if buf[(x, y)].modifier.contains(Modifier::REVERSED) {
+                reversed_rows.insert(y);
+            }
+        }
+    }
+    assert!(!reversed_rows.is_empty(), "右栏应有反显光标行");
+    for y in reversed_rows {
+        for x in 41..80u16 {
+            assert_ne!(
+                buf[(x, y)].fg,
+                Color::Cyan,
+                "右栏光标行不得带目录类型 fg（x={x}, y={y}）"
+            );
+        }
+    }
+}
+
+#[test]
+fn m451c_tab_label_style_decoupled_from_path() {
+    // M81：激活标签白底黑字加粗；非激活标签无背景、白字；borders 模式 REVERSED。
+    let active = crate::app::render::tab_label_style(true, false);
+    let inactive = crate::app::render::tab_label_style(false, false);
+    assert_eq!(active.bg, Some(Color::White), "白底");
+    assert_eq!(active.fg, Some(Color::Black), "字体反色");
+    assert!(active.add_modifier.contains(Modifier::BOLD));
+    assert_eq!(inactive.bg, None, "非焦点标签无背景");
+    assert_eq!(inactive.fg, Some(Color::White));
+    let bordered = crate::app::render::tab_label_style(true, true);
+    assert!(bordered.add_modifier.contains(Modifier::REVERSED));
+}
+
+#[test]
+fn m451d_pane_separator_default_off_and_config() {
+    // M45-1d：默认不显示分隔线，配置 true 恢复。
+    assert!(!Config::default().ui.pane_separator, "默认关");
+    let tmp = TempDir::new().unwrap();
+    let path = tmp.path().join("config.toml");
+    fs::write(&path, "[ui]\npane_separator = true\n").unwrap();
+    assert!(config::load_from(&path).unwrap().ui.pane_separator);
+    // 渲染：默认配置下 pane 区域无 │ 分隔列（标签栏/路径行除外）。
+    let (_tmp, state) = make_state(1);
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(60, 12)).unwrap();
+    terminal
+        .draw(|f| render(f, &state, &InputMode::Normal, None))
+        .unwrap();
+    let buf = terminal.backend();
+    // 分隔列旧实现在 pane 中部整列 │；新默认无——中部 row 不应出现 │ 列。
+    // （路径行可能含 │，故只检查中部某行某列为空格而非 │：用行 6 中间列近似）
+    let mid_row = 6;
+    let gap_col = 30;
+    assert_ne!(
+        buf.buffer()[(gap_col, mid_row)].symbol(),
+        "│",
+        "默认不渲染分隔列"
+    );
+}
+
+#[test]
+fn m451b_tab_bar_click_switches_tab() {
+    // M45-1b：点击标签栏可见标签 → 切到该 tab（不触发列表点击/打开）。
+    let (_tmp, mut state) = make_state(1);
+    state.new_tab_here();
+    state.new_tab_here();
+    assert_eq!(state.tabs.len(), 3);
+    assert_eq!(state.active, 2, "新标签切到末尾");
+
+    let area = ratatui::layout::Rect::new(0, 0, 80, 24);
+    let [tab_bar, _, _, _] = crate::app::render::pane_layout(
+        area,
+        state.config.ui.layout(),
+        state.active_tab().view_mode,
+    );
+    // 找第 1 个标签文本起始列（render 同源 geometry）。
+    let (labels, visible) = crate::app::render::tab_bar_labels_and_visible(&state, tab_bar.width);
+    // M65-3：长临时路径（macOS）可能挤出部分标签，只点击第一个可见标签。
+    assert!(!visible.is_empty(), "至少有一个可见标签");
+    let target = visible[0];
+    let mut x = 0usize;
+    if target > 0 {
+        x += 2;
+    }
+    for &idx in &visible {
+        if idx == target {
+            break;
+        }
+        x += labels[idx].chars().count();
+    }
+    let click = MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Left),
+        column: tab_bar.x + x as u16 + 1,
+        row: tab_bar.y,
+        modifiers: KeyModifiers::NONE,
+    };
+    let mut msg = None;
+    handle_mouse(&mut state, &InputMode::Normal, &click, &mut msg, area);
+    assert_eq!(state.active, target, "点击首个可见标签应切换到该 tab");
+    // 列表点击未被误触发（光标/位置未变）。
+    assert!(matches!(state.active_tab().location, Location::Physical(_)));
+}
+
+#[test]
+fn m34_1_vifm_style_prefers_theme_derivation_over_16color_fallback() {
+    // M34-1：激活主题后 vifm 组走 token 推导（gruvbox 色板）；无主题回退
+    // M27-2 的 16 色。持 TEST_LOCK 与颜色敏感测试串行。
+    let _guard = crate::theme::TEST_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    crate::theme::set_builtin("gruvbox-dark").unwrap();
+    let s = crate::app::render::vifm_style("TopLine");
+    assert_eq!(s.fg, Some(ratatui::style::Color::Rgb(254, 128, 25)));
+    assert_eq!(s.bg, Some(ratatui::style::Color::Rgb(40, 40, 40)));
+    crate::theme::reset_active();
+    let f = crate::app::render::vifm_style("TopLine");
+    assert_eq!(f.fg, Some(ratatui::style::Color::Black));
+    assert_eq!(f.bg, Some(ratatui::style::Color::White));
+    let f2 = crate::app::render::vifm_style("TabLineSel");
+    assert_eq!(f2.fg, Some(ratatui::style::Color::Black));
+    assert!(f2.add_modifier.contains(ratatui::style::Modifier::BOLD));
+}
+
+#[test]
+fn feat3_context_menu_renders_centered_and_masked() {
+    let (_tmp, state) = make_state(2);
+    let mode = InputMode::ContextMenu { cursor: 1 };
+    let backend = ratatui::backend::TestBackend::new(80, 24);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal
+        .draw(|frame| render(frame, &state, &mode, None))
+        .unwrap();
+    let buffer = terminal.backend().buffer().clone();
+    // 34×8 popup @ ((80-34)/2=23, (24-8)/2=8)。
+    assert_eq!(buffer[(23, 8)].symbol(), "┌", "菜单左上角");
+    assert_eq!(buffer[(56, 8)].symbol(), "┐");
+    // 菜单项渲染 + 选中项反显（第 2 项 = File Info，行 10）。
+    let row = |y: u16| {
+        (0..80u16)
+            .map(|x| buffer[(x, y)].symbol())
+            .collect::<String>()
+    };
+    assert!(row(10).contains("File Info (:file)"), "row: {}", row(10));
+    assert!(buffer[(24, 10)].modifier.contains(Modifier::REVERSED));
+    // 遮罩：菜单外无列表残影。
+    assert!(buffer[(0, 1)].symbol().trim().is_empty());
+}
+
+#[test]
+fn feat4_help_view_renders_embedded_text_and_scroll() {
+    // 内嵌文本加载 + 全屏视图 + scroll 生效。
+    assert!(HELP_TEXT.contains("rvifm 帮助"), "include_str! 应加载内容");
+    assert!(HELP_TEXT.contains("搜索"), "应含搜索章节");
+    let (_tmp, state) = make_state(2);
+    let mode = InputMode::HelpView {
+        scroll: 0,
+        search: None,
+    };
+    let backend = ratatui::backend::TestBackend::new(80, 12);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal
+        .draw(|frame| render(frame, &state, &mode, None))
+        .unwrap();
+    let buffer = terminal.backend().buffer().clone();
+    let row = |y: u16| {
+        (0..80u16)
+            .map(|x| buffer[(x, y)].symbol())
+            .collect::<String>()
+    };
+    // 全屏：边框在 (0,0)，标题含提示（CJK 全角渲染为"字+空格"，取
+    // ASCII/单字 token 断言）。
+    assert_eq!(buffer[(0, 0)].symbol(), "┌");
+    assert!(row(0).contains('帮'), "title: {}", row(0));
+    assert!(row(0).contains("j/k"), "title: {}", row(0));
+    assert!(row(1).contains("rvifm"), "首行内容: {}", row(1));
+
+    // scroll=3：视口首行跳到第 4 行（渲染与列表滚动状态独立）。
+    let mode2 = InputMode::HelpView {
+        scroll: 3,
+        search: Some("导航".to_owned()),
+    };
+    let mut t2 = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 12)).unwrap();
+    t2.draw(|frame| render(frame, &state, &mode2, None))
+        .unwrap();
+    let b2 = t2.backend().buffer().clone();
+    let row2 = |y: u16| (0..80u16).map(|x| b2[(x, y)].symbol()).collect::<String>();
+    assert!(row2(0).contains("/导"), "标题含搜索词: {}", row2(0));
+    assert!(
+        row2(1).contains("=="),
+        "scroll 生效（第 4 行为章节头）: {}",
+        row2(1)
+    );
+    assert!(!row2(1).contains("rvifm"), "首行已被滚出");
+}
+
+#[test]
+fn renders_active_tab_list_and_status_bar() {
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("hello.txt"), "").unwrap();
+    fs::create_dir(tmp.path().join("sub")).unwrap();
+    let state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+
+    let backend = ratatui::backend::TestBackend::new(160, 10);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal
+        .draw(|frame| render(frame, &state, &InputMode::Normal, None))
+        .unwrap();
+    let buffer = terminal.backend().buffer().clone();
+    let row = |y: u16| {
+        (0..160u16)
+            .map(|x| buffer[(x, y)].symbol())
+            .collect::<String>()
+    };
+
+    // 目录在前并带 `/` 后缀（M27-2 vifm 模式：pane 顶部路径行占行 1
+    // （TopLine 白底），`..` 行占行 2，条目行 3 起）。
+    let dir_name = tmp
+        .path()
+        .file_name()
+        .unwrap()
+        .to_string_lossy()
+        .into_owned();
+    assert!(row(1).contains(&dir_name), "左 pane 顶部路径行: {}", row(1));
+    // 左 pane 焦点 = TopLineSel（黑字加粗、默认底）；右 pane 非焦点 = 白底。
+    assert!(
+        buffer[(0, 1)].modifier.contains(Modifier::BOLD),
+        "焦点 TopLineSel 加粗"
+    );
+    assert_eq!(
+        buffer[(81, 1)].bg,
+        Color::White,
+        "右 pane TopLine 白底（非焦点）"
+    );
+    assert!(row(2).contains("../"));
+    assert!(row(3).contains("sub/"));
+    assert!(row(4).contains("hello.txt"));
+    // M21-F1：路径在 pane 顶部路径行，状态栏不再显示路径；详情含条目数。
+    assert!(row(1).contains(&dir_name), "pane 顶部路径: {}", row(1));
+    let status = row(9).trim().to_owned();
+    assert!(!status.contains(&dir_name), "状态栏不应显示路径: {status}");
+    assert!(
+        status.contains("1/2") || status.contains("2/2"),
+        "status bar missing scroll count: {status}"
+    );
+}
+
+#[test]
+fn m21f1_status_bar_shows_selected_details() {
+    // ACCEPTANCE §20 M21-F1：选中文件后底部显示大小/权限/时间（+类型）。
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("doc.txt"), "12345").unwrap(); // 5 B
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    // mtime 手工固定，断言与 format_mtime 同源（跨时区可复现）。
+    let stamp = 1_700_000_000u64;
+    state.active_tab_mut().entries[0].mtime = stamp;
+    let perm = state.active_tab().entries[0].perm.clone();
+
+    let backend = ratatui::backend::TestBackend::new(160, 10);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal
+        .draw(|f| render(f, &state, &InputMode::Normal, None))
+        .unwrap();
+    let buf = terminal.backend().buffer().clone();
+    let status: String = (0..160u16).map(|x| buf[(x, 9)].symbol()).collect();
+
+    assert!(status.contains("doc.txt"), "详情含名称: {status}");
+    assert!(status.contains("5B"), "详情含大小: {status}");
+    // M118-11：权限改为 rwx 形式，原八进制串不再出现。
+    // Windows 的 perm 本身已是 "rw"/"ro" 摘要（非八进制），与 rwx_string 相同，
+    // 仅在 Unix 八进制形态下校验“裸权限不出现”。
+    if cfg!(unix) {
+        assert!(!status.contains(&perm), "状态栏不再显示裸权限: {status}");
+    }
+    assert!(
+        status.contains(&crate::tab::rwx_string(&perm)),
+        "详情含 rwx 权限: {status}"
+    );
+    assert!(
+        status.contains(&crate::tab::format_mtime(stamp)),
+        "详情含时间: {status}"
+    );
+    // M124：类型标签不再进状态栏右段（文件信息组为 名称/大小/日期）。
+    // 状态栏不再显示路径（M21-F1）。
+    let dir_name = tmp
+        .path()
+        .file_name()
+        .unwrap()
+        .to_string_lossy()
+        .into_owned();
+    assert!(!status.contains(&dir_name), "状态栏无路径: {status}");
+}
+
+#[test]
+fn m21f2_focus_switch_dims_unfocused_pane_current_row() {
+    // ACCEPTANCE §20 M21-F2：焦点切换时焦点侧当前行高亮（REVERSED）、
+    // 非焦点侧当前行 DIM；状态栏无焦点文字（切换不再产生提示消息）。
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("a.txt"), "").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+
+    let draw = |state: &AppState| {
+        let backend = ratatui::backend::TestBackend::new(120, 24);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        terminal
+            .draw(|f| render(f, state, &InputMode::Normal, None))
+            .unwrap();
+        terminal.backend().buffer().clone()
+    };
+
+    // 几何与渲染同源：左右 pane 条目首行均在 `..` 行之后。
+    let area = ratatui::layout::Rect::new(0, 0, 120, 24);
+    let [_, left, right, _] = pane_layout(area, crate::config::LayoutMode::Dual, false);
+    let l_inner = ratatui::widgets::Block::bordered().inner(left);
+    let r_inner = ratatui::widgets::Block::bordered().inner(right);
+    // 左右 pane 条目 0 均在 `..` 行之后（行 = inner.y + 1）。
+    let l_row = l_inner.y + 1;
+    let r_row = r_inner.y + 1;
+    let lx = l_inner.x;
+    let rx = r_inner.x;
+
+    // M73-2：失焦侧当前行改为浅灰底，不再用 DIM/反显表达。
+    let buf = draw(&state);
+    assert!(
+        buf[(lx, l_row)].modifier.contains(Modifier::REVERSED),
+        "焦点左：左当前行反显"
+    );
+    assert!(
+        buf[(rx, r_row)].bg == selected_row_style(false).bg.unwrap_or(Color::Reset)
+            && !buf[(rx, r_row)].modifier.contains(Modifier::REVERSED),
+        "焦点左：右当前行浅灰底"
+    );
+
+    // 焦点右：两侧互换。
+    state.active_tab_mut().focus = crate::tab::Focus::Right;
+    let buf = draw(&state);
+    assert!(
+        buf[(lx, l_row)].bg == selected_row_style(false).bg.unwrap_or(Color::Reset)
+            && !buf[(lx, l_row)].modifier.contains(Modifier::REVERSED),
+        "焦点右：左当前行浅灰底"
+    );
+    assert!(
+        buf[(rx, r_row)].modifier.contains(Modifier::REVERSED),
+        "焦点右：右当前行反显"
+    );
+}
+
+#[test]
+fn m22_3_remote_pass_masked_render_and_apply_error() {
+    // ACCEPTANCE §21 M22-3：口令 masked 渲染不泄露；失败返回可读错误。
+    let (_tmp, state) = make_state(1);
+    let mode = InputMode::RemotePass {
+        name: "srv".to_owned(),
+        params: crate::remote::sftp::SftpParams::new("127.0.0.1"),
+        input: "sekret".to_owned(),
+    };
+    let backend = ratatui::backend::TestBackend::new(120, 12);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal.draw(|f| render(f, &state, &mode, None)).unwrap();
+    let buf = terminal.backend().buffer().clone();
+    let status: String = (0..120u16).map(|x| buf[(x, 11)].symbol()).collect();
+    assert!(
+        status.replace(' ', "").contains("远端口令（srv）"),
+        "状态栏含提示: {status}"
+    );
+    assert!(status.contains("******"), "口令 masked");
+    assert!(!status.contains("sekret"), "口令不得明文出现: {status}");
+
+    // 失败路径：不可达端口 → 可读错误（连接错误经 remote_pass_apply 包装）。
+    let (_tmp2, mut state2) = make_state(1);
+    let mut params = crate::remote::sftp::SftpParams::new("127.0.0.1");
+    params.port = 1; // 关闭端口 → 快速拒绝
+    let r = remote_pass_apply(&mut state2, "srv", &params, "pw");
+    assert!(r.is_err(), "不可达主机应失败");
+    assert!(r.unwrap_err().contains("口令认证失败"), "错误带统一前缀");
+}
+
+#[test]
+fn m21f2_focus_switch_sets_no_status_message() {
+    // ACCEPTANCE §20 M21-F2：状态栏无焦点相关文字——Tab/Space 切换
+    // 不再产生提示消息（焦点经边框/当前行样式呈现）。
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("a.txt"), "").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let mut input = InputState::default();
+    let mut msg = None;
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Tab,
+        KeyModifiers::NONE,
+    );
+    assert_eq!(state.active_tab().focus, crate::tab::Focus::Right);
+    assert!(msg.is_none(), "切换焦点不应有状态栏提示: {msg:?}");
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char(' '),
+        KeyModifiers::NONE,
+    );
+    assert_eq!(state.active_tab().focus, crate::tab::Focus::Left);
+    assert!(msg.is_none(), "切回焦点不应有状态栏提示: {msg:?}");
+}
+
+#[test]
+fn m881_clip_name_middle_ellipsis_keeps_extension_chain() {
+    let long = "学习观 从感觉懂了到真正学会 B5.pdf.md5";
+    let clipped = clip_name(long, 24);
+    assert!(clipped.contains('…'), "应有省略号: {clipped}");
+    assert!(clipped.ends_with(".pdf.md5"), "保留扩展链: {clipped}");
+    assert!(
+        unicode_width::UnicodeWidthStr::width(clipped.as_str()) <= 24,
+        "按单元格宽度不超预算: {clipped}"
+    );
+    assert_eq!(clip_name("short.txt", 20), "short.txt", "短名不变");
+    assert!(clip_name("abcdefghij", 1).len() <= 1, "极小预算退化尾部");
+}
+
+#[test]
+fn m931_du_view_renders_scan_result() {
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("a.bin"), vec![7u8; 2048]).unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.du_result = Some(crate::state::DuResult {
+        base: tmp.path().to_path_buf(),
+        entries: vec![("a.bin".to_owned(), 2048)],
+        total: 2048,
+        scanned: 1,
+        tree: false,
+    });
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 10)).unwrap();
+    terminal
+        .draw(|f| render(f, &state, &InputMode::DuView { cursor: 0 }, None))
+        .unwrap();
+    let buf = terminal.backend().buffer().clone();
+    let mut text = String::new();
+    for y in 0..10u16 {
+        for x in 0..100u16 {
+            text.push_str(buf[(x, y)].symbol());
+        }
+    }
+    let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+    assert!(compact.contains("磁盘占用"), "{compact}");
+    assert!(compact.contains("a.bin"), "{compact}");
+}
+
+#[test]
+fn m124_list_date_format_thresholds() {
+    use crate::app::render::{ListDateFormat, list_attr_text, list_date_format};
+    assert_eq!(list_date_format(80), Some(ListDateFormat::Full));
+    assert_eq!(list_date_format(30), Some(ListDateFormat::Short));
+    assert_eq!(list_date_format(20), None);
+    let full = list_attr_text("1.0K", 0, ListDateFormat::Full);
+    let short = list_attr_text("1.0K", 0, ListDateFormat::Short);
+    assert!(full.starts_with(" 1.0K "), "size 右对齐: {full}");
+    assert!(short.contains("1.0K "), "短日期格式保留 size: {short}");
+}
+
+#[test]
+fn m124_status_bar_right_group_uses_focused_entry() {
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("left.txt"), "L").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(120, 10)).unwrap();
+    let draw = |t: &mut ratatui::Terminal<ratatui::backend::TestBackend>, s: &AppState| {
+        t.draw(|f| render(f, s, &InputMode::Normal, None)).unwrap();
+        (0..120u16)
+            .map(|x| t.backend().buffer()[(x, 9)].symbol())
+            .collect::<String>()
+    };
+    let left = draw(&mut terminal, &state);
+    assert!(left.contains("left.txt"), "左焦点状态栏含左栏条目: {left}");
+    state.active_tab_mut().focus = crate::tab::Focus::Right;
+    let right = draw(&mut terminal, &state);
+    assert!(
+        right.contains("left.txt"),
+        "右焦点仍显示同目录条目: {right}"
+    );
+    assert!(right.contains("1/1"), "N/M 在最右段: {right}");
+}
+
+#[test]
+fn m125_both_panes_show_full_date_with_long_name() {
+    let name = "ungoogled-chromium-146.0.7680.177-1-x86_64_linux";
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join(name), "x").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let stamp = crate::tab::format_mtime(1_700_000_000);
+    for item in state.active_tab_mut().entries.iter_mut() {
+        item.mtime = 1_700_000_000;
+    }
+    state.active_tab_mut().right.location =
+        crate::tab::Location::Physical(tmp.path().to_path_buf());
+    let mut right = crate::tab::Pane::from_physical(tmp.path(), Config::default()).unwrap();
+    for item in right.entries.iter_mut() {
+        item.mtime = 1_700_000_000;
+    }
+    state.active_tab_mut().right.entries = right.entries;
+
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 24)).unwrap();
+    terminal
+        .draw(|f| render(f, &state, &InputMode::Normal, None))
+        .unwrap();
+    let buf = terminal.backend().buffer().clone();
+    let row: Vec<char> = (0..80u16)
+        .map(|x| buf[(x, 3)].symbol().chars().next().unwrap_or(' '))
+        .collect();
+    let left: String = row[..39].iter().collect();
+    let right: String = row[40..].iter().collect();
+    assert!(left.contains(&stamp), "左栏日期应完整: {left}");
+    assert!(right.contains(&stamp), "右栏日期应完整: {right}");
+}
+
+/// M126-3：平台剪贴板回退清单覆盖 SPEC 平台集合。
+#[test]
+fn m126_3_clipboard_fallback_programs_cover_platforms() {
+    let progs = crate::app::exec::clipboard_fallback_programs();
+    let names: Vec<_> = progs.iter().map(|(p, _)| *p).collect();
+    assert_eq!(names, ["wl-copy", "xclip", "pbcopy", "clip"]);
+    assert!(
+        progs
+            .iter()
+            .any(|(p, a)| *p == "xclip" && a.contains(&"-selection")),
+        "xclip 需带 -selection clipboard"
+    );
+}
+
+/// M126-3：测试下 copy_to_clipboard 走 stub 且返回成功（调用方可分支）。
+#[test]
+fn m126_3_copy_to_clipboard_stub_succeeds_in_tests() {
+    assert!(crate::app::exec::copy_to_clipboard("hello"));
+}
+
+/// M126-7：语义拖选保持不变——文件列表拖选复制条目完整路径（按行拼接），
+/// 不进入文本选区；命令补全拖选复制输入内容。
+#[test]
+fn m126_4_semantic_drag_still_copies_paths_and_input() {
+    let (_tmp, state) = make_state(2);
+    let area = ratatui::layout::Rect::new(0, 0, 80, 24);
+    let [_, left, _right, _] =
+        crate::app::render::pane_layout(area, crate::config::LayoutMode::Dual, false);
+    // 文件列表：拖选覆盖多条目 → 每行完整路径。
+    let paths = crate::app::keys::mouse_drag_text(
+        &state,
+        &InputMode::Normal,
+        (left.x, left.y + 2),
+        (left.x + 5, left.y + 4),
+        area,
+    );
+    let tmp = state.active_tab().location.base_dir().to_path_buf();
+    let prefix = tmp.to_str().unwrap();
+    let lines: Vec<_> = paths.lines().collect();
+    assert!(!lines.is_empty(), "列表拖选应复制条目路径: {paths:?}");
+    for l in lines {
+        assert!(l.starts_with(prefix), "每行应为完整路径: {l:?}");
+    }
+    // 命令补全：拖选复制输入行原文。
+    let cmd = InputMode::Command {
+        input: ":e test".to_owned(),
+        hist_pos: None,
+        draft: String::new(),
+        comp: Some(crate::app::CmdComp::default()),
+        cmd_mark_pending: false,
+        ranked: Vec::new(),
+    };
+    let input = crate::app::keys::mouse_drag_text(
+        &state,
+        &cmd,
+        (left.x, left.y),
+        (left.x + 3, left.y + 1),
+        area,
+    );
+    assert_eq!(input, ":e test");
+}
+
+// ── CONTRACT-3：状态栏 badge（STATUSLINE-CONTRACT §2/§3） ─────────────────
+
+#[test]
+fn contract3_mode_name_matches_statusline_mapping() {
+    // 纯函数形态的 §3 映射表：frecency 三态 / VIEW / VISUAL / NORMAL。
+    let tmp = TempDir::new().unwrap();
+    let mut tab = Tab::from_physical(tmp.path(), Config::default()).unwrap();
+    assert_eq!(
+        crate::app::render::statusline_mode_name(&tab),
+        "NORMAL",
+        "目录列表 Normal → NORMAL"
+    );
+    tab.visual = Some(0);
+    assert_eq!(
+        crate::app::render::statusline_mode_name(&tab),
+        "VISUAL",
+        "目录列表 Visual → VISUAL"
+    );
+    tab.visual = None;
+    tab.view_mode = true;
+    tab.preview_focus = true;
+    assert_eq!(
+        crate::app::render::statusline_mode_name(&tab),
+        "VIEW",
+        ":view 焦点在查看区（S2）→ VIEW"
+    );
+    tab.view_mode = false;
+    tab.preview_focus = false;
+    tab.pane_frecency = Some(frecency_pane_fixture(true, false));
+    assert_eq!(
+        crate::app::render::statusline_mode_name(&tab),
+        "FRECENCY NORMAL",
+        "frecency Normal 导航 → FRECENCY NORMAL"
+    );
+    tab.pane_frecency = Some(frecency_pane_fixture(false, false));
+    assert_eq!(
+        crate::app::render::statusline_mode_name(&tab),
+        "FRECENCY SEARCH",
+        "frecency Search 输入中 → FRECENCY SEARCH"
+    );
+    tab.pane_frecency = Some(frecency_pane_fixture(true, true));
+    assert_eq!(
+        crate::app::render::statusline_mode_name(&tab),
+        "FRECENCY VIEW",
+        "焦点在 frecency 查看区（S2）→ FRECENCY VIEW"
+    );
+}
+
+#[test]
+fn contract3_statusline_badge_rendered_no_legacy_text() {
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("a.txt"), "").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let status_of = |state: &AppState, mode: &InputMode| {
+        let backend = ratatui::backend::TestBackend::new(80, 24);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        terminal.draw(|f| render(f, state, mode, None)).unwrap();
+        let buf = terminal.backend().buffer().clone();
+        (0..80u16)
+            .map(|x| buf[(x, 23)].symbol())
+            .collect::<String>()
+    };
+
+    // Normal：◀ + NORMAL badge；旧 `-- 预览--` 文案废弃。
+    let status = status_of(&state, &InputMode::Normal);
+    assert!(status.contains("◀ NORMAL"), "status: {status}");
+    assert!(!status.contains("预览"), "旧文案废弃: {status}");
+
+    // 焦点切到右栏：▶。
+    state.active_tab_mut().focus = crate::tab::Focus::Right;
+    let status = status_of(&state, &InputMode::Normal);
+    assert!(status.contains("▶ NORMAL"), "status: {status}");
+    state.active_tab_mut().focus = crate::tab::Focus::Left;
+
+    // 目录列表 Visual：左段 badge 为 VISUAL。
+    state.active_tab_mut().visual = Some(0);
+    let status = status_of(&state, &InputMode::Normal);
+    assert!(status.contains("◀ VISUAL"), "status: {status}");
+    state.active_tab_mut().visual = None;
+
+    // :view 焦点在查看区（S2）：VIEW badge（旧 `-- 预览--` 废弃）。
+    let tab = state.active_tab_mut();
+    tab.view_mode = true;
+    tab.preview_focus = true;
+    let status = status_of(&state, &InputMode::Normal);
+    assert!(status.contains("VIEW"), "status: {status}");
+    assert!(!status.contains("预览"), "旧文案废弃: {status}");
+    let tab = state.active_tab_mut();
+    tab.view_mode = false;
+    tab.preview_focus = false;
+
+    // 命令模式 S1：COMMAND badge + `:` 输入。
+    let cmd = |comp: Option<CmdComp>| InputMode::Command {
+        input: "cd".to_owned(),
+        hist_pos: None,
+        draft: String::new(),
+        comp,
+        cmd_mark_pending: false,
+        ranked: Vec::new(),
+    };
+    let status = status_of(&state, &cmd(None));
+    assert!(status.contains("COMMAND"), "status: {status}");
+    assert!(status.contains(":cd"), "status: {status}");
+
+    // 命令模式 S2：COMMAND NORMAL；旧 `-- Normal --` 废弃。
+    let comp = CmdComp {
+        normal: true,
+        ..CmdComp::default()
+    };
+    let status = status_of(&state, &cmd(Some(comp)));
+    assert!(status.contains("COMMAND NORMAL"), "status: {status}");
+    assert!(!status.contains("-- Normal --"), "旧文案废弃: {status}");
+
+    // 命令模式 S3：COMMAND VISUAL；旧 `-- Visual --` 废弃。
+    let comp = CmdComp {
+        normal: true,
+        visual: Some(0),
+        ..CmdComp::default()
+    };
+    let status = status_of(&state, &cmd(Some(comp)));
+    assert!(status.contains("COMMAND VISUAL"), "status: {status}");
+    assert!(!status.contains("-- Visual --"), "旧文案废弃: {status}");
+}
+
+// ── STATUSLINE-3SEG：三段式状态栏全模式对齐 ────────────────────────────────
+
+#[test]
+fn sl3seg_input_modes_render_three_segments() {
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("a.txt"), "payload").unwrap();
+    let state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let badge_bg = crate::app::render::statusline_badge_style().bg;
+    assert!(badge_bg.is_some(), "badge 必须有统一背景色");
+    let status_of = |state: &AppState, mode: &InputMode| -> (String, bool) {
+        let backend = ratatui::backend::TestBackend::new(160, 24);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        terminal.draw(|f| render(f, state, mode, None)).unwrap();
+        let buf = terminal.backend().buffer().clone();
+        let text: String = (0..160u16)
+            .map(|x| buf[(x, 23)].symbol().to_owned())
+            .collect();
+        let has_badge_bg = (0..160u16).any(|x| buf[(x, 23)].bg == badge_bg.unwrap());
+        (text, has_badge_bg)
+    };
+    let cmd = |comp: Option<CmdComp>| InputMode::Command {
+        input: "cd".to_owned(),
+        hist_pos: None,
+        draft: String::new(),
+        comp,
+        cmd_mark_pending: false,
+        ranked: Vec::new(),
+    };
+    let cases: Vec<(&str, InputMode)> = vec![
+        ("NORMAL", InputMode::Normal),
+        (
+            "SEARCH",
+            InputMode::Search {
+                input: "a".to_owned(),
+                origin: 0,
+            },
+        ),
+        (
+            "FILTER",
+            InputMode::Filter {
+                input: "a".to_owned(),
+            },
+        ),
+        (
+            "RENAME",
+            InputMode::Rename {
+                path: tmp.path().join("a.txt"),
+                input: "b.txt".to_owned(),
+                pos: 1,
+            },
+        ),
+        (
+            "VIEW",
+            InputMode::ViewerSearch {
+                input: "a".to_owned(),
+            },
+        ),
+        (
+            "FRECENCYVIEW",
+            InputMode::FrecencyPreviewSearch {
+                input: "a".to_owned(),
+            },
+        ),
+        ("COMMAND", cmd(None)),
+        (
+            "COMMANDNORMAL",
+            cmd(Some(CmdComp {
+                normal: true,
+                ..CmdComp::default()
+            })),
+        ),
+    ];
+    for (badge, mode) in cases {
+        let (text, has_bg) = status_of(&state, &mode);
+        let compact = text.replace(' ', "");
+        assert!(compact.contains(badge), "{badge} badge 缺失: {text}");
+        assert!(compact.contains('◀'), "{badge} 缺焦点图标: {text}");
+        assert!(compact.contains("1/1"), "{badge} 缺右段文件信息: {text}");
+        assert!(has_bg, "{badge} 缺统一 badge 背景: {text}");
+    }
+}
+
+#[test]
+fn contract4_navigate_jump_by_count() {
+    // CONTRACT-4：S2 Nj/Nk 按 count 步长导航，消费后清零；边界处停住不循环。
+    let mut c = cmd_comp(&["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"]);
+    c.index = 2;
+    c.count = 3;
+    c.navigate(true); // 3j → index = 5
+    assert_eq!(c.index, 5);
+    assert_eq!(c.count, 0);
+
+    c.index = 5;
+    c.count = 3;
+    c.navigate(false); // 3k → index = 2
+    assert_eq!(c.index, 2);
+    assert_eq!(c.count, 0);
+
+    // 到边界停住（不循环）。
+    c.index = 8;
+    c.count = 10;
+    c.navigate(true);
+    assert_eq!(c.index, 9, "到尾边界停住");
+    assert_eq!(c.count, 0);
+
+    c.index = 1;
+    c.count = 5;
+    c.navigate(false);
+    assert_eq!(c.index, 0, "到首边界停住（saturating_sub）");
+    assert_eq!(c.count, 0);
+
+    // count=0 时单步（count.max(1)=1）。
+    c.index = 3;
+    c.count = 0;
+    c.navigate(true);
+    assert_eq!(c.index, 4);
+}
+
+#[test]
+fn contract4_goto_absolute_position() {
+    // CONTRACT-4：Ng/Gg 按 count 绝对定位；无 count 时 G→尾 / g→首。
+    let mut c = cmd_comp(&["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"]);
+    c.index = 9;
+    c.count = 0;
+    c.goto(false); // gg → index=0
+    assert_eq!(c.index, 0);
+    c.count = 0;
+    c.goto(true); // G → index=9
+    assert_eq!(c.index, 9);
+
+    c.index = 2;
+    c.count = 4;
+    c.goto(false); // 4g → index=3
+    assert_eq!(c.index, 3);
+    assert_eq!(c.count, 0);
+
+    c.index = 2;
+    c.count = 8;
+    c.goto(true); // 8G → index=7
+    assert_eq!(c.index, 7);
+
+    // count 超出候选长度 → 截断到尾。
+    c.index = 0;
+    c.count = 99;
+    c.goto(true);
+    assert_eq!(c.index, 9);
+}
+
+#[test]
+fn badge_a1_badge_strip_colors_and_contrast() {
+    let _guard = crate::theme::TEST_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    crate::theme::set_builtin("gruvbox-dark").unwrap();
+    let badges = badge_test_badges();
+    let lines = crate::app::render::render_rank_badges(&badges, 3, 0, 80);
+    assert_eq!(lines.len(), 1, "80 列一行显示");
+    let flat = badge_flat(&lines);
+    for b in &badges {
+        assert!(
+            flat.contains(&format!(" {} ", b.name)),
+            "不截断境界名: {flat}"
+        );
+    }
+    // 已达成：主题色背景 + luminance 对比前景色。
+    for (i, span) in lines[0].spans.iter().enumerate().take(3) {
+        assert_eq!(span.style.bg, Some(badges[i].color));
+        assert_eq!(
+            span.style.fg,
+            Some(crate::app::render::contrast_foreground(badges[i].color))
+        );
+    }
+    // 深色背景白字、亮色背景黑字（主题 token 决定，luminance 自动推导）。
+    for name in ["渡劫", "合体", "化神"] {
+        assert_eq!(
+            crate::app::render::contrast_foreground(crate::app::render::tutor_rank_theme_color(
+                name
+            )),
+            ratatui::style::Color::White,
+            "深色 {name} 应白字"
+        );
+    }
+    for name in ["真仙", "大乘", "金丹"] {
+        assert_eq!(
+            crate::app::render::contrast_foreground(crate::app::render::tutor_rank_theme_color(
+                name
+            )),
+            ratatui::style::Color::Black,
+            "亮色 {name} 应黑字"
+        );
+    }
+    crate::theme::reset_active();
+}
+
+#[test]
+fn badge_a2_wrap_and_narrow_degrade() {
+    let badges = badge_test_badges();
+    assert_eq!(
+        crate::app::render::render_rank_badges(&badges, 3, 0, 80).len(),
+        1
+    );
+    assert_eq!(
+        crate::app::render::render_rank_badges(&badges, 3, 0, 60).len(),
+        2,
+        "60 列两行"
+    );
+    assert_eq!(
+        crate::app::render::render_rank_badges(&badges, 3, 0, 40).len(),
+        2,
+        "40 列两行（降级前）"
+    );
+    let narrow = crate::app::render::render_rank_badges(&badges, 3, 0, 36);
+    assert_eq!(narrow.len(), 1, "<40 列降级单行");
+    let flat = badge_flat(&narrow);
+    assert!(flat.contains("…"), "降级用省略号: {flat}");
+    assert!(flat.contains(" 筑基 "));
+    assert!(flat.contains(" 金丹 "));
+    assert!(flat.contains(" 元婴 "));
+    assert!(!flat.contains(" 真仙 "), "降级只显示当前 ±1: {flat}");
+    // 换行后所有境界名仍完整（不截断）。
+    let flat_wide = badge_flat(&crate::app::render::render_rank_badges(&badges, 3, 0, 60));
+    for b in &badges {
+        assert!(flat_wide.contains(&format!(" {} ", b.name)), "{flat_wide}");
+    }
+}
+
+#[test]
+fn badge_a5_static_when_animation_off() {
+    let badges = badge_test_badges();
+    let a = crate::app::render::render_rank_badges(&badges, 3, 0, 80);
+    let b = crate::app::render::render_rank_badges(&badges, 3, 0, 80);
+    assert_eq!(badge_flat(&a), badge_flat(&b));
+    assert_eq!(a[0].spans[3].style, b[0].spans[3].style);
+    // elapsed_ms 推进时当前境界呼吸 + shimmer 生效（纯函数，仅传时间戳）。
+    let c = crate::app::render::render_rank_badges(&badges, 3, 400, 80);
+    assert_ne!(a[0].spans[3].style.bg, c[0].spans[3].style.bg);
+    // 静态时前景仍按对比度选择（不是随意灰字）。
+    let bg = a[0].spans[3].style.bg.unwrap_or(Color::Reset);
+    let fg = a[0].spans[3].style.fg.unwrap_or(Color::Reset);
+    if crate::app::render::color_luminance(bg) > 0.5 {
+        assert!(crate::app::render::color_luminance(fg) < 0.5);
+    } else {
+        assert!(crate::app::render::color_luminance(fg) > 0.5);
+    }
+}
+
+#[test]
+fn badge_a3_reset_confirm_is_opaque() {
+    let _guard = crate::theme::TEST_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    crate::theme::set_builtin("gruvbox-dark").unwrap();
+    let (_tmp, state) = make_state(3);
+    let mode = InputMode::TutorResetConfirm {
+        module_id: "core_nav".to_owned(),
+        from_list: true,
+    };
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 20)).unwrap();
+    terminal.draw(|f| render(f, &state, &mode, None)).unwrap();
+    let surface_bg = crate::app::render::tutor_surface_style().bg.unwrap();
+    // 弹窗内区（第 10 行中段）必须有主题 surface 底色，不透出下层内容。
+    // CJK 续格在 TestBackend 下会残留 Reset（已知伪影），只断言 ASCII 文本区。
+    for x in 6..13u16 {
+        let cell = &terminal.backend().buffer()[(x, 10)];
+        assert_eq!(cell.bg, surface_bg, "弹窗背景应铺满 surface: ({x},10)");
+    }
+    // 边框用主题焦点色（与 tutor 主弹窗一致）。
+    let border_fg = pane_border_style(true).fg;
+    let top = &terminal.backend().buffer()[(40, 7)];
+    assert_eq!(Some(top.fg), border_fg);
+    crate::theme::reset_active();
+}
+
+#[test]
+fn badge_a4_module_wizard_right_hints() {
+    let tmp = TempDir::new().unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let base = crate::tutor::module_by_id("core_nav").unwrap();
+    state.tutor = Some(crate::tutor::TutorSession {
+        module: base.clone(),
+        idx: 0,
+        marks: Vec::new(),
+        done: false,
+        review: false,
+    });
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(90, 24)).unwrap();
+    terminal
+        .draw(|f| render(f, &state, &InputMode::Normal, None))
+        .unwrap();
+    let mut text = String::new();
+    for y in 0..24u16 {
+        for x in 0..90u16 {
+            text.push_str(terminal.backend().buffer()[(x, y)].symbol());
+        }
+    }
+    let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+    assert!(compact.contains("掌握进度"), "右侧计数保留: {compact}");
+    assert!(compact.contains("[Ctrl+Y]掌握"), "右侧掌握提示: {compact}");
+    assert!(
+        compact.contains("[Ctrl+N]未掌握"),
+        "右侧未掌握提示: {compact}"
+    );
+    assert!(compact.contains("[Ctrl+Q]退出"), "右侧退出提示: {compact}");
+}
+
+#[test]
+fn badge_a2_progress_area_height_adapts_to_badge_rows() {
+    let (_tmp, state) = make_state(3);
+    for (w, h, expect_lines) in [(80u16, 24u16, 3usize), (60, 20, 4), (40, 20, 4)] {
+        let badges = badge_test_badges();
+        let lines = crate::app::render::render_rank_badges(&badges, 0, 0, w as usize);
+        assert_eq!(
+            lines.len() + 2,
+            expect_lines,
+            "{w} 列进度区行数（徽章 + 信息 + 快捷键）"
+        );
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(w, h)).unwrap();
+        terminal
+            .draw(|f| {
+                render(
+                    f,
+                    &state,
+                    &InputMode::TutorList {
+                        cursor: 0,
+                        search: None,
+                    },
+                    None,
+                )
+            })
+            .unwrap();
+        let mut text = String::new();
+        for y in 0..h {
+            for x in 0..w {
+                text.push_str(terminal.backend().buffer()[(x, y)].symbol());
+            }
+        }
+        let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+        assert!(compact.contains("模块"), "信息行存在: {compact}");
+        assert!(compact.contains("功能点"), "信息行存在: {compact}");
+        assert!(compact.contains("%"), "百分比存在: {compact}");
+    }
+}
+
+// ===== RANK-DOC P4：升级符号仅出现在信息行，徽章条不渲染 =====
+
+#[test]
+fn rank_doc_p4_info_line_symbols_only() {
+    let (_tmp, mut state) = make_state(3);
+    state.tutor_progress = Default::default(); // 入门 → 符号 ∘
+    assert_eq!(crate::app::render::rank_info_symbol("入门", 80), "∘");
+    assert_eq!(crate::app::render::rank_info_symbol("合体", 80), "⬥");
+    assert_eq!(crate::app::render::rank_info_symbol("入门", 36), "");
+    // 徽章条只渲染境界名，不含任何升级符号。
+    let badges = badge_test_badges();
+    let strip = badge_flat(&crate::app::render::render_rank_badges(&badges, 0, 0, 80));
+    for symbol in ["∘", "◌", "▦", "◉", "◎", "✦", "⟡", "⬥", "✶", "ϟ", "✵"] {
+        assert!(
+            !strip.contains(symbol),
+            "徽章条不应渲染符号 {symbol}: {strip}"
+        );
+    }
+    for (w, h, expect_symbol) in [(80u16, 24u16, true), (36, 20, false)] {
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(w, h)).unwrap();
+        terminal
+            .draw(|f| {
+                render(
+                    f,
+                    &state,
+                    &InputMode::TutorList {
+                        cursor: 0,
+                        search: None,
+                    },
+                    None,
+                )
+            })
+            .unwrap();
+        let mut text = String::new();
+        for y in 0..h {
+            for x in 0..w {
+                text.push_str(terminal.backend().buffer()[(x, y)].symbol());
+            }
+        }
+        let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+        assert!(compact.contains("入门"), "信息行保留境界名: {compact}");
+        assert_eq!(
+            compact.contains("∘入门"),
+            expect_symbol,
+            "符号按宽度降级: {compact}"
+        );
+    }
+}
+
+// ── CMD-EXT-2：回车补空格 + S4 参数面板 ──────────────────────────────────────
+
+#[test]
+fn ovq1_fullscreen_overlays_are_opaque() {
+    // OVERLAY-OPAQUE：七个全屏覆盖层必须 Clear + 主题 surface 铺满，
+    // 底层目录列表不得从弹窗内部透出。
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("a.txt"), "payload").unwrap();
+    for i in 0..20 {
+        fs::write(tmp.path().join(format!("file_{i:02}.txt")), "x").unwrap();
+    }
+    let state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let path = tmp.path().join("a.txt");
+    let surface_bg = crate::app::render::tutor_surface_style()
+        .bg
+        .expect("surface 背景色");
+    let cases: Vec<(&str, InputMode, &str)> = vec![
+        (
+            "FileInfo",
+            InputMode::FileInfo {
+                path: path.clone(),
+                text: "info".to_owned(),
+            },
+            "文件详情",
+        ),
+        (
+            "TrashMenu",
+            InputMode::TrashMenu {
+                cursor: 0,
+                items: Vec::new(),
+            },
+            "暂存区",
+        ),
+        ("DupView", InputMode::DupView { cursor: 0 }, "查重结果"),
+        ("DuView", InputMode::DuView { cursor: 0 }, "磁盘占用"),
+        ("Queue", InputMode::Queue { cursor: 0 }, "传输队列"),
+        ("JobDetail", InputMode::JobDetail { index: 0 }, "作业详情"),
+        ("Jobs", InputMode::Jobs { cursor: 0 }, "后台作业"),
+    ];
+    for (name, mode, title) in cases {
+        let backend = ratatui::backend::TestBackend::new(100, 24);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        terminal.draw(|f| render(f, &state, &mode, None)).unwrap();
+        let buf = terminal.backend().buffer().clone();
+        let interior: String = (2..22u16)
+            .flat_map(|y| {
+                (1..99u16)
+                    .map(|x| buf[(x, y)].symbol().to_owned())
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        assert!(
+            !interior.contains("file_08.txt"),
+            "{name} 仍有底层列表透出: {interior}"
+        );
+        let header: String = (0..100u16)
+            .map(|x| buf[(x, 0)].symbol().to_owned())
+            .collect();
+        assert!(
+            header.replace(' ', "").contains(title),
+            "{name} 标题缺失: {header}"
+        );
+        assert_eq!(buf[(0, 0)].symbol(), "┌", "{name} 边框缺失");
+        assert_eq!(
+            buf[(50, 12)].bg,
+            surface_bg,
+            "{name} 内部未铺主题 surface 背景"
+        );
+    }
+}

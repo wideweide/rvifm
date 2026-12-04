@@ -1,0 +1,2188 @@
+use super::*;
+
+#[test]
+fn fix9_text_entry_modes_control_ime_transitions() {
+    assert!(!ime_editable_mode(&InputMode::Normal));
+    assert!(ime_editable_mode(&InputMode::Search {
+        input: String::new(),
+        origin: 0,
+    }));
+    assert!(ime_editable_mode(&InputMode::Command {
+        input: String::new(),
+        hist_pos: None,
+        draft: String::new(),
+        comp: None,
+        ranked: Vec::new(),
+        cmd_mark_pending: false,
+    }));
+    assert!(!ime_editable_mode(&InputMode::JumpSelect {
+        input: String::new(),
+        cursor: 0,
+        entries: Vec::new(),
+        kind: JumpKind::Unified,
+        normal: true,
+        g_pending: false,
+    }));
+}
+
+#[test]
+fn q_and_ctrl_c_quit() {
+    assert!(is_quit_key(KeyEvent::new(
+        KeyCode::Char('q'),
+        KeyModifiers::NONE
+    )));
+    assert!(is_quit_key(KeyEvent::new(
+        KeyCode::Char('c'),
+        KeyModifiers::CONTROL
+    )));
+}
+
+#[test]
+fn other_keys_do_not_quit() {
+    assert!(!is_quit_key(KeyEvent::new(
+        KeyCode::Char('x'),
+        KeyModifiers::NONE
+    )));
+    assert!(!is_quit_key(KeyEvent::new(
+        KeyCode::Char('c'),
+        KeyModifiers::NONE
+    )));
+    // Windows 会额外发送 Release 事件，必须忽略。
+    let release = KeyEvent {
+        kind: KeyEventKind::Release,
+        ..KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE)
+    };
+    assert!(!is_quit_key(release));
+}
+
+#[test]
+fn j_k_move_cursor() {
+    let (_tmp, mut state) = make_state(3);
+    let layers = config::keymap_layers();
+    let keymap = crate::keymap::Keymap::with_layers(layers.prepend, layers.append, layers.replace);
+    let mut input = InputState::with_keymap(keymap);
+    assert_eq!(
+        press(
+            &mut state,
+            &mut input,
+            KeyCode::Char('j'),
+            KeyModifiers::NONE
+        ),
+        Outcome::Continue
+    );
+    assert_eq!(state.active_tab().cursor, 1);
+    assert_eq!(
+        press(
+            &mut state,
+            &mut input,
+            KeyCode::Char('k'),
+            KeyModifiers::NONE
+        ),
+        Outcome::Continue
+    );
+    assert_eq!(state.active_tab().cursor, 0);
+}
+
+#[test]
+fn gg_and_g_jump_top_and_bottom() {
+    let (_tmp, mut state) = make_state(5);
+    let layers = config::keymap_layers();
+    let keymap = crate::keymap::Keymap::with_layers(layers.prepend, layers.append, layers.replace);
+    let mut input = InputState::with_keymap(keymap);
+
+    assert_eq!(
+        press(
+            &mut state,
+            &mut input,
+            KeyCode::Char('G'),
+            KeyModifiers::NONE
+        ),
+        Outcome::Continue
+    );
+    assert_eq!(state.active_tab().cursor, 4);
+
+    assert_eq!(
+        press(
+            &mut state,
+            &mut input,
+            KeyCode::Char('g'),
+            KeyModifiers::NONE
+        ),
+        Outcome::Continue
+    );
+    assert_eq!(input.seq, [Key::plain(KeyCode::Char('g'))]); // 等待第二键
+    assert_eq!(
+        press(
+            &mut state,
+            &mut input,
+            KeyCode::Char('g'),
+            KeyModifiers::NONE
+        ),
+        Outcome::Continue
+    );
+    assert!(input.seq.is_empty()); // 序列已清空
+    assert_eq!(state.active_tab().cursor, 0);
+}
+
+#[test]
+fn unknown_g_sequence_is_discarded() {
+    let (_tmp, mut state) = make_state(3);
+    let layers = config::keymap_layers();
+    let keymap = crate::keymap::Keymap::with_layers(layers.prepend, layers.append, layers.replace);
+    let mut input = InputState::with_keymap(keymap);
+    // `g` 后跟未知第二键：序列丢弃，不产生移动，也不退出。
+    assert_eq!(
+        press(
+            &mut state,
+            &mut input,
+            KeyCode::Char('g'),
+            KeyModifiers::NONE
+        ),
+        Outcome::Continue
+    );
+    assert_eq!(
+        press(
+            &mut state,
+            &mut input,
+            KeyCode::Char('x'),
+            KeyModifiers::NONE
+        ),
+        Outcome::Continue
+    );
+    assert!(input.seq.is_empty()); // 序列已清空
+    assert_eq!(state.active_tab().cursor, 0);
+    // 序列内的 `q` 被当作第二键丢弃，之后的 `q` 才退出。
+    assert_eq!(
+        press(
+            &mut state,
+            &mut input,
+            KeyCode::Char('g'),
+            KeyModifiers::NONE
+        ),
+        Outcome::Continue
+    );
+    assert_eq!(
+        press(
+            &mut state,
+            &mut input,
+            KeyCode::Char('q'),
+            KeyModifiers::NONE
+        ),
+        Outcome::Continue
+    );
+    assert_eq!(
+        press(
+            &mut state,
+            &mut input,
+            KeyCode::Char('q'),
+            KeyModifiers::NONE
+        ),
+        Outcome::Quit
+    );
+}
+
+#[test]
+fn ctrl_u_d_half_page() {
+    let (_tmp, mut state) = make_state(20);
+    let layers = config::keymap_layers();
+    let keymap = crate::keymap::Keymap::with_layers(layers.prepend, layers.append, layers.replace);
+    let mut input = InputState::with_keymap(keymap);
+
+    assert_eq!(
+        press(
+            &mut state,
+            &mut input,
+            KeyCode::Char('d'),
+            KeyModifiers::CONTROL
+        ),
+        Outcome::Continue
+    );
+    assert_eq!(state.active_tab().cursor, 4); // (10-1)/2 = 4
+    assert_eq!(
+        press(
+            &mut state,
+            &mut input,
+            KeyCode::Char('d'),
+            KeyModifiers::CONTROL
+        ),
+        Outcome::Continue
+    );
+    assert_eq!(state.active_tab().cursor, 8);
+    assert_eq!(
+        press(
+            &mut state,
+            &mut input,
+            KeyCode::Char('u'),
+            KeyModifiers::CONTROL
+        ),
+        Outcome::Continue
+    );
+    assert_eq!(state.active_tab().cursor, 4);
+    assert_eq!(
+        press(
+            &mut state,
+            &mut input,
+            KeyCode::Char('u'),
+            KeyModifiers::CONTROL
+        ),
+        Outcome::Continue
+    );
+    assert_eq!(state.active_tab().cursor, 0);
+    // 顶部继续 Ctrl-u：钳制不越界。
+    assert_eq!(
+        press(
+            &mut state,
+            &mut input,
+            KeyCode::Char('u'),
+            KeyModifiers::CONTROL
+        ),
+        Outcome::Continue
+    );
+    assert_eq!(state.active_tab().cursor, 0);
+}
+
+#[test]
+fn gt_gt_and_counted_gt() {
+    let mut state = AppState::new(tab_at("C:/a"));
+    state.push_tab(tab_at("C:/b"));
+    state.push_tab(tab_at("C:/c"));
+    state.active = 0; // push_tab 会切到新 tab，这里归位到第一个
+    let layers = config::keymap_layers();
+    let keymap = crate::keymap::Keymap::with_layers(layers.prepend, layers.append, layers.replace);
+    let mut input = InputState::with_keymap(keymap);
+
+    // gt 循环：a → b → c → a。
+    assert_eq!(
+        press(
+            &mut state,
+            &mut input,
+            KeyCode::Char('g'),
+            KeyModifiers::NONE
+        ),
+        Outcome::Continue
+    );
+    assert_eq!(
+        press(
+            &mut state,
+            &mut input,
+            KeyCode::Char('t'),
+            KeyModifiers::NONE
+        ),
+        Outcome::Continue
+    );
+    assert_eq!(state.active, 1);
+    assert_eq!(
+        press(
+            &mut state,
+            &mut input,
+            KeyCode::Char('g'),
+            KeyModifiers::NONE
+        ),
+        Outcome::Continue
+    );
+    assert_eq!(
+        press(
+            &mut state,
+            &mut input,
+            KeyCode::Char('t'),
+            KeyModifiers::NONE
+        ),
+        Outcome::Continue
+    );
+    assert_eq!(state.active, 2);
+    assert_eq!(
+        press(
+            &mut state,
+            &mut input,
+            KeyCode::Char('g'),
+            KeyModifiers::NONE
+        ),
+        Outcome::Continue
+    );
+    assert_eq!(
+        press(
+            &mut state,
+            &mut input,
+            KeyCode::Char('t'),
+            KeyModifiers::NONE
+        ),
+        Outcome::Continue
+    );
+    assert_eq!(state.active, 0);
+
+    // gT 反向循环：a → c。
+    assert_eq!(
+        press(
+            &mut state,
+            &mut input,
+            KeyCode::Char('g'),
+            KeyModifiers::NONE
+        ),
+        Outcome::Continue
+    );
+    assert_eq!(
+        press(
+            &mut state,
+            &mut input,
+            KeyCode::Char('T'),
+            KeyModifiers::NONE
+        ),
+        Outcome::Continue
+    );
+    assert_eq!(state.active, 2);
+
+    // `2gt` 跳到第 2 个 tab（1 起始）。
+    for code in [KeyCode::Char('2'), KeyCode::Char('g'), KeyCode::Char('t')] {
+        press(&mut state, &mut input, code, KeyModifiers::NONE);
+    }
+    assert_eq!(state.active, 1);
+    assert_eq!(input.count, None);
+}
+
+#[test]
+fn count_is_dropped_by_unrelated_keys() {
+    let (_tmp, mut state) = make_state(10);
+    let layers = config::keymap_layers();
+    let keymap = crate::keymap::Keymap::with_layers(layers.prepend, layers.append, layers.replace);
+    let mut input = InputState::with_keymap(keymap);
+    press(
+        &mut state,
+        &mut input,
+        KeyCode::Char('3'),
+        KeyModifiers::NONE,
+    );
+    assert_eq!(input.count, Some(3));
+    press(
+        &mut state,
+        &mut input,
+        KeyCode::Char('j'),
+        KeyModifiers::NONE,
+    );
+    assert_eq!(input.count, None); // 计数被动作键丢弃
+    assert_eq!(state.active_tab().cursor, 3); // M24-5：3j 移动 3 行
+}
+
+#[test]
+fn m489_ime_periodic_probe_respects_editable_modes() {
+    // M48-9：仅 Normal 且到期的周期探测生效；文本输入模式不竞争。
+    let now = std::time::Instant::now();
+    assert!(ime_periodic_due(
+        now + std::time::Duration::from_secs(2),
+        now,
+        false
+    ));
+    assert!(!ime_periodic_due(
+        now,
+        now + std::time::Duration::from_secs(1),
+        false
+    ));
+    assert!(!ime_periodic_due(
+        now + std::time::Duration::from_secs(2),
+        now,
+        true
+    ));
+}
+
+#[test]
+fn zkey4_viewport_positioning_keeps_cursor() {
+    // ZKEY-4：zt/zz/zb 只改视口、不改光标索引，尊重 scrolloff。
+    let tmp = TempDir::new().unwrap();
+    for i in 0..100 {
+        fs::write(tmp.path().join(format!("f{i:03}")), "").unwrap();
+    }
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.config.ui.scrolloff = 2;
+    state.active_tab_mut().cursor = 50;
+    let mut input = crate::app::InputState::default();
+    let mut msg = None;
+    let seq = |code: KeyCode,
+               state: &mut AppState,
+               input: &mut crate::app::InputState,
+               msg: &mut Option<String>| {
+        press_msg(state, input, msg, KeyCode::Char('z'), KeyModifiers::NONE);
+        press_msg(state, input, msg, code, KeyModifiers::NONE);
+    };
+    seq(KeyCode::Char('t'), &mut state, &mut input, &mut msg);
+    assert_eq!(state.active_tab().scroll, 48, "zt 顶部留 scrolloff");
+    assert_eq!(state.active_tab().cursor, 50);
+    seq(KeyCode::Char('z'), &mut state, &mut input, &mut msg);
+    assert_eq!(state.active_tab().scroll, 45, "zz 中央");
+    assert_eq!(state.active_tab().cursor, 50);
+    seq(KeyCode::Char('b'), &mut state, &mut input, &mut msg);
+    assert_eq!(state.active_tab().scroll, 43, "zb 底部留 scrolloff");
+    assert_eq!(state.active_tab().cursor, 50);
+}
+
+#[test]
+fn zkey3_filter_snapshot_reset_restore_clear() {
+    // ZKEY-3：zR 临时全显 + 快照，zM 恢复，zO 清焦点栏过滤器。
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("a.txt"), "").unwrap();
+    fs::write(tmp.path().join("b.md"), "").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.active_tab_mut().filter = Some("*.txt".to_owned());
+    state.active_tab_mut().right.filter = Some("*.md".to_owned());
+    let mut input = crate::app::InputState::default();
+    let mut msg = None;
+    // zM 无快照
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('z'),
+        KeyModifiers::NONE,
+    );
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('M'),
+        KeyModifiers::NONE,
+    );
+    assert_eq!(msg.as_deref(), Some("无保存的过滤器状态"));
+    // zR
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('z'),
+        KeyModifiers::NONE,
+    );
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('R'),
+        KeyModifiers::NONE,
+    );
+    assert!(state.config.show_hidden);
+    assert!(state.active_tab().filter.is_none());
+    assert!(state.active_tab().right.filter.is_none());
+    let snap = state.filter_snapshot.clone().unwrap();
+    assert_eq!(snap.left[0].as_deref(), Some("*.txt"));
+    // zM 恢复
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('z'),
+        KeyModifiers::NONE,
+    );
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('M'),
+        KeyModifiers::NONE,
+    );
+    assert_eq!(state.active_tab().filter.as_deref(), Some("*.txt"));
+    assert_eq!(state.active_tab().right.filter.as_deref(), Some("*.md"));
+    // zO 清焦点栏（左）过滤，隐藏开关不变
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('z'),
+        KeyModifiers::NONE,
+    );
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('O'),
+        KeyModifiers::NONE,
+    );
+    assert!(state.active_tab().filter.is_none());
+    assert_eq!(state.active_tab().right.filter.as_deref(), Some("*.md"));
+}
+
+#[test]
+fn zkey2_hidden_file_toggle_actions() {
+    // ZKEY-2：za 切换 / zo 显示 / zm 隐藏，与 show_hidden 同源。
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join(".hidden"), "h").unwrap();
+    fs::write(tmp.path().join("visible"), "v").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let mut input = crate::app::InputState::default();
+    let mut msg = None;
+    // za → 显示隐藏文件
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('z'),
+        KeyModifiers::NONE,
+    );
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('a'),
+        KeyModifiers::NONE,
+    );
+    assert!(state.config.show_hidden);
+    assert!(
+        state
+            .active_tab()
+            .entries
+            .iter()
+            .any(|i| i.name == ".hidden")
+    );
+    assert_eq!(msg.as_deref(), Some("hidden: on"));
+    // zm → 隐藏
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('z'),
+        KeyModifiers::NONE,
+    );
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('m'),
+        KeyModifiers::NONE,
+    );
+    assert!(!state.config.show_hidden);
+    assert!(
+        state
+            .active_tab()
+            .entries
+            .iter()
+            .all(|i| i.name != ".hidden")
+    );
+    assert_eq!(msg.as_deref(), Some("hidden: off"));
+    // zo → 显示；再 zo 无变化
+    for _ in 0..2 {
+        press_msg(
+            &mut state,
+            &mut input,
+            &mut msg,
+            KeyCode::Char('z'),
+            KeyModifiers::NONE,
+        );
+        press_msg(
+            &mut state,
+            &mut input,
+            &mut msg,
+            KeyCode::Char('o'),
+            KeyModifiers::NONE,
+        );
+    }
+    assert!(state.config.show_hidden);
+    assert_eq!(msg.as_deref(), Some("hidden: on"));
+}
+
+#[test]
+fn m41_2_arrow_keys_match_jkhl_both_panes() {
+    // M41-2：方向键与 k/j/l/h 等价——左 pane（计数/进入/返回定位）与
+    // 右 pane（焦点 pane 内导航/进入/返回）。
+    let tmp = TempDir::new().unwrap();
+    fs::create_dir(tmp.path().join("sub")).unwrap();
+    for n in ["a.txt", "b.txt", "c.txt"] {
+        fs::write(tmp.path().join(n), "x").unwrap();
+    }
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let mut input = InputState::default();
+    // 左 pane：↓ = j、↑ = k。
+    assert_eq!(
+        press(&mut state, &mut input, KeyCode::Down, KeyModifiers::NONE),
+        Outcome::Continue
+    );
+    assert_eq!(state.active_tab().cursor, 1, "↓ 下移一条");
+    assert_eq!(
+        press(&mut state, &mut input, KeyCode::Up, KeyModifiers::NONE),
+        Outcome::Continue
+    );
+    assert_eq!(state.active_tab().cursor, 0, "↑ 上移一条");
+    // 计数前缀：3↓ = 3j。
+    press(
+        &mut state,
+        &mut input,
+        KeyCode::Char('3'),
+        KeyModifiers::NONE,
+    );
+    press(&mut state, &mut input, KeyCode::Down, KeyModifiers::NONE);
+    assert_eq!(state.active_tab().cursor, 3, "3↓ 消耗计数");
+    // → = l：进入目录（目录优先排序下 sub 在首位附近；用名字定位）。
+    let sub_idx = state
+        .active_tab()
+        .entries
+        .iter()
+        .position(|i| i.name == "sub")
+        .unwrap();
+    state.active_tab_mut().cursor = sub_idx;
+    press(&mut state, &mut input, KeyCode::Right, KeyModifiers::NONE);
+    assert_eq!(
+        state.active_tab().location.base_dir(),
+        tmp.path().join("sub"),
+        "→ 进入目录"
+    );
+    // ← = h：返回父目录并定位来源条目（M21-F4）。
+    press(&mut state, &mut input, KeyCode::Left, KeyModifiers::NONE);
+    assert_eq!(
+        state.active_tab().location.base_dir(),
+        tmp.path(),
+        "← 返回父目录"
+    );
+    assert_eq!(state.active_tab().cursor, sub_idx, "← 定位来源条目");
+    // 右 pane：焦点右后 ↓/↑ 移右栏光标，→ 进入，← 返回。
+    {
+        let tab = state.active_tab_mut();
+        tab.right = crate::tab::Pane::from_physical(tmp.path(), Config::default()).unwrap();
+        tab.focus = crate::tab::Focus::Right;
+    }
+    press(&mut state, &mut input, KeyCode::Down, KeyModifiers::NONE);
+    assert_eq!(state.active_tab().right.cursor, 1, "右 pane ↓");
+    // 右 pane 打开 = M14-1 仅物理目录：定位到 sub（索引 0，目录优先）再按 →。
+    state.active_tab_mut().right.cursor = 0;
+    press(&mut state, &mut input, KeyCode::Right, KeyModifiers::NONE);
+    assert_eq!(
+        state.active_tab().right.location.base_dir(),
+        tmp.path().join("sub"),
+        "右 pane → 进入目录"
+    );
+    press(&mut state, &mut input, KeyCode::Left, KeyModifiers::NONE);
+    assert_eq!(
+        state.active_tab().right.location.base_dir(),
+        tmp.path(),
+        "右 pane ← 返回"
+    );
+    assert_eq!(
+        state.active_tab().location.base_dir(),
+        tmp.path(),
+        "左 pane 不受影响"
+    );
+}
+
+#[test]
+fn m41_3_mouse_click_focus_and_highlight_both_panes() {
+    // M41-3：单击切焦点 + 光标移至命中条目（高亮随焦点）；已聚焦行再击
+    // 打开（右 pane = M14-1 进入目录语义，文件 no-op）；滚轮作用于焦点
+    // pane。左右 pane 均有 `..` 行（普通条目从父行后开始）。
+    let tmp = TempDir::new().unwrap();
+    fs::create_dir(tmp.path().join("sub")).unwrap();
+    for n in ["a.txt", "b.txt"] {
+        fs::write(tmp.path().join(n), "x").unwrap();
+    }
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.active_tab_mut().right =
+        crate::tab::Pane::from_physical(tmp.path(), Config::default()).unwrap();
+    let mut msg: Option<String> = None;
+    let area = ratatui::layout::Rect::new(0, 0, 80, 24);
+    let [_, left, right, _] = pane_layout(area, crate::config::LayoutMode::Dual, false);
+    let borders = state.config.ui.pane_borders;
+    let left_inner = left_list_area(borders, left);
+    let right_inner = left_list_area(borders, right);
+    let down = |column: u16, row: u16| MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Left),
+        column,
+        row,
+        modifiers: KeyModifiers::NONE,
+    };
+    // 1) 单击右 pane idx 1（a.txt；父行之后第 2 项）→ 焦点右 + 光标 1。
+    handle_mouse(
+        &mut state,
+        &InputMode::Normal,
+        &down(right_inner.x, right_inner.y + 2),
+        &mut msg,
+        area,
+    );
+    assert_eq!(
+        state.active_tab().focus,
+        crate::tab::Focus::Right,
+        "焦点切右"
+    );
+    assert_eq!(state.active_tab().right.cursor, 1, "右光标移至命中行");
+    assert_eq!(
+        state.active_tab().right.location.base_dir(),
+        tmp.path(),
+        "首次单击不打开"
+    );
+    // 2) 再击同一行（idx 1 = 文件）→ enter_selected 文件 no-op。
+    handle_mouse(
+        &mut state,
+        &InputMode::Normal,
+        &down(right_inner.x, right_inner.y + 2),
+        &mut msg,
+        area,
+    );
+    assert_eq!(
+        state.active_tab().right.location.base_dir(),
+        tmp.path(),
+        "已聚焦文件行再击不进入"
+    );
+    // 3) 单击右 pane idx 0（sub）→ 光标 0；再击 → 进入 sub。
+    handle_mouse(
+        &mut state,
+        &InputMode::Normal,
+        &down(right_inner.x, right_inner.y + 1),
+        &mut msg,
+        area,
+    );
+    assert_eq!(state.active_tab().right.cursor, 0, "右光标移至首行");
+    handle_mouse(
+        &mut state,
+        &InputMode::Normal,
+        &down(right_inner.x, right_inner.y + 1),
+        &mut msg,
+        area,
+    );
+    assert_eq!(
+        state.active_tab().right.location.base_dir(),
+        tmp.path().join("sub"),
+        "已聚焦目录行再击进入"
+    );
+    // 4) 单击左 pane 条目 idx 0（`..` 行下第 1 行）→ 焦点切左 + 光标 0。
+    handle_mouse(
+        &mut state,
+        &InputMode::Normal,
+        &down(left_inner.x, left_inner.y + 1),
+        &mut msg,
+        area,
+    );
+    assert_eq!(
+        state.active_tab().focus,
+        crate::tab::Focus::Left,
+        "焦点切左"
+    );
+    assert_eq!(state.active_tab().cursor, 0, "左光标移至命中行");
+    // 5) 滚轮作用于焦点 pane（左）：↑ 光标回 `..` 行语义 = cursor 不动
+    // （move_cursor 向上在 `..` 行停留——FEAT-2），改用 ↓ 验证下移。
+    let wheel = |kind: MouseEventKind, column: u16, row: u16| MouseEvent {
+        kind,
+        column,
+        row,
+        modifiers: KeyModifiers::NONE,
+    };
+    handle_mouse(
+        &mut state,
+        &InputMode::Normal,
+        &wheel(MouseEventKind::ScrollDown, left_inner.x, left_inner.y + 1),
+        &mut msg,
+        area,
+    );
+    assert_eq!(state.active_tab().cursor, 1, "滚轮下移焦点 pane 光标");
+    // 6) 滚轮在右 pane 内区发起，仍作用于焦点 pane（左）。
+    handle_mouse(
+        &mut state,
+        &InputMode::Normal,
+        &wheel(MouseEventKind::ScrollUp, right_inner.x, right_inner.y),
+        &mut msg,
+        area,
+    );
+    assert_eq!(
+        state.active_tab().cursor,
+        0,
+        "右区滚轮仍作用于焦点 pane（左）"
+    );
+    assert_eq!(
+        state.active_tab().right.cursor,
+        0,
+        "右 pane 光标不受非焦点滚轮影响"
+    );
+}
+
+#[test]
+fn filter_jump_empty_query_shows_all_and_ranked_order() {
+    // M8-12：空查询全显且保持传入序（load_jump_entries 返回时已按
+    // aging ranked 排序，选择器不再二次排序）。
+    let entries = vec![
+        scored("/b/high", "file", 9.0),
+        scored("/c/mid", "dir", 5.0),
+        scored("/a/low", "dir", 1.0),
+    ];
+    let out = filter_jump(&entries, "");
+    assert_eq!(out.len(), 3);
+    let paths: Vec<&str> = out.iter().map(|e| e.path.as_str()).collect();
+    assert_eq!(paths, ["/b/high", "/c/mid", "/a/low"]);
+}
+
+#[test]
+fn filter_jump_query_filters_by_grade() {
+    // M8-12：非空查询按分级过滤（文件名包含 notes），排除无关条目。
+    let entries = vec![
+        scored("/f/notes.txt", "file", 5.0),
+        scored("/w/proj", "dir", 9.0),
+        scored("/other/noTES.md", "file", 1.0),
+    ];
+    let out = filter_jump(&entries, "notes");
+    assert_eq!(out.len(), 2, "包含 notes 的条目应保留");
+    assert!(
+        out.iter()
+            .all(|e| e.path.contains("notes") || e.path.contains("noTES"))
+    );
+    // 无匹配查询 → 空。
+    let none = filter_jump(&entries, "zzz-no-match");
+    assert!(none.is_empty());
+}
+
+#[test]
+fn jump_to_dir_navigates_and_pushes_history() {
+    // M8-12：选定目录条目 → 当前 tab cd（history 入栈、光标复位）。
+    let tmp = TempDir::new().unwrap();
+    let sub = tmp.path().join("target");
+    std::fs::create_dir(&sub).unwrap();
+    let (_t, mut state) = make_state(2);
+    let hist_before = state.active_tab().history.len();
+
+    let entry = scored(&sub.display().to_string().replace('\\', "/"), "dir", 5.0);
+    let msg = jump_to(&mut state, &entry).unwrap();
+    assert!(msg.contains("跳转目录"), "{msg}");
+    assert_eq!(state.active_tab().history.len(), hist_before + 1);
+    assert_eq!(
+        state.active_tab().location.base_dir(),
+        sub,
+        "应 cd 到目标目录"
+    );
+    assert_eq!(state.active_tab().cursor, 0);
+}
+
+#[test]
+fn m456b_jump_to_writes_focused_pane() {
+    // M45-6b：`o` 结果跳转写入焦点 pane——右焦点时左 pane 保持不变。
+    let tmp = TempDir::new().unwrap();
+    let left_dir = tmp.path().join("left");
+    let right_dir = tmp.path().join("right");
+    let target_dir = tmp.path().join("target");
+    let file_dir = tmp.path().join("files");
+    fs::create_dir(&left_dir).unwrap();
+    fs::create_dir(&right_dir).unwrap();
+    fs::create_dir(&target_dir).unwrap();
+    fs::create_dir(&file_dir).unwrap();
+    fs::write(file_dir.join("note.txt"), "x").unwrap();
+
+    let mut state = AppState::new(Tab::from_physical(&left_dir, Config::default()).unwrap());
+    state.active_tab_mut().right =
+        crate::tab::Pane::from_physical(&right_dir, Config::default()).unwrap();
+    state.active_tab_mut().focus = crate::tab::Focus::Right;
+    let left_before = state.active_tab().location.clone();
+    let hist_before = state.active_tab().history.len();
+
+    // 目录跳转。
+    let entry = scored(
+        &target_dir.display().to_string().replace('\\', "/"),
+        "dir",
+        5.0,
+    );
+    let msg = jump_to(&mut state, &entry).unwrap();
+    assert!(msg.contains("跳转目录"), "{msg}");
+    assert_eq!(
+        state.active_tab().right.location.base_dir(),
+        target_dir,
+        "右 pane 跳到目标目录"
+    );
+    assert_eq!(state.active_tab().location, left_before, "左 pane 不变");
+    assert_eq!(state.active_tab().history.len(), hist_before, "左历史不变");
+
+    // 文件定位。
+    let file = file_dir.join("note.txt");
+    let entry = scored(&file.display().to_string().replace('\\', "/"), "file", 5.0);
+    let msg = jump_to(&mut state, &entry).unwrap();
+    assert!(msg.contains("定位"), "{msg}");
+    assert_eq!(state.active_tab().right.location.base_dir(), file_dir);
+    let idx = state
+        .active_tab()
+        .right
+        .entries
+        .iter()
+        .position(|e| e.name == "note.txt")
+        .unwrap();
+    assert_eq!(state.active_tab().right.cursor, idx, "右 pane 光标定位");
+    assert_eq!(state.active_tab().location, left_before, "左 pane 仍不变");
+}
+
+#[test]
+fn jump_to_file_positions_cursor_in_parent() {
+    // M8-12：选定文件条目 → 切到父目录并光标定位（纯导航，不开 opener）。
+    let tmp = TempDir::new().unwrap();
+    let sub = tmp.path().join("docs");
+    std::fs::create_dir(&sub).unwrap();
+    fs::write(sub.join("hello.txt"), "x").unwrap();
+    let (_t, mut state) = make_state(1);
+
+    let file_path = sub
+        .join("hello.txt")
+        .display()
+        .to_string()
+        .replace('\\', "/");
+    let entry = scored(&file_path, "file", 5.0);
+    let msg = jump_to(&mut state, &entry).unwrap();
+    assert!(msg.contains("定位"), "{msg}");
+    assert_eq!(
+        state.active_tab().location.base_dir(),
+        sub,
+        "应切到文件父目录"
+    );
+    let cursor_name = state
+        .active_tab()
+        .entries
+        .get(state.active_tab().cursor)
+        .map(|i| i.name.clone());
+    assert_eq!(
+        cursor_name.as_deref(),
+        Some("hello.txt"),
+        "光标应定位在文件"
+    );
+}
+
+#[test]
+fn tab_bar_visible_and_updates_on_tabnew() {
+    // M14-2：标签栏渲染（1:dir 高亮），:tabnew 后 2:dir 出现且高亮移动。
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("a.txt"), "").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let backend = ratatui::backend::TestBackend::new(80, 10);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+
+    // 单 tab：1:tmpdir 高亮。
+    terminal
+        .draw(|f| render(f, &state, &InputMode::Normal, None))
+        .unwrap();
+    let buf = terminal.backend().buffer().clone();
+    let mut tab_row = String::new();
+    for x in 0..80u16 {
+        let c = &buf[(x, 0)];
+        tab_row.push_str(c.symbol());
+    }
+    assert!(tab_row.contains("1:"), "tab bar: {tab_row}");
+
+    // :tabnew → 2 tabs，2:tmpdir 出现且高亮在第二个。
+    exec_command_impl(&mut state, "tabnew").unwrap();
+    terminal
+        .draw(|f| render(f, &state, &InputMode::Normal, None))
+        .unwrap();
+    let buf = terminal.backend().buffer().clone();
+    let mut tab_row = String::new();
+    for x in 0..80u16 {
+        let c = &buf[(x, 0)];
+        tab_row.push_str(c.symbol());
+    }
+    assert!(tab_row.contains("2:"), "tabnew 后 tab bar: {tab_row}");
+    // 激活标签（M27-2 TabLineSel：黑字加粗回退）落在 "2:" 起始处。
+    let two_x = tab_row.find("2:").unwrap_or(0) as u16;
+    let cell = &buf[(two_x, 0)];
+    assert!(
+        cell.modifier.contains(Modifier::BOLD) && cell.fg == Color::Black,
+        "2: 段应高亮（TabLineSel 回退）: fg={:?} mods={:?}",
+        cell.fg,
+        cell.modifier
+    );
+}
+
+#[test]
+fn jk_wrap_around_in_handle_key() {
+    // M13-4：handle_key 层 j/k 环绕。
+    let (_t, mut state) = make_state(3);
+    let layers = config::keymap_layers();
+    let keymap = crate::keymap::Keymap::with_layers(layers.prepend, layers.append, layers.replace);
+    let mut input = InputState::with_keymap(keymap);
+    let mut msg: Option<String> = None;
+    state.active_tab_mut().cursor = 2; // 尾行
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('j'),
+        KeyModifiers::NONE,
+    );
+    assert_eq!(state.active_tab().cursor, 0, "尾行 j 环绕到首行");
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('k'),
+        KeyModifiers::NONE,
+    );
+    // FEAT-2：首行 k 上到 `..` 行（有父行时替代"首→尾"环绕）。
+    assert!(state.active_tab().on_parent_row, "首行 k 上到 .. 行");
+    assert_eq!(state.active_tab().cursor, 0);
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('j'),
+        KeyModifiers::NONE,
+    );
+    assert_eq!(state.active_tab().cursor, 0, "j 从 .. 行回首条目");
+    assert!(!state.active_tab().on_parent_row);
+}
+
+#[test]
+fn exec_j_and_big_j_open_jump_selectors() {
+    // M8-12：:j → 仅目录；:J → 仅文件。open_store_readonly 读全局
+    // config 路径（测试机 DB 可能为空/缺失——entries 数量不参与断言）。
+    let _guard = STORE_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut state = make_state(1).1;
+    let r = exec_command_impl(&mut state, "j");
+    match r {
+        Ok(ExecOutcome::OpenJump { kind, .. }) => assert_eq!(kind, JumpKind::Dir),
+        other => panic!("expected OpenJump Dir, got {other:?}"),
+    }
+    let r = exec_command_impl(&mut state, "J");
+    match r {
+        Ok(ExecOutcome::OpenJump { kind, .. }) => assert_eq!(kind, JumpKind::File),
+        other => panic!("expected OpenJump File, got {other:?}"),
+    }
+}
+
+#[test]
+fn m21e8_jump_selector_80_percent_rect_panes_visible() {
+    // M21-E8（取代 FIX-4 全屏遮罩语义）：`o` 打开后选择器区域 80%×80%
+    // 居中，双 pane 列表在 popup 外仍可见（无遮罩）。
+    let entries = vec![scored("/w/proj", "dir", 9.0)];
+    let (_tmp, state) = make_state(3);
+    let mode = InputMode::JumpSelect {
+        input: String::new(),
+        cursor: 0,
+        entries,
+        kind: JumpKind::Unified,
+        normal: false,
+        g_pending: false,
+    };
+
+    // 80×24：popup = 64×19 @ (8,2)；popup 外 (0,1) 是左 pane 边框（可见）。
+    let backend = ratatui::backend::TestBackend::new(80, 24);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal
+        .draw(|frame| render(frame, &state, &mode, None))
+        .unwrap();
+    let buffer = terminal.backend().buffer().clone();
+    assert_eq!(buffer[(8, 2)].symbol(), "┌", "popup 左上角应居中");
+    assert_eq!(buffer[(71, 2)].symbol(), "┐");
+    assert_eq!(buffer[(8, 20)].symbol(), "└");
+    // 双 pane 不被遮罩（M27-2 vifm 模式：pane 顶部路径行可见 = TopLine
+    // 白底；popup 无遮罩仍成立）。
+    // 焦点 pane = TopLineSel（黑字加粗、默认底）；非焦点 = TopLine（黑字白底）。
+    assert!(
+        buffer[(0, 1)].modifier.contains(Modifier::BOLD) && buffer[(0, 1)].fg == Color::Black,
+        "左 pane TopLineSel（焦点）"
+    );
+    assert_eq!(
+        buffer[(79, 1)].bg,
+        Color::White,
+        "右 pane TopLine（非焦点白底）"
+    );
+
+    // 160×48：popup = 128×38 @ (16,5)。
+    let backend2 = ratatui::backend::TestBackend::new(160, 48);
+    let mut terminal2 = ratatui::Terminal::new(backend2).unwrap();
+    terminal2
+        .draw(|frame| render(frame, &state, &mode, None))
+        .unwrap();
+    let buffer2 = terminal2.backend().buffer().clone();
+    assert_eq!(buffer2[(16, 5)].symbol(), "┌", "160×48 下 popup 左上角");
+    assert_eq!(buffer2[(143, 5)].symbol(), "┐");
+    // 大终端左 pane 焦点 = TopLineSel（黑字加粗，默认底）。
+    assert!(
+        buffer2[(0, 1)].modifier.contains(Modifier::BOLD) && buffer2[(0, 1)].fg == Color::Black,
+        "大终端 pane TopLineSel（焦点）"
+    );
+}
+
+#[test]
+fn fix4_close_selector_restores_list_and_cursor() {
+    // FIX-4：关闭后恢复原列表渲染，光标与滚动位置不变。
+    let entries = vec![scored("/w/proj", "dir", 9.0)];
+    let (_tmp, mut state) = make_state(3);
+    state.active_tab_mut().cursor = 2;
+    let mode = InputMode::JumpSelect {
+        input: String::new(),
+        cursor: 0,
+        entries,
+        kind: JumpKind::Unified,
+        normal: false,
+        g_pending: false,
+    };
+    let backend = ratatui::backend::TestBackend::new(80, 24);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal
+        .draw(|frame| render(frame, &state, &mode, None))
+        .unwrap();
+    // 打开期间光标未被改动（选择器 cursor 是模式局部状态）。
+    assert_eq!(state.active_tab().cursor, 2);
+
+    // 关闭（Normal）后列表完整重绘：首行 f00、光标行（第 3 条目）f02 反显
+    // （M21-F1 几何：pane 边框行 1、`..` 行 2、条目行 3 起，文本列 1 起）。
+    terminal
+        .draw(|frame| render(frame, &state, &InputMode::Normal, None))
+        .unwrap();
+    let buffer = terminal.backend().buffer().clone();
+    let row: Vec<String> = (1..24u16)
+        .map(|y| {
+            (0..48u16)
+                .map(|x| buffer[(x, y)].symbol())
+                .collect::<String>()
+        })
+        .collect();
+    assert!(row[1].contains("../"), "`..` 行在列表顶部: {}", row[1]);
+    assert!(row[2].contains("f00"), "关闭后列表恢复: {}", row[2]);
+    assert!(row[4].contains("f02"), "光标行内容: {}", row[4]);
+    assert!(
+        buffer[(1, 5)].modifier.contains(Modifier::REVERSED),
+        "光标行反显"
+    );
+    assert_eq!(state.active_tab().cursor, 2, "光标不变");
+}
+
+#[test]
+fn feat1_list_offset_matches_cursor_visibility() {
+    // M41-4：有状态偏移（list_offset_sticky）——窗口内保持 prev；
+    // 越上界贴顶、越下界贴底；height 0 → 0。
+    assert_eq!(crate::tab::list_offset_sticky(0, 10, 0), 0);
+    assert_eq!(crate::tab::list_offset_sticky(9, 10, 0), 0, "窗口内不动");
+    assert_eq!(crate::tab::list_offset_sticky(15, 10, 6), 6, "底行可见保持");
+    // 钉底修复核心用例：底行（15=6+9）按 k 上移到 14 → 偏移不变（原无状态
+    // 推导会滚到 5、光标继续钉在底行）。
+    assert_eq!(crate::tab::list_offset_sticky(14, 10, 6), 6);
+    assert_eq!(
+        crate::tab::list_offset_sticky(16, 10, 6),
+        7,
+        "越下界光标贴底"
+    );
+    assert_eq!(
+        crate::tab::list_offset_sticky(3, 10, 6),
+        3,
+        "越上界光标贴顶"
+    );
+    assert_eq!(crate::tab::list_offset_sticky(0, 0, 0), 0);
+}
+
+#[test]
+fn m41_4_viewport_scroll_sticky_sync() {
+    // M41-4：sync_viewport_scroll——列表不动、高亮上移；越界才滚动；
+    // 左/右 pane 独立同步（两栏均有 `..` 行）。
+    let (tmp, mut state) = make_state(30);
+    let _ = &tmp;
+    {
+        let tab = state.active_tab_mut();
+        tab.cursor = 15;
+        tab.right.entries = tab.entries.clone();
+        tab.right.cursor = 25;
+    }
+    // 首帧：cursor 15 越出窗口 → 贴底。左 pane 有 `..` 行（TempDir 有父
+    // 目录）→ 条目高 9：偏移 15+1-9=7；右 pane 同为高 9：17。
+    state.active_tab_mut().sync_viewport_scroll(10);
+    assert_eq!(
+        state.active_tab().scroll,
+        7,
+        "左 pane 越下界贴底（..行占 1）"
+    );
+    assert_eq!(state.active_tab().right.scroll, 17, "右 pane 独立贴底");
+    // k 上移：cursor 24 仍在窗口 [17,26) → 偏移不变（列表不动、高亮上移）。
+    state.active_tab_mut().cursor = 14;
+    state.active_tab_mut().right.cursor = 24;
+    state.active_tab_mut().sync_viewport_scroll(10);
+    assert_eq!(state.active_tab().scroll, 7, "窗口内列表不动");
+    assert_eq!(state.active_tab().right.scroll, 17, "右 pane 窗口内不动");
+    // 越上界：cursor 3 → 贴顶。
+    state.active_tab_mut().cursor = 3;
+    state.active_tab_mut().sync_viewport_scroll(10);
+    assert_eq!(state.active_tab().scroll, 3, "越上界光标贴顶");
+}
+
+#[test]
+fn m39_6_layout_modes_tabname_and_overflow() {
+    // M39-6：布局解析/几何（Single 右零宽、PreviewBottom 上半列表）、
+    // 查看器占位、覆盖矩阵、:tabname 设置/清除、标签栏命名与溢出滚动。
+    use crate::config::{LayoutMode, UiConfig};
+    assert_eq!(LayoutMode::parse("single"), Some(LayoutMode::Single));
+    assert_eq!(
+        LayoutMode::parse("preview-bottom"),
+        Some(LayoutMode::PreviewBottom)
+    );
+    assert_eq!(LayoutMode::parse("bogus"), None);
+    let mut ui = UiConfig {
+        layout: Some("preview-right".into()),
+        ..Default::default()
+    };
+    assert_eq!(ui.layout(), LayoutMode::PreviewRight);
+    ui.layout = None;
+    assert_eq!(ui.layout(), LayoutMode::Dual, "缺省 dual");
+    // 几何：dual 基线两 pane 有宽；single 右零宽、左全宽。
+    let area = ratatui::layout::Rect::new(0, 0, 80, 24);
+    let [_, l, r, _] = pane_layout(area, LayoutMode::Dual, false);
+    assert!(l.width > 0 && r.width > 0);
+    let [_, l, r, _] = pane_layout(area, LayoutMode::Single, false);
+    assert_eq!(r.width, 0, "Single 右 pane 零宽");
+    assert_eq!(l.width, 80, "Single 列表全宽");
+    // PreviewBottom + viewing：列表上半、查看器下半全宽。
+    let [_, l, r, _] = pane_layout(area, LayoutMode::PreviewBottom, true);
+    assert!(r.width > 0 && l.height < 12, "上半高度: {}", l.height);
+    // M46-1：viewer_rect 接收 pane_layout 产出的主区（去掉标签栏/状态栏），
+    // 与列表区同源；80x24 帧的主区为 y=1、height=22。
+    let main = ratatui::layout::Rect::new(0, 1, 80, 22);
+    let v = viewer_rect(main, LayoutMode::PreviewBottom, true).unwrap();
+    assert!(v.y >= l.y + l.height, "查看器在列表下方");
+    assert_eq!(v.width, 80, "查看器全宽");
+    let single = viewer_rect(main, LayoutMode::Single, true).unwrap();
+    assert_eq!(single, main, "Single 查看器 = 主区");
+    // 覆盖矩阵（命中守卫）。
+    assert!(pane_covered_by_viewer(
+        LayoutMode::Single,
+        true,
+        crate::tab::Focus::Left,
+        crate::tab::Focus::Left
+    ));
+    assert!(pane_covered_by_viewer(
+        LayoutMode::Dual,
+        true,
+        crate::tab::Focus::Left,
+        crate::tab::Focus::Right
+    ));
+    assert!(!pane_covered_by_viewer(
+        LayoutMode::Dual,
+        true,
+        crate::tab::Focus::Left,
+        crate::tab::Focus::Left
+    ));
+    assert!(pane_covered_by_viewer(
+        LayoutMode::PreviewRight,
+        true,
+        crate::tab::Focus::Left,
+        crate::tab::Focus::Right
+    ));
+    assert!(!pane_covered_by_viewer(
+        LayoutMode::PreviewBottom,
+        true,
+        crate::tab::Focus::Left,
+        crate::tab::Focus::Left
+    ));
+    assert!(!pane_covered_by_viewer(
+        LayoutMode::Dual,
+        false,
+        crate::tab::Focus::Left,
+        crate::tab::Focus::Right
+    ));
+    // :tabname 设置/清除。
+    let (_tmp, mut state) = make_state(1);
+    exec_command_impl(&mut state, "tabname 工作").unwrap();
+    assert_eq!(state.active_tab().name.as_deref(), Some("工作"));
+    exec_command_impl(&mut state, "tabname").unwrap();
+    assert!(state.active_tab().name.is_none());
+    // 标签栏：命名显示 + 溢出滚动标记（窄宽多标签）。
+    state.active_tab_mut().name = Some("工作".into());
+    for _ in 0..8 {
+        state.push_tab(tab_at("x"));
+    }
+    state.active = 0; // 活动标签 = 命名标签（溢出窗口以其为中心）
+    let spans = tab_bar_spans(&state, 30, false);
+    let joined: String = spans.iter().map(|s| s.content.clone()).collect();
+    assert!(joined.contains("工作"), "命名标签显示: {joined}");
+    assert!(
+        joined.contains('‹') || joined.contains('›'),
+        "溢出滚动标记: {joined}"
+    );
+}
+
+#[test]
+fn feat1_mouse_click_focus_then_reclick_opens_dir() {
+    let tmp = TempDir::new().unwrap();
+    fs::create_dir(tmp.path().join("d1")).unwrap();
+    fs::create_dir(tmp.path().join("d2")).unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let mut msg = None;
+    let area = ratatui::layout::Rect::new(0, 0, 80, 24);
+    let mode = InputMode::Normal;
+    // 排序：d1(0) d2(1)；M21-F1 几何 `..` 行占 row 2、条目 row 3 起，
+    // row=4 → idx=1（d2）。
+    let ev = MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Left),
+        column: 3,
+        row: 4,
+        modifiers: KeyModifiers::NONE,
+    };
+
+    // 单击：仅聚焦，不打开。
+    handle_mouse(&mut state, &mode, &ev, &mut msg, area);
+    assert_eq!(state.active_tab().cursor, 1, "单击聚焦不打开");
+    assert!(matches!(state.active_tab().location, Location::Physical(_)));
+
+    // 再击已聚焦行 → 打开（目录进入）。
+    handle_mouse(&mut state, &mode, &ev, &mut msg, area);
+    assert!(
+        state.active_tab().location.display_path().ends_with("d2"),
+        "再击已聚焦目录应进入，loc={}",
+        state.active_tab().location.display_path()
+    );
+}
+
+#[test]
+fn feat1_mouse_wheel_scrolls_and_outside_click_ignored() {
+    let (_tmp, mut state) = make_state(3);
+    let mut msg = None;
+    let area = ratatui::layout::Rect::new(0, 0, 80, 24);
+    let mode = InputMode::Normal;
+
+    // 滚轮逐行下移 + 边界钳制。
+    let down = MouseEvent {
+        kind: MouseEventKind::ScrollDown,
+        column: 5,
+        row: 5,
+        modifiers: KeyModifiers::NONE,
+    };
+    handle_mouse(&mut state, &mode, &down, &mut msg, area);
+    assert_eq!(state.active_tab().cursor, 1);
+    handle_mouse(&mut state, &mode, &down, &mut msg, area);
+    assert_eq!(state.active_tab().cursor, 2);
+    handle_mouse(&mut state, &mode, &down, &mut msg, area);
+    assert_eq!(state.active_tab().cursor, 2, "末行钳制");
+
+    // 滚轮上移。
+    let up = MouseEvent {
+        kind: MouseEventKind::ScrollUp,
+        column: 5,
+        row: 5,
+        modifiers: KeyModifiers::NONE,
+    };
+    handle_mouse(&mut state, &mode, &up, &mut msg, area);
+    assert_eq!(state.active_tab().cursor, 1);
+
+    // 列表外点击：右 pane（col=60）与状态栏（row=23）不改变光标。
+    let outside = MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Left),
+        column: 60,
+        row: 5,
+        modifiers: KeyModifiers::NONE,
+    };
+    handle_mouse(&mut state, &mode, &outside, &mut msg, area);
+    assert_eq!(state.active_tab().cursor, 1, "右 pane 点击不响应");
+    let status_click = MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Left),
+        column: 3,
+        row: 23,
+        modifiers: KeyModifiers::NONE,
+    };
+    handle_mouse(&mut state, &mode, &status_click, &mut msg, area);
+    assert_eq!(state.active_tab().cursor, 1, "状态栏点击不响应");
+}
+
+#[test]
+fn feat1_mouse_ignored_in_input_modes() {
+    let (_tmp, mut state) = make_state(2);
+    let mut msg = None;
+    let area = ratatui::layout::Rect::new(0, 0, 80, 24);
+    let mode = InputMode::Command {
+        input: String::new(),
+        hist_pos: None,
+        draft: String::new(),
+        comp: None,
+        cmd_mark_pending: false,
+        ranked: Vec::new(),
+    };
+    let ev = MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Left),
+        column: 3,
+        row: 2,
+        modifiers: KeyModifiers::NONE,
+    };
+    handle_mouse(&mut state, &mode, &ev, &mut msg, area);
+    assert_eq!(state.active_tab().cursor, 0, "输入模式忽略鼠标");
+}
+
+#[test]
+fn feat2_has_parent_row_rules() {
+    let tmp = TempDir::new().unwrap();
+    // 物理目录有父目录 → 显示。
+    let tab = Tab::from_physical(tmp.path(), Config::default()).unwrap();
+    assert!(tab.has_parent_row());
+    // 文件系统根 → 隐藏。
+    let root = Tab::from_physical(std::path::Path::new("/"), Config::default()).unwrap();
+    assert!(!root.has_parent_row());
+    // 归档视图恒显示（../h 返回宿主物理目录）。
+    let z = tmp.path().join("a.zip");
+    crate::archive::make_test_zip(&z);
+    let mut atab = Tab::from_physical(tmp.path(), Config::default()).unwrap();
+    atab.location = Location::Archive {
+        host: z,
+        inner: PathBuf::new(),
+    };
+    atab.entries = Vec::new();
+    assert!(atab.has_parent_row());
+}
+
+#[test]
+fn feat2_parent_row_navigates_like_h() {
+    let tmp = TempDir::new().unwrap();
+    let sub = tmp.path().join("sub");
+    fs::create_dir(&sub).unwrap();
+    fs::write(sub.join("inner.txt"), "").unwrap();
+    let mut state = AppState::new(Tab::from_physical(&sub, Config::default()).unwrap());
+    let layers = config::keymap_layers();
+    let keymap = crate::keymap::Keymap::with_layers(layers.prepend, layers.append, layers.replace);
+    let mut input = InputState::with_keymap(keymap);
+    let mut msg = None;
+
+    // k：首条目上到 `..` 行。
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('k'),
+        KeyModifiers::NONE,
+    );
+    assert!(state.active_tab().on_parent_row);
+    assert_eq!(state.active_tab().cursor, 0, ".. 行不占用 cursor 空间");
+
+    // l：返回上级（等价 h）。
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('l'),
+        KeyModifiers::NONE,
+    );
+    assert!(
+        matches!(state.active_tab().location, Location::Physical(_)),
+        "应返回物理父目录"
+    );
+    // M45-1a：display_path 统一 `/` 分隔（Windows 原为 `\`）——比较前
+    // 同样规范化，避免宿主路径分隔符差异（AGENTS §7 跨平台一致）。
+    assert_eq!(
+        state.active_tab().location.display_path(),
+        tmp.path().to_string_lossy().replace('\\', "/")
+    );
+    assert!(!state.active_tab().on_parent_row);
+}
+
+#[test]
+fn feat2_enter_dir_lands_on_parent_row_and_guards_writes() {
+    let tmp = TempDir::new().unwrap();
+    let sub = tmp.path().join("sub");
+    fs::create_dir(&sub).unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let layers = config::keymap_layers();
+    let keymap = crate::keymap::Keymap::with_layers(layers.prepend, layers.append, layers.replace);
+    let mut input = InputState::with_keymap(keymap);
+    let mut msg = None;
+
+    // 进入目录 → 光标落在 `..` 行（vifm 语义）。
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('l'),
+        KeyModifiers::NONE,
+    );
+    assert!(state.active_tab().on_parent_row, "进入目录后落在 .. 行");
+
+    // dd 守卫：不进入确认。
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('d'),
+        KeyModifiers::NONE,
+    );
+    let outcome = press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('d'),
+        KeyModifiers::NONE,
+    );
+    assert_eq!(outcome, Outcome::Continue);
+    assert_eq!(msg.as_deref(), Some("`..` 行仅导航"));
+
+    // 写命令守卫。
+    let r = exec_command_impl(&mut state, "rename x");
+    assert!(r.is_err(), "`..` 行写命令应被拒绝");
+}
+
+#[test]
+fn feat2_mouse_click_parent_row_focus_then_open() {
+    let tmp = TempDir::new().unwrap();
+    let sub = tmp.path().join("sub");
+    fs::create_dir(&sub).unwrap();
+    let mut state = AppState::new(Tab::from_physical(&sub, Config::default()).unwrap());
+    let mut msg = None;
+    let area = ratatui::layout::Rect::new(0, 0, 80, 24);
+    let mode = InputMode::Normal;
+    let ev = MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Left),
+        column: 2,
+        row: 2, // `..` 行（M21-F1：pane 边框行 1，内区行 2 起）
+        modifiers: KeyModifiers::NONE,
+    };
+
+    handle_mouse(&mut state, &mode, &ev, &mut msg, area);
+    assert!(state.active_tab().on_parent_row, "单击聚焦 .. 行");
+    handle_mouse(&mut state, &mode, &ev, &mut msg, area);
+    assert!(
+        matches!(state.active_tab().location, Location::Physical(_)),
+        "再击 .. 行返回上级"
+    );
+    // M45-1a：display_path 统一 `/` 分隔（Windows 原为 `\`）——比较前
+    // 同样规范化，避免宿主路径分隔符差异（AGENTS §7 跨平台一致）。
+    assert_eq!(
+        state.active_tab().location.display_path(),
+        tmp.path().to_string_lossy().replace('\\', "/")
+    );
+}
+
+#[test]
+fn feat3_context_menu_actions_copy_move_rename_delete() {
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("a.txt"), "A").unwrap();
+    let other = TempDir::new().unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let mut msg = None;
+    // 另一 pane 落在 other 目录（Copy/Move 的目标）。
+    state.active_tab_mut().right.location = Location::Physical(other.path().to_path_buf());
+
+    // Copy（动作 2）：副本出现在 other，u 可撤销。
+    match run_context_menu_action(&mut state, 2, &mut msg) {
+        ContextMenuOutcome::Close => {}
+        other => panic!("expected Close, got {other:?}"),
+    }
+    assert!(
+        other.path().join("a.txt").exists(),
+        "Copy 应复制到另一 pane"
+    );
+    assert!(msg.as_deref().unwrap().starts_with("Copied 1 item"));
+    undo_last(&mut state, &mut msg);
+    assert!(!other.path().join("a.txt").exists(), "u 应移除副本");
+
+    // Move（动作 3）。
+    run_context_menu_action(&mut state, 3, &mut msg);
+    assert!(other.path().join("a.txt").exists());
+    assert!(!tmp.path().join("a.txt").exists(), "Move 应移走原文件");
+    undo_last(&mut state, &mut msg);
+    assert!(tmp.path().join("a.txt").exists());
+
+    // RenamePrefill（动作 4）。
+    match run_context_menu_action(&mut state, 4, &mut msg) {
+        ContextMenuOutcome::RenamePrefill { line } => assert_eq!(line, "rename "),
+        other => panic!("expected RenamePrefill, got {other:?}"),
+    }
+
+    // Delete（动作 5）→ Confirm 流程路径。
+    match run_context_menu_action(&mut state, 5, &mut msg) {
+        ContextMenuOutcome::Delete { path } => {
+            assert_eq!(path, tmp.path().join("a.txt"))
+        }
+        other => panic!("expected Delete, got {other:?}"),
+    }
+
+    // Info（动作 1）。
+    match run_context_menu_action(&mut state, 1, &mut msg) {
+        ContextMenuOutcome::Info { text, .. } => {
+            assert!(text.contains("名称: a.txt"))
+        }
+        other => panic!("expected Info, got {other:?}"),
+    }
+}
+
+#[test]
+fn feat3_context_menu_open_on_dir_enters() {
+    // Open（动作 0）与 l/Enter 同链：目录 → enter_selected 进入。
+    // 注意：对文件会调系统 opener（阻塞等待外部程序），测试只用目录。
+    let tmp = TempDir::new().unwrap();
+    fs::create_dir(tmp.path().join("sub")).unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let mut msg = None;
+    // cursor 0：sub 排在首位（目录优先）。
+    let out = run_context_menu_action(&mut state, 0, &mut msg);
+    assert!(matches!(out, ContextMenuOutcome::Close));
+    assert!(
+        state.active_tab().location.display_path().ends_with("sub"),
+        "Open 应进入目录，loc={}",
+        state.active_tab().location.display_path()
+    );
+}
+
+#[test]
+fn feat4_help_find_match_wraps_and_case_insensitive() {
+    let lines = ["alpha", "导航 j/k", "Beta", "导航 h", "gamma"];
+    // 大小写不敏感子串。
+    assert_eq!(help_find_match(&lines, "beta", 0, true), Some(2));
+    assert_eq!(help_find_match(&lines, "导航", 0, true), Some(1));
+    // 从 start 起找（含环绕）。
+    assert_eq!(help_find_match(&lines, "导航", 2, true), Some(3));
+    assert_eq!(help_find_match(&lines, "导航", 4, true), Some(1), "环绕");
+    // 反向（run 循环传 start = scroll + len - 1，排除当前行）。
+    assert_eq!(
+        help_find_match(&lines, "导航", 3 + lines.len() - 1, false),
+        Some(1),
+        "N 回到上一个匹配"
+    );
+    // 无匹配 / 空查询。
+    assert_eq!(help_find_match(&lines, "zzz", 0, true), None);
+    assert_eq!(help_find_match(&lines, "", 0, true), None);
+}
+
+#[test]
+fn feat4_help_close_preserves_list_state() {
+    // 关闭后返回原列表，光标/滚动不变（帮助状态仅模式局部）。
+    let (_tmp, mut state) = make_state(3);
+    state.active_tab_mut().cursor = 2;
+    let mode = InputMode::HelpView {
+        scroll: 5,
+        search: None,
+    };
+    let backend = ratatui::backend::TestBackend::new(80, 10);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal
+        .draw(|frame| render(frame, &state, &mode, None))
+        .unwrap();
+    // "关闭"= 丢弃模式状态回到 Normal；tab 状态从未被触碰。
+    assert_eq!(state.active_tab().cursor, 2);
+    terminal
+        .draw(|frame| render(frame, &state, &InputMode::Normal, None))
+        .unwrap();
+    let buffer = terminal.backend().buffer().clone();
+    let row1: String = (0..80u16)
+        .map(|x| buffer[(x, 3)].symbol())
+        .collect::<String>();
+    assert!(row1.contains("f00"), "列表恢复: {row1}");
+    assert_eq!(state.active_tab().cursor, 2, "光标不变");
+}
+
+#[test]
+fn m21e8_jump_key_two_stage_esc_and_vim_ops() {
+    // ACCEPTANCE §20 M21-E8：输入即搜索（默认搜索态）；Esc→Normal（清
+    // 输入，j/k/gg/G/l Vim 操作），再 Esc 关闭；Normal 态可打印字符回
+    // 搜索态。jump_key 为 run 循环同一处理函数（可测抽取）。
+    let key = |code: KeyCode| KeyEvent::new(code, KeyModifiers::NONE);
+    let mut normal = false;
+    let mut g_pending = false;
+    let mut input = String::new();
+    let mut cursor = 0usize;
+    let visible = 3usize;
+
+    // 搜索态：输入 "p" → input 累积、cursor 归零。
+    jump_key(
+        &mut normal,
+        &mut g_pending,
+        &mut input,
+        &mut cursor,
+        visible,
+        &key(KeyCode::Char('p')),
+    );
+    assert_eq!(input, "p");
+    assert!(!normal);
+
+    // Esc → Normal（清输入），再 Esc → 关闭。
+    assert!(matches!(
+        jump_key(
+            &mut normal,
+            &mut g_pending,
+            &mut input,
+            &mut cursor,
+            visible,
+            &key(KeyCode::Esc)
+        ),
+        JumpKey::Continue
+    ));
+    assert!(normal, "Esc 进入 Normal 态");
+    assert!(input.is_empty(), "Esc 清除筛选");
+    assert!(matches!(
+        jump_key(
+            &mut normal,
+            &mut g_pending,
+            &mut input,
+            &mut cursor,
+            visible,
+            &key(KeyCode::Esc)
+        ),
+        JumpKey::Close
+    ));
+    // Close 后 run 循环丢弃模式；继续用同一 Normal 态验证 Vim 操作。
+
+    // Normal 态：gg 落顶（先待决后落）、G 落尾、j/k 移动、l 选定。
+    cursor = 1;
+    jump_key(
+        &mut normal,
+        &mut g_pending,
+        &mut input,
+        &mut cursor,
+        visible,
+        &key(KeyCode::Char('g')),
+    );
+    assert!(g_pending, "首按 g 待决");
+    jump_key(
+        &mut normal,
+        &mut g_pending,
+        &mut input,
+        &mut cursor,
+        visible,
+        &key(KeyCode::Char('g')),
+    );
+    assert_eq!(cursor, 0, "gg 落顶");
+    jump_key(
+        &mut normal,
+        &mut g_pending,
+        &mut input,
+        &mut cursor,
+        visible,
+        &key(KeyCode::Char('G')),
+    );
+    assert_eq!(cursor, 2, "G 落尾");
+    jump_key(
+        &mut normal,
+        &mut g_pending,
+        &mut input,
+        &mut cursor,
+        visible,
+        &key(KeyCode::Char('k')),
+    );
+    assert_eq!(cursor, 1, "k 上移");
+    assert!(matches!(
+        jump_key(
+            &mut normal,
+            &mut g_pending,
+            &mut input,
+            &mut cursor,
+            visible,
+            &key(KeyCode::Char('l'))
+        ),
+        JumpKey::Select
+    ));
+
+    // Normal 态可打印字符 → 回搜索态（携带字符）。
+    jump_key(
+        &mut normal,
+        &mut g_pending,
+        &mut input,
+        &mut cursor,
+        visible,
+        &key(KeyCode::Char('x')),
+    );
+    assert!(!normal, "字符回搜索态");
+    assert_eq!(input, "x");
+}
+
+#[test]
+fn m21e8_cd_and_file_open_record_visits() {
+    // 记录补全（M21-E8）：:cd 进入目录 → ('L',dir) 登记；打开文件 →
+    // ('F',file) 登记；collect_session_records 只对 'L' 去重（文件不进
+    // 目录历史，登记仅为测试观察态）。
+    let tmp = TempDir::new().unwrap();
+    fs::create_dir(tmp.path().join("sub")).unwrap();
+    fs::write(tmp.path().join("doc.txt"), "x").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+
+    // :cd sub → 目录实时记录（:cd 相对路径相对进程 CWD，用绝对路径）。
+    let cd_target = format!("cd {}", tmp.path().join("sub").display());
+    exec_command_impl(&mut state, &cd_target).unwrap();
+    let sub = tmp.path().join("sub").to_string_lossy().replace('\\', "/");
+    assert!(
+        state.live_recorded.contains_key(&(0, 'L', sub.clone())),
+        ":cd 进入应记录目录: {:?}",
+        state.live_recorded
+    );
+
+    // 打开文件（record_file_open 为 opener Ok 路径共用体）→ 文件记录。
+    let doc = tmp.path().join("doc.txt");
+    record_file_open(&mut state, 0, &doc);
+    let doc_s = doc.to_string_lossy().replace('\\', "/");
+    assert!(
+        state.live_recorded.contains_key(&(0, 'F', doc_s)),
+        "打开文件应记录 file 访问: {:?}",
+        state.live_recorded
+    );
+    // 文件记录不参与目录历史去重（collect 仍含 sub?——sub 已实时记录，
+    // 去重后不在；此处验证 collect 不因 'F' 键误删目录条目）。
+    let records = collect_session_records(&state);
+    assert!(
+        !records.iter().any(|r| r.path.ends_with("doc.txt")),
+        "文件不在目录历史刷写中"
+    );
+}
+
+#[test]
+fn m252_jump_to_file_semantics_locates_cursor() {
+    // M25-2：`'<char>` 命中文件条目 → 父目录 cd + 光标定位（jump_to
+    // M8-12 语义；纯 fixture，不触 frecency 存储）。
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("target.txt"), "T").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let entry = crate::frecency::ScoredEntry {
+        path: tmp
+            .path()
+            .join("target.txt")
+            .to_string_lossy()
+            .replace('\\', "/"),
+        topic: "file".to_owned(),
+        keyword: "t".to_owned(),
+        score: 9.0,
+        grade: crate::frecency::Grade::None,
+        last_visit: 0,
+    };
+    let m = jump_to(&mut state, &entry).expect("文件跳转成功");
+    assert!(m.contains("定位"), "msg: {m}");
+    assert_eq!(state.active_tab().cursor, 0, "定位到 target.txt");
+    let expected_parent = tmp.path().to_string_lossy().replace('\\', "/");
+    assert_eq!(
+        state
+            .active_tab()
+            .location
+            .base_dir()
+            .to_string_lossy()
+            .replace('\\', "/"),
+        expected_parent,
+        "cd 到父目录"
+    );
+}
+
+#[test]
+fn m991_narrow_screen_shows_focused_right_pane() {
+    let left = TempDir::new().unwrap();
+    let right = TempDir::new().unwrap();
+    fs::write(right.path().join("right.txt"), "R").unwrap();
+    let mut state = AppState::new(Tab::from_physical(left.path(), Config::default()).unwrap());
+    state.active_tab_mut().right =
+        crate::tab::Pane::from_physical(right.path(), Config::default()).unwrap();
+    state.active_tab_mut().focus = crate::tab::Focus::Right;
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(60, 20)).unwrap();
+    terminal
+        .draw(|f| render(f, &state, &InputMode::Normal, None))
+        .unwrap();
+    let buf = terminal.backend().buffer().clone();
+    let mut text = String::new();
+    for y in 0..20u16 {
+        for x in 0..60u16 {
+            text.push_str(buf[(x, y)].symbol());
+        }
+    }
+    let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+    assert!(compact.contains("[右]"), "{compact}");
+    assert!(compact.contains("right.txt"), "{compact}");
+}
+
+#[test]
+fn m991_narrow_long_path_keeps_side_prefix() {
+    // 长路径触发尾部裁剪时，窄屏侧别前缀 [右] 不得被裁掉。
+    let left = TempDir::new().unwrap();
+    let right = TempDir::new().unwrap();
+    let mut dir = right.path().to_path_buf();
+    for i in 0..3 {
+        dir = dir.join(format!("long_narrow_segment_{i}"));
+    }
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("right.txt"), "R").unwrap();
+    let mut state = AppState::new(Tab::from_physical(left.path(), Config::default()).unwrap());
+    state.active_tab_mut().right =
+        crate::tab::Pane::from_physical(&dir, Config::default()).unwrap();
+    state.active_tab_mut().focus = crate::tab::Focus::Right;
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(60, 20)).unwrap();
+    terminal
+        .draw(|f| render(f, &state, &InputMode::Normal, None))
+        .unwrap();
+    let buf = terminal.backend().buffer().clone();
+    let text: String = (0..20u16)
+        .map(|y| {
+            (0..60u16)
+                .map(|x| buf[(x, y)].symbol().to_owned())
+                .collect::<String>()
+        })
+        .collect();
+    let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+    assert!(
+        compact.contains("[右]"),
+        "长路径下侧别前缀应保留: {compact}"
+    );
+    assert!(compact.contains("right.txt"), "{compact}");
+}
+
+#[test]
+fn m992_narrow_detail_mode_shows_second_line() {
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("big.txt"), vec![b'x'; 4096]).unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.config.ui.narrow_list_mode = "detail".to_owned();
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(60, 20)).unwrap();
+    terminal
+        .draw(|f| render(f, &state, &InputMode::Normal, None))
+        .unwrap();
+    let buf = terminal.backend().buffer().clone();
+    let mut text = String::new();
+    for y in 0..20u16 {
+        for x in 0..60u16 {
+            text.push_str(buf[(x, y)].symbol());
+        }
+    }
+    let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+    assert!(compact.contains("4.0K"), "第二行应显示大小: {compact}");
+    assert!(compact.contains('·'), "第二行分隔符: {compact}");
+}
+
+#[test]
+fn m993_tiny_terminal_shows_hint() {
+    let tmp = TempDir::new().unwrap();
+    let state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(20, 4)).unwrap();
+    terminal
+        .draw(|f| render(f, &state, &InputMode::Normal, None))
+        .unwrap();
+    let buf = terminal.backend().buffer().clone();
+    let mut text = String::new();
+    for y in 0..4u16 {
+        for x in 0..20u16 {
+            text.push_str(buf[(x, y)].symbol());
+        }
+    }
+    let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+    assert!(compact.contains("终端过小"), "{compact}");
+}
+
+#[test]
+fn m994_icons_false_uses_plain_text_markers() {
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("a.txt"), "A").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.config.ui.icons = false;
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 20)).unwrap();
+    terminal
+        .draw(|f| render(f, &state, &InputMode::Normal, None))
+        .unwrap();
+    let buf = terminal.backend().buffer().clone();
+    let mut text = String::new();
+    for y in 0..20u16 {
+        for x in 0..80u16 {
+            text.push_str(buf[(x, y)].symbol());
+        }
+    }
+    assert!(text.contains("[F]"), "纯文本图标标记: {text}");
+}
+
+#[test]
+fn m1021_sort_size_refills_lazy_attrs() {
+    let tmp = TempDir::new().unwrap();
+    let mut expected: Vec<(String, u64)> = Vec::new();
+    for i in 0..120u64 {
+        let name = format!("f{i:03}.dat");
+        let size = ((i * 37) % 101) * 64 + 1;
+        fs::write(tmp.path().join(&name), vec![b'x'; size as usize]).unwrap();
+        expected.push((name, size));
+    }
+    expected.sort_by_key(|(_, s)| *s);
+    let cfg = Config::default();
+    assert!(cfg.ui.lazy_attrs);
+    let mut tab = Tab::from_physical(tmp.path(), cfg.clone()).unwrap();
+    // 模拟 lazy_attrs 首屏：全部属性为 0（测试态加载器不置零，故手动还原）。
+    for item in &mut tab.entries {
+        item.size = 0;
+        item.mtime = 0;
+        item.perm.clear();
+    }
+    tab.apply_sort_multi(
+        vec![crate::tab::SortSpec {
+            field: crate::tab::SortField::Size,
+            desc: false,
+        }],
+        cfg,
+    );
+    let got: Vec<(&str, u64)> = tab
+        .entries
+        .iter()
+        .map(|e| (e.name.as_str(), e.size))
+        .collect();
+    let want: Vec<(&str, u64)> = expected.iter().map(|(n, s)| (n.as_str(), *s)).collect();
+    assert_eq!(got, want, "size 排序须基于补齐后的真实大小");
+}
+
+#[test]
+fn m1021_sort_mtime_refills_lazy_attrs_on_focused_pane() {
+    let tmp = TempDir::new().unwrap();
+    let mut expected: Vec<(String, u64)> = Vec::new();
+    for i in 0..30u64 {
+        let name = format!("r{i:02}.dat");
+        let path = tmp.path().join(&name);
+        fs::write(&path, vec![b'x'; (i + 1) as usize]).unwrap();
+        let t = 1_700_000_000 + i * 60;
+        let modified = std::time::UNIX_EPOCH + std::time::Duration::from_secs(t);
+        std::fs::File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(modified)
+            .unwrap();
+        expected.push((name, t));
+    }
+    expected.sort_by_key(|(_, t)| *t);
+    let cfg = Config::default();
+    let mut tab = Tab::from_physical(tmp.path(), cfg.clone()).unwrap();
+    tab.right = crate::tab::Pane::from_physical(tmp.path(), cfg.clone()).unwrap();
+    tab.focus = crate::tab::Focus::Right;
+    for item in &mut tab.right.entries {
+        item.size = 0;
+        item.mtime = 0;
+        item.perm.clear();
+    }
+    tab.apply_sort_multi_focused(
+        vec![crate::tab::SortSpec {
+            field: crate::tab::SortField::Mtime,
+            desc: false,
+        }],
+        cfg,
+    );
+    let got: Vec<(&str, u64)> = tab
+        .right
+        .entries
+        .iter()
+        .map(|e| (e.name.as_str(), e.mtime))
+        .collect();
+    let want: Vec<(&str, u64)> = expected.iter().map(|(n, t)| (n.as_str(), *t)).collect();
+    assert_eq!(got, want, "右 pane 按 mtime 排序须基于补齐后的真实时间");
+}
+
+#[test]
+fn m1071_viewer_goto_bottom_uses_synced_md_line_count() {
+    let tmp = TempDir::new().unwrap();
+    let mut tab = Tab::from_physical(tmp.path(), Config::default()).unwrap();
+    tab.viewer = Some(crate::tab::ViewerState {
+        scroll: 0,
+        line_count: 50, // MD 渲染后的样式行数（由 run 循环同步）
+        total_lines: 50,
+        query: None,
+        match_line: 0,
+        hex: false,
+        page: 0,
+        path: Some(tmp.path().join("doc.md")),
+
+        g_pending: false,
+        z_pending: false,
+        zoom: false,
+        visual: None,
+        y_pending: false,
+    });
+    tab.viewer_goto(false, 10);
+    assert_eq!(tab.viewer.as_ref().unwrap().scroll, 40, "G 应到末屏");
+}
+
+#[test]
+fn m118_tabnew_clones_view_without_transients() {
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("a.txt"), "a").unwrap();
+    let mut tab = crate::tab::Tab::from_physical(tmp.path(), Config::default()).unwrap();
+    tab.cursor = 0;
+    tab.scroll = 0;
+    tab.tags.insert("a.txt".to_owned());
+    tab.visual = Some(0);
+    let cloned = tab.cloned_view();
+    assert_eq!(cloned.location, tab.location);
+    assert_eq!(cloned.cursor, tab.cursor);
+    assert_eq!(cloned.scroll, tab.scroll);
+    assert!(cloned.tags.is_empty());
+    assert!(cloned.visual.is_none());
+}
+
+#[test]
+fn m118_esc_clears_focused_selection() {
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("a.txt"), "a").unwrap();
+    let mut tab = crate::tab::Tab::from_physical(tmp.path(), Config::default()).unwrap();
+    tab.tags.insert("a.txt".to_owned());
+    tab.visual = Some(0);
+    tab.right.tags.insert("a.txt".to_owned());
+    tab.clear_selection_focused();
+    assert!(tab.tags.is_empty() && tab.visual.is_none());
+    assert_eq!(tab.right.tags.len(), 1, "另一栏不受影响");
+    tab.focus = crate::tab::Focus::Right;
+    tab.clear_selection_focused();
+    assert!(tab.right.tags.is_empty());
+}
+
+#[test]
+fn m118_paste_conflict_hotkeys() {
+    for (name, key) in [
+        ("rename", 'r'),
+        ("skip", 's'),
+        ("skip all", 'S'),
+        ("append the tail", 'a'),
+        ("overwrite", 'o'),
+        ("overwrite all", 'O'),
+    ] {
+        assert_eq!(crate::app::exec::paste_conflict_hotkey(name), Some(key));
+    }
+}
+
+#[test]
+fn m118_tab_keys_bound() {
+    let keymap = crate::keymap::Keymap::default_map();
+    use crate::keymap::{Action, Key};
+    assert_eq!(
+        keymap.lookup(&[
+            Key::plain(ratatui::crossterm::event::KeyCode::Char('g')),
+            Key::plain(ratatui::crossterm::event::KeyCode::Char('n'))
+        ]),
+        Some(Action::TabNew)
+    );
+    assert_eq!(
+        keymap.lookup(&[
+            Key::plain(ratatui::crossterm::event::KeyCode::Char('g')),
+            Key::plain(ratatui::crossterm::event::KeyCode::Char('c'))
+        ]),
+        Some(Action::TabClose)
+    );
+}
+
+#[test]
+fn imezoom2_sync_refresh_applies_hidden_change_immediately() {
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join(".hidden"), "h").unwrap();
+    fs::write(tmp.path().join("visible"), "v").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    assert!(
+        !state
+            .active_tab()
+            .entries
+            .iter()
+            .any(|i| i.name == ".hidden"),
+        "初始隐藏文件不可见"
+    );
+    state.config.show_hidden = true;
+    crate::app::jobs::refresh_tab_panes_sync(&mut state, 0);
+    assert!(
+        state
+            .active_tab()
+            .entries
+            .iter()
+            .any(|i| i.name == ".hidden"),
+        "同步刷新后立即含隐藏文件"
+    );
+    state.config.show_hidden = false;
+    crate::app::jobs::refresh_tab_panes_sync(&mut state, 0);
+    assert!(
+        !state
+            .active_tab()
+            .entries
+            .iter()
+            .any(|i| i.name == ".hidden"),
+        "同步刷新后立即排除隐藏文件"
+    );
+}
+
+#[test]
+fn imezoom2_hidden_toggle_keeps_cursor_on_new_entries() {
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join(".hidden"), "h").unwrap();
+    fs::write(tmp.path().join("visible"), "v").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let idx = state
+        .active_tab()
+        .entries
+        .iter()
+        .position(|i| i.name == "visible")
+        .unwrap();
+    state.active_tab_mut().cursor = idx;
+    let mut input = crate::app::InputState::default();
+    let mut msg = None;
+    for key in ['z', 'a'] {
+        press_msg(
+            &mut state,
+            &mut input,
+            &mut msg,
+            KeyCode::Char(key),
+            KeyModifiers::NONE,
+        );
+    }
+    let tab = state.active_tab();
+    let name = tab
+        .focused_entries()
+        .get(tab.focused_cursor())
+        .map(|i| i.name.clone());
+    assert_eq!(name.as_deref(), Some("visible"), "切换后光标跟随原文件");
+}

@@ -1050,13 +1050,17 @@ fn run_with_initial_mode(
     }
     // M23-5：加载 [frecency] per-topic 设置（λ/容量上限）。
     crate::frecency::init_settings(&config.frecency);
-    // AUDIT-1：TUI 启动合并上次降级的 pending（合并只发生在 record/TUI 启动）。
-    crate::frecency::merge_pending_startup();
-    startup_step!("merge_pending");
-    // AUDIT-4：TUI 启动惰性 compaction（events 超阈值 → snapshot + 截断；
-    // pick 不触发——只读红线）。
-    crate::frecency::lazy_compact_on_startup();
-    startup_step!("lazy_compact");
+    // AUDIT-1/AUDIT-4：TUI 启动合并降级 pending + 惰性 compaction 移到后台线程
+    // （不阻塞首帧绘制；事件表大或 redb 锁竞争时原先会卡住画面）。合并与压实
+    // 顺序保持（先 merge 再 compact），只读红线不变（pick 不触发）。
+    startup_step!("frecency_bg_spawn");
+    let ignore_patterns = config.frecency.ignore_patterns.clone();
+    std::thread::spawn(move || {
+        crate::frecency::merge_pending_startup();
+        crate::frecency::lazy_compact_on_startup();
+        // M50-3：shell 历史批量记账（238 名 ~7s）移后台，不阻塞首帧。
+        crate::shell_history::record_new_commands(true, &ignore_patterns);
+    });
     // M10-5 GAP-1：加载 [normal] 键位分层（prepend/append/replace）。
     config::init_keymap_layers();
     // M85：配置在构造前决定协议查询，关闭时直接 halfblocks（零 2s 等待）。
@@ -1074,8 +1078,6 @@ fn run_with_initial_mode(
     if state.config.command.scan_shell_history {
         state.history_commands = crate::shell_history::read_all_commands();
         startup_step!("history_read");
-        crate::shell_history::record_new_commands(true, &state.config.frecency.ignore_patterns);
-        startup_step!("history_record");
     }
     // M25-1：会话恢复（关闭/缺失/损坏 → 保持初始 CWD tab）。
     // M32-3：恢复跳过的 tab 汇入状态栏提示（远端重连失败/归档缺失）。
@@ -3675,7 +3677,7 @@ fn run_with_initial_mode(
                             SortDialogOutcome::Close => mode = InputMode::Normal,
                             SortDialogOutcome::Apply(spec) => {
                                 let cfg = state.config.clone();
-                                state.active_tab_mut().apply_sort(spec, cfg);
+                                state.active_tab_mut().apply_sort_focused(vec![spec], cfg);
                                 mode = InputMode::Normal;
                                 msg = Some(format!(
                                     "已排序: {} {}",

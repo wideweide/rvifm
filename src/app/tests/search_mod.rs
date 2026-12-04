@@ -1,0 +1,1584 @@
+use super::*;
+
+#[test]
+fn m552_live_find_streams_and_respects_depth_guard() {
+    // M55-2：后台流式扫描 + ignore 语义 + 深度 20 护栏（不写 redb）。
+    let tmp = TempDir::new().unwrap();
+    // tempfile 根目录名以 `.` 开头，ignore walker 会跳过——用非隐藏子目录作 root。
+    let root = tmp.path().join("root");
+    fs::create_dir_all(&root).unwrap();
+    fs::write(root.join("a.txt"), "").unwrap();
+    fs::write(root.join("b.md"), "").unwrap();
+    let mut deep = root.clone();
+    for i in 0..25 {
+        deep.push(format!("d{i}"));
+    }
+    fs::create_dir_all(&deep).unwrap();
+    fs::write(deep.join("deep.txt"), "").unwrap();
+    let mut lf = crate::state::LiveFindState::new_find(root, false);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while lf.scanning && std::time::Instant::now() < deadline {
+        lf.drain(64);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert!(!lf.scanning, "扫描应完成");
+    assert!(lf.all.iter().any(|i| i.path.ends_with("a.txt")));
+    assert!(lf.all.iter().any(|i| i.path.ends_with("b.md")));
+    assert!(
+        !lf.all.iter().any(|i| i.path.ends_with("deep.txt")),
+        "深度 > 20 的条目应被护栏跳过"
+    );
+    lf.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+#[test]
+fn m553_live_find_input_filter_move_and_enter_jump() {
+    // M55-3：j/k 是输入字符，↑↓ 移动；实时子串过滤；Enter 跳转走 record。
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path().join("root");
+    fs::create_dir_all(&root).unwrap();
+    for name in ["a.txt", "ab.txt", "b.md"] {
+        fs::write(root.join(name), "").unwrap();
+    }
+    let mut state = AppState::new(Tab::from_physical(&root, Config::default()).unwrap());
+    let mut lf = crate::state::LiveFindState::new_find(root, false);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while lf.scanning && std::time::Instant::now() < deadline {
+        lf.drain(64);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    state.live_find = Some(lf);
+    let mut msg = None;
+    let key = |code: KeyCode, mods: KeyModifiers| KeyEvent::new(code, mods);
+    let none = KeyModifiers::NONE;
+    // 输入 a → 命中 2 项。
+    let outcome = live_find_key(
+        &mut state,
+        &mut msg,
+        key(KeyCode::Char('a'), none),
+        false,
+        false,
+        12,
+    );
+    assert!(matches!(
+        outcome,
+        crate::app::keys::LiveFindOutcome::Stay((None, None))
+    ));
+    assert_eq!(state.live_find.as_ref().unwrap().query, "a");
+    assert_eq!(state.live_find.as_ref().unwrap().filtered.len(), 2);
+    // j/k 是输入字符（aj 无命中），不是移动。
+    let _ = live_find_key(
+        &mut state,
+        &mut msg,
+        key(KeyCode::Char('j'), none),
+        false,
+        false,
+        12,
+    );
+    assert_eq!(state.live_find.as_ref().unwrap().query, "aj");
+    assert!(state.live_find.as_ref().unwrap().filtered.is_empty());
+    let _ = live_find_key(
+        &mut state,
+        &mut msg,
+        key(KeyCode::Backspace, none),
+        false,
+        false,
+        12,
+    );
+    assert_eq!(state.live_find.as_ref().unwrap().filtered.len(), 2);
+    // ↑↓ 移动光标（j/k 之外的导航键）。
+    let _ = live_find_key(
+        &mut state,
+        &mut msg,
+        key(KeyCode::Down, none),
+        false,
+        false,
+        12,
+    );
+    assert_eq!(state.live_find.as_ref().unwrap().cursor, 1);
+    let _ = live_find_key(
+        &mut state,
+        &mut msg,
+        key(KeyCode::Up, none),
+        false,
+        false,
+        12,
+    );
+    assert_eq!(state.live_find.as_ref().unwrap().cursor, 0);
+    // S1 Enter：提交进 S2（不再跳转条目，SEARCH-CONTRACT 差异）。
+    let outcome = live_find_key(
+        &mut state,
+        &mut msg,
+        key(KeyCode::Enter, none),
+        false,
+        false,
+        12,
+    );
+    assert!(matches!(
+        outcome,
+        crate::app::keys::LiveFindOutcome::Stay((Some(true), Some(false)))
+    ));
+    // SEARCH-CONTRACT：S1 Enter 提交进 S2，不退出、不跳转条目、不登记 live_recorded。
+    assert!(
+        state.live_find.is_some(),
+        "S1 Enter 提交进 S2，live_find 仍保留"
+    );
+    assert!(
+        state.live_recorded.is_empty(),
+        "S1 Enter 不跳转，不登记访问"
+    );
+    assert!(msg.is_none(), "提交进 S2 时 msg 清空");
+}
+
+#[test]
+fn m551_search_input_line_has_border_and_caret() {
+    // M55-1：Search 态有边框输入框 + 可见光标 + 明确 j/k 为输入；Normal 态无文本框。
+    let tmp = TempDir::new().unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let pane = |normal: bool, query: &str| crate::tab::FrecencyPane {
+        entries: Vec::new(),
+        query: query.to_owned(),
+        cursor: 0,
+        normal,
+        preview_focus: false,
+        preview_open: false,
+
+        preview_scroll: 0,
+        preview_query: None,
+        preview_match: 0,
+        d_pending: false,
+        y_pending: false,
+        last_deleted: None,
+        r_pending: false,
+        last_keyword: None,
+        visual: None,
+        last_deleted_many: Vec::new(),
+
+        pending_confirm: None,
+
+        z_pending: false,
+        preview_zoom: false,
+        preview_metadata_only: false,
+        g_pending: false,
+        preview_visual: None,
+        preview_y_pending: false,
+        preview_last_path: None,
+        preview_debounce_since: None,
+    };
+    let row = |terminal: &ratatui::Terminal<ratatui::backend::TestBackend>, y: u16| -> String {
+        let buf = terminal.backend().buffer().clone();
+        (0..80u16)
+            .map(|x| buf[(x, y)].symbol().to_owned())
+            .collect::<String>()
+            .chars()
+            .filter(|c| !c.is_whitespace())
+            .collect()
+    };
+    state.active_tab_mut().pane_frecency = Some(pane(false, "abc"));
+    let backend = ratatui::backend::TestBackend::new(80, 12);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal
+        .draw(|f| crate::app::render::render_frecency_panes(f, &state))
+        .unwrap();
+    // M105-2：标题栏即输入框——单行、与 Normal 同尺寸，底横线（下划线）
+    // 表示输入态；不再有底部 3 行边框输入框。
+    assert!(
+        row(&terminal, 1).contains("/abc"),
+        "{:?}",
+        row(&terminal, 1)
+    );
+    let snapshot = terminal.backend().buffer().clone();
+    let underlined = (0..80u16).any(|x| {
+        snapshot[(x, 1)]
+            .modifier
+            .contains(ratatui::style::Modifier::UNDERLINED)
+    });
+    assert!(underlined, "标题行应以下划线表示输入态");
+    let all: String = (0..12u16)
+        .flat_map(|y| {
+            (0..80u16)
+                .map(|x| snapshot[(x, y)].symbol().to_owned())
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    assert!(!all.contains('│'), "不应再画完整边框: {all}");
+    // STATUSLINE-3SEG：模式名走状态栏 badge（不再用中文“搜索模式”占位）。
+    assert!(
+        all.replace(' ', "").contains("FRECENCYSEARCH"),
+        "状态行应给出 FRECENCY SEARCH badge: {all}"
+    );
+
+    state.active_tab_mut().pane_frecency = Some(pane(true, "abc"));
+    terminal
+        .draw(|f| crate::app::render::render_frecency_panes(f, &state))
+        .unwrap();
+    assert!(row(&terminal, 1).contains("NORMAL"));
+    assert!(
+        row(&terminal, 1).contains("[filterabc]"),
+        "Normal 标题应含 filter: {:?}",
+        row(&terminal, 1)
+    );
+    let status = row(&terminal, 11);
+    assert!(!status.contains('▋'), "Normal 态不应有输入框光标: {status}");
+    assert!(status.contains("NORMAL"), "{status}");
+}
+
+#[test]
+fn search_submit_moves_to_first_match() {
+    let tmp = TempDir::new().unwrap();
+    for name in ["alpha", "beta", "Beta2", "gamma"] {
+        fs::write(tmp.path().join(name), "").unwrap();
+    }
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let mut msg = None;
+
+    submit_search(&mut state, "beta", &mut msg);
+    assert!(msg.is_none());
+    assert_eq!(state.active_tab().cursor, 1); // 从 0 向后命中 beta
+    assert_eq!(state.active_tab().search.as_ref().unwrap().query, "beta");
+}
+
+#[test]
+fn search_n_and_n_wrap_case_insensitive() {
+    let tmp = TempDir::new().unwrap();
+    for name in ["alpha", "beta", "Beta2", "gamma"] {
+        fs::write(tmp.path().join(name), "").unwrap();
+    }
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let layers = config::keymap_layers();
+    let keymap = crate::keymap::Keymap::with_layers(layers.prepend, layers.append, layers.replace);
+    let mut input = InputState::with_keymap(keymap);
+    let mut msg = None;
+
+    submit_search(&mut state, "beta", &mut msg); // cursor → 1
+
+    // n → 下一个匹配 Beta2（大小写不敏感）。
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('n'),
+        KeyModifiers::NONE,
+    );
+    assert_eq!(state.active_tab().cursor, 2);
+    // n 环绕 → 回到 beta。
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('n'),
+        KeyModifiers::NONE,
+    );
+    assert_eq!(state.active_tab().cursor, 1);
+    // N → 反向：回到 Beta2。
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('N'),
+        KeyModifiers::NONE,
+    );
+    assert_eq!(state.active_tab().cursor, 2);
+    assert!(msg.is_none());
+}
+
+#[test]
+fn search_without_query_prompts_and_no_match_reports() {
+    let (_tmp, mut state) = make_state(2);
+    let layers = config::keymap_layers();
+    let keymap = crate::keymap::Keymap::with_layers(layers.prepend, layers.append, layers.replace);
+    let mut input = InputState::with_keymap(keymap);
+    let mut msg = None;
+
+    // 未设置搜索词。
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('n'),
+        KeyModifiers::NONE,
+    );
+    assert_eq!(msg.as_deref(), Some("未设置搜索词（先用 / 搜索）"));
+
+    // 设置后搜索不存在的词：无匹配提示，cursor 不变。
+    submit_search(&mut state, "zzz", &mut msg);
+    assert_eq!(msg.as_deref(), Some("无匹配"));
+    assert_eq!(state.active_tab().cursor, 0);
+    // 再次 n：无匹配提示保持。
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('n'),
+        KeyModifiers::NONE,
+    );
+    assert_eq!(msg.as_deref(), Some("无匹配"));
+}
+
+#[test]
+fn slash_enters_search_mode() {
+    let (_tmp, mut state) = make_state(1);
+    let layers = config::keymap_layers();
+    let keymap = crate::keymap::Keymap::with_layers(layers.prepend, layers.append, layers.replace);
+    let mut input = InputState::with_keymap(keymap);
+    let mut msg = None;
+    assert_eq!(
+        press_msg(
+            &mut state,
+            &mut input,
+            &mut msg,
+            KeyCode::Char('/'),
+            KeyModifiers::NONE
+        ),
+        Outcome::EnterSearch
+    );
+}
+
+#[test]
+fn m34_3_right_pane_search_incsearch_commit_and_nn() {
+    // M34-3：右 pane 搜索链路——live 跳转/提交/n·N 环绕/Esc 取消恢复，
+    // 左 pane 光标不受影响。
+    let tmp = TempDir::new().unwrap();
+    for n in ["alpha.txt", "beta.txt", "gamma.txt"] {
+        fs::write(tmp.path().join(n), "x").unwrap();
+    }
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let tab = state.active_tab_mut();
+    tab.right = crate::tab::Pane::from_physical(tmp.path(), Config::default()).unwrap();
+    tab.focus = crate::tab::Focus::Right;
+    let mut msg: Option<String> = None;
+    live_search_jump(&mut state, 0, "beta", &mut msg);
+    assert_eq!(msg, None);
+    assert_eq!(state.active_tab().right.cursor, 1, "incsearch 落到 beta");
+    assert_eq!(state.active_tab().cursor, 0, "左 pane 光标不动");
+    submit_search(&mut state, "a", &mut msg); // beta 含 'a' → 光标保持
+    assert_eq!(state.active_tab().right.cursor, 1);
+    assert_eq!(
+        state.active_tab().search.as_ref().map(|s| s.query.as_str()),
+        Some("a")
+    );
+    run_search(&mut state, &mut msg, true); // beta → gamma
+    assert_eq!(state.active_tab().right.cursor, 2);
+    run_search(&mut state, &mut msg, true); // gamma → 环绕 alpha
+    assert_eq!(state.active_tab().right.cursor, 0);
+    run_search(&mut state, &mut msg, false); // alpha → 反向 gamma
+    assert_eq!(state.active_tab().right.cursor, 2);
+    search_cancel(&mut state, 2); // origin=2：光标回 2、清状态
+    assert_eq!(state.active_tab().right.cursor, 2);
+    assert!(state.active_tab().search.is_none());
+}
+
+#[test]
+fn fix1_live_search_jumps_and_restores_on_no_match_or_empty() {
+    let tmp = TempDir::new().unwrap();
+    for name in ["alpha", "src.txt", "srconly"] {
+        fs::write(tmp.path().join(name), "").unwrap();
+    }
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let mut msg = None;
+
+    // 输入 "src"：实时跳到第一个匹配 src.txt(1)。
+    live_search_jump(&mut state, 0, "src", &mut msg);
+    assert_eq!(state.active_tab().cursor, 1);
+    assert!(msg.is_none());
+
+    // 继续输入 "srcx"：无匹配 → 回 origin 并提示。
+    live_search_jump(&mut state, 0, "srcx", &mut msg);
+    assert_eq!(state.active_tab().cursor, 0);
+    assert_eq!(msg.as_deref(), Some("无匹配"));
+
+    // 清空输入：回 origin，提示消失。
+    live_search_jump(&mut state, 0, "", &mut msg);
+    assert_eq!(state.active_tab().cursor, 0);
+    assert!(msg.is_none());
+}
+
+#[test]
+fn fix1_submit_keeps_live_position_and_empty_clears_search() {
+    let tmp = TempDir::new().unwrap();
+    for name in ["alpha", "src.txt", "srconly"] {
+        fs::write(tmp.path().join(name), "").unwrap();
+    }
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let mut msg = None;
+
+    live_search_jump(&mut state, 0, "src", &mut msg); // cursor → 1
+    submit_search(&mut state, "src", &mut msg);
+    assert_eq!(state.active_tab().cursor, 1, "提交不重复前跳");
+    assert!(msg.is_none());
+    assert_eq!(state.active_tab().search.as_ref().unwrap().query, "src");
+
+    // 空提交：清除搜索状态（高亮与计数随之消失）。
+    submit_search(&mut state, "", &mut msg);
+    assert!(state.active_tab().search.is_none());
+}
+
+#[test]
+fn fix1_render_search_highlight_and_count() {
+    let tmp = TempDir::new().unwrap();
+    for name in ["alpha", "src.txt", "srconly"] {
+        fs::write(tmp.path().join(name), "").unwrap();
+    }
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    // M124：本测试不关注属性列，关闭以避免日期列影响断言。
+    state.config.ui.attrs_column = false;
+    let mut msg = None;
+    live_search_jump(&mut state, 0, "src", &mut msg); // cursor → 1
+
+    let mode = InputMode::Search {
+        input: "src".to_owned(),
+        origin: 0,
+    };
+    let backend = ratatui::backend::TestBackend::new(80, 24);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal
+        .draw(|frame| render(frame, &state, &mode, None))
+        .unwrap();
+    let buffer = terminal.backend().buffer().clone();
+
+    // 匹配子串黄底高亮：存在高亮单元格。
+    let mut highlighted = 0;
+    for y in 0..24u16 {
+        for x in 0..80u16 {
+            if buffer[(x, y)].bg == Color::LightYellow {
+                highlighted += 1;
+            }
+        }
+    }
+    assert!(highlighted > 0, "应存在匹配高亮单元格");
+
+    // 状态栏（行 23）：/src 计数 [1/2]。
+    let status = (0..80u16)
+        .map(|x| buffer[(x, 23)].symbol())
+        .collect::<String>();
+    assert!(status.contains("/src"), "status: {status}");
+    assert!(status.contains("[1/2]"), "status: {status}");
+
+    // 无查询（Normal 且未提交搜索）：无高亮单元格。
+    let mut terminal2 = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 24)).unwrap();
+    terminal2
+        .draw(|frame| render(frame, &state, &InputMode::Normal, None))
+        .unwrap();
+    let buffer2 = terminal2.backend().buffer().clone();
+    let mut highlighted2 = 0;
+    for y in 0..24u16 {
+        for x in 0..80u16 {
+            if buffer2[(x, y)].bg == Color::LightYellow {
+                highlighted2 += 1;
+            }
+        }
+    }
+    assert_eq!(highlighted2, 0, "无查询时不应有高亮");
+}
+
+/// M46-2：同一 Tab 级查询只高亮焦点 pane。焦点切到右栏后左栏不得再出现
+/// LightYellow 匹配高亮（vifm 对齐）。
+#[test]
+fn m462_search_highlight_only_on_focused_pane() {
+    let tmp = TempDir::new().unwrap();
+    for name in ["alpha", "src.txt", "srconly"] {
+        fs::write(tmp.path().join(name), "").unwrap();
+    }
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    // M124：本测试不关注属性列，关闭以避免日期列影响断言。
+    state.config.ui.attrs_column = false;
+    let mut msg = None;
+    live_search_jump(&mut state, 0, "src", &mut msg);
+
+    let mode = InputMode::Search {
+        input: "src".to_owned(),
+        origin: 0,
+    };
+    fn left_half_highlights(state: &AppState, mode: &InputMode) -> usize {
+        let backend = ratatui::backend::TestBackend::new(80, 24);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        terminal
+            .draw(|frame| render(frame, state, mode, None))
+            .unwrap();
+        let buf = terminal.backend().buffer().clone();
+        (0..40u16)
+            .flat_map(|x| (0..23u16).map(move |y| (x, y)))
+            .filter(|(x, y)| buf[(*x, *y)].bg == Color::LightYellow)
+            .count()
+    }
+
+    // 焦点左：左半（x<40）出现高亮。
+    state.active_tab_mut().focus = crate::tab::Focus::Left;
+    assert!(
+        left_half_highlights(&state, &mode) > 0,
+        "焦点左时左栏应高亮"
+    );
+
+    // 焦点右：左半不再高亮（右栏可能无条目，不强制其高亮）。
+    state.active_tab_mut().focus = crate::tab::Focus::Right;
+    assert_eq!(
+        left_half_highlights(&state, &mode),
+        0,
+        "焦点右时左栏不得高亮"
+    );
+}
+
+#[test]
+fn char_search_f_and_semicolon_repeat_and_comma_reverse() {
+    // M13-1：f<char> 正向搜索 → ; 同向重复 → , 反向重复。
+    let tmp = TempDir::new().unwrap();
+    for name in ["alpha.txt", "beta.txt", "bee.txt", "cat.txt"] {
+        fs::write(tmp.path().join(name), "").unwrap();
+    }
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let layers = config::keymap_layers();
+    let keymap = crate::keymap::Keymap::with_layers(layers.prepend, layers.append, layers.replace);
+    let mut input = InputState::with_keymap(keymap);
+    let mut msg: Option<String> = None;
+
+    // f + b：alpha(0) → beta(1)（第一个 b 开头的条目）。
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('f'),
+        KeyModifiers::NONE,
+    );
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('b'),
+        KeyModifiers::NONE,
+    );
+    assert_eq!(state.active_tab().cursor, 1);
+    assert_eq!(state.active_tab().char_search, Some(('b', true)));
+
+    // ; 重复：beta(1) → bee(2)。
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char(';'),
+        KeyModifiers::NONE,
+    );
+    assert_eq!(state.active_tab().cursor, 2);
+
+    // , 反向：bee(2) → beta(1)。
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char(','),
+        KeyModifiers::NONE,
+    );
+    assert_eq!(state.active_tab().cursor, 1);
+
+    // F + c 反向：从 beta(1) 出发环绕查找——start = 1+4-1 = 4，
+    // 反向取模 (4+4-i%4)%4：i=0 → 0(alpha)，i=1 → 3(cat) 命中 → 环绕到尾部。
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('F'),
+        KeyModifiers::NONE,
+    );
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('c'),
+        KeyModifiers::NONE,
+    );
+    assert_eq!(state.active_tab().cursor, 3);
+    assert_eq!(state.active_tab().char_search, Some(('c', false)));
+}
+
+#[test]
+fn m38_5_find_named_save_load_and_filters() {
+    // M38-5：命名搜索 save/load（仅内存、同名覆盖、load 未命中列出已保存）
+    // + 过滤器版 :find 走 exec 全链路。
+    let (tmp, mut state) = make_state(3);
+    // 建立结果视图（模式 f0 → f00/f01/f02）。
+    assert!(exec_command_impl(&mut state, "find f0").is_ok());
+    assert!(state.active_tab().results.is_some());
+    // save → 重搜不同模式 → load 恢复。
+    assert!(exec_command_impl(&mut state, "find save 名单").is_ok());
+    assert!(exec_command_impl(&mut state, "find f1").is_ok());
+    assert_eq!(
+        state.active_tab().results.as_ref().unwrap().query,
+        "f1",
+        "重搜替换结果视图"
+    );
+    assert!(exec_command_impl(&mut state, "find load 名单").is_ok());
+    assert_eq!(
+        state.active_tab().results.as_ref().unwrap().query,
+        "f0",
+        "load 恢复已保存结果"
+    );
+    assert_eq!(state.active_tab().results.as_ref().unwrap().items.len(), 3);
+    // save 无结果视图 → 拒绝。
+    let (_t2, mut state2) = make_state(1);
+    let r = exec_command_impl(&mut state2, "find save x");
+    assert!(r.is_err() && r.unwrap_err().contains("save 需当前结果视图"));
+    // load 未知名 → 列出已保存集合。
+    let r = exec_command_impl(&mut state, "find load 不存在");
+    assert!(r.is_err() && r.unwrap_err().contains("已保存：名单"));
+    // 过滤器版 :find 全链路（新文件 mtime=now → -1 命中全部）。
+    fs::write(tmp.path().join("big.dat"), vec![b'x'; 2048]).unwrap();
+    assert!(exec_command_impl(&mut state, "find --size +1k --mtime=-1").is_ok());
+    let results = state.active_tab().results.as_ref().unwrap();
+    assert_eq!(results.items.len(), 1, "仅 big.dat ≥ 1k");
+    // 未知选项可读报错。
+    let r = exec_command_impl(&mut state, "find --bogus 1");
+    assert!(r.is_err() && r.unwrap_err().contains("--bogus"));
+}
+
+/// M46-7：帮助覆盖层不透明（Clear + 黑底，不透出下层双栏）；HelpSearch
+/// 有独立渲染分支，`/` 输入期可见，内容不再被清空。
+#[test]
+fn m467_help_overlay_opaque_and_search_input_visible() {
+    let (_tmp, state) = make_state(2);
+    let backend = ratatui::backend::TestBackend::new(80, 12);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal
+        .draw(|frame| {
+            render(
+                frame,
+                &state,
+                &InputMode::HelpView {
+                    scroll: 0,
+                    search: None,
+                },
+                None,
+            )
+        })
+        .unwrap();
+    let buf = terminal.backend().buffer().clone();
+    // 不透明：内部单元被黑色背景覆盖，且下层双栏文件名不得透出。
+    let black = buf.content.iter().filter(|c| c.bg == Color::Black).count();
+    assert!(black > 700, "帮助页应铺满不透明背景（实际 {black} 格）");
+    let first_view = (0..12u16)
+        .map(|y| (0..80u16).map(|x| buf[(x, y)].symbol()).collect::<String>())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        !first_view.contains("f00"),
+        "下层文件列表不得透出: {first_view}"
+    );
+
+    // HelpSearch：输入框与已键入查询可见。
+    terminal
+        .draw(|frame| {
+            render(
+                frame,
+                &state,
+                &InputMode::HelpSearch {
+                    input: "filter".to_owned(),
+                    scroll: 0,
+                    search: None,
+                },
+                None,
+            )
+        })
+        .unwrap();
+    let b2 = terminal.backend().buffer().clone();
+    let text = (0..12u16)
+        .map(|y| (0..80u16).map(|x| b2[(x, y)].symbol()).collect::<String>())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(text.contains("/filter"), "搜索输入应可见: {text}");
+    assert!(
+        text.contains("rvifm") && text.contains("导"),
+        "帮助正文仍在（未被清空）: {text}"
+    );
+}
+
+#[test]
+fn nav1_quickjump_target_picks_top_ranked_dir_by_keyword() {
+    use crate::frecency::{Grade, ScoredEntry};
+    let mk = |path: &str, topic: &str, kw: &str, score: f64| ScoredEntry {
+        path: path.to_owned(),
+        topic: topic.to_owned(),
+        keyword: kw.to_owned(),
+        score,
+        grade: Grade::None,
+        last_visit: 0,
+    };
+    let entries = vec![
+        mk("/low", "dir", "dl", 1.0),
+        mk("/high", "dir", "dl", 9.0),
+        mk("/file", "file", "dl", 99.0),
+        mk("/other", "dir", "xx", 50.0),
+    ];
+    // M25-2：目录与文件都参与（file 高分 99 → 跳转语义由 jump_to 分派）。
+    assert_eq!(
+        quickjump_target(&entries, "dl").map(|e| e.path.as_str()),
+        Some("/file"),
+        "keyword 精确匹配的最高分条目（不限 topic）"
+    );
+    assert_eq!(quickjump_target(&entries, "zz"), None);
+    // 纯 dir 集（无 file 竞争）仍取最高分。
+    let dirs = vec![mk("/low", "dir", "dl", 1.0), mk("/high", "dir", "dl", 9.0)];
+    assert_eq!(
+        quickjump_target(&dirs, "dl").map(|e| e.path.as_str()),
+        Some("/high")
+    );
+}
+
+#[test]
+fn nav1_quote_seq_miss_hints_without_navigation() {
+    // ' + d：无 keyword 条目（全局 store 可能为空）→ 提示 + 光标不变。
+    // 注：open_store_readonly 读全局路径（M8-12 同款约束），只断言提示
+    // 形态与无副作用，不断言 entries 数量。
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("a.txt"), "A").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let layers = config::keymap_layers();
+    let keymap = crate::keymap::Keymap::with_layers(layers.prepend, layers.append, layers.replace);
+    let mut input = InputState::with_keymap(keymap);
+    let mut msg = None;
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('\''),
+        KeyModifiers::NONE,
+    );
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('d'),
+        KeyModifiers::NONE,
+    );
+    assert!(
+        msg.as_deref().is_some(),
+        "未命中应有提示（store 含 keyword=d 数据时提示被跳转消息取代）"
+    );
+    assert!(
+        state.active_tab().location.display_path().contains("a.txt")
+            || matches!(state.active_tab().location, Location::Physical(_)),
+        "未命中不导航"
+    );
+}
+
+#[test]
+fn nav3_histprev_histnext_exec_and_tab_isolation() {
+    let tmp = TempDir::new().unwrap();
+    for name in ["a", "b"] {
+        fs::create_dir(tmp.path().join(name)).unwrap();
+    }
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    // cd a → cd b：历史 [tmp, a, b]，pos 2。
+    let _ = exec_command_impl(
+        &mut state,
+        &format!("cd {}", tmp.path().join("a").display()),
+    );
+    let _ = exec_command_impl(
+        &mut state,
+        &format!("cd {}", tmp.path().join("b").display()),
+    );
+    match exec_command_impl(&mut state, "histprev") {
+        Ok(ExecOutcome::Done { msg }) => {
+            assert!(
+                msg.as_deref().unwrap().starts_with("后退 2/3"),
+                "msg: {msg:?}"
+            );
+        }
+        other => panic!("expected Done, got {other:?}"),
+    }
+    assert_eq!(
+        state.active_tab().location,
+        Location::Physical(tmp.path().join("a")),
+        "后退应回到 a"
+    );
+    // 前进回 b；再前进 → 无前进历史。
+    let _ = exec_command_impl(&mut state, "histnext");
+    assert_eq!(
+        state.active_tab().location,
+        Location::Physical(tmp.path().join("b"))
+    );
+    match exec_command_impl(&mut state, "histnext") {
+        Ok(ExecOutcome::Done { msg }) => {
+            assert_eq!(msg.as_deref(), Some("无前进历史"));
+        }
+        other => panic!("expected Done, got {other:?}"),
+    }
+    // 跨 tab 独立：新 tab 停在初始位置，不受 tab A 历史影响。
+    state.push_tab(Tab::from_physical(&std::env::temp_dir(), Config::default()).unwrap());
+    assert!(matches!(
+        exec_command_impl(&mut state, "histnext"),
+        Ok(ExecOutcome::Done { .. })
+    ));
+    assert_eq!(state.active_tab().hist_pos, 0, "tab B 历史独立");
+}
+
+#[test]
+fn nav3_no_default_binding_for_ctrl_o_ctrl_i() {
+    // SPEC M16：不设默认键位（Ctrl-I==Tab 键码冲突，Tab 已被 pane 焦点占用）。
+    let k = crate::keymap::Keymap::default_map();
+    assert_eq!(
+        k.lookup(&[crate::keymap::Key::ctrl(KeyCode::Char('o'))]),
+        None
+    );
+    assert_eq!(
+        k.lookup(&[crate::keymap::Key::ctrl(KeyCode::Char('i'))]),
+        None
+    );
+}
+
+#[test]
+fn nav2_history_menu_nav_truncates_forward() {
+    let tmp = TempDir::new().unwrap();
+    fs::create_dir_all(tmp.path().join("a").join("b").join("c")).unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    for _ in 0..3 {
+        state.active_tab_mut().cursor = 0;
+        let cfg = state.config.clone();
+        let _ = state.active_tab_mut().enter_selected(cfg);
+    }
+    assert_eq!(state.active_tab().hist_pos, 3);
+    let mut msg = None;
+    // 菜单导航到 idx 1（a）：新导航追加（[tmp,a,b,c,a]，b/c 在 back 栈
+    // 内不截断——navigate_to 只截断 pos 之后）。
+    history_menu_nav(&mut state, 1, &mut msg);
+    assert!(msg.is_none());
+    assert_eq!(
+        state.active_tab().location,
+        Location::Physical(tmp.path().join("a"))
+    );
+    assert_eq!(state.active_tab().history.len(), 5);
+    assert_eq!(state.active_tab().hist_pos, 4);
+    // 后退两步（pos 2，在 b）后从菜单跳到 idx 4（尾部的 a）→
+    // pos 之后的 b、c 被截断。
+    let cfg = state.config.clone();
+    assert!(
+        state
+            .active_tab_mut()
+            .hist_jump(false, cfg.clone())
+            .unwrap()
+    );
+    assert!(
+        state
+            .active_tab_mut()
+            .hist_jump(false, cfg.clone())
+            .unwrap()
+    );
+    history_menu_nav(&mut state, 4, &mut msg);
+    assert!(msg.is_none());
+    assert_eq!(
+        state.active_tab().location,
+        Location::Physical(tmp.path().join("a"))
+    );
+    assert_eq!(state.active_tab().history.len(), 4, "forward（c）已截断");
+    assert!(!state.active_tab_mut().hist_jump(true, cfg.clone()).unwrap());
+    // 当前位置（pos 3）导航 → 提示。
+    history_menu_nav(&mut state, 3, &mut msg);
+    assert_eq!(msg.as_deref(), Some("已在当前位置"));
+}
+
+#[test]
+fn nav2_exec_showhistory_and_render() {
+    let tmp = TempDir::new().unwrap();
+    fs::create_dir(tmp.path().join("sub")).unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.active_tab_mut().cursor = 0;
+    let cfg = state.config.clone();
+    let _ = state.active_tab_mut().enter_selected(cfg);
+    // exec :history → ShowHistory。
+    assert_eq!(
+        exec_command_impl(&mut state, "history"),
+        Ok(ExecOutcome::ShowHistory)
+    );
+    assert_eq!(
+        exec_command_impl(&mut state, "his"),
+        Ok(ExecOutcome::ShowHistory)
+    );
+    // 渲染：popup 内含路径与"当前"标记，菜单外遮罩。
+    let mode = InputMode::HistoryMenu { cursor: 1 };
+    let backend = ratatui::backend::TestBackend::new(80, 24);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal
+        .draw(|frame| render(frame, &state, &mode, None))
+        .unwrap();
+    let buffer = terminal.backend().buffer().clone();
+    let all: String = (0..24u16)
+        .flat_map(|y| (0..80u16).map(move |x| (x, y)))
+        .map(|(x, y)| buffer[(x, y)].symbol())
+        .collect();
+    assert!(
+        all.contains('●'),
+        "应含当前标记（CJK 全角拆字，取单字符号）"
+    );
+    assert!(buffer[(0, 1)].symbol().trim().is_empty(), "遮罩生效");
+}
+
+#[test]
+fn nav4_merge_session_visits_orders_recent() {
+    // 会话 history（Physical）按轨迹顺序获得递增时间戳，新条目被创建。
+    let tmp = TempDir::new().unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.active_tab_mut().history = vec![
+        Location::Physical(tmp.path().join("first")),
+        Location::Physical(tmp.path().join("second")),
+    ];
+    let mut entries = vec![];
+    merge_session_visits(&mut entries, &state);
+    assert_eq!(entries.len(), 2, "会话新条目已创建");
+    // second 后访问 → 时间戳更大（近期倒序应排前）。
+    assert!(entries[1].last_visit > entries[0].last_visit);
+    // 既有条目：合并只更新 last_visit，不改分数。
+    let mut existing = vec![scored("/x", "dir", 5.0)];
+    let mut state2 =
+        AppState::new(Tab::from_physical(&std::env::temp_dir(), Config::default()).unwrap());
+    state2.active_tab_mut().history = vec![Location::Physical(PathBuf::from("/x"))];
+    merge_session_visits(&mut existing, &state2);
+    assert_eq!(existing.len(), 1);
+    assert!((existing[0].score - 5.0).abs() < f64::EPSILON, "分数不变");
+    assert!(existing[0].last_visit > 0, "last_visit 已更新");
+}
+
+#[test]
+fn nav4_recent_exec_opens_selector() {
+    // :recent → OpenJump{Recent}（空 store 容忍，形态断言同 :j/:J）。
+    let _guard = STORE_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut state = make_state(1).1;
+    match exec_command_impl(&mut state, "recent") {
+        Ok(ExecOutcome::OpenJump { kind, .. }) => assert_eq!(kind, JumpKind::Recent),
+        other => panic!("expected OpenJump Recent, got {other:?}"),
+    }
+}
+
+#[test]
+fn srch1_find_enters_results_and_locates() {
+    let tmp = TempDir::new().unwrap();
+    fs::create_dir_all(tmp.path().join("deep")).unwrap();
+    fs::write(tmp.path().join("deep/target.txt"), "hello").unwrap();
+    fs::write(tmp.path().join("noise.log"), "").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let mut msg = None;
+
+    // :find target → 结果虚拟目录（entries 显示全路径）。
+    match exec_command_impl(&mut state, "find target") {
+        Ok(ExecOutcome::Done { msg: m }) => {
+            assert!(m.as_deref().unwrap().contains("1 个结果"), "m: {m:?}");
+        }
+        other => panic!("expected Done, got {other:?}"),
+    }
+    assert!(state.active_tab().in_results());
+    assert_eq!(state.active_tab().entries.len(), 1);
+    assert!(
+        state.active_tab().entries[0]
+            .name
+            .contains("deep/target.txt"),
+        "显示全路径: {}",
+        state.active_tab().entries[0].name
+    );
+
+    // l/Enter → 定位：退出结果视图 + 导航到父目录 + 光标停在文件。
+    let layers = config::keymap_layers();
+    let keymap = crate::keymap::Keymap::with_layers(layers.prepend, layers.append, layers.replace);
+    let mut input = InputState::with_keymap(keymap);
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('l'),
+        KeyModifiers::NONE,
+    );
+    assert!(!state.active_tab().in_results(), "定位后退出结果视图");
+    assert_eq!(
+        state.active_tab().location,
+        Location::Physical(tmp.path().join("deep"))
+    );
+    assert_eq!(state.active_tab().cursor, 0);
+    assert_eq!(state.active_tab().entries[0].name, "target.txt");
+}
+
+#[test]
+fn srch1_results_readonly_guards_and_exit() {
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("a.txt"), "A").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let _ = exec_command_impl(&mut state, "find txt");
+    assert!(state.active_tab().in_results());
+
+    // M38-1：find 结果可操作——dd 删除命中文件（真实路径）。
+    let layers = config::keymap_layers();
+    let keymap = crate::keymap::Keymap::with_layers(layers.prepend, layers.append, layers.replace);
+    let mut input = InputState::with_keymap(keymap);
+    let mut msg = None;
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('d'),
+        KeyModifiers::NONE,
+    );
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('d'),
+        KeyModifiers::NONE,
+    );
+    assert!(
+        !tmp.path().join("a.txt").exists(),
+        "结果视图 dd 删除命中文件"
+    );
+
+    // 写命令仍被拒绝（exec 守卫——rename 不在豁免名单）。
+    assert!(exec_command_impl(&mut state, "rename x").is_err());
+
+    // yy = 命中文件路径本身；p 在别处可粘贴（既有链路）。
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('y'),
+        KeyModifiers::NONE,
+    );
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('y'),
+        KeyModifiers::NONE,
+    );
+    let yank = state.yank.as_ref().unwrap();
+    assert_eq!(yank.paths, vec![tmp.path().join("a.txt")]);
+
+    // Esc 退出 → 原目录恢复。
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Esc,
+        KeyModifiers::NONE,
+    );
+    assert!(!state.active_tab().in_results());
+    assert_eq!(
+        state.active_tab().location,
+        Location::Physical(tmp.path().to_path_buf())
+    );
+}
+
+#[test]
+fn srch2_grep_results_with_line_numbers_and_errors() {
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("code.rs"), "fn main() {}\n// TODO fix\n").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+
+    // :grep TODO → EnterLiveFind，live_find 已填充。
+    match exec_command_impl(&mut state, "grep TODO") {
+        Ok(ExecOutcome::EnterLiveFind {
+            normal: true,
+            focus_viewer: false,
+            msg: Some(ref m),
+        }) => {
+            assert!(m.contains("1 个结果"), "m: {m}");
+        }
+        other => panic!("expected EnterLiveFind, got {other:?}"),
+    }
+    let lf = state.live_find.as_ref().expect("live_find 已设");
+    assert_eq!(lf.mode, crate::search::SearchKind::Grep);
+    assert_eq!(lf.filtered.len(), 1);
+    let item = &lf.all[lf.filtered[0]];
+    assert_eq!(item.line, Some(2));
+    assert!(item.text.contains("TODO"));
+    assert!(item.path.ends_with("code.rs"));
+
+    // 非法正则：可读错误，不 panic、不进入 live_find。
+    let err = exec_command_impl(&mut state, "grep ([");
+    assert!(err.is_err(), "非法正则应报错");
+    assert!(state.live_find.is_some()); // 上一次的 live_find 仍在（没清）
+}
+
+#[test]
+fn view1_viewer_search_and_line_jump() {
+    // / 搜索定位首个匹配 + 高亮；n/N 循环。
+    let tmp = TempDir::new().unwrap();
+    let mut content = String::new();
+    for i in 0..50 {
+        content.push_str(&format!("line {i:03} TARGET {i:03}\n"));
+    }
+    content.push_str("tail without target\n");
+    fs::write(tmp.path().join("f.txt"), &content).unwrap();
+    fs::create_dir_all(tmp.path().join("d")).unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+
+    // 光标导航到 f.txt（遍历找到它）。
+    let layers = config::keymap_layers();
+    let keymap = crate::keymap::Keymap::with_layers(layers.prepend, layers.append, layers.replace);
+    let mut input = InputState::with_keymap(keymap);
+    let mut msg = None;
+    loop {
+        if state.active_tab().entries[state.active_tab().cursor].name == "f.txt" {
+            break;
+        }
+        press_msg(
+            &mut state,
+            &mut input,
+            &mut msg,
+            KeyCode::Char('j'),
+            KeyModifiers::NONE,
+        );
+    }
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('w'),
+        KeyModifiers::NONE,
+    );
+    assert!(state.active_tab().view_mode, "w 进查看器");
+    let v = state.active_tab().viewer.as_ref().unwrap();
+    assert_eq!(v.scroll, 0, "首个命中在第 1 行（-2 钳制为 0）");
+
+    // / 搜索（ViewerSearch 提交）→ 定位 + 高亮视口。
+    state.active_tab_mut().viewer_search_commit("TARGET");
+    let v = state.active_tab().viewer.as_ref().unwrap();
+    assert_eq!(v.match_line, 0, "TARGET 首个匹配在行 0（当前视口处）");
+    assert_eq!(v.query.as_deref(), Some("TARGET"));
+
+    // n → 下一匹配（行 1）；N → 回到上一匹配（行 0，环绕）。
+    assert!(state.active_tab_mut().viewer_jump_match(true));
+    assert_eq!(state.active_tab().viewer.as_ref().unwrap().match_line, 1);
+    assert!(state.active_tab_mut().viewer_jump_match(false));
+    assert_eq!(state.active_tab().viewer.as_ref().unwrap().match_line, 0);
+
+    // 渲染：行号 gutter + 高亮（黄底）+ 当前匹配 ▶。
+    let backend = ratatui::backend::TestBackend::new(80, 24);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal
+        .draw(|f| render(f, &state, &InputMode::Normal, None))
+        .unwrap();
+    let buffer = terminal.backend().buffer().clone();
+    let mut hl = 0;
+    for y in 0..24u16 {
+        for x in 0..80u16 {
+            if buffer[(x, y)].bg == Color::LightYellow {
+                hl += 1;
+            }
+        }
+    }
+    assert!(hl > 0, "匹配应黄底高亮");
+    let all: String = (0..24u16)
+        .flat_map(|y| (0..80u16).map(move |x| (x, y)))
+        .map(|(x, y)| buffer[(x, y)].symbol())
+        .collect();
+    assert!(all.contains('▶'), "当前匹配行标记");
+
+    // w 退出查看器。
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('w'),
+        KeyModifiers::NONE,
+    );
+    assert!(!state.active_tab().view_mode);
+    assert!(state.active_tab().viewer.is_none());
+}
+
+#[test]
+fn gap1_user_bindings_execute_and_override() {
+    let tmp = TempDir::new().unwrap();
+    fs::create_dir(tmp.path().join("sub")).unwrap();
+    let mut state =
+        AppState::new(Tab::from_physical(&tmp.path().join("sub"), Config::default()).unwrap());
+    let cfg = state.config.clone();
+    // 历史 [sub, tmp]；pos 1。
+    state
+        .active_tab_mut()
+        .navigate_to(Location::Physical(tmp.path().to_path_buf()), cfg)
+        .unwrap();
+
+    // 用户 prepend：C-o → histprev；j → to_top（覆盖默认 cursor_down）。
+    let prepend = vec![
+        (
+            vec![crate::keymap::Key::ctrl(KeyCode::Char('o'))],
+            crate::keymap::Action::HistPrev,
+        ),
+        (
+            vec![crate::keymap::Key::plain(KeyCode::Char('j'))],
+            crate::keymap::Action::ToTop,
+        ),
+    ];
+    let mut input =
+        InputState::with_keymap(crate::keymap::Keymap::with_layers(prepend, vec![], None));
+    let mut msg = None;
+
+    // C-o（非 Char 单键兜底路径）→ 历史后退到 sub。
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('o'),
+        KeyModifiers::CONTROL,
+    );
+    assert_eq!(
+        state.active_tab().location,
+        Location::Physical(tmp.path().join("sub")),
+        "C-o 后退应回到 sub"
+    );
+    assert!(
+        msg.as_deref().unwrap().starts_with("后退 1/2"),
+        "msg: {msg:?}"
+    );
+
+    // 回到 sub；j 显式覆盖 → to_top（cursor 不动且 flag 置位）。
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('i'),
+        KeyModifiers::CONTROL,
+    );
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('j'),
+        KeyModifiers::NONE,
+    );
+    assert!(
+        state.active_tab().on_parent_row,
+        "j 应执行 to_top（落 .. 行）"
+    );
+    assert_eq!(state.active_tab().cursor, 0);
+}
+
+#[test]
+fn gap2_session_records_drain_history_and_flush() {
+    // collect：history[1..]（启动落点不算导航）→ Navigate 事件。
+    let tmp = TempDir::new().unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let cfg = state.config.clone();
+    let a = tmp.path().join("a");
+    fs::create_dir(&a).unwrap();
+    state
+        .active_tab_mut()
+        .navigate_to(Location::Physical(a.clone()), cfg)
+        .unwrap();
+    state.push_tab(Tab::from_physical(&std::env::temp_dir(), Config::default()).unwrap());
+    let records = collect_session_records(&state);
+    assert_eq!(records.len(), 1, "仅 tab A 的真实导航入列（启动落点不算）");
+    assert_eq!(records[0].path, a.to_string_lossy().replace('\\', "/"));
+    assert_eq!(records[0].kind, crate::frecency::EntryKind::Navigate);
+
+    // flush_visits_at：事件真正落库（注入路径）。
+    let dir = TempDir::new().unwrap();
+    let db = dir.path().join("frecency.redb");
+    let pending = dir.path().join("events.pending");
+    let written = crate::frecency::flush_visits_at(&db, &pending, &records).unwrap();
+    assert_eq!(written, 1);
+    // 回读验证。
+    let store = crate::store::Store::open(&db).unwrap();
+    assert_eq!(store.global_tick().unwrap(), 1, "事件入库");
+    // 空轨迹：写 0。
+    let mut empty_state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    empty_state.active_tab_mut().history.truncate(1);
+    assert!(collect_session_records(&empty_state).is_empty());
+}
+
+#[test]
+fn m21f3_search_esc_clears_committed_state_and_reentry_clean() {
+    // ACCEPTANCE §20 M21-F3：Esc 退出搜索后状态栏与高亮全部清除；
+    // 再次 `/` 干净进入（EnterSearch 构造全新空输入），不残留上次匹配。
+    // （Search-mode Esc 分支在 run 循环内，取消逻辑抽为 search_cancel 直测。）
+    let tmp = TempDir::new().unwrap();
+    for name in ["alpha", "src.txt"] {
+        fs::write(tmp.path().join(name), "").unwrap();
+    }
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let mut msg = None;
+
+    let draw = |state: &AppState, mode: &InputMode| {
+        let backend = ratatui::backend::TestBackend::new(120, 24);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        terminal.draw(|f| render(f, state, mode, None)).unwrap();
+        terminal.backend().buffer().clone()
+    };
+    let has_highlight = |buf: &ratatui::buffer::Buffer| {
+        (0..24u16).any(|y| (0..120u16).any(|x| buf[(x, y)].bg == Color::LightYellow))
+    };
+    let status = |buf: &ratatui::buffer::Buffer| {
+        (0..120u16)
+            .map(|x| buf[(x, 23)].symbol())
+            .collect::<String>()
+    };
+
+    // 提交搜索 "src" → 高亮与状态栏搜索指示存在。
+    submit_search(&mut state, "src", &mut msg);
+    assert!(state.active_tab().search.is_some());
+    let normal = InputMode::Normal;
+    let buf = draw(&state, &normal);
+    assert!(has_highlight(&buf), "提交后存在高亮");
+    assert!(status(&buf).contains("/src"), "状态栏含搜索指示");
+
+    // `/` 进入搜索输入后 Esc 取消 → 上次提交的搜索一并清除。
+    search_cancel(&mut state, 0);
+    assert!(state.active_tab().search.is_none(), "Esc 清除已提交搜索");
+    let buf = draw(&state, &normal);
+    assert!(!has_highlight(&buf), "Esc 后无高亮残留");
+    assert!(
+        !status(&buf).contains("/src"),
+        "状态栏无搜索残留: {}",
+        status(&buf)
+    );
+
+    // 再次 `/`：run 循环 EnterSearch 构造全新空输入（origin=当前光标），
+    // 无上次匹配痕迹——incsearch 从空输入起。
+    let (_, mut input) = ((), InputState::default());
+    let outcome = press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('/'),
+        KeyModifiers::NONE,
+    );
+    assert!(
+        matches!(outcome, Outcome::EnterSearch),
+        "再次 / 应进入全新搜索: {outcome:?}"
+    );
+}
+
+#[test]
+fn m1076_normal_mode_ignores_printable_keys_except_slash() {
+    let tmp = TempDir::new().unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.active_tab_mut().pane_frecency = Some(crate::tab::FrecencyPane {
+        entries: Vec::new(),
+        query: "old".to_owned(),
+        cursor: 0,
+        normal: true,
+        preview_open: false,
+        preview_focus: false,
+        preview_scroll: 0,
+        preview_query: None,
+        preview_match: 0,
+        d_pending: false,
+        y_pending: false,
+        last_deleted: None,
+        r_pending: false,
+        last_keyword: None,
+        visual: None,
+        last_deleted_many: Vec::new(),
+        pending_confirm: None,
+
+        z_pending: false,
+        preview_zoom: false,
+        preview_metadata_only: false,
+        g_pending: false,
+        preview_visual: None,
+        preview_y_pending: false,
+        preview_last_path: None,
+        preview_debounce_since: None,
+    });
+    let mut input = crate::app::InputState::default();
+    let mut msg = None;
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('x'),
+        KeyModifiers::NONE,
+    );
+    let pane = state.active_tab().pane_frecency.as_ref().unwrap();
+    assert!(pane.normal, "任意字符不得退出 Normal 模式");
+    assert_eq!(pane.query, "old", "任意字符不得改写查询");
+    assert!(msg.as_deref().is_some_and(|m| m.contains("按 /")));
+    // `/` 重新进入搜索态，且不把斜杠写入 query。
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('/'),
+        KeyModifiers::NONE,
+    );
+    let pane = state.active_tab().pane_frecency.as_ref().unwrap();
+    assert!(
+        !pane.normal && pane.query == "old",
+        "/ 只切换模式不写 query"
+    );
+}
+
+#[test]
+fn search_viewer_keys_grep_hitline_scroll() {
+    // SEARCH-VIEWER-KEYS / GREP-HITLINE：grep 命中行定位 + 查看区 j/k/G/gg/Tab。
+    let tmp = TempDir::new().unwrap();
+    let mut content = String::new();
+    for i in 0..40 {
+        if i == 5 {
+            content.push_str("needle here\n");
+        } else {
+            content.push_str(&format!("line {i}\n"));
+        }
+    }
+    fs::write(tmp.path().join("a.txt"), content).unwrap();
+    let mut lf =
+        crate::state::LiveFindState::new_grep(tmp.path().to_path_buf(), "needle".to_owned(), false)
+            .unwrap();
+    lf.sync_preview_to_selection();
+    assert_eq!(lf.preview.scroll, 5, "grep 命中行定位到第 6 行");
+    assert_eq!(lf.preview.match_line, 5);
+    assert_eq!(lf.preview.query.as_deref(), Some("needle"));
+    assert_eq!(lf.preview.line_count, 40);
+
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.live_find = Some(lf);
+    let mut msg = None;
+    let ck = |c: char| KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE);
+    let _ = live_find_key(&mut state, &mut msg, ck('j'), true, true, 10);
+    assert_eq!(state.live_find.as_ref().unwrap().preview.scroll, 6);
+    let _ = live_find_key(&mut state, &mut msg, ck('G'), true, true, 10);
+    assert_eq!(state.live_find.as_ref().unwrap().preview.scroll, 30);
+    let _ = live_find_key(&mut state, &mut msg, ck('g'), true, true, 10);
+    let _ = live_find_key(&mut state, &mut msg, ck('g'), true, true, 10);
+    assert_eq!(state.live_find.as_ref().unwrap().preview.scroll, 0);
+    let out = live_find_key(
+        &mut state,
+        &mut msg,
+        KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE),
+        true,
+        true,
+        10,
+    );
+    assert_eq!(
+        out,
+        crate::app::keys::LiveFindOutcome::Stay((None, Some(false)))
+    );
+}
+
+#[test]
+fn search_viewer_slash_search_live_filter_and_jump() {
+    // S3'：/ 进入查看区搜索，字符实时过滤高亮，n/N 跳匹配，Enter 提交，Esc 取消。
+    let tmp = TempDir::new().unwrap();
+    let content: String = (0..20).map(|i| format!("ab line {i}\n")).collect();
+    fs::write(tmp.path().join("a.txt"), content).unwrap();
+    let mut lf =
+        crate::state::LiveFindState::new_grep(tmp.path().to_path_buf(), "ab".to_owned(), false)
+            .unwrap();
+    lf.sync_preview_to_selection();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.live_find = Some(lf);
+    let mut msg = None;
+    let ck = |c: char| KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE);
+    let _ = live_find_key(&mut state, &mut msg, ck('/'), true, true, 10);
+    assert_eq!(
+        state.live_find.as_ref().unwrap().viewer_search.as_deref(),
+        Some("ab")
+    );
+    // 输入 x → 无匹配；Backspace 回到 "ab" → 定位首个命中。
+    let _ = live_find_key(&mut state, &mut msg, ck('x'), true, true, 10);
+    assert_eq!(
+        state.live_find.as_ref().unwrap().preview.query.as_deref(),
+        Some("abx")
+    );
+    let _ = live_find_key(
+        &mut state,
+        &mut msg,
+        KeyEvent::new(KeyCode::Backspace, KeyModifiers::NONE),
+        true,
+        true,
+        10,
+    );
+    let lf = state.live_find.as_ref().unwrap();
+    assert_eq!(lf.preview.query.as_deref(), Some("ab"));
+    assert_eq!(lf.preview.scroll, 0);
+    // n 跳下一个匹配行。
+    let _ = live_find_key(&mut state, &mut msg, ck('n'), true, true, 10);
+    assert_eq!(state.live_find.as_ref().unwrap().preview.scroll, 1);
+    // Enter 提交。
+    let _ = live_find_key(
+        &mut state,
+        &mut msg,
+        KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE),
+        true,
+        true,
+        10,
+    );
+    assert!(state.live_find.as_ref().unwrap().viewer_search.is_none());
+    // 再 / 后 Esc 取消并清空高亮。
+    let _ = live_find_key(&mut state, &mut msg, ck('/'), true, true, 10);
+    let _ = live_find_key(
+        &mut state,
+        &mut msg,
+        KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE),
+        true,
+        true,
+        10,
+    );
+    assert!(state.live_find.as_ref().unwrap().preview.query.is_none());
+}
+
+#[test]
+fn v52_v53_viewer_search_input_live_filter_and_jump() {
+    // V5-2/V5-3：输入态逐字实时过滤/高亮、n/N 跳匹配且不进入输入缓冲。
+    let tmp = TempDir::new().unwrap();
+    let path = tmp.path().join("doc.md");
+    fs::write(&path, "a\ntarget one\nb\ntarget two\n").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.active_tab_mut().viewer = Some(crate::tab::ViewerState {
+        scroll: 0,
+        line_count: 4,
+        total_lines: 4,
+        query: None,
+        match_line: 0,
+        hex: false,
+        page: 0,
+        path: Some(path.clone()),
+        g_pending: false,
+        z_pending: false,
+        zoom: false,
+        visual: None,
+        y_pending: false,
+    });
+    state.active_tab_mut().preview_focus = true;
+    state.active_tab_mut().view_mode = true;
+    let rendered = vec!["a", "target one", "b", "target two"]
+        .into_iter()
+        .map(ratatui::text::Line::from)
+        .collect();
+    state.md_preview.insert(path.clone(), (path, 56, rendered));
+
+    let mut input = String::new();
+    for c in "target".chars() {
+        let cmd = viewer_search_input_key(
+            &mut state,
+            &mut input,
+            KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE),
+        );
+        assert_eq!(cmd, CmdInput::Continue);
+    }
+    assert_eq!(input, "target");
+    let v = state.active_tab().viewer.as_ref().unwrap();
+    assert_eq!(v.query.as_deref(), Some("target"), "输入期即同步查询");
+    assert_eq!(v.match_line, 1, "实时定位首个匹配（行 1）");
+    assert_eq!(v.scroll, 0);
+
+    // n/N 跳匹配，且不改变输入内容。
+    let cmd = viewer_search_input_key(
+        &mut state,
+        &mut input,
+        KeyEvent::new(KeyCode::Char('n'), KeyModifiers::NONE),
+    );
+    assert_eq!(cmd, CmdInput::Continue);
+    assert_eq!(input, "target");
+    assert_eq!(state.active_tab().viewer.as_ref().unwrap().match_line, 3);
+    let _ = viewer_search_input_key(
+        &mut state,
+        &mut input,
+        KeyEvent::new(KeyCode::Char('N'), KeyModifiers::NONE),
+    );
+    assert_eq!(input, "target");
+    assert_eq!(state.active_tab().viewer.as_ref().unwrap().match_line, 1);
+
+    // 退格后即时更新查询；清空则取消高亮。
+    for _ in 0.."target".len() {
+        let _ = viewer_search_input_key(
+            &mut state,
+            &mut input,
+            KeyEvent::new(KeyCode::Backspace, KeyModifiers::NONE),
+        );
+    }
+    assert!(input.is_empty());
+    assert!(state.active_tab().viewer.as_ref().unwrap().query.is_none());
+}
