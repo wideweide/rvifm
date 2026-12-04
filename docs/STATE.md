@@ -4,7 +4,7 @@
 
 - **更新时间**：2026-12-04
 - **当前阶段**：**M0–M126（已完成；FIX/REL-4 + FIX-7/8/9 + REL-7 全部实现关闭）；v1.6.0 GitHub Release + crates.io 1.6.0 已发布**（2026-11-28；人工项 deferred）。AUDIT-SELF 批次（2026-12-03）**3/3 完成，未发版**。SORT 批次（2026-12-03 用户指令，优先）**4/4 完成，未发版**。I18N 批次**5 项全状态落定**（I18N-1/2/3 已完成，I18N-4/5 deferred；英文 README/GUIDE 基线注释齐备）。AUDIT-EXTRACT 批次（2026-12-03 蒸馏）**8/8 完成**（CI-FLAKY、QUEUE-WORKER、DOC-METRICS-EXT、GI-MIGRATE、SORT-PREFETCH、BENCH-PR、THUMB-GRID、FTP-WEBDAV）。DOC-README 批次（2026-12-04 蒸馏）**6/6 完成，未发版**。FIX-CLIPPY 批次（2026-12-04）**1/1 完成，未发版**。FIX-18 批次（2026-12-04 用户复测）**3/3 完成，未发版**。
-- **当前任务**：无未勾任务；FIX-11～FIX-18 均已关闭。
+- **当前任务**：FIX-19（搜索视图浏览一致性，契约先行已登记 `SEARCH-CONTRACT` §4.1/§4.2，待用户确认后落地执行）。
 - **阶段状态**：M0–M38-3 + AUDIT + MISC 全部完成（checkpoint 2bff891；单测数见各批次关闭记录，当前值以 `src/` 内 `#[test]` 计数为准）；M11-6 清单第 1 项 foot 已过；**0.9.0/0.10.0 经用户决策跳过不再发布**（版本序列 0.8.0 → 0.11.0 → 0.11.1）
 - **基线**：不固化 commit hash，以执行时的 `HEAD` 为准；提交文档后 HEAD 变化属正常，无需回改本文档
 

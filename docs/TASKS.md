@@ -1551,3 +1551,11 @@
 - [x] FIX-18-1 `v` 可视选择提示文案改为「d 批量删除」（与 M86-2 语义一致；底部提示 `dd=删当前(多选后d=批量删)` 已正确，不动）；回归 `fix18_v_message_says_single_d`（撤掉文案修复即失败，已验证）
 - [x] FIX-18-2 frecency Normal 模式 `g_pending` 泄漏修复——非 `g`/`G`/`gi` 延续键一律清 pending，消除「无 gg 返首」；回归 `fix18_g_pending_cleared_by_unrelated_key`（g→v→g 不跳首条，撤掉守卫即失败，已验证）与 `fix18_gg_still_jumps_to_first`
 - [x] FIX-18-3 `u` 批量恢复性能——frecency 新增 `restore_entries`（单次打开 store、一次事务追加全部 Navigate 事件，与 `remove_entries` 对称），`u` 的 `last_deleted_many` 路径改用它；回归 `fix18_restore_entries_batch_roundtrip`（临时库验证，debug 实测批量 300 条 209ms vs 逐条外推 300 条约 22s）+ `fix18_u_restores_many_entries`（UI 层）；删除侧 `remove_entries` 复核仍单次事务（2026-12-04：853 单测 + 14 集成、harness 十六条全绿，未发版）
+
+## FIX-19 — 搜索视图浏览一致性：`:find` 默认不显示浏览 / `:grep` 默认显示 / 浏览 pane 与目录列表同源（2026-12-04 用户指令，契约先行待确认）
+
+> 来源：用户实测——`o/O/:find`（按名字找文件）默认不应显示浏览、`:grep`（按内容匹配）默认应显示浏览；`o/O/:find/:grep` 的浏览组件应与目录列表样式一致。已发现不一致：`O`/`:grep` 预览 pane 仍无条件带外边框（`[ui] pane_borders` 默认 false，目录列表默认无边框）。SEARCH-CONTRACT §4.1/§4.2 已补契约（2026-12-04），待用户确认后落地。
+
+- [ ] FIX-19-1 `:find`/`O` S2 默认不渲染对侧浏览 pane（结果列表占满焦点栏），`Tab` 进 S2' 后才对分；`:grep` S2 默认显示浏览 pane（SEARCH-CONTRACT §4.1）
+- [ ] FIX-19-2 搜索视图浏览 pane 边框读 `[ui] pane_borders`（默认无边框 + TopLine 式标题行，焦点/非焦点配色与目录列表同源），移除 `render_live_find` 无条件 `Borders::ALL`（SEARCH-CONTRACT §4.2）
+- [ ] FIX-19-3 文档与验收同步：GUIDE/help/CHANGELOG/tutor 搜索段、S2 键位表预览随行、ACCEPTANCE 新节；`fix19_*` 回归（`:find` S2 无对侧渲染 / `:grep` S2 有对侧渲染 / 边框随 `pane_borders` 配置）

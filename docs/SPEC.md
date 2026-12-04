@@ -2771,7 +2771,7 @@ append_rules = [
 - 新建 `docs/SEARCH-CONTRACT.md`，定义 S0–S3 状态 + S2'/S3' 查看区的完整行为矩阵
 - O 进 S1（Search 模式）：顶部输入框 + 实时递归扫描 + ↑/↓/Ctrl-J/K/Tab 导航结果列表（焦点在输入框）+ Enter 进 S2 + Esc/Ctrl-C 直接回 S0
 - `:find pattern` / `:grep pattern` 保持一次性扫描、直接进 S2 的语义，不破坏现有命令行形式
-- S2（Normal 模式）：j/k/gg/G 导航结果 + 对侧预览跟随 + `/` 回 S1（保留 query）+ Tab 切 S2' + v 进 S3 + t 标记 + J/K 连续选中 + l/Enter 定位结果（文件→父目录、目录→cd）+ yy 复制路径 + Esc/Ctrl-C 回 S0
+- S2（Normal 模式）：j/k/gg/G 导航结果 + 对侧预览跟随（`:find` 默认不显示对侧、`Tab` 进入；`:grep` 默认显示，见 SEARCH-CONTRACT §4.1）+ `/` 回 S1（保留 query）+ Tab 切 S2' + v 进 S3 + t 标记 + J/K 连续选中 + l/Enter 定位结果（文件→父目录、目录→cd）+ yy 复制路径 + Esc/Ctrl-C 回 S0
 - S3（Visual 选择）：v 进 Visual + j/k 扩展/收缩 + t 标记选区 + yy 复制多行路径 + v/Esc 回 S2 + Ctrl-C 回 S0
 - S2'/S3' 查看区**完全复用** VIEW-CONTRACT §3.3/§3.4，不另写一套查看逻辑
 - STATUSLINE-CONTRACT §3 增 6 行映射：FIND SEARCH / FIND NORMAL / FIND VIEW / GREP SEARCH / GREP NORMAL / GREP VIEW

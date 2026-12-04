@@ -2483,3 +2483,10 @@ rvifm record  → 静默记录访问
 - **③ u 批量恢复性能**：删除侧 2026-12-03 已批量化（`remove_entries`），恢复侧仍是逐条 `restore_entry`——每条一次 Store::open + merge_pending + 写事务。新增 `restore_entries`（单次打开 + `append_events_batch` 一次事务，与删除侧对称）；`remove_entries` 顺带抽出 `remove_entries_at` 路径注入体（测试不触真实库）。
 - **实测数据（debug 本机）**：批量恢复 300 条 209ms；逐条对照 50 条 3.66s（≈73ms/条，外推 300 条约 22s）——约两个数量级差距。release 下差距收窄但仍是单次事务 vs 300 次打开+提交的量级差。
 - **验证**：`fix18_g_pending_cleared_by_unrelated_key` 用 `g→v→g` 复现真实泄漏（初版用 `g→j→g` 因 j 顺带清 pending 而误判为通过，负向自检才发现测试场景选错）；文案与守卫两项均验证「撤掉修复即失败」。853 单测 + 14 集成全绿。
+
+### 2026-12-04 — FIX-19 契约先行：搜索视图浏览一致性（用户指令，等确认再落地）
+
+- **用户需求三条**：① `o/O/:find` 按名字找文件，默认**不显示**浏览；② `:grep` 按内容匹配找文件，默认**显示**浏览；③ `o/O/:find/:grep` 的浏览组件与目录列表样式一致。已发现不一致：`O`/`:grep` 预览 pane 仍无条件带外边框（`render_live_find` 的 `Block::borders(Borders::ALL)` 不读 `[ui] pane_borders`，而目录列表默认无边框——M27-2 起 `[ui] pane_borders` 默认 false）。
+- **契约补登**：SEARCH-CONTRACT 新增 §4.1（默认显隐按搜索方式区分：find 不显示/grep 显示）与 §4.2（浏览 pane 与目录列表同源样式：边框读配置、TopLine 标题行、渲染复用 `render_view_path`）；§3.3 S2 键表「对侧预览跟随」行改为按模式区分；SPEC SEARCH MUST 的 S2 行同步引用 §4.1。
+- **流程**：用户明确「检查并完善契约，等我确认再落地执行」——本轮只改契约 + 登记 FIX-19（unchecked），不动代码；确认后再实现（`:find` S2 列表占满焦点栏、`render_live_find` 边框配置化）+ 文档同步。
+- **取舍**：`:find` 默认不显示浏览与 frecency 面板一致（Tab 进入才对分），浏览体验在三个列表场景（目录/frecency/搜索）对齐；`:grep` 因命中行上下文是结果主体而默认显示。
