@@ -1,0 +1,886 @@
+//! `:replace`（REPLACE）：对当前列表中的文件条目执行正则替换——纯逻辑层。
+//!
+//! 本模块不依赖 ratatui / AppState：参数解析、目标文件预检与读入、匹配计划、
+//! 应用与写盘都在这里，便于单测。目标列表的收集需要读 `AppState`，放在
+//! `crate::app::replace`。行为契约见 `docs/COMMAND-CONTRACT.md` §10；
+//! 匹配语义与 `:grep` 同口径（`crate::search::grep_files`）：大小写敏感正则、
+//! 逐行匹配、含 NUL / 非 UTF-8 文件跳过。
+
+use std::collections::{HashMap, HashSet};
+use std::io;
+use std::path::{Path, PathBuf};
+
+/// 单文件上限：超过即跳过（计入跳过数量）。
+pub const REPLACE_MAX_FILE_BYTES: u64 = 16 * 1024 * 1024;
+/// 目标文件总大小上限：超过拒绝执行（提示缩小范围）。
+pub const REPLACE_MAX_TOTAL_BYTES: u64 = 128 * 1024 * 1024;
+
+/// `:replace` 参数用法提示（解析失败的错误文案）。
+const USAGE: &str = "用法: :replace /模式/替换/（或无参数进入交互输入）";
+
+/// 解析 `/pattern/replacement/`：pattern 为第一个与第二个未转义 `/` 之间的
+/// 文本，replacement 为其后到结尾 `/` 的文本（结尾 `/` 可省略，可含 `/`）；
+/// `\/` 为字面 `/`。纯函数便于测试。
+pub fn parse_replace_args(arg: &str) -> Result<(String, String), String> {
+    let body = arg
+        .trim()
+        .strip_prefix('/')
+        .ok_or_else(|| USAGE.to_owned())?;
+    let mut chars = body.chars().peekable();
+    let pattern = scan_until_delimiter(&mut chars).ok_or_else(|| USAGE.to_owned())?;
+    let mut replacement = String::new();
+    let mut closed = false;
+    while let Some(c) = chars.next() {
+        if closed {
+            // 结尾分隔符之后还有内容——形式不符。
+            return Err(USAGE.to_owned());
+        }
+        match c {
+            '\\' => push_escaped(&mut replacement, &mut chars),
+            '/' => closed = true,
+            _ => replacement.push(c),
+        }
+    }
+    if pattern.is_empty() {
+        return Err("正则无效: 模式为空".to_owned());
+    }
+    Ok((pattern, replacement))
+}
+
+/// 读到下一个未转义 `/` 为止（该分隔符被消费）；读到末尾没有分隔符返回 None。
+fn scan_until_delimiter(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) -> Option<String> {
+    let mut out = String::new();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' => push_escaped(&mut out, chars),
+            '/' => return Some(out),
+            _ => out.push(c),
+        }
+    }
+    None
+}
+
+/// `\/` → 字面 `/`；其余转义原样保留（`\\`、`\d`、`\$` 等交给正则 / 展开）。
+fn push_escaped(out: &mut String, chars: &mut std::iter::Peekable<std::str::Chars<'_>>) {
+    match chars.next() {
+        Some('/') => out.push('/'),
+        Some(n) => {
+            out.push('\\');
+            out.push(n);
+        }
+        None => out.push('\\'),
+    }
+}
+
+/// 目标条目被跳过的原因（COMMAND-CONTRACT §10.3）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SkipReason {
+    Dir,
+    Symlink,
+    Missing,
+    Unreadable,
+    Binary,
+    NonUtf8,
+    TooLarge,
+    /// 远端条目（SFTP/FTP/WebDAV）——本批次不支持远端文件内容替换。
+    Remote,
+    /// 归档内成员（AGENTS §5.1 归档只读）。
+    Archive,
+}
+
+/// 跳过计数（状态栏汇总）。
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct SkipCounts {
+    pub dirs: usize,
+    pub symlinks: usize,
+    pub missing: usize,
+    pub unreadable: usize,
+    pub binary: usize,
+    pub non_utf8: usize,
+    pub too_large: usize,
+    pub remote: usize,
+    pub archive: usize,
+}
+
+impl SkipCounts {
+    pub fn add(&mut self, reason: SkipReason) {
+        match reason {
+            SkipReason::Dir => self.dirs += 1,
+            SkipReason::Symlink => self.symlinks += 1,
+            SkipReason::Missing => self.missing += 1,
+            SkipReason::Unreadable => self.unreadable += 1,
+            SkipReason::Binary => self.binary += 1,
+            SkipReason::NonUtf8 => self.non_utf8 += 1,
+            SkipReason::TooLarge => self.too_large += 1,
+            SkipReason::Remote => self.remote += 1,
+            SkipReason::Archive => self.archive += 1,
+        }
+    }
+
+    pub fn total(&self) -> usize {
+        self.dirs
+            + self.symlinks
+            + self.missing
+            + self.unreadable
+            + self.binary
+            + self.non_utf8
+            + self.too_large
+            + self.remote
+            + self.archive
+    }
+
+    /// 汇总文案（只列非零项）。
+    pub fn summary(&self) -> String {
+        let parts: Vec<String> = [
+            (self.dirs, "目录"),
+            (self.symlinks, "符号链接"),
+            (self.missing, "不存在"),
+            (self.unreadable, "不可读"),
+            (self.binary, "二进制"),
+            (self.non_utf8, "非 UTF-8"),
+            (self.too_large, "过大"),
+            (self.remote, "远端"),
+            (self.archive, "归档内"),
+        ]
+        .iter()
+        .filter(|(n, _)| *n > 0)
+        .map(|(n, label)| format!("{label} {n}"))
+        .collect();
+        format!("跳过条目 {}（{}）", self.total(), parts.join("、"))
+    }
+}
+
+/// 本地目标文件的预检与读入结果。
+pub enum LoadOutcome {
+    Loaded(ReplaceFile),
+    Skipped(SkipReason),
+}
+
+/// 本地文件预检 + 读入（COMMAND-CONTRACT §10.3 的逐文件判定）：
+/// 符号链接（不跟随）/ 目录 / 过大 / 不可读 / 二进制（含 NUL）/ 非 UTF-8。
+pub fn load_file(path: &Path) -> LoadOutcome {
+    let Ok(meta) = std::fs::symlink_metadata(path) else {
+        return LoadOutcome::Skipped(SkipReason::Missing);
+    };
+    if meta.file_type().is_symlink() {
+        return LoadOutcome::Skipped(SkipReason::Symlink);
+    }
+    if meta.is_dir() {
+        return LoadOutcome::Skipped(SkipReason::Dir);
+    }
+    if meta.len() > REPLACE_MAX_FILE_BYTES {
+        return LoadOutcome::Skipped(SkipReason::TooLarge);
+    }
+    let bytes = match std::fs::read(path) {
+        Ok(b) => b,
+        Err(_) => return LoadOutcome::Skipped(SkipReason::Unreadable),
+    };
+    if bytes.contains(&0u8) {
+        return LoadOutcome::Skipped(SkipReason::Binary); // 二进制（含 NUL）跳过，同 :grep
+    }
+    match String::from_utf8(bytes) {
+        Ok(text) => LoadOutcome::Loaded(ReplaceFile::new(path, text)),
+        Err(_) => LoadOutcome::Skipped(SkipReason::NonUtf8),
+    }
+}
+
+/// 行切片 = 行内容 + 行尾符（`\r\n` / `\n` / 无）；返回 (行内容, 行内容字节长)。
+fn split_piece(piece: &str) -> (&str, usize) {
+    let content = piece
+        .strip_suffix("\r\n")
+        .or_else(|| piece.strip_suffix('\n'))
+        .unwrap_or(piece);
+    (content, content.len())
+}
+
+fn split_lines(text: &str) -> Vec<String> {
+    if text.is_empty() {
+        Vec::new()
+    } else {
+        text.split_inclusive('\n').map(str::to_owned).collect()
+    }
+}
+
+/// 会话中的一个目标文件：内容按行切片（保留行尾符，CRLF / LF / 混用原样回写）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReplaceFile {
+    pub path: PathBuf,
+    /// 进入会话时的原始字节（撤销还原用）。
+    pub original: Vec<u8>,
+    pieces: Vec<String>,
+    /// 本会话内是否已成功写盘。
+    pub written: bool,
+}
+
+impl ReplaceFile {
+    pub fn new(path: &Path, text: String) -> Self {
+        let original = text.as_bytes().to_vec();
+        Self {
+            path: path.to_path_buf(),
+            original,
+            pieces: split_lines(&text),
+            written: false,
+        }
+    }
+
+    pub fn line_count(&self) -> usize {
+        self.pieces.len()
+    }
+
+    /// 第 n 行（1-based）内容，不含行尾符。
+    pub fn line_content(&self, line: usize) -> Option<&str> {
+        self.pieces
+            .get(line.checked_sub(1)?)
+            .map(|p| split_piece(p).0)
+    }
+
+    /// 当前完整内容（内存态；写盘即用它）。
+    pub fn content(&self) -> String {
+        self.pieces.concat()
+    }
+
+    /// 把第 n 行内容的 [start, end) 换成 new_text 后的完整内容（不改自身）。
+    fn with_line_spliced(
+        &self,
+        line: usize,
+        start: usize,
+        end: usize,
+        new_text: &str,
+    ) -> Option<String> {
+        let idx = line.checked_sub(1)?;
+        let piece = self.pieces.get(idx)?;
+        let (content, content_len) = split_piece(piece);
+        if start > end || !content.is_char_boundary(start) || !content.is_char_boundary(end) {
+            return None;
+        }
+        let mut out = String::with_capacity(self.content().len() + new_text.len());
+        for (i, p) in self.pieces.iter().enumerate() {
+            if i == idx {
+                out.push_str(&content[..start]);
+                out.push_str(new_text);
+                out.push_str(&content[end..]);
+                // 行尾符原样保留。
+                out.push_str(&piece[content_len..]);
+            } else {
+                out.push_str(p);
+            }
+        }
+        Some(out)
+    }
+}
+
+/// 目标条目：文件路径 + 可选的行限定（`:grep` 结果 = 文件:行）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReplaceTarget {
+    pub path: PathBuf,
+    /// Some(n) = 仅替换第 n 行（1-based）；None = 整个文件。
+    pub line: Option<usize>,
+    /// `:grep` 结果条目下标（`LiveFindState.all` 下标，替换后刷新列表用）。
+    pub entry: Option<usize>,
+}
+
+/// 一处待确认的匹配（「处」= 单个匹配出现位置）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MatchItem {
+    pub file: usize,
+    /// 1-based 行号。
+    pub line: usize,
+    /// 匹配在行内容内的字节区间 [start, end)（进入会话时的内容）。
+    pub start: usize,
+    pub end: usize,
+    /// 进入会话时算好的替换文本（捕获组已展开）。
+    pub replaced: String,
+    pub entry: Option<usize>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ItemState {
+    Pending,
+    Replaced,
+    Skipped,
+    Failed,
+}
+
+/// 一次 `:replace` 会话：目标文件 + 待确认的匹配处 + 进度。
+pub struct ReplaceSession {
+    pub pattern: String,
+    pub replacement: String,
+    regex: regex::Regex,
+    pub files: Vec<ReplaceFile>,
+    pub items: Vec<MatchItem>,
+    pub states: Vec<ItemState>,
+    /// 下一处待确认的 items 下标。
+    pub cursor: usize,
+    /// (文件下标, 行号) → 同一行上已替换引起的字节偏移累计。
+    deltas: HashMap<(usize, usize), i64>,
+    pub skipped: SkipCounts,
+}
+
+impl std::fmt::Debug for ReplaceSession {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ReplaceSession")
+            .field("pattern", &self.pattern)
+            .field("files", &self.files.len())
+            .field("items", &self.items.len())
+            .field("cursor", &self.cursor)
+            .finish()
+    }
+}
+
+/// 写盘；失败时尽力把磁盘内容恢复成 fallback（上次成功写盘的内容），
+/// 避免 O_TRUNC 之后的半截文件，再把原错误返回。
+fn write_or_restore(path: &Path, new: &[u8], fallback: &[u8]) -> io::Result<()> {
+    match std::fs::write(path, new) {
+        Ok(()) => Ok(()),
+        Err(e) => {
+            let _ = std::fs::write(path, fallback);
+            Err(e)
+        }
+    }
+}
+
+impl ReplaceSession {
+    /// 编译正则、读入目标文件并计算全部匹配处。目标按传入顺序，文件内按
+    /// （行号, 列）排序；同一 (文件, 行) 重复出现只计一次。
+    pub fn new(
+        pattern: &str,
+        replacement: &str,
+        targets: &[ReplaceTarget],
+        mut skipped: SkipCounts,
+    ) -> Result<Self, String> {
+        let regex = regex::Regex::new(pattern).map_err(|e| format!("正则无效: {e}"))?;
+        let mut files: Vec<ReplaceFile> = Vec::new();
+        let mut file_index: HashMap<PathBuf, usize> = HashMap::new();
+        let mut planner = Planner {
+            regex: &regex,
+            replacement,
+            seen_lines: HashSet::new(),
+            items: Vec::new(),
+        };
+        let mut total_bytes: u64 = 0;
+
+        for target in targets {
+            let file = match file_index.get(&target.path) {
+                Some(&i) => i,
+                None => {
+                    // 先按元数据计总量再读入——绝不读入超过上限的内容。
+                    total_bytes += std::fs::symlink_metadata(&target.path)
+                        .map(|m| m.len())
+                        .unwrap_or(0);
+                    if total_bytes > REPLACE_MAX_TOTAL_BYTES {
+                        return Err(format!(
+                            "目标文件总大小超过 {} MiB，请缩小范围",
+                            REPLACE_MAX_TOTAL_BYTES / (1024 * 1024)
+                        ));
+                    }
+                    let loaded = match load_file(&target.path) {
+                        LoadOutcome::Loaded(f) => f,
+                        LoadOutcome::Skipped(reason) => {
+                            skipped.add(reason);
+                            continue;
+                        }
+                    };
+                    files.push(loaded);
+                    file_index.insert(target.path.clone(), files.len() - 1);
+                    files.len() - 1
+                }
+            };
+            match target.line {
+                // 行限定：只看该行。
+                Some(line) => planner.plan_line(&files[file], file, line, target.entry),
+                None => {
+                    for line in 1..=files[file].line_count() {
+                        planner.plan_line(&files[file], file, line, None);
+                    }
+                }
+            }
+        }
+
+        let items = planner.items;
+        let states = vec![ItemState::Pending; items.len()];
+        Ok(Self {
+            pattern: pattern.to_owned(),
+            replacement: replacement.to_owned(),
+            regex,
+            files,
+            items,
+            states,
+            cursor: 0,
+            deltas: HashMap::new(),
+            skipped,
+        })
+    }
+
+    pub fn total(&self) -> usize {
+        self.items.len()
+    }
+
+    pub fn is_done(&self) -> bool {
+        self.cursor >= self.items.len()
+    }
+
+    /// 含当前在内的剩余处数（`a` 二次确认的数量）。
+    pub fn remaining(&self) -> usize {
+        self.items.len().saturating_sub(self.cursor)
+    }
+
+    pub fn current(&self) -> Option<&MatchItem> {
+        self.items.get(self.cursor)
+    }
+
+    /// 当前的 `file:line` 文案（file 取文件名；无文件名时取完整路径）。
+    pub fn current_position(&self) -> Option<(String, usize)> {
+        let item = self.current()?;
+        let file = self.files.get(item.file)?;
+        let name = file
+            .path
+            .file_name()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_else(|| file.path.display().to_string());
+        Some((name, item.line))
+    }
+
+    /// `y`：替换当前处并写盘，前进到下一处。写入失败记为失败并同样前进。
+    pub fn yes(&mut self) -> io::Result<()> {
+        if self.is_done() {
+            return Ok(());
+        }
+        let result = self.apply(self.cursor);
+        self.cursor += 1;
+        result
+    }
+
+    /// `n`：跳过当前处，前进。
+    pub fn no(&mut self) {
+        if let Some(state) = self.states.get_mut(self.cursor)
+            && *state == ItemState::Pending
+        {
+            *state = ItemState::Skipped;
+        }
+        if !self.is_done() {
+            self.cursor += 1;
+        }
+    }
+
+    /// `a`：替换全部剩余（含当前）；失败处不中断。
+    pub fn apply_rest(&mut self) {
+        while !self.is_done() {
+            let _ = self.yes();
+        }
+    }
+
+    /// 应用第 idx 处：先写盘再改内存——失败时两者保持一致。
+    fn apply(&mut self, idx: usize) -> io::Result<()> {
+        let item = self.items.get(idx).cloned().ok_or_else(invalid)?;
+        if self.states.get(idx) != Some(&ItemState::Pending) {
+            return Ok(()); // 已处理过：幂等
+        }
+        let shift = self
+            .deltas
+            .get(&(item.file, item.line))
+            .copied()
+            .unwrap_or(0);
+        let start = (item.start as i64 + shift).max(0) as usize;
+        let end = (item.end as i64 + shift).max(start as i64) as usize;
+        let file = self.files.get(item.file).ok_or_else(invalid)?;
+        let content = file
+            .with_line_spliced(item.line, start, end, &item.replaced)
+            .ok_or_else(invalid)?;
+        let result = write_or_restore(&file.path, content.as_bytes(), file.content().as_bytes());
+        if let Err(e) = result {
+            self.states[idx] = ItemState::Failed;
+            return Err(e);
+        }
+        let file = &mut self.files[item.file];
+        file.pieces = split_lines(&content);
+        file.written = true;
+        *self.deltas.entry((item.file, item.line)).or_default() +=
+            item.replaced.len() as i64 - (item.end - item.start) as i64;
+        self.states[idx] = ItemState::Replaced;
+        Ok(())
+    }
+
+    pub fn count(&self, state: ItemState) -> usize {
+        self.states.iter().filter(|s| **s == state).count()
+    }
+
+    pub fn replaced_count(&self) -> usize {
+        self.count(ItemState::Replaced)
+    }
+
+    pub fn failed_count(&self) -> usize {
+        self.count(ItemState::Failed)
+    }
+
+    pub fn skipped_count(&self) -> usize {
+        self.count(ItemState::Skipped)
+    }
+
+    /// 本会话内被改动的文件数。
+    pub fn replaced_file_count(&self) -> usize {
+        self.files.iter().filter(|f| f.written).count()
+    }
+
+    /// 被改文件的 (路径, 原始字节)——撤销记录用。
+    pub fn touched_files(&self) -> Vec<(PathBuf, Vec<u8>)> {
+        self.files
+            .iter()
+            .filter(|f| f.written)
+            .map(|f| (f.path.clone(), f.original.clone()))
+            .collect()
+    }
+
+    /// 某处所在行的当前内容（替换后刷新 grep 结果条目用）。
+    pub fn line_after(&self, item: &MatchItem) -> Option<String> {
+        self.files
+            .get(item.file)?
+            .line_content(item.line)
+            .map(str::to_owned)
+    }
+
+    /// 某处所在行当前是否仍匹配 pattern（None = 文件或行已不可得）。
+    pub fn line_still_matches(&self, item: &MatchItem) -> Option<bool> {
+        let line = self.files.get(item.file)?.line_content(item.line)?;
+        Some(self.regex.is_match(line))
+    }
+
+    /// 状态栏汇总。
+    pub fn summary(&self) -> String {
+        let mut text = format!(
+            "已替换 {} 处（{} 个文件）",
+            self.replaced_count(),
+            self.replaced_file_count()
+        );
+        if self.skipped_count() > 0 {
+            text.push_str(&format!("，跳过 {} 处", self.skipped_count()));
+        }
+        if self.failed_count() > 0 {
+            text.push_str(&format!("，失败 {} 处", self.failed_count()));
+        }
+        if self.skipped.total() > 0 {
+            text.push('；');
+            text.push_str(&self.skipped.summary());
+        }
+        text
+    }
+}
+
+fn invalid() -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidInput, "替换位置已失效")
+}
+
+/// 计划阶段的累加器：逐行找出匹配处，替换文本（捕获组展开）在进入会话时算定。
+struct Planner<'a> {
+    regex: &'a regex::Regex,
+    replacement: &'a str,
+    /// 同一 (文件, 行) 的重复目标只计一次。
+    seen_lines: HashSet<(usize, usize)>,
+    items: Vec<MatchItem>,
+}
+
+impl Planner<'_> {
+    fn plan_line(
+        &mut self,
+        file: &ReplaceFile,
+        file_idx: usize,
+        line: usize,
+        entry: Option<usize>,
+    ) {
+        let Some(content) = file.line_content(line) else {
+            return; // 行号已超出当前内容（grep 之后文件变短）
+        };
+        if !self.seen_lines.insert((file_idx, line)) {
+            return;
+        }
+        for caps in self.regex.captures_iter(content) {
+            let whole = caps.get(0).expect("第 0 组恒存在");
+            let mut replaced = String::new();
+            caps.expand(self.replacement, &mut replaced);
+            self.items.push(MatchItem {
+                file: file_idx,
+                line,
+                start: whole.start(),
+                end: whole.end(),
+                replaced,
+                entry,
+            });
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn replace2_parse_args() {
+        // 基本 / 结尾分隔符可省略 / replacement 可含 /。
+        assert_eq!(
+            parse_replace_args("/foo/bar/"),
+            Ok(("foo".to_owned(), "bar".to_owned()))
+        );
+        assert_eq!(
+            parse_replace_args("/foo/bar"),
+            Ok(("foo".to_owned(), "bar".to_owned()))
+        );
+        assert_eq!(
+            parse_replace_args("  /a b/c d/  "),
+            Ok(("a b".to_owned(), "c d".to_owned()))
+        );
+        assert_eq!(
+            parse_replace_args("/foo/a\\/b/"),
+            Ok(("foo".to_owned(), "a/b".to_owned()))
+        );
+        // `\/` 字面斜杠；`\\` 保留给正则；`\d` 保留。
+        assert_eq!(
+            parse_replace_args("/a\\/b/x/"),
+            Ok(("a/b".to_owned(), "x".to_owned()))
+        );
+        assert_eq!(
+            parse_replace_args("/\\\\d+/n/"),
+            Ok(("\\\\d+".to_owned(), "n".to_owned()))
+        );
+        assert_eq!(
+            parse_replace_args("/\\d+/N/"),
+            Ok(("\\d+".to_owned(), "N".to_owned()))
+        );
+        // 空替换 = 删除匹配。
+        assert_eq!(
+            parse_replace_args("/foo//"),
+            Ok(("foo".to_owned(), String::new()))
+        );
+    }
+
+    #[test]
+    fn replace2_parse_args_rejects_malformed() {
+        for bad in ["", "foo bar", "/only", "//x/", "/a/b/extra"] {
+            assert!(parse_replace_args(bad).is_err(), "{bad:?} 应报错");
+        }
+        assert!(parse_replace_args("//x/").unwrap_err().contains("模式为空"));
+    }
+
+    #[test]
+    fn replace4_capture_groups() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let path = tmp.path().join("a.txt");
+        std::fs::write(&path, "key=value\n").unwrap();
+        let targets = [ReplaceTarget {
+            path: path.clone(),
+            line: None,
+            entry: None,
+        }];
+        for (replacement, want) in [
+            ("$1:$2", "key:value"),
+            ("${2}<-${1}", "value<-key"),
+            ("[$$1]", "[$1]"),
+        ] {
+            let mut session = ReplaceSession::new(
+                "(\\w+)=(\\w+)",
+                replacement,
+                &targets,
+                SkipCounts::default(),
+            )
+            .unwrap();
+            assert_eq!(session.total(), 1);
+            session.apply_rest();
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), format!("{want}\n"));
+            // 还原，供下一轮。
+            std::fs::write(&path, "key=value\n").unwrap();
+        }
+    }
+
+    #[test]
+    fn replace4_preserves_crlf_and_permissions() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let path = tmp.path().join("crlf.txt");
+        // 混合行尾：首行 CRLF、次行 LF、末行 CRLF。
+        std::fs::write(&path, b"aa x\r\nbb x\ncc x\r\n").unwrap();
+        let mut perms = std::fs::metadata(&path).unwrap().permissions();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            perms.set_mode(0o640);
+        }
+        #[cfg(not(unix))]
+        {
+            perms.set_readonly(false);
+        }
+        std::fs::set_permissions(&path, perms).unwrap();
+
+        let targets = [ReplaceTarget {
+            path: path.clone(),
+            line: None,
+            entry: None,
+        }];
+        let mut session = ReplaceSession::new("x", "yy", &targets, SkipCounts::default()).unwrap();
+        assert_eq!(session.total(), 3, "三行各一处");
+        session.apply_rest();
+        assert_eq!(std::fs::read(&path).unwrap(), b"aa yy\r\nbb yy\ncc yy\r\n");
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(
+                std::fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+                0o640
+            );
+        }
+    }
+
+    #[test]
+    fn replace2_same_line_multiple_matches_shift() {
+        // 同一行多处：替换文本长度变化后，后续处的位置按偏移累计对齐。
+        let tmp = tempfile::TempDir::new().unwrap();
+        let path = tmp.path().join("m.txt");
+        std::fs::write(&path, "a a a a\n").unwrap();
+        let targets = [ReplaceTarget {
+            path: path.clone(),
+            line: None,
+            entry: None,
+        }];
+        let mut session = ReplaceSession::new("a", "xyz", &targets, SkipCounts::default()).unwrap();
+        assert_eq!(session.total(), 4);
+        // y n y → 第 1、3 处被替换。
+        session.yes().unwrap();
+        session.no();
+        session.yes().unwrap();
+        assert_eq!(session.cursor, 3);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "xyz a xyz a\n");
+        session.no();
+        assert!(session.is_done());
+        assert_eq!(session.replaced_count(), 2);
+        assert_eq!(session.skipped_count(), 2);
+        assert_eq!(session.summary(), "已替换 2 处（1 个文件），跳过 2 处");
+
+        // 还原后新会话全部替换。
+        std::fs::write(&path, "a a a a\n").unwrap();
+        let mut session = ReplaceSession::new("a", "xyz", &targets, SkipCounts::default()).unwrap();
+        assert_eq!(session.total(), 4);
+        session.apply_rest();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "xyz xyz xyz xyz\n");
+        assert_eq!(session.replaced_count(), 4);
+        // 撤销记录：被改文件 + 原始字节。
+        assert_eq!(
+            session.touched_files(),
+            vec![(path.clone(), b"a a a a\n".to_vec())]
+        );
+    }
+
+    #[test]
+    fn replace2_skips_dirs_binary_symlink() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        std::fs::create_dir(tmp.path().join("d")).unwrap();
+        std::fs::write(tmp.path().join("bin.dat"), [1u8, 0, 2, 3]).unwrap();
+        std::fs::write(tmp.path().join("latin.txt"), [0x66u8, 0xe9, 0x6f]).unwrap();
+        std::fs::write(tmp.path().join("ok.txt"), "x\n").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(tmp.path().join("ok.txt"), tmp.path().join("link.txt")).unwrap();
+
+        let names = ["d", "bin.dat", "latin.txt", "missing.txt", "ok.txt"];
+        let mut targets: Vec<ReplaceTarget> = names
+            .iter()
+            .map(|n| ReplaceTarget {
+                path: tmp.path().join(n),
+                line: None,
+                entry: None,
+            })
+            .collect();
+        #[cfg(unix)]
+        targets.push(ReplaceTarget {
+            path: tmp.path().join("link.txt"),
+            line: None,
+            entry: None,
+        });
+        let session = ReplaceSession::new("x", "y", &targets, SkipCounts::default()).unwrap();
+        assert_eq!(session.total(), 1, "只有 ok.txt 参与匹配");
+        assert_eq!(session.skipped.binary, 1);
+        assert_eq!(session.skipped.non_utf8, 1);
+        assert_eq!(session.skipped.missing, 1);
+        #[cfg(unix)]
+        assert_eq!(session.skipped.symlinks, 1, "符号链接不跟随");
+        assert!(session.skipped.summary().contains("二进制 1"));
+        assert!(session.skipped.summary().contains("非 UTF-8 1"));
+    }
+
+    #[test]
+    fn replace2_line_scoped_and_anchors() {
+        // 行限定只看指定行；`^`/`$` 为行首/行尾（逐行匹配，同 :grep）。
+        let tmp = tempfile::TempDir::new().unwrap();
+        let path = tmp.path().join("l.txt");
+        std::fs::write(&path, "one x\ntwo x\n").unwrap();
+        let targets = [
+            ReplaceTarget {
+                path: path.clone(),
+                line: Some(2),
+                entry: Some(7),
+            },
+            // 行号超出当前内容：忽略。
+            ReplaceTarget {
+                path: path.clone(),
+                line: Some(9),
+                entry: Some(8),
+            },
+        ];
+        let mut session =
+            ReplaceSession::new("^two", "TWO", &targets, SkipCounts::default()).unwrap();
+        assert_eq!(session.total(), 1);
+        assert_eq!(session.items[0].entry, Some(7));
+        session.apply_rest();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "one x\nTWO x\n");
+        // 大小写敏感，同 :grep。
+        let session = ReplaceSession::new("ONE", "z", &targets, SkipCounts::default()).unwrap();
+        assert_eq!(session.total(), 0);
+    }
+
+    #[test]
+    fn replace2_invalid_regex_reports_error() {
+        let targets = [ReplaceTarget {
+            path: PathBuf::from("whatever"),
+            line: None,
+            entry: None,
+        }];
+        let err = ReplaceSession::new("([", "x", &targets, SkipCounts::default()).unwrap_err();
+        assert!(err.contains("正则无效"), "{err}");
+    }
+
+    #[test]
+    fn replace2_too_large_file_skipped() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let path = tmp.path().join("big.txt");
+        let file = std::fs::File::create(&path).unwrap();
+        file.set_len(REPLACE_MAX_FILE_BYTES + 1).unwrap();
+        drop(file);
+        let targets = [ReplaceTarget {
+            path,
+            line: None,
+            entry: None,
+        }];
+        let session = ReplaceSession::new("x", "y", &targets, SkipCounts::default()).unwrap();
+        assert_eq!(session.skipped.too_large, 1);
+        assert_eq!(session.total(), 0);
+        assert_eq!(
+            session.summary(),
+            "已替换 0 处（0 个文件）；跳过条目 1（过大 1）"
+        );
+    }
+
+    #[test]
+    fn replace2_total_size_guard() {
+        // 单文件未超限、合计超过上限 → 拒绝执行（稀疏文件不占磁盘）。
+        let tmp = tempfile::TempDir::new().unwrap();
+        let mut targets = Vec::new();
+        for i in 0..9 {
+            let path = tmp.path().join(format!("big{i}.txt"));
+            let file = std::fs::File::create(&path).unwrap();
+            file.set_len(REPLACE_MAX_FILE_BYTES).unwrap();
+            drop(file);
+            targets.push(ReplaceTarget {
+                path,
+                line: None,
+                entry: None,
+            });
+        }
+        let err = ReplaceSession::new("x", "y", &targets, SkipCounts::default()).unwrap_err();
+        assert!(err.contains("请缩小范围"), "{err}");
+    }
+}

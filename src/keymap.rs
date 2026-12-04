@@ -98,6 +98,8 @@ pub enum Action {
     EnterCommand,
     /// M50-4：打开外部命令输入模式（预填 `!`）；不设默认绑定。
     OpenExternalCommandLine,
+    /// REPLACE：交互式正则替换（等价无参数 `:replace`）；不设默认绑定。
+    Replace,
     /// 打开合一跳转选择器（M8-12：o，全局统一时钟视角）。
     OpenJump,
     /// 打开 git TUI（M25-6：gi——PATH 优先级探测 gitui→ziggity→lazygit）。
@@ -158,6 +160,7 @@ impl Action {
             "tab_close" | "close_tab" | "tabclose" => TabClose,
             "enter_command" | "command" => EnterCommand,
             "open_external_command_line" => OpenExternalCommandLine,
+            "replace" => Replace,
             "open_jump" | "jump" => OpenJump,
             "quit" => Quit,
             "histprev" | "hist_prev" => HistPrev,

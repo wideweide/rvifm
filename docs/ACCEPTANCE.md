@@ -1976,12 +1976,12 @@
 未勾项均为「待验」：对应任务完成时勾选并补门禁结论。
 
 - [x] R1-1 COMMAND-CONTRACT §10、SEARCH-CONTRACT（grep 章节引用、S2/S3 `:` 放行、只读例外）、STATUSLINE-CONTRACT §3 注记、VIEW-CONTRACT §8 指针与本文一致，无矛盾（2026-12-05 自检：交叉引用逐条核对，harness 十六条全绿）
-- [ ] R2-1 在 `=` 过滤列表执行 `:replace /foo/bar/`，对过滤出的文件执行替换（待验：`replace2_filtered_list_targets`）
-- [ ] R2-2 在 `v` 多选后执行 `:replace`，对选中文件执行；`t` 标记优先于 `v` 选区（待验：`replace2_visual_selection_targets`、`replace2_tags_take_precedence`）
-- [ ] R2-3 在普通目录列表执行 `:replace`，提示「请先用 = 过滤或 v/t 选择文件」且不修改任何文件（待验：`replace2_plain_listing_refused`）
-- [ ] R2-4 目标列表含目录时目录被跳过、不递归；二进制 / 非 UTF-8 / 符号链接 / 不存在的文件计入跳过数量；无目标文件时提示「无可替换文件」（待验：`replace2_skips_dirs_binary_symlink`、`replace2_no_targets_message`）
-- [ ] R2-5 `/pattern/replacement/` 形式：合法 → 进入确认流程；缺分隔符或正则非法 → 可读错误且不进入确认流程（待验：`replace2_parse_args`、`replace2_invalid_regex_reports_error`）
-- [ ] R2-6 搜索结果视图：焦点在结果列表（S2/S3）时 `:` 进入命令模式，取消/执行后回到结果列表；焦点在查看区（S2'/S3'）时 `:` 无效；命令改变目录则退出搜索视图（待验：`replace2_colon_passthrough_in_search_view`、`replace2_colon_inert_in_viewer_focus`、`replace2_colon_exit_on_location_change`）
+- [x] R2-1 在 `=` 过滤列表执行 `:replace /foo/bar/`，对过滤出的文件执行替换（`replace2_filtered_list_targets`：命令路径解析→收集→计划 + 计划路径执行后仅 a.txt/b.txt 被改）
+- [x] R2-2 在 `v` 多选后执行 `:replace`，对选中文件执行；`t` 标记优先于 `v` 选区（`replace2_visual_selection_targets`、`replace2_tags_take_precedence`）
+- [x] R2-3 在普通目录列表执行 `:replace`，提示「请先用 = 过滤或 v/t 选择文件」且不修改任何文件（`replace2_plain_listing_refused`，带参与无参数两种形式）
+- [x] R2-4 目标列表含目录时目录被跳过、不递归；二进制 / 非 UTF-8 / 符号链接 / 不存在的文件计入跳过数量；无目标文件时提示「无可替换文件」（`replace2_skips_dirs_binary_symlink`、`replace2_no_targets_message`；纯逻辑层 `replace2_skips_dirs_binary_symlink`、`replace2_too_large_file_skipped`、`replace2_total_size_guard`）
+- [x] R2-5 `/pattern/replacement/` 形式：合法 → 进入确认流程；缺分隔符或正则非法 → 可读错误且不进入确认流程（`replace2_parse_args`、`replace2_invalid_regex_reports_error`、`replace2_parse_errors_do_not_plan`；「进入确认流程」的 UI 落地见 R3-1）
+- [x] R2-6 搜索结果视图：焦点在结果列表（S2/S3）时 `:` 进入命令模式，取消/执行后回到结果列表；焦点在查看区（S2'/S3'）时 `:` 无效；命令改变目录或标签则退出搜索视图（`replace2_colon_passthrough_in_search_view`、`replace2_colon_inert_in_viewer_focus`、`replace2_colon_exit_on_location_change`；`replace2_action_replace_has_no_default_binding` 另证 keymap `run = "replace"` 可绑定且无默认键）
 - [ ] R3-1 `:replace` 无参数，输入 `foo` 和 `bar`，进入确认流程（待验：`replace3_interactive_input_enters_confirm`）
 - [ ] R3-2 逐一 `y`/`n`/`y` 替换 2 处；`u` 一次撤销这 2 处（待验：`replace3_yn_y_replaces_two`、`replace4_u_restores_session`）
 - [ ] R3-3 按 `a` 出现二次确认「将替换 K 处，确认？」，`y` 后全部替换并退出；`n`/`Esc` 退回逐一确认（待验：`replace3_a_confirm_all`、`replace3_a_cancel_returns_to_confirm`）

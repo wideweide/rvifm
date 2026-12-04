@@ -633,6 +633,8 @@ pub struct LiveFindState {
     pub viewer_search: Option<String>,
     /// FIX-19：S2 浏览 pane 是否已开启（`w` 开启；`:find` 默认关、`:grep` 默认开）。
     pub preview_open: bool,
+    /// REPLACE-2：按 `:` 进入命令模式时所在的标签（命令执行后判断是否退出搜索视图）。
+    pub cmd_origin_tab: Option<usize>,
 }
 
 impl LiveFindState {
@@ -659,6 +661,7 @@ impl LiveFindState {
             preview_lines: Vec::new(),
             viewer_search: None,
             preview_open: false,
+            cmd_origin_tab: None,
         }
     }
 
@@ -689,6 +692,7 @@ impl LiveFindState {
             viewer_search: None,
             // FIX-19：:grep 浏览默认已开启（命中行上下文即结果主体）。
             preview_open: true,
+            cmd_origin_tab: None,
         })
     }
 

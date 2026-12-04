@@ -621,6 +621,7 @@
 
 - [x] GAP-1 M10-5 收尾：keymap TOML 分层接线（config.rs 解析 prepend/append/replace 并合并进 InputState.keymap——当前仅默认表，用户绑定不可用；NAV-3 的推荐映射示例依赖此项）
 - [x] GAP-2 M8 收尾：TUI 退出时批量追加会话访问事件（SPEC §4.6"退出时批量追加"未实现——会话访问退出即丢，drain 各 tab history → append_events；NAV-4 的会话合并只覆盖即时可见性）
+- [~] GAP-3 渲染测试受宿主配置影响（2026-12-05 REPLACE-2 门禁中发现，deferred 不阻塞当前批次）：`renders_active_tab_list_and_status_bar` / `sl3seg_input_modes_render_three_segments` 在宿主存在 `~/.config/rvifm/config.toml`（`theme = "gruvbox-dark"`）时失败、隔离 HOME 后通过——违反 AGENTS §7「测试不得由宿主环境改变结果」；需在测试内隔离配置目录（`config_path` / 主题激活的读取点）
 
 ## FIX-7 — 双栏焦点能力一致性（2026-11-24 增补；用户确认）
 
@@ -1565,6 +1566,6 @@
 > 来源：用户新增 `:replace`（对当前列表中的文件条目执行正则替换）。编号冲突检查：`REPLACE` 前缀在 docs/ 与 src/ 无历史批次命中。冲突检查三处均已处理——① `:grep` 结果视图不响应 `:`（SEARCH-CONTRACT S2 无命令模式入口）→ 仅结果列表焦点放行；② SPEC M17「搜索替换（amber 路线）」OUT_OF_SCOPE 与「结果视图只读」→ `:replace` 登记为唯一例外；③ 新命令使覆盖率分母 65→66 且 M43-6 要求补 tutor 条目 → 文档联动纳入 REPLACE-4。
 
 - [x] REPLACE-1 契约更新：COMMAND-CONTRACT §10（`:replace`：三种形式 / 适用列表与优先级 / 跳过规则 / 交互输入 / y·n·a·q 确认流程 / 会话级撤销与刷新）、SEARCH-CONTRACT（S2/S3 `:` 放行、S2'/S3' 不响应、只读例外、grep 章节引用）、STATUSLINE-CONTRACT 不新增模式名注记、VIEW-CONTRACT §8 指针、ACCEPTANCE §157（2026-12-05；docs-only，harness 十六条全绿）
-- [ ] REPLACE-2 命令解析与目标列表收集：三种形式解析、目标列表优先级（t → v → 特殊列表 → 提示）、跳过规则与计数、搜索结果视图列表焦点放行 `:`（见 SPEC REPLACE 2）
+- [x] REPLACE-2 命令解析与目标列表收集：`src/replace.rs` 纯逻辑层（`/模式/替换/` 解析、文件预检读入、逐行匹配计划、`y`/`n`/`a` 应用引擎与写盘）+ `src/app/replace.rs`（目标优先级 t → v → 特殊列表 → 普通目录列表拒绝；目录 / 二进制 / 非 UTF-8 / 符号链接 / 远端 / 归档内 / 过大跳过计数；`replace` 进命令表与补全描述、结果视图守卫豁免、keymap `Action::Replace` 无默认绑定）、搜索结果视图列表焦点放行 `:` 与命令后回流（`settle_after_command`）；交互输入与确认 UI 随 REPLACE-3（2026-12-05：rustup stable 1.100.1 下 883 单测 + 14 集成（隔离 HOME）、fmt / clippy all-targets -D warnings / build / `--version` / harness 十六条全绿，未发版）
 - [ ] REPLACE-3 交互输入与逐一确认：输入行两段提示与正则校验变红、grep 无参数复用 pattern、y/n/a/q 确认流程与对侧查看区定位高亮、会话级入栈（见 SPEC REPLACE 3）
 - [ ] REPLACE-4 撤销、刷新与文档：`ReplaceSession` 撤销、grep 列表刷新、GUIDE/NOTES/ACCEPTANCE 对齐、help/tutor/CHANGELOG/覆盖率口径（见 SPEC REPLACE 4）

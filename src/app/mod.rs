@@ -33,6 +33,7 @@ mod keys;
 mod preview;
 mod preview_nav;
 mod render;
+mod replace;
 pub(crate) mod selection;
 
 pub(crate) use exec::*;
@@ -3151,6 +3152,22 @@ fn run_with_initial_mode(
                                 };
                             }
                         }
+                        crate::app::keys::LiveFindOutcome::EnterCommand => {
+                            // REPLACE-2：结果列表焦点放行命令模式（SEARCH-CONTRACT §3.1）；
+                            // 命令取消/执行完毕由循环末尾的 settle_after_command 回流。
+                            crate::app::replace::note_live_find_command_origin(&mut state);
+                            mode = InputMode::Command {
+                                input: String::new(),
+                                hist_pos: None,
+                                draft: String::new(),
+                                comp: Some(crate::app::exec::build_command_list_comp(&state, "")),
+                                ranked: crate::frecency::cmd_history_ranked(
+                                    &state.cmd_history,
+                                    CMD_RANKED_LIMIT,
+                                ),
+                                cmd_mark_pending: false,
+                            };
+                        }
                     }
                 }
                 InputMode::Normal => {
@@ -3956,6 +3973,9 @@ fn run_with_initial_mode(
                 handle_mouse(&mut state, &mode, &mouse, &mut msg, area);
             }
         } // if event::poll && let Event::Key
+        // REPLACE-2：从搜索结果视图进入的命令模式结束后回流——回结果列表，
+        // 或（命令改变了目录/标签）退出搜索视图。其余情形原样不变。
+        mode = crate::app::replace::settle_after_command(&mut state, mode);
         let ime_is_editable =
             ime_editable_mode_for(&mode, state.config.ui.command_mode_force_ascii);
         // CMD-EXT-1：命令模式强制英文时，进入边界额外发一次幂等 force_english

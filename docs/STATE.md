@@ -3,8 +3,8 @@
 > 本文件是中断恢复的锚点：只回答“现在跑到哪、下一步是什么”。需求定义见 [SPEC.md](SPEC.md)，任务清单见 [TASKS.md](TASKS.md)，决策理由见 [NOTES.md](NOTES.md)，评估结论见 [REVIEW.md](REVIEW.md)。详细历史以 git log 为准，本文件不重复流水账。
 
 - **更新时间**：2026-12-05
-- **当前阶段**：**M0–M126（已完成；FIX/REL-4 + FIX-7/8/9 + REL-7 全部实现关闭）；v1.6.0 GitHub Release + crates.io 1.6.0 已发布**（2026-11-28；人工项 deferred）。AUDIT-SELF 批次（2026-12-03）**3/3 完成，未发版**。SORT 批次（2026-12-03 用户指令，优先）**4/4 完成，未发版**。I18N 批次**5 项全状态落定**（I18N-1/2/3 已完成，I18N-4/5 deferred；英文 README/GUIDE 基线注释齐备）。AUDIT-EXTRACT 批次（2026-12-03 蒸馏）**8/8 完成**（CI-FLAKY、QUEUE-WORKER、DOC-METRICS-EXT、GI-MIGRATE、SORT-PREFETCH、BENCH-PR、THUMB-GRID、FTP-WEBDAV）。DOC-README 批次（2026-12-04 蒸馏）**6/6 完成，未发版**。FIX-CLIPPY 批次（2026-12-04）**1/1 完成，未发版**。FIX-18 批次（2026-12-04 用户复测）**3/3 完成，未发版**。REPLACE 批次（2026-12-05 蒸馏；`:replace` 交互式替换，用户确认三处分叉）**1/4，执行中**。
-- **当前任务**：REPLACE-2（命令解析与目标列表收集，含搜索结果视图列表焦点放行 `:`）；REPLACE-1 已关闭；FIX-11～FIX-19 均已关闭。
+- **当前阶段**：**M0–M126（已完成；FIX/REL-4 + FIX-7/8/9 + REL-7 全部实现关闭）；v1.6.0 GitHub Release + crates.io 1.6.0 已发布**（2026-11-28；人工项 deferred）。AUDIT-SELF 批次（2026-12-03）**3/3 完成，未发版**。SORT 批次（2026-12-03 用户指令，优先）**4/4 完成，未发版**。I18N 批次**5 项全状态落定**（I18N-1/2/3 已完成，I18N-4/5 deferred；英文 README/GUIDE 基线注释齐备）。AUDIT-EXTRACT 批次（2026-12-03 蒸馏）**8/8 完成**（CI-FLAKY、QUEUE-WORKER、DOC-METRICS-EXT、GI-MIGRATE、SORT-PREFETCH、BENCH-PR、THUMB-GRID、FTP-WEBDAV）。DOC-README 批次（2026-12-04 蒸馏）**6/6 完成，未发版**。FIX-CLIPPY 批次（2026-12-04）**1/1 完成，未发版**。FIX-18 批次（2026-12-04 用户复测）**3/3 完成，未发版**。REPLACE 批次（2026-12-05 蒸馏；`:replace` 交互式替换，用户确认三处分叉）**2/4，执行中**。
+- **当前任务**：REPLACE-3（交互输入与逐一确认：输入行两段提示与正则校验、grep 无参数复用 pattern、y/n/a/q、对侧查看区定位高亮）；REPLACE-1/2 已关闭；FIX-11～FIX-19 均已关闭。
 - **阶段状态**：M0–M38-3 + AUDIT + MISC 全部完成（checkpoint 2bff891；单测数见各批次关闭记录，当前值以 `src/` 内 `#[test]` 计数为准）；M11-6 清单第 1 项 foot 已过；**0.9.0/0.10.0 经用户决策跳过不再发布**（版本序列 0.8.0 → 0.11.0 → 0.11.1）
 - **基线**：不固化 commit hash，以执行时的 `HEAD` 为准；提交文档后 HEAD 变化属正常，无需回改本文档
 
@@ -190,6 +190,7 @@
 - 本机：双环境——Windows Server 2016（目标 `x86_64-pc-windows-msvc`；crates.io publish 在此执行）+ Linux 开发机（CachyOS，系统 rust **1.99.1**，**rustup 已不在**——夜间 fuzz 长跑需先装 rustup+nightly；crates.io 与 static.rust-lang.org 直连超时，走用户代理 `socks5://192.168.1.88:15235`；gh 未安装，匿名 GitHub API 可读 run/job/check-run 注解）；foot 终端实测。
 - CI：`ubuntu-latest` + `windows-latest` + `macos-latest`（fmt --check / clippy -D warnings / build --locked / test --locked / pdf-visual check / fuzz job / supply-chain job）。
 - 发布外循环：`push/tag` → CI 矩阵构建 → 测试 → 归档 → GitHub Release（crates.io 发布沿用 Windows 机器凭据）。
+- **Pop!_OS 24.04 开发机（2026-12-05 增补，REPLACE-2 门禁实测）**：默认 PATH 下 `rustc`/`cargo` 解析到系统 1.95.0，而 `~/.local/bin/clippy-driver` 是指向 rustup 代理（stable 1.100.1）的符号链接——共用 `target/` 时 clippy 报 E0514（元数据编译器版本不一致）。门禁口径：`PATH=$HOME/.cargo/bin:$PATH CARGO_TARGET_DIR=target/stable`（rustup stable 1.100.1，与 CI 同版，独立 target 目录不干扰系统工具链产物）。**测试须隔离 HOME**（`HOME=/tmp/… XDG_CONFIG_HOME=/tmp/…/.config`，同时显式给出 `RUSTUP_HOME`/`CARGO_HOME`）：宿主 `~/.config/rvifm/config.toml` 的 `theme = "gruvbox-dark"` 会使 2 个渲染测试失败（GAP-3，隔离后 883 单测 + 14 集成全绿）。
 
 ## FIX-7 关闭记录（2026-11-24）
 

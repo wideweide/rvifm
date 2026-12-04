@@ -2541,6 +2541,7 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "recent",
     "remote",
     "rename",
+    "replace",
     "sort",
     "split",
     "stash",
@@ -2883,13 +2884,15 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
         }
     }
     // M17 SRCH：结果视图只读——find/grep 重执行与退出类命令豁免。
+    // REPLACE：`:replace` 是唯一例外——它修改条目指向的文件内容而非条目结构
+    // （COMMAND-CONTRACT §10；远端结果已在上面的远端守卫处拒绝）。
     if state.active_tab().in_results() {
         match cmd_head {
             // M29-2：compare 重执行豁免——dp/do 后可重跑对比（结果替换）。
             // M39-1：goto 豁免——仅滚动 hex 查看器（不改结果）。
             Some(
                 "find" | "grep" | "sort" | "compare" | "goto" | "q" | "quit" | "help"
-                | "colorscheme" | "tutor",
+                | "colorscheme" | "tutor" | "replace",
             ) => {}
             Some(other) => {
                 return Err(format!("搜索结果视图为只读（Esc 退出）: {other}"));
@@ -3081,6 +3084,13 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
             Ok(ExecOutcome::Done {
                 msg: Some(format!("已排序: {text}")),
             })
+        }
+        Some("replace") => {
+            // REPLACE-2：对当前列表中的文件条目做正则替换（COMMAND-CONTRACT §10）。
+            // 参数原样取命令名之后的文本——模式与替换文本可含空格。
+            let head_start = expanded.len() - expanded.trim_start().len();
+            let arg = expanded[head_start + "replace".len()..].trim_start();
+            crate::app::replace::start_replace(state, Some(arg))
         }
         Some("find" | "grep") => {
             // M17 SRCH-1/2：递归搜索 → 结果虚拟目录（重执行 = 替换）。

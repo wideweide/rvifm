@@ -601,6 +601,8 @@ pub(crate) enum LiveFindOutcome {
     Stay((Option<bool>, Option<bool>)),
     /// 退出 LiveFind 回 Normal（后台线程 stop）。
     Exit,
+    /// REPLACE-2：结果列表焦点下按 `:` 放行进入命令模式（SEARCH-CONTRACT §3.1）。
+    EnterCommand,
 }
 
 /// M55-2 + SEARCH-CONTRACT：实时递归查找——S1 输入 / S2 Normal 导航 / S2' 查看区。
@@ -771,6 +773,10 @@ pub(crate) fn live_find_key(
                     // v/Esc 退出 Visual 回 S2 Normal（清空选区）。
                     lf.visual = None;
                 }
+                KeyCode::Char(':') => {
+                    // REPLACE-2：S3 同样放行命令模式（选区保留）。
+                    return LiveFindOutcome::EnterCommand;
+                }
                 KeyCode::Char('c') if ctrl => {
                     // Ctrl-C 退出整个视图回 S0。
                     *msg = None;
@@ -815,6 +821,11 @@ pub(crate) fn live_find_key(
                 // / 回 S1，保留 query 可编辑（光标回 0 让用户能立刻看到 query）。
                 lf.cursor = 0;
                 return LiveFindOutcome::Stay((Some(false), Some(false)));
+            }
+            KeyCode::Char(':') => {
+                // REPLACE-2：S2 放行进入命令模式（查看区焦点 S2'/S3' 不放行，
+                // 见本函数 focus_viewer 分支——`:` 落到默认的无操作）。
+                return LiveFindOutcome::EnterCommand;
             }
             KeyCode::Tab => {
                 // FIX-19：浏览须先经 w 开启（与目录列表/frecency 同模型）——
@@ -2128,6 +2139,15 @@ pub(crate) fn handle_key(
             }
             Some(Action::OpenExternalCommandLine) => {
                 return Some(Outcome::EnterExternalCommandLine);
+            }
+            Some(Action::Replace) => {
+                // REPLACE：无默认绑定；等价于无参数 `:replace`。
+                match crate::app::replace::start_replace(state, None) {
+                    Ok(crate::app::ExecOutcome::Done { msg: text }) => *msg = text,
+                    Ok(_) => {}
+                    Err(e) => *msg = Some(e),
+                }
+                return Some(Outcome::Continue);
             }
             Some(Action::ToggleHiddenFiles | Action::ShowHiddenFiles | Action::HideHiddenFiles) => {
                 // M54 ZKEY-2：与 show_hidden 同源；切换后保持光标在原文件/最近邻居。

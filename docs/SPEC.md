@@ -209,7 +209,7 @@ redb 三表，无后台守护进程：
   - `ignore` crate 递归遍历当前 tab 物理目录；尊重 .gitignore/.ignore；隐藏文件开关跟随 show_hidden 配置；结果上限 1 万（截断时状态栏提示）。
   - 结果以**虚拟目录**呈现（沿 :tree 同构：`Tab.results`，items/entries 平行表）——条目显示**全路径**，既有导航操作（j/k/gg/G/Ctrl-u/d/yy/Ctrl-G/w）与对侧预览跟随即目录语义。
   - `l`/Enter：定位到命中文件所在目录 + 光标停在该文件（退出结果视图）；Esc/h：退出回到原目录。
-  - 只读守卫：写操作（dd/DD/cw/rename/copy/move）在结果视图内拒绝；`t`/`v` 仅用于选择与复制路径（SEARCH 批次）；**唯一例外**：`:replace` 修改条目指向的文件内容（REPLACE 批次，2026-12-05）；`:find`/`:grep` 重执行 = 替换结果。
+  - 只读守卫：M17 首版在结果视图内拒绝写操作（dd/DD/cw/rename/copy/move/t/v）；**M38-1 起 `:find`/`:grep` 结果视图的 `yy`/`dd`/`p`/`:tag`/`:rename`/`:chmod` 映射回真实路径**，`:compare`/`:rename` 预览视图保持只读；`:replace` 修改条目指向的文件内容（REPLACE 批次，2026-12-05）；`:find`/`:grep` 重执行 = 替换结果。
 - **SRCH-2 `:grep [pattern]`**：
   - `ignore` 遍历 + `regex` 逐行匹配；条目显示 `路径:行号: 内容`；二进制（含 NUL）/非 UTF-8 文件跳过。
   - regex 非法表达式返回可读错误（不 panic）；其余语义与 SRCH-1 一致。
