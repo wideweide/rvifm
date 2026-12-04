@@ -1,7 +1,7 @@
 # REVIEW-TASK 模板
 
-> 用法：复制本模板，替换 `{{COMMIT_HASH}}` 和 `{{RELATED_CONTRACTS}}`，
-> 粘贴给 review agent。review agent 只读、出报告，不修改代码。
+> 用法：复制本模板，替换 `{{COMMIT_HASH}}`，`{{RELATED_CONTRACTS}}` 可留空
+> （由 agent 按 `AGENTS.md` §11 先推断、列出，再审查）。review agent 只读、出报告，不修改代码。
 > 变体见文末：审查 PR / 分支、审查文档变更时只替换行内说明，骨架不变。
 
 你是一个代码审查者。请审查 commit {{COMMIT_HASH}}，它由另一个 agent 完成。
@@ -10,7 +10,10 @@
 ## 上下文
 
 先读 `AGENTS.md`、`docs/SPEC.md`、`docs/TASKS.md`、`docs/STATE.md`、`docs/NOTES.md`，
-以及以下与该 commit 相关的契约文档：{{RELATED_CONTRACTS}}。
+以及与该 commit 相关的契约文档：{{RELATED_CONTRACTS}}。
+
+若 `{{RELATED_CONTRACTS}}` 未给出：先按 `AGENTS.md` §11 推断，输出「本次 review 将对照：X、Y、Z」，
+用户可在开始审查前补漏；无法确定时读全部契约（契约总数 ≤ 6 时直接读全量）。
 
 ## 审查范围
 
@@ -56,6 +59,7 @@ F. 性能：有无阻塞主线程、不必要克隆、O(n²)、热路径重活�
 ## 边界
 
 - 不修改任何代码、不提交、不创建分支。
+- 不得默默省略契约对照：契约列表未给出时，先列出推断结果再开始审查。
 - 不评价「这个功能该不该做」（那是 SPEC 的事），只评价「做得好不好」。
 - 不因为「我更喜欢另一种写法」就标必修；必修必须有契约依据或正确性依据。
 
