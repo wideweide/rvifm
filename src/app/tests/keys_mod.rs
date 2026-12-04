@@ -934,7 +934,7 @@ fn mouse_click_on_viewer_pane_keeps_focus_and_text_drag_works() {
 }
 
 #[test]
-fn fix14_esc_closes_preview_in_s1() {
+fn fix15_esc_closes_preview_in_s1() {
     // FIX-15：`w` 打开预览、焦点在目录列表（S1）时 Esc 关闭预览（与 `w`
     // 同义，焦点留列表）；此前 S1 只能再按 `w` 关闭。
     let tmp = TempDir::new().unwrap();

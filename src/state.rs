@@ -1214,23 +1214,25 @@ impl AppState {
         let Some(tab) = self.tabs.get_mut(self.active) else {
             return;
         };
-        let _ = tab.refresh_viewer_follow(debounce_ms, |_| ready);
+        // FIX-16：follow 返回 None（同目标 / 防抖未到 / 缓存已就绪）时早退，
+        // 恢复 FIX-15 前的门禁——否则已缓存的 Office/归档/图片每次刷新都会
+        // 投递文本 Viewer 载荷，结果到达后整体替换 viewer 状态并丢 debounce。
+        let Some(target) =
+            tab.refresh_viewer_follow(debounce_ms, |p| target.as_ref() == Some(p) && ready)
+        else {
+            return;
+        };
         // M114：Markdown 走专用异步渲染且行数是「渲染后样式行」，不能被原始
         // 文本 Viewer 载荷的行数覆盖——否则 G 用原文行数滚动，落在文件中段。
-        let is_md = target.as_ref().is_some_and(|p| {
+        let is_md = target.extension().is_some_and(|e| {
             matches!(
-                p.extension()
-                    .map(|e| e.to_string_lossy().to_ascii_lowercase())
-                    .as_deref(),
-                Some("md" | "markdown")
+                e.to_string_lossy().to_ascii_lowercase().as_str(),
+                "md" | "markdown"
             )
         });
         if is_md && self.config.preview.markdown_render {
             return;
         }
-        let Some(target) = target else {
-            return;
-        };
         self.preview_generation = self.preview_generation.wrapping_add(1);
         let generation = self.preview_generation;
         let tx = self.preview_tx.clone();
@@ -1267,8 +1269,17 @@ impl AppState {
             crate::preview::PreviewKind::Office | crate::preview::PreviewKind::Archive => {
                 self.special_preview.peek(path).is_some()
             }
-            crate::preview::PreviewKind::Pdf if self.config.preview.pdf_image_pages == 0 => {
+            crate::preview::PreviewKind::Pdf => {
+                // FIX-16：视觉页开启时按缓存 PNG 判定就绪（页 0 为默认展示页），
+                // 文本回退缓存也算就绪——否则 PDF 回访仍会闪加载。
                 self.special_preview.peek(path).is_some()
+                    || (self.config.preview.pdf_image_pages > 0
+                        && crate::pdf::cached_visual_page_png(
+                            path,
+                            0,
+                            self.config.preview.pdf_prefer_image,
+                        )
+                        .is_some())
             }
             crate::preview::PreviewKind::Image => self
                 .decoded_preview

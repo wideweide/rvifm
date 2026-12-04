@@ -2454,3 +2454,10 @@ rvifm record  → 静默记录访问
 - **修复**：① `refresh_viewer_follow` 增 `ready` 谓词（md/special/image 缓存命中直接跳过 pending，占位只出现在真正需要加载时）；② `commit_viewer_target` 在 md/special drain 到达后同步 `viewer.path`/行数（`G` 到末尾、行数同步随之生效）；③ `target_preview_ready` 落 state.rs，`refresh_viewer_async` 接收 md 宽度（缓存键含宽度）。
 - **Esc 特性**：S1（焦点在目录列表）按 Esc 关闭预览，与 `w` 同义、焦点留列表——此前 S1 只能再按 `w`。VIEW-CONTRACT §3.1/§3.2/§7 同步。
 - **验证**：`fix15_cached_md_revisit_skips_loading_pending`（去掉 ready 谓词即失败，断言回访已缓存 md 不设 pending）、`fix15_esc_closes_preview_in_s1`；846 单测 + 14 集成全绿。
+
+### 2026-12-04 — FIX-16：残余单次闪烁的两条路径
+
+- **WHY**：FIX-15 只让 pending 占位跳过缓存回访，却漏了（`a`）md drain 按 M111-1 忽略 generation 时把 `viewer.path` 改成过期文件——follow 立刻对当前目标重新设 pending；（`b`）`refresh_viewer_async` 不再以 `follow == None` 早退，已缓存的 Office/归档/图片每次刷新都投递文本 Viewer 载荷，结果在 drain 处整体替换 viewer 状态。这两条正对应用户实测「闪一下、稍后正常、不再反复」。
+- **取舍**：守卫放在 `commit_viewer_target` 内一处（md/special 两个 drain 共用），避免各调用点重复判断；防抖门禁恢复为 follow 返回 None 即早退，不新引入缓存版本号。
+- **WHY**：滚动保留只按新行数钳制——异步结果晚到不应把用户从当前阅读位置弹回顶部。
+- **验证**：两项新负向测试先验证「撤掉修复即失败」再保留；测试初版曾把过期结果与当前 viewer.path 设为同名，无法验证守卫，已调整为不同路径。

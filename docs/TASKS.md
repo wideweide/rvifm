@@ -1531,3 +1531,9 @@
 
 - [x] FIX-15-1 根因修复：`refresh_viewer_follow` 新增 `ready` 谓词（md/special/image 缓存命中跳过 pending/「加载中」占位路径）+ `commit_viewer_target`（md/special drain 到达后同步 viewer.path，此前冻结在 `w` 激活文件导致每次回访重新进入 pending）；`target_preview_ready` 落 state.rs，`refresh_viewer_async` 增 md 宽度参数；回归 `fix15_cached_md_revisit_skips_loading_pending`（去掉谓词即失败）
 - [x] FIX-15-2 S1（焦点在目录列表）`Esc` 关闭预览（与 `w` 同义，焦点留列表）；VIEW-CONTRACT §3.1/§3.2/§7、GUIDE §3 同步；回归 `fix15_esc_closes_preview_in_s1`（2026-12-04：846 单测 + 14 集成全绿；未发版）
+
+## FIX-16 — 残余预览闪烁修复（2026-12-04，见 SPEC FIX-16 节）
+
+> 来源：commit `7be2d15` 只读 review 的全部必修/建议/可选；前缀 `FIX-16` 在 docs/ 与 src/ 无历史批次命中（仅本次新增注释）。
+
+- [x] FIX-16-1 `commit_viewer_target` 加当前目标守卫与滚动钳制（过期 md 不改 viewer.path）；`refresh_viewer_async` 恢复 follow=None 早退且 ready 按参数比对；PDF 视觉页就绪判定；`fix14_*` 测试改名 `fix15_*`；新增两项 fix16 负向测试（2026-12-04：848 单测 + 14 集成、harness 十六条全绿）

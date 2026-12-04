@@ -1975,11 +1975,18 @@ impl Tab {
         if !self.view_mode || self.preview_focus {
             return;
         }
+        // FIX-16：md drain 按 M111-1 忽略 generation 同步行数，但过期结果
+        // 不得改写查看目标——否则 viewer.path 指回旧文件，follow 又对当前
+        // 目标设 pending，残余闪烁即由此而来。
+        if self.preview_target().as_ref() != Some(&path) {
+            return;
+        }
         if let Some(v) = self.viewer.as_mut() {
             v.path = Some(path);
             v.line_count = line_count;
             v.total_lines = total;
-            v.scroll = 0;
+            // FIX-16：保留用户滚动位置，仅按新行数钳制（结果晚到不跳回顶部）。
+            v.scroll = v.scroll.min(total.saturating_sub(1));
         }
     }
 

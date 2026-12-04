@@ -1954,3 +1954,7 @@
 - [x] FV-2 md/Office/归档结果到达后经 `commit_viewer_target` 同步 viewer.path/行数（`target_preview_ready` 落 state.rs；`refresh_viewer_async` 增 md 宽度参数）
 - [x] FV-3 S1（焦点在目录列表）`Esc` 关闭预览，焦点留列表（与 `w` 同义；`fix15_esc_closes_preview_in_s1`）；VIEW-CONTRACT §3.1/§3.2/§7 与 GUIDE 同步
 - [x] FV-4 `cargo fmt` / `clippy --all-targets -D warnings` / `build` / `test` / `--version` 全绿（846 单测 + 14 集成）；不触发版本 bump/tag/Release
+
+## 154. FIX-16 — 残余预览闪烁修复（见 SPEC FIX-16 节）
+
+- [x] RC-4 过期 md 结果不改 `viewer.path`、滚动只钳制不归零；已就绪目标不再投递 Viewer 载荷（防抖门禁恢复）；PDF 视觉页缓存命中不闪加载；`fix16_*` 两项负向测试撤掉修复即失败；848 单测 + 14 集成与 harness 十六条全绿

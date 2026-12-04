@@ -309,7 +309,7 @@ fn m538_preview_debounce_skips_rapid_targets() {
 }
 
 #[test]
-fn fix14_cached_md_revisit_skips_loading_pending() {
+fn fix15_cached_md_revisit_skips_loading_pending() {
     // FIX-15 回归：`w` 打开预览后快速 j/k（或鼠标点击）移动，回访**已渲染
     // 完成**的 md 不得重新进入 pending/「加载中」占位路径——此前
     // viewer.path 只由文本 Viewer 载荷更新、md 冻结在 `w` 激活文件，导致
@@ -356,6 +356,70 @@ fn fix14_cached_md_revisit_skips_loading_pending() {
     assert!(
         state.active_tab().viewer_pending.as_ref().unwrap().0 == tmp.path().join("c.md"),
         "pending 应为当前目标 c.md"
+    );
+}
+
+#[test]
+fn fix16_stale_result_does_not_commit_viewer_target() {
+    // FIX-16：md drain 忽略 generation 同步行数，但过期结果不得改写
+    // viewer.path——否则 follow 立刻对当前目标设 pending，残余闪烁。
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("a.md"), "# a\n").unwrap();
+    fs::write(tmp.path().join("b.md"), "# b\n").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.active_tab_mut().view_mode = true;
+    state.active_tab_mut().activate_viewer(); // viewer.path = a.md
+    let a = tmp.path().join("a.md");
+    let b = tmp.path().join("b.md");
+    state.active_tab_mut().cursor = 1; // 当前目标 = b.md
+    // 当前目标结果先提交，viewer.path = b.md。
+    state
+        .active_tab_mut()
+        .commit_viewer_target(b.clone(), 10, 10);
+    // 过期 a.md 结果到达：不得把目标改回旧文件。
+    state.active_tab_mut().commit_viewer_target(a.clone(), 9, 9);
+    assert_eq!(
+        state
+            .active_tab()
+            .viewer
+            .as_ref()
+            .and_then(|v| v.path.clone()),
+        Some(b.clone()),
+        "过期结果不得把 viewer.path 改回旧文件"
+    );
+    state.active_tab_mut().viewer.as_mut().unwrap().scroll = 4;
+    state.active_tab_mut().commit_viewer_target(b.clone(), 3, 3);
+    assert_eq!(
+        state.active_tab().viewer.as_ref().unwrap().scroll,
+        2,
+        "滚动只钳制不跳顶"
+    );
+}
+
+#[test]
+fn fix16_ready_special_target_skips_viewer_job() {
+    // FIX-16：已缓存的 Office/归档结果回访不得投递文本 Viewer 载荷
+    // （否则结果到达后整体替换 viewer 状态、丢 debounce 与滚动）。
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("a.txt"), "text").unwrap();
+    let doc = tmp.path().join("demo.docx");
+    fs::write(&doc, b"x").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.active_tab_mut().view_mode = true;
+    state.active_tab_mut().activate_viewer(); // viewer.path = a.txt
+    state
+        .special_preview
+        .insert(doc.clone(), (doc.clone(), vec!["cached".to_owned()]));
+    state.active_tab_mut().cursor = 1; // 目标 = demo.docx，与 viewer.path 不同
+    let before = state.preview_generation;
+    state.refresh_viewer_async(80);
+    assert_eq!(
+        state.preview_generation, before,
+        "已缓存特例不应投递 Viewer 载荷"
+    );
+    assert!(
+        state.active_tab().viewer_pending.is_none(),
+        "已缓存特例不应进入 pending/加载中"
     );
 }
 

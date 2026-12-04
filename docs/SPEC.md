@@ -3179,3 +3179,21 @@ append_rules = [
 - 不改版本号、不触发发布。
 
 **门禁**：`cargo fmt --check` / `cargo clippy --all-targets -- -D warnings` / `cargo build` / `cargo test`（844 单测 + 14 集成）/ `harness_check` 十六条（含 R14-ACC-NUM 负向自检）。
+
+## FIX-16 — 残余预览闪烁修复（review 7be2d15 全项，2026-12-04 蒸馏）
+
+**来源**：对 commit `7be2d15`（FIX-15）的只读 review 报告，用户确认后连可选一并执行；实测「单次加载中闪烁、稍后正常且不再反复刷新」指向两处残留路径。
+
+**MUST**
+
+1. **FIX-16-1** `commit_viewer_target` 增当前目标守卫（`preview_target() == path`），过期 md 结果只按 M111-1 同步行数、不得改写 `viewer.path`；滚动保留、只按新行数钳制，不再无条件归零。
+2. **FIX-16-2** `refresh_viewer_async` 恢复门禁：`refresh_viewer_follow` 返回 `None`（同目标 / 防抖未到 / 缓存已就绪）时早退，不再对已缓存特例/图片重复投递文本 Viewer 载荷；`ready` 闭包按参数比对目标，不再忽略实参。
+3. **FIX-16-3** `target_preview_ready` 补 PDF 视觉页缓存命中（`pdf_image_pages > 0` 时查 `cached_visual_page_png(path, 0, prefer)`，文本回退缓存也算就绪）。
+4. **FIX-16-4** 两个 FIX-15 测试改名 `fix14_*` → `fix15_*`；新增 `fix16_stale_result_does_not_commit_viewer_target`、`fix16_ready_special_target_skips_viewer_job` 两项负向测试（撤掉对应修复即失败，已验证）。
+
+**OUT_OF_SCOPE**
+
+- 不改 FIX-15 的 Esc 关闭预览语义与 VIEW-CONTRACT 既有矩阵。
+- 不改版本号、不触发发布。
+
+**门禁**：`cargo fmt --check` / `cargo clippy --all-targets -- -D warnings` / `cargo build` / `cargo test`（848 单测 + 14 集成）/ `harness_check` 十六条；两项负向自检通过。
