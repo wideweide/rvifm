@@ -1929,3 +1929,7 @@
 - [x] RT-1 `docs/templates/REVIEW-TASK.md` 存在且含全部骨架：占位符仅两处、只读边界、A–F 维度、分级表、完成度存疑独立节、只能改三处排序、两个变体（待确认后执行）
 - [x] RT-2 `AGENTS.md` 有「代码审查」触发规则，明确只读出报告、必修项由用户确认后蒸馏为 TASKS（待确认后执行）
 - [x] RT-3 未把模板硬编码进 skill，本批次未做 skill 封装（待确认后执行）
+
+## 147. FIX-11 — review 建议与可选项整改（见 SPEC FIX-11 节）
+
+- [x] RC-1 VIEW-CONTRACT §3.6 单击行覆盖「不切焦点 / 不移光标 / 不返回上级」及 Single / PreviewRight；`handle_mouse` 无重复 `pane_covered_by_viewer` 参数拼装；查看器拖选测试断言 `extract_text` 命中预览词；843 单测 + 14 集成与 harness 十六条全绿

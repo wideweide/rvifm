@@ -216,3 +216,8 @@
 - 结论：采纳——review prompt 骨架通用，模板化后只需替换 commit hash 与相关契约两处；不依赖具体功能。
 - 组织：模板放 `docs/templates/REVIEW-TASK.md`，`AGENTS.md` 只加触发规则；skill 薄封装暂不做（条件不具备且不必要）。
 - 投递：REQ 见 SPEC REVIEW-TPL；SEQ 见 TASKS / PLAN；HOW 见 ACCEPTANCE §146；WHY / CUT 见 NOTES 同日条目。
+
+### 2026-12-04 — 93004a6 review 整改闭环（已投递 FIX-11）
+
+- 报告的 2 条建议 + 1 条可选已执行：契约补「不返回上级 + 适用布局」、`covered(pane)` 闭包统一四处判定、拖选测试补所见文本断言；无必修项，行为语义未变。
+- AGENTS §11 触发规则引用的契约清单位置不严谨，按用户要求另立 FIX-12 小修。

@@ -2423,3 +2423,10 @@ rvifm record  → 静默记录访问
 - **CUT**：暂不做 skill 封装。仓库内没有项目级 skill 目录，模板 + AGENTS 触发规则已足够；若后续支持，skill 只做「读模板 + 替换占位符」薄封装，模板本体不进 skill 实现（避免改模板要改 skill）。
 - **WHY**：报告「必修」项不自动修——由用户确认后蒸馏为 TASKS 条目走 harness 流程；review agent 只读、不提交、不评价功能该不该做。
 - **编号**：`REVIEW-TPL` 前缀在 docs/ 与 src/ 零命中；`docs/templates/` 为新目录，现有 `docs/CONTRACT-TEMPLATE.md` 保留原位、不重命名。
+
+### 2026-12-04 — FIX-11：review 整改的边界
+
+- **WHY**：review 无必修项，但契约行只写「不切焦点 / 不移光标」而实现还抑制 `..` 行返回上级且适用 Single / PreviewRight——措辞缺口会让后续维护者把正确行为当回归改掉；补契约比改代码更省。
+- **WHY**：四处 `pane_covered_by_viewer` 拼装同一份 layout/viewing/focus 参数，抽局部闭包（只捕获 Copy 值，不借 `state`）消除新增分支漏加守卫的风险；不改命中语义。
+- **WHY**：原测试仅断言 `msg.is_none()`，虽能排除复制失败，但不证明复制的是所见文本；直接对 `screen_buf` 调 `extract_text` 断言含预览词，避免依赖剪贴板捕获。
+- **范围**：AGENTS §11「README 文档导航中的契约清单」措辞错误不在本批次，另开 FIX-12 小修。

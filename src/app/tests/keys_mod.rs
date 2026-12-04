@@ -900,9 +900,18 @@ fn mouse_click_on_viewer_pane_keeps_focus_and_text_drag_works() {
         &mut msg,
         area,
     );
+    let sel = state
+        .text_selection
+        .expect("拖选应进入文本选区（焦点未被切走）");
+    // FIX-11：断言选区抽取的确是预览所见文本，而非空串或路径。
+    let buf = state.screen_buf.as_ref().expect("屏幕缓冲区快照");
+    let copied = crate::app::selection::extract_text(buf, sel);
     assert!(
-        state.text_selection.is_some(),
-        "拖选应进入文本选区（焦点未被切走）"
+        copied.contains("alpha")
+            || copied.contains("beta")
+            || copied.contains("delta")
+            || copied.contains("epsilon"),
+        "所见即复制：应抽取预览文本，实际 {copied:?}"
     );
     handle_mouse(
         &mut state,

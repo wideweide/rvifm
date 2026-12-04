@@ -3130,3 +3130,19 @@ append_rules = [
 - 本批次不做 skill 封装（理由见 NOTES 同日条目）。
 
 **门禁**：`harness_check` 十六条；docs-only；不触发发布。
+
+## FIX-11 — review 93004a6 建议与可选项整改（2026-12-04 蒸馏）
+
+**来源**：对 commit `93004a6` 的结构化审查报告（只读 review，未改代码）。无必修项；两条建议 + 一条可选经用户确认后执行。
+
+**MUST**
+
+1. **FIX-11-1** 三项整改一并落地：① `VIEW-CONTRACT.md` §3.6 单击行补「也不触发 `..` 行位置的返回上级」并标明 Single / PreviewRight 同适用；② `handle_mouse` 抽局部闭包 `covered(pane)`，四处覆盖判定共用一份参数快照（layout / viewing / focus）；③ 查看器拖选回归测试补所见文本断言（`extract_text` 结果含预览词），不只断言 `msg.is_none()`。
+
+**OUT_OF_SCOPE**
+
+- 不改鼠标行为语义（仅消除契约措辞缺口、重复参数与弱断言）。
+- AGENTS.md 触发规则措辞不严谨问题另立 FIX-12 小修，不在本批次。
+- 不改版本号、不触发发布。
+
+**门禁**：`cargo fmt --check` / `cargo clippy --all-targets -- -D warnings` / `cargo build` / `cargo test`（843 单测 + 14 集成）/ `harness_check` 十六条。

@@ -1500,3 +1500,9 @@
 - [x] REVIEW-TPL-1 新建 `docs/templates/REVIEW-TASK.md`（用法 / 只读边界 / 上下文 / 审查范围 / A–F 维度 / 分级表 / 只能改三处 / 完成度存疑 / 两个变体；2026-12-04 完成；见 SPEC REVIEW-TPL 1）
 - [x] REVIEW-TPL-2 `AGENTS.md` 增 §11「代码审查」触发规则（读模板 + 替换两处占位符 + 只读出报告，必修项经用户确认后走 harness；2026-12-04 完成；见 SPEC REVIEW-TPL 2）
 - [x] REVIEW-TPL-3 模板不硬编码进 skill，本批次不做 skill 封装（AGENTS §11 已写明薄封装约束；2026-12-04 完成；见 SPEC REVIEW-TPL 3）
+
+## FIX-11 — review 93004a6 建议与可选项整改（2026-12-04，见 SPEC FIX-11 节）
+
+> 来源：commit `93004a6` 只读 review 报告的两条建议 + 一条可选，用户确认后执行；编号冲突检查：`FIX-11` 前缀在 docs/ 与 src/ 无历史批次命中。
+
+- [x] FIX-11-1 契约补「不触发返回上级 + Single/PreviewRight 适用」、`handle_mouse` 抽 `covered(pane)` 闭包统一四处判定、拖选测试补 `extract_text` 所见文本断言（2026-12-04；fmt/clippy all-targets/build/test 843+14/harness 十六条全绿；AGENTS 措辞另立 FIX-12）
