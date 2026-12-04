@@ -518,11 +518,12 @@ mod tests {
     /// 内嵌内容必须全部可解析且 id 唯一（内嵌内容为编译期事实，测试固化）。
     #[test]
     fn builtin_modules_count_is_current() {
-        // M46-12/M95/M104/M109：14 模块 126 项（M109 移除 :diff 条目）。
+        // M46-12/M95/M104/M109：14 模块 126 项（M109 移除 :diff 条目）；
+        // REPLACE-4：+1（search_filter 增 :replace 条目）= 127。
         let modules = builtin_modules();
         assert_eq!(modules.len(), 14, "模块数应为 14");
         let total: usize = modules.iter().map(|m| m.items.len()).sum();
-        assert_eq!(total, 126, "导师条目总数应为 126");
+        assert_eq!(total, 127, "导师条目总数应为 127");
     }
 
     #[test]

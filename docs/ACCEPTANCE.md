@@ -1983,13 +1983,15 @@
 - [x] R2-5 `/pattern/replacement/` 形式：合法 → 进入确认流程；缺分隔符或正则非法 → 可读错误且不进入确认流程（`replace2_parse_args`、`replace2_invalid_regex_reports_error`、`replace2_parse_errors_do_not_plan`；「进入确认流程」的 UI 落地见 R3-1）
 - [x] R2-6 搜索结果视图：焦点在结果列表（S2/S3）时 `:` 进入命令模式，取消/执行后回到结果列表；焦点在查看区（S2'/S3'）时 `:` 无效；命令改变目录或标签则退出搜索视图（`replace2_colon_passthrough_in_search_view`、`replace2_colon_inert_in_viewer_focus`、`replace2_colon_exit_on_location_change`；`replace2_action_replace_has_no_default_binding` 另证 keymap `run = "replace"` 可绑定且无默认键）
 - [x] R3-1 `:replace` 无参数，输入 `foo` 和 `bar`，进入确认流程（`replace3_interactive_input_enters_confirm`：空输入 Enter 不生效 → 两段提示 → 进入确认；输入阶段 Esc 取消无残留；`replace3_input_no_match_reports_message`：提交的 pattern 无匹配不进确认）
-- [ ] R3-2 逐一 `y`/`n`/`y` 替换 2 处；`u` 一次撤销这 2 处（替换部分已验：`replace3_yn_y_replaces_two`、`replace3_q_keeps_done_part`；待验（REPLACE-4）：`replace4_u_restores_session`）
+- [x] R3-2 逐一 `y`/`n`/`y` 替换 2 处；`u` 一次撤销这 2 处（`replace3_yn_y_replaces_two`、`replace3_q_keeps_done_part`；撤销 `replace4_u_restores_session`：整会话一次还原、无替换不入栈）
 - [x] R3-3 按 `a` 出现二次确认「将替换 K 处，确认？」，`y` 后全部替换并退出；`n`/`Esc` 退回逐一确认（`replace3_a_confirm_all`、`replace3_a_cancel_returns_to_confirm`：退回停在当前处，Enter 等同 `y`）
 - [x] R3-4 输入非法正则时输入行变红、`Enter` 不生效；空 pattern 同样不生效（`replace3_invalid_regex_red_enter_blocked`：状态栏中段 `fg = Red`；带参形式正则非法 → 报错不进流程）
 - [x] R3-5 `:grep` 结果列表无参数形式：只提示「替换为: 」，复用 grep pattern，只替换结果中列出的行（`replace3_grep_reuses_pattern_line_scoped`：`y` 只改当前行，结果列表光标跟随，结束后回 S2 并恢复光标）
 - [x] R3-6 确认流程状态栏显示「替换 N/M · file:line · y/n/a/q」，且不出现新的状态栏模式名（`replace3_status_progress_hint`：TestBackend 渲染断言 badge 仍为 NORMAL；`replace3_frecency_viewer_and_badge`、`replace3_live_find_viewer_and_badge`：FRECENCY NORMAL / GREP NORMAL 同理）
-- [ ] R3-7 确认期间对侧查看区定位到匹配行并高亮当前匹配处；`q`/`Esc` 退出后已完成部分入栈（查看区定位 / ▶ gutter / 黄底命中与 `q`·`Esc`·`Ctrl-C` 退出已完成部分保留已验：`replace3_viewer_positions_at_match`、`replace3_q_keeps_done_part`；待验（REPLACE-4）：入撤销栈 `replace4_u_restores_session`）
-- [ ] R4-1 `u` 一次撤销整个替换会话：全部被改文件恢复原始内容，未改文件不动（待验：`replace4_u_restores_session`）
-- [ ] R4-2 `:grep` 结果列表替换后刷新：不再匹配的条目移除、仍匹配的更新行内容；撤销后恢复被移除的条目（待验：`replace4_grep_list_refresh`、`replace4_undo_restores_removed_entries`）
-- [ ] R4-3 捕获组 `$1` / `${name}` 替换正确；CRLF 行尾与文件权限保持不变（待验：`replace4_capture_groups`、`replace4_preserves_crlf_and_permissions`）
-- [ ] R4-4 GUIDE / NOTES / 本文 / COMMAND-CONTRACT §10 一致；help.txt、tutor 条目（126→127）、README/GUIDE 覆盖率口径（61/66）、CHANGELOG 同步；harness 十六条全绿（待验：REPLACE-4 自检）
+- [x] R3-7 确认期间对侧查看区定位到匹配行并高亮当前匹配处；`q`/`Esc` 退出后已完成部分入栈（`replace3_viewer_positions_at_match`、`replace3_q_keeps_done_part`、`replace4_u_restores_session`：中途 `q` 的已完成部分作为一个会话入栈）
+- [x] R4-1 `u` 一次撤销整个替换会话：全部被改文件恢复原始内容，未改文件不动（`replace4_u_restores_session`；目录列表在替换与撤销后重读条目 `replace4_replace_refreshes_dir_listing`）
+- [x] R4-2 `:grep` 结果列表替换后刷新：不再匹配的条目移除、仍匹配的更新行内容；撤销后恢复被移除的条目（`replace4_grep_list_refresh`：判定口径为 grep 模式；`replace4_undo_restores_removed_entries`：列表开着时 S2/S3 `u` 一并恢复，列表已关闭或换了会话只还原文件；`replace4_grep_refresh_remaps_selection`：t 标记随移除平移）
+- [x] R4-3 捕获组 `$1` / `${name}` 替换正确；CRLF 行尾与文件权限保持不变（`replace4_capture_groups`、`replace4_preserves_crlf_and_permissions`）
+- [x] R4-4 GUIDE / NOTES / 本文 / COMMAND-CONTRACT §10 一致；help.txt、tutor 条目（126→127）、README/GUIDE 覆盖率口径（61/66）、CHANGELOG 同步；harness 十六条全绿（2026-12-05 自检：doc_metrics 14 模块 127 项、61/66（92.4%））
+- [x] R4-5 命令行回归（批次端到端冒烟发现）：带参数的内部命令行按 `Enter` 直接执行输入行原文，参数不再被补全候选覆盖（`cmdext2_typed_args_line_executes_as_is`；COMMAND-CONTRACT §3.1/§3.2/§3.5、GUIDE §11.5 同步）
+- [x] R4-6 真实进程端到端冒烟（伪终端，本机手工执行，不入 CI）：目录列表 `= ` 过滤 → `:replace /foo/bar/` → `a` 二次确认 → 全部替换 → `u` 整体撤销；无参数两段输入逐处 `y`；`:grep` 结果列表内 `:replace` 复用 pattern、列表刷新为 2 项、列表内 `u` 恢复 3 项；屏幕出现进度 / 输入提示 / 汇总，`:q` 正常退出、无 panic

@@ -1263,6 +1263,24 @@ fn cmdext2_enter_appends_single_space_only_for_exact_command() {
 }
 
 #[test]
+fn cmdext2_typed_args_line_executes_as_is() {
+    // 内部命令行在命令名之后已有参数文本：Enter 直接执行输入行原文（不填充候选）。
+    // 回归背景：候选只按首词过滤，`:grep foo` / `:replace /a/b/` / S4 填充参数后的
+    // 输入行按 Enter 都会被候选覆盖、参数丢失。
+    assert!(command_line_has_args("grep foo"));
+    assert!(command_line_has_args("replace /foo/bar/"));
+    assert!(command_line_has_args("archive zip"));
+    assert!(command_line_has_args("grep --case-sensitive "));
+    // 只有命令名（含尾随空格）：仍走「填充候选 / 进参数面板」。
+    assert!(!command_line_has_args(""));
+    assert!(!command_line_has_args("grep"));
+    assert!(!command_line_has_args("grep "));
+    assert!(!command_line_has_args("grep   "));
+    // 判定与首词是否为已知命令无关（未知命令带参同样原样执行，由执行层报错）。
+    assert!(command_line_has_args("nosuch x"));
+}
+
+#[test]
 fn cmdext2_arg_state_navigation_and_fill() {
     let mut arg = build_arg_state("archive", false);
     assert_eq!(arg.command, "archive");

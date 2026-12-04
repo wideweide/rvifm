@@ -421,6 +421,14 @@ pub(crate) fn command_enter_decision(
     (filled, enter_s4, ctrl)
 }
 
+/// 输入行在命令名之后已有参数文本（首词之后还存在非空白字符）。纯函数便于测试。
+pub(crate) fn command_line_has_args(input: &str) -> bool {
+    input
+        .trim_start_matches('!')
+        .split_once(char::is_whitespace)
+        .is_some_and(|(_, rest)| !rest.trim().is_empty())
+}
+
 /// CMD-EXT-2/3：构造 S4 参数面板状态（内部静态 Schema；外部 CMD-EXT-4 解析）。
 pub(crate) fn build_arg_state(selected: &str, external: bool) -> CmdArgState {
     let (help, args) = if external {
@@ -2272,8 +2280,15 @@ fn run_with_initial_mode(
                                     .unwrap_or_default();
                                 let (filled, enter_s4, submit) =
                                     command_enter_decision(&selected, external, ctrl);
-                                *input = filled;
-                                if submit {
+                                // 带参数的内部命令行直接执行输入行原文：候选只按首词过滤，
+                                // 此时填充候选会把已输入的参数整段丢掉（S4 填充参数后
+                                // 再按 Enter 同理）。外部命令按 M118-15 的完整前缀匹配，
+                                // 保留「Enter 选中历史行」。
+                                let typed_args = !external && command_line_has_args(input);
+                                if !typed_args {
+                                    *input = filled;
+                                }
+                                if submit || typed_args {
                                     Some(CmdInput::Submit)
                                 } else if enter_s4 {
                                     // CMD-EXT-2/3：有参数信息 → 进入 S4（补空格已就位）。

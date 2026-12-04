@@ -99,6 +99,46 @@ pub enum UndoableOp {
         remote: String,
         kind: RemoteUndo,
     },
+    /// REPLACE-4：一次 `:replace` 会话的全部替换作为**一个**撤销单元
+    /// （undo = 逐文件写回进入会话时的原始内容）。`path` 为首个被改文件。
+    ReplaceSession {
+        tab_id: usize,
+        path: PathBuf,
+        files: ReplaceFiles,
+        /// 已替换的处数（描述文案用）。
+        count: usize,
+        /// 会话发生的列表（撤销后按列表类型刷新）。
+        context: crate::replace::ReplaceContext,
+        /// 发生在 `:grep` 结果列表时：会话 id 与被移除 / 改过行内容的条目
+        /// （撤销时列表仍开着则一并恢复）。
+        grep: Option<ReplaceGrepUndo>,
+    },
+}
+
+/// REPLACE-4：被 `:replace` 改动的文件及其原始字节（撤销还原用）。
+/// Debug 只打印路径——`:undolist` 不应倾倒文件内容。
+#[derive(Clone, PartialEq, Eq)]
+pub struct ReplaceFiles(pub Vec<(PathBuf, Vec<u8>)>);
+
+impl std::fmt::Debug for ReplaceFiles {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut list = f.debug_list();
+        for (path, _) in &self.0 {
+            list.entry(&path.display().to_string());
+        }
+        list.finish()
+    }
+}
+
+/// REPLACE-4：`:replace` 对 `:grep` 结果列表造成的变化（撤销恢复用）。
+/// 下标均为 `LiveFindState.all` 下标；`session` 用于核对「还是同一个结果列表」。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReplaceGrepUndo {
+    pub session: u64,
+    /// 行内容被更新但仍留在列表里的条目 (下标, 原行文本)。
+    pub updated: Vec<(usize, String)>,
+    /// 替换后不再匹配 grep 模式、已从列表移除的条目 (下标, 原行文本)。
+    pub removed: Vec<(usize, String)>,
 }
 
 /// M20-1：远端撤销的种类（路径均为远端绝对路径）。
@@ -121,7 +161,8 @@ impl UndoableOp {
             | UndoableOp::Rename { tab_id, .. }
             | UndoableOp::Move { tab_id, .. }
             | UndoableOp::Create { tab_id, .. }
-            | UndoableOp::Remote { tab_id, .. } => *tab_id,
+            | UndoableOp::Remote { tab_id, .. }
+            | UndoableOp::ReplaceSession { tab_id, .. } => *tab_id,
         }
     }
 
@@ -130,6 +171,7 @@ impl UndoableOp {
         match self {
             UndoableOp::Delete { path, .. } | UndoableOp::Create { path, .. } => path,
             UndoableOp::Rename { from, .. } | UndoableOp::Move { from, .. } => from,
+            UndoableOp::ReplaceSession { path, .. } => path,
             UndoableOp::Remote { kind, .. } => match kind {
                 RemoteUndo::Delete { path, .. } | RemoteUndo::Create { path, .. } => path,
                 RemoteUndo::Rename { from, .. } => from,
@@ -148,6 +190,9 @@ impl UndoableOp {
                 format!("移动 {} -> {}", from.display(), to.display())
             }
             UndoableOp::Create { path, .. } => format!("新建 {}", path.display()),
+            UndoableOp::ReplaceSession { count, files, .. } => {
+                format!("替换 {} 处（{} 个文件）", count, files.0.len())
+            }
             UndoableOp::Remote { remote, kind, .. } => match kind {
                 RemoteUndo::Delete { path, .. } => {
                     format!("远端删除 [{remote}] {}", path.display())
@@ -637,6 +682,15 @@ pub struct LiveFindState {
     pub preview_open: bool,
     /// REPLACE-2：按 `:` 进入命令模式时所在的标签（命令执行后判断是否退出搜索视图）。
     pub cmd_origin_tab: Option<usize>,
+    /// REPLACE-4：结果列表的会话 id（撤销记录据此核对「还是同一个结果列表」）。
+    pub id: u64,
+}
+
+/// REPLACE-4：`LiveFindState` 会话 id 发号器（进程内单调递增）。
+static LIVE_FIND_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+fn next_live_find_id() -> u64 {
+    LIVE_FIND_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 
 impl LiveFindState {
@@ -664,6 +718,7 @@ impl LiveFindState {
             viewer_search: None,
             preview_open: false,
             cmd_origin_tab: None,
+            id: next_live_find_id(),
         }
     }
 
@@ -695,6 +750,7 @@ impl LiveFindState {
             // FIX-19：:grep 浏览默认已开启（命中行上下文即结果主体）。
             preview_open: true,
             cmd_origin_tab: None,
+            id: next_live_find_id(),
         })
     }
 
@@ -867,6 +923,13 @@ impl<K: Eq + std::hash::Hash + Clone, V: Clone> PreviewCache<K, V> {
         self.order.retain(|k| k != &key);
         self.order.push_back(key.clone());
         self.map.insert(key, value);
+    }
+
+    /// REPLACE-4：整体清空——同长替换在同一秒内完成时 (路径, mtime 秒, 大小)
+    /// 缓存键不变，按 key 失效不可靠。
+    pub fn clear(&mut self) {
+        self.map.clear();
+        self.order.clear();
     }
 }
 

@@ -1132,3 +1132,253 @@ fn replace3_keymap_entry_guards() {
         "foo one\n"
     );
 }
+
+/// grep 结果状态：(filtered 的 all 下标, 各条目行文本)。
+fn grep_list(state: &AppState) -> (Vec<usize>, Vec<String>) {
+    let lf = state.live_find.as_ref().expect("搜索视图仍开着");
+    let texts = lf
+        .filtered
+        .iter()
+        .map(|&idx| lf.all[idx].text.clone())
+        .collect();
+    (lf.filtered.clone(), texts)
+}
+
+#[test]
+fn replace4_u_restores_session() {
+    // u 一次撤销整个替换会话：全部被改文件恢复原始内容，未改文件不动。
+    let (tmp, mut state) = state_with_files();
+    filter(&mut state, "*");
+    enter(&mut state, "replace /foo/bar/");
+    assert_eq!(
+        confirm_key(&mut state, char_key('a')),
+        ConfirmOutcome::PromptAll
+    );
+    assert_eq!(confirm_key(&mut state, char_key('y')), ConfirmOutcome::Exit);
+    finish(&mut state);
+    for name in ["a.txt", "b.txt", "c.log"] {
+        assert!(
+            fs::read_to_string(tmp.path().join(name))
+                .unwrap()
+                .starts_with("bar")
+        );
+    }
+    assert_eq!(state.undo_stack.len(), 1, "整个会话是一个撤销单元");
+    let op = &state.undo_stack.list()[0];
+    assert_eq!(op.describe(), "替换 3 处（3 个文件）");
+    // :undolist 用的 Debug 输出不倾倒文件内容。
+    let debug = format!("{op:?}");
+    assert!(debug.contains("a.txt") && !debug.contains("bar"), "{debug}");
+
+    let mut msg = None;
+    undo_last(&mut state, &mut msg);
+    assert_eq!(msg.as_deref(), Some("已撤销: 替换 3 处（3 个文件）"));
+    for name in ["a.txt", "b.txt", "c.log"] {
+        assert!(
+            fs::read_to_string(tmp.path().join(name))
+                .unwrap()
+                .starts_with("foo")
+        );
+    }
+    assert!(state.undo_stack.is_empty());
+    undo_last(&mut state, &mut msg);
+    assert_eq!(msg.as_deref(), Some("无可撤销操作"));
+
+    // 中途退出：已完成部分作为一个会话入栈。
+    enter(&mut state, "replace /foo/bar/");
+    assert_eq!(confirm_key(&mut state, char_key('y')), ConfirmOutcome::Stay);
+    assert_eq!(confirm_key(&mut state, char_key('q')), ConfirmOutcome::Exit);
+    assert_eq!(
+        finish(&mut state).as_deref(),
+        Some("已替换 1 处（1 个文件）；跳过条目 1（目录 1）")
+    );
+    assert_eq!(state.undo_stack.len(), 1);
+    assert_eq!(
+        state.undo_stack.list()[0].describe(),
+        "替换 1 处（1 个文件）"
+    );
+    undo_last(&mut state, &mut msg);
+    assert_eq!(
+        fs::read_to_string(tmp.path().join("a.txt")).unwrap(),
+        "foo one\n"
+    );
+    assert_eq!(
+        fs::read_to_string(tmp.path().join("sub").join("inner.txt")).unwrap(),
+        "foo inner\n",
+        "目录内文件不动"
+    );
+
+    // 没有任何替换发生的会话不入栈。
+    enter(&mut state, "replace /foo/bar/");
+    assert_eq!(confirm_key(&mut state, char_key('n')), ConfirmOutcome::Stay);
+    assert_eq!(confirm_key(&mut state, char_key('q')), ConfirmOutcome::Exit);
+    finish(&mut state);
+    assert!(state.undo_stack.is_empty());
+}
+
+#[test]
+fn replace4_replace_refreshes_dir_listing() {
+    // 目录列表：替换后重读条目（大小 / 修改时间列反映新内容）；撤销后同样重读。
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("a.txt"), "foo\n").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    select_range(&mut state, "a.txt", "a.txt");
+    enter(&mut state, "replace /foo/longer/");
+    assert_eq!(confirm_key(&mut state, char_key('y')), ConfirmOutcome::Exit);
+    finish(&mut state);
+    assert_eq!(state.undo_stack.len(), 1);
+    assert_eq!(state.active_tab().entries[0].size, 7, "longer\n");
+    let mut msg = None;
+    undo_last(&mut state, &mut msg);
+    assert!(msg.unwrap().starts_with("已撤销"));
+    assert_eq!(state.active_tab().entries[0].size, 4, "foo\n");
+    assert_eq!(
+        fs::read_to_string(tmp.path().join("a.txt")).unwrap(),
+        "foo\n"
+    );
+}
+
+#[test]
+fn replace4_grep_list_refresh() {
+    // grep 结果列表替换后刷新：仍匹配 grep 模式的条目更新行内容，不再匹配的移除；
+    // 判定口径是 grep 模式（不是替换 pattern）。
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("a.txt"), "foo a\nfoo b\nfoo c\n").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    exec_command_impl(&mut state, "grep foo").unwrap();
+    assert_eq!(grep_list(&state).0, vec![0, 1, 2]);
+
+    // 第 1 行换成 xxx（不再匹配 grep "foo"）→ 条目移除；流程结束前（已写盘、
+    // 尚未 finish）列表不动。
+    enter(&mut state, "replace /foo a/xxx/");
+    assert_eq!(confirm_key(&mut state, char_key('y')), ConfirmOutcome::Exit);
+    assert_eq!(grep_list(&state).0, vec![0, 1, 2], "流程结束前不刷新列表");
+    finish(&mut state);
+    assert_eq!(grep_list(&state).0, vec![1, 2], "不再匹配的条目移除");
+    assert_eq!(grep_list(&state).1, vec!["foo b", "foo c"]);
+    assert_eq!(
+        fs::read_to_string(tmp.path().join("a.txt")).unwrap(),
+        "xxx\nfoo b\nfoo c\n"
+    );
+
+    // 第 2 行换成 fooB b（仍匹配 grep "foo"）→ 条目保留、行内容更新。
+    enter(&mut state, "replace /foo b/fooB b/");
+    assert_eq!(confirm_key(&mut state, char_key('y')), ConfirmOutcome::Exit);
+    finish(&mut state);
+    assert_eq!(grep_list(&state).0, vec![1, 2]);
+    assert_eq!(grep_list(&state).1, vec!["fooB b", "foo c"]);
+    // 查看区缓存随刷新重读。
+    let lf = state.live_find.as_ref().unwrap();
+    assert_eq!(lf.preview_lines, vec!["xxx", "fooB b", "foo c"]);
+}
+
+#[test]
+fn replace4_undo_restores_removed_entries() {
+    // 撤销时 grep 结果列表仍开着：被移除的条目一并恢复、行内容还原；u 在结果列表内可用。
+    let tmp = TempDir::new().unwrap();
+    let original = "foo a\nfoo b\nfoo c\n";
+    fs::write(tmp.path().join("a.txt"), original).unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    exec_command_impl(&mut state, "grep foo").unwrap();
+    enter(&mut state, "replace /foo a/xxx/");
+    assert_eq!(confirm_key(&mut state, char_key('y')), ConfirmOutcome::Exit);
+    finish(&mut state);
+    assert_eq!(grep_list(&state).0, vec![1, 2]);
+
+    // S2 Normal 下按 u：文件与列表一起还原。
+    let mut msg = None;
+    let outcome = live_find_key(&mut state, &mut msg, char_key('u'), true, false, 12);
+    assert_eq!(outcome, LiveFindOutcome::Stay((None, None)));
+    assert!(
+        msg.as_deref().unwrap().starts_with("已撤销: 替换 1 处"),
+        "{msg:?}"
+    );
+    assert_eq!(
+        grep_list(&state),
+        (
+            vec![0, 1, 2],
+            vec!["foo a".to_owned(), "foo b".to_owned(), "foo c".to_owned()],
+        )
+    );
+    assert_eq!(
+        fs::read_to_string(tmp.path().join("a.txt")).unwrap(),
+        original
+    );
+    assert!(state.live_find.is_some(), "仍停在结果列表");
+    assert!(state.undo_stack.is_empty());
+
+    // S3 Visual 下同样可撤销（选区被清空）。
+    enter(&mut state, "replace /foo c/zzz/");
+    assert_eq!(confirm_key(&mut state, char_key('y')), ConfirmOutcome::Exit);
+    finish(&mut state);
+    assert_eq!(grep_list(&state).0, vec![0, 1]);
+    state.live_find.as_mut().unwrap().visual = Some(0);
+    let outcome = live_find_key(&mut state, &mut msg, char_key('u'), true, false, 12);
+    assert_eq!(outcome, LiveFindOutcome::Stay((None, None)));
+    assert_eq!(grep_list(&state).0, vec![0, 1, 2]);
+    assert_eq!(state.live_find.as_ref().unwrap().visual, None);
+
+    // 列表已关闭：只还原文件。
+    enter(&mut state, "replace /foo a/yyy/");
+    assert_eq!(confirm_key(&mut state, char_key('y')), ConfirmOutcome::Exit);
+    finish(&mut state);
+    assert_eq!(grep_list(&state).0, vec![1, 2]);
+    state.live_find = None;
+    let mut msg = None;
+    undo_last(&mut state, &mut msg);
+    assert!(msg.as_deref().unwrap().starts_with("已撤销"));
+    assert_eq!(
+        fs::read_to_string(tmp.path().join("a.txt")).unwrap(),
+        original
+    );
+    assert!(state.live_find.is_none());
+
+    // 列表关闭后重新 grep 过：下标不再对应，只还原文件，不动新列表。
+    exec_command_impl(&mut state, "grep foo").unwrap();
+    enter(&mut state, "replace /foo b/qqq/");
+    assert_eq!(confirm_key(&mut state, char_key('y')), ConfirmOutcome::Exit);
+    finish(&mut state);
+    assert_eq!(grep_list(&state).0, vec![0, 2]);
+    let fresh =
+        crate::state::LiveFindState::new_grep(tmp.path().to_path_buf(), "foo".to_owned(), false)
+            .unwrap();
+    let fresh_id = fresh.id;
+    let fresh_list = fresh.filtered.clone();
+    state.live_find = Some(fresh);
+    let mut msg = None;
+    undo_last(&mut state, &mut msg);
+    assert!(msg.as_deref().unwrap().starts_with("已撤销"));
+    assert_eq!(
+        fs::read_to_string(tmp.path().join("a.txt")).unwrap(),
+        original
+    );
+    let lf = state.live_find.as_ref().unwrap();
+    assert_eq!(lf.id, fresh_id);
+    assert_eq!(lf.filtered, fresh_list, "新列表不被改动");
+}
+
+#[test]
+fn replace4_grep_refresh_remaps_selection() {
+    // 条目移除后，按位置记录的 t 标记 / v 选区随之平移，不指到别的条目。
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("a.txt"), "aa\nbb\ncc\ndd\n").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    exec_command_impl(&mut state, "grep [a-d]").unwrap();
+    state.live_find.as_mut().unwrap().tags.insert(0);
+    state.live_find.as_mut().unwrap().tags.insert(2);
+    enter(&mut state, "replace /aa/X/");
+    assert_eq!(
+        flow(&state).session.as_ref().unwrap().total(),
+        1,
+        "只有第 1 行匹配 aa"
+    );
+    assert_eq!(confirm_key(&mut state, char_key('y')), ConfirmOutcome::Exit);
+    finish(&mut state);
+    let lf = state.live_find.as_ref().unwrap();
+    assert_eq!(lf.filtered, vec![1, 2, 3]);
+    assert_eq!(
+        lf.tags.iter().copied().collect::<Vec<_>>(),
+        vec![1],
+        "被移除条目的标记丢弃，其余平移"
+    );
+}

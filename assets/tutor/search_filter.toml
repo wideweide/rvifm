@@ -53,6 +53,11 @@ prompt = "输入 `:grep 关键字` 回车（在样例目录）。"
 expected = "递归内容检索并生成结果虚拟目录；命中行带行号，`l` 定位后可用查看器与 `n/N` 在命中间跳转。"
 
 [[items]]
+id = "cmd_replace"
+prompt = "按 `=` 输入 `*.txt` 过滤，再输入 `:replace /sandbox/playground/`。"
+expected = "进入逐一确认：状态栏显示 `替换 N/M · file:line · y/n/a/q`，对侧查看区定位到匹配行并高亮；`y` 替换并前进、`n` 跳过、`a` 二次确认后全部替换、`q` 退出；`u` 一次撤销整个会话。"
+
+[[items]]
 id = "cmd_goto"
 prompt = "对二进制样例按 `w` 进入 hex 查看器，再输入 `:goto 0x10`."
 expected = "hex 查看器按字节偏移跳转（如 `0x10`），行号为 offset/16；非 hex 查看器会给出可读提示。"

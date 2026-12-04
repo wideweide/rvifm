@@ -6949,6 +6949,10 @@ pub(crate) fn undo_last(state: &mut AppState, msg: &mut Option<String>) {
         }
         return;
     }
+    // REPLACE-4：Windows 不允许写被 mmap 映射的文件——撤销替换会话前释放视口。
+    if matches!(op, crate::state::UndoableOp::ReplaceSession { .. }) {
+        state.viewport_text = None;
+    }
     match ops::undo_op(&op) {
         Ok(()) => {
             // 撤销成功给出反馈（M2-6）。
@@ -6960,6 +6964,11 @@ pub(crate) fn undo_last(state: &mut AppState, msg: &mut Option<String>) {
                 && let Err(e) = tab.refresh(cfg)
             {
                 *msg = Some(format!("刷新失败: {e}"));
+            }
+            // REPLACE-4：替换会话——文本预览缓存失效；`:grep` 结果列表仍开着
+            // 时恢复被移除的条目与原行内容（COMMAND-CONTRACT §10.6）。
+            if let crate::state::UndoableOp::ReplaceSession { tab_id, grep, .. } = &op {
+                crate::app::replace::after_undo(state, *tab_id, grep.as_ref());
             }
         }
         Err(e) => {

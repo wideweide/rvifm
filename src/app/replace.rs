@@ -6,9 +6,11 @@ use std::collections::HashSet;
 
 use super::*;
 use crate::replace::{
-    ReplaceContext, ReplaceSession, ReplaceTarget, SkipCounts, SkipReason, parse_replace_args,
+    ItemState, ReplaceContext, ReplaceSession, ReplaceTarget, SkipCounts, SkipReason,
+    parse_replace_args,
 };
 use crate::search::SearchKind;
+use crate::state::{LiveFindState, ReplaceFiles, ReplaceGrepUndo, UndoableOp};
 use crate::tab::FileItem;
 
 /// 普通目录列表（未过滤、未多选、未标记）上的提示文案。
@@ -654,7 +656,8 @@ fn unmap_current(state: &mut AppState) {
 }
 
 /// 流程结束（替换完成 / 中途退出 / 取消）：恢复进入前的列表与查看区状态，
-/// 返回状态栏汇总（输入阶段取消时为 None）。
+/// 刷新 `:grep` 结果列表，把有替换发生的会话作为一个单元入撤销栈；返回状态栏
+/// 汇总（输入阶段取消时为 None）。
 pub(crate) fn finish(state: &mut AppState) -> Option<String> {
     let flow = state.replace.take()?;
     match flow.context {
@@ -695,7 +698,163 @@ pub(crate) fn finish(state: &mut AppState) -> Option<String> {
             }
         }
     }
-    flow.session.map(|session| session.summary())
+    let session = flow.session?;
+    // REPLACE-4：grep 结果列表——被改行的条目更新行内容 / 不再匹配则移除。
+    let mut grep_undo = None;
+    if flow.context == ReplaceContext::LiveFind
+        && let Some(lf) = state.live_find.as_mut()
+    {
+        let changes = refresh_grep_entries(lf, &session);
+        lf.sync_preview_to_selection();
+        if !changes.updated.is_empty() || !changes.removed.is_empty() {
+            grep_undo = Some(changes);
+        }
+    }
+    let files = session.touched_files();
+    if files.is_empty() {
+        // 没有任何替换发生：不入撤销栈。
+        return Some(session.summary());
+    }
+    invalidate_previews(state);
+    if flow.context == ReplaceContext::Pane {
+        // 目录列表：被改文件的大小 / 修改时间列重读。
+        let cfg = state.config.clone();
+        let tab = state.active_tab_mut();
+        if tab.focus == crate::tab::Focus::Right {
+            let _ = tab.right.refresh(cfg);
+        } else {
+            let _ = tab.refresh(cfg);
+        }
+    }
+    let path = files[0].0.clone();
+    state.undo_stack.push(UndoableOp::ReplaceSession {
+        tab_id: state.active,
+        path,
+        files: ReplaceFiles(files),
+        count: session.replaced_count(),
+        context: flow.context,
+        grep: grep_undo,
+    });
+    Some(session.summary())
+}
+
+/// `:grep` 结果列表在替换后的刷新（COMMAND-CONTRACT §10.6）：被改行的条目仍
+/// 匹配 **grep 模式**（不是替换 pattern）→ 更新行内容；不再匹配 → 从列表移除。
+/// 返回可撤销的列表变化。
+fn refresh_grep_entries(lf: &mut LiveFindState, session: &ReplaceSession) -> ReplaceGrepUndo {
+    let mut changes = ReplaceGrepUndo {
+        session: lf.id,
+        updated: Vec::new(),
+        removed: Vec::new(),
+    };
+    let Ok(query) = regex::Regex::new(&lf.query) else {
+        return changes;
+    };
+    let mut seen = HashSet::new();
+    let mut removed_pos = Vec::new();
+    for (item, status) in session.items.iter().zip(&session.states) {
+        if *status != ItemState::Replaced {
+            continue;
+        }
+        let Some(entry) = item.entry else {
+            continue;
+        };
+        // 同一行的多处替换只处理一次条目。
+        if !seen.insert(entry) {
+            continue;
+        }
+        let Some(old_text) = lf.all.get(entry).map(|result| result.text.clone()) else {
+            continue;
+        };
+        let Some(line) = session.line_after(item) else {
+            continue;
+        };
+        let Some(pos) = lf.filtered.iter().position(|&idx| idx == entry) else {
+            continue;
+        };
+        if query.is_match(&line) {
+            if old_text != line {
+                lf.all[entry].text = line;
+                changes.updated.push((entry, old_text));
+            }
+        } else {
+            changes.removed.push((entry, old_text));
+            removed_pos.push(pos);
+        }
+    }
+    // 从后往前移除，位置互不影响；t 标记 / v 选区 / 光标随位置平移。
+    removed_pos.sort_unstable();
+    for pos in removed_pos.into_iter().rev() {
+        remove_filtered_pos(lf, pos);
+    }
+    changes
+}
+
+/// 从 `filtered` 下标 `pos` 处移除一个条目，并平移按位置记录的标记 / 选区 / 光标。
+fn remove_filtered_pos(lf: &mut LiveFindState, pos: usize) {
+    lf.filtered.remove(pos);
+    let tags = std::mem::take(&mut lf.tags);
+    lf.tags = tags
+        .into_iter()
+        .filter(|&tag| tag != pos)
+        .map(|tag| if tag > pos { tag - 1 } else { tag })
+        .collect();
+    lf.visual = lf
+        .visual
+        .map(|anchor| if anchor > pos { anchor - 1 } else { anchor });
+    if lf.cursor > pos {
+        lf.cursor -= 1;
+    }
+}
+
+/// 替换写盘后的预览失效：文本预览缓存整体清空 + 释放大文件 mmap 视口。
+/// WHY 清空而不是按 key 失效：同长替换在同一秒内完成时 (路径, mtime 秒, 大小)
+/// 缓存键不变。
+fn invalidate_previews(state: &mut AppState) {
+    state.viewport_text = None;
+    if let Ok(mut cache) = state.text_preview_cache.try_borrow_mut() {
+        cache.clear();
+    }
+}
+
+/// 撤销 `:replace` 会话后的收尾（COMMAND-CONTRACT §10.6）：文本预览缓存失效；
+/// `:grep` 结果列表仍开着（同一标签、同一会话）时恢复被移除的条目与原行内容。
+pub(crate) fn after_undo(state: &mut AppState, tab_id: usize, grep: Option<&ReplaceGrepUndo>) {
+    invalidate_previews(state);
+    let Some(changes) = grep else {
+        return;
+    };
+    if state.active != tab_id {
+        return;
+    }
+    let Some(lf) = state.live_find.as_mut() else {
+        return;
+    };
+    // 列表已关闭后重新 grep 过：下标不再对应，只还原文件（undo_op 已做）。
+    if lf.id != changes.session {
+        return;
+    }
+    for (entry, text) in changes.updated.iter().chain(&changes.removed) {
+        if let Some(item) = lf.all.get_mut(*entry) {
+            item.text = text.clone();
+        }
+    }
+    let mut restored: Vec<usize> = changes
+        .removed
+        .iter()
+        .map(|(entry, _)| *entry)
+        .filter(|entry| !lf.filtered.contains(entry))
+        .collect();
+    restored.sort_unstable();
+    for entry in restored {
+        let pos = lf.filtered.partition_point(|&idx| idx < entry);
+        lf.filtered.insert(pos, entry);
+    }
+    // 条目位置整体平移：按位置记录的 t 标记 / v 选区不再对应原条目，清空。
+    lf.tags.clear();
+    lf.visual = None;
+    lf.cursor = lf.cursor.min(lf.filtered.len().saturating_sub(1));
+    lf.sync_preview_to_selection();
 }
 
 /// 进入确认流程：保存并切换列表 / 查看区状态（对侧查看区显示当前文件），

@@ -777,6 +777,11 @@ pub(crate) fn live_find_key(
                     // REPLACE-2：S3 同样放行命令模式（选区保留）。
                     return LiveFindOutcome::EnterCommand;
                 }
+                KeyCode::Char('u') if !ctrl => {
+                    // REPLACE-4：u 撤销（与目录列表同键，选区保留）。
+                    undo_last(state, msg);
+                    return LiveFindOutcome::Stay((None, None));
+                }
                 KeyCode::Char('c') if ctrl => {
                     // Ctrl-C 退出整个视图回 S0。
                     *msg = None;
@@ -826,6 +831,12 @@ pub(crate) fn live_find_key(
                 // REPLACE-2：S2 放行进入命令模式（查看区焦点 S2'/S3' 不放行，
                 // 见本函数 focus_viewer 分支——`:` 落到默认的无操作）。
                 return LiveFindOutcome::EnterCommand;
+            }
+            KeyCode::Char('u') if !ctrl => {
+                // REPLACE-4：u 撤销（与目录列表同键）——`:replace` 的会话级撤销；
+                // grep 结果列表被移除的条目随之恢复（COMMAND-CONTRACT §10.6）。
+                undo_last(state, msg);
+                return LiveFindOutcome::Stay((None, None));
             }
             KeyCode::Tab => {
                 // FIX-19：浏览须先经 w 开启（与目录列表/frecency 同模型）——
