@@ -1017,6 +1017,222 @@ fn m862_frecency_d_batch_and_dd_current() {
     );
 }
 
+fn fix18_frecency_fixture(n: usize, cursor: usize, visual: Option<usize>) -> AppState {
+    let tmp = TempDir::new().unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let entries: Vec<_> = (0..n)
+        .map(|i| crate::frecency::ScoredEntry {
+            path: format!("/tmp/fix18_f{i}.txt"),
+            topic: "file".to_owned(),
+            keyword: String::new(),
+            score: 1.0,
+            grade: crate::frecency::Grade::None,
+            last_visit: 0,
+        })
+        .collect();
+    state.active_tab_mut().pane_frecency = Some(crate::tab::FrecencyPane {
+        entries,
+        query: String::new(),
+        cursor,
+        normal: true,
+        preview_focus: false,
+        preview_open: false,
+        preview_scroll: 0,
+        preview_query: None,
+        preview_match: 0,
+        d_pending: false,
+        y_pending: false,
+        last_deleted: None,
+        r_pending: false,
+        last_keyword: None,
+        visual,
+        last_deleted_many: Vec::new(),
+        pending_confirm: None,
+        z_pending: false,
+        preview_zoom: false,
+        preview_metadata_only: false,
+        g_pending: false,
+        preview_visual: None,
+        preview_y_pending: false,
+        preview_last_path: None,
+        preview_debounce_since: None,
+    });
+    state
+}
+
+#[test]
+fn fix18_v_message_says_single_d() {
+    // FIX-18：多选后提示不得再写「dd 批量删除」——实际是单键 d（M86-2）。
+    let mut state = fix18_frecency_fixture(2, 0, None);
+    let mut input = crate::app::InputState::default();
+    let mut msg = None;
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('v'),
+        KeyModifiers::NONE,
+    );
+    assert!(
+        msg.as_deref()
+            .is_some_and(|m| m.contains("d 批量删除") && !m.contains("dd")),
+        "v 提示应写单键 d: {msg:?}"
+    );
+}
+
+#[test]
+fn fix18_g_pending_cleared_by_unrelated_key() {
+    // FIX-18：g 后按不动光标的无关键（v/w/d/y 这类）必须清 pending——
+    // 否则下次单 g 直接跳首条（preview_last_path 只在条目变化时才清，
+    // 不动光标的键不触发）。用 v 复现：g→v→g 不得跳首条。
+    let mut state = fix18_frecency_fixture(5, 2, None);
+    let mut input = crate::app::InputState::default();
+    let mut msg = None;
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('g'),
+        KeyModifiers::NONE,
+    );
+    assert!(
+        state.active_tab().pane_frecency.as_ref().unwrap().g_pending,
+        "单 g 应置 pending"
+    );
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('v'),
+        KeyModifiers::NONE,
+    );
+    assert!(
+        state
+            .active_tab()
+            .pane_frecency
+            .as_ref()
+            .unwrap()
+            .visual
+            .is_some(),
+        "v 应开启可视选择"
+    );
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('g'),
+        KeyModifiers::NONE,
+    );
+    assert!(
+        state.active_tab().pane_frecency.as_ref().unwrap().g_pending,
+        "第三次 g 应重新置 pending（而非残留旧 pending 直接跳首）"
+    );
+    assert_eq!(
+        state.active_tab().pane_frecency.as_ref().unwrap().cursor,
+        2,
+        "g→v→g 不得跳首条（泄漏修复）"
+    );
+}
+
+#[test]
+fn fix18_gg_still_jumps_to_first() {
+    // FIX-18 负向：gg 仍跳首条、G 仍跳末条（语义不回归）。
+    let mut state = fix18_frecency_fixture(5, 3, None);
+    let mut input = crate::app::InputState::default();
+    let mut msg = None;
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('g'),
+        KeyModifiers::NONE,
+    );
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('g'),
+        KeyModifiers::NONE,
+    );
+    assert_eq!(
+        state.active_tab().pane_frecency.as_ref().unwrap().cursor,
+        0,
+        "gg 应跳首条"
+    );
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('G'),
+        KeyModifiers::NONE,
+    );
+    assert_eq!(
+        state.active_tab().pane_frecency.as_ref().unwrap().cursor,
+        4,
+        "G 应跳末条"
+    );
+}
+
+#[test]
+fn fix18_u_restores_many_entries() {
+    // FIX-18：u 批量恢复走 restore_entries（单次事务），12 条全部回列表。
+    let mut state = fix18_frecency_fixture(12, 11, Some(0));
+    let mut input = crate::app::InputState::default();
+    let mut msg = None;
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('d'),
+        KeyModifiers::NONE,
+    );
+    assert!(
+        state
+            .active_tab()
+            .pane_frecency
+            .as_ref()
+            .unwrap()
+            .pending_confirm
+            .is_some(),
+        "多选后 d 应弹确认: {msg:?}"
+    );
+    press(
+        &mut state,
+        &mut input,
+        KeyCode::Char('y'),
+        KeyModifiers::NONE,
+    );
+    assert_eq!(
+        state
+            .active_tab()
+            .pane_frecency
+            .as_ref()
+            .unwrap()
+            .entries
+            .len(),
+        0,
+        "确认后批量删除: {msg:?}"
+    );
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('u'),
+        KeyModifiers::NONE,
+    );
+    assert_eq!(
+        state
+            .active_tab()
+            .pane_frecency
+            .as_ref()
+            .unwrap()
+            .entries
+            .len(),
+        12,
+        "u 应整批恢复: {msg:?}"
+    );
+}
+
 #[test]
 fn m1053_first_row_score_is_visible() {
     use crate::frecency::{Grade, ScoredEntry};

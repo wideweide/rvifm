@@ -1958,3 +1958,9 @@
 ## 154. FIX-16 — 残余预览闪烁修复（见 SPEC FIX-16 节）
 
 - [x] RC-4 过期 md 结果不改 `viewer.path`、滚动只钳制不归零；已就绪目标不再投递 Viewer 载荷（防抖门禁恢复）；PDF 视觉页缓存命中不闪加载；`fix16_*` 两项负向测试撤掉修复即失败；848 单测 + 14 集成与 harness 十六条全绿
+
+## 155. FIX-18 — frecency 实测三修（见 SPEC FIX-18 节）
+
+- [x] F18-1 `v` 多选后状态栏消息为「d 批量删除」（不再写 dd）；`fix18_v_message_says_single_d` 通过（撤掉文案修复即失败，已验证）
+- [x] F18-2 `g`→`v`→`g` 不跳首条（pending 已清；不动光标的键是真实泄漏场景）；`gg` 仍跳首条、`G` 仍跳末条；`fix18_g_pending_cleared_by_unrelated_key` + `fix18_gg_still_jumps_to_first` 通过（撤掉守卫即失败，已验证）
+- [x] F18-3 `u` 批量恢复走 `restore_entries`（单次 store 打开 + 单次事务）；debug 实测：逐条对照 50 条 3.66s（≈73ms/条，外推 300 条约 22s）→ 批量 300 条 209ms（约 100 倍）；`fix18_restore_entries_batch_roundtrip` + `fix18_u_restores_many_entries` 通过

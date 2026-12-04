@@ -1165,15 +1165,19 @@ pub fn remove_entry(topic: &str, path: &str) -> std::io::Result<()> {
 /// 批量删除 frecency 条目（单次打开 store、一次事务追加全部墓碑；避免
 /// 逐条 remove_entry 的 300+ 次 store 打开/写/退避）。任一条失败降级 pending。
 pub fn remove_entries(entries: &[(String, String)]) -> std::io::Result<()> {
+    remove_entries_at(&crate::config::frecency_db_path(), entries)
+}
+
+/// 批量删除本体（路径注入，测试用）。
+fn remove_entries_at(db_path: &Path, entries: &[(String, String)]) -> std::io::Result<()> {
     if entries.is_empty() {
         return Ok(());
     }
-    let db_path = crate::config::frecency_db_path();
     let pending = db_path
         .parent()
         .unwrap_or(Path::new("."))
         .join("events.pending");
-    let store = match Store::open(&db_path) {
+    let store = match Store::open(db_path) {
         Ok(s) => s,
         Err(e) => {
             for (topic, path) in entries {
@@ -1214,7 +1218,58 @@ fn tombstone_record(topic: &str, path: &str) -> EntryRecord {
 /// M49-15：恢复被 `dd` 删除的 frecency 记录——追加一条 Navigate 事件，
 /// 重放时重建该条目（与 M23-8 原承诺的 `u` 恢复对齐；不写归档内容）。
 pub fn restore_entry(topic: &str, path: &str) -> std::io::Result<()> {
-    let record = EntryRecord {
+    let record = restore_record(topic, path);
+    // M76-2：立即写 redb（失败再降级 pending），否则 o/:j 的只读 handle
+    // 看不到恢复结果，用户会误以为 u 无效。
+    let db_path = crate::config::frecency_db_path();
+    let pending = pending_path();
+    record_impl(&db_path, &pending, &record)
+}
+
+/// FIX-18：批量恢复被批量删除的 frecency 记录——单次打开 store、一次事务
+/// 追加全部 Navigate 事件（与 remove_entries 对称；避免逐条 restore_entry
+/// 的 300+ 次 store 打开/写/退避）。任一批量失败降级 pending。
+pub fn restore_entries(entries: &[(String, String)]) -> std::io::Result<()> {
+    restore_entries_at(&crate::config::frecency_db_path(), entries)
+}
+
+/// 批量恢复本体（路径注入，测试用）。
+fn restore_entries_at(db_path: &Path, entries: &[(String, String)]) -> std::io::Result<()> {
+    if entries.is_empty() {
+        return Ok(());
+    }
+    let pending = db_path
+        .parent()
+        .unwrap_or(Path::new("."))
+        .join("events.pending");
+    let store = match Store::open(db_path) {
+        Ok(s) => s,
+        Err(e) => {
+            for (topic, path) in entries {
+                let _ = degraded_write_at(&pending, &restore_record(topic, path), &e);
+            }
+            return Ok(());
+        }
+    };
+    merge_pending(&store, &pending)?;
+    let records: Vec<EntryRecord> = entries
+        .iter()
+        .map(|(topic, path)| restore_record(topic, path))
+        .collect();
+    match store.append_events_batch(&records) {
+        Ok(_) => Ok(()),
+        Err(e) => {
+            for rec in &records {
+                let _ = degraded_write_at(&pending, rec, &e);
+            }
+            Ok(())
+        }
+    }
+}
+
+/// 恢复记录的构造（Navigate 事件，clock 由 append 时分配）。
+fn restore_record(topic: &str, path: &str) -> EntryRecord {
+    EntryRecord {
         path: path.replace('\\', "/").to_string(),
         topic: topic.to_owned(),
         kind: EntryKind::Navigate,
@@ -1224,12 +1279,7 @@ pub fn restore_entry(topic: &str, path: &str) -> std::io::Result<()> {
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default()
             .as_secs(),
-    };
-    // M76-2：立即写 redb（失败再降级 pending），否则 o/:j 的只读 handle
-    // 看不到恢复结果，用户会误以为 u 无效。
-    let db_path = crate::config::frecency_db_path();
-    let pending = pending_path();
-    record_impl(&db_path, &pending, &record)
+    }
 }
 
 /// M23-4：IGNORE_PATTERNS——路径命中任一 glob 模式则不记录（静默跳过）。
@@ -2988,5 +3038,69 @@ mod tests {
         let parsed: FrecencyExport =
             serde_json::from_str(&std::fs::read_to_string(out2).unwrap()).unwrap();
         assert!(parsed.events.is_empty() && parsed.snapshot.is_empty());
+    }
+
+    #[test]
+    fn fix18_restore_entries_batch_roundtrip() {
+        // FIX-18：批量删除 → 批量恢复走单次事务；重放后 300 条全部可见，
+        // 且批量路径耗时必须低于「逐条打开 store」的对照路径（同机比较）。
+        let tmp = TempDir::new().unwrap();
+        let db = tmp.path().join("frecency.redb");
+        let pending = tmp.path().join("events.pending");
+        let entries: Vec<(String, String)> = (0..300)
+            .map(|i| ("file".to_owned(), format!("/tmp/fix18_f{i}.txt")))
+            .collect();
+
+        // 对照路径：逐条「打开 store + merge_pending + 追加事件」——
+        // 与修复前 u 批量恢复逐条 restore_entry 的结构一致（取 50 条采样，
+        // 300 条全量由批量路径承担）。
+        let sample = &entries[..50];
+        let per_entry = {
+            let start = std::time::Instant::now();
+            for (topic, path) in sample {
+                let store = Store::open(&db).unwrap();
+                merge_pending(&store, &pending).unwrap();
+                store.append_event(&restore_record(topic, path)).unwrap();
+            }
+            start.elapsed()
+        };
+
+        // 批量删除 + 批量恢复：各一次 store 打开、一次事务追加。
+        remove_entries_at(&db, &entries).unwrap();
+        let batch = {
+            let start = std::time::Instant::now();
+            restore_entries_at(&db, &entries).unwrap();
+            start.elapsed()
+        };
+
+        // 重放可见性：批量恢复的 300 条 Navigate 事件全部重建为条目。
+        let store = Store::open(&db).unwrap();
+        let snapshot = store.snapshot_all().unwrap();
+        let events = store
+            .last_compaction()
+            .and_then(|s| store.events_since(s))
+            .unwrap_or_default();
+        let replayed = replay(
+            &snapshot,
+            &events,
+            store.type_tick("dir").unwrap(),
+            store.type_tick("file").unwrap(),
+            store.type_tick("cmd").unwrap(),
+        );
+        for (_, path) in &entries {
+            assert!(
+                replayed.iter().any(|e| e.path == *path),
+                "批量恢复的记录应重放可见: {path}"
+            );
+        }
+        // 性能门禁：批量路径（300 条单次事务）必须快于逐条对照（50 条采样，
+        // 同机比较消除环境差异；若回退逐条实现，300 条将远超此阈值）。
+        eprintln!(
+            "fix18 timing: per_entry(50 次打开 store)={per_entry:?}, batch(300 条单次事务)={batch:?}"
+        );
+        assert!(
+            batch < per_entry,
+            "批量恢复应快于逐条打开 store：batch={batch:?} per_entry={per_entry:?}"
+        );
     }
 }

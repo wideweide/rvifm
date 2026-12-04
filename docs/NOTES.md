@@ -2474,3 +2474,12 @@ rvifm record  → 静默记录访问
   | 结果到达 | 更新 viewer.path → path 检查失败 → 渲染新内容 | 同旧行为 |
 - **取舍**：不引入额外标志位或 generation——pending 字段已同时承载"防抖锁定"和"加载未完成"两种语义，通过时间戳值区分（`now` = 防抖中，`now - debounce - 1` = 加载中）；follow 的 stable 分支只负责"是否发起异步加载"，不区分"加载中"的反馈语义，故需要 state.rs 在发起前重新置回 pending。
 - **验证**：`m961_preview_shows_optimistic_placeholder` 适配新语义——pending 时间戳从 `Instant::now()` 改为 `debounce_ms + 1ms` 前；FIX-15/16/17 全部同一条 pending 状态机链上的守卫逻辑，后续回归测试继续沿用"撤掉修复即失败"模式。
+
+### 2026-12-04 — FIX-18：frecency 三条复测问题与真根因
+
+- **来源**：用户复测 2026-12-03 修复批次（NOTES 同日「一批实测 bug 修复」）——删除性能与底部提示已生效，但「多选后提示仍写 dd 批量删除」「normal 无 gg 返首」「u 恢复 300+ 仍慢」仍在。
+- **① 提示文案**：`v` 开启可视选择的状态栏消息写「dd 批量删除」，与 M86-2 后的实际语义（多选后单键 `d` 批量删、`dd` 仅删当前）不符；底部提示行 2026-12-03 已改正但这条消息漏改。功能无异常，纯文案。
+- **② 无 gg 返首（2026-12-03 误判为「逻辑正确」的项）**：`preview_last_path` 变化守卫只在**光标条目变化**时清 `g_pending`——`j`/`k` 移动光标被顺带清掉，掩盖了泄漏；`v`/`w`/`d`/`y`/`Tab` 等不动光标的键不清 pending，`g` 后按它们再按 `g` 即误跳首条（用户感知「无 gg 返回第一条」）。修复：frec_pane_key Normal 段加守卫，非 `g`/`G`/`gi` 延续键一律清 pending。教训：pending 状态机必须枚举全部消费键，靠「顺带清除」的间接机制迟早漏键。
+- **③ u 批量恢复性能**：删除侧 2026-12-03 已批量化（`remove_entries`），恢复侧仍是逐条 `restore_entry`——每条一次 Store::open + merge_pending + 写事务。新增 `restore_entries`（单次打开 + `append_events_batch` 一次事务，与删除侧对称）；`remove_entries` 顺带抽出 `remove_entries_at` 路径注入体（测试不触真实库）。
+- **实测数据（debug 本机）**：批量恢复 300 条 209ms；逐条对照 50 条 3.66s（≈73ms/条，外推 300 条约 22s）——约两个数量级差距。release 下差距收窄但仍是单次事务 vs 300 次打开+提交的量级差。
+- **验证**：`fix18_g_pending_cleared_by_unrelated_key` 用 `g→v→g` 复现真实泄漏（初版用 `g→j→g` 因 j 顺带清 pending 而误判为通过，负向自检才发现测试场景选错）；文案与守卫两项均验证「撤掉修复即失败」。853 单测 + 14 集成全绿。

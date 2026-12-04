@@ -3197,3 +3197,19 @@ append_rules = [
 - 不改版本号、不触发发布。
 
 **门禁**：`cargo fmt --check` / `cargo clippy --all-targets -- -D warnings` / `cargo build` / `cargo test`（848 单测 + 14 集成）/ `harness_check` 十六条；两项负向自检通过。
+
+## FIX-18 — frecency 实测三修：提示文案 / 无 gg 返首 / 批量删除与恢复性能（2026-12-04 用户复测蒸馏）
+
+**来源**：用户对 2026-12-03 修复批次（NOTES 同日条目）复测——批量删除性能与底部提示已生效，三条仍在：`v` 多选后提示仍写「dd 批量删除」（实际单键 `d`）、Normal 模式「无 gg 返首」、`u` 恢复 300+ 条仍慢。
+
+**MUST**
+
+1. **FIX-18-1** `v` 开启可视选择的状态栏消息改为「d 批量删除」，与 M86-2 语义一致（多选后单键 `d` 即批量删除，`dd` 仅删当前条目）；底部提示行已正确，不动。
+2. **FIX-18-2** frecency Normal 模式 `g_pending` 泄漏修复：`g` 后按任何无关键（`j`/`k`/`v`/`w`/`d` 等）必须清 pending，消除「下一次单 `g` 直接跳首条」；`g`/`G`/`gi` 延续键语义不变（`gg` 仍跳首条、`G` 跳末条、`gi` 仍查 git 仓库）。
+3. **FIX-18-3** `u` 批量恢复性能：frecency 新增 `restore_entries`（单次打开 store、一次事务追加全部 Navigate 事件，与 `remove_entries` 对称），`u` 的 `last_deleted_many` 路径改用它；单条 `last_deleted` 路径保持 `restore_entry`。
+
+**OUT_OF_SCOPE**
+
+- 不改 M86-2 的键位语义（多选后单键 `d` 批量删除、无多选 `dd` 删当前）。
+- 不引入 g 前缀超时（清除无关键 pending 已消除误跳首条；超时属增强另议）。
+- 不改版本号、不触发发布。

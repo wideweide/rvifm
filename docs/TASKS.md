@@ -1543,3 +1543,11 @@
 > 来源：FIX-15/16 后用户实测——不再反复加载不停，但快速 j/k/↑/↓ 或鼠标多点击不同条目时，「加载中…」文字仍有残留闪烁（盲文 spinner 动态正常）。根因与防抖渲染条件有关。
 
 - [x] FIX-17-1 渲染层（`preview.rs` M96-1）加 `preview_debounce_due` 检查——防抖未到期 pending 虽在但不渲染 loading 占位；发起 Viewer 载荷前（`state.rs`）重新置回 pending，时间戳故意设为「已过防抖期」以让渲染 due 检查立即通过，保证真正加载期间有乐观反馈；回归 `m961_preview_shows_optimistic_placeholder` 适配新语义（pending 时间戳设为已过 `debounce_ms + 1ms`）；848 单测 + 14 集成、harness 十六条全绿
+
+## FIX-18 — frecency 实测三修：提示文案 / 无 gg 返首 / 批量删除与恢复性能（2026-12-04 用户复测；见 SPEC FIX-18 节）
+
+> 来源：用户对 2026-12-03 修复批次复测——批量删除性能与底部提示已生效，但「多选后提示仍写 dd 批量删除」「normal 模式无 gg 返首」「u 恢复 300+ 条仍慢」三条仍在。逐项定位：① `v` 开启可视选择的状态栏消息仍写「dd 批量删除」（M86-2 后实际是单键 `d`）；② `g_pending` 泄漏——`g` 后按无关键（j/k/v/w 等）不清 pending，下次单 `g` 直接跳首条；③ `u` 批量恢复逐条 `restore_entry`（300+ 次 store 打开/写），删除侧 `remove_entries` 已批量化但恢复侧未批量化。
+
+- [x] FIX-18-1 `v` 可视选择提示文案改为「d 批量删除」（与 M86-2 语义一致；底部提示 `dd=删当前(多选后d=批量删)` 已正确，不动）；回归 `fix18_v_message_says_single_d`（撤掉文案修复即失败，已验证）
+- [x] FIX-18-2 frecency Normal 模式 `g_pending` 泄漏修复——非 `g`/`G`/`gi` 延续键一律清 pending，消除「无 gg 返首」；回归 `fix18_g_pending_cleared_by_unrelated_key`（g→v→g 不跳首条，撤掉守卫即失败，已验证）与 `fix18_gg_still_jumps_to_first`
+- [x] FIX-18-3 `u` 批量恢复性能——frecency 新增 `restore_entries`（单次打开 store、一次事务追加全部 Navigate 事件，与 `remove_entries` 对称），`u` 的 `last_deleted_many` 路径改用它；回归 `fix18_restore_entries_batch_roundtrip`（临时库验证，debug 实测批量 300 条 209ms vs 逐条外推 300 条约 22s）+ `fix18_u_restores_many_entries`（UI 层）；删除侧 `remove_entries` 复核仍单次事务（2026-12-04：853 单测 + 14 集成、harness 十六条全绿，未发版）

@@ -1233,6 +1233,14 @@ pub(crate) fn frec_pane_key(
             *msg = Some("已取消移除书签".to_owned());
             return Outcome::Continue;
         }
+        // FIX-18：无 gg 返首修复——g_pending 泄漏：g 后按不动光标的无关键
+        // （v/w/d/y 等）不清 pending，下次单 g 直接跳首条（preview_last_path
+        // 只在条目变化时才清）。非 g/G/gi 延续键一律清。
+        if !matches!(key.code, KeyCode::Char('g') | KeyCode::Char('G'))
+            && !(key.code == KeyCode::Char('i') && pane.g_pending)
+        {
+            pane.g_pending = false;
+        }
         match key.code {
             KeyCode::Esc => {
                 // 退出 pane 模式回目录。
@@ -1412,21 +1420,20 @@ pub(crate) fn frec_pane_key(
                 // M75-3：批量 dd 删除的记录优先整批恢复。
                 if !pane.last_deleted_many.is_empty() {
                     let batch = std::mem::take(&mut pane.last_deleted_many);
-                    let mut restored = 0usize;
-                    for (topic, path) in batch {
-                        if crate::frecency::restore_entry(&topic, &path).is_ok() {
-                            pane.entries.push(crate::frecency::ScoredEntry {
-                                path: path.clone(),
-                                topic: topic.clone(),
-                                keyword: String::new(),
-                                score: 1.0,
-                                grade: crate::frecency::Grade::None,
-                                last_visit: 0,
-                            });
-                            restored += 1;
-                        }
+                    // FIX-18：整批恢复走 restore_entries（单次 store 打开 +
+                    // 单次事务），不再逐条 restore_entry 的 300+ 次打开/写。
+                    let _ = crate::frecency::restore_entries(&batch);
+                    for (topic, path) in &batch {
+                        pane.entries.push(crate::frecency::ScoredEntry {
+                            path: path.clone(),
+                            topic: topic.clone(),
+                            keyword: String::new(),
+                            score: 1.0,
+                            grade: crate::frecency::Grade::None,
+                            last_visit: 0,
+                        });
                     }
-                    *msg = Some(format!("已恢复 {restored} 条 frecency 记录"));
+                    *msg = Some(format!("已恢复 {} 条 frecency 记录", batch.len()));
                     return Outcome::Continue;
                 }
                 if let Some((topic, path)) = pane.last_deleted.take() {
@@ -1538,7 +1545,9 @@ pub(crate) fn frec_pane_key(
                     Some(pane.cursor)
                 };
                 *msg = Some(if pane.visual.is_some() {
-                    "frecency 可视选择已开启（j/k 选择，dd 批量删除）".to_owned()
+                    // FIX-18：多选后实际是单键 d 批量删除（M86-2），
+                    // 文案不得再写 dd（底部提示 dd=删当前(多选后d=批量删) 已同口径）。
+                    "frecency 可视选择已开启（j/k 选择，d 批量删除）".to_owned()
                 } else {
                     "frecency 可视选择已取消".to_owned()
                 });
