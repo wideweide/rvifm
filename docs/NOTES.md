@@ -2415,3 +2415,11 @@ rvifm record  → 静默记录访问
 - **修复**：`handle_mouse` 空白区与 `..` 行（`..` 行位置在覆盖 pane 同样不渲染）四分支加 `pane_covered_by_viewer` 守卫；覆盖 pane 点击保持列表焦点，仅作为拖选起点。守卫与渲染同源（`pane_covered_by_viewer` 既是命中守卫也是渲染分派依据），不引入新几何。
 - **取舍**：覆盖 pane 内点击完全不做焦点/光标语义——用户切焦点仍可点另一侧列表或用 `Tab`；`:view` 下覆盖 pane 无列表可聚焦，聚焦它本就无意义。
 - **验证**：双回归测试——查看器 pane 点击保焦点 + 拖选复制（去掉守卫即失败）、空白区点击仅聚焦（防护 0066ee8 不回归）；843 单测 + 14 集成全绿。
+
+### 2026-12-04 — REVIEW-TPL 蒸馏：审查模板与触发规则
+
+- **WHY**：review prompt 的骨架（只读 → 对照契约 → 分级 → 完成度存疑单列）与具体 commit / 功能无关；模板化后每次只替换 commit hash 与相关契约两处，避免重复写 prompt，也减少审查口径漂移。
+- **CUT**：模板放 `docs/templates/REVIEW-TASK.md`，不塞进 `AGENTS.md`——后者每轮必读，模板按需取用；AGENTS 只加一句触发规则。
+- **CUT**：暂不做 skill 封装。仓库内没有项目级 skill 目录，模板 + AGENTS 触发规则已足够；若后续支持，skill 只做「读模板 + 替换占位符」薄封装，模板本体不进 skill 实现（避免改模板要改 skill）。
+- **WHY**：报告「必修」项不自动修——由用户确认后蒸馏为 TASKS 条目走 harness 流程；review agent 只读、不提交、不评价功能该不该做。
+- **编号**：`REVIEW-TPL` 前缀在 docs/ 与 src/ 零命中；`docs/templates/` 为新目录，现有 `docs/CONTRACT-TEMPLATE.md` 保留原位、不重命名。

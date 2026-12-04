@@ -1492,3 +1492,11 @@
 > 来源：用户 2026-12-04 实测——空白区点击修复（0066ee8）回归：`:view` 对侧预览 pane 整栏被查看器覆盖，点击预览文本会改变焦点，M126 拖选选区随之失效、复制退化为路径。编号沿用 FIX 批次先例取 FIX-10；前缀零命中。
 
 - [x] FIX-10-1 `handle_mouse` 空白区/`..` 行四分支加 `pane_covered_by_viewer` 守卫：查看器覆盖 pane 点击不改焦点/不移光标/不导航；双回归测试（`mouse_blank_area_click_focuses_pane_without_opening` 防护空白区修复、`mouse_click_on_viewer_pane_keeps_focus_and_text_drag_works` 防护本回归）；VIEW-CONTRACT §3.6 补单击行；ACCEPTANCE §145（2026-12-04：843 单测 + 14 集成全绿；未发版）
+
+## REVIEW-TPL — 代码审查任务模板与触发规则（2026-12-04 蒸馏，见 SPEC REVIEW-TPL 节）
+
+> 来源：用户对 review prompt 结构的评估结论（骨架通用，替换两处占位符即可）。编号冲突检查：`REVIEW-TPL` 前缀在 docs/ 与 src/ 零命中。**已执行并关闭（2026-12-04）。**
+
+- [x] REVIEW-TPL-1 新建 `docs/templates/REVIEW-TASK.md`（用法 / 只读边界 / 上下文 / 审查范围 / A–F 维度 / 分级表 / 只能改三处 / 完成度存疑 / 两个变体；2026-12-04 完成；见 SPEC REVIEW-TPL 1）
+- [x] REVIEW-TPL-2 `AGENTS.md` 增 §11「代码审查」触发规则（读模板 + 替换两处占位符 + 只读出报告，必修项经用户确认后走 harness；2026-12-04 完成；见 SPEC REVIEW-TPL 2）
+- [x] REVIEW-TPL-3 模板不硬编码进 skill，本批次不做 skill 封装（AGENTS §11 已写明薄封装约束；2026-12-04 完成；见 SPEC REVIEW-TPL 3）

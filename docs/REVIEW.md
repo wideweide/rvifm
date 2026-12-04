@@ -210,3 +210,9 @@
 ### 2026-12-04 — FIX-CLIPPY 门禁阻断与闭环（已投递）
 
 - DOC-README 的 cargo 门禁被 HEAD 既有 clippy lint 阻断（rustc 1.100 新 lint），单独登记 FIX-CLIPPY 并修复 4 处；全部门禁复绿后与 DOC-README 一并提交。
+
+### 2026-12-04 — 代码审查模板化评估（已投递 REVIEW-TPL）
+
+- 结论：采纳——review prompt 骨架通用，模板化后只需替换 commit hash 与相关契约两处；不依赖具体功能。
+- 组织：模板放 `docs/templates/REVIEW-TASK.md`，`AGENTS.md` 只加触发规则；skill 薄封装暂不做（条件不具备且不必要）。
+- 投递：REQ 见 SPEC REVIEW-TPL；SEQ 见 TASKS / PLAN；HOW 见 ACCEPTANCE §146；WHY / CUT 见 NOTES 同日条目。

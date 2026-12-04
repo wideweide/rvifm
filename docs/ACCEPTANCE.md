@@ -1923,3 +1923,9 @@
 - [x] FM-2 空白区点击仍仅聚焦该 pane、不打开高亮条目、不移光标（`mouse_blank_area_click_focuses_pane_without_opening`，防护 0066ee8 空白区修复不回归）
 - [x] FM-3 预览 pane 内拖选恢复 M126 语义：选区高亮生效、释放复制所见文本（回归测试断言 `text_selection` 与复制消息）
 - [x] FM-4 VIEW-CONTRACT §3.6 补「单击预览 pane 不切焦点」行；`cargo fmt` / `clippy --all-targets -D warnings` / `build` / `test` / `--version` 全绿（843 单测 + 14 集成）；不触发版本 bump/tag/Release
+
+## 146. REVIEW-TPL — 代码审查模板与触发规则（见 SPEC REVIEW-TPL 节；待用户确认后执行）
+
+- [x] RT-1 `docs/templates/REVIEW-TASK.md` 存在且含全部骨架：占位符仅两处、只读边界、A–F 维度、分级表、完成度存疑独立节、只能改三处排序、两个变体（待确认后执行）
+- [x] RT-2 `AGENTS.md` 有「代码审查」触发规则，明确只读出报告、必修项由用户确认后蒸馏为 TASKS（待确认后执行）
+- [x] RT-3 未把模板硬编码进 skill，本批次未做 skill 封装（待确认后执行）

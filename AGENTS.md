@@ -305,3 +305,9 @@
 - 当前任务：`docs/TASKS.md` 第一个未勾任务为准；v1.6.0 已发布，无未勾任务（M85-1b 等 deferred）。
 - 当前基线：不固化 commit hash，以执行时的 `HEAD` 为准；v1.6.0 GitHub Release + crates.io 双渠道（用户 2026-11-28 授权）。
 - 预算优先保证核心闭环（M0–M2 的浏览、多标签、`u` 撤销）与 §5 硬约束（如 `pick` 只读、删除走可恢复路径保证 `u` 可逆）；增强批次可简化，但不得跳过 `docs/STATE.md` 更新。
+
+## 11. 代码审查
+
+- 当用户要求「review 某个 commit」时，读取 `docs/templates/REVIEW-TASK.md`，替换 `{{COMMIT_HASH}}` 和 `{{RELATED_CONTRACTS}}` 后执行。
+- review agent 只读、出报告；报告中的「必修」项由用户确认后蒸馏为 `docs/TASKS.md` 条目，走正常 harness 流程修复，不由 review agent 直接改代码。
+- 模板本体留在仓库，不硬编码进 skill 实现；若后续封装 skill，只做「读模板 + 替换占位符」的薄封装。

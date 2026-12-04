@@ -3112,3 +3112,21 @@ append_rules = [
 - 不改版本号、不触发发布。
 
 **门禁**：`cargo fmt --check` / `cargo clippy --all-targets -- -D warnings` / `cargo build` / `cargo test`（841 单测 + 14 集成）/ `--version` / `harness_check` 十六条。
+
+## REVIEW-TPL — 代码审查任务模板与触发规则（2026-12-04 蒸馏）
+
+**来源**：用户对 review prompt 结构的评估结论——「先只读、对照契约、分级、完成度存疑单独列」是通用骨架，不依赖具体 commit 或具体功能；模板化后每次只替换 `{{COMMIT_HASH}}` 与 `{{RELATED_CONTRACTS}}` 两处。
+
+**MUST**
+
+1. **REVIEW-TPL-1** 新建 `docs/templates/REVIEW-TASK.md`：模板含用法（仅替换两处占位符）、只读边界、上下文（AGENTS / SPEC / TASKS / STATE / NOTES + 相关契约）、审查范围（`git show --stat` → 完整 diff，>500 行按文件分组）、A–F 审查维度（契约对齐 / 正确性 / 现有抽象复用 / 测试 / 可维护性 / 性能）、分级输出表（必修 / 建议 / 可选）、「如果只能改三处」排序、「完成度存疑」独立章节、边界（不改代码 / 不提交 / 不评价该不该做 / 必修须有契约或正确性依据）。附两个变体：PR / 分支（`git diff main...{{BRANCH}}`）、文档变更（维度替换为 SPEC 一致性 / 术语统一 / 会过期的硬编码数字）。
+2. **REVIEW-TPL-2** `AGENTS.md` 增「代码审查」触发规则：用户要求 review 某 commit 时读取模板、替换两处占位符后执行；review agent 只读出报告；报告「必修」项由用户确认后蒸馏为 TASKS 条目，走正常 harness 流程修复。
+3. **REVIEW-TPL-3** 模板不得硬编码进 skill 实现；若后续做 skill，只做「读模板 + 替换占位符」薄封装，模板本体留在仓库。
+
+**OUT_OF_SCOPE**
+
+- 不把模板内容塞进 `AGENTS.md`（每轮必读，避免膨胀）。
+- 不自动执行 review、不修改代码、不提交、不建分支。
+- 本批次不做 skill 封装（理由见 NOTES 同日条目）。
+
+**门禁**：`harness_check` 十六条；docs-only；不触发发布。

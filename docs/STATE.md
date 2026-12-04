@@ -4,7 +4,7 @@
 
 - **更新时间**：2026-12-04
 - **当前阶段**：**M0–M126（已完成；FIX/REL-4 + FIX-7/8/9 + REL-7 全部实现关闭）；v1.6.0 GitHub Release + crates.io 1.6.0 已发布**（2026-11-28；人工项 deferred）。AUDIT-SELF 批次（2026-12-03）**3/3 完成，未发版**。SORT 批次（2026-12-03 用户指令，优先）**4/4 完成，未发版**。I18N 批次**5 项全状态落定**（I18N-1/2/3 已完成，I18N-4/5 deferred；英文 README/GUIDE 基线注释齐备）。AUDIT-EXTRACT 批次（2026-12-03 蒸馏）**8/8 完成**（CI-FLAKY、QUEUE-WORKER、DOC-METRICS-EXT、GI-MIGRATE、SORT-PREFETCH、BENCH-PR、THUMB-GRID、FTP-WEBDAV）。DOC-README 批次（2026-12-04 蒸馏）**6/6 完成，未发版**。FIX-CLIPPY 批次（2026-12-04）**1/1 完成，未发版**。
-- **当前任务**：无未勾任务；DOC-README、FIX-CLIPPY 与 FIX-10 均已关闭。
+- **当前任务**：无未勾任务；REVIEW-TPL 已关闭。
 - **阶段状态**：M0–M38-3 + AUDIT + MISC 全部完成（checkpoint 2bff891；单测数见各批次关闭记录，当前值以 `src/` 内 `#[test]` 计数为准）；M11-6 清单第 1 项 foot 已过；**0.9.0/0.10.0 经用户决策跳过不再发布**（版本序列 0.8.0 → 0.11.0 → 0.11.1）
 - **基线**：不固化 commit hash，以执行时的 `HEAD` 为准；提交文档后 HEAD 变化属正常，无需回改本文档
 
@@ -18,6 +18,7 @@
 - FIX-9-M1：真实 Linux IBus/Fcitx/Fcitx5 桌面会话人工验收——2026-12-03 用户反馈「其他窗口/GUI 输入中文后返回 rvifm 自动切回英文」，与 force_ascii/periodic probe 行为一致，视为符合预期。
 - FIX-9-CI：Windows/macOS 条件编译验收 deferred；本机未安装这两个平台 target，交由对应 CI runner。
 - TUTOR-BADGE-M1：真实终端徽章呼吸/扫光与弹窗遮挡视觉确认 **已解决**（2026-12-03 用户人工测试通过）。
+- REVIEW-TPL（2026-12-04）：review 模板化结论已蒸馏投递并**执行关闭（3/3）**——新建 `docs/templates/REVIEW-TASK.md`、AGENTS §11 加触发规则；不做 skill 封装。
 - RANK-DOC（2026-12-02，修仙境界文档汇总；6/6 完成，未发版；RANK-DOC-6 升级符号已由 TUTOR-BADGE-2 P4 落地并于 2026-12-03 用户确认）：README 修仙广告段原文照登 + GUIDE §2.5 境界章（阈值按 `TUTOR_RANKS`/`tutor_rank` 实际值：0/1/5+core_nav/15/30/45/60/75/90/100+错/100+零错，真仙哨兵 101）+ 颜色表同步 TUTOR-BADGE token + 符号列说明 + 信息行升级符号（仅信息行、徽章条不渲染、<40 列省略）。1 新增回归测试；781 单测 + 14 集成通过；fmt/clippy -D warnings/build/`--version`/harness_check 全绿；**不触发版本 bump/tag/GitHub Release**。
 
 ## 下一步
@@ -29,6 +30,7 @@
 
 ## 批次关闭记录
 
+- REVIEW-TPL（2026-12-04，代码审查任务模板与触发规则；3/3 完成，未发版）：新建 `docs/templates/REVIEW-TASK.md`（占位符仅 `{{COMMIT_HASH}}` / `{{RELATED_CONTRACTS}}`；只读边界 + 上下文 + 审查范围 + A–F 维度 + 必修/建议/可选分级 + 完成度存疑独立节 + 只能改三处排序 + PR/分支与文档变更两个变体）；AGENTS §11 加触发规则（review agent 只读出报告，必修项经用户确认后蒸馏为 TASKS 走 harness）；模板不硬编码进 skill，本批次不做 skill 封装。harness 十六条全绿；不触发版本 bump/tag/GitHub Release。
 - FIX-CLIPPY（2026-12-04，rustc 1.100 新 lint 使 HEAD 既有代码不再过门禁；1/1 完成，未发版）：`jobs.rs` if-let-else 改 `?`；`ftp.rs` thread_local 用 `const { ... }`；`webdav.rs` 测试 HTTP 响应改字节字面量 `.to_vec()`、删测试 State 未读 `port` 字段（WebDavParams 仍用真实端口）。`cargo test` 首跑遇 rustc 1.100.1 增量缓存 ICE，清 `target/debug/incremental` 后 841 单测 + 14 集成全绿；fmt / clippy all-targets -D warnings / build / `--version` / harness 十六条全绿；不触发版本 bump/tag/GitHub Release。
 - FIX-10（2026-12-04，查看器覆盖 pane 点击改焦点回归；1/1 完成，未发版）：空白区点击修复（0066ee8）在 `hit_*_index` 返回 None 的场景（查看器覆盖 pane）也执行了 `focus = 该 pane`，导致 `:view` 对侧预览 pane 点击预览文本即切焦点，M126 拖选失效、复制退化为路径。修复：`handle_mouse` 空白区与 `..` 行四分支加 `pane_covered_by_viewer` 守卫（keys.rs），守卫内不改焦点/不移光标/不导航。新增双回归测试（`mouse_blank_area_click_focuses_pane_without_opening` 防护空白区修复、`mouse_click_on_viewer_pane_keeps_focus_and_text_drag_works` 去掉守卫即失败）；VIEW-CONTRACT §3.6 补单击行、ACCEPTANCE §145、TASKS FIX-10 节。843 单测 + 14 集成 + fmt / clippy all-targets -D warnings / build / `--version` / harness 十六条全绿；不触发版本 bump/tag/GitHub Release。
 - DOC-README（2026-12-04，README 对外表述收敛与功能覆盖自评外置；6/6 完成，未发版）：顶部状态段压缩为两行（当前版本 + 定位 + TASKS/STATE 链接），开发路线里程碑表与末尾孤儿行删除、改留 PLAN/TASKS 链接，错乱残留的提权平台边界说明一并移除；「与 vifm 的对比」表上方加大模型调研生成 / 未实时跟踪竞品版本声明；核心特性补 `o` / `O` / `:grep` 三种搜索入口与「结果可继续操作」；「与同类工具的定位」改为概括 + `docs/COMPARISON.md` 链接。新建 `docs/COMPARISON.md`：22 类目 = 18 原生 / 2 部分外部 / 2 主动不做，逐项带 SPEC/TASKS 依据，删 82% 百分比与竞品自评列，主动不做用 `—`。harness 十六条全绿；不触发版本 bump/tag/GitHub Release。
