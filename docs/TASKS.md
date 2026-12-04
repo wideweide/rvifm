@@ -1070,7 +1070,7 @@
 - [x] M94-1 移除 10 个模块的文件级 allow(dead_code)（见 SPEC M94；2026-11-28 完成：clippy -D warnings 全绿，仅 parse_pick_args 按符号保留）
 - [deferred] M94-2 sftp 覆盖率 ≥60%（deferred：需 CI sshd 容器或 mock server 环境，非本机可闭环）
 - [deferred] M94-3 fuzz 24h 长跑回填结果（deferred：需 24h 长跑环境，CI 保持 10 分钟）
-- [deferred] M94-4 拆分 app/tests.rs（deferred：纯结构重构、无外部可验收行为；当前 16k 行仍可编译/运行）
+- [x] M94-4 拆分 app/tests.rs（2026-12-03：拆为 13 个主题子模块 + 保留 helper 主文件；编译/测试行为不变，22 项环境相关既有失败与拆分前一致）
 - [x] M94-5 错误类型化 AppError（见 SPEC M94；2026-11-28 完成：AppErrorKind + git 错误提示 + m945）
 
 ## M95 — 体验治理与新能力（2026-11-28 蒸馏，见 SPEC M95 节）
@@ -1226,7 +1226,7 @@
 - [x] M117-2 解码超时/失败兜底（5 秒超时 + 失败提示与冷却重试）（见 SPEC M117；2026-11-30 完成：m1172/m1173）
 - [x] M117-3 预览区内居中等比 fit（协议尺度、不放大、不裁剪）（见 SPEC M117；2026-11-30 完成：fit_centered_rect + m1174/m1175）
 - [x] M117-4 文档/验收/门禁（见 SPEC M117；2026-11-30 完成）
-- [deferred] M117-5 真实终端下 Sixel/Kitty 居中缩放视觉验证（几何与 headless 编码已测，需终端人工确认）
+- [~] M117-5 真实终端下 Sixel/Kitty 居中缩放视觉验证（2026-12-03 用户实测：Alacritty halfblocks 兜底居中正常；foot Sixel 不居中，rect 层三协议同矩形，需在 foot 复现定位终端侧渲染差异）
 
 ## M118 — 用户实测批次 3（2026-11-30，见 SPEC M118 节）
 
@@ -1346,7 +1346,7 @@
 - [x] TUTOR-BADGE-3 弹窗背景不透明：向导模块重置确认框（含退出/跳过等全部 tutor 弹窗）用主题 surface/bg 填充 + Clear 清屏 + 焦点边框色，消除下层内容透出（见 SPEC TUTOR-BADGE 7）
 - [x] TUTOR-BADGE-4 模块向导右侧三行提示：`掌握进度 …` 下方左对齐显示 `[Ctrl+Y] 掌握` / `[Ctrl+N] 未掌握` / `[Ctrl+Q] 退出`，muted 前景，与进度区底部导航提示不重复（见 SPEC TUTOR-BADGE 8）
 - [x] TUTOR-BADGE-5 降级与文档：animation=false / NO_COLOR 静态条（前景仍按对比度选）+ GUIDE 视觉说明 + NOTES 四项理由 + 质量门禁（见 SPEC TUTOR-BADGE 9–10）
-- [deferred] TUTOR-BADGE-M1 真实终端下徽章呼吸/扫光与弹窗不透明视觉确认（TestBackend 已覆盖几何、颜色、遮挡；需人工）
+- [x] TUTOR-BADGE-M1 真实终端下徽章呼吸/扫光与弹窗不透明视觉确认（2026-12-03 用户人工测试已解决）
 
 
 ## RANK-DOC — 修仙境界文档汇总（2026-12-02 蒸馏，见 SPEC RANK-DOC 节；**待确认后执行**）
@@ -1358,7 +1358,7 @@
 - [x] RANK-DOC-3 GUIDE 颜色递进表与 TUI token 映射同步现状代码（或按确认改代码，见 SPEC RANK-DOC 3）
 - [x] RANK-DOC-4 符号列与双宽降级方案落地（默认仅文档记录，见 SPEC RANK-DOC 4）
 - [x] RANK-DOC-5 Tutor 视觉说明交叉引用 TUTOR-BADGE 节 + 文档门禁（见 SPEC RANK-DOC 5–6）
-- [deferred] RANK-DOC-6 可选升级符号应用到 tutor 显示（用户未确认，默认不做）
+- [x] RANK-DOC-6 可选升级符号应用到 tutor 显示（2026-12-03 用户确认应用；已由 TUTOR-BADGE-2 P4 信息行符号实现）
 
 ## CURSOR-PREVIEW-OPEN — 光标定位/预览加载/Office 打开修复（2026-12-02 蒸馏，见 SPEC CURSOR-PREVIEW-OPEN 节）
 

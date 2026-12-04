@@ -3,22 +3,22 @@
 > 本文件是中断恢复的锚点：只回答“现在跑到哪、下一步是什么”。需求定义见 [SPEC.md](SPEC.md)，任务清单见 [TASKS.md](TASKS.md)，决策理由见 [NOTES.md](NOTES.md)，评估结论见 [REVIEW.md](REVIEW.md)。详细历史以 git log 为准，本文件不重复流水账。
 
 - **更新时间**：2026-12-03
-- **当前阶段**：**M0–M126（已完成；FIX/REL-4 + FIX-7/8/9 + REL-7 全部实现关闭）；v1.6.0 GitHub Release + crates.io 1.6.0 已发布**（2026-11-28；人工项 deferred）。AUDIT-SELF 批次（2026-12-03）**3/3 完成，未发版**。SORT 批次（2026-12-03 用户指令，优先）**4/4 完成，未发版**。I18N 批次**5 项全状态落定**（I18N-1/2/3 已完成，I18N-4/5 deferred；英文 README/GUIDE 基线注释齐备）。AUDIT-EXTRACT 批次（2026-12-03 蒸馏）**7/8 完成**（CI-FLAKY、QUEUE-WORKER、DOC-METRICS-EXT、GI-MIGRATE、SORT-PREFETCH、BENCH-PR、THUMB-GRID），剩余 FTP-WEBDAV 待执行。
+- **当前阶段**：**M0–M126（已完成；FIX/REL-4 + FIX-7/8/9 + REL-7 全部实现关闭）；v1.6.0 GitHub Release + crates.io 1.6.0 已发布**（2026-11-28；人工项 deferred）。AUDIT-SELF 批次（2026-12-03）**3/3 完成，未发版**。SORT 批次（2026-12-03 用户指令，优先）**4/4 完成，未发版**。I18N 批次**5 项全状态落定**（I18N-1/2/3 已完成，I18N-4/5 deferred；英文 README/GUIDE 基线注释齐备）。AUDIT-EXTRACT 批次（2026-12-03 蒸馏）**8/8 完成**（CI-FLAKY、QUEUE-WORKER、DOC-METRICS-EXT、GI-MIGRATE、SORT-PREFETCH、BENCH-PR、THUMB-GRID、FTP-WEBDAV）
 - **当前任务**：FTP-WEBDAV（FTP/WebDAV 远端支持，见 SPEC AUDIT-EXTRACT §8）。
 - **阶段状态**：M0–M38-3 + AUDIT + MISC 全部完成（checkpoint 2bff891；单测数见各批次关闭记录，当前值以 `src/` 内 `#[test]` 计数为准）；M11-6 清单第 1 项 foot 已过；**0.9.0/0.10.0 经用户决策跳过不再发布**（版本序列 0.8.0 → 0.11.0 → 0.11.1）
 - **基线**：不固化 commit hash，以执行时的 `HEAD` 为准；提交文档后 HEAD 变化属正常，无需回改本文档
 
 ## 进行中 / 暂停 / 延期
 
-- M11-6：真实终端图片显示（M31-3 六步清单）——第 1 项已过（foot，2026-11-21，Kitty graphics）；2–6 待验（tmux passthrough / 无协议兜底 / NO_COLOR / 损坏图 / 大图）。
+- M11-6：真实终端图片显示——2026-12-03 用户在 Alacritty 预览图片呈「模糊/字符画」观感，实为 halfblocks 兜底（非 Kitty 原生协议路径）；非缺陷，属协议探测回退链。2–6 清单其余项仍按环境逐项人工补验。
 - M31-5：pdf-visual 护栏量化实测——**本机（rustc 1.100 ≥ 1.97）已可执行**（升级前受 1.95 阻塞），仍 deferred 待运行；foot 定性数据已记 NOTES。
 - M28-1 Windows junction 回退人工验证；M31-2 装 7z 环境 cab/lzh 提示区分（人工，随 M11-6 模式保留）。
 - PROC-1：预算门控与断点落地协议已生效（用户 2026-11-19 确认），为「自动续轮」第 3 条停止条件。
 - REL-3b：**已完成**——用户鉴权后回填 v1.0.0/v1.1.0 的 `SHA256SUMS.txt`（各 4 行，API 核实）。
-- FIX-9-M1：真实 Linux IBus/Fcitx/Fcitx5 桌面会话人工验收 deferred；后端行为由注入 runner 自动测试，待用户在相应桌面登录后补验。
+- FIX-9-M1：真实 Linux IBus/Fcitx/Fcitx5 桌面会话人工验收——2026-12-03 用户反馈「其他窗口/GUI 输入中文后返回 rvifm 自动切回英文」，与 force_ascii/periodic probe 行为一致，视为符合预期。
 - FIX-9-CI：Windows/macOS 条件编译验收 deferred；本机未安装这两个平台 target，交由对应 CI runner。
-- TUTOR-BADGE-M1：真实终端徽章呼吸/扫光与弹窗遮挡视觉确认 deferred（TestBackend 自动化部分已验收：行数/对比/透明度/边框色）。
-- RANK-DOC（2026-12-02，修仙境界文档汇总；5/5 完成，未发版）：README 修仙广告段原文照登 + GUIDE §2.5 境界章（阈值按 `TUTOR_RANKS`/`tutor_rank` 实际值：0/1/5+core_nav/15/30/45/60/75/90/100+错/100+零错，真仙哨兵 101）+ 颜色表同步 TUTOR-BADGE token + 符号列说明 + 信息行升级符号（仅信息行、徽章条不渲染、<40 列省略）。1 新增回归测试；781 单测 + 14 集成通过；fmt/clippy -D warnings/build/`--version`/harness_check 全绿；**不触发版本 bump/tag/GitHub Release**。
+- TUTOR-BADGE-M1：真实终端徽章呼吸/扫光与弹窗遮挡视觉确认 **已解决**（2026-12-03 用户人工测试通过）。
+- RANK-DOC（2026-12-02，修仙境界文档汇总；6/6 完成，未发版；RANK-DOC-6 升级符号已由 TUTOR-BADGE-2 P4 落地并于 2026-12-03 用户确认）：README 修仙广告段原文照登 + GUIDE §2.5 境界章（阈值按 `TUTOR_RANKS`/`tutor_rank` 实际值：0/1/5+core_nav/15/30/45/60/75/90/100+错/100+零错，真仙哨兵 101）+ 颜色表同步 TUTOR-BADGE token + 符号列说明 + 信息行升级符号（仅信息行、徽章条不渲染、<40 列省略）。1 新增回归测试；781 单测 + 14 集成通过；fmt/clippy -D warnings/build/`--version`/harness_check 全绿；**不触发版本 bump/tag/GitHub Release**。
 
 ## 下一步
 
@@ -49,6 +49,7 @@
 - CMD-EXT（2026-12-02，命令模式扩展批次收尾；5/5 完成，未发版）：COMMAND-CONTRACT §2/§3/§5/§7/§9 + STATUSLINE §3/§6 + GUIDE §11.5/M123/配置表 + NOTES 同步；`COMMAND-CONTRACT` §7 S1 提示与 render.rs 实际文案一致；793 单测 + 14 集成 + `--version`/`--help` + harness_check 全绿；**不触发版本 bump/tag/GitHub Release**（用户明确要求）。真实桌面输入法往返验证 deferred（环境依赖）。
 - CMD-EXT-4（2026-12-02，外部命令 `--help` 轻量解析；4/5 子任务完成，未发版）：`parse_help_output` 纯函数（`-` 开头 token、去尾逗号、每行≤3、总≤40）、`external_arg_help_with` 注入 runner（`--help` → `-h` 回退）、`external_arg_help_memo` 按命令名缓存（含失败结果），全程 Result 忽略静默降级；3 项回归测试。793 单测通过；fmt/clippy -D warnings/build/`--version`/harness 全绿；**不触发版本 bump/tag/Release**。
 - CMD-EXT-3（2026-12-02，内部命令静态参数 Schema；3/5 子任务完成，未发版）：`CMD_ARG_SCHEMAS` 覆盖 archive/sync/extract/find/grep/chmod/du/dup（参数名/候选/说明），S4 渲染上方说明+下方候选，维护方式注释于 `exec.rs` + NOTES；2 项回归测试。790 单测通过；fmt/clippy -D warnings/build/`--version`/harness 全绿；**不触发版本 bump/tag/Release**。
+- M94-4（2026-12-03，`src/app/tests.rs` 拆分）：16k 行单文件拆为 13 个主题子模块（`archive/command/frecency/git/keys/misc/ops/preview/remote/render/search/tutor/visual`）+ 主文件保留全部 helper 与 `pub(crate) use` 重导出；helper 跨模块引用靠主文件 re-export 解析。编译/测试行为不变（拆分前后均 816 passed / 22 环境相关既有失败）。
 - CMD-EXT-2（2026-12-02，回车补空格 + S4 状态定义；2/5 子任务完成，未发版）：`command_enter_decision` 纯函数（精确命令名补一个空格、模糊前缀不补、Ctrl-Enter 不进 S4）；`CmdArgState` 作为 `CmdComp` 子状态实现 S4（j/k/↑↓/Enter/Esc/Ctrl-C）；COMMAND §2/3.5 + STATUSLINE §3 `COMMAND ARGS` 映射；4 项回归测试。788 单测 + 14 集成通过；fmt/clippy -D warnings/build/`--version`/harness 全绿；**不触发版本 bump/tag/Release**。
 - CMD-EXT-1（2026-12-02，命令模式输入法自动切换；1/5 子任务完成，未发版）：`[ui] command_mode_force_ascii`（默认 false）复用 FIX-9 IME worker——force=true 时 Command 不计入 editable，`force_english` 幂等切英文且不覆盖 saved，quit 时 worker shutdown 恢复；配置模板 + 3 项回归测试。784 单测 + 14 集成通过；fmt/clippy -D warnings/build/`--version`/harness 全绿；**不触发版本 bump/tag/GitHub Release**。
 - CURSOR-PREVIEW-OPEN（2026-12-02，光标定位/预览加载/Office 打开修复；5/5 完成，未发版）：LIST-CURSOR-1 统一 `post_delete_cursor`/`post_paste_cursor`，覆盖目录/frecency/cmdcomp 并写入 VIEW/COMMAND/SEARCH §3.6；PREVIEW-LOADING 新增 `braille_spinner` 纯函数与 `<spinner> 加载中…`，`[ui] animations=false`/`NO_COLOR` 静态 `[⋯]` 降级；PREVIEW-DEBOUNCE `preview_debounce_ms`（默认 100）统一门控 viewer/image/special/frecency special，旧 generation 丢弃；FILE-OPEN 新增 `is_vfs_archive`（仅 .zip/.tar/.tar.gz/.tgz/.tar.xz/.tar.bz2/.tar.zst/.7z），Office/ODF 走系统 opener，GUIDE 同步格式边界。全批门禁全绿；**不触发版本 bump/tag/GitHub Release**。

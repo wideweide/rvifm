@@ -2066,6 +2066,7 @@ rvifm record  → 静默记录访问
 - 几何：新增 `fit_centered_rect`（按 `Picker::font_size` 协议尺度、较小比例等比、不放大、不裁剪、居中），替换旧的 fit-width + 顶部裁剪；`encode_for_area` 与线程化预览共用该矩形。
 - 测试：m1171（无焦点触发）、m1172（超时/失败/冷却）、m1173（损坏图失败不卡 pending）、m1174（几何）、m1175（halfblocks/Sixel/Kitty 同一矩形）。
 - 真实终端下的 Sixel/Kitty 视觉验证为人工项，已登记 deferred；几何与 headless 编码已验证。
+- **2026-12-03 用户实测**：foot 下 Sixel 不居中；Alacritty 虽降级为字符画（halfblocks 兜底）但居中正常。即「居中」逻辑在 halfblocks 兜底路径生效，Sixel 协议路径（foot）未居中，属真实终端视觉差异，需在 foot 环境复现定位（人工项）。
 - 全门禁通过：fmt、clippy -D warnings、build、test（744 单元 + 14 集成，CI 用 --test-threads=1）、cargo deny check、harness 十三条、rvifm --version 1.6.0。
 - 本批不 bump、不 tag、不发布；Release 仍为 v1.6.0。
 
@@ -2358,3 +2359,35 @@ rvifm record  → 静默记录访问
 - **文档联动**：VIEW-CONTRACT 新增 S4 状态 + §3.1 转换行 + §3.5 键矩阵；命令总数 62→63 使 tutor 覆盖率口径 60/62（96.8%）→ 60/63（95.2%），README/GUIDE 同步（harness R16 校验）。
 - **FTP-WEBDAV 决策（2026-12-03）**：FTP/WebDAV 纯 std 实现，不引入 FTP/WebDAV crate。FTP 控制连接用 `Mutex<BufReader<TcpStream>>` 内部可变性，PASV 数据连接每次 `accept()`；MLSD 优先、`ls -l` 回退；RETR/STOR/DELE/MKD/RNFR+RNTO/SIZE/MDTM。WebDAV 纯 HTTP/1.1（Connection: close，每请求新建连接），PROPFIND（ Depth:1/0）、GET/PUT/DELETE/MKCOL/MOVE；Basic auth 自写 base64；multistatus 字符串扫描解析（命名空间前缀兼容）。config 侧 `RemoteEntry.protocol` 字段（"ftp"/"webdav"，缺省 SFTP），`:remote <name>` 按 protocol 路由。口令经 AskPass 注入不落盘。命令总数 63→65 使 tutor 覆盖率口径 60/63（95.2%）→ 60/65（92.3%），README/GUIDE 同步（harness R16 校验）。
 - **rustc ICE**：rustc 1.100.1 增量编译在改动能触发 trait 求解查询时报 ICE（`implementations_of_trait`），`cargo clean -p rvifm` 或 `CARGO_INCREMENTAL=0` 可绕过；非代码问题，NOTES 留档。
+
+### 2026-12-03 — 启动卡死修复（frecency 启动压实改后台）
+
+- **现象**：debug 二进制启动后长时间无画面；`RVIFM_STARTUP_TRACE=1` 显示卡在 `merge_pending`（196ms）之后、`lazy_compact` 未打印。
+- **根因**：首帧绘制前同步执行 `merge_pending_startup` + `lazy_compact_on_startup`——后者打开 redb 并压实 events 表。events 表大时压实慢，或 redb 写锁被残留进程占用时 `Store::open` 无限阻塞，二者都卡在首帧前。
+- **修复**：两步骤移到 `std::thread::spawn` 后台线程（先 merge 再 compact，顺序不变；只读红线不变），首帧不再等待。符合项目「后台、不阻塞绘制」约定（M98-2/M13-8）。
+- **验证**：`cargo build` 通过；`cargo test --lib` 816 passed / 22 failed，与拆分前基线一致（无回归）。
+
+- **后续定位（真实卡点）**：后台化 frecency 后复测仍晚几秒，日志显示 `history bulk 238 names: 6.9s`——`shell_history::record_new_commands`（历史批量写入 frecency，238 名）同步执行约 7.3s 才画首帧。已将其并入同一后台线程（`config.frecency.ignore_patterns.clone()` 后 move），`history_commands` 读取（34ms，首帧补全所需）保留前台。`cargo test --lib` 816/22 与基线一致。
+
+### 2026-12-03 — 一批实测 bug 修复（鼠标空白点击 / .json 文本 / 批量删除性能 / frecency 提示）
+
+- **鼠标空白点击误开高亮条目**：`hit_entry_index`/`hit_right_index` 原先把列表下方空白行的点击 `.min(len-1)` 钳到最后一个条目，导致点空白也会打开高亮项。改为越界返回 None；`handle_mouse` 空白点击仅聚焦该 pane（不打开、不移光标）。
+- **.json 文本识别回归防护**：新增 `m94_json_is_text_and_opens_with_default_editor`——`.json` 须 `is_text_like` 且无规则时 `SystemDefault`（vim）打开。
+- **frecency 批量删除 300+ 太慢**：`remove_entry` 逐条打开 store（300+ 次打开/写/退避）。新增 `remove_entries` 批量函数（单次打开 store、一次事务追加全部墓碑），frecency 批量删除两处调用点改用它。
+- **frecency 状态栏提示**：`d=批量删 dd=删当前` 改为 `dd=删当前(多选后d=批量删)`，与 M86-2 语义一致。
+- **验证**：`cargo test --lib` 821 passed / 18 failed（均为环境相关既有失败，与基线一致，无回归）。
+- **待终端复现**：预览反复加载（w + 快速移动/点击）、normal 无 gg 返首——debounce/gg 逻辑经代码审查正确，需真实终端场景复现定位。
+
+### 2026-12-03 — 排序状态焦点化修复（SM 快捷键只作用于焦点栏）
+
+- **问题**：快捷键 `SM`（排序对话框应用 mtime 降序）预期只改焦点栏，实际只改了左栏（至少未实时刷新焦点栏）——违反「排序状态为 tab 的每个 pane 独立持有、与目录解耦」。
+- **根因**：排序对话框 Apply 走 `Tab::apply_sort`（恒左 pane），未按焦点分派。
+- **修复**：新增 `Tab::apply_sort_focused`（焦点右栏 → `apply_sort_multi_focused` 投影右栏；左栏 → 直接应用），对话框 Apply 改走它。左右 pane 各自独立持有排序状态，切换目录不影响。
+- **验证**：`cargo build` 通过；`cargo test --lib` 与基线一致。
+
+### 2026-12-04 — 粘贴后光标未定位到被粘贴条目（tab 切换到右栏后 p 粘贴）
+
+- **问题**：左栏 `yy` 复制 → Tab 切右栏 → `p` 粘贴，data.json 按 name 排序落在列表末尾，但高亮/光标未移动到它。
+- **根因**：`paste_yanked` 写 `pending_focus_name` 后调 `refresh_tab_panes`（物理目录走后台 ListLoader）。但粘贴触发的 fs-watch 同步刷新会**提前**走到 `Tab::refresh`/`Pane::refresh`，在旧列表（data.json 尚未加载）上消费 pending → 定位失败 → pending 丢失 → 后台 drain 应用新列表时光标无定位。
+- **修复**：定位失败时**保留** `pending_focus_name`（不消费），等目标条目出现（drain 应用新列表）再定位并清除。`Tab::refresh`、`Pane::refresh` 的 else 分支只钳制光标、**不** `take` pending；`drain_dir_loads` 仅在找到目标时 `take`。回归测试 `repro_right_pane_paste_cursor_on_pasted`（端到端）+ `repro_paste_pending_retained_when_target_absent`（保留语义）。
+- **验证**：`cargo build` 通过；`cargo test --lib` 821 passed / 18 failed（环境相关既有，与基线一致）。
