@@ -351,12 +351,17 @@ pub(crate) fn render_view_path(
     );
     let inner = area;
     // M96-1：乐观占位——后台 viewer 载荷未就绪时立即给出可读反馈，
-    // 不让用户盯着旧内容或空白等待。
+    // 不让用户盯着旧内容或空白等待。FIX-17：防抖期间 viewer_pending
+    // 已被 refresh_viewer_follow 置上（目标变更但未稳定），此时渲染
+    // "加载中..."会在快速 j/k 时闪个不停——必须防抖到期才进入占位。
+    let debounce_ms = state.config.ui.preview_debounce_ms;
     if state
         .active_tab()
         .viewer_pending
         .as_ref()
-        .is_some_and(|(p, _)| p == &path)
+        .is_some_and(|(p, since)| {
+            p == &path && crate::tab::preview_debounce_due(*since, debounce_ms)
+        })
         && tab.viewer.as_ref().and_then(|v| v.path.as_ref()) != Some(&path)
     {
         frame.render_widget(

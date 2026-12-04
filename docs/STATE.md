@@ -4,7 +4,7 @@
 
 - **更新时间**：2026-12-04
 - **当前阶段**：**M0–M126（已完成；FIX/REL-4 + FIX-7/8/9 + REL-7 全部实现关闭）；v1.6.0 GitHub Release + crates.io 1.6.0 已发布**（2026-11-28；人工项 deferred）。AUDIT-SELF 批次（2026-12-03）**3/3 完成，未发版**。SORT 批次（2026-12-03 用户指令，优先）**4/4 完成，未发版**。I18N 批次**5 项全状态落定**（I18N-1/2/3 已完成，I18N-4/5 deferred；英文 README/GUIDE 基线注释齐备）。AUDIT-EXTRACT 批次（2026-12-03 蒸馏）**8/8 完成**（CI-FLAKY、QUEUE-WORKER、DOC-METRICS-EXT、GI-MIGRATE、SORT-PREFETCH、BENCH-PR、THUMB-GRID、FTP-WEBDAV）。DOC-README 批次（2026-12-04 蒸馏）**6/6 完成，未发版**。FIX-CLIPPY 批次（2026-12-04）**1/1 完成，未发版**。
-- **当前任务**：无未勾任务；FIX-11～FIX-16 均已关闭。
+- **当前任务**：无未勾任务；FIX-11～FIX-17 均已关闭。
 - **阶段状态**：M0–M38-3 + AUDIT + MISC 全部完成（checkpoint 2bff891；单测数见各批次关闭记录，当前值以 `src/` 内 `#[test]` 计数为准）；M11-6 清单第 1 项 foot 已过；**0.9.0/0.10.0 经用户决策跳过不再发布**（版本序列 0.8.0 → 0.11.0 → 0.11.1）
 - **基线**：不固化 commit hash，以执行时的 `HEAD` 为准；提交文档后 HEAD 变化属正常，无需回改本文档
 
@@ -30,6 +30,7 @@
 
 ## 批次关闭记录
 
+- FIX-17（2026-12-04，防抖期间「加载中…」占位闪烁；1/1 完成，未发版）：用户实测 FIX-15/16 后不再反复加载不停，但快速 j/k/↑/↓ 或鼠标多点击不同条目时「加载中…」文字仍有残留闪烁（盲文 spinner 动态正常）。根因：`refresh_viewer_follow` 在防抖未到期时就设 `viewer_pending = Some((target, now()))`，时间戳每次刷新导致防抖永远到不了 stable 分支、pending 一直存在，但渲染层 M96-1 只检查 pending 路径匹配没检查 due——防抖期间 pending 在但 due=false 被忽略，每帧都渲染 loading 占位。修复：① 渲染条件加 `preview_debounce_due(since, debounce_ms)` 检查，防抖未到期 pending 虽在但 due=false 渲染上一个已 commit 内容；② `refresh_viewer_async` 在 follow 防抖到期清 pending 后、发起 Viewer 载荷前重新置回 pending（时间戳设为 `now - debounce - 1`，故意让 due 立即通过），保证真正加载期间有乐观反馈。回归 `m961_preview_shows_optimistic_placeholder` 适配新语义（pending 时间戳设为已过 `debounce_ms + 1ms`）。848 单测 + 14 集成 + fmt / clippy all-targets -D warnings / build / `--version` / harness 十六条全绿；不触发版本 bump/tag/GitHub Release。
 - FIX-16（2026-12-04，残余预览闪烁修复；1/1 完成，未发版）：review 7be2d15 全项（2 必修 + 2 建议 + 2 可选）。`commit_viewer_target` 加当前目标守卫、滚动只按新行数钳制；`refresh_viewer_async` 恢复 follow=None 早退（已缓存特例/图片不再重复投递 Viewer 载荷）、ready 按参数比对；PDF 视觉页缓存命中算就绪；`fix14_*` 测试改名 `fix15_*`；新增两项 fix16 负向测试并验证撤掉修复即失败。848 单测 + 14 集成 + fmt / clippy all-targets -D warnings / build / `--version` / harness 十六条全绿；不触发版本 bump/tag/GitHub Release。
 - FIX-15（2026-12-04，预览反复加载回归 + S1 Esc 关闭预览；2/2 完成，未发版）：用户实测——`w` 打开预览后快速 j/k/↑/↓ 或鼠标点击条目，对侧预览区反复加载（md 几乎每次重现；NOTES 2026-12-03「待终端复现」项闭环）。根因：`viewer.path` 只由文本 Viewer 载荷 drain 更新，md/Office/归档/图片冻结在 `w` 激活文件——`refresh_viewer_follow` 对任何其它目标都设 pending，缓存命中也闪「加载中」占位。修复：① `refresh_viewer_follow` 增 `ready` 谓词（md/special/image 缓存命中跳过 pending/占位）；② `commit_viewer_target` 在 md/special drain 到达后同步 viewer.path/行数；③ `target_preview_ready` 落 state.rs，`refresh_viewer_async` 增 md 宽度参数；④ S1 `Esc` 关闭预览（与 `w` 同义）。回归 `fix15_cached_md_revisit_skips_loading_pending`（去掉谓词即失败）、`fix15_esc_closes_preview_in_s1`；VIEW-CONTRACT §3.1/§3.2/§7、GUIDE、ACCEPTANCE §153、TASKS FIX-15 节同步。846 单测 + 14 集成 + fmt / clippy all-targets -D warnings / build / `--version` / harness 十六条全绿；不触发版本 bump/tag/GitHub Release。
 - FIX-14（2026-12-04，review 72a5712 全项整改；1/1 完成，未发版）：ACCEPTANCE 章节号去重——FIX-13 146→149、既有重号 M35→151 / M114→152，同步 TASKS 引用；两处误写 FIX-11 的注释改正；NOTES/GUIDE/CHANGELOG 补 `application/json` 旧 mime 规则迁移说明（改 name glob）；`m94_json` 断言收紧为 `starts_with("vim ")`，`fix13_*` 按文件名定位 cursor；`harness_check` R14 增 ACCEPTANCE 章节号唯一检查（R14-ACC-NUM，负向自检通过）。844 单测 + 14 集成 + fmt / clippy all-targets -D warnings / build / `--version` / harness 十六条全绿；不触发版本 bump/tag/GitHub Release。

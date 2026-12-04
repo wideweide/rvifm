@@ -1894,13 +1894,21 @@ fn m282_rename_structured_preview_and_apply() {
 
 #[test]
 fn m961_preview_shows_optimistic_placeholder() {
+    // FIX-17：pending 必须「防抖已到期」才渲染 loading 占位——防抖期间（target
+    // 稳定前）不触发，避免快速 j/k 时每帧闪加载中。
     let tmp = TempDir::new().unwrap();
     let path = tmp.path().join("a.txt");
     fs::write(&path, "content").unwrap();
     let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
     state.active_tab_mut().view_mode = true;
     state.active_tab_mut().viewer = None;
-    state.active_tab_mut().viewer_pending = Some((path.clone(), std::time::Instant::now()));
+    // pending 时间戳设为已过 debounce_ms + 1ms，模拟真正加载期间（防抖已到期）。
+    let loading_start = std::time::Instant::now()
+        .checked_sub(std::time::Duration::from_millis(
+            state.config.ui.preview_debounce_ms + 1,
+        ))
+        .unwrap_or(std::time::Instant::now());
+    state.active_tab_mut().viewer_pending = Some((path.clone(), loading_start));
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(90, 12)).unwrap();
     terminal
         .draw(|f| crate::app::preview::render_view_content(f, &state, f.area()))

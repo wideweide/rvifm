@@ -2461,3 +2461,16 @@ rvifm record  → 静默记录访问
 - **取舍**：守卫放在 `commit_viewer_target` 内一处（md/special 两个 drain 共用），避免各调用点重复判断；防抖门禁恢复为 follow 返回 None 即早退，不新引入缓存版本号。
 - **WHY**：滚动保留只按新行数钳制——异步结果晚到不应把用户从当前阅读位置弹回顶部。
 - **验证**：两项新负向测试先验证「撤掉修复即失败」再保留；测试初版曾把过期结果与当前 viewer.path 设为同名，无法验证守卫，已调整为不同路径。
+
+### 2026-12-04 — FIX-17：防抖期间「加载中…」占位闪烁
+
+- **现象**：FIX-15/16 后用户实测——不再反复加载不停，但快速 j/k/↑/↓ 或鼠标多点击不同条目时，「加载中…」文字仍有残留闪烁（盲文 spinner 动态正常）。
+- **根因**：`refresh_viewer_follow` 在防抖未到期（else 分支）时就设 `viewer_pending = Some((target, now()))`，时间戳在每次光标变更时刷新——防抖永远到不了 stable 分支、pending 一直存在。但渲染层 M96-1 只检查了 pending 路径匹配且 viewer.path 不匹配，**没检查防抖是否已到期**——快速 j/k 时 pending 一直在但 due=false 被忽略，每帧都渲染 loading 占位，即防抖期间闪烁。
+- **修复**：两层协同——① 渲染条件（`preview.rs` M96-1）加 `preview_debounce_due(since, debounce_ms)` 检查，防抖未到期 pending 虽在但 due=false，渲染回退到"上一个已 commit 的 viewer.path 对应内容"；② `refresh_viewer_async` 在 follow 防抖到期清 pending 后、发起 Viewer 载荷前**重新置回** pending，时间戳设为 `Instant::now() - (debounce_ms + 1ms)`（故意让 due 立即通过），保证真正异步加载期间有 loading 乐观反馈。
+- **pending 生命周期变化**：| 阶段 | 旧行为 | 新行为 |
+  |---|---|---|
+  | 防抖期间（~100ms） | pending 存在 → due 不检查 → 渲染 loading → 闪烁 | pending 存在但 due=false → 渲染上一个已 commit 内容 |
+  | 防抖到期 → 发起载荷 | pending 被清 → 渲染旧内容（无 loading 反馈） | 重新设 pending（已过期时间戳）→ due=true → 渲染 loading |
+  | 结果到达 | 更新 viewer.path → path 检查失败 → 渲染新内容 | 同旧行为 |
+- **取舍**：不引入额外标志位或 generation——pending 字段已同时承载"防抖锁定"和"加载未完成"两种语义，通过时间戳值区分（`now` = 防抖中，`now - debounce - 1` = 加载中）；follow 的 stable 分支只负责"是否发起异步加载"，不区分"加载中"的反馈语义，故需要 state.rs 在发起前重新置回 pending。
+- **验证**：`m961_preview_shows_optimistic_placeholder` 适配新语义——pending 时间戳从 `Instant::now()` 改为 `debounce_ms + 1ms` 前；FIX-15/16/17 全部同一条 pending 状态机链上的守卫逻辑，后续回归测试继续沿用"撤掉修复即失败"模式。

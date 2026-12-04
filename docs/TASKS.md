@@ -1537,3 +1537,9 @@
 > 来源：commit `7be2d15` 只读 review 的全部必修/建议/可选；前缀 `FIX-16` 在 docs/ 与 src/ 无历史批次命中（仅本次新增注释）。
 
 - [x] FIX-16-1 `commit_viewer_target` 加当前目标守卫与滚动钳制（过期 md 不改 viewer.path）；`refresh_viewer_async` 恢复 follow=None 早退且 ready 按参数比对；PDF 视觉页就绪判定；`fix14_*` 测试改名 `fix15_*`；新增两项 fix16 负向测试（2026-12-04：848 单测 + 14 集成、harness 十六条全绿）
+
+## FIX-17 — 防抖期间「加载中…」占位闪烁（2026-12-04 用户实测；见 VIEW-CONTRACT §3.1/预览跟随契约）
+
+> 来源：FIX-15/16 后用户实测——不再反复加载不停，但快速 j/k/↑/↓ 或鼠标多点击不同条目时，「加载中…」文字仍有残留闪烁（盲文 spinner 动态正常）。根因与防抖渲染条件有关。
+
+- [x] FIX-17-1 渲染层（`preview.rs` M96-1）加 `preview_debounce_due` 检查——防抖未到期 pending 虽在但不渲染 loading 占位；发起 Viewer 载荷前（`state.rs`）重新置回 pending，时间戳故意设为「已过防抖期」以让渲染 due 检查立即通过，保证真正加载期间有乐观反馈；回归 `m961_preview_shows_optimistic_placeholder` 适配新语义（pending 时间戳设为已过 `debounce_ms + 1ms`）；848 单测 + 14 集成、harness 十六条全绿

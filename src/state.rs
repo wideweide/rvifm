@@ -1233,6 +1233,15 @@ impl AppState {
         if is_md && self.config.preview.markdown_render {
             return;
         }
+        // FIX-17：follow 在防抖到期时已清 pending，这里在发起异步加载前重新
+        // 置回——时间戳故意设为「已过防抖期」（debounce_ms + 1ms 前），让渲染
+        // 的 due 检查立即通过，给出真正加载期间的乐观反馈。防抖期间（follow
+        // 内部设的 pending 时间戳在 now，due=false）不触发 loading 占位，
+        // 避免快速 j/k 时每帧都闪「加载中…」。
+        let loading_start = std::time::Instant::now()
+            .checked_sub(std::time::Duration::from_millis(debounce_ms + 1))
+            .unwrap_or(std::time::Instant::now());
+        tab.viewer_pending = Some((target.clone(), loading_start));
         self.preview_generation = self.preview_generation.wrapping_add(1);
         let generation = self.preview_generation;
         let tx = self.preview_tx.clone();
