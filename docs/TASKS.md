@@ -1497,7 +1497,7 @@
 
 > 来源：用户 2026-12-04 实测——.json 不被识别为文本，l/Enter 未用默认 vim 打开。编号沿用 FIX 批次先例取 FIX-13（FIX-11/12 已被 review 整改与 AGENTS 修正占用，查 TASKS 无冲突）。
 
-- [x] FIX-13-1 `mime_of` json/jsonc/json5 改归 `text/plain`（与 is_text_like 同源），默认 text/* 规则命中 edit_text(vim)；重写 `m94_json_is_text_and_opens_with_default_editor` 用 `Config::default()` 规则表（旧版空规则表断言 SystemDefault 未覆盖真实默认配置）；新增 `fix13_json_opens_with_default_vim_via_text_rule`（open_selected + pending_external 端到端）；ACCEPTANCE §146（2026-12-04：844 单测 + 14 集成全绿；未发版）
+- [x] FIX-13-1 `mime_of` json/jsonc/json5 改归 `text/plain`（与 is_text_like 同源），默认 text/* 规则命中 edit_text(vim)；重写 `m94_json_is_text_and_opens_with_default_editor` 用 `Config::default()` 规则表（旧版空规则表断言 SystemDefault 未覆盖真实默认配置）；新增 `fix13_json_opens_with_default_vim_via_text_rule`（open_selected + pending_external 端到端）；ACCEPTANCE §149（2026-12-04：844 单测 + 14 集成全绿；未发版；FIX-14 修正重号）
 
 ## REVIEW-TPL — 代码审查任务模板与触发规则（2026-12-04 蒸馏，见 SPEC REVIEW-TPL 节）
 
@@ -1518,3 +1518,9 @@
 > 来源：93004a6 review 附注；前缀 `FIX-12` 在 docs/ 与 src/ 无历史批次命中（仅本轮计划提及）。
 
 - [x] FIX-12-1 AGENTS §11 触发规则改指向 `docs/*-CONTRACT.md` 实际清单（2026-12-04；harness 十六条全绿）
+
+## FIX-14 — review 72a5712 全项整改（2026-12-04，见 SPEC FIX-14 节）
+
+> 来源：commit `72a5712` 只读 review 报告的全部必修 / 建议 / 可选；前缀 `FIX-14` 在 docs/ 与 src/ 无历史批次命中。
+
+- [x] FIX-14-1 ACCEPTANCE FIX-13 节重编号 146→149 并同步 TASKS 引用；既有重号 M35→151、M114→152；两处 FIX-11 注释改正；NOTES/GUIDE/CHANGELOG 补 `application/json` 迁移说明；`starts_with("vim ")` 与按文件名定位 cursor 两项可选修复；harness R14 增章节号唯一检查（2026-12-04；844 单测 + 14 集成、harness 十六条全绿）

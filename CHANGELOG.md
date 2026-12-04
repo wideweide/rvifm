@@ -5,6 +5,11 @@
 
 ## [Unreleased]
 
+### FIX-13/14（2026-12-04，未发版）
+
+- JSON 家族（`.json` / `.jsonc` / `.json5`）按 `text/plain` 归类，默认 `text/*` 规则以 `edit_text`（vim）打开；自定义 `mime = "application/json"` 规则需改为 name glob。
+- review 整改：验收章节号去重（新增规则由 harness 校验）、回归测试改用生产等价配置并按文件名定位条目。
+
 ### I18N 第一批（2026-12-03，未发版）
 
 - `README.en.md` 头部加翻译基线注释（`Translated from README.md @ <hash>, version <x.y.z>`），中文 README 文档导航加英文入口。

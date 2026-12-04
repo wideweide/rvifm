@@ -3160,3 +3160,22 @@ append_rules = [
 - 不改 review 流程语义、不改模板本体、不改版本号、不触发发布。
 
 **门禁**：`harness_check` 十六条；docs-only。
+
+## FIX-14 — review 72a5712 全项整改（2026-12-04 蒸馏）
+
+**来源**：对 commit `72a5712`（FIX-13）的结构化审查报告：1 必修 + 2 建议 + 2 可选，以及「harness 未检出重复章节号」的门禁缺口；用户确认后全项执行。
+
+**MUST**
+
+1. **FIX-14-1** ACCEPTANCE 中 FIX-13 新节由 `§146` 改为 `§149`（原 `§146` 已被 REVIEW-TPL 占用，FIX-11/12 占 147/148），同步 `TASKS.md` 的 §146 引用为 §149；R14 全量查重另检出两处既有重号——M35 批次（原 §35，历史入口占用）顺延 `§151`，M114（原 §118，M113 占用）顺延 `§152`，两者无外部 `§` 引用。
+2. **FIX-14-2** `src/opener.rs` 与 `src/app/tests/ops_mod.rs` 中误写的「FIX-11」注释改为 FIX-13。
+3. **FIX-14-3** 补 `application/json` → `text/plain` 的迁移说明（NOTES / GUIDE / CHANGELOG）：旧 `mime = "application/json"` 自定义规则不再命中，需改 name glob；默认配置不受影响。
+4. **FIX-14-4** `m94_json` 的 `cmd.contains("vim")` 改 `starts_with("vim ")`；`fix13_*` 按文件名定位 cursor 而非假设字典序。
+5. **FIX-14-5** `harness_check.py` R14 增「ACCEPTANCE 章节号唯一」检查（R14-ACC-NUM），不新增规则编号，保持「十六条」口径。
+
+**OUT_OF_SCOPE**
+
+- 不改 FIX-13 的运行时行为（mime 归类与默认 vim 打开语义不变）。
+- 不改版本号、不触发发布。
+
+**门禁**：`cargo fmt --check` / `cargo clippy --all-targets -- -D warnings` / `cargo build` / `cargo test`（844 单测 + 14 集成）/ `harness_check` 十六条（含 R14-ACC-NUM 负向自检）。

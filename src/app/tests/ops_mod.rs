@@ -1994,7 +1994,7 @@ fn audit7_block_opener_hands_off_to_pending_external() {
 
 #[test]
 fn fix13_json_opens_with_default_vim_via_text_rule() {
-    // FIX-11 回归：默认配置下 .json（及 .jsonc/.json5）的 l/Enter 走默认
+    // FIX-13 回归：默认配置下 .json（及 .jsonc/.json5）的 l/Enter 走默认
     // edit_text=vim（text/* 规则命中），而不是系统 opener——旧版
     // mime_of 把 json 归为 application/json，text/* 规则不命中，落系统
     // opener（桌面默认应用），“文本默认走 vim”被破坏。
@@ -2005,8 +2005,14 @@ fn fix13_json_opens_with_default_vim_via_text_rule() {
     let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
     // AUDIT-14：宿主可能处于 tmux，显式关闭新窗口路由以确定性覆盖挂起分支。
     state.config.ui.terminal_in_new_window = false;
-    for (idx, name) in ["data.json", "data.json5", "data.jsonc"].iter().enumerate() {
-        // 目录优先排序：临时目录无子目录，三个文件按字典序排列。
+    for name in ["data.json", "data.json5", "data.jsonc"] {
+        // 按文件名定位，避免依赖默认排序口径（FIX-14 审查可选）。
+        let idx = state
+            .active_tab()
+            .entries
+            .iter()
+            .position(|e| e.name == name)
+            .unwrap_or_else(|| panic!("条目缺失: {name}"));
         state.active_tab_mut().cursor = idx;
         let mut msg = None;
         open_selected(&mut state, &mut msg);

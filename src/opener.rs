@@ -147,7 +147,7 @@ fn mime_of(path: &Path) -> String {
         "html" | "htm" => "text/html",
         "css" => "text/css",
         "js" | "mjs" => "text/javascript",
-        // FIX-11：JSON 家族按文本归类（与 is_text_like 同源）——结构化
+        // FIX-13：JSON 家族按文本归类（与 is_text_like 同源）——结构化
         // 数据格式本质是文本（RFC 8259），默认 text/* 规则须命中 vim；
         // 需要按 JSON 特化规则的用户用 name glob（*.json）命中，不受影响。
         "json" | "jsonc" | "json5" => "text/plain",
@@ -552,7 +552,7 @@ mod tests {
         assert_eq!(actions.len(), 2, "edit_text + open 两个动作");
         match &actions[0] {
             OpenAction::Run { cmd, block } => {
-                assert!(cmd.contains("vim"), "应以 vim 打开: {cmd}");
+                assert!(cmd.starts_with("vim "), "应以 vim 打开: {cmd}");
                 assert!(*block, "edit_text 默认 block=true");
             }
             other => panic!("首动作应为 Run(vim)，实际 {other:?}"),

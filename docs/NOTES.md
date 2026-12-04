@@ -2436,6 +2436,13 @@ rvifm record  → 静默记录访问
 - **现象**：`.json` 不被识别为文本，l/Enter 未用默认 vim 打开（走系统 opener / 桌面默认应用）。
 - **根因**：`is_text_like` 把 json 归为文本（预览正常），但 `mime_of` 把 json 归为 `application/json`，默认 opener 规则 `text/*` 不命中 → 落系统 opener。两个分类函数口径不一致。
 - **为何旧测试没拦住**：0066ee8 新增的 `m94_json` 用**空规则表**（`OpenLayers::default()`）断言 `SystemDefault`——真实默认配置（`Config::default()` 与生成模板均有 `text/*` append 规则）下 .json 同样落系统 opener，只是路径不同；测试场景与真实行为脱节，给出虚假信心。
-- **修复**：`mime_of` json/jsonc/json5 改归 `text/plain`（与 `is_text_like` 同源；JSON 本质是文本，RFC 8259）。需要按 JSON 特化的用户用 name glob（`*.json`）命中，不受影响。
+- **修复**：`mime_of` json/jsonc/json5 改归 `text/plain`（与 `is_text_like` 同源；JSON 本质是文本，RFC 8259）。**迁移提示**：此前用 `mime = "application/json"` 命中的自定义 opener 规则不再触发，需改为 `name = "*.json"`（或同时保留两种匹配）；默认配置无此规则，不受影响。
 - **测试**：`m94_json` 重写为 `Config::default()` 规则表断言 vim Run 动作；新增 `fix13_json_opens_with_default_vim_via_text_rule`（`open_selected` + `pending_external` 端到端）。两个测试去掉修复均失败（已验证）。
 - **教训**：回归测试必须用**生产等价配置**（默认规则表 + 默认 opener 定义），不要用「最简单的空配置」——空配置通过不代表默认配置通过。
+
+### 2026-12-04 — FIX-14：review 全项整改的取舍
+
+- **WHY**：FIX-13 新增节误用 §146（`REVIEW-TPL` 已占），FIX-11/12 又占 147/148——重编号 149 并让 harness R14 检唯一，避免以后再靠人工发现引用歧义；不新增规则编号，保持「十六条」口径。R14 全量查重另检出 M35（与 0.11.0 历史入口重号）与 M114（与 M113 重号），分别顺延 §151/§152——外部 `§` 引用均指向历史入口/M113，故改后者。
+- **WHY**：`mime_of` 改 `text/plain` 会让旧的 `mime = "application/json"` 自定义规则静默失效，原「不受影响」措辞不准确；改为明确迁移说明（name glob），默认配置仍无感。
+- **WHY**：`cmd.contains("vim")` 会被 `nvim` 命中，收紧为 `starts_with("vim ")`；测试按文件名定位 cursor，避免依赖默认排序口径。
+- **取舍**：不改 FIX-13 运行时行为，仅整改文档编号、注释、迁移说明与测试断言。

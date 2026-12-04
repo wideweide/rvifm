@@ -211,6 +211,12 @@ check("R14-ACC-DEFERRED", not _unmarked,
       f"ACCEPTANCE 有 {len(_unmarked)} 个未勾项缺少 deferred/人工验收标记，"
       f"首例: {_unmarked[0][:80]}" if _unmarked else "")
 
+# FIX-14：章节号唯一性——FIX-13 曾误用 §146 与 REVIEW-TPL 重号，导致 §146 引用歧义。
+_acc_nums = re.findall(r"^## (\d+)\.", acceptance, re.M)
+_dup_nums = sorted({n for n in _acc_nums if _acc_nums.count(n) > 1}, key=int)
+check("R14-ACC-NUM", not _dup_nums,
+      f"ACCEPTANCE 章节号重复: {_dup_nums}" if _dup_nums else "")
+
 # ── R15：契约简化项在 ACCEPTANCE 有对应未勾条目 ─────────────────────
 # 契约超前于实现时必须有可见的验收缺口，避免“契约写了=已实现”的误读。
 _required_contract_tokens = ("V5-2", "V5-3")

@@ -389,6 +389,8 @@ FTP/WebDAV 纯 std 实现，口令经 AskPass 注入不落盘。
 | `remotes.toml` | SFTP 远端覆盖（在**数据目录**：Linux/macOS `~/.local/share/rvifm/`、Windows `%LOCALAPPDATA%\rvifm\`） |
 | `session.toml` | 会话自动保存（可关） |
 
+> **迁移提示（FIX-13）**：`.json` / `.jsonc` / `.json5` 现按 `text/plain` 归类，默认 `text/*` 规则会以 `edit_text`（vim）打开。若你原有的 opener 规则写的是 `mime = "application/json"`，该规则不再命中，请改为 `name = "*.json"` 等 name glob；默认配置无此规则，不受影响。
+
 最小示例（键位 + 主题）：
 
 ```toml

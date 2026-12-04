@@ -957,7 +957,7 @@
 
 - A6–A9/A11–A12 同时为 M34 批次的真机复核面（§34 各条已在 TestBackend 层验证）。
 - 历史 ACCEPTANCE 节（M0–M33）的未勾选 `[ ]` 为 M31-4 机械转换产物与时代性验收记录，不代表当前状态；当前版本的实测入口即本节。
-## 35. M35 — 文档与发布一致性（见 SPEC M35 节）
+## 151. M35 — 文档与发布一致性（见 SPEC M35 节；原 §35 与历史入口重号，FIX-14 顺延）
 
 ### M35-1 状态漂移清零
 - [x] AGENTS §10 当前阶段/任务/基线与 STATE 一致（不再指向 AUDIT-1/v0.8.0）。（2026-11-21）
@@ -1638,7 +1638,7 @@
 - [x] M113-3 回归测试覆盖显示行检索/高亮、`n/N`、末屏高度和搜索栏；质量门禁通过。
 - [x] M113-4 Markdown 后台渲染收到 viewer 实际列宽，并把该宽度随缓存结果保存。
 
-## 118. M114 — Markdown 大文件末屏滚动修复（见 SPEC M114 节）
+## 152. M114 — Markdown 大文件末屏滚动修复（见 SPEC M114 节；原 §118 与 M113 重号，FIX-14 顺延）
 
 - [x] M114-1 大 md 文件 `G` 到末屏、j 可滚到最后；行数由 md 渲染独占。
 - [x] M114-2 文档/验收/门禁，仅提交代码。
@@ -1924,7 +1924,7 @@
 - [x] FM-3 预览 pane 内拖选恢复 M126 语义：选区高亮生效、释放复制所见文本（回归测试断言 `text_selection` 与复制消息）
 - [x] FM-4 VIEW-CONTRACT §3.6 补「单击预览 pane 不切焦点」行；`cargo fmt` / `clippy --all-targets -D warnings` / `build` / `test` / `--version` 全绿（843 单测 + 14 集成）；不触发版本 bump/tag/Release
 
-## 146. FIX-13 — JSON 家族默认 vim 打开回归（见 SPEC M78-1 / M51-3）
+## 149. FIX-13 — JSON 家族默认 vim 打开回归（见 SPEC M78-1 / M51-3）
 
 - [x] FJ-1 `mime_of` 把 `json`/`jsonc`/`json5` 归为 `text/plain`（与 `is_text_like` 同源），默认 `text/*` opener 规则命中 `edit_text`（vim）；`m94_json_is_text_and_opens_with_default_editor` 改用 `Config::default()` 规则表断言 vim 动作（旧版误用空规则表断言 `SystemDefault`，真实默认配置下 .json 落系统 opener，回归漏网；去掉修复即失败）
 - [x] FJ-2 默认配置下 `.json`/`.jsonc`/`.json5` 的 `l`/Enter 走 vim 挂起命令（`fix13_json_opens_with_default_vim_via_text_rule`：`open_selected` + `pending_external` 断言，去掉修复即失败）
@@ -1943,3 +1943,7 @@
 ## 148. FIX-12 — AGENTS §11 措辞小修（见 SPEC FIX-12 节）
 
 - [x] RC-2 AGENTS §11 契约清单位置指向 `docs/*-CONTRACT.md`，不再引用不存在的 README 文档导航契约条目；harness 十六条全绿
+
+## 150. FIX-14 — review 72a5712 全项整改（见 SPEC FIX-14 节）
+
+- [x] RC-3 ACCEPTANCE 章节号唯一（FIX-13 §149、FIX-14 §150、既有重号 M35 §151 / M114 §152），TASKS 引用已同步；注释 FIX 号正确；`application/json` 迁移说明已入 NOTES/GUIDE/CHANGELOG；vim 命令断言用 `starts_with`，测试按文件名定位；`R14-ACC-NUM` 负向自检通过，844 单测 + 14 集成与 harness 十六条全绿
