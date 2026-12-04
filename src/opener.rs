@@ -147,7 +147,10 @@ fn mime_of(path: &Path) -> String {
         "html" | "htm" => "text/html",
         "css" => "text/css",
         "js" | "mjs" => "text/javascript",
-        "json" => "application/json",
+        // FIX-11：JSON 家族按文本归类（与 is_text_like 同源）——结构化
+        // 数据格式本质是文本（RFC 8259），默认 text/* 规则须命中 vim；
+        // 需要按 JSON 特化规则的用户用 name glob（*.json）命中，不受影响。
+        "json" | "jsonc" | "json5" => "text/plain",
         "xml" => "text/xml",
         "rs" | "c" | "h" | "cpp" | "py" | "go" | "sh" | "vifm" | "vim" | "cfg" | "conf" => {
             "text/plain"
@@ -526,17 +529,39 @@ mod tests {
 
     #[test]
     fn m94_json_is_text_and_opens_with_default_editor() {
-        // 回归：.json 必须识别为文本，且无规则时以系统默认（vim）打开。
+        // 回归：JSON 家族必须识别为文本，且**默认配置**（text/* 规则 +
+        // edit_text=vim）下 l/Enter 以 vim 打开——不是系统 opener。
+        // （旧版误用空规则表断言 SystemDefault，未覆盖真实默认配置，
+        // 导致 .json 实际走系统 opener 的回归漏网。）
         let dir = tempfile::TempDir::new().unwrap();
+        for name in ["data.json", "data.jsonc", "data.json5"] {
+            let path = dir.path().join(name);
+            std::fs::write(&path, b"{\"a\":1,\"b\":[2,3]}").unwrap();
+            assert!(is_text_like(&path), "{name} 应识别为文本");
+            assert_eq!(
+                mime_of(&path),
+                "text/plain",
+                "{name} 须按文本归类，默认 text/* 规则才能命中 vim"
+            );
+        }
         let json = dir.path().join("data.json");
-        std::fs::write(&json, b"{\"a\":1,\"b\":[2,3]}").unwrap();
-        assert!(is_text_like(&json), ".json 应识别为文本");
-        assert_eq!(mime_of(&json), "application/json");
-        // 无 opener 规则 → SystemDefault（默认编辑器 vim）。
-        let layers = crate::opener::OpenLayers::default();
-        let defs = std::collections::BTreeMap::new();
-        let actions = resolve_open_actions(&layers, &defs, &json);
-        assert_eq!(actions, vec![OpenAction::SystemDefault]);
+        // 默认配置（Config::default() 与首次启动生成的模板同规则表）：
+        // text/* 命中 → use = ["edit_text", "open"] → vim 挂起命令 + 系统回退。
+        let cfg = crate::config::Config::default();
+        let actions = resolve_open_actions(&cfg.open, &cfg.opener, &json);
+        assert_eq!(actions.len(), 2, "edit_text + open 两个动作");
+        match &actions[0] {
+            OpenAction::Run { cmd, block } => {
+                assert!(cmd.contains("vim"), "应以 vim 打开: {cmd}");
+                assert!(*block, "edit_text 默认 block=true");
+            }
+            other => panic!("首动作应为 Run(vim)，实际 {other:?}"),
+        }
+        assert_eq!(
+            actions[1],
+            OpenAction::SystemDefault,
+            "open → 系统 opener 回退"
+        );
     }
 
     #[test]

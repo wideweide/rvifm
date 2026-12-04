@@ -2430,3 +2430,12 @@ rvifm record  → 静默记录访问
 - **WHY**：四处 `pane_covered_by_viewer` 拼装同一份 layout/viewing/focus 参数，抽局部闭包（只捕获 Copy 值，不借 `state`）消除新增分支漏加守卫的风险；不改命中语义。
 - **WHY**：原测试仅断言 `msg.is_none()`，虽能排除复制失败，但不证明复制的是所见文本；直接对 `screen_buf` 调 `extract_text` 断言含预览词，避免依赖剪贴板捕获。
 - **范围**：AGENTS §11「README 文档导航中的契约清单」措辞错误已由 FIX-12 小修——改指向 `docs/*-CONTRACT.md` 实际清单。
+
+### 2026-12-04 — FIX-13：JSON 家族默认 vim 打开回归（测试场景错误）
+
+- **现象**：`.json` 不被识别为文本，l/Enter 未用默认 vim 打开（走系统 opener / 桌面默认应用）。
+- **根因**：`is_text_like` 把 json 归为文本（预览正常），但 `mime_of` 把 json 归为 `application/json`，默认 opener 规则 `text/*` 不命中 → 落系统 opener。两个分类函数口径不一致。
+- **为何旧测试没拦住**：0066ee8 新增的 `m94_json` 用**空规则表**（`OpenLayers::default()`）断言 `SystemDefault`——真实默认配置（`Config::default()` 与生成模板均有 `text/*` append 规则）下 .json 同样落系统 opener，只是路径不同；测试场景与真实行为脱节，给出虚假信心。
+- **修复**：`mime_of` json/jsonc/json5 改归 `text/plain`（与 `is_text_like` 同源；JSON 本质是文本，RFC 8259）。需要按 JSON 特化的用户用 name glob（`*.json`）命中，不受影响。
+- **测试**：`m94_json` 重写为 `Config::default()` 规则表断言 vim Run 动作；新增 `fix13_json_opens_with_default_vim_via_text_rule`（`open_selected` + `pending_external` 端到端）。两个测试去掉修复均失败（已验证）。
+- **教训**：回归测试必须用**生产等价配置**（默认规则表 + 默认 opener 定义），不要用「最简单的空配置」——空配置通过不代表默认配置通过。

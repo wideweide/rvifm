@@ -1493,6 +1493,12 @@
 
 - [x] FIX-10-1 `handle_mouse` 空白区/`..` 行四分支加 `pane_covered_by_viewer` 守卫：查看器覆盖 pane 点击不改焦点/不移光标/不导航；双回归测试（`mouse_blank_area_click_focuses_pane_without_opening` 防护空白区修复、`mouse_click_on_viewer_pane_keeps_focus_and_text_drag_works` 防护本回归）；VIEW-CONTRACT §3.6 补单击行；ACCEPTANCE §145（2026-12-04：843 单测 + 14 集成全绿；未发版）
 
+## FIX-13 — JSON 家族默认 vim 打开回归（2026-12-04 增补；用户实测，见 SPEC M78-1 / M51-3）
+
+> 来源：用户 2026-12-04 实测——.json 不被识别为文本，l/Enter 未用默认 vim 打开。编号沿用 FIX 批次先例取 FIX-13（FIX-11/12 已被 review 整改与 AGENTS 修正占用，查 TASKS 无冲突）。
+
+- [x] FIX-13-1 `mime_of` json/jsonc/json5 改归 `text/plain`（与 is_text_like 同源），默认 text/* 规则命中 edit_text(vim)；重写 `m94_json_is_text_and_opens_with_default_editor` 用 `Config::default()` 规则表（旧版空规则表断言 SystemDefault 未覆盖真实默认配置）；新增 `fix13_json_opens_with_default_vim_via_text_rule`（open_selected + pending_external 端到端）；ACCEPTANCE §146（2026-12-04：844 单测 + 14 集成全绿；未发版）
+
 ## REVIEW-TPL — 代码审查任务模板与触发规则（2026-12-04 蒸馏，见 SPEC REVIEW-TPL 节）
 
 > 来源：用户对 review prompt 结构的评估结论（骨架通用，替换两处占位符即可）。编号冲突检查：`REVIEW-TPL` 前缀在 docs/ 与 src/ 零命中。**已执行并关闭（2026-12-04）。**

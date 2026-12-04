@@ -1924,6 +1924,12 @@
 - [x] FM-3 预览 pane 内拖选恢复 M126 语义：选区高亮生效、释放复制所见文本（回归测试断言 `text_selection` 与复制消息）
 - [x] FM-4 VIEW-CONTRACT §3.6 补「单击预览 pane 不切焦点」行；`cargo fmt` / `clippy --all-targets -D warnings` / `build` / `test` / `--version` 全绿（843 单测 + 14 集成）；不触发版本 bump/tag/Release
 
+## 146. FIX-13 — JSON 家族默认 vim 打开回归（见 SPEC M78-1 / M51-3）
+
+- [x] FJ-1 `mime_of` 把 `json`/`jsonc`/`json5` 归为 `text/plain`（与 `is_text_like` 同源），默认 `text/*` opener 规则命中 `edit_text`（vim）；`m94_json_is_text_and_opens_with_default_editor` 改用 `Config::default()` 规则表断言 vim 动作（旧版误用空规则表断言 `SystemDefault`，真实默认配置下 .json 落系统 opener，回归漏网；去掉修复即失败）
+- [x] FJ-2 默认配置下 `.json`/`.jsonc`/`.json5` 的 `l`/Enter 走 vim 挂起命令（`fix13_json_opens_with_default_vim_via_text_rule`：`open_selected` + `pending_external` 断言，去掉修复即失败）
+- [x] FJ-3 `cargo fmt` / `clippy --all-targets -D warnings` / `build` / `test` / `--version` 全绿（844 单测 + 14 集成）；不触发版本 bump/tag/Release
+
 ## 146. REVIEW-TPL — 代码审查模板与触发规则（见 SPEC REVIEW-TPL 节；待用户确认后执行）
 
 - [x] RT-1 `docs/templates/REVIEW-TASK.md` 存在且含全部骨架：占位符仅两处、只读边界、A–F 维度、分级表、完成度存疑独立节、只能改三处排序、两个变体（待确认后执行）
