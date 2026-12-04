@@ -701,6 +701,7 @@ pub(crate) fn live_find_key(
             KeyCode::Esc | KeyCode::Char('w') => {
                 // FIX-19：Esc/w 关闭浏览 pane 回 S2（保留 normal=true）。
                 lf.preview_open = false;
+                *msg = Some("已关闭预览".to_owned());
                 return LiveFindOutcome::Stay((None, Some(false)));
             }
             KeyCode::Char('c') if ctrl => {
@@ -834,6 +835,9 @@ pub(crate) fn live_find_key(
                 lf.preview_open = !lf.preview_open;
                 if lf.preview_open {
                     lf.sync_preview_to_selection();
+                    *msg = Some("已开启预览（Tab 进入查看）".to_owned());
+                } else {
+                    *msg = Some("已关闭预览".to_owned());
                 }
                 return LiveFindOutcome::Stay((None, None));
             }

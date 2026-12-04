@@ -1767,43 +1767,24 @@ pub(crate) fn render_live_find(
     // SEARCH-CONTRACT：列表替换焦点栏、预览在对侧——与 frecency 一致。
     let [tab_bar_area, _left, _right, status_area] =
         pane_layout(frame.area(), crate::config::LayoutMode::Dual, false);
-    let (list_area, preview_area) = if !normal {
-        // S1 单 pane：列表占满 tab_bar 和 status 之间的 main 区。
+    // S1 或 S2 浏览未开启时，列表占满 tab_bar 和 status 之间的 main 区。
+    let main_area = {
         let [_tb, main, _st] = Layout::vertical([
             Constraint::Length(1),
             Constraint::Min(0),
             Constraint::Length(1),
         ])
         .areas(frame.area());
-        (
-            main,
-            ratatui::layout::Rect {
-                x: 0,
-                y: 0,
-                width: 0,
-                height: 0,
-            },
-        )
-    } else if lf.preview_open {
+        main
+    };
+    // 零宽占位——预览 pane 未渲染时的 sentinel。
+    let zero = ratatui::layout::Rect::new(0, 0, 0, 0);
+    let (list_area, preview_area) = if !normal || !lf.preview_open {
+        // S1 输入态 或 S2 浏览未开启（:find 默认）——单 pane 列表占满。
+        (main_area, zero)
+    } else {
         // S2/S2' 浏览已开启：双 pane 布局——列表在焦点栏，预览在对侧。
         preview_layout_areas(frame.area(), focus, false)
-    } else {
-        // FIX-19：S2 浏览未开启（:find 默认）——列表占满焦点栏。
-        let [_tb, main, _st] = Layout::vertical([
-            Constraint::Length(1),
-            Constraint::Min(0),
-            Constraint::Length(1),
-        ])
-        .areas(frame.area());
-        (
-            main,
-            ratatui::layout::Rect {
-                x: 0,
-                y: 0,
-                width: 0,
-                height: 0,
-            },
-        )
     };
     let tab_spans = tab_bar_spans(state, tab_bar_area.width, false);
     frame.render_widget(Paragraph::new(Line::from(tab_spans)), tab_bar_area);
@@ -1823,13 +1804,14 @@ pub(crate) fn render_live_find(
                 )
             })
             .unwrap_or_else(|| "查看: 无选中".to_owned());
-        let title_line = Line::from(Span::styled(
-            preview_title,
-            Style::default().add_modifier(Modifier::BOLD),
-        ));
         // FIX-19：边框与目录列表同源——读 [ui] pane_borders（默认无边框 +
-        // TopLine 式标题行，焦点/非焦点配色同vifm_style TopLineSel/TopLine）。
+        // TopLine 式标题行，焦点/非焦点配色同 vifm_style TopLineSel/TopLine）。
         let pv_inner = if state.config.ui.pane_borders {
+            // 边框模式：Block 标题预加 BOLD（Block 无直接 token 套标题的 API）。
+            let title_line = Line::from(Span::styled(
+                preview_title,
+                Style::default().add_modifier(Modifier::BOLD),
+            ));
             let block = ratatui::widgets::Block::default()
                 .title(title_line)
                 .borders(ratatui::widgets::Borders::ALL)
@@ -1837,6 +1819,8 @@ pub(crate) fn render_live_find(
             frame.render_widget(block, preview_area);
             preview_area.inner(ratatui::layout::Margin::new(1, 1))
         } else {
+            // 无边框模式：标题行样式完全交给主题 token（TopLineSel/TopLine），
+            // 不预加 BOLD——与目录列表 pane_path_line 渲染风格同源。
             let [topline, rest] =
                 Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(preview_area);
             let title_style = if focus_viewer {
@@ -1844,7 +1828,10 @@ pub(crate) fn render_live_find(
             } else {
                 vifm_style("TopLine")
             };
-            frame.render_widget(Paragraph::new(title_line).style(title_style), topline);
+            frame.render_widget(
+                Paragraph::new(Line::from(Span::from(preview_title))).style(title_style),
+                topline,
+            );
             rest
         };
         if let Some(entry) = item {
