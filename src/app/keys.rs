@@ -1233,9 +1233,9 @@ pub(crate) fn frec_pane_key(
             *msg = Some("已取消移除书签".to_owned());
             return Outcome::Continue;
         }
-        // FIX-18：无 gg 返首修复——g_pending 泄漏：g 后按不动光标的无关键
-        // （v/w/d/y 等）不清 pending，下次单 g 直接跳首条（preview_last_path
-        // 只在条目变化时才清）。非 g/G/gi 延续键一律清。
+        // FIX-18：非 g/G/gi 的任何键清 g_pending（before-match 全局清理，
+        // 避免按 v/w/d/y 等有独立 match 分支的键时遗漏清理；延续键在各自
+        // 分支内自己处理 g_pending 状态）。
         if !matches!(key.code, KeyCode::Char('g') | KeyCode::Char('G'))
             && !(key.code == KeyCode::Char('i') && pane.g_pending)
         {

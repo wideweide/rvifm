@@ -3043,7 +3043,8 @@ mod tests {
     #[test]
     fn fix18_restore_entries_batch_roundtrip() {
         // FIX-18：批量删除 → 批量恢复走单次事务；重放后 300 条全部可见，
-        // 且批量路径耗时必须低于「逐条打开 store」的对照路径（同机比较）。
+        // 且批量路径耗时必须低于「逐条打开 store」的对照路径（同机、同
+        // 条目数比较，公平验证 N 次 open vs 1 次 open 的 overhead 差异）。
         let tmp = TempDir::new().unwrap();
         let db = tmp.path().join("frecency.redb");
         let pending = tmp.path().join("events.pending");
@@ -3052,12 +3053,11 @@ mod tests {
             .collect();
 
         // 对照路径：逐条「打开 store + merge_pending + 追加事件」——
-        // 与修复前 u 批量恢复逐条 restore_entry 的结构一致（取 50 条采样，
-        // 300 条全量由批量路径承担）。
-        let sample = &entries[..50];
+        // 与修复前 u 批量恢复逐条 restore_entry 的结构一致；与批量路径
+        // 处理相同的 300 条，公平比较 N 次 open vs 1 次 open + batch append。
         let per_entry = {
             let start = std::time::Instant::now();
-            for (topic, path) in sample {
+            for (topic, path) in &entries {
                 let store = Store::open(&db).unwrap();
                 merge_pending(&store, &pending).unwrap();
                 store.append_event(&restore_record(topic, path)).unwrap();
@@ -3065,7 +3065,7 @@ mod tests {
             start.elapsed()
         };
 
-        // 批量删除 + 批量恢复：各一次 store 打开、一次事务追加。
+        // 批量删除 + 批量恢复：各一次 store 打开、一次事务追加，处理同量 300 条。
         remove_entries_at(&db, &entries).unwrap();
         let batch = {
             let start = std::time::Instant::now();
@@ -3093,14 +3093,117 @@ mod tests {
                 "批量恢复的记录应重放可见: {path}"
             );
         }
-        // 性能门禁：批量路径（300 条单次事务）必须快于逐条对照（50 条采样，
-        // 同机比较消除环境差异；若回退逐条实现，300 条将远超此阈值）。
+        // 性能门禁：批量路径（300 条单次事务）必须快于逐条路径
+        // （300 次 store.open + merge_pending + append_event）。若回退逐
+        // 条实现，N 次 open overhead 将使 per_entry 远超 batch，门禁将失败。
         eprintln!(
-            "fix18 timing: per_entry(50 次打开 store)={per_entry:?}, batch(300 条单次事务)={batch:?}"
+            "fix18 timing: per_entry(300 次 store.open)={per_entry:?}, batch(300 条单次事务)={batch:?}"
         );
         assert!(
             batch < per_entry,
             "批量恢复应快于逐条打开 store：batch={batch:?} per_entry={per_entry:?}"
         );
+    }
+
+    #[test]
+    fn fix18_restore_entries_degrade_to_pending_on_store_open_fail() {
+        // FIX-18：批量恢复——Store::open 失败时全部条目降级到 pending 文件，
+        // 返回 Ok(()) 不崩溃。用路径中间夹着一个已存在文件（blocker）触
+        // 发 open 失败：redb 无法在文件 "blocker" 内部创建子路径。
+        let tmp = TempDir::new().unwrap();
+        let blocker = tmp.path().join("blocker");
+        std::fs::write(&blocker, b"not a dir").unwrap();
+        let db_path = blocker.join("f.redb"); // blocker 是文件不是目录 → open 应失败
+        let entries: Vec<(String, String)> = (0..5)
+            .map(|i| ("file".to_owned(), format!("/tmp/fix18_d{i}.txt")))
+            .collect();
+
+        // 关键断言：open 失败 → degrade pending → 返回 Ok(())，不传播 Err 不 panic。
+        let result = restore_entries_at(&db_path, &entries);
+        assert!(result.is_ok(), "open 失败应降级 pending 而非传播 Err");
+    }
+
+    #[test]
+    fn fix18_restore_entries_degrade_to_pending_on_append_fail() {
+        // FIX-18：批量恢复——Store::open 成功但 append_events_batch 失败时，
+        // 全部条目降级到 pending 文件。先正常创建 store，然后把 db 只读。
+        let tmp = TempDir::new().unwrap();
+        let db = tmp.path().join("f.redb");
+        let pending = tmp.path().join("events.pending");
+
+        // 先初始化 store（让 Store::open 有数据库可打开）
+        let store = Store::open(&db).unwrap();
+        store
+            .append_event(&restore_record("file", "/tmp/seed.txt"))
+            .unwrap();
+        drop(store);
+
+        // 把数据库设为只读，触发 append_events_batch 失败
+        let mut perms = std::fs::metadata(&db).unwrap().permissions();
+        use std::os::unix::fs::PermissionsExt;
+        perms.set_mode(0o444);
+        std::fs::set_permissions(&db, perms).unwrap();
+
+        let entries: Vec<(String, String)> = (0..5)
+            .map(|i| ("file".to_owned(), format!("/tmp/fix18_a{i}.txt")))
+            .collect();
+
+        let result = restore_entries_at(&db, &entries);
+        assert!(result.is_ok(), "append 失败应降级 pending 而非传播 Err");
+
+        // 恢复权限以便清理
+        let mut perms = std::fs::metadata(&db).unwrap().permissions();
+        perms.set_mode(0o644);
+        std::fs::set_permissions(&db, perms).unwrap();
+
+        // 验证 pending 文件确实写入了 5 条 Navigate 事件
+        let text = std::fs::read_to_string(&pending).expect("pending 文件应存在");
+        let lines: Vec<_> = text.lines().filter(|l| !l.trim().is_empty()).collect();
+        assert_eq!(lines.len(), 5, "5 条全部应降级到 pending");
+        for line in lines {
+            let rec: EntryRecord = serde_json::from_str(line).unwrap();
+            assert_eq!(rec.kind, EntryKind::Navigate, "恢复事件应为 Navigate");
+        }
+    }
+
+    #[test]
+    fn fix18_remove_entries_degrade_to_pending_on_append_fail() {
+        // FIX-18：批量删除——append_events_batch 失败时墓碑降级到 pending。
+        let tmp = TempDir::new().unwrap();
+        let db = tmp.path().join("f.redb");
+        let pending = tmp.path().join("events.pending");
+
+        // 先初始化 store
+        let store = Store::open(&db).unwrap();
+        store
+            .append_event(&restore_record("file", "/tmp/seed2.txt"))
+            .unwrap();
+        drop(store);
+
+        // 设为只读
+        let mut perms = std::fs::metadata(&db).unwrap().permissions();
+        use std::os::unix::fs::PermissionsExt;
+        perms.set_mode(0o444);
+        std::fs::set_permissions(&db, perms).unwrap();
+
+        let entries: Vec<(String, String)> = (0..3)
+            .map(|i| ("file".to_owned(), format!("/tmp/fix18_rm{i}.txt")))
+            .collect();
+
+        let result = remove_entries_at(&db, &entries);
+        assert!(result.is_ok(), "append 失败应降级 pending 而非传播 Err");
+
+        // 恢复权限
+        let mut perms = std::fs::metadata(&db).unwrap().permissions();
+        perms.set_mode(0o644);
+        std::fs::set_permissions(&db, perms).unwrap();
+
+        let text = std::fs::read_to_string(&pending).expect("pending 文件应存在");
+        let lines: Vec<_> = text.lines().filter(|l| !l.trim().is_empty()).collect();
+        assert_eq!(lines.len(), 3, "3 条墓碑应全部降级到 pending");
+        for line in lines {
+            let rec: EntryRecord = serde_json::from_str(line).unwrap();
+            assert_eq!(rec.kind, EntryKind::Remove, "删除事件应为 Remove");
+        }
     }
 }
