@@ -2407,3 +2407,11 @@ rvifm record  → 静默记录访问
 - **WHY**：DOC-README 为 docs-only 改动，但 `cargo clippy -- -D warnings` 在既有代码上失败——rustc 1.100 引入 `question_mark`、`missing_const_for_thread_local`、`useless_format` 等 lint，加上测试内未读字段 `port`。不是本次改动引入，按「不顺手做相邻任务」先单独登记 FIX 批次。
 - **取舍**：用 `?` 替代 if-let-else；thread_local 用 `const { ... }`；HTTP 响应字节用字节字面量 `.to_vec()`；测试 State 删未读 `port` 字段（`WebDavParams` 仍用真实端口，行为不变）。
 - **踩坑**：`cargo test` 首跑在 rustc 1.100.1 增量缓存上 ICE（rmeta decoder `Box<dyn Any>`），`rm -rf target/debug/incremental` 后重跑 841 单测 + 14 集成全绿；属工具链缓存问题，非代码缺陷。
+
+### 2026-12-04 — FIX-10：空白区点击修复回归（查看器覆盖 pane 点击改焦点）
+
+- **现象**：`:view`（Dual 对侧预览）点击预览 pane 文本会改变列表焦点；用户准备拖选文字复制，结果焦点被切走、选区不生效、复制退化为条目路径。
+- **根因**：0066ee8 的空白区修复在 `hit_entry_index`/`hit_right_index` 返回 None 时一律执行 `focus = 该 pane`。但这两个函数返回 None 有两类场景：① 列表下方空白区（应聚焦）；② pane 被查看器覆盖（`:view` 对侧预览、Single/PreviewRight 查看器占位）——整栏是预览文本，点击属于 M126 拖选语义。场景 ② 被误判为 ①，焦点被切走；`mouse_text_selection_clip` 的 `preview_right = viewing && Dual && focus == Left` 判定随即失效，选区与所见文本复制全链路断掉。
+- **修复**：`handle_mouse` 空白区与 `..` 行（`..` 行位置在覆盖 pane 同样不渲染）四分支加 `pane_covered_by_viewer` 守卫；覆盖 pane 点击保持列表焦点，仅作为拖选起点。守卫与渲染同源（`pane_covered_by_viewer` 既是命中守卫也是渲染分派依据），不引入新几何。
+- **取舍**：覆盖 pane 内点击完全不做焦点/光标语义——用户切焦点仍可点另一侧列表或用 `Tab`；`:view` 下覆盖 pane 无列表可聚焦，聚焦它本就无意义。
+- **验证**：双回归测试——查看器 pane 点击保焦点 + 拖选复制（去掉守卫即失败）、空白区点击仅聚焦（防护 0066ee8 不回归）；843 单测 + 14 集成全绿。

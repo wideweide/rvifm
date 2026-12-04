@@ -1916,3 +1916,10 @@
 ## 144. FIX-CLIPPY — 既有 clippy lint 修复（见 SPEC FIX-CLIPPY 节）
 
 - [x] FC-1 `cargo clippy -- -D warnings` 与 `cargo clippy --all-targets -- -D warnings` 全绿，4 处既有 lint 已消除且行为未变（841 单元 + 14 集成通过）
+
+## 145. FIX-10 — 查看器覆盖 pane 点击改焦点回归（见 SPEC M126 / VIEW-CONTRACT §3.6）
+
+- [x] FM-1 `:view`（Dual 对侧预览）点击预览 pane 不改变列表焦点、不移动列表光标（`mouse_click_on_viewer_pane_keeps_focus_and_text_drag_works`：去掉守卫后该测试失败）
+- [x] FM-2 空白区点击仍仅聚焦该 pane、不打开高亮条目、不移光标（`mouse_blank_area_click_focuses_pane_without_opening`，防护 0066ee8 空白区修复不回归）
+- [x] FM-3 预览 pane 内拖选恢复 M126 语义：选区高亮生效、释放复制所见文本（回归测试断言 `text_selection` 与复制消息）
+- [x] FM-4 VIEW-CONTRACT §3.6 补「单击预览 pane 不切焦点」行；`cargo fmt` / `clippy --all-targets -D warnings` / `build` / `test` / `--version` 全绿（843 单测 + 14 集成）；不触发版本 bump/tag/Release

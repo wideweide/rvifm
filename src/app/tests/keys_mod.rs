@@ -785,6 +785,146 @@ fn m41_3_mouse_click_focus_and_highlight_both_panes() {
 }
 
 #[test]
+fn mouse_blank_area_click_focuses_pane_without_opening() {
+    // 2026-12-04：目录列表空白区（内区下方无条目行）单击仅聚焦该 pane：
+    // 不打开高亮条目、不移光标（修复前 `.min(len-1)` 钳到末条目会触发打开）。
+    let tmp = TempDir::new().unwrap();
+    fs::create_dir(tmp.path().join("d1")).unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.active_tab_mut().right =
+        crate::tab::Pane::from_physical(tmp.path(), Config::default()).unwrap();
+    let mut msg: Option<String> = None;
+    let area = ratatui::layout::Rect::new(0, 0, 80, 24);
+    let [_, left, right, _] = pane_layout(area, crate::config::LayoutMode::Dual, false);
+    let borders = state.config.ui.pane_borders;
+    let left_inner = left_list_area(borders, left);
+    let right_inner = left_list_area(borders, right);
+    let down = |column: u16, row: u16| MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Left),
+        column,
+        row,
+        modifiers: KeyModifiers::NONE,
+    };
+    // 焦点初始在右栏；点左栏空白（内区末行，条目区仅 `..`+d1 两行）→
+    // 仅聚焦左栏，不打开、不移光标。
+    state.active_tab_mut().focus = crate::tab::Focus::Right;
+    handle_mouse(
+        &mut state,
+        &InputMode::Normal,
+        &down(left_inner.x + 2, left_inner.y + left_inner.height - 1),
+        &mut msg,
+        area,
+    );
+    assert_eq!(
+        state.active_tab().focus,
+        crate::tab::Focus::Left,
+        "左栏空白区点击应聚焦左栏"
+    );
+    assert_eq!(state.active_tab().cursor, 0, "空白区点击不移光标");
+    assert!(
+        matches!(state.active_tab().location, Location::Physical(_)),
+        "空白区点击不打开条目: {}",
+        state.active_tab().location.display_path()
+    );
+    // 点右栏空白 → 聚焦右栏，同样不打开/不移光标。
+    handle_mouse(
+        &mut state,
+        &InputMode::Normal,
+        &down(right_inner.x + 2, right_inner.y + right_inner.height - 1),
+        &mut msg,
+        area,
+    );
+    assert_eq!(
+        state.active_tab().focus,
+        crate::tab::Focus::Right,
+        "右栏空白区点击应聚焦右栏"
+    );
+    assert_eq!(state.active_tab().right.cursor, 0, "右栏空白区点击不移光标");
+    assert!(msg.is_none(), "空白区点击不应产生消息: {msg:?}");
+}
+
+#[test]
+fn mouse_click_on_viewer_pane_keeps_focus_and_text_drag_works() {
+    // 2026-12-04：空白区修复回归——`:view` 对侧预览 pane 整栏被查看器覆盖，
+    // 点击预览文本不得改变焦点；否则焦点被切走会让
+    // `mouse_text_selection_clip` 的 preview 判定失效，M126 拖选选区与
+    // 复制（所见文本）退化为路径复制。
+    let tmp = TempDir::new().unwrap();
+    let path = tmp.path().join("demo.txt");
+    fs::write(&path, "alpha beta gamma\ndelta epsilon zeta\n").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.active_tab_mut().view_mode = true;
+    state.active_tab_mut().focus = crate::tab::Focus::Left;
+    // Dual + view + 焦点左栏 → 查看器在右栏。
+    let area = ratatui::layout::Rect::new(0, 0, 80, 24);
+    let [_, _left, right, _] = pane_layout(area, crate::config::LayoutMode::Dual, true);
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 24)).unwrap();
+    let completed = terminal
+        .draw(|f| crate::app::preview::render_view_path(f, &state, &path, right, None))
+        .unwrap();
+    state.screen_buf = Some(completed.buffer.clone());
+    let mode = InputMode::Normal;
+    let mut msg: Option<String> = None;
+    let ev = |kind: MouseEventKind, column: u16, row: u16| MouseEvent {
+        kind,
+        column,
+        row,
+        modifiers: KeyModifiers::NONE,
+    };
+    // 单击查看器 pane（内区首行 = `..` 行位置，也属预览文本）→ 不改焦点。
+    handle_mouse(
+        &mut state,
+        &mode,
+        &ev(
+            MouseEventKind::Down(MouseButton::Left),
+            right.x + 2,
+            right.y + 2,
+        ),
+        &mut msg,
+        area,
+    );
+    assert_eq!(
+        state.active_tab().focus,
+        crate::tab::Focus::Left,
+        "查看器 pane 点击不得改变焦点"
+    );
+    // 拖选查看器文本 → 选区生效；释放复制所见文本。
+    handle_mouse(
+        &mut state,
+        &mode,
+        &ev(
+            MouseEventKind::Drag(MouseButton::Left),
+            right.x + 10,
+            right.y + 4,
+        ),
+        &mut msg,
+        area,
+    );
+    assert!(
+        state.text_selection.is_some(),
+        "拖选应进入文本选区（焦点未被切走）"
+    );
+    handle_mouse(
+        &mut state,
+        &mode,
+        &ev(
+            MouseEventKind::Up(MouseButton::Left),
+            right.x + 10,
+            right.y + 4,
+        ),
+        &mut msg,
+        area,
+    );
+    assert!(msg.is_none(), "拖选释放应复制文本，实际: {msg:?}");
+    assert!(state.text_selection.is_none(), "释放后清除选区");
+    assert_eq!(
+        state.active_tab().focus,
+        crate::tab::Focus::Left,
+        "拖选后焦点仍留在左栏"
+    );
+}
+
+#[test]
 fn filter_jump_empty_query_shows_all_and_ranked_order() {
     // M8-12：空查询全显且保持传入序（load_jump_entries 返回时已按
     // aging ranked 排序，选择器不再二次排序）。

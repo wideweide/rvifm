@@ -1486,3 +1486,9 @@
 > 来源：DOC-README 批次门禁阻断；编号冲突检查：`FIX-CLIPPY` 前缀在 docs/ 与 src/ 零命中。
 
 - [x] FIX-CLIPPY-1 修 4 处既有 clippy lint（jobs.rs question_mark、ftp.rs const thread_local、webdav.rs useless_format + 测试 State dead_code；fmt/clippy all-targets/build/test 841+14/harness 十六条全绿；见 SPEC FIX-CLIPPY 1）
+
+## FIX-10 — 查看器覆盖 pane 点击改焦点回归（2026-12-04 增补；用户实测，见 SPEC M126 / VIEW-CONTRACT §3.6）
+
+> 来源：用户 2026-12-04 实测——空白区点击修复（0066ee8）回归：`:view` 对侧预览 pane 整栏被查看器覆盖，点击预览文本会改变焦点，M126 拖选选区随之失效、复制退化为路径。编号沿用 FIX 批次先例取 FIX-10；前缀零命中。
+
+- [x] FIX-10-1 `handle_mouse` 空白区/`..` 行四分支加 `pane_covered_by_viewer` 守卫：查看器覆盖 pane 点击不改焦点/不移光标/不导航；双回归测试（`mouse_blank_area_click_focuses_pane_without_opening` 防护空白区修复、`mouse_click_on_viewer_pane_keeps_focus_and_text_drag_works` 防护本回归）；VIEW-CONTRACT §3.6 补单击行；ACCEPTANCE §145（2026-12-04：843 单测 + 14 集成全绿；未发版）

@@ -3525,26 +3525,48 @@ pub(crate) fn handle_mouse(
             let has_parent = state.active_tab().has_parent_row();
             let on_parent = has_parent && mouse.row == left_inner.y;
             if on_parent {
-                let focused = {
-                    let tab = state.active_tab();
-                    tab.focus == crate::tab::Focus::Left && tab.on_parent_row
-                };
-                {
-                    let tab = state.active_tab_mut();
-                    tab.focus = crate::tab::Focus::Left;
-                    if !focused {
-                        // 单击聚焦 `..` 行。
-                        tab.on_parent_row = true;
+                // 查看器覆盖的 pane（`:view` 对侧预览）不渲染 `..` 行——
+                // 该行位置属于预览文本，按拖选语义处理，不聚焦/不导航。
+                let covered = crate::app::render::pane_covered_by_viewer(
+                    state.config.ui.layout(),
+                    state.active_tab().view_mode,
+                    state.active_tab().focus,
+                    crate::tab::Focus::Left,
+                );
+                if !covered {
+                    let focused = {
+                        let tab = state.active_tab();
+                        tab.focus == crate::tab::Focus::Left && tab.on_parent_row
+                    };
+                    {
+                        let tab = state.active_tab_mut();
+                        tab.focus = crate::tab::Focus::Left;
+                        if !focused {
+                            // 单击聚焦 `..` 行。
+                            tab.on_parent_row = true;
+                        }
                     }
-                }
-                if focused {
-                    // 已聚焦 `..` 行再次单击（含双击第二击）→ 返回上级。
-                    open_selected(state, msg);
+                    if focused {
+                        // 已聚焦 `..` 行再次单击（含双击第二击）→ 返回上级。
+                        open_selected(state, msg);
+                    }
                 }
             } else {
                 let Some(idx) = hit_entry_index(state, mouse, area) else {
                     // 空白区（列表下方无条目）：仅聚焦该 pane，不打开高亮条目。
-                    state.active_tab_mut().focus = crate::tab::Focus::Left;
+                    // 但查看器覆盖的 pane（`:view` 对侧预览）整栏都是预览文本——
+                    // 点击属于拖选语义（M126），不得改焦点；改焦点会把
+                    // `mouse_text_selection_clip` 的 preview 判定打翻，
+                    // 导致拖选预览文本时选区失效、复制退化为路径。
+                    let covered = crate::app::render::pane_covered_by_viewer(
+                        state.config.ui.layout(),
+                        state.active_tab().view_mode,
+                        state.active_tab().focus,
+                        crate::tab::Focus::Left,
+                    );
+                    if !covered {
+                        state.active_tab_mut().focus = crate::tab::Focus::Left;
+                    }
                     return;
                 };
                 let was_focused_row = {
@@ -3575,24 +3597,44 @@ pub(crate) fn handle_mouse(
             );
             let on_parent = state.active_tab().right.has_parent_row() && mouse.row == right_inner.y;
             if on_parent {
-                let focused = state.active_tab().focus == crate::tab::Focus::Right
-                    && state.active_tab().right.on_parent_row;
-                {
-                    let tab = state.active_tab_mut();
-                    tab.focus = crate::tab::Focus::Right;
-                    tab.right.on_parent_row = true;
-                }
-                if focused {
-                    let cfg = state.config.clone();
-                    if let Err(e) = state.active_tab_mut().right.return_parent(cfg) {
-                        *msg = Some(format!("返回失败: {e}"));
+                // 查看器覆盖的 pane（`:view` 对侧预览）不渲染 `..` 行——
+                // 该行位置属于预览文本，按拖选语义处理，不聚焦/不导航。
+                let covered = crate::app::render::pane_covered_by_viewer(
+                    state.config.ui.layout(),
+                    state.active_tab().view_mode,
+                    state.active_tab().focus,
+                    crate::tab::Focus::Right,
+                );
+                if !covered {
+                    let focused = state.active_tab().focus == crate::tab::Focus::Right
+                        && state.active_tab().right.on_parent_row;
+                    {
+                        let tab = state.active_tab_mut();
+                        tab.focus = crate::tab::Focus::Right;
+                        tab.right.on_parent_row = true;
+                    }
+                    if focused {
+                        let cfg = state.config.clone();
+                        if let Err(e) = state.active_tab_mut().right.return_parent(cfg) {
+                            *msg = Some(format!("返回失败: {e}"));
+                        }
                     }
                 }
                 return;
             }
             let Some(idx) = hit_right_index(state, mouse, area) else {
                 // 空白区（列表下方无条目）：仅聚焦该 pane，不打开高亮条目。
-                state.active_tab_mut().focus = crate::tab::Focus::Right;
+                // 查看器覆盖的 pane（`:view` 对侧预览）整栏都是预览文本——
+                // 点击属于拖选语义（M126），不得改焦点（同左 pane 分支）。
+                let covered = crate::app::render::pane_covered_by_viewer(
+                    state.config.ui.layout(),
+                    state.active_tab().view_mode,
+                    state.active_tab().focus,
+                    crate::tab::Focus::Right,
+                );
+                if !covered {
+                    state.active_tab_mut().focus = crate::tab::Focus::Right;
+                }
                 return;
             };
             let was_focused_row = {
