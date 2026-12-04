@@ -309,7 +309,7 @@
 ## 11. 代码审查
 
 - 当用户要求「review 某个 commit」时，**`commit id` 必须给出**；读取 `docs/templates/REVIEW-TASK.md`，替换 `{{COMMIT_HASH}}` 后执行。
-- `{{RELATED_CONTRACTS}}` 不必由用户手动给出：若未提供，agent 先执行 `git show --stat <hash>` 看改了哪些模块，再对照 `README.md`「文档导航」中的契约清单（`docs/*-CONTRACT.md`）推断涉及的契约（如改了 `src/app/keys.rs` 且涉及预览按键 → VIEW-CONTRACT；涉及命令补全 → COMMAND-CONTRACT）。
+- `{{RELATED_CONTRACTS}}` 不必由用户手动给出：若未提供，agent 先执行 `git show --stat <hash>` 看改了哪些模块，再对照 `docs/*-CONTRACT.md` 契约清单（VIEW / COMMAND / STATUSLINE / SEARCH，见 §1 必读顺序与 `docs/` 目录）推断涉及的契约（如改了 `src/app/keys.rs` 且涉及预览按键 → VIEW-CONTRACT；涉及命令补全 → COMMAND-CONTRACT）。
 - **推断结果必须先列出再审查**：输出「本次 review 将对照：X、Y、Z」，用户可在开始审查前补漏；不得默默推断后直接开审。无法确定涉及哪些契约时读全部契约；契约总数 ≤ 6 时直接读全量，比「推断 + 确认」往返更省心。跨多个模块的 commit 列出 3–4 份契约属正常，只需检查有无明显漏项。
 - review agent 只读、出报告；报告中的「必修」项由用户确认后蒸馏为 `docs/TASKS.md` 条目，走正常 harness 流程修复，不由 review agent 直接改代码。
 - 模板本体留在仓库，不硬编码进 skill 实现；若后续封装 skill，只做「读模板 + 替换占位符」的薄封装。

@@ -1506,3 +1506,9 @@
 > 来源：commit `93004a6` 只读 review 报告的两条建议 + 一条可选，用户确认后执行；编号冲突检查：`FIX-11` 前缀在 docs/ 与 src/ 无历史批次命中。
 
 - [x] FIX-11-1 契约补「不触发返回上级 + Single/PreviewRight 适用」、`handle_mouse` 抽 `covered(pane)` 闭包统一四处判定、拖选测试补 `extract_text` 所见文本断言（2026-12-04；fmt/clippy all-targets/build/test 843+14/harness 十六条全绿；AGENTS 措辞另立 FIX-12）
+
+## FIX-12 — AGENTS §11 契约清单位置措辞小修（2026-12-04，见 SPEC FIX-12 节）
+
+> 来源：93004a6 review 附注；前缀 `FIX-12` 在 docs/ 与 src/ 无历史批次命中（仅本轮计划提及）。
+
+- [x] FIX-12-1 AGENTS §11 触发规则改指向 `docs/*-CONTRACT.md` 实际清单（2026-12-04；harness 十六条全绿）

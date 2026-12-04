@@ -3146,3 +3146,17 @@ append_rules = [
 - 不改版本号、不触发发布。
 
 **门禁**：`cargo fmt --check` / `cargo clippy --all-targets -- -D warnings` / `cargo build` / `cargo test`（843 单测 + 14 集成）/ `harness_check` 十六条。
+
+## FIX-12 — AGENTS §11 契约清单位置措辞小修（2026-12-04 蒸馏）
+
+**来源**：93004a6 review 的附注——§11 原写「对照 `README.md`「文档导航」中的契约清单」，但该表并无契约条目；实际清单为 `docs/*-CONTRACT.md`。
+
+**MUST**
+
+1. **FIX-12-1** 将 §11 触发规则中的清单位置改为 `docs/*-CONTRACT.md`（VIEW / COMMAND / STATUSLINE / SEARCH，见 §1 必读顺序与 `docs/` 目录），其余触发步骤（先 `git show --stat`、先列推断结果、只读出报告）不变。
+
+**OUT_OF_SCOPE**
+
+- 不改 review 流程语义、不改模板本体、不改版本号、不触发发布。
+
+**门禁**：`harness_check` 十六条；docs-only。

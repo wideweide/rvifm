@@ -1933,3 +1933,7 @@
 ## 147. FIX-11 — review 建议与可选项整改（见 SPEC FIX-11 节）
 
 - [x] RC-1 VIEW-CONTRACT §3.6 单击行覆盖「不切焦点 / 不移光标 / 不返回上级」及 Single / PreviewRight；`handle_mouse` 无重复 `pane_covered_by_viewer` 参数拼装；查看器拖选测试断言 `extract_text` 命中预览词；843 单测 + 14 集成与 harness 十六条全绿
+
+## 148. FIX-12 — AGENTS §11 措辞小修（见 SPEC FIX-12 节）
+
+- [x] RC-2 AGENTS §11 契约清单位置指向 `docs/*-CONTRACT.md`，不再引用不存在的 README 文档导航契约条目；harness 十六条全绿
