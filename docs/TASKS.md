@@ -1556,6 +1556,6 @@
 
 > 来源：用户实测——`o/O/:find`（按名字找文件）默认不应显示浏览、`:grep`（按内容匹配）默认应显示浏览；`o/O/:find/:grep` 的浏览组件应与目录列表样式一致。已发现不一致：`O`/`:grep` 预览 pane 仍无条件带外边框（`[ui] pane_borders` 默认 false，目录列表默认无边框）。SEARCH-CONTRACT §4.1/§4.2 已补契约（2026-12-04），待用户确认后落地。
 
-- [ ] FIX-19-1 `:find`/`O` S2 默认不渲染对侧浏览 pane（结果列表占满焦点栏），`Tab` 进 S2' 后才对分；`:grep` S2 默认显示浏览 pane（SEARCH-CONTRACT §4.1）
+- [ ] FIX-19-1 `:find`/`O` S2 默认不渲染对侧浏览 pane（结果列表占满焦点栏），`w` 开启浏览 pane、`Tab` 仅在浏览已开启时切焦点（S2'）；`:grep` S2 默认显示浏览 pane（`w` 为关闭/切换）（SEARCH-CONTRACT §4.1/§3.1/§3.3）
 - [ ] FIX-19-2 搜索视图浏览 pane 边框读 `[ui] pane_borders`（默认无边框 + TopLine 式标题行，焦点/非焦点配色与目录列表同源），移除 `render_live_find` 无条件 `Borders::ALL`（SEARCH-CONTRACT §4.2）
-- [ ] FIX-19-3 文档与验收同步：GUIDE/help/CHANGELOG/tutor 搜索段、S2 键位表预览随行、ACCEPTANCE 新节；`fix19_*` 回归（`:find` S2 无对侧渲染 / `:grep` S2 有对侧渲染 / 边框随 `pane_borders` 配置）
+- [ ] FIX-19-3 文档与验收同步：GUIDE/help/CHANGELOG/tutor 搜索段、S2 键位表预览随行、ACCEPTANCE 新节；`fix19_*` 回归（`:find` S2 无对侧渲染 / `w` 开启后 `Tab` 进 S2' / `:grep` S2 有对侧渲染 / 边框随 `pane_borders` 配置）
