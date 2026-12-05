@@ -91,7 +91,8 @@ fn with_skips(text: &str, skipped: &SkipCounts) -> String {
 }
 
 /// 选区下标（列表序）：`t` 标记优先，其次 `v` 可视范围；都没有返回 None。
-fn selection_indices(
+/// `:grep` 的范围判定（`scope.rs`）与目标收集共用。
+pub(crate) fn selection_indices(
     tags: &HashSet<String>,
     entries: &[FileItem],
     visual: Option<(usize, usize)>,

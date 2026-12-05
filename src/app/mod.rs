@@ -34,6 +34,7 @@ mod preview;
 mod preview_nav;
 mod render;
 pub(crate) mod replace;
+pub(crate) mod scope;
 pub(crate) mod selection;
 
 pub(crate) use exec::*;

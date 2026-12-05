@@ -1796,3 +1796,323 @@ fn fix19_find_s2_render_matches_contract() {
         "pane_borders=true 时预览 pane 应带边框: {bordered}"
     );
 }
+
+// ── SCOPE-1：`:grep` 按选中 / 当前列表检索（SEARCH-CONTRACT §1.1）──────────
+
+/// 夹具：a/（deep/hit.txt、top.txt、other.txt）、b/（hit.txt、miss.md）与 root.txt；
+/// 除 a/other.txt 外都含 needle——整目录检索 5 处，`:find txt` 列表里 4 处。
+fn scope1_fixture_with(extra: impl FnOnce(&Path)) -> (TempDir, AppState) {
+    let tmp = TempDir::new().unwrap();
+    let p = |rel: &str| tmp.path().join(rel);
+    fs::create_dir_all(p("a/deep")).unwrap();
+    fs::create_dir_all(p("b")).unwrap();
+    fs::write(p("a/deep/hit.txt"), "needle a\n").unwrap();
+    fs::write(p("a/top.txt"), "needle top\n").unwrap();
+    fs::write(p("a/other.txt"), "nothing here\n").unwrap();
+    fs::write(p("b/hit.txt"), "needle b\n").unwrap();
+    fs::write(p("b/miss.md"), "needle md\n").unwrap();
+    fs::write(p("root.txt"), "needle root\n").unwrap();
+    extra(tmp.path());
+    let state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    (tmp, state)
+}
+
+fn scope1_fixture() -> (TempDir, AppState) {
+    scope1_fixture_with(|_| {})
+}
+
+/// 当前 grep 结果列表的 (文件名, 行号)。
+fn scope1_hits(state: &AppState) -> Vec<(String, usize)> {
+    let lf = state.live_find.as_ref().expect("live_find 已设");
+    lf.filtered
+        .iter()
+        .filter_map(|&i| lf.all.get(i))
+        .map(|it| {
+            let name = it.path.file_name().unwrap().to_string_lossy().into_owned();
+            (name, it.line.unwrap_or(0))
+        })
+        .collect()
+}
+
+/// 执行 `:grep needle`，返回状态栏消息。
+fn scope1_grep(state: &mut AppState, pattern: &str) -> String {
+    let line = format!("grep {pattern}");
+    match exec_command_impl(state, &line).unwrap() {
+        ExecOutcome::EnterLiveFind { msg: Some(m), .. } => m,
+        other => panic!("expected EnterLiveFind, got {other:?}"),
+    }
+}
+
+/// 焦点 pane 列表里指定条目名的下标。
+fn scope1_index(state: &AppState, name: &str) -> usize {
+    let tab = state.active_tab();
+    tab.focused_entries()
+        .iter()
+        .position(|i| i.name == name)
+        .unwrap_or_else(|| panic!("列表里没有 {name}"))
+}
+
+fn scope1_hit_names(state: &AppState) -> Vec<String> {
+    let mut names: Vec<String> = scope1_hits(state).into_iter().map(|h| h.0).collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn scope1_grep_without_selection_searches_whole_dir_as_before() {
+    let (_tmp, mut state) = scope1_fixture();
+    assert_eq!(scope1_grep(&mut state, "needle"), "grep: 5 个结果");
+    assert_eq!(
+        scope1_hit_names(&state),
+        vec!["hit.txt", "hit.txt", "miss.md", "root.txt", "top.txt"]
+    );
+}
+
+#[test]
+fn scope1_grep_tagged_dir_searches_only_that_subtree() {
+    let (_tmp, mut state) = scope1_fixture();
+    state.active_tab_mut().tags.insert("a".to_owned());
+    assert_eq!(
+        scope1_grep(&mut state, "needle"),
+        "grep: 2 个结果（选中 1 项）",
+        "目录递归，其它条目不参与"
+    );
+    assert_eq!(scope1_hit_names(&state), vec!["hit.txt", "top.txt"]);
+}
+
+#[test]
+fn scope1_grep_tagged_file_searches_that_file_only() {
+    let (_tmp, mut state) = scope1_fixture();
+    state.active_tab_mut().tags.insert("root.txt".to_owned());
+    assert_eq!(
+        scope1_grep(&mut state, "needle"),
+        "grep: 1 个结果（选中 1 项）"
+    );
+    assert_eq!(scope1_hits(&state), vec![("root.txt".to_owned(), 1)]);
+}
+
+#[test]
+fn scope1_grep_visual_range_scopes_to_the_range() {
+    let (_tmp, mut state) = scope1_fixture();
+    let (a, b) = (scope1_index(&state, "a"), scope1_index(&state, "b"));
+    let tab = state.active_tab_mut();
+    tab.visual = Some(a);
+    tab.cursor = b;
+    // a（递归）+ b（递归）= a/deep、a/top、b/hit、b/miss；root.txt 在选区外。
+    assert_eq!(
+        scope1_grep(&mut state, "needle"),
+        "grep: 4 个结果（选中 2 项）"
+    );
+    assert_eq!(
+        scope1_hit_names(&state),
+        vec!["hit.txt", "hit.txt", "miss.md", "top.txt"]
+    );
+}
+
+#[test]
+fn scope1_grep_tags_take_precedence_over_visual_range() {
+    let (_tmp, mut state) = scope1_fixture();
+    let (a, b) = (scope1_index(&state, "a"), scope1_index(&state, "b"));
+    let tab = state.active_tab_mut();
+    tab.tags.insert("root.txt".to_owned());
+    tab.visual = Some(a);
+    tab.cursor = b;
+    assert_eq!(
+        scope1_grep(&mut state, "needle"),
+        "grep: 1 个结果（选中 1 项）",
+        "标记优先于选区"
+    );
+    assert_eq!(scope1_hits(&state), vec![("root.txt".to_owned(), 1)]);
+}
+
+#[test]
+fn scope1_grep_parent_row_is_never_a_search_root() {
+    let (_tmp, mut state) = scope1_fixture();
+    // `..` 行不是 entries 里的条目（由 on_parent_row 单独表示）——选区与标记按条目
+    // 下标 / 名字记录，覆盖不到它；光标停在 `..` 行时命令本身被既有守卫拒绝。
+    assert!(
+        state.active_tab().entries.iter().all(|i| i.name != ".."),
+        "entries 里没有 .. 行"
+    );
+    let last = state.active_tab().focused_entries().len() - 1;
+    let tab = state.active_tab_mut();
+    tab.visual = Some(last);
+    tab.on_parent_row = true;
+    tab.cursor = 0;
+    assert_eq!(
+        exec_command_impl(&mut state, "grep needle").unwrap_err(),
+        "`..` 行仅导航（j 向下离开）: grep"
+    );
+    assert!(state.live_find.is_none(), "被拒绝时不产生检索结果");
+}
+
+#[cfg(unix)]
+#[test]
+fn scope1_grep_symlink_entry_is_not_followed() {
+    let (tmp, mut state) = scope1_fixture_with(|root| {
+        std::os::unix::fs::symlink(root.join("a"), root.join("link")).unwrap();
+    });
+    state.active_tab_mut().tags.insert("link".to_owned());
+    assert_eq!(
+        scope1_grep(&mut state, "needle"),
+        "grep: 0 个结果（选中条目不可检索：符号链接或 .. 行）"
+    );
+    assert!(scope1_hits(&state).is_empty());
+}
+
+#[test]
+fn scope1_grep_in_find_results_scopes_to_the_listed_files() {
+    let (_tmp, mut state) = scope1_fixture();
+    // `:find txt` → a/deep/hit.txt、a/other.txt、a/top.txt、b/hit.txt、root.txt（不含 miss.md）。
+    exec_command_impl(&mut state, "find txt").unwrap();
+    assert!(state.active_tab().in_results());
+    assert_eq!(
+        scope1_grep(&mut state, "needle"),
+        "grep: 4 个结果（列表内 5 个文件）",
+        "miss.md 不在列表里，不参与"
+    );
+    assert!(!scope1_hit_names(&state).contains(&"miss.md".to_owned()));
+}
+
+#[test]
+fn scope1_grep_in_find_results_with_selection_uses_selection() {
+    let (_tmp, mut state) = scope1_fixture();
+    exec_command_impl(&mut state, "find txt").unwrap();
+    let idx = state
+        .active_tab()
+        .entries
+        .iter()
+        .position(|i| i.name.replace('\\', "/").ends_with("/root.txt"))
+        .expect("结果列表里有 root.txt");
+    let tab = state.active_tab_mut();
+    tab.visual = Some(idx);
+    tab.cursor = idx;
+    assert_eq!(
+        scope1_grep(&mut state, "needle"),
+        "grep: 1 个结果（选中 1 项）"
+    );
+    assert_eq!(scope1_hits(&state), vec![("root.txt".to_owned(), 1)]);
+}
+
+#[test]
+fn scope1_grep_inside_grep_results_is_a_new_search() {
+    let (_tmp, mut state) = scope1_fixture();
+    assert_eq!(scope1_grep(&mut state, "needle"), "grep: 5 个结果");
+    // 再执行 :grep：新搜索（回原目录），不局限于上一次结果列出的行。
+    assert_eq!(scope1_grep(&mut state, "nothing"), "grep: 1 个结果");
+    assert_eq!(scope1_hits(&state), vec![("other.txt".to_owned(), 1)]);
+}
+
+/// 扫描完成的 `O`（实时递归查找）结果列表：6 个文件，不含目录。
+fn scope1_find_list(root: &Path) -> crate::state::LiveFindState {
+    let mut lf = crate::state::LiveFindState::new_find(root.to_path_buf(), false);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while lf.scanning && std::time::Instant::now() < deadline {
+        lf.drain(64);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert!(!lf.scanning, "扫描应在限时内完成");
+    lf
+}
+
+#[test]
+fn scope1_grep_in_live_find_list_uses_listed_files() {
+    let (tmp, mut state) = scope1_fixture();
+    let lf = scope1_find_list(tmp.path());
+    assert_eq!(lf.filtered.len(), 6, "O 列表 = 根目录下全部 6 个文件");
+    state.live_find = Some(lf);
+    assert_eq!(
+        scope1_grep(&mut state, "needle"),
+        "grep: 5 个结果（列表内 6 个文件）",
+        "a/other.txt 没有命中"
+    );
+}
+
+#[test]
+fn scope1_grep_in_live_find_list_with_tag_uses_tag() {
+    let (tmp, mut state) = scope1_fixture();
+    let mut lf = scope1_find_list(tmp.path());
+    let pos = lf
+        .filtered
+        .iter()
+        .position(|&i| lf.all[i].path.ends_with("miss.md"))
+        .expect("列表里有 miss.md");
+    lf.tags.insert(pos);
+    state.live_find = Some(lf);
+    assert_eq!(
+        scope1_grep(&mut state, "needle"),
+        "grep: 1 个结果（选中 1 项）"
+    );
+    assert_eq!(scope1_hits(&state), vec![("miss.md".to_owned(), 1)]);
+}
+
+#[test]
+fn scope1_grep_in_frecency_pane_lists_files_and_skips_unselected_dirs() {
+    let (tmp, _state) = scope1_fixture();
+    let entry = |rel: &str, topic: &str| crate::frecency::ScoredEntry {
+        path: tmp.path().join(rel).to_string_lossy().replace('\\', "/"),
+        topic: topic.to_owned(),
+        keyword: String::new(),
+        score: 0.0,
+        grade: crate::frecency::Grade::None,
+        last_visit: 0,
+    };
+    // 可见列表：a（目录）、a/top.txt（文件）、b（目录）。
+    let entries = vec![
+        entry("a", "dir"),
+        entry("a/top.txt", "file"),
+        entry("b", "dir"),
+    ];
+    let mut state = frec_state_with(entries, "");
+    // 无选中：只检索列表里的文件条目，目录不递归。
+    assert_eq!(
+        scope1_grep(&mut state, "needle"),
+        "grep: 1 个结果（列表内 1 个文件，2 个目录未选中不递归）"
+    );
+    assert_eq!(scope1_hits(&state), vec![("top.txt".to_owned(), 1)]);
+}
+
+#[test]
+fn scope1_grep_in_frecency_pane_with_visual_range_recurses_selected_dir() {
+    let (tmp, _state) = scope1_fixture();
+    let entry = |rel: &str, topic: &str| crate::frecency::ScoredEntry {
+        path: tmp.path().join(rel).to_string_lossy().replace('\\', "/"),
+        topic: topic.to_owned(),
+        keyword: String::new(),
+        score: 0.0,
+        grade: crate::frecency::Grade::None,
+        last_visit: 0,
+    };
+    let entries = vec![
+        entry("a", "dir"),
+        entry("a/top.txt", "file"),
+        entry("b", "dir"),
+    ];
+    let mut state = frec_state_with(entries, "");
+    // 选区覆盖前两项：a（目录）与其中的 a/top.txt → 只检索一次。
+    let pane = state.active_tab_mut().pane_frecency.as_mut().unwrap();
+    pane.visual = Some(0);
+    pane.cursor = 1;
+    assert_eq!(
+        scope1_grep(&mut state, "needle"),
+        "grep: 2 个结果（选中 2 项）"
+    );
+    assert_eq!(scope1_hit_names(&state), vec!["hit.txt", "top.txt"]);
+}
+
+#[test]
+fn scope1_grep_skips_oversize_file_and_reports_count() {
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("small.txt"), "needle\n").unwrap();
+    fs::write(
+        tmp.path().join("big.log"),
+        vec![b'n'; crate::search::GREP_MAX_FILE_BYTES as usize + 1],
+    )
+    .unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    assert_eq!(
+        scope1_grep(&mut state, "needle"),
+        "grep: 1 个结果，跳过 1 个超过 16 MiB 的文件"
+    );
+    assert_eq!(scope1_hits(&state), vec![("small.txt".to_owned(), 1)]);
+}

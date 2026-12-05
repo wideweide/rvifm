@@ -725,8 +725,18 @@ impl LiveFindState {
     /// SEARCH-5：:grep 一次性内容搜索结果，直接进入 S2（无 S1 输入态）。
     pub fn new_grep(root: PathBuf, pattern: String, show_hidden: bool) -> Result<Self, String> {
         let (items, truncated) = crate::search::grep_files(&root, &pattern, show_hidden)?;
+        Ok(Self::new_grep_with(root, pattern, items, truncated))
+    }
+
+    /// SCOPE-1：由已算好的 grep 结果构造（范围判定与检索在 `:grep` 入口完成）。
+    pub fn new_grep_with(
+        root: PathBuf,
+        pattern: String,
+        items: Vec<crate::search::ResultItem>,
+        truncated: bool,
+    ) -> Self {
         let filtered: Vec<usize> = (0..items.len()).collect();
-        Ok(Self {
+        Self {
             root,
             query: pattern,
             mode: crate::search::SearchKind::Grep,
@@ -751,7 +761,7 @@ impl LiveFindState {
             preview_open: true,
             cmd_origin_tab: None,
             id: next_live_find_id(),
-        })
+        }
     }
 
     /// SEARCH-VIEWER-KEYS / GREP-HITLINE：查看区状态是否已对齐当前选中条目。

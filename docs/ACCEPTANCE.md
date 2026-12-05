@@ -2030,16 +2030,16 @@
 
 未勾项为「待验」：对应任务完成时勾选并补门禁与 CI 结论。
 
-- [ ] SC-1 普通目录列表有 `t` 标记或 `v` 选区时，`:grep` 只检索选中条目：文件直接检索、目录递归其子目录；未选中的同级条目与子目录不出现在结果里（待验：SCOPE-1）
-- [ ] SC-2 普通目录列表无选中时 `:grep` 仍为焦点栏目录递归，结果与提示文案同改动前（待验：SCOPE-1）
-- [ ] SC-3 `O` / `:find` 结果列表与 frecency 面板内 `:grep`：有选中取选中条目，无选中取列表内全部文件条目；未选中的目录条目不递归（待验：SCOPE-1）
-- [ ] SC-4 `:grep` 结果列表内再执行 `:grep` 是新搜索（回原目录递归），不局限于上一次结果列出的行（待验：SCOPE-1）
-- [ ] SC-5 选区覆盖 `..` 行、选中符号链接时不展开上级目录、不跟随链接；同时选中目录及其下层条目只检索一次（待验：SCOPE-1）
-- [ ] SC-6 显式选中的条目本身不被父目录的忽略规则排除，其内部文件仍受 `.gitignore` 与隐藏文件配置约束（待验：SCOPE-1）
-- [ ] SC-7 单文件 > 16 MiB 不检索并计数，提示里可见跳过数（待验：SCOPE-1）
-- [ ] SC-8 `:grep` 的结果提示带范围说明（选中 N 项 / 列表内 N 个文件）（待验：SCOPE-1）
+- [x] SC-1 普通目录列表有 `t` 标记或 `v` 选区时，`:grep` 只检索选中条目：文件直接检索、目录递归其子目录；未选中的同级条目与子目录不出现在结果里（2026-12-05 SCOPE-1：`scope1_grep_tagged_dir_searches_only_that_subtree` / `scope1_grep_tagged_file_searches_that_file_only` / `scope1_grep_visual_range_scopes_to_the_range` / `scope1_grep_tags_take_precedence_over_visual_range`）
+- [x] SC-2 普通目录列表无选中时 `:grep` 仍为焦点栏目录递归，结果与提示文案同改动前（2026-12-05 SCOPE-1：`scope1_grep_without_selection_searches_whole_dir_as_before`，提示仍为 `grep: N 个结果`）
+- [x] SC-3 `O` / `:find` 结果列表与 frecency 面板内 `:grep`：有选中取选中条目，无选中取列表内全部文件条目；未选中的目录条目不递归（2026-12-05 SCOPE-1：`scope1_grep_in_find_results_scopes_to_the_listed_files` / `scope1_grep_in_find_results_with_selection_uses_selection` / `scope1_grep_in_live_find_list_uses_listed_files` / `scope1_grep_in_live_find_list_with_tag_uses_tag` / `scope1_grep_in_frecency_pane_lists_files_and_skips_unselected_dirs` / `scope1_grep_in_frecency_pane_with_visual_range_recurses_selected_dir`）
+- [x] SC-4 `:grep` 结果列表内再执行 `:grep` 是新搜索（回原目录递归），不局限于上一次结果列出的行（2026-12-05 SCOPE-1：`scope1_grep_inside_grep_results_is_a_new_search`）
+- [ ] SC-5 `..` 行不是条目列表里的一项，光标停在 `..` 行时 `:grep` 由既有守卫拒绝、上级目录不会被递归；选中的符号链接不跟随；同时选中目录及其下层条目只检索一次（待验：`scope1_grep_parent_row_is_never_a_search_root` / `scope1_prune_roots_dedupes_and_drops_nested` / frecency 选区用例已过；符号链接用例 `scope1_grep_symlink_entry_is_not_followed` 仅 Unix 编译运行，以 CI ubuntu / macOS 为准）
+- [x] SC-6 显式选中的条目本身不被父目录的忽略规则排除，其内部文件仍受 `.gitignore` 与隐藏文件配置约束（2026-12-05 SCOPE-1：`scope1_grep_scoped_root_participates_but_contents_follow_ignore_rules`，夹具带 `.git`）
+- [x] SC-7 单文件 > 16 MiB 不检索并计数，提示里可见跳过数（2026-12-05 SCOPE-1：`scope1_grep_skips_files_over_limit_and_reports` 注入小上限、`scope1_grep_skips_oversize_file_and_reports_count` 用真实 16 MiB + 1 字节文件、`scope1_grep_limit_matches_replace_file_limit`）
+- [x] SC-8 `:grep` 的结果提示带范围说明（选中 N 项 / 列表内 N 个文件）（2026-12-05 SCOPE-1：`scope1_grep_summary_scope_notes` + 各集成用例的消息断言）
 - [ ] SC-9 `:replace` 显式选中的目录条目展开为其下文件并进入确认流程；未被选中的目录条目（含 `=` 过滤出的目录）照旧跳过并计数（待验：SCOPE-2）
-- [ ] SC-10 `:replace` 的选区覆盖 `..` 行时不展开上级目录，上级文件保持原样（待验：SCOPE-2）
+- [ ] SC-10 `..` 行不是条目列表里的一项，光标停在 `..` 行时 `:replace` 由既有守卫拒绝，上级目录的文件保持原样（待验：SCOPE-2）
 - [ ] SC-11 tutor 新增「标记后 `:grep` 只检索选中项」条目；README / GUIDE 的向导条目数与覆盖率与 `doc_metrics.py` 实测一致（待验：SCOPE-3）
 - [ ] SC-12 main 最近一次 run：test×3 + fuzz + supply-chain + harness consistency 全绿（待验：批次收尾）
 - [ ] SC-13 真实终端复验：标记子目录后 `:grep` / `:replace` 的范围与状态栏范围说明的显示效果（人工验收 deferred——无交互终端，可随时补做）

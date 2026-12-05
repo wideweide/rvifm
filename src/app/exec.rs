@@ -2314,7 +2314,7 @@ pub(crate) static CMD_ARG_SCHEMAS: &[ArgSchema] = &[
     ),
     (
         "grep",
-        ":grep {模式} — 内容搜索（regex；上限 1 万）",
+        ":grep {模式} — 内容搜索（regex；上限 1 万；有 t/v 选中只检索选中条目）",
         &[
             ("--case-sensitive", "区分大小写"),
             ("--fixed-strings", "按字面量匹配（非 regex）"),
@@ -3177,22 +3177,28 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
             let show_hidden = state.config.show_hidden;
             if is_grep {
                 // SEARCH-5：本地 grep → LiveFind 状态机（直接 S2，无 S1 输入态）。
-                let lf = crate::state::LiveFindState::new_grep(
-                    base.clone(),
-                    pattern.clone(),
+                // SCOPE-1：检索范围按当前列表的选中状态决定（SEARCH-CONTRACT §1.1）；
+                // 结果提示带范围说明与超限文件跳过数。
+                let (scope, note) = crate::app::scope::grep_scope(state)?;
+                let outcome = crate::search::grep_scoped(
+                    &scope,
+                    &pattern,
                     show_hidden,
+                    crate::search::GREP_MAX_FILE_BYTES,
                 )
                 .map_err(|e| format!("grep: {e}"))?;
-                let n = lf.filtered.len();
-                let truncated = lf.truncated;
+                let msg = crate::search::grep_summary(&outcome, &scope, note);
+                let lf = crate::state::LiveFindState::new_grep_with(
+                    base,
+                    pattern,
+                    outcome.items,
+                    outcome.truncated,
+                );
                 state.live_find = Some(lf);
                 return Ok(ExecOutcome::EnterLiveFind {
                     normal: true,
                     focus_viewer: false,
-                    msg: Some(format!(
-                        "grep: {n} 个结果{}",
-                        if truncated { "（已截断）" } else { "" }
-                    )),
+                    msg: Some(msg),
                 });
             }
             let (items, truncated) = crate::search::find_files(&base, &pattern, show_hidden);

@@ -442,6 +442,60 @@ pub fn find_files_filtered(
     (items, false)
 }
 
+/// SCOPE-1：`:grep` 单文件大小上限——与 `:replace` 的单文件上限同值（同是
+/// 「可检索文本」的边界）。此前读文件没有上限，同步扫描遇到大日志会卡住界面。
+pub const GREP_MAX_FILE_BYTES: u64 = 16 * 1024 * 1024;
+
+/// SCOPE-1：`:grep` 的检索范围（SEARCH-CONTRACT §1.1）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GrepScope {
+    /// 一个目录递归（普通目录列表无选中；`:grep` 结果列表内重新搜索）。
+    Dir(PathBuf),
+    /// 显式根集合（选中的条目 / 当前列表的文件条目）：文件直接检索，目录递归。
+    Roots(Vec<PathBuf>),
+}
+
+/// SCOPE-1：范围说明（进状态栏提示）——实际检索了多少个文件 / 目录，以及列表里
+/// 有、但因没有被选中而没有递归的目录条目数。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ScopeNote {
+    /// 范围来自显式选中（标记 / 选区）。
+    pub explicit: bool,
+    /// 参与检索的文件数（根，按条目计）。
+    pub files: usize,
+    /// 参与检索（递归）的目录数（根，按条目计）。
+    pub dirs: usize,
+    /// 列表里有、但因未被选中而跳过的目录条目数。
+    pub skipped_dirs: usize,
+}
+
+/// SCOPE-1：`:grep` 的结果与统计。
+#[derive(Debug, Default)]
+pub struct GrepOutcome {
+    pub items: Vec<ResultItem>,
+    /// 是否因结果上限截断。
+    pub truncated: bool,
+    /// 因超过单文件上限而跳过的文件数。
+    pub oversize: usize,
+}
+
+/// SCOPE-1：整理根集合——去重、剔除被其它根包含的路径（选中目录的同时又选中了
+/// 它的下层条目）、按路径排序（结果顺序稳定）。`Path` 的序按路径分量比较，
+/// 祖先一定排在后代之前。
+pub fn prune_roots(roots: Vec<PathBuf>) -> Vec<PathBuf> {
+    let mut sorted = roots;
+    sorted.sort();
+    sorted.dedup();
+    let mut kept: Vec<PathBuf> = Vec::new();
+    for path in sorted {
+        if kept.iter().any(|k| path.starts_with(k)) {
+            continue;
+        }
+        kept.push(path);
+    }
+    kept
+}
+
 /// :grep——递归内容搜索（正则逐行匹配；二进制/非 UTF-8 跳过）。
 /// 返回 (条目, 是否截断)。
 pub fn grep_files(
@@ -449,14 +503,48 @@ pub fn grep_files(
     pattern: &str,
     show_hidden: bool,
 ) -> Result<(Vec<ResultItem>, bool), String> {
+    let out = grep_scoped(
+        &GrepScope::Dir(root.to_path_buf()),
+        pattern,
+        show_hidden,
+        GREP_MAX_FILE_BYTES,
+    )?;
+    Ok((out.items, out.truncated))
+}
+
+/// SCOPE-1：按范围检索内容。范围里的根本身一定参与（`ignore` 不对根条目做跳过
+/// 判断），根内部的文件仍受 .gitignore/.ignore 与隐藏文件配置约束——显式选中的
+/// 目录 / 文件因此不需要特殊分支。`max_file_bytes` 为单文件上限（测试注入）。
+pub fn grep_scoped(
+    scope: &GrepScope,
+    pattern: &str,
+    show_hidden: bool,
+    max_file_bytes: u64,
+) -> Result<GrepOutcome, String> {
     let re = regex::Regex::new(pattern).map_err(|e| format!("正则无效: {e}"))?;
-    let mut items = Vec::new();
-    for result in walker(root, show_hidden) {
+    let mut out = GrepOutcome::default();
+    let roots = match scope {
+        GrepScope::Dir(root) => vec![root.clone()],
+        GrepScope::Roots(roots) => prune_roots(roots.clone()),
+    };
+    let Some(first) = roots.first() else {
+        return Ok(out);
+    };
+    let mut builder = ignore::WalkBuilder::new(first);
+    for root in &roots[1..] {
+        builder.add(root);
+    }
+    for result in builder.hidden(!show_hidden).build() {
         let Ok(entry) = result else { continue };
         if !entry.file_type().is_some_and(|t| t.is_file()) {
             continue;
         }
         let path = entry.path().to_path_buf();
+        // 先按元数据判上限再读入——绝不读入超过上限的内容。
+        if entry.metadata().is_ok_and(|m| m.len() > max_file_bytes) {
+            out.oversize += 1;
+            continue;
+        }
         let Ok(bytes) = std::fs::read(&path) else {
             continue;
         };
@@ -468,10 +556,11 @@ pub fn grep_files(
         }; // 非 UTF-8 跳过
         for (lineno, line) in text.lines().enumerate() {
             if re.is_match(line) {
-                if items.len() >= MAX_RESULTS {
-                    return Ok((items, true));
+                if out.items.len() >= MAX_RESULTS {
+                    out.truncated = true;
+                    return Ok(out);
                 }
-                items.push(ResultItem {
+                out.items.push(ResultItem {
                     path: path.clone(),
                     line: Some(lineno + 1),
                     text: line.to_owned(),
@@ -480,7 +569,40 @@ pub fn grep_files(
             }
         }
     }
-    Ok((items, false))
+    Ok(out)
+}
+
+/// SCOPE-1：`:grep` 的状态栏结果提示。普通目录列表无选中时与改动前一致
+/// （`grep: N 个结果`）；其余范围追加说明，让人看得出这次检索了什么。
+pub fn grep_summary(out: &GrepOutcome, scope: &GrepScope, note: ScopeNote) -> String {
+    let mut text = format!("grep: {} 个结果", out.items.len());
+    if out.truncated {
+        text.push_str("（已截断）");
+    }
+    if let GrepScope::Roots(_) = scope {
+        let roots = note.files + note.dirs;
+        if note.explicit {
+            if roots == 0 {
+                text.push_str("（选中条目不可检索：符号链接或 .. 行）");
+            } else {
+                text.push_str(&format!("（选中 {roots} 项）"));
+            }
+        } else {
+            text.push_str(&format!("（列表内 {} 个文件", note.files));
+            if note.skipped_dirs > 0 {
+                text.push_str(&format!("，{} 个目录未选中不递归", note.skipped_dirs));
+            }
+            text.push('）');
+        }
+    }
+    if out.oversize > 0 {
+        text.push_str(&format!(
+            "，跳过 {} 个超过 {} MiB 的文件",
+            out.oversize,
+            GREP_MAX_FILE_BYTES / (1024 * 1024)
+        ));
+    }
+    text
 }
 
 // ── M22-5：远端 :find/:grep（RemoteFs 驱动；无 ignore 语义） ───────────────
@@ -665,6 +787,151 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let err = grep_files(tmp.path(), "([", false).unwrap_err();
         assert!(err.contains("正则无效"), "err: {err}");
+    }
+
+    #[test]
+    fn scope1_prune_roots_dedupes_and_drops_nested() {
+        let p = |s: &str| PathBuf::from(s);
+        let kept = prune_roots(vec![
+            p("/r/b.txt"),
+            p("/r/a"),
+            p("/r"),
+            p("/r/a/deep/x.txt"),
+            p("/r"),
+            p("/s/y.txt"),
+        ]);
+        assert_eq!(kept, vec![p("/r"), p("/s/y.txt")]);
+    }
+
+    #[test]
+    fn scope1_grep_scoped_root_participates_but_contents_follow_ignore_rules() {
+        let tmp = TempDir::new().unwrap();
+        let root = tmp.path();
+        // 仓库根忽略 sub/ 与 *.log；sub 内自己的 .gitignore 忽略 inner/。
+        // `ignore` 默认只在 git 仓库内应用 .gitignore——夹具必须带 .git。
+        fs::create_dir_all(root.join(".git")).unwrap();
+        fs::create_dir_all(root.join("sub/inner")).unwrap();
+        fs::write(root.join(".gitignore"), "sub/\n*.log\n").unwrap();
+        fs::write(root.join("sub/.gitignore"), "inner/\n").unwrap();
+        fs::write(root.join("sub/a.txt"), "needle\n").unwrap();
+        fs::write(root.join("sub/b.log"), "needle\n").unwrap();
+        fs::write(root.join("sub/inner/deep.txt"), "needle\n").unwrap();
+        fs::write(root.join("top.log"), "needle\n").unwrap();
+
+        let names = |scope: &GrepScope| -> Vec<String> {
+            let out = grep_scoped(scope, "needle", true, GREP_MAX_FILE_BYTES).unwrap();
+            assert_eq!(out.oversize, 0);
+            out.items
+                .iter()
+                .map(|i| i.path.file_name().unwrap().to_string_lossy().into_owned())
+                .collect()
+        };
+        // 整目录（对照现状）：被忽略的都不检索。
+        assert_eq!(
+            names(&GrepScope::Dir(root.to_path_buf())),
+            Vec::<String>::new()
+        );
+        // 显式选中的目录：根本身参与，内部仍受父级与嵌套忽略规则约束。
+        assert_eq!(
+            names(&GrepScope::Roots(vec![root.join("sub")])),
+            vec!["a.txt".to_owned()]
+        );
+        // 显式选中的文件：被父级忽略规则排除也一定参与。
+        assert_eq!(
+            names(&GrepScope::Roots(vec![root.join("top.log")])),
+            vec!["top.log".to_owned()]
+        );
+        // 多根按路径排序，互不重复。
+        assert_eq!(
+            names(&GrepScope::Roots(vec![
+                root.join("top.log"),
+                root.join("sub/a.txt")
+            ])),
+            vec!["a.txt".to_owned(), "top.log".to_owned()]
+        );
+    }
+
+    #[test]
+    fn scope1_grep_skips_files_over_limit_and_reports() {
+        let tmp = TempDir::new().unwrap();
+        fs::write(tmp.path().join("small.txt"), "needle\n").unwrap();
+        fs::write(tmp.path().join("big.txt"), "needle\nneedle\n").unwrap();
+        let dir = GrepScope::Dir(tmp.path().to_path_buf());
+        // 注入小上限：big.txt（14 字节）超过，small.txt 不超过。
+        let out = grep_scoped(&dir, "needle", false, 10).unwrap();
+        assert_eq!(out.items.len(), 1);
+        assert_eq!(out.oversize, 1);
+        let text = grep_summary(&out, &dir, ScopeNote::default());
+        assert_eq!(text, "grep: 1 个结果，跳过 1 个超过 16 MiB 的文件");
+    }
+
+    #[test]
+    fn scope1_grep_summary_scope_notes() {
+        let out = GrepOutcome::default();
+        let roots = GrepScope::Roots(vec![]);
+        let dir = GrepScope::Dir(PathBuf::from("/d"));
+        assert_eq!(
+            grep_summary(&out, &dir, ScopeNote::default()),
+            "grep: 0 个结果"
+        );
+        assert_eq!(
+            grep_summary(
+                &out,
+                &roots,
+                ScopeNote {
+                    explicit: true,
+                    files: 2,
+                    dirs: 1,
+                    skipped_dirs: 0
+                }
+            ),
+            "grep: 0 个结果（选中 3 项）"
+        );
+        assert_eq!(
+            grep_summary(
+                &out,
+                &roots,
+                ScopeNote {
+                    explicit: true,
+                    ..Default::default()
+                }
+            ),
+            "grep: 0 个结果（选中条目不可检索：符号链接或 .. 行）"
+        );
+        assert_eq!(
+            grep_summary(
+                &out,
+                &roots,
+                ScopeNote {
+                    explicit: false,
+                    files: 5,
+                    dirs: 0,
+                    skipped_dirs: 2
+                }
+            ),
+            "grep: 0 个结果（列表内 5 个文件，2 个目录未选中不递归）"
+        );
+        let truncated = GrepOutcome {
+            truncated: true,
+            ..GrepOutcome::default()
+        };
+        assert_eq!(
+            grep_summary(
+                &truncated,
+                &roots,
+                ScopeNote {
+                    explicit: true,
+                    files: 1,
+                    ..Default::default()
+                }
+            ),
+            "grep: 0 个结果（已截断）（选中 1 项）"
+        );
+    }
+
+    #[test]
+    fn scope1_grep_limit_matches_replace_file_limit() {
+        assert_eq!(GREP_MAX_FILE_BYTES, crate::replace::REPLACE_MAX_FILE_BYTES);
     }
 
     #[test]
