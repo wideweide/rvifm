@@ -11,6 +11,7 @@
 ## 进行中 / 暂停 / 延期
 
 - **SEARCH-UX（2026-12-06，执行中 5/7）**：SEARCH-UX-1 已完成——S2 Esc 退出（此前被 `if ctrl` 守卫吞掉）、搜索视图选中项接入共享异步预览链（md/Office/PDF 与图片）、`:grep` 进入即同步首条预览；新增 2 项回归测试。SEARCH-UX-2 已完成——SEARCH-CONTRACT §9 定稿（`R` / 不留白名单 / S1 Esc 直接退出），COMMAND-CONTRACT §10.1 默认键、STATUSLINE-CONTRACT 栏内布局注记同步。SEARCH-UX-3 已完成——主渲染不再提前返回，搜索面板改为焦点栏内面板（只清焦点栏、对侧目录可见）；标题行与 frecency 同款；Tab/BackTab 不切 pane 焦点；新增 1 项渲染测试。SEARCH-UX-4 已完成——行按 `clip_name` 缩减、grep 保行号与内容片段；移除外层「查看:」，预览单行 `路径 · 预览`；新增 2 项回归并更新 FIX-19 渲染测试。SEARCH-UX-5 已完成——面板内左键点击行移动光标并预览跟随，对侧/预览区点击与拖选、右键无操作；新增 1 项回归。SEARCH-UX-6 已完成——S2/S3 屏蔽 `:`（无白名单），默认 `R` 在搜索视图与 frecency 面板进入 `:replace`、keymap 可改绑，grep 复用 pattern；删除命令放行分支；新增 3 项回归。SEARCH-UX-7 已完成——GUIDE / help.txt / tutor / CHANGELOG / 契约同步；SU-9 勾选，SU-10 真实终端复验 deferred。**批次完成 7/7**（902 单测 + 10 集成全绿；真实终端人工项待补）。
+- **CI 核对（2026-12-06）**：`d41e77c`（UX1）、`22605a6`（UX2）、`79d02b7`（UX4）、`50882ab`（UX5）run 全绿；`464b0b2`（UX3）红灯——fmt 未通过（测试文件未格式化，UX4 提交已 `cargo fmt` 修正）+ harness consistency 连带失败；`b830f30`（UX6）/`0502f41`（UX7）推送时仍 in_progress，**本轮未核对**，下一轮先复核这两条 run，红则按 CI-FIX 优先修复。
 - **CI-RED（2026-12-05 已解决）**：main CI 曾自 `64fa1d7`（2026-12-04）起连续红灯，最后一次全绿是 `335bb54`（2026-12-03）；其间各批次关闭记录里的「全绿」都只是本机门禁结论。`a482362`（run `47474173453`）恢复全绿，根因见 NOTES 2026-12-05 CI-FIX。
 - M11-6：真实终端图片显示——2026-12-03 用户在 Alacritty 预览图片呈「模糊/字符画」观感，实为 halfblocks 兜底（非 Kitty 原生协议路径）；非缺陷，属协议探测回退链。2–6 清单其余项仍按环境逐项人工补验。
 - M31-5：pdf-visual 护栏量化实测——**本机（rustc 1.100 ≥ 1.97）已可执行**（升级前受 1.95 阻塞），仍 deferred 待运行；foot 定性数据已记 NOTES。
