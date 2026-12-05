@@ -3,8 +3,8 @@
 > 本文件是中断恢复的锚点：只回答“现在跑到哪、下一步是什么”。需求定义见 [SPEC.md](SPEC.md)，任务清单见 [TASKS.md](TASKS.md)，决策理由见 [NOTES.md](NOTES.md)，评估结论见 [REVIEW.md](REVIEW.md)。详细历史以 git log 为准，本文件不重复流水账。
 
 - **更新时间**：2026-12-05
-- **当前阶段**：**M0–M126（已完成；FIX/REL-4 + FIX-7/8/9 + REL-7 全部实现关闭）；v1.6.0 GitHub Release + crates.io 1.6.0 已发布**（2026-11-28；人工项 deferred）。AUDIT-SELF 批次（2026-12-03）**3/3 完成，未发版**。SORT 批次（2026-12-03 用户指令，优先）**4/4 完成，未发版**。I18N 批次**5 项全状态落定**（I18N-1/2/3 已完成，I18N-4/5 deferred；英文 README/GUIDE 基线注释齐备）。AUDIT-EXTRACT 批次（2026-12-03 蒸馏）**8/8 完成**（CI-FLAKY、QUEUE-WORKER、DOC-METRICS-EXT、GI-MIGRATE、SORT-PREFETCH、BENCH-PR、THUMB-GRID、FTP-WEBDAV）。DOC-README 批次（2026-12-04 蒸馏）**6/6 完成，未发版**。FIX-CLIPPY 批次（2026-12-04）**1/1 完成，未发版**。FIX-18 批次（2026-12-04 用户复测）**3/3 完成，未发版**。REPLACE 批次（2026-12-05 蒸馏；`:replace` 交互式替换，用户确认三处分叉）**4/4 完成，未发版**。REPLACE-CONF 批次（2026-12-05 用户指令登记 u/l；含 `a` 批量写盘）**0/4，执行中**。
-- **当前任务**：REPLACE-CONF-1（契约与文档先行：COMMAND-CONTRACT §10.5 按键表加 `l` / `u`、`a` 批量写盘、提示行；STATUSLINE-CONTRACT / GUIDE / help.txt / tutor 文案同步）；随后 REPLACE-CONF-2 写盘路径重构、REPLACE-CONF-3 `l`、REPLACE-CONF-4 `u`。REPLACE 批次 4/4 已关闭。
+- **当前阶段**：**M0–M126（已完成；FIX/REL-4 + FIX-7/8/9 + REL-7 全部实现关闭）；v1.6.0 GitHub Release + crates.io 1.6.0 已发布**（2026-11-28；人工项 deferred）。AUDIT-SELF 批次（2026-12-03）**3/3 完成，未发版**。SORT 批次（2026-12-03 用户指令，优先）**4/4 完成，未发版**。I18N 批次**5 项全状态落定**（I18N-1/2/3 已完成，I18N-4/5 deferred；英文 README/GUIDE 基线注释齐备）。AUDIT-EXTRACT 批次（2026-12-03 蒸馏）**8/8 完成**（CI-FLAKY、QUEUE-WORKER、DOC-METRICS-EXT、GI-MIGRATE、SORT-PREFETCH、BENCH-PR、THUMB-GRID、FTP-WEBDAV）。DOC-README 批次（2026-12-04 蒸馏）**6/6 完成，未发版**。FIX-CLIPPY 批次（2026-12-04）**1/1 完成，未发版**。FIX-18 批次（2026-12-04 用户复测）**3/3 完成，未发版**。REPLACE 批次（2026-12-05 蒸馏；`:replace` 交互式替换，用户确认三处分叉）**4/4 完成，未发版**。REPLACE-CONF 批次（2026-12-05 用户指令登记 u/l；含 `a` 批量写盘）**1/4，执行中**。
+- **当前任务**：REPLACE-CONF-2（写盘路径重构：按行片替换、`a` 每文件一次写盘与失败隔离、被改文件按状态推导）；随后 REPLACE-CONF-3 `l`、REPLACE-CONF-4 `u`。REPLACE 批次 4/4 已关闭。
 - **阶段状态**：M0–M38-3 + AUDIT + MISC 全部完成（checkpoint 2bff891；单测数见各批次关闭记录，当前值以 `src/` 内 `#[test]` 计数为准）；M11-6 清单第 1 项 foot 已过；**0.9.0/0.10.0 经用户决策跳过不再发布**（版本序列 0.8.0 → 0.11.0 → 0.11.1）
 - **基线**：不固化 commit hash，以执行时的 `HEAD` 为准；提交文档后 HEAD 变化属正常，无需回改本文档
 

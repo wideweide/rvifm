@@ -2000,7 +2000,7 @@
 
 未勾项均为「待验」：对应任务完成时勾选并补门禁结论。
 
-- [ ] RC-1 COMMAND-CONTRACT §10.5（`l` / `u` 键位、`a` 批量写盘、提示行 `替换 N/M · file:line · y/n/l/a/q/u`）、STATUSLINE-CONTRACT 注记、GUIDE §6、help.txt、tutor 文案与 SPEC 一致（待验：REPLACE-CONF-1 自检）
+- [x] RC-1 COMMAND-CONTRACT §10.5（`l` / `u` 键位、`a` 批量写盘、提示行 `替换 N/M · file:line · y/n/l/a/q/u`）、STATUSLINE-CONTRACT 注记、GUIDE §4/§6/§13、README、help.txt、tutor 文案与 SPEC 一致（2026-12-05 REPLACE-CONF-1 自检；历史记录条目——SPEC REPLACE 节、ACCEPTANCE §157 已勾项、STATE / TASKS 关闭记录——保留当时口径不改写）
 - [ ] RC-2 同一行多处 / 多文件的全部替换内容正确；某文件写失败时仅该文件本次的待替换处计失败、其余文件照常，内存与磁盘一致（待验：`replace_conf_a_batch_write`、`replace_conf_a_write_failure_isolated`）
 - [ ] RC-3 全部替换不再逐处整文件重写：每个文件只写一次盘（待验：`replace_conf_a_single_write_per_file` + 基准复测）
 - [ ] RC-4 没有任何已替换匹配的文件不算被改：无替换或全部撤回的会话不入撤销栈（待验：`replace_conf_touched_follows_states`）
