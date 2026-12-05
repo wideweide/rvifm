@@ -2467,3 +2467,111 @@ fn search_ux4_preview_title_is_single_line_path_and_preview() {
         .join("\n");
     assert!(!all.contains("查看:"), "不应再有外层「查看:」标题行");
 }
+
+// ── SEARCH-UX-5：结果面板鼠标只响应行点击 ────────────────────────────────
+
+#[test]
+fn search_ux5_mouse_click_moves_cursor_and_preview_only() {
+    let tmp = TempDir::new().unwrap();
+    let a = tmp.path().join("a.txt");
+    let b = tmp.path().join("b.txt");
+    fs::write(&a, "needle a\n").unwrap();
+    fs::write(&b, "needle b\n").unwrap();
+    let items = vec![
+        crate::search::ResultItem {
+            path: a.clone(),
+            line: Some(1),
+            text: "needle a".to_owned(),
+            size: 0,
+        },
+        crate::search::ResultItem {
+            path: b.clone(),
+            line: Some(1),
+            text: "needle b".to_owned(),
+            size: 0,
+        },
+    ];
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.live_find = Some(crate::state::LiveFindState::new_grep_with(
+        tmp.path().to_path_buf(),
+        "needle".to_owned(),
+        items,
+        false,
+    ));
+    let mode = InputMode::LiveFind {
+        normal: true,
+        focus_viewer: false,
+    };
+    let area = ratatui::layout::Rect::new(0, 0, 120, 20);
+    let focus = state.active_tab().focus;
+    let (list, preview) = crate::app::render::preview_layout_areas(area, focus, false);
+    let click = |column: u16, row: u16, kind: MouseEventKind| MouseEvent {
+        kind,
+        column,
+        row,
+        modifiers: KeyModifiers::NONE,
+    };
+    let mut msg = Some("旧消息".to_owned());
+
+    // 左键点击第 2 行 → 光标移动到 index 1，预览跟随到 b.txt。
+    handle_mouse(
+        &mut state,
+        &mode,
+        &click(
+            list.x + 2,
+            list.y + 2,
+            MouseEventKind::Down(MouseButton::Left),
+        ),
+        &mut msg,
+        area,
+    );
+    assert_eq!(state.live_find.as_ref().unwrap().cursor, 1);
+    assert_eq!(
+        state.live_find.as_ref().unwrap().preview.path.as_deref(),
+        Some(b.as_path())
+    );
+    assert!(msg.is_none(), "点击行应清除旧提示");
+
+    // 点击预览区 → 无操作。
+    handle_mouse(
+        &mut state,
+        &mode,
+        &click(
+            preview.x + 2,
+            preview.y + 2,
+            MouseEventKind::Down(MouseButton::Left),
+        ),
+        &mut msg,
+        area,
+    );
+    assert_eq!(state.live_find.as_ref().unwrap().cursor, 1);
+
+    // 面板内拖选 / 右键都不触发（不进入文本选区，也不移动光标）。
+    state.text_selection = None;
+    state.mouse_drag = None;
+    handle_mouse(
+        &mut state,
+        &mode,
+        &click(
+            list.x + 2,
+            list.y + 2,
+            MouseEventKind::Drag(MouseButton::Left),
+        ),
+        &mut msg,
+        area,
+    );
+    assert!(state.text_selection.is_none());
+    assert!(state.mouse_drag.is_none());
+    handle_mouse(
+        &mut state,
+        &mode,
+        &click(
+            list.x + 2,
+            list.y + 1,
+            MouseEventKind::Down(MouseButton::Right),
+        ),
+        &mut msg,
+        area,
+    );
+    assert_eq!(state.live_find.as_ref().unwrap().cursor, 1);
+}

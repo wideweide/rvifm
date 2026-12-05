@@ -1612,7 +1612,7 @@
 - [x] SEARCH-UX-2 契约先行：SEARCH-CONTRACT §9 按确认结果定稿，COMMAND-CONTRACT §10 替换入口、STATUSLINE-CONTRACT 布局注记同步（见 SPEC SEARCH-UX 2；2026-12-06 完成：§9 标为定稿并写入三项裁决（`R` / 不留白名单 / S1 Esc 直接退出）、§9.2 改为已确认项；COMMAND-CONTRACT §10.1 默认键 `R`；STATUSLINE-CONTRACT §3 增栏内布局注记；SPEC 待确认项改为已确认；NOTES 补裁决）
 - [x] SEARCH-UX-3 栏内布局与标题行：覆盖层改为焦点栏内结果面板，对侧栏可见但不可交互，标题行与 frecency 同款（见 SPEC SEARCH-UX 3；2026-12-06 完成：主渲染不再提前返回，搜索面板最后绘制、只清焦点栏；列表/预览沿用 frecency 几何（忽略 `[ui] layout`，S1 也占焦点栏）；标题行改 `/`+query+光标+整行下划线、Normal 态 `Grep - NORMAL - [pattern …]` / `Find - NORMAL - [filter …]`；Tab/BackTab 不切 pane 焦点；新增 `search_ux3_live_find_renders_in_focus_pane_with_frecency_title`；897 单测（4 项 redb 锁并发 flake 单独复跑通过）+ 10 集成 / clippy all-targets -D warnings / `--version`/`--help` 通过）
 - [x] SEARCH-UX-4 列表行与预览标题：行按 `clip_name` 缩减（grep 保行号与内容片段），预览标题单行 `路径 · 预览`（见 SPEC SEARCH-UX 4；2026-12-06 完成：find 行 `clip_name` 裁剪；grep 行先缩路径、`:行号: 内容` 后缀保留，极窄栏从行首截断保证行号优先；移除外层「查看:」、预览直接 `render_view_path` 自绘单行标题；更新 FIX-19 渲染测试并新增 2 项回归；899 单测串行全绿 + 10 集成 / clippy all-targets -D warnings / `--version` 通过）
-- [ ] SEARCH-UX-5 鼠标：点击行移动光标并让预览跟随，对侧栏与预览区点击无操作（见 SPEC SEARCH-UX 5）
+- [x] SEARCH-UX-5 鼠标：点击行移动光标并让预览跟随，对侧栏与预览区点击无操作（见 SPEC SEARCH-UX 5；2026-12-06 完成：`handle_mouse` 增 `LiveFind` 分支，左键命中焦点栏行 → 光标移动 + `sync_preview_to_selection`；对侧/预览区点击、拖选与右键一律无操作；新增 1 项回归；900 单测串行全绿 + clippy all-targets -D warnings 通过）
 - [ ] SEARCH-UX-6 命令模式与替换入口：S2 / S3 屏蔽 `:`，交互式 `:replace` 绑定默认键（搜索视图与 frecency 面板同一个键）（见 SPEC SEARCH-UX 6）
 - [ ] SEARCH-UX-7 文档与验收：GUIDE / help.txt / tutor / CHANGELOG，ACCEPTANCE §162（见 SPEC SEARCH-UX 7）
 

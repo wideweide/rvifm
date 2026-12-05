@@ -3460,6 +3460,34 @@ pub(crate) fn handle_mouse(
     if crate::app::replace::is_replace_mode(mode) {
         return;
     }
+    // SEARCH-UX-5：搜索结果面板只响应左键单击结果行——移动光标、预览跟随；
+    // 点击对侧栏 / 预览区无操作，面板内也不启用拖选与右键菜单（右键菜单
+    // 只在 Normal 打开，见 app::run 的分派）。
+    if matches!(mode, InputMode::LiveFind { .. }) {
+        if mouse.kind != MouseEventKind::Down(MouseButton::Left) {
+            return;
+        }
+        let Some(lf) = state.live_find.as_ref() else {
+            return;
+        };
+        let focus = state.active_tab().focus;
+        let cursor = lf.cursor;
+        if let Some(index) = crate::app::render::frecency_click_index(
+            area,
+            focus,
+            false,
+            cursor,
+            mouse.column,
+            mouse.row,
+        ) && index < lf.filtered.len()
+        {
+            let lf = state.live_find.as_mut().expect("live find checked above");
+            lf.cursor = index;
+            lf.sync_preview_to_selection();
+            *msg = None;
+        }
+        return;
+    }
     // M126：拖选——纯文本区域选区高亮+复制所见文本；语义区域保持原复制语义。
     match mouse.kind {
         MouseEventKind::Drag(MouseButton::Left) => {

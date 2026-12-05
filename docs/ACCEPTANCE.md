@@ -2054,7 +2054,7 @@
 - [x] SU-4 标题行与 frecency 同款：搜索态 `/` + query + 光标 + 整行下划线；Normal 态 `Grep - NORMAL - [...]` / `Find - NORMAL - [...]`（2026-12-06 完成：同一测试断言 `Grep - NORMAL - [pattern needle]`；S1 下划线/光标与 frecency 同源实现）
 - [x] SU-5 列表行在窄栏下按 `clip_name` 缩减；grep 行的行号与至少一部分内容始终可见（2026-12-06 完成：`search_ux4_grep_rows_keep_line_number_and_content_when_clipped` 断言长路径被裁剪且 `:42: needle content here` 完整保留）
 - [x] SU-6 预览区标题为单行 `路径 · 预览`，不再出现外层 `查看:` 行（2026-12-06 完成：`search_ux4_preview_title_is_single_line_path_and_preview` 断言单行标题且全帧无「查看:」；FIX-19 渲染测试同步更新）
-- [ ] SU-7 鼠标点击列表行移动光标、预览跟随；点击对侧栏与预览区无操作；面板内不触发拖选与右键菜单（待确认：SEARCH-UX-5）
+- [x] SU-7 鼠标点击列表行移动光标、预览跟随；点击对侧栏与预览区无操作；面板内不触发拖选与右键菜单（2026-12-06 完成：`search_ux5_mouse_click_moves_cursor_and_preview_only` 覆盖行点击、预览区无操作、拖选/右键不生效）
 - [ ] SU-8 S2 / S3 按 `:` 不进入命令模式；默认键在搜索视图与 frecency 面板都进入交互式 `:replace`，grep 结果内复用 grep 模式（待确认：SEARCH-UX-6，键位待用户拍板）
 - [ ] SU-9 SEARCH-CONTRACT §9、COMMAND-CONTRACT §10、GUIDE、help.txt、tutor、CHANGELOG 与实现一致（待确认：SEARCH-UX-2 / SEARCH-UX-7）
 - [ ] SU-10 真实终端复验（Linux + byobu）：Esc 退出、Markdown 预览加载、标题行、半屏布局、鼠标点击（人工验收 deferred）
