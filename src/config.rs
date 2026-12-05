@@ -66,6 +66,19 @@ pub struct Config {
     pub tutor: TutorConfig,
 }
 
+/// IME-FOCUS-2：`[ime] probe` 的周期探测策略。
+#[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum ImeProbe {
+    /// 默认：确认 rvifm 所在终端是焦点窗口时才做后台周期强制。
+    #[default]
+    Focused,
+    /// 旧行为：周期探测总是强制切英文。
+    Always,
+    /// 关闭周期探测；模式边界切换（进入 Normal / 输入态等）保留。
+    Off,
+}
+
 /// FIX-9：[ime] 输入法切换选项；默认仅 Linux 开启自动检测。
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 #[serde(default)]
@@ -73,6 +86,9 @@ pub struct ImeConfig {
     pub enabled: bool,
     /// IBus 没有独立 ASCII 状态时使用的英文引擎标识。
     pub ibus_english_engine: String,
+    /// IME-FOCUS-2：周期探测策略（默认 `focused`）。
+    #[serde(default)]
+    pub probe: ImeProbe,
 }
 
 impl Default for ImeConfig {
@@ -80,6 +96,7 @@ impl Default for ImeConfig {
         Self {
             enabled: cfg!(target_os = "linux"),
             ibus_english_engine: "xkb:us::eng".to_owned(),
+            probe: ImeProbe::Focused,
         }
     }
 }
@@ -914,6 +931,20 @@ mod tests {
         assert!(!cfg.ime.enabled);
         assert_eq!(cfg.ime.ibus_english_engine, "xkb:gb::eng");
         assert_eq!(ImeConfig::default().ibus_english_engine, "xkb:us::eng");
+        assert_eq!(cfg.ime.probe, ImeProbe::Focused, "缺省取 focused");
+        assert_eq!(ImeConfig::default().probe, ImeProbe::Focused);
+    }
+
+    #[test]
+    fn imefocus2_probe_values_parse() {
+        let parse = |text: &str| -> ImeProbe {
+            let cfg: Config = toml::from_str(text).unwrap();
+            cfg.ime.probe
+        };
+        assert_eq!(parse("[ime]\nprobe = \"always\"\n"), ImeProbe::Always);
+        assert_eq!(parse("[ime]\nprobe = \"off\"\n"), ImeProbe::Off);
+        assert_eq!(parse("[ime]\nprobe = \"focused\"\n"), ImeProbe::Focused);
+        assert_eq!(parse(""), ImeProbe::Focused);
     }
 
     #[test]

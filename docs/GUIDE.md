@@ -440,6 +440,7 @@ prepend_keymap = [
 [ime]
 enabled = true                 # Linux 默认自动检测；false 可关闭
 ibus_english_engine = "xkb:us::eng" # IBus 英文键盘引擎回退标识
+probe = "focused"              # 周期探测策略：focused（默认）/ always / off
 ```
 
 Linux 下离开文本输入模式进入 Normal 时，rvifm 会保存当前输入法状态并切到英文；
@@ -450,6 +451,8 @@ engine。从其它窗口切回 rvifm（终端 FocusGained）或在 Normal 模式
 功能调用系统已有的 `fcitx5-remote`、`fcitx-remote`、`ibus` 命令，不增加
 编译依赖；命令缺失或失败时保持原行为。可用 `[ime] enabled = false` 关闭。
 `s` 打开新终端窗口或 rvifm 失焦期间会暂停强制切英文（输入法是桌面全局状态，避免干扰窗口内的 vim/中文输入）；回到 rvifm 并按键或 FocusGained 后恢复。
+
+周期探测由 `[ime] probe` 控制（默认 `focused`）：只有确认 rvifm 所在终端是焦点窗口时才在后台切英文。tmux / byobu 默认不转发焦点事件，此时 rvifm 会尝试用 X11 活动窗口（`xprop`）判断；判断不了就不做后台强制，模式边界切换（进入 Normal、离开输入态、Normal 下 `Esc`、切回窗口、启动）仍然保留。`always` 恢复旧行为（每秒强制），`off` 完全关闭周期探测。`rvifm doctor` 会输出 IME 诊断；tmux / screen 内建议开启焦点事件转发（`tmux set -g focus-events on`）。
 
 完整字段与示例见 README「配置」章节；主题可用名可用 `:colorscheme` 无参列出。
 

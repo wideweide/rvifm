@@ -98,6 +98,11 @@ fn main() -> std::io::Result<()> {
             println!("  git: {}", tool("git"));
             println!("  tmux: {}", tool("tmux"));
             println!("  ziggity: {}", tool("ziggity"));
+            // IME-FOCUS-3：输入法诊断（配置 / 后端 / 焦点事件通道 / X11 判定）。
+            let cfg = rvifm::config::load().unwrap_or_default();
+            for line in rvifm::ime::doctor_report(&cfg.ime) {
+                println!("  {line}");
+            }
             return Ok(());
         }
         // M12-2：sudo -A 的 askpass 辅助模式（读 FIFO 密码 → stdout）。

@@ -5,6 +5,13 @@
 
 ## [Unreleased]
 
+### IME-FOCUS（2026-12-06，未发版）
+
+- 修复 tmux / byobu 下切到别的窗口后输入法仍被 rvifm 周期探测切回英文的问题：周期强制现在区分焦点三态（终端焦点事件 / X11 活动窗口比对 / 未知），焦点确认不了时不再做后台切换。
+- 新增 `[ime] probe = "focused" | "always" | "off"`（默认 `focused`）：`focused` 只在确认 rvifm 所在终端是焦点窗口时后台切英文；`always` 保持旧行为；`off` 关闭周期探测。模式边界切换（进入 Normal、离开输入态、Normal 下 `Esc`、切回窗口、启动）不受影响。
+- X11 比对依赖可选的 `xprop`，且只在确认当前输入法非英文时才执行；Wayland 或定位不到终端时视为焦点未知。
+- `rvifm doctor` 新增 IME 诊断段（probe、输入法后端、tmux / screen、焦点事件通道、X11 判定），tmux / screen 内提示开启 `focus-events`。
+
 ### SEARCH-UX（2026-12-06，未发版）
 
 - 搜索结果视图（`O` / `:find` / `:grep`）改为焦点栏内的结果面板：不再整屏覆盖，对侧目录保持可见，标签栏与状态栏照常；标题行与 frecency 搜索区同款（搜索态 `/`+query+光标+整行下划线，Normal 态 `Grep/Find - NORMAL - [...]`）。

@@ -208,6 +208,8 @@ rvifm 帮助（vim 风格文件管理器）
   回到 rvifm 并按键或 FocusGained 后恢复。
   使用系统已有的 fcitx5-remote / fcitx-remote / ibus 命令，不新增编译依赖；未检测到时不影响操作。
   [ime] enabled = false 可关闭；ibus_english_engine 可配置 IBus 的英文 engine（默认 xkb:us::eng）。
+  周期探测策略 [ime] probe = focused（默认，仅焦点窗口在 rvifm 时后台切）/ always（旧行为）/ off。
+  tmux / byobu 默认不转发焦点事件，可用 `tmux set -g focus-events on`；rvifm doctor 会输出 IME 诊断。
 
 提示：用户配置见 README（config.toml：[normal] 键位分层 / [opener]+[open] / [ui] theme / [frecency] / [keymap] / [ime]）。
 opener 必须写成表（写成字符串会解析失败并整体回退默认配置）：

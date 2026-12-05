@@ -1517,4 +1517,45 @@ fn imezoom1_periodic_due_never_fires_for_command_mode() {
     ));
 }
 
+// ── IME-FOCUS-1/2：焦点三态与周期探测策略（纯函数） ──────────────────────────
+
+#[test]
+fn imefocus1_focus_verdict_prefers_terminal_events_then_x11() {
+    // 焦点事件明确时优先于 X11 比对。
+    assert_eq!(ime_focus_verdict(Some(true), None), ImeFocus::Focused);
+    assert_eq!(
+        ime_focus_verdict(Some(true), Some(false)),
+        ImeFocus::Focused
+    );
+    assert_eq!(ime_focus_verdict(Some(false), None), ImeFocus::Unfocused);
+    assert_eq!(
+        ime_focus_verdict(Some(false), Some(true)),
+        ImeFocus::Unfocused
+    );
+    // 从未收到焦点事件时回退 X11 比对。
+    assert_eq!(ime_focus_verdict(None, Some(true)), ImeFocus::Focused);
+    assert_eq!(ime_focus_verdict(None, Some(false)), ImeFocus::Unfocused);
+    // 都不可用 → 未知。
+    assert_eq!(ime_focus_verdict(None, None), ImeFocus::Unknown);
+}
+
+#[test]
+fn imefocus2_probe_strategy_gates_periodic_force() {
+    use crate::config::ImeProbe;
+    // off：任何焦点状态都不发周期探测。
+    assert!(!ime_probe_should_send(ImeProbe::Off, Some(true)));
+    assert!(!ime_probe_should_send(ImeProbe::Off, None));
+    // always：保持旧行为。
+    assert!(ime_probe_should_send(ImeProbe::Always, Some(false)));
+    // focused：明确失焦不发；聚焦/未知仍发（未知交由 worker 做 X11 比对）。
+    assert!(!ime_probe_should_send(ImeProbe::Focused, Some(false)));
+    assert!(ime_probe_should_send(ImeProbe::Focused, Some(true)));
+    assert!(ime_probe_should_send(ImeProbe::Focused, None));
+    // 已确认需要切英文时，仅焦点明确为聚焦才允许真正切换。
+    assert!(ime_focused_probe_allows(Some(true), None));
+    assert!(ime_focused_probe_allows(None, Some(true)));
+    assert!(!ime_focused_probe_allows(Some(false), None));
+    assert!(!ime_focused_probe_allows(None, None));
+}
+
 // ── IME-ZOOM-2：z 系列切换后目录立即应用（覆盖非 test 异步路径） ────────────

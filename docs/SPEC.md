@@ -3447,14 +3447,14 @@ append_rules = [
 
 **门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §162 验证。
 
-## IME-FOCUS — 输入法强制的焦点感知（2026-12-06 蒸馏；用户真实终端实测，待确认后执行）
+## IME-FOCUS — 输入法强制的焦点感知（2026-12-06 蒸馏；用户真实终端实测；默认策略已由用户确认 `focused`）
 
 **来源**：用户在 Linux + byobu 下实测——只要 rvifm 所在的 byobu 窗口还在，切到别的 GUI / 终端后输入法也经常被 rvifm 强制切回英文。已核实的现状：Linux 上 rvifm 在所有非输入态每 1 秒探测一次输入法，非英文就执行 `fcitx5-remote -c` / `fcitx-remote -c` / `ibus engine xkb:us::eng`；这是会话级全局切换，改的是当前有焦点的那个窗口的输入法。唯一的闸门是 `FocusLost` 触发的挂起标志，而 tmux / byobu 默认不向面板转发焦点事件（需要 `focus-events on`），rvifm 收不到 `FocusLost`，探测就不会停。此前把「切回 rvifm 自动变英文」记为符合预期，没有看到它的另一面。
 
 **MUST**
 
 1. **IME-FOCUS-1 焦点判定**：周期探测区分「rvifm 所在终端是焦点窗口」与「确认不了焦点」两种结论。判定信号按优先级：① 终端焦点事件（已有：失焦挂起、回焦恢复）；② X11 下活动窗口比对（`_NET_ACTIVE_WINDOW` / `_NET_WM_PID` 与 rvifm 所在终端的进程比对，tmux 内经 `TMUX` 与客户端 tty 定位），且只在探测到需要切换时才查询，不每秒拉起进程；③ 都不可用（Wayland、定位不到终端窗口）→「焦点未知」。判定逻辑写成可单测的纯函数。
-2. **IME-FOCUS-2 焦点未知时的策略**：新增配置 `[ime] probe`，取值 `focused`（默认，待确认）/ `always`（现状）/ `off`。`focused` 下焦点未知时不做后台强制，只保留模式边界切换（进入 Normal、离开输入态、Normal 下 Esc、回焦、启动）。`always` 留给不介意影响的用户。
+2. **IME-FOCUS-2 焦点未知时的策略**：新增配置 `[ime] probe`，取值 `focused`（默认，2026-12-06 用户确认）/ `always`（旧行为）/ `off`。`focused` 下焦点未知时不做后台强制，只保留模式边界切换（进入 Normal、离开输入态、Normal 下 Esc、回焦、启动）。`always` 留给不介意影响的用户，`off` 完全关闭周期探测。
 3. **IME-FOCUS-3 诊断**：`rvifm doctor` 输出 IME 诊断（是否启用、探测到的输入法框架、是否收到过焦点事件、是否在 tmux / screen 内、活动窗口判定结果）；在 tmux / screen 内且从未收到焦点事件时提示开启 `focus-events`。GUIDE、help.txt、CHANGELOG 同步。
 4. **IME-FOCUS-4 真实桌面验证**（人工）：X11 + byobu、原生终端、Wayland 各一轮。
 
@@ -3462,7 +3462,7 @@ append_rules = [
 
 **OUT_OF_SCOPE**：Windows / macOS 的输入法（现状为空操作）；Wayland 各合成器的专用接口。
 
-**待用户确认**：`[ime] probe` 的默认值取 `focused`（推荐：不再影响别的窗口，代价是焦点未知时回到 rvifm 可能要按一次 Esc 才切英文）还是 `always`。
+**已确认（2026-12-06 用户裁决）**：`[ime] probe` 默认取 `focused`——不再影响别的窗口，代价是焦点未知时回到 rvifm 可能要按一次 Esc 才切英文。
 
 **执行顺序**：IME-FOCUS-1 → IME-FOCUS-2 → IME-FOCUS-3 → IME-FOCUS-4。
 

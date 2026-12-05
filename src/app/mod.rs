@@ -367,6 +367,45 @@ pub(crate) fn fs_refresh_due(last: Option<std::time::Instant>, now: std::time::I
     last.is_none_or(|t| now.duration_since(t) >= std::time::Duration::from_millis(150))
 }
 
+/// IME-FOCUS-1：焦点判定三态。X11 比对只在 Linux 使用；测试在所有平台编译。
+#[cfg(any(target_os = "linux", test))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ImeFocus {
+    Focused,
+    Unfocused,
+    Unknown,
+}
+
+/// IME-FOCUS-1：焦点三态纯判定——终端焦点事件优先，其次 X11 活动窗口
+/// 比对，都不可用时为未知。`events` 为 `None` 表示本会话从未收到焦点事件；
+/// `x11` 为 `None` 表示 xprop 缺失 / Wayland / 定位不到终端。
+#[cfg(any(target_os = "linux", test))]
+pub(crate) fn ime_focus_verdict(events: Option<bool>, x11: Option<bool>) -> ImeFocus {
+    match (events, x11) {
+        (Some(true), _) => ImeFocus::Focused,
+        (Some(false), _) => ImeFocus::Unfocused,
+        (None, Some(true)) => ImeFocus::Focused,
+        (None, Some(false)) => ImeFocus::Unfocused,
+        (None, None) => ImeFocus::Unknown,
+    }
+}
+
+/// IME-FOCUS-2：周期探测是否应发给 worker。`focused` 在焦点明确失去时不发；
+/// 焦点未知仍发——worker 确认当前非英文后才做 X11 比对，避免无谓拉起进程。
+pub(crate) fn ime_probe_should_send(probe: crate::config::ImeProbe, focus: Option<bool>) -> bool {
+    match probe {
+        crate::config::ImeProbe::Off => false,
+        crate::config::ImeProbe::Always => true,
+        crate::config::ImeProbe::Focused => focus != Some(false),
+    }
+}
+
+/// IME-FOCUS-2：`focused` 策略下，已确认需要切英文时是否允许强制。
+#[cfg(any(target_os = "linux", test))]
+pub(crate) fn ime_focused_probe_allows(events: Option<bool>, x11: Option<bool>) -> bool {
+    ime_focus_verdict(events, x11) == ImeFocus::Focused
+}
+
 /// 是否需要保留用户输入法以输入自然语言。其它模式（包括 Normal、确认框和菜单）
 /// 使用英文快捷键；JumpSelect 进入其 Vim 操作态后也属于 Normal 操作。
 /// M48-9：Normal 模式周期切英文的到期判定（纯函数便于测试）。
@@ -1809,13 +1848,16 @@ fn run_with_initial_mode(
         }
         // M51-1：焦点事件优先——失焦暂停全局 IME 强制，回焦恢复。
         if matches!(key_ev, Some(Event::FocusLost)) {
+            crate::ime::note_focus_lost();
             crate::ime::suspend_ime();
         }
         if matches!(key_ev, Some(Event::FocusGained)) {
+            crate::ime::note_focus_gained();
             crate::ime::resume_ime();
         }
         // M78-2：按键或鼠标都视为用户已回到 rvifm（鼠标返回不再留下 suspend 残留）。
         if matches!(key_ev, Some(Event::Key(_)) | Some(Event::Mouse(_))) {
+            crate::ime::note_user_input();
             crate::ime::resume_ime();
         }
         // M47-6：切回终端窗口且不在可编辑模式时切英文；多数终端不发送此事件，
@@ -1829,12 +1871,16 @@ fn run_with_initial_mode(
         }
         // M48-9：周期兜底——Normal 模式每 1s 重探测一次输入法状态；force_english
         // 只在非英文时发切换命令且不影响 FIX-9 保存的恢复状态。
+        // IME-FOCUS-2：周期探测受 `[ime] probe` 约束——`off` 不发，`focused`
+        // 在确认失焦时不发；焦点未知仍发，由 worker 在需要切换时做 X11 比对。
         if ime_periodic_due(
             std::time::Instant::now(),
             next_ime_force,
             ime_periodic_editable(&mode, state.config.ui.command_mode_force_ascii),
         ) {
-            ime_worker.force_english();
+            if ime_probe_should_send(state.config.ime.probe, crate::ime::focus_event_snapshot()) {
+                ime_worker.probe_english();
+            }
             next_ime_force =
                 std::time::Instant::now() + std::time::Duration::from_millis(IME_PERIODIC_MS);
         }

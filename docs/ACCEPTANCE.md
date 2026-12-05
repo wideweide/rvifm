@@ -2061,10 +2061,8 @@
 
 ## 163. IME-FOCUS — 输入法强制的焦点感知（见 SPEC IME-FOCUS 节）
 
-未勾项为「待确认」：用户确认默认策略并完成对应任务时勾选。
-
-- [ ] IF-1 焦点判定三态（焦点事件 / X11 活动窗口比对 / 未知）有纯函数单测；X11 比对只在探测到需要切换时才执行（待确认：IME-FOCUS-1）
-- [ ] IF-2 `[ime] probe` 三个取值行为明确：`focused` 下焦点未知时不做后台强制、模式边界切换保留；`always` 与改动前一致；`off` 关闭周期探测（待确认：IME-FOCUS-2，默认值待用户拍板）
-- [ ] IF-3 `rvifm doctor` 输出 IME 诊断，tmux / screen 内且未收到焦点事件时提示 `focus-events`（待确认：IME-FOCUS-3）
-- [ ] IF-4 GUIDE / help.txt / CHANGELOG 同步（待确认：IME-FOCUS-3）
-- [ ] IF-5 真实桌面验证：X11 + byobu、原生终端、Wayland——切到别的窗口后输入法不再被切回英文（人工验收 deferred）
+- [x] IF-1 焦点判定三态（焦点事件 / X11 活动窗口比对 / 未知）有纯函数单测；X11 比对只在探测到需要切换时才执行（2026-12-06 完成：`imefocus1_focus_verdict_prefers_terminal_events_then_x11`、`imefocus1_parsers_handle_xprop_and_proc_stat`、`imefocus1_probe_does_not_query_x11_when_ime_already_english`）
+- [x] IF-2 `[ime] probe` 三个取值行为明确：`focused` 下焦点未知时不做后台强制、模式边界切换保留；`always` 与改动前一致；`off` 关闭周期探测（2026-12-06 完成：`imefocus2_probe_strategy_gates_periodic_force`、`imefocus2_focused_probe_skips_switch_when_focus_unknown`、`imefocus2_off_probe_is_noop`、`imefocus2_always_probe_forces_like_before`；默认值经用户裁决取 `focused`）
+- [x] IF-3 `rvifm doctor` 输出 IME 诊断，tmux / screen 内且未收到焦点事件时提示 `focus-events`（2026-12-06 完成：`ime::doctor_report`，Windows 本机 `doctor` 冒烟输出 IME 段）
+- [x] IF-4 GUIDE / help.txt / CHANGELOG 同步（2026-12-06 完成）
+- [ ] IF-5 真实桌面验证：X11 + byobu、原生终端、Wayland——切到别的窗口后输入法不再被切回英文（人工验收 deferred：需真实桌面会话，自动可验收部分已由 IF-1…IF-4 覆盖，2026-12-06）

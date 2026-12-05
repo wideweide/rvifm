@@ -1616,11 +1616,11 @@
 - [x] SEARCH-UX-6 命令模式与替换入口：S2 / S3 屏蔽 `:`，交互式 `:replace` 绑定默认键（搜索视图与 frecency 面板同一个键）（见 SPEC SEARCH-UX 6；2026-12-06 完成：S2/S3 `:` 改为状态栏提示并留在原态（无白名单），删除 `LiveFindOutcome::EnterCommand` 与命令回流入口；共享 `view_replace_key` / `replace_key_action` 支持默认 `R` 与 keymap 显式改绑，frecency 面板 Normal 态同键、预览焦点/输入/确认期间不触发；grep 结果复用 grep pattern；新增 3 项回归；902 单测串行全绿 + 10 集成 / clippy all-targets -D warnings 通过）
 - [x] SEARCH-UX-7 文档与验收：GUIDE / help.txt / tutor / CHANGELOG，ACCEPTANCE §162（见 SPEC SEARCH-UX 7；2026-12-06 完成：GUIDE 搜索视图状态表与键位、替换快捷键、help.txt M55 块、tutor `cmd_find`/`cmd_grep` 期望、CHANGELOG SEARCH-UX 段同步；SU-9 勾选。SU-10 真实终端复验（Linux + byobu）按人工验收 deferred，可自动部分已由 SU-1…SU-9 覆盖）
 
-## IME-FOCUS — 输入法强制的焦点感知（2026-12-06 蒸馏；用户真实终端实测，待确认后执行，见 SPEC IME-FOCUS 节）
+## IME-FOCUS — 输入法强制的焦点感知（2026-12-06 蒸馏；用户真实终端实测，见 SPEC IME-FOCUS 节）
 
-> 来源：用户在 Linux + byobu 下切到别的窗口后输入法仍被 rvifm 切回英文。根因（已核实）：非输入态每 1 秒的全局强制探测只受 `FocusLost` 约束，而 tmux / byobu 默认不转发焦点事件。编号冲突检查：`IME-FOCUS-<n>` 无历史命中。**待用户确认**：`[ime] probe` 默认值。
+> 来源：用户在 Linux + byobu 下切到别的窗口后输入法仍被 rvifm 切回英文。根因（已核实）：非输入态每 1 秒的全局强制探测只受 `FocusLost` 约束，而 tmux / byobu 默认不转发焦点事件。编号冲突检查：`IME-FOCUS-<n>` 无历史命中。`[ime] probe` 默认值已确认取 `focused`（2026-12-06 用户裁决）。
 
-- [ ] IME-FOCUS-1 焦点判定三态：焦点事件 / X11 活动窗口比对 / 未知，判定逻辑为可单测的纯函数（见 SPEC IME-FOCUS 1）
-- [ ] IME-FOCUS-2 策略与配置：`[ime] probe = focused | always | off`，焦点未知时不后台强制，模式边界切换保留（见 SPEC IME-FOCUS 2）
-- [ ] IME-FOCUS-3 `rvifm doctor` IME 诊断与 `focus-events` 提示，GUIDE / help / CHANGELOG（见 SPEC IME-FOCUS 3）
-- [ ] IME-FOCUS-4 真实桌面验证：X11 + byobu / 原生终端 / Wayland（人工验收）
+- [x] IME-FOCUS-1 焦点判定三态：焦点事件 / X11 活动窗口比对 / 未知，判定逻辑为可单测的纯函数（见 SPEC IME-FOCUS 1；2026-12-06 完成：`ime_focus_verdict` 纯函数 + `focus_event_snapshot` 事件通道可信度；X11 比对经 `xprop` 取 `_NET_ACTIVE_WINDOW`/`_NET_WM_PID`，tmux 内经 `#{client_pid}` 沿 `/proc` 父进程链比对，仅在确认需要切换时执行）
+- [x] IME-FOCUS-2 策略与配置：`[ime] probe = focused | always | off`，焦点未知时不后台强制，模式边界切换保留（见 SPEC IME-FOCUS 2；2026-12-06 完成：默认 `focused`；周期探测改发 `ProbeEnglish` 并由 worker 按策略判定；`off` 不发，`always` 保持旧行为；Normal Esc / 回焦 / 模式边界仍走 `force_english`）
+- [x] IME-FOCUS-3 `rvifm doctor` IME 诊断与 `focus-events` 提示，GUIDE / help / CHANGELOG（见 SPEC IME-FOCUS 3；2026-12-06 完成：`ime::doctor_report` 输出 probe/后端/复用环境/焦点事件/X11 判定，tmux·screen 内提示开启 `focus-events`；GUIDE、help.txt、CHANGELOG 同步）
+- [~] IME-FOCUS-4 真实桌面验证：X11 + byobu / 原生终端 / Wayland（人工验收 deferred：需真实桌面会话，自动可验收部分已由 IME-FOCUS-1…3 覆盖，2026-12-06）
