@@ -2050,8 +2050,8 @@
 
 - [x] SU-1 S2 Normal 按 Esc 退出搜索视图回 S0；S3、查看区焦点、`:replace` 输入 / 确认下的 Esc 语义不被改动（2026-12-06 完成：`search_ux1_s2_esc_exits_while_s3_esc_only_leaves_visual` 覆盖 S2 Esc 退出、S3 Esc 仅退出 Visual、Ctrl-C 仍退出）
 - [x] SU-2 搜索视图选中 Markdown / Office / PDF / 图片时预览能加载出来，不再停在「加载中」；`:grep` / `:find` 进入时第一条结果即有预览（2026-12-06 完成：`search_ux1_live_find_selection_enters_shared_preview_chain` 覆盖 md 进入后台渲染、图片目标取选中项、浏览关闭不启动、`:grep` 首条同步；Office / PDF 与目录预览共用 `ensure_special_preview_at_width`）
-- [ ] SU-3 搜索视图为栏内面板：列表占焦点栏、对侧栏可见；点击对侧栏、Tab、BackTab 都不把焦点切过去（待确认：SEARCH-UX-3）
-- [ ] SU-4 标题行与 frecency 同款：搜索态 `/` + query + 光标 + 整行下划线；Normal 态 `Grep - NORMAL - [...]` / `Find - NORMAL - [...]`（待确认：SEARCH-UX-3）
+- [x] SU-3 搜索视图为栏内面板：列表占焦点栏、对侧栏可见；点击对侧栏、Tab、BackTab 都不把焦点切过去（2026-12-06 完成：主渲染不再提前返回，面板最后绘制且只清焦点栏；`search_ux3_live_find_renders_in_focus_pane_with_frecency_title` 覆盖对侧目录可见与 Tab/BackTab 不切焦点）
+- [x] SU-4 标题行与 frecency 同款：搜索态 `/` + query + 光标 + 整行下划线；Normal 态 `Grep - NORMAL - [...]` / `Find - NORMAL - [...]`（2026-12-06 完成：同一测试断言 `Grep - NORMAL - [pattern needle]`；S1 下划线/光标与 frecency 同源实现）
 - [ ] SU-5 列表行在窄栏下按 `clip_name` 缩减；grep 行的行号与至少一部分内容始终可见（待确认：SEARCH-UX-4）
 - [ ] SU-6 预览区标题为单行 `路径 · 预览`，不再出现外层 `查看:` 行（待确认：SEARCH-UX-4）
 - [ ] SU-7 鼠标点击列表行移动光标、预览跟随；点击对侧栏与预览区无操作；面板内不触发拖选与右键菜单（待确认：SEARCH-UX-5）

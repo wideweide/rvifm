@@ -1749,10 +1749,9 @@ pub(crate) fn highlight_query_spans(value: &str, query: &str) -> Vec<Span<'stati
     spans
 }
 
-/// M55-2：`O` 实时递归查找渲染——复用 frecency 的列表几何/图标/高亮，
-/// M55-2 + SEARCH-CONTRACT：实时递归查找整屏覆盖。
-/// S1 覆盖整屏（tab_bar + topline + 列表 + 状态栏输入行）；
-/// S2/S2' 走双 pane 布局（左列表 + 右预览）；badge 按子态显示 FIND SEARCH / FIND NORMAL / FIND VIEW。
+/// M55-2：`O` 实时递归查找渲染——复用 frecency 的列表几何/图标/高亮。
+/// SEARCH-UX-3：改为与 frecency 同一模型的「栏内结果面板」——列表占焦点栏、
+/// 预览占对侧栏；标签栏与状态栏由主渲染照常绘制，对侧目录 pane 保持可见。
 pub(crate) fn render_live_find(
     frame: &mut Frame,
     state: &AppState,
@@ -1764,36 +1763,21 @@ pub(crate) fn render_live_find(
         return;
     };
     let focus = state.active_tab().focus;
-    // SEARCH-CONTRACT：列表替换焦点栏、预览在对侧——与 frecency 一致。
+    // SEARCH-CONTRACT §9：与 frecency 同几何（忽略 [ui] layout），列表焦点栏、预览对侧。
     let [tab_bar_area, _left, _right, status_area] =
         pane_layout(frame.area(), crate::config::LayoutMode::Dual, false);
-    // S1 或 S2 浏览未开启时，列表占满 tab_bar 和 status 之间的 main 区。
-    let main_area = {
-        let [_tb, main, _st] = Layout::vertical([
-            Constraint::Length(1),
-            Constraint::Min(0),
-            Constraint::Length(1),
-        ])
-        .areas(frame.area());
-        main
-    };
-    // 零宽占位——预览 pane 未渲染时的 sentinel。
-    let zero = ratatui::layout::Rect::new(0, 0, 0, 0);
-    // REPLACE-3：:replace 确认流程期间对侧查看区必定显示（定位到匹配处），
-    // 不看浏览开关；退出后由流程恢复进入前的开关状态。
-    let replace_viewer = crate::app::replace::viewer_in_live_find(state);
-    let (list_area, preview_area) = if !normal || (!lf.preview_open && !replace_viewer) {
-        // S1 输入态 或 S2 浏览未开启（:find 默认）——单 pane 列表占满。
-        (main_area, zero)
-    } else {
-        // S2/S2' 浏览已开启：双 pane 布局——列表在焦点栏，预览在对侧。
-        preview_layout_areas(frame.area(), focus, false)
-    };
+    let (list_area, preview_area) = preview_layout_areas(frame.area(), focus, false);
+    // 只清焦点栏：对侧目录 pane 保持可见（不可交互）。
+    frame.render_widget(ratatui::widgets::Clear, list_area);
     let tab_spans = tab_bar_spans(state, tab_bar_area.width, false);
     frame.render_widget(Paragraph::new(Line::from(tab_spans)), tab_bar_area);
 
+    let replace_viewer = crate::app::replace::viewer_in_live_find(state);
+
     // SEARCH-CONTRACT：S2/S2' 画预览 pane（位置由 focus 决定；浏览未开启时无 pane）。
     if normal && (lf.preview_open || replace_viewer) {
+        frame.render_widget(ratatui::widgets::Clear, preview_area);
+
         let item = lf.selected().cloned();
         let preview_title = item
             .as_ref()
@@ -1852,42 +1836,55 @@ pub(crate) fn render_live_find(
     let [topline, inner] =
         Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(list_area);
     frame.render_widget(ratatui::widgets::Clear, topline);
-    let (title_prefix, badge_name) = match lf.mode {
-        crate::search::SearchKind::Grep => ("grep 内容搜索", "GREP"),
-        _ => ("实时递归查找", "FIND"),
+    let badge_name = match lf.mode {
+        crate::search::SearchKind::Grep => "GREP",
+        _ => "FIND",
     };
-    let badge_title = if normal && focus_viewer {
-        format!(
-            "{title_prefix}  {badge_name} VIEW  cursor={}/{}",
-            lf.cursor + 1,
-            lf.filtered.len()
-        )
-    } else if normal {
-        format!(
-            "{title_prefix}  {badge_name} NORMAL  /{} [{} 项{}]",
-            lf.query,
-            lf.filtered.len(),
-            if lf.truncated { "，已截断" } else { "" }
-        )
-    } else if lf.scanning {
-        format!(
-            "{title_prefix}  {badge_name} SEARCH  /{} [scanning {} 项{}]",
-            lf.query,
-            lf.all.len(),
-            if lf.truncated { "，已截断" } else { "" }
-        )
+    // SEARCH-CONTRACT §9：标题行与 frecency 同款——Normal 单行标题，
+    // 搜索态 `/` + query + 闪烁光标 + 整行下划线，统一 TopLineSel 样式。
+    let title_base = vifm_style("TopLineSel");
+    if normal {
+        let (label, tag) = match lf.mode {
+            crate::search::SearchKind::Grep => ("Grep", "pattern"),
+            _ => ("Find", "filter"),
+        };
+        let filter = if lf.query.is_empty() {
+            String::new()
+        } else {
+            format!(" - [{tag} {}]", lf.query)
+        };
+        let title = format!("{label} - NORMAL{filter}");
+        frame.render_widget(
+            Paragraph::new(Line::from(Span::from(title))).style(title_base),
+            topline,
+        );
     } else {
-        format!(
-            "{title_prefix}  {badge_name} SEARCH  /{} [{} 项{}]",
-            lf.query,
-            lf.filtered.len(),
-            if lf.truncated { "，已截断" } else { "" }
-        )
-    };
-    frame.render_widget(
-        Paragraph::new(badge_title).style(pane_border_style(true).add_modifier(Modifier::BOLD)),
-        topline,
-    );
+        let blink = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() % 1000 < 500)
+            .unwrap_or(true);
+        let caret = if blink { "▋" } else { " " };
+        let mut spans = vec![
+            Span::styled("/", Style::new().add_modifier(Modifier::UNDERLINED)),
+            Span::styled(
+                lf.query.clone(),
+                Style::new().add_modifier(Modifier::UNDERLINED),
+            ),
+            Span::styled(
+                caret,
+                Style::new().add_modifier(Modifier::BOLD | Modifier::UNDERLINED),
+            ),
+        ];
+        let used: usize = spans.iter().map(|s| s.content.chars().count()).sum();
+        let fill = (topline.width as usize).saturating_sub(used);
+        if fill > 0 {
+            spans.push(Span::styled(
+                " ".repeat(fill),
+                Style::new().add_modifier(Modifier::UNDERLINED),
+            ));
+        }
+        frame.render_widget(Paragraph::new(Line::from(spans)).style(title_base), topline);
+    }
     let items: Vec<ListItem> = lf
         .filtered
         .iter()
@@ -1976,6 +1973,8 @@ pub(crate) fn render_live_find(
     ));
     // REPLACE-3：:replace 流程期间中段改为输入行 / 进度提示（不新增模式名）。
     let body = crate::app::replace::status_body(state).unwrap_or_else(|| vec![Span::from(hint)]);
+    // 覆盖主渲染已画的状态栏（LiveFind 分支不产出 badge/中段）。
+    frame.render_widget(ratatui::widgets::Clear, status_area);
     frame.render_widget(
         statusline_three_segments(state, status_area.width, &badge, body, None, right),
         status_area,
@@ -2641,23 +2640,6 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
             ]),
             frame.area(),
         );
-        return;
-    }
-    // M55-2 + SEARCH-CONTRACT：O 实时递归查找覆盖整屏。S1/S2/S2' 都走覆盖层；
-    // normal=false（S1 Search）画输入行，normal=true（S2/S2'）画 FIND NORMAL badge。
-    if let InputMode::LiveFind {
-        normal,
-        focus_viewer,
-    } = mode
-        && state.live_find.is_some()
-    {
-        render_live_find(frame, state, msg, *normal, *focus_viewer);
-        return;
-    }
-    // REPLACE-3：搜索结果视图内的 :replace 流程（交互输入 / 逐一确认）仍由
-    // 搜索视图覆盖层渲染，列表保持结果列表焦点态；输入行 / 进度提示在状态栏。
-    if crate::app::replace::is_replace_mode(mode) && state.live_find.is_some() {
-        render_live_find(frame, state, msg, true, false);
         return;
     }
     let tab = state.active_tab();
@@ -4306,6 +4288,20 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                 .collect()
         };
         frame.render_widget(Paragraph::new(lines), list_area);
+    }
+    // SEARCH-UX-3：搜索结果面板最后绘制——先跑完主渲染，对侧目录 pane 保持
+    // 可见且不可交互；REPLACE-3 的 :replace 流程同样由面板渲染。
+    if state.live_find.is_some() {
+        match mode {
+            InputMode::LiveFind {
+                normal,
+                focus_viewer,
+            } => render_live_find(frame, state, msg, *normal, *focus_viewer),
+            m if crate::app::replace::is_replace_mode(m) => {
+                render_live_find(frame, state, msg, true, false)
+            }
+            _ => {}
+        }
     }
     crate::app::selection::render_overlay(frame, state);
 }

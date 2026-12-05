@@ -2249,3 +2249,98 @@ fn search_ux1_live_find_selection_enters_shared_preview_chain() {
         "浏览关闭时图片目标不应再取搜索视图选中项"
     );
 }
+
+// ── SEARCH-UX-3：栏内结果面板与 frecency 同款标题行 ──────────────────────
+
+#[test]
+fn search_ux3_live_find_renders_in_focus_pane_with_frecency_title() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path().join("root");
+    fs::create_dir_all(&root).unwrap();
+    let file = root.join("a.txt");
+    fs::write(&file, "needle here\n").unwrap();
+    fs::write(root.join("b.txt"), "x\n").unwrap();
+
+    let mut state = AppState::new(Tab::from_physical(&root, Config::default()).unwrap());
+    let focus = state.active_tab().focus;
+    let item = crate::search::ResultItem {
+        path: file,
+        line: Some(1),
+        text: "needle here".to_owned(),
+        size: 0,
+    };
+    state.live_find = Some(crate::state::LiveFindState::new_grep_with(
+        root.clone(),
+        "needle".to_owned(),
+        vec![item],
+        false,
+    ));
+    // 本用例验证未开预览时的栏内面板与对侧可见性。
+    state.live_find.as_mut().unwrap().preview_open = false;
+
+    let backend = ratatui::backend::TestBackend::new(120, 20);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal
+        .draw(|f| {
+            render(
+                f,
+                &state,
+                &InputMode::LiveFind {
+                    normal: true,
+                    focus_viewer: false,
+                },
+                None,
+            )
+        })
+        .unwrap();
+    let buf = terminal.backend().buffer().clone();
+    let area = ratatui::layout::Rect::new(0, 0, 120, 20);
+    let (list, opposite) = crate::app::render::preview_layout_areas(area, focus, false);
+    let row_text = |y: u16, x0: u16, x1: u16| -> String {
+        (x0..x1).map(|x| buf[(x, y)].symbol().to_owned()).collect()
+    };
+    // 焦点栏标题行：与 frecency 同款的单行 Normal 标题（模式名不变）。
+    let title = row_text(list.y, list.x, list.x + list.width).replace(' ', "");
+    assert!(
+        title.contains("Grep-NORMAL-[patternneedle]"),
+        "标题行应与 frecency 同款: {title}"
+    );
+    // 焦点栏列表第一行仍是选中结果（长路径在窄栏内被裁到可用宽度）。
+    let first_row = row_text(list.y + 1, list.x, list.x + list.width);
+    assert!(first_row.contains("root/a"), "{first_row}");
+    // 对侧栏保持原目录内容可见（同目录的另一个文件与路径标题）。
+    let opposite_text: String = (opposite.y..opposite.y + opposite.height)
+        .map(|y| row_text(y, opposite.x, opposite.x + opposite.width))
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        opposite_text.contains("b.txt"),
+        "对侧栏应保持目录可见: {opposite_text}"
+    );
+    assert!(
+        opposite_text.replace('\\', "/").contains("root"),
+        "对侧栏路径标题应可见: {opposite_text}"
+    );
+
+    // Tab / BackTab 不得把焦点切到对侧目录 pane。
+    let mut msg = None;
+    for code in [KeyCode::Tab, KeyCode::BackTab] {
+        let out = live_find_key(
+            &mut state,
+            &mut msg,
+            KeyEvent::new(code, KeyModifiers::NONE),
+            true,
+            false,
+            18,
+        );
+        assert!(matches!(
+            out,
+            crate::app::keys::LiveFindOutcome::Stay(_)
+        ));
+        assert_eq!(
+            state.active_tab().focus,
+            focus,
+            "Tab/BackTab 不得切换 pane 焦点"
+        );
+    }
+}
