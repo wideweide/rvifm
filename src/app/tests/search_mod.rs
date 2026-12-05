@@ -1949,7 +1949,9 @@ fn scope1_grep_parent_row_is_never_a_search_root() {
 #[cfg(unix)]
 #[test]
 fn scope1_grep_symlink_entry_is_not_followed() {
-    let (tmp, mut state) = scope1_fixture_with(|root| {
+    // 注意：本用例只在 Unix 编译，Windows 本机的 clippy 看不到它（AGENTS §6）——
+    // 改动后以 CI 的 ubuntu / macOS clippy 为准。
+    let (_tmp, mut state) = scope1_fixture_with(|root| {
         std::os::unix::fs::symlink(root.join("a"), root.join("link")).unwrap();
     });
     state.active_tab_mut().tags.insert("link".to_owned());
