@@ -1613,7 +1613,7 @@
 - [x] SEARCH-UX-3 栏内布局与标题行：覆盖层改为焦点栏内结果面板，对侧栏可见但不可交互，标题行与 frecency 同款（见 SPEC SEARCH-UX 3；2026-12-06 完成：主渲染不再提前返回，搜索面板最后绘制、只清焦点栏；列表/预览沿用 frecency 几何（忽略 `[ui] layout`，S1 也占焦点栏）；标题行改 `/`+query+光标+整行下划线、Normal 态 `Grep - NORMAL - [pattern …]` / `Find - NORMAL - [filter …]`；Tab/BackTab 不切 pane 焦点；新增 `search_ux3_live_find_renders_in_focus_pane_with_frecency_title`；897 单测（4 项 redb 锁并发 flake 单独复跑通过）+ 10 集成 / clippy all-targets -D warnings / `--version`/`--help` 通过）
 - [x] SEARCH-UX-4 列表行与预览标题：行按 `clip_name` 缩减（grep 保行号与内容片段），预览标题单行 `路径 · 预览`（见 SPEC SEARCH-UX 4；2026-12-06 完成：find 行 `clip_name` 裁剪；grep 行先缩路径、`:行号: 内容` 后缀保留，极窄栏从行首截断保证行号优先；移除外层「查看:」、预览直接 `render_view_path` 自绘单行标题；更新 FIX-19 渲染测试并新增 2 项回归；899 单测串行全绿 + 10 集成 / clippy all-targets -D warnings / `--version` 通过）
 - [x] SEARCH-UX-5 鼠标：点击行移动光标并让预览跟随，对侧栏与预览区点击无操作（见 SPEC SEARCH-UX 5；2026-12-06 完成：`handle_mouse` 增 `LiveFind` 分支，左键命中焦点栏行 → 光标移动 + `sync_preview_to_selection`；对侧/预览区点击、拖选与右键一律无操作；新增 1 项回归；900 单测串行全绿 + clippy all-targets -D warnings 通过）
-- [ ] SEARCH-UX-6 命令模式与替换入口：S2 / S3 屏蔽 `:`，交互式 `:replace` 绑定默认键（搜索视图与 frecency 面板同一个键）（见 SPEC SEARCH-UX 6）
+- [x] SEARCH-UX-6 命令模式与替换入口：S2 / S3 屏蔽 `:`，交互式 `:replace` 绑定默认键（搜索视图与 frecency 面板同一个键）（见 SPEC SEARCH-UX 6；2026-12-06 完成：S2/S3 `:` 改为状态栏提示并留在原态（无白名单），删除 `LiveFindOutcome::EnterCommand` 与命令回流入口；共享 `view_replace_key` / `replace_key_action` 支持默认 `R` 与 keymap 显式改绑，frecency 面板 Normal 态同键、预览焦点/输入/确认期间不触发；grep 结果复用 grep pattern；新增 3 项回归；902 单测串行全绿 + 10 集成 / clippy all-targets -D warnings 通过）
 - [ ] SEARCH-UX-7 文档与验收：GUIDE / help.txt / tutor / CHANGELOG，ACCEPTANCE §162（见 SPEC SEARCH-UX 7）
 
 ## IME-FOCUS — 输入法强制的焦点感知（2026-12-06 蒸馏；用户真实终端实测，待确认后执行，见 SPEC IME-FOCUS 节）

@@ -1283,10 +1283,3 @@ pub(crate) fn settle_after_command(state: &mut AppState, mode: InputMode) -> Inp
     }
     InputMode::Normal
 }
-
-/// REPLACE-2：搜索结果视图按 `:` 进入命令模式前记下所在标签（回流判定用）。
-pub(crate) fn note_live_find_command_origin(state: &mut AppState) {
-    if let Some(lf) = state.live_find.as_mut() {
-        lf.cmd_origin_tab = Some(state.active);
-    }
-}

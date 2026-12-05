@@ -3,14 +3,14 @@
 > 本文件是中断恢复的锚点：只回答“现在跑到哪、下一步是什么”。需求定义见 [SPEC.md](SPEC.md)，任务清单见 [TASKS.md](TASKS.md)，决策理由见 [NOTES.md](NOTES.md)，评估结论见 [REVIEW.md](REVIEW.md)。详细历史以 git log 为准，本文件不重复流水账。
 
 - **更新时间**：2026-12-06
-- **当前阶段**：**M0–M126（已完成；FIX/REL-4 + FIX-7/8/9 + REL-7 全部实现关闭）；v1.6.0 GitHub Release + crates.io 1.6.0 已发布**（2026-11-28；人工项 deferred）。AUDIT-SELF 批次（2026-12-03）**3/3 完成，未发版**。SORT 批次（2026-12-03 用户指令，优先）**4/4 完成，未发版**。I18N 批次**5 项全状态落定**（I18N-1/2/3 已完成，I18N-4/5 deferred；英文 README/GUIDE 基线注释齐备）。AUDIT-EXTRACT 批次（2026-12-03 蒸馏）**8/8 完成**（CI-FLAKY、QUEUE-WORKER、DOC-METRICS-EXT、GI-MIGRATE、SORT-PREFETCH、BENCH-PR、THUMB-GRID、FTP-WEBDAV）。DOC-README 批次（2026-12-04 蒸馏）**6/6 完成，未发版**。FIX-CLIPPY 批次（2026-12-04）**1/1 完成，未发版**。FIX-18 批次（2026-12-04 用户复测）**3/3 完成，未发版**。REPLACE 批次（2026-12-05 蒸馏；`:replace` 交互式替换，用户确认三处分叉）**4/4 完成，未发版**。REPLACE-CONF 批次（2026-12-05 用户指令登记 u/l；含 `a` 批量写盘）**4/4 完成**。CI-FIX 批次（2026-12-05 用户指令；main CI 转绿，run `47474173453` 六个 job 全绿）**4/4 完成**。REL-8 批次（2026-12-05 用户裁决：不再自动发版 + Release 说明为可读摘要）**2/2 完成**。SCOPE 批次（2026-12-05 用户「接受建议，登记执行」；`:grep` / `:replace` 范围统一）**4/4 完成，未发版**。SEARCH-UX 批次（2026-12-06 蒸馏）**执行中（5/7；用户确认：`R` / 不留白名单 / Esc 直接退出）**；IME-FOCUS 批次（2026-12-06 蒸馏；输入法强制的焦点感知）**已登记，待用户确认后执行**。
-- **当前任务**：SEARCH-UX-6（SEARCH-UX-1/2/3/4/5 已完成）；之后 SEARCH-UX-7，再 IME-FOCUS（`[ime] probe` 默认值待用户确认）。
+- **当前阶段**：**M0–M126（已完成；FIX/REL-4 + FIX-7/8/9 + REL-7 全部实现关闭）；v1.6.0 GitHub Release + crates.io 1.6.0 已发布**（2026-11-28；人工项 deferred）。AUDIT-SELF 批次（2026-12-03）**3/3 完成，未发版**。SORT 批次（2026-12-03 用户指令，优先）**4/4 完成，未发版**。I18N 批次**5 项全状态落定**（I18N-1/2/3 已完成，I18N-4/5 deferred；英文 README/GUIDE 基线注释齐备）。AUDIT-EXTRACT 批次（2026-12-03 蒸馏）**8/8 完成**（CI-FLAKY、QUEUE-WORKER、DOC-METRICS-EXT、GI-MIGRATE、SORT-PREFETCH、BENCH-PR、THUMB-GRID、FTP-WEBDAV）。DOC-README 批次（2026-12-04 蒸馏）**6/6 完成，未发版**。FIX-CLIPPY 批次（2026-12-04）**1/1 完成，未发版**。FIX-18 批次（2026-12-04 用户复测）**3/3 完成，未发版**。REPLACE 批次（2026-12-05 蒸馏；`:replace` 交互式替换，用户确认三处分叉）**4/4 完成，未发版**。REPLACE-CONF 批次（2026-12-05 用户指令登记 u/l；含 `a` 批量写盘）**4/4 完成**。CI-FIX 批次（2026-12-05 用户指令；main CI 转绿，run `47474173453` 六个 job 全绿）**4/4 完成**。REL-8 批次（2026-12-05 用户裁决：不再自动发版 + Release 说明为可读摘要）**2/2 完成**。SCOPE 批次（2026-12-05 用户「接受建议，登记执行」；`:grep` / `:replace` 范围统一）**4/4 完成，未发版**。SEARCH-UX 批次（2026-12-06 蒸馏）**执行中（6/7；用户确认：`R` / 不留白名单 / Esc 直接退出）**；IME-FOCUS 批次（2026-12-06 蒸馏；输入法强制的焦点感知）**已登记，待用户确认后执行**。
+- **当前任务**：SEARCH-UX-7（SEARCH-UX-1…6 已完成）；之后 IME-FOCUS（`[ime] probe` 默认值待用户确认）。
 - **阶段状态**：M0–M38-3 + AUDIT + MISC 全部完成（checkpoint 2bff891；单测数见各批次关闭记录，当前值以 `src/` 内 `#[test]` 计数为准）；M11-6 清单第 1 项 foot 已过；**0.9.0/0.10.0 经用户决策跳过不再发布**（版本序列 0.8.0 → 0.11.0 → 0.11.1）
 - **基线**：不固化 commit hash，以执行时的 `HEAD` 为准；提交文档后 HEAD 变化属正常，无需回改本文档
 
 ## 进行中 / 暂停 / 延期
 
-- **SEARCH-UX（2026-12-06，执行中 5/7）**：SEARCH-UX-1 已完成——S2 Esc 退出（此前被 `if ctrl` 守卫吞掉）、搜索视图选中项接入共享异步预览链（md/Office/PDF 与图片）、`:grep` 进入即同步首条预览；新增 2 项回归测试。SEARCH-UX-2 已完成——SEARCH-CONTRACT §9 定稿（`R` / 不留白名单 / S1 Esc 直接退出），COMMAND-CONTRACT §10.1 默认键、STATUSLINE-CONTRACT 栏内布局注记同步。SEARCH-UX-3 已完成——主渲染不再提前返回，搜索面板改为焦点栏内面板（只清焦点栏、对侧目录可见）；标题行与 frecency 同款；Tab/BackTab 不切 pane 焦点；新增 1 项渲染测试。SEARCH-UX-4 已完成——行按 `clip_name` 缩减、grep 保行号与内容片段；移除外层「查看:」，预览单行 `路径 · 预览`；新增 2 项回归并更新 FIX-19 渲染测试。SEARCH-UX-5 已完成——面板内左键点击行移动光标并预览跟随，对侧/预览区点击与拖选、右键无操作；新增 1 项回归。其余 2 项按 TASKS 顺序执行。
+- **SEARCH-UX（2026-12-06，执行中 5/7）**：SEARCH-UX-1 已完成——S2 Esc 退出（此前被 `if ctrl` 守卫吞掉）、搜索视图选中项接入共享异步预览链（md/Office/PDF 与图片）、`:grep` 进入即同步首条预览；新增 2 项回归测试。SEARCH-UX-2 已完成——SEARCH-CONTRACT §9 定稿（`R` / 不留白名单 / S1 Esc 直接退出），COMMAND-CONTRACT §10.1 默认键、STATUSLINE-CONTRACT 栏内布局注记同步。SEARCH-UX-3 已完成——主渲染不再提前返回，搜索面板改为焦点栏内面板（只清焦点栏、对侧目录可见）；标题行与 frecency 同款；Tab/BackTab 不切 pane 焦点；新增 1 项渲染测试。SEARCH-UX-4 已完成——行按 `clip_name` 缩减、grep 保行号与内容片段；移除外层「查看:」，预览单行 `路径 · 预览`；新增 2 项回归并更新 FIX-19 渲染测试。SEARCH-UX-5 已完成——面板内左键点击行移动光标并预览跟随，对侧/预览区点击与拖选、右键无操作；新增 1 项回归。SEARCH-UX-6 已完成——S2/S3 屏蔽 `:`（无白名单），默认 `R` 在搜索视图与 frecency 面板进入 `:replace`、keymap 可改绑，grep 复用 pattern；删除命令放行分支；新增 3 项回归。其余 1 项按 TASKS 顺序执行。
 - **CI-RED（2026-12-05 已解决）**：main CI 曾自 `64fa1d7`（2026-12-04）起连续红灯，最后一次全绿是 `335bb54`（2026-12-03）；其间各批次关闭记录里的「全绿」都只是本机门禁结论。`a482362`（run `47474173453`）恢复全绿，根因见 NOTES 2026-12-05 CI-FIX。
 - M11-6：真实终端图片显示——2026-12-03 用户在 Alacritty 预览图片呈「模糊/字符画」观感，实为 halfblocks 兜底（非 Kitty 原生协议路径）；非缺陷，属协议探测回退链。2–6 清单其余项仍按环境逐项人工补验。
 - M31-5：pdf-visual 护栏量化实测——**本机（rustc 1.100 ≥ 1.97）已可执行**（升级前受 1.95 阻塞），仍 deferred 待运行；foot 定性数据已记 NOTES。
@@ -25,7 +25,7 @@
 
 ## 下一步
 
-1. SEARCH-UX 执行中：下一步 SEARCH-UX-6（S2 / S3 屏蔽 `:`；默认键 `R` 在搜索视图与 frecency 面板进入交互式 `:replace`），随后 SEARCH-UX-7。三处已确认取值：`:replace` 默认键 `R`、S2 / S3 屏蔽 `:` 且不留白名单、`O` 输入态 Esc 直接退出（SEARCH-UX-2 已写入契约）。IME-FOCUS 仍待确认 `[ime] probe` 默认值。
+1. SEARCH-UX 执行中：下一步 SEARCH-UX-7（GUIDE / help.txt / tutor / CHANGELOG 与契约同步，真实终端复验为人工项 deferred）。三处已确认取值：`:replace` 默认键 `R`、S2 / S3 屏蔽 `:` 且不留白名单、`O` 输入态 Esc 直接退出（SEARCH-UX-2 已写入契约）。IME-FOCUS 仍待确认 `[ime] probe` 默认值。
 2. 上一批次：SCOPE 4/4 关闭，main CI 全绿（run `47508377588`）。
 2. 人工项（可随时补做）：标记子目录后在真实终端复验 `:grep` / `:replace` 的范围与状态栏范围说明（ACCEPTANCE SC-13）；REPLACE-CONF 批次收尾的真实进程冒烟 `l` / `u` / `a`；REPLACE-4 附带修复的命令行回归（带参数的内部命令行 Enter 丢参）建议在真实终端复验 `:grep foo`、`:replace /a/b/` 各一次。
 3. 发版时（仅由用户指令发起）：按 PLAN §4 流程，先写 Release 摘要 `docs/release-notes/v<x.y.z>.md`（模板 `docs/templates/RELEASE-NOTES.md`）再推 tag——缺摘要时 release job 直接失败。

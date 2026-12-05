@@ -2575,3 +2575,61 @@ fn search_ux5_mouse_click_moves_cursor_and_preview_only() {
     );
     assert_eq!(state.live_find.as_ref().unwrap().cursor, 1);
 }
+
+// ── SEARCH-UX-6：R 替换入口与 `:` 屏蔽 ──────────────────────────────────
+
+#[test]
+fn search_ux6_r_starts_replace_and_keymap_rebindable() {
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("a.txt"), "foo bar\n").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    exec_command_impl(&mut state, "grep foo").unwrap();
+    let key = |c: char| KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE);
+    let mut msg = None;
+
+    // 默认 R：进入交互式 :replace；grep 结果复用 grep 的 pattern → 直接到
+    // 「替换为」阶段，模式为 ReplaceInput。
+    let input = InputState::default();
+    let out = crate::app::keys::replace_key_action(&mut state, &input, &mut msg, key('R'));
+    assert!(matches!(out, crate::app::keys::ReplaceKeyOutcome::Entered));
+    let flow = state.replace.as_ref().expect("替换流程已建立");
+    assert_eq!(flow.stage, crate::app::replace::ReplaceStage::Replacement);
+    assert_eq!(flow.pattern.as_deref(), Some("foo"));
+    assert_eq!(
+        crate::app::replace::mode_for(&state),
+        InputMode::ReplaceInput
+    );
+
+    // keymap 改绑：x → replace 时 x 触发，R 仍是默认（未显式绑定）。
+    state.replace = None;
+    msg = None;
+    let km = crate::keymap::Keymap::with_layers(
+        vec![(
+            vec![crate::keymap::Key::plain(KeyCode::Char('x'))],
+            crate::keymap::Action::Replace,
+        )],
+        Vec::new(),
+        None,
+    );
+    let input = InputState::with_keymap(km);
+    let out = crate::app::keys::replace_key_action(&mut state, &input, &mut msg, key('x'));
+    assert!(matches!(out, crate::app::keys::ReplaceKeyOutcome::Entered));
+    state.replace = None;
+
+    // 显式把 R 绑到其它动作 → 视图内 R 不再触发替换。
+    let km = crate::keymap::Keymap::with_layers(
+        vec![(
+            vec![crate::keymap::Key::plain(KeyCode::Char('R'))],
+            crate::keymap::Action::Undo,
+        )],
+        Vec::new(),
+        None,
+    );
+    let input = InputState::with_keymap(km);
+    let out = crate::app::keys::replace_key_action(&mut state, &input, &mut msg, key('R'));
+    assert!(matches!(
+        out,
+        crate::app::keys::ReplaceKeyOutcome::NotReplace
+    ));
+    assert!(state.replace.is_none());
+}

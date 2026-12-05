@@ -1594,4 +1594,53 @@ fn sl3seg_live_find_and_frecency_overlays_keep_three_segments() {
     );
 }
 
+// ── SEARCH-UX-6：frecency 面板 Normal 态的替换入口 ─────────────────────────
+
+#[test]
+fn search_ux6_frecency_normal_r_enters_replace() {
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("a.txt"), "foo\n").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let mut pane = frecency_pane_fixture(true, false);
+    pane.entries = vec![crate::frecency::ScoredEntry {
+        path: tmp.path().join("a.txt").to_string_lossy().into_owned(),
+        topic: "file".to_owned(),
+        keyword: String::new(),
+        score: 1.0,
+        grade: crate::frecency::Grade::None,
+        last_visit: 0,
+    }];
+    state.active_tab_mut().pane_frecency = Some(pane);
+    let input = InputState::default();
+    let mut msg = None;
+    let out = crate::app::keys::replace_key_action(
+        &mut state,
+        &input,
+        &mut msg,
+        KeyEvent::new(KeyCode::Char('R'), KeyModifiers::NONE),
+    );
+    assert!(matches!(out, crate::app::keys::ReplaceKeyOutcome::Entered));
+    let flow = state.replace.as_ref().expect("替换流程已建立");
+    assert_eq!(flow.context, crate::replace::ReplaceContext::Frecency);
+    assert_eq!(flow.stage, crate::app::replace::ReplaceStage::Pattern);
+
+    // 预览焦点（S2）不触发替换键。
+    state.replace = None;
+    state
+        .active_tab_mut()
+        .pane_frecency
+        .as_mut()
+        .unwrap()
+        .preview_focus = true;
+    let mut input = InputState::default();
+    let _ = crate::app::keys::frec_pane_key(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyEvent::new(KeyCode::Char('R'), KeyModifiers::NONE),
+        20,
+    );
+    assert!(state.replace.is_none(), "预览焦点下 R 不进入替换流程");
+}
+
 // ── CONTRACT-4：COMMAND-CONTRACT 差异修复回归 ──────────────────────────────

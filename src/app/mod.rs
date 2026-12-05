@@ -3173,55 +3173,62 @@ fn run_with_initial_mode(
                     focus_viewer,
                 } => {
                     // M55-2 + SEARCH-CONTRACT：实时递归查找，S1 / S2 列表 / S2' 查看区三态。
-                    let outcome = crate::app::keys::live_find_key(
-                        &mut state,
-                        &mut msg,
-                        key,
-                        *normal,
-                        *focus_viewer,
-                        viewport_h as usize,
-                    );
-                    match outcome {
-                        crate::app::keys::LiveFindOutcome::Exit => {
-                            if let Some(lf) = state.live_find.take() {
-                                lf.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+                    // 先把子态拷成局部值：下面可能重写 `mode`，不能再持有模式借用。
+                    let live_normal = *normal;
+                    let live_focus_viewer = *focus_viewer;
+                    // SEARCH-UX-6：S2 / S3（列表焦点）的替换入口先于内建按键判定——
+                    // 默认 R、keymap 可改绑；命中后直接切到 :replace 流程。
+                    let mut replace_handled = false;
+                    if live_normal && !live_focus_viewer {
+                        match crate::app::keys::replace_key_action(
+                            &mut state, &input, &mut msg, key,
+                        ) {
+                            crate::app::keys::ReplaceKeyOutcome::Entered => {
+                                mode = crate::app::replace::mode_for(&state);
+                                replace_handled = true;
                             }
-                            mode = InputMode::Normal;
+                            crate::app::keys::ReplaceKeyOutcome::Failed => replace_handled = true,
+                            crate::app::keys::ReplaceKeyOutcome::NotReplace => {}
                         }
-                        crate::app::keys::LiveFindOutcome::Stay((new_normal, new_focus_viewer)) => {
-                            // transition: (new_normal, new_focus_viewer)，None=不变
-                            if let (Some(n), Some(fv)) = (new_normal, new_focus_viewer) {
-                                mode = InputMode::LiveFind {
-                                    normal: n,
-                                    focus_viewer: fv,
-                                };
-                            } else if let Some(n) = new_normal {
-                                mode = InputMode::LiveFind {
-                                    normal: n,
-                                    focus_viewer: *focus_viewer,
-                                };
-                            } else if let Some(fv) = new_focus_viewer {
-                                mode = InputMode::LiveFind {
-                                    normal: *normal,
-                                    focus_viewer: fv,
-                                };
+                    }
+                    if !replace_handled {
+                        let outcome = crate::app::keys::live_find_key(
+                            &mut state,
+                            &mut msg,
+                            key,
+                            live_normal,
+                            live_focus_viewer,
+                            viewport_h as usize,
+                        );
+                        match outcome {
+                            crate::app::keys::LiveFindOutcome::Exit => {
+                                if let Some(lf) = state.live_find.take() {
+                                    lf.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+                                }
+                                mode = InputMode::Normal;
                             }
-                        }
-                        crate::app::keys::LiveFindOutcome::EnterCommand => {
-                            // REPLACE-2：结果列表焦点放行命令模式（SEARCH-CONTRACT §3.1）；
-                            // 命令取消/执行完毕由循环末尾的 settle_after_command 回流。
-                            crate::app::replace::note_live_find_command_origin(&mut state);
-                            mode = InputMode::Command {
-                                input: String::new(),
-                                hist_pos: None,
-                                draft: String::new(),
-                                comp: Some(crate::app::exec::build_command_list_comp(&state, "")),
-                                ranked: crate::frecency::cmd_history_ranked(
-                                    &state.cmd_history,
-                                    CMD_RANKED_LIMIT,
-                                ),
-                                cmd_mark_pending: false,
-                            };
+                            crate::app::keys::LiveFindOutcome::Stay((
+                                new_normal,
+                                new_focus_viewer,
+                            )) => {
+                                // transition: (new_normal, new_focus_viewer)，None=不变
+                                if let (Some(n), Some(fv)) = (new_normal, new_focus_viewer) {
+                                    mode = InputMode::LiveFind {
+                                        normal: n,
+                                        focus_viewer: fv,
+                                    };
+                                } else if let Some(n) = new_normal {
+                                    mode = InputMode::LiveFind {
+                                        normal: n,
+                                        focus_viewer: live_focus_viewer,
+                                    };
+                                } else if let Some(fv) = new_focus_viewer {
+                                    mode = InputMode::LiveFind {
+                                        normal: live_normal,
+                                        focus_viewer: fv,
+                                    };
+                                }
+                            }
                         }
                     }
                 }

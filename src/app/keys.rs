@@ -592,6 +592,53 @@ pub(crate) fn frecency_preview_line_count(state: &AppState) -> usize {
     crate::preview::preview_lines(&path, 100_000).len()
 }
 
+/// SEARCH-UX-6：搜索结果视图 / frecency 面板的替换键判定。
+/// 默认键 `R`（这两个视图内不继承目录列表的 `R`=批量重命名）；用户在 keymap
+/// 中显式绑定的键优先——显式绑定为 `replace` 才算替换键，显式绑成其它动作
+/// 则不触发默认 `R`（便于改绑或屏蔽）。
+pub(crate) fn view_replace_key(input: &InputState, key: KeyEvent) -> bool {
+    if key.kind != KeyEventKind::Press {
+        return false;
+    }
+    let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+    let probe = crate::keymap::Key {
+        code: key.code,
+        ctrl,
+    };
+    if input.keymap.is_explicit(&[probe]) {
+        return input.keymap.lookup(&[probe]) == Some(crate::keymap::Action::Replace);
+    }
+    key.code == KeyCode::Char('R') && !ctrl
+}
+
+/// SEARCH-UX-6：替换键判定与流程启动（搜索视图 / frecency 面板共用）。
+pub(crate) enum ReplaceKeyOutcome {
+    /// 不是替换键，调用方继续原有按键处理。
+    NotReplace,
+    /// 已进入 `:replace` 流程（调用方切到 `replace::mode_for`）。
+    Entered,
+    /// 是替换键但无法进入流程；`msg` 已写入原因。
+    Failed,
+}
+
+pub(crate) fn replace_key_action(
+    state: &mut AppState,
+    input: &InputState,
+    msg: &mut Option<String>,
+    key: KeyEvent,
+) -> ReplaceKeyOutcome {
+    if !view_replace_key(input, key) {
+        return ReplaceKeyOutcome::NotReplace;
+    }
+    match crate::app::replace::start_replace(state, None) {
+        Ok(_) => ReplaceKeyOutcome::Entered,
+        Err(e) => {
+            *msg = Some(e);
+            ReplaceKeyOutcome::Failed
+        }
+    }
+}
+
 /// M55-2/3：实时递归查找按键处理。返回 true 表示退出该模式。
 /// j/k 是输入字符（与搜索态一致），↑↓/Ctrl+J/K 才是移动；Esc 取消，Enter 跳转。
 /// SEARCH-CONTRACT：LiveFind 按键处理结果。
@@ -601,8 +648,6 @@ pub(crate) enum LiveFindOutcome {
     Stay((Option<bool>, Option<bool>)),
     /// 退出 LiveFind 回 Normal（后台线程 stop）。
     Exit,
-    /// REPLACE-2：结果列表焦点下按 `:` 放行进入命令模式（SEARCH-CONTRACT §3.1）。
-    EnterCommand,
 }
 
 /// M55-2 + SEARCH-CONTRACT：实时递归查找——S1 输入 / S2 Normal 导航 / S2' 查看区。
@@ -774,8 +819,8 @@ pub(crate) fn live_find_key(
                     lf.visual = None;
                 }
                 KeyCode::Char(':') => {
-                    // REPLACE-2：S3 同样放行命令模式（选区保留）。
-                    return LiveFindOutcome::EnterCommand;
+                    // SEARCH-UX-6：S3 不响应命令模式（不留白名单）；选区保留。
+                    *msg = Some("搜索结果视图内不响应命令模式（Esc 退出后可用）".to_owned());
                 }
                 KeyCode::Char('u') if !ctrl => {
                     // REPLACE-4：u 撤销（与目录列表同键，选区保留）。
@@ -835,9 +880,9 @@ pub(crate) fn live_find_key(
                 return LiveFindOutcome::Stay((Some(false), Some(false)));
             }
             KeyCode::Char(':') => {
-                // REPLACE-2：S2 放行进入命令模式（查看区焦点 S2'/S3' 不放行，
-                // 见本函数 focus_viewer 分支——`:` 落到默认的无操作）。
-                return LiveFindOutcome::EnterCommand;
+                // SEARCH-UX-6：S2 不响应命令模式（不留 :help / :q 白名单；
+                // 查看区焦点 S2'/S3' 本就落到默认的无操作）。
+                *msg = Some("搜索结果视图内不响应命令模式（Esc 退出后可用）".to_owned());
             }
             KeyCode::Char('u') if !ctrl => {
                 // REPLACE-4：u 撤销（与目录列表同键）——`:replace` 的会话级撤销；
@@ -1141,6 +1186,19 @@ pub(crate) fn frec_pane_key(
     } else {
         0
     };
+    // SEARCH-UX-6：frecency 面板 Normal 态的替换入口（默认 R，keymap 可改绑；
+    // 与搜索结果视图同一个键）。预览焦点 / 输入搜索态 / 二次确认 / r 待确认期间
+    // 不触发。须在借用 pane 之前判定（启动流程要 &mut AppState）。
+    let replace_eligible = state.active_tab().pane_frecency.as_ref().is_some_and(|p| {
+        p.normal && !p.preview_focus && !p.r_pending && p.pending_confirm.is_none()
+    });
+    if replace_eligible && key.kind == KeyEventKind::Press {
+        match replace_key_action(state, input, msg, key) {
+            ReplaceKeyOutcome::Entered => return Outcome::EnterReplace,
+            ReplaceKeyOutcome::Failed => return Outcome::Continue,
+            ReplaceKeyOutcome::NotReplace => {}
+        }
+    }
     let Some(pane) = state.active_tab_mut().pane_frecency.as_mut() else {
         return Outcome::Continue;
     };

@@ -417,52 +417,32 @@ fn replace2_frecency_and_find_results_targets() {
 }
 
 #[test]
-fn replace2_colon_passthrough_in_search_view() {
-    // 焦点在结果列表（S2 / S3）：`:` 进入命令模式；命令结束后回到结果列表。
+fn search_ux6_colon_ignored_in_search_view_list() {
+    // SEARCH-UX-6：S2 / S3 不响应 `:`（不留 :help / :q 白名单），状态栏提示；
+    // S3 的选区保留。
     let tmp = TempDir::new().unwrap();
     fs::write(tmp.path().join("a.txt"), "foo\n").unwrap();
     let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
     exec_command_impl(&mut state, "grep foo").unwrap();
     let mut msg = None;
 
-    // S2 Normal。
     let outcome = live_find_key(&mut state, &mut msg, char_key(':'), true, false, 12);
-    assert_eq!(outcome, LiveFindOutcome::EnterCommand);
-
-    // S3 Visual 同样放行，选区保留。
-    state.live_find.as_mut().unwrap().visual = Some(0);
-    let outcome = live_find_key(&mut state, &mut msg, char_key(':'), true, false, 12);
-    assert_eq!(outcome, LiveFindOutcome::EnterCommand);
-
-    // 回流：目录与标签未变 → 回结果列表 S2，选区仍在。
-    crate::app::replace::note_live_find_command_origin(&mut state);
-    let mode = settle_after_command(&mut state, InputMode::Normal);
-    assert_eq!(
-        mode,
-        InputMode::LiveFind {
-            normal: true,
-            focus_viewer: false
-        }
-    );
-    assert_eq!(state.live_find.as_ref().unwrap().visual, Some(0));
-
-    // 非 Normal 模式（命令模式仍在进行）原样返回。
-    let command = InputMode::Command {
-        input: "rep".to_owned(),
-        hist_pos: None,
-        draft: String::new(),
-        comp: None,
-        ranked: Vec::new(),
-        cmd_mark_pending: false,
-    };
+    assert_eq!(outcome, LiveFindOutcome::Stay((None, None)));
     assert!(
-        matches!(
-            settle_after_command(&mut state, command),
-            InputMode::Command { ref input, .. } if input == "rep"
-        ),
-        "命令模式进行中原样返回"
+        msg.as_deref().is_some_and(|m| m.contains("不响应命令模式")),
+        "S2 应提示已忽略: {msg:?}"
     );
-    assert!(state.live_find.is_some());
+
+    state.live_find.as_mut().unwrap().visual = Some(0);
+    msg = None;
+    let outcome = live_find_key(&mut state, &mut msg, char_key(':'), true, false, 12);
+    assert_eq!(outcome, LiveFindOutcome::Stay((None, None)));
+    assert!(msg.as_deref().is_some_and(|m| m.contains("不响应命令模式")));
+    assert_eq!(
+        state.live_find.as_ref().unwrap().visual,
+        Some(0),
+        "S3 选区保留"
+    );
 }
 
 #[test]
@@ -485,7 +465,7 @@ fn replace2_colon_exit_on_location_change() {
     fs::write(tmp.path().join("a.txt"), "foo\n").unwrap();
     let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
     exec_command_impl(&mut state, "grep foo").unwrap();
-    crate::app::replace::note_live_find_command_origin(&mut state);
+    state.live_find.as_mut().unwrap().cmd_origin_tab = Some(state.active);
     state.active_tab_mut().location = Location::Physical(PathBuf::from("/"));
     let mode = settle_after_command(&mut state, InputMode::Normal);
     assert_eq!(mode, InputMode::Normal);
@@ -494,7 +474,7 @@ fn replace2_colon_exit_on_location_change() {
     // 命令改变了标签（活动标签换了一个）→ 退出搜索视图。
     let (tmp, mut state) = state_with_files();
     exec_command_impl(&mut state, "grep foo").unwrap();
-    crate::app::replace::note_live_find_command_origin(&mut state);
+    state.live_find.as_mut().unwrap().cmd_origin_tab = Some(state.active);
     state
         .tabs
         .push(Tab::from_physical(tmp.path(), Config::default()).unwrap());
