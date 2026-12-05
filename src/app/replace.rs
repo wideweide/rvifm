@@ -25,7 +25,7 @@ pub enum ReplaceStage {
     Pattern,
     /// 交互输入：替换文本（`:grep` 结果列表无参数进入时跳过 Pattern 直接到此）。
     Replacement,
-    /// 逐一确认（y/n/a/q）。
+    /// 逐一确认（y/n/l/a/q/u）。
     Confirm,
     /// `a` 的二次确认（将替换 N 处）。
     ConfirmAll,
@@ -587,15 +587,13 @@ pub(crate) fn confirm_key(state: &mut AppState, key: KeyEvent) -> ConfirmOutcome
         },
         Some(ReplaceStage::Confirm) => match key.code {
             KeyCode::Char('y') => {
-                unmap_current(state);
-                if let Some(session) = state
-                    .replace
-                    .as_mut()
-                    .and_then(|flow| flow.session.as_mut())
-                {
-                    let _ = session.yes();
-                }
+                replace_current(state);
                 after_step(state)
+            }
+            // REPLACE-CONF-3：替换这一处并退出；写入失败同样退出，由会话计失败。
+            KeyCode::Char('l') => {
+                replace_current(state);
+                ConfirmOutcome::Exit
             }
             KeyCode::Char('n') => {
                 if let Some(session) = state
@@ -620,6 +618,19 @@ pub(crate) fn confirm_key(state: &mut AppState, key: KeyEvent) -> ConfirmOutcome
             _ => ConfirmOutcome::Stay,
         },
         _ => ConfirmOutcome::Exit,
+    }
+}
+
+/// 替换当前这一处并写盘（`y` / `l` 共用）。写入失败由会话计失败数，
+/// 文件保持原样。
+fn replace_current(state: &mut AppState) {
+    unmap_current(state);
+    if let Some(session) = state
+        .replace
+        .as_mut()
+        .and_then(|flow| flow.session.as_mut())
+    {
+        let _ = session.yes();
     }
 }
 
@@ -988,7 +999,7 @@ fn viewer_in(state: &AppState, context: ReplaceContext) -> bool {
 }
 
 /// 提示行文案与合法性（COMMAND-CONTRACT §10.4/§10.5）：输入阶段的输入行，
-/// 或确认阶段的进度 `替换 N/M · file:line · y/n/a/q`。第二个值 = 输入非法
+/// 或确认阶段的进度 `替换 N/M · file:line · y/n/l/a/q/u`。第二个值 = 输入非法
 /// （输入行变红）。
 pub(crate) fn hint(state: &AppState) -> Option<(String, bool)> {
     let flow = state.replace.as_ref()?;
@@ -1010,7 +1021,7 @@ pub(crate) fn hint(state: &AppState) -> Option<(String, bool)> {
             let session = flow.session.as_ref()?;
             let (file, line) = session.current_position()?;
             format!(
-                "替换 {}/{} · {file}:{line} · y/n/a/q",
+                "替换 {}/{} · {file}:{line} · y/n/l/a/q/u",
                 session.cursor + 1,
                 session.total()
             )

@@ -591,7 +591,7 @@ fn replace3_interactive_input_enters_confirm() {
     assert!(viewer_in_pane(&state));
     assert!(state.active_tab().view_mode);
     assert_eq!(cursor_name(&state), "a.txt");
-    assert_eq!(hint_text(&state).0, "替换 1/2 · a.txt:1 · y/n/a/q");
+    assert_eq!(hint_text(&state).0, "替换 1/2 · a.txt:1 · y/n/l/a/q/u");
 
     // Esc 退出：恢复进入前状态，未改文件。
     assert_eq!(
@@ -656,7 +656,7 @@ fn replace3_yn_y_replaces_two() {
         "foo two\n",
         "未确认处不写盘"
     );
-    assert_eq!(hint_text(&state).0, "替换 2/2 · b.txt:1 · y/n/a/q");
+    assert_eq!(hint_text(&state).0, "替换 2/2 · b.txt:1 · y/n/l/a/q/u");
     assert_eq!(cursor_name(&state), "b.txt", "列表光标跟上当前处所在条目");
     assert_eq!(
         confirm_key(&mut state, char_key('y')),
@@ -728,7 +728,7 @@ fn replace3_a_cancel_returns_to_confirm() {
         ConfirmOutcome::BackToConfirm
     );
     assert_eq!(mode_for(&state), InputMode::ReplaceConfirm);
-    assert_eq!(hint_text(&state).0, "替换 1/3 · a.txt:1 · y/n/a/q");
+    assert_eq!(hint_text(&state).0, "替换 1/3 · a.txt:1 · y/n/l/a/q/u");
     assert_eq!(
         fs::read_to_string(tmp.path().join("a.txt")).unwrap(),
         "foo one\n"
@@ -825,7 +825,7 @@ fn replace3_grep_reuses_pattern_line_scoped() {
     );
     let session = flow(&state).session.as_ref().unwrap();
     assert_eq!(session.total(), 2, "两条 grep 结果 = 两处");
-    assert_eq!(hint_text(&state).0, "替换 1/2 · a.txt:1 · y/n/a/q");
+    assert_eq!(hint_text(&state).0, "替换 1/2 · a.txt:1 · y/n/l/a/q/u");
 
     // 搜索视图内：对侧查看区由流程接管，浏览开关不被改动。
     assert!(viewer_in_live_find(&state));
@@ -838,7 +838,7 @@ fn replace3_grep_reuses_pattern_line_scoped() {
         "bar l1\nfoo l2\nkeep l3\n",
         "y 只替换当前这一行"
     );
-    assert_eq!(hint_text(&state).0, "替换 2/2 · a.txt:2 · y/n/a/q");
+    assert_eq!(hint_text(&state).0, "替换 2/2 · a.txt:2 · y/n/l/a/q/u");
     assert_eq!(
         state.live_find.as_ref().unwrap().cursor,
         1,
@@ -866,18 +866,18 @@ fn replace3_grep_reuses_pattern_line_scoped() {
 
 #[test]
 fn replace3_status_progress_hint() {
-    // 进度提示「替换 N/M · file:line · y/n/a/q」在状态栏中段；不新增模式名。
+    // 进度提示「替换 N/M · file:line · y/n/l/a/q/u」在状态栏中段；不新增模式名。
     let (_tmp, mut state) = state_with_files();
     filter(&mut state, "*.txt");
     enter(&mut state, "replace /foo/bar/");
-    assert_eq!(hint_text(&state).0, "替换 1/2 · a.txt:1 · y/n/a/q");
+    assert_eq!(hint_text(&state).0, "替换 1/2 · a.txt:1 · y/n/l/a/q/u");
     assert_eq!(confirm_key(&mut state, char_key('n')), ConfirmOutcome::Stay);
-    assert_eq!(hint_text(&state).0, "替换 2/2 · b.txt:1 · y/n/a/q");
+    assert_eq!(hint_text(&state).0, "替换 2/2 · b.txt:1 · y/n/l/a/q/u");
     assert_eq!(statusline_mode_name(state.active_tab()), "NORMAL");
     let rows = rendered(&state, mode_for(&state), 100, 12);
     let status = compact(rows.last().unwrap());
     assert!(status.contains("NORMAL"), "badge 保持 NORMAL: {status}");
-    assert!(status.contains("替换2/2·b.txt:1·y/n/a/q"), "{status}");
+    assert!(status.contains("替换2/2·b.txt:1·y/n/l/a/q/u"), "{status}");
     // 流程结束后状态栏不再出现提示。
     assert_eq!(
         confirm_key(&mut state, key(KeyCode::Esc)),
@@ -886,7 +886,7 @@ fn replace3_status_progress_hint() {
     finish(&mut state);
     assert!(status_body(&state).is_none());
     let rows = rendered(&state, InputMode::Normal, 100, 12);
-    assert!(!rows.last().unwrap().contains("y/n/a/q"));
+    assert!(!rows.last().unwrap().contains("y/n/l/a/q/u"));
 
     // 输入阶段：输入行在状态栏中段。
     enter(&mut state, "replace");
@@ -1038,12 +1038,12 @@ fn replace3_frecency_viewer_and_badge() {
     assert_eq!(flow(&state).context, ReplaceContext::Frecency);
     assert!(viewer_in_frecency(&state));
     assert_eq!(statusline_mode_name(state.active_tab()), "FRECENCY NORMAL");
-    assert_eq!(hint_text(&state).0, "替换 1/2 · a.txt:1 · y/n/a/q");
+    assert_eq!(hint_text(&state).0, "替换 1/2 · a.txt:1 · y/n/l/a/q/u");
     let cells = rendered_cells(&state, InputMode::ReplaceConfirm, 120, 20);
     let row = |y: usize| -> String { cells[y].iter().map(|c| c.symbol().to_owned()).collect() };
     let status = compact(&row(19));
     assert!(status.contains("FRECENCYNORMAL"), "{status}");
-    assert!(status.contains("替换1/2·a.txt:1·y/n/a/q"), "{status}");
+    assert!(status.contains("替换1/2·a.txt:1·y/n/l/a/q/u"), "{status}");
     assert!(
         (0..cells.len()).any(|y| compact(&row(y)).contains("a.txt·替换确认")),
         "对侧查看区显示当前文件"
@@ -1083,7 +1083,7 @@ fn replace3_live_find_viewer_and_badge() {
     let row = |y: usize| -> String { cells[y].iter().map(|c| c.symbol().to_owned()).collect() };
     let status = compact(&row(19));
     assert!(status.contains("GREPNORMAL"), "{status}");
-    assert!(status.contains("替换1/1·a.txt:2·y/n/a/q"), "{status}");
+    assert!(status.contains("替换1/1·a.txt:2·y/n/l/a/q/u"), "{status}");
     let hit = (1..cells.len() - 1)
         .find(|&y| row(y).contains("▶"))
         .expect("匹配行带 ▶ gutter");
@@ -1381,4 +1381,75 @@ fn replace4_grep_refresh_remaps_selection() {
         vec![1],
         "被移除条目的标记丢弃，其余平移"
     );
+}
+
+/// 测试注入：一律失败的写盘函数（不依赖宿主权限，root 下同样生效）。
+fn deny_writer(_path: &std::path::Path, _bytes: &[u8]) -> std::io::Result<()> {
+    Err(std::io::Error::new(
+        std::io::ErrorKind::PermissionDenied,
+        "injected",
+    ))
+}
+
+#[test]
+fn replace_conf_l_replaces_and_exits() {
+    // l：替换当前这一处并退出，剩余各处不动；汇总与入栈同中途 q 退出。
+    let (tmp, mut state) = state_with_files();
+    filter(&mut state, "*.txt");
+    enter(&mut state, "replace /foo/bar/");
+    assert_eq!(confirm_key(&mut state, char_key('l')), ConfirmOutcome::Exit);
+    assert_eq!(
+        fs::read_to_string(tmp.path().join("a.txt")).unwrap(),
+        "bar one\n"
+    );
+    assert_eq!(
+        fs::read_to_string(tmp.path().join("b.txt")).unwrap(),
+        "foo two\n",
+        "l 之后剩余各处不替换"
+    );
+    assert_eq!(
+        finish(&mut state).as_deref(),
+        Some("已替换 1 处（1 个文件）")
+    );
+    assert!(state.replace.is_none());
+    assert_eq!(
+        state.undo_stack.list()[0].describe(),
+        "替换 1 处（1 个文件）"
+    );
+
+    // 停在最后一处时 l 与 y 的收尾一致：替换后流程结束。
+    enter(&mut state, "replace /o/X/");
+    assert_eq!(confirm_key(&mut state, char_key('n')), ConfirmOutcome::Stay);
+    assert_eq!(confirm_key(&mut state, char_key('l')), ConfirmOutcome::Exit);
+    assert_eq!(
+        fs::read_to_string(tmp.path().join("b.txt")).unwrap(),
+        "fXo two\n"
+    );
+    assert_eq!(
+        finish(&mut state).as_deref(),
+        Some("已替换 1 处（1 个文件），跳过 1 处")
+    );
+
+    // 写入失败：同样退出并计失败，文件原样，不入撤销栈。
+    let stacked = state.undo_stack.len();
+    enter(&mut state, "replace /two/2/");
+    state
+        .replace
+        .as_mut()
+        .unwrap()
+        .session
+        .as_mut()
+        .unwrap()
+        .set_writer(deny_writer);
+    assert_eq!(confirm_key(&mut state, char_key('l')), ConfirmOutcome::Exit);
+    assert_eq!(
+        fs::read_to_string(tmp.path().join("b.txt")).unwrap(),
+        "fXo two\n",
+        "写失败时文件原样"
+    );
+    assert_eq!(
+        finish(&mut state).as_deref(),
+        Some("已替换 0 处（0 个文件），失败 1 处")
+    );
+    assert_eq!(state.undo_stack.len(), stacked, "写失败不入撤销栈");
 }

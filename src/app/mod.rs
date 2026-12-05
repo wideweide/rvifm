@@ -354,7 +354,7 @@ pub(crate) enum InputMode {
     /// REPLACE-3：`:replace` 交互输入（查找 / 替换为）——输入行在状态栏；
     /// 数据在 `AppState.replace`（COMMAND-CONTRACT §10.4）。
     ReplaceInput,
-    /// REPLACE-3：`:replace` 逐一确认（y/n/a/q）；对侧查看区定位到匹配处
+    /// REPLACE-3：`:replace` 逐一确认（y/n/l/a/q/u）；对侧查看区定位到匹配处
     /// （COMMAND-CONTRACT §10.5）。不新增状态栏模式名。
     ReplaceConfirm,
     /// REPLACE-3：`:replace` 中 `a` 的二次确认（将替换 N 处）。
@@ -2673,7 +2673,7 @@ fn run_with_initial_mode(
                     }
                 }
                 InputMode::ReplaceConfirm | InputMode::ReplaceConfirmAll => {
-                    // REPLACE-3：逐一确认 y/n/a/q（COMMAND-CONTRACT §10.5）；流程
+                    // REPLACE-3：逐一确认 y/n/l/a/q/u（COMMAND-CONTRACT §10.5）；流程
                     // 结束时恢复进入前的列表 / 查看区状态并给出汇总。
                     use crate::app::replace::ConfirmOutcome;
                     match crate::app::replace::confirm_key(&mut state, key) {
