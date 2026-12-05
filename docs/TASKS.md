@@ -1609,7 +1609,7 @@
 > 来源：用户在 Linux + byobu 实测 `O` / `:grep` 的若干问题，并要求 `o` / `O` / `:find` / `:grep` / `:replace` 的行为与样式尽量与 frecency 面板一致。蒸馏前做了只读核查，根因见 SPEC SEARCH-UX 节；目标契约先行写入 SEARCH-CONTRACT §9（待落地）。编号冲突检查：`SEARCH-UX-<n>` 无历史命中。**用户 2026-12-06 确认三项**：`:replace` 默认键取 `R`（两个列表统一）、S2 / S3 屏蔽 `:` 后不留白名单、`O` 输入态 Esc 沿用直接退出。
 
 - [x] SEARCH-UX-1 两个缺陷修复：S2 Normal 的 Esc 退出；搜索视图选中项进入异步预览渲染链、进入视图时首条结果同步预览（见 SPEC SEARCH-UX 1；2026-12-06 完成：Esc 与 Ctrl-C 分支拆开、`settled_preview_target` 与 frecency 共用防抖、`ensure_live_find_preview` 接入 md/Office/PDF、`rendered_image_target` 覆盖搜索视图选中项、`:grep` 进入即同步首条预览；新增 2 项回归测试；本机 rustc 1.100.1 fmt / clippy all-targets -D warnings / build / 896 单测 + 10 集成 / `--version`/`--help` 通过）
-- [ ] SEARCH-UX-2 契约先行：SEARCH-CONTRACT §9 按确认结果定稿，COMMAND-CONTRACT §10 替换入口、STATUSLINE-CONTRACT 布局注记同步（见 SPEC SEARCH-UX 2）
+- [x] SEARCH-UX-2 契约先行：SEARCH-CONTRACT §9 按确认结果定稿，COMMAND-CONTRACT §10 替换入口、STATUSLINE-CONTRACT 布局注记同步（见 SPEC SEARCH-UX 2；2026-12-06 完成：§9 标为定稿并写入三项裁决（`R` / 不留白名单 / S1 Esc 直接退出）、§9.2 改为已确认项；COMMAND-CONTRACT §10.1 默认键 `R`；STATUSLINE-CONTRACT §3 增栏内布局注记；SPEC 待确认项改为已确认；NOTES 补裁决）
 - [ ] SEARCH-UX-3 栏内布局与标题行：覆盖层改为焦点栏内结果面板，对侧栏可见但不可交互，标题行与 frecency 同款（见 SPEC SEARCH-UX 3）
 - [ ] SEARCH-UX-4 列表行与预览标题：行按 `clip_name` 缩减（grep 保行号与内容片段），预览标题单行 `路径 · 预览`（见 SPEC SEARCH-UX 4）
 - [ ] SEARCH-UX-5 鼠标：点击行移动光标并让预览跟随，对侧栏与预览区点击无操作（见 SPEC SEARCH-UX 5）

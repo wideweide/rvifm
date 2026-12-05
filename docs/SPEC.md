@@ -3400,7 +3400,7 @@ append_rules = [
 
 **门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §161 验证；真实终端复验为人工项。
 
-## SEARCH-UX — 搜索结果视图与 frecency 面板对齐（2026-12-06 蒸馏；用户真实终端实测，待确认后执行）
+## SEARCH-UX — 搜索结果视图与 frecency 面板对齐（2026-12-06 蒸馏；用户真实终端实测，执行中）
 
 **来源**：用户在 Linux + byobu 的真实终端实测 `O` / `:grep`，并要求 `o` / `O` / `:find` / `:grep` / `:replace` 的行为模式与样式尽量与 frecency 面板保持一致。蒸馏前做了一次只读核查，以下是已核实的现状（逐条读过代码，不是推测）：
 
@@ -3441,7 +3441,7 @@ append_rules = [
 
 **OUT_OF_SCOPE**：把 `:find` 静态结果迁到结果面板（涉及 M17 / M38-1 的可操作语义）；结果列表的 dd / d 删除；frecency 面板自身行为的调整。
 
-**待用户确认**（执行前）：① `:replace` 默认键取 `r`（仅搜索视图；frecency 的 `r` 仍是移除书签）还是 `R`（两个列表统一，推荐）；② S2 / S3 屏蔽 `:` 后是否保留 `:help` / `:q` 白名单（推荐不留，与 frecency 一致）；③ `O` 输入态的 Esc 是否也改成两级（推荐沿用 NOTES 决策②，直接退出）。
+**已确认（2026-12-06 用户裁决）**：① `:replace` 默认键取 `R`（搜索视图与 frecency 面板统一）；② S2 / S3 屏蔽 `:` 后不留 `:help` / `:q` 白名单；③ `O` 输入态 Esc 沿用直接退出，不做两级。
 
 **执行顺序**：SEARCH-UX-1 → SEARCH-UX-2 → SEARCH-UX-3 → SEARCH-UX-4 → SEARCH-UX-5 → SEARCH-UX-6 → SEARCH-UX-7。
 
