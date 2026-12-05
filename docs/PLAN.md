@@ -338,4 +338,4 @@
 | REPLACE-CONF | `:replace` 确认流程增强：`u` 撤回 / `l` 替换并退出 / `a` 批量写盘（2026-12-05 用户指令登记） | 4 项：契约文档 · 写盘路径重构 · `l` · `u` | REPLACE | ✅ 完成（4/4，2026-12-05；`u` 实现随 `793e011` 提交，测试跨平台修复随 CI-FIX-1） | **不发布** |
 | CI-FIX | main CI 转绿（2026-12-05 用户指令） | 4 项：REPLACE 测试跨平台修复 · Windows lib test 编译 · CI 脚本缺陷（retry 默认 shell / clippy 吞错）· 结论回填 | REPLACE / REPLACE-CONF | ✅ 完成（4/4，2026-12-05；CI run `47474173453` 六个 job 全绿） | **不发布** |
 | REL-8 | 不再自动发版 + Release 说明为可读摘要（2026-12-05 用户裁决） | 2 项：规则同步（AGENTS / PLAN / SPEC）· 摘要模板与 release job | REL | ✅ 完成（2/2；YAML 解析通过，tag run 待人工验收） | **不发布**（自此不再自动发版） |
-| SCOPE | `:grep` / `:replace` 范围统一（2026-12-05 用户「接受建议，登记执行」） | 3 项：`:grep` 按选中 / 当前列表检索 · `:replace` 显式选中的目录递归 · 向导与数字口径 | M17, M23, SEARCH, REPLACE | 🔄 进行中（0/3） | **不发布** |
+| SCOPE | `:grep` / `:replace` 范围统一（2026-12-05 用户「接受建议，登记执行」） | 3 项：`:grep` 按选中 / 当前列表检索 · `:replace` 显式选中的目录递归 · 向导与数字口径 | M17, M23, SEARCH, REPLACE | ✅ 完成（3/3，2026-12-05；本机 894 单测 + 10 集成，门禁全绿；CI 结论见 STATE 关闭记录） | **不发布** |

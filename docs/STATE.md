@@ -3,8 +3,8 @@
 > 本文件是中断恢复的锚点：只回答“现在跑到哪、下一步是什么”。需求定义见 [SPEC.md](SPEC.md)，任务清单见 [TASKS.md](TASKS.md)，决策理由见 [NOTES.md](NOTES.md)，评估结论见 [REVIEW.md](REVIEW.md)。详细历史以 git log 为准，本文件不重复流水账。
 
 - **更新时间**：2026-12-05
-- **当前阶段**：**M0–M126（已完成；FIX/REL-4 + FIX-7/8/9 + REL-7 全部实现关闭）；v1.6.0 GitHub Release + crates.io 1.6.0 已发布**（2026-11-28；人工项 deferred）。AUDIT-SELF 批次（2026-12-03）**3/3 完成，未发版**。SORT 批次（2026-12-03 用户指令，优先）**4/4 完成，未发版**。I18N 批次**5 项全状态落定**（I18N-1/2/3 已完成，I18N-4/5 deferred；英文 README/GUIDE 基线注释齐备）。AUDIT-EXTRACT 批次（2026-12-03 蒸馏）**8/8 完成**（CI-FLAKY、QUEUE-WORKER、DOC-METRICS-EXT、GI-MIGRATE、SORT-PREFETCH、BENCH-PR、THUMB-GRID、FTP-WEBDAV）。DOC-README 批次（2026-12-04 蒸馏）**6/6 完成，未发版**。FIX-CLIPPY 批次（2026-12-04）**1/1 完成，未发版**。FIX-18 批次（2026-12-04 用户复测）**3/3 完成，未发版**。REPLACE 批次（2026-12-05 蒸馏；`:replace` 交互式替换，用户确认三处分叉）**4/4 完成，未发版**。REPLACE-CONF 批次（2026-12-05 用户指令登记 u/l；含 `a` 批量写盘）**4/4 完成**。CI-FIX 批次（2026-12-05 用户指令；main CI 转绿，run `47474173453` 六个 job 全绿）**4/4 完成**。REL-8 批次（2026-12-05 用户裁决：不再自动发版 + Release 说明为可读摘要）**2/2 完成**。SCOPE 批次（2026-12-05 用户「接受建议，登记执行」；`:grep` / `:replace` 范围统一）**执行中（2/3）**。
-- **当前任务**：SCOPE-3——向导条目与数字口径（SCOPE 批次第 3 项；按 AGENTS §3 自动续轮）。
+- **当前阶段**：**M0–M126（已完成；FIX/REL-4 + FIX-7/8/9 + REL-7 全部实现关闭）；v1.6.0 GitHub Release + crates.io 1.6.0 已发布**（2026-11-28；人工项 deferred）。AUDIT-SELF 批次（2026-12-03）**3/3 完成，未发版**。SORT 批次（2026-12-03 用户指令，优先）**4/4 完成，未发版**。I18N 批次**5 项全状态落定**（I18N-1/2/3 已完成，I18N-4/5 deferred；英文 README/GUIDE 基线注释齐备）。AUDIT-EXTRACT 批次（2026-12-03 蒸馏）**8/8 完成**（CI-FLAKY、QUEUE-WORKER、DOC-METRICS-EXT、GI-MIGRATE、SORT-PREFETCH、BENCH-PR、THUMB-GRID、FTP-WEBDAV）。DOC-README 批次（2026-12-04 蒸馏）**6/6 完成，未发版**。FIX-CLIPPY 批次（2026-12-04）**1/1 完成，未发版**。FIX-18 批次（2026-12-04 用户复测）**3/3 完成，未发版**。REPLACE 批次（2026-12-05 蒸馏；`:replace` 交互式替换，用户确认三处分叉）**4/4 完成，未发版**。REPLACE-CONF 批次（2026-12-05 用户指令登记 u/l；含 `a` 批量写盘）**4/4 完成**。CI-FIX 批次（2026-12-05 用户指令；main CI 转绿，run `47474173453` 六个 job 全绿）**4/4 完成**。REL-8 批次（2026-12-05 用户裁决：不再自动发版 + Release 说明为可读摘要）**2/2 完成**。SCOPE 批次（2026-12-05 用户「接受建议，登记执行」；`:grep` / `:replace` 范围统一）**3/3 完成，未发版**。
+- **当前任务**：无——任务列表已清空（SCOPE 批次已关闭，其余为暂停 / 延期的人工项）。按 AGENTS §3 停止条件 4 停止，不发版；CI 结论见「批次关闭记录」的 SCOPE 条目。
 - **阶段状态**：M0–M38-3 + AUDIT + MISC 全部完成（checkpoint 2bff891；单测数见各批次关闭记录，当前值以 `src/` 内 `#[test]` 计数为准）；M11-6 清单第 1 项 foot 已过；**0.9.0/0.10.0 经用户决策跳过不再发布**（版本序列 0.8.0 → 0.11.0 → 0.11.1）
 - **基线**：不固化 commit hash，以执行时的 `HEAD` 为准；提交文档后 HEAD 变化属正常，无需回改本文档
 
@@ -24,8 +24,8 @@
 
 ## 下一步
 
-1. SCOPE 批次执行中：SCOPE-1（`:grep` 范围）→ SCOPE-2（`:replace` 选中目录递归）→ SCOPE-3（向导与数字口径）；批次关闭后按 AGENTS §3 停止条件 4 停止，不发版。上一次 main CI 全绿：run `47476566993`（push `50ba7e7`）。
-2. 人工项（可随时补做）：REPLACE-CONF 批次收尾的真实进程冒烟 `l` / `u` / `a`；REPLACE-4 附带修复的命令行回归（带参数的内部命令行 Enter 丢参）建议在真实终端复验 `:grep foo`、`:replace /a/b/` 各一次。
+1. 任务列表已清空（SCOPE 批次 3/3 关闭）——按 AGENTS §3 停止条件 4 停止，不发版；后续等用户指令。
+2. 人工项（可随时补做）：标记子目录后在真实终端复验 `:grep` / `:replace` 的范围与状态栏范围说明（ACCEPTANCE SC-13）；REPLACE-CONF 批次收尾的真实进程冒烟 `l` / `u` / `a`；REPLACE-4 附带修复的命令行回归（带参数的内部命令行 Enter 丢参）建议在真实终端复验 `:grep foo`、`:replace /a/b/` 各一次。
 3. 发版时（仅由用户指令发起）：按 PLAN §4 流程，先写 Release 摘要 `docs/release-notes/v<x.y.z>.md`（模板 `docs/templates/RELEASE-NOTES.md`）再推 tag——缺摘要时 release job 直接失败。
 4. CMD-EXT-1 真实桌面输入法往返（fcitx5/ibus/Win32 IME）因终端 TUI 环境依赖 deferred，可人工补验。
 5. M11-6 真实终端大图、TUTOR-BADGE-M1 等人工项仍 deferred。
@@ -34,6 +34,7 @@
 
 ## 批次关闭记录
 
+- SCOPE（2026-12-05，`:grep` / `:replace` 范围统一；用户「接受建议，登记执行」，3/3 完成，未发版）：① `:grep` 按选中 / 当前列表检索——普通目录列表有 `t` / `v` 选中只检索选中条目（文件直接检索、目录递归），无选中仍整目录递归；`O`·`:find` 结果与 frecency 面板无选中取列表内文件（目录需选中才递归）；grep 结果内再 `:grep` 为新搜索；新增单文件 16 MiB 上限；结果提示带范围说明（SEARCH-CONTRACT §1.1）。② `:replace` 显式选中的目录递归展开——`O`·`:find` 列表只含文件条目，展开落在普通目录列表与 frecency 面板；未选中的目录照旧跳过，普通目录列表无选中仍拒绝；带会话总大小预算早停（COMMAND-CONTRACT §10.2 / §10.3）。③ 向导补「标记后 `:grep` 只检索选中项」（14 模块 128 项）。三项用户裁决与 `ignore` 库根语义实测见 NOTES 2026-12-05 SCOPE。本机（Windows，rustc 1.100.1）fmt / clippy / build / 894 单测 + 10 集成 / `--version` / harness 十六条全过；符号链接用例仅 Unix 编译，三平台结论以 CI 为准。CI：run `47504357724`（push `449ec59`）六个 job 全绿；`2a88df8` / `fe54639` 及本提交触发的 run 在本记录写入时尚未完成（待核对，结论随后续回填提交补记）。不触发版本 bump / tag / Release。真实终端复验为人工项（ACCEPTANCE SC-13）。
 - CI-FIX（2026-12-05，main CI 转绿；用户指令「其它按建议执行」，4/4 完成，未发版）：main 自 `64fa1d7`（2026-12-04）起连续红灯，最后一次全绿 `335bb54`，其间各批次文档仍写「全绿」（本机门禁结论）。四个根因：① `10a1ea1`（CI-FLAKY）给 test 步骤套了 `nick-fields/retry` 却没指定 `shell`——Windows 上默认用 PowerShell 执行 bash 命令，瞬间失败，`cargo test` 从未运行；② clippy 步骤用 `grep "^error"` 判定，而 `CARGO_TERM_COLOR=always` 让 error 行带颜色码，真失败也显示成功；③ `fca5a27` 的两个降级测试用了 Unix 专有 API，lib test 在 Windows 编译不过；④ REPLACE 两个测试的夹具没重置，且确认流程查看区标题在长临时目录平台上被裁。修复：retry `shell: bash`；clippy 按 `PIPESTATUS[0]` 判定并经 `annotate_errors.sh` 注解；`set_writable` 跨平台只读切换；测试夹具重置；`viewer_title_label` 标题按栏宽从左省略；`ime_force_allowed` 仅 Linux 编译。本机（Windows，rustc 1.100.1 独立工具链）fmt / clippy / build / 868 单测 + 10 集成 / `--version` 全过。CI run `47474173453`（push `a482362`）：test×3 + fuzz + supply-chain + harness consistency 六个 job 全绿。不触发版本 bump / tag / Release。
 - REL-8（2026-12-05，不再自动发版 + Release 说明为可读摘要；用户裁决，2/2 完成）：① AGENTS §3 增停止条件 4（任务列表清空即停止，不发版）、发布段改写为「GitHub Release 与 crates.io 都只由用户指令发起」、§6 增「本机全绿不等于 CI 绿」核对要求与两条发版门禁、§10 过期基线修正；PLAN §4 发布规则重写；SPEC REL-8 节。② `docs/templates/RELEASE-NOTES.md` 摘要模板；ci.yml release job 改用 `--notes-file docs/release-notes/v<版本>.md`，每条构建腿最前面加「缺摘要即失败」守卫，不再回退 `--generate-notes`（YAML 解析通过、守卫逻辑本机空跑验证；真实 tag run 待人工验收）。本地 harness 十六条通过；**不触发版本 bump / tag / Release**（自此不再自动发版）。
 - REPLACE-CONF（2026-12-05，`:replace` 确认流程增强：`u` 撤回 / `l` 替换并退出 / `a` 每文件一次写盘；用户指令登记 u/l，4/4 完成，未发版）：契约先行（COMMAND-CONTRACT §10.5）→ 写盘路径重构（行片 + 每文件一次写盘 + 失败隔离）→ `l` → `u`（撤回最近一处已替换：反向拼接写回原文、光标回到该处、前进越过已处理项、无可撤回 / 写失败提示；被撤回的文件不算被改、不入撤销栈）。`u` 的实现随 `793e011` 提交但当时没有关闭：两个新测试的夹具没重置，CI 三平台红，文档也没更新；测试随 CI-FIX-1 修复后关闭。本机 Windows（rustc 1.99.1）全量 868 单测 + 10 集成、build / `--version` 通过；三平台 CI 结论见 CI-FIX 关闭记录。真实终端显示效果为人工项。不触发版本 bump / tag / Release。
