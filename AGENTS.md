@@ -60,7 +60,7 @@
    - `docs/TASKS.md`：勾选该任务；
    - `docs/STATE.md`：更新当前阶段、当前任务、已完成、下一步、预算；
    - `docs/NOTES.md`：记录新决策、范围收缩、踩坑（仅在确有内容时）。
-8. `git commit`，提交信息格式：`<task-id>: <summary>`，例如 `M0-1: bootstrap cargo project`。
+8. `git commit`，提交信息格式：`<task-id>: <summary>`，例如 `M0-1: bootstrap cargo project`；随后 `git push` 并按 §6 核对这次推送触发的 CI run（推送失败要在 STATE 如实记为「未核对」，不写成已核对）。
 9. 若该阶段所有任务完成，跑一次完整阶段验收，更新 `docs/PLAN.md` 的阶段状态。
 10. **立即回到第 1 步开始下一轮，不等待人工确认。** 停止条件仅见下文「自动续轮」；不得输出「是否继续 / 输入继续 / 等待确认」等提示。
 
@@ -79,7 +79,8 @@
 
 1. 质量门禁未通过（fmt / clippy / build / test 任一失败，且本轮无法自行修复）；
 2. 出现无法继续的异常（必须回退的缺陷、Spec 冲突、外部依赖不可达）；
-3. 剩余 token / Credits 不足以完成最小可落地成果（先执行下文「剩余预算门控与断点落地」，再暂停）。
+3. 剩余 token / Credits 不足以完成最小可落地成果（先执行下文「剩余预算门控与断点落地」，再暂停）；
+4. 任务列表清空：`TASKS.md` 全部任务完成（勾选或明确 `deferred`）——输出收尾报告后停止，**不发版**（2026-12-05 用户裁决，见下文「发布」）。
 
 上述之外一律继续。以下两类**不暂停、按延期跳过处理**：
 
@@ -88,7 +89,7 @@
 
 只有 SPEC/NOTES 明确标注“待用户拍板且不可自行决定”的才暂停。
 
-自动发布（REL-1 解耦，2026-11-22 同日两度修订）：当 `TASKS.md` 中全部任务完成（勾选或明确 `deferred`）且 CI 全绿时，**自动执行版本 bump + tag/GitHub Release**（归档可逆，不等待人工决策，见 PLAN §4）；**crates.io publish 仅由人工发起**——何时发布由人决定，人工验证可使用 `:tutor` 自行验证（随 M42），无强制门禁文档（RELEASE_CHECKLIST.md 已废除，见 SPEC REL 节）。发布失败按停止条件 2 处理。crates.io 沿用执行机已存凭据。
+发布（REL-1 解耦；**2026-12-05 用户裁决：不再自动发版**）：Agent **不主动做**版本 bump、不推 tag、不发 GitHub Release、不 publish crates.io——任务列表全部完成时按停止条件 4 停止并报告。两个通道都**只由用户明确指令发起**（如「发版 x.y.z」）。用户发起后的流程见 PLAN §4：① main CI 全绿；② 版本 bump + CHANGELOG 段；③ 写 Release 摘要 `docs/release-notes/v<x.y.z>.md`（模板 `docs/templates/RELEASE-NOTES.md`）——**Release 说明必须是面向使用者的可读摘要，不是提交 / 变更列表**（SPEC REL-8）；④ 推 tag，release job 以摘要为 Release 正文，缺摘要即失败；⑤ crates.io 是否 publish 另由用户决定（沿用执行机已存凭据；人工验证可用 `:tutor` 自行验证，无强制门禁文档，RELEASE_CHECKLIST.md 已废除，见 SPEC REL 节）。发布失败按停止条件 2 处理。
 
 ### 发布前检查（I18N，2026-12-03 裁决）
 
@@ -218,6 +219,7 @@
 - 跨平台测试代码检查（2026-11-14 增补；AUDIT-9 起由 CI ubuntu job 执行）：含 `#[cfg(unix)]`/`#[cfg(test)]` 的改动须通过 `cargo check --target x86_64-unknown-linux-gnu --all-targets`——Windows 的 clippy/build 均不编译 cfg(unix) 测试代码（M12-2 教训）；本机自 russh（M19-3b）起无法交叉构建 aws-lc-sys，该检查以 CI 为准，本地不再强行执行；
 - 程序可启动、可退出、无 panic；
 - 任务关闭声明"双环境绿"前，以最近一次 CI run 结论为准——`cfg(unix)` 测试代码在 Windows 本机不编译（M12-2/M27-3 两度教训），本地全绿不等于 ubuntu 侧可编译；（2026-11-20 增补）
+- **本机门禁全绿不等于 CI 绿**（2026-12-05 增补；main 曾连续 18 次 run 红灯而各批次仍写「全绿」）：每轮推送后核对该提交触发的 main CI run（test×3 / fuzz / supply-chain / harness consistency），结论写入 STATE；main 处于红灯时先修 CI（登记 CI-FIX 任务），不开新功能任务；
 - 本任务对应的 `ACCEPTANCE.md` 条目通过；
 - `docs/TASKS.md` 与 `docs/STATE.md` 已更新。
 
@@ -227,6 +229,8 @@
 - 两端 `--release` 构建成功并产出归档；
 - Windows 产物在 Win2016 手动冒烟通过；
 - Linux 产物在 CI 或容器中 `--version` 通过。
+- 发版只由用户明确指令发起（2026-12-05 用户裁决）；Agent 不自动做版本 bump / tag / GitHub Release / crates.io publish。
+- Release 说明是面向使用者的可读摘要（`docs/release-notes/v<x.y.z>.md`，见 SPEC REL-8）；缺摘要时 release job 直接失败。
 
 ## 7. 平台与测试规则
 
@@ -301,8 +305,8 @@
 ## 10. 起点与当前基线
 
 - 历史起点：`M0-1`（初始化 Cargo 项目与目录结构）；M0 的 CI 双平台门禁已完成。
-- 当前阶段：**M0–M104 + FIX/REL-4 + FIX-7/8/9 + REL-7 全部实现关闭；v1.6.0 GitHub Release 已发布**（2026-11-28；M86–M104 增量批次全部落地；真实终端大图/rar 工具环境/真实 Linux IME 会话人工项 deferred）。
-- 当前任务：`docs/TASKS.md` 第一个未勾任务为准；v1.6.0 已发布，无未勾任务（M85-1b 等 deferred）。
+- 当前阶段：**M0–M126 及其后的维护批次以 `docs/STATE.md` 为准；v1.6.0 GitHub Release 已发布**（2026-11-28；此后的批次均未发版，发版只由用户明确指令发起）。
+- 当前任务：`docs/TASKS.md` 第一个未勾任务为准（本文件不追踪任务进度）。
 - 当前基线：不固化 commit hash，以执行时的 `HEAD` 为准；v1.6.0 GitHub Release + crates.io 双渠道（用户 2026-11-28 授权）。
 - 预算优先保证核心闭环（M0–M2 的浏览、多标签、`u` 撤销）与 §5 硬约束（如 `pick` 只读、删除走可恢复路径保证 `u` 可逆）；增强批次可简化，但不得跳过 `docs/STATE.md` 更新。
 

@@ -1578,3 +1578,18 @@
 - [x] REPLACE-CONF-2 写盘路径重构：按行片替换、`a` 每文件一次写盘与失败隔离、被改文件按状态推导（见 SPEC REPLACE-CONF 2）
 - [x] REPLACE-CONF-3 `l` 替换并退出 + 提示行更新为 `y/n/l/a/q/u`（见 SPEC REPLACE-CONF 3）
 - [ ] REPLACE-CONF-4 `u` 撤回上一处已替换：会话引擎反向拼接、光标回到该处、前进越过已处理项、无可撤回 / 写失败提示（见 SPEC REPLACE-CONF 4）
+
+## CI-FIX — main CI 转绿（2026-12-05 用户指令「其它按建议执行」，见 SPEC CI-FIX 节）
+
+> 来源：main 自 `64fa1d7`（2026-12-04）起 CI 连续红灯，而各批次文档仍写「全绿」（只是本机门禁结论）。执行顺序（用户确认）：CI-FIX-1 → CI-FIX-2 → CI-FIX-3，CI 转绿后再关闭 REPLACE-CONF-4。
+
+- [ ] CI-FIX-1 REPLACE 测试跨平台修复：两个测试的第二个场景先恢复夹具；确认流程查看区标题按栏宽从左省略路径（文件名与「· 替换确认」始终可见）+ 单测（见 SPEC CI-FIX 1）
+- [ ] CI-FIX-2 Windows test job 失败用例定位与修复（自 `64fa1d7` 起红；本机以 CI 同口径复现）（见 SPEC CI-FIX 2）
+- [ ] CI-FIX-3 CI 转绿核对：push 后最近一次 main run 的 test×3 / fuzz / supply-chain / harness consistency 结论回填 STATE（见 SPEC CI-FIX 3）
+
+## REL-8 — 不再自动发版 + Release 说明为可读摘要（2026-12-05 用户裁决，见 SPEC REL-8 节）
+
+> 来源：用户 2026-12-05 指令。编号冲突检查：`REL-8` 在 docs/ 与 src/ 无历史命中。
+
+- [x] REL-8-1 取消自动发版：AGENTS §3（停止条件 4 + 发布段）/ §6 / §10、PLAN §4 发布规则、SPEC REL-8 节同步；发版只由用户明确指令发起（见 SPEC REL-8 1；2026-12-05 完成）
+- [ ] REL-8-2 Release 说明改为可读摘要：`docs/templates/RELEASE-NOTES.md` 模板 + ci.yml release job 取用 `docs/release-notes/v<版本>.md`、缺失即失败；ACCEPTANCE 同步（见 SPEC REL-8 2）

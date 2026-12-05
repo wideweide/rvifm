@@ -186,11 +186,20 @@
   + SHA256SUMS（3 行）。aarch64 交叉编译用 cargo-zigbuild（zig 0.14.1）。
 - **crates.io 不发布**（沿用用户决策，crates.io 停在 1.0.0）。
 
-### 发布流水线规则（REL，2026-11-22 起生效，同日两度修订；修订本节 0.10.0 段的"自动发布规则"）
+### 发布流水线规则（REL，2026-11-22 起生效；2026-12-05 用户裁决修订：不再自动发版 + Release 说明为可读摘要，见 SPEC REL-8 节）
 
-- **两通道解耦**：GitHub Release（归档可逆）自动发布不变；crates.io（版本号
-  不可回收）**仅由人工发起**——何时发布由人决定，无强制门禁文档（原
-  RELEASE_CHECKLIST.md 模式同日废除，见 SPEC REL 节与 NOTES 同日条目）。
+- **不再自动发版**：任务列表全部完成且 CI 全绿时 Agent 停止并报告（AGENTS §3
+  停止条件 4），不做版本 bump、不推 tag。GitHub Release 与 crates.io **都只由
+  用户明确指令发起**；上文 0.9.0 / 0.10.0 段的“自动发布规则”与 2026-11-22 版
+  “GitHub Release 自动发布不变”自此作废，仅作历史记录保留。
+- **用户发起发版后的流程**：① main CI 全绿 → ② 版本 bump（Cargo.toml /
+  Cargo.lock / CHANGELOG / README）→ ③ 写 Release 摘要
+  `docs/release-notes/v<x.y.z>.md`（模板 `docs/templates/RELEASE-NOTES.md`）→
+  ④ 推 tag `v<x.y.z>`，CI（test×3 + fuzz + supply-chain）全绿后 release job
+  以该摘要为 GitHub Release 正文 → ⑤ crates.io 是否 publish 另由用户决定。
+- **Release 说明是面向使用者的可读摘要**：一句话主题、亮点（按影响排序、写明
+  入口）、升级须知、安装、详细变更链接；不是提交 / 变更列表。缺摘要时 release
+  job 直接失败，不回退 GitHub 自动生成的提交列表。
 - **人工验证方式**：`:tutor`（M42）自行验证——既是新手教程也是自验执行器；
   跑不跑、跑哪些模块由人工判断；结果不生成外部文件。
 - 人工 publish 后按惯例 API 验证版本号；异常走 NOTES + FIX 登记。
@@ -327,3 +336,5 @@
 | FIX-16 | 残余预览闪烁修复（2026-12-04） | 1 项（6 处） | 7be2d15 只读 review + 用户实测 | ✅ 完成（1/1，848 单测 + 14 集成，harness 十六条含负向自检全绿） | **不发布** |
 | REPLACE | `:replace` 交互式替换（2026-12-05 蒸馏） | 4 项：契约 · 解析与目标收集 · 交互输入与确认 · 撤销刷新文档 | M2, M4, M17, SEARCH | ✅ 完成（4/4，2026-12-05；附修命令行带参 Enter 丢参回归；902 单测 + 14 集成，门禁全绿） | **不发布** |
 | REPLACE-CONF | `:replace` 确认流程增强：`u` 撤回 / `l` 替换并退出 / `a` 批量写盘（2026-12-05 用户指令登记） | 4 项：契约文档 · 写盘路径重构 · `l` · `u` | REPLACE | 执行中（3/4） | **不发布** |
+| CI-FIX | main CI 转绿（2026-12-05 用户指令） | 3 项：REPLACE 测试跨平台修复 · Windows test job · 结论回填 | REPLACE / REPLACE-CONF | 执行中（0/3） | **不发布** |
+| REL-8 | 不再自动发版 + Release 说明为可读摘要（2026-12-05 用户裁决） | 2 项：规则同步（AGENTS / PLAN / SPEC）· 摘要模板与 release job | REL | 执行中（1/2） | **不发布** |

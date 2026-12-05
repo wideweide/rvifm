@@ -3323,4 +3323,43 @@ append_rules = [
 
 **执行顺序**：REPLACE-CONF-1 → 2 → 3 → 4；每任务提交并推送，双平台结论以 push 后最近一次 CI run 为准。
 
+## CI-FIX — main CI 转绿（2026-12-05 用户指令「其它按建议执行」）
+
+**来源**：main 自 `64fa1d7`（2026-12-04）起 CI 连续红灯，而各批次文档仍写「全绿」——那些只是本机门禁结论，没人核对 CI。失败面：① Windows test job（`64fa1d7` 起，失败用例待本机复现）；② macOS test job：`replace3_viewer_positions_at_match` / `replace3_frecency_viewer_and_badge`——确认流程查看区标题渲染完整路径，半栏宽度放不下 macOS 的长临时目录路径，`a.txt · 替换确认` 被裁掉；③ ubuntu / macOS test job（`793e011` 起）：`replace_conf_touched_follows_states` / `replace_conf_u_key_and_note` 的第二个场景没有恢复夹具（新会话从磁盘读文件）。编号冲突检查：`CI-FIX` 在 docs/ 与 src/ 无历史命中。
+
+**MUST**
+
+1. **CI-FIX-1 REPLACE 测试跨平台修复**：两个测试的第二个场景先恢复夹具再开新会话；确认流程查看区标题 `路径 · 替换确认` 在栏宽放不下时从左侧省略路径，文件名与后缀始终可见（窄栏下的真实缺陷，不只是测试问题），总宽不超过栏宽；补单测。
+2. **CI-FIX-2 Windows test job 转绿**：本机以 CI 同口径（`cargo test --locked -- --test-threads=1`）复现并修复；测试不得依赖宿主环境（AGENTS §7）。
+3. **CI-FIX-3 结论回填**：以 push 后最近一次 main run 为准，把 test×3 / fuzz / supply-chain / harness consistency 的结论回填 STATE；此后关闭任务前先核对 CI（AGENTS §6）。
+
+**SIMPLIFIED**：只修让 CI 变红的用例与其根因，不顺带重构既有测试；GAP-3（渲染测试受宿主配置影响）保持 deferred。
+
+**OUT_OF_SCOPE**：发版（REL-8：不再自动发版）；release job 行为（归 REL-8-2）。
+
+**执行顺序**：CI-FIX-1 → CI-FIX-2 → CI-FIX-3，之后关闭 REPLACE-CONF-4。
+
+## REL-8 — 不再自动发版 + Release 说明为可读摘要（2026-12-05 用户裁决）
+
+**来源**：用户 2026-12-05 指令——「调整 agents 规则，不再自动发版了，github 发版时生成摘要，而不仅仅是变更列表，不易阅读」。此前口径（REL-1：任务列表全部完成且 CI 全绿即自动 bump + tag / GitHub Release）自此作废。编号沿用 REL 前缀取下一空闲号 REL-8（冲突检查无命中）。
+
+**MUST**
+
+1. **REL-8-1 不再自动发版**：Agent 在任何情况下都不主动做版本 bump、不推 tag、不发 GitHub Release、不 publish crates.io。任务列表全部完成（勾选或明确 deferred）时，Agent 输出收尾报告并停止（AGENTS §3 停止条件 4）。GitHub Release 与 crates.io 两个通道都只由用户明确指令发起。
+2. **REL-8-2 Release 说明是面向使用者的可读摘要**：
+   - 发版时在仓库内提交 `docs/release-notes/v<x.y.z>.md`，按 `docs/templates/RELEASE-NOTES.md` 撰写：一句话主题、亮点（3–6 条、按对使用者的影响排序、写明入口）、升级须知、安装、详细变更链接。
+   - 摘要面向使用者：不出现内部批次号 / 任务号 / 提交号，不按提交逐条罗列；同一主题的小改动合并成一条。
+   - release job 以该文件作为 GitHub Release 正文；文件缺失或为空时 release job 失败，**不回退**到 GitHub 自动生成的提交列表。
+
+**SIMPLIFIED**
+
+- 摘要由执行发版的 Agent 起草，用户可直接改文件后再推 tag；不提供自动生成工具。
+- 历史版本不补写摘要；详细变更仍由 CHANGELOG 与 compare 链接承载。
+
+**OUT_OF_SCOPE**
+
+- 从 CHANGELOG 自动生成摘要；多语言摘要；crates.io 自动发布；改写既有 tag / Release。
+
+**执行顺序**：REL-8-1 → REL-8-2（docs + 工作流，不发版）。
+
 **门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §158 验证；真实进程冒烟覆盖 `l` / `u` / `a`（本机手工，不入 CI）。

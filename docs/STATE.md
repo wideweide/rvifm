@@ -3,13 +3,14 @@
 > 本文件是中断恢复的锚点：只回答“现在跑到哪、下一步是什么”。需求定义见 [SPEC.md](SPEC.md)，任务清单见 [TASKS.md](TASKS.md)，决策理由见 [NOTES.md](NOTES.md)，评估结论见 [REVIEW.md](REVIEW.md)。详细历史以 git log 为准，本文件不重复流水账。
 
 - **更新时间**：2026-12-05
-- **当前阶段**：**M0–M126（已完成；FIX/REL-4 + FIX-7/8/9 + REL-7 全部实现关闭）；v1.6.0 GitHub Release + crates.io 1.6.0 已发布**（2026-11-28；人工项 deferred）。AUDIT-SELF 批次（2026-12-03）**3/3 完成，未发版**。SORT 批次（2026-12-03 用户指令，优先）**4/4 完成，未发版**。I18N 批次**5 项全状态落定**（I18N-1/2/3 已完成，I18N-4/5 deferred；英文 README/GUIDE 基线注释齐备）。AUDIT-EXTRACT 批次（2026-12-03 蒸馏）**8/8 完成**（CI-FLAKY、QUEUE-WORKER、DOC-METRICS-EXT、GI-MIGRATE、SORT-PREFETCH、BENCH-PR、THUMB-GRID、FTP-WEBDAV）。DOC-README 批次（2026-12-04 蒸馏）**6/6 完成，未发版**。FIX-CLIPPY 批次（2026-12-04）**1/1 完成，未发版**。FIX-18 批次（2026-12-04 用户复测）**3/3 完成，未发版**。REPLACE 批次（2026-12-05 蒸馏；`:replace` 交互式替换，用户确认三处分叉）**4/4 完成，未发版**。REPLACE-CONF 批次（2026-12-05 用户指令登记 u/l；含 `a` 批量写盘）**3/4，执行中**。
-- **当前任务**：REPLACE-CONF-4（`u` 撤回上一处已替换：会话引擎反向拼接、光标回到该处、前进越过已处理项、无可撤回 / 写失败提示）；随后批次收尾（真实进程冒烟 `l` / `u` / `a`、不发版）。REPLACE-CONF-2 / CONF-3 已完成；REPLACE 批次 4/4 已关闭。
+- **当前阶段**：**M0–M126（已完成；FIX/REL-4 + FIX-7/8/9 + REL-7 全部实现关闭）；v1.6.0 GitHub Release + crates.io 1.6.0 已发布**（2026-11-28；人工项 deferred）。AUDIT-SELF 批次（2026-12-03）**3/3 完成，未发版**。SORT 批次（2026-12-03 用户指令，优先）**4/4 完成，未发版**。I18N 批次**5 项全状态落定**（I18N-1/2/3 已完成，I18N-4/5 deferred；英文 README/GUIDE 基线注释齐备）。AUDIT-EXTRACT 批次（2026-12-03 蒸馏）**8/8 完成**（CI-FLAKY、QUEUE-WORKER、DOC-METRICS-EXT、GI-MIGRATE、SORT-PREFETCH、BENCH-PR、THUMB-GRID、FTP-WEBDAV）。DOC-README 批次（2026-12-04 蒸馏）**6/6 完成，未发版**。FIX-CLIPPY 批次（2026-12-04）**1/1 完成，未发版**。FIX-18 批次（2026-12-04 用户复测）**3/3 完成，未发版**。REPLACE 批次（2026-12-05 蒸馏；`:replace` 交互式替换，用户确认三处分叉）**4/4 完成，未发版**。REPLACE-CONF 批次（2026-12-05 用户指令登记 u/l；含 `a` 批量写盘）**3/4，执行中**。CI-FIX 批次（2026-12-05 用户指令；main CI 自 `64fa1d7` 起连续红灯）**0/3，执行中**。REL-8 批次（2026-12-05 用户裁决：不再自动发版 + Release 说明为可读摘要）**1/2，执行中**。
+- **当前任务**：按用户 2026-12-05 确认的顺序——CI-FIX-1（REPLACE 测试跨平台修复）→ CI-FIX-2（Windows test job 失败用例定位与修复）→ CI-FIX-3（CI 转绿核对）→ REL-8-2（Release 摘要模板与 release job）→ REPLACE-CONF-4（实现已在 `793e011`，测试转绿后过门禁关闭）→ REPLACE-CONF 批次收尾（真实进程冒烟 `l` / `u` / `a`、不发版）。
 - **阶段状态**：M0–M38-3 + AUDIT + MISC 全部完成（checkpoint 2bff891；单测数见各批次关闭记录，当前值以 `src/` 内 `#[test]` 计数为准）；M11-6 清单第 1 项 foot 已过；**0.9.0/0.10.0 经用户决策跳过不再发布**（版本序列 0.8.0 → 0.11.0 → 0.11.1）
 - **基线**：不固化 commit hash，以执行时的 `HEAD` 为准；提交文档后 HEAD 变化属正常，无需回改本文档
 
 ## 进行中 / 暂停 / 延期
 
+- **CI-RED（2026-12-05 发现，修复归 CI-FIX 批次）**：main CI 自 `64fa1d7`（2026-12-04）起连续红灯，最后一次全绿是 `335bb54`（2026-12-03）。在此之前各批次关闭记录里的「全绿」都只是本机门禁结论。
 - M11-6：真实终端图片显示——2026-12-03 用户在 Alacritty 预览图片呈「模糊/字符画」观感，实为 halfblocks 兜底（非 Kitty 原生协议路径）；非缺陷，属协议探测回退链。2–6 清单其余项仍按环境逐项人工补验。
 - M31-5：pdf-visual 护栏量化实测——**本机（rustc 1.100 ≥ 1.97）已可执行**（升级前受 1.95 阻塞），仍 deferred 待运行；foot 定性数据已记 NOTES。
 - M28-1 Windows junction 回退人工验证；M31-2 装 7z 环境 cab/lzh 提示区分（人工，随 M11-6 模式保留）。
@@ -23,7 +24,9 @@
 
 ## 下一步
 
-1. 执行 REPLACE-CONF 批次（顺序 1 → 4，见 SPEC REPLACE-CONF 节）：每任务过 AGENTS §6 全量门禁后提交并推送，双平台结论以 CI 最近一次 run 为准；完成后做真实进程冒烟（`l` / `u` / `a`）并收尾，不发版。REPLACE-4 附带修复的命令行回归（带参数的内部命令行 Enter 丢参）建议用户在真实终端复验 `:grep foo`、`:replace /a/b/` 各一次。
+1. **先把 main CI 修绿**（CI-FIX-1 → 2 → 3）：Windows test job 自 `64fa1d7`（2026-12-04）起红、macOS / ubuntu test job 在 `793e011` 红，`harness consistency` 因 R12-CI 连带红；最后一次全绿是 `335bb54`。此前各批次记录的「全绿」都是本机门禁结论，不代表 CI。CI 转绿后关闭 REPLACE-CONF-4（门禁 + ACCEPTANCE RC-4 / RC-6）。
+2. REL-8-2：Release 摘要模板 + release job 取用摘要（REL-8-1 已完成：不再自动发版）。
+3. REPLACE-CONF 批次收尾：真实进程冒烟 `l` / `u` / `a`，不发版。REPLACE-4 附带修复的命令行回归（带参数的内部命令行 Enter 丢参）建议用户在真实终端复验 `:grep foo`、`:replace /a/b/` 各一次。
 2. CMD-EXT-1 真实桌面输入法往返（fcitx5/ibus/Win32 IME）因终端 TUI 环境依赖 deferred，可人工补验。
 3. M11-6 真实终端大图、TUTOR-BADGE-M1 等人工项仍 deferred。
 4. `README.en.md` 基线 `@ 335bb54` 落后于当前 HEAD，按 I18N 规则只输出提醒、不自动翻译（需用户手动发起翻译批次）。
@@ -201,7 +204,7 @@
 ## 恢复方式
 
 1. 读本文件确认当前阶段与任务。
-2. 打开 [TASKS.md](TASKS.md)，取第一个未勾选任务——**当前无可自动执行任务（全部勾选或明确 deferred）**。
+2. 打开 [TASKS.md](TASKS.md)，取第一个未勾选任务（当前执行顺序见上文「下一步」）；全部勾选或明确 deferred 时按 AGENTS §3 停止条件 4 停止，不发版。
 3. 读 [AGENTS.md](../AGENTS.md) §3 执行循环。
 4. 只读该任务相关的 [SPEC.md](SPEC.md) 片段与 [ACCEPTANCE.md](ACCEPTANCE.md) 条目。
 5. 完成后更新本文件与 TASKS，再提交。

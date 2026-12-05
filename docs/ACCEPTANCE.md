@@ -2008,3 +2008,18 @@
 - [ ] RC-6 `u` 撤回最近一处已替换：文件与内存恢复、光标回到该处、可连续撤回、其间跳过的保持跳过、前进越过已处理项；无可撤回时提示；写失败时保持已替换（待验：`replace_conf_u_undo_last_replaced`、`replace_conf_u_nothing_to_undo`、`replace_conf_u_write_failure_keeps_state`）
 - [x] RC-7 提示行为 `替换 N/M · file:line · y/n/l/a/q/u`，不新增状态栏模式名（`replace3_status_progress_hint` 等既有用例已更新；2026-12-05 REPLACE-CONF-3 门禁：fmt / clippy / build / 907 单测 + 14 集成通过）
 - [x] RC-8 基准复测：`a` 1 MiB × 500 处由秒级降到百毫秒内（2026-12-05 本机 release 临时基准，同机同批文件对比旧 `a`：64 KiB×109 0.11 s→0.0002 s、1 MiB×101 1.4 s→0.0011 s、1 MiB×520 6.3 s→0.0007 s、4 MiB×101 3.2 s→0.033 s、16 MiB×21 3.7 s→0.099 s；规划耗时不变）
+
+## 159. CI-FIX — main CI 转绿（见 SPEC CI-FIX 节）
+
+未勾项为「待验」：对应任务完成时勾选并补门禁与 CI 结论。
+
+- [ ] CF-1 `replace_conf_touched_follows_states` / `replace_conf_u_key_and_note` 的第二个场景先恢复夹具，在 Windows / ubuntu / macOS 均通过（待验）
+- [ ] CF-2 确认流程查看区标题：栏宽放不下时从左省略路径，文件名与「· 替换确认」保留，总宽不超过栏宽（`replace_viewer_title_keeps_file_name_on_narrow_pane`）；`replace3_viewer_positions_at_match` / `replace3_frecency_viewer_and_badge` 在长临时目录平台通过（待验）
+- [ ] CF-3 Windows test job：`cargo test --locked -- --test-threads=1` 在 windows-latest 通过，失败用例与根因记入 NOTES（待验）
+- [ ] CF-4 main 最近一次 run：test×3 + fuzz + supply-chain + harness consistency 全绿（run id 记入 STATE）（待验）
+
+## 160. REL-8 — 不再自动发版 + Release 说明为可读摘要（见 SPEC REL-8 节 / PLAN §4）
+
+- [x] R8-1 AGENTS §3 / §6 / §10、PLAN §4、SPEC REL-8 均写明：Agent 不做版本 bump / tag / GitHub Release / crates.io publish，任务列表清空为停止条件（2026-12-05 REL-8-1 自检）
+- [ ] R8-2 `docs/templates/RELEASE-NOTES.md` 存在且含：一句话主题 / 亮点 / 升级须知 / 安装 / 详细变更链接（待验）
+- [ ] R8-3 ci.yml release job：摘要文件存在时作为 Release 正文（`--notes-file`）；缺失或为空时 job 失败、不回退 `--generate-notes`（YAML 解析通过；真实 tag run 为人工验收）（待验）
