@@ -812,8 +812,15 @@ pub(crate) fn live_find_key(
 
         // S2 Normal（非 Visual）按键处理。
         match key.code {
-            KeyCode::Esc | KeyCode::Char('c') if ctrl => {
-                // Esc/Ctrl-C：退出搜索视图回 S0（stop 后台）。
+            // SEARCH-UX-1：Esc 与 Ctrl-C 分开写——此前合成一个或模式并挂 `if ctrl`
+            // 守卫，守卫覆盖整个或模式，Esc 永远匹配不上、落到默认分支被忽略。
+            KeyCode::Esc => {
+                // Esc：退出搜索视图回 S0。
+                *msg = None;
+                return LiveFindOutcome::Exit;
+            }
+            KeyCode::Char('c') if ctrl => {
+                // Ctrl-C：退出搜索视图回 S0（stop 后台）。
                 *msg = None;
                 return LiveFindOutcome::Exit;
             }

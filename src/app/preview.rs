@@ -1,8 +1,10 @@
 use super::*;
 
 /// Width passed to mdcat, matching the pane that displays the preview.
+/// SEARCH-UX-1：搜索视图与 frecency 面板一样，查看区固定占半屏——按 `[ui] layout`
+/// 取宽度会在 Single 布局下按整屏渲染，行宽超出实际窗格。
 pub(crate) fn markdown_preview_width(state: &AppState, terminal_width: u16) -> u16 {
-    let columns = if state.active_tab().pane_frecency.is_some() {
+    let columns = if state.active_tab().pane_frecency.is_some() || state.live_find.is_some() {
         terminal_width.saturating_sub(1) / 2
     } else {
         match state.config.ui.layout() {

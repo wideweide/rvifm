@@ -2118,3 +2118,134 @@ fn scope1_grep_skips_oversize_file_and_reports_count() {
     );
     assert_eq!(scope1_hits(&state), vec![("small.txt".to_owned(), 1)]);
 }
+
+// ── SEARCH-UX-1：S2 Esc 退出与搜索视图预览渲染链 ──────────────────────────
+
+/// 构造一个 S2 结果列表（`normal` 由调用方传入 `live_find_key`）。
+fn search_ux1_grep_state(root: &Path, items: Vec<crate::search::ResultItem>) -> AppState {
+    let mut state = AppState::new(Tab::from_physical(root, Config::default()).unwrap());
+    state.live_find = Some(crate::state::LiveFindState::new_grep_with(
+        root.to_path_buf(),
+        "needle".to_owned(),
+        items,
+        false,
+    ));
+    state
+}
+
+#[test]
+fn search_ux1_s2_esc_exits_while_s3_esc_only_leaves_visual() {
+    // 回归：此前 Esc 与 Ctrl-C 合成 `Esc | Char('c') if ctrl`，守卫覆盖整个或
+    // 模式，S2 的 Esc 永远匹配不上、被忽略（只有 Ctrl-C 能退出）。
+    let tmp = TempDir::new().unwrap();
+    let file = tmp.path().join("a.txt");
+    fs::write(&file, "needle here\n").unwrap();
+    let item = crate::search::ResultItem {
+        path: file,
+        line: Some(1),
+        text: "needle here".to_owned(),
+        size: 0,
+    };
+    let mut state = search_ux1_grep_state(tmp.path(), vec![item]);
+    let mut msg = Some("旧消息".to_owned());
+
+    // S2 Normal：Esc 退出到 S0。
+    let out = live_find_key(
+        &mut state,
+        &mut msg,
+        KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE),
+        true,
+        false,
+        12,
+    );
+    assert!(matches!(out, crate::app::keys::LiveFindOutcome::Exit));
+    assert!(msg.is_none(), "Esc 退出会清空提示");
+
+    // S3 Visual：Esc 只退出 Visual，不退出整个视图。
+    state.live_find.as_mut().unwrap().visual = Some(0);
+    let out = live_find_key(
+        &mut state,
+        &mut msg,
+        KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE),
+        true,
+        false,
+        12,
+    );
+    assert!(matches!(
+        out,
+        crate::app::keys::LiveFindOutcome::Stay((None, None))
+    ));
+    assert!(state.live_find.is_some(), "S3 Esc 不得退出搜索视图");
+    assert!(
+        state.live_find.as_ref().unwrap().visual.is_none(),
+        "S3 Esc 应清空选区"
+    );
+
+    // Ctrl-C 仍直接退出。
+    let out = live_find_key(
+        &mut state,
+        &mut msg,
+        KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL),
+        true,
+        false,
+        12,
+    );
+    assert!(matches!(out, crate::app::keys::LiveFindOutcome::Exit));
+}
+
+#[test]
+fn search_ux1_live_find_selection_enters_shared_preview_chain() {
+    // 回归：搜索视图选中项此前不触发异步渲染——`.md` 永远停在「加载中」。
+    let tmp = TempDir::new().unwrap();
+    let md = tmp.path().join("note.md");
+    fs::write(&md, "# 标题\n\n正文\n").unwrap();
+    let png = tmp.path().join("pic.png");
+    image::DynamicImage::new_rgb8(4, 4).save(&png).unwrap();
+    let items = vec![
+        crate::search::ResultItem {
+            path: md.clone(),
+            line: Some(1),
+            text: "needle".to_owned(),
+            size: 0,
+        },
+        crate::search::ResultItem {
+            path: png.clone(),
+            line: Some(1),
+            text: "needle".to_owned(),
+            size: 0,
+        },
+    ];
+    let mut state = search_ux1_grep_state(tmp.path(), items);
+
+    // `:grep` 进入 S2：第一条结果已同步到查看区（此前第一帧无目标）。
+    {
+        let lf = state.live_find.as_ref().unwrap();
+        assert!(lf.preview_open, ":grep 默认开启浏览");
+        assert_eq!(lf.preview.path.as_deref(), Some(md.as_path()));
+        assert_eq!(lf.preview.query.as_deref(), Some("needle"));
+    }
+
+    // 选中 Markdown：重型预览进入后台渲染链（md 渲染 pending）。
+    state.ensure_live_find_preview(40);
+    assert_eq!(
+        state.md_preview_pending,
+        Some((md.clone(), 40)),
+        "选中 .md 应启动后台渲染"
+    );
+
+    // 选中图片：图片解码目标取搜索视图选中项，且完整渲染。
+    state.live_find.as_mut().unwrap().cursor = 1;
+    let (target, full) = state.rendered_image_target().expect("应识别图片目标");
+    assert_eq!(target, png);
+    assert!(full, "搜索视图预览应完整渲染");
+
+    // 浏览关闭时不启动重型预览（与 frecency 面板的门控一致）。
+    state.md_preview_pending = None;
+    state.live_find.as_mut().unwrap().preview_open = false;
+    state.ensure_live_find_preview(40);
+    assert!(state.md_preview_pending.is_none(), "浏览关闭时不得后台渲染");
+    assert!(
+        state.rendered_image_target() != Some((png, true)),
+        "浏览关闭时图片目标不应再取搜索视图选中项"
+    );
+}

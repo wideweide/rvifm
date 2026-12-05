@@ -1604,11 +1604,11 @@
 - [x] SCOPE-3 向导与数字口径：tutor 补「标记后 `:grep` 只检索选中项」，README / GUIDE 向导条目数随 `doc_metrics.py` 同步（见 SPEC SCOPE 3；2026-12-05 完成：14 模块 128 项、61/66（92.4%）；本机 rustc 1.100.1 fmt / clippy all-targets -D warnings / build / 894 单测 + 10 集成 / `--version` 通过）
 - [x] SCOPE-4 CI 修复与核对：SCOPE-1 的 `#[cfg(unix)]` 符号链接测试在 ubuntu / macOS 的 clippy 失败（未使用变量 `tmp`，`-D warnings` 下即错误；Windows 本机编译不到该分支），harness consistency 因 R12-CI 连带失败；修复后核对各次推送的 run 并回填 ACCEPTANCE SC-5 / SC-12 与 STATE（main 红灯期间不开新任务，AGENTS §6；2026-12-05 完成：`tmp` → `_tmp`，run `47508377588`（push `5a6c613`）六个 job 全绿；本机 rustc 1.100.1 fmt / clippy all-targets -D warnings / build / 894 单测 + 10 集成 / `--version` 通过）
 
-## SEARCH-UX — 搜索结果视图与 frecency 面板对齐（2026-12-06 蒸馏；用户真实终端实测，待确认后执行，见 SPEC SEARCH-UX 节）
+## SEARCH-UX — 搜索结果视图与 frecency 面板对齐（2026-12-06 蒸馏；用户真实终端实测，执行中，见 SPEC SEARCH-UX 节）
 
-> 来源：用户在 Linux + byobu 实测 `O` / `:grep` 的若干问题，并要求 `o` / `O` / `:find` / `:grep` / `:replace` 的行为与样式尽量与 frecency 面板一致。蒸馏前做了只读核查，根因见 SPEC SEARCH-UX 节；目标契约先行写入 SEARCH-CONTRACT §9（待落地）。编号冲突检查：`SEARCH-UX-<n>` 无历史命中。**待用户确认三项**：`:replace` 默认键（`r` 或 `R`）、屏蔽 `:` 后是否留白名单、输入态 Esc 是否两级。
+> 来源：用户在 Linux + byobu 实测 `O` / `:grep` 的若干问题，并要求 `o` / `O` / `:find` / `:grep` / `:replace` 的行为与样式尽量与 frecency 面板一致。蒸馏前做了只读核查，根因见 SPEC SEARCH-UX 节；目标契约先行写入 SEARCH-CONTRACT §9（待落地）。编号冲突检查：`SEARCH-UX-<n>` 无历史命中。**用户 2026-12-06 确认三项**：`:replace` 默认键取 `R`（两个列表统一）、S2 / S3 屏蔽 `:` 后不留白名单、`O` 输入态 Esc 沿用直接退出。
 
-- [ ] SEARCH-UX-1 两个缺陷修复：S2 Normal 的 Esc 退出；搜索视图选中项进入异步预览渲染链、进入视图时首条结果同步预览（见 SPEC SEARCH-UX 1）
+- [x] SEARCH-UX-1 两个缺陷修复：S2 Normal 的 Esc 退出；搜索视图选中项进入异步预览渲染链、进入视图时首条结果同步预览（见 SPEC SEARCH-UX 1；2026-12-06 完成：Esc 与 Ctrl-C 分支拆开、`settled_preview_target` 与 frecency 共用防抖、`ensure_live_find_preview` 接入 md/Office/PDF、`rendered_image_target` 覆盖搜索视图选中项、`:grep` 进入即同步首条预览；新增 2 项回归测试；本机 rustc 1.100.1 fmt / clippy all-targets -D warnings / build / 896 单测 + 10 集成 / `--version`/`--help` 通过）
 - [ ] SEARCH-UX-2 契约先行：SEARCH-CONTRACT §9 按确认结果定稿，COMMAND-CONTRACT §10 替换入口、STATUSLINE-CONTRACT 布局注记同步（见 SPEC SEARCH-UX 2）
 - [ ] SEARCH-UX-3 栏内布局与标题行：覆盖层改为焦点栏内结果面板，对侧栏可见但不可交互，标题行与 frecency 同款（见 SPEC SEARCH-UX 3）
 - [ ] SEARCH-UX-4 列表行与预览标题：行按 `clip_name` 缩减（grep 保行号与内容片段），预览标题单行 `路径 · 预览`（见 SPEC SEARCH-UX 4）

@@ -1255,35 +1255,26 @@ fn run_with_initial_mode(
                 .pane_frecency
                 .as_mut()
                 .filter(|p| p.preview_open || frecency_preview_enabled);
-            if let Some(pane) = pane_opt {
-                let visible = crate::app::exec::filter_jump(&pane.entries, &pane.query);
-                if let Some(entry) = visible.get(pane.cursor) {
-                    let fpath = std::path::PathBuf::from(&entry.path);
-                    let key = fpath.to_string_lossy().to_string();
-                    match pane.preview_debounce_since.as_ref() {
-                        Some((k, since)) if k == &key => {
-                            if crate::tab::preview_debounce_due(*since, debounce_ms) {
-                                pane.preview_debounce_since = None;
-                                Some(fpath)
-                            } else {
-                                None
-                            }
-                        }
-                        Some(_) => {
-                            pane.preview_debounce_since = Some((key, std::time::Instant::now()));
+            match pane_opt {
+                // SEARCH-UX-1：防抖判定抽成 settled_preview_target，与搜索视图共用。
+                Some(pane) => {
+                    let visible = crate::app::exec::filter_jump(&pane.entries, &pane.query);
+                    let path = visible
+                        .get(pane.cursor)
+                        .map(|entry| std::path::PathBuf::from(&entry.path));
+                    match path {
+                        Some(path) => crate::state::settled_preview_target(
+                            &mut pane.preview_debounce_since,
+                            &path,
+                            debounce_ms,
+                        ),
+                        None => {
+                            pane.preview_debounce_since = None;
                             None
                         }
-                        None => {
-                            // 目标已稳定或首次：视为已稳定，交由 ensure 去重。
-                            Some(fpath)
-                        }
                     }
-                } else {
-                    pane.preview_debounce_since = None;
-                    None
                 }
-            } else {
-                None
+                None => None,
             }
         };
         if let Some(fpath) = frecency_special_target {
@@ -1305,6 +1296,9 @@ fn run_with_initial_mode(
                 state.ensure_special_preview_at_width(&fpath, external, markdown_width);
             }
         }
+        // SEARCH-UX-1：搜索视图选中项的重型预览启动点（md / Office / PDF 文本），
+        // 与上面两个启动点并列；图片解码经 rendered_image_target 覆盖。
+        state.ensure_live_find_preview(markdown_width);
         // M53-3：归档成员预览——光标变化时解出临时只读副本（按 key 缓存）。
         {
             let tab = state.active_tab();

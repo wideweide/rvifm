@@ -1,6 +1,6 @@
 //! `AppState`：tabs 列表 + active 索引 + 全局撤销栈（SPEC §4.2 / §4.3）。
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::config::Config;
 use crate::tab::Tab;
@@ -682,6 +682,9 @@ pub struct LiveFindState {
     pub preview_open: bool,
     /// REPLACE-2：按 `:` 进入命令模式时所在的标签（命令执行后判断是否退出搜索视图）。
     pub cmd_origin_tab: Option<usize>,
+    /// SEARCH-UX-1：选中项重型预览（md / Office / PDF）的防抖计时（路径键），与
+    /// frecency 面板的 `preview_debounce_since` 同构。
+    pub preview_debounce_since: Option<(String, std::time::Instant)>,
     /// REPLACE-4：结果列表的会话 id（撤销记录据此核对「还是同一个结果列表」）。
     pub id: u64,
 }
@@ -718,6 +721,7 @@ impl LiveFindState {
             viewer_search: None,
             preview_open: false,
             cmd_origin_tab: None,
+            preview_debounce_since: None,
             id: next_live_find_id(),
         }
     }
@@ -736,7 +740,7 @@ impl LiveFindState {
         truncated: bool,
     ) -> Self {
         let filtered: Vec<usize> = (0..items.len()).collect();
-        Self {
+        let mut lf = Self {
             root,
             query: pattern,
             mode: crate::search::SearchKind::Grep,
@@ -760,8 +764,13 @@ impl LiveFindState {
             // FIX-19：:grep 浏览默认已开启（命中行上下文即结果主体）。
             preview_open: true,
             cmd_origin_tab: None,
+            preview_debounce_since: None,
             id: next_live_find_id(),
-        }
+        };
+        // SEARCH-UX-1：`:grep` 直接进入 S2，首条结果先同步预览——此前要按一次
+        // 键才会同步，进入后的第一帧查看区没有目标。
+        lf.sync_preview_to_selection();
+        lf
     }
 
     /// SEARCH-VIEWER-KEYS / GREP-HITLINE：查看区状态是否已对齐当前选中条目。
@@ -1088,14 +1097,92 @@ pub struct ThreadPreview {
     pub retry_after: Option<std::time::Instant>,
 }
 
+/// SEARCH-UX-1：面板类列表（frecency 面板 / 搜索视图）选中项变化后的防抖判定——
+/// 目标变了就重新计时，稳定满 `debounce_ms` 才放行；首次或已稳定直接放行
+/// （之后由 ensure 去重）。两个面板共用，避免同一套判定写两遍。
+pub(crate) fn settled_preview_target(
+    debounce: &mut Option<(String, std::time::Instant)>,
+    path: &Path,
+    debounce_ms: u64,
+) -> Option<PathBuf> {
+    let key = path.to_string_lossy().to_string();
+    match debounce.as_ref() {
+        Some((k, since)) if k == &key => {
+            if crate::tab::preview_debounce_due(*since, debounce_ms) {
+                *debounce = None;
+                Some(path.to_path_buf())
+            } else {
+                None
+            }
+        }
+        Some(_) => {
+            *debounce = Some((key, std::time::Instant::now()));
+            None
+        }
+        None => Some(path.to_path_buf()),
+    }
+}
+
+/// 需要 worker 线程预计算的预览：Office / 归档、开启渲染的 Markdown、以及未开
+/// 视觉页的 PDF（文本提取）。
+pub(crate) fn is_heavy_preview(path: &Path, markdown_render: bool, pdf_image_pages: u32) -> bool {
+    let kind = crate::preview::preview_kind(path);
+    let is_md = path.extension().is_some_and(|e| {
+        matches!(
+            e.to_string_lossy().to_ascii_lowercase().as_str(),
+            "md" | "markdown"
+        )
+    });
+    matches!(
+        kind,
+        crate::preview::PreviewKind::Office | crate::preview::PreviewKind::Archive
+    ) || (is_md && markdown_render)
+        || (kind == crate::preview::PreviewKind::Pdf && pdf_image_pages == 0)
+}
+
 impl AppState {
-    /// Return the displayed Markdown rows for the active viewer, when the
-    /// current target is rendered as Markdown. Search/navigation uses these
-    /// rows so generated formatting and highlighting stay in the same index.
+    /// SEARCH-UX-1：搜索视图（`O` / `:grep` 结果）选中项的重型预览启动点——
+    /// Markdown / Office / PDF 文本走与目录预览、frecency 面板同一条后台渲染链，
+    /// 防抖判定与 frecency 面板共用 [`settled_preview_target`]。此前只有「目录
+    /// 光标的预览目标」和 frecency 面板两个启动点，搜索视图的选中项从不触发，
+    /// `.md` 一直停在「加载中」。
+    pub fn ensure_live_find_preview(&mut self, markdown_width: u16) {
+        let debounce_ms = self.config.ui.preview_debounce_ms;
+        let markdown_render = self.config.preview.markdown_render;
+        let pdf_image_pages = self.config.preview.pdf_image_pages;
+        let external = self.config.preview.archive_external_listing;
+        let target = match self.live_find.as_mut().filter(|lf| lf.preview_open) {
+            Some(lf) => {
+                let path = lf.selected().map(|item| item.path.clone());
+                match path {
+                    Some(path) => {
+                        settled_preview_target(&mut lf.preview_debounce_since, &path, debounce_ms)
+                    }
+                    None => {
+                        lf.preview_debounce_since = None;
+                        None
+                    }
+                }
+            }
+            None => None,
+        };
+        let Some(path) = target else {
+            return;
+        };
+        if is_heavy_preview(&path, markdown_render, pdf_image_pages) {
+            self.ensure_special_preview_at_width(&path, external, markdown_width);
+        }
+    }
+
     /// M117：当前预览实际会渲染的图片目标，以及是否完整渲染。
+    /// 搜索视图打开时以它的选中条目为准（SEARCH-UX-1，覆盖在上层、完整渲染）；
     /// frecency 面板打开时以选中条目为准（未聚焦只显示元数据，不需要解码）；
     /// 否则取 tab 的预览目标（普通侧栏与 `:view` 都要完整渲染）。
     pub fn rendered_image_target(&self) -> Option<(PathBuf, bool)> {
+        if let Some(lf) = self.live_find.as_ref().filter(|lf| lf.preview_open) {
+            let path = lf.selected().map(|item| item.path.clone())?;
+            return Some((path, true));
+        }
         let tab = self.active_tab();
         if let Some(pane) = tab.pane_frecency.as_ref() {
             if !(self.config.preview.frecency_preview || pane.preview_open) {
