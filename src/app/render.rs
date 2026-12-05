@@ -1777,58 +1777,16 @@ pub(crate) fn render_live_find(
     // SEARCH-CONTRACT：S2/S2' 画预览 pane（位置由 focus 决定；浏览未开启时无 pane）。
     if normal && (lf.preview_open || replace_viewer) {
         frame.render_widget(ratatui::widgets::Clear, preview_area);
-
-        let item = lf.selected().cloned();
-        let preview_title = item
-            .as_ref()
-            .map(|i| {
-                format!(
-                    "查看: {}",
-                    i.path
-                        .file_name()
-                        .map(|s| s.to_string_lossy().to_string())
-                        .unwrap_or_default()
-                )
-            })
-            .unwrap_or_else(|| "查看: 无选中".to_owned());
-        // FIX-19：边框与目录列表同源——读 [ui] pane_borders（默认无边框 +
-        // TopLine 式标题行，焦点/非焦点配色同 vifm_style TopLineSel/TopLine）。
-        let pv_inner = if state.config.ui.pane_borders {
-            // 边框模式：Block 标题预加 BOLD（Block 无直接 token 套标题的 API）。
-            let title_line = Line::from(Span::styled(
-                preview_title,
-                Style::default().add_modifier(Modifier::BOLD),
-            ));
-            let block = ratatui::widgets::Block::default()
-                .title(title_line)
-                .borders(ratatui::widgets::Borders::ALL)
-                .border_style(pane_border_style(focus_viewer));
-            frame.render_widget(block, preview_area);
-            preview_area.inner(ratatui::layout::Margin::new(1, 1))
-        } else {
-            // 无边框模式：标题行样式完全交给主题 token（TopLineSel/TopLine），
-            // 不预加 BOLD——与目录列表 pane_path_line 渲染风格同源。
-            let [topline, rest] =
-                Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(preview_area);
-            let title_style = if focus_viewer {
-                vifm_style("TopLineSel")
-            } else {
-                vifm_style("TopLine")
-            };
-            frame.render_widget(
-                Paragraph::new(Line::from(Span::from(preview_title))).style(title_style),
-                topline,
-            );
-            rest
-        };
         if replace_viewer {
-            // REPLACE-3：会话内存中的当前文件（定位到匹配行并高亮当前匹配处）。
-            crate::app::replace::render_viewer(frame, state, pv_inner);
-        } else if let Some(entry) = item {
+            // REPLACE-3：会话内存中的当前文件（自绘标题「· 替换确认」）。
+            crate::app::replace::render_viewer(frame, state, preview_area);
+        } else if let Some(entry) = lf.selected().cloned() {
+            // SEARCH-UX-4：不再外画「查看:」标题——render_view_path 自绘单行
+            // `路径 · 预览`（与 frecency 面板同源）。
             // SEARCH-VIEWER-KEYS / GREP-HITLINE：把查看区滚动/搜索/命中行状态传给渲染器。
             let viewer_ok = lf.preview.path.as_deref() == Some(entry.path.as_path());
             let viewer = viewer_ok.then_some(&lf.preview);
-            crate::app::preview::render_view_path(frame, state, &entry.path, pv_inner, viewer);
+            crate::app::preview::render_view_path(frame, state, &entry.path, preview_area, viewer);
         }
     }
 
@@ -1885,6 +1843,12 @@ pub(crate) fn render_live_find(
         }
         frame.render_widget(Paragraph::new(Line::from(spans)).style(title_base), topline);
     }
+    let icon_width = icon_prefix('x', false, state.config.ui.icons)
+        .chars()
+        .count();
+    let row_budget = (inner.width as usize)
+        .saturating_sub(LIST_LEADING_BLANK.chars().count() + icon_width)
+        .max(1);
     let items: Vec<ListItem> = lf
         .filtered
         .iter()
@@ -1896,15 +1860,37 @@ pub(crate) fn render_live_find(
                 Span::from(LIST_LEADING_BLANK),
                 Span::from(icon_prefix(icon.glyph, false, state.config.ui.icons)),
             ];
+            // SEARCH-UX-4：行文本按目录列表的 `clip_name` 缩减到可用宽度。
             let display = if lf.mode == crate::search::SearchKind::Grep {
-                // SEARCH-5：grep 模式条目 = path:line: content（截断 content 到可用宽度）。
+                // grep 行 = path:line: content——先缩路径，保住行号与部分内容。
                 let shown = item.path.to_string_lossy().replace('\\', "/");
                 match item.line {
-                    Some(ln) => format!("{shown}:{ln}: {}", item.text),
-                    None => format!("{shown}: {}", item.text),
+                    Some(ln) => {
+                        let suffix = format!(":{ln}: {}", item.text);
+                        if suffix.chars().count() < row_budget {
+                            format!(
+                                "{}{suffix}",
+                                clip_name(&shown, row_budget - suffix.chars().count())
+                            )
+                        } else {
+                            // 极窄栏：从行首截断，行号优先于路径。
+                            suffix.chars().take(row_budget).collect()
+                        }
+                    }
+                    None => {
+                        let suffix = format!(": {}", item.text);
+                        if suffix.chars().count() < row_budget {
+                            format!(
+                                "{}{suffix}",
+                                clip_name(&shown, row_budget - suffix.chars().count())
+                            )
+                        } else {
+                            suffix.chars().take(row_budget).collect()
+                        }
+                    }
                 }
             } else {
-                item.path.to_string_lossy().replace('\\', "/")
+                clip_name(&item.path.to_string_lossy().replace('\\', "/"), row_budget)
             };
             spans.extend(highlight_query_spans(&display, &lf.query));
             ListItem::new(Line::from(spans)).style(if idx == lf.cursor {

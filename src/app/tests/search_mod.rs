@@ -1732,8 +1732,8 @@ fn fix19_grep_s2_viewer_close_clears_preview_open() {
 
 #[test]
 fn fix19_find_s2_render_matches_contract() {
-    // FIX-19 渲染：:find S2 浏览未开启时无对侧 pane（列表占满焦点栏）；
-    // w 开启后出现「查看:」标题行；边框随 [ui] pane_borders。
+    // FIX-19 渲染（SEARCH-UX-3/4 更新）：:find S2 浏览未开启时列表在焦点栏、
+    // 对侧目录可见；w 开启后预览用 render_view_path 的单行 `路径 · 预览` 标题。
     let tmp = TempDir::new().unwrap();
     fs::write(tmp.path().join("alpha.txt"), "alpha content\n").unwrap();
     let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
@@ -1752,8 +1752,8 @@ fn fix19_find_s2_render_matches_contract() {
     let text_of = |terminal: &ratatui::Terminal<ratatui::backend::TestBackend>| {
         let buf = terminal.backend().buffer().clone();
         let mut out = String::new();
-        for y in 0..24u16 {
-            for x in 0..80u16 {
+        for y in 0..buf.area.height {
+            for x in 0..buf.area.width {
                 out.push_str(buf[(x, y)].symbol());
             }
         }
@@ -1762,14 +1762,14 @@ fn fix19_find_s2_render_matches_contract() {
             .filter(|c: &char| !c.is_whitespace())
             .collect::<String>()
     };
-    // S2 浏览未开启：整帧无「查看:」标题（列表占满焦点栏）。
+    // SEARCH-UX-3/4：S2 浏览未开启时无「查看:」标题；列表在焦点栏、对侧目录可见。
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 24)).unwrap();
     terminal.draw(|f| render(f, &state, &mode, None)).unwrap();
     assert!(
         !text_of(&terminal).contains("查看:"),
-        "S2 浏览未开启时不得渲染对侧 pane"
+        "S2 浏览未开启时不得渲染预览标题"
     );
-    // w 开启 → 「查看: alpha.txt」出现。
+    // w 开启 → 预览单行标题 `路径 · 预览`（无外层「查看:」）；宽终端保证后缀可见。
     let mut msg = None;
     let _ = live_find_key(
         &mut state,
@@ -1779,13 +1779,15 @@ fn fix19_find_s2_render_matches_contract() {
         false,
         12,
     );
-    let mut terminal2 = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 24)).unwrap();
+    let mut terminal2 =
+        ratatui::Terminal::new(ratatui::backend::TestBackend::new(200, 24)).unwrap();
     terminal2.draw(|f| render(f, &state, &mode, None)).unwrap();
     let opened = text_of(&terminal2);
     assert!(
-        opened.contains("查看:") && opened.contains("alpha.txt"),
-        "w 开启后应渲染对侧 pane 标题: {opened}"
+        opened.contains("·预览") && opened.contains("alpha.txt"),
+        "w 开启后应渲染单行「路径 · 预览」标题: {opened}"
     );
+    assert!(!opened.contains("查看:"), "不应再有外层「查看:」标题");
     // pane_borders=true → 预览 pane 带边框字符。
     state.config.ui.pane_borders = true;
     let mut terminal3 = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 24)).unwrap();
@@ -2307,7 +2309,7 @@ fn search_ux3_live_find_renders_in_focus_pane_with_frecency_title() {
     );
     // 焦点栏列表第一行仍是选中结果（长路径在窄栏内被裁到可用宽度）。
     let first_row = row_text(list.y + 1, list.x, list.x + list.width);
-    assert!(first_row.contains("root/a"), "{first_row}");
+    assert!(first_row.contains("needle here"), "{first_row}");
     // 对侧栏保持原目录内容可见（同目录的另一个文件与路径标题）。
     let opposite_text: String = (opposite.y..opposite.y + opposite.height)
         .map(|y| row_text(y, opposite.x, opposite.x + opposite.width))
@@ -2333,14 +2335,135 @@ fn search_ux3_live_find_renders_in_focus_pane_with_frecency_title() {
             false,
             18,
         );
-        assert!(matches!(
-            out,
-            crate::app::keys::LiveFindOutcome::Stay(_)
-        ));
+        assert!(matches!(out, crate::app::keys::LiveFindOutcome::Stay(_)));
         assert_eq!(
             state.active_tab().focus,
             focus,
             "Tab/BackTab 不得切换 pane 焦点"
         );
     }
+}
+
+// ── SEARCH-UX-4：列表行裁剪与预览单行标题 ────────────────────────────────
+
+#[test]
+fn search_ux4_grep_rows_keep_line_number_and_content_when_clipped() {
+    let tmp = TempDir::new().unwrap();
+    let mut root = tmp.path().join("root");
+    for i in 0..4 {
+        root.push(format!("very_long_directory_name_number_{i}"));
+    }
+    fs::create_dir_all(&root).unwrap();
+    let file = root.join("long_note_file_name.txt");
+    fs::write(&file, "needle content here\n").unwrap();
+
+    let mut state = AppState::new(Tab::from_physical(&root, Config::default()).unwrap());
+    let focus = state.active_tab().focus;
+    let item = crate::search::ResultItem {
+        path: file.clone(),
+        line: Some(42),
+        text: "needle content here".to_owned(),
+        size: 0,
+    };
+    state.live_find = Some(crate::state::LiveFindState::new_grep_with(
+        root.clone(),
+        "needle".to_owned(),
+        vec![item],
+        false,
+    ));
+    state.live_find.as_mut().unwrap().preview_open = false;
+
+    let backend = ratatui::backend::TestBackend::new(120, 20);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal
+        .draw(|f| {
+            render(
+                f,
+                &state,
+                &InputMode::LiveFind {
+                    normal: true,
+                    focus_viewer: false,
+                },
+                None,
+            )
+        })
+        .unwrap();
+    let buf = terminal.backend().buffer().clone();
+    let (list, _) = crate::app::render::preview_layout_areas(
+        ratatui::layout::Rect::new(0, 0, 120, 20),
+        focus,
+        false,
+    );
+    let row: String = (list.x..list.x + list.width)
+        .map(|x| buf[(x, list.y + 1)].symbol().to_owned())
+        .collect();
+    // 行号与内容片段始终可见；路径被 `clip_name` 缩减（带 … 省略标记）。
+    assert!(row.contains(":42: needle content here"), "{row}");
+    assert!(row.contains('…'), "长路径应被裁剪: {row}");
+    assert!(
+        !row.contains(&file.display().to_string().replace('\\', "/")),
+        "完整长路径不应整条挤进行内: {row}"
+    );
+}
+
+#[test]
+fn search_ux4_preview_title_is_single_line_path_and_preview() {
+    let tmp = TempDir::new().unwrap();
+    let file = tmp.path().join("short.txt");
+    fs::write(&file, "needle content\n").unwrap();
+
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let focus = state.active_tab().focus;
+    let item = crate::search::ResultItem {
+        path: file.clone(),
+        line: Some(1),
+        text: "needle content".to_owned(),
+        size: 0,
+    };
+    state.live_find = Some(crate::state::LiveFindState::new_grep_with(
+        tmp.path().to_path_buf(),
+        "needle".to_owned(),
+        vec![item],
+        false,
+    ));
+    // :grep 默认开预览；本用例验证预览标题。
+    assert!(state.live_find.as_ref().unwrap().preview_open);
+
+    let backend = ratatui::backend::TestBackend::new(200, 20);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal
+        .draw(|f| {
+            render(
+                f,
+                &state,
+                &InputMode::LiveFind {
+                    normal: true,
+                    focus_viewer: false,
+                },
+                None,
+            )
+        })
+        .unwrap();
+    let buf = terminal.backend().buffer().clone();
+    let (_, preview) = crate::app::render::preview_layout_areas(
+        ratatui::layout::Rect::new(0, 0, 200, 20),
+        focus,
+        false,
+    );
+    let title: String = (preview.x..preview.x + preview.width)
+        .map(|x| buf[(x, preview.y)].symbol().to_owned())
+        .collect();
+    assert!(
+        title.replace(' ', "").contains("·预览"),
+        "预览标题应单行显示: {title}"
+    );
+    let all: String = (0..20u16)
+        .map(|y| {
+            (0..200u16)
+                .map(|x| buf[(x, y)].symbol().to_owned())
+                .collect::<String>()
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(!all.contains("查看:"), "不应再有外层「查看:」标题行");
 }
