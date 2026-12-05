@@ -336,5 +336,5 @@
 | FIX-16 | 残余预览闪烁修复（2026-12-04） | 1 项（6 处） | 7be2d15 只读 review + 用户实测 | ✅ 完成（1/1，848 单测 + 14 集成，harness 十六条含负向自检全绿） | **不发布** |
 | REPLACE | `:replace` 交互式替换（2026-12-05 蒸馏） | 4 项：契约 · 解析与目标收集 · 交互输入与确认 · 撤销刷新文档 | M2, M4, M17, SEARCH | ✅ 完成（4/4，2026-12-05；附修命令行带参 Enter 丢参回归；902 单测 + 14 集成，门禁全绿） | **不发布** |
 | REPLACE-CONF | `:replace` 确认流程增强：`u` 撤回 / `l` 替换并退出 / `a` 批量写盘（2026-12-05 用户指令登记） | 4 项：契约文档 · 写盘路径重构 · `l` · `u` | REPLACE | 执行中（3/4） | **不发布** |
-| CI-FIX | main CI 转绿（2026-12-05 用户指令） | 3 项：REPLACE 测试跨平台修复 · Windows test job · 结论回填 | REPLACE / REPLACE-CONF | 执行中（2/3） | **不发布** |
+| CI-FIX | main CI 转绿（2026-12-05 用户指令） | 4 项：REPLACE 测试跨平台修复 · Windows lib test 编译 · CI 脚本缺陷（retry 默认 shell / clippy 吞错）· 结论回填 | REPLACE / REPLACE-CONF | 执行中（3/4） | **不发布** |
 | REL-8 | 不再自动发版 + Release 说明为可读摘要（2026-12-05 用户裁决） | 2 项：规则同步（AGENTS / PLAN / SPEC）· 摘要模板与 release job | REL | ✅ 完成（2/2；YAML 解析通过，tag run 待人工验收） | **不发布**（自此不再自动发版） |

@@ -32,6 +32,9 @@ pub fn ime_suspended() -> bool {
 }
 
 /// M51-1：是否允许强制切英文的纯判定（便于测试隔离全局标志）。
+/// 只有 Linux 的 IME 实现和 Linux 测试会调用——其它平台不编译（否则是
+/// dead_code，`-D warnings` 下 clippy 在 Windows / macOS 上失败）。
+#[cfg(target_os = "linux")]
 fn ime_force_allowed(suspended: bool, enabled: bool, linux: bool) -> bool {
     !suspended && enabled && linux
 }

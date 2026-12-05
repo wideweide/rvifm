@@ -3325,19 +3325,20 @@ append_rules = [
 
 ## CI-FIX — main CI 转绿（2026-12-05 用户指令「其它按建议执行」）
 
-**来源**：main 自 `64fa1d7`（2026-12-04）起 CI 连续红灯，而各批次文档仍写「全绿」——那些只是本机门禁结论，没人核对 CI。失败面：① Windows test job（`64fa1d7` 起，失败用例待本机复现）；② macOS test job：`replace3_viewer_positions_at_match` / `replace3_frecency_viewer_and_badge`——确认流程查看区标题渲染完整路径，半栏宽度放不下 macOS 的长临时目录路径，`a.txt · 替换确认` 被裁掉；③ ubuntu / macOS test job（`793e011` 起）：`replace_conf_touched_follows_states` / `replace_conf_u_key_and_note` 的第二个场景没有恢复夹具（新会话从磁盘读文件）。编号冲突检查：`CI-FIX` 在 docs/ 与 src/ 无历史命中。
+**来源**：main 自 `64fa1d7`（2026-12-04）起 CI 连续红灯，而各批次文档仍写「全绿」——那些只是本机门禁结论，没人核对 CI。失败面：① Windows test job（`64fa1d7` 起）：`nick-fields/retry` 在 Windows 上默认用 PowerShell 执行 bash 语法的命令，test 步骤瞬间失败、`cargo test` 从未运行；另有 lib test 在 Windows 上编译不过（`fca5a27` 的测试用了 Unix 专有 API）；② macOS test job：`replace3_viewer_positions_at_match` / `replace3_frecency_viewer_and_badge`——确认流程查看区标题渲染完整路径，半栏宽度放不下 macOS 的长临时目录路径，`a.txt · 替换确认` 被裁掉；③ ubuntu / macOS test job（`793e011` 起）：`replace_conf_touched_follows_states` / `replace_conf_u_key_and_note` 的第二个场景没有恢复夹具（新会话从磁盘读文件）。编号冲突检查：`CI-FIX` 在 docs/ 与 src/ 无历史命中。
 
 **MUST**
 
 1. **CI-FIX-1 REPLACE 测试跨平台修复**：两个测试的第二个场景先恢复夹具再开新会话；确认流程查看区标题 `路径 · 替换确认` 在栏宽放不下时从左侧省略路径，文件名与后缀始终可见（窄栏下的真实缺陷，不只是测试问题），总宽不超过栏宽；补单测。
-2. **CI-FIX-2 Windows test job 转绿**：本机以 CI 同口径（`cargo test --locked -- --test-threads=1`）复现并修复；测试不得依赖宿主环境（AGENTS §7）。
-3. **CI-FIX-3 结论回填**：以 push 后最近一次 main run 为准，把 test×3 / fuzz / supply-chain / harness consistency 的结论回填 STATE；此后关闭任务前先核对 CI（AGENTS §6）。
+2. **CI-FIX-2 Windows lib test 编译修复**：本机以 CI 同口径（`cargo test --locked -- --test-threads=1`）复现并修复；测试不得依赖宿主环境（AGENTS §7）。
+3. **CI-FIX-3 CI 脚本缺陷修复**：test 步骤的 retry 显式 `shell: bash`（Windows 上必须真的执行 `cargo test`）；clippy 步骤按 cargo 退出码判定、失败时去 ANSI 注解真实错误（不得依赖对彩色输出的行首 grep）；test 步骤失败分支同样注解编译 / 链接错误；修掉因此暴露的非 Linux dead_code。
+4. **CI-FIX-4 结论回填**：以 push 后最近一次 main run 为准，把 test×3 / fuzz / supply-chain / harness consistency 的结论回填 STATE；此后关闭任务前先核对 CI（AGENTS §6）。
 
 **SIMPLIFIED**：只修让 CI 变红的用例与其根因，不顺带重构既有测试；GAP-3（渲染测试受宿主配置影响）保持 deferred。
 
 **OUT_OF_SCOPE**：发版（REL-8：不再自动发版）；release job 行为（归 REL-8-2）。
 
-**执行顺序**：CI-FIX-1 → CI-FIX-2 → CI-FIX-3，之后关闭 REPLACE-CONF-4。
+**执行顺序**：CI-FIX-1 → CI-FIX-2 → CI-FIX-3 → CI-FIX-4；REPLACE-CONF-4 在本机门禁通过后即可关闭，CI 结论由 CI-FIX-4 回填。
 
 ## REL-8 — 不再自动发版 + Release 说明为可读摘要（2026-12-05 用户裁决）
 

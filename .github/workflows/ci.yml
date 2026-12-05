@@ -28,17 +28,18 @@ jobs:
       # 0.10.0：tee 到 test-output.txt（clippy 失败时 digest 步骤可读错误行）。
       - name: clippy
         shell: bash
-        # errexit 会在管道失败时立即退出——吞掉退出码，注解后再按结果退出。
+        # 按 cargo 退出码判定，不靠 grep：CI-FIX（2026-12-05）发现顶层
+        # CARGO_TERM_COLOR=always 下 error 行带颜色码，`grep "^error"` 永远匹配不上，
+        # clippy 真失败时本步骤仍显示成功（Windows / macOS 的 dead_code 一直没被发现）。
+        # 失败时经 annotate_errors.sh 去 ANSI 后注解真实错误行。
         run: |
           set +e
           cargo clippy --all-targets -- -D warnings 2>&1 | tee test-output.txt
-          grep -E "^error" -A3 test-output.txt | head -40 | while IFS= read -r line; do
-            echo "::error::$line"
-          done
-          if grep -qE "^error" test-output.txt; then
-            exit 1
+          rc=${PIPESTATUS[0]}
+          if [ $rc -ne 0 ]; then
+            bash .github/workflows/annotate_errors.sh test-output.txt
           fi
-          exit 0
+          exit $rc
       - name: build
         shell: bash
         run: |
@@ -64,6 +65,10 @@ jobs:
       - name: test
         uses: nick-fields/retry@v2
         with:
+          # CI-FIX：retry 在 Windows 上默认用 PowerShell 执行 command，不指定 shell
+          # 时下面这段 bash 语法瞬间失败、cargo test 一次都不会跑（2026-12-04 起
+          # Windows job 一直红，输出里没有任何 cargo 行）。
+          shell: bash
           timeout_minutes: 30
           max_attempts: 2
           retry_wait_seconds: 30
@@ -72,10 +77,13 @@ jobs:
             if RUST_BACKTRACE=1 cargo test --locked -- --test-threads=1 2>&1 | tee test-output.txt; then
               exit 0
             else
-              # 失败行以 ::error:: 注解输出（check-run annotations 匿名可读）。
+              # 失败行以 ::error:: 注解输出（check-run annotations 匿名可读）：
+              # 测试失败行列出 FAILED / panicked at；编译 / 链接错误（输出带颜色码）
+              # 由 annotate_errors.sh 去 ANSI 后注解。
               grep -E "FAILED|panicked at" -A2 test-output.txt | head -40 | while IFS= read -r line; do
                 echo "::error::$line"
               done
+              bash .github/workflows/annotate_errors.sh test-output.txt
               exit 1
             fi
       # 失败诊断：把失败摘要作为 check-run annotation 追加（匿名 API 可读）。
