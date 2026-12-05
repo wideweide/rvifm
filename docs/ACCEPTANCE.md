@@ -2021,5 +2021,5 @@
 ## 160. REL-8 — 不再自动发版 + Release 说明为可读摘要（见 SPEC REL-8 节 / PLAN §4）
 
 - [x] R8-1 AGENTS §3 / §6 / §10、PLAN §4、SPEC REL-8 均写明：Agent 不做版本 bump / tag / GitHub Release / crates.io publish，任务列表清空为停止条件（2026-12-05 REL-8-1 自检）
-- [ ] R8-2 `docs/templates/RELEASE-NOTES.md` 存在且含：一句话主题 / 亮点 / 升级须知 / 安装 / 详细变更链接（待验）
-- [ ] R8-3 ci.yml release job：摘要文件存在时作为 Release 正文（`--notes-file`）；缺失或为空时 job 失败、不回退 `--generate-notes`（YAML 解析通过；真实 tag run 为人工验收）（待验）
+- [x] R8-2 `docs/templates/RELEASE-NOTES.md` 存在且含：一句话主题 / 亮点 / 升级须知 / 安装 / 详细变更链接（2026-12-05 REL-8-2 自检）
+- [x] R8-3 ci.yml release job：摘要文件存在时作为 Release 正文（`--notes-file`）；缺失或为空时 job 失败、不回退 `--generate-notes`（YAML 解析通过、守卫逻辑本机空跑验证，2026-12-05 REL-8-2；真实 tag run 为人工验收，发版时补勾）

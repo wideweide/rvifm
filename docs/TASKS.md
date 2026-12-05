@@ -1592,4 +1592,4 @@
 > 来源：用户 2026-12-05 指令。编号冲突检查：`REL-8` 在 docs/ 与 src/ 无历史命中。
 
 - [x] REL-8-1 取消自动发版：AGENTS §3（停止条件 4 + 发布段）/ §6 / §10、PLAN §4 发布规则、SPEC REL-8 节同步；发版只由用户明确指令发起（见 SPEC REL-8 1；2026-12-05 完成）
-- [ ] REL-8-2 Release 说明改为可读摘要：`docs/templates/RELEASE-NOTES.md` 模板 + ci.yml release job 取用 `docs/release-notes/v<版本>.md`、缺失即失败；ACCEPTANCE 同步（见 SPEC REL-8 2）
+- [x] REL-8-2 Release 说明改为可读摘要：`docs/templates/RELEASE-NOTES.md` 模板 + ci.yml release job 取用 `docs/release-notes/v<版本>.md`、缺失即失败；ACCEPTANCE 同步（见 SPEC REL-8 2；2026-12-05 完成：YAML 解析通过、守卫逻辑空跑验证；真实 tag run 待人工验收）

@@ -221,6 +221,17 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      # REL-8：Release 正文必须是仓库内的可读摘要（docs/release-notes/v<版本>.md，
+      # 模板 docs/templates/RELEASE-NOTES.md）。缺摘要直接失败，不回退 GitHub
+      # 自动生成的提交列表；检查放在构建之前，缺文件时不必等编译完。
+      - name: require release summary
+        shell: bash
+        run: |
+          NOTES="docs/release-notes/${GITHUB_REF_NAME}.md"
+          if [[ ! -s "$NOTES" ]]; then
+            echo "::error::缺少 Release 摘要 $NOTES（REL-8：按 docs/templates/RELEASE-NOTES.md 写好并随 tag 提交）"
+            exit 1
+          fi
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
@@ -285,9 +296,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # REL-8：正文取仓库内的 Release 摘要（上一步已确认存在）；`|| true`
+          # 只为容忍三条 matrix 腿并发创建时「已存在」的那两条。
           gh release create "$GITHUB_REF_NAME" \
             --title "rvifm $GITHUB_REF_NAME" \
-            --generate-notes --verify-tag || true
+            --notes-file "docs/release-notes/${GITHUB_REF_NAME}.md" \
+            --verify-tag || true
           # REL-3：此处只上传归档；SHA256SUMS 由独立汇总作业在所有归档
           # 上传后一次性生成（原并行 matrix 每腿各自生成并 --clobber，
           # 最后完成腿覆盖其余——v1.0.0/v1.1.0 的 SHA256SUMS 只含 1 行）。
