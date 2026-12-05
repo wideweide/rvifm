@@ -2025,3 +2025,21 @@
 - [x] R8-1 AGENTS §3 / §6 / §10、PLAN §4、SPEC REL-8 均写明：Agent 不做版本 bump / tag / GitHub Release / crates.io publish，任务列表清空为停止条件（2026-12-05 REL-8-1 自检）
 - [x] R8-2 `docs/templates/RELEASE-NOTES.md` 存在且含：一句话主题 / 亮点 / 升级须知 / 安装 / 详细变更链接（2026-12-05 REL-8-2 自检）
 - [x] R8-3 ci.yml release job：摘要文件存在时作为 Release 正文（`--notes-file`）；缺失或为空时 job 失败、不回退 `--generate-notes`（YAML 解析通过、守卫逻辑本机空跑验证，2026-12-05 REL-8-2；真实 tag run 为人工验收，发版时补勾）
+
+## 161. SCOPE — `:grep` / `:replace` 范围统一（见 SPEC SCOPE 节 / SEARCH-CONTRACT §1.1 / COMMAND-CONTRACT §10.2）
+
+未勾项为「待验」：对应任务完成时勾选并补门禁与 CI 结论。
+
+- [ ] SC-1 普通目录列表有 `t` 标记或 `v` 选区时，`:grep` 只检索选中条目：文件直接检索、目录递归其子目录；未选中的同级条目与子目录不出现在结果里（待验：SCOPE-1）
+- [ ] SC-2 普通目录列表无选中时 `:grep` 仍为焦点栏目录递归，结果与提示文案同改动前（待验：SCOPE-1）
+- [ ] SC-3 `O` / `:find` 结果列表与 frecency 面板内 `:grep`：有选中取选中条目，无选中取列表内全部文件条目；未选中的目录条目不递归（待验：SCOPE-1）
+- [ ] SC-4 `:grep` 结果列表内再执行 `:grep` 是新搜索（回原目录递归），不局限于上一次结果列出的行（待验：SCOPE-1）
+- [ ] SC-5 选区覆盖 `..` 行、选中符号链接时不展开上级目录、不跟随链接；同时选中目录及其下层条目只检索一次（待验：SCOPE-1）
+- [ ] SC-6 显式选中的条目本身不被父目录的忽略规则排除，其内部文件仍受 `.gitignore` 与隐藏文件配置约束（待验：SCOPE-1）
+- [ ] SC-7 单文件 > 16 MiB 不检索并计数，提示里可见跳过数（待验：SCOPE-1）
+- [ ] SC-8 `:grep` 的结果提示带范围说明（选中 N 项 / 列表内 N 个文件）（待验：SCOPE-1）
+- [ ] SC-9 `:replace` 显式选中的目录条目展开为其下文件并进入确认流程；未被选中的目录条目（含 `=` 过滤出的目录）照旧跳过并计数（待验：SCOPE-2）
+- [ ] SC-10 `:replace` 的选区覆盖 `..` 行时不展开上级目录，上级文件保持原样（待验：SCOPE-2）
+- [ ] SC-11 tutor 新增「标记后 `:grep` 只检索选中项」条目；README / GUIDE 的向导条目数与覆盖率与 `doc_metrics.py` 实测一致（待验：SCOPE-3）
+- [ ] SC-12 main 最近一次 run：test×3 + fuzz + supply-chain + harness consistency 全绿（待验：批次收尾）
+- [ ] SC-13 真实终端复验：标记子目录后 `:grep` / `:replace` 的范围与状态栏范围说明的显示效果（人工验收 deferred——无交互终端，可随时补做）

@@ -1594,3 +1594,11 @@
 
 - [x] REL-8-1 取消自动发版：AGENTS §3（停止条件 4 + 发布段）/ §6 / §10、PLAN §4 发布规则、SPEC REL-8 节同步；发版只由用户明确指令发起（见 SPEC REL-8 1；2026-12-05 完成）
 - [x] REL-8-2 Release 说明改为可读摘要：`docs/templates/RELEASE-NOTES.md` 模板 + ci.yml release job 取用 `docs/release-notes/v<版本>.md`、缺失即失败；ACCEPTANCE 同步（见 SPEC REL-8 2；2026-12-05 完成：YAML 解析通过、守卫逻辑空跑验证；真实 tag run 待人工验收）
+
+## SCOPE — `:grep` / `:replace` 范围统一（2026-12-05 用户「接受建议，登记执行」，见 SPEC SCOPE 节）
+
+> 来源：用户提出统一 `:grep` 与 `:replace` 的作用范围，评估后接受三项裁决——显式选中的目录递归、普通目录列表无选中时 `:replace` 维持拒绝、远端本批不做。编号冲突检查：`SCOPE-<n>` 在 docs/ 与 src/ 无历史命中。契约随登记先行更新（SEARCH-CONTRACT §1.1、COMMAND-CONTRACT §10.2 / §10.3），落地状态见各节注记。
+
+- [ ] SCOPE-1 `:grep` 按选中 / 当前列表检索：普通目录列表有选中时只检索选中条目（文件直接检索、目录递归）；`O`·`:find` 结果与 frecency 面板有选中取选中、无选中取列表内文件；grep 结果列表内为新搜索；单文件 16 MiB 上限；状态栏范围说明（见 SPEC SCOPE 1）
+- [ ] SCOPE-2 `:replace` 显式选中的目录递归展开：四个收集入口中被选中的目录条目展开为其下文件，未选中的目录照旧跳过；`..` 行永不展开；既有护栏不变（见 SPEC SCOPE 2）
+- [ ] SCOPE-3 向导与数字口径：tutor 补「标记后 `:grep` 只检索选中项」，README / GUIDE 向导条目数随 `doc_metrics.py` 同步（见 SPEC SCOPE 3）

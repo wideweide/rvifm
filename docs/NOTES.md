@@ -2578,3 +2578,14 @@ rvifm record  → 静默记录访问
 - **Windows 的两个问题**：① lib test 在 Windows 上编译不过——`fca5a27`（FIX-18-review）新增的两个降级测试直接用 `std::os::unix::fs::PermissionsExt` 和 `set_mode(0o444)`，没有平台门控。修法：抽出 `set_writable`（Unix 改 mode 位，其它平台改只读属性），两个测试在 Windows 上也能跑，仍然验证「写失败降级到 pending」。顺带清掉 `replace4_preserves_crlf_and_permissions` 里只为非 Unix 平台准备的 `set_readonly(false)` 空操作（clippy `permissions_set_readonly_false` 在 Windows 上会拦）和 `replace2_skips_dirs_binary_symlink` 的 `unused_mut`。② 更早、也是 Windows job 一直红的真正原因：`10a1ea1`（CI-FLAKY）给 test 步骤套了 `nick-fields/retry`，命令是多行 bash 却没指定 `shell`——这个 action 在 Windows 上默认用 PowerShell 执行，命令瞬间失败，`cargo test` 从 2026-12-04 起在 Windows 上一句都没跑过。特征：test 步骤约 64 秒 = 立刻失败 + 30 秒重试等待 + 再立刻失败，输出里没有任何 cargo 行。修法：`shell: bash`。
 - **clippy 步骤此前是摆设**：工作流顶层设了 `CARGO_TERM_COLOR: always`，cargo 的 error 行带颜色转义码、不以 `error` 开头，步骤里的 `grep -q "^error"` 永远匹配不上——clippy 真失败时步骤照样成功，也不产生注解。用 CI 同版工具链（rustup `1.100.1`，独立 target 目录）在本机 Windows 复跑才暴露：`src/ime.rs` 的 `ime_force_allowed` 只在 Linux 分支被调用，非 Linux 平台是 dead_code（`-D warnings` 下是错误），macOS 同样中招。修法：clippy 步骤按 cargo 退出码（`PIPESTATUS[0]`）判定，失败时经 `annotate_errors.sh` 去 ANSI 后注解；test 步骤失败分支补上同款注解（编译 / 链接错误此前同样不可见）；函数改为 `#[cfg(target_os = "linux")]`。
 - **教训**：① 用 grep 判定退出码前先确认输入长什么样——彩色输出会让行首锚定失效；② 第三方 action 换平台要核对默认 shell；③ 「本机全绿 + CI 步骤显示成功」不等于 CI 真的在检查，第一次红灯就要去看日志，而不是接着写「全绿」。
+
+### 2026-12-05 — SCOPE：`:grep` / `:replace` 范围统一
+
+- **为什么要统一**：「选中收窄操作范围」是既有心智模型——`dd` / `yy` / `:replace` 都作用于 `t` / `v` 选中的条目，`:grep` 是唯一不看选中的操作：目录下有多个子项目时只能先 `cd` 进子目录再搜，也没法一次只搜其中两三个。统一后两个命令共用一条判定：有选中取选中；否则普通目录列表整目录（`:replace` 拒绝），其它列表取列表内的文件。
+- **只对显式选中的目录递归**（用户裁决 ①）：递归是有代价的动作——本地 `:grep` 是同步扫描，frecency 列表里目录条目往往不少（根目录、家目录这类），不选中就全部递归会卡住界面，也不是用户的意图。显式选中等于意图明确，这时目录展开为其下的文件；列表里没被选中的目录条目照旧跳过。
+- **普通目录列表无选中时 `:replace` 继续拒绝**（用户裁决 ②）：没有选中就没有表达「我要改这些文件」，误敲一次 `:replace /e//` 可能改写整棵树，而撤销数据只存在内存里。需要整目录替换时先 `O` 或 `:grep` 出一个列表，这条路径已有。`:grep` 在同一场景保持整目录递归——只读操作不需要这层保护。
+- **远端本批不做**（用户裁决 ③）：远端 `:grep` 逐文件走网络（单文件 1 MiB 上限），多根需要另写去重与上限口径，收益低；远端保持「当前远端目录递归」。
+- **`ignore` 库的根语义（实测 0.4.34）**：`WalkBuilder` 不对根条目做跳过判断（`skip_entry` 遇 `depth() == 0` 直接放行），根内部的文件仍受父级与嵌套忽略规则约束。所以显式选中的目录 / 文件直接作为根交给同一个遍历器即可，不需要为「被父目录 `.gitignore` 排除的选中项」写特殊分支。注意该库默认只在 git 仓库内应用 `.gitignore`（`require_git`），验证忽略行为的夹具必须带 `.git`，否则结论无效。
+- **放弃的做法**：① 在 `:grep` 结果列表内按「列表内容」继续检索——两个模式在同一行上求交几乎没有用处，也和「重新搜索」的直觉冲突，记为新搜索（回原目录递归）；② 给显式根关掉父级忽略规则（`parents(false)`）——会让写在仓库根的 `node_modules/` 这类规则对子目录失效，噪音和耗时都变大。
+- **`:grep` 加单文件上限**：此前读文件没有上限，同步扫描下一个大日志就能把界面卡死。取 16 MiB，与 `:replace` 的单文件上限同值（同是「可检索文本」的边界），跳过数进结果提示。
+- **`..` 行永不展开**：选区的锚点不能落在 `..` 行，但选区向上延伸时可能把它包含进来。它是「上级目录」的替身，按目录展开等于递归整棵上级树，对 `:replace` 还是写操作，所以两个命令都在范围判定里显式排除。
