@@ -2056,8 +2056,8 @@
 - [x] SU-6 预览区标题为单行 `路径 · 预览`，不再出现外层 `查看:` 行（2026-12-06 完成：`search_ux4_preview_title_is_single_line_path_and_preview` 断言单行标题且全帧无「查看:」；FIX-19 渲染测试同步更新）
 - [x] SU-7 鼠标点击列表行移动光标、预览跟随；点击对侧栏与预览区无操作；面板内不触发拖选与右键菜单（2026-12-06 完成：`search_ux5_mouse_click_moves_cursor_and_preview_only` 覆盖行点击、预览区无操作、拖选/右键不生效）
 - [x] SU-8 S2 / S3 按 `:` 不进入命令模式；默认键 `R` 在搜索视图与 frecency 面板都进入交互式 `:replace`，grep 结果内复用 grep 模式（2026-12-06 完成：`search_ux6_colon_ignored_in_search_view_list`、`search_ux6_r_starts_replace_and_keymap_rebindable`、`search_ux6_frecency_normal_r_enters_replace`；键位取用户裁决 `R`）
-- [ ] SU-9 SEARCH-CONTRACT §9、COMMAND-CONTRACT §10、GUIDE、help.txt、tutor、CHANGELOG 与实现一致（待确认：SEARCH-UX-2 / SEARCH-UX-7）
-- [ ] SU-10 真实终端复验（Linux + byobu）：Esc 退出、Markdown 预览加载、标题行、半屏布局、鼠标点击（人工验收 deferred）
+- [x] SU-9 SEARCH-CONTRACT §9、COMMAND-CONTRACT §10、GUIDE、help.txt、tutor、CHANGELOG 与实现一致（2026-12-06 完成：契约 §3.1/§3.3/§3.4/§4.2 已按落地改写；GUIDE 状态表/键位/替换快捷键、help.txt M55 块、tutor search_filter 两项、CHANGELOG SEARCH-UX 段同步）
+- [ ] SU-10 真实终端复验（Linux + byobu）：Esc 退出、Markdown 预览加载、标题行、半屏布局、鼠标点击（deferred：需人工真实终端；自动可验收部分已由 SU-1…SU-9 覆盖，2026-12-06）
 
 ## 163. IME-FOCUS — 输入法强制的焦点感知（见 SPEC IME-FOCUS 节）
 

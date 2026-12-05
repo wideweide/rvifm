@@ -123,15 +123,16 @@ SEARCH 态标题改用焦点边框色 + 加粗，底部为**带边框输入框 +
 frecency 面板内 `Tab` **固定进/出预览**（与 `[preview] fixed_side` 无关，M59-8）；
 `Shift+Tab` 才切换左右栏。frecency SEARCH 态 `j/k` 仍是输入字符，进入预览后 `j/k` 滚动。
 
-`O` 实时递归查找（M55 + SEARCH-1..5）：Normal 模式在本地目录按 `O` 进入全屏查找界面。
+`O` 实时递归查找（M55 + SEARCH-1..5 + SEARCH-UX）：Normal 模式在本地目录按 `O` 进入查找面板。
 后台线程复用 `:find` 的 ignore 遍历（gitignore/.ignore、隐藏文件按 `show_hidden`），深度 20 / 条目 5 万护栏。
+面板占焦点栏（半屏），标签栏、状态栏与对侧目录保持可见；标题行与 frecency 搜索区同款。
 
 SEARCH 状态机（`docs/SEARCH-CONTRACT.md`）：
 
 | 状态 | 进入方式 | 退出方式 | 特征 |
 |---|---|---|---|
-| **S1 输入态** | `O` 键 | Enter 提交 / Esc 直接回 S0 | 顶部输入框 + 光标；`↑↓`/`Ctrl+J/K` 导航 |
-| **S2 Normal** | S1 Enter 提交 / `:grep pattern` / `:find pattern` | Esc/Ctrl-C 回 S0 | 输入框隐藏；`:grep` 双 pane（左列表 + 右预览），`:find` 单栏列表（`w` 开启预览后分屏） |
+| **S1 输入态** | `O` 键 | Enter 提交 / Esc 直接回 S0 | 顶部输入行 `/`+query+光标；`↑↓`/`Ctrl+J/K` 导航 |
+| **S2 Normal** | S1 Enter 提交 / `:grep pattern` / `:find pattern` | Esc/Ctrl-C 回 S0 | 单行标题 `Grep/Find - NORMAL - [...]`；`:grep` 默认开对侧预览，`:find` 默认不开（`w` 开启后分屏） |
 | **S2' 查看区焦点** | S2 `w` 开启预览后按 `Tab`（`:grep` 预览默认已开，直接 `Tab`） | Tab 回 S2 | 查看区可滚动/搜索 |
 | **S3 Visual** | S2 按 `v` | v/Esc 回 S2 | j/k 隐式扩展/收缩选区 |
 | **S3' 查看区焦点** | S3 Tab | Tab 回 S3 | 查看区可滚动/搜索 |
@@ -139,7 +140,9 @@ SEARCH 状态机（`docs/SEARCH-CONTRACT.md`）：
 S2/S3 键位（SEARCH-3/4）：`j/k/gg/G` 导航、`v` 进 Visual、`t` 标记/取消标记条目、
 `J/K` 连续选中、`yy` 复制（Visual 范围 → t 标记集 → 当前条目；OSC52 优先）、
 `/` 回 S1 保留 query、`w` 开启/关闭对侧预览（`:find` 默认未开启）、`Tab` 切查看区（**预览须已开启**；查看区复用预览键位：`j/k/gg/G`、`/` 搜索、`n/N`、`yy`、`z M`、`zz`）、`l/Enter` 定位（文件→父目录、目录→cd）、
-`:` 进入命令模式（如 `:replace`）、`u` 撤销，`Esc`/`Ctrl-C` 退出回 S0。结果列表只读（无 dd/d 删除）。
+`R` 进入交互式 `:replace`（默认键，keymap 可改绑；`:grep` 结果内复用 grep pattern）、`u` 撤销，`Esc`/`Ctrl-C` 退出回 S0。结果列表只读（无 dd/d 删除）。
+左键点击结果行移动光标并让预览跟随；点击对侧栏/预览区无操作，面板内不触发拖选与右键菜单。
+`:` 在 S2/S3 不进入命令模式（状态栏提示已忽略，需要时先 `Esc` 退出再敲）。
 
 `:grep pattern` 直接进 S2（跳过 S1 输入态），条目格式 `path:line: content`；
 后台同步扫描（非流式），条目上限 1 万。查看区自动定位到命中行并以 pattern 高亮。
@@ -291,6 +294,7 @@ f / F {字符}  首字符快速定位
 | `:replace /模式/替换/` | 直接进入逐一确认 |
 | `:replace` | 状态栏依次提示「查找: 」「替换为: 」（非法正则时输入行变红，`Enter` 不生效） |
 | `:replace`（在 `:grep` 结果列表内） | 复用该次 grep 的模式，只提示「替换为: 」，且只替换结果里列出的那些行 |
+| `R`（搜索结果面板 / frecency 面板 Normal 态） | 与 `:replace` 等效：默认键，keymap 可改绑；grep 结果复用其 pattern |
 
 - 作用对象 = **当前列表中的文件条目**：`=` 过滤结果、`v` 选区、`t` 标记（优先级 `t` → `v` → 整个列表）、`:grep` / `:find` / `O` 结果、frecency 面板。普通目录列表上会提示「请先用 = 过滤或 v/t 选择文件」——不做整目录递归替换。
 - **选中的目录会递归**：`t` 标记或 `v` 选区里的目录条目展开为其下的文件，口径与 `:find` / `:grep` 相同（尊重 `.gitignore` 与隐藏文件配置，不跟随符号链接）。想替换整个目录，用 `t` 选中它即可。没有被选中的目录条目（比如 `=` 过滤出来的）照旧跳过。

@@ -225,7 +225,7 @@
 
 ## 9. 目标态：与 frecency 面板对齐（SEARCH-UX，2026-12-06 定稿）
 
-> **落地状态（2026-12-06）**：契约定稿（SEARCH-UX-2）。用户确认三项：`:replace` 默认键 `R`（搜索视图与 frecency 面板统一）、S2 / S3 屏蔽 `:` 且不留 `:help` / `:q` 白名单、`O` 输入态 Esc 沿用直接退出。下表「目标态」列是落地依据；实现按 SEARCH-UX-3…7 逐项落地。**已落地：SEARCH-UX-3 / 4 / 5 / 6**（栏内面板、对侧可见、标题行与 frecency 同款；行按 `clip_name` 缩减、grep 先行号后路径；预览单行 `路径 · 预览`；面板内左键点击行移动光标并预览跟随，对侧/预览区与拖选、右键无操作；S2 / S3 屏蔽 `:`、默认 `R` 进入 `:replace` 且 keymap 可改绑。列表/预览沿用 frecency 几何、忽略 `[ui] layout`，见 NOTES 2026-12-06）。
+> **落地状态（2026-12-06）**：契约定稿（SEARCH-UX-2）。用户确认三项：`:replace` 默认键 `R`（搜索视图与 frecency 面板统一）、S2 / S3 屏蔽 `:` 且不留 `:help` / `:q` 白名单、`O` 输入态 Esc 沿用直接退出。下表「目标态」列是落地依据；实现按 SEARCH-UX-3…7 逐项落地。**已全部落地（SEARCH-UX-3…7）**：栏内面板、对侧可见、标题行与 frecency 同款；行按 `clip_name` 缩减、grep 先行号后路径；预览单行 `路径 · 预览`；面板内左键点击行移动光标并预览跟随，对侧/预览区与拖选、右键无操作；S2 / S3 屏蔽 `:`、默认 `R` 进入 `:replace` 且 keymap 可改绑；GUIDE / help.txt / tutor / CHANGELOG 已同步。列表/预览沿用 frecency 几何、忽略 `[ui] layout`，见 NOTES 2026-12-06。真实终端复验（Linux + byobu）为人工项 deferred。
 
 搜索结果视图（`O` / `:find` / `:grep`）改为与 frecency 面板（`o`）同一模型的「栏内结果面板」。下表每项都写明与 frecency 面板是否一致。
 
