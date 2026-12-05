@@ -1095,6 +1095,34 @@ pub(crate) fn status_body(state: &AppState) -> Option<Vec<Span<'static>>> {
     }])
 }
 
+/// 确认流程查看区的标题：`路径 · 替换确认`。栏宽放不下时从左侧省略路径，
+/// 文件名与「· 替换确认」始终可见——macOS、Windows 的临时目录很长，窄栏下
+/// 整段被栏宽裁掉后看不到正在确认哪个文件。
+pub(crate) fn viewer_title_label(path: &std::path::Path, width: u16) -> String {
+    const SUFFIX: &str = " · 替换确认";
+    let path_text = path.display().to_string().replace('\\', "/");
+    let full = format!("{path_text}{SUFFIX}");
+    let width = usize::from(width);
+    if unicode_width::UnicodeWidthStr::width(full.as_str()) <= width {
+        return full;
+    }
+    // 1 列留给省略号，其余宽度给路径尾部。
+    let budget = width
+        .saturating_sub(unicode_width::UnicodeWidthStr::width(SUFFIX))
+        .saturating_sub(1);
+    let mut tail = String::new();
+    let mut used = 0usize;
+    for ch in path_text.chars().rev() {
+        let w = unicode_width::UnicodeWidthChar::width(ch).unwrap_or(0);
+        if used + w > budget {
+            break;
+        }
+        used += w;
+        tail.insert(0, ch);
+    }
+    format!("…{tail}{SUFFIX}")
+}
+
 /// 确认流程的对侧查看区：显示会话内存中的当前文件（已替换处即时可见），
 /// 定位到匹配行并高亮当前匹配处。样式与查看区同源（标题 / 行号 gutter /
 /// 语法高亮 / 黄底黑字命中叠加）；不接收查看区按键。
@@ -1119,10 +1147,7 @@ pub(crate) fn render_viewer(frame: &mut Frame, state: &AppState, area: ratatui::
     if area.width < 8 || area.height < 4 {
         return;
     }
-    let title_label = format!(
-        "{} · 替换确认",
-        path.display().to_string().replace('\\', "/")
-    );
+    let title_label = viewer_title_label(path, area.width);
     let [title_area, box_area] =
         Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     frame.render_widget(ratatui::widgets::Clear, title_area);

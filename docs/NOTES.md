@@ -2568,3 +2568,10 @@ rvifm record  → 静默记录访问
 - **Release 说明改为摘要**：release job 原先用 `gh release create --generate-notes`，正文是 GitHub 自动生成的提交标题列表，使用者读不出这一版有什么变化。改为发版时提交 `docs/release-notes/v<x.y.z>.md`（模板 `docs/templates/RELEASE-NOTES.md`：一句话主题 / 亮点 / 升级须知 / 安装 / 详细变更链接），release job 用 `--notes-file` 取用。
 - **缺摘要即失败，不回退**：回退到自动生成的提交列表等于允许「没有摘要的发版」存在，规则形同虚设；检查放在 release 每条构建腿的最前面，缺文件时不必等编译完才失败。
 - **摘要由 Agent 起草、用户可改**：不写自动生成工具——摘要的价值在「按对使用者的影响重新组织」，从 CHANGELOG 机械生成得不到这一点。历史 Release 不补写。
+
+### 2026-12-05 — CI-FIX：main CI 连续红灯的根因
+
+- **先说教训**：main 自 `64fa1d7`（2026-12-04）起连续红灯，最后一次全绿是 `335bb54`；其间每个批次都写了「全绿」，但那只是本机门禁结论，没有人回头看 CI。`harness consistency` 的 R12-CI 其实一直在报，只是没人读。AGENTS §6 自此要求推送后核对 CI。
+- **REPLACE 测试（macOS / ubuntu 红）**：① `replace_conf_touched_follows_states` 与 `replace_conf_u_key_and_note` 的第二个场景没有恢复夹具——新会话从磁盘读文件，而上一段已把 a.txt 改掉；表现分别是「只规划到 1 个文件」和「唯一一处替换完流程就结束」。② `replace3_viewer_positions_at_match` / `replace3_frecency_viewer_and_badge` 断言标题含 `a.txt · 替换确认`，而确认流程查看区的标题渲染完整路径，查看区只占对侧半栏（120 列下约 60 列）：Linux 的 `/tmp/.tmpXXXXXX/a.txt` 放得下，macOS / Windows 的长临时目录放不下，后缀被栏宽裁掉。
+- **标题按栏宽从左省略（产品修复，不只是改测试）**：`viewer_title_label` 放不下时保留路径尾部 + 后缀。WHY：确认替换时最需要看到的是「哪个文件」，长路径窄栏下看不到是真实缺陷；普通查看器标题仍是整段路径 +「· 预览」，本次不顺带改（VIEW-CONTRACT 域），需要时单独立项。
+- **测试依赖临时目录长度是宿主依赖**：此前只靠「runner 的 `/tmp` 很短」侥幸通过。按 AGENTS §7 这类断言要么与路径长度无关，要么显式给出短合成路径。

@@ -3,7 +3,7 @@ use crate::app::keys::LiveFindOutcome;
 use crate::app::replace::{
     ConfirmOutcome, InputOutcome, confirm_key, finish, hint, input_key, mode_for, plan_replace,
     rest_mode, settle_after_command, status_body, viewer_in_frecency, viewer_in_live_find,
-    viewer_in_pane,
+    viewer_in_pane, viewer_title_label,
 };
 use crate::replace::ReplaceContext;
 
@@ -1501,8 +1501,11 @@ fn replace_conf_u_key_and_note() {
     assert_eq!(files.0.len(), 1);
     assert!(files.0[0].0.ends_with("b.txt"));
 
-    // 撤回写盘失败：该处保持已替换并提示。
-    enter(&mut state, "replace /bar/X/");
+    // 撤回写盘失败：该处保持已替换、光标不动并提示。新会话从磁盘读文件，
+    // 先把夹具恢复原样（上一段结束时 b.txt 已是 bar two）。
+    fs::write(tmp.path().join("a.txt"), "foo one\n").unwrap();
+    fs::write(tmp.path().join("b.txt"), "foo two\n").unwrap();
+    enter(&mut state, "replace /foo/X/");
     assert_eq!(confirm_key(&mut state, char_key('y')), ConfirmOutcome::Stay);
     state
         .replace
@@ -1520,6 +1523,26 @@ fn replace_conf_u_key_and_note() {
     );
     assert_eq!(
         hint_text(&state).0,
-        "替换 1/1 · a.txt:1 · y/n/l/a/q/u · 撤回失败：该处保持已替换"
+        "替换 2/2 · b.txt:1 · y/n/l/a/q/u · 撤回失败：该处保持已替换",
+        "撤回失败时光标不动"
     );
+}
+
+#[test]
+fn replace_viewer_title_keeps_file_name_on_narrow_pane() {
+    // 标题「路径 · 替换确认」：栏宽放不下时从左侧省略路径，文件名与后缀保留，
+    // 总宽不超过栏宽（CI 的 macOS / Windows 临时目录很长）。
+    let long =
+        std::path::PathBuf::from("/var/folders/2w/q1r2s3t4x5y6z7a8b9c0d1e2f3g/T/.tmpAbCdEf/a.txt");
+    assert_eq!(
+        viewer_title_label(&long, 120),
+        "/var/folders/2w/q1r2s3t4x5y6z7a8b9c0d1e2f3g/T/.tmpAbCdEf/a.txt · 替换确认"
+    );
+    let label = viewer_title_label(&long, 40);
+    assert!(label.starts_with('…'), "{label}");
+    assert!(label.ends_with("a.txt · 替换确认"), "{label}");
+    assert_eq!(unicode_width::UnicodeWidthStr::width(label.as_str()), 40);
+    // Windows 路径分隔符统一为 /。
+    let win = std::path::PathBuf::from(r"C:\Users\runneradmin\AppData\Local\Temp\a.txt");
+    assert!(viewer_title_label(&win, 120).starts_with("C:/Users/runneradmin/"));
 }

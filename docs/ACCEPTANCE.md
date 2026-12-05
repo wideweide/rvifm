@@ -2013,8 +2013,8 @@
 
 未勾项为「待验」：对应任务完成时勾选并补门禁与 CI 结论。
 
-- [ ] CF-1 `replace_conf_touched_follows_states` / `replace_conf_u_key_and_note` 的第二个场景先恢复夹具，在 Windows / ubuntu / macOS 均通过（待验）
-- [ ] CF-2 确认流程查看区标题：栏宽放不下时从左省略路径，文件名与「· 替换确认」保留，总宽不超过栏宽（`replace_viewer_title_keeps_file_name_on_narrow_pane`）；`replace3_viewer_positions_at_match` / `replace3_frecency_viewer_and_badge` 在长临时目录平台通过（待验）
+- [x] CF-1 `replace_conf_touched_follows_states` / `replace_conf_u_key_and_note` 的第二个场景先恢复夹具，在 Windows / ubuntu / macOS 均通过（2026-12-05 CI-FIX-1：本机 Windows 全量 `cargo test --locked -- --test-threads=1` 868 单测通过；ubuntu / macOS 以 CI 为准，见 CF-4）
+- [x] CF-2 确认流程查看区标题：栏宽放不下时从左省略路径，文件名与「· 替换确认」保留，总宽不超过栏宽（`replace_viewer_title_keeps_file_name_on_narrow_pane`）；`replace3_viewer_positions_at_match` / `replace3_frecency_viewer_and_badge` 在长临时目录平台通过（2026-12-05 CI-FIX-1：本机 Windows 长临时路径下三项通过）
 - [ ] CF-3 Windows test job：`cargo test --locked -- --test-threads=1` 在 windows-latest 通过，失败用例与根因记入 NOTES（待验）
 - [ ] CF-4 main 最近一次 run：test×3 + fuzz + supply-chain + harness consistency 全绿（run id 记入 STATE）（待验）
 

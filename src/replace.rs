@@ -1097,7 +1097,10 @@ mod tests {
         assert_eq!(session.replaced_file_count(), 1);
 
         // 撤回同理：先两处都替换，u 撤回 b.txt 那处后只剩 a.txt 算被改；再撤回
-        // a.txt 那处则没有任何被改文件。
+        // a.txt 那处则没有任何被改文件。新会话从磁盘重新读文件——上一段把
+        // a.txt 留成了 yy，先把夹具恢复原样。
+        std::fs::write(&a, "x\n").unwrap();
+        std::fs::write(&b, "x\n").unwrap();
         let mut session = ReplaceSession::new("x", "yy", &targets, SkipCounts::default()).unwrap();
         session.apply_rest();
         assert_eq!(session.replaced_file_count(), 2);
