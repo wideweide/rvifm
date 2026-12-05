@@ -1586,7 +1586,7 @@
 - [x] CI-FIX-1 REPLACE 测试跨平台修复：两个测试的第二个场景先恢复夹具；确认流程查看区标题按栏宽从左省略路径（文件名与「· 替换确认」始终可见）+ 单测（见 SPEC CI-FIX 1；2026-12-05 完成：本机 Windows 全量 868 单测 + 10 集成通过）
 - [x] CI-FIX-2 Windows test job 失败用例定位与修复：lib test 在 Windows 编译不过（`fca5a27` 的两个降级测试用了 `std::os::unix` / `set_mode`），抽出跨平台 `set_writable`；清掉 Windows 专属 clippy 噪音（见 SPEC CI-FIX 2；2026-12-05 完成：本机 Windows 全量 868 单测 + 10 集成通过；windows-latest 结论随 CI-FIX-3 回填）
 - [x] CI-FIX-3 CI 脚本缺陷修复：test 步骤的 retry 指定 `shell: bash`（Windows 此前从未执行 `cargo test`）；clippy 步骤改按 cargo 退出码判定并经 `annotate_errors.sh` 注解（此前 `^error` 匹配不上彩色输出，真失败也显示成功）；`ime_force_allowed` 仅 Linux 编译（非 Linux dead_code）（见 SPEC CI-FIX 3；2026-12-05 完成：本机 rustc 1.100.1 全门禁通过）
-- [ ] CI-FIX-4 CI 转绿核对：push 后最近一次 main run 的 test×3 / fuzz / supply-chain / harness consistency 结论回填 STATE（见 SPEC CI-FIX 4）
+- [x] CI-FIX-4 CI 转绿核对：push 后最近一次 main run 的 test×3 / fuzz / supply-chain / harness consistency 结论回填 STATE（见 SPEC CI-FIX 4；2026-12-05 完成：run `47474173453`（push `a482362`）六个 job 全绿，12-03 之后首次）
 
 ## REL-8 — 不再自动发版 + Release 说明为可读摘要（2026-12-05 用户裁决，见 SPEC REL-8 节）
 

@@ -2016,9 +2016,9 @@
 - [x] CF-1 `replace_conf_touched_follows_states` / `replace_conf_u_key_and_note` 的第二个场景先恢复夹具，在 Windows / ubuntu / macOS 均通过（2026-12-05 CI-FIX-1：本机 Windows 全量 `cargo test --locked -- --test-threads=1` 868 单测通过；ubuntu / macOS 以 CI 为准，见 CF-4）
 - [x] CF-2 确认流程查看区标题：栏宽放不下时从左省略路径，文件名与「· 替换确认」保留，总宽不超过栏宽（`replace_viewer_title_keeps_file_name_on_narrow_pane`）；`replace3_viewer_positions_at_match` / `replace3_frecency_viewer_and_badge` 在长临时目录平台通过（2026-12-05 CI-FIX-1：本机 Windows 长临时路径下三项通过）
 - [x] CF-3 Windows test job：`cargo test --locked -- --test-threads=1` 通过，失败用例与根因记入 NOTES（2026-12-05 CI-FIX-2：根因 = lib test 在 Windows 编译不过；本机 Windows Server 2016 全量 868 单测 + 10 集成通过；windows-latest 上的结论见 CF-4）
-- [ ] CF-4 main 最近一次 run：test×3 + fuzz + supply-chain + harness consistency 全绿（run id 记入 STATE）（待验）
+- [x] CF-4 main 最近一次 run：test×3 + fuzz + supply-chain + harness consistency 全绿（2026-12-05 CI-FIX-4：run `47474173453`，push `a482362`）
 - [x] CF-5 CI 脚本：test 步骤的 retry 显式 `shell: bash`；clippy 步骤按 cargo 退出码（`PIPESTATUS[0]`）判定，失败时经 `annotate_errors.sh` 去 ANSI 注解；YAML 解析通过（2026-12-05 CI-FIX-3）
-- [ ] CF-6 clippy 在 Windows / macOS 上真实通过（`ime_force_allowed` 改为仅 Linux 编译；本机 rustc 1.100.1 的 Windows clippy 通过，macOS 以 CI 为准）（待验）
+- [x] CF-6 clippy 在 Windows / macOS 上真实通过（`ime_force_allowed` 改为仅 Linux 编译；本机 rustc 1.100.1 的 Windows clippy 通过；CI run `47474173453` 的三平台 clippy 步骤在按退出码判定之后通过，2026-12-05 CI-FIX-4）
 
 ## 160. REL-8 — 不再自动发版 + Release 说明为可读摘要（见 SPEC REL-8 节 / PLAN §4）
 

@@ -1345,6 +1345,8 @@ append_rules = [
 
 > 背景：GitHub Release（二进制归档）可逆可覆盖；crates.io 版本号发布后不可
 > 回收。据此两通道解耦——自动化止步于 GitHub，crates.io 仅由人工发起。
+>
+> **2026-12-05 修订（REL-8）**：tag 只由用户指令发起——Agent 不再因任务清空自动 bump / 推 tag。下文 REL-1 的「自动发布」仅指 tag 推送之后的流水线行为；Release 正文必须是摘要（见 REL-8 节）。
 
 **MUST**
 - **REL-1 发布两通道解耦**：tag `v*` 推送 → CI（test×3 + fuzz + supply-chain）
