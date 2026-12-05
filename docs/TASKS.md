@@ -1575,6 +1575,6 @@
 > 来源：REPLACE 批次关闭后的追问——用户确认登记 `u`（撤回上一处已替换）/ `l`（替换并退出）；实测 `a` 逐处整文件重写导致秒级界面冻结，用户裁定「其它按建议」即修 `a`。编号冲突检查：`REPLACE-CONF-<n>` 无历史命中。
 
 - [x] REPLACE-CONF-1 契约与文档先行：COMMAND-CONTRACT §10.5 按键表（l / u / a 批量写盘 / 提示行）、STATUSLINE-CONTRACT 注记、GUIDE §6、help.txt、tutor 文案（见 SPEC REPLACE-CONF 1）
-- [ ] REPLACE-CONF-2 写盘路径重构：按行片替换、`a` 每文件一次写盘与失败隔离、被改文件按状态推导（见 SPEC REPLACE-CONF 2）
+- [x] REPLACE-CONF-2 写盘路径重构：按行片替换、`a` 每文件一次写盘与失败隔离、被改文件按状态推导（见 SPEC REPLACE-CONF 2）
 - [ ] REPLACE-CONF-3 `l` 替换并退出 + 提示行更新为 `y/n/l/a/q/u`（见 SPEC REPLACE-CONF 3）
 - [ ] REPLACE-CONF-4 `u` 撤回上一处已替换：会话引擎反向拼接、光标回到该处、前进越过已处理项、无可撤回 / 写失败提示（见 SPEC REPLACE-CONF 4）

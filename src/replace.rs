@@ -6,7 +6,7 @@
 //! 匹配语义与 `:grep` 同口径（`crate::search::grep_files`）：大小写敏感正则、
 //! 逐行匹配、含 NUL / 非 UTF-8 文件跳过。
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -221,8 +221,6 @@ pub struct ReplaceFile {
     /// 进入会话时的原始字节（撤销还原用）。
     pub original: Vec<u8>,
     pieces: Vec<String>,
-    /// 本会话内是否已成功写盘。
-    pub written: bool,
 }
 
 impl ReplaceFile {
@@ -232,7 +230,6 @@ impl ReplaceFile {
             path: path.to_path_buf(),
             original,
             pieces: split_lines(&text),
-            written: false,
         }
     }
 
@@ -252,34 +249,50 @@ impl ReplaceFile {
         self.pieces.concat()
     }
 
-    /// 把第 n 行内容的 [start, end) 换成 new_text 后的完整内容（不改自身）。
-    fn with_line_spliced(
+    /// 把第 n 行内容的 [start, end) 换成 new_text 后的**行片**（含原行尾符；不改自身）。
+    fn piece_with_spliced(
         &self,
         line: usize,
         start: usize,
         end: usize,
         new_text: &str,
     ) -> Option<String> {
-        let idx = line.checked_sub(1)?;
-        let piece = self.pieces.get(idx)?;
-        let (content, content_len) = split_piece(piece);
-        if start > end || !content.is_char_boundary(start) || !content.is_char_boundary(end) {
-            return None;
-        }
-        let mut out = String::with_capacity(self.content().len() + new_text.len());
-        for (i, p) in self.pieces.iter().enumerate() {
-            if i == idx {
-                out.push_str(&content[..start]);
-                out.push_str(new_text);
-                out.push_str(&content[end..]);
-                // 行尾符原样保留。
-                out.push_str(&piece[content_len..]);
-            } else {
-                out.push_str(p);
+        splice_piece(self.pieces.get(line.checked_sub(1)?)?, start, end, new_text)
+    }
+
+    /// 把若干行（0-based 行片下标）换成给定行片后的完整内容（不改自身）。
+    fn content_with(&self, changed: &HashMap<usize, String>) -> String {
+        let len = self.pieces.iter().map(String::len).sum::<usize>();
+        let mut out = String::with_capacity(len + 64);
+        for (idx, piece) in self.pieces.iter().enumerate() {
+            match changed.get(&idx) {
+                Some(new_piece) => out.push_str(new_piece),
+                None => out.push_str(piece),
             }
         }
-        Some(out)
+        out
     }
+}
+
+/// 行片 = 行内容 + 行尾符。把行内容的 [start, end) 换成 new_text，行尾符原样保留。
+fn splice_piece(piece: &str, start: usize, end: usize, new_text: &str) -> Option<String> {
+    let (content, content_len) = split_piece(piece);
+    if start > end || !content.is_char_boundary(start) || !content.is_char_boundary(end) {
+        return None;
+    }
+    let mut out = String::with_capacity(piece.len() + new_text.len());
+    out.push_str(&content[..start]);
+    out.push_str(new_text);
+    out.push_str(&content[end..]);
+    out.push_str(&piece[content_len..]);
+    Some(out)
+}
+
+/// 匹配在当前行内容内的字节区间：进入会话时的区间 + 偏移（同行先前替换累计）。
+fn shifted_span(start: usize, end: usize, shift: i64) -> (usize, usize) {
+    let s = (start as i64 + shift).max(0) as usize;
+    let e = (end as i64 + shift).max(s as i64) as usize;
+    (s, e)
 }
 
 /// 目标条目：文件路径 + 可选的行限定（`:grep` 结果 = 文件:行）。
@@ -314,6 +327,9 @@ pub enum ItemState {
     Failed,
 }
 
+/// 写盘函数（测试注入计数 / 失败用）。
+type WriteFn = fn(&Path, &[u8]) -> io::Result<()>;
+
 /// 一次 `:replace` 会话：目标文件 + 待确认的匹配处 + 进度。
 pub struct ReplaceSession {
     pub pattern: String,
@@ -327,6 +343,7 @@ pub struct ReplaceSession {
     /// (文件下标, 行号) → 同一行上已替换引起的字节偏移累计。
     deltas: HashMap<(usize, usize), i64>,
     pub skipped: SkipCounts,
+    writer: WriteFn,
 }
 
 impl std::fmt::Debug for ReplaceSession {
@@ -337,18 +354,6 @@ impl std::fmt::Debug for ReplaceSession {
             .field("items", &self.items.len())
             .field("cursor", &self.cursor)
             .finish()
-    }
-}
-
-/// 写盘；失败时尽力把磁盘内容恢复成 fallback（上次成功写盘的内容），
-/// 避免 O_TRUNC 之后的半截文件，再把原错误返回。
-fn write_or_restore(path: &Path, new: &[u8], fallback: &[u8]) -> io::Result<()> {
-    match std::fs::write(path, new) {
-        Ok(()) => Ok(()),
-        Err(e) => {
-            let _ = std::fs::write(path, fallback);
-            Err(e)
-        }
     }
 }
 
@@ -421,7 +426,14 @@ impl ReplaceSession {
             cursor: 0,
             deltas: HashMap::new(),
             skipped,
+            writer: |path, bytes| std::fs::write(path, bytes),
         })
+    }
+
+    /// 测试注入写盘函数（计数 / 模拟失败）。
+    #[cfg(test)]
+    pub(crate) fn set_writer(&mut self, writer: WriteFn) {
+        self.writer = writer;
     }
 
     pub fn total(&self) -> usize {
@@ -464,14 +476,15 @@ impl ReplaceSession {
     /// 替换造成的偏移；会话结束或文件不可得时为 None。
     pub fn current_span(&self) -> Option<(usize, usize)> {
         let item = self.current()?;
-        let shift = self
-            .deltas
+        Some(shifted_span(item.start, item.end, self.shift_of(item)))
+    }
+
+    /// 该处所在行已累计的字节偏移（同行先前的替换造成）。
+    fn shift_of(&self, item: &MatchItem) -> i64 {
+        self.deltas
             .get(&(item.file, item.line))
             .copied()
-            .unwrap_or(0);
-        let start = (item.start as i64 + shift).max(0) as usize;
-        let end = (item.end as i64 + shift).max(start as i64) as usize;
-        Some((start, end))
+            .unwrap_or(0)
     }
 
     /// 当前处所在行的内容（不含行尾符）。
@@ -502,41 +515,107 @@ impl ReplaceSession {
         }
     }
 
-    /// `a`：替换全部剩余（含当前）；失败处不中断。
+    /// `a`：替换全部剩余（含当前）。按文件分组——各处先在内存里改完，每个文件
+    /// 只写一次盘；某文件写失败时该文件本次全部待替换处记为失败，其余文件照常。
     pub fn apply_rest(&mut self) {
-        while !self.is_done() {
-            let _ = self.yes();
+        let mut by_file: Vec<(usize, Vec<usize>)> = Vec::new();
+        for idx in self.cursor..self.items.len() {
+            if self.states.get(idx) != Some(&ItemState::Pending) {
+                continue;
+            }
+            let file = self.items[idx].file;
+            match by_file.iter_mut().find(|(f, _)| *f == file) {
+                Some((_, idxs)) => idxs.push(idx),
+                None => by_file.push((file, vec![idx])),
+            }
         }
+        for (file_idx, idxs) in by_file {
+            if self.apply_batch(file_idx, &idxs).is_err() {
+                for &idx in &idxs {
+                    self.states[idx] = ItemState::Failed;
+                }
+            }
+        }
+        self.cursor = self.items.len();
     }
 
-    /// 应用第 idx 处：先写盘再改内存——失败时两者保持一致。
+    /// 应用第 idx 处：只改该行的行片 → 整文件写盘 → 成功才改内存。
     fn apply(&mut self, idx: usize) -> io::Result<()> {
         let item = self.items.get(idx).cloned().ok_or_else(invalid)?;
         if self.states.get(idx) != Some(&ItemState::Pending) {
             return Ok(()); // 已处理过：幂等
         }
-        let shift = self
-            .deltas
-            .get(&(item.file, item.line))
-            .copied()
-            .unwrap_or(0);
-        let start = (item.start as i64 + shift).max(0) as usize;
-        let end = (item.end as i64 + shift).max(start as i64) as usize;
+        let (start, end) = shifted_span(item.start, item.end, self.shift_of(&item));
         let file = self.files.get(item.file).ok_or_else(invalid)?;
-        let content = file
-            .with_line_spliced(item.line, start, end, &item.replaced)
+        let new_piece = file
+            .piece_with_spliced(item.line, start, end, &item.replaced)
             .ok_or_else(invalid)?;
-        let result = write_or_restore(&file.path, content.as_bytes(), file.content().as_bytes());
-        if let Err(e) = result {
+        let mut changed = HashMap::new();
+        changed.insert(item.line - 1, new_piece);
+        let content = file.content_with(&changed);
+        if let Err(e) = self.write_back(item.file, &content, changed) {
             self.states[idx] = ItemState::Failed;
             return Err(e);
         }
-        let file = &mut self.files[item.file];
-        file.pieces = split_lines(&content);
-        file.written = true;
         *self.deltas.entry((item.file, item.line)).or_default() +=
             item.replaced.len() as i64 - (item.end - item.start) as i64;
         self.states[idx] = ItemState::Replaced;
+        Ok(())
+    }
+
+    /// 一次写盘应用同一文件的多处：行片先在内存里改好 → 写一次盘 → 成功才落地。
+    fn apply_batch(&mut self, file_idx: usize, idxs: &[usize]) -> io::Result<()> {
+        let file = self.files.get(file_idx).ok_or_else(invalid)?;
+        let mut changed: HashMap<usize, String> = HashMap::new();
+        // 同一行的多处依次累加偏移（以本次之前已有的偏移为起点）。
+        let mut shift_on_line: HashMap<usize, i64> = HashMap::new();
+        for &idx in idxs {
+            let item = self.items.get(idx).ok_or_else(invalid)?;
+            let shift = self.shift_of(item) + shift_on_line.get(&item.line).copied().unwrap_or(0);
+            let (start, end) = shifted_span(item.start, item.end, shift);
+            let current = match changed.get(&(item.line - 1)) {
+                Some(piece) => piece.as_str(),
+                None => file
+                    .pieces
+                    .get(item.line - 1)
+                    .map(String::as_str)
+                    .ok_or_else(invalid)?,
+            };
+            let new_piece =
+                splice_piece(current, start, end, &item.replaced).ok_or_else(invalid)?;
+            *shift_on_line.entry(item.line).or_default() +=
+                item.replaced.len() as i64 - (item.end - item.start) as i64;
+            changed.insert(item.line - 1, new_piece);
+        }
+        let content = file.content_with(&changed);
+        self.write_back(file_idx, &content, changed)?;
+        for (line, shift) in shift_on_line {
+            *self.deltas.entry((file_idx, line)).or_default() += shift;
+        }
+        for &idx in idxs {
+            self.states[idx] = ItemState::Replaced;
+        }
+        Ok(())
+    }
+
+    /// 整文件写盘；成功才把改好的行片落到内存——失败时两者保持一致。失败时
+    /// 尽力用内存态（= 上次成功写盘的内容）回写，避免 O_TRUNC 后留下半截文件。
+    fn write_back(
+        &mut self,
+        file_idx: usize,
+        content: &str,
+        changed: HashMap<usize, String>,
+    ) -> io::Result<()> {
+        let file = self.files.get(file_idx).ok_or_else(invalid)?;
+        if let Err(e) = (self.writer)(&file.path, content.as_bytes()) {
+            let fallback = file.content();
+            let _ = (self.writer)(&file.path, fallback.as_bytes());
+            return Err(e);
+        }
+        let file = &mut self.files[file_idx];
+        for (idx, piece) in changed {
+            file.pieces[idx] = piece;
+        }
         Ok(())
     }
 
@@ -556,17 +635,31 @@ impl ReplaceSession {
         self.count(ItemState::Skipped)
     }
 
+    /// 仍有「已替换」匹配的文件下标（升序）——「被改文件」以此为准：
+    /// 写失败、或替换已被撤回的文件不算被改。
+    fn touched_indexes(&self) -> BTreeSet<usize> {
+        self.items
+            .iter()
+            .zip(&self.states)
+            .filter(|(_, state)| **state == ItemState::Replaced)
+            .map(|(item, _)| item.file)
+            .collect()
+    }
+
     /// 本会话内被改动的文件数。
     pub fn replaced_file_count(&self) -> usize {
-        self.files.iter().filter(|f| f.written).count()
+        self.touched_indexes().len()
     }
 
     /// 被改文件的 (路径, 原始字节)——撤销记录用。
     pub fn touched_files(&self) -> Vec<(PathBuf, Vec<u8>)> {
-        self.files
-            .iter()
-            .filter(|f| f.written)
-            .map(|f| (f.path.clone(), f.original.clone()))
+        self.touched_indexes()
+            .into_iter()
+            .filter_map(|idx| {
+                self.files
+                    .get(idx)
+                    .map(|f| (f.path.clone(), f.original.clone()))
+            })
             .collect()
     }
 
@@ -804,6 +897,158 @@ mod tests {
             session.touched_files(),
             vec![(path.clone(), b"a a a a\n".to_vec())]
         );
+    }
+
+    fn target(path: &Path) -> ReplaceTarget {
+        ReplaceTarget {
+            path: path.to_path_buf(),
+            line: None,
+            entry: None,
+        }
+    }
+
+    thread_local! {
+        static WRITES: std::cell::RefCell<Vec<PathBuf>> =
+            const { std::cell::RefCell::new(Vec::new()) };
+        static FAIL_FOR: std::cell::RefCell<Option<String>> =
+            const { std::cell::RefCell::new(None) };
+    }
+
+    fn counting_writer(path: &Path, bytes: &[u8]) -> io::Result<()> {
+        WRITES.with(|w| w.borrow_mut().push(path.to_path_buf()));
+        std::fs::write(path, bytes)
+    }
+
+    /// 文件名等于 FAIL_FOR 的写盘注入失败（其余照常）。
+    fn failing_writer(path: &Path, bytes: &[u8]) -> io::Result<()> {
+        let fail = FAIL_FOR.with(|f| {
+            f.borrow().as_deref() == path.file_name().map(|s| s.to_string_lossy()).as_deref()
+        });
+        if fail {
+            return Err(io::Error::new(io::ErrorKind::PermissionDenied, "injected"));
+        }
+        std::fs::write(path, bytes)
+    }
+
+    fn writes() -> usize {
+        WRITES.with(|w| w.borrow().len())
+    }
+
+    fn reset_writes() {
+        WRITES.with(|w| w.borrow_mut().clear());
+    }
+
+    #[test]
+    fn replace_conf_a_single_write_per_file() {
+        // 全部替换：每个文件只写一次盘；逐处 y 仍是每处一次。
+        let tmp = tempfile::TempDir::new().unwrap();
+        let a = tmp.path().join("a.txt");
+        let b = tmp.path().join("b.txt");
+        std::fs::write(&a, "x x\nx\n").unwrap();
+        std::fs::write(&b, "x x x\n").unwrap();
+        let targets = [target(&a), target(&b)];
+        let mut session = ReplaceSession::new("x", "yy", &targets, SkipCounts::default()).unwrap();
+        assert_eq!(session.total(), 6);
+        session.set_writer(counting_writer);
+        session.apply_rest();
+        assert_eq!(writes(), 2, "两个文件各写一次");
+        assert_eq!(std::fs::read_to_string(&a).unwrap(), "yy yy\nyy\n");
+        assert_eq!(std::fs::read_to_string(&b).unwrap(), "yy yy yy\n");
+        assert_eq!(session.replaced_count(), 6);
+
+        // 还原后逐处 y：每处一次写盘。
+        std::fs::write(&a, "x x\nx\n").unwrap();
+        std::fs::write(&b, "x x x\n").unwrap();
+        reset_writes();
+        let mut session = ReplaceSession::new("x", "yy", &targets, SkipCounts::default()).unwrap();
+        session.set_writer(counting_writer);
+        session.yes().unwrap();
+        session.yes().unwrap();
+        assert_eq!(writes(), 2, "逐处 y 每处一次写盘");
+        assert_eq!(std::fs::read_to_string(&a).unwrap(), "yy yy\nx\n");
+    }
+
+    #[test]
+    fn replace_conf_a_batch_write() {
+        // 同一行多处（替换文本长度变化）与多文件混合：内存里依次改行片，结果与逐处写盘一致。
+        let tmp = tempfile::TempDir::new().unwrap();
+        let a = tmp.path().join("a.txt");
+        let b = tmp.path().join("b.txt");
+        std::fs::write(&a, "a a a a\n").unwrap();
+        std::fs::write(&b, "zz a zz\n").unwrap();
+        let targets = [target(&a), target(&b)];
+        let mut session = ReplaceSession::new("a", "xyz", &targets, SkipCounts::default()).unwrap();
+        assert_eq!(session.total(), 5);
+        session.apply_rest();
+        assert_eq!(std::fs::read_to_string(&a).unwrap(), "xyz xyz xyz xyz\n");
+        assert_eq!(std::fs::read_to_string(&b).unwrap(), "zz xyz zz\n");
+
+        // 先逐处 y 一处、再 a：a 以已累计的偏移为起点。
+        std::fs::write(&a, "a a a a\n").unwrap();
+        std::fs::write(&b, "zz a zz\n").unwrap();
+        let mut session = ReplaceSession::new("a", "xyz", &targets, SkipCounts::default()).unwrap();
+        session.yes().unwrap(); // a.txt 第 1 处
+        session.no(); // a.txt 第 2 处
+        session.apply_rest();
+        assert_eq!(std::fs::read_to_string(&a).unwrap(), "xyz a xyz xyz\n");
+        assert_eq!(std::fs::read_to_string(&b).unwrap(), "zz xyz zz\n");
+        assert_eq!(session.summary(), "已替换 4 处（2 个文件），跳过 1 处");
+
+        // 混合行尾原样保留。
+        let c = tmp.path().join("crlf.txt");
+        std::fs::write(&c, b"aa x\r\nbb x\ncc x\r\n").unwrap();
+        let mut session =
+            ReplaceSession::new("x", "yy", &[target(&c)], SkipCounts::default()).unwrap();
+        session.apply_rest();
+        assert_eq!(std::fs::read(&c).unwrap(), b"aa yy\r\nbb yy\ncc yy\r\n");
+    }
+
+    #[test]
+    fn replace_conf_a_write_failure_isolated() {
+        // 某文件写失败：该文件本次全部待替换处计失败、磁盘与内存保持原样，其余文件照常。
+        let tmp = tempfile::TempDir::new().unwrap();
+        let a = tmp.path().join("a.txt");
+        let b = tmp.path().join("b.txt");
+        std::fs::write(&a, "x\n").unwrap();
+        std::fs::write(&b, "x x\n").unwrap();
+        let targets = [target(&a), target(&b)];
+        let mut session = ReplaceSession::new("x", "yy", &targets, SkipCounts::default()).unwrap();
+        FAIL_FOR.with(|f| *f.borrow_mut() = Some("b.txt".to_owned()));
+        session.set_writer(failing_writer);
+        session.apply_rest();
+        assert_eq!(std::fs::read_to_string(&a).unwrap(), "yy\n");
+        assert_eq!(
+            std::fs::read_to_string(&b).unwrap(),
+            "x x\n",
+            "写失败的文件磁盘原样"
+        );
+        assert_eq!(session.replaced_count(), 1);
+        assert_eq!(session.failed_count(), 2);
+        assert_eq!(session.summary(), "已替换 1 处（1 个文件），失败 2 处");
+        // 内存与磁盘一致：b.txt 的行仍是替换前内容。
+        assert_eq!(
+            session.line_after(&session.items[1]).as_deref(),
+            Some("x x")
+        );
+        // 写失败的文件不算被改，不进撤销记录。
+        assert_eq!(session.touched_files(), vec![(a.clone(), b"x\n".to_vec())]);
+    }
+
+    #[test]
+    fn replace_conf_touched_follows_states() {
+        // 「被改文件」按「仍有已替换匹配」推导：只含跳过 / 未处理匹配的文件不算。
+        let tmp = tempfile::TempDir::new().unwrap();
+        let a = tmp.path().join("a.txt");
+        let b = tmp.path().join("b.txt");
+        std::fs::write(&a, "x\n").unwrap();
+        std::fs::write(&b, "x\n").unwrap();
+        let targets = [target(&a), target(&b)];
+        let mut session = ReplaceSession::new("x", "yy", &targets, SkipCounts::default()).unwrap();
+        session.yes().unwrap(); // a.txt
+        session.no(); // b.txt 跳过
+        assert!(session.is_done());
+        assert_eq!(session.touched_files(), vec![(a.clone(), b"x\n".to_vec())]);
+        assert_eq!(session.replaced_file_count(), 1);
     }
 
     #[test]
