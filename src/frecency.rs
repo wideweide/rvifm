@@ -3105,6 +3105,21 @@ mod tests {
         );
     }
 
+    /// 把文件设为只读 / 恢复可写：Unix 改 mode 位，其它平台改只读属性。
+    /// 两个降级测试靠它触发写失败，Windows 上也要能编译运行（原先直接用
+    /// `std::os::unix`，lib test 在 Windows 编译不过）。
+    fn set_writable(path: &std::path::Path, writable: bool) {
+        let mut perms = std::fs::metadata(path).unwrap().permissions();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            perms.set_mode(if writable { 0o644 } else { 0o444 });
+        }
+        #[cfg(not(unix))]
+        perms.set_readonly(!writable);
+        std::fs::set_permissions(path, perms).unwrap();
+    }
+
     #[test]
     fn fix18_restore_entries_degrade_to_pending_on_store_open_fail() {
         // FIX-18：批量恢复——Store::open 失败时全部条目降级到 pending 文件，
@@ -3139,10 +3154,7 @@ mod tests {
         drop(store);
 
         // 把数据库设为只读，触发 append_events_batch 失败
-        let mut perms = std::fs::metadata(&db).unwrap().permissions();
-        use std::os::unix::fs::PermissionsExt;
-        perms.set_mode(0o444);
-        std::fs::set_permissions(&db, perms).unwrap();
+        set_writable(&db, false);
 
         let entries: Vec<(String, String)> = (0..5)
             .map(|i| ("file".to_owned(), format!("/tmp/fix18_a{i}.txt")))
@@ -3152,9 +3164,7 @@ mod tests {
         assert!(result.is_ok(), "append 失败应降级 pending 而非传播 Err");
 
         // 恢复权限以便清理
-        let mut perms = std::fs::metadata(&db).unwrap().permissions();
-        perms.set_mode(0o644);
-        std::fs::set_permissions(&db, perms).unwrap();
+        set_writable(&db, true);
 
         // 验证 pending 文件确实写入了 5 条 Navigate 事件
         let text = std::fs::read_to_string(&pending).expect("pending 文件应存在");
@@ -3181,10 +3191,7 @@ mod tests {
         drop(store);
 
         // 设为只读
-        let mut perms = std::fs::metadata(&db).unwrap().permissions();
-        use std::os::unix::fs::PermissionsExt;
-        perms.set_mode(0o444);
-        std::fs::set_permissions(&db, perms).unwrap();
+        set_writable(&db, false);
 
         let entries: Vec<(String, String)> = (0..3)
             .map(|i| ("file".to_owned(), format!("/tmp/fix18_rm{i}.txt")))
@@ -3194,9 +3201,7 @@ mod tests {
         assert!(result.is_ok(), "append 失败应降级 pending 而非传播 Err");
 
         // 恢复权限
-        let mut perms = std::fs::metadata(&db).unwrap().permissions();
-        perms.set_mode(0o644);
-        std::fs::set_permissions(&db, perms).unwrap();
+        set_writable(&db, true);
 
         let text = std::fs::read_to_string(&pending).expect("pending 文件应存在");
         let lines: Vec<_> = text.lines().filter(|l| !l.trim().is_empty()).collect();

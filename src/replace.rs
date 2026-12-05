@@ -874,17 +874,14 @@ mod tests {
         let path = tmp.path().join("crlf.txt");
         // 混合行尾：首行 CRLF、次行 LF、末行 CRLF。
         std::fs::write(&path, b"aa x\r\nbb x\ncc x\r\n").unwrap();
-        let mut perms = std::fs::metadata(&path).unwrap().permissions();
+        // Unix：设成 0o640，验证替换写盘后权限位保持不变。
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
+            let mut perms = std::fs::metadata(&path).unwrap().permissions();
             perms.set_mode(0o640);
+            std::fs::set_permissions(&path, perms).unwrap();
         }
-        #[cfg(not(unix))]
-        {
-            perms.set_readonly(false);
-        }
-        std::fs::set_permissions(&path, perms).unwrap();
 
         let targets = [ReplaceTarget {
             path: path.clone(),
@@ -1235,6 +1232,8 @@ mod tests {
         std::os::unix::fs::symlink(tmp.path().join("ok.txt"), tmp.path().join("link.txt")).unwrap();
 
         let names = ["d", "bin.dat", "latin.txt", "missing.txt", "ok.txt"];
+        // 仅 Unix 分支会 push（符号链接条目）。
+        #[allow(unused_mut)]
         let mut targets: Vec<ReplaceTarget> = names
             .iter()
             .map(|n| ReplaceTarget {

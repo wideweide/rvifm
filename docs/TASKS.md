@@ -1584,7 +1584,7 @@
 > 来源：main 自 `64fa1d7`（2026-12-04）起 CI 连续红灯，而各批次文档仍写「全绿」（只是本机门禁结论）。执行顺序（用户确认）：CI-FIX-1 → CI-FIX-2 → CI-FIX-3，CI 转绿后再关闭 REPLACE-CONF-4。
 
 - [x] CI-FIX-1 REPLACE 测试跨平台修复：两个测试的第二个场景先恢复夹具；确认流程查看区标题按栏宽从左省略路径（文件名与「· 替换确认」始终可见）+ 单测（见 SPEC CI-FIX 1；2026-12-05 完成：本机 Windows 全量 868 单测 + 10 集成通过）
-- [ ] CI-FIX-2 Windows test job 失败用例定位与修复（自 `64fa1d7` 起红；本机以 CI 同口径复现）（见 SPEC CI-FIX 2）
+- [x] CI-FIX-2 Windows test job 失败用例定位与修复：lib test 在 Windows 编译不过（`fca5a27` 的两个降级测试用了 `std::os::unix` / `set_mode`），抽出跨平台 `set_writable`；清掉 Windows 专属 clippy 噪音（见 SPEC CI-FIX 2；2026-12-05 完成：本机 Windows 全量 868 单测 + 10 集成通过；windows-latest 结论随 CI-FIX-3 回填）
 - [ ] CI-FIX-3 CI 转绿核对：push 后最近一次 main run 的 test×3 / fuzz / supply-chain / harness consistency 结论回填 STATE（见 SPEC CI-FIX 3）
 
 ## REL-8 — 不再自动发版 + Release 说明为可读摘要（2026-12-05 用户裁决，见 SPEC REL-8 节）
