@@ -69,6 +69,9 @@ pub struct ReplaceFlow {
     pub pending: Option<ReplacePending>,
     pub session: Option<ReplaceSession>,
     pub restore: ReplaceRestore,
+    /// 确认阶段的即时提示（没有可撤回的替换 / 撤回失败）：追加在进度行末尾，
+    /// 下一次按键后清除。
+    pub note: Option<String>,
 }
 
 /// 目标收集结果。
@@ -395,6 +398,7 @@ fn begin_input(state: &mut AppState) -> Result<(), String> {
         }),
         session: None,
         restore: ReplaceRestore::default(),
+        note: None,
     });
     Ok(())
 }
@@ -412,6 +416,7 @@ fn begin_confirm(state: &mut AppState, pattern: &str, replacement: &str) -> Resu
         pending: None,
         session: Some(session),
         restore: ReplaceRestore::default(),
+        note: None,
     });
     enter_confirm_view(state);
     Ok(())
@@ -585,40 +590,74 @@ pub(crate) fn confirm_key(state: &mut AppState, key: KeyEvent) -> ConfirmOutcome
                 ConfirmOutcome::BackToConfirm
             }
         },
-        Some(ReplaceStage::Confirm) => match key.code {
-            KeyCode::Char('y') => {
-                replace_current(state);
-                after_step(state)
+        Some(ReplaceStage::Confirm) => {
+            // 即时提示（没有可撤回 / 撤回失败）只保留到下一次按键。
+            if let Some(flow) = state.replace.as_mut() {
+                flow.note = None;
             }
-            // REPLACE-CONF-3：替换这一处并退出；写入失败同样退出，由会话计失败。
-            KeyCode::Char('l') => {
-                replace_current(state);
-                ConfirmOutcome::Exit
-            }
-            KeyCode::Char('n') => {
-                if let Some(session) = state
-                    .replace
-                    .as_mut()
-                    .and_then(|flow| flow.session.as_mut())
-                {
-                    session.no();
+            match key.code {
+                KeyCode::Char('y') => {
+                    replace_current(state);
+                    after_step(state)
                 }
-                after_step(state)
-            }
-            KeyCode::Char('a') => {
-                if let Some(flow) = state.replace.as_mut() {
-                    flow.stage = ReplaceStage::ConfirmAll;
+                // REPLACE-CONF-3：替换这一处并退出；写入失败同样退出，由会话计失败。
+                KeyCode::Char('l') => {
+                    replace_current(state);
+                    ConfirmOutcome::Exit
                 }
-                ConfirmOutcome::PromptAll
+                KeyCode::Char('u') => undo_last(state),
+                KeyCode::Char('n') => {
+                    if let Some(session) = state
+                        .replace
+                        .as_mut()
+                        .and_then(|flow| flow.session.as_mut())
+                    {
+                        session.no();
+                    }
+                    after_step(state)
+                }
+                KeyCode::Char('a') => {
+                    if let Some(flow) = state.replace.as_mut() {
+                        flow.stage = ReplaceStage::ConfirmAll;
+                    }
+                    ConfirmOutcome::PromptAll
+                }
+                KeyCode::Esc | KeyCode::Char('q') => ConfirmOutcome::Exit,
+                KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                    ConfirmOutcome::Exit
+                }
+                _ => ConfirmOutcome::Stay,
             }
-            KeyCode::Esc | KeyCode::Char('q') => ConfirmOutcome::Exit,
-            KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-                ConfirmOutcome::Exit
-            }
-            _ => ConfirmOutcome::Stay,
-        },
+        }
         _ => ConfirmOutcome::Exit,
     }
+}
+
+/// `u`：撤回最近一处已替换的匹配并写盘，光标回到该处（COMMAND-CONTRACT §10.5）。
+/// 没有可撤回的替换 / 撤回写盘失败时留在原处，进度行末尾带一句说明。
+fn undo_last(state: &mut AppState) -> ConfirmOutcome {
+    // 撤回要写盘：被撤回处的文件可能正被 mmap 视口映射（Windows 不允许写被
+    // 映射的文件）。
+    state.viewport_text = None;
+    let outcome = match state
+        .replace
+        .as_mut()
+        .and_then(|flow| flow.session.as_mut())
+    {
+        Some(session) => session.undo_last_replaced(),
+        None => return ConfirmOutcome::Exit,
+    };
+    if let Some(flow) = state.replace.as_mut() {
+        flow.note = match &outcome {
+            Ok(true) => None,
+            Ok(false) => Some("没有可撤回的替换".to_owned()),
+            Err(_) => Some("撤回失败：该处保持已替换".to_owned()),
+        };
+    }
+    if matches!(outcome, Ok(true)) {
+        sync_list_cursor(state);
+    }
+    ConfirmOutcome::Stay
 }
 
 /// 替换当前这一处并写盘（`y` / `l` 共用）。写入失败由会话计失败数，
@@ -1020,11 +1059,16 @@ pub(crate) fn hint(state: &AppState) -> Option<(String, bool)> {
         ReplaceStage::Confirm => {
             let session = flow.session.as_ref()?;
             let (file, line) = session.current_position()?;
-            format!(
+            let mut text = format!(
                 "替换 {}/{} · {file}:{line} · y/n/l/a/q/u",
                 session.cursor + 1,
                 session.total()
-            )
+            );
+            if let Some(note) = &flow.note {
+                text.push_str(" · ");
+                text.push_str(note);
+            }
+            text
         }
         ReplaceStage::ConfirmAll => {
             let session = flow.session.as_ref()?;

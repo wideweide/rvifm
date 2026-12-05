@@ -316,6 +316,8 @@ pub struct MatchItem {
     pub end: usize,
     /// 进入会话时算好的替换文本（捕获组已展开）。
     pub replaced: String,
+    /// 进入会话时的匹配原文（`u` 撤回时写回）。
+    pub matched: String,
     pub entry: Option<usize>,
 }
 
@@ -493,26 +495,69 @@ impl ReplaceSession {
         self.files.get(item.file)?.line_content(item.line)
     }
 
-    /// `y`：替换当前处并写盘，前进到下一处。写入失败记为失败并同样前进。
+    /// `y`：替换当前处并写盘，前进到下一处待确认的匹配。写入失败记为失败并同样前进。
     pub fn yes(&mut self) -> io::Result<()> {
         if self.is_done() {
             return Ok(());
         }
         let result = self.apply(self.cursor);
         self.cursor += 1;
+        self.advance();
         result
     }
 
-    /// `n`：跳过当前处，前进。
+    /// `n`：跳过当前处，前进到下一处待确认的匹配。
     pub fn no(&mut self) {
         if let Some(state) = self.states.get_mut(self.cursor)
             && *state == ItemState::Pending
         {
             *state = ItemState::Skipped;
         }
-        if !self.is_done() {
+        self.advance();
+    }
+
+    /// 光标停在下一处待确认的匹配上：越过已处理的（跳过 / 已替换 / 失败）。
+    fn advance(&mut self) {
+        while self
+            .states
+            .get(self.cursor)
+            .is_some_and(|state| *state != ItemState::Pending)
+        {
             self.cursor += 1;
         }
+    }
+
+    /// `u`：撤回最近一处已替换的匹配——写回匹配原文，该处回到待确认，光标停在
+    /// 它上面。Ok(false) = 没有可撤回的替换（状态不变）；Err = 写盘失败（该处
+    /// 保持已替换）。
+    pub fn undo_last_replaced(&mut self) -> io::Result<bool> {
+        let Some(idx) = self
+            .states
+            .iter()
+            .rposition(|state| *state == ItemState::Replaced)
+        else {
+            return Ok(false);
+        };
+        let item = self.items.get(idx).cloned().ok_or_else(invalid)?;
+        // 替换总是按下标递增应用，所以被撤回处是它所在行最后一处已替换的匹配，
+        // 同一行上其余已替换的都在它左边。它现在的位置 = 原始位置 +（该行累计
+        // 偏移 − 它自己的偏移），长度 = 替换文本长度。
+        let own = item.replaced.len() as i64 - (item.end - item.start) as i64;
+        let (start, _) = shifted_span(item.start, item.end, self.shift_of(&item) - own);
+        let end = start + item.replaced.len();
+        let file = self.files.get(item.file).ok_or_else(invalid)?;
+        let new_piece = file
+            .piece_with_spliced(item.line, start, end, &item.matched)
+            .ok_or_else(invalid)?;
+        let mut changed = HashMap::new();
+        changed.insert(item.line - 1, new_piece);
+        let content = file.content_with(&changed);
+        self.write_back(item.file, &content, changed)?;
+        *self.deltas.entry((item.file, item.line)).or_default() -=
+            item.replaced.len() as i64 - (item.end - item.start) as i64;
+        self.states[idx] = ItemState::Pending;
+        self.cursor = idx;
+        Ok(true)
     }
 
     /// `a`：替换全部剩余（含当前）。按文件分组——各处先在内存里改完，每个文件
@@ -735,6 +780,7 @@ impl Planner<'_> {
                 start: whole.start(),
                 end: whole.end(),
                 replaced,
+                matched: whole.as_str().to_owned(),
                 entry,
             });
         }
@@ -1049,6 +1095,130 @@ mod tests {
         assert!(session.is_done());
         assert_eq!(session.touched_files(), vec![(a.clone(), b"x\n".to_vec())]);
         assert_eq!(session.replaced_file_count(), 1);
+
+        // 撤回同理：先两处都替换，u 撤回 b.txt 那处后只剩 a.txt 算被改；再撤回
+        // a.txt 那处则没有任何被改文件。
+        let mut session = ReplaceSession::new("x", "yy", &targets, SkipCounts::default()).unwrap();
+        session.apply_rest();
+        assert_eq!(session.replaced_file_count(), 2);
+        assert!(session.undo_last_replaced().unwrap());
+        assert_eq!(session.touched_files(), vec![(a.clone(), b"x\n".to_vec())]);
+        assert!(session.undo_last_replaced().unwrap());
+        assert!(session.touched_files().is_empty());
+        assert_eq!(session.replaced_file_count(), 0);
+        assert_eq!(session.replaced_count(), 0);
+        // 文件内容也回到原样。
+        assert_eq!(std::fs::read_to_string(&a).unwrap(), "x\n");
+        assert_eq!(std::fs::read_to_string(&b).unwrap(), "x\n");
+    }
+
+    #[test]
+    fn replace_conf_u_undo_last_replaced() {
+        // u 撤回最近一处已替换：文件恢复、光标回到该处（待确认）；可连续撤回；
+        // 其间跳过的保持跳过；前进时越过已处理的匹配。
+        let tmp = tempfile::TempDir::new().unwrap();
+        let a = tmp.path().join("a.txt");
+        let b = tmp.path().join("b.txt");
+        std::fs::write(&a, "x x x\n").unwrap();
+        std::fs::write(&b, "x x\n").unwrap();
+        let targets = [target(&a), target(&b)];
+        let mut session = ReplaceSession::new("x", "yy", &targets, SkipCounts::default()).unwrap();
+        // a.txt 三处：替换、替换、跳过；b.txt 第一处：替换。
+        session.yes().unwrap();
+        session.yes().unwrap();
+        session.no();
+        session.yes().unwrap();
+        assert_eq!(std::fs::read_to_string(&a).unwrap(), "yy yy x\n");
+        assert_eq!(std::fs::read_to_string(&b).unwrap(), "yy x\n");
+        assert_eq!(session.cursor, 4);
+
+        // u：撤回 b.txt 第一处，光标停在它上面，高亮区间回到原匹配。
+        assert!(session.undo_last_replaced().unwrap());
+        assert_eq!(std::fs::read_to_string(&b).unwrap(), "x x\n");
+        assert_eq!(session.cursor, 3);
+        assert_eq!(session.current_span(), Some((0, 1)));
+        assert_eq!(session.current_line(), Some("x x"));
+        assert_eq!(session.replaced_count(), 2);
+
+        // 再 u：撤回 a.txt 第二处——它在第一处（x → yy，长度变化）右边，位置
+        // 按第一处替换后的内容算。
+        assert!(session.undo_last_replaced().unwrap());
+        assert_eq!(std::fs::read_to_string(&a).unwrap(), "yy x x\n");
+        assert_eq!(session.cursor, 1);
+        assert_eq!(session.current_span(), Some((3, 4)));
+        assert_eq!(session.replaced_count(), 1);
+
+        // 撤回处重新替换：内容与第一次替换时一致，前进时越过已跳过的 a.txt 第三处。
+        session.yes().unwrap();
+        assert_eq!(std::fs::read_to_string(&a).unwrap(), "yy yy x\n");
+        assert_eq!(session.cursor, 3);
+        // n 之后前进：越过已跳过的 a.txt 第三处与 b.txt 第一处。
+        session.no();
+        assert_eq!(session.cursor, 4);
+        assert_eq!(session.skipped_count(), 2);
+
+        // 连续撤回到底：两处都回到待确认，被改文件清零。
+        assert!(session.undo_last_replaced().unwrap());
+        assert!(session.undo_last_replaced().unwrap());
+        assert_eq!(session.cursor, 0);
+        assert_eq!(std::fs::read_to_string(&a).unwrap(), "x x x\n");
+        assert!(session.touched_files().is_empty());
+        assert_eq!(session.summary(), "已替换 0 处（0 个文件），跳过 2 处");
+        // 没有可撤回的替换了；状态不变。
+        assert!(!session.undo_last_replaced().unwrap());
+        assert_eq!(session.cursor, 0);
+
+        // 从头再来一遍：a.txt 两处替换，b.txt 第一处仍是跳过状态、只替换第二处。
+        session.apply_rest();
+        assert_eq!(std::fs::read_to_string(&a).unwrap(), "yy yy x\n");
+        assert_eq!(std::fs::read_to_string(&b).unwrap(), "x yy\n");
+        assert_eq!(session.replaced_count(), 3);
+    }
+
+    #[test]
+    fn replace_conf_u_nothing_to_undo() {
+        // 没有已替换的匹配时 u 不改变任何状态。
+        let tmp = tempfile::TempDir::new().unwrap();
+        let path = tmp.path().join("a.txt");
+        std::fs::write(&path, "x x\n").unwrap();
+        let targets = [target(&path)];
+        let mut session = ReplaceSession::new("x", "yy", &targets, SkipCounts::default()).unwrap();
+        assert!(!session.undo_last_replaced().unwrap());
+        assert_eq!(session.cursor, 0);
+        // 只跳过、没替换：同样无可撤回。
+        session.no();
+        assert!(!session.undo_last_replaced().unwrap());
+        assert_eq!(session.cursor, 1);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "x x\n");
+    }
+
+    #[test]
+    fn replace_conf_u_write_failure_keeps_state() {
+        // 撤回写盘失败：该处保持已替换，光标与内存不动；写盘恢复后可再撤回。
+        let tmp = tempfile::TempDir::new().unwrap();
+        let path = tmp.path().join("a.txt");
+        std::fs::write(&path, "x x\n").unwrap();
+        let targets = [target(&path)];
+        let mut session = ReplaceSession::new("x", "yy", &targets, SkipCounts::default()).unwrap();
+        session.apply_rest();
+        assert!(session.is_done());
+        FAIL_FOR.with(|f| *f.borrow_mut() = Some("a.txt".to_owned()));
+        session.set_writer(failing_writer);
+        let err = session.undo_last_replaced().unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::PermissionDenied);
+        assert_eq!(session.replaced_count(), 2, "该处保持已替换");
+        assert_eq!(session.cursor, 2);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "yy yy\n");
+        assert_eq!(
+            session.line_after(&session.items[0]).as_deref(),
+            Some("yy yy")
+        );
+        assert_eq!(session.touched_files().len(), 1);
+
+        FAIL_FOR.with(|f| *f.borrow_mut() = None);
+        assert!(session.undo_last_replaced().unwrap());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "yy x\n");
+        assert_eq!(session.cursor, 1);
     }
 
     #[test]

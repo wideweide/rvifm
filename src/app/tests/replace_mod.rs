@@ -1453,3 +1453,73 @@ fn replace_conf_l_replaces_and_exits() {
     );
     assert_eq!(state.undo_stack.len(), stacked, "写失败不入撤销栈");
 }
+
+#[test]
+fn replace_conf_u_key_and_note() {
+    // 确认阶段按 u：文件恢复、光标回到该处；没有可撤回时进度行末尾提示，
+    // 下一次按键后消失。
+    let (tmp, mut state) = state_with_files();
+    filter(&mut state, "*.txt");
+    enter(&mut state, "replace /foo/bar/");
+    assert_eq!(confirm_key(&mut state, char_key('y')), ConfirmOutcome::Stay);
+    assert_eq!(
+        fs::read_to_string(tmp.path().join("a.txt")).unwrap(),
+        "bar one\n"
+    );
+    assert_eq!(confirm_key(&mut state, char_key('u')), ConfirmOutcome::Stay);
+    assert_eq!(
+        fs::read_to_string(tmp.path().join("a.txt")).unwrap(),
+        "foo one\n",
+        "u 撤回后立即写盘"
+    );
+    assert_eq!(
+        hint_text(&state).0,
+        "替换 1/2 · a.txt:1 · y/n/l/a/q/u",
+        "光标回到被撤回处"
+    );
+    assert_eq!(cursor_name(&state), "a.txt", "列表光标跟着回到该处所在条目");
+
+    // 没有可撤回的替换：留在原处并提示；下一次按键后提示消失。
+    assert_eq!(confirm_key(&mut state, char_key('u')), ConfirmOutcome::Stay);
+    assert_eq!(
+        hint_text(&state).0,
+        "替换 1/2 · a.txt:1 · y/n/l/a/q/u · 没有可撤回的替换"
+    );
+    assert_eq!(confirm_key(&mut state, char_key('n')), ConfirmOutcome::Stay);
+    assert_eq!(hint_text(&state).0, "替换 2/2 · b.txt:1 · y/n/l/a/q/u");
+    assert_eq!(confirm_key(&mut state, char_key('y')), ConfirmOutcome::Exit);
+    assert_eq!(
+        finish(&mut state).as_deref(),
+        Some("已替换 1 处（1 个文件），跳过 1 处")
+    );
+    // 被撤回的 a.txt 不算被改：撤销记录里只有 b.txt。
+    assert_eq!(state.undo_stack.len(), 1);
+    let files = match state.undo_stack.list()[0] {
+        crate::state::UndoableOp::ReplaceSession { ref files, .. } => files,
+        ref other => panic!("expected ReplaceSession, got {other:?}"),
+    };
+    assert_eq!(files.0.len(), 1);
+    assert!(files.0[0].0.ends_with("b.txt"));
+
+    // 撤回写盘失败：该处保持已替换并提示。
+    enter(&mut state, "replace /bar/X/");
+    assert_eq!(confirm_key(&mut state, char_key('y')), ConfirmOutcome::Stay);
+    state
+        .replace
+        .as_mut()
+        .unwrap()
+        .session
+        .as_mut()
+        .unwrap()
+        .set_writer(deny_writer);
+    assert_eq!(confirm_key(&mut state, char_key('u')), ConfirmOutcome::Stay);
+    assert_eq!(
+        fs::read_to_string(tmp.path().join("a.txt")).unwrap(),
+        "X one\n",
+        "撤回失败时文件保持已替换"
+    );
+    assert_eq!(
+        hint_text(&state).0,
+        "替换 1/1 · a.txt:1 · y/n/l/a/q/u · 撤回失败：该处保持已替换"
+    );
+}
