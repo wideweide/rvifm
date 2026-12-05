@@ -1600,5 +1600,5 @@
 > 来源：用户提出统一 `:grep` 与 `:replace` 的作用范围，评估后接受三项裁决——显式选中的目录递归、普通目录列表无选中时 `:replace` 维持拒绝、远端本批不做。编号冲突检查：`SCOPE-<n>` 在 docs/ 与 src/ 无历史命中。契约随登记先行更新（SEARCH-CONTRACT §1.1、COMMAND-CONTRACT §10.2 / §10.3），落地状态见各节注记。
 
 - [x] SCOPE-1 `:grep` 按选中 / 当前列表检索：普通目录列表有选中时只检索选中条目（文件直接检索、目录递归）；`O`·`:find` 结果与 frecency 面板有选中取选中、无选中取列表内文件；grep 结果列表内为新搜索；单文件 16 MiB 上限；状态栏范围说明（见 SPEC SCOPE 1；2026-12-05 完成：本机 rustc 1.100.1 fmt / clippy all-targets -D warnings / build / 887 单测 + 10 集成 / `--version` 通过；符号链接用例仅 Unix 编译，CI 结论随批次收尾回填）
-- [ ] SCOPE-2 `:replace` 显式选中的目录递归展开：四个收集入口中被选中的目录条目展开为其下文件，未选中的目录照旧跳过；`..` 行永不展开；既有护栏不变（见 SPEC SCOPE 2）
+- [x] SCOPE-2 `:replace` 显式选中的目录递归展开：四个收集入口中被选中的目录条目展开为其下文件，未选中的目录照旧跳过；`..` 行永不展开；既有护栏不变（见 SPEC SCOPE 2；实现时核对 `O`·`:find` 列表只含文件条目，展开落在普通目录列表与 frecency 面板两个入口；2026-12-05 完成：本机 rustc 1.100.1 fmt / clippy all-targets -D warnings / build / 894 单测 + 10 集成 / `--version` 通过；符号链接目录用例仅 Unix 编译，CI 结论随批次收尾回填）
 - [ ] SCOPE-3 向导与数字口径：tutor 补「标记后 `:grep` 只检索选中项」，README / GUIDE 向导条目数随 `doc_metrics.py` 同步（见 SPEC SCOPE 3）

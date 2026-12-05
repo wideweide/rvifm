@@ -1546,3 +1546,168 @@ fn replace_viewer_title_keeps_file_name_on_narrow_pane() {
     let win = std::path::PathBuf::from(r"C:\Users\runneradmin\AppData\Local\Temp\a.txt");
     assert!(viewer_title_label(&win, 120).starts_with("C:/Users/runneradmin/"));
 }
+
+// ── SCOPE-2：显式选中的目录递归展开（COMMAND-CONTRACT §10.2）──────────────
+
+#[test]
+fn scope2_replace_expands_tagged_dir_recursively() {
+    // t 标记一个目录：展开为其下的文件（含下层子目录），未选中的条目不动。
+    let (tmp, mut state) = state_with_files();
+    fs::create_dir_all(tmp.path().join("sub/deep")).unwrap();
+    fs::write(tmp.path().join("sub/deep/x.txt"), "foo deep\n").unwrap();
+    state.active_tab_mut().tags.insert("sub".to_owned());
+
+    let collected = crate::app::replace::collect_targets(&state).unwrap();
+    assert_eq!(collected.context, ReplaceContext::Pane);
+    assert_eq!(collected.targets.len(), 2, "sub/inner.txt + sub/deep/x.txt");
+    assert_eq!(collected.skipped.dirs, 0, "选中的目录不再计为跳过");
+
+    let mut session = planned(&state, "foo", "bar");
+    assert_eq!(session.files.len(), 2);
+    assert_eq!(session.items.len(), 2);
+    session.apply_rest();
+    assert_eq!(
+        fs::read_to_string(tmp.path().join("sub/inner.txt")).unwrap(),
+        "bar inner\n"
+    );
+    assert_eq!(
+        fs::read_to_string(tmp.path().join("sub/deep/x.txt")).unwrap(),
+        "bar deep\n"
+    );
+    assert_eq!(
+        fs::read_to_string(tmp.path().join("a.txt")).unwrap(),
+        "foo one\n",
+        "未选中的条目不动"
+    );
+}
+
+#[test]
+fn scope2_replace_visual_selection_expands_dirs_but_filter_all_does_not() {
+    // 同一批条目：v 选区覆盖整个列表 = 显式选中，目录递归；= 过滤得出全部条目
+    // 没有「选中」，目录照旧跳过。
+    let (_tmp, mut state) = state_with_files();
+    let last = state.active_tab().focused_entries().len() - 1;
+    let tab = state.active_tab_mut();
+    tab.visual = Some(0);
+    tab.cursor = last;
+    let session = planned(&state, "foo", "bar");
+    assert_eq!(
+        session.files.len(),
+        4,
+        "a.txt / b.txt / c.log + sub/inner.txt"
+    );
+    assert_eq!(session.skipped.dirs, 0);
+
+    let (_tmp2, mut state2) = state_with_files();
+    filter(&mut state2, "*");
+    let session2 = planned(&state2, "foo", "bar");
+    assert_eq!(session2.files.len(), 3, "= 过滤：目录不展开");
+    assert_eq!(session2.skipped.dirs, 1);
+}
+
+#[test]
+fn scope2_replace_selected_dir_follows_ignore_rules_inside() {
+    // 选中的目录本身参与，其内部仍受 .gitignore 约束（与 :grep / :find 同口径）。
+    let tmp = TempDir::new().unwrap();
+    fs::create_dir_all(tmp.path().join(".git")).unwrap();
+    fs::create_dir_all(tmp.path().join("d/skip")).unwrap();
+    fs::create_dir_all(tmp.path().join("d/keep")).unwrap();
+    fs::write(tmp.path().join(".gitignore"), "skip/\n").unwrap();
+    fs::write(tmp.path().join("d/skip/old.txt"), "foo skipped\n").unwrap();
+    fs::write(tmp.path().join("d/keep/old.txt"), "foo kept\n").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.active_tab_mut().tags.insert("d".to_owned());
+
+    let mut session = planned(&state, "foo", "bar");
+    assert_eq!(session.files.len(), 1, "被 .gitignore 忽略的子目录不展开");
+    session.apply_rest();
+    assert_eq!(
+        fs::read_to_string(tmp.path().join("d/keep/old.txt")).unwrap(),
+        "bar kept\n"
+    );
+    assert_eq!(
+        fs::read_to_string(tmp.path().join("d/skip/old.txt")).unwrap(),
+        "foo skipped\n"
+    );
+}
+
+#[test]
+fn scope2_replace_frecency_visual_selection_expands_dirs() {
+    let (tmp, _state) = state_with_files();
+    let entry = |path: &Path, topic: &str| crate::frecency::ScoredEntry {
+        path: path.to_string_lossy().replace('\\', "/"),
+        topic: topic.to_owned(),
+        keyword: String::new(),
+        score: 0.0,
+        grade: crate::frecency::Grade::None,
+        last_visit: 0,
+    };
+    let entries = vec![
+        entry(&tmp.path().join("sub"), "dir"),
+        entry(&tmp.path().join("a.txt"), "file"),
+    ];
+    let mut state = frec_state_with(entries, "");
+    // 没有选区：目录条目跳过。
+    let session = planned(&state, "foo", "bar");
+    assert_eq!(session.files.len(), 1, "只有 a.txt");
+    assert_eq!(session.skipped.dirs, 1);
+    // 选区覆盖两项：sub 递归展开 + a.txt。
+    let pane = state.active_tab_mut().pane_frecency.as_mut().unwrap();
+    pane.visual = Some(0);
+    pane.cursor = 1;
+    let session = planned(&state, "foo", "bar");
+    assert_eq!(session.files.len(), 2, "sub/inner.txt + a.txt");
+    assert_eq!(session.skipped.dirs, 0);
+}
+
+#[test]
+fn scope2_replace_expansion_stops_once_budget_exceeded() {
+    // 预算 25 字节、每个文件 10 字节：第 3 个之后累计 30 超出即停止（与遍历顺序无关）。
+    let tmp = TempDir::new().unwrap();
+    for name in ["a", "b", "c", "d"] {
+        fs::write(tmp.path().join(format!("{name}.txt")), "0123456789").unwrap();
+    }
+    let mut budgeted = Vec::new();
+    crate::app::replace::expand_selected_dir(tmp.path(), false, 25, &mut budgeted);
+    assert_eq!(budgeted.len(), 3, "累计超出预算后不再继续遍历");
+    let mut all = Vec::new();
+    crate::app::replace::expand_selected_dir(tmp.path(), false, u64::MAX, &mut all);
+    assert_eq!(all.len(), 4);
+}
+
+#[test]
+fn scope2_replace_on_parent_row_is_refused_by_existing_guard() {
+    // `..` 行不是条目列表里的一项；光标停在 `..` 行时 :replace 被既有守卫拒绝，
+    // 上级目录不可能成为替换目标。
+    let (_tmp, mut state) = state_with_files();
+    assert!(state.active_tab().entries.iter().all(|i| i.name != ".."));
+    state.active_tab_mut().on_parent_row = true;
+    assert_eq!(
+        exec_command_impl(&mut state, "replace /foo/bar/").unwrap_err(),
+        "`..` 行仅导航（j 向下离开）: replace"
+    );
+    assert!(state.replace.is_none());
+}
+
+#[cfg(unix)]
+#[test]
+fn scope2_replace_symlinked_dir_is_not_expanded() {
+    // 选中的是符号链接（指向目录）：不跟随、不展开，目标为空。
+    let tmp = TempDir::new().unwrap();
+    fs::create_dir_all(tmp.path().join("real")).unwrap();
+    fs::write(tmp.path().join("real/inner.txt"), "foo inner\n").unwrap();
+    std::os::unix::fs::symlink(tmp.path().join("real"), tmp.path().join("link")).unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.active_tab_mut().tags.insert("link".to_owned());
+
+    let err = err_msg(plan_replace(&state, "foo", "bar"));
+    assert!(
+        err.starts_with(crate::app::replace::REPLACE_NO_TARGETS),
+        "{err}"
+    );
+    assert_eq!(
+        fs::read_to_string(tmp.path().join("real/inner.txt")).unwrap(),
+        "foo inner\n",
+        "符号链接指向的目录不被改写"
+    );
+}

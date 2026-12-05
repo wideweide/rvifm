@@ -3,6 +3,7 @@
 //! [`crate::replace`]。行为契约见 `docs/COMMAND-CONTRACT.md` §10。
 
 use std::collections::HashSet;
+use std::path::Path;
 
 use super::*;
 use crate::replace::{
@@ -128,11 +129,39 @@ pub(crate) fn collect_targets(state: &AppState) -> Result<Collected, String> {
     collect_pane(state)
 }
 
-/// 目录列表（焦点 pane）：位置为归档 / 远端时整体跳过；条目级的目录与符号链接跳过。
+/// SCOPE-2：把显式选中的目录展开为其下的文件。遍历口径与 `:find` / `:grep` 相同
+/// （尊重 .gitignore / .ignore 与隐藏文件配置，不跟随符号链接）。累计大小超过
+/// `budget` 即停止遍历——正式调用传会话的总大小上限，随后 `plan_targets` 会以
+/// 同一上限拒绝，不必走完整棵树；测试注入小预算。
+pub(crate) fn expand_selected_dir(
+    dir: &Path,
+    show_hidden: bool,
+    budget: u64,
+    targets: &mut Vec<ReplaceTarget>,
+) {
+    let mut total = 0u64;
+    crate::search::for_each_file(dir, show_hidden, &mut |path, size| {
+        targets.push(ReplaceTarget {
+            path: path.to_path_buf(),
+            line: None,
+            entry: None,
+        });
+        total += size;
+        total <= budget
+    });
+}
+
+/// 目录列表（焦点 pane）：位置为归档 / 远端时整体跳过。条目级的符号链接跳过；
+/// 目录条目只在被显式选中（`t` 标记 / `v` 选区）时展开为其下的文件（SCOPE-2，
+/// COMMAND-CONTRACT §10.2），否则跳过。
 fn collect_pane(state: &AppState) -> Result<Collected, String> {
     let tab = state.active_tab();
     let entries = tab.focused_entries();
-    let indices = match selection_indices(tab.focused_tags(), entries, tab.focused_visual_range()) {
+    let selection = selection_indices(tab.focused_tags(), entries, tab.focused_visual_range());
+    // 有选中才表达「我要改这些」：选中的目录递归；`=` 过滤得出的全部条目没有
+    // 选中，目录照旧跳过。
+    let explicit = selection.is_some();
+    let indices = match selection {
         Some(indices) => indices,
         None if tab.focused_filter().is_some() => (0..entries.len()).collect(),
         // 普通目录列表不支持——避免对整目录递归替换。
@@ -153,7 +182,18 @@ fn collect_pane(state: &AppState) -> Result<Collected, String> {
                     continue;
                 };
                 if item.is_dir {
-                    skipped.add(SkipReason::Dir);
+                    // `..` 行不是条目列表里的一项；这里显式排除是防御——它若被当成
+                    // 目录展开，等于递归整棵上级树。
+                    if explicit && !item.is_link && item.name != ".." {
+                        expand_selected_dir(
+                            &base.join(&item.name),
+                            state.config.show_hidden,
+                            crate::replace::REPLACE_MAX_TOTAL_BYTES,
+                            &mut targets,
+                        );
+                    } else {
+                        skipped.add(SkipReason::Dir);
+                    }
                 } else if item.is_link {
                     skipped.add(SkipReason::Symlink);
                 } else {
@@ -221,7 +261,8 @@ fn collect_live_find(state: &AppState) -> Result<Collected, String> {
     })
 }
 
-/// frecency 面板：可见条目（`v` 选区优先）；目录条目跳过。
+/// frecency 面板：可见条目（`v` 选区优先）。目录条目只在被选区选中时展开为其下的
+/// 文件（SCOPE-2），否则跳过。
 fn collect_frecency(state: &AppState) -> Result<Collected, String> {
     let tab = state.active_tab();
     let pane = tab
@@ -236,11 +277,21 @@ fn collect_frecency(state: &AppState) -> Result<Collected, String> {
         }
         None => (0..len).collect(),
     };
+    let explicit = pane.visual.is_some();
     let mut skipped = SkipCounts::default();
     let mut targets = Vec::new();
     for entry in positions.iter().filter_map(|&pos| visible.get(pos)) {
         if entry.topic == "dir" {
-            skipped.add(SkipReason::Dir);
+            if explicit {
+                expand_selected_dir(
+                    Path::new(&entry.path),
+                    state.config.show_hidden,
+                    crate::replace::REPLACE_MAX_TOTAL_BYTES,
+                    &mut targets,
+                );
+            } else {
+                skipped.add(SkipReason::Dir);
+            }
             continue;
         }
         targets.push(ReplaceTarget {

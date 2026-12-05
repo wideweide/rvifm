@@ -2038,8 +2038,8 @@
 - [x] SC-6 显式选中的条目本身不被父目录的忽略规则排除，其内部文件仍受 `.gitignore` 与隐藏文件配置约束（2026-12-05 SCOPE-1：`scope1_grep_scoped_root_participates_but_contents_follow_ignore_rules`，夹具带 `.git`）
 - [x] SC-7 单文件 > 16 MiB 不检索并计数，提示里可见跳过数（2026-12-05 SCOPE-1：`scope1_grep_skips_files_over_limit_and_reports` 注入小上限、`scope1_grep_skips_oversize_file_and_reports_count` 用真实 16 MiB + 1 字节文件、`scope1_grep_limit_matches_replace_file_limit`）
 - [x] SC-8 `:grep` 的结果提示带范围说明（选中 N 项 / 列表内 N 个文件）（2026-12-05 SCOPE-1：`scope1_grep_summary_scope_notes` + 各集成用例的消息断言）
-- [ ] SC-9 `:replace` 显式选中的目录条目展开为其下文件并进入确认流程；未被选中的目录条目（含 `=` 过滤出的目录）照旧跳过并计数（待验：SCOPE-2）
-- [ ] SC-10 `..` 行不是条目列表里的一项，光标停在 `..` 行时 `:replace` 由既有守卫拒绝，上级目录的文件保持原样（待验：SCOPE-2）
+- [x] SC-9 `:replace` 显式选中的目录条目展开为其下文件并进入确认流程；未被选中的目录条目（含 `=` 过滤出的目录）照旧跳过并计数（2026-12-05 SCOPE-2：`scope2_replace_expands_tagged_dir_recursively` / `scope2_replace_visual_selection_expands_dirs_but_filter_all_does_not` / `scope2_replace_selected_dir_follows_ignore_rules_inside` / `scope2_replace_frecency_visual_selection_expands_dirs` / `scope2_replace_expansion_stops_once_budget_exceeded`；符号链接目录用例 `scope2_replace_symlinked_dir_is_not_expanded` 仅 Unix 编译运行，以 CI ubuntu / macOS 为准）
+- [x] SC-10 `..` 行不是条目列表里的一项，光标停在 `..` 行时 `:replace` 由既有守卫拒绝，上级目录的文件保持原样（2026-12-05 SCOPE-2：`scope2_replace_on_parent_row_is_refused_by_existing_guard`）
 - [ ] SC-11 tutor 新增「标记后 `:grep` 只检索选中项」条目；README / GUIDE 的向导条目数与覆盖率与 `doc_metrics.py` 实测一致（待验：SCOPE-3）
 - [ ] SC-12 main 最近一次 run：test×3 + fuzz + supply-chain + harness consistency 全绿（待验：批次收尾）
 - [ ] SC-13 真实终端复验：标记子目录后 `:grep` / `:replace` 的范围与状态栏范围说明的显示效果（人工验收 deferred——无交互终端，可随时补做）

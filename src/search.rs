@@ -496,6 +496,22 @@ pub fn prune_roots(roots: Vec<PathBuf>) -> Vec<PathBuf> {
     kept
 }
 
+/// SCOPE-2：遍历目录下的文件（与 `:find` / `:grep` 同口径：尊重 .gitignore /
+/// .ignore 与隐藏文件配置，不跟随符号链接），逐个回调 (路径, 字节数)；回调返回
+/// false 即停止遍历。选中的目录本身一定参与（`ignore` 不跳过根条目）。
+pub fn for_each_file(dir: &Path, show_hidden: bool, on_file: &mut dyn FnMut(&Path, u64) -> bool) {
+    for result in walker(dir, show_hidden) {
+        let Ok(entry) = result else { continue };
+        if !entry.file_type().is_some_and(|t| t.is_file()) {
+            continue;
+        }
+        let Ok(meta) = entry.metadata() else { continue };
+        if !on_file(entry.path(), meta.len()) {
+            return;
+        }
+    }
+}
+
 /// :grep——递归内容搜索（正则逐行匹配；二进制/非 UTF-8 跳过）。
 /// 返回 (条目, 是否截断)。
 pub fn grep_files(
@@ -932,6 +948,35 @@ mod tests {
     #[test]
     fn scope1_grep_limit_matches_replace_file_limit() {
         assert_eq!(GREP_MAX_FILE_BYTES, crate::replace::REPLACE_MAX_FILE_BYTES);
+    }
+
+    #[test]
+    fn scope2_for_each_file_follows_ignore_rules_and_can_stop_early() {
+        let tmp = TempDir::new().unwrap();
+        let root = tmp.path();
+        fs::create_dir_all(root.join(".git")).unwrap();
+        fs::create_dir_all(root.join("d/skip")).unwrap();
+        for name in ["a", "b", "c", "d"] {
+            fs::write(root.join(format!("d/{name}.txt")), "0123456789").unwrap();
+        }
+        fs::write(root.join(".gitignore"), "skip/\n").unwrap();
+        fs::write(root.join("d/skip/x.txt"), "0123456789").unwrap();
+        // 全量：被 .gitignore 忽略的子目录不展开。
+        let mut all = Vec::new();
+        for_each_file(&root.join("d"), true, &mut |p, _| {
+            all.push(p.to_path_buf());
+            true
+        });
+        assert_eq!(all.len(), 4, "a/b/c/d 四个文件，skip/ 被忽略");
+        // 预算 25 字节：每个文件 10 字节，第 3 个之后累计 30 超出即停止——与遍历顺序无关。
+        let mut budgeted = Vec::new();
+        let mut total = 0u64;
+        for_each_file(&root.join("d"), true, &mut |_, size| {
+            budgeted.push(size);
+            total += size;
+            total <= 25
+        });
+        assert_eq!(budgeted.len(), 3, "累计超出预算后不再继续遍历");
     }
 
     #[test]
