@@ -1603,3 +1603,24 @@
 - [x] SCOPE-2 `:replace` 显式选中的目录递归展开：四个收集入口中被选中的目录条目展开为其下文件，未选中的目录照旧跳过；`..` 行永不展开；既有护栏不变（见 SPEC SCOPE 2；实现时核对 `O`·`:find` 列表只含文件条目，展开落在普通目录列表与 frecency 面板两个入口；2026-12-05 完成：本机 rustc 1.100.1 fmt / clippy all-targets -D warnings / build / 894 单测 + 10 集成 / `--version` 通过；符号链接目录用例仅 Unix 编译，CI 结论随批次收尾回填）
 - [x] SCOPE-3 向导与数字口径：tutor 补「标记后 `:grep` 只检索选中项」，README / GUIDE 向导条目数随 `doc_metrics.py` 同步（见 SPEC SCOPE 3；2026-12-05 完成：14 模块 128 项、61/66（92.4%）；本机 rustc 1.100.1 fmt / clippy all-targets -D warnings / build / 894 单测 + 10 集成 / `--version` 通过）
 - [x] SCOPE-4 CI 修复与核对：SCOPE-1 的 `#[cfg(unix)]` 符号链接测试在 ubuntu / macOS 的 clippy 失败（未使用变量 `tmp`，`-D warnings` 下即错误；Windows 本机编译不到该分支），harness consistency 因 R12-CI 连带失败；修复后核对各次推送的 run 并回填 ACCEPTANCE SC-5 / SC-12 与 STATE（main 红灯期间不开新任务，AGENTS §6；2026-12-05 完成：`tmp` → `_tmp`，run `47508377588`（push `5a6c613`）六个 job 全绿；本机 rustc 1.100.1 fmt / clippy all-targets -D warnings / build / 894 单测 + 10 集成 / `--version` 通过）
+
+## SEARCH-UX — 搜索结果视图与 frecency 面板对齐（2026-12-06 蒸馏；用户真实终端实测，待确认后执行，见 SPEC SEARCH-UX 节）
+
+> 来源：用户在 Linux + byobu 实测 `O` / `:grep` 的若干问题，并要求 `o` / `O` / `:find` / `:grep` / `:replace` 的行为与样式尽量与 frecency 面板一致。蒸馏前做了只读核查，根因见 SPEC SEARCH-UX 节；目标契约先行写入 SEARCH-CONTRACT §9（待落地）。编号冲突检查：`SEARCH-UX-<n>` 无历史命中。**待用户确认三项**：`:replace` 默认键（`r` 或 `R`）、屏蔽 `:` 后是否留白名单、输入态 Esc 是否两级。
+
+- [ ] SEARCH-UX-1 两个缺陷修复：S2 Normal 的 Esc 退出；搜索视图选中项进入异步预览渲染链、进入视图时首条结果同步预览（见 SPEC SEARCH-UX 1）
+- [ ] SEARCH-UX-2 契约先行：SEARCH-CONTRACT §9 按确认结果定稿，COMMAND-CONTRACT §10 替换入口、STATUSLINE-CONTRACT 布局注记同步（见 SPEC SEARCH-UX 2）
+- [ ] SEARCH-UX-3 栏内布局与标题行：覆盖层改为焦点栏内结果面板，对侧栏可见但不可交互，标题行与 frecency 同款（见 SPEC SEARCH-UX 3）
+- [ ] SEARCH-UX-4 列表行与预览标题：行按 `clip_name` 缩减（grep 保行号与内容片段），预览标题单行 `路径 · 预览`（见 SPEC SEARCH-UX 4）
+- [ ] SEARCH-UX-5 鼠标：点击行移动光标并让预览跟随，对侧栏与预览区点击无操作（见 SPEC SEARCH-UX 5）
+- [ ] SEARCH-UX-6 命令模式与替换入口：S2 / S3 屏蔽 `:`，交互式 `:replace` 绑定默认键（搜索视图与 frecency 面板同一个键）（见 SPEC SEARCH-UX 6）
+- [ ] SEARCH-UX-7 文档与验收：GUIDE / help.txt / tutor / CHANGELOG，ACCEPTANCE §162（见 SPEC SEARCH-UX 7）
+
+## IME-FOCUS — 输入法强制的焦点感知（2026-12-06 蒸馏；用户真实终端实测，待确认后执行，见 SPEC IME-FOCUS 节）
+
+> 来源：用户在 Linux + byobu 下切到别的窗口后输入法仍被 rvifm 切回英文。根因（已核实）：非输入态每 1 秒的全局强制探测只受 `FocusLost` 约束，而 tmux / byobu 默认不转发焦点事件。编号冲突检查：`IME-FOCUS-<n>` 无历史命中。**待用户确认**：`[ime] probe` 默认值。
+
+- [ ] IME-FOCUS-1 焦点判定三态：焦点事件 / X11 活动窗口比对 / 未知，判定逻辑为可单测的纯函数（见 SPEC IME-FOCUS 1）
+- [ ] IME-FOCUS-2 策略与配置：`[ime] probe = focused | always | off`，焦点未知时不后台强制，模式边界切换保留（见 SPEC IME-FOCUS 2）
+- [ ] IME-FOCUS-3 `rvifm doctor` IME 诊断与 `focus-events` 提示，GUIDE / help / CHANGELOG（见 SPEC IME-FOCUS 3）
+- [ ] IME-FOCUS-4 真实桌面验证：X11 + byobu / 原生终端 / Wayland（人工验收）

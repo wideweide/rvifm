@@ -2042,4 +2042,29 @@
 - [x] SC-10 `..` 行不是条目列表里的一项，光标停在 `..` 行时 `:replace` 由既有守卫拒绝，上级目录的文件保持原样（2026-12-05 SCOPE-2：`scope2_replace_on_parent_row_is_refused_by_existing_guard`）
 - [x] SC-11 tutor 新增「标记后 `:grep` 只检索选中项」条目（`cmd_grep_scope`）；README / GUIDE 的向导条目数与覆盖率与 `doc_metrics.py` 实测一致（2026-12-05 SCOPE-3：14 模块 128 项、61/66（92.4%）；`builtin_modules_count_is_current`）
 - [x] SC-12 main 最近一次 run：test×3 + fuzz + supply-chain + harness consistency 全绿（2026-12-05 SCOPE-4：run `47508377588`，push `5a6c613`；其间 `2a88df8` / `fe54639` / `e601876` 三个 run 因同一处 clippy 失败为红灯，根因见 NOTES 2026-12-05 SCOPE）
-- [ ] SC-13 真实终端复验：标记子目录后 `:grep` / `:replace` 的范围与状态栏范围说明的显示效果（人工验收 deferred——无交互终端，可随时补做）
+- [ ] SC-13 真实终端复验：标记子目录后 `:grep` / `:replace` 的范围与状态栏范围说明的显示效果（人工验收 deferred——无交互终端，可随时补做；2026-12-06 用户实测反馈已转入 SEARCH-UX 批次）
+
+## 162. SEARCH-UX — 搜索结果视图与 frecency 面板对齐（见 SPEC SEARCH-UX 节 / SEARCH-CONTRACT §9）
+
+未勾项为「待确认」：用户确认待定项并完成对应任务时勾选，补门禁与 CI 结论。
+
+- [ ] SU-1 S2 Normal 按 Esc 退出搜索视图回 S0；S3、查看区焦点、`:replace` 输入 / 确认下的 Esc 语义不被改动（待确认：SEARCH-UX-1，补按键级回归测试）
+- [ ] SU-2 搜索视图选中 Markdown / Office / PDF / 图片时预览能加载出来，不再停在「加载中」；`:grep` / `:find` 进入时第一条结果即有预览（待确认：SEARCH-UX-1）
+- [ ] SU-3 搜索视图为栏内面板：列表占焦点栏、对侧栏可见；点击对侧栏、Tab、BackTab 都不把焦点切过去（待确认：SEARCH-UX-3）
+- [ ] SU-4 标题行与 frecency 同款：搜索态 `/` + query + 光标 + 整行下划线；Normal 态 `Grep - NORMAL - [...]` / `Find - NORMAL - [...]`（待确认：SEARCH-UX-3）
+- [ ] SU-5 列表行在窄栏下按 `clip_name` 缩减；grep 行的行号与至少一部分内容始终可见（待确认：SEARCH-UX-4）
+- [ ] SU-6 预览区标题为单行 `路径 · 预览`，不再出现外层 `查看:` 行（待确认：SEARCH-UX-4）
+- [ ] SU-7 鼠标点击列表行移动光标、预览跟随；点击对侧栏与预览区无操作；面板内不触发拖选与右键菜单（待确认：SEARCH-UX-5）
+- [ ] SU-8 S2 / S3 按 `:` 不进入命令模式；默认键在搜索视图与 frecency 面板都进入交互式 `:replace`，grep 结果内复用 grep 模式（待确认：SEARCH-UX-6，键位待用户拍板）
+- [ ] SU-9 SEARCH-CONTRACT §9、COMMAND-CONTRACT §10、GUIDE、help.txt、tutor、CHANGELOG 与实现一致（待确认：SEARCH-UX-2 / SEARCH-UX-7）
+- [ ] SU-10 真实终端复验（Linux + byobu）：Esc 退出、Markdown 预览加载、标题行、半屏布局、鼠标点击（人工验收 deferred）
+
+## 163. IME-FOCUS — 输入法强制的焦点感知（见 SPEC IME-FOCUS 节）
+
+未勾项为「待确认」：用户确认默认策略并完成对应任务时勾选。
+
+- [ ] IF-1 焦点判定三态（焦点事件 / X11 活动窗口比对 / 未知）有纯函数单测；X11 比对只在探测到需要切换时才执行（待确认：IME-FOCUS-1）
+- [ ] IF-2 `[ime] probe` 三个取值行为明确：`focused` 下焦点未知时不做后台强制、模式边界切换保留；`always` 与改动前一致；`off` 关闭周期探测（待确认：IME-FOCUS-2，默认值待用户拍板）
+- [ ] IF-3 `rvifm doctor` 输出 IME 诊断，tmux / screen 内且未收到焦点事件时提示 `focus-events`（待确认：IME-FOCUS-3）
+- [ ] IF-4 GUIDE / help.txt / CHANGELOG 同步（待确认：IME-FOCUS-3）
+- [ ] IF-5 真实桌面验证：X11 + byobu、原生终端、Wayland——切到别的窗口后输入法不再被切回英文（人工验收 deferred）

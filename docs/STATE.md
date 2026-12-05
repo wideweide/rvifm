@@ -2,9 +2,9 @@
 
 > 本文件是中断恢复的锚点：只回答“现在跑到哪、下一步是什么”。需求定义见 [SPEC.md](SPEC.md)，任务清单见 [TASKS.md](TASKS.md)，决策理由见 [NOTES.md](NOTES.md)，评估结论见 [REVIEW.md](REVIEW.md)。详细历史以 git log 为准，本文件不重复流水账。
 
-- **更新时间**：2026-12-05
-- **当前阶段**：**M0–M126（已完成；FIX/REL-4 + FIX-7/8/9 + REL-7 全部实现关闭）；v1.6.0 GitHub Release + crates.io 1.6.0 已发布**（2026-11-28；人工项 deferred）。AUDIT-SELF 批次（2026-12-03）**3/3 完成，未发版**。SORT 批次（2026-12-03 用户指令，优先）**4/4 完成，未发版**。I18N 批次**5 项全状态落定**（I18N-1/2/3 已完成，I18N-4/5 deferred；英文 README/GUIDE 基线注释齐备）。AUDIT-EXTRACT 批次（2026-12-03 蒸馏）**8/8 完成**（CI-FLAKY、QUEUE-WORKER、DOC-METRICS-EXT、GI-MIGRATE、SORT-PREFETCH、BENCH-PR、THUMB-GRID、FTP-WEBDAV）。DOC-README 批次（2026-12-04 蒸馏）**6/6 完成，未发版**。FIX-CLIPPY 批次（2026-12-04）**1/1 完成，未发版**。FIX-18 批次（2026-12-04 用户复测）**3/3 完成，未发版**。REPLACE 批次（2026-12-05 蒸馏；`:replace` 交互式替换，用户确认三处分叉）**4/4 完成，未发版**。REPLACE-CONF 批次（2026-12-05 用户指令登记 u/l；含 `a` 批量写盘）**4/4 完成**。CI-FIX 批次（2026-12-05 用户指令；main CI 转绿，run `47474173453` 六个 job 全绿）**4/4 完成**。REL-8 批次（2026-12-05 用户裁决：不再自动发版 + Release 说明为可读摘要）**2/2 完成**。SCOPE 批次（2026-12-05 用户「接受建议，登记执行」；`:grep` / `:replace` 范围统一）**4/4 完成，未发版**。
-- **当前任务**：无——任务列表已清空（SCOPE 批次已关闭，其余为暂停 / 延期的人工项）。按 AGENTS §3 停止条件 4 停止，不发版；后续等用户指令。
+- **更新时间**：2026-12-06
+- **当前阶段**：**M0–M126（已完成；FIX/REL-4 + FIX-7/8/9 + REL-7 全部实现关闭）；v1.6.0 GitHub Release + crates.io 1.6.0 已发布**（2026-11-28；人工项 deferred）。AUDIT-SELF 批次（2026-12-03）**3/3 完成，未发版**。SORT 批次（2026-12-03 用户指令，优先）**4/4 完成，未发版**。I18N 批次**5 项全状态落定**（I18N-1/2/3 已完成，I18N-4/5 deferred；英文 README/GUIDE 基线注释齐备）。AUDIT-EXTRACT 批次（2026-12-03 蒸馏）**8/8 完成**（CI-FLAKY、QUEUE-WORKER、DOC-METRICS-EXT、GI-MIGRATE、SORT-PREFETCH、BENCH-PR、THUMB-GRID、FTP-WEBDAV）。DOC-README 批次（2026-12-04 蒸馏）**6/6 完成，未发版**。FIX-CLIPPY 批次（2026-12-04）**1/1 完成，未发版**。FIX-18 批次（2026-12-04 用户复测）**3/3 完成，未发版**。REPLACE 批次（2026-12-05 蒸馏；`:replace` 交互式替换，用户确认三处分叉）**4/4 完成，未发版**。REPLACE-CONF 批次（2026-12-05 用户指令登记 u/l；含 `a` 批量写盘）**4/4 完成**。CI-FIX 批次（2026-12-05 用户指令；main CI 转绿，run `47474173453` 六个 job 全绿）**4/4 完成**。REL-8 批次（2026-12-05 用户裁决：不再自动发版 + Release 说明为可读摘要）**2/2 完成**。SCOPE 批次（2026-12-05 用户「接受建议，登记执行」；`:grep` / `:replace` 范围统一）**4/4 完成，未发版**。SEARCH-UX 批次（2026-12-06 蒸馏；用户真实终端实测，搜索结果视图与 frecency 面板对齐）与 IME-FOCUS 批次（2026-12-06 蒸馏；输入法强制的焦点感知）**已登记，待用户确认后执行**。
+- **当前任务**：无——SEARCH-UX（7 项）/ IME-FOCUS（4 项）已登记未执行，按 AGENTS §8.3 待用户确认；确认后从 SEARCH-UX-1 开始。
 - **阶段状态**：M0–M38-3 + AUDIT + MISC 全部完成（checkpoint 2bff891；单测数见各批次关闭记录，当前值以 `src/` 内 `#[test]` 计数为准）；M11-6 清单第 1 项 foot 已过；**0.9.0/0.10.0 经用户决策跳过不再发布**（版本序列 0.8.0 → 0.11.0 → 0.11.1）
 - **基线**：不固化 commit hash，以执行时的 `HEAD` 为准；提交文档后 HEAD 变化属正常，无需回改本文档
 
@@ -16,7 +16,7 @@
 - M28-1 Windows junction 回退人工验证；M31-2 装 7z 环境 cab/lzh 提示区分（人工，随 M11-6 模式保留）。
 - PROC-1：预算门控与断点落地协议已生效（用户 2026-11-19 确认），为「自动续轮」第 3 条停止条件。
 - REL-3b：**已完成**——用户鉴权后回填 v1.0.0/v1.1.0 的 `SHA256SUMS.txt`（各 4 行，API 核实）。
-- FIX-9-M1：真实 Linux IBus/Fcitx/Fcitx5 桌面会话人工验收——2026-12-03 用户反馈「其他窗口/GUI 输入中文后返回 rvifm 自动切回英文」，与 force_ascii/periodic probe 行为一致，视为符合预期。
+- FIX-9-M1：真实 Linux IBus/Fcitx/Fcitx5 桌面会话人工验收——2026-12-03 用户反馈「其他窗口/GUI 输入中文后返回 rvifm 自动切回英文」，当时记为符合预期。**2026-12-06 重新定性为缺陷**：用户在 byobu 下切到别的窗口后输入法仍被强制切回英文（周期探测只受 `FocusLost` 约束，tmux / byobu 默认不转发焦点事件），转入 IME-FOCUS 批次处理。
 - FIX-9-CI：Windows/macOS 条件编译验收 deferred；本机未安装这两个平台 target，交由对应 CI runner。
 - TUTOR-BADGE-M1：真实终端徽章呼吸/扫光与弹窗遮挡视觉确认 **已解决**（2026-12-03 用户人工测试通过）。
 - REVIEW-TPL（2026-12-04）：review 模板化结论已蒸馏投递并**执行关闭（3/3）**——新建 `docs/templates/REVIEW-TASK.md`、AGENTS §11 加触发规则；不做 skill 封装。
@@ -24,7 +24,8 @@
 
 ## 下一步
 
-1. 任务列表已清空（SCOPE 批次 4/4 关闭，main CI 全绿：run `47508377588`）——按 AGENTS §3 停止条件 4 停止，不发版；后续等用户指令。
+1. SEARCH-UX / IME-FOCUS 待用户确认（SPEC 两节的「待用户确认」）：`:replace` 默认键（`r` 或 `R`）、S2 / S3 屏蔽 `:` 后是否留白名单、`O` 输入态 Esc 是否两级、`[ime] probe` 默认值。确认后按 SEARCH-UX-1 → SEARCH-UX-7 → IME-FOCUS-1 → IME-FOCUS-4 执行。
+2. 上一批次：SCOPE 4/4 关闭，main CI 全绿（run `47508377588`）。
 2. 人工项（可随时补做）：标记子目录后在真实终端复验 `:grep` / `:replace` 的范围与状态栏范围说明（ACCEPTANCE SC-13）；REPLACE-CONF 批次收尾的真实进程冒烟 `l` / `u` / `a`；REPLACE-4 附带修复的命令行回归（带参数的内部命令行 Enter 丢参）建议在真实终端复验 `:grep foo`、`:replace /a/b/` 各一次。
 3. 发版时（仅由用户指令发起）：按 PLAN §4 流程，先写 Release 摘要 `docs/release-notes/v<x.y.z>.md`（模板 `docs/templates/RELEASE-NOTES.md`）再推 tag——缺摘要时 release job 直接失败。
 4. CMD-EXT-1 真实桌面输入法往返（fcitx5/ibus/Win32 IME）因终端 TUI 环境依赖 deferred，可人工补验。

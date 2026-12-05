@@ -3399,3 +3399,71 @@ append_rules = [
 **执行顺序**：SCOPE-1 → SCOPE-2 → SCOPE-3。
 
 **门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §161 验证；真实终端复验为人工项。
+
+## SEARCH-UX — 搜索结果视图与 frecency 面板对齐（2026-12-06 蒸馏；用户真实终端实测，待确认后执行）
+
+**来源**：用户在 Linux + byobu 的真实终端实测 `O` / `:grep`，并要求 `o` / `O` / `:find` / `:grep` / `:replace` 的行为模式与样式尽量与 frecency 面板保持一致。蒸馏前做了一次只读核查，以下是已核实的现状（逐条读过代码，不是推测）：
+
+- **S2 Normal 按 Esc 不退出**：`live_find_key` 的退出分支写成 `KeyCode::Esc | KeyCode::Char('c') if ctrl`——守卫作用于整个或模式，Esc 落到默认分支被忽略，只有 Ctrl-C 能退出；契约与状态栏提示都写着「Esc 退出」，也没有覆盖这一条的测试。
+- **预览区永远「加载中」**：Markdown 预览只读渲染缓存，而异步渲染只为「目录光标的预览目标」和 frecency 面板启动，搜索视图的选中项从不触发，`.md` 因此一直是占位。`:grep` 进入时也没有为第一条结果同步预览。
+- **预览区多一行标题**：外层画 `查看: 文件名`，内层 `render_view_path` 再画 `路径 · 预览`；frecency 面板与普通预览只有一行。
+- **行不裁剪**：grep 行是图标 + 完整的 `路径:行号: 内容`，长路径把行号和内容挤出屏幕；frecency 面板与目录列表都按 `clip_name` 缩减。
+- **鼠标无响应**：`handle_mouse` 在搜索视图模式下直接返回。
+- **整屏覆盖层**：标签栏、主区、状态栏全被替换，对侧栏不可见；frecency 面板是栏内面板（列表占焦点栏，对侧栏保持可见）。
+- **标题行不同**：搜索视图是 `grep 内容搜索  GREP SEARCH  /query [N 项]`，无下划线、无输入光标；frecency 是 `/` + query + 闪烁光标 + 整行下划线。
+- **命令模式没有边界**：S2 / S3 放行 `:`，但没有任何白名单，任意命令都作用在底层 tab 上。
+- **`:replace` 没有按键入口**：只能经 `:`；frecency 面板里 `:` 被忽略，所以 COMMAND-CONTRACT §10.2 写的「frecency 面板」在按键上到不了。
+- **`:find` 静态结果视图**沿用目录列表模型，行样式与裁剪本来就和目录列表同源——核查结论是不需要改。
+
+**目标态**：搜索视图成为与 frecency 面板同一模型的「栏内结果面板」。逐项矩阵见 SEARCH-CONTRACT §9，要点：
+
+| 维度 | 目标态 | 与 frecency 面板 |
+| --- | --- | --- |
+| 布局 | 列表占焦点栏（半屏），对侧栏保持可见但不可点击、不可切焦点；预览开启时占对侧栏 | 一致 |
+| 标题行 | 搜索态 `/` + query + 闪烁光标 + 整行下划线；Normal 态 `Grep - NORMAL - [pattern …]` | 一致（仅名称） |
+| 列表行 | 空格 + 图标 + 文本，按 `clip_name` 缩减；grep 行保住行号与部分内容 | 一致（grep 多行号与内容） |
+| 预览 | `w` 开关，默认显隐沿用 FIX-19；标题单行 `路径 · 预览` | 一致 |
+| 鼠标 | 点击列表行 = 移动光标、预览跟随 | 不一致（frecency 点击即跳转） |
+| 命令模式 | S2 / S3 不放行 `:` | 一致 |
+| `:replace` | 默认键进入交互式替换，搜索视图与 frecency 面板同一个键 | 一致 |
+
+**MUST**
+
+1. **SEARCH-UX-1 两个缺陷修复**：① S2 Normal 的 Esc 退出搜索视图（补回归测试，S3、查看区焦点、`:replace` 输入 / 确认下的 Esc 语义不得被改动）；② 搜索视图选中项进入与目录预览、frecency 面板同一条异步渲染链（Markdown / Office / PDF / 图片），`:grep` / `:find` 进入时为第一条结果同步预览。
+2. **SEARCH-UX-2 契约先行**：SEARCH-CONTRACT §9 按确认结果定稿；COMMAND-CONTRACT §10（替换入口）、STATUSLINE-CONTRACT（模式名不变，布局改栏内）同步。
+3. **SEARCH-UX-3 栏内布局与标题行**：覆盖层改为焦点栏内的结果面板；对侧栏可见但不可交互（鼠标点击、Tab、BackTab 都不切焦点）；标题行与 frecency 同款；`LayoutMode::Single` 与窄屏下同口径。
+4. **SEARCH-UX-4 列表行与预览标题**：行文本按 `clip_name` 缩减，grep 行保证行号与至少一部分内容可见；移除外层 `查看:` 标题行。
+5. **SEARCH-UX-5 鼠标**：点击列表行移动光标并让预览跟随；点击对侧栏、预览区无操作；面板内不触发拖选与右键菜单。
+6. **SEARCH-UX-6 命令模式与替换入口**：S2 / S3 不再放行 `:`；交互式 `:replace` 绑定默认键，在搜索视图 S2 / S3 与 frecency 面板 Normal 态都生效；keymap 可改绑。
+7. **SEARCH-UX-7 文档与验收**：GUIDE、help.txt、tutor、CHANGELOG 同步；真实终端复验为人工项。
+
+**SIMPLIFIED**：`:find` 静态结果视图保留虚拟目录模型（可操作、命名搜索、过滤器），呈现不并入本批；`O` 仍直接进 S1 输入态。
+
+**OUT_OF_SCOPE**：把 `:find` 静态结果迁到结果面板（涉及 M17 / M38-1 的可操作语义）；结果列表的 dd / d 删除；frecency 面板自身行为的调整。
+
+**待用户确认**（执行前）：① `:replace` 默认键取 `r`（仅搜索视图；frecency 的 `r` 仍是移除书签）还是 `R`（两个列表统一，推荐）；② S2 / S3 屏蔽 `:` 后是否保留 `:help` / `:q` 白名单（推荐不留，与 frecency 一致）；③ `O` 输入态的 Esc 是否也改成两级（推荐沿用 NOTES 决策②，直接退出）。
+
+**执行顺序**：SEARCH-UX-1 → SEARCH-UX-2 → SEARCH-UX-3 → SEARCH-UX-4 → SEARCH-UX-5 → SEARCH-UX-6 → SEARCH-UX-7。
+
+**门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §162 验证。
+
+## IME-FOCUS — 输入法强制的焦点感知（2026-12-06 蒸馏；用户真实终端实测，待确认后执行）
+
+**来源**：用户在 Linux + byobu 下实测——只要 rvifm 所在的 byobu 窗口还在，切到别的 GUI / 终端后输入法也经常被 rvifm 强制切回英文。已核实的现状：Linux 上 rvifm 在所有非输入态每 1 秒探测一次输入法，非英文就执行 `fcitx5-remote -c` / `fcitx-remote -c` / `ibus engine xkb:us::eng`；这是会话级全局切换，改的是当前有焦点的那个窗口的输入法。唯一的闸门是 `FocusLost` 触发的挂起标志，而 tmux / byobu 默认不向面板转发焦点事件（需要 `focus-events on`），rvifm 收不到 `FocusLost`，探测就不会停。此前把「切回 rvifm 自动变英文」记为符合预期，没有看到它的另一面。
+
+**MUST**
+
+1. **IME-FOCUS-1 焦点判定**：周期探测区分「rvifm 所在终端是焦点窗口」与「确认不了焦点」两种结论。判定信号按优先级：① 终端焦点事件（已有：失焦挂起、回焦恢复）；② X11 下活动窗口比对（`_NET_ACTIVE_WINDOW` / `_NET_WM_PID` 与 rvifm 所在终端的进程比对，tmux 内经 `TMUX` 与客户端 tty 定位），且只在探测到需要切换时才查询，不每秒拉起进程；③ 都不可用（Wayland、定位不到终端窗口）→「焦点未知」。判定逻辑写成可单测的纯函数。
+2. **IME-FOCUS-2 焦点未知时的策略**：新增配置 `[ime] probe`，取值 `focused`（默认，待确认）/ `always`（现状）/ `off`。`focused` 下焦点未知时不做后台强制，只保留模式边界切换（进入 Normal、离开输入态、Normal 下 Esc、回焦、启动）。`always` 留给不介意影响的用户。
+3. **IME-FOCUS-3 诊断**：`rvifm doctor` 输出 IME 诊断（是否启用、探测到的输入法框架、是否收到过焦点事件、是否在 tmux / screen 内、活动窗口判定结果）；在 tmux / screen 内且从未收到焦点事件时提示开启 `focus-events`。GUIDE、help.txt、CHANGELOG 同步。
+4. **IME-FOCUS-4 真实桌面验证**（人工）：X11 + byobu、原生终端、Wayland 各一轮。
+
+**SIMPLIFIED**：X11 比对依赖可选的 `xprop`，不存在时视为焦点未知；不做桌面级监听服务。
+
+**OUT_OF_SCOPE**：Windows / macOS 的输入法（现状为空操作）；Wayland 各合成器的专用接口。
+
+**待用户确认**：`[ime] probe` 的默认值取 `focused`（推荐：不再影响别的窗口，代价是焦点未知时回到 rvifm 可能要按一次 Esc 才切英文）还是 `always`。
+
+**执行顺序**：IME-FOCUS-1 → IME-FOCUS-2 → IME-FOCUS-3 → IME-FOCUS-4。
+
+**门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §163 验证。
