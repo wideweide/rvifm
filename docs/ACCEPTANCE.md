@@ -1995,3 +1995,16 @@
 - [x] R4-4 GUIDE / NOTES / 本文 / COMMAND-CONTRACT §10 一致；help.txt、tutor 条目（126→127）、README/GUIDE 覆盖率口径（61/66）、CHANGELOG 同步；harness 十六条全绿（2026-12-05 自检：doc_metrics 14 模块 127 项、61/66（92.4%））
 - [x] R4-5 命令行回归（批次端到端冒烟发现）：带参数的内部命令行按 `Enter` 直接执行输入行原文，参数不再被补全候选覆盖（`cmdext2_typed_args_line_executes_as_is`；COMMAND-CONTRACT §3.1/§3.2/§3.5、GUIDE §11.5 同步）
 - [x] R4-6 真实进程端到端冒烟（伪终端，本机手工执行，不入 CI）：目录列表 `= ` 过滤 → `:replace /foo/bar/` → `a` 二次确认 → 全部替换 → `u` 整体撤销；无参数两段输入逐处 `y`；`:grep` 结果列表内 `:replace` 复用 pattern、列表刷新为 2 项、列表内 `u` 恢复 3 项；屏幕出现进度 / 输入提示 / 汇总，`:q` 正常退出、无 panic
+
+## 158. REPLACE-CONF — `:replace` 确认流程增强（见 SPEC REPLACE-CONF 节 / COMMAND-CONTRACT §10.5）
+
+未勾项均为「待验」：对应任务完成时勾选并补门禁结论。
+
+- [ ] RC-1 COMMAND-CONTRACT §10.5（`l` / `u` 键位、`a` 批量写盘、提示行 `替换 N/M · file:line · y/n/l/a/q/u`）、STATUSLINE-CONTRACT 注记、GUIDE §6、help.txt、tutor 文案与 SPEC 一致（待验：REPLACE-CONF-1 自检）
+- [ ] RC-2 同一行多处 / 多文件的全部替换内容正确；某文件写失败时仅该文件本次的待替换处计失败、其余文件照常，内存与磁盘一致（待验：`replace_conf_a_batch_write`、`replace_conf_a_write_failure_isolated`）
+- [ ] RC-3 全部替换不再逐处整文件重写：每个文件只写一次盘（待验：`replace_conf_a_single_write_per_file` + 基准复测）
+- [ ] RC-4 没有任何已替换匹配的文件不算被改：无替换或全部撤回的会话不入撤销栈（待验：`replace_conf_touched_follows_states`）
+- [ ] RC-5 `l` 替换当前这一处并退出、给汇总；写入失败同样退出并计失败（待验：`replace_conf_l_replaces_and_exits`）
+- [ ] RC-6 `u` 撤回最近一处已替换：文件与内存恢复、光标回到该处、可连续撤回、其间跳过的保持跳过、前进越过已处理项；无可撤回时提示；写失败时保持已替换（待验：`replace_conf_u_undo_last_replaced`、`replace_conf_u_nothing_to_undo`、`replace_conf_u_write_failure_keeps_state`）
+- [ ] RC-7 提示行为 `替换 N/M · file:line · y/n/l/a/q/u`，不新增状态栏模式名（待验：`replace3_status_progress_hint` 等既有用例更新）
+- [ ] RC-8 基准复测：`a` 1 MiB × 500 处由秒级降到百毫秒内（待验：临时基准，本机手工，不入 CI）

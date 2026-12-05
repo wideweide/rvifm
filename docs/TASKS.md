@@ -1569,3 +1569,12 @@
 - [x] REPLACE-2 命令解析与目标列表收集：`src/replace.rs` 纯逻辑层（`/模式/替换/` 解析、文件预检读入、逐行匹配计划、`y`/`n`/`a` 应用引擎与写盘）+ `src/app/replace.rs`（目标优先级 t → v → 特殊列表 → 普通目录列表拒绝；目录 / 二进制 / 非 UTF-8 / 符号链接 / 远端 / 归档内 / 过大跳过计数；`replace` 进命令表与补全描述、结果视图守卫豁免、keymap `Action::Replace` 无默认绑定）、搜索结果视图列表焦点放行 `:` 与命令后回流（`settle_after_command`）；交互输入与确认 UI 随 REPLACE-3（2026-12-05：rustup stable 1.100.1 下 883 单测 + 14 集成（隔离 HOME）、fmt / clippy all-targets -D warnings / build / `--version` / harness 十六条全绿，未发版）
 - [x] REPLACE-3 交互输入与逐一确认：`InputMode` 三个标记变体 + `AppState.replace` 流程状态、输入行两段提示与正则校验变红（Enter 不生效）、grep 无参数复用 pattern 只提示「替换为」、y/n/a/q 确认（`a` 二次确认，Enter 仅在此等同 y）、对侧查看区同源样式定位匹配行并高亮当前处（会话内存渲染）、列表光标跟随与退出恢复、进度提示不新增模式名、keymap 入口守卫对齐；撤销入栈随 REPLACE-4（2026-12-05：rustup stable 1.100.1 下 896 单测 + 14 集成（隔离 HOME）、fmt / clippy all-targets -D warnings / build / `--version` / harness 十六条全绿，未发版）
 - [x] REPLACE-4 撤销、刷新与文档：`UndoableOp::ReplaceSession` 整会话入栈 / `u` 逐文件写回、grep 结果列表刷新（按 grep 模式判定、t/v 随移除平移）与撤销恢复（结果列表内补 `u`）、目录列表重读与预览缓存失效、GUIDE 教程、NOTES 取舍、ACCEPTANCE 对齐、tutor 条目（126→127）、README/GUIDE 覆盖率（61/66）、CHANGELOG；附带修复批次冒烟发现的命令行回归——带参数的内部命令行 Enter 不再被补全候选覆盖（COMMAND-CONTRACT §3.1/§3.2/§3.5）（2026-12-05：rustup stable 1.100.1 下 902 单测 + 14 集成（隔离 HOME）、fmt / clippy all-targets -D warnings / build / `--version` / harness 十六条全绿；伪终端真实进程冒烟目录列表与 grep 列表两场景全过，未发版）
+
+## REPLACE-CONF — `:replace` 确认流程增强（2026-12-05 用户指令登记 u/l；其余按 agent 建议，见 SPEC REPLACE-CONF 节）
+
+> 来源：REPLACE 批次关闭后的追问——用户确认登记 `u`（撤回上一处已替换）/ `l`（替换并退出）；实测 `a` 逐处整文件重写导致秒级界面冻结，用户裁定「其它按建议」即修 `a`。编号冲突检查：`REPLACE-CONF-<n>` 无历史命中。
+
+- [ ] REPLACE-CONF-1 契约与文档先行：COMMAND-CONTRACT §10.5 按键表（l / u / a 批量写盘 / 提示行）、STATUSLINE-CONTRACT 注记、GUIDE §6、help.txt、tutor 文案（见 SPEC REPLACE-CONF 1）
+- [ ] REPLACE-CONF-2 写盘路径重构：按行片替换、`a` 每文件一次写盘与失败隔离、被改文件按状态推导（见 SPEC REPLACE-CONF 2）
+- [ ] REPLACE-CONF-3 `l` 替换并退出 + 提示行更新为 `y/n/l/a/q/u`（见 SPEC REPLACE-CONF 3）
+- [ ] REPLACE-CONF-4 `u` 撤回上一处已替换：会话引擎反向拼接、光标回到该处、前进越过已处理项、无可撤回 / 写失败提示（见 SPEC REPLACE-CONF 4）
