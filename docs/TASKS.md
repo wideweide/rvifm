@@ -423,7 +423,7 @@
 
 - [x] PROC-1 预算门控与断点落地协议（已写入 AGENTS §3 + ACCEPTANCE §1；无代码改动；用户 2026-11-19 复核蒸馏准确性后确认生效）
 
-- [x] MISC-1 提供 `rv` 短别名二进制（与 `rvifm` 并存；项目名/crate/主二进制名不变；Cargo `[[bin]]` + 安装产物 + README 说明；2026-11-20 完成：双 [[bin]] 同 main.rs、rv test=false、CI 归档双二进制、冒烟测试）
+- [x] MISC-1 提供 `rv` 短别名二进制（**2026-12-06 由 ALIAS-REMOVE 撤销**：只保留 `rvifm`，本地别名写入 `:help`；历史完成于 2026-11-20：双 [[bin]] 同 main.rs、CI 归档双二进制、冒烟测试）
 
 ## M35 — 文档与发布一致性（2026-11-21 增补；见 SPEC M35 节，已确认登记并执行）
 
@@ -1648,4 +1648,10 @@
 > 来源：`PERF-LINUX-1` 实测（COMPARISON §7）后的用户裁决。编号冲突检查：`PERF-TUNE` 前缀在 docs/ 与 src/ 零命中。只做 release profile 优化与归档单份二进制；懒初始化 / PGO / feature 分层不在本批（SPEC OUT_OF_SCOPE）。顺序：PERF-TUNE-1 → PERF-TUNE-2。
 
 - [x] PERF-TUNE-1 `[profile.release]` 加 strip/lto/codegen-units=1，保留 panic=unwind 与 musl 矩阵（见 SPEC PERF-TUNE 1；2026-12-06 完成：gnu 本地 release 67,066,528 → 44,829,872 B（-33.2%），`--version`/`--help` 冒烟、956 单测 + 14 集成、fmt/clippy/build/harness 全绿；musl 归档随 PT-2 验证）
-- [x] PERF-TUNE-2 release 三条腿归档改单份二进制数据（rv 硬链接指向 rvifm），体积实测回填 COMPARISON §7（见 SPEC PERF-TUNE 2；2026-12-06 完成：ci.yml 新增 hardlink 步骤，Unix `ln` + inode/`cmp`、Windows `mklink /H` + `cmp`；本地 gnu 同法模拟 tar 成员为硬链接、两副本 38,417,691 B → 单份 19,207,384 B（-50.0%）；YAML 解析通过、harness 十六条绿；三腿 tag run 与 musl 静态断言 deferred——不自动发版）
+- [x] PERF-TUNE-2 归档单份数据（**2026-12-06 由 ALIAS-REMOVE 取代**：硬链接步骤已删除，改为只发 `rvifm`；当时完成记录：ci.yml hardlink 步骤、本地 gnu 模拟两副本 38,417,691 B → 单份 19,207,384 B（-50.0%），体积数字保留在 COMPARISON §7.8）
+
+## ALIAS-REMOVE — 移除 rv 短别名，仅保留 rvifm（2026-12-06 用户指令，见 SPEC ALIAS-REMOVE 节）
+
+> 来源：PERF-TUNE 归档单份数据后用户裁决——只要 `rvifm`，本地别名写法进帮助即可。编号冲突检查：`ALIAS-REMOVE` 前缀在 docs/ 与 src/ 零命中。取代 MISC-1 的双 bin 定义与 PERF-TUNE-2 的硬链接方案。
+
+- [x] ALIAS-REMOVE-1 移除 `[[bin]] rv` 与其冒烟测试、release 归档只含 `rvifm`、帮助/文档说明本地别名创建（见 SPEC ALIAS-REMOVE 1–4；2026-12-06 完成：Cargo 只留一个 bin、清旧产物后 debug/release 均只有 rvifm；CI 矩阵单文件 + 删除 hardlink 步骤、musl 三腿不变；help.txt 末尾新增本地别名段；README/GUIDE/英文派生文档同步；956 单测 + 13 集成、fmt/clippy all-targets/build/YAML/harness 全绿；未发版）

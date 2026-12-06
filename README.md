@@ -133,7 +133,7 @@ vifm 是一个成熟、强大的双栏文件管理器，但它的许多核心能
 ```text
 ┌─────────────────────────────────────────────┐
 │                  rvifm (binary)             │
-│  rvifm / rv    → 文件管理器 TUI（rv 为短别名）│
+│  rvifm          → 文件管理器 TUI               │
 │  rvifm pick     → 只读模糊选择器              │
 │  rvifm record   → 静默记录访问事件            │
 └─────────────────────────────────────────────┘
@@ -161,7 +161,7 @@ vifm 是一个成熟、强大的双栏文件管理器，但它的许多核心能
 
 ## 快速开始
 
-> 推荐下载 GitHub Release 归档（v1.6.0，含 `rvifm`/`rv` 与 SHA256SUMS）；`cargo install rvifm` 现在安装的就是 1.6.0，本地开发用 `cargo run`。
+> 推荐下载 GitHub Release 归档（v1.6.0，含 `rvifm` 与 SHA256SUMS）；`cargo install rvifm` 现在安装的就是 1.6.0，本地开发用 `cargo run`。需要 `rv` 短别名时请本地自行创建（见应用内 `:help` 的「短别名（可选）」）。
 
 ```bash
 # 构建
@@ -169,7 +169,7 @@ git clone https://github.com/wideweide/rvifm
 cd rvifm
 cargo build --release
 
-# 运行（`rv` 为等价短别名，行为与 rvifm 完全一致）
+# 运行（官方只提供 rvifm 一个可执行文件）
 ./target/release/rvifm
 
 # 帮助（应用内）

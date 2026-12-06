@@ -2755,7 +2755,7 @@ append_rules = [
 - **keyword 长度分工（2026-11-19 定稿）**：单字符 keyword = marks 两键导航（`'<char>`）；多字符 keyword = `o` / `:j` / `:J` 搜索的高优先级匹配。`:bmark` 等 vifm 命令与 `:keyword` 共用 frecency 数据，后者保留为兼容命令。见 M25-2 与 NOTES §10。
 - **发布规则（2026-11-19 定稿）**：任务列表全部完成后自动发布 0.9.0；见 AGENTS §3 与 PLAN §4。
 - **compaction 阈值（2026-11-19 定稿）**：默认 5000 条事件触发 compaction；惰性触发机制由 AUDIT-4 实现，阈值配置面随该任务落地。
-- **短别名（2026-11-19 定稿）**：提供 `rv` 二进制别名，与 `rvifm` 并存；项目名、crate 名、主二进制名仍为 `rvifm`。
+- **短别名（2026-11-19 定稿，2026-12-06 撤销）**：曾提供 `rv` 二进制别名；现由 ALIAS-REMOVE 移除，只保留 `rvifm`，本地别名创建方法见应用内 `:help`。项目名、crate 名、主二进制名仍为 `rvifm`。
 
 ### 6.2 仍待定
 
@@ -3475,12 +3475,29 @@ append_rules = [
 **MUST**
 
 1. **PERF-TUNE-1 release profile 体积优化**：在 `[profile.release]` 增加 `strip = "symbols"`、`lto = "thin"`、`codegen-units = 1`；**必须保留 `panic = "unwind"`**（AGENTS §5.5 pdf-visual 硬约束）；不新增依赖、不改变默认 feature、不改变 musl 目标矩阵；优化后 `--version` / `--help` 冒烟与全量门禁不变。
-2. **PERF-TUNE-2 归档单份二进制**：release 三条腿（x64-musl / aarch64-musl / windows-msvc）打包时，归档内 `rv` 与 `rvifm` 指向**同一份数据**（Unix 硬链接 / Windows 硬链接），不再把两份独立编译产物塞进 tar；`cargo install` 的双 bin 定义不动；`rv` 短别名行为不变（`--version` 冒烟验证）；musl 静态链接断言与 SHA256SUMS 数量守卫（3 个归档）不变。
+2. **PERF-TUNE-2 归档单份二进制（已被 ALIAS-REMOVE 取代，历史记录）**：原方案为 `rv` 与 `rvifm` 硬链接共享一份数据；2026-12-06 用户裁决直接移除 `rv`，只发 `rvifm`，硬链接步骤已删除。musl 静态链接断言与 SHA256SUMS 数量守卫（3 个归档）不变。
 
-**SIMPLIFIED**：只消除归档内的数据重复，不在安装脚本里自动创建硬链接（用户解包后得到两个名字指向同一文件，Windows 为硬链接副本）；不删 `[[bin]] rv`（MISC-1 硬约束）。
+**SIMPLIFIED**：当前为「单二进制归档」——不自动创建别名、不在安装脚本里做硬链接；`rv` 完全移除，本地创建方法见 `help.txt` 的「短别名（可选）」。
 
 **OUT_OF_SCOPE**：懒初始化（IME/notify/预览 worker/redb 延迟启动）、PGO、feature 分层瘦身、动态链接系统库、更换分配器、ratatui 渲染层改造——成本高或涉及产品边界，留待后续批次评估，本批不做。
 
 **执行顺序**：PERF-TUNE-1 → PERF-TUNE-2。
 
 **门禁**：AGENTS §6 全量；musl 归档需 `--version` / 静态链接断言 / SHA256SUMS 三条守卫通过；体积数字写入 `docs/COMPARISON.md` §7 并注明方法。
+
+## ALIAS-REMOVE — 移除 rv 短别名，仅保留 rvifm（2026-12-06 用户指令）
+
+**来源**：用户在 PERF-TUNE 归档单份数据讨论后裁决——「移除别名 `rv` 吧，编译测试都不生成，发布也不带了，仅使用一个 `rvifm`，仅在帮助说明中本地如何创建别名就好」。取代 MISC-1 的 `rv` 双 bin 定义与 PERF-TUNE-2 的硬链接方案。
+
+**MUST**
+
+1. **ALIAS-REMOVE-1 单一可执行文件**：删除 `Cargo.toml` 的 `[[bin]] rv` 块，`cargo build` / `cargo build --release` / `cargo install rvifm` 只产出 `rvifm`（Windows `rvifm.exe`）；删除 `tests/cli.rs` 中依赖 `CARGO_BIN_EXE_rv` 的冒烟测试。
+2. **发布归档只含 `rvifm`**：`.github/workflows/ci.yml` release 矩阵 `binaries` 改为单文件（Windows `rvifm.exe`），移除 PERF-TUNE-2 的 hardlink 步骤；musl 三腿、aarch64 静态 ELF 断言、SHA256SUMS 数量守卫 3（归档数）不变。
+3. **帮助说明本地别名做法**：`src/app/help.txt` 增「短别名（可选）」段，给出 Linux/macOS 的 `alias rv=rvifm` 或符号链接、Windows 的 `doskey` / PowerShell `Set-Alias` 示例；README / GUIDE 及英文派生文档去掉「归档含 rv / `cargo install` 同时安装 rv」的表述（英文仅同步事实，不作为验收依据）。
+4. **文档一致性**：TASKS MISC-1 条目标注被本批取代；ACCEPTANCE MISC-1 / D1 / PT-3 段落按当前事实更新；`docs/COMPARISON.md` §1 / §4 / §5 / §7.8 的「双二进制 / 硬链接」改为「单二进制」；STATE / NOTES 记录决策与 WHY。
+
+**SIMPLIFIED**：不在安装脚本或 Cargo 构建脚本里自动创建别名；别名完全由用户本地自行选择（shell alias / 符号链接 / doskey）。
+
+**OUT_OF_SCOPE**：不删除 `:gitui` 等命令级兼容别名（与二进制名无关）；不重写历史 Release/评审文档中的旧事实（它们是当时记录）。
+
+**门禁**：AGENTS §6 全量；`cargo build --release` 产物只有 `rvifm`；`cargo test` 集成测试不再引用 `CARGO_BIN_EXE_rv`；CI YAML 解析通过；musl 矩阵与静态断言不变。

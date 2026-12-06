@@ -71,10 +71,10 @@
 | 项目 | 版本 | 平台 | 资产 | 压缩格式 | 压缩大小 | 解压后总量 | 主二进制 |
 |---|---|---|---|---|---|---|---|
 | vifm | 0.14.5 | Windows x64 | `vifm-w64-se-0.14.5-binary.zip` | ZIP (deflate) | **1,588,178 B**（≈1.51 MiB） | **3,907,408 B**（≈3.73 MiB） | `vifm.exe` **1,904,470 B**（≈1.82 MiB） |
-| rvifm | 1.6.0 | Windows x64 | `rvifm-v1.6.0-windows-x64.tar.gz` | tar + gzip | **43,749,458 B**（≈41.72 MiB） | **116,416,512 B**（≈111.02 MiB） | `rvifm.exe` = `rv.exe` 各 **58,208,256 B**（≈55.51 MiB） |
+| rvifm | 1.6.0 | Windows x64 | `rvifm-v1.6.0-windows-x64.tar.gz` | tar + gzip | **43,749,458 B**（≈41.72 MiB） | **116,416,512 B**（≈111.02 MiB） | `rvifm.exe` **58,208,256 B**（≈55.51 MiB）（v1.6.0 线上归档另含 `rv.exe`，现已移除） |
 
 vifm 解压树构成：`vifm.exe` 1.90 MB + `win_helper.exe` 19,670 B + `data/`（配色/插件/文档/图标）1,300,740 B + 文本文档约 0.66 MB。
-rvifm 解压树只含 **两枚同尺寸二进制**（`rvifm.exe` 与 `rv.exe`），无额外数据文件；二者长度相同但 **SHA-256 不同**（`rvifm.exe` 以 `8509A15B…` 开头、`rv.exe` 以 `44A8FB69…` 开头），推测因 bin 名/构建元数据不同，非字节级重复。
+v1.6.0 线上 rvifm 解压树曾含 **两枚同尺寸二进制**（`rvifm.exe` 与 `rv.exe`），无额外数据文件；二者长度相同但 **SHA-256 不同**（`rvifm.exe` 以 `8509A15B…` 开头、`rv.exe` 以 `44A8FB69…` 开头），推测因 bin 名/构建元数据不同。**2026-12-06 起 `rv` 已移除（ALIAS-REMOVE），后续归档只含 `rvifm`。**
 
 **比值（Windows 同平台）**：压缩产物 **27.5×**、主二进制 **30.6×**、解压总量 **29.8×**（均为 rvifm / vifm）。
 
@@ -132,7 +132,7 @@ rvifm 解压树只含 **两枚同尺寸二进制**（`rvifm.exe` 与 `rv.exe`）
 
 1. **静态链接整套 Rust 依赖**：rvifm 把 SSH（russh / rustls 系 crypto）、`syntect` 语法高亮、图片编解码（`image` + `ratatui-image`）、归档编解码（zip / flate2 / bzip2 / xz / zstd / 7z）、Office 解析（`office_oxide`）、PDF（`pdf-inspector`）、`regex`、`redb`、`tokio` 等全部编译进**单个静态可执行**；vifm 在 Linux 动态链接系统库，其 Windows `se` 构建也只把 ncurses 静态捆绑，体积仅 1.9 MB。
 2. **release profile 未做体积优化**：`Cargo.toml` 的 `[profile.release]` 只设了 `panic = "unwind"`，未开 `strip` / `lto` / `codegen-units=1`，二进制保留符号表等非运行必需数据。
-3. **重复打包两枚二进制**：`[[bin]]` 同时产出 `rvifm` 与 `rv`，归档里放了两份各 58 MB 的文件，解压体积与压缩产物都近似翻倍（实测单枚 gzip 21.77 MB ≈ 现有 43.75 MB 的 49.8%，即去重可省约一半）。
+3. **重复打包两枚二进制（已修复）**：v1.6.0 及以前 `[[bin]]` 同时产出 `rvifm` 与 `rv`，归档里放两份各 58 MB 的文件，解压体积与压缩产物都近似翻倍（实测单枚 gzip 21.77 MB ≈ 现有 43.75 MB 的 49.8%）。2026-12-06 已由 ALIAS-REMOVE 移除 `rv`，只发 `rvifm`。
 
 **启动为何略慢**：rvifm 进程需加载 58 MB 静态镜像（页载入、重定位、初始化内存开销）后才打印；vifm 镜像 1.9 MB，映射成本更低。这是**体积的连带后果**，不是算法回归。原「更快」主张指的是**运行时免外部进程**（内建归档/预览/opener，不必 spawn FUSE、fzf、外部看图器），这与「进程启动时间」是两个口径，不能混为一谈。
 
@@ -140,7 +140,7 @@ rvifm 解压树只含 **两枚同尺寸二进制**（`rvifm.exe` 与 `rv.exe`）
 
 | 优先级 | 策略 | 收益 | 成本 | 状态 |
 |---|---|---|---|---|
-| 1 | **归档只发一枚二进制**，安装/解压时把 `rv` 生成为副本或硬链接 | 下载体积实测可降约 **50%**（单枚 gzip 21.77 MB vs 43.75 MB），解压体积同比例下降 | 低；需先验证 rvifm 行为不依赖 exe 名（两枚 SHA-256 不同，疑因 bin 名/构建元数据） | **已落地（PERF-TUNE-2）：归档内 `rv` 为 `rvifm` 硬链接，本地同法实测两副本 38,417,691 B → 单份 19,207,384 B（-50.0%）；三腿 tag run 待验证** |
+| 1 | **归档只发一枚二进制** | 下载体积实测可降约 **50%**（单枚 gzip 21.77 MB vs 43.75 MB），解压体积同比例下降 | 低；不需验证 exe 名依赖（只发 `rvifm`） | **已落地（ALIAS-REMOVE）：移除 `rv` 双 bin 与硬链接方案，归档只含 `rvifm`；本地同法实测两副本 38,417,691 B → 单份 19,207,384 B（-50.0%）** |
 | 2 | **release profile 加 `strip = "symbols"` + `lto = "thin"`/`"fat"` + `codegen-units = 1`** | 移除符号等非运行数据；**已实测（PERF-TUNE-1，gnu 本地）：67,066,528 → 44,829,872 B（-33.2%）**，见 §7.7 | 低；`panic = "unwind"` 必须保留（pdf-visual 硬约束，AGENTS §5.5） | **已落地（PERF-TUNE-1）** |
 | 3 | 体积敏感场景再评估 `opt-level = "s"` / `"z"` | 进一步减体积 | 中；可能牺牲运行时性能，需用 `docs/bench.md` 回归确认 | 需评估 |
 | 4 | 重依赖按 feature 拆分（`syntect` / office / pdf / ssh 等）提供瘦身构建 | 可显著减体积 | 中高；影响零配置功能覆盖，与产品定位冲突，仅作可选构建 | 谨慎 |
@@ -235,13 +235,13 @@ rvifm 解压树只含 **两枚同尺寸二进制**（`rvifm.exe` 与 `rv.exe`）
 - 与 §7.2 官方 musl 归档（50,215,732 B 压缩 / 66,977,224 B 主二进制）**不可直接相减**：这里是 gnu 动态链接本地构建，那里是 musl 静态发布产物；musl 侧的同类数字随 PERF-TUNE-2 验证后回填。
 - 与 vifm 的比值仍按静态发布形态对比（§7.2 的 31.9×），本项只说明「同一构建方式下 strip/lto 可省约三分之一」，不改写对外结论。
 
-### 7.8 PERF-TUNE-2 归档单份数据实测（2026-12-06，本地 gnu 同法模拟）
+### 7.8 归档单二进制实测（2026-12-06；PERF-TUNE-2 硬链接方案已被 ALIAS-REMOVE 取代）
 
 | 归档方式 | 压缩产物 | 相对 |
 |---|---|---|
-| 两份独立二进制（`rvifm` + `rv` 各 44,829,872 B） | 38,417,691 B（≈36.64 MiB） | 1.00 |
-| 一份数据 + `rv` 硬链接 | **19,207,384 B**（≈18.32 MiB） | **0.500（-50.0%）** |
+| 两份独立二进制（v1.6.0 及以前：`rvifm` + `rv` 各 44,829,872 B） | 38,417,691 B（≈36.64 MiB） | 1.00 |
+| **只发一枚 `rvifm`（ALIAS-REMOVE 当前方案）** | **19,207,384 B**（≈18.32 MiB） | **0.500（-50.0%）** |
 
-- 方法：本机 GNU tar `tar czf`，Unix 用 `ln -f rvifm rv` 生成硬链接（`stat -c %i` 两文件 inode 相同、`cmp` 内容一致），`tar tvf` 显示 `rv 连接到 rvifm`（第二成员仅链接、零字节数据）。
-- CI 实现：三条腿 archive 步骤前统一加 hardlink 步骤（Windows `cmd //c mklink /H`），musl 目标矩阵、aarch64 静态 ELF 断言、SHA256SUMS 数量守卫 3 均不变；无新增依赖。
-- 口径：本地 gnu 模拟只为验证 tar 硬链接行为与减幅；真正三条 musl/windows 腿的归档在 tag run 产出，按 REL-8 不自动发版，待人工 tag 验收。
+- 方法：本机 GNU tar `tar czf`，比较「两枚独立二进制」与「只打包一枚 `rvifm`」；PERF-TUNE-2 曾用硬链接达到同字节数（本地验证 `tar tvf` 显示 `rv 连接到 rvifm`），但 ALIAS-REMOVE 直接移除 `rv`，不再需要硬链接步骤。
+- CI 当前实现：release 矩阵 `binaries` 只有 `rvifm`（Windows `rvifm.exe`）；musl 目标矩阵、aarch64 静态 ELF 断言、SHA256SUMS 数量守卫 3（归档数）均不变；无新增依赖。
+- 口径：本地 gnu 模拟只为验证减幅；真正三条 musl/windows 腿的归档在 tag run 产出，按 REL-8 不自动发版，待人工 tag 验收。

@@ -6,12 +6,13 @@
 
 ## 1. 安装与启动
 
-> 推荐从 GitHub Release 归档安装（v1.6.0，含 `rvifm`/`rv` 与 SHA256SUMS）；
-> `cargo install rvifm` 对应 crates.io 1.6.0。
+> 推荐从 GitHub Release 归档安装（v1.6.0，含 `rvifm` 与 SHA256SUMS）；
+> `cargo install rvifm` 对应 crates.io 1.6.0。官方只提供 `rvifm` 一个可执行文件；
+> 需要 `rv` 短别名时按应用内 `:help` 的「短别名（可选）」本地创建。
 
 ```bash
-cargo install rvifm          # crates.io 1.6.0；同时安装 rvifm 与短别名 rv
-rvifm                        # 启动（rv 为等价短别名）
+cargo install rvifm          # crates.io 1.6.0；只安装 rvifm
+rvifm                        # 启动
 rvifm --help                 # 命令行帮助
 ```
 

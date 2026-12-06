@@ -317,3 +317,12 @@ M99 窄屏适配：<80 列自动单栏并标注 [左]/[右]；[ui] narrow_list_m
   极小终端给可读提示；[ui] icons=false 用 [D]/[F] 纯文本图标；Termux 可选 termux-open 规则。
 
 M100 tutor 窄屏：<80 列时 :tutor 全宽、列表省略描述、短提示；Session 面板单列，计数并入底部提示。
+
+== 短别名（可选）==
+  官方只提供 rvifm 一个可执行文件（不附带 rv 别名）。需要更短的入口时，
+  请按自己环境本地创建，例如：
+    Linux/macOS：alias rv=rvifm
+                 或 ln -s "$(command -v rvifm)" ~/.local/bin/rv
+    Windows：    doskey rv=rvifm
+                 或 PowerShell：Set-Alias rv rvifm
+  别名仅为输入便利，不影响 rvifm 行为；删除/升级后请按实际安装路径调整。

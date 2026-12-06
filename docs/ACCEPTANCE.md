@@ -853,10 +853,8 @@
 
 ## MISC — 杂项定稿（见 SPEC §6.1）
 
-### MISC-1 rv 短别名二进制
-- [x] `rv` 二进制与 `rvifm` 并存、行为完全一致（同一 `src/main.rs`）；`--version` 冒烟通过。（2026-11-20：Cargo 双 `[[bin]]`，rv `test=false` 避免双份单测；`CARGO_BIN_EXE_rv` 冒烟测试）
-- [x] 发布归档包含双二进制。（2026-11-20：ci.yml release 矩阵 `binaries: rvifm rv`（windows 含 .exe），tar 打包同步）
-- [x] README 说明 rv 别名；项目名/crate 名/主二进制名仍为 `rvifm`。（2026-11-20：快速开始/二进制布局/运行段三处）
+### MISC-1 rv 短别名二进制（2026-12-06 由 ALIAS-REMOVE 取代，历史记录保留）
+- [x] 旧状态（2026-11-20）：`rv` 与 `rvifm` 并存、双 `[[bin]]`、归档含双二进制、README 三处说明。**现已移除**：只保留 `rvifm`；`rv` 的本地创建方法写入应用内 `:help` 的「短别名（可选）」段（见 ACCEPTANCE §165）。
 - [x] 默认依赖树不变（无新增 crate；`cargo tree` 无 exprim）。（2026-11-20）
 
 ## 34. M34 — 主题、预览统一与文档（见 SPEC M34 节；目标 0.11.0）
@@ -932,7 +930,7 @@
 
 ### D. Windows（Win2016）
 
-- [deferred] D1 安装冒烟：`cargo install rvifm`（或 GitHub 归档解包）后 `rvifm`/`rv` `--version`/`--help`。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）
+- [deferred] D1 安装冒烟：`cargo install rvifm`（或 GitHub 归档解包）后 `rvifm --version` / `--help`。（2026-12-06 按 ALIAS-REMOVE 去掉 `rv`；deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）
 - [deferred] D2 `:link` 对目录创建 junction 回退（M28-1；撤销可逆）。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）
 - [deferred] D3 装 7z 环境：`:archive cab|lzh` 提示区分"工具缺失 vs 格式不支持"（M31-2）。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）
 - [deferred] D4 Windows Terminal 图片预览（M11-6 清单 §H Windows 部分）。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）
@@ -2071,5 +2069,12 @@
 
 - [x] PT-1 `[profile.release]` 含 `strip = "symbols"` / `lto = "thin"` / `codegen-units = 1`，且 `panic = "unwind"` 未被改成 `"abort"`（2026-12-06：Cargo.toml 显式四项，grep 与 `--version` 冒烟通过）
 - [x] PT-2 优化后本地 release 产物体积较基线下降有实测数字（`stat` 字节数，`docs/COMPARISON.md` §7.7 回填）：gnu 本地 `--bin rvifm` 67,066,528 → 44,829,872 B（-33.2%）；`--version` / `--help` 冒烟、956 单测 + 14 集成、fmt/clippy/build/harness 全绿
-- [x] PT-3 release 三条腿归档内 `rv` 与 `rvifm` 为同一份数据（Unix `ln` / Windows `mklink /H`，含 inode 与 `cmp` 断言）；本地同法 gnu 模拟：`tar tvf` 显示 `rv 连接到 rvifm`，两副本归档 38,417,691 B → 单份 19,207,384 B（-50.0%），`rv` / `rvifm` 两份 `--version` 一致（2026-12-06；**三腿 tag run 未触发——按 REL-8 不自动发版**，deferred 待人工 tag 验收）
+- [x] PT-3 历史方案（硬链接单份数据）本地同法验证：两副本归档 38,417,691 B → 单份 19,207,384 B（-50.0%）。**2026-12-06 由 ALIAS-REMOVE 取代**：`rv` 完全移除，归档只含 `rvifm`，不再需要硬链接步骤（见 ACCEPTANCE §165）。
 - [ ] PT-4 musl 目标未被替换（x64-musl / aarch64-musl 静态链接断言不变）、无新增依赖、CI 六个 job 结论回填 STATE（deferred：musl 静态断言仅在 tag run 的 release job 执行；本批不推 tag，main CI run 结论回填 STATE）
+
+## 165. ALIAS-REMOVE — 移除 rv 短别名（见 SPEC ALIAS-REMOVE 节）
+
+- [x] AR-1 `Cargo.toml` 无 `[[bin]] rv`（`cargo metadata` 仅 `['rvifm']`），清掉旧产物后 `cargo build` / `--release` 的 `target/debug` 与 `target/release` 均只有 `rvifm`；`tests/cli.rs` 删除 `rv_alias_binary_prints_version_and_exits_zero`，不再引用 `CARGO_BIN_EXE_rv`
+- [x] AR-2 release 矩阵 `binaries` 只有 `rvifm`（Windows `rvifm.exe`），PERF-TUNE-2 的 hardlink 步骤已移除；musl 三腿、aarch64 静态断言、SHA256SUMS 数量守卫 3 不变；`yaml.safe_load` 通过
+- [x] AR-3 `src/app/help.txt` 末尾新增「短别名（可选）」段（Linux/macOS `alias`/符号链接、Windows `doskey`/`Set-Alias`）；README / GUIDE / README.en / GUIDE.en 不再声称归档或 `cargo install` 提供 `rv`（帮助段放末尾以保持 M467 渲染测试的前 12 行语义）
+- [x] AR-4 MISC-1 / D1 / PT-3 与 COMPARISON §1/§4/§5/§7.8 已按单二进制事实更新；956 单测 + 13 集成、fmt/clippy all-targets/build/harness 十六条全绿；CI 结论随推送 run 回填 STATE（deferred 项：三腿 tag run 与真实终端验收）

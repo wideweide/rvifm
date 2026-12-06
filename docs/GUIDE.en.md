@@ -6,11 +6,11 @@
 
 ## 1. Install and launch
 
-> Recommended: install a GitHub Release archive (v1.6.0, with `rvifm`/`rv` and SHA256SUMS); `cargo install rvifm` matches crates.io 1.6.0.
+> Recommended: install a GitHub Release archive (v1.6.0, with `rvifm` and SHA256SUMS); `cargo install rvifm` matches crates.io 1.6.0. Only `rvifm` is shipped; create a local `rv` alias as described in the in-app `:help` ("Short alias (optional)").
 
 ```bash
-cargo install rvifm          # crates.io 1.6.0; installs rvifm and the short alias rv
-rvifm                        # launch (rv is equivalent)
+cargo install rvifm          # crates.io 1.6.0; installs rvifm only
+rvifm                        # launch
 rvifm --help                 # CLI help
 ```
 

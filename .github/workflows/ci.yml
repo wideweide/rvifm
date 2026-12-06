@@ -214,18 +214,18 @@ jobs:
           - os: ubuntu-latest
             target: x86_64-unknown-linux-musl
             archive: rvifm-${{ github.ref_name }}-linux-x64-musl.tar.gz
-            binaries: rvifm rv
+            binaries: rvifm
           - os: windows-latest
             target: x86_64-pc-windows-msvc
             archive: rvifm-${{ github.ref_name }}-windows-x64.tar.gz
-            binaries: rvifm.exe rv.exe
+            binaries: rvifm.exe
           # REL-4：aarch64 musl 交叉编译——cargo-zigbuild + 固定 zig tarball
           # （musl.cc GCC 11 对 aws-lc-sys 有 ICE；裸 zig cc 被 cc-rs 追加的
           # Rust 风格 --target 破坏；cargo-zigbuild 正确翻译，见 NOTES）。
           - os: ubuntu-latest
             target: aarch64-unknown-linux-musl
             archive: rvifm-${{ github.ref_name }}-linux-aarch64-musl.tar.gz
-            binaries: rvifm rv
+            binaries: rvifm
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -294,27 +294,8 @@ jobs:
           else
             cargo run --release --locked --target ${{ matrix.target }} --bin rvifm -- --version
           fi
-      # PERF-TUNE-2：归档只存一份二进制数据——`rv` 用硬链接指向 `rvifm`，
-      # 两枚名字都保留（MISC-1 短别名），但 tar 只压缩一份字节；musl 三腿
-      # 与静态链接断言不变，cargo install 的双 [[bin]] 定义也不动。
-      - name: hardlink rv alias (single stored copy)
-        shell: bash
-        run: |
-          set -euo pipefail
-          cd target/${{ matrix.target }}/release
-          base=rvifm; alias=rv
-          if [[ "${{ matrix.target }}" == x86_64-pc-windows-msvc ]]; then
-            base=rvifm.exe; alias=rv.exe
-          fi
-          rm -f "$alias"
-          if [[ "${{ matrix.target }}" == x86_64-pc-windows-msvc ]]; then
-            cmd //c mklink /H "$alias" "$base"
-          else
-            ln -f "$base" "$alias"
-            test "$(stat -c %i "$base")" = "$(stat -c %i "$alias")"
-          fi
-          cmp "$base" "$alias"
-          echo "PERF-TUNE-2: $alias 与 $base 指向同一份数据"
+      # ALIAS-REMOVE：归档只含 `rvifm` 一个二进制；短别名不再随包提供，
+      # 本地创建方法见 help.txt。musl 三腿与静态链接断言不变。
       - name: archive
         shell: bash
         run: |

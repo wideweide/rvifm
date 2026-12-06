@@ -30,7 +30,7 @@ rvifm takes a different route: **compile these abilities into the binary as defa
 
 ```bash
 cargo install rvifm            # or download a v1.6.0 archive from GitHub Releases
-rvifm                          # `rv` is an equivalent short alias
+rvifm                          # only `rvifm` is shipped; see :help for local alias options
 :help                          # in-app help
 :tutor                         # interactive guided tour (recommended for first run)
 ```
