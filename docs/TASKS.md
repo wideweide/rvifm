@@ -1648,4 +1648,4 @@
 > 来源：`PERF-LINUX-1` 实测（COMPARISON §7）后的用户裁决。编号冲突检查：`PERF-TUNE` 前缀在 docs/ 与 src/ 零命中。只做 release profile 优化与归档单份二进制；懒初始化 / PGO / feature 分层不在本批（SPEC OUT_OF_SCOPE）。顺序：PERF-TUNE-1 → PERF-TUNE-2。
 
 - [x] PERF-TUNE-1 `[profile.release]` 加 strip/lto/codegen-units=1，保留 panic=unwind 与 musl 矩阵（见 SPEC PERF-TUNE 1；2026-12-06 完成：gnu 本地 release 67,066,528 → 44,829,872 B（-33.2%），`--version`/`--help` 冒烟、956 单测 + 14 集成、fmt/clippy/build/harness 全绿；musl 归档随 PT-2 验证）
-- [ ] PERF-TUNE-2 release 三条腿归档改单份二进制数据（rv 硬链接指向 rvifm），体积实测回填 COMPARISON §7（见 SPEC PERF-TUNE 2）
+- [x] PERF-TUNE-2 release 三条腿归档改单份二进制数据（rv 硬链接指向 rvifm），体积实测回填 COMPARISON §7（见 SPEC PERF-TUNE 2；2026-12-06 完成：ci.yml 新增 hardlink 步骤，Unix `ln` + inode/`cmp`、Windows `mklink /H` + `cmp`；本地 gnu 同法模拟 tar 成员为硬链接、两副本 38,417,691 B → 单份 19,207,384 B（-50.0%）；YAML 解析通过、harness 十六条绿；三腿 tag run 与 musl 静态断言 deferred——不自动发版）

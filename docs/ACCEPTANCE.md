@@ -2071,5 +2071,5 @@
 
 - [x] PT-1 `[profile.release]` 含 `strip = "symbols"` / `lto = "thin"` / `codegen-units = 1`，且 `panic = "unwind"` 未被改成 `"abort"`（2026-12-06：Cargo.toml 显式四项，grep 与 `--version` 冒烟通过）
 - [x] PT-2 优化后本地 release 产物体积较基线下降有实测数字（`stat` 字节数，`docs/COMPARISON.md` §7.7 回填）：gnu 本地 `--bin rvifm` 67,066,528 → 44,829,872 B（-33.2%）；`--version` / `--help` 冒烟、956 单测 + 14 集成、fmt/clippy/build/harness 全绿
-- [ ] PT-3 （待验收）release 三条腿归档内 `rv` 与 `rvifm` 为同一份数据（硬链接；tar 成员仅一份实际字节），归档数量守卫仍为 3，`rv --version` 与 `rvifm --version` 均可执行且输出一致
-- [ ] PT-4 （待验收）musl 目标未被替换（x64-musl / aarch64-musl 静态链接断言不变）、无新增依赖、CI 六个 job 结论回填 STATE
+- [x] PT-3 release 三条腿归档内 `rv` 与 `rvifm` 为同一份数据（Unix `ln` / Windows `mklink /H`，含 inode 与 `cmp` 断言）；本地同法 gnu 模拟：`tar tvf` 显示 `rv 连接到 rvifm`，两副本归档 38,417,691 B → 单份 19,207,384 B（-50.0%），`rv` / `rvifm` 两份 `--version` 一致（2026-12-06；**三腿 tag run 未触发——按 REL-8 不自动发版**，deferred 待人工 tag 验收）
+- [ ] PT-4 musl 目标未被替换（x64-musl / aarch64-musl 静态链接断言不变）、无新增依赖、CI 六个 job 结论回填 STATE（deferred：musl 静态断言仅在 tag run 的 release job 执行；本批不推 tag，main CI run 结论回填 STATE）

@@ -294,11 +294,34 @@ jobs:
           else
             cargo run --release --locked --target ${{ matrix.target }} --bin rvifm -- --version
           fi
+      # PERF-TUNE-2：归档只存一份二进制数据——`rv` 用硬链接指向 `rvifm`，
+      # 两枚名字都保留（MISC-1 短别名），但 tar 只压缩一份字节；musl 三腿
+      # 与静态链接断言不变，cargo install 的双 [[bin]] 定义也不动。
+      - name: hardlink rv alias (single stored copy)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd target/${{ matrix.target }}/release
+          base=rvifm; alias=rv
+          if [[ "${{ matrix.target }}" == x86_64-pc-windows-msvc ]]; then
+            base=rvifm.exe; alias=rv.exe
+          fi
+          rm -f "$alias"
+          if [[ "${{ matrix.target }}" == x86_64-pc-windows-msvc ]]; then
+            cmd //c mklink /H "$alias" "$base"
+          else
+            ln -f "$base" "$alias"
+            test "$(stat -c %i "$base")" = "$(stat -c %i "$alias")"
+          fi
+          cmp "$base" "$alias"
+          echo "PERF-TUNE-2: $alias 与 $base 指向同一份数据"
       - name: archive
         shell: bash
         run: |
           mkdir -p dist
           tar czf dist/${{ matrix.archive }} -C target/${{ matrix.target }}/release ${{ matrix.binaries }}
+          echo "归档成员："
+          tar tvf dist/${{ matrix.archive }}
       - name: create GitHub Release
         shell: bash
         env:

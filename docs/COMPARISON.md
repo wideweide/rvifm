@@ -140,8 +140,8 @@ rvifm 解压树只含 **两枚同尺寸二进制**（`rvifm.exe` 与 `rv.exe`）
 
 | 优先级 | 策略 | 收益 | 成本 | 状态 |
 |---|---|---|---|---|
-| 1 | **归档只发一枚二进制**，安装/解压时把 `rv` 生成为副本或硬链接 | 下载体积实测可降约 **50%**（单枚 gzip 21.77 MB vs 43.75 MB），解压体积同比例下降 | 低；需先验证 rvifm 行为不依赖 exe 名（两枚 SHA-256 不同，疑因 bin 名/构建元数据） | 可落地 |
-| 2 | **release profile 加 `strip = "symbols"` + `lto = "thin"`/`"fat"` + `codegen-units = 1`** | 移除符号等非运行数据；具体降幅本机无 `strip`/`objcopy` 工具**未实测**，需在 CI 构建后称重 | 低；`panic = "unwind"` 必须保留（pdf-visual 硬约束，AGENTS §5.5） | 可落地 |
+| 1 | **归档只发一枚二进制**，安装/解压时把 `rv` 生成为副本或硬链接 | 下载体积实测可降约 **50%**（单枚 gzip 21.77 MB vs 43.75 MB），解压体积同比例下降 | 低；需先验证 rvifm 行为不依赖 exe 名（两枚 SHA-256 不同，疑因 bin 名/构建元数据） | **已落地（PERF-TUNE-2）：归档内 `rv` 为 `rvifm` 硬链接，本地同法实测两副本 38,417,691 B → 单份 19,207,384 B（-50.0%）；三腿 tag run 待验证** |
+| 2 | **release profile 加 `strip = "symbols"` + `lto = "thin"`/`"fat"` + `codegen-units = 1`** | 移除符号等非运行数据；**已实测（PERF-TUNE-1，gnu 本地）：67,066,528 → 44,829,872 B（-33.2%）**，见 §7.7 | 低；`panic = "unwind"` 必须保留（pdf-visual 硬约束，AGENTS §5.5） | **已落地（PERF-TUNE-1）** |
 | 3 | 体积敏感场景再评估 `opt-level = "s"` / `"z"` | 进一步减体积 | 中；可能牺牲运行时性能，需用 `docs/bench.md` 回归确认 | 需评估 |
 | 4 | 重依赖按 feature 拆分（`syntect` / office / pdf / ssh 等）提供瘦身构建 | 可显著减体积 | 中高；影响零配置功能覆盖，与产品定位冲突，仅作可选构建 | 谨慎 |
 | 5 | 冷启动随二进制变小而自然改善；另可延迟加载图标/主题/大静态表 | 缩短 TUI 首帧 | 中；需真实终端 TTY 首帧计时验证（当前未测） | 待验证 |
@@ -234,3 +234,14 @@ rvifm 解压树只含 **两枚同尺寸二进制**（`rvifm.exe` 与 `rv.exe`）
 - 方法与口径：本机 `cargo build --release --bin rvifm`（`x86_64-unknown-linux-gnu`），同一 rustc、同一源码、仅改 `[profile.release]`；`panic = "unwind"` 保留（pdf-visual 的 `catch_unwind` 边界，AGENTS §5.5）；零新增依赖。
 - 与 §7.2 官方 musl 归档（50,215,732 B 压缩 / 66,977,224 B 主二进制）**不可直接相减**：这里是 gnu 动态链接本地构建，那里是 musl 静态发布产物；musl 侧的同类数字随 PERF-TUNE-2 验证后回填。
 - 与 vifm 的比值仍按静态发布形态对比（§7.2 的 31.9×），本项只说明「同一构建方式下 strip/lto 可省约三分之一」，不改写对外结论。
+
+### 7.8 PERF-TUNE-2 归档单份数据实测（2026-12-06，本地 gnu 同法模拟）
+
+| 归档方式 | 压缩产物 | 相对 |
+|---|---|---|
+| 两份独立二进制（`rvifm` + `rv` 各 44,829,872 B） | 38,417,691 B（≈36.64 MiB） | 1.00 |
+| 一份数据 + `rv` 硬链接 | **19,207,384 B**（≈18.32 MiB） | **0.500（-50.0%）** |
+
+- 方法：本机 GNU tar `tar czf`，Unix 用 `ln -f rvifm rv` 生成硬链接（`stat -c %i` 两文件 inode 相同、`cmp` 内容一致），`tar tvf` 显示 `rv 连接到 rvifm`（第二成员仅链接、零字节数据）。
+- CI 实现：三条腿 archive 步骤前统一加 hardlink 步骤（Windows `cmd //c mklink /H`），musl 目标矩阵、aarch64 静态 ELF 断言、SHA256SUMS 数量守卫 3 均不变；无新增依赖。
+- 口径：本地 gnu 模拟只为验证 tar 硬链接行为与减幅；真正三条 musl/windows 腿的归档在 tag run 产出，按 REL-8 不自动发版，待人工 tag 验收。
