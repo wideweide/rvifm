@@ -1642,3 +1642,10 @@
 > 来源：`docs/COMPARISON.md` 已有 vifm 0.14.5 × rvifm 1.6.0 的 Windows 沙箱对比，但大目录加载受沙箱 I/O 失真（约 87×）、搜索与 TUI 首帧无 headless 入口未测、内存占用未测；用户后续将转到 Linux 系统自行测试，`docs/COMPARISON.md` 的规模/性能结论需在真机补齐后重评。编号冲突检查：`PERF-LINUX-<n>` 在 docs/ 与 src/ 无历史命中。本任务只登记，不在当前 Windows 沙箱执行。
 
 - [x] PERF-LINUX-1 在 Linux 上对 vifm 与 rvifm 做全面对比测试，并依据结果重新给出改进建议：覆盖发行体积、进程冷启动、TUI 首帧、大目录加载、`:find` / `:grep` / `/` 搜索、峰值内存（`VmHWM`）；双方同机同条件，写明版本、测量方法、样本数，拿不到的数据标「未测」并说明原因，禁止编造；完成后更新 `docs/COMPARISON.md` 的「改进策略」「结论与适用范围」章节（2026-12-06 完成：Pop!_OS 24.04 同机实测——体积压缩 19.8× / 主二进制 31.9×；冷启动公平口径 rvifm 慢 0.8 ms（AppImage 包装额外 12.8 ms 单列）；TUI 首帧小目录 6.54 vs 32.47 ms、10 万条目 283.58 vs 2358.19 ms（8.3×）；`VmHWM` TUI 约 2–2.8×；`:find` 22.34 vs 162.53 ms，rvifm `:grep` 因 pty 补全拦截标未测，`/` 因 incsearch 口径不同不可比；新增 §7 全量数据与改进策略 7（大目录首帧优化），未发版）
+
+## PERF-TUNE — 最低成本体积/启动改进（2026-12-06 蒸馏；用户「接受建议执行最低成本改进，仍然使用 musl」，见 SPEC PERF-TUNE 节）
+
+> 来源：`PERF-LINUX-1` 实测（COMPARISON §7）后的用户裁决。编号冲突检查：`PERF-TUNE` 前缀在 docs/ 与 src/ 零命中。只做 release profile 优化与归档单份二进制；懒初始化 / PGO / feature 分层不在本批（SPEC OUT_OF_SCOPE）。顺序：PERF-TUNE-1 → PERF-TUNE-2。
+
+- [x] PERF-TUNE-1 `[profile.release]` 加 strip/lto/codegen-units=1，保留 panic=unwind 与 musl 矩阵（见 SPEC PERF-TUNE 1；2026-12-06 完成：gnu 本地 release 67,066,528 → 44,829,872 B（-33.2%），`--version`/`--help` 冒烟、956 单测 + 14 集成、fmt/clippy/build/harness 全绿；musl 归档随 PT-2 验证）
+- [ ] PERF-TUNE-2 release 三条腿归档改单份二进制数据（rv 硬链接指向 rvifm），体积实测回填 COMPARISON §7（见 SPEC PERF-TUNE 2）

@@ -3467,3 +3467,20 @@ append_rules = [
 **执行顺序**：IME-FOCUS-1 → IME-FOCUS-2 → IME-FOCUS-3 → IME-FOCUS-4。
 
 **门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §163 验证。
+
+## PERF-TUNE — 最低成本体积/启动改进（2026-12-06 蒸馏；用户「接受建议执行最低成本改进，仍然使用 musl，避免依赖缺失」）
+
+**来源**：`PERF-LINUX-1` 实测（docs/COMPARISON.md §7）显示 rvifm 体积 19.8–31.9× 于 vifm、冷启动慢约 0.8 ms、10 万条目首帧慢 8.3×。用户裁决只执行**最低成本**三项中的前两项：release profile 体积优化、归档单份二进制；懒初始化 / PGO / feature 分层留作后续，不在本批。
+
+**MUST**
+
+1. **PERF-TUNE-1 release profile 体积优化**：在 `[profile.release]` 增加 `strip = "symbols"`、`lto = "thin"`、`codegen-units = 1`；**必须保留 `panic = "unwind"`**（AGENTS §5.5 pdf-visual 硬约束）；不新增依赖、不改变默认 feature、不改变 musl 目标矩阵；优化后 `--version` / `--help` 冒烟与全量门禁不变。
+2. **PERF-TUNE-2 归档单份二进制**：release 三条腿（x64-musl / aarch64-musl / windows-msvc）打包时，归档内 `rv` 与 `rvifm` 指向**同一份数据**（Unix 硬链接 / Windows 硬链接），不再把两份独立编译产物塞进 tar；`cargo install` 的双 bin 定义不动；`rv` 短别名行为不变（`--version` 冒烟验证）；musl 静态链接断言与 SHA256SUMS 数量守卫（3 个归档）不变。
+
+**SIMPLIFIED**：只消除归档内的数据重复，不在安装脚本里自动创建硬链接（用户解包后得到两个名字指向同一文件，Windows 为硬链接副本）；不删 `[[bin]] rv`（MISC-1 硬约束）。
+
+**OUT_OF_SCOPE**：懒初始化（IME/notify/预览 worker/redb 延迟启动）、PGO、feature 分层瘦身、动态链接系统库、更换分配器、ratatui 渲染层改造——成本高或涉及产品边界，留待后续批次评估，本批不做。
+
+**执行顺序**：PERF-TUNE-1 → PERF-TUNE-2。
+
+**门禁**：AGENTS §6 全量；musl 归档需 `--version` / 静态链接断言 / SHA256SUMS 三条守卫通过；体积数字写入 `docs/COMPARISON.md` §7 并注明方法。

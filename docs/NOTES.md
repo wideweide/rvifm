@@ -2618,3 +2618,12 @@ rvifm record  → 静默记录访问
 - **体积主因**：Rust 把整套依赖（russh/rustls crypto、syntect、image、归档编解码、office/pdf、regex、redb、tokio）静态链接进单文件；`[profile.release]` 只设 `panic = "unwind"`，未开 `strip`/`lto`/`codegen-units=1`；归档还重复打包 `rvifm` 与 `rv` 两枚各 58 MB 二进制。单枚 gzip 实测 21.77 MB ≈ 现有 43.75 MB 的 49.8%——这是「归档去重」低风险、高收益（下载约减半）的依据。
 - **两枚二进制非字节重复**：`rvifm.exe` 与 `rv.exe` 等长（58,208,256 B）但 SHA-256 不同（`8509A15B…` / `44A8FB69…`），疑因 bin 名/构建元数据不同；去重（单发 + 复制/硬链接）前须先验证 rvifm 行为不依赖 exe 名。
 - **未测的诚实处理**：vifm 无 headless 目录加载/搜索入口，本机无 TTY，故 vifm 大目录、双方 `:find`/`:grep`/`/` 与 TUI 首帧一律「未测」；rvifm 的 criterion 本机值（load_entries_100k 39.33 s）受沙箱文件 I/O 拦截放大约 87×（对照真机基线 0.45 s），标注失真、不对外引用。`strip`/`lto` 收益本机无 `strip`/`objcopy` 工具，未实测，留待 CI 称重。
+
+## 2026-12-06 PERF-TUNE — 为什么只做最低成本两项（WHY）
+
+`PERF-LINUX-1` 实测显示 rvifm 在体积（19.8–31.9×）、10 万条目首帧（8.3×）与常驻内存（2–2.8×）上落后于 vifm。用户裁决「接受建议执行最低成本改进，仍然使用 musl，避免依赖缺失」，故本批只做两项：
+
+1. **release profile**：`strip = "symbols"` + `lto = "thin"` + `codegen-units = 1`，`panic = "unwind"` 必须保留（pdf-visual 的 `catch_unwind` 边界，AGENTS §5.5）。零新增依赖、不动 musl 目标矩阵。
+2. **归档单份二进制**：`rv` 与 `rvifm` 由同一 `src/main.rs` 编译，行为不依赖 exe 名（`current_exe` 只在提权包装里用，指向实际调用者）；把归档内第二份改成硬链接即可省约一半数据，不删 `[[bin]]`（MISC-1）。Windows 腿用 `mklink /H`，Unix 腿 `ln`；GNU tar 默认把硬链接存为链接成员，压缩后只保留一份字节。
+
+**放弃/延后**：懒初始化（IME/notify/预览 worker/redb 延迟启动）虽能把冷启动从 1.9 ms 压到约 1.1 ms，但涉及启动时序与状态一致性，风险高于「最低成本」；PGO 需训练 bench 与 CI 集成；feature 分层瘦身与动态链接系统库与「零配置功能内建」的产品定位冲突——三者均记录为后续候选，不在本批。体积追平 vifm 2 MB 不作为目标（口径不同：vifm 动态链接系统库，rvifm 静态 musl）。

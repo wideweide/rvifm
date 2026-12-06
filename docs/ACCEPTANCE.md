@@ -2066,3 +2066,10 @@
 - [x] IF-3 `rvifm doctor` 输出 IME 诊断，tmux / screen 内且未收到焦点事件时提示 `focus-events`（2026-12-06 完成：`ime::doctor_report`，Windows 本机 `doctor` 冒烟输出 IME 段）
 - [x] IF-4 GUIDE / help.txt / CHANGELOG 同步（2026-12-06 完成）
 - [ ] IF-5 真实桌面验证：X11 + byobu、原生终端、Wayland——切到别的窗口后输入法不再被切回英文（人工验收 deferred：需真实桌面会话，自动可验收部分已由 IF-1…IF-4 覆盖，2026-12-06）
+
+## 164. PERF-TUNE — 最低成本体积/启动改进（见 SPEC PERF-TUNE 节）
+
+- [x] PT-1 `[profile.release]` 含 `strip = "symbols"` / `lto = "thin"` / `codegen-units = 1`，且 `panic = "unwind"` 未被改成 `"abort"`（2026-12-06：Cargo.toml 显式四项，grep 与 `--version` 冒烟通过）
+- [x] PT-2 优化后本地 release 产物体积较基线下降有实测数字（`stat` 字节数，`docs/COMPARISON.md` §7.7 回填）：gnu 本地 `--bin rvifm` 67,066,528 → 44,829,872 B（-33.2%）；`--version` / `--help` 冒烟、956 单测 + 14 集成、fmt/clippy/build/harness 全绿
+- [ ] PT-3 （待验收）release 三条腿归档内 `rv` 与 `rvifm` 为同一份数据（硬链接；tar 成员仅一份实际字节），归档数量守卫仍为 3，`rv --version` 与 `rvifm --version` 均可执行且输出一致
+- [ ] PT-4 （待验收）musl 目标未被替换（x64-musl / aarch64-musl 静态链接断言不变）、无新增依赖、CI 六个 job 结论回填 STATE

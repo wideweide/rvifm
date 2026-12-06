@@ -223,3 +223,14 @@ rvifm 解压树只含 **两枚同尺寸二进制**（`rvifm.exe` 与 `rv.exe`）
 - **大目录**：新增实测证据支持 §5 **策略 7 立项**——10 万条目首帧 8.3× 差距、峰值内存 2×，是 Linux 上最值得投入的优化点。
 - **搜索**：`:find` rvifm 慢 7.3×，但都属毫秒级；`/` 因 incsearch 口径不同不可比；rvifm `:grep` 未测不估算。
 - **成立范围**：Pop!_OS 24.04 / 内核 7.2.15 / x86_64 / 上述版本 / pty 24×80 / 环境隔离条件下成立；不代表真实终端视觉性能、不代表 macOS / Windows，也不与 §1–§6 数字混用。
+
+### 7.7 PERF-TUNE-1 体积优化实测（2026-12-06，本地 gnu 构建）
+
+| 构建 | 主二进制（`stat` 字节） | 相对基线 |
+|---|---|---|
+| 基线（`panic = "unwind"`，无 strip/lto） | 67,066,528 B（≈63.95 MiB） | 1.00 |
+| `strip = "symbols"` + `lto = "thin"` + `codegen-units = 1` | **44,829,872 B**（≈42.75 MiB） | **0.668（-33.2%）** |
+
+- 方法与口径：本机 `cargo build --release --bin rvifm`（`x86_64-unknown-linux-gnu`），同一 rustc、同一源码、仅改 `[profile.release]`；`panic = "unwind"` 保留（pdf-visual 的 `catch_unwind` 边界，AGENTS §5.5）；零新增依赖。
+- 与 §7.2 官方 musl 归档（50,215,732 B 压缩 / 66,977,224 B 主二进制）**不可直接相减**：这里是 gnu 动态链接本地构建，那里是 musl 静态发布产物；musl 侧的同类数字随 PERF-TUNE-2 验证后回填。
+- 与 vifm 的比值仍按静态发布形态对比（§7.2 的 31.9×），本项只说明「同一构建方式下 strip/lto 可省约三分之一」，不改写对外结论。
