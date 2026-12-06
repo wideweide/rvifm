@@ -2888,7 +2888,7 @@ append_rules = [
 
 **MUST**
 
-1. **CMD-EXT-1 输入法自动切换（可选）**：新增 `[ui] command_mode_force_ascii = true|false`（默认 `false`）。为 `true` 时进入命令模式（S1）尝试切英文、退出（S0）恢复进入前状态；工具不可用/无输入法框架时静默降级，不阻塞命令模式、不在状态栏报错。**复用现有 `src/ime.rs` 命令后端**（Fcitx/Fcitx5/IBus，零新增 Cargo 依赖），不引入 `im-switch` crate、不硬依赖。此功能依赖用户桌面环境（fcitx5/ibus/Win32 IME），终端 TUI 无法保证可靠性，理由记 NOTES。
+1. **CMD-EXT-1 输入法自动切换（可选）**：新增 `[ui] command_mode_force_ascii = true|false`（默认 `false`）。为 `true` 时进入命令模式（S1）尝试切英文、退出（S0）恢复进入前状态；工具不可用/无输入法框架时静默降级，不阻塞命令模式、不在状态栏报错。**复用现有 `src/ime.rs` 命令后端**（Fcitx/Fcitx5/IBus，零新增 Cargo 依赖），不引入 `im-switch` crate、不硬依赖。此功能仅在 Linux 下实现，依赖用户桌面的 fcitx5/ibus 命令；Windows / macOS 不启用输入法强制（空操作）。终端 TUI 无法保证可靠性，理由记 NOTES。
 2. **CMD-EXT-2 回车补空格 + S4 状态定义**：COMMAND-CONTRACT §2 新增 S4 参数补全状态；§3 矩阵更新：S1/S2 中 `Enter` 填充**具体命令名**（内部命令或已匹配的外部命令）到输入行时自动追加**一个**空格，光标在其后；模糊前缀（未确定具体命令）不追加。S2 选中命令后若该命令有参数 Schema 或参数信息 → `Enter` 进入 S4；否则维持原行为（填充/执行）。STATUSLINE §3 增 `COMMAND ARGS` 映射。
 3. **CMD-EXT-3 内部命令参数 Schema**：为至少 `:archive` / `:sync` / `:extract` / `:find` / `:grep` / `:chmod` / `:du` / `:dup` 定义静态参数 Schema（Rust 表）：参数名、候选值、说明。S4 上方显示命令说明、下方显示参数候选；`j/k`/`↑↓` 导航、`Enter` 填充参数到输入行（保持尾部一个空格）、`Esc` 返回 S2、`Ctrl-C` 退出命令模式。Schema 维护方式记 NOTES/GUIDE。
 4. **CMD-EXT-4 外部命令 `--help` 轻量解析**：外部命令首次进入 S4 时尝试 `<cmd> --help`（或 `-h`），启发式提取以 `-` 开头的参数行作候选；失败/无输出时 S4 仅显示说明或“无参数信息”，不报错。按命令名缓存结果，避免重复执行。**不集成 carapace-rs**，不追求全量覆盖；局限记 NOTES。

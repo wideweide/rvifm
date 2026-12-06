@@ -1624,3 +1624,9 @@
 - [x] IME-FOCUS-2 策略与配置：`[ime] probe = focused | always | off`，焦点未知时不后台强制，模式边界切换保留（见 SPEC IME-FOCUS 2；2026-12-06 完成：默认 `focused`；周期探测改发 `ProbeEnglish` 并由 worker 按策略判定；`off` 不发，`always` 保持旧行为；Normal Esc / 回焦 / 模式边界仍走 `force_english`）
 - [x] IME-FOCUS-3 `rvifm doctor` IME 诊断与 `focus-events` 提示，GUIDE / help / CHANGELOG（见 SPEC IME-FOCUS 3；2026-12-06 完成：`ime::doctor_report` 输出 probe/后端/复用环境/焦点事件/X11 判定，tmux·screen 内提示开启 `focus-events`；GUIDE、help.txt、CHANGELOG 同步）
 - [~] IME-FOCUS-4 真实桌面验证：X11 + byobu / 原生终端 / Wayland（人工验收 deferred：需真实桌面会话，自动可验收部分已由 IME-FOCUS-1…3 覆盖，2026-12-06）
+
+## DOC-IME — 输入法强制平台表述修正（2026-12-06 用户指令；文档修正，见 AGENTS §8.3）
+
+> 来源：用户指出 `docs/GUIDE.md` §11.5 的 `command_mode_force_ascii` 段写「依赖桌面已有 fcitx5/ibus/Win32 IME 命令」，与 `src/ime.rs` 实际（输入法强制全部在 `#[cfg(target_os = "linux")]` 下编译，Windows / macOS 为空操作）不符。编号冲突检查：`DOC-IME-<n>` 无历史命中。
+
+- [x] DOC-IME-1 修正输入法强制文档为 Linux 专用：GUIDE §11.5、GUIDE.en、SPEC CMD-EXT-1、NOTES / STATE 同类「Win32 IME」表述；注明 Windows / macOS 为空操作（2026-12-06 完成：全仓 grep `Win32` 5 处全部核对修正；README / help.txt / `assets/config.default.toml` 已正确；harness 十六条全绿，未发版）
