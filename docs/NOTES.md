@@ -2635,3 +2635,14 @@ PERF-TUNE-2 用硬链接让归档只存一份字节，但编译与 `cargo instal
 这同时消除了两处复杂度：① 不必在 CI 里维护跨平台的硬链接步骤（Windows `mklink /H` 与 GNU tar 链接成员依赖文件系统行为）；② 不必验证「行为不依赖 exe 名」——归档里只有 `rvifm`。AGENTS §5.1 本就要求项目名/crate/主二进制名统一为 `rvifm`，本次移除使产物与硬约束一致。
 
 **范围**：历史 Release / 评审文档里的「双二进制」是当时事实，不重写；命令级兼容别名（`:gitui` 等）与二进制名无关，不动。musl 发布矩阵、静态断言与 SHA256SUMS 数量守卫 3（归档数，不是二进制数）保持不变。
+
+## 2026-12-06 SORT-FIX — 排查结论（WHY）
+
+用户反馈「session.toml 只记录了一份 `[[tabs.sort]]` `[[tabs.right_sort]]`」。排查现状：
+
+1. **内存与序列化本身已是每 tab 每 pane**：`Tab.sort`（左）与 `Tab.right.sort`（右）独立持有；`serialize_session` 对每个 tab 写 `sort` + `right_sort`（`session.rs:107-108`）。临时探针实测：两 tab、左右 pane 均设非默认排序时，TOML 输出每个 `[[tabs]]` 下各有一对 `[[tabs.sort]]` / `[[tabs.right_sort]]`，toml 解析归属正确。**序列化不是根因**。
+2. **真实缺口（按用户观察推断）**：① `S` 对话框打开时初始高亮取的是 `active_tab().sort`（**恒为左 pane**，`app/mod.rs:3359`、`render.rs:3444`），焦点在右栏时显示的是左 pane 排序，而应用走 `apply_sort_focused` 写的是右 pane——显示与应用不一致，正是用户第②条；② 会话里只有一份排序记录的常见情形：只对焦点 pane 用过 `S`/`:sort`（非焦点 pane 从未设置 → `None` 不落盘，属设计），或 tab 恢复失败整条被跳过（`apply_session` continue 丢该 tab 的排序）。
+3. **修复方向**：S 对话框改为焦点感知（读 `tab.focus` 选 `sort`/`right.sort`，应用与显示同源）；序列化保持现状并补「每 tab 必写两字段」的往返回归（默认 pane 省略）；恢复失败 tab 的排序并入 skipped 提示而不是静默丢失。
+
+**执行结果（2026-12-06 用户确认后落地）**：序列化无需改动（本就每 tab 双字段），补 `sortfix1_*` 回归；新增 `Tab::focused_sort()`，`app/mod.rs` 与 `render.rs` 同源读取焦点 pane 排序，`sortfix2_*` 覆盖焦点右 S 仅改右 pane；`apply_session` 各失败分支用 `skip_tab` 闭包在 tab 带排序记录时提示「排序未恢复」。`S` 的显示与应用自此一致。
+

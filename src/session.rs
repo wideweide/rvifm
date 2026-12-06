@@ -158,13 +158,26 @@ fn apply_session(state: &mut AppState, file: &SessionFile) -> Vec<String> {
         // M32-3：kind 分派——archive/remote 恢复失败跳过该 tab
         //（不 panic、不阻塞其余 tab）；physical 行为与 M25-1 一致。
         let archive_relocated = tab.kind.as_str() == "archive";
+        // SORT-FIX-1：该 tab 带排序记录但恢复失败时，明确提示排序未恢复，
+        // 不静默丢失（用户可感知，而非以为排序已还原）。
+        let had_sort = tab.sort.is_some() || tab.right_sort.is_some();
+        let skip_tab = |skipped: &mut Vec<String>, why: String| {
+            if had_sort {
+                skipped.push(format!("tab 恢复失败（{why}），该 tab 的排序未恢复"));
+            } else {
+                skipped.push(why);
+            }
+        };
         let mut built = match tab.kind.as_str() {
             "archive" => {
                 // Windows 盘符（C:/...）含冒号——rsplit_once 以最后的冒号
                 // 切分（inner 无冒号语义；host 保留完整盘符路径）。
                 let (host, _inner) = match tab.path.rsplit_once(':') {
                     Some((h, i)) => (PathBuf::from(h), PathBuf::from(i)),
-                    None => continue,
+                    None => {
+                        skip_tab(&mut skipped, "归档路径格式无效".to_owned());
+                        continue;
+                    }
                 };
                 if !host.is_file() {
                     skipped.push(format!("归档文件缺失: {}，已跳过", host.display()));
@@ -184,13 +197,19 @@ fn apply_session(state: &mut AppState, file: &SessionFile) -> Vec<String> {
                         }
                         t
                     }
-                    Err(_) => continue,
+                    Err(_) => {
+                        skip_tab(&mut skipped, "归档目录读取失败".to_owned());
+                        continue;
+                    }
                 }
             }
             "remote" => {
                 let (name, rpath) = match tab.path.split_once(':') {
                     Some((n, pth)) => (n.to_owned(), PathBuf::from(pth)),
-                    None => continue,
+                    None => {
+                        skip_tab(&mut skipped, "远端路径格式无效".to_owned());
+                        continue;
+                    }
                 };
                 // 远端恢复：重连会话 + 加载条目；失败跳过该 tab。
                 if crate::app::remote_reconnect_session(state, &name).is_err() {
@@ -198,10 +217,12 @@ fn apply_session(state: &mut AppState, file: &SessionFile) -> Vec<String> {
                     continue;
                 }
                 let Ok(items) = crate::app::remote_load_entries(state, &name, &rpath) else {
+                    skip_tab(&mut skipped, "远端条目加载失败".to_owned());
                     continue;
                 };
                 let Ok(mut t) = crate::tab::Tab::from_physical(&std::env::temp_dir(), cfg.clone())
                 else {
+                    skip_tab(&mut skipped, "远端 tab 构建失败".to_owned());
                     continue;
                 };
                 t.location = crate::tab::Location::Remote {
@@ -215,7 +236,11 @@ fn apply_session(state: &mut AppState, file: &SessionFile) -> Vec<String> {
                 let path = PathBuf::from(&tab.path);
                 match crate::tab::Tab::from_physical(&path, cfg.clone()) {
                     Ok(t) => t,
-                    Err(_) => continue, // 目录不存在/读取失败：跳过
+                    Err(_) => {
+                        // 目录不存在/读取失败：跳过
+                        skip_tab(&mut skipped, "目录不存在或读取失败".to_owned());
+                        continue;
+                    }
                 }
             }
         };
@@ -295,7 +320,7 @@ pub fn restore_session_with_hints(state: &mut AppState) -> Vec<String> {
 mod tests {
     use super::*;
     use crate::config::Config;
-    use crate::tab::Tab;
+    use crate::tab::{SortField, SortSpec, Tab};
     use tempfile::TempDir;
 
     #[test]
@@ -614,5 +639,80 @@ mod tests {
             left.path().to_string_lossy().replace('\\', "/")
         );
         assert!(parse_session(&legacy).is_some());
+    }
+
+    #[test]
+    fn sortfix1_session_writes_both_panes_per_tab() {
+        // SORT-FIX-1：每个 [[tabs]] 都写 sort 与 right_sort（默认 pane 省略）；
+        // 恢复后左右 pane 排序各自还原。
+        let tmp = TempDir::new().unwrap();
+        let cfg = Config::default();
+        let mut state = AppState::new(Tab::from_physical(tmp.path(), cfg.clone()).unwrap());
+        state.active_tab_mut().apply_sort_multi(
+            vec![SortSpec {
+                field: SortField::Mtime,
+                desc: true,
+            }],
+            cfg.clone(),
+        );
+        state.active_tab_mut().right.apply_sort_multi(
+            vec![SortSpec {
+                field: SortField::Name,
+                desc: true,
+            }],
+            &cfg,
+        );
+        state
+            .tabs
+            .push(Tab::from_physical(tmp.path(), cfg.clone()).unwrap());
+        state.tabs[1].apply_sort_multi(
+            vec![SortSpec {
+                field: SortField::Ext,
+                desc: false,
+            }],
+            cfg.clone(),
+        );
+        state.tabs[1].right.apply_sort_multi(
+            vec![SortSpec {
+                field: SortField::Size,
+                desc: false,
+            }],
+            &cfg,
+        );
+
+        let text = serialize_session(&state);
+        assert_eq!(
+            text.matches("[[tabs.sort]]").count(),
+            2,
+            "每个 tab 都应记录左 pane 排序: {text}"
+        );
+        assert_eq!(
+            text.matches("[[tabs.right_sort]]").count(),
+            2,
+            "每个 tab 都应记录右 pane 排序: {text}"
+        );
+
+        let file = parse_session(&text).expect("会话应可解析");
+        let mut fresh = AppState::new(Tab::from_physical(tmp.path(), cfg.clone()).unwrap());
+        let skipped = apply_session(&mut fresh, &file);
+        assert!(skipped.is_empty(), "不应跳过: {skipped:?}");
+        assert_eq!(fresh.tabs.len(), 2);
+        assert_eq!(
+            fresh.tabs[0].sort.as_ref().unwrap()[0].field,
+            SortField::Mtime
+        );
+        assert!(fresh.tabs[0].sort.as_ref().unwrap()[0].desc);
+        assert_eq!(
+            fresh.tabs[0].right.sort.as_ref().unwrap()[0].field,
+            SortField::Name
+        );
+        assert_eq!(
+            fresh.tabs[1].sort.as_ref().unwrap()[0].field,
+            SortField::Ext
+        );
+        assert_eq!(
+            fresh.tabs[1].right.sort.as_ref().unwrap()[0].field,
+            SortField::Size
+        );
     }
 }

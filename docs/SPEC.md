@@ -3501,3 +3501,19 @@ append_rules = [
 **OUT_OF_SCOPE**：不删除 `:gitui` 等命令级兼容别名（与二进制名无关）；不重写历史 Release/评审文档中的旧事实（它们是当时记录）。
 
 **门禁**：AGENTS §6 全量；`cargo build --release` 产物只有 `rvifm`；`cargo test` 集成测试不再引用 `CARGO_BIN_EXE_rv`；CI YAML 解析通过；musl 矩阵与静态断言不变。
+
+## SORT-FIX — 排序状态每 tab 每 pane 独立持久化与 S 对话框焦点语义（2026-12-06 蒸馏；用户实测反馈）
+
+**来源**：用户反馈两条——①「违反『排序状态为 tab 的每个 pane 独立持有、与目录解耦（切换目录不影响）』；从 session.toml 记录只记录了一份 `[[tabs.sort]]` `[[tabs.right_sort]]`，应该每个 `[[tabs]]` 分别记录左栏与右栏的排序，仅当使用默认排序时可以不记录」；②「按下 `S` 时，默认显示标签栏的焦点栏的排序」。
+
+**MUST**
+
+1. **SORT-FIX-1 会话保存粒度**：`serialize_session` 对**每个** `[[tabs]]` 都写 `sort` 与 `right_sort`（左右 pane 各自独立）；仅当某 pane 使用默认排序（`None`）时该字段可省略；不得因 location 类型（物理/归档/远端）或恢复失败而丢掉某个 tab 已设置的排序。恢复侧同样按 tab 逐条应用左右 pane 排序，失败 tab 的排序不静默并入其它 tab。
+2. **SORT-FIX-2 S 对话框焦点语义**：`S` 打开排序弹窗时，初始高亮字段与方向取自**焦点 pane**（焦点在右栏取 `right.sort`，左栏取 `sort`）；对话框内应用（字母/回车）写到同一焦点 pane；非焦点 pane 的排序不被显示或改动。
+3. **SORT-FIX-3 回归**：每 tab 左右 pane 排序跨会话往返（含右栏非默认时 `[[tabs.right_sort]]` 必现）；`S` 在左右焦点下分别显示对应 pane 的排序；切换目录后排序保持（SORT-BUG 不回归）；新建标签克隆左右 pane 排序。
+
+**SIMPLIFIED**：会话文件格式不变（`[[tabs.sort]]` / `[[tabs.right_sort]]` 子表）；默认排序仍不落盘（`None` 省略）。
+
+**OUT_OF_SCOPE**：多字段 TUI 栈；把排序写入 TOML 配置；`:sort` 多字段语义改动。
+
+**门禁**：AGENTS §6 全量；`session.toml` 双 tab 双 pane 非默认排序往返断言；S 对话框焦点感知渲染/按键单测。

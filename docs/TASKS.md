@@ -1655,3 +1655,11 @@
 > 来源：PERF-TUNE 归档单份数据后用户裁决——只要 `rvifm`，本地别名写法进帮助即可。编号冲突检查：`ALIAS-REMOVE` 前缀在 docs/ 与 src/ 零命中。取代 MISC-1 的双 bin 定义与 PERF-TUNE-2 的硬链接方案。
 
 - [x] ALIAS-REMOVE-1 移除 `[[bin]] rv` 与其冒烟测试、release 归档只含 `rvifm`、帮助/文档说明本地别名创建（见 SPEC ALIAS-REMOVE 1–4；2026-12-06 完成：Cargo 只留一个 bin、清旧产物后 debug/release 均只有 rvifm；CI 矩阵单文件 + 删除 hardlink 步骤、musl 三腿不变；help.txt 末尾新增本地别名段；README/GUIDE/英文派生文档同步；956 单测 + 13 集成、fmt/clippy all-targets/build/YAML/harness 全绿；未发版）
+
+## SORT-FIX — 排序每 tab 每 pane 持久化与 S 焦点语义（2026-12-06 蒸馏；用户实测反馈，见 SPEC SORT-FIX 节）
+
+> 来源：用户两条反馈——session.toml 只记录一份左右排序（应每 tab 分别记录）、`S` 应显示焦点栏排序。编号冲突检查：`SORT-FIX` 前缀在 docs/ 与 src/ 零命中。排查结论见 NOTES 2026-12-06 SORT-FIX。顺序：SORT-FIX-1 → 2 → 3。
+
+- [x] SORT-FIX-1 排查并修复会话保存/恢复左右 pane 排序粒度（每 tab 必写 sort + right_sort，默认 pane 省略；2026-12-06：序列化本就每 tab 双字段，补回归 `sortfix1_*`；恢复失败 tab 的排序丢失写入 skipped 提示）
+- [x] SORT-FIX-2 `S` 对话框初始高亮/应用改为焦点 pane（焦点右取 right.sort；2026-12-06：新增 `Tab::focused_sort()`，`app/mod.rs` 打开弹窗与 `render.rs` 显示同源，`sortfix2_*` 回归）
+- [x] SORT-FIX-3 回归与全量门禁（2026-12-06：958 单测、fmt/clippy all-targets/build/harness 十六条全绿；未发版）

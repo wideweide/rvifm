@@ -3441,7 +3441,8 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         let surface = tutor_surface_style();
         frame.render_widget(ratatui::widgets::Clear, popup);
         frame.render_widget(ratatui::widgets::Block::new().style(surface), popup);
-        let cur_sort = state.active_tab().sort.clone();
+        // SORT-FIX-2：与打开弹窗同源——显示焦点 pane 的排序（焦点右取 right.sort）。
+        let cur_sort = state.active_tab().focused_sort();
         let mut lines: Vec<Line> = SORT_FIELDS
             .iter()
             .enumerate()

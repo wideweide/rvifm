@@ -2785,3 +2785,93 @@ fn m956_undolist_reports_stack() {
     let out = crate::app::exec::exec_command_impl(&mut state, "undolist").unwrap();
     assert!(format!("{out:?}").contains("Create"), "{out:?}");
 }
+
+#[test]
+fn sortfix2_s_dialog_targets_focused_pane() {
+    // SORT-FIX-2：S 对话框显示并应用焦点 pane 的排序。
+    // 左 pane = mtime desc；右 pane = name asc；焦点右。
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("a.txt"), "").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.active_tab_mut().apply_sort_multi(
+        vec![crate::tab::SortSpec {
+            field: crate::tab::SortField::Mtime,
+            desc: true,
+        }],
+        Config::default(),
+    );
+    state.active_tab_mut().right.apply_sort_multi(
+        vec![crate::tab::SortSpec {
+            field: crate::tab::SortField::Name,
+            desc: false,
+        }],
+        &Config::default(),
+    );
+    state.active_tab_mut().focus = crate::tab::Focus::Right;
+
+    // focused_sort：焦点右返回右 pane 排序（应用目标与显示同源）。
+    assert_eq!(
+        state.active_tab().focused_sort().map(|s| s[0]),
+        Some(crate::tab::SortSpec {
+            field: crate::tab::SortField::Name,
+            desc: false,
+        })
+    );
+
+    // S 打开对话框：Outcome::EnterSortDialog（初始高亮由 mod.rs 取 focused_sort）。
+    let mut input = InputState::default();
+    let mut msg = None;
+    assert_eq!(
+        press_msg(
+            &mut state,
+            &mut input,
+            &mut msg,
+            KeyCode::Char('S'),
+            KeyModifiers::NONE
+        ),
+        Outcome::EnterSortDialog
+    );
+
+    // 对话框内按 m：应用 mtime 升序到焦点 pane（右），左 pane 不变。
+    // 初始 cursor/desc 与 mod.rs 同源（focused_sort）。
+    let initial = state
+        .active_tab()
+        .focused_sort()
+        .and_then(|v| v.first().copied());
+    let mut cursor = initial
+        .and_then(|s| crate::app::SORT_FIELDS.iter().position(|x| x.3 == s.field))
+        .unwrap_or(0);
+    let mut desc = initial.map(|s| s.desc).unwrap_or(false);
+    let mut msg2 = None;
+    match crate::app::handle_sort_dialog_key(
+        &mut state,
+        KeyEvent::new(KeyCode::Char('m'), KeyModifiers::NONE),
+        &mut cursor,
+        &mut desc,
+        &mut msg2,
+    ) {
+        crate::app::SortDialogOutcome::Apply(spec) => {
+            state
+                .active_tab_mut()
+                .apply_sort_focused(vec![spec], Config::default());
+        }
+        other => panic!("expected Apply, got {other:?}"),
+    }
+    // 右 pane 变为 mtime asc；左 pane 仍是 mtime desc（未被改动）。
+    assert_eq!(
+        state.active_tab().right.sort.as_ref().unwrap()[0].field,
+        crate::tab::SortField::Mtime
+    );
+    assert!(
+        !state.active_tab().right.sort.as_ref().unwrap()[0].desc,
+        "右 pane 应用为升序"
+    );
+    assert_eq!(
+        state.active_tab().sort.as_ref().unwrap()[0].field,
+        crate::tab::SortField::Mtime
+    );
+    assert!(
+        state.active_tab().sort.as_ref().unwrap()[0].desc,
+        "左 pane 排序未被改动"
+    );
+}

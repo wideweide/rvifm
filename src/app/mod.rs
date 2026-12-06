@@ -3355,18 +3355,17 @@ fn run_with_initial_mode(
                             };
                         }
                         Outcome::EnterSortDialog => {
-                            // 高亮字段初始 = 当前排序字段（否则 name）。
-                            let cur = state
-                                .active_tab()
-                                .sort
-                                .clone()
+                            // SORT-FIX-2：初始高亮/方向取自**焦点 pane** 的排序——
+                            // 焦点右取 right.sort，左取 sort；显示与应用同源。
+                            let tab = state.active_tab();
+                            let cur_sort = tab.focused_sort();
+                            let cur = cur_sort
+                                .as_ref()
                                 .and_then(|v| v.first().map(|s| s.field))
                                 .unwrap_or(crate::tab::SortField::Name);
                             let cursor = SORT_FIELDS.iter().position(|f| f.3 == cur).unwrap_or(0);
-                            let desc = state
-                                .active_tab()
-                                .sort
-                                .clone()
+                            let desc = cur_sort
+                                .as_ref()
                                 .and_then(|v| v.first().map(|s| s.desc))
                                 .unwrap_or(false);
                             mode = InputMode::SortDialog { cursor, desc };

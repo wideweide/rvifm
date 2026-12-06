@@ -2078,3 +2078,9 @@
 - [x] AR-2 release 矩阵 `binaries` 只有 `rvifm`（Windows `rvifm.exe`），PERF-TUNE-2 的 hardlink 步骤已移除；musl 三腿、aarch64 静态断言、SHA256SUMS 数量守卫 3 不变；`yaml.safe_load` 通过
 - [x] AR-3 `src/app/help.txt` 末尾新增「短别名（可选）」段（Linux/macOS `alias`/符号链接、Windows `doskey`/`Set-Alias`）；README / GUIDE / README.en / GUIDE.en 不再声称归档或 `cargo install` 提供 `rv`（帮助段放末尾以保持 M467 渲染测试的前 12 行语义）
 - [x] AR-4 MISC-1 / D1 / PT-3 与 COMPARISON §1/§4/§5/§7.8 已按单二进制事实更新；956 单测 + 13 集成、fmt/clippy all-targets/build/harness 十六条全绿；CI 结论随推送 run 回填 STATE（deferred 项：三腿 tag run 与真实终端验收）
+
+## 166. SORT-FIX — 排序每 tab 每 pane 持久化与 S 焦点语义（见 SPEC SORT-FIX 节）
+
+- [x] SF-1 两个 tab、左右 pane 均设非默认排序时，`session.toml` 每个 `[[tabs]]` 下都有 `[[tabs.sort]]` 与 `[[tabs.right_sort]]`（默认 pane 省略）；恢复后左右 pane 排序各自还原（`sortfix1_session_writes_both_panes_per_tab`；恢复失败 tab 的排序丢失写入 skipped 提示）
+- [x] SF-2 焦点在右栏按 `S`：弹窗初始高亮取 `focused_sort()`（右 pane），应用仅改右 pane，左 pane 不变（`sortfix2_s_dialog_targets_focused_pane`）；焦点左对称（同一 `focused_sort` 源）
+- [x] SF-3 切换目录排序保持（SORT-BUG 回归未动）、新建标签克隆左右 pane 排序（`cloned_view` 走 `self.clone()`）；956+2 单测、fmt/clippy all-targets/build/harness 全绿；CI 结论随推送回填 STATE（2026-12-06）

@@ -1474,6 +1474,15 @@ impl Tab {
         std::mem::swap(&mut self.sort, &mut self.right.sort);
     }
 
+    /// SORT-FIX-2：焦点 pane 当前的排序（焦点右取 right.sort，左取 sort）。
+    /// 用于 `S` 对话框的初始高亮与显示，保证「显示 = 应用目标」。
+    pub fn focused_sort(&self) -> Option<Vec<SortSpec>> {
+        match self.focus {
+            Focus::Right => self.right.sort.clone(),
+            Focus::Left => self.sort.clone(),
+        }
+    }
+
     /// 焦点 pane 应用排序（左右 pane 各自独立持有排序状态，与目录解耦；
     /// 切换目录不影响已保存排序）。焦点在右栏时投影右栏，左栏时直接应用。
     pub fn apply_sort_focused(&mut self, specs: Vec<SortSpec>, config: Config) {
