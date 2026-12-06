@@ -1636,3 +1636,9 @@
 > 来源：用户要求对 vifm 与 rvifm 做性能对比并追加到自评文档（确认为 `docs/COMPARISON.md`）。编号冲突检查：`PERF-CMP-<n>` 在 docs/ 与 src/ 无历史命中。环境：Windows Server 2016（无 WSL/Docker/gh）；实测发现 vifm 官方已有 Windows 发行产物（`vifm-w64-se`），可在同机直接对比。禁止编造数字，拿不到的数据标「未测」并写明原因。
 
 - [x] PERF-CMP-1 性能对比并追加到 `docs/COMPARISON.md`：① 双方 release 资产体积（版本/平台/压缩与解压口径）；② 同机可测项（冷启动、大目录加载等，写明方法/样本/版本）；③ 实测与「rvifm 更小更快」预期不符的原因分析；④ 按收益/成本排序的改进策略（见 docs/COMPARISON.md「性能对比」节；2026-12-06 完成：Windows Server 2016 同机实测 vifm 0.14.5 w64-se vs rvifm 1.6.0——压缩产物 1.59 MB vs 43.75 MB（27.5×）、主二进制 1.90 MB vs 58.21 MB（30.6×）、解压 3.91 MB vs 116.42 MB（29.8×）；冷启动 `--version` 两轮中位 47.91/51.24 ms vs 55.76/58.51 ms（rvifm 慢 7–8 ms，14–17%）；大目录 rvifm criterion 原始值受沙箱文件 I/O 拦截放大约 87×判失真，vifm 大目录/搜索与两端 TUI 首帧标注「未测」并写明无 TTY/无 headless 原因；差异归因（Rust 静态链接、release 未 strip/lto、归档重复打包两枚二进制）+ 6 项改进策略按收益/成本排序，单枚 gzip 实测 21.77 MB≈现有 49.8% 支撑去重收益；仅文档改动，未发版）
+
+## PERF-LINUX — Linux 同机性能对比（2026-12-06 登记；等待 Linux 环境，不由 Agent 近期执行）
+
+> 来源：`docs/COMPARISON.md` 已有 vifm 0.14.5 × rvifm 1.6.0 的 Windows 沙箱对比，但大目录加载受沙箱 I/O 失真（约 87×）、搜索与 TUI 首帧无 headless 入口未测、内存占用未测；用户后续将转到 Linux 系统自行测试，`docs/COMPARISON.md` 的规模/性能结论需在真机补齐后重评。编号冲突检查：`PERF-LINUX-<n>` 在 docs/ 与 src/ 无历史命中。本任务只登记，不在当前 Windows 沙箱执行。
+
+- [~] PERF-LINUX-1 在 Linux 上对 vifm 与 rvifm 做全面对比测试，并依据结果重新给出改进建议：覆盖发行体积、进程冷启动、TUI 首帧、大目录加载、`:find` / `:grep` / `/` 搜索、峰值内存（`VmHWM`）；双方同机同条件，写明版本、测量方法、样本数，拿不到的数据标「未测」并说明原因，禁止编造；完成后更新 `docs/COMPARISON.md` 的「改进策略」「结论与适用范围」章节（状态：等待 Linux 环境，不由 Agent 近期执行）
