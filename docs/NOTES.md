@@ -2613,3 +2613,8 @@ rvifm record  → 静默记录访问
 - **X11 查询的时机**：不是每秒都查，而是在 `focused` 策略下先只读探测输入法（fcitx/ibus），确认非英文后才查 `xprop`；可判定且匹配才发切换命令。输入法已是英文时，一个进程都不会拉起。
 - **`always` 保持原路径**：不经过新的需要切换预探测，仍直接调用原 `force_english`，避免给旧行为引入调用顺序变化。
 - **`doctor` 的局限**：诊断是独立进程，读不到 TUI 会话内是否收到过焦点事件；输出里如实写「诊断进程未收到」，把可用信息（probe、后端、tmux/screen、X11 判定）与实际限制分开。**用户 2026-12-06 确认默认 `focused`**；真实桌面验证（X11 + byobu / 原生终端 / Wayland）留作人工验收。
+- **PERF-CMP 修正了任务预设**：vifm 官方并非没有 Windows 发行版——Release 有 `vifm-w32` / `vifm-w32-se` / `vifm-w64-se` 三个资产，`se` 是「single executable」（curses 静态捆绑）。因此无需 WSL/Docker/gh，直接 Windows Server 2016 同机对比；Linux AppImage / musl 只做体积参考、未运行，跨平台不混算。
+- **「更小更快」拆成三项口径**：① 发行物体积、② 进程级冷启动、③ 运行时免外部进程（归档/预览/opener 不必 spawn FUSE、fzf、外部看图器）。前两项实测 rvifm 明显更大（二进制 30.6×）且略慢（+7–8 ms），**不成立**；第③项才是 rvifm 的定位，不能与二进制体积混为一谈。
+- **体积主因**：Rust 把整套依赖（russh/rustls crypto、syntect、image、归档编解码、office/pdf、regex、redb、tokio）静态链接进单文件；`[profile.release]` 只设 `panic = "unwind"`，未开 `strip`/`lto`/`codegen-units=1`；归档还重复打包 `rvifm` 与 `rv` 两枚各 58 MB 二进制。单枚 gzip 实测 21.77 MB ≈ 现有 43.75 MB 的 49.8%——这是「归档去重」低风险、高收益（下载约减半）的依据。
+- **两枚二进制非字节重复**：`rvifm.exe` 与 `rv.exe` 等长（58,208,256 B）但 SHA-256 不同（`8509A15B…` / `44A8FB69…`），疑因 bin 名/构建元数据不同；去重（单发 + 复制/硬链接）前须先验证 rvifm 行为不依赖 exe 名。
+- **未测的诚实处理**：vifm 无 headless 目录加载/搜索入口，本机无 TTY，故 vifm 大目录、双方 `:find`/`:grep`/`/` 与 TUI 首帧一律「未测」；rvifm 的 criterion 本机值（load_entries_100k 39.33 s）受沙箱文件 I/O 拦截放大约 87×（对照真机基线 0.45 s），标注失真、不对外引用。`strip`/`lto` 收益本机无 `strip`/`objcopy` 工具，未实测，留待 CI 称重。

@@ -1630,3 +1630,9 @@
 > 来源：用户指出 `docs/GUIDE.md` §11.5 的 `command_mode_force_ascii` 段写「依赖桌面已有 fcitx5/ibus/Win32 IME 命令」，与 `src/ime.rs` 实际（输入法强制全部在 `#[cfg(target_os = "linux")]` 下编译，Windows / macOS 为空操作）不符。编号冲突检查：`DOC-IME-<n>` 无历史命中。
 
 - [x] DOC-IME-1 修正输入法强制文档为 Linux 专用：GUIDE §11.5、GUIDE.en、SPEC CMD-EXT-1、NOTES / STATE 同类「Win32 IME」表述；注明 Windows / macOS 为空操作（2026-12-06 完成：全仓 grep `Win32` 5 处全部核对修正；README / help.txt / `assets/config.default.toml` 已正确；harness 十六条全绿，未发版）
+
+## PERF-CMP — vifm 与 rvifm 性能对比（2026-12-06 用户指令；文档类任务，见 docs/COMPARISON.md「性能对比」节）
+
+> 来源：用户要求对 vifm 与 rvifm 做性能对比并追加到自评文档（确认为 `docs/COMPARISON.md`）。编号冲突检查：`PERF-CMP-<n>` 在 docs/ 与 src/ 无历史命中。环境：Windows Server 2016（无 WSL/Docker/gh）；实测发现 vifm 官方已有 Windows 发行产物（`vifm-w64-se`），可在同机直接对比。禁止编造数字，拿不到的数据标「未测」并写明原因。
+
+- [x] PERF-CMP-1 性能对比并追加到 `docs/COMPARISON.md`：① 双方 release 资产体积（版本/平台/压缩与解压口径）；② 同机可测项（冷启动、大目录加载等，写明方法/样本/版本）；③ 实测与「rvifm 更小更快」预期不符的原因分析；④ 按收益/成本排序的改进策略（见 docs/COMPARISON.md「性能对比」节；2026-12-06 完成：Windows Server 2016 同机实测 vifm 0.14.5 w64-se vs rvifm 1.6.0——压缩产物 1.59 MB vs 43.75 MB（27.5×）、主二进制 1.90 MB vs 58.21 MB（30.6×）、解压 3.91 MB vs 116.42 MB（29.8×）；冷启动 `--version` 两轮中位 47.91/51.24 ms vs 55.76/58.51 ms（rvifm 慢 7–8 ms，14–17%）；大目录 rvifm criterion 原始值受沙箱文件 I/O 拦截放大约 87×判失真，vifm 大目录/搜索与两端 TUI 首帧标注「未测」并写明无 TTY/无 headless 原因；差异归因（Rust 静态链接、release 未 strip/lto、归档重复打包两枚二进制）+ 6 项改进策略按收益/成本排序，单枚 gzip 实测 21.77 MB≈现有 49.8% 支撑去重收益；仅文档改动，未发版）
