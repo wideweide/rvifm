@@ -1823,9 +1823,12 @@ pub(crate) fn render_live_find(
         crate::search::SearchKind::Grep => "GREP",
         _ => "FIND",
     };
-    // SEARCH-CONTRACT §9：标题行与 frecency 同款——Normal 单行标题，
-    // 搜索态 `/` + query + 闪烁光标 + 整行下划线，统一 TopLineSel 样式。
-    let title_base = vifm_style("TopLineSel");
+    // FIX-FOCUS：焦点在列表时标题高亮（TopLineSel）；焦点在浏览区时标题灰（TopLine）。
+    let title_base = if focus_viewer {
+        vifm_style("TopLine")
+    } else {
+        vifm_style("TopLineSel")
+    };
     if normal {
         let (label, tag) = match lf.mode {
             crate::search::SearchKind::Grep => ("Grep", "pattern"),
@@ -1967,8 +1970,14 @@ pub(crate) fn render_live_find(
     let mut list_state = ListState::default()
         .with_selected((!items.is_empty()).then_some(selected_row))
         .with_offset(offset);
+    // FIX-FOCUS：焦点在列表时当前项高亮（REVERSED）；焦点在浏览区时列表当前项降亮（DIM）。
+    let list_highlight = if focus_viewer {
+        Style::new().add_modifier(Modifier::DIM)
+    } else {
+        Style::new().add_modifier(Modifier::REVERSED)
+    };
     frame.render_stateful_widget(
-        List::new(items).highlight_style(Style::new().add_modifier(Modifier::REVERSED)),
+        List::new(items).highlight_style(list_highlight),
         inner,
         &mut list_state,
     );

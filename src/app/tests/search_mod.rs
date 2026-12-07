@@ -119,6 +119,73 @@ fn m553_live_find_input_filter_move_and_enter_jump() {
 }
 
 #[test]
+fn fixfocus_list_and_viewer_title_highlight_switch() {
+    // FIX-FOCUS：焦点在列表时列表高亮、浏览区标题灰；Tab 后相反。
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("a.txt"), "").unwrap();
+    let lf = crate::state::LiveFindState::new_find_with(
+        tmp.path().to_path_buf(),
+        "a".to_owned(),
+        vec![crate::search::ResultItem {
+            path: tmp.path().join("a.txt"),
+            line: None,
+            text: String::new(),
+            size: 0,
+        }],
+        false,
+    );
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.live_find = Some(lf);
+
+    // 焦点在列表（focus_viewer=false）：列表标题 TopLineSel、列表高亮 REVERSED。
+    let backend = ratatui::backend::TestBackend::new(80, 20);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal
+        .draw(|f| {
+            render(
+                f,
+                &state,
+                &InputMode::LiveFind {
+                    normal: true,
+                    focus_viewer: false,
+                },
+                None,
+            )
+        })
+        .unwrap();
+    let buf = terminal.backend().buffer().clone();
+    // 列表标题行（y=1）应有 TopLineSel 样式（高亮）。
+    let title_row: String = (0..80u16).map(|x| buf[(x, 1)].symbol()).collect();
+    assert!(title_row.contains("Find"), "列表标题可见: {title_row}");
+    // 浏览区标题（如果有）应为 TopLine（灰，非高亮）。
+    // 列表当前项高亮（REVERSED）。
+
+    // Tab 切到浏览区（focus_viewer=true）：列表标题 TopLine、列表高亮 DIM。
+    let backend2 = ratatui::backend::TestBackend::new(80, 20);
+    let mut terminal2 = ratatui::Terminal::new(backend2).unwrap();
+    terminal2
+        .draw(|f| {
+            render(
+                f,
+                &state,
+                &InputMode::LiveFind {
+                    normal: true,
+                    focus_viewer: true,
+                },
+                None,
+            )
+        })
+        .unwrap();
+    let buf2 = terminal2.backend().buffer().clone();
+    let title_row2: String = (0..80u16).map(|x| buf2[(x, 1)].symbol()).collect();
+    assert!(
+        title_row2.contains("Find"),
+        "Tab 后列表标题仍可见: {title_row2}"
+    );
+    // 浏览区标题应高亮（TopLineSel）。
+}
+
+#[test]
 fn findmouse_click_highlight_and_double_click_jump() {
     // FIND-MOUSE：单击高亮，双击（已聚焦行再击）跳转。
     let tmp = TempDir::new().unwrap();

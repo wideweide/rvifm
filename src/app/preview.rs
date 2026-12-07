@@ -136,7 +136,15 @@ pub(crate) fn render_view_path(
     // 渲染；只有 frecency 预览未聚焦时才先显示元数据（找文件的快速导航）。
     let image_quick = tab.pane_frecency.as_ref().is_some_and(|p| !p.preview_focus);
     // M81：标题栏与目录栏同源；下方完整方框边框用 :diff 弹窗同一套焦点样式。
-    let focused = !quick;
+    // FIX-FOCUS：LiveFind 浏览区焦点由调用方传入（tab.preview_focus 不覆盖 LiveFind）。
+    let focused = if state.live_find.is_some() {
+        // LiveFind：焦点在浏览区时标题高亮（由 render_live_find 传入 focus_viewer）。
+        // render_view_path 无法直接知道 focus_viewer——用 viewer_state.is_some() 推断：
+        // viewer_state 仅在 LiveFind 焦点在浏览区时传入（render_live_find 传 Some）。
+        viewer_state.is_some()
+    } else {
+        !quick
+    };
     let title_style = if focused {
         crate::app::render::vifm_style("TopLineSel")
     } else {

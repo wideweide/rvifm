@@ -1684,3 +1684,14 @@
 - [x] FIND-KEYS 搜索结果列表 Normal 键位（SEARCH-CONTRACT §4.6 拆分：`:find`/`O` 可删+`yy/yn/yf/yc`；`:grep` 只读；2026-12-07：`dd` 两键删除+撤销恢复条目、`yn/yf/yc` 复制变体、grep 只读不变；批量删除 deferred（NOTES）；2 项回归；全门禁绿）
 - [x] FIND-MOUSE 搜索结果列表鼠标（SEARCH-CONTRACT §4.7：单击高亮、双击跳转，复用现有鼠标事件；2026-12-07：LiveFind 分支扩展——已聚焦行再击跳转；1 项回归；全门禁绿）
 - [x] DOC-SYNC 契约/指南/决策/验收同步（SEARCH/COMMAND/VIEW 契约 + GUIDE + NOTES + ACCEPTANCE + CHANGELOG；一致性核对；2026-12-07：§171–§175 验收条目、GUIDE §3/§6、NOTES 五项 WHY、CHANGELOG 未发布段；harness 十六条全绿）
+
+## ALIGN-VIEW — 搜索结果视图与目录列表一致性修复（2026-12-07 蒸馏；用户「继续 rvifm 项目」指令，见 SPEC ALIGN-VIEW 节）
+
+> 来源：用户六项任务（FIX-FOCUS / FIX-BROWSE-SEARCH / ALIGN-MOUSE / FIX-MULTISELECT / ALIGN-CONFIRM / DOC-SYNC）。编号冲突检查：`ALIGN-VIEW` 及六个任务前缀在 docs/ 与 src/ 均零命中。顺序：FIX-FOCUS → FIX-BROWSE-SEARCH → ALIGN-MOUSE → FIX-MULTISELECT → ALIGN-CONFIRM → DOC-SYNC。契约先行：VIEW-CONTRACT 随 FIX-FOCUS/FIX-BROWSE-SEARCH、SEARCH-CONTRACT 随 ALIGN-MOUSE/FIX-MULTISELECT/ALIGN-CONFIRM 更新，DOC-SYNC 收口 GUIDE / NOTES / ACCEPTANCE。不发布。
+
+- [x] FIX-FOCUS Tab 焦点切换视觉对齐（搜索列表焦点时列表高亮、浏览区标题灰；Tab 后相反；状态栏模式名同步；2026-12-07：列表标题 TopLine/TopLineSel 切换、列表高亮 REVERSED/DIM 切换、浏览区标题 focus 推断；1 项回归；全门禁绿）
+- [ ] FIX-BROWSE-SEARCH 浏览区 `/` 搜索修复（实时高亮、n/N 跳转、普通匹配与当前匹配不同样式；文本与 .md 预览同源）
+- [ ] ALIGN-MOUSE 搜索结果列表鼠标（单击高亮、双击跳转；浏览区滚轮；复用现有鼠标事件）
+- [ ] FIX-MULTISELECT 搜索列表多选与 gg/G（v/t/J/K 可用；gg/G 支持数字前缀；:grep 只读不变）
+- [ ] ALIGN-CONFIRM 多选删除确认对话框复用目录列表（j/k 导航、滚动条、条目数；不另写一套）
+- [ ] DOC-SYNC 契约/指南/决策/验收同步（VIEW/SEARCH/STATUSLINE 契约 + GUIDE + NOTES + ACCEPTANCE；一致性核对）

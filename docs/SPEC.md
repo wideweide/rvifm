@@ -3553,3 +3553,21 @@ append_rules = [
 **OUT_OF_SCOPE**：不改 grep 只读约束；不新增 crate；不在 grep 结果执行删除；`O`/`:find` 不进入命令模式（S2/S3 仍屏蔽 `:`）。
 
 **门禁**：AGENTS §6 全量；每项对应 ACCEPTANCE 条目通过；Esc 取消过滤 / grep badge / S1 Enter 跳转 / `:find` 删除 / 鼠标各至少一项回归测试；真实终端视觉渲染人工 deferred。
+
+## ALIGN-VIEW — 搜索结果视图与目录列表一致性修复（2026-12-07 蒸馏；用户「继续 rvifm 项目」指令）
+
+**来源**：用户六项任务（FIX-FOCUS / FIX-BROWSE-SEARCH / ALIGN-MOUSE / FIX-MULTISELECT / ALIGN-CONFIRM / DOC-SYNC）。顺序 FIX-FOCUS → FIX-BROWSE-SEARCH → ALIGN-MOUSE → FIX-MULTISELECT → ALIGN-CONFIRM → DOC-SYNC。不引入新 crate。
+
+**MUST**
+
+1. **FIX-FOCUS**：搜索结果视图焦点切换视觉对齐——焦点在搜索列表时列表当前项高亮、浏览区标题不高亮；焦点在浏览区时浏览区标题高亮、列表当前项高亮取消（变灰/降亮）。状态栏模式名随焦点切换（`FIND NORMAL` → `FIND VIEW`）。复用目录列表的焦点样式 token 和渲染逻辑。
+2. **FIX-BROWSE-SEARCH**：浏览区 `/` 搜索——实时高亮所有匹配（普通匹配样式）；`n/N` 在匹配间跳转，当前匹配用更醒目的样式（加粗 + 更亮底色，或主题 `CurSearch` token）；状态栏显示「当前匹配/总匹配」；Esc 退出搜索清除高亮恢复滚动位置。文本预览与 `.md` 预览走同一搜索实现（`.md` 基于渲染后的行）。
+3. **ALIGN-MOUSE**：搜索结果列表鼠标单击高亮、双击跳转（与目录列表一致）；浏览区支持滚轮滚动；复用现有鼠标事件处理。
+4. **FIX-MULTISELECT**：`v`/`t`/`J`/`K` 在搜索列表（`:find`/`O` 结果、`:grep` 非只读层）可用；`gg` 跳转第一项、`G` 跳最后一项；支持数字前缀（如 `5gg`）。
+5. **ALIGN-CONFIRM**：搜索列表（`:find`/`O` 结果）多选后按 `d` 弹出的删除确认对话框复用目录列表的确认组件——`j/k` 导航、右侧滚动条、显示选中条目数；不另写一套确认 UI。
+
+**SIMPLIFIED**：确认对话框完整复用（含滚动条）若成本过高可先交付简版（无滚动条），完整复用 deferred（NOTES 记录）；`.md` 预览搜索基于渲染行（VIEW-CONTRACT §3.4 已有此约定）。
+
+**OUT_OF_SCOPE**：不改 `:grep` 只读约束；不新增 crate；不在 grep 结果执行删除；搜索列表不进入命令模式。
+
+**门禁**：AGENTS §6 全量；每项对应 ACCEPTANCE 条目通过；焦点切换 / 浏览区搜索 / 鼠标 / 多选 / 确认各至少一项回归测试；真实终端视觉渲染人工 deferred。
