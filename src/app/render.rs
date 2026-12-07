@@ -2063,7 +2063,8 @@ pub(crate) fn render_live_find(
         Style::new().add_modifier(Modifier::DIM),
     ));
     // REPLACE-3：:replace 流程期间中段改为输入行 / 进度提示（不新增模式名）。
-    let mut body = crate::app::replace::status_body(state).unwrap_or_else(|| vec![Span::from(hint)]);
+    let mut body =
+        crate::app::replace::status_body(state).unwrap_or_else(|| vec![Span::from(hint)]);
     // FIX-VISUAL-STATUS：追加 Visual 选区 + tags 反馈。
     if !visual_hint.is_empty() {
         body.push(Span::from(visual_hint));

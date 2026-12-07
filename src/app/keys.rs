@@ -854,7 +854,10 @@ pub(crate) fn live_find_key(
     // SEARCH-CONTRACT：S2 Normal 模式（结果列表导航，输入框隐藏）。
     if normal {
         // FIX-18 / FIX-GPENDING：非 g/G 键一律清 g_pending（避免遗留两键状态）。
-        if lf.g_pending.is_some() && key.code != KeyCode::Char('g') && key.code != KeyCode::Char('G') {
+        if lf.g_pending.is_some()
+            && key.code != KeyCode::Char('g')
+            && key.code != KeyCode::Char('G')
+        {
             lf.g_pending = None;
         }
         // GREP-LAYER：`zc` 两键折叠切换（仅 grep 结果；不用 `zf`——它是类型过滤）。
@@ -3467,7 +3470,24 @@ pub(crate) fn handle_key(
     // M41-2：方向键 ↑↓←→ 与 k/j/l/h 别名进同款臂——环绕、计数前缀、
     // `..` 行、M21-F4 返回定位等行为完全一致。
     match key.code {
-        KeyCode::Char('G') => state.active_tab_mut().cursor_bottom(),
+        KeyCode::Char('G') => {
+            // FIX-COUNT：NG → 光标定位到第 N 行（1-based）；无数字前缀 G 跳末尾。
+            // M41-1 焦点分派（与 ToTop/gg 对齐）。
+            if let Some(n) = input.count.take() {
+                input.count = None;
+                let tab = state.active_tab_mut();
+                if tab.focus == crate::tab::Focus::Right {
+                    tab.right.cursor = (n - 1).min(tab.right.entries.len().saturating_sub(1));
+                } else {
+                    tab.cursor = (n - 1).min(tab.entries.len().saturating_sub(1));
+                    tab.scroll = tab.cursor;
+                }
+            } else if state.active_tab().focus == crate::tab::Focus::Right {
+                state.active_tab_mut().right.cursor_bottom();
+            } else {
+                state.active_tab_mut().cursor_bottom();
+            }
+        }
         KeyCode::Char('d') if ctrl => state.active_tab_mut().move_cursor(half),
         KeyCode::Char('u') if ctrl => state.active_tab_mut().move_cursor(-half),
         KeyCode::Char('u') => {

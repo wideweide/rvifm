@@ -1096,7 +1096,13 @@ fn fix18_g_pending_cleared_by_unrelated_key() {
         KeyModifiers::NONE,
     );
     assert!(
-        state.active_tab().pane_frecency.as_ref().unwrap().g_pending.is_some(),
+        state
+            .active_tab()
+            .pane_frecency
+            .as_ref()
+            .unwrap()
+            .g_pending
+            .is_some(),
         "单 g 应置 pending"
     );
     press_msg(
@@ -1124,7 +1130,13 @@ fn fix18_g_pending_cleared_by_unrelated_key() {
         KeyModifiers::NONE,
     );
     assert!(
-        state.active_tab().pane_frecency.as_ref().unwrap().g_pending.is_some(),
+        state
+            .active_tab()
+            .pane_frecency
+            .as_ref()
+            .unwrap()
+            .g_pending
+            .is_some(),
         "第三次 g 应重新置 pending（而非残留旧 pending 直接跳首）"
     );
     assert_eq!(
