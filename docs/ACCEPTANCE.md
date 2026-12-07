@@ -2084,3 +2084,27 @@
 - [x] SF-1 两个 tab、左右 pane 均设非默认排序时，`session.toml` 每个 `[[tabs]]` 下都有 `[[tabs.sort]]` 与 `[[tabs.right_sort]]`（默认 pane 省略）；恢复后左右 pane 排序各自还原（`sortfix1_session_writes_both_panes_per_tab`；恢复失败 tab 的排序丢失写入 skipped 提示）
 - [x] SF-2 焦点在右栏按 `S`：弹窗初始高亮取 `focused_sort()`（右 pane），应用仅改右 pane，左 pane 不变（`sortfix2_s_dialog_targets_focused_pane`）；焦点左对称（同一 `focused_sort` 源）
 - [x] SF-3 切换目录排序保持（SORT-BUG 回归未动）、新建标签克隆左右 pane 排序（`cloned_view` 走 `self.clone()`）；956+2 单测、fmt/clippy all-targets/build/harness 全绿；CI 结论随推送回填 STATE（2026-12-06）
+
+## 167. VIEW-LINE — 查看区 `:N` 行号跳转（见 SPEC VIEW-GREP-UX 节 / VIEW-CONTRACT §3.3/§6）
+
+- [x] VL-1 查看区输入 `:100` 跳到第 100 行；输入 `:99999` 跳到末行并提示「行号超出范围，已跳到末行」（`viewline_viewer_goto_line_and_out_of_range`）
+- [x] VL-2 `:N` 不触发命令模式、不修改文件、不进入撤销栈；grep 浏览区与 frecency 查看区复用同一行为（`viewline_goto_line_*` 三项回归 + `replace2_colon_inert_in_viewer_focus` 适配）
+- [x] VL-3 空输入 / 非数字 / Esc 取消不跳转；输入态期间 `j/k`/`/`/`z` 不执行普通预览动作（`viewline_goto_line_esc_cancel_and_ignores_other_keys`）
+
+## 168. FILTER-ZDZF — 类型过滤 `zd`/`zf`（见 SPEC VIEW-GREP-UX 节 / COMMAND-CONTRACT §3.7 / STATUSLINE-CONTRACT §2）
+
+- [x] FZ-1 按 `zd` 仅显示目录；再按 `zd` 回到全部；按 `zf` 仅显示文件；在「仅目录」按 `zf` 直接切到「仅文件」（`filterzdzf_toggle_stack_and_per_pane`）
+- [x] FZ-2 `=` 过滤与 `zd` 叠加生效（先类型后模式）；`zR` 清除类型过滤、`zM` 恢复（含类型过滤）；左右 pane 类型过滤独立
+- [x] FZ-3 两键序列不误触发单键 `d`/`f`；左段 badge 显示 `◀ NORMAL · 仅目录` / `· 仅文件` 标签（`filterzdzf_statusline_badge_shows_type_filter_tag`）
+
+## 169. GREP-VIEW — grep 浏览区焦点与只读约束（见 SPEC VIEW-GREP-UX 节 / SEARCH-CONTRACT §4.3/§3.5/§6）
+
+- [x] GV-1 Tab 进入浏览区，`j/k` 滚动，`:N` 跳行（越界末行提示），`n/N` 跳匹配行，`/` 搜索当前内容不触发新 grep（`grepview_viewer_goto_line_and_slash_keeps_grep`）
+- [x] GV-2 `dd`/`D`/`d` 在折叠与不折叠模式下均无删除行为，提示「grep 结果只读，请退出后在目录列表操作」（`grepview_list_delete_keys_are_read_only`）
+- [x] GV-3 Tab 返回列表，Esc/w 关闭浏览区回列表
+
+## 170. GREP-LAYER — grep 层级显示与 `zc` 折叠（见 SPEC VIEW-GREP-UX 节 / SEARCH-CONTRACT §4.4–§4.6）
+
+- [x] GL-1 展开时文件层（basename + 匹配数圆圈）+ 匹配行层（行号高亮 + 内容）可见；`grep_text_fit` 靠后截断补 `...` 保证命中片段可见（`grep_layer_text_fit_keeps_pattern_visible` + `search_ux3`/`search_ux4` 渲染断言适配）
+- [x] GL-2 按 `zc` 折叠，仅文件层，文件名变为相对搜索根路径；折叠模式 `j/k` 在文件间跳转、不折叠模式 `j/k` 在匹配行间跳转（`grep_layer_fold_toggle_and_navigation`）
+- [x] GL-3 折叠模式 `yy` 复制文件路径；不折叠模式 `yy` 复制匹配行文本；不折叠模式 `v/t/J/K` 不适用（提示展开后多选）；数据模型（`all`/`filtered`）不变

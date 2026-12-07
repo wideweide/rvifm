@@ -1672,4 +1672,4 @@
 - [x] FILTER-ZDZF 目录列表类型过滤 `zd`/`zf`（COMMAND-CONTRACT §3.7：互斥 toggle、与 `=` 叠加、zR 清除/zM 恢复（冲突处理见 NOTES）、每 pane 独立、左段模式名旁标签显示；2026-12-07：新增 `TypeFilter` + keymap Action/两键序列 + 同步/异步过滤 + 投影 swap + badge 标签；3 项回归；隔离 HOME 全量门禁绿）
 - [x] GREP-VIEW grep 浏览区焦点与只读约束（SEARCH-CONTRACT §4.3/§3.5/§6：Tab 进浏览区、j/k/gg/G/:N/n/N、`/` 仅搜当前内容、`Esc`/`w` 关闭；dd/D/d 只读提示；2026-12-07：复用共享 `PreviewNav` + `LiveFindState`，两项回归；隔离 HOME 全门禁绿）
 - [x] GREP-LAYER grep 层级显示与 `zc` 折叠（SEARCH-CONTRACT §4.4–§4.6：文件层+匹配行层、匹配数圆圈、相对路径折叠、两种模式键位，不改数据模型；2026-12-07：分层渲染 + `zc` toggle + 折叠导航 + `yy` 语义分支 + `grep_text_fit`；3 项回归；隔离 HOME 全门禁绿）
-- [ ] DOC-SYNC 契约/指南/决策/验收同步（四契约 + GUIDE + NOTES + ACCEPTANCE + PLAN/STATE；一致性核对）
+- [x] DOC-SYNC 契约/指南/决策/验收同步（四契约 + GUIDE + NOTES + ACCEPTANCE + PLAN/STATE + CHANGELOG；一致性核对；2026-12-07：§167–§170 验收条目、GUIDE 三处、NOTES 四项 WHY、CHANGELOG 未发布段；harness 十六条全绿）
