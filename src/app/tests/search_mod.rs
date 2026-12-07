@@ -119,6 +119,74 @@ fn m553_live_find_input_filter_move_and_enter_jump() {
 }
 
 #[test]
+fn alignmouse_scroll_wheel_in_viewer() {
+    // ALIGN-MOUSE：滚轮在浏览区滚动（焦点在浏览区时）。
+    let tmp = TempDir::new().unwrap();
+    fs::write(
+        tmp.path().join("a.txt"),
+        (0..100).map(|i| format!("line {i}\n")).collect::<String>(),
+    )
+    .unwrap();
+    let lf = crate::state::LiveFindState::new_find_with(
+        tmp.path().to_path_buf(),
+        "a".to_owned(),
+        vec![crate::search::ResultItem {
+            path: tmp.path().join("a.txt"),
+            line: None,
+            text: String::new(),
+            size: 0,
+        }],
+        false,
+    );
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.live_find = Some(lf);
+    // 焦点在浏览区（focus_viewer=true）。
+    let scroll_before = state.live_find.as_ref().unwrap().preview.scroll;
+    let scroll_event = ratatui::crossterm::event::MouseEvent {
+        kind: ratatui::crossterm::event::MouseEventKind::ScrollDown,
+        column: 0,
+        row: 0,
+        modifiers: ratatui::crossterm::event::KeyModifiers::NONE,
+    };
+    handle_mouse(
+        &mut state,
+        &crate::app::InputMode::LiveFind {
+            normal: true,
+            focus_viewer: true,
+        },
+        &scroll_event,
+        &mut None,
+        ratatui::layout::Rect::new(0, 0, 80, 20),
+    );
+    assert_eq!(
+        state.live_find.as_ref().unwrap().preview.scroll,
+        scroll_before + 1,
+        "滚轮下滚浏览区 +1"
+    );
+    let scroll_up_event = ratatui::crossterm::event::MouseEvent {
+        kind: ratatui::crossterm::event::MouseEventKind::ScrollUp,
+        column: 0,
+        row: 0,
+        modifiers: ratatui::crossterm::event::KeyModifiers::NONE,
+    };
+    handle_mouse(
+        &mut state,
+        &crate::app::InputMode::LiveFind {
+            normal: true,
+            focus_viewer: true,
+        },
+        &scroll_up_event,
+        &mut None,
+        ratatui::layout::Rect::new(0, 0, 80, 20),
+    );
+    assert_eq!(
+        state.live_find.as_ref().unwrap().preview.scroll,
+        scroll_before,
+        "滚轮上滚浏览区 -1"
+    );
+}
+
+#[test]
 fn fixfocus_list_and_viewer_title_highlight_switch() {
     // FIX-FOCUS：焦点在列表时列表高亮、浏览区标题灰；Tab 后相反。
     let tmp = TempDir::new().unwrap();

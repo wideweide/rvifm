@@ -3801,6 +3801,32 @@ pub(crate) fn handle_mouse(
     // 点击对侧栏 / 预览区无操作，面板内也不启用拖选与右键菜单（右键菜单
     // 只在 Normal 打开，见 app::run 的分派）。
     if matches!(mode, InputMode::LiveFind { .. }) {
+        // ALIGN-MOUSE：滚轮在浏览区滚动（焦点在浏览区时）。
+        if matches!(
+            mouse.kind,
+            MouseEventKind::ScrollUp | MouseEventKind::ScrollDown
+        ) {
+            let Some(lf) = state.live_find.as_ref() else {
+                return;
+            };
+            let focus_viewer = matches!(
+                mode,
+                InputMode::LiveFind {
+                    focus_viewer: true,
+                    ..
+                }
+            );
+            if focus_viewer {
+                let max = lf.preview.line_count.saturating_sub(1);
+                let lf = state.live_find.as_mut().expect("live_find checked");
+                if mouse.kind == MouseEventKind::ScrollUp {
+                    lf.preview.scroll = lf.preview.scroll.saturating_sub(1);
+                } else {
+                    lf.preview.scroll = (lf.preview.scroll + 1).min(max);
+                }
+            }
+            return;
+        }
         if mouse.kind != MouseEventKind::Down(MouseButton::Left) {
             return;
         }
