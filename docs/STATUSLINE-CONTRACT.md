@@ -48,10 +48,13 @@
 | 远端 | 首连指纹确认 | `REMOTE FINGERPRINT` |
 | SEARCH-CONTRACT | S1 Search 输入中（O 进入） | `FIND SEARCH` |
 | SEARCH-CONTRACT | S2 Normal 导航 | `FIND NORMAL` |
+| SEARCH-CONTRACT | S3 Visual 选择 | `FIND VISUAL` |
 | SEARCH-CONTRACT | S2'/S3' 焦点在查看区 | `FIND VIEW` |
 | SEARCH-CONTRACT | S1 Search 输入中（`:grep` 交互） | `GREP SEARCH` |
 | SEARCH-CONTRACT | S2 Normal 导航 | `GREP NORMAL` |
+| SEARCH-CONTRACT | S3 Visual 选择（折叠模式） | `GREP VISUAL` |
 | SEARCH-CONTRACT | S2'/S3' 焦点在查看区 | `GREP VIEW` |
+| frecency | Visual 选择（v 进入） | `FRECENCY VISUAL` |
 | tutor（全屏覆盖层） | 向导模式 | 不渲染状态栏（独立覆盖层约定，见下） |
 | 归档创建（全屏覆盖层） | 进行中 | 不渲染状态栏（独立覆盖层约定，见下） |
 

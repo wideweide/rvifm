@@ -262,9 +262,60 @@ grep 结果列表分层渲染（只改渲染/交互层，不改搜索结果数�
 
 复用现有鼠标事件处理（`handle_mouse` 的 LiveFind 分支），不新增独立逻辑。
 
-**多选与 gg/G（FIX-MULTISELECT / FIX-GPENDING）**：`v`/`t`/`J`/`K` 在 `:find`/`O` 结果中可用（与目录列表一致）；`g` 为两键序列（对齐 vim / 所有列表）——第一次 `g` 挂起 `g_pending` 并**存储 count**（`Some(count)`），第二次 `g` 消费存的 count 跳第 N 项：`gg`=首项（count 默认 1）、`5gg`=第 5 项、`6gg`=第 6 项。`G` 跳末尾（或 count 指定项）并清 pending。count 也在 `j/k/G` 上单键消费（`3j`=下移 3 项、`5G`=跳第 5 项）。Visual 态下 j/k/G/g 同样支持 count 消费与 grep 折叠感知（与 Normal 态等价）。
+### 4.7a 数字前缀与 gg/G（FIX-MULTISELECT / FIX-GPENDING）
 
-**多选删除确认（ALIGN-CONFIRM）**：多选（tags/visual）后按 `d` 弹出确认对话框——复用目录列表的 `render_confirm` 组件（`j/k` 导航、右侧滚动条、显示选中条目数）；`y`/Enter 确认删除（逐条入撤销栈，从结果移除），`Esc`/其他取消。`:grep` 结果只读不变。
+**数字前缀语义统一**（目录列表 / 搜索结果 / frecency 面板 / 命令补全）：
+
+| 按键序列 | 期望状态 | 期望渲染 |
+|---|---|---|
+| `gg` | 光标跳首项 | 光标在第 0 项；滚动位置重置 |
+| `6gg` / `5gg` / `Ngg`（两键序列，N 为数字前缀） | 光标跳第 **N** 项（1-based） | 光标在 index = N-1；列表滚到该项可见 |
+| `G`（无数字前缀） | 光标跳末项 | 光标在最后一项；滚动到底 |
+| `5G` / `NG`（有数字前缀） | 光标跳第 **N** 项（1-based） | 光标在 index = N-1；列表滚到该项可见 |
+| `3j` / `Nj` | 光标下移 **N** 项 | 光标相对位置 +N；滚动跟随 |
+| `2k` / `Nk` | 光标上移 **N** 项 | 光标相对位置 -N；滚动跟随 |
+
+落地规则：
+- **目录列表**：`Action::ToTop` / `Action::ToBottom`（keymap 映射），count 在 `keys.rs:2398-2414` 消费；Tab 无 g_pending。
+- **搜索结果**：`LiveFindState.g_pending: Option<usize>` 存第一键 g 看到的 count；第二键 g 消费；Visual 态等价。
+- **frecency 面板**：`FrecencyPane.g_pending: Option<usize>` 同上。
+- **命令补全**：`JumpSelect.g_pending: Option<usize>` 同上。
+- **查看器（PreviewNav）**：`ViewerState.g_pending: Option<usize>` 同上（滚动 N 行）。
+
+### 4.7b Visual 模式与标记的状态栏反馈
+
+进入 S3 Visual 或标记（tags）后，状态栏 **badge**（左段模式名）和**中段**必须有视觉反馈：
+
+| 前置状态 | 按键 | 期望状态 | 期望渲染（状态栏） |
+|---|---|---|---|
+| S2 NORMAL | `v` | S3 Visual | badge 模式名追加 "VISUAL"（如 `FIND VISUAL` / `GREP VISUAL` / `NORMAL`→`VISUAL` / `COMMAND VISUAL` / `FRECENCY VISUAL`）；中段追加 `VISUAL (1 selected)` |
+| S3 Visual（选中 3 项） | `j` 扩展 1 项 | S3 Visual 选中 4 项 | 中段更新为 `VISUAL (4 selected)`；背景选中区实时扩展 |
+| S3 Visual（选中 4 项） | `k` 收缩 1 项 | S3 Visual 选中 3 项 | 中段更新为 `VISUAL (3 selected)`；背景选中区实时收缩 |
+| S3 Visual | `t` | 退出 Visual，选中项提交为 tags | 中段追加 `N tagged`；**VISUAL 提示消失**；badge 恢复非 Visual 模式名（如 `FIND NORMAL`） |
+| S2 Normal（光标在未标记项） | `t` | 切换该项的 tags | 中段追加 `1 tagged`（未标记→标记）；或移除该行（标记→未标记） |
+| 任意 Visual 态 | `v` / `Esc` | 退出 Visual | 中段 `VISUAL (N selected)` 消失；badge 恢复非 Visual 模式名；**tags 不清除**（vifm 语义） |
+
+落地规则：
+- **mode name**（左段 badge）：`statusline_mode_name(tab)` 统一判定逻辑——目录列表看 `tab.focused_visual_range().is_some()`；搜索视图看 `state.live_find.as_ref().map_or(false, |lf| lf.visual.is_some())`；frecency 看 `tab.pane_frecency.as_ref().map_or(false, |p| p.visual.is_some())`。
+- **中段 N selected / N tagged**：`InputMode::Normal` 分支统一渲染路径——目录列表看 `tab.focused_visual_range()` / `tab.tagged_count_focused()`；搜索视图从 `state.live_find` 取 `visual` 和 `tags.len()`；frecency 同理。
+- **退出 Visual 不清 tags**（vifm 语义）：v/Esc 只清 visual，tags 保留。
+
+### 4.7c 多选删除确认对话框（modal overlay）
+
+多选（tags / Visual 选区，非 grep）按 `d` 或 `dd`：
+
+| 前置状态 | 按键 | 期望状态 | 期望渲染 |
+|---|---|---|---|
+| S2/S3 非空多选，`:find` 或 frecency | `d` / `dd` | 进入确认对话框（modal overlay）；焦点在对话框 | **底层列表保持完整渲染**（背景透出、光标位置不变、选中区高亮保持可见）；对话框居中叠加在列表之上；对话框内标题 `⚠ 是否删除选定的 N 个文件`；对话框内 `j/k` 滚动、`y`/Enter 确认、`n`/Esc 取消；**对话框覆盖背景、不替换底层视图** |
+| 确认对话框 | `y` / Enter | 执行删除；对话框关闭；回 S2 Normal | 底层列表刷新（被删条目消失、后续条目上移）；光标落在被删区块下一个（无则上一个，LIST-CURSOR-1）；状态栏恢复 |
+| 确认对话框 | `n` / Esc | 取消；对话框关闭 | 底层列表完全不变；焦点回到原位置；tags / visual 选区保留 |
+| grep 只读结果 | `d` | 无状态变更 | 状态栏提示 `grep 结果只读，请退出后在目录列表操作`；**不进入对话框** |
+
+落地规则：
+- **渲染**：`render_confirm`（共享组件）是 overlay — 只在标题区域重绘对话框（用 surface 背景色 + border），**不 clear 整个列表区域**；列表底层渲染先画好，对话框最后叠加。
+- **焦点**：对话框内部有 `cursor` 和 `scroll`（在 state 的 `ConfirmLiveFindDelete` variant 里）；`j/k` 导航对话框内条目；**列表的输入被屏蔽**。
+- **目录列表对齐**：目录列表多选删除（`d`）走的也是 `render_confirm` + `ConfirmLiveFindDelete` 或同名 variant；底层列表同样保持渲染。
+- **tags 与 visual 的合并**：确认前合并 visual 范围（anchor..=cursor）和 tags 集合，去重后作为删除候选（按路径排序，稳定顺序）。
 
 ## 5. 状态栏 N/M 语义
 

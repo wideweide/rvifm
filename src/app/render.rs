@@ -1982,13 +1982,30 @@ pub(crate) fn render_live_find(
         &mut list_state,
     );
 
-    // STATUSLINE-3SEG：S1/S2/S2' 统一走三段式状态栏，模式名显示在左段 badge。
-    let badge = if normal && focus_viewer {
+    // STATUSLINE-3SEG：S1/S2/S3/S2'/S3' 统一走三段式状态栏，模式名显示在左段 badge。
+    let badge = if let Some(visual) = lf.visual {
+        // FIX-VISUAL-STATUS：Visual 模式名（SEARCH-CONTRACT §4.7b）。
+        let _ = visual; // visual 判断仅用于 badge；选区长度在 body 里计算
+        format!("{badge_name} VISUAL")
+    } else if normal && focus_viewer {
         format!("{badge_name} VIEW")
     } else if normal {
         format!("{badge_name} NORMAL")
     } else {
         format!("{badge_name} SEARCH")
+    };
+    // FIX-VISUAL-STATUS：Visual 选区长度 + tags 数量追加到中段。
+    let visual_hint = if let Some(anchor) = lf.visual {
+        let lo = anchor.min(lf.cursor);
+        let hi = anchor.max(lf.cursor);
+        format!("  VISUAL ({} selected)", hi - lo + 1)
+    } else {
+        String::new()
+    };
+    let tags_hint = if !lf.tags.is_empty() {
+        format!("  {} tagged", lf.tags.len())
+    } else {
+        String::new()
     };
     let hint = if !normal {
         format!(
@@ -2046,7 +2063,14 @@ pub(crate) fn render_live_find(
         Style::new().add_modifier(Modifier::DIM),
     ));
     // REPLACE-3：:replace 流程期间中段改为输入行 / 进度提示（不新增模式名）。
-    let body = crate::app::replace::status_body(state).unwrap_or_else(|| vec![Span::from(hint)]);
+    let mut body = crate::app::replace::status_body(state).unwrap_or_else(|| vec![Span::from(hint)]);
+    // FIX-VISUAL-STATUS：追加 Visual 选区 + tags 反馈。
+    if !visual_hint.is_empty() {
+        body.push(Span::from(visual_hint));
+    }
+    if !tags_hint.is_empty() {
+        body.push(Span::from(tags_hint));
+    }
     // 覆盖主渲染已画的状态栏（LiveFind 分支不产出 badge/中段）。
     frame.render_widget(ratatui::widgets::Clear, status_area);
     frame.render_widget(
@@ -2524,13 +2548,15 @@ pub(crate) fn statusline_badge_style() -> Style {
 }
 
 /// CONTRACT-3/STATUSLINE-CONTRACT §3：状态栏左段模式名（映射表唯一事实来源，
-/// 此函数即映射表的代码形态）。仅依赖 tab 状态：frecency pane → FRECENCY
-/// 系列（Search 输入中 / Normal 导航 / 焦点在预览区）；`:view` 焦点在查看区
-/// → VIEW；目录列表 Visual → VISUAL；其余 → NORMAL。
+/// 此函数即映射表的代码形态）。
 pub(crate) fn statusline_mode_name(tab: &crate::tab::Tab) -> &'static str {
     if let Some(p) = &tab.pane_frecency {
         if p.preview_focus {
             return "FRECENCY VIEW";
+        }
+        // FIX-VISUAL-STATUS：frecency Visual → FRECENCY VISUAL（SEARCH-CONTRACT §4.7b）。
+        if p.visual.is_some() {
+            return "FRECENCY VISUAL";
         }
         return if p.normal {
             "FRECENCY NORMAL"
