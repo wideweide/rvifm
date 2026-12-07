@@ -1401,6 +1401,93 @@ fn m1076_normal_mode_ignores_printable_keys_except_slash() {
 }
 
 #[test]
+fn grepview_viewer_goto_line_and_slash_keeps_grep() {
+    // GREP-VIEW：浏览区 :N 跳行（越界提示）、`/` 只搜当前内容不重跑 grep。
+    let tmp = TempDir::new().unwrap();
+    let mut content = String::new();
+    for i in 0..40 {
+        if i == 5 || i == 20 {
+            content.push_str("needle here\n");
+        } else {
+            content.push_str(&format!("line {i}\n"));
+        }
+    }
+    fs::write(tmp.path().join("a.txt"), content).unwrap();
+    let lf =
+        crate::state::LiveFindState::new_grep(tmp.path().to_path_buf(), "needle".to_owned(), false)
+            .unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.live_find = Some(lf);
+    let mut msg = None;
+    let ck = |c: char| KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE);
+    let enter = || KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE);
+
+    let out_before = state.live_find.as_ref().unwrap().all.len();
+    let query_before = state.live_find.as_ref().unwrap().query.clone();
+    let _ = live_find_key(&mut state, &mut msg, ck(':'), true, true, 10);
+    for c in "100".chars() {
+        let _ = live_find_key(&mut state, &mut msg, ck(c), true, true, 10);
+    }
+    let _ = live_find_key(&mut state, &mut msg, enter(), true, true, 10);
+    assert_eq!(state.live_find.as_ref().unwrap().preview.scroll, 39);
+    assert_eq!(msg.as_deref(), Some("行号超出范围，已跳到末行"));
+
+    // `/` 进入查看内搜索；输入不改写 grep query，也不重建结果列表。
+    let _ = live_find_key(&mut state, &mut msg, ck('/'), true, true, 10);
+    assert!(state.live_find.as_ref().unwrap().viewer_search.is_some());
+    for c in "zzz".chars() {
+        let _ = live_find_key(&mut state, &mut msg, ck(c), true, true, 10);
+    }
+    assert_eq!(
+        state.live_find.as_ref().unwrap().query,
+        query_before,
+        "不重新触发 grep"
+    );
+    assert_eq!(state.live_find.as_ref().unwrap().all.len(), out_before);
+    let _ = live_find_key(
+        &mut state,
+        &mut msg,
+        KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE),
+        true,
+        true,
+        10,
+    );
+    assert!(state.live_find.as_ref().unwrap().viewer_search.is_none());
+}
+
+#[test]
+fn grepview_list_delete_keys_are_read_only() {
+    // GREP-VIEW：折叠/不折叠结果列表的 dd / D / d 均不删除，给固定只读提示。
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("a.txt"), "needle one\nneedle two\n").unwrap();
+    let lf =
+        crate::state::LiveFindState::new_grep(tmp.path().to_path_buf(), "needle".to_owned(), false)
+            .unwrap();
+    assert_eq!(lf.all.len(), 2);
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.live_find = Some(lf);
+    let mut msg = None;
+    let ck = |c: char| KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE);
+    for c in ['d', 'd', 'D'] {
+        let out = live_find_key(&mut state, &mut msg, ck(c), true, false, 10);
+        assert_eq!(out, crate::app::keys::LiveFindOutcome::Stay((None, None)));
+        assert_eq!(
+            msg.as_deref(),
+            Some("grep 结果只读，请退出后在目录列表操作")
+        );
+    }
+    assert_eq!(state.live_find.as_ref().unwrap().all.len(), 2);
+    assert!(tmp.path().join("a.txt").exists(), "文件未被删除");
+    // Visual（折叠模式）下同样只读。
+    state.live_find.as_mut().unwrap().visual = Some(0);
+    let _ = live_find_key(&mut state, &mut msg, ck('d'), true, false, 10);
+    assert_eq!(
+        msg.as_deref(),
+        Some("grep 结果只读，请退出后在目录列表操作")
+    );
+}
+
+#[test]
 fn search_viewer_keys_grep_hitline_scroll() {
     // SEARCH-VIEWER-KEYS / GREP-HITLINE：grep 命中行定位 + 查看区 j/k/G/gg/Tab。
     let tmp = TempDir::new().unwrap();

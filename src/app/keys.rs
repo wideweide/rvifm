@@ -901,6 +901,10 @@ pub(crate) fn live_find_key(
                         }
                     }
                 }
+                // GREP-VIEW：只读提示（折叠/不折叠均不删除，静默会被当成按键坏）。
+                KeyCode::Char('d') | KeyCode::Char('D') => {
+                    *msg = Some("grep 结果只读，请退出后在目录列表操作".to_owned());
+                }
                 _ => {}
             }
             lf.sync_preview_to_selection();
@@ -1081,6 +1085,10 @@ pub(crate) fn live_find_key(
                 });
                 crate::app::exec::record_live_visit(state, state.active, side);
                 return LiveFindOutcome::Exit;
+            }
+            // GREP-VIEW：dd / D / d 只读提示（折叠与不折叠模式均不删除）。
+            KeyCode::Char('d') | KeyCode::Char('D') => {
+                *msg = Some("grep 结果只读，请退出后在目录列表操作".to_owned());
             }
             _ => {}
         }

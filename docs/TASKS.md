@@ -1670,6 +1670,6 @@
 
 - [x] VIEW-LINE 查看区 `:N` 行号跳转（VIEW-CONTRACT §3.3/§6：仅查看区生效、不触发命令模式；越界跳末行并提示；grep 浏览区复用同一行为；2026-12-07：共享 `PreviewNav` 行号输入态 + `AppState.viewer_goto_line`，三种查看区同源；3 项回归；全门禁绿）
 - [x] FILTER-ZDZF 目录列表类型过滤 `zd`/`zf`（COMMAND-CONTRACT §3.7：互斥 toggle、与 `=` 叠加、zR 清除/zM 恢复（冲突处理见 NOTES）、每 pane 独立、左段模式名旁标签显示；2026-12-07：新增 `TypeFilter` + keymap Action/两键序列 + 同步/异步过滤 + 投影 swap + badge 标签；3 项回归；隔离 HOME 全量门禁绿）
-- [ ] GREP-VIEW grep 浏览区焦点与只读约束（SEARCH-CONTRACT §4.3：Tab 进浏览区、j/k/gg/G/:N/n/N、`/` 仅搜当前内容、`Esc`/`w` 关闭；dd/D/d 只读提示）
+- [x] GREP-VIEW grep 浏览区焦点与只读约束（SEARCH-CONTRACT §4.3/§3.5/§6：Tab 进浏览区、j/k/gg/G/:N/n/N、`/` 仅搜当前内容、`Esc`/`w` 关闭；dd/D/d 只读提示；2026-12-07：复用共享 `PreviewNav` + `LiveFindState`，两项回归；隔离 HOME 全门禁绿）
 - [ ] GREP-LAYER grep 层级显示与 `zc` 折叠（SEARCH-CONTRACT §4.4–§4.6：文件层+匹配行层、匹配数圆圈、相对路径折叠、两种模式键位，不改数据模型）
 - [ ] DOC-SYNC 契约/指南/决策/验收同步（四契约 + GUIDE + NOTES + ACCEPTANCE + PLAN/STATE；一致性核对）
