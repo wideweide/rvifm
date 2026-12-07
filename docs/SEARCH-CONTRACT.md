@@ -48,9 +48,9 @@
 | S0 | `O` | S1 | 进入交互查找；输入框出现，光标在其中 |
 | S0 | `:find <pattern>` | S2 | 一次性扫描，直接出结果 |
 | S0 | `:grep <pattern>` | S2 | 一次性扫描 + 内容匹配，直接出结果 |
-| S1 | `Enter`（有 query） | S2 | 提交 query；结果列表获得焦点，输入框隐藏 |
-| S1 | `Esc` | S0 | 退出搜索，恢复进入前状态；不保留 query |
-| S1 | `Ctrl-C` | S0 | 直接取消，同 Esc |
+| S1 | `Enter`（有 query） | 跳转高亮项并退出搜索视图 | FIND-UNIFY：直接跳转当前高亮项（同 S2 `l`/Enter 语义），退出回 S0；无匹配时进 S2 浏览空列表 |
+| S1 | `Esc` | S2 | FIND-UNIFY：进入列表浏览（不退出搜索视图）；保留 query 可继续编辑 |
+| S1 | `Ctrl-C` | S0 | 直接取消，同 S2 Esc |
 | S2 | `/` | S1 | 回到 Search 模式，保留上一次 query 可编辑 |
 | S2 | `w` | S2（浏览开启） | 开启对侧浏览 pane（`:find` 默认未开启；`:grep` 默认已开启，此时为关闭/切换）——对齐 VIEW-CONTRACT S0→S1 的 `w` 语义 |
 | S2 | `Tab` | S2' | 焦点切到对侧查看区（**前提：浏览已开启**，见 §4.1） |
@@ -63,7 +63,7 @@
 | S2 | `Esc` | S0 | 退出搜索结果视图，恢复进入前状态 |
 | S2 | `Ctrl-C` | S0 | 直接取消，同 Esc |
 
-**`Esc` 行为不依赖"有没有输入"**：S1 → S0 直接退出（Search 模式下 Esc 就是取消），S2 → S0 退出。与 frecency 的"S1 → S2 → S0"两级退出不同；此差异在 NOTES 记录理由。
+**`Esc` 行为（FIND-UNIFY）**：S1 Esc → S2（列表浏览，不退出搜索视图）；S2 Esc → S0（退出搜索视图）。与 frecency 的"S1 → S2 → S0"两级退出一致；S1 Enter 直接跳转高亮项并退出（不再先进 S2）。理由见 NOTES 2026-12-07 FIND-UNIFY。
 
 ### 3.2 S1（Search 模式）
 
@@ -72,8 +72,8 @@
 | 输入字符 | 实时触发递归扫描并过滤；结果列表实时更新 |
 | `↑` / `↓` / `Ctrl-J` / `Ctrl-K` | 在结果列表中上下导航（焦点仍在输入框，导航不改变输入） |
 | `Tab` / `Shift-Tab` | 上下导航（与方向键等价，对齐 fzf） |
-| `Enter` | 提交 query，进入 S2；焦点移到结果列表 |
-| `Esc` / `Ctrl-C` | 退出搜索，回 S0 |
+| `Enter` | 跳转当前高亮项并退出搜索视图（FIND-UNIFY）；无匹配时进 S2 浏览空列表 |
+| `Esc` | 进入 S2（列表浏览，保留 query 可继续编辑）；`Ctrl-C` 直接退出回 S0 |
 
 **扫描进度**：S1 期间状态栏显示 `scanning… N results`；扫描完成后显示 `N results`。
 

@@ -391,27 +391,43 @@ fn replace2_frecency_and_find_results_targets() {
     assert_eq!(session.files.len(), 1);
     assert_eq!(session.skipped.dirs, 1);
 
-    // 静态 :find 结果视图：守卫放行 :replace，目标 = 结果文件。
+    // FIND-UNIFY：:find → LiveFind S2；:replace 守卫放行，目标 = 结果文件。
     let (_tmp, mut state) = state_with_files();
     exec_command_impl(&mut state, "find c.log").unwrap();
-    assert!(state.active_tab().in_results());
+    assert!(state.live_find.is_some(), ":find 进 LiveFind");
     let collected = crate::app::replace::collect_targets(&state).unwrap();
-    assert_eq!(collected.context, ReplaceContext::Results);
+    assert_eq!(collected.context, ReplaceContext::LiveFind);
     assert_eq!(collected.targets.len(), 1);
     enter(&mut state, "replace /foo/bar/");
-    assert_eq!(flow(&state).context, ReplaceContext::Results);
+    assert_eq!(flow(&state).context, ReplaceContext::LiveFind);
     assert_eq!(flow(&state).session.as_ref().unwrap().total(), 1);
-    // 静态结果视图：确认期间列表光标停在匹配条目，对侧查看区接管。
-    assert!(viewer_in_pane(&state));
-    assert_eq!(state.active_tab().cursor, 0, "c.log 是结果里的第一项");
+    // LiveFind 结果视图：确认期间对侧查看区接管。
+    assert!(viewer_in_live_find(&state));
+    assert_eq!(
+        state.live_find.as_ref().unwrap().cursor,
+        0,
+        "c.log 是结果里的第一项"
+    );
     assert_eq!(
         confirm_key(&mut state, key(KeyCode::Esc)),
         ConfirmOutcome::Exit
     );
     finish(&mut state);
 
-    // :compare / :rename 预览视图不支持。
-    state.active_tab_mut().results.as_mut().unwrap().kind = crate::search::SearchKind::Compare;
+    // :compare 预览视图不支持 :replace（清除 live_find 后直接构造 results 视图）。
+    state.live_find = None;
+    state.active_tab_mut().enter_results(
+        crate::search::SearchKind::Compare,
+        String::new(),
+        tmp.path().to_path_buf(),
+        vec![crate::search::ResultItem {
+            path: tmp.path().join("x.txt"),
+            line: None,
+            text: String::new(),
+            size: 0,
+        }],
+        false,
+    );
     let err = exec_command_impl(&mut state, "replace /foo/bar/").unwrap_err();
     assert_eq!(err, "当前结果视图不支持 :replace");
 }

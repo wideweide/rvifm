@@ -1945,8 +1945,14 @@ pub(crate) fn render_live_find(
             .map(|i| {
                 let item = &lf.all[*i];
                 let icon = crate::icons::icon_for_active(&item.path);
-                let display =
-                    clip_name(&item.path.to_string_lossy().replace('\\', "/"), row_budget);
+                // FIND-UNIFY：:find / O 结果显示相对搜索起始目录的路径。
+                let shown = item
+                    .path
+                    .strip_prefix(&lf.root)
+                    .unwrap_or(&item.path)
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                let display = clip_name(&shown, row_budget);
                 let spans = vec![
                     Span::from(LIST_LEADING_BLANK),
                     Span::from(icon_prefix(icon.glyph, false, state.config.ui.icons)),

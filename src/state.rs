@@ -738,6 +738,46 @@ impl LiveFindState {
         }
     }
 
+    /// FIND-UNIFY：`:find <pattern>` 一次性文件名搜索结果，直接进入 S2（无 S1 输入态）。
+    pub fn new_find_with(
+        root: PathBuf,
+        pattern: String,
+        items: Vec<crate::search::ResultItem>,
+        truncated: bool,
+    ) -> Self {
+        let filtered: Vec<usize> = (0..items.len()).collect();
+        let mut lf = Self {
+            root,
+            query: pattern,
+            mode: crate::search::SearchKind::Find,
+            all: items,
+            filtered,
+            cursor: 0,
+            scanning: false,
+            truncated,
+            stop: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            rx: {
+                let (_tx, rx) = std::sync::mpsc::channel();
+                rx
+            },
+            visual: None,
+            tags: std::collections::BTreeSet::new(),
+            y_pending: false,
+            folded: false,
+            z_pending: false,
+            preview: crate::tab::ViewerState::default(),
+            preview_lines: Vec::new(),
+            viewer_search: None,
+            // FIX-19：:find 浏览默认未开启（w 开启后 Tab 进查看区）。
+            preview_open: false,
+            cmd_origin_tab: None,
+            preview_debounce_since: None,
+            id: next_live_find_id(),
+        };
+        lf.sync_preview_to_selection();
+        lf
+    }
+
     /// SEARCH-5：:grep 一次性内容搜索结果，直接进入 S2（无 S1 输入态）。
     pub fn new_grep(root: PathBuf, pattern: String, show_hidden: bool) -> Result<Self, String> {
         let (items, truncated) = crate::search::grep_files(&root, &pattern, show_hidden)?;

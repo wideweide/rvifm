@@ -105,7 +105,7 @@ fn m553_live_find_input_filter_move_and_enter_jump() {
         12,
     );
     assert_eq!(state.live_find.as_ref().unwrap().cursor, 0);
-    // S1 Enter：提交进 S2（不再跳转条目，SEARCH-CONTRACT 差异）。
+    // FIND-UNIFY：S1 Enter → 跳转高亮项并退出搜索视图。
     let outcome = live_find_key(
         &mut state,
         &mut msg,
@@ -114,20 +114,62 @@ fn m553_live_find_input_filter_move_and_enter_jump() {
         false,
         12,
     );
+    assert!(matches!(outcome, crate::app::keys::LiveFindOutcome::Exit));
+    assert!(msg.is_some(), "S1 Enter 跳转高亮项，给出跳转提示");
+}
+
+#[test]
+fn findunify_s1_esc_enters_s2_and_find_direct_s2() {
+    // FIND-UNIFY：S1 Esc → S2（列表浏览）；:find 直接进 S2。
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path().join("root");
+    fs::create_dir_all(&root).unwrap();
+    fs::write(root.join("a.txt"), "").unwrap();
+    fs::write(root.join("ab.txt"), "").unwrap();
+    // :find 直接进 S2（normal=true）。
+    let lf = crate::state::LiveFindState::new_find_with(
+        root.clone(),
+        "a".to_owned(),
+        vec![
+            crate::search::ResultItem {
+                path: root.join("a.txt"),
+                line: None,
+                text: String::new(),
+                size: 0,
+            },
+            crate::search::ResultItem {
+                path: root.join("ab.txt"),
+                line: None,
+                text: String::new(),
+                size: 0,
+            },
+        ],
+        false,
+    );
+    assert_eq!(lf.filtered.len(), 2);
+    assert!(!lf.scanning, ":find 直接进 S2，不扫描");
+
+    let mut state = AppState::new(Tab::from_physical(&root, Config::default()).unwrap());
+    state.live_find = Some(lf);
+    let mut msg = None;
+    // S1 Esc → S2（normal=true, focus_viewer=false）。
+    let outcome = live_find_key(
+        &mut state,
+        &mut msg,
+        KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE),
+        false,
+        false,
+        12,
+    );
     assert!(matches!(
         outcome,
         crate::app::keys::LiveFindOutcome::Stay((Some(true), Some(false)))
     ));
-    // SEARCH-CONTRACT：S1 Enter 提交进 S2，不退出、不跳转条目、不登记 live_recorded。
-    assert!(
-        state.live_find.is_some(),
-        "S1 Enter 提交进 S2，live_find 仍保留"
+    assert_eq!(
+        state.live_find.as_ref().unwrap().query,
+        "a",
+        "S1 Esc 保留 query"
     );
-    assert!(
-        state.live_recorded.is_empty(),
-        "S1 Enter 不跳转，不登记访问"
-    );
-    assert!(msg.is_none(), "提交进 S2 时 msg 清空");
 }
 
 #[test]
@@ -594,18 +636,21 @@ fn m38_5_find_named_save_load_and_filters() {
     // M38-5：命名搜索 save/load（仅内存、同名覆盖、load 未命中列出已保存）
     // + 过滤器版 :find 走 exec 全链路。
     let (tmp, mut state) = make_state(3);
-    // 建立结果视图（模式 f0 → f00/f01/f02）。
+    // FIND-UNIFY：:find f0 → LiveFind S2（模式 f0 → f00/f01/f02）。
     assert!(exec_command_impl(&mut state, "find f0").is_ok());
-    assert!(state.active_tab().results.is_some());
-    // save → 重搜不同模式 → load 恢复。
+    assert!(state.live_find.is_some(), ":find 进 LiveFind");
+    // save → 重搜不同模式 → load 恢复（命名搜索仍走 enter_results）。
     assert!(exec_command_impl(&mut state, "find save 名单").is_ok());
     assert!(exec_command_impl(&mut state, "find f1").is_ok());
+    assert!(state.live_find.is_some(), "重搜替换 LiveFind");
     assert_eq!(
-        state.active_tab().results.as_ref().unwrap().query,
+        state.live_find.as_ref().unwrap().query,
         "f1",
-        "重搜替换结果视图"
+        "重搜替换 query"
     );
     assert!(exec_command_impl(&mut state, "find load 名单").is_ok());
+    // load 恢复走 enter_results（命名搜索内部）。
+    assert!(state.active_tab().results.is_some(), "load 恢复结果视图");
     assert_eq!(
         state.active_tab().results.as_ref().unwrap().query,
         "f0",
@@ -619,11 +664,15 @@ fn m38_5_find_named_save_load_and_filters() {
     // load 未知名 → 列出已保存集合。
     let r = exec_command_impl(&mut state, "find load 不存在");
     assert!(r.is_err() && r.unwrap_err().contains("已保存：名单"));
-    // 过滤器版 :find 全链路（新文件 mtime=now → -1 命中全部）。
+    // 过滤器版 :find 全链路（新文件 mtime=now → -1 命中全部）→ LiveFind S2。
     fs::write(tmp.path().join("big.dat"), vec![b'x'; 2048]).unwrap();
     assert!(exec_command_impl(&mut state, "find --size +1k --mtime=-1").is_ok());
-    let results = state.active_tab().results.as_ref().unwrap();
-    assert_eq!(results.items.len(), 1, "仅 big.dat ≥ 1k");
+    assert!(state.live_find.is_some(), "过滤器版 :find 进 LiveFind");
+    assert_eq!(
+        state.live_find.as_ref().unwrap().filtered.len(),
+        1,
+        "仅 big.dat ≥ 1k"
+    );
     // 未知选项可读报错。
     let r = exec_command_impl(&mut state, "find --bogus 1");
     assert!(r.is_err() && r.unwrap_err().contains("--bogus"));
@@ -954,35 +1003,27 @@ fn srch1_find_enters_results_and_locates() {
     let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
     let mut msg = None;
 
-    // :find target → 结果虚拟目录（entries 显示全路径）。
+    // FIND-UNIFY：:find target → 直接进 S2（LiveFind 状态机）。
     match exec_command_impl(&mut state, "find target") {
-        Ok(ExecOutcome::Done { msg: m }) => {
-            assert!(m.as_deref().unwrap().contains("1 个结果"), "m: {m:?}");
-        }
-        other => panic!("expected Done, got {other:?}"),
+        Ok(ExecOutcome::EnterLiveFind { normal: true, .. }) => {}
+        other => panic!("expected EnterLiveFind, got {other:?}"),
     }
-    assert!(state.active_tab().in_results());
-    assert_eq!(state.active_tab().entries.len(), 1);
-    assert!(
-        state.active_tab().entries[0]
-            .name
-            .contains("deep/target.txt"),
-        "显示全路径: {}",
-        state.active_tab().entries[0].name
-    );
+    assert!(state.live_find.is_some(), ":find 进 S2");
+    assert_eq!(state.live_find.as_ref().unwrap().filtered.len(), 1);
 
-    // l/Enter → 定位：退出结果视图 + 导航到父目录 + 光标停在文件。
-    let layers = config::keymap_layers();
-    let keymap = crate::keymap::Keymap::with_layers(layers.prepend, layers.append, layers.replace);
-    let mut input = InputState::with_keymap(keymap);
-    press_msg(
+    // S2 l/Enter → 定位：退出结果视图 + 导航到父目录 + 光标停在文件。
+    let out = live_find_key(
         &mut state,
-        &mut input,
         &mut msg,
-        KeyCode::Char('l'),
-        KeyModifiers::NONE,
+        KeyEvent::new(KeyCode::Char('l'), KeyModifiers::NONE),
+        true,
+        false,
+        12,
     );
-    assert!(!state.active_tab().in_results(), "定位后退出结果视图");
+    assert!(
+        matches!(out, crate::app::keys::LiveFindOutcome::Exit),
+        "定位后退出搜索视图"
+    );
     assert_eq!(
         state.active_tab().location,
         Location::Physical(tmp.path().join("deep"))
@@ -993,69 +1034,44 @@ fn srch1_find_enters_results_and_locates() {
 
 #[test]
 fn srch1_results_readonly_guards_and_exit() {
+    // FIND-UNIFY：:find 进 LiveFind S2；dd 当前只读提示（FIND-KEYS 将改为可删）；
+    // yy 复制路径；Esc → S2，再 Esc → S0。
     let tmp = TempDir::new().unwrap();
     fs::write(tmp.path().join("a.txt"), "A").unwrap();
     let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
     let _ = exec_command_impl(&mut state, "find txt");
-    assert!(state.active_tab().in_results());
+    assert!(state.live_find.is_some(), ":find 进 S2");
 
-    // M38-1：find 结果可操作——dd 删除命中文件（真实路径）。
-    let layers = config::keymap_layers();
-    let keymap = crate::keymap::Keymap::with_layers(layers.prepend, layers.append, layers.replace);
-    let mut input = InputState::with_keymap(keymap);
     let mut msg = None;
-    press_msg(
-        &mut state,
-        &mut input,
-        &mut msg,
-        KeyCode::Char('d'),
-        KeyModifiers::NONE,
+    let ck = |c: char| KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE);
+    // dd → 当前只读提示（FIND-KEYS 将改为可删除）。
+    let _ = live_find_key(&mut state, &mut msg, ck('d'), true, false, 12);
+    let _ = live_find_key(&mut state, &mut msg, ck('d'), true, false, 12);
+    assert!(
+        msg.as_ref().is_some_and(|m| m.contains("只读")),
+        "find dd 当前提示只读（FIND-KEYS 将改为可删）: {msg:?}"
     );
-    press_msg(
+
+    // yy 复制路径（到剪贴板）。
+    let _ = live_find_key(&mut state, &mut msg, ck('y'), true, false, 12);
+    let _ = live_find_key(&mut state, &mut msg, ck('y'), true, false, 12);
+    assert!(
+        msg.as_ref().is_some_and(|m| m.contains("复制")),
+        "yy 复制路径: {msg:?}"
+    );
+
+    // S2 Esc → 退出回 S0（Exit 由事件循环清空 live_find）。
+    let out = live_find_key(
         &mut state,
-        &mut input,
         &mut msg,
-        KeyCode::Char('d'),
-        KeyModifiers::NONE,
+        KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE),
+        true,
+        false,
+        12,
     );
     assert!(
-        !tmp.path().join("a.txt").exists(),
-        "结果视图 dd 删除命中文件"
-    );
-
-    // 写命令仍被拒绝（exec 守卫——rename 不在豁免名单）。
-    assert!(exec_command_impl(&mut state, "rename x").is_err());
-
-    // yy = 命中文件路径本身；p 在别处可粘贴（既有链路）。
-    press_msg(
-        &mut state,
-        &mut input,
-        &mut msg,
-        KeyCode::Char('y'),
-        KeyModifiers::NONE,
-    );
-    press_msg(
-        &mut state,
-        &mut input,
-        &mut msg,
-        KeyCode::Char('y'),
-        KeyModifiers::NONE,
-    );
-    let yank = state.yank.as_ref().unwrap();
-    assert_eq!(yank.paths, vec![tmp.path().join("a.txt")]);
-
-    // Esc 退出 → 原目录恢复。
-    press_msg(
-        &mut state,
-        &mut input,
-        &mut msg,
-        KeyCode::Esc,
-        KeyModifiers::NONE,
-    );
-    assert!(!state.active_tab().in_results());
-    assert_eq!(
-        state.active_tab().location,
-        Location::Physical(tmp.path().to_path_buf())
+        matches!(out, crate::app::keys::LiveFindOutcome::Exit),
+        "S2 Esc 退出回 S0"
     );
 }
 
@@ -2111,9 +2127,9 @@ fn scope1_grep_symlink_entry_is_not_followed() {
 #[test]
 fn scope1_grep_in_find_results_scopes_to_the_listed_files() {
     let (_tmp, mut state) = scope1_fixture();
-    // `:find txt` → a/deep/hit.txt、a/other.txt、a/top.txt、b/hit.txt、root.txt（不含 miss.md）。
+    // `:find txt` → LiveFind S2（a/deep/hit.txt、a/other.txt、a/top.txt、b/hit.txt、root.txt，不含 miss.md）。
     exec_command_impl(&mut state, "find txt").unwrap();
-    assert!(state.active_tab().in_results());
+    assert!(state.live_find.is_some(), ":find 进 LiveFind S2");
     assert_eq!(
         scope1_grep(&mut state, "needle"),
         "grep: 4 个结果（列表内 5 个文件）",
@@ -2126,15 +2142,19 @@ fn scope1_grep_in_find_results_scopes_to_the_listed_files() {
 fn scope1_grep_in_find_results_with_selection_uses_selection() {
     let (_tmp, mut state) = scope1_fixture();
     exec_command_impl(&mut state, "find txt").unwrap();
-    let idx = state
-        .active_tab()
-        .entries
+    // LiveFind：visual/cursor 在 lf 上，不在 tab.entries。
+    let lf = state.live_find.as_mut().unwrap();
+    let idx = lf
+        .filtered
         .iter()
-        .position(|i| i.name.replace('\\', "/").ends_with("/root.txt"))
+        .position(|&i| {
+            lf.all
+                .get(i)
+                .is_some_and(|it| it.path.file_name().unwrap().to_string_lossy() == "root.txt")
+        })
         .expect("结果列表里有 root.txt");
-    let tab = state.active_tab_mut();
-    tab.visual = Some(idx);
-    tab.cursor = idx;
+    lf.visual = Some(idx);
+    lf.cursor = idx;
     assert_eq!(
         scope1_grep(&mut state, "needle"),
         "grep: 1 个结果（选中 1 项）"

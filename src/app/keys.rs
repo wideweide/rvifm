@@ -1115,12 +1115,12 @@ pub(crate) fn live_find_key(
         return LiveFindOutcome::Stay((None, None));
     }
 
-    // SEARCH-CONTRACT：S1 Search 输入模式（原 M55-2 逻辑）。
+    // SEARCH-CONTRACT：S1 Search 输入模式。
     match key.code {
         KeyCode::Esc => {
-            // S1 Esc：直接退出回 S0（不两级），理由见 NOTES §7.1。
-            *msg = None;
-            return LiveFindOutcome::Exit;
+            // FIND-UNIFY：S1 Esc → S2（列表浏览），不退出搜索视图。
+            lf.sync_preview_to_selection();
+            return LiveFindOutcome::Stay((Some(true), Some(false)));
         }
         KeyCode::Backspace => {
             lf.query.pop();
@@ -1128,8 +1128,33 @@ pub(crate) fn live_find_key(
             lf.refilter();
         }
         KeyCode::Enter => {
-            // S1 Enter：提交 query 进 S2。空 query 或无匹配也允许进入（结果为 0）。
-            *msg = None;
+            // FIND-UNIFY：S1 Enter → 跳转高亮项并退出搜索视图。
+            if !lf.filtered.is_empty() {
+                let Some(item) = lf.selected().cloned() else {
+                    *msg = Some("无匹配条目".to_owned());
+                    return LiveFindOutcome::Stay((None, None));
+                };
+                let entry = crate::frecency::ScoredEntry {
+                    path: item.path.to_string_lossy().replace('\\', "/"),
+                    topic: "file".to_owned(),
+                    keyword: String::new(),
+                    score: 0.0,
+                    grade: crate::frecency::Grade::None,
+                    last_visit: 0,
+                };
+                let side = if state.active_tab().focus == crate::tab::Focus::Right {
+                    'R'
+                } else {
+                    'L'
+                };
+                *msg = Some(match crate::app::exec::jump_to(state, &entry) {
+                    Ok(m) => m,
+                    Err(e) => e,
+                });
+                crate::app::exec::record_live_visit(state, state.active, side);
+                return LiveFindOutcome::Exit;
+            }
+            // 无匹配：进 S2 浏览空列表。
             lf.sync_preview_to_selection();
             return LiveFindOutcome::Stay((Some(true), Some(false)));
         }

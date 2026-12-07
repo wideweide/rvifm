@@ -2191,6 +2191,54 @@ fn named_find_op(state: &mut AppState, op: &str, name: &str) -> Result<ExecOutco
         return Err("find: 命名搜索名需 1–64 字符".to_owned());
     }
     if op == "save" {
+        // FIND-UNIFY：save 从 LiveFind（:find / O 当前结果）取数据。
+        let lf = state.live_find.as_ref().map(|lf| {
+            let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let (_tx, rx) = std::sync::mpsc::channel();
+            crate::state::LiveFindState {
+                root: lf.root.clone(),
+                query: lf.query.clone(),
+                mode: lf.mode,
+                all: lf.all.clone(),
+                filtered: lf.filtered.clone(),
+                cursor: lf.cursor,
+                scanning: false,
+                truncated: lf.truncated,
+                stop,
+                rx,
+                visual: lf.visual,
+                tags: lf.tags.clone(),
+                y_pending: false,
+                folded: lf.folded,
+                z_pending: false,
+                preview: crate::tab::ViewerState::default(),
+                preview_lines: Vec::new(),
+                viewer_search: None,
+                preview_open: lf.preview_open,
+                cmd_origin_tab: None,
+                preview_debounce_since: None,
+                id: lf.id,
+            }
+        });
+        if let Some(lf) = lf {
+            let n = lf.all.len();
+            state.named_searches.insert(
+                name.to_owned(),
+                crate::search::SearchResults {
+                    kind: lf.mode,
+                    query: lf.query.clone(),
+                    root: lf.root.clone(),
+                    items: lf.all.clone(),
+                    truncated: false,
+                },
+            );
+            return Ok(ExecOutcome::Done {
+                msg: Some(format!(
+                    "find: 已保存 {n} 条结果为“{name}”（模式 {}；仅本会话）",
+                    lf.query
+                )),
+            });
+        }
         let results = state
             .active_tab()
             .results
@@ -3121,14 +3169,13 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
                 let (items, truncated) =
                     crate::search::find_files_filtered(&base, &pattern, show_hidden, &filter);
                 let n = items.len();
-                state.active_tab_mut().enter_results(
-                    crate::search::SearchKind::Find,
-                    pattern,
-                    base,
-                    items,
-                    truncated,
-                );
-                return Ok(ExecOutcome::Done {
+                // FIND-UNIFY：带过滤器的 :find 也直接进 S2（LiveFind 状态机）。
+                state.live_find = Some(crate::state::LiveFindState::new_find_with(
+                    base, pattern, items, truncated,
+                ));
+                return Ok(ExecOutcome::EnterLiveFind {
+                    normal: true,
+                    focus_viewer: false,
                     msg: Some(format!(
                         "find: {n} 个结果{}",
                         if truncated { "（已截断）" } else { "" }
@@ -3203,14 +3250,13 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
             }
             let (items, truncated) = crate::search::find_files(&base, &pattern, show_hidden);
             let n = items.len();
-            state.active_tab_mut().enter_results(
-                crate::search::SearchKind::Find,
-                pattern,
-                base,
-                items,
-                truncated,
-            );
-            Ok(ExecOutcome::Done {
+            // FIND-UNIFY：:find 直接进 S2（LiveFind 状态机），与 O 一致。
+            state.live_find = Some(crate::state::LiveFindState::new_find_with(
+                base, pattern, items, truncated,
+            ));
+            Ok(ExecOutcome::EnterLiveFind {
+                normal: true,
+                focus_viewer: false,
                 msg: Some(format!(
                     "find: {n} 个结果{}",
                     if truncated { "（已截断）" } else { "" }
