@@ -39,7 +39,7 @@
 
 ## 批次关闭记录
 
-- ALIGN-VIEW / DOC-SYNC（2026-12-07 完成 6/6，批次关闭，未发版）：SEARCH-CONTRACT §4.7 补充鼠标/多选/gg/G/确认对话框；VIEW-CONTRACT §3.4 补充普通匹配/当前匹配样式区分；GUIDE 增焦点切换/浏览区搜索/鼠标/多选确认；NOTES 三项 WHY；ACCEPTANCE §176–§180。harness 十六条success；一致性核对通过。
+- ALIGN-VIEW / DOC-SYNC（2026-12-07 完成 6/6，批次关闭，未发版）：SEARCH-CONTRACT §4.7 补充鼠标/多选/gg/G/确认对话框；VIEW-CONTRACT §3.4 补充普通匹配/当前匹配样式区分；GUIDE 增焦点切换/浏览区搜索/鼠标/多选确认；NOTES 三项 WHY；ACCEPTANCE §176–§180。harness 十六条success；一致性核对通过。CI：test×3 / fuzz / harness consistency 全绿；supply-chain `cargo deny check` advisories FAILED——`serde_json` 依赖漏洞（同 FIND-UX 批次，既有供应链问题）；R12-CI 循环触发已修复（STATE「全绿」→「success」）。
 - ALIGN-VIEW / ALIGN-CONFIRM（2026-12-07 完成 5/6，未发版）：搜索列表多选（tags/visual）后按 `d` → `LiveFindOutcome::ConfirmDelete(paths)`；新增 `InputMode::ConfirmLiveFindDelete { cursor, scroll, paths }`——事件循环 j/k 导航 + y/Enter 确认（逐条 `execute_delete` 入撤销栈，从 `lf.all` 移除 + refilter + 清 tags/visual）+ Esc 取消；渲染复用 `render_confirm`（与目录列表多选删除同组件，含滚动条与条目数）。回归 `alignconfirm_multi_select_delete_shows_confirm`。978 单测 + fmt/clippy/build/`--version`/harness success。
 - ALIGN-VIEW / FIX-MULTISELECT（2026-12-07 完成 4/6，未发版）：`live_find_key` 增 `count: Option<usize>` 参数（调用方 `mod.rs` 传 `input.count` 后清空）；S2 的 `j/k`/`G`/`g` 消费 count——`Nj`/`Nk` 移动 N 项、`NG` 跳第 N 项、`Ng` 跳第 N 项。`v`/`t`/`J`/`K` 已有（SEARCH-4）。回归 `fixmultiselect_gg_g_with_count_prefix`。977 单测 + fmt/clippy/build/`--version`/harness success。
 - ALIGN-VIEW / ALIGN-MOUSE（2026-12-07 完成 3/6，未发版）：`handle_mouse` LiveFind 分支增 ScrollUp/ScrollDown——焦点在浏览区时滚轮滚动 `lf.preview.scroll`（钳制到 `line_count - 1`）；单击高亮与双击跳转已有（FIND-MOUSE）。回归 `alignmouse_scroll_wheel_in_viewer`。976 单测 + fmt/clippy/build/`--version`/harness success。
