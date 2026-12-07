@@ -119,6 +119,81 @@ fn m553_live_find_input_filter_move_and_enter_jump() {
 }
 
 #[test]
+fn findmouse_click_highlight_and_double_click_jump() {
+    // FIND-MOUSE：单击高亮，双击（已聚焦行再击）跳转。
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("a.txt"), "").unwrap();
+    fs::write(tmp.path().join("b.txt"), "").unwrap();
+    let lf = crate::state::LiveFindState::new_find_with(
+        tmp.path().to_path_buf(),
+        ".txt".to_owned(),
+        vec![
+            crate::search::ResultItem {
+                path: tmp.path().join("a.txt"),
+                line: None,
+                text: String::new(),
+                size: 0,
+            },
+            crate::search::ResultItem {
+                path: tmp.path().join("b.txt"),
+                line: None,
+                text: String::new(),
+                size: 0,
+            },
+        ],
+        false,
+    );
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.live_find = Some(lf);
+    // 单击 b.txt（index=1）→ 高亮。
+    let area = ratatui::layout::Rect::new(0, 0, 80, 20);
+    let mut msg = None;
+    handle_mouse(
+        &mut state,
+        &crate::app::InputMode::LiveFind {
+            normal: true,
+            focus_viewer: false,
+        },
+        &ratatui::crossterm::event::MouseEvent {
+            kind: ratatui::crossterm::event::MouseEventKind::Down(
+                ratatui::crossterm::event::MouseButton::Left,
+            ),
+            column: 2,
+            row: 3,
+            modifiers: ratatui::crossterm::event::KeyModifiers::NONE,
+        },
+        &mut msg,
+        area,
+    );
+    // 单击后光标移到 b.txt（index 1）。
+    assert_eq!(state.live_find.as_ref().unwrap().cursor, 1);
+    // 已聚焦行再击 → 跳转（live_find 清空或 msg 有跳转提示）。
+    handle_mouse(
+        &mut state,
+        &crate::app::InputMode::LiveFind {
+            normal: true,
+            focus_viewer: false,
+        },
+        &ratatui::crossterm::event::MouseEvent {
+            kind: ratatui::crossterm::event::MouseEventKind::Down(
+                ratatui::crossterm::event::MouseButton::Left,
+            ),
+            column: 2,
+            row: 3,
+            modifiers: ratatui::crossterm::event::KeyModifiers::NONE,
+        },
+        &mut msg,
+        area,
+    );
+    assert!(
+        state.live_find.is_none() || msg.as_ref().is_some_and(|m| m.contains("定位")),
+        "双击跳转: live_find={}, msg={:?}",
+        state.live_find.is_some(),
+        msg
+    );
+}
+
+#[test]
 fn findkeys_find_result_delete_and_yank_variants() {
     // FIND-KEYS：:find 结果 dd 删除文件（进撤销栈，从结果移除）；
     // yy/yn/yf/yc 复制路径/basename/全路径/内容；:grep 仍只读。

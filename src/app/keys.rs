@@ -3818,10 +3818,42 @@ pub(crate) fn handle_mouse(
             mouse.row,
         ) && index < lf.filtered.len()
         {
-            let lf = state.live_find.as_mut().expect("live find checked above");
-            lf.cursor = index;
-            lf.sync_preview_to_selection();
-            *msg = None;
+            if index == cursor {
+                // FIND-MOUSE：已聚焦行再次单击（含双击第二击）→ 跳转（同 l/Enter）。
+                // 先取路径（lf 不可变借用），再调 jump_to（&mut state）。
+                let path = state.live_find.as_ref().and_then(|lf| {
+                    lf.filtered
+                        .get(index)
+                        .and_then(|&i| lf.all.get(i))
+                        .map(|it| it.path.clone())
+                });
+                if let Some(path) = path {
+                    let entry = crate::frecency::ScoredEntry {
+                        path: path.to_string_lossy().replace('\\', "/"),
+                        topic: "file".to_owned(),
+                        keyword: String::new(),
+                        score: 0.0,
+                        grade: crate::frecency::Grade::None,
+                        last_visit: 0,
+                    };
+                    let side = if state.active_tab().focus == crate::tab::Focus::Right {
+                        'R'
+                    } else {
+                        'L'
+                    };
+                    *msg = Some(match crate::app::exec::jump_to(state, &entry) {
+                        Ok(m) => m,
+                        Err(e) => e,
+                    });
+                    crate::app::exec::record_live_visit(state, state.active, side);
+                }
+            } else {
+                // 单击高亮（移光标 + 预览跟随）。
+                let lf = state.live_find.as_mut().expect("live find checked above");
+                lf.cursor = index;
+                lf.sync_preview_to_selection();
+                *msg = None;
+            }
         }
         return;
     }
