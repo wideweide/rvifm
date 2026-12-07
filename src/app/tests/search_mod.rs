@@ -1488,6 +1488,63 @@ fn grepview_list_delete_keys_are_read_only() {
 }
 
 #[test]
+fn grep_layer_fold_toggle_and_navigation() {
+    // GREP-LAYER：zc 折叠/展开；折叠时 j/k 在文件层跳转；yy 折叠复制路径、不折叠复制文本。
+    let tmp = TempDir::new().unwrap();
+    let mut content = String::new();
+    for i in 0..30 {
+        content.push_str(&format!("line {i} needle\n"));
+    }
+    fs::write(tmp.path().join("a.txt"), &content).unwrap();
+    fs::write(tmp.path().join("b.txt"), &content).unwrap();
+    let lf =
+        crate::state::LiveFindState::new_grep(tmp.path().to_path_buf(), "needle".to_owned(), false)
+            .unwrap();
+    assert_eq!(lf.all.len(), 60);
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.live_find = Some(lf);
+    let mut msg = None;
+    let ck = |c: char| KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE);
+
+    // 展开模式：j/k 在匹配行层跳转（逐行）。
+    let _ = live_find_key(&mut state, &mut msg, ck('j'), true, false, 10);
+    assert_eq!(state.live_find.as_ref().unwrap().cursor, 1);
+    // zc 折叠 → 仅文件层。
+    let _ = live_find_key(&mut state, &mut msg, ck('z'), true, false, 10);
+    let _ = live_find_key(&mut state, &mut msg, ck('c'), true, false, 10);
+    assert!(state.live_find.as_ref().unwrap().folded);
+    // 折叠后 j 跳到下一个文件（b.txt 的首个命中行）。
+    let _ = live_find_key(&mut state, &mut msg, ck('j'), true, false, 10);
+    assert_eq!(
+        state.live_find.as_ref().unwrap().cursor,
+        30,
+        "折叠后 j 跳到 b.txt 首个命中行"
+    );
+    // 折叠后 k 跳回 a.txt 首个命中行。
+    let _ = live_find_key(&mut state, &mut msg, ck('k'), true, false, 10);
+    assert_eq!(state.live_find.as_ref().unwrap().cursor, 0);
+
+    // 折叠模式 yy 复制文件路径。
+    let _ = live_find_key(&mut state, &mut msg, ck('y'), true, false, 10);
+    let _ = live_find_key(&mut state, &mut msg, ck('y'), true, false, 10);
+    assert!(
+        msg.as_deref().is_some_and(|m| m.contains("复制")),
+        "折叠 yy 复制路径: {msg:?}"
+    );
+
+    // 展开模式 yy 复制匹配行文本。
+    let _ = live_find_key(&mut state, &mut msg, ck('z'), true, false, 10);
+    let _ = live_find_key(&mut state, &mut msg, ck('c'), true, false, 10);
+    assert!(!state.live_find.as_ref().unwrap().folded);
+    let _ = live_find_key(&mut state, &mut msg, ck('y'), true, false, 10);
+    let _ = live_find_key(&mut state, &mut msg, ck('y'), true, false, 10);
+    assert!(
+        msg.as_deref().is_some_and(|m| m.contains("复制")),
+        "展开 yy 复制文本: {msg:?}"
+    );
+}
+
+#[test]
 fn search_viewer_keys_grep_hitline_scroll() {
     // SEARCH-VIEWER-KEYS / GREP-HITLINE：grep 命中行定位 + 查看区 j/k/G/gg/Tab。
     let tmp = TempDir::new().unwrap();
@@ -2394,9 +2451,17 @@ fn search_ux3_live_find_renders_in_focus_pane_with_frecency_title() {
         title.contains("Grep-NORMAL-[patternneedle]"),
         "标题行应与 frecency 同款: {title}"
     );
-    // 焦点栏列表第一行仍是选中结果（长路径在窄栏内被裁到可用宽度）。
+    // GREP-LAYER：文件层（basename + 匹配数）+ 匹配行层（行号 + 内容）。
     let first_row = row_text(list.y + 1, list.x, list.x + list.width);
-    assert!(first_row.contains("needle here"), "{first_row}");
+    let second_row = row_text(list.y + 2, list.x, list.x + list.width);
+    assert!(
+        first_row.contains("a.txt") && first_row.contains("(1)"),
+        "文件层显示 basename 与匹配数: {first_row}"
+    );
+    assert!(
+        second_row.contains("needle here"),
+        "匹配行层保留内容: {second_row}"
+    );
     // 对侧栏保持原目录内容可见（同目录的另一个文件与路径标题）。
     let opposite_text: String = (opposite.y..opposite.y + opposite.height)
         .map(|y| row_text(y, opposite.x, opposite.x + opposite.width))
@@ -2481,15 +2546,26 @@ fn search_ux4_grep_rows_keep_line_number_and_content_when_clipped() {
         focus,
         false,
     );
-    let row: String = (list.x..list.x + list.width)
-        .map(|x| buf[(x, list.y + 1)].symbol().to_owned())
-        .collect();
-    // 行号与内容片段始终可见；路径被 `clip_name` 缩减（带 … 省略标记）。
-    assert!(row.contains(":42: needle content here"), "{row}");
-    assert!(row.contains('…'), "长路径应被裁剪: {row}");
+    let row_of = |dy: u16| {
+        (list.x..list.x + list.width)
+            .map(|x| buf[(x, list.y + dy)].symbol().to_owned())
+            .collect::<String>()
+    };
+    // GREP-LAYER：文件层（basename + 匹配数圆圈）+ 匹配行层（行号高亮 + 内容）。
+    let file_row = row_of(1);
     assert!(
-        !row.contains(&file.display().to_string().replace('\\', "/")),
-        "完整长路径不应整条挤进行内: {row}"
+        file_row.contains("long_note_file_name.txt"),
+        "文件层显示 basename: {file_row}"
+    );
+    assert!(file_row.contains("(1)"), "匹配数圆圈: {file_row}");
+    let match_row = row_of(2);
+    assert!(
+        match_row.contains("42:") && match_row.contains("needle content here"),
+        "匹配行层保留行号与命中片段: {match_row}"
+    );
+    assert!(
+        !file_row.contains(&file.display().to_string().replace('\\', "/")),
+        "完整长路径不应整条挤进文件层: {file_row}"
     );
 }
 

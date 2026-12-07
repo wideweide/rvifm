@@ -678,6 +678,10 @@ pub struct LiveFindState {
     pub tags: std::collections::BTreeSet<usize>,
     /// SEARCH-4：yy 两键待决。
     pub y_pending: bool,
+    /// GREP-LAYER：`zc` 折叠开关（false = 展开：文件层 + 匹配行层）。
+    pub folded: bool,
+    /// GREP-LAYER：`z` 前缀待决（`zc` 两键序列），非 `c` 第二键即清空。
+    pub z_pending: bool,
     /// SEARCH-VIEWER-KEYS：S2'/S3' 查看区渲染状态（滚动/搜索/选区/缩放）。
     pub preview: crate::tab::ViewerState,
     /// SEARCH-VIEWER-KEYS：当前选中条目的文本行缓存（查看区导航/复制用）。
@@ -722,6 +726,8 @@ impl LiveFindState {
             visual: None,
             tags: std::collections::BTreeSet::new(),
             y_pending: false,
+            folded: false,
+            z_pending: false,
             preview: crate::tab::ViewerState::default(),
             preview_lines: Vec::new(),
             viewer_search: None,
@@ -764,6 +770,8 @@ impl LiveFindState {
             visual: None,
             tags: std::collections::BTreeSet::new(),
             y_pending: false,
+            folded: false,
+            z_pending: false,
             preview: crate::tab::ViewerState::default(),
             preview_lines: Vec::new(),
             viewer_search: None,
@@ -824,6 +832,70 @@ impl LiveFindState {
             v.query = Some(self.query.clone());
         }
         self.preview = v;
+    }
+
+    /// GREP-LAYER：`yy` 复制内容——折叠时复制文件路径，不折叠的 grep 复制
+    /// 匹配行文本；find 沿用路径。Visual / tags / 当前条目同源。
+    pub fn yank_texts(&self) -> Vec<String> {
+        let to_text = |idx: usize| {
+            self.filtered
+                .get(idx)
+                .and_then(|all_idx| self.all.get(*all_idx))
+                .map(|i| {
+                    if self.mode == crate::search::SearchKind::Grep && !self.folded {
+                        i.text.clone()
+                    } else {
+                        i.path.to_string_lossy().replace('\\', "/")
+                    }
+                })
+        };
+        let mut texts: Vec<String> = if let Some(anchor) = self.visual {
+            let lo = anchor.min(self.cursor);
+            let hi = anchor.max(self.cursor);
+            (lo..=hi).filter_map(&to_text).collect()
+        } else if !self.tags.is_empty() {
+            self.tags.iter().filter_map(|&idx| to_text(idx)).collect()
+        } else {
+            to_text(self.cursor).into_iter().collect()
+        };
+        texts.dedup();
+        texts
+    }
+
+    /// GREP-LAYER：把命中下标按文件分组（保持原结果顺序），供层级渲染与
+    /// 折叠导航共用；不改动 `all` / `filtered` 数据模型。
+    pub fn grep_groups(&self) -> Vec<(std::path::PathBuf, Vec<usize>)> {
+        let mut groups: Vec<(std::path::PathBuf, Vec<usize>)> = Vec::new();
+        for &idx in &self.filtered {
+            let Some(item) = self.all.get(idx) else {
+                continue;
+            };
+            if groups.last().is_some_and(|(path, _)| *path == item.path) {
+                if let Some((_, idxs)) = groups.last_mut() {
+                    idxs.push(idx);
+                }
+            } else {
+                groups.push((item.path.clone(), vec![idx]));
+            }
+        }
+        groups
+    }
+
+    /// GREP-LAYER：折叠模式下当前光标所在文件组下标。
+    pub fn folded_group(&self) -> usize {
+        self.grep_groups()
+            .iter()
+            .position(|(_, idxs)| idxs.contains(&self.cursor))
+            .unwrap_or(0)
+    }
+
+    /// GREP-LAYER：折叠导航跳到目标文件组的首个命中行下标（结果列表光标
+    /// 始终仍是 `filtered` 下标，预览/打开行为不变）。
+    pub fn folded_group_cursor(&self, group: usize) -> usize {
+        self.grep_groups()
+            .get(group)
+            .and_then(|(_, idxs)| idxs.first().copied())
+            .unwrap_or(0)
     }
 
     /// 大小写不敏感子串匹配（多词 AND；不做模糊评分/正则）。

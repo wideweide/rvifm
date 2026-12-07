@@ -850,6 +850,38 @@ pub(crate) fn live_find_key(
 
     // SEARCH-CONTRACT：S2 Normal 模式（结果列表导航，输入框隐藏）。
     if normal {
+        // GREP-LAYER：`zc` 两键折叠切换（仅 grep 结果；不用 `zf`——它是类型过滤）。
+        if lf.z_pending {
+            lf.z_pending = false;
+            if key.code == KeyCode::Char('c') {
+                if lf.mode != crate::search::SearchKind::Grep {
+                    *msg = Some("折叠仅用于 grep 结果".to_owned());
+                } else {
+                    lf.folded = !lf.folded;
+                    *msg = Some(if lf.folded {
+                        "已折叠（仅文件层）".to_owned()
+                    } else {
+                        "已展开（文件层 + 匹配行层）".to_owned()
+                    });
+                }
+                return LiveFindOutcome::Stay((None, None));
+            }
+        }
+        if key.code == KeyCode::Char('z') && !ctrl {
+            lf.z_pending = true;
+            return LiveFindOutcome::Stay((None, None));
+        }
+        // GREP-LAYER：不折叠模式的匹配行层不支持多选；折叠后才能 v/t/J/K。
+        if lf.mode == crate::search::SearchKind::Grep
+            && !lf.folded
+            && matches!(
+                key.code,
+                KeyCode::Char('v') | KeyCode::Char('t') | KeyCode::Char('J') | KeyCode::Char('K')
+            )
+        {
+            *msg = Some("展开模式不支持多选（按 zc 折叠到文件层）".to_owned());
+            return LiveFindOutcome::Stay((None, None));
+        }
         // SEARCH-4：Visual 模式处理——有 visual anchor 时 v/ Esc 退出；j/k 扩展/收缩选区。
         if let Some(_anchor) = lf.visual {
             // Visual 态：j/k 移动光标（隐式扩展/收缩选区）。
@@ -998,48 +1030,19 @@ pub(crate) fn live_find_key(
                 return LiveFindOutcome::Stay((None, None));
             }
             KeyCode::Char('y') => {
-                // SEARCH-4：yy 两键复制。两键后复制 Visual 或 tags 或当前条目。
+                // SEARCH-4 / GREP-LAYER：yy 两键复制。折叠模式复制文件路径，
+                // 不折叠的 grep 匹配行层复制匹配行文本（非路径）；find 沿用路径。
                 if lf.y_pending {
                     lf.y_pending = false;
-                    let paths: Vec<String> = if let Some(anchor) = lf.visual {
-                        // Visual：anchor..=cursor 范围内所有条目路径。
-                        let lo = anchor.min(lf.cursor);
-                        let hi = anchor.max(lf.cursor);
-                        (lo..=hi)
-                            .filter_map(|idx| {
-                                lf.filtered.get(idx).and_then(|all_idx| {
-                                    lf.all
-                                        .get(*all_idx)
-                                        .map(|i| i.path.to_string_lossy().replace('\\', "/"))
-                                })
-                            })
-                            .collect()
-                    } else if !lf.tags.is_empty() {
-                        // t 标记集。
-                        lf.tags
-                            .iter()
-                            .filter_map(|idx| {
-                                lf.filtered.get(*idx).and_then(|all_idx| {
-                                    lf.all
-                                        .get(*all_idx)
-                                        .map(|i| i.path.to_string_lossy().replace('\\', "/"))
-                                })
-                            })
-                            .collect()
-                    } else {
-                        // 无选区：当前条目。
-                        lf.selected()
-                            .map(|i| i.path.to_string_lossy().replace('\\', "/"))
-                            .into_iter()
-                            .collect()
-                    };
-                    if paths.is_empty() {
-                        *msg = Some("无路径可复制".to_owned());
+                    let texts = lf.yank_texts();
+                    if texts.is_empty() {
+                        *msg = Some("无内容可复制".to_owned());
                         return LiveFindOutcome::Stay((None, None));
                     }
-                    let text = paths.join("\n");
+                    let count = texts.len();
+                    let text = texts.join("\n");
                     if crate::app::exec::copy_to_clipboard(&text) {
-                        *msg = Some(format!("复制 {} 路径到剪贴板", paths.len()));
+                        *msg = Some(format!("已复制 {count} 项到剪贴板"));
                     } else {
                         *msg = Some("复制失败".to_owned());
                     }
@@ -1049,16 +1052,32 @@ pub(crate) fn live_find_key(
                 return LiveFindOutcome::Stay((None, None));
             }
             KeyCode::Char('j') | KeyCode::Down => {
-                lf.cursor = (lf.cursor + 1).min(lf.filtered.len().saturating_sub(1));
+                if lf.folded && lf.mode == crate::search::SearchKind::Grep {
+                    let groups = lf.grep_groups();
+                    let g = (lf.folded_group() + 1).min(groups.len().saturating_sub(1));
+                    lf.cursor = lf.folded_group_cursor(g);
+                } else {
+                    lf.cursor = (lf.cursor + 1).min(lf.filtered.len().saturating_sub(1));
+                }
             }
             KeyCode::Char('k') | KeyCode::Up => {
-                lf.cursor = lf.cursor.saturating_sub(1);
+                if lf.folded && lf.mode == crate::search::SearchKind::Grep {
+                    let g = lf.folded_group().saturating_sub(1);
+                    lf.cursor = lf.folded_group_cursor(g);
+                } else {
+                    lf.cursor = lf.cursor.saturating_sub(1);
+                }
             }
             KeyCode::Char('G') => {
-                lf.cursor = lf.filtered.len().saturating_sub(1);
+                if lf.folded && lf.mode == crate::search::SearchKind::Grep {
+                    let g = lf.grep_groups().len().saturating_sub(1);
+                    lf.cursor = lf.folded_group_cursor(g);
+                } else {
+                    lf.cursor = lf.filtered.len().saturating_sub(1);
+                }
             }
             KeyCode::Char('g') => {
-                lf.cursor = 0;
+                lf.cursor = lf.folded_group_cursor(0);
             }
             KeyCode::Char('l') | KeyCode::Enter => {
                 // 执行跳转（同 M55-2 Enter 逻辑）。

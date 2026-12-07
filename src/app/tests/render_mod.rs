@@ -1218,6 +1218,16 @@ fn filterzdzf_statusline_badge_shows_type_filter_tag() {
     assert!(!status.contains("NORMAL ·"), "status: {status}");
 }
 
+#[test]
+fn grep_layer_text_fit_keeps_pattern_visible() {
+    // GREP-LAYER：匹配文本靠后截断，行首补 `...` 保证命中片段可见。
+    let short = crate::app::render::grep_text_fit("needle here", "needle", 20);
+    assert_eq!(short, "needle here", "短文本不截断");
+    let long = crate::app::render::grep_text_fit("xxxxxxxxxxxxxneedle content here", "needle", 15);
+    assert!(long.starts_with("..."), "靠后截断补省略号: {long}");
+    assert!(long.contains("needle"), "命中片段必须可见: {long}");
+}
+
 // ── CONTRACT-3：状态栏 badge（STATUSLINE-CONTRACT §2/§3） ─────────────────
 
 #[test]

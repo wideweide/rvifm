@@ -1752,6 +1752,31 @@ pub(crate) fn highlight_query_spans(value: &str, query: &str) -> Vec<Span<'stati
 /// M55-2：`O` 实时递归查找渲染——复用 frecency 的列表几何/图标/高亮。
 /// SEARCH-UX-3：改为与 frecency 同一模型的「栏内结果面板」——列表占焦点栏、
 /// 预览占对侧栏；标签栏与状态栏由主渲染照常绘制，对侧目录 pane 保持可见。
+/// GREP-LAYER：匹配文本靠后截断，保证命中片段可见（行首补 `...`）。
+pub(crate) fn grep_text_fit(text: &str, pattern: &str, width: usize) -> String {
+    if width == 0 {
+        return String::new();
+    }
+    let chars: Vec<char> = text.chars().collect();
+    if chars.len() <= width {
+        return text.to_owned();
+    }
+    let pat: Vec<char> = pattern.chars().collect();
+    let match_start = (!pat.is_empty() && pat.len() <= chars.len()).then(|| {
+        (0..=chars.len() - pat.len())
+            .find(|&i| chars[i..i + pat.len()] == pat[..])
+            .unwrap_or(0)
+    });
+    let start = match_start.unwrap_or(chars.len().saturating_sub(width));
+    if start > 0 && width >= 4 {
+        let take = width - 3;
+        let end = (start + take).min(chars.len());
+        format!("...{}", chars[start..end].iter().collect::<String>())
+    } else {
+        chars[..width.min(chars.len())].iter().collect()
+    }
+}
+
 pub(crate) fn render_live_find(
     frame: &mut Frame,
     state: &AppState,
@@ -1849,60 +1874,89 @@ pub(crate) fn render_live_find(
     let row_budget = (inner.width as usize)
         .saturating_sub(LIST_LEADING_BLANK.chars().count() + icon_width)
         .max(1);
-    let items: Vec<ListItem> = lf
-        .filtered
-        .iter()
-        .enumerate()
-        .map(|(idx, i)| {
-            let item = &lf.all[*i];
-            let icon = crate::icons::icon_for_active(&item.path);
+    // GREP-LAYER：grep 结果分层渲染；find 沿用单行路径列表。
+    let (items, selected_row): (Vec<ListItem>, usize) = if lf.mode
+        == crate::search::SearchKind::Grep
+    {
+        let groups = lf.grep_groups();
+        let mut rows: Vec<(ListItem, Option<usize>)> = Vec::new();
+        for (path, idxs) in &groups {
+            // 文件层：图标 + basename（折叠时为相对搜索根路径）+ 匹配数圆圈数字。
+            let label = if lf.folded {
+                path.strip_prefix(&lf.root)
+                    .unwrap_or(path)
+                    .to_string_lossy()
+                    .replace('\\', "/")
+            } else {
+                path.file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| path.to_string_lossy().replace('\\', "/"))
+            };
+            let count_label = format!("({})", idxs.len());
+            let name_budget = row_budget
+                .saturating_sub(count_label.chars().count() + 1)
+                .max(1);
             let mut spans = vec![
                 Span::from(LIST_LEADING_BLANK),
-                Span::from(icon_prefix(icon.glyph, false, state.config.ui.icons)),
+                Span::from(icon_prefix(
+                    crate::icons::icon_for_active(path).glyph,
+                    false,
+                    state.config.ui.icons,
+                )),
+                Span::from(clip_name(&label, name_budget)),
+                Span::styled(count_label, Style::new().bg(Color::Cyan).fg(Color::Black)),
             ];
-            // SEARCH-UX-4：行文本按目录列表的 `clip_name` 缩减到可用宽度。
-            let display = if lf.mode == crate::search::SearchKind::Grep {
-                // grep 行 = path:line: content——先缩路径，保住行号与部分内容。
-                let shown = item.path.to_string_lossy().replace('\\', "/");
-                match item.line {
-                    Some(ln) => {
-                        let suffix = format!(":{ln}: {}", item.text);
-                        if suffix.chars().count() < row_budget {
-                            format!(
-                                "{}{suffix}",
-                                clip_name(&shown, row_budget - suffix.chars().count())
-                            )
-                        } else {
-                            // 极窄栏：从行首截断，行号优先于路径。
-                            suffix.chars().take(row_budget).collect()
-                        }
-                    }
-                    None => {
-                        let suffix = format!(": {}", item.text);
-                        if suffix.chars().count() < row_budget {
-                            format!(
-                                "{}{suffix}",
-                                clip_name(&shown, row_budget - suffix.chars().count())
-                            )
-                        } else {
-                            suffix.chars().take(row_budget).collect()
-                        }
-                    }
+            spans.push(Span::from(" "));
+            rows.push((ListItem::new(Line::from(spans)), None));
+            if !lf.folded {
+                // 匹配行层：缩进 + 行号高亮 + 冒号 + 匹配文本（靠后截断保匹配）。
+                for &fi in idxs {
+                    let Some(item) = lf.all.get(fi) else {
+                        continue;
+                    };
+                    let ln = item.line.map(|n| n.to_string()).unwrap_or_default();
+                    let prefix = format!("    {ln}: ");
+                    let text_budget = row_budget.saturating_sub(prefix.chars().count()).max(1);
+                    let shown = grep_text_fit(&item.text, &lf.query, text_budget);
+                    let mut line_spans = vec![Span::styled(prefix, Style::new().fg(Color::Cyan))];
+                    line_spans.extend(highlight_query_spans(&shown, &lf.query));
+                    rows.push((ListItem::new(Line::from(line_spans)), Some(fi)));
                 }
-            } else {
-                clip_name(&item.path.to_string_lossy().replace('\\', "/"), row_budget)
-            };
-            spans.extend(highlight_query_spans(&display, &lf.query));
-            ListItem::new(Line::from(spans)).style(if idx == lf.cursor {
-                Style::new().add_modifier(Modifier::REVERSED)
-            } else {
-                Style::new()
+            }
+        }
+        let selected_row = if lf.folded {
+            groups
+                .iter()
+                .position(|(_, idxs)| idxs.contains(&lf.cursor))
+                .unwrap_or(0)
+        } else {
+            rows.iter()
+                .position(|(_, fi)| *fi == Some(lf.cursor))
+                .unwrap_or(0)
+        };
+        (rows.into_iter().map(|(li, _)| li).collect(), selected_row)
+    } else {
+        let items: Vec<ListItem> = lf
+            .filtered
+            .iter()
+            .map(|i| {
+                let item = &lf.all[*i];
+                let icon = crate::icons::icon_for_active(&item.path);
+                let display =
+                    clip_name(&item.path.to_string_lossy().replace('\\', "/"), row_budget);
+                let spans = vec![
+                    Span::from(LIST_LEADING_BLANK),
+                    Span::from(icon_prefix(icon.glyph, false, state.config.ui.icons)),
+                    Span::from(display),
+                ];
+                ListItem::new(Line::from(spans))
             })
-        })
-        .collect();
-    let offset = frecency_list_offset(lf.cursor, inner.height as usize);
+            .collect();
+        (items, lf.cursor)
+    };
+    let offset = frecency_list_offset(selected_row, inner.height as usize);
     let mut list_state = ListState::default()
-        .with_selected(Some(lf.cursor))
+        .with_selected((!items.is_empty()).then_some(selected_row))
         .with_offset(offset);
     frame.render_stateful_widget(
         List::new(items).highlight_style(Style::new().add_modifier(Modifier::REVERSED)),
