@@ -649,6 +649,9 @@ pub struct FilterSnapshot {
     pub show_hidden: bool,
     pub left: Vec<Option<String>>,
     pub right: Vec<Option<String>>,
+    /// FILTER-ZDZF：类型过滤一并快照/恢复（每 tab 每 pane）。
+    pub left_type: Vec<crate::tab::TypeFilter>,
+    pub right_type: Vec<crate::tab::TypeFilter>,
 }
 
 /// M55-2/3 + SEARCH-5：实时递归查找会话（仅内存；后台流式扫描 + 增量子串过滤）
@@ -1631,6 +1634,7 @@ impl AppState {
                 cursor_ref,
                 on_parent_row_ref,
                 filter_ref,
+                type_filter,
                 sort_ref,
                 pending_focus,
             ) = if result.right {
@@ -1640,6 +1644,7 @@ impl AppState {
                     &mut tab.right.cursor,
                     &mut tab.right.on_parent_row,
                     &tab.right.filter,
+                    tab.right.type_filter,
                     &tab.right.sort,
                     &mut tab.right.pending_focus_name,
                 )
@@ -1650,6 +1655,7 @@ impl AppState {
                     &mut tab.cursor,
                     &mut tab.on_parent_row,
                     &tab.filter,
+                    tab.type_filter,
                     &tab.sort,
                     &mut tab.pending_focus_name,
                 )
@@ -1660,6 +1666,8 @@ impl AppState {
             let Ok(mut loaded) = result.entries else {
                 continue;
             };
+            // FILTER-ZDZF：先类型、后 glob（异步目录加载与同步刷新同源）。
+            crate::tab::apply_type_filter_to(&mut loaded, type_filter);
             if let Some(pat) = filter_ref {
                 loaded.retain(|item| crate::tab::filter_matches(pat, &item.name));
             }
@@ -2242,6 +2250,7 @@ mod tests {
             pre_remote: None,
             visual: None,
             filter: None,
+            type_filter: crate::tab::TypeFilter::All,
             tags: HashSet::new(),
             char_search: None,
             view_mode: false,
@@ -2280,6 +2289,7 @@ mod tests {
             pre_remote: None,
             visual: None,
             filter: None,
+            type_filter: crate::tab::TypeFilter::All,
             tags: HashSet::new(),
             char_search: None,
             view_mode: false,

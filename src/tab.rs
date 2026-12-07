@@ -97,6 +97,26 @@ impl Location {
     }
 }
 
+/// FILTER-ZDZF：目录列表类型过滤（互斥 toggle，每 pane 独立）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum TypeFilter {
+    #[default]
+    All,
+    DirsOnly,
+    FilesOnly,
+}
+
+impl TypeFilter {
+    /// 显示标签（全部时无标签）。
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::All => "",
+            Self::DirsOnly => "仅目录",
+            Self::FilesOnly => "仅文件",
+        }
+    }
+}
+
 /// 单个目录项。M1-4 起携带大小与权限摘要。
 #[derive(Debug, Clone)]
 pub struct FileItem {
@@ -389,6 +409,8 @@ pub struct Pane {
     pub cursor_memory: std::collections::HashMap<Location, usize>,
     /// M47-2：右 pane 独立的 glob 过滤模式（`=` 设置；None = 不过滤）。
     pub filter: Option<String>,
+    /// FILTER-ZDZF：右 pane 独立类型过滤（先类型、后 glob）。
+    pub type_filter: TypeFilter,
     /// M47-8：右 pane 独立的 `v` 可视选择锚点与 `t` 标记集合。
     pub visual: Option<usize>,
     pub tags: HashSet<String>,
@@ -422,6 +444,7 @@ impl Pane {
             on_parent_row: false,
             cursor_memory: std::collections::HashMap::new(),
             filter: None,
+            type_filter: TypeFilter::All,
             visual: None,
             tags: HashSet::new(),
             sort: None,
@@ -585,6 +608,8 @@ impl Pane {
             Location::Remote { .. } => {}
             Location::Physical(_) | Location::Archive { .. } => {
                 self.entries = Tab::load_for(&self.location, config.clone())?;
+                // FILTER-ZDZF：先类型、后 glob（右 pane 独立状态）。
+                apply_type_filter_to(&mut self.entries, self.type_filter);
                 // M47-2：右 pane 独立过滤在自身刷新时应用（与 Tab::refresh 同源）。
                 if let Some(pat) = &self.filter {
                     self.entries.retain(|item| filter_matches(pat, &item.name));
@@ -698,6 +723,8 @@ pub struct Tab {
     pub visual: Option<usize>,
     /// glob 过滤模式（M4-2，`=` 设置；None = 不过滤）。
     pub filter: Option<String>,
+    /// FILTER-ZDZF：左 pane 独立类型过滤（与 `filter` 叠加：先类型后 glob）。
+    pub type_filter: TypeFilter,
     /// `t` 标记的文件名集合（tag：文件级标记，供 M3 批量操作。
     /// **tag ≠ mark**——mark 是路径跳转标记，本项目不实现，见 SPEC OUT_OF_SCOPE）。
     pub tags: HashSet<String>,
@@ -1042,6 +1069,7 @@ impl Tab {
             pre_remote: None,
             visual: None,
             filter: None,
+            type_filter: TypeFilter::All,
             tags: HashSet::new(),
             char_search: None,
             tree: None,
@@ -1501,6 +1529,7 @@ impl Tab {
             return Ok(());
         };
         let mut entries = load_entries(dir, &config)?;
+        apply_type_filter_to(&mut entries, self.type_filter);
         if let Some(pat) = &self.filter {
             entries.retain(|item| filter_matches(pat, &item.name));
         }
@@ -1538,6 +1567,44 @@ impl Tab {
 
     /// 应用/清除 glob 过滤（M4-2，`=`；M47-2 焦点化）。空 pattern 清除过滤；
     /// 应用后光标与选区归零。焦点在右时写入右 pane 的独立过滤状态。
+    /// FILTER-ZDZF：焦点 pane 的类型过滤（每 pane 独立）；切换后尽量把光标
+    /// 保持在同一文件，`All` 时不显示标签。与 `=` 过滤叠加：先类型后 glob。
+    pub fn apply_type_filter(&mut self, tf: TypeFilter, config: Config) {
+        let old_cursor = self.focused_cursor();
+        let keep = self
+            .focused_entries()
+            .get(old_cursor)
+            .map(|i| i.name.clone());
+        if self.focus == Focus::Right {
+            self.right.type_filter = tf;
+            let _ = self.right.refresh(config);
+        } else {
+            self.type_filter = tf;
+            let _ = self.refresh(config);
+        }
+        if let Some(name) = keep {
+            let idx = self
+                .focused_entries()
+                .iter()
+                .position(|i| i.name == name)
+                .unwrap_or(old_cursor);
+            if self.focus == Focus::Right {
+                self.right.cursor = idx.min(self.right.entries.len().saturating_sub(1));
+            } else {
+                self.cursor = idx.min(self.entries.len().saturating_sub(1));
+            }
+        }
+    }
+
+    /// FILTER-ZDZF：焦点 pane 当前类型过滤（状态栏左段标签读取）。
+    pub fn focused_type_filter(&self) -> TypeFilter {
+        if self.focus == Focus::Right {
+            self.right.type_filter
+        } else {
+            self.type_filter
+        }
+    }
+
     pub fn apply_filter(&mut self, pattern: &str, config: Config) {
         let pat = pattern.trim().to_owned();
         let filter = if pat.is_empty() { None } else { Some(pat) };
@@ -2650,6 +2717,15 @@ pub(crate) fn glob_match(pattern: &str, name: &str) -> bool {
 
 /// `=` 过滤匹配（M21-E7）：含通配符（`*`/`?`）按 glob；无通配符时隐式
 /// `*模式*`（vifm 语义：`src` 等效 `*src*`）。大小写不敏感。
+/// FILTER-ZDZF：先按类型过滤（目录/文件），再交给 `=` glob 过滤。
+pub fn apply_type_filter_to(entries: &mut Vec<FileItem>, tf: TypeFilter) {
+    match tf {
+        TypeFilter::All => {}
+        TypeFilter::DirsOnly => entries.retain(|item| item.is_dir),
+        TypeFilter::FilesOnly => entries.retain(|item| !item.is_dir),
+    }
+}
+
 pub fn filter_matches(pattern: &str, name: &str) -> bool {
     if pattern.contains('*') || pattern.contains('?') {
         glob_match(pattern, name)
@@ -3522,6 +3598,7 @@ mod tests {
             pre_remote: None,
             visual: None,
             filter: None,
+            type_filter: TypeFilter::All,
             tags: HashSet::new(),
             char_search: None,
             tree: None,
@@ -3644,6 +3721,7 @@ mod tests {
             pre_remote: None,
             visual: None,
             filter: None,
+            type_filter: TypeFilter::All,
             tags: HashSet::new(),
             char_search: None,
             tree: None,

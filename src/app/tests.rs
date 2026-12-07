@@ -143,6 +143,7 @@ fn tab_at(path: &str) -> Tab {
         pre_remote: None,
         visual: None,
         filter: None,
+        type_filter: crate::tab::TypeFilter::All,
         tags: HashSet::new(),
         char_search: None,
         tree: None,

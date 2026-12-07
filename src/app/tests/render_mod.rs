@@ -1184,6 +1184,40 @@ fn m126_4_semantic_drag_still_copies_paths_and_input() {
     assert_eq!(input, ":e test");
 }
 
+#[test]
+fn filterzdzf_statusline_badge_shows_type_filter_tag() {
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("a.txt"), "").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let status_of = |state: &AppState| {
+        let backend = ratatui::backend::TestBackend::new(80, 24);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        terminal
+            .draw(|f| render(f, state, &InputMode::Normal, None))
+            .unwrap();
+        let buf = terminal.backend().buffer().clone();
+        (0..80u16)
+            .map(|x| buf[(x, 23)].symbol())
+            .collect::<String>()
+    };
+    state.active_tab_mut().type_filter = crate::tab::TypeFilter::DirsOnly;
+    let status = status_of(&state);
+    // CJK 双宽字符在 TestBackend 里占两格，收集 symbol 时中间会夹空格。
+    assert!(
+        status.contains("◀ NORMAL · 仅") && status.contains("目") && status.contains("录"),
+        "左段模式名旁显示类型过滤标签: {status}"
+    );
+    state.active_tab_mut().type_filter = crate::tab::TypeFilter::FilesOnly;
+    let status = status_of(&state);
+    assert!(
+        status.contains("◀ NORMAL · 仅") && status.contains("文") && status.contains("件"),
+        "status: {status}"
+    );
+    state.active_tab_mut().type_filter = crate::tab::TypeFilter::All;
+    let status = status_of(&state);
+    assert!(!status.contains("NORMAL ·"), "status: {status}");
+}
+
 // ── CONTRACT-3：状态栏 badge（STATUSLINE-CONTRACT §2/§3） ─────────────────
 
 #[test]

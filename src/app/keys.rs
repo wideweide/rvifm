@@ -2342,11 +2342,16 @@ pub(crate) fn handle_key(
                     show_hidden: state.config.show_hidden,
                     left: state.tabs.iter().map(|t| t.filter.clone()).collect(),
                     right: state.tabs.iter().map(|t| t.right.filter.clone()).collect(),
+                    left_type: state.tabs.iter().map(|t| t.type_filter).collect(),
+                    right_type: state.tabs.iter().map(|t| t.right.type_filter).collect(),
                 });
                 state.config.show_hidden = true;
                 for tab in &mut state.tabs {
                     tab.filter = None;
                     tab.right.filter = None;
+                    // FILTER-ZDZF：zR 一并清除类型过滤（zM 恢复时一并恢复）。
+                    tab.type_filter = crate::tab::TypeFilter::All;
+                    tab.right.type_filter = crate::tab::TypeFilter::All;
                 }
                 crate::app::jobs::refresh_tab_panes_sync(state, state.active);
                 *msg = Some("filters: 临时重置（zM 恢复）".to_owned());
@@ -2364,6 +2369,12 @@ pub(crate) fn handle_key(
                 for (tab, right) in state.tabs.iter_mut().zip(snapshot.right) {
                     tab.right.filter = right;
                 }
+                for (tab, left) in state.tabs.iter_mut().zip(snapshot.left_type) {
+                    tab.type_filter = left;
+                }
+                for (tab, right) in state.tabs.iter_mut().zip(snapshot.right_type) {
+                    tab.right.type_filter = right;
+                }
                 crate::app::jobs::refresh_tab_panes_sync(state, state.active);
                 *msg = Some("filters: 已恢复".to_owned());
                 return Some(Outcome::Continue);
@@ -2380,6 +2391,29 @@ pub(crate) fn handle_key(
                     tab.refresh(cfg).ok();
                 }
                 *msg = Some("filter: 已清空（隐藏开关不变）".to_owned());
+                return Some(Outcome::Continue);
+            }
+            Some(Action::ToggleDirsOnly | Action::ToggleFilesOnly) => {
+                // FILTER-ZDZF：互斥 toggle——再按当前激活键回到全部；与 `=`
+                // 过滤叠加（先类型后 glob）；每个 pane 独立。
+                use crate::tab::TypeFilter;
+                let current = state.active_tab().focused_type_filter();
+                let target = match action {
+                    Some(Action::ToggleDirsOnly) if current != TypeFilter::DirsOnly => {
+                        TypeFilter::DirsOnly
+                    }
+                    Some(Action::ToggleFilesOnly) if current != TypeFilter::FilesOnly => {
+                        TypeFilter::FilesOnly
+                    }
+                    _ => TypeFilter::All,
+                };
+                let cfg = state.config.clone();
+                state.active_tab_mut().apply_type_filter(target, cfg);
+                *msg = Some(if target == TypeFilter::All {
+                    "type: 全部".to_owned()
+                } else {
+                    format!("type: {}", target.label())
+                });
                 return Some(Outcome::Continue);
             }
             Some(Action::ViewportTop | Action::ViewportCenter | Action::ViewportBottom) => {
@@ -3338,6 +3372,8 @@ fn dispatch_right_pane(
         std::mem::swap(&mut tab.on_parent_row, &mut tab.right.on_parent_row);
         // M47-2/M47-8：过滤与选择状态也随焦点投影，使共享键位管道操作的是焦点栏数据。
         std::mem::swap(&mut tab.filter, &mut tab.right.filter);
+        // FILTER-ZDZF：类型过滤随焦点投影，右栏焦点时共享 Action 管道写回右 pane。
+        std::mem::swap(&mut tab.type_filter, &mut tab.right.type_filter);
         std::mem::swap(&mut tab.visual, &mut tab.right.visual);
         std::mem::swap(&mut tab.tags, &mut tab.right.tags);
         // LIST-CURSOR-3：pending_focus_name 也必须随数据一起 swap——Normal 模式下
@@ -3358,6 +3394,8 @@ fn dispatch_right_pane(
         std::mem::swap(&mut tab.scroll, &mut tab.right.scroll);
         std::mem::swap(&mut tab.on_parent_row, &mut tab.right.on_parent_row);
         std::mem::swap(&mut tab.filter, &mut tab.right.filter);
+        // FILTER-ZDZF：类型过滤随焦点投影，右栏焦点时共享 Action 管道写回右 pane。
+        std::mem::swap(&mut tab.type_filter, &mut tab.right.type_filter);
         std::mem::swap(&mut tab.visual, &mut tab.right.visual);
         std::mem::swap(&mut tab.tags, &mut tab.right.tags);
         std::mem::swap(

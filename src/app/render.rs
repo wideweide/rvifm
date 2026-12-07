@@ -2494,8 +2494,15 @@ pub(crate) fn statusline_focus_icon(state: &AppState, tab: &crate::tab::Tab) -> 
 /// CONTRACT-3/STATUSLINE-CONTRACT §2：左段 badge span——`<焦点图标> <模式名>`，
 /// 整体覆盖 badge 背景色。
 fn statusline_badge_span(state: &AppState, tab: &crate::tab::Tab, name: &str) -> Span<'static> {
+    // FILTER-ZDZF：类型过滤作为模式名旁的附加标签（不新增模式名）。
+    let tag = tab.focused_type_filter().label();
+    let tag = if tag.is_empty() {
+        String::new()
+    } else {
+        format!(" · {tag}")
+    };
     Span::styled(
-        format!(" {} {name} ", statusline_focus_icon(state, tab)),
+        format!(" {} {name}{tag} ", statusline_focus_icon(state, tab)),
         statusline_badge_style(),
     )
 }

@@ -384,6 +384,95 @@ fn m489_ime_periodic_probe_respects_editable_modes() {
 }
 
 #[test]
+fn filterzdzf_toggle_stack_and_per_pane() {
+    // FILTER-ZDZF：zd/zf 互斥 toggle，与 `=` 叠加（先类型后 glob），每 pane 独立。
+    let tmp = TempDir::new().unwrap();
+    fs::create_dir(tmp.path().join("d1")).unwrap();
+    fs::write(tmp.path().join("f1.txt"), "").unwrap();
+    fs::write(tmp.path().join("f2.md"), "").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let mut input = crate::app::InputState::default();
+    let mut msg = None;
+    let seq = |code: KeyCode,
+               state: &mut AppState,
+               input: &mut crate::app::InputState,
+               msg: &mut Option<String>| {
+        press_msg(state, input, msg, KeyCode::Char('z'), KeyModifiers::NONE);
+        press_msg(state, input, msg, code, KeyModifiers::NONE);
+    };
+    use crate::tab::TypeFilter;
+
+    assert_eq!(state.active_tab().entries.len(), 3);
+    seq(KeyCode::Char('d'), &mut state, &mut input, &mut msg);
+    assert_eq!(state.active_tab().type_filter, TypeFilter::DirsOnly);
+    assert!(state.active_tab().entries.iter().all(|e| e.is_dir));
+    seq(KeyCode::Char('d'), &mut state, &mut input, &mut msg);
+    assert_eq!(state.active_tab().type_filter, TypeFilter::All);
+    assert_eq!(state.active_tab().entries.len(), 3);
+
+    seq(KeyCode::Char('f'), &mut state, &mut input, &mut msg);
+    assert_eq!(state.active_tab().type_filter, TypeFilter::FilesOnly);
+    assert_eq!(state.active_tab().entries.len(), 2);
+    seq(KeyCode::Char('d'), &mut state, &mut input, &mut msg);
+    assert_eq!(
+        state.active_tab().type_filter,
+        TypeFilter::DirsOnly,
+        "直接切换"
+    );
+
+    // 与 `=` 叠加：仅文件 + *.md → 只剩 f2.md。
+    state.active_tab_mut().filter = Some("*.md".to_owned());
+    let cfg = Config::default();
+    let _ = state.active_tab_mut().refresh(cfg);
+    seq(KeyCode::Char('f'), &mut state, &mut input, &mut msg);
+    assert_eq!(state.active_tab().type_filter, TypeFilter::FilesOnly);
+    assert_eq!(state.active_tab().entries.len(), 1);
+    assert_eq!(state.active_tab().entries[0].name, "f2.md");
+
+    // 每 pane 独立：左栏 FilesOnly，右栏仍 All；焦点切右按 zd 不影响左栏。
+    assert_eq!(state.active_tab().right.type_filter, TypeFilter::All);
+    state.active_tab_mut().focus = crate::tab::Focus::Right;
+    seq(KeyCode::Char('d'), &mut state, &mut input, &mut msg);
+    assert_eq!(state.active_tab().right.type_filter, TypeFilter::DirsOnly);
+    assert_eq!(state.active_tab().type_filter, TypeFilter::FilesOnly);
+}
+
+#[test]
+fn filterzdzf_reset_restore_includes_type_filter() {
+    let tmp = TempDir::new().unwrap();
+    fs::create_dir(tmp.path().join("d1")).unwrap();
+    fs::write(tmp.path().join("f1.txt"), "").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let mut input = crate::app::InputState::default();
+    let mut msg = None;
+    let seq = |code: KeyCode,
+               state: &mut AppState,
+               input: &mut crate::app::InputState,
+               msg: &mut Option<String>| {
+        press_msg(state, input, msg, KeyCode::Char('z'), KeyModifiers::NONE);
+        press_msg(state, input, msg, code, KeyModifiers::NONE);
+    };
+    seq(KeyCode::Char('d'), &mut state, &mut input, &mut msg);
+    state.active_tab_mut().filter = Some("*.txt".to_owned());
+    seq(KeyCode::Char('R'), &mut state, &mut input, &mut msg);
+    assert_eq!(
+        state.active_tab().type_filter,
+        crate::tab::TypeFilter::All,
+        "zR 一并清除类型过滤"
+    );
+    assert!(state.active_tab().filter.is_none());
+    assert_eq!(state.active_tab().entries.len(), 2);
+    seq(KeyCode::Char('M'), &mut state, &mut input, &mut msg);
+    assert_eq!(
+        state.active_tab().type_filter,
+        crate::tab::TypeFilter::DirsOnly,
+        "zM 一并恢复类型过滤"
+    );
+    assert_eq!(state.active_tab().filter.as_deref(), Some("*.txt"));
+    assert_eq!(state.active_tab().entries.len(), 0, "仅目录 + *.txt = 空");
+}
+
+#[test]
 fn zkey4_viewport_positioning_keeps_cursor() {
     // ZKEY-4：zt/zz/zb 只改视口、不改光标索引，尊重 scrolloff。
     let tmp = TempDir::new().unwrap();

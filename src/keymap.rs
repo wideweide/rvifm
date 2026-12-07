@@ -39,6 +39,9 @@ pub enum Action {
     ResetFiltersTemp,
     RestoreFiltersTemp,
     ClearPermanentFilter,
+    /// FILTER-ZDZF：目录列表类型过滤（zd/zf，互斥 toggle，每 pane 独立）。
+    ToggleDirsOnly,
+    ToggleFilesOnly,
     /// M54 ZKEY-4：视口定位（zt/zz/zb，不动光标索引）。
     ViewportTop,
     ViewportCenter,
@@ -130,6 +133,8 @@ impl Action {
             "reset_filters_temp" => ResetFiltersTemp,
             "restore_filters_temp" => RestoreFiltersTemp,
             "clear_permanent_filter" => ClearPermanentFilter,
+            "toggle_dirs_only" | "dirs_only" => ToggleDirsOnly,
+            "toggle_files_only" | "files_only" => ToggleFilesOnly,
             "viewport_top" => ViewportTop,
             "viewport_center" => ViewportCenter,
             "viewport_bottom" => ViewportBottom,
@@ -328,6 +333,8 @@ impl Keymap {
             (vec![k(Char('z')), k(Char('R'))], ResetFiltersTemp),
             (vec![k(Char('z')), k(Char('M'))], RestoreFiltersTemp),
             (vec![k(Char('z')), k(Char('O'))], ClearPermanentFilter),
+            (vec![k(Char('z')), k(Char('d'))], ToggleDirsOnly),
+            (vec![k(Char('z')), k(Char('f'))], ToggleFilesOnly),
             (vec![k(Char('z')), k(Char('t'))], ViewportTop),
             (vec![k(Char('z')), k(Char('z'))], ViewportCenter),
             (vec![k(Char('z')), k(Char('b'))], ViewportBottom),
