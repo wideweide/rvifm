@@ -343,4 +343,4 @@
 | IME-FOCUS | 输入法强制的焦点感知（2026-12-06 蒸馏，用户真实终端实测） | 4 项：焦点判定 · 策略与配置 · doctor 诊断 · 真实桌面验证 | FIX-9, M47-6, M48-9, M51-1 | ✅ 完成 1…3（默认 `focused` 用户确认；IME-FOCUS-4 真实桌面验证人工 deferred） | **不发布** |
 | VIEW-GREP-UX | 查看区 `:N` 行号跳转、类型过滤 `zd`/`zf`、grep 浏览与折叠（2026-12-07 蒸馏） | 5 项：VIEW-LINE · FILTER-ZDZF · GREP-VIEW · GREP-LAYER · DOC-SYNC | SEARCH-UX, M54, VIEW/SEARCH/COMMAND/STATUSLINE 契约 | ✅ 完成（5/5，2026-12-07；harness 十六条全绿） | **不发布** |
 | FIND-UX | Esc 取消过滤、grep 文件层样式、find/O 统一、结果键位与鼠标（2026-12-07 蒸馏） | 6 项：FILTER-ESC · GREP-BADGE · FIND-UNIFY · FIND-KEYS · FIND-MOUSE · DOC-SYNC | VIEW-GREP-UX, SEARCH-UX, M54 | ✅ 完成（6/6，2026-12-07；harness 十六条全绿） | **不发布** |
-| ALIGN-VIEW | 搜索结果视图与目录列表一致性修复（2026-12-07 蒸馏） | 6 项：FIX-FOCUS · FIX-BROWSE-SEARCH · ALIGN-MOUSE · FIX-MULTISELECT · ALIGN-CONFIRM · DOC-SYNC | FIND-UX, SEARCH-UX, VIEW/SEARCH/STATUSLINE 契约 | 执行中 | **不发布** |
+| ALIGN-VIEW | 搜索结果视图与目录列表一致性修复（2026-12-07 蒸馏） | 6 项：FIX-FOCUS · FIX-BROWSE-SEARCH · ALIGN-MOUSE · FIX-MULTISELECT · ALIGN-CONFIRM · DOC-SYNC | FIND-UX, SEARCH-UX, VIEW/SEARCH/STATUSLINE 契约 | ✅ 完成（6/6，2026-12-07；harness 十六条全绿） | **不发布** |

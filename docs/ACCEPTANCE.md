@@ -2134,3 +2134,31 @@
 ## 175. FIND-MOUSE — 搜索结果列表鼠标（见 SPEC FIND-UX 节 / SEARCH-CONTRACT §4.7）
 
 - [x] FM-1 `:find` 结果单击条目高亮，双击跳转（`findmouse_click_highlight_and_double_click_jump`）
+
+## 176. FIX-FOCUS — 搜索结果视图焦点切换视觉对齐（见 SPEC ALIGN-VIEW 节 / SEARCH-CONTRACT §3.5）
+
+- [x] FF-1 搜索列表焦点时列表当前项高亮（REVERSED）、浏览区标题灰（TopLine）；Tab 后列表高亮取消（DIM）、浏览区标题高亮（TopLineSel）（`fixfocus_list_and_viewer_title_highlight_switch`）
+- [x] FF-2 状态栏模式名随焦点切换（`FIND NORMAL` ↔ `FIND VIEW`）
+
+## 177. FIX-BROWSE-SEARCH — 浏览区 `/` 搜索修复（见 SPEC ALIGN-VIEW 节 / VIEW-CONTRACT §3.4）
+
+- [x] FBS-1 浏览区 `/` 搜索所有匹配高亮（普通匹配黄底）；n/N 跳转时当前匹配加粗黄底（`fixbrowse_search_current_match_highlight_distinct`）
+- [x] FBS-2 文本文件与 `.md` 预览搜索行为一致（均基于渲染后的行）
+- [x] FBS-3 Esc 退出后高亮清除，状态栏显示「当前匹配/总匹配」
+
+## 178. ALIGN-MOUSE — 搜索结果列表鼠标与滚轮（见 SPEC ALIGN-VIEW 节 / SEARCH-CONTRACT §4.7）
+
+- [x] AM-1 单击搜索列表条目高亮，双击跳转（`findmouse_click_highlight_and_double_click_jump`）
+- [x] AM-2 滚轮在浏览区滚动（`alignmouse_scroll_wheel_in_viewer`）
+- [x] AM-3 `:grep` 结果双击跳转到文件/行，不触发删除
+
+## 179. FIX-MULTISELECT — 搜索列表多选与 gg/G（见 SPEC ALIGN-VIEW 节 / SEARCH-CONTRACT §4.7）
+
+- [x] FM-2 `:find` 结果 `v` 进 Visual，`j/k` 扩展选区；`J`/`K` 连续选中（SEARCH-4 已有）
+- [x] FM-3 `gg` 跳到第一项，`G` 跳到最后一项；`5g`/`5G`/`3j`/`2k` 支持数字前缀（`fixmultiselect_gg_g_with_count_prefix`）
+
+## 180. ALIGN-CONFIRM — 多选删除确认对话框复用目录列表（见 SPEC ALIGN-VIEW 节 / SEARCH-CONTRACT §4.7）
+
+- [x] AC-1 `:find` 结果多选 3 个文件按 `d`，确认对话框显示 3 个条目（`alignconfirm_multi_select_delete_shows_confirm`）
+- [x] AC-2 确认对话框复用 `render_confirm`（j/k 导航、滚动条、条目数）；确认后删除并进入撤销栈；取消后文件不变
+- [x] AC-3 与目录列表多选删除的确认对话框视觉和交互一致

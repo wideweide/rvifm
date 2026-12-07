@@ -4,7 +4,7 @@
 
 - **更新时间**：2026-12-06
 - **当前阶段**：**M0–M126（已完成；FIX/REL-4 + FIX-7/8/9 + REL-7 全部实现关闭）；v1.6.0 GitHub Release + crates.io 1.6.0 已发布**（2026-11-28；人工项 deferred）。AUDIT-SELF 批次（2026-12-03）**3/3 完成，未发版**。SORT 批次（2026-12-03 用户指令，优先）**4/4 完成，未发版**。I18N 批次**5 项全状态落定**（I18N-1/2/3 已完成，I18N-4/5 deferred；英文 README/GUIDE 基线注释齐备）。AUDIT-EXTRACT 批次（2026-12-03 蒸馏）**8/8 完成**（CI-FLAKY、QUEUE-WORKER、DOC-METRICS-EXT、GI-MIGRATE、SORT-PREFETCH、BENCH-PR、THUMB-GRID、FTP-WEBDAV）。DOC-README 批次（2026-12-04 蒸馏）**6/6 完成，未发版**。FIX-CLIPPY 批次（2026-12-04）**1/1 完成，未发版**。FIX-18 批次（2026-12-04 用户复测）**3/3 完成，未发版**。REPLACE 批次（2026-12-05 蒸馏；`:replace` 交互式替换，用户确认三处分叉）**4/4 完成，未发版**。REPLACE-CONF 批次（2026-12-05 用户指令登记 u/l；含 `a` 批量写盘）**4/4 完成**。CI-FIX 批次（2026-12-05 用户指令；main CI 转绿，run `47474173453` 六个 job success）**4/4 完成**。REL-8 批次（2026-12-05 用户裁决：不再自动发版 + Release 说明为可读摘要）**2/2 完成**。SCOPE 批次（2026-12-05 用户「接受建议，登记执行」；`:grep` / `:replace` 范围统一）**4/4 完成，未发版**。SEARCH-UX 批次（2026-12-06 蒸馏）**已完成 7/7（用户确认：`R` / 不留白名单 / Esc 直接退出）**；IME-FOCUS 批次（2026-12-06 蒸馏；输入法强制的焦点感知）**已完成 1…3（默认 `focused` 经用户确认），IME-FOCUS-4 真实桌面验证 deferred**。DOC-IME 批次（2026-12-06，文档修正：输入法强制平台表述）**1/1 完成，未发版**。PERF-CMP 批次（2026-12-06，vifm×rvifm 性能对比文档）**1/1 完成，未发版**。PERF-LINUX 批次（2026-12-06 登记并同日执行）**1/1 完成，未发版**：Linux 同机全面对比已落地 `docs/COMPARISON.md` §7。
-- **当前任务**：**DOC-SYNC**（ALIGN-VIEW 批次第 6 项；顺序 FIX-FOCUS ✅ → FIX-BROWSE-SEARCH ✅ → ALIGN-MOUSE ✅ → FIX-MULTISELECT ✅ → ALIGN-CONFIRM ✅ → DOC-SYNC）。按 REL-8 不发版。其余 `[~]`/`[deferred]` 均为人工或环境绑定项。
+- **当前任务**：**无**（ALIGN-VIEW 批次 6/6 全部完成）。按 AGENTS 停止条件 4 停止并报告，不发版（REL-8）。其余 `[~]`/`[deferred]` 均为人工或环境绑定项。
 - **阶段状态**：M0–M38-3 + AUDIT + MISC 全部完成（checkpoint 2bff891；单测数见各批次关闭记录，当前值以 `src/` 内 `#[test]` 计数为准）；M11-6 清单第 1 项 foot 已过；**0.9.0/0.10.0 经用户决策跳过不再发布**（版本序列 0.8.0 → 0.11.0 → 0.11.1）
 - **基线**：不固化 commit hash，以执行时的 `HEAD` 为准；提交文档后 HEAD 变化属正常，无需回改本文档
 
@@ -39,6 +39,7 @@
 
 ## 批次关闭记录
 
+- ALIGN-VIEW / DOC-SYNC（2026-12-07 完成 6/6，批次关闭，未发版）：SEARCH-CONTRACT §4.7 补充鼠标/多选/gg/G/确认对话框；VIEW-CONTRACT §3.4 补充普通匹配/当前匹配样式区分；GUIDE 增焦点切换/浏览区搜索/鼠标/多选确认；NOTES 三项 WHY；ACCEPTANCE §176–§180。harness 十六条全绿；一致性核对通过。
 - ALIGN-VIEW / ALIGN-CONFIRM（2026-12-07 完成 5/6，未发版）：搜索列表多选（tags/visual）后按 `d` → `LiveFindOutcome::ConfirmDelete(paths)`；新增 `InputMode::ConfirmLiveFindDelete { cursor, scroll, paths }`——事件循环 j/k 导航 + y/Enter 确认（逐条 `execute_delete` 入撤销栈，从 `lf.all` 移除 + refilter + 清 tags/visual）+ Esc 取消；渲染复用 `render_confirm`（与目录列表多选删除同组件，含滚动条与条目数）。回归 `alignconfirm_multi_select_delete_shows_confirm`。978 单测 + fmt/clippy/build/`--version`/harness 全绿。
 - ALIGN-VIEW / FIX-MULTISELECT（2026-12-07 完成 4/6，未发版）：`live_find_key` 增 `count: Option<usize>` 参数（调用方 `mod.rs` 传 `input.count` 后清空）；S2 的 `j/k`/`G`/`g` 消费 count——`Nj`/`Nk` 移动 N 项、`NG` 跳第 N 项、`Ng` 跳第 N 项。`v`/`t`/`J`/`K` 已有（SEARCH-4）。回归 `fixmultiselect_gg_g_with_count_prefix`。977 单测 + fmt/clippy/build/`--version`/harness 全绿。
 - ALIGN-VIEW / ALIGN-MOUSE（2026-12-07 完成 3/6，未发版）：`handle_mouse` LiveFind 分支增 ScrollUp/ScrollDown——焦点在浏览区时滚轮滚动 `lf.preview.scroll`（钳制到 `line_count - 1`）；单击高亮与双击跳转已有（FIND-MOUSE）。回归 `alignmouse_scroll_wheel_in_viewer`。976 单测 + fmt/clippy/build/`--version`/harness 全绿。

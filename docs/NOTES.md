@@ -2668,6 +2668,14 @@ S1 Enter 从「进入 S2」改为「直接跳转高亮项并退出」——用�
 
 `O`/`:find` 结果显示相对搜索起始目录的路径——用户从哪个目录触发搜索，结果就以该目录为基准显示，路径更短更可读；搜索根为文件系统根时 `strip_prefix` 失败回退全路径。
 
+### 2026-12-07 — ALIGN-VIEW：焦点切换、搜索样式、确认复用（WHY）
+
+**焦点切换视觉对齐（FIX-FOCUS）**：搜索结果视图焦点在列表时列表高亮（REVERSED）、浏览区标题灰（TopLine）；Tab 切到浏览区后列表高亮取消（DIM）、浏览区标题高亮（TopLineSel）。与目录列表的焦点切换语义一致——焦点在哪侧，哪侧高亮，另一侧降亮。`render_view_path` 的 `focused` 推断扩展：LiveFind 浏览区焦点由 `viewer_state.is_some()` 推断（`render_live_find` 仅在 `focus_viewer=true` 时传 `Some`）。
+
+**普通匹配/当前匹配样式区分（FIX-BROWSE-SEARCH）**：浏览区 `/` 搜索时普通匹配用黄底（`overlay_query_spans`），当前匹配用加粗黄底（`overlay_query_spans_bold`）——加粗让当前匹配在视觉上明显区别于其他匹配，用户一眼能找到跳转目标。文本预览与 `.md` 预览走同一搜索实现（`.md` 基于渲染后的行，与 VIEW-CONTRACT §3.4 一致）。
+
+**确认对话框复用（ALIGN-CONFIRM）**：搜索列表多选删除确认复用目录列表的 `render_confirm`/`confirm_dialog` 组件——已有滚动条、j/k 导航、条目数显示，不另写一套。新增 `InputMode::ConfirmLiveFindDelete` 携带待删路径列表，`LiveFindOutcome::ConfirmDelete` 从 `live_find_key` 返回。
+
 ### 2026-12-07 — FIND-KEYS：`:find` 可删而 `:grep` 只读，批量删除 deferred（WHY）
 
 `:find`/`O` 结果允许 `dd`/`D`/`d` 删除（进撤销栈，从结果移除），`:grep` 结果保持只读——文件名搜索的结果是文件列表，用户期望能直接管理（删除不需要的文件）；内容搜索的结果是匹配行上下文，删除文件会丢失搜索上下文，且 `:replace` 已覆盖内容修改需求。
