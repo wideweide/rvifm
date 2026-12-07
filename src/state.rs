@@ -688,8 +688,9 @@ pub struct LiveFindState {
     pub preview: crate::tab::ViewerState,
     /// SEARCH-VIEWER-KEYS：当前选中条目的文本行缓存（查看区导航/复制用）。
     pub preview_lines: Vec<String>,
-    /// FIX-GPENDING：`gg` / `gG` 两键序列待决（对齐 vifm / 目录列表）。
-    pub g_pending: bool,
+    /// FIX-GPENDING：`gg` / `gG` 两键序列待决；Some(n) 存储第一键 g 看到的 count
+    /// （实现 `6gg` 跳第 6 项，对齐 vim / 目录列表）。
+    pub g_pending: Option<usize>,
     /// SEARCH-VIEWER-KEYS：S3' 查看区搜索输入态（Some = 正在输入 query）。
     pub viewer_search: Option<String>,
     /// FIX-19：S2 浏览 pane 是否已开启（`w` 开启；`:find` 默认关、`:grep` 默认开）。
@@ -733,7 +734,7 @@ impl LiveFindState {
             folded: false,
             d_pending: false,
             z_pending: false,
-            g_pending: false,
+            g_pending: None,
             preview: crate::tab::ViewerState::default(),
             preview_lines: Vec::new(),
             viewer_search: None,
@@ -772,7 +773,7 @@ impl LiveFindState {
             folded: false,
             d_pending: false,
             z_pending: false,
-            g_pending: false,
+            g_pending: None,
             preview: crate::tab::ViewerState::default(),
             preview_lines: Vec::new(),
             viewer_search: None,
@@ -821,7 +822,7 @@ impl LiveFindState {
             folded: false,
             d_pending: false,
             z_pending: false,
-            g_pending: false,
+            g_pending: None,
             preview: crate::tab::ViewerState::default(),
             preview_lines: Vec::new(),
             viewer_search: None,
@@ -2076,7 +2077,7 @@ impl AppState {
                         page: 0,
                         path: Some(result.payload.path),
 
-                        g_pending: false,
+                        g_pending: None,
                         z_pending: false,
                         zoom: false,
                         visual: None,

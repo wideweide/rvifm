@@ -36,7 +36,7 @@ pub(crate) struct PreviewNav<'a> {
     pub match_index: &'a mut usize,
     pub visual: &'a mut Option<usize>,
     pub y_pending: &'a mut bool,
-    pub g_pending: &'a mut bool,
+    pub g_pending: &'a mut Option<usize>,
     pub z_pending: &'a mut bool,
     pub zoom: &'a mut bool,
     /// VIEW-LINE：`:N` 行号输入缓冲（调用方持有，查看区共享同一状态）。
@@ -106,7 +106,7 @@ impl<'a> PreviewNav<'a> {
         };
         // VIEW-LINE：行号输入态吞掉所有按键，不落到普通查看区导航/命令模式。
         if self.goto_line.is_some() {
-            *self.g_pending = false;
+            *self.g_pending = None;
             *self.z_pending = false;
             *self.y_pending = false;
             let mut buf = self.goto_line.clone().unwrap_or_default();
@@ -149,7 +149,7 @@ impl<'a> PreviewNav<'a> {
             }
             KeyCode::Char(':') => {
                 // VIEW-LINE：查看区的 `:` 是行号前缀，不是命令模式入口。
-                *self.g_pending = false;
+                *self.g_pending = None;
                 *self.z_pending = false;
                 *self.y_pending = false;
                 *self.goto_line = Some(String::new());
@@ -168,15 +168,15 @@ impl<'a> PreviewNav<'a> {
                 *self.scroll = (*self.scroll).saturating_sub(half);
             }
             KeyCode::Char('G') => {
-                *self.g_pending = false;
+                *self.g_pending = None;
                 *self.scroll = self.line_count.saturating_sub(viewport_h.max(1));
             }
             KeyCode::Char('g') => {
-                if *self.g_pending {
-                    *self.g_pending = false;
+                if self.g_pending.is_some() {
+                    *self.g_pending = None;
                     *self.scroll = 0;
                 } else {
-                    *self.g_pending = true;
+                    *self.g_pending = Some(1);
                 }
             }
             // 带 guard 的 zz 必须在裸 z 之前（Rust match 按顺序匹配）。
@@ -195,7 +195,7 @@ impl<'a> PreviewNav<'a> {
             }
             KeyCode::Char('z') => {
                 *self.z_pending = true;
-                *self.g_pending = false;
+                *self.g_pending = None;
             }
             KeyCode::Char('M') if *self.z_pending => {
                 *self.z_pending = false;
@@ -232,7 +232,7 @@ impl<'a> PreviewNav<'a> {
                 *self.y_pending = true;
             }
             _ => {
-                *self.g_pending = false;
+                *self.g_pending = None;
                 *self.z_pending = false;
                 *self.y_pending = false;
             }
@@ -252,7 +252,7 @@ mod tests {
         match_index: usize,
         visual: Option<usize>,
         y_pending: bool,
-        g_pending: bool,
+        g_pending: Option<usize>,
         z_pending: bool,
         zoom: bool,
         goto_line: Option<String>,
@@ -267,7 +267,7 @@ mod tests {
                 match_index: 0,
                 visual: None,
                 y_pending: false,
-                g_pending: false,
+                g_pending: None,
                 z_pending: false,
                 zoom: false,
                 goto_line: None,

@@ -262,7 +262,7 @@ grep 结果列表分层渲染（只改渲染/交互层，不改搜索结果数�
 
 复用现有鼠标事件处理（`handle_mouse` 的 LiveFind 分支），不新增独立逻辑。
 
-**多选与 gg/G（FIX-MULTISELECT / FIX-GPENDING）**：`v`/`t`/`J`/`K` 在 `:find`/`O` 结果中可用（与目录列表一致）；`g` 为两键序列（对齐目录列表）——第一次 `g` 挂起 `g_pending`、第二次 `g` 跳首（`gg`=首项）；`G` 跳末尾并清 pending。**`g` 不消费数字前缀（count）**——count 仅在 `j/k/G` 上单键消费（`3j`=下移 3 项、`5G`=跳第 5 项）。`5gg` 仍然跳首（count 在两键序列间会被 `mod.rs` 清空，第二次 `g` 看不到 count）。Visual 态下 j/k/G/g 同样支持 count 消费与 grep 折叠感知（与 Normal 态等价）。
+**多选与 gg/G（FIX-MULTISELECT / FIX-GPENDING）**：`v`/`t`/`J`/`K` 在 `:find`/`O` 结果中可用（与目录列表一致）；`g` 为两键序列（对齐 vim / 所有列表）——第一次 `g` 挂起 `g_pending` 并**存储 count**（`Some(count)`），第二次 `g` 消费存的 count 跳第 N 项：`gg`=首项（count 默认 1）、`5gg`=第 5 项、`6gg`=第 6 项。`G` 跳末尾（或 count 指定项）并清 pending。count 也在 `j/k/G` 上单键消费（`3j`=下移 3 项、`5G`=跳第 5 项）。Visual 态下 j/k/G/g 同样支持 count 消费与 grep 折叠感知（与 Normal 态等价）。
 
 **多选删除确认（ALIGN-CONFIRM）**：多选（tags/visual）后按 `d` 弹出确认对话框——复用目录列表的 `render_confirm` 组件（`j/k` 导航、右侧滚动条、显示选中条目数）；`y`/Enter 确认删除（逐条入撤销栈，从结果移除），`Esc`/其他取消。`:grep` 结果只读不变。
 

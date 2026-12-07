@@ -185,20 +185,20 @@ fn fixmultiselect_gg_g_with_count_prefix() {
     state.live_find = Some(lf);
     let mut msg = None;
     let ck = |c: char| KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE);
-    // FIX-GPENDING：gg 跳到第一项（两键序列，对齐目录列表）。
+    // FIX-GPENDING：gg 跳到第一项（两键序列，对齐 vifm / 目录列表）。
     let _ = live_find_key(&mut state, &mut msg, ck('g'), true, false, 12, None);
     let _ = live_find_key(&mut state, &mut msg, ck('g'), true, false, 12, None);
     assert_eq!(state.live_find.as_ref().unwrap().cursor, 0, "gg 跳第一项");
     // G 跳到最后一项（cursor=9）。
     let _ = live_find_key(&mut state, &mut msg, ck('G'), true, false, 12, None);
     assert_eq!(state.live_find.as_ref().unwrap().cursor, 9, "G 跳最后一项");
-    // FIX-GPENDING：5gg 仍然跳首（两键序列里 g 不消费 count，对齐目录列表）。
+    // FIX-GPENDING：5gg 跳第 5 项（第一键 g 存 count=5，第二键 g 消费，对齐 vim）。
     let _ = live_find_key(&mut state, &mut msg, ck('g'), true, false, 12, Some(5));
     let _ = live_find_key(&mut state, &mut msg, ck('g'), true, false, 12, None);
     assert_eq!(
         state.live_find.as_ref().unwrap().cursor,
-        0,
-        "5gg 两键序列跳首（count 不被 g 消费，对齐目录列表）"
+        4,
+        "5gg 跳第 5 项（count=5 被第一键 g 存起，第二键 g 消费 → index=4）"
     );
     // FIX-GPENDING：5G 跳到第 5 项（G 消费 count）。
     let _ = live_find_key(&mut state, &mut msg, ck('G'), true, false, 12, Some(5));
@@ -618,7 +618,7 @@ fn m551_search_input_line_has_border_and_caret() {
         z_pending: false,
         preview_zoom: false,
         preview_metadata_only: false,
-        g_pending: false,
+        g_pending: None,
         preview_visual: None,
         preview_y_pending: false,
         preview_last_path: None,
@@ -1793,7 +1793,7 @@ fn m1076_normal_mode_ignores_printable_keys_except_slash() {
         z_pending: false,
         preview_zoom: false,
         preview_metadata_only: false,
-        g_pending: false,
+        g_pending: None,
         preview_visual: None,
         preview_y_pending: false,
         preview_last_path: None,
@@ -2101,7 +2101,7 @@ fn v52_v53_viewer_search_input_live_filter_and_jump() {
         hex: false,
         page: 0,
         path: Some(path.clone()),
-        g_pending: false,
+        g_pending: None,
         z_pending: false,
         zoom: false,
         visual: None,

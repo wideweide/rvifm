@@ -799,8 +799,8 @@ pub struct FrecencyPane {
     pub cursor: usize,
     /// Normal 子态（Esc 一次后）；可打印字符回搜索态。
     pub normal: bool,
-    /// gg 待决。
-    pub g_pending: bool,
+    /// FIX-GPENDING：gg 待决（Option<usize>，None=未挂起，Some(n)=挂起且含第一键 count）。
+    pub g_pending: Option<usize>,
     /// M118-7：zz 待决（仅预览区生效）。
     pub z_pending: bool,
     /// M118-7：预览最大化（zz 切换）。
@@ -919,8 +919,8 @@ pub struct ViewerState {
     pub page: u32,
     /// M42：当前查看的目标文件（预览跟随：光标换文件时据此判断重建）。
     pub path: Option<std::path::PathBuf>,
-    /// M118-7：`g` 序列待决（单按不跳顶）。
-    pub g_pending: bool,
+    /// M118-7 / FIX-GPENDING：`g` 序列待决（Option<usize>，None=未挂起，Some(n)=挂起且含 count）。
+    pub g_pending: Option<usize>,
     /// M118-7：`z` 序列待决 / 查看器最大化。
     pub z_pending: bool,
     pub zoom: bool,
@@ -1985,7 +1985,7 @@ impl Tab {
             page: 0,
             path: target,
 
-            g_pending: false,
+            g_pending: None,
             z_pending: false,
             zoom: false,
             visual: None,
@@ -2927,7 +2927,7 @@ mod tests {
             page: 0,
             path: None,
 
-            g_pending: false,
+            g_pending: None,
             z_pending: false,
             zoom: false,
             visual: None,

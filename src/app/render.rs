@@ -2278,7 +2278,7 @@ pub(crate) fn render_frecency_panes_with_msg(
                 page: 0,
                 path: Some(path.clone()),
 
-                g_pending: false,
+                g_pending: None,
                 z_pending: false,
                 zoom: false,
                 visual: None,

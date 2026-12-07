@@ -520,7 +520,7 @@ fn jump_selector_renders_overlay_with_entries() {
         entries: entries.clone(),
         kind: JumpKind::Unified,
         normal: false,
-        g_pending: false,
+        g_pending: None,
     };
     let backend = ratatui::backend::TestBackend::new(80, 12);
     let mut terminal = ratatui::Terminal::new(backend).unwrap();

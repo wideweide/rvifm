@@ -290,7 +290,7 @@ pub(crate) enum InputMode {
         entries: Vec<crate::frecency::ScoredEntry>,
         kind: JumpKind,
         normal: bool,
-        g_pending: bool,
+        g_pending: Option<usize>,
     },
     /// 右键上下文菜单（FEAT-3）：`cursor` = 菜单内选中项；Enter 执行，
     /// Esc/点击外部关闭。
@@ -2483,7 +2483,7 @@ fn run_with_initial_mode(
                                             query: String::new(),
                                             cursor: 0,
                                             normal: false,
-                                            g_pending: false,
+                                            g_pending: None,
                                             z_pending: false,
                                             preview_zoom: false,
                                             preview_metadata_only: false,
@@ -2517,7 +2517,7 @@ fn run_with_initial_mode(
                                         entries,
                                         kind,
                                         normal: false,
-                                        g_pending: false,
+                                        g_pending: None,
                                     };
                                 }
                                 Ok(ExecOutcome::SpawnExtract { host, dest, tab_id }) => {
@@ -3490,7 +3490,7 @@ fn run_with_initial_mode(
                                 query: String::new(),
                                 cursor: 0,
                                 normal: false,
-                                g_pending: false,
+                                g_pending: None,
                                 z_pending: false,
                                 preview_zoom: false,
                                 preview_metadata_only: false,

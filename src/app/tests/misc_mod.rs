@@ -1284,7 +1284,7 @@ fn m1141_md_viewer_line_count_not_overwritten_by_raw_payload() {
         page: 0,
         path: Some(md.clone()),
 
-        g_pending: false,
+        g_pending: None,
         z_pending: false,
         zoom: false,
         visual: None,

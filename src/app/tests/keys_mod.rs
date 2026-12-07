@@ -21,7 +21,7 @@ fn fix9_text_entry_modes_control_ime_transitions() {
         entries: Vec::new(),
         kind: JumpKind::Unified,
         normal: true,
-        g_pending: false,
+        g_pending: None,
     }));
 }
 
@@ -1397,7 +1397,7 @@ fn m21e8_jump_selector_80_percent_rect_panes_visible() {
         entries,
         kind: JumpKind::Unified,
         normal: false,
-        g_pending: false,
+        g_pending: None,
     };
 
     // 80×24：popup = 64×19 @ (8,2)；popup 外 (0,1) 是左 pane 边框（可见）。
@@ -1451,7 +1451,7 @@ fn fix4_close_selector_restores_list_and_cursor() {
         entries,
         kind: JumpKind::Unified,
         normal: false,
-        g_pending: false,
+        g_pending: None,
     };
     let backend = ratatui::backend::TestBackend::new(80, 24);
     let mut terminal = ratatui::Terminal::new(backend).unwrap();
@@ -2004,7 +2004,7 @@ fn m21e8_jump_key_two_stage_esc_and_vim_ops() {
     // 搜索态。jump_key 为 run 循环同一处理函数（可测抽取）。
     let key = |code: KeyCode| KeyEvent::new(code, KeyModifiers::NONE);
     let mut normal = false;
-    let mut g_pending = false;
+    let mut g_pending = None;
     let mut input = String::new();
     let mut cursor = 0usize;
     let visible = 3usize;
@@ -2058,7 +2058,7 @@ fn m21e8_jump_key_two_stage_esc_and_vim_ops() {
         visible,
         &key(KeyCode::Char('g')),
     );
-    assert!(g_pending, "首按 g 待决");
+    assert!(g_pending.is_some(), "首按 g 待决");
     jump_key(
         &mut normal,
         &mut g_pending,
@@ -2400,7 +2400,7 @@ fn m1071_viewer_goto_bottom_uses_synced_md_line_count() {
         page: 0,
         path: Some(tmp.path().join("doc.md")),
 
-        g_pending: false,
+        g_pending: None,
         z_pending: false,
         zoom: false,
         visual: None,
