@@ -447,7 +447,8 @@ fn search_ux6_colon_ignored_in_search_view_list() {
 
 #[test]
 fn replace2_colon_inert_in_viewer_focus() {
-    // 焦点在查看区（S2'）：`:` 不响应。
+    // VIEW-LINE：焦点在查看区（S2'）：`:` 是行号跳转前缀，不进入命令模式；
+    // 仅显示行号输入提示（此前断言「没有任何提示」随本契约更新）。
     let tmp = TempDir::new().unwrap();
     fs::write(tmp.path().join("a.txt"), "foo\n").unwrap();
     let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
@@ -455,7 +456,18 @@ fn replace2_colon_inert_in_viewer_focus() {
     let mut msg = None;
     let outcome = live_find_key(&mut state, &mut msg, char_key(':'), true, true, 12);
     assert_eq!(outcome, LiveFindOutcome::Stay((None, None)));
-    assert_eq!(msg, None, "没有任何提示");
+    assert_eq!(msg.as_deref(), Some(":"), "行号输入提示，不是命令模式");
+    assert_eq!(state.viewer_goto_line.as_deref(), Some(""));
+    let outcome = live_find_key(
+        &mut state,
+        &mut msg,
+        KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE),
+        true,
+        true,
+        12,
+    );
+    assert_eq!(outcome, LiveFindOutcome::Stay((None, None)));
+    assert!(state.viewer_goto_line.is_none(), "Esc 取消行号输入");
 }
 
 #[test]

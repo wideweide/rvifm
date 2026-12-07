@@ -1663,3 +1663,13 @@
 - [x] SORT-FIX-1 排查并修复会话保存/恢复左右 pane 排序粒度（每 tab 必写 sort + right_sort，默认 pane 省略；2026-12-06：序列化本就每 tab 双字段，补回归 `sortfix1_*`；恢复失败 tab 的排序丢失写入 skipped 提示）
 - [x] SORT-FIX-2 `S` 对话框初始高亮/应用改为焦点 pane（焦点右取 right.sort；2026-12-06：新增 `Tab::focused_sort()`，`app/mod.rs` 打开弹窗与 `render.rs` 显示同源，`sortfix2_*` 回归）
 - [x] SORT-FIX-3 回归与全量门禁（2026-12-06：958 单测、fmt/clippy all-targets/build/harness 十六条全绿；未发版）
+
+## VIEW-GREP-UX — 查看区行号跳转、类型过滤与 grep 浏览/折叠（2026-12-07 蒸馏；用户「蒸馏下面内容并执行」，见 SPEC VIEW-GREP-UX 节）
+
+> 来源：用户契约更新片段 + 五项任务（VIEW-LINE / FILTER-ZDZF / GREP-VIEW / GREP-LAYER / DOC-SYNC）。编号冲突检查：`VIEW-GREP-UX` 及五个任务前缀在 docs/ 与 src/ 均零命中。顺序：VIEW-LINE → FILTER-ZDZF → GREP-VIEW → GREP-LAYER → DOC-SYNC。契约先行：VIEW-CONTRACT 随 VIEW-LINE、COMMAND-CONTRACT 随 FILTER-ZDZF、SEARCH-CONTRACT 随 GREP-VIEW/LAYER 更新，DOC-SYNC 收口 STATUSLINE-CONTRACT / GUIDE / NOTES / ACCEPTANCE 并做一致性核对。SEARCH-CONTRACT 原已有 §4.1/§4.2，新增段落顺延为 §4.3–§4.6（见 NOTES）。不发布。
+
+- [x] VIEW-LINE 查看区 `:N` 行号跳转（VIEW-CONTRACT §3.3/§6：仅查看区生效、不触发命令模式；越界跳末行并提示；grep 浏览区复用同一行为；2026-12-07：共享 `PreviewNav` 行号输入态 + `AppState.viewer_goto_line`，三种查看区同源；3 项回归；全门禁绿）
+- [ ] FILTER-ZDZF 目录列表类型过滤 `zd`/`zf`（COMMAND-CONTRACT 类型过滤：互斥 toggle、与 `=` 叠加、zR 清除/zO 恢复、每 pane 独立、左段模式名旁标签显示）
+- [ ] GREP-VIEW grep 浏览区焦点与只读约束（SEARCH-CONTRACT §4.3：Tab 进浏览区、j/k/gg/G/:N/n/N、`/` 仅搜当前内容、`Esc`/`w` 关闭；dd/D/d 只读提示）
+- [ ] GREP-LAYER grep 层级显示与 `zc` 折叠（SEARCH-CONTRACT §4.4–§4.6：文件层+匹配行层、匹配数圆圈、相对路径折叠、两种模式键位，不改数据模型）
+- [ ] DOC-SYNC 契约/指南/决策/验收同步（四契约 + GUIDE + NOTES + ACCEPTANCE + PLAN/STATE；一致性核对）

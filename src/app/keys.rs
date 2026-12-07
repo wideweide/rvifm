@@ -669,6 +669,44 @@ pub(crate) fn live_find_key(
 
     // SEARCH-CONTRACT §3.5：S2'/S3' 查看区焦点——复用 preview_nav。
     if focus_viewer {
+        // VIEW-LINE：`:N` 输入态优先吞掉所有键（含 Esc/w/Tab），不被下面的
+        // 关闭预览/切焦点分支抢先处理。
+        if state.viewer_goto_line.is_some() {
+            let lines = lf.preview_lines.clone();
+            let max = lines.len();
+            lf.preview.line_count = max;
+            lf.preview.total_lines = max;
+            let outcome = {
+                let mut nav = super::preview_nav::PreviewNav {
+                    scroll: &mut lf.preview.scroll,
+                    line_count: max,
+                    query: &mut lf.preview.query,
+                    match_index: &mut lf.preview.match_line,
+                    visual: &mut lf.preview.visual,
+                    y_pending: &mut lf.preview.y_pending,
+                    g_pending: &mut lf.preview.g_pending,
+                    z_pending: &mut lf.preview.z_pending,
+                    zoom: &mut lf.preview.zoom,
+                    goto_line: &mut state.viewer_goto_line,
+                };
+                nav.handle_key(key.code, ctrl, None, viewport_h, &lines)
+            };
+            match outcome {
+                super::preview_nav::PreviewOutcome::GotoLineInput(buf) => {
+                    *msg = Some(format!(":{buf}"));
+                }
+                super::preview_nav::PreviewOutcome::GotoLine { n, clamped } => {
+                    *msg = Some(if clamped {
+                        "行号超出范围，已跳到末行".to_owned()
+                    } else {
+                        format!("已跳到第 {n} 行")
+                    });
+                }
+                super::preview_nav::PreviewOutcome::GotoLineCancel => *msg = None,
+                _ => {}
+            }
+            return LiveFindOutcome::Stay((None, None));
+        }
         // S3' 查看区搜索输入态：字符实时过滤高亮，n/N 跳匹配，Enter 提交，Esc 取消。
         if lf.viewer_search.is_some() {
             match key.code {
@@ -773,6 +811,7 @@ pub(crate) fn live_find_key(
                 g_pending: &mut lf.preview.g_pending,
                 z_pending: &mut lf.preview.z_pending,
                 zoom: &mut lf.preview.zoom,
+                goto_line: &mut state.viewer_goto_line,
             };
             nav.handle_key(key.code, ctrl, None, viewport_h, &lines)
         };
@@ -784,6 +823,19 @@ pub(crate) fn live_find_key(
             }
             super::preview_nav::PreviewOutcome::Search => {
                 lf.viewer_search = Some(lf.preview.query.clone().unwrap_or_default());
+            }
+            super::preview_nav::PreviewOutcome::GotoLineInput(buf) => {
+                *msg = Some(format!(":{buf}"));
+            }
+            super::preview_nav::PreviewOutcome::GotoLine { n, clamped } => {
+                *msg = Some(if clamped {
+                    "行号超出范围，已跳到末行".to_owned()
+                } else {
+                    format!("已跳到第 {n} 行")
+                });
+            }
+            super::preview_nav::PreviewOutcome::GotoLineCancel => {
+                *msg = None;
             }
             super::preview_nav::PreviewOutcome::Copy(text) => {
                 if crate::app::exec::copy_to_clipboard(&text) {
@@ -1199,7 +1251,10 @@ pub(crate) fn frec_pane_key(
             ReplaceKeyOutcome::NotReplace => {}
         }
     }
-    let Some(pane) = state.active_tab_mut().pane_frecency.as_mut() else {
+    // VIEW-LINE：直接按字段借用 tabs，才能同时借用 `viewer_goto_line`（方法调用
+    // 会整体借用 state，导致两个可变借用冲突）。
+    let active = state.active;
+    let Some(pane) = state.tabs[active].pane_frecency.as_mut() else {
         return Outcome::Continue;
     };
     // M121：仅当「已知上次目标」发生变化才重置，首次同步只记录路径。
@@ -1303,6 +1358,7 @@ pub(crate) fn frec_pane_key(
                 g_pending: &mut pane.g_pending,
                 z_pending: &mut pane.z_pending,
                 zoom: &mut pane.preview_zoom,
+                goto_line: &mut state.viewer_goto_line,
             };
             nav.handle_key(key.code, ctrl, count, viewport_lines, &lines)
         };
@@ -1321,6 +1377,22 @@ pub(crate) fn frec_pane_key(
             }
             super::preview_nav::PreviewOutcome::Search => {
                 return Outcome::EnterFrecencyPreviewSearch;
+            }
+            super::preview_nav::PreviewOutcome::GotoLineInput(buf) => {
+                *msg = Some(format!(":{buf}"));
+                return Outcome::Continue;
+            }
+            super::preview_nav::PreviewOutcome::GotoLine { n, clamped } => {
+                *msg = Some(if clamped {
+                    "行号超出范围，已跳到末行".to_owned()
+                } else {
+                    format!("已跳到第 {n} 行")
+                });
+                return Outcome::Continue;
+            }
+            super::preview_nav::PreviewOutcome::GotoLineCancel => {
+                *msg = None;
+                return Outcome::Continue;
             }
             super::preview_nav::PreviewOutcome::Copy(text) => {
                 if crate::app::exec::copy_to_clipboard(&text) {
@@ -1951,7 +2023,9 @@ pub(crate) fn handle_key(
     }
 
     // 数字计数：`N gt`（M1-5）。其他动作键会丢弃未消费的计数。
-    if let KeyCode::Char(c) = key.code
+    // VIEW-LINE：查看区 `:N` 输入态的数字要留给 PreviewNav，不当作列表计数。
+    if state.viewer_goto_line.is_none()
+        && let KeyCode::Char(c) = key.code
         && c.is_ascii_digit()
     {
         let d = c as u8 - b'0';
@@ -2677,11 +2751,12 @@ pub(crate) fn handle_key(
         }
     }
 
-    // M17 VIEW-1：查看器内滚动/搜索/退出全部作用于查看器（列表光标不动）；
-    // `:` 放行进入命令模式。
+    // M17 VIEW-1：查看器内滚动/搜索/退出全部作用于查看器（列表光标不动）。
     // M17/M121：查看器焦点——所有按键由共享预览 Nav 处理，不触发文件操作。
+    // VIEW-LINE：`:` 不再放行进入命令模式，而是行号跳转前缀。
     if state.active_tab().viewer.is_some() && state.active_tab().preview_focus {
-        if matches!(key.code, KeyCode::Char('[') | KeyCode::Char(']')) {
+        let goto_active = state.viewer_goto_line.is_some();
+        if !goto_active && matches!(key.code, KeyCode::Char('[') | KeyCode::Char(']')) {
             input.count = None;
             if key.code == KeyCode::Char('[') {
                 state.active_tab_mut().viewer_prev_page();
@@ -2690,10 +2765,7 @@ pub(crate) fn handle_key(
             }
             return Outcome::Continue;
         }
-        if key.code == KeyCode::Char(':') {
-            return Outcome::Continue; // 放行进入命令模式
-        }
-        if key.code == KeyCode::Char('G') {
+        if !goto_active && key.code == KeyCode::Char('G') {
             // M113-2：PreviewBottom 下按查看器实际高度定位末屏。
             input.count = None;
             let bottom_h = viewer_content_height(state, viewport_h);
@@ -2709,7 +2781,9 @@ pub(crate) fn handle_key(
         let lines = state.preview_focus_lines().unwrap_or_default();
         let viewport_lines = viewport_h.saturating_sub(1).max(1) as usize;
         let outcome = {
-            let tab = state.active_tab_mut();
+            // VIEW-LINE：直接按字段借用，避免同时借用 `viewer_goto_line` 冲突。
+            let active = state.active;
+            let tab = &mut state.tabs[active];
             let Some(v) = tab.viewer.as_mut() else {
                 return Outcome::Continue;
             };
@@ -2723,6 +2797,7 @@ pub(crate) fn handle_key(
                 g_pending: &mut v.g_pending,
                 z_pending: &mut v.z_pending,
                 zoom: &mut v.zoom,
+                goto_line: &mut state.viewer_goto_line,
             };
             nav.handle_key(key.code, ctrl, count, viewport_lines, &lines)
         };
@@ -2745,6 +2820,22 @@ pub(crate) fn handle_key(
             }
             super::preview_nav::PreviewOutcome::Search => {
                 return Outcome::EnterViewerSearch;
+            }
+            super::preview_nav::PreviewOutcome::GotoLineInput(buf) => {
+                *msg = Some(format!(":{buf}"));
+                return Outcome::Continue;
+            }
+            super::preview_nav::PreviewOutcome::GotoLine { n, clamped } => {
+                *msg = Some(if clamped {
+                    "行号超出范围，已跳到末行".to_owned()
+                } else {
+                    format!("已跳到第 {n} 行")
+                });
+                return Outcome::Continue;
+            }
+            super::preview_nav::PreviewOutcome::GotoLineCancel => {
+                *msg = None;
+                return Outcome::Continue;
             }
             super::preview_nav::PreviewOutcome::Copy(text) => {
                 if crate::app::exec::copy_to_clipboard(&text) {

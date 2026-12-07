@@ -2324,6 +2324,91 @@ fn m1132_viewer_bottom_uses_preview_bottom_viewport() {
 }
 
 #[test]
+fn viewline_viewer_goto_line_and_out_of_range() {
+    let tmp = TempDir::new().unwrap();
+    let path = tmp.path().join("lines.txt");
+    fs::write(
+        &path,
+        (0..200).map(|i| format!("line {i}\n")).collect::<String>(),
+    )
+    .unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    {
+        let tab = state.active_tab_mut();
+        tab.view_mode = true;
+        tab.preview_focus = true;
+        tab.viewer = Some(crate::tab::ViewerState {
+            path: Some(path),
+            line_count: 200,
+            total_lines: 200,
+            ..Default::default()
+        });
+    }
+    let mut input = InputState::default();
+    let mut msg = None;
+    let press = |c, m, state: &mut AppState, input: &mut InputState, msg: &mut Option<String>| {
+        press_msg(state, input, msg, c, m);
+    };
+    press(
+        KeyCode::Char(':'),
+        KeyModifiers::NONE,
+        &mut state,
+        &mut input,
+        &mut msg,
+    );
+    assert_eq!(msg.as_deref(), Some(":"));
+    for c in "100".chars() {
+        press(
+            KeyCode::Char(c),
+            KeyModifiers::NONE,
+            &mut state,
+            &mut input,
+            &mut msg,
+        );
+    }
+    assert_eq!(state.viewer_goto_line.as_deref(), Some("100"));
+    press(
+        KeyCode::Enter,
+        KeyModifiers::NONE,
+        &mut state,
+        &mut input,
+        &mut msg,
+    );
+    assert_eq!(state.active_tab().viewer.as_ref().unwrap().scroll, 99);
+    assert_eq!(msg.as_deref(), Some("已跳到第 100 行"));
+    assert!(state.viewer_goto_line.is_none());
+
+    // 越界：末行 + 固定提示文案；不进入命令模式、不改文件/撤销栈。
+    press(
+        KeyCode::Char(':'),
+        KeyModifiers::NONE,
+        &mut state,
+        &mut input,
+        &mut msg,
+    );
+    for c in "99999".chars() {
+        press(
+            KeyCode::Char(c),
+            KeyModifiers::NONE,
+            &mut state,
+            &mut input,
+            &mut msg,
+        );
+    }
+    press(
+        KeyCode::Enter,
+        KeyModifiers::NONE,
+        &mut state,
+        &mut input,
+        &mut msg,
+    );
+    assert_eq!(state.active_tab().viewer.as_ref().unwrap().scroll, 199);
+    assert_eq!(msg.as_deref(), Some("行号超出范围，已跳到末行"));
+    assert!(state.active_tab().view_mode && state.active_tab().preview_focus);
+    assert!(state.undo_stack.is_empty());
+}
+
+#[test]
 fn m1133_viewer_search_status_has_no_mode_suffix() {
     let tmp = TempDir::new().unwrap();
     let state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());

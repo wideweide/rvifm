@@ -3517,3 +3517,21 @@ append_rules = [
 **OUT_OF_SCOPE**：多字段 TUI 栈；把排序写入 TOML 配置；`:sort` 多字段语义改动。
 
 **门禁**：AGENTS §6 全量；`session.toml` 双 tab 双 pane 非默认排序往返断言；S 对话框焦点感知渲染/按键单测。
+
+## VIEW-GREP-UX — 查看区行号跳转、类型过滤与 grep 浏览/折叠（2026-12-07 蒸馏；用户「蒸馏下面内容并执行」）
+
+**来源**：用户给出四份契约的更新片段与五项任务（VIEW-LINE / FILTER-ZDZF / GREP-VIEW / GREP-LAYER / DOC-SYNC）；任务顺序 VIEW-LINE → FILTER-ZDZF → GREP-VIEW → GREP-LAYER → DOC-SYNC。契约先行，GREP 两任务依赖 SEARCH-CONTRACT 更新。SEARCH-CONTRACT 已有 §4.1/§4.2，新增内容顺延为 §4.3–§4.6（编号冲突处理见 NOTES）。不引入新 crate。
+
+**MUST**
+
+1. **VIEW-LINE**：查看区（VIEW S2/S3、grep 浏览区 S2'/S3'）输入 `:` 后跟数字与 `Enter` 跳到该行；N 超出总行数跳末行并提示「行号超出范围，已跳到末行」；`N` 不是命令模式入口，不改文件、不入撤销栈；非数字/空输入取消时不跳转。
+2. **FILTER-ZDZF**：`zd` 切「仅目录」、`zf` 切「仅文件」，互斥 toggle——已是该状态时再按回到全部（从「仅目录」按 `zf` 直接切到「仅文件」，反之亦然）；与 `=` 模式过滤叠加（先类型过滤、后模式过滤）；`zR` 重置时一并清除类型过滤、`zO` 恢复时一并恢复；每个 pane 独立；两键序列不误触发单键 `d`/`f`（`f` 是首字母跳转）。状态在左段模式名旁以 `· 仅目录` / `· 仅文件` 附加标签显示。
+3. **GREP-VIEW**：grep 结果视图 Tab 进入浏览区后复用 VIEW S2/S3：`j/k/gg/G`/数字前缀滚动、`:N` 跳行、`n/N` 跳下一个/上一个 grep 匹配行（不改结果列表）、`/` 只搜索当前浏览内容（不重新触发 grep）、Tab 回列表、Esc/`w` 关闭浏览区；浏览区为当前选中文件全文并高亮命中行。结果列表（折叠与不折叠模式）`dd`/`D`/`d` 不执行删除，提示「grep 结果只读，请退出后在目录列表操作」。
+4. **GREP-LAYER**：grep 结果分层渲染——文件层（图标 + basename + 匹配数圆圈背景色数字，长名尾部截断），匹配行层（相对缩进 + 行号高亮 + 冒号 + 匹配文本，靠后截断以 `...` 开头保证匹配可见）；`zc` toggle 折叠：折叠时仅文件层且文件名显示相对搜索根路径的相对路径，展开时文件层 basename + 匹配行层。折叠模式 `j/k/gg/G`/数字前缀在文件层跳转、`yy/yc/yn/yf` 复制文件路径、`v/t/J/K` 可用、`l`/Enter 打开；不折叠模式 `j/k` 只在匹配行层跳转、`yy` 系列复制匹配行文本、`v/t/J/K` 不适用、`Tab` 切浏览区。`zf` 保留类型过滤语义，`zc` 是 grep 折叠.toggle。保持搜索结果数据模型不变，只改渲染/交互层。
+5. **DOC-SYNC**：VIEW / SEARCH / COMMAND / STATUSLINE 四契约按片段更新（SEARCH 段落顺延），GUIDE 增加 `:N` / `zd`/`zf` / grep 浏览与折叠 / 只读说明，NOTES 记录四项 WHY（`:N` 不进命令模式、`zf` 与 vifm 语义差异、grep 只读取舍、`zc` 取代 `zf`），ACCEPTANCE 新增四项验收，PLAN/STATE 同步；四契约/GUIDE/NOTES/ACCEPTANCE 一致无矛盾。
+
+**SIMPLIFIED**：类型过滤状态只在左段 badge 旁显示标签，不新增状态栏模式名；grep 匹配数用文本圆圈数字（不引入图形字体）；折叠只做一级（文件层/匹配行层），不递归。
+
+**OUT_OF_SCOPE**：不改搜索结果数据模型、不新增 crate、不在 grep 结果视图执行删除/移动/重命名、`zc` 不复用 `zf`、`zf` 不做 vifm 的文件名过滤语义、不新增命令模式白名单。
+
+**门禁**：AGENTS §6 全量（fmt/clippy all-targets -D warnings/build/test/`--version`/harness 十六条）；每项对应 ACCEPTANCE 条目通过；`:N` / `zd`/`zf` / `zc` / grep 只读各至少一项回归测试；真实终端视觉渲染人工 deferred。

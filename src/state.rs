@@ -521,6 +521,9 @@ pub struct AppState {
     pub history_commands: Vec<String>,
     /// M54 ZKEY-3：zR 保存的会话内过滤器快照（不写配置、退出不保留）。
     pub filter_snapshot: Option<crate::state::FilterSnapshot>,
+    /// VIEW-LINE：查看区 `:` 行号输入缓冲（Some = 正在输入；任意时刻只可能有一个查看区获焦）。
+    /// 不写会话、不进撤销栈；与 `InputMode::Command` 完全隔离。
+    pub viewer_goto_line: Option<String>,
     /// M55-2：`O` 实时递归查找会话（仅内存，退出即丢弃）。
     pub live_find: Option<crate::state::LiveFindState>,
     /// REPLACE-3：进行中的 `:replace` 流程（交互输入 / 逐一确认；仅内存）。
@@ -1997,6 +2000,7 @@ impl AppState {
             transfer_queue: Vec::new(),
             history_commands: Vec::new(),
             filter_snapshot: None,
+            viewer_goto_line: None,
             live_find: None,
             replace: None,
             preview_tx: preview_channel.0,

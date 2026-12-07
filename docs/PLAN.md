@@ -341,3 +341,4 @@
 | SCOPE | `:grep` / `:replace` 范围统一（2026-12-05 用户「接受建议，登记执行」） | 4 项：`:grep` 按选中 / 当前列表检索 · `:replace` 显式选中的目录递归 · 向导与数字口径 · CI 修复与核对 | M17, M23, SEARCH, REPLACE | ✅ 完成（4/4，2026-12-05；本机 894 单测 + 10 集成；CI run `47508377588` 六个 job 全绿） | **不发布** |
 | SEARCH-UX | 搜索结果视图与 frecency 面板对齐（2026-12-06 蒸馏，用户真实终端实测） | 7 项：Esc 与预览加载缺陷 · 契约 · 栏内布局与标题行 · 列表行与预览标题 · 鼠标 · 命令模式与替换入口 · 文档验收 | M23, M55, SEARCH, FIX-19, REPLACE | ✅ 完成（7/7，2026-12-06；SU-10 真实终端复验人工 deferred） | **不发布** |
 | IME-FOCUS | 输入法强制的焦点感知（2026-12-06 蒸馏，用户真实终端实测） | 4 项：焦点判定 · 策略与配置 · doctor 诊断 · 真实桌面验证 | FIX-9, M47-6, M48-9, M51-1 | ✅ 完成 1…3（默认 `focused` 用户确认；IME-FOCUS-4 真实桌面验证人工 deferred） | **不发布** |
+| VIEW-GREP-UX | 查看区 `:N` 行号跳转、类型过滤 `zd`/`zf`、grep 浏览与折叠（2026-12-07 蒸馏） | 5 项：VIEW-LINE · FILTER-ZDZF · GREP-VIEW · GREP-LAYER · DOC-SYNC | SEARCH-UX, M54, VIEW/SEARCH/COMMAND/STATUSLINE 契约 | 执行中 | **不发布** |

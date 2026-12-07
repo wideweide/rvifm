@@ -15,6 +15,15 @@ pub(crate) enum PreviewOutcome {
     Close,
     /// `/`：进入搜索输入。
     Search,
+    /// VIEW-LINE：`:` 进入行号输入态或输入中（携带当前缓冲，供状态栏提示）。
+    GotoLineInput(String),
+    /// VIEW-LINE：`Enter` 提交行号；`clamped=true` 表示 N 超出总行数、已跳末行。
+    GotoLine {
+        n: usize,
+        clamped: bool,
+    },
+    /// VIEW-LINE：`Esc` 或空/非法输入取消行号输入。
+    GotoLineCancel,
     /// yy / v+y：复制文本（已组装好内容）。
     Copy(String),
 }
@@ -30,6 +39,8 @@ pub(crate) struct PreviewNav<'a> {
     pub g_pending: &'a mut bool,
     pub z_pending: &'a mut bool,
     pub zoom: &'a mut bool,
+    /// VIEW-LINE：`:N` 行号输入缓冲（调用方持有，查看区共享同一状态）。
+    pub goto_line: &'a mut Option<String>,
 }
 
 impl<'a> PreviewNav<'a> {
@@ -93,6 +104,40 @@ impl<'a> PreviewNav<'a> {
         } else {
             self.line_count - 1
         };
+        // VIEW-LINE：行号输入态吞掉所有按键，不落到普通查看区导航/命令模式。
+        if self.goto_line.is_some() {
+            *self.g_pending = false;
+            *self.z_pending = false;
+            *self.y_pending = false;
+            let mut buf = self.goto_line.clone().unwrap_or_default();
+            match code {
+                KeyCode::Esc => {
+                    *self.goto_line = None;
+                    return PreviewOutcome::GotoLineCancel;
+                }
+                KeyCode::Enter => {
+                    *self.goto_line = None;
+                    let Some(n) = buf.parse::<usize>().ok().filter(|n| *n > 0) else {
+                        return PreviewOutcome::GotoLineCancel;
+                    };
+                    let target = n - 1;
+                    let clamped = self.line_count > 0 && target >= self.line_count;
+                    if target <= max {
+                        *self.scroll = target;
+                    } else if self.line_count > 0 {
+                        *self.scroll = self.line_count - 1;
+                    }
+                    return PreviewOutcome::GotoLine { n, clamped };
+                }
+                KeyCode::Backspace => {
+                    buf.pop();
+                }
+                KeyCode::Char(c) if c.is_ascii_digit() && buf.len() < 7 => buf.push(c),
+                _ => {}
+            }
+            *self.goto_line = Some(buf.clone());
+            return PreviewOutcome::GotoLineInput(buf);
+        }
         match code {
             KeyCode::Tab => return PreviewOutcome::BackToList,
             KeyCode::Char('w') | KeyCode::Esc | KeyCode::Char('q') => {
@@ -101,6 +146,14 @@ impl<'a> PreviewNav<'a> {
             KeyCode::Char('/') => {
                 *self.y_pending = false;
                 return PreviewOutcome::Search;
+            }
+            KeyCode::Char(':') => {
+                // VIEW-LINE：查看区的 `:` 是行号前缀，不是命令模式入口。
+                *self.g_pending = false;
+                *self.z_pending = false;
+                *self.y_pending = false;
+                *self.goto_line = Some(String::new());
+                return PreviewOutcome::GotoLineInput(String::new());
             }
             KeyCode::Char('j') | KeyCode::Down => {
                 *self.scroll = (*self.scroll).saturating_add(n).min(max);
@@ -202,6 +255,7 @@ mod tests {
         g_pending: bool,
         z_pending: bool,
         zoom: bool,
+        goto_line: Option<String>,
     }
 
     impl Fixture {
@@ -216,6 +270,7 @@ mod tests {
                 g_pending: false,
                 z_pending: false,
                 zoom: false,
+                goto_line: None,
             }
         }
         fn nav(&mut self) -> PreviewNav<'_> {
@@ -229,6 +284,7 @@ mod tests {
                 g_pending: &mut self.g_pending,
                 z_pending: &mut self.z_pending,
                 zoom: &mut self.zoom,
+                goto_line: &mut self.goto_line,
             }
         }
     }
@@ -300,6 +356,78 @@ mod tests {
             PreviewOutcome::Copy(text) => assert_eq!(text, "needle a\ntwo"),
             other => panic!("expected Copy, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn viewline_goto_line_basic_and_out_of_range() {
+        let mut f = Fixture::new(200);
+        let lines: Vec<String> = (0..200).map(|i| format!("line {i}")).collect();
+        // `:` 进入行号输入态，不触发普通导航；逐字缓冲。
+        assert_eq!(
+            f.nav()
+                .handle_key(KeyCode::Char(':'), false, None, 10, &lines),
+            PreviewOutcome::GotoLineInput(String::new())
+        );
+        for c in "100".chars() {
+            f.nav()
+                .handle_key(KeyCode::Char(c), false, None, 10, &lines);
+        }
+        assert_eq!(f.goto_line.as_deref(), Some("100"));
+        match f.nav().handle_key(KeyCode::Enter, false, None, 10, &lines) {
+            PreviewOutcome::GotoLine { n, clamped } => {
+                assert_eq!(n, 100);
+                assert!(!clamped);
+            }
+            other => panic!("expected GotoLine, got {other:?}"),
+        }
+        assert_eq!(f.scroll, 99, "第 100 行 = 0-based 99");
+        assert!(f.goto_line.is_none(), "提交后清空输入态");
+
+        // 越界跳末行并标记 clamped（调用方提示"行号超出范围，已跳到末行"）。
+        f.nav()
+            .handle_key(KeyCode::Char(':'), false, None, 10, &lines);
+        for c in "99999".chars() {
+            f.nav()
+                .handle_key(KeyCode::Char(c), false, None, 10, &lines);
+        }
+        match f.nav().handle_key(KeyCode::Enter, false, None, 10, &lines) {
+            PreviewOutcome::GotoLine { n, clamped } => {
+                assert_eq!(n, 99999);
+                assert!(clamped);
+            }
+            other => panic!("expected GotoLine(clamped), got {other:?}"),
+        }
+        assert_eq!(f.scroll, 199, "越界跳末行");
+    }
+
+    #[test]
+    fn viewline_goto_line_esc_cancel_and_ignores_other_keys() {
+        let mut f = Fixture::new(20);
+        let lines: Vec<String> = (0..20).map(|i| format!("line {i}")).collect();
+        f.scroll = 7;
+        f.nav()
+            .handle_key(KeyCode::Char(':'), false, None, 10, &lines);
+        // 输入态里 j/k、/、z 等不执行普通预览动作。
+        f.nav()
+            .handle_key(KeyCode::Char('j'), false, None, 10, &lines);
+        f.nav()
+            .handle_key(KeyCode::Char('/'), false, None, 10, &lines);
+        assert_eq!(f.scroll, 7);
+        assert!(!f.z_pending);
+        assert_eq!(f.goto_line.as_deref(), Some(""));
+        assert_eq!(
+            f.nav().handle_key(KeyCode::Esc, false, None, 10, &lines),
+            PreviewOutcome::GotoLineCancel
+        );
+        assert!(f.goto_line.is_none());
+        // 空输入 / 非数字 Enter 不跳转。
+        f.nav()
+            .handle_key(KeyCode::Char(':'), false, None, 10, &lines);
+        assert_eq!(
+            f.nav().handle_key(KeyCode::Enter, false, None, 10, &lines),
+            PreviewOutcome::GotoLineCancel
+        );
+        assert_eq!(f.scroll, 7);
     }
 
     #[test]
