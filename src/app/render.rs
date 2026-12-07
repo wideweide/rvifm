@@ -1896,6 +1896,9 @@ pub(crate) fn render_live_find(
             let name_budget = row_budget
                 .saturating_sub(count_label.chars().count() + 1)
                 .max(1);
+            // GREP-BADGE：匹配数用 accent 色高亮、无背景。
+            let accent = vifm_style("TopLine");
+            let count_style = Style::new().fg(accent.fg.unwrap_or(Color::Cyan));
             let mut spans = vec![
                 Span::from(LIST_LEADING_BLANK),
                 Span::from(icon_prefix(
@@ -1904,7 +1907,7 @@ pub(crate) fn render_live_find(
                     state.config.ui.icons,
                 )),
                 Span::from(clip_name(&label, name_budget)),
-                Span::styled(count_label, Style::new().bg(Color::Cyan).fg(Color::Black)),
+                Span::styled(count_label, count_style),
             ];
             spans.push(Span::from(" "));
             rows.push((ListItem::new(Line::from(spans)), None));

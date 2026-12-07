@@ -1679,7 +1679,7 @@
 > 来源：用户五项任务（FILTER-ESC / GREP-BADGE / FIND-UNIFY / FIND-KEYS / FIND-MOUSE）+ DOC-SYNC。编号冲突检查：`FIND-UX` 及五个任务前缀在 docs/ 与 src/ 均零命中。顺序：FILTER-ESC → GREP-BADGE → FIND-UNIFY → FIND-KEYS → FIND-MOUSE → DOC-SYNC。契约先行：COMMAND-CONTRACT 随 FILTER-ESC、SEARCH-CONTRACT 随 GREP-BADGE/FIND-UNIFY/FIND-KEYS/FIND-MOUSE 更新，DOC-SYNC 收口 GUIDE / NOTES / ACCEPTANCE。不发布。
 
 - [x] FILTER-ESC Esc 取消过滤态（类型过滤 + `=` 一并清除，回到全部；COMMAND-CONTRACT §3.7 增 Esc 行；2026-12-07：Normal Esc 分支扩展，类型与 `=` 一并清除；1 项回归；全门禁绿）
-- [ ] GREP-BADGE grep 文件层样式调整（SEARCH-CONTRACT §4.4：`图标 basename (N)`，N 用 accent 色高亮无背景）
+- [x] GREP-BADGE grep 文件层样式调整（SEARCH-CONTRACT §4.4：`图标 basename (N)`，N 用 accent 色高亮无背景；2026-12-07：移除圆圈背景色，改 `vifm_style("TopLine")` accent fg 无 bg；渲染回归通过）
 - [ ] FIND-UNIFY `:find`/`O` 样式与交互统一（SEARCH-CONTRACT S1 Enter→跳转退出、S1 Esc→S2、S2 `/`→S1、S2 Esc→S0；`:find` 直接进 S2；相对路径显示）
 - [ ] FIND-KEYS 搜索结果列表 Normal 键位（SEARCH-CONTRACT §4.6 拆分：`:find`/`O` 可删+`yy/yn/yf/yc`；`:grep` 只读）
 - [ ] FIND-MOUSE 搜索结果列表鼠标（SEARCH-CONTRACT 增：单击高亮、双击跳转，复用现有鼠标事件）
