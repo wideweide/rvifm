@@ -442,7 +442,7 @@ fn search_ux6_colon_ignored_in_search_view_list() {
     exec_command_impl(&mut state, "grep foo").unwrap();
     let mut msg = None;
 
-    let outcome = live_find_key(&mut state, &mut msg, char_key(':'), true, false, 12);
+    let outcome = live_find_key(&mut state, &mut msg, char_key(':'), true, false, 12, None);
     assert_eq!(outcome, LiveFindOutcome::Stay((None, None)));
     assert!(
         msg.as_deref().is_some_and(|m| m.contains("不响应命令模式")),
@@ -451,7 +451,7 @@ fn search_ux6_colon_ignored_in_search_view_list() {
 
     state.live_find.as_mut().unwrap().visual = Some(0);
     msg = None;
-    let outcome = live_find_key(&mut state, &mut msg, char_key(':'), true, false, 12);
+    let outcome = live_find_key(&mut state, &mut msg, char_key(':'), true, false, 12, None);
     assert_eq!(outcome, LiveFindOutcome::Stay((None, None)));
     assert!(msg.as_deref().is_some_and(|m| m.contains("不响应命令模式")));
     assert_eq!(
@@ -470,7 +470,7 @@ fn replace2_colon_inert_in_viewer_focus() {
     let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
     exec_command_impl(&mut state, "grep foo").unwrap();
     let mut msg = None;
-    let outcome = live_find_key(&mut state, &mut msg, char_key(':'), true, true, 12);
+    let outcome = live_find_key(&mut state, &mut msg, char_key(':'), true, true, 12, None);
     assert_eq!(outcome, LiveFindOutcome::Stay((None, None)));
     assert_eq!(msg.as_deref(), Some(":"), "行号输入提示，不是命令模式");
     assert_eq!(state.viewer_goto_line.as_deref(), Some(""));
@@ -481,6 +481,7 @@ fn replace2_colon_inert_in_viewer_focus() {
         true,
         true,
         12,
+        None,
     );
     assert_eq!(outcome, LiveFindOutcome::Stay((None, None)));
     assert!(state.viewer_goto_line.is_none(), "Esc 取消行号输入");
@@ -1295,7 +1296,7 @@ fn replace4_undo_restores_removed_entries() {
 
     // S2 Normal 下按 u：文件与列表一起还原。
     let mut msg = None;
-    let outcome = live_find_key(&mut state, &mut msg, char_key('u'), true, false, 12);
+    let outcome = live_find_key(&mut state, &mut msg, char_key('u'), true, false, 12, None);
     assert_eq!(outcome, LiveFindOutcome::Stay((None, None)));
     assert!(
         msg.as_deref().unwrap().starts_with("已撤销: 替换 1 处"),
@@ -1321,7 +1322,7 @@ fn replace4_undo_restores_removed_entries() {
     finish(&mut state);
     assert_eq!(grep_list(&state).0, vec![0, 1]);
     state.live_find.as_mut().unwrap().visual = Some(0);
-    let outcome = live_find_key(&mut state, &mut msg, char_key('u'), true, false, 12);
+    let outcome = live_find_key(&mut state, &mut msg, char_key('u'), true, false, 12, None);
     assert_eq!(outcome, LiveFindOutcome::Stay((None, None)));
     assert_eq!(grep_list(&state).0, vec![0, 1, 2]);
     assert_eq!(state.live_find.as_ref().unwrap().visual, None);

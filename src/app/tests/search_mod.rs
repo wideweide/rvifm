@@ -59,6 +59,7 @@ fn m553_live_find_input_filter_move_and_enter_jump() {
         false,
         false,
         12,
+        None,
     );
     assert!(matches!(
         outcome,
@@ -74,6 +75,7 @@ fn m553_live_find_input_filter_move_and_enter_jump() {
         false,
         false,
         12,
+        None,
     );
     assert_eq!(state.live_find.as_ref().unwrap().query, "aj");
     assert!(state.live_find.as_ref().unwrap().filtered.is_empty());
@@ -84,6 +86,7 @@ fn m553_live_find_input_filter_move_and_enter_jump() {
         false,
         false,
         12,
+        None,
     );
     assert_eq!(state.live_find.as_ref().unwrap().filtered.len(), 2);
     // ↑↓ 移动光标（j/k 之外的导航键）。
@@ -94,6 +97,7 @@ fn m553_live_find_input_filter_move_and_enter_jump() {
         false,
         false,
         12,
+        None,
     );
     assert_eq!(state.live_find.as_ref().unwrap().cursor, 1);
     let _ = live_find_key(
@@ -103,6 +107,7 @@ fn m553_live_find_input_filter_move_and_enter_jump() {
         false,
         false,
         12,
+        None,
     );
     assert_eq!(state.live_find.as_ref().unwrap().cursor, 0);
     // FIND-UNIFY：S1 Enter → 跳转高亮项并退出搜索视图。
@@ -113,9 +118,49 @@ fn m553_live_find_input_filter_move_and_enter_jump() {
         false,
         false,
         12,
+        None,
     );
     assert!(matches!(outcome, crate::app::keys::LiveFindOutcome::Exit));
     assert!(msg.is_some(), "S1 Enter 跳转高亮项，给出跳转提示");
+}
+
+#[test]
+fn fixmultiselect_gg_g_with_count_prefix() {
+    // FIX-MULTISELECT：gg 跳第一项、G 跳最后一项；5gg 跳第 5 项。
+    let tmp = TempDir::new().unwrap();
+    for i in 0..10 {
+        fs::write(tmp.path().join(format!("f{i}.txt")), "").unwrap();
+    }
+    let lf = crate::state::LiveFindState::new_find_with(
+        tmp.path().to_path_buf(),
+        "f".to_owned(),
+        (0..10)
+            .map(|i| crate::search::ResultItem {
+                path: tmp.path().join(format!("f{i}.txt")),
+                line: None,
+                text: String::new(),
+                size: 0,
+            })
+            .collect(),
+        false,
+    );
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.live_find = Some(lf);
+    let mut msg = None;
+    let ck = |c: char| KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE);
+    // gg 跳到第一项（cursor=0）。
+    let _ = live_find_key(&mut state, &mut msg, ck('g'), true, false, 12, None);
+    let _ = live_find_key(&mut state, &mut msg, ck('g'), true, false, 12, None);
+    assert_eq!(state.live_find.as_ref().unwrap().cursor, 0, "gg 跳第一项");
+    // G 跳到最后一项（cursor=9）。
+    let _ = live_find_key(&mut state, &mut msg, ck('G'), true, false, 12, None);
+    assert_eq!(state.live_find.as_ref().unwrap().cursor, 9, "G 跳最后一项");
+    // 5g 跳到第 5 项（cursor=4）。
+    let _ = live_find_key(&mut state, &mut msg, ck('g'), true, false, 12, Some(5));
+    assert_eq!(state.live_find.as_ref().unwrap().cursor, 4, "5g 跳第 5 项");
+    // 3j 跳 3 项（cursor=7）。
+    let _ = live_find_key(&mut state, &mut msg, ck('j'), true, false, 12, Some(3));
+    assert_eq!(state.live_find.as_ref().unwrap().cursor, 7, "3j 跳 3 项");
 }
 
 #[test]
@@ -359,8 +404,8 @@ fn findkeys_find_result_delete_and_yank_variants() {
     let mut msg = None;
     let ck = |c: char| KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE);
     // dd 删除 a.txt（从结果移除）。
-    let _ = live_find_key(&mut state, &mut msg, ck('d'), true, false, 12);
-    let _ = live_find_key(&mut state, &mut msg, ck('d'), true, false, 12);
+    let _ = live_find_key(&mut state, &mut msg, ck('d'), true, false, 12, None);
+    let _ = live_find_key(&mut state, &mut msg, ck('d'), true, false, 12, None);
     assert!(
         !msg.as_ref().is_some_and(|m| m.contains("只读")),
         "find dd 不是只读提示: {msg:?}"
@@ -374,7 +419,7 @@ fn findkeys_find_result_delete_and_yank_variants() {
     assert_eq!(state.live_find.as_ref().unwrap().filtered.len(), 1);
     assert!(!tmp.path().join("a.txt").exists(), "a.txt 已删除");
     // u 撤销后文件恢复。
-    let _ = live_find_key(&mut state, &mut msg, ck('u'), true, false, 12);
+    let _ = live_find_key(&mut state, &mut msg, ck('u'), true, false, 12, None);
     assert!(tmp.path().join("a.txt").exists(), "u 恢复 a.txt");
     assert_eq!(
         state.live_find.as_ref().unwrap().filtered.len(),
@@ -389,8 +434,8 @@ fn findkeys_find_result_delete_and_yank_variants() {
             .unwrap(),
     );
     let mut msg2 = None;
-    let _ = live_find_key(&mut state2, &mut msg2, ck('d'), true, false, 12);
-    let _ = live_find_key(&mut state2, &mut msg2, ck('d'), true, false, 12);
+    let _ = live_find_key(&mut state2, &mut msg2, ck('d'), true, false, 12, None);
+    let _ = live_find_key(&mut state2, &mut msg2, ck('d'), true, false, 12, None);
     assert!(
         msg2.as_ref().is_some_and(|m| m.contains("只读")),
         "grep dd 只读: {msg2:?}"
@@ -418,22 +463,22 @@ fn findkeys_find_result_yn_yf_yc_copy() {
     let mut msg = None;
     let ck = |c: char| KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE);
     // yn → basename。
-    let _ = live_find_key(&mut state, &mut msg, ck('y'), true, false, 12);
-    let _ = live_find_key(&mut state, &mut msg, ck('n'), true, false, 12);
+    let _ = live_find_key(&mut state, &mut msg, ck('y'), true, false, 12, None);
+    let _ = live_find_key(&mut state, &mut msg, ck('n'), true, false, 12, None);
     assert!(
         msg.as_ref().is_some_and(|m| m.contains("复制")),
         "yn: {msg:?}"
     );
     // yf → 全路径。
-    let _ = live_find_key(&mut state, &mut msg, ck('y'), true, false, 12);
-    let _ = live_find_key(&mut state, &mut msg, ck('f'), true, false, 12);
+    let _ = live_find_key(&mut state, &mut msg, ck('y'), true, false, 12, None);
+    let _ = live_find_key(&mut state, &mut msg, ck('f'), true, false, 12, None);
     assert!(
         msg.as_ref().is_some_and(|m| m.contains("复制")),
         "yf: {msg:?}"
     );
     // yc → 文件内容。
-    let _ = live_find_key(&mut state, &mut msg, ck('y'), true, false, 12);
-    let _ = live_find_key(&mut state, &mut msg, ck('c'), true, false, 12);
+    let _ = live_find_key(&mut state, &mut msg, ck('y'), true, false, 12, None);
+    let _ = live_find_key(&mut state, &mut msg, ck('c'), true, false, 12, None);
     assert!(
         msg.as_ref().is_some_and(|m| m.contains("复制")),
         "yc: {msg:?}"
@@ -482,6 +527,7 @@ fn findunify_s1_esc_enters_s2_and_find_direct_s2() {
         false,
         false,
         12,
+        None,
     );
     assert!(matches!(
         outcome,
@@ -1341,6 +1387,7 @@ fn srch1_find_enters_results_and_locates() {
         true,
         false,
         12,
+        None,
     );
     assert!(
         matches!(out, crate::app::keys::LiveFindOutcome::Exit),
@@ -1366,8 +1413,8 @@ fn srch1_results_readonly_guards_and_exit() {
     let mut msg = None;
     let ck = |c: char| KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE);
     // dd 删除 a.txt（从结果移除）。
-    let _ = live_find_key(&mut state, &mut msg, ck('d'), true, false, 12);
-    let _ = live_find_key(&mut state, &mut msg, ck('d'), true, false, 12);
+    let _ = live_find_key(&mut state, &mut msg, ck('d'), true, false, 12, None);
+    let _ = live_find_key(&mut state, &mut msg, ck('d'), true, false, 12, None);
     assert!(
         !msg.as_ref().is_some_and(|m| m.contains("只读")),
         "find dd 删除（非只读）: {msg:?}"
@@ -1382,6 +1429,7 @@ fn srch1_results_readonly_guards_and_exit() {
         true,
         false,
         12,
+        None,
     );
     assert!(
         matches!(out, crate::app::keys::LiveFindOutcome::Exit),
@@ -1754,19 +1802,19 @@ fn grepview_viewer_goto_line_and_slash_keeps_grep() {
 
     let out_before = state.live_find.as_ref().unwrap().all.len();
     let query_before = state.live_find.as_ref().unwrap().query.clone();
-    let _ = live_find_key(&mut state, &mut msg, ck(':'), true, true, 10);
+    let _ = live_find_key(&mut state, &mut msg, ck(':'), true, true, 10, None);
     for c in "100".chars() {
-        let _ = live_find_key(&mut state, &mut msg, ck(c), true, true, 10);
+        let _ = live_find_key(&mut state, &mut msg, ck(c), true, true, 10, None);
     }
-    let _ = live_find_key(&mut state, &mut msg, enter(), true, true, 10);
+    let _ = live_find_key(&mut state, &mut msg, enter(), true, true, 10, None);
     assert_eq!(state.live_find.as_ref().unwrap().preview.scroll, 39);
     assert_eq!(msg.as_deref(), Some("行号超出范围，已跳到末行"));
 
     // `/` 进入查看内搜索；输入不改写 grep query，也不重建结果列表。
-    let _ = live_find_key(&mut state, &mut msg, ck('/'), true, true, 10);
+    let _ = live_find_key(&mut state, &mut msg, ck('/'), true, true, 10, None);
     assert!(state.live_find.as_ref().unwrap().viewer_search.is_some());
     for c in "zzz".chars() {
-        let _ = live_find_key(&mut state, &mut msg, ck(c), true, true, 10);
+        let _ = live_find_key(&mut state, &mut msg, ck(c), true, true, 10, None);
     }
     assert_eq!(
         state.live_find.as_ref().unwrap().query,
@@ -1781,6 +1829,7 @@ fn grepview_viewer_goto_line_and_slash_keeps_grep() {
         true,
         true,
         10,
+        None,
     );
     assert!(state.live_find.as_ref().unwrap().viewer_search.is_none());
 }
@@ -1799,7 +1848,7 @@ fn grepview_list_delete_keys_are_read_only() {
     let mut msg = None;
     let ck = |c: char| KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE);
     for c in ['d', 'd', 'D'] {
-        let out = live_find_key(&mut state, &mut msg, ck(c), true, false, 10);
+        let out = live_find_key(&mut state, &mut msg, ck(c), true, false, 10, None);
         assert_eq!(out, crate::app::keys::LiveFindOutcome::Stay((None, None)));
         assert_eq!(
             msg.as_deref(),
@@ -1810,7 +1859,7 @@ fn grepview_list_delete_keys_are_read_only() {
     assert!(tmp.path().join("a.txt").exists(), "文件未被删除");
     // Visual（折叠模式）下同样只读。
     state.live_find.as_mut().unwrap().visual = Some(0);
-    let _ = live_find_key(&mut state, &mut msg, ck('d'), true, false, 10);
+    let _ = live_find_key(&mut state, &mut msg, ck('d'), true, false, 10, None);
     assert_eq!(
         msg.as_deref(),
         Some("grep 结果只读，请退出后在目录列表操作")
@@ -1837,37 +1886,37 @@ fn grep_layer_fold_toggle_and_navigation() {
     let ck = |c: char| KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE);
 
     // 展开模式：j/k 在匹配行层跳转（逐行）。
-    let _ = live_find_key(&mut state, &mut msg, ck('j'), true, false, 10);
+    let _ = live_find_key(&mut state, &mut msg, ck('j'), true, false, 10, None);
     assert_eq!(state.live_find.as_ref().unwrap().cursor, 1);
     // zc 折叠 → 仅文件层。
-    let _ = live_find_key(&mut state, &mut msg, ck('z'), true, false, 10);
-    let _ = live_find_key(&mut state, &mut msg, ck('c'), true, false, 10);
+    let _ = live_find_key(&mut state, &mut msg, ck('z'), true, false, 10, None);
+    let _ = live_find_key(&mut state, &mut msg, ck('c'), true, false, 10, None);
     assert!(state.live_find.as_ref().unwrap().folded);
     // 折叠后 j 跳到下一个文件（b.txt 的首个命中行）。
-    let _ = live_find_key(&mut state, &mut msg, ck('j'), true, false, 10);
+    let _ = live_find_key(&mut state, &mut msg, ck('j'), true, false, 10, None);
     assert_eq!(
         state.live_find.as_ref().unwrap().cursor,
         30,
         "折叠后 j 跳到 b.txt 首个命中行"
     );
     // 折叠后 k 跳回 a.txt 首个命中行。
-    let _ = live_find_key(&mut state, &mut msg, ck('k'), true, false, 10);
+    let _ = live_find_key(&mut state, &mut msg, ck('k'), true, false, 10, None);
     assert_eq!(state.live_find.as_ref().unwrap().cursor, 0);
 
     // 折叠模式 yy 复制文件路径。
-    let _ = live_find_key(&mut state, &mut msg, ck('y'), true, false, 10);
-    let _ = live_find_key(&mut state, &mut msg, ck('y'), true, false, 10);
+    let _ = live_find_key(&mut state, &mut msg, ck('y'), true, false, 10, None);
+    let _ = live_find_key(&mut state, &mut msg, ck('y'), true, false, 10, None);
     assert!(
         msg.as_deref().is_some_and(|m| m.contains("复制")),
         "折叠 yy 复制路径: {msg:?}"
     );
 
     // 展开模式 yy 复制匹配行文本。
-    let _ = live_find_key(&mut state, &mut msg, ck('z'), true, false, 10);
-    let _ = live_find_key(&mut state, &mut msg, ck('c'), true, false, 10);
+    let _ = live_find_key(&mut state, &mut msg, ck('z'), true, false, 10, None);
+    let _ = live_find_key(&mut state, &mut msg, ck('c'), true, false, 10, None);
     assert!(!state.live_find.as_ref().unwrap().folded);
-    let _ = live_find_key(&mut state, &mut msg, ck('y'), true, false, 10);
-    let _ = live_find_key(&mut state, &mut msg, ck('y'), true, false, 10);
+    let _ = live_find_key(&mut state, &mut msg, ck('y'), true, false, 10, None);
+    let _ = live_find_key(&mut state, &mut msg, ck('y'), true, false, 10, None);
     assert!(
         msg.as_deref().is_some_and(|m| m.contains("复制")),
         "展开 yy 复制文本: {msg:?}"
@@ -1900,12 +1949,12 @@ fn search_viewer_keys_grep_hitline_scroll() {
     state.live_find = Some(lf);
     let mut msg = None;
     let ck = |c: char| KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE);
-    let _ = live_find_key(&mut state, &mut msg, ck('j'), true, true, 10);
+    let _ = live_find_key(&mut state, &mut msg, ck('j'), true, true, 10, None);
     assert_eq!(state.live_find.as_ref().unwrap().preview.scroll, 6);
-    let _ = live_find_key(&mut state, &mut msg, ck('G'), true, true, 10);
+    let _ = live_find_key(&mut state, &mut msg, ck('G'), true, true, 10, None);
     assert_eq!(state.live_find.as_ref().unwrap().preview.scroll, 30);
-    let _ = live_find_key(&mut state, &mut msg, ck('g'), true, true, 10);
-    let _ = live_find_key(&mut state, &mut msg, ck('g'), true, true, 10);
+    let _ = live_find_key(&mut state, &mut msg, ck('g'), true, true, 10, None);
+    let _ = live_find_key(&mut state, &mut msg, ck('g'), true, true, 10, None);
     assert_eq!(state.live_find.as_ref().unwrap().preview.scroll, 0);
     let out = live_find_key(
         &mut state,
@@ -1914,6 +1963,7 @@ fn search_viewer_keys_grep_hitline_scroll() {
         true,
         true,
         10,
+        None,
     );
     assert_eq!(
         out,
@@ -1935,13 +1985,13 @@ fn search_viewer_slash_search_live_filter_and_jump() {
     state.live_find = Some(lf);
     let mut msg = None;
     let ck = |c: char| KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE);
-    let _ = live_find_key(&mut state, &mut msg, ck('/'), true, true, 10);
+    let _ = live_find_key(&mut state, &mut msg, ck('/'), true, true, 10, None);
     assert_eq!(
         state.live_find.as_ref().unwrap().viewer_search.as_deref(),
         Some("ab")
     );
     // 输入 x → 无匹配；Backspace 回到 "ab" → 定位首个命中。
-    let _ = live_find_key(&mut state, &mut msg, ck('x'), true, true, 10);
+    let _ = live_find_key(&mut state, &mut msg, ck('x'), true, true, 10, None);
     assert_eq!(
         state.live_find.as_ref().unwrap().preview.query.as_deref(),
         Some("abx")
@@ -1953,12 +2003,13 @@ fn search_viewer_slash_search_live_filter_and_jump() {
         true,
         true,
         10,
+        None,
     );
     let lf = state.live_find.as_ref().unwrap();
     assert_eq!(lf.preview.query.as_deref(), Some("ab"));
     assert_eq!(lf.preview.scroll, 0);
     // n 跳下一个匹配行。
-    let _ = live_find_key(&mut state, &mut msg, ck('n'), true, true, 10);
+    let _ = live_find_key(&mut state, &mut msg, ck('n'), true, true, 10, None);
     assert_eq!(state.live_find.as_ref().unwrap().preview.scroll, 1);
     // Enter 提交。
     let _ = live_find_key(
@@ -1968,10 +2019,11 @@ fn search_viewer_slash_search_live_filter_and_jump() {
         true,
         true,
         10,
+        None,
     );
     assert!(state.live_find.as_ref().unwrap().viewer_search.is_none());
     // 再 / 后 Esc 取消并清空高亮。
-    let _ = live_find_key(&mut state, &mut msg, ck('/'), true, true, 10);
+    let _ = live_find_key(&mut state, &mut msg, ck('/'), true, true, 10, None);
     let _ = live_find_key(
         &mut state,
         &mut msg,
@@ -1979,6 +2031,7 @@ fn search_viewer_slash_search_live_filter_and_jump() {
         true,
         true,
         10,
+        None,
     );
     assert!(state.live_find.as_ref().unwrap().preview.query.is_none());
 }
@@ -2086,6 +2139,7 @@ fn fix19_find_s2_preview_closed_by_default() {
         true,
         false,
         12,
+        None,
     );
     assert!(
         msg.as_deref().is_some_and(|m| m.contains("预览未开启")),
@@ -2096,7 +2150,7 @@ fn fix19_find_s2_preview_closed_by_default() {
         "Tab 不得切焦点: {out:?}"
     );
     // w 开启浏览。
-    let _ = live_find_key(&mut state, &mut msg, ck('w'), true, false, 12);
+    let _ = live_find_key(&mut state, &mut msg, ck('w'), true, false, 12, None);
     assert!(
         state.live_find.as_ref().unwrap().preview_open,
         "w 应开启浏览"
@@ -2109,6 +2163,7 @@ fn fix19_find_s2_preview_closed_by_default() {
         true,
         false,
         12,
+        None,
     );
     assert!(
         matches!(
@@ -2136,12 +2191,12 @@ fn fix19_grep_s2_preview_open_by_default() {
     // w 为关闭/切换。
     let mut msg = None;
     let ck = |c: char| KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE);
-    let _ = live_find_key(&mut state, &mut msg, ck('w'), true, false, 12);
+    let _ = live_find_key(&mut state, &mut msg, ck('w'), true, false, 12, None);
     assert!(
         !state.live_find.as_ref().unwrap().preview_open,
         "grep 下 w 应关闭浏览"
     );
-    let _ = live_find_key(&mut state, &mut msg, ck('w'), true, false, 12);
+    let _ = live_find_key(&mut state, &mut msg, ck('w'), true, false, 12, None);
     assert!(
         state.live_find.as_ref().unwrap().preview_open,
         "再按 w 应重新开启"
@@ -2167,6 +2222,7 @@ fn fix19_grep_s2_viewer_close_clears_preview_open() {
         true,
         false,
         12,
+        None,
     );
     assert!(matches!(
         out,
@@ -2180,6 +2236,7 @@ fn fix19_grep_s2_viewer_close_clears_preview_open() {
         true,
         true,
         12,
+        None,
     );
     assert!(matches!(
         out,
@@ -2197,6 +2254,7 @@ fn fix19_grep_s2_viewer_close_clears_preview_open() {
         true,
         false,
         12,
+        None,
     );
     assert!(
         msg.as_deref().is_some_and(|m| m.contains("预览未开启")),
@@ -2252,6 +2310,7 @@ fn fix19_find_s2_render_matches_contract() {
         true,
         false,
         12,
+        None,
     );
     let mut terminal2 =
         ratatui::Terminal::new(ratatui::backend::TestBackend::new(200, 24)).unwrap();
@@ -2637,6 +2696,7 @@ fn search_ux1_s2_esc_exits_while_s3_esc_only_leaves_visual() {
         true,
         false,
         12,
+        None,
     );
     assert!(matches!(out, crate::app::keys::LiveFindOutcome::Exit));
     assert!(msg.is_none(), "Esc 退出会清空提示");
@@ -2650,6 +2710,7 @@ fn search_ux1_s2_esc_exits_while_s3_esc_only_leaves_visual() {
         true,
         false,
         12,
+        None,
     );
     assert!(matches!(
         out,
@@ -2669,6 +2730,7 @@ fn search_ux1_s2_esc_exits_while_s3_esc_only_leaves_visual() {
         true,
         false,
         12,
+        None,
     );
     assert!(matches!(out, crate::app::keys::LiveFindOutcome::Exit));
 }
@@ -2820,6 +2882,7 @@ fn search_ux3_live_find_renders_in_focus_pane_with_frecency_title() {
             true,
             false,
             18,
+            None,
         );
         assert!(matches!(out, crate::app::keys::LiveFindOutcome::Stay(_)));
         assert_eq!(

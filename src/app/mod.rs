@@ -3245,7 +3245,9 @@ fn run_with_initial_mode(
                             live_normal,
                             live_focus_viewer,
                             viewport_h as usize,
+                            input.count,
                         );
+                        input.count = None;
                         match outcome {
                             crate::app::keys::LiveFindOutcome::Exit => {
                                 if let Some(lf) = state.live_find.take() {

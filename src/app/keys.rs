@@ -658,6 +658,7 @@ pub(crate) fn live_find_key(
     normal: bool,
     focus_viewer: bool,
     viewport_h: usize,
+    count: Option<usize>,
 ) -> LiveFindOutcome {
     if key.kind != KeyEventKind::Press {
         return LiveFindOutcome::Stay((None, None));
@@ -1082,32 +1083,43 @@ pub(crate) fn live_find_key(
                 return LiveFindOutcome::Stay((None, None));
             }
             KeyCode::Char('j') | KeyCode::Down => {
+                let n = count.unwrap_or(1).max(1);
                 if lf.folded && lf.mode == crate::search::SearchKind::Grep {
                     let groups = lf.grep_groups();
-                    let g = (lf.folded_group() + 1).min(groups.len().saturating_sub(1));
+                    let g = (lf.folded_group() + n).min(groups.len().saturating_sub(1));
                     lf.cursor = lf.folded_group_cursor(g);
                 } else {
-                    lf.cursor = (lf.cursor + 1).min(lf.filtered.len().saturating_sub(1));
+                    lf.cursor = (lf.cursor + n).min(lf.filtered.len().saturating_sub(1));
                 }
             }
             KeyCode::Char('k') | KeyCode::Up => {
+                let n = count.unwrap_or(1).max(1);
                 if lf.folded && lf.mode == crate::search::SearchKind::Grep {
-                    let g = lf.folded_group().saturating_sub(1);
+                    let g = lf.folded_group().saturating_sub(n);
                     lf.cursor = lf.folded_group_cursor(g);
                 } else {
-                    lf.cursor = lf.cursor.saturating_sub(1);
+                    lf.cursor = lf.cursor.saturating_sub(n);
                 }
             }
             KeyCode::Char('G') => {
+                // FIX-MULTISELECT：G 支持数字前缀（N G = 第 N 项）。
+                let n = count.unwrap_or(lf.filtered.len());
                 if lf.folded && lf.mode == crate::search::SearchKind::Grep {
-                    let g = lf.grep_groups().len().saturating_sub(1);
+                    let groups = lf.grep_groups();
+                    let g = (n - 1).min(groups.len().saturating_sub(1));
                     lf.cursor = lf.folded_group_cursor(g);
                 } else {
-                    lf.cursor = lf.filtered.len().saturating_sub(1);
+                    lf.cursor = (n - 1).min(lf.filtered.len().saturating_sub(1));
                 }
             }
             KeyCode::Char('g') => {
-                lf.cursor = lf.folded_group_cursor(0);
+                // FIX-MULTISELECT：gg 或 N gg（数字前缀跳到第 N 项）。
+                let n = count.unwrap_or(1);
+                if lf.folded && lf.mode == crate::search::SearchKind::Grep {
+                    lf.cursor = lf.folded_group_cursor(n - 1);
+                } else {
+                    lf.cursor = (n - 1).min(lf.filtered.len().saturating_sub(1));
+                }
             }
             KeyCode::Char('l') | KeyCode::Enter => {
                 // 执行跳转（同 M55-2 Enter 逻辑）。
