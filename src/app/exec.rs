@@ -2212,6 +2212,7 @@ fn named_find_op(state: &mut AppState, op: &str, name: &str) -> Result<ExecOutco
                 folded: lf.folded,
                 d_pending: false,
                 z_pending: false,
+                g_pending: false,
                 preview: crate::tab::ViewerState::default(),
                 preview_lines: Vec::new(),
                 viewer_search: None,

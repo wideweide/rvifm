@@ -688,6 +688,8 @@ pub struct LiveFindState {
     pub preview: crate::tab::ViewerState,
     /// SEARCH-VIEWER-KEYS：当前选中条目的文本行缓存（查看区导航/复制用）。
     pub preview_lines: Vec<String>,
+    /// FIX-GPENDING：`gg` / `gG` 两键序列待决（对齐 vifm / 目录列表）。
+    pub g_pending: bool,
     /// SEARCH-VIEWER-KEYS：S3' 查看区搜索输入态（Some = 正在输入 query）。
     pub viewer_search: Option<String>,
     /// FIX-19：S2 浏览 pane 是否已开启（`w` 开启；`:find` 默认关、`:grep` 默认开）。
@@ -731,6 +733,7 @@ impl LiveFindState {
             folded: false,
             d_pending: false,
             z_pending: false,
+            g_pending: false,
             preview: crate::tab::ViewerState::default(),
             preview_lines: Vec::new(),
             viewer_search: None,
@@ -769,6 +772,7 @@ impl LiveFindState {
             folded: false,
             d_pending: false,
             z_pending: false,
+            g_pending: false,
             preview: crate::tab::ViewerState::default(),
             preview_lines: Vec::new(),
             viewer_search: None,
@@ -817,6 +821,7 @@ impl LiveFindState {
             folded: false,
             d_pending: false,
             z_pending: false,
+            g_pending: false,
             preview: crate::tab::ViewerState::default(),
             preview_lines: Vec::new(),
             viewer_search: None,

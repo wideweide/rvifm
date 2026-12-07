@@ -853,6 +853,10 @@ pub(crate) fn live_find_key(
 
     // SEARCH-CONTRACT：S2 Normal 模式（结果列表导航，输入框隐藏）。
     if normal {
+        // FIX-18 / FIX-GPENDING：非 g/G 键一律清 g_pending（避免遗留两键状态）。
+        if lf.g_pending && key.code != KeyCode::Char('g') && key.code != KeyCode::Char('G') {
+            lf.g_pending = false;
+        }
         // GREP-LAYER：`zc` 两键折叠切换（仅 grep 结果；不用 `zf`——它是类型过滤）。
         if lf.z_pending {
             lf.z_pending = false;
@@ -887,19 +891,55 @@ pub(crate) fn live_find_key(
         }
         // SEARCH-4：Visual 模式处理——有 visual anchor 时 v/ Esc 退出；j/k 扩展/收缩选区。
         if let Some(_anchor) = lf.visual {
-            // Visual 态：j/k 移动光标（隐式扩展/收缩选区）。
+            // FIX-GPENDING：Visual 态同样清 g_pending（防遗留）。
+            if lf.g_pending {
+                lf.g_pending = false;
+            }
+            // Visual 态：j/k/G/g 带 count 消费 + grep 折叠感知。
             match key.code {
                 KeyCode::Char('j') | KeyCode::Down => {
-                    lf.cursor = (lf.cursor + 1).min(lf.filtered.len().saturating_sub(1));
+                    let n = count.unwrap_or(1).max(1);
+                    if lf.folded && lf.mode == crate::search::SearchKind::Grep {
+                        let groups = lf.grep_groups();
+                        let g = (lf.folded_group() + n).min(groups.len().saturating_sub(1));
+                        lf.cursor = lf.folded_group_cursor(g);
+                    } else {
+                        lf.cursor = (lf.cursor + n).min(lf.filtered.len().saturating_sub(1));
+                    }
                 }
                 KeyCode::Char('k') | KeyCode::Up => {
-                    lf.cursor = lf.cursor.saturating_sub(1);
+                    let n = count.unwrap_or(1).max(1);
+                    if lf.folded && lf.mode == crate::search::SearchKind::Grep {
+                        let g = lf.folded_group().saturating_sub(n);
+                        lf.cursor = lf.folded_group_cursor(g);
+                    } else {
+                        lf.cursor = lf.cursor.saturating_sub(n);
+                    }
                 }
                 KeyCode::Char('G') => {
-                    lf.cursor = lf.filtered.len().saturating_sub(1);
+                    lf.g_pending = false;
+                    let n = count.unwrap_or(lf.filtered.len());
+                    if lf.folded && lf.mode == crate::search::SearchKind::Grep {
+                        let groups = lf.grep_groups();
+                        let g = (n - 1).min(groups.len().saturating_sub(1));
+                        lf.cursor = lf.folded_group_cursor(g);
+                    } else {
+                        lf.cursor = (n - 1).min(lf.filtered.len().saturating_sub(1));
+                    }
                 }
                 KeyCode::Char('g') => {
-                    lf.cursor = 0;
+                    // FIX-GPENDING：Visual 态 g 也走两键序列。
+                    if lf.g_pending {
+                        lf.g_pending = false;
+                        let n = count.unwrap_or(1);
+                        if lf.folded && lf.mode == crate::search::SearchKind::Grep {
+                            lf.cursor = lf.folded_group_cursor(n - 1);
+                        } else {
+                            lf.cursor = (n - 1).min(lf.filtered.len().saturating_sub(1));
+                        }
+                    } else {
+                        lf.g_pending = true;
+                    }
                 }
                 KeyCode::Char('v') | KeyCode::Esc => {
                     // v/Esc 退出 Visual 回 S2 Normal（清空选区）。
@@ -1104,7 +1144,8 @@ pub(crate) fn live_find_key(
                 }
             }
             KeyCode::Char('G') => {
-                // FIX-MULTISELECT：G 支持数字前缀（N G = 第 N 项）。
+                // FIX-GPENDING：G 跳末尾；消费 pending（对齐目录列表）。
+                lf.g_pending = false;
                 let n = count.unwrap_or(lf.filtered.len());
                 if lf.folded && lf.mode == crate::search::SearchKind::Grep {
                     let groups = lf.grep_groups();
@@ -1115,12 +1156,17 @@ pub(crate) fn live_find_key(
                 }
             }
             KeyCode::Char('g') => {
-                // FIX-MULTISELECT：gg 或 N gg（数字前缀跳到第 N 项）。
-                let n = count.unwrap_or(1);
-                if lf.folded && lf.mode == crate::search::SearchKind::Grep {
-                    lf.cursor = lf.folded_group_cursor(n - 1);
+                // FIX-GPENDING：两键序列 — 第一次按挂起，第二次按消费 count。
+                if lf.g_pending {
+                    lf.g_pending = false;
+                    let n = count.unwrap_or(1);
+                    if lf.folded && lf.mode == crate::search::SearchKind::Grep {
+                        lf.cursor = lf.folded_group_cursor(n - 1);
+                    } else {
+                        lf.cursor = (n - 1).min(lf.filtered.len().saturating_sub(1));
+                    }
                 } else {
-                    lf.cursor = (n - 1).min(lf.filtered.len().saturating_sub(1));
+                    lf.g_pending = true;
                 }
             }
             KeyCode::Char('l') | KeyCode::Enter => {
@@ -1578,6 +1624,65 @@ pub(crate) fn frec_pane_key(
     }
     // M23-7（修订）：Normal 态键位与 Normal 一致（作用于光标结果条目）。
     if pane.normal {
+        // M75-3 / FIX-FREC-VISUAL：Visual 态拦截 — v 开启后 j/k 扩展/收缩选区、
+        // G/g 跳末/跳首（隐式扩展），v 或 Esc 退出。无 tags 字段，t/J/K 不支持。
+        if let Some(_anchor) = pane.visual {
+            match key.code {
+                // j/k/G/g：光标移动即隐式扩展 visual 选区。
+                KeyCode::Char('j') | KeyCode::Down => {
+                    pane.cursor = (pane.cursor + 1).min(bottom);
+                    return Outcome::Continue;
+                }
+                KeyCode::Char('k') | KeyCode::Up => {
+                    pane.cursor = pane.cursor.saturating_sub(1);
+                    return Outcome::Continue;
+                }
+                KeyCode::Char('G') => {
+                    pane.g_pending = false;
+                    pane.cursor = bottom;
+                    return Outcome::Continue;
+                }
+                KeyCode::Char('g') => {
+                    if pane.g_pending {
+                        pane.g_pending = false;
+                        pane.cursor = 0;
+                    } else {
+                        pane.g_pending = true;
+                    }
+                    return Outcome::Continue;
+                }
+                KeyCode::Char('v') | KeyCode::Esc => {
+                    pane.visual = None;
+                    *msg = Some("frecency 可视选择已取消".to_owned());
+                    return Outcome::Continue;
+                }
+                KeyCode::Char('u') => {
+                    crate::app::exec::undo_last(state, msg);
+                    return Outcome::Continue;
+                }
+                KeyCode::Char('e') => {
+                    // e 编辑当前文件；保留 visual 选区（与目录列表一致）。
+                    let visible = filter_jump(&pane.entries, &pane.query);
+                    if let Some(entry) = visible.get(pane.cursor) {
+                        let path = std::path::PathBuf::from(&entry.path);
+                        if path.is_file() {
+                            state.active_tab_mut().pane_frecency = None;
+                            return Outcome::EditFile { path };
+                        }
+                        *msg = Some("目录不支持编辑".to_owned());
+                    }
+                    return Outcome::Continue;
+                }
+                KeyCode::Char('d') => {
+                    // d 批量删除 — 落回下方 Normal match 的 d 分支处理（它会
+                    // 用 pane.visual.take() 收集 anchor..=cursor 范围）。
+                    // 这里 return 掉避免再次执行下方的 d_pending 两键逻辑。
+                }
+                _ => {
+                    // 其他键（y/Enter/Tab 等）落回 Normal 态处理。
+                }
+            }
+        }
         // M59-9：r→y 两键确认；除 y 外任何键取消，避免误清书签。
         if pane.r_pending && key.code != KeyCode::Char('y') {
             pane.r_pending = false;

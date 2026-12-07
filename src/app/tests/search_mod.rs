@@ -185,16 +185,28 @@ fn fixmultiselect_gg_g_with_count_prefix() {
     state.live_find = Some(lf);
     let mut msg = None;
     let ck = |c: char| KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE);
-    // gg 跳到第一项（cursor=0）。
+    // FIX-GPENDING：gg 跳到第一项（两键序列，对齐目录列表）。
     let _ = live_find_key(&mut state, &mut msg, ck('g'), true, false, 12, None);
     let _ = live_find_key(&mut state, &mut msg, ck('g'), true, false, 12, None);
     assert_eq!(state.live_find.as_ref().unwrap().cursor, 0, "gg 跳第一项");
     // G 跳到最后一项（cursor=9）。
     let _ = live_find_key(&mut state, &mut msg, ck('G'), true, false, 12, None);
     assert_eq!(state.live_find.as_ref().unwrap().cursor, 9, "G 跳最后一项");
-    // 5g 跳到第 5 项（cursor=4）。
+    // FIX-GPENDING：5gg 仍然跳首（两键序列里 g 不消费 count，对齐目录列表）。
     let _ = live_find_key(&mut state, &mut msg, ck('g'), true, false, 12, Some(5));
-    assert_eq!(state.live_find.as_ref().unwrap().cursor, 4, "5g 跳第 5 项");
+    let _ = live_find_key(&mut state, &mut msg, ck('g'), true, false, 12, None);
+    assert_eq!(
+        state.live_find.as_ref().unwrap().cursor,
+        0,
+        "5gg 两键序列跳首（count 不被 g 消费，对齐目录列表）"
+    );
+    // FIX-GPENDING：5G 跳到第 5 项（G 消费 count）。
+    let _ = live_find_key(&mut state, &mut msg, ck('G'), true, false, 12, Some(5));
+    assert_eq!(
+        state.live_find.as_ref().unwrap().cursor,
+        4,
+        "5G 跳第 5 项（count=5 → index=4）"
+    );
     // 3j 跳 3 项（cursor=7）。
     let _ = live_find_key(&mut state, &mut msg, ck('j'), true, false, 12, Some(3));
     assert_eq!(state.live_find.as_ref().unwrap().cursor, 7, "3j 跳 3 项");

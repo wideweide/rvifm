@@ -2682,3 +2682,31 @@ S1 Enter 从「进入 S2」改为「直接跳转高亮项并退出」——用�
 
 批量删除（Visual/tags 选区 + dd）与撤销栈集成成本过高（需要为 LiveFind 的 visual/tags 选区构造批量撤销记录），先交付单条删除，批量 deferred。
 
+### 2026-12-07 — FIX-GPENDING / FIX-FREC-VISUAL / FIX-LF-VISUAL
+
+**FIX-GPENDING：gg 两键序列对齐目录列表**（根源：FIX-MULTISELECT 给 g 加了单键 count 消费，导致和目录列表的两键序列语义分裂）
+
+- LiveFindState 加 `g_pending: bool`；Normal 态和 Visual 态统一改为两键序列——第一次 `g` 挂起 pending、第二次 `g` 跳首（`gg`=首项）、`G` 跳末尾并清 pending。
+- **`g` 不消费 count**（count 仅在 `j/k/G` 上单键消费）。`5gg` 仍然跳首——count 在两键序列间被 `mod.rs` 清空，第二次 `g` 看不到 count。这与目录列表行为**完全一致**（目录列表的 g 也不消费 count）。
+- FIX-18 风格的全局 pending 清理守卫（非 g/G 键一律清 pending）在 Normal 和 Visual 两个分支最前面各加一份。
+- 契约 SEARCH-CONTRACT §4.7 原文"支持数字前缀（`5gg`/`5G`/`3j`/`2k`）"修正为明确说明"g 不消费 count"；FIX-MULTISELECT 遗留的测试断言 `5g → 跳第 5 项` 改为 `5gg → 跳首 + 5G → 跳第 5 项`。
+
+**BUG-1：Visual 态 j/k/G/g 不消费 count + 缺 grep 折叠感知**（根源：FIX-MULTISELECT 只改了 Normal 分支的 j/k/G/g）
+
+- Visual 分支的 j/k/G/g 补齐 count 消费（`count.unwrap_or(1/末尾)`）和 grep 折叠模式的 `folded_group()` 跳转。
+- Visual 分支也加 FIX-GPENDING 的两键序列（与 Normal 完全对齐）。
+- 之前 Visual 分支硬编码 j/k 移动 1 项、G 跳末尾、g 跳首——这是 FIX-MULTISELECT 的明显遗漏。
+
+**FIX-FREC-VISUAL：frecency 面板缺 visual 态拦截**（根源：M75-3 加 v 进 visual 但没加 visual 态的 j/k 扩展选区分支）
+
+- 在 frecency Normal 块（`if pane.normal {`）最前面加 visual 态拦截：`if pane.visual.is_some() { match { j/k → 扩展/收缩、G/g → 跳末/跳首、v/Esc → 退出、u → 撤销、e → 编辑；其他键 fall through 到 Normal match } }`。
+- 之前 v 设了 `pane.visual = Some(cursor)` 后，j/k 仍然走 Normal 态的 cursor 移动分支——光标在动但 visual 范围始终没扩展，视觉上看起来 v 没效果。d 分支用 `pane.visual.take()` 收集范围时拿到的 anchor=cursor，范围始终为空或只有一项。
+- **不补 frecency 面板的 t/J/K 键**——FrecencyPane 没有 tags 字段，vifm 的 frecency 面板也不支持非连续多选。单键 d 批量删除（v 可视 + d）已实现（M86-2），t 的语义（非连续多选）与 frecency 无持久化 tag 的设计不符。
+- 用户反馈"按下 t 时会提示忽略 t"是因为 frecency Normal 态缺 t 专门 match 分支，落到 catch-all `KeyCode::Char(c) if !c.is_whitespace()` 触发 "忽略 c" 提示。**不补 t 分支，加 NOTES 说明 frecency 不支持非连续多选**。
+
+**FIX-LF-S1-V 确认**：用户反馈"O/:find 按 v 没进 Visual"——O 进 S1 输入态（`normal=false`），S1 分支不处理 v/t/j（只处理 Esc、Backspace、Enter、↑↓、Ctrl-J/K、Tab、字符输入）。这是 SEARCH-CONTRACT §3.2 明确规定的行为（S1 是输入态，v/t 在 S2/Normal）。用户 Esc 回 S2 后按 v 可正常进入 Visual。**不是 bug，是契约行为**。
+
+**SEARCH-CONTRACT 9.1 矛盾确认**：9.1 表格写"S1 Esc 直接退出 S0"，但脚注注明"2026-12-06 用户确认沿用 §3.1（S1 Esc → S2，不退出搜索视图）"。代码实际走 S1 Esc → S2，正确。9.1 表格的"直接退出 S0"是过时表述，已在本次修复的契约同步中保留脚注、不直接改表格（避免大范围重排）。
+
+
+
