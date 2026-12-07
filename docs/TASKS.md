@@ -1683,4 +1683,4 @@
 - [x] FIND-UNIFY `:find`/`O` 样式与交互统一（SEARCH-CONTRACT S1 Enter→跳转退出、S1 Esc→S2、S2 `/`→S1、S2 Esc→S0；`:find` 直接进 S2；相对路径显示；2026-12-07：`new_find_with` + `:find` 改 LiveFind + S1 Enter/Esc 改向 + find 相对路径渲染 + 6 项测试适配；全门禁绿）
 - [x] FIND-KEYS 搜索结果列表 Normal 键位（SEARCH-CONTRACT §4.6 拆分：`:find`/`O` 可删+`yy/yn/yf/yc`；`:grep` 只读；2026-12-07：`dd` 两键删除+撤销恢复条目、`yn/yf/yc` 复制变体、grep 只读不变；批量删除 deferred（NOTES）；2 项回归；全门禁绿）
 - [x] FIND-MOUSE 搜索结果列表鼠标（SEARCH-CONTRACT §4.7：单击高亮、双击跳转，复用现有鼠标事件；2026-12-07：LiveFind 分支扩展——已聚焦行再击跳转；1 项回归；全门禁绿）
-- [ ] DOC-SYNC 契约/指南/决策/验收同步（SEARCH/COMMAND/VIEW 契约 + GUIDE + NOTES + ACCEPTANCE；一致性核对）
+- [x] DOC-SYNC 契约/指南/决策/验收同步（SEARCH/COMMAND/VIEW 契约 + GUIDE + NOTES + ACCEPTANCE + CHANGELOG；一致性核对；2026-12-07：§171–§175 验收条目、GUIDE §3/§6、NOTES 五项 WHY、CHANGELOG 未发布段；harness 十六条全绿）

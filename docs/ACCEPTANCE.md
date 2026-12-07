@@ -2108,3 +2108,29 @@
 - [x] GL-1 展开时文件层（basename + 匹配数圆圈）+ 匹配行层（行号高亮 + 内容）可见；`grep_text_fit` 靠后截断补 `...` 保证命中片段可见（`grep_layer_text_fit_keeps_pattern_visible` + `search_ux3`/`search_ux4` 渲染断言适配）
 - [x] GL-2 按 `zc` 折叠，仅文件层，文件名变为相对搜索根路径；折叠模式 `j/k` 在文件间跳转、不折叠模式 `j/k` 在匹配行间跳转（`grep_layer_fold_toggle_and_navigation`）
 - [x] GL-3 折叠模式 `yy` 复制文件路径；不折叠模式 `yy` 复制匹配行文本；不折叠模式 `v/t/J/K` 不适用（提示展开后多选）；数据模型（`all`/`filtered`）不变
+
+## 171. FILTER-ESC — Esc 取消过滤态（见 SPEC FIND-UX 节 / COMMAND-CONTRACT §3.7）
+
+- [x] FE-1 按 `zd` 仅显示目录，按 `Esc` 回到全部（`filteresc_esc_clears_type_and_glob_filter`）
+- [x] FE-2 按 `=` 过滤后按 `zd`，再按 `Esc`，类型与 `=` 过滤均清除
+- [x] FE-3 无过滤态时按 `Esc`，行为不变
+
+## 172. GREP-BADGE — grep 文件层样式调整（见 SPEC FIND-UX 节 / SEARCH-CONTRACT §4.4）
+
+- [x] GB-1 grep 结果文件层显示 `图标 basename (N)`，N 用 accent 色高亮无背景（`vifm_style("TopLine")` fg）；渲染回归通过
+
+## 173. FIND-UNIFY — `:find`/`O` 样式与交互统一（见 SPEC FIND-UX 节 / SEARCH-CONTRACT §3.1/§3.2）
+
+- [x] FU-1 `O` 进 S1，输入后 `Enter` 跳转到高亮项并退出（`findunify_s1_esc_enters_s2_and_find_direct_s2` + `m553` 适配）
+- [x] FU-2 `O` 进 S1，输入后 `Esc` 进 S2 列表浏览；`:find main` 直接进 S2，列表显示相对路径
+- [x] FU-3 S2 按 `/` 回 S1 且 query 保留；S2 Esc → S0
+
+## 174. FIND-KEYS — 搜索结果列表 Normal 键位（见 SPEC FIND-UX 节 / SEARCH-CONTRACT §4.6）
+
+- [x] FK-1 `:find` 结果按 `dd` 删除文件，`u` 撤销后文件恢复，条目回到列表（`findkeys_find_result_delete_and_yank_variants`）
+- [x] FK-2 `:find` 结果 `yy` 复制路径，`yn` 复制 basename，`yf` 复制全路径，`yc` 复制文件内容（`findkeys_find_result_yn_yf_yc_copy`）
+- [x] FK-3 `:grep` 结果按 `dd` 仍提示只读；批量删除 deferred（NOTES）
+
+## 175. FIND-MOUSE — 搜索结果列表鼠标（见 SPEC FIND-UX 节 / SEARCH-CONTRACT §4.7）
+
+- [x] FM-1 `:find` 结果单击条目高亮，双击跳转（`findmouse_click_highlight_and_double_click_jump`）
