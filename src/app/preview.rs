@@ -409,7 +409,8 @@ pub(crate) fn render_view_path(
                 .iter()
                 .skip(viewer.scroll)
                 .take(inner.height.max(1) as usize)
-                .map(|line| {
+                .enumerate()
+                .map(|(di, line)| {
                     let Some(query) = viewer.query.as_deref() else {
                         return line.clone();
                     };
@@ -421,7 +422,14 @@ pub(crate) fn render_view_path(
                     let Some((start, end)) = crate::tab::match_range(&plain, query) else {
                         return line.clone();
                     };
-                    let spans = overlay_query_spans(line.spans.to_vec(), start, end);
+                    // FIX-BROWSE-SEARCH：当前匹配行用加粗样式，普通匹配行仅黄底。
+                    let base = viewer.scroll + di;
+                    let is_current = viewer.query.is_some() && base == viewer.match_line;
+                    let spans = if is_current {
+                        overlay_query_spans_bold(line.spans.to_vec(), start, end)
+                    } else {
+                        overlay_query_spans(line.spans.to_vec(), start, end)
+                    };
                     Line::from(spans)
                 })
                 .collect();
@@ -638,7 +646,13 @@ pub(crate) fn render_view_path(
             None => vec![Span::from(display)],
         };
         if let Some((start, end)) = query_range {
-            content_spans = overlay_query_spans(content_spans, start, end);
+            // FIX-BROWSE-SEARCH：当前匹配行用更醒目样式（加粗 + 黄底），
+            // 普通匹配行仅黄底（与 overlay_query_spans 同源但加 BOLD）。
+            if is_current {
+                content_spans = overlay_query_spans_bold(content_spans, start, end);
+            } else {
+                content_spans = overlay_query_spans(content_spans, start, end);
+            }
         }
         spans.extend(content_spans);
         out.push(Line::from(spans));
@@ -664,6 +678,46 @@ fn render_fallback_lines(frame: &mut Frame, path: &std::path::Path, area: ratatu
 
 /// M83/M113：查询命中字节区间叠加黄底和黑字，确保高亮文字对比清晰。
 /// REPLACE-3：`:replace` 确认流程的查看区复用同一叠加（当前匹配处）。
+/// FIX-BROWSE-SEARCH：当前匹配行——与普通匹配同色但加 BOLD，更醒目。
+pub(crate) fn overlay_query_spans_bold(
+    spans: Vec<Span<'static>>,
+    start: usize,
+    end: usize,
+) -> Vec<Span<'static>> {
+    let mut out = Vec::with_capacity(spans.len() + 2);
+    let mut pos = 0usize;
+    for span in spans {
+        let len = span.content.len();
+        let s = pos;
+        let e = pos + len;
+        pos = e;
+        if len == 0 || e <= start || s >= end {
+            out.push(span);
+            continue;
+        }
+        let a = start.saturating_sub(s).min(len);
+        let b = end.saturating_sub(s).min(len);
+        if a > 0 {
+            out.push(Span::styled(span.content[..a].to_owned(), span.style));
+        }
+        if b > a {
+            out.push(Span::styled(
+                span.content[a..b].to_owned(),
+                span.style.patch(
+                    Style::new()
+                        .fg(Color::Black)
+                        .bg(Color::LightYellow)
+                        .add_modifier(Modifier::BOLD),
+                ),
+            ));
+        }
+        if b < len {
+            out.push(Span::styled(span.content[b..].to_owned(), span.style));
+        }
+    }
+    out
+}
+
 pub(crate) fn overlay_query_spans(
     spans: Vec<Span<'static>>,
     start: usize,

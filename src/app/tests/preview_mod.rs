@@ -2409,6 +2409,63 @@ fn viewline_viewer_goto_line_and_out_of_range() {
 }
 
 #[test]
+fn fixbrowse_search_current_match_highlight_distinct() {
+    // FIX-BROWSE-SEARCH：浏览区搜索——当前匹配行加粗（BOLD），普通匹配行仅黄底。
+    let tmp = TempDir::new().unwrap();
+    let path = tmp.path().join("lines.txt");
+    fs::write(
+        &path,
+        (0..200)
+            .map(|i| format!("line {i} needle\n"))
+            .collect::<String>(),
+    )
+    .unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    {
+        let tab = state.active_tab_mut();
+        tab.view_mode = true;
+        tab.preview_focus = true;
+        tab.viewer = Some(crate::tab::ViewerState {
+            path: Some(path),
+            line_count: 200,
+            total_lines: 200,
+            query: Some("needle".to_owned()),
+            match_line: 5,
+            ..Default::default()
+        });
+    }
+    let mode = InputMode::ViewerSearch {
+        input: "needle".to_owned(),
+    };
+    let backend = ratatui::backend::TestBackend::new(80, 40);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal.draw(|f| render(f, &state, &mode, None)).unwrap();
+    let buf = terminal.backend().buffer().clone();
+    // 第 6 行（match_line=5, 0-based）应有 BOLD modifier（当前匹配加粗）。
+    // 普通匹配行无 BOLD。
+    // 找到 match_line 行（行号 gutter 含 ▶）。
+    let mut current_row_bold = false;
+    let mut other_row_bold = false;
+    for y in 0..40u16 {
+        let row_has_bold = (0..80u16).any(|x| {
+            buf[(x, y)]
+                .modifier
+                .contains(ratatui::style::Modifier::BOLD)
+        });
+        let row_text: String = (0..80u16).map(|x| buf[(x, y)].symbol()).collect();
+        if row_text.contains("needle") {
+            if row_has_bold {
+                current_row_bold = true;
+            } else {
+                other_row_bold = true;
+            }
+        }
+    }
+    assert!(current_row_bold, "当前匹配行应有 BOLD");
+    assert!(other_row_bold, "普通匹配行存在（无 BOLD）");
+}
+
+#[test]
 fn m1133_viewer_search_status_has_no_mode_suffix() {
     let tmp = TempDir::new().unwrap();
     let state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());

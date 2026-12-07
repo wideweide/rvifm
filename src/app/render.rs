@@ -1999,11 +1999,27 @@ pub(crate) fn render_live_find(
             msg.map(|m| format!("  {m}")).unwrap_or_default()
         )
     } else if focus_viewer {
-        format!(
-            "Tab 回列表 · Esc/w 关闭 · Ctrl-C 退出  ·  cursor={}/{}",
-            lf.cursor + 1,
-            lf.filtered.len()
-        )
+        // FIX-BROWSE-SEARCH：浏览区搜索激活时显示「当前匹配/总匹配」。
+        if lf.preview.query.is_some() {
+            let lines = state.preview_focus_lines().unwrap_or_default();
+            let needle = lf.preview.query.as_deref().unwrap_or("").to_lowercase();
+            let total = lines
+                .iter()
+                .filter(|l| l.to_lowercase().contains(&needle))
+                .count();
+            let cur = lf.preview.match_line + 1;
+            format!(
+                "Tab 回列表 · Esc/w 关闭 · n/N 跳匹配  ·  {cur}/{total}  ·  cursor={}/{}",
+                lf.cursor + 1,
+                lf.filtered.len()
+            )
+        } else {
+            format!(
+                "Tab 回列表 · Esc/w 关闭 · Ctrl-C 退出  ·  cursor={}/{}",
+                lf.cursor + 1,
+                lf.filtered.len()
+            )
+        }
     } else {
         format!(
             "j/k  l  /  Tab 查看 · Esc 退出  ·  {}/{} 项{}",

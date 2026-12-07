@@ -1690,7 +1690,7 @@
 > 来源：用户六项任务（FIX-FOCUS / FIX-BROWSE-SEARCH / ALIGN-MOUSE / FIX-MULTISELECT / ALIGN-CONFIRM / DOC-SYNC）。编号冲突检查：`ALIGN-VIEW` 及六个任务前缀在 docs/ 与 src/ 均零命中。顺序：FIX-FOCUS → FIX-BROWSE-SEARCH → ALIGN-MOUSE → FIX-MULTISELECT → ALIGN-CONFIRM → DOC-SYNC。契约先行：VIEW-CONTRACT 随 FIX-FOCUS/FIX-BROWSE-SEARCH、SEARCH-CONTRACT 随 ALIGN-MOUSE/FIX-MULTISELECT/ALIGN-CONFIRM 更新，DOC-SYNC 收口 GUIDE / NOTES / ACCEPTANCE。不发布。
 
 - [x] FIX-FOCUS Tab 焦点切换视觉对齐（搜索列表焦点时列表高亮、浏览区标题灰；Tab 后相反；状态栏模式名同步；2026-12-07：列表标题 TopLine/TopLineSel 切换、列表高亮 REVERSED/DIM 切换、浏览区标题 focus 推断；1 项回归；全门禁绿）
-- [ ] FIX-BROWSE-SEARCH 浏览区 `/` 搜索修复（实时高亮、n/N 跳转、普通匹配与当前匹配不同样式；文本与 .md 预览同源）
+- [x] FIX-BROWSE-SEARCH 浏览区 `/` 搜索修复（实时高亮、n/N 跳转、普通匹配与当前匹配不同样式；文本与 .md 预览同源；2026-12-07：`overlay_query_spans_bold` 当前匹配加粗、.md 预览搜索同步、LiveFind 状态栏匹配计数；1 项回归；全门禁绿）
 - [ ] ALIGN-MOUSE 搜索结果列表鼠标（单击高亮、双击跳转；浏览区滚轮；复用现有鼠标事件）
 - [ ] FIX-MULTISELECT 搜索列表多选与 gg/G（v/t/J/K 可用；gg/G 支持数字前缀；:grep 只读不变）
 - [ ] ALIGN-CONFIRM 多选删除确认对话框复用目录列表（j/k 导航、滚动条、条目数；不另写一套）
