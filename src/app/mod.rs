@@ -242,6 +242,12 @@ pub(crate) enum InputMode {
     },
     /// 标记批量删除确认模式（`:tag delete`，M3-3；M46-10：带列表导航状态）。
     ConfirmTagDelete { cursor: usize, scroll: usize },
+    /// ALIGN-CONFIRM：搜索结果多选删除确认（复用 render_confirm）。
+    ConfirmLiveFindDelete {
+        cursor: usize,
+        scroll: usize,
+        paths: Vec<std::path::PathBuf>,
+    },
     /// M48-5：粘贴同名冲突的阻塞确认（复用删除确认视觉）。
     ConfirmPaste { cursor: usize, scroll: usize },
     /// M118-19：补全 Normal 态删除外部命令记录前的确认层（列出待删项）。
@@ -3082,6 +3088,57 @@ fn run_with_initial_mode(
                         }
                     }
                 }
+                InputMode::ConfirmLiveFindDelete {
+                    cursor,
+                    scroll,
+                    paths,
+                } => {
+                    if key.kind == KeyEventKind::Press {
+                        match key.code {
+                            KeyCode::Char('j') | KeyCode::Down => {
+                                *cursor = cursor.saturating_add(1);
+                                if *cursor >= *scroll + crate::app::render::CONFIRM_LIST_HEIGHT {
+                                    *scroll = *cursor - crate::app::render::CONFIRM_LIST_HEIGHT + 1;
+                                }
+                            }
+                            KeyCode::Char('k') | KeyCode::Up => {
+                                *cursor = cursor.saturating_sub(1);
+                                if *cursor < *scroll {
+                                    *scroll = *cursor;
+                                }
+                            }
+                            KeyCode::Char('y') | KeyCode::Enter => {
+                                // 确认删除：逐条入撤销栈，从 LiveFind 结果移除。
+                                let paths = paths.clone();
+                                for p in &paths {
+                                    let mut m = None;
+                                    let _ = crate::app::exec::execute_delete(
+                                        &mut state,
+                                        &mut m,
+                                        p.clone(),
+                                        false,
+                                        None,
+                                    );
+                                }
+                                if let Some(lf) = state.live_find.as_mut() {
+                                    for p in &paths {
+                                        lf.all.retain(|i| i.path != *p);
+                                    }
+                                    lf.refilter();
+                                    if lf.cursor >= lf.filtered.len() && !lf.filtered.is_empty() {
+                                        lf.cursor = lf.filtered.len() - 1;
+                                    }
+                                    lf.tags.clear();
+                                    lf.visual = None;
+                                }
+                                mode = InputMode::Normal;
+                            }
+                            _ => {
+                                mode = InputMode::Normal;
+                            }
+                        }
+                    }
+                }
                 InputMode::ConfirmExternalDelete {
                     cursor,
                     scroll,
@@ -3254,6 +3311,13 @@ fn run_with_initial_mode(
                                     lf.stop.store(true, std::sync::atomic::Ordering::Relaxed);
                                 }
                                 mode = InputMode::Normal;
+                            }
+                            crate::app::keys::LiveFindOutcome::ConfirmDelete(paths) => {
+                                mode = InputMode::ConfirmLiveFindDelete {
+                                    cursor: 0,
+                                    scroll: 0,
+                                    paths,
+                                };
                             }
                             crate::app::keys::LiveFindOutcome::Stay((
                                 new_normal,

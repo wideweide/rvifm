@@ -1693,5 +1693,5 @@
 - [x] FIX-BROWSE-SEARCH 浏览区 `/` 搜索修复（实时高亮、n/N 跳转、普通匹配与当前匹配不同样式；文本与 .md 预览同源；2026-12-07：`overlay_query_spans_bold` 当前匹配加粗、.md 预览搜索同步、LiveFind 状态栏匹配计数；1 项回归；全门禁绿）
 - [x] ALIGN-MOUSE 搜索结果列表鼠标（单击高亮、双击跳转；浏览区滚轮；复用现有鼠标事件；2026-12-07：LiveFind 分支增 ScrollUp/ScrollDown 浏览区滚动；1 项回归；全门禁绿）
 - [x] FIX-MULTISELECT 搜索列表多选与 gg/G（v/t/J/K 可用；gg/G 支持数字前缀；:grep 只读不变；2026-12-07：`live_find_key` 增 `count` 参数、j/k/G/g 消费 count；1 项回归；全门禁绿）
-- [ ] ALIGN-CONFIRM 多选删除确认对话框复用目录列表（j/k 导航、滚动条、条目数；不另写一套）
+- [x] ALIGN-CONFIRM 多选删除确认对话框复用目录列表（j/k 导航、滚动条、条目数；不另写一套；2026-12-07：`ConfirmLiveFindDelete` InputMode + `LiveFindOutcome::ConfirmDelete` + 复用 `render_confirm`；1 项回归；全门禁绿）
 - [ ] DOC-SYNC 契约/指南/决策/验收同步（VIEW/SEARCH/STATUSLINE 契约 + GUIDE + NOTES + ACCEPTANCE；一致性核对）

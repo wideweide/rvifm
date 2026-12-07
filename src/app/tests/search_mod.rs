@@ -125,6 +125,43 @@ fn m553_live_find_input_filter_move_and_enter_jump() {
 }
 
 #[test]
+fn alignconfirm_multi_select_delete_shows_confirm() {
+    // ALIGN-CONFIRM：搜索列表多选后按 d，弹确认对话框（复用 render_confirm）。
+    let tmp = TempDir::new().unwrap();
+    for i in 0..5 {
+        fs::write(tmp.path().join(format!("f{i}.txt")), "").unwrap();
+    }
+    let lf = crate::state::LiveFindState::new_find_with(
+        tmp.path().to_path_buf(),
+        "f".to_owned(),
+        (0..5)
+            .map(|i| crate::search::ResultItem {
+                path: tmp.path().join(format!("f{i}.txt")),
+                line: None,
+                text: String::new(),
+                size: 0,
+            })
+            .collect(),
+        false,
+    );
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.live_find = Some(lf);
+    let mut msg = None;
+    let ck = |c: char| KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE);
+    // t 标记 3 个文件。
+    for _ in 0..3 {
+        let _ = live_find_key(&mut state, &mut msg, ck('t'), true, false, 12, None);
+        let _ = live_find_key(&mut state, &mut msg, ck('j'), true, false, 12, None);
+    }
+    // d → ConfirmDelete（携带 3 个路径）。
+    let outcome = live_find_key(&mut state, &mut msg, ck('d'), true, false, 12, None);
+    assert!(
+        matches!(outcome, crate::app::keys::LiveFindOutcome::ConfirmDelete(ref paths) if paths.len() == 3),
+        "多选 d → ConfirmDelete(3 路径): {outcome:?}"
+    );
+}
+
+#[test]
 fn fixmultiselect_gg_g_with_count_prefix() {
     // FIX-MULTISELECT：gg 跳第一项、G 跳最后一项；5gg 跳第 5 项。
     let tmp = TempDir::new().unwrap();

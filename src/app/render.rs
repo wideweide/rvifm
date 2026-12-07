@@ -3179,6 +3179,15 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
             );
             return;
         }
+        InputMode::ConfirmLiveFindDelete {
+            cursor,
+            scroll,
+            paths,
+        } => {
+            // ALIGN-CONFIRM：复用 render_confirm（与目录列表多选删除同组件）。
+            render_confirm(frame, paths, false, None, *cursor, *scroll);
+            return;
+        }
         _ => {}
     }
 
@@ -4133,7 +4142,8 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         InputMode::Confirm { .. }
         | InputMode::ConfirmTagDelete { .. }
         | InputMode::ConfirmPaste { .. }
-        | InputMode::ConfirmExternalDelete { .. } => {
+        | InputMode::ConfirmExternalDelete { .. }
+        | InputMode::ConfirmLiveFindDelete { .. } => {
             (String::new(), Vec::new()) // M46-10：居中弹窗提前 return，不可达
         }
         InputMode::AskPass { input, op } => {

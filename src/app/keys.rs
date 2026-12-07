@@ -648,6 +648,8 @@ pub(crate) enum LiveFindOutcome {
     Stay((Option<bool>, Option<bool>)),
     /// 退出 LiveFind 回 Normal（后台线程 stop）。
     Exit,
+    /// ALIGN-CONFIRM：多选删除确认——携带待删路径列表。
+    ConfirmDelete(Vec<std::path::PathBuf>),
 }
 
 /// M55-2 + SEARCH-CONTRACT：实时递归查找——S1 输入 / S2 Normal 导航 / S2' 查看区。
@@ -1147,12 +1149,35 @@ pub(crate) fn live_find_key(
                 crate::app::exec::record_live_visit(state, state.active, side);
                 return LiveFindOutcome::Exit;
             }
-            // FIND-KEYS：dd / D / d——find 结果可删除（进撤销栈，从结果移除）；
-            // grep 结果只读提示。dd 两键（d_pending）；D 单键永久删除。
+            // FIND-KEYS / ALIGN-CONFIRM：d——多选（tags/visual）时弹确认对话框；
+            // 无多选时 dd 两键删除当前项；D 单键永久删除当前项。
             KeyCode::Char('d') | KeyCode::Char('D') => {
                 if lf.mode == crate::search::SearchKind::Grep {
                     *msg = Some("grep 结果只读，请退出后在目录列表操作".to_owned());
                     lf.d_pending = false;
+                } else if !lf.tags.is_empty() || lf.visual.is_some() {
+                    // ALIGN-CONFIRM：多选删除——收集选中路径，返回确认对话框。
+                    lf.d_pending = false;
+                    let mut paths: Vec<std::path::PathBuf> = if let Some(anchor) = lf.visual {
+                        let lo = anchor.min(lf.cursor);
+                        let hi = anchor.max(lf.cursor);
+                        (lo..=hi)
+                            .filter_map(|idx| lf.filtered.get(idx).and_then(|&i| lf.all.get(i)))
+                            .map(|i| i.path.clone())
+                            .collect()
+                    } else {
+                        lf.tags
+                            .iter()
+                            .filter_map(|&idx| lf.filtered.get(idx).and_then(|&i| lf.all.get(i)))
+                            .map(|i| i.path.clone())
+                            .collect()
+                    };
+                    if paths.is_empty() {
+                        *msg = Some("无选中条目".to_owned());
+                    } else {
+                        paths.sort();
+                        return LiveFindOutcome::ConfirmDelete(paths);
+                    }
                 } else if key.code == KeyCode::Char('D') {
                     lf.d_pending = false;
                     let Some(item) = lf.selected().cloned() else {
