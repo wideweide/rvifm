@@ -680,6 +680,8 @@ pub struct LiveFindState {
     pub y_pending: bool,
     /// GREP-LAYER：`zc` 折叠开关（false = 展开：文件层 + 匹配行层）。
     pub folded: bool,
+    /// FIND-KEYS：`d` 两键待决（dd 删除 find 结果）。
+    pub d_pending: bool,
     /// GREP-LAYER：`z` 前缀待决（`zc` 两键序列），非 `c` 第二键即清空。
     pub z_pending: bool,
     /// SEARCH-VIEWER-KEYS：S2'/S3' 查看区渲染状态（滚动/搜索/选区/缩放）。
@@ -727,6 +729,7 @@ impl LiveFindState {
             tags: std::collections::BTreeSet::new(),
             y_pending: false,
             folded: false,
+            d_pending: false,
             z_pending: false,
             preview: crate::tab::ViewerState::default(),
             preview_lines: Vec::new(),
@@ -764,6 +767,7 @@ impl LiveFindState {
             tags: std::collections::BTreeSet::new(),
             y_pending: false,
             folded: false,
+            d_pending: false,
             z_pending: false,
             preview: crate::tab::ViewerState::default(),
             preview_lines: Vec::new(),
@@ -811,6 +815,7 @@ impl LiveFindState {
             tags: std::collections::BTreeSet::new(),
             y_pending: false,
             folded: false,
+            d_pending: false,
             z_pending: false,
             preview: crate::tab::ViewerState::default(),
             preview_lines: Vec::new(),

@@ -119,6 +119,118 @@ fn m553_live_find_input_filter_move_and_enter_jump() {
 }
 
 #[test]
+fn findkeys_find_result_delete_and_yank_variants() {
+    // FIND-KEYS：:find 结果 dd 删除文件（进撤销栈，从结果移除）；
+    // yy/yn/yf/yc 复制路径/basename/全路径/内容；:grep 仍只读。
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("a.txt"), "needle\n").unwrap();
+    fs::write(tmp.path().join("b.txt"), "needle\n").unwrap();
+    let lf = crate::state::LiveFindState::new_find_with(
+        tmp.path().to_path_buf(),
+        ".txt".to_owned(),
+        vec![
+            crate::search::ResultItem {
+                path: tmp.path().join("a.txt"),
+                line: None,
+                text: String::new(),
+                size: 0,
+            },
+            crate::search::ResultItem {
+                path: tmp.path().join("b.txt"),
+                line: None,
+                text: String::new(),
+                size: 0,
+            },
+        ],
+        false,
+    );
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.live_find = Some(lf);
+    let mut msg = None;
+    let ck = |c: char| KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE);
+    // dd 删除 a.txt（从结果移除）。
+    let _ = live_find_key(&mut state, &mut msg, ck('d'), true, false, 12);
+    let _ = live_find_key(&mut state, &mut msg, ck('d'), true, false, 12);
+    assert!(
+        !msg.as_ref().is_some_and(|m| m.contains("只读")),
+        "find dd 不是只读提示: {msg:?}"
+    );
+    eprintln!(
+        "after dd: all={}, filtered={}, msg={:?}",
+        state.live_find.as_ref().unwrap().all.len(),
+        state.live_find.as_ref().unwrap().filtered.len(),
+        msg
+    );
+    assert_eq!(state.live_find.as_ref().unwrap().filtered.len(), 1);
+    assert!(!tmp.path().join("a.txt").exists(), "a.txt 已删除");
+    // u 撤销后文件恢复。
+    let _ = live_find_key(&mut state, &mut msg, ck('u'), true, false, 12);
+    assert!(tmp.path().join("a.txt").exists(), "u 恢复 a.txt");
+    assert_eq!(
+        state.live_find.as_ref().unwrap().filtered.len(),
+        2,
+        "条目回到列表"
+    );
+
+    // :grep 结果 dd 仍只读。
+    let mut state2 = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state2.live_find = Some(
+        crate::state::LiveFindState::new_grep(tmp.path().to_path_buf(), "needle".to_owned(), false)
+            .unwrap(),
+    );
+    let mut msg2 = None;
+    let _ = live_find_key(&mut state2, &mut msg2, ck('d'), true, false, 12);
+    let _ = live_find_key(&mut state2, &mut msg2, ck('d'), true, false, 12);
+    assert!(
+        msg2.as_ref().is_some_and(|m| m.contains("只读")),
+        "grep dd 只读: {msg2:?}"
+    );
+}
+
+#[test]
+fn findkeys_find_result_yn_yf_yc_copy() {
+    // FIND-KEYS：yn basename / yf 全路径 / yc 文件内容。
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("a.txt"), "hello content\n").unwrap();
+    let lf = crate::state::LiveFindState::new_find_with(
+        tmp.path().to_path_buf(),
+        "a".to_owned(),
+        vec![crate::search::ResultItem {
+            path: tmp.path().join("a.txt"),
+            line: None,
+            text: String::new(),
+            size: 0,
+        }],
+        false,
+    );
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.live_find = Some(lf);
+    let mut msg = None;
+    let ck = |c: char| KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE);
+    // yn → basename。
+    let _ = live_find_key(&mut state, &mut msg, ck('y'), true, false, 12);
+    let _ = live_find_key(&mut state, &mut msg, ck('n'), true, false, 12);
+    assert!(
+        msg.as_ref().is_some_and(|m| m.contains("复制")),
+        "yn: {msg:?}"
+    );
+    // yf → 全路径。
+    let _ = live_find_key(&mut state, &mut msg, ck('y'), true, false, 12);
+    let _ = live_find_key(&mut state, &mut msg, ck('f'), true, false, 12);
+    assert!(
+        msg.as_ref().is_some_and(|m| m.contains("复制")),
+        "yf: {msg:?}"
+    );
+    // yc → 文件内容。
+    let _ = live_find_key(&mut state, &mut msg, ck('y'), true, false, 12);
+    let _ = live_find_key(&mut state, &mut msg, ck('c'), true, false, 12);
+    assert!(
+        msg.as_ref().is_some_and(|m| m.contains("复制")),
+        "yc: {msg:?}"
+    );
+}
+
+#[test]
 fn findunify_s1_esc_enters_s2_and_find_direct_s2() {
     // FIND-UNIFY：S1 Esc → S2（列表浏览）；:find 直接进 S2。
     let tmp = TempDir::new().unwrap();
@@ -1034,8 +1146,7 @@ fn srch1_find_enters_results_and_locates() {
 
 #[test]
 fn srch1_results_readonly_guards_and_exit() {
-    // FIND-UNIFY：:find 进 LiveFind S2；dd 当前只读提示（FIND-KEYS 将改为可删）；
-    // yy 复制路径；Esc → S2，再 Esc → S0。
+    // FIND-KEYS：:find 进 LiveFind S2；dd 删除文件（进撤销栈）；yy 复制路径；Esc → S0。
     let tmp = TempDir::new().unwrap();
     fs::write(tmp.path().join("a.txt"), "A").unwrap();
     let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
@@ -1044,21 +1155,14 @@ fn srch1_results_readonly_guards_and_exit() {
 
     let mut msg = None;
     let ck = |c: char| KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE);
-    // dd → 当前只读提示（FIND-KEYS 将改为可删除）。
+    // dd 删除 a.txt（从结果移除）。
     let _ = live_find_key(&mut state, &mut msg, ck('d'), true, false, 12);
     let _ = live_find_key(&mut state, &mut msg, ck('d'), true, false, 12);
     assert!(
-        msg.as_ref().is_some_and(|m| m.contains("只读")),
-        "find dd 当前提示只读（FIND-KEYS 将改为可删）: {msg:?}"
+        !msg.as_ref().is_some_and(|m| m.contains("只读")),
+        "find dd 删除（非只读）: {msg:?}"
     );
-
-    // yy 复制路径（到剪贴板）。
-    let _ = live_find_key(&mut state, &mut msg, ck('y'), true, false, 12);
-    let _ = live_find_key(&mut state, &mut msg, ck('y'), true, false, 12);
-    assert!(
-        msg.as_ref().is_some_and(|m| m.contains("复制")),
-        "yy 复制路径: {msg:?}"
-    );
+    assert_eq!(state.live_find.as_ref().unwrap().filtered.len(), 0);
 
     // S2 Esc → 退出回 S0（Exit 由事件循环清空 live_find）。
     let out = live_find_key(

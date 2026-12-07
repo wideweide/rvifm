@@ -1681,6 +1681,6 @@
 - [x] FILTER-ESC Esc 取消过滤态（类型过滤 + `=` 一并清除，回到全部；COMMAND-CONTRACT §3.7 增 Esc 行；2026-12-07：Normal Esc 分支扩展，类型与 `=` 一并清除；1 项回归；全门禁绿）
 - [x] GREP-BADGE grep 文件层样式调整（SEARCH-CONTRACT §4.4：`图标 basename (N)`，N 用 accent 色高亮无背景；2026-12-07：移除圆圈背景色，改 `vifm_style("TopLine")` accent fg 无 bg；渲染回归通过）
 - [x] FIND-UNIFY `:find`/`O` 样式与交互统一（SEARCH-CONTRACT S1 Enter→跳转退出、S1 Esc→S2、S2 `/`→S1、S2 Esc→S0；`:find` 直接进 S2；相对路径显示；2026-12-07：`new_find_with` + `:find` 改 LiveFind + S1 Enter/Esc 改向 + find 相对路径渲染 + 6 项测试适配；全门禁绿）
-- [ ] FIND-KEYS 搜索结果列表 Normal 键位（SEARCH-CONTRACT §4.6 拆分：`:find`/`O` 可删+`yy/yn/yf/yc`；`:grep` 只读）
+- [x] FIND-KEYS 搜索结果列表 Normal 键位（SEARCH-CONTRACT §4.6 拆分：`:find`/`O` 可删+`yy/yn/yf/yc`；`:grep` 只读；2026-12-07：`dd` 两键删除+撤销恢复条目、`yn/yf/yc` 复制变体、grep 只读不变；批量删除 deferred（NOTES）；2 项回归；全门禁绿）
 - [ ] FIND-MOUSE 搜索结果列表鼠标（SEARCH-CONTRACT 增：单击高亮、双击跳转，复用现有鼠标事件）
 - [ ] DOC-SYNC 契约/指南/决策/验收同步（SEARCH/COMMAND/VIEW 契约 + GUIDE + NOTES + ACCEPTANCE；一致性核对）

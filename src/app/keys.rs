@@ -1030,8 +1030,7 @@ pub(crate) fn live_find_key(
                 return LiveFindOutcome::Stay((None, None));
             }
             KeyCode::Char('y') => {
-                // SEARCH-4 / GREP-LAYER：yy 两键复制。折叠模式复制文件路径，
-                // 不折叠的 grep 匹配行层复制匹配行文本（非路径）；find 沿用路径。
+                // FIND-KEYS：y 序列——yy 路径 / yn basename / yf 全路径 / yc 内容。
                 if lf.y_pending {
                     lf.y_pending = false;
                     let texts = lf.yank_texts();
@@ -1049,6 +1048,37 @@ pub(crate) fn live_find_key(
                     return LiveFindOutcome::Stay((None, None));
                 }
                 lf.y_pending = true;
+                return LiveFindOutcome::Stay((None, None));
+            }
+            // FIND-KEYS：yn / yf / yc——y 待决后按 n/f/c。
+            KeyCode::Char('n') | KeyCode::Char('f') | KeyCode::Char('c') if lf.y_pending => {
+                lf.y_pending = false;
+                let item = lf.selected().cloned();
+                let Some(item) = item else {
+                    *msg = Some("无选中条目".to_owned());
+                    return LiveFindOutcome::Stay((None, None));
+                };
+                let text = match key.code {
+                    KeyCode::Char('n') => item
+                        .path
+                        .file_name()
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_default(),
+                    KeyCode::Char('f') => item.path.to_string_lossy().replace('\\', "/"),
+                    KeyCode::Char('c') => match std::fs::read_to_string(&item.path) {
+                        Ok(t) => t,
+                        Err(_) => {
+                            *msg = Some("复制内容失败（非 UTF-8 或读取失败）".to_owned());
+                            return LiveFindOutcome::Stay((None, None));
+                        }
+                    },
+                    _ => unreachable!(),
+                };
+                if crate::app::exec::copy_to_clipboard(&text) {
+                    *msg = Some("已复制到剪贴板".to_owned());
+                } else {
+                    *msg = Some("复制失败".to_owned());
+                }
                 return LiveFindOutcome::Stay((None, None));
             }
             KeyCode::Char('j') | KeyCode::Down => {
@@ -1105,9 +1135,62 @@ pub(crate) fn live_find_key(
                 crate::app::exec::record_live_visit(state, state.active, side);
                 return LiveFindOutcome::Exit;
             }
-            // GREP-VIEW：dd / D / d 只读提示（折叠与不折叠模式均不删除）。
+            // FIND-KEYS：dd / D / d——find 结果可删除（进撤销栈，从结果移除）；
+            // grep 结果只读提示。dd 两键（d_pending）；D 单键永久删除。
             KeyCode::Char('d') | KeyCode::Char('D') => {
-                *msg = Some("grep 结果只读，请退出后在目录列表操作".to_owned());
+                if lf.mode == crate::search::SearchKind::Grep {
+                    *msg = Some("grep 结果只读，请退出后在目录列表操作".to_owned());
+                    lf.d_pending = false;
+                } else if key.code == KeyCode::Char('D') {
+                    lf.d_pending = false;
+                    let Some(item) = lf.selected().cloned() else {
+                        *msg = Some("无选中条目".to_owned());
+                        return LiveFindOutcome::Stay((None, None));
+                    };
+                    let path = item.path.clone();
+                    let mut m = None;
+                    let priv_op =
+                        crate::app::exec::execute_delete(state, &mut m, path.clone(), true, None);
+                    if let Some(_po) = priv_op {
+                        *msg = Some("权限不足".to_owned());
+                    } else {
+                        *msg = m;
+                    }
+                    let lf = state.live_find.as_mut().expect("live_find checked");
+                    lf.all.retain(|i| i.path != path);
+                    lf.refilter();
+                    if lf.cursor >= lf.filtered.len() && !lf.filtered.is_empty() {
+                        lf.cursor = lf.filtered.len() - 1;
+                    }
+                    lf.sync_preview_to_selection();
+                    return LiveFindOutcome::Stay((None, None));
+                } else if lf.d_pending {
+                    lf.d_pending = false;
+                    let Some(item) = lf.selected().cloned() else {
+                        *msg = Some("无选中条目".to_owned());
+                        return LiveFindOutcome::Stay((None, None));
+                    };
+                    let path = item.path.clone();
+                    let mut m = None;
+                    let priv_op =
+                        crate::app::exec::execute_delete(state, &mut m, path.clone(), false, None);
+                    if let Some(_po) = priv_op {
+                        *msg = Some("权限不足（可 l 定位后操作）".to_owned());
+                    } else {
+                        *msg = m;
+                    }
+                    let lf = state.live_find.as_mut().expect("live_find checked");
+                    lf.all.retain(|i| i.path != path);
+                    lf.refilter();
+                    if lf.cursor >= lf.filtered.len() && !lf.filtered.is_empty() {
+                        lf.cursor = lf.filtered.len() - 1;
+                    }
+                    lf.sync_preview_to_selection();
+                    return LiveFindOutcome::Stay((None, None));
+                } else {
+                    lf.d_pending = true;
+                    *msg = Some("d".to_owned());
+                }
             }
             _ => {}
         }

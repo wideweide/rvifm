@@ -2210,6 +2210,7 @@ fn named_find_op(state: &mut AppState, op: &str, name: &str) -> Result<ExecOutco
                 tags: lf.tags.clone(),
                 y_pending: false,
                 folded: lf.folded,
+                d_pending: false,
                 z_pending: false,
                 preview: crate::tab::ViewerState::default(),
                 preview_lines: Vec::new(),
@@ -7016,6 +7017,27 @@ pub(crate) fn undo_last(state: &mut AppState, msg: &mut Option<String>) {
                 && let Err(e) = tab.refresh(cfg)
             {
                 *msg = Some(format!("刷新失败: {e}"));
+            }
+            // FIND-KEYS：撤销删除后把条目加回 LiveFind 结果列表。
+            if let crate::state::UndoableOp::Delete { path, .. } = &op
+                && let Some(lf) = state.live_find.as_mut()
+                && lf.all.iter().any(|i| i.path == *path)
+            {
+                // 已在列表中（多 tab 撤销或重复撤销）——不重复添加。
+            } else if let crate::state::UndoableOp::Delete { path, .. } = &op
+                && let Some(lf) = state.live_find.as_mut()
+                && lf
+                    .root
+                    .starts_with(path.parent().unwrap_or(std::path::Path::new("/")))
+                && let Some(meta) = std::fs::metadata(path).ok()
+            {
+                lf.all.push(crate::search::ResultItem {
+                    path: path.clone(),
+                    line: None,
+                    text: String::new(),
+                    size: meta.len(),
+                });
+                lf.refilter();
             }
             // REPLACE-4：替换会话——文本预览缓存失效；`:grep` 结果列表仍开着
             // 时恢复被移除的条目与原行内容（COMMAND-CONTRACT §10.6）。
