@@ -3093,10 +3093,25 @@ pub(crate) fn handle_key(
                 input.switch_mode_map(None);
             }
         }
-        if state.active_tab().focused_filter().is_some() {
-            let config = state.config.clone();
-            state.active_tab_mut().apply_filter("", config);
-            *msg = None;
+        // FILTER-ESC：Esc 一并清除类型过滤与 `=` 过滤，回到全部。
+        {
+            let tab = state.active_tab();
+            let had_filter = tab.focused_filter().is_some();
+            let had_type = tab.focused_type_filter() != crate::tab::TypeFilter::All;
+            if had_filter || had_type {
+                let cfg = state.config.clone();
+                let tab = state.active_tab_mut();
+                if tab.focus == crate::tab::Focus::Right {
+                    tab.right.filter = None;
+                    tab.right.type_filter = crate::tab::TypeFilter::All;
+                    let _ = tab.right.refresh(cfg);
+                } else {
+                    tab.filter = None;
+                    tab.type_filter = crate::tab::TypeFilter::All;
+                    let _ = tab.refresh(cfg);
+                }
+                *msg = None;
+            }
         }
         return Outcome::Continue;
     }

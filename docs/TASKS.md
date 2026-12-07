@@ -1673,3 +1673,14 @@
 - [x] GREP-VIEW grep 浏览区焦点与只读约束（SEARCH-CONTRACT §4.3/§3.5/§6：Tab 进浏览区、j/k/gg/G/:N/n/N、`/` 仅搜当前内容、`Esc`/`w` 关闭；dd/D/d 只读提示；2026-12-07：复用共享 `PreviewNav` + `LiveFindState`，两项回归；隔离 HOME 全门禁绿）
 - [x] GREP-LAYER grep 层级显示与 `zc` 折叠（SEARCH-CONTRACT §4.4–§4.6：文件层+匹配行层、匹配数圆圈、相对路径折叠、两种模式键位，不改数据模型；2026-12-07：分层渲染 + `zc` toggle + 折叠导航 + `yy` 语义分支 + `grep_text_fit`；3 项回归；隔离 HOME 全门禁绿）
 - [x] DOC-SYNC 契约/指南/决策/验收同步（四契约 + GUIDE + NOTES + ACCEPTANCE + PLAN/STATE + CHANGELOG；一致性核对；2026-12-07：§167–§170 验收条目、GUIDE 三处、NOTES 四项 WHY、CHANGELOG 未发布段；harness 十六条全绿）
+
+## FIND-UX — Esc 取消过滤、grep 文件层样式、find/O 统一、结果键位与鼠标（2026-12-07 蒸馏；用户「继续 rvifm 项目」指令，见 SPEC FIND-UX 节）
+
+> 来源：用户五项任务（FILTER-ESC / GREP-BADGE / FIND-UNIFY / FIND-KEYS / FIND-MOUSE）+ DOC-SYNC。编号冲突检查：`FIND-UX` 及五个任务前缀在 docs/ 与 src/ 均零命中。顺序：FILTER-ESC → GREP-BADGE → FIND-UNIFY → FIND-KEYS → FIND-MOUSE → DOC-SYNC。契约先行：COMMAND-CONTRACT 随 FILTER-ESC、SEARCH-CONTRACT 随 GREP-BADGE/FIND-UNIFY/FIND-KEYS/FIND-MOUSE 更新，DOC-SYNC 收口 GUIDE / NOTES / ACCEPTANCE。不发布。
+
+- [x] FILTER-ESC Esc 取消过滤态（类型过滤 + `=` 一并清除，回到全部；COMMAND-CONTRACT §3.7 增 Esc 行；2026-12-07：Normal Esc 分支扩展，类型与 `=` 一并清除；1 项回归；全门禁绿）
+- [ ] GREP-BADGE grep 文件层样式调整（SEARCH-CONTRACT §4.4：`图标 basename (N)`，N 用 accent 色高亮无背景）
+- [ ] FIND-UNIFY `:find`/`O` 样式与交互统一（SEARCH-CONTRACT S1 Enter→跳转退出、S1 Esc→S2、S2 `/`→S1、S2 Esc→S0；`:find` 直接进 S2；相对路径显示）
+- [ ] FIND-KEYS 搜索结果列表 Normal 键位（SEARCH-CONTRACT §4.6 拆分：`:find`/`O` 可删+`yy/yn/yf/yc`；`:grep` 只读）
+- [ ] FIND-MOUSE 搜索结果列表鼠标（SEARCH-CONTRACT 增：单击高亮、双击跳转，复用现有鼠标事件）
+- [ ] DOC-SYNC 契约/指南/决策/验收同步（SEARCH/COMMAND/VIEW 契约 + GUIDE + NOTES + ACCEPTANCE；一致性核对）

@@ -438,6 +438,81 @@ fn filterzdzf_toggle_stack_and_per_pane() {
 }
 
 #[test]
+fn filteresc_esc_clears_type_and_glob_filter() {
+    // FILTER-ESC：Esc 一并清除类型过滤与 `=` 过滤，回到全部。
+    let tmp = TempDir::new().unwrap();
+    fs::create_dir(tmp.path().join("d1")).unwrap();
+    fs::write(tmp.path().join("f1.txt"), "").unwrap();
+    fs::write(tmp.path().join("f2.md"), "").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let mut input = crate::app::InputState::default();
+    let mut msg = None;
+    // 仅类型过滤：zd → Esc → 全部。
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('z'),
+        KeyModifiers::NONE,
+    );
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('d'),
+        KeyModifiers::NONE,
+    );
+    assert_eq!(
+        state.active_tab().type_filter,
+        crate::tab::TypeFilter::DirsOnly
+    );
+    assert_eq!(state.active_tab().entries.len(), 1);
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Esc,
+        KeyModifiers::NONE,
+    );
+    assert_eq!(state.active_tab().type_filter, crate::tab::TypeFilter::All);
+    assert_eq!(state.active_tab().entries.len(), 3);
+
+    // 类型 + `=` 叠加：zd → `=*.md` → Esc → 全部。
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('z'),
+        KeyModifiers::NONE,
+    );
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('d'),
+        KeyModifiers::NONE,
+    );
+    state.active_tab_mut().filter = Some("*.md".to_owned());
+    let cfg = Config::default();
+    let _ = state.active_tab_mut().refresh(cfg);
+    assert_eq!(state.active_tab().entries.len(), 0, "仅目录 + *.md = 空");
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Esc,
+        KeyModifiers::NONE,
+    );
+    assert_eq!(state.active_tab().type_filter, crate::tab::TypeFilter::All);
+    assert!(state.active_tab().filter.is_none());
+    assert_eq!(
+        state.active_tab().entries.len(),
+        3,
+        "Esc 一并清除，回到全部"
+    );
+}
+
+#[test]
 fn filterzdzf_reset_restore_includes_type_filter() {
     let tmp = TempDir::new().unwrap();
     fs::create_dir(tmp.path().join("d1")).unwrap();

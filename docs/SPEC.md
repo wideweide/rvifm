@@ -3535,3 +3535,21 @@ append_rules = [
 **OUT_OF_SCOPE**：不改搜索结果数据模型、不新增 crate、不在 grep 结果视图执行删除/移动/重命名、`zc` 不复用 `zf`、`zf` 不做 vifm 的文件名过滤语义、不新增命令模式白名单。
 
 **门禁**：AGENTS §6 全量（fmt/clippy all-targets -D warnings/build/test/`--version`/harness 十六条）；每项对应 ACCEPTANCE 条目通过；`:N` / `zd`/`zf` / `zc` / grep 只读各至少一项回归测试；真实终端视觉渲染人工 deferred。
+
+## FIND-UX — Esc 取消过滤、grep 文件层样式、find/O 统一、结果键位与鼠标（2026-12-07 蒸馏；用户「继续 rvifm 项目」指令）
+
+**来源**：用户五项任务（FILTER-ESC / GREP-BADGE / FIND-UNIFY / FIND-KEYS / FIND-MOUSE）+ DOC-SYNC。顺序 FILTER-ESC → GREP-BADGE → FIND-UNIFY → FIND-KEYS → FIND-MOUSE → DOC-SYNC。不引入新 crate。
+
+**MUST**
+
+1. **FILTER-ESC**：焦点在列表时按 Esc，存在任何过滤态（类型过滤或 `=`）则一并清除并刷新；无过滤态时 Esc 走原有行为（不拦截）。分不分层——类型与 `=` 一并清除。
+2. **GREP-BADGE**：grep 文件层格式 `图标 basename (N)`，N 用 accent 色高亮、无背景；N 为匹配数。移除圆圈背景色数字。
+3. **FIND-UNIFY**：`O` 进 S1；`:find xx` 直接进 S2；两者 S2 之后行为一致。S1 Enter → 跳转高亮项并退出；S1 Esc → S2；S2 `/` → S1 保留 query；S2 Esc → S0。`O`/`:find` 列表显示相对搜索起始目录的相对路径（搜索根为文件系统根时显示全路径）。
+4. **FIND-KEYS**：SEARCH-CONTRACT §4.6 拆分两套——`:find`/`O` 结果（文件名搜索，可写）：`j/k/↑/↓/gg/G/数字前缀`、`yy/yc/yn/yf/数字前缀`、`v/t/J/K`、`dd/D/d`（删除，进撤销栈，删除后从结果移除）、`l/Enter` 跳转、`Tab` 进浏览区；`:grep` 结果（内容搜索，只读）：保持只读约束。`yy/yn/yf/yc` 在 `:find`/`O` 结果中分别复制文件路径、basename、全路径、文件对象；删除后列表刷新、光标落被删条目下一个（无则上一个）。
+5. **FIND-MOUSE**：搜索结果列表（`:find`/`O`/`:grep`）支持鼠标单击高亮、双击跳转，与目录列表一致；复用现有鼠标事件处理。
+
+**SIMPLIFIED**：批量删除标记（v/t 选区 + dd）若与撤销栈集成成本过高可先交付单条删除、批量 deferred（NOTES 记录）；相对路径仅用于 `O`/`:find`，grep 沿用现有显示。
+
+**OUT_OF_SCOPE**：不改 grep 只读约束；不新增 crate；不在 grep 结果执行删除；`O`/`:find` 不进入命令模式（S2/S3 仍屏蔽 `:`）。
+
+**门禁**：AGENTS §6 全量；每项对应 ACCEPTANCE 条目通过；Esc 取消过滤 / grep badge / S1 Enter 跳转 / `:find` 删除 / 鼠标各至少一项回归测试；真实终端视觉渲染人工 deferred。
