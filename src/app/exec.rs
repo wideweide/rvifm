@@ -2895,16 +2895,19 @@ fn extract_members_with_strip(
 }
 
 /// ARCHIVE-META：落盘后恢复归档记录的 mtime 与 Unix 权限位。
-/// 对齐 `unzip` / `tar -x` 行为：mtime 用标准库 `FileTimes`（Rust 1.75+）；
+/// 对齐 `unzip` / `tar -x` 行为：mtime 用标准库 `FileTimes`（Rust 1.75+）跨平台；
 /// unix_mode 缺失（如 Windows 创建的 zip）时跳过，不静默丢权限。
 fn restore_archive_meta(dest: &std::path::Path, entry: &crate::archive::ArchiveEntry) {
     use std::fs::FileTimes;
-    use std::os::unix::fs::PermissionsExt;
-    // 恢复权限位（若有）。
-    if let Some(mode) = entry.unix_mode {
-        let _ = std::fs::set_permissions(dest, std::fs::Permissions::from_mode(mode));
+    // 恢复权限位（仅 unix；Windows 无 Permissions::from_mode）。
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if let Some(mode) = entry.unix_mode {
+            let _ = std::fs::set_permissions(dest, std::fs::Permissions::from_mode(mode));
+        }
     }
-    // 恢复 mtime（若有）。
+    // 恢复 mtime（若有，跨平台）。
     if let Some(mtime) = entry.mtime {
         let times = FileTimes::new().set_modified(
             std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(mtime),
