@@ -28,6 +28,8 @@
 | `k` / `↑` | 光标上移 1 项；对侧预览跟随 |
 | `gg`（两键序列） | 光标跳首项（index = 0）；滚动位置重置 |
 | `G`（无数字前缀） | 光标跳末项（index = len-1）；滚动到底 |
+| `Ctrl-d` | 半页下移（对齐目录列表，U10） |
+| `Ctrl-u` | 半页上移（对齐目录列表，U10） |
 
 ### 2.2 数字前缀（统一语义，FIX-COUNT）
 
@@ -46,7 +48,7 @@
 - **目录列表**：`Action::ToTop` 分支消费 count（`keys.rs:2398`）；`G` 键在 `keys.rs:3470` 分支消费 count；左右 pane 焦点分派对称。
 - **搜索结果**：`LiveFindState.g_pending: Option<usize>` 存第一键 g 的 count；第二键 g 消费。
 - **frecency 面板**：`FrecencyPane.g_pending: Option<usize>` 同上。
-- **命令补全**：`CmdComp.g_pending: Option<usize>`（U10）同上。
+- **命令补全**：`CmdComp.g_pending: Option<usize>` 同上。
 - **查看器（PreviewNav）**：`ViewerState.g_pending: Option<usize>` 同上（滚动 N 行）。
 
 ## 3. Visual 选择（§3.1）
@@ -74,6 +76,8 @@
 |---|---|
 | `Nj` | 一次扩展/收缩 **N** 项（Vim 语义） |
 | `Nk` | 一次扩展/收缩 **N** 项（Vim 语义） |
+| `Ctrl-d` | 半页扩展选区（对齐目录列表 Visual，U10） |
+| `Ctrl-u` | 半页收缩选区（对齐目录列表 Visual，U10） |
 | `gg`（Visual 态） | 光标跳首项，选区扩展/收缩为 anchor 到首项 |
 | `G`（Visual 态） | 光标跳末项，选区扩展/收缩为 anchor 到末项 |
 | `NG`（Visual 态） | 光标跳第 N 项，选区扩展/收缩为 anchor 到第 N 项 |
@@ -127,7 +131,7 @@ J/K 等价于"隐式 Visual"——进入 J 时自动进入 Visual 态，退出 J
 - 目录列表：选中文件路径
 - frecency：书签路径
 - `:find`/`O`：命中文件路径
-- `:grep`：匹配行文本（非文件路径）
+- `:grep`：折叠时复制文件路径、展开时复制匹配行文本
 - 命令补全：命令候选/历史行的完整命令文本
 
 ## 7. 删除光标定位（§7.1，LIST-CURSOR-1）

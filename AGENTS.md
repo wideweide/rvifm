@@ -14,7 +14,7 @@
 6. [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md) 中对应阶段的验收标准。
 7. 需要理解“为什么”时再读 [docs/NOTES.md](docs/NOTES.md)。
 
-修改**查看模式（预览区）**相关代码前，必须先读 [docs/VIEW-CONTRACT.md](docs/VIEW-CONTRACT.md)；修改**命令模式**相关代码前，必须先读 [docs/COMMAND-CONTRACT.md](docs/COMMAND-CONTRACT.md)；修改**状态栏渲染**相关代码前，必须先读 [docs/STATUSLINE-CONTRACT.md](docs/STATUSLINE-CONTRACT.md)；修改**搜索结果视图**（O / `:find` / `:grep`）相关代码前，必须先读 [docs/SEARCH-CONTRACT.md](docs/SEARCH-CONTRACT.md)。行为变更须同步更新对应契约的状态 × 按键矩阵（或模式名映射表），而不是只改代码。
+修改**查看模式（预览区）**相关代码前，必须先读 [docs/VIEW-CONTRACT.md](docs/VIEW-CONTRACT.md)；修改**命令模式**相关代码前，必须先读 [docs/COMMAND-CONTRACT.md](docs/COMMAND-CONTRACT.md)；修改**状态栏渲染**相关代码前，必须先读 [docs/STATUSLINE-CONTRACT.md](docs/STATUSLINE-CONTRACT.md)；修改**搜索结果视图**（O / `:find` / `:grep`）相关代码前，必须先读 [docs/SEARCH-CONTRACT.md](docs/SEARCH-CONTRACT.md)；修改**列表类视图通用行为**（Visual 选区 / `t` 标记 / `J`/`K` 连续选择 / 复制 / 删除光标定位）相关代码前，必须先读 [docs/LIST-CONTRACT.md](docs/LIST-CONTRACT.md)。行为变更须同步更新对应契约的状态 × 按键矩阵（或模式名映射表），而不是只改代码。
 
 ## 2. 文档职责边界
 
@@ -33,13 +33,14 @@
 | `docs/COMMAND-CONTRACT.md` | 命令模式的状态 × 按键 × 结果行为契约 | 实现细节、设计理由、任务进度 |
 | `docs/STATUSLINE-CONTRACT.md` | 状态栏渲染契约与模式名映射（唯一事实来源） | 实现细节、设计理由、任务进度 |
 | `docs/SEARCH-CONTRACT.md` | 搜索结果视图（O / `:find` / `:grep`）的状态 × 按键 × 结果行为契约 | 实现细节、设计理由、任务进度 |
+| `docs/LIST-CONTRACT.md` | 列表类视图通用行为（Visual 选区 / `t` 标记 / `J`/`K` 连续选择 / 复制 / 删除光标定位）的状态 × 按键 × 结果行为契约 | 实现细节、设计理由、任务进度 |
 
 **不在 Agent 读写范围**（随笔/成本记录，不属于规格/决策/任务；不读取、不修改、不追加，整理文档时跳过、不纳入“待维护”清单）：
 
 - `docs/JOURNEY.md`：开发历程与感想
 - `docs/AI-COST-CASE.md`：token 消耗案例记录
 
-冲突处理优先级：**VIEW-CONTRACT / COMMAND-CONTRACT / STATUSLINE-CONTRACT 的行为规则（各自域内） > SPEC 的“做什么” > NOTES 的“为什么” > PLAN 的顺序 > TASKS 的勾选状态 > STATE 的位置记录**。若仍冲突，停止该任务，把冲突写入 `docs/NOTES.md` 的“待定事项”，不要自行发明需求。
+冲突处理优先级：**VIEW-CONTRACT / COMMAND-CONTRACT / STATUSLINE-CONTRACT / SEARCH-CONTRACT / LIST-CONTRACT 的行为规则（各自域内） > SPEC 的“做什么” > NOTES 的“为什么” > PLAN 的顺序 > TASKS 的勾选状态 > STATE 的位置记录**。若仍冲突，停止该任务，把冲突写入 `docs/NOTES.md` 的“待定事项”，不要自行发明需求。
 
 ## 3. 每轮执行循环
 

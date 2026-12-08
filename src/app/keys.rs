@@ -905,19 +905,56 @@ pub(crate) fn live_find_key(
                     let n = count.unwrap_or(1).max(1);
                     if lf.folded && lf.mode == crate::search::SearchKind::Grep {
                         let groups = lf.grep_groups();
-                        let g = (lf.folded_group() + n).min(groups.len().saturating_sub(1));
+                        let g = lf.folded_group();
+                        if g + n >= groups.len() && count.is_some() && !groups.is_empty() {
+                            *msg = Some(format!("跳至边界: 第 {n} 项不存在"));
+                        }
+                        let g = (g + n).min(groups.len().saturating_sub(1));
                         lf.cursor = lf.folded_group_cursor(g);
                     } else {
+                        if lf.cursor + n >= lf.filtered.len()
+                            && count.is_some()
+                            && !lf.filtered.is_empty()
+                        {
+                            *msg = Some(format!("跳至边界: 第 {n} 项不存在"));
+                        }
                         lf.cursor = (lf.cursor + n).min(lf.filtered.len().saturating_sub(1));
                     }
                 }
                 KeyCode::Char('k') | KeyCode::Up => {
                     let n = count.unwrap_or(1).max(1);
                     if lf.folded && lf.mode == crate::search::SearchKind::Grep {
-                        let g = lf.folded_group().saturating_sub(n);
+                        let g = lf.folded_group();
+                        if g < n && count.is_some() {
+                            *msg = Some(format!("跳至边界: 第 {n} 项不存在"));
+                        }
+                        lf.cursor = lf.folded_group_cursor(g.saturating_sub(n));
+                    } else {
+                        if lf.cursor < n && count.is_some() {
+                            *msg = Some(format!("跳至边界: 第 {n} 项不存在"));
+                        }
+                        lf.cursor = lf.cursor.saturating_sub(n);
+                    }
+                }
+                KeyCode::Char('d') if ctrl => {
+                    // U10：Ctrl-d 半页下移（对齐目录列表 Normal）。
+                    let half = (viewport_h.saturating_sub(1) / 2).max(1);
+                    if lf.folded && lf.mode == crate::search::SearchKind::Grep {
+                        let groups = lf.grep_groups();
+                        let g = (lf.folded_group() + half).min(groups.len().saturating_sub(1));
                         lf.cursor = lf.folded_group_cursor(g);
                     } else {
-                        lf.cursor = lf.cursor.saturating_sub(n);
+                        lf.cursor = (lf.cursor + half).min(lf.filtered.len().saturating_sub(1));
+                    }
+                }
+                KeyCode::Char('u') if ctrl => {
+                    // U10：Ctrl-u 半页上移（对齐目录列表 Normal）。
+                    let half = (viewport_h.saturating_sub(1) / 2).max(1);
+                    if lf.folded && lf.mode == crate::search::SearchKind::Grep {
+                        let g = lf.folded_group().saturating_sub(half);
+                        lf.cursor = lf.folded_group_cursor(g);
+                    } else {
+                        lf.cursor = lf.cursor.saturating_sub(half);
                     }
                 }
                 KeyCode::Char('G') => {
@@ -925,9 +962,15 @@ pub(crate) fn live_find_key(
                     let n = count.unwrap_or(lf.filtered.len());
                     if lf.folded && lf.mode == crate::search::SearchKind::Grep {
                         let groups = lf.grep_groups();
+                        if n > groups.len() && !groups.is_empty() {
+                            *msg = Some(format!("跳至边界: 第 {n} 项不存在"));
+                        }
                         let g = (n - 1).min(groups.len().saturating_sub(1));
                         lf.cursor = lf.folded_group_cursor(g);
                     } else {
+                        if n > lf.filtered.len() && !lf.filtered.is_empty() {
+                            *msg = Some(format!("跳至边界: 第 {n} 项不存在"));
+                        }
                         lf.cursor = (n - 1).min(lf.filtered.len().saturating_sub(1));
                     }
                 }
@@ -937,8 +980,15 @@ pub(crate) fn live_find_key(
                         lf.g_pending = None;
                         let target = n.max(1);
                         if lf.folded && lf.mode == crate::search::SearchKind::Grep {
+                            let groups = lf.grep_groups();
+                            if target > groups.len() && !groups.is_empty() {
+                                *msg = Some(format!("跳至边界: 第 {target} 项不存在"));
+                            }
                             lf.cursor = lf.folded_group_cursor(target - 1);
                         } else {
+                            if target > lf.filtered.len() && !lf.filtered.is_empty() {
+                                *msg = Some(format!("跳至边界: 第 {target} 项不存在"));
+                            }
                             lf.cursor = (target - 1).min(lf.filtered.len().saturating_sub(1));
                         }
                     } else {
@@ -964,11 +1014,13 @@ pub(crate) fn live_find_key(
                     return LiveFindOutcome::Exit;
                 }
                 KeyCode::Char('t') => {
-                    // SEARCH-4：S3 t 标记 anchor..=cursor 范围内所有条目（整段翻转）。
+                    // SEARCH-4 + C09：S3 t 标记 anchor..=cursor 范围内所有条目（整段翻转），
+                    // 提交后退出 Visual 回 S2（与目录列表一致）。
                     if let Some(anchor) = lf.visual {
                         let lo = anchor.min(lf.cursor);
                         let hi = anchor.max(lf.cursor);
                         let all_marked = (lo..=hi).all(|idx| lf.tags.contains(&idx));
+                        let count = hi - lo + 1;
                         if all_marked {
                             for idx in lo..=hi {
                                 lf.tags.remove(&idx);
@@ -978,6 +1030,11 @@ pub(crate) fn live_find_key(
                                 lf.tags.insert(idx);
                             }
                         }
+                        *msg = Some(format!(
+                            "{} {count} 个标记",
+                            if all_marked { "已取消" } else { "已提交" }
+                        ));
+                        lf.visual = None;
                     }
                 }
                 // FIND-KEYS：d/D——与 Normal 分支同逻辑（mode 守卫 + 多选删除）。
@@ -1155,19 +1212,56 @@ pub(crate) fn live_find_key(
                 let n = count.unwrap_or(1).max(1);
                 if lf.folded && lf.mode == crate::search::SearchKind::Grep {
                     let groups = lf.grep_groups();
-                    let g = (lf.folded_group() + n).min(groups.len().saturating_sub(1));
+                    let g = lf.folded_group();
+                    if g + n >= groups.len() && count.is_some() && !groups.is_empty() {
+                        *msg = Some(format!("跳至边界: 第 {n} 项不存在"));
+                    }
+                    let g = (g + n).min(groups.len().saturating_sub(1));
                     lf.cursor = lf.folded_group_cursor(g);
                 } else {
+                    if lf.cursor + n >= lf.filtered.len()
+                        && count.is_some()
+                        && !lf.filtered.is_empty()
+                    {
+                        *msg = Some(format!("跳至边界: 第 {n} 项不存在"));
+                    }
                     lf.cursor = (lf.cursor + n).min(lf.filtered.len().saturating_sub(1));
                 }
             }
             KeyCode::Char('k') | KeyCode::Up => {
                 let n = count.unwrap_or(1).max(1);
                 if lf.folded && lf.mode == crate::search::SearchKind::Grep {
-                    let g = lf.folded_group().saturating_sub(n);
+                    let g = lf.folded_group();
+                    if g < n && count.is_some() {
+                        *msg = Some(format!("跳至边界: 第 {n} 项不存在"));
+                    }
+                    lf.cursor = lf.folded_group_cursor(g.saturating_sub(n));
+                } else {
+                    if lf.cursor < n && count.is_some() {
+                        *msg = Some(format!("跳至边界: 第 {n} 项不存在"));
+                    }
+                    lf.cursor = lf.cursor.saturating_sub(n);
+                }
+            }
+            KeyCode::Char('d') if ctrl => {
+                // U10：Ctrl-d 半页下移（对齐目录列表 Normal）。
+                let half = (viewport_h.saturating_sub(1) / 2).max(1);
+                if lf.folded && lf.mode == crate::search::SearchKind::Grep {
+                    let groups = lf.grep_groups();
+                    let g = (lf.folded_group() + half).min(groups.len().saturating_sub(1));
                     lf.cursor = lf.folded_group_cursor(g);
                 } else {
-                    lf.cursor = lf.cursor.saturating_sub(n);
+                    lf.cursor = (lf.cursor + half).min(lf.filtered.len().saturating_sub(1));
+                }
+            }
+            KeyCode::Char('u') if ctrl => {
+                // U10：Ctrl-u 半页上移（对齐目录列表 Normal）。
+                let half = (viewport_h.saturating_sub(1) / 2).max(1);
+                if lf.folded && lf.mode == crate::search::SearchKind::Grep {
+                    let g = lf.folded_group().saturating_sub(half);
+                    lf.cursor = lf.folded_group_cursor(g);
+                } else {
+                    lf.cursor = lf.cursor.saturating_sub(half);
                 }
             }
             KeyCode::Char('G') => {
@@ -1176,9 +1270,15 @@ pub(crate) fn live_find_key(
                 let n = count.unwrap_or(lf.filtered.len());
                 if lf.folded && lf.mode == crate::search::SearchKind::Grep {
                     let groups = lf.grep_groups();
+                    if n > groups.len() && !groups.is_empty() {
+                        *msg = Some(format!("跳至边界: 第 {n} 项不存在"));
+                    }
                     let g = (n - 1).min(groups.len().saturating_sub(1));
                     lf.cursor = lf.folded_group_cursor(g);
                 } else {
+                    if n > lf.filtered.len() && !lf.filtered.is_empty() {
+                        *msg = Some(format!("跳至边界: 第 {n} 项不存在"));
+                    }
                     lf.cursor = (n - 1).min(lf.filtered.len().saturating_sub(1));
                 }
             }
@@ -1188,8 +1288,15 @@ pub(crate) fn live_find_key(
                     lf.g_pending = None;
                     let target = n.max(1);
                     if lf.folded && lf.mode == crate::search::SearchKind::Grep {
+                        let groups = lf.grep_groups();
+                        if target > groups.len() && !groups.is_empty() {
+                            *msg = Some(format!("跳至边界: 第 {target} 项不存在"));
+                        }
                         lf.cursor = lf.folded_group_cursor(target - 1);
                     } else {
+                        if target > lf.filtered.len() && !lf.filtered.is_empty() {
+                            *msg = Some(format!("跳至边界: 第 {target} 项不存在"));
+                        }
                         lf.cursor = (target - 1).min(lf.filtered.len().saturating_sub(1));
                     }
                 } else {

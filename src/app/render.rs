@@ -432,6 +432,26 @@ pub(crate) fn selected_row_style(focused: bool) -> Style {
     Style::new().fg(Color::White).bg(Color::Rgb(40, 60, 90))
 }
 
+/// C02：Visual 锚点行独立 token（`visual_cursor`）——主题定义该命名样式时优先，
+/// 缺失回退选中项样式（零配置不跳变，与既有列表/测试一致）。
+pub(crate) fn visual_cursor_style(focused: bool) -> Style {
+    let s = crate::theme::style("visual_cursor");
+    if s.fg.is_some() || s.bg.is_some() {
+        return s;
+    }
+    selected_row_style(focused)
+}
+
+/// C02：Visual 选区范围独立 token（`visual_selected`）——主题定义该命名样式时优先，
+/// 缺失回退选中项样式。
+pub(crate) fn visual_selected_style(focused: bool) -> Style {
+    let s = crate::theme::style("visual_selected");
+    if s.fg.is_some() || s.bg.is_some() {
+        return s;
+    }
+    selected_row_style(focused)
+}
+
 /// M21-F1：pane 边框焦点态——主题命名样式（focused_border/unfocused_border）
 /// 优先，未激活主题或样式缺失时以 BOLD/DIM 区分（保证无边框主题下仍可见）。
 pub(crate) fn pane_border_style(focused: bool) -> Style {
@@ -3065,11 +3085,14 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                 } else {
                     ListItem::new(Line::from(spans)).style(base_style)
                 };
-                // M89-3：v 连续选区与 t 持久标记统一为同一背景样式，视觉上
-                // 「临时选择 → t 提交为持久标记」不跳变；状态栏 N tagged 区分来源。
-                if visual_range.is_some_and(|(lo, hi)| idx >= lo && idx <= hi)
-                    || tab.tags.contains(&item.name)
-                {
+                // C02：Visual 锚点（visual_cursor）/ 选区范围（visual_selected）/
+                // t 标记（selected_row_style）三者独立 token，主题缺失时均回退选中项样式
+                // （保留 M89-3 的「临时选择 → t 提交」不跳变）。
+                if tab.visual == Some(idx) {
+                    li = li.style(visual_cursor_style(left_focused));
+                } else if visual_range.is_some_and(|(lo, hi)| idx >= lo && idx <= hi) {
+                    li = li.style(visual_selected_style(left_focused));
+                } else if tab.tags.contains(&item.name) {
                     li = li.style(selected_row_style(left_focused));
                 }
                 li
@@ -4388,12 +4411,17 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                         .filter(|d| !d.is_empty())
                         .cloned()
                         .unwrap_or_else(|| "文件/路径".to_owned());
-                    // M112-2：Normal 态 v 可视范围与光标同样高亮。
+                    // C02：锚点 visual_cursor / 选区范围 visual_selected / 光标与
+                    // tag selected_row_style 三者独立 token（缺失回退选中项样式）。
+                    let is_anchor = comp.visual == Some(i);
                     let in_visual = comp
                         .visual
                         .is_some_and(|a| (a.min(comp.index)..=a.max(comp.index)).contains(&i));
-                    // M120-3：t/v 多选与目录列表焦点侧选中背景同源。
-                    let style = if i == comp.index || in_visual || comp.tags.contains(&i) {
+                    let style = if is_anchor {
+                        visual_cursor_style(true)
+                    } else if in_visual {
+                        visual_selected_style(true)
+                    } else if i == comp.index || comp.tags.contains(&i) {
                         selected_row_style(true)
                     } else {
                         Style::new()

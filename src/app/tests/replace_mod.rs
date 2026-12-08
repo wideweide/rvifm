@@ -886,7 +886,10 @@ fn replace3_status_progress_hint() {
     assert_eq!(statusline_mode_name(state.active_tab()), "NORMAL");
     let rows = rendered(&state, mode_for(&state), 100, 12);
     let status = compact(rows.last().unwrap());
-    assert!(status.contains("REPLACECONFIRM"), "badge 为 REPLACE CONFIRM: {status}");
+    assert!(
+        status.contains("REPLACECONFIRM"),
+        "badge 为 REPLACE CONFIRM: {status}"
+    );
     assert!(status.contains("替换2/2·b.txt:1·y/n/l/a/q/u"), "{status}");
     // 流程结束后状态栏不再出现提示。
     assert_eq!(

@@ -2795,7 +2795,7 @@ append_rules = [
 - 搜索历史 / query 历史（不进 frecency，退出即丢）
 
 **硬约束**：
-- S1 的 Esc 直接退出到 S0（不两级）——与 frecency 的"S1→S2→S0"不同，理由见 NOTES
+- S1 的 Esc 回 S2（不退出）——FIND-UNIFY 2026-12-07 修订，替代早前「直接退出到 S0」；与 frecency 的"S1→S2→S0"仍不同，理由见 NOTES
 - 查看区完全复用 VIEW-CONTRACT 组件，零新增逻辑
 - 不破坏 `:find pattern` / `:grep pattern` 现有命令行形式语义
 - 扫描在后台线程，UI 不阻塞
@@ -3222,7 +3222,7 @@ append_rules = [
 
 **MUST**
 
-1. **REPLACE-1 契约更新**：`COMMAND-CONTRACT.md` 新增 §10（`:replace`）——三种调用形式与语义、适用列表类型、普通目录列表不支持及提示文案、确认流程键位与 `a` 二次确认、跳过规则、会话级撤销、状态栏进度格式、不绑定默认快捷键；`SEARCH-CONTRACT.md` grep 章节加「grep 结果列表支持 `:replace`」并同步 §3/§6（列表焦点放行 `:`、只读例外）；`STATUSLINE-CONTRACT.md` §3 注明本流程不新增模式名；`ACCEPTANCE.md` 补 §157（REPLACE-2/3/4 验收条目）。
+1. **REPLACE-1 契约更新**：`COMMAND-CONTRACT.md` 新增 §10（`:replace`）——三种调用形式与语义、适用列表类型、普通目录列表不支持及提示文案、确认流程键位与 `a` 二次确认、跳过规则、会话级撤销、状态栏进度格式、不绑定默认快捷键；`SEARCH-CONTRACT.md` grep 章节加「grep 结果列表支持 `:replace`」并同步 §3/§6（列表焦点放行 `:`、只读例外）；`STATUSLINE-CONTRACT.md` §3 新增 `REPLACE` / `REPLACE CONFIRM` 模式名映射；`ACCEPTANCE.md` 补 §157（REPLACE-2/3/4 验收条目）。
 2. **REPLACE-2 命令解析与目标列表收集**：
    - `replace` 进 `COMMAND_NAMES` 与补全描述；解析三种形式，`/pattern/replacement/` 形式解析失败或正则非法时给可读错误、不进入确认流程。
    - 目标列表优先级：`t` 标记 → `v` 可视选择 → 特殊列表（`=` 过滤的目录列表 / grep 结果 / `O`·`:find` 结果 / frecency 面板）→ 普通目录列表提示「请先用 = 过滤或 v/t 选择文件」且不执行。
@@ -3305,7 +3305,7 @@ append_rules = [
 
 - 不改变三种调用形式、目标收集、跳过规则与 REPLACE 节 §10.6 的会话级撤销语义。
 - 逐处 `y` / `l` / `u` 仍然即时写盘（一次按键对应一次整文件写盘）。
-- 不新增状态栏模式名；不引入新 crate；不发版（沿用 REPLACE 批次约定）。
+- 状态栏模式名改为 `REPLACE` / `REPLACE CONFIRM`（C03 A）；不引入新 crate；不发版（沿用 REPLACE 批次约定）。
 
 **用户裁决（2026-12-05）**
 
@@ -3441,7 +3441,7 @@ append_rules = [
 
 **OUT_OF_SCOPE**：把 `:find` 静态结果迁到结果面板（涉及 M17 / M38-1 的可操作语义）；结果列表的 dd / d 删除；frecency 面板自身行为的调整。
 
-**已确认（2026-12-06 用户裁决）**：① `:replace` 默认键取 `R`（搜索视图与 frecency 面板统一）；② S2 / S3 屏蔽 `:` 后不留 `:help` / `:q` 白名单；③ `O` 输入态 Esc 沿用直接退出，不做两级。
+**已确认（2026-12-06 用户裁决；2026-12-07 FIND-UNIFY 修订③）**：① `:replace` 默认键取 `R`（搜索视图与 frecency 面板统一）；② S2 / S3 屏蔽 `:` 后不留 `:help` / `:q` 白名单；③ `O` 输入态 Esc 回 S2（不退出）——FIND-UNIFY 替代早前「直接退出」裁决。
 
 **执行顺序**：SEARCH-UX-1 → SEARCH-UX-2 → SEARCH-UX-3 → SEARCH-UX-4 → SEARCH-UX-5 → SEARCH-UX-6 → SEARCH-UX-7。
 
@@ -3571,3 +3571,37 @@ append_rules = [
 **OUT_OF_SCOPE**：不改 `:grep` 只读约束；不新增 crate；不在 grep 结果执行删除；搜索列表不进入命令模式。
 
 **门禁**：AGENTS §6 全量；每项对应 ACCEPTANCE 条目通过；焦点切换 / 浏览区搜索 / 鼠标 / 多选 / 确认各至少一项回归测试；真实终端视觉渲染人工 deferred。
+
+## CONTRACT-FIRST — 契约×推荐值一致性核查裁决（2026-12-08 用户裁决；C01-C11 全 A + U01-U14）
+
+**来源**：用户对 2026-12-08《契约×推荐值一致性核查报告》给出裁决——冲突清单 C01-C11 全部选 A，不确定项 U01-U14 逐项定口径。契约文档（VIEW/COMMAND/STATUSLINE/SEARCH/LIST）与 `design-tokens.md` 是行为唯一事实来源；本节只记录裁决结论，不复制契约矩阵。
+
+**MUST**
+
+1. **C01 A**：状态栏禁止渲染快捷键提示；按键提示只允许出现在删除确认框、命令补全 S4 参数面板、tutor 覆盖层。`STATUSLINE-CONTRACT` 增硬约束，`COMMAND-CONTRACT` §7 删 S1/S2/S3 按键提示行（保留 S4）。
+2. **C02 A**：Visual 高亮分 `visual_cursor`（光标所在选中项）/ `visual_selected`（非光标选中项）两个主题 token；`design-tokens.md` 改双 token，各列表视图统一引用、不得自选颜色。
+3. **C03 A**：状态栏模式名映射新增 `REPLACE`（交互输入期间）/ `REPLACE CONFIRM`（确认流程期间）。
+4. **C04 A**：空结果时 `l`/`Enter` 无效（不进 S2），状态栏显示 `0 results`。
+5. **C05 A**：`:find` 结果可删除（`dd`/`d`/`D`），`:grep` 结果只读；`VIEW-CONTRACT` §3.7 改为「`:grep` 只读；`:find` 可删除」。
+6. **C06 A**：搜索结果 S2/S3 屏蔽 `:`（与 frecency 对齐，不响应 `:`）；重写 SEARCH §7 该条。
+7. **C07 A**：折叠（`zc`）仅 `:grep` 结果适用；`:find` 不折叠，删除「折叠误套到 `:find`」尾段。
+8. **C08 A**：状态栏 `GREP VISUAL` 只表示 Visual，删除「（折叠模式）」误标；折叠不改模式名。
+9. **C09 A**：`t` 在 Visual 下标记整个选区并退出 Visual 回 S2（tags 保留）；§3.4 补「退出 Visual 回 S2」。
+10. **C10 A**：删除/改写 §9 落地状态块中「`O` 输入态 Esc 沿用直接退出」的旧表述，统一为「Esc 回 S2（不退出）」（FIND-UNIFY 替代早前裁决）。
+11. **C11 A**：状态栏中段只放选择/标记/进度反馈，禁止放按键提示（与 C01 合并处理）。
+12. **U01**：Visual / tagged 状态栏反馈文案统一中文——`可视选中 (N)` / `已标记 N 项`。
+13. **U02**：数字前缀超范围时跳到边界项并提示（固定文案「跳至边界」）。
+14. **U04**：Visual 下 `5j`/`5k` 扩展/收缩选区 5 项（Vim 语义）；**U06**：Visual 下 `gg`/`G` 移动并扩展选区到首/尾。
+15. **U05**：Visual 下 `Tab` 切焦点并保留选区。
+16. **U07**：S2'（焦点在查看区）时列表停止响应 j/k；`Tab` 回 S2 恢复预览跟随。
+17. **U08**：空结果状态栏 `0 results`。
+18. **U09**：折叠状态仅本次视图有效（重新搜索 / 退出搜索视图后重置为展开）。
+19. **U10**：搜索结果列表启用 `Ctrl-u`/`Ctrl-d`（半页步进），对齐目录列表。
+20. **U11**：复制（`yy`/`yc` 等）不移动光标；批量删除（Visual/tags 选区 + `d`）作为一次撤销单元（一次撤销全部）。
+21. **U12**：折叠时状态栏计数显示「文件索引/文件总数」；展开时显示「匹配行索引/匹配行总数」。
+22. **U13**：搜索结果视图明确禁用 `zd`/`zf`/`=`（不写即可能被误实现）。
+23. **U14**：新增 `docs/LIST-CONTRACT.md`，作为目录列表 / 搜索结果 / frecency / 命令补全共享的列表类交互语义唯一事实来源，接入 AGENTS §1/§2/§11。
+
+**OUT_OF_SCOPE**：不改 `:grep` 只读约束（除 `:replace` 外）；不新增 crate；搜索结果列表不进入命令模式（S2/S3 屏蔽 `:`）；不自动发版（REL-8）。
+
+**门禁**：AGENTS §6 全量；`cargo fmt` / `clippy -D warnings` / `build` / `test` / `--version` 通过；harness 一致性核对通过；真实终端视觉渲染人工 deferred。

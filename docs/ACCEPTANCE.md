@@ -2004,7 +2004,7 @@
 - [x] RC-4 没有任何已替换匹配的文件不算被改：无替换或全部撤回的会话不入撤销栈（2026-12-05 REPLACE-CONF-4 验：`replace_conf_touched_follows_states` 覆盖「只含跳过的文件不算被改」与「全部撤回后被改文件为空、内容还原」；`finish` 以 `touched_files` 为准入，`replace_conf_u_key_and_note` 验证被撤回的 a.txt 不进撤销记录）
 - [x] RC-5 `l` 替换当前这一处并退出、给汇总；写入失败同样退出并计失败（`replace_conf_l_replaces_and_exits`：含停在最后一处、写失败退出且不入撤销栈）
 - [x] RC-6 `u` 撤回最近一处已替换：文件与内存恢复、光标回到该处、可连续撤回、其间跳过的保持跳过、前进越过已处理项；无可撤回时提示；写失败时保持已替换（2026-12-05 REPLACE-CONF-4 验：`replace_conf_u_undo_last_replaced`、`replace_conf_u_nothing_to_undo`、`replace_conf_u_write_failure_keeps_state`、`replace_conf_u_key_and_note`；其中流程层用例的夹具问题随 CI-FIX-1 修复；三平台 CI 结论见 STATE 的 CI-FIX 关闭记录）
-- [x] RC-7 提示行为 `替换 N/M · file:line · y/n/l/a/q/u`，不新增状态栏模式名（`replace3_status_progress_hint` 等既有用例已更新；2026-12-05 REPLACE-CONF-3 门禁：fmt / clippy / build / 907 单测 + 14 集成通过）
+- [x] RC-7 提示行为 `替换 N/M · file:line · y/n/l/a/q/u`，badge 显示 `REPLACE` / `REPLACE CONFIRM`（C03 A，2026-12-08 修订；`replace3_status_progress_hint` 等既有用例已更新；2026-12-05 REPLACE-CONF-3 门禁：fmt / clippy / build / 907 单测 + 14 集成通过）
 - [x] RC-8 基准复测：`a` 1 MiB × 500 处由秒级降到百毫秒内（2026-12-05 本机 release 临时基准，同机同批文件对比旧 `a`：64 KiB×109 0.11 s→0.0002 s、1 MiB×101 1.4 s→0.0011 s、1 MiB×520 6.3 s→0.0007 s、4 MiB×101 3.2 s→0.033 s、16 MiB×21 3.7 s→0.099 s；规划耗时不变）
 
 ## 159. CI-FIX — main CI 转绿（见 SPEC CI-FIX 节）

@@ -1695,3 +1695,18 @@
 - [x] FIX-MULTISELECT 搜索列表多选与 gg/G（v/t/J/K 可用；gg/G 支持数字前缀；:grep 只读不变；2026-12-07：`live_find_key` 增 `count` 参数、j/k/G/g 消费 count；1 项回归；全门禁绿）
 - [x] ALIGN-CONFIRM 多选删除确认对话框复用目录列表（j/k 导航、滚动条、条目数；不另写一套；2026-12-07：`ConfirmLiveFindDelete` InputMode + `LiveFindOutcome::ConfirmDelete` + 复用 `render_confirm`；1 项回归；全门禁绿）
 - [x] DOC-SYNC 契约/指南/决策/验收同步（VIEW/SEARCH/STATUSLINE 契约 + GUIDE + NOTES + ACCEPTANCE；一致性核对；2026-12-07：§176–§180 验收条目、GUIDE 焦点切换/搜索/鼠标/多选、NOTES 三项 WHY；harness 十六条全绿）
+
+## CONTRACT-FIX — C01-C11/U01-U14 契约落地核查后的残留对齐（2026-12-08 登记；用户裁决复核，待执行）
+
+> 来源：用户对 2026-12-08《契约推荐值核查报告》给出裁决（C01-C11 全 A + U01-U14），CONTRACT-FIRST 批次（98e03bc）已落地大部分契约与关键代码（REPLACE badge / CmdComp g_pending / 中文文案），但复核发现残留冲突、缺失项与代码未对齐项。编号冲突检查：`CONTRACT-FIX` 前缀在 docs/ 与 src/ 零命中。顺序：doc 清理 → 缺失补齐 → 集成 → 代码对齐 → DOC-SYNC 收口。不发布。
+
+- [x] CONTRACT-FIX-1 C03 清理「不新增状态栏模式名」残留：COMMAND-CONTRACT §10.5 L254、SPEC REPLACE 硬约束、ACCEPTANCE RC-7 对齐已实现的 `REPLACE` / `REPLACE CONFIRM` 模式名（STATUSLINE §3；代码已实现，见 `replace_mod.rs` C03 测试）
+- [x] CONTRACT-FIX-2 C09 SEARCH-CONTRACT §3.4 `t` 补「退出 Visual 回 S2」，与 §4.7b / LIST-CONTRACT §4 对齐
+- [x] CONTRACT-FIX-3 C10 SPEC FIND/SEARCH 节「S1 Esc 直接退出」陈旧表述改「Esc 回 S2」（FIND-UNIFY），并复核 NOTES 决策② 补修订注记
+- [x] CONTRACT-FIX-4 C07 grep 折叠 `yy` 语义对齐：SEARCH §4.6 `:grep` 表 L246 + LIST §6 补折叠（复制文件路径）/展开（复制匹配行文本）区分
+- [x] CONTRACT-FIX-5 U10 Ctrl-u/d/f/b 搜索结果列表：SEARCH §3.3/§4.6 + LIST §2 补定义，并对齐目录列表（代码 `HalfPageUp/HalfPageDown` 已存在，核对 LiveFind 消费）
+- [x] CONTRACT-FIX-6 U13 搜索视图明确禁用 `zd`/`zf`/`=`：SEARCH §4.5/§6 补显式声明（当前仅 §4.5 提 `zf`）
+- [x] CONTRACT-FIX-7 U14 LIST-CONTRACT.md 接入 AGENTS.md §1 必读顺序 + §2 文档职责表（文件已建，未挂接）
+- [x] CONTRACT-FIX-8 C02 `visual_cursor`/`visual_selected` 双 token 跨视图代码实现（当前仍共用 `selected_row_style`，design-tokens/契约已定义）
+- [x] CONTRACT-FIX-9 U02/U04/U09 边界行为代码对齐：U02 边界提示、U04 LiveFind Visual Nj/Nk/g 边界消费、U09 临时状态重置清 g_pending（STATE 记为 deferred）
+- [x] CONTRACT-FIX-10 DOC-SYNC 收口：SPEC 补 CONTRACT-FIRST 裁决节（REQ/CUT/WHY）、NOTES/ACCEPTANCE/STATE 同步、harness 一致性核对
