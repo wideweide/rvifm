@@ -300,6 +300,9 @@ mod tests {
     #[test]
     fn user_theme_discover_load_and_activate() {
         // M9-6：用户 TOML 主题发现与加载（目录注入，无 env 污染）。
+        // CI-FIX-6：set_user_theme_from 改全局 ACTIVE，持 TEST_LOCK 与
+        // 颜色敏感渲染测试串行，避免并行污染。
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let tmp = TempDir::new().unwrap();
         let themes_dir = tmp.path().join("themes");
         std::fs::create_dir_all(&themes_dir).unwrap();

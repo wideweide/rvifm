@@ -1356,6 +1356,12 @@ fn contract3_statusline_badge_rendered_no_legacy_text() {
 
 #[test]
 fn sl3seg_input_modes_render_three_segments() {
+    // CI-FIX-6：断言 badge 背景色 = 全局主题敏感读取，与主题激活测试
+    // （theme::TEST_LOCK）串行——否则并行下另一线程 set_builtin 中途
+    // 改 ACTIVE，statusline_badge_style().bg 读到中途值导致偶发失败。
+    let _guard = crate::theme::TEST_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     let tmp = TempDir::new().unwrap();
     fs::write(tmp.path().join("a.txt"), "payload").unwrap();
     let state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());

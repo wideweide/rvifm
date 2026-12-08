@@ -2732,5 +2732,11 @@ S1 Enter 从「进入 S2」改为「直接跳转高亮项并退出」——用�
 
 **为什么 U02 只留人工验证**：边界提示代码文案 `跳至边界: 第 N 项不存在` 与 LIST-CONTRACT L45 / SEARCH-CONTRACT L290 逐字一致（静态已核对）；真实终端显示效果依赖 TUI 环境，留作人工 deferred 验收。
 
+### 2026-12-08 — CI-FIX-6：测试并行主题态竞态 flaky 根因
+
+**为什么 `cargo test` 不带 `--test-threads=1` 会偶发挂 `sl3seg`**：主题激活类测试（`set_builtin` / `activate` / `set_user_theme_from`）改的是进程级全局 `theme::ACTIVE`（`RwLock<Option<..>>`），并已持 `theme::TEST_LOCK` 串行——但**断言主题敏感背景色的渲染读取者**（如 `sl3seg` 读 `statusline_badge_style().bg`）从未持锁。并行下：线程 A 正在 `set_builtin("gruvbox-dark")` 中途写 ACTIVE（先清旧样式再入新样式的窗口期），线程 B 同时 `statusline_badge_style()` 读到「已清未入」的中途值，`bg` 与 B 预期的 `badge_bg` 不等 → `has_badge_bg == false` 断言失败。
+
+**为什么选「读取者补锁」而非「改实现」**：主题全局态是既有架构（M9/M34 设计），不是本次引入；真正缺口是注释（theme.rs L40）早已声明「激活类测试与颜色敏感渲染测试须共用 TEST_LOCK」却没执行。修法是让该注释落地——读取者持同一把 `TEST_LOCK`，写者再无并发窗口。另补一个漏锁的写者 `user_theme_discover_load_and_activate`（同样改 ACTIVE 却未持锁）。修完并行 `cargo test --lib` 5/5 全绿（修复前约 3/5 挂 sl3seg）。CI 早已用 `--test-threads=1` 规避，故这是「本机可见 flaky」而非「CI 红灯」，但根因收掉后本地并行也可放心跑。
+
 
 

@@ -1722,3 +1722,10 @@
 - [x] CONTRACT-FIX-2-4 U12 折叠 grep 时状态栏右段 N/M 显示「文件索引/文件总数」（展开才显示「匹配行索引/匹配行总数」）
 - [x] CONTRACT-FIX-2-5 U10 核对：契约仅定义 `Ctrl-d`/`Ctrl-u` 半页（对齐目录列表），目录列表无全页导航（`f`/`F`=首字母搜索）——非冲突，不落代码
 - [x] CONTRACT-FIX-2-6 U02 核对：代码文案 `跳至边界: 第 N 项不存在` 与 LIST-CONTRACT L45 / SEARCH-CONTRACT L290 一致——真实终端显示为人工 deferred
+
+## CI-FIX-6 — 收掉测试并行主题态竞态 flaky（2026-12-08 用户指令）
+
+> 来源：CONTRACT-FIX-2 复核时发现本机并行 `cargo test`（不带 `--test-threads=1`）偶发失败 `render_mod::sl3seg_input_modes_render_three_segments`，CI 虽用 `--test-threads=1` 规避，根因仍在。编号检查：`CI-FIX-6` 前缀 docs/ + src/ 零命中（CI-FIX-5 已完成）。不发布。
+
+- [x] CI-FIX-6-1 根因定位：主题激活测试（写 `theme::ACTIVE`）持 `TEST_LOCK`，但断言主题敏感背景色的渲染**读取者**（如 `sl3seg` 读 `statusline_badge_style().bg`）未持锁——并行下另一线程 `set_builtin` 中途改 ACTIVE，读取者读到中途值。
+- [x] CI-FIX-6-2 修复：color-asserting 渲染读取者持 `TEST_LOCK`（`sl3seg_input_modes_render_three_segments`）；补齐漏锁的主题写者 `user_theme_discover_load_and_activate`。并行 `cargo test --lib` 5/5 全绿（修复前约 3/5 挂 sl3seg）。
