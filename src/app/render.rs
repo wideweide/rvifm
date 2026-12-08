@@ -2018,7 +2018,7 @@ pub(crate) fn render_live_find(
     let visual_hint = if let Some(anchor) = lf.visual {
         let lo = anchor.min(lf.cursor);
         let hi = anchor.max(lf.cursor);
-        format!("  可视选中 ({})", hi - lo + 1)
+        format!("  已选中 {} 项", hi - lo + 1)
     } else {
         String::new()
     };
@@ -2066,8 +2066,17 @@ pub(crate) fn render_live_find(
         )
     };
     // SEARCH-CONTRACT §5：N/M 语义——S1/S2 用结果索引/结果数；S2' 用滚动行/总行。
+    // U12：折叠时用「文件索引/文件总数」，展开时才用「匹配行索引/匹配行总数」。
     let (nm_now, nm_total) = if focus_viewer {
         (lf.preview.scroll + 1, lf.preview.line_count)
+    } else if lf.folded && lf.mode == crate::search::SearchKind::Grep {
+        let groups = lf.grep_groups();
+        let file_idx = groups
+            .iter()
+            .position(|(_, idxs)| idxs.contains(&lf.cursor))
+            .map(|g| g + 1)
+            .unwrap_or(0);
+        (file_idx, groups.len())
     } else {
         (
             if lf.filtered.is_empty() {
@@ -4128,6 +4137,7 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                 .as_millis()
                 / 500)
                 .is_multiple_of(2);
+            // C01/COMMAND §7：状态栏中段禁止按键提示；仅 S4 参数面板保留。
             let (name, prefix, hint) = match comp {
                 None => ("COMMAND", ":", ""),
                 Some(c) if c.arg.is_some() => (
@@ -4138,25 +4148,13 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                 Some(c) if c.normal => {
                     let visual = c.visual.is_some() || !c.tags.is_empty();
                     if visual {
-                        (
-                            "COMMAND VISUAL",
-                            "",
-                            " d 删除 · t 标记 · yy 复制 · Esc 返回 · Ctrl-C 取消",
-                        )
+                        ("COMMAND VISUAL", "", "")
                     } else {
-                        ("COMMAND NORMAL", "", " Esc 填充当前输入内容 · Ctrl-C 取消")
+                        ("COMMAND NORMAL", "", "")
                     }
                 }
-                Some(c) if c.candidates.is_empty() => (
-                    "COMMAND",
-                    ":",
-                    " 无匹配项 · Enter 直接执行 · Esc 进入 Normal · Ctrl-C 取消",
-                ),
-                Some(_) => (
-                    "COMMAND",
-                    ":",
-                    " Enter 填充（具体命令名补空格）· Ctrl-Enter 直接执行 · Esc 进入 Normal · Ctrl-C 取消",
-                ),
+                Some(c) if c.candidates.is_empty() => ("COMMAND", ":", " 无匹配项"),
+                Some(_) => ("COMMAND", ":", ""),
             };
             let text = if prefix == ":" {
                 format!("{prefix}{input}{}{hint}", if blink { "▋" } else { " " })
@@ -4257,7 +4255,7 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                 spans.push(Span::from(format!("  /{}  [{cur}/{total}]", sq.query)));
             }
             if let Some((lo, hi)) = tab.focused_visual_range() {
-                spans.push(Span::from(format!("  可视选中 ({})", hi - lo + 1)));
+                spans.push(Span::from(format!("  已选中 {} 个文件", hi - lo + 1)));
             }
             let tagged = tab.tagged_count_focused();
             if tagged > 0 {

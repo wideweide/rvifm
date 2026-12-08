@@ -295,18 +295,18 @@ grep 结果列表分层渲染（只改渲染/交互层，不改搜索结果数�
 
 | 前置状态 | 按键 | 期望状态 | 期望渲染（状态栏） |
 |---|---|---|---|
-| S2 NORMAL | `v` | S3 Visual | badge 模式名追加 "VISUAL"（如 `FIND VISUAL` / `GREP VISUAL` / `VISUAL` / `COMMAND VISUAL` / `FRECENCY VISUAL`）；中段追加 `可视选中 (1)` |
-| S3 Visual（选中 3 项） | `j` 扩展 1 项 | S3 Visual 选中 4 项 | 中段更新为 `可视选中 (4)`；背景选中区实时扩展（`visual_selected` token）；起点锚点行保持 `visual_cursor` token 高亮（design-tokens.md C02） |
-| S3 Visual（选中 4 项） | `k` 收缩 1 项 | S3 Visual 选中 3 项 | 中段更新为 `可视选中 (3)`；背景选中区实时收缩 |
-| S3 Visual | `t` | 退出 Visual，选中项提交为 tags | 中段追加 `已标记 N 项`；**可视选中提示消失**；badge 恢复非 Visual 模式名 |
+| S2 NORMAL | `v` | S3 Visual | badge 模式名追加 "VISUAL"（如 `FIND VISUAL` / `GREP VISUAL` / `VISUAL` / `COMMAND VISUAL` / `FRECENCY VISUAL`）；中段追加 `已选中 1 项` |
+| S3 Visual（选中 3 项） | `j` 扩展 1 项 | S3 Visual 选中 4 项 | 中段更新为 `已选中 4 项`；背景选中区实时扩展（`visual_selected` token）；起点锚点行保持 `visual_cursor` token 高亮（design-tokens.md C02） |
+| S3 Visual（选中 4 项） | `k` 收缩 1 项 | S3 Visual 选中 3 项 | 中段更新为 `已选中 3 项`；背景选中区实时收缩 |
+| S3 Visual | `t` | 退出 Visual，选中项提交为 tags | 中段追加 `已标记 N 项`；**已选中提示消失**；badge 恢复非 Visual 模式名 |
 | S2 Normal（光标在未标记项） | `t` | 切换该项的 tags | 中段追加 `已标记 1 项`（未标记→标记）；或移除该行（标记→未标记） |
-| 任意 Visual 态 | `v` / `Esc` | 退出 Visual | 中段 `可视选中 (N)` 消失；badge 恢复非 Visual 模式名；**tags 不清除**（vifm 语义） |
+| 任意 Visual 态 | `v` / `Esc` | 退出 Visual | 中段 `已选中 N 项` 消失；badge 恢复非 Visual 模式名；**tags 不清除**（vifm 语义） |
 
 **临时状态重置**（U09）：Visual 选区、tags、count/g_pending 等均为**本次视图临时状态**；重新搜索（S1 回车重扫）或退出搜索视图（S2 Esc/Ctrl-C）后自动重置，不跨搜索会话保留。
 
 落地规则：
 - **mode name**（左段 badge）：`statusline_mode_name(tab)` 统一判定逻辑——目录列表看 `tab.focused_visual_range().is_some()`；搜索视图看 `state.live_find.as_ref().map_or(false, |lf| lf.visual.is_some())`；frecency 看 `tab.pane_frecency.as_ref().map_or(false, |p| p.visual.is_some())`。
-- **中段 N selected / N tagged**：`InputMode::Normal` 分支统一渲染路径——目录列表看 `tab.focused_visual_range()` / `tab.tagged_count_focused()`；搜索视图从 `state.live_find` 取 `visual` 和 `tags.len()`；frecency 同理。
+- **中段 `已选中 N 个文件` / `已选中 N 项` / `已标记 N 项`**：`InputMode::Normal` 分支统一渲染路径——目录列表看 `tab.focused_visual_range()` / `tab.tagged_count_focused()`；搜索视图从 `state.live_find` 取 `visual` 和 `tags.len()`；frecency 同理。
 - **退出 Visual 不清 tags**（vifm 语义）：v/Esc 只清 visual，tags 保留。
 
 ### 4.7c 多选删除确认对话框（modal overlay）

@@ -1711,3 +1711,14 @@
 - [x] CONTRACT-FIX-8 C02 `visual_cursor`/`visual_selected` 双 token 跨视图代码实现（当前仍共用 `selected_row_style`，design-tokens/契约已定义）
 - [x] CONTRACT-FIX-9 U02/U04/U09 边界行为代码对齐：U02 边界提示、U04 LiveFind Visual Nj/Nk/g 边界消费、U09 临时状态重置清 g_pending（STATE 记为 deferred）
 - [x] CONTRACT-FIX-10 DOC-SYNC 收口：SPEC 补 CONTRACT-FIRST 裁决节（REQ/CUT/WHY）、NOTES/ACCEPTANCE/STATE 同步、harness 一致性核对
+
+## CONTRACT-FIX-2 — 第二轮契约×代码对齐（2026-12-08 用户「检查确认」C01/U01/U13/U10/U12/U02）
+
+> 来源：用户复核 CONTRACT-FIX 后指出 6 处残留——C01 命令补全状态栏仍渲染旧按键提示、U01 Visual 文案未统一、U13 zd/zf/= fall-through 风险、U10 Ctrl-f/b 未实现、U12 折叠 N/M 双口径、U02 超范围提示需人工验证。编号检查：`CONTRACT-FIX-2` 前缀 docs/ + src/ 零命中。不发布。
+
+- [x] CONTRACT-FIX-2-1 C01 命令补全状态栏去除 S1/S2/S3 按键提示（保留 S4 参数面板 + 「无匹配项」，COMMAND §7 / STATUSLINE §1）
+- [x] CONTRACT-FIX-2-2 U01 Visual 文案统一「已选中 N 个文件 / 已选中 N 项」+ 契约 4 处（STATUSLINE/SEARCH/LIST/SPEC）+ 渲染测试
+- [x] CONTRACT-FIX-2-3 U13 修复 z_pending 非 `zc` 的 fall-through：`z` 后非 `c` 键直接阻断并给「已禁用」提示，`z+d` 不再在 :find 结果误触发删除 + 回归测试
+- [x] CONTRACT-FIX-2-4 U12 折叠 grep 时状态栏右段 N/M 显示「文件索引/文件总数」（展开才显示「匹配行索引/匹配行总数」）
+- [x] CONTRACT-FIX-2-5 U10 核对：契约仅定义 `Ctrl-d`/`Ctrl-u` 半页（对齐目录列表），目录列表无全页导航（`f`/`F`=首字母搜索）——非冲突，不落代码
+- [x] CONTRACT-FIX-2-6 U02 核对：代码文案 `跳至边界: 第 N 项不存在` 与 LIST-CONTRACT L45 / SEARCH-CONTRACT L290 一致——真实终端显示为人工 deferred

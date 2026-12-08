@@ -877,6 +877,10 @@ pub(crate) fn live_find_key(
                 }
                 return LiveFindOutcome::Stay((None, None));
             }
+            // U13：搜索视图禁用 zd/zf/=——`z` 后非 `c` 的按键不回退到单键处理，
+            // 避免 z+d 误触发删除（:find 可删）等意外。
+            *msg = Some("搜索视图仅支持 zc（折叠）；zd/zf/= 已禁用".to_owned());
+            return LiveFindOutcome::Stay((None, None));
         }
         if key.code == KeyCode::Char('z') && !ctrl {
             lf.z_pending = true;

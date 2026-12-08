@@ -297,7 +297,7 @@ fn render_highlights_visual_range() {
         .map(|x| buffer[(x, 7)].symbol())
         .collect::<String>()
         .replace(' ', "");
-    assert!(status.contains("可视选中(2)"), "status: {status}");
+    assert!(status.contains("已选中2个文件"), "status: {status}");
 }
 
 #[test]

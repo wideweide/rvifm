@@ -67,8 +67,8 @@
 - 起点行同时渲染两种样式时只渲染 `visual_selected`（光标停在起点行时额外用 `visual_cursor` 高亮 cursor position + visual range 起点重叠）
 
 **状态栏反馈**（STATUSLINE-CONTRACT §4.7b / §5 / SEARCH-CONTRACT §4.7b）：
-- Visual 中：badge 模式名追加 "VISUAL"；中段 `可视选中 (N)`，N 随 j/k 实时更新
-- 退出 Visual：badge 恢复非 Visual 模式名；中段 `可视选中` 消失
+- Visual 中：badge 模式名追加 "VISUAL"；中段 `已选中 N 个文件`，N 随 j/k 实时更新
+- 退出 Visual：badge 恢复非 Visual 模式名；中段 `已选中` 消失
 
 ### 3.2 Visual 下的扩展（§3.2，U04/U06）
 

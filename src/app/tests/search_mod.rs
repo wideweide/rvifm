@@ -1973,6 +1973,33 @@ fn grep_layer_fold_toggle_and_navigation() {
 }
 
 #[test]
+fn search_z_non_fold_key_disabled_no_fallthrough() {
+    // U13：搜索视图禁用 zd/zf/=——`z` 后非 `c` 的按键不回退到单键处理，
+    // 避免 z+d 在 :find 结果中误触发删除。
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("a.txt"), "A").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let _ = exec_command_impl(&mut state, "find txt");
+    assert!(state.live_find.is_some(), ":find 进 S2");
+
+    let mut msg = None;
+    let ck = |c: char| KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE);
+    for key in ['d', 'f', '='] {
+        let _ = live_find_key(&mut state, &mut msg, ck('z'), true, false, 12, None);
+        let _ = live_find_key(&mut state, &mut msg, ck(key), true, false, 12, None);
+        assert_eq!(
+            state.live_find.as_ref().unwrap().filtered.len(),
+            1,
+            "z+{key} 不得误删/误触发: {msg:?}"
+        );
+        assert!(
+            msg.as_deref().is_some_and(|m| m.contains("已禁用")),
+            "z+{key} 应给禁用提示: {msg:?}"
+        );
+    }
+}
+
+#[test]
 fn search_viewer_keys_grep_hitline_scroll() {
     // SEARCH-VIEWER-KEYS / GREP-HITLINE：grep 命中行定位 + 查看区 j/k/G/gg/Tab。
     let tmp = TempDir::new().unwrap();
