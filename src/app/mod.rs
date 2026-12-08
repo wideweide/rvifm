@@ -1063,6 +1063,8 @@ fn draw_and_snapshot<B: ratatui::backend::Backend>(
     mode: &InputMode,
     msg: Option<&str>,
 ) -> Result<(), B::Error> {
+    // SCROLL-PERF：每帧渲染耗时 span（disabled 时 None，零开销）。
+    let _render_span = crate::perf_log::Span::new("frame");
     let completed = terminal.draw(|frame| render(frame, state, mode, msg))?;
     state.screen_buf = Some(completed.buffer.clone());
     Ok(())
@@ -1899,6 +1901,8 @@ fn run_with_initial_mode(
                 std::time::Instant::now() + std::time::Duration::from_millis(IME_PERIODIC_MS);
         }
         if let Some(Event::Key(key)) = key_ev {
+            // SCROLL-PERF：按键处理总耗时 span（disabled 时 None，零开销）。
+            let _key_span = crate::perf_log::Span::new("key");
             // M43-1：tutor 标记键前置拦截（透明放行——练习键不拦，标记在
             // 任意模式生效：命令输入/覆盖层激活时也可 Ctrl+Y/N 标记）。
             match tutor_hotkey(&mut state, &key) {

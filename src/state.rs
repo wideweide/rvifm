@@ -1542,12 +1542,36 @@ impl AppState {
             .checked_sub(std::time::Duration::from_millis(debounce_ms + 1))
             .unwrap_or(std::time::Instant::now());
         tab.viewer_pending = Some((target.clone(), loading_start));
+        // SCROLL-PERF：递增前若已有在途 special worker（viewer_pending 刚被本次
+        // 赋值，不能用），视为被取消。
+        if self.special_pending.is_some() {
+            crate::perf_log::inc_preview_cancelled();
+        }
         self.preview_generation = self.preview_generation.wrapping_add(1);
         let generation = self.preview_generation;
         let tx = self.preview_tx.clone();
         let threshold = self.config.preview.virtual_text_threshold;
+        // SCROLL-PERF：记录 worker spawn（disabled 时闭包不执行）。
+        let spawn_path = target.clone();
+        crate::perf_log::record("preview_spawn", || {
+            format!(
+                "\"path\":\"{}\",\"kind\":\"{}\",\"generation\":{generation}",
+                spawn_path.display(),
+                crate::perf_log::preview_kind(&spawn_path)
+            )
+        });
         std::thread::spawn(move || {
+            let started = std::time::Instant::now();
             let payload = crate::preview::load_viewer_payload_at(&target, threshold);
+            // SCROLL-PERF：记录 worker 完成耗时（结果发送前）。
+            let dur_ms = started.elapsed().as_secs_f64() * 1000.0;
+            crate::perf_log::record("preview_done", || {
+                format!(
+                    "\"path\":\"{}\",\"kind\":\"{}\",\"dur_ms\":{dur_ms:.3},\"generation\":{generation}",
+                    target.display(),
+                    crate::perf_log::preview_kind(&target)
+                )
+            });
             let _ = tx.send(PreviewJobResult {
                 generation,
                 kind: PreviewJobKind::Viewer,
@@ -1619,6 +1643,10 @@ impl AppState {
             return;
         }
         self.image_failed = None;
+        // SCROLL-PERF：递增前若已有在途图片解码 worker，视为被取消。
+        if self.image_pending.is_some() {
+            crate::perf_log::inc_preview_cancelled();
+        }
         self.image_pending = Some(path.to_path_buf());
         self.image_pending_since = Some(std::time::Instant::now());
         let target = path.to_path_buf();
@@ -1626,8 +1654,24 @@ impl AppState {
         let generation = self.image_generation;
         let max_side = self.config.preview.image_max_side.clamp(1, 4096);
         let tx = self.preview_tx.clone();
+        // SCROLL-PERF：记录图片解码 worker spawn（disabled 时闭包不执行）。
+        crate::perf_log::record("preview_spawn", || {
+            format!(
+                "\"path\":\"{}\",\"kind\":\"image\",\"generation\":{generation}",
+                target.display()
+            )
+        });
         std::thread::spawn(move || {
+            let started = std::time::Instant::now();
             let image = crate::image::decode_for_preview(&target, max_side).ok();
+            // SCROLL-PERF：记录 worker 完成耗时。
+            let dur_ms = started.elapsed().as_secs_f64() * 1000.0;
+            crate::perf_log::record("preview_done", || {
+                format!(
+                    "\"path\":\"{}\",\"kind\":\"image\",\"dur_ms\":{dur_ms:.3},\"generation\":{generation}",
+                    target.display()
+                )
+            });
             let _ = tx.send(PreviewJobResult {
                 generation,
                 kind: PreviewJobKind::Image,
@@ -1644,6 +1688,10 @@ impl AppState {
 
     /// M92-2：按可见行补齐 size/mtime/perm（懒加载属性第二阶段）。
     pub fn fill_visible_attrs(&mut self, tab_id: usize, right: bool, start: usize, count: usize) {
+        // SCROLL-PERF：可观测性——批量 stat 条数与总耗时（disabled 时零开销）。
+        let perf_enabled = crate::perf_log::enabled();
+        let perf_start = perf_enabled.then(std::time::Instant::now);
+        let mut perf_filled = 0usize;
         let Some(tab) = self.tabs.get_mut(tab_id) else {
             return;
         };
@@ -1680,6 +1728,13 @@ impl AppState {
                 .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
                 .map(|d| d.as_secs())
                 .unwrap_or(0);
+            perf_filled += 1;
+        }
+        if perf_enabled && perf_filled > 0 {
+            let elapsed_ms = perf_start.unwrap().elapsed().as_secs_f64() * 1000.0;
+            crate::perf_log::record("fill_attrs", || {
+                format!("\"filled\":{perf_filled},\"dur_ms\":{elapsed_ms:.3}")
+            });
         }
     }
 
@@ -1977,12 +2032,25 @@ impl AppState {
         }
         self.special_pending = Some(path.to_path_buf());
         let target = path.to_path_buf();
+        // SCROLL-PERF：递增前若已有在途 viewer worker，视为被取消。
+        if self.active_tab().viewer_pending.is_some() {
+            crate::perf_log::inc_preview_cancelled();
+        }
         self.preview_generation = self.preview_generation.wrapping_add(1);
         let generation = self.preview_generation;
+        // SCROLL-PERF：记录 special worker spawn（disabled 时闭包不执行）。
+        crate::perf_log::record("preview_spawn", || {
+            format!(
+                "\"path\":\"{}\",\"kind\":\"{}\",\"generation\":{generation}",
+                target.display(),
+                crate::perf_log::preview_kind(&target)
+            )
+        });
         if is_md {
             self.md_preview_pending = Some((target.clone(), markdown_width));
             let md_tx = self.md_tx.clone();
             std::thread::spawn(move || {
+                let started = std::time::Instant::now();
                 let lines = std::fs::read_to_string(&target)
                     .ok()
                     .and_then(|text| {
@@ -1990,6 +2058,14 @@ impl AppState {
                     })
                     .map(|text| strip_mdcat_reference_block(text.lines))
                     .unwrap_or_default();
+                // SCROLL-PERF：记录 worker 完成耗时。
+                let dur_ms = started.elapsed().as_secs_f64() * 1000.0;
+                crate::perf_log::record("preview_done", || {
+                    format!(
+                        "\"path\":\"{}\",\"kind\":\"markdown\",\"dur_ms\":{dur_ms:.3},\"generation\":{generation}",
+                        target.display()
+                    )
+                });
                 let _ = md_tx.send((generation, target, markdown_width, lines));
             });
             return;
@@ -1997,8 +2073,18 @@ impl AppState {
         let tx = self.preview_tx.clone();
         let providers = self.config.preview.providers.clone();
         std::thread::spawn(move || {
+            let started = std::time::Instant::now();
             let lines =
                 crate::preview::load_special_preview_lines(&target, external_enabled, &providers);
+            // SCROLL-PERF：记录 worker 完成耗时。
+            let dur_ms = started.elapsed().as_secs_f64() * 1000.0;
+            crate::perf_log::record("preview_done", || {
+                format!(
+                    "\"path\":\"{}\",\"kind\":\"{}\",\"dur_ms\":{dur_ms:.3},\"generation\":{generation}",
+                    target.display(),
+                    crate::perf_log::preview_kind(&target)
+                )
+            });
             let _ = tx.send(PreviewJobResult {
                 generation,
                 kind: PreviewJobKind::Special,
@@ -2025,6 +2111,8 @@ impl AppState {
                         self.image_pending_since = None;
                     }
                     if result.generation != self.image_generation {
+                        // SCROLL-PERF：已完成但被丢弃的图片结果计数。
+                        crate::perf_log::inc_preview_dropped();
                         continue;
                     }
                     match result.image {
@@ -2042,6 +2130,8 @@ impl AppState {
                 }
                 PreviewJobKind::Special => {
                     if result.generation != self.preview_generation {
+                        // SCROLL-PERF：已完成但被丢弃的 special 结果计数。
+                        crate::perf_log::inc_preview_dropped();
                         continue;
                     }
                     if self.special_pending.as_deref() == Some(result.payload.path.as_path()) {
@@ -2059,6 +2149,8 @@ impl AppState {
                 }
                 PreviewJobKind::Viewer => {
                     if result.generation != self.preview_generation {
+                        // SCROLL-PERF：已完成但被丢弃的 viewer 结果计数。
+                        crate::perf_log::inc_preview_dropped();
                         continue;
                     }
                     let Some(tab) = self.tabs.get_mut(self.active) else {

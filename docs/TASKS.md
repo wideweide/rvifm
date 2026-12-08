@@ -1774,3 +1774,12 @@
 - [x] SCROLL-PERF-1 根因定位：逐帧渲染是否同步 stat / 按键路径同步 read_dir，产出根因报告
 - [x] SCROLL-PERF-2 预览解耦评估：预览已按键线程外异步生成（M60 debounce+worker+generation），评估后台线程 + 防抖/取消必要性
 - [x] SCROLL-PERF-3 按成本落地：ext4 115 文件实测 stat<0.1ms 非主因；预览异步化大重构 deferred（M60 已异步，收益低）；真实卡顿人工复现测量 deferred
+
+## PERF-OBS — SCROLL-PERF 可观测性：RVIFM_PERF_LOG（2026-12-09 用户指令；见 NOTES 2026-12-09 字段说明）
+
+> 来源：SCROLL-PERF 在 agent 测试环境（115 文件 ext4）无法复现，但用户实测 `/home/dlt/Downloads` 有明确卡顿。本轮不做修复，先加可观测性供用户回传日志定位。优先级：5（诊断基础设施）。
+
+- [x] PERF-OBS-1 `RVIFM_PERF_LOG=<path>` 环境变量：每行一条 JSON，固定字段——`key`（按键总耗时）/ `frame`（每帧渲染耗时）/ `fill_attrs`（批量 stat 条数+总耗时）/ `preview_spawn`+`preview_done`（worker spawn/完成时间、耗时、目标文件类型、generation）/ `counters`（preview_cancelled / preview_dropped 退出时 flush）
+- [x] PERF-OBS-2 零开销保证：不设置环境变量时热路径仅一次 `enabled()` 内存读，闭包/字符串格式化不执行（`Span::new` disabled 返回 None，drop 为 no-op）
+- [x] PERF-OBS-3 行为不变：不改变任何现有行为，纯可观测性；新增 2 项单测（preview_kind 分类 / disabled 时 record 闭包不执行）
+- [ ] PERF-OBS-4 TUI 交互人工验证（deferred）：真实终端 `RVIFM_PERF_LOG=/tmp/rvifm.log rvifm` → 进 Downloads → 按住 j 滚动 3 秒 → 开预览滚动 → 退出 → 回传日志字段核对

@@ -116,8 +116,13 @@ fn main() -> std::io::Result<()> {
         None => {}
     }
 
+    // SCROLL-PERF：可观测性——读 RVIFM_PERF_LOG 环境变量并打开日志文件
+    // （未设置时为 no-op，热路径零开销）。
+    rvifm::perf_log::init();
     let terminal = ratatui::init();
     let result = app::run(terminal);
+    // SCROLL-PERF：退出时 flush 累计计数器到日志文件（用户回传用）。
+    rvifm::perf_log::flush_counters();
     ratatui::restore();
     // FEAT-1：退出时恢复鼠标捕获状态（含错误退出路径）。
     let _ = ratatui::crossterm::execute!(

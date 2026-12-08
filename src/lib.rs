@@ -20,6 +20,7 @@ pub mod office;
 pub mod opener;
 pub mod ops;
 pub mod pdf;
+pub mod perf_log;
 pub mod preview;
 pub mod privilege;
 pub mod shell_history;

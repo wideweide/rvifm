@@ -2796,3 +2796,63 @@ S1 Enter 从「进入 S2」改为「直接跳转高亮项并退出」——用�
 - **建议**：用户体感卡顿需人工在真实 Downloads 复现并测量（插桩 `fill_visible_attrs` / preview spawn 的耗时），本机 ext4 115 文件无法复现——评估型任务到此为止，实测 deferred。
 
 **OUT_OF_SCOPE 确认**：不引入新渲染框架；不重写预览引擎。若用户确认卡顿真实存在且可复现，再开独立 PERF 批次做 worker 限流。
+
+---
+
+## 2026-12-09 PERF-OBS — RVIFM_PERF_LOG 可观测性（字段含义 / 解读 / 复现步骤）（WHY）
+
+**背景**：SCROLL-PERF 在 agent 测试环境（115 文件 ext4）无法复现，但用户实测 `/home/dlt/Downloads` 有明确卡顿。本轮不做修复，只加可观测性，让用户在真实环境复现并回传日志，定位「是按键路径慢、渲染慢、stat 慢、还是预览 worker 堆积」。
+
+### 日志格式
+
+每行一条 JSON，字段固定。由 `src/perf_log.rs` 统一写文件（内部加锁，写失败静默）：
+
+| event | 字段 | 含义 |
+|---|---|---|
+| `key` | `dur_ms` | 一次按键从 `Event::Key` 到处理完成的总耗时（含该帧渲染） |
+| `frame` | `dur_ms` | 一帧 `draw_and_snapshot` 渲染耗时（不含按键处理） |
+| `fill_attrs` | `filled`, `dur_ms` | `fill_visible_attrs` 批量 stat：本次补齐了多少条 mtime/perm、总耗时 |
+| `preview_spawn` | `path`, `kind`, `generation` | 预览 worker 已 spawn（kind：`image`/`markdown`/`pdf`/`office`/`archive`/`text`） |
+| `preview_done` | `path`, `kind`, `dur_ms`, `generation` | 预览 worker 完成解码/解析耗时（结果发出前） |
+| `counters` | `preview_cancelled`, `preview_dropped` | 退出时 flush 的累计值：cancelled=新 generation 递增时旧 worker 在途被作废；dropped=结果到达但 generation 不匹配被丢弃 |
+
+### 如何解读（定位卡顿源）
+
+1. **`key` 慢**（>30ms）：按键处理路径本身有同步阻塞（stat / read_dir / 大目录排序）。看相邻的 `fill_attrs` 是否同时出现且 `filled` 大——若是，stat 是主因（机械盘/NFS 会放大）。
+2. **`frame` 慢**（>16ms）：渲染本身重（大列表、复杂语法高亮、预览区大）。与 `key` 叠加时用户体感最明显。
+3. **`preview_done dur_ms` 大**（>200ms）：单个预览文件重（大文件语法高亮 / 大图解码 / 大 Office 解析）。看 `path` 字段定位是哪种文件。
+4. **`counters.preview_dropped` 远大于 `preview_spawn` 数**：快速滚动时 worker 堆积——generation 取消了 spawn，但已 spawn 的线程仍在跑（无法真杀），结果到达即被丢。这是 SCROLL-PERF 评估时假设的 (b) 场景。若 dropped >> spawn，下一步应做 worker 限流（限并发=1）。
+5. **`counters.preview_cancelled`**：每次 generation 递增时已有在途 worker（viewer/special/image 三类 pending 任一）记一次。快速 j/k 时这个值高 = 防抖期内反复投递。
+
+### 用户复现操作步骤
+
+```bash
+# 1. 开启日志启动（用绝对路径）
+RVIFM_PERF_LOG=/tmp/rvifm.log rvifm
+
+# 2. 在 TUI 里复现卡顿
+cd /home/dlt/Downloads        # 进入实测卡顿的目录
+按住 j 滚动 3 秒               # 复现滚动卡顿
+:preview 或开预览滚动          # 复现预览加剧卡顿
+
+# 3. 退出（q 或 :q）——退出时自动 flush counters
+
+# 4. 回传日志
+cat /tmp/rvifm.log
+```
+
+### 零开销保证（disabled 路径）
+
+- 不设 `RVIFM_PERF_LOG` 时：`FILE` 为 `None`。
+- `enabled()` 仅一次 `FILE.get().is_some_and(...)` 内存读（纳秒级）。
+- `record("event", || 重计算)`：disabled 时闭包**不执行**（`if !enabled() { return; }` 在闭包调用之前）。
+- `Span::new("event")`：disabled 返回 `None`，`Option<Span>` 的 drop 是 no-op。
+- `fill_visible_attrs`：用 `perf_enabled` 布尔门控，disabled 时不调 `Instant::now()`、不进累加逻辑。
+
+**实测验收**：未设变量跑 `--version` 不创建日志文件；设变量跑 `--version`（早退路径）也不进 run loop、不产生事件——这是**预期**（`--version` 在 `perf_log::init()` 之前就退出）。TUI 交互验证（真实终端进 Downloads 滚动触发并回传日志）为人工 deferred（PERF-OBS-4）。
+
+### 设计取舍
+
+- **`init`/`flush_counters` 用 `pub` 而非 `pub(crate)`**：binary crate（main.rs）与 lib crate 是不同 crate root，`pub(crate)` 跨 root 不可见。lib-only clippy 不检查 binary 调用点，故加 `#[allow(dead_code)]`。
+- **cancelled 判定用 pending 标志**：generation 递增前若同类型 pending 为 Some，记一次 cancelled（viewer 递增前看 `special_pending`；special 递增前看 `tab.viewer_pending`；image 递增前看 `image_pending`）。不依赖「generation 数值比较」，避免误记。
+- **preview_kind 纯函数**：按扩展名分类，不读文件内容，仅用于日志字段可读性。
