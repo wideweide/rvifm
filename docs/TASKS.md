@@ -1771,6 +1771,6 @@
 
 > 来源：用户实测大目录滚动卡顿、开预览加剧。成本高，先评估。优先级：5（评估优先，重构 deferred）。
 
-- [ ] SCROLL-PERF-1 根因定位：逐帧渲染是否同步 stat / 按键路径同步 read_dir，产出根因报告
-- [ ] SCROLL-PERF-2 预览解耦评估：预览是否按键线程同步生成，评估后台线程 + 防抖/取消必要性
-- [ ] SCROLL-PERF-3 按成本落地：小卡顿（属性同步）用既有懒加载缓存收掉；预览异步化大重构拆独立里程碑 deferred
+- [x] SCROLL-PERF-1 根因定位：逐帧渲染是否同步 stat / 按键路径同步 read_dir，产出根因报告
+- [x] SCROLL-PERF-2 预览解耦评估：预览已按键线程外异步生成（M60 debounce+worker+generation），评估后台线程 + 防抖/取消必要性
+- [x] SCROLL-PERF-3 按成本落地：ext4 115 文件实测 stat<0.1ms 非主因；预览异步化大重构 deferred（M60 已异步，收益低）；真实卡顿人工复现测量 deferred

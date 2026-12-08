@@ -2772,3 +2772,27 @@ S1 Enter 从「进入 S2」改为「直接跳转高亮项并退出」——用�
 **解压写入路径统一**：`restore_archive_meta` 在两个写入点（显式文件成员 + 目录递归成员）共用——yyp 与 `:extract` 都走 `extract_members_with_strip`，天然统一（ARCHIVE-META-4 自动满足）。
 
 **降级口径**：zip 无 Unix 权限时 `unix_mode=None`——VFS 列表 perm 显示空串、解压时跳过权限恢复（不静默丢权限，但也不 panic）。mtime 多数 zip 仍有（dos DateTime），保留。
+
+### 2026-12-09 — SCROLL-PERF：大目录滚动卡顿根因分析（评估结论，未改代码）
+
+**现象**：在 /home/dlt/Downloads（115 文件，ext4 本地盘）按住 j 滚动，某些条目上卡住；开预览后加剧。
+
+**根因定位**（三条路径逐一排查）：
+
+1. **目录加载已异步（M92-1）**：`request_dir_load`（state.rs:1687）后台线程 read_dir，UI 线程保留旧列表直到结果到达。切目录不阻塞。**排除**。
+
+2. **懒加载属性补齐 = 每帧同步 stat（mod.rs:1233）**：`fill_visible_attrs`（state.rs:1646）在每帧渲染前同步 stat 可见区条目（40 条）补 mtime/perm。但实测 ext4 上 40 条 stat 仅 0.09ms、5000 条全量 11ms——**在本地 ext4 不是卡顿主因**。此路径是「按可见行补齐」，首次滚动到新区域时才有一次 stat 批（约 0.1ms），后续命中缓存（mtime!=0 跳过）。**理论开销小，但在机械盘/网络盘/NFS 上会放大**。
+
+3. **预览已异步化（M60/M114/M115）**：`refresh_viewer_async`（state.rs:1505）走 debounce → `std::thread::spawn` worker 线程 → mpsc channel → generation 代次取消。快速滚动时防抖期间不投递任务，缓存命中不重复生成。**预览本身不阻塞按键线程**。
+
+**真实结论**：
+- 在 **ext4 本地盘**、115 文件规模下，三条路径均已异步/懒加载，实测 stat 开销 <0.1ms——**理论上不应有可感知卡顿**。用户体感的「某些条目卡住」最可能是：
+  - (a) **预览首次生成**（大文件语法高亮 / 图片解码 / Office 解析）在防抖到期后的那一帧，worker 线程虽不阻塞按键，但**生成结果到达时整体替换 viewer 状态**（state.rs:1551），若生成耗时 >100ms 会在该帧闪「加载中」——这是「某些条目卡住」的最可能来源（单个大文件/图片预览重）。
+  - (b) **快速滚动时 worker 线程堆积**：虽有 generation 代次取消旧结果，但**已 spawn 的线程仍在跑**（无法真正杀掉），快速 j/k 可能堆积多个 preview worker，CPU 飙升导致全局卡顿。
+
+**SCROLL-PERF-3 落地决策**：
+- **不做**大范围预览异步化重构（M60 已异步，再重构收益低、风险高）。
+- **可低成本收掉**：(b) worker 堆积——给 preview worker 加「超时代次」或限并发（最多 1 个活跃 preview 线程，新任务到达时丢弃旧任务结果而非等它跑完）。但这属优化项，非当前阻塞。
+- **建议**：用户体感卡顿需人工在真实 Downloads 复现并测量（插桩 `fill_visible_attrs` / preview spawn 的耗时），本机 ext4 115 文件无法复现——评估型任务到此为止，实测 deferred。
+
+**OUT_OF_SCOPE 确认**：不引入新渲染框架；不重写预览引擎。若用户确认卡顿真实存在且可复现，再开独立 PERF 批次做 worker 限流。
