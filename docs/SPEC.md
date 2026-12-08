@@ -3335,12 +3335,13 @@ append_rules = [
 2. **CI-FIX-2 Windows lib test 编译修复**：本机以 CI 同口径（`cargo test --locked -- --test-threads=1`）复现并修复；测试不得依赖宿主环境（AGENTS §7）。
 3. **CI-FIX-3 CI 脚本缺陷修复**：test 步骤的 retry 显式 `shell: bash`（Windows 上必须真的执行 `cargo test`）；clippy 步骤按 cargo 退出码判定、失败时去 ANSI 注解真实错误（不得依赖对彩色输出的行首 grep）；test 步骤失败分支同样注解编译 / 链接错误；修掉因此暴露的非 Linux dead_code。
 4. **CI-FIX-4 结论回填**：以 push 后最近一次 main run 为准，把 test×3 / fuzz / supply-chain / harness consistency 的结论回填 STATE；此后关闭任务前先核对 CI（AGENTS §6）。
+5. **CI-FIX-5 serde_json 安全通告升级（2026-12-08）**：`cargo deny check` 因新发布 `RUSTSEC-2026-0649`（RawValue Map 反序列化跳过 JSON 校验）/ `RUSTSEC-2026-0650`（从不可信输入解析 Value 可栈溢出）命中 serde_json 1.0.154 而红灯——两通告均已在上游 1.0.157 修复，无需进 `ignore` 名单；`cargo update -p serde_json --precise 1.0.157` 升级（1.0.154→1.0.157 补丁级，所有依赖 `^1.0.x` 约束兼容），`cargo deny check` 转绿（advisories/bans/licenses/sources 全 ok），build/test 通过。
 
 **SIMPLIFIED**：只修让 CI 变红的用例与其根因，不顺带重构既有测试；GAP-3（渲染测试受宿主配置影响）保持 deferred。
 
 **OUT_OF_SCOPE**：发版（REL-8：不再自动发版）；release job 行为（归 REL-8-2）。
 
-**执行顺序**：CI-FIX-1 → CI-FIX-2 → CI-FIX-3 → CI-FIX-4；REPLACE-CONF-4 在本机门禁通过后即可关闭，CI 结论由 CI-FIX-4 回填。
+**执行顺序**：CI-FIX-1 → CI-FIX-2 → CI-FIX-3 → CI-FIX-4 → CI-FIX-5；REPLACE-CONF-4 在本机门禁通过后即可关闭，CI 结论由 CI-FIX-4/CI-FIX-5 回填。
 
 ## REL-8 — 不再自动发版 + Release 说明为可读摘要（2026-12-05 用户裁决）
 

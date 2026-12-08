@@ -1587,6 +1587,7 @@
 - [x] CI-FIX-2 Windows test job 失败用例定位与修复：lib test 在 Windows 编译不过（`fca5a27` 的两个降级测试用了 `std::os::unix` / `set_mode`），抽出跨平台 `set_writable`；清掉 Windows 专属 clippy 噪音（见 SPEC CI-FIX 2；2026-12-05 完成：本机 Windows 全量 868 单测 + 10 集成通过；windows-latest 结论随 CI-FIX-3 回填）
 - [x] CI-FIX-3 CI 脚本缺陷修复：test 步骤的 retry 指定 `shell: bash`（Windows 此前从未执行 `cargo test`）；clippy 步骤改按 cargo 退出码判定并经 `annotate_errors.sh` 注解（此前 `^error` 匹配不上彩色输出，真失败也显示成功）；`ime_force_allowed` 仅 Linux 编译（非 Linux dead_code）（见 SPEC CI-FIX 3；2026-12-05 完成：本机 rustc 1.100.1 全门禁通过）
 - [x] CI-FIX-4 CI 转绿核对：push 后最近一次 main run 的 test×3 / fuzz / supply-chain / harness consistency 结论回填 STATE（见 SPEC CI-FIX 4；2026-12-05 完成：run `47474173453`（push `a482362`）六个 job 全绿，12-03 之后首次）
+- [x] CI-FIX-5 serde_json 安全通告升级：supply-chain `cargo deny check` 因新发布的 `RUSTSEC-2026-0649`（RawValue Map 反序列化跳过校验）/ `RUSTSEC-2026-0650`（不可信输入解析栈溢出）命中 serde_json 1.0.154 而红灯；`cargo update -p serde_json --precise 1.0.157` 升级到已修复版本，`cargo deny check` 转绿（advisories/bans/licenses/sources 全 ok），build/test 通过（见 SPEC CI-FIX 5）
 
 ## REL-8 — 不再自动发版 + Release 说明为可读摘要（2026-12-05 用户裁决，见 SPEC REL-8 节）
 
