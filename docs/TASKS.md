@@ -1740,3 +1740,37 @@
 - [x] CONTRACT-FIX-3-4 核对 ⑤：COMMAND §3.6 L106 已含命令补全结果列表（共享 `post_delete_cursor`）——误报，不改。
 - [x] CONTRACT-FIX-3-5 核对 ⑥：COMMAND §10.2 L208（目录条目跳过）/ §10.3 L221（跳过计数）已覆盖 R 触发 :replace 的目录边界——误报，不改。
 - [x] CONTRACT-FIX-3-6 补 ④：SEARCH-CONTRACT §3.3 增「S2 空结果」条目（列表空 + 状态栏 `0/0` + 列表操作无效 + `/` 回 S1 + `Esc` 退出），与代码 render.rs L2082-2088 现状对齐。
+
+## PICK-CLI — rvifm pick 空白与 stdin 契约对齐（2026-12-08 蒸馏；见 SPEC PICK-CLI 节）
+
+> 来源：用户实测 `rvifm pick` 终端直跑「一片空白」。优先级：1（成本低、先确认契约）。
+
+- [x] PICK-CLI-1 无 stdin 可读提示：stdin 为终端时不阻塞，stderr 给「从 stdin 读取候选列表」提示并非零退出（frecency.rs L1660-1667）
+- [x] PICK-CLI-2 空候选提示核对：交互式「（无候选）」+ 非 TTY exit 1（现状已具备，仅核对契约一致）
+- [x] PICK-CLI-3 契约对齐核对：SPEC §4.6 / AUDIT-15 实现 vs 契约差异，不一致则修契约或实现，NOTES 记录
+
+## ARCHIVE-META — 归档 VFS 属性列与解压属性保留（2026-12-08 蒸馏；见 SPEC ARCHIVE-META 节）
+
+> 来源：用户实测归档 VFS 缺日期/权限列、解压后 mtime/权限丢失。优先级：2-3。
+
+- [ ] ARCHIVE-META-1 VFS 属性列：ArchiveFs metadata() 解析 mtime + Unix mode，渲染层对 Location::Archive 显示日期/权限列
+- [ ] ARCHIVE-META-2 解压 mtime 保留：提取时 utimensat 设置归档记录的 mtime，不重置当前时间
+- [ ] ARCHIVE-META-3 解压权限位保留：提取时 set_permissions 恢复归档 Unix mode
+- [ ] ARCHIVE-META-4 yyp 与 :extract 统一写入路径：共享「归档条目 → 物理文件」写入函数
+- [ ] ARCHIVE-META-5 降级口径：zip 无 Unix 权限时 mtime 仍保留、权限跳过不丢，NOTES 记录
+
+## TUNE-UI — 预览标题简化 / 状态栏分隔符 / 排序指示（2026-12-08 蒸馏；见 SPEC TUNE-UI 节）
+
+> 来源：用户实测 UI 三项。优先级：4（独立可快速验证）。
+
+- [ ] TUNE-UI-1 预览/浏览标题简化：只留全路径，去「·」与「预览」字样，长路径优先保留文件名截断
+- [ ] TUNE-UI-2 右下角分隔符改空格：状态栏右段文件信息空格分隔，去「·」
+- [ ] TUNE-UI-3 索引/总数前加排序指示：目录列表 `name↑ n/m`；frecency `frecency↓ n/m`；无排序概念视图不显示
+
+## SCROLL-PERF — 大目录滚动与预览异步化评估（2026-12-08 蒸馏；见 SPEC SCROLL-PERF 节）
+
+> 来源：用户实测大目录滚动卡顿、开预览加剧。成本高，先评估。优先级：5（评估优先，重构 deferred）。
+
+- [ ] SCROLL-PERF-1 根因定位：逐帧渲染是否同步 stat / 按键路径同步 read_dir，产出根因报告
+- [ ] SCROLL-PERF-2 预览解耦评估：预览是否按键线程同步生成，评估后台线程 + 防抖/取消必要性
+- [ ] SCROLL-PERF-3 按成本落地：小卡顿（属性同步）用既有懒加载缓存收掉；预览异步化大重构拆独立里程碑 deferred

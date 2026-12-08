@@ -1657,6 +1657,14 @@ pub fn cmd_pick(args: Vec<String>) -> std::io::Result<()> {
     let initial_query = opts.query.clone();
     use std::io::{IsTerminal, Read as _, Write as _};
     let mut candidates = String::new();
+    // PICK-CLI-1：stdin 为终端（用户在终端直跑、没有管道喂候选）时不阻塞
+    // 等待输入——否则表现为「一片空白」。此时给可读提示并以非零码退出。
+    if std::io::stdin().is_terminal() {
+        eprintln!(
+            "rvifm pick：从 stdin 读取候选列表（每行一个路径），例：\n  fd | rvifm pick\n  或  find . -type f | rvifm pick --topic file"
+        );
+        std::process::exit(2);
+    }
     std::io::stdin().read_to_string(&mut candidates)?;
 
     let ranked_entries = pick_ranked_entries_at(&crate::config::frecency_db_path())?;

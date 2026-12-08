@@ -3606,3 +3606,76 @@ append_rules = [
 **OUT_OF_SCOPE**：不改 `:grep` 只读约束（除 `:replace` 外）；不新增 crate；搜索结果列表不进入命令模式（S2/S3 屏蔽 `:`）；不自动发版（REL-8）。
 
 **门禁**：AGENTS §6 全量；`cargo fmt` / `clippy -D warnings` / `build` / `test` / `--version` 通过；harness 一致性核对通过；真实终端视觉渲染人工 deferred。
+
+---
+
+## ARCHIVE-META — 归档 VFS 属性列与解压属性保留（2026-12-08 蒸馏；用户实测反馈）
+
+**背景**：进入压缩包 VFS 后文件列表只显示名称/大小，缺日期与权限；解压后 mtime 被重置为当前时间、可执行位丢失。对齐 `unzip` / `tar -x` 行为。
+
+**MUST**
+
+1. **ARCHIVE-META-1 VFS 属性列**：归档条目列表显示与物理目录对齐的属性列——至少修改日期与权限/可执行标识（若归档格式本身存储该元数据）。`ArchiveFs` 的 metadata() 解析归档条目的 mtime 与 Unix mode/permission；渲染层对 `Location::Archive` 不禁用这些列。
+2. **ARCHIVE-META-2 解压 mtime 保留**：从归档提取文件到物理目录时，保留归档记录的 mtime（调用 `filetime` / `utimensat`），不重置为当前时间。
+3. **ARCHIVE-META-3 解压权限位保留**：提取时恢复归档记录的 Unix mode（`set_permissions`），保留可执行位。
+4. **ARCHIVE-META-4 yyp 与 :extract 统一写入路径**：归档内 yank → 物理目录 paste（`yyp`）与 `:extract` 共享同一「归档条目 → 物理文件」写入函数（含 mtime + 权限），避免两套实现漂移。
+5. **ARCHIVE-META-5 降级而非静默丢弃**：某些归档格式（如 zip 在 Windows 创建）本身不存 Unix 权限——此时 mtime 仍尽量保留，权限缺失则跳过（不 panic、不丢已有权限），并在 NOTES 记录降级口径。
+
+**SIMPLIFIED**：仅支持 zip / tar 两类主流格式；不处理 rar/7z 内部权限差异（走外部工具降级）。
+
+**OUT_OF_SCOPE**：不改归档只读边界（§5.1）；不实现嵌套归档递归浏览；不新增解压必需依赖（`filetime` 若已在依赖树内则复用，否则用 `std::fs::set_permissions` + `utimensat` 等价 syscall，禁止硬加新 crate）。
+
+**门禁**：AGENTS §6；含可执行文件 + 过去日期的 zip/tar 提取后 `ls -l` 权限位保留、`stat` mtime 未被重置。
+
+---
+
+## PICK-CLI — rvifm pick 空白与 stdin 契约对齐（2026-12-08 蒸馏；用户实测「一片空白」）
+
+**背景**：`rvifm pick` 在终端直接运行（无管道输入）时表现为空白；空 stdin 无提示。核对 SPEC §4.6 / AUDIT-15 的预期行为并对齐实现。
+
+**MUST**
+
+1. **PICK-CLI-1 无 stdin 可读提示**：`rvifm pick` 在 stdin 为终端（非管道、非重定向）时，不阻塞等待输入，给出可读提示（如「从 stdin 读取候选列表，例：fd | rvifm pick」）到 stderr 并以非零码退出，而非静默空白或挂起。
+2. **PICK-CLI-2 空候选提示**：stdin 已 EOF 但无任何候选行时，交互式选择器显示「（无候选）」（现状已有 L1906），并在非 TTY filter 语义下以 exit 1 退出（现状已有）；契约与实现一致即可。
+3. **PICK-CLI-3 契约对齐核对**：核对 SPEC §4.6 / AUDIT-15——stdin 每行一个候选、`--topic dir|file`、空数据库降级（不裸 NotFound）、退出码语义；实现与契约不一致时先修契约或修实现，并在 NOTES 记录差异。
+
+**OUT_OF_SCOPE**：不改 pick 只读红线（§5.3）；不新增 fzf 兼容参数子集（M38-2 已定）；不改 frecency 评分。
+
+**门禁**：`printf "a\nb\nc\n" | rvifm pick` 能显示候选并选中输出到 stdout；无 stdin（终端直跑）给出可读提示而非空白。
+
+---
+
+## TUNE-UI — 预览标题简化 / 状态栏分隔符 / 排序指示（2026-12-08 蒸馏；用户实测）
+
+**背景**：预览标题含装饰字符、右下角信息用 · 分隔、索引总数无排序信息。
+
+**MUST**
+
+1. **TUNE-UI-1 预览/浏览标题简化**：预览区标题只保留全路径，去掉小圆点「·」与「预览」字样；路径过长按统一截断原则（优先保留文件名部分，中间或尾部截断）。
+2. **TUNE-UI-2 右下角分隔符改空格**：状态栏右段文件信息（名称、大小、日期等）之间用空格分隔，去掉「·」。
+3. **TUNE-UI-3 索引/总数前加排序指示**：
+   - 目录列表：`n/m` 前显示当前排序字段与方向（如 `name↑` / `mtime↓`）。
+   - frecency 列表：固定 `frecency↓`（仅降序）。
+   - `:find` / `:grep` / `:replace` 等无排序概念的视图：**不显示**排序前缀（不加占位符）。
+
+**OUT_OF_SCOPE**：不改排序弹窗（SORT-UI 已定）；不改排序算法本身。
+
+**门禁**：目录列表右下角显示 `name↑ 1/21` 样式；预览标题无装饰字符；右段信息空格分隔无 ·。
+
+---
+
+## SCROLL-PERF — 大目录滚动与预览异步化评估（2026-12-08 蒸馏；用户实测卡顿）
+
+**背景**：大目录（/home/dlt/Downloads）按住 j 滚动卡顿；开预览后加剧。成本高，先评估根因再决定是否重构。
+
+**MUST**
+
+1. **SCROLL-PERF-1 根因定位**：逐帧渲染是否对每个可见条目同步 `metadata()`/stat（大小/日期/权限）；按键路径是否有同步 read_dir 重排。对照 vifm 惰性/缓存行为。产出根因报告（含证据：profile 或定点插桩）。
+2. **SCROLL-PERF-2 预览解耦评估**：预览生成是否在按键线程同步（文本读取/语法高亮/图片解码）；评估是否需移后台线程 + 防抖/取消。参考 VIEW-CONTRACT 预览异步化约定（如有）。
+3. **SCROLL-PERF-3 按成本决定落地范围**：若根因是「属性逐帧同步 stat」→ 用现有懒加载缓存（state.rs M92-2 已按可见行补齐 size/mtime/perm）即可收掉小卡顿；若需预览异步化大范围重构 → 拆独立里程碑，本批次只出评估结论，不强行重构。
+
+**SIMPLIFIED**：优先复用既有缓存与懒加载，不新增大范围异步框架。
+
+**OUT_OF_SCOPE**：不引入新渲染框架；不重写预览引擎（M60 已定异步架构，若已实现则核对对齐即可）。
+
+**门禁**：评估结论入 NOTES；小卡顿（属性同步）修复后 5000+ 文件目录按住 j 滚动 3 秒无 >100ms 卡顿（人工测量可 deferred）。

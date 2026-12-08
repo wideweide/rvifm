@@ -2746,3 +2746,13 @@ S1 Enter 从「进入 S2」改为「直接跳转高亮项并退出」——用�
 
 
 
+
+### 2026-12-08 — PICK-CLI：pick 终端直跑「一片空白」根因
+
+**为什么「一片空白」**：`cmd_pick` 在 frecency.rs L1660 无条件 `stdin().read_to_string()`。当用户在终端直接运行 `rvifm pick`（无管道喂候选）时，stdin 是 TTY，read_to_string 会**阻塞等待输入**——看起来像空白挂起。根因不是 TUI 渲染问题，是读取阻塞。
+
+**修法**：`stdin().is_terminal()` 时不读 stdin，直接 stderr 打印用法提示（含 `fd | rvifm pick` 示例）并 exit 2。管道/重定向场景（真实使用方式）不受影响——候选照常读入、评分、输出。
+
+**为什么不改 read_to_string 本身**：stdin 是 TTY 时 `read_to_string` 没有「超时返回」语义；标准做法就是先 `is_terminal()` 分流。exit code 选 2（用法错误类），与 exit 1（fzf 空匹配 filter 语义）区分。
+
+**契约核对结论**：SPEC §4.6 / AUDIT-15 的 pick 行为（stdin 每行一候选、--topic、空数据库降级、退出码语义）与实现一致，仅补了「TTY 直跑不阻塞」这一条用户实测缺口。
