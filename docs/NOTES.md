@@ -2756,3 +2756,19 @@ S1 Enter 从「进入 S2」改为「直接跳转高亮项并退出」——用�
 **为什么不改 read_to_string 本身**：stdin 是 TTY 时 `read_to_string` 没有「超时返回」语义；标准做法就是先 `is_terminal()` 分流。exit code 选 2（用法错误类），与 exit 1（fzf 空匹配 filter 语义）区分。
 
 **契约核对结论**：SPEC §4.6 / AUDIT-15 的 pick 行为（stdin 每行一候选、--topic、空数据库降级、退出码语义）与实现一致，仅补了「TTY 直跑不阻塞」这一条用户实测缺口。
+
+### 2026-12-08 — ARCHIVE-META：归档 VFS 属性列与解压属性保留
+
+**为什么 `ArchiveEntry` 加 `mtime`/`unix_mode` 而非直接拿物理 stat**：归档条目是虚拟路径，物理 `stat` 只能拿到归档宿主文件的元数据（同一个 zip 内所有条目会共享宿主的 mtime/perm），拿不到每个成员各自的元数据。必须在开档时从归档格式自身的 header 提取。
+
+**zip vs tar 的元数据来源差异**：
+- zip crate 的 `last_modified()` 返回 `DateTime`（dos 格式，year/month/day/…），**没有 epoch 转换方法**——自己实现 `dos_datetime_to_epoch`（简化公历累加 + 闰年判断）。
+- zip 的 `unix_mode()` 返回 `Option<u32>`，Windows 创建的 zip 通常为 None。
+- tar crate 的 header 直接给 `mtime()`（epoch 秒）与 `mode()`（u32），简单。
+- SevenZFs/DebFs/RarFs 降级为 None（ar 成员不存 mtime/perm；sevenz 元数据提取需额外 API 探测，属 SIMPLIFIED 范围外）。
+
+**为什么用标准库 `FileTimes` 而非 `filetime` crate**：`filetime` 是间接依赖（redb 等拉入），不能直接 `use`；Rust 1.75+ 提供 `std::fs::set_times` + `FileTimes`，够用且不引入新 crate（符合 SPEC「禁止硬加新 crate」）。
+
+**解压写入路径统一**：`restore_archive_meta` 在两个写入点（显式文件成员 + 目录递归成员）共用——yyp 与 `:extract` 都走 `extract_members_with_strip`，天然统一（ARCHIVE-META-4 自动满足）。
+
+**降级口径**：zip 无 Unix 权限时 `unix_mode=None`——VFS 列表 perm 显示空串、解压时跳过权限恢复（不静默丢权限，但也不 panic）。mtime 多数 zip 仍有（dos DateTime），保留。

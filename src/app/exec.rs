@@ -2786,12 +2786,17 @@ fn extract_members_with_strip(
             failures.push(format!("{member}: 超出 64MB 单成员上限"));
             continue;
         }
+        // ARCHIVE-META：先取元数据（mtime/unix_mode），解压落盘后恢复。
+        let entry_meta = archive_fs.metadata(&member).ok();
         if let Some(parent) = dest.parent() {
             let _ = std::fs::create_dir_all(parent);
         }
         match archive_fs.read(&member) {
             Ok(data) => match std::fs::write(&dest, &data) {
                 Ok(()) => {
+                    if let Some(ref e) = entry_meta {
+                        restore_archive_meta(&dest, e);
+                    }
                     state.undo_stack.push(crate::state::UndoableOp::Create {
                         tab_id,
                         path: dest,
@@ -2867,6 +2872,8 @@ fn extract_members_with_strip(
             match archive_fs.read(&member_path.to_string_lossy()) {
                 Ok(data) => match std::fs::write(&dest, &data) {
                     Ok(()) => {
+                        // ARCHIVE-META：恢复归档记录的 mtime/权限位。
+                        restore_archive_meta(&dest, &entry);
                         state.undo_stack.push(crate::state::UndoableOp::Create {
                             tab_id,
                             path: dest,
@@ -2884,6 +2891,25 @@ fn extract_members_with_strip(
         Ok(applied)
     } else {
         Err(failures)
+    }
+}
+
+/// ARCHIVE-META：落盘后恢复归档记录的 mtime 与 Unix 权限位。
+/// 对齐 `unzip` / `tar -x` 行为：mtime 用标准库 `FileTimes`（Rust 1.75+）；
+/// unix_mode 缺失（如 Windows 创建的 zip）时跳过，不静默丢权限。
+fn restore_archive_meta(dest: &std::path::Path, entry: &crate::archive::ArchiveEntry) {
+    use std::fs::FileTimes;
+    use std::os::unix::fs::PermissionsExt;
+    // 恢复权限位（若有）。
+    if let Some(mode) = entry.unix_mode {
+        let _ = std::fs::set_permissions(dest, std::fs::Permissions::from_mode(mode));
+    }
+    // 恢复 mtime（若有）。
+    if let Some(mtime) = entry.mtime {
+        let times = FileTimes::new().set_modified(
+            std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(mtime),
+        );
+        let _ = std::fs::set_times(dest, times);
     }
 }
 

@@ -1753,11 +1753,11 @@
 
 > 来源：用户实测归档 VFS 缺日期/权限列、解压后 mtime/权限丢失。优先级：2-3。
 
-- [ ] ARCHIVE-META-1 VFS 属性列：ArchiveFs metadata() 解析 mtime + Unix mode，渲染层对 Location::Archive 显示日期/权限列
-- [ ] ARCHIVE-META-2 解压 mtime 保留：提取时 utimensat 设置归档记录的 mtime，不重置当前时间
-- [ ] ARCHIVE-META-3 解压权限位保留：提取时 set_permissions 恢复归档 Unix mode
-- [ ] ARCHIVE-META-4 yyp 与 :extract 统一写入路径：共享「归档条目 → 物理文件」写入函数
-- [ ] ARCHIVE-META-5 降级口径：zip 无 Unix 权限时 mtime 仍保留、权限跳过不丢，NOTES 记录
+- [x] ARCHIVE-META-1 VFS 属性列：ArchiveFs metadata() 解析 mtime + Unix mode，渲染层对 Location::Archive 显示日期/权限列（tab.rs load_archive_entries 填充 mtime/per/is_exec）
+- [x] ARCHIVE-META-2 解压 mtime 保留：提取时 utimensat 设置归档记录的 mtime，不重置当前时间（exec.rs restore_archive_meta 用 FileTimes）
+- [x] ARCHIVE-META-3 解压权限位保留：提取时 set_permissions 恢复归档 Unix mode
+- [x] ARCHIVE-META-4 yyp 与 :extract 统一写入路径：共享「归档条目 → 物理文件」写入函数（restore_archive_meta 两处写入点共用）
+- [x] ARCHIVE-META-5 降级口径：zip 无 Unix 权限时 mtime 仍保留、权限跳过不丢，NOTES 记录
 
 ## TUNE-UI — 预览标题简化 / 状态栏分隔符 / 排序指示（2026-12-08 蒸馏；见 SPEC TUNE-UI 节）
 

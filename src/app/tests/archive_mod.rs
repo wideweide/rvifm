@@ -1310,6 +1310,65 @@ fn m465_extract_refreshes_destination_pane() {
     );
 }
 
+/// ARCHIVE-META：解压后 mtime 与 Unix 权限位保留（对齐 unzip/tar -x）。
+#[test]
+fn archive_meta_extract_preserves_mtime_and_permissions() {
+    let tmp = TempDir::new().unwrap();
+    let left = tmp.path().join("L");
+    let right = tmp.path().join("R");
+    fs::create_dir(&left).unwrap();
+    fs::create_dir(&right).unwrap();
+    // 造一个含可执行文件的 zip，显式设置 mtime（1990-01-01 = 631152000 epoch）
+    // 与 Unix mode 0o755。
+    {
+        use std::io::Write as _;
+        let file = std::fs::File::create(left.join("bundle.zip")).unwrap();
+        let mut w = zip::ZipWriter::new(file);
+        let opts = zip::write::SimpleFileOptions::default()
+            .unix_permissions(0o755)
+            .last_modified_time(zip::DateTime::from_date_and_time(1990, 1, 1, 0, 0, 0).unwrap());
+        w.start_file("script.sh", opts).unwrap();
+        w.write_all(b"#!/bin/sh\necho hi").unwrap();
+        w.finish().unwrap();
+    }
+
+    let mut state = AppState::new(Tab::from_physical(&left, Config::default()).unwrap());
+    state.active_tab_mut().right =
+        crate::tab::Pane::from_physical(&right, Config::default()).unwrap();
+    let idx = state
+        .active_tab()
+        .entries
+        .iter()
+        .position(|e| e.name == "bundle.zip")
+        .unwrap();
+    state.active_tab_mut().cursor = idx;
+
+    let _ = exec_command(&mut state, "extract");
+    let dest = right.join("script.sh");
+    assert!(dest.exists(), "解压产物存在");
+
+    // mtime 保留（1990-01-01 附近）。
+    let meta = fs::metadata(&dest).unwrap();
+    let mtime_secs = meta
+        .modified()
+        .unwrap()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    assert!(
+        mtime_secs < 1_000_000_000,
+        "mtime 应保留归档记录的旧时间（1990），实际 {mtime_secs}"
+    );
+
+    // Unix 权限位保留（0o755 → 可执行）。
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = meta.permissions().mode() & 0o777;
+        assert_eq!(mode, 0o755, "权限位应保留归档记录的 0o755，实际 {mode:o}");
+    }
+}
+
 #[test]
 fn feat2_archive_parent_row_returns_to_host_dir() {
     let tmp = TempDir::new().unwrap();

@@ -2612,8 +2612,8 @@ pub(crate) fn list_offset_sticky(cursor: usize, height: usize, prev: usize) -> u
     }
 }
 
-/// 列出归档虚拟目录条目（M7-4）：`ArchiveEntry` → `FileItem`
-/// （名字取叶子段；perm 在归档视图留空）。打开失败（损坏/加密）原样上抛。
+/// 列出归档虚拟目录条目（M7-4 / ARCHIVE-META）：`ArchiveEntry` → `FileItem`
+/// （名字取叶子段；mtime/perm/unix_mode 由归档元数据填充，缺失时降级为空）。
 fn load_archive_entries(host: &Path, inner: &str) -> std::io::Result<Vec<FileItem>> {
     let fs = crate::archive::open_dispatch(host)?;
     let entries = fs.list(&crate::archive::normalize_inner(inner))?;
@@ -2632,8 +2632,17 @@ fn load_archive_entries(host: &Path, inner: &str) -> std::io::Result<Vec<FileIte
                 format!("/{name}")
             };
             let icon = crate::icons::icon_for_active(Path::new(&icon_path));
-            // 归档内无执行位信息：按扩展名近似（M21-F1）。
-            let is_exec = !e.is_dir && is_exec_name(&name);
+            // ARCHIVE-META：执行位优先用归档记录的 unix_mode（x 位）；
+            // 无 unix_mode（如 Windows zip）时回退扩展名近似（M21-F1）。
+            let is_exec = if e.is_dir {
+                false
+            } else if let Some(mode) = e.unix_mode {
+                mode & 0o111 != 0
+            } else {
+                is_exec_name(&name)
+            };
+            // ARCHIVE-META：perm 显示归档记录的 Unix 权限（若有）。
+            let perm = e.unix_mode.map(unix_mode_to_rwx).unwrap_or_default();
             FileItem {
                 icon,
                 name,
@@ -2641,11 +2650,22 @@ fn load_archive_entries(host: &Path, inner: &str) -> std::io::Result<Vec<FileIte
                 is_link: false,
                 is_exec,
                 size: e.size,
-                perm: String::new(),
-                mtime: 0,
+                perm,
+                mtime: e.mtime.unwrap_or(0),
             }
         })
         .collect())
+}
+
+/// ARCHIVE-META：Unix mode 低 12 位 → 10 位 rwx 串（对齐 ls -l 观感）。
+/// 仅取 user/group/other 的 rwx（忽略 setuid/setgid/sticky，归档视图不强调）。
+fn unix_mode_to_rwx(mode: u32) -> String {
+    const RWX: [&str; 8] = ["---", "--x", "-w-", "-wx", "r--", "r-x", "rw-", "rwx"];
+    let mut s = String::with_capacity(9);
+    for shift in [6, 3, 0] {
+        s.push_str(RWX[((mode >> shift) & 0o7) as usize]);
+    }
+    s
 }
 
 /// 智能大小写匹配（M4-1）：查询含大写字母时区分大小写，否则不区分（vim/vifm smartcase）。

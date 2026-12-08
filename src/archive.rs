@@ -13,11 +13,18 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 /// 归档内条目（M7-1）。`path` 以 `/` 分隔、不带前导 `/`。
+/// ARCHIVE-META：`mtime`（归档记录的修改时间，Unix epoch 秒；None = 格式未存储）
+/// 与 `unix_mode`（Unix 权限位低 12 位；None = 未存储，如 Windows 创建的 zip）。
+/// 渲染 VFS 列表与解压落盘据此对齐物理目录（unzip/tar -x 行为）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ArchiveEntry {
     pub path: String,
     pub is_dir: bool,
     pub size: u64,
+    /// 归档记录的修改时间（Unix epoch 秒）；None = 该格式未存储 mtime。
+    pub mtime: Option<u64>,
+    /// Unix 权限位（mode & 0o7777）；None = 未存储（解压时跳过，不静默丢权限）。
+    pub unix_mode: Option<u32>,
 }
 
 /// AUDIT-17：单成员读取上限（声明尺寸超过即拒绝，防分配炸弹）。
@@ -84,6 +91,36 @@ pub fn normalize_inner(inner: &str) -> String {
     out.join("/")
 }
 
+/// ARCHIVE-META：公历日期 → Unix epoch 秒（UTC）。
+/// 简化算法：从 1970-01-01 累加天数 + 当日秒数。
+/// 用于 zip dos DateTime 转 mtime（zip DateTime 无 epoch API）。
+fn dos_datetime_to_epoch(year: i32, month: u8, day: u8, hour: u8, minute: u8, second: u8) -> u64 {
+    let days = days_since_epoch(year, month, day);
+    let secs = (hour as u64) * 3600 + (minute as u64) * 60 + second as u64;
+    (days as u64) * 86400 + secs
+}
+
+/// 简化天数计算：从 year=1970 开始逐月累加（含闰年判断）。
+fn days_since_epoch(year: i32, month: u8, day: u8) -> i64 {
+    let mut days: i64 = 0;
+    for y in 1970..year {
+        days += if is_leap(y) { 366 } else { 365 };
+    }
+    let month_days = [31u8, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    for m in 1..month as usize {
+        days += month_days[m - 1] as i64;
+        if m == 2 && is_leap(year) {
+            days += 1;
+        }
+    }
+    days += (day - 1) as i64;
+    days
+}
+
+fn is_leap(year: i32) -> bool {
+    (year % 4 == 0 && year % 100 != 0) || (year % 400 == 0)
+}
+
 /// 归档只读 VFS（M7-1）。实现方在打开归档时建立成员索引；读取按需解码，
 /// 内存占用受最大单成员约束。所有 `dir`/`path` 参数必须先经 `normalize_inner`。
 pub trait ArchiveFs {
@@ -107,8 +144,8 @@ fn split_parent(path: &str) -> Option<(&str, &str)> {
 /// 集合；`ZipArchive` 持有文件句柄，读取按需解码。
 pub struct ZipFs {
     archive: zip::ZipArchive<std::fs::File>,
-    /// 规范化文件名 → (条目索引, 解压后大小)。
-    index: BTreeMap<String, (usize, u64)>,
+    /// 规范化文件名 → (条目索引, 解压后大小, mtime epoch 秒, unix_mode)。
+    index: BTreeMap<String, (usize, u64, Option<u64>, Option<u32>)>,
     /// 显式与隐式目录集合（规范化路径）。
     dirs: BTreeSet<String>,
     host: PathBuf,
@@ -135,7 +172,22 @@ impl ZipFs {
                 continue;
             }
             let norm = normalize_inner(&name);
-            index.insert(norm.clone(), (i, entry.size()));
+            // ARCHIVE-META：提取 mtime 与 Unix mode。
+            // zip crate 的 DateTime 只有 dos 字段访问（year/month/day/…），
+            // 无 epoch 转换；这里按 UTC 手动换算（秒精度，与 unzip 一致）。
+            // 某些 zip（Windows 创建）可能不设 Unix mode，此时为 None。
+            let mtime = entry.last_modified().map(|t| {
+                dos_datetime_to_epoch(
+                    t.year() as i32,
+                    t.month(),
+                    t.day(),
+                    t.hour(),
+                    t.minute(),
+                    t.second(),
+                )
+            });
+            let unix_mode = entry.unix_mode();
+            index.insert(norm.clone(), (i, entry.size(), mtime, unix_mode));
             // 隐式父目录（zip 不保证显式目录条目存在）：只收集祖先前缀，
             // 不把文件自身路径插入 dirs。
             let parts: Vec<&str> = norm.split('/').collect();
@@ -162,7 +214,7 @@ impl ZipFs {
                 out.insert(leaf.to_owned(), (true, 0, name.clone()));
             }
         }
-        for (name, &(_idx, size)) in &self.index {
+        for (name, &(_idx, size, _m, _u)) in &self.index {
             let (parent, leaf) = match split_parent(name) {
                 Some((p, l)) => (p, l),
                 None => ("", name.as_str()),
@@ -193,13 +245,30 @@ impl ArchiveFs for ZipFs {
         Ok(self
             .list_children(&dir)
             .into_values()
-            .map(|(is_dir, size, path)| ArchiveEntry { path, is_dir, size })
+            .map(|(is_dir, size, path)| {
+                // ARCHIVE-META：文件条目从索引补 mtime/unix_mode（目录无元数据）。
+                let (mtime, unix_mode) = if is_dir {
+                    (None, None)
+                } else {
+                    self.index
+                        .get(&path)
+                        .map(|&(_, _, m, u)| (m, u))
+                        .unwrap_or((None, None))
+                };
+                ArchiveEntry {
+                    path,
+                    is_dir,
+                    size,
+                    mtime,
+                    unix_mode,
+                }
+            })
             .collect())
     }
 
     fn read(&mut self, path: &str) -> std::io::Result<Vec<u8>> {
         let path = normalize_inner(path);
-        let &(idx, size) = self
+        let &(idx, size, _, _) = self
             .index
             .get(&path)
             .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "条目不存在"))?;
@@ -221,9 +290,11 @@ impl ArchiveFs for ZipFs {
                 path,
                 is_dir: true,
                 size: 0,
+                mtime: None,
+                unix_mode: None,
             });
         }
-        let &(_idx, size) = self
+        let &(_idx, size, mtime, unix_mode) = self
             .index
             .get(&path)
             .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "条目不存在"))?;
@@ -231,6 +302,8 @@ impl ArchiveFs for ZipFs {
             path,
             is_dir: false,
             size,
+            mtime,
+            unix_mode,
         })
     }
 
@@ -309,7 +382,13 @@ impl ArchiveFs for SevenZFs {
         }
         Ok(out
             .into_values()
-            .map(|(is_dir, size, path)| ArchiveEntry { path, is_dir, size })
+            .map(|(is_dir, size, path)| ArchiveEntry {
+                path,
+                is_dir,
+                size,
+                mtime: None,
+                unix_mode: None,
+            })
             .collect())
     }
 
@@ -365,6 +444,8 @@ impl ArchiveFs for SevenZFs {
                 path,
                 is_dir: true,
                 size: 0,
+                mtime: None,
+                unix_mode: None,
             });
         }
         let &size = self
@@ -375,6 +456,8 @@ impl ArchiveFs for SevenZFs {
             path,
             is_dir: false,
             size,
+            mtime: None,
+            unix_mode: None,
         })
     }
 
@@ -390,10 +473,14 @@ impl ArchiveFs for SevenZFs {
 /// 受最大单成员约束，代价是每次读取 O(n) 解压——典型归档可接受）。
 /// `.xz` 无纯 Rust 可 seek 解码器：开档时整体解压入内存（受归档解压后体积
 /// 约束），典型归档可接受；`.bz2`/`.zst` 走流式读穿透。
+/// ARCHIVE-META：tar 索引条目元组——(数据偏移, 大小, 是否目录, mtime, unix_mode)。
+type TarIndexEntry = (u64, u64, bool, Option<u64>, Option<u32>);
+
 pub struct TarFs {
     host: PathBuf,
     kind: TarKind,
-    index: BTreeMap<String, (u64, u64, bool)>,
+    /// 规范化路径 → 索引条目。
+    index: BTreeMap<String, TarIndexEntry>,
     dirs: BTreeSet<String>,
     /// M46-9：内存来源（deb 内嵌 data.tar.*）——Some 时 read_block 从内存
     /// 重建解码器，不依赖宿主文件本身是 tar。
@@ -610,6 +697,14 @@ impl TarFs {
             let is_dir = entry.header().entry_type().is_dir();
             let size = entry.header().size().unwrap_or(0);
             let pos = entry.raw_file_position();
+            // ARCHIVE-META：tar header 直接给 mtime（epoch 秒）与 mode（u32）。
+            let mtime = entry.header().mtime().ok().filter(|&v| v > 0);
+            let unix_mode = entry
+                .header()
+                .mode()
+                .ok()
+                .filter(|&v| v > 0)
+                .map(|v| v & 0o7777);
             if is_dir {
                 dirs.insert(norm);
             } else {
@@ -618,7 +713,7 @@ impl TarFs {
                 for i in 0..parts.len().saturating_sub(1) {
                     dirs.insert(parts[..=i].join("/"));
                 }
-                index.insert(norm, (pos, size, false));
+                index.insert(norm, (pos, size, false, mtime, unix_mode));
             }
         }
         Ok(Self {
@@ -658,7 +753,7 @@ impl ArchiveFs for TarFs {
                 out.insert(leaf.to_owned(), (true, 0, name.clone()));
             }
         }
-        for (name, &(pos, size, is_dir)) in &self.index {
+        for (name, &(pos, size, is_dir, _m, _u)) in &self.index {
             let _ = pos;
             let (parent, leaf) = split_parent(name).unwrap_or(("", name.as_str()));
             if parent == dir {
@@ -667,13 +762,29 @@ impl ArchiveFs for TarFs {
         }
         Ok(out
             .into_values()
-            .map(|(is_dir, size, path)| ArchiveEntry { path, is_dir, size })
+            .map(|(is_dir, size, path)| {
+                let (mtime, unix_mode) = if is_dir {
+                    (None, None)
+                } else {
+                    self.index
+                        .get(&path)
+                        .map(|&(_, _, _, m, u)| (m, u))
+                        .unwrap_or((None, None))
+                };
+                ArchiveEntry {
+                    path,
+                    is_dir,
+                    size,
+                    mtime,
+                    unix_mode,
+                }
+            })
             .collect())
     }
 
     fn read(&mut self, path: &str) -> std::io::Result<Vec<u8>> {
         let path = normalize_inner(path);
-        let &(pos, size, is_dir) = self
+        let &(pos, size, is_dir, _, _) = self
             .index
             .get(&path)
             .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "条目不存在"))?;
@@ -695,13 +806,21 @@ impl ArchiveFs for TarFs {
                 path,
                 is_dir: true,
                 size: 0,
+                mtime: None,
+                unix_mode: None,
             });
         }
-        let &(_pos, size, is_dir) = self
+        let &(_pos, size, is_dir, mtime, unix_mode) = self
             .index
             .get(&path)
             .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "条目不存在"))?;
-        Ok(ArchiveEntry { path, is_dir, size })
+        Ok(ArchiveEntry {
+            path,
+            is_dir,
+            size,
+            mtime,
+            unix_mode,
+        })
     }
 
     fn host(&self) -> &Path {
@@ -815,6 +934,8 @@ impl ArchiveFs for DebFs {
                 path: name.clone(),
                 is_dir: false,
                 size: data.len() as u64,
+                mtime: None,
+                unix_mode: None,
             })
             .collect();
         if self.tar.is_some() {
@@ -822,6 +943,8 @@ impl ArchiveFs for DebFs {
                 path: "data".to_owned(),
                 is_dir: true,
                 size: 0,
+                mtime: None,
+                unix_mode: None,
             });
         }
         out.sort_by(|a, b| b.is_dir.cmp(&a.is_dir).then_with(|| a.path.cmp(&b.path)));
@@ -853,6 +976,8 @@ impl ArchiveFs for DebFs {
                 path,
                 is_dir: true,
                 size: 0,
+                mtime: None,
+                unix_mode: None,
             });
         }
         if let Some(rest) = path.strip_prefix("data/") {
@@ -871,6 +996,8 @@ impl ArchiveFs for DebFs {
                 path: name.clone(),
                 is_dir: false,
                 size: data.len() as u64,
+                mtime: None,
+                unix_mode: None,
             })
             .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "deb 成员不存在"))
     }
@@ -901,6 +1028,8 @@ fn parse_rar_listing(raw: &str) -> Vec<ArchiveEntry> {
             path: name,
             is_dir: false,
             size: 0,
+            mtime: None,
+            unix_mode: None,
         });
     }
     out
@@ -965,6 +1094,8 @@ impl ArchiveFs for RarFs {
                     path: e.path.clone(),
                     is_dir: e.is_dir,
                     size: e.size,
+                    mtime: None,
+                    unix_mode: None,
                 });
             }
         }
@@ -1218,6 +1349,8 @@ mod tests {
                         path: path.clone(),
                         is_dir: *is_dir,
                         size: *size,
+                        mtime: None,
+                        unix_mode: None,
                     },
                 );
             }
@@ -1249,6 +1382,8 @@ mod tests {
                     path,
                     is_dir: *is_dir,
                     size: *size,
+                    mtime: None,
+                    unix_mode: None,
                 }),
                 None => Err(std::io::Error::new(
                     std::io::ErrorKind::NotFound,
