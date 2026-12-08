@@ -1729,3 +1729,14 @@
 
 - [x] CI-FIX-6-1 根因定位：主题激活测试（写 `theme::ACTIVE`）持 `TEST_LOCK`，但断言主题敏感背景色的渲染**读取者**（如 `sl3seg` 读 `statusline_badge_style().bg`）未持锁——并行下另一线程 `set_builtin` 中途改 ACTIVE，读取者读到中途值。
 - [x] CI-FIX-6-2 修复：color-asserting 渲染读取者持 `TEST_LOCK`（`sl3seg_input_modes_render_three_segments`）；补齐漏锁的主题写者 `user_theme_discover_load_and_activate`。并行 `cargo test --lib` 5/5 全绿（修复前约 3/5 挂 sl3seg）。
+
+## CONTRACT-FIX-3 — 评测 6 缺口核对 + 仅补 S2 空结果契约（2026-12-08 用户指令）
+
+> 来源：用户复核评测报告列出 6 项（①Visual 高亮未入契约 ②zc 折叠未见 ③zd/zf/= 未明文禁 ④S2 空结果未定义 ⑤:replace 删除光标定位未覆盖 ⑥R 触发 :replace 目录边界）。逐条核对契约原文：①②③⑤⑥ 均已在契约中定义（误报），仅 ④ 真缺。编号检查：`CONTRACT-FIX-3` 前缀零命中。不发布。
+
+- [x] CONTRACT-FIX-3-1 核对 ①：Visual 双 token 已在 LIST-CONTRACT §3.1 L64-67 / SEARCH §4.7b L299 / design-tokens L12-13 / SPEC C02 L3583 定义——误报，不改。
+- [x] CONTRACT-FIX-3-2 核对 ②：`zc` 折叠已在 SEARCH-CONTRACT §4.5 L214-223 定义（toggle / 文件层 / 相对搜索根路径 / 默认展开）——误报，不改。
+- [x] CONTRACT-FIX-3-3 核对 ③：SEARCH §4.5 L222 已明文禁用 `zd`/`zf`/`=`——误报，不改。
+- [x] CONTRACT-FIX-3-4 核对 ⑤：COMMAND §3.6 L106 已含命令补全结果列表（共享 `post_delete_cursor`）——误报，不改。
+- [x] CONTRACT-FIX-3-5 核对 ⑥：COMMAND §10.2 L208（目录条目跳过）/ §10.3 L221（跳过计数）已覆盖 R 触发 :replace 的目录边界——误报，不改。
+- [x] CONTRACT-FIX-3-6 补 ④：SEARCH-CONTRACT §3.3 增「S2 空结果」条目（列表空 + 状态栏 `0/0` + 列表操作无效 + `/` 回 S1 + `Esc` 退出），与代码 render.rs L2082-2088 现状对齐。
