@@ -170,6 +170,7 @@ pub(crate) fn tab_complete(
             tags: std::collections::BTreeSet::new(),
             y_pending: false,
             count: 0,
+            g_pending: None,
             arg: None,
         });
     }

@@ -151,13 +151,15 @@
 
 ## 7. 状态栏提示
 
-| 状态 | 提示 |
-| --- | --- |
-| S1 有选中 | `Enter 填充（具体命令名补一个空格）· Ctrl-Enter 直接执行 · Esc 进入 Normal · Ctrl-C 取消` |
-| S1 无选中 | `无匹配项 · Enter 直接执行 · Esc 进入 Normal · Ctrl-C 取消` |
-| S2 | badge `COMMAND NORMAL` · filter 内容 · `Esc 填充 · Ctrl-C 取消` |
-| S3 | badge `COMMAND VISUAL` · `d 删除 · t 标记 · yy 复制 · Esc 返回 · Ctrl-C 取消` |
-| S4 | badge `COMMAND ARGS` · `↑↓/j/k 选择参数 · Enter 填充 · Esc 返回 · Ctrl-C 取消` |
+常规列表中段**禁止渲染快捷键操作提示**（STATUSLINE-CONTRACT §5），本节 S1/S2/S3
+不再逐状态列出按键提示。命令补全的按键提示仅允许出现在 **S4 参数面板**
+（独立覆盖层，`Clear` 其区域并铺满 surface，使用底栏承载，STATUSLINE-CONTRACT 不
+渲染此覆盖层的三段式状态栏）。S4 允许的提示条目：
+
+> `↑↓/j/k 选择参数 · Enter 填充 · Esc 返回 · Ctrl-C 取消`
+
+其它状态的操作提示（Enter 填充/直接执行、Esc 进入 Normal 等）不在状态栏中段展示，
+由 SPEC 的键位定义直接描述，用户通过试错或 tutor 掌握。
 
 ## 8. 键位上下文隔离
 

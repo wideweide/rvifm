@@ -882,10 +882,11 @@ fn replace3_status_progress_hint() {
     assert_eq!(hint_text(&state).0, "替换 1/2 · a.txt:1 · y/n/l/a/q/u");
     assert_eq!(confirm_key(&mut state, char_key('n')), ConfirmOutcome::Stay);
     assert_eq!(hint_text(&state).0, "替换 2/2 · b.txt:1 · y/n/l/a/q/u");
+    // C03：REPLACE CONFIRM —— 确认流程 badge 显式 REPLACE CONFIRM（STATUSLINE-CONTRACT §3）。
     assert_eq!(statusline_mode_name(state.active_tab()), "NORMAL");
     let rows = rendered(&state, mode_for(&state), 100, 12);
     let status = compact(rows.last().unwrap());
-    assert!(status.contains("NORMAL"), "badge 保持 NORMAL: {status}");
+    assert!(status.contains("REPLACECONFIRM"), "badge 为 REPLACE CONFIRM: {status}");
     assert!(status.contains("替换2/2·b.txt:1·y/n/l/a/q/u"), "{status}");
     // 流程结束后状态栏不再出现提示。
     assert_eq!(
@@ -903,6 +904,8 @@ fn replace3_status_progress_hint() {
     let rows = rendered(&state, InputMode::ReplaceInput, 100, 12);
     let status = compact(rows.last().unwrap());
     assert!(status.contains("查找:ab"), "{status}");
+    // C03：REPLACE —— 交互输入阶段 badge 显式 REPLACE。
+    assert!(status.contains("REPLACE"), "badge 为 REPLACE: {status}");
     assert_eq!(statusline_mode_name(state.active_tab()), "NORMAL");
 }
 

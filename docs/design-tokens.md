@@ -9,8 +9,12 @@
 |  pane 标题栏 | 焦点侧选中样式，失焦侧 TopLine；预览获焦时目录栏标题按失焦 |
 | 预览/`:diff` 边框 | 同一套 pane_border_style；焦点强调、失焦灰 |
 | 预览框 | 标题栏 + 下方完整方框（非 U 型） |
-| 可视选择 / t 标记 | 同一背景样式（selected_row_style），状态栏 `N tagged` 区分来源 |
+| 可视选择光标行（Visual 锚点） | `visual_cursor`（独立 token，供全局消费；跨视图一致） — Visual 起点锚点行，v 按下时当前行，后续 j/k 移动时不跟随 |
+| 可视选择扩展行（Visual 范围） | `visual_selected`（独立 token，供全局消费；跨视图一致） — Visual 覆盖范围内的所有行，j/k 移动时实时更新 |
+| t 标记行 | `selected_row_style`（独立 token，供全局消费；跨视图一致） |
 | 查询命中 | 黄底黑字叠加在语法高亮之上（不关闭语法） |
 | 增删行底色 | 深绿 / 深红，词级差异用亮绿/亮红底 |
+
+**跨视图样式禁令**（C02 A）：目录列表、搜索视图、frecency 面板、命令补全的 Visual/t 标记**一律使用本表定义的对应 token**，各功能契约文档不得重复定义视觉样式，只引用本表。
 
 主题来源：`opaline`；文件类型图标 `devicons`；终端无 Nerd Font 时降级纯文本。

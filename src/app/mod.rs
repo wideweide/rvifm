@@ -600,6 +600,9 @@ pub(crate) struct CmdComp {
     pub(crate) y_pending: bool,
     /// CONTRACT-4：Normal 态数字前缀计数（j/k/gg/G 导航前缀）。
     pub(crate) count: usize,
+    /// U10：gg / gG 两键序列待决（与 LiveFind/Frecency 同源）。
+    /// None = 未挂起，Some(n) = 挂起且含第一键 g 看到的 count（实现 `Ngg` 跳第 N 项）。
+    pub(crate) g_pending: Option<usize>,
     /// CMD-EXT-2/3：S4 帮助/参数面板状态。Some 表示处于 S4；作为 CmdComp
     /// 子状态保存，Esc 清空即回 S2，不触碰 S1/S2/S3 既有判定逻辑。
     pub(crate) arg: Option<CmdArgState>,
@@ -667,8 +670,13 @@ impl CmdComp {
     }
 
     /// CONTRACT-4：g/gg/G 绝对定位，消费 count。
+    ///
     /// - `go_bottom=false`: 无 count → index=0；有 count → index=count-1
     /// - `go_bottom=true`: 无 count → index=last；有 count → index=count-1
+    ///
+    /// 注：按键处理已改为内联两键序列逻辑（见 InputMode::Command match 分支），
+    /// 此方法保留供单元测试直接验证绝对定位语义。
+    #[allow(dead_code)]
     pub(crate) fn goto(&mut self, go_bottom: bool) {
         let n = self.candidates.len();
         if self.count > 0 {
@@ -2153,16 +2161,39 @@ fn run_with_initial_mode(
                                 }
                                 Some(CmdInput::Continue)
                             }
-                            // CONTRACT-4：g 支持数字前缀（绝对定位）；无 count 时 = gg（首项）。
+                            // U10 / CONTRACT-4：g 两键序列（与 LiveFind/Frecency 同源）。
+                            // 第一键挂起 g_pending 并把 count 存进去；第二键消费 count
+                            // 跳第 N 项（index = N-1）。无 count 时 N=1 → 跳首项。
                             KeyCode::Char('g') if normal => {
                                 if let Some(c) = comp.as_mut() {
-                                    c.goto(false);
+                                    let stored = c.count.max(1);
+                                    c.count = 0;
+                                    if c.g_pending.is_some() {
+                                        // 第二键：消费挂起的 count，跳第 N 项。
+                                        let n = c.candidates.len();
+                                        let target = c.g_pending.take().unwrap_or(stored).max(1);
+                                        c.index = (target - 1).min(n.saturating_sub(1));
+                                        c.offset = c.offset.min(c.index);
+                                    } else {
+                                        // 第一键：挂起，count 存 g_pending。
+                                        c.g_pending = Some(stored);
+                                    }
                                 }
                                 Some(CmdInput::Continue)
                             }
+                            // U10 / CONTRACT-4：G 直接消费 count（无两键序列），同时清 g_pending。
+                            // 有 count 跳第 N 项（index = N-1），无 count 跳末项。
                             KeyCode::Char('G') if normal => {
                                 if let Some(c) = comp.as_mut() {
-                                    c.goto(true);
+                                    let n = c.candidates.len();
+                                    c.g_pending = None;
+                                    if c.count > 0 {
+                                        c.index = (c.count - 1).min(n.saturating_sub(1));
+                                        c.count = 0;
+                                    } else {
+                                        c.index = n.saturating_sub(1);
+                                    }
+                                    c.offset = c.offset.min(c.index);
                                 }
                                 Some(CmdInput::Continue)
                             }

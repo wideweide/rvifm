@@ -292,10 +292,12 @@ fn render_highlights_visual_range() {
     assert!(!buffer[(1, 3)].modifier.contains(Modifier::REVERSED));
 
     // 状态栏 VISUAL 指示。
+    // TestBackend 宽字符第二列为空格，需归一化后比较（U01 中文文案）。
     let status = (0..120u16)
         .map(|x| buffer[(x, 7)].symbol())
-        .collect::<String>();
-    assert!(status.contains("VISUAL (2 selected)"), "status: {status}");
+        .collect::<String>()
+        .replace(' ', "");
+    assert!(status.contains("可视选中(2)"), "status: {status}");
 }
 
 #[test]
@@ -368,11 +370,12 @@ fn render_shows_tag_bold_and_count() {
     // 行 3 是光标行（自带 REVERSED），用行 5（未标记且非光标）验证不误染。
     assert!(!buffer[(1, 5)].modifier.contains(Modifier::REVERSED));
 
-    // 状态栏计数。
+    // 状态栏计数。TestBackend 宽字符第二列为空格，需归一化（U01）。
     let status = (0..120u16)
         .map(|x| buffer[(x, 7)].symbol())
-        .collect::<String>();
-    assert!(status.contains("1 tagged"), "status: {status}");
+        .collect::<String>()
+        .replace(' ', "");
+    assert!(status.contains("已标记1项"), "status: {status}");
 }
 
 #[test]

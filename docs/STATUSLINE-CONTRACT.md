@@ -12,7 +12,11 @@
     [左段: 模式标识] [中段: 弹性空白] [右段: 文件信息组]
 
 - **左段**：焦点图标 + 模式名，整体覆盖主题背景色（badge）。
-- **中段**：弹性空白，随终端宽度伸缩。
+- **中段**：弹性空白 + 选择/标记/进度反馈（见 §5），随终端宽度伸缩。
+  常规列表中段**禁止渲染快捷键操作提示**（如 `Esc 填充`、`j/k 导航`、`Enter 直接执行`）。
+  按键提示仅允许出现在独立覆盖层：删除确认框、命令补全 S4 参数面板、tutor 覆盖层
+  （这些覆盖层在绘制前 Clear 其区域并铺满 surface，使用标题或底栏承载按键提示，
+  不渲染本契约的三段式状态栏，见"全屏覆盖层豁免"条款）。
 - **右段**：文件信息组，整体右对齐。
 
 ## 2. 左段：模式标识
@@ -52,15 +56,17 @@
 | SEARCH-CONTRACT | S2'/S3' 焦点在查看区 | `FIND VIEW` |
 | SEARCH-CONTRACT | S1 Search 输入中（`:grep` 交互） | `GREP SEARCH` |
 | SEARCH-CONTRACT | S2 Normal 导航 | `GREP NORMAL` |
-| SEARCH-CONTRACT | S3 Visual 选择（折叠模式） | `GREP VISUAL` |
+| SEARCH-CONTRACT | S3 Visual 选择 | `GREP VISUAL` |
 | SEARCH-CONTRACT | S2'/S3' 焦点在查看区 | `GREP VIEW` |
 | frecency | Visual 选择（v 进入） | `FRECENCY VISUAL` |
+| COMMAND-CONTRACT | `:replace` 交互输入（REPLACE-2） | `REPLACE` |
+| COMMAND-CONTRACT | `:replace` 确认流程（REPLACE-4） | `REPLACE CONFIRM` |
 | tutor（全屏覆盖层） | 向导模式 | 不渲染状态栏（独立覆盖层约定，见下） |
 | 归档创建（全屏覆盖层） | 进行中 | 不渲染状态栏（独立覆盖层约定，见下） |
 
 **全屏覆盖层豁免**：确认框、菜单、帮助、向导、归档对话框等全屏/居中弹窗在绘制前 `Clear` 其区域并以主题 surface/bg 铺满，使用标题或底栏承载按键提示，**不渲染本契约的三段式状态栏**（见 SPEC STATUSLINE-3SEG SIMPLIFIED 与 OVERLAY-OPAQUE）。因此 `TUTOR` / `ARCHIVE` 不进入上表映射；若未来需要为覆盖层增加状态栏，须先在本表加映射行并同步实现。
 
-**`:replace` 不新增模式名**（COMMAND-CONTRACT §10）：交互输入与确认流程期间，左段 badge 保持进入流程前所属列表的模式名（如 `NORMAL` / `GREP NORMAL` / `FRECENCY NORMAL`），输入提示与进度「替换 N/M · file:line · y/n/l/a/q/u」显示在中段提示区（输入非法时该段红色；`a` 的二次确认「将替换 K 处，确认？」同位置显示；流程期间不叠加旧消息），不进入上表映射。
+**`:replace` 模式名**（COMMAND-CONTRACT §10）：交互输入期间 badge 显示 `REPLACE`，确认流程期间 badge 显示 `REPLACE CONFIRM`（见上表）。输入提示与进度「替换 N/M · file:line · y/n/l/a/q/u」显示在中段（输入非法时该段红色；`a` 的二次确认「将替换 K 处，确认？」同位置显示；流程期间不叠加旧消息）。
 
 **搜索结果视图布局注记（SEARCH-UX-3）**：`O` / `:find` / `:grep` 结果视图改为焦点栏内的结果面板（与 frecency 面板同模型），标签栏与本契约的三段式状态栏照常渲染，不再按全屏覆盖层豁免；§3 的 `FIND` / `GREP` 模式名映射不变。
 
@@ -74,15 +80,18 @@
 - 显示当前焦点栏当前条目；焦点切换时更新。
 - `N/M` 三态语义见 VIEW-CONTRACT §5（列表/查看/搜索三态）。
 
-## 5. 中段：弹性空白 + 选择/标记反馈
+## 5. 中段：选择/标记反馈 + 进度提示
 
-吸收左段和右段之外的剩余宽度。当焦点所在列表处于 Visual 或存在 tag 标记时，中段追加选择/标记反馈（与 SEARCH-CONTRACT §4.7b 对齐）：
+吸收左段和右段之外的剩余宽度。**常规列表中段禁止渲染快捷键操作提示**（如 `Esc 填充`、`j/k 导航`）；按键提示仅允许出现在独立覆盖层（删除确认框、命令补全 S4 参数面板、tutor 覆盖层）。
 
-| 状态 | 中段文案 |
-| --- | --- |
-| Visual 选择中（目录列表 / 搜索视图 / 命令补全） | `VISUAL (N selected)`，N 为选区条目数，随 j/k 实时更新 |
-| 存在 tag 标记 | `N tagged`，N 为标记条目数 |
-| 无选择无标记 | 不追加，仅弹性空白 |
+中段承载以下四类内容（互斥，按优先级显示）：
+
+| 优先级 | 来源 | 中段文案 |
+| --- | --- | --- |
+| 1 | `:replace` 流程 | 交互输入期间显示输入提示；确认流程期间显示「替换 N/M · file:line · y/n/l/a/q/u」等进度（COMMAND-CONTRACT §10） |
+| 2 | Visual 选择中 | `可视选中 (N)`，N 为选区条目数，随 j/k 实时更新（与 SEARCH-CONTRACT §4.7b 对齐） |
+| 3 | 存在 tag 标记 | `已标记 N 项`，N 为标记条目数 |
+| 4 | 无选择无标记、无 replace 流程 | 不追加，仅弹性空白 |
 
 ## 6. 与其它文档的关系
 

@@ -1998,12 +1998,12 @@ pub(crate) fn render_live_find(
     let visual_hint = if let Some(anchor) = lf.visual {
         let lo = anchor.min(lf.cursor);
         let hi = anchor.max(lf.cursor);
-        format!("  VISUAL ({} selected)", hi - lo + 1)
+        format!("  可视选中 ({})", hi - lo + 1)
     } else {
         String::new()
     };
     let tags_hint = if !lf.tags.is_empty() {
-        format!("  {} tagged", lf.tags.len())
+        format!("  已标记 {} 项", lf.tags.len())
     } else {
         String::new()
     };
@@ -4030,11 +4030,17 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         InputMode::TutorList { .. } | InputMode::TutorListSearch { .. } => {
             (String::new(), Vec::new()) // 列表覆盖层提前 return，不可达
         }
-        InputMode::ReplaceInput | InputMode::ReplaceConfirm | InputMode::ReplaceConfirmAll => {
-            // REPLACE-3：不新增状态栏模式名——badge 取进入前列表所属模式名；
-            // 中段为输入行 / 进度提示（COMMAND-CONTRACT §10.4/§10.5）。
+        InputMode::ReplaceInput => {
+            // C03：REPLACE —— 交互输入阶段 badge 显式 REPLACE（STATUSLINE-CONTRACT §3）。
             (
-                statusline_mode_name(tab).to_owned(),
+                "REPLACE".to_owned(),
+                crate::app::replace::status_body(state).unwrap_or_default(),
+            )
+        }
+        InputMode::ReplaceConfirm | InputMode::ReplaceConfirmAll => {
+            // C03：REPLACE CONFIRM —— 确认流程 badge 显式 REPLACE CONFIRM（STATUSLINE-CONTRACT §3）。
+            (
+                "REPLACE CONFIRM".to_owned(),
                 crate::app::replace::status_body(state).unwrap_or_default(),
             )
         }
@@ -4228,11 +4234,11 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                 spans.push(Span::from(format!("  /{}  [{cur}/{total}]", sq.query)));
             }
             if let Some((lo, hi)) = tab.focused_visual_range() {
-                spans.push(Span::from(format!("  VISUAL ({} selected)", hi - lo + 1)));
+                spans.push(Span::from(format!("  可视选中 ({})", hi - lo + 1)));
             }
             let tagged = tab.tagged_count_focused();
             if tagged > 0 {
-                spans.push(Span::from(format!("  {tagged} tagged")));
+                spans.push(Span::from(format!("  已标记 {tagged} 项")));
             }
             (statusline_mode_name(tab).to_owned(), spans)
         }

@@ -48,7 +48,7 @@
 | S0 | `O` | S1 | 进入交互查找；输入框出现，光标在其中 |
 | S0 | `:find <pattern>` | S2 | 一次性扫描，直接出结果 |
 | S0 | `:grep <pattern>` | S2 | 一次性扫描 + 内容匹配，直接出结果 |
-| S1 | `Enter`（有 query） | 跳转高亮项并退出搜索视图 | FIND-UNIFY：直接跳转当前高亮项（同 S2 `l`/Enter 语义），退出回 S0；无匹配时进 S2 浏览空列表 |
+| S1 | `Enter`（有 query） | 跳转高亮项并退出搜索视图 | FIND-UNIFY：直接跳转当前高亮项（同 S2 `l`/Enter 语义），退出回 S0；**无匹配时 Enter 无效**（不进 S2） |
 | S1 | `Esc` | S2 | FIND-UNIFY：进入列表浏览（不退出搜索视图）；保留 query 可继续编辑 |
 | S1 | `Ctrl-C` | S0 | 直接取消，同 S2 Esc |
 | S2 | `/` | S1 | 回到 Search 模式，保留上一次 query 可编辑 |
@@ -72,12 +72,12 @@
 | 输入字符 | 实时触发递归扫描并过滤；结果列表实时更新 |
 | `↑` / `↓` / `Ctrl-J` / `Ctrl-K` | 在结果列表中上下导航（焦点仍在输入框，导航不改变输入） |
 | `Tab` / `Shift-Tab` | 上下导航（与方向键等价，对齐 fzf） |
-| `Enter` | 跳转当前高亮项并退出搜索视图（FIND-UNIFY）；无匹配时进 S2 浏览空列表 |
+| `Enter` | 跳转当前高亮项并退出搜索视图（FIND-UNIFY）；**无匹配时 Enter 无效**（不进入 S2） |
 | `Esc` | 进入 S2（列表浏览，保留 query 可继续编辑）；`Ctrl-C` 直接退出回 S0 |
 
 **扫描进度**：S1 期间状态栏显示 `scanning… N results`；扫描完成后显示 `N results`。
 
-**无结果时**：列表为空，状态栏显示 `无匹配 · Esc 退出`；`Enter` 无效（不进入 S2）。
+**无结果时**：列表为空，状态栏显示 `0 results`；`Enter` 无效（不进入 S2）。
 
 **护栏**：默认最大深度 20、最大条目 50,000；超出停止并提示。
 
@@ -104,6 +104,10 @@
 | 按键 | 结果 |
 |---|---|
 | `j/k` | 移动光标，扩展/收缩选区（vim Visual 语义） |
+| `Nj` / `Nk`（数字前缀） | 一次扩展/收缩 **N** 项（Vim Visual 语义，与目录列表 Visual 一致） |
+| `gg`（Visual 态） | 光标跳首项，选区扩展/收缩为 anchor 到首项 |
+| `G`（Visual 态） | 光标跳末项，选区扩展/收缩为 anchor 到末项 |
+| `NG`（Visual 态，数字前缀） | 光标跳第 N 项，选区扩展/收缩为 anchor 到第 N 项 |
 | `t` | 标记选区内的结果条目 |
 | `yy` | 复制选区内的结果路径（每行一条）到系统剪贴板 |
 | `:` | 不响应（SEARCH-UX-6：提示已忽略；不留白名单） |
@@ -127,7 +131,7 @@
 | `yy` / `v` + `y` | 复制查看当前行 / 选区到系统剪贴板 |
 | `z M` | 最大化 / 半屏（两键序列） |
 | `zz` | 视口居中（不用于最大化） |
-| `Tab` | 焦点切回结果列表（S2） |
+| `Tab` | 焦点切回结果列表（S2）；**Visual 选区保留**（U05），切回后继续扩展/收缩 |
 | `Esc` / `w` | 关闭查看区，焦点回结果列表（S2） |
 | `:` | 行号跳转前缀（_VIEW-LINE_）；不进入命令模式（命令模式仅从结果列表 S2/S3 进入，且 S2/S3 亦屏蔽 `:`） |
 
@@ -246,7 +250,7 @@ grep 结果列表分层渲染（只改渲染/交互层，不改搜索结果数�
 | `Tab` | 焦点切进浏览区 |
 | `u` | 撤销（与目录列表同键） |
 
-折叠模式（`zc`）下 `:find` 结果的 `j/k` 在文件层跳转、`yy` 复制文件路径；不折叠模式 `j/k` 在匹配行层跳转、`yy` 复制匹配行文本。批量删除（Visual/tags 选区 + dd）deferred，见 NOTES。
+折叠模式（`zc`）仅适用于 **grep 结果**（§4.5）。`:find` 结果无折叠层级，`zc` 不响应。grep 折叠时 `j/k` 在文件层跳转、`yy` 复制文件路径；展开时 `j/k` 在匹配行层跳转、`yy` 复制匹配行文本。批量删除（Visual/tags 选区 + dd）仅 `:find` 可执行，grep 只读。
 
 ### 4.7 鼠标与多选支持（搜索结果列表，FIND-MOUSE / FIX-MULTISELECT / ALIGN-CONFIRM）
 
@@ -279,8 +283,10 @@ grep 结果列表分层渲染（只改渲染/交互层，不改搜索结果数�
 - **目录列表**：`Action::ToTop` / `Action::ToBottom`（keymap 映射），count 在 `keys.rs:2398-2414` 消费；Tab 无 g_pending。
 - **搜索结果**：`LiveFindState.g_pending: Option<usize>` 存第一键 g 看到的 count；第二键 g 消费；Visual 态等价。
 - **frecency 面板**：`FrecencyPane.g_pending: Option<usize>` 同上。
-- **命令补全**：`JumpSelect.g_pending: Option<usize>` 同上。
+- **命令补全**：`CmdComp.g_pending: Option<usize>`（U10）与 JumpSelect 同上。
 - **查看器（PreviewNav）**：`ViewerState.g_pending: Option<usize>` 同上（滚动 N 行）。
+
+**边界行为**（U02）：`Ngg` / `NG` / `Nj` / `Nk` 的 N 超出列表长度时，光标跳到末项（或首项，k 超界），并在状态栏中段追加一次临时提示 `跳至边界: 第 N 项不存在`，提示持续 1.5s 或下一次按键清除。**不跳回、不失败、不崩溃**。
 
 ### 4.7b Visual 模式与标记的状态栏反馈
 
@@ -288,12 +294,14 @@ grep 结果列表分层渲染（只改渲染/交互层，不改搜索结果数�
 
 | 前置状态 | 按键 | 期望状态 | 期望渲染（状态栏） |
 |---|---|---|---|
-| S2 NORMAL | `v` | S3 Visual | badge 模式名追加 "VISUAL"（如 `FIND VISUAL` / `GREP VISUAL` / `NORMAL`→`VISUAL` / `COMMAND VISUAL` / `FRECENCY VISUAL`）；中段追加 `VISUAL (1 selected)` |
-| S3 Visual（选中 3 项） | `j` 扩展 1 项 | S3 Visual 选中 4 项 | 中段更新为 `VISUAL (4 selected)`；背景选中区实时扩展 |
-| S3 Visual（选中 4 项） | `k` 收缩 1 项 | S3 Visual 选中 3 项 | 中段更新为 `VISUAL (3 selected)`；背景选中区实时收缩 |
-| S3 Visual | `t` | 退出 Visual，选中项提交为 tags | 中段追加 `N tagged`；**VISUAL 提示消失**；badge 恢复非 Visual 模式名（如 `FIND NORMAL`） |
-| S2 Normal（光标在未标记项） | `t` | 切换该项的 tags | 中段追加 `1 tagged`（未标记→标记）；或移除该行（标记→未标记） |
-| 任意 Visual 态 | `v` / `Esc` | 退出 Visual | 中段 `VISUAL (N selected)` 消失；badge 恢复非 Visual 模式名；**tags 不清除**（vifm 语义） |
+| S2 NORMAL | `v` | S3 Visual | badge 模式名追加 "VISUAL"（如 `FIND VISUAL` / `GREP VISUAL` / `VISUAL` / `COMMAND VISUAL` / `FRECENCY VISUAL`）；中段追加 `可视选中 (1)` |
+| S3 Visual（选中 3 项） | `j` 扩展 1 项 | S3 Visual 选中 4 项 | 中段更新为 `可视选中 (4)`；背景选中区实时扩展（`visual_selected` token）；起点锚点行保持 `visual_cursor` token 高亮（design-tokens.md C02） |
+| S3 Visual（选中 4 项） | `k` 收缩 1 项 | S3 Visual 选中 3 项 | 中段更新为 `可视选中 (3)`；背景选中区实时收缩 |
+| S3 Visual | `t` | 退出 Visual，选中项提交为 tags | 中段追加 `已标记 N 项`；**可视选中提示消失**；badge 恢复非 Visual 模式名 |
+| S2 Normal（光标在未标记项） | `t` | 切换该项的 tags | 中段追加 `已标记 1 项`（未标记→标记）；或移除该行（标记→未标记） |
+| 任意 Visual 态 | `v` / `Esc` | 退出 Visual | 中段 `可视选中 (N)` 消失；badge 恢复非 Visual 模式名；**tags 不清除**（vifm 语义） |
+
+**临时状态重置**（U09）：Visual 选区、tags、count/g_pending 等均为**本次视图临时状态**；重新搜索（S1 回车重扫）或退出搜索视图（S2 Esc/Ctrl-C）后自动重置，不跨搜索会话保留。
 
 落地规则：
 - **mode name**（左段 badge）：`statusline_mode_name(tab)` 统一判定逻辑——目录列表看 `tab.focused_visual_range().is_some()`；搜索视图看 `state.live_find.as_ref().map_or(false, |lf| lf.visual.is_some())`；frecency 看 `tab.pane_frecency.as_ref().map_or(false, |p| p.visual.is_some())`。
@@ -314,8 +322,9 @@ grep 结果列表分层渲染（只改渲染/交互层，不改搜索结果数�
 落地规则：
 - **渲染**：`render_confirm`（共享组件）是 overlay — 只在标题区域重绘对话框（用 surface 背景色 + border），**不 clear 整个列表区域**；列表底层渲染先画好，对话框最后叠加。
 - **焦点**：对话框内部有 `cursor` 和 `scroll`（在 state 的 `ConfirmLiveFindDelete` variant 里）；`j/k` 导航对话框内条目；**列表的输入被屏蔽**。
-- **目录列表对齐**：目录列表多选删除（`d`）走的也是 `render_confirm` + `ConfirmLiveFindDelete` 或同名 variant；底层列表同样保持渲染。
+- **目录列表对齐**：目录列表多选删除（`d`）走的也是 `render_confirm` + 同名 variant；底层列表同样保持渲染。
 - **tags 与 visual 的合并**：确认前合并 visual 范围（anchor..=cursor）和 tags 集合，去重后作为删除候选（按路径排序，稳定顺序）。
+- **批量删除一次撤销全部**（U11）：tags/Visual 合并后的批量删除产生**一条撤销记录**，`u` 一次恢复全部被删文件；不做"每删一个一条"的拆批撤销。
 
 ## 5. 状态栏 N/M 语义
 
@@ -324,7 +333,9 @@ grep 结果列表分层渲染（只改渲染/交互层，不改搜索结果数�
 | 焦点位置 | 搜索状态 | `N/M` 含义 |
 |---|---|---|
 | S1（输入中） | — | 当前高亮索引 / 实时过滤后结果数 |
-| S2（结果列表） | — | 当前结果索引 / 结果总数 |
+| S2（结果列表） | `:find` | 当前结果索引 / 结果总数 |
+| S2（结果列表） | `:grep` 折叠（§4.5） | 当前文件索引 / 文件总数 |
+| S2（结果列表） | `:grep` 展开（默认） | 当前匹配行索引 / 匹配行总数 |
 | S2'（查看区） | 非搜索中 | 滚动位置 / 总行数 |
 | S2'/S3'（查看区） | 搜索中 | 当前匹配 / 总匹配 |
 
@@ -343,14 +354,13 @@ grep 结果列表分层渲染（只改渲染/交互层，不改搜索结果数�
 
 **唯一例外**：grep 结果列表支持 `:replace`——它修改条目指向的文件内容，并按替换后的匹配结果刷新列表（不再匹配的条目移除），详见 COMMAND-CONTRACT §10（`:replace`）。
 
-## 7. 与 `:find` / `:grep` 命令行形式的关系
+## 7. 入口差异（`:find` / `:grep` / `O`）
 
 - `:find <pattern>` / `:grep <pattern>` 直接进入 S2，不经过 S1；结果列表支持 S2/S3/S2' 的全部交互。
-- `O` 进入 S1，输入 query 后回车进入 S2；进入后与命令行形式完全一致。
-- `:find` / `:grep` 不改变现有"结果虚拟目录复用目录列表导航"的语义；本契约是在其上叠加 S1 搜索模式、S3 Visual、S2' 查看区。
-- 焦点在结果列表（S2/S3）时 `:` 进入命令模式（COMMAND-CONTRACT）：命令取消或执行完毕回到结果列表；命令改变了目录或标签则退出搜索结果视图（S0）。焦点在查看区（S2'/S3'）时 `:` 不响应。
-- 结果列表焦点内执行的命令只作用于结果列表：底层目录列表的 `..` 行、树视图状态不参与命令模式的只读守卫（当前列表即结果列表）。
-- 在 `:grep` 结果列表内，三种形式的 `:replace` 一律只替换结果中列出的行（条目 = 文件:行号），规则见 COMMAND-CONTRACT §10。
+- `O` 进入 S1（输入态），Esc 回 S2（列表浏览，保留 query 可继续编辑）；进入后与命令行形式完全一致。
+- 三种入口共享同一个"搜索结果视图"，差异仅在初始进入的状态（S1 vs S2）和搜索类型（文件名 vs 内容匹配）。
+- **`:` 命令模式屏蔽**（SEARCH-UX-6）：S2/S3/S2'/S3' 一律不响应 `:`（§3.1/§3.3/§3.4）；需要命令操作先 Esc 退出搜索视图回 S0。
+- `:replace` 是唯一例外（§6），grep 结果列表支持交互式替换。
 
 ## 8. 与其它文档的关系
 
@@ -363,7 +373,7 @@ grep 结果列表分层渲染（只改渲染/交互层，不改搜索结果数�
 
 ## 9. 目标态：与 frecency 面板对齐（SEARCH-UX，2026-12-06 定稿）
 
-> **落地状态（2026-12-06）**：契约定稿（SEARCH-UX-2）。用户确认三项：`:replace` 默认键 `R`（搜索视图与 frecency 面板统一）、S2 / S3 屏蔽 `:` 且不留 `:help` / `:q` 白名单、`O` 输入态 Esc 沿用直接退出。下表「目标态」列是落地依据；实现按 SEARCH-UX-3…7 逐项落地。**已全部落地（SEARCH-UX-3…7）**：栏内面板、对侧可见、标题行与 frecency 同款；行按 `clip_name` 缩减、grep 先行号后路径；预览单行 `路径 · 预览`；面板内左键点击行移动光标并预览跟随，对侧/预览区与拖选、右键无操作；S2 / S3 屏蔽 `:`、默认 `R` 进入 `:replace` 且 keymap 可改绑；GUIDE / help.txt / tutor / CHANGELOG 已同步。列表/预览沿用 frecency 几何、忽略 `[ui] layout`，见 NOTES 2026-12-06。真实终端复验（Linux + byobu）为人工项 deferred。
+> **落地状态（2026-12-06，SEARCH-UX 定稿；后续修订 2026-12-07 FIND-UNIFY、2026-12-08 C01-C11 + U01-U13）**：SEARC-UX-3…7 已落地（栏内面板、对侧可见、标题行同款、clip_name 缩减、grep 层级、栏内预览、面板内鼠标单点击高亮、S2/S3 屏蔽 `:`、默认 `R` 进 `:replace`）。后续修订已同步到各节：C01 中段禁快捷键提示（§1/§5）、C02 Visual 双 token（§4.7b 引用 design-tokens）、C03 REPLACE 模式名（STATUSLINE §3）、C04 空结果 Enter 无效（§3.1/§3.2）、C05 grep 只读/find 可删（§3.6/§4.6/§6）、C06 `:` 屏蔽（§3.1/§3.3/§3.4/§7）、C07 折叠仅 grep（§4.6 尾段）、C09 退出 Visual 回 S2 且 tags 保留（§4.7b）、C10 入口差异与 `:` 屏蔽（§7 重写）。U01 中文文案（§4.7b + STATUSLINE §5）、U02 边界行为（§4.7a）、U04 Visual Nj/Nk/gg/G/NG（§3.4）、U05 Visual 态 Tab 保留选区（§3.5）、U07 S2' 预览停响、U08 0 results（§3.2）、U09 临时状态重置（§4.7b）、U10 CmdComp g_pending（§4.7a 落地规则）、U11 批量删除一条撤销（§4.7c）、U12 N/M 按 grep 折叠/展开区分（§5）、U13 grep 除 :replace 外只读（§6）。真实终端复验（Linux + byobu）为人工项 deferred。
 
 搜索结果视图（`O` / `:find` / `:grep`）改为与 frecency 面板（`o`）同一模型的「栏内结果面板」。下表每项都写明与 frecency 面板是否一致。
 
@@ -378,15 +388,17 @@ grep 结果列表分层渲染（只改渲染/交互层，不改搜索结果数�
 | 命令模式 | S2 / S3 不响应 `:`（状态栏提示已忽略；不保留 `:help` / `:q` 白名单） | 一致 |
 | 替换入口 | 默认键 `R` 进入交互式 `:replace`，S2 / S3 与 frecency 面板 Normal 态是同一个键；grep 结果内无参数时复用 grep 模式；keymap 可改绑 | 一致 |
 
-### 9.1 Esc
+### 9.1 Esc 与 S2' 预览停响
 
 | 状态 | Esc | 与 frecency 面板 |
 |---|---|---|
 | S1（输入态） | 回 S2（进入列表浏览，不退出；§3.1 FIND-UNIFY） | 一致：frecency 搜索态的 Esc 先回 Normal；本视图同样先回 S2 |
 | S2 Normal | 退出到 S0 | 一致 |
-| S3 Visual | 回 S2（§3.4 不变） | — |
+| S3 Visual | 回 S2（§3.4 不变；Visual 选区保留到下次搜索/退出重置，U09） | — |
 | S2' / S3'（查看区焦点） | 先关闭查看区回列表（§3.1 不变） | 一致（frecency 预览焦点的 Esc 先关预览） |
 | `:replace` 输入 / 确认 | 取消 / 退出（COMMAND-CONTRACT §10 不变） | 一致 |
+
+**S2' / S3' 预览停响**（U07）：焦点在查看区期间，结果列表的光标位置、Visual 选区、tags **保留但不触发预览自动跟随**（防止查看文本时光标乱跳干扰）；按 Tab 切回 S2 后恢复预览跟随（当前光标位置立即触发一次预览加载）。
 
 ### 9.2 已确认项（2026-12-06 用户裁决）
 

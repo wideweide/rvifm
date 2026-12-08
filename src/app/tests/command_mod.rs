@@ -362,6 +362,7 @@ fn m583_space_accept_keeps_command_head() {
         tags: std::collections::BTreeSet::new(),
         y_pending: false,
         count: 0,
+        g_pending: None,
         arg: None,
     };
     assert_eq!(
