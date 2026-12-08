@@ -168,7 +168,7 @@ mod tests {
             ("noext.", "text"),
         ];
         for (name, expect) in cases {
-            assert_eq!(preview_kind(&std::path::Path::new(name)), expect, "{name}");
+            assert_eq!(preview_kind(std::path::Path::new(name)), expect, "{name}");
         }
     }
 
