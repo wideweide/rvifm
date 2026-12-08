@@ -76,7 +76,7 @@ pub(crate) fn render_view_content(
     });
     let Some(path) = path else {
         let pane = ratatui::widgets::Block::bordered()
-            .title("view · 预览")
+            .title("view")
             .border_style(pane_border_style(true));
         let inner = pane.inner(area);
         frame.render_widget(pane, area);
@@ -150,7 +150,8 @@ pub(crate) fn render_view_path(
     } else {
         crate::app::render::vifm_style("TopLine")
     };
-    let title_label = format!("{} · 预览", path.display().to_string().replace('\\', "/"));
+    // TUNE-UI-1：预览标题只显示路径（去「· 预览」装饰）。
+    let title_label = path.display().to_string().replace('\\', "/");
     let [title_area, box_area] = ratatui::layout::Layout::vertical([
         ratatui::layout::Constraint::Length(1),
         ratatui::layout::Constraint::Min(0),
@@ -358,10 +359,10 @@ pub(crate) fn render_view_path(
     let shown = path.display().to_string().replace('\\', "/");
     // M21-E3：大文件截断提示前置（路径长会被 pane 宽度裁掉，放行尾不可见）。
     const VIEWER_MAX_LINES: usize = 100_000;
-    // M86-1：`:view` 标题改清爽模式——只显示「路径 · 预览」，不再塞入
+    // M86-1：`:view` 标题改清爽模式——只显示路径，不再塞入
     // 行号计数/「已截断」（二进制 zip 的 size/80 或 size/16 估算会给出
-    // `1/11692098` 这类无意义数字）。
-    let title = format!("{shown} · 预览");
+    // `1/11692098` 这类无意义数字）。TUNE-UI-1：去「· 预览」装饰。
+    let title = shown;
     frame.render_widget(
         ratatui::widgets::Paragraph::new(ratatui::text::Line::from(title)).style(title_style),
         title_area,

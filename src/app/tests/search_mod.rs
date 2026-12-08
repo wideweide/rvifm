@@ -2377,7 +2377,7 @@ fn fix19_find_s2_render_matches_contract() {
         !text_of(&terminal).contains("查看:"),
         "S2 浏览未开启时不得渲染预览标题"
     );
-    // w 开启 → 预览单行标题 `路径 · 预览`（无外层「查看:」）；宽终端保证后缀可见。
+    // w 开启 → 预览单行标题只显示路径（TUNE-UI-1：去「· 预览」装饰）；宽终端保证可见。
     let mut msg = None;
     let _ = live_find_key(
         &mut state,
@@ -2393,8 +2393,8 @@ fn fix19_find_s2_render_matches_contract() {
     terminal2.draw(|f| render(f, &state, &mode, None)).unwrap();
     let opened = text_of(&terminal2);
     assert!(
-        opened.contains("·预览") && opened.contains("alpha.txt"),
-        "w 开启后应渲染单行「路径 · 预览」标题: {opened}"
+        opened.contains("alpha.txt") && !opened.contains("预览"),
+        "w 开启后应渲染单行路径标题（无「· 预览」装饰）: {opened}"
     );
     assert!(!opened.contains("查看:"), "不应再有外层「查看:」标题");
     // pane_borders=true → 预览 pane 带边框字符。
@@ -3090,8 +3090,8 @@ fn search_ux4_preview_title_is_single_line_path_and_preview() {
         .map(|x| buf[(x, preview.y)].symbol().to_owned())
         .collect();
     assert!(
-        title.replace(' ', "").contains("·预览"),
-        "预览标题应单行显示: {title}"
+        title.replace(' ', "").contains("short.txt") && !title.contains("预览"),
+        "预览标题应单行显示路径（TUNE-UI-1：无「· 预览」装饰）: {title}"
     );
     let all: String = (0..20u16)
         .map(|y| {

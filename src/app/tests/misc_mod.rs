@@ -470,7 +470,7 @@ fn m21f6_dir_cursor_shows_shallow_tree_in_view_mode() {
                 .collect::<String>()
         })
         .collect();
-    assert!(pane_text.contains("sub ·"), "标题含路径: {pane_text}");
+    assert!(pane_text.contains("sub"), "标题含路径: {pane_text}");
     assert!(pane_text.contains("a.txt"), "树含一级条目: {pane_text}");
     assert!(pane_text.contains("deep/"), "树含子目录: {pane_text}");
     assert!(pane_text.contains("b.txt"), "树含二级条目: {pane_text}");

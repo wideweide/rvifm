@@ -2691,7 +2691,8 @@ fn statusline_file_info_span(
                     crate::tab::format_size(item.size)
                 };
                 let shown = clip_name(&item.name, name_budget);
-                let name_part = format!("{} · {} · {}", shown, size, date_fmt.text(item.mtime));
+                // TUNE-UI-2：文件信息之间用空格分隔（去小圆点）。
+                let name_part = format!("{} {} {}", shown, size, date_fmt.text(item.mtime));
                 (crate::tab::rwx_string(&item.perm), owner, name_part)
             }
             None => (String::new(), String::new(), String::new()),
@@ -2725,11 +2726,40 @@ fn statusline_file_info_span(
     if !perm.is_empty() || !owner.is_empty() {
         parts.push(format!("{perm} {owner}").trim().to_owned());
     }
-    parts.push(format!("{pos}/{total}"));
+    // TUNE-UI-3：n/m 前加排序指示（目录列表 / frecency）；无排序概念的视图不加。
+    let sort_prefix = statusline_sort_prefix(state, tab);
+    parts.push(match sort_prefix {
+        Some(s) => format!("{s} {pos}/{total}"),
+        None => format!("{pos}/{total}"),
+    });
+    // TUNE-UI-2：右段各信息块之间用空格分隔（去小圆点）。
     Span::styled(
-        format!(" {} ", parts.join(" · ")),
+        format!(" {} ", parts.join(" ")),
         Style::new().add_modifier(Modifier::DIM),
     )
+}
+
+/// TUNE-UI-3：状态栏右段排序指示前缀。
+/// 目录列表：首个 SortSpec → `name↑`/`mtime↓` 等（小写英文对齐 TUNE-UI 验收）。
+/// frecency 面板：固定 `frecency↓`（仅降序）。
+/// 搜索结果 / 替换 / 其它无排序概念视图：None（不加占位符）。
+fn statusline_sort_prefix(state: &AppState, tab: &crate::tab::Tab) -> Option<String> {
+    use crate::tab::SortField;
+    // frecency 面板仅降序。
+    if tab.pane_frecency.is_some() && state.preview_status_counts().is_none() {
+        return Some("frecency↓".to_owned());
+    }
+    // 目录列表首个排序字段。
+    let specs = tab.focused_sort()?;
+    let spec = specs.first()?;
+    let field = match spec.field {
+        SortField::Name => "name",
+        SortField::Natural => "natural",
+        SortField::Mtime => "mtime",
+        SortField::Size => "size",
+        SortField::Ext => "ext",
+    };
+    Some(format!("{}{}", field, if spec.desc { "↓" } else { "↑" }))
 }
 
 /// STATUSLINE-CONTRACT §1/§2/§4：所有模式共用的三段式状态栏——
