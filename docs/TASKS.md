@@ -1799,3 +1799,11 @@
 - [x] PERF-RENDER-1 调研 ratatui 增量渲染：`Terminal::draw` vs `draw_buf`、是否启用 `weak` diff、buffer 比对机制、crossterm 协议写入优化（`execute!` vs `queue!`）（2026-12-10 完成：源码核实 0.30.2 已内建零分配 `BufferDiff` 增量渲染，`draw_buf`/`weak diff` API 不存在；`draw_widget` 是伞形 span；crossterm 用 `queue!` 批量写 + 末次 flush。前提修正与日志复核见 NOTES 2026-12-10 PERF-RENDER-1 段）
 - [x] PERF-RENDER-2 调研替代渲染器：`ratatui-widgets` 增量能力、`cursive`、自研最小渲染器（仅写变化行）、对比 vifm 渲染机制（自绘 + 增量）（2026-12-10 完成：`ratatui-widgets` 非渲染器；`cursive` 迁移=全 UI 重写且仍写 crossterm；vifm 实为 ncurses `doupdate()` 增量刷新、与 ratatui BufferDiff 同类——原「自绘仅变化行」叙事纠偏；另发现 CSI 2026 / 行级 diff 等候选。见 NOTES 2026-12-10 PERF-RENDER-2 段）
 - [x] PERF-RENDER-3 产出方案对比报告：改动量 / 性能预期 / 兼容性风险，用户确认后决定最终方向（2026-12-10 完成：`docs/COMPARISON.md` §8 落地质测数据、4 处前提纠偏、7 方案矩阵（A 细分 span / B 减变化字节 / C CSI 2026 / D 行级 diff / E cursive / F ratatui-widgets / G 自研）与建议顺序；**方向待用户确认后才立项**，本批改渲染引擎。PERF-RENDER 批次 3/3 关闭）
+
+## PERF-DRAW — 渲染耗时定位与降本（2026-12-10 用户选定 A→B→C；见 SPEC PERF-DRAW 节 / docs/COMPARISON.md §8）
+
+> 来源：`PERF-RENDER-3` 方案矩阵（§8）后用户确认「A → B → C 顺序」。编号冲突检查：`PERF-DRAW` 前缀在 docs/ 与 src/ 零命中。顺序：1（细分 span）→ 2（目录 tree 去整棵克隆）→ 3（CSI 2026 同步更新）。不改渲染引擎、不引入新依赖。
+
+- [x] PERF-DRAW-1 细分 span 定位：draw_widget 闭包内加 `render_closure` span，区分 render 闭包 vs 其余（diff/写/flush）（见 SPEC PERF-DRAW 1；2026-12-10 完成：`app/mod.rs:1069-1077` 闭包内新增 `Span::new("render_closure")`，disabled 时零开销；draw_widget 保持伞形计时）
+- [ ] PERF-DRAW-2 减少每帧变化字节：`directory_preview_cache` 值改 `Arc<Vec<FileItem>>`，渲染只克隆 Arc（见 SPEC PERF-DRAW 2）
+- [ ] PERF-DRAW-3 CSI 2026 同步更新：绘制前后 `execute!` `Begin/EndSynchronizedUpdate`，不支持时静默降级（见 SPEC PERF-DRAW 3）

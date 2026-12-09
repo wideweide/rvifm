@@ -3679,3 +3679,21 @@ append_rules = [
 **OUT_OF_SCOPE**：不引入新渲染框架；不重写预览引擎（M60 已定异步架构，若已实现则核对对齐即可）。
 
 **门禁**：评估结论入 NOTES；小卡顿（属性同步）修复后 5000+ 文件目录按住 j 滚动 3 秒无 >100ms 卡顿（人工测量可 deferred）。
+
+---
+
+## PERF-DRAW — 渲染耗时定位与降本（2026-12-10 用户在 PERF-RENDER 报告后确认 A→B→C；见 docs/COMPARISON.md §8）
+
+**背景**：PERF-RENDER 报告确认 ratatui 0.30.2 已内建增量 `BufferDiff`，`draw_widget` p50=34.55 ms 是伞形计时。用户选定顺序 A → B → C，本批不改渲染引擎、不换依赖。
+
+**MUST**
+
+1. **PERF-DRAW-1 细分 span 定位**：在 `draw_and_snapshot` 的 `terminal.draw` 闭包内增加 `render_closure` span（包住 `render(frame, state, mode, msg)`），使日志可直接对比「render 闭包耗时」与「draw_widget − render_closure = diff + 写 + flush」两段；disabled 时零开销约定与「行为不变」不变；不新增依赖。
+2. **PERF-DRAW-2 减少每帧变化字节**：把 `AppState.directory_preview_cache` 的值改为 `Arc<Vec<FileItem>>`，渲染时只克隆 Arc（引用计数）而非整棵浅层 tree；渲染结果、缓存失效键（目录 mtime）与 16 条上限均不变。
+3. **PERF-DRAW-3 CSI 2026 同步更新**：每帧绘制前后用 crossterm `BeginSynchronizedUpdate` / `EndSynchronizedUpdate`（`execute!`，确保字节立即下发）包裹；终端不支持时静默降级；不改变键位/焦点/alt-screen 的一次性命令语义；真实终端视觉验证可 deferred。
+
+**SIMPLIFIED**：只拆两段（render 闭包 / 其余），不自研 Backend 包装做 syscall 级第三段计时。
+
+**OUT_OF_SCOPE**：更换渲染器（cursive / ratatui-widgets / 自研）、引入新依赖、行级 diff（PERF-RENDER §8 方案 D 未选）、重新引入 PERF-LIST 的可见行截断（HEAD `1706a22` 已因越界回归回退）。
+
+**门禁**：未设 `RVIFM_PERF_LOG` 时热路径零开销；设日志后每帧有 `render_closure` 与 `draw_widget` 两条事件；目录浅层树预览渲染结果与改前一致（现有渲染回归）；CSI 2026 不支持的终端不 panic、状态栏/列表无残影（人工 deferred）。

@@ -1067,7 +1067,12 @@ fn draw_and_snapshot<B: ratatui::backend::Backend>(
     let _render_span = crate::perf_log::Span::new("frame");
     // PERF-OBS：拆分 terminal.draw（widget 渲染）与 buffer clone。
     let _draw_span = crate::perf_log::Span::new("draw_widget");
-    let completed = terminal.draw(|frame| render(frame, state, mode, msg))?;
+    // PERF-DRAW-1：把伞形 draw_widget 拆出 render 闭包一段——日志里
+    // draw_widget − render_closure 即 diff + crossterm 写 + flush 的耗时。
+    let completed = terminal.draw(|frame| {
+        let _render_span = crate::perf_log::Span::new("render_closure");
+        render(frame, state, mode, msg);
+    })?;
     drop(_draw_span);
     // PERF-OBS：记录当前光标文件名/类型——定位「稳定卡在某文件前」。
     crate::perf_log::record("cursor", || {
