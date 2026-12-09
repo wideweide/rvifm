@@ -1212,6 +1212,8 @@ fn run_with_initial_mode(
     // （不吞后续按键）。`seq_len` 变化检测用于区分"同一段待决"与"新键"。
     let seq_timeout_ms = state.config.keymap.seq_timeout_ms;
     let mut seq_deadline: Option<std::time::Instant> = None;
+    // PERF-IDLE：上一帧是否有事件到达——用于静止时跳过重画。
+    let mut prev_polled = true;
     // M92-3：外部变更刷新去抖（150ms 窗口内多次事件合并为一次）。
     let mut last_fs_refresh: Option<std::time::Instant> = None;
     // M98-2：外部 statusline 生成器最多每秒一次，后台执行不阻塞绘制。
@@ -1441,7 +1443,15 @@ fn run_with_initial_mode(
             }
         }
         // M126：绘制并快照渲染缓冲区，供鼠标文本选区抽取“所见字符”。
-        draw_and_snapshot(&mut terminal, &mut state, &mode, msg.as_deref())?;
+        // PERF-IDLE：静止时（poll 超时无事件、无状态栏消息、非交互模式、无后台工作）
+        // 跳过重画，每帧 40ms → 0ms；有输入或状态变化时仍正常绘制。
+        let idle_skip = !prev_polled
+            && msg.is_none()
+            && !matches!(mode, InputMode::Search { .. } | InputMode::Command { .. } | InputMode::Confirm { .. })
+            && !state.has_pending_background_work();
+        if !idle_skip {
+            draw_and_snapshot(&mut terminal, &mut state, &mode, msg.as_deref())?;
+        }
         // 列表区高度 = 终端高度 - 状态栏 1 行。
         let viewport_h = terminal.size()?.height.saturating_sub(1);
         // AUDIT-7：block=true opener 的挂起执行（open_selected 经
@@ -1882,6 +1892,7 @@ fn run_with_initial_mode(
         // M13-8：事件轮询（100ms）——后台作业完成即时感知，UI 不空转阻塞；
         // 有待决序列时预算收缩到超时余量（AUDIT-6）。
         let polled = event::poll(std::time::Duration::from_millis(poll_ms))?;
+        prev_polled = polled;
         let key_ev = if polled { event::read().ok() } else { None };
         // 启动后空闲时延迟探测图片协议（避免阻塞启动）；首次图片渲染前
         // 仍有 lazy probe 兜底（见 ImageEngine::encode_for_area）。

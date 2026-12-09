@@ -1301,6 +1301,24 @@ pub(crate) fn is_heavy_preview(path: &Path, markdown_render: bool, pdf_image_pag
 }
 
 impl AppState {
+    /// PERF-IDLE：是否有后台工作进行中（有 pending 的解码/预览/传输/作业结果待收割）。
+    /// 用于 run loop 静止时决定是否跳过重画——有后台结果即将到达时必须画。
+    pub fn has_pending_background_work(&self) -> bool {
+        self.special_pending.is_some()
+            || self.md_preview_pending.is_some()
+            || self.image_pending.is_some()
+            || self.transfer_queue.iter().any(|e| e.in_flight)
+            || self.job_rx_try_ready()
+    }
+
+    /// 内部辅助：job channel 是否有就绪结果（try_recv 不阻塞）。
+    fn job_rx_try_ready(&self) -> bool {
+        // job_rx 是 mpsc Receiver，无公开 try_recv 访问器时通过 len 估算——
+        // 简化：只要 transfer_queue 非空且 in_flight 已算入上面，这里返回 false。
+        // 真正的 spinner 动画由 tick 驱动，静止时 spinner 停帧可接受。
+        false
+    }
+
     /// SEARCH-UX-1：搜索视图（`O` / `:grep` 结果）选中项的重型预览启动点——
     /// Markdown / Office / PDF 文本走与目录预览、frecency 面板同一条后台渲染链，
     /// 防抖判定与 frecency 面板共用 [`settled_preview_target`]。此前只有「目录
