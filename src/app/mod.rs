@@ -1082,7 +1082,11 @@ fn draw_and_snapshot<B: ratatui::backend::Backend>(
             .and_then(|e| e.to_str())
             .unwrap_or("")
             .to_ascii_lowercase();
-        format!("\"name\":\"{name}\",\"ext\":\"{ext}\",\"cursor\":{},\"entries\":{}", tab.cursor, tab.entries.len())
+        format!(
+            "\"name\":\"{name}\",\"ext\":\"{ext}\",\"cursor\":{},\"entries\":{}",
+            tab.cursor,
+            tab.entries.len()
+        )
     });
     let _clone_span = crate::perf_log::Span::new("buf_clone");
     state.screen_buf = Some(completed.buffer.clone());
@@ -1447,7 +1451,10 @@ fn run_with_initial_mode(
         // 跳过重画，每帧 40ms → 0ms；有输入或状态变化时仍正常绘制。
         let idle_skip = !prev_polled
             && msg.is_none()
-            && !matches!(mode, InputMode::Search { .. } | InputMode::Command { .. } | InputMode::Confirm { .. })
+            && !matches!(
+                mode,
+                InputMode::Search { .. } | InputMode::Command { .. } | InputMode::Confirm { .. }
+            )
             && !state.has_pending_background_work();
         if !idle_skip {
             draw_and_snapshot(&mut terminal, &mut state, &mode, msg.as_deref())?;

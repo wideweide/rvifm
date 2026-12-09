@@ -2901,3 +2901,14 @@ cat /tmp/rvifm.log
 1. ratatui 增量渲染：`Terminal::draw` vs `draw_buf`、weak diff、buffer 比对、crossterm `queue!` 批量写入。
 2. 替代渲染器：`cursive`、自研最小渲染器（仅写变化行）、对比 vifm 机制。
 3. 产出方案对比报告，用户确认后决定最终方向。
+
+### PERF-RENDER-1 调研结论（2026-12-10，源码级核实）
+
+- **前提修正（重要）**：本节与 `TASKS.md` 原写「ratatui 每帧全量重写所有单元格（无增量 diff）」——**与 0.30.2 源码不符**。`ratatui-core 0.1.2/src/terminal/buffers.rs:97-114` 的 `Terminal::flush` 用 `previous_buffer.diff_iter(current_buffer)` → `BufferDiff`（`src/buffer/diff.rs:5-9`，零分配迭代器），只把变化单元格交给 `Backend::draw`；ratatui `src/lib.rs:221` 明确写「a diff is performed and only the changes …」。**「换渲染器以引入增量」是伪需求**。
+- **`draw_buf` / `weak diff` 在 0.30.2 不存在**：全量 grep 零命中。对应设施是 `Terminal::get_frame` + `flush` + `swap_buffers` 手动管线，以及 `CellDiffOption::{Skip, AlwaysUpdate, ForcedWidth}` / `Cell::skip`（已 deprecated）。任务描述的 API 名来自旧版本/其它库，须按现状改写。
+- **`draw_widget` span 是伞形计时**：`src/app/mod.rs:1069-1071` 包住整个 `terminal.draw(...)` = render 闭包（双栏 widget 构建）+ `flush`（diff + crossterm 写）+ swap + `Backend::flush`。它不等于「纯 widget 构建」，35ms 归属需再细分 span 才能定位。
+- **crossterm 写入已是批量**：`ratatui-crossterm 0.1.2/src/lib.rs:232-292` 的 `Backend::draw` 用 `queue!` 逐变化单元格写并跟踪 fg/bg/modifier 压缩转义序列，末尾一次性 reset；真正的 syscall 在 `Backend::flush`。`execute!` 仅用于一次性命令（光标显隐/焦点/鼠标捕获，`app/mod.rs:1096/1122` 等），不在热路径。
+- **渲染闭包内的候选成本（源码证据）**：目录预览 `src/app/preview.rs:303` 每帧 `cache.get(&key).cloned()` 克隆浅层 tree + 逐行构造 `Line`/`Span`（`:327-355`）；文本预览 `:612-617` 每帧新建 syntect `Highlighter`（`SyntaxSet`/`ThemeSet` 为 OnceLock 缓存，构造便宜）并逐可见行 `highlight_line`（`:619-660`）；`ViewerState::cloned()`（`:358`）是小结构体（仅标量 + PathBuf，`src/tab.rs:904-931`），非热点。
+- **日志复核（用户第三轮 `/tmp/rvifm.log`，38 帧）**：`draw_widget` p50=34.55 / p90=39.44 / max=43.55ms；`list_build` p50=13.20ms；`buf_clone` p50=0.77ms；`key` p50=0.02ms。按正确帧对齐（cursor 事件在 draw_widget 之后记录）按 ext 分组：pdf 8.97ms、txt 10.86ms 最快；目录 34.67ms、gz 35.37ms、js 35.55ms、deb 33.28ms 普遍慢——**慢与预览内容/渲染复杂度相关，而非帧全量重写**。
+- **前提修正 2**：本节原写「PERF-LIST list_build 6.0→3.7ms（↓38%）已落地」——HEAD `1706a22`（PERF-LIST-REVERT）已因「滚动到底只剩一行」回归回退为完整 entries map；当前日志 list_build p50=13.20ms。不再把 ↓38% 当作已生效结论。
+- **下一步建议**：先加细粒度 span 把 `draw_widget` 拆成「render 闭包 / `flush`（diff+写）/ `Backend::flush`（syscall）」三段，在用户 4K/byobu 环境实测再决定动哪一层；不要直接换渲染器。
