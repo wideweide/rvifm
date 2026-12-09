@@ -3002,16 +3002,13 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         };
         // PERF-OBS：拆分列表构建耗时——定位 frame 慢是「构建 list_items」还是 widget 渲染。
         let _list_build_span = crate::perf_log::Span::new("list_build");
-        // PERF-LIST：只构建可见行（scroll..scroll+parent_area.height），而非全部 entries——
-        // ratatui List 的 offset 会自动把可视窗口对齐到 scroll 行，只需提供可见范围内的条目。
-        let vis_start = tab.scroll.min(tab.entries.len());
-        let vis_end = (tab.scroll + parent_area.height as usize).min(tab.entries.len());
+        // PERF-LIST-REVERT：回退截断逻辑——ListState 的 offset/selected 基于完整 entries
+        // 索引，截断 list_items 会导致 offset/selected 越界错位（滚动越到底部只剩一行）。
+        // 方案 A：保持完整 entries map，不截断。list_build 3.7ms 非主要瓶颈（draw_widget 才是）。
         let list_items: Vec<ListItem> = tab
             .entries
             .iter()
             .enumerate()
-            .skip(vis_start)
-            .take(vis_end.saturating_sub(vis_start))
             .map(|(idx, item)| {
                 // M21-F1：名称按文件类型着色（目录/可执行/链接/归档/图片/视频/代码）。
                 // M45-2a：当前反显行（光标行 / 可视选区）不用文件类型着色——
