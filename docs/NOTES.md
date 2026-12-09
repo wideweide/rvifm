@@ -2880,3 +2880,24 @@ cat /tmp/rvifm.log
 - **P1（已落地）**：流式压缩归档（tar.gz/tgz/tar.bz2/tbz2/tar.xz/txz/tar.zst/deb）size 阈值复用内置 `ARCHIVE_PREVIEW_MAX_BYTES`（64MB，**非之前讨论的 32MB**——复用现有常量、与内置 VFS 护栏一致），>64MB 不解压列成员，显示「归档较大，按 Enter 浏览」；zip/7z/rar 有中央目录/索引、裸 tar 无压缩，均不受限。新增 `is_streaming_archive`（大小写不敏感扩展名判断）+ 把 size 护栏前置到 `external_archive_members` 之前（原护栏在外部命令之后被绕过，M48-7 注释自承此意）。
 - **P2（已落地）**：preview worker 全局并发上限 2——`PreviewSlot`（`compare_exchange` 原子占位 + `Drop` 自动释放）只应用于 special/markdown worker（最慢的 archive/office/pdf/markdown）；viewer/image worker 各有 threshold/timeout 门控且较快，保持现状不纳入限流（避免 viewer_pending/image_generation 的 pending 残留交互风险）。
 - ~~P3 列前 N 个成员提前 kill~~：实测对 xz 无效，砍掉。
+
+## PERF-RENDER（2026-12-09）：渲染引擎增量渲染调研
+
+### 已落地的代码层优化（非最终方案）
+
+- **PERF-LIST**：list_items 只构建可见行（`scroll..scroll+parent_area.height`），而非全部 entries——list_build p50 6.0ms → 3.7ms（↓38%）。
+- **PERF-IDLE**：静止时（poll 超时无事件、无 msg、非交互模式、无后台 pending）跳过 `draw_and_snapshot`——静止 frame 数 198 → 52（↓74%）。
+- **结论**：代码层能抠的已抠完，瓶颈转移到渲染引擎本身。
+
+### 遗留瓶颈（必须解决）
+
+- **`draw_widget` p90=27ms，占 frame 65%**——ratatui `terminal.draw` 每帧全量重写所有单元格（无增量 diff）。
+- **4K 屏（alacritty/byobu/SSH）**：每帧 ~400 万像素单元格写入，crossterm 协议输出是主成本。
+- **vifm 对比**：vifm 用自绘渲染器 + 增量写（仅变化行），4K 屏滚动流畅；rvifm 用 ratatui 全量重写，明显卡顿。
+- **pdf/文件类型排除**：日志证明 pdf 帧 7.9ms 很快，慢与光标行文件类型无关（apk=28.5/tar.gz=16.2/lazygit=20.0/pdf=7.9）。
+
+### 待调研方向（PERF-RENDER-1/2/3）
+
+1. ratatui 增量渲染：`Terminal::draw` vs `draw_buf`、weak diff、buffer 比对、crossterm `queue!` 批量写入。
+2. 替代渲染器：`cursive`、自研最小渲染器（仅写变化行）、对比 vifm 机制。
+3. 产出方案对比报告，用户确认后决定最终方向。

@@ -1791,3 +1791,11 @@
 - [x] PERF-FIX-1（P0）special 预览加 `view_mode` 门控：非 view 模式不触发重型解析，对齐 `refresh_viewer_follow` 的 `!view_mode` 门控（改 `app/mod.rs` 预览跟随段一行）
 - [x] PERF-FIX-2（P1）流式归档（tar.gz/xz/bz2/zst/deb）>64MB 不解压列成员，显示「归档较大，按 Enter 浏览」（复用内置 `ARCHIVE_PREVIEW_MAX_BYTES`；zip/7z/rar/裸 tar 不受限）
 - [x] PERF-FIX-3（P2）special/markdown preview worker 并发限流 ≤2（`PreviewSlot` 信号量），防快速滚动堆积
+
+## PERF-RENDER — 渲染引擎增量渲染调研（2026-12-09 用户指令；见 NOTES 2026-12-09 PERF-RENDER 段）
+
+> 来源：PERF-FIX 落地后日志显示 `draw_widget`（ratatui `terminal.draw`）p90=27ms，占 frame 65%。根因：ratatui 默认**每帧全量重写所有单元格**（无增量 diff），4K 屏（alacritty/byobu/SSH）每帧 ~400 万像素写入。list_build 已优化（只构建可见行 ↓38%）、idle_skip 已生效（静止 frame 数 ↓74%），但滚动时 draw_widget 仍是瓶颈。pdf/文件类型经日志排除（pdf 帧 7.9ms 很快），非文件触发。**必须解决**：调研 ratatui 增量渲染能力、评估更换渲染器（`tui-rs` fork / `cursive` / 自研渲染），或其它方案。优先级：5（真实卡顿，vifm 对比明显）。
+
+- [ ] PERF-RENDER-1 调研 ratatui 增量渲染：`Terminal::draw` vs `draw_buf`、是否启用 `weak` diff、buffer 比对机制、crossterm 协议写入优化（`execute!` vs `queue!`）
+- [ ] PERF-RENDER-2 调研替代渲染器：`ratatui-widgets` 增量能力、`cursive`、自研最小渲染器（仅写变化行）、对比 vifm 渲染机制（自绘 + 增量）
+- [ ] PERF-RENDER-3 产出方案对比报告：改动量 / 性能预期 / 兼容性风险，用户确认后决定最终方向
