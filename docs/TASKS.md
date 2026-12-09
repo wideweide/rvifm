@@ -1813,3 +1813,10 @@
 > 来源：PERF-DRAW 1/2/3 落地后用户未按 `w` 再实测，仍感觉 lazygit→PDF 段卡顿；新日志 `draw_widget` p50=9.98ms、`render_closure` p50=8.30ms、该段 16→9ms，进程内渲染已非瓶颈。旧日志缺绝对时间戳，无法区分「帧间空隙（未插桩循环段）」与「终端侧渲染滞后」。
 
 - [x] PERF-OBS-5 时间戳与 poll 插桩：perf_log 每行加 `ts_ms`（进程启动后毫秒）与 `poll_wait` span，用于计算帧间空隙并判断事件轮询是否阻塞（见 SPEC PERF-OBS-5；2026-12-10 完成：`perf_log::write_line` 统一插入 ts_ms 字段，`app/mod.rs` 事件轮询外包 `poll_wait` span；行为不变、零开销约定保留）
+
+## PDF-GATE — 未按 `w` 时 PDF 视觉就绪判定的同步阻塞（2026-12-10 用户第三轮实测定位；见 SPEC PDF-GATE 节）
+
+> 来源：PERF-OBS-5 时间戳日志 `/tmp/rvifm3.log` 定位——落到 PDF 时 key→draw 空隙 3.7s/5.6s/0.4–0.5s，根因为 `target_preview_ready` 无 `view_mode` 门控的同步 `cached_visual_page_png`。编号冲突检查：`PDF-GATE` 前缀零命中。
+
+- [x] PDF-GATE-1 `target_preview_ready` 的 PDF 视觉分支加 `view_mode` 门控，未按 `w` 不跑同步 pdf-inspector/pdftoppm（见 SPEC PDF-GATE 1；2026-12-10 完成：`state.rs` PDF 就绪分支经 `pdf_visual_ready_allowed(active_tab().view_mode, pdf_image_pages)` 门控，与 render_view_path 的 `!quick` 对齐）
+- [x] PDF-GATE-2 抽出纯函数 `pdf_visual_ready_allowed` 并加回归测试（见 SPEC PDF-GATE 2；2026-12-10 完成：`pdfgate_visual_ready_gate` 覆盖 !view_mode / pages=0 / 正常三种组合）

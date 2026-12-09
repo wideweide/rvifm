@@ -2175,3 +2175,9 @@
 - [x] PO5-1 `RVIFM_PERF_LOG` 下每行含 `ts_ms`（进程启动起单调毫秒），相邻 `frame` 时间差可计算帧间空隙
 - [x] PO5-2 事件轮询期间产生 `poll_wait` span，可区分轮询阻塞与循环其它段耗时
 - [x] PO5-3 未设环境变量时热路径零开销、行为不变（`record_closure_skipped_when_disabled` 回归）
+
+## 183. PDF-GATE — 未按 `w` 时 PDF 视觉就绪判定的同步阻塞（见 SPEC PDF-GATE 节）
+
+- [ ] PG-1 `RVIFM_PERF_LOG` 下不按 `w` 滚过 14MB / 214MB PDF，`frame` 相邻 `ts_ms` 差无 >1s 的 key→draw 空隙（待验）
+- [x] PG-2 `pdf_visual_ready_allowed(!view_mode, any)` / `(_, pages=0)` 返回 false，`(true, pages>0)` 返回 true
+- [ ] PG-3 PDF 文本预览与非 PDF 类型的行为不变；现有 PDF/Office/归档预览回归全绿（待验）

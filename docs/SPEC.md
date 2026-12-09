@@ -3713,3 +3713,19 @@ append_rules = [
 **OUT_OF_SCOPE**：据本轮日志直接改渲染引擎或预览逻辑（需时间戳数据先定位）。
 
 **门禁**：未设环境变量时热路径零开销；设日志后每行含 `ts_ms`、轮询期间出现 `poll_wait`，`cargo test` 全绿。
+
+---
+
+## PDF-GATE — 未按 `w` 时 PDF 视觉就绪判定的同步阻塞（2026-12-10 用户第三轮实测定位）
+
+**背景**：用户第三轮带 `ts_ms` 日志定位——光标落到 PDF 时 UI 线程阻塞：14MB PDF 3.7s、214MB PDF 5.6s、小 PDF 0.4–0.5s；`lazygit→pdf` 的「卡住」实际是落到 PDF 那一刻。根因：`src/state.rs` 的 `target_preview_ready` 对 `PreviewKind::Pdf` 无条件调用 `cached_visual_page_png`（同步 `pdf-inspector` 解析 + `pdftoppm`/`mutool` 外部进程），且不受 `view_mode` 门控；而 `render_view_path` 的视觉分支本就有 `!quick`（未按 `w`）门控，两侧不一致。
+
+**MUST**
+
+1. **PDF-GATE-1 补齐 view_mode 门控**：`target_preview_ready` 的 PDF 视觉就绪分支仅在 `view_mode` 为真且 `pdf_image_pages > 0` 时调用 `cached_visual_page_png`；未按 `w` 时只查 `special_preview` 文本缓存，不做任何同步 PDF 解析/外部渲染。
+2. **PDF-GATE-2 纯函数回归**：抽出「是否允许 PDF 视觉就绪检查」的纯函数并测试 `!view_mode` / `pdf_image_pages=0` 均返回 false，防止门控被再次摘除。
+3. **行为对齐**：与 `render_view_path` 的 `!quick` 门控、PERF-FIX P0 的「非 view 模式不触发重型解析」一致；不按 `w` 时 PDF 帧不得出现秒级阻塞。
+
+**OUT_OF_SCOPE**：`view_mode` 已开启时的 PDF 视觉渲染仍同步（既有行为，另立任务评估异步化）；不引入新依赖、不改 PDF 探测链顺序（AGENTS §5.5）；不改渲染引擎。
+
+**门禁**：`RVIFM_PERF_LOG` 下不按 `w` 滚过 14MB/214MB PDF，相邻 `frame` 的 `ts_ms` 差不再出现 >1s 的「key→draw」空隙；984+ 单测与 13 CLI 全绿。真实终端复测人工 deferred。
