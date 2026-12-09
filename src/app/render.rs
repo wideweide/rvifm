@@ -3000,6 +3000,8 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
             (true, Some(fmt)) => list_name_budget(left_inner.width as usize, git_col, fmt),
             _ => (left_inner.width as usize).saturating_sub(5 + LIST_LEADING_BLANK.len()),
         };
+        // PERF-OBS：拆分列表构建耗时——定位 frame 慢是「构建 list_items」还是 widget 渲染。
+        let _list_build_span = crate::perf_log::Span::new("list_build");
         let list_items: Vec<ListItem> = tab
             .entries
             .iter()
