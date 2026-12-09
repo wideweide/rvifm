@@ -1806,4 +1806,4 @@
 
 - [x] PERF-DRAW-1 细分 span 定位：draw_widget 闭包内加 `render_closure` span，区分 render 闭包 vs 其余（diff/写/flush）（见 SPEC PERF-DRAW 1；2026-12-10 完成：`app/mod.rs:1069-1077` 闭包内新增 `Span::new("render_closure")`，disabled 时零开销；draw_widget 保持伞形计时）
 - [x] PERF-DRAW-2 减少每帧变化字节：`directory_preview_cache` 值改 `Arc<Vec<FileItem>>`，渲染只克隆 Arc（见 SPEC PERF-DRAW 2；2026-12-10 完成：`state.rs` 缓存值类型 + `preview.rs:303-315` 命中路径改为 Arc clone、miss 路径 `Arc::new` 后 `Arc::clone` 入缓存；mtime 键与 16 条上限不变，目录 tree 渲染回归覆盖）
-- [ ] PERF-DRAW-3 CSI 2026 同步更新：绘制前后 `execute!` `Begin/EndSynchronizedUpdate`，不支持时静默降级（见 SPEC PERF-DRAW 3）
+- [x] PERF-DRAW-3 CSI 2026 同步更新：绘制前后 `execute!` `Begin/EndSynchronizedUpdate`，不支持时静默降级（见 SPEC PERF-DRAW 3；2026-12-10 完成：`app/mod.rs` draw_and_snapshot 用 execute! 包裹整帧 draw，错误路径也闭合 End；未知 CSI 静默忽略，真实终端视觉确认人工 deferred。PERF-DRAW 批次 3/3 关闭）

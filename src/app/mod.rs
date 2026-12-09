@@ -1067,12 +1067,20 @@ fn draw_and_snapshot<B: ratatui::backend::Backend>(
     let _render_span = crate::perf_log::Span::new("frame");
     // PERF-OBS：拆分 terminal.draw（widget 渲染）与 buffer clone。
     let _draw_span = crate::perf_log::Span::new("draw_widget");
+    // PERF-DRAW-3：CSI 2026 同步更新——终端不支持时静默忽略未知序列。
+    // 用 execute!（而非 queue!）使 Begin/End 立即下发：Begin 必须在 diff
+    // 字节之前、End 必须在 backend.flush 之后，否则同步区间会跨帧不闭合。
+    use ratatui::crossterm::terminal::{BeginSynchronizedUpdate, EndSynchronizedUpdate};
+    let _ = ratatui::crossterm::execute!(std::io::stdout(), BeginSynchronizedUpdate);
     // PERF-DRAW-1：把伞形 draw_widget 拆出 render 闭包一段——日志里
     // draw_widget − render_closure 即 diff + crossterm 写 + flush 的耗时。
-    let completed = terminal.draw(|frame| {
+    let draw_result = terminal.draw(|frame| {
         let _render_span = crate::perf_log::Span::new("render_closure");
         render(frame, state, mode, msg);
-    })?;
+    });
+    // 即使 draw 报错也要闭合同步区间，避免终端卡在同步态。
+    let _ = ratatui::crossterm::execute!(std::io::stdout(), EndSynchronizedUpdate);
+    let completed = draw_result?;
     drop(_draw_span);
     // PERF-OBS：记录当前光标文件名/类型——定位「稳定卡在某文件前」。
     crate::perf_log::record("cursor", || {
