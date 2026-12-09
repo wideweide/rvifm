@@ -10,6 +10,8 @@ use std::sync::{Mutex, OnceLock, atomic::AtomicU64, atomic::Ordering};
 
 /// 日志文件句柄（OnceLock 懒初始化）。None = 未开启或创建失败。
 static FILE: OnceLock<Option<Mutex<std::fs::File>>> = OnceLock::new();
+/// PERF-OBS-5：进程启动时刻——每行日志带 `ts_ms`，用于计算相邻帧的空隙。
+static START: OnceLock<std::time::Instant> = OnceLock::new();
 /// 预览 generation 取消次数（worker 已 spawn 但结果因代次过期被丢弃）。
 static PREVIEW_CANCELLED: AtomicU64 = AtomicU64::new(0);
 /// 预览结果已完成但被丢弃（generation 不匹配）次数。
@@ -37,12 +39,19 @@ pub(crate) fn enabled() -> bool {
 }
 
 /// 写一行 JSON 到日志文件。内部加锁；写失败静默忽略（不能因日志影响主流程）。
+/// PERF-OBS-5：在每行前面插入 `ts_ms`（进程启动后的单调毫秒数），使相邻
+/// `frame` 事件的时间差能反映未被 span 覆盖的帧间空隙。
 fn write_line(line: &str) {
     if let Some(Some(file)) = FILE.get()
         && let Ok(mut f) = file.lock()
     {
         use std::io::Write as _;
-        let _ = writeln!(f, "{line}");
+        let ts = START
+            .get_or_init(std::time::Instant::now)
+            .elapsed()
+            .as_millis();
+        // line 形如 `{"event":"...",...}`——在第一个 `{` 后插入 ts_ms 字段。
+        let _ = writeln!(f, "{{\"ts_ms\":{ts},{}", &line[1..]);
     }
 }
 

@@ -3697,3 +3697,19 @@ append_rules = [
 **OUT_OF_SCOPE**：更换渲染器（cursive / ratatui-widgets / 自研）、引入新依赖、行级 diff（PERF-RENDER §8 方案 D 未选）、重新引入 PERF-LIST 的可见行截断（HEAD `1706a22` 已因越界回归回退）。
 
 **门禁**：未设 `RVIFM_PERF_LOG` 时热路径零开销；设日志后每帧有 `render_closure` 与 `draw_widget` 两条事件；目录浅层树预览渲染结果与改前一致（现有渲染回归）；CSI 2026 不支持的终端不 panic、状态栏/列表无残影（人工 deferred）。
+
+---
+
+## PERF-OBS-5 — 帧间空隙可观测性（2026-12-10 用户第二轮实测；见 TASKS PERF-OBS-5）
+
+**背景**：PERF-DRAW 后 `draw_widget` p50≈10ms、`render_closure`≈8ms、diff/写仅≈2ms，lazygit→PDF 段 16→9ms，进程内渲染已快。用户感知的卡顿未落在现有 span 内；旧日志无绝对时间戳，无法计算帧间空隙。
+
+**MUST**
+
+1. **PERF-OBS-5 时间戳**：`perf_log` 每条 JSON 记录增加 `ts_ms`（进程启动起的单调毫秒数），使相邻 `frame` 的差值可反映帧间空隙；未开启 `RVIFM_PERF_LOG` 时仍保持零开销。
+2. **PERF-OBS-5 poll 插桩**：事件循环的 `event::poll` 外包 `poll_wait` span，区分「循环其它段耗时」与「轮询阻塞」。
+3. **行为不变**：不改变任何功能行为、不新增依赖；现有日志消费方（人工分析）兼容新增字段。
+
+**OUT_OF_SCOPE**：据本轮日志直接改渲染引擎或预览逻辑（需时间戳数据先定位）。
+
+**门禁**：未设环境变量时热路径零开销；设日志后每行含 `ts_ms`、轮询期间出现 `poll_wait`，`cargo test` 全绿。

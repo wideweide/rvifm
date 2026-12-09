@@ -2169,3 +2169,9 @@
 - [x] PD-2 未设 `RVIFM_PERF_LOG` 时 `render_closure` span 不写日志、闭包不执行额外格式化（disabled 零开销）
 - [x] PD-3 目录浅层 tree 预览渲染结果与改前一致（现有渲染回归全绿）；缓存仍按目录 mtime 失效、上限 16 条
 - [x] PD-4 CSI 2026 包裹每帧绘制：不支持的终端静默降级、无 panic
+
+## 182. PERF-OBS-5 — 帧间空隙可观测性（见 SPEC PERF-OBS-5）
+
+- [x] PO5-1 `RVIFM_PERF_LOG` 下每行含 `ts_ms`（进程启动起单调毫秒），相邻 `frame` 时间差可计算帧间空隙
+- [x] PO5-2 事件轮询期间产生 `poll_wait` span，可区分轮询阻塞与循环其它段耗时
+- [x] PO5-3 未设环境变量时热路径零开销、行为不变（`record_closure_skipped_when_disabled` 回归）

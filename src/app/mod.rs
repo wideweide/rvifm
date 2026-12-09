@@ -1911,7 +1911,11 @@ fn run_with_initial_mode(
         }
         // M13-8：事件轮询（100ms）——后台作业完成即时感知，UI 不空转阻塞；
         // 有待决序列时预算收缩到超时余量（AUDIT-6）。
+        // PERF-OBS-5：单独计时——若按住 j 时该 span 出现 100ms，说明事件
+        // 队列短暂空档导致 poll 阻塞，而非渲染慢。
+        let _poll_span = crate::perf_log::Span::new("poll_wait");
         let polled = event::poll(std::time::Duration::from_millis(poll_ms))?;
+        drop(_poll_span);
         prev_polled = polled;
         let key_ev = if polled { event::read().ok() } else { None };
         // 启动后空闲时延迟探测图片协议（避免阻塞启动）；首次图片渲染前

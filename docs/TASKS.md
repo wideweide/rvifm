@@ -1807,3 +1807,9 @@
 - [x] PERF-DRAW-1 细分 span 定位：draw_widget 闭包内加 `render_closure` span，区分 render 闭包 vs 其余（diff/写/flush）（见 SPEC PERF-DRAW 1；2026-12-10 完成：`app/mod.rs:1069-1077` 闭包内新增 `Span::new("render_closure")`，disabled 时零开销；draw_widget 保持伞形计时）
 - [x] PERF-DRAW-2 减少每帧变化字节：`directory_preview_cache` 值改 `Arc<Vec<FileItem>>`，渲染只克隆 Arc（见 SPEC PERF-DRAW 2；2026-12-10 完成：`state.rs` 缓存值类型 + `preview.rs:303-315` 命中路径改为 Arc clone、miss 路径 `Arc::new` 后 `Arc::clone` 入缓存；mtime 键与 16 条上限不变，目录 tree 渲染回归覆盖）
 - [x] PERF-DRAW-3 CSI 2026 同步更新：绘制前后 `execute!` `Begin/EndSynchronizedUpdate`，不支持时静默降级（见 SPEC PERF-DRAW 3；2026-12-10 完成：`app/mod.rs` draw_and_snapshot 用 execute! 包裹整帧 draw，错误路径也闭合 End；未知 CSI 静默忽略，真实终端视觉确认人工 deferred。PERF-DRAW 批次 3/3 关闭）
+
+## PERF-OBS-5 — 帧间空隙可观测性（2026-12-10 用户第二轮实测后登记；见 SPEC PERF-OBS-5）
+
+> 来源：PERF-DRAW 1/2/3 落地后用户未按 `w` 再实测，仍感觉 lazygit→PDF 段卡顿；新日志 `draw_widget` p50=9.98ms、`render_closure` p50=8.30ms、该段 16→9ms，进程内渲染已非瓶颈。旧日志缺绝对时间戳，无法区分「帧间空隙（未插桩循环段）」与「终端侧渲染滞后」。
+
+- [x] PERF-OBS-5 时间戳与 poll 插桩：perf_log 每行加 `ts_ms`（进程启动后毫秒）与 `poll_wait` span，用于计算帧间空隙并判断事件轮询是否阻塞（见 SPEC PERF-OBS-5；2026-12-10 完成：`perf_log::write_line` 统一插入 ts_ms 字段，`app/mod.rs` 事件轮询外包 `poll_wait` span；行为不变、零开销约定保留）
