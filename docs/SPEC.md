@@ -3729,3 +3729,21 @@ append_rules = [
 **OUT_OF_SCOPE**：`view_mode` 已开启时的 PDF 视觉渲染仍同步（既有行为，另立任务评估异步化）；不引入新依赖、不改 PDF 探测链顺序（AGENTS §5.5）；不改渲染引擎。
 
 **门禁**：`RVIFM_PERF_LOG` 下不按 `w` 滚过 14MB/214MB PDF，相邻 `frame` 的 `ts_ms` 差不再出现 >1s 的「key→draw」空隙；984+ 单测与 13 CLI 全绿。真实终端复测人工 deferred。
+
+---
+
+## PREVIEW-GATE — 列表态不执行任何 preview 操作（2026-12-10 用户确认；见 VIEW-CONTRACT §4/§4.1、SEARCH-CONTRACT §4.1、COMMAND-CONTRACT §10.5）
+
+**背景**：PERF-FIX（2026-12-09）已定「未按 `w` 不触发重型解析」，但 2026-12-10 PDF-GATE 实测发现 `target_preview_ready` 的 PDF 就绪判定（同步 `pdf-inspector` + `pdftoppm`）绕过该约束——14MB PDF 阻塞 3.7s、214MB 阻塞 5.6s。用户确认：该约束为全局规则，且同样适用于 `o`/`O`/`:find`/`:replace` 仅列表、未开启预览的场景。
+
+**MUST**
+
+1. **全局门控**：任何入口处于「仅列表、预览未开启」状态时，`j/k` 导航与光标变化**不执行任何 preview 相关操作**——解码、渲染、后台解析、**就绪判定、缓存预热、外部工具调用**一律不触发。
+2. **入口覆盖**：普通目录列表（`w`/`:view`）、`o` frecency、`O`/`:find`、`R`/`:replace` 三种上下文一致适用；`:grep` 默认预览已开启（按 VIEW-CONTRACT S1 规则），按 `w`/`Esc` 关闭后同样适用。
+3. **契约同步**：行为规则以 VIEW-CONTRACT §4/§4.1、SEARCH-CONTRACT §4.1、COMMAND-CONTRACT §10.5 为准；修改相关代码须同步对应契约的状态 × 按键矩阵，不得只改代码。
+
+**SIMPLIFIED**：`o` frecency 显式开启预览时仍只显示图片元数据（尺寸/格式），不渲染本体。
+
+**OUT_OF_SCOPE**：预览已开启后的异步化（按 `w` 的 PDF 视觉渲染仍同步，另立任务评估）；不改变各入口的默认显隐（`O`/`:find` 默认关、`:grep` 默认开）。
+
+**门禁**：未设 `RVIFM_PERF_LOG` 时零开销；设日志后不按 `w` 滚过 14MB/214MB PDF 不出现秒级 key→draw 空隙；三份契约矩阵与代码一致。

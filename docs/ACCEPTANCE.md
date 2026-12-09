@@ -2178,6 +2178,7 @@
 
 ## 183. PDF-GATE — 未按 `w` 时 PDF 视觉就绪判定的同步阻塞（见 SPEC PDF-GATE 节）
 
-- [ ] PG-1 `RVIFM_PERF_LOG` 下不按 `w` 滚过 14MB / 214MB PDF，`frame` 相邻 `ts_ms` 差无 >1s 的 key→draw 空隙（待验）
+- [x] PG-1 `RVIFM_PERF_LOG` 下不按 `w` 滚过 14MB / 214MB PDF，`frame` 相邻 `ts_ms` 差无 >1s 的 key→draw 空隙（2026-12-10 用户复测确认：按住 j 循环滚动无卡顿）
 - [x] PG-2 `pdf_visual_ready_allowed(!view_mode, any)` / `(_, pages=0)` 返回 false，`(true, pages>0)` 返回 true
-- [ ] PG-3 PDF 文本预览与非 PDF 类型的行为不变；现有 PDF/Office/归档预览回归全绿（待验）
+- [x] PG-3 PDF 文本预览与非 PDF 类型的行为不变；现有 PDF/Office/归档预览回归全绿（985 单测 + 13 CLI）
+- [x] PG-4 契约适用范围：VIEW-CONTRACT §4.1 / SEARCH-CONTRACT §4.1 / COMMAND-CONTRACT §10.5 均明确「仅列表未开启预览不执行任何 preview 操作」，覆盖 o/O/:find/:grep/:replace（2026-12-10 完成）

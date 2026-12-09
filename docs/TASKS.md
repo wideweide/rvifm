@@ -1820,3 +1820,4 @@
 
 - [x] PDF-GATE-1 `target_preview_ready` 的 PDF 视觉分支加 `view_mode` 门控，未按 `w` 不跑同步 pdf-inspector/pdftoppm（见 SPEC PDF-GATE 1；2026-12-10 完成：`state.rs` PDF 就绪分支经 `pdf_visual_ready_allowed(active_tab().view_mode, pdf_image_pages)` 门控，与 render_view_path 的 `!quick` 对齐）
 - [x] PDF-GATE-2 抽出纯函数 `pdf_visual_ready_allowed` 并加回归测试（见 SPEC PDF-GATE 2；2026-12-10 完成：`pdfgate_visual_ready_gate` 覆盖 !view_mode / pages=0 / 正常三种组合）
+- [x] PDF-GATE-3 用户复测确认 + 契约适用范围扩展：VIEW §1/§4/§4.1、SEARCH §4.1、COMMAND §10.5 同步「列表态不执行任何 preview 操作」（见 SPEC PREVIEW-GATE；2026-12-10 完成：用户确认按住 j 循环滚动不再卡顿；新增 PREVIEW-GATE 全局约束，三份契约覆盖 o/O/:find/:grep/:replace）

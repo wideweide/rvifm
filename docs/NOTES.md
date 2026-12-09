@@ -2920,3 +2920,11 @@ cat /tmp/rvifm.log
 - **vifm 机制纠偏**（原写「vifm 自绘渲染器 + 增量写（仅变化行）」）：vifm 源码是 **ncurses/curses** 应用（`src/ui/ui.c` 初始化 ncurses/颜色对/鼠标；`src/ui/fileview.c:compute_and_draw_cell` 逐条目画列）。更新走 `stats_redraw_later` → `update_all_windows` → `touch_all_windows` → `doupdate()`——**增量刷新由 ncurses 虚拟屏 vs 物理屏 diff 完成**，与 ratatui `BufferDiff` 同类，并非 vifm 独有的「自绘仅变化行」。「vifm 流畅 / rvifm 全量重写」的对比叙事不成立；差异更可能在每帧写入字节量（样式/图标/预览内容）与 C/terminfo 路径效率。
 - **其它候选（调研发现）**：① CSI 2026 同步更新（`crossterm::terminal::BeginSynchronizedUpdate`/`EndSynchronizedUpdate`）——ratatui 0.30.2 默认不开、rvifm 也未用，可消除 4K/多窗格刷新撕裂/闪烁，成本低但不减字节量；② 行级 diff 包装（如 `oxi_tui`：u64 校验和比较整行、只写变化行 + CSI 2026）、更激进的 SIMD/脏行/瓦片 diff（FrankenTUI `ftui-render`）可进一步省字节，但是新依赖/自研、收益需实测；③ OpenTUI/warp 等同样自动 diff，无本质差异。
 - **结论**：不存在「换个渲染器就解决」的选项——所有候选写入端仍是 ANSI 字节流，且 ratatui 已在做同类增量。优先级应是：①细分 `draw_widget` span 定位成本；②减少每帧变化单元格/字节（目录 tree 缓存 `cloned()` 去拷贝、列表/预览样式稳定化）；③按需引入 CSI 2026 / 行级 diff。最终方向由用户在 PERF-RENDER-3 报告后确认。
+
+## PREVIEW-GATE 契约适用范围（2026-12-10）：PDF 卡顿根因与全局化
+
+- **用户确认**：修复 PDF-GATE 后按住 `j` 循环滚动不再卡顿；用户要求把「未启动浏览模式不执行任何 preview 操作」的约束记录到 harness，并明确该约束同样适用于 `o`/`O`/`:find`/`:replace` 仅列表未开启预览的场景。
+- **契约原本存在但范围偏窄**：VIEW-CONTRACT §4 已有 PERF-FIX 契约（2026-12-09）「预览仅在 view 模式触发，S0 下 `j/k` 不触发任何解码/解析」，但 §1 适用入口只写 `w`/`:view` 与 frecency；SEARCH-CONTRACT §4.1 只写 `O`/`:find` 默认不显示预览、`:grep` 默认显示，没有把「无预览操作」写成硬约束；COMMAND-CONTRACT §10.5 只写 `:replace` 退出后恢复预览开关，未约束列表态。三处已补齐并互相引用。
+- **WHY 扩展到「任何 preview 相关操作」**：原措辞只覆盖「解码/解析」，而本次 bug 出在**就绪判定**（`target_preview_ready` → `cached_visual_page_png`）这一既非解码也非解析的旁路，且同步调用外部 `pdftoppm`。新措辞明确包含就绪判定、缓存预热、外部工具调用，防止再被绕过。
+- **代码核对结论（2026-12-10）**：`ensure_live_find_preview` 有 `lf.preview_open` 门控（`O`/`:find` 默认关）；`:grep` 默认 `preview_open=true` 属显式开启，关闭后遵守同一门控；`o` 的 `[preview] frecency_preview` 默认 false（`config.rs:222`），显式开启仍按 VIEW-CONTRACT §4 只显示元数据；`:replace` 的 `viewer_in_pane` 仅在确认会话（session 存在）为真，列表/输入态不接管对侧查看区。PDF-GATE-1 补齐了目录列表侧最后的漏网旁路。
+- **已知边界**：按 `w` 后的 PDF 视觉渲染仍是同步的（既有行为）；本批不改，另立任务评估异步化。

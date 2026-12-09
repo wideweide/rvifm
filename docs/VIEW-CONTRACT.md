@@ -13,6 +13,8 @@
 
 两入口共享对侧预览位置、`Tab` 焦点切换、预览区 Vim Normal 按键、状态栏 `N/M` 三态、`z M` 最大化；差异仅图片策略（§4）。
 
+上表是**预览交互**入口；§4 的预览门控约束适用于**所有列表态入口**——普通目录列表、`o` frecency、`O`/`:find`/`:grep` 搜索结果、`:replace`（目录列表/结果视图/frecency 三种上下文）。各入口在「仅列表、预览未开启」时一律不执行任何 preview 相关操作，见 §4.1。
+
 ## 2. 状态定义
 
 - **S0** 未打开预览。
@@ -122,7 +124,7 @@
 
 ## 4. 预览触发条件与图片策略
 
-> **PERF-FIX 契约（2026-12-09）**：预览（任何文件类型——图片/归档/Office/PDF/markdown）**仅在 view 模式（`w` / `:view`，S1/S2/S3/S4）触发**。S0（未开启预览）下 `j/k` 移动光标**不触发任何解码/解析**。此前 M117 曾为图片在 S0 也解码（"普通侧栏也要能看图"），实测 S0 滚动经过 png/jpg 每张解码 ~3s 造成卡顿，现统一收回该例外。
+> **PERF-FIX 契约（2026-12-09；PDF-GATE 补充 2026-12-10）**：预览（任何文件类型——图片/归档/Office/PDF/markdown）**仅在 view 模式（`w` / `:view`，S1/S2/S3/S4）触发**。S0（未开启预览）下 `j/k` 移动光标**不触发任何 preview 相关操作**——包括但不限于解码、渲染、后台解析、**就绪判定 / 缓存预热 / 外部工具调用**。此前 M117 曾为图片在 S0 也解码（"普通侧栏也要能看图"），实测 S0 滚动经过 png/jpg 每张解码 ~3s 造成卡顿；2026-12-10 又发现 PDF 就绪判定在 S0 同步跑 `pdf-inspector` + `pdftoppm`（14MB PDF 阻塞 3.7s、214MB 阻塞 5.6s），故把约束从「解码/解析」扩展到「任何 preview 相关操作」。
 
 | 状态 | 图片 | 归档/Office/PDF/markdown |
 | --- | --- | --- |
@@ -133,6 +135,18 @@
 
 - S1 快速滚动时 preview worker 并发限流 ≤2（`PreviewSlot`），超限跳过本次 spawn，停下后下一帧补触发；旧请求 generation 不匹配即丢弃（§7）。
 - 流式压缩归档（tar.gz/xz/bz2/zst/deb）>64MB 预览直接显示「归档较大，按 Enter 浏览」，不解压列成员。
+
+### 4.1 各入口的列表态门控（PERF-FIX / PDF-GATE）
+
+上表与 S0 规则对**所有入口**一致适用。「仅列表、预览未开启」= 该入口的预览开关为关（`o` 的 `frecency_preview` 默认 false；`O`/`:find` 的 `preview_open` 默认 false；`:replace` 未进入确认会话）。
+
+| 入口 | 列表态（预览未开启） | 预览开启后 |
+| --- | --- | --- |
+| 普通目录列表（`w`/`:view`） | **不执行任何 preview 操作**（含 PDF 视觉就绪判定、图片解码、归档/Office/PDF/markdown 解析） | S1/S2/S3/S4 按 §4 主表 |
+| `o` frecency 面板 | `frecency_preview=false` 且不按 `w` 时同上；显式开启后只显示元数据（尺寸/格式），不渲染图片本体 | 后台解析按 §4 主表 |
+| `O` / `:find` 结果 | `preview_open=false`（默认）时同上，列表占满焦点栏 | 按 `w` 开启后按 §4 主表，默认显隐见 SEARCH-CONTRACT §4.1 |
+| `:grep` 结果 | 默认 `preview_open=true`（内容搜索显式开启，按 S1 规则）；按 `w`/`Esc` 关闭后同上 | S1/S2'/S3' 按 §4 主表与 SEARCH-CONTRACT §3.5 |
+| `:replace`（三种上下文） | 未进入确认会话时不接管对侧查看区、不触发任何 preview 操作 | 确认会话期间显示会话内存内容，见 COMMAND-CONTRACT §10.5 |
 
 理由见 `NOTES.md`。
 
