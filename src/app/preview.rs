@@ -300,16 +300,18 @@ pub(crate) fn render_view_path(
             .map(|d| d.as_secs())
             .unwrap_or(0);
         let key = (path.clone(), stamp);
+        // PERF-DRAW-2：只克隆 Arc（引用计数），不再每帧拷贝整棵浅层 tree。
         let cached = state.directory_preview_cache.borrow().get(&key).cloned();
         let items = match cached {
             Some(items) => items,
             None => match crate::tab::Tab::build_tree_entries(&path, 2) {
                 Ok(items) => {
+                    let items = std::sync::Arc::new(items);
                     if let Ok(mut cache) = state.directory_preview_cache.try_borrow_mut() {
                         if cache.len() >= 16 {
                             cache.clear();
                         }
-                        cache.insert(key, items.clone());
+                        cache.insert(key, std::sync::Arc::clone(&items));
                     }
                     items
                 }

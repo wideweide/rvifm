@@ -1805,5 +1805,5 @@
 > 来源：`PERF-RENDER-3` 方案矩阵（§8）后用户确认「A → B → C 顺序」。编号冲突检查：`PERF-DRAW` 前缀在 docs/ 与 src/ 零命中。顺序：1（细分 span）→ 2（目录 tree 去整棵克隆）→ 3（CSI 2026 同步更新）。不改渲染引擎、不引入新依赖。
 
 - [x] PERF-DRAW-1 细分 span 定位：draw_widget 闭包内加 `render_closure` span，区分 render 闭包 vs 其余（diff/写/flush）（见 SPEC PERF-DRAW 1；2026-12-10 完成：`app/mod.rs:1069-1077` 闭包内新增 `Span::new("render_closure")`，disabled 时零开销；draw_widget 保持伞形计时）
-- [ ] PERF-DRAW-2 减少每帧变化字节：`directory_preview_cache` 值改 `Arc<Vec<FileItem>>`，渲染只克隆 Arc（见 SPEC PERF-DRAW 2）
+- [x] PERF-DRAW-2 减少每帧变化字节：`directory_preview_cache` 值改 `Arc<Vec<FileItem>>`，渲染只克隆 Arc（见 SPEC PERF-DRAW 2；2026-12-10 完成：`state.rs` 缓存值类型 + `preview.rs:303-315` 命中路径改为 Arc clone、miss 路径 `Arc::new` 后 `Arc::clone` 入缓存；mtime 键与 16 条上限不变，目录 tree 渲染回归覆盖）
 - [ ] PERF-DRAW-3 CSI 2026 同步更新：绘制前后 `execute!` `Begin/EndSynchronizedUpdate`，不支持时静默降级（见 SPEC PERF-DRAW 3）

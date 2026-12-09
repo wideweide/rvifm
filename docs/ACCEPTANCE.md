@@ -2167,5 +2167,5 @@
 
 - [x] PD-1 `RVIFM_PERF_LOG` 下每帧日志含 `render_closure` 事件；`draw_widget` 仍为伞形计时，可计算差值（diff + 写 + flush）
 - [x] PD-2 未设 `RVIFM_PERF_LOG` 时 `render_closure` span 不写日志、闭包不执行额外格式化（disabled 零开销）
-- [ ] PD-3 目录浅层 tree 预览渲染结果与改前一致（现有渲染回归全绿）；缓存仍按目录 mtime 失效、上限 16 条（待验）
+- [x] PD-3 目录浅层 tree 预览渲染结果与改前一致（现有渲染回归全绿）；缓存仍按目录 mtime 失效、上限 16 条
 - [ ] PD-4 CSI 2026 包裹每帧绘制：不支持的终端静默降级、无 panic（真实终端视觉确认人工 deferred）

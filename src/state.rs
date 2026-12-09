@@ -512,6 +512,11 @@ pub fn resolve_conflict(
     }
 }
 
+/// PERF-DRAW-2：目录树预览快照缓存——`Arc` 包裹使渲染每帧只克隆引用计数。
+pub type DirectoryPreviewCache = std::cell::RefCell<
+    std::collections::HashMap<(PathBuf, u64), std::sync::Arc<Vec<crate::tab::FileItem>>>,
+>;
+
 /// 应用状态：所有标签 + 当前标签索引 + 全局撤销栈 + 用户配置。
 /// Debug 手工实现（remote_sessions 的 Box<dyn RemoteFs> 无 Debug）。
 pub struct AppState {
@@ -586,8 +591,8 @@ pub struct AppState {
     /// M61：当前大文件的只读 mmap 视口读取器（路径变化时重建）。
     pub viewport_text: Option<crate::viewport::ViewportText>,
     /// M63-1：目录树预览快照缓存（按目录 mtime 失效，避免每帧重扫）。
-    pub directory_preview_cache:
-        std::cell::RefCell<std::collections::HashMap<(PathBuf, u64), Vec<crate::tab::FileItem>>>,
+    /// PERF-DRAW-2：值用 `Arc` 包裹——渲染每帧只克隆引用计数，不再整棵 tree 拷贝。
+    pub directory_preview_cache: DirectoryPreviewCache,
     /// M61-4/M83：同一文件跨帧复用 syntect 状态；key 含 mtime/size，内容
     /// 变化即重建，避免"高亮闪一下消失"后一直用旧语法。
     pub highlighter_cache:
