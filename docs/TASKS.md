@@ -1783,3 +1783,11 @@
 - [x] PERF-OBS-2 零开销保证：不设置环境变量时热路径仅一次 `enabled()` 内存读，闭包/字符串格式化不执行（`Span::new` disabled 返回 None，drop 为 no-op）
 - [x] PERF-OBS-3 行为不变：不改变任何现有行为，纯可观测性；新增 2 项单测（preview_kind 分类 / disabled 时 record 闭包不执行）
 - [ ] PERF-OBS-4 TUI 交互人工验证（deferred）：真实终端 `RVIFM_PERF_LOG=/tmp/rvifm.log rvifm` → 进 Downloads → 按住 j 滚动 3 秒 → 开预览滚动 → 退出 → 回传日志字段核对
+
+## PERF-FIX — 预览门控 + 归档预览性能修复（2026-12-09；见 NOTES 2026-12-09 PERF-FIX 段）
+
+> 来源：PERF-OBS 日志回传定位根因——①special 预览（归档/Office/PDF）缺 `view_mode` 门控，未按 `w` 也触发重型解析；②压缩流归档列成员需全量解压（实测 `tar -tf` 134MB xz 12.5s、`dpkg-deb -c` 501MB deb 9.7s）；③worker 无上限并发（65 个）放大 3 倍。实测 `tar -tf | head -N` 提前终止对 xz 无效（11.9s vs 13.6s）。vifm 秒出 = size 阈值不解压；rvifm 二次快 = `special_preview` LruCache 命中。优先级：5（真实卡顿）。
+
+- [x] PERF-FIX-1（P0）special 预览加 `view_mode` 门控：非 view 模式不触发重型解析，对齐 `refresh_viewer_follow` 的 `!view_mode` 门控（改 `app/mod.rs` 预览跟随段一行）
+- [ ] PERF-FIX-2（P1）压缩流归档（tar.gz/xz/bz2/deb/rar）size 阈值：>32MB 不解压列成员，显示「归档较大，按 Enter 浏览」（zip 有中央目录不受限）
+- [ ] PERF-FIX-3（P2）preview worker 并发限流 ≤2，防快速滚动堆积

@@ -1271,7 +1271,11 @@ fn run_with_initial_mode(
             }
         }
         // M60-4：Office/归档/PDF 文本的重型解析走后台（PDF 视觉页仍需 Frame，留在 UI 线程）。
-        if let Some(path) = state.active_tab().preview_target() {
+        // PERF-FIX P0：预览门控——非 view 模式（未按 w）不触发重型解析，
+        // 对齐 refresh_viewer_follow 的 `!view_mode` 门控（tab.rs）。
+        if state.active_tab().view_mode
+            && let Some(path) = state.active_tab().preview_target()
+        {
             let kind = crate::preview::preview_kind(&path);
             let is_md = path.extension().is_some_and(|e| {
                 matches!(

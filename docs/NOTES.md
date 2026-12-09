@@ -2856,3 +2856,27 @@ cat /tmp/rvifm.log
 - **`init`/`flush_counters` 用 `pub` 而非 `pub(crate)`**：binary crate（main.rs）与 lib crate 是不同 crate root，`pub(crate)` 跨 root 不可见。lib-only clippy 不检查 binary 调用点，故加 `#[allow(dead_code)]`。
 - **cancelled 判定用 pending 标志**：generation 递增前若同类型 pending 为 Some，记一次 cancelled（viewer 递增前看 `special_pending`；special 递增前看 `tab.viewer_pending`；image 递增前看 `image_pending`）。不依赖「generation 数值比较」，避免误记。
 - **preview_kind 纯函数**：按扩展名分类，不读文件内容，仅用于日志字段可读性。
+
+## PERF-FIX（2026-12-09）：预览门控 bug + 归档预览性能
+
+### 根因（PERF-OBS 日志回传 + 实测确认）
+
+日志 `preview_done` p50=3.2s / p90=29s / max=40s，48/60 是 `archive`；`frame` p50=6.5ms、`key` p50=0.005ms、`fill_attrs` 0 条（属性已缓存，stat 非瓶颈）。三个叠加根因：
+
+1. **special 预览缺 `view_mode` 门控（bug）**：`preview_path()`（tab.rs）无 `view_mode` 判断直接返回光标文件，app/mod.rs:1274 每帧无条件对 Archive/Office/PDF 调 `ensure_special_preview_at_width`。文本预览走 `refresh_viewer_follow` 有 `!view_mode` 门控，special 预览漏了——**未按 `w` 也触发全量解压**。
+2. **压缩流归档列成员需全量解压**：gz/xz/bz2 流式 + tar 顺序格式，`tar -tf`/`dpkg-deb -c` 列成员必须解压整个流（zip 有中央目录可秒列）。实测 134MB tar.xz `tar -tf`=12.5s、501MB deb `dpkg-deb -c`=9.7s（多线程 xz user=52s）。
+3. **worker 无上限并发**：快速滚动 generation 1→65 连续 spawn，65 个解压 worker 抢 CPU/IO，单次 12.5s 放大到日志 40s（约 3 倍）。
+
+### 关键实测结论（推翻/确认假设）
+
+- **`tar -tf | head -N` 提前终止对 xz 无效**：`head -20`=11.9s vs 完整 13.6s，user 仅 0.19s——xz 块式压缩，tar 在 SIGPIPE 前已解压大部分流。**放弃「列前 N 个成员提前 kill」方案。**
+- **vifm 秒出 ≠ 解压优化**：任何真实解压都 ≥12s，vifm <1s 必是**未解压**（size 阈值 / 只显示元信息）。size 阈值才是对齐 vifm 的正解。
+- **vim 8-9s ≈ 实测 12.5s**：印证「从头解压」是真实 10 秒级成本。
+- **rvifm 二次快 = 缓存**：`special_preview` 是 `PreviewCache`（容量 8，state.rs:578），第二次 `peek` 命中直接 return 不重解压。
+
+### 修复方案（P0→P2）
+
+- **P0（已落地）**：special 预览加 `view_mode` 门控，对齐 `refresh_viewer_follow`。改 app/mod.rs 预览跟随段一行。
+- **P1**：压缩流归档（tar.gz/xz/bz2/deb/rar）size 阈值 >32MB，不解压列成员，显示「归档较大，按 Enter 浏览」；zip 不受限。
+- **P2**：preview worker 并发限流 ≤2。
+- ~~P3 列前 N 个成员提前 kill~~：实测对 xz 无效，砍掉。
