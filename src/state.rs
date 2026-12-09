@@ -8,6 +8,37 @@ use crate::tab::Tab;
 /// M117：图片解码超时窗口（超过即提示「解码超时」，不无限等待）。
 pub const IMAGE_DECODE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
+/// PERF-FIX P2：preview worker 全局并发上限——快速滚动会为每个经过的文件 spawn
+/// 一个解压线程（实测 65 个堆积，单次 12.5s 被抢到 40s）。限流到 2 个活跃 worker，
+/// 超出则跳过本次 spawn（generation 已使旧结果作废，用户停下后下一帧会补触发）。
+const PREVIEW_MAX_CONCURRENT: usize = 2;
+static PREVIEW_ACTIVE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// RAII 并发占位：`acquire` 成功即持有一个 preview slot，`Drop` 自动释放。
+struct PreviewSlot;
+
+impl PreviewSlot {
+    fn acquire() -> Option<Self> {
+        use std::sync::atomic::Ordering::SeqCst;
+        let mut cur = PREVIEW_ACTIVE.load(SeqCst);
+        loop {
+            if cur >= PREVIEW_MAX_CONCURRENT {
+                return None;
+            }
+            match PREVIEW_ACTIVE.compare_exchange_weak(cur, cur + 1, SeqCst, SeqCst) {
+                Ok(_) => return Some(PreviewSlot),
+                Err(actual) => cur = actual,
+            }
+        }
+    }
+}
+
+impl Drop for PreviewSlot {
+    fn drop(&mut self) {
+        PREVIEW_ACTIVE.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
 /// M117：图片预览状态——渲染层据此显示「解码中/超时/失败」。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ImagePreviewStatus {
@@ -2030,6 +2061,10 @@ impl AppState {
         if !is_md && self.special_pending.as_deref() == Some(path) {
             return;
         }
+        // PERF-FIX P2：并发满则跳过本次 spawn（不设 pending，下一帧再试）。
+        let Some(slot) = PreviewSlot::acquire() else {
+            return;
+        };
         self.special_pending = Some(path.to_path_buf());
         let target = path.to_path_buf();
         // SCROLL-PERF：递增前若已有在途 viewer worker，视为被取消。
@@ -2050,6 +2085,7 @@ impl AppState {
             self.md_preview_pending = Some((target.clone(), markdown_width));
             let md_tx = self.md_tx.clone();
             std::thread::spawn(move || {
+                let _slot = slot;
                 let started = std::time::Instant::now();
                 let lines = std::fs::read_to_string(&target)
                     .ok()
@@ -2073,6 +2109,7 @@ impl AppState {
         let tx = self.preview_tx.clone();
         let providers = self.config.preview.providers.clone();
         std::thread::spawn(move || {
+            let _slot = slot;
             let started = std::time::Instant::now();
             let lines =
                 crate::preview::load_special_preview_lines(&target, external_enabled, &providers);
@@ -2444,6 +2481,19 @@ mod tests {
     use crate::tab::{Location, SearchState, Tab};
     use std::collections::HashSet;
     use std::path::PathBuf;
+
+    #[test]
+    fn preview_slot_limits_concurrency() {
+        use std::sync::atomic::Ordering::SeqCst;
+        let s1 = PreviewSlot::acquire().expect("slot 1");
+        let s2 = PreviewSlot::acquire().expect("slot 2");
+        assert!(PreviewSlot::acquire().is_none(), "第 3 个应超限");
+        drop(s1);
+        let s3 = PreviewSlot::acquire().expect("释放后应可再占");
+        drop(s2);
+        drop(s3);
+        assert_eq!(PREVIEW_ACTIVE.load(SeqCst), 0, "全部释放后应归零");
+    }
 
     fn tab_at(path: &str) -> Tab {
         Tab {

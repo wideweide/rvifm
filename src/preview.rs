@@ -141,6 +141,21 @@ const ARCHIVE_PREVIEW_MAX_BYTES: u64 = 64 * 1024 * 1024;
 /// 轻量成员上限（zip 中央目录可能有数万项，列表只取前若干）。
 const ARCHIVE_PREVIEW_MAX_MEMBERS: usize = 4000;
 
+/// PERF-FIX P1：流式压缩格式——列成员需解压整个流（gz/xz/bz2/zst 流式 + deb 的
+/// data.tar 压缩），大归档解压极慢（实测 134MB xz 单次 `tar -tf` 12.5s）。
+/// zip/7z 有中央目录或索引、裸 tar 无压缩，均不受此 size 护栏限制。
+fn is_streaming_archive(name: &str) -> bool {
+    let n = name.to_lowercase();
+    n.ends_with(".tar.gz")
+        || n.ends_with(".tgz")
+        || n.ends_with(".tar.bz2")
+        || n.ends_with(".tbz2")
+        || n.ends_with(".tar.xz")
+        || n.ends_with(".txz")
+        || n.ends_with(".tar.zst")
+        || n.ends_with(".deb")
+}
+
 /// M48-7：外部列目录命令（按归档类型，参数固定，不经 shell）。
 fn archive_listing_tool(path: &Path) -> Option<(&'static str, &'static [&'static str])> {
     let name = path
@@ -479,7 +494,18 @@ fn archive_members_with_config(
     if crate::archive::is_unsupported_archive(&name) {
         return Err(file_info_text(path));
     }
-    // M48-7：外部列目录先试（对大归档也生效——这正是内置 64MB 护栏绕过的场景）。
+    // PERF-FIX P1：流式压缩格式（tar.gz/xz/bz2/zst/deb）列成员需解压整个流，
+    // 大归档（>64MB）直接跳过，复用内置 VFS 的 ARCHIVE_PREVIEW_MAX_BYTES 护栏，
+    // 避免被 external_archive_members 绕过（M48-7 曾为此意，但实测 tar -tf 仍极慢）。
+    if is_streaming_archive(&name)
+        && fs::metadata(path).map(|m| m.len()).unwrap_or(0) > ARCHIVE_PREVIEW_MAX_BYTES
+    {
+        return Ok(ArchivePreviewData {
+            members: Vec::new(),
+            too_large: true,
+        });
+    }
+    // M48-7：外部列目录先试（zip/7z 有中央目录/索引、裸 tar 无压缩，均不慢）。
     if external_enabled && let Some(members) = external_archive_members(path) {
         return Ok(ArchivePreviewData {
             members,
@@ -887,6 +913,27 @@ mod tests {
         assert!(texts[0].contains("目录"), "first line: {}", texts[0]);
         assert!(texts.iter().any(|t| t.contains("adir/")));
         assert!(texts.iter().any(|t| t.contains("f.txt")));
+    }
+
+    #[test]
+    fn streaming_archive_detection() {
+        // 流式压缩（列成员需解压整个流）→ true
+        assert!(is_streaming_archive("a.tar.gz"));
+        assert!(is_streaming_archive("a.tgz"));
+        assert!(is_streaming_archive("a.tar.bz2"));
+        assert!(is_streaming_archive("a.tbz2"));
+        assert!(is_streaming_archive("a.tar.xz"));
+        assert!(is_streaming_archive("a.txz"));
+        assert!(is_streaming_archive("a.tar.zst"));
+        assert!(is_streaming_archive("a.deb"));
+        assert!(is_streaming_archive("A.TAR.GZ")); // 大小写不敏感
+        // 有中央目录/索引/无压缩 → false
+        assert!(!is_streaming_archive("a.zip"));
+        assert!(!is_streaming_archive("a.jar"));
+        assert!(!is_streaming_archive("a.7z"));
+        assert!(!is_streaming_archive("a.rar"));
+        assert!(!is_streaming_archive("a.tar"));
+        assert!(!is_streaming_archive("a.txt"));
     }
 
     #[test]

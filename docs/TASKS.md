@@ -1789,5 +1789,5 @@
 > 来源：PERF-OBS 日志回传定位根因——①special 预览（归档/Office/PDF）缺 `view_mode` 门控，未按 `w` 也触发重型解析；②压缩流归档列成员需全量解压（实测 `tar -tf` 134MB xz 12.5s、`dpkg-deb -c` 501MB deb 9.7s）；③worker 无上限并发（65 个）放大 3 倍。实测 `tar -tf | head -N` 提前终止对 xz 无效（11.9s vs 13.6s）。vifm 秒出 = size 阈值不解压；rvifm 二次快 = `special_preview` LruCache 命中。优先级：5（真实卡顿）。
 
 - [x] PERF-FIX-1（P0）special 预览加 `view_mode` 门控：非 view 模式不触发重型解析，对齐 `refresh_viewer_follow` 的 `!view_mode` 门控（改 `app/mod.rs` 预览跟随段一行）
-- [ ] PERF-FIX-2（P1）压缩流归档（tar.gz/xz/bz2/deb/rar）size 阈值：>32MB 不解压列成员，显示「归档较大，按 Enter 浏览」（zip 有中央目录不受限）
-- [ ] PERF-FIX-3（P2）preview worker 并发限流 ≤2，防快速滚动堆积
+- [x] PERF-FIX-2（P1）流式归档（tar.gz/xz/bz2/zst/deb）>64MB 不解压列成员，显示「归档较大，按 Enter 浏览」（复用内置 `ARCHIVE_PREVIEW_MAX_BYTES`；zip/7z/rar/裸 tar 不受限）
+- [x] PERF-FIX-3（P2）special/markdown preview worker 并发限流 ≤2（`PreviewSlot` 信号量），防快速滚动堆积

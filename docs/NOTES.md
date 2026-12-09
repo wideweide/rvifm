@@ -2877,6 +2877,6 @@ cat /tmp/rvifm.log
 ### 修复方案（P0→P2）
 
 - **P0（已落地）**：special 预览加 `view_mode` 门控，对齐 `refresh_viewer_follow`。改 app/mod.rs 预览跟随段一行。
-- **P1**：压缩流归档（tar.gz/xz/bz2/deb/rar）size 阈值 >32MB，不解压列成员，显示「归档较大，按 Enter 浏览」；zip 不受限。
-- **P2**：preview worker 并发限流 ≤2。
+- **P1（已落地）**：流式压缩归档（tar.gz/tgz/tar.bz2/tbz2/tar.xz/txz/tar.zst/deb）size 阈值复用内置 `ARCHIVE_PREVIEW_MAX_BYTES`（64MB，**非之前讨论的 32MB**——复用现有常量、与内置 VFS 护栏一致），>64MB 不解压列成员，显示「归档较大，按 Enter 浏览」；zip/7z/rar 有中央目录/索引、裸 tar 无压缩，均不受限。新增 `is_streaming_archive`（大小写不敏感扩展名判断）+ 把 size 护栏前置到 `external_archive_members` 之前（原护栏在外部命令之后被绕过，M48-7 注释自承此意）。
+- **P2（已落地）**：preview worker 全局并发上限 2——`PreviewSlot`（`compare_exchange` 原子占位 + `Drop` 自动释放）只应用于 special/markdown worker（最慢的 archive/office/pdf/markdown）；viewer/image worker 各有 threshold/timeout 门控且较快，保持现状不纳入限流（避免 viewer_pending/image_generation 的 pending 残留交互风险）。
 - ~~P3 列前 N 个成员提前 kill~~：实测对 xz 无效，砍掉。
