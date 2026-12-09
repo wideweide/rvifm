@@ -1666,6 +1666,11 @@ impl AppState {
         if self.image_pending.as_deref() == Some(path) {
             return;
         }
+        // PERF-FIX P2：图片解码也纳入并发限流（S1 快速滚动经过图片时
+        // 每张 ~3s，不限流会堆积）。超限跳过本次 spawn（下一帧再试）。
+        let Some(slot) = PreviewSlot::acquire() else {
+            return;
+        };
         // M117：失败后冷却 5 秒再重试，避免失败图每帧重解码、闪烁不停。
         if let Some((failed, at)) = self.image_failed.as_ref()
             && failed == path
@@ -1693,6 +1698,7 @@ impl AppState {
             )
         });
         std::thread::spawn(move || {
+            let _slot = slot;
             let started = std::time::Instant::now();
             let image = crate::image::decode_for_preview(&target, max_side).ok();
             // SCROLL-PERF：记录 worker 完成耗时。

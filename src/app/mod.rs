@@ -1254,7 +1254,10 @@ fn run_with_initial_mode(
         }
         // M117：只要图片会被完整渲染就启动后台解码。此前只在预览获焦时解码，
         // `:view`（`w`）未按 Tab、普通侧栏预览都会永久停在「图片解码中」。
-        if let Some((path, full)) = state.rendered_image_target()
+        // PERF-FIX P0b：图片解码同样受 view_mode 门控——S0（未按 w / :view）不触发，
+        // 对齐 special 预览的 `view_mode` 门控（本轮日志证实 S0 滚动经过 png/jpg 仍解码）。
+        if state.active_tab().view_mode
+            && let Some((path, full)) = state.rendered_image_target()
             && full
             && crate::preview::preview_kind(&path) == crate::preview::PreviewKind::Image
         {

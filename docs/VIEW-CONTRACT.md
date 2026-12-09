@@ -120,12 +120,19 @@
 - **`:find` / `O` 结果**、**命令补全外部命令**、**目录列表**、**frecency 面板**：可删除（单条 `dd` 与批量 `d`），删除后光标定位严格遵循本表。
 - 详见 SEARCH-CONTRACT §3.6、SEARCH-CONTRACT §4.6、COMMAND-CONTRACT §5。
 
-## 4. 图片策略差异
+## 4. 预览触发条件与图片策略
 
-| 入口 | 行为 |
-| --- | --- |
-| `:view` / `w` | 渲染图片本体（`ratatui-image` 协议探测 → halfblocks 回退） |
-| frecency 预览 | 只显示元数据（尺寸、格式），不渲染本体 |
+> **PERF-FIX 契约（2026-12-09）**：预览（任何文件类型——图片/归档/Office/PDF/markdown）**仅在 view 模式（`w` / `:view`，S1/S2/S3/S4）触发**。S0（未开启预览）下 `j/k` 移动光标**不触发任何解码/解析**。此前 M117 曾为图片在 S0 也解码（"普通侧栏也要能看图"），实测 S0 滚动经过 png/jpg 每张解码 ~3s 造成卡顿，现统一收回该例外。
+
+| 状态 | 图片 | 归档/Office/PDF/markdown |
+| --- | --- | --- |
+| S0（未按 `w`） | **不解码、不渲染** | **不解析** |
+| S1/S2/S3（`w` 已开） | 渲染图片本体（`ratatui-image` 协议探测 → halfblocks 回退） | 后台解析 |
+| S4（缩略图网格） | 网格小图解码按网格逻辑 | 不适用 |
+| frecency 预览（`w`） | 只显示元数据（尺寸、格式），不渲染本体 | 后台解析 |
+
+- S1 快速滚动时 preview worker 并发限流 ≤2（`PreviewSlot`），超限跳过本次 spawn，停下后下一帧补触发；旧请求 generation 不匹配即丢弃（§7）。
+- 流式压缩归档（tar.gz/xz/bz2/zst/deb）>64MB 预览直接显示「归档较大，按 Enter 浏览」，不解压列成员。
 
 理由见 `NOTES.md`。
 
