@@ -147,6 +147,7 @@ v1.6.0 线上 rvifm 解压树曾含 **两枚同尺寸二进制**（`rvifm.exe` �
 | 5 | 冷启动随二进制变小而自然改善；另可延迟加载图标/主题/大静态表 | 缩短 TUI 首帧 | 中；需真实终端 TTY 首帧计时验证（当前未测） | 待验证 |
 | 6 | 在 CI Linux 用 pty（`script` / `expect`）驱动两端 TUI 首帧，补齐「大目录 / 搜索」可比基准 | 把当前未测项变成可回归数字 | 高；需稳定的伪终端计时框架 | **已由下方 §7 的 Linux pty 实测部分补齐**（仍非真实终端显示） |
 | 7 | **大目录首帧与常驻内存优化**（§7 实测：10 万条目 rvifm 首帧 2.36 s / 49.2 MB vs vifm 0.28 s / 24.1 MB） | 缩小 8.3× 的首帧差距与约 2× 的峰值内存；优先审视 `ListLoader`/`lazy_attrs` 与预览缓存常驻量 | 中高；需以 §7 方法做回归基准 | 建议立项 |
+| 8 | **滚动时 `draw_widget` 优化**（§8：p50=34.55 ms，ratatui 已内建增量 diff） | 先细分 span 定位，再减少每帧变化字节；可选 CSI 2026 同步更新 | 低–中；方案矩阵与风险见 §8 | **方案已调研（PERF-RENDER-3），方向待用户确认** |
 
 ## 6. 结论与适用范围
 
@@ -245,3 +246,35 @@ v1.6.0 线上 rvifm 解压树曾含 **两枚同尺寸二进制**（`rvifm.exe` �
 - 方法：本机 GNU tar `tar czf`，比较「两枚独立二进制」与「只打包一枚 `rvifm`」；PERF-TUNE-2 曾用硬链接达到同字节数（本地验证 `tar tvf` 显示 `rv 连接到 rvifm`），但 ALIAS-REMOVE 直接移除 `rv`，不再需要硬链接步骤。
 - CI 当前实现：release 矩阵 `binaries` 只有 `rvifm`（Windows `rvifm.exe`）；musl 目标矩阵、aarch64 静态 ELF 断言、SHA256SUMS 数量守卫 3（归档数）均不变；无新增依赖。
 - 口径：本地 gnu 模拟只为验证减幅；真正三条 musl/windows 腿的归档在 tag run 产出，按 REL-8 不自动发版，待人工 tag 验收。
+
+---
+
+## 8. 渲染引擎方案对比（2026-12-10，PERF-RENDER-3）
+
+> 本节是 `PERF-RENDER-1/2/3` 调研交付物，只给结论与方案矩阵，**不在本批改渲染引擎**。最终方向须用户确认后另行立项（见 AGENTS §3「下一个任务需要决策」）。
+
+### 8.1 实测与前提纠偏
+
+- 用户第三轮日志（`/tmp/rvifm.log`，38 帧，`~/Downloads` 按住 `j` 滚动）：`draw_widget` p50=34.55 / p90=39.44 / max=43.55 ms；`list_build` p50=13.20 ms；`buf_clone` p50=0.77 ms；`key` p50=0.02 ms。按正确帧对齐（cursor 事件在 draw_widget 之后记录）：pdf 8.97 ms、txt 10.86 ms 最快；目录 34.67 ms、gz 35.37 ms、js 35.55 ms、deb 33.28 ms 最慢——**慢与预览内容相关**。
+- **纠偏 1**：ratatui 0.30.2 **已内建零分配增量渲染**（`Terminal::flush` → `BufferDiff`，仅变化单元格交给 `Backend::draw`）。「每帧全量重写所有单元格」的前提不成立；`draw_buf`/`weak diff` 在该版本不存在。
+- **纠偏 2**：`draw_widget` span 包住整个 `terminal.draw(...)`，是「render 闭包 + diff/写 + syscall」的伞形计时，不能直接等同于「ratatui 渲染慢」。
+- **纠偏 3**：vifm 是 ncurses 应用，增量刷新由 `doupdate()` 的虚拟屏/物理屏 diff 完成，与 ratatui 同类；不存在「vifm 自绘仅变化行 vs rvifm 全量重写」的机制差。
+- **纠偏 4**：`PERF-LIST` 的 `list_build` ↓38% 已由 HEAD `1706a22`（PERF-LIST-REVERT）因滚动越界回归回退，不再作为已生效优化计入。
+
+### 8.2 方案矩阵
+
+| 方案 | 改动量 | 性能预期 | 兼容性风险 | 建议 |
+|---|---|---|---|---|
+| **A. 细分 span 定位**（`draw_widget` 拆成 render 闭包 / `flush` diff+写 / `Backend::flush` syscall 三段） | 极小（perf_log 加 3 span） | 不直接提速，但决定后续所有方向 | 无（disabled 时零开销约定不变） | **先做** |
+| **B. 减少每帧变化单元格/字节**（目录 tree 缓存 `cloned()` 去拷贝、列表/预览样式稳定化） | 小–中（render/preview 局部） | 中：直接减少 diff 输出字节；与日志「预览内容相关」吻合 | 低：现有渲染回归测试覆盖，逐项可验证 | **推荐，A 之后** |
+| **C. CSI 2026 同步更新**包裹 draw（`BeginSynchronizedUpdate`/`EndSynchronizedUpdate`） | 小（draw 前后两条命令） | 中：消除 4K/多窗格刷新撕裂闪烁；**不减字节量** | 中：不支持的终端由 crossterm 降级；tmux/byobu 透传需实测 | 可与 A/B 叠加 |
+| **D. 行级 diff 包装**（`oxi_tui` 式 u64 行校验 / 自研 backend 层） | 高（新依赖或自研 Backend） | 中–高：只写变化行 | 中高：宽字符/VS16/尾格清理易错（ratatui `diff.rs` 已有大量边界修复） | 待 A 实测收益后再定 |
+| **E. 换 `cursive`（retained mode）** | 极高（immediate-mode `render` 全量改写成 view 树） | 不确定：写入端仍是 crossterm | 高：双栏/覆盖层/键位模式全改 | **不推荐** |
+| **F. 换 `ratatui-widgets`** | 低 | 无（widgets 不控制终端写入） | 低 | **无效** |
+| **G. 自研最小渲染器**（仅写变化行） | 极高（重写 render + ANSI 协议 + 宽字符 + 图片协议链） | 理论高，实际与 ratatui 同类 | 极高：`ratatui-image` 协议链、主题图标、跨平台 | **不推荐** |
+
+### 8.3 结论与待确认事项
+
+- **没有「换个渲染器就解决」的选项**：所有候选写入端仍是 ANSI 字节流，而 ratatui 已在做与 vifm/ncurses 同类的增量 diff。
+- **建议顺序**：A（细分 span，拿到真实成本归属）→ B（减少变化字节）→ C（按需加同步更新）；D 仅当 A 显示 diff/写仍是大头且实测收益明确时再评估；E/F/G 否决。
+- **待用户拍板**：是否按 A → B → C 顺序立项落地；若用户希望直接试某方案（如 D），须先明确接受新依赖或自研成本。本报告完成后 PERF-RENDER 批次关闭，不发版（REL-8）。

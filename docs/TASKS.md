@@ -1798,4 +1798,4 @@
 
 - [x] PERF-RENDER-1 调研 ratatui 增量渲染：`Terminal::draw` vs `draw_buf`、是否启用 `weak` diff、buffer 比对机制、crossterm 协议写入优化（`execute!` vs `queue!`）（2026-12-10 完成：源码核实 0.30.2 已内建零分配 `BufferDiff` 增量渲染，`draw_buf`/`weak diff` API 不存在；`draw_widget` 是伞形 span；crossterm 用 `queue!` 批量写 + 末次 flush。前提修正与日志复核见 NOTES 2026-12-10 PERF-RENDER-1 段）
 - [x] PERF-RENDER-2 调研替代渲染器：`ratatui-widgets` 增量能力、`cursive`、自研最小渲染器（仅写变化行）、对比 vifm 渲染机制（自绘 + 增量）（2026-12-10 完成：`ratatui-widgets` 非渲染器；`cursive` 迁移=全 UI 重写且仍写 crossterm；vifm 实为 ncurses `doupdate()` 增量刷新、与 ratatui BufferDiff 同类——原「自绘仅变化行」叙事纠偏；另发现 CSI 2026 / 行级 diff 等候选。见 NOTES 2026-12-10 PERF-RENDER-2 段）
-- [ ] PERF-RENDER-3 产出方案对比报告：改动量 / 性能预期 / 兼容性风险，用户确认后决定最终方向
+- [x] PERF-RENDER-3 产出方案对比报告：改动量 / 性能预期 / 兼容性风险，用户确认后决定最终方向（2026-12-10 完成：`docs/COMPARISON.md` §8 落地质测数据、4 处前提纠偏、7 方案矩阵（A 细分 span / B 减变化字节 / C CSI 2026 / D 行级 diff / E cursive / F ratatui-widgets / G 自研）与建议顺序；**方向待用户确认后才立项**，本批改渲染引擎。PERF-RENDER 批次 3/3 关闭）
