@@ -2912,3 +2912,11 @@ cat /tmp/rvifm.log
 - **日志复核（用户第三轮 `/tmp/rvifm.log`，38 帧）**：`draw_widget` p50=34.55 / p90=39.44 / max=43.55ms；`list_build` p50=13.20ms；`buf_clone` p50=0.77ms；`key` p50=0.02ms。按正确帧对齐（cursor 事件在 draw_widget 之后记录）按 ext 分组：pdf 8.97ms、txt 10.86ms 最快；目录 34.67ms、gz 35.37ms、js 35.55ms、deb 33.28ms 普遍慢——**慢与预览内容/渲染复杂度相关，而非帧全量重写**。
 - **前提修正 2**：本节原写「PERF-LIST list_build 6.0→3.7ms（↓38%）已落地」——HEAD `1706a22`（PERF-LIST-REVERT）已因「滚动到底只剩一行」回归回退为完整 entries map；当前日志 list_build p50=13.20ms。不再把 ↓38% 当作已生效结论。
 - **下一步建议**：先加细粒度 span 把 `draw_widget` 拆成「render 闭包 / `flush`（diff+写）/ `Backend::flush`（syscall）」三段，在用户 4K/byobu 环境实测再决定动哪一层；不要直接换渲染器。
+
+### PERF-RENDER-2 调研结论（2026-12-10，替代渲染器）
+
+- **`ratatui-widgets` 0.3.2 不是渲染器**：只是 `Widget`/`StatefulWidget` 实现集（List/Table/Paragraph/Block/…），写进 ratatui `Buffer`；增量 diff 属于 ratatui-core 的 `Terminal::flush`/`BufferDiff`。换 widgets 不改变写入量。
+- **`cursive`**：retained mode（view 树 + 回调），后端可选 Crossterm/ncurses/termion，按需重绘而非每帧。迁移 rvifm 意味着把 immediate-mode `render(frame, …)` 全量改写成 view 树，属全 UI 重写；底层仍写 crossterm 字节流，不能消除终端 I/O 成本。适合表单类应用，不适合本项目动态双栏 + 多覆盖层。
+- **vifm 机制纠偏**（原写「vifm 自绘渲染器 + 增量写（仅变化行）」）：vifm 源码是 **ncurses/curses** 应用（`src/ui/ui.c` 初始化 ncurses/颜色对/鼠标；`src/ui/fileview.c:compute_and_draw_cell` 逐条目画列）。更新走 `stats_redraw_later` → `update_all_windows` → `touch_all_windows` → `doupdate()`——**增量刷新由 ncurses 虚拟屏 vs 物理屏 diff 完成**，与 ratatui `BufferDiff` 同类，并非 vifm 独有的「自绘仅变化行」。「vifm 流畅 / rvifm 全量重写」的对比叙事不成立；差异更可能在每帧写入字节量（样式/图标/预览内容）与 C/terminfo 路径效率。
+- **其它候选（调研发现）**：① CSI 2026 同步更新（`crossterm::terminal::BeginSynchronizedUpdate`/`EndSynchronizedUpdate`）——ratatui 0.30.2 默认不开、rvifm 也未用，可消除 4K/多窗格刷新撕裂/闪烁，成本低但不减字节量；② 行级 diff 包装（如 `oxi_tui`：u64 校验和比较整行、只写变化行 + CSI 2026）、更激进的 SIMD/脏行/瓦片 diff（FrankenTUI `ftui-render`）可进一步省字节，但是新依赖/自研、收益需实测；③ OpenTUI/warp 等同样自动 diff，无本质差异。
+- **结论**：不存在「换个渲染器就解决」的选项——所有候选写入端仍是 ANSI 字节流，且 ratatui 已在做同类增量。优先级应是：①细分 `draw_widget` span 定位成本；②减少每帧变化单元格/字节（目录 tree 缓存 `cloned()` 去拷贝、列表/预览样式稳定化）；③按需引入 CSI 2026 / 行级 diff。最终方向由用户在 PERF-RENDER-3 报告后确认。
