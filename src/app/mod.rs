@@ -1065,7 +1065,26 @@ fn draw_and_snapshot<B: ratatui::backend::Backend>(
 ) -> Result<(), B::Error> {
     // SCROLL-PERF：每帧渲染耗时 span（disabled 时 None，零开销）。
     let _render_span = crate::perf_log::Span::new("frame");
+    // PERF-OBS：拆分 terminal.draw（widget 渲染）与 buffer clone。
+    let _draw_span = crate::perf_log::Span::new("draw_widget");
     let completed = terminal.draw(|frame| render(frame, state, mode, msg))?;
+    drop(_draw_span);
+    // PERF-OBS：记录当前光标文件名/类型——定位「稳定卡在某文件前」。
+    crate::perf_log::record("cursor", || {
+        let tab = state.active_tab();
+        let name = tab
+            .entries
+            .get(tab.cursor)
+            .map(|e| e.name.as_str())
+            .unwrap_or("?");
+        let ext = std::path::Path::new(name)
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        format!("\"name\":\"{name}\",\"ext\":\"{ext}\",\"cursor\":{},\"entries\":{}", tab.cursor, tab.entries.len())
+    });
+    let _clone_span = crate::perf_log::Span::new("buf_clone");
     state.screen_buf = Some(completed.buffer.clone());
     Ok(())
 }
