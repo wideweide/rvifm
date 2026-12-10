@@ -2188,3 +2188,9 @@
 - [x] PA-1 全类型审计表覆盖图片/归档/Office/PDF/markdown/文本·CSV·JSON·二进制/目录 tree/frecency/O/:find/:grep/:replace/pick，含调用点与门控状态（NOTES PREVIEW-AUDIT）
 - [x] PA-2 归档浏览成员临时副本提取仅在 view 模式执行；`archive_preview_extract_allowed` 纯函数回归通过
 - [x] PA-3 VIEW-CONTRACT §4.1 增归档浏览行；预览已开启场景的三项观察项登记为 OUT_OF_SCOPE（待另立任务，待确认）
+
+## 185. VIFM-COMPARE — 最新版本对比数据更新（见 SPEC VIFM-COMPARE 节）
+
+- [x] VC-1 用 vifm 0.15 与当前 HEAD rvifm release 重测体积 / `--version` / `--help` / `VmHWM` / pty 首帧（小目录 + 10k），数据与样本数写入 COMPARISON §9
+- [x] VC-2 §7 历史数据保留并注明口径分离；未测项（搜索最新版、100k、真实终端视觉）标未测并写原因
+- [x] VC-3 §5 策略 8 状态与 §6 成立范围同步到 §9 结论

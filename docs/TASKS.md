@@ -1829,3 +1829,7 @@
 - [x] PREVIEW-AUDIT-1 逐类型核对列表态（未按 `w`/预览未开启）是否仍触发同步重操作：图片/归档(zip·tar·gz·xz·deb·7z·rar)/Office/PDF/markdown/文本·CSV·JSON·二进制/目录 tree/frecency 面板/`:replace`/`pick`（见 SPEC PREVIEW-AUDIT 1；2026-12-10 完成：全类型结论表见 NOTES PREVIEW-AUDIT，发现两处漏网——PDF 就绪判定（PDF-GATE 已修）与归档成员临时副本提取）
 - [x] PREVIEW-AUDIT-2 对审计发现的漏网点补门控并加回归测试（见 SPEC PREVIEW-AUDIT 2；2026-12-10 完成：`exec.rs` 抽 `archive_preview_extract_allowed(view_mode)`，`app/mod.rs:1405` 归档成员提取加门控，新增 `previewsaudit_archive_temp_extract_gated_by_view_mode`）
 - [x] PREVIEW-AUDIT-3 审计结论与门控矩阵写入契约（VIEW §4.1 / SEARCH §4.1 / COMMAND §10.5）与 NOTES（见 SPEC PREVIEW-AUDIT 3；2026-12-10 完成：VIEW §4.1 增归档浏览行，NOTES 增全类型结论表与三项观察项）
+
+## VIFM-COMPARE — 最新版本 vifm × rvifm 对比数据更新（2026-12-10 用户追加指令）
+
+- [x] VIFM-COMPARE-1 用本机最新 vifm（0.15）与当前 HEAD 最新 rvifm 重测体积、冷启动、TUI 首帧、搜索，更新 docs/COMPARISON.md 的对比数据与结论（见 SPEC VIFM-COMPARE 节；2026-12-10 完成：COMPARISON §9 落地——主二进制 6.20×、`--version` rvifm 快 16%、小目录首帧 rvifm 快 2.1×、10k 首帧 rvifm 慢 4.23×；搜索/100k/真实终端视觉标未测，§7 历史数据保留不覆盖）

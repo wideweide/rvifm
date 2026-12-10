@@ -3763,3 +3763,11 @@ append_rules = [
 **OUT_OF_SCOPE**：按 `w` 后的渲染异步化；引入新依赖；改变各入口默认显隐。
 
 **门禁**：审计覆盖每个文件类型且给出调用点与门控状态；985+ 单测与 13 CLI 全绿；harness 十六条通过。
+
+---
+
+## VIFM-COMPARE — 最新版本 vifm × rvifm 对比数据更新（2026-12-10 用户追加指令）
+
+**MUST**：用本机最新 `vifm 0.15`（`/usr/local/bin/vifm`，2026-09-14 编译）与当前 HEAD 最新 rvifm（重新 `cargo build --release`）重测：发行/主二进制体积、进程冷启动（`--version`，预热 + 多采样取中位数）、`VmHWM`、pty TUI 首帧（小目录与较大目录）、可可靠的搜索入口；更新 `docs/COMPARISON.md` §7 数据与结论，注明版本、环境、方法与样本数，拿不到的标「未测」并写原因，禁止编造或混用旧口径。
+
+**OUT_OF_SCOPE**：不改产品行为；不把 Windows 沙箱数据与 Linux 真机数据混用；不重测真实终端视觉协议。
