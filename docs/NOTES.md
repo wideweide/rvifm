@@ -2966,3 +2966,9 @@ cat /tmp/rvifm.log
 - 10k 目录插桩对比：改前 `list_build`=27.77ms / `frame`=50.03ms；改后 `list_build`=2.99ms / `frame`=4.20ms（`/tmp/rvifm-10k.log` → `/tmp/rvifm-10k-after.log`，同一环境同一目录规模）。
 - `buf_clone` 不随条目数增长（0.04→0.03ms），印证瓶颈在列表构建而非终端写入。
 - 新增回归 `largedir1_scroll_to_bottom_renders_full_viewport`：滚到底部时断言 5 个末尾条目全部可见，直接锁定上一轮「只剩一行」缺陷。
+
+### LARGE-DIR-2 落地结果（2026-12-10）
+
+- `tab.rs::load_entries`：`active_theme()` 从每条目调用提到循环外（IconTheme 为 Copy），`Vec::with_capacity(1024)`；`ignore_case_sort`（默认 true）从 `sort_by` 比较内反复 `to_lowercase()`（O(n log n) 次分配）改为 `sort_by_cached_key` 每元素只算一次键（O(n)）；大小写敏感分支保留原 `sort_by` 直接比较，避免反而引入分配。稳定排序与 dirs-first 语义不变。
+- 10k pty 首帧：251.64 → 227.74 ms（约 9.5%）。收益小于预期，说明加载段还有更大头。源码线索：`icons.rs::sniff_text` 对**无扩展名文件**每个都 `File::open` + 读 4KB（`icon_for_entry` 在 devicons 给默认 glyph 时触发）；合成 10k 测试全是 `f000000` 这类无扩展名文件，可能是该场景主因——用户真实 Downloads 多数文件有扩展名，不触发嗅探。需 LARGE-DIR-3 的 span 数据确认，不在此处臆断扩大改动。
+- 本轮并行 `cargo test` 曾出现 2 个主题测试偶发失败（GAP-3 既有项），`--test-threads=1` 复跑 987 全绿，非本次改动引入。

@@ -2758,7 +2758,10 @@ pub fn filter_matches(pattern: &str, name: &str) -> bool {
 
 /// 读取并排序目录条目：按配置决定隐藏文件与排序（M5-2）。
 pub fn load_entries(dir: &Path, config: &Config) -> std::io::Result<Vec<FileItem>> {
-    let mut items = Vec::new();
+    // LARGE-DIR-2：10k 目录每条目都调 active_theme()（RwLock 读 + 环境判断），
+    // 提前取一次（IconTheme 为 Copy）；容量预分配减少 realloc。
+    let theme = crate::icons::active_theme();
+    let mut items = Vec::with_capacity(1024);
     for entry in std::fs::read_dir(dir)? {
         let entry = entry?;
         let ft = entry.file_type()?;
@@ -2802,8 +2805,7 @@ pub fn load_entries(dir: &Path, config: &Config) -> std::io::Result<Vec<FileItem
         };
         // M45-2b：类型感知图标——devicons 默认 `*` 时按可执行/文本/二进制推断，
         // jar/deb 给专用图标（替代无后缀 `*`）。
-        let icon =
-            crate::icons::icon_for_entry(&entry.path(), is_exec, crate::icons::active_theme());
+        let icon = crate::icons::icon_for_entry(&entry.path(), is_exec, theme);
         items.push(FileItem {
             icon,
             name,
@@ -2815,19 +2817,30 @@ pub fn load_entries(dir: &Path, config: &Config) -> std::io::Result<Vec<FileItem
             mtime,
         });
     }
-    items.sort_by(|a, b| {
-        let dir_cmp = if config.sort_dirs_first {
-            b.is_dir.cmp(&a.is_dir)
-        } else {
-            std::cmp::Ordering::Equal
-        };
-        let name_cmp = if config.ignore_case_sort {
-            a.name.to_lowercase().cmp(&b.name.to_lowercase())
-        } else {
-            a.name.cmp(&b.name)
-        };
-        dir_cmp.then(name_cmp)
-    });
+    // LARGE-DIR-2：ignore_case_sort（默认 true）原先在每次比较里都对两个
+    // 名字 `to_lowercase()`（O(n log n) 次分配）；`sort_by_cached_key` 每元素
+    // 只算一次键（O(n)），保持 dirs-first / 大小写不敏感 / 稳定排序语义。
+    if config.ignore_case_sort {
+        items.sort_by_cached_key(|item| {
+            (
+                if config.sort_dirs_first {
+                    !item.is_dir
+                } else {
+                    false
+                },
+                item.name.to_lowercase(),
+            )
+        });
+    } else {
+        items.sort_by(|a, b| {
+            let dir_cmp = if config.sort_dirs_first {
+                b.is_dir.cmp(&a.is_dir)
+            } else {
+                std::cmp::Ordering::Equal
+            };
+            dir_cmp.then_with(|| a.name.cmp(&b.name))
+        });
+    }
     Ok(items)
 }
 
