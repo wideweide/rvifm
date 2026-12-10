@@ -1833,3 +1833,10 @@
 ## VIFM-COMPARE — 最新版本 vifm × rvifm 对比数据更新（2026-12-10 用户追加指令）
 
 - [x] VIFM-COMPARE-1 用本机最新 vifm（0.15）与当前 HEAD 最新 rvifm 重测体积、冷启动、TUI 首帧、搜索，更新 docs/COMPARISON.md 的对比数据与结论（见 SPEC VIFM-COMPARE 节；2026-12-10 完成：COMPARISON §9 落地——主二进制 6.20×、`--version` rvifm 快 16%、小目录首帧 rvifm 快 2.1×、10k 首帧 rvifm 慢 4.23×；搜索/100k/真实终端视觉标未测，§7 历史数据保留不覆盖）
+
+## LARGE-DIR — 大目录首帧优化（2026-12-10 提案；待用户确认后实施；见 SPEC LARGE-DIR 节）
+
+- [ ] LARGE-DIR-1 可见行列表构建：`list_items` 只构建 `scroll..scroll+height`，`ListState.selected = cursor - scroll` / `offset = 0`，双 pane 同策略；覆盖 `..` 行 / 选区 / 鼠标命中回归（见 SPEC LARGE-DIR 1）
+- [ ] LARGE-DIR-2 排序热路径降本：`sort_by_key` 预计算小写键替代比较内 `to_lowercase()`；`active_theme()` 提到循环外、`Vec` 预分配（见 SPEC LARGE-DIR 2）
+- [ ] LARGE-DIR-3 加载阶段 span（`dir_load` / `sort`）+ 10k pty 首帧基准脚本化（见 SPEC LARGE-DIR 3）
+- [ ] LARGE-DIR-4 常驻内存评估（可选；`FileItem.icon` 改渲染时查表，须先有实测收益数据）（见 SPEC LARGE-DIR 4）

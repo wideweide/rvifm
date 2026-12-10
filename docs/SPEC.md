@@ -3771,3 +3771,22 @@ append_rules = [
 **MUST**：用本机最新 `vifm 0.15`（`/usr/local/bin/vifm`，2026-09-14 编译）与当前 HEAD 最新 rvifm（重新 `cargo build --release`）重测：发行/主二进制体积、进程冷启动（`--version`，预热 + 多采样取中位数）、`VmHWM`、pty TUI 首帧（小目录与较大目录）、可可靠的搜索入口；更新 `docs/COMPARISON.md` §7 数据与结论，注明版本、环境、方法与样本数，拿不到的标「未测」并写原因，禁止编造或混用旧口径。
 
 **OUT_OF_SCOPE**：不改产品行为；不把 Windows 沙箱数据与 Linux 真机数据混用；不重测真实终端视觉协议。
+
+---
+
+## LARGE-DIR — 大目录首帧优化方案（2026-12-10 提案；待用户确认后立项）
+
+**背景**：COMPARISON §9.2 实测 10k 条目首帧 rvifm 251.64 ms vs vifm 0.15 59.50 ms（4.23×）。补充插桩（`/tmp/rvifm-10k.log`）：首帧 `frame`=50.03 ms，其中 `list_build`=27.77 ms（构建全部 10,000 个 `ListItem`）、`render_closure`=49.64 ms、`buf_clone`=0.04 ms；约 200 ms 落在目录加载/排序阶段（尚无 span）。结论：差距由「加载/排序」与「全量列表构建」两段共同构成。
+
+**推荐策略与顺序**（按顺序实施，每项独立可验收）：
+
+1. **LARGE-DIR-1 可见行列表构建（核心）**：`render` 中 `list_items` 只构建 `scroll..scroll+height` 可见行；`ListState` 的 `selected` 改为 `cursor - scroll`、`offset = 0`，使索引与截断后的向量一致——这是 PERF-LIST 被 `1706a22` 回退的正确重做（上次失败根因是保留完整 entries 索引导致 offset/selected 越界、滚到底只剩一行）。双 pane 同策略。须覆盖 `..` 行、Visual/选区高亮、鼠标命中与滚动同步的渲染回归。
+2. **LARGE-DIR-2 排序热路径降本**：`load_entries` 中 `ignore_case_sort`（默认 true）当前在 `sort_by` 比较里反复 `to_lowercase()`（O(n log n) 次分配）；改为 `sort_by_key` 预计算小写键（O(n) 次），保持 dirs-first 与稳定排序语义不变。`active_theme()` 提到循环外、`Vec` 预分配容量。
+3. **LARGE-DIR-3 加载阶段可观测性 + 回归基准**：目录加载 worker 加 `dir_load` / `sort` span（disabled 零开销），把 §9 的 pty 首帧测量脚本化，形成 10k 目录前后可比基准；不引入新依赖。
+4. **LARGE-DIR-4 常驻内存评估（可选）**：若 §7 的 ~2× `VmHWM` 仍需处理，评估 `FileItem.icon` 改为渲染时按扩展名查表（以 CPU 换内存）；必须先有实测收益数据，不直接落地。
+
+**SIMPLIFIED**：不做渐进式/骨架首帧（改变「首帧即可见完整列表」语义）；不引入新依赖、不改渲染引擎。
+
+**OUT_OF_SCOPE**：按 `w` 后的预览异步化、真实终端视觉协议、Windows 平台数据混用、重新引入 PERF-LIST 的旧截断实现。
+
+**门禁**：10k pty 首帧相比基线 251.64 ms 有可量化下降；`list_build` 不再随条目总数线性增长；现有渲染/滚动/鼠标回归全绿；986+ 单测与 13 CLI 通过。**未获用户确认前不实施。**

@@ -2951,3 +2951,11 @@ cat /tmp/rvifm.log
 **预览已开启场景的观察项（非本次范围，不擅自扩大）**：① `preview.rs` 的 `csv_preview` / `structured_preview` 用 `fs::read_to_string` 无大小护栏（对比 `read_text_preview` 的 512KB 上限），大 CSV/JSON 可能阻塞；② `render_view_path` 的 Office/Archive/PDF 同步 fallback 在缓存未命中时于 render 闭包内执行；③ 按 `w` 后的 PDF 视觉渲染仍同步。三项均待另立任务评估，已记入 SPEC PREVIEW-AUDIT OUT_OF_SCOPE。
 
 **结论**：列表态（未按 `w`）下，PDF 就绪判定与归档成员提取是两处已修复的漏网；其余文件类型/入口原本就遵守门控。PREVIEW-GATE 全局契约成立后覆盖完整。
+
+## LARGE-DIR 提案依据（2026-12-10；待用户确认）
+
+- **实测基线**：COMPARISON §9.2，vifm 0.15 / rvifm 当前 HEAD release，10k 空文件目录 pty 首帧 59.50 / 251.64 ms（4.23×）。
+- **插桩补充**（`/tmp/rvifm-10k.log`，10k 目录首帧）：`list_build` 27.77 ms、`render_closure` 49.64 ms、`draw_widget` 49.94 ms、`frame` 50.03 ms、`buf_clone` 0.04 ms。即首帧渲染中超过一半时间花在构建 10,000 个 `ListItem`；`buf_clone`/ANSI 写入不是瓶颈。约 200 ms 的差值在目录加载/排序（worker 阶段，暂无 span），据 `load_entries` 源码（`tab.rs:2760-2829`）主要嫌疑是 `ignore_case_sort` 默认 true 导致比较中反复 `to_lowercase()` 分配，以及每条目调用 `active_theme()`。
+- **为什么上次 PERF-LIST 失败**：`1706a22` 回退原因是「ListState 的 offset/selected 基于完整 entries 索引，截断 list_items 导致越界错位」。本次方案不是简单恢复旧代码，而是同时把 `selected` 改成相对索引（`cursor - scroll`）、`offset=0`，并用渲染回归锁定 `..` 行 / 选区 / 鼠标命中语义。
+- **WHY 顺序**：先做收益最大且风险可控的 LARGE-DIR-1（可见行构建），再做加载侧 LARGE-DIR-2，LARGE-DIR-3 提供前后可比基准，LARGE-DIR-4 只在内存仍不达标且有数据时才动。
+- **未确认前的状态**：仅登记提案与门禁，不改代码（SPEC LARGE-DIR 明确「未获用户确认前不实施」）。
