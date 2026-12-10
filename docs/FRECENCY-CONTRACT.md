@@ -94,8 +94,8 @@ ScoredEntry (运行时排序用)
 | 项 | 契约 |
 |---|---|
 | 参数 | `--topic <dir\|file\|cmd\|unified>`（默认 unified）、`--query <term>`（可选）、`--limit N`（默认 0 = 全部）、`--json`（可选） |
-| 数据源 | frecency redb DB（复用 `pick_ranked_entries_at` → `replay()`） |
-| `--topic unified` | dir + file 两个 topic 的结果合并后按 score 降序（**不重放 unified 专属 clock**） |
+| 数据源 | frecency redb DB（unified → `unified_ranked_entries_at` → `replay_unified`；其余 topic → `pick_ranked_entries_at` → per-type 重放） |
+| `--topic unified` | dir + file 事件按**全局事件序号**混合 aging（λ = `lambda_unified` 0.005），与 TUI `o`（`replay_unified`）同源；cmd 不参与 |
 | `--query` 过滤 | 叶子/全路径 ci 子串（复用 `ci_contains`）；命中 keyword 字段的条目**纳入结果且置顶**（grade 7） |
 | stdout 非 TTY | 每行一个路径（按 score 降序）；`--json` 时每行一个 JSON 对象 `{"path","topic","score","keyword"}` |
 | stdout 为 TTY | 直接进 `pick_interactive`（等价 `rvifm list \| rvifm pick`，但少一次 fork） |

@@ -1616,6 +1616,22 @@ fn pick_ranked_entries_at(db_path: &Path) -> std::io::Result<Vec<ScoredEntry>> {
     }
 }
 
+/// FRE-ALIGN：unified 视角只读重放——dir + file 事件按**全局事件序号**
+/// aging（λ = lambda_unified 0.005），与 TUI `o`（M8-12 replay_unified）及
+/// 原项目 unified 表同口径；cmd topic 不参与。库缺失 → 空表降级。
+fn unified_ranked_entries_at(db_path: &Path) -> std::io::Result<Vec<ScoredEntry>> {
+    match open_store_readonly_at(db_path)? {
+        Some(store) => {
+            let snapshot = store.snapshot_all()?;
+            let since = store.last_compaction()?;
+            let now_seq = store.global_tick()?;
+            let events = store.events_since(since)?;
+            Ok(replay_unified(&snapshot, &events, now_seq))
+        }
+        None => Ok(Vec::new()),
+    }
+}
+
 /// AUDIT-15：候选评分（纯函数，测试用）——每行候选按 `topic` 查分，
 /// 无对应条目 → 0.0，**不得以其他 topic 兜底**。
 fn pick_score_candidates(
@@ -1743,7 +1759,13 @@ fn list_entries(ranked: &[ScoredEntry], opts: &ListOptions) -> Vec<ScoredEntry> 
 pub fn cmd_list(args: Vec<String>) -> std::io::Result<()> {
     use std::io::{IsTerminal, Write as _};
     let opts = parse_list_options(&args)?;
-    let ranked = pick_ranked_entries_at(&crate::config::frecency_db_path())?;
+    // FRE-ALIGN：unified = 全局序号混合 aging（与 TUI `o` 同源）；
+    // 其余 topic 走 per-type 时钟重放。
+    let ranked = if opts.topic == "unified" {
+        unified_ranked_entries_at(&crate::config::frecency_db_path())?
+    } else {
+        pick_ranked_entries_at(&crate::config::frecency_db_path())?
+    };
     let entries = list_entries(&ranked, &opts);
 
     // stdout 为 TTY → 交互式选择器（等价 `rvifm list | rvifm pick`，少一次 fork）。
@@ -3503,5 +3525,37 @@ mod tests {
         assert_eq!(ok.query, "q");
         assert_eq!(ok.limit, 5);
         assert!(ok.json);
+    }
+
+    #[test]
+    fn unified_list_uses_global_sequence_clock_not_per_type() {
+        // FRE-ALIGN：unified 走 replay_unified（全局序号 aging，λ 0.005），
+        // 与 TUI `o` 同源；per-type 视角不因他 topic 事件稀释本类型新鲜度。
+        let tmp = TempDir::new().unwrap();
+        let db = tmp.path().join("f.redb");
+        {
+            let store = Store::open(&db).unwrap();
+            store.append_event(&rec("/u/A", 1)).unwrap(); // dir，全局序号 1
+            // 40 次 file 事件：推进全局序号与 file_tick，但 dir_tick 不动。
+            for i in 0..40 {
+                let mut f = rec(&format!("/u/filler{i}"), 2);
+                f.topic = "file".to_owned();
+                f.kind = EntryKind::Open;
+                store.append_event(&f).unwrap();
+            }
+            let mut b = rec("/u/B", 3);
+            b.topic = "file".to_owned();
+            b.kind = EntryKind::Open;
+            store.append_event(&b).unwrap();
+        }
+        // unified：A 按全局序号衰减约 41 tick（exp(-0.005*41)≈0.81），B 新鲜 → B 在前。
+        let unified = unified_ranked_entries_at(&db).unwrap();
+        let paths: Vec<_> = unified.iter().map(|e| e.path.as_str()).collect();
+        assert_eq!(paths[0], "/u/B", "unified 按全局序号 aging，filler 稀释 A");
+        assert!(paths.contains(&"/u/A"), "A 仍在 unified 结果");
+        // per-type：A 的 dir 时钟未动（delta 0，分 1.0），字典序在前。
+        let per_type = pick_ranked_entries_at(&db).unwrap();
+        let paths_pt: Vec<_> = per_type.iter().map(|e| e.path.as_str()).collect();
+        assert_eq!(paths_pt[0], "/u/A", "per-type 不受 file 事件稀释");
     }
 }

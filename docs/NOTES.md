@@ -3066,3 +3066,11 @@ supply-chain 红灯——RUSTSEC-2026-0662（p521 digest/prehash 签名 nonce �
 0.14.1`（连带 ecdsa 0.17.0 → 0.17.1）。与 FRE 批次无关（advisory 数据库更新触发，同
 CI-FIX-5 serde_json 模式）。harness consistency R12-CI 连带失败（STATE「全绿」表述在 main
 红灯期间触发），供应链修复后自愈。macOS test job cancelled 为连带取消。
+
+## FRE-ALIGN（2026-12-11，unified 口径对齐）
+
+FRE-1 初版 unified 走「per-type 重放后简单合并」（实现便利），与 TUI `o`（`replay_unified`
+全局序号）、原项目（独立 unified 表 + 独立 tick）三口径分叉；用户确认后对齐：
+`cmd_list --topic unified` 改走 `unified_ranked_entries_at` → `replay_unified`（全局序号
+aging、λ 0.005），CLI 与 TUI 同源。回归 `unified_list_uses_global_sequence_clock_not_per_type`
+固化分叉点（filler file 事件稀释 dir 条目的全局衰减 vs per-type 不稀释）。

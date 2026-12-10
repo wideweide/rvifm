@@ -205,7 +205,7 @@ redb 三表，无后台守护进程：
 
 **MUST**
 
-- **FRE-1 `rvifm list [--topic <t>] [--query <q>] [--limit N] [--json]`**：只读历史条目列表（复用 `pick_ranked_entries_at` + `replay`）；`--topic unified` = dir+file 简单合并按 score 降序（不重放 unified 专属 clock）；`--query` 叶子/全路径 ci 子串过滤，keyword 命中条目置顶（grade 7）；非 TTY 每行一个路径（`--json` 时 JSON 对象）；TTY 进 `pick_interactive`；无匹配退出 1、空 query 且空历史退出 0。纯只读：不写 events、不推进 tick。
+- **FRE-1 `rvifm list [--topic <t>] [--query <q>] [--limit N] [--json]`**：只读历史条目列表（复用 `pick_ranked_entries_at` / unified 走 `replay_unified`）；`--topic unified` = dir+file 按全局事件序号混合 aging（λ 0.005，与 TUI `o` 同源，FRE-ALIGN 修正）；`--query` 叶子/全路径 ci 子串过滤，keyword 命中条目置顶（grade 7）；非 TTY 每行一个路径（`--json` 时 JSON 对象）；TTY 进 `pick_interactive`；无匹配退出 1、空 query 且空历史退出 0。纯只读：不写 events、不推进 tick。
 - **FRE-2 `rvifm init <shell>` 输出扩展**：保留现有 cd-record + Ctrl-T 段，追加 `j`/`ji`/`J`/`jc`/`je`/`o`/`M` 函数（语义见契约 §4）；不写用户 rc 文件。
 - **FRE-3 Neovim 集成**：`BufReadPost` + `BufNewFile` 钩子，buffer 绝对路径（跳过空路径/目录/URI）异步 `rvifm record --topic file <path>`；rvifm 与 Neovim 独立二进制各自写各自 DB，无去重；jobstart 失败静默。
 
