@@ -2979,3 +2979,12 @@ cat /tmp/rvifm.log
 - 带日志的 10k 采样（`/tmp/perf10k-spans.log`）：`dir_load` 2 次共 438.6ms（≈219ms/次）、`dir_sort` 2 次共 4.3ms（≈2.17ms/次）、`icon_sniff` **20,000 次共 121.5ms**（≈60ms/次，且含每条 span 的日志写入开销）、`render_closure` 3.42ms、`list_build` 2.62ms。
 - **结论修正**：排序不是加载段主因（2.17ms）；`dir_load` 的 ~219ms 主要在 `read_dir` 逐条目处理，其中无扩展名文件的 `sniff_text`（每条目 `File::open` + 读 4KB）占显著份额。LARGE-DIR-2 的 9.5% 首帧收益来自列表构建/排序的小头，不是加载段大头。
 - **下一候选方案（待用户确认，不擅自实施）**：大目录下对无扩展名文件**延后图标嗅探**——加载时统一用默认图标，仅在条目进入可见区/真正渲染时按需嗅探（可复用现有 `fill_visible_attrs` 的可见行机制）；或提供 `[ui] icon_sniff = false` 配置让用户关闭。需权衡「无扩展名文件图标准确性」与加载速度，用户确认后方可立项。
+
+### LARGE-DIR-4 落地结果（2026-12-10，用户追加确认立项）
+
+- `icons.rs`：新增 `needs_deferred_sniff`（无扩展名普通文件）、`icon_for_entry_deferred`（加载期不读盘，先给二进制图标）、`resolve_deferred_icon`（可见行按需嗅探 + 进程内路径缓存）。
+- `tab.rs::load_entries`：延后嗅探替代逐条目 `File::open` + 读 4KB；`state.rs::fill_visible_attrs`：可见行解析图标（每帧最多视口行数，缓存命中直接返回）。
+- **附带修正的真实 bug**：`#[serde(default)]` 容器属性下，部分 TOML 配置会把文档写明「默认开」的字段反序列化为 false（`lazy_attrs`、`sort_dirs_first`、`ignore_case_sort`、`terminal_in_new_window`、`attrs_column`、`session_restore`、`git_column`、`help_in_new_window`）。已补 `#[serde(default = "default_true")]`；显式 `false` 仍生效。回归 `largedir4_partial_ui_config_keeps_lazy_attrs`。
+- 10k 复测（`/tmp/perf10k-ld4c.log`，`scripts/perf_10k.py`）：首帧 **251.64 → 95.06 ms**；`dir_load` ~219 → 37.43 ms/次；`dir_sort` 2.98 ms；`icon_sniff` **20,000 → 21 次**（共 0.3ms）；`list_build` 2.29ms；`fill_attrs` 1.17ms。
+- 与 vifm 0.15 同机同口径（77.63 ms）比较：差距从 4.23× 收窄到 1.22×。**注意**：95.06ms 是四项优化叠加后的结果，单项归因见前几节；真实 Downloads（多数文件有扩展名）本就不触发嗅探，收益会小于合成 10k 无扩展名目录。
+- `LARGE-DIR-4` 取代原提案中的「常驻内存评估」——后者在 span 数据显示加载段为主因后失去优先级，若仍需处理 ~2× `VmHWM` 另立任务。

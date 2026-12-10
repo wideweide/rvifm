@@ -1782,11 +1782,16 @@ impl AppState {
         let len = entries.len();
         let begin = start.min(len);
         let end = start.saturating_add(count).min(len);
+        // LARGE-DIR-4：可见行按需修正延后的图标嗅探（加载期不读盘）。
+        let icon_theme = crate::icons::active_theme();
         for item in entries[begin..end].iter_mut() {
+            let path = dir.join(&item.name);
+            if crate::icons::needs_deferred_sniff(&item.name, item.is_dir, item.is_exec) {
+                item.icon = crate::icons::resolve_deferred_icon(&path, item.is_exec, icon_theme);
+            }
             if item.mtime != 0 || !item.perm.is_empty() {
                 continue;
             }
-            let path = dir.join(&item.name);
             let Ok(meta) = std::fs::metadata(&path).or_else(|_| std::fs::symlink_metadata(&path))
             else {
                 continue;

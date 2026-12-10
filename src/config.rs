@@ -13,8 +13,10 @@ pub struct Config {
     /// 显示以 `.` 开头的隐藏文件（默认不显示）。
     pub show_hidden: bool,
     /// 目录排在文件之前（默认开）。
+    #[serde(default = "default_true")]
     pub sort_dirs_first: bool,
     /// 排序时不区分大小写（默认开）。
+    #[serde(default = "default_true")]
     pub ignore_case_sort: bool,
     /// M18-4：界面行为选项（[ui] 表）。
     #[serde(default)]
@@ -259,11 +261,15 @@ pub struct FrecencyConfig {
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct UiConfig {
+    #[serde(default = "default_true")]
     pub terminal_in_new_window: bool,
     /// M54 ZKEY-4：视口定位 zt/zb 的上下留白（默认 0）。
     pub scrolloff: usize,
+    #[serde(default = "default_true")]
     pub attrs_column: bool,
+    #[serde(default = "default_true")]
     pub session_restore: bool,
+    #[serde(default = "default_true")]
     pub git_column: bool,
     pub theme: Option<String>,
     pub pane_borders: bool,
@@ -275,6 +281,7 @@ pub struct UiConfig {
     pub layout: Option<String>,
     /// M46-7：`:help` 在 tmux/screen 新窗口打开（默认开）；无复用器或关闭时
     /// 回退应用内不透明帮助覆盖层。
+    #[serde(default = "default_true")]
     pub help_in_new_window: bool,
     /// M98-2：外部 statusline 生成器（shell 命令，stdout 为状态栏文本）。
     #[serde(default)]
@@ -289,7 +296,7 @@ pub struct UiConfig {
     #[serde(default = "default_true")]
     pub icons: bool,
     /// M92-2：懒加载属性——目录首屏只取名称/类型，size/mtime 按可见行补齐。
-    #[serde(default)]
+    #[serde(default = "default_true")]
     pub lazy_attrs: bool,
     /// M126-5：鼠标捕获开关——false 时启动及外部命令恢复后均不启用捕获，
     /// rvifm 不处理鼠标事件，终端原生选择生效。
@@ -1343,6 +1350,13 @@ dl = "bad"
         let cfg = Config::default();
         assert_eq!(cfg.preview.image_max_side, 1600);
         assert!(cfg.preview.image_protocol_query);
+    }
+
+    /// LARGE-DIR-4：部分 [ui] 配置不应意外关闭懒加载属性。
+    #[test]
+    fn largedir4_partial_ui_config_keeps_lazy_attrs() {
+        let parsed: Config = toml::from_str("[ui]\nshow_hidden = false\n").unwrap();
+        assert!(parsed.ui.lazy_attrs, "部分配置应保留 lazy_attrs 默认 true");
     }
 
     #[test]

@@ -87,6 +87,45 @@ pub fn infer_icon(name: &str, is_exec: bool, is_text: bool, base: IconInfo) -> I
 
 /// M45-2b：列表条目图标——devicons + 类型推断。`is_text` 由调用方对无后缀
 /// 文件做有界嗅探（NUL → 二进制）。目录/已知扩展名仍走 devicons 原图标。
+/// LARGE-DIR-4：是否需要延后嗅探——无扩展名且非目录/非可执行的普通文件。
+/// 这类条目 devicons 返回默认 glyph，原实现每个都 `File::open` + 读 4KB，
+/// 10k 目录会成为加载主因。
+pub fn needs_deferred_sniff(name: &str, is_dir: bool, is_exec: bool) -> bool {
+    !is_dir && !is_exec && !name.contains('.')
+}
+
+/// LARGE-DIR-4：加载期的廉价图标——不读盘。无扩展名文件先用二进制图标，
+/// 进入可见区后再由 `resolve_deferred_icon` 嗅探修正。
+pub fn icon_for_entry_deferred(path: &Path, is_exec: bool, theme: IconTheme) -> IconInfo {
+    let base = icon_for(path, theme);
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    infer_icon(&name, is_exec, false, base)
+}
+
+/// 延后嗅探结果的进程内缓存（按路径；只存正式图标）。
+static DEFERRED_ICONS: std::sync::OnceLock<
+    std::sync::Mutex<std::collections::HashMap<std::path::PathBuf, IconInfo>>,
+> = std::sync::OnceLock::new();
+
+/// LARGE-DIR-4：可见行按需嗅探（命中缓存直接返回，不重复读盘）。
+pub fn resolve_deferred_icon(path: &Path, is_exec: bool, theme: IconTheme) -> IconInfo {
+    let cache =
+        DEFERRED_ICONS.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+    if let Ok(map) = cache.lock()
+        && let Some(hit) = map.get(path)
+    {
+        return hit.clone();
+    }
+    let icon = icon_for_entry(path, is_exec, theme);
+    if let Ok(mut map) = cache.lock() {
+        map.insert(path.to_path_buf(), icon.clone());
+    }
+    icon
+}
+
 pub fn icon_for_entry(path: &Path, is_exec: bool, theme: IconTheme) -> IconInfo {
     let base = icon_for(path, theme);
     let name = path
@@ -141,6 +180,31 @@ pub fn decorate(name: &str, icon: &IconInfo) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// LARGE-DIR-4：只有无扩展名普通文件需要延后嗅探。
+    #[test]
+    fn largedir4_deferred_sniff_candidates() {
+        assert!(needs_deferred_sniff("Makefile", false, false));
+        assert!(!needs_deferred_sniff("a.txt", false, false));
+        assert!(!needs_deferred_sniff("dir", true, false));
+        assert!(!needs_deferred_sniff("run", false, true));
+    }
+
+    /// LARGE-DIR-4：延时图标与完整图标最终一致（文本/二进制按嗅探修正）。
+    #[test]
+    fn largedir4_deferred_icon_resolves_same_as_full() {
+        let dir = std::env::temp_dir().join(format!("rvifm-ld4-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("plainname");
+        std::fs::write(&path, "hello text").unwrap();
+        let deferred = icon_for_entry_deferred(&path, false, IconTheme::Dark);
+        assert_eq!(deferred.glyph, GLYPH_BINARY);
+        let resolved = resolve_deferred_icon(&path, false, IconTheme::Dark);
+        assert_eq!(resolved.glyph, GLYPH_TEXT);
+        let full = icon_for_entry(&path, false, IconTheme::Dark);
+        assert_eq!(resolved, full);
+        std::fs::remove_dir_all(&dir).ok();
+    }
 
     #[test]
     fn icon_for_rust_source_returns_glyph_and_color() {

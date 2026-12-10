@@ -2764,6 +2764,7 @@ pub fn load_entries(dir: &Path, config: &Config) -> std::io::Result<Vec<FileItem
     // LARGE-DIR-2：10k 目录每条目都调 active_theme()（RwLock 读 + 环境判断），
     // 提前取一次（IconTheme 为 Copy）；容量预分配减少 realloc。
     let theme = crate::icons::active_theme();
+    let mut deferred_icons = 0usize;
     let mut items = Vec::with_capacity(1024);
     for entry in std::fs::read_dir(dir)? {
         let entry = entry?;
@@ -2808,7 +2809,16 @@ pub fn load_entries(dir: &Path, config: &Config) -> std::io::Result<Vec<FileItem
         };
         // M45-2b：类型感知图标——devicons 默认 `*` 时按可执行/文本/二进制推断，
         // jar/deb 给专用图标（替代无后缀 `*`）。
-        let icon = crate::icons::icon_for_entry(&entry.path(), is_exec, theme);
+        // LARGE-DIR-4：lazy_attrs（默认）下无扩展名文件不在加载期嗅探，
+        // 由 fill_visible_attrs 在可见行按需解析，避免 10k 次 open + 读 4KB。
+        let path = entry.path();
+        let icon =
+            if config.ui.lazy_attrs && crate::icons::needs_deferred_sniff(&name, is_dir, is_exec) {
+                deferred_icons += 1;
+                crate::icons::icon_for_entry_deferred(&path, is_exec, theme)
+            } else {
+                crate::icons::icon_for_entry(&path, is_exec, theme)
+            };
         items.push(FileItem {
             icon,
             name,
@@ -2845,6 +2855,7 @@ pub fn load_entries(dir: &Path, config: &Config) -> std::io::Result<Vec<FileItem
             dir_cmp.then_with(|| a.name.cmp(&b.name))
         });
     }
+    crate::perf_log::record("icon_deferred", || format!("\"count\":{deferred_icons}"));
     Ok(items)
 }
 
@@ -3298,6 +3309,21 @@ mod tests {
             inner: PathBuf::from("src/main"),
         };
         assert_eq!(loc.display_path(), "host.zip:/src/main");
+    }
+
+    /// LARGE-DIR-4：加载期不嗅探无扩展名文件图标（可见行再解析）。
+    #[test]
+    fn largedir4_load_entries_defers_icon_sniff() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        std::fs::write(tmp.path().join("plainname"), "hello text").unwrap();
+        let items = load_entries(tmp.path(), &Config::default()).unwrap();
+        assert_eq!(items.len(), 1);
+        let full = crate::icons::icon_for_entry(
+            &tmp.path().join("plainname"),
+            false,
+            crate::icons::active_theme(),
+        );
+        assert_ne!(items[0].icon, full, "加载期应延后嗅探，不应得到完整图标");
     }
 
     #[test]
