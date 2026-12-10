@@ -2231,3 +2231,10 @@
 - [x] IU-4 BZ2-PERF：tar.bz2 成员表缓存（内存，键=路径+mtime+size）；首次后导航/列目录不重扫；rar 成员表缓存
 - [x] IU-5 PERF-COMPARE：docs/RESEARCH-PERF.md 压缩文件操作对比（rvifm 缓存 vs vifm FUSE）
 - [x] IU-6 DOC-SYNC：SPEC/GUIDE/NOTES/ACCEPTANCE 同步
+
+## FRE — frecency 集成落地（2026-12-11）
+
+- [ ] FRE-1 `rvifm list`：`--topic dir|file|cmd|unified`（缺省 unified）过滤；`--query` 叶子/全路径 ci 子串、keyword 命中置顶；`--limit N` 截断、`--json` JSON 对象；非 TTY 每行一个路径、TTY 进交互选择器；无匹配退出 1、空 query 且空历史退出 0；纯只读回归单测（list_entries / parse_list_options）。
+- [ ] FRE-2 `rvifm init`：bash/zsh/fish 输出追加 j/ji/J/jc/je/o/M 函数，cd-record + Ctrl-T 保留不破坏；冲突警告注释在位。
+- [ ] FRE-3 Neovim 钩子：`nvim --headless` 下 BufReadPost/BufNewFile → jobstart record --topic file；空路径/目录/URI/buftype 跳过；jobstart 失败静默。
+- [ ] FRE-4 integrate/：`install.sh --dry-run` 只预览不写 rc；`bash -n` 语法通过；自检 `rvifm --version` + `rvifm list`；README 迁移指南/命令对照/已知差异齐备。

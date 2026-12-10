@@ -350,6 +350,29 @@ m{字符}    标记当前条目（".." 行 = 当前目录）
 隐私：命令文本与访问记录会写入 frecency 存储；`[frecency] ignore_patterns`
 可排除敏感路径与命令（见 README 配置说明）。
 
+### Shell 集成（`rvifm init`）
+
+```bash
+eval "$(rvifm init bash)"    # bash；zsh/fish/powershell 同理
+```
+
+`cd` 后自动记录 + Ctrl-T 调 pick，并提供 frecency shell 函数：
+
+```
+j [query]    cd 到最优匹配目录（空参 → $HOME）
+ji [query]   交互目录选择器
+J [query]    输出文件路径
+jc [query]   选中文件复制到剪贴板（wl-copy / xclip）
+je [query]   选中文件用 $EDITOR 打开
+o [query]    unified 交互历史（dir + file 合并）
+M <keyword>  给当前目录打 keyword 书签
+```
+
+Neovim 集成：手动在 `init.lua` 加入
+`dofile("<rvifm>/integrate/nvim-rvifm-frecency.lua")`，打开文件即异步记录。
+安装脚本 `integrate/install.sh`（注册 eval + 自检；旧 SQLite 历史不迁移，
+shell 端 remove/undo 不实现——用 TUI 内 `d` 键）。
+
 ## 9. 视图与标签
 
 ```

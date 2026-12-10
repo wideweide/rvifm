@@ -1890,7 +1890,7 @@
 ## FRE — frecency 集成落地（2026-12-11 用户指令；用内置 frecency 取代独立项目，见 SPEC FRE 节）
 > 背景与契约见 docs/FRECENCY-CONTRACT.md（AGENTS §1/§2 已接线）。目标：`rvifm list` 子命令 + `init` 输出扩展（j/ji/J/jc/je/o/M）+ Neovim 钩子 + integrate/ 集成脚本。旧 SQLite 历史不迁移；shell remove/undo 不实现。顺序 FRE-1 → FRE-2 → FRE-3 → FRE-4。
 
-- [ ] FRE-1 `rvifm list` 子命令（`cmd_list` + `parse_list_options`；复用 `pick_ranked_entries_at`/`ci_contains`/`grade_for`；unified=dir+file 简单合并；keyword 命中置顶；非 TTY 路径/`--json`、TTY 进 `pick_interactive`；退出码 0/1；纯只读回归单测；main.rs 分派 + print_help 注册）
-- [ ] FRE-2 `rvifm init` 输出扩展（shell_init.rs 追加 j/ji/J/jc/je/o/M 函数段，保留 cd-record + Ctrl-T 不破坏；四 shell 同步；init 输出回归测试）
-- [ ] FRE-3 Neovim 钩子（integrate/nvim-rvifm-frecency.lua：BufReadPost/BufNewFile → jobstart record --topic file；空路径/目录/URI 跳过；失败静默）
-- [ ] FRE-4 integrate/ 集成脚本与文档（install.sh 注册 eval + 自检；README 迁移指南/命令对照/已知差异；ACCEPTANCE FRE 条目；GUIDE shell 集成教程；STATE 更新）
+- [x] FRE-1 `rvifm list` 子命令（`cmd_list` + `parse_list_options`；复用 `pick_ranked_entries_at`/`ci_contains`/`grade_for`；unified=dir+file 简单合并；keyword 命中置顶；非 TTY 路径/`--json`、TTY 进 `pick_interactive`；退出码 0/1；纯只读回归单测；main.rs 分派 + print_help 注册）
+- [x] FRE-2 `rvifm init` 输出扩展（shell_init.rs 追加 j/ji/J/jc/je/o/M 函数段，保留 cd-record + Ctrl-T 不破坏；四 shell 同步；init 输出回归测试）
+- [x] FRE-3 Neovim 钩子（integrate/nvim-rvifm-frecency.lua：BufReadPost/BufNewFile → jobstart record --topic file；空路径/目录/URI 跳过；失败静默）
+- [x] FRE-4 integrate/ 集成脚本与文档（install.sh 注册 eval + 自检；README 迁移指南/命令对照/已知差异；ACCEPTANCE FRE 条目；GUIDE shell 集成教程；STATE 更新）
