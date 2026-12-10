@@ -3783,7 +3783,7 @@ append_rules = [
 1. **LARGE-DIR-1 可见行列表构建（核心）**：`render` 中 `list_items` 只构建 `scroll..scroll+height` 可见行；`ListState` 的 `selected` 改为 `cursor - scroll`、`offset = 0`，使索引与截断后的向量一致——这是 PERF-LIST 被 `1706a22` 回退的正确重做（上次失败根因是保留完整 entries 索引导致 offset/selected 越界、滚到底只剩一行）。双 pane 同策略。须覆盖 `..` 行、Visual/选区高亮、鼠标命中与滚动同步的渲染回归。
 2. **LARGE-DIR-2 排序热路径降本**：`load_entries` 中 `ignore_case_sort`（默认 true）当前在 `sort_by` 比较里反复 `to_lowercase()`（O(n log n) 次分配）；改为 `sort_by_key` 预计算小写键（O(n) 次），保持 dirs-first 与稳定排序语义不变。`active_theme()` 提到循环外、`Vec` 预分配容量。
 3. **LARGE-DIR-3 加载阶段可观测性 + 回归基准**：目录加载 worker 加 `dir_load` / `sort` span（disabled 零开销），把 §9 的 pty 首帧测量脚本化，形成 10k 目录前后可比基准；不引入新依赖。
-4. **LARGE-DIR-4 常驻内存评估（可选）**：若 §7 的 ~2× `VmHWM` 仍需处理，评估 `FileItem.icon` 改为渲染时按扩展名查表（以 CPU 换内存）；必须先有实测收益数据，不直接落地。
+4. **LARGE-DIR-4 延后图标嗅探（用户追加确认，取代原常驻内存评估）**：无扩展名普通文件在 `load_entries` 阶段不做 `File::open` + 4KB 嗅探，统一给默认图标；`fill_visible_attrs` 在可见行按需嗅探并按路径缓存；同时修正部分 TOML 配置把文档默认 true 的字段反序列化为 false 的问题（`lazy_attrs` 等）。常驻内存优化（`VmHWM` ~2×）未在本批处理，若仍需则另立任务。
 
 **SIMPLIFIED**：不做渐进式/骨架首帧（改变「首帧即可见完整列表」语义）；不引入新依赖、不改渲染引擎。
 
