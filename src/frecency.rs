@@ -3361,22 +3361,22 @@ mod tests {
     #[test]
     fn list_entries_topic_filter_and_unified_merge() {
         // FRE-1：--topic 过滤；unified = dir + file 简单合并（不重放 unified clock）。
-        let mut ranked = Vec::new();
-        for (path, topic, score) in [
+        let ranked: Vec<ScoredEntry> = [
             ("/a/low-dir", "dir", 1.0),
             ("/b/high-dir", "dir", 9.0),
             ("/c/high-file", "file", 8.0),
             ("/d/cmd-only", "cmd", 99.0),
-        ] {
-            ranked.push(ScoredEntry {
-                path: path.to_owned(),
-                topic: topic.to_owned(),
-                keyword: String::new(),
-                score,
-                grade: Grade::None,
-                last_visit: 0,
-            });
-        }
+        ]
+        .into_iter()
+        .map(|(path, topic, score)| ScoredEntry {
+            path: path.to_owned(),
+            topic: topic.to_owned(),
+            keyword: String::new(),
+            score,
+            grade: Grade::None,
+            last_visit: 0,
+        })
+        .collect();
         let dirs: Vec<_> = list_entries(
             &ranked,
             &ListOptions {
@@ -3405,31 +3405,34 @@ mod tests {
     #[test]
     fn list_entries_keyword_hit_graded_top() {
         // FRE-1：keyword 命中条目纳入结果且置顶（grade 7），即使分数更低。
-        let mut ranked = Vec::new();
-        ranked.push(ScoredEntry {
-            path: "/x/rvifm-notes".to_owned(),
-            topic: "dir".to_owned(),
-            keyword: String::new(),
-            score: 9.9,
-            grade: Grade::None,
-            last_visit: 0,
-        });
-        ranked.push(ScoredEntry {
-            path: "/x/bookmarked".to_owned(),
-            topic: "dir".to_owned(),
-            keyword: "rvifm".to_owned(),
-            score: 0.1,
-            grade: Grade::BookmarkKeyword,
-            last_visit: 0,
-        });
-        ranked.push(ScoredEntry {
-            path: "/x/unrelated".to_owned(),
-            topic: "dir".to_owned(),
-            keyword: String::new(),
-            score: 5.0,
-            grade: Grade::None,
-            last_visit: 0,
-        });
+        let ranked: Vec<ScoredEntry> = [
+            ScoredEntry {
+                path: "/x/rvifm-notes".to_owned(),
+                topic: "dir".to_owned(),
+                keyword: String::new(),
+                score: 9.9,
+                grade: Grade::None,
+                last_visit: 0,
+            },
+            ScoredEntry {
+                path: "/x/bookmarked".to_owned(),
+                topic: "dir".to_owned(),
+                keyword: "rvifm".to_owned(),
+                score: 0.1,
+                grade: Grade::BookmarkKeyword,
+                last_visit: 0,
+            },
+            ScoredEntry {
+                path: "/x/unrelated".to_owned(),
+                topic: "dir".to_owned(),
+                keyword: String::new(),
+                score: 5.0,
+                grade: Grade::None,
+                last_visit: 0,
+            },
+        ]
+        .into_iter()
+        .collect();
         let out = list_entries(
             &ranked,
             &ListOptions {
@@ -3445,20 +3448,18 @@ mod tests {
     #[test]
     fn list_entries_query_filter_and_limit() {
         // FRE-1：--query 叶子/全路径 ci 子串；--limit 截断。
-        let mut ranked = Vec::new();
-        for (i, path) in ["/data/alpha", "/data/beta", "/other/gamma"]
+        let ranked: Vec<ScoredEntry> = ["/data/alpha", "/data/beta", "/other/gamma"]
             .into_iter()
             .enumerate()
-        {
-            ranked.push(ScoredEntry {
+            .map(|(i, path)| ScoredEntry {
                 path: path.to_owned(),
                 topic: "dir".to_owned(),
                 keyword: String::new(),
                 score: (i + 1) as f64,
                 grade: Grade::None,
                 last_visit: 0,
-            });
-        }
+            })
+            .collect();
         let out = list_entries(
             &ranked,
             &ListOptions {
