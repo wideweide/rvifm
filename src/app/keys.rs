@@ -2448,7 +2448,8 @@ pub(crate) fn handle_key(
         return Outcome::Continue;
     }
 
-    // M24-4：可视模式 d/y/x 直接对选中区域执行（不再需要 dd/yy 序列）。
+    // M24-4：可视模式 d/x 直接对选中区域执行（yy/yn/yf/yc 走下方 seq 分发，
+    // 按 SELECT-UNION 选集——visual ∪ tags，与 d 删除同一口径）。
     if state.active_tab().visual.is_some() {
         match key.code {
             KeyCode::Char('d') | KeyCode::Char('x') | KeyCode::Char('D') => {
@@ -2471,63 +2472,9 @@ pub(crate) fn handle_key(
                 }
                 return Outcome::Continue;
             }
-            KeyCode::Char('y') => {
-                input.count = None;
-                // M48-4：可视态 y 同时写入 rvifm yank 缓冲区（原仅写系统剪贴板，
-                // 导致对侧 p/P 报「缓冲区为空」）；`yy` 第二次落在同一分支也安全。
-                let range = state.active_tab().visual_range();
-                if let Some((lo, hi)) = range {
-                    let tab = state.active_tab();
-                    let location = tab.focused_location();
-                    let (source, prefix): (crate::state::YankSource, String) = match location {
-                        Location::Archive { host, inner } => (
-                            crate::state::YankSource::Archive { host: host.clone() },
-                            inner.to_string_lossy().replace('\\', "/"),
-                        ),
-                        Location::Remote { remote, path } => (
-                            crate::state::YankSource::Remote(remote.clone()),
-                            path.to_string_lossy().replace('\\', "/"),
-                        ),
-                        Location::Physical(base) => (
-                            crate::state::YankSource::Local,
-                            base.to_string_lossy().replace('\\', "/"),
-                        ),
-                    };
-                    let names: Vec<String> = tab
-                        .focused_entries()
-                        .get(lo..=hi.min(tab.focused_entries().len().saturating_sub(1)))
-                        .map(|slice| slice.iter().map(|i| i.name.clone()).collect())
-                        .unwrap_or_default();
-                    let paths: Vec<PathBuf> = names
-                        .iter()
-                        .map(|name| {
-                            if prefix.is_empty() {
-                                PathBuf::from(name)
-                            } else {
-                                PathBuf::from(format!("{prefix}/{name}"))
-                            }
-                        })
-                        .collect();
-                    let text = paths
-                        .iter()
-                        .map(|p| p.to_string_lossy().replace('\\', "/"))
-                        .collect::<Vec<_>>()
-                        .join("\n");
-                    // M126-6：系统剪贴板失败仅提示，yank 缓冲仍生效（P/p 可用）。
-                    if !copy_to_clipboard(&text) {
-                        *msg = Some("复制失败：剪贴板不可用".to_owned());
-                    }
-                    state.yank = Some(crate::state::YankBuffer {
-                        paths,
-                        cut: false,
-                        source,
-                    });
-                    if msg.is_none() {
-                        *msg = Some(format!("copied {} 项", names.len()));
-                    }
-                }
-                return Outcome::Continue;
-            }
+            // SELECT-UNION：visual 态 `y` 不再直接拦截——落入下方 seq 分发，
+            // 使 yn/yf/yc/yC 与 yy 都按「Visual ∪ tags」选集执行（visual yy 的
+            // 剪贴板复制在 execute_action 的 Yank 分支补上）。
             _ => {}
         }
     }
@@ -3111,25 +3058,23 @@ pub(crate) fn handle_key(
                 // M20-1：远端视图 yy = 远端路径（YankSource::Remote）。
                 if let Some(remote) = state.active_tab().location.remote_name() {
                     let count = count.unwrap_or(1).max(1);
-                    let names: Vec<PathBuf> = {
-                        let tab = state.active_tab();
-                        let base = match &tab.location {
-                            Location::Remote { path, .. } => path.clone(),
-                            _ => PathBuf::from("/"),
-                        };
-                        let start = tab.cursor.min(tab.entries.len());
-                        let end = (start + count).min(tab.entries.len());
-                        tab.entries[start..end]
-                            .iter()
-                            .map(|i| {
-                                if base == std::path::Path::new("/") {
-                                    PathBuf::from(format!("/{}", i.name))
-                                } else {
-                                    base.join(&i.name)
-                                }
-                            })
-                            .collect()
+                    // SELECT-UNION：远端视图同样 Visual ∪ tags。
+                    let names: Vec<String> =
+                        crate::app::exec::selected_names_with_count(state, Some(count));
+                    let base = match &state.active_tab().location {
+                        Location::Remote { path, .. } => path.clone(),
+                        _ => PathBuf::from("/"),
                     };
+                    let names: Vec<PathBuf> = names
+                        .iter()
+                        .map(|i| {
+                            if base == std::path::Path::new("/") {
+                                PathBuf::from(format!("/{i}"))
+                            } else {
+                                base.join(i)
+                            }
+                        })
+                        .collect();
                     let n = names.len();
                     if n == 0 {
                         *msg = Some("yy: 无可复制的条目".to_owned());
@@ -3146,26 +3091,9 @@ pub(crate) fn handle_key(
                 let count = count.unwrap_or(1).max(1);
                 // M45-7b：归档虚拟目录内 yy = 成员路径（供 p/P 解压粘贴）。
                 if let Location::Archive { host, inner } = state.active_tab().location.clone() {
-                    let tab = state.active_tab();
-                    let names: Vec<String> = if let Some((lo, hi)) = tab.visual_range() {
-                        tab.entries[lo..=hi.min(tab.entries.len().saturating_sub(1))]
-                            .iter()
-                            .map(|i| i.name.clone())
-                            .collect()
-                    } else if !tab.tags.is_empty() {
-                        tab.entries
-                            .iter()
-                            .filter(|i| tab.tags.contains(&i.name))
-                            .map(|i| i.name.clone())
-                            .collect()
-                    } else {
-                        let start = tab.cursor.min(tab.entries.len());
-                        let end = (start + count).min(tab.entries.len());
-                        tab.entries[start..end]
-                            .iter()
-                            .map(|i| i.name.clone())
-                            .collect()
-                    };
+                    // SELECT-UNION：归档视图同样 Visual ∪ tags。
+                    let names: Vec<String> =
+                        crate::app::exec::selected_names_with_count(state, Some(count));
                     let base_inner = inner.to_string_lossy().replace('\\', "/");
                     let paths: Vec<PathBuf> = names
                         .iter()
@@ -3190,39 +3118,32 @@ pub(crate) fn handle_key(
                     }
                     return None;
                 }
-                let names: Vec<String> = {
-                    let tab = state.active_tab();
-                    if let Some((lo, hi)) = tab.visual_range() {
-                        tab.entries[lo..=hi]
-                            .iter()
-                            .map(|i| i.name.clone())
-                            .collect()
-                    } else if !tab.tags.is_empty() {
-                        tab.entries
-                            .iter()
-                            .filter(|i| tab.tags.contains(&i.name))
-                            .map(|i| i.name.clone())
-                            .collect()
-                    } else {
-                        let start = tab.cursor.min(tab.entries.len());
-                        let end = (start + count).min(tab.entries.len());
-                        tab.entries[start..end]
-                            .iter()
-                            .map(|i| i.name.clone())
-                            .collect()
-                    }
-                };
+                // SELECT-UNION：Visual ∪ tags（selected_indices 统一选集）。
+                let names: Vec<String> =
+                    crate::app::exec::selected_names_with_count(state, Some(count));
                 if names.is_empty() {
                     *msg = Some("yy: 无可复制的条目".to_owned());
                 } else {
+                    let had_visual = state.active_tab().visual.is_some();
                     let base = state.active_tab().location.base_dir().to_path_buf();
                     let paths: Vec<PathBuf> = names.iter().map(|n| base.join(n)).collect();
                     let n = paths.len();
                     state.yank = Some(crate::state::YankBuffer {
-                        paths,
+                        paths: paths.clone(),
                         cut: false,
                         source: crate::state::YankSource::Local,
                     });
+                    // SELECT-UNION：visual 态 yy 顺带写系统剪贴板（LIST-CONTRACT §6）。
+                    if had_visual {
+                        let text = paths
+                            .iter()
+                            .map(|p| p.to_string_lossy().replace('\\', "/"))
+                            .collect::<Vec<_>>()
+                            .join("\n");
+                        if !copy_to_clipboard(&text) {
+                            *msg = Some("复制失败：剪贴板不可用".to_owned());
+                        }
+                    }
                     *msg = Some(format!("Yanked {n} item(s)"));
                 }
             }

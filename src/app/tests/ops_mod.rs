@@ -2875,3 +2875,122 @@ fn sortfix2_s_dialog_targets_focused_pane() {
         "左 pane 排序未被改动"
     );
 }
+
+fn press_key(
+    state: &mut AppState,
+    input: &mut InputState,
+    msg: &mut Option<String>,
+    code: KeyCode,
+) {
+    handle_key(
+        state,
+        input,
+        msg,
+        KeyEvent::new(code, KeyModifiers::NONE),
+        20,
+    );
+}
+
+/// SELECT-UNION：visual 态 yn 复制文件名（不是全路径）；yc 复制文件对象。
+#[test]
+fn selectunion_visual_yn_yf_yc_sequences() {
+    let tmp = TempDir::new().unwrap();
+    for n in ["alpha.txt", "beta.txt", "gamma.txt"] {
+        fs::write(tmp.path().join(n), "x").unwrap();
+    }
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    // visual 选中 3 项（cursor=2，anchor=0）。
+    state.active_tab_mut().visual = Some(0);
+    state.active_tab_mut().cursor = 2;
+    let mut input = InputState::with_keymap(crate::keymap::Keymap::default_map());
+    let mut msg = None;
+    // yn → 文件名。
+    press_key(&mut state, &mut input, &mut msg, KeyCode::Char('y'));
+    press_key(&mut state, &mut input, &mut msg, KeyCode::Char('n'));
+    let m = msg.clone().unwrap_or_default();
+    assert!(m.contains("3 项"), "yn 应复制 3 个文件名: {m}");
+    assert!(
+        !m.contains(tmp.path().to_string_lossy().as_ref()),
+        "yn 不应复制全路径: {m}"
+    );
+    // yf → 全路径。
+    msg = None;
+    press_key(&mut state, &mut input, &mut msg, KeyCode::Char('y'));
+    press_key(&mut state, &mut input, &mut msg, KeyCode::Char('f'));
+    assert!(msg.as_deref().unwrap().contains("3 项"), "yf: {msg:?}");
+    // yc → 文件对象。
+    msg = None;
+    press_key(&mut state, &mut input, &mut msg, KeyCode::Char('y'));
+    press_key(&mut state, &mut input, &mut msg, KeyCode::Char('c'));
+    assert!(
+        msg.as_deref().unwrap().contains("文件对象"),
+        "yc 应复制文件对象: {msg:?}"
+    );
+    // yy → visual yank（Yanked 3 项）。
+    msg = None;
+    press_key(&mut state, &mut input, &mut msg, KeyCode::Char('y'));
+    press_key(&mut state, &mut input, &mut msg, KeyCode::Char('y'));
+    assert!(
+        msg.as_deref().unwrap().contains("Yanked 3"),
+        "visual yy: {msg:?}"
+    );
+}
+
+/// SELECT-UNION：visual ∪ tags 并集（v jj + t + jj + v jj = 6 项）。
+#[test]
+fn selectunion_visual_tags_union_yank() {
+    let tmp = TempDir::new().unwrap();
+    for n in ["a1", "a2", "a3", "b1", "b2", "b3"] {
+        fs::write(tmp.path().join(n), "x").unwrap();
+    }
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    // tags: a1,a2,a3；visual: b1,b2,b3。
+    for n in ["a1", "a2", "a3"] {
+        state.active_tab_mut().tags.insert(n.to_owned());
+    }
+    state.active_tab_mut().visual = Some(3);
+    state.active_tab_mut().cursor = 5;
+    let mut input = InputState::with_keymap(crate::keymap::Keymap::default_map());
+    let mut msg = None;
+    press_key(&mut state, &mut input, &mut msg, KeyCode::Char('y'));
+    press_key(&mut state, &mut input, &mut msg, KeyCode::Char('y'));
+    assert!(
+        msg.as_deref().unwrap().contains("Yanked 6"),
+        "并集应 6 项: {msg:?}"
+    );
+    // yn 并集 → 6 个文件名。
+    msg = None;
+    press_key(&mut state, &mut input, &mut msg, KeyCode::Char('y'));
+    press_key(&mut state, &mut input, &mut msg, KeyCode::Char('n'));
+    let m = msg.clone().unwrap_or_default();
+    assert!(m.contains("6 项") || m.contains("a1"), "yn 并集: {m}");
+}
+
+/// SELECT-UNION：J/K 标记（tags）后 y 系列识别选中列表。
+#[test]
+fn selectunion_jk_tags_y_series() {
+    let tmp = TempDir::new().unwrap();
+    for n in ["x1", "x2", "x3"] {
+        fs::write(tmp.path().join(n), "x").unwrap();
+    }
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    // J 连续标记（tags）——模拟 tag_move_impl 的结果。
+    for n in ["x1", "x2", "x3"] {
+        state.active_tab_mut().tags.insert(n.to_owned());
+    }
+    let mut input = InputState::with_keymap(crate::keymap::Keymap::default_map());
+    let mut msg = None;
+    press_key(&mut state, &mut input, &mut msg, KeyCode::Char('y'));
+    press_key(&mut state, &mut input, &mut msg, KeyCode::Char('y'));
+    assert!(
+        msg.as_deref().unwrap().contains("Yanked 3"),
+        "tags yy: {msg:?}"
+    );
+    msg = None;
+    press_key(&mut state, &mut input, &mut msg, KeyCode::Char('y'));
+    press_key(&mut state, &mut input, &mut msg, KeyCode::Char('n'));
+    assert!(
+        msg.as_deref().unwrap().contains("3 项"),
+        "tags yn 应识别标记列表: {msg:?}"
+    );
+}

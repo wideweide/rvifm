@@ -640,6 +640,7 @@ fn m484_visual_yank_fills_buffer_for_paste() {
         KeyModifiers::NONE,
     );
     let mut msg = None;
+    // SELECT-UNION：visual 态 y 落入两键序列——yy 写缓冲区。
     press_msg(
         &mut state,
         &mut input,
@@ -647,7 +648,14 @@ fn m484_visual_yank_fills_buffer_for_paste() {
         KeyCode::Char('y'),
         KeyModifiers::NONE,
     );
-    let yanked = state.yank.clone().expect("y 应写缓冲区");
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('y'),
+        KeyModifiers::NONE,
+    );
+    let yanked = state.yank.clone().expect("yy 应写缓冲区");
     assert_eq!(yanked.paths.len(), 2);
     assert!(!yanked.cut);
 

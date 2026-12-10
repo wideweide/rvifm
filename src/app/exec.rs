@@ -1162,26 +1162,44 @@ pub(crate) fn selected_names(state: &AppState) -> Vec<String> {
 
 /// YANK-ALIGN-3：y 序列统一选集——tags / Visual 优先，否则取光标起 N 条
 /// （数字前缀，缺省 1）。与 yy 的选集语义一致。
-pub(crate) fn selected_names_with_count(state: &AppState, count: Option<usize>) -> Vec<String> {
+/// SELECT-UNION（2026-12-10）：统一选中索引——Visual 选区与 tags 标记**并集**
+/// （去重，Visual 在前），两者皆空时取光标起 N 条（数字前缀）。d 删除与
+/// y 系列（内部 yank / yn / yf / yc / yC）共用此选集，口径一致。
+pub(crate) fn selected_indices(state: &AppState, count: Option<usize>) -> Vec<usize> {
     let tab = state.active_tab();
     let entries = tab.focused_entries();
-    if !tab.focused_tags().is_empty() {
-        return entries
-            .iter()
-            .filter(|i| tab.focused_tags().contains(&i.name))
-            .map(|i| i.name.clone())
-            .collect();
-    }
+    let mut out: Vec<usize> = Vec::new();
+    let had_visual = tab.focused_visual_range().is_some();
+    // had_tags = 标记集合非空（哪怕没有条目命中）——显式选集不回退光标。
+    let had_tags = !tab.focused_tags().is_empty();
     if let Some((lo, hi)) = tab.focused_visual_range() {
-        return entries
-            .get(lo..=hi.min(entries.len().saturating_sub(1)))
-            .map(|slice| slice.iter().map(|i| i.name.clone()).collect())
-            .unwrap_or_default();
+        for i in lo..=hi.min(entries.len().saturating_sub(1)) {
+            out.push(i);
+        }
     }
-    let start = tab.focused_cursor().min(entries.len());
-    let n = count.unwrap_or(1).max(1);
-    let end = start.saturating_add(n).min(entries.len());
-    entries[start..end].iter().map(|i| i.name.clone()).collect()
+    for (i, item) in entries.iter().enumerate() {
+        if tab.focused_tags().contains(&item.name) && !out.contains(&i) {
+            out.push(i);
+        }
+    }
+    // SELECT-UNION：仅当 Visual 与 tags 都未激活时才回退光标起 N 条；
+    // 显式选集（哪怕匹配为空）不回退——避免「标记了不存在的名字」误操作光标条目。
+    if !had_visual && !had_tags {
+        let n = count.unwrap_or(1).max(1);
+        let start = tab.focused_cursor().min(entries.len());
+        for i in start..start.saturating_add(n).min(entries.len()) {
+            out.push(i);
+        }
+    }
+    out
+}
+
+pub(crate) fn selected_names_with_count(state: &AppState, count: Option<usize>) -> Vec<String> {
+    let tab = state.active_tab();
+    selected_indices(state, count)
+        .into_iter()
+        .filter_map(|i| tab.focused_entries().get(i).map(|e| e.name.clone()))
+        .collect()
 }
 
 /// M23-10：编辑器选择（M23-10 e / M13-6 cw 共用）——`EDITOR` → `VISUAL`

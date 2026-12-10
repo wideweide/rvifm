@@ -2207,3 +2207,6 @@
 - [x] YA-1 `yy` = 内部 yank 缓冲（p/P 粘贴）；`yc` = 复制文件对象（`text/uri-list`）；`yn`/`yf` = 名称/全路径；`yC` = 文件内容（LIST-CONTRACT §6 与代码一致）
 - [x] YA-2 数字前缀 `N` 在目录列表、frecency、`O`/`:find`/`:grep` 的 y 序列均生效（取光标起 N 条）
 - [x] YA-3 Visual/tags 选集在四个入口的 yn/yf/yc/yy 一致生效；回归全绿（991 单测 + 13 CLI）
+- [x] SU-1 visual 态 yn 复制文件名（非全路径）、yc 复制文件对象、yf 全路径、yy Yanked N 项（`selectunion_visual_yn_yf_yc_sequences`）
+- [x] SU-2 visual ∪ tags 并集 = 选中列表；yy/yn 均按并集（`selectunion_visual_tags_union_yank`）
+- [x] SU-3 J/K 标记后 y 系列识别选中列表（`selectunion_jk_tags_y_series`）；LIST-CONTRACT §5/§6、SEARCH §4.6 同步

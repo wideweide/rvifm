@@ -3008,3 +3008,12 @@ cat /tmp/rvifm.log
 5. **适用范围**：四个入口都有 y 序列键位，但语义不一致；用户要求的「所有文件列表 Normal 模式一致」尚未达成。
 
 **待用户确认**：yc 文件对象剪贴板的实现范围（URI-list + 是否保留旧内容复制为另一键）、是否一并统一数字前缀与多选（预计改动 keys.rs 三处处理器 + 新剪贴板函数 + 契约矩阵）。
+
+## SELECT-UNION（2026-12-10）：选中列表口径统一（visual ∪ tags）
+
+- **用户报告**：visual 选中后 `yn` 复制了全路径、`yc` 只复制路径文本（粘贴生成「已粘贴文本.txt」）；J/K 标记后 y 系列不识别；「v jj + t + jj + v jj」合计 6 项时 y 系列应识别全部。d 删除一直正常，但 y 内部 yank 不识别选中列表。
+- **根因**：`keys.rs` 的 visual 块（`if visual.is_some()`）把 `y` 直接拦截做「visual yank（复制全路径 + 填 yank 缓冲）」，导致 visual 态下 `yn`/`yf`/`yc`/`yC` 两键序列永远到不了 `CopyName`/`CopyPath`/`CopyFileObject` 分支。`yn` 因此复制的是全路径、`yc` 只复制了路径文本。
+- **修复**：visual 块移除 `y` 拦截，落入 seq 分发；`exec.rs` 新增 `selected_indices`——Visual ∪ tags 并集（去重，Visual 在前），两者皆空取光标起 N 条；`d` 删除、`yy` 内部 yank、`yn`/`yf`/`yc`/`yC` 共用。Visual 态 `yy` 的系统剪贴板复制在 `execute_action` 的 Yank 本地分支补上（满足 §6）。
+- **J/K 勘误**：契约 §5 原写「J/K = 隐式 Visual」，代码 `tag_move_impl` 实际是连续标记 tags；按用户口径（J/K = 标记）勘误契约，代码不变。
+- **不回退语义**：显式选集（Visual 或 tags，哪怕条目命中为空）不回退光标条目——「标记了不存在的名字」不误操作光标（`rename` 仍报「无选中条目」）。
+- **回归**：`selectunion_visual_yn_yf_yc_sequences`（visual yn=文件名、yf、yc=文件对象、yy=Yanked 3）、`selectunion_visual_tags_union_yank`（并集 6 项）、`selectunion_jk_tags_y_series`（tags 后 y 系列识别）。
