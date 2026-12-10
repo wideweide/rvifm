@@ -1845,6 +1845,6 @@
 
 > 来源：用户要求按 `~/.config/vifm/vifmrc` 核对 yy/yc/yn/yf 系列（含数字前缀、多选扩展、各列表适用范围）。编号冲突检查：`YANK-ALIGN` 前缀零命中。
 
-- [~] YANK-ALIGN-1 审计 yy/yc/yn/yf 的契约描述、代码实现与 vifmrc 定义的差异（见 SPEC YANK-ALIGN 1）
-- [ ] YANK-ALIGN-2 修正 LIST-CONTRACT §6 与代码语义（yy 内部 yank、yc 文件对象剪贴板、yn/yf 名称/全路径、数字前缀）（见 SPEC YANK-ALIGN 2）
-- [ ] YANK-ALIGN-3 统一所有列表 Normal 模式（目录列表/o/O/:find/:grep 折叠后）的选集与计数语义并补回归（见 SPEC YANK-ALIGN 3）
+- [x] YANK-ALIGN-1 审计 yy/yc/yn/yf 的契约描述、代码实现与 vifmrc 定义的差异（见 SPEC YANK-ALIGN 1；2026-12-10 完成：结论表见 NOTES YANK-ALIGN）
+- [x] YANK-ALIGN-2 修正 LIST-CONTRACT §6 与代码语义（yy 内部 yank、yc 文件对象剪贴板、yn/yf 名称/全路径、数字前缀）（见 SPEC YANK-ALIGN 2；2026-12-10 完成：`yc` 改 `text/uri-list` 文件对象（`copy_file_objects_to_clipboard` + `file_uri`），旧内容复制改绑 `yC`；LIST-CONTRACT §6 重写）
+- [x] YANK-ALIGN-3 统一所有列表 Normal 模式（目录列表/o/O/:find/:grep 折叠后）的选集与计数语义并补回归（见 SPEC YANK-ALIGN 3；2026-12-10 完成：`selected_names_with_count` 统一 tags/Visual/count，`LiveFindState.yank_indices/yank_paths/yank_texts(count)`、frecency 面板数字累积 + 选集；SEARCH §4.6 两表同步；回归 `findkeys_find_result_yn_yf_yc_copy` 增强 + frecency `2yn`）

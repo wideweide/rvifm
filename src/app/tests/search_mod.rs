@@ -493,24 +493,33 @@ fn findkeys_find_result_delete_and_yank_variants() {
 
 #[test]
 fn findkeys_find_result_yn_yf_yc_copy() {
-    // FIND-KEYS：yn basename / yf 全路径 / yc 文件内容。
+    // FIND-KEYS / YANK-ALIGN：yn basename / yf 全路径 / yc 文件对象；数字前缀。
     let tmp = TempDir::new().unwrap();
     fs::write(tmp.path().join("a.txt"), "hello content\n").unwrap();
+    fs::write(tmp.path().join("ab.txt"), "world content\n").unwrap();
+    let mk = |n: &str| crate::search::ResultItem {
+        path: tmp.path().join(n),
+        line: None,
+        text: String::new(),
+        size: 0,
+    };
     let lf = crate::state::LiveFindState::new_find_with(
         tmp.path().to_path_buf(),
         "a".to_owned(),
-        vec![crate::search::ResultItem {
-            path: tmp.path().join("a.txt"),
-            line: None,
-            text: String::new(),
-            size: 0,
-        }],
+        vec![mk("a.txt"), mk("ab.txt")],
         false,
     );
     let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
     state.live_find = Some(lf);
     let mut msg = None;
     let ck = |c: char| KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE);
+    // 2yf → 数字前缀：复制 2 条全路径（'y' 携带 count，handle_key 里数字先累积）。
+    let _ = live_find_key(&mut state, &mut msg, ck('y'), true, false, 12, Some(2));
+    let _ = live_find_key(&mut state, &mut msg, ck('f'), true, false, 12, None);
+    assert!(
+        msg.as_ref().is_some_and(|m| m.contains("2 项")),
+        "2yf: {msg:?}"
+    );
     // yn → basename。
     let _ = live_find_key(&mut state, &mut msg, ck('y'), true, false, 12, None);
     let _ = live_find_key(&mut state, &mut msg, ck('n'), true, false, 12, None);
@@ -518,19 +527,20 @@ fn findkeys_find_result_yn_yf_yc_copy() {
         msg.as_ref().is_some_and(|m| m.contains("复制")),
         "yn: {msg:?}"
     );
-    // yf → 全路径。
-    let _ = live_find_key(&mut state, &mut msg, ck('y'), true, false, 12, None);
-    let _ = live_find_key(&mut state, &mut msg, ck('f'), true, false, 12, None);
-    assert!(
-        msg.as_ref().is_some_and(|m| m.contains("复制")),
-        "yf: {msg:?}"
-    );
-    // yc → 文件内容。
+    // yc → 文件对象（对齐 vifm），不是文件内容。
     let _ = live_find_key(&mut state, &mut msg, ck('y'), true, false, 12, None);
     let _ = live_find_key(&mut state, &mut msg, ck('c'), true, false, 12, None);
     assert!(
-        msg.as_ref().is_some_and(|m| m.contains("复制")),
+        msg.as_ref().is_some_and(|m| m.contains("文件对象")),
         "yc: {msg:?}"
+    );
+    // yC → 文件内容（旧 yc 语义）。
+    let _ = live_find_key(&mut state, &mut msg, ck('y'), true, false, 12, None);
+    let _ = live_find_key(&mut state, &mut msg, ck('C'), true, false, 12, None);
+    assert!(
+        msg.as_ref()
+            .is_some_and(|m| m.contains("复制") && !m.contains("文件对象")),
+        "yC: {msg:?}"
     );
 }
 
@@ -607,6 +617,7 @@ fn m551_search_input_line_has_border_and_caret() {
         preview_match: 0,
         d_pending: false,
         y_pending: false,
+        y_count: None,
         last_deleted: None,
         r_pending: false,
         last_keyword: None,
@@ -1783,6 +1794,7 @@ fn m1076_normal_mode_ignores_printable_keys_except_slash() {
         preview_match: 0,
         d_pending: false,
         y_pending: false,
+        y_count: None,
         last_deleted: None,
         r_pending: false,
         last_keyword: None,

@@ -2201,3 +2201,9 @@
 - [x] LD-2 滚动到底不再出现「只剩一行」回归；`..` 行、Visual/选区高亮、鼠标点击命中的渲染回归全绿（新增 `largedir1_scroll_to_bottom_renders_full_viewport`；987 单测 + 13 CLI 全绿）
 - [x] LD-3 排序语义不变（dirs-first / ignore_case / 稳定排序；987 单测覆盖）；加载阶段 `dir_load`/`dir_sort`/`icon_sniff` span 与 `scripts/perf_10k.py` 可复跑基准已落地
 - [x] LD-4 延后图标嗅探：无扩展名文件加载期不读盘、可见行按需解析并缓存；10k 首帧 251.64→95.06ms，`icon_sniff` 20k→21 次；部分 TOML 配置保留文档默认 true（`largedir4_partial_ui_config_keeps_lazy_attrs` 回归）
+
+## 187. YANK-ALIGN — yy/yc/yn/yf 与 vifm 对齐（见 SPEC YANK-ALIGN 节）
+
+- [x] YA-1 `yy` = 内部 yank 缓冲（p/P 粘贴）；`yc` = 复制文件对象（`text/uri-list`）；`yn`/`yf` = 名称/全路径；`yC` = 文件内容（LIST-CONTRACT §6 与代码一致）
+- [x] YA-2 数字前缀 `N` 在目录列表、frecency、`O`/`:find`/`:grep` 的 y 序列均生效（取光标起 N 条）
+- [x] YA-3 Visual/tags 选集在四个入口的 yn/yf/yc/yy 一致生效；回归全绿（991 单测 + 13 CLI）

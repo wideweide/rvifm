@@ -70,8 +70,10 @@ pub enum Action {
     CopyName,
     /// 复制全路径（M23-10：yf）。
     CopyPath,
-    /// 复制内容（M23-10：yc——文件内容/目录条目清单）。
+    /// 复制内容（原 M23-10；默认键改为 `yC`，YC 旧语义保留供需要时改绑）。
     CopyContent,
+    /// YANK-ALIGN-2：复制文件对象到系统剪贴板（`text/uri-list`），对齐 vifm 的 yc。
+    CopyFileObject,
     /// 打开编辑器（M23-10：e——$EDITOR 打开光标文件）。
     OpenEditor,
     /// 执行自定义外部命令（M23-11：u16 索引指向全局命令表——保持 Copy）。
@@ -152,6 +154,7 @@ impl Action {
             "copy_name" => CopyName,
             "copy_path" => CopyPath,
             "copy_content" => CopyContent,
+            "copy_file_object" => CopyFileObject,
             "open_editor" | "edit" => OpenEditor,
             "toggle_view" | "view" => ToggleView,
             "put_copy" | "paste_copy" => PutCopy,
@@ -305,7 +308,8 @@ impl Keymap {
             (vec![k(Char('R'))], RenameBatch),
             (vec![k(Char('y')), k(Char('n'))], CopyName),
             (vec![k(Char('y')), k(Char('f'))], CopyPath),
-            (vec![k(Char('y')), k(Char('c'))], CopyContent),
+            (vec![k(Char('y')), k(Char('c'))], CopyFileObject),
+            (vec![k(Char('y')), k(Char('C'))], CopyContent),
             (vec![k(Char('e'))], OpenEditor),
             (vec![k(Char('w'))], ToggleView),
             (vec![k(Char('v'))], ToggleVisual),

@@ -34,7 +34,7 @@ rvifm 帮助（vim 风格文件管理器）
   o               frecency 搜索区（合并目录/文件；默认搜索栏在焦点 pane、预览在对侧）
   :j / :J         同一搜索区，分别仅目录 / 仅文件
   Tab             搜索区 ↔ 预览（预览内 j/k 滚动、/、n/N 搜索；Shift+Tab 切左右栏）
-  dd / u          删除/恢复 frecency 记录（非文件）；yf/yn/yc 复制路径/名称/内容
+  dd / u          删除/恢复 frecency 记录（非文件）；yf/yn=路径/名称，yc=文件对象，yC=内容
   gi              查找光标目录/文件所在 git 仓库并启动交互 git TUI
   :recent         近期视角（全部条目按最后访问时间倒序，含会话内跳转）
   '{字符}         marks/bookmark 跳转（跳到该 keyword 的最高排名条目：
@@ -62,8 +62,9 @@ rvifm 帮助（vim 风格文件管理器）
 
 == 文件操作 ==
   yy              复制到 yank 缓冲区（可视选择/标记优先，count 前缀支持 Nyy）
-  y / yn / yf / yc
-                  复制序列（y=条目名, yn=名称, yf=全路径, yc=内容；OSC52 优先）
+  y / yn / yf / yc / yC
+                  复制序列（yn=名称, yf=全路径, yc=文件对象(供外部粘贴),
+                  yC=内容；支持 count 前缀与多选）
   p / P           粘贴：p=复制到当前目录，P=移动到当前目录
   dd / v+d / t+d  删除（应用内暂存，u 可恢复；居中 yazi 风格确认弹窗：
                   标题「是否删除选定的 N 个文件」+ 文件列表 + j/k 查看）

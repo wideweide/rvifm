@@ -129,6 +129,7 @@ fn m534_frecency_r_removes_record_not_file() {
         preview_match: 0,
         d_pending: false,
         y_pending: false,
+        y_count: None,
         last_deleted: None,
         r_pending: false,
         last_keyword: None,
@@ -237,6 +238,7 @@ fn m4912_frecency_title_filter_and_search_esc_keeps_query() {
         preview_match: 0,
         d_pending: false,
         y_pending: false,
+        y_count: None,
         last_deleted: None,
         r_pending: false,
         last_keyword: None,
@@ -304,6 +306,7 @@ fn m4915_frecency_dd_delete_and_u_restore() {
         preview_match: 0,
         d_pending: false,
         y_pending: false,
+        y_count: None,
         last_deleted: None,
         r_pending: false,
         last_keyword: None,
@@ -412,6 +415,7 @@ fn m34_5_frecency_pane_title_icons_and_query_echo() {
         preview_match: 0,
         d_pending: false,
         y_pending: false,
+        y_count: None,
         last_deleted: None,
         r_pending: false,
         last_keyword: None,
@@ -480,6 +484,7 @@ fn m475_frecency_pane_is_borderless_and_click_matches_list() {
         preview_match: 0,
         d_pending: false,
         y_pending: false,
+        y_count: None,
         last_deleted: None,
         r_pending: false,
         last_keyword: None,
@@ -679,6 +684,7 @@ fn fix8_mouse_click_in_frecency_pane_jumps_focused_right_pane() {
         preview_match: 0,
         d_pending: false,
         y_pending: false,
+        y_count: None,
         last_deleted: None,
         r_pending: false,
         last_keyword: None,
@@ -793,7 +799,7 @@ fn m23_10_y_copy_sequences_and_editor_outcome() {
         "yf 复制全路径: {msg:?}"
     );
 
-    // yc：文件内容复制。
+    // YANK-ALIGN：yc = 复制文件对象（text/uri-list），不是文件内容。
     msg = None;
     press_msg(
         &mut state,
@@ -810,8 +816,35 @@ fn m23_10_y_copy_sequences_and_editor_outcome() {
         KeyModifiers::NONE,
     );
     assert!(
-        msg.as_deref().unwrap().contains("copied"),
+        msg.as_deref().unwrap().contains("文件对象"),
         "yc copied: {msg:?}"
+    );
+    // 数字前缀：2yn 复制 2 个名称。
+    msg = None;
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('2'),
+        KeyModifiers::NONE,
+    );
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('y'),
+        KeyModifiers::NONE,
+    );
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('n'),
+        KeyModifiers::NONE,
+    );
+    assert!(
+        msg.as_deref().unwrap().contains("2 项"),
+        "2yn count: {msg:?}"
     );
 
     // 多选（标记两个条目）→ yf 反馈 2 项。
@@ -902,6 +935,7 @@ fn m862_frecency_d_batch_and_dd_current() {
         preview_match: 0,
         d_pending: false,
         y_pending: false,
+        y_count: None,
         last_deleted: None,
         r_pending: false,
         last_keyword: None,
@@ -1042,6 +1076,7 @@ fn fix18_frecency_fixture(n: usize, cursor: usize, visual: Option<usize>) -> App
         preview_match: 0,
         d_pending: false,
         y_pending: false,
+        y_count: None,
         last_deleted: None,
         r_pending: false,
         last_keyword: None,
@@ -1271,6 +1306,7 @@ fn m1053_first_row_score_is_visible() {
         preview_match: 0,
         d_pending: false,
         y_pending: false,
+        y_count: None,
         last_deleted: None,
         r_pending: false,
         last_keyword: None,
@@ -1340,6 +1376,7 @@ fn m1055_multi_delete_focus_follows_below_item() {
         preview_match: 0,
         d_pending: false,
         y_pending: false,
+        y_count: None,
         last_deleted: None,
         r_pending: false,
         last_keyword: None,
@@ -1409,6 +1446,7 @@ fn m1075_delete_and_bookmark_use_same_popup_confirm() {
         preview_match: 0,
         d_pending: false,
         y_pending: false,
+        y_count: None,
         last_deleted: None,
         r_pending: false,
         last_keyword: None,
@@ -1489,6 +1527,7 @@ fn m1112_selected_score_not_black_under_reverse() {
         preview_match: 0,
         d_pending: false,
         y_pending: false,
+        y_count: None,
         last_deleted: None,
         r_pending: false,
         last_keyword: None,

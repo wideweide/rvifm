@@ -536,6 +536,75 @@ pub(crate) fn copy_to_clipboard(text: &str) -> bool {
     }
 }
 
+/// YANK-ALIGN-2：把本地路径转成 `file://` URI（最小百分号编码，非 ASCII
+/// 字节按 UTF-8 逐字节转义），供 `text/uri-list` 剪贴板使用。
+pub(crate) fn file_uri(path: &std::path::Path) -> String {
+    let raw = path.to_string_lossy().replace('\\', "/");
+    let raw = if raw.starts_with('/') {
+        raw
+    } else {
+        format!("/{raw}")
+    };
+    let mut out = String::from("file://");
+    for b in raw.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'/' | b'-' | b'.' | b'_' | b'~' | b':' | b'@')
+        {
+            out.push(char::from(b));
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+/// YANK-ALIGN-2：复制**文件对象**到系统剪贴板（`text/uri-list`），使其它
+/// 文件管理器可右键/ctrl-v 粘贴文件本体（对齐 vifmrc 的 yc）。OSC52 无法
+/// 承载文件对象，直接走平台剪贴板命令；全部失败时降级为纯 URI 文本。
+pub(crate) fn copy_file_objects_to_clipboard(paths: &[std::path::PathBuf]) -> bool {
+    #[cfg(test)]
+    {
+        let _ = paths.iter().map(|p| file_uri(p)).collect::<Vec<_>>();
+        true
+    }
+    #[cfg(not(test))]
+    {
+        use std::io::Write as _;
+        if paths.is_empty() {
+            return false;
+        }
+        let payload = format!(
+            "{}\r\n",
+            paths
+                .iter()
+                .map(|p| file_uri(p))
+                .collect::<Vec<_>>()
+                .join("\r\n")
+        );
+        let programs: &[(&str, &[&str])] = &[
+            ("wl-copy", &["-t", "text/uri-list"]),
+            ("xclip", &["-selection", "clipboard", "-t", "text/uri-list"]),
+        ];
+        for (program, args) in programs {
+            let Ok(mut child) = std::process::Command::new(program)
+                .args(*args)
+                .stdin(std::process::Stdio::piped())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .spawn()
+            else {
+                continue;
+            };
+            if let Some(mut stdin) = child.stdin.take() {
+                let _ = stdin.write_all(payload.as_bytes());
+            }
+            if matches!(child.wait(), Ok(st) if st.success()) {
+                return true;
+            }
+        }
+        copy_to_clipboard(&payload)
+    }
+}
+
 /// M37-1：符号模式解析（[ugoa]*[+-=][rwxXst] 简易单段形态）——
 /// 返回结果八进制 mode。基础 `cur` 为当前文件 mode。
 /// POSIX only（调用点均在 cfg(unix) 块内；Windows 下不编译避免 dead-code）。
@@ -1088,6 +1157,12 @@ pub(crate) fn apply_rename_preview(state: &mut AppState, msg: &mut Option<String
 /// M23-10：复制目标的选集——标记优先（按列表序），其次可视范围，最后
 /// 光标单条目（与 cw/R 的选集语义一致）。
 pub(crate) fn selected_names(state: &AppState) -> Vec<String> {
+    selected_names_with_count(state, None)
+}
+
+/// YANK-ALIGN-3：y 序列统一选集——tags / Visual 优先，否则取光标起 N 条
+/// （数字前缀，缺省 1）。与 yy 的选集语义一致。
+pub(crate) fn selected_names_with_count(state: &AppState, count: Option<usize>) -> Vec<String> {
     let tab = state.active_tab();
     let entries = tab.focused_entries();
     if !tab.focused_tags().is_empty() {
@@ -1103,10 +1178,10 @@ pub(crate) fn selected_names(state: &AppState) -> Vec<String> {
             .map(|slice| slice.iter().map(|i| i.name.clone()).collect())
             .unwrap_or_default();
     }
-    entries
-        .get(tab.focused_cursor())
-        .map(|i| vec![i.name.clone()])
-        .unwrap_or_default()
+    let start = tab.focused_cursor().min(entries.len());
+    let n = count.unwrap_or(1).max(1);
+    let end = start.saturating_add(n).min(entries.len());
+    entries[start..end].iter().map(|i| i.name.clone()).collect()
 }
 
 /// M23-10：编辑器选择（M23-10 e / M13-6 cw 共用）——`EDITOR` → `VISUAL`
@@ -2210,6 +2285,7 @@ fn named_find_op(state: &mut AppState, op: &str, name: &str) -> Result<ExecOutco
                 visual: lf.visual,
                 tags: lf.tags.clone(),
                 y_pending: false,
+                y_count: None,
                 folded: lf.folded,
                 d_pending: false,
                 z_pending: false,

@@ -818,6 +818,8 @@ pub struct FrecencyPane {
     /// M49-15：`dd` 删除记录待决 / 最近删除项（供 `u` 恢复）。
     pub d_pending: bool,
     pub y_pending: bool,
+    /// YANK-ALIGN-3：y 序列数字前缀（跨两键保存）。
+    pub y_count: Option<usize>,
     pub last_deleted: Option<(String, String)>,
     /// M59-9：`r` 待确认（两键序列 r→y）；last_keyword 保存被清的 keyword 供 u 恢复。
     pub r_pending: bool,

@@ -2360,7 +2360,7 @@ pub(crate) fn render_frecency_panes_with_msg(
         )]
     } else if pane.normal {
         vec![Span::from(format!(
-            "j/k/gg/G=移动 l/Enter=跳转 dd=删当前(多选后d=批量删) u=恢复 r=清书签(y确认) yf/yn/yc=复制 Tab=预览焦点 w=view Esc=关闭（{} 项）",
+            "j/k/gg/G=移动 l/Enter=跳转 dd=删当前(多选后d=批量删) u=恢复 r=清书签(y确认) yn/yf=名称/路径 yc=文件对象 yC=内容 Tab=预览焦点 w=view Esc=关闭（{} 项）",
             visible.len()
         ))]
     } else {

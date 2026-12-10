@@ -714,6 +714,8 @@ pub struct LiveFindState {
     pub tags: std::collections::BTreeSet<usize>,
     /// SEARCH-4：yy 两键待决。
     pub y_pending: bool,
+    /// YANK-ALIGN-3：y 序列的数字前缀（跨两键保存，y 首键写入、第二键消费）。
+    pub y_count: Option<usize>,
     /// GREP-LAYER：`zc` 折叠开关（false = 展开：文件层 + 匹配行层）。
     pub folded: bool,
     /// FIND-KEYS：`d` 两键待决（dd 删除 find 结果）。
@@ -767,6 +769,7 @@ impl LiveFindState {
             visual: None,
             tags: std::collections::BTreeSet::new(),
             y_pending: false,
+            y_count: None,
             folded: false,
             d_pending: false,
             z_pending: false,
@@ -806,6 +809,7 @@ impl LiveFindState {
             visual: None,
             tags: std::collections::BTreeSet::new(),
             y_pending: false,
+            y_count: None,
             folded: false,
             d_pending: false,
             z_pending: false,
@@ -855,6 +859,7 @@ impl LiveFindState {
             visual: None,
             tags: std::collections::BTreeSet::new(),
             y_pending: false,
+            y_count: None,
             folded: false,
             d_pending: false,
             z_pending: false,
@@ -921,30 +926,55 @@ impl LiveFindState {
         self.preview = v;
     }
 
-    /// GREP-LAYER：`yy` 复制内容——折叠时复制文件路径，不折叠的 grep 复制
-    /// 匹配行文本；find 沿用路径。Visual / tags / 当前条目同源。
-    pub fn yank_texts(&self) -> Vec<String> {
-        let to_text = |idx: usize| {
-            self.filtered
-                .get(idx)
-                .and_then(|all_idx| self.all.get(*all_idx))
-                .map(|i| {
-                    if self.mode == crate::search::SearchKind::Grep && !self.folded {
-                        i.text.clone()
-                    } else {
-                        i.path.to_string_lossy().replace('\\', "/")
-                    }
-                })
-        };
-        let mut texts: Vec<String> = if let Some(anchor) = self.visual {
+    /// YANK-ALIGN-3：y 序列统一索引集合——Visual / tags 优先，否则光标起 N 条。
+    pub fn yank_indices(&self, count: Option<usize>) -> Vec<usize> {
+        if let Some(anchor) = self.visual {
             let lo = anchor.min(self.cursor);
             let hi = anchor.max(self.cursor);
-            (lo..=hi).filter_map(&to_text).collect()
+            (lo..=hi).collect()
         } else if !self.tags.is_empty() {
-            self.tags.iter().filter_map(|&idx| to_text(idx)).collect()
+            self.tags.iter().copied().collect()
         } else {
-            to_text(self.cursor).into_iter().collect()
-        };
+            let n = count.unwrap_or(1).max(1);
+            (self.cursor..self.cursor.saturating_add(n)).collect()
+        }
+    }
+
+    /// YANK-ALIGN-3：y 序列统一路径集合（yn/yf/yc 与 yy 同源）。
+    pub fn yank_paths(&self, count: Option<usize>) -> Vec<std::path::PathBuf> {
+        let mut paths: Vec<std::path::PathBuf> = self
+            .yank_indices(count)
+            .into_iter()
+            .filter_map(|idx| {
+                self.filtered
+                    .get(idx)
+                    .and_then(|all_idx| self.all.get(*all_idx))
+                    .map(|i| i.path.clone())
+            })
+            .collect();
+        paths.dedup();
+        paths
+    }
+
+    /// GREP-LAYER：`yy` 复制内容——折叠时复制文件路径，不折叠的 grep 复制
+    /// 匹配行文本；find 沿用路径。Visual / tags / 当前条目同源。
+    pub fn yank_texts(&self, count: Option<usize>) -> Vec<String> {
+        let mut texts: Vec<String> = self
+            .yank_indices(count)
+            .into_iter()
+            .filter_map(|idx| {
+                self.filtered
+                    .get(idx)
+                    .and_then(|all_idx| self.all.get(*all_idx))
+                    .map(|i| {
+                        if self.mode == crate::search::SearchKind::Grep && !self.folded {
+                            i.text.clone()
+                        } else {
+                            i.path.to_string_lossy().replace('\\', "/")
+                        }
+                    })
+            })
+            .collect();
         texts.dedup();
         texts
     }

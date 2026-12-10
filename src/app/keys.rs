@@ -1164,7 +1164,8 @@ pub(crate) fn live_find_key(
                 // FIND-KEYS：y 序列——yy 路径 / yn basename / yf 全路径 / yc 内容。
                 if lf.y_pending {
                     lf.y_pending = false;
-                    let texts = lf.yank_texts();
+                    let y_count = lf.y_count.take();
+                    let texts = lf.yank_texts(y_count);
                     if texts.is_empty() {
                         *msg = Some("无内容可复制".to_owned());
                         return LiveFindOutcome::Stay((None, None));
@@ -1179,34 +1180,63 @@ pub(crate) fn live_find_key(
                     return LiveFindOutcome::Stay((None, None));
                 }
                 lf.y_pending = true;
+                lf.y_count = count;
                 return LiveFindOutcome::Stay((None, None));
             }
-            // FIND-KEYS：yn / yf / yc——y 待决后按 n/f/c。
-            KeyCode::Char('n') | KeyCode::Char('f') | KeyCode::Char('c') if lf.y_pending => {
+            // FIND-KEYS：yn / yf / yc / yC——y 待决后按 n/f/c/C。
+            KeyCode::Char('n') | KeyCode::Char('f') | KeyCode::Char('c') | KeyCode::Char('C')
+                if lf.y_pending =>
+            {
                 lf.y_pending = false;
-                let item = lf.selected().cloned();
-                let Some(item) = item else {
+                // YANK-ALIGN-3：yn/yf/yc 与 yy 同源选集（Visual/tags/数字前缀）。
+                let y_count = lf.y_count.take();
+                let paths = lf.yank_paths(y_count);
+                if paths.is_empty() {
                     *msg = Some("无选中条目".to_owned());
                     return LiveFindOutcome::Stay((None, None));
-                };
-                let text = match key.code {
-                    KeyCode::Char('n') => item
-                        .path
-                        .file_name()
-                        .map(|n| n.to_string_lossy().into_owned())
-                        .unwrap_or_default(),
-                    KeyCode::Char('f') => item.path.to_string_lossy().replace('\\', "/"),
-                    KeyCode::Char('c') => match std::fs::read_to_string(&item.path) {
-                        Ok(t) => t,
-                        Err(_) => {
-                            *msg = Some("复制内容失败（非 UTF-8 或读取失败）".to_owned());
-                            return LiveFindOutcome::Stay((None, None));
+                }
+                if key.code == KeyCode::Char('c') {
+                    // yc = 复制文件对象（对齐 vifm），不是文件内容。
+                    let n = paths.len();
+                    if crate::app::exec::copy_file_objects_to_clipboard(&paths) {
+                        *msg = Some(format!("已复制 {n} 个文件对象"));
+                    } else {
+                        *msg = Some("复制失败：剪贴板不可用".to_owned());
+                    }
+                    return LiveFindOutcome::Stay((None, None));
+                }
+                let payload: String = if key.code == KeyCode::Char('n') {
+                    paths
+                        .iter()
+                        .map(|p| {
+                            p.file_name()
+                                .map(|n| n.to_string_lossy().into_owned())
+                                .unwrap_or_default()
+                        })
+                        .collect::<Vec<_>>()
+                        .join("\n")
+                } else if key.code == KeyCode::Char('C') {
+                    // yC = 复制文件内容（旧 yc 语义）。
+                    let mut parts: Vec<String> = Vec::new();
+                    for p in &paths {
+                        match std::fs::read_to_string(p) {
+                            Ok(t) => parts.push(t),
+                            Err(_) => {
+                                *msg = Some(format!("复制内容失败: {}", p.display()));
+                                return LiveFindOutcome::Stay((None, None));
+                            }
                         }
-                    },
-                    _ => unreachable!(),
+                    }
+                    parts.join("\n")
+                } else {
+                    paths
+                        .iter()
+                        .map(|p| p.to_string_lossy().replace('\\', "/"))
+                        .collect::<Vec<_>>()
+                        .join("\n")
                 };
-                if crate::app::exec::copy_to_clipboard(&text) {
-                    *msg = Some("已复制到剪贴板".to_owned());
+                if crate::app::exec::copy_to_clipboard(&payload) {
+                    *msg = Some(format!("已复制 {} 项", paths.len()));
                 } else {
                     *msg = Some("复制失败".to_owned());
                 }
@@ -1762,6 +1792,15 @@ pub(crate) fn frec_pane_key(
     }
     // M23-7（修订）：Normal 态键位与 Normal 一致（作用于光标结果条目）。
     if pane.normal {
+        // YANK-ALIGN-3：Normal 态数字前缀自行累积（搜索态的数字是 query 字符）。
+        if state.viewer_goto_line.is_none()
+            && let KeyCode::Char(c) = key.code
+            && c.is_ascii_digit()
+        {
+            let d = c as u8 - b'0';
+            input.count = Some(input.count.unwrap_or(0) * 10 + usize::from(d));
+            return Outcome::Continue;
+        }
         // M75-3 / FIX-FREC-VISUAL：Visual 态拦截 — v 开启后 j/k 扩展/收缩选区、
         // G/g 跳末/跳首（隐式扩展），v 或 Esc 退出。无 tags 字段，t/J/K 不支持。
         if let Some(_anchor) = pane.visual {
@@ -1928,7 +1967,9 @@ pub(crate) fn frec_pane_key(
             KeyCode::Char('y') => {
                 // M49-15：y-f/y-n/y-c 前缀（不跳转、不关面板）；面板态绕过
                 // 全局 seq 分发，故用面板自己的 pending 标记。
+                // YANK-ALIGN-3：保存数字前缀供第二键消费。
                 pane.y_pending = true;
+                pane.y_count = input.count.take();
                 pane.d_pending = false;
                 return Outcome::Continue;
             }
@@ -2050,28 +2091,82 @@ pub(crate) fn frec_pane_key(
                     *msg = Some("没有可恢复的 frecency 记录".to_owned());
                 }
             }
-            KeyCode::Char('f') | KeyCode::Char('n') | KeyCode::Char('c') if pane.y_pending => {
-                // M49-15：yf/yn/yc 与目录列表同规则（不跳转、不关面板）。
+            KeyCode::Char('f') | KeyCode::Char('n') | KeyCode::Char('c') | KeyCode::Char('C')
+                if pane.y_pending =>
+            {
+                // M49-15：yf/yn/yc/yC 与目录列表同规则（不跳转、不关面板）。
+                // YANK-ALIGN-3：选集与 yy 同源（Visual 选区 / 光标起 N 条）。
                 pane.y_pending = false;
+                let y_count = pane.y_count.take();
                 let visible = filter_jump(&pane.entries, &pane.query);
-                if let Some(entry) = visible.get(pane.cursor) {
-                    let what = match key.code {
-                        KeyCode::Char('f') => "路径",
-                        KeyCode::Char('n') => "名称",
-                        _ => "内容",
-                    };
-                    let text = if key.code == KeyCode::Char('n') {
-                        std::path::PathBuf::from(&entry.path)
-                            .file_name()
-                            .map(|n| n.to_string_lossy().into_owned())
-                            .unwrap_or_else(|| entry.path.clone())
-                    } else if key.code == KeyCode::Char('f') {
-                        entry.path.clone()
+                let selected: Vec<&crate::frecency::ScoredEntry> = if let Some(anchor) = pane.visual
+                {
+                    let lo = anchor.min(pane.cursor);
+                    let hi = anchor.max(pane.cursor);
+                    visible
+                        .get(lo..=hi.min(visible.len().saturating_sub(1)))
+                        .map(|s| s.iter().collect())
+                        .unwrap_or_default()
+                } else {
+                    let n = y_count.unwrap_or(1).max(1);
+                    let start = pane.cursor.min(visible.len());
+                    visible
+                        .get(start..start.saturating_add(n).min(visible.len()))
+                        .map(|s| s.iter().collect())
+                        .unwrap_or_default()
+                };
+                if selected.is_empty() {
+                    *msg = Some("无选中条目".to_owned());
+                } else if key.code == KeyCode::Char('c') {
+                    // yc = 复制文件对象（对齐 vifm），不是文件内容。
+                    let paths: Vec<std::path::PathBuf> = selected
+                        .iter()
+                        .map(|e| std::path::PathBuf::from(&e.path))
+                        .collect();
+                    let n = paths.len();
+                    if crate::app::exec::copy_file_objects_to_clipboard(&paths) {
+                        *msg = Some(format!("已复制 {n} 个文件对象"));
                     } else {
-                        std::fs::read_to_string(&entry.path).unwrap_or_else(|_| entry.path.clone())
+                        *msg = Some("复制失败：剪贴板不可用".to_owned());
+                    }
+                } else if key.code == KeyCode::Char('C') {
+                    // yC = 复制文件内容（旧 yc 语义）。
+                    let mut parts: Vec<String> = Vec::new();
+                    for e in &selected {
+                        match std::fs::read_to_string(std::path::Path::new(&e.path)) {
+                            Ok(t) => parts.push(t),
+                            Err(_) => {
+                                *msg = Some(format!("复制内容失败: {}", e.path));
+                                return Outcome::Continue;
+                            }
+                        }
+                    }
+                    if copy_to_clipboard(&parts.join("\n")) {
+                        *msg = Some(format!("copied 内容: {} 项", parts.len()));
+                    } else {
+                        *msg = Some("复制失败：剪贴板不可用".to_owned());
+                    }
+                } else {
+                    let lines: Vec<String> = if key.code == KeyCode::Char('n') {
+                        selected
+                            .iter()
+                            .map(|e| {
+                                std::path::PathBuf::from(&e.path)
+                                    .file_name()
+                                    .map(|n| n.to_string_lossy().into_owned())
+                                    .unwrap_or_else(|| e.path.clone())
+                            })
+                            .collect()
+                    } else {
+                        selected.iter().map(|e| e.path.replace('\\', "/")).collect()
                     };
-                    if copy_to_clipboard(&text) {
-                        *msg = Some(format!("copied {what}: {text}"));
+                    let what = if key.code == KeyCode::Char('f') {
+                        "路径"
+                    } else {
+                        "名称"
+                    };
+                    if copy_to_clipboard(&lines.join("\n")) {
+                        *msg = Some(format!("copied {what}: {} 项", lines.len()));
                     } else {
                         *msg = Some("复制失败：剪贴板不可用".to_owned());
                     }
@@ -2591,14 +2686,19 @@ pub(crate) fn handle_key(
                     return Some(Outcome::ConfirmDelete(base.join(&item.name), false, None));
                 }
             }
-            Some(action @ (Action::CopyName | Action::CopyPath | Action::CopyContent)) => {
+            Some(
+                action @ (Action::CopyName
+                | Action::CopyPath
+                | Action::CopyContent
+                | Action::CopyFileObject),
+            ) => {
                 // M23-10：y 复制序列——选集（标记/可视/光标）逐条目取目标文本，
                 // OSC52 写入剪贴板（零依赖），状态栏 `copied` 反馈。
                 if state.active_tab().on_parent_row {
                     *msg = Some("`..` 行仅导航".to_owned());
                     return None;
                 }
-                let names = selected_names(state);
+                let names = selected_names_with_count(state, count);
                 if names.is_empty() {
                     *msg = Some("无选中条目".to_owned());
                     return None;
@@ -2608,6 +2708,18 @@ pub(crate) fn handle_key(
                     crate::tab::Location::Physical(_)
                 );
                 // AUDIT-8：外层模式已限定 Copy 系列，去 unwrap。
+                // YANK-ALIGN-2：yc = 复制文件对象（text/uri-list），不是文件内容。
+                if action == Action::CopyFileObject {
+                    let base = state.active_tab().location.base_dir().to_path_buf();
+                    let paths: Vec<PathBuf> = names.iter().map(|n| base.join(n)).collect();
+                    let n = paths.len();
+                    if crate::app::exec::copy_file_objects_to_clipboard(&paths) {
+                        *msg = Some(format!("copied {n} 个文件对象"));
+                    } else {
+                        *msg = Some("复制失败：剪贴板不可用".to_owned());
+                    }
+                    return None;
+                }
                 let text = match action {
                     Action::CopyName => names.join("\n"),
                     Action::CopyPath => {
