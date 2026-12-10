@@ -1877,3 +1877,12 @@
 - [~] RAR-3 yyp（trait 自动覆盖，随 IDX-UI 批次验证）/:extract 验证：走 ArchiveFs::read()；solid 靠后成员耗时记录 NOTES
 - [~] RAR-4 性能护栏（随 IDX-UI-1 角标 + BZ2-PERF 统一）：大 RAR 降级「按 Enter 浏览」；solid 提示文案；NOTES 性能边界
 - [~] RAR-5 文档（随 DOC-SYNC）同步：SPEC/GUIDE/NOTES/ACCEPTANCE
+
+## IDX-UI — 索引角标 / 直接进入 / tar.bz2·rar 缓存（2026-12-10 用户指令；实现随 d91f429，登记随本提交）
+> 硬约束：角标只对流式归档（tar.gz/xz/zst/deb）显示；tar.bz2/rar 红 !（慢）但导航已缓存；未索引 l/enter/w 立即进入 + `..` 行 spinner+进度；索引后台线程；:archive-index status/cancel/clear；不引入 FUSE/新 crate。
+- [x] IDX-UI-1 索引状态标记：流式归档 ○/…/✓/!（黄）；tar.bz2/rar 红 !；zip/tar/7z/iso 无角标（badge_for + badge_tests 回归）
+- [x] IDX-UI-2 未索引直接进入：l/enter/w 立即进入；`..` 行盲文 spinner+「索引中 N% · 成员 M」；discovered 成员实时刷新；h 不中断；失败提示重试
+- [x] IDX-CMD 索引进度命令：:archive-index status / cancel <路径>（部分索引保留落盘）/ clear
+- [x] BZ2-PERF tar.bz2/rar 缓存：TAR_MEMBER_CACHE（内存，键=路径+mtime+size）；首次后导航/列目录不重扫；rar 成员表缓存；NOTES 记录存储位置/失效/与索引缓存区别
+- [x] PERF-COMPARE docs/RESEARCH-PERF.md：压缩文件 l/enter/w 响应 rvifm 缓存 vs vifm FUSE 对比
+- [x] DOC-SYNC：SPEC ARCHIVE-INDEX-UI 节、GUIDE 角标与进入体验、NOTES IDX-UI/BZ2-PERF、ACCEPTANCE IU-1..6

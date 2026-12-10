@@ -900,8 +900,7 @@ type TarMemberCache = (
     std::collections::BTreeSet<String>,
 );
 type TarMemberMap = std::collections::HashMap<(PathBuf, u64, u64), TarMemberCache>;
-static TAR_MEMBER_CACHE: OnceLock<Mutex<TarMemberMap>> =
-    OnceLock::new();
+static TAR_MEMBER_CACHE: OnceLock<Mutex<TarMemberMap>> = OnceLock::new();
 fn tar_cache() -> &'static Mutex<TarMemberMap> {
     TAR_MEMBER_CACHE.get_or_init(|| Mutex::new(std::collections::HashMap::new()))
 }
