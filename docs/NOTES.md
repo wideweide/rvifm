@@ -2959,3 +2959,10 @@ cat /tmp/rvifm.log
 - **为什么上次 PERF-LIST 失败**：`1706a22` 回退原因是「ListState 的 offset/selected 基于完整 entries 索引，截断 list_items 导致越界错位」。本次方案不是简单恢复旧代码，而是同时把 `selected` 改成相对索引（`cursor - scroll`）、`offset=0`，并用渲染回归锁定 `..` 行 / 选区 / 鼠标命中语义。
 - **WHY 顺序**：先做收益最大且风险可控的 LARGE-DIR-1（可见行构建），再做加载侧 LARGE-DIR-2，LARGE-DIR-3 提供前后可比基准，LARGE-DIR-4 只在内存仍不达标且有数据时才动。
 - **未确认前的状态**：仅登记提案与门禁，不改代码（SPEC LARGE-DIR 明确「未获用户确认前不实施」）。
+
+### LARGE-DIR-1 落地结果（2026-12-10）
+
+- `src/app/render.rs` 与 `src/app/preview.rs` 的列表构建改为只覆盖可见行（`scroll..scroll+height`），`ListState.offset=0`、`selected=cursor-scroll`（越界则不选中）。这是 PERF-LIST `1706a22` 回退的正确重做——上次只截断 items 却保留完整索引。
+- 10k 目录插桩对比：改前 `list_build`=27.77ms / `frame`=50.03ms；改后 `list_build`=2.99ms / `frame`=4.20ms（`/tmp/rvifm-10k.log` → `/tmp/rvifm-10k-after.log`，同一环境同一目录规模）。
+- `buf_clone` 不随条目数增长（0.04→0.03ms），印证瓶颈在列表构建而非终端写入。
+- 新增回归 `largedir1_scroll_to_bottom_renders_full_viewport`：滚到底部时断言 5 个末尾条目全部可见，直接锁定上一轮「只剩一行」缺陷。

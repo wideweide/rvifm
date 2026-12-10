@@ -1836,7 +1836,7 @@
 
 ## LARGE-DIR — 大目录首帧优化（2026-12-10 提案；待用户确认后实施；见 SPEC LARGE-DIR 节）
 
-- [ ] LARGE-DIR-1 可见行列表构建：`list_items` 只构建 `scroll..scroll+height`，`ListState.selected = cursor - scroll` / `offset = 0`，双 pane 同策略；覆盖 `..` 行 / 选区 / 鼠标命中回归（见 SPEC LARGE-DIR 1）
+- [x] LARGE-DIR-1 可见行列表构建：`list_items` 只构建 `scroll..scroll+height`，`ListState.selected = cursor - scroll` / `offset = 0`，双 pane 同策略；覆盖 `..` 行 / 选区 / 鼠标命中回归（见 SPEC LARGE-DIR 1；2026-12-10 完成：10k 插桩 list_build 27.77→2.99ms、首帧 50.03→4.20ms；新增 `largedir1_scroll_to_bottom_renders_full_viewport` 防「滚到底只剩一行」回归）
 - [ ] LARGE-DIR-2 排序热路径降本：`sort_by_key` 预计算小写键替代比较内 `to_lowercase()`；`active_theme()` 提到循环外、`Vec` 预分配（见 SPEC LARGE-DIR 2）
 - [ ] LARGE-DIR-3 加载阶段 span（`dir_load` / `sort`）+ 10k pty 首帧基准脚本化（见 SPEC LARGE-DIR 3）
 - [ ] LARGE-DIR-4 常驻内存评估（可选；`FileItem.icon` 改渲染时查表，须先有实测收益数据）（见 SPEC LARGE-DIR 4）

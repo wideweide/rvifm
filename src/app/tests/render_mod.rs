@@ -1822,3 +1822,31 @@ fn ovq1_fullscreen_overlays_are_opaque() {
         );
     }
 }
+
+/// LARGE-DIR-1：滚到底部时可见行构建仍渲染完整视口（PERF-LIST 曾只剩一行回归）。
+#[test]
+fn largedir1_scroll_to_bottom_renders_full_viewport() {
+    let tmp = TempDir::new().unwrap();
+    for i in 0..40 {
+        fs::write(tmp.path().join(format!("f{i:02}")), "x").unwrap();
+    }
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.active_tab_mut().scroll = 35;
+    state.active_tab_mut().cursor = 39;
+    let backend = ratatui::backend::TestBackend::new(80, 30);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal
+        .draw(|f| render(f, &state, &InputMode::Normal, None))
+        .unwrap();
+    let buf = terminal.backend().buffer();
+    let mut text = String::new();
+    for y in 0..30u16 {
+        for x in 0..80u16 {
+            text.push_str(buf[(x, y)].symbol());
+        }
+        text.push('\n');
+    }
+    for n in 35..40 {
+        assert!(text.contains(&format!("f{n:02}")), "缺少 f{n:02}: {text}");
+    }
+}

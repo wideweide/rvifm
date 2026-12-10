@@ -856,11 +856,17 @@ pub(crate) fn render_right_pane(
         .right
         .visual
         .map(|anchor| (anchor.min(tab.right.cursor), anchor.max(tab.right.cursor)));
+    // LARGE-DIR-1：右栏同样只构建可见行；ListState 用相对索引（见下方）。
+    let rvis_start = tab.right.scroll.min(tab.right.entries.len());
+    let rvis_len =
+        (list_area.height as usize).min(tab.right.entries.len().saturating_sub(rvis_start));
     let items: Vec<ListItem> = tab
         .right
         .entries
         .iter()
         .enumerate()
+        .skip(rvis_start)
+        .take(rvis_len)
         .map(|(idx, item)| {
             // M21-E1：属性列自适应（与左 pane 同口径）。
             let narrow = state.config.ui.narrow_threshold > 0
@@ -993,9 +999,13 @@ pub(crate) fn render_right_pane(
         .collect();
     // M41-4：偏移有状态（Pane.scroll，每帧 sync_viewport_scroll 落盘）；
     // 不再依赖 ListState 从 0 起的自动调整（会把光标钉在视口底行）。
-    let mut list_state = ListState::default().with_offset(tab.right.scroll);
-    if !tab.right.on_parent_row {
-        list_state = list_state.with_selected(Some(tab.right.cursor));
+    // LARGE-DIR-1：items 已按 scroll 截断，offset 归零、selected 为相对索引。
+    let mut list_state = ListState::default().with_offset(0);
+    if !tab.right.on_parent_row
+        && tab.right.cursor >= rvis_start
+        && tab.right.cursor < rvis_start.saturating_add(rvis_len)
+    {
+        list_state = list_state.with_selected(Some(tab.right.cursor - rvis_start));
     }
     frame.render_stateful_widget(
         ratatui::widgets::List::new(items),

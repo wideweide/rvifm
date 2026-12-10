@@ -3002,13 +3002,18 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         };
         // PERF-OBS：拆分列表构建耗时——定位 frame 慢是「构建 list_items」还是 widget 渲染。
         let _list_build_span = crate::perf_log::Span::new("list_build");
-        // PERF-LIST-REVERT：回退截断逻辑——ListState 的 offset/selected 基于完整 entries
-        // 索引，截断 list_items 会导致 offset/selected 越界错位（滚动越到底部只剩一行）。
-        // 方案 A：保持完整 entries map，不截断。list_build 3.7ms 非主要瓶颈（draw_widget 才是）。
+        // LARGE-DIR-1：只构建可见行（PERF-LIST 曾截断 items 却保留完整索引，
+        // 导致 ListState offset/selected 越界——这次同步把 offset 归零、
+        // selected 改为相对索引，见下方 with_offset(0)）。
+        let vis_start = tab.scroll.min(tab.entries.len());
+        let vis_len =
+            (parent_area.height as usize).min(tab.entries.len().saturating_sub(vis_start));
         let list_items: Vec<ListItem> = tab
             .entries
             .iter()
             .enumerate()
+            .skip(vis_start)
+            .take(vis_len)
             .map(|(idx, item)| {
                 // M21-F1：名称按文件类型着色（目录/可执行/链接/归档/图片/视频/代码）。
                 // M45-2a：当前反显行（光标行 / 可视选区）不用文件类型着色——
@@ -3144,9 +3149,13 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
             .collect();
         // FEAT-2：焦点在 `..` 行时列表无高亮选中项。
         // M41-4：偏移有状态（Tab.scroll，每帧 sync_viewport_scroll 落盘）。
-        let mut list_state = ListState::default().with_offset(tab.scroll);
-        if !tab.on_parent_row {
-            list_state = list_state.with_selected(Some(tab.cursor));
+        // LARGE-DIR-1：items 已按 scroll 截断，offset 归零、selected 为相对索引。
+        let mut list_state = ListState::default().with_offset(0);
+        if !tab.on_parent_row
+            && tab.cursor >= vis_start
+            && tab.cursor < vis_start.saturating_add(vis_len)
+        {
+            list_state = list_state.with_selected(Some(tab.cursor - vis_start));
         }
         frame.render_stateful_widget(
             List::new(list_items).highlight_style(
