@@ -2215,3 +2215,4 @@
 
 - [x] RA-1 benchmark 可运行并输出 CSV（`cargo run --example stream_archive_index_bench -- --sizes 100m,1g`；100MB/1GB 六格式实测）
 - [x] RA-2 调研文档覆盖：crate 覆盖（iluvatar 主推 / indexed_deflate 仅 gzip）、索引成本与 seek 延迟（首索引 0.8–1.1s/GB gz/xz/zst、缓存后预览 3–22ms）、deb ar 层 1ms + 两级缓存、bzip2 C binding 取舍（不启用）、缓存位置（XDG cache + 路径/mtime/size 键）、首次索引 UI 降级（「索引中」进度态）
+- [x] RA-3 集成可行性章节：依赖边界 cargo tree 实测（iluvatar gz/xz/zst 零 C binding）、格式×索引×库覆盖表（tar.bz2 不启用双理由）、VFS list() 现状与增量集成评估、ISO（isomage 首选直接 seek 无需索引）、yyp/:extract read() 调用点确认与 member_extract benchmark（有索引 0.05–0.14ms）

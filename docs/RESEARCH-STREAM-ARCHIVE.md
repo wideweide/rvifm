@@ -4,7 +4,7 @@
 > `examples/stream_archive_index_bench/`（dev-dep iluvatar，不进默认构建）。
 > 运行：`cargo run --example stream_archive_index_bench -- --sizes 100m,1g`
 > 输出 CSV（stdout），列：
-> `format,archive_bytes,first_index_ms,index_bytes,index_pct,index_load_ms,list_ms,members,range_read_ms,small_read_ms`
+> `format,archive_bytes,first_index_ms,index_bytes,index_pct,index_load_ms,list_ms,members,range_read_ms,small_read_ms,member_extract_ms`
 
 ## 1. 问题定义
 
@@ -165,7 +165,95 @@ zip 有中央目录可秒列成员；tar.gz / tar.xz / tar.bz2 / tar.zst / deb �
 - 集成注意：iluvatar 是 dev-dep 调研对象，正式集成需评估索引磁盘占用
   （xz 1.7% / zst 3.4%）与 `BudgetRatio(0.02)` 之类的上限策略。
 
-## 5. benchmark 复现
+## 6. 集成可行性（2026-12-10 补充五项）
+
+### 6.1 依赖边界确认
+
+- **iluvatar 0.7**（`default-features = false, features = ["gzip","xz","zstandard"]`）：
+  `cargo tree` 实测依赖树 = bincode / serde / miniz_oxide（纯 Rust）/ serde_bytes / thiserror
+  ——**零 C binding**（无 bzip2 / libbz2 / zstd-sys / libz-sys / gcc）。gzip 走 miniz_oxide、
+  xz/zstd 为内置解码器（iluvatar 为检查点/恢复自写，因 C wrapper 不暴露全状态）。
+- **sevenz-rust2 0.25.0**（rvifm 现有 7z 实现）：依赖 crc32fast + lzma-rust2 + **bzip2 0.6.1 →
+  libbz2-rs-sys 0.2.7（纯 Rust 移植，零依赖树）**——当前 7z 的 bzip2 变体**已是纯 Rust**，无需改动。
+  注意：iluvatar 的 `bz2` feature 反而拉 `bzip2 0.5.2 → bzip2-sys`（**真 C binding**）——
+  推荐配置不含 bz2，两全其美。
+- **ISO 候选库依赖树**：
+  - `isomage 2.1.0`：**零运行时依赖**（memmap2 仅 mmap feature 可选）、MIT、无 unsafe、
+    ISO+UDF 默认 feature——**纯 Rust 确认**。
+  - `hadris-iso 2.5.0`：hadris-* 家族（common/io/part/path/fixed/macros）+ bitflags/bytemuck/
+    chrono(可选)/spin/thiserror/tracing——全部纯 Rust（无 -sys），MIT；MSRV 1.88。
+  - `iso9660-rs 1.0.2`：gpt_disk_io + gpt_disk_types，纯 Rust，MIT OR Apache-2.0；
+    但 2026-01 才首发、仅 2 个 release、维护度弱（health 54/100），不推荐主选。
+
+### 6.2 格式覆盖表（对照 rvifm 现状）
+
+rvifm 现状（`archive.rs` open_dispatch）：zip / tar / tar.gz / 7z / tar.xz / tar.bz2 / tar.zst / deb /
+jar·docx·xlsx·pptx·apk·war（zip 系）。
+
+| 格式 | 是否需要索引 | 推荐库 | 说明 |
+|---|---|---|---|
+| zip / jar / docx 等 zip 系 | 否（中央目录天然秒列） | 现有 `zip` crate | 无需改动 |
+| tar（未压缩） | 否（顺序结构直接扫） | 现有 `tar` crate | 无需改动 |
+| 7z | 否（固态块但 sevenz-rust2 一次全扫即索引，内存 map 已缓存） | 现有 sevenz-rust2 | open 时全扫一次，可接受 |
+| **tar.gz** | **是** | **iluvatar（gzip）** | 首索引 56ms/100MB、838ms/1GB；缓存后预览 4.4ms |
+| **tar.xz** | **是** | **iluvatar（xz）** | 首索引 314ms/100MB、1055ms/1GB；缓存后 4.7ms；索引 1.7% 需封顶 |
+| **tar.zst** | **是** | **iluvatar（zstd）** | 首索引 312ms/100MB、815ms/1GB；缓存后 3.6ms；索引 3.4% 需封顶 |
+| **tar.bz2** | **不启用索引** | 维持现状降级 | 首索引 29–30s/100MB、**441.8s/1GB**；区间读 222–238ms；且 iluvatar bz2 = C binding——性能与依赖双输 |
+| **deb** | **是（两级）** | **iluvatar（ar+gzip/xz）** | ar 层 1ms；内层 data.tar.* 成员级索引缓存后秒开 |
+
+**tar.bz2 不启用索引的理由**：① 性能——bzip2 解码本身慢（索引遍 30s/100MB、7.4 分钟/1GB），
+块边界检查点稀疏导致单文件读 222–238ms，比「>64MB 提示解压」的现状降级更差；② 依赖——
+iluvatar 的 bz2 feature 拉 `bzip2-sys`（真 C binding，需 C 编译器），与「纯 Rust 优先」冲突。
+**结论：tar.bz2 维持现状（>64MB 显示「归档较大，按 Enter 浏览」），其余流式格式上索引。**
+
+### 6.3 当前 VFS 进入方式（`src/archive.rs` 代码确认）
+
+- **`ArchiveFs` trait**：`list(&self, dir)` / `read(&mut self, path)` / `metadata(&self, path)`；
+  host() 返回归档路径。
+- **现状 = 打开时一次性全量扫描**：`ZipFs::open` 遍历全部成员建 `BTreeMap` 索引 +
+  隐式目录集合（`archive.rs:154-204`）；`SevenZFs::open` 同模式（`for_each_entries`
+  全扫，`:340-364`）；TarFs / DebFs 同。**无流式追加、无磁盘缓存**——每次进入归档
+  都重扫一遍（这正是 `tar -tf` 慢的根源：外部命令路径每次全解压）。
+- **索引集成改动点评估**：**不需要重构 list() 路径**。可行方案：
+  1. 新增 `IndexedArchiveFs`（iluvatar 后端）实现同一 trait——`open()` 先查磁盘索引缓存
+     （§4.2 键），命中则 `Archive::from_parts`（跳过全扫），未命中则后台建索引（§4.3 进度态）；
+  2. `list()` / `read()` / `metadata()` 直接映射到 iluvatar 的 `list()` / `read_file()` /
+     `entry()`——trait 签名完全兼容，**零调用点改动**（`open_dispatch` 按扩展名分派即可）；
+  3. 现有 ZipFs/TarFs 保持不变（zip/tar/7z 不需要索引），仅流式格式（gz/xz/zst/deb）
+     走新后端。**结论：增量集成，不动现有路径。**
+
+### 6.4 ISO 支持
+
+- **ISO 不需要索引**：ISO 9660 目录树在固定扇区（卷描述符 16+、路径表/目录记录），
+  **直接 seek**——列成员 = 解析根目录记录（通常 <10ms），读文件 = seek 到 extent 直读。
+  与 iluvatar 无关，作为**新的 ArchiveFs 实现**接入。
+- **推荐库：isomage 2.1.0**——零运行时依赖、MIT、无 unsafe、ISO+UDF 默认、
+  `detect_and_parse_filesystem` 自动识别、`TreeNode` 内存树 + `cat_node`（流式读）/
+  `extract_node`（zip-slip 防护落盘）。API 与 ArchiveFs trait 天然对齐：
+  open = `detect_and_parse_filesystem`（一次解析目录树）、list = 遍历 `root.children`、
+  read = `cat_node`（seek+read，无全量解压）。hadris-iso 功能更全（读+写、RRIP 富化）
+  但依赖家族大（9 个 hadris-* crate）且 MSRV 1.88；iso9660-rs 维护弱。**isomage 首选，
+  hadris-iso 备选**。
+- **延迟预期**：列成员 ≈ 解析目录树（MB 级 ISO 毫秒级）；读文件 = seek + 顺序读 extent，
+  与归档大小线性但**无解压**——GB 级 ISO 读单文件 = 纯 IO（数十 ms）。**无需索引缓存**。
+
+### 6.5 yyp / `:extract` 与索引
+
+- **代码确认**：`extract_member_to_temp`（`exec.rs:2766`，预览临时副本）调
+  `archive.read(inner)`；`extract_members_with_strip`（`exec.rs:2837`，`:extract` 与归档
+  `yy`→`p`（yyp）共用，`paste_yanked` 在 `:5656` 调用）逐成员调 `archive_fs.read(member)`
+  ——**都走 `ArchiveFs::read()`**，即每次全量解压到目标成员为止。
+- **改为 iluvatar `read_file()` 的改动范围**：**小**——两处调用点语义不变
+  （`read(path)` → `read_file(path)`），只要新 `IndexedArchiveFs` 实现 trait 即可；
+  `extract_member_to_temp` 的 64MB 护栏、`extract_members_with_strip` 的 zip-slip 防护与
+  撤销栈逻辑全部不动。改动集中在 `archive.rs` 新增后端 + `open_dispatch` 分派。
+- **benchmark 新增项（member_extract_ms，有索引读单成员+写物理文件）**：
+  tar.gz 0.08ms / tar.xz 0.14ms / tar.zst 0.05ms / tar.bz2 0.08ms（bzip2 读虽慢但小文件
+  在头部近乎免费）/ deb 0.06ms（两级冷路径下）。**对比无索引现状**：yyp 一个成员 = 打开
+  （全扫）+ read（解压到该成员）——134MB xz 实测 12.5s 量级；有索引后 = 索引装载 <2ms +
+  read_file 0.05–0.14ms。**yyp/:extract 是索引收益最大的场景**（预览临时副本同理）。
+
+## 7. benchmark 复现
 
 ```bash
 cargo run --example stream_archive_index_bench -- --sizes 100m,1g --keep

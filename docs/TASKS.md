@@ -1854,3 +1854,4 @@
 
 - [x] RESEARCH-STREAM-ARCHIVE-1 调研 iluvatar / indexed_deflate / deb ar 层，写 docs/RESEARCH-STREAM-ARCHIVE.md（crate 覆盖、索引成本、seek 延迟、bzip2 C binding、缓存位置、UI 降级建议；2026-12-10 完成：iluvatar 0.7 主推、bzip2 不启用、deb 两级缓存、zstd/xz 索引需封顶、UI 用「索引中」进度态）
 - [x] RESEARCH-STREAM-ARCHIVE-2 benchmark（examples/stream_archive_index_bench/）：100MB / 1GB 合成归档测首索引/索引大小/二次加载/预览延迟，输出 CSV（2026-12-10 完成：100MB 六格式 + 1GB 六格式全通，CSV 输出；bzip2 1GB 首索引 441.8s 出局证据）
+- [x] RESEARCH-STREAM-ARCHIVE-3 补充五项（集成可行性）：依赖边界（iluvatar gz/xz/zst 无 C binding、sevenz-rust2 bzip2=libbz2-rs-sys 纯 Rust、ISO 候选纯 Rust）、格式覆盖表、当前 VFS list() 评估（打开全扫、增量集成可行）、ISO 支持（isomage 首选、零依赖）、yyp/:extract 改动范围 + benchmark member_extract（见 docs/RESEARCH-STREAM-ARCHIVE.md §6；2026-12-10 完成）

@@ -187,6 +187,7 @@ struct Row {
     members: usize,
     range_read_ms: f64,
     small_read_ms: f64,
+    member_extract_ms: f64,
 }
 
 fn bench_archive(path: &Path, fmt: Format) -> Option<Row> {
@@ -217,88 +218,91 @@ fn bench_archive(path: &Path, fmt: Format) -> Option<Row> {
     let mut archive2 = Archive::from_parts(file2, index);
     let index_load_ms = t.elapsed().as_secs_f64() * 1000.0;
 
-    // 4) 单文件预览：中间偏移 64KB（big payload）。
+    // 4) 单文件预览：中间偏移 64KB（big payload）+ 小文件整读 + 成员落盘。
     // deb：两级路径——先 ar 层取 data.tar.* 成员字节（免解压），再对成员建索引
     // （冷路径；成员索引缓存后此步消失——调研结论用）。
-    let (range_read_ms, small_read_ms) = if fmt == Format::DebGz || fmt == Format::DebXz {
-        let inner_ext = if fmt == Format::DebGz { "gz" } else { "xz" };
-        let member = format!("data.tar.{inner_ext}");
-        if !entries.iter().any(|e| e.path == member) {
-            return None;
-        }
-        let pdir = path.parent()?;
-        let archive_name = path.file_name()?.to_string_lossy().into_owned();
-        if run(
-            &format!(
-                "ar p '{archive_name}' {member} > /tmp/rvifm-bench-member",
-                archive_name = archive_name,
-                member = member
-            ),
-            pdir,
-        )
-        .is_err()
-        {
-            eprintln!("deb step1 fail: ar p {archive_name} {member}");
-            return None;
-        }
-        let tmp_member = Path::new("/tmp/rvifm-bench-member");
-        let t = Instant::now();
-        let mut member_archive = Archive::new(fs::File::open(tmp_member).ok()?).ok()?;
-        let member_index_ms = t.elapsed().as_secs_f64() * 1000.0;
-        // 先取路径/偏移（ment_entries 借用 member_archive，读取前释放）。
-        let (big_path, mid, small_path) = {
-            let ment_entries = member_archive.list();
-            let big = ment_entries
+    let (range_read_ms, small_read_ms, member_extract_ms) =
+        if fmt == Format::DebGz || fmt == Format::DebXz {
+            let inner_ext = if fmt == Format::DebGz { "gz" } else { "xz" };
+            let member = format!("data.tar.{inner_ext}");
+            if !entries.iter().any(|e| e.path == member) {
+                return None;
+            }
+            let pdir = path.parent()?;
+            let archive_name = path.file_name()?.to_string_lossy().into_owned();
+            if run(
+                &format!(
+                    "ar p '{archive_name}' {member} > /tmp/rvifm-bench-member",
+                    archive_name = archive_name,
+                    member = member
+                ),
+                pdir,
+            )
+            .is_err()
+            {
+                eprintln!("deb step1 fail: ar p {archive_name} {member}");
+                return None;
+            }
+            let tmp_member = Path::new("/tmp/rvifm-bench-member");
+            let t = Instant::now();
+            let mut member_archive = Archive::new(fs::File::open(tmp_member).ok()?).ok()?;
+            let member_index_ms = t.elapsed().as_secs_f64() * 1000.0;
+            // 先取路径/偏移（ment_entries 借用 member_archive，读取前释放）。
+            let (big_path, mid, small_path) = {
+                let ment_entries = member_archive.list();
+                let big = ment_entries
+                    .iter()
+                    .find(|e| e.path.ends_with("payload.bin"))
+                    .or_else(|| ment_entries.last())?;
+                let mid = big
+                    .size
+                    .saturating_div(2)
+                    .min(big.size.saturating_sub(PREVIEW_BYTES as u64));
+                let small_e = ment_entries
+                    .iter()
+                    .find(|e| e.path.starts_with("small-"))
+                    .or_else(|| ment_entries.first())?;
+                (big.path.clone(), mid, small_e.path.clone())
+            };
+            let t = Instant::now();
+            let chunk = member_archive
+                .read_file_range(&big_path, mid, PREVIEW_BYTES as u64)
+                .ok()?;
+            let range_ms = t.elapsed().as_secs_f64() * 1000.0;
+            let _ = chunk.len();
+            // 5) 小文件整读 + 落盘（yyp/:extract 路径：read_file → fs::write）。
+            let t = Instant::now();
+            let small = member_archive.read_file(&small_path).ok()?;
+            fs::write("/tmp/rvifm-bench-member-out", &small).ok()?;
+            let small_ms = t.elapsed().as_secs_f64() * 1000.0;
+            (range_ms + member_index_ms, small_ms, small_ms)
+        } else {
+            let big_entry = entries
                 .iter()
                 .find(|e| e.path.ends_with("payload.bin"))
-                .or_else(|| ment_entries.last())?;
-            let mid = big
+                .or_else(|| entries.last())?;
+            let mid = big_entry
                 .size
                 .saturating_div(2)
-                .min(big.size.saturating_sub(PREVIEW_BYTES as u64));
-            let small_e = ment_entries
+                .min(big_entry.size.saturating_sub(PREVIEW_BYTES as u64));
+            let t = Instant::now();
+            let chunk = archive2
+                .read_file_range(&big_entry.path, mid, PREVIEW_BYTES as u64)
+                .ok()?;
+            let range_read_ms = t.elapsed().as_secs_f64() * 1000.0;
+            let _ = chunk.len();
+
+            // 5) 小文件整读 + 落盘（yyp/:extract 路径：read_file → fs::write）。
+            let small_entry = entries
                 .iter()
                 .find(|e| e.path.starts_with("small-"))
-                .or_else(|| ment_entries.first())?;
-            (big.path.clone(), mid, small_e.path.clone())
+                .or_else(|| entries.first())?;
+            let t = Instant::now();
+            let small = archive2.read_file(&small_entry.path).ok()?;
+            fs::write("/tmp/rvifm-bench-member-out", &small).ok()?;
+            let small_read_ms = t.elapsed().as_secs_f64() * 1000.0;
+            (range_read_ms, small_read_ms, small_read_ms)
         };
-        let t = Instant::now();
-        let chunk = member_archive
-            .read_file_range(&big_path, mid, PREVIEW_BYTES as u64)
-            .ok()?;
-        let range_ms = t.elapsed().as_secs_f64() * 1000.0;
-        let _ = chunk.len();
-        let t = Instant::now();
-        let _small = member_archive.read_file(&small_path).ok()?;
-        let small_ms = t.elapsed().as_secs_f64() * 1000.0;
-        (range_ms + member_index_ms, small_ms)
-    } else {
-        let big_entry = entries
-            .iter()
-            .find(|e| e.path.ends_with("payload.bin"))
-            .or_else(|| entries.last())?;
-        let mid = big_entry
-            .size
-            .saturating_div(2)
-            .min(big_entry.size.saturating_sub(PREVIEW_BYTES as u64));
-        let t = Instant::now();
-        let chunk = archive2
-            .read_file_range(&big_entry.path, mid, PREVIEW_BYTES as u64)
-            .ok()?;
-        let range_read_ms = t.elapsed().as_secs_f64() * 1000.0;
-        let _ = chunk.len();
-
-        // 5) 小文件整读。
-        let small_entry = entries
-            .iter()
-            .find(|e| e.path.starts_with("small-"))
-            .or_else(|| entries.first())?;
-        let t = Instant::now();
-        let small = archive2.read_file(&small_entry.path).ok()?;
-        let small_read_ms = t.elapsed().as_secs_f64() * 1000.0;
-        let _ = small.len();
-        (range_read_ms, small_read_ms)
-    };
 
     Some(Row {
         fmt: fmt.label(),
@@ -310,6 +314,7 @@ fn bench_archive(path: &Path, fmt: Format) -> Option<Row> {
         members,
         range_read_ms,
         small_read_ms,
+        member_extract_ms,
     })
 }
 
@@ -325,7 +330,7 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     let sizes: Vec<u64> = args
         .windows(2)
-.find(|w| w[0] == "--sizes")
+        .find(|w| w[0] == "--sizes")
         .and_then(|w| w[1].split(',').map(parse_size).collect())
         .unwrap_or_else(|| vec![100 * 1024 * 1024]);
     let keep = args.iter().any(|a| a == "--keep");
@@ -335,7 +340,7 @@ fn main() {
     fs::create_dir_all(&root).unwrap();
 
     println!(
-        "format,archive_bytes,first_index_ms,index_bytes,index_pct,index_load_ms,list_ms,members,range_read_ms,small_read_ms"
+        "format,archive_bytes,first_index_ms,index_bytes,index_pct,index_load_ms,list_ms,members,range_read_ms,small_read_ms,member_extract_ms"
     );
     for &target in &sizes {
         let stage = root.join(format!("stage-{target}"));
@@ -358,7 +363,7 @@ fn main() {
                 Some(row) => {
                     let index_pct = (row.index_bytes as f64 / row.archive_bytes as f64) * 100.0;
                     println!(
-                        "{},{},{:.1},{},{:.2},{:.2},{:.3},{},{:.2},{:.2}",
+                        "{},{},{:.1},{},{:.2},{:.2},{:.3},{},{:.2},{:.2},{:.2}",
                         row.fmt,
                         row.archive_bytes,
                         row.first_index_ms,
@@ -369,6 +374,7 @@ fn main() {
                         row.members,
                         row.range_read_ms,
                         row.small_read_ms,
+                        row.member_extract_ms,
                     );
                 }
                 None => eprintln!("bench failed: {}", out.display()),
