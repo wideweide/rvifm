@@ -3029,3 +3029,7 @@ cat /tmp/rvifm.log
 - **IDX-7**：`extract_member_to_temp` / `extract_members_with_strip` 走 `ArchiveFs::read()`——IndexedArchiveFs 实现后自动走 `read_file()`（回归 `idx7_indexed_read_member` 验证 read 路径；护栏/zip-slip/撤销栈不动）。
 - **IDX-8 预热默认关闭理由**：浏览大目录时持续后台 IO（每个流式归档一次全量索引遍）干扰滚动与磁盘占用；默认 false = 仅首次 VFS 打开/w 预览触发。true 时 `preindex_entries` 在目录加载后扫描触发。
 - **BudgetRatio(0.02)**：xz/zstd 整窗快照索引膨胀（1GB 达 16MB/32MB）必须封顶；gzip 默认间隔即可（100MB 仅 188KB）。
+
+## RAR 批次（2026-12-10，unrar-rs 只读 VFS；RAR-1/2 完成，RAR-3/4/5 随本轮）
+- **RAR-1 依赖**：unrar-rs 0.16.11（default-features=false + crypto-rust——默认 aws-lc 是 C binding）；`cargo tree -p unrar-rs` 子树纯 Rust（aes/cbc/sha2/hmac），无 unrar_sys/cc。README 增 UnRAR 许可证声明（只读使用合规、不开发 RAR 压缩器）。
+- **RAR-2 RarFs**：替换外部工具实现为 unrar-rs——open 遍历 entries() 建成员表（路径/大小/mtime/目录）；list 派生目录树；read = by_name + copy_to（流式，无内存缓冲）；metadata 成员表；solid 标志记录（`RarFs::solid()`）。真实归档冒烟（/tmp 真实 RAR，210KB）：列根目录 → 列子目录 → 读成员 27KB 全通过。损坏归档 → InvalidData 可读错误。**RAR-3**：yyp/:extract 走 ArchiveFs::read()（trait 自动覆盖，无需另接）。**RAR-4**：solid 提示与降级文案待 IDX-UI 批次统一实现（本轮 UI 角标一并处理）。**RAR-5**：文档随 DOC-SYNC。

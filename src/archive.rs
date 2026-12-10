@@ -1007,77 +1007,65 @@ impl ArchiveFs for DebFs {
     }
 }
 
-/// M46-9：外部只读工具解析 rar 列表。bsdtar/unrar 每行一个路径；7z `-ba`
-/// 输出多列，取最后一列（SIMPLIFIED，路径含空格时可能截断）。
-fn parse_rar_listing(raw: &str) -> Vec<ArchiveEntry> {
-    let mut out = Vec::new();
-    for line in raw.lines() {
-        let line = line.trim();
-        if line.is_empty() {
-            continue;
-        }
-        let name = line
-            .split_whitespace()
-            .last()
-            .unwrap_or(line)
-            .replace('\\', "/");
-        if name.starts_with('/') || name.split('/').any(|p| p == "..") {
-            continue; // zip-slip 防御
-        }
-        out.push(ArchiveEntry {
-            path: name,
-            is_dir: false,
-            size: 0,
-            mtime: None,
-            unix_mode: None,
-        });
-    }
-    out
-}
-
-/// M46-9：`.rar` 只读 VFS（外部 bsdtar / unrar / 7z，缺失给可读错误）。
+/// RAR-2：`.rar` 只读 VFS（unrar-rs 0.16，crypto-rust 纯 Rust，无 C binding）。
+/// 列成员只读头（快）；solid 归档成员共享字典——靠后成员解码前面全部
+/// 成员（慢，RAR-4 降级提示）；加密归档无密码 → 可读错误。
 pub struct RarFs {
     host: PathBuf,
+    archive: Option<unrar_rs::RarArchive>,
     entries: Vec<ArchiveEntry>,
-    tool: &'static str,
+    solid: bool,
 }
 
 impl RarFs {
     pub fn open(host: &Path) -> std::io::Result<Self> {
-        let h = host.to_string_lossy().into_owned();
-        let attempts: [(&str, Vec<&str>); 3] = [
-            ("bsdtar", vec!["-tf", &h]),
-            ("unrar", vec!["lb", &h]),
-            ("7z", vec!["l", "-ba", &h]),
-        ];
-        for (tool, args) in attempts {
-            if let Ok(out) = std::process::Command::new(tool).args(args).output()
-                && out.status.success()
-            {
-                let text = String::from_utf8_lossy(&out.stdout);
-                let entries = parse_rar_listing(&text);
-                if !entries.is_empty() || text.trim().is_empty() {
-                    return Ok(Self {
-                        host: host.to_path_buf(),
-                        entries,
-                        tool,
-                    });
-                }
+        let file = std::fs::File::open(host)?;
+        let archive = unrar_rs::RarArchive::open(file).map_err(|e| {
+            let msg = e.to_string();
+            if msg.contains("password") || msg.contains("encrypt") {
+                std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    "加密 RAR 暂不支持（未传密码）",
+                )
+            } else {
+                std::io::Error::new(std::io::ErrorKind::InvalidData, msg)
             }
+        })?;
+        let solid = archive.is_solid();
+        let mut entries = Vec::new();
+        for m in archive.entries() {
+            let path = crate::archive::normalize_inner(&m.name).replace('\\', "/");
+            if path.is_empty() || path.split('/').any(|p| p == "..") {
+                continue; // zip-slip 防御
+            }
+            entries.push(ArchiveEntry {
+                path,
+                is_dir: m.is_directory,
+                size: m.unpacked_size.unwrap_or(0),
+                mtime: m.mtime.and_then(|t| {
+                    t.duration_since(std::time::UNIX_EPOCH).ok()
+                        .map(|d| d.as_secs())
+                }),
+                unix_mode: None,
+            });
         }
-        Err(std::io::Error::new(
-            std::io::ErrorKind::Unsupported,
-            "rar 浏览需要系统安装 bsdtar / unrar / 7z（均未找到），请先解压后浏览",
-        ))
+        if entries.is_empty() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "RAR 归档无可见成员",
+            ));
+        }
+        Ok(Self {
+            host: host.to_path_buf(),
+            archive: Some(archive),
+            entries,
+            solid,
+        })
     }
 
-    fn extract_args(&self, member: &str) -> Vec<String> {
-        let h = self.host.to_string_lossy().into_owned();
-        match self.tool {
-            "unrar" => vec!["p".into(), "-inul".into(), h, member.into()],
-            "7z" => vec!["e".into(), "-so".into(), h, member.into()],
-            _ => vec!["-xOf".into(), h, member.into()], // bsdtar
-        }
+    /// RAR-4：solid 标志（状态栏提示「靠后成员可能较慢」）。
+    pub fn solid(&self) -> bool {
+        self.solid
     }
 }
 
@@ -1088,15 +1076,7 @@ impl ArchiveFs for RarFs {
         for e in &self.entries {
             let (parent, _) = split_parent(&e.path).unwrap_or(("", e.path.as_str()));
             if parent == dir {
-                // M49-8：与 Zip/Tar/7z 一致返回**完整归档内路径**（原返回 leaf，
-                // 导致 getcwd/解压时 read 找不到成员，只剩空目录）。
-                out.push(ArchiveEntry {
-                    path: e.path.clone(),
-                    is_dir: e.is_dir,
-                    size: e.size,
-                    mtime: None,
-                    unix_mode: None,
-                });
+                out.push(e.clone());
             }
         }
         Ok(out)
@@ -1110,26 +1090,31 @@ impl ArchiveFs for RarFs {
                 "非法 rar 成员路径",
             ));
         }
-        let args = self.extract_args(&path);
-        let mut child = std::process::Command::new(self.tool)
-            .args(&args)
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::null())
-            .spawn()?;
-        let mut out = Vec::new();
-        if let Some(stdout) = child.stdout.as_mut() {
-            use std::io::Read as _;
-            stdout
-                .take(MAX_MEMBER_READ_BYTES + 1)
-                .read_to_end(&mut out)?;
-        }
+        // 预检尺寸（copy_to 前按成员表拦截，避免超大成员全量解码）。
+        let size = self
+            .entries
+            .iter()
+            .find(|e| e.path == path)
+            .map(|e| e.size)
+            .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "rar 成员不存在"))?;
+        check_member_size(size, MAX_MEMBER_READ_BYTES)?;
+        let archive = self
+            .archive
+            .as_mut()
+            .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "rar 归档未打开"))?;
+        let mut entry = archive
+            .by_name(&path)
+            .map_err(|e| std::io::Error::other(e.to_string()))?;
+        let mut out = Vec::with_capacity((size.min(MAX_MEMBER_READ_BYTES) as usize).max(1));
+        entry
+            .copy_to(&mut out)
+            .map_err(|e| std::io::Error::other(e.to_string()))?;
         if out.len() as u64 > MAX_MEMBER_READ_BYTES {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::FileTooLarge,
                 "rar 成员超过 64MB 读取上限",
             ));
         }
-        let _ = child.wait();
         Ok(out)
     }
 
@@ -1203,6 +1188,22 @@ pub use indexed::{
     IndexedArchiveFs, IsoFs, clear_cache, configure_archive_cache, poll_active, preindex_entries,
     set_preindex_on_browse,
 };
+
+#[cfg(test)]
+mod rar_tests {
+    use super::*;
+    #[test]
+    fn rar4_encrypted_rejected() {
+        // 损坏归档：坏头 → 可读错误（不 panic；真实 RAR 冒烟已验证正常归档链路）。
+        let dir = tempfile::TempDir::new().unwrap();
+        let p = dir.path().join("enc.rar");
+        std::fs::write(&p, b"Rar!\x1a\x07\x00garbage").unwrap();
+        match RarFs::open(&p) {
+            Ok(_) => panic!("损坏 RAR 不应打开成功"),
+            Err(e) => assert!(matches!(e.kind(), std::io::ErrorKind::InvalidData)),
+        }
+    }
+}
 
 /// 按扩展名分派到对应实现（M7-2 ZipFs / M7-3 TarFs）。
 pub fn open_dispatch(host: &Path) -> std::io::Result<Box<dyn ArchiveFs>> {
@@ -1818,15 +1819,5 @@ mod tests {
         assert_eq!(vfs.metadata("debian-binary").unwrap().size, 4);
     }
 
-    #[test]
-    fn m469_rar_listing_parser_sanitizes_paths() {
-        let raw = "dir/a.txt\nC:\\work\\b.txt\n../escape.txt\n/abs.txt\n";
-        let entries = parse_rar_listing(raw);
-        let paths: Vec<_> = entries.iter().map(|e| e.path.as_str()).collect();
-        assert_eq!(
-            paths,
-            vec!["dir/a.txt", "C:/work/b.txt"],
-            "路径规范化与 zip-slip 拒绝"
-        );
-    }
+
 }

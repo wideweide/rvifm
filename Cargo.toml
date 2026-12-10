@@ -19,6 +19,9 @@ russh-sftp = "3.0"
 iluvatar = { version = "0.7", default-features = false, features = ["gzip", "xz", "zstandard"] }
 # IDX-6：ISO 9660 虚拟浏览（isomage 2.1，零运行时依赖、MIT、无 unsafe、不经 iluvatar）。
 isomage = "2.1"
+# RAR：只读 VFS（unrar-rs 0.16，crypto-rust 纯 Rust——默认 aws-lc 是 C binding；
+# UnRAR 许可证：只读使用合规、不可开发 RAR 压缩器，见 README/NOTICE 与 NOTES RAR）。
+unrar-rs = { version = "0.16", default-features = false, features = ["crypto-rust"] }
 tokio = { version = "1.54.1", features = ["full"] }
 bzip2-rs = "0.1.2"
 devicons = "0.6.13"

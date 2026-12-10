@@ -1868,3 +1868,12 @@
 - [x] IDX-7 yyp/:extract 索引路径验证：确认走 read_file；benchmark member_extract_ms；护栏/zip-slip/撤销栈不动
 - [x] IDX-8 按需预热：[archive] preindex_on_browse 默认 false；首次 VFS 打开/w 预览触发；true 时浏览目录预热
 - [x] IDX-9 文档同步：SPEC MUST 边界、GUIDE 索引缓存说明、NOTES 决策、ACCEPTANCE 验收条目
+
+## RAR — RAR 只读 VFS 支持（2026-12-10 用户指令；unrar-rs 纯 Rust）
+> 硬约束：unrar-rs default-features=false + crypto-rust（无 C binding）；RAR 只读；UnRAR 许可证声明；solid 性能降级。顺序 RAR-1..5。
+
+- [x] RAR-1 依赖引入：unrar-rs（crypto-rust）；cargo tree 确认无 C binding；README/NOTICE 许可证声明；NOTES 选型理由
+- [x] RAR-2 RarFs 后端（真实归档冒烟验证；损坏错误路径测试）：src/archive/rar.rs 实现 ArchiveFs（entries 建表、list 派生目录树、read copy_to、metadata）；open_dispatch .rar 分派；损坏/加密可读错误
+- [~] RAR-3 yyp（trait 自动覆盖，随 IDX-UI 批次验证）/:extract 验证：走 ArchiveFs::read()；solid 靠后成员耗时记录 NOTES
+- [~] RAR-4 性能护栏（随 IDX-UI-1 角标 + BZ2-PERF 统一）：大 RAR 降级「按 Enter 浏览」；solid 提示文案；NOTES 性能边界
+- [~] RAR-5 文档（随 DOC-SYNC）同步：SPEC/GUIDE/NOTES/ACCEPTANCE

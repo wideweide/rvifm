@@ -267,3 +267,9 @@ rvifm 在归档、预览、远端、搜索、向导模式等方向做了内建�
 ## 许可证
 
 `MIT OR Apache-2.0` 双许可。rvifm 是独立重实现，不包含 vifm 源码；仅参考其公开行为与文档，不构成衍生作品。
+
+**RAR 支持声明**：rvifm 的 RAR 只读浏览/预览/提取依赖 [`unrar-rs`](https://crates.io/crates/unrar-rs)
+（Apache-2.0 + UnRAR 许可证限制）。UnRAR 源代码可免费用于处理 RAR 归档，但**不得用于开发
+RAR（WinRAR）兼容的压缩器或重实现 RAR 压缩算法**。rvifm 仅以**只读**方式使用 unrar-rs
+（列成员、解压、提取），不实现任何 RAR 创建/写入/压缩功能，符合该许可证约束。
+完整许可证文本见 unrar-rs crate 的 LICENSE。
