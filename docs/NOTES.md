@@ -3057,3 +3057,12 @@ cat /tmp/rvifm.log
 - **PERF-CONCLUDE**：docs/RESEARCH-PERF.md——rvifm 缓存方案首次进入快于 vifm FUSE
   （异步 vs 同步挂载）、二次/导航持平、单文件读慢 ms 级（检查点 vs 本地 FS）；以零
   外部依赖换几 ms 差距。
+
+## CI-FIX-7（2026-12-11，供应链红灯修复）
+
+main 自 `48576305866`/`48576382025`（2026-12-10 15:07，STATE/TASKS 登记提交）起因
+supply-chain 红灯——RUSTSEC-2026-0662（p521 digest/prehash 签名 nonce 重用潜在私钥泄漏，
+2026-12-09 发布）命中 p521 0.14.0（经 russh 引入）。修复：`cargo update -p p521 --precise
+0.14.1`（连带 ecdsa 0.17.0 → 0.17.1）。与 FRE 批次无关（advisory 数据库更新触发，同
+CI-FIX-5 serde_json 模式）。harness consistency R12-CI 连带失败（STATE「全绿」表述在 main
+红灯期间触发），供应链修复后自愈。macOS test job cancelled 为连带取消。
