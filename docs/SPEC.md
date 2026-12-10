@@ -3790,3 +3790,19 @@ append_rules = [
 **OUT_OF_SCOPE**：按 `w` 后的预览异步化、真实终端视觉协议、Windows 平台数据混用、重新引入 PERF-LIST 的旧截断实现。
 
 **门禁**：10k pty 首帧相比基线 251.64 ms 有可量化下降；`list_build` 不再随条目总数线性增长；现有渲染/滚动/鼠标回归全绿；986+ 单测与 13 CLI 通过。**未获用户确认前不实施。**
+
+---
+
+## YANK-ALIGN — yy/yc/yn/yf 与 vifm 对齐（2026-12-10 审计，用户确认后实施）
+
+**背景**：用户 `vifmrc` 定义 `yc` = `copy-file-to-clipboard.sh %f %i`（**复制文件对象**供其它文件管理器右键/ctrl-v 粘贴），`yf`/`yn` 为全路径/文件名（小写多行、大写单行），且支持 `v` 视觉多选与 `t` 标记。rvifm 现状与之存在差距（见 TASKS YANK-ALIGN-1 审计结论）。
+
+**MUST**
+
+1. **YANK-ALIGN-1 审计**：逐入口列出 yy/yc/yn/yf 的实际语义、选集范围、计数支持与契约文本差异，给出文件:行号证据。
+2. **YANK-ALIGN-2 语义对齐**：`yy` = 复制到 rvifm 内部 yank 缓冲供 `p`/`P` 粘贴；`yc` = 复制**文件对象**到系统剪贴板（非文件内容）；`yn` = 文件名；`yf` = 全路径；四项支持数字前缀 `N`（取光标起 N 条），与 Visual/tags 选集同源。
+3. **YANK-ALIGN-3 适用范围**：目录列表、`o` frecency、`O`/`:find`、`:grep`（含折叠后）Normal 模式行为一致；同步 LIST-CONTRACT §6 与 SEARCH-CONTRACT §4.6 的复制表，补齐回归。
+
+**OUT_OF_SCOPE**：vifm 的大写 `YF`/`YN` 单行空格模式（用户本轮未要求）；命令补全/查看区文本的既有复制语义。
+
+**门禁**：契约矩阵与代码一致；各入口 yy/yc/yn/yf 的单选、多选、数字前缀回归全绿。

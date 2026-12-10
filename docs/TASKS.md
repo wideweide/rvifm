@@ -1840,3 +1840,11 @@
 - [x] LARGE-DIR-2 排序热路径降本：`sort_by_key` 预计算小写键替代比较内 `to_lowercase()`；`active_theme()` 提到循环外、`Vec` 预分配（见 SPEC LARGE-DIR 2；2026-12-10 完成：`sort_by_cached_key` 每元素只算一次小写键、大小写敏感分支保持原 `sort_by` 语义；10k pty 首帧 251.64→227.74ms，theme 主题测试并行偶发 flake 经单线程复跑全绿）
 - [x] LARGE-DIR-3 加载阶段 span（`dir_load` / `sort`）+ 10k pty 首帧基准脚本化（见 SPEC LARGE-DIR 3；2026-12-10 完成：`tab.rs` 加 `dir_load`/`dir_sort` span、`icons.rs` 加 `icon_sniff` span；`scripts/perf_10k.py` 可复跑。实测 dir_sort 2.17ms、dir_load ~219ms/次、icon_sniff 20k 次共 121.5ms（含日志开销））
 - [x] LARGE-DIR-4 延后图标嗅探（用户 2026-12-10 确认立项；取代原「常驻内存评估」）——无扩展名文件加载期不读盘，可见行按需嗅探并缓存（见 SPEC LARGE-DIR 4；2026-12-10 完成：`icons.rs` 新增 `needs_deferred_sniff`/`icon_for_entry_deferred`/`resolve_deferred_icon`，`tab.rs::load_entries` 延后，`state.rs::fill_visible_attrs` 可见行解析；附带修正部分 TOML 配置把文档默认 true 字段反序列化为 false 的 bug。10k 首帧 251.64→95.06ms，dir_load 219→37ms，icon_sniff 20k→21 次；991 单测 + 13 CLI 全绿）
+
+## YANK-ALIGN — yy/yn/yf/yc 与 vifm 对齐审计（2026-12-10 用户指令；待确认修正范围）
+
+> 来源：用户要求按 `~/.config/vifm/vifmrc` 核对 yy/yc/yn/yf 系列（含数字前缀、多选扩展、各列表适用范围）。编号冲突检查：`YANK-ALIGN` 前缀零命中。
+
+- [~] YANK-ALIGN-1 审计 yy/yc/yn/yf 的契约描述、代码实现与 vifmrc 定义的差异（见 SPEC YANK-ALIGN 1）
+- [ ] YANK-ALIGN-2 修正 LIST-CONTRACT §6 与代码语义（yy 内部 yank、yc 文件对象剪贴板、yn/yf 名称/全路径、数字前缀）（见 SPEC YANK-ALIGN 2）
+- [ ] YANK-ALIGN-3 统一所有列表 Normal 模式（目录列表/o/O/:find/:grep 折叠后）的选集与计数语义并补回归（见 SPEC YANK-ALIGN 3）

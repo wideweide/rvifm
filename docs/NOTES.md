@@ -2988,3 +2988,23 @@ cat /tmp/rvifm.log
 - 10k 复测（`/tmp/perf10k-ld4c.log`，`scripts/perf_10k.py`）：首帧 **251.64 → 95.06 ms**；`dir_load` ~219 → 37.43 ms/次；`dir_sort` 2.98 ms；`icon_sniff` **20,000 → 21 次**（共 0.3ms）；`list_build` 2.29ms；`fill_attrs` 1.17ms。
 - 与 vifm 0.15 同机同口径（77.63 ms）比较：差距从 4.23× 收窄到 1.22×。**注意**：95.06ms 是四项优化叠加后的结果，单项归因见前几节；真实 Downloads（多数文件有扩展名）本就不触发嗅探，收益会小于合成 10k 无扩展名目录。
 - `LARGE-DIR-4` 取代原提案中的「常驻内存评估」——后者在 span 数据显示加载段为主因后失去优先级，若仍需处理 ~2× `VmHWM` 另立任务。
+
+## YANK-ALIGN 审计结论（2026-12-10，用户 vifmrc 对照）
+
+参照 `~/.config/vifm/vifmrc:206-234`：`yc` = `copy-file-to-clipboard.sh %f %i`（复制**文件对象**，供其它文件管理器右键/ctrl-v 粘贴文件）；`yf`/`yn` = `%f:p` / `%f:t`（全路径/文件名，多行换行）；大小写变体 `YF`/`YN` 为单行空格（本轮不要求）。`vnoremap` 明确把 Visual 选区传给同一脚本。
+
+| 入口 | yy | yn | yf | yc | 数字前缀 | 多选 |
+|---|---|---|---|---|---|---|
+| 目录列表 | `execute_action` Yank（内部缓冲，供 p/P）；Visual 态另写剪贴板（`keys.rs:2379-2434`、`2975-3116`） | `CopyName`（`selected_names`，`keys.rs:2612`） | `CopyPath`（同） | **`CopyContent`=读文件内容**（`keys.rs:2621-2653`） | yy 支持；yn/yf/yc **不支持**（`selected_names` 不接收 count） | yy/yn/yf/yc 走 tags/Visual；yc 多选时逐文件内容拼接 |
+| `o` frecency | `frec_pane_key` 内部 yank | `keys.rs:2063-2072` 当前条目 | 同 | **`read_to_string` 内容**（`2071`） | 均不支持 | 均不支持（只取 `pane.cursor`） |
+| `O`/`:find`/`:grep` | `lf.yank_texts()`（`state.rs:926-947`）支持 Visual/tags | `keys.rs:1193-1197` 仅 `lf.selected()` | 同 | **`read_to_string`**（`1199-1205`） | 均不支持 | yy 支持；yn/yf/yc 不支持 |
+| `:grep` 折叠后 yy | `yank_texts` 折叠=文件路径、展开=匹配行文本（符合 SEARCH-CONTRACT §4.4/4.6） | — | — | — | — | — |
+
+**差异结论**：
+1. **契约错**：LIST-CONTRACT §6:127-128 写「`yy` 复制到系统剪贴板」，实际 Normal 态 yy 只写 rvifm 内部 yank 缓冲（`state.yank`）供 `p`/`P`；剪贴板只在 Visual 态顺带写。需改写为「内部 yank 缓冲（p/P 粘贴）」。
+2. **yc 语义错**：rvifm 把 `yc` 实现为「复制文件内容/目录清单」，而 vifmrc 的 yc 是**复制文件对象**到系统剪贴板。需改为写入文件 URI 列表（x11 `xclip -t text/uri-list` / wayland `wl-copy -t text/uri-list`），OSC52 不能承载文件对象，需单独路径。文件内容复制应另绑键（如 `yc` 旧行为可用 `Action` 保留但改默认键）。
+3. **数字前缀缺失**：只有目录列表 yy 支持 `N`；yn/yf/yc 与各搜索/frecency 入口均不支持。
+4. **多选范围不全**：目录列表 `selected_names` 与 `live_find_key` yy 支持 tags/Visual，但 yn/yf/yc 在 frecency 与搜索视图只取当前一条。
+5. **适用范围**：四个入口都有 y 序列键位，但语义不一致；用户要求的「所有文件列表 Normal 模式一致」尚未达成。
+
+**待用户确认**：yc 文件对象剪贴板的实现范围（URI-list + 是否保留旧内容复制为另一键）、是否一并统一数字前缀与多选（预计改动 keys.rs 三处处理器 + 新剪贴板函数 + 契约矩阵）。
