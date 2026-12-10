@@ -105,6 +105,9 @@ pub fn icon_for_entry(path: &Path, is_exec: bool, theme: IconTheme) -> IconInfo 
 /// 只嗅探常规文件——FIFO/socket/设备文件 `open` 或 `read` 会永久阻塞
 /// （实测：目录里含 FIFO 时整个 TUI 卡死，`/tmp` 即含 socket/FIFO）。
 fn sniff_text(path: &Path) -> bool {
+    // LARGE-DIR-3：无扩展名文件每条目都会走这里（open + 读 4KB），
+    // 单独计时确认它是否是 10k 目录加载的大头。
+    let _sniff_span = crate::perf_log::Span::new("icon_sniff");
     use std::io::Read;
     let Ok(meta) = std::fs::metadata(path) else {
         return false;

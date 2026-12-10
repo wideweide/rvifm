@@ -2972,3 +2972,10 @@ cat /tmp/rvifm.log
 - `tab.rs::load_entries`：`active_theme()` 从每条目调用提到循环外（IconTheme 为 Copy），`Vec::with_capacity(1024)`；`ignore_case_sort`（默认 true）从 `sort_by` 比较内反复 `to_lowercase()`（O(n log n) 次分配）改为 `sort_by_cached_key` 每元素只算一次键（O(n)）；大小写敏感分支保留原 `sort_by` 直接比较，避免反而引入分配。稳定排序与 dirs-first 语义不变。
 - 10k pty 首帧：251.64 → 227.74 ms（约 9.5%）。收益小于预期，说明加载段还有更大头。源码线索：`icons.rs::sniff_text` 对**无扩展名文件**每个都 `File::open` + 读 4KB（`icon_for_entry` 在 devicons 给默认 glyph 时触发）；合成 10k 测试全是 `f000000` 这类无扩展名文件，可能是该场景主因——用户真实 Downloads 多数文件有扩展名，不触发嗅探。需 LARGE-DIR-3 的 span 数据确认，不在此处臆断扩大改动。
 - 本轮并行 `cargo test` 曾出现 2 个主题测试偶发失败（GAP-3 既有项），`--test-threads=1` 复跑 987 全绿，非本次改动引入。
+
+### LARGE-DIR-3 span 实测与下一缺口（2026-12-10）
+
+- `scripts/perf_10k.py`：隔离 HOME + 10k 空文件 + pty 24×80，按「路径标记 + 首个条目同时出现」计时，1 次预热 + N 次采样，输出中位数；支持 `--perf-log` 直接采 span。
+- 带日志的 10k 采样（`/tmp/perf10k-spans.log`）：`dir_load` 2 次共 438.6ms（≈219ms/次）、`dir_sort` 2 次共 4.3ms（≈2.17ms/次）、`icon_sniff` **20,000 次共 121.5ms**（≈60ms/次，且含每条 span 的日志写入开销）、`render_closure` 3.42ms、`list_build` 2.62ms。
+- **结论修正**：排序不是加载段主因（2.17ms）；`dir_load` 的 ~219ms 主要在 `read_dir` 逐条目处理，其中无扩展名文件的 `sniff_text`（每条目 `File::open` + 读 4KB）占显著份额。LARGE-DIR-2 的 9.5% 首帧收益来自列表构建/排序的小头，不是加载段大头。
+- **下一候选方案（待用户确认，不擅自实施）**：大目录下对无扩展名文件**延后图标嗅探**——加载时统一用默认图标，仅在条目进入可见区/真正渲染时按需嗅探（可复用现有 `fill_visible_attrs` 的可见行机制）；或提供 `[ui] icon_sniff = false` 配置让用户关闭。需权衡「无扩展名文件图标准确性」与加载速度，用户确认后方可立项。

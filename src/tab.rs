@@ -2758,6 +2758,9 @@ pub fn filter_matches(pattern: &str, name: &str) -> bool {
 
 /// 读取并排序目录条目：按配置决定隐藏文件与排序（M5-2）。
 pub fn load_entries(dir: &Path, config: &Config) -> std::io::Result<Vec<FileItem>> {
+    // LARGE-DIR-3：目录加载（read_dir + 图标嗅探 + 排序）整体计时；
+    // disabled 时 Span::new 返回 None、零开销。
+    let _dir_load_span = crate::perf_log::Span::new("dir_load");
     // LARGE-DIR-2：10k 目录每条目都调 active_theme()（RwLock 读 + 环境判断），
     // 提前取一次（IconTheme 为 Copy）；容量预分配减少 realloc。
     let theme = crate::icons::active_theme();
@@ -2820,6 +2823,7 @@ pub fn load_entries(dir: &Path, config: &Config) -> std::io::Result<Vec<FileItem
     // LARGE-DIR-2：ignore_case_sort（默认 true）原先在每次比较里都对两个
     // 名字 `to_lowercase()`（O(n log n) 次分配）；`sort_by_cached_key` 每元素
     // 只算一次键（O(n)），保持 dirs-first / 大小写不敏感 / 稳定排序语义。
+    let _sort_span = crate::perf_log::Span::new("dir_sort");
     if config.ignore_case_sort {
         items.sort_by_cached_key(|item| {
             (

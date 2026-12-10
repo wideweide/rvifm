@@ -2199,5 +2199,5 @@
 
 - [x] LD-1 10k 目录 `list_build` 不再随条目总数线性增长；可见行构建后首帧相比 251.64 ms 基线有可量化下降（2026-12-10：`list_build` 27.77→2.99ms，首帧帧内耗时 50.03→4.20ms）
 - [x] LD-2 滚动到底不再出现「只剩一行」回归；`..` 行、Visual/选区高亮、鼠标点击命中的渲染回归全绿（新增 `largedir1_scroll_to_bottom_renders_full_viewport`；987 单测 + 13 CLI 全绿）
-- [ ] LD-3 排序语义不变（dirs-first / ignore_case / 稳定排序；已由 987 单测覆盖）；加载阶段 span 与可复跑基准见 LARGE-DIR-3（待验）
+- [x] LD-3 排序语义不变（dirs-first / ignore_case / 稳定排序；987 单测覆盖）；加载阶段 `dir_load`/`dir_sort`/`icon_sniff` span 与 `scripts/perf_10k.py` 可复跑基准已落地
 - [ ] LD-4 常驻内存优化仅在有实测收益数据时实施（待确认，待验）

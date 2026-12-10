@@ -1838,5 +1838,5 @@
 
 - [x] LARGE-DIR-1 可见行列表构建：`list_items` 只构建 `scroll..scroll+height`，`ListState.selected = cursor - scroll` / `offset = 0`，双 pane 同策略；覆盖 `..` 行 / 选区 / 鼠标命中回归（见 SPEC LARGE-DIR 1；2026-12-10 完成：10k 插桩 list_build 27.77→2.99ms、首帧 50.03→4.20ms；新增 `largedir1_scroll_to_bottom_renders_full_viewport` 防「滚到底只剩一行」回归）
 - [x] LARGE-DIR-2 排序热路径降本：`sort_by_key` 预计算小写键替代比较内 `to_lowercase()`；`active_theme()` 提到循环外、`Vec` 预分配（见 SPEC LARGE-DIR 2；2026-12-10 完成：`sort_by_cached_key` 每元素只算一次小写键、大小写敏感分支保持原 `sort_by` 语义；10k pty 首帧 251.64→227.74ms，theme 主题测试并行偶发 flake 经单线程复跑全绿）
-- [ ] LARGE-DIR-3 加载阶段 span（`dir_load` / `sort`）+ 10k pty 首帧基准脚本化（见 SPEC LARGE-DIR 3）
+- [x] LARGE-DIR-3 加载阶段 span（`dir_load` / `sort`）+ 10k pty 首帧基准脚本化（见 SPEC LARGE-DIR 3；2026-12-10 完成：`tab.rs` 加 `dir_load`/`dir_sort` span、`icons.rs` 加 `icon_sniff` span；`scripts/perf_10k.py` 可复跑。实测 dir_sort 2.17ms、dir_load ~219ms/次、icon_sniff 20k 次共 121.5ms（含日志开销））
 - [ ] LARGE-DIR-4 常驻内存评估（可选；`FileItem.icon` 改渲染时查表，须先有实测收益数据）（见 SPEC LARGE-DIR 4）
