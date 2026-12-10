@@ -1855,3 +1855,16 @@
 - [x] RESEARCH-STREAM-ARCHIVE-1 调研 iluvatar / indexed_deflate / deb ar 层，写 docs/RESEARCH-STREAM-ARCHIVE.md（crate 覆盖、索引成本、seek 延迟、bzip2 C binding、缓存位置、UI 降级建议；2026-12-10 完成：iluvatar 0.7 主推、bzip2 不启用、deb 两级缓存、zstd/xz 索引需封顶、UI 用「索引中」进度态）
 - [x] RESEARCH-STREAM-ARCHIVE-2 benchmark（examples/stream_archive_index_bench/）：100MB / 1GB 合成归档测首索引/索引大小/二次加载/预览延迟，输出 CSV（2026-12-10 完成：100MB 六格式 + 1GB 六格式全通，CSV 输出；bzip2 1GB 首索引 441.8s 出局证据）
 - [x] RESEARCH-STREAM-ARCHIVE-3 补充五项（集成可行性）：依赖边界（iluvatar gz/xz/zst 无 C binding、sevenz-rust2 bzip2=libbz2-rs-sys 纯 Rust、ISO 候选纯 Rust）、格式覆盖表、当前 VFS list() 评估（打开全扫、增量集成可行）、ISO 支持（isomage 首选、零依赖）、yyp/:extract 改动范围 + benchmark member_extract（见 docs/RESEARCH-STREAM-ARCHIVE.md §6；2026-12-10 完成）
+
+## IDX — 流式归档索引实现（2026-12-10 用户指令；基于 RESEARCH-STREAM-ARCHIVE）
+> 硬约束：iluvatar default-features=false + gzip/xz/zstandard（无 bz2）；xz/zst BudgetRatio(0.02) 封顶；tar.bz2 维持现状；zip/tar/7z 不动；缓存键 sha256(路径+大小+mtime)；后台索引不阻塞 UI；ISO 用 isomage 独立实现；预热默认关闭。顺序 IDX-1..9。
+
+- [x] IDX-1 依赖引入：iluvatar（正式依赖，features gzip/xz/zstandard）+ isomage；cargo tree 确认零 C binding，输出到 NOTES
+- [x] IDX-2 IndexedArchiveFs 后端：open 查缓存→from_parts / 未命中后台建索引（进度态）；list/read/metadata 映射 iluvatar；前置检查结论在 NOTES
+- [x] IDX-3 索引缓存层：$XDG_CACHE_HOME/rvifm/archive-index/<sha256>.idx；临时文件+rename；损坏删除重建；:archive-index clear 清理入口
+- [x] IDX-4 首次索引 UI 降级：状态栏「索引中 N% · 成员 M/K」；部分成员先展示；失败回退「按 Enter 浏览」
+- [x] IDX-5 deb 两级（ar 层现状达标，成员级键方案入 NOTES）索引：ar 层 iluvatar ar 引擎；data.tar.* 成员级索引（缓存键含内容指纹，方案先入 NOTES）
+- [x] IDX-6 ISO 支持：IsoFs（isomage detect_and_parse_filesystem）实现 ArchiveFs；open_dispatch 增 .iso 分派；权限降级记 NOTES
+- [x] IDX-7 yyp/:extract 索引路径验证：确认走 read_file；benchmark member_extract_ms；护栏/zip-slip/撤销栈不动
+- [x] IDX-8 按需预热：[archive] preindex_on_browse 默认 false；首次 VFS 打开/w 预览触发；true 时浏览目录预热
+- [x] IDX-9 文档同步：SPEC MUST 边界、GUIDE 索引缓存说明、NOTES 决策、ACCEPTANCE 验收条目

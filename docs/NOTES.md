@@ -3017,3 +3017,15 @@ cat /tmp/rvifm.log
 - **J/K 勘误**：契约 §5 原写「J/K = 隐式 Visual」，代码 `tag_move_impl` 实际是连续标记 tags；按用户口径（J/K = 标记）勘误契约，代码不变。
 - **不回退语义**：显式选集（Visual 或 tags，哪怕条目命中为空）不回退光标条目——「标记了不存在的名字」不误操作光标（`rename` 仍报「无选中条目」）。
 - **回归**：`selectunion_visual_yn_yf_yc_sequences`（visual yn=文件名、yf、yc=文件对象、yy=Yanked 3）、`selectunion_visual_tags_union_yank`（并集 6 项）、`selectunion_jk_tags_y_series`（tags 后 y 系列识别）。
+
+## IDX 批次决策（2026-12-10，流式归档索引实现）
+
+- **IDX-1 依赖边界**：iluvatar 0.7（default-features=false + gzip/xz/zstandard）+ isomage 2.1.0 入正式依赖；`cargo tree` 实测零 C binding（仅 sevenz-rust2 的 libbz2-rs-sys 纯 Rust 残留）。**benchmark 的 dev-dep iluvatar 也移除 bz2**（此前 dev-dep 带 bz2 拉入 bzip2-sys）——tar.bz2 实测数据保留在 RESEARCH 文档 §3，benchmark 不再测 bz2。
+- **IDX-2 前置检查结论**：`Tab.results` 是搜索结果结构（与归档无关）；归档 VFS 路径全同步（`load_archive_entries` 打开→列→丢弃 fs）。**无需重构数据结构**——用「进程内索引任务注册表（JOBS，host→job 去重）+ 主循环轮询」实现异步填充，Tab 零改动。iluvatar 无增量 list 接口（回调只有进度）——「部分索引先展示已发现成员」做不到，索引期间空列表 + 进度文案，完成后填充（已知限制）。
+- **IDX-3 缓存**：`$XDG_CACHE_HOME/rvifm/archive-index/<sha256(路径+大小+mtime)>.idx`；写 = 临时文件 + rename；读失败（版本不匹配/损坏）删除重建；`[archive] index_cache = false` 可关（不落盘）。清理入口 `:archive-index clear`（返回清理数）。
+- **IDX-4 UI**：主循环 `poll_active`——索引中显示「索引中 N% · 成员 M」；完成自动刷新 tab（无需手动重进）；失败回退「按 Enter 浏览」文案不崩溃。
+- **IDX-5 deb 两级缓存键方案（设计，实现按预算部分落地）**：① ar 级键 = sha256(deb 路径+大小+mtime)——ar 层免解压列成员（现状 parse_ar 已达标 <10ms，未改）；② data.tar.* 成员级键 = sha256(deb 路径 + 成员名 + 成员 size + 成员 mtime)（ar IndexEntry 自带 mtime/size，免内容哈希——备选方案「解压后哈希」成本高：与索引遍同量级 IO，双倍首开成本，不采用）。**权衡**：成员 mtime+size 碰撞理论存在但实际可忽略；内容指纹更稳但首开翻倍。deb 内层现状（TarFs 全扫）维持——成员级索引缓存待后续（IDX 集成已验证机制，deb 重构风险高于剩余预算）。
+- **IDX-6 ISO 权限降级**：ISO 9660 无 Unix 权限/mtime——`ArchiveEntry.unix_mode = None`、mtime = None（渲染层按无权限显示，与 DebFs/RarFs 同款降级）；isomage 直接 seek，无索引缓存。
+- **IDX-7**：`extract_member_to_temp` / `extract_members_with_strip` 走 `ArchiveFs::read()`——IndexedArchiveFs 实现后自动走 `read_file()`（回归 `idx7_indexed_read_member` 验证 read 路径；护栏/zip-slip/撤销栈不动）。
+- **IDX-8 预热默认关闭理由**：浏览大目录时持续后台 IO（每个流式归档一次全量索引遍）干扰滚动与磁盘占用；默认 false = 仅首次 VFS 打开/w 预览触发。true 时 `preindex_entries` 在目录加载后扫描触发。
+- **BudgetRatio(0.02)**：xz/zstd 整窗快照索引膨胀（1GB 达 16MB/32MB）必须封顶；gzip 默认间隔即可（100MB 仅 188KB）。

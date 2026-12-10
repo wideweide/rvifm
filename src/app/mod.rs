@@ -1184,6 +1184,9 @@ fn run_with_initial_mode(
         Tab::from_physical(&std::env::current_dir()?, config.clone())?,
         allow_image_query,
     );
+    // IDX-8：启动时设置索引缓存开关与预热开关（先取后移动）。
+    crate::archive::set_preindex_on_browse(config.archive.preindex_on_browse);
+    crate::archive::configure_archive_cache(config.archive.index_cache);
     state.config = config;
     // M85：构造期已按配置关闭查询；这里再次兜底（含运行时配置重载路径）。
     if !state.config.preview.image_protocol_query {
@@ -1627,6 +1630,16 @@ fn run_with_initial_mode(
         // M92-1：收割后台目录加载结果（代次 + 路径双校验）。
         let dir_cfg = state.config.clone();
         state.drain_dir_loads(&dir_cfg);
+        // IDX-4/8：归档索引任务轮询（完成刷新列表 / 进度文案）+ 目录预热。
+        {
+            let cfg = state.config.clone();
+            if let Some(m) = crate::archive::poll_active(&mut state, &cfg)
+                && msg.is_none()
+            {
+                msg = Some(m);
+            }
+            crate::archive::preindex_entries(&state, &cfg);
+        }
         // SORT-PREFETCH：收割后台元数据补齐进度（状态栏提示；完成时
         // 自动应用挂起排序）。
         if let Some(progress) = state.drain_attrs_prefetch(&dir_cfg)

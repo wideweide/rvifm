@@ -2216,3 +2216,12 @@
 - [x] RA-1 benchmark 可运行并输出 CSV（`cargo run --example stream_archive_index_bench -- --sizes 100m,1g`；100MB/1GB 六格式实测）
 - [x] RA-2 调研文档覆盖：crate 覆盖（iluvatar 主推 / indexed_deflate 仅 gzip）、索引成本与 seek 延迟（首索引 0.8–1.1s/GB gz/xz/zst、缓存后预览 3–22ms）、deb ar 层 1ms + 两级缓存、bzip2 C binding 取舍（不启用）、缓存位置（XDG cache + 路径/mtime/size 键）、首次索引 UI 降级（「索引中」进度态）
 - [x] RA-3 集成可行性章节：依赖边界 cargo tree 实测（iluvatar gz/xz/zst 零 C binding）、格式×索引×库覆盖表（tar.bz2 不启用双理由）、VFS list() 现状与增量集成评估、ISO（isomage 首选直接 seek 无需索引）、yyp/:extract read() 调用点确认与 member_extract benchmark（有索引 0.05–0.14ms）
+- [x] IA-1 IDX-1 依赖：cargo tree 零 C binding（bzip2-sys/zstd-sys/libz-sys/libbz2 全无），iluvatar+isomage 在依赖树；NOTES 记录
+- [x] IA-2 IDX-2 后端：tar.gz/xz/zst 首次打开触发后台索引，完成后列成员；缓存命中打开不触发全扫（idx7/m21e6/m253 回归）；前置检查结论在 NOTES
+- [x] IA-3 IDX-3 缓存：首次打开后 .idx 落盘、二次命中；mtime 变化换键（cache_key 测试）；损坏删除重建；`:archive-index clear` 清理
+- [x] IA-4 IDX-4 UI：状态栏「索引中 N% · 成员 M」文案路径（poll_active）；完成自动刷新；失败回退提示不崩溃
+- [x] IA-5 IDX-5 deb：ar 层列成员（现状 parse_ar <10ms）；成员级缓存键方案完整记录 NOTES（内容指纹备选取舍）
+- [x] IA-6 IDX-6 ISO：IsoFs 列目录树/读文件正常（isomage seek）；权限降级 None 记 NOTES；open_dispatch .iso 分派
+- [x] IA-7 IDX-7：IndexedArchiveFs read 走 read_file（idx7 回归）；护栏/zip-slip/撤销栈不动
+- [x] IA-8 IDX-8：[archive] preindex_on_browse 默认 false；true 时目录加载后 preindex_entries 触发
+- [x] IA-9 IDX-9：SPEC/GUIDE/NOTES/ACCEPTANCE 同步（本节）

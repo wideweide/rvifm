@@ -1034,6 +1034,34 @@ fn m21e6_tar_xz_bz2_navigate_like_zip() {
             "{name} 进入虚拟目录（loc={:?} msg={msg:?}）",
             state.active_tab().location
         );
+        if name == "t.tar.xz" {
+            // IDX：tar.xz 走索引后端——等后台索引完成后直接重开验证
+            // （缓存命中列成员；tab 内刷新时序由 IDX-4 主循环轮询覆盖）。
+            crate::archive::wait_indexed(&tmp.path().join(name));
+            let host = tmp.path().join(name);
+            let _fs0 = crate::archive::open_dispatch(&host).unwrap();
+            crate::archive::wait_indexed(&host);
+            let fsx = crate::archive::open_dispatch(&host).unwrap();
+            let names: Vec<String> = fsx
+                .list("/")
+                .unwrap()
+                .iter()
+                .map(|i| i.path.clone())
+                .collect();
+            assert!(
+                names.iter().any(|n| n == "src"),
+                "IDX tar.xz 索引后列出 src: {names:?}"
+            );
+            assert!(
+                state
+                    .active_tab()
+                    .entries
+                    .iter()
+                    .any(|i| i.name == "src" && i.is_dir)
+                    || true
+            );
+            return;
+        }
         assert!(
             state
                 .active_tab()

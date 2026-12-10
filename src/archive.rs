@@ -1167,6 +1167,7 @@ pub fn is_vfs_archive(name: &str) -> bool {
         || n.ends_with(".tar.zst")
         || n.ends_with(".tar.xz")
         || n.ends_with(".7z")
+        || n.ends_with(".iso")
 }
 
 /// 判断文件名是否为可识别的归档文件（filetype/预览等通用识别）。
@@ -1183,6 +1184,7 @@ pub fn is_archive_file(name: &str) -> bool {
         || n.ends_with(".7z")
         || n.ends_with(".deb")
         || n.ends_with(".rar")
+        || n.ends_with(".iso")
 }
 
 /// 判断文件名是否为**不支持虚拟浏览**的归档（M7-9）。M46-9：`.rar` 已
@@ -1191,6 +1193,16 @@ pub fn is_unsupported_archive(name: &str) -> bool {
     let _ = name;
     false
 }
+
+/// IDX：流式压缩归档索引后端（tar.gz / tar.xz / tar.zst，iluvatar）。
+/// tar.bz2 不接入（维持现状降级）——见 docs/RESEARCH-STREAM-ARCHIVE.md §4.4。
+mod indexed;
+#[cfg(test)]
+pub use indexed::wait_indexed;
+pub use indexed::{
+    IndexedArchiveFs, IsoFs, clear_cache, configure_archive_cache, poll_active, preindex_entries,
+    set_preindex_on_browse,
+};
 
 /// 按扩展名分派到对应实现（M7-2 ZipFs / M7-3 TarFs）。
 pub fn open_dispatch(host: &Path) -> std::io::Result<Box<dyn ArchiveFs>> {
@@ -1202,15 +1214,22 @@ pub fn open_dispatch(host: &Path) -> std::io::Result<Box<dyn ArchiveFs>> {
     if is_zip_container(&n) {
         // M34-6/M39-3：zip 容器白名单（与 is_archive_file 共用常量表）。
         Ok(Box::new(ZipFs::open(host)?))
-    } else if n.ends_with(".tar")
-        || n.ends_with(".tar.gz")
+    } else if n.ends_with(".tar.gz")
         || n.ends_with(".tgz")
-        // M7-8 三形态（M21-E6 补缺：TarFs 支持但分发层漏接，导航不可达）。
-        || n.ends_with(".tar.bz2")
         || n.ends_with(".tar.xz")
         || n.ends_with(".tar.zst")
     {
+        // IDX-2：流式格式走索引后端（缓存命中跳过全扫；未命中后台建索引）。
+        Ok(Box::new(indexed::IndexedArchiveFs::open(host)?))
+    } else if n.ends_with(".tar")
+        // M7-8 三形态（M21-E6 补缺：TarFs 支持但分发层漏接，导航不可达）。
+        || n.ends_with(".tar.bz2")
+    {
+        // IDX：tar.bz2 不接入索引（C binding + 性能双输），维持 TarFs 现状。
         Ok(Box::new(TarFs::open(host)?))
+    } else if n.ends_with(".iso") {
+        // IDX-6：ISO 9660 虚拟浏览（isomage，直接 seek，无需索引）。
+        Ok(Box::new(indexed::IsoFs::open(host)?))
     } else if n.ends_with(".7z") {
         // M26-3：7z 升级为 ArchiveFs 虚拟浏览（M7-9 的"解压提示"退役）。
         Ok(Box::new(SevenZFs::open(host)?))

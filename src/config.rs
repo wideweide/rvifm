@@ -108,12 +108,21 @@ impl Default for ImeConfig {
 #[serde(default)]
 pub struct ArchiveConfig {
     pub checksum: String,
+    /// IDX-3：归档索引缓存开关（默认开；false 时索引仅存内存不落盘）。
+    #[serde(default = "default_true")]
+    pub index_cache: bool,
+    /// IDX-8：浏览目录时后台预热流式归档索引（默认关——避免浏览大目录
+    /// 时持续后台 IO；仅首次 VFS 打开 / w 预览触发索引）。
+    #[serde(default)]
+    pub preindex_on_browse: bool,
 }
 
 impl Default for ArchiveConfig {
     fn default() -> Self {
         Self {
             checksum: "md5".to_owned(),
+            index_cache: true,
+            preindex_on_browse: false,
         }
     }
 }

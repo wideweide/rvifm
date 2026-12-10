@@ -29,6 +29,7 @@ const PREVIEW_BYTES: usize = 64 * 1024;
 enum Format {
     Gz,
     Xz,
+    #[allow(dead_code)] // IDX-1：bz2 feature 已移除，保留枚举位供参考（数据在调研文档）。
     Bz2,
     Zst,
     DebGz, // deb 容器 + data.tar.gz
@@ -348,7 +349,6 @@ fn main() {
         for fmt in [
             Format::Gz,
             Format::Xz,
-            Format::Bz2,
             Format::Zst,
             Format::DebGz,
             Format::DebXz,

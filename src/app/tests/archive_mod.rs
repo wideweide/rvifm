@@ -152,7 +152,9 @@ fn m253_archive_tar_gz_roundtrip() {
     );
     let dest = tmp.path().join("bundle.tar.gz");
     assert!(dest.exists());
-    // gzip 真压缩产物：读端解包验证。
+    // gzip 真压缩产物：读端解包验证（IDX：tar.gz 走索引后端——等完成）。
+    let _fsx0 = crate::archive::open_dispatch(&dest).unwrap();
+    crate::archive::wait_indexed(&dest);
     let fsx = crate::archive::open_dispatch(&dest).unwrap();
     let names: Vec<String> = fsx
         .list("/")
@@ -1756,4 +1758,27 @@ fn m120_archive_absolute_target_dir() {
 fn previewsaudit_archive_temp_extract_gated_by_view_mode() {
     assert!(!crate::app::exec::archive_preview_extract_allowed(false));
     assert!(crate::app::exec::archive_preview_extract_allowed(true));
+}
+
+/// IDX-7：索引后端读成员（yyp/:extract 同路径）——read_file 而非全扫。
+#[test]
+fn idx7_indexed_read_member() {
+    let tmp = TempDir::new().unwrap();
+    let host = tmp.path().join("bundle.tar.gz");
+    let inner = tmp.path().join("inner.tar");
+    crate::archive::make_test_tar(&inner, false);
+    let mut f = std::fs::File::open(&inner).unwrap();
+    let mut gz = flate2::write::GzEncoder::new(
+        std::fs::File::create(&host).unwrap(),
+        flate2::Compression::default(),
+    );
+    std::io::copy(&mut f, &mut gz).unwrap();
+    gz.finish().unwrap();
+    drop(f);
+    let _fs0 = crate::archive::open_dispatch(&host).unwrap();
+    crate::archive::wait_indexed(&host);
+    let mut fsx = crate::archive::open_dispatch(&host).unwrap();
+    // make_test_tar 含 readme.md——读它验证 read_file 路径。
+    let data = fsx.read("readme.md").unwrap();
+    assert_eq!(String::from_utf8_lossy(&data), "hi");
 }

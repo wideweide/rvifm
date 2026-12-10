@@ -14,6 +14,11 @@ exclude = ["fuzz"]
 [dependencies]
 russh = "0.65"
 russh-sftp = "3.0"
+# IDX：流式压缩归档索引（iluvatar 0.7，default-features=false + gzip/xz/zstandard，
+# 无 bz2——C binding + 性能双输，见 RESEARCH-STREAM-ARCHIVE §4.4 / NOTES IDX）。
+iluvatar = { version = "0.7", default-features = false, features = ["gzip", "xz", "zstandard"] }
+# IDX-6：ISO 9660 虚拟浏览（isomage 2.1，零运行时依赖、MIT、无 unsafe、不经 iluvatar）。
+isomage = "2.1"
 tokio = { version = "1.54.1", features = ["full"] }
 bzip2-rs = "0.1.2"
 devicons = "0.6.13"
@@ -71,7 +76,9 @@ path = "src/main.rs"
 tempfile = "3.27.0"
 # RESEARCH-STREAM-ARCHIVE：流式压缩归档索引调研 benchmark（iluvatar 0.7，
 # dev-dep 不进发布依赖树；examples/stream_archive_index_bench 专用）。
-iluvatar = { version = "0.7", features = ["gzip", "bz2", "xz", "zstandard"] }
+# IDX-1：bz2 已移除（硬约束：依赖树零 C binding）——tar.bz2 实测数据在
+# docs/RESEARCH-STREAM-ARCHIVE.md §3，benchmark 不再测 bz2。
+iluvatar = { version = "0.7", default-features = false, features = ["gzip", "xz", "zstandard"] }
 # M40-1：criterion 性能基准（benches/rvifm_bench.rs；dev-dep 不进发布依赖树）。
 criterion = { version = "0.7", default-features = false, features = [
     "cargo_bench_support",

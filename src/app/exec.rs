@@ -4080,6 +4080,18 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
                 }
             }
         }
+        Some("archive-index") => {
+            // IDX-3：归档索引缓存清理（`:archive-index clear` 删除整个缓存目录）。
+            match parts.nth(1).map(|s| s.to_ascii_lowercase()) {
+                Some(s) if s == "clear" => {
+                    let n = crate::archive::clear_cache().map_err(|e| e.to_string())?;
+                    Ok(ExecOutcome::Done {
+                        msg: Some(format!("已清理 {n} 个索引缓存文件")),
+                    })
+                }
+                _ => Err("用法: :archive-index clear".to_owned()),
+            }
+        }
         Some("archive") => {
             // M25-3/M25-4/M48-8：归档创建；M119：可选首参 left/right 指定
             // 产物栏（其它参数保持默认/原语义），缺省仍为对侧栏。

@@ -3806,3 +3806,17 @@ append_rules = [
 **OUT_OF_SCOPE**：vifm 的大写 `YF`/`YN` 单行空格模式（用户本轮未要求）；命令补全/查看区文本的既有复制语义。
 
 **门禁**：契约矩阵与代码一致；各入口 yy/yc/yn/yf 的单选、多选、数字前缀回归全绿。
+
+---
+
+## ARCHIVE-INDEX — 流式归档索引（IDX，2026-12-10 用户指令）
+
+**MUST**
+
+1. **格式覆盖**：tar.gz / tar.xz / tar.zst（及 .tgz）走 `IndexedArchiveFs`（iluvatar 0.7，default-features=false + gzip/xz/zstandard，**无 bz2**——C binding + 性能双输）；zip/tar/tar.bz2/7z 现有路径不动；`.iso` 走 `IsoFs`（isomage 2.1，零运行时依赖，不经 iluvatar）。
+2. **缓存**：`$XDG_CACHE_HOME/rvifm/archive-index/<sha256(路径+大小+mtime)>.idx`；`[archive] index_cache = false` 可关；写用临时文件+rename；损坏/版本不匹配删除重建；`:archive-index clear` 清理。
+3. **首次索引**：后台线程（注册表去重），UI 不阻塞——空列表 + 「索引中 N% · 成员 M」文案；完成主循环自动刷新；失败回退「按 Enter 浏览」。xz/zstd 索引用 `BudgetRatio(0.02)` 封顶。
+4. **预热**：`[archive] preindex_on_browse` 默认 **false**（仅首次 VFS 打开/w 预览触发；true 时浏览目录后台预热）。
+5. **ISO 权限降级**：无 Unix 权限/mtime，`ArchiveEntry` 给 None（与 DebFs/RarFs 同款）。
+
+**OUT_OF_SCOPE**：tar.bz2 索引（维持 >64MB 降级提示）；deb 成员级索引缓存（键方案在 NOTES，实现待后续）；预览已开启场景的其它异步化。
