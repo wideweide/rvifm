@@ -2953,7 +2953,21 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                 // 视觉上与普通目录项区分（置灰）。
                 Style::new().add_modifier(Modifier::DIM)
             };
-            frame.render_widget(Paragraph::new(Line::from("../")).style(parent_style), p);
+            // IDX-UI-2：未索引流式归档——`..` 行显示盲文 spinner + 进度。
+            let mut parent_line = Line::from("../");
+            if let crate::tab::Location::Archive { host, .. } = &tab.location {
+                let name = host.to_string_lossy().into_owned();
+                if crate::archive::needs_index_badge(&name)
+                    && let Some(msg) = crate::archive::indexing_hint(host)
+                {
+                    let spinner = "⠋";
+                    parent_line = Line::from(vec![
+                        Span::from(format!("{spinner} ")),
+                        Span::styled(msg, Style::new().fg(Color::Cyan)),
+                    ]);
+                }
+            }
+            frame.render_widget(Paragraph::new(parent_line).style(parent_style), p);
             rest
         } else {
             left_inner
@@ -3036,6 +3050,22 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                         state.config.ui.icons,
                     )),
                 ];
+                // IDX-UI-1：流式归档索引角标（○/…/✓/!；tar.bz2/rar 红 !）。
+                if !item.is_dir
+                    && let Some(base) = match &tab.location {
+                        crate::tab::Location::Physical(base) => Some(base.clone()),
+                        _ => None,
+                    }
+                    && let Some(badge) =
+                        crate::archive::badge_for(&base.join(&item.name), &item.name)
+                {
+                    let bstyle = match badge {
+                        "✓" => Style::new().fg(Color::Green),
+                        "!" => Style::new().fg(Color::Yellow),
+                        _ => Style::new().fg(Color::DarkGray),
+                    };
+                    spans.push(Span::styled(format!(" {badge} "), bstyle));
+                }
                 let mut budget = name_budget;
                 if tab.tree.is_some() {
                     let depth = item.name.matches('/').count();

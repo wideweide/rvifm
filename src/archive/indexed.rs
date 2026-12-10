@@ -23,8 +23,13 @@ use iluvatar::{BudgetRatio, IndexProgress};
 pub struct IndexJob {
     pub done: AtomicBool,
     pub failed: AtomicBool,
+    pub cancelled: AtomicBool,
     pub percent: AtomicU64,
     pub members: AtomicUsize,
+    /// IDX-UI-2：索引中发现成员的路径（回调更新，list 期间先展示）。
+    pub discovered: Mutex<Vec<String>>,
+    /// 首索引耗时（ms，status 命令用）。
+    pub started_ms: u64,
 }
 
 impl IndexJob {
@@ -32,8 +37,17 @@ impl IndexJob {
         Arc::new(Self {
             done: AtomicBool::new(false),
             failed: AtomicBool::new(false),
+            cancelled: AtomicBool::new(false),
             percent: AtomicU64::new(0),
             members: AtomicUsize::new(0),
+            discovered: Mutex::new(Vec::new()),
+            started_ms: {
+                use std::time::{SystemTime, UNIX_EPOCH};
+                SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .map(|d| d.as_millis() as u64)
+                    .unwrap_or(0)
+            },
         })
     }
 }
@@ -240,6 +254,9 @@ fn build_index_thread(host: PathBuf, job: Arc<IndexJob>) {
             size,
             BudgetRatio::new(0.02),
             |p: &IndexProgress| {
+                if job.cancelled.load(Ordering::Relaxed) {
+                    return false; // IDX-CMD：取消——保留部分索引。
+                }
                 let pct = if p.compressed_bytes_total > 0 {
                     ((p.compressed_bytes_processed as f64 / p.compressed_bytes_total as f64)
                         * 100.0) as u64
@@ -248,6 +265,11 @@ fn build_index_thread(host: PathBuf, job: Arc<IndexJob>) {
                 };
                 job.percent.store(pct.min(100), Ordering::Relaxed);
                 job.members.store(p.entries_found, Ordering::Relaxed);
+                if let Some(path) = &p.last_entry_path
+                    && let Ok(mut d) = job.discovered.lock()
+                {
+                    d.push(path.clone());
+                }
                 true
             },
         )
@@ -269,6 +291,23 @@ fn build_index_thread(host: PathBuf, job: Arc<IndexJob>) {
 impl crate::archive::ArchiveFs for IndexedArchiveFs {
     fn list(&self, dir: &str) -> std::io::Result<Vec<crate::archive::ArchiveEntry>> {
         let dir = crate::archive::normalize_inner(dir);
+        // IDX-UI-2：索引中——已发现成员先展示（discovered），无 inner。
+        if self.inner.is_none() {
+            let disc = crate::archive::discovered_members(&self.host);
+            if disc.is_empty() {
+                return Ok(Vec::new());
+            }
+            return Ok(disc
+                .iter()
+                .map(|path| crate::archive::ArchiveEntry {
+                    path: path.clone(),
+                    is_dir: false,
+                    size: 0,
+                    mtime: None,
+                    unix_mode: None,
+                })
+                .collect());
+        }
         let Some(archive) = self.inner.as_ref() else {
             return Ok(Vec::new());
         };
@@ -329,6 +368,100 @@ impl crate::archive::ArchiveFs for IndexedArchiveFs {
     fn host(&self) -> &Path {
         &self.host
     }
+}
+
+/// IDX-CMD：取消指定归档的索引任务（部分索引保留落盘）。
+pub fn cancel_index(host: &Path) -> bool {
+    if let Some(j) = jobs().lock().ok().and_then(|m| m.get(host).cloned()) {
+        j.cancelled.store(true, Ordering::Release);
+        true
+    } else {
+        false
+    }
+}
+
+/// IDX-UI-1：流式归档需索引集合（tar.gz/tgz/xz/zst/deb）。
+pub fn needs_index_badge(name: &str) -> bool {
+    let n = name.to_ascii_lowercase();
+    n.ends_with(".tar.gz")
+        || n.ends_with(".tgz")
+        || n.ends_with(".tar.xz")
+        || n.ends_with(".tar.zst")
+        || n.ends_with(".deb")
+}
+
+/// IDX-UI-1：慢格式（tar.bz2 / rar）——每次打开全量解压，红色 !。
+pub fn is_slow_format(name: &str) -> bool {
+    let n = name.to_ascii_lowercase();
+    n.ends_with(".tar.bz2") || n.ends_with(".rar")
+}
+
+/// IDX-UI-1：角标字符——None = 无角标。
+/// ○ 未索引 / … 索引中 / ✓ 已索引 / ! 失败（黄）；tar.bz2/rar 红 !。
+pub fn badge_for(host: &Path, name: &str) -> Option<&'static str> {
+    if is_slow_format(name) {
+        return Some("!");
+    }
+    if !needs_index_badge(name) {
+        return None;
+    }
+    let job = jobs().lock().ok().and_then(|m| m.get(host).cloned());
+    match job {
+        Some(j) => {
+            if j.done.load(Ordering::Acquire) {
+                Some("✓")
+            } else if j.failed.load(Ordering::Acquire) {
+                Some("!")
+            } else {
+                Some("…")
+            }
+        }
+        None => {
+            // 无任务：查缓存命中与否。
+            if read_cached(host).is_some() {
+                Some("✓")
+            } else {
+                Some("○")
+            }
+        }
+    }
+}
+
+/// IDX-UI-2：部分成员（索引中发现）——list 期间先展示。
+pub fn discovered_members(host: &Path) -> Vec<String> {
+    jobs()
+        .lock()
+        .ok()
+        .and_then(|m| m.get(host).cloned())
+        .and_then(|j| j.discovered.lock().ok().map(|d| d.clone()))
+        .unwrap_or_default()
+}
+
+/// IDX-CMD：status——当前任务摘要（路径/进度/成员/耗时）。
+pub fn index_status() -> Vec<String> {
+    let map = match jobs().lock() {
+        Ok(m) => m,
+        Err(_) => return Vec::new(),
+    };
+    map.iter()
+        .map(|(host, j)| {
+            let elapsed = {
+                use std::time::{SystemTime, UNIX_EPOCH};
+                SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .map(|d| d.as_millis() as u64)
+                    .unwrap_or(0)
+                    .saturating_sub(j.started_ms)
+            };
+            format!(
+                "{}: {}% · {} 成员 · {}ms",
+                host.display(),
+                j.percent.load(Ordering::Relaxed),
+                j.members.load(Ordering::Relaxed),
+                elapsed
+            )
+        })
+        .collect()
 }
 
 /// IDX-4：主循环轮询——活动 tab 在归档视图时：索引完成 → 刷新列表；
@@ -589,5 +722,55 @@ mod tests {
                 std::io::ErrorKind::NotFound | std::io::ErrorKind::InvalidData
             )),
         }
+    }
+}
+
+/// IDX-UI-2：`..` 行进度文案（spinner 由渲染层加盲文）。
+pub fn indexing_hint(host: &Path) -> Option<String> {
+    let j = jobs().lock().ok()?.get(host).cloned()?;
+    if j.done.load(Ordering::Acquire) || j.failed.load(Ordering::Acquire) {
+        return None;
+    }
+    Some(format!(
+        "索引中 {}% · 成员 {}",
+        j.percent.load(Ordering::Relaxed),
+        j.members.load(Ordering::Relaxed)
+    ))
+}
+
+#[cfg(test)]
+mod badge_tests {
+    use super::*;
+    #[test]
+    fn badge_states() {
+        // zip 无角标。
+        assert_eq!(badge_for(std::path::Path::new("x.zip"), "x.zip"), None);
+        // 流式归档未索引 → ○。
+        let dir = tempfile::TempDir::new().unwrap();
+        let plain = dir.path().join("a.tar");
+        crate::archive::make_test_tar(&plain, false);
+        let p = dir.path().join("a.tar.gz");
+        let mut f = std::fs::File::open(&plain).unwrap();
+        let mut gz = flate2::write::GzEncoder::new(
+            std::fs::File::create(&p).unwrap(),
+            flate2::Compression::default(),
+        );
+        let _ = std::io::copy(&mut f, &mut gz);
+        gz.finish().unwrap();
+        drop(f);
+        assert_eq!(badge_for(&p, "a.tar.gz"), Some("○"));
+        // 索引完成 → ✓。
+        let _fs = IndexedArchiveFs::open(&p).unwrap();
+        wait_indexed(&p);
+        assert_eq!(badge_for(&p, "a.tar.gz"), Some("✓"));
+    }
+    #[test]
+    fn slow_format_badge() {
+        // tar.bz2 / rar → 红 !。
+        assert_eq!(
+            badge_for(std::path::Path::new("x.tar.bz2"), "x.tar.bz2"),
+            Some("!")
+        );
+        assert_eq!(badge_for(std::path::Path::new("x.rar"), "x.rar"), Some("!"));
     }
 }

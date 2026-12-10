@@ -654,7 +654,31 @@ impl TarFs {
 
     /// 打开 tar 归档并建立成员索引。损坏归档返回 InvalidData，不 panic。
     pub fn open(host: &Path) -> std::io::Result<Self> {
+        // BZ2-PERF：bz2 成员表缓存命中——跳过全量扫描（导航走缓存）。
         let kind = Self::detect_kind(host);
+        if kind == TarKind::Bz
+            && let Some(key) = tar_cache_key(host)
+            && let Some((index, dirs)) = tar_cache().lock().ok().and_then(|m| m.get(&key).cloned())
+        {
+            return Ok(Self {
+                host: host.to_path_buf(),
+                kind,
+                index,
+                dirs,
+                source: None,
+            });
+        }
+        let fs = TarFs::open_scan(host, kind)?;
+        if kind == TarKind::Bz
+            && let Some(key) = tar_cache_key(host)
+            && let Ok(mut map) = tar_cache().lock()
+        {
+            map.insert(key, (fs.index.clone(), fs.dirs.clone()));
+        }
+        Ok(fs)
+    }
+
+    fn open_scan(host: &Path, kind: TarKind) -> std::io::Result<Self> {
         let decoder = Decoder::open(host, kind)?;
         Self::build_index(decoder, host.to_path_buf(), kind, None)
     }
@@ -867,6 +891,32 @@ fn parse_ar(bytes: &[u8]) -> std::io::Result<Vec<(String, Vec<u8>)>> {
     Ok(out)
 }
 
+/// BZ2-PERF：tar.bz2 成员表缓存——首次解压扫描后缓存（index+dirs），
+/// 后续 open 直接命中，避免每次进入子目录全量重扫。键 = (路径, mtime, size)。
+use std::sync::{Mutex, OnceLock};
+/// BZ2-PERF：tar.bz2 成员表缓存类型（index + dirs）。
+type TarMemberCache = (
+    std::collections::BTreeMap<String, (u64, u64, bool, Option<u64>, Option<u32>)>,
+    std::collections::BTreeSet<String>,
+);
+type TarMemberMap = std::collections::HashMap<(PathBuf, u64, u64), TarMemberCache>;
+static TAR_MEMBER_CACHE: OnceLock<Mutex<TarMemberMap>> =
+    OnceLock::new();
+fn tar_cache() -> &'static Mutex<TarMemberMap> {
+    TAR_MEMBER_CACHE.get_or_init(|| Mutex::new(std::collections::HashMap::new()))
+}
+
+fn tar_cache_key(host: &Path) -> Option<(PathBuf, u64, u64)> {
+    let meta = std::fs::metadata(host).ok()?;
+    let mtime = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    Some((host.to_path_buf(), mtime, meta.len()))
+}
+
 /// M46-9：`.deb` 只读 VFS——根列出 ar 成员与虚拟目录 `data/`，`data/...`
 /// 委托给内嵌 `data.tar.*`（复用 TarFs，支持嵌套目录浏览）。
 pub struct DebFs {
@@ -1043,7 +1093,8 @@ impl RarFs {
                 is_dir: m.is_directory,
                 size: m.unpacked_size.unwrap_or(0),
                 mtime: m.mtime.and_then(|t| {
-                    t.duration_since(std::time::UNIX_EPOCH).ok()
+                    t.duration_since(std::time::UNIX_EPOCH)
+                        .ok()
                         .map(|d| d.as_secs())
                 }),
                 unix_mode: None,
@@ -1098,11 +1149,10 @@ impl ArchiveFs for RarFs {
             .map(|e| e.size)
             .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "rar 成员不存在"))?;
         check_member_size(size, MAX_MEMBER_READ_BYTES)?;
-        let archive = self
-            .archive
-            .as_mut()
-            .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "rar 归档未打开"))?;
-        let mut entry = archive
+        let archive = self.archive.as_mut().ok_or_else(|| {
+            std::io::Error::new(std::io::ErrorKind::InvalidInput, "rar 归档未打开")
+        })?;
+        let entry = archive
             .by_name(&path)
             .map_err(|e| std::io::Error::other(e.to_string()))?;
         let mut out = Vec::with_capacity((size.min(MAX_MEMBER_READ_BYTES) as usize).max(1));
@@ -1185,8 +1235,9 @@ mod indexed;
 #[cfg(test)]
 pub use indexed::wait_indexed;
 pub use indexed::{
-    IndexedArchiveFs, IsoFs, clear_cache, configure_archive_cache, poll_active, preindex_entries,
-    set_preindex_on_browse,
+    IndexedArchiveFs, IsoFs, badge_for, cancel_index, clear_cache, configure_archive_cache,
+    discovered_members, index_status, indexing_hint, is_slow_format, needs_index_badge,
+    poll_active, preindex_entries, set_preindex_on_browse,
 };
 
 #[cfg(test)]
@@ -1818,6 +1869,4 @@ mod tests {
         assert_eq!(vfs.read("data/etc/conf").unwrap(), b"hi\n");
         assert_eq!(vfs.metadata("debian-binary").unwrap().size, 4);
     }
-
-
 }

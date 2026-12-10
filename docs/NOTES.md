@@ -3033,3 +3033,27 @@ cat /tmp/rvifm.log
 ## RAR 批次（2026-12-10，unrar-rs 只读 VFS；RAR-1/2 完成，RAR-3/4/5 随本轮）
 - **RAR-1 依赖**：unrar-rs 0.16.11（default-features=false + crypto-rust——默认 aws-lc 是 C binding）；`cargo tree -p unrar-rs` 子树纯 Rust（aes/cbc/sha2/hmac），无 unrar_sys/cc。README 增 UnRAR 许可证声明（只读使用合规、不开发 RAR 压缩器）。
 - **RAR-2 RarFs**：替换外部工具实现为 unrar-rs——open 遍历 entries() 建成员表（路径/大小/mtime/目录）；list 派生目录树；read = by_name + copy_to（流式，无内存缓冲）；metadata 成员表；solid 标志记录（`RarFs::solid()`）。真实归档冒烟（/tmp 真实 RAR，210KB）：列根目录 → 列子目录 → 读成员 27KB 全通过。损坏归档 → InvalidData 可读错误。**RAR-3**：yyp/:extract 走 ArchiveFs::read()（trait 自动覆盖，无需另接）。**RAR-4**：solid 提示与降级文案待 IDX-UI 批次统一实现（本轮 UI 角标一并处理）。**RAR-5**：文档随 DOC-SYNC。
+
+## IDX-UI / BZ2-PERF 批次决策（2026-12-10）
+
+- **IDX-UI-1 角标**：`badge_for(host, name)`——流式归档查 JOBS 任务态（done→✓ /
+  failed→! 黄 / active→…）或缓存命中（✓）/ 未索引（○）；tar.bz2/rar 恒红 `!`
+  （慢格式）；zip/tar/7z/iso None。颜色：✓ 绿、! 黄（失败）/红（慢格式由 is_slow_format
+  分流）、○/… 暗灰。
+- **IDX-UI-2 直接进入**：未索引 open_dispatch 立即返回（inner=None + job）；list() 期间
+  展示 `discovered`（回调 `last_entry_path` 收集的已发现成员）；`..` 行 spinner 由渲染层
+  加盲文 `⠋` + `indexing_hint` 文案；poll_active 发现成员数变化即 refresh（实时填充）。
+  **已知限制**：iluvatar 回调只有 last_entry_path（无全量增量 list API），discovered 按
+  发现顺序追加——成员顺序与最终列表一致但无目录合成（目录条目在完成时出现）。
+- **IDX-CMD**：status（任务摘要：路径/进度/成员/耗时）/ cancel（job.cancelled →
+  回调返回 false → 部分索引由 write_cached 落盘保留）/ clear（既有）。
+- **BZ2-PERF 缓存**：`TAR_MEMBER_CACHE`（内存，键 = (路径, mtime, size)——与 iluvatar
+  索引缓存同键口径；失效条件 = mtime/size 变化或 `:archive-index clear`）。tar.bz2
+  首次扫描后 index+dirs 缓存，后续 open 命中即建 TarFs（source=None，read 时重建
+  解码器）。**与索引缓存的区别**：索引缓存（iluvatar ArchiveIndex）是磁盘持久化、
+  跨进程、含检查点（服务随机读）；成员缓存是进程内存、仅元数据（服务导航/列目录），
+  读仍走解码。rar 头扫描 ms 级（成员表在实例内存），solid 成员读接受顺序解码——
+  已知边界，不承诺秒开。
+- **PERF-CONCLUDE**：docs/RESEARCH-PERF.md——rvifm 缓存方案首次进入快于 vifm FUSE
+  （异步 vs 同步挂载）、二次/导航持平、单文件读慢 ms 级（检查点 vs 本地 FS）；以零
+  外部依赖换几 ms 差距。

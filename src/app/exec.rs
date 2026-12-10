@@ -4081,15 +4081,39 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
             }
         }
         Some("archive-index") => {
-            // IDX-3：归档索引缓存清理（`:archive-index clear` 删除整个缓存目录）。
+            // IDX-CMD：status / cancel / clear。
             match parts.nth(1).map(|s| s.to_ascii_lowercase()) {
+                Some(s) if s == "status" => {
+                    let rows = crate::archive::index_status();
+                    Ok(ExecOutcome::Done {
+                        msg: Some(if rows.is_empty() {
+                            "无进行中的索引任务".to_owned()
+                        } else {
+                            rows.join("；")
+                        }),
+                    })
+                }
+                Some(s) if s == "cancel" => {
+                    let host = parts
+                        .nth(2)
+                        .map(std::path::PathBuf::from)
+                        .ok_or_else(|| "用法: :archive-index cancel <归档路径>".to_owned())?;
+                    let ok = crate::archive::cancel_index(&host);
+                    Ok(ExecOutcome::Done {
+                        msg: Some(if ok {
+                            "已取消——部分索引已保留".to_owned()
+                        } else {
+                            "无进行中的索引任务".to_owned()
+                        }),
+                    })
+                }
                 Some(s) if s == "clear" => {
                     let n = crate::archive::clear_cache().map_err(|e| e.to_string())?;
                     Ok(ExecOutcome::Done {
                         msg: Some(format!("已清理 {n} 个索引缓存文件")),
                     })
                 }
-                _ => Err("用法: :archive-index clear".to_owned()),
+                _ => Err("用法: :archive-index status | cancel <路径> | clear".to_owned()),
             }
         }
         Some("archive") => {

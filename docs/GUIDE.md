@@ -689,3 +689,21 @@ engine。从其它窗口切回 rvifm（终端 FocusGained）或在 Normal 模式
 `[archive] preindex_on_browse = true` 可在浏览目录时后台预热（默认关，避免大目录持续后台 IO）。
 ISO 9660 直接 seek 浏览（isomage），无需索引；无 Unix 权限显示。
 tar.bz2 不接入索引（>64MB 仍显示「归档较大，按 Enter 浏览」）。
+
+### 归档索引角标与进入体验
+
+流式归档（tar.gz / tar.xz / tar.zst / deb）在列表中图标右侧有索引角标：
+`○` 未索引、`…` 索引中、`✓` 已索引、`!` 索引失败（黄色）；**tar.bz2 / rar 显示红色 `!`**
+（该格式每次打开需全量解压，但导航已缓存——见下）。zip / tar / 7z / ISO 无角标。
+
+**未索引时按 `l` / `Enter` / `w`**：立即进入（`w` 打开预览），第一行 `../` 位置显示盲文
+spinner + 「索引中 N% · 成员 M」；成员列表随索引推进实时填充，可 `j/k` 滚动、`l/Enter`
+ 进入已发现的子目录；`h` 返回不中断索引；索引完成后列表自动刷新。索引失败时提示
+「按 Enter 重新尝试」。
+
+**索引进度命令**：`:archive-index status` 查看任务；`:archive-index cancel <归档路径>`
+取消（部分索引保留，下次续用）；`:archive-index clear` 清理全部缓存。
+
+**tar.bz2 / rar 缓存**：首次进入扫描一次后成员表缓存，后续进入/导航/列子目录走缓存
+（不再重扫）；单成员读取（预览/yyp）接受「解压到该成员」的成本（solid rar 靠后成员
+可能较慢，状态栏有提示）。

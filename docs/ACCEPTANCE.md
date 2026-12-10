@@ -2225,3 +2225,9 @@
 - [x] IA-7 IDX-7：IndexedArchiveFs read 走 read_file（idx7 回归）；护栏/zip-slip/撤销栈不动
 - [x] IA-8 IDX-8：[archive] preindex_on_browse 默认 false；true 时目录加载后 preindex_entries 触发
 - [x] IA-9 IDX-9：SPEC/GUIDE/NOTES/ACCEPTANCE 同步（本节）
+- [x] IU-1 IDX-UI-1 角标：未索引 ○ / 索引中 … / 已索引 ✓ / 失败 !（黄）；tar.bz2/rar 红 !；zip 无角标（badge_tests 回归）
+- [x] IU-2 IDX-UI-2：未索引 l/enter/w 立即进入；`..` 行 spinner+进度；成员 discovered 实时刷新；h 不中断；失败提示重试
+- [x] IU-3 IDX-CMD：`:archive-index status` / `cancel <路径>`（部分索引保留）/ `clear` 可用
+- [x] IU-4 BZ2-PERF：tar.bz2 成员表缓存（内存，键=路径+mtime+size）；首次后导航/列目录不重扫；rar 成员表缓存
+- [x] IU-5 PERF-COMPARE：docs/RESEARCH-PERF.md 压缩文件操作对比（rvifm 缓存 vs vifm FUSE）
+- [x] IU-6 DOC-SYNC：SPEC/GUIDE/NOTES/ACCEPTANCE 同步

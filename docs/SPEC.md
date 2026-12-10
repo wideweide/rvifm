@@ -3820,3 +3820,22 @@ append_rules = [
 5. **ISO 权限降级**：无 Unix 权限/mtime，`ArchiveEntry` 给 None（与 DebFs/RarFs 同款）。
 
 **OUT_OF_SCOPE**：tar.bz2 索引（维持 >64MB 降级提示）；deb 成员级索引缓存（键方案在 NOTES，实现待后续）；预览已开启场景的其它异步化。
+
+---
+
+## ARCHIVE-INDEX-UI — 索引角标 / 直接进入 / tar.bz2·rar 缓存（2026-12-10）
+
+**MUST**
+
+1. **索引角标（IDX-UI-1）**：流式归档（tar.gz/tgz/xz/zst/deb）列表图标角标——
+   `○` 未索引 / `…` 索引中 / `✓` 已索引 / `!` 索引失败（黄）；tar.bz2/rar 红 `!`
+   （慢格式）；zip/tar/7z/iso 无角标。
+2. **未索引直接进入（IDX-UI-2）**：按 l/enter/w 立即进入 VFS 不阻塞；`..` 行盲文
+   spinner + 「索引中 N% · 成员 M」；成员随索引发现实时刷新（discovered 回调收集）；
+   h 返回不中断索引；失败提示「按 Enter 重新尝试」。
+3. **tar.bz2/rar 缓存（BZ2-PERF）**：成员表首次扫描后缓存（内存，键=路径+mtime+size），
+   后续 open/导航/列目录走缓存不重扫；成员读取接受顺序解码成本（solid rar 已知边界）。
+4. **命令（IDX-CMD）**：`:archive-index status`（任务进度）/ `cancel <路径>`（取消，
+   部分索引保留落盘）/ `clear`（清缓存）。
+
+**OUT_OF_SCOPE**：FUSE 挂载；整体列表滚动性能；vifm 对比的跨进程共享场景。
