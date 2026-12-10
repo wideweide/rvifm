@@ -3747,3 +3747,19 @@ append_rules = [
 **OUT_OF_SCOPE**：预览已开启后的异步化（按 `w` 的 PDF 视觉渲染仍同步，另立任务评估）；不改变各入口的默认显隐（`O`/`:find` 默认关、`:grep` 默认开）。
 
 **门禁**：未设 `RVIFM_PERF_LOG` 时零开销；设日志后不按 `w` 滚过 14MB/214MB PDF 不出现秒级 key→draw 空隙；三份契约矩阵与代码一致。
+
+---
+
+## PREVIEW-AUDIT — 全文件类型列表态门控审计（2026-12-10 用户指令）
+
+**背景**：PDF-GATE 修复并复测确认后，用户要求统一确认其它文件类型是否有同类「列表态仍同步跑重操作」的问题。
+
+**MUST**
+
+1. **PREVIEW-AUDIT-1 全类型审计**：逐类型核对列表态（未按 `w` / 预览未开启）是否仍触发同步重操作——图片解码、归档成员列举（zip/tar/gz/xz/bz2/zst/deb/7z/rar）、Office 提取、PDF 解析与视觉渲染、markdown 渲染、文本/CSV/JSON 读取、目录 tree 构建、frecency 预览、`:replace` 确认前的查看区、`pick` 选择器；给出文件:行号证据与触发条件。
+2. **PREVIEW-AUDIT-2 漏网修复**：对审计确认的列表态重操作补门控，加回归测试；不扩大到「预览已开启」场景的异步化（另立任务）。
+3. **PREVIEW-AUDIT-3 契约同步**：审计结论写入 VIEW-CONTRACT §4.1 / SEARCH-CONTRACT §4.1 / COMMAND-CONTRACT §10.5 与 NOTES；不改契约以外的行为。
+
+**OUT_OF_SCOPE**：按 `w` 后的渲染异步化；引入新依赖；改变各入口默认显隐。
+
+**门禁**：审计覆盖每个文件类型且给出调用点与门控状态；985+ 单测与 13 CLI 全绿；harness 十六条通过。

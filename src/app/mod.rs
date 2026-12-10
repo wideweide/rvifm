@@ -1402,7 +1402,10 @@ fn run_with_initial_mode(
         // M53-3：归档成员预览——光标变化时解出临时只读副本（按 key 缓存）。
         {
             let tab = state.active_tab();
-            if let crate::tab::Location::Archive { host, inner } = tab.focused_location() {
+            // PREVIEW-AUDIT-2：临时副本提取是 preview 操作，列表态（未按 `w`）不执行。
+            if crate::app::exec::archive_preview_extract_allowed(tab.view_mode)
+                && let crate::tab::Location::Archive { host, inner } = tab.focused_location()
+            {
                 let member = tab
                     .focused_entries()
                     .get(tab.focused_cursor())

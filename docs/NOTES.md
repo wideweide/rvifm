@@ -2928,3 +2928,26 @@ cat /tmp/rvifm.log
 - **WHY 扩展到「任何 preview 相关操作」**：原措辞只覆盖「解码/解析」，而本次 bug 出在**就绪判定**（`target_preview_ready` → `cached_visual_page_png`）这一既非解码也非解析的旁路，且同步调用外部 `pdftoppm`。新措辞明确包含就绪判定、缓存预热、外部工具调用，防止再被绕过。
 - **代码核对结论（2026-12-10）**：`ensure_live_find_preview` 有 `lf.preview_open` 门控（`O`/`:find` 默认关）；`:grep` 默认 `preview_open=true` 属显式开启，关闭后遵守同一门控；`o` 的 `[preview] frecency_preview` 默认 false（`config.rs:222`），显式开启仍按 VIEW-CONTRACT §4 只显示元数据；`:replace` 的 `viewer_in_pane` 仅在确认会话（session 存在）为真，列表/输入态不接管对侧查看区。PDF-GATE-1 补齐了目录列表侧最后的漏网旁路。
 - **已知边界**：按 `w` 后的 PDF 视觉渲染仍是同步的（既有行为）；本批不改，另立任务评估异步化。
+
+## PREVIEW-AUDIT（2026-12-10）：全文件类型列表态门控审计
+
+用户确认 PDF-GATE 后要求统一检查其它文件类型是否有同类问题。逐类型核对结果（列表态 = 未按 `w` / 预览未开启）：
+
+| 类型 / 入口 | 列表态是否执行重操作 | 证据 / 门控 |
+|---|---|---|
+| 图片解码 | 否 | `app/mod.rs:1297` `view_mode` 门控（PERF-FIX P0b） |
+| 归档/Office/PDF/markdown 后台解析 worker | 否 | `app/mod.rs:1317` `view_mode` 门控 |
+| PDF 视觉就绪判定 | 否（PDF-GATE 已修） | `state.rs` `target_preview_ready` → `pdf_visual_ready_allowed` |
+| **归档成员临时副本提取** | **是（本次修复）** | `app/mod.rs:1405` 原无门控，同步读取 + 写盘至 64MB；现加 `archive_preview_extract_allowed(tab.view_mode)` |
+| 文本 / CSV / JSON / markdown / 目录 tree 同步渲染 | 否 | `render_view_content` 仅在 `view_mode` 时调用（`render.rs:2875`/`2890`） |
+| `o` frecency 预览 | 否（默认） | `[preview] frecency_preview` 默认 false（`config.rs:222`）；`render.rs:2296` 门控；元数据态只读图片头 |
+| `O` / `:find` 结果预览 | 否 | `ensure_live_find_preview` 有 `lf.preview_open` 过滤（`state.rs:1337`）；`render.rs:1823` 门控 |
+| `:grep` 结果 | 默认预览已开启（内容搜索的显式选择）；关闭后同上 | SEARCH-CONTRACT §4.1 |
+| `:replace` 查看区 | 否 | `replace.rs:1068` `viewer_in_pane` 仅在确认会话（session 存在）为真 |
+| `rvifm pick` 选择器 | 不适用（选择器本身即预览） | `frecency.rs:1933` |
+
+**修复**：`PREVIEW-AUDIT-2` 在 `src/app/exec.rs` 抽出纯函数 `archive_preview_extract_allowed(view_mode)`，`app/mod.rs` 归档成员提取块加门控；新增回归 `previewsaudit_archive_temp_extract_gated_by_view_mode`。列表态不再为归档成员生成临时副本；按 `w` 后行为不变。
+
+**预览已开启场景的观察项（非本次范围，不擅自扩大）**：① `preview.rs` 的 `csv_preview` / `structured_preview` 用 `fs::read_to_string` 无大小护栏（对比 `read_text_preview` 的 512KB 上限），大 CSV/JSON 可能阻塞；② `render_view_path` 的 Office/Archive/PDF 同步 fallback 在缓存未命中时于 render 闭包内执行；③ 按 `w` 后的 PDF 视觉渲染仍同步。三项均待另立任务评估，已记入 SPEC PREVIEW-AUDIT OUT_OF_SCOPE。
+
+**结论**：列表态（未按 `w`）下，PDF 就绪判定与归档成员提取是两处已修复的漏网；其余文件类型/入口原本就遵守门控。PREVIEW-GATE 全局契约成立后覆盖完整。

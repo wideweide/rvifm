@@ -2663,6 +2663,12 @@ pub(crate) fn extract_dest(state: &AppState, arg: Option<&str>) -> Result<PathBu
 
 /// M53-3：把归档成员解到临时**只读副本**（不写归档内）；登记到 temp_opens
 /// 由退出清理。供 `w` 预览与 `l`/Enter 系统 opener 共用。
+/// PREVIEW-AUDIT-2：归档成员临时副本是 preview 操作，仅在 view 模式（按 `w`）执行。
+/// 列表态未按 `w` 时跳过，避免同步读取 + 写盘（成员上限 64MB）阻塞 UI。
+pub(crate) fn archive_preview_extract_allowed(view_mode: bool) -> bool {
+    view_mode
+}
+
 pub(crate) fn extract_member_to_temp(
     state: &mut AppState,
     host: &std::path::Path,

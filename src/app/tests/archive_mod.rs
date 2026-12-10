@@ -1750,3 +1750,10 @@ fn m120_archive_absolute_target_dir() {
     assert_eq!(base, left);
     assert_eq!(target, dest.join("a.zip"));
 }
+
+/// PREVIEW-AUDIT-2：归档成员临时副本仅在 view 模式（按 w）生成。
+#[test]
+fn previewsaudit_archive_temp_extract_gated_by_view_mode() {
+    assert!(!crate::app::exec::archive_preview_extract_allowed(false));
+    assert!(crate::app::exec::archive_preview_extract_allowed(true));
+}

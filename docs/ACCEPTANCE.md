@@ -2182,3 +2182,9 @@
 - [x] PG-2 `pdf_visual_ready_allowed(!view_mode, any)` / `(_, pages=0)` 返回 false，`(true, pages>0)` 返回 true
 - [x] PG-3 PDF 文本预览与非 PDF 类型的行为不变；现有 PDF/Office/归档预览回归全绿（985 单测 + 13 CLI）
 - [x] PG-4 契约适用范围：VIEW-CONTRACT §4.1 / SEARCH-CONTRACT §4.1 / COMMAND-CONTRACT §10.5 均明确「仅列表未开启预览不执行任何 preview 操作」，覆盖 o/O/:find/:grep/:replace（2026-12-10 完成）
+
+## 184. PREVIEW-AUDIT — 全文件类型列表态门控审计（见 SPEC PREVIEW-AUDIT 节）
+
+- [x] PA-1 全类型审计表覆盖图片/归档/Office/PDF/markdown/文本·CSV·JSON·二进制/目录 tree/frecency/O/:find/:grep/:replace/pick，含调用点与门控状态（NOTES PREVIEW-AUDIT）
+- [x] PA-2 归档浏览成员临时副本提取仅在 view 模式执行；`archive_preview_extract_allowed` 纯函数回归通过
+- [x] PA-3 VIEW-CONTRACT §4.1 增归档浏览行；预览已开启场景的三项观察项登记为 OUT_OF_SCOPE（待另立任务，待确认）

@@ -1821,3 +1821,11 @@
 - [x] PDF-GATE-1 `target_preview_ready` 的 PDF 视觉分支加 `view_mode` 门控，未按 `w` 不跑同步 pdf-inspector/pdftoppm（见 SPEC PDF-GATE 1；2026-12-10 完成：`state.rs` PDF 就绪分支经 `pdf_visual_ready_allowed(active_tab().view_mode, pdf_image_pages)` 门控，与 render_view_path 的 `!quick` 对齐）
 - [x] PDF-GATE-2 抽出纯函数 `pdf_visual_ready_allowed` 并加回归测试（见 SPEC PDF-GATE 2；2026-12-10 完成：`pdfgate_visual_ready_gate` 覆盖 !view_mode / pages=0 / 正常三种组合）
 - [x] PDF-GATE-3 用户复测确认 + 契约适用范围扩展：VIEW §1/§4/§4.1、SEARCH §4.1、COMMAND §10.5 同步「列表态不执行任何 preview 操作」（见 SPEC PREVIEW-GATE；2026-12-10 完成：用户确认按住 j 循环滚动不再卡顿；新增 PREVIEW-GATE 全局约束，三份契约覆盖 o/O/:find/:grep/:replace）
+
+## PREVIEW-AUDIT — 全文件类型列表态门控审计（2026-12-10 用户指令；见 SPEC PREVIEW-AUDIT 节）
+
+> 来源：用户确认 PDF-GATE 修复后要求「是否还有其他文件类型也有类似问题，统一检查确认」。编号冲突检查：`PREVIEW-AUDIT` 前缀零命中。
+
+- [x] PREVIEW-AUDIT-1 逐类型核对列表态（未按 `w`/预览未开启）是否仍触发同步重操作：图片/归档(zip·tar·gz·xz·deb·7z·rar)/Office/PDF/markdown/文本·CSV·JSON·二进制/目录 tree/frecency 面板/`:replace`/`pick`（见 SPEC PREVIEW-AUDIT 1；2026-12-10 完成：全类型结论表见 NOTES PREVIEW-AUDIT，发现两处漏网——PDF 就绪判定（PDF-GATE 已修）与归档成员临时副本提取）
+- [x] PREVIEW-AUDIT-2 对审计发现的漏网点补门控并加回归测试（见 SPEC PREVIEW-AUDIT 2；2026-12-10 完成：`exec.rs` 抽 `archive_preview_extract_allowed(view_mode)`，`app/mod.rs:1405` 归档成员提取加门控，新增 `previewsaudit_archive_temp_extract_gated_by_view_mode`）
+- [x] PREVIEW-AUDIT-3 审计结论与门控矩阵写入契约（VIEW §4.1 / SEARCH §4.1 / COMMAND §10.5）与 NOTES（见 SPEC PREVIEW-AUDIT 3；2026-12-10 完成：VIEW §4.1 增归档浏览行，NOTES 增全类型结论表与三项观察项）

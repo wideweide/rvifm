@@ -147,6 +147,9 @@
 | `O` / `:find` 结果 | `preview_open=false`（默认）时同上，列表占满焦点栏 | 按 `w` 开启后按 §4 主表，默认显隐见 SEARCH-CONTRACT §4.1 |
 | `:grep` 结果 | 默认 `preview_open=true`（内容搜索显式开启，按 S1 规则）；按 `w`/`Esc` 关闭后同上 | S1/S2'/S3' 按 §4 主表与 SEARCH-CONTRACT §3.5 |
 | `:replace`（三种上下文） | 未进入确认会话时不接管对侧查看区、不触发任何 preview 操作 | 确认会话期间显示会话内存内容，见 COMMAND-CONTRACT §10.5 |
+| 归档浏览（`Location::Archive`） | 未按 `w` 时**不提取成员临时副本**（`extract_member_to_temp`，同步读取 + 写盘至 64MB）；光标停在成员上也不生成 | 按 `w` 后按防抖生成临时副本供预览 |
+
+- PREVIEW-AUDIT-2（2026-12-10）：归档成员临时副本提取被明确纳入 S0 门控，与 PDF 就绪判定同为「非解码/非解析的旁路 preview 操作」，不得绕过 §4 约束。
 
 理由见 `NOTES.md`。
 
