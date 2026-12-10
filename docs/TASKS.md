@@ -1849,3 +1849,8 @@
 - [x] YANK-ALIGN-2 修正 LIST-CONTRACT §6 与代码语义（yy 内部 yank、yc 文件对象剪贴板、yn/yf 名称/全路径、数字前缀）（见 SPEC YANK-ALIGN 2；2026-12-10 完成：`yc` 改 `text/uri-list` 文件对象（`copy_file_objects_to_clipboard` + `file_uri`），旧内容复制改绑 `yC`；LIST-CONTRACT §6 重写）
 - [x] YANK-ALIGN-3 统一所有列表 Normal 模式（目录列表/o/O/:find/:grep 折叠后）的选集与计数语义并补回归（见 SPEC YANK-ALIGN 3；2026-12-10 完成：`selected_names_with_count` 统一 tags/Visual/count，`LiveFindState.yank_indices/yank_paths/yank_texts(count)`、frecency 面板数字累积 + 选集；SEARCH §4.6 两表同步；回归 `findkeys_find_result_yn_yf_yc_copy` 增强 + frecency `2yn`）
 - [x] SELECT-UNION 选中列表口径统一：visual ∪ tags 并集供 d/yy/yn/yf/yc/yC 共用；visual 态 y 序列修复；J/K 契约勘误（见 NOTES SELECT-UNION；2026-12-10 完成：`exec.rs::selected_indices`、`keys.rs` visual y 拦截移除、Yank 分支剪贴板补上、三项回归）
+
+## RESEARCH-STREAM-ARCHIVE — 流式压缩归档索引调研（2026-12-10 用户指令；不改主程序）
+
+- [x] RESEARCH-STREAM-ARCHIVE-1 调研 iluvatar / indexed_deflate / deb ar 层，写 docs/RESEARCH-STREAM-ARCHIVE.md（crate 覆盖、索引成本、seek 延迟、bzip2 C binding、缓存位置、UI 降级建议；2026-12-10 完成：iluvatar 0.7 主推、bzip2 不启用、deb 两级缓存、zstd/xz 索引需封顶、UI 用「索引中」进度态）
+- [x] RESEARCH-STREAM-ARCHIVE-2 benchmark（examples/stream_archive_index_bench/）：100MB / 1GB 合成归档测首索引/索引大小/二次加载/预览延迟，输出 CSV（2026-12-10 完成：100MB 六格式 + 1GB 六格式全通，CSV 输出；bzip2 1GB 首索引 441.8s 出局证据）

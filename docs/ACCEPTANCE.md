@@ -2210,3 +2210,8 @@
 - [x] SU-1 visual 态 yn 复制文件名（非全路径）、yc 复制文件对象、yf 全路径、yy Yanked N 项（`selectunion_visual_yn_yf_yc_sequences`）
 - [x] SU-2 visual ∪ tags 并集 = 选中列表；yy/yn 均按并集（`selectunion_visual_tags_union_yank`）
 - [x] SU-3 J/K 标记后 y 系列识别选中列表（`selectunion_jk_tags_y_series`）；LIST-CONTRACT §5/§6、SEARCH §4.6 同步
+
+## 188. RESEARCH-STREAM-ARCHIVE — 流式压缩归档索引调研（见 docs/RESEARCH-STREAM-ARCHIVE.md）
+
+- [x] RA-1 benchmark 可运行并输出 CSV（`cargo run --example stream_archive_index_bench -- --sizes 100m,1g`；100MB/1GB 六格式实测）
+- [x] RA-2 调研文档覆盖：crate 覆盖（iluvatar 主推 / indexed_deflate 仅 gzip）、索引成本与 seek 延迟（首索引 0.8–1.1s/GB gz/xz/zst、缓存后预览 3–22ms）、deb ar 层 1ms + 两级缓存、bzip2 C binding 取舍（不启用）、缓存位置（XDG cache + 路径/mtime/size 键）、首次索引 UI 降级（「索引中」进度态）

@@ -69,6 +69,9 @@ path = "src/main.rs"
 
 [dev-dependencies]
 tempfile = "3.27.0"
+# RESEARCH-STREAM-ARCHIVE：流式压缩归档索引调研 benchmark（iluvatar 0.7，
+# dev-dep 不进发布依赖树；examples/stream_archive_index_bench 专用）。
+iluvatar = { version = "0.7", features = ["gzip", "bz2", "xz", "zstandard"] }
 # M40-1：criterion 性能基准（benches/rvifm_bench.rs；dev-dep 不进发布依赖树）。
 criterion = { version = "0.7", default-features = false, features = [
     "cargo_bench_support",
