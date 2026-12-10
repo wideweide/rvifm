@@ -29,7 +29,7 @@
 
 ## 下一步
 
-1. **待用户确认 LARGE-DIR 方案**（见上）；未确认前不实施。PERF-RENDER 3/3 报告已交付（`docs/COMPARISON.md` §8），用户确认的 A→B→C 已落地为 PERF-DRAW 1/2/3；PERF-OBS-5 与 PDF-GATE 3/3 关闭，用户已复测确认滚动无卡顿。PREVIEW-GATE 全局约束已同步 VIEW/SEARCH/COMMAND 三契约。剩余人工项：`w` 开启后的 PDF 视觉同步渲染异步化（另立任务评估）、真实终端视觉渲染、既有 deferred 项。SORT-FIX 1–3 已完成；ALIAS-REMOVE、PERF-TUNE 结论仍成立。待人工/后续：三腿 tag run 归档与 musl 静态断言（deferred，REL-8 不发版）、IME-FOCUS-4、rvifm `:grep` 真实键盘验证、既有 deferred 项。待人工/后续：tag run 验证三腿归档与 musl 静态断言（PT-4 deferred，按 REL-8 不自动发版）、本地 musl 交叉构建（本机 `rustup target add` 成功但 `musl-gcc` 安装需 sudo 密码，未装；CI 覆盖）、IME-FOCUS-4、既有 deferred 项。待人工：IME-FOCUS-4、rvifm `:grep` 真实键盘验证、真实终端视觉渲染、既有 deferred 项。
+1. **无自动执行任务**：LARGE-DIR 1/2/3/4 与 YANK-ALIGN 1/2/3 全部完成（10k 首帧 251.64→95.06ms；yc 对齐 vifm 文件对象、四入口统一数字前缀与多选）。剩余人工项：`w` 开启后的 PDF 视觉同步渲染异步化（另立任务评估）、真实终端视觉渲染、IME-FOCUS-4、rvifm `:grep` 真实键盘验证、既有 deferred 项；tag run 三腿归档与 musl 静态断言（REL-8 不发版）。
 2. 上一批次：SCOPE 4/4 关闭，main CI success（run `47508377588`）。
 2. 人工项（可随时补做）：标记子目录后在真实终端复验 `:grep` / `:replace` 的范围与状态栏范围说明（ACCEPTANCE SC-13）；REPLACE-CONF 批次收尾的真实进程冒烟 `l` / `u` / `a`；REPLACE-4 附带修复的命令行回归（带参数的内部命令行 Enter 丢参）建议在真实终端复验 `:grep foo`、`:replace /a/b/` 各一次。
 3. 发版时（仅由用户指令发起）：按 PLAN §4 流程，先写 Release 摘要 `docs/release-notes/v<x.y.z>.md`（模板 `docs/templates/RELEASE-NOTES.md`）再推 tag——缺摘要时 release job 直接失败。
