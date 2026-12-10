@@ -199,6 +199,26 @@ redb 三表，无后台守护进程：
 - 分级匹配（0–7 档，具体档位在 M8-1 固化）：书签 > 文件名 > 中间段 > 通用子串；在 Rust 内存中排序。
 - 书签：`keyword != ''` 作为分级标志，书签自身也参与 EMS 评分；取消书签后保留累积分数正常衰减。
 
+#### FRE — frecency 集成落地（2026-12-11 增补；用内置 frecency 取代独立项目）
+
+**背景**：独立项目 `frecency`（Bash+SQLite+fzf）提供 shell 命令 `o`/`j`/`ji`/`J`/`jc`/`je`/`M`、Neovim 钩子与安装脚本；本批次全部改写为调用 rvifm 内置 frecency 模块（redb 存储、Rust CLI），砍掉 sqlite3/fzf/gawk 依赖链。行为契约以 [FRECENCY-CONTRACT.md](FRECENCY-CONTRACT.md) 为准。
+
+**MUST**
+
+- **FRE-1 `rvifm list [--topic <t>] [--query <q>] [--limit N] [--json]`**：只读历史条目列表（复用 `pick_ranked_entries_at` + `replay`）；`--topic unified` = dir+file 简单合并按 score 降序（不重放 unified 专属 clock）；`--query` 叶子/全路径 ci 子串过滤，keyword 命中条目置顶（grade 7）；非 TTY 每行一个路径（`--json` 时 JSON 对象）；TTY 进 `pick_interactive`；无匹配退出 1、空 query 且空历史退出 0。纯只读：不写 events、不推进 tick。
+- **FRE-2 `rvifm init <shell>` 输出扩展**：保留现有 cd-record + Ctrl-T 段，追加 `j`/`ji`/`J`/`jc`/`je`/`o`/`M` 函数（语义见契约 §4）；不写用户 rc 文件。
+- **FRE-3 Neovim 集成**：`BufReadPost` + `BufNewFile` 钩子，buffer 绝对路径（跳过空路径/目录/URI）异步 `rvifm record --topic file <path>`；rvifm 与 Neovim 独立二进制各自写各自 DB，无去重；jobstart 失败静默。
+
+**SIMPLIFIED**
+
+- `jc`/`je` 复用 `J` 选中后接 `wl-copy`/`xclip` 或 `$EDITOR:-vi`；`o` = `rvifm list --topic unified`；`M <kw>` = `record --topic dir --keyword`。
+
+**OUT_OF_SCOPE**
+
+- 不迁移旧 SQLite `file.db` 历史（新历史从 0 开始）。
+- 不实现 shell 端 remove/undo（用 rvifm TUI 内 `d` 键）。
+- 不保留 fzf UI（ratatui 自绘）；不做 vifm 集成。
+
 #### M17 — 递归搜索与查看器批次（2026-11-15 增补；用户设计：结果=虚拟目录 + 交互式查看器）
 
 **背景**：vifm 的 :find/:grep 是外部工具封装（findprg/grepprg），结果进一次性菜单；社区靠 fzf 管道弥补。rvifm 用 ripgrep 拆出的 `ignore` crate（并行遍历 + gitignore 感知）+ `regex` 原生实现，且结果以**虚拟目录**形态进入既有导航体系——比"一次性 picker"更符合工作流（用户拍板的设计修订，替代 frecency picker 方案）。
