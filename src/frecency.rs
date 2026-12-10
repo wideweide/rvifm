@@ -1643,6 +1643,144 @@ fn pick_score_candidates(
         .collect()
 }
 
+// FRE-1：`rvifm list`（只读历史列表；契约 docs/FRECENCY-CONTRACT.md §3.3）。
+pub struct ListOptions {
+    pub topic: String,
+    pub query: String,
+    /// 0 = 全部。
+    pub limit: usize,
+    pub json: bool,
+}
+
+impl Default for ListOptions {
+    fn default() -> Self {
+        Self {
+            topic: "unified".to_owned(),
+            query: String::new(),
+            limit: 0,
+            json: false,
+        }
+    }
+}
+
+/// 解析 `rvifm list` 参数（纯函数，测试用）。
+pub fn parse_list_options(args: &[String]) -> std::io::Result<ListOptions> {
+    let mut o = ListOptions::default();
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "--topic" => {
+                o.topic = it
+                    .next()
+                    .ok_or_else(|| arg_err("list: --topic 缺少值"))?
+                    .clone();
+            }
+            "--query" => {
+                o.query = it
+                    .next()
+                    .ok_or_else(|| arg_err("list: --query 缺少值"))?
+                    .clone();
+            }
+            "--limit" => {
+                let v = it
+                    .next()
+                    .ok_or_else(|| arg_err("list: --limit 缺少值"))?
+                    .parse::<usize>()
+                    .map_err(|_| arg_err("list: --limit 需为非负整数"))?;
+                o.limit = v;
+            }
+            "--json" => o.json = true,
+            other => {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    format!("list: 未知参数 `{other}`"),
+                ));
+            }
+        }
+    }
+    Ok(o)
+}
+
+/// topic 过滤（unified = dir + file 简单合并，不重放 unified 专属 clock）。
+fn topic_matches(topic: &str, entry_topic: &str) -> bool {
+    topic == "unified" && (entry_topic == "dir" || entry_topic == "file") || topic == entry_topic
+}
+
+/// query 过滤：叶子/全路径 ci 子串；keyword 命中纳入结果（置顶由排序保证）。
+fn query_matches(e: &ScoredEntry, query: &str) -> bool {
+    query.is_empty()
+        || ci_contains(leaf_of(&e.path), query)
+        || ci_contains(&e.path, query)
+        || (!e.keyword.is_empty() && ci_contains(&e.keyword, query))
+}
+
+/// keyword 命中（grade 7 置顶）：非空 keyword 且 query 为其子串。
+fn keyword_hit(e: &ScoredEntry, query: &str) -> bool {
+    !query.is_empty() && !e.keyword.is_empty() && ci_contains(&e.keyword, query)
+}
+
+/// 过滤 + 排序（keyword 命中置顶 → score 降序 → 路径字典序）+ limit。
+fn list_entries(ranked: &[ScoredEntry], opts: &ListOptions) -> Vec<ScoredEntry> {
+    let mut entries: Vec<&ScoredEntry> = ranked
+        .iter()
+        .filter(|e| topic_matches(&opts.topic, &e.topic))
+        .filter(|e| query_matches(e, &opts.query))
+        .collect();
+    entries.sort_by(|a, b| {
+        keyword_hit(b, &opts.query)
+            .cmp(&keyword_hit(a, &opts.query))
+            .then(b.score.total_cmp(&a.score))
+            .then(a.path.cmp(&b.path))
+    });
+    if opts.limit > 0 {
+        entries.truncate(opts.limit);
+    }
+    entries.into_iter().cloned().collect()
+}
+
+/// `rvifm list [--topic <t>] [--query <q>] [--limit N] [--json]`（FRE-1）：
+/// 纯只读——不写 events、不推进 tick；数据源 = frecency redb。
+pub fn cmd_list(args: Vec<String>) -> std::io::Result<()> {
+    use std::io::{IsTerminal, Write as _};
+    let opts = parse_list_options(&args)?;
+    let ranked = pick_ranked_entries_at(&crate::config::frecency_db_path())?;
+    let entries = list_entries(&ranked, &opts);
+
+    // stdout 为 TTY → 交互式选择器（等价 `rvifm list | rvifm pick`，少一次 fork）。
+    if std::io::stdout().is_terminal() {
+        let tuples: Vec<(String, String, f64)> = entries
+            .iter()
+            .map(|e| (e.path.clone(), e.topic.clone(), e.score))
+            .collect();
+        return pick_interactive(&tuples, &opts.query);
+    }
+
+    // 退出码：无匹配 → 1；query 空且该 topic 历史空 → 0（对齐 pick --exit-0）。
+    let topic_history_empty = ranked.iter().all(|e| !topic_matches(&opts.topic, &e.topic));
+    if entries.is_empty() {
+        if opts.query.is_empty() && topic_history_empty {
+            return Ok(());
+        }
+        std::process::exit(1);
+    }
+    let stdout = std::io::stdout();
+    let mut w = std::io::BufWriter::new(stdout.lock());
+    for e in &entries {
+        if opts.json {
+            let obj = serde_json::json!({
+                "path": e.path,
+                "topic": e.topic,
+                "score": e.score,
+                "keyword": e.keyword,
+            });
+            writeln!(w, "{}", obj)?;
+        } else {
+            writeln!(w, "{}", e.path)?;
+        }
+    }
+    Ok(())
+}
+
 /// `rvifm pick [--topic dir|file] [query]`（M8-6；AUDIT-15 补 --topic）：
 /// stdin 读候选（每行一个路径）。
 /// stdout 为 TTY → 交互式选择器（ratatui 自绘，Esc/Ctrl-C 取消退出码 1）；
@@ -3218,5 +3356,151 @@ mod tests {
             let rec: EntryRecord = serde_json::from_str(line).unwrap();
             assert_eq!(rec.kind, EntryKind::Remove, "删除事件应为 Remove");
         }
+    }
+
+    #[test]
+    fn list_entries_topic_filter_and_unified_merge() {
+        // FRE-1：--topic 过滤；unified = dir + file 简单合并（不重放 unified clock）。
+        let mut ranked = Vec::new();
+        for (path, topic, score) in [
+            ("/a/low-dir", "dir", 1.0),
+            ("/b/high-dir", "dir", 9.0),
+            ("/c/high-file", "file", 8.0),
+            ("/d/cmd-only", "cmd", 99.0),
+        ] {
+            ranked.push(ScoredEntry {
+                path: path.to_owned(),
+                topic: topic.to_owned(),
+                keyword: String::new(),
+                score,
+                grade: Grade::None,
+                last_visit: 0,
+            });
+        }
+        let dirs: Vec<_> = list_entries(
+            &ranked,
+            &ListOptions {
+                topic: "dir".into(),
+                ..Default::default()
+            },
+        )
+        .into_iter()
+        .map(|e| e.path)
+        .collect();
+        assert_eq!(dirs, vec!["/b/high-dir", "/a/low-dir"]);
+        // unified：cmd 不参与；dir + file 按 score 降序合并。
+        let unified: Vec<_> = list_entries(
+            &ranked,
+            &ListOptions {
+                topic: "unified".into(),
+                ..Default::default()
+            },
+        )
+        .into_iter()
+        .map(|e| e.path)
+        .collect();
+        assert_eq!(unified, vec!["/b/high-dir", "/c/high-file", "/a/low-dir"]);
+    }
+
+    #[test]
+    fn list_entries_keyword_hit_graded_top() {
+        // FRE-1：keyword 命中条目纳入结果且置顶（grade 7），即使分数更低。
+        let mut ranked = Vec::new();
+        ranked.push(ScoredEntry {
+            path: "/x/rvifm-notes".to_owned(),
+            topic: "dir".to_owned(),
+            keyword: String::new(),
+            score: 9.9,
+            grade: Grade::None,
+            last_visit: 0,
+        });
+        ranked.push(ScoredEntry {
+            path: "/x/bookmarked".to_owned(),
+            topic: "dir".to_owned(),
+            keyword: "rvifm".to_owned(),
+            score: 0.1,
+            grade: Grade::BookmarkKeyword,
+            last_visit: 0,
+        });
+        ranked.push(ScoredEntry {
+            path: "/x/unrelated".to_owned(),
+            topic: "dir".to_owned(),
+            keyword: String::new(),
+            score: 5.0,
+            grade: Grade::None,
+            last_visit: 0,
+        });
+        let out = list_entries(
+            &ranked,
+            &ListOptions {
+                topic: "dir".into(),
+                query: "rvifm".into(),
+                ..Default::default()
+            },
+        );
+        assert_eq!(out[0].path, "/x/bookmarked", "keyword 命中置顶（grade 7）");
+        assert_eq!(out.len(), 2, "keyword 命中 + 路径命中纳入，未命中排除");
+    }
+
+    #[test]
+    fn list_entries_query_filter_and_limit() {
+        // FRE-1：--query 叶子/全路径 ci 子串；--limit 截断。
+        let mut ranked = Vec::new();
+        for (i, path) in ["/data/alpha", "/data/beta", "/other/gamma"]
+            .into_iter()
+            .enumerate()
+        {
+            ranked.push(ScoredEntry {
+                path: path.to_owned(),
+                topic: "dir".to_owned(),
+                keyword: String::new(),
+                score: (i + 1) as f64,
+                grade: Grade::None,
+                last_visit: 0,
+            });
+        }
+        let out = list_entries(
+            &ranked,
+            &ListOptions {
+                topic: "dir".into(),
+                query: "data/al".into(),
+                limit: 1,
+                ..Default::default()
+            },
+        );
+        assert_eq!(out.len(), 1, "ci 子串过滤 + limit 截断");
+        assert_eq!(out[0].path, "/data/alpha");
+        let all = list_entries(
+            &ranked,
+            &ListOptions {
+                topic: "dir".into(),
+                ..Default::default()
+            },
+        );
+        assert_eq!(all.len(), 3, "limit 缺省 0 = 全部");
+    }
+
+    #[test]
+    fn parse_list_options_rejects_bad_args() {
+        // FRE-1：参数解析错误路径。
+        assert!(parse_list_options(&["--topic".into()]).is_err());
+        assert!(parse_list_options(&["--query".into()]).is_err());
+        assert!(parse_list_options(&["--limit".into()]).is_err());
+        assert!(parse_list_options(&["--limit".into(), "abc".into()]).is_err());
+        assert!(parse_list_options(&["--frob".into()]).is_err());
+        let ok = parse_list_options(&[
+            "--topic".into(),
+            "file".into(),
+            "--query".into(),
+            "q".into(),
+            "--limit".into(),
+            "5".into(),
+            "--json".into(),
+        ])
+        .unwrap();
+        assert_eq!(ok.topic, "file");
+        assert_eq!(ok.query, "q");
+        assert_eq!(ok.limit, 5);
+        assert!(ok.json);
     }
 }

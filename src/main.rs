@@ -41,6 +41,10 @@ fn main() -> std::io::Result<()> {
         Some("cmd") => {
             return frecency::cmd_cmd(args.collect());
         }
+        // FRE-1：只读 frecency 历史列表（unified 合并、keyword 置顶）。
+        Some("list") => {
+            return frecency::cmd_list(args.collect());
+        }
         // M38-3：shell 集成初始化脚本（一行接入）。
         Some("init") => {
             return match args.next().as_deref() {
@@ -143,6 +147,7 @@ fn print_help() {
          record --topic dir <path>  记录一次已发生的访问（仅 cd/打开成功后调用）\n  \
          pick                       只读模糊选择器（stdin 候选 → stdout 选中）\n  \
          cmd [query]                只读 shell 历史命令选择（fzf Ctrl+R 同款）\n  \
+         list [--topic t] [--query q] 只读 frecency 历史列表（unified 合并 / keyword 置顶）\n  \
          maintenance compact        合并事件到 snapshot（手动 compaction）\n  \
          maintenance clean-tmp      清理 frecency 中临时目录前缀记录（含 Windows Temp）\n\n\
          不带子命令启动 TUI 文件管理器。",
