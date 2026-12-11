@@ -1473,6 +1473,13 @@ fn run_with_initial_mode(
                 tab.archive_preview_tmp = None;
             }
         }
+        // FOCUS-3：后台检测线程写入的一次性降级提示，非阻塞取进状态栏一行；
+        // 不弹窗、不打断操作，已有消息优先保留。
+        if let Some(hint) = crate::focus::take_pending_hint()
+            && msg.is_none()
+        {
+            msg = Some(hint);
+        }
         // M126：绘制并快照渲染缓冲区，供鼠标文本选区抽取“所见字符”。
         // PERF-IDLE：静止时（poll 超时无事件、无状态栏消息、非交互模式、无后台工作）
         // 跳过重画，每帧 40ms → 0ms；有输入或状态变化时仍正常绘制。

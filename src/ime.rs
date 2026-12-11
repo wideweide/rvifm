@@ -526,12 +526,27 @@ pub fn doctor_report(config: &ImeConfig) -> Vec<String> {
                     None => "不可判定（xprop 缺失 / Wayland / 定位不到终端）",
                 }
             ));
-            if tmux || screen {
-                lines.push(
-                    "提示: tmux 内请执行 `tmux set -g focus-events on`（screen：`focus-events on`）；\
-                     否则 rvifm 收不到焦点事件，probe=focused 将不做后台强制"
-                        .to_owned(),
-                );
+            if tmux {
+                // doctor 是用户显式触发的诊断，允许做一次只读查询（同样带 200ms 上限）。
+                let state = crate::focus::tmux_focus_events();
+                lines.push(format!(
+                    "tmux focus-events: {}",
+                    match state {
+                        crate::focus::FocusState::On => "on",
+                        crate::focus::FocusState::Off => "off",
+                        crate::focus::FocusState::Unknown => "未知（命令不可用 / 超时）",
+                    }
+                ));
+                if state != crate::focus::FocusState::On {
+                    let reason = if state == crate::focus::FocusState::Off {
+                        crate::focus::DegradeReason::TmuxOff
+                    } else {
+                        crate::focus::DegradeReason::TmuxUnknown
+                    };
+                    lines.push(crate::focus::hint_for(reason).to_owned());
+                }
+            } else if screen {
+                lines.push(crate::focus::hint_for(crate::focus::DegradeReason::Screen).to_owned());
             }
         }
     }

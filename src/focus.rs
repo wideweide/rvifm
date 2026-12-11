@@ -10,7 +10,10 @@ use std::{
     ffi::OsString,
     io::{self, Read},
     process::{Child, Command, Stdio},
-    sync::atomic::{AtomicU8, Ordering},
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, AtomicU8, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -245,8 +248,45 @@ pub fn ensure_focus_probe(configured: ImeProbe) -> FocusProbeStatus {
         crate::ime::trace(format!("focus probe degraded: {reason:?}"));
         // 不再把此前收到的焦点事件当作「focused 已启用」的证据。
         crate::ime::clear_focus_events();
+        queue_hint(hint_for(reason));
     }
     focus_probe_status()
+}
+
+/// FOCUS-3：降级提示文案。只给出手动配置方法，不暗示有任何一键修复命令。
+pub fn hint_for(reason: DegradeReason) -> &'static str {
+    match reason {
+        DegradeReason::TmuxOff => {
+            "tmux focus-events 未开启，focused 探测已降级；请在 ~/.tmux.conf 中加入 set -g focus-events on，重新 attach 后生效"
+        }
+        DegradeReason::TmuxUnknown => {
+            "tmux focus-events 状态未知（查询失败或超时），focused 探测已降级；请在 ~/.tmux.conf 中加入 set -g focus-events on，重新 attach 后生效"
+        }
+        DegradeReason::Screen => {
+            "screen 下 focused 探测已降级；焦点报告需你在 screen 配置中自行启用（rvifm 不自动修改配置）"
+        }
+    }
+}
+
+static HINT_SHOWN: AtomicBool = AtomicBool::new(false);
+static PENDING_HINT: Mutex<Option<String>> = Mutex::new(None);
+
+/// 同一进程内同一提示最多排队一次；UI 线程用 [`take_pending_hint`] 非阻塞取走。
+fn queue_hint(text: &str) {
+    if HINT_SHOWN.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    if let Ok(mut pending) = PENDING_HINT.lock() {
+        *pending = Some(text.to_owned());
+    }
+}
+
+/// 非阻塞取出待显示的一次性提示（无提示或锁竞争时立即返回 `None`）。
+pub fn take_pending_hint() -> Option<String> {
+    PENDING_HINT
+        .try_lock()
+        .ok()
+        .and_then(|mut pending| pending.take())
 }
 
 #[cfg(test)]
@@ -320,5 +360,37 @@ mod tests {
         assert!(focus_events_trusted(FocusProbeStatus::Enabled));
         assert!(focus_events_trusted(FocusProbeStatus::Unchecked));
         assert!(!focus_events_trusted(FocusProbeStatus::Degraded));
+    }
+
+    #[test]
+    fn focus3_hints_give_manual_configuration_only() {
+        let tmux = hint_for(DegradeReason::TmuxOff);
+        assert!(tmux.contains("~/.tmux.conf"));
+        assert!(tmux.contains("set -g focus-events on"));
+        assert!(tmux.contains("重新 attach"));
+        assert!(hint_for(DegradeReason::TmuxUnknown).contains("未知"));
+        let screen = hint_for(DegradeReason::Screen);
+        assert!(screen.contains("screen"));
+        assert!(screen.contains("自行"));
+        for hint in [tmux, hint_for(DegradeReason::TmuxUnknown), screen] {
+            assert!(
+                !hint.contains("tmux-focus-on"),
+                "不得暗示已移除命令: {hint}"
+            );
+        }
+    }
+
+    #[test]
+    fn focus3_pending_hint_is_shown_at_most_once() {
+        // 只操作提示专用全局量，不触碰 focus_probe_status（ime 测试也读它）。
+        HINT_SHOWN.store(false, Ordering::Relaxed);
+        *PENDING_HINT.lock().unwrap() = None;
+        queue_hint(hint_for(DegradeReason::TmuxOff));
+        assert!(take_pending_hint().is_some());
+        assert!(take_pending_hint().is_none());
+        queue_hint(hint_for(DegradeReason::TmuxOff));
+        assert!(take_pending_hint().is_none(), "同一提示不得重复刷屏");
+        HINT_SHOWN.store(false, Ordering::Relaxed);
+        *PENDING_HINT.lock().unwrap() = None;
     }
 }

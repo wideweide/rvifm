@@ -494,6 +494,31 @@ engine。从其它窗口切回 rvifm（终端 FocusGained）或在 Normal 模式
 
 周期探测由 `[ime] probe` 控制（默认 `focused`）：只有确认 rvifm 所在终端是焦点窗口时才在后台切英文。tmux / byobu 默认不转发焦点事件，此时 rvifm 会尝试用 X11 活动窗口（`xprop`）判断；判断不了就不做后台强制，模式边界切换（进入 Normal、离开输入态、Normal 下 `Esc`、切回窗口、启动）仍然保留。`always` 恢复旧行为（每秒强制），`off` 完全关闭周期探测。`rvifm doctor` 会输出 IME 诊断；tmux / screen 内建议开启焦点事件转发（`tmux set -g focus-events on`）。
 
+### tmux / screen 焦点事件（`probe=focused`，FOCUS 批次）
+
+tmux 的 `focus-events` 是服务器级选项、默认关闭；未开启时 tmux 不向 pane 内应用
+转发焦点事件（`\e[O` / `\e[I`），`[ime] probe = "focused"` 因此拿不到焦点结论。
+rvifm 只**检测并提示**，不会替你修改 tmux 状态、执行 `tmux set`，也不会写
+`~/.tmux.conf`。检测使用只读命令 `tmux show-options -gqv focus-events`（200ms
+超时），只在启动时后台执行一次；命令不可用或超时按「未知」降级，静默处理。
+
+- **tmux**：请在自己的 `~/.tmux.conf` 中加入 `set -g focus-events on`，然后
+  **detach / attach**（或重启 tmux server）才真正开始转发。会话中直接执行
+  `tmux set -g focus-events on` 只在当前 server 临时生效、重启即失效，且仍需
+  重新 attach，因此 rvifm 不提供这样的一键命令。
+- **screen**：rvifm 检测到 `$STY` 时会提示你自行配置 screen 的焦点报告机制；
+  本版本不探测 screen 报告的具体开关，也不修改 screen 配置。
+- **降级提示**：`focus-events` 关闭 / 查询未知或在 screen 内时，状态栏出现一行
+  非阻塞提示，例如
+  `[tmux focus-events 未开启，focused 探测已降级；请在 ~/.tmux.conf 中加入 set -g focus-events on，重新 attach 后生效]`。
+  同一进程最多提示一次，不弹窗、不打断操作；提示只是手动配置指引，不代表有
+  自动修复命令。窄屏下若状态栏截断，可用 `rvifm doctor` 查看完整的 focus-events
+  状态与提示文案。
+- **降级后的行为**：不再把焦点事件当作可信信号，`focused` 回退到不依赖焦点事件
+  的探测（可用时参考 X11 活动窗口，否则不做后台强制）；进入 Normal、离开文本
+  输入模式、Esc、回焦与启动等模式边界切换不受影响。非 tmux / screen 环境下
+  `probe=focused` 行为不变。
+
 完整字段与示例见 README「配置」章节；主题可用名可用 `:colorscheme` 无参列出。
 
 > 最近批次（M46）的用户可见变化：`/` 搜索高亮只作用于焦点 pane；`h`→`l` 往返还原
