@@ -2273,3 +2273,7 @@
 - [x] IS-2 成员列表实时追加：`poll_active` 索引中分支在 `job.members != entries.len()` 时调 `Tab::reload_current`（索引中 `list()` 返回已发现成员），每帧轮询、仅成员数变化时重载。
 - [x] IS-3 完成后自动刷新：完成/失败分支改走 `reload_current`（`Tab::refresh` 对归档是 no-op 的根因修复），无需退出重进。
 - [ ] IS-4 真实大归档复验（人工验收 deferred：需真实 tar.gz（数十 MB）按 l 进入观察 spinner 转动、成员逐步出现、完成即完整列表；自动部分已由 IS-1…IS-3 覆盖）。
+
+## 194. FIX-EXEC-COLOR — 可执行文件颜色确认（见 SPEC FIX-EXEC 4 / NOTES）
+
+- [x] EC-1 颜色链路复现：默认主题 gruvbox-dark 下 `filetype_style(Executable)` = Green、`Directory` = Cyan（`fixx_executable_green_with_default_theme`）；`ft_exec` token 缺失回落固定色，无回归（`git log -L` 核对）。结论：保持主题跟随（用户 2026-12-11 裁决），无代码改动；GUIDE 记录颜色来源与「自定义主题定义 ft_exec 时跟随主题」的预期。

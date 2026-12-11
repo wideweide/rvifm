@@ -3227,3 +3227,15 @@ aging、λ 0.005），CLI 与 TUI 同源。回归 `unified_list_uses_global_sequ
   零新 crate。
 - **验收**：`fixs_reload_current_reloads_and_clamps`（重载后条目数更新、光标
   保持）；spinner tick 与完成自动刷新为渲染/时序行为，随 IB-2 一并人工验收。
+
+## FIX-EXEC-COLOR（2026-12-11，确认结论：保持主题跟随）
+
+- **复现**：`fixx_executable_green_with_default_theme`——默认主题 gruvbox-dark
+  下 `filetype_style(Executable)` = Green、`Directory` = Cyan；`ft_exec` 主题
+  token 缺失时回落 16 色 Green。`git log -L` 确认该函数自 AUDIT-5 拆分后无回归。
+- **结论**：颜色来源 = 主题命名样式 `ft_exec`（可执行）/ `ft_dir`（目录）等，
+  缺失回落固定 16 色（绿/青/紫/红/亮蓝/黄/蓝）。**无代码可修**——绿色链路完好。
+  用户环境若看不到绿色，最可能是其 `theme`（config.toml）或
+  `~/.config/rvifm/themes/` 自定义主题定义了 `ft_exec` 且非绿色（跟随主题是
+  设计行为），或观察的是光标行（反显行按 M45-2a 统一背景、不叠加类型色）。
+- **用户裁决（2026-12-11）**：保持主题跟随，不改固定绿色。GUIDE 记录颜色来源。

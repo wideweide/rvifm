@@ -1850,3 +1850,19 @@ fn largedir1_scroll_to_bottom_renders_full_viewport() {
         assert!(text.contains(&format!("f{n:02}")), "缺少 f{n:02}: {text}");
     }
 }
+
+#[test]
+fn fixx_executable_green_with_default_theme() {
+    // FIX-EXEC-COLOR 复现：默认主题下可执行文件应为绿色（ft_exec 缺失回落
+    // 16 色 Green）；主题定义了 ft_exec 时跟随主题。
+    crate::theme::set_builtin("gruvbox-dark").unwrap();
+    let s = crate::app::render::filetype_style(crate::tab::FileTypeClass::Executable);
+    assert_eq!(
+        s.fg,
+        Some(ratatui::style::Color::Green),
+        "默认主题可执行文件应绿色"
+    );
+    let s = crate::app::render::filetype_style(crate::tab::FileTypeClass::Directory);
+    assert_eq!(s.fg, Some(ratatui::style::Color::Cyan), "目录应青色");
+    crate::theme::set_builtin("default").unwrap();
+}
