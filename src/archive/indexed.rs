@@ -478,12 +478,13 @@ pub fn poll_active(
     };
     let job = jobs().lock().ok()?.get(&host).cloned()?;
     if job.done.load(Ordering::Acquire) {
-        // 完成：移除任务并刷新 tab（open_dispatch 此次命中缓存）。
+        // 完成：移除任务并重载 tab 条目（归档位置 refresh 是 no-op，
+        // 必须走 reload_current——否则需退出重进才见完整列表）。
         if let Ok(mut map) = jobs().lock() {
             map.remove(&host);
         }
         let cfg = config.clone();
-        let _ = state.active_tab_mut().refresh(cfg);
+        let _ = state.active_tab_mut().reload_current(cfg);
         let members = state.active_tab().entries.len();
         Some(format!("索引完成：{members} 个成员"))
     } else if job.failed.load(Ordering::Acquire) {
@@ -494,6 +495,12 @@ pub fn poll_active(
     } else {
         let pct = job.percent.load(Ordering::Relaxed);
         let members = job.members.load(Ordering::Relaxed);
+        // FIX-IDX-SPINNER：成员数变化即重载列表（list 返回已发现成员），
+        // 列表随索引推进实时追加；poll 每帧调用，仅在成员数变化时重载。
+        if members != state.active_tab().entries.len() {
+            let cfg = config.clone();
+            let _ = state.active_tab_mut().reload_current(cfg);
+        }
         Some(format!("索引中 {pct}% · 成员 {members}"))
     }
 }

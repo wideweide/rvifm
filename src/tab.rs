@@ -1582,9 +1582,28 @@ impl Tab {
         }
     }
 
+    /// FIX-IDX-SPINNER：原地重载当前位置条目（归档索引实时刷新 / 完成刷新）。
+    /// 与 `refresh` 同源但归档位置也生效——load_for 按 Location 分派，
+    /// 索引中的 IndexedArchiveFs::list 返回已发现成员；排序重应用与
+    /// navigate_to 同源（含 lazy 元数据补齐守卫）。光标按条目数钳制。
+    pub fn reload_current(&mut self, config: Config) -> std::io::Result<()> {
+        let entries = Self::load_for(&self.location, config.clone())?;
+        self.entries = entries;
+        if let Some(specs) = &self.sort {
+            if sort_needs_attr_fill(specs, config.ui.lazy_attrs) {
+                self.fill_all_attrs(&config);
+            }
+            self.sort_entries(&config);
+        }
+        if self.cursor >= self.entries.len() {
+            self.cursor = self.entries.len().saturating_sub(1);
+        }
+        Ok(())
+    }
+
     /// 重读当前物理目录条目并钳制光标（删除/撤销后刷新，M2-2）。
     /// M18-1：刷新后重应用 tab 排序，光标尽量保持在同一文件。
-    /// 归档位置为 no-op（M7 接入）。
+    /// 归档位置为 no-op（M7 接入；归档刷新走 reload_current）。
     pub fn refresh(&mut self, config: Config) -> std::io::Result<()> {
         let Location::Physical(dir) = &self.location else {
             return Ok(());
@@ -3753,6 +3772,22 @@ mod tests {
                 desc: true
             }])
         );
+    }
+
+    #[test]
+    fn fixs_reload_current_reloads_and_clamps() {
+        let tmp = TempDir::new().unwrap();
+        for i in 0..5 {
+            fs::write(tmp.path().join(format!("f{i}.txt")), "").unwrap();
+        }
+        let mut tab = Tab::from_physical(tmp.path(), Config::default()).unwrap();
+        let idx = tab.entries.iter().position(|e| e.name == "f3.txt").unwrap();
+        tab.cursor = idx;
+        // 模拟归档索引推进/完成后的条目重载（外部新增一条）。
+        fs::write(tmp.path().join("zzz.txt"), "").unwrap();
+        tab.reload_current(Config::default()).unwrap();
+        assert_eq!(tab.entries.len(), 6, "重载后条目数更新");
+        assert_eq!(tab.cursor, idx, "重载后光标保持原位");
     }
 
     #[test]

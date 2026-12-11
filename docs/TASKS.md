@@ -1919,7 +1919,7 @@
 - [x] FIX-CURSOR-H `h` 返回光标定位（2026-12-11 完成：根因 = lazy_attrs 重载条目 mtime=0、重排序平局退化为名称序，来源条目重排后「跑到列表下方」；navigate_to/Tab::refresh/Pane::refresh/hist_jump 重应用排序前先 fill_all_attrs；`fixh_navigate_keeps_sort_and_cursor` + `fixh_sort_needs_attr_fill_guard`）
 - [x] FIX-SORT-PERSIST l/h 导航后排序保持（2026-12-11 完成：与 FIX-CURSOR-H 同根因同修复；排序状态本身未丢，丢的是重载排序输入数据；补齐后 l/h 不改变排序）
 - [x] FIX-IDX-BADGE 索引标记位置与对齐（契约变更：未索引不显示标记；见 SPEC FIX-EXEC 2；2026-12-11 完成：`badge_for` 未索引返回 None，角标移到行尾不占名称/日期列宽；SPEC/GUIDE/STATUSLINE-CONTRACT/ACCEPTANCE/NOTES 同步；`badge_states` 回归更新）
-- [ ] FIX-IDX-SPINNER 索引进度实时刷新（spinner 随 tick、进度回调驱动重绘、完成自动刷新；见 SPEC FIX-EXEC 3）
+- [x] FIX-IDX-SPINNER 索引进度实时刷新（spinner 随 tick、进度回调驱动重绘、完成自动刷新；见 SPEC FIX-EXEC 3；2026-12-11 完成：根因 = spinner 静态字面量 + poll_active 从不重载条目 + Tab::refresh 对归档 no-op；spinner 复用 braille_spinner tick，成员数变化即 reload_current，完成/失败走 reload_current；`fixs_reload_current_reloads_and_clamps` 回归）
 - [ ] FIX-EXEC-COLOR 可执行文件颜色恢复（见 SPEC FIX-EXEC 4）
 - [ ] FIX-ALIGN-DATE 日期列对齐修复（见 SPEC FIX-EXEC 5）
 - [ ] CONFIRM-NONFOCUS-COLUMNS 非焦点栏列显示确认（见 SPEC FIX-EXEC 6）

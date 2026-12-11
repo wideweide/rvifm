@@ -2266,3 +2266,10 @@
 
 - [x] IB-1 角标契约：未索引的 tar.gz 无角标（`badge_for` 返回 None，`badge_states` 回归）；索引中 `…`；索引完成 `✓`；失败 `!`；tar.bz2/rar 红 `!`；zip/tar/7z/iso 无角标。
 - [ ] IB-2 列表对齐（人工验收）：含流式归档与普通文件的目录中，带角标（✓/…/!）与不带角标的条目，文件名列起点与日期列位置一致，无右移偏移；超长文件名下日期列仍右对齐。
+
+## 193. FIX-IDX-SPINNER — 索引进度实时刷新（见 SPEC FIX-EXEC 3）
+
+- [x] IS-1 spinner 随帧动画：索引中 `..` 行盲文 spinner 复用 `braille_spinner(anim_elapsed_ms())` 按 tick 转动（`animations=false` / `NO_COLOR` 时静态 `⋯`）；`fixs_reload_current_reloads_and_clamps` 覆盖重载链路。
+- [x] IS-2 成员列表实时追加：`poll_active` 索引中分支在 `job.members != entries.len()` 时调 `Tab::reload_current`（索引中 `list()` 返回已发现成员），每帧轮询、仅成员数变化时重载。
+- [x] IS-3 完成后自动刷新：完成/失败分支改走 `reload_current`（`Tab::refresh` 对归档是 no-op 的根因修复），无需退出重进。
+- [ ] IS-4 真实大归档复验（人工验收 deferred：需真实 tar.gz（数十 MB）按 l 进入观察 spinner 转动、成员逐步出现、完成即完整列表；自动部分已由 IS-1…IS-3 覆盖）。

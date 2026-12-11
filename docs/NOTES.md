@@ -3206,3 +3206,24 @@ aging、λ 0.005），CLI 与 TUI 同源。回归 `unified_list_uses_global_sequ
   BZ2-PERF 契约一致）；`..` 行的盲文 spinner 与状态栏「索引中 N%」不变。
 - **文档同步**：SPEC ARCHIVE-INDEX-UI §1、GUIDE 角标段、STATUSLINE-CONTRACT §5
   （索引进度与中段优先级）、ACCEPTANCE IU-1 / IB-1…IB-2。
+
+## FIX-IDX-SPINNER（2026-12-11，根因复现）
+
+- **现象**：索引未完成的 tar.gz 按 l 进入后，spinner 不动、成员列表不实时
+  追加；索引完成后列表不自动刷新，要退出重进。
+- **根因链（代码确认）**：① `render.rs` 的 `..` 行 spinner 是静态字面量
+  `"⠋"`，从不取帧时间；② `poll_active`（每帧调用）索引中分支只更新状态栏
+  文案，**从不重载条目**——成员列表在进入时 load 一次（空/部分）后再无刷新；
+  ③ 完成分支调 `Tab::refresh`，而 `Tab::refresh` 对 Archive 位置是 **no-op**
+  （只重载 Physical），所以完成后条目永远不刷新。
+- **修复**：① spinner 复用 `preview::braille_spinner(anim_elapsed_ms())`
+  按帧 tick 动画（100ms/帧），`animations=false` 或 `NO_COLOR` 时静态 `⋯`；
+  ② `poll_active` 索引中分支在 `job.members != entries.len()` 时调新增的
+  `Tab::reload_current`（`load_for` 分派，索引中 `list()` 返回已发现成员），
+  poll 每帧调用但仅在成员数变化时重载，无额外开销；③ 完成/失败分支改走
+  `reload_current`（归档位置生效），完成后自动完整刷新。
+- **复用**：`braille_spinner` / `anim_elapsed_ms`（PREVIEW-LOADING 既有）、
+  `poll_active` 每帧轮询（IDX-4 既有）、`load_for` 按 Location 分派（既有）；
+  零新 crate。
+- **验收**：`fixs_reload_current_reloads_and_clamps`（重载后条目数更新、光标
+  保持）；spinner tick 与完成自动刷新为渲染/时序行为，随 IB-2 一并人工验收。
