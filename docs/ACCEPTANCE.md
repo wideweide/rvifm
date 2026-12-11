@@ -2295,6 +2295,6 @@
 ## 198. FIX-SNAPSHOT — 视图快照闭环与异步重载排序（见 SPEC FIX-SNAPSHOT）
 
 - [x] SS-1 异步重载排序：右 pane 持久化 size desc + lazy 构建，异步目录加载返回全 0 元数据后，列表仍按 size desc（`fixsnap_async_dir_load_sorts_after_attr_fill`，修复前名称序 / 修复后通过）。
-- [ ] SS-2 `hist_jump` 快照：A→B 后在 B 设 cursor/scroll，`histprev`→A、`histnext`→B，cursor/scroll 恢复（`fixsnap_hist_jump_keeps_view_snapshot`）。
+- [x] SS-2 `hist_jump` 快照：A→B 后在 B 设 cursor/scroll，`histprev`→A、`histnext`→B，cursor/scroll 恢复（`fixsnap_hist_jump_keeps_view_snapshot`）。
 - [ ] SS-3 右 pane 往返：filter + scroll + 光标在 `l`/`h` 5 轮后不漂移，且 `sync_viewport_scroll` 后滚动偏移不被钳回顶部（`fixsnap_right_pane_viewport_snapshot`）。
 - [ ] SS-4 左 pane 多条目视口：`sync_viewport_scroll` 后保留中部偏移（`fixsnap_left_viewport_survives_sync`）。

@@ -1931,5 +1931,5 @@
 > 来源：FIX-CURSOR-H 复核发现 `hist_jump` 离开前未记忆、右栏缺回归覆盖；用户实测右栏 `/home/dlt/Source/archives-check` 按 `l` 进入 `web.tar.xz` 后 `h` 返回，`web.tar.xz` 从名称序位置跳到「目录后第一个文件」且列表重排（右栏 sort 仍显示 size desc）。编号冲突检查：`FIX-SNAPSHOT-<n>` 在 docs/ 与 src/ 零命中。不发布。
 
 - [x] FIX-SNAPSHOT-1 异步目录重载按当前排序补齐属性（见 SPEC FIX-SNAPSHOT 1；2026-12-11 完成：`drain_dir_loads` 在 size/mtime 排序前用共享 `fill_attrs_from_root` 补齐，左右 pane 同源；回归 `fixsnap_async_dir_load_sorts_after_attr_fill` 修复前名称序/修复后通过）
-- [ ] FIX-SNAPSHOT-2 `hist_jump` 离开前记忆视图快照（见 SPEC FIX-SNAPSHOT 2）
+- [x] FIX-SNAPSHOT-2 `hist_jump` 离开前记忆视图快照（见 SPEC FIX-SNAPSHOT 2；2026-12-11 完成：离开前 `remember_cursor`（含 scroll），与 `navigate_to` 同口径；回归 `fixsnap_hist_jump_keeps_view_snapshot`）
 - [ ] FIX-SNAPSHOT-3 左右栏视图快照回归覆盖（见 SPEC FIX-SNAPSHOT 3）

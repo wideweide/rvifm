@@ -1281,6 +1281,9 @@ impl Tab {
         }
         let loc = self.history[new_pos].clone();
         let entries = Self::load_for(&loc, config.clone())?;
+        // FIX-SNAPSHOT-2：历史跳转也是视图切换——离开当前视图前记忆光标/滚动
+        // （与 navigate_to 同口径），否则前进/后退回到该视图时视口被清 0。
+        self.remember_cursor();
         self.hist_pos = new_pos;
         self.location = loc;
         self.entries = entries;
@@ -3923,6 +3926,31 @@ mod tests {
             .write(true)
             .open(path)
             .and_then(|f| f.set_times(file_times));
+    }
+
+    #[test]
+    fn fixsnap_hist_jump_keeps_view_snapshot() {
+        let tmp = TempDir::new().unwrap();
+        let a = tmp.path().join("a");
+        let b = tmp.path().join("b");
+        fs::create_dir(&a).unwrap();
+        fs::create_dir(&b).unwrap();
+        for i in 0..20 {
+            fs::write(a.join(format!("f{i:02}")), "").unwrap();
+            fs::write(b.join(format!("f{i:02}")), "").unwrap();
+        }
+        let cfg = Config::default();
+        let mut tab = Tab::from_physical(&a, cfg.clone()).unwrap();
+        tab.navigate_to(Location::Physical(b.clone()), cfg.clone())
+            .unwrap();
+        tab.scroll = 5;
+        tab.cursor = 10;
+        assert!(tab.hist_jump(false, cfg.clone()).unwrap());
+        assert_eq!(tab.location, Location::Physical(a.clone()));
+        assert!(tab.hist_jump(true, cfg.clone()).unwrap());
+        assert_eq!(tab.location, Location::Physical(b.clone()));
+        assert_eq!(tab.scroll, 5, "histnext 回到 B 应恢复离开前滚动");
+        assert_eq!(tab.cursor, 10, "histnext 回到 B 应恢复离开前光标");
     }
 
     #[test]
