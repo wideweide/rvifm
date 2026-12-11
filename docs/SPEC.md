@@ -3843,6 +3843,25 @@ append_rules = [
 
 ---
 
+## FOCUS — tmux/screen 焦点事件检测、降级与提示（2026-12-11 用户指令，见 docs/TASKS.md）
+
+**来源**：tmux 的 `focus-events` 是服务器级选项、默认 off；未开启时 tmux 不转发焦点事件（`\e[O` / `\e[I`），`probe=focused` 拿不到焦点结论。screen 的焦点报告机制不同且使用较少，本批只检测 `$STY` 并提示用户自行配置。
+
+**MUST**
+
+1. **FOCUS-1 检测层**：新增只读检测模块（`src/focus.rs` 或等价位置）：`in_tmux()` 检查 `$TMUX`、`in_screen()` 检查 `$STY`（仅用于提示）；`tmux_focus_events() -> On | Off | Unknown` 由 `tmux show-options -gqv focus-events` 判定，命令不可用 / 200ms 超时 / 非零退出码 / 输出无法解析一律 `Unknown`。检测只在启动后台线程或首次需要 focused 能力时执行一次，不进热路径、不每帧执行、不反复刷屏；失败静默降级，不报错、不 panic。不引入新 crate，用 `std::process::Command`。
+2. **FOCUS-2 优雅降级**：`[ime] probe = focused` 且 `in_tmux()` 时：`On` 正常启用；`Off` / `Unknown` 不启用 focused 探测，内部状态标记「已降级」，焦点事件通道按不可信处理（回退到不依赖焦点事件的默认探测——焦点未知时不做后台强制，保留模式边界切换与 X11 活动窗口比对），不得保留「focused 已启用」标记。`in_screen()` 且 probe=focused 同样降级。非 tmux / screen 环境行为不变。
+3. **FOCUS-3 非阻塞提示**：降级时在状态栏给一次性提示——tmux 场景文案给出在 `~/.tmux.conf` 中加入 `set -g focus-events on` 并重新 attach；screen 场景提示需自行配置焦点报告。同一进程内同一提示最多一次，不弹窗、不打断操作、不含「一键修复」暗示。
+4. **FOCUS-4 文档**：SPEC / GUIDE / NOTES / ACCEPTANCE 同步，无矛盾，无对已移除命令的引用。
+
+**SIMPLIFIED**：screen 只检查 `$STY` 并提示，不实现 screen 焦点报告机制的细节探测。
+
+**OUT_OF_SCOPE / 设计决定（CUT）**：不提供 `:tmux-focus-on` 或任何自动设置 tmux 选项的命令；rvifm 不执行 `tmux set`、不修改 `~/.tmux.conf` 或任何 tmux 配置文件。理由（WHY，详见 NOTES）：`tmux set` 仅临时生效（server 重启即失效，且需 detach/attach 才真正转发），一键式命令会误导用户以为问题已持久解决；持久化应由用户在自己的配置中掌握。screen 细节探测不在本批范围。
+
+**执行顺序**：FOCUS-1 → FOCUS-2 → FOCUS-3 → FOCUS-4。**门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §189 验证。
+
+---
+
 ## ARCHIVE-INDEX-UI — 索引角标 / 直接进入 / tar.bz2·rar 缓存（2026-12-10）
 
 **MUST**
