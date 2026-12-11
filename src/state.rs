@@ -1956,6 +1956,12 @@ impl AppState {
                 loaded.retain(|item| crate::tab::filter_matches(pat, &item.name));
             }
             if let Some(specs) = sort_ref {
+                // FIX-SNAPSHOT-1：lazy 异步加载的条目 size/mtime 全为 0，直接排序
+                // 会平局退化为名称序（排序状态正确、渲染顺序错误）；先在 UI 线程
+                // 补齐再排序，左右 pane 同源。
+                if crate::tab::sort_needs_attr_fill(specs, config.ui.lazy_attrs) {
+                    crate::tab::fill_attrs_from_root(result.path.as_path(), &mut loaded);
+                }
                 crate::tab::sort_entries_specs(&mut loaded, specs, config);
             }
             // SORT-PREFETCH：物理目录 + lazy_attrs + 非空 → 后台补齐全量
@@ -2843,5 +2849,61 @@ mod tests {
         assert!(!AppState::pdf_visual_ready_allowed(true, 0));
         assert!(AppState::pdf_visual_ready_allowed(true, 1));
         assert!(AppState::pdf_visual_ready_allowed(true, 2));
+    }
+    /// FIX-SNAPSHOT-1：异步目录加载（M92 drain_dir_loads）在 lazy 元数据未补齐时
+    /// 直接排序会退化为名称序；必须补齐后按 size/mtime 排序（左右 pane 同源）。
+    #[test]
+    fn fixsnap_async_dir_load_sorts_after_attr_fill() {
+        use crate::tab::{Pane, SortField, SortSpec};
+        let tmp = tempfile::TempDir::new().unwrap();
+        for (name, size) in [
+            ("a-small.txt", 10usize),
+            ("b-large.txt", 300),
+            ("c-mid.txt", 200),
+        ] {
+            std::fs::write(tmp.path().join(name), vec![0u8; size]).unwrap();
+        }
+        let cfg = Config::default();
+        let mut tab = Tab::from_physical(tmp.path(), cfg.clone()).unwrap();
+        tab.right = Pane::from_physical(tmp.path(), cfg.clone()).unwrap();
+        tab.right.sort = Some(vec![SortSpec {
+            field: SortField::Size,
+            desc: true,
+        }]);
+        let mut state = AppState::new_with_image_query(tab, false);
+
+        // 模拟真实 lazy 构建的异步加载结果：size/mtime/perm 全空。
+        let mut loaded = crate::tab::load_entries(tmp.path(), &cfg).unwrap();
+        for item in &mut loaded {
+            item.size = 0;
+            item.mtime = 0;
+            item.perm.clear();
+            item.is_exec = false;
+        }
+        let generation = 7;
+        state.pane_generations.insert((0, true), generation);
+        state
+            .dir_load_tx
+            .send(DirLoadResult {
+                generation,
+                tab_id: 0,
+                right: true,
+                path: tmp.path().to_path_buf(),
+                entries: Ok(loaded),
+            })
+            .unwrap();
+        state.drain_dir_loads(&cfg);
+
+        let names: Vec<&str> = state.tabs[0]
+            .right
+            .entries
+            .iter()
+            .map(|e| e.name.as_str())
+            .collect();
+        assert_eq!(
+            names,
+            vec!["b-large.txt", "c-mid.txt", "a-small.txt"],
+            "异步重载后应按 size desc 排序，而不是退化为名称序"
+        );
     }
 }

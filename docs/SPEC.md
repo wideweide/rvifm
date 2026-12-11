@@ -3898,6 +3898,20 @@ append_rules = [
 
 ---
 
+## FIX-SNAPSHOT — 视图快照闭环与异步重载排序（2026-12-11 蒸馏）
+
+**MUST**
+
+1. **异步目录重载排序完整性（FIX-SNAPSHOT-1 / 用户实测）**：`State::drain_dir_loads` 在应用持久化的 size/mtime 排序前，lazy_attrs 下必须先按目录根补齐 `size/perm/mtime/is_exec`（共享 `fill_attrs_from_root`），左右 pane 同源。禁止出现「排序状态正确（状态栏显示 size/mtime）但列表按名称序」的状态——否则下一次同步刷新（h/l）会突然重排。用户实测：右栏 `archives-check` 中 `web.tar.xz`（2.2M，size desc 下应为目录后第一个文件）在 `h` 后跳位、列表整体重排；根因是异步重载对全 0 元数据排序后未补齐、补齐后也未重排。
+2. **`hist_jump` 视图快照（FIX-SNAPSHOT-2）**：`histprev`/`histnext` 离开当前视图前必须 `remember_cursor`（含 scroll），返回时恢复 cursor/scroll/过滤/排序；与 `navigate_to` 同口径，避免前进/后退把未记忆视图的视口清 0。
+3. **回归覆盖（FIX-SNAPSHOT-3）**：右 pane 必须有 filter + scroll + 光标 + `sync_viewport_scroll` 的往返回归（不再只测左 Tab）；左 pane 的多条目滚动测试需经 `sync_viewport_scroll` 断言视口不被钳回顶部。
+
+**SIMPLIFIED**：接口与存储不变（`scroll_memory` / `cursor_memory` 仅内存）；不新增键位；不改变 vifm 目录历史语义。
+
+**门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §198 验证。
+
+---
+
 ## ARCHIVE-INDEX-UI — 索引角标 / 直接进入 / tar.bz2·rar 缓存（2026-12-10）
 
 **MUST**

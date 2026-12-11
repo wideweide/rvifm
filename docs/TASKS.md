@@ -1925,3 +1925,11 @@
 - [x] CONFIRM-NONFOCUS-COLUMNS 非焦点栏列显示确认（见 SPEC FIX-EXEC 6；2026-12-11 完成：复现确认非焦点栏也显示大小/日期（渲染测试通过），非渲染遗漏；两栏同口径，隐藏仅窄终端/配置/tree/查看器覆盖（设计行为）；不修代码，GUIDE/NOTES/ACCEPTANCE NC-1 记录）
 - [x] CONFIRM-BZ2-BEHAVIOR tar.bz2 行为确认（见 SPEC FIX-EXEC 7；2026-12-11 完成：BZ2-PERF 已落地核实（TAR_MEMBER_CACHE 命中跳全扫），首次进入慢 = 全量解码扫描属设计（不接入后台索引、无进度），缓存后不重扫；GUIDE 明确 tar.bz2 与 tar.gz 体验差异；不修代码，NOTES/ACCEPTANCE BZ-1 记录）
 - [x] DOC-SYNC 文档与验收同步（见 SPEC FIX-EXEC 8；2026-12-11 完成：SPEC ARCHIVE-INDEX-UI/FIX-EXEC、STATUSLINE-CONTRACT §5、GUIDE（颜色/角标/非焦点列/tar.bz2 行为）、ACCEPTANCE §191–§197、CHANGELOG FIX-EXEC 段齐备；一致性核对通过（无「○ 未索引」残留、无矛盾））
+
+## FIX-SNAPSHOT — 视图快照闭环与异步重载排序（2026-12-11 蒸馏；FIX-CURSOR-H 复核 + 用户实测）
+
+> 来源：FIX-CURSOR-H 复核发现 `hist_jump` 离开前未记忆、右栏缺回归覆盖；用户实测右栏 `/home/dlt/Source/archives-check` 按 `l` 进入 `web.tar.xz` 后 `h` 返回，`web.tar.xz` 从名称序位置跳到「目录后第一个文件」且列表重排（右栏 sort 仍显示 size desc）。编号冲突检查：`FIX-SNAPSHOT-<n>` 在 docs/ 与 src/ 零命中。不发布。
+
+- [x] FIX-SNAPSHOT-1 异步目录重载按当前排序补齐属性（见 SPEC FIX-SNAPSHOT 1；2026-12-11 完成：`drain_dir_loads` 在 size/mtime 排序前用共享 `fill_attrs_from_root` 补齐，左右 pane 同源；回归 `fixsnap_async_dir_load_sorts_after_attr_fill` 修复前名称序/修复后通过）
+- [ ] FIX-SNAPSHOT-2 `hist_jump` 离开前记忆视图快照（见 SPEC FIX-SNAPSHOT 2）
+- [ ] FIX-SNAPSHOT-3 左右栏视图快照回归覆盖（见 SPEC FIX-SNAPSHOT 3）

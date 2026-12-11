@@ -457,28 +457,7 @@ impl Pane {
         let crate::tab::Location::Physical(root) = &self.location else {
             return 0;
         };
-        let mut filled = 0usize;
-        for item in self.entries.iter_mut() {
-            if item.mtime != 0 || !item.perm.is_empty() {
-                continue;
-            }
-            let path = root.join(&item.name);
-            let Ok(meta) = std::fs::metadata(&path).or_else(|_| std::fs::symlink_metadata(&path))
-            else {
-                continue;
-            };
-            item.size = meta.len();
-            item.perm = perm_string(&meta);
-            item.mtime = meta
-                .modified()
-                .ok()
-                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                .map(|d| d.as_secs())
-                .unwrap_or(0);
-            item.is_exec = !item.is_dir && is_executable(&meta, &item.name);
-            filled += 1;
-        }
-        filled
+        fill_attrs_from_root(root, &mut self.entries)
     }
 
     /// 从物理目录构建 pane（加载排序条目，M5-2 options 生效）。
@@ -1011,6 +990,35 @@ pub(crate) fn sort_needs_attr_fill(specs: &[SortSpec], lazy: bool) -> bool {
         .any(|s| matches!(s.field, SortField::Size | SortField::Mtime))
 }
 
+/// FIX-SNAPSHOT-1：按物理目录根补齐条目元数据（lazy 首屏跳过的
+/// size/perm/mtime/is_exec）。同步刷新、异步目录加载与 (:sort) 补齐共用
+/// 同一实现——任何“按 size/mtime 排序”的路径都必须先补齐，否则未补齐条目
+/// 全为 0，比较器平局退化为名称序。返回实际补齐条数。
+pub(crate) fn fill_attrs_from_root(root: &Path, items: &mut [FileItem]) -> usize {
+    let mut filled = 0usize;
+    for item in items.iter_mut() {
+        if item.mtime != 0 || !item.perm.is_empty() {
+            continue;
+        }
+        let path = root.join(&item.name);
+        let Ok(meta) = std::fs::metadata(&path).or_else(|_| std::fs::symlink_metadata(&path))
+        else {
+            continue;
+        };
+        item.size = meta.len();
+        item.perm = perm_string(&meta);
+        item.mtime = meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        item.is_exec = !item.is_dir && is_executable(&meta, &item.name);
+        filled += 1;
+    }
+    filled
+}
+
 pub(crate) fn sort_entries_specs(entries: &mut [FileItem], specs: &[SortSpec], config: &Config) {
     let dirs_first = config.sort_dirs_first;
     entries.sort_by(|a, b| {
@@ -1497,28 +1505,7 @@ impl Tab {
         let crate::tab::Location::Physical(root) = &self.location else {
             return 0;
         };
-        let mut filled = 0usize;
-        for item in self.entries.iter_mut() {
-            if item.mtime != 0 || !item.perm.is_empty() {
-                continue;
-            }
-            let path = root.join(&item.name);
-            let Ok(meta) = std::fs::metadata(&path).or_else(|_| std::fs::symlink_metadata(&path))
-            else {
-                continue;
-            };
-            item.size = meta.len();
-            item.perm = perm_string(&meta);
-            item.mtime = meta
-                .modified()
-                .ok()
-                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                .map(|d| d.as_secs())
-                .unwrap_or(0);
-            item.is_exec = !item.is_dir && is_executable(&meta, &item.name);
-            filled += 1;
-        }
-        filled
+        fill_attrs_from_root(root, &mut self.entries)
     }
 
     /// SORT-PREFETCH：目标槽位未补齐元数据的条目数（lazy_attrs 首屏跳过的

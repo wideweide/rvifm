@@ -3302,3 +3302,29 @@ aging、λ 0.005），CLI 与 TUI 同源。回归 `unified_list_uses_global_sequ
   该成员（顺序解码成本，solid 边界已知）。跨进程不共享（内存缓存）。
 - **处理**：不修代码（功能已落地）；GUIDE 明确 tar.bz2 首次进入慢、无进度提示、
   缓存后改善，避免与 tar.gz 的索引体验混淆。
+
+## FIX-SNAPSHOT（2026-12-11，FIX-CURSOR-H 复核 + 用户实测）
+
+- **用户实测**：右栏 `/home/dlt/Source/archives-check` 按 `l` 进入 `web.tar.xz` 再 `h` 返回，
+  `web.tar.xz` 从名称序底部跳到「目录后第一个文件」，列表整体重排；右栏状态栏仍显示
+  `[sort: size desc]`。
+- **现场证据**（运行中 rvifm 画面）：右侧列表为名称序（.git/.mimocode/…/web.tar.xz 在末尾），
+  状态栏 `[sort: size desc]`，光标在 `web.tar.xz` 22/23；即 **排序状态与条目顺序不一致**。
+  `web.tar.xz` 为 2.2M（该目录最大文件），size desc 下正是「目录后第一个文件」——h 时同步
+  `Pane::refresh` 补齐元数据并按 size 重排，于是出现跳位。
+- **根因（代码确认）**：`State::drain_dir_loads`（state.rs）对异步加载结果直接
+  `sort_entries_specs`；真实构建 `lazy_attrs` 下 `load_entries` 把 `size/mtime` 置 0，
+  size/mtime 比较全部平局 → 稳定排序保持名称序。排序状态 `Pane.sort` 不变，随后
+  `drain_attrs_prefetch` 只回填元数据、**不重排**，于是错误顺序一直保留到下一次同步
+  `Pane::refresh`（h/l）——即用户看到的「h 后退回时突然重排」。
+- **测试为何未发现**：`#[cfg(test)]` 下 `load_entries` 保留完整元数据，异步路径在测试态
+  排序永远正确；必须构造「全 0 元数据」的 `DirLoadResult` 才能复现（本批回归测试做法）。
+- **修复**：新增共享 `fill_attrs_from_root`（tab.rs），`Tab::fill_all_attrs` /
+  `Pane::fill_all_attrs` 改为调用；`drain_dir_loads` 在 size/mtime 排序前补齐，左右 pane
+  同源。回归 `fixsnap_async_dir_load_sorts_after_attr_fill`（修复前名称序、修复后 size desc）。
+- **`hist_jump` 缺口**：`hist_jump` 只 `restore_cursor`/`restore_scroll`，离开前没有
+  `remember_cursor`——前进/后退到从未记忆的视图时视口清 0（A→B→`histprev`→`histnext`
+  回到 B 丢失 B 的 cursor/scroll）。修复与 `navigate_to` 同口径（离开前 remember）。
+- **覆盖缺口**：FH-4 声称「Tab 与 Pane 双实现同源」，但 `fixh2_*` 只测左 Tab；
+  `Pane.scroll_memory` 零断言。补充右 pane filter+scroll+同步视口测试与左 pane
+  `sync_viewport_scroll` 多条目测试。
