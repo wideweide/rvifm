@@ -3890,7 +3890,7 @@ append_rules = [
 4. **FIX-EXEC-COLOR**：可执行文件恢复可区分颜色。**已确认（2026-12-11）**：颜色来源 = 主题 token `ft_exec`（缺失回落固定绿），默认主题下链路完好无回归；用户裁决保持主题跟随（自定义主题定义 `ft_exec` 时跟随主题属预期）。
 5. **FIX-ALIGN-DATE**：日期列右对齐不因超长文件名/角标偏移（列宽计入角标）。
 6. **CONFIRM-NONFOCUS-COLUMNS**：**已确认（2026-12-11）**：非焦点 pane 也显示大小/日期（渲染复现通过），两栏同口径，非渲染遗漏；隐藏仅窄终端 / `attrs_column=false` / `:tree` / 查看器覆盖（设计行为），不修代码。
-7. **CONFIRM-BZ2-BEHAVIOR**：先确认 BZ2-PERF 落地状态；未落地按「功能未完成」记录依赖，不强行修；GUIDE 说明 tar.bz2 当前行为。
+7. **CONFIRM-BZ2-BEHAVIOR**：**已确认（2026-12-11）**：BZ2-PERF 已落地（`TAR_MEMBER_CACHE` 命中跳过全扫）；首次进入慢 = 全量 bzip2 解码扫描属设计（tar.bz2 不接入后台索引、无 spinner/进度），缓存后不重扫；不修代码，GUIDE 明确与 tar.gz 的体验差异。
 
 **SIMPLIFIED**：CONFIRM 类任务以结论记录为主，用户确认后再决定是否修。
 

@@ -2286,3 +2286,7 @@
 ## 196. CONFIRM-NONFOCUS-COLUMNS — 非焦点栏列显示确认（见 SPEC FIX-EXEC 6）
 
 - [x] NC-1 复现确认：焦点在左时右栏条目行同样渲染大小/日期（`fixn_nonfocus_pane_shows_size_and_date`，右栏 3 行均含日期）——**非渲染遗漏**。两栏 `show_attrs` 同口径（preview.rs:877）；隐藏仅发生于窄终端 / `attrs_column=false` / `:tree` / 查看器覆盖（设计行为）。结论：不修代码，GUIDE/NOTES 记录。
+
+## 197. CONFIRM-BZ2-BEHAVIOR — tar.bz2 行为确认（见 SPEC FIX-EXEC 7）
+
+- [x] BZ-1 BZ2-PERF 落地核实：`TarFs::open` 对 `TarKind::Bz` 先查 `TAR_MEMBER_CACHE`（archive.rs:656-676），命中跳过全扫、未命中扫描后写缓存——功能已落地（与 IU-4 一致），非「功能未完成」。首次进入慢 = 全量 bzip2 解码扫描（tar.bz2 不接入后台索引，无 spinner/进度，属历史设计决策）；同会话缓存后不重扫。GUIDE 已明确差异与预期。
