@@ -2225,7 +2225,7 @@
 - [x] IA-7 IDX-7：IndexedArchiveFs read 走 read_file（idx7 回归）；护栏/zip-slip/撤销栈不动
 - [x] IA-8 IDX-8：[archive] preindex_on_browse 默认 false；true 时目录加载后 preindex_entries 触发
 - [x] IA-9 IDX-9：SPEC/GUIDE/NOTES/ACCEPTANCE 同步（本节）
-- [x] IU-1 IDX-UI-1 角标：未索引 ○ / 索引中 … / 已索引 ✓ / 失败 !（黄）；tar.bz2/rar 红 !；zip 无角标（badge_tests 回归）
+- [x] IU-1 IDX-UI-1 角标（FIX-IDX-BADGE 契约变更）：未索引**不显示** / 索引中 … / 已索引 ✓ / 失败 !（黄）；tar.bz2/rar 红 !；zip/tar/7z/iso 无角标；角标在行尾、不占用名称/日期列宽（badge_tests 回归：`badge_states` 未索引断言 None）
 - [x] IU-2 IDX-UI-2：未索引 l/enter/w 立即进入；`..` 行 spinner+进度；成员 discovered 实时刷新；h 不中断；失败提示重试
 - [x] IU-3 IDX-CMD：`:archive-index status` / `cancel <路径>`（部分索引保留）/ `clear` 可用
 - [x] IU-4 BZ2-PERF：tar.bz2 成员表缓存（内存，键=路径+mtime+size）；首次后导航/列目录不重扫；rar 成员表缓存
@@ -2261,3 +2261,8 @@
 - [x] FH-1 `h` 返回光标定位（左/右 pane + mtime 降序）：进入子目录/归档后 `h` 返回，高亮仍在来源条目、条目顺序不变（`fixh_navigate_keeps_sort_and_cursor`，覆盖左 pane 与右 pane 两场景）。
 - [x] FH-2 l/h 导航后排序保持：排序状态与条目顺序在进入/返回后不变（与 FH-1 同测）；`sort_needs_attr_fill` 判定单测覆盖 lazy + size/mtime 需补齐、名称序与 lazy=false 不补齐。
 - [ ] FH-3 真实构建复验（人工验收 deferred：需真实 `lazy_attrs` 构建验证「S 排序 mtime 降序 → l 进入 → h 返回 → 顺序与高亮不变」；测试态 `load_entries` 保留完整元数据，自动部分已由 FH-1/FH-2 覆盖，根因链见 NOTES）。
+
+## 192. FIX-IDX-BADGE — 索引标记位置与对齐（见 SPEC FIX-EXEC 2 / ARCHIVE-INDEX-UI）
+
+- [x] IB-1 角标契约：未索引的 tar.gz 无角标（`badge_for` 返回 None，`badge_states` 回归）；索引中 `…`；索引完成 `✓`；失败 `!`；tar.bz2/rar 红 `!`；zip/tar/7z/iso 无角标。
+- [ ] IB-2 列表对齐（人工验收）：含流式归档与普通文件的目录中，带角标（✓/…/!）与不带角标的条目，文件名列起点与日期列位置一致，无右移偏移；超长文件名下日期列仍右对齐。

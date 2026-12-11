@@ -396,8 +396,9 @@ pub fn is_slow_format(name: &str) -> bool {
     n.ends_with(".tar.bz2") || n.ends_with(".rar")
 }
 
-/// IDX-UI-1：角标字符——None = 无角标。
-/// ○ 未索引 / … 索引中 / ✓ 已索引 / ! 失败（黄）；tar.bz2/rar 红 !。
+/// IDX-UI-1 / FIX-IDX-BADGE：角标字符——None = 无角标。
+/// FIX-IDX-BADGE 契约变更：未索引**不显示**角标（避免无信息噪音与列宽偏移）；
+/// … 索引中 / ✓ 已索引 / ! 失败（黄）；tar.bz2/rar 恒红 !（慢格式提示）。
 pub fn badge_for(host: &Path, name: &str) -> Option<&'static str> {
     if is_slow_format(name) {
         return Some("!");
@@ -417,11 +418,11 @@ pub fn badge_for(host: &Path, name: &str) -> Option<&'static str> {
             }
         }
         None => {
-            // 无任务：查缓存命中与否。
+            // 无任务：仅缓存命中显示 ✓；未索引不显示角标。
             if read_cached(host).is_some() {
                 Some("✓")
             } else {
-                Some("○")
+                None
             }
         }
     }
@@ -745,7 +746,7 @@ mod badge_tests {
     fn badge_states() {
         // zip 无角标。
         assert_eq!(badge_for(std::path::Path::new("x.zip"), "x.zip"), None);
-        // 流式归档未索引 → ○。
+        // 流式归档未索引 → 不显示角标（FIX-IDX-BADGE 契约变更）。
         let dir = tempfile::TempDir::new().unwrap();
         let plain = dir.path().join("a.tar");
         crate::archive::make_test_tar(&plain, false);
@@ -758,7 +759,7 @@ mod badge_tests {
         let _ = std::io::copy(&mut f, &mut gz);
         gz.finish().unwrap();
         drop(f);
-        assert_eq!(badge_for(&p, "a.tar.gz"), Some("○"));
+        assert_eq!(badge_for(&p, "a.tar.gz"), None, "未索引不显示角标");
         // 索引完成 → ✓。
         let _fs = IndexedArchiveFs::open(&p).unwrap();
         wait_indexed(&p);

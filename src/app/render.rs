@@ -3050,22 +3050,6 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                         state.config.ui.icons,
                     )),
                 ];
-                // IDX-UI-1：流式归档索引角标（○/…/✓/!；tar.bz2/rar 红 !）。
-                if !item.is_dir
-                    && let Some(base) = match &tab.location {
-                        crate::tab::Location::Physical(base) => Some(base.clone()),
-                        _ => None,
-                    }
-                    && let Some(badge) =
-                        crate::archive::badge_for(&base.join(&item.name), &item.name)
-                {
-                    let bstyle = match badge {
-                        "✓" => Style::new().fg(Color::Green),
-                        "!" => Style::new().fg(Color::Yellow),
-                        _ => Style::new().fg(Color::DarkGray),
-                    };
-                    spans.push(Span::styled(format!(" {badge} "), bstyle));
-                }
                 let mut budget = name_budget;
                 if tab.tree.is_some() {
                     let depth = item.name.matches('/').count();
@@ -3141,6 +3125,24 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                         let attr = list_attr_text(&size, item.mtime, fmt);
                         spans.push(Span::styled(attr, Style::new().add_modifier(Modifier::DIM)));
                     }
+                }
+                // FIX-IDX-BADGE：索引角标放行尾（git/size/日期之后）——名称列、
+                // git 列与日期列宽不受角标影响，带/不带角标的行名称与日期对齐。
+                // 未索引不显示角标（badge_for 返回 None），仅 …/✓/!/慢格式红 !。
+                if !item.is_dir
+                    && let Some(base) = match &tab.location {
+                        crate::tab::Location::Physical(base) => Some(base.clone()),
+                        _ => None,
+                    }
+                    && let Some(badge) =
+                        crate::archive::badge_for(&base.join(&item.name), &item.name)
+                {
+                    let bstyle = match badge {
+                        "✓" => Style::new().fg(Color::Green),
+                        "!" => Style::new().fg(Color::Yellow),
+                        _ => Style::new().fg(Color::DarkGray),
+                    };
+                    spans.push(Span::styled(format!(" {badge} "), bstyle));
                 }
                 // M9-2：图标颜色经 opaline 样式染色（命名样式缺失时回落默认）。
                 let base_style = crate::theme::style("file_icon");
