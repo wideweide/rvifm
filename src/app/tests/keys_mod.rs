@@ -2544,3 +2544,203 @@ fn imezoom2_hidden_toggle_keeps_cursor_on_new_entries() {
         .map(|i| i.name.clone());
     assert_eq!(name.as_deref(), Some("visible"), "切换后光标跟随原文件");
 }
+
+#[test]
+fn fix_right_h_uses_right_sort_not_left_sort() {
+    // FIX-RIGHT-H 回归：左栏 Size desc、右栏默认名称序；右栏聚焦进入子目录
+    // 再按 h 返回，右栏条目必须仍按右栏名称序，不能被左栏排序重排，也不能
+    // 把右栏路径压进左栏历史栈。
+    let left = TempDir::new().unwrap();
+    fs::write(left.path().join("left.txt"), "L").unwrap();
+    let right = TempDir::new().unwrap();
+    fs::create_dir(right.path().join("aaa_dir")).unwrap();
+    fs::write(right.path().join("aaa_dir").join("inner.txt"), "x").unwrap();
+    fs::create_dir(right.path().join("zzz_dir")).unwrap();
+    fs::write(right.path().join("a_small.txt"), "1").unwrap();
+    fs::write(right.path().join("z_big.txt"), "0123456789").unwrap();
+
+    let mut state = AppState::new(Tab::from_physical(left.path(), Config::default()).unwrap());
+    state.active_tab_mut().right =
+        crate::tab::Pane::from_physical(right.path(), Config::default()).unwrap();
+    state.active_tab_mut().focus = crate::tab::Focus::Right;
+    state.active_tab_mut().apply_sort_multi(
+        vec![crate::tab::SortSpec {
+            field: crate::tab::SortField::Size,
+            desc: true,
+        }],
+        Config::default(),
+    );
+    assert!(
+        state.active_tab().right.sort.is_none(),
+        "右栏初始无自定义排序"
+    );
+    let left_history_before = state.active_tab().history.len();
+
+    let layers = config::keymap_layers();
+    let keymap = crate::keymap::Keymap::with_layers(layers.prepend, layers.append, layers.replace);
+    let mut input = InputState::with_keymap(keymap);
+    assert_eq!(
+        state.active_tab().right.entries[0].name,
+        "aaa_dir",
+        "右栏初始名称序"
+    );
+    assert_eq!(
+        press(
+            &mut state,
+            &mut input,
+            KeyCode::Char('l'),
+            KeyModifiers::NONE
+        ),
+        Outcome::Continue
+    );
+    assert!(
+        matches!(&state.active_tab().right.location, Location::Physical(p) if p.ends_with("aaa_dir")),
+        "右栏已进入 aaa_dir"
+    );
+    assert_eq!(
+        press(
+            &mut state,
+            &mut input,
+            KeyCode::Char('h'),
+            KeyModifiers::NONE
+        ),
+        Outcome::Continue
+    );
+
+    let names: Vec<&str> = state
+        .active_tab()
+        .right
+        .entries
+        .iter()
+        .map(|e| e.name.as_str())
+        .collect();
+    assert_eq!(
+        names,
+        vec!["aaa_dir", "zzz_dir", "a_small.txt", "z_big.txt"],
+        "右栏返回后保持自身名称序（左栏 Size desc 不得泄漏）"
+    );
+    assert_eq!(state.active_tab().right.cursor, 0, "光标回来源目录");
+    assert!(state.active_tab().right.sort.is_none(), "右栏排序状态不变");
+    assert_eq!(
+        state.active_tab().history.len(),
+        left_history_before,
+        "右栏 h 不写左栏历史"
+    );
+
+    // 反向核对：右栏自身 Size desc、左栏切回 Name asc 后，右栏 h 仍按右栏
+    // Size desc 重排（投影漏 sort 时会误用左栏 Name asc）。
+    state.active_tab_mut().apply_sort_multi(
+        vec![crate::tab::SortSpec {
+            field: crate::tab::SortField::Name,
+            desc: false,
+        }],
+        Config::default(),
+    );
+    state.active_tab_mut().right.apply_sort_multi(
+        vec![crate::tab::SortSpec {
+            field: crate::tab::SortField::Size,
+            desc: true,
+        }],
+        &Config::default(),
+    );
+    assert_eq!(state.active_tab().right.entries[0].name, "aaa_dir");
+    assert_eq!(
+        press(
+            &mut state,
+            &mut input,
+            KeyCode::Char('l'),
+            KeyModifiers::NONE
+        ),
+        Outcome::Continue
+    );
+    assert_eq!(
+        press(
+            &mut state,
+            &mut input,
+            KeyCode::Char('h'),
+            KeyModifiers::NONE
+        ),
+        Outcome::Continue
+    );
+    let names: Vec<&str> = state
+        .active_tab()
+        .right
+        .entries
+        .iter()
+        .map(|e| e.name.as_str())
+        .collect();
+    assert_eq!(
+        names,
+        vec!["aaa_dir", "zzz_dir", "z_big.txt", "a_small.txt"],
+        "右栏返回后保持自身 Size desc（左栏 Name asc 不得泄漏）"
+    );
+    assert_eq!(state.active_tab().right.cursor, 0);
+}
+
+#[test]
+fn fix_right_h_count_walks_up_n_levels() {
+    // 计数字段与共享 h 语义对齐：右栏 2h 连退两级。
+    let left = TempDir::new().unwrap();
+    let right = TempDir::new().unwrap();
+    fs::create_dir_all(right.path().join("a").join("sub")).unwrap();
+    let mut state = AppState::new(Tab::from_physical(left.path(), Config::default()).unwrap());
+    state.active_tab_mut().right =
+        crate::tab::Pane::from_physical(right.path(), Config::default()).unwrap();
+    state.active_tab_mut().focus = crate::tab::Focus::Right;
+    let layers = config::keymap_layers();
+    let keymap = crate::keymap::Keymap::with_layers(layers.prepend, layers.append, layers.replace);
+    let mut input = InputState::with_keymap(keymap);
+
+    assert_eq!(
+        press(
+            &mut state,
+            &mut input,
+            KeyCode::Char('l'),
+            KeyModifiers::NONE
+        ),
+        Outcome::Continue
+    );
+    assert!(
+        matches!(&state.active_tab().right.location, Location::Physical(p) if p.ends_with("a"))
+    );
+    press(
+        &mut state,
+        &mut input,
+        KeyCode::Char('j'),
+        KeyModifiers::NONE,
+    );
+    assert_eq!(
+        press(
+            &mut state,
+            &mut input,
+            KeyCode::Char('l'),
+            KeyModifiers::NONE
+        ),
+        Outcome::Continue
+    );
+    assert!(
+        matches!(&state.active_tab().right.location, Location::Physical(p) if p.ends_with("sub")),
+        "已进入两级子目录"
+    );
+    press(
+        &mut state,
+        &mut input,
+        KeyCode::Char('2'),
+        KeyModifiers::NONE,
+    );
+    assert_eq!(
+        press(
+            &mut state,
+            &mut input,
+            KeyCode::Char('h'),
+            KeyModifiers::NONE
+        ),
+        Outcome::Continue
+    );
+    assert_eq!(
+        state.active_tab().right.location,
+        Location::Physical(right.path().to_path_buf()),
+        "2h 连退两级回到右栏根目录"
+    );
+    assert_eq!(state.active_tab().right.cursor, 0, "光标落在来源目录");
+}

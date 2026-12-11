@@ -3902,13 +3902,27 @@ append_rules = [
 
 **MUST**
 
-1. **异步目录重载排序完整性（FIX-SNAPSHOT-1 / 用户实测）**：`State::drain_dir_loads` 在应用持久化的 size/mtime 排序前，lazy_attrs 下必须先按目录根补齐 `size/perm/mtime/is_exec`（共享 `fill_attrs_from_root`），左右 pane 同源。禁止出现「排序状态正确（状态栏显示 size/mtime）但列表按名称序」的状态——否则下一次同步刷新（h/l）会突然重排。用户实测：右栏 `archives-check` 中 `web.tar.xz`（2.2M，size desc 下应为目录后第一个文件）在 `h` 后跳位、列表整体重排；根因是异步重载对全 0 元数据排序后未补齐、补齐后也未重排。
+1. **异步目录重载排序完整性（FIX-SNAPSHOT-1 / 用户实测）**：`State::drain_dir_loads` 在应用持久化的 size/mtime 排序前，lazy_attrs 下必须先按目录根补齐 `size/perm/mtime/is_exec`（共享 `fill_attrs_from_root`），左右 pane 同源。禁止出现「排序状态正确（状态栏显示 size/mtime）但列表按名称序」的状态——否则下一次同步刷新（h/l）会突然重排。用户实测的右栏 `archives-check` `web.tar.xz` 在 `h` 后跳位、列表整体重排，另由 FIX-RIGHT-H 定位为右栏 `h` 投影路径泄漏左栏排序（非本条异步路径）；本条仍作为异步重载排序正确性约束保留。
 2. **`hist_jump` 视图快照（FIX-SNAPSHOT-2）**：`histprev`/`histnext` 离开当前视图前必须 `remember_cursor`（含 scroll），返回时恢复 cursor/scroll/过滤/排序；与 `navigate_to` 同口径，避免前进/后退把未记忆视图的视口清 0。
 3. **回归覆盖（FIX-SNAPSHOT-3）**：右 pane 必须有 filter + scroll + 光标 + `sync_viewport_scroll` 的往返回归（不再只测左 Tab）；左 pane 的多条目滚动测试需经 `sync_viewport_scroll` 断言视口不被钳回顶部。
 
 **SIMPLIFIED**：接口与存储不变（`scroll_memory` / `cursor_memory` 仅内存）；不新增键位；不改变 vifm 目录历史语义。
 
 **门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §198 验证。
+
+---
+
+## FIX-RIGHT-H — 右栏 h/← 排序与历史隔离（2026-12-11 用户复测）
+
+**MUST**
+
+1. **右栏 `h`/`←` 走 Pane 导航**：右栏焦点下 `h`/`←` 必须由 `Pane::return_parent` 处理（右栏独立 `cursor_memory`/`scroll_memory`，无 Tab 历史栈），不得经 `dispatch_right_pane` 投影后调用 `Tab::return_parent`；`Nh` 计数与左栏一致，逐级上溯。
+2. **投影含排序状态**：`dispatch_right_pane` 的进入/退出成对交换必须包含 `sort`，保证共享分发器中的刷新/导航按焦点 pane 的排序重排；禁止把对侧 pane 的排序泄漏到当前 pane。
+3. **历史隔离**：右栏 `h` 不得写入左栏 `history` / `cursor_memory` / `scroll_memory`，也不得改变左栏排序状态。
+
+**SIMPLIFIED**：不新增键位，不改变右栏无历史栈的既有语义；归档根返回物理目录、光标落在归档文件条目上的行为不变。
+
+**门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §199 验证。
 
 ---
 

@@ -2298,3 +2298,11 @@
 - [x] SS-2 `hist_jump` 快照：A→B 后在 B 设 cursor/scroll，`histprev`→A、`histnext`→B，cursor/scroll 恢复（`fixsnap_hist_jump_keeps_view_snapshot`）。
 - [x] SS-3 右 pane 往返：filter + scroll + 光标在 `l`/`h` 5 轮后不漂移，且 `sync_viewport_scroll` 后滚动偏移不被钳回顶部（`fixsnap_right_pane_viewport_snapshot`）。
 - [x] SS-4 左 pane 多条目视口：`sync_viewport_scroll` 后保留中部偏移（`fixsnap_left_viewport_survives_sync`）。
+
+## 199. FIX-RIGHT-H — 右栏 h/← 排序与历史隔离（见 SPEC FIX-RIGHT-H）
+
+- [x] RH-1 右栏默认名称序、左栏 Size desc：右栏 `l` 进入子目录后 `h`，条目仍为右栏名称序（`web.tar.xz` 类文件回到原位），左栏排序不泄漏（`fix_right_h_uses_right_sort_not_left_sort`）。
+- [x] RH-2 右栏自身 Size desc、左栏 Name asc：右栏 `l`/`h` 后仍按自身 Size desc 排序（同测试第二阶段）。
+- [x] RH-3 右栏 `h` 不改左栏 `history`，右栏 `sort` 状态不变（同上）。
+- [x] RH-4 右栏 `2h` 连退两级，光标落在来源目录（`fix_right_h_count_walks_up_n_levels`）。
+- [ ] RH-5 用户在真实终端复测（右栏 archives-check → `l` web.tar.xz → `h`）：deferred，可自动部分已验收；tmux 实机镜像复测（用户配置 + 会话副本）通过。

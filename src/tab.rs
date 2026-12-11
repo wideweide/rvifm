@@ -4272,45 +4272,6 @@ mod tests {
         assert_eq!(tab.search_status("zzz"), (0, 0), "无匹配 → 0/0");
     }
     #[test]
-    fn tmp_real_dir_archive_roundtrip_order() {
-        let dir = std::path::Path::new("/home/dlt/Source/archives-check");
-        let cfg = Config::default();
-        for sort in [
-            None,
-            Some(vec![SortSpec {
-                field: SortField::Mtime,
-                desc: true,
-            }]),
-        ] {
-            let mut pane = Pane::from_physical(dir, cfg.clone()).unwrap();
-            if let Some(specs) = sort.clone() {
-                pane.apply_sort_multi(specs, &cfg);
-            }
-            let before: Vec<String> = pane.entries.iter().map(|e| e.name.clone()).collect();
-            let before_idx = pane
-                .entries
-                .iter()
-                .position(|e| e.name == "web.tar.xz")
-                .unwrap();
-            pane.cursor = before_idx;
-            pane.enter_selected(cfg.clone()).unwrap();
-            pane.return_parent(cfg.clone()).unwrap();
-            let after: Vec<String> = pane.entries.iter().map(|e| e.name.clone()).collect();
-            let after_idx = pane
-                .entries
-                .iter()
-                .position(|e| e.name == "web.tar.xz")
-                .unwrap();
-            println!(
-                "SORT={:?} before_idx={} after_idx={} cursor={}",
-                sort, before_idx, after_idx, pane.cursor
-            );
-            println!("BEFORE={:?}", before);
-            println!("AFTER ={:?}", after);
-        }
-    }
-
-    #[test]
     fn fixsnap_right_pane_viewport_snapshot() {
         // 右 pane：filter + 光标 + 滚动经 l/h 5 轮不漂移；渲染层 sticky 偏移保持。
         let tmp = TempDir::new().unwrap();

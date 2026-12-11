@@ -3328,3 +3328,25 @@ aging、λ 0.005），CLI 与 TUI 同源。回归 `unified_list_uses_global_sequ
 - **覆盖缺口**：FH-4 声称「Tab 与 Pane 双实现同源」，但 `fixh2_*` 只测左 Tab；
   `Pane.scroll_memory` 零断言。补充右 pane filter+scroll+同步视口测试与左 pane
   `sync_viewport_scroll` 多条目测试。
+
+## FIX-RIGHT-H（2026-12-11，用户复测仍未修复的根因纠正）
+
+- **现象**：右栏 `/home/dlt/Source/archives-check`（左栏 Downloads 为 Size desc）按 `l`
+  进入 `web.tar.xz` 再 `h`，右栏列表变成 Size desc 顺序（目录按目录项 size 降序，
+  `web.tar.xz` 成为目录后第一个文件），光标虽在 `web.tar.xz` 但位置与进入前不一致。
+- **上轮诊断的边界**：FIX-SNAPSHOT-1 只处理异步目录加载（`drain_dir_loads`）的排序输入，
+  未覆盖 `h` 的按键分发路径，因此用户复测仍复现；其修复保留，但「用户实测根因」表述
+  以本节为准（SPEC FIX-SNAPSHOT 1 已同步修正）。
+- **真实根因**：焦点在右栏时 `handle_key` 只把 `Enter`/`l`/`→` 交给
+  `handle_right_key`；`h`/`←` 落入 `dispatch_right_pane` 投影，而投影只交换
+  location/entries/cursor/scroll/过滤等、**漏了 `sort`**。共享分发器的
+  `Tab::return_parent` → `navigate_to` 于是用左栏 `self.sort`（Size desc）重排
+  右栏条目；右栏 `sort` 仍为 None（状态栏无 size 指示）。同一投影还让
+  `Tab::navigate_to` 把右栏路径写入左栏 `history`，cursor/scroll 记忆也落到左栏。
+- **修复**：① 右栏焦点分支把 `h`/`←` 直接交 `handle_right_key`（`Pane::return_parent`，
+  右栏独立记忆、无 Tab 历史），计数参数沿用共享 `Nh` 语义；② `dispatch_right_pane`
+  进出成对交换 `sort`，修复其它经投影的刷新/导航动作的同类排序泄漏。
+- **回归**：`fix_right_h_uses_right_sort_not_left_sort`（修复前失败：右栏被左栏
+  Size desc 重排为 aaa_dir/zzz_dir/z_big/a_small；修复后名称序通过，并覆盖右栏
+  自身 Size desc + 左栏 Name asc 的反向阶段）、`fix_right_h_count_walks_up_n_levels`。
+  删除上轮提交的硬编码真实路径临时调试测试（会污染 CI）。

@@ -1933,3 +1933,9 @@
 - [x] FIX-SNAPSHOT-1 异步目录重载按当前排序补齐属性（见 SPEC FIX-SNAPSHOT 1；2026-12-11 完成：`drain_dir_loads` 在 size/mtime 排序前用共享 `fill_attrs_from_root` 补齐，左右 pane 同源；回归 `fixsnap_async_dir_load_sorts_after_attr_fill` 修复前名称序/修复后通过）
 - [x] FIX-SNAPSHOT-2 `hist_jump` 离开前记忆视图快照（见 SPEC FIX-SNAPSHOT 2；2026-12-11 完成：离开前 `remember_cursor`（含 scroll），与 `navigate_to` 同口径；回归 `fixsnap_hist_jump_keeps_view_snapshot`）
 - [x] FIX-SNAPSHOT-3 左右栏视图快照回归覆盖（见 SPEC FIX-SNAPSHOT 3；2026-12-11 完成：右 pane filter+scroll+5 轮 + sticky 断言（`fixsnap_right_pane_viewport_snapshot`）、左 pane 多条目 `sync_viewport_scroll`（`fixsnap_left_viewport_survives_sync`））
+
+## FIX-RIGHT-H — 右栏 h/← 排序与历史隔离（2026-12-11 用户复测；见 SPEC FIX-RIGHT-H 节）
+
+> 来源：用户复测「右栏 archives-check → `l` 进入 web.tar.xz → `h` 返回」仍未修复。根因不是异步重载（上轮 FIX-SNAPSHOT-1 路径），而是右栏 `h` 经 `dispatch_right_pane` 投影后调用 `Tab::return_parent`，投影缺 `sort`，用左栏 size desc 重排右栏条目并污染左栏历史。编号冲突检查：`FIX-RIGHT-H` 前缀在 docs/ 与 src/ 零命中。不发布。
+
+- [x] FIX-RIGHT-H-1 右栏 h/← 走 Pane 导航 + 投影补 sort（2026-12-11 完成：右栏焦点分支把 h/Left 交 `handle_right_key`（计数传入），`dispatch_right_pane` 进出成对交换 `sort`；回归 `fix_right_h_uses_right_sort_not_left_sort`（修复前失败：左栏 Size desc 重排右栏；修复后名称序/Size desc 两阶段通过）、`fix_right_h_count_walks_up_n_levels`；删除上轮硬编码真实路径的临时调试测试）

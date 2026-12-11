@@ -386,6 +386,7 @@ pub(crate) fn handle_right_key(
     state: &mut AppState,
     msg: &mut Option<String>,
     key: KeyEvent,
+    count: Option<usize>,
 ) -> Outcome {
     if key.kind != KeyEventKind::Press {
         return Outcome::Continue;
@@ -432,8 +433,15 @@ pub(crate) fn handle_right_key(
             }
         }
         KeyCode::Char('h') | KeyCode::Left if !ctrl => {
-            if let Err(e) = tab.right.return_parent(cfg) {
-                *msg = Some(format!("返回失败: {e}"));
+            // FIX-RIGHT-H：右栏 h 必须走 Pane 自身导航（无 Tab 历史栈，
+            // 使用右栏独立 cursor/scroll 记忆），不能经 dispatch_right_pane
+            // 投影给共享分发器——否则会用左栏排序重排右栏条目。
+            let n = count.unwrap_or(1).max(1);
+            for _ in 0..n {
+                if let Err(e) = tab.right.return_parent(cfg.clone()) {
+                    *msg = Some(format!("返回失败: {e}"));
+                    break;
+                }
             }
         }
         KeyCode::Char('g') if ctrl => {
@@ -2397,7 +2405,21 @@ pub(crate) fn handle_key(
                 KeyCode::Enter | KeyCode::Char('l') | KeyCode::Right
             )
         {
-            return handle_right_key(state, msg, key);
+            return handle_right_key(state, msg, key, None);
+        }
+        // FIX-RIGHT-H：h/← 与 l/Enter 同属右栏目录导航，必须由右栏自身
+        // 实现处理；投影给共享分发器会让 Tab::return_parent 用左栏 sort
+        // 重排右栏条目并污染左栏历史。计数沿用共享 h 的语义；用户显式
+        // 绑定优先级不变（explicit 绑定仍走共享分发器）。
+        if key.kind == KeyEventKind::Press && matches!(key.code, KeyCode::Char('h') | KeyCode::Left)
+        {
+            let probe = crate::keymap::Key {
+                code: key.code,
+                ctrl: key.modifiers.contains(KeyModifiers::CONTROL),
+            };
+            if !input.keymap.is_explicit(&[probe]) {
+                return handle_right_key(state, msg, key, input.count.take());
+            }
         }
         return dispatch_right_pane(state, input, msg, key, viewport_h);
     }
@@ -3364,7 +3386,7 @@ pub(crate) fn handle_key(
             }
             _ => {}
         }
-        return handle_right_key(state, msg, key);
+        return handle_right_key(state, msg, key, None);
     }
 
     // M19-2：远端视图——l/Enter=进入子目录或打开、h=上级/返回本地。
@@ -3856,6 +3878,10 @@ fn dispatch_right_pane(
         std::mem::swap(&mut tab.type_filter, &mut tab.right.type_filter);
         std::mem::swap(&mut tab.visual, &mut tab.right.visual);
         std::mem::swap(&mut tab.tags, &mut tab.right.tags);
+        // FIX-RIGHT-H：排序状态必须随条目一起投影——共享分发器的刷新
+        // （Tab::refresh / navigate_to）按 self.sort 重排投影后的条目；
+        // 漏掉 sort 会让右栏被左栏排序重排（右栏条目顺序被污染）。
+        std::mem::swap(&mut tab.sort, &mut tab.right.sort);
         // LIST-CURSOR-3：pending_focus_name 也必须随数据一起 swap——Normal 模式下
         // paste_yanked 根据 focus 判断把 pending 写到哪个槽位，dispatch_right_pane
         // 临时把 focus 设为 Left 欺骗共用逻辑，pending 必须跟着数据一起移动。
@@ -3878,6 +3904,7 @@ fn dispatch_right_pane(
         std::mem::swap(&mut tab.type_filter, &mut tab.right.type_filter);
         std::mem::swap(&mut tab.visual, &mut tab.right.visual);
         std::mem::swap(&mut tab.tags, &mut tab.right.tags);
+        std::mem::swap(&mut tab.sort, &mut tab.right.sort);
         std::mem::swap(
             &mut tab.pending_focus_name,
             &mut tab.right.pending_focus_name,
