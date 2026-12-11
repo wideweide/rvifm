@@ -3164,3 +3164,27 @@ aging、λ 0.005），CLI 与 TUI 同源。回归 `unified_list_uses_global_sequ
   也不引入 wayland-client 原生协议；后台切英文继续按「焦点未知、不强制」
   处理，模式边界（Esc / 进入 Normal / 启动）仍切英文。此决策关闭，不再登记
   新任务。
+
+## FIX-CURSOR-H / FIX-SORT-PERSIST（2026-12-11，根因复现）
+
+- **现象**：`/home/dlt/Downloads` 定位到目录/归档/iso，l/enter 进入，h 返回后
+  高亮条目「跑到列表最下方」；反复 l/h 后排序从 mtime 降序「重置」回名称序。
+- **根因链（代码确认，非猜测）**：① `[ui] lazy_attrs` 默认 **true**，真实构建
+  （非 `#[cfg(test)]`）的 `load_entries` 把全部条目 `mtime/size` 置 0
+  （tab.rs:2796-2797，首屏跳过 stat 的性能设计）；② `S`/`:sort` 走
+  `apply_sort_multi`，其开头有 M102-1 守卫——排序前先 `fill_all_attrs` 补齐，
+  所以**首次排序正确**；③ 但 `Tab::navigate_to`（enter 与 h 都经它）、
+  `Tab::refresh`、`Pane::refresh`、`hist_jump` 在重载条目后直接
+  `sort_entries`，**没有**先补齐元数据；④ lazy 条目 mtime 全 0 → 比较器
+  全部平局 → `sort_by` 稳定排序保持加载序（= 名称序）→ 列表表现为「排序被
+  重置」；来源条目按名称序重排后落到列表下方，用户看到「高亮跑到最下方」。
+  两种表象（光标错位感 / 排序重置）是同一根因。
+- **为何测试长期未发现**：`load_entries` 在 `#[cfg(test)]` 下保留完整元数据
+  （2796 行 `&& !cfg!(test)`），测试构建里重载永远带真实 mtime，排序正确。
+- **修复**：新增纯判定 `sort_needs_attr_fill(specs, lazy)`；`navigate_to` /
+  `Tab::refresh` / `Pane::refresh`（新增 Pane 本地补齐）/ `hist_jump` 在
+  重应用排序前，lazy + Size/Mtime 规格时先补齐全部元数据（与 M102-1 同源）。
+- **与 SORT-PERSIST 的关系**：排序状态本身（`Tab.sort` / `Pane.sort`）从未
+  丢失，丢的是**重载后排序的输入数据**；补齐后 l/h 导航不再改变排序。
+- **验收**：`fixh_navigate_keeps_sort_and_cursor`（左/右 pane，mtime 降序 +
+  进入 + 返回后条目顺序与光标不变）+ `sort_needs_attr_fill` 判定单测。

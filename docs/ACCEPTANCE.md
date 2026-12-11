@@ -2255,3 +2255,9 @@
 - [x] FI-4 `rvifm doctor` 输出「焦点判定策略」（原生终端 / 复用器需 X11 佐证）与「focused 探测状态（诊断进程推断）」，本机真实 tmux 内冒烟可见两行。
 - [x] FI-5 SPEC / GUIDE / NOTES / ACCEPTANCE / CHANGELOG 同步：说明 `focus-events=on` 不能替代 OS 级焦点佐证、X11 不可用时保守不强制；NOTES 记录根因链与取舍。
 - [ ] FI-6 真实 byobu/tmux 复验（人工验收 deferred：用户实测场景——rvifm 是 tmux 焦点 pane、外层窗口失焦时切到别的窗口输入中文不再被切回英文；需 X11 有 `xprop` 与无 `xprop` 两种环境；可自动部分已由 FI-1…FI-5 覆盖）。
+
+## 191. FIX-EXEC — 实测八项修复（第 1–2 项，见 SPEC FIX-EXEC 节）
+
+- [x] FH-1 `h` 返回光标定位（左/右 pane + mtime 降序）：进入子目录/归档后 `h` 返回，高亮仍在来源条目、条目顺序不变（`fixh_navigate_keeps_sort_and_cursor`，覆盖左 pane 与右 pane 两场景）。
+- [x] FH-2 l/h 导航后排序保持：排序状态与条目顺序在进入/返回后不变（与 FH-1 同测）；`sort_needs_attr_fill` 判定单测覆盖 lazy + size/mtime 需补齐、名称序与 lazy=false 不补齐。
+- [ ] FH-3 真实构建复验（人工验收 deferred：需真实 `lazy_attrs` 构建验证「S 排序 mtime 降序 → l 进入 → h 返回 → 顺序与高亮不变」；测试态 `load_entries` 保留完整元数据，自动部分已由 FH-1/FH-2 覆盖，根因链见 NOTES）。

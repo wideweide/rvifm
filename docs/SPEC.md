@@ -3878,6 +3878,26 @@ append_rules = [
 
 ---
 
+## FIX-EXEC — 实测八项修复（2026-12-11 用户指令，见 docs/TASKS.md）
+
+**来源**：用户实测八项（h 返回光标、排序保持、索引角标、索引进度刷新、可执行文件颜色、日期对齐、非焦点列显示确认、tar.bz2 行为确认）。每项先复现/确认根因写入 NOTES 再修。
+
+**MUST**
+
+1. **FIX-CURSOR-H / FIX-SORT-PERSIST**：`l`/`h` 导航后光标与高亮条目保持、排序规则不变。根因（已复现）：`[ui] lazy_attrs` 默认 true 下 `load_entries` 置 `mtime/size=0`，`navigate_to` / `Tab::refresh` / `Pane::refresh` / `hist_jump` 重载后重应用排序前未补齐元数据 → size/mtime 排序全部平局退化为名称序。修复：重应用排序前按 M102-1 同源守卫先 `fill_all_attrs`（右 pane 新增同源补齐）；纯判定 `sort_needs_attr_fill`。
+2. **FIX-IDX-BADGE 契约变更**：索引标记语义改为——未索引**不显示**标记；索引中显示进度（`…`/进度）；已索引 `✓`；失败 `!`。位置优先在图标上覆盖显示，宽度不计入文件名列/日期列。同步 SPEC / STATUSLINE-CONTRACT / IDX-UI-1 验收条目。
+3. **FIX-IDX-SPINNER**：索引进度随 tick 动画刷新、进度回调驱动 UI 重绘与成员实时追加、索引完成后自动刷新列表（无需退出重进）。
+4. **FIX-EXEC-COLOR**：可执行文件恢复可区分颜色（主题 token 或固定绿色，取舍记 NOTES）。
+5. **FIX-ALIGN-DATE**：日期列右对齐不因超长文件名/角标偏移（列宽计入角标）。
+6. **CONFIRM-NONFOCUS-COLUMNS**：先确认非焦点 pane 大小/日期列是有意设计还是渲染遗漏，结论入 NOTES；遗漏则修复。
+7. **CONFIRM-BZ2-BEHAVIOR**：先确认 BZ2-PERF 落地状态；未落地按「功能未完成」记录依赖，不强行修；GUIDE 说明 tar.bz2 当前行为。
+
+**SIMPLIFIED**：CONFIRM 类任务以结论记录为主，用户确认后再决定是否修。
+
+**门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §191 验证。
+
+---
+
 ## ARCHIVE-INDEX-UI — 索引角标 / 直接进入 / tar.bz2·rar 缓存（2026-12-10）
 
 **MUST**

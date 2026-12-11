@@ -434,6 +434,40 @@ impl Pane {
         }
     }
 
+    /// FIX-CURSOR-H：补齐右 pane 全部条目的 size/perm/mtime/is_exec（与
+    /// `Tab::fill_all_attrs` 同源）。lazy_attrs 下刷新后按 size/mtime 排序前
+    /// 必须先补齐，否则全部条目值为 0、排序退化为名称序。
+    pub fn fill_all_attrs(&mut self, config: &Config) -> usize {
+        if !config.ui.lazy_attrs {
+            return 0;
+        }
+        let crate::tab::Location::Physical(root) = &self.location else {
+            return 0;
+        };
+        let mut filled = 0usize;
+        for item in self.entries.iter_mut() {
+            if item.mtime != 0 || !item.perm.is_empty() {
+                continue;
+            }
+            let path = root.join(&item.name);
+            let Ok(meta) = std::fs::metadata(&path).or_else(|_| std::fs::symlink_metadata(&path))
+            else {
+                continue;
+            };
+            item.size = meta.len();
+            item.perm = perm_string(&meta);
+            item.mtime = meta
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
+            item.is_exec = !item.is_dir && is_executable(&meta, &item.name);
+            filled += 1;
+        }
+        filled
+    }
+
     /// 从物理目录构建 pane（加载排序条目，M5-2 options 生效）。
     pub fn from_physical(dir: &Path, config: Config) -> std::io::Result<Self> {
         Ok(Self {
@@ -615,7 +649,11 @@ impl Pane {
                     self.entries.retain(|item| filter_matches(pat, &item.name));
                 }
                 // M47-4：右 pane 的 :sort 在刷新后重应用（与左 pane 对称）。
+                // FIX-CURSOR-H：lazy 下重载条目元数据未补齐，size/mtime 排序前先补齐。
                 if let Some(specs) = self.sort.clone() {
+                    if sort_needs_attr_fill(&specs, config.ui.lazy_attrs) {
+                        self.fill_all_attrs(&config);
+                    }
                     sort_entries_specs(&mut self.entries, &specs, &config);
                 }
                 if let Some(name) = self.pending_focus_name.clone() {
@@ -944,6 +982,14 @@ pub(crate) fn looks_binary(path: &Path) -> bool {
 }
 
 /// M47-4：左右 pane 共用的排序比较器（目录优先 + 逐字段链 + 名称平手）。
+/// FIX-CURSOR-H/SORT-PERSIST：lazy_attrs 下重载条目后重应用 size/mtime 排序前
+/// 是否必须先补齐元数据（否则全部条目值为 0，比较器平局退化为加载序 = 名称序）。
+pub(crate) fn sort_needs_attr_fill(specs: &[SortSpec], lazy: bool) -> bool {
+    lazy && specs
+        .iter()
+        .any(|s| matches!(s.field, SortField::Size | SortField::Mtime))
+}
+
 pub(crate) fn sort_entries_specs(entries: &mut [FileItem], specs: &[SortSpec], config: &Config) {
     let dirs_first = config.sort_dirs_first;
     entries.sort_by(|a, b| {
@@ -1143,6 +1189,13 @@ impl Tab {
         self.entries = entries;
         // SORT-BUG：导航重新载入的条目是 load_entries 默认名序，必须在此
         // 重应用已保存的排序（状态本身未清空）；先排序再恢复光标。
+        // FIX-CURSOR-H：lazy_attrs 下重载条目元数据未补齐，size/mtime 排序前
+        // 必须先补齐，否则全部条目值 0、比较器平局退化为名称序（排序「被重置」）。
+        if let Some(specs) = &self.sort
+            && sort_needs_attr_fill(specs, config.ui.lazy_attrs)
+        {
+            self.fill_all_attrs(&config);
+        }
         if self.sort.is_some() {
             self.sort_entries(&config);
         }
@@ -1184,6 +1237,12 @@ impl Tab {
         self.location = loc;
         self.entries = entries;
         // SORT-BUG：历史跳转同样重载入条目，需保持与 navigate_to 一致的排序。
+        // FIX-CURSOR-H：与 navigate_to 同源，lazy 下先补齐再排序。
+        if let Some(specs) = &self.sort
+            && sort_needs_attr_fill(specs, config.ui.lazy_attrs)
+        {
+            self.fill_all_attrs(&config);
+        }
         if self.sort.is_some() {
             self.sort_entries(&config);
         }
@@ -1537,6 +1596,12 @@ impl Tab {
         }
         self.entries = entries;
         let keep_name = self.entries.get(self.cursor).map(|i| i.name.clone());
+        // FIX-CURSOR-H：刷新重载的 lazy 条目元数据未补齐，size/mtime 排序前先补齐。
+        if let Some(specs) = &self.sort
+            && sort_needs_attr_fill(specs, config.ui.lazy_attrs)
+        {
+            self.fill_all_attrs(&config);
+        }
         if self.sort.is_some() {
             self.sort_entries(&config);
         }
@@ -3615,6 +3680,130 @@ mod tests {
         pane.enter_selected(cfg.clone()).unwrap();
         assert_eq!(pane.cursor, 0, "右 pane 还原");
         assert!(!pane.on_parent_row, "右 pane 重返不落 `..` 行（M46-4）");
+    }
+
+    #[test]
+    fn fixh_navigate_keeps_sort_and_cursor() {
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path();
+        let child = dir.join("zzz");
+        fs::create_dir(&child).unwrap();
+        // 25 个文件，mtime 递增（最旧 a00 → 最新 a24）；目录 zzz 设为最新。
+        for i in 0..25 {
+            let p = dir.join(format!("a{i:02}.txt"));
+            fs::write(&p, "").unwrap();
+            let ago = (25 - i) as i64 * 60;
+            set_mtime_ago(&p, ago);
+        }
+        set_mtime_ago(&child, 60); // zzz 比所有文件新
+        let cfg = Config::default();
+        let mut tab = Tab::from_physical(dir, cfg.clone()).unwrap();
+        tab.apply_sort(
+            SortSpec {
+                field: SortField::Mtime,
+                desc: true,
+            },
+            cfg.clone(),
+        );
+        let zzz_idx = tab.entries.iter().position(|e| e.name == "zzz").unwrap();
+        tab.cursor = zzz_idx;
+        // 模拟真实构建 lazy_attrs 首屏：条目元数据未补齐（mtime/size=0）。
+        for e in &mut tab.entries {
+            e.mtime = 0;
+            e.size = 0;
+        }
+        tab.enter_selected(cfg.clone()).unwrap();
+        assert_eq!(tab.location, Location::Physical(child.clone()));
+        tab.return_parent(cfg.clone()).unwrap();
+        let zzz_idx2 = tab.entries.iter().position(|e| e.name == "zzz").unwrap();
+        assert_eq!(tab.cursor, zzz_idx2, "h 返回后高亮应仍在来源条目");
+        assert_eq!(
+            tab.sort,
+            Some(vec![SortSpec {
+                field: SortField::Mtime,
+                desc: true
+            }]),
+            "h 返回后排序应保持 mtime 降序"
+        );
+        assert_eq!(tab.entries.first().unwrap().name, "zzz", "zzz 应在首位");
+
+        // 右 pane 同场景。
+        let mut pane = Pane::from_physical(dir, cfg.clone()).unwrap();
+        pane.apply_sort_multi(
+            vec![SortSpec {
+                field: SortField::Mtime,
+                desc: true,
+            }],
+            &cfg,
+        );
+        let zzz_idx = pane.entries.iter().position(|e| e.name == "zzz").unwrap();
+        pane.cursor = zzz_idx;
+        for e in &mut pane.entries {
+            e.mtime = 0;
+            e.size = 0;
+        }
+        pane.enter_selected(cfg.clone()).unwrap();
+        pane.return_parent(cfg.clone()).unwrap();
+        let zzz_idx2 = pane.entries.iter().position(|e| e.name == "zzz").unwrap();
+        assert_eq!(pane.cursor, zzz_idx2, "右 pane h 返回后高亮应仍在来源条目");
+        assert_eq!(
+            pane.sort,
+            Some(vec![SortSpec {
+                field: SortField::Mtime,
+                desc: true
+            }])
+        );
+    }
+
+    #[test]
+    fn fixh_sort_needs_attr_fill_guard() {
+        // lazy + size/mtime 规格需先补齐；名称/扩展序与 lazy=false 不需要。
+        assert!(sort_needs_attr_fill(
+            &[SortSpec {
+                field: SortField::Mtime,
+                desc: true
+            }],
+            true
+        ));
+        assert!(sort_needs_attr_fill(
+            &[SortSpec {
+                field: SortField::Size,
+                desc: false
+            }],
+            true
+        ));
+        assert!(!sort_needs_attr_fill(
+            &[SortSpec {
+                field: SortField::Name,
+                desc: false
+            }],
+            true
+        ));
+        assert!(!sort_needs_attr_fill(
+            &[SortSpec {
+                field: SortField::Mtime,
+                desc: true
+            }],
+            false
+        ));
+        assert!(!sort_needs_attr_fill(&[], true));
+    }
+
+    fn set_mtime_ago(path: &std::path::Path, secs_ago: i64) {
+        use std::time::{SystemTime, UNIX_EPOCH};
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_secs() as i64;
+        let target = now - secs_ago;
+        let file_times = std::fs::FileTimes::new().set_modified(
+            std::time::SystemTime::UNIX_EPOCH
+                + std::time::Duration::from_secs(target.max(1) as u64),
+        );
+        let _ = std::fs::File::options()
+            .write(true)
+            .open(path)
+            .and_then(|f| f.set_times(file_times));
     }
 
     #[test]

@@ -1910,4 +1910,18 @@
 
 - [x] FOCUS-IME-1 根因排查与修复：复用器内 `focused` 探测不再仅凭焦点事件判聚焦，要求 X11 活动窗口佐证；X11 不可用按未知处理，不匹配按失焦处理；原生终端与其它 probe 行为不变（见 SPEC FOCUS-IME 1；2026-12-11 完成：NOTES 写根因链；新增 `ime_focus_verdict_in_mux`/`ime_focus_verdict_for`，worker 仅在有 X11 佐证时后台强制并缓存不可用状态，复用器内 `FocusGained` 不再直接 `force_english()`）
 - [x] FOCUS-IME-2 回归测试与诊断可观测性：复用器判定矩阵、X11 不可用时避免每秒重复 spawn、`rvifm doctor` 输出生效焦点策略与 focused 探测状态（见 SPEC FOCUS-IME 2；2026-12-11 完成：`imefocus3_mux_verdict_requires_x11_corroboration` + 两项 worker 注入测试（X11 不可用不强制且不重复 spawn / 不匹配不强制），`client_pid` 改为注入 tmux 标志以隔离 env；doctor 新增「焦点判定策略」「focused 探测状态」两行）
-- [x] FOCUS-IME-3 SPEC/GUIDE/NOTES/ACCEPTANCE/CHANGELOG 同步与一致性核对（见 SPEC FOCUS-IME 3；2026-12-11 完成：GUIDE 增「focus-events=on 不等于 OS 焦点」与 X11 佐证说明，NOTES 根因链与取舍，ACCEPTANCE §190（FI-1…FI-5 勾选、FI-6 真实 byobu 人工 deferred），CHANGELOG 未发布段；harness 十六条绿）
+- [x] FOCUS-IME-3 SPEC/GUIDE/NOTES/ACCEPTANCE/CHANGELOG 同步与一致性核对（见 SPEC FOCUS-IME 3；2026-12-11 完成：GUIDE 增「focus-events=on 不等于 OS 焦点」与 X11 佐证说明，NOTES 根因链与取舍，ACCEPTANCE §190（FI-1…FI-5 勾选、FI-6 真实 byobu 人工 deferred），CHANGELOG 未发布段；harness 十六条绿；同日用户确认 Wayland 保持现状另记 NOTES）
+
+## FIX-EXEC — 实测八项修复（2026-12-11 用户指令；先复现根因再修，见 SPEC FIX-EXEC 节）
+
+> 来源：用户 2026-12-11 实测八项。编号冲突检查：`FIX-EXEC-<n>` 前缀在 docs/ 与 src/ 零命中。顺序：FIX-CURSOR-H → FIX-SORT-PERSIST → FIX-IDX-BADGE → FIX-IDX-SPINNER → FIX-EXEC-COLOR → FIX-ALIGN-DATE → CONFIRM-NONFOCUS-COLUMNS → CONFIRM-BZ2-BEHAVIOR → DOC-SYNC。不发布。
+
+- [x] FIX-CURSOR-H `h` 返回光标定位（2026-12-11 完成：根因 = lazy_attrs 重载条目 mtime=0、重排序平局退化为名称序，来源条目重排后「跑到列表下方」；navigate_to/Tab::refresh/Pane::refresh/hist_jump 重应用排序前先 fill_all_attrs；`fixh_navigate_keeps_sort_and_cursor` + `fixh_sort_needs_attr_fill_guard`）
+- [x] FIX-SORT-PERSIST l/h 导航后排序保持（2026-12-11 完成：与 FIX-CURSOR-H 同根因同修复；排序状态本身未丢，丢的是重载排序输入数据；补齐后 l/h 不改变排序）
+- [ ] FIX-IDX-BADGE 索引标记位置与对齐（契约变更：未索引不显示标记；见 SPEC FIX-EXEC 2）
+- [ ] FIX-IDX-SPINNER 索引进度实时刷新（spinner 随 tick、进度回调驱动重绘、完成自动刷新；见 SPEC FIX-EXEC 3）
+- [ ] FIX-EXEC-COLOR 可执行文件颜色恢复（见 SPEC FIX-EXEC 4）
+- [ ] FIX-ALIGN-DATE 日期列对齐修复（见 SPEC FIX-EXEC 5）
+- [ ] CONFIRM-NONFOCUS-COLUMNS 非焦点栏列显示确认（见 SPEC FIX-EXEC 6）
+- [ ] CONFIRM-BZ2-BEHAVIOR tar.bz2 行为确认（见 SPEC FIX-EXEC 7）
+- [ ] DOC-SYNC 文档与验收同步（见 SPEC FIX-EXEC 8）
