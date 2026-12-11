@@ -5,6 +5,12 @@
 
 ## [Unreleased]
 
+### FOCUS（2026-12-11，未发版）
+
+- tmux / screen 焦点事件检测：`probe=focused` 在 tmux 内启动后只读查询 `focus-events`（200ms 超时），`on` 正常启用，`off` / 查询失败 / 在 screen 内时优雅降级，回退到不依赖焦点事件的探测（保留模式边界切换）。
+- 降级时在状态栏给一次性非阻塞提示，给出在 `~/.tmux.conf` 写入 `set -g focus-events on` 并重新 attach 的手动配置方法；同一进程最多提示一次，不弹窗、不打断操作。
+- `rvifm doctor` 增加 tmux `focus-events` 实际状态与完整提示文案（窄屏状态栏截断时可查）。rvifm 不执行 `tmux set`、不修改任何 tmux 配置，也不提供自动设置命令。
+
 ### ALIGN-VIEW（2026-12-07，未发版）
 
 - 搜索结果视图焦点切换视觉对齐：焦点在列表时列表高亮、浏览区标题灰；Tab 后相反。状态栏模式名同步切换。

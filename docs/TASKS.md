@@ -1902,4 +1902,4 @@
 - [x] FOCUS-1 tmux 焦点事件检测层（`in_tmux` / `tmux_focus_events` On·Off·Unknown / `in_screen`；只读命令 + 200ms 超时；见 SPEC FOCUS 1；2026-12-11 完成：新增 `src/focus.rs` + lib 接线，纯函数解析/环境判定/spawn 失败三项回归；检测命令与 Unknown 语义入 NOTES）
 - [x] FOCUS-2 `probe=focused` 在 tmux/screen 下的检测与优雅降级（Off/Unknown 回退默认探测、内部状态标记已降级；见 SPEC FOCUS 2；2026-12-11 完成：`focus.rs` 增 CAS 原子状态/降级原因/纯判定矩阵，`ime::focus_event_snapshot` 降级时按未知处理并清焦点证据，Linux 启动后台线程一次性检测；3 项矩阵回归）
 - [x] FOCUS-3 一次性非阻塞降级提示（状态栏一行 + `~/.tmux.conf` 手动配置指引；screen 提示自行配置；见 SPEC FOCUS 3；2026-12-11 完成：`focus.rs` 加 `hint_for`/`queue_hint`/`take_pending_hint`（HINT_SHOWN 一次 + try_lock 非阻塞），run 循环取进状态栏，doctor 输出实际 focus-events 与完整文案；GUIDE/NOTES 同步；2 项回归）
-- [ ] FOCUS-4 SPEC/GUIDE/NOTES/ACCEPTANCE 同步与一致性核对（见 SPEC FOCUS 4）
+- [x] FOCUS-4 SPEC/GUIDE/NOTES/ACCEPTANCE 同步与一致性核对（见 SPEC FOCUS 4；2026-12-11 完成：SPEC 补 Linux 检测范围/doctor 回退，GUIDE tmux·screen 配置段与降级提示含义，NOTES 四项决策，ACCEPTANCE §189（FO-1…FO-4 勾选、FO-5 真实 tmux 人工 deferred），CHANGELOG/help.txt 口径统一；全仓无已移除命令引用；harness 十六条绿）

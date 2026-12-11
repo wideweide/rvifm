@@ -3849,9 +3849,9 @@ append_rules = [
 
 **MUST**
 
-1. **FOCUS-1 检测层**：新增只读检测模块（`src/focus.rs` 或等价位置）：`in_tmux()` 检查 `$TMUX`、`in_screen()` 检查 `$STY`（仅用于提示）；`tmux_focus_events() -> On | Off | Unknown` 由 `tmux show-options -gqv focus-events` 判定，命令不可用 / 200ms 超时 / 非零退出码 / 输出无法解析一律 `Unknown`。检测只在启动后台线程或首次需要 focused 能力时执行一次，不进热路径、不每帧执行、不反复刷屏；失败静默降级，不报错、不 panic。不引入新 crate，用 `std::process::Command`。
+1. **FOCUS-1 检测层**：新增只读检测模块（`src/focus.rs` 或等价位置）：`in_tmux()` 检查 `$TMUX`、`in_screen()` 检查 `$STY`（仅用于提示）；`tmux_focus_events() -> On | Off | Unknown` 由 `tmux show-options -gqv focus-events` 判定，命令不可用 / 200ms 超时 / 非零退出码 / 输出无法解析一律 `Unknown`。检测在 Linux 的 TUI 启动后台线程执行一次（Windows / macOS 的 IME 为空操作，不查询）；`rvifm doctor` 作为用户显式触发可做一次只读查询。不进热路径、不每帧执行、不反复刷屏；失败静默降级，不报错、不 panic。不引入新 crate，用 `std::process::Command`。
 2. **FOCUS-2 优雅降级**：`[ime] probe = focused` 且 `in_tmux()` 时：`On` 正常启用；`Off` / `Unknown` 不启用 focused 探测，内部状态标记「已降级」，焦点事件通道按不可信处理（回退到不依赖焦点事件的默认探测——焦点未知时不做后台强制，保留模式边界切换与 X11 活动窗口比对），不得保留「focused 已启用」标记。`in_screen()` 且 probe=focused 同样降级。非 tmux / screen 环境行为不变。
-3. **FOCUS-3 非阻塞提示**：降级时在状态栏给一次性提示——tmux 场景文案给出在 `~/.tmux.conf` 中加入 `set -g focus-events on` 并重新 attach；screen 场景提示需自行配置焦点报告。同一进程内同一提示最多一次，不弹窗、不打断操作、不含「一键修复」暗示。
+3. **FOCUS-3 非阻塞提示**：降级时在状态栏给一次性提示——tmux 场景文案给出在 `~/.tmux.conf` 中加入 `set -g focus-events on` 并重新 attach；screen 场景提示需自行配置焦点报告。同一进程内同一提示最多一次，不弹窗、不打断操作、不含「一键修复」暗示；窄屏状态栏截断时以 `rvifm doctor` 的完整文案为准。
 4. **FOCUS-4 文档**：SPEC / GUIDE / NOTES / ACCEPTANCE 同步，无矛盾，无对已移除命令的引用。
 
 **SIMPLIFIED**：screen 只检查 `$STY` 并提示，不实现 screen 焦点报告机制的细节探测。

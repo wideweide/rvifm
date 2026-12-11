@@ -2238,3 +2238,11 @@
 - [x] FRE-2 `rvifm init`：bash/zsh/fish 输出追加 j/ji/J/jc/je/o/M 函数，cd-record + Ctrl-T 保留不破坏；冲突警告注释在位。
 - [x] FRE-3 Neovim 钩子：`nvim --headless` 下 BufReadPost/BufNewFile → jobstart record --topic file；空路径/目录/URI/buftype 跳过；jobstart 失败静默。
 - [x] FRE-4 integrate/：`install.sh --dry-run` 只预览不写 rc；`bash -n` 语法通过；自检 `rvifm --version` + `rvifm list`；README 迁移指南/命令对照/已知差异齐备。
+
+## 189. FOCUS — tmux/screen 焦点事件检测、降级与提示（见 SPEC FOCUS 节）
+
+- [x] FO-1 `src/focus.rs` 提供 `in_tmux` / `in_screen` / `tmux_focus_events`：只读 `tmux show-options -gqv focus-events`，输出 on/off 分别得 `On`/`Off`，命令不可用 / 非零退出码 / 无法解析得 `Unknown`；200ms 超时上限、失败静默不 panic（`focus1_parses_tmux_show_options_output`、`focus1_env_presence_ignores_missing_and_empty`、`focus1_spawn_failure_is_unknown`）。非 tmux 环境 `in_tmux()=false`、无命令执行。
+- [x] FO-2 `probe=focused` 降级矩阵：tmux On 正常启用；Off / Unknown 标记 `Degraded` 且 `focus_event_snapshot()` 返回 `None`（回退 X11 / 未知，不依赖焦点事件）；screen 同样降级；非复用器环境不变（`focus2_*` 三项 + `imefocus2_focused_probe_skips_switch_when_focus_unknown`）。启动后台线程只检测一次，`Off` / `Always` 不查询。
+- [x] FO-3 降级提示文本与一次性机制：`~/.tmux.conf` + `set -g focus-events on` + 重新 attach，screen 提示自行配置；不含 `:tmux-focus-on` 或一键修复暗示；`HINT_SHOWN` + 非阻塞取用保证同进程最多一次（`focus3_hints_give_manual_configuration_only`、`focus3_pending_hint_is_shown_at_most_once`）；`rvifm doctor` 输出实际状态与完整文案。
+- [x] FO-4 SPEC / GUIDE / NOTES / ACCEPTANCE / CHANGELOG / help.txt 一致：SPEC 写明降级与「不提供自动设置命令」为设计决定；GUIDE 写明 tmux 配置与 detach/attach、screen 自行配置、降级提示含义；NOTES 记录检测命令/超时/Unknown 语义/降级理由/不提供命令的理由；全仓无对已移除命令的引用。
+- [ ] FO-5 真实 tmux 进程验收（人工验收 deferred：需 `focus-events off` 与 `on` 两种 tmux server 配置，逐个 detach/attach 后启动 rvifm 观察状态栏一次性提示与 `probe=focused` 行为；可自动部分已由 FO-1…FO-4 覆盖）。本机 `rvifm doctor` 已在真实 tmux 内实测输出 `tmux focus-events: on`。
