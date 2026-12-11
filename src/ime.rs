@@ -142,6 +142,8 @@ pub(crate) struct ImeManager<R> {
     last_force: Option<std::time::Instant>,
     /// FOCUS-IME-1：是否运行在 tmux / screen 内（焦点事件不足以证明 OS 焦点）。
     mux: bool,
+    /// FOCUS-IME-2：是否在 tmux 内（决定 X11 比对时如何定位客户端进程）。
+    tmux: bool,
     /// FOCUS-IME-2：mux 内 X11 佐证不可用时记住结果，避免每秒重复 spawn。
     x11_unavailable: bool,
 }
@@ -156,8 +158,17 @@ impl<R: CommandRunner> ImeManager<R> {
             saved: None,
             last_force: None,
             mux: crate::focus::in_tmux() || crate::focus::in_screen(),
+            tmux: crate::focus::in_tmux(),
             x11_unavailable: false,
         }
+    }
+
+    /// FOCUS-IME-2：测试注入复用器环境（不修改宿主 `TMUX` / `STY`）。
+    #[cfg(test)]
+    pub(crate) fn with_mux(mut self, mux: bool, tmux: bool) -> Self {
+        self.mux = mux;
+        self.tmux = tmux;
+        self
     }
 
     /// 离开可编辑模式时切到英文；重复调用不会覆盖首次保存的状态。
@@ -267,7 +278,7 @@ impl<R: CommandRunner> ImeManager<R> {
                 // 只代表 pane 焦点，即使事件称聚焦也要查 X11 做 OS 级佐证。
                 // X11 一旦判定不可用，本进程不再重复拉起 xprop / tmux。
                 let x11 = if !self.x11_unavailable && (events.is_none() || self.mux) {
-                    let result = x11_focus_match(&self.runner);
+                    let result = x11_focus_match(&self.runner, self.tmux);
                     if self.mux && result.is_none() {
                         self.x11_unavailable = true;
                     }
@@ -397,9 +408,9 @@ fn parse_fcitx_status(stdout: &[u8]) -> Option<u8> {
 /// 依赖可选的 `xprop`；不可用时返回 `None`（视为焦点未知）。
 /// tmux 内通过 `#{client_pid}` 定位客户端，再沿父进程链比对窗口 PID。
 #[cfg(target_os = "linux")]
-fn x11_focus_match<R: CommandRunner>(runner: &R) -> Option<bool> {
+fn x11_focus_match<R: CommandRunner>(runner: &R, tmux: bool) -> Option<bool> {
     let active = active_window_pid(runner)?;
-    let client = client_pid(runner)?;
+    let client = client_pid(runner, tmux)?;
     Some(pid_ancestors(client).contains(&active))
 }
 
@@ -418,8 +429,8 @@ fn active_window_pid<R: CommandRunner>(runner: &R) -> Option<u32> {
 }
 
 #[cfg(target_os = "linux")]
-fn client_pid<R: CommandRunner>(runner: &R) -> Option<u32> {
-    if std::env::var_os("TMUX").is_some() {
+fn client_pid<R: CommandRunner>(runner: &R, tmux: bool) -> Option<u32> {
+    if tmux {
         let out = runner
             .run("tmux", &["display-message", "-p", "#{client_pid}"])
             .ok()?;
@@ -532,18 +543,32 @@ pub fn doctor_report(config: &ImeConfig) -> Vec<String> {
                     "无"
                 }
             ));
+            // FOCUS-IME-2：让用户能确认当前生效的焦点策略——复用器内焦点事件
+            // 只作提示，必须有 X11 活动窗口佐证才后台切英文。
+            lines.push(format!(
+                "焦点判定策略: {}",
+                if tmux || screen {
+                    "复用器内：焦点事件仅作提示，需 X11 活动窗口佐证；不可判定时不做后台强制"
+                } else {
+                    "原生终端：焦点事件优先"
+                }
+            ));
             lines.push("焦点事件: 诊断进程未收到（TUI 会话内依赖终端是否转发焦点事件）".to_owned());
             lines.push(format!(
                 "X11 活动窗口: {}",
-                match x11_focus_match(&runner) {
+                match x11_focus_match(&runner, tmux) {
                     Some(true) => "与 rvifm 所在终端匹配",
                     Some(false) => "不是 rvifm 所在终端",
                     None => "不可判定（xprop 缺失 / Wayland / 定位不到终端）",
                 }
             ));
-            if tmux {
-                // doctor 是用户显式触发的诊断，允许做一次只读查询（同样带 200ms 上限）。
-                let state = crate::focus::tmux_focus_events();
+            // doctor 是用户显式触发的诊断，允许做一次只读查询（同样带 200ms 上限）。
+            let focus_state = if tmux {
+                Some(crate::focus::tmux_focus_events())
+            } else {
+                None
+            };
+            if let Some(state) = focus_state {
                 lines.push(format!(
                     "tmux focus-events: {}",
                     match state {
@@ -563,6 +588,20 @@ pub fn doctor_report(config: &ImeConfig) -> Vec<String> {
             } else if screen {
                 lines.push(crate::focus::hint_for(crate::focus::DegradeReason::Screen).to_owned());
             }
+            lines.push(format!(
+                "focused 探测状态（诊断进程推断）: {}",
+                match config.probe {
+                    ImeProbe::Focused if screen => "已降级（screen 焦点报告需自行配置）",
+                    ImeProbe::Focused
+                        if focus_state.is_some_and(|s| s != crate::focus::FocusState::On) =>
+                    {
+                        "已降级（tmux focus-events 未开启或不可查询）"
+                    }
+                    ImeProbe::Focused => "启用（复用器内需 X11 佐证）",
+                    ImeProbe::Always => "未使用（probe=always）",
+                    ImeProbe::Off => "未使用（probe=off）",
+                }
+            ));
         }
     }
     #[cfg(not(target_os = "linux"))]
@@ -924,6 +963,47 @@ mod tests {
         assert_eq!(
             calls[3],
             ("ibus".into(), vec!["engine".into(), "xkb:us::eng".into()])
+        );
+    }
+
+    #[test]
+    fn imefocus3_mux_no_force_when_x11_unavailable_and_no_respawn() {
+        // fcitx 非英文 + X11 佐证不可用：连续两轮探测都不得全局切英文，
+        // 且 X11 不可用只探测一次，避免每秒拉起失败的 xprop。
+        let runner = FakeRunner::new([ok("2\n"), Err(()), ok("2\n")]);
+        let mut manager = ImeManager::new(runner, ImeConfig::default()).with_mux(true, false);
+        manager.probe_english();
+        manager.probe_english();
+        let calls = manager.runner.calls.borrow();
+        assert!(
+            !calls
+                .iter()
+                .any(|(p, a)| p == "fcitx5-remote" && a == &vec!["-c".to_owned()]),
+            "X11 不可判定时不得强制切英文: {calls:?}"
+        );
+        assert_eq!(
+            calls.iter().filter(|(p, _)| p == "xprop").count(),
+            1,
+            "X11 不可用后不得每秒重复 spawn: {calls:?}"
+        );
+    }
+
+    #[test]
+    fn imefocus3_mux_x11_mismatch_suppresses_force() {
+        // 活动窗口 PID 不在 rvifm 所在进程祖先链里 → 明确失焦：即使 IME 非英文也不切。
+        let runner = FakeRunner::new([
+            ok("2\n"),
+            ok("_NET_ACTIVE_WINDOW(WINDOW): window id # 0x3600007, 0x0\n"),
+            ok("_NET_WM_PID(CARDINAL) = 999999\n"),
+        ]);
+        let mut manager = ImeManager::new(runner, ImeConfig::default()).with_mux(true, false);
+        manager.probe_english();
+        let calls = manager.runner.calls.borrow();
+        assert!(
+            !calls
+                .iter()
+                .any(|(p, a)| p == "fcitx5-remote" && a == &vec!["-c".to_owned()]),
+            "X11 明确不匹配时不得强制切英文: {calls:?}"
         );
     }
 }

@@ -1568,4 +1568,39 @@ fn imefocus2_probe_strategy_gates_periodic_force() {
     assert_eq!(ime_focus_verdict_for(None, None, false), ImeFocus::Unknown);
 }
 
+#[test]
+fn imefocus3_mux_verdict_requires_x11_corroboration() {
+    // 复用器内焦点事件只代表 pane 焦点：事件称聚焦但 X11 不可判定 → 未知，不再后台强制。
+    assert_eq!(
+        ime_focus_verdict_for(Some(true), None, true),
+        ImeFocus::Unknown
+    );
+    assert_eq!(
+        ime_focus_verdict_for(Some(true), Some(true), true),
+        ImeFocus::Focused
+    );
+    assert_eq!(
+        ime_focus_verdict_for(Some(true), Some(false), true),
+        ImeFocus::Unfocused
+    );
+    assert_eq!(
+        ime_focus_verdict_for(None, Some(true), true),
+        ImeFocus::Focused
+    );
+    assert_eq!(
+        ime_focus_verdict_for(None, Some(false), true),
+        ImeFocus::Unfocused
+    );
+    assert_eq!(ime_focus_verdict_for(None, None, true), ImeFocus::Unknown);
+    assert_eq!(
+        ime_focus_verdict_for(Some(false), Some(true), true),
+        ImeFocus::Unfocused
+    );
+    // 原生终端保持「事件优先」原行为。
+    assert_eq!(
+        ime_focus_verdict_for(Some(true), None, false),
+        ImeFocus::Focused
+    );
+}
+
 // ── IME-ZOOM-2：z 系列切换后目录立即应用（覆盖非 test 异步路径） ────────────
