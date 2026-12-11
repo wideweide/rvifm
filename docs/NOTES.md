@@ -3074,3 +3074,21 @@ FRE-1 初版 unified 走「per-type 重放后简单合并」（实现便利）�
 `cmd_list --topic unified` 改走 `unified_ranked_entries_at` → `replay_unified`（全局序号
 aging、λ 0.005），CLI 与 TUI 同源。回归 `unified_list_uses_global_sequence_clock_not_per_type`
 固化分叉点（filler file 事件稀释 dir 条目的全局衰减 vs per-type 不稀释）。
+
+## FOCUS-1（2026-12-11，检测层决策）
+
+- **检测命令**：`tmux show-options -gqv focus-events`（`-g` 服务器级、`-q` 静默缺选项、
+  `-v` 只取值）。只读查询；rvifm 不执行 `tmux set`、不写 `~/.tmux.conf` 或任何
+  配置文件。输出 `on/true/yes/1` → `On`，`off/false/no/0` → `Off`。
+- **超时 200ms**：`Command::spawn` 后以 `try_wait()` 每 10ms 轮询一次，最多 20 次；
+  超时即 `kill` + `wait` 并返回 `Unknown`。检测只在启动后台线程（或首次需要 focused
+  能力）执行一次，不进热路径、不每帧执行；200ms 是**上限**而非每次开销——正常
+  tmux 查询在毫秒级返回。检测在后台线程上时 UI 不被阻塞，因此不做惰性化改造。
+- **`Unknown` 的语义**：「无法依赖焦点事件」的统一降级信号——不在 tmux 内、
+  tmux 命令不存在 / spawn 失败 / 非零退出码 / 200ms 超时 / 输出无法解析都归为
+  `Unknown`；下游（FOCUS-2）一律按 Off 同等降级处理，不报错、不 panic。
+- **`in_screen()` 只检查 `$STY`**：screen 的焦点报告机制与 tmux 不同且使用较少，
+  本批只用它给出「请自行配置」的提示，不实现 screen 报告细节探测。
+- **测试隔离**：env 相关判定走纯函数（`env_present(Option<OsString>)`），避免
+  在并行测试中修改 `TMUX` / `STY`（AUDIT-14 / AGENTS §7）；spawn 失败分支通过
+  注入闭包测试，不依赖宿主是否安装 tmux。

@@ -8,6 +8,8 @@
 pub mod app;
 pub mod archive;
 pub mod config;
+/// FOCUS-1：tmux / screen 焦点事件检测（只读、带超时，失败降级 Unknown）。
+pub mod focus;
 pub mod frecency;
 pub mod git;
 pub mod highlight;
