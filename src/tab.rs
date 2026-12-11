@@ -4271,6 +4271,99 @@ mod tests {
         assert_eq!(tab.search_status("src"), (0, 2));
         assert_eq!(tab.search_status("zzz"), (0, 0), "无匹配 → 0/0");
     }
+    #[test]
+    fn tmp_real_dir_archive_roundtrip_order() {
+        let dir = std::path::Path::new("/home/dlt/Source/archives-check");
+        let cfg = Config::default();
+        for sort in [
+            None,
+            Some(vec![SortSpec {
+                field: SortField::Mtime,
+                desc: true,
+            }]),
+        ] {
+            let mut pane = Pane::from_physical(dir, cfg.clone()).unwrap();
+            if let Some(specs) = sort.clone() {
+                pane.apply_sort_multi(specs, &cfg);
+            }
+            let before: Vec<String> = pane.entries.iter().map(|e| e.name.clone()).collect();
+            let before_idx = pane
+                .entries
+                .iter()
+                .position(|e| e.name == "web.tar.xz")
+                .unwrap();
+            pane.cursor = before_idx;
+            pane.enter_selected(cfg.clone()).unwrap();
+            pane.return_parent(cfg.clone()).unwrap();
+            let after: Vec<String> = pane.entries.iter().map(|e| e.name.clone()).collect();
+            let after_idx = pane
+                .entries
+                .iter()
+                .position(|e| e.name == "web.tar.xz")
+                .unwrap();
+            println!(
+                "SORT={:?} before_idx={} after_idx={} cursor={}",
+                sort, before_idx, after_idx, pane.cursor
+            );
+            println!("BEFORE={:?}", before);
+            println!("AFTER ={:?}", after);
+        }
+    }
+
+    #[test]
+    fn fixsnap_right_pane_viewport_snapshot() {
+        // 右 pane：filter + 光标 + 滚动经 l/h 5 轮不漂移；渲染层 sticky 偏移保持。
+        let tmp = TempDir::new().unwrap();
+        for i in 0..20 {
+            fs::create_dir(tmp.path().join(format!("d{i:02}"))).unwrap();
+            fs::write(tmp.path().join(format!("f{i:02}")), "").unwrap();
+        }
+        let cfg = Config::default();
+        let mut pane = Pane::from_physical(tmp.path(), cfg.clone()).unwrap();
+        pane.filter = Some("d*".to_owned());
+        pane.refresh(cfg.clone()).unwrap();
+        assert_eq!(pane.entries.len(), 20, "filter 后仅目录");
+        let target = pane.entries.iter().position(|e| e.name == "d10").unwrap();
+        pane.cursor = target;
+        pane.scroll = 5;
+        for round in 0..5 {
+            pane.enter_selected(cfg.clone()).unwrap();
+            assert_eq!(
+                pane.location,
+                Location::Physical(tmp.path().join("d10")),
+                "round {round} 应进入 d10"
+            );
+            pane.return_parent(cfg.clone()).unwrap();
+            assert_eq!(pane.filter, Some("d*".to_owned()), "round {round} 过滤保留");
+            assert_eq!(pane.entries.len(), 20, "round {round} 过滤条目保留");
+            assert_eq!(pane.cursor, target, "round {round} 光标回来源条目");
+            assert_eq!(pane.scroll, 5, "round {round} 滚动恢复");
+        }
+        assert_eq!(list_offset_sticky(pane.cursor, 8, pane.scroll), 5);
+    }
+
+    #[test]
+    fn fixsnap_left_viewport_survives_sync() {
+        // 左 pane：多条目 + 中部滚动，导航往返后 sync_viewport_scroll 不回顶部。
+        let tmp = TempDir::new().unwrap();
+        let child = tmp.path().join("child");
+        fs::create_dir(&child).unwrap();
+        for i in 0..40 {
+            fs::write(tmp.path().join(format!("f{i:02}")), "").unwrap();
+        }
+        let cfg = Config::default();
+        let mut tab = Tab::from_physical(tmp.path(), cfg.clone()).unwrap();
+        tab.cursor = 20;
+        tab.scroll = 15;
+        tab.navigate_to(Location::Physical(child), cfg.clone())
+            .unwrap();
+        tab.navigate_to(Location::Physical(tmp.path().to_path_buf()), cfg.clone())
+            .unwrap();
+        assert_eq!(tab.cursor, 20, "光标恢复");
+        assert_eq!(tab.scroll, 15, "滚动恢复");
+        tab.sync_viewport_scroll(10);
+        assert_eq!(tab.scroll, 15, "光标在窗口内 → sticky 偏移保持，不回顶部");
+    }
 }
 
 /// M40-3：属性测试（proptest）——glob 匹配 / 自然排序不变量。

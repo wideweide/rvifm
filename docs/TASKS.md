@@ -1932,4 +1932,4 @@
 
 - [x] FIX-SNAPSHOT-1 异步目录重载按当前排序补齐属性（见 SPEC FIX-SNAPSHOT 1；2026-12-11 完成：`drain_dir_loads` 在 size/mtime 排序前用共享 `fill_attrs_from_root` 补齐，左右 pane 同源；回归 `fixsnap_async_dir_load_sorts_after_attr_fill` 修复前名称序/修复后通过）
 - [x] FIX-SNAPSHOT-2 `hist_jump` 离开前记忆视图快照（见 SPEC FIX-SNAPSHOT 2；2026-12-11 完成：离开前 `remember_cursor`（含 scroll），与 `navigate_to` 同口径；回归 `fixsnap_hist_jump_keeps_view_snapshot`）
-- [ ] FIX-SNAPSHOT-3 左右栏视图快照回归覆盖（见 SPEC FIX-SNAPSHOT 3）
+- [x] FIX-SNAPSHOT-3 左右栏视图快照回归覆盖（见 SPEC FIX-SNAPSHOT 3；2026-12-11 完成：右 pane filter+scroll+5 轮 + sticky 断言（`fixsnap_right_pane_viewport_snapshot`）、左 pane 多条目 `sync_viewport_scroll`（`fixsnap_left_viewport_survives_sync`））
