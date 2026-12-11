@@ -3862,6 +3862,22 @@ append_rules = [
 
 ---
 
+## FOCUS-IME — 复用器内焦点误判修复（2026-12-11 用户实测反馈，见 docs/TASKS.md）
+
+**来源**：`rvifm doctor` 显示 `tmux focus-events: on`，但在 byobu/tmux 中 rvifm 是当前焦点 pane、而 byobu/tmux 所在窗口已失焦时，rvifm 仍阻止其它应用启动中文输入法。根因（详见 NOTES）：复用器转发的焦点事件只代表 pane/窗口焦点，不等于外层终端的 OS 焦点；`ime_focus_verdict` 把 `(Some(true), _)` 直接判为聚焦且跳过 X11 佐证，`FocusLost` 又可能未被转发，导致 `FOCUS_FOCUSED=true` 长期残留并被每秒 `force_english()` 使用。
+
+**MUST**
+
+1. **FOCUS-IME-1 修复**：`probe=focused` 且处于 tmux / screen 内时，终端焦点事件不得单独作为「OS 层已聚焦」的证据——必须补充 X11 活动窗口比对（`xprop` + 客户端进程祖先链）：明确匹配才后台强制，明确不匹配按失焦处理，无法判定（缺 `xprop` / Wayland / 定位不到终端）按未知处理且不后台强制。复用器内 `FocusGained` 不得直接触发 `force_english()`（该事件可能只是 pane 切换）。原生终端的焦点判定、`always` / `off` 策略及 Normal Esc / 模式边界切换保持原有行为。
+2. **FOCUS-IME-2 测试与诊断**：复用器焦点判定的纯函数矩阵有回归测试；X11 不可用时不得每秒重复 spawn 外部命令；`rvifm doctor` 输出当前生效的焦点策略（原生终端 / 复用器需 X11 佐证）与 focused 探测状态，便于用户确认。
+3. **FOCUS-IME-3 文档**：SPEC / GUIDE / NOTES / ACCEPTANCE / CHANGELOG 同步，说明 tmux `focus-events=on` 仍不能替代 OS 级焦点佐证。
+
+**OUT_OF_SCOPE**：不引入新 crate；不实现 Wayland 专用焦点接口；不更改 `[ime] probe` 的三个取值；不修改 tmux / screen 配置。
+
+**门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §190 验证。
+
+---
+
 ## ARCHIVE-INDEX-UI — 索引角标 / 直接进入 / tar.bz2·rar 缓存（2026-12-10）
 
 **MUST**

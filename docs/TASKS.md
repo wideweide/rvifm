@@ -1903,3 +1903,11 @@
 - [x] FOCUS-2 `probe=focused` 在 tmux/screen 下的检测与优雅降级（Off/Unknown 回退默认探测、内部状态标记已降级；见 SPEC FOCUS 2；2026-12-11 完成：`focus.rs` 增 CAS 原子状态/降级原因/纯判定矩阵，`ime::focus_event_snapshot` 降级时按未知处理并清焦点证据，Linux 启动后台线程一次性检测；3 项矩阵回归）
 - [x] FOCUS-3 一次性非阻塞降级提示（状态栏一行 + `~/.tmux.conf` 手动配置指引；screen 提示自行配置；见 SPEC FOCUS 3；2026-12-11 完成：`focus.rs` 加 `hint_for`/`queue_hint`/`take_pending_hint`（HINT_SHOWN 一次 + try_lock 非阻塞），run 循环取进状态栏，doctor 输出实际 focus-events 与完整文案；GUIDE/NOTES 同步；2 项回归）
 - [x] FOCUS-4 SPEC/GUIDE/NOTES/ACCEPTANCE 同步与一致性核对（见 SPEC FOCUS 4；2026-12-11 完成：SPEC 补 Linux 检测范围/doctor 回退，GUIDE tmux·screen 配置段与降级提示含义，NOTES 四项决策，ACCEPTANCE §189（FO-1…FO-4 勾选、FO-5 真实 tmux 人工 deferred），CHANGELOG/help.txt 口径统一；全仓无已移除命令引用；harness 十六条绿）
+
+## FOCUS-IME — 复用器内焦点误判修复（2026-12-11 用户实测反馈，见 SPEC FOCUS-IME 节）
+
+> 来源：`focus-events=on` 时，rvifm 是 tmux 焦点 pane 但 tmux 所在窗口已失焦，rvifm 仍每秒强制切英文、阻止其它应用的中文输入。根因是复用器内把 pane 焦点事件当作 OS 焦点证据且跳过 X11 佐证。编号冲突检查：`FOCUS-IME` 前缀在 docs/ 与 src/ 零命中。顺序：FOCUS-IME-1 → 2 → 3。不发布。
+
+- [ ] FOCUS-IME-1 根因排查与修复：复用器内 `focused` 探测不再仅凭焦点事件判聚焦，要求 X11 活动窗口佐证；X11 不可用按未知处理，不匹配按失焦处理；原生终端与其它 probe 行为不变（见 SPEC FOCUS-IME 1）
+- [ ] FOCUS-IME-2 回归测试与诊断可观测性：复用器判定矩阵、X11 不可用时避免每秒重复 spawn、`rvifm doctor` 输出生效焦点策略与 focused 探测状态（见 SPEC FOCUS-IME 2）
+- [ ] FOCUS-IME-3 SPEC/GUIDE/NOTES/ACCEPTANCE/CHANGELOG 同步与一致性核对（见 SPEC FOCUS-IME 3）
