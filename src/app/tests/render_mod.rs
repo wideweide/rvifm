@@ -1925,7 +1925,7 @@ fn fixn_nonfocus_pane_shows_size_and_date() {
     let buf = terminal.backend().buffer().clone();
 
     let area = ratatui::layout::Rect::new(0, 0, 100, 24);
-    let [_, left, right, _] = pane_layout(area, crate::config::LayoutMode::Dual, false);
+    let [_, _, right, _] = pane_layout(area, crate::config::LayoutMode::Dual, false);
     let r_inner = ratatui::widgets::Block::bordered().inner(right);
     let mut found = 0usize;
     for row in (r_inner.y + 1)..(r_inner.y + 4) {

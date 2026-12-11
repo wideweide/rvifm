@@ -1924,4 +1924,4 @@
 - [x] FIX-ALIGN-DATE 日期列对齐修复（见 SPEC FIX-EXEC 5；2026-12-11 完成：根因 = 目录尾部 `/` 未计入名称预算，超长目录名行日期右移 1；预算先扣 1 列；渲染级回归 `fixd_long_name_date_column_alignment`（修复前失败、修复后通过））
 - [x] CONFIRM-NONFOCUS-COLUMNS 非焦点栏列显示确认（见 SPEC FIX-EXEC 6；2026-12-11 完成：复现确认非焦点栏也显示大小/日期（渲染测试通过），非渲染遗漏；两栏同口径，隐藏仅窄终端/配置/tree/查看器覆盖（设计行为）；不修代码，GUIDE/NOTES/ACCEPTANCE NC-1 记录）
 - [x] CONFIRM-BZ2-BEHAVIOR tar.bz2 行为确认（见 SPEC FIX-EXEC 7；2026-12-11 完成：BZ2-PERF 已落地核实（TAR_MEMBER_CACHE 命中跳全扫），首次进入慢 = 全量解码扫描属设计（不接入后台索引、无进度），缓存后不重扫；GUIDE 明确 tar.bz2 与 tar.gz 体验差异；不修代码，NOTES/ACCEPTANCE BZ-1 记录）
-- [ ] DOC-SYNC 文档与验收同步（见 SPEC FIX-EXEC 8）
+- [x] DOC-SYNC 文档与验收同步（见 SPEC FIX-EXEC 8；2026-12-11 完成：SPEC ARCHIVE-INDEX-UI/FIX-EXEC、STATUSLINE-CONTRACT §5、GUIDE（颜色/角标/非焦点列/tar.bz2 行为）、ACCEPTANCE §191–§197、CHANGELOG FIX-EXEC 段齐备；一致性核对通过（无「○ 未索引」残留、无矛盾））
