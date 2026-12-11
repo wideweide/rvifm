@@ -2277,3 +2277,8 @@
 ## 194. FIX-EXEC-COLOR — 可执行文件颜色确认（见 SPEC FIX-EXEC 4 / NOTES）
 
 - [x] EC-1 颜色链路复现：默认主题 gruvbox-dark 下 `filetype_style(Executable)` = Green、`Directory` = Cyan（`fixx_executable_green_with_default_theme`）；`ft_exec` token 缺失回落固定色，无回归（`git log -L` 核对）。结论：保持主题跟随（用户 2026-12-11 裁决），无代码改动；GUIDE 记录颜色来源与「自定义主题定义 ft_exec 时跟随主题」的预期。
+
+## 195. FIX-ALIGN-DATE — 日期列对齐修复（见 SPEC FIX-EXEC 5 / NOTES）
+
+- [x] AD-1 超长目录名日期对齐（渲染级复现）：修复前 `fixd_long_name_date_column_alignment` 失败——长目录行日期 x 与其它行差 1（目录尾部 `/` 未计入名称预算）；修复后预算先扣 1 列，3 条目日期列跨行一致。
+- [ ] AD-2 真实目录复验（人工验收）：`/home/dlt/Downloads` 中长文件名/目录名下所有条目日期列右对齐无偏移。

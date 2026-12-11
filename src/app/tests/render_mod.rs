@@ -1866,3 +1866,44 @@ fn fixx_executable_green_with_default_theme() {
     assert_eq!(s.fg, Some(ratatui::style::Color::Cyan), "目录应青色");
     crate::theme::set_builtin("default").unwrap();
 }
+
+#[test]
+fn fixd_long_name_date_column_alignment() {
+    // FIX-ALIGN-DATE 复现：超长文件名/目录名目录中，日期列跨行对齐。
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("a.txt"), "").unwrap();
+    fs::write(
+        tmp.path()
+            .join("ungoogled-chromium-146.0.7680.177-1-x86_64_linux"),
+        "",
+    )
+    .unwrap();
+    let long_dir = tmp.path().join("very-long-directory-name-abcdefghijklmnop");
+    fs::create_dir(&long_dir).unwrap();
+    let state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+
+    let backend = ratatui::backend::TestBackend::new(80, 24);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal
+        .draw(|f| render(f, &state, &InputMode::Normal, None))
+        .unwrap();
+    let buf = terminal.backend().buffer().clone();
+
+    let area = ratatui::layout::Rect::new(0, 0, 80, 24);
+    let [_, left, _, _] = pane_layout(area, crate::config::LayoutMode::Dual, false);
+    let l_inner = ratatui::widgets::Block::bordered().inner(left);
+    // 左栏条目行（`..` 行之后）：目录优先 → 长目录 / a.txt / 长文件。
+    let mut date_x: Option<u16> = None;
+    let mut found = 0usize;
+    for row in (l_inner.y + 1)..(l_inner.y + 5) {
+        let x = (0..80u16).find(|&x| buf[(x, row)].symbol().starts_with('2'));
+        if let Some(x) = x {
+            found += 1;
+            match date_x {
+                None => date_x = Some(x),
+                Some(prev) => assert_eq!(prev, x, "日期列跨行对齐失败: row {row}"),
+            }
+        }
+    }
+    assert!(found >= 3, "应至少 3 行有日期, found={found}");
+}

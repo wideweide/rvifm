@@ -3239,3 +3239,17 @@ aging、λ 0.005），CLI 与 TUI 同源。回归 `unified_list_uses_global_sequ
   `~/.config/rvifm/themes/` 自定义主题定义了 `ft_exec` 且非绿色（跟随主题是
   设计行为），或观察的是光标行（反显行按 M45-2a 统一背景、不叠加类型色）。
 - **用户裁决（2026-12-11）**：保持主题跟随，不改固定绿色。GUIDE 记录颜色来源。
+
+## FIX-ALIGN-DATE（2026-12-11，根因复现）
+
+- **现象**：`ungoogled-chromium-146.0.7680.177-1-x86_64_linux` 所在目录中，
+  日期列向右超出一个字符。
+- **根因（渲染级复现确认）**：`fixd_long_name_date_column_alignment` 在修复前
+  失败——长名称**目录**行（dirs_first 排最前）的日期 x 与其它行差 1。名称预算
+  `name_budget` 不含目录尾部 `/`：`clip_name` 把目录名截到预算宽，label 再拼
+  `/` → 标签宽 budget+1 → pad 钳制到 0 → 名称字段整体多出 1 列 → 该行日期右移。
+  普通文件行不受影响（无名外字符），所以只有含超长目录名的目录暴露。
+- **修复**：名称预算先扣 1 列给目录 `/`（`budget.saturating_sub(1)`，在树缩进
+  扣减之前），clip 后 label = 名称 + `/` ≤ budget，pad ≥ 0，日期列对齐。
+- **验收**：`fixd_long_name_date_column_alignment`（左栏 3 个条目——长目录 /
+  普通文件 / 长文件——日期列 x 跨行一致，found ≥ 3）。

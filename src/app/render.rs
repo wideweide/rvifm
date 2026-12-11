@@ -3059,6 +3059,11 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                     )),
                 ];
                 let mut budget = name_budget;
+                // FIX-ALIGN-DATE：目录名的尾部 `/` 也要计入名称预算——否则被
+                // clip 到预算的目录行标签宽 budget+1，日期列右移 1 列（与其它行错位）。
+                if item.is_dir {
+                    budget = budget.saturating_sub(1);
+                }
                 if tab.tree.is_some() {
                     let depth = item.name.matches('/').count();
                     spans.push(Span::from("  ".repeat(depth)));
