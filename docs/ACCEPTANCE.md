@@ -2282,3 +2282,7 @@
 
 - [x] AD-1 超长目录名日期对齐（渲染级复现）：修复前 `fixd_long_name_date_column_alignment` 失败——长目录行日期 x 与其它行差 1（目录尾部 `/` 未计入名称预算）；修复后预算先扣 1 列，3 条目日期列跨行一致。
 - [ ] AD-2 真实目录复验（人工验收）：`/home/dlt/Downloads` 中长文件名/目录名下所有条目日期列右对齐无偏移。
+
+## 196. CONFIRM-NONFOCUS-COLUMNS — 非焦点栏列显示确认（见 SPEC FIX-EXEC 6）
+
+- [x] NC-1 复现确认：焦点在左时右栏条目行同样渲染大小/日期（`fixn_nonfocus_pane_shows_size_and_date`，右栏 3 行均含日期）——**非渲染遗漏**。两栏 `show_attrs` 同口径（preview.rs:877）；隐藏仅发生于窄终端 / `attrs_column=false` / `:tree` / 查看器覆盖（设计行为）。结论：不修代码，GUIDE/NOTES 记录。

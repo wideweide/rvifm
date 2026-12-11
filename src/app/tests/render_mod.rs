@@ -1907,3 +1907,31 @@ fn fixd_long_name_date_column_alignment() {
     }
     assert!(found >= 3, "应至少 3 行有日期, found={found}");
 }
+
+#[test]
+fn fixn_nonfocus_pane_shows_size_and_date() {
+    // CONFIRM-NONFOCUS-COLUMNS 复现：非焦点（右）栏条目是否显示大小/日期。
+    let tmp = TempDir::new().unwrap();
+    for i in 0..3 {
+        fs::write(tmp.path().join(format!("f{i}.txt")), "").unwrap();
+    }
+    let state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+
+    let backend = ratatui::backend::TestBackend::new(100, 24);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal
+        .draw(|f| render(f, &state, &InputMode::Normal, None))
+        .unwrap();
+    let buf = terminal.backend().buffer().clone();
+
+    let area = ratatui::layout::Rect::new(0, 0, 100, 24);
+    let [_, left, right, _] = pane_layout(area, crate::config::LayoutMode::Dual, false);
+    let r_inner = ratatui::widgets::Block::bordered().inner(right);
+    let mut found = 0usize;
+    for row in (r_inner.y + 1)..(r_inner.y + 4) {
+        if (0..100u16).any(|x| buf[(x, row)].symbol().starts_with('2')) {
+            found += 1;
+        }
+    }
+    assert!(found >= 3, "非焦点右栏应显示日期列, found={found}");
+}

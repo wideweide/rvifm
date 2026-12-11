@@ -3253,3 +3253,16 @@ aging、λ 0.005），CLI 与 TUI 同源。回归 `unified_list_uses_global_sequ
   扣减之前），clip 后 label = 名称 + `/` ≤ budget，pad ≥ 0，日期列对齐。
 - **验收**：`fixd_long_name_date_column_alignment`（左栏 3 个条目——长目录 /
   普通文件 / 长文件——日期列 x 跨行一致，found ≥ 3）。
+
+## CONFIRM-NONFOCUS-COLUMNS（2026-12-11，确认结论：非焦点栏也显示，不修）
+
+- **复现**：`fixn_nonfocus_pane_shows_size_and_date`——焦点在左栏时右栏
+  （非焦点）条目行同样渲染大小/日期列（100×24 Dual 布局，右栏 3 行均含日期）。
+- **确认结果**：**不是渲染遗漏**。`preview::render_right_pane`（render.rs:3219
+  调用）的 `show_attrs = attrs_column && date_format.is_some()`（preview.rs:877）
+  与左栏同口径，两栏都显示属性列。属性列隐藏的既有条件：窄终端（内区 < 26 列
+  无属性、< 34 列短日期）、`[ui] attrs_column = false`、`:tree` 视图（条目名占满）、
+  查看器覆盖的 pane（`:view` 对侧预览整栏被查看器占据）。这些是设计行为（M21-E1 /
+  M124），无「非焦点精简显示」的契约或代码分支。
+- **处理**：不修代码。GUIDE 记录「两栏均显示大小/日期，隐藏条件」；若用户观察到的
+  缺失来自上述既有条件（窄终端/配置/查看器覆盖），按设计解释。

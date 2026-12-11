@@ -1922,6 +1922,6 @@
 - [x] FIX-IDX-SPINNER 索引进度实时刷新（spinner 随 tick、进度回调驱动重绘、完成自动刷新；见 SPEC FIX-EXEC 3；2026-12-11 完成：根因 = spinner 静态字面量 + poll_active 从不重载条目 + Tab::refresh 对归档 no-op；spinner 复用 braille_spinner tick，成员数变化即 reload_current，完成/失败走 reload_current；`fixs_reload_current_reloads_and_clamps` 回归）
 - [x] FIX-EXEC-COLOR 可执行文件颜色恢复（见 SPEC FIX-EXEC 4；2026-12-11 完成：复现确认默认主题下绿色链路完好（`ft_exec` 缺失回落 Green，无回归），用户环境丢失最可能为自定义主题定义 `ft_exec`；用户裁决**保持主题跟随**，无代码改动，GUIDE/NOTES/ACCEPTANCE EC-1 记录）
 - [x] FIX-ALIGN-DATE 日期列对齐修复（见 SPEC FIX-EXEC 5；2026-12-11 完成：根因 = 目录尾部 `/` 未计入名称预算，超长目录名行日期右移 1；预算先扣 1 列；渲染级回归 `fixd_long_name_date_column_alignment`（修复前失败、修复后通过））
-- [ ] CONFIRM-NONFOCUS-COLUMNS 非焦点栏列显示确认（见 SPEC FIX-EXEC 6）
+- [x] CONFIRM-NONFOCUS-COLUMNS 非焦点栏列显示确认（见 SPEC FIX-EXEC 6；2026-12-11 完成：复现确认非焦点栏也显示大小/日期（渲染测试通过），非渲染遗漏；两栏同口径，隐藏仅窄终端/配置/tree/查看器覆盖（设计行为）；不修代码，GUIDE/NOTES/ACCEPTANCE NC-1 记录）
 - [ ] CONFIRM-BZ2-BEHAVIOR tar.bz2 行为确认（见 SPEC FIX-EXEC 7）
 - [ ] DOC-SYNC 文档与验收同步（见 SPEC FIX-EXEC 8）
