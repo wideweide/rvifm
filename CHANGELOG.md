@@ -5,6 +5,12 @@
 
 ## [Unreleased]
 
+### FOCUS-IME（2026-12-11，未发版）
+
+- 修复 tmux / byobu 下即使 `focus-events=on`，rvifm 仍是焦点 pane 但外层窗口已失焦时仍把中文输入法强制切回英文的问题。复用器转发的焦点事件现在只作提示，必须再用 X11 活动窗口佐证才做后台切换；`xprop` 缺失 / Wayland 等无法判定时保守不强制。
+- 复用器内的 `FocusGained` 不再直接触发切英文（它可能只是 pane 切换）；原生终端、模式边界（Normal `Esc` / 启动 / 离开输入态）以及 `probe=always|off` 行为不变。
+- `rvifm doctor` 新增「焦点判定策略」与「focused 探测状态」两行，便于确认当前是「事件优先」还是「需 X11 佐证」。
+
 ### FOCUS（2026-12-11，未发版）
 
 - tmux / screen 焦点事件检测：`probe=focused` 在 tmux 内启动后只读查询 `focus-events`（200ms 超时），`on` 正常启用，`off` / 查询失败 / 在 screen 内时优雅降级，回退到不依赖焦点事件的探测（保留模式边界切换）。

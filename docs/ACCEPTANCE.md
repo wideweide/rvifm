@@ -2246,3 +2246,12 @@
 - [x] FO-3 降级提示文本与一次性机制：`~/.tmux.conf` + `set -g focus-events on` + 重新 attach，screen 提示自行配置；不含 `:tmux-focus-on` 或一键修复暗示；`HINT_SHOWN` + 非阻塞取用保证同进程最多一次（`focus3_hints_give_manual_configuration_only`、`focus3_pending_hint_is_shown_at_most_once`）；`rvifm doctor` 输出实际状态与完整文案。
 - [x] FO-4 SPEC / GUIDE / NOTES / ACCEPTANCE / CHANGELOG / help.txt 一致：SPEC 写明降级与「不提供自动设置命令」为设计决定；GUIDE 写明 tmux 配置与 detach/attach、screen 自行配置、降级提示含义；NOTES 记录检测命令/超时/Unknown 语义/降级理由/不提供命令的理由；全仓无对已移除命令的引用。
 - [ ] FO-5 真实 tmux 进程验收（人工验收 deferred：需 `focus-events off` 与 `on` 两种 tmux server 配置，逐个 detach/attach 后启动 rvifm 观察状态栏一次性提示与 `probe=focused` 行为；可自动部分已由 FO-1…FO-4 覆盖）。本机 `rvifm doctor` 已在真实 tmux 内实测输出 `tmux focus-events: on`。
+
+## 190. FOCUS-IME — 复用器内焦点误判修复（见 SPEC FOCUS-IME 节）
+
+- [x] FI-1 复用器内 `focused` 判定矩阵：焦点事件称聚焦但 X11 不可判定 → `Unknown`（不后台强制）；X11 明确匹配 → `Focused`；X11 明确不匹配或事件称失焦 → `Unfocused`；原生终端仍「事件优先」（`imefocus3_mux_verdict_requires_x11_corroboration` + 原 `imefocus1/2` 用例不变）。
+- [x] FI-2 worker 路径：mux 内 IME 非英文但 X11 不可用 / 明确不匹配时不发 `fcitx5-remote -c`；X11 不可用只探测一次，连续两轮不再 spawn `xprop`（`imefocus3_mux_no_force_when_x11_unavailable_and_no_respawn`、`imefocus3_mux_x11_mismatch_suppresses_force`）；`client_pid` 通过注入 tmux 标志隔离宿主环境。
+- [x] FI-3 复用器内 `FocusGained` 不直接触发 `force_english()`（pane 切换不代表外层窗口聚焦）；原生终端路径不变，`always` / `off` 与模式边界（Normal Esc / 启动 / 离开输入态）保持原有行为。
+- [x] FI-4 `rvifm doctor` 输出「焦点判定策略」（原生终端 / 复用器需 X11 佐证）与「focused 探测状态（诊断进程推断）」，本机真实 tmux 内冒烟可见两行。
+- [x] FI-5 SPEC / GUIDE / NOTES / ACCEPTANCE / CHANGELOG 同步：说明 `focus-events=on` 不能替代 OS 级焦点佐证、X11 不可用时保守不强制；NOTES 记录根因链与取舍。
+- [ ] FI-6 真实 byobu/tmux 复验（人工验收 deferred：用户实测场景——rvifm 是 tmux 焦点 pane、外层窗口失焦时切到别的窗口输入中文不再被切回英文；需 X11 有 `xprop` 与无 `xprop` 两种环境；可自动部分已由 FI-1…FI-5 覆盖）。

@@ -492,8 +492,7 @@ engine。从其它窗口切回 rvifm（终端 FocusGained）或在 Normal 模式
 编译依赖；命令缺失或失败时保持原行为。可用 `[ime] enabled = false` 关闭。
 `s` 打开新终端窗口或 rvifm 失焦期间会暂停强制切英文（输入法是桌面全局状态，避免干扰窗口内的 vim/中文输入）；回到 rvifm 并按键或 FocusGained 后恢复。
 
-周期探测由 `[ime] probe` 控制（默认 `focused`）：只有确认 rvifm 所在终端是焦点窗口时才在后台切英文。tmux / byobu 默认不转发焦点事件，此时 rvifm 会尝试用 X11 活动窗口（`xprop`）判断；判断不了就不做后台强制，模式边界切换（进入 Normal、离开输入态、Normal 下 `Esc`、切回窗口、启动）仍然保留。`always` 恢复旧行为（每秒强制），`off` 完全关闭周期探测。`rvifm doctor` 会输出 IME 诊断；tmux / screen 下 rvifm 会只读检测 `focus-events`
-是否开启并按需降级提示（详见下节）。
+周期探测由 `[ime] probe` 控制（默认 `focused`）：只有确认 rvifm 所在终端是焦点窗口时才在后台切英文。tmux / byobu 内焦点事件只代表 pane / 窗口焦点，**不等于外层终端的 OS 焦点**；即使 `focus-events=on`，rvifm 仍需 X11 活动窗口（`xprop`）佐证才后台切英文，判断不了就不做后台强制，模式边界切换（进入 Normal、离开输入态、Normal 下 `Esc`、启动）仍然保留。`always` 恢复旧行为（每秒强制），`off` 完全关闭周期探测。`rvifm doctor` 会输出 IME 诊断、当前焦点判定策略与 focused 探测状态；tmux / screen 下 rvifm 还会只读检测 `focus-events` 是否开启并按需降级提示（详见下节）。
 
 ### tmux / screen 焦点事件（`probe=focused`，FOCUS 批次）
 
@@ -517,8 +516,16 @@ rvifm 只**检测并提示**，不会替你修改 tmux 状态、执行 `tmux set
   状态与提示文案。
 - **降级后的行为**：不再把焦点事件当作可信信号，`focused` 回退到不依赖焦点事件
   的探测（可用时参考 X11 活动窗口，否则不做后台强制）；进入 Normal、离开文本
-  输入模式、Esc、回焦与启动等模式边界切换不受影响。非 tmux / screen 环境下
+  输入模式、Esc 与启动等模式边界切换不受影响。非 tmux / screen 环境下
   `probe=focused` 行为不变。
+- **`focus-events=on` 仍不等于 OS 焦点（FOCUS-IME）**：tmux / byobu 转发的
+  `FocusGained`/`FocusLost` 只表示 pane / 窗口焦点切换，外层终端失焦时未必
+  转发 `FocusLost`。因此复用器内 `focused` 探测**必须**再用 X11 活动窗口比对
+  佐证：明确匹配才后台切英文，明确不匹配（如已切到其它应用）直接按失焦处理，
+  `xprop` 缺失 / Wayland / 定位不到终端时按未知处理（不做后台强制，回到 rvifm
+  按一次 `Esc` 即可切英文）。这样不会在 rvifm 仍是 tmux 焦点 pane 时误把别的
+  窗口的中文输入法切回英文。`rvifm doctor` 的「焦点判定策略」一行会显示当前
+  是否处于「需 X11 佐证」模式。
 
 完整字段与示例见 README「配置」章节；主题可用名可用 `:colorscheme` 无参列出。
 

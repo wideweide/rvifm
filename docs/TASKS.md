@@ -1910,4 +1910,4 @@
 
 - [x] FOCUS-IME-1 根因排查与修复：复用器内 `focused` 探测不再仅凭焦点事件判聚焦，要求 X11 活动窗口佐证；X11 不可用按未知处理，不匹配按失焦处理；原生终端与其它 probe 行为不变（见 SPEC FOCUS-IME 1；2026-12-11 完成：NOTES 写根因链；新增 `ime_focus_verdict_in_mux`/`ime_focus_verdict_for`，worker 仅在有 X11 佐证时后台强制并缓存不可用状态，复用器内 `FocusGained` 不再直接 `force_english()`）
 - [x] FOCUS-IME-2 回归测试与诊断可观测性：复用器判定矩阵、X11 不可用时避免每秒重复 spawn、`rvifm doctor` 输出生效焦点策略与 focused 探测状态（见 SPEC FOCUS-IME 2；2026-12-11 完成：`imefocus3_mux_verdict_requires_x11_corroboration` + 两项 worker 注入测试（X11 不可用不强制且不重复 spawn / 不匹配不强制），`client_pid` 改为注入 tmux 标志以隔离 env；doctor 新增「焦点判定策略」「focused 探测状态」两行）
-- [ ] FOCUS-IME-3 SPEC/GUIDE/NOTES/ACCEPTANCE/CHANGELOG 同步与一致性核对（见 SPEC FOCUS-IME 3）
+- [x] FOCUS-IME-3 SPEC/GUIDE/NOTES/ACCEPTANCE/CHANGELOG 同步与一致性核对（见 SPEC FOCUS-IME 3；2026-12-11 完成：GUIDE 增「focus-events=on 不等于 OS 焦点」与 X11 佐证说明，NOTES 根因链与取舍，ACCEPTANCE §190（FI-1…FI-5 勾选、FI-6 真实 byobu 人工 deferred），CHANGELOG 未发布段；harness 十六条绿）
