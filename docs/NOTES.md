@@ -3156,3 +3156,11 @@ aging、λ 0.005），CLI 与 TUI 同源。回归 `unified_list_uses_global_sequ
 - **取舍**：X11 不可用时宁可不做后台切英文（回到 rvifm 按一次 Esc 即可，
   与 IME-FOCUS-2 的默认取舍一致），也不误伤别的窗口。Wayland 专用接口不在
   范围；`xprop` 缺失时记住结果，避免每秒重复拉起失败进程。
+- **用户确认（2026-12-11）**：用户实测确认修复后「rvifm 是焦点 pane、外层窗口
+  失焦时切到别的窗口输入中文，不再被切回英文」。桌面为 Wayland，询问是否可
+  补 `xprop` / 活动窗口信息；结论：**保持现状**——Wayland 没有标准的活动窗口
+  PID 接口，`xprop` 只能覆盖 XWayland，合成器私有方式（swaymsg / hyprctl /
+  wlrctl / KWin D-Bus）维护面大且覆盖不全。不引入可配置 `focus_command`，
+  也不引入 wayland-client 原生协议；后台切英文继续按「焦点未知、不强制」
+  处理，模式边界（Esc / 进入 Normal / 启动）仍切英文。此决策关闭，不再登记
+  新任务。
