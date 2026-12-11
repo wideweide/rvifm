@@ -1900,6 +1900,6 @@
 > 来源：tmux 的 `focus-events` 默认 off，导致 `probe=focused` 收不到焦点事件而静默失效。只做检测与提示，不修改 tmux/screen 状态、不提供自动设置命令。编号冲突检查：`FOCUS-<n>` 前缀在 docs/ 与 src/ 零命中。顺序：FOCUS-1 → 2 → 3 → 4。不发布。
 
 - [x] FOCUS-1 tmux 焦点事件检测层（`in_tmux` / `tmux_focus_events` On·Off·Unknown / `in_screen`；只读命令 + 200ms 超时；见 SPEC FOCUS 1；2026-12-11 完成：新增 `src/focus.rs` + lib 接线，纯函数解析/环境判定/spawn 失败三项回归；检测命令与 Unknown 语义入 NOTES）
-- [ ] FOCUS-2 `probe=focused` 在 tmux/screen 下的检测与优雅降级（Off/Unknown 回退默认探测、内部状态标记已降级；见 SPEC FOCUS 2）
+- [x] FOCUS-2 `probe=focused` 在 tmux/screen 下的检测与优雅降级（Off/Unknown 回退默认探测、内部状态标记已降级；见 SPEC FOCUS 2；2026-12-11 完成：`focus.rs` 增 CAS 原子状态/降级原因/纯判定矩阵，`ime::focus_event_snapshot` 降级时按未知处理并清焦点证据，Linux 启动后台线程一次性检测；3 项矩阵回归）
 - [ ] FOCUS-3 一次性非阻塞降级提示（状态栏一行 + `~/.tmux.conf` 手动配置指引；screen 提示自行配置；见 SPEC FOCUS 3）
 - [ ] FOCUS-4 SPEC/GUIDE/NOTES/ACCEPTANCE 同步与一致性核对（见 SPEC FOCUS 4）

@@ -10,8 +10,11 @@ use std::{
     ffi::OsString,
     io::{self, Read},
     process::{Child, Command, Stdio},
+    sync::atomic::{AtomicU8, Ordering},
     time::{Duration, Instant},
 };
+
+use crate::config::ImeProbe;
 
 /// `tmux show-options -gqv focus-events` 的判定结果。
 ///
@@ -111,6 +114,141 @@ where
     }
 }
 
+/// `probe=focused` 的有效状态。进程内最多解析一次（见 [`ensure_focus_probe`]）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FocusProbeStatus {
+    /// 尚未解析（未使用 focused 能力，或启动检测线程尚未执行）。
+    Unchecked,
+    /// 焦点事件通道可用，focused 探测按 IME-FOCUS-2 正常工作。
+    Enabled,
+    /// 焦点事件通道不可信：已降级，回退到不依赖焦点事件的探测。
+    Degraded,
+}
+
+/// 降级原因（只用于 trace / 诊断 / 提示文案选择，不影响探测策略）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DegradeReason {
+    TmuxOff,
+    TmuxUnknown,
+    Screen,
+}
+
+const STATUS_UNCHECKED: u8 = 0;
+const STATUS_ENABLED: u8 = 1;
+const STATUS_DEGRADED: u8 = 2;
+static FOCUS_PROBE_STATUS: AtomicU8 = AtomicU8::new(STATUS_UNCHECKED);
+static DEGRADE_REASON: AtomicU8 = AtomicU8::new(0);
+
+fn status_code(status: FocusProbeStatus) -> u8 {
+    match status {
+        FocusProbeStatus::Unchecked => STATUS_UNCHECKED,
+        FocusProbeStatus::Enabled => STATUS_ENABLED,
+        FocusProbeStatus::Degraded => STATUS_DEGRADED,
+    }
+}
+
+fn reason_code(reason: DegradeReason) -> u8 {
+    match reason {
+        DegradeReason::TmuxOff => 1,
+        DegradeReason::TmuxUnknown => 2,
+        DegradeReason::Screen => 3,
+    }
+}
+
+pub fn focus_probe_status() -> FocusProbeStatus {
+    match FOCUS_PROBE_STATUS.load(Ordering::Relaxed) {
+        STATUS_ENABLED => FocusProbeStatus::Enabled,
+        STATUS_DEGRADED => FocusProbeStatus::Degraded,
+        _ => FocusProbeStatus::Unchecked,
+    }
+}
+
+/// 内部状态是否与「focused 能力不可用」一致。降级后不得保留「已启用」标记。
+pub fn focus_probe_degraded() -> bool {
+    focus_probe_status() == FocusProbeStatus::Degraded
+}
+
+pub fn focus_degrade_reason() -> Option<DegradeReason> {
+    match DEGRADE_REASON.load(Ordering::Relaxed) {
+        1 => Some(DegradeReason::TmuxOff),
+        2 => Some(DegradeReason::TmuxUnknown),
+        3 => Some(DegradeReason::Screen),
+        _ => None,
+    }
+}
+
+/// 纯判定：tmux/screen 环境下何时应降级。tmux 优先于 screen（`$TMUX` 与
+/// `$STY` 同时存在时按 tmux 处理）。
+pub fn degrade_reason_for(
+    in_tmux: bool,
+    in_screen: bool,
+    state: FocusState,
+) -> Option<DegradeReason> {
+    if in_tmux {
+        match state {
+            FocusState::On => None,
+            FocusState::Off => Some(DegradeReason::TmuxOff),
+            FocusState::Unknown => Some(DegradeReason::TmuxUnknown),
+        }
+    } else if in_screen {
+        Some(DegradeReason::Screen)
+    } else {
+        None
+    }
+}
+
+/// 纯判定：在给定环境下 `probe=focused` 的有效状态。
+pub fn resolve_focus_status(in_tmux: bool, in_screen: bool, state: FocusState) -> FocusProbeStatus {
+    if degrade_reason_for(in_tmux, in_screen, state).is_some() {
+        FocusProbeStatus::Degraded
+    } else {
+        FocusProbeStatus::Enabled
+    }
+}
+
+/// 焦点事件通道是否可信。降级后 IME 的焦点快照必须按「未知」处理，
+/// 使探测回退到 X11 活动窗口比对 / 不做后台强制的默认路径。
+pub fn focus_events_trusted(status: FocusProbeStatus) -> bool {
+    status != FocusProbeStatus::Degraded
+}
+
+/// 一次性解析 focused 能力（只在实际需要 focused 时调用）。CAS 保证并发
+/// 调用只执行一次查询；`Off` / `Always` 不查询、不改状态。
+pub fn ensure_focus_probe(configured: ImeProbe) -> FocusProbeStatus {
+    if configured != ImeProbe::Focused || focus_probe_status() != FocusProbeStatus::Unchecked {
+        return focus_probe_status();
+    }
+    let tmux = in_tmux();
+    let screen = in_screen();
+    let state = if tmux {
+        tmux_focus_events()
+    } else {
+        FocusState::Unknown
+    };
+    let reason = degrade_reason_for(tmux, screen, state);
+    let resolved = if reason.is_some() {
+        FocusProbeStatus::Degraded
+    } else {
+        FocusProbeStatus::Enabled
+    };
+    if FOCUS_PROBE_STATUS
+        .compare_exchange(
+            STATUS_UNCHECKED,
+            status_code(resolved),
+            Ordering::AcqRel,
+            Ordering::Relaxed,
+        )
+        .is_ok()
+        && let Some(reason) = reason
+    {
+        DEGRADE_REASON.store(reason_code(reason), Ordering::Relaxed);
+        crate::ime::trace(format!("focus probe degraded: {reason:?}"));
+        // 不再把此前收到的焦点事件当作「focused 已启用」的证据。
+        crate::ime::clear_focus_events();
+    }
+    focus_probe_status()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -140,5 +278,47 @@ mod tests {
     fn focus1_spawn_failure_is_unknown() {
         let state = focus_events_with(|| Err(io::Error::other("tmux unavailable")));
         assert_eq!(state, FocusState::Unknown);
+    }
+
+    #[test]
+    fn focus2_tmux_off_and_unknown_degrade_on_but_non_mux_unchanged() {
+        use FocusProbeStatus::{Degraded, Enabled};
+        assert_eq!(resolve_focus_status(true, false, FocusState::On), Enabled);
+        assert_eq!(resolve_focus_status(true, false, FocusState::Off), Degraded);
+        assert_eq!(
+            resolve_focus_status(true, false, FocusState::Unknown),
+            Degraded
+        );
+        assert_eq!(resolve_focus_status(false, true, FocusState::On), Degraded);
+        assert_eq!(
+            resolve_focus_status(false, false, FocusState::Unknown),
+            Enabled
+        );
+        assert_eq!(resolve_focus_status(true, true, FocusState::On), Enabled);
+    }
+
+    #[test]
+    fn focus2_degrade_reason_distinguishes_tmux_off_unknown_and_screen() {
+        assert_eq!(
+            degrade_reason_for(true, false, FocusState::Off),
+            Some(DegradeReason::TmuxOff)
+        );
+        assert_eq!(
+            degrade_reason_for(true, false, FocusState::Unknown),
+            Some(DegradeReason::TmuxUnknown)
+        );
+        assert_eq!(
+            degrade_reason_for(false, true, FocusState::Unknown),
+            Some(DegradeReason::Screen)
+        );
+        assert_eq!(degrade_reason_for(true, false, FocusState::On), None);
+        assert_eq!(degrade_reason_for(false, false, FocusState::Unknown), None);
+    }
+
+    #[test]
+    fn focus2_degraded_status_makes_focus_events_untrusted() {
+        assert!(focus_events_trusted(FocusProbeStatus::Enabled));
+        assert!(focus_events_trusted(FocusProbeStatus::Unchecked));
+        assert!(!focus_events_trusted(FocusProbeStatus::Degraded));
     }
 }

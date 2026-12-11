@@ -1227,6 +1227,14 @@ fn run_with_initial_mode(
     const IME_PERIODIC_MS: u64 = 1_000;
     let mut next_ime_force =
         std::time::Instant::now() + std::time::Duration::from_millis(IME_PERIODIC_MS);
+    // FOCUS-2：`probe=focused` 时一次性检测 tmux / screen 焦点事件能力。查询含
+    // 200ms 上限，放在后台线程执行以免阻塞启动；失败静默降级，不在热路径重复。
+    #[cfg(target_os = "linux")]
+    if state.config.ime.probe == crate::config::ImeProbe::Focused {
+        let _ = std::thread::spawn(|| {
+            crate::focus::ensure_focus_probe(crate::config::ImeProbe::Focused);
+        });
+    }
     // AUDIT-6：多键序列可配置超时（`[keymap] seq_timeout_ms`，缺省 500）。
     // 待决 seq 的截止时刻：seq 变化时重置，空时清除；超时清空 seq
     // （不吞后续按键）。`seq_len` 变化检测用于区分"同一段待决"与"新键"。

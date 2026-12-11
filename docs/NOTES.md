@@ -3092,3 +3092,24 @@ aging、λ 0.005），CLI 与 TUI 同源。回归 `unified_list_uses_global_sequ
 - **测试隔离**：env 相关判定走纯函数（`env_present(Option<OsString>)`），避免
   在并行测试中修改 `TMUX` / `STY`（AUDIT-14 / AGENTS §7）；spawn 失败分支通过
   注入闭包测试，不依赖宿主是否安装 tmux。
+
+## FOCUS-2（2026-12-11，降级策略决策）
+
+- **降级判定**：`probe=focused` 时按 `tmux?(On→启用, Off/Unknown→降级)` →
+  `screen?→降级` → 其它环境保持原行为。CAS 原子状态（`Unchecked/Enabled/Degraded`）
+  保证进程内只解析一次、并发调用不重复查询；降级原因另有原子槽记录。
+- **「默认探测行为」的含义**：回退到 IME-FOCUS-2 已有的「焦点未知」路径——不把
+  焦点事件当可信信号，保留 X11 活动窗口比对；X11 也判定时才切英文，判定不了就
+  不做后台强制，模式边界（Enter Normal / 离开输入态 / Esc / 回焦 / 启动）照旧。
+  这正好是 `focus_event_snapshot()` 返回 `None` 的既有分支，无需改探测状态机。
+- **内部状态一致性**：降级时调用 `ime::clear_focus_events()` 清掉此前收到的焦点
+  证据，且 `focus_event_snapshot()` 在 `Degraded` 下恒返回 `None`——不留
+  「focused 已启用」标记。终端层的 `EnableFocusChange` 订阅保持不动：tmux 关闭
+  focus-events 时本就没有事件可收，订阅本身无副作用，强行关闭反而影响其它焦点
+  感知逻辑。
+- **检测时机**：启动后由后台线程（Linux + `probe=focused`）执行一次，200ms 查询
+  上限不占 UI 线程，因此不做额外惰性化；`Off` / `Always` 不查询。
+- **screen**：只因 `$STY` 存在而降级并提示，不探测 screen 焦点报告机制——
+  与 tmux 不同且使用较少，属本批 SIMPLIFIED 范围。
+- **Unknown 的降级理由**：命令失败 / 超时 / 非零退出码与 Off 同等处理，是
+  「无法证明焦点事件可用」的保守选择；宁可少做一次后台切英文，也不误判焦点。

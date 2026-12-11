@@ -37,9 +37,20 @@ pub fn note_user_input() {
     }
 }
 
+/// FOCUS-2：降级时清掉已收到的焦点事件证据，内部状态不再保留「focused 已启用」。
+pub fn clear_focus_events() {
+    FOCUS_EVENTS_SEEN.store(false, std::sync::atomic::Ordering::Relaxed);
+    FOCUS_FOCUSED.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// IME-FOCUS-1：终端焦点事件结论。`None` 表示本会话从未收到焦点事件
 /// （事件通道不可信），`Some(true/false)` 表示明确聚焦/失焦。
+/// FOCUS-2：tmux focus-events 关闭 / 查询失败或在 screen 内导致降级后，
+/// 即使事件通道曾收到事件也按「未知」处理，回退到不依赖焦点事件的探测。
 pub fn focus_event_snapshot() -> Option<bool> {
+    if !crate::focus::focus_events_trusted(crate::focus::focus_probe_status()) {
+        return None;
+    }
     FOCUS_EVENTS_SEEN
         .load(std::sync::atomic::Ordering::Relaxed)
         .then(|| FOCUS_FOCUSED.load(std::sync::atomic::Ordering::Relaxed))
