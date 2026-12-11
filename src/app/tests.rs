@@ -159,6 +159,7 @@ fn tab_at(path: &str) -> Tab {
         on_parent_row: false,
         name: None,
         cursor_memory: std::collections::HashMap::new(),
+        scroll_memory: std::collections::HashMap::new(),
     }
 }
 

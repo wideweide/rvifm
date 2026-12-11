@@ -2260,6 +2260,7 @@
 
 - [x] FH-1 `h` 返回光标定位（左/右 pane + mtime 降序）：进入子目录/归档后 `h` 返回，高亮仍在来源条目、条目顺序不变（`fixh_navigate_keeps_sort_and_cursor`，覆盖左 pane 与右 pane 两场景）。
 - [x] FH-2 l/h 导航后排序保持：排序状态与条目顺序在进入/返回后不变（与 FH-1 同测）；`sort_needs_attr_fill` 判定单测覆盖 lazy + size/mtime 需补齐、名称序与 lazy=false 不补齐。
+- [x] FH-4 视图快照（视口 + 过滤）：进入前滚动中部 + `=` 过滤 + 光标在来源条目，`h` 返回后滚动偏移恢复（不再回顶部）、过滤状态与过滤后条目保留；反复 `l`/`h` 5 轮滚动/过滤/光标不漂移（`fixh2_h_restores_scroll_filter_and_viewport`，Tab 与 Pane 双实现同源）。
 - [ ] FH-3 真实构建复验（人工验收 deferred：需真实 `lazy_attrs` 构建验证「S 排序 mtime 降序 → l 进入 → h 返回 → 顺序与高亮不变」；测试态 `load_entries` 保留完整元数据，自动部分已由 FH-1/FH-2 覆盖，根因链见 NOTES）。
 
 ## 192. FIX-IDX-BADGE — 索引标记位置与对齐（见 SPEC FIX-EXEC 2 / ARCHIVE-INDEX-UI）

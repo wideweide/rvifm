@@ -3884,7 +3884,7 @@ append_rules = [
 
 **MUST**
 
-1. **FIX-CURSOR-H / FIX-SORT-PERSIST**：`l`/`h` 导航后光标与高亮条目保持、排序规则不变。根因（已复现）：`[ui] lazy_attrs` 默认 true 下 `load_entries` 置 `mtime/size=0`，`navigate_to` / `Tab::refresh` / `Pane::refresh` / `hist_jump` 重载后重应用排序前未补齐元数据 → size/mtime 排序全部平局退化为名称序。修复：重应用排序前按 M102-1 同源守卫先 `fill_all_attrs`（右 pane 新增同源补齐）；纯判定 `sort_needs_attr_fill`。
+1. **FIX-CURSOR-H / FIX-SORT-PERSIST**：`l`/`h` 导航后保留进入前的完整视图快照——光标条目、视口滚动偏移、排序规则、过滤状态。根因（已复现）：① `[ui] lazy_attrs` 默认 true 下 `load_entries` 置 `mtime/size=0`，`navigate_to` / `Tab::refresh` / `Pane::refresh` / `hist_jump` 重载后重应用排序前未补齐元数据 → size/mtime 排序全部平局退化为名称序；② `navigate_to` 无条件 `scroll=0`（视口跳回顶部）且 `=` 过滤只在 `Tab::refresh` 应用（导航后静默丢失）。修复：排序前按 M102-1 同源守卫先 `fill_all_attrs`；新增 `scroll_memory`（与 `cursor_memory` 同键），离开前记忆、返回上一视图时原样恢复（渲染层钳制）；`navigate_to` / `hist_jump` 重载后重应用过滤 retain。vifm 目录历史语义：`h` 是「返回上一视图」不是「重新打开父目录」。
 2. **FIX-IDX-BADGE 契约变更**：索引标记语义改为——未索引**不显示**标记；索引中显示进度（`…`/进度）；已索引 `✓`；失败 `!`。位置优先在图标上覆盖显示，宽度不计入文件名列/日期列。同步 SPEC / STATUSLINE-CONTRACT / IDX-UI-1 验收条目。
 3. **FIX-IDX-SPINNER**：索引进度随 tick 动画刷新、进度回调驱动 UI 重绘与成员实时追加、索引完成后自动刷新列表（无需退出重进）。
 4. **FIX-EXEC-COLOR**：可执行文件恢复可区分颜色。**已确认（2026-12-11）**：颜色来源 = 主题 token `ft_exec`（缺失回落固定绿），默认主题下链路完好无回归；用户裁决保持主题跟随（自定义主题定义 `ft_exec` 时跟随主题属预期）。

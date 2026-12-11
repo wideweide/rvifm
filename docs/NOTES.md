@@ -3189,6 +3189,26 @@ aging、λ 0.005），CLI 与 TUI 同源。回归 `unified_list_uses_global_sequ
 - **验收**：`fixh_navigate_keeps_sort_and_cursor`（左/右 pane，mtime 降序 +
   进入 + 返回后条目顺序与光标不变）+ `sort_needs_attr_fill` 判定单测。
 
+## FIX-CURSOR-H 扩展（2026-12-11，视图快照：视口 + 过滤；vifm 目录历史语义）
+
+- **扩展复现**（`fixh2_h_restores_scroll_filter_and_viewport`）：进入子目录前
+  滚动到中部 + `=` 过滤 + 光标中段，`h` 返回后——① 条目未按过滤保留
+  （`navigate_to` 重载原始条目，`Tab.filter` 只在 `Tab::refresh` 生效，导航
+  不经过 refresh）；② `scroll` 被 `navigate_to` 无条件重置为 0（视口跳回
+  顶部）。与光标/排序同属「导航丢视图状态」。
+- **vifm 语义对齐**：每个 pane 维护自己的视图历史，`h` 是「返回上一视图」
+  （光标 + 视口偏移 + 排序 + 过滤的完整快照），不是「重新打开父目录」。
+- **快照字段**：`cursor`（已有 `cursor_memory`）、`scroll`（新增
+  `scroll_memory`，与 cursor_memory 同键 Location）、排序（已有 `sort` +
+  FIX-CURSOR-H 的元数据补齐守卫）、过滤（`filter` 字段保留 + 导航后重应用）。
+- **恢复机制**：`remember_cursor` 顺带记忆 scroll（离开前）；`navigate_to` /
+  `hist_jump`（Tab）与 `enter_selected` / `return_parent`（Pane）在重载后按
+  Location 恢复 scroll（钳制到条目数）；`navigate_to` 重载后重应用 filter
+  retain（排序前）。右 pane 的过滤本就经 `Pane::refresh` 应用，只需补 scroll。
+- **与 SORT-PERSIST 的复用关系**：同一套「离开前记忆 / 重返恢复」机制
+  （cursor_memory → +scroll_memory；attr-fill 守卫 → 排序输入完整），不各写
+  一套。`hist_jump` 同样恢复（历史跳转也是视图切换）。
+
 ## FIX-IDX-BADGE（2026-12-11，契约变更决策）
 
 - **契约变更**：未索引的流式归档**不再显示** `○` 角标——该标记信息量为零

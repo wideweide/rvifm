@@ -407,6 +407,9 @@ pub struct Pane {
     pub on_parent_row: bool,
     /// M45-3e：per-location 光标记忆（离开记下、重返还原）。仅内存。
     pub cursor_memory: std::collections::HashMap<Location, usize>,
+    /// FIX-CURSOR-H 扩展：per-location 视口滚动记忆（与 cursor_memory 同键；
+    /// h/l 导航返回上一视图时恢复，vifm 目录历史语义）。
+    pub scroll_memory: std::collections::HashMap<Location, usize>,
     /// M47-2：右 pane 独立的 glob 过滤模式（`=` 设置；None = 不过滤）。
     pub filter: Option<String>,
     /// FILTER-ZDZF：右 pane 独立类型过滤（先类型、后 glob）。
@@ -421,16 +424,26 @@ pub struct Pane {
 }
 
 impl Pane {
-    /// M45-3e：离开当前位置前记忆光标。
+    /// M45-3e / FIX-CURSOR-H：离开前记忆光标与视口滚动（视图快照）。
     pub fn remember_cursor(&mut self) {
         self.cursor_memory
             .insert(self.location.clone(), self.cursor);
+        self.scroll_memory
+            .insert(self.location.clone(), self.scroll);
     }
 
     /// M45-3e：进入位置后还原记忆的光标（按当前条目数钳制）。
     pub fn restore_cursor(&mut self) {
         if let Some(&saved) = self.cursor_memory.get(&self.location) {
             self.cursor = saved.min(self.entries.len().saturating_sub(1));
+        }
+    }
+
+    /// FIX-CURSOR-H：`h`/`l` 返回上一视图时恢复视口滚动偏移（vifm 目录历史
+    /// 语义）。原样恢复——渲染层按可见高度与条目数自行钳制。
+    pub fn restore_scroll(&mut self) {
+        if let Some(&saved) = self.scroll_memory.get(&self.location) {
+            self.scroll = saved;
         }
     }
 
@@ -477,6 +490,7 @@ impl Pane {
             scroll: 0,
             on_parent_row: false,
             cursor_memory: std::collections::HashMap::new(),
+            scroll_memory: std::collections::HashMap::new(),
             filter: None,
             type_filter: TypeFilter::All,
             visual: None,
@@ -571,6 +585,8 @@ impl Pane {
             self.scroll = 0;
             self.refresh(config)?;
             self.restore_cursor();
+            // FIX-CURSOR-H：返回上一视图时恢复视口滚动偏移。
+            self.restore_scroll();
             self.on_parent_row = if had_memory {
                 false
             } else {
@@ -631,6 +647,8 @@ impl Pane {
         {
             self.cursor = idx;
         }
+        // FIX-CURSOR-H：返回上一视图时恢复视口滚动偏移（光标已在来源条目）。
+        self.restore_scroll();
         self.on_parent_row = false;
         Ok(())
     }
@@ -824,6 +842,9 @@ pub struct Tab {
     /// M45-3e：per-location 光标记忆（离开记下、重返还原，`h`→`l` 往返）。
     /// 仅内存，不入会话序列化（SIMPLIFIED）；键为 Location 本身。
     pub cursor_memory: std::collections::HashMap<Location, usize>,
+    /// FIX-CURSOR-H 扩展：per-location 视口滚动记忆（与 cursor_memory 同键；
+    /// `h`/`l` 导航返回上一视图时恢复，vifm 目录历史语义）。
+    pub scroll_memory: std::collections::HashMap<Location, usize>,
 }
 
 /// M23-6：Frecency Pane 状态（焦点 pane 内嵌搜索，非浮层）。
@@ -1083,16 +1104,27 @@ pub fn post_paste_cursor<'a>(
 }
 
 impl Tab {
-    /// M45-3e：离开当前位置前记忆光标。
+    /// M45-3e / FIX-CURSOR-H：离开前记忆光标与视口滚动（视图快照）。
     fn remember_cursor(&mut self) {
         self.cursor_memory
             .insert(self.location.clone(), self.cursor);
+        self.scroll_memory
+            .insert(self.location.clone(), self.scroll);
     }
 
     /// M45-3e：进入位置后还原记忆的光标（按当前条目数钳制）。
     fn restore_cursor(&mut self) {
         if let Some(&saved) = self.cursor_memory.get(&self.location) {
             self.cursor = saved.min(self.entries.len().saturating_sub(1));
+        }
+    }
+
+    /// FIX-CURSOR-H：`h`/`l` 返回上一视图时恢复视口滚动偏移（vifm 目录历史
+    /// 语义）。原样恢复——过滤后条目数可能少于记忆时，渲染层按可见高度与
+    /// 条目数自行钳制（`vis_start = scroll.min(entries.len())`），此处不钳。
+    fn restore_scroll(&mut self) {
+        if let Some(&saved) = self.scroll_memory.get(&self.location) {
+            self.scroll = saved;
         }
     }
 
@@ -1133,6 +1165,7 @@ impl Tab {
             on_parent_row: false,
             name: None,
             cursor_memory: std::collections::HashMap::new(),
+            scroll_memory: std::collections::HashMap::new(),
         })
     }
 
@@ -1187,6 +1220,11 @@ impl Tab {
         self.hist_pos = self.history.len() - 1;
         self.location = new;
         self.entries = entries;
+        // FIX-CURSOR-H 扩展：`=` 过滤在导航重载后重新应用（此前只在
+        // Tab::refresh 生效，l/h 后过滤静默丢失）；排序在过滤后的条目集上应用。
+        if let Some(pat) = &self.filter {
+            self.entries.retain(|item| filter_matches(pat, &item.name));
+        }
         // SORT-BUG：导航重新载入的条目是 load_entries 默认名序，必须在此
         // 重应用已保存的排序（状态本身未清空）；先排序再恢复光标。
         // FIX-CURSOR-H：lazy_attrs 下重载条目元数据未补齐，size/mtime 排序前
@@ -1203,6 +1241,8 @@ impl Tab {
         self.scroll = 0;
         // M45-3e：重返已访问位置时还原其记忆光标（首次进入仍为 0）。
         self.restore_cursor();
+        // FIX-CURSOR-H：`h`/`l` 返回上一视图时恢复视口滚动偏移（视口不回顶部）。
+        self.restore_scroll();
         self.on_parent_row = false;
         Ok(())
     }
@@ -1236,6 +1276,11 @@ impl Tab {
         self.hist_pos = new_pos;
         self.location = loc;
         self.entries = entries;
+        // FIX-CURSOR-H 扩展：与 navigate_to 同口径——过滤重应用 + 排序前补齐 +
+        // 光标/滚动恢复（历史跳转也是视图切换）。
+        if let Some(pat) = &self.filter {
+            self.entries.retain(|item| filter_matches(pat, &item.name));
+        }
         // SORT-BUG：历史跳转同样重载入条目，需保持与 navigate_to 一致的排序。
         // FIX-CURSOR-H：与 navigate_to 同源，lazy 下先补齐再排序。
         if let Some(specs) = &self.sort
@@ -1248,6 +1293,8 @@ impl Tab {
         }
         self.cursor = 0;
         self.scroll = 0;
+        self.restore_cursor();
+        self.restore_scroll();
         self.on_parent_row = false;
         Ok(true)
     }
@@ -3775,6 +3822,56 @@ mod tests {
     }
 
     #[test]
+    fn fixh2_h_restores_scroll_filter_and_viewport() {
+        // FIX-CURSOR-H（扩展）：h 返回应恢复进入前的完整视图快照——
+        // 光标、视口滚动偏移、过滤状态；视口不回顶部、过滤不丢。
+        let tmp = TempDir::new().unwrap();
+        let child = tmp.path().join("child");
+        fs::create_dir(&child).unwrap();
+        for i in 0..30 {
+            fs::write(child.join(format!("f{i:02}.txt")), "").unwrap();
+            fs::write(child.join(format!("g{i:02}.bin")), "").unwrap();
+        }
+        let cfg = Config::default();
+        let mut tab = Tab::from_physical(tmp.path(), cfg.clone()).unwrap();
+        // 父目录态：光标在 child 目录（dirs_first 首位）+ 过滤 + 滚动中部。
+        tab.cursor = 0;
+        tab.filter = Some("c*".to_owned());
+        tab.scroll = 7;
+        // 反复 l/h 5 次——视图快照不漂移（滚动/过滤/光标稳定）。
+        for round in 0..5 {
+            tab.enter_selected(cfg.clone()).unwrap();
+            assert_eq!(
+                tab.location,
+                Location::Physical(child.clone()),
+                "round {round}"
+            );
+            tab.return_parent(cfg.clone()).unwrap();
+            assert_eq!(
+                tab.location,
+                Location::Physical(tmp.path().to_path_buf()),
+                "round {round}"
+            );
+            assert_eq!(
+                tab.filter,
+                Some("c*".to_owned()),
+                "round {round} 过滤状态应保留"
+            );
+            assert_eq!(
+                tab.entries
+                    .iter()
+                    .map(|e| e.name.clone())
+                    .collect::<Vec<_>>(),
+                vec!["child".to_owned()],
+                "round {round} 返回后条目应按过滤保留"
+            );
+            assert_eq!(tab.scroll, 7, "round {round} 视口滚动偏移应恢复");
+            let child_idx = tab.entries.iter().position(|e| e.name == "child").unwrap();
+            assert_eq!(tab.cursor, child_idx, "round {round} 光标应落在来源条目");
+        }
+    }
+
+    #[test]
     fn fixs_reload_current_reloads_and_clamps() {
         let tmp = TempDir::new().unwrap();
         for i in 0..5 {
@@ -3902,6 +3999,7 @@ mod tests {
             on_parent_row: false,
             name: None,
             cursor_memory: std::collections::HashMap::new(),
+            scroll_memory: std::collections::HashMap::new(),
         };
         let _ = root_tab.return_parent(Config::default()); // 根目录 no-op 返回 Ok
         assert_eq!(root_tab.location, Location::Physical(root));
@@ -4025,6 +4123,7 @@ mod tests {
             on_parent_row: false,
             name: None,
             cursor_memory: std::collections::HashMap::new(),
+            scroll_memory: std::collections::HashMap::new(),
         };
         let cfg = Config::default(); // sort_dirs_first 默认 true（无目录，不影响）
 
