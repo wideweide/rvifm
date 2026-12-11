@@ -1553,10 +1553,19 @@ fn imefocus2_probe_strategy_gates_periodic_force() {
     assert!(ime_probe_should_send(ImeProbe::Focused, Some(true)));
     assert!(ime_probe_should_send(ImeProbe::Focused, None));
     // 已确认需要切英文时，仅焦点明确为聚焦才允许真正切换。
-    assert!(ime_focused_probe_allows(Some(true), None));
-    assert!(ime_focused_probe_allows(None, Some(true)));
-    assert!(!ime_focused_probe_allows(Some(false), None));
-    assert!(!ime_focused_probe_allows(None, None));
+    assert_eq!(
+        ime_focus_verdict_for(Some(true), None, false),
+        ImeFocus::Focused
+    );
+    assert_eq!(
+        ime_focus_verdict_for(None, Some(true), false),
+        ImeFocus::Focused
+    );
+    assert_eq!(
+        ime_focus_verdict_for(Some(false), None, false),
+        ImeFocus::Unfocused
+    );
+    assert_eq!(ime_focus_verdict_for(None, None, false), ImeFocus::Unknown);
 }
 
 // ── IME-ZOOM-2：z 系列切换后目录立即应用（覆盖非 test 异步路径） ────────────

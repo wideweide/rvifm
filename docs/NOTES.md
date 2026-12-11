@@ -3132,3 +3132,27 @@ aging、λ 0.005），CLI 与 TUI 同源。回归 `unified_list_uses_global_sequ
   `~/.tmux.conf` + 重新 attach 文案，避免两处口径分叉。
 - **screen 边界**：只按 `$STY` 提示「自行配置焦点报告」，不探测 screen 具体
   开关——机制与 tmux 不同且使用较少，细节探测不在本批范围。
+
+## FOCUS-IME-1（2026-12-11，复用器焦点误判根因）
+
+- **现象**：`rvifm doctor` 报 `tmux focus-events: on`，但 rvifm 是 byobu/tmux
+  的焦点 pane、byobu/tmux 所在窗口已失焦时，rvifm 仍阻止别的窗口启动中文
+  输入法。`doctor` 的「X11 活动窗口：不可判定」说明兜底佐证也没生效。
+- **根因链**：① `ime_focus_verdict` 的优先级是「终端焦点事件 > X11」，只要
+  曾经收到一次 `FocusGained`（tmux 启动时/切 pane 时都会发），`FOCUS_EVENTS_SEEN`
+  = true、`FOCUS_FOCUSED` = true；② tmux/byobu 转发的焦点事件表达的是
+  **pane/窗口焦点**，外层终端 OS 焦点变化时未必转发 `FocusLost`，于是
+  `Some(true)` 长期残留；③ `probe_english` 只在 `events.is_none()` 时才查 X11，
+  事件称聚焦时直接跳过佐证；④ 事件循环收到 `FocusGained` 还会直接
+  `force_english()`，即使那只是 pane 切换；⑤ 每秒周期探测把残留的「聚焦」
+  当真，对别的窗口执行全局输入法切换。`focus-events=on` 只解决「能收到
+  pane 焦点事件」，并不能证明 OS 层焦点。
+- **修复**：复用器内焦点事件降级为「提示信号」——`ime_focus_verdict_in_mux`
+  必须有 X11 活动窗口佐证才判 `Focused`；X11 明确不匹配或事件 `Some(false)`
+  判 `Unfocused`；X11 不可判定（即使事件称聚焦）判 `Unknown`，不做后台强制。
+  原生终端仍走原来的「事件优先」路径；`always` / `off` 与模式边界不变。
+  复用器内 `FocusGained` 不再直接触发 `force_english()`（该事件可能只是
+  pane 切换），统一交给周期探测判定。
+- **取舍**：X11 不可用时宁可不做后台切英文（回到 rvifm 按一次 Esc 即可，
+  与 IME-FOCUS-2 的默认取舍一致），也不误伤别的窗口。Wayland 专用接口不在
+  范围；`xprop` 缺失时记住结果，避免每秒重复拉起失败进程。

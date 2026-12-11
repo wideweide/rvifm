@@ -140,6 +140,10 @@ pub(crate) struct ImeManager<R> {
     saved: Option<SavedState>,
     /// M47-6：防御性激活的节流窗口（避免每次 Esc 都探测/切换）。
     last_force: Option<std::time::Instant>,
+    /// FOCUS-IME-1：是否运行在 tmux / screen 内（焦点事件不足以证明 OS 焦点）。
+    mux: bool,
+    /// FOCUS-IME-2：mux 内 X11 佐证不可用时记住结果，避免每秒重复 spawn。
+    x11_unavailable: bool,
 }
 
 #[cfg(target_os = "linux")]
@@ -151,6 +155,8 @@ impl<R: CommandRunner> ImeManager<R> {
             backend: None,
             saved: None,
             last_force: None,
+            mux: crate::focus::in_tmux() || crate::focus::in_screen(),
+            x11_unavailable: false,
         }
     }
 
@@ -257,12 +263,21 @@ impl<R: CommandRunner> ImeManager<R> {
                     return;
                 }
                 let events = focus_event_snapshot();
-                let x11 = if events.is_none() {
-                    x11_focus_match(&self.runner)
+                // FOCUS-IME-1：原生终端仅在焦点未知时查 X11；复用器内焦点事件
+                // 只代表 pane 焦点，即使事件称聚焦也要查 X11 做 OS 级佐证。
+                // X11 一旦判定不可用，本进程不再重复拉起 xprop / tmux。
+                let x11 = if !self.x11_unavailable && (events.is_none() || self.mux) {
+                    let result = x11_focus_match(&self.runner);
+                    if self.mux && result.is_none() {
+                        self.x11_unavailable = true;
+                    }
+                    result
                 } else {
                     None
                 };
-                if crate::app::ime_focused_probe_allows(events, x11) {
+                if crate::app::ime_focus_verdict_for(events, x11, self.mux)
+                    == crate::app::ImeFocus::Focused
+                {
                     self.force_english();
                 }
             }

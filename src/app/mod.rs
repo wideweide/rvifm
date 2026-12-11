@@ -396,6 +396,36 @@ pub(crate) fn ime_focus_verdict(events: Option<bool>, x11: Option<bool>) -> ImeF
     }
 }
 
+/// FOCUS-IME-1：复用器内的焦点判定。tmux / byobu 转发的焦点事件只反映 pane /
+/// 窗口焦点，不等于外层终端的 OS 焦点；`FocusLost` 还可能不转发而使事件状态
+/// 长期停在「聚焦」。因此不能单凭焦点事件判聚焦，必须有 X11 活动窗口佐证：
+/// 明确失焦 → `Unfocused`，明确匹配 → `Focused`，无法佐证（哪怕事件称聚焦）
+/// → `Unknown`（不做后台强制）。
+#[cfg(any(target_os = "linux", test))]
+pub(crate) fn ime_focus_verdict_in_mux(events: Option<bool>, x11: Option<bool>) -> ImeFocus {
+    if events == Some(false) || x11 == Some(false) {
+        ImeFocus::Unfocused
+    } else if x11 == Some(true) {
+        ImeFocus::Focused
+    } else {
+        ImeFocus::Unknown
+    }
+}
+
+/// FOCUS-IME-1：按所处环境选择焦点判定策略（纯函数便于测试隔离环境变量）。
+#[cfg(any(target_os = "linux", test))]
+pub(crate) fn ime_focus_verdict_for(
+    events: Option<bool>,
+    x11: Option<bool>,
+    mux: bool,
+) -> ImeFocus {
+    if mux {
+        ime_focus_verdict_in_mux(events, x11)
+    } else {
+        ime_focus_verdict(events, x11)
+    }
+}
+
 /// IME-FOCUS-2：周期探测是否应发给 worker。`focused` 在焦点明确失去时不发；
 /// 焦点未知仍发——worker 确认当前非英文后才做 X11 比对，避免无谓拉起进程。
 pub(crate) fn ime_probe_should_send(probe: crate::config::ImeProbe, focus: Option<bool>) -> bool {
@@ -404,12 +434,6 @@ pub(crate) fn ime_probe_should_send(probe: crate::config::ImeProbe, focus: Optio
         crate::config::ImeProbe::Always => true,
         crate::config::ImeProbe::Focused => focus != Some(false),
     }
-}
-
-/// IME-FOCUS-2：`focused` 策略下，已确认需要切英文时是否允许强制。
-#[cfg(any(target_os = "linux", test))]
-pub(crate) fn ime_focused_probe_allows(events: Option<bool>, x11: Option<bool>) -> bool {
-    ime_focus_verdict(events, x11) == ImeFocus::Focused
 }
 
 /// 是否需要保留用户输入法以输入自然语言。其它模式（包括 Normal、确认框和菜单）
@@ -1972,6 +1996,11 @@ fn run_with_initial_mode(
         // 故 Normal 模式 Esc 也触发（见下方 Normal 分支）。
         if matches!(key_ev, Some(Event::FocusGained))
             && !ime_periodic_editable(&mode, state.config.ui.command_mode_force_ascii)
+            // FOCUS-IME-1：复用器内的 FocusGained 可能只是 pane 切换，外层窗口
+            // 仍失焦；此时直接强制切英文会打断别的窗口的中文输入。交给周期
+            // 探测（mux 下需 X11 佐证）判定，原生终端保持原行为。
+            && !crate::focus::in_tmux()
+            && !crate::focus::in_screen()
         {
             ime_worker.force_english();
             next_ime_force =

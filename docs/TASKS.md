@@ -1908,6 +1908,6 @@
 
 > 来源：`focus-events=on` 时，rvifm 是 tmux 焦点 pane 但 tmux 所在窗口已失焦，rvifm 仍每秒强制切英文、阻止其它应用的中文输入。根因是复用器内把 pane 焦点事件当作 OS 焦点证据且跳过 X11 佐证。编号冲突检查：`FOCUS-IME` 前缀在 docs/ 与 src/ 零命中。顺序：FOCUS-IME-1 → 2 → 3。不发布。
 
-- [ ] FOCUS-IME-1 根因排查与修复：复用器内 `focused` 探测不再仅凭焦点事件判聚焦，要求 X11 活动窗口佐证；X11 不可用按未知处理，不匹配按失焦处理；原生终端与其它 probe 行为不变（见 SPEC FOCUS-IME 1）
+- [x] FOCUS-IME-1 根因排查与修复：复用器内 `focused` 探测不再仅凭焦点事件判聚焦，要求 X11 活动窗口佐证；X11 不可用按未知处理，不匹配按失焦处理；原生终端与其它 probe 行为不变（见 SPEC FOCUS-IME 1；2026-12-11 完成：NOTES 写根因链；新增 `ime_focus_verdict_in_mux`/`ime_focus_verdict_for`，worker 仅在有 X11 佐证时后台强制并缓存不可用状态，复用器内 `FocusGained` 不再直接 `force_english()`）
 - [ ] FOCUS-IME-2 回归测试与诊断可观测性：复用器判定矩阵、X11 不可用时避免每秒重复 spawn、`rvifm doctor` 输出生效焦点策略与 focused 探测状态（见 SPEC FOCUS-IME 2）
 - [ ] FOCUS-IME-3 SPEC/GUIDE/NOTES/ACCEPTANCE/CHANGELOG 同步与一致性核对（见 SPEC FOCUS-IME 3）
