@@ -3044,7 +3044,7 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
             Some(
                 "cd" | "q" | "quit" | "help" | "histprev" | "histnext" | "history" | "his"
                 | "compare" | "sync" | "colorscheme" | "bmark" | "bmarks" | "bmgo" | "delbmarks"
-                | "queue" | "tutor",
+                | "queue" | "tutor" | "archive-index",
             ) => {}
             Some(other) => return Err(format!("`..` 行仅导航（j 向下离开）: {other}")),
             None => return Ok(ExecOutcome::Done { msg: None }),
@@ -4082,7 +4082,10 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
         }
         Some("archive-index") => {
             // IDX-CMD：status / cancel / clear。
-            match parts.nth(1).map(|s| s.to_ascii_lowercase()) {
+            // IDX-CACHE-PATH：cmd_head 已由 parts.next() 消费，子命令必须用
+            // next() 取；原 nth(1) 会跳过第一个参数，导致 status/cancel/clear
+            // 全部落入用法错误。
+            match parts.next().map(|s| s.to_ascii_lowercase()) {
                 Some(s) if s == "status" => {
                     let rows = crate::archive::index_status();
                     Ok(ExecOutcome::Done {
@@ -4095,7 +4098,7 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
                 }
                 Some(s) if s == "cancel" => {
                     let host = parts
-                        .nth(2)
+                        .next()
                         .map(std::path::PathBuf::from)
                         .ok_or_else(|| "用法: :archive-index cancel <归档路径>".to_owned())?;
                     let ok = crate::archive::cancel_index(&host);
@@ -4110,7 +4113,7 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
                 Some(s) if s == "clear" => {
                     let n = crate::archive::clear_cache().map_err(|e| e.to_string())?;
                     Ok(ExecOutcome::Done {
-                        msg: Some(format!("已清理 {n} 个索引缓存文件")),
+                        msg: Some(format!("已清理 {n} 个索引文件")),
                     })
                 }
                 _ => Err("用法: :archive-index status | cancel <路径> | clear".to_owned()),

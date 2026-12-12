@@ -744,9 +744,15 @@ rvifm 只**检测并提示**，不会替你修改 tmux 状态、执行 `tmux set
 ### 归档索引（tar.gz / tar.xz / tar.zst / ISO）
 
 流式压缩归档首次打开时后台建索引（状态栏显示「索引中 N% · 成员 M」），完成后成员列表
-毫秒级列出、单文件预览走检查点（3–5ms，与归档大小无关）。索引缓存于
-`$XDG_CACHE_HOME/rvifm/archive-index/`（键 = 归档路径+大小+mtime），二次打开秒级；
-归档修改后自动重建。清理：`:archive-index clear`。关闭缓存：`[archive] index_cache = false`。
+毫秒级列出、单文件预览走检查点（3–5ms，与归档大小无关）。索引缓存路径由同一解析规则
+决定：`XDG_CACHE_HOME` 非空时用 `$XDG_CACHE_HOME/rvifm/archive-index/`，否则回退
+`$HOME/.cache/rvifm/archive-index/`（XDG 规范默认；fish 中 `$XDG_CACHE_HOME` 为空即走
+此后备）。两者都不可用时命令返回可读错误，**不会**写入当前目录的相对路径。缓存键 =
+归档路径+大小+mtime，二次打开秒级；归档修改后自动重建。清理：`:archive-index clear`
+（清空实际缓存目录并显示「已清理 N 个索引文件」；归档视图光标在 `..` 行也可执行）。
+确认缓存位置：bash 用 `echo ${XDG_CACHE_HOME:-$HOME/.cache}/rvifm/archive-index`；fish 用
+`ls $HOME/.cache/rvifm/archive-index`（设置了 `XDG_CACHE_HOME` 时改看该目录）。
+关闭缓存：`[archive] index_cache = false`。
 `[archive] preindex_on_browse = true` 可在浏览目录时后台预热（默认关，避免大目录持续后台 IO）。
 ISO 9660 直接 seek 浏览（isomage），无需索引；无 Unix 权限显示。
 tar.bz2 不接入索引（>64MB 仍显示「归档较大，按 Enter 浏览」）。
@@ -759,9 +765,10 @@ tar.bz2 不接入索引（>64MB 仍显示「归档较大，按 Enter 浏览」�
 ISO 无角标。角标放在行尾、不占用文件名与日期列的宽度，带角标与不带角标的条目对齐。
 
 **未索引时按 `l` / `Enter` / `w`**：立即进入（`w` 打开预览），第一行 `../` 位置显示随帧
-转动的盲文 spinner + 「索引中 N% · 成员 M」；成员列表随索引推进实时追加（无需退出重进），
-可 `j/k` 滚动、`l/Enter` 进入已发现的子目录；`h` 返回不中断索引；索引完成后列表自动
-完整刷新。索引失败时提示「按 Enter 重新尝试」。
+转动的盲文 spinner + 「索引中 N% · 成员 M」；成员列表随索引推进刷新（每次整体替换已
+发现成员、按路径去重，不重复追加；无需退出重进），可 `j/k` 滚动、`l/Enter` 进入已发现
+的子目录；`h` 返回不中断索引；索引完成后列表自动完整刷新。索引失败时提示「按 Enter
+重新尝试」。
 
 **索引进度命令**：`:archive-index status` 查看任务；`:archive-index cancel <归档路径>`
 取消（部分索引保留，下次续用）；`:archive-index clear` 清理全部缓存。

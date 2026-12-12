@@ -1945,5 +1945,5 @@
 > 来源：用户复测 `/home/dlt/Downloads/codex-x86_64-unknown-linux-musl.tar.gz`（112MB，单成员）索引时该成员重复出现、耗时异常且卡死；fish 下 `XDG_CACHE_HOME` 为空时 `:archive-index clear` 未清空。编号冲突检查：`IDX-DUP` / `IDX-CACHE-PATH` 在 docs/ 与 src/ 零命中。顺序：IDX-DUP → IDX-CACHE-PATH → DOC-SYNC。不发布。
 
 - [x] IDX-DUP 索引成员去重 + 回调节流 + 单任务启动（2026-12-12 完成：根因入 NOTES——`discovered` 对重复 `last_entry_path` 无条件追加，`poll_active` 每帧重载放大；`DiscoveredMembers` 路径集合去重、进度 100ms 节流、`started` 单次 spawn；回归 `idxdup_discovered_members_are_unique` / `idxdup_full_list_has_unique_paths` / `idxdup_multi_member_list_no_duplicates`；112MB 单成员 tmux 实测 1 行、索引中 h 可返回）
-- [ ] IDX-CACHE-PATH 缓存路径唯一解析（XDG→HOME/.cache→可读错误）+ clear 在 `..` 行可执行 + 清理反馈
+- [x] IDX-CACHE-PATH 缓存路径唯一解析（XDG→HOME/.cache→可读错误）+ clear 在 `..` 行可执行 + 清理反馈（2026-12-12 完成：根因两层——`parts.nth(1)` 跳过子命令导致 status/cancel/clear 全报用法；`..` 守卫拦截 `archive-index`；`cache_root_from` 唯一入口 + 可读错误 + `clear_cache_at`；回归 `archive_index_status_parses_subcommand`/`archive_cache_root_requires_xdg_or_home`/`clear_cache_removes_files`；隔离 HOME、XDG 未设置实测「已清理 2 个索引文件」）
 - [ ] DOC-SYNC GUIDE 缓存路径/clear/fish 行为、NOTES 根因与策略、ACCEPTANCE §200

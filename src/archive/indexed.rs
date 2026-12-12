@@ -10,6 +10,7 @@
 //! - tar.bz2 不接入（C binding + 性能双输，维持现状降级，见 NOTES IDX）。
 
 use std::collections::{HashMap, HashSet};
+use std::ffi::OsStr;
 use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -105,18 +106,37 @@ pub fn preindex_on_browse() -> bool {
     PREINDEX_ON_BROWSE.get().copied().unwrap_or(false)
 }
 
-/// 索引缓存目录：`$XDG_CACHE_HOME/rvifm/archive-index/`。
-fn cache_dir() -> PathBuf {
-    if let Ok(xdg) = std::env::var("XDG_CACHE_HOME")
+/// IDX-CACHE-PATH：缓存根目录的**唯一**解析入口。
+/// XDG 规范：`XDG_CACHE_HOME` 非空用它，否则回退 `$HOME/.cache`；
+/// 两者都不可用时返回可读错误，绝不静默退化为相对路径。
+fn cache_root() -> std::io::Result<PathBuf> {
+    cache_root_from(
+        std::env::var_os("XDG_CACHE_HOME").as_deref(),
+        std::env::var_os("HOME").as_deref(),
+    )
+}
+
+/// 纯函数形式（便于不污染进程环境地测试回退规则）。
+fn cache_root_from(xdg: Option<&OsStr>, home: Option<&OsStr>) -> std::io::Result<PathBuf> {
+    if let Some(xdg) = xdg
         && !xdg.is_empty()
     {
-        return PathBuf::from(xdg).join("rvifm").join("archive-index");
+        return Ok(PathBuf::from(xdg));
     }
-    let home = std::env::var("HOME").unwrap_or_default();
-    PathBuf::from(home)
-        .join(".cache")
-        .join("rvifm")
-        .join("archive-index")
+    if let Some(home) = home
+        && !home.is_empty()
+    {
+        return Ok(PathBuf::from(home).join(".cache"));
+    }
+    Err(std::io::Error::new(
+        std::io::ErrorKind::InvalidInput,
+        "无法确定缓存目录：XDG_CACHE_HOME 与 HOME 均未设置",
+    ))
+}
+
+/// 索引缓存目录：`<cache_root>/rvifm/archive-index/`。
+fn cache_dir() -> std::io::Result<PathBuf> {
+    Ok(cache_root()?.join("rvifm").join("archive-index"))
 }
 
 /// 缓存键：sha256(归档绝对路径 + 大小 + mtime)（内容变化即失效）。
@@ -142,8 +162,8 @@ fn cache_key(host: &Path) -> String {
     s
 }
 
-fn cache_path(host: &Path) -> PathBuf {
-    cache_dir().join(format!("{}.idx", cache_key(host)))
+fn cache_path(host: &Path) -> std::io::Result<PathBuf> {
+    Ok(cache_dir()?.join(format!("{}.idx", cache_key(host))))
 }
 
 /// 读取缓存索引；损坏/版本不匹配返回 None（调用方删除重建）。
@@ -151,7 +171,7 @@ fn read_cached(host: &Path) -> Option<Vec<u8>> {
     if !CACHE_ENABLED.get().copied().unwrap_or(true) {
         return None;
     }
-    let path = cache_path(host);
+    let path = cache_path(host).ok()?;
     let data = fs::read(&path).ok()?;
     match iluvatar::ArchiveIndex::from_bytes(&data) {
         Ok(_) => Some(data),
@@ -167,9 +187,9 @@ fn write_cached(host: &Path, index: &iluvatar::ArchiveIndex) -> std::io::Result<
     if !CACHE_ENABLED.get().copied().unwrap_or(true) {
         return Ok(());
     }
-    let dir = cache_dir();
+    let dir = cache_dir()?;
     fs::create_dir_all(&dir)?;
-    let path = cache_path(host);
+    let path = cache_path(host)?;
     let tmp = dir.join(format!("{}.tmp", cache_key(host)));
     let bytes = index
         .to_bytes()
@@ -185,17 +205,22 @@ fn write_cached(host: &Path, index: &iluvatar::ArchiveIndex) -> std::io::Result<
 
 /// IDX-3：手动清理入口（`:archive-index clear`）——删除整个缓存目录。
 pub fn clear_cache() -> std::io::Result<usize> {
-    let dir = cache_dir();
+    clear_cache_at(&cache_dir()?)
+}
+
+/// IDX-CACHE-PATH：清空指定缓存目录（便于用临时目录做单元测试，避免
+/// 测试污染/争用真实缓存）。返回删除的文件数。
+fn clear_cache_at(dir: &Path) -> std::io::Result<usize> {
     if !dir.exists() {
         return Ok(0);
     }
     let mut n = 0usize;
-    for entry in fs::read_dir(&dir)? {
+    for entry in fs::read_dir(dir)? {
         let entry = entry?;
         let _ = fs::remove_file(entry.path());
         n += 1;
     }
-    let _ = fs::remove_dir(&dir);
+    let _ = fs::remove_dir(dir);
     Ok(n)
 }
 
@@ -747,17 +772,45 @@ mod tests {
     }
 
     #[test]
+    fn archive_cache_root_requires_xdg_or_home() {
+        use std::ffi::OsStr;
+        let xdg = OsStr::new("/tmp/xdg-cache");
+        let home = OsStr::new("/tmp/home");
+        assert_eq!(
+            cache_root_from(Some(xdg), Some(home)).unwrap(),
+            PathBuf::from("/tmp/xdg-cache"),
+            "XDG 非空优先"
+        );
+        assert_eq!(
+            cache_root_from(Some(OsStr::new("")), Some(home)).unwrap(),
+            PathBuf::from("/tmp/home/.cache"),
+            "XDG 为空回退 HOME/.cache"
+        );
+        assert_eq!(
+            cache_root_from(None, Some(home)).unwrap(),
+            PathBuf::from("/tmp/home/.cache"),
+            "XDG 未设置回退 HOME/.cache"
+        );
+        assert!(
+            cache_root_from(None, None).is_err(),
+            "两者皆无必须报可读错误，不写相对路径"
+        );
+        assert!(
+            cache_root_from(Some(OsStr::new("")), Some(OsStr::new(""))).is_err(),
+            "空 HOME 同样报错"
+        );
+    }
+
+    #[test]
     fn clear_cache_removes_files() {
         let dir = tempfile::TempDir::new().unwrap();
-        let p = dir.path().join("a.tar.gz");
-        std::fs::write(&p, b"x").unwrap();
-        // 直接写一个假缓存文件验证清理。
-        let cache = cache_dir();
+        let cache = dir.path().join("archive-index");
         std::fs::create_dir_all(&cache).unwrap();
-        std::fs::write(cache.join("deadbeef.idx"), b"junk").unwrap();
-        let n = clear_cache().unwrap();
-        assert!(n >= 1);
-        assert!(!cache.exists());
+        std::fs::write(cache.join("a.idx"), b"junk").unwrap();
+        std::fs::write(cache.join("b.idx"), b"junk").unwrap();
+        let n = clear_cache_at(&cache).unwrap();
+        assert_eq!(n, 2, "清点删除的索引文件数");
+        assert!(!cache.exists(), "缓存目录应被删除");
     }
 
     /// IDX-DUP：构造单成员大 tar.gz（不可压缩数据，触发多次进度回调）。
@@ -802,7 +855,7 @@ mod tests {
         let files: Vec<_> = entries.iter().filter(|e| !e.is_dir).collect();
         assert_eq!(files.len(), 1, "完整列表成员数");
         assert_eq!(files[0].path, "member.bin");
-        let _ = fs::remove_file(cache_path(&p));
+        let _ = fs::remove_file(cache_path(&p).unwrap());
     }
 
     #[test]
@@ -829,7 +882,7 @@ mod tests {
         let mut dedup = paths.clone();
         dedup.dedup();
         assert_eq!(paths, dedup, "完整列表路径重复: {paths:?}");
-        let _ = fs::remove_file(cache_path(&p));
+        let _ = fs::remove_file(cache_path(&p).unwrap());
     }
 
     #[test]
@@ -865,7 +918,7 @@ mod tests {
             paths.len(),
             dedup.len()
         );
-        let _ = fs::remove_file(cache_path(&p));
+        let _ = fs::remove_file(cache_path(&p).unwrap());
     }
 
     #[test]

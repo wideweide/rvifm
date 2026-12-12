@@ -1,6 +1,19 @@
 use super::*;
 
 #[test]
+fn archive_index_status_parses_subcommand() {
+    // IDX-CACHE-PATH 回归：cmd_head 已消费后子命令必须用 next() 取；
+    // 修复前 nth(1) 跳过子命令，status/clear/cancel 全部报「用法」。
+    let (_tmp, mut state) = make_state(1);
+    match exec_command_impl(&mut state, "archive-index status") {
+        Ok(ExecOutcome::Done { msg: Some(m) }) => {
+            assert!(!m.contains("用法"), "status 子命令应被识别，实际: {m}")
+        }
+        other => panic!("archive-index status 解析失败: {other:?}"),
+    }
+}
+
+#[test]
 fn m783_command_descriptions_not_path_fallback() {
     let infos = crate::app::exec::command_infos();
     for name in [

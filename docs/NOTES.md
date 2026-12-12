@@ -3385,18 +3385,26 @@ aging、λ 0.005），CLI 与 TUI 同源。回归 `unified_list_uses_global_sequ
   `$HOME/.cache/rvifm/archive-index/<sha>.idx`（正确）；随后在归档视图执行
   `:archive-index clear`，得到状态栏错误「`..` 行仅导航（j 向下离开）: archive-index」，
   缓存文件仍在。
-- **根因：不是写入/清理路径不一致**。HEAD 的 `cache_dir()` 同时被 `cache_path`、
-  `write_cached`、`read_cached`、`clear_cache`、`badge_for` 调用；`XDG_CACHE_HOME`
-  为空/未设置时已回退 `$HOME/.cache`，实测写入与 clear 的目标一致。真正拦截
-  clear 的是 `exec_command_impl` 的 `on_parent_row` 守卫：进入归档后默认光标在
-  `..` 行，`archive-index` 不在只读/全局命令白名单里，命令被拒绝，用户误判为
-  路径问题。
+- **根因一（真正让 clear 不执行）：子命令参数解析错位**。`exec_command_impl`
+  先 `let mut parts = split_whitespace(); let cmd_head = parts.next();`，进入
+  `Some("archive-index")` 分支后又用 `parts.nth(1)` 取子命令——此时迭代器已指向
+  第一个参数，`nth(1)` 再跳过一个：`:archive-index clear` 得到 `None`，
+  `:archive-index cancel <路径>` 得到路径而非 `cancel`，因此 status/cancel/clear
+  全部落入「用法」错误，clear 从未执行。fish 与 bash 表现一致，与 XDG 无关。
+- **根因二（归档视图内被守卫拦截）**：光标在 `..` 行时 `on_parent_row` 守卫
+  拒绝 `archive-index`（不在白名单），补充复现时先看到「`..` 行仅导航」。
+- **路径本身并非不一致**：HEAD 的 `cache_dir()` 同时被 `cache_path`/`write_cached`/
+  `read_cached`/`clear_cache`/`badge_for` 调用；`XDG_CACHE_HOME` 为空/未设置时
+  已回退 `$HOME/.cache`，实测写入目标正确。用户「疑似路径不一致」的判断由上述
+  两个拦截层造成。
 - **仍存在的路径缺口**：`XDG_CACHE_HOME` 与 `HOME` 都不可用时，`HOME` 用
   `unwrap_or_default()` 变空串，路径退化为相对 `.cache/rvifm/archive-index`，
   静默写入当前目录——不符合 XDG 规范要求，需改为可读错误。
-- **修复策略**：① 新增唯一入口 `cache_root() -> io::Result<PathBuf>`：XDG 非空 →
-  `$XDG_CACHE_HOME`；否则 HOME 非空 → `$HOME/.cache`；都无 → `InvalidInput` 错误；
-  `cache_dir()` 在根下拼 `rvifm/archive-index`，所有读写/clear/角标统一调用；
-  ② `on_parent_row` 守卫白名单加 `archive-index`（全局维护命令，不依赖光标）；
-  ③ clear 反馈保留可验证的「已清理 N 个索引文件」，并补单元测试覆盖 XDG 回退与
-  两者皆无的错误路径。
+- **修复策略**：① 子命令解析改回 `parts.next()`（status / cancel / clear），
+  `cancel` 的路径参数同样 `parts.next()`；② `on_parent_row` 守卫白名单加
+  `archive-index`（全局维护命令，不依赖光标）；③ 新增唯一入口
+  `cache_root() -> io::Result<PathBuf>`：XDG 非空 → `$XDG_CACHE_HOME`；否则 HOME
+  非空 → `$HOME/.cache`；都无 → `InvalidInput` 错误；`cache_dir()` 在根下拼
+  `rvifm/archive-index`，所有读写/clear/角标统一调用；④ clear 反馈统一为
+  「已清理 N 个索引文件」，并补单元测试覆盖参数解析（命令层）、XDG 回退与两者
+  皆无的错误路径。

@@ -3955,7 +3955,7 @@ append_rules = [
 3. **IDX-DUP 回调节流**：进度原子量（percent/members）更新节流到约 100ms 一次；首个成员可立即更新，其余成员数随节流更新。UI 依据成员数变化重载的具体列表，重载频率同样不超过约 10Hz。回调内只写任务状态，不做渲染、解析、同步 IO 或 stat。
 4. **IDX-DUP 线程模型**：索引全程在后台线程；UI 线程只读取任务快照并在成员数变化时重载，不得每帧重载；索引期间 UI 保持可响应。
 5. **IDX-CACHE-PATH 路径唯一入口**：缓存根路径统一由单一解析函数决定——`XDG_CACHE_HOME` 非空用其值，否则回退 `$HOME/.cache`；两者都不可用时返回可读错误，禁止静默退化为相对路径。写入、读取、角标探测与 `:archive-index clear` 必须共用该函数。
-6. **IDX-CACHE-PATH clear 可用**：`:archive-index clear` 在归档视图（含光标位于 `..` 行）可执行，清空缓存目录下的 `rvifm/archive-index/`，并反馈「已清理 N 个索引文件」。
+6. **IDX-CACHE-PATH clear 可用**：`:archive-index` 的子命令必须取 `cmd_head` 之后的第一个 token（status / cancel / clear），`cancel` 的路径再取下一个 token，不得跳过；`clear` 在归档视图（含光标位于 `..` 行）可执行，清空缓存目录下的 `rvifm/archive-index/`，并反馈「已清理 N 个索引文件」。
 
 **SIMPLIFIED**：不引入新 crate；不改变缓存文件格式、键算法与索引后端；不做线程模型重构（现有后台线程 + 原子快照保留），只加任务启动去重与节流。
 

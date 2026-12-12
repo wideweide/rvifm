@@ -2312,7 +2312,7 @@
 - [x] ID-1 单成员大归档（112MB tar.gz）索引期间成员列表只出现一次；完成后完整列表仍一次（`idxdup_discovered_members_are_unique`）。
 - [x] ID-2 索引期间 UI 可响应（j/k/切 tab）；`poll_active` 仅在成员数变化时重载，不每帧重载（代码审查 + 实机 tmux 复测）。
 - [x] ID-3 多成员归档（100+ 成员）部分列表无重复、完成后无重复（回归测试）。
-- [ ] （待验）ICP-1 fish（`XDG_CACHE_HOME` 未设置）打开归档写入 `$HOME/.cache/rvifm/archive-index/`；`:archive-index clear` 清空并输出「已清理 N 个索引文件」。
-- [ ] （待验）ICP-2 bash（`XDG_CACHE_HOME` 已设置）写入与 clear 使用同一路径。
-- [ ] （待验）ICP-3 `XDG_CACHE_HOME` 与 `HOME` 都不可用时返回可读错误、不 panic、不写相对路径（`archive_cache_root_requires_xdg_or_home`）。
-- [ ] （待验）ICP-4 归档视图光标在 `..` 行时 `:archive-index clear` 可执行（命令白名单）。
+- [x] ICP-1 fish（`XDG_CACHE_HOME` 未设置）打开归档写入 `$HOME/.cache/rvifm/archive-index/`；`:archive-index clear` 清空并输出「已清理 N 个索引文件」。
+- [x] ICP-2 bash（`XDG_CACHE_HOME` 已设置）写入与 clear 使用同一路径。
+- [x] ICP-3 `XDG_CACHE_HOME` 与 `HOME` 都不可用时返回可读错误、不 panic、不写相对路径（`archive_cache_root_requires_xdg_or_home`）。
+- [x] ICP-4 归档视图光标在 `..` 行时 `:archive-index clear` 可执行（命令白名单）。
