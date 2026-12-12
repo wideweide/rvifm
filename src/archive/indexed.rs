@@ -776,19 +776,20 @@ mod tests {
         use std::ffi::OsStr;
         let xdg = OsStr::new("/tmp/xdg-cache");
         let home = OsStr::new("/tmp/home");
+        let home_cache = PathBuf::from(home).join(".cache");
         assert_eq!(
             cache_root_from(Some(xdg), Some(home)).unwrap(),
-            PathBuf::from("/tmp/xdg-cache"),
+            PathBuf::from(xdg),
             "XDG 非空优先"
         );
         assert_eq!(
             cache_root_from(Some(OsStr::new("")), Some(home)).unwrap(),
-            PathBuf::from("/tmp/home/.cache"),
+            home_cache,
             "XDG 为空回退 HOME/.cache"
         );
         assert_eq!(
             cache_root_from(None, Some(home)).unwrap(),
-            PathBuf::from("/tmp/home/.cache"),
+            home_cache,
             "XDG 未设置回退 HOME/.cache"
         );
         assert!(
