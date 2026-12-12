@@ -2306,3 +2306,13 @@
 - [x] RH-3 右栏 `h` 不改左栏 `history`，右栏 `sort` 状态不变（同上）。
 - [x] RH-4 右栏 `2h` 连退两级，光标落在来源目录（`fix_right_h_count_walks_up_n_levels`）。
 - [ ] RH-5 用户在真实终端复测（右栏 archives-check → `l` web.tar.xz → `h`）：deferred，可自动部分已验收；tmux 实机镜像复测（用户配置 + 会话副本）通过。
+
+## 200. IDX-FIX — 索引重复/卡顿与缓存路径（见 SPEC IDX-FIX）
+
+- [x] ID-1 单成员大归档（112MB tar.gz）索引期间成员列表只出现一次；完成后完整列表仍一次（`idxdup_discovered_members_are_unique`）。
+- [x] ID-2 索引期间 UI 可响应（j/k/切 tab）；`poll_active` 仅在成员数变化时重载，不每帧重载（代码审查 + 实机 tmux 复测）。
+- [x] ID-3 多成员归档（100+ 成员）部分列表无重复、完成后无重复（回归测试）。
+- [ ] （待验）ICP-1 fish（`XDG_CACHE_HOME` 未设置）打开归档写入 `$HOME/.cache/rvifm/archive-index/`；`:archive-index clear` 清空并输出「已清理 N 个索引文件」。
+- [ ] （待验）ICP-2 bash（`XDG_CACHE_HOME` 已设置）写入与 clear 使用同一路径。
+- [ ] （待验）ICP-3 `XDG_CACHE_HOME` 与 `HOME` 都不可用时返回可读错误、不 panic、不写相对路径（`archive_cache_root_requires_xdg_or_home`）。
+- [ ] （待验）ICP-4 归档视图光标在 `..` 行时 `:archive-index clear` 可执行（命令白名单）。

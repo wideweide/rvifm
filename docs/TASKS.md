@@ -1939,3 +1939,11 @@
 > 来源：用户复测「右栏 archives-check → `l` 进入 web.tar.xz → `h` 返回」仍未修复。根因不是异步重载（上轮 FIX-SNAPSHOT-1 路径），而是右栏 `h` 经 `dispatch_right_pane` 投影后调用 `Tab::return_parent`，投影缺 `sort`，用左栏 size desc 重排右栏条目并污染左栏历史。编号冲突检查：`FIX-RIGHT-H` 前缀在 docs/ 与 src/ 零命中。不发布。
 
 - [x] FIX-RIGHT-H-1 右栏 h/← 走 Pane 导航 + 投影补 sort（2026-12-11 完成：右栏焦点分支把 h/Left 交 `handle_right_key`（计数传入），`dispatch_right_pane` 进出成对交换 `sort`；回归 `fix_right_h_uses_right_sort_not_left_sort`（修复前失败：左栏 Size desc 重排右栏；修复后名称序/Size desc 两阶段通过）、`fix_right_h_count_walks_up_n_levels`；删除上轮硬编码真实路径的临时调试测试）
+
+## IDX-FIX — 索引重复/卡顿与缓存路径（2026-12-12 用户指令；见 SPEC IDX-FIX 节）
+
+> 来源：用户复测 `/home/dlt/Downloads/codex-x86_64-unknown-linux-musl.tar.gz`（112MB，单成员）索引时该成员重复出现、耗时异常且卡死；fish 下 `XDG_CACHE_HOME` 为空时 `:archive-index clear` 未清空。编号冲突检查：`IDX-DUP` / `IDX-CACHE-PATH` 在 docs/ 与 src/ 零命中。顺序：IDX-DUP → IDX-CACHE-PATH → DOC-SYNC。不发布。
+
+- [x] IDX-DUP 索引成员去重 + 回调节流 + 单任务启动（2026-12-12 完成：根因入 NOTES——`discovered` 对重复 `last_entry_path` 无条件追加，`poll_active` 每帧重载放大；`DiscoveredMembers` 路径集合去重、进度 100ms 节流、`started` 单次 spawn；回归 `idxdup_discovered_members_are_unique` / `idxdup_full_list_has_unique_paths` / `idxdup_multi_member_list_no_duplicates`；112MB 单成员 tmux 实测 1 行、索引中 h 可返回）
+- [ ] IDX-CACHE-PATH 缓存路径唯一解析（XDG→HOME/.cache→可读错误）+ clear 在 `..` 行可执行 + 清理反馈
+- [ ] DOC-SYNC GUIDE 缓存路径/clear/fish 行为、NOTES 根因与策略、ACCEPTANCE §200

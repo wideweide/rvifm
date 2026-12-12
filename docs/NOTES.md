@@ -3350,3 +3350,53 @@ aging、λ 0.005），CLI 与 TUI 同源。回归 `unified_list_uses_global_sequ
   Size desc 重排为 aaa_dir/zzz_dir/z_big/a_small；修复后名称序通过，并覆盖右栏
   自身 Size desc + 左栏 Name asc 的反向阶段）、`fix_right_h_count_walks_up_n_levels`。
   删除上轮提交的硬编码真实路径临时调试测试（会污染 CI）。
+
+## IDX-DUP（2026-12-12 用户实测：重复成员 + 索引卡死）
+
+- **复现**：`/home/dlt/Downloads/codex-x86_64-unknown-linux-musl.tar.gz`（112MB，
+  `tar -tzf` 仅 1 个成员 `codex-x86_64-unknown-linux-musl`）。在 tmux 实机进入归档后
+  约 1.5s，左栏出现约 1489 行同名成员，状态栏仍显示「索引中 7% · 成员 1」；期间
+  按键/重绘明显迟滞。
+- **重复层级：数据层**。`IndexJob.discovered` 是 `Vec<String>`，iluvatar 每个进度
+  回调都带 `last_entry_path`；读取同一个大成员时该值在分块回调中重复上报，代码
+  无条件 `push`，于是 `discovered` 累积同一路径。渲染层 `reload_current` 是
+  `self.entries = load_for(...)`（整体替换，不追加），`list()` 把 `discovered`
+  原样映射为条目，所以「列表追加」是数据层重复的外在表现，不是渲染层追加。
+- **回调频率**：按压缩分块回调。112MB gzip / 约 1500 次回调 ≈ 每 ~75KB 压缩数据
+  一次；单成员归档的 `last_entry_path` 在每次回调中都是同一路径。
+- **回调内重操作**：回调本身只做原子量写入与一次 `Vec::push`；真正的重操作在
+  UI 线程——`poll_active` 每帧比较 `job.members`（=1）与 `entries.len()`（=重复数），
+  二者永不相等 → **每帧 `reload_current`**：重新 `open_dispatch`、克隆 `discovered`、
+  映射成 `ArchiveEntry`、排序、渲染。重复数随回调增长，单帧成本从 O(1) 涨到
+  O(N log N)，主循环无法及时收键，表现为卡死。
+- **线程/锁模型**：索引进程本身已在后台线程（`build_index_thread`）；UI 每帧读
+  `discovered` 的 `Mutex` 快照并做上述全量重载，锁竞争与 CPU 消耗都在 UI 线程，
+  不是解压慢。另：`open()` 对同一 host 只按 `done/failed` 判断是否 spawn，两个
+  并发 open（列表 + 预览/预热）可能各起一个线程，放大 CPU 与重复追加——本批加
+  `started` 单次启动标记。
+- **修复策略**：① 数据层 `discovered` 用「路径集合 + 顺序 Vec」去重，回调只在
+  新路径时追加；② 进度原子量 100ms 节流（新成员/成员数变化立即更新）；③ `open`
+  用 `started` 原子只 spawn 一次；④ 保留 `poll_active` 的「成员数变化才重载」，
+  去重后单成员索引期间只重载一次，完成时整体替换为完整列表。不做线程模型重构。
+
+## IDX-CACHE-PATH（2026-12-12 用户实测：clear 未清空）
+
+- **复现（fish / `XDG_CACHE_HOME` 为空）**：在隔离 HOME 下打开 `x.tar.gz`，索引写入
+  `$HOME/.cache/rvifm/archive-index/<sha>.idx`（正确）；随后在归档视图执行
+  `:archive-index clear`，得到状态栏错误「`..` 行仅导航（j 向下离开）: archive-index」，
+  缓存文件仍在。
+- **根因：不是写入/清理路径不一致**。HEAD 的 `cache_dir()` 同时被 `cache_path`、
+  `write_cached`、`read_cached`、`clear_cache`、`badge_for` 调用；`XDG_CACHE_HOME`
+  为空/未设置时已回退 `$HOME/.cache`，实测写入与 clear 的目标一致。真正拦截
+  clear 的是 `exec_command_impl` 的 `on_parent_row` 守卫：进入归档后默认光标在
+  `..` 行，`archive-index` 不在只读/全局命令白名单里，命令被拒绝，用户误判为
+  路径问题。
+- **仍存在的路径缺口**：`XDG_CACHE_HOME` 与 `HOME` 都不可用时，`HOME` 用
+  `unwrap_or_default()` 变空串，路径退化为相对 `.cache/rvifm/archive-index`，
+  静默写入当前目录——不符合 XDG 规范要求，需改为可读错误。
+- **修复策略**：① 新增唯一入口 `cache_root() -> io::Result<PathBuf>`：XDG 非空 →
+  `$XDG_CACHE_HOME`；否则 HOME 非空 → `$HOME/.cache`；都无 → `InvalidInput` 错误；
+  `cache_dir()` 在根下拼 `rvifm/archive-index`，所有读写/clear/角标统一调用；
+  ② `on_parent_row` 守卫白名单加 `archive-index`（全局维护命令，不依赖光标）；
+  ③ clear 反馈保留可验证的「已清理 N 个索引文件」，并补单元测试覆盖 XDG 回退与
+  两者皆无的错误路径。
