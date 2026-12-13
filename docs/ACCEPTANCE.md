@@ -2347,3 +2347,11 @@
 - [x] BB-3 多 block 归档的成员读取结果等于顺序解压（`bz2_multi_block_indexed_read_matches_sequential` / `bz2_block_index_reads_like_sequential`）；恢复失败回退顺序解压。
 - [x] BB-4 `.bz2blocks` 缓存 magic/version/blocksize/spans，损坏/版本不符删除重建；计入 500MB LRU（`bz2_blocks_cache_roundtrip_and_corrupt`）。
 - [x] BB-5 二次进程打开命中两份缓存，列表秒开、状态列 ✓；首扫仍约 30s（GUIDE 不承诺首次速度）。
+
+## 204. BZ2-PAR — 首扫加速 spike 与 v3 优先级（见 RESEARCH-BZ2-BLOCK-INDEX §5–§6 / SPEC BZ2-IDX）
+
+- [x] BP-1 BZ2-PAR-1 结论：RESEARCH「并行解码可行性」章节回答 fork 内并行可行 / 改动范围 / 阻塞点——无 rayon/并行路径，`new_at` 组合并行低成本可行（约 150–250 行 + `rayon`，零算法改动、不改状态机），唯一新增工作是边界预扫描；NOTES 记录一行结论。未改主程序。
+- [x] BP-2 BZ2-PAR-2 对比表：RESEARCH §6 有 A（fork 并行 2622ms）/ B 单线程（5278ms）/ B 并行（3059ms）/ C 基线（7179ms）四口径首扫耗时表，标注同一硬件（Linux 8 vCPU / 23GiB / rustc 1.100.1）、同一 firefox 72MB 样本、热缓存 1+3 中位数、三方案输出哈希一致；方案 B 有 BlockSpan/new_at/close_block 承载评估与 300–500 行替换成本估计。
+- [x] BP-3 spike 代码在 `examples/bz2_par_spike.rs`（dev-dep `rayon`/`lbzip2`，不进默认构建）；边界预扫描 254/254 与 fork 索引逐位相等；未修改 `src/` 主程序。
+- [x] BP-4 BZ2-PAR-3 决策：NOTES 给出「建议提前 v3 为独立任务、走方案 A、用户确认前不实现」及数据依据（2.74×）；不直接实现并行解码。
+- [x] BP-5 BZ2-PAR-4 文档一致：GUIDE/NOTES/ACCEPTANCE/ARCHIVE-CONTRACT 一致——首扫约 30s（取决于数据/硬件）、二次打开秒开、读取靠后成员已加速、已知上游 `huffman bitstream truncated` 限制；文档不承诺首扫已变快。
