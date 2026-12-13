@@ -95,3 +95,88 @@
 - 实测上游 bzip2-rs 0.1.2 对“压缩块略大于 max_blocksize 的不可压缩流”会在扫描时报
   `huffman bitstream truncated`（原始 crate 复现，与 fork 无关）；这类流回退顺序解压，
   不落 block 表。多 block 可压缩流已覆盖恢复一致性测试。
+
+## 5. 并行解码可行性（BZ2-PAR-1，2026-12-13）
+
+> 范围：只读 fork 源码，回答「fork 内并行是否可行 / 改动范围 / 阻塞点」。本轮不改主程序。
+> 结论先行：**低成本可行**，但靠「每 block 一个 `new_at` 解码器 + rayon 组合」实现，
+> **不重构 `Decoder` 状态机**；新增的主要工作是首扫前的 block 边界预扫描。
+
+### 5.1 0.1.2 是否已有并行路径：没有
+
+- `vendor/bzip2-rs/Cargo.toml`：依赖仅 `crc32fast` + `tinyvec`；`features` 只有
+  `default` / `nightly` / `rustc_1_37` / `rustc_1_40` / `rustc_1_51`（优化档），**无 rayon、无并行 feature**。
+- 全仓 grep `rayon|par_iter|std::thread|spawn|scope|Mutex|Arc|Send|Sync|crossbeam` 在
+  `vendor/bzip2-rs/` 零命中。
+- `decoder/mod.rs:70-86`：`Decoder` 是**单块在飞**状态机——`header_block: Option<(Header, Block)>`
+  一次只持一个 `Block`，外加 `skip_bits` / `in_buf` / `eof`；fork 的旁路字段
+  `stream_discarded_bits` / `decompressed_total` / `pending_block` / `blocks` 也全部是单流累计量。
+- `decoder/reader.rs:31-35`：`DecoderReader<R>` 包**一个** `Read`；`Read::read`（:73-101）
+  是单流顺序循环。没有任何多线程解码路径。
+
+### 5.2 bzip2 block 是否可独立解码：可以（已被 fork 自己证明）
+
+- 背景见 §1/§2 Q1：block 自包含 Huffman 表、BWT 块、CRC；块间仅共享流头 `BZhN`，
+  且不参与块数据解码；`randomised` 块被拒绝（索引路径同样限制）。
+- 实证：fork 的 `Decoder::new_at`（`decoder/mod.rs:145-151`）以 `Header` + `bit_offset`
+  恢复到块起点，`DecoderReader::new_at`（`reader.rs:49-55`）从字节流该点恢复；
+  主程序 `TarFs::read_block_indexed`（`archive.rs:793-806`）用它从任意块读取成员；
+  回归 `bz2_block_index_reads_like_sequential`（`archive.rs:1609`）与
+  `bz2_multi_block_indexed_read_matches_sequential`（`archive.rs:1562`）已证明
+  「逐块恢复 == 顺序解压」。**BWT/Huffman/MTF 块独立成立**，无需改算法。
+
+### 5.3 状态机是否支持「多 block 并行 + 有序输出」：原状态机不支持，但无需改它
+
+- 单个 `Decoder` 实例**不能**并行解多块：它的 `in_buf` 会被 drain、`skip_bits` 前移、
+  `blocks` 追加都是单流顺序语义；直接并发写同一实例必然数据竞争。
+- 但**不需要让一个 `Decoder` 并行**：`new_at` 已提供「从块边界造一个全新独立解码器」的入口。
+  并行形态 = 每个 block 一个 `DecoderReader::new_at`（各自持有独立的 `File` 句柄与解码器
+  状态，seek 到 `comp_bit_start / 8`），用 rayon `par_iter` 并发跑，每个 worker 只读
+  `uncomp_len` 字节，最后按 block 索引顺序拼接。各实例零共享可变状态，**不触碰 Huffman/BWT/MTF**，
+  也不改 `Decoder` 结构。这正是 BZ2-PAR-2 方案 A 的实现基础。
+- 因此 BZ2-PAR-1 未触发 goal 中「需重构解码器状态机 → spike 退化为只测理论并行度」的分支；
+  方案 A 可以做真实并行测量。
+
+### 5.4 BlockSpan 记录在并模式下如何与顺序解码一致
+
+- 顺序模式下 `comp_bit_start/comp_bit_end` 来自 magic 处的 `BitReader::position()`
+  （`decoder/mod.rs:252-265`），`uncomp_start` 为累计已解压字节，`uncomp_len` 为块产出字节
+  （:267-279）；`close_block()`（:160-169）收尾 tar 提前停止的最后一块。
+- 并模式要保持**同一套边界、同一次遍历的语义**，条件是：
+  1. **边界集相同**：并行的每个 worker 起点必须是顺序解码观察到的同一组 magic 位偏移
+     （首扫需先做一次 bit 级 magic 扫描，或复用顺序遍产出的 `.bz2blocks`；两者必须得到同一集合）。
+  2. **span 由边界推导**：`comp_bit_start[i] = boundary[i]`、`comp_bit_end[i] = boundary[i+1]`、
+     `uncomp_start[i] = Σ uncomp_len[<i]`、`uncomp_len[i] = worker 实际产出字节`；不得让 worker
+     各自 `push` 到共享 `Vec`（乱序），应在主线程按索引归并。
+  3. **`close_block` 语义不变**：worker 读完本块 `uncomp_len` 字节即停，`close_block()` 仍只用于
+     tar 结束标记处的收尾；不得在 worker 内改变 `pending_block` 的闭合规则。
+  4. **不变量测试 continua**：`bz2_block_index_reads_like_sequential` /
+     `bz2_multi_block_indexed_read_matches_sequential` 必须继续通过；并行实现需额外断言
+     「并行拼接输出哈希 == 顺序全量输出哈希」，否则回退顺序解压。
+
+### 5.5 改动范围与预计行数（低成本可行）
+
+| 工作项 | 形态 | 预计行数 |
+|---|---|---|
+| 边界预扫描（首扫并行必需） | bit 级 magic `0x314159265359` 扫描 + CRC 校验 + 收集绝对位偏移；新增独立函数，不改 fork 算法 | 50–80 |
+| 每块并行解码 | rayon `par_iter` + 每 worker 一个 `DecoderReader::new_at` + 独立 `File` seek + 读 `uncomp_len` 字节 | 60–100 |
+| 有序归并 + 成员表/span 写入 | 按索引拼接输出、喂 `tar::Archive` 建成员表、推导 `BlockSpan` 落 `.bz2list`/`.bz2blocks` | 40–70 |
+| 依赖 | `rayon`（MIT OR Apache-2.0），正式依赖 +1 crate | — |
+| fork 本身 | **零改动**（`new_at`/`close_block`/`block_index` 已够用）；若改状态机反而放大风险，不采用 | 0 |
+
+生产化合计约 **150–250 行**，与 §1 v2 同量级；**不引入 C、不改 fork 算法**。
+不采用「在一个 `Decoder` 内并行多块」的方案（需拆 `header_block`/`in_buf` 状态 + 输出重排缓冲，
+风险与内存翻倍，正是 v3 当初 deferred 的理由）。
+
+### 5.6 阻塞点（若不走组合方案）
+
+- **首扫边界发现**：`.bz2blocks` 是顺序遍的副产物；并行首扫必须先知道块边界才能 resume。
+  若不做 bit 级 magic 预扫描（约 50–80 行，需处理位对齐与假阳性 CRC 校验），并行首扫无从下手
+  ——这是唯一新增的实质工作，也是 lbzip2 用 `block_scan` 解决的同一问题。
+- **上游不可压缩块限制**：`huffman bitstream truncated` 的块在并模式下同样失败，必须单块回退顺序解压。
+- **内存**：并行持有 N 个块的 BWT 状态 + 233MB 输出归并；8 核 / 23GB 机器可承受，窄内存机器需限并发。
+- **块恢复 == 顺序解压不变量**：任何并行实现都必须保持上述回归测试通过，否则不得上线。
+
+**结论**：fork 内**低成本可行**（组合方案，约 150–250 行 + `rayon`，零算法改动）；
+主要新增工作是首扫边界预扫描；无「必须重构状态机」的阻塞点。是否提前 v3 取决于 BZ2-PAR-2
+的实测收益，本轮不实现。

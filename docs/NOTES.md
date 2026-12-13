@@ -3508,3 +3508,9 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **上游限制**：bzip2-rs 0.1.2 对“压缩块略大于 max_blocksize 的不可压缩流”会在扫描时
   报 `huffman bitstream truncated`（原始 crate 同样复现，非 fork 引入）；此类归档回退
   顺序解压/不落 block 表。多 block 可压缩流已用 bzip2 CLI 生成 fixture 验证。
+
+## BZ2-PAR-1 结论（2026-12-13，fork 并行能力）
+
+- 结论一行：fork 0.1.2 **无 rayon/并行路径**，但 `new_at` 已使「每 block 一个独立解码器 + rayon
+  组合并行」成立——低成本可行（生产化约 150–250 行 + `rayon`，零算法改动、不改 `Decoder` 状态机），
+  唯一新增工作是首扫的 bit 级 magic 边界预扫描；详见 RESEARCH「并行解码可行性」§5。不实现，待 BZ2-PAR-2 数据。
