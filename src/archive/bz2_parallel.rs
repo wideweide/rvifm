@@ -182,6 +182,8 @@ pub(crate) fn decode_all(host: &Path) -> Option<(Vec<u8>, Vec<BlockSpan>, u8)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    // 仅 cfg(unix) 的多 block 测试用到 ArchiveFs；Windows 下不导入以免 unused import。
+    #[cfg(unix)]
     use crate::archive::ArchiveFs;
     use std::io::Read;
     use tempfile::TempDir;

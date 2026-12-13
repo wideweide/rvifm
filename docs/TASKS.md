@@ -1995,3 +1995,9 @@
 - [x] BZ2-V3-1 并行首扫解码：新增 `src/archive/bz2_parallel.rs`（边界预扫描 + 每 block 一个 `Decoder::new_at` + rayon 有序归并，产出与顺序解码一致的 `BlockSpan`/解压字节/blocksize）；接入 `TarFs::scan_bz2_with_progress` 优先走并行，任何失败（含 `huffman bitstream truncated`）回退原顺序路径；内存护栏超限亦回退
 - [x] BZ2-V3-2 回归与门禁：块恢复 == 顺序解压、并行 span 与顺序 span 逐字段一致、缓存往返/损坏、回退路径测试；实机 firefox 72MB 首扫耗时对比；fmt/clippy all-targets/build/test/deny/harness/冒烟全绿
 - [x] BZ2-V3-3 文档同步：SPEC BZ2-IDX v3 改为已实现、GUIDE 首扫边界更新（本机实测值 + 不跨环境）、NOTES 实现决策与风险、ACCEPTANCE §205、ARCHIVE-CONTRACT 性能段；PATCHES.md 记录（若有 fork 改动，本方案预期无）
+
+## CI-FIX-11 — Windows clippy cfg(unix) 测试 import 门控（2026-12-13；BZ2-V3 CI 红灯）
+
+> 来源：BZ2-V3-2 push run `49134827439` 的 `test (windows-latest)` clippy 失败——`src/archive/bz2_parallel.rs` tests 模块 `use crate::archive::ArchiveFs` 只被 `#[cfg(unix)]` 多块测试使用，Windows 下 unused import 在 `-D warnings` 下即错误（本机 Linux 编译不到该分支故本地全绿）。编号冲突检查：`CI-FIX-11` 在 docs/ 与 src/ 零命中。不发布。
+
+- [x] CI-FIX-11 给该 import 加 `#[cfg(unix)]` 门控；本地 fmt/clippy all-targets/build/test 复跑绿，CI Windows job 转绿后回填结论
