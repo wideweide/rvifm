@@ -813,12 +813,102 @@ impl TarFs {
         reader.read_exact(&mut out).ok().map(|_| out)
     }
 
+    /// BZ2-V3：从并行解码得到的完整解压字节与 block 跨度构建成员索引。
+    /// 与 `build_index_with` 的条目语义一致；回调取消返回 None（不写缓存）。
+    fn build_index_from_parallel_bytes(
+        data: Vec<u8>,
+        blocks: Vec<bzip2_rs::BlockSpan>,
+        blocksize: u8,
+        host: PathBuf,
+        on_entry: &mut dyn FnMut(&TarScanEntry) -> bool,
+    ) -> std::io::Result<Option<Self>> {
+        let mut index = BTreeMap::new();
+        let mut dirs = BTreeSet::new();
+        {
+            let mut archive = tar::Archive::new(std::io::Cursor::new(&data));
+            for entry in archive
+                .entries()
+                .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?
+            {
+                let entry =
+                    entry.map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+                let raw = entry
+                    .path()
+                    .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?
+                    .to_string_lossy()
+                    .into_owned();
+                let norm = normalize_inner(&raw);
+                if norm.is_empty() {
+                    continue;
+                }
+                let is_dir = entry.header().entry_type().is_dir();
+                let size = entry.header().size().unwrap_or(0);
+                let pos = entry.raw_file_position();
+                let mtime = entry.header().mtime().ok().filter(|&v| v > 0);
+                let unix_mode = entry
+                    .header()
+                    .mode()
+                    .ok()
+                    .filter(|&v| v > 0)
+                    .map(|v| v & 0o7777);
+                if !on_entry(&TarScanEntry {
+                    path: norm.clone(),
+                    is_dir,
+                    size,
+                    mtime,
+                    unix_mode,
+                    pos,
+                }) {
+                    return Ok(None);
+                }
+                if is_dir {
+                    dirs.insert(norm);
+                } else {
+                    let parts: Vec<&str> = norm.split('/').collect();
+                    for i in 0..parts.len().saturating_sub(1) {
+                        dirs.insert(parts[..=i].join("/"));
+                    }
+                    index.insert(norm, (pos, size, false, mtime, unix_mode));
+                }
+            }
+        }
+        Ok(Some(Self {
+            host,
+            kind: TarKind::Bz,
+            index,
+            dirs,
+            source: None,
+            blocks,
+            bz_blocksize: Some(blocksize),
+        }))
+    }
+
     /// ARCHIVE-INDEX：bz2 后台成员扫描（单次遍历，逐条回调），完成后写入
     /// 进程内成员表缓存。返回 None 表示回调取消。
     pub(crate) fn scan_bz2_with_progress(
         host: &Path,
         on_entry: &mut dyn FnMut(&TarScanEntry) -> bool,
     ) -> std::io::Result<Option<Self>> {
+        // BZ2-V3：优先并行首扫；任何失败（含上游 truncated 块、边界可疑、内存超限）
+        // 都回退原顺序路径，保证行为与既有 block 索引一致。
+        if let Some((data, blocks, blocksize)) = bz2_parallel::decode_all(host) {
+            let fs = Self::build_index_from_parallel_bytes(
+                data,
+                blocks,
+                blocksize,
+                host.to_path_buf(),
+                on_entry,
+            )?;
+            if let Some(fs) = &fs
+                && let Some(key) = tar_cache_key(host)
+                && let Ok(mut map) = tar_cache().lock()
+            {
+                map.insert(key, (fs.index.clone(), fs.dirs.clone()));
+            }
+            return Ok(fs);
+        }
+        crate::perf_log::record("bz2_parallel_fallback", || "{}".to_string());
+
         let decoder = Decoder::open(host, TarKind::Bz)?;
         let fs = Self::build_index_with(decoder, host.to_path_buf(), TarKind::Bz, None, on_entry)?;
         if let Some(fs) = &fs
@@ -1415,6 +1505,8 @@ pub fn is_unsupported_archive(name: &str) -> bool {
     false
 }
 
+/// BZ2-V3：tar.bz2 并行 block 首扫解码（fork `new_at` + rayon）。
+mod bz2_parallel;
 /// IDX：流式压缩归档索引后端（tar.gz / tar.xz / tar.zst，iluvatar）。
 /// tar.bz2 不接入（维持现状降级）——见 docs/RESEARCH-STREAM-ARCHIVE.md §4.4。
 mod indexed;

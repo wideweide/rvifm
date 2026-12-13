@@ -1992,6 +1992,6 @@
 
 > 来源：用户批准 BZ2-PAR-3 建议——把 v3 从 deferred 提前实现，走方案 A（fork `new_at` + rayon + bit 级 magic 边界预扫描），不替换解码器。硬约束：不推翻 fork/block 索引；BlockSpan 记录与顺序解码一致（同一套边界、逐位相等 magic 起点）；`new_at`/`close_block`/`read_block` 回退语义不变；「块恢复 == 顺序解压」回归继续通过；不变解码器状态管理（若变则更新 PATCHES.md）；仅 bz2 路径，新依赖需 NOTES 说明理由（rayon，MIT/Apache）。编号冲突检查：`BZ2-V3` 前缀在 docs/ 与 src/ 零命中。顺序：BZ2-V3-1 → 2 → 3。不发布。
 
-- [ ] BZ2-V3-1 并行首扫解码：新增 `src/archive/bz2_parallel.rs`（边界预扫描 + 每 block 一个 `Decoder::new_at` + rayon 有序归并，产出与顺序解码一致的 `BlockSpan`/解压字节/blocksize）；接入 `TarFs::scan_bz2_with_progress` 优先走并行，任何失败（含 `huffman bitstream truncated`）回退原顺序路径；内存护栏超限亦回退
+- [x] BZ2-V3-1 并行首扫解码：新增 `src/archive/bz2_parallel.rs`（边界预扫描 + 每 block 一个 `Decoder::new_at` + rayon 有序归并，产出与顺序解码一致的 `BlockSpan`/解压字节/blocksize）；接入 `TarFs::scan_bz2_with_progress` 优先走并行，任何失败（含 `huffman bitstream truncated`）回退原顺序路径；内存护栏超限亦回退
 - [ ] BZ2-V3-2 回归与门禁：块恢复 == 顺序解压、并行 span 与顺序 span 逐字段一致、缓存往返/损坏、回退路径测试；实机 firefox 72MB 首扫耗时对比；fmt/clippy all-targets/build/test/deny/harness/冒烟全绿
 - [ ] BZ2-V3-3 文档同步：SPEC BZ2-IDX v3 改为已实现、GUIDE 首扫边界更新（本机实测值 + 不跨环境）、NOTES 实现决策与风险、ACCEPTANCE §205、ARCHIVE-CONTRACT 性能段；PATCHES.md 记录（若有 fork 改动，本方案预期无）

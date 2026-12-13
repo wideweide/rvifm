@@ -24,6 +24,9 @@ isomage = "2.1"
 unrar-rs = { version = "0.16", default-features = false, features = ["crypto-rust"] }
 tokio = { version = "1.54.1", features = ["full"] }
 bzip2-rs = { path = "vendor/bzip2-rs" }
+# BZ2-V3：并行 block 首扫解码（每 block 一个 fork `new_at` 解码器 + rayon 归并）。
+# rayon = MIT OR Apache-2.0，纯 Rust；用途与替换成本见 NOTES「BZ2-V3 实现」。
+rayon = "1.10"
 devicons = "0.6.13"
 fast_image_resize = "6.2"
 # M63-2：纯 Rust PDF 视觉栅格化（仅 pdf-rust feature，非默认）。
@@ -89,9 +92,7 @@ criterion = { version = "0.7", default-features = false, features = [
 # M40-3：proptest 属性测试（glob/自然排序/撤销栈逆序恢复）。
 proptest = "1"
 # BZ2-PAR-2：首扫加速 spike（examples/bz2_par_spike.rs，仅 dev-dep 不进发布构建）。
-# rayon = fork 内每 block 一个 new_at 解码器的组合并行；lbzip2 = 替代方案对照。
-# 两者均 MIT/Apache 系（lbzip2 另含 bzip2-1.0.6，deny.toml 已白名单），见 NOTES。
-rayon = "1.10"
+# lbzip2 = 替代方案对照（MIT/Apache + bzip2-1.0.6，deny.toml 已白名单），见 NOTES。
 lbzip2 = "0.5.13"
 
 # M40-1：lib 单测不进 bench 靶（cargo bench 只跑 criterion benches/）。

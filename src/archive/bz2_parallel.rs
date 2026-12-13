@@ -1,0 +1,180 @@
+//! BZ2-V3：tar.bz2 首扫的并行 block 解码（方案 A）。
+//!
+//! 不修改 fork 解码器：先用 bit 级 magic 扫描定位所有 block 边界，再对每个 block
+//! 构造一个独立的 `bzip2_rs::Decoder::new_at`，用 rayon 并发解码，按块序归并为
+//! 完整解压字节流与 `BlockSpan`。任何失败（含上游 `huffman bitstream truncated`、
+//! 边界不可信、内存超限）都返回 `None`，调用方回退原顺序解压路径。
+//!
+//! 关键不变量：产出的 `BlockSpan` 必须与 fork 顺序解码在同一套边界上逐字段一致
+//! （comp_bit_start/end、uncomp_start/len）——见 `tests/bz2_v3_spans_match_sequential`。
+
+use std::path::Path;
+use std::sync::Arc;
+
+use bzip2_rs::decoder::{BlockSpan, Decoder, ReadState, WriteState};
+use bzip2_rs::header::Header;
+use rayon::prelude::*;
+
+/// 压缩输入上限（避免把超大文件整份读入内存；超限回退流式顺序路径）。
+pub(crate) const MAX_COMPRESSED_BYTES: u64 = 512 * 1024 * 1024;
+/// 解压输出上限（并行路径必须整份持有输出；超限回退流式顺序路径）。
+pub(crate) const MAX_DECOMPRESSED_BYTES: u64 = 512 * 1024 * 1024;
+
+const BLOCK_MAGIC: u64 = 0x3141_5926_5359;
+const FINAL_MAGIC: u64 = 0x1772_4538_5090;
+const BLOCK_MAGIC_BITS: u64 = 48;
+/// EOS = 48-bit FINAL_MAGIC + 32-bit whole-stream CRC。
+const EOS_TRAILER_BITS: u64 = 80;
+
+/// bit 级扫描 bzip2 block magic 与流结束 magic。
+///
+/// 48-bit 模式假阳性概率 = 输入位数 / 2^48（72MB 样本约 2e-6），可忽略；
+/// 即便出现假阳性，逐块解码的 CRC 校验也会失败并触发回退，不会产生错误数据。
+fn find_boundaries(data: &[u8]) -> Option<(Vec<u64>, u64)> {
+    let mut blocks = Vec::new();
+    let mut final_bit = None;
+    let mut acc: u64 = 0;
+    let mut bitpos: u64 = 0;
+    for &byte in data {
+        for i in (0..8).rev() {
+            acc = ((acc << 1) | u64::from((byte >> i) & 1)) & 0xffff_ffff_ffff;
+            if acc == BLOCK_MAGIC {
+                blocks.push(bitpos.saturating_sub(BLOCK_MAGIC_BITS - 1));
+            } else if acc == FINAL_MAGIC {
+                final_bit = Some(bitpos.saturating_sub(BLOCK_MAGIC_BITS - 1));
+            }
+            bitpos += 1;
+        }
+    }
+    let final_bit = final_bit?;
+    // 首块必须在 4 字节 BZhN 流头之后；空流/损坏流交给顺序路径报错。
+    if blocks.is_empty() || blocks[0] < 32 || blocks[0] >= final_bit {
+        return None;
+    }
+    Some((blocks, final_bit))
+}
+
+/// 解码单个 block：从 bit 起点 `new_at` 恢复，只喂入本块的压缩字节区间
+/// `[start_bit, end_bit)`，读到本块 span 闭合即停。返回本块的完整解压字节。
+fn decode_one(data: &[u8], start_bit: u64, end_bit: u64, header: Header) -> Option<Vec<u8>> {
+    let start_byte = (start_bit / 8) as usize;
+    // 精确块末尾之后留 4KB 前瞻：bzip2-rs 的 Huffman 解码按批量读位，会越过块
+    // 逻辑末尾几个 bit；精确截断会误报 "huffman bitstream truncated"。用低层
+    // Decoder 而非高层 DecoderReader——后者会在返回前自行推进到下一块，无法在
+    // 本块 span 闭合的第一时间停下。
+    let exact_end = end_bit.div_ceil(8).min(data.len() as u64) as usize;
+    let end_byte = (exact_end + 4096).min(data.len());
+    if start_byte >= end_byte {
+        return None;
+    }
+
+    let mut decoder = Decoder::new_at(header, (start_bit % 8) as usize);
+    let mut out = Vec::with_capacity(900_000);
+    let mut buf = [0u8; 16_384];
+    let mut cur = &data[start_byte..end_byte];
+    let mut guard = 0usize;
+
+    loop {
+        // 每次读后立即检查 span：块一闭合就返回，绝不让解码器进入下一块。
+        match decoder.read(&mut buf) {
+            Ok(ReadState::Read(n)) => {
+                out.extend_from_slice(&buf[..n]);
+                if out.len() as u64 > MAX_DECOMPRESSED_BYTES {
+                    return None;
+                }
+                if !decoder.block_index().is_empty() {
+                    return Some(out);
+                }
+            }
+            Ok(ReadState::NeedsWrite(_)) => {
+                if !decoder.block_index().is_empty() {
+                    return Some(out);
+                }
+            }
+            Ok(ReadState::Eof) => {
+                if !decoder.block_index().is_empty() {
+                    return Some(out);
+                }
+                return None;
+            }
+            // 边界错误/上游 truncated：若本块 span 已闭合，输出仍完整可用。
+            Err(_) => {
+                if !decoder.block_index().is_empty() {
+                    return Some(out);
+                }
+                return None;
+            }
+        }
+        if cur.is_empty() {
+            decoder.write(&[]).ok()?;
+        } else {
+            match decoder.write(cur) {
+                Ok(WriteState::Written(n)) => cur = &cur[n..],
+                Ok(WriteState::NeedsRead) => {}
+                Err(_) => return None,
+            }
+        }
+        guard += 1;
+        if guard > 100_000 {
+            return None;
+        }
+    }
+}
+
+/// 并行解压整个 bz2 流，产出解压字节、与顺序解码一致的 block 跨度表与 BZhN 等级。
+///
+/// 返回 `None` 表示不适合/失败，调用方必须回退顺序路径；本函数不写任何缓存。
+pub(crate) fn decode_all(host: &Path) -> Option<(Vec<u8>, Vec<BlockSpan>, u8)> {
+    let meta = std::fs::metadata(host).ok()?;
+    if meta.len() < 4 || meta.len() > MAX_COMPRESSED_BYTES {
+        return None;
+    }
+    let data = std::fs::read(host).ok()?;
+    if &data[..2] != b"BZ" {
+        return None;
+    }
+    let header = Header::parse([data[0], data[1], data[2], data[3]]).ok()?;
+    let (magics, final_bit) = find_boundaries(&data)?;
+    let n = magics.len();
+    if n == 0 || final_bit <= magics[n - 1] {
+        return None;
+    }
+
+    let data = Arc::new(data);
+    let results: Vec<Option<Vec<u8>>> = magics
+        .par_iter()
+        .enumerate()
+        .map(|(i, &bit)| {
+            let end = if i + 1 < n { magics[i + 1] } else { final_bit };
+            decode_one(&data, bit, end, header.clone())
+        })
+        .collect();
+
+    let mut out = Vec::new();
+    let mut spans = Vec::with_capacity(n + 1);
+    let mut uncomp_start = 0u64;
+    for (i, res) in results.into_iter().enumerate() {
+        let block = res?;
+        let comp_bit_end = if i + 1 < n { magics[i + 1] } else { final_bit };
+        spans.push(BlockSpan {
+            comp_bit_start: magics[i],
+            comp_bit_end,
+            uncomp_start,
+            uncomp_len: block.len() as u64,
+        });
+        uncomp_start += block.len() as u64;
+        if uncomp_start > MAX_DECOMPRESSED_BYTES {
+            return None;
+        }
+        out.extend_from_slice(&block);
+    }
+    // 与 fork 顺序索引一致：末尾记录 EOS 标记 span（uncomp_len=0）。
+    spans.push(BlockSpan {
+        comp_bit_start: final_bit,
+        comp_bit_end: final_bit + EOS_TRAILER_BITS,
+        uncomp_start,
+        uncomp_len: 0,
+    });
+
+    Some((out, spans, header.raw_blocksize()))
+}
