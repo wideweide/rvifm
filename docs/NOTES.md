@@ -3514,3 +3514,46 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - 结论一行：fork 0.1.2 **无 rayon/并行路径**，但 `new_at` 已使「每 block 一个独立解码器 + rayon
   组合并行」成立——低成本可行（生产化约 150–250 行 + `rayon`，零算法改动、不改 `Decoder` 状态机），
   唯一新增工作是首扫的 bit 级 magic 边界预扫描；详见 RESEARCH「并行解码可行性」§5。不实现，待 BZ2-PAR-2 数据。
+
+## BZ2-PAR-2 数据（2026-12-13，首扫三方案 spike）
+
+- **条件**：本机 Linux x86_64 / 8 vCPU / 23GiB / rustc 1.100.1 / release；同一 firefox 72MB
+  （75,637,451 B、BZh9、254 block、解压 232,990,720 B、sha256 c6c72206…）；热缓存、1 预热+3 采样中位数；
+  三方案输出 FNV 哈希一致。spike 在 `examples/bz2_par_spike.rs`（dev-dep，不进默认构建）。
+- **三方案数据**：C 基线（fork 单线程）**7179ms**；A（fork `new_at`+rayon，含 770ms 边界预扫）**2622ms = 2.74×**；
+  B 单线程（lbzip2 `stream::decompress`）**5278ms = 1.36×**；B 并行（lbzip2 `parallel::decompress_parallel_capped`）**3059ms = 2.35×**。
+  本机 A 最快，甚至略优于 lbzip2 并行。
+- **口径诚实**：历史「首扫约 30s」是另一台 Windows 机器的数据，本机基线只有 7.2s；不跨环境相除/拼接，
+  三方案只做本机横向对比。tar 成员表构建为 ms 级、三方案同口径略去。
+- **边界预扫描验证**：自写 bit 级 magic 扫描得到 254 个边界，与 fork 顺序索引的真实 block 起点逐位相等
+  （missing=0/extra=0）；证明 §5.4「同一套边界」前提成立，方案 A 的 2622ms 含完整首扫前置。
+- **替换成本**：lbzip2 的 `BlockBoundary` 只给 bit 偏移、并行入口只返整段 Vec（不暴露逐块 uncomp 偏移），
+  要承载 `BlockSpan`/`new_at`/`close_block` 语义需自己逐块调低层 API + mmap 整文件 + 改两处回归测试，估计
+  **300–500 行**；且它的整段输出有 `DEFAULT_MAX_OUTPUT` 护栏需显式规避。
+- **初步建议**：继续 fork + 组合并行（方案 A），不替换 lbzip2——后者单线程虽快 26%，但并行首扫未优于方案 A，
+  替换反而要重做 block 索引。详见 RESEARCH §6。最终 v3 决策由 BZ2-PAR-3 给出、用户确认后执行。
+
+## BZ2-PAR-3 决策（2026-12-13，v3 优先级重评估）
+
+**决定：建议把 v3（并行 block 解码）从 deferred 提前为独立任务，走方案 A（fork `new_at` + `rayon`
++ 边界预扫描），不替换解码器。此建议待用户确认；确认前不进入并行解码实现。**
+
+数据依据（全部本机同样本，见 BZ2-PAR-2 / RESEARCH §6）：
+- 方案 A 首扫 2622ms vs C 7179ms = **2.74×**，且已含 770ms 边界预扫描；不是「收益与复杂度不成比例」。
+- 方案 B 并行 3059ms（2.35×）未优于 A，替换需重做 block 索引 300–500 行 → 不替换。
+- 边界预扫描与 fork 索引逐位一致，BlockSpan 可保持「同一次遍历、同一套边界」，不破坏既有回归。
+
+预计收益（**仅限本机同硬件口径**）：首扫全量解压 7.2s → 2.6s；在历史 30s 机器上的绝对秒数不可外推
+（未在该机器测量），只可引用本机 2.74× 比值。tar 成员表构建非瓶颈，收益来自 bzip2 解码并行。
+
+风险与缓解：
+1. **边界预扫描正确性**：bit 级 magic 假阳性/漏扫 → 已用 fork 索引验证 254/254 逐位相等；生产实现须保留
+   「块恢复 == 顺序解压」回归，失败回退顺序解压。
+2. **上游不可压缩块限制**（`huffman bitstream truncated`）：受影响块必须单块回退顺序解压，不落 block 表。
+3. **内存与并发**：8 worker × 单块 BWT 状态 + 233MB 归并；窄内存机器需限并发数。
+4. **依赖**：新增 `rayon`（MIT/Apache），一项正式依赖；需过 supply-chain 门禁。
+5. **不破坏硬约束**：`BlockSpan`/`new_at`/`close_block`/`.bz2list`/`.bz2blocks`/`read_block` 回退逻辑全部保留；
+   并模式 span 按索引顺序归并、不改 fork 算法；PATCHES.md 记录改动（若有）。
+
+若用户不批准提前：维持 v3 deferred，GUIDE 明确「首扫慢是当前边界、读取靠后成员已加速、二次打开秒开」。
+无论批准与否，本轮都不实现并行解码。

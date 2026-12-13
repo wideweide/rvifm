@@ -88,6 +88,11 @@ criterion = { version = "0.7", default-features = false, features = [
 ] }
 # M40-3：proptest 属性测试（glob/自然排序/撤销栈逆序恢复）。
 proptest = "1"
+# BZ2-PAR-2：首扫加速 spike（examples/bz2_par_spike.rs，仅 dev-dep 不进发布构建）。
+# rayon = fork 内每 block 一个 new_at 解码器的组合并行；lbzip2 = 替代方案对照。
+# 两者均 MIT/Apache 系（lbzip2 另含 bzip2-1.0.6，deny.toml 已白名单），见 NOTES。
+rayon = "1.10"
+lbzip2 = "0.5.13"
 
 # M40-1：lib 单测不进 bench 靶（cargo bench 只跑 criterion benches/）。
 [lib]

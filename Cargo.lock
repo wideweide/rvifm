@@ -3109,6 +3109,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
 
 [[package]]
+name = "lbzip2"
+version = "0.5.13"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dd2a5ecb2f7af6ce71656d94755326c64628f0db3f72b52b61fa889b6854c5b2"
+dependencies = [
+ "anyhow",
+ "memchr",
+ "rotaryengine",
+]
+
+[[package]]
 name = "lebe"
 version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5322,6 +5333,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "rotaryengine"
+version = "0.1.17"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "13f76e68f756137d8c6ad154b329feeb2b47e190189cb8b36d6e2626be4ed9cf"
+dependencies = [
+ "anyhow",
+ "bytes",
+ "futures",
+]
+
+[[package]]
 name = "roughr-merman"
 version = "0.12.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5563,6 +5585,7 @@ dependencies = [
  "isomage",
  "jiff",
  "karet-pdf",
+ "lbzip2",
  "lzma-rs",
  "md-5",
  "memmap2",
@@ -5574,6 +5597,7 @@ dependencies = [
  "pulldown-cmark-mdcat",
  "ratatui",
  "ratatui-image",
+ "rayon",
  "redb",
  "regex",
  "russh",
@@ -6329,7 +6353,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.3",
  "once_cell",
  "rustix 1.1.6",
  "windows-sys 0.61.2",
