@@ -3983,3 +3983,17 @@ append_rules = [
 **SIMPLIFIED**：不引入新 crate；不改变现有 `.idx` 格式与缓存键；不实现 bz2 检查点；rar 检查点构建默认关闭（solid 仅提示）。
 
 **门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §201 验证。
+
+---
+
+## BZ2-IDX — bz2 成员索引持久化与 block spike（2026-12-13 用户指令）
+
+**MUST**
+
+1. **v1 成员索引持久化**：tar.bz2 首次扫描的成员表（路径/大小/mtime/是否目录/未压缩流偏移）写入 `.bz2list`（magic + version + 成员表）；键 = sha256(path+size+mtime)，路径沿用 `XDG_CACHE_HOME/rvifm/archive-index/`（HOME 回退），临时文件+rename，损坏/版本不符删除重建，计入 500MB LRU。构建仍走一次遍历；成员读取仍顺序解压，不构建检查点。
+2. **v2 block 索引**：先做只读 spike（`docs/RESEARCH-BZ2-BLOCK-INDEX.md`），确认 bzip2-rs block 边界恢复、位偏移、fork 改动量、上游策略；spike 结论前不实现。
+3. **v3 并行 block 解码**：维持 deferred，依赖 v2 结论。
+
+**SIMPLIFIED**：不引入新 crate；bz2 不接入 iluvatar；v2 若实现只 fork/vendor bzip2-rs（MIT/Apache），不依赖 C bzip2。
+
+**门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §202 验证。

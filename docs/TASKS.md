@@ -1965,6 +1965,7 @@
 
 > 评估见 NOTES「BZ2-IDX 评估」。v1 成员索引（持久化、低风险）→ v2 block 索引（fork bzip2-rs，随机读）；v3 并行解码 deferred。当前仅登记，不自动执行。
 
-- [ ] （待确认）BZ2-IDX-1 成员表 + tar 偏移写入 bz2 自有缓存（magic/version、sha256 键、LRU），跨进程二次打开秒开
-- [ ] （待确认）BZ2-IDX-2 fork/vendor bzip2-rs：block 压缩位偏移/解压起点/长度写入同一索引，成员读取从最近 block 解码（含 v1-only 回退）
-- [ ] （待确认）BZ2-IDX-3 并行 block 解码评估（deferred，视 BZ2-IDX-2 结果）
+- [x] BZ2-IDX-1 成员表 + tar 偏移写入 bz2 自有缓存（2026-12-13 完成：`.bz2list` magic/version + 路径/大小/mtime/目录/未压缩偏移；临时文件+rename；损坏删除；LRU 计入 bz2list；二次进程秒开；回归 `bz2_list_cache_roundtrip_and_corrupt`）
+- [x] BZ2-IDX-2 block 索引 spike（2026-12-13 完成：报告 `docs/RESEARCH-BZ2-BLOCK-INDEX.md`；结论建议实现 v2，fork 约 150–250 行生产代码 + 测试；未改主程序）
+- [x] BZ2-IDX-3 并行 block 解码 **deferred**（依赖 v2 结论；v2 未落地前不启动）
+- [x] DOC-SYNC GUIDE bz2 v1/`.bz2list`/clear、NOTES 缓存格式与 spike 结论、ACCEPTANCE §202、ARCHIVE-CONTRACT bz2 v1（2026-12-13 完成）

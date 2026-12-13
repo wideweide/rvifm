@@ -2329,3 +2329,13 @@
 - [x] AO-1 ensure_index_then：索引中 yyp/w/l/enter 提示并自动续执行；Esc 取消操作、索引继续。
 - [x] AC-1 ARCHIVE-CONTRACT.md 存在且 AGENTS/SPEC 引用。
 - [x] DS-1 GUIDE/NOTES/ACCEPTANCE/契约一致，harness 十六条通过。
+
+## 202. BZ2-IDX — bz2 成员索引持久化与 block spike（见 SPEC BZ2-IDX）
+
+- [x] BI-1 首次打开 firefox tar.bz2 完成一次全扫后生成 .bz2list；文件含 magic/version/成员路径/大小/mtime/目录/未压缩偏移。
+- [x] BI-2 同一缓存目录下重启进程，第二次打开直接装载成员表，列表秒开、无「索引中」进度。
+- [x] BI-3 归档 mtime/size 变化换缓存键；缓存损坏/版本不符删除重建，不 panic（bz2_list_cache_roundtrip_and_corrupt）。
+- [x] BI-4 .bz2list 计入 archive-index 500MB LRU（archive_index_prunes_to_limit 混入 bz2list）。
+- [x] BI-5 成员读取仍顺序解压（靠后成员慢），GUIDE 已说明 v1 只加速列表。
+- [x] BI-6 block 索引 spike 报告 docs/RESEARCH-BZ2-BLOCK-INDEX.md 存在，覆盖状态恢复、边界定位、fork 改动量、上游策略四问，结论「建议实现 v2」。
+- [x] BI-7 BZ2-IDX-3 并行解码维持 deferred（TASKS 已标记）。

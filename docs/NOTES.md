@@ -3476,6 +3476,17 @@ aging、λ 0.005），CLI 与 TUI 同源。回归 `unified_list_uses_global_sequ
 3. **v3 不承诺**：首扫的 30s 只有并行解码或更快解码器能改善，风险/内存高，另立 deferred。
 4. 首扫仍约 30s（UI 已可响应）；索引解决的是「二次打开」和「成员随机读」，不是首次扫描。
 
-**落地前置**：不引入新 crate（vendor 代码保留 LICENSE）、不依赖 C bzip2；
-索引 magic/version 不符或解析失败回退全扫；v2 必须有 v1-only 回退路径。待用户确认后
-登记 `BZ2-IDX-1（v1）` / `BZ2-IDX-2（v2）` 并实现。
+**v1 实现（2026-12-13）**：`.bz2list` 格式 = magic `RVBZ2L\0\0` + version 1 +
+成员数 u64 + 每条 [路径长度 u32 + 路径 + flags u8 + size u64 + mtime u64 + mode u32 +
+未压缩偏移 u64]；flags 位 0=目录、1=mtime 有效、2=mode 有效。路径沿用
+`archive-index/<sha256(path+size+mtime)>.bz2list`，临时文件+rename；读取 magic/version/
+长度校验失败即删除重建。LRU 扫描扩展名同时计入 `.idx` 与 `.bz2list`（500MB）。
+成员表仍由现有一次 tar 扫描收集（`TarFs::scan_bz2_with_progress`），持久化不引入第二遍；
+读取路径不变，仍顺序解压。失效条件：归档路径/大小/mtime 变化（键变化）、缓存损坏、
+版本不匹配。
+
+**v2 spike 结论**：见 `docs/RESEARCH-BZ2-BLOCK-INDEX.md`——block 自包含、magic 可精确定位、
+fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 ≤1 block，首扫仍 ~30s）。
+未改主程序；v2 是否落地待用户确认。**v3 维持 deferred**。若 fork，vendor bzip2-rs 0.1.2
+并保留 MIT/Apache LICENSE 与 PATCHES.md；上游可先提 PR，不活跃则长期 vendor，
+升级时重放 patch 并跑“全量 vs 逐 block”对照测试。
