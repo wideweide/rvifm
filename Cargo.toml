@@ -23,7 +23,7 @@ isomage = "2.1"
 # UnRAR 许可证：只读使用合规、不可开发 RAR 压缩器，见 README/NOTICE 与 NOTES RAR）。
 unrar-rs = { version = "0.16", default-features = false, features = ["crypto-rust"] }
 tokio = { version = "1.54.1", features = ["full"] }
-bzip2-rs = "0.1.2"
+bzip2-rs = { path = "vendor/bzip2-rs" }
 devicons = "0.6.13"
 fast_image_resize = "6.2"
 # M63-2：纯 Rust PDF 视觉栅格化（仅 pdf-rust feature，非默认）。

@@ -497,6 +497,10 @@ pub struct TarFs {
     /// M46-9：内存来源（deb 内嵌 data.tar.*）——Some 时 read_block 从内存
     /// 重建解码器，不依赖宿主文件本身是 tar。
     source: Option<Vec<u8>>,
+    /// BZ2-IDX-2：bz2 block 索引（压缩位偏移/未压缩起点/长度）。
+    blocks: Vec<bzip2_rs::BlockSpan>,
+    /// BZ2-IDX-2：bz2 流头声明的 block size（BZhN 的 N）。
+    bz_blocksize: Option<u8>,
 }
 
 type Children = std::collections::BTreeMap<String, (bool, u64, String)>;
@@ -642,6 +646,30 @@ impl Read for Decoder {
     }
 }
 
+impl Decoder {
+    /// BZ2-IDX-2：已解码 block 的压缩/未压缩跨度（仅 Bz 有值）。
+    fn block_index(&self) -> Vec<bzip2_rs::BlockSpan> {
+        match self {
+            Decoder::Bz(b) => b.block_index().to_vec(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// BZ2-IDX-2：流头 block size（BZhN 的 N）。
+    fn bz_blocksize(&self) -> Option<u8> {
+        match self {
+            Decoder::Bz(b) => b.header().map(|h| h.raw_blocksize()),
+            _ => None,
+        }
+    }
+
+    fn close_block(&mut self) {
+        if let Decoder::Bz(b) = self {
+            b.close_block();
+        }
+    }
+}
+
 impl TarFs {
     /// 按扩展名判定压缩形态：`.tar.gz`/`.tgz`、`.tar.bz2`、`.tar.zst`、
     /// `.tar.xz`，其余按裸 tar（M7-3 + M7-8）。
@@ -678,6 +706,8 @@ impl TarFs {
                 index,
                 dirs,
                 source: None,
+                blocks: Vec::new(),
+                bz_blocksize: None,
             });
         }
         let fs = TarFs::open_scan(host, kind)?;
@@ -705,11 +735,18 @@ impl TarFs {
             index,
             dirs,
             source: None,
+            blocks: Vec::new(),
+            bz_blocksize: None,
         })
     }
 
     /// BZ2-IDX-1：从持久化成员表重建 TarFs（不再重扫），并写入进程内缓存。
-    pub(crate) fn from_bz2_entries(host: &Path, entries: Vec<TarScanEntry>) -> Option<Self> {
+    pub(crate) fn from_bz2_entries(
+        host: &Path,
+        entries: Vec<TarScanEntry>,
+        blocks: Vec<bzip2_rs::BlockSpan>,
+        bz_blocksize: Option<u8>,
+    ) -> Option<Self> {
         let mut index = BTreeMap::new();
         let mut dirs = BTreeSet::new();
         for e in entries {
@@ -732,6 +769,8 @@ impl TarFs {
             index,
             dirs,
             source: None,
+            blocks,
+            bz_blocksize,
         };
         if let Some(key) = tar_cache_key(host)
             && let Ok(mut map) = tar_cache().lock()
@@ -739,6 +778,39 @@ impl TarFs {
             map.insert(key, (fs.index.clone(), fs.dirs.clone()));
         }
         Some(fs)
+    }
+
+    /// BZ2-IDX-2：bz2 block 表（其他格式为空）。
+    pub(crate) fn block_index(&self) -> &[bzip2_rs::BlockSpan] {
+        &self.blocks
+    }
+
+    pub(crate) fn bz_blocksize(&self) -> Option<u8> {
+        self.bz_blocksize
+    }
+
+    /// BZ2-IDX-2：从最近 block 读取成员；失败返回 None 由调用方回退顺序解压。
+    fn read_block_indexed(&self, pos: u64, size: u64) -> Option<Vec<u8>> {
+        let blocksize = self.bz_blocksize?;
+        if self.kind != TarKind::Bz || self.blocks.is_empty() {
+            return None;
+        }
+        let block = self.blocks.iter().rev().find(|b| b.uncomp_start <= pos)?;
+        let delta = pos.saturating_sub(block.uncomp_start);
+        let header = bzip2_rs::header::Header::from_raw_blocksize(blocksize).ok()?;
+        let mut file = std::fs::File::open(&self.host).ok()?;
+        use std::io::Seek;
+        file.seek(std::io::SeekFrom::Start(block.comp_bit_start / 8))
+            .ok()?;
+        let mut reader =
+            bzip2_rs::DecoderReader::new_at(file, header, (block.comp_bit_start % 8) as usize);
+        if delta > 0 {
+            let mut sink = std::io::sink();
+            let mut limited = reader.by_ref().take(delta);
+            std::io::copy(&mut limited, &mut sink).ok()?;
+        }
+        let mut out = vec![0u8; size as usize];
+        reader.read_exact(&mut out).ok().map(|_| out)
     }
 
     /// ARCHIVE-INDEX：bz2 后台成员扫描（单次遍历，逐条回调），完成后写入
@@ -788,62 +860,69 @@ impl TarFs {
         source: Option<Vec<u8>>,
         on_entry: &mut dyn FnMut(&TarScanEntry) -> bool,
     ) -> std::io::Result<Option<Self>> {
-        let mut archive = tar::Archive::new(&mut decoder);
         let mut index = BTreeMap::new();
         let mut dirs = BTreeSet::new();
-        for entry in archive
-            .entries()
-            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?
         {
-            let entry =
-                entry.map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
-            let raw = entry
-                .path()
+            let mut archive = tar::Archive::new(&mut decoder);
+            for entry in archive
+                .entries()
                 .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?
-                .to_string_lossy()
-                .into_owned();
-            let norm = normalize_inner(&raw);
-            if norm.is_empty() {
-                continue;
-            }
-            let is_dir = entry.header().entry_type().is_dir();
-            let size = entry.header().size().unwrap_or(0);
-            let pos = entry.raw_file_position();
-            // ARCHIVE-META：tar header 直接给 mtime（epoch 秒）与 mode（u32）。
-            let mtime = entry.header().mtime().ok().filter(|&v| v > 0);
-            let unix_mode = entry
-                .header()
-                .mode()
-                .ok()
-                .filter(|&v| v > 0)
-                .map(|v| v & 0o7777);
-            if !on_entry(&TarScanEntry {
-                path: norm.clone(),
-                is_dir,
-                size,
-                mtime,
-                unix_mode,
-                pos,
-            }) {
-                return Ok(None);
-            }
-            if is_dir {
-                dirs.insert(norm);
-            } else {
-                // 隐式父目录：只收集祖先前缀，不把文件自身插入 dirs。
-                let parts: Vec<&str> = norm.split('/').collect();
-                for i in 0..parts.len().saturating_sub(1) {
-                    dirs.insert(parts[..=i].join("/"));
+            {
+                let entry =
+                    entry.map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+                let raw = entry
+                    .path()
+                    .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?
+                    .to_string_lossy()
+                    .into_owned();
+                let norm = normalize_inner(&raw);
+                if norm.is_empty() {
+                    continue;
                 }
-                index.insert(norm, (pos, size, false, mtime, unix_mode));
+                let is_dir = entry.header().entry_type().is_dir();
+                let size = entry.header().size().unwrap_or(0);
+                let pos = entry.raw_file_position();
+                // ARCHIVE-META：tar header 直接给 mtime（epoch 秒）与 mode（u32）。
+                let mtime = entry.header().mtime().ok().filter(|&v| v > 0);
+                let unix_mode = entry
+                    .header()
+                    .mode()
+                    .ok()
+                    .filter(|&v| v > 0)
+                    .map(|v| v & 0o7777);
+                if !on_entry(&TarScanEntry {
+                    path: norm.clone(),
+                    is_dir,
+                    size,
+                    mtime,
+                    unix_mode,
+                    pos,
+                }) {
+                    return Ok(None);
+                }
+                if is_dir {
+                    dirs.insert(norm);
+                } else {
+                    // 隐式父目录：只收集祖先前缀，不把文件自身插入 dirs。
+                    let parts: Vec<&str> = norm.split('/').collect();
+                    for i in 0..parts.len().saturating_sub(1) {
+                        dirs.insert(parts[..=i].join("/"));
+                    }
+                    index.insert(norm, (pos, size, false, mtime, unix_mode));
+                }
             }
         }
+        decoder.close_block();
+        let blocks = decoder.block_index();
+        let bz_blocksize = decoder.bz_blocksize();
         Ok(Some(Self {
             host,
             kind,
             index,
             dirs,
             source,
+            blocks,
+            bz_blocksize,
         }))
     }
 
@@ -857,6 +936,10 @@ impl TarFs {
 
     /// 从解码流读取指定数据块（pos 即数据起始，raw_file_position 语义）。
     fn read_block(&self, pos: u64, size: u64) -> std::io::Result<Vec<u8>> {
+        // BZ2-IDX-2：优先从最近 block 恢复；失败回退顺序解压。
+        if let Some(buf) = self.read_block_indexed(pos, size) {
+            return Ok(buf);
+        }
         let mut decoder = self.decoder()?;
         decoder.skip(pos)?;
         let mut buf = vec![0u8; size as usize];
@@ -1472,6 +1555,82 @@ mod tests {
     use std::collections::BTreeMap;
     use std::sync::Mutex;
     use tempfile::TempDir;
+
+    /// BZ2-IDX-2：多 block 归档的随机恢复（bzip2 CLI 可用时验证，CI/Unix）。
+    #[cfg(unix)]
+    #[test]
+    fn bz2_multi_block_indexed_read_matches_sequential() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let tar_path = dir.path().join("big.tar");
+        // 可压缩数据：bzip2-rs 0.1.2 对压缩块略大于 max_blocksize 的极端
+        // 不可压缩流有限制；这里用重复模式覆盖多 block 恢复本身。
+        let mut data = vec![0u8; 3 * 1024 * 1024];
+        for (i, b) in data.iter_mut().enumerate() {
+            *b = (i % 251) as u8;
+        }
+        {
+            let mut b = tar::Builder::new(std::fs::File::create(&tar_path).unwrap());
+            let mut hdr = tar::Header::new_gnu();
+            hdr.set_path("payload.bin").unwrap();
+            hdr.set_size(data.len() as u64);
+            hdr.set_cksum();
+            b.append(&hdr, data.as_slice()).unwrap();
+            b.finish().unwrap();
+        }
+        let host = dir.path().join("big.tar.bz2");
+        let status = std::process::Command::new("bzip2")
+            .arg("-9")
+            .arg("-c")
+            .arg(&tar_path)
+            .stdout(std::fs::File::create(&host).unwrap())
+            .status();
+        if !status.map(|s| s.success()).unwrap_or(false) {
+            return; // bzip2 CLI 不可用 → 跳过（fixture 单块测试仍覆盖基础恢复）
+        }
+
+        let mut indexed = TarFs::open(&host).unwrap();
+        let blocks = indexed.block_index().to_vec();
+        assert!(
+            blocks.len() > 1,
+            "3MB 测试数据应产生多个 block: {}",
+            blocks.len()
+        );
+        let mut sequential = TarFs::open(&host).unwrap();
+        sequential.blocks.clear();
+        assert_eq!(
+            indexed.read("payload.bin").unwrap(),
+            sequential.read("payload.bin").unwrap(),
+            "跨 block 成员恢复结果应一致"
+        );
+    }
+
+    /// BZ2-IDX-2：block 索引必须非空，且按 block 恢复的读取与顺序解压一致。
+    #[test]
+    fn bz2_block_index_reads_like_sequential() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let host = dir.path().join("t.tar.bz2");
+        std::fs::copy("tests/fixtures/t.tar.bz2", &host).unwrap();
+
+        let mut raw = bzip2_rs::DecoderReader::new(std::fs::File::open(&host).unwrap());
+        let mut all = Vec::new();
+        raw.read_to_end(&mut all).unwrap();
+        assert!(!raw.block_index().is_empty(), "解码器应记录 block 跨度");
+
+        let mut indexed = TarFs::open(&host).unwrap();
+        let blocks = indexed.block_index().to_vec();
+        assert!(!blocks.is_empty(), "bz2 扫描应记录 block 跨度");
+        assert!(blocks[0].comp_bit_start >= 32, "首块起点应在流头之后");
+        assert!(blocks.iter().any(|b| b.uncomp_len > 0));
+
+        let mut sequential = TarFs::open(&host).unwrap();
+        sequential.blocks.clear(); // 强制走顺序解压回退路径
+
+        for member in ["readme.md", "src/main.rs", "deep/nested/blob.bin"] {
+            let a = indexed.read(member).unwrap();
+            let b = sequential.read(member).unwrap();
+            assert_eq!(a, b, "{member}: block 恢复读取应与顺序解压一致");
+        }
+    }
 
     /// 测试用内存实现：验证 trait 形状与导航所需语义（M7-2 换 zip 实现）。
     type MockEntries = Mutex<BTreeMap<String, (bool, u64, Vec<u8>)>>;
