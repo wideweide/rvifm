@@ -244,7 +244,148 @@ fn write_cached(host: &Path, index: &iluvatar::ArchiveIndex) -> std::io::Result<
     Ok(())
 }
 
-/// ARCHIVE-INDEX：索引缓存硬上限（500MB，超出按 mtime 最旧优先删除）。
+/// BZ2-IDX-1：bz2 成员索引缓存（.bz2list）magic / version。
+const BZ2_LIST_MAGIC: &[u8; 8] = b"RVBZ2L\0\0";
+const BZ2_LIST_VERSION: u32 = 1;
+const BZ2_LIST_MAX_ENTRIES: u64 = 10_000_000;
+
+fn bz2_list_path_in(dir: &Path, host: &Path) -> PathBuf {
+    dir.join(format!("{}.bz2list", cache_key(host)))
+}
+
+/// 写入 bz2 成员索引（临时文件 + rename）；不改变成员读取路径。
+fn write_bz2_list(host: &Path, entries: &[crate::archive::TarScanEntry]) -> std::io::Result<()> {
+    if !CACHE_ENABLED.get().copied().unwrap_or(true) {
+        return Ok(());
+    }
+    let dir = cache_dir()?;
+    write_bz2_list_at(&dir, host, entries)
+}
+
+fn write_bz2_list_at(
+    dir: &Path,
+    host: &Path,
+    entries: &[crate::archive::TarScanEntry],
+) -> std::io::Result<()> {
+    fs::create_dir_all(dir)?;
+    let path = bz2_list_path_in(dir, host);
+    let tmp = dir.join(format!("{}.bz2list.tmp", cache_key(host)));
+    let mut buf = Vec::with_capacity(16 + entries.len().saturating_mul(24));
+    buf.extend_from_slice(BZ2_LIST_MAGIC);
+    buf.extend_from_slice(&BZ2_LIST_VERSION.to_le_bytes());
+    buf.extend_from_slice(&(entries.len() as u64).to_le_bytes());
+    for e in entries {
+        let pb = e.path.as_bytes();
+        buf.extend_from_slice(&(pb.len() as u32).to_le_bytes());
+        buf.extend_from_slice(pb);
+        let mut flags = 0u8;
+        if e.is_dir {
+            flags |= 1;
+        }
+        if e.mtime.is_some() {
+            flags |= 2;
+        }
+        if e.unix_mode.is_some() {
+            flags |= 4;
+        }
+        buf.push(flags);
+        buf.extend_from_slice(&e.size.to_le_bytes());
+        buf.extend_from_slice(&e.mtime.unwrap_or(0).to_le_bytes());
+        buf.extend_from_slice(&e.unix_mode.unwrap_or(0).to_le_bytes());
+        buf.extend_from_slice(&e.pos.to_le_bytes());
+    }
+    {
+        let mut f = fs::File::create(&tmp)?;
+        f.write_all(&buf)?;
+        f.sync_all()?;
+    }
+    fs::rename(&tmp, &path)?;
+    let _ = prune_cache_at(dir, INDEX_CACHE_MAX_BYTES);
+    Ok(())
+}
+
+/// 轻量判断：内存成员表或磁盘 .bz2list 是否存在（角标用，不解析文件）。
+fn bz2_list_cached(host: &Path) -> bool {
+    if crate::archive::TarFs::cached_bz2(host).is_some() {
+        return true;
+    }
+    cache_dir()
+        .ok()
+        .map(|d| bz2_list_path_in(&d, host).is_file())
+        .unwrap_or(false)
+}
+
+fn read_bz2_list(host: &Path) -> Option<Vec<crate::archive::TarScanEntry>> {
+    if !CACHE_ENABLED.get().copied().unwrap_or(true) {
+        return None;
+    }
+    let dir = cache_dir().ok()?;
+    read_bz2_list_at(&dir, host)
+}
+
+fn read_bz2_list_at(dir: &Path, host: &Path) -> Option<Vec<crate::archive::TarScanEntry>> {
+    let path = bz2_list_path_in(dir, host);
+    let data = fs::read(&path).ok()?;
+    match parse_bz2_list(&data) {
+        Some(v) => Some(v),
+        None => {
+            let _ = fs::remove_file(&path);
+            None
+        }
+    }
+}
+
+fn parse_bz2_list(data: &[u8]) -> Option<Vec<crate::archive::TarScanEntry>> {
+    use std::io::Read as _;
+    if data.len() < 12 || &data[..8] != BZ2_LIST_MAGIC {
+        return None;
+    }
+    let mut cur = std::io::Cursor::new(&data[8..]);
+    let mut u32b = [0u8; 4];
+    cur.read_exact(&mut u32b).ok()?;
+    if u32::from_le_bytes(u32b) != BZ2_LIST_VERSION {
+        return None;
+    }
+    let mut u64b = [0u8; 8];
+    cur.read_exact(&mut u64b).ok()?;
+    let count = u64::from_le_bytes(u64b);
+    if count > BZ2_LIST_MAX_ENTRIES {
+        return None;
+    }
+    let mut out = Vec::with_capacity(count as usize);
+    for _ in 0..count {
+        cur.read_exact(&mut u32b).ok()?;
+        let plen = u32::from_le_bytes(u32b) as usize;
+        if plen == 0 || plen > 16 * 1024 * 1024 || cur.position() as usize + plen > data.len() {
+            return None;
+        }
+        let mut pb = vec![0u8; plen];
+        cur.read_exact(&mut pb).ok()?;
+        let path = String::from_utf8(pb).ok()?;
+        let mut flags = [0u8; 1];
+        cur.read_exact(&mut flags).ok()?;
+        let mut u64b2 = [0u8; 8];
+        cur.read_exact(&mut u64b2).ok()?;
+        let size = u64::from_le_bytes(u64b2);
+        cur.read_exact(&mut u64b2).ok()?;
+        let mtime = u64::from_le_bytes(u64b2);
+        cur.read_exact(&mut u32b).ok()?;
+        let mode = u32::from_le_bytes(u32b);
+        cur.read_exact(&mut u64b2).ok()?;
+        let pos = u64::from_le_bytes(u64b2);
+        out.push(crate::archive::TarScanEntry {
+            path,
+            is_dir: flags[0] & 1 != 0,
+            size,
+            mtime: (flags[0] & 2 != 0).then_some(mtime),
+            unix_mode: (flags[0] & 4 != 0).then_some(mode),
+            pos,
+        });
+    }
+    Some(out)
+}
+
+/// ARCHIVE-INDEX：索引缓存硬上限（500MB，超出按 mtime 最旧优先删除）。/// ARCHIVE-INDEX：索引缓存硬上限（500MB，超出按 mtime 最旧优先删除）。
 const INDEX_CACHE_MAX_BYTES: u64 = 500 * 1024 * 1024;
 
 /// 修剪 dir 下的 .idx：总大小 ≤ max 时不动；超出时按 mtime 从旧到新删除。
@@ -255,7 +396,8 @@ fn prune_cache_at(dir: &Path, max: u64) -> std::io::Result<usize> {
     for entry in fs::read_dir(dir)? {
         let entry = entry?;
         let path = entry.path();
-        if path.extension().and_then(|e| e.to_str()) != Some("idx") {
+        let ext = path.extension().and_then(|e| e.to_str());
+        if ext != Some("idx") && ext != Some("bz2list") {
             continue;
         }
         let meta = entry.metadata()?;
@@ -438,6 +580,16 @@ impl Bz2Fs {
                 job: None,
             });
         }
+        // BZ2-IDX-1：磁盘成员索引命中——直接装载，不重扫。
+        if let Some(entries) = read_bz2_list(host)
+            && let Some(tar) = crate::archive::TarFs::from_bz2_entries(host, entries)
+        {
+            return Ok(Self {
+                host: host.to_path_buf(),
+                inner: Some(tar),
+                job: None,
+            });
+        }
         let job = {
             let mut map = jobs().lock().expect("JOBS 锁中毒");
             map.entry(host.to_path_buf())
@@ -517,10 +669,12 @@ impl crate::archive::ArchiveFs for Bz2Fs {
 fn build_bz2_thread(host: PathBuf, job: Arc<IndexJob>) {
     let mut last_emit: Option<Instant> = None;
     let mut members = 0usize;
+    let mut collected: Vec<crate::archive::TarScanEntry> = Vec::new();
     let result = crate::archive::TarFs::scan_bz2_with_progress(&host, &mut |e| {
         if job.cancelled.load(Ordering::Relaxed) {
             return false;
         }
+        collected.push(e.clone());
         if let Ok(mut d) = job.discovered.lock() {
             d.push(&e.path);
         }
@@ -535,6 +689,11 @@ fn build_bz2_thread(host: PathBuf, job: Arc<IndexJob>) {
     });
     match result {
         Ok(Some(_)) => {
+            if let Err(e) = write_bz2_list(&host, &collected) {
+                crate::perf_log::record("bz2_list_cache_write_failed", || {
+                    format!("\"err\":\"{e}\"")
+                });
+            }
             job.members.store(members, Ordering::Relaxed);
             job.done.store(true, Ordering::Release);
         }
@@ -736,11 +895,16 @@ pub fn badge_for(host: &Path, name: &str) -> Option<&'static str> {
         }
         None => {
             // ARCHIVE-REFACTOR 状态列：索引类格式未开始 → ○；已缓存 → ✓。
-            if read_cached(host).is_some() {
-                Some("✓")
+            let cached = if host.file_name().is_some_and(|n| {
+                n.to_string_lossy()
+                    .to_ascii_lowercase()
+                    .ends_with(".tar.bz2")
+            }) {
+                bz2_list_cached(host)
             } else {
-                Some("○")
-            }
+                read_cached(host).is_some()
+            };
+            if cached { Some("✓") } else { Some("○") }
         }
     }
 }
@@ -1045,10 +1209,49 @@ mod tests {
     }
 
     #[test]
+    fn bz2_list_cache_roundtrip_and_corrupt() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let host = dir.path().join("a.tar.bz2");
+        std::fs::write(&host, b"x").unwrap();
+        let entries = vec![
+            crate::archive::TarScanEntry {
+                path: "dir".to_owned(),
+                is_dir: true,
+                size: 0,
+                mtime: None,
+                unix_mode: None,
+                pos: 0,
+            },
+            crate::archive::TarScanEntry {
+                path: "dir/file.txt".to_owned(),
+                is_dir: false,
+                size: 42,
+                mtime: Some(123),
+                unix_mode: Some(0o644),
+                pos: 512,
+            },
+        ];
+        write_bz2_list_at(dir.path(), &host, &entries).unwrap();
+        let got = read_bz2_list_at(dir.path(), &host).unwrap();
+        assert_eq!(got.len(), 2);
+        assert_eq!(got[1].path, "dir/file.txt");
+        assert_eq!(got[1].pos, 512);
+        assert_eq!(got[1].size, 42);
+        assert_eq!(got[1].mtime, Some(123));
+        assert_eq!(got[1].unix_mode, Some(0o644));
+        // 损坏缓存 → 删除并返回 None。
+        let path = bz2_list_path_in(dir.path(), &host);
+        std::fs::write(&path, b"bad magic").unwrap();
+        assert!(read_bz2_list_at(dir.path(), &host).is_none());
+        assert!(!path.exists(), "损坏缓存应删除");
+    }
+
+    #[test]
     fn archive_index_prunes_to_limit() {
         let dir = tempfile::TempDir::new().unwrap();
         for i in 0..3 {
-            std::fs::write(dir.path().join(format!("{i}.idx")), b"x").unwrap();
+            let ext = if i == 0 { "bz2list" } else { "idx" };
+            std::fs::write(dir.path().join(format!("{i}.{ext}")), b"x").unwrap();
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
         let removed = prune_cache_at(dir.path(), 2).unwrap();

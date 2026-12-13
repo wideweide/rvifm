@@ -477,8 +477,15 @@ impl ArchiveFs for SevenZFs {
 type TarIndexEntry = (u64, u64, bool, Option<u64>, Option<u32>);
 
 /// ARCHIVE-INDEX：tar 遍历回调条目（bz2 后台成员扫描的进度来源）。
+#[derive(Clone)]
 pub(crate) struct TarScanEntry {
     pub path: String,
+    pub is_dir: bool,
+    pub size: u64,
+    pub mtime: Option<u64>,
+    pub unix_mode: Option<u32>,
+    /// 成员数据在未压缩 tar 流中的起始偏移。
+    pub pos: u64,
 }
 
 pub struct TarFs {
@@ -701,6 +708,39 @@ impl TarFs {
         })
     }
 
+    /// BZ2-IDX-1：从持久化成员表重建 TarFs（不再重扫），并写入进程内缓存。
+    pub(crate) fn from_bz2_entries(host: &Path, entries: Vec<TarScanEntry>) -> Option<Self> {
+        let mut index = BTreeMap::new();
+        let mut dirs = BTreeSet::new();
+        for e in entries {
+            if e.is_dir {
+                dirs.insert(e.path);
+            } else {
+                let parts: Vec<&str> = e.path.split('/').collect();
+                for i in 0..parts.len().saturating_sub(1) {
+                    dirs.insert(parts[..=i].join("/"));
+                }
+                index.insert(e.path, (e.pos, e.size, false, e.mtime, e.unix_mode));
+            }
+        }
+        if index.is_empty() && dirs.is_empty() {
+            return None;
+        }
+        let fs = Self {
+            host: host.to_path_buf(),
+            kind: TarKind::Bz,
+            index,
+            dirs,
+            source: None,
+        };
+        if let Some(key) = tar_cache_key(host)
+            && let Ok(mut map) = tar_cache().lock()
+        {
+            map.insert(key, (fs.index.clone(), fs.dirs.clone()));
+        }
+        Some(fs)
+    }
+
     /// ARCHIVE-INDEX：bz2 后台成员扫描（单次遍历，逐条回调），完成后写入
     /// 进程内成员表缓存。返回 None 表示回调取消。
     pub(crate) fn scan_bz2_with_progress(
@@ -777,7 +817,14 @@ impl TarFs {
                 .ok()
                 .filter(|&v| v > 0)
                 .map(|v| v & 0o7777);
-            if !on_entry(&TarScanEntry { path: norm.clone() }) {
+            if !on_entry(&TarScanEntry {
+                path: norm.clone(),
+                is_dir,
+                size,
+                mtime,
+                unix_mode,
+                pos,
+            }) {
                 return Ok(None);
             }
             if is_dir {
