@@ -178,3 +178,114 @@ pub(crate) fn decode_all(host: &Path) -> Option<(Vec<u8>, Vec<BlockSpan>, u8)> {
 
     Some((out, spans, header.raw_blocksize()))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::archive::ArchiveFs;
+    use std::io::Read;
+    use tempfile::TempDir;
+
+    fn spans_equal(a: &[BlockSpan], b: &[BlockSpan]) -> bool {
+        a.len() == b.len()
+            && a.iter().zip(b).all(|(x, y)| {
+                x.comp_bit_start == y.comp_bit_start
+                    && x.comp_bit_end == y.comp_bit_end
+                    && x.uncomp_start == y.uncomp_start
+                    && x.uncomp_len == y.uncomp_len
+            })
+    }
+
+    /// BZ2-V3：单块 fixture 的并行解压字节与 block 跨度必须与顺序解码一致。
+    #[test]
+    fn v3_single_block_spans_and_data_match_sequential() {
+        let host = Path::new("tests/fixtures/t.tar.bz2");
+        let (data, spans, blocksize) = decode_all(host).expect("fixture 应可并行解码");
+        assert!(!spans.is_empty());
+        assert!((1..=9).contains(&blocksize));
+
+        let mut seq = bzip2_rs::DecoderReader::new(std::fs::File::open(host).unwrap());
+        let mut all = Vec::new();
+        seq.read_to_end(&mut all).unwrap();
+        assert_eq!(data, all, "并行解压字节必须与顺序解压逐字节相等");
+        assert!(
+            spans_equal(&spans, seq.block_index()),
+            "并行 block 跨度必须与顺序解码逐字段一致"
+        );
+    }
+
+    /// BZ2-V3：多 block 归档（bzip2 CLI 生成）的并行/顺序一致性与成员读取回归。
+    #[cfg(unix)]
+    #[test]
+    fn v3_multi_block_spans_and_reads_match_sequential() {
+        let dir = TempDir::new().unwrap();
+        let tar_path = dir.path().join("big.tar");
+        let mut payload = vec![0u8; 3 * 1024 * 1024];
+        for (i, b) in payload.iter_mut().enumerate() {
+            *b = (i % 251) as u8;
+        }
+        {
+            let mut builder = tar::Builder::new(std::fs::File::create(&tar_path).unwrap());
+            let mut hdr = tar::Header::new_gnu();
+            hdr.set_path("payload.bin").unwrap();
+            hdr.set_size(payload.len() as u64);
+            hdr.set_cksum();
+            builder.append(&hdr, payload.as_slice()).unwrap();
+            builder.finish().unwrap();
+        }
+        let host = dir.path().join("big.tar.bz2");
+        let status = std::process::Command::new("bzip2")
+            .arg("-9")
+            .arg("-c")
+            .arg(&tar_path)
+            .stdout(std::fs::File::create(&host).unwrap())
+            .status();
+        if !status.map(|s| s.success()).unwrap_or(false) {
+            return; // 环境无 bzip2 CLI → 跳过（单块 fixture 测试仍覆盖）
+        }
+
+        let (data, spans, _) = decode_all(&host).expect("多 block 归档应可并行解码");
+        let mut seq = bzip2_rs::DecoderReader::new(std::fs::File::open(&host).unwrap());
+        let mut all = Vec::new();
+        seq.read_to_end(&mut all).unwrap();
+        assert_eq!(data, all, "多 block 并行解压字节必须等于顺序解压");
+        assert!(
+            spans.len() > 1,
+            "3MB 测试数据应产生多个 block: {}",
+            spans.len()
+        );
+        assert!(
+            spans_equal(&spans, seq.block_index()),
+            "多 block 跨度必须与顺序解码逐字段一致"
+        );
+
+        // 走 VFS 首扫路径（并行）的成员读取 == 顺序解压路径的成员读取。
+        let mut parallel_fs = crate::archive::TarFs::scan_bz2_with_progress(&host, &mut |_| true)
+            .unwrap()
+            .unwrap();
+        let mut sequential_fs = crate::archive::TarFs::open(&host).unwrap();
+        sequential_fs.blocks.clear(); // 强制走顺序解压回退路径
+        assert_eq!(
+            parallel_fs.read("payload.bin").unwrap(),
+            sequential_fs.read("payload.bin").unwrap(),
+            "并行 span 下按块恢复读取 == 顺序解压"
+        );
+    }
+
+    /// BZ2-V3：非 bz2 / 损坏输入不进入并行路径（返回 None → 调用方回退顺序并报错）。
+    #[test]
+    fn v3_rejects_non_bz2_and_truncated() {
+        let dir = TempDir::new().unwrap();
+        let plain = dir.path().join("plain.bin");
+        std::fs::write(&plain, b"this is not a bzip2 stream").unwrap();
+        assert!(decode_all(&plain).is_none(), "非 bz2 流不应进入并行路径");
+
+        let src = std::fs::read("tests/fixtures/t.tar.bz2").unwrap();
+        let truncated = dir.path().join("truncated.tar.bz2");
+        std::fs::write(&truncated, &src[..src.len() / 2]).unwrap();
+        assert!(
+            decode_all(&truncated).is_none(),
+            "截断流不应产出半份并行结果"
+        );
+    }
+}
