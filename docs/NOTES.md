@@ -3445,3 +3445,37 @@ aging、λ 0.005），CLI 与 TUI 同源。回归 `unified_list_uses_global_sequ
 - **rar**：`is_vfs_archive` 增加 `.rar`，`open_dispatch` 既有 `RarFs` 可达；进入时 `is_solid_rar` 为真则提示「solid 归档，提取可能较慢」。
 - **状态列**：删除行尾索引角标与 3 列 git span，改为 `status_cell_spans`：左索引（`○/…/✓/!`，不需要索引为空格）+ 右 git（无则空格），固定 2 列，位置在名称与大小列之间；`list_name_budget` 同步减 2。
 - **等待逻辑**：`AppState.pending_archive` 记录 `OpenMember/Preview/Paste`；`l/Enter` 打开成员、`w`/`:view`、`yy` 后 `p/P` 在索引未完成时提示「正在准备索引，完成后自动执行」并暂存，`poll_active` 索引完成后 `resume_pending_archive` 自动执行；`Esc` 清空待执行动作、索引继续。`yy` 仅复制路径，不读取成员。
+
+## BZ2-IDX 评估（2026-12-13，bz2 生成索引；待用户决定是否落地）
+
+**目标澄清**：这里说的不是重写 bz2 解码器，而是让 bz2 **生成可持久化的索引**，
+与 gz/xz 的 `.idx` 同职责：首次扫描后保存「成员表 + 成员在未压缩流中的偏移」，
+最好再保存「block 表」以支持随机读；后续打开直接装载索引，不再重扫 30s。
+
+**现状实测**：`firefox-88.0.1.tar.bz2` 72MB、BZh9（900KB/块）、解压后 233MB
+（约 259 个块）；C bzip2 解码 8.08s，当前纯 Rust `bzip2-rs` 全扫约 30s；
+成员表只在进程内存（`TAR_MEMBER_CACHE`），无磁盘索引；成员读取从流头顺序解压，
+靠后成员最坏约 30s。
+
+**索引分层（同一遍扫描内产出）**
+
+| 层 | 内容 | 能力 | 实现成本 |
+|---|---|---|---|
+| v1 成员索引 | 成员路径/类型/大小/mtime/mode + tar 数据偏移 | 跨进程二次打开秒开；成员读取仍顺序解压 | 低：扫描回调已存在，只需自定义缓存文件与装载 |
+| v2 block 索引 | 每个 bz2 block 的压缩位偏移、未压缩起始/长度、CRC | 成员读取从最近 block 开始，≤1 block（~900KB，约 0.1–0.3s） | 中：需 fork `bzip2-rs` 暴露 block 边界与从 block 位偏移启动 |
+| v3 并行 block 解码 | 按 block 并行解码后再按顺序拼装 | 首扫可能 8 核 ~5–10s | 高：BWT/MTF/Huffman 状态与内存翻倍，deferred |
+
+**结论**：
+1. **v1 应做**：不改解码器、不引入 crate；新增 bz2 自己的缓存文件（magic/version +
+   sha256(path+size+mtime) 键 + 成员表 + tar 偏移），沿用现有 `archive-index`
+   目录与 500MB LRU。二次打开不再 30s 重扫。
+2. **v2 是自研重点**：`bzip2-rs` 仅 1535 行、MIT/Apache、无 unsafe，fork 比从零写
+   便宜；在 block 循环处记录 `comp_bit_start/uncomp_start/uncomp_len`，给 Decoder
+   增加从 block 位偏移启动的入口，TarFs 扫描时顺带收集 block 表并写入同一索引文件。
+   读取时按成员偏移选 block，失败回退顺序解压。
+3. **v3 不承诺**：首扫的 30s 只有并行解码或更快解码器能改善，风险/内存高，另立 deferred。
+4. 首扫仍约 30s（UI 已可响应）；索引解决的是「二次打开」和「成员随机读」，不是首次扫描。
+
+**落地前置**：不引入新 crate（vendor 代码保留 LICENSE）、不依赖 C bzip2；
+索引 magic/version 不符或解析失败回退全扫；v2 必须有 v1-only 回退路径。待用户确认后
+登记 `BZ2-IDX-1（v1）` / `BZ2-IDX-2（v2）` 并实现。

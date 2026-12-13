@@ -1960,3 +1960,11 @@
 - [x] ARCHIVE-OP ensure_index_then 共享等待（yyp/w/l/enter）+ Esc 取消操作
 - [x] ARCHIVE-CONTRACT docs/ARCHIVE-CONTRACT.md + AGENTS/SPEC 引用
 - [x] DOC-SYNC GUIDE/NOTES/ACCEPTANCE/契约一致性
+
+## BZ2-IDX — bz2 生成索引评估（2026-12-13 用户指令；待确认后执行）
+
+> 评估见 NOTES「BZ2-IDX 评估」。v1 成员索引（持久化、低风险）→ v2 block 索引（fork bzip2-rs，随机读）；v3 并行解码 deferred。当前仅登记，不自动执行。
+
+- [ ] （待确认）BZ2-IDX-1 成员表 + tar 偏移写入 bz2 自有缓存（magic/version、sha256 键、LRU），跨进程二次打开秒开
+- [ ] （待确认）BZ2-IDX-2 fork/vendor bzip2-rs：block 压缩位偏移/解压起点/长度写入同一索引，成员读取从最近 block 解码（含 v1-only 回退）
+- [ ] （待确认）BZ2-IDX-3 并行 block 解码评估（deferred，视 BZ2-IDX-2 结果）
