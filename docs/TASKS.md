@@ -2001,3 +2001,12 @@
 > 来源：BZ2-V3-2 push run `49134827439` 的 `test (windows-latest)` clippy 失败——`src/archive/bz2_parallel.rs` tests 模块 `use crate::archive::ArchiveFs` 只被 `#[cfg(unix)]` 多块测试使用，Windows 下 unused import 在 `-D warnings` 下即错误（本机 Linux 编译不到该分支故本地全绿）。编号冲突检查：`CI-FIX-11` 在 docs/ 与 src/ 零命中。不发布。
 
 - [x] CI-FIX-11 给该 import 加 `#[cfg(unix)]` 门控；本地 fmt/clippy all-targets/build/test 复跑绿，CI Windows job 转绿后回填结论
+
+## STATUS-HINT — 状态栏快捷键提示移除与搜索视觉统一（2026-12-14 用户指令；见 SPEC C01/C11、STATUSLINE-CONTRACT §1/§5）
+
+> 来源：用户指令——状态栏中段快捷键操作提示未按契约移除；统一目录列表 `/` 搜索输入行与 o/O S1 视觉；左下角 `/` 搜索提示保留。硬约束：只移除中段操作提示，不动左下角 `/`、确认框 `y/n`、S4 导航提示、tutor 按键提示；不改搜索键位语义；不引入新 crate；移除与统一分两个 commit。编号冲突检查：`STATUS-HINT` / `SEARCH-UNIFY` 前缀在 docs/ 与 src/ 零命中。顺序：STATUS-HINT-AUDIT → STATUS-HINT-REMOVE → SEARCH-UNIFY → DOC-SYNC。不发布。
+
+- [ ] STATUS-HINT-AUDIT 状态栏提示清单审计：扫描目录列表/frecency/搜索结果 Normal·Visual·Search 状态栏，列出全部提示文案及位置（左/中/右/左下角），分类「移除/保留」并写 NOTES；明确左下角 `/` 为保留；不修改代码
+- [ ] STATUS-HINT-REMOVE 移除中段快捷键操作提示：按审计清单移除，保留左段模式名/中段弹性空白/右段文件信息+N/M；左下角 `/`、确认框 `y/n`、S4、tutor 提示保留；全局搜索确认无遗漏硬编码；单独 commit
+- [ ] SEARCH-UNIFY 目录列表 `/` 搜索输入行与 o/O S1 统一：对照 S1 组件/边框/横线/光标，复用同一套（必要时先抽共享组件再接两处）；不改键位语义；NOTES 记录抽取方式/接入点/视觉差异是否消除；与移除分开 commit
+- [ ] DOC-SYNC GUIDE/STATUSLINE-CONTRACT/NOTES/ACCEPTANCE 同步：GUIDE 说明无操作提示 + 左下角 `/` 入口 + 搜索视觉一致；契约补「左下角 `/` 除外」例外；ACCEPTANCE 补 STATUS-HINT-REMOVE / SEARCH-UNIFY 条目
