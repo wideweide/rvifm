@@ -3408,3 +3408,40 @@ aging、λ 0.005），CLI 与 TUI 同源。回归 `unified_list_uses_global_sequ
   `rvifm/archive-index`，所有读写/clear/角标统一调用；④ clear 反馈统一为
   「已清理 N 个索引文件」，并补单元测试覆盖参数解析（命令层）、XDG 回退与两者
   皆无的错误路径。
+
+## ARCHIVE-DIAG（2026-12-12 重构前诊断）
+
+- **一遍还是两遍**：gz/xz/zst/deb 走 `iluvatar::Archive::build_index_with_strategy`，
+  一次调用返回 `ArchiveIndex`，成员表与检查点在同一次遍历中产出并整体写缓存——
+  **当前已经是一遍遍历**，不存在「先列成员再建检查点」的第二遍。tar.bz2 走 `TarFs`
+  的独立扫描（只建成员表，无检查点，符合格式边界）。
+- **部分列表是否平铺**：是。`IndexedArchiveFs::list` 在 `inner.is_none()` 时忽略
+  `dir`，把 `discovered` 全部路径平铺返回；根目录会看到所有层级的成员，子目录导航
+  也不过滤。需要改为按 `split_parent(path) == dir` 取直接子项并合成目录项。
+- **重复/多次触发**：IDX-DUP 已修——`DiscoveredMembers` 路径集合去重、`started`
+  原子保证同一 host 只 spawn 一个线程；但不同 host 仍可并发构建（无全局队列）。
+- **回调频率与操作**：IDX-DUP 已节流到 ~100ms；回调只写原子量与去重集合，不做
+  渲染/解析/IO/stat；UI 仅在成员数变化时 `reload_current`，不再每帧重载。
+- **线程模型**：索引在后台线程；UI 只读 `discovered` 快照。锁竞争仅在成员变化时。
+- **tar.bz2 打开**：`open_dispatch` 把 `.tar.bz2` 路由到 `TarFs::open`（同步
+  `build_index`），在 UI 线程全量解压扫描；无进度回调、无部分列表，所以表现为
+  「长时间无响应」。不是解码器初始化阻塞，而是同步全扫。
+- **rar 打开**：`RarFs` 已存在（unrar-rs，读成员头列树），但 `is_vfs_archive`
+  未包含 `.rar`，`l`/`Enter` 落到系统 opener 的「解压后浏览」提示，VFS 不可达。
+- **状态列**：当前是 3 列 git 状态（`M  `）+ 行尾索引角标，不是固定两字符列；
+  无状态时用空格占位，但两列分离、宽度 3。
+- **成员操作**：`w` 预览与 `l`/`Enter` 打开成员在列表态直接
+  `open_dispatch(host).read(inner)`；索引未完成时 `IndexedArchiveFs::read` 返回
+  「归档索引尚未完成」，没有等待/自动续执行逻辑。
+
+## ARCHIVE-REFACTOR 实现（2026-12-12）
+
+- **一次遍历**：确认 iluvatar 的 `build_index_with_strategy` 一次返回成员+检查点，归档索引未拆成两遍；本批只把部分列表改为目录树、加节流/队列/LRU。
+- **部分列表树**：`partial_list(paths, dir)` 按 `split_parent` 取直接子项，父目录由路径前缀合成；根只显示直接子项。完成后整体替换为完整索引列表。
+- **串行队列**：`INDEX_TX/RX` 单 worker 线程顺序消费 `(host, job)`；gz/xz/zst/deb 与 bz2 共用队列，多个归档不并发解码。`started` 原子保证同一 host 只入队一次。
+- **LRU**：`write_cached` 后调用 `prune_cache_at(dir, 500MB)`，按 `.idx` 文件 mtime 最旧优先删除，直到总量 ≤ 上限；单测 `archive_index_prunes_to_limit`。
+- **取消**：`:archive-index cancel` 置 `cancelled`；排队任务在 worker 启动前跳过，运行中由回调返回 false 中止。已发现的部分成员留在内存；磁盘索引仅在完整构建后写入。
+- **bz2**：`open_dispatch` 改为 `Bz2Fs`；后台线程用 `TarFs::scan_bz2_with_progress` 单次遍历 tar 成员并逐条回调，部分列表按目录树；完成后成员表进 `TAR_MEMBER_CACHE`，读取走 TarFs 顺序解压。无检查点、无压缩百分比（只显示成员数）。
+- **rar**：`is_vfs_archive` 增加 `.rar`，`open_dispatch` 既有 `RarFs` 可达；进入时 `is_solid_rar` 为真则提示「solid 归档，提取可能较慢」。
+- **状态列**：删除行尾索引角标与 3 列 git span，改为 `status_cell_spans`：左索引（`○/…/✓/!`，不需要索引为空格）+ 右 git（无则空格），固定 2 列，位置在名称与大小列之间；`list_name_budget` 同步减 2。
+- **等待逻辑**：`AppState.pending_archive` 记录 `OpenMember/Preview/Paste`；`l/Enter` 打开成员、`w`/`:view`、`yy` 后 `p/P` 在索引未完成时提示「正在准备索引，完成后自动执行」并暂存，`poll_active` 索引完成后 `resume_pending_archive` 自动执行；`Esc` 清空待执行动作、索引继续。`yy` 仅复制路径，不读取成员。

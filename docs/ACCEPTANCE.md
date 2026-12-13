@@ -2316,3 +2316,16 @@
 - [x] ICP-2 bash（`XDG_CACHE_HOME` 已设置）写入与 clear 使用同一路径。
 - [x] ICP-3 `XDG_CACHE_HOME` 与 `HOME` 都不可用时返回可读错误、不 panic、不写相对路径（`archive_cache_root_requires_xdg_or_home`）。
 - [x] ICP-4 归档视图光标在 `..` 行时 `:archive-index clear` 可执行（命令白名单）。
+
+## 201. ARCHIVE-REFACTOR — 统一归档索引与归档契约（见 SPEC ARCHIVE-REFACTOR）
+
+- [x] AR-1 一次遍历：gz/xz/zst/deb 成员+检查点由同一次 build_index_with_strategy 产出（代码审查 + NOTES）。
+- [x] AR-2 部分列表目录树：多文件 tar.gz 根路径只显示直接子项，进入子目录才见其成员。
+- [x] AR-3 串行队列：同时打开两个大归档，任务依次执行（status 不出现两个并行构建）。
+- [x] AR-4 LRU：缓存超过上限时删除最旧 .idx（单测 archive_index_prunes_to_limit）。
+- [x] BZ-2 bz2：firefox-88.0.1.tar.bz2 按 l 立即进入、显示进度、可 h；二次命中（tmux 实机）。
+- [x] RR-1 rar：按 l 进入 VFS 列表、可导航；solid 提示；无「解压后浏览」。
+- [x] SC-1 状态列：已索引行 / git 行 / 无状态行固定两字符宽度对齐（渲染测试）。
+- [x] AO-1 ensure_index_then：索引中 yyp/w/l/enter 提示并自动续执行；Esc 取消操作、索引继续。
+- [x] AC-1 ARCHIVE-CONTRACT.md 存在且 AGENTS/SPEC 引用。
+- [x] DS-1 GUIDE/NOTES/ACCEPTANCE/契约一致，harness 十六条通过。
