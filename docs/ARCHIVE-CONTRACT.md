@@ -66,6 +66,6 @@
 - 索引期间 UI 必须可响应（j/k、切 tab、h 返回）；禁止在 UI 线程做全量解压/解析/stat。
 - 索引失败：状态栏「归档索引失败」，成员列表保留部分结果；再次 l/Enter 可重试。
 - 大成员读取受 64MB 护栏限制；超出提示，不分配超大缓冲。
-- bz2 首次成员扫描慢是格式成本（UI 不卡）；当前版本为单线程全量扫描，约 30s（72MB 典型值，取决于数据与硬件），block 索引不加速首扫；同会话/跨进程命中 `.bz2list`/`.bz2blocks` 后列表秒开，成员读取从最近 block 恢复（已加速），缓存缺失回退顺序解压。
+- bz2 首次成员扫描慢是格式成本（UI 不卡）；当前版本首扫已改为并行 block 解码（BZ2-V3）：bit 级 magic 边界预扫描 + 每块一个 `Decoder::new_at` + rayon 按序归并，本机同硬件 firefox 72MB 实测约 3050ms（原顺序约 7146ms，2.34×；历史约 30s 为异构机器数据，不与之相除）；仍需完整解码一次，不是零成本；超大输入（压缩或解压 >512MB）或解码失败回退顺序路径。同会话/跨进程命中 `.bz2list`/`.bz2blocks` 后列表秒开，成员读取从最近 block 恢复（已加速），缓存缺失回退顺序解压。
 - bz2 已知上游限制：bzip2-rs 0.1.2 对「压缩块略大于 max_blocksize 的不可压缩流」会报 `huffman bitstream truncated`（原始 crate 同样复现）；此类流回退顺序解压、不落 block 表，非缺陷。
-- 首扫加速边界（BZ2-PAR spike）：本机同硬件同样本实测按 block 并行解码可把全量解压从约 7.2s 降到约 2.6s（2.74×），但该并行实现尚未落地；任何并行实现必须保持 BlockSpan 记录与顺序解码一致（同一套边界、逐位相等的 magic 起点）、保留 `new_at`/`close_block`/`read_block` 回退语义并通过「块恢复 == 顺序解压」回归；详见 RESEARCH-BZ2-BLOCK-INDEX §5–§6。
+- 首扫加速不变量（BZ2-PAR spike → BZ2-V3 落地）：并行产出的 `BlockSpan` 必须与顺序解码在同一套 magic 边界上逐字段一致（firefox 72MB 实测 255/255 逐字段相等、解压字节逐字节相等）；`new_at`/`close_block`/`read_block` 回退语义不变，「块恢复 == 顺序解压」回归必须通过；详见 RESEARCH-BZ2-BLOCK-INDEX §5–§6 与 NOTES「BZ2-V3 实现」。

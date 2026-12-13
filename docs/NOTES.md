@@ -3557,3 +3557,27 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 
 若用户不批准提前：维持 v3 deferred，GUIDE 明确「首扫慢是当前边界、读取靠后成员已加速、二次打开秒开」。
 无论批准与否，本轮都不实现并行解码。
+
+## BZ2-V3 实现（2026-12-13，用户批准后落地）
+
+- **用户裁决**：批准 BZ2-PAR-3 的建议，把 v3 从 deferred 提前实现，走方案 A；本批已落地，用户确认后开新 goal。
+- **实现形态**：`src/archive/bz2_parallel.rs`（约 270 行）新增——bit 级 magic 边界预扫描（同时找
+  BLOCK_MAGIC 与 FINAL_MAGIC，48-bit 假阳性概率 ~2e-6，即便发生也会被逐块 CRC 拒绝并回退）、
+  每块一个 `Decoder::new_at` + rayon 并发解码、按块序归并解压字节与 `BlockSpan`（含 EOS span，
+  与 fork 顺序索引同形态），BZhN 等级照常记录；内存护栏（压缩/解压各 512MB）超限即回退。
+- **踩坑（实机验证迭代，约 5 轮）**：① 低层 `Decoder` 的 write/read 交替需要显式空写才会对 <900KB 的块
+  置 ready，否则死等 NeedsWrite；② 精确截断到下一 magic 会误报 `huffman bitstream truncated`
+  （Huffman 按批读位越过块逻辑末尾几 bit）——改为块末尾 +4KB 前瞻；③ 高层 `DecoderReader::read`
+  会在返回前自行推进到下一块，导致 span 检查太晚、单块输出混入下一块（观察到 966,035 B > 900KB）；
+  最终用低层 `Decoder` + 每次读后立即检查 `block_index()`，span 一闭合即返回。
+- **一致性验证**：firefox 72MB 上并行/顺序解压字节逐字节相等；`BlockSpan` 255/255 逐字段相等
+  （comp_bit_start/end、uncomp_start/len 全部一致）；既有 `bz2_block_index_reads_like_sequential`
+  与 `bz2_multi_block_indexed_read_matches_sequential` 继续通过；新增 3 项回归（单块/多块 span 一致性、
+  成员读取一致性、非 bz2/截断回退）。
+- **实测（本机同硬件 firefox 72MB，release）**：并行首扫约 **3050ms** vs 顺序约 **7146ms = 2.34×**
+  （含边界预扫描与 233MB 归并）；历史约 30s 为异构机器数据，不与之相除。spike 算法口径曾测 2622ms，
+  差异来自生产路径额外做 tar 成员表构建与 span 落盘准备。
+- **fork 与 PATCHES.md**：解码器状态机、Huffman/BWT/MTF/RLE、`new_at`/`close_block` 语义**零改动**，
+  PATCHES.md 无需新增条目；仅在 `archive/bz2_parallel.rs` 用既有公开 API 组合并行。
+- **依赖**：`rayon 1.10` 升为正式依赖（MIT/Apache，纯 Rust 无 C binding），`cargo deny check` 通过；
+  `lbzip2`/其它 dev-dep 不进发布构建。仅 bz2 路径改动，其它归档格式未动。

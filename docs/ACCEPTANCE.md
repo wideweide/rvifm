@@ -2355,3 +2355,10 @@
 - [x] BP-3 spike 代码在 `examples/bz2_par_spike.rs`（dev-dep `rayon`/`lbzip2`，不进默认构建）；边界预扫描 254/254 与 fork 索引逐位相等；未修改 `src/` 主程序。
 - [x] BP-4 BZ2-PAR-3 决策：NOTES 给出「建议提前 v3 为独立任务、走方案 A、用户确认前不实现」及数据依据（2.74×）；不直接实现并行解码。
 - [x] BP-5 BZ2-PAR-4 文档一致：GUIDE/NOTES/ACCEPTANCE/ARCHIVE-CONTRACT 一致——首扫约 30s（取决于数据/硬件）、二次打开秒开、读取靠后成员已加速、已知上游 `huffman bitstream truncated` 限制；文档不承诺首扫已变快。
+
+## 205. BZ2-V3 — 并行 block 解码首扫实现（见 SPEC BZ2-IDX 3 / NOTES「BZ2-V3 实现」）
+
+- [x] BV-1 并行首扫：`src/archive/bz2_parallel.rs` 用 bit 级 magic 边界预扫描 + 每块一个 `Decoder::new_at` + rayon 按序归并，产出与顺序解码逐字段一致的 `BlockSpan`（同一套边界）、完整解压字节与 BZhN 等级；接入 `TarFs::scan_bz2_with_progress` 优先走并行。
+- [x] BV-2 回退语义：非 bz2 / 截断 / 解码失败（含 `huffman bitstream truncated`）/ 内存超限（压缩或解压 >512MB）一律回退原顺序路径；`.bz2list`/`.bz2blocks`/`read_block` 既有回退逻辑不变；PATCHES.md 记录 fork 零改动。
+- [x] BV-3 正确性回归：单块 fixture 与 bzip2 CLI 多块归档的并行解压字节 == 顺序解压、`BlockSpan` 逐字段一致、并行 span 下成员读取 == 顺序解压；既有 `bz2_block_index_reads_like_sequential` / `bz2_multi_block_indexed_read_matches_sequential` 继续通过（`v3_*` 三项新增回归）。
+- [x] BV-4 实测与门禁：本机同硬件 firefox 72MB release 并行 3050ms vs 顺序 7146ms（2.34×，不与历史 30s 跨环境相除）；fmt / clippy all-targets -D warnings / build / test（1054 单测 + 13 CLI）/ `cargo deny check` / harness 十六条 / `--version` 冒烟全绿；仅新增 `rayon` 正式依赖（MIT/Apache），其它归档路径未动。

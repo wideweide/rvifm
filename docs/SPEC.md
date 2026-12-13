@@ -3992,8 +3992,8 @@ append_rules = [
 
 1. **v1 成员索引持久化**：tar.bz2 首次扫描的成员表（路径/大小/mtime/是否目录/未压缩流偏移）写入 `.bz2list`（magic + version + 成员表）；键 = sha256(path+size+mtime)，路径沿用 `XDG_CACHE_HOME/rvifm/archive-index/`（HOME 回退），临时文件+rename，损坏/版本不符删除重建，计入 500MB LRU。构建仍走一次遍历；成员读取仍顺序解压，不构建检查点。
 2. **v2 block 索引**：spike（`docs/RESEARCH-BZ2-BLOCK-INDEX.md`）确认后已落地——vendor bzip2-rs fork 在一次解压遍历中记录每个 block 的压缩位跨度与未压缩跨度，写入 `.bz2blocks`（与 `.bz2list` 同键、临时文件+rename、损坏删除、计入 LRU）。成员读取优先从最近 block 恢复解码；恢复失败回退顺序解压。不重写 Huffman/BWT/MTF 算法；只给 Decoder/DecoderReader 增加旁路记录与 `new_at` 恢复入口。
-3. **v3 并行 block 解码**：维持 deferred，依赖 v2 结论。
+3. **v3 并行 block 解码**：用户 2026-12-13 批准后已实现（方案 A）——bit 级 magic 边界预扫描定位所有 block 起点，每个 block 一个 `bzip2_rs::Decoder::new_at` 解码器，rayon 并发解码后按块序归并；产出与顺序解码逐字段一致的 `BlockSpan`（同一套边界）、完整解压字节与 BZhN 等级。接入 `TarFs::scan_bz2_with_progress`（VFS 首扫路径）优先走并行；任何失败（含上游 `huffman bitstream truncated`）、非 bz2/截断输入、内存护栏超限（压缩 >512MB 或解压 >512MB）都回退原顺序路径，不破坏 `.bz2list`/`.bz2blocks`/`read_block` 回退语义。不改 fork 解码器状态机（PATCHES.md 无需新增条目）；仅新增 `rayon` 正式依赖（MIT/Apache，理由见 NOTES）。「块恢复 == 顺序解压」回归必须继续通过。
 
-**SIMPLIFIED**：不引入新的外部 crate；bz2 不接入 iluvatar；fork 保留原包名/许可证与 PATCHES.md，不依赖 C bzip2；bzip2-rs 0.1.2 对“压缩块略大于 max_blocksize 的不可压缩流”有上游限制，回退顺序解压。
+**SIMPLIFIED**：bz2 不接入 iluvatar；fork 保留原包名/许可证与 PATCHES.md，不依赖 C bzip2；并行首扫的 rayon 是唯一新增正式依赖（MIT/Apache，无 C binding）；为控制内存，超限归档回退顺序路径而非分块落盘；bzip2-rs 0.1.2 对“压缩块略大于 max_blocksize 的不可压缩流”有上游限制，回退顺序解压。
 
-**门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §202/§203 验证。
+**门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §202/§203/§205 验证。
