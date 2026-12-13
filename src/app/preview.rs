@@ -946,21 +946,16 @@ pub(crate) fn render_right_pane(
                 let name_width = crate::app::render::list_name_width(&display_name, item.is_dir);
                 let pad = name_budget.saturating_sub(name_width);
                 spans.push(Span::from(" ".repeat(pad)));
-                // M125：仅在 git 列启用时渲染占位（右栏同口径）。
+                // ARCHIVE-REFACTOR：右栏同款固定两字符状态列（左索引 / 右 git）。
                 if git_col {
-                    match git_map.and_then(|m| m.entries.get(&item.name)) {
-                        Some(st) if item.is_dir => {
-                            spans.push(crate::app::render::git_dir_status_span(
-                                *st,
-                                git_map
-                                    .and_then(|m| m.child_counts.get(&item.name))
-                                    .copied()
-                                    .unwrap_or(1),
-                            ))
+                    let index = match &tab.right.location {
+                        Location::Physical(base) if !item.is_dir => {
+                            crate::archive::badge_for(&base.join(&item.name), &item.name)
                         }
-                        Some(st) => spans.push(git_status_span(*st)),
-                        None => spans.push(Span::from(" ".repeat(GIT_STATUS_WIDTH))),
-                    }
+                        _ => None,
+                    };
+                    let git = git_map.and_then(|m| m.entries.get(&item.name).copied());
+                    spans.extend(crate::app::render::status_cell_spans(index, git));
                 }
                 let size = if item.is_dir {
                     "<DIR>".to_owned()

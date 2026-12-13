@@ -166,14 +166,6 @@ fn m1101_directory_git_aggregate_count_from_existing_status() {
         "只按首段聚合，无递归查询"
     );
     assert_eq!(status.child_counts.get("other.txt"), Some(&1));
-    let span = crate::app::render::git_dir_status_span(crate::git::GitStatus::Modified, 2);
-    assert_eq!(span.content.as_ref(), "M2 ");
-    assert_eq!(
-        crate::app::render::git_dir_status_span(crate::git::GitStatus::Modified, 1)
-            .content
-            .as_ref(),
-        "M  "
-    );
 }
 
 #[test]

@@ -15,14 +15,24 @@ use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::mpsc;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use iluvatar::sync::Archive;
 use iluvatar::{BudgetRatio, IndexProgress};
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum JobKind {
+    /// iluvatar 一次遍历：成员表 + 检查点。
+    Iluvatar,
+    /// tar.bz2：只扫成员表（无检查点），读取走顺序解压。
+    Bz2,
+}
+
 /// 一次后台索引任务（跨线程共享进度/完成态）。
 struct IndexJob {
+    kind: JobKind,
     done: AtomicBool,
     failed: AtomicBool,
     cancelled: AtomicBool,
@@ -60,8 +70,9 @@ impl DiscoveredMembers {
 }
 
 impl IndexJob {
-    fn new() -> Arc<Self> {
+    fn new(kind: JobKind) -> Arc<Self> {
         Arc::new(Self {
+            kind,
             done: AtomicBool::new(false),
             failed: AtomicBool::new(false),
             cancelled: AtomicBool::new(false),
@@ -85,6 +96,34 @@ static JOBS: OnceLock<Mutex<HashMap<PathBuf, Arc<IndexJob>>>> = OnceLock::new();
 
 fn jobs() -> &'static Mutex<HashMap<PathBuf, Arc<IndexJob>>> {
     JOBS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// ARCHIVE-INDEX：全局串行索引队列——多个归档排队，同一时间只有一个解码线程。
+static INDEX_TX: OnceLock<mpsc::Sender<(PathBuf, Arc<IndexJob>)>> = OnceLock::new();
+
+fn queue_sender() -> &'static mpsc::Sender<(PathBuf, Arc<IndexJob>)> {
+    INDEX_TX.get_or_init(|| {
+        let (tx, rx) = mpsc::channel::<(PathBuf, Arc<IndexJob>)>();
+        std::thread::spawn(move || {
+            while let Ok((host, job)) = rx.recv() {
+                if job.cancelled.load(Ordering::Acquire) {
+                    job.failed.store(true, Ordering::Release);
+                    continue;
+                }
+                match job.kind {
+                    JobKind::Iluvatar => build_index_thread(host, job),
+                    JobKind::Bz2 => build_bz2_thread(host, job),
+                }
+            }
+        });
+        tx
+    })
+}
+
+fn enqueue_index(host: PathBuf, job: Arc<IndexJob>) {
+    if queue_sender().send((host, job.clone())).is_err() {
+        job.failed.store(true, Ordering::Release);
+    }
 }
 
 /// 缓存开关（run 启动时按 `[archive] index_cache` 设置；默认开启）。
@@ -200,7 +239,48 @@ fn write_cached(host: &Path, index: &iluvatar::ArchiveIndex) -> std::io::Result<
         f.sync_all()?;
     }
     fs::rename(&tmp, &path)?;
+    // ARCHIVE-INDEX：写后按 LRU 修剪，防止 .idx 无限增长。
+    let _ = prune_cache_at(&dir, INDEX_CACHE_MAX_BYTES);
     Ok(())
+}
+
+/// ARCHIVE-INDEX：索引缓存硬上限（500MB，超出按 mtime 最旧优先删除）。
+const INDEX_CACHE_MAX_BYTES: u64 = 500 * 1024 * 1024;
+
+/// 修剪 dir 下的 .idx：总大小 ≤ max 时不动；超出时按 mtime 从旧到新删除。
+/// 返回删除的文件数（测试用；生产忽略错误）。
+fn prune_cache_at(dir: &Path, max: u64) -> std::io::Result<usize> {
+    let mut files: Vec<(PathBuf, u64, std::time::SystemTime)> = Vec::new();
+    let mut total = 0u64;
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        if path.extension().and_then(|e| e.to_str()) != Some("idx") {
+            continue;
+        }
+        let meta = entry.metadata()?;
+        total = total.saturating_add(meta.len());
+        files.push((
+            path,
+            meta.len(),
+            meta.modified().unwrap_or(std::time::UNIX_EPOCH),
+        ));
+    }
+    if total <= max {
+        return Ok(0);
+    }
+    files.sort_by_key(|(_, _, mtime)| *mtime);
+    let mut removed = 0usize;
+    for (path, len, _) in files {
+        if total <= max {
+            break;
+        }
+        if fs::remove_file(&path).is_ok() {
+            total = total.saturating_sub(len);
+            removed += 1;
+        }
+    }
+    Ok(removed)
 }
 
 /// IDX-3：手动清理入口（`:archive-index clear`）——删除整个缓存目录。
@@ -222,6 +302,42 @@ fn clear_cache_at(dir: &Path) -> std::io::Result<usize> {
     }
     let _ = fs::remove_dir(dir);
     Ok(n)
+}
+
+/// ARCHIVE-INDEX：把「已发现成员路径」组织成 dir 的直接子项。
+/// 文件按路径去重；父目录由前缀合成，根路径不会平铺嵌套成员。
+fn partial_list(paths: &[String], dir: &str) -> Vec<crate::archive::ArchiveEntry> {
+    use std::collections::BTreeMap;
+    let dir = crate::archive::normalize_inner(dir);
+    let mut dirs = std::collections::BTreeSet::new();
+    for path in paths {
+        let parts: Vec<&str> = path.split('/').collect();
+        for i in 0..parts.len().saturating_sub(1) {
+            dirs.insert(parts[..=i].join("/"));
+        }
+    }
+    let mut out: BTreeMap<String, (bool, String)> = BTreeMap::new();
+    for d in &dirs {
+        let (parent, leaf) = crate::archive::split_parent(d).unwrap_or(("", d.as_str()));
+        if parent == dir {
+            out.insert(leaf.to_owned(), (true, d.clone()));
+        }
+    }
+    for path in paths {
+        let (parent, leaf) = crate::archive::split_parent(path).unwrap_or(("", path.as_str()));
+        if parent == dir {
+            out.insert(leaf.to_owned(), (false, path.clone()));
+        }
+    }
+    out.into_values()
+        .map(|(is_dir, path)| crate::archive::ArchiveEntry {
+            path,
+            is_dir,
+            size: 0,
+            mtime: None,
+            unix_mode: None,
+        })
+        .collect()
 }
 
 /// iluvatar 条目 → ArchiveEntry（mtime/mode 直接来自索引，比 TarFs 更全）。
@@ -268,7 +384,7 @@ impl IndexedArchiveFs {
             let mut map = jobs().lock().expect("JOBS 锁中毒");
             let job = map
                 .entry(host.to_path_buf())
-                .or_insert_with(IndexJob::new)
+                .or_insert_with(|| IndexJob::new(JobKind::Iluvatar))
                 .clone();
             drop(map);
             job
@@ -279,9 +395,7 @@ impl IndexedArchiveFs {
             && !job.done.load(Ordering::Relaxed)
             && !job.failed.load(Ordering::Relaxed)
         {
-            let host = host.to_path_buf();
-            let job_t = job.clone();
-            std::thread::spawn(move || build_index_thread(host, job_t));
+            enqueue_index(host.to_path_buf(), job.clone());
         }
         Ok(Self {
             inner: None,
@@ -298,6 +412,139 @@ impl IndexedArchiveFs {
                 j.members.load(Ordering::Relaxed),
             )
         })
+    }
+}
+
+/// ARCHIVE-INDEX：tar.bz2 只读 VFS——后台扫描成员表，索引期间按目录树展示
+/// 已发现成员；扫描完成后成员表进进程内缓存，读取走 TarFs 顺序解压。
+pub struct Bz2Fs {
+    host: PathBuf,
+    inner: Option<crate::archive::TarFs>,
+    job: Option<Arc<IndexJob>>,
+}
+
+impl Bz2Fs {
+    pub fn open(host: &Path) -> std::io::Result<Self> {
+        if fs::metadata(host).is_err() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                "归档文件不存在",
+            ));
+        }
+        if let Some(tar) = crate::archive::TarFs::cached_bz2(host) {
+            return Ok(Self {
+                host: host.to_path_buf(),
+                inner: Some(tar),
+                job: None,
+            });
+        }
+        let job = {
+            let mut map = jobs().lock().expect("JOBS 锁中毒");
+            map.entry(host.to_path_buf())
+                .or_insert_with(|| IndexJob::new(JobKind::Bz2))
+                .clone()
+        };
+        if !job.started.swap(true, Ordering::AcqRel)
+            && !job.done.load(Ordering::Relaxed)
+            && !job.failed.load(Ordering::Relaxed)
+        {
+            enqueue_index(host.to_path_buf(), job.clone());
+        }
+        Ok(Self {
+            host: host.to_path_buf(),
+            inner: None,
+            job: Some(job),
+        })
+    }
+
+    /// 状态栏/父行进度：bz2 无压缩百分比，只报成员数。
+    pub fn progress(&self) -> Option<(u64, usize)> {
+        self.job.as_ref().map(|j| {
+            (
+                j.percent.load(Ordering::Relaxed),
+                j.members.load(Ordering::Relaxed),
+            )
+        })
+    }
+}
+
+impl crate::archive::ArchiveFs for Bz2Fs {
+    fn list(&self, dir: &str) -> std::io::Result<Vec<crate::archive::ArchiveEntry>> {
+        if let Some(tar) = &self.inner {
+            return tar.list(dir);
+        }
+        let disc = crate::archive::discovered_members(&self.host);
+        if disc.is_empty() {
+            return Ok(Vec::new());
+        }
+        Ok(partial_list(&disc, dir))
+    }
+
+    fn read(&mut self, path: &str) -> std::io::Result<Vec<u8>> {
+        if self.inner.is_none()
+            && let Some(tar) = crate::archive::TarFs::cached_bz2(&self.host)
+        {
+            self.inner = Some(tar);
+        }
+        let Some(tar) = self.inner.as_mut() else {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "归档索引尚未完成",
+            ));
+        };
+        tar.read(path)
+    }
+
+    fn metadata(&self, path: &str) -> std::io::Result<crate::archive::ArchiveEntry> {
+        if let Some(tar) = &self.inner {
+            return tar.metadata(path);
+        }
+        if let Some(tar) = crate::archive::TarFs::cached_bz2(&self.host) {
+            return tar.metadata(path);
+        }
+        Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "归档索引尚未完成",
+        ))
+    }
+
+    fn host(&self) -> &Path {
+        &self.host
+    }
+}
+
+/// ARCHIVE-INDEX：bz2 后台成员扫描线程（单次遍历，无检查点）。
+fn build_bz2_thread(host: PathBuf, job: Arc<IndexJob>) {
+    let mut last_emit: Option<Instant> = None;
+    let mut members = 0usize;
+    let result = crate::archive::TarFs::scan_bz2_with_progress(&host, &mut |e| {
+        if job.cancelled.load(Ordering::Relaxed) {
+            return false;
+        }
+        if let Ok(mut d) = job.discovered.lock() {
+            d.push(&e.path);
+        }
+        members += 1;
+        let now = Instant::now();
+        let due = last_emit.is_none_or(|t| now.duration_since(t) >= Duration::from_millis(100));
+        if members == 1 || due {
+            job.members.store(members, Ordering::Relaxed);
+            last_emit = Some(now);
+        }
+        true
+    });
+    match result {
+        Ok(Some(_)) => {
+            job.members.store(members, Ordering::Relaxed);
+            job.done.store(true, Ordering::Release);
+        }
+        Ok(None) => {
+            job.failed.store(true, Ordering::Release);
+        }
+        Err(e) => {
+            job.failed.store(true, Ordering::Release);
+            crate::perf_log::record("idx_bz2_failed", || format!("\"err\":\"{e}\""));
+        }
     }
 }
 
@@ -367,22 +614,14 @@ fn build_index_thread(host: PathBuf, job: Arc<IndexJob>) {
 impl crate::archive::ArchiveFs for IndexedArchiveFs {
     fn list(&self, dir: &str) -> std::io::Result<Vec<crate::archive::ArchiveEntry>> {
         let dir = crate::archive::normalize_inner(dir);
-        // IDX-UI-2：索引中——已发现成员先展示（discovered），无 inner。
+        // IDX-UI-2 / ARCHIVE-INDEX：索引中——已发现成员按虚拟目录树展示，
+        // 只返回 dir 的直接子项（路径前缀合成目录），不平铺全部成员。
         if self.inner.is_none() {
             let disc = crate::archive::discovered_members(&self.host);
             if disc.is_empty() {
                 return Ok(Vec::new());
             }
-            return Ok(disc
-                .iter()
-                .map(|path| crate::archive::ArchiveEntry {
-                    path: path.clone(),
-                    is_dir: false,
-                    size: 0,
-                    mtime: None,
-                    unix_mode: None,
-                })
-                .collect());
+            return Ok(partial_list(&disc, &dir));
         }
         let Some(archive) = self.inner.as_ref() else {
             return Ok(Vec::new());
@@ -463,24 +702,26 @@ pub fn needs_index_badge(name: &str) -> bool {
         || n.ends_with(".tgz")
         || n.ends_with(".tar.xz")
         || n.ends_with(".tar.zst")
+        || n.ends_with(".tar.bz2")
         || n.ends_with(".deb")
 }
 
-/// IDX-UI-1：慢格式（tar.bz2 / rar）——每次打开全量解压，红色 !。
-pub fn is_slow_format(name: &str) -> bool {
-    let n = name.to_ascii_lowercase();
-    n.ends_with(".tar.bz2") || n.ends_with(".rar")
+/// ARCHIVE-INDEX：bz2 已走后台成员扫描、rar 走 VFS 成员头，两者都不再是
+/// 「打开即全量解压」的红色感叹号格式；保留入口给渲染层调用，恒为 false。
+pub fn is_slow_format(_name: &str) -> bool {
+    false
 }
 
 /// IDX-UI-1 / FIX-IDX-BADGE：角标字符——None = 无角标。
 /// FIX-IDX-BADGE 契约变更：未索引**不显示**角标（避免无信息噪音与列宽偏移）；
 /// … 索引中 / ✓ 已索引 / ! 失败（黄）；tar.bz2/rar 恒红 !（慢格式提示）。
 pub fn badge_for(host: &Path, name: &str) -> Option<&'static str> {
-    if is_slow_format(name) {
-        return Some("!");
-    }
     if !needs_index_badge(name) {
-        return None;
+        return if is_slow_format(name) {
+            Some("!")
+        } else {
+            None
+        };
     }
     let job = jobs().lock().ok().and_then(|m| m.get(host).cloned());
     match job {
@@ -494,14 +735,23 @@ pub fn badge_for(host: &Path, name: &str) -> Option<&'static str> {
             }
         }
         None => {
-            // 无任务：仅缓存命中显示 ✓；未索引不显示角标。
+            // ARCHIVE-REFACTOR 状态列：索引类格式未开始 → ○；已缓存 → ✓。
             if read_cached(host).is_some() {
                 Some("✓")
             } else {
-                None
+                Some("○")
             }
         }
     }
+}
+
+/// ARCHIVE-OP：当前归档是否有未完成的索引任务（含 bz2 成员扫描）。
+pub fn index_pending(host: &Path) -> bool {
+    jobs()
+        .lock()
+        .ok()
+        .and_then(|m| m.get(host).cloned())
+        .is_some_and(|j| !j.done.load(Ordering::Acquire) && !j.failed.load(Ordering::Acquire))
 }
 
 /// IDX-UI-2：部分成员（索引中发现）——list 期间先展示。
@@ -562,7 +812,9 @@ pub fn poll_active(
         let cfg = config.clone();
         let _ = state.active_tab_mut().reload_current(cfg);
         let members = state.active_tab().entries.len();
-        Some(format!("索引完成：{members} 个成员"))
+        let mut msg = Some(format!("索引完成：{members} 个成员"));
+        crate::app::exec::resume_pending_archive(state, &mut msg);
+        msg.or(Some(format!("索引完成：{members} 个成员")))
     } else if job.failed.load(Ordering::Acquire) {
         if let Ok(mut map) = jobs().lock() {
             map.remove(&host);
@@ -571,13 +823,15 @@ pub fn poll_active(
     } else {
         let pct = job.percent.load(Ordering::Relaxed);
         let members = job.members.load(Ordering::Relaxed);
-        // FIX-IDX-SPINNER：成员数变化即重载列表（list 返回已发现成员），
-        // 列表随索引推进实时追加；poll 每帧调用，仅在成员数变化时重载。
         if members != state.active_tab().entries.len() {
             let cfg = config.clone();
             let _ = state.active_tab_mut().reload_current(cfg);
         }
-        Some(format!("索引中 {pct}% · 成员 {members}"))
+        Some(if job.kind == JobKind::Bz2 {
+            format!("索引中 · 成员 {members}")
+        } else {
+            format!("索引中 {pct}% · 成员 {members}")
+        })
     }
 }
 
@@ -772,6 +1026,42 @@ mod tests {
     }
 
     #[test]
+    fn partial_list_is_tree_shaped() {
+        let paths = vec![
+            "root.txt".to_owned(),
+            "dir/a.txt".to_owned(),
+            "dir/sub/b.txt".to_owned(),
+        ];
+        let root: Vec<String> = partial_list(&paths, "")
+            .into_iter()
+            .map(|e| format!("{}{}", e.path, if e.is_dir { "/" } else { "" }))
+            .collect();
+        assert_eq!(root, vec!["dir/", "root.txt"], "根只显示直接子项");
+        let dir: Vec<String> = partial_list(&paths, "dir")
+            .into_iter()
+            .map(|e| format!("{}{}", e.path, if e.is_dir { "/" } else { "" }))
+            .collect();
+        assert_eq!(dir, vec!["dir/a.txt", "dir/sub/"], "子目录只显示其成员");
+    }
+
+    #[test]
+    fn archive_index_prunes_to_limit() {
+        let dir = tempfile::TempDir::new().unwrap();
+        for i in 0..3 {
+            std::fs::write(dir.path().join(format!("{i}.idx")), b"x").unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let removed = prune_cache_at(dir.path(), 2).unwrap();
+        assert_eq!(removed, 1, "超过上限删除最旧 1 个");
+        let total: u64 = std::fs::read_dir(dir.path())
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .map(|e| e.metadata().unwrap().len())
+            .sum();
+        assert!(total <= 2, "修剪后总大小不超上限: {total}");
+    }
+
+    #[test]
     fn archive_cache_root_requires_xdg_or_home() {
         use std::ffi::OsStr;
         let xdg = OsStr::new("/tmp/xdg-cache");
@@ -952,11 +1242,15 @@ pub fn indexing_hint(host: &Path) -> Option<String> {
     if j.done.load(Ordering::Acquire) || j.failed.load(Ordering::Acquire) {
         return None;
     }
-    Some(format!(
-        "索引中 {}% · 成员 {}",
-        j.percent.load(Ordering::Relaxed),
-        j.members.load(Ordering::Relaxed)
-    ))
+    Some(if j.kind == JobKind::Bz2 {
+        format!("索引中 · 成员 {}", j.members.load(Ordering::Relaxed))
+    } else {
+        format!(
+            "索引中 {}% · 成员 {}",
+            j.percent.load(Ordering::Relaxed),
+            j.members.load(Ordering::Relaxed)
+        )
+    })
 }
 
 #[cfg(test)]
@@ -979,7 +1273,7 @@ mod badge_tests {
         let _ = std::io::copy(&mut f, &mut gz);
         gz.finish().unwrap();
         drop(f);
-        assert_eq!(badge_for(&p, "a.tar.gz"), None, "未索引不显示角标");
+        assert_eq!(badge_for(&p, "a.tar.gz"), Some("○"), "未索引显示 ○");
         // 索引完成 → ✓。
         let _fs = IndexedArchiveFs::open(&p).unwrap();
         wait_indexed(&p);
@@ -987,11 +1281,11 @@ mod badge_tests {
     }
     #[test]
     fn slow_format_badge() {
-        // tar.bz2 / rar → 红 !。
+        // bz2 有后台成员索引（○），rar 走 VFS 成员头（无索引列）。
         assert_eq!(
             badge_for(std::path::Path::new("x.tar.bz2"), "x.tar.bz2"),
-            Some("!")
+            Some("○")
         );
-        assert_eq!(badge_for(std::path::Path::new("x.rar"), "x.rar"), Some("!"));
+        assert_eq!(badge_for(std::path::Path::new("x.rar"), "x.rar"), None);
     }
 }

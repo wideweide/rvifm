@@ -519,6 +519,21 @@ pub type DirectoryPreviewCache = std::cell::RefCell<
 
 /// 应用状态：所有标签 + 当前标签索引 + 全局撤销栈 + 用户配置。
 /// Debug 手工实现（remote_sessions 的 Box<dyn RemoteFs> 无 Debug）。
+/// ARCHIVE-OP：索引未完成时暂存的读取意图，索引完成后自动执行。
+#[derive(Debug, Clone)]
+pub enum PendingArchiveAction {
+    /// l/Enter 打开归档成员（host + 成员路径 + 显示名）。
+    OpenMember {
+        host: PathBuf,
+        inner: String,
+        name: String,
+    },
+    /// w 打开预览（索引完成后切换 view）。
+    Preview,
+    /// 归档成员粘贴/解压（yy 后的 p/P）。
+    Paste,
+}
+
 pub struct AppState {
     pub tabs: Vec<Tab>,
     pub active: usize,
@@ -534,6 +549,8 @@ pub struct AppState {
     pub jobs: Vec<Job>,
     /// yank 缓冲区（FIX-2）：`yy` 复制 / `P` 移动 / `p` 按缓冲类型粘贴。
     pub yank: Option<YankBuffer>,
+    /// ARCHIVE-OP：索引未完成时暂存的读取操作（完成后自动执行；Esc 取消）。
+    pub pending_archive: Option<PendingArchiveAction>,
     /// M48-5：粘贴同名冲突的阻塞确认请求（冲突目标 + 是否移动）。
     pub pending_paste_conflicts: Vec<PathBuf>,
     pub pending_paste_move: bool,
@@ -2329,6 +2346,7 @@ impl AppState {
             image_engine,
             jobs: Vec::new(),
             yank: None,
+            pending_archive: None,
             pending_paste_conflicts: Vec::new(),
             pending_paste_move: false,
             pending_permanent_delete: false,

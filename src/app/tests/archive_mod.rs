@@ -845,9 +845,8 @@ fn fix3_corrupt_archive_reports_error_and_stays() {
 }
 
 #[test]
-fn fix3_unsupported_archive_prompts_extract() {
-    // FILE-OPEN：VFS 仅显式归档格式；.7z 仍 VFS（损坏 → 可读错误），
-    // .rar 不进入 VFS（走系统 opener/回退路径）。
+fn fix3_corrupt_archives_fail_cleanly() {
+    // ARCHIVE-REFACTOR：.7z 与 .rar 都进入 VFS；损坏时给可读错误且位置不变。
     let tmp = TempDir::new().unwrap();
     fs::write(tmp.path().join("a.7z"), b"7z fake").unwrap();
     fs::write(tmp.path().join("a.rar"), b"rar fake").unwrap();
@@ -881,10 +880,12 @@ fn fix3_unsupported_archive_prompts_extract() {
         KeyCode::Char('l'),
         KeyModifiers::NONE,
     );
+    let m = msg.as_deref().unwrap();
     assert!(
-        matches!(state.active_tab().location, Location::Physical(_)),
-        "rar 不应进入 VFS"
+        m.contains("进入失败") && m.to_ascii_lowercase().contains("rar"),
+        "损坏 rar 进入 VFS 失败应有可读错误: {m:?}"
     );
+    assert!(matches!(state.active_tab().location, Location::Physical(_)));
 }
 
 #[test]

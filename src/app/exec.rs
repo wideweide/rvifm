@@ -5215,14 +5215,15 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
             }
         }
         Some("view") => {
-            // M13-9：:view 同 w——预览窗格完整内容视图开关。
-            let on = state.active_tab_mut().toggle_view();
+            // M13-9：:view 同 w——预览窗格完整内容视图开关（ARCHIVE-OP 等待）。
+            let mut msg = None;
+            let on = toggle_view_with_wait(state, &mut msg);
             Ok(ExecOutcome::Done {
-                msg: Some(if on {
+                msg: msg.or(Some(if on {
                     "view: 预览已开启（Tab 进入预览）".to_owned()
                 } else {
                     "view: 已关闭预览".to_owned()
-                }),
+                })),
             })
         }
         Some("thumbs") => {
@@ -5452,6 +5453,16 @@ pub(crate) fn open_selected(state: &mut AppState, msg: &mut Option<String>) {
         } else {
             format!("{}/{}", inner.to_string_lossy().replace('\\', "/"), name)
         };
+        // ARCHIVE-OP：索引未完成 → 记录读取意图，完成后由 poll_active 自动执行。
+        if crate::archive::index_pending(&host) {
+            state.pending_archive = Some(crate::state::PendingArchiveAction::OpenMember {
+                host,
+                inner: full_inner,
+                name,
+            });
+            *msg = Some("正在准备索引，完成后自动执行".to_owned());
+            return;
+        }
         match extract_member_to_temp(state, &host, &full_inner) {
             Ok(tmp) => {
                 // M59-4：与物理文件共用 opener 分层（[opener]/[open] 规则），
@@ -5513,6 +5524,11 @@ pub(crate) fn open_selected(state: &mut AppState, msg: &mut Option<String>) {
                 *msg = Some(format!("进入失败: {e}"));
             } else {
                 record_file_open(state, state.active, &host);
+                if name.to_ascii_lowercase().ends_with(".rar")
+                    && crate::archive::is_solid_rar(&host)
+                {
+                    *msg = Some("solid 归档，提取可能较慢".to_owned());
+                }
             }
             return;
         }
@@ -5601,6 +5617,41 @@ pub(crate) fn open_selected(state: &mut AppState, msg: &mut Option<String>) {
     record_live_visit(state, tab_id, 'L');
 }
 
+/// ARCHIVE-OP：索引完成后执行暂存的读取操作（由 poll_active 调用）。
+pub(crate) fn resume_pending_archive(state: &mut AppState, msg: &mut Option<String>) {
+    let Some(action) = state.pending_archive.take() else {
+        return;
+    };
+    match action {
+        crate::state::PendingArchiveAction::OpenMember { .. } => {
+            open_selected(state, msg);
+        }
+        crate::state::PendingArchiveAction::Preview => {
+            let on = state.active_tab_mut().toggle_view();
+            *msg = Some(if on {
+                "索引完成，已打开预览".to_owned()
+            } else {
+                "已关闭预览".to_owned()
+            });
+        }
+        crate::state::PendingArchiveAction::Paste => {
+            paste_yanked(state, false, msg);
+        }
+    }
+}
+
+/// ARCHIVE-OP：w/:view 在归档索引未完成时等待，不立即切换。
+pub(crate) fn toggle_view_with_wait(state: &mut AppState, msg: &mut Option<String>) -> bool {
+    if let crate::tab::Location::Archive { host, .. } = state.active_tab().focused_location()
+        && crate::archive::index_pending(host)
+    {
+        state.pending_archive = Some(crate::state::PendingArchiveAction::Preview);
+        *msg = Some("正在准备索引，完成后自动执行".to_owned());
+        return state.active_tab().view_mode;
+    }
+    state.active_tab_mut().toggle_view()
+}
+
 /// FIX-2：`p`（PutCopy）/`P`（PutMove）——消费 yank 缓冲区到当前（焦点）
 /// 目录。复制还是移动由缓冲区类型与键位决定（SPEC §4.8）：yy 缓冲 + `p`
 /// = 复制、+ `P` = 移动；cut 缓冲恒为移动。每项独立入撤销栈（`u` 可逆）；
@@ -5670,6 +5721,11 @@ pub(crate) fn paste_yanked(state: &mut AppState, force_move: bool, msg: &mut Opt
     // M45-7b：归档虚拟目录内 yy → p/P 粘贴 = 按成员解压到焦点 pane 物理目录。
     // 不写归档内；u 可逆（逐成员 Create）。
     if let crate::state::YankSource::Archive { ref host } = buffer.source {
+        if crate::archive::index_pending(host) {
+            state.pending_archive = Some(crate::state::PendingArchiveAction::Paste);
+            *msg = Some("正在准备索引，完成后自动执行".to_owned());
+            return;
+        }
         let base = match physical_base(state) {
             Ok(b) => b,
             Err(e) => {

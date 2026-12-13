@@ -3512,6 +3512,11 @@ pub(crate) fn handle_key(
     // 与 `w` 同义，焦点留列表（此前只能再按 `w` 关闭）。
     if key.code == KeyCode::Esc {
         input.count = None;
+        // ARCHIVE-OP：Esc 取消等待中的读取操作；索引本身继续构建。
+        if state.pending_archive.take().is_some() {
+            *msg = Some("已取消等待（索引继续）".to_owned());
+            return Outcome::Continue;
+        }
         {
             let tab = state.active_tab();
             if tab.view_mode
@@ -3791,12 +3796,14 @@ pub(crate) fn handle_key(
             // M42：焦点保持在当前 pane；Tab 才进入预览窗格（per-mode 键位表
             // 随之切换，未配置时不换）。
             input.count = None;
-            let on = state.active_tab_mut().toggle_view();
-            *msg = Some(if on {
-                "view: 预览已开启（Tab 进入预览）".to_owned()
-            } else {
-                "view: 已关闭预览".to_owned()
-            });
+            let on = crate::app::exec::toggle_view_with_wait(state, msg);
+            if msg.is_none() {
+                *msg = Some(if on {
+                    "view: 预览已开启（Tab 进入预览）".to_owned()
+                } else {
+                    "view: 已关闭预览".to_owned()
+                });
+            }
         }
         KeyCode::Char('p') | KeyCode::Char('P') => {
             // FIX-2：PutCopy/PutMove——消费 yank 缓冲区（复制/移动到当前目录）。

@@ -519,7 +519,7 @@ pub(crate) fn list_name_budget(inner_width: usize, git_col: bool, date: ListDate
             + 2
             + list_attr_width(date)
             + 2
-            + if git_col { GIT_STATUS_WIDTH } else { 0 }
+            + if git_col { STATUS_COL_WIDTH } else { 0 }
             + 1,
     )
 }
@@ -533,8 +533,42 @@ pub(crate) fn list_attr_text(size: &str, mtime: u64, date: ListDateFormat) -> St
 pub(crate) fn list_name_width(name: &str, is_dir: bool) -> usize {
     unicode_width::UnicodeWidthStr::width(name) + (is_dir as usize)
 }
-/// M25-5：git 状态列宽（状态字符 + 2 空格间隔）。
-pub(crate) const GIT_STATUS_WIDTH: usize = 3;
+/// ARCHIVE-REFACTOR：状态列固定两字符——左索引、右 git；无状态为空格。
+pub(crate) const STATUS_COL_WIDTH: usize = 2;
+
+/// 状态列两个 span（左索引状态，右 git 状态）。索引 None → 空格；
+/// 不需要索引的格式与目录同样传 None。git None → 空格。
+pub(crate) fn status_cell_spans(
+    index: Option<&str>,
+    git: Option<crate::git::GitStatus>,
+) -> [Span<'static>; 2] {
+    let idx = index.unwrap_or(" ");
+    let idx_style = match idx {
+        "✓" => Style::new().fg(Color::Green),
+        "!" => Style::new().fg(Color::Yellow),
+        "○" | "…" => Style::new().fg(Color::DarkGray),
+        _ => Style::new(),
+    };
+    let git_ch = git
+        .map(|s| s.marker().to_string())
+        .unwrap_or_else(|| " ".to_owned());
+    let git_style = match git {
+        Some(crate::git::GitStatus::Modified | crate::git::GitStatus::Deleted) => {
+            Style::new().fg(Color::Red)
+        }
+        Some(crate::git::GitStatus::Added) => Style::new().fg(Color::Green),
+        Some(crate::git::GitStatus::Renamed | crate::git::GitStatus::Typechange) => {
+            Style::new().fg(Color::Yellow)
+        }
+        Some(crate::git::GitStatus::Untracked) => Style::new().fg(Color::Cyan),
+        Some(crate::git::GitStatus::Conflicted) => Style::new().fg(Color::Magenta),
+        None => Style::new(),
+    };
+    [
+        Span::styled(idx.to_owned(), idx_style),
+        Span::styled(git_ch, git_style),
+    ]
+}
 
 /// M110：目录条目的 git 聚合标识——基于当前目录已有的 `child_counts`
 /// （`git status` 首段聚合），不发起任何递归/额外 git 查询。`M3` 表示
@@ -565,29 +599,6 @@ fn preview_live_match_counts(state: &AppState, query: &str) -> (usize, usize) {
             .unwrap_or(0)
     };
     ((idx % m.len()) + 1, m.len())
-}
-
-pub(crate) fn git_dir_status_span(st: crate::git::GitStatus, count: usize) -> Span<'static> {
-    let base = git_status_span(st);
-    if count <= 1 {
-        return base;
-    }
-    let color = base.style.fg.unwrap_or(Color::Reset);
-    let text = format!("{}{}", st.marker(), count.min(99));
-    let pad = GIT_STATUS_WIDTH.saturating_sub(text.chars().count());
-    Span::styled(format!("{text}{}", " ".repeat(pad)), Style::new().fg(color))
-}
-
-/// M25-5：git 状态显示 span（着色；M/D 红、A 绿、R/T 黄、? 青、U 品红）。
-pub(crate) fn git_status_span(st: crate::git::GitStatus) -> Span<'static> {
-    let color = match st {
-        crate::git::GitStatus::Modified | crate::git::GitStatus::Deleted => Color::Red,
-        crate::git::GitStatus::Added => Color::Green,
-        crate::git::GitStatus::Renamed | crate::git::GitStatus::Typechange => Color::Yellow,
-        crate::git::GitStatus::Untracked => Color::Cyan,
-        crate::git::GitStatus::Conflicted => Color::Magenta,
-    };
-    Span::styled(format!("{}  ", st.marker()), Style::new().fg(color))
 }
 
 /// M21-E1：按显示预算截断名称（字符数近似；CJK 全角按 1 计——与查看器
@@ -3113,20 +3124,17 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                     let name_width = list_name_width(&display_name, item.is_dir);
                     let pad = name_budget.saturating_sub(name_width);
                     spans.push(Span::from(" ".repeat(pad)));
-                    // M125：仅在 git 列启用时渲染状态字符/占位；窄栏禁用时
-                    // 不写入 3 列占位，避免左栏日期被挤出。
+                    // ARCHIVE-REFACTOR：固定两字符状态列（左索引 / 右 git）。
+                    // 目录左字符为空格；不需要索引的格式左字符也是空格。
                     if git_col {
-                        match git_map.and_then(|m| m.entries.get(&item.name)) {
-                            Some(st) if item.is_dir => spans.push(git_dir_status_span(
-                                *st,
-                                git_map
-                                    .and_then(|m| m.child_counts.get(&item.name))
-                                    .copied()
-                                    .unwrap_or(1),
-                            )),
-                            Some(st) => spans.push(git_status_span(*st)),
-                            None => spans.push(Span::from(" ".repeat(GIT_STATUS_WIDTH))),
-                        }
+                        let index = match &tab.location {
+                            Location::Physical(base) if !item.is_dir => {
+                                crate::archive::badge_for(&base.join(&item.name), &item.name)
+                            }
+                            _ => None,
+                        };
+                        let git = git_map.and_then(|m| m.entries.get(&item.name).copied());
+                        spans.extend(status_cell_spans(index, git));
                     }
                     let size = if item.is_dir {
                         "<DIR>".to_owned()
@@ -3138,24 +3146,6 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                         let attr = list_attr_text(&size, item.mtime, fmt);
                         spans.push(Span::styled(attr, Style::new().add_modifier(Modifier::DIM)));
                     }
-                }
-                // FIX-IDX-BADGE：索引角标放行尾（git/size/日期之后）——名称列、
-                // git 列与日期列宽不受角标影响，带/不带角标的行名称与日期对齐。
-                // 未索引不显示角标（badge_for 返回 None），仅 …/✓/!/慢格式红 !。
-                if !item.is_dir
-                    && let Some(base) = match &tab.location {
-                        crate::tab::Location::Physical(base) => Some(base.clone()),
-                        _ => None,
-                    }
-                    && let Some(badge) =
-                        crate::archive::badge_for(&base.join(&item.name), &item.name)
-                {
-                    let bstyle = match badge {
-                        "✓" => Style::new().fg(Color::Green),
-                        "!" => Style::new().fg(Color::Yellow),
-                        _ => Style::new().fg(Color::DarkGray),
-                    };
-                    spans.push(Span::styled(format!(" {badge} "), bstyle));
                 }
                 // M9-2：图标颜色经 opaline 样式染色（命名样式缺失时回落默认）。
                 let base_style = crate::theme::style("file_icon");

@@ -1935,3 +1935,21 @@ fn fixn_nonfocus_pane_shows_size_and_date() {
     }
     assert!(found >= 3, "非焦点右栏应显示日期列, found={found}");
 }
+
+#[test]
+fn status_col_fixed_two_chars() {
+    use crate::git::GitStatus;
+    let done = crate::app::render::status_cell_spans(Some("✓"), Some(GitStatus::Modified));
+    assert_eq!(done[0].content.as_ref(), "✓");
+    assert_eq!(done[1].content.as_ref(), "M");
+    let empty = crate::app::render::status_cell_spans(None, None);
+    assert_eq!(empty[0].content.as_ref(), " ");
+    assert_eq!(empty[1].content.as_ref(), " ");
+    assert_eq!(
+        crate::app::render::STATUS_COL_WIDTH,
+        done.iter()
+            .map(|s| s.content.chars().count())
+            .sum::<usize>(),
+        "状态列固定两字符"
+    );
+}

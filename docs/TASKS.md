@@ -1947,3 +1947,16 @@
 - [x] IDX-DUP 索引成员去重 + 回调节流 + 单任务启动（2026-12-12 完成：根因入 NOTES——`discovered` 对重复 `last_entry_path` 无条件追加，`poll_active` 每帧重载放大；`DiscoveredMembers` 路径集合去重、进度 100ms 节流、`started` 单次 spawn；回归 `idxdup_discovered_members_are_unique` / `idxdup_full_list_has_unique_paths` / `idxdup_multi_member_list_no_duplicates`；112MB 单成员 tmux 实测 1 行、索引中 h 可返回）
 - [x] IDX-CACHE-PATH 缓存路径唯一解析（XDG→HOME/.cache→可读错误）+ clear 在 `..` 行可执行 + 清理反馈（2026-12-12 完成：根因两层——`parts.nth(1)` 跳过子命令导致 status/cancel/clear 全报用法；`..` 守卫拦截 `archive-index`；`cache_root_from` 唯一入口 + 可读错误 + `clear_cache_at`；回归 `archive_index_status_parses_subcommand`/`archive_cache_root_requires_xdg_or_home`/`clear_cache_removes_files`；隔离 HOME、XDG 未设置实测「已清理 2 个索引文件」）
 - [x] DOC-SYNC GUIDE 缓存路径/clear/fish 行为、NOTES 根因与策略、ACCEPTANCE §200（2026-12-12 完成：GUIDE 索引缓存段补 XDG 回退/fish/确认命令/clear 输出与 `..` 行、部分列表改为「整体替换去重」；NOTES IDX-DUP/IDX-CACHE-PATH 根因与策略；ACCEPTANCE §200 ID-1..3 / ICP-1..4 全勾；harness 十六条通过）
+
+## ARCHIVE-REFACTOR — 统一归档索引与归档契约（2026-12-12 用户指令；见 SPEC ARCHIVE-REFACTOR 节）
+
+> 来源：用户重构要求——索引不再区分 L1/L2，一次遍历产出成员+检查点；bz2 异步成员列表；rar 默认 VFS；状态列两字符；成员操作统一等待；新建 ARCHIVE-CONTRACT。诊断结论入 NOTES「ARCHIVE-DIAG」。编号冲突检查：`ARCHIVE-REFACTOR` 在 docs/ 与 src/ 零命中。顺序：ARCHIVE-DIAG → ARCHIVE-INDEX → BZ2-DIAG → RAR-VFS → STATUS-COL → ARCHIVE-OP → ARCHIVE-CONTRACT → DOC-SYNC。不发布。
+
+- [x] ARCHIVE-DIAG 现有索引行为诊断（一遍/平铺/重复/回调/线程）输出 NOTES
+- [x] ARCHIVE-INDEX 一次遍历 + 部分列表目录树 + 串行队列 + LRU + 取消语义
+- [x] BZ2-DIAG tar.bz2 后台成员扫描：立即进入、进度、可 h、缓存
+- [x] RAR-VFS rar 默认 VFS 列表 + solid 慢提示 + GUIDE
+- [x] STATUS-COL 固定两字符状态列（左索引右 git）与列宽对齐
+- [x] ARCHIVE-OP ensure_index_then 共享等待（yyp/w/l/enter）+ Esc 取消操作
+- [x] ARCHIVE-CONTRACT docs/ARCHIVE-CONTRACT.md + AGENTS/SPEC 引用
+- [x] DOC-SYNC GUIDE/NOTES/ACCEPTANCE/契约一致性

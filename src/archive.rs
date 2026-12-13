@@ -476,6 +476,11 @@ impl ArchiveFs for SevenZFs {
 /// ARCHIVE-META：tar 索引条目元组——(数据偏移, 大小, 是否目录, mtime, unix_mode)。
 type TarIndexEntry = (u64, u64, bool, Option<u64>, Option<u32>);
 
+/// ARCHIVE-INDEX：tar 遍历回调条目（bz2 后台成员扫描的进度来源）。
+pub(crate) struct TarScanEntry {
+    pub path: String,
+}
+
 pub struct TarFs {
     host: PathBuf,
     kind: TarKind,
@@ -683,6 +688,36 @@ impl TarFs {
         Self::build_index(decoder, host.to_path_buf(), kind, None)
     }
 
+    /// ARCHIVE-INDEX：bz2 内存成员表命中（不重新解压）。
+    pub(crate) fn cached_bz2(host: &Path) -> Option<Self> {
+        let key = tar_cache_key(host)?;
+        let (index, dirs) = tar_cache().lock().ok()?.get(&key).cloned()?;
+        Some(Self {
+            host: host.to_path_buf(),
+            kind: TarKind::Bz,
+            index,
+            dirs,
+            source: None,
+        })
+    }
+
+    /// ARCHIVE-INDEX：bz2 后台成员扫描（单次遍历，逐条回调），完成后写入
+    /// 进程内成员表缓存。返回 None 表示回调取消。
+    pub(crate) fn scan_bz2_with_progress(
+        host: &Path,
+        on_entry: &mut dyn FnMut(&TarScanEntry) -> bool,
+    ) -> std::io::Result<Option<Self>> {
+        let decoder = Decoder::open(host, TarKind::Bz)?;
+        let fs = Self::build_index_with(decoder, host.to_path_buf(), TarKind::Bz, None, on_entry)?;
+        if let Some(fs) = &fs
+            && let Some(key) = tar_cache_key(host)
+            && let Ok(mut map) = tar_cache().lock()
+        {
+            map.insert(key, (fs.index.clone(), fs.dirs.clone()));
+        }
+        Ok(fs)
+    }
+
     /// M46-9：从内存 tar 字节构建（deb 内嵌 data.tar.*）；保留原始字节以
     /// 供成员读取时重建解码器。
     pub(crate) fn from_bytes(
@@ -695,11 +730,24 @@ impl TarFs {
     }
 
     fn build_index(
-        mut decoder: Decoder,
+        decoder: Decoder,
         host: PathBuf,
         kind: TarKind,
         source: Option<Vec<u8>>,
     ) -> std::io::Result<Self> {
+        Self::build_index_with(decoder, host, kind, source, &mut |_| true)
+            .and_then(|fs| fs.ok_or_else(|| std::io::Error::other("tar 扫描被取消")))
+    }
+
+    /// ARCHIVE-INDEX：单次遍历构建成员索引；每发现一个条目调用 on_entry，
+    /// 返回 false 表示取消（不写缓存/不返回半成品）。
+    fn build_index_with(
+        mut decoder: Decoder,
+        host: PathBuf,
+        kind: TarKind,
+        source: Option<Vec<u8>>,
+        on_entry: &mut dyn FnMut(&TarScanEntry) -> bool,
+    ) -> std::io::Result<Option<Self>> {
         let mut archive = tar::Archive::new(&mut decoder);
         let mut index = BTreeMap::new();
         let mut dirs = BTreeSet::new();
@@ -729,6 +777,9 @@ impl TarFs {
                 .ok()
                 .filter(|&v| v > 0)
                 .map(|v| v & 0o7777);
+            if !on_entry(&TarScanEntry { path: norm.clone() }) {
+                return Ok(None);
+            }
             if is_dir {
                 dirs.insert(norm);
             } else {
@@ -740,13 +791,13 @@ impl TarFs {
                 index.insert(norm, (pos, size, false, mtime, unix_mode));
             }
         }
-        Ok(Self {
+        Ok(Some(Self {
             host,
             kind,
             index,
             dirs,
             source,
-        })
+        }))
     }
 
     /// 重建解码器（磁盘 tar 或内存 tar，M46-9）。
@@ -1200,8 +1251,14 @@ pub fn is_vfs_archive(name: &str) -> bool {
         || n.ends_with(".tar.bz2")
         || n.ends_with(".tar.zst")
         || n.ends_with(".tar.xz")
+        || n.ends_with(".rar")
         || n.ends_with(".7z")
         || n.ends_with(".iso")
+}
+
+/// RAR-VFS：solid 判定（进入时给一次性能提示）。失败按非 solid 处理。
+pub fn is_solid_rar(host: &Path) -> bool {
+    RarFs::open(host).map(|r| r.solid()).unwrap_or(false)
 }
 
 /// 判断文件名是否为可识别的归档文件（filetype/预览等通用识别）。
@@ -1234,9 +1291,9 @@ mod indexed;
 #[cfg(test)]
 pub use indexed::wait_indexed;
 pub use indexed::{
-    IndexedArchiveFs, IsoFs, badge_for, cancel_index, clear_cache, configure_archive_cache,
-    discovered_members, index_status, indexing_hint, is_slow_format, needs_index_badge,
-    poll_active, preindex_entries, set_preindex_on_browse,
+    Bz2Fs, IndexedArchiveFs, IsoFs, badge_for, cancel_index, clear_cache, configure_archive_cache,
+    discovered_members, index_pending, index_status, indexing_hint, is_slow_format,
+    needs_index_badge, poll_active, preindex_entries, set_preindex_on_browse,
 };
 
 #[cfg(test)]
@@ -1272,11 +1329,11 @@ pub fn open_dispatch(host: &Path) -> std::io::Result<Box<dyn ArchiveFs>> {
     {
         // IDX-2：流式格式走索引后端（缓存命中跳过全扫；未命中后台建索引）。
         Ok(Box::new(indexed::IndexedArchiveFs::open(host)?))
-    } else if n.ends_with(".tar")
-        // M7-8 三形态（M21-E6 补缺：TarFs 支持但分发层漏接，导航不可达）。
-        || n.ends_with(".tar.bz2")
-    {
-        // IDX：tar.bz2 不接入索引（C binding + 性能双输），维持 TarFs 现状。
+    } else if n.ends_with(".tar.bz2") {
+        // ARCHIVE-INDEX：bz2 后台扫描成员表（只列成员，无检查点），
+        // 立即进入 VFS；读取走 TarFs 顺序解压。
+        Ok(Box::new(indexed::Bz2Fs::open(host)?))
+    } else if n.ends_with(".tar") {
         Ok(Box::new(TarFs::open(host)?))
     } else if n.ends_with(".iso") {
         // IDX-6：ISO 9660 虚拟浏览（isomage，直接 seek，无需索引）。
