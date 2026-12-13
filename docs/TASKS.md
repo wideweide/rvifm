@@ -1969,3 +1969,12 @@
 - [x] BZ2-IDX-2 block 索引 spike（2026-12-13 完成：报告 `docs/RESEARCH-BZ2-BLOCK-INDEX.md`；结论建议实现 v2，fork 约 150–250 行生产代码 + 测试；未改主程序）
 - [x] BZ2-IDX-3 并行 block 解码 **deferred**（依赖 v2 结论；v2 未落地前不启动）
 - [x] DOC-SYNC GUIDE bz2 v1/`.bz2list`/clear、NOTES 缓存格式与 spike 结论、ACCEPTANCE §202、ARCHIVE-CONTRACT bz2 v1（2026-12-13 完成）
+
+## BZ2-BLOCK — bzip2-rs fork 实现 block 索引（2026-12-13 用户指令；见 SPEC BZ2-IDX）
+
+> 来源：用户要求按 spike 结论落地 v2——创建 bzip2-rs fork、一次遍历产出 block 跨度、持久化并在成员读取时恢复。编号冲突检查：`BZ2-BLOCK` 在 docs/ 与 src/ 零命中。不发布。
+
+- [x] BZ2-BLOCK-1 vendor bzip2-rs 0.1.2 fork（保留 LICENSE/PATCHES.md）：Decoder/DecoderReader 记录 block 跨度并提供从 block 位偏移恢复的入口
+- [x] BZ2-BLOCK-2 `.bz2blocks` 缓存（magic/version/blocksize/spans，sha256 键、临时文件+rename、损坏删除、500MB LRU）与成员读取按最近 block 恢复（失败回退顺序解压）
+- [x] BZ2-BLOCK-3 回归与实机：单块 fixture 与多 block 测试（索引读 == 顺序解压）、缓存往返/损坏测试；firefox 72MB 扫描落盘 8149B block 表，二次进程秒开
+- [x] DOC-SYNC GUIDE/NOTES/ACCEPTANCE §203/ARCHIVE-CONTRACT/RESEARCH 报告同步 fork 维护与上游限制

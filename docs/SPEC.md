@@ -3991,9 +3991,9 @@ append_rules = [
 **MUST**
 
 1. **v1 成员索引持久化**：tar.bz2 首次扫描的成员表（路径/大小/mtime/是否目录/未压缩流偏移）写入 `.bz2list`（magic + version + 成员表）；键 = sha256(path+size+mtime)，路径沿用 `XDG_CACHE_HOME/rvifm/archive-index/`（HOME 回退），临时文件+rename，损坏/版本不符删除重建，计入 500MB LRU。构建仍走一次遍历；成员读取仍顺序解压，不构建检查点。
-2. **v2 block 索引**：先做只读 spike（`docs/RESEARCH-BZ2-BLOCK-INDEX.md`），确认 bzip2-rs block 边界恢复、位偏移、fork 改动量、上游策略；spike 结论前不实现。
+2. **v2 block 索引**：spike（`docs/RESEARCH-BZ2-BLOCK-INDEX.md`）确认后已落地——vendor bzip2-rs fork 在一次解压遍历中记录每个 block 的压缩位跨度与未压缩跨度，写入 `.bz2blocks`（与 `.bz2list` 同键、临时文件+rename、损坏删除、计入 LRU）。成员读取优先从最近 block 恢复解码；恢复失败回退顺序解压。不重写 Huffman/BWT/MTF 算法；只给 Decoder/DecoderReader 增加旁路记录与 `new_at` 恢复入口。
 3. **v3 并行 block 解码**：维持 deferred，依赖 v2 结论。
 
-**SIMPLIFIED**：不引入新 crate；bz2 不接入 iluvatar；v2 若实现只 fork/vendor bzip2-rs（MIT/Apache），不依赖 C bzip2。
+**SIMPLIFIED**：不引入新的外部 crate；bz2 不接入 iluvatar；fork 保留原包名/许可证与 PATCHES.md，不依赖 C bzip2；bzip2-rs 0.1.2 对“压缩块略大于 max_blocksize 的不可压缩流”有上游限制，回退顺序解压。
 
-**门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §202 验证。
+**门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §202/§203 验证。

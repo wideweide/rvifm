@@ -2336,6 +2336,14 @@
 - [x] BI-2 同一缓存目录下重启进程，第二次打开直接装载成员表，列表秒开、无「索引中」进度。
 - [x] BI-3 归档 mtime/size 变化换缓存键；缓存损坏/版本不符删除重建，不 panic（bz2_list_cache_roundtrip_and_corrupt）。
 - [x] BI-4 .bz2list 计入 archive-index 500MB LRU（archive_index_prunes_to_limit 混入 bz2list）。
-- [x] BI-5 成员读取仍顺序解压（靠后成员慢），GUIDE 已说明 v1 只加速列表。
+- [x] BI-5 v1-only（`.bz2blocks` 缺失）时成员读取顺序解压；v2 落盘后按 block 恢复（见 §203），GUIDE 已说明区别。
 - [x] BI-6 block 索引 spike 报告 docs/RESEARCH-BZ2-BLOCK-INDEX.md 存在，覆盖状态恢复、边界定位、fork 改动量、上游策略四问，结论「建议实现 v2」。
 - [x] BI-7 BZ2-IDX-3 并行解码维持 deferred（TASKS 已标记）。
+
+## 203. BZ2-BLOCK — bzip2-rs fork 的 block 索引（见 SPEC BZ2-IDX）
+
+- [x] BB-1 vendor/bzip2-rs 保留原包名/许可证/PATCHES.md；Decoder 记录 block 跨度、提供从 block 位偏移恢复的入口，不改 Huffman/BWT/MTF 算法。
+- [x] BB-2 一次解压遍历同时产出成员表与 block 跨度；firefox 72MB 实机落盘 `.bz2list` 4485B + `.bz2blocks` 8149B。
+- [x] BB-3 多 block 归档的成员读取结果等于顺序解压（`bz2_multi_block_indexed_read_matches_sequential` / `bz2_block_index_reads_like_sequential`）；恢复失败回退顺序解压。
+- [x] BB-4 `.bz2blocks` 缓存 magic/version/blocksize/spans，损坏/版本不符删除重建；计入 500MB LRU（`bz2_blocks_cache_roundtrip_and_corrupt`）。
+- [x] BB-5 二次进程打开命中两份缓存，列表秒开、状态列 ✓；首扫仍约 30s（GUIDE 不承诺首次速度）。

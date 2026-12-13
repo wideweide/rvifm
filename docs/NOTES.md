@@ -3490,3 +3490,21 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 未改主程序；v2 是否落地待用户确认。**v3 维持 deferred**。若 fork，vendor bzip2-rs 0.1.2
 并保留 MIT/Apache LICENSE 与 PATCHES.md；上游可先提 PR，不活跃则长期 vendor，
 升级时重放 patch 并跑“全量 vs 逐 block”对照测试。
+
+## BZ2-BLOCK 实现（2026-12-13）
+
+- **vendor fork**：`vendor/bzip2-rs/` 基于 0.1.2（MIT/Apache，LICENSE 与 PATCHES.md 同目录），
+  以本地 path 依赖替换 crates.io 版本；包名/命名空间 `bzip2_rs` 不变。仅给
+  `Decoder`/`DecoderReader` 加旁路记录（`BlockSpan {comp_bit_start, comp_bit_end,
+  uncomp_start, uncomp_len}`）、`new_at(header, bit_offset)` 恢复入口与 `close_block()`；
+  Huffman/BWT/MTF/RLE 算法未改。`close_block()` 处理 tar 扫描在归档结束标记处停止、
+  最后一块未收到零长度读的情况。
+- **缓存**：`.bz2blocks` = magic `RVBZ2B` + version 1 + blocksize u8 + span 数 + 每块 4×u64；
+  与 `.bz2list` 同 sha256 键、临时文件+rename、损坏/版本不符删除；LRU 同时计入
+  `.idx/.bz2list/.bz2blocks`。
+- **读取**：`TarFs::read_block` 先按成员未压缩偏移选最近 block，从 `comp_bit_start/8`
+  定位并 `new_at` 恢复，跳过块内偏移后读取；任何失败回退原顺序解压。首扫仍 ~30s，
+  本方案只加速二次打开与成员随机读。
+- **上游限制**：bzip2-rs 0.1.2 对“压缩块略大于 max_blocksize 的不可压缩流”会在扫描时
+  报 `huffman bitstream truncated`（原始 crate 同样复现，非 fork 引入）；此类归档回退
+  顺序解压/不落 block 表。多 block 可压缩流已用 bzip2 CLI 生成 fixture 验证。

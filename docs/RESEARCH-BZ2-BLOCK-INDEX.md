@@ -1,7 +1,8 @@
 # RESEARCH — BZ2 block 索引 spike（2026-12-13）
 
 > 范围：只读 `bzip2-rs 0.1.2` 源码，评估 fork 生成 block 索引的可行性。
-> 本报告不修改主程序；v2 是否实现由用户决定。
+> 报告部分不修改主程序；用户随后要求落地 v2，实现见 `vendor/bzip2-rs/`
+> 与 NOTES「BZ2-BLOCK 实现」。
 
 ## 0. 结论（TL;DR）
 
@@ -91,3 +92,6 @@
 - 多流拼接/randomised/损坏归档 → 回退现有全扫；不 panic。
 - fork 维护成本 → 改动集中在 Decoder 旁路，算法零改动；vendor 补丁可审阅。
 - 首扫仍 ~30s；README/GUIDE 不得把 v2 宣传成“首次变快”。
+- 实测上游 bzip2-rs 0.1.2 对“压缩块略大于 max_blocksize 的不可压缩流”会在扫描时报
+  `huffman bitstream truncated`（原始 crate 复现，与 fork 无关）；这类流回退顺序解压，
+  不落 block 表。多 block 可压缩流已覆盖恢复一致性测试。
