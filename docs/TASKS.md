@@ -1983,7 +1983,7 @@
 
 > 来源：用户指令——fork + block 索引已落地，读取靠后成员已加速，但首扫仍约 30s；本轮不推翻 fork/block 索引，专做首扫加速 spike 并重评 v3。硬约束见 goal（不破坏 BlockSpan/new_at/close_block 语义；替代方案需计入 block 索引适配成本；同硬件同 firefox 72MB 样本取数；MIT/Apache 或更宽松；v3 决定须基于 spike 数据并经用户确认）。编号冲突检查：`BZ2-PAR` 前缀在 docs/ 与 src/ 零命中。顺序：BZ2-PAR-1 → 2 → 3 → 4。不实现并行解码，不发布。
 
-- [ ] BZ2-PAR-1 fork 并行能力确认：读 vendor/bzip2-rs 源码确认 rayon/并行路径有无；评估 block 独立性、状态机是否支持多块并行有序输出、BlockSpan 记录一致性；结论写 RESEARCH「并行解码可行性」章节 + NOTES 一行（见 RESEARCH-BZ2-BLOCK-INDEX）
+- [x] BZ2-PAR-1 fork 并行能力确认：读 vendor/bzip2-rs 源码确认 rayon/并行路径有无；评估 block 独立性、状态机是否支持多块并行有序输出、BlockSpan 记录一致性；结论写 RESEARCH「并行解码可行性」章节 + NOTES 一行（见 RESEARCH-BZ2-BLOCK-INDEX）
 - [x] BZ2-PAR-2 首扫加速 spike（examples/ 独立 bin，不进默认构建）：方案 A fork 并行 / B lbzip2 单线程·并行 / C fork 单线程基线，同硬件同 firefox 72MB 样本同缓存口径测首扫耗时；B 评估承载 BlockSpan/new_at/close_block 语义的重做成本；对比表入 RESEARCH，三方案数据入 NOTES（见 RESEARCH-BZ2-BLOCK-INDEX）
 - [x] BZ2-PAR-3 v3 优先级重评估与决策：基于 spike 数据在 NOTES 给出「提前 / 维持 deferred / 替换」明确建议与数据依据；不实现并行解码，用户确认前不开实现任务；如维持 deferred，GUIDE 说明首扫边界
 - [x] BZ2-PAR-4 文档与验收同步：GUIDE/NOTES/ACCEPTANCE §204/ARCHIVE-CONTRACT 一致（首扫约 30s、二次秒开、读取已加速、已知上游限制），不承诺首扫已变快
