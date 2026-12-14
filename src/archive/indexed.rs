@@ -1308,6 +1308,13 @@ pub fn retry_index(host: &Path) -> bool {
     true
 }
 
+/// followup-2：当前状态栏文案是否属于「归档索引状态」——是则允许被下一次
+/// poll_active 结果（进度/失败/完成/重排队）覆盖。防止 retry 的「已重新排队索引」
+/// 挡住再次失败的信息。
+pub fn is_archive_status_msg(msg: &str) -> bool {
+    msg.starts_with("索引") || msg.starts_with("已重新排队索引")
+}
+
 /// IDX-4：主循环轮询——活动 tab 在归档视图时：索引完成 → 刷新列表；
 /// 索引中 → 状态栏进度文案。返回 Some(msg) 由调用方决定是否覆盖状态栏。
 pub fn poll_active(
@@ -1558,6 +1565,16 @@ mod tests {
         assert_eq!(slow_cell.style.fg, Some(ratatui::style::Color::Yellow));
 
         jobs().lock().unwrap().remove(&host);
+    }
+
+    #[test]
+    fn archive_status_msg_detection() {
+        // followup-2：retry 的「已重新排队索引」也属归档索引状态，允许被失败信息覆盖。
+        assert!(is_archive_status_msg("索引中 2% · 成员 834"));
+        assert!(is_archive_status_msg("已重新排队索引"));
+        assert!(is_archive_status_msg("索引失败：文件已损坏"));
+        assert!(!is_archive_status_msg("已取消"));
+        assert!(!is_archive_status_msg("已清理 3 个索引文件"));
     }
 
     #[test]

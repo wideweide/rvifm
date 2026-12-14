@@ -3769,5 +3769,12 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **修复**：`poll_active` 文案在 `msg.is_none() || msg 以「索引」开头` 时覆盖——归档索引状态每帧更新，用户消息（已删除等）不被冲掉。失败后立即显示，无需交互触发。
 - **问题 2 根因**：`:archive-index retry` 原强制带路径；用户期望焦点在压缩文件或归档 VFS 内时无参即可重试；且任务已被移除时无法「重新生成」。
 - **修复**：无参时取焦点归档（`Location::Archive` 用 host；物理目录取光标压缩文件）；`retry_index` 任务不存在时新建（`job_kind_for` 按名判 Bz2/Iluvatar）并重新入队。显式路径仍可用。
-- **验证**：`retry_creates_job_when_none_exists`（无任务时 retry 新建）、`archive_index_retry_no_arg_uses_focused_file`（光标在压缩文件时无参不报「用法」）。契约 §2/§7 与 GUIDE 同步。两项均用 TestBackend。
+- **验证**：`retry_creates_job_when_none_exists`（无任务时 retry 新建）、`archive_index_retry_no_arg_uses_focused_file`（光标在压缩文件时无参不报「用法」）。契约 §2/§7 与 GUIDE 同步。
+
+## FIX-A1 followup-2（2026-12-14 用户实测：retry 后再次失败仍不显示）
+
+- **复现**：首次失败已能立即显示；执行 `:archive-index retry` 后状态栏一直显示「已重新排队索引」，再次失败也不显示失败信息。
+- **根因**：retry 命令的成功文案「已重新排队索引」以 `已` 开头，followup-1 的守卫只认 `starts_with("索引")`，该文案不匹配 → 再次失败时 `poll_active` 的失败信息被 `msg.is_none()` 挡回，状态栏停在 retry 文案。
+- **修复**：守卫抽出纯函数 `is_archive_status_msg`（`starts_with("索引") || starts_with("已重新排队索引")`），主循环用它判定可覆盖文案；retry 的重排队文案属归档索引状态，再次失败立即替换。用户其它消息（「已取消」「已清理 N 个索引文件」等）不以这两个前缀开头，不会被误覆盖。
+- **验证**：`archive_status_msg_detection` 断言进度/重排队/失败文案可覆盖、「已取消」「已清理」不可覆盖。两项均用 TestBackend。
 

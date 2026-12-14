@@ -2057,3 +2057,4 @@
 
 - [x] FIX-A1-FU1 失败信息即时显示：`msg` 帧外持久挡住 `poll_active` 失败文案——改为 msg 为空或以「索引」开头即覆盖，进度停止后立即显示失败原因，无需按键/鼠标触发；回归随 FIX-A1
 - [x] FIX-A1-FU2 无参 retry：`:archive-index retry` 无参取焦点归档（VFS host / 光标压缩文件），任务不存在时新建重扫；`retry_creates_job_when_none_exists` / `archive_index_retry_no_arg_uses_focused_file` 回归；契约 §2/§7 与 GUIDE 同步
+- [x] FIX-A1-FU3 retry 后再次失败仍显示：守卫抽出 `is_archive_status_msg`（`索引` / `已重新排队索引` 前缀），retry 文案属可覆盖状态，再次失败立即替换；`archive_status_msg_detection` 回归；契约 §7 同步
