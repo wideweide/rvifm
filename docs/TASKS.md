@@ -1582,6 +1582,8 @@
 ## CI-FIX — main CI 转绿（2026-12-05 用户指令「其它按建议执行」，见 SPEC CI-FIX 节）
 
 > 来源：main 自 `64fa1d7`（2026-12-04）起 CI 连续红灯，而各批次文档仍写「全绿」（只是本机门禁结论）。执行顺序（用户确认）：CI-FIX-1 → CI-FIX-2 → CI-FIX-3，CI 转绿后再关闭 REPLACE-CONF-4。
+>
+> CI-TIER 口径（2026-12-14）：本批次及后续 `CI-FIX-*` **按集中清理节奏执行**——每 5 轮或每个里程碑结束集中处理积压的 L1 失败；仅跨平台敏感改动（`#[cfg(unix)]`/`#[cfg(windows)]`/`target_os`/CI workflow，如 CI-FIX-11）需立即等 L1 结论并修复，不要求每轮遇到任意 L1 失败就停下。历史条目记录的是当时的执行事实，不表示当前每轮阻塞规则。
 
 - [x] CI-FIX-1 REPLACE 测试跨平台修复：两个测试的第二个场景先恢复夹具；确认流程查看区标题按栏宽从左省略路径（文件名与「· 替换确认」始终可见）+ 单测（见 SPEC CI-FIX 1；2026-12-05 完成：本机 Windows 全量 868 单测 + 10 集成通过）
 - [x] CI-FIX-2 Windows test job 失败用例定位与修复：lib test 在 Windows 编译不过（`fca5a27` 的两个降级测试用了 `std::os::unix` / `set_mode`），抽出跨平台 `set_writable`；清掉 Windows 专属 clippy 噪音（见 SPEC CI-FIX 2；2026-12-05 完成：本机 Windows 全量 868 单测 + 10 集成通过；windows-latest 结论随 CI-FIX-3 回填）
@@ -2018,4 +2020,4 @@
 - [x] CI-TIER-1 AGENTS.md §6 重组为 L0/L1/L2 三层：L0 本地项每轮必过；L1 push 后异步、失败只记录 STATE + 例外（跨平台敏感）+ 每 5 轮/里程碑集中清理；L2 沿用发布门禁；删除「每轮核对 CI 并阻塞/红灯先修」表述；NOTES 记录分层理由与例外清单
 - [x] CI-TIER-2 §3 执行循环与自动续轮同步：push 后 L0 提交前已过、L1 按 §6.2 异步记录（例外等结论）；停止条件「质量门禁未通过」明确为 L0 失败，L1 失败只记录不暂停；「main 红灯先修」限定为集中清理/跨平台例外
 - [x] CI-TIER-3 STATE.md CI 记录方式调整：明确 L0 每轮记录本地门禁通过/失败；L1 记录最近 run 链接与结论、失败注明「已登记 CI-FIX 或待集中清理」；不再要求每轮 CI 全绿才能关闭任务（跨平台例外除外）；不改其他结构
-- [ ] CI-TIER-4 文档一致性检查：全局搜索 AGENTS/TASKS/STATE/NOTES 中「每轮 CI」「main 红灯先修」「CI 全绿才能关闭任务」等表述并修正冲突；NOTES 记录调整范围/保留例外/清理节奏；CI-FIX 批次保留并注明按集中清理节奏执行
+- [x] CI-TIER-4 文档一致性检查：全局搜索 AGENTS/TASKS/STATE/NOTES 中「每轮 CI」「main 红灯先修」「CI 全绿才能关闭任务」等表述并修正冲突；NOTES 记录调整范围/保留例外/清理节奏；CI-FIX 批次保留并注明按集中清理节奏执行
