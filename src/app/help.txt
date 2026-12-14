@@ -118,6 +118,8 @@ rvifm 帮助（vim 风格文件管理器）
                   归档创建（内建 zip/tar/tar.gz/7z；rar/cab/lzh/tar.* 走外部 CLI；
                   tags 优先，空=光标条目；源=焦点 pane、产物落在对侧 pane；
                   无参按默认直接执行，-i 打开交互对话框；校验默认 md5）
+  :archive-index status | cancel <路径> | delete <路径> | clear | retry <路径>
+                  归档索引管理：列出任务/缓存、取消单条、删除单条缓存、清理全部、重试失败
   :chmod [-R] <mode>  批量属性（八进制/符号 u+x；POSIX only）
   :extract [目录]  归档解压到磁盘（zip-slip 防护；u 可撤销；缺省对侧 pane，
                   完成后立即刷新目标栏列表）

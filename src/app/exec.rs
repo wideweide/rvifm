@@ -726,12 +726,28 @@ pub(crate) fn command_completion_candidates(
     state: &AppState,
 ) -> (Vec<String>, Vec<String>) {
     let external = input.starts_with('!');
-    let token = input
-        .trim_start_matches('!')
-        .split_whitespace()
-        .next()
-        .unwrap_or("")
-        .to_owned();
+    let bare = input.trim_start_matches('!').trim_start_matches(':');
+    let token = bare.split_whitespace().next().unwrap_or("").to_owned();
+    // ARCHIVE-DOC：`:archive-index <Tab>` 补子命令，而不是只补命令名。
+    if !external && token == "archive-index" {
+        let sub_prefix = bare.split_whitespace().nth(1).unwrap_or("");
+        const SUBS: &[(&str, &str)] = &[
+            ("status", "列出索引任务与已缓存文件"),
+            ("cancel", "取消指定归档的构建任务"),
+            ("delete", "删除指定归档的索引缓存"),
+            ("clear", "清理全部索引缓存并刷新状态列"),
+            ("retry", "重试指定归档的失败索引"),
+        ];
+        let infos: Vec<(String, String)> = SUBS
+            .iter()
+            .filter(|(name, _)| name.starts_with(sub_prefix))
+            .map(|(name, desc)| ((*name).to_owned(), (*desc).to_owned()))
+            .collect();
+        return (
+            infos.iter().map(|(n, _)| n.clone()).collect(),
+            infos.into_iter().map(|(_, d)| d).collect(),
+        );
+    }
     let scores = crate::frecency::cmd_scores();
     if external {
         // M118-15：按完整输入前缀匹配（含参数/路径），避免 `!ls /no/such`

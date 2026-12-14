@@ -3717,3 +3717,10 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **刷新触发方式**：命令同步执行刷新，不依赖轮询；与 ARCHIVE-IDX-MGMT 的单条 delete 共用 `JOBS` 清理语义（delete 只清单 host，clear 清全部 done/failed）。
 - **回归**：`clear_jobs_drops_done_but_keeps_building` 断言 done 被移除、构建中保留。契约 §2 与 GUIDE 已同步。
 
+## ARCHIVE-DOC 覆盖确认（2026-12-14，三处缺哪补哪）
+
+- **GUIDE / ARCHIVE-CONTRACT**：已有归档浏览/创建/解压章节，但 `:archive-index` 子命令只零散提到 status/cancel/clear → 本批补全 `status`（任务+缓存）、`cancel <路径>`、`delete <路径>`、`clear`（含刷新）、`retry <路径>`，并补失败态行为（§7）。**已补**。
+- **命令补全**：原 `command_completion_candidates` 只按 `COMMAND_NAMES` 补命令名，`:archive-index ` 无子命令候选；`help.txt` 也无条目（描述为空）→ 新增 `archive-index` 子命令候选（status/cancel/delete/clear/retry + 中文描述，按输入前缀过滤）与 help.txt 一行。**已补**；回归 `archive_index_subcommand_completion`。
+- **tutor**：`archive_ops` 模块原 5 项（进入/创建/校验/7z/解压/成员粘贴/成员打开）无索引查看/清理 → 新增 `archive_index` 项（status 查看 + clear 清理 + 单条 cancel/delete/retry + 失败态说明）。模块数不变、项数 128→129，命令覆盖 61/67→62/67；README/GUIDE 计数已同步（harness R16 校验）。**已补**。
+- **保留/未改**：§6 L0/L1/L2、发布门禁、§5 硬约束未动；未引入新 crate；命令命名沿用 `:archive-index <子命令>` 风格。
+
