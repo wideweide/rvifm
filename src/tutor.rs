@@ -520,11 +520,12 @@ mod tests {
     fn builtin_modules_count_is_current() {
         // M46-12/M95/M104/M109：14 模块 126 项（M109 移除 :diff 条目）；
         // REPLACE-4：+1（search_filter 增 :replace 条目）= 127；
-        // SCOPE-3：+1（search_filter 增「标记后 :grep 只检索选中项」条目）= 128。
+        // SCOPE-3：+1（search_filter 增「标记后 :grep 只检索选中项」条目）= 128；
+        // ARCHIVE-DOC：+1（archive_ops 增 archive_index 查看/清理索引条目）= 129。
         let modules = builtin_modules();
         assert_eq!(modules.len(), 14, "模块数应为 14");
         let total: usize = modules.iter().map(|m| m.items.len()).sum();
-        assert_eq!(total, 128, "导师条目总数应为 128");
+        assert_eq!(total, 129, "导师条目总数应为 129");
     }
 
     #[test]
