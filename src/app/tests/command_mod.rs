@@ -14,6 +14,36 @@ fn archive_index_status_parses_subcommand() {
 }
 
 #[test]
+fn archive_index_subcommand_completion() {
+    // ARCHIVE-DOC：`:archive-index ` 补子命令（非仅命令名），描述一一对应。
+    let (_tmp, state) = make_state(1);
+    let (cands, descs) = crate::app::exec::command_completion_candidates("archive-index ", &state);
+    assert_eq!(cands.len(), descs.len());
+    for sub in ["status", "cancel", "delete", "clear", "retry"] {
+        assert!(cands.iter().any(|c| c == sub), "缺子命令 {sub}: {cands:?}");
+    }
+    let (prefixed, _) = crate::app::exec::command_completion_candidates("archive-index st", &state);
+    assert_eq!(prefixed, vec!["status".to_owned()]);
+}
+
+#[test]
+fn archive_index_retry_no_arg_uses_focused_file() {
+    // 无参 retry：焦点在压缩文件上时取该文件路径，不报「用法」。
+    let (tmp, mut state) = make_state(1);
+    let arc = tmp.path().join("demo.tar.gz");
+    std::fs::write(&arc, b"x").unwrap();
+    // 把光标条目换成压缩归档。
+    state.active_tab_mut().entries[0].name = "demo.tar.gz".to_owned();
+    state.active_tab_mut().entries[0].is_dir = false;
+    match exec_command_impl(&mut state, "archive-index retry") {
+        Ok(ExecOutcome::Done { msg: Some(m) }) => {
+            assert!(!m.contains("用法"), "无参 retry 应解析焦点文件: {m}");
+        }
+        other => panic!("无参 retry 失败: {other:?}"),
+    }
+}
+
+#[test]
 fn m783_command_descriptions_not_path_fallback() {
     let infos = crate::app::exec::command_infos();
     for name in [

@@ -1257,17 +1257,38 @@ fn failure_message(job: &IndexJob, host: &Path) -> String {
     format!("{reason} · 按 :archive-index retry {} 重试", host.display())
 }
 
-/// ARCHIVE-ERR-FIX：重试指定归档的索引——重置失败/完成态并重新入队。
-/// 返回 true 表示确实重新排入任务；不存在该任务返回 false。
+/// 按归档名判定 JobKind（tar.bz2 → Bz2，其余索引类 → Iluvatar）。
+fn job_kind_for(host: &Path) -> JobKind {
+    let name = host
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if name.ends_with(".tar.bz2") || name.ends_with(".tbz2") {
+        JobKind::Bz2
+    } else {
+        JobKind::Iluvatar
+    }
+}
+
+/// ARCHIVE-ERR-FIX / 无参重试：重置失败/完成态并重新入队；任务不存在时
+/// 新建一个（从零重扫），使「重新生成索引」在任务已被移除后仍然可用。
+/// 返回 true 表示确实重新排入任务。
 pub fn retry_index(host: &Path) -> bool {
     let job = {
-        let map = match jobs().lock() {
+        let mut map = match jobs().lock() {
             Ok(m) => m,
             Err(_) => return false,
         };
         match map.get(host).cloned() {
             Some(j) => j,
-            None => return false,
+            None => {
+                // 无既有任务：新建并注册，保证重试总能重新开始。
+                let kind = job_kind_for(host);
+                let j = IndexJob::new(kind);
+                map.insert(host.to_path_buf(), j.clone());
+                j
+            }
         }
     };
     if let Ok(mut err) = job.error.lock() {
@@ -1536,6 +1557,18 @@ mod tests {
         let [slow_cell, _] = crate::app::status_cell_spans(Some("!"), None);
         assert_eq!(slow_cell.style.fg, Some(ratatui::style::Color::Yellow));
 
+        jobs().lock().unwrap().remove(&host);
+    }
+
+    #[test]
+    fn retry_creates_job_when_none_exists() {
+        // 无参/重生成：任务不存在时 retry 也能新建并重新排队。
+        let dir = tempfile::TempDir::new().unwrap();
+        let host = dir.path().join("fresh.tar.gz");
+        std::fs::write(&host, b"x").unwrap();
+        assert!(!jobs().lock().unwrap().contains_key(&host));
+        assert!(retry_index(&host));
+        assert!(jobs().lock().unwrap().contains_key(&host));
         jobs().lock().unwrap().remove(&host);
     }
 

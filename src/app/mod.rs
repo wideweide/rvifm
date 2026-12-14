@@ -1672,8 +1672,12 @@ fn run_with_initial_mode(
         // IDX-4/8：归档索引任务轮询（完成刷新列表 / 进度文案）+ 目录预热。
         {
             let cfg = state.config.clone();
+            // FIX-A1-followup：msg 在帧外声明、跨帧持久。归档索引状态（进度/失败/完成）
+            // 必须每帧覆盖上一次的同类文案，不能被 msg.is_none() 挡住——否则失败后状态栏
+            // 一直停在最后一条进度文案，只有按键清空 msg 才显示失败信息。
+            let stale_index_msg = msg.as_deref().is_some_and(|m| m.starts_with("索引"));
             if let Some(m) = crate::archive::poll_active(&mut state, &cfg)
-                && msg.is_none()
+                && (msg.is_none() || stale_index_msg)
             {
                 msg = Some(m);
             }

@@ -3761,5 +3761,13 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 
 - **复现/根因**：焦点在右栏按 `/` 时，左右两栏标题都变成下划线铺满 + 闪烁光标。`render()` 左栏的 `left_search_input` 只看 `InputMode::Search`，未判 `left_focused`；右栏（`render_right_pane`）已有 `focus == Right` 守卫，所以只需修左栏。
 - **修复**：`left_search_input` 加 `if left_focused` 守卫；非焦点左栏标题照常显示路径/过滤/分支。无新组件，复用 SEARCH-UNIFY 的 `search_input_spans`/`render_search_input_line`。
-- **验证**：`search_input_line_only_on_focused_pane` 用 TestBackend 双栏渲染，分别断言焦点左/焦点右时只有焦点栏标题含输入串。两项均用 TestBackend。
+- **验证**：`search_input_line_only_on_focused_pane` 用 TestBackend 双栏渲染，分别断言焦点左/焦点右时只有焦点栏标题含输入串。
+
+## FIX-A1-followup（2026-12-14 用户实测：失败信息延迟 + 无参重试）
+
+- **问题 1 根因**：`run()` 里 `let mut msg` 在**帧外**声明、跨帧持久；主循环用 `msg.is_none()` 决定是否采纳 `poll_active` 的文案。进度文案「索引中 2% · 成员 834」写入 msg 后，下一帧 `poll_active` 返回失败信息，但 `msg.is_none()` 为 false → 失败信息被挡，状态栏停在最后一条进度文案，只有按键/鼠标清空 msg 才显示失败（与用户「鼠标选中才出现」一致）。
+- **修复**：`poll_active` 文案在 `msg.is_none() || msg 以「索引」开头` 时覆盖——归档索引状态每帧更新，用户消息（已删除等）不被冲掉。失败后立即显示，无需交互触发。
+- **问题 2 根因**：`:archive-index retry` 原强制带路径；用户期望焦点在压缩文件或归档 VFS 内时无参即可重试；且任务已被移除时无法「重新生成」。
+- **修复**：无参时取焦点归档（`Location::Archive` 用 host；物理目录取光标压缩文件）；`retry_index` 任务不存在时新建（`job_kind_for` 按名判 Bz2/Iluvatar）并重新入队。显式路径仍可用。
+- **验证**：`retry_creates_job_when_none_exists`（无任务时 retry 新建）、`archive_index_retry_no_arg_uses_focused_file`（光标在压缩文件时无参不报「用法」）。契约 §2/§7 与 GUIDE 同步。两项均用 TestBackend。
 

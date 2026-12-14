@@ -2052,3 +2052,8 @@
 - [x] FIX-A4-3 Visual 选中高亮渲染：诊断 token 缺失还是渲染未应用；frecency/O/grep 用 `visual_cursor`/`visual_selected` 与目录列表一致；NOTES 记根因与验证方式
 - [x] FIX-A4-4 `t` 在 Visual 下的语义：诊断 Normal 分支拦截；Visual `t` 标记选区并退出、状态栏 `N tagged`；Normal `t` 不变；先修解析层；NOTES 记根因与分支隔离
 - [x] FIX-A4-5 `/` 搜索视觉只作用焦点栏：诊断未按焦点过滤；下划线+闪烁光标仅在焦点栏标题，非焦点栏原样；NOTES 记根因与焦点判断
+
+### FIX-A followup（2026-12-14 用户实测，2 项）
+
+- [x] FIX-A1-FU1 失败信息即时显示：`msg` 帧外持久挡住 `poll_active` 失败文案——改为 msg 为空或以「索引」开头即覆盖，进度停止后立即显示失败原因，无需按键/鼠标触发；回归随 FIX-A1
+- [x] FIX-A1-FU2 无参 retry：`:archive-index retry` 无参取焦点归档（VFS host / 光标压缩文件），任务不存在时新建重扫；`retry_creates_job_when_none_exists` / `archive_index_retry_no_arg_uses_focused_file` 回归；契约 §2/§7 与 GUIDE 同步

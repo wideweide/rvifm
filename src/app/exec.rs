@@ -4151,11 +4151,27 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
                     })
                 }
                 Some(s) if s == "retry" => {
-                    // ARCHIVE-ERR-FIX：失败索引的重试入口（重新入队，不重复新造命名）。
-                    let host = parts
-                        .next()
-                        .map(std::path::PathBuf::from)
-                        .ok_or_else(|| "用法: :archive-index retry <归档路径>".to_owned())?;
+                    // ARCHIVE-ERR-FIX / 无参重试：缺路径时取焦点归档——活动 tab 在归档 VFS
+                    // （Location::Archive）直接用 host；否则取光标所在压缩文件。
+                    let host = match parts.next() {
+                        Some(p) => std::path::PathBuf::from(p),
+                        None => match &state.active_tab().location {
+                            crate::tab::Location::Archive { host, .. } => host.clone(),
+                            crate::tab::Location::Physical(dir) => {
+                            // 光标停在压缩文件上时取其路径。
+                            state
+                                .active_tab()
+                                .entries
+                                .get(state.active_tab().cursor)
+                                .map(|e| dir.join(&e.name))
+                                .unwrap_or_else(|| dir.to_path_buf())
+                        }
+                        _ => std::path::PathBuf::new(),
+                    }
+                    };
+                    if host.as_os_str().is_empty() {
+                        return Err("用法: :archive-index retry <归档路径>（或焦点在归档/VFS 时无参）".to_owned());
+                    }
                     let ok = crate::archive::retry_index(&host);
                     Ok(ExecOutcome::Done {
                         msg: Some(if ok {
@@ -4166,7 +4182,7 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
                     })
                 }
                 _ => Err(
-                    "用法: :archive-index status | cancel <路径> | delete <路径> | clear | retry <路径>".to_owned(),
+                    "用法: :archive-index status | cancel <路径> | delete <路径> | clear | retry [<路径>]".to_owned(),
                 ),
             }
         }
