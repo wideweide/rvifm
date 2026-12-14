@@ -2027,5 +2027,5 @@
 > 来源：用户指令——AGENTS 原文第 4 步实现、第 7 步才更新文档，文档非先行；全文无 FIX/CONFIRM/FEAT/DOC 分类与「根因先行」。本轮只补两项工作流，不修改 §6 的 L0/L1/L2 分层。硬约束：文档先行顺序为「先更新文档→登记 TASKS→实现→同步 ACCEPTANCE/STATE」；纯 bug 修复先 NOTES 记复现与根因再改代码；文档先行例外（纯格式/拼写、无行为变更重构）需 NOTES 注明；迭代上限统一 3 轮并与现有条款合并；CONFIRM 类出结论到 NOTES 后继续下一轮、不暂停；不删 §5 硬约束/§4 停止条件/发布门禁；不引入新文档。编号冲突检查：`WF-` 前缀在 docs/ 与 AGENTS.md 零命中。顺序：WF-DOC-FIRST → WF-BUGFIX → WF-SYNC。不发布。
 
 - [x] WF-DOC-FIRST 文档先行落地：§3 在「实现」前插入文档先行步骤（行为变更先更新 SPEC/契约 + NOTES 决策，再登记 TASKS，再实现；FIX 类先 NOTES 复现与根因）；§2 表后补「文档先行是断网/换模型后可续传的前提」；NOTES 记理由与例外
-- [ ] WF-BUGFIX Bug 修复流程分类：§3 新增「任务类型与处理方式」小节定义 FIX/CONFIRM/FEAT/DOC 及处理方式，与现有迭代上限合并为统一 3 轮；写明 CONFIRM 与自动续轮关系（出结论后继续、不暂停）；NOTES 记分类理由/CONFIRM 判定标准/3 轮保留理由
+- [x] WF-BUGFIX Bug 修复流程分类：§3 新增「任务类型与处理方式」小节定义 FIX/CONFIRM/FEAT/DOC 及处理方式，与现有迭代上限合并为统一 3 轮；写明 CONFIRM 与自动续轮关系（出结论后继续、不暂停）；NOTES 记分类理由/CONFIRM 判定标准/3 轮保留理由
 - [ ] WF-SYNC 文档一致性检查：全局搜 AGENTS/TASKS/STATE/NOTES 中「先改代码后补文档」「FIX 类直接改」「每轮等 CI」等冲突表述并修正（§6 L0/L1/L2 不变）；NOTES 记调整范围/保留例外/未改动规则
