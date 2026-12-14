@@ -3648,3 +3648,13 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **键位语义**：未改 `keys.rs`/`exec.rs`，`/` 进入、`Esc` 退出、`n/N` 跳转、`Enter` 提交完全不变。
 - **回归**：`search_input_line_shared_by_directory_and_o` 断言共享组件宽度/下划线与目录列表 topline 的 `/foo` + 全行下划线；`status_hint_removed_from_regular_lists` 同时覆盖提示移除。1049 lib + 13 CLI、clippy all-targets / build / harness 全绿。
 
+## CI-TIER-1 决策（2026-12-14，CI 门禁分层）
+
+- **分层理由**：原 AGENTS §3/§6/自动续轮三处叠加——每轮 push 后阻塞等 main CI + 红灯先修——使快速迭代被远程 CI（约 10 分钟 fuzz/双平台）拖慢，且「本机全绿不等于 CI 绿」的历史教训（main 连续 18 次红灯仍写全绿）需要的是**记录与定期清理**，不是每轮阻塞。分层只改「是否阻塞」，不取消 CI。
+- **L0（每轮必过，阻塞提交）**：`cargo fmt --check` / 当前平台 `cargo clippy --all-targets -D warnings` / `cargo build` / `cargo test` / `--version`·`--help` 冒烟；不过不得提交，等同自动续轮停止条件 1。
+- **L1（异步，不阻塞）**：push 后 CI 照常跑 test×3 / fuzz / supply-chain / harness consistency；失败只记 STATE（job + run 链接，不写全绿），下一轮照常开始。
+- **跨平台敏感例外清单（必须等 L1 结论）**：改动含 `#[cfg(unix)]` / `#[cfg(windows)]` / `target_os` / CI workflow 文件；以及含 `#[cfg(unix)]`/`#[cfg(test)]` 的跨平台测试代码（`cargo check --target x86_64-unknown-linux-gnu --all-targets` 以 CI 为准，本机 russh 后无法交叉构建 aws-lc-sys）。此类问题本地 L0 不可见，仍适用「main 红灯先修 CI」。
+- **定期清理节奏**：每 5 轮或每个里程碑结束，集中处理积压 L1 失败，登记 `CI-FIX` 任务；不得拖到发版前。
+- **L2（发版前必过）**：CI 双平台全绿（含清完 L1 积压）、两端 release 构建、Windows 冒烟、Linux `--version`；发版仍只由用户明确指令发起（REL-8 摘要规则不变）。
+- **保留不变**：「本机门禁全绿不等于 CI 绿」事实描述、「跨平台测试代码检查以 CI 为准」说明、发布门禁与 REL-8。
+

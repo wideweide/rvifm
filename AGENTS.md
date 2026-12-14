@@ -213,22 +213,39 @@
 
 ## 6. 质量门禁
 
+门禁分三层（2026-12-14 用户裁决）：**L0 本地快速门禁每轮必过、阻塞提交**；**L1 远程完整 CI 异步运行、不阻塞下一轮**；**L2 发布门禁仅发版前必过**。分层只改变「每轮是否阻塞」的语义，不取消 CI。
+
+### 6.1 L0 本地快速门禁（每轮必过，阻塞提交）
+
 每个任务提交前必须全部满足：
 
-- `cargo fmt` 无改动；
-- `cargo clippy -- -D warnings` 通过；
+- `cargo fmt --check` 无改动；
+- 当前平台 `cargo clippy --all-targets -- -D warnings` 通过；
 - `cargo build` 通过；
 - `cargo test` 通过；
-- 跨平台测试代码检查（2026-11-14 增补；AUDIT-9 起由 CI ubuntu job 执行）：含 `#[cfg(unix)]`/`#[cfg(test)]` 的改动须通过 `cargo check --target x86_64-unknown-linux-gnu --all-targets`——Windows 的 clippy/build 均不编译 cfg(unix) 测试代码（M12-2 教训）；本机自 russh（M19-3b）起无法交叉构建 aws-lc-sys，该检查以 CI 为准，本地不再强行执行；
+- 可执行程序至少验证 `--version` / `--help`；涉及 TUI 的改动按 `ACCEPTANCE.md` 做手工验证；
 - 程序可启动、可退出、无 panic；
-- 任务关闭声明"双环境绿"前，以最近一次 CI run 结论为准——`cfg(unix)` 测试代码在 Windows 本机不编译（M12-2/M27-3 两度教训），本地全绿不等于 ubuntu 侧可编译；（2026-11-20 增补）
-- **本机门禁全绿不等于 CI 绿**（2026-12-05 增补；main 曾连续 18 次 run 红灯而各批次仍写「全绿」）：每轮推送后核对该提交触发的 main CI run（test×3 / fuzz / supply-chain / harness consistency），结论写入 STATE；main 处于红灯时先修 CI（登记 CI-FIX 任务），不开新功能任务；
 - 本任务对应的 `ACCEPTANCE.md` 条目通过；
 - `docs/TASKS.md` 与 `docs/STATE.md` 已更新。
 
-发布门禁（M6 及后续）：
+**L0 不过，不得提交。** L0 失败即自动续轮停止条件 1（见 §3）。
 
-- CI 在 `ubuntu-latest` 与 `windows-latest` 全绿；
+### 6.2 L1 远程完整 CI（异步，不阻塞）
+
+- push 后 CI 异步运行双平台检查（test×3 / fuzz / supply-chain / harness consistency）；本轮提交后**立即进入下一轮**，不等 CI 结论。
+- L1 失败不阻塞下一轮任务，但必须：
+  - 在 `docs/STATE.md` 记录失败 job 与 run 链接（不得写「全绿」）；
+  - **跨平台敏感例外**：若本轮改动涉及 `#[cfg(unix)]` / `#[cfg(windows)]` / `target_os` / CI workflow 文件，必须等 L1 结论并修复后再提交/继续（这类问题本地 L0 不可见）；此时仍适用「main 红灯先修 CI」，但仅限此类例外与下方集中清理，不要求每轮遇到任意 L1 失败就停下。
+  - **定期集中清理**：每 5 轮或每个里程碑结束，集中处理积压的 L1 失败，登记 `CI-FIX` 任务；不得让失败无限积压到发版前。
+- **本机门禁全绿不等于 CI 绿**（2026-12-05 增补；main 曾连续 18 次 run 红灯而各批次仍写「全绿」）——这是事实描述，不因异步化而改变。
+- 跨平台测试代码检查（2026-11-14 增补；AUDIT-9 起由 CI ubuntu job 执行）：含 `#[cfg(unix)]`/`#[cfg(test)]` 的改动须通过 `cargo check --target x86_64-unknown-linux-gnu --all-targets`——Windows 的 clippy/build 均不编译 cfg(unix) 测试代码（M12-2 教训）；本机自 russh（M19-3b）起无法交叉构建 aws-lc-sys，该检查以 CI（L1）为准，本地不再强行执行；此类改动属于上式「跨平台敏感例外」，须等 L1 结论。
+- 任务关闭声明「双环境绿」前，以最近一次 L1 run 结论为准——`cfg(unix)` 测试代码在 Windows 本机不编译（M12-2/M27-3 两度教训），本地全绿不等于 ubuntu 侧可编译；但「声明双环境绿」是可选表述，不是每轮任务关闭的前提。
+
+### 6.3 L2 发布门禁（发版前必过）
+
+沿用现有发布门禁（M6 及后续），发版前必须全部满足：
+
+- CI 在 `ubuntu-latest` 与 `windows-latest` 全绿（含清理完积压的 L1 失败）；
 - 两端 `--release` 构建成功并产出归档；
 - Windows 产物在 Win2016 手动冒烟通过；
 - Linux 产物在 CI 或容器中 `--version` 通过。
