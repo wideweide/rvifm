@@ -519,7 +519,7 @@ pub(crate) fn list_name_budget(inner_width: usize, git_col: bool, date: ListDate
             + 2
             + list_attr_width(date)
             + 2
-            + if git_col { STATUS_COL_WIDTH } else { 0 }
+            + if git_col { STATUS_COL_WIDTH + 1 } else { 0 } // 状态列 2 + 名称/状态间至少 1 空格
             + 1,
     )
 }
@@ -3127,6 +3127,10 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                     let name_width = list_name_width(&display_name, item.is_dir);
                     let pad = name_budget.saturating_sub(name_width);
                     spans.push(Span::from(" ".repeat(pad)));
+                    // ARCHIVE-ALIGN：名称与状态列之间至少保留一个空格（列宽固定）。
+                    if git_col {
+                        spans.push(Span::from(" "));
+                    }
                     // ARCHIVE-REFACTOR：固定两字符状态列（左索引 / 右 git）。
                     // 目录左字符为空格；不需要索引的格式左字符也是空格。
                     if git_col {

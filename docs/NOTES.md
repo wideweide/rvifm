@@ -3696,3 +3696,9 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **重试**：新增 `retry_index(host)` 重置 failed/done/started/cancelled、清空 error/discovered/进度并重新入队；命令 `:archive-index retry <路径>`；重新 l/enter 默认不自动重扫（避免对损坏文件反复付代价），这是与 goal 中「重新 l/enter 或 retry 二选一」的取舍。
 - **文档先行**：行为定义已写入 ARCHIVE-CONTRACT §7「索引失败」与 GUIDE；CONFIRM 根因（文件损坏）已在前一任务写入 NOTES。未改解码路径；新增两项回归测试。
 
+## ARCHIVE-ALIGN 实现（2026-12-14，状态列间距）
+
+- **问题**：名称按 `name_budget` 填充后直接接两字符状态列；名称恰好占满预算时间距为 0，带标记与不带标记条目视觉不一致。
+- **修复**：`list_name_budget` 在 `git_col` 时多预留 1 列（状态列 2 + 间隙 1）；`render.rs` 左栏与 `preview.rs` 右栏在 padding 后、状态 span 前各插入一个固定空格 span。两栏共用同一预算函数，列宽仍固定 2，有无标记都是 1 空格间距。
+- **回归**：`archive_align_reserves_gap_before_status_column` 断言预算差额 = 2 + 1，且 `✓`/`…`/失败 `!f`/无标记四种情况下两个状态 span 各 1 字符。契约 §4 已补间距说明。
+

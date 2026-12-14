@@ -1579,6 +1579,29 @@ fn search_input_line_shared_by_directory_and_o() {
 }
 
 #[test]
+fn archive_align_reserves_gap_before_status_column() {
+    // ARCHIVE-ALIGN：名称预算为状态列 2 + 名称/状态间隙 1 预留；有无标记列宽一致。
+    let fmt = crate::app::render::list_date_format(80).unwrap();
+    let with = crate::app::render::list_name_budget(80, true, fmt);
+    let without = crate::app::render::list_name_budget(80, false, fmt);
+    assert_eq!(
+        without - with,
+        crate::app::render::STATUS_COL_WIDTH + 1,
+        "状态列 2 + 至少一个空格"
+    );
+    for index in [
+        Some("✓"),
+        Some("…"),
+        Some(crate::archive::BADGE_FAILED),
+        None,
+    ] {
+        let cells = crate::app::render::status_cell_spans(index, None);
+        assert_eq!(cells[0].content.chars().count(), 1);
+        assert_eq!(cells[1].content.chars().count(), 1);
+    }
+}
+
+#[test]
 fn contract4_navigate_jump_by_count() {
     // CONTRACT-4：S2 Nj/Nk 按 count 步长导航，消费后清零；边界处停住不循环。
     let mut c = cmd_comp(&["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"]);

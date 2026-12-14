@@ -2036,7 +2036,7 @@
 
 - [x] ARCHIVE-ERR xca.tar.gz 索引错误排查（CONFIRM，先做）：复现索引错误（信息/退出码/状态列），用系统 tar/gzip 验证文件损坏，判定「已知限制/新缺陷/文件损坏」之一并输出根因到 NOTES；不修改代码
 - [x] ARCHIVE-ERR-FIX 出错后的产品行为与修复：依诊断结论——新缺陷则修解码+回归；已知限制/损坏则完善失败行为（状态列 `!` 与颜色语义、状态栏原因、回退顺序解压、失败索引不落盘、重试入口）并写入 ARCHIVE-CONTRACT + GUIDE
-- [ ] ARCHIVE-ALIGN 状态列与文件名间距：文件名与状态列至少一个空格、列宽固定对齐（含/不含索引标记与 git 标记一致），更新契约列宽/间距说明
+- [x] ARCHIVE-ALIGN 状态列与文件名间距：文件名与状态列至少一个空格、列宽固定对齐（含/不含索引标记与 git 标记一致），更新契约列宽/间距说明
 - [ ] ARCHIVE-IDX-MGMT 单条索引查看/中断/删除：先确认 status 输出与 cancel/clear 粒度，再补 status 列已缓存索引+构建中任务、单条 cancel/delete（命名沿用现有风格），全局 clear 保留；更新 ARCHIVE-CONTRACT/GUIDE/NOTES
 - [ ] ARCHIVE-CLEAR-SYNC clear 后状态列实时同步：复现 `✓` 不刷新，诊断刷新事件/缓存失效，修复后所有 tab/pane 立即更新为未索引；NOTES 记根因与刷新方式
 - [ ] ARCHIVE-DOC 命令文档/补全/tutor 覆盖：分别确认 GUIDE/ARCHIVE-CONTRACT、命令补全数据源、tutor 条目，缺哪补哪；NOTES 记三处确认结果与补充内容

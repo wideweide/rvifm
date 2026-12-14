@@ -956,6 +956,10 @@ pub(crate) fn render_right_pane(
                 let name_width = crate::app::render::list_name_width(&display_name, item.is_dir);
                 let pad = name_budget.saturating_sub(name_width);
                 spans.push(Span::from(" ".repeat(pad)));
+                // ARCHIVE-ALIGN：右栏同款——名称与状态列至少一个空格。
+                if git_col {
+                    spans.push(Span::from(" "));
+                }
                 // ARCHIVE-REFACTOR：右栏同款固定两字符状态列（左索引 / 右 git）。
                 if git_col {
                     let index = match &tab.right.location {
