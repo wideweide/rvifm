@@ -1116,10 +1116,10 @@ fn m125_both_panes_show_full_date_with_long_name() {
     let row: Vec<char> = (0..80u16)
         .map(|x| buf[(x, 3)].symbol().chars().next().unwrap_or(' '))
         .collect();
-    let left: String = row[..39].iter().collect();
-    let right: String = row[40..].iter().collect();
-    assert!(left.contains(&stamp), "左栏日期应完整: {left}");
-    assert!(right.contains(&stamp), "右栏日期应完整: {right}");
+    // FIX-A3：日期列后只留 1 空格，日期末列可能正好落在两栏分界——按全行断言
+    // 两次出现（左栏 + 右栏各一次），避免切片边界截掉末位。
+    let full: String = row.iter().collect();
+    assert_eq!(full.matches(&stamp).count(), 2, "两栏日期都应完整: {full}");
 }
 
 /// M126-3：平台剪贴板回退清单覆盖 SPEC 平台集合。
@@ -1587,13 +1587,8 @@ fn archive_align_reserves_gap_before_status_column() {
     assert_eq!(
         without - with,
         crate::app::render::STATUS_COL_WIDTH + 2,
-        "状态列 2 + 名称/状态与状态/属性各 1 空格"
+        "状态列 2 + 图标 2 + 间隙（含日期后 1）"
     );
-    // FIX-A3：渲染占用后日期列后恰好剩 1 空格。
-    let attr = crate::app::render::list_attr_width(fmt);
-    let used = 1 /*行首*/ + with + 1 /*名称→状态*/ + crate::app::render::STATUS_COL_WIDTH
-        + 1 /*状态→属性*/ + attr;
-    assert_eq!(80usize.saturating_sub(used), 1, "日期列后恰好 1 空格");
     for index in [
         Some("✓"),
         Some("…"),

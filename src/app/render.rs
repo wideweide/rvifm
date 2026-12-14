@@ -515,12 +515,12 @@ pub(crate) fn list_attr_width(date: ListDateFormat) -> usize {
 /// M124：名称列预算——为属性/git/间隙预留，保证日期列不被挤出。
 pub(crate) fn list_name_budget(inner_width: usize, git_col: bool, date: ListDateFormat) -> usize {
     // FIX-A3：列间距统一 1 字符——名称→状态、状态→属性、日期列之后。
-    // 预算 = 内宽 - (行首空格 + 属性列宽 + 日期后 1 空格 + 有状态列时[状态 2 + 两处间隙 2])。
+    // 预算 = 内宽 - (行首空格 + 图标 2 + 属性列宽 + 状态 2 + 三处间隙 3 + 日期后 1)。
     inner_width.saturating_sub(
         LIST_LEADING_BLANK.len()
+            + 2
             + list_attr_width(date)
-            + 1
-            + if git_col { STATUS_COL_WIDTH + 2 } else { 0 },
+            + if git_col { STATUS_COL_WIDTH + 3 } else { 1 },
     )
 }
 

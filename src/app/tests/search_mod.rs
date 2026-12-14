@@ -682,7 +682,8 @@ fn m551_search_input_line_has_border_and_caret() {
     terminal
         .draw(|f| crate::app::render::render_frecency_panes(f, &state))
         .unwrap();
-    assert!(row(&terminal, 1).contains("NORMAL"));
+    // FIX-A4-2：标题栏不再显示 NORMAL，模式名只在状态栏 badge。
+    assert!(!row(&terminal, 1).contains("NORMAL"));
     assert!(
         row(&terminal, 1).contains("[filterabc]"),
         "Normal 标题应含 filter: {:?}",
@@ -2929,11 +2930,11 @@ fn search_ux3_live_find_renders_in_focus_pane_with_frecency_title() {
     let row_text = |y: u16, x0: u16, x1: u16| -> String {
         (x0..x1).map(|x| buf[(x, y)].symbol().to_owned()).collect()
     };
-    // 焦点栏标题行：与 frecency 同款的单行 Normal 标题（模式名不变）。
+    // FIX-A4-2：标题栏只留视图标签 + 过滤状态，模式名在状态栏 badge。
     let title = row_text(list.y, list.x, list.x + list.width).replace(' ', "");
     assert!(
-        title.contains("Grep-NORMAL-[patternneedle]"),
-        "标题行应与 frecency 同款: {title}"
+        title.contains("Grep-[patternneedle]"),
+        "标题行应与 frecency 同款且无模式名: {title}"
     );
     // GREP-LAYER：文件层（basename + 匹配数）+ 匹配行层（行号 + 内容）。
     let first_row = row_text(list.y + 1, list.x, list.x + list.width);

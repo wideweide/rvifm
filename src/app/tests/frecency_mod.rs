@@ -1198,10 +1198,17 @@ fn fix18_v_message_says_single_d() {
         KeyCode::Char('v'),
         KeyModifiers::NONE,
     );
+    // FIX-A4-1：Visual 底部提示已移除（STATUS-HINT 口径），模式由 VISUAL badge 表达。
+    assert!(msg.is_none(), "v 不应再产生底部提示: {msg:?}");
     assert!(
-        msg.as_deref()
-            .is_some_and(|m| m.contains("d 批量删除") && !m.contains("dd")),
-        "v 提示应写单键 d: {msg:?}"
+        state
+            .active_tab()
+            .pane_frecency
+            .as_ref()
+            .unwrap()
+            .visual
+            .is_some(),
+        "visual 状态仍应开启"
     );
 }
 
