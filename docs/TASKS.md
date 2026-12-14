@@ -2067,3 +2067,9 @@
 - [x] PERF-PREVIEW-CONTRACT 预览契约调整（文档先行）：VIEW-CONTRACT §4/§7 与 ARCHIVE-CONTRACT 新增章节写死四项行为与阈值（延时 100ms、索引/元数据分流、协作式取消非强杀、停留 1.5s 触发后台索引）；与 ARCHIVE-CONTRACT 既有索引机制无冲突；NOTES 记阈值理由与衔接
 - [x] PERF-PREVIEW-IMPL 预览卡顿修复（FEAT）：按契约实现——渲染路径去同步生成（占位+防抖后 worker）、归档预览分流（有索引列成员/无索引仅元数据）、worker 协作式取消（共享目标+检查点）、停留 1.5s 自动入队索引（复用 JOBS 队列）、索引完成后预览自动刷新；RVIFM_PERF_LOG 复测尖峰消失/无堆积；NOTES 记根因/修复/复测数据
 - [x] PERF-PREVIEW-ACCEPT 验收与文档同步（DOC）：ACCEPTANCE 补 PERF-PREVIEW 条目（延时/分流/取消/停留索引）；GUIDE 说明预览行为；NOTES 记根因/阈值/复测；勾选状态与三文档一致
+
+## PERF-DEB-CONFIRM — 用户复测仍卡 deb 的日志核对（2026-12-14；见 SPEC PERF-PREVIEW / VIEW-CONTRACT §4.2 / ARCHIVE-CONTRACT §8）
+
+> 来源：用户按 `RVIFM_PERF_LOG=/tmp/rvifm.log rvifm` → `w` → 按住 `j` 复测，反馈仍卡在 `printcraft-0.2.1-linux-x86_64.deb`。本任务只做 CONFIRM：核对新日志、分类结论入 NOTES，不修代码；修复待用户确认后另立任务。编号冲突检查：`PERF-DEB` 前缀零命中。
+
+- [x] PERF-DEB-CONFIRM 新日志核对（CONFIRM）：核对 frame/key/preview_spawn/preview_done/counters、deb 索引缓存与事件时间线；结论分类为「已修复的帧尖峰 / 新发现读取路径 bug / 需用户确认的按键停止」，写入 NOTES，不改代码

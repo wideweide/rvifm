@@ -3802,3 +3802,13 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **修复**：① 渲染分支改为只读缓存——miss 时流式归档无索引直接显示 O(1) 元数据，其它显示加载占位，不再同步生成；② 新增 `PreviewCancel` 共享代次，目标变更即 `fetch_add`，worker 在 provider、打开归档、成员收集循环、md/PDF 读取的阶段边界检查 `stale()` 后退出（协作式，不强杀线程），取消退出也写 `preview_done(cancelled=true)` 保持日志配对；③ 无索引流式归档完全不派发 worker、不解码；有索引才让 worker 读索引列成员；④ 预览开启态停留同一可索引归档 1500ms 入队既有全局串行索引队列（`request_preview_index` 以 `started`/`done`/`failed` 去重），完成后由既有 `poll_active` 刷新、下次渲染自动取成员列表；⑤ worker 上限仍为 `PreviewSlot` ≤2，过期结果仍按 generation 丢弃。
 - **回归**：`perfp_cancel_token_marks_stale_on_target_change`、`perfp_streaming_archive_without_index_is_metadata_only`、`perfp_preview_index_request_dedups_and_skips_non_indexable`、`perfp_render_cache_miss_never_generates_preview_synchronously`（TestBackend 断言渲染不写生成缓存、单次渲染 <500ms）；旧 `m21f7` 适配为「worker 结果先入缓存再渲染」的异步语义。1075 `#[test]` 声明 / 本机 1068 lib + 13 CLI 串行通过。
 - **复测口径与限制**：用户实测基线日志 `/tmp/rvifm.log`（2339 行，276 帧，21 帧 >200ms，p99 1922ms，max 6759ms，spawn=done=4）已核对入 NOTES 前节。本机用 pty 驱动复测时，rvifm 只记录到 1 次 frame、0 次 key（写入 pty master 的 `w`/`j` 未被事件循环接收），无法产生有效的开预览滚动样本；**真实终端 `RVIFM_PERF_LOG` 复测列为人工 deferred**，本轮以 TestBackend 回归 + 代码路径核查替代，不虚报帧耗时改善数据。
+
+## PERF-DEB-CONFIRM — 用户复测「仍卡 deb」日志核对（2026-12-14 20:49）
+
+- **样本**：`/tmp/rvifm.log`（1923 行，用户 20:49 复测，运行二进制为 `target/debug/rvifm` 20:36 构建，即 PERF-PREVIEW-IMPL 实现版）。事件计数：frame 208 / key 37 / preview_spawn 3 / preview_done 3 / counters 1；`preview_cancelled=0`、`preview_dropped=0`。
+- **帧与按键时间线**：208 帧全部 ≤18.872ms（无任何 >100ms 帧），`render_closure` / `draw_widget` 亦无尖峰；旧日志 21 帧 >200ms（max 6759ms）的渲染阻塞**已消失**。按键集中在 7.34–8.06s 与 16.592–16.738s（后者 9 次 `j`，光标逐项前进到 `printcraft-0.2.1-linux-x86_64.deb`，cursor=31/116）；**16.738s 之后直到 34.329s 的 `q` 之间没有任何 key 事件**，但 poll_wait 每 100ms 超时后继续出帧（17–34s 每秒约 9 帧），说明事件循环仍活、输入未进入应用，而非 UI 线程被预览阻塞。
+- **预览事件**：gen1 `dameng_odbc_linux` text 0.107ms；gen2 deb text 0.048ms（16.857s，距最后一个 `j` 119ms，符合 100ms 防抖）；gen3 deb archive **548.201ms**（18.759→19.308s，后台 worker）。spawn 与 done 3/3 配对、无堆积；取消计数为 0（停留期间目标未变，符合预期）。
+- **索引事实**：该 deb 的 `cache_key`（路径+大小+mtime = `3d308ebf…`）对应 `.idx` 存在（3853B，20:49 写入），说明停留 1.5s 触发的后台索引已生效；文件约 44.8MB < 64MB 护栏。
+- **结论 1（已修复，非 bug）**：用户感知的「卡」不是旧的渲染闭包同步预览生成——本轮日志零帧尖峰、零 worker 堆积，PERF-PREVIEW-IMPL 的渲染去同步与取消目标已达成。
+- **结论 2（bug，待用户确认后修）**：契约要求「有索引 → 预览成员列表」，但 `src/preview.rs::archive_members_with_config_and_cancel` 在 `index_ready` 为真时仍走 `open_dispatch(path) + list("")` 解码原始 deb，产生了 548ms 后台读盘/解码；没有复用 `.idx` 的 `IndexedArchiveFs` / `discovered_members`。这是契约实现缺口（用户看到的是成员列表延迟出现，而非按键线程卡顿）。建议修复：有索引时从 `.idx` 读取成员列预览，无索引仍只元数据；不改索引机制本身。**按 CONFIRM 规则不自行修改，等用户确认。**
+- **结论 3（需用户确认/复测）**：16.738s 后 `j` 事件停止进入 rvifm，日志只能证明「应用未收到按键」，无法判定是用户松开、终端焦点/自动重复停止还是其它终端层原因；主线程仍在以 10fps 出帧，与预览 worker 无关。请用户确认当时是否松开了 `j`，或改用显式连发按键复测。
