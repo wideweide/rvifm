@@ -3787,3 +3787,11 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **frame 尖峰**：276 帧中 21 帧 >200ms（p90=116ms、p99=1922ms、max=6759ms），**全部落在 `render_closure`**（render_closure ≈ draw_widget ≈ frame 耗时）；key→draw 空隙与尖峰帧时长一致（gap ≈ frame dur），确认事件循环阻塞在渲染闭包内，非 poll/终端侧。
 - **尖峰与 preview 的关联**：尖峰帧的 `cursor` 事件显示光标均落在归档（tar.gz/tar.xz/deb/rar）与 PDF 文件上（6.76s=`学习观….pdf`、5.52s=firefox tar.xz、1.92s=ubuntu-base tar.gz、979ms/980ms=deb 等）。但 preview worker 仅 4 次 spawn——**根因不是 worker 堆积，而是渲染闭包内的同步预览生成**：`app/preview.rs` 的 Archive/Office/PDF-文本分支在 `special_preview` 缓存 miss 且 `special_pending` 未指向该路径时，走 else 分支在 UI 线程同步调用 `archive_preview_cached_with_config`（流式归档解压列成员）/`render_preview`（PDF 文本提取）。滚动期间 spawn 被 `dominated`（防抖未到期）门控跳过，pending 未置上，渲染帧帧落入同步分支。
 - **判定**：日志字段齐全且有效 → **PERF-OBS-4 勾选关闭**（人工验证完成）；后续修复转入 PERF-PREVIEW 批次（契约先行）。遗留例外：S2 预览获焦时 PDF 视觉页 `cached_visual_page_png` 仍为 UI 线程同步（M60-4 既有取舍），异步化维持 STATE「另立任务评估」安排，本轮不动。
+
+## PERF-PREVIEW 阈值与既有索引机制的衔接（2026-12-14，PERF-PREVIEW-CONTRACT）
+
+- **WHY 100ms**：`[ui] preview_debounce_ms` 已有默认值就是 100ms，且在 PERF-FIX/PDF-GATE 已承担预览触发防抖。沿用同一开关避免两套阈值；100ms 落在用户建议 100–150ms 下限，滚动时不会生成中间预览，停下后感知延迟足够低。写入 VIEW-CONTRACT §4.2，实现不得自选。
+- **WHY 1.5s**：用户建议 1–2s，取中位 1500ms——短于 1s 会在浏览目录时过早为偶然停留的大归档付全量解码代价，长于 2s 又让用户等太久；归档索引走既有全局串行队列，提前入队可让后续 `l`/`Enter` 命中缓存。
+- **WHY 元数据分流**：日志尖峰全部在渲染闭包的流式归档解码/PDF 文本提取；无索引时用纯 `metadata()` 展示大小/日期/类型，代价 O(1)，不触发解码；有索引才让 worker 读索引列成员，仍不解码压缩流。zip/tar/7z/iso/rar 本来就有廉价目录/成员头，不纳入分流。
+- **协作式取消而非 kill**：Rust 线程不能被安全强杀。用共享目标代次做取消标志，worker 只在阶段边界和成员收集循环检查点退出——既满足"滚动跳过的预览中断"，又不引入 unsafe 或强制终止造成的半写缓存。
+- **与 ARCHIVE-CONTRACT 的衔接**：缓存路径/键/`.idx`/`.bz2list`/LRU/状态列/失败文案全部沿用 §1–§7；停留触发只复用 `enqueue_index` 的 `started` 去重，不改打开流程；已失败文件不自动重扫，仍由 `:archive-index retry` 显式触发；索引进度继续由既有 `poll_active` 状态栏文案承载，STATUSLINE-CONTRACT 模式名映射不变。

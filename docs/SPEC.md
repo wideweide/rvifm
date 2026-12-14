@@ -3997,3 +3997,20 @@ append_rules = [
 **SIMPLIFIED**：bz2 不接入 iluvatar；fork 保留原包名/许可证与 PATCHES.md，不依赖 C bzip2；并行首扫的 rayon 是唯一新增正式依赖（MIT/Apache，无 C binding）；为控制内存，超限归档回退顺序路径而非分块落盘；bzip2-rs 0.1.2 对“压缩块略大于 max_blocksize 的不可压缩流”有上游限制，回退顺序解压。
 
 **门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §202/§203/§205 验证。
+
+---
+
+## PERF-PREVIEW — 预览生成与取消（2026-12-14 用户实测；见 VIEW-CONTRACT §4.2 / ARCHIVE-CONTRACT §8）
+
+**MUST**
+
+1. **延时预览**：预览开启态下滚动/光标移动停止 **100ms** 后触发生成（复用 `[ui] preview_debounce_ms` 默认值），窗口内移动重置计时；不生成中间态预览。
+2. **渲染线程禁同步生成**：归档/Office/PDF/markdown 的重型生成只允许在后台 worker；渲染缓存 miss 时显示占位或元数据，禁止在渲染闭包内解码、列成员或做 PDF 文本提取。S2 预览获焦的 PDF 视觉页 miss 栅格化为已记录遗留例外，另立任务。
+3. **索引/元数据分流**：流式压缩归档有 `.idx`/`.bz2list` → worker 生成成员列表；无索引 → 仅元数据，不解码。zip/tar/7z/iso/rar 沿用既有链路。
+4. **协作式取消**：光标/目标变更置取消标志，worker 在阶段边界与成员收集循环检查点退出；不得强制 kill 线程；活跃 worker ≤2；过期结果仍由代次检查丢弃。
+5. **停留触发索引**：预览开启态光标停留同一可索引归档 **1.5 秒（1500ms）** 自动入队既有全局串行索引队列；已缓存/已入队/已失败不重复入队，失败重试仍走显式 `:archive-index retry`；索引期间滚动与预览不阻塞，完成后预览自动刷新。
+6. **不改变既有索引机制**：缓存键/格式/LRU/状态列/失败语义均按 ARCHIVE-CONTRACT §1–§7；不新增状态栏模式名（STATUSLINE-CONTRACT 不变）。
+
+**SIMPLIFIED**：不引入新 crate；复用 `PreviewRenderer`、既有 `preview_debounce_ms`、`PreviewSlot`、索引任务队列与主循环轮询；不重构 worker 管理模型，协作取消用共享代次 + 检查点最小适配。
+
+**门禁**：AGENTS §6 全量；行为按 ACCEPTANCE PERF-PREVIEW 条目验证。

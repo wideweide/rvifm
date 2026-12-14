@@ -2064,6 +2064,6 @@
 > 来源：用户实测日志 `/tmp/rvifm.log`（2026-12-14 19:03，2339 行）核对——开预览后滚动遇 deb/压缩大文件卡住；21 帧 >200ms（max 6.76s）全部落在 render_closure 内同步预览生成，preview worker 仅 4 次 spawn 且全部配对完成（非堆积）。先 PERF-OBS-4-CONFIRM 核对日志并关闭 PERF-OBS-4，再契约先行、实现、验收。硬约束：阈值（延时 100ms、停留 1.5s）写入契约不得自选；协作式取消不强制 kill 线程；不改变既有索引机制（L1/缓存/状态列）；不引入新 crate；渲染线程禁止同步预览生成；L0 每轮必过、L1 异步。顺序：CONFIRM → CONTRACT → IMPL → ACCEPT。编号冲突检查：`PERF-PREVIEW` 前缀零命中。不发布。
 
 - [x] PERF-OBS-4-CONFIRM 日志核对（CONFIRM，先做）：读 TASKS 确认 PERF-OBS-4 未勾，核对 /tmp/rvifm.log 的 key/frame/preview_spawn/preview_done/counters 字段（fill_attrs 是否出现）、spawn/done 配对、尖峰与 preview 的关联，结论写入 NOTES；字段齐全且日志有效则勾选 PERF-OBS-4；不改代码
-- [ ] PERF-PREVIEW-CONTRACT 预览契约调整（文档先行）：VIEW-CONTRACT §4/§7 与 ARCHIVE-CONTRACT 新增章节写死四项行为与阈值（延时 100ms、索引/元数据分流、协作式取消非强杀、停留 1.5s 触发后台索引）；与 ARCHIVE-CONTRACT 既有索引机制无冲突；NOTES 记阈值理由与衔接
+- [x] PERF-PREVIEW-CONTRACT 预览契约调整（文档先行）：VIEW-CONTRACT §4/§7 与 ARCHIVE-CONTRACT 新增章节写死四项行为与阈值（延时 100ms、索引/元数据分流、协作式取消非强杀、停留 1.5s 触发后台索引）；与 ARCHIVE-CONTRACT 既有索引机制无冲突；NOTES 记阈值理由与衔接
 - [ ] PERF-PREVIEW-IMPL 预览卡顿修复（FEAT）：按契约实现——渲染路径去同步生成（占位+防抖后 worker）、归档预览分流（有索引列成员/无索引仅元数据）、worker 协作式取消（共享目标+检查点）、停留 1.5s 自动入队索引（复用 JOBS 队列）、索引完成后预览自动刷新；RVIFM_PERF_LOG 复测尖峰消失/无堆积；NOTES 记根因/修复/复测数据
 - [ ] PERF-PREVIEW-ACCEPT 验收与文档同步（DOC）：ACCEPTANCE 补 PERF-PREVIEW 条目（延时/分流/取消/停留索引）；GUIDE 说明预览行为；NOTES 记根因/阈值/复测；勾选状态与三文档一致
