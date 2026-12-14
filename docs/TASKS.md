@@ -2008,5 +2008,5 @@
 
 - [x] STATUS-HINT-AUDIT 状态栏提示清单审计：扫描目录列表/frecency/搜索结果 Normal·Visual·Search 状态栏，列出全部提示文案及位置（左/中/右/左下角），分类「移除/保留」并写 NOTES；明确左下角 `/` 为保留；不修改代码
 - [x] STATUS-HINT-REMOVE 移除中段快捷键操作提示：按审计清单移除，保留左段模式名/中段弹性空白/右段文件信息+N/M；左下角 `/`、确认框 `y/n`、S4、tutor 提示保留；全局搜索确认无遗漏硬编码；单独 commit
-- [ ] SEARCH-UNIFY 目录列表 `/` 搜索输入行与 o/O S1 统一：对照 S1 组件/边框/横线/光标，复用同一套（必要时先抽共享组件再接两处）；不改键位语义；NOTES 记录抽取方式/接入点/视觉差异是否消除；与移除分开 commit
+- [x] SEARCH-UNIFY 目录列表 `/` 搜索输入行与 o/O S1 统一：对照 S1 组件/边框/横线/光标，复用同一套（必要时先抽共享组件再接两处）；不改键位语义；NOTES 记录抽取方式/接入点/视觉差异是否消除；与移除分开 commit
 - [ ] DOC-SYNC GUIDE/STATUSLINE-CONTRACT/NOTES/ACCEPTANCE 同步：GUIDE 说明无操作提示 + 左下角 `/` 入口 + 搜索视觉一致；契约补「左下角 `/` 除外」例外；ACCEPTANCE 补 STATUS-HINT-REMOVE / SEARCH-UNIFY 条目

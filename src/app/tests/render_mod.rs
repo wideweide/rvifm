@@ -1525,6 +1525,60 @@ fn status_hint_removed_from_regular_lists() {
 }
 
 #[test]
+fn search_input_line_shared_by_directory_and_o() {
+    // SEARCH-UNIFY：共用输入行组件——`/` + query + 光标 + 下划线铺满整行。
+    let spans = crate::app::render::search_input_spans("foo", 20);
+    assert_eq!(spans[0].content, "/");
+    assert_eq!(spans[1].content, "foo");
+    assert!(
+        spans[0]
+            .style
+            .add_modifier
+            .contains(ratatui::style::Modifier::UNDERLINED)
+    );
+    assert!(
+        spans[1]
+            .style
+            .add_modifier
+            .contains(ratatui::style::Modifier::UNDERLINED)
+    );
+    let width: usize = spans.iter().map(|s| s.content.chars().count()).sum();
+    assert_eq!(width, 20, "输入行应按宽度补下划线空格: {spans:?}");
+
+    // 目录列表 `/` 搜索：顶部输入行与 o/O S1 视觉一致（同样的字符结构与下划线）。
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("a.txt"), "a").unwrap();
+    let state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let backend = ratatui::backend::TestBackend::new(40, 12);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal
+        .draw(|f| {
+            crate::app::render::render(
+                f,
+                &state,
+                &InputMode::Search {
+                    input: "foo".to_owned(),
+                    origin: 0,
+                },
+                None,
+            )
+        })
+        .unwrap();
+    let buf = terminal.backend().buffer().clone();
+    let top: String = (0..40u16)
+        .map(|x| buf[(x, 1)].symbol().to_owned())
+        .collect();
+    assert!(top.starts_with("/foo"), "目录列表输入行 /foo: {top:?}");
+    assert!(
+        (0..40u16).all(|x| buf[(x, 1)]
+            .style()
+            .add_modifier
+            .contains(ratatui::style::Modifier::UNDERLINED)),
+        "整行下划线应与 o/O S1 一致: {top:?}"
+    );
+}
+
+#[test]
 fn contract4_navigate_jump_by_count() {
     // CONTRACT-4：S2 Nj/Nk 按 count 步长导航，消费后清零；边界处停住不循环。
     let mut c = cmd_comp(&["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"]);

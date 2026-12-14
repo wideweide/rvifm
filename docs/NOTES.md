@@ -3639,3 +3639,12 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 
 **歧义判定**：本清单未发现归属不明的常驻提示——常驻操作提示全部集中在 B/C 两处；瞬时消息与输入态/覆盖层提示有明确保留理由。无需暂停确认即可执行移除。若后续用户认为「瞬时消息里的按键文案」也应清除，另立任务，不混入本批。
 
+## SEARCH-UNIFY 实现（2026-12-14，目录列表 `/` 与 o/O 视觉统一）
+
+- **原差异**：o/O S1 在焦点栏顶部 topline 画专用输入行（`/` + query + 500ms 闪烁 `▋` + 下划线铺满），frecency 搜索已有同款；目录列表 `/` 搜索**只在状态栏显示 `/{input}`**，标题行仍显示路径，没有独立输入行——两套视觉不一致。
+- **共享组件抽取**：`src/app/render.rs` 新增 `search_input_spans(query, width) -> Vec<Span>` 与 `render_search_input_line(frame, area, query, style)`，统一「下划线 `/` + query + BOLD|UNDERLINED 光标 + 下划线空格补足整行」，样式由调用方标题样式（TopLineSel/TopLine）决定，不引入新 crate。
+- **接入点（3 处）**：① o/O S1（`render_live_find`，原内联实现替换为共享组件）；② frecency 搜索（`render_frecency_panes_with_msg`，原内联实现替换）；③ 目录列表 `/` 搜索——左栏（`render()` 的 topline/Block title）与右栏（`app/preview.rs::render_right_pane`）根据 `InputMode::Search` 把标题行让给共享输入行；无边框走 topline Paragraph，有边框走 Block title（最小适配）。
+- **视觉差异**：三处字符结构、下划线铺满、闪烁光标、标题高亮样式完全一致；`pane_borders=true` 时 Block title 不铺满整行（ratatui title 语义限制），属最小适配的已知残余，未重写两套搜索逻辑。完成组件抽取，未 deferred。
+- **键位语义**：未改 `keys.rs`/`exec.rs`，`/` 进入、`Esc` 退出、`n/N` 跳转、`Enter` 提交完全不变。
+- **回归**：`search_input_line_shared_by_directory_and_o` 断言共享组件宽度/下划线与目录列表 topline 的 `/foo` + 全行下划线；`status_hint_removed_from_regular_lists` 同时覆盖提示移除。1049 lib + 13 CLI、clippy all-targets / build / harness 全绿。
+

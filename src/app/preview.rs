@@ -791,14 +791,24 @@ pub(crate) fn render_right_pane(
     // M99-1：窄屏单栏时明确标注焦点侧别。
     let narrow = state.config.ui.narrow_threshold > 0
         && frame.area().width < state.config.ui.narrow_threshold;
-    let right_path_line = crate::app::render::pane_path_line(
-        state,
-        &tab.right.location,
-        if narrow { "[右] " } else { "" },
-        tab.right.filter.as_deref(),
-        // 有边框时标题只占内宽（去掉左右边框），否则长路径会挤掉分支标记。
-        area.width.saturating_sub(if borders { 2 } else { 0 }),
-    );
+    // SEARCH-UNIFY：右栏焦点且目录列表 `/` 搜索时，标题行让位给共用搜索输入行。
+    let right_search_input = match mode {
+        crate::app::InputMode::Search { input, .. } if tab.focus == crate::tab::Focus::Right => {
+            Some(input.as_str())
+        }
+        _ => None,
+    };
+    let title_width = area.width.saturating_sub(if borders { 2 } else { 0 });
+    let right_path_line = match right_search_input {
+        Some(q) => Line::from(crate::app::render::search_input_spans(q, title_width)),
+        None => crate::app::render::pane_path_line(
+            state,
+            &tab.right.location,
+            if narrow { "[右] " } else { "" },
+            tab.right.filter.as_deref(),
+            title_width,
+        ),
+    };
     let inner = if borders {
         let pane = ratatui::widgets::Block::bordered()
             .title(right_path_line.clone())
@@ -814,10 +824,10 @@ pub(crate) fn render_right_pane(
         } else {
             vifm_style("TopLine")
         };
-        frame.render_widget(
-            Paragraph::new(right_path_line.clone()).style(path_style),
-            topline,
-        );
+        match right_search_input {
+            Some(q) => crate::app::render::render_search_input_line(frame, topline, q, path_style),
+            None => frame.render_widget(Paragraph::new(right_path_line).style(path_style), topline),
+        }
         rest
     };
     let parent_available = tab.right.has_parent_row();

@@ -732,6 +732,50 @@ pub(crate) fn help_find_match(
     None
 }
 
+/// SEARCH-UNIFY：o/O S1、frecency 搜索、目录列表 `/` 搜索共用的输入行组件。
+/// 统一为「`/` + query + 500ms 闪烁 `▋` 光标 + 下划线铺满整行」，样式由调用方
+/// 的标题样式（TopLineSel / TopLine）决定，不为某个视图另造一套。
+pub(crate) fn search_input_spans(query: &str, width: u16) -> Vec<Span<'static>> {
+    let blink = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() % 1000 < 500)
+        .unwrap_or(true);
+    let caret = if blink { "▋" } else { " " };
+    let mut spans = vec![
+        Span::styled("/", Style::new().add_modifier(Modifier::UNDERLINED)),
+        Span::styled(
+            query.to_owned(),
+            Style::new().add_modifier(Modifier::UNDERLINED),
+        ),
+        Span::styled(
+            caret,
+            Style::new().add_modifier(Modifier::BOLD | Modifier::UNDERLINED),
+        ),
+    ];
+    let used: usize = spans.iter().map(|s| s.content.chars().count()).sum();
+    let fill = (width as usize).saturating_sub(used);
+    if fill > 0 {
+        spans.push(Span::styled(
+            " ".repeat(fill),
+            Style::new().add_modifier(Modifier::UNDERLINED),
+        ));
+    }
+    spans
+}
+
+/// 用共用组件在给定区域绘制搜索输入行。
+pub(crate) fn render_search_input_line(
+    frame: &mut Frame,
+    area: ratatui::layout::Rect,
+    query: &str,
+    style: Style,
+) {
+    frame.render_widget(
+        Paragraph::new(Line::from(search_input_spans(query, area.width))).style(style),
+        area,
+    );
+}
+
 /// M46-7：不透明帮助覆盖层（View 与 Search 共用）。`input = Some(...)` 时
 /// 在可视区底部渲染 `/输入` 行，保证 `/` 搜索过程可见且内容不被清空。
 fn render_help_overlay(
@@ -1876,31 +1920,8 @@ pub(crate) fn render_live_find(
             topline,
         );
     } else {
-        let blink = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_millis() % 1000 < 500)
-            .unwrap_or(true);
-        let caret = if blink { "▋" } else { " " };
-        let mut spans = vec![
-            Span::styled("/", Style::new().add_modifier(Modifier::UNDERLINED)),
-            Span::styled(
-                lf.query.clone(),
-                Style::new().add_modifier(Modifier::UNDERLINED),
-            ),
-            Span::styled(
-                caret,
-                Style::new().add_modifier(Modifier::BOLD | Modifier::UNDERLINED),
-            ),
-        ];
-        let used: usize = spans.iter().map(|s| s.content.chars().count()).sum();
-        let fill = (topline.width as usize).saturating_sub(used);
-        if fill > 0 {
-            spans.push(Span::styled(
-                " ".repeat(fill),
-                Style::new().add_modifier(Modifier::UNDERLINED),
-            ));
-        }
-        frame.render_widget(Paragraph::new(Line::from(spans)).style(title_base), topline);
+        // SEARCH-UNIFY：目录列表 / frecency / o/O S1 共用同一输入行组件。
+        render_search_input_line(frame, topline, &lf.query, title_base);
     }
     let icon_width = icon_prefix('x', false, state.config.ui.icons)
         .chars()
@@ -2207,33 +2228,8 @@ pub(crate) fn render_frecency_panes_with_msg(
             topline,
         );
     } else {
-        let blink = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_millis() % 1000 < 500)
-            .unwrap_or(true);
-        let caret = if blink { "▋" } else { " " };
-        // M107-4：搜索标题与 Normal 标题共用高亮背景/字体色；底横线铺满
-        // 整行（每个 span 都带下划线，并用空格补齐到标题宽度）；保留光标。
-        let mut spans = vec![
-            Span::styled("/", Style::new().add_modifier(Modifier::UNDERLINED)),
-            Span::styled(
-                pane.query.clone(),
-                Style::new().add_modifier(Modifier::UNDERLINED),
-            ),
-            Span::styled(
-                caret,
-                Style::new().add_modifier(Modifier::BOLD | Modifier::UNDERLINED),
-            ),
-        ];
-        let used: usize = spans.iter().map(|s| s.content.chars().count()).sum();
-        let fill = (topline.width as usize).saturating_sub(used);
-        if fill > 0 {
-            spans.push(Span::styled(
-                " ".repeat(fill),
-                Style::new().add_modifier(Modifier::UNDERLINED),
-            ));
-        }
-        frame.render_widget(Paragraph::new(Line::from(spans)).style(title_base), topline);
+        // SEARCH-UNIFY：与 o/O S1 / 目录列表 `/` 共用输入行组件。
+        render_search_input_line(frame, topline, &pane.query, title_base);
     }
     let frec_items: Vec<ListItem> = visible
         .iter()
@@ -2898,16 +2894,25 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         };
         crate::app::preview::render_view_content(frame, state, view_area);
     } else {
+        // SEARCH-UNIFY：目录列表 `/` 搜索时，标题行让位给共用搜索输入行组件
+        // （与 o/O S1、frecency 搜索同源）；否则照常显示路径。
+        let left_search_input = match mode {
+            InputMode::Search { input, .. } => Some(input.as_str()),
+            _ => None,
+        };
         let left_inner = if borders {
-            let left_pane = ratatui::widgets::Block::bordered()
-                .title(pane_path_line(
+            let title = match left_search_input {
+                Some(q) => Line::from(search_input_spans(q, left_area.width.saturating_sub(2))),
+                None => pane_path_line(
                     state,
                     &tab.location,
                     if narrow { "[左] " } else { "" },
                     tab.filter.as_deref(),
-                    // Block 标题可用宽度 = 区域宽度 - 左右边框，避免长路径把分支裁掉。
                     left_area.width.saturating_sub(2),
-                ))
+                ),
+            };
+            let left_pane = ratatui::widgets::Block::bordered()
+                .title(title)
                 .border_style(pane_border_style(left_focused));
             let inner = left_pane.inner(left_area);
             frame.render_widget(left_pane, left_area);
@@ -2920,17 +2925,20 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
             } else {
                 vifm_style("TopLine")
             };
-            frame.render_widget(
-                Paragraph::new(pane_path_line(
-                    state,
-                    &tab.location,
-                    if narrow { "[左] " } else { "" },
-                    tab.filter.as_deref(),
-                    left_area.width,
-                ))
-                .style(path_style),
-                topline,
-            );
+            match left_search_input {
+                Some(q) => render_search_input_line(frame, topline, q, path_style),
+                None => frame.render_widget(
+                    Paragraph::new(pane_path_line(
+                        state,
+                        &tab.location,
+                        if narrow { "[左] " } else { "" },
+                        tab.filter.as_deref(),
+                        left_area.width,
+                    ))
+                    .style(path_style),
+                    topline,
+                ),
+            }
             rest
         };
         // M27-2：pane 间隔列——Border 分隔线（vifm 模式）。
