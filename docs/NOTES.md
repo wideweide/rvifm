@@ -3744,3 +3744,9 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **修复**：两处分支改为 `*msg = None`（不再写提示），`pane.visual` 切换逻辑原样保留；状态栏 VISUAL badge 是唯一模式/选择入口提示。目录列表 / `O` / `:grep` 的 Visual 分支经全局搜索确认无同类文案（只 frecency 有）；确认框 `y/n`、S4 导航、tutor 提示未触及。
 - **验证**：`visual_toggle_has_no_bottom_hint` 断言进/出 Visual 后 `msg=None` 且 `visual` 正确开关。
 
+## FIX-A4-2 / A4-3 修复（2026-12-14，Visual 状态渲染）
+
+- **A4-2 标题栏去模式名**：用户纠正此前误判——状态栏模式名正确，错在 pane 标题栏也显示 `NORMAL`/`VISUAL` 且不同步。解决方式不是同步两处，而是**标题栏不再显示模式名**：`render_live_find` 的 `Find/Grep - NORMAL` 与 frecency 的 `Frecency - NORMAL` 改为仅视图标签 + 过滤状态；状态栏 §3 映射表不动。契约先行：STATUSLINE-CONTRACT §3 增「模式名唯一显示位置是状态栏 badge；标题栏只留路径/过滤状态/排序指示」边界，适用于后续新视图。全局搜索 `- NORMAL|- VISUAL` 无残留。
+- **A4-3 Visual 高亮**：根因是 frecency 与 LiveFind（find/grep）的行渲染路径各自硬编码/未应用 C02 的 `visual_cursor`/`visual_selected` token；目录列表已正确应用。修复：LiveFind 抽 `visual_style_for(fi)`，锚点→`visual_cursor`、选区→`visual_selected`、tags→`selected_row_style`，find 单行行与 grep 文件层/匹配行层都接入；frecency 行改用具名 token 替代原硬编码 REVERSED。frecency 无 tags 字段，故只接入 visual 两 token（t 提交后退出 Visual，无持续 tag 态）。
+- **验证**：`title_bars_do_not_show_mode_names` 断言 LiveFind/frecency 标题无 `NORMAL`；`visual_selection_styles_frecency_rows` 断言 Visual 态高亮行数多于非 Visual 态。两项均用 TestBackend。
+

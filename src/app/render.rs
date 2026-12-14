@@ -1917,7 +1917,8 @@ pub(crate) fn render_live_find(
         } else {
             format!(" - [{tag} {}]", lf.query)
         };
-        let title = format!("{label} - NORMAL{filter}");
+        // FIX-A4-2：模式名只在状态栏 badge 显示，标题栏只留视图标签 + 过滤状态。
+        let title = format!("{label}{filter}");
         frame.render_widget(
             Paragraph::new(Line::from(Span::from(title))).style(title_base),
             topline,
@@ -1932,6 +1933,19 @@ pub(crate) fn render_live_find(
     let row_budget = (inner.width as usize)
         .saturating_sub(LIST_LEADING_BLANK.chars().count() + icon_width)
         .max(1);
+    // FIX-A4-3：frecency/O/grep 的 Visual 选区与目录列表共用 visual_cursor /
+    // visual_selected token（C02），锚点行与选区行样式可区分。
+    let visual_range = lf.visual.map(|a| (a.min(lf.cursor), a.max(lf.cursor)));
+    let visual_style_for = |fi: Option<usize>| -> Style {
+        match fi {
+            Some(i) if lf.visual == Some(i) => visual_cursor_style(true),
+            Some(i) if visual_range.is_some_and(|(lo, hi)| i >= lo && i <= hi) => {
+                visual_selected_style(true)
+            }
+            Some(i) if lf.tags.contains(&i) => selected_row_style(true),
+            _ => Style::new(),
+        }
+    };
     // GREP-LAYER：grep 结果分层渲染；find 沿用单行路径列表。
     let (items, selected_row): (Vec<ListItem>, usize) = if lf.mode
         == crate::search::SearchKind::Grep
@@ -1968,7 +1982,10 @@ pub(crate) fn render_live_find(
                 Span::styled(count_label, count_style),
             ];
             spans.push(Span::from(" "));
-            rows.push((ListItem::new(Line::from(spans)), None));
+            rows.push((
+                ListItem::new(Line::from(spans)).style(visual_style_for(idxs.first().copied())),
+                None,
+            ));
             if !lf.folded {
                 // 匹配行层：缩进 + 行号高亮 + 冒号 + 匹配文本（靠后截断保匹配）。
                 for &fi in idxs {
@@ -1981,7 +1998,10 @@ pub(crate) fn render_live_find(
                     let shown = grep_text_fit(&item.text, &lf.query, text_budget);
                     let mut line_spans = vec![Span::styled(prefix, Style::new().fg(Color::Cyan))];
                     line_spans.extend(highlight_query_spans(&shown, &lf.query));
-                    rows.push((ListItem::new(Line::from(line_spans)), Some(fi)));
+                    rows.push((
+                        ListItem::new(Line::from(line_spans)).style(visual_style_for(Some(fi))),
+                        Some(fi),
+                    ));
                 }
             }
         }
@@ -2016,7 +2036,7 @@ pub(crate) fn render_live_find(
                     Span::from(icon_prefix(icon.glyph, false, state.config.ui.icons)),
                     Span::from(display),
                 ];
-                ListItem::new(Line::from(spans))
+                ListItem::new(Line::from(spans)).style(visual_style_for(Some(*i)))
             })
             .collect();
         (items, lf.cursor)
@@ -2225,7 +2245,8 @@ pub(crate) fn render_frecency_panes_with_msg(
             format!(" - [filter {}]", pane.query)
         };
         // 焦点 pane 在双栏下约半屏宽，标题须精简才能显示 filter 信息。
-        let title = format!("Frecency - NORMAL{filter}");
+        // FIX-A4-2：同上——标题栏不含 NORMAL/VISUAL 模式名。
+        let title = format!("Frecency{filter}");
         frame.render_widget(
             Paragraph::new(Line::from(Span::from(title))).style(title_base),
             topline,
@@ -2281,11 +2302,16 @@ pub(crate) fn render_frecency_panes_with_msg(
                     Style::new().fg(Color::Gray)
                 },
             ));
-            ListItem::new(Line::from(spans)).style(if selected {
-                Style::new().add_modifier(Modifier::REVERSED)
+            // FIX-A4-3：与目录列表同源 token（C02）——锚点 visual_cursor、
+            // 其余选区 visual_selected、t 标记 selected_row_style。
+            let visual_row_style = if pane.visual == Some(idx) {
+                visual_cursor_style(true)
+            } else if in_visual {
+                visual_selected_style(true)
             } else {
                 Style::new()
-            })
+            };
+            ListItem::new(Line::from(spans)).style(visual_row_style)
         })
         .collect();
     let list_offset = frecency_list_offset(pane.cursor, inner.height as usize);

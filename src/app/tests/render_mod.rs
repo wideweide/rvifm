@@ -1607,6 +1607,99 @@ fn archive_align_reserves_gap_before_status_column() {
 }
 
 #[test]
+fn title_bars_do_not_show_mode_names() {
+    // FIX-A4-2：模式名只在状态栏 badge；标题栏只留路径/过滤/排序。
+    let tmp = TempDir::new().unwrap();
+    for name in ["a.txt", "b.txt"] {
+        fs::write(tmp.path().join(name), "x").unwrap();
+    }
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let title_of = |state: &AppState, mode: &InputMode| -> String {
+        let backend = ratatui::backend::TestBackend::new(160, 24);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        terminal
+            .draw(|f| crate::app::render::render(f, state, mode, None))
+            .unwrap();
+        let buf = terminal.backend().buffer().clone();
+        (0..160u16)
+            .map(|x| buf[(x, 1)].symbol().to_owned())
+            .collect()
+    };
+
+    state.active_tab_mut().pane_frecency = Some(frecency_pane_fixture(true, false));
+    let frec = title_of(&state, &InputMode::Normal);
+    assert!(
+        !frec.contains("NORMAL"),
+        "frecency 标题不应有 NORMAL: {frec:?}"
+    );
+
+    state.active_tab_mut().pane_frecency = None;
+    state.live_find = Some(crate::state::LiveFindState::new_find(
+        tmp.path().to_path_buf(),
+        false,
+    ));
+    let lf_mode = InputMode::LiveFind {
+        normal: true,
+        focus_viewer: false,
+    };
+    let find = title_of(&state, &lf_mode);
+    assert!(!find.contains("NORMAL"), "搜索标题不应有 NORMAL: {find:?}");
+}
+
+#[test]
+fn visual_selection_styles_frecency_rows() {
+    // FIX-A4-3：frecency Visual 选区应用 visual_cursor / visual_selected，
+    // 而非只有光标行高亮。
+    let tmp = TempDir::new().unwrap();
+    for name in ["a.txt", "b.txt", "c.txt"] {
+        fs::write(tmp.path().join(name), "x").unwrap();
+    }
+    let entries: Vec<crate::frecency::ScoredEntry> = ["a.txt", "b.txt", "c.txt"]
+        .iter()
+        .map(|n| crate::frecency::ScoredEntry {
+            path: tmp.path().join(n).to_string_lossy().into_owned(),
+            topic: "file".to_owned(),
+            keyword: String::new(),
+            score: 1.0,
+            grade: crate::frecency::Grade::None,
+            last_visit: 0,
+        })
+        .collect();
+    let make_pane = |visual: Option<usize>| {
+        let mut p = frecency_pane_fixture(true, false);
+        p.entries = entries.clone();
+        p.cursor = 2;
+        p.visual = visual;
+        p
+    };
+    let styled_rows = |pane: crate::tab::FrecencyPane| -> usize {
+        let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+        state.active_tab_mut().pane_frecency = Some(pane);
+        let backend = ratatui::backend::TestBackend::new(160, 24);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        terminal
+            .draw(|f| crate::app::render::render(f, &state, &InputMode::Normal, None))
+            .unwrap();
+        let buf = terminal.backend().buffer().clone();
+        (2..5u16)
+            .filter(|y| {
+                (0..40u16).any(|x| {
+                    let c = &buf[(x, *y)];
+                    c.bg != ratatui::style::Color::Reset
+                        || c.modifier != ratatui::style::Modifier::empty()
+                })
+            })
+            .count()
+    };
+    let plain = styled_rows(make_pane(None));
+    let visual = styled_rows(make_pane(Some(0)));
+    assert!(
+        visual > plain,
+        "Visual 应额外高亮选区行（plain={plain}, visual={visual}）"
+    );
+}
+
+#[test]
 fn contract4_navigate_jump_by_count() {
     // CONTRACT-4：S2 Nj/Nk 按 count 步长导航，消费后清零；边界处停住不循环。
     let mut c = cmd_comp(&["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"]);
