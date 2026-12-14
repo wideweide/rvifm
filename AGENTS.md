@@ -52,9 +52,9 @@
 2. 从 `docs/TASKS.md` 取**第一个未勾选任务**；若 `STATE.md` 的任务与之一致，直接开始；不一致则以 `TASKS.md` 为准并修正 `STATE.md`。
 3. 只注入该任务相关的 `SPEC.md` 片段和 `ACCEPTANCE.md` 条目。
 4. 实现该任务，不顺手做相邻任务。
-5. 依次执行质量门禁：
-   - `cargo fmt`
-   - `cargo clippy -- -D warnings`
+5. 依次执行 **L0 本地门禁（§6.1，必须全过才可提交）**：
+   - `cargo fmt --check`
+   - 当前平台 `cargo clippy --all-targets -- -D warnings`
    - `cargo build`
    - `cargo test`
    - 可执行程序至少验证 `--version` / `--help`；涉及 TUI 的改动按 `ACCEPTANCE.md` 做手工验证
@@ -63,7 +63,7 @@
    - `docs/TASKS.md`：勾选该任务；
    - `docs/STATE.md`：更新当前阶段、当前任务、已完成、下一步、预算；
    - `docs/NOTES.md`：记录新决策、范围收缩、踩坑（仅在确有内容时）。
-8. `git commit`，提交信息格式：`<task-id>: <summary>`，例如 `M0-1: bootstrap cargo project`；随后 `git push` 并按 §6 核对这次推送触发的 CI run（推送失败要在 STATE 如实记为「未核对」，不写成已核对）。
+8. `git commit`，提交信息格式：`<task-id>: <summary>`，例如 `M0-1: bootstrap cargo project`；**L0 门禁必须在提交前已通过（§6.1）**。随后 `git push`；L1 远程 CI 按 §6.2 **异步记录**（STATE 记 run 链接与失败 job），**不阻塞下一轮**——仅当本轮改动跨平台敏感（§6.2 例外：`#[cfg(unix)]`/`#[cfg(windows)]`/`target_os`/CI workflow）才等 L1 结论、修复后再提交/继续。推送失败要在 STATE 如实记为「未推送/未核对」，不写成已核对。
 9. 若该阶段所有任务完成，跑一次完整阶段验收，更新 `docs/PLAN.md` 的阶段状态。
 10. **立即回到第 1 步开始下一轮，不等待人工确认。** 停止条件仅见下文「自动续轮」；不得输出「是否继续 / 输入继续 / 等待确认」等提示。
 
@@ -80,7 +80,7 @@
 
 **默认行为是连续执行，不是每轮确认。** 一轮提交后**立即自动启动下一轮**，不得停下来等待人工确认、不得输出“是否继续/输入继续”之类的提示。只有命中以下**停止条件**才暂停并报告：
 
-1. 质量门禁未通过（fmt / clippy / build / test 任一失败，且本轮无法自行修复）；
+1. **L0 本地门禁失败**（§6.1：fmt / clippy / build / test 任一失败，且本轮无法自行修复）；**L1 远程 CI 失败不触发暂停**，只按 §6.2 记录到 STATE（「main 红灯先修 CI」仅在跨平台敏感改动或每 5 轮/里程碑集中清理时适用，不要求每轮遇到 L1 失败就停下）；
 2. 出现无法继续的异常（必须回退的缺陷、Spec 冲突、外部依赖不可达）；
 3. 剩余 token / Credits 不足以完成最小可落地成果（先执行下文「剩余预算门控与断点落地」，再暂停）；
 4. 任务列表清空：`TASKS.md` 全部任务完成（勾选或明确 `deferred`）——输出收尾报告后停止，**不发版**（2026-12-05 用户裁决，见下文「发布」）。
