@@ -2370,3 +2370,14 @@
 - [x] SH-3 保留项未被波及：左下角 `/` 搜索提示、确认框 `y/n`、命令补全 S4 导航提示、tutor 按键提示仍在（回归 `status_hint_removed_from_regular_lists` 断言左下角 `/` 与搜索计数保留）。
 - [x] SH-4 SEARCH-UNIFY：抽出 `search_input_spans`/`render_search_input_line` 共享组件并接入 o/O S1、frecency 搜索、目录列表 `/` 搜索（左右栏），输入行视觉一致（下划线铺满 + 闪烁光标 + 同款标题高亮）；未改 `/`·`Esc`·`n/N`·`Enter` 键位语义。
 - [x] SH-5 门禁：fmt / clippy all-targets -D warnings / build / test（1056 单测 + 13 CLI）/ harness 十六条 / `--version` 冒烟全绿；移除与统一分别 commit；不引入新 crate。
+
+## 207. PERF-PREVIEW — 预览生成与取消（见 SPEC PERF-PREVIEW / VIEW-CONTRACT §4.2 / ARCHIVE-CONTRACT §8）
+
+- [x] PP-1 延时预览：预览开启态滚动/光标移动停止后 100ms 才触发生成（复用 `[ui] preview_debounce_ms` 默认值），窗口内移动重置计时、不生成中间态；回归 `m538_preview_debounce_skips_rapid_targets`。
+- [x] PP-2 渲染线程不生成：归档/Office/PDF 缓存 miss 时渲染只显示元数据或加载占位，不调用同步解压/列成员/PDF 文本提取；`perfp_render_cache_miss_never_generates_preview_synchronously` 断言渲染不写生成缓存且单次渲染 <500ms。S2 预览获焦的 PDF 视觉页 miss 栅格化维持已记录遗留例外。
+- [x] PP-3 索引/元数据分流：流式压缩归档有 `.idx`/`.bz2list` 才在后台预览成员列表；无索引仅显示大小/日期/类型 + 停留提示，不触发解码（`perfp_streaming_archive_without_index_is_metadata_only`，故意写入非法 gzip 字节验证不落「打开失败」）。zip/tar/7z/iso/rar 沿用原链路。
+- [x] PP-4 协作取消：目标变更递增共享代次，worker 在阶段边界与成员收集循环检查点退出、不强杀线程；取消退出也写 `preview_done(cancelled=true)` 保持 spawn/done 配对；活跃 worker ≤2（`PreviewSlot`），过期结果仍按 generation 丢弃。回归 `perfp_cancel_token_marks_stale_on_target_change`。
+- [x] PP-5 停留索引：光标停留同一可索引归档 1500ms 入队既有全局串行索引队列，`started`/`done`/`failed` 去重；索引期间滚动与预览不阻塞，完成后既有 `poll_active` 刷新、预览自动取成员列表；已失败文件仍只走显式 `:archive-index retry`。回归 `perfp_preview_index_request_dedups_and_skips_non_indexable`。
+- [x] PP-6 文档一致：VIEW-CONTRACT §4.2 与 ARCHIVE-CONTRACT §8 写死四项阈值（100ms / 1.5s / 分流 / 协作取消），STATUSLINE-CONTRACT 模式名映射不变；SPEC、GUIDE、NOTES、TASKS、STATE 同步；ACCEPTANCE 本节与实现状态一致。
+- [x] PP-7 门禁：fmt / clippy all-targets -D warnings / build / harness 十六条 / 本机 1068 lib + 13 CLI 串行（`#[test]` 声明 1075）/ `--version` 冒烟全过；不引入新 crate；L1 按 AGENTS §6.2 异步记录。
+- [ ] PP-8 真实终端复测 deferred：用户按 `RVIFM_PERF_LOG=/tmp/rvifm.log rvifm` 进 Downloads、开预览按住 `j` 滚动 3 秒，核对 frame 尖峰消失/显著降低、spawn 与 done 配对。本机 pty 驱动未收到 key 事件（日志仅 1 frame / 0 key），无法产出有效样本，不虚报改善数据；可人工补验。
