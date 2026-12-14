@@ -514,13 +514,13 @@ pub(crate) fn list_attr_width(date: ListDateFormat) -> usize {
 
 /// M124：名称列预算——为属性/git/间隙预留，保证日期列不被挤出。
 pub(crate) fn list_name_budget(inner_width: usize, git_col: bool, date: ListDateFormat) -> usize {
+    // FIX-A3：列间距统一 1 字符——名称→状态、状态→属性、日期列之后。
+    // 预算 = 内宽 - (行首空格 + 属性列宽 + 日期后 1 空格 + 有状态列时[状态 2 + 两处间隙 2])。
     inner_width.saturating_sub(
         LIST_LEADING_BLANK.len()
-            + 2
             + list_attr_width(date)
-            + 2
-            + if git_col { STATUS_COL_WIDTH + 1 } else { 0 } // 状态列 2 + 名称/状态间至少 1 空格
-            + 1,
+            + 1
+            + if git_col { STATUS_COL_WIDTH + 2 } else { 0 },
     )
 }
 
@@ -3148,6 +3148,10 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                     } else {
                         crate::tab::format_size(item.size)
                     };
+                    // FIX-A3：状态列→属性列 1 空格，与名称→状态、日期后间隙一致。
+                    if git_col {
+                        spans.push(Span::from(" "));
+                    }
                     // M125：与名称预算同源——共享属性文本（右对齐 size + 日期）。
                     if let Some(fmt) = date_format {
                         let attr = list_attr_text(&size, item.mtime, fmt);

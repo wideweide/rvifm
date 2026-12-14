@@ -3731,3 +3731,10 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **实现**：`IndexJob` 增 `failure_kind: Mutex<FailureKind>`，`classify_failure(err)` 按文本分类（`huffman`/`bitstream` → DecoderLimit，`unexpected end of file`/`eof`/`corrupt` → Damaged，其余 Unknown）；iluvatar 与 bz2 两条失败路径均写入分类；`failure_message(job, host)` 按类型选模板。契约 §7 补文案模板。
 - **验证**：`failed_badge_and_message_are_distinct_from_slow_format` 断言损坏文案 + retry + 路径；`decoder_limit_failure_uses_limit_wording` 断言限制文案且不含「文件已损坏」。
 
+## FIX-A3 修复（2026-12-14，日期列后间隙）
+
+- **复现/根因**：ARCHIVE-ALIGN 加了「名称→状态」1 空格后，日期列之后仍留有 5 个空格（名称预算多预留了 2 + 1 列，且状态列→属性列无显式间隙），与左侧 1 字符间距不一致。根因在 `list_name_budget` 的预留常量，不是日期格式化本身。
+- **改动前后**：日期后间隙 5 → **1**；名称→状态保持 1，状态→属性新增显式 1。预算公式从 `行首1 + 2 + 属性 + 2 + 状态(2+1) + 1` 改为 `行首1 + 属性 + 日期后1 + 有状态列时[状态2 + 两处间隙2]`；左右栏渲染均在属性 span 前插入 1 空格。
+- **契约先行**：ARCHIVE-CONTRACT §4 与 STATUSLINE-CONTRACT §4 先补「三处列间距均为 1 字符、日期右对齐」说明，再改渲染。
+- **验证**：`archive_align_reserves_gap_before_status_column` 断言预算差额 = 状态2 + 两处间隙2，且按公式算出的已用宽度恰好留 1 空格。
+

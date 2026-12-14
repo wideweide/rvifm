@@ -2046,7 +2046,7 @@
 > 来源：用户按「待人工验证清单」实测，A1/A3/A4 四项未通过；A4 含五个独立子问题，分开登记、分开提交。硬约束：FIX 先复现+根因入 NOTES 再改码；A1 文案必须按 ARCHIVE-ERR 诊断（文件损坏 vs 已知限制）；A3 先契约后渲染；A4-2 标题栏去模式名（不是同步状态栏）、契约先改；A4-3 用 LIST-CONTRACT 的 `visual_cursor`/`visual_selected`；A4-4 `t` 按 LIST-CONTRACT Visual 语义、先修解析层；A4-5 `/` 视觉只作用焦点栏；一个 FIX 一个 commit；L0 必过、L1 异步。编号冲突检查：`FIX-A` 前缀零命中。不发布。
 
 - [x] FIX-A1 xca.tar.gz 失败状态栏提示：按 NOTES ARCHIVE-ERR 结论（文件损坏）显示「文件已损坏，无法建立索引；浏览/读取走顺序解压」+ retry 入口，已知限制另用对应文案；更新 ARCHIVE-CONTRACT §7 文案模板 + NOTES
-- [ ] FIX-A3 日期列后间隙收回 1 字符：先改 ARCHIVE-CONTRACT/STATUSLINE-CONTRACT 列间距说明，再改渲染；所有条目日期右对齐、间隙一致；NOTES 记改动前后值
+- [x] FIX-A3 日期列后间隙收回 1 字符：先改 ARCHIVE-CONTRACT/STATUSLINE-CONTRACT 列间距说明，再改渲染；所有条目日期右对齐、间隙一致；NOTES 记改动前后值
 - [ ] FIX-A4-1 移除 frecency Visual 底部提示：移除「可视选择已开启/已取消」，保留状态栏 VISUAL 模式名；全局检查目录/O/grep 同类提示；NOTES 记移除文案与范围
 - [ ] FIX-A4-2 标题栏不再显示模式名：先更新契约（模式名唯一显示位置=状态栏；标题栏只留路径/过滤/排序），再移除焦点/非焦点栏标题的模式名；状态栏映射不动；全局检查重复显示；NOTES 记契约位置/移除与保留字段
 - [ ] FIX-A4-3 Visual 选中高亮渲染：诊断 token 缺失还是渲染未应用；frecency/O/grep 用 `visual_cursor`/`visual_selected` 与目录列表一致；NOTES 记根因与验证方式

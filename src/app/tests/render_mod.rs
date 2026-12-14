@@ -1586,9 +1586,14 @@ fn archive_align_reserves_gap_before_status_column() {
     let without = crate::app::render::list_name_budget(80, false, fmt);
     assert_eq!(
         without - with,
-        crate::app::render::STATUS_COL_WIDTH + 1,
-        "状态列 2 + 至少一个空格"
+        crate::app::render::STATUS_COL_WIDTH + 2,
+        "状态列 2 + 名称/状态与状态/属性各 1 空格"
     );
+    // FIX-A3：渲染占用后日期列后恰好剩 1 空格。
+    let attr = crate::app::render::list_attr_width(fmt);
+    let used = 1 /*行首*/ + with + 1 /*名称→状态*/ + crate::app::render::STATUS_COL_WIDTH
+        + 1 /*状态→属性*/ + attr;
+    assert_eq!(80usize.saturating_sub(used), 1, "日期列后恰好 1 空格");
     for index in [
         Some("✓"),
         Some("…"),

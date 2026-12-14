@@ -976,6 +976,10 @@ pub(crate) fn render_right_pane(
                 } else {
                     crate::tab::format_size(item.size)
                 };
+                // FIX-A3：状态列→属性列 1 空格（右栏同口径）。
+                if git_col {
+                    spans.push(Span::from(" "));
+                }
                 if let Some(fmt) = date_format {
                     let attr = crate::app::render::list_attr_text(&size, item.mtime, fmt);
                     spans.push(Span::styled(attr, Style::new().add_modifier(Modifier::DIM)));
