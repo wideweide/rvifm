@@ -2034,7 +2034,7 @@
 
 > 来源：用户实测五项——状态列对齐、单条索引管理、索引出错排查与产品行为、clear 后状态列同步、命令文档/补全/tutor 覆盖。分类：ARCHIVE-ERR=CONFIRM（先诊断）→ ERR-FIX=FIX/行为完善，ALIGN=FIX，IDX-MGMT=FEAT，CLEAR-SYNC=FIX，DOC=DOC。顺序：ERR → ERR-FIX → ALIGN → IDX-MGMT → CLEAR-SYNC → DOC。硬约束：ERR 先复现写 NOTES 再决定修复；单条管理先确认 status/cancel 现状再定命名；clear 后必须刷新当前视图；命令文档/补全/tutor 三处缺哪补哪；行为变更先更新 ARCHIVE-CONTRACT/GUIDE；不引入新 crate；L0 每轮必过、L1 异步记录。编号冲突检查：`ARCHIVE-ERR`/`ARCHIVE-ALIGN`/`ARCHIVE-IDX-MGMT`/`ARCHIVE-CLEAR-SYNC`/`ARCHIVE-DOC` 前缀零命中。不发布。
 
-- [ ] ARCHIVE-ERR xca.tar.gz 索引错误排查（CONFIRM，先做）：复现索引错误（信息/退出码/状态列），用系统 tar/gzip 验证文件损坏，判定「已知限制/新缺陷/文件损坏」之一并输出根因到 NOTES；不修改代码
+- [x] ARCHIVE-ERR xca.tar.gz 索引错误排查（CONFIRM，先做）：复现索引错误（信息/退出码/状态列），用系统 tar/gzip 验证文件损坏，判定「已知限制/新缺陷/文件损坏」之一并输出根因到 NOTES；不修改代码
 - [ ] ARCHIVE-ERR-FIX 出错后的产品行为与修复：依诊断结论——新缺陷则修解码+回归；已知限制/损坏则完善失败行为（状态列 `!` 与颜色语义、状态栏原因、回退顺序解压、失败索引不落盘、重试入口）并写入 ARCHIVE-CONTRACT + GUIDE
 - [ ] ARCHIVE-ALIGN 状态列与文件名间距：文件名与状态列至少一个空格、列宽固定对齐（含/不含索引标记与 git 标记一致），更新契约列宽/间距说明
 - [ ] ARCHIVE-IDX-MGMT 单条索引查看/中断/删除：先确认 status 输出与 cancel/clear 粒度，再补 status 列已缓存索引+构建中任务、单条 cancel/delete（命名沿用现有风格），全局 clear 保留；更新 ARCHIVE-CONTRACT/GUIDE/NOTES

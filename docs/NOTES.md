@@ -3681,3 +3681,10 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **保留例外**：文档先行例外（同上）；CONFIRM 类出结论后继续下一轮不暂停，只有 SPEC/NOTES 明确「待用户拍板且不可自行决定」才暂停（§3 既有条款）；跨平台敏感改动仍等 L1 结论（§6.2，本轮未改）。
 - **未改动规则**：§5 硬约束、§4 停止条件、§6 L0/L1/L2 分层（2026-12-14 用户裁决）、发布门禁与 REL-8 Release 摘要规则全部原样保留。
 
+## ARCHIVE-ERR 诊断（2026-12-14，xca.tar.gz 索引错误；CONFIRM，不改代码）
+
+- **复现（rvifm 自身）**：`IndexedArchiveFs::open("/home/dlt/Downloads/xca.tar.gz")`（67,371,008 B）触发 iluvatar 后台索引；约 3557ms 后在 57% / 19806 成员处失败。此刻 `index_status()` 仍显示「57% · 19806 成员 · 3557ms」（**不标失败**）；`badge_for` 在任务仍在注册表时返回 `!`；`discovered_members` 有 339 条；`list("/")` 返回 Ok（部分列表可浏览）；`read_cached` 为 None（失败索引未落盘）；`read()` 在 `inner=None` 时返回 Err「归档索引尚未完成」（**无顺序解压回退**）。`poll_active` 检测到 failed 后从注册表移除任务并提示「归档索引失败——按 Enter 浏览或退出重试」，此后 badge 退回 `○`；重新 l/enter 因 `job.failed` 守卫不会重建任务（无真正重试入口）。
+- **系统验证**：`gzip -t xca.tar.gz` → exit 1 `unexpected end of file`；`tar -tzf` → exit 2，列出 20297 条后 `归档文件中异常的 EOF / Error is not recoverable`。即 gzip 流在约 57% 处**截断**，文件本身不完整。
+- **根因结论**：**文件损坏（gzip 归档截断）**。不是 bzip2-rs fork 的 `huffman bitstream truncated` 已知限制（该归档走 gzip / iluvatar 路径，与 bz2 无关）；也不是对完整归档的解码器缺陷——iluvatar 正确报告截断，rvifm 的索引失败是正确行为。
+- **修复方向（ARCHIVE-ERR-FIX）**：不修解码路径；完善出错后的产品行为——失败状态可见（`!` 持久化、与慢格式红 `!` 区分）、状态栏给简短原因、浏览保留部分列表且读取走 `TarFs` 顺序解压慢路径、失败索引不落盘、提供重试入口（重新 l/enter 或 `:archive-index retry <file>`）。把行为写入 ARCHIVE-CONTRACT「索引失败」章节 + GUIDE。
+

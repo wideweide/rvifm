@@ -1295,6 +1295,7 @@ pub fn wait_indexed(host: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::archive::ArchiveFs;
 
     #[test]
     fn cache_key_changes_with_mtime() {
