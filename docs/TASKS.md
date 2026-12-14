@@ -2029,3 +2029,14 @@
 - [x] WF-DOC-FIRST 文档先行落地：§3 在「实现」前插入文档先行步骤（行为变更先更新 SPEC/契约 + NOTES 决策，再登记 TASKS，再实现；FIX 类先 NOTES 复现与根因）；§2 表后补「文档先行是断网/换模型后可续传的前提」；NOTES 记理由与例外
 - [x] WF-BUGFIX Bug 修复流程分类：§3 新增「任务类型与处理方式」小节定义 FIX/CONFIRM/FEAT/DOC 及处理方式，与现有迭代上限合并为统一 3 轮；写明 CONFIRM 与自动续轮关系（出结论后继续、不暂停）；NOTES 记分类理由/CONFIRM 判定标准/3 轮保留理由
 - [x] WF-SYNC 文档一致性检查：全局搜 AGENTS/TASKS/STATE/NOTES 中「先改代码后补文档」「FIX 类直接改」「每轮等 CI」等冲突表述并修正（§6 L0/L1/L2 不变）；NOTES 记调整范围/保留例外/未改动规则
+
+## ARCHIVE-IDX-FIX — 归档索引五项问题（2026-12-14 用户指令；见 ARCHIVE-CONTRACT）
+
+> 来源：用户实测五项——状态列对齐、单条索引管理、索引出错排查与产品行为、clear 后状态列同步、命令文档/补全/tutor 覆盖。分类：ARCHIVE-ERR=CONFIRM（先诊断）→ ERR-FIX=FIX/行为完善，ALIGN=FIX，IDX-MGMT=FEAT，CLEAR-SYNC=FIX，DOC=DOC。顺序：ERR → ERR-FIX → ALIGN → IDX-MGMT → CLEAR-SYNC → DOC。硬约束：ERR 先复现写 NOTES 再决定修复；单条管理先确认 status/cancel 现状再定命名；clear 后必须刷新当前视图；命令文档/补全/tutor 三处缺哪补哪；行为变更先更新 ARCHIVE-CONTRACT/GUIDE；不引入新 crate；L0 每轮必过、L1 异步记录。编号冲突检查：`ARCHIVE-ERR`/`ARCHIVE-ALIGN`/`ARCHIVE-IDX-MGMT`/`ARCHIVE-CLEAR-SYNC`/`ARCHIVE-DOC` 前缀零命中。不发布。
+
+- [ ] ARCHIVE-ERR xca.tar.gz 索引错误排查（CONFIRM，先做）：复现索引错误（信息/退出码/状态列），用系统 tar/gzip 验证文件损坏，判定「已知限制/新缺陷/文件损坏」之一并输出根因到 NOTES；不修改代码
+- [ ] ARCHIVE-ERR-FIX 出错后的产品行为与修复：依诊断结论——新缺陷则修解码+回归；已知限制/损坏则完善失败行为（状态列 `!` 与颜色语义、状态栏原因、回退顺序解压、失败索引不落盘、重试入口）并写入 ARCHIVE-CONTRACT + GUIDE
+- [ ] ARCHIVE-ALIGN 状态列与文件名间距：文件名与状态列至少一个空格、列宽固定对齐（含/不含索引标记与 git 标记一致），更新契约列宽/间距说明
+- [ ] ARCHIVE-IDX-MGMT 单条索引查看/中断/删除：先确认 status 输出与 cancel/clear 粒度，再补 status 列已缓存索引+构建中任务、单条 cancel/delete（命名沿用现有风格），全局 clear 保留；更新 ARCHIVE-CONTRACT/GUIDE/NOTES
+- [ ] ARCHIVE-CLEAR-SYNC clear 后状态列实时同步：复现 `✓` 不刷新，诊断刷新事件/缓存失效，修复后所有 tab/pane 立即更新为未索引；NOTES 记根因与刷新方式
+- [ ] ARCHIVE-DOC 命令文档/补全/tutor 覆盖：分别确认 GUIDE/ARCHIVE-CONTRACT、命令补全数据源、tutor 条目，缺哪补哪；NOTES 记三处确认结果与补充内容
