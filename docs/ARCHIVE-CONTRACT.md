@@ -25,7 +25,12 @@
 - **bz2 索引**：`<key>.bz2list`（magic + version + 成员表：路径/大小/mtime/目录/未压缩偏移）加速列表装载；`<key>.bz2blocks`（magic + version + blocksize + 每个 block 的压缩位起点/终点、未压缩起点/长度）加速成员读取。两者同键、同目录、同 LRU；`.bz2blocks` 缺失/损坏时回退顺序解压。
 - **缓存路径**：`XDG_CACHE_HOME/rvifm/archive-index/<key>.idx`；`XDG_CACHE_HOME` 为空或未设置时回退 `$HOME/.cache/rvifm/archive-index/`；两者都不可用时报可读错误，不写相对路径。
 - **缓存上限**：默认 500MB；写入后按文件 mtime 最旧优先删除，直到不超过上限。
-- **取消**：`:archive-index cancel <路径>` 或 Esc 取消当前读取操作；索引任务可中止，已产出的部分缓存保留，后续可重建/续建（按 iluvatar 能力）。
+- **单条索引管理（ARCHIVE-IDX-MGMT）**：沿用 `:archive-index <子命令>` 命名，不新造风格——
+  - `status`：列出构建中/失败/已完成的任务（状态、进度、成员、耗时），并列出已缓存索引文件（文件名、大小、mtime）；无任务与缓存时给可读提示。
+  - `cancel <路径>`：取消指定文件的构建中任务（其它任务不受影响），已产出的部分缓存保留。
+  - `delete <路径>`：删除指定文件的索引缓存（`.idx` / `.bz2list` / `.bz2blocks` 及 `.tmp`），并清掉进程内任务记录；下次打开重新构建。全局 `clear` 仍可用，二者粒度不同。
+  - `retry <路径>`：失败后重新入队（见 §7）。
+  - Esc 取消当前读取操作（非索引任务）。
 - **进度**：原子量约 100ms 节流；UI 只在成员数变化时重载部分列表，不每帧重绘。bz2 无压缩百分比，只显示成员数。
 
 ## 3. 成员读取操作（yyp / w / l / Enter）

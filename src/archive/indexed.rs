@@ -1077,14 +1077,46 @@ pub fn discovered_members(host: &Path) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// IDX-CMD：status——当前任务摘要（路径/进度/成员/耗时）。
+/// ARCHIVE-IDX-MGMT：删除指定归档的索引缓存（.idx / .bz2list / .bz2blocks），
+/// 并清掉进程内任务记录，使下次打开重新构建。返回删除的文件数。
+pub fn delete_index(host: &Path) -> std::io::Result<usize> {
+    delete_index_in(&cache_dir()?, host)
+}
+
+/// 路径注入版（测试用，避免污染真实缓存）。
+fn delete_index_in(dir: &Path, host: &Path) -> std::io::Result<usize> {
+    let key = cache_key(host);
+    let mut removed = 0usize;
+    for suffix in [
+        "idx",
+        "bz2list",
+        "bz2blocks",
+        "idx.tmp",
+        "bz2list.tmp",
+        "bz2blocks.tmp",
+    ] {
+        let path = dir.join(format!("{key}.{suffix}"));
+        if path.exists() && fs::remove_file(&path).is_ok() {
+            removed += 1;
+        }
+    }
+    if let Ok(mut map) = jobs().lock() {
+        map.remove(host);
+    }
+    Ok(removed)
+}
+
+/// IDX-CMD / ARCHIVE-IDX-MGMT：status——构建中/失败任务 + 已缓存索引文件。
+/// 任务行给出状态与进度；缓存行给出文件名、大小与 mtime（Unix 秒）。
 pub fn index_status() -> Vec<String> {
-    let map = match jobs().lock() {
-        Ok(m) => m,
-        Err(_) => return Vec::new(),
-    };
-    map.iter()
-        .map(|(host, j)| {
+    index_status_from(cache_dir().ok().as_deref())
+}
+
+/// 路径注入版（测试用）。`cache` 为 None 时只列任务。
+fn index_status_from(cache: Option<&Path>) -> Vec<String> {
+    let mut out = Vec::new();
+    if let Ok(map) = jobs().lock() {
+        for (host, j) in map.iter() {
             let elapsed = {
                 use std::time::{SystemTime, UNIX_EPOCH};
                 SystemTime::now()
@@ -1093,15 +1125,54 @@ pub fn index_status() -> Vec<String> {
                     .unwrap_or(0)
                     .saturating_sub(j.started_ms)
             };
-            format!(
-                "{}: {}% · {} 成员 · {}ms",
+            let state = if j.done.load(Ordering::Acquire) {
+                "已完成"
+            } else if j.failed.load(Ordering::Acquire) {
+                "失败"
+            } else {
+                "构建中"
+            };
+            out.push(format!(
+                "{}: {state} · {}% · {} 成员 · {}ms",
                 host.display(),
                 j.percent.load(Ordering::Relaxed),
                 j.members.load(Ordering::Relaxed),
                 elapsed
-            )
-        })
-        .collect()
+            ));
+        }
+    }
+    if let Some(dir) = cache
+        && let Ok(entries) = fs::read_dir(dir)
+    {
+        let mut cached: Vec<(String, u64, u64)> = Vec::new();
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+            if ext != "idx" && ext != "bz2list" && ext != "bz2blocks" {
+                continue;
+            }
+            let meta = match entry.metadata() {
+                Ok(m) => m,
+                Err(_) => continue,
+            };
+            let mtime = meta
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
+            cached.push((
+                entry.file_name().to_string_lossy().into_owned(),
+                meta.len(),
+                mtime,
+            ));
+        }
+        cached.sort_by(|a, b| a.0.cmp(&b.0));
+        for (name, size, mtime) in cached {
+            out.push(format!("缓存 {name} · {size}B · mtime {mtime}"));
+        }
+    }
+    out
 }
 
 /// ARCHIVE-ERR-FIX：索引失败的状态栏提示（简短原因 + 慢路径 + 重试入口）。
@@ -1420,6 +1491,32 @@ mod tests {
         // 清掉测试任务，避免其后台线程污染其它测试。
         job.cancelled.store(true, Ordering::Release);
         jobs().lock().unwrap().remove(&host);
+    }
+
+    #[test]
+    fn single_index_delete_and_status_lists_cache() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let host = dir.path().join("a.tar.gz");
+        std::fs::write(&host, b"x").unwrap();
+        let cache = dir.path().join("cache");
+        std::fs::create_dir_all(&cache).unwrap();
+        let key = cache_key(&host);
+        std::fs::write(cache.join(format!("{key}.idx")), b"fake").unwrap();
+        std::fs::write(cache.join(format!("{key}.bz2list")), b"fake").unwrap();
+
+        let rows = index_status_from(Some(&cache));
+        assert!(
+            rows.iter()
+                .any(|r| r.contains("缓存") && r.contains(".idx"))
+        );
+        assert!(rows.iter().any(|r| r.contains(".bz2list")));
+
+        assert_eq!(delete_index_in(&cache, &host).unwrap(), 2);
+        assert!(
+            index_status_from(Some(&cache))
+                .iter()
+                .all(|r| !r.contains("缓存"))
+        );
     }
 
     #[test]

@@ -3702,3 +3702,11 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **修复**：`list_name_budget` 在 `git_col` 时多预留 1 列（状态列 2 + 间隙 1）；`render.rs` 左栏与 `preview.rs` 右栏在 padding 后、状态 span 前各插入一个固定空格 span。两栏共用同一预算函数，列宽仍固定 2，有无标记都是 1 空格间距。
 - **回归**：`archive_align_reserves_gap_before_status_column` 断言预算差额 = 2 + 1，且 `✓`/`…`/失败 `!f`/无标记四种情况下两个状态 span 各 1 字符。契约 §4 已补间距说明。
 
+## ARCHIVE-IDX-MGMT 实现（2026-12-14，单条索引管理）
+
+- **现状确认（先确认再设计）**：原 `index_status()` 只列 `JOBS` 注册表里的任务（`路径: pct% · N 成员 · Xms`），不含已缓存索引；`cancel_index(host)` 已存在（单条取消）；`clear_cache()` 是全局删整个缓存目录。缺口在「status 列缓存」与「单条删除」。
+- **命名**：沿用 `:archive-index <子命令>` 风格，新增 `delete <路径>`（与 `clear` 同动词族，不新造 remove/rm 风格）；`retry <路径>` 为上一任务已加的失败重试入口。
+- **status 输出格式**：任务行 `路径: 构建中|失败|已完成 · pct% · N 成员 · Xms`；缓存行 `缓存 <key>.idx|.bz2list|.bz2blocks · <size>B · mtime <unix秒>`，按文件名排序；无任务无缓存提示「无索引任务与缓存」。
+- **单条 vs 全局**：`delete` 按 `cache_key(host)` 精确删 `.idx`/`.bz2list`/`.bz2blocks` 及 `.tmp`，并移除 JOBS 记录（角标回 `○`，下次打开重建）；`clear` 仍删整个目录。`cancel` 只标记该任务 cancelled，其它任务不受影响。
+- **测试隔离**：`delete_index_in` / `index_status_from` 为路径注入版，单测用 tempfile 目录，不改宿主环境（AGENTS §7）。回归 `single_index_delete_and_status_lists_cache` 断言 status 列缓存、delete 返回 2 且列缓存清空。契约 §2 与 GUIDE 已同步。
+

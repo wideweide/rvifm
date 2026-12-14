@@ -4090,7 +4090,7 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
                     let rows = crate::archive::index_status();
                     Ok(ExecOutcome::Done {
                         msg: Some(if rows.is_empty() {
-                            "无进行中的索引任务".to_owned()
+                            "无索引任务与缓存".to_owned()
                         } else {
                             rows.join("；")
                         }),
@@ -4116,6 +4116,17 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
                         msg: Some(format!("已清理 {n} 个索引文件")),
                     })
                 }
+                Some(s) if s == "delete" => {
+                    // ARCHIVE-IDX-MGMT：删除指定归档的索引缓存（全局 clear 仍保留）。
+                    let host = parts
+                        .next()
+                        .map(std::path::PathBuf::from)
+                        .ok_or_else(|| "用法: :archive-index delete <归档路径>".to_owned())?;
+                    let n = crate::archive::delete_index(&host).map_err(|e| e.to_string())?;
+                    Ok(ExecOutcome::Done {
+                        msg: Some(format!("已删除 {n} 个该归档的索引缓存文件")),
+                    })
+                }
                 Some(s) if s == "retry" => {
                     // ARCHIVE-ERR-FIX：失败索引的重试入口（重新入队，不重复新造命名）。
                     let host = parts
@@ -4132,7 +4143,7 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
                     })
                 }
                 _ => Err(
-                    "用法: :archive-index status | cancel <路径> | clear | retry <路径>".to_owned(),
+                    "用法: :archive-index status | cancel <路径> | delete <路径> | clear | retry <路径>".to_owned(),
                 ),
             }
         }
