@@ -2065,5 +2065,5 @@
 
 - [x] PERF-OBS-4-CONFIRM 日志核对（CONFIRM，先做）：读 TASKS 确认 PERF-OBS-4 未勾，核对 /tmp/rvifm.log 的 key/frame/preview_spawn/preview_done/counters 字段（fill_attrs 是否出现）、spawn/done 配对、尖峰与 preview 的关联，结论写入 NOTES；字段齐全且日志有效则勾选 PERF-OBS-4；不改代码
 - [x] PERF-PREVIEW-CONTRACT 预览契约调整（文档先行）：VIEW-CONTRACT §4/§7 与 ARCHIVE-CONTRACT 新增章节写死四项行为与阈值（延时 100ms、索引/元数据分流、协作式取消非强杀、停留 1.5s 触发后台索引）；与 ARCHIVE-CONTRACT 既有索引机制无冲突；NOTES 记阈值理由与衔接
-- [ ] PERF-PREVIEW-IMPL 预览卡顿修复（FEAT）：按契约实现——渲染路径去同步生成（占位+防抖后 worker）、归档预览分流（有索引列成员/无索引仅元数据）、worker 协作式取消（共享目标+检查点）、停留 1.5s 自动入队索引（复用 JOBS 队列）、索引完成后预览自动刷新；RVIFM_PERF_LOG 复测尖峰消失/无堆积；NOTES 记根因/修复/复测数据
+- [x] PERF-PREVIEW-IMPL 预览卡顿修复（FEAT）：按契约实现——渲染路径去同步生成（占位+防抖后 worker）、归档预览分流（有索引列成员/无索引仅元数据）、worker 协作式取消（共享目标+检查点）、停留 1.5s 自动入队索引（复用 JOBS 队列）、索引完成后预览自动刷新；RVIFM_PERF_LOG 复测尖峰消失/无堆积；NOTES 记根因/修复/复测数据
 - [ ] PERF-PREVIEW-ACCEPT 验收与文档同步（DOC）：ACCEPTANCE 补 PERF-PREVIEW 条目（延时/分流/取消/停留索引）；GUIDE 说明预览行为；NOTES 记根因/阈值/复测；勾选状态与三文档一致

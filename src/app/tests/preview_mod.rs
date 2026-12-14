@@ -1381,6 +1381,17 @@ fn m21f7_pdf_office_preview_routed_not_text_path() {
             .unwrap_or_else(|| panic!("{name} 在列表中"));
         state.active_tab_mut().cursor = idx;
         state.active_tab_mut().view_mode = true;
+        // PERF-PREVIEW：重型生成只在后台 worker；测试先把 worker 结果提交到缓存，
+        // 再断言渲染层按类型化结果展示（不再依赖渲染线程同步生成）。
+        let target = tmp.path().join(name);
+        let lines = crate::preview::load_special_preview_lines(
+            &target,
+            false,
+            &std::collections::BTreeMap::new(),
+        );
+        state
+            .special_preview
+            .insert(target.clone(), (target, lines));
         let backend = ratatui::backend::TestBackend::new(120, 24);
         let mut terminal = ratatui::Terminal::new(backend).unwrap();
         terminal
@@ -1414,6 +1425,17 @@ fn m21f7_pdf_office_preview_routed_not_text_path() {
             .unwrap();
         state.active_tab_mut().cursor = idx;
         state.active_tab_mut().view_mode = true;
+        // PERF-PREVIEW：重型生成只在后台 worker；测试先把 worker 结果提交到缓存，
+        // 再断言渲染层按类型化结果展示（不再依赖渲染线程同步生成）。
+        let target = tmp.path().join(name);
+        let lines = crate::preview::load_special_preview_lines(
+            &target,
+            false,
+            &std::collections::BTreeMap::new(),
+        );
+        state
+            .special_preview
+            .insert(target.clone(), (target, lines));
         let backend = ratatui::backend::TestBackend::new(120, 24);
         let mut terminal = ratatui::Terminal::new(backend).unwrap();
         terminal
@@ -1446,6 +1468,17 @@ fn m21f7_pdf_office_preview_routed_not_text_path() {
             .unwrap();
         state.active_tab_mut().cursor = idx;
         state.active_tab_mut().view_mode = true;
+        // PERF-PREVIEW：重型生成只在后台 worker；测试先把 worker 结果提交到缓存，
+        // 再断言渲染层按类型化结果展示（不再依赖渲染线程同步生成）。
+        let target = tmp.path().join(name);
+        let lines = crate::preview::load_special_preview_lines(
+            &target,
+            false,
+            &std::collections::BTreeMap::new(),
+        );
+        state
+            .special_preview
+            .insert(target.clone(), (target, lines));
         let backend = ratatui::backend::TestBackend::new(120, 24);
         let mut terminal = ratatui::Terminal::new(backend).unwrap();
         terminal
@@ -2814,4 +2847,60 @@ fn m1173_image_decode_failure_is_reported_not_stuck() {
         state.image_preview_status(&bad),
         crate::state::ImagePreviewStatus::Failed
     );
+}
+
+#[test]
+fn perfp_render_cache_miss_never_generates_preview_synchronously() {
+    // PERF-OBS-4 根因回归：旧实现在 render 闭包的 else 分支同步解压归档/提取
+    // PDF 文本，frame 出现秒级尖峰。新契约下渲染只读缓存；miss 显示元数据/占位。
+    let tmp = TempDir::new().unwrap();
+    let archive = tmp.path().join("dwell.tar.gz");
+    fs::write(&archive, b"not a real gzip").unwrap();
+    let pdf = tmp.path().join("bad.pdf");
+    fs::write(&pdf, b"%PDF-1.4 junk").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.active_tab_mut().view_mode = true;
+
+    for (name, expect) in [("dwell.tar.gz", "尚无索引"), ("bad.pdf", "加载中")] {
+        let idx = state
+            .active_tab()
+            .entries
+            .iter()
+            .position(|e| e.name == name)
+            .unwrap();
+        state.active_tab_mut().cursor = idx;
+        let target = tmp.path().join(name);
+        let backend = ratatui::backend::TestBackend::new(120, 24);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        let started = std::time::Instant::now();
+        terminal
+            .draw(|f| render(f, &state, &InputMode::Normal, None))
+            .unwrap();
+        assert!(
+            started.elapsed() < std::time::Duration::from_millis(500),
+            "{name} 渲染不应同步生成预览: {:?}",
+            started.elapsed()
+        );
+        assert!(
+            state.special_preview.peek(&target).is_none(),
+            "{name} 渲染不得写入后台生成结果缓存"
+        );
+        assert!(
+            state.archive_preview_cache.borrow().is_empty(),
+            "{name} 渲染不得触发同步归档解压"
+        );
+        let buf = terminal.backend().buffer().clone();
+        let pane_text: String = (0..24u16)
+            .map(|y| {
+                (60..120u16)
+                    .map(|x| buf[(x, y)].symbol())
+                    .collect::<String>()
+            })
+            .collect();
+        let compact = pane_text.replace(' ', "");
+        assert!(
+            compact.contains(&expect.replace(' ', "")),
+            "{name} 应显示元数据/占位: {pane_text}"
+        );
+    }
 }

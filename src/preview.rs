@@ -83,12 +83,91 @@ pub fn load_viewer_payload(path: &Path) -> ViewerPayload {
     }
 }
 
+/// PERF-PREVIEW：协作式取消令牌。目标变更时 UI 递增代次，worker 在检查点
+/// 发现代次变化即退出；不强制 kill 线程。
+pub type PreviewCancelToken = std::sync::Arc<std::sync::atomic::AtomicU64>;
+
+pub fn new_preview_cancel_token() -> PreviewCancelToken {
+    std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0))
+}
+
+#[derive(Clone)]
+pub struct PreviewCancel {
+    token: PreviewCancelToken,
+    generation: u64,
+}
+
+impl PreviewCancel {
+    pub fn capture(token: &PreviewCancelToken) -> Self {
+        Self {
+            token: std::sync::Arc::clone(token),
+            generation: token.load(std::sync::atomic::Ordering::Acquire),
+        }
+    }
+
+    pub fn stale(&self) -> bool {
+        self.token.load(std::sync::atomic::Ordering::Acquire) != self.generation
+    }
+}
+
+/// 协作取消退出时也要发 `preview_done`，保证 RVIFM_PERF_LOG 中 spawn/done 配对，
+/// 不被误判为 worker 堆积。
+pub fn record_cancel_done(path: &Path, kind: &str, generation: u64) {
+    crate::perf_log::inc_preview_cancelled();
+    crate::perf_log::record("preview_done", || {
+        format!(
+            "\"path\":\"{}\",\"kind\":\"{}\",\"dur_ms\":0.0,\"generation\":{generation},\"cancelled\":true",
+            path.display(),
+            kind
+        )
+    });
+}
+
+/// PERF-PREVIEW：流式压缩归档无索引时的纯元数据预览（O(1) stat，不解码）。
+pub fn archive_metadata_preview_lines(path: &Path) -> Vec<String> {
+    let meta = fs::metadata(path).ok();
+    let size = meta.as_ref().map(|m| m.len()).unwrap_or(0);
+    let mtime = meta
+        .as_ref()
+        .and_then(|m| m.modified().ok())
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let kind = path
+        .extension()
+        .map(|e| e.to_string_lossy().to_ascii_uppercase())
+        .filter(|e| !e.is_empty())
+        .unwrap_or_else(|| "ARCHIVE".to_owned());
+    vec![
+        format!("归档：{}", path.display()),
+        format!("类型：{kind}（压缩流式归档）"),
+        format!("大小：{size} 字节"),
+        format!("修改时间：{}", crate::tab::format_mtime(mtime)),
+        "尚无索引，仅显示元数据；停留 1.5 秒自动生成索引后可预览成员列表。".to_owned(),
+        "按 l / Enter 立即进入虚拟目录浏览（索引在后台生成）。".to_owned(),
+    ]
+}
+
 /// M60-4：后台计算 Office/归档/PDF 文本的预览行（只读；不碰 Frame/redb）。
 pub fn load_special_preview_lines(
     path: &Path,
     external_enabled: bool,
     providers: &std::collections::BTreeMap<String, String>,
 ) -> Vec<String> {
+    load_special_preview_lines_with_cancel(path, external_enabled, providers, None)
+}
+
+/// PERF-PREVIEW：带协作取消检查点的特殊预览生成入口。
+pub fn load_special_preview_lines_with_cancel(
+    path: &Path,
+    external_enabled: bool,
+    providers: &std::collections::BTreeMap<String, String>,
+    cancel: Option<&PreviewCancel>,
+) -> Vec<String> {
+    let stale = || cancel.is_some_and(PreviewCancel::stale);
+    if stale() {
+        return Vec::new();
+    }
     // M98-2：外部 provider 优先（glob 命中 → shell 命令，stdout 作为预览行）。
     let name = path
         .file_name()
@@ -98,6 +177,9 @@ pub fn load_special_preview_lines(
         .iter()
         .find(|(pat, _)| crate::tab::glob_match(pat, &name))
     {
+        if stale() {
+            return Vec::new();
+        }
         let quoted = crate::opener::shell_quote(&path.to_string_lossy());
         let expanded = cmd.replace("%f", &quoted).replace("%s", &quoted);
         if let Ok(out) = std::process::Command::new("sh")
@@ -106,17 +188,37 @@ pub fn load_special_preview_lines(
             .output()
             && out.status.success()
         {
+            if stale() {
+                return Vec::new();
+            }
             let text = String::from_utf8_lossy(&out.stdout);
             return text.lines().take(200).map(str::to_owned).collect();
         }
     }
-    match preview_kind(path) {
+    if stale() {
+        return Vec::new();
+    }
+    let lines = match preview_kind(path) {
         PreviewKind::Archive => {
-            let cache = ArchivePreviewCache::default();
-            archive_preview_cached_with_config(path, 200, &cache, external_enabled).line_texts()
+            let lower = name.to_ascii_lowercase();
+            if is_streaming_archive(&lower) && !crate::archive::index_ready(path) {
+                // PERF-PREVIEW：无索引不解码，只给元数据（UI 线程也会走同一分支）。
+                archive_metadata_preview_lines(path)
+            } else {
+                let cache = ArchivePreviewCache::default();
+                archive_preview_cached_with_config_and_cancel(
+                    path,
+                    200,
+                    &cache,
+                    external_enabled,
+                    cancel,
+                )
+                .line_texts()
+            }
         }
         _ => render_preview(path, 200).line_texts(),
-    }
+    };
+    if stale() { Vec::new() } else { lines }
 }
 
 /// 预览内容的最大读取字节数（防止大文件撑爆内存/渲染）。
@@ -144,7 +246,7 @@ const ARCHIVE_PREVIEW_MAX_MEMBERS: usize = 4000;
 /// PERF-FIX P1：流式压缩格式——列成员需解压整个流（gz/xz/bz2/zst 流式 + deb 的
 /// data.tar 压缩），大归档解压极慢（实测 134MB xz 单次 `tar -tf` 12.5s）。
 /// zip/7z 有中央目录或索引、裸 tar 无压缩，均不受此 size 护栏限制。
-fn is_streaming_archive(name: &str) -> bool {
+pub fn is_streaming_archive(name: &str) -> bool {
     let n = name.to_lowercase();
     n.ends_with(".tar.gz")
         || n.ends_with(".tgz")
@@ -458,16 +560,31 @@ pub fn archive_preview_cached_with_config(
     cache: &ArchivePreviewCache,
     external_enabled: bool,
 ) -> Preview {
+    archive_preview_cached_with_config_and_cancel(path, max_lines, cache, external_enabled, None)
+}
+
+/// PERF-PREVIEW：带协作取消检查点的归档预览缓存入口。取消只影响本次预览生成，
+/// 不写半份缓存（取消时保留已收集部分但不入缓存）。
+pub fn archive_preview_cached_with_config_and_cancel(
+    path: &Path,
+    max_lines: usize,
+    cache: &ArchivePreviewCache,
+    external_enabled: bool,
+    cancel: Option<&PreviewCancel>,
+) -> Preview {
     let key = archive_cache_key(path);
     if let Ok(data) = cache.try_borrow()
         && let Some(hit) = data.get(&key)
     {
         return archive_lines_from_data(path, hit, max_lines);
     }
-    let data = match archive_members_with_config(path, external_enabled) {
+    let data = match archive_members_with_config_and_cancel(path, external_enabled, cancel) {
         Ok(d) => d,
         Err(e) => return text_preview(&e),
     };
+    if cancel.is_some_and(PreviewCancel::stale) {
+        return Preview { lines: Vec::new() };
+    }
     if let Ok(mut cache) = cache.try_borrow_mut() {
         // 只保留最近少量条目（路径切换不会无限增长）。
         if cache.len() >= 16 {
@@ -487,6 +604,21 @@ fn archive_members_with_config(
     path: &Path,
     external_enabled: bool,
 ) -> Result<ArchivePreviewData, String> {
+    archive_members_with_config_and_cancel(path, external_enabled, None)
+}
+
+fn archive_members_with_config_and_cancel(
+    path: &Path,
+    external_enabled: bool,
+    cancel: Option<&PreviewCancel>,
+) -> Result<ArchivePreviewData, String> {
+    let stale = || cancel.is_some_and(PreviewCancel::stale);
+    if stale() {
+        return Ok(ArchivePreviewData {
+            members: Vec::new(),
+            too_large: false,
+        });
+    }
     let name = path
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -518,6 +650,12 @@ fn archive_members_with_config(
             too_large: true,
         });
     }
+    if stale() {
+        return Ok(ArchivePreviewData {
+            members: Vec::new(),
+            too_large: false,
+        });
+    }
     let fs_archive = crate::archive::open_dispatch(path).map_err(|e| {
         format!(
             "[归档打开失败] {}\n{e}\n{}",
@@ -531,11 +669,20 @@ fn archive_members_with_config(
             path.display()
         )
     })?;
-    let mut items: Vec<(String, bool)> = entries
-        .into_iter()
-        .take(ARCHIVE_PREVIEW_MAX_MEMBERS)
-        .map(|e| (e.path, e.is_dir))
-        .collect();
+    if stale() {
+        return Ok(ArchivePreviewData {
+            members: Vec::new(),
+            too_large: false,
+        });
+    }
+    // PERF-PREVIEW：成员收集循环内检查点——滚动跳过旧目标时尽快退出。
+    let mut items: Vec<(String, bool)> = Vec::new();
+    for entry in entries {
+        if stale() || items.len() >= ARCHIVE_PREVIEW_MAX_MEMBERS {
+            break;
+        }
+        items.push((entry.path, entry.is_dir));
+    }
     items.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
     Ok(ArchivePreviewData {
         members: items,
@@ -1366,6 +1513,36 @@ mod tests {
         assert!(
             !rendered.contains("二进制/不可读预览"),
             "不再误判二进制: {rendered}"
+        );
+    }
+
+    #[test]
+    fn perfp_cancel_token_marks_stale_on_target_change() {
+        let token = new_preview_cancel_token();
+        let captured = PreviewCancel::capture(&token);
+        assert!(!captured.stale(), "刚捕获应与当前代次一致");
+        token.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        assert!(captured.stale(), "目标变更后旧 worker 应判定为取消");
+        let fresh = PreviewCancel::capture(&token);
+        assert!(!fresh.stale(), "新捕获应看到新代次");
+    }
+
+    #[test]
+    fn perfp_streaming_archive_without_index_is_metadata_only() {
+        let tmp = TempDir::new().unwrap();
+        let path = tmp.path().join("dwell.tar.gz");
+        // 故意写成无法解码的字节：若走解码路径会报「打开失败」，分流后只会给元数据。
+        fs::write(&path, b"not a real gzip").unwrap();
+        assert!(is_streaming_archive("dwell.tar.gz"));
+        assert!(!is_streaming_archive("plain.zip"));
+        let metadata = archive_metadata_preview_lines(&path).join("\n");
+        assert!(metadata.contains("尚无索引"), "元数据应提示停留生成索引");
+        assert!(metadata.contains("大小："), "元数据应含大小: {metadata}");
+        let generated =
+            load_special_preview_lines(&path, false, &std::collections::BTreeMap::new()).join("\n");
+        assert!(
+            generated.contains("尚无索引") && !generated.contains("打开失败"),
+            "无索引流式归档不得触发解码: {generated}"
         );
     }
 }

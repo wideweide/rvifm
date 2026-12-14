@@ -3795,3 +3795,10 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **WHY 元数据分流**：日志尖峰全部在渲染闭包的流式归档解码/PDF 文本提取；无索引时用纯 `metadata()` 展示大小/日期/类型，代价 O(1)，不触发解码；有索引才让 worker 读索引列成员，仍不解码压缩流。zip/tar/7z/iso/rar 本来就有廉价目录/成员头，不纳入分流。
 - **协作式取消而非 kill**：Rust 线程不能被安全强杀。用共享目标代次做取消标志，worker 只在阶段边界和成员收集循环检查点退出——既满足"滚动跳过的预览中断"，又不引入 unsafe 或强制终止造成的半写缓存。
 - **与 ARCHIVE-CONTRACT 的衔接**：缓存路径/键/`.idx`/`.bz2list`/LRU/状态列/失败文案全部沿用 §1–§7；停留触发只复用 `enqueue_index` 的 `started` 去重，不改打开流程；已失败文件不自动重扫，仍由 `:archive-index retry` 显式触发；索引进度继续由既有 `poll_active` 状态栏文案承载，STATUSLINE-CONTRACT 模式名映射不变。
+
+## PERF-PREVIEW-IMPL 根因 / 修复 / 复测（2026-12-14）
+
+- **根因（与 PERF-OBS-4 日志一致）**：`src/app/preview.rs` 的 Archive/Office/PDF 分支在 `special_preview` 缓存 miss 且 `special_pending` 未命中时走 else 分支，直接在渲染闭包里调用 `archive_preview_cached_with_config` / `render_preview`。滚动期间防抖门控跳过 worker spawn，pending 没置上，导致每帧同步解码/提取；用户日志 21 帧 >200ms（max 6759ms）全在 `render_closure`，而 worker 仅 4 次 spawn/done 完全配对——不是 worker 堆积。
+- **修复**：① 渲染分支改为只读缓存——miss 时流式归档无索引直接显示 O(1) 元数据，其它显示加载占位，不再同步生成；② 新增 `PreviewCancel` 共享代次，目标变更即 `fetch_add`，worker 在 provider、打开归档、成员收集循环、md/PDF 读取的阶段边界检查 `stale()` 后退出（协作式，不强杀线程），取消退出也写 `preview_done(cancelled=true)` 保持日志配对；③ 无索引流式归档完全不派发 worker、不解码；有索引才让 worker 读索引列成员；④ 预览开启态停留同一可索引归档 1500ms 入队既有全局串行索引队列（`request_preview_index` 以 `started`/`done`/`failed` 去重），完成后由既有 `poll_active` 刷新、下次渲染自动取成员列表；⑤ worker 上限仍为 `PreviewSlot` ≤2，过期结果仍按 generation 丢弃。
+- **回归**：`perfp_cancel_token_marks_stale_on_target_change`、`perfp_streaming_archive_without_index_is_metadata_only`、`perfp_preview_index_request_dedups_and_skips_non_indexable`、`perfp_render_cache_miss_never_generates_preview_synchronously`（TestBackend 断言渲染不写生成缓存、单次渲染 <500ms）；旧 `m21f7` 适配为「worker 结果先入缓存再渲染」的异步语义。1075 `#[test]` 声明 / 本机 1068 lib + 13 CLI 串行通过。
+- **复测口径与限制**：用户实测基线日志 `/tmp/rvifm.log`（2339 行，276 帧，21 帧 >200ms，p99 1922ms，max 6759ms，spawn=done=4）已核对入 NOTES 前节。本机用 pty 驱动复测时，rvifm 只记录到 1 次 frame、0 次 key（写入 pty master 的 `w`/`j` 未被事件循环接收），无法产生有效的开预览滚动样本；**真实终端 `RVIFM_PERF_LOG` 复测列为人工 deferred**，本轮以 TestBackend 回归 + 代码路径核查替代，不虚报帧耗时改善数据。

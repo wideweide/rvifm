@@ -1110,6 +1110,58 @@ pub fn badge_for(host: &Path, name: &str) -> Option<&'static str> {
     }
 }
 
+/// PERF-PREVIEW：归档是否已有可用索引（磁盘缓存或进程内已完成任务）。
+/// 预览分流只用它判定「能否不解码直接列成员」，不改变 §1–§7 的打开流程。
+pub fn index_ready(host: &Path) -> bool {
+    let name = host
+        .file_name()
+        .map(|n| n.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default();
+    let cached = if name.ends_with(".tar.bz2") || name.ends_with(".tbz2") {
+        bz2_list_cached(host)
+    } else {
+        read_cached(host).is_some()
+    };
+    cached
+        || jobs()
+            .lock()
+            .ok()
+            .and_then(|m| m.get(host).cloned())
+            .is_some_and(|j| j.done.load(Ordering::Acquire))
+}
+
+/// PERF-PREVIEW：停留 1.5s 触发的后台索引入队。复用 §2 的全局串行队列与
+/// `started` 去重；已缓存/已入队/已失败均不重复入队（失败重试仍走显式
+/// `retry_index`）。返回 true 表示确实新建并入队了任务。
+pub fn request_preview_index(host: &Path) -> bool {
+    if !needs_index_badge(
+        &host
+            .file_name()
+            .map(|n| n.to_string_lossy().to_ascii_lowercase())
+            .unwrap_or_default(),
+    ) || index_ready(host)
+    {
+        return false;
+    }
+    let job = {
+        let mut map = match jobs().lock() {
+            Ok(m) => m,
+            Err(_) => return false,
+        };
+        map.entry(host.to_path_buf())
+            .or_insert_with(|| IndexJob::new(job_kind_for(host)))
+            .clone()
+    };
+    if job.done.load(Ordering::Acquire)
+        || job.failed.load(Ordering::Acquire)
+        || job.started.swap(true, Ordering::AcqRel)
+    {
+        return false;
+    }
+    enqueue_index(host.to_path_buf(), job);
+    true
+}
+
 /// ARCHIVE-OP：当前归档是否有未完成的索引任务（含 bz2 成员扫描）。
 pub fn index_pending(host: &Path) -> bool {
     jobs()
@@ -2020,5 +2072,21 @@ mod badge_tests {
             Some("○")
         );
         assert_eq!(badge_for(std::path::Path::new("x.rar"), "x.rar"), None);
+    }
+
+    #[test]
+    fn perfp_preview_index_request_dedups_and_skips_non_indexable() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let host = dir.path().join("dwell.tar.gz");
+        std::fs::write(&host, b"junk").unwrap();
+        assert!(request_preview_index(&host), "首次停留请求应入队");
+        assert!(!request_preview_index(&host), "已入队不得重复排队");
+        cancel_index(&host);
+        let plain = dir.path().join("plain.zip");
+        std::fs::write(&plain, b"junk").unwrap();
+        assert!(
+            !request_preview_index(&plain),
+            "无需索引的格式不应因停留入队"
+        );
     }
 }

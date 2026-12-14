@@ -642,6 +642,8 @@ pub struct AppState {
     pub md_rx: std::sync::mpsc::Receiver<(u64, PathBuf, u16, Vec<ratatui::text::Line<'static>>)>,
     pub md_preview_pending: Option<(PathBuf, u16)>,
     pub special_pending: Option<PathBuf>,
+    /// PERF-PREVIEW：协作式取消令牌——预览目标变更时递增，worker 在检查点退出。
+    pub preview_cancel: crate::preview::PreviewCancelToken,
     /// M53-5/M83：文本预览行缓存（key = path+mtime+size），`Arc` 让命中
     /// 只克隆指针，避免每帧整文件 `Vec<String>` 拷贝。
     pub text_preview_cache:
@@ -1652,6 +1654,7 @@ impl AppState {
         }
         self.preview_generation = self.preview_generation.wrapping_add(1);
         let generation = self.preview_generation;
+        let cancel = crate::preview::PreviewCancel::capture(&self.preview_cancel);
         let tx = self.preview_tx.clone();
         let threshold = self.config.preview.virtual_text_threshold;
         // SCROLL-PERF：记录 worker spawn（disabled 时闭包不执行）。
@@ -1664,8 +1667,16 @@ impl AppState {
             )
         });
         std::thread::spawn(move || {
+            if cancel.stale() {
+                crate::preview::record_cancel_done(&target, "text", generation);
+                return;
+            }
             let started = std::time::Instant::now();
             let payload = crate::preview::load_viewer_payload_at(&target, threshold);
+            if cancel.stale() {
+                crate::preview::record_cancel_done(&target, "text", generation);
+                return;
+            }
             // SCROLL-PERF：记录 worker 完成耗时（结果发送前）。
             let dur_ms = started.elapsed().as_secs_f64() * 1000.0;
             crate::perf_log::record("preview_done", || {
@@ -2161,6 +2172,21 @@ impl AppState {
         if !is_md && self.special_pending.as_deref() == Some(path) {
             return;
         }
+        // PERF-PREVIEW：流式压缩归档无索引 → 仅元数据，不派发 worker、不解码。
+        // 渲染路径用同一判定直接显示元数据；两种路径共享 is_streaming_archive。
+        let lower_name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().to_ascii_lowercase())
+            .unwrap_or_default();
+        if !is_md
+            && crate::preview::is_streaming_archive(&lower_name)
+            && !crate::archive::index_ready(path)
+        {
+            if self.special_pending.as_deref() == Some(path) {
+                self.special_pending = None;
+            }
+            return;
+        }
         // PERF-FIX P2：并发满则跳过本次 spawn（不设 pending，下一帧再试）。
         let Some(slot) = PreviewSlot::acquire() else {
             return;
@@ -2173,6 +2199,7 @@ impl AppState {
         }
         self.preview_generation = self.preview_generation.wrapping_add(1);
         let generation = self.preview_generation;
+        let cancel = crate::preview::PreviewCancel::capture(&self.preview_cancel);
         // SCROLL-PERF：记录 special worker spawn（disabled 时闭包不执行）。
         crate::perf_log::record("preview_spawn", || {
             format!(
@@ -2186,6 +2213,10 @@ impl AppState {
             let md_tx = self.md_tx.clone();
             std::thread::spawn(move || {
                 let _slot = slot;
+                if cancel.stale() {
+                    crate::preview::record_cancel_done(&target, "markdown", generation);
+                    return;
+                }
                 let started = std::time::Instant::now();
                 let lines = std::fs::read_to_string(&target)
                     .ok()
@@ -2194,6 +2225,10 @@ impl AppState {
                     })
                     .map(|text| strip_mdcat_reference_block(text.lines))
                     .unwrap_or_default();
+                if cancel.stale() {
+                    crate::preview::record_cancel_done(&target, "markdown", generation);
+                    return;
+                }
                 // SCROLL-PERF：记录 worker 完成耗时。
                 let dur_ms = started.elapsed().as_secs_f64() * 1000.0;
                 crate::perf_log::record("preview_done", || {
@@ -2210,9 +2245,29 @@ impl AppState {
         let providers = self.config.preview.providers.clone();
         std::thread::spawn(move || {
             let _slot = slot;
+            if cancel.stale() {
+                crate::preview::record_cancel_done(
+                    &target,
+                    crate::perf_log::preview_kind(&target),
+                    generation,
+                );
+                return;
+            }
             let started = std::time::Instant::now();
-            let lines =
-                crate::preview::load_special_preview_lines(&target, external_enabled, &providers);
+            let lines = crate::preview::load_special_preview_lines_with_cancel(
+                &target,
+                external_enabled,
+                &providers,
+                Some(&cancel),
+            );
+            if cancel.stale() {
+                crate::preview::record_cancel_done(
+                    &target,
+                    crate::perf_log::preview_kind(&target),
+                    generation,
+                );
+                return;
+            }
             // SCROLL-PERF：记录 worker 完成耗时。
             let dur_ms = started.elapsed().as_secs_f64() * 1000.0;
             crate::perf_log::record("preview_done", || {
@@ -2402,6 +2457,7 @@ impl AppState {
             md_rx,
             md_preview_pending: None,
             special_pending: None,
+            preview_cancel: crate::preview::new_preview_cancel_token(),
             text_preview_cache: std::cell::RefCell::new(PreviewCache::new(16)),
             watcher: None,
             watch_rx: None,

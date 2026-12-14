@@ -1270,6 +1270,10 @@ fn run_with_initial_mode(
     let mut last_fs_refresh: Option<std::time::Instant> = None;
     // M98-2：外部 statusline 生成器最多每秒一次，后台执行不阻塞绘制。
     let mut last_statusline: Option<std::time::Instant> = None;
+    // PERF-PREVIEW：目标变更检测、协作取消代次与停留 1.5s 索引触发。
+    let mut last_preview_target: Option<PathBuf> = None;
+    let mut preview_dwell: Option<(PathBuf, std::time::Instant)> = None;
+    let mut preview_index_fired: Option<PathBuf> = None;
     let mut last_seq_len = 0usize;
     // M13-8：后台作业通道（多作业共存，run 退出时 rx 关闭）。
     let (job_tx, job_rx) = std::sync::mpsc::channel::<crate::state::JobUpdate>();
@@ -1309,6 +1313,44 @@ fn run_with_initial_mode(
         }
         let markdown_width =
             crate::app::preview::markdown_preview_width(&state, terminal.size()?.width);
+        // PERF-PREVIEW：目标变更即置取消标志（协作式，worker 在检查点退出）。
+        // 同时清掉旧目标的 pending，避免新目标的 worker 被旧 pending 挡住。
+        let perf_target = state.active_tab().preview_target();
+        if perf_target.as_deref() != last_preview_target.as_deref() {
+            state
+                .preview_cancel
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            state.special_pending = None;
+            state.md_preview_pending = None;
+            preview_dwell = None;
+            preview_index_fired = None;
+            last_preview_target = perf_target.clone();
+        }
+        // PERF-PREVIEW：光标停留可索引归档 1500ms → 入队既有全局串行索引队列；
+        // 已缓存/已入队/已失败由 request_preview_index 去重，滚动不取消索引任务。
+        if state.active_tab().view_mode
+            && let Some(target) = perf_target.as_deref()
+            && crate::preview::preview_kind(target) == crate::preview::PreviewKind::Archive
+            && crate::preview::is_streaming_archive(
+                &target
+                    .file_name()
+                    .map(|n| n.to_string_lossy().to_ascii_lowercase())
+                    .unwrap_or_default(),
+            )
+        {
+            if preview_dwell.as_ref().is_none_or(|(p, _)| p != target) {
+                preview_dwell = Some((target.to_path_buf(), std::time::Instant::now()));
+            }
+            let dwell_due = preview_dwell.as_ref().is_some_and(|(p, since)| {
+                p == target && since.elapsed() >= std::time::Duration::from_millis(1500)
+            });
+            if dwell_due && preview_index_fired.as_deref() != Some(target) {
+                crate::archive::request_preview_index(target);
+                preview_index_fired = Some(target.to_path_buf());
+            }
+        } else {
+            preview_dwell = None;
+        }
         // M42：预览跟随——焦点留在原 pane 时，任何输入/鼠标/命令导致的
         // 光标或目录变化，都在绘制前同步到对侧预览（预览窗格内不跟随）。
         // FIX-15：md 宽度先算好传入——缓存命中的回访目标不进入 pending/

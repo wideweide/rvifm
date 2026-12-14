@@ -458,11 +458,9 @@ pub(crate) fn render_view_path(
                     .map(|l| Line::from(l.clone()))
                     .collect::<Vec<_>>();
                 frame.render_widget(Paragraph::new(rendered), inner);
-            } else if state.special_pending.as_deref() == Some(path.as_path()) {
-                frame.render_widget(Paragraph::new(preview_loading_label(state, "")), inner);
             } else {
-                let preview = crate::preview::render_preview(&path, inner.height.max(1) as usize);
-                frame.render_widget(preview.into_paragraph(), inner);
+                // PERF-PREVIEW：渲染线程禁止同步 Office 文本提取；未就绪只显示占位。
+                frame.render_widget(Paragraph::new(preview_loading_label(state, "")), inner);
             }
             return;
         }
@@ -479,16 +477,24 @@ pub(crate) fn render_view_path(
                     .map(|l| Line::from(l.clone()))
                     .collect::<Vec<_>>();
                 frame.render_widget(Paragraph::new(rendered), inner);
-            } else if state.special_pending.as_deref() == Some(path.as_path()) {
-                frame.render_widget(Paragraph::new(preview_loading_label(state, "")), inner);
             } else {
-                let preview = crate::preview::archive_preview_cached_with_config(
-                    &path,
-                    inner.height.max(1) as usize,
-                    &state.archive_preview_cache,
-                    state.config.preview.archive_external_listing,
-                );
-                frame.render_widget(preview.into_paragraph(), inner);
+                // PERF-PREVIEW：无索引流式归档只显示 O(1) 元数据；有索引但尚未
+                // 生成则显示占位。两条路径都不在渲染线程解码/列成员。
+                let lower = path
+                    .file_name()
+                    .map(|n| n.to_string_lossy().to_ascii_lowercase())
+                    .unwrap_or_default();
+                if crate::preview::is_streaming_archive(&lower)
+                    && !crate::archive::index_ready(&path)
+                {
+                    let lines = crate::preview::archive_metadata_preview_lines(&path)
+                        .into_iter()
+                        .map(Line::from)
+                        .collect::<Vec<_>>();
+                    frame.render_widget(Paragraph::new(lines), inner);
+                } else {
+                    frame.render_widget(Paragraph::new(preview_loading_label(state, "")), inner);
+                }
             }
             return;
         }
@@ -517,13 +523,10 @@ pub(crate) fn render_view_path(
                             .map(|l| Line::from(l.clone()))
                             .collect::<Vec<_>>();
                         frame.render_widget(Paragraph::new(rendered), inner);
-                    } else if state.special_pending.as_deref() == Some(path.as_path()) {
+                    } else {
+                        // PERF-PREVIEW：PDF 文本提取只在后台 worker 执行。
                         frame
                             .render_widget(Paragraph::new(preview_loading_label(state, "")), inner);
-                    } else {
-                        let preview =
-                            crate::preview::render_preview(&path, inner.height.max(1) as usize);
-                        frame.render_widget(preview.into_paragraph(), inner);
                     }
                 }
                 return;
@@ -536,11 +539,9 @@ pub(crate) fn render_view_path(
                     .map(|l| Line::from(l.clone()))
                     .collect::<Vec<_>>();
                 frame.render_widget(Paragraph::new(rendered), inner);
-            } else if state.special_pending.as_deref() == Some(path.as_path()) {
-                frame.render_widget(Paragraph::new(preview_loading_label(state, "")), inner);
             } else {
-                let preview = crate::preview::render_preview(&path, inner.height.max(1) as usize);
-                frame.render_widget(preview.into_paragraph(), inner);
+                // PERF-PREVIEW：PDF 文本提取只在后台 worker 执行。
+                frame.render_widget(Paragraph::new(preview_loading_label(state, "")), inner);
             }
             return;
         }
