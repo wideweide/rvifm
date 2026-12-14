@@ -3710,3 +3710,10 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **单条 vs 全局**：`delete` 按 `cache_key(host)` 精确删 `.idx`/`.bz2list`/`.bz2blocks` 及 `.tmp`，并移除 JOBS 记录（角标回 `○`，下次打开重建）；`clear` 仍删整个目录。`cancel` 只标记该任务 cancelled，其它任务不受影响。
 - **测试隔离**：`delete_index_in` / `index_status_from` 为路径注入版，单测用 tempfile 目录，不改宿主环境（AGENTS §7）。回归 `single_index_delete_and_status_lists_cache` 断言 status 列缓存、delete 返回 2 且列缓存清空。契约 §2 与 GUIDE 已同步。
 
+## ARCHIVE-CLEAR-SYNC 实现（2026-12-14，clear 后状态列同步）
+
+- **根因（两层）**：① `clear_cache()` 只删磁盘 `.idx`，未清 `JOBS` 注册表——`badge_for` 对 done 任务仍返回 `✓`，即使缓存文件已不存在；② 命令执行后没有刷新事件，归档视图依赖下一帧/重新进入才重绘（`Tab::refresh` 对归档是 no-op，必须 `reload_current`）。
+- **修复**：`clear_cache()` 调 `clear_jobs()` 移除 done/failed 任务（构建中保留，后台线程仍在跑）；`exec.rs` 的 `clear` 分支在删除后遍历所有 tab，左栏 `reload_current`、右栏 `Pane::refresh`（两者对 Location::Archive 都会重载），状态列立即回到未索引。
+- **刷新触发方式**：命令同步执行刷新，不依赖轮询；与 ARCHIVE-IDX-MGMT 的单条 delete 共用 `JOBS` 清理语义（delete 只清单 host，clear 清全部 done/failed）。
+- **回归**：`clear_jobs_drops_done_but_keeps_building` 断言 done 被移除、构建中保留。契约 §2 与 GUIDE 已同步。
+

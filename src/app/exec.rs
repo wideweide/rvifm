@@ -4112,6 +4112,13 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
                 }
                 Some(s) if s == "clear" => {
                     let n = crate::archive::clear_cache().map_err(|e| e.to_string())?;
+                    // ARCHIVE-CLEAR-SYNC：clear 后立即刷新所有 tab/pane 的列表，
+                    // 状态列 ✓ 同步回到未索引，无需退出重进。
+                    let cfg = state.config.clone();
+                    for idx in 0..state.tabs.len() {
+                        let _ = state.tabs[idx].reload_current(cfg.clone());
+                        let _ = state.tabs[idx].right.refresh(cfg.clone());
+                    }
                     Ok(ExecOutcome::Done {
                         msg: Some(format!("已清理 {n} 个索引文件")),
                     })

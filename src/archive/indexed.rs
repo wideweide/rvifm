@@ -535,7 +535,17 @@ fn prune_cache_at(dir: &Path, max: u64) -> std::io::Result<usize> {
 
 /// IDX-3：手动清理入口（`:archive-index clear`）——删除整个缓存目录。
 pub fn clear_cache() -> std::io::Result<usize> {
+    // ARCHIVE-CLEAR-SYNC：缓存删除后同时失效进程内已完成/失败的任务记录，
+    // 否则 badge_for 仍读 JOBS 返回 ✓，状态列不会回到未索引。
+    clear_jobs();
     clear_cache_at(&cache_dir()?)
+}
+
+/// 清掉已完成/失败的任务记录；构建中的任务保留（后台线程仍在跑）。
+pub(crate) fn clear_jobs() {
+    if let Ok(mut map) = jobs().lock() {
+        map.retain(|_, j| !j.done.load(Ordering::Acquire) && !j.failed.load(Ordering::Acquire));
+    }
 }
 
 /// IDX-CACHE-PATH：清空指定缓存目录（便于用临时目录做单元测试，避免
@@ -1491,6 +1501,27 @@ mod tests {
         // 清掉测试任务，避免其后台线程污染其它测试。
         job.cancelled.store(true, Ordering::Release);
         jobs().lock().unwrap().remove(&host);
+    }
+
+    #[test]
+    fn clear_jobs_drops_done_but_keeps_building() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let done_host = dir.path().join("done.tar.gz");
+        let busy_host = dir.path().join("busy.tar.gz");
+        let done = IndexJob::new(JobKind::Iluvatar);
+        done.done.store(true, Ordering::Release);
+        let busy = IndexJob::new(JobKind::Iluvatar);
+        {
+            let mut map = jobs().lock().unwrap();
+            map.insert(done_host.clone(), done);
+            map.insert(busy_host.clone(), busy);
+        }
+        clear_jobs();
+        let map = jobs().lock().unwrap();
+        assert!(!map.contains_key(&done_host));
+        assert!(map.contains_key(&busy_host));
+        drop(map);
+        jobs().lock().unwrap().remove(&busy_host);
     }
 
     #[test]
