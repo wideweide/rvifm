@@ -2028,4 +2028,4 @@
 
 - [x] WF-DOC-FIRST 文档先行落地：§3 在「实现」前插入文档先行步骤（行为变更先更新 SPEC/契约 + NOTES 决策，再登记 TASKS，再实现；FIX 类先 NOTES 复现与根因）；§2 表后补「文档先行是断网/换模型后可续传的前提」；NOTES 记理由与例外
 - [x] WF-BUGFIX Bug 修复流程分类：§3 新增「任务类型与处理方式」小节定义 FIX/CONFIRM/FEAT/DOC 及处理方式，与现有迭代上限合并为统一 3 轮；写明 CONFIRM 与自动续轮关系（出结论后继续、不暂停）；NOTES 记分类理由/CONFIRM 判定标准/3 轮保留理由
-- [ ] WF-SYNC 文档一致性检查：全局搜 AGENTS/TASKS/STATE/NOTES 中「先改代码后补文档」「FIX 类直接改」「每轮等 CI」等冲突表述并修正（§6 L0/L1/L2 不变）；NOTES 记调整范围/保留例外/未改动规则
+- [x] WF-SYNC 文档一致性检查：全局搜 AGENTS/TASKS/STATE/NOTES 中「先改代码后补文档」「FIX 类直接改」「每轮等 CI」等冲突表述并修正（§6 L0/L1/L2 不变）；NOTES 记调整范围/保留例外/未改动规则
