@@ -4116,7 +4116,24 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
                         msg: Some(format!("已清理 {n} 个索引文件")),
                     })
                 }
-                _ => Err("用法: :archive-index status | cancel <路径> | clear".to_owned()),
+                Some(s) if s == "retry" => {
+                    // ARCHIVE-ERR-FIX：失败索引的重试入口（重新入队，不重复新造命名）。
+                    let host = parts
+                        .next()
+                        .map(std::path::PathBuf::from)
+                        .ok_or_else(|| "用法: :archive-index retry <归档路径>".to_owned())?;
+                    let ok = crate::archive::retry_index(&host);
+                    Ok(ExecOutcome::Done {
+                        msg: Some(if ok {
+                            "已重新排队索引".to_owned()
+                        } else {
+                            "无该归档的索引任务（重新打开归档即可开始）".to_owned()
+                        }),
+                    })
+                }
+                _ => Err(
+                    "用法: :archive-index status | cancel <路径> | clear | retry <路径>".to_owned(),
+                ),
             }
         }
         Some("archive") => {

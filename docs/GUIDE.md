@@ -779,7 +779,14 @@ ISO / rar）左字符为空格。状态列位于名称与大小列之间，右�
 当前等待，索引继续构建。
 
 **索引进度命令**：`:archive-index status` 查看任务；`:archive-index cancel <归档路径>`
-取消（部分索引保留，下次续用）；`:archive-index clear` 清理全部缓存。
+取消（部分索引保留，下次续用）；`:archive-index clear` 清理全部缓存；`:archive-index retry <归档路径>`
+重试失败的索引任务。
+
+**索引失败时**：状态列显示**红色** `!`（与 tar.bz2/rar 的黄色慢格式 `!` 区分），状态栏给出简短
+失败原因。此时部分成员仍可浏览，读取会自动回退顺序解压（较慢）；失败索引不写入缓存，不会
+默默反复重扫。确认归档已修复后，用上面的 `retry` 命令重新索引即可（重新打开归档不会自动重扫）。
+典型场景：归档本身截断（系统 `gzip -t` 报 `unexpected end of file`）属文件损坏，应换完整文件；
+bzip2 不可压缩流触发的 `huffman bitstream truncated` 属已知限制，同样按失败态处理。
 
 **tar.bz2 / rar 缓存**：tar.bz2 首次进入后台扫描成员表（显示「索引中 · 成员 N」），
 完成后写入 `.bz2list` 与 `.bz2blocks`（archive-index 目录，`:archive-index clear`

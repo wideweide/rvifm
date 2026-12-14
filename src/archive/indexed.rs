@@ -35,6 +35,8 @@ struct IndexJob {
     kind: JobKind,
     done: AtomicBool,
     failed: AtomicBool,
+    /// ARCHIVE-ERR-FIX：失败原因（简短可读），状态栏提示用。
+    error: Mutex<Option<String>>,
     cancelled: AtomicBool,
     /// IDX-DUP：只允许一个后台构建线程（并发 open 不重复解压）。
     started: AtomicBool,
@@ -75,6 +77,7 @@ impl IndexJob {
             kind,
             done: AtomicBool::new(false),
             failed: AtomicBool::new(false),
+            error: Mutex::new(None),
             cancelled: AtomicBool::new(false),
             started: AtomicBool::new(false),
             percent: AtomicU64::new(0),
@@ -883,6 +886,9 @@ fn build_index_thread(host: PathBuf, job: Arc<IndexJob>) {
             job.done.store(true, Ordering::Release);
         }
         Err(e) => {
+            if let Ok(mut err) = job.error.lock() {
+                *err = Some(e.to_string());
+            }
             job.failed.store(true, Ordering::Release);
             crate::perf_log::record("idx_index_failed", || format!("\"err\":\"{e}\""));
         }
@@ -934,28 +940,48 @@ impl crate::archive::ArchiveFs for IndexedArchiveFs {
     }
 
     fn read(&mut self, path: &str) -> std::io::Result<Vec<u8>> {
-        let Some(archive) = self.inner.as_mut() else {
+        if let Some(archive) = self.inner.as_mut() {
+            return archive
+                .read_file(path)
+                .map_err(|e| std::io::Error::other(e.to_string()));
+        }
+        // ARCHIVE-ERR-FIX：索引失败后回退顺序解压（慢路径），浏览/读取仍可用。
+        // 仅失败态回退；仍在构建中保持「尚未完成」提示。
+        let failed = jobs()
+            .lock()
+            .ok()
+            .and_then(|m| m.get(&self.host).cloned())
+            .is_some_and(|j| j.failed.load(Ordering::Acquire));
+        if !failed {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidInput,
                 "归档索引尚未完成",
             ));
-        };
-        archive
-            .read_file(path)
-            .map_err(|e| std::io::Error::other(e.to_string()))
+        }
+        let mut sequential = crate::archive::TarFs::open(&self.host)?;
+        crate::archive::ArchiveFs::read(&mut sequential, path)
     }
 
     fn metadata(&self, path: &str) -> std::io::Result<crate::archive::ArchiveEntry> {
-        let Some(archive) = self.inner.as_ref() else {
+        if let Some(archive) = self.inner.as_ref() {
+            return archive
+                .entry(path)
+                .map(map_entry)
+                .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "条目不存在"));
+        }
+        let failed = jobs()
+            .lock()
+            .ok()
+            .and_then(|m| m.get(&self.host).cloned())
+            .is_some_and(|j| j.failed.load(Ordering::Acquire));
+        if !failed {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidInput,
                 "归档索引尚未完成",
             ));
-        };
-        archive
-            .entry(path)
-            .map(map_entry)
-            .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "条目不存在"))
+        }
+        let sequential = crate::archive::TarFs::open(&self.host)?;
+        crate::archive::ArchiveFs::metadata(&sequential, path)
     }
 
     fn host(&self) -> &Path {
@@ -992,7 +1018,11 @@ pub fn is_slow_format(_name: &str) -> bool {
 
 /// IDX-UI-1 / FIX-IDX-BADGE：角标字符——None = 无角标。
 /// FIX-IDX-BADGE 契约变更：未索引**不显示**角标（避免无信息噪音与列宽偏移）；
-/// … 索引中 / ✓ 已索引 / ! 失败（黄）；tar.bz2/rar 恒红 !（慢格式提示）。
+/// 失败标记的内部 token：渲染层映射为红色 `!`（慢格式的 `!` 为黄色）。
+/// 见 `status_cell_spans` 与 NOTES「ARCHIVE-ERR-FIX 颜色语义」。
+pub const BADGE_FAILED: &str = "!f";
+
+/// … 索引中 / ✓ 已索引 / `BADGE_FAILED` 失败（红 !）；tar.bz2/rar 恒黄 !（慢格式）。
 pub fn badge_for(host: &Path, name: &str) -> Option<&'static str> {
     if !needs_index_badge(name) {
         return if is_slow_format(name) {
@@ -1007,7 +1037,7 @@ pub fn badge_for(host: &Path, name: &str) -> Option<&'static str> {
             if j.done.load(Ordering::Acquire) {
                 Some("✓")
             } else if j.failed.load(Ordering::Acquire) {
-                Some("!")
+                Some(BADGE_FAILED)
             } else {
                 Some("…")
             }
@@ -1074,6 +1104,55 @@ pub fn index_status() -> Vec<String> {
         .collect()
 }
 
+/// ARCHIVE-ERR-FIX：索引失败的状态栏提示（简短原因 + 慢路径 + 重试入口）。
+fn failure_message(job: &IndexJob) -> String {
+    let raw = job
+        .error
+        .lock()
+        .ok()
+        .and_then(|e| e.clone())
+        .unwrap_or_else(|| "未知错误".to_owned());
+    // 错误信息可能很长（含路径/栈信息），只取首行并截断，状态栏保持可读。
+    let short: String = raw
+        .lines()
+        .next()
+        .unwrap_or(&raw)
+        .chars()
+        .take(80)
+        .collect();
+    format!("索引失败：{short} · 可顺序解压浏览 · :archive-index retry 重试")
+}
+
+/// ARCHIVE-ERR-FIX：重试指定归档的索引——重置失败/完成态并重新入队。
+/// 返回 true 表示确实重新排入任务；不存在该任务返回 false。
+pub fn retry_index(host: &Path) -> bool {
+    let job = {
+        let map = match jobs().lock() {
+            Ok(m) => m,
+            Err(_) => return false,
+        };
+        match map.get(host).cloned() {
+            Some(j) => j,
+            None => return false,
+        }
+    };
+    if let Ok(mut err) = job.error.lock() {
+        *err = None;
+    }
+    if let Ok(mut d) = job.discovered.lock() {
+        d.order.clear();
+        d.seen.clear();
+    }
+    job.failed.store(false, Ordering::Release);
+    job.done.store(false, Ordering::Release);
+    job.cancelled.store(false, Ordering::Release);
+    job.started.store(false, Ordering::Release);
+    job.percent.store(0, Ordering::Release);
+    job.members.store(0, Ordering::Release);
+    enqueue_index(host.to_path_buf(), job);
+    true
+}
+
 /// IDX-4：主循环轮询——活动 tab 在归档视图时：索引完成 → 刷新列表；
 /// 索引中 → 状态栏进度文案。返回 Some(msg) 由调用方决定是否覆盖状态栏。
 pub fn poll_active(
@@ -1099,10 +1178,9 @@ pub fn poll_active(
         crate::app::exec::resume_pending_archive(state, &mut msg);
         msg.or(Some(format!("索引完成：{members} 个成员")))
     } else if job.failed.load(Ordering::Acquire) {
-        if let Ok(mut map) = jobs().lock() {
-            map.remove(&host);
-        }
-        Some("归档索引失败——按 Enter 浏览或退出重试".to_owned())
+        // ARCHIVE-ERR-FIX：失败任务保留在注册表，状态列持续显示红色失败标记；
+        // 状态栏给简短原因 + 慢路径提示，并提供 :archive-index retry 入口。
+        Some(failure_message(&job))
     } else {
         let pct = job.percent.load(Ordering::Relaxed);
         let members = job.members.load(Ordering::Relaxed);
@@ -1295,6 +1373,54 @@ pub fn wait_indexed(host: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn failed_badge_and_message_are_distinct_from_slow_format() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let host = dir.path().join("bad.tar.gz");
+        let job = IndexJob::new(JobKind::Iluvatar);
+        *job.error.lock().unwrap() = Some("unexpected end of file".to_owned());
+        job.failed.store(true, Ordering::Release);
+        jobs().lock().unwrap().insert(host.clone(), job.clone());
+
+        assert_eq!(
+            badge_for(&host, "bad.tar.gz"),
+            Some(BADGE_FAILED),
+            "失败态必须返回独立 token"
+        );
+        let msg = failure_message(&job);
+        assert!(msg.contains("索引失败"), "{msg}");
+        assert!(msg.contains("unexpected end of file"), "{msg}");
+        assert!(msg.contains("retry"), "{msg}");
+
+        // 渲染层映射：失败 token 显示红色 `!`，慢格式 `!` 仍为黄色。
+        let [failed_cell, _] = crate::app::status_cell_spans(Some(BADGE_FAILED), None);
+        assert_eq!(failed_cell.content, "!");
+        assert_eq!(failed_cell.style.fg, Some(ratatui::style::Color::Red));
+        let [slow_cell, _] = crate::app::status_cell_spans(Some("!"), None);
+        assert_eq!(slow_cell.style.fg, Some(ratatui::style::Color::Yellow));
+
+        jobs().lock().unwrap().remove(&host);
+    }
+
+    #[test]
+    fn retry_resets_failed_job() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let host = dir.path().join("retry.tar.gz");
+        let job = IndexJob::new(JobKind::Iluvatar);
+        job.failed.store(true, Ordering::Release);
+        job.started.store(true, Ordering::Release);
+        jobs().lock().unwrap().insert(host.clone(), job.clone());
+
+        assert!(retry_index(&host));
+        assert!(!job.failed.load(Ordering::Acquire));
+        assert!(!job.done.load(Ordering::Acquire));
+        assert!(job.error.lock().unwrap().is_none());
+
+        // 清掉测试任务，避免其后台线程污染其它测试。
+        job.cancelled.store(true, Ordering::Release);
+        jobs().lock().unwrap().remove(&host);
+    }
 
     #[test]
     fn cache_key_changes_with_mtime() {

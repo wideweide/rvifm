@@ -542,12 +542,15 @@ pub(crate) fn status_cell_spans(
     index: Option<&str>,
     git: Option<crate::git::GitStatus>,
 ) -> [Span<'static>; 2] {
-    let idx = index.unwrap_or(" ");
-    let idx_style = match idx {
-        "✓" => Style::new().fg(Color::Green),
-        "!" => Style::new().fg(Color::Yellow),
-        "○" | "…" => Style::new().fg(Color::DarkGray),
-        _ => Style::new(),
+    let raw = index.unwrap_or(" ");
+    // ARCHIVE-ERR-FIX：失败标记内部 token `!f` 显示为红色 `!`，与慢格式的黄色
+    // `!` 区分；列宽仍为 1 字符。
+    let (idx, idx_style) = match raw {
+        "✓" => ("✓", Style::new().fg(Color::Green)),
+        "!" => ("!", Style::new().fg(Color::Yellow)),
+        crate::archive::BADGE_FAILED => ("!", Style::new().fg(Color::Red)),
+        "○" | "…" => (raw, Style::new().fg(Color::DarkGray)),
+        _ => (raw, Style::new()),
     };
     let git_ch = git
         .map(|s| s.marker().to_string())

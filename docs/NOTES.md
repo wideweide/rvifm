@@ -3688,3 +3688,11 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **根因结论**：**文件损坏（gzip 归档截断）**。不是 bzip2-rs fork 的 `huffman bitstream truncated` 已知限制（该归档走 gzip / iluvatar 路径，与 bz2 无关）；也不是对完整归档的解码器缺陷——iluvatar 正确报告截断，rvifm 的索引失败是正确行为。
 - **修复方向（ARCHIVE-ERR-FIX）**：不修解码路径；完善出错后的产品行为——失败状态可见（`!` 持久化、与慢格式红 `!` 区分）、状态栏给简短原因、浏览保留部分列表且读取走 `TarFs` 顺序解压慢路径、失败索引不落盘、提供重试入口（重新 l/enter 或 `:archive-index retry <file>`）。把行为写入 ARCHIVE-CONTRACT「索引失败」章节 + GUIDE。
 
+## ARCHIVE-ERR-FIX 实现（2026-12-14，失败态产品行为）
+
+- **颜色语义**：失败标记内部 token `!f` → 渲染为**红色** `!`（状态列单字符）；tar.bz2/rar 的「慢格式」仍为**黄色** `!`。两者字符相同、颜色区分，列宽不变。`status_cell_spans` 负责映射；回归 `failed_badge_and_message_are_distinct_from_slow_format` 断言红/黄区分。
+- **失败状态持久化**：`IndexJob` 增 `error: Mutex<Option<String>>` 记录失败原因；`poll_active` 失败分支不再从注册表移除任务（否则 badge 退回 `○`），状态栏显示 `failure_message`（首行截断 80 字 + 慢路径 + retry 提示）。
+- **回退**：`IndexedArchiveFs::read`/`metadata` 在 `inner=None` 且任务 failed 时回退 `TarFs::open` 顺序解压；仍在构建中保持原「尚未完成」提示。失败索引不落盘（原行为保留）。
+- **重试**：新增 `retry_index(host)` 重置 failed/done/started/cancelled、清空 error/discovered/进度并重新入队；命令 `:archive-index retry <路径>`；重新 l/enter 默认不自动重扫（避免对损坏文件反复付代价），这是与 goal 中「重新 l/enter 或 retry 二选一」的取舍。
+- **文档先行**：行为定义已写入 ARCHIVE-CONTRACT §7「索引失败」与 GUIDE；CONFIRM 根因（文件损坏）已在前一任务写入 NOTES。未改解码路径；新增两项回归测试。
+

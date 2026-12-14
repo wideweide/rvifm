@@ -1513,9 +1513,10 @@ mod indexed;
 #[cfg(test)]
 pub use indexed::wait_indexed;
 pub use indexed::{
-    Bz2Fs, IndexedArchiveFs, IsoFs, badge_for, cancel_index, clear_cache, configure_archive_cache,
-    discovered_members, index_pending, index_status, indexing_hint, is_slow_format,
-    needs_index_badge, poll_active, preindex_entries, set_preindex_on_browse,
+    BADGE_FAILED, Bz2Fs, IndexedArchiveFs, IsoFs, badge_for, cancel_index, clear_cache,
+    configure_archive_cache, discovered_members, index_pending, index_status, indexing_hint,
+    is_slow_format, needs_index_badge, poll_active, preindex_entries, retry_index,
+    set_preindex_on_browse,
 };
 
 #[cfg(test)]
