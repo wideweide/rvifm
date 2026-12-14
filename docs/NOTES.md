@@ -3778,3 +3778,12 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **修复**：守卫抽出纯函数 `is_archive_status_msg`（`starts_with("索引") || starts_with("已重新排队索引")`），主循环用它判定可覆盖文案；retry 的重排队文案属归档索引状态，再次失败立即替换。用户其它消息（「已取消」「已清理 N 个索引文件」等）不以这两个前缀开头，不会被误覆盖。
 - **验证**：`archive_status_msg_detection` 断言进度/重排队/失败文案可覆盖、「已取消」「已清理」不可覆盖。两项均用 TestBackend。
 
+
+## PERF-OBS-4 日志核对（2026-12-14，PERF-OBS-4-CONFIRM）
+
+- **日志**：`/tmp/rvifm.log`（2026-12-14 19:03，2339 行，会话 70.4s；场景=进 Downloads → 开预览 → 按住 j 滚动）。
+- **字段核对**：`ts_ms`/`key`/`frame`/`list_build`/`render_closure`/`draw_widget`/`cursor`/`poll_wait`/`preview_spawn`/`preview_done`/`counters` 齐全且数值合理（key p50≈0ms、frame p50=11.4ms、poll_wait p50=100ms 与 tick 节奏一致）。**`fill_attrs` 零出现**——不是实现缺失：PERF-OBS-1 定义仍在，但 lazy_attrs/icon defer 化后本会话未触发批量 stat 路径，属「会话内未触发」，非字段缺陷。
+- **spawn/done 配对**：`preview_spawn` 4 次 = `preview_done` 4 次，全部配对；`counters` 退出时 flush：`preview_cancelled=2`、`preview_dropped=2`。**无 preview worker 堆积**（spawn ≤ done，活跃上限 ≤2 生效）。
+- **frame 尖峰**：276 帧中 21 帧 >200ms（p90=116ms、p99=1922ms、max=6759ms），**全部落在 `render_closure`**（render_closure ≈ draw_widget ≈ frame 耗时）；key→draw 空隙与尖峰帧时长一致（gap ≈ frame dur），确认事件循环阻塞在渲染闭包内，非 poll/终端侧。
+- **尖峰与 preview 的关联**：尖峰帧的 `cursor` 事件显示光标均落在归档（tar.gz/tar.xz/deb/rar）与 PDF 文件上（6.76s=`学习观….pdf`、5.52s=firefox tar.xz、1.92s=ubuntu-base tar.gz、979ms/980ms=deb 等）。但 preview worker 仅 4 次 spawn——**根因不是 worker 堆积，而是渲染闭包内的同步预览生成**：`app/preview.rs` 的 Archive/Office/PDF-文本分支在 `special_preview` 缓存 miss 且 `special_pending` 未指向该路径时，走 else 分支在 UI 线程同步调用 `archive_preview_cached_with_config`（流式归档解压列成员）/`render_preview`（PDF 文本提取）。滚动期间 spawn 被 `dominated`（防抖未到期）门控跳过，pending 未置上，渲染帧帧落入同步分支。
+- **判定**：日志字段齐全且有效 → **PERF-OBS-4 勾选关闭**（人工验证完成）；后续修复转入 PERF-PREVIEW 批次（契约先行）。遗留例外：S2 预览获焦时 PDF 视觉页 `cached_visual_page_png` 仍为 UI 线程同步（M60-4 既有取舍），异步化维持 STATE「另立任务评估」安排，本轮不动。

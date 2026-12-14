@@ -1784,7 +1784,7 @@
 - [x] PERF-OBS-1 `RVIFM_PERF_LOG=<path>` 环境变量：每行一条 JSON，固定字段——`key`（按键总耗时）/ `frame`（每帧渲染耗时）/ `fill_attrs`（批量 stat 条数+总耗时）/ `preview_spawn`+`preview_done`（worker spawn/完成时间、耗时、目标文件类型、generation）/ `counters`（preview_cancelled / preview_dropped 退出时 flush）
 - [x] PERF-OBS-2 零开销保证：不设置环境变量时热路径仅一次 `enabled()` 内存读，闭包/字符串格式化不执行（`Span::new` disabled 返回 None，drop 为 no-op）
 - [x] PERF-OBS-3 行为不变：不改变任何现有行为，纯可观测性；新增 2 项单测（preview_kind 分类 / disabled 时 record 闭包不执行）
-- [ ] PERF-OBS-4 TUI 交互人工验证（deferred）：真实终端 `RVIFM_PERF_LOG=/tmp/rvifm.log rvifm` → 进 Downloads → 按住 j 滚动 3 秒 → 开预览滚动 → 退出 → 回传日志字段核对
+- [x] PERF-OBS-4 TUI 交互人工验证（2026-12-14 完成：日志核对结论见 NOTES「PERF-OBS-4 日志核对」；字段齐全、spawn/done 配对、无堆积；根因=渲染闭包同步预览生成，修复转 PERF-PREVIEW 批次）：真实终端 `RVIFM_PERF_LOG=/tmp/rvifm.log rvifm` → 进 Downloads → 按住 j 滚动 3 秒 → 开预览滚动 → 退出 → 回传日志字段核对
 
 ## PERF-FIX — 预览门控 + 归档预览性能修复（2026-12-09；见 NOTES 2026-12-09 PERF-FIX 段）
 
@@ -2058,3 +2058,12 @@
 - [x] FIX-A1-FU1 失败信息即时显示：`msg` 帧外持久挡住 `poll_active` 失败文案——改为 msg 为空或以「索引」开头即覆盖，进度停止后立即显示失败原因，无需按键/鼠标触发；回归随 FIX-A1
 - [x] FIX-A1-FU2 无参 retry：`:archive-index retry` 无参取焦点归档（VFS host / 光标压缩文件），任务不存在时新建重扫；`retry_creates_job_when_none_exists` / `archive_index_retry_no_arg_uses_focused_file` 回归；契约 §2/§7 与 GUIDE 同步
 - [x] FIX-A1-FU3 retry 后再次失败仍显示：守卫抽出 `is_archive_status_msg`（`索引` / `已重新排队索引` 前缀），retry 文案属可覆盖状态，再次失败立即替换；`archive_status_msg_detection` 回归；契约 §7 同步
+
+## PERF-PREVIEW — 预览卡顿修复：延时/分流/协作取消/停留索引（2026-12-14 用户指令；见 VIEW-CONTRACT §4/§7、ARCHIVE-CONTRACT §8）
+
+> 来源：用户实测日志 `/tmp/rvifm.log`（2026-12-14 19:03，2339 行）核对——开预览后滚动遇 deb/压缩大文件卡住；21 帧 >200ms（max 6.76s）全部落在 render_closure 内同步预览生成，preview worker 仅 4 次 spawn 且全部配对完成（非堆积）。先 PERF-OBS-4-CONFIRM 核对日志并关闭 PERF-OBS-4，再契约先行、实现、验收。硬约束：阈值（延时 100ms、停留 1.5s）写入契约不得自选；协作式取消不强制 kill 线程；不改变既有索引机制（L1/缓存/状态列）；不引入新 crate；渲染线程禁止同步预览生成；L0 每轮必过、L1 异步。顺序：CONFIRM → CONTRACT → IMPL → ACCEPT。编号冲突检查：`PERF-PREVIEW` 前缀零命中。不发布。
+
+- [x] PERF-OBS-4-CONFIRM 日志核对（CONFIRM，先做）：读 TASKS 确认 PERF-OBS-4 未勾，核对 /tmp/rvifm.log 的 key/frame/preview_spawn/preview_done/counters 字段（fill_attrs 是否出现）、spawn/done 配对、尖峰与 preview 的关联，结论写入 NOTES；字段齐全且日志有效则勾选 PERF-OBS-4；不改代码
+- [ ] PERF-PREVIEW-CONTRACT 预览契约调整（文档先行）：VIEW-CONTRACT §4/§7 与 ARCHIVE-CONTRACT 新增章节写死四项行为与阈值（延时 100ms、索引/元数据分流、协作式取消非强杀、停留 1.5s 触发后台索引）；与 ARCHIVE-CONTRACT 既有索引机制无冲突；NOTES 记阈值理由与衔接
+- [ ] PERF-PREVIEW-IMPL 预览卡顿修复（FEAT）：按契约实现——渲染路径去同步生成（占位+防抖后 worker）、归档预览分流（有索引列成员/无索引仅元数据）、worker 协作式取消（共享目标+检查点）、停留 1.5s 自动入队索引（复用 JOBS 队列）、索引完成后预览自动刷新；RVIFM_PERF_LOG 复测尖峰消失/无堆积；NOTES 记根因/修复/复测数据
+- [ ] PERF-PREVIEW-ACCEPT 验收与文档同步（DOC）：ACCEPTANCE 补 PERF-PREVIEW 条目（延时/分流/取消/停留索引）；GUIDE 说明预览行为；NOTES 记根因/阈值/复测；勾选状态与三文档一致
