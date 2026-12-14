@@ -30,6 +30,34 @@ enum JobKind {
     Bz2,
 }
 
+/// FIX-A1：索引失败分类——决定状态栏文案，不得把所有失败都写成「文件已损坏」。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FailureKind {
+    /// 归档本身截断/损坏（gzip unexpected end of file 等）。
+    Damaged,
+    /// 解码器已知限制（bzip2 huffman bitstream truncated 等），已回退慢路径。
+    DecoderLimit,
+    /// 其它/未识别错误——回显原始原因。
+    Unknown,
+}
+
+/// 按错误信息文本分类（不预设根因，依 ARCHIVE-ERR 诊断口径）。
+fn classify_failure(err: &str) -> FailureKind {
+    let lower = err.to_ascii_lowercase();
+    if lower.contains("huffman") || lower.contains("decoder limit") || lower.contains("bitstream") {
+        FailureKind::DecoderLimit
+    } else if lower.contains("unexpected end of file")
+        || lower.contains("unexpected eof")
+        || lower.contains("damaged")
+        || lower.contains("corrupt")
+        || lower.contains("eof")
+    {
+        FailureKind::Damaged
+    } else {
+        FailureKind::Unknown
+    }
+}
+
 /// 一次后台索引任务（跨线程共享进度/完成态）。
 struct IndexJob {
     kind: JobKind,
@@ -37,6 +65,8 @@ struct IndexJob {
     failed: AtomicBool,
     /// ARCHIVE-ERR-FIX：失败原因（简短可读），状态栏提示用。
     error: Mutex<Option<String>>,
+    /// FIX-A1：失败类型（与 NOTES 诊断结论一致）。
+    failure_kind: Mutex<FailureKind>,
     cancelled: AtomicBool,
     /// IDX-DUP：只允许一个后台构建线程（并发 open 不重复解压）。
     started: AtomicBool,
@@ -78,6 +108,7 @@ impl IndexJob {
             done: AtomicBool::new(false),
             failed: AtomicBool::new(false),
             error: Mutex::new(None),
+            failure_kind: Mutex::new(FailureKind::Unknown),
             cancelled: AtomicBool::new(false),
             started: AtomicBool::new(false),
             percent: AtomicU64::new(0),
@@ -833,6 +864,13 @@ fn build_bz2_thread(host: PathBuf, job: Arc<IndexJob>) {
             job.failed.store(true, Ordering::Release);
         }
         Err(e) => {
+            let text = e.to_string();
+            if let Ok(mut err) = job.error.lock() {
+                *err = Some(text.clone());
+            }
+            if let Ok(mut kind) = job.failure_kind.lock() {
+                *kind = classify_failure(&text);
+            }
             job.failed.store(true, Ordering::Release);
             crate::perf_log::record("idx_bz2_failed", || format!("\"err\":\"{e}\""));
         }
@@ -896,8 +934,12 @@ fn build_index_thread(host: PathBuf, job: Arc<IndexJob>) {
             job.done.store(true, Ordering::Release);
         }
         Err(e) => {
+            let text = e.to_string();
             if let Ok(mut err) = job.error.lock() {
-                *err = Some(e.to_string());
+                *err = Some(text.clone());
+            }
+            if let Ok(mut kind) = job.failure_kind.lock() {
+                *kind = classify_failure(&text);
             }
             job.failed.store(true, Ordering::Release);
             crate::perf_log::record("idx_index_failed", || format!("\"err\":\"{e}\""));
@@ -1185,23 +1227,34 @@ fn index_status_from(cache: Option<&Path>) -> Vec<String> {
     out
 }
 
-/// ARCHIVE-ERR-FIX：索引失败的状态栏提示（简短原因 + 慢路径 + 重试入口）。
-fn failure_message(job: &IndexJob) -> String {
-    let raw = job
-        .error
+/// FIX-A1：索引失败的状态栏提示——按诊断分类给文案，不统一写「文件已损坏」。
+/// 文案模板见 ARCHIVE-CONTRACT §7。
+fn failure_message(job: &IndexJob, host: &Path) -> String {
+    let kind = job
+        .failure_kind
         .lock()
-        .ok()
-        .and_then(|e| e.clone())
-        .unwrap_or_else(|| "未知错误".to_owned());
-    // 错误信息可能很长（含路径/栈信息），只取首行并截断，状态栏保持可读。
-    let short: String = raw
-        .lines()
-        .next()
-        .unwrap_or(&raw)
-        .chars()
-        .take(80)
-        .collect();
-    format!("索引失败：{short} · 可顺序解压浏览 · :archive-index retry 重试")
+        .map(|k| *k)
+        .unwrap_or(FailureKind::Unknown);
+    let reason = match kind {
+        FailureKind::Damaged => "文件已损坏，无法建立索引；浏览/读取走顺序解压".to_owned(),
+        FailureKind::DecoderLimit => "该归档包含解码器限制的压缩流，索引已回退慢路径".to_owned(),
+        FailureKind::Unknown => {
+            let raw = job
+                .error
+                .lock()
+                .ok()
+                .and_then(|e| e.clone())
+                .unwrap_or_else(|| "未知错误".to_owned());
+            // 错误信息可能很长（含路径/栈信息），只取首行并截断。
+            raw.lines()
+                .next()
+                .unwrap_or(&raw)
+                .chars()
+                .take(80)
+                .collect()
+        }
+    };
+    format!("{reason} · 按 :archive-index retry {} 重试", host.display())
 }
 
 /// ARCHIVE-ERR-FIX：重试指定归档的索引——重置失败/完成态并重新入队。
@@ -1261,7 +1314,7 @@ pub fn poll_active(
     } else if job.failed.load(Ordering::Acquire) {
         // ARCHIVE-ERR-FIX：失败任务保留在注册表，状态列持续显示红色失败标记；
         // 状态栏给简短原因 + 慢路径提示，并提供 :archive-index retry 入口。
-        Some(failure_message(&job))
+        Some(failure_message(&job, &host))
     } else {
         let pct = job.percent.load(Ordering::Relaxed);
         let members = job.members.load(Ordering::Relaxed);
@@ -1461,6 +1514,7 @@ mod tests {
         let host = dir.path().join("bad.tar.gz");
         let job = IndexJob::new(JobKind::Iluvatar);
         *job.error.lock().unwrap() = Some("unexpected end of file".to_owned());
+        *job.failure_kind.lock().unwrap() = classify_failure("unexpected end of file");
         job.failed.store(true, Ordering::Release);
         jobs().lock().unwrap().insert(host.clone(), job.clone());
 
@@ -1469,10 +1523,11 @@ mod tests {
             Some(BADGE_FAILED),
             "失败态必须返回独立 token"
         );
-        let msg = failure_message(&job);
-        assert!(msg.contains("索引失败"), "{msg}");
-        assert!(msg.contains("unexpected end of file"), "{msg}");
+        let msg = failure_message(&job, &host);
+        assert!(msg.contains("文件已损坏"), "{msg}");
+        assert!(msg.contains("顺序解压"), "{msg}");
         assert!(msg.contains("retry"), "{msg}");
+        assert!(msg.contains(&host.display().to_string()), "{msg}");
 
         // 渲染层映射：失败 token 显示红色 `!`，慢格式 `!` 仍为黄色。
         let [failed_cell, _] = crate::app::status_cell_spans(Some(BADGE_FAILED), None);
@@ -1482,6 +1537,26 @@ mod tests {
         assert_eq!(slow_cell.style.fg, Some(ratatui::style::Color::Yellow));
 
         jobs().lock().unwrap().remove(&host);
+    }
+
+    #[test]
+    fn decoder_limit_failure_uses_limit_wording() {
+        // FIX-A1：不得把所有失败都写成「文件已损坏」。
+        assert_eq!(
+            classify_failure("block: huffman bitstream truncated"),
+            FailureKind::DecoderLimit
+        );
+        assert_eq!(
+            classify_failure("gzip: unexpected end of file"),
+            FailureKind::Damaged
+        );
+        let dir = tempfile::TempDir::new().unwrap();
+        let host = dir.path().join("limited.tar.bz2");
+        let job = IndexJob::new(JobKind::Bz2);
+        *job.failure_kind.lock().unwrap() = classify_failure("huffman bitstream truncated");
+        let msg = failure_message(&job, &host);
+        assert!(msg.contains("解码器限制"), "{msg}");
+        assert!(!msg.contains("文件已损坏"), "{msg}");
     }
 
     #[test]

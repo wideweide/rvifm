@@ -3724,3 +3724,10 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **tutor**：`archive_ops` 模块原 5 项（进入/创建/校验/7z/解压/成员粘贴/成员打开）无索引查看/清理 → 新增 `archive_index` 项（status 查看 + clear 清理 + 单条 cancel/delete/retry + 失败态说明）。模块数不变、项数 128→129，命令覆盖 61/67→62/67；README/GUIDE 计数已同步（harness R16 校验）。**已补**。
 - **保留/未改**：§6 L0/L1/L2、发布门禁、§5 硬约束未动；未引入新 crate；命令命名沿用 `:archive-index <子命令>` 风格。
 
+## FIX-A1 修复（2026-12-14，xca 失败状态栏提示）
+
+- **复现/根因**：打开 xca.tar.gz 状态列红 `!` 已生效，但状态栏只回显原始错误 `unexpected end of file` + 通用 retry 提示，未区分失败类型——与 ARCHIVE-ERR 诊断结论（**文件损坏：gzip 流截断**）不一致。根因 = `failure_message` 无分类，统一拼原始错误。
+- **文案选择**：直接引用 NOTES「ARCHIVE-ERR 诊断」结论——xca 属文件损坏，故显示「文件已损坏，无法建立索引；浏览/读取走顺序解压」；若为 `huffman bitstream truncated` 等解码器限制则显示「该归档包含解码器限制的压缩流，索引已回退慢路径」；未知错误回显截断首行。两者都附 `按 :archive-index retry <路径> 重试`。不统一写「损坏」。
+- **实现**：`IndexJob` 增 `failure_kind: Mutex<FailureKind>`，`classify_failure(err)` 按文本分类（`huffman`/`bitstream` → DecoderLimit，`unexpected end of file`/`eof`/`corrupt` → Damaged，其余 Unknown）；iluvatar 与 bz2 两条失败路径均写入分类；`failure_message(job, host)` 按类型选模板。契约 §7 补文案模板。
+- **验证**：`failed_badge_and_message_are_distinct_from_slow_format` 断言损坏文案 + retry + 路径；`decoder_limit_failure_uses_limit_wording` 断言限制文案且不含「文件已损坏」。
+
