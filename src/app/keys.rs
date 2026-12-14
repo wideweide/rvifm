@@ -1838,7 +1838,9 @@ pub(crate) fn frec_pane_key(
                 }
                 KeyCode::Char('v') | KeyCode::Esc => {
                     pane.visual = None;
-                    *msg = Some("frecency 可视选择已取消".to_owned());
+                    // FIX-A4-1：可视选择的状态由状态栏 VISUAL badge 表达；
+                    // 底部「已取消」提示属已移除的快捷键操作提示，不再渲染。
+                    *msg = None;
                     return Outcome::Continue;
                 }
                 KeyCode::Char('u') => {
@@ -2241,13 +2243,9 @@ pub(crate) fn frec_pane_key(
                 } else {
                     Some(pane.cursor)
                 };
-                *msg = Some(if pane.visual.is_some() {
-                    // FIX-18：多选后实际是单键 d 批量删除（M86-2），
-                    // 文案不得再写 dd（底部提示 dd=删当前(多选后d=批量删) 已同口径）。
-                    "frecency 可视选择已开启（j/k 选择，d 批量删除）".to_owned()
-                } else {
-                    "frecency 可视选择已取消".to_owned()
-                });
+                // FIX-A4-1：移除「可视选择已开启/已取消」底部提示（STATUS-HINT
+                // 已禁止常规列表的操作提示）；状态栏 VISUAL badge 仍保留。
+                *msg = None;
                 return Outcome::Continue;
             }
             // M75-1：`/` 只进入搜索态，不把斜杠写进 query（保留原输入）。

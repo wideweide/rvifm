@@ -2047,7 +2047,7 @@
 
 - [x] FIX-A1 xca.tar.gz 失败状态栏提示：按 NOTES ARCHIVE-ERR 结论（文件损坏）显示「文件已损坏，无法建立索引；浏览/读取走顺序解压」+ retry 入口，已知限制另用对应文案；更新 ARCHIVE-CONTRACT §7 文案模板 + NOTES
 - [x] FIX-A3 日期列后间隙收回 1 字符：先改 ARCHIVE-CONTRACT/STATUSLINE-CONTRACT 列间距说明，再改渲染；所有条目日期右对齐、间隙一致；NOTES 记改动前后值
-- [ ] FIX-A4-1 移除 frecency Visual 底部提示：移除「可视选择已开启/已取消」，保留状态栏 VISUAL 模式名；全局检查目录/O/grep 同类提示；NOTES 记移除文案与范围
+- [x] FIX-A4-1 移除 frecency Visual 底部提示：移除「可视选择已开启/已取消」，保留状态栏 VISUAL 模式名；全局检查目录/O/grep 同类提示；NOTES 记移除文案与范围
 - [ ] FIX-A4-2 标题栏不再显示模式名：先更新契约（模式名唯一显示位置=状态栏；标题栏只留路径/过滤/排序），再移除焦点/非焦点栏标题的模式名；状态栏映射不动；全局检查重复显示；NOTES 记契约位置/移除与保留字段
 - [ ] FIX-A4-3 Visual 选中高亮渲染：诊断 token 缺失还是渲染未应用；frecency/O/grep 用 `visual_cursor`/`visual_selected` 与目录列表一致；NOTES 记根因与验证方式
 - [ ] FIX-A4-4 `t` 在 Visual 下的语义：诊断 Normal 分支拦截；Visual `t` 标记选区并退出、状态栏 `N tagged`；Normal `t` 不变；先修解析层；NOTES 记根因与分支隔离

@@ -3738,3 +3738,9 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **契约先行**：ARCHIVE-CONTRACT §4 与 STATUSLINE-CONTRACT §4 先补「三处列间距均为 1 字符、日期右对齐」说明，再改渲染。
 - **验证**：`archive_align_reserves_gap_before_status_column` 断言预算差额 = 状态2 + 两处间隙2，且按公式算出的已用宽度恰好留 1 空格。
 
+## FIX-A4-1 修复（2026-12-14，frecency Visual 底部提示回归）
+
+- **复现/根因**：frecency 按 `v` 显示「frecency 可视选择已开启（j/k 选择，d 批量删除）」、退出显示「frecency 可视选择已取消」。这两条是 STATUS-HINT 批次已禁止的常规列表快捷键操作提示；`frec_pane_key` 的两处 `v` 分支仍写 `msg`。属回归，非新需求。
+- **修复**：两处分支改为 `*msg = None`（不再写提示），`pane.visual` 切换逻辑原样保留；状态栏 VISUAL badge 是唯一模式/选择入口提示。目录列表 / `O` / `:grep` 的 Visual 分支经全局搜索确认无同类文案（只 frecency 有）；确认框 `y/n`、S4 导航、tutor 提示未触及。
+- **验证**：`visual_toggle_has_no_bottom_hint` 断言进/出 Visual 后 `msg=None` 且 `visual` 正确开关。
+

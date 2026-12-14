@@ -281,6 +281,54 @@ fn m4912_frecency_title_filter_and_search_esc_keeps_query() {
 }
 
 #[test]
+fn visual_toggle_has_no_bottom_hint() {
+    // FIX-A4-1：frecency 进/出 Visual 不再写「已开启/已取消」提示；
+    // 模式由状态栏 VISUAL badge 表达，visual 状态本身仍正确切换。
+    let (_tmp, mut state) = make_state(1);
+    state.active_tab_mut().pane_frecency = Some(frecency_pane_fixture(true, false));
+    let mut input = InputState::default();
+    let mut msg = Some("prior".to_owned());
+    let _ = crate::app::keys::frec_pane_key(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyEvent::new(KeyCode::Char('v'), KeyModifiers::NONE),
+        20,
+    );
+    assert!(msg.is_none(), "进入 Visual 不应有底部提示: {msg:?}");
+    assert!(
+        state
+            .active_tab()
+            .pane_frecency
+            .as_ref()
+            .unwrap()
+            .visual
+            .is_some(),
+        "visual 状态仍应开启"
+    );
+
+    let mut msg = Some("prior".to_owned());
+    let _ = crate::app::keys::frec_pane_key(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyEvent::new(KeyCode::Char('v'), KeyModifiers::NONE),
+        20,
+    );
+    assert!(msg.is_none(), "退出 Visual 不应有「已取消」提示: {msg:?}");
+    assert!(
+        state
+            .active_tab()
+            .pane_frecency
+            .as_ref()
+            .unwrap()
+            .visual
+            .is_none(),
+        "visual 状态仍应关闭"
+    );
+}
+
+#[test]
 fn m4915_frecency_dd_delete_and_u_restore() {
     // M49-15：dd 删除记录（d 单键不再删除），u 恢复。
     let tmp = TempDir::new().unwrap();
