@@ -2362,3 +2362,11 @@
 - [x] BV-2 回退语义：非 bz2 / 截断 / 解码失败（含 `huffman bitstream truncated`）/ 内存超限（压缩或解压 >512MB）一律回退原顺序路径；`.bz2list`/`.bz2blocks`/`read_block` 既有回退逻辑不变；PATCHES.md 记录 fork 零改动。
 - [x] BV-3 正确性回归：单块 fixture 与 bzip2 CLI 多块归档的并行解压字节 == 顺序解压、`BlockSpan` 逐字段一致、并行 span 下成员读取 == 顺序解压；既有 `bz2_block_index_reads_like_sequential` / `bz2_multi_block_indexed_read_matches_sequential` 继续通过（`v3_*` 三项新增回归）。
 - [x] BV-4 实测与门禁：本机同硬件 firefox 72MB release 并行 3050ms vs 顺序 7146ms（2.34×，不与历史 30s 跨环境相除）；fmt / clippy all-targets -D warnings / build / test（1054 单测 + 13 CLI）/ `cargo deny check` / harness 十六条 / `--version` 冒烟全绿；仅新增 `rayon` 正式依赖（MIT/Apache），其它归档路径未动。
+
+## 206. STATUS-HINT — 状态栏提示移除与搜索视觉统一（见 STATUSLINE-CONTRACT §1/§5、SEARCH-CONTRACT §3）
+
+- [x] SH-1 AUDIT 清单：NOTES 列出目录列表 / frecency / 搜索结果 Normal·Visual·Search 的全部状态栏提示及位置，逐条标「移除/保留」；左下角 `/` 搜索提示明确为保留；审计未改代码。
+- [x] SH-2 REMOVE 中段：frecency Normal/Search 的 `j/k/gg/G=移动…`、`关键词实时过滤 Esc…` 与 LiveFind S1/S2/S2' 的 `Enter 提交 Esc 退出`、`Tab 回列表…`、`j/k l / Tab 查看…` 等按键提示已移除；左段模式名、中段弹性空白、右段文件信息 + N/M 保持；全局搜索无残留硬编码。
+- [x] SH-3 保留项未被波及：左下角 `/` 搜索提示、确认框 `y/n`、命令补全 S4 导航提示、tutor 按键提示仍在（回归 `status_hint_removed_from_regular_lists` 断言左下角 `/` 与搜索计数保留）。
+- [x] SH-4 SEARCH-UNIFY：抽出 `search_input_spans`/`render_search_input_line` 共享组件并接入 o/O S1、frecency 搜索、目录列表 `/` 搜索（左右栏），输入行视觉一致（下划线铺满 + 闪烁光标 + 同款标题高亮）；未改 `/`·`Esc`·`n/N`·`Enter` 键位语义。
+- [x] SH-5 门禁：fmt / clippy all-targets -D warnings / build / test（1056 单测 + 13 CLI）/ harness 十六条 / `--version` 冒烟全绿；移除与统一分别 commit；不引入新 crate。
