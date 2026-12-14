@@ -2308,6 +2308,8 @@ pub(crate) fn render_frecency_panes_with_msg(
                 visual_cursor_style(true)
             } else if in_visual {
                 visual_selected_style(true)
+            } else if state.frecency_tags.contains(&idx) {
+                selected_row_style(true)
             } else {
                 Style::new()
             };

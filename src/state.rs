@@ -548,6 +548,8 @@ pub struct AppState {
     /// 后台作业列表（M13-8）：`:jobs` 菜单展示。
     pub jobs: Vec<Job>,
     /// yank 缓冲区（FIX-2）：`yy` 复制 / `P` 移动 / `p` 按缓冲类型粘贴。
+    /// FIX-A4-4：frecency 面板 Visual `t` 提交的标记集合（按可见结果下标）。
+    pub frecency_tags: std::collections::BTreeSet<usize>,
     pub yank: Option<YankBuffer>,
     /// ARCHIVE-OP：索引未完成时暂存的读取操作（完成后自动执行；Esc 取消）。
     pub pending_archive: Option<PendingArchiveAction>,
@@ -2345,6 +2347,9 @@ impl AppState {
             config: Config::default(),
             image_engine,
             jobs: Vec::new(),
+            // FIX-A4-4：frecency 面板 Visual `t` 提交的标记集合（按可见结果下标）。
+            // FrecencyPane 无 tags 字段，标记状态挂 AppState，避免改动 30+ 构造点。
+            frecency_tags: std::collections::BTreeSet::new(),
             yank: None,
             pending_archive: None,
             pending_paste_conflicts: Vec::new(),

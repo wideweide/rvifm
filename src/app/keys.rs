@@ -1836,6 +1836,26 @@ pub(crate) fn frec_pane_key(
                     }
                     return Outcome::Continue;
                 }
+                KeyCode::Char('t') => {
+                    // FIX-A4-4：Visual 下 t 提交 anchor..=cursor 选区为标记并退出
+                    // Visual（LIST-CONTRACT §4.1），不再落到 Normal 分支。
+                    if let Some(anchor) = pane.visual {
+                        let lo = anchor.min(pane.cursor);
+                        let hi = anchor.max(pane.cursor).min(bottom);
+                        let all_marked = (lo..=hi).all(|i| state.frecency_tags.contains(&i));
+                        for i in lo..=hi {
+                            if all_marked {
+                                state.frecency_tags.remove(&i);
+                            } else {
+                                state.frecency_tags.insert(i);
+                            }
+                        }
+                        pane.visual = None;
+                        let n = state.frecency_tags.len();
+                        *msg = Some(format!("已标记 {n} 项"));
+                    }
+                    return Outcome::Continue;
+                }
                 KeyCode::Char('v') | KeyCode::Esc => {
                     pane.visual = None;
                     // FIX-A4-1：可视选择的状态由状态栏 VISUAL badge 表达；

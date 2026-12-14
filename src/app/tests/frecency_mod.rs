@@ -329,6 +329,48 @@ fn visual_toggle_has_no_bottom_hint() {
 }
 
 #[test]
+fn visual_t_commits_selection_and_exits() {
+    // FIX-A4-4：Visual 下 t 提交选区为标记并退出 Visual（LIST-CONTRACT §4.1），
+    // 不再落到 Normal 分支显示「按 / 进入搜索」。
+    let (_tmp, mut state) = make_state(1);
+    let mut pane = frecency_pane_fixture(true, false);
+    pane.entries = (0..3)
+        .map(|i| crate::frecency::ScoredEntry {
+            path: format!("/tmp/f{i}"),
+            topic: "file".to_owned(),
+            keyword: String::new(),
+            score: 1.0,
+            grade: crate::frecency::Grade::None,
+            last_visit: 0,
+        })
+        .collect();
+    pane.cursor = 2;
+    pane.visual = Some(0);
+    state.active_tab_mut().pane_frecency = Some(pane);
+
+    let mut input = InputState::default();
+    let mut msg = None;
+    let _ = crate::app::keys::frec_pane_key(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE),
+        20,
+    );
+    let pane = state.active_tab().pane_frecency.as_ref().unwrap();
+    assert!(pane.visual.is_none(), "t 后应退出 Visual");
+    assert_eq!(state.frecency_tags.len(), 3, "选区三项应提交为标记");
+    assert!(
+        msg.as_deref().is_some_and(|m| m.contains("已标记")),
+        "状态栏应显示标记数: {msg:?}"
+    );
+    assert!(
+        !msg.as_deref().is_some_and(|m| m.contains("NORMAL")),
+        "不得再显示 Normal 模式提示: {msg:?}"
+    );
+}
+
+#[test]
 fn m4915_frecency_dd_delete_and_u_restore() {
     // M49-15：dd 删除记录（d 单键不再删除），u 恢复。
     let tmp = TempDir::new().unwrap();

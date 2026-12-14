@@ -3748,5 +3748,11 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 
 - **A4-2 标题栏去模式名**：用户纠正此前误判——状态栏模式名正确，错在 pane 标题栏也显示 `NORMAL`/`VISUAL` 且不同步。解决方式不是同步两处，而是**标题栏不再显示模式名**：`render_live_find` 的 `Find/Grep - NORMAL` 与 frecency 的 `Frecency - NORMAL` 改为仅视图标签 + 过滤状态；状态栏 §3 映射表不动。契约先行：STATUSLINE-CONTRACT §3 增「模式名唯一显示位置是状态栏 badge；标题栏只留路径/过滤状态/排序指示」边界，适用于后续新视图。全局搜索 `- NORMAL|- VISUAL` 无残留。
 - **A4-3 Visual 高亮**：根因是 frecency 与 LiveFind（find/grep）的行渲染路径各自硬编码/未应用 C02 的 `visual_cursor`/`visual_selected` token；目录列表已正确应用。修复：LiveFind 抽 `visual_style_for(fi)`，锚点→`visual_cursor`、选区→`visual_selected`、tags→`selected_row_style`，find 单行行与 grep 文件层/匹配行层都接入；frecency 行改用具名 token 替代原硬编码 REVERSED。frecency 无 tags 字段，故只接入 visual 两 token（t 提交后退出 Visual，无持续 tag 态）。
-- **验证**：`title_bars_do_not_show_mode_names` 断言 LiveFind/frecency 标题无 `NORMAL`；`visual_selection_styles_frecency_rows` 断言 Visual 态高亮行数多于非 Visual 态。两项均用 TestBackend。
+- **验证**：`title_bars_do_not_show_mode_names` 断言 LiveFind/frecency 标题无 `NORMAL`；`visual_selection_styles_frecency_rows` 断言 Visual 态高亮行数多于非 Visual 态。
+
+## FIX-A4-4 修复（2026-12-14，Visual 下 `t` 语义）
+
+- **复现/根因**：frecency 进 Visual 后按 `t` 落回 `frec_pane_key` 的 Normal 态 match，命中默认分支显示「NORMAL 模式：按 / 进入搜索（忽略 t）」。Visual 拦截块（`pane.visual.is_some()`）虽存在，但只处理 j/k/G/g/v/Esc/u/e/d，无 `t`。对比：LiveFind（O/grep）的 Visual 分支已正确处理 `t`，目录列表在 `handle_key` 也正确——故问题集中在 frecency 解析层，不需改渲染层两处补丁。
+- **修复**：在 frecency Visual 拦截块新增 `t` 分支，按 LIST-CONTRACT §4.1 把 anchor..=cursor 范围提交/翻转到标记集合、退出 Visual、状态栏显示「已标记 N 项」。`FrecencyPane` 无 tags 字段，标记状态挂 `AppState.frecency_tags: BTreeSet<usize>`（按可见结果下标），避免改动 30+ 个 FrecencyPane 构造点；渲染层用该集合应用 `selected_row_style`。Normal 下 `t` 未触及，行为不变。
+- **验证**：`visual_t_commits_selection_and_exits` 断言退出 Visual、3 项入标记、提示含「已标记」且不含「NORMAL」。两项均用 TestBackend。
 
