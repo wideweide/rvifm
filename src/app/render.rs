@@ -2039,8 +2039,9 @@ pub(crate) fn render_live_find(
         String::new()
     };
     let hint = if !normal {
+        // 左下角 `/` 搜索提示保留；只删按键操作提示（Enter 提交 / Esc 退出）。
         format!(
-            "/{}  ·  Enter 提交 Esc 退出  匹配 {}/{} 项{}",
+            "/{}  ·  匹配 {}/{} 项{}",
             lf.query,
             lf.filtered.len(),
             lf.all.len(),
@@ -2048,6 +2049,7 @@ pub(crate) fn render_live_find(
         )
     } else if focus_viewer {
         // FIX-BROWSE-SEARCH：浏览区搜索激活时显示「当前匹配/总匹配」。
+        // STATUS-HINT-REMOVE：删 Tab/Esc/w/n/N 按键提示，保留匹配计数与 cursor。
         if lf.preview.query.is_some() {
             let lines = state.preview_focus_lines().unwrap_or_default();
             let needle = lf.preview.query.as_deref().unwrap_or("").to_lowercase();
@@ -2057,20 +2059,17 @@ pub(crate) fn render_live_find(
                 .count();
             let cur = lf.preview.match_line + 1;
             format!(
-                "Tab 回列表 · Esc/w 关闭 · n/N 跳匹配  ·  {cur}/{total}  ·  cursor={}/{}",
+                "{cur}/{total}  ·  cursor={}/{}",
                 lf.cursor + 1,
                 lf.filtered.len()
             )
         } else {
-            format!(
-                "Tab 回列表 · Esc/w 关闭 · Ctrl-C 退出  ·  cursor={}/{}",
-                lf.cursor + 1,
-                lf.filtered.len()
-            )
+            format!("cursor={}/{}", lf.cursor + 1, lf.filtered.len())
         }
     } else {
+        // STATUS-HINT-REMOVE：删 j/k/l/Tab/Esc 按键提示，保留结果计数与瞬时消息。
         format!(
-            "j/k  l  /  Tab 查看 · Esc 退出  ·  {}/{} 项{}",
+            "{}/{} 项{}",
             lf.cursor + 1,
             lf.filtered.len(),
             msg.map(|m| format!("  ·  {m}")).unwrap_or_default()
@@ -2358,8 +2357,9 @@ pub(crate) fn render_frecency_panes_with_msg(
             );
         }
     }
-    // STATUSLINE-3SEG：覆盖层不再 Clear 状态栏——模式名走左段 badge，
-    // 中段只放按键提示；REPLACE-3 的输入行 / 进度提示与 M105-7 的确认提示优先显示。
+    // STATUSLINE-3SEG / STATUS-HINT-REMOVE：模式名走左段 badge；
+    // 中段禁止常驻快捷键操作提示（原 j/k/dd/yn… 串与「Esc/Enter」串已移除），
+    // 仅保留瞬时反馈（replace 进度 / ⚠ msg），其余为弹性空白。项数由右段 N/M 表达。
     let body = if let Some(spans) = crate::app::replace::status_body(state) {
         spans
     } else if let Some(m) = msg.filter(|m| !m.is_empty()) {
@@ -2369,16 +2369,8 @@ pub(crate) fn render_frecency_panes_with_msg(
                 .fg(Color::LightYellow)
                 .add_modifier(Modifier::BOLD),
         )]
-    } else if pane.normal {
-        vec![Span::from(format!(
-            "j/k/gg/G=移动 l/Enter=跳转 dd=删当前(多选后d=批量删) u=恢复 r=清书签(y确认) yn/yf=名称/路径 yc=文件对象 yC=内容 Tab=预览焦点 w=view Esc=关闭（{} 项）",
-            visible.len()
-        ))]
     } else {
-        vec![Span::from(format!(
-            "关键词实时过滤，Esc 回 NORMAL，Enter 跳转（{} 项）",
-            visible.len()
-        ))]
+        Vec::new()
     };
     frame.render_widget(
         statusline_three_segments(

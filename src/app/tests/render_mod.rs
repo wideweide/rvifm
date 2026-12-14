@@ -1440,6 +1440,90 @@ fn sl3seg_input_modes_render_three_segments() {
     }
 }
 
+// ── STATUS-HINT-REMOVE / SEARCH-UNIFY：中段无操作提示，左下角 `/` 保留 ──────
+
+#[test]
+fn status_hint_removed_from_regular_lists() {
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("a.txt"), "a").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let status_of = |state: &AppState, mode: &InputMode| -> String {
+        let backend = ratatui::backend::TestBackend::new(160, 24);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        terminal
+            .draw(|f| crate::app::render::render(f, state, mode, None))
+            .unwrap();
+        let buf = terminal.backend().buffer().clone();
+        (0..160u16)
+            .map(|x| buf[(x, 23)].symbol().to_owned())
+            .collect::<String>()
+    };
+
+    // 目录列表 Normal：无快捷键操作提示；badge 与右段仍在。
+    let normal = status_of(&state, &InputMode::Normal);
+    assert!(!normal.contains("dd="), "目录列表不应有 dd 提示: {normal}");
+    assert!(normal.contains("NORMAL"), "左段模式名保留: {normal}");
+
+    // 左下角 `/` 搜索提示（目录列表 `/` 输入态）必须保留。
+    let search = status_of(
+        &state,
+        &InputMode::Search {
+            input: "a".to_owned(),
+            origin: 0,
+        },
+    );
+    assert!(search.contains("/a"), "左下角 `/` 搜索提示保留: {search}");
+    assert!(
+        !search.contains("Enter 提交"),
+        "搜索态不应有按键提示: {search}"
+    );
+
+    // frecency Normal / Search 中段的操作提示已移除。
+    state.active_tab_mut().pane_frecency = Some(frecency_pane_fixture(true, false));
+    let frec = status_of(&state, &InputMode::Normal);
+    assert!(
+        !frec.contains("dd=删当前") && !frec.contains("j/k/gg/G=移动"),
+        "frecency 中段不应有按键提示: {frec}"
+    );
+    state.active_tab_mut().pane_frecency = Some(frecency_pane_fixture(false, false));
+    let frec_search = status_of(&state, &InputMode::Normal);
+    assert!(
+        !frec_search.contains("Esc 回 NORMAL"),
+        "frecency 搜索中段不应有按键提示: {frec_search}"
+    );
+    state.active_tab_mut().pane_frecency = None;
+
+    // 搜索结果视图 S1 / S2：删操作提示，保留 `/` 入口与计数。
+    state.live_find = Some(crate::state::LiveFindState::new_find(
+        tmp.path().to_path_buf(),
+        false,
+    ));
+    let s1 = status_of(
+        &state,
+        &InputMode::LiveFind {
+            normal: false,
+            focus_viewer: false,
+        },
+    );
+    assert!(s1.contains('/'), "S1 `/` 搜索入口保留: {s1}");
+    assert!(
+        !s1.contains("Enter 提交") && !s1.contains("Esc 退出"),
+        "S1 不应有按键提示: {s1}"
+    );
+    let s2 = status_of(
+        &state,
+        &InputMode::LiveFind {
+            normal: true,
+            focus_viewer: false,
+        },
+    );
+    assert!(
+        !s2.contains("Tab 查看") && !s2.contains("Esc 退出"),
+        "S2 不应有按键提示: {s2}"
+    );
+    assert!(s2.contains("项"), "S2 计数保留: {s2}");
+}
+
 #[test]
 fn contract4_navigate_jump_by_count() {
     // CONTRACT-4：S2 Nj/Nk 按 count 步长导航，消费后清零；边界处停住不循环。
