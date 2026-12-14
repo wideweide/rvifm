@@ -3754,5 +3754,11 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 
 - **复现/根因**：frecency 进 Visual 后按 `t` 落回 `frec_pane_key` 的 Normal 态 match，命中默认分支显示「NORMAL 模式：按 / 进入搜索（忽略 t）」。Visual 拦截块（`pane.visual.is_some()`）虽存在，但只处理 j/k/G/g/v/Esc/u/e/d，无 `t`。对比：LiveFind（O/grep）的 Visual 分支已正确处理 `t`，目录列表在 `handle_key` 也正确——故问题集中在 frecency 解析层，不需改渲染层两处补丁。
 - **修复**：在 frecency Visual 拦截块新增 `t` 分支，按 LIST-CONTRACT §4.1 把 anchor..=cursor 范围提交/翻转到标记集合、退出 Visual、状态栏显示「已标记 N 项」。`FrecencyPane` 无 tags 字段，标记状态挂 `AppState.frecency_tags: BTreeSet<usize>`（按可见结果下标），避免改动 30+ 个 FrecencyPane 构造点；渲染层用该集合应用 `selected_row_style`。Normal 下 `t` 未触及，行为不变。
-- **验证**：`visual_t_commits_selection_and_exits` 断言退出 Visual、3 项入标记、提示含「已标记」且不含「NORMAL」。两项均用 TestBackend。
+- **验证**：`visual_t_commits_selection_and_exits` 断言退出 Visual、3 项入标记、提示含「已标记」且不含「NORMAL」。
+
+## FIX-A4-5 修复（2026-12-14，`/` 搜索视觉只作用焦点栏）
+
+- **复现/根因**：焦点在右栏按 `/` 时，左右两栏标题都变成下划线铺满 + 闪烁光标。`render()` 左栏的 `left_search_input` 只看 `InputMode::Search`，未判 `left_focused`；右栏（`render_right_pane`）已有 `focus == Right` 守卫，所以只需修左栏。
+- **修复**：`left_search_input` 加 `if left_focused` 守卫；非焦点左栏标题照常显示路径/过滤/分支。无新组件，复用 SEARCH-UNIFY 的 `search_input_spans`/`render_search_input_line`。
+- **验证**：`search_input_line_only_on_focused_pane` 用 TestBackend 双栏渲染，分别断言焦点左/焦点右时只有焦点栏标题含输入串。两项均用 TestBackend。
 

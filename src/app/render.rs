@@ -2927,8 +2927,9 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
     } else {
         // SEARCH-UNIFY：目录列表 `/` 搜索时，标题行让位给共用搜索输入行组件
         // （与 o/O S1、frecency 搜索同源）；否则照常显示路径。
+        // FIX-A4-5：`/` 搜索视觉只作用于焦点栏；非焦点栏标题保持原样。
         let left_search_input = match mode {
-            InputMode::Search { input, .. } => Some(input.as_str()),
+            InputMode::Search { input, .. } if left_focused => Some(input.as_str()),
             _ => None,
         };
         let left_inner = if borders {

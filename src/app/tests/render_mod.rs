@@ -1700,6 +1700,48 @@ fn visual_selection_styles_frecency_rows() {
 }
 
 #[test]
+fn search_input_line_only_on_focused_pane() {
+    // FIX-A4-5：目录列表 `/` 搜索输入行只画在焦点栏标题。
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("a.txt"), "x").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let mode = InputMode::Search {
+        input: "zzquery".to_owned(),
+        origin: 0,
+    };
+    let titles_of = |state: &AppState| -> (String, String) {
+        let backend = ratatui::backend::TestBackend::new(160, 24);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        terminal
+            .draw(|f| crate::app::render::render(f, state, &mode, None))
+            .unwrap();
+        let buf = terminal.backend().buffer().clone();
+        let row = |x0: u16, x1: u16| -> String {
+            (x0..x1).map(|x| buf[(x, 1)].symbol().to_owned()).collect()
+        };
+        (row(0, 78), row(78, 160))
+    };
+
+    let (left, right) = titles_of(&state);
+    assert!(left.contains("zzquery"), "焦点左栏应显示搜索输入: {left:?}");
+    assert!(
+        !right.contains("zzquery"),
+        "非焦点右栏不应显示搜索输入: {right:?}"
+    );
+
+    state.active_tab_mut().focus = crate::tab::Focus::Right;
+    let (left, right) = titles_of(&state);
+    assert!(
+        !left.contains("zzquery"),
+        "非焦点左栏不应显示搜索输入: {left:?}"
+    );
+    assert!(
+        right.contains("zzquery"),
+        "焦点右栏应显示搜索输入: {right:?}"
+    );
+}
+
+#[test]
 fn contract4_navigate_jump_by_count() {
     // CONTRACT-4：S2 Nj/Nk 按 count 步长导航，消费后清零；边界处停住不循环。
     let mut c = cmd_comp(&["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"]);
