@@ -2086,4 +2086,4 @@
 
 - [x] PP-8-REPRO 日志核对与根因（CONFIRM，先做）：核对 /tmp/rvifm.log 的 key→frame 时间线、定位 5.7s 空档；排查 `target_preview_ready` PDF 分支的 `cached_visual_page_png` 同步检查及其它文件类型就绪判定，结论（bug/设计/需决策）写 NOTES，不改代码
 - [x] PP-8-IMPL 预览态就绪判定去同步（FIX）：文档先行改 VIEW-CONTRACT §4.2 / SPEC；PDF 就绪改查缓存 PNG（不触发 pdf-inspector/pdftoppm 同步渲染），S2 渲染路径的遗留例外按契约处理；审计 MD/Office/归档/图片/文本就绪路径无同步重活；回归测试；NOTES 记根因/审计结果
-- [ ] PP-8-DOC 验收与用户文档同步（DOC）：ACCEPTANCE PP-8 条目按实测结果更新（不再 deferred 或标注剩余边界）、GUIDE/NOTES 同步；L0 门禁后提交
+- [x] PP-8-DOC 验收与用户文档同步（DOC）：ACCEPTANCE PP-8 条目按实测结果更新（不再 deferred 或标注剩余边界）、GUIDE/NOTES 同步；L0 门禁后提交
