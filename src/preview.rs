@@ -612,6 +612,17 @@ fn archive_members_with_config_and_cancel(
     external_enabled: bool,
     cancel: Option<&PreviewCancel>,
 ) -> Result<ArchivePreviewData, String> {
+    archive_members_with_index(path, external_enabled, cancel, None)
+}
+
+/// `indexed_override` 仅供测试注入成员表；生产路径从既有 `.idx`/`.bz2list`
+/// 直读，不再 `open_dispatch` 解码原始归档（PERF-DEB-FIX）。
+fn archive_members_with_index(
+    path: &Path,
+    external_enabled: bool,
+    cancel: Option<&PreviewCancel>,
+    indexed_override: Option<Option<Vec<(String, bool)>>>,
+) -> Result<ArchivePreviewData, String> {
     let stale = || cancel.is_some_and(PreviewCancel::stale);
     if stale() {
         return Ok(ArchivePreviewData {
@@ -625,6 +636,34 @@ fn archive_members_with_config_and_cancel(
         .unwrap_or_default();
     if crate::archive::is_unsupported_archive(&name) {
         return Err(file_info_text(path));
+    }
+    // PERF-DEB-FIX：有索引先直读成员表——必须在 64MB 护栏与外部列目录之前，
+    // 否则 .deb 会按 DebFs 解码内嵌 data.tar（实测 44MB 归档 548ms），且
+    // 大于护栏的已索引归档会误报「too_large」。
+    let indexed_members = match indexed_override {
+        Some(v) => v,
+        None => {
+            if is_streaming_archive(&name) {
+                crate::archive::indexed_preview_members(path)
+            } else {
+                None
+            }
+        }
+    };
+    if let Some(members) = indexed_members {
+        if stale() {
+            return Ok(ArchivePreviewData {
+                members: Vec::new(),
+                too_large: false,
+            });
+        }
+        let mut items = members;
+        items.truncate(ARCHIVE_PREVIEW_MAX_MEMBERS);
+        items.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        return Ok(ArchivePreviewData {
+            members: items,
+            too_large: false,
+        });
     }
     // PERF-FIX P1：流式压缩格式（tar.gz/xz/bz2/zst/deb）列成员需解压整个流，
     // 大归档（>64MB）直接跳过，复用内置 VFS 的 ARCHIVE_PREVIEW_MAX_BYTES 护栏，
@@ -1525,6 +1564,35 @@ mod tests {
         assert!(captured.stale(), "目标变更后旧 worker 应判定为取消");
         let fresh = PreviewCancel::capture(&token);
         assert!(!fresh.stale(), "新捕获应看到新代次");
+    }
+
+    #[test]
+    fn perfp_deb_index_members_skip_decode() {
+        let tmp = TempDir::new().unwrap();
+        let deb = tmp.path().join("pkg.deb");
+        // 故意写不可解码内容：只要索引成员被采用，就不会走 DebFs 解码报错。
+        fs::write(&deb, b"not a real deb").unwrap();
+        let data = archive_members_with_index(
+            &deb,
+            false,
+            None,
+            Some(Some(vec![
+                ("debian-binary".to_owned(), false),
+                ("data".to_owned(), true),
+                ("data/inside.txt".to_owned(), false),
+            ])),
+        )
+        .unwrap();
+        assert!(!data.too_large);
+        assert_eq!(data.members.len(), 3);
+        assert!(data.members.iter().any(|(p, _)| p == "data/inside.txt"));
+        let text = archive_lines_from_data(&deb, &data, 20)
+            .line_texts()
+            .join("\n");
+        assert!(
+            !text.contains("打开失败") && text.contains("inside.txt"),
+            "有索引应直接列成员: {text}"
+        );
     }
 
     #[test]

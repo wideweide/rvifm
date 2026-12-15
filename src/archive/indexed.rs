@@ -236,7 +236,11 @@ fn cache_key(host: &Path) -> String {
 }
 
 fn cache_path(host: &Path) -> std::io::Result<PathBuf> {
-    Ok(cache_dir()?.join(format!("{}.idx", cache_key(host))))
+    Ok(cache_path_in(&cache_dir()?, host))
+}
+
+fn cache_path_in(dir: &Path, host: &Path) -> PathBuf {
+    dir.join(format!("{}.idx", cache_key(host)))
 }
 
 /// 读取缓存索引；损坏/版本不匹配返回 None（调用方删除重建）。
@@ -253,6 +257,57 @@ fn read_cached(host: &Path) -> Option<Vec<u8>> {
             None
         }
     }
+}
+
+/// PERF-DEB-FIX：预览专用——只读索引文件里的成员表，不打开/解码原始归档。
+/// 与 `IndexedArchiveFs` 的 `list()` 同源（含隐式父目录合成）；`.deb` 的
+/// `open_dispatch` 走 `DebFs` 会解码 data.tar，预览必须绕开它。
+pub fn indexed_preview_members(host: &Path) -> Option<Vec<(String, bool)>> {
+    let dir = cache_dir().ok()?;
+    preview_members_in(&dir, host)
+}
+
+fn preview_members_in(dir: &Path, host: &Path) -> Option<Vec<(String, bool)>> {
+    if !CACHE_ENABLED.get().copied().unwrap_or(true) {
+        return None;
+    }
+    let name = host
+        .file_name()
+        .map(|n| n.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default();
+    let mut members: Vec<(String, bool)> = if name.ends_with(".tar.bz2") || name.ends_with(".tbz2")
+    {
+        read_bz2_list_at(dir, host)?
+            .into_iter()
+            .map(|e| (e.path, e.is_dir))
+            .collect()
+    } else {
+        let data = fs::read(cache_path_in(dir, host)).ok()?;
+        let index = iluvatar::ArchiveIndex::from_bytes(&data).ok()?;
+        let mut out: Vec<(String, bool)> = index
+            .list(None)
+            .into_iter()
+            .map(|e| {
+                (
+                    e.path.clone(),
+                    matches!(e.entry_type, iluvatar::EntryType::Directory),
+                )
+            })
+            .collect();
+        // 与 IndexedArchiveFs::list 一致：合成隐式父目录（iluvatar 不产出目录条目）。
+        let mut dirs = std::collections::BTreeSet::new();
+        for (path, _) in &out {
+            let parts: Vec<&str> = path.split('/').collect();
+            for i in 0..parts.len().saturating_sub(1) {
+                dirs.insert(parts[..=i].join("/"));
+            }
+        }
+        out.extend(dirs.into_iter().map(|d| (d, true)));
+        out
+    };
+    members.sort();
+    members.dedup();
+    Some(members)
 }
 
 /// 写入缓存（临时文件 + rename，避免半成品）。
@@ -2072,6 +2127,48 @@ mod badge_tests {
             Some("○")
         );
         assert_eq!(badge_for(std::path::Path::new("x.rar"), "x.rar"), None);
+    }
+
+    #[test]
+    fn perfp_deb_index_members_read_without_opening_host() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let fixture = dir.path().join("fixture.tar.gz");
+        let mut tar_bytes = Vec::new();
+        {
+            use flate2::write::GzEncoder;
+            let encoder = GzEncoder::new(&mut tar_bytes, flate2::Compression::fast());
+            let mut builder = tar::Builder::new(encoder);
+            let mut header = tar::Header::new_gnu();
+            header.set_size(4);
+            header.set_mode(0o644);
+            header.set_cksum();
+            builder
+                .append_data(&mut header, "inside.txt", &b"data"[..])
+                .unwrap();
+            builder.into_inner().unwrap().finish().unwrap();
+        }
+        std::fs::write(&fixture, &tar_bytes).unwrap();
+        let size = std::fs::metadata(&fixture).unwrap().len();
+        let mut file = std::fs::File::open(&fixture).unwrap();
+        let index =
+            Archive::build_index_with_strategy(&mut file, size, BudgetRatio::new(0.02), |_| true)
+                .unwrap();
+
+        // host 是不可解码的假 deb；成员表只从注入目录里的 .idx 读取。
+        let host = dir.path().join("pkg.deb");
+        std::fs::write(&host, b"not a real deb").unwrap();
+        std::fs::write(cache_path_in(dir.path(), &host), index.to_bytes().unwrap()).unwrap();
+        let members = preview_members_in(dir.path(), &host).expect("索引应可读");
+        assert!(
+            members
+                .iter()
+                .any(|(p, is_dir)| p == "inside.txt" && !is_dir),
+            "成员应来自索引: {members:?}"
+        );
+        assert!(
+            preview_members_in(dir.path(), &dir.path().join("missing.deb")).is_none(),
+            "无索引不应返回成员"
+        );
     }
 
     #[test]

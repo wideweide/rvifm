@@ -1515,8 +1515,9 @@ pub use indexed::wait_indexed;
 pub use indexed::{
     BADGE_FAILED, Bz2Fs, IndexedArchiveFs, IsoFs, badge_for, cancel_index, clear_cache,
     configure_archive_cache, delete_index, discovered_members, index_pending, index_ready,
-    index_status, indexing_hint, is_archive_status_msg, is_slow_format, needs_index_badge,
-    poll_active, preindex_entries, request_preview_index, retry_index, set_preindex_on_browse,
+    index_status, indexed_preview_members, indexing_hint, is_archive_status_msg, is_slow_format,
+    needs_index_badge, poll_active, preindex_entries, request_preview_index, retry_index,
+    set_preindex_on_browse,
 };
 
 #[cfg(test)]

@@ -3812,3 +3812,10 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **结论 1（已修复，非 bug）**：用户感知的「卡」不是旧的渲染闭包同步预览生成——本轮日志零帧尖峰、零 worker 堆积，PERF-PREVIEW-IMPL 的渲染去同步与取消目标已达成。
 - **结论 2（bug，待用户确认后修）**：契约要求「有索引 → 预览成员列表」，但 `src/preview.rs::archive_members_with_config_and_cancel` 在 `index_ready` 为真时仍走 `open_dispatch(path) + list("")` 解码原始 deb，产生了 548ms 后台读盘/解码；没有复用 `.idx` 的 `IndexedArchiveFs` / `discovered_members`。这是契约实现缺口（用户看到的是成员列表延迟出现，而非按键线程卡顿）。建议修复：有索引时从 `.idx` 读取成员列预览，无索引仍只元数据；不改索引机制本身。**按 CONFIRM 规则不自行修改，等用户确认。**
 - **结论 3（需用户确认/复测）**：16.738s 后 `j` 事件停止进入 rvifm，日志只能证明「应用未收到按键」，无法判定是用户松开、终端焦点/自动重复停止还是其它终端层原因；主线程仍在以 10fps 出帧，与预览 worker 无关。请用户确认当时是否松开了 `j`，或改用显式连发按键复测。
+- **用户回执（2026-12-15）**：① 结论 3 已确认——用户在 16.7s 左右**松开 `j`**，感知卡顿指「成员列表迟迟不出现」，不是按键线程冻结；② 结论 2 用户选择**修复**，另立 `PERF-DEB-FIX`。决策：只改预览消费端，从 `.idx`/`.bz2list` 直接读成员列，不动 ARCHIVE-CONTRACT §1–§7 的索引构建/缓存键/状态列/失败语义；阈值与取消检查点不变。
+
+## PERF-DEB-FIX 修复与验证（2026-12-15）
+
+- **精确根因**：`archive::open_dispatch` 对 `.deb` 固定走 `DebFs`（ar 容器 + 内嵌 `data.tar` 解码），没有像 `.tar.gz/.xz/.zst` 那样接 `IndexedArchiveFs`；所以即使停留 1.5s 已生成 `.idx`（用户 deb 的键 `3d308ebf…`、3853B），预览 worker 仍用 `open_dispatch + list("")` 解码 44.8MB 内嵌 tar，日志 gen3 耗时 548.201ms。另两个放大因素：64MB 流式护栏与外部列目录命令都排在索引判定之前，已索引归档也可能被误判或绕行。
+- **修复**：`archive/indexed.rs` 新增 `indexed_preview_members` / `preview_members_in`，从 `.idx`（iluvatar，含隐式父目录合成）或 `.bz2list` 直接产出 `(path, is_dir)`；`preview.rs` 的 `archive_members_with_index` 在**护栏、外部命令、open_dispatch 之前**消费索引成员，`indexed_override` 仅供测试注入。打开归档仍按 ARCHIVE-CONTRACT §1–§7 原流程，索引构建/缓存键/状态列/失败语义零改动；取消检查点与 worker 上限不变。
+- **验证**：新增 `perfp_deb_index_members_skip_decode`（不可解码的假 deb + 注入成员表仍列出成员、无「打开失败」）与 `perfp_deb_index_members_read_without_opening_host`（小型 tar.gz 建索引 → 注入目录 → 假 deb 读回成员）。临时真实路径探针（验证后已移除）在用户 HOME 缓存下对 `printcraft-0.2.1-linux-x86_64.deb` 直读到 3 个成员（`control.tar.gz` 等），单次测试 0.04ms，对比旧路径 548ms 解码；用户 20:49 日志的 208 帧全部 ≤18.9ms、spawn/done=3/3 已经排除 UI 线程尖峰与 worker 堆积。真实终端再次人工复测仍列 PP-8 deferred。

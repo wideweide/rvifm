@@ -2073,3 +2073,9 @@
 > 来源：用户按 `RVIFM_PERF_LOG=/tmp/rvifm.log rvifm` → `w` → 按住 `j` 复测，反馈仍卡在 `printcraft-0.2.1-linux-x86_64.deb`。本任务只做 CONFIRM：核对新日志、分类结论入 NOTES，不修代码；修复待用户确认后另立任务。编号冲突检查：`PERF-DEB` 前缀零命中。
 
 - [x] PERF-DEB-CONFIRM 新日志核对（CONFIRM）：核对 frame/key/preview_spawn/preview_done/counters、deb 索引缓存与事件时间线；结论分类为「已修复的帧尖峰 / 新发现读取路径 bug / 需用户确认的按键停止」，写入 NOTES，不改代码
+
+## PERF-DEB-FIX — 有索引归档预览改读索引成员（2026-12-15 用户确认修复；见 SPEC PERF-PREVIEW 3 / VIEW-CONTRACT §4.2 / ARCHIVE-CONTRACT §8）
+
+> 来源：PERF-DEB-CONFIRM 结论 2（用户确认「修复」，结论 3 已确认为用户松开 `j`，成员列表延迟才是感知卡顿）。目标：有 `.idx`/`.bz2list` 时预览直接读取索引成员数据，禁止为生成预览解码原始归档；无索引仍仅元数据；不改 ARCHIVE-CONTRACT §1–§7 的索引机制。编号冲突检查：`PERF-DEB-FIX` 前缀零命中。
+
+- [x] PERF-DEB-FIX 索引成员直读（FIX）：文档先行明确「有索引→读索引成员，不解码」；预览 worker 与渲染路径复用索引读取入口，取消检查点不变；新增回归（有索引不再调用 open_dispatch/list、成员列表可见）与 RVIFM_PERF_LOG 复测；NOTES 记根因/修复/复测，L0 门禁后提交
