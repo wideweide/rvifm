@@ -3784,7 +3784,14 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **根因（确认是 bug）**：`AppState::refresh_viewer_async`（src/state.rs:1610，主循环 app/mod.rs:1358 每帧调用）先算 `target_preview_ready`；其 PDF 分支（state.rs:1726–1740）在 `pdf_visual_ready_allowed(view_mode, pdf_image_pages)` = `view_mode && pages>0` 时**同步**调用 `crate::pdf::cached_visual_page_png(path, 0, prefer)`——该函数在 PAGE_CACHE miss 时同步跑 `preview_pdf`（pdf-inspector）+ `render_page_single`（pdftoppm/mutool 外部进程），实测大 PDF 阻塞数秒（PDF-GATE 历史日志 14MB→3.7s、214MB→5.6s）。PP-8 已按 `w` 开预览（view_mode=true），`j` 落到 PDF 即触发该同步就绪判定，卡住主线程；因该调用不在 perf_log span 内，日志出现 5.7s 空档。
   - 此前 PDF-GATE-1 把同步检查从「未按 w」的 S0 路径挡掉（已验证不预览滚动不卡），但**预览态 S1 仍放行**——本次复测正是这个遗漏；VIEW-CONTRACT §4.2 与 SPEC §4008 把 S2 预览获焦的栅格化列为遗留例外，但 `target_preview_ready` 的 S1 同步判定并未被契约豁免，属实现违背「渲染线程禁同步生成」。
 - **其它文件类型就绪判定审计**：MD = `md_preview.peek(path)` 纯缓存查；Office/归档 = `special_preview.peek` 纯缓存查；图片 = `decoded_preview` 缓存查；文本 = 返回 false 走 worker；均**无同步重活**。另有 `render_view_path` PDF 分支（preview.rs:507–510）在 `!quick`（S2 预览获焦）时同步 `cached_visual_page_png`——属契约已记录的 S2 遗留例外；PP-8 在 S1（`preview_focus=false` → `quick=true`）不经过该路径，**不是本次卡顿来源**。
-- **分类结论**：**bug**——S1 预览态的就绪判定做了同步 PDF 栅格化，违背 VIEW-CONTRACT §4.2。修复方向：PDF 就绪改查缓存 PNG（只查 PAGE_CACHE、不渲染），并复核 S2 遗留例外的边界；不改解码/索引机制，不引入新 crate。待用户确认前仅登记，不进入实现（CONFIRM 口径：出结论到 NOTES 后继续下一轮）。两项均用 TestBackend。
+- **分类结论**：**bug**——S1 预览态的就绪判定做了同步 PDF 栅格化，违背 VIEW-CONTRACT §4.2。修复方向：PDF 就绪改查缓存 PNG（只查 PAGE_CACHE、不渲染），并复核 S2 遗留例外的边界；不改解码/索引机制，不引入新 crate。待用户确认前仅登记，不进入实现（CONFIRM 口径：出结论到 NOTES 后继续下一轮）。
+
+## PP-8-IMPL — 就绪判定去同步（2026-12-15）
+
+- **契约先行**：VIEW-CONTRACT §4.2 增「就绪判定只查缓存、禁止同步调 `cached_visual_page_png`/pdf-inspector/pdftoppm/外部进程」一行，并把遗留例外明确限定为「仅 S2 预览获焦的渲染路径，不覆盖就绪判定」；SPEC §4008 同步写明 PP-8 根因与边界。
+- **实现**：`pdf.rs` 新增 `has_cached_visual_page(path, page)`——纯 PAGE_CACHE 查、不渲染/不调外部进程；`target_preview_ready` 的 PDF 分支由 `cached_visual_page_png(...)` 改为该纯查函数。删除已无用的 `pdf_visual_ready_allowed`（含旧 PDF-GATE-2 测试），其测试改为 `pp8_pdf_ready_uses_cache_probe_only`（未缓存路径返回 false 且不渲染）。
+- **其它文件类型审计复核**：MD `md_preview.peek`、Office/归档 `special_preview.peek`、图片 `decoded_preview`、文本 false——全部纯缓存查，无同步重活；全仓 `cached_visual_page_png` 仅剩 `render_view_path`（S2 遗留例外），S0/S1 滚动路径已无同步 PDF 调用。
+- **门禁**：clippy all-targets（首次 transient SIGSEGV，复跑通过）/ build / 1070 lib + 13 CLI / harness 十六条全绿；PP-8 真实终端复测仍需用户在修复后补验，不虚报通过。两项均用 TestBackend。
 
 
 ## PERF-OBS-4 日志核对（2026-12-14，PERF-OBS-4-CONFIRM）

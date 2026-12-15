@@ -165,8 +165,9 @@
 | 归档分流 | 有索引（`.idx` / `.bz2list`）→ worker **直接读取索引中的成员数据产出成员列表，禁止为生成预览再 `open_dispatch` / `list` 解码原始归档**（PERF-DEB-FIX 写死）；无索引 → **仅元数据**（大小/日期/类型 + 提示），不触发解码；详见 ARCHIVE-CONTRACT §8 |
 | 停留触发索引 | 光标在同一可索引归档上停留 **1.5 秒**（1500ms）后自动入队后台索引；索引走既有全局串行队列，不阻塞预览与滚动；索引期间预览显示「索引中」或元数据；完成后预览自动刷新（无需按键） |
 | 索引状态栏 | 不新增状态栏模式名或中段提示；索引进度/失败仍由 ARCHIVE-CONTRACT §7 的既有状态栏文案与状态列承载（STATUSLINE-CONTRACT 模式名映射不变） |
+| 就绪判定（PP-8） | `target_preview_ready` 一律**只查缓存**（md/special/decoded/PAGE_CACHE 命中），**禁止**在就绪判定里同步调 `cached_visual_page_png`、pdf-inspector、pdftoppm 或任何外部进程；S0/S1 目录滚动（`j/k` 落到 PDF/Office/归档/图片）不得因就绪判定阻塞主线程 |
 
-- 遗留例外（另立任务，本轮不动）：S2 预览获焦时 PDF 视觉页（`cached_visual_page_png`）的 miss 栅格化仍为 UI 线程同步（M60-4 既有取舍）；S0/滚动路径不受此例外影响（quick 门控已排除）。
+- 遗留例外（另立任务）：**仅 S2 预览获焦的渲染路径**中 PDF 视觉页（`cached_visual_page_png`）miss 栅格化仍为 UI 线程同步（M60-4 既有取舍）；该例外**不覆盖就绪判定**——`target_preview_ready` 在 S1 命中 PDF 时必须走纯缓存判定，不得触发同步渲染。S0/S1 滚动路径一律无同步预览重活。
 
 ### 4.3 状态列与索引衔接
 

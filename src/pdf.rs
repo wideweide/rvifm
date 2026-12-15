@@ -193,6 +193,16 @@ pub fn cleanup_visual_temps() {
     }
 }
 
+/// PP-8：只读判定某页视觉 PNG 是否已在缓存——**纯缓存查，不渲染、不调外部进程**。
+/// 供 `target_preview_ready` 使用，避免 S1 目录滚动落到 PDF 时同步栅格化阻塞主线程。
+pub fn has_cached_visual_page(path: &Path, page: u32) -> bool {
+    PAGE_CACHE
+        .lock()
+        .ok()
+        .and_then(|cache| cache.get(&(path.to_path_buf(), page)).cloned())
+        .is_some()
+}
+
 /// M39-2：单页视觉渲染入口（查看器 `[`/`]` 翻页，每帧安全）——任意页
 /// 按需渲染；门控与 `cached_visual_pngs` 一致（NeedsVisual，或 Text +
 /// prefer_image：文本提取先行不跳过，AGENTS §5.5）。
@@ -933,6 +943,12 @@ mod tests {
         let first = cached_visual_page_png_with(&p, 0, true, None);
         let second = cached_visual_page_png_with(&p, 0, true, None);
         assert_eq!(first, second, "失败/成功缓存一致");
+        // PP-8：has_cached_visual_page 是纯缓存查（不渲染、不调外部进程）。
+        if let Ok(mut cache) = PAGE_CACHE.lock() {
+            cache.insert((p.clone(), 0), Some(tmp.path().join("pp8.png")));
+        }
+        assert!(has_cached_visual_page(&p, 0));
+        assert!(!has_cached_visual_page(&p, 1));
         // 单路径清理：插入其它路径条目 → 旧条目被清除（含临时文件）。
         if let Ok(mut cache) = PAGE_CACHE.lock() {
             cache.clear();

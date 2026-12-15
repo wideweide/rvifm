@@ -1699,13 +1699,6 @@ impl AppState {
     /// PDF(纯文本) 按 special 缓存、图片按解码缓存命中；文本走 Viewer worker
     /// （viewer.path 已更新，回访不闪）。就绪目标跳过 pending/占位，
     /// 避免「回访已预览过的 md/归档文件也反复闪加载中」。
-    /// PDF-GATE-2：是否允许同步的 PDF 视觉就绪检查。未按 `w`（非 view 模式）
-    /// 或关闭视觉页时禁止——`cached_visual_page_png` 会同步跑 pdf-inspector +
-    /// pdftoppm，实测 14MB PDF 阻塞 3.7s、214MB 阻塞 5.6s（用户第三轮日志）。
-    fn pdf_visual_ready_allowed(view_mode: bool, pdf_image_pages: u32) -> bool {
-        view_mode && pdf_image_pages > 0
-    }
-
     fn target_preview_ready(&self, path: &std::path::PathBuf, markdown_width: u16) -> bool {
         let is_md = path.extension().is_some_and(|e| {
             matches!(
@@ -1724,20 +1717,12 @@ impl AppState {
                 self.special_preview.peek(path).is_some()
             }
             crate::preview::PreviewKind::Pdf => {
-                // FIX-16：视觉页开启时按缓存 PNG 判定就绪（页 0 为默认展示页），
-                // 文本回退缓存也算就绪——否则 PDF 回访仍会闪加载。
-                // PDF-GATE-1：同步视觉检查只在 view 模式（按 w）下进行——与
-                // render_view_path 的 `!quick` 门控对齐；未按 w 时只查文本缓存。
+                // FIX-16：文本回退缓存或视觉页缓存命中算就绪（页 0 默认展示页）。
+                // PP-8：视觉页只查 PAGE_CACHE——原 cached_visual_page_png 在 miss
+                // 时同步跑 pdf-inspector + pdftoppm，S1 目录滚动落到 PDF 阻塞数秒；
+                // 就绪判定不做任何渲染/外部进程调用（VIEW-CONTRACT §4.2）。
                 self.special_preview.peek(path).is_some()
-                    || (Self::pdf_visual_ready_allowed(
-                        self.active_tab().view_mode,
-                        self.config.preview.pdf_image_pages,
-                    ) && crate::pdf::cached_visual_page_png(
-                        path,
-                        0,
-                        self.config.preview.pdf_prefer_image,
-                    )
-                    .is_some())
+                    || crate::pdf::has_cached_visual_page(path, 0)
             }
             crate::preview::PreviewKind::Image => self
                 .decoded_preview
@@ -2920,14 +2905,12 @@ mod tests {
         assert_eq!(ConflictPolicy::parse("bogus"), None);
     }
 
-    /// PDF-GATE-2：未按 w / 关闭视觉页时禁止同步 PDF 视觉就绪检查。
+    /// PP-8：PDF 就绪判定只查缓存，不保留旧的「view 模式才检查」开关——
+    /// `has_cached_visual_page` 本身不做任何同步渲染，故无需模式门控。
     #[test]
-    fn pdfgate_visual_ready_gate() {
-        assert!(!AppState::pdf_visual_ready_allowed(false, 1));
-        assert!(!AppState::pdf_visual_ready_allowed(false, 2));
-        assert!(!AppState::pdf_visual_ready_allowed(true, 0));
-        assert!(AppState::pdf_visual_ready_allowed(true, 1));
-        assert!(AppState::pdf_visual_ready_allowed(true, 2));
+    fn pp8_pdf_ready_uses_cache_probe_only() {
+        let path = std::path::PathBuf::from("/nonexistent/pp8.pdf");
+        assert!(!crate::pdf::has_cached_visual_page(&path, 0));
     }
     /// FIX-SNAPSHOT-1：异步目录加载（M92 drain_dir_loads）在 lazy 元数据未补齐时
     /// 直接排序会退化为名称序；必须补齐后按 size/mtime 排序（左右 pane 同源）。
