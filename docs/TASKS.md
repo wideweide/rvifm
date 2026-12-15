@@ -2084,6 +2084,6 @@
 
 > 来源：用户人工复测 PP-8——`RVIFM_PERF_LOG=/tmp/rvifm.log rvifm` 进 Downloads，`j` 从 `rvifm` 跳到 `学习观 从感觉懂了到真正学会 B5.pdf`，光标在 rvifm 停顿约 5.7s 才跳到 PDF；推测此前「不预览滚动时」处理过的 `is preview ready?` 相关逻辑。要求查日志、重点排查 PDF 是否有同步检查/处理，并一并排查其它文件类型，彻底解决预览态滚动卡顿。硬约束：FIX 先复现+根因入 NOTES；文档先行（VIEW-CONTRACT/SPEC）；不引入新 crate；L0 必过、L1 异步。编号冲突检查：`PP-8` 前缀零命中（PP-8 原为 ACCEPTANCE 验收项，非 TASKS 任务）。不发布。
 
-- [ ] PP-8-REPRO 日志核对与根因（CONFIRM，先做）：核对 /tmp/rvifm.log 的 key→frame 时间线、定位 5.7s 空档；排查 `target_preview_ready` PDF 分支的 `cached_visual_page_png` 同步检查及其它文件类型就绪判定，结论（bug/设计/需决策）写 NOTES，不改代码
+- [x] PP-8-REPRO 日志核对与根因（CONFIRM，先做）：核对 /tmp/rvifm.log 的 key→frame 时间线、定位 5.7s 空档；排查 `target_preview_ready` PDF 分支的 `cached_visual_page_png` 同步检查及其它文件类型就绪判定，结论（bug/设计/需决策）写 NOTES，不改代码
 - [ ] PP-8-IMPL 预览态就绪判定去同步（FIX）：文档先行改 VIEW-CONTRACT §4.2 / SPEC；PDF 就绪改查缓存 PNG（不触发 pdf-inspector/pdftoppm 同步渲染），S2 渲染路径的遗留例外按契约处理；审计 MD/Office/归档/图片/文本就绪路径无同步重活；回归测试；NOTES 记根因/审计结果
 - [ ] PP-8-DOC 验收与用户文档同步（DOC）：ACCEPTANCE PP-8 条目按实测结果更新（不再 deferred 或标注剩余边界）、GUIDE/NOTES 同步；L0 门禁后提交

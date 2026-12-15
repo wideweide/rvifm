@@ -3776,7 +3776,15 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **复现**：首次失败已能立即显示；执行 `:archive-index retry` 后状态栏一直显示「已重新排队索引」，再次失败也不显示失败信息。
 - **根因**：retry 命令的成功文案「已重新排队索引」以 `已` 开头，followup-1 的守卫只认 `starts_with("索引")`，该文案不匹配 → 再次失败时 `poll_active` 的失败信息被 `msg.is_none()` 挡回，状态栏停在 retry 文案。
 - **修复**：守卫抽出纯函数 `is_archive_status_msg`（`starts_with("索引") || starts_with("已重新排队索引")`），主循环用它判定可覆盖文案；retry 的重排队文案属归档索引状态，再次失败立即替换。用户其它消息（「已取消」「已清理 N 个索引文件」等）不以这两个前缀开头，不会被误覆盖。
-- **验证**：`archive_status_msg_detection` 断言进度/重排队/失败文案可覆盖、「已取消」「已清理」不可覆盖。两项均用 TestBackend。
+- **验证**：`archive_status_msg_detection` 断言进度/重排队/失败文案可覆盖、「已取消」「已清理」不可覆盖。
+
+## PP-8-REPRO — 预览态滚动跳 PDF 卡顿（2026-12-15；CONFIRM，不改代码）
+
+- **复现（用户提供 /tmp/rvifm.log，830 行）**：进 Downloads（117 项）开预览后按 `j`——日志显示 cursor 在 `rvifm` 的时刻 11289ms，`preview_spawn`/`preview_done` for `rvifm`（text，0.125ms）在 11391ms，用户 `j` 键在 **11856ms**，下一条任何事件在 **17531ms**（`list_build` 99ms / `frame` 103ms），cursor 变为 `学习观 从感觉懂了到真正学会 B5.pdf` 在 17534ms。即 `j` 后主线程阻塞约 **5.675s**，期间无任何 perf_log 事件（未进入 render_closure 计时span、未 spawn preview worker）。
+- **根因（确认是 bug）**：`AppState::refresh_viewer_async`（src/state.rs:1610，主循环 app/mod.rs:1358 每帧调用）先算 `target_preview_ready`；其 PDF 分支（state.rs:1726–1740）在 `pdf_visual_ready_allowed(view_mode, pdf_image_pages)` = `view_mode && pages>0` 时**同步**调用 `crate::pdf::cached_visual_page_png(path, 0, prefer)`——该函数在 PAGE_CACHE miss 时同步跑 `preview_pdf`（pdf-inspector）+ `render_page_single`（pdftoppm/mutool 外部进程），实测大 PDF 阻塞数秒（PDF-GATE 历史日志 14MB→3.7s、214MB→5.6s）。PP-8 已按 `w` 开预览（view_mode=true），`j` 落到 PDF 即触发该同步就绪判定，卡住主线程；因该调用不在 perf_log span 内，日志出现 5.7s 空档。
+  - 此前 PDF-GATE-1 把同步检查从「未按 w」的 S0 路径挡掉（已验证不预览滚动不卡），但**预览态 S1 仍放行**——本次复测正是这个遗漏；VIEW-CONTRACT §4.2 与 SPEC §4008 把 S2 预览获焦的栅格化列为遗留例外，但 `target_preview_ready` 的 S1 同步判定并未被契约豁免，属实现违背「渲染线程禁同步生成」。
+- **其它文件类型就绪判定审计**：MD = `md_preview.peek(path)` 纯缓存查；Office/归档 = `special_preview.peek` 纯缓存查；图片 = `decoded_preview` 缓存查；文本 = 返回 false 走 worker；均**无同步重活**。另有 `render_view_path` PDF 分支（preview.rs:507–510）在 `!quick`（S2 预览获焦）时同步 `cached_visual_page_png`——属契约已记录的 S2 遗留例外；PP-8 在 S1（`preview_focus=false` → `quick=true`）不经过该路径，**不是本次卡顿来源**。
+- **分类结论**：**bug**——S1 预览态的就绪判定做了同步 PDF 栅格化，违背 VIEW-CONTRACT §4.2。修复方向：PDF 就绪改查缓存 PNG（只查 PAGE_CACHE、不渲染），并复核 S2 遗留例外的边界；不改解码/索引机制，不引入新 crate。待用户确认前仅登记，不进入实现（CONFIRM 口径：出结论到 NOTES 后继续下一轮）。两项均用 TestBackend。
 
 
 ## PERF-OBS-4 日志核对（2026-12-14，PERF-OBS-4-CONFIRM）
