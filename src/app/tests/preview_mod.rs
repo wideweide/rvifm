@@ -1958,7 +1958,11 @@ fn m961_preview_shows_optimistic_placeholder() {
         }
     }
     let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
-    assert!(compact.contains("加载中"), "{compact}");
+    // PVIEW：防抖/加载等待期改为元数据面板（纯 stat），不再显示「加载中」文案。
+    assert!(
+        compact.contains("a.txt") && compact.contains("[FILE]") && compact.contains("Size"),
+        "{compact}"
+    );
 }
 
 #[test]
@@ -2861,7 +2865,8 @@ fn perfp_render_cache_miss_never_generates_preview_synchronously() {
     let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
     state.active_tab_mut().view_mode = true;
 
-    for (name, expect) in [("dwell.tar.gz", "尚无索引"), ("bad.pdf", "加载中")] {
+    // PVIEW：PDF miss 占位改为元数据面板（含 Size 字段），不再是「加载中」文案。
+    for (name, expect) in [("dwell.tar.gz", "尚无索引"), ("bad.pdf", "Size")] {
         let idx = state
             .active_tab()
             .entries

@@ -30,6 +30,7 @@ pub(crate) use crate::{config, ops};
 pub mod exec;
 mod jobs;
 mod keys;
+mod metadata_panel;
 mod preview;
 mod preview_nav;
 mod render;

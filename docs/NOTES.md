@@ -3870,3 +3870,11 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **WHY 元数据面板顶部锚定**：用户改判「需要完整路径，可换行显示」，固定 9 行不再成立；改为从预览区顶部渲染、路径向下生长，视线焦点（basename + 徽标）位置稳定，下方位移感知成本最低。路径按 `/` 贪心折行、≤4 行，续行不缩进（避免误读为层级）。
 - **WHY METADATA 态只 stat**：AI 草稿尾部摘要含「行数/图片尺寸」，但那需要读文件头，违背「快速经过仅显示元数据」的零成本原则；契约改为 `▸ …` 占位，探测留到 LOADING 态回填。
 - **范围收缩**：不做 AI 提议的「VFS 内透明解压单文件到 temp 再预览」替代方案（用户选的是禁用嵌套，不是透明解压）；不做段缓存 LRU；不新增配置项；不改 S1/S2 键位矩阵；不改 STATUSLINE-CONTRACT 模式名。
+
+## PVIEW-3 — 元数据面板实现记录（2026-12-16）
+
+- **实现**：新增 `src/app/metadata_panel.rs`——`clip_middle`（头尾 3:2 中间省略）、`wrap_path`（按 `/` 分段贪心折行、`/` 留上一行末尾、续行不缩进、≤4 行超限中间省略重折）、`civil_from_days`（Unix 秒→日期纯算术，无 TZ/crate）、`metadata_lines`（纯函数生成 `Line`）、`render_metadata_panel`（渲染入口）。`src/app/preview.rs` 的主 viewer 加载分支与 Office/归档/PDF/md 各 miss 分支统一改调面板，替代两行「加载中」文案；图片解码失败/超时文案保持不变（非加载态）。
+- **零探测边界**：面板只读 `std::fs::metadata`、`path.is_dir()`（stat）与字符串处理；不读文件内容、不调外部工具、不写任何生成缓存；尾部固定 `▸ …` 占位。
+- **跨平台取舍**：不引入 `cfg(unix)`——Owner 无跨平台 API 显示 `—`（避免把当前用户名误当文件 owner）；权限/大小复用既有 `tab::perm_string` / `tab::format_size`（各自已做 Unix/Windows 分流），因此不触发 §6.2 跨平台敏感例外。
+- **踩坑**：旧回归 `m961_preview_shows_optimistic_placeholder` 与 `perfp_render_cache_miss_never_generates_preview_synchronously` 断言「加载中」文案，随行为变更改为断言元数据面板标识（`[FILE]` / `Size`）；4 项新增单测覆盖中间省略、路径折行、字段与缺失文件不 panic。
+- **门禁**：fmt / clippy all-targets / build / 1075 lib（含 4 项新增）+ 13 CLI 串行通过；真实终端配色与折行视觉为人工 deferred。

@@ -384,16 +384,9 @@ pub(crate) fn render_view_path(
         })
         && tab.viewer.as_ref().and_then(|v| v.path.as_ref()) != Some(&path)
     {
-        frame.render_widget(
-            Paragraph::new(vec![
-                Line::from(preview_loading_label(
-                    state,
-                    &path.display().to_string().replace('\\', "/"),
-                )),
-                Line::from("（后台加载；移动光标或按 Esc 可取消等待）"),
-            ]),
-            inner,
-        );
+        // PVIEW：防抖/加载等待期显示元数据面板（纯 stat，零内容探测），
+        // 替代此前两行「加载中 + 路径」文案；不闪空白、不生成预览重活。
+        crate::app::metadata_panel::render_metadata_panel(frame, state, &path, inner);
         return;
     }
     // M97：Markdown 样式行（后台渲染，复用 viewer 的滚动/检索）。
@@ -441,7 +434,7 @@ pub(crate) fn render_view_path(
                 inner,
             );
         } else {
-            frame.render_widget(Paragraph::new(preview_loading_label(state, "")), inner);
+            crate::app::metadata_panel::render_metadata_panel(frame, state, &path, inner);
         }
         return;
     }
@@ -460,7 +453,7 @@ pub(crate) fn render_view_path(
                 frame.render_widget(Paragraph::new(rendered), inner);
             } else {
                 // PERF-PREVIEW：渲染线程禁止同步 Office 文本提取；未就绪只显示占位。
-                frame.render_widget(Paragraph::new(preview_loading_label(state, "")), inner);
+                crate::app::metadata_panel::render_metadata_panel(frame, state, &path, inner);
             }
             return;
         }
@@ -493,7 +486,7 @@ pub(crate) fn render_view_path(
                         .collect::<Vec<_>>();
                     frame.render_widget(Paragraph::new(lines), inner);
                 } else {
-                    frame.render_widget(Paragraph::new(preview_loading_label(state, "")), inner);
+                    crate::app::metadata_panel::render_metadata_panel(frame, state, &path, inner);
                 }
             }
             return;
@@ -517,7 +510,7 @@ pub(crate) fn render_view_path(
                         );
                     }
                 } else if state.pdf_page_pending.as_ref() == Some(&(path.clone(), page)) {
-                    frame.render_widget(Paragraph::new(preview_loading_label(state, "")), inner);
+                    crate::app::metadata_panel::render_metadata_panel(frame, state, &path, inner);
                 } else {
                     // 视觉不可用（文本层足够且无 prefer / 渲染失败）→ 文本回退。
                     if let Some((_, lines)) = state.special_preview.peek(&path) {
@@ -529,8 +522,9 @@ pub(crate) fn render_view_path(
                         frame.render_widget(Paragraph::new(rendered), inner);
                     } else {
                         // PERF-PREVIEW：PDF 文本提取只在后台 worker 执行。
-                        frame
-                            .render_widget(Paragraph::new(preview_loading_label(state, "")), inner);
+                        crate::app::metadata_panel::render_metadata_panel(
+                            frame, state, &path, inner,
+                        );
                     }
                 }
                 return;
@@ -545,7 +539,7 @@ pub(crate) fn render_view_path(
                 frame.render_widget(Paragraph::new(rendered), inner);
             } else {
                 // PERF-PREVIEW：PDF 文本提取只在后台 worker 执行。
-                frame.render_widget(Paragraph::new(preview_loading_label(state, "")), inner);
+                crate::app::metadata_panel::render_metadata_panel(frame, state, &path, inner);
             }
             return;
         }

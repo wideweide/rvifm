@@ -264,7 +264,7 @@
 
 - **头部**：basename 加粗白色 + `[FILE]` 暗灰 / `[DIR]` 蓝色加粗；超宽从中间省略（头尾 3:2），不换行。
 - **路径区**：显示完整路径；按 `/` 分段贪心填充，超宽才在段内硬断；`/` 留在上一行末尾；续行不缩进；超过 4 行从中间省略；按显示宽度（`unicode-width`，中文/emoji 计 2）计算。用户裁决：保留完整路径、允许换行（不做去重隐藏 basename）。
-- **字段区**：键名 `DarkGray` 左对齐填充，值列垂直对齐；大小 `Cyan`、时间 `Yellow`、可执行权限 `Green`、其它值 `White`；单行截断加 `…`，不换行。目录的大小/MIME 显示 `—`。
+- **字段区**：键名 `DarkGray` 左对齐填充，值列垂直对齐；大小 `Cyan`、时间 `Yellow`、可执行权限 `Green`、其它值 `White`；单行截断加 `…`，不换行。目录的大小/MIME 显示 `—`。**Owner**：无跨平台 owner API 时统一显示 `—`，不伪造当前用户名；Unix 精确 owner 为后续增强（SPEC PVIEW SIMPLIFIED）。权限复用 `tab::perm_string`（Unix 八进制 / Windows `ro`/`rw`），大小复用 `tab::format_size`。
 - **尾部**：`▸ …` 占位；行数、图片尺寸、归档条目数等需读文件头的信息**不在本态探测**，留待 LOADING 态回填。
 - **分隔线**：`─`（非 `━`），`DarkGray`。
 

@@ -4034,4 +4034,6 @@ append_rules = [
 5. **职责边界**：METADATA 态的按键上下文与 S1 一致——导航键仍作用于文件列表，只有 `Tab` 进 S2 后翻页键才作用于浏览区；本批次不改 VIEW-CONTRACT §3 的 S1/S2 键位矩阵。
 6. **门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §208 验证；元数据面板的真实终端配色/折行视觉为人工 deferred，不虚报。
 
+**SIMPLIFIED**：Owner 字段无跨平台 API，统一显示 `—`（不伪造当前用户名）；权限复用既有 `tab::perm_string`（Unix 三位八进制 / Windows `ro`/`rw`），大小复用 `tab::format_size`；时间由 Unix 秒纯算术换算到 `YYYY-MM-DD`，无新依赖、无 TZ 依赖；面板颜色按确认的设计直接取 ratatui 语义色，主题细粒度映射留后续。
+
 **OUT_OF_SCOPE**：不替换 VIEW-CONTRACT 现版状态矩阵（沿用 M127 裁决）；不实现 AI 草稿中的 `nav_debounce_ms` 等自造配置项；不做 VFS 内单文件透明解压预览的替代方案（直接禁用嵌套预览）；不改文本虚拟渲染与 S2 翻页；不改归档索引机制与体积护栏（64MB 成员读取护栏保留，仅针对大成员分配，不是归档打开阈值）；不做 AI 草稿提议的「段缓存 LRU」（文本保持现状）。
