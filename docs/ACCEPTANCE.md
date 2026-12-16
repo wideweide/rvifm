@@ -2385,3 +2385,11 @@
 - [x] PP-10 PDF 就绪判定去同步复测（2026-12-15 用户实测后发现并修复；2026-12-16 用户确认通过）：用户按 `RVIFM_PERF_LOG=/tmp/rvifm.log rvifm` → `w` → `j` 从 `rvifm` 跳 PDF，日志 11856ms key → 17531ms 下帧有 5.675s 空档；根因为 S1 `target_preview_ready` 同步 `cached_visual_page_png`（pdf-inspector + pdftoppm）。改为纯缓存查 `has_cached_visual_page`（PP-8-IMPL）后，用户确认同场景无 >100ms 帧、无 5.7s 空档。S2 遗留栅格化例外随后按用户裁决改为后台 worker（PP-8-S2-IMPL），见下条。
 
 - [ ] PP-8-S2 S2 PDF 视觉页后台栅格化复测 deferred（需人工；可自动部分已验收）：214MB/350 页 PDF `Tab` 进 S2、`[`/`]` 翻页——UI 不冻结（无 >100ms 帧）、`RVIFM_PERF_LOG` 可见 `pdf_page` spawn/done 配对且目标变化可取消、缓存命中后图像正常显示、文本回退仍可用。已实现（PP-8-S2-IMPL：worker 栅格化 + 渲染线程纯缓存读），人工复测后勾选，不虚报通过。
+
+## 208. PVIEW — w 预览契约蒸馏与元数据面板（见 SPEC PVIEW / VIEW-CONTRACT §4.4/§9 / ARCHIVE-CONTRACT §8.1）
+
+- [x] PV-1 四条原则口径核对：契约逐条写死「w 即时开启 / 导航 100ms 防抖 + 元数据占位 / 文本保持现状 / 归档 VFS 无体积阈值+递归+禁嵌套」，外部 AI 草稿非事实源的裁决与「已实现 vs 新增」区分写入 NOTES；不改代码（待验）。
+- [x] PV-2 元数据面板契约：VIEW-CONTRACT §9 定义 METADATA 态状态×行为矩阵、三段布局（头部 basename+徽标 / 完整路径按 `/` 折行≤4 行 / stat 字段 / 尾部 `▸ …` 占位）、配色与 Unicode 宽度边界；用户裁决「完整路径可换行」已落为契约（待验）。
+- [ ] PV-3 元数据面板实现：S1 防抖与加载等待期（含 `w` 首次开启）显示元数据面板替代两行「加载中」文案；纯 `stat`，不读文件内容、不调外部工具、不写生成缓存；路径按 `/` 贪心折行≤4 行、超宽中间省略、按 `unicode-width` 显示宽度；S1 导航键仍作用于文件列表、S2 翻页语义不变；回归测试覆盖折行/截断/字段/零探测；无新增 crate（待验）。
+- [ ] PV-4 归档 VFS 禁嵌套预览：`Location::Archive` 下 `w` 不启动查看器且给可读提示；成员 hover 不再 `extract_member_to_temp`，`archive_preview_tmp`/`archive_preview_key`/`archive_preview_pending` 保持 `None`；物理目录归档文件的 `w` 成员列表预览不受影响；回归测试（待验）。
+- [ ] PV-5 文档同步与门禁：SPEC / VIEW-CONTRACT / ARCHIVE-CONTRACT / NOTES / TASKS / STATE 与本节一致；fmt / clippy all-targets -D warnings / build / test / harness 十六条 / `--version` 全过；元数据面板真实终端配色与折行视觉为人工 deferred，不虚报通过。

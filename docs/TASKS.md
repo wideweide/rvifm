@@ -2095,3 +2095,13 @@
 - [x] PP-8-S2-CONFIRM 原因判定（CONFIRM）：实测 214MB/350 页 PDF 的 `preview_pdf`（pdf-inspector 文本探测）与 `cached_visual_page_png`（pdftoppm 栅格化）耗时，判定「文件大 / 同步渲染 / 两者叠加」，结论与可选修复方向写 NOTES；不改代码。ACCEPTANCE PP-8 条目按实测结果更新（不再 deferred 或标注剩余边界）、GUIDE/NOTES 同步；L0 门禁后提交
 - [x] PP-8-S2-IMPL S2 PDF 视觉页后台栅格化（FIX；用户裁决「只做 1」）：文档先行改 VIEW-CONTRACT §4.2 / SPEC（移除 S2 同步遗留例外）；新增 `PreviewJobKind::PdfPage` + `pdf_page_pending` + `refresh_pdf_page_async`（复用 PreviewSlot/协作取消/同源 worker），渲染线程改读 `cached_visual_page_png_cached` 纯缓存、未命中显示加载占位；回归测试（pending 精确清理 + 失败缓存语义）；不引入大文件护栏；NOTES 记实现与踩坑；L0 门禁后提交
 - [x] PP-8-S2-MANUAL 真实终端复测 **deferred**（需人工；可自动部分已验收）：214MB PDF Tab 进 S2 / `[`/`]` 翻页无 UI 冻结、后台 worker 用 RVIFM_PERF_LOG 可见 `pdf_page` spawn/done 配对、文本回退仍可用；用户可在任意时间补做后据实勾选，不虚报通过
+
+## PVIEW — w 预览契约蒸馏与元数据面板（2026-12-16 用户指令；千问分享链接蒸馏）
+
+> 来源：用户提供千问分享链接（会话「rvifm预览契约评估与完善」）。外部 AI 在未命中仓库文档前提下生成的草稿**非事实源**；按 M127 先例以仓库现版为准，只蒸馏用户四条原则 + 用户确认的元数据面板设计（完整路径可换行、不用写代码）。编号冲突检查：`PVIEW` 在 docs/ 与 src/ 零命中。顺序：PVIEW-1 → 2 → 3 → 4 → 5。不发布。
+
+- [x] PVIEW-1 契约蒸馏与现状核对（DOC）：SPEC 新增 PVIEW 节（四条原则口径 + 新增项 + OUT_OF_SCOPE）；VIEW-CONTRACT §4.4 写死「已实现 vs 新增」，§7 防抖期改元数据面板；ARCHIVE-CONTRACT §8.1 写死归档 VFS 禁嵌套预览；NOTES 记来源权威性、解释裁决与范围收缩；不改代码
+- [x] PVIEW-2 元数据面板契约（DOC）：VIEW-CONTRACT §9 定义 METADATA 态状态×行为矩阵、三段布局（完整路径按 `/` 折行≤4 行 / stat 字段 / 尾部 `▸ …`）、配色与 Unicode 边界；用户裁决「完整路径可换行」落地
+- [ ] PVIEW-3 元数据面板实现（FEAT）：防抖/加载等待期渲染纯 `stat` 元数据面板替代两行加载文案；路径按 `/` 贪心折行≤4 行、超宽中间省略、`unicode-width` 计宽；零内容探测/零外部工具；回归测试；不引入新 crate
+- [ ] PVIEW-4 归档 VFS 禁嵌套预览（CUT）：`Location::Archive` 下 `w` 不启动查看器 + 可读提示；成员 hover 不再提取临时副本并清 `archive_preview_*`；物理目录归档 `w` 成员列表不变；回归测试
+- [ ] PVIEW-5 验收与文档同步（DOC）：ACCEPTANCE §208 勾选可自动项、人工视觉项 deferred；STATE/PLAN 同步；L0 门禁全过后提交；L1 异步记录

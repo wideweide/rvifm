@@ -3859,3 +3859,14 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **精确根因**：`archive::open_dispatch` 对 `.deb` 固定走 `DebFs`（ar 容器 + 内嵌 `data.tar` 解码），没有像 `.tar.gz/.xz/.zst` 那样接 `IndexedArchiveFs`；所以即使停留 1.5s 已生成 `.idx`（用户 deb 的键 `3d308ebf…`、3853B），预览 worker 仍用 `open_dispatch + list("")` 解码 44.8MB 内嵌 tar，日志 gen3 耗时 548.201ms。另两个放大因素：64MB 流式护栏与外部列目录命令都排在索引判定之前，已索引归档也可能被误判或绕行。
 - **修复**：`archive/indexed.rs` 新增 `indexed_preview_members` / `preview_members_in`，从 `.idx`（iluvatar，含隐式父目录合成）或 `.bz2list` 直接产出 `(path, is_dir)`；`preview.rs` 的 `archive_members_with_index` 在**护栏、外部命令、open_dispatch 之前**消费索引成员，`indexed_override` 仅供测试注入。打开归档仍按 ARCHIVE-CONTRACT §1–§7 原流程，索引构建/缓存键/状态列/失败语义零改动；取消检查点与 worker 上限不变。
 - **验证**：新增 `perfp_deb_index_members_skip_decode`（不可解码的假 deb + 注入成员表仍列出成员、无「打开失败」）与 `perfp_deb_index_members_read_without_opening_host`（小型 tar.gz 建索引 → 注入目录 → 假 deb 读回成员）。临时真实路径探针（验证后已移除）在用户 HOME 缓存下对 `printcraft-0.2.1-linux-x86_64.deb` 直读到 3 个成员（`control.tar.gz` 等），单次测试 0.04ms，对比旧路径 548ms 解码；用户 20:49 日志的 208 帧全部 ≤18.9ms、spawn/done=3/3 已经排除 UI 线程尖峰与 worker 堆积。真实终端再次人工复测仍列 PP-8 deferred。
+
+## PVIEW-DISTILL — 千分享链接蒸馏裁决（2026-12-16）
+
+- **来源**：用户提供千问分享链接（会话「rvifm预览契约评估与完善」，记录时间 2026-12-16 00:14–00:30 UTC）。抓取方式：页面为 React 客户端渲染，经页面 JS 找到 `POST https://chat2-api.qianwen.com/api/v1/share/info?pr=qwen&fr=mac`，body `{share_id, biz_id}`，取 `data.session.record_list` 的 `request_messages` / `response_messages` 文本。
+- **权威性裁决**：该会话开头自述「联网检索没有命中 rvifm 仓库文档」，全部契约是外部 AI 基于假设推导的草稿，**不是事实源**。按 M127 先例（DeepSeek 分享链接蒸馏，用户已确认「VIEW-CONTRACT 内容以仓库现版为准，不整体替换为链接草稿版」）处理：只取**用户原始四条原则**与**用户最终确认的元数据面板设计（完整路径可换行、不用写代码）**；AI 自造的配置项名（`nav_debounce_ms`）、状态机图、开放问题与代码骨架全部丢弃（NOISE）。
+- **WHY 四条原则多数已实现**：核对仓库事实后——`w` 当帧 `toggle_view`+`activate_viewer`（即时）✓；导航键 100ms 防抖（§4.2）✓；文本 S1 只读开头 `max_lines`、大文件走 `viewport` 虚拟视口、S2 可翻页（§保持现状）✓；归档打开无体积阈值、VFS 递归进入子目录 ✓。因此本批次**不重复实现**前三条，只在 VIEW-CONTRACT §4.4 写死口径；真正新增只有「防抖期元数据面板」与「归档 VFS 内禁嵌套预览」两项。
+- **WHY「不支持 w 启动预览」的解释**：用户原话「压缩文件…直接复用渲染vfs虚拟目录-支持递归进入子目录，但不支持w启动预览，避免嵌套预览」。AI 草稿 P-7 解释为「VFS 内的文件不响应 w」，用户后续两轮只追问元数据显示、**未纠正该解释**，故按此落地：`Location::Archive` 内 `w` 与成员 hover 临时副本均禁用。物理目录里归档文件本身的 `w` 成员列表预览（ARCHIVE-CONTRACT §8）**不变**——「直接复用渲染 VFS 虚拟目录」指归档本身的预览/浏览链路，不是取消它。若用户本意是「归档文件也不该有 w 预览」，需另立任务改 §8，不在本批次自作主张。
+- **WHY 64MB 护栏保留**：「压缩文件不再根据大小进行限制」指归档**打开/预览分流入 VFS** 不受体积阈值限制（已实现）；ARCHIVE-CONTRACT §5 的 64MB 是**单成员读取时的大缓冲分配护栏**，语义不同，保留。
+- **WHY 元数据面板顶部锚定**：用户改判「需要完整路径，可换行显示」，固定 9 行不再成立；改为从预览区顶部渲染、路径向下生长，视线焦点（basename + 徽标）位置稳定，下方位移感知成本最低。路径按 `/` 贪心折行、≤4 行，续行不缩进（避免误读为层级）。
+- **WHY METADATA 态只 stat**：AI 草稿尾部摘要含「行数/图片尺寸」，但那需要读文件头，违背「快速经过仅显示元数据」的零成本原则；契约改为 `▸ …` 占位，探测留到 LOADING 态回填。
+- **范围收缩**：不做 AI 提议的「VFS 内透明解压单文件到 temp 再预览」替代方案（用户选的是禁用嵌套，不是透明解压）；不做段缓存 LRU；不新增配置项；不改 S1/S2 键位矩阵；不改 STATUSLINE-CONTRACT 模式名。
