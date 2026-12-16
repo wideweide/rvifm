@@ -166,8 +166,9 @@
 | 停留触发索引 | 光标在同一可索引归档上停留 **1.5 秒**（1500ms）后自动入队后台索引；索引走既有全局串行队列，不阻塞预览与滚动；索引期间预览显示「索引中」或元数据；完成后预览自动刷新（无需按键） |
 | 索引状态栏 | 不新增状态栏模式名或中段提示；索引进度/失败仍由 ARCHIVE-CONTRACT §7 的既有状态栏文案与状态列承载（STATUSLINE-CONTRACT 模式名映射不变） |
 | 就绪判定（PP-8） | `target_preview_ready` 一律**只查缓存**（md/special/decoded/PAGE_CACHE 命中），**禁止**在就绪判定里同步调 `cached_visual_page_png`、pdf-inspector、pdftoppm 或任何外部进程；S0/S1 目录滚动（`j/k` 落到 PDF/Office/归档/图片）不得因就绪判定阻塞主线程 |
+| S2 PDF 视觉页（PP-8-S2） | `Tab` 进 S2 或 `[`/`]` 翻页时，PDF 视觉页栅格化走**后台 worker**（与文本/图片 worker 同源代次 + 协作取消 + `PreviewSlot` 限流）；渲染线程只查 PAGE_CACHE 命中显示 PNG，未命中显示加载占位/文本回退，**不再同步调用** `cached_visual_page_png`。大文件（如 214MB PDF）栅格化数秒发生在 worker，UI 不冻结 |
 
-- 遗留例外（另立任务）：**仅 S2 预览获焦的渲染路径**中 PDF 视觉页（`cached_visual_page_png`）miss 栅格化仍为 UI 线程同步（M60-4 既有取舍）；该例外**不覆盖就绪判定**——`target_preview_ready` 在 S1 命中 PDF 时必须走纯缓存判定，不得触发同步渲染。S0/S1 滚动路径一律无同步预览重活。
+（原 S2 同步遗留例外已按用户 2026-12-16 裁决移除——只做后台化，不引入大文件护栏。）
 
 ### 4.3 状态列与索引衔接
 

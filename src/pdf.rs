@@ -196,11 +196,24 @@ pub fn cleanup_visual_temps() {
 /// PP-8：只读判定某页视觉 PNG 是否已在缓存——**纯缓存查，不渲染、不调外部进程**。
 /// 供 `target_preview_ready` 使用，避免 S1 目录滚动落到 PDF 时同步栅格化阻塞主线程。
 pub fn has_cached_visual_page(path: &Path, page: u32) -> bool {
+    // 注意：键存在即返回 true——`None` 表示「该页渲染失败已缓存」，
+    // 同样要阻止每帧重复 spawn（PP-8-S2 依赖此语义避免无限重渲染）。
     PAGE_CACHE
         .lock()
         .ok()
         .and_then(|cache| cache.get(&(path.to_path_buf(), page)).cloned())
         .is_some()
+}
+
+/// PP-8-S2：只读取已缓存 PNG 路径——渲染线程用它显示视觉页，**不渲染、不调外部进程**。
+/// 与 `has_cached_visual_page` 不同：失败缓存（`None`）这里返回 `None`，渲染线程走文本回退。
+pub fn cached_visual_page_png_cached(path: &Path, page: u32) -> Option<PathBuf> {
+    PAGE_CACHE
+        .lock()
+        .ok()?
+        .get(&(path.to_path_buf(), page))
+        .cloned()
+        .flatten()
 }
 
 /// M39-2：单页视觉渲染入口（查看器 `[`/`]` 翻页，每帧安全）——任意页
@@ -949,6 +962,18 @@ mod tests {
         }
         assert!(has_cached_visual_page(&p, 0));
         assert!(!has_cached_visual_page(&p, 1));
+        // PP-8-S2：纯缓存读取返回缓存的 PNG 路径（渲染线程只读、不触发外部进程）。
+        assert_eq!(
+            cached_visual_page_png_cached(&p, 0),
+            Some(tmp.path().join("pp8.png"))
+        );
+        assert_eq!(cached_visual_page_png_cached(&p, 1), None);
+        // 失败缓存（None）：has 仍为 true（阻止重渲染），cached 读取为 None（走文本回退）。
+        if let Ok(mut cache) = PAGE_CACHE.lock() {
+            cache.insert((p.clone(), 1), None);
+        }
+        assert!(has_cached_visual_page(&p, 1));
+        assert_eq!(cached_visual_page_png_cached(&p, 1), None);
         // 单路径清理：插入其它路径条目 → 旧条目被清除（含临时文件）。
         if let Ok(mut cache) = PAGE_CACHE.lock() {
             cache.clear();

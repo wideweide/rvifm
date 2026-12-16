@@ -3802,6 +3802,21 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
   - rvifm 内 `cached_visual_page_png(p, 0, prefer=false)`：**10.15s**（含再次 `preview_pdf` 9.87s + pdftoppm 1.5s），返回 hit=true。
 - **结论（bug + 设计遗留叠加，文件大是放大器不是根因）**：用户直觉「文件大」**部分正确**——214MB 使 pdf-inspector 逐页文本探测达 ~9.9s、pdftoppm ~1.5s/页；但根因是 **S2 预览获焦的 PDF 视觉页渲染是 VIEW-CONTRACT §4.2 / SPEC §4008 已记录的同步遗留例外**——`render_view_path` 在 `!quick`（S2）时于 UI 线程同步跑 `cached_visual_page_png`，每次翻页（`[`/`]`）或首次进入都要付这段同步代价，页面越大越明显。PP-8 已修复的 S0/S1 路径不受影响（quick 门控），这次是契约明示的 S2 例外。
 - **可选修复方向（需用户确认，CONFIRM 不直接修）**：① 把 S2 PDF 视觉页渲染也移入后台 worker（文本已后台化），渲染线程只显示缓存 PNG/占位——彻底去掉 UI 同步，代价是翻页有短暂延迟但界面不冻结；② 对超大 PDF（如 >64MB，与 `pdf-visual` feature 的 `MAX_INPUT_BYTES` 护栏对齐）在 S2 限制仅文本预览、不栅格化，给可读提示；③ 维持现状（契约已记录例外），文档说明「大 PDF 逐页渲染会卡 UI」。倾向 ①+② 组合（去同步 + 大文件护栏），但需用户拍板再立实现任务。两项均用 TestBackend。
+- **用户裁决（2026-12-16）**：「只做 1」——仅后台化，不引入大文件护栏。
+
+## PP-8-S2-IMPL — S2 PDF 视觉页后台栅格化实现（2026-12-16）
+
+- **文档先行**：VIEW-CONTRACT §4.2 状态矩阵新增「S2 PDF 视觉页（PP-8-S2）」行、删除遗留同步例外；SPEC §4008 对应条目同步（渲染线程禁同步生成扩到 PDF 视觉页，取消遗留例外，明确不引入大文件护栏）。
+- **实现**：
+  - `src/pdf.rs`：新增 `cached_visual_page_png_cached(path, page)` —— 只读 `PAGE_CACHE`、失败缓存（`None`）返回 `None` 供渲染线程走文本回退；`has_cached_visual_page` 保持原语义（**键存在即 true**，含失败缓存），避免后台 worker 对无法渲染的页无限重渲染。
+  - `src/state.rs`：`PreviewJobKind::PdfPage { page }` + `pdf_page_pending: Option<(PathBuf, u32)>` + `refresh_pdf_page_async()`；复用 `PreviewSlot` 限流、`preview_cancel` 协作取消、同源 `preview_tx` 通道与 perf_log；worker 调 `cached_visual_page_png` 写 PNG 入缓存，结果只清 pending（按 (path,page) 精确匹配）。
+  - `src/app/preview.rs`：S2 PDF 渲染分支改读 `cached_visual_page_png_cached`（纯缓存），未命中且 `pdf_page_pending` 匹配时显示加载占位，否则文本回退——渲染线程不再同步调 `cached_visual_page_png`/外部工具。
+  - `src/app/mod.rs`：run loop 在 `drain_preview_results()` 后每帧调 `refresh_pdf_page_async()`。
+- **踩坑**：
+  1. 初版在 worker 里 `preview_generation += 1` —— 该代次与 Viewer/Special 结果共用，抬高会误丢弃在途文本结果。改为只读当前代次（PdfPage 结果不按代次判过期）。
+  2. 初版把 `has_cached_visual_page` 改为委托 `cached_visual_page_png_cached`，导致缓存的渲染失败（`None`）被判未命中 → 每帧重新 spawn worker 的死循环。恢复「键存在即 true」原语义，纯读取另设函数。
+  3. 并行 `cargo test` 偶发 `m21e3_*` / `v3_multi_block_*` 失败（共享全局状态/资源竞争），单线程 `--test-threads=1` 全部 1071 passed —— 属既有 flakiness，与本次改动无关。
+- **验收**：可自动部分——`cargo fmt` / `clippy --all-targets -D warnings` / `build` / `cargo test --lib -- --test-threads=1`（1071 passed）/ CLI 13 / harness 十六条 / `--version` `--help` 全绿；新增 2 个回归测试（pending 精确清理、缓存失败语义）。真实终端 S2 无冻结复测需人工（TASKS PP-8-S2-MANUAL / ACCEPTANCE PP-8-S2 均 deferred，不虚报）。
 
 
 ## PERF-OBS-4 日志核对（2026-12-14，PERF-OBS-4-CONFIRM）

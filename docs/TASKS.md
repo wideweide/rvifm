@@ -2093,3 +2093,5 @@
 > 来源：用户确认 PP-8 修复通过（无 5.7s 空档）后追问——Tab 进 S2 逐页渲染「速度特别慢，是因为文件特别大吗」。CONFIRM 类：先用数据判定根因并写 NOTES，不直接修。编号冲突检查：`PP-8-S2` 前缀零命中。
 
 - [x] PP-8-S2-CONFIRM 原因判定（CONFIRM）：实测 214MB/350 页 PDF 的 `preview_pdf`（pdf-inspector 文本探测）与 `cached_visual_page_png`（pdftoppm 栅格化）耗时，判定「文件大 / 同步渲染 / 两者叠加」，结论与可选修复方向写 NOTES；不改代码。ACCEPTANCE PP-8 条目按实测结果更新（不再 deferred 或标注剩余边界）、GUIDE/NOTES 同步；L0 门禁后提交
+- [x] PP-8-S2-IMPL S2 PDF 视觉页后台栅格化（FIX；用户裁决「只做 1」）：文档先行改 VIEW-CONTRACT §4.2 / SPEC（移除 S2 同步遗留例外）；新增 `PreviewJobKind::PdfPage` + `pdf_page_pending` + `refresh_pdf_page_async`（复用 PreviewSlot/协作取消/同源 worker），渲染线程改读 `cached_visual_page_png_cached` 纯缓存、未命中显示加载占位；回归测试（pending 精确清理 + 失败缓存语义）；不引入大文件护栏；NOTES 记实现与踩坑；L0 门禁后提交
+- [ ] PP-8-S2-MANUAL 真实终端复测（需人工；可自动部分已验收）：214MB PDF Tab 进 S2 / `[`/`]` 翻页无 UI 冻结、后台 worker 用 RVIFM_PERF_LOG 可见 `pdf_page` spawn/done 配对、文本回退仍可用；人工验证后勾选

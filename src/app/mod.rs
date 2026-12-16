@@ -1737,6 +1737,8 @@ fn run_with_initial_mode(
         }
         // M60-1：收割后台预览载荷（只接受当前代次；快速导航不渲染中间预览）。
         state.drain_preview_results();
+        // PP-8-S2：S2 PDF 视觉页栅格化请求（后台 worker；渲染线程只读缓存）。
+        state.refresh_pdf_page_async();
         // M85：收割后台 resize+encode 结果（ThreadProtocol 更新）。
         state.drain_image_resizes();
         // M55-2：抽干实时递归扫描结果（每帧限量，避免大量条目阻塞绘制）。

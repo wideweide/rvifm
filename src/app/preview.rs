@@ -503,17 +503,21 @@ pub(crate) fn render_view_path(
             // `pdf_prefer_image` 门控；M39-2：查看器改为**单页展示 + `[`/`]`
             // 翻页（任意页，按需渲染缓存）——不再 1–2 页网格。
             let pages_cfg = state.config.preview.pdf_image_pages.min(2);
-            let prefer = state.config.preview.pdf_prefer_image;
+            // PP-8-S2：prefer 只由后台 worker 使用（栅格化时判定文本层是否仍要图像）。
             if pages_cfg > 0 && !quick {
                 let page = viewer.page;
                 let inner = area;
-                if let Some(png) = crate::pdf::cached_visual_page_png(&path, page, prefer) {
+                // PP-8-S2：渲染线程只查缓存 PNG（后台 worker 负责栅格化）；未命中
+                // 显示加载占位，不在此同步调用 cached_visual_page_png / 外部工具。
+                if let Some(png) = crate::pdf::cached_visual_page_png_cached(&path, page) {
                     if state.image_engine.render_file(frame, inner, &png).is_err() {
                         frame.render_widget(
                             Paragraph::new("PDF 图像渲染失败（协议探测失败或解码错误）"),
                             inner,
                         );
                     }
+                } else if state.pdf_page_pending.as_ref() == Some(&(path.clone(), page)) {
+                    frame.render_widget(Paragraph::new(preview_loading_label(state, "")), inner);
                 } else {
                     // 视觉不可用（文本层足够且无 prefer / 渲染失败）→ 文本回退。
                     if let Some((_, lines)) = state.special_preview.peek(&path) {

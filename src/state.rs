@@ -642,6 +642,8 @@ pub struct AppState {
     pub md_rx: std::sync::mpsc::Receiver<(u64, PathBuf, u16, Vec<ratatui::text::Line<'static>>)>,
     pub md_preview_pending: Option<(PathBuf, u16)>,
     pub special_pending: Option<PathBuf>,
+    /// PP-8-S2：PDF 视觉页在途目标（路径 + 0-based 页）；后台 worker 完成后由结果清空。
+    pub pdf_page_pending: Option<(PathBuf, u32)>,
     /// PERF-PREVIEW：协作式取消令牌——预览目标变更时递增，worker 在检查点退出。
     pub preview_cancel: crate::preview::PreviewCancelToken,
     /// M53-5/M83：文本预览行缓存（key = path+mtime+size），`Arc` 让命中
@@ -1104,6 +1106,10 @@ pub enum PreviewJobKind {
     Viewer,
     Image,
     Special,
+    /// PP-8-S2：PDF 视觉页在后台栅格化完成（PNG 写入 PAGE_CACHE，结果只用于清 pending）。
+    PdfPage {
+        page: u32,
+    },
 }
 
 #[derive(Debug)]
@@ -1690,6 +1696,87 @@ impl AppState {
                 generation,
                 kind: PreviewJobKind::Viewer,
                 payload,
+                image: None,
+            });
+        });
+    }
+
+    /// PP-8-S2：S2 预览获焦时 PDF 视觉页栅格化走后台 worker——渲染线程只读缓存。
+    /// 取消靠 `preview_cancel` token（目标文件变化才 bump，翻页不 bump）；worker 在
+    /// 检查点停止上报，PNG 仍入缓存。pending 按 (path, page) 去重与清理，故翻页时
+    /// 旧页 worker  finishing 不会误清新页 pending。
+    pub fn refresh_pdf_page_async(&mut self) {
+        let (path, page, prefer) = {
+            let Some(tab) = self.tabs.get(self.active) else {
+                return;
+            };
+            if !tab.view_mode || !tab.preview_focus || tab.pane_frecency.is_some() {
+                return;
+            }
+            let Some(viewer) = tab.viewer.as_ref() else {
+                return;
+            };
+            let Some(path) = viewer.path.clone() else {
+                return;
+            };
+            if crate::preview::preview_kind(&path) != crate::preview::PreviewKind::Pdf
+                || self.config.preview.pdf_image_pages == 0
+            {
+                return;
+            }
+            (path, viewer.page, self.config.preview.pdf_prefer_image)
+        };
+        // 缓存命中或同目标在途 → 不重复 spawn（渲染线程读缓存显示）。
+        if crate::pdf::has_cached_visual_page(&path, page)
+            || self.pdf_page_pending.as_ref() == Some(&(path.clone(), page))
+        {
+            return;
+        }
+        let Some(slot) = PreviewSlot::acquire() else {
+            return;
+        };
+        if self.pdf_page_pending.is_some() {
+            crate::perf_log::inc_preview_cancelled();
+        }
+        self.pdf_page_pending = Some((path.clone(), page));
+        let cancel = crate::preview::PreviewCancel::capture(&self.preview_cancel);
+        // PP-8-S2：不递增 `preview_generation`——它与 Viewer/Special 结果共用，
+        // 抬高会误丢弃在途文本结果。PdfPage 结果不按代次判过期（pending 按 (path,page) 清），
+        // 取消只靠 `preview_cancel` token（目标文件变化才 bump）。
+        let generation = self.preview_generation;
+        let tx = self.preview_tx.clone();
+        crate::perf_log::record("preview_spawn", || {
+            format!(
+                "\"path\":\"{}\",\"kind\":\"pdf_page\",\"page\":{page},\"generation\":{generation}",
+                path.display()
+            )
+        });
+        let worker_path = path.clone();
+        std::thread::spawn(move || {
+            let _slot = slot;
+            let started = std::time::Instant::now();
+            let _png = crate::pdf::cached_visual_page_png(&worker_path, page, prefer);
+            // 取消检查点：目标文件变化则不报告完成（PNG 仍入缓存，渲染线程下次读新目标）。
+            if cancel.stale() {
+                crate::preview::record_cancel_done(&worker_path, "pdf_page", generation);
+            } else {
+                let dur_ms = started.elapsed().as_secs_f64() * 1000.0;
+                crate::perf_log::record("preview_done", || {
+                    format!(
+                        "\"path\":\"{}\",\"kind\":\"pdf_page\",\"dur_ms\":{dur_ms:.3},\"generation\":{generation}",
+                        worker_path.display()
+                    )
+                });
+            }
+            let _ = tx.send(PreviewJobResult {
+                generation,
+                kind: PreviewJobKind::PdfPage { page },
+                payload: crate::preview::ViewerPayload {
+                    path: worker_path.clone(),
+                    lines: Vec::new(),
+                    total: 0,
+                    hex: false,
+                },
                 image: None,
             });
         });
@@ -2282,6 +2369,13 @@ impl AppState {
     pub fn drain_preview_results(&mut self) {
         while let Ok(result) = self.preview_rx.try_recv() {
             match result.kind {
+                PreviewJobKind::PdfPage { page } => {
+                    // PP-8-S2：PNG 已由 worker 写入 PAGE_CACHE；只清 pending，不改查看器文本。
+                    if self.pdf_page_pending.as_ref() == Some(&(result.payload.path.clone(), page))
+                    {
+                        self.pdf_page_pending = None;
+                    }
+                }
                 PreviewJobKind::Image => {
                     if self.image_pending.as_deref() == Some(result.payload.path.as_path()) {
                         self.image_pending = None;
@@ -2442,6 +2536,7 @@ impl AppState {
             md_rx,
             md_preview_pending: None,
             special_pending: None,
+            pdf_page_pending: None,
             preview_cancel: crate::preview::new_preview_cancel_token(),
             text_preview_cache: std::cell::RefCell::new(PreviewCache::new(16)),
             watcher: None,
@@ -2718,6 +2813,48 @@ mod tests {
             cursor_memory: std::collections::HashMap::new(),
             scroll_memory: std::collections::HashMap::new(),
         }
+    }
+
+    #[test]
+    fn pp8_s2_pdf_page_result_clears_only_matching_pending() {
+        // PP-8-S2：后台 PDF 页结果只清 (path, page) 完全一致的 pending，
+        // 翻页时旧页 worker finishing 不误清新页 pending。
+        let mut s = AppState::new(tab("C:/a"));
+        let path = PathBuf::from("C:/a/book.pdf");
+        s.pdf_page_pending = Some((path.clone(), 2));
+        s.preview_tx
+            .send(PreviewJobResult {
+                generation: s.preview_generation,
+                kind: PreviewJobKind::PdfPage { page: 2 },
+                payload: crate::preview::ViewerPayload {
+                    path: path.clone(),
+                    lines: Vec::new(),
+                    total: 0,
+                    hex: false,
+                },
+                image: None,
+            })
+            .expect("send");
+        s.drain_preview_results();
+        assert!(s.pdf_page_pending.is_none());
+
+        // 页不匹配：pending 保留。
+        s.pdf_page_pending = Some((path.clone(), 3));
+        s.preview_tx
+            .send(PreviewJobResult {
+                generation: s.preview_generation,
+                kind: PreviewJobKind::PdfPage { page: 2 },
+                payload: crate::preview::ViewerPayload {
+                    path: path.clone(),
+                    lines: Vec::new(),
+                    total: 0,
+                    hex: false,
+                },
+                image: None,
+            })
+            .expect("send");
+        s.drain_preview_results();
+        assert_eq!(s.pdf_page_pending, Some((path.clone(), 3)));
     }
 
     #[test]
