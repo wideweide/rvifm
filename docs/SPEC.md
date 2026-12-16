@@ -4037,3 +4037,24 @@ append_rules = [
 **SIMPLIFIED**：Owner 字段无跨平台 API，统一显示 `—`（不伪造当前用户名）；权限复用既有 `tab::perm_string`（Unix 三位八进制 / Windows `ro`/`rw`），大小复用 `tab::format_size`；时间由 Unix 秒纯算术换算到 `YYYY-MM-DD`，无新依赖、无 TZ 依赖；面板颜色按确认的设计直接取 ratatui 语义色，主题细粒度映射留后续。
 
 **OUT_OF_SCOPE**：不替换 VIEW-CONTRACT 现版状态矩阵（沿用 M127 裁决）；不实现 AI 草稿中的 `nav_debounce_ms` 等自造配置项；不做 VFS 内单文件透明解压预览的替代方案（直接禁用嵌套预览）；不改文本虚拟渲染与 S2 翻页；不改归档索引机制与体积护栏（64MB 成员读取护栏保留，仅针对大成员分配，不是归档打开阈值）；不做 AI 草稿提议的「段缓存 LRU」（文本保持现状）。
+
+---
+
+## PDF-LIMIT — 大 PDF 仅第一页预览 + 焦点返回重绘（2026-12-16 用户实测反馈）
+
+**来源**：用户反馈三组问题：① PDF 文件太大响应慢、TUI 性能差，期望增加大小限制，超限仅渲染第一页、不支持翻页看全部；② bug——查看 PDF 时切换 tmux 焦点窗口返回 rvifm 未保持正常渲染；③ bug——`Tab` 进入 PDF 查看区后无法用 `Tab`/`Esc` 退回列表栏。
+
+**MUST**
+
+1. **大 PDF 阈值**：`pdf.rs` 定义固定阈值 **64MiB**（`PDF_PREVIEW_MAX_BYTES = 64 * 1024 * 1024`，与 `pdf-visual` feature 的 `MAX_INPUT_BYTES` 对齐，不引入配置项）。文件大小 **≥** 阈值即「大 PDF」；判定只读 `metadata().len()`，不读内容。
+2. **仅第一页**：大 PDF 的 S2 视觉页预览强制 `page = 0`——`refresh_pdf_page_async` 忽略 `viewer.page` 只请求第 0 页；渲染分支同样钳制到第 0 页；`[`/`]` 翻页对大 PDF 不生效并给可读提示「PDF 超过 64MiB，仅预览第一页（不支持翻页）」。进入查看区时若 `viewer.page > 0` 重置为 0。小 PDF 行为不变（仍可翻页）。
+3. **后台化保持**：大 PDF 的首页栅格化仍走 PP-8-S2 后台 worker（不阻塞 UI）；阈值只限制页数与翻页，不改变 worker/取消/`PreviewSlot` 语义。
+4. **焦点返回重绘（FIX）**：`FocusGained` 事件置强制重绘标志；tmux 下即使复用器不转发焦点事件，也按 **1 秒**周期强制清屏重绘（`terminal.clear()`），使返回值面完整恢复（含 PDF 视觉页）；`pdf_page_pending` 纳入 `has_pending_background_work`，避免后台 PDF 页结果到达后因 idle skip 不重画。
+5. **S2 退出健壮化（FIX）**：查看区（S2）内 `Tab` 直接清 `preview_focus` 回列表、`Esc` 关闭查看区并清 `view_mode`/`viewer`/`preview_focus`，统一 `input.switch_mode_map(None)`；不依赖 keymap 映射或 `PreviewNav` 返回路径。行号输入态（`:N`）的 `Esc` 取消行为不变。
+6. **职责边界**：阈值/页数规则写 VIEW-CONTRACT §4.2 与 §3.3；焦点重绘与 S2 退出写 VIEW-CONTRACT §7/§3.3；不改 ARCHIVE-CONTRACT / STATUSLINE-CONTRACT 模式名；不引入新 crate、不新增配置项。
+
+**SIMPLIFIED**：阈值固定不配置；tmux 周期重绘为 1 秒一次（静止时仅对 tmux 会话多一帧，非 tmux 维持零空转）；S2 退出用显式前置分支而非修改 `PreviewNav` 的通用映射。
+
+**OUT_OF_SCOPE**：不优化 pdf-inspector 文本探测本身（保持 PP-8-S2 现有后台路径）；不实现大 PDF 的分页流式栅格化；不改 tmux 配置或要求 `passthrough`；不改 PDF 缓存格式与PAGE_CACHE 淘汰策略。
+
+**门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §209 验证；真实 tmux 焦点切换与真实大 PDF 视觉为人工 deferred，不虚报。

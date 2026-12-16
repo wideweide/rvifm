@@ -2393,3 +2393,10 @@
 - [x] PV-3 元数据面板实现：S1 防抖与加载等待期（含 `w` 首次开启）显示元数据面板替代两行「加载中」文案；纯 `stat`，不读文件内容、不调外部工具、不写生成缓存；路径按 `/` 贪心折行≤4 行、超宽中间省略、按 `unicode-width` 显示宽度；S1 导航键仍作用于文件列表、S2 翻页语义不变；回归测试覆盖折行/截断/字段/零探测；无新增 crate（待验）。
 - [x] PV-4 归档 VFS 禁嵌套预览：`Location::Archive` 下 `w` 不启动查看器且给可读提示；成员 hover 不再 `extract_member_to_temp`，`archive_preview_tmp`/`archive_preview_key`/`archive_preview_pending` 保持 `None`；物理目录归档文件的 `w` 成员列表预览不受影响；回归测试（待验）。
 - [x] PV-5 文档同步与门禁：SPEC / VIEW-CONTRACT / ARCHIVE-CONTRACT / GUIDE / NOTES / TASKS / STATE 与本节一致；fmt / clippy all-targets -D warnings / build / test（1076 lib + 13 CLI 串行）/ harness 十六条 / `--version` 全过；元数据面板真实终端配色与折行视觉为人工 deferred，不虚报通过。
+
+## 209. PDF-LIMIT — 大 PDF 仅第一页与焦点返回重绘（见 SPEC PDF-LIMIT / VIEW-CONTRACT §3.3/§4.2/§7）
+
+- [ ] PL-1 大 PDF 阈值：≥64MiB 的 PDF 在 S2 强制只渲染第 0 页（`refresh_pdf_page_async` 与渲染分支均钳制），`[`/`]` 不翻页并给「PDF 超过 64MiB，仅预览第一页（不支持翻页）」提示；小 PDF 仍可翻页；阈值固定不配置（待验）。
+- [ ] PL-2 焦点返回重绘：`FocusGained` 强制重绘；tmux 下 1 秒周期清屏重绘（复用器不转发焦点事件也生效）；`pdf_page_pending` 纳入 `has_pending_background_work`，后台 PDF 页结果不被 idle skip 吞掉（待验）。
+- [ ] PL-3 S2 退出：`Tab`/`Esc` 无条件退出查看区回列表并复位键位表；行号输入态 `Esc` 取消不变；大 PDF 场景同样有效；回归测试覆盖（待验）。
+- [ ] PL-4 门禁与人工项：fmt / clippy all-targets / build / test / harness 十六条 / `--version` 全过；真实 tmux 焦点切换与 214MB PDF 视觉为人工 deferred，不虚报通过。

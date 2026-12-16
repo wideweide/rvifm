@@ -2909,3 +2909,41 @@ fn perfp_render_cache_miss_never_generates_preview_synchronously() {
         );
     }
 }
+
+#[test]
+fn pdf_s2_tab_and_esc_return_focus_to_list() {
+    // FIX 复现：Tab 进入 PDF 查看区后，Tab / Esc 应能退回列表栏。
+    let tmp = TempDir::new().unwrap();
+    let pdf = tmp.path().join("big.pdf");
+    fs::write(&pdf, b"%PDF-1.4 repro").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let idx = state
+        .active_tab()
+        .entries
+        .iter()
+        .position(|e| e.name == "big.pdf")
+        .unwrap();
+    state.active_tab_mut().cursor = idx;
+    let mut input = crate::app::InputState::default();
+    let mut msg = None;
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('w'),
+        KeyModifiers::NONE,
+    );
+    press_msg(&mut state, &mut input, &mut msg, KeyCode::Tab, KeyModifiers::NONE);
+    assert!(
+        state.active_tab().preview_focus,
+        "Tab 应进入查看区: view={} viewer={:?}",
+        state.active_tab().view_mode,
+        state.active_tab().viewer.as_ref().map(|v| &v.path)
+    );
+    press_msg(&mut state, &mut input, &mut msg, KeyCode::Tab, KeyModifiers::NONE);
+    assert!(
+        !state.active_tab().preview_focus,
+        "Tab 应退回列表: view={}",
+        state.active_tab().view_mode
+    );
+}

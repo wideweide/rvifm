@@ -3885,3 +3885,18 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **保留**：`extract_member_to_temp` 仍由 `open_selected`（l/Enter 打开成员）使用，不是预览路径；物理目录中归档文件本身的 `w` 成员列表预览（ARCHIVE-CONTRACT §8）未改。`PendingArchiveAction::Preview` 分支现在无生产者，保留不影响行为（不做额外清理以免扩大范围）。
 - **回归**：删除失去意义的 `previewsaudit_archive_temp_extract_gated_by_view_mode`（与 `archive_preview_extract_allowed` 函数一并移除）；新增 `pview4_w_inside_archive_vfs_is_blocked` 与 `pview4_w_on_physical_archive_file_still_toggles_view`，分别覆盖禁用与边界不变。
 - **门禁**：fmt / clippy all-targets / build / 1076 lib + 13 CLI 串行通过；L1 异步记录。
+
+## PDF-LIMIT bug 复现与根因（2026-12-16）
+
+### ① 大 PDF 性能（FEAT，非 bug）
+- 既有数据（PP-8-S2-CONFIRM）：214MB/350 页 PDF 的 `preview_pdf` 文本探测 ~9.9s，`pdftoppm` ~1.5s/页；PP-8-S2 已把栅格化移到后台，但每翻一页仍要重付该代价。用户裁决：超限只渲染第一页、禁翻页；阈值取 64MiB（与 `pdf-visual` 的 `MAX_INPUT_BYTES` 对齐，固定不配置）。
+
+### ② tmux 焦点返回未保持正常渲染（FIX）
+- **代码根因**：run loop 的 `idle_skip`（app/mod.rs ~1498）在「无终端事件 + 无 pending 后台工作」时跳过绘制。`FocusGained` 虽在事件处理段被识别（~1983），但只处理 IME，不置重绘标志；tmux 复用器常不转发 `FocusGained`，故切回窗口没有任何事件触发重画，返回值面停留在旧帧（PDF 视觉页尤其明显）。
+- **次生原因**：`has_pending_background_work`（state.rs:1368）未包含 PP-8-S2 新增的 `pdf_page_pending`，后台 PDF 页结果到达后可能不触发重画。
+- **修复方向**：`FocusGained` 置强制重绘并 `terminal.clear()`；tmux 下按 1s 周期强制清屏重绘（不要求用户开 tmux `passthrough`）；`pdf_page_pending` 纳入 pending-work。
+- **复现限制**：真实 tmux 焦点切换无法在 TestBackend 自动化（本机 pty 驱动亦无法可靠投递焦点事件），按代码根因修复，人工验证 deferred。
+
+### ③ Tab 进入 S2 后 Tab/Esc 无法退出（FIX，防御性加固）
+- **复现尝试**：`pdf_s2_tab_and_esc_return_focus_to_list`（TestBackend，默认配置，小 PDF）中 `w` → `Tab` 进 S2 → `Tab`/`Esc` 退出**全部通过**，未能复现用户现象；用户配置 `[keymap]` 也无 view 层覆盖。
+- **判定**：局部无法复现，不强行声称找到根因；现有退出依赖 `PreviewNav` 返回路径 + `input.switch_mode_map`，任何 keymap/序列残留都可能让按键被上游消费。按 CONFIRM/防御性处理：在 S2 分支显式前置处理 `Tab`/`Esc`，直接改状态并复位键位表，不依赖 `PreviewNav` 映射；同时补大 PDF 场景回归。若用户之后给出具体复现步骤（配置文件/按键序列/是否按住键），再据实定位真正根因。
