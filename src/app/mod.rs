@@ -1267,6 +1267,10 @@ fn run_with_initial_mode(
     let mut seq_deadline: Option<std::time::Instant> = None;
     // PERF-IDLE：上一帧是否有事件到达——用于静止时跳过重画。
     let mut prev_polled = true;
+    // PDF-LIMIT：焦点返回强制重绘标志 + tmux 周期清屏时间戳（复用器常不转发
+    // FocusGained，切回窗口时值面停留在旧帧；tmux 下按 1s 周期强制清屏重绘）。
+    let mut force_redraw = false;
+    let mut last_tmux_clear = std::time::Instant::now();
     // M92-3：外部变更刷新去抖（150ms 窗口内多次事件合并为一次）。
     let mut last_fs_refresh: Option<std::time::Instant> = None;
     // M98-2：外部 statusline 生成器最多每秒一次，后台执行不阻塞绘制。
@@ -1495,6 +1499,19 @@ fn run_with_initial_mode(
         // M126：绘制并快照渲染缓冲区，供鼠标文本选区抽取“所见字符”。
         // PERF-IDLE：静止时（poll 超时无事件、无状态栏消息、非交互模式、无后台工作）
         // 跳过重画，每帧 40ms → 0ms；有输入或状态变化时仍正常绘制。
+        // PDF-LIMIT：tmux 下即使无事件也按 1s 周期清屏重绘——复用器可能不转发
+        // FocusGained，切回窗口时值面停留在旧帧；清屏后完整重画（含 PDF 视觉页）。
+        if crate::focus::in_tmux() && last_tmux_clear.elapsed() >= std::time::Duration::from_secs(1)
+        {
+            force_redraw = true;
+            last_tmux_clear = std::time::Instant::now();
+        }
+        if force_redraw {
+            // 清屏后强制本帧重画（prev_polled 置真使 idle_skip 失效）。
+            let _ = terminal.clear();
+            force_redraw = false;
+            prev_polled = true;
+        }
         let idle_skip = !prev_polled
             && msg.is_none()
             && !matches!(
@@ -1983,6 +2000,9 @@ fn run_with_initial_mode(
         if matches!(key_ev, Some(Event::FocusGained)) {
             crate::ime::note_focus_gained();
             crate::ime::resume_ime();
+            // PDF-LIMIT：焦点返回强制重绘——清屏后下一段绘制完整恢复值面
+            // （含 PDF 视觉页；tmux 复用器常不转发本事件，周期清屏兜底）。
+            force_redraw = true;
         }
         // M78-2：按键或鼠标都视为用户已回到 rvifm（鼠标返回不再留下 suspend 残留）。
         if matches!(key_ev, Some(Event::Key(_)) | Some(Event::Mouse(_))) {

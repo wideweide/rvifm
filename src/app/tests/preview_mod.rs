@@ -2933,17 +2933,86 @@ fn pdf_s2_tab_and_esc_return_focus_to_list() {
         KeyCode::Char('w'),
         KeyModifiers::NONE,
     );
-    press_msg(&mut state, &mut input, &mut msg, KeyCode::Tab, KeyModifiers::NONE);
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Tab,
+        KeyModifiers::NONE,
+    );
     assert!(
         state.active_tab().preview_focus,
         "Tab 应进入查看区: view={} viewer={:?}",
         state.active_tab().view_mode,
         state.active_tab().viewer.as_ref().map(|v| &v.path)
     );
-    press_msg(&mut state, &mut input, &mut msg, KeyCode::Tab, KeyModifiers::NONE);
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Tab,
+        KeyModifiers::NONE,
+    );
     assert!(
         !state.active_tab().preview_focus,
         "Tab 应退回列表: view={}",
         state.active_tab().view_mode
+    );
+}
+
+#[test]
+fn pdf_limit_oversized_blocks_paging_and_clamps_worker_page() {
+    // PDF-LIMIT：大 PDF `]` 不翻页并提示；后台 worker 只请求第 0 页。
+    let tmp = TempDir::new().unwrap();
+    let big = tmp.path().join("big.pdf");
+    let f = std::fs::File::create(&big).unwrap();
+    f.set_len(crate::pdf::PDF_PREVIEW_MAX_BYTES + 1).unwrap();
+    drop(f);
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let idx = state
+        .active_tab()
+        .entries
+        .iter()
+        .position(|e| e.name == "big.pdf")
+        .unwrap();
+    state.active_tab_mut().cursor = idx;
+    let mut input = crate::app::InputState::default();
+    let mut msg = None;
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('w'),
+        KeyModifiers::NONE,
+    );
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Tab,
+        KeyModifiers::NONE,
+    );
+    assert!(state.active_tab().preview_focus, "Tab 应进入查看区");
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char(']'),
+        KeyModifiers::NONE,
+    );
+    assert_eq!(
+        state.active_tab().viewer.as_ref().unwrap().page,
+        0,
+        "大 PDF 翻页应被禁用"
+    );
+    assert!(
+        msg.as_deref().is_some_and(|m| m.contains("仅预览第一页")),
+        "{msg:?}"
+    );
+    state.refresh_pdf_page_async();
+    assert_eq!(
+        state.pdf_page_pending,
+        Some((big.clone(), 0)),
+        "大 PDF 后台 worker 只请求第 0 页"
     );
 }

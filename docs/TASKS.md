@@ -2111,7 +2111,7 @@
 > 来源：用户三组反馈——① 大 PDF 响应慢/TUI 性能差，要求大小限制、超限仅第一页、不支持翻页；② 查看 PDF 时切 tmux 焦点窗口返回后未正常渲染；③ `Tab` 进 PDF 查看区后 `Tab`/`Esc` 无法退回列表。编号冲突检查：`PDF-LIMIT`/`PDF-FOCUS`/`PDF-NAV` 前缀零命中。FIX 类先复现/根因入 NOTES 再改代码。不发布。
 
 - [x] PDF-LIMIT-1 契约先行（DOC）：SPEC 新增 PDF-LIMIT 节；VIEW-CONTRACT §3.3/§4.2/§7 写死 64MiB 阈值、仅第一页、禁翻页、焦点重绘与 S2 退出规则；不改代码
-- [ ] PDF-LIMIT-2 大 PDF 仅第一页（FEAT）：`pdf.rs` 加固定 64MiB 判定；后台 worker 与渲染分支强制 page=0；`[`/`]` 对大 PDF 禁用并提示；回归测试
-- [ ] PDF-FOCUS-1 焦点返回重绘（FIX）：NOTES 先记根因（idle skip + tmux 不转发 FocusGained）；`FocusGained` 强制重绘 + tmux 1s 周期清屏重绘；`pdf_page_pending` 纳入 pending-work 判定
-- [ ] PDF-NAV-1 S2 Tab/Esc 退出健壮化（FIX）：NOTES 记复现结果（默认配置小 PDF 未能复现，按防御性加固处理）；S2 显式前置处理 `Tab`/`Esc`，复位键位表与焦点；大 PDF 回归测试
+- [x] PDF-LIMIT-2 大 PDF 仅第一页（FEAT）：`pdf.rs` 加固定 64MiB 判定；后台 worker 与渲染分支强制 page=0；`[`/`]` 对大 PDF 禁用并提示；回归测试
+- [x] PDF-FOCUS-1 焦点返回重绘（FIX）：NOTES 先记根因（idle skip + tmux 不转发 FocusGained）；`FocusGained` 强制重绘 + tmux 1s 周期清屏重绘；`pdf_page_pending` 纳入 pending-work 判定
+- [x] PDF-NAV-1 S2 Tab/Esc 退出健壮化（FIX）：NOTES 记复现结果（默认配置小 PDF 未能复现，按防御性加固处理）；S2 显式前置处理 `Tab`/`Esc`，复位键位表与焦点；大 PDF 回归测试
 - [ ] PDF-LIMIT-DOC 验收与文档同步（DOC）：ACCEPTANCE §209 勾选可自动项、人工项 deferred；NOTES/STATE 同步；L0 门禁全过；L1 异步记录

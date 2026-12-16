@@ -3286,8 +3286,41 @@ pub(crate) fn handle_key(
     // VIEW-LINE：`:` 不再放行进入命令模式，而是行号跳转前缀。
     if state.active_tab().viewer.is_some() && state.active_tab().preview_focus {
         let goto_active = state.viewer_goto_line.is_some();
+        // PDF-NAV-1：S2 内 Tab/Esc 无条件退出查看区（不依赖 keymap 映射或
+        // PreviewNav 返回路径——任何序列/键位残留都不应吞掉这两个键）。
+        // 行号输入态（`:N`）的 Esc 取消仍由下方 PreviewNav 处理。
+        if !goto_active {
+            match key.code {
+                KeyCode::Tab => {
+                    input.count = None;
+                    input.switch_mode_map(None);
+                    state.active_tab_mut().preview_focus = false;
+                    return Outcome::Continue;
+                }
+                KeyCode::Esc => {
+                    input.count = None;
+                    input.switch_mode_map(None);
+                    let tab = state.active_tab_mut();
+                    tab.view_mode = false;
+                    tab.viewer = None;
+                    tab.preview_focus = false;
+                    return Outcome::Continue;
+                }
+                _ => {}
+            }
+        }
         if !goto_active && matches!(key.code, KeyCode::Char('[') | KeyCode::Char(']')) {
             input.count = None;
+            // PDF-LIMIT：大 PDF 仅第一页，翻页键不生效并给可读提示。
+            let target = state
+                .active_tab()
+                .viewer
+                .as_ref()
+                .and_then(|v| v.path.clone());
+            if target.as_deref().is_some_and(crate::pdf::is_oversized_pdf) {
+                *msg = Some("PDF 超过 64MiB，仅预览第一页（不支持翻页）".to_owned());
+                return Outcome::Continue;
+            }
             if key.code == KeyCode::Char('[') {
                 state.active_tab_mut().viewer_prev_page();
             } else {

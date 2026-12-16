@@ -36,6 +36,18 @@ pub fn is_pdf_file(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
+/// PDF-LIMIT：超过该大小即为「大 PDF」——S2 只预览第一页、不支持翻页。
+/// 固定阈值，不引入配置项；与 `pdf-visual` feature 的 `MAX_INPUT_BYTES` 对齐。
+pub const PDF_PREVIEW_MAX_BYTES: u64 = 64 * 1024 * 1024;
+
+/// 大 PDF 判定：只做 `metadata` 与扩展名检查，不读文件内容。
+pub fn is_oversized_pdf(path: &Path) -> bool {
+    is_pdf_file(path)
+        && std::fs::metadata(path)
+            .map(|m| m.len() >= PDF_PREVIEW_MAX_BYTES)
+            .unwrap_or(false)
+}
+
 /// 探测链第一级：`pdf-inspector` 文本提取。
 /// 只取第一页做预览（pages 1-indexed）；文本层不足时返回
 /// `NeedsVisual` 供后续链使用。
@@ -978,5 +990,26 @@ mod tests {
         if let Ok(mut cache) = PAGE_CACHE.lock() {
             cache.clear();
         }
+    }
+
+    #[test]
+    fn pdf_limit_oversized_detection() {
+        // PDF-LIMIT：≥64MiB 判定只读 metadata + 扩展名（稀疏文件即可，不写内容）。
+        let tmp = TempDir::new().unwrap();
+        let big = tmp.path().join("big.pdf");
+        let f = std::fs::File::create(&big).unwrap();
+        f.set_len(PDF_PREVIEW_MAX_BYTES + 1).unwrap();
+        drop(f);
+        assert!(is_oversized_pdf(&big));
+        assert!(is_pdf_file(&big));
+        let small = tmp.path().join("small.pdf");
+        std::fs::write(&small, b"%PDF-1.4").unwrap();
+        assert!(!is_oversized_pdf(&small));
+        // 非 PDF 扩展名即使超大也不算大 PDF。
+        let big_txt = tmp.path().join("big.txt");
+        let f = std::fs::File::create(&big_txt).unwrap();
+        f.set_len(PDF_PREVIEW_MAX_BYTES + 1).unwrap();
+        drop(f);
+        assert!(!is_oversized_pdf(&big_txt));
     }
 }

@@ -498,7 +498,12 @@ pub(crate) fn render_view_path(
             let pages_cfg = state.config.preview.pdf_image_pages.min(2);
             // PP-8-S2：prefer 只由后台 worker 使用（栅格化时判定文本层是否仍要图像）。
             if pages_cfg > 0 && !quick {
-                let page = viewer.page;
+                // PDF-LIMIT：大 PDF 渲染分支同样钳制到第 0 页。
+                let page = if crate::pdf::is_oversized_pdf(&path) {
+                    0
+                } else {
+                    viewer.page
+                };
                 let inner = area;
                 // PP-8-S2：渲染线程只查缓存 PNG（后台 worker 负责栅格化）；未命中
                 // 显示加载占位，不在此同步调用 cached_visual_page_png / 外部工具。

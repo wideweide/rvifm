@@ -3900,3 +3900,10 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 ### ③ Tab 进入 S2 后 Tab/Esc 无法退出（FIX，防御性加固）
 - **复现尝试**：`pdf_s2_tab_and_esc_return_focus_to_list`（TestBackend，默认配置，小 PDF）中 `w` → `Tab` 进 S2 → `Tab`/`Esc` 退出**全部通过**，未能复现用户现象；用户配置 `[keymap]` 也无 view 层覆盖。
 - **判定**：局部无法复现，不强行声称找到根因；现有退出依赖 `PreviewNav` 返回路径 + `input.switch_mode_map`，任何 keymap/序列残留都可能让按键被上游消费。按 CONFIRM/防御性处理：在 S2 分支显式前置处理 `Tab`/`Esc`，直接改状态并复位键位表，不依赖 `PreviewNav` 映射；同时补大 PDF 场景回归。若用户之后给出具体复现步骤（配置文件/按键序列/是否按住键），再据实定位真正根因。
+
+## PDF-LIMIT / PDF-FOCUS / PDF-NAV 实现记录（2026-12-16）
+
+- **PDF-LIMIT-2（大 PDF 仅第一页）**：`pdf.rs` 新增固定 `PDF_PREVIEW_MAX_BYTES = 64MiB` 与 `is_oversized_pdf`（只读 metadata + 扩展名）；`refresh_pdf_page_async` 与 S2 渲染分支对超大 PDF 钳制 `page=0`；`[`/`]` 在 S2 对超大 PDF 直接返回提示「PDF 超过 64MiB，仅预览第一页（不支持翻页）」，不翻页。进入查看区天然 `page=0`（`activate_viewer` 固定），防御性钳制覆盖任何残留页号。回归：`pdf_limit_oversized_detection`（稀疏文件 64MiB+1，无需写内容）+ `pdf_limit_oversized_blocks_paging_and_clamps_worker_page`（`]` 不翻页 + worker 只请求第 0 页）。
+- **PDF-FOCUS-1（焦点返回重绘）**：根因见上节——`idle_skip` 跳过绘制 + tmux 复用器不转发 `FocusGained`。修复：`FocusGained` 置 `force_redraw`（清屏后本帧完整重画）；tmux 会话按 1s 周期强制清屏重绘（`in_tmux()` 仅 env 检查，每帧零进程开销）；`pdf_page_pending` 纳入 `has_pending_background_work`，后台 PDF 页结果不再被 idle skip 吞掉。真实 tmux 焦点切换无法自动化，人工验证 deferred。
+- **PDF-NAV-1（S2 Tab/Esc 退出）**：默认配置小 PDF 未复现（见上节复现记录），按防御性加固：S2 分支在 `PreviewNav` 之前显式处理 `Tab`（清 `preview_focus` + 回 Normal 键位表）与 `Esc`（关 `view_mode`/`viewer`/`preview_focus` + 回 Normal 键位表），不依赖 keymap 映射或 nav 返回路径；行号输入态（`:N`）的 `Esc` 取消仍由 `PreviewNav` 处理。回归：`pdf_s2_tab_and_esc_return_focus_to_list`。
+- **门禁**：fmt / clippy all-targets -D warnings / build / 1079 lib + 13 CLI 串行 / harness 十六条 / `--version` 全绿；真实 tmux 焦点切换与 214MB PDF 视觉为人工 deferred，不虚报。

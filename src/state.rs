@@ -1369,6 +1369,8 @@ impl AppState {
         self.special_pending.is_some()
             || self.md_preview_pending.is_some()
             || self.image_pending.is_some()
+            // PDF-LIMIT：后台 PDF 视觉页结果到达时必须重画，否则 idle skip 吞掉帧。
+            || self.pdf_page_pending.is_some()
             || self.transfer_queue.iter().any(|e| e.in_flight)
             || self.job_rx_try_ready()
     }
@@ -1724,7 +1726,13 @@ impl AppState {
             {
                 return;
             }
-            (path, viewer.page, self.config.preview.pdf_prefer_image)
+            // PDF-LIMIT：大 PDF 只请求第 0 页（翻页键也被禁用）。
+            let page = if crate::pdf::is_oversized_pdf(&path) {
+                0
+            } else {
+                viewer.page
+            };
+            (path, page, self.config.preview.pdf_prefer_image)
         };
         // 缓存命中或同目标在途 → 不重复 spawn（渲染线程读缓存显示）。
         if crate::pdf::has_cached_visual_page(&path, page)
