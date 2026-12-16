@@ -2086,4 +2086,10 @@
 
 - [x] PP-8-REPRO 日志核对与根因（CONFIRM，先做）：核对 /tmp/rvifm.log 的 key→frame 时间线、定位 5.7s 空档；排查 `target_preview_ready` PDF 分支的 `cached_visual_page_png` 同步检查及其它文件类型就绪判定，结论（bug/设计/需决策）写 NOTES，不改代码
 - [x] PP-8-IMPL 预览态就绪判定去同步（FIX）：文档先行改 VIEW-CONTRACT §4.2 / SPEC；PDF 就绪改查缓存 PNG（不触发 pdf-inspector/pdftoppm 同步渲染），S2 渲染路径的遗留例外按契约处理；审计 MD/Office/归档/图片/文本就绪路径无同步重活；回归测试；NOTES 记根因/审计结果
-- [x] PP-8-DOC 验收与用户文档同步（DOC）：ACCEPTANCE PP-8 条目按实测结果更新（不再 deferred 或标注剩余边界）、GUIDE/NOTES 同步；L0 门禁后提交
+- [x] PP-8-DOC 验收与用户文档同步（DOC）：
+
+### PP-8-S2-CONFIRM — S2 PDF 逐页预览慢的原因确认（2026-12-16 用户实测追问）
+
+> 来源：用户确认 PP-8 修复通过（无 5.7s 空档）后追问——Tab 进 S2 逐页渲染「速度特别慢，是因为文件特别大吗」。CONFIRM 类：先用数据判定根因并写 NOTES，不直接修。编号冲突检查：`PP-8-S2` 前缀零命中。
+
+- [x] PP-8-S2-CONFIRM 原因判定（CONFIRM）：实测 214MB/350 页 PDF 的 `preview_pdf`（pdf-inspector 文本探测）与 `cached_visual_page_png`（pdftoppm 栅格化）耗时，判定「文件大 / 同步渲染 / 两者叠加」，结论与可选修复方向写 NOTES；不改代码。ACCEPTANCE PP-8 条目按实测结果更新（不再 deferred 或标注剩余边界）、GUIDE/NOTES 同步；L0 门禁后提交

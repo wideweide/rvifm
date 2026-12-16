@@ -3791,7 +3791,17 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **契约先行**：VIEW-CONTRACT §4.2 增「就绪判定只查缓存、禁止同步调 `cached_visual_page_png`/pdf-inspector/pdftoppm/外部进程」一行，并把遗留例外明确限定为「仅 S2 预览获焦的渲染路径，不覆盖就绪判定」；SPEC §4008 同步写明 PP-8 根因与边界。
 - **实现**：`pdf.rs` 新增 `has_cached_visual_page(path, page)`——纯 PAGE_CACHE 查、不渲染/不调外部进程；`target_preview_ready` 的 PDF 分支由 `cached_visual_page_png(...)` 改为该纯查函数。删除已无用的 `pdf_visual_ready_allowed`（含旧 PDF-GATE-2 测试），其测试改为 `pp8_pdf_ready_uses_cache_probe_only`（未缓存路径返回 false 且不渲染）。
 - **其它文件类型审计复核**：MD `md_preview.peek`、Office/归档 `special_preview.peek`、图片 `decoded_preview`、文本 false——全部纯缓存查，无同步重活；全仓 `cached_visual_page_png` 仅剩 `render_view_path`（S2 遗留例外），S0/S1 滚动路径已无同步 PDF 调用。
-- **门禁**：clippy all-targets（首次 transient SIGSEGV，复跑通过）/ build / 1070 lib + 13 CLI / harness 十六条全绿；PP-8 真实终端复测仍需用户在修复后补验，不虚报通过。两项均用 TestBackend。
+- **门禁**：clippy all-targets（首次 transient SIGSEGV，复跑通过）/ build / 1070 lib + 13 CLI / harness 十六条全绿；PP-8 真实终端复测仍需用户在修复后补验，不虚报通过。
+
+## PP-8-S2-CONFIRM — S2 PDF 逐页预览慢的原因（2026-12-16；CONFIRM，不改代码）
+
+- **用户实测**：PP-8 修复通过（j 跳 PDF 无 5.7s 空档、无 >100ms 帧）；但 Tab 进 S2 后逐页渲染「特别慢」，问是否文件太大。
+- **实测数据（本机同一文件）**：`/home/dlt/Downloads/学习观 从感觉懂了到真正学会 B5.pdf` = 214MB、350 页、PDF 1.6、无加密、667×439pt；外部渲染器仅 `pdftoppm`（mutool 未装）。
+  - `pdftoppm -png -f 1 -l 1 -singlefile`：page 0 **1.50s**（maxrss 31.5MB），page 200 **0.58s**；pdfinfo 0.02s。
+  - rvifm 内 `preview_pdf(p)`（pdf-inspector 文本探测，PREVIEW_PAGES=1）：**9.87s**，判定 `kind=false`（非 Text → NeedsVisual/无可提取文本）。
+  - rvifm 内 `cached_visual_page_png(p, 0, prefer=false)`：**10.15s**（含再次 `preview_pdf` 9.87s + pdftoppm 1.5s），返回 hit=true。
+- **结论（bug + 设计遗留叠加，文件大是放大器不是根因）**：用户直觉「文件大」**部分正确**——214MB 使 pdf-inspector 逐页文本探测达 ~9.9s、pdftoppm ~1.5s/页；但根因是 **S2 预览获焦的 PDF 视觉页渲染是 VIEW-CONTRACT §4.2 / SPEC §4008 已记录的同步遗留例外**——`render_view_path` 在 `!quick`（S2）时于 UI 线程同步跑 `cached_visual_page_png`，每次翻页（`[`/`]`）或首次进入都要付这段同步代价，页面越大越明显。PP-8 已修复的 S0/S1 路径不受影响（quick 门控），这次是契约明示的 S2 例外。
+- **可选修复方向（需用户确认，CONFIRM 不直接修）**：① 把 S2 PDF 视觉页渲染也移入后台 worker（文本已后台化），渲染线程只显示缓存 PNG/占位——彻底去掉 UI 同步，代价是翻页有短暂延迟但界面不冻结；② 对超大 PDF（如 >64MB，与 `pdf-visual` feature 的 `MAX_INPUT_BYTES` 护栏对齐）在 S2 限制仅文本预览、不栅格化，给可读提示；③ 维持现状（契约已记录例外），文档说明「大 PDF 逐页渲染会卡 UI」。倾向 ①+② 组合（去同步 + 大文件护栏），但需用户拍板再立实现任务。两项均用 TestBackend。
 
 
 ## PERF-OBS-4 日志核对（2026-12-14，PERF-OBS-4-CONFIRM）
