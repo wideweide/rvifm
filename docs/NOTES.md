@@ -3878,3 +3878,10 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **跨平台取舍**：不引入 `cfg(unix)`——Owner 无跨平台 API 显示 `—`（避免把当前用户名误当文件 owner）；权限/大小复用既有 `tab::perm_string` / `tab::format_size`（各自已做 Unix/Windows 分流），因此不触发 §6.2 跨平台敏感例外。
 - **踩坑**：旧回归 `m961_preview_shows_optimistic_placeholder` 与 `perfp_render_cache_miss_never_generates_preview_synchronously` 断言「加载中」文案，随行为变更改为断言元数据面板标识（`[FILE]` / `Size`）；4 项新增单测覆盖中间省略、路径折行、字段与缺失文件不 panic。
 - **门禁**：fmt / clippy all-targets / build / 1075 lib（含 4 项新增）+ 13 CLI 串行通过；真实终端配色与折行视觉为人工 deferred。
+
+## PVIEW-4 — 归档 VFS 禁嵌套预览实现记录（2026-12-16）
+
+- **实现**：`toggle_view_with_wait`（Normal `w`）与 `dispatch_right_pane` 的右栏 `w` 在 `Location::Archive` 下直接返回并保持 `view_mode` 不变，给「归档内不支持预览（避免嵌套）；按 Enter 提取成员，或 l/Enter 进入子目录」提示；主循环原先「成员 hover → `extract_member_to_temp` → `archive_preview_tmp`」整块删除，进入归档 VFS 时清空 `archive_preview_key` / `archive_preview_tmp` / `archive_preview_pending`。
+- **保留**：`extract_member_to_temp` 仍由 `open_selected`（l/Enter 打开成员）使用，不是预览路径；物理目录中归档文件本身的 `w` 成员列表预览（ARCHIVE-CONTRACT §8）未改。`PendingArchiveAction::Preview` 分支现在无生产者，保留不影响行为（不做额外清理以免扩大范围）。
+- **回归**：删除失去意义的 `previewsaudit_archive_temp_extract_gated_by_view_mode`（与 `archive_preview_extract_allowed` 函数一并移除）；新增 `pview4_w_inside_archive_vfs_is_blocked` 与 `pview4_w_on_physical_archive_file_still_toggles_view`，分别覆盖禁用与边界不变。
+- **门禁**：fmt / clippy all-targets / build / 1076 lib + 13 CLI 串行通过；L1 异步记录。

@@ -1754,13 +1754,6 @@ fn m120_archive_absolute_target_dir() {
     assert_eq!(target, dest.join("a.zip"));
 }
 
-/// PREVIEW-AUDIT-2：归档成员临时副本仅在 view 模式（按 w）生成。
-#[test]
-fn previewsaudit_archive_temp_extract_gated_by_view_mode() {
-    assert!(!crate::app::exec::archive_preview_extract_allowed(false));
-    assert!(crate::app::exec::archive_preview_extract_allowed(true));
-}
-
 /// IDX-7：索引后端读成员（yyp/:extract 同路径）——read_file 而非全扫。
 #[test]
 fn idx7_indexed_read_member() {
@@ -1782,4 +1775,58 @@ fn idx7_indexed_read_member() {
     // make_test_tar 含 readme.md——读它验证 read_file 路径。
     let data = fsx.read("readme.md").unwrap();
     assert_eq!(String::from_utf8_lossy(&data), "hi");
+}
+
+#[test]
+fn pview4_w_inside_archive_vfs_is_blocked() {
+    // PVIEW-4：归档 VFS 内 `w` 不启动嵌套预览，只给可读提示。
+    let tmp = TempDir::new().unwrap();
+    let zip_path = tmp.path().join("t.zip");
+    crate::archive::make_test_zip(&zip_path);
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.active_tab_mut().location = Location::Archive {
+        host: zip_path.clone(),
+        inner: PathBuf::new(),
+    };
+    let mut input = crate::app::InputState::default();
+    let mut msg = None;
+    crate::app::keys::handle_key(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyEvent::new(KeyCode::Char('w'), KeyModifiers::NONE),
+        23,
+    );
+    assert!(!state.active_tab().view_mode, "归档内不应开启查看器");
+    assert!(
+        msg.as_deref()
+            .is_some_and(|m| m.contains("归档内不支持预览")),
+        "{msg:?}"
+    );
+}
+
+#[test]
+fn pview4_w_on_physical_archive_file_still_toggles_view() {
+    // PVIEW-4 边界：物理目录中的归档文件本身，`w` 仍按既有契约开启成员列表预览。
+    let tmp = TempDir::new().unwrap();
+    let zip_path = tmp.path().join("t.zip");
+    crate::archive::make_test_zip(&zip_path);
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let idx = state
+        .active_tab()
+        .entries
+        .iter()
+        .position(|e| e.name == "t.zip")
+        .unwrap();
+    state.active_tab_mut().cursor = idx;
+    let mut input = crate::app::InputState::default();
+    let mut msg = None;
+    crate::app::keys::handle_key(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyEvent::new(KeyCode::Char('w'), KeyModifiers::NONE),
+        23,
+    );
+    assert!(state.active_tab().view_mode, "归档文件本身的 w 预览不变");
 }

@@ -2103,5 +2103,5 @@
 - [x] PVIEW-1 契约蒸馏与现状核对（DOC）：SPEC 新增 PVIEW 节（四条原则口径 + 新增项 + OUT_OF_SCOPE）；VIEW-CONTRACT §4.4 写死「已实现 vs 新增」，§7 防抖期改元数据面板；ARCHIVE-CONTRACT §8.1 写死归档 VFS 禁嵌套预览；NOTES 记来源权威性、解释裁决与范围收缩；不改代码
 - [x] PVIEW-2 元数据面板契约（DOC）：VIEW-CONTRACT §9 定义 METADATA 态状态×行为矩阵、三段布局（完整路径按 `/` 折行≤4 行 / stat 字段 / 尾部 `▸ …`）、配色与 Unicode 边界；用户裁决「完整路径可换行」落地
 - [x] PVIEW-3 元数据面板实现（FEAT）：防抖/加载等待期渲染纯 `stat` 元数据面板替代两行加载文案；路径按 `/` 贪心折行≤4 行、超宽中间省略、`unicode-width` 计宽；零内容探测/零外部工具；回归测试；不引入新 crate
-- [ ] PVIEW-4 归档 VFS 禁嵌套预览（CUT）：`Location::Archive` 下 `w` 不启动查看器 + 可读提示；成员 hover 不再提取临时副本并清 `archive_preview_*`；物理目录归档 `w` 成员列表不变；回归测试
+- [x] PVIEW-4 归档 VFS 禁嵌套预览（CUT）：`Location::Archive` 下 `w` 不启动查看器 + 可读提示；成员 hover 不再提取临时副本并清 `archive_preview_*`；物理目录归档 `w` 成员列表不变；回归测试
 - [ ] PVIEW-5 验收与文档同步（DOC）：ACCEPTANCE §208 勾选可自动项、人工视觉项 deferred；STATE/PLAN 同步；L0 门禁全过后提交；L1 异步记录
