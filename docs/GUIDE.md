@@ -111,8 +111,21 @@ gi         查找光标目录/文件所在 git 仓库并启动交互 git TUI
 默认 `false` 时焦点与列表同栏、预览在对侧。NORMAL 态 `dd` 删除记录、`u` 恢复、`yf/yn/yc` 复制、`gi` 打开 git TUI；
 SEARCH 态标题改用焦点边框色 + 加粗，底部为**带边框输入框 + 可见光标**；NORMAL 态为纯提示行，
 列表始终无边框。SEARCH 态 `j/k` 是输入字符，移动请用 `↑↓`/`Ctrl+J/K`；`Esc` 返回 NORMAL
-但保留过滤（`Ctrl+U` 才清空）。快速切换时预览可配置防抖（默认 100ms，`[ui] preview_debounce_ms`），不生成中间态；M83 起文本不再两段式——始终视口渲染 + 始终语法高亮，`/` 查询以黄底叠加而不关闭高亮，查看器 `G` 跳到末屏。独立 `rvifm pick` 固定左侧搜索、右侧预览。
+但保留过滤（`Ctrl+U` 才清空）。快速切换时预览可配置防抖（默认 100ms，`[ui] preview_debounce_ms`），不生成中间态；M83 起文本不再两段式——始终视口渲染 + 始终语法高亮，`/` 查询以黄底叠加而不关闭高亮，查看器 `G` 跳到末屏。
 数据持久化在 frecency 存储（redb），跨会话累积。
+
+**终端 frecency 选择器（`rvifm pick` / `rvifm list --interactive` / `rvifm cmd`，FRE-PICK-UI）**：
+`o`/`ji`/Ctrl-T 经 shell 函数调用时也进入这个选择器。界面为居中弹窗（宽 90%、高 80%，
+小终端钳制，圆角外边框），内部自上而下为标题/搜索输入行、候选列表（图标 + 全路径 +
+右对齐 score + 查询高亮）与底部三段式状态栏（`FRECENCY SEARCH`/`FRECENCY NORMAL`/
+`FRECENCY VISUAL` + 中段提示/Visual 计数 + 右段 `N/M`）；按 `w` 在主体宽 ≥60 列时于右侧
+打开与 TUI 同源的预览窗格（窄终端隐藏）。模式与键位尽量对齐 TUI `o` 面板：默认 SEARCH，
+可打印字符输入（`j/k` 也是输入）、`Backspace`、`Ctrl-U` 清空、`Ctrl-J/K` 与 `↑/↓` 移动、
+`Enter` 选中、`Esc` 回 NORMAL 并保留过滤；NORMAL 下 `j/k`、`gg/G`、`Enter/l` 选中、`/`
+回 SEARCH、`c` 清空、`w` 开关预览、`v` 进 VISUAL、`yf/yn/yc/yC` 复制路径/名称/文件对象/
+文件内容，其余可打印字符忽略并提示；VISUAL 下移动扩展选区、`t` 提交内存标记、`y` 复制选区、
+`v/Esc` 退出；`Ctrl-C` 任意模式立即取消，NORMAL `Esc` 取消退出码 1。选择器仍为**纯只读**：
+`dd`/`r`/`u` 只给只读提示、不写 redb，`e`/`gi` 仅提示不支持，不挂起弹窗或启动外部编辑器/git。
 
 预览采用后台 worker + generation（M60）：快速 `j/k` 的中间目标不会渲染，文本读取/图片解码/
 归档列目录均在后台完成；加载期间显示盲文 spinner（`[ui] animations = false` 或 `NO_COLOR` 时为静态 `[⋯]`），
@@ -379,7 +392,7 @@ rvifm init fish | source     # fish
 ```
 
 `cd` 后仅在目录变化时自动记录（跳过 `/tmp`、`/run`、`/sys`、`/proc`），
-Ctrl-T 打开交互路径选择器，并提供 frecency shell 函数：
+Ctrl-T、`ji` 与空参 `o` 打开同一终端 frecency 弹窗选择器（界面/键位见 §2.4），并提供 frecency shell 函数：
 
 ```
 j [query]    cd 到最优匹配目录（空参 → $HOME；`-` / 已存在目录直通）

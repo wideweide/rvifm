@@ -2156,4 +2156,4 @@
 
 - [x] FRE-PICK-UI-1 契约先行（DOC）：更新 FRECENCY-CONTRACT §3.2（弹窗样式/尺寸/模式/键位/只读红线）与 §6 差异表；SPEC 新增 FRE-PICK-UI 节；NOTES 记录决策；TASKS 登记
 - [x] FRE-PICK-UI-2 终端选择器弹窗与模式实现（FEAT）：`src/frecency.rs` picker 居中 90%×80% 圆角弹窗外边框 + 标题/列表/预览/三段式状态栏；SEARCH/NORMAL/VISUAL 模式与键位对齐 TUI（Esc→Normal、/、c、j/k/gg/G、Enter/l、w 预览、v Visual、y 复制族、Ctrl-U、Ctrl-J/K）；`dd`/`r`/`u` 只读提示不写存储；回归测试（弹窗几何/圆角、模式状态机、搜索态 j/k 输入、只读无写、预览同源）
-- [ ] FRE-PICK-UI-3 验收与文档同步（DOC）：ACCEPTANCE 新增 FRE-PICK-UI 节勾选可自动项（真实终端观感人工 deferred）；GUIDE/README/STATE/PLAN/NOTES/TASKS 同步；L0 全过；L1 异步如实记录
+- [x] FRE-PICK-UI-3 验收与文档同步（DOC）：ACCEPTANCE 新增 FRE-PICK-UI 节勾选可自动项（真实终端观感人工 deferred）；GUIDE/README/STATE/PLAN/NOTES/TASKS 同步；L0 全过；L1 异步如实记录

@@ -2426,3 +2426,12 @@
 - [x] FI-4 Neovim 集成对齐：Lua 钩子使用 BufReadPre 保存输入路径、`$PWD`/cwd 同 inode 保留符号链接、跳过空路径/目录/buftype/URI；已有文件先 `rvifm recent --topic file --within 5` 再去重记录、BufNewFile 直接记录；`nvim --headless` 实测：rvifm 预记录文件在 5s 内打开不重复（score 仍 1.0），新文件打开即被 recent 命中；失败静默。
 - [x] FI-5 文档与门禁：FRECENCY-CONTRACT/SPEC/NOTES/GUIDE/integrate README/TASKS/STATE/PLAN 同步；`cargo fmt --check` / `cargo clippy --all-targets -- -D warnings` / `cargo build` / `cargo test -- --test-threads=1` / `harness_check` / `--version` / `--help` 全过；无新 crate/配置项。
 - [ ] FI-6 真实用户终端复测 **deferred**（需人工）：在已安装环境重新打开 fish 验证 `j`/`ji`/`o`/`M` 与 Ctrl-T、在 Neovim 打开文件验证记录；自动部分已由 FI-1…FI-4 覆盖。用户可在任意时间补验后勾选，不虚报通过。
+
+## 213. FRE-PICK-UI — 终端 frecency 选择器弹窗与模式对齐（见 SPEC FRE-PICK-UI / FRECENCY-CONTRACT §3.2/§6）
+
+- [x] FPUI-1 弹窗几何与边框：终端选择器为居中弹窗，宽 90%、高 80%（整数取整、至少 1×1 并钳制到终端），圆角外边框，绘制前 `Clear` 弹窗区域；小终端弹窗仍可绘制不 panic（`pick_popup_rect_90x80_centered_and_rounded`）。
+- [x] FPUI-2 内部布局与同源渲染：标题/搜索输入行（SEARCH 走共享 `render_search_input_line`；NORMAL/VISUAL 显示 `Frecency - [filter q]` 且不显示模式名）、候选列表（图标 + 全路径 + 右对齐 score、查询高亮、Visual/标记样式）、`w` 右侧预览（主体宽 ≥60 列双栏，同源 `render_preview`/`ImageEngine`，带「预览」标题）、底部三段式状态栏（模式 badge + 中段 Visual 计数/标记/消息 + 右段 `N/M`）（`pick_ui_preview_same_source_as_tui`、`pick_ui_mode_titles_and_badges`）。
+- [x] FPUI-3 模式与键位对齐：默认 SEARCH（可打印字符含 j/k/q/w/v 输入、Backspace、Ctrl-U、Ctrl-J/K 与 ↑/↓、Enter 选中、Esc→NORMAL 保留 query/过滤并夹紧光标）；NORMAL（j/k/↑/↓、gg/G、Enter/l 选中、`/` 回 SEARCH 保留 query 归零光标、`c` 清空留在 NORMAL、`w` 预览、`v` Visual、Esc 取消退出码 1）；VISUAL（j/k/↑/↓/gg/G 扩展选区、`t` 提交内存标记 `已标记 N 项` 并退出、`y` 复制选区、`d`/`u` 只读提示、`v`/Esc 退出、Enter/l 选中、其余落回 NORMAL 语义）；Ctrl-C 任意模式立即取消（`pick_state_search_normal_visual_keys`）。
+- [x] FPUI-4 只读红线与不支持动作：`dd`/`r`/`u` 仅只读提示且不写 redb/events.pending、不改库文件；`e`/`gi` 仅提示选择器不支持、不挂起/不启动外部程序；`yf`/`yn`/`yc`/`yC` 只写剪贴板；`pick`/`list`/`cmd` 无 record 写入（`pick_state_readonly_no_storage_writes`、既有 `pick_readonly_path_leaves_pending_and_db_untouched`）。
+- [x] FPUI-5 门禁与文档：`cargo fmt --check` / `cargo clippy --all-targets -- -D warnings` / `cargo build` / `cargo test -- --test-threads=1`（1100 lib + 14 CLI 串行；`#[test]` 声明 1107）/ `python3 scripts/harness_check.py .` 十六条 / `--version`（1.6.0）/ `--help` 全过；无新 crate、无新配置项、未改评分/存储；FRECENCY-CONTRACT/SPEC/NOTES/GUIDE/README/ACCEPTANCE/PLAN/TASKS/STATE 同步。
+- [ ] FPUI-6 真实终端观感人工验收 **deferred**（需人工）：在真实终端经 `o`/`ji`/Ctrl-T 或 `rvifm pick` 打开选择器，核对 90%×80% 居中圆角弹窗观感、标题/列表/预览/状态栏布局、模式 badge 切换、SEARCH/NORMAL/VISUAL 键位手感与预览同源显示；自动 TestBackend 已覆盖几何/圆角/布局/模式状态机/只读红线，人工项可在任意时间补验后勾选，不虚报通过。
