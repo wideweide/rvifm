@@ -2167,3 +2167,7 @@
 - [x] AUDIT-FU-3 GUIDE 搜索/替换行为对齐（DOC）：修正 GUIDE 搜索视图 S1 Esc→S2、`:grep` 只读而 `:find`/`O` 可删、`R`/`:replace` 默认键，对齐 SEARCH-CONTRACT / COMMAND-CONTRACT §10
 - [x] AUDIT-FU-4 契约一致性与状态栏映射（DOC/FIX）：LIST §8 补命令补全 `t` 例外与验收覆盖、LIST/SEARCH 去掉行号引用改符号引用、FRECENCY §2.3 file 事件 kind 对齐、SPEC meta 补 `cmd_tick`、STATUSLINE §3 补 S4 缩略图网格映射与复杂视图说明、§4/GUIDE 分隔符口径同步
 - [x] AUDIT-FU-5 验收/harness/文档卫生清理（DOC/FIX）：清理 ACCEPTANCE 重复旧项与 RAR 历史标记、增 LIST 契约验收项；harness R15 覆盖全部契约、R16 覆盖 COMPARISON、R9 文案修正；TASKS 清理残留 `[~]` 与 V5/RAR 残留；PLAN/README/COMPARISON/GUIDE PDF 限制与 `yC` 等滞后表述同步
+
+## FIX-20 — M99 旧配置缺失窄屏字段回落为 0（2026-12-18 用户实测反馈；见 SPEC M99 / NOTES）
+
+- [x] FIX-20-1 修复 `[ui]` 旧配置缺 `narrow_threshold`/`narrow_list_mode` 时回落为 0/空串导致自动单栏失效：serde 缺省用默认 80/"filename"，显式 `0` 仍禁用；补旧配置缺字段回归；同步 SPEC/ACCEPTANCE/STATE/NOTES

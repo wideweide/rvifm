@@ -5,6 +5,10 @@
 
 ## [Unreleased]
 
+### FIX-20（2026-12-18，未发版）
+
+- 修复旧 `[ui]` 配置缺少 `narrow_threshold` / `narrow_list_mode` 时分别解析为 `0` / 空串，导致窄屏自动单栏失效的问题；缺省现在回落 `80` / `filename`，显式 `narrow_threshold = 0` 仍可禁用自动单栏。
+
 ### FIX-EXEC（2026-12-11，未发版）
 
 - `h` 返回后不再「重置」排序或让高亮跳位：`lazy_attrs`（默认）下重载条目后按 size/mtime 排序前先补齐元数据，mtime 降序等排序在反复 `l`/`h` 导航后保持，来源条目高亮不变。

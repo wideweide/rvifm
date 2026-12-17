@@ -296,10 +296,11 @@ pub struct UiConfig {
     #[serde(default)]
     pub statusline_cmd: Option<String>,
     /// M99：窄屏阈值（列数），低于此宽度强制单栏；0 = 禁用自动回退。
-    #[serde(default)]
+    /// 缺省（旧配置缺字段）必须回落 80，不能取 u16 的 0 默认值。
+    #[serde(default = "default_narrow_threshold")]
     pub narrow_threshold: u16,
     /// M99：窄屏列表密度（filename | detail）。
-    #[serde(default)]
+    #[serde(default = "default_narrow_list_mode")]
     pub narrow_list_mode: String,
     /// M99：关闭 devicons glyph，改用纯文本标记（无 Nerd Font 时）。
     #[serde(default = "default_true")]
@@ -922,6 +923,14 @@ fn default_preview_debounce_ms() -> u64 {
     100
 }
 
+fn default_narrow_threshold() -> u16 {
+    80
+}
+
+fn default_narrow_list_mode() -> String {
+    "filename".to_owned()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1366,6 +1375,25 @@ dl = "bad"
     fn largedir4_partial_ui_config_keeps_lazy_attrs() {
         let parsed: Config = toml::from_str("[ui]\nshow_hidden = false\n").unwrap();
         assert!(parsed.ui.lazy_attrs, "部分配置应保留 lazy_attrs 默认 true");
+    }
+
+    /// FIX-20：旧 `[ui]` 配置缺 M99 新增字段时不得回落为 0/空串。
+    #[test]
+    fn m99_partial_ui_config_keeps_narrow_defaults() {
+        let legacy: Config = toml::from_str("[ui]\nshow_hidden = false\n").unwrap();
+        assert_eq!(legacy.ui.narrow_threshold, 80, "缺字段应回落默认 80 列");
+        assert_eq!(
+            legacy.ui.narrow_list_mode, "filename",
+            "缺字段应回落 filename"
+        );
+
+        let disabled: Config = toml::from_str("[ui]\nnarrow_threshold = 0\n").unwrap();
+        assert_eq!(disabled.ui.narrow_threshold, 0, "显式 0 仍禁用自动单栏");
+        assert_eq!(disabled.ui.narrow_list_mode, "filename");
+
+        let detail: Config = toml::from_str("[ui]\nnarrow_list_mode = \"detail\"\n").unwrap();
+        assert_eq!(detail.ui.narrow_threshold, 80);
+        assert_eq!(detail.ui.narrow_list_mode, "detail");
     }
 
     #[test]

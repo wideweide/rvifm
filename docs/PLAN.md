@@ -349,3 +349,4 @@
 | FRE-INTEG | frecency 集成安装与 shell/Neovim 对齐（2026-12-17） | 4 项：对齐审计与契约 · shell 对齐（不含 J/jc/je） · 安装脚本/Neovim 自动注册与去重 · 验收文档 | FRE / FRECENCY-CONTRACT | ✅ 完成（4/4，2026-12-17；L0 全过；自动 pty/headless 验证） | **不发布** |
 | FRE-PICK-UI | 终端 frecency 选择器弹窗与模式对齐（2026-12-17 用户指令） | 3 项：契约先行 · 弹窗与模式实现 · 验收文档 | FRE / FRECENCY-CONTRACT | ✅ 完成（3/3，2026-12-17；L0 全过；真实终端观感人工 deferred） | **不发布** |
 | AUDIT-FU | 既有审计报告复核与整改（2026-12-17 复核） | 5 项：归档/RAR 文档 · 发布口径 · GUIDE 搜索替换 · 契约/状态栏 · 验收/harness/卫生 | ARCHIVE-CONTRACT / 各契约 | ✅ 完成（5/5，2026-12-17；L0 全过） | **不发布** |
+| FIX-20 | M99 旧配置缺失窄屏字段回落为 0（2026-12-18 用户实测反馈） | 1 项：serde 缺省 80/"filename" · 旧配置回归 · 文档 | M99 | ✅ 完成（1/1；L0 1101 lib + 14 CLI 串行） | **不发布** |

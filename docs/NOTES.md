@@ -3969,6 +3969,14 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 
 - **AUDIT-FU-5（2026-12-17）**：验收/harness/文档卫生清理——ACCEPTANCE 旧 `:grep` 命中行未勾重复项改为已落地引用、新增 §214 LIST-CONTRACT 专项与 FU-5 覆盖；TASKS 清掉全部 `[~]`（M11-6/M40-4/GAP-3/M117-5/IME-FOCUS-4 改 `[deferred]`）与 CONTRACT-5 V5-2/V5-3 陈旧 deferred 描述；harness R15 改为校验全部 `docs/*-CONTRACT.md` 均在 ACCEPTANCE 有引用（保留 V5-2/V5-3），R16 扫描 COMPARISON 功能表并校验 tutor 129 项，R9 报错文案去除过期 105 项计数；PLAN 修正 M9/M11 依赖 AUDIT 残留与归档风险表，README SPEC 范围更新，COMPARISON tutor 126→129，GUIDE 补 PDF ≥64MiB 仅首页禁翻页、`yc`/`yC` 区分与速查表 `yC`；REVIEW 索引增 2026-12-17 复核行；L0 全过。
 
+## FIX-20 复现与根因（2026-12-18 用户实测反馈：Termux SSH 窄屏未自动单栏）
+
+- **复现**：用户通过 Termux SSH 连接服务器运行 `rvifm`，手机终端列宽小于 80，但界面仍按 `[ui] layout` 双栏渲染，自动单栏未生效；同时“滑动切换”未触发。检查本机 `~/.config/rvifm/config.toml`（旧默认配置，生成/编辑早于 M99）`[ui]` 段缺少 `narrow_threshold` / `narrow_list_mode`；临时补 `narrow_threshold = 80`、`narrow_list_mode = "filename"` 后可用（用户实测）。
+- **根因**：`UiConfig` 的字段 `narrow_threshold` 标注 `#[serde(default)]`（`src/config.rs`），字段级 `default` 取 `u16` 的 `Default::default() = 0`，覆盖了容器 `#[serde(default)]` 使用的 `Config::default().ui.narrow_threshold = 80`；`narrow_list_mode` 同理缺省为空串。渲染条件 `narrow_threshold > 0 && frame.area().width < narrow_threshold` 因此恒为 false，旧配置用户失去 M99 自动单栏。
+- **不是 bug 的部分**：M99 明确不新增手势（SPEC M99 OUT_OF_SCOPE）；单栏内切焦点用 `Tab`/空格，不存在滑动切 pane 实现。
+- **修复**：为 `narrow_threshold` 提供 serde 缺省函数返回 80、`narrow_list_mode` 缺省返回 `"filename"`；显式 `0` 仍允许禁用自动单栏。新增回归覆盖旧 `[ui]` 部分配置缺字段、显式 `0`、显式 `detail`。
+- **实现与验证（2026-12-18）**：`src/config.rs` 字段改 `#[serde(default = "default_narrow_threshold")]` / `#[serde(default = "default_narrow_list_mode")]`，新增 `default_narrow_threshold() -> 80`、`default_narrow_list_mode() -> "filename"`；新增测试 `m99_partial_ui_config_keeps_narrow_defaults`（旧 `[ui]` 缺字段=80/filename、显式 `0` 仍禁用、`detail` 生效）；SPEC M99 明确旧配置缺字段回落默认；ACCEPTANCE §215/TASKS FIX-20/STATE/PLAN/CHANGELOG 同步。本机 `~/.config/rvifm/config.toml` 已临时补 `narrow_threshold = 80`、`narrow_list_mode = "filename"`（用户实测）。L0：fmt / clippy all-targets -D warnings / build / test（本机首次 rustc 1.100.1 SIGSEGV 既有环境问题，`CARGO_INCREMENTAL=0` + `-j 1` 重试通过：1101 lib + 14 CLI 串行，`#[test]` 1108）/ harness 十六条 / `--version` / `--help` 全过。
+
 ## FRE-PICK-UI 决策（2026-12-17 用户指令）
 
 - **来源**：用户要求「调整终端执行 o/ji 交互式的界面，快捷键，模式，尽量对齐在 rvifm 中的效果，整体优先使用弹窗式样式，并有外边框，尺寸参考同级 frecency 项目」。核对现状：终端 `rvifm list --interactive` / `rvifm pick` / `rvifm cmd` 共用 `draw_pick_ui`，此前为全屏 3 行搜索框 + 无边框列表 + `w` 右侧预览，键位仅 ↑/↓/j/k/Esc/Enter/Backspace/w/字符追加；TUI `o` frecency 面板有 SEARCH/NORMAL/VISUAL 三态与完整键位；同级 frecency 的 fzf 弹窗为 90% 宽 × 80% 高、圆角边框（`--tmux 90%,80%` / `--border=rounded`）。

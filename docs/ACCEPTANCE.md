@@ -2444,3 +2444,7 @@
 - [x] FU-4 契约一致性与状态栏映射：LIST-CONTRACT §8 增命令补全 Visual `t` 例外（保持 S3、整段翻转，回归 `contract4_toggle_tags_visual_range`）；LIST/SEARCH 行号引用改符号引用；FRECENCY §2.3 `Open` 归 TUI 打开、CLI `record --topic file` 为 `Navigate`，PowerShell Ctrl-T 统一 `list --topic dir --interactive`（`shell_init` 与 CLI 测试更新）；SPEC meta 补 `cmd_tick`；STATUSLINE §3 补 VIEW-CONTRACT S1/S4 缩略图网格（badge `NORMAL`、中段瞬时「缩略图 i/N」）及画面复杂视图注记，§4/GUIDE 分隔符改空格（过滤标签保留 `·`）。
 - [x] FU-5 LIST-CONTRACT 专项验收覆盖：计数前缀（`gg`/`NG`/`Nj`/`Nk` 边界）、Visual 选区与 `visual_cursor`/`visual_selected` 双 token、`t` 标记（含命令补全 Visual 例外 `contract4_toggle_tags_visual_range`）、`J`/`K` 连续选择、`yy`/`yn`/`yf`/`yc`/`yC` 与 SELECT-UNION、删除/粘贴后光标定位均有既有回归测试与验收引用；VIEW/COMMAND/STATUSLINE/SEARCH/LIST/FRECENCY/ARCHIVE 七份契约在 ACCEPTANCE 至少各有一条引用（harness R15）。
 - [x] FU-5 验收/harness/文档卫生：清除重复旧 `:grep` 未勾项与 TASKS `[~]`/V5/RAR 残留；harness R15 覆盖全部契约、R16 纳入 COMPARISON、R9 文案去旧计数；PLAN/README/COMPARISON/GUIDE 同步 PDF ≥64MiB 限制、`yC` 与文档范围等滞后表述；L0 全过。
+
+## 215. FIX-20 — M99 旧配置缺失窄屏字段回落（见 SPEC M99 / NOTES）
+
+- [x] FIX-20-1 `[ui]` 旧配置缺 `narrow_threshold`/`narrow_list_mode` 时缺省回落 80/"filename"（`m99_partial_ui_config_keeps_narrow_defaults`）；显式 `narrow_threshold = 0` 仍禁用自动单栏；`narrow_list_mode = "detail"` 生效；全量 L0 全过。
