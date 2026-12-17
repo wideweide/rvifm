@@ -3128,6 +3128,114 @@ fn preview_fix_s1_pdf_visual_uses_cached_thread_protocol_and_redraws() {
 }
 
 #[test]
+fn preview_fix_focus_return_repaints_pdf_visual_from_cached_protocol_without_clear() {
+    // PREVIEW-FIX MUST 6 / PF-6：焦点返回走 FLICKER-1 原地全量重绘（swap_buffers，
+    // 禁止 terminal.clear/CSI 2J）；S2 PDF 视觉页经已缓存 ThreadProtocol 重写恢复，
+    // 不重新解码、不重新发编码请求、不物理清屏。
+    use super::render_mod::CountingBackend;
+    let tmp = TempDir::new().unwrap();
+    let pdf = tmp.path().join("scan.pdf");
+    fs::write(&pdf, b"%PDF-1.4\n%%EOF\n").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let idx = state
+        .active_tab()
+        .entries
+        .iter()
+        .position(|e| e.name == "scan.pdf")
+        .unwrap();
+    state.active_tab_mut().cursor = idx;
+    state.active_tab_mut().toggle_view();
+    state.active_tab_mut().preview_focus = true;
+    let mut rgba = image::RgbaImage::new(8, 8);
+    for px in rgba.pixels_mut() {
+        *px = image::Rgba([255, 0, 0, 255]);
+    }
+    state.pdf_preview = Some((pdf.clone(), 0, image::DynamicImage::ImageRgba8(rgba)));
+    state.pdf_page_pending = None;
+
+    let mut terminal = ratatui::Terminal::new(CountingBackend::new(100, 30)).unwrap();
+    terminal
+        .draw(|f| render(f, &state, &InputMode::Normal, None))
+        .unwrap();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        state.drain_image_resizes();
+        let pending = state
+            .pdf_thread_preview
+            .try_borrow()
+            .unwrap()
+            .as_ref()
+            .unwrap()
+            .pending;
+        if !pending {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "PDF 协议编码 worker 超时"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    // 让视觉页真正绘制进缓冲并进入稳定态（再次绘制无 diff 输出）。
+    terminal
+        .draw(|f| render(f, &state, &InputMode::Normal, None))
+        .unwrap();
+    terminal
+        .draw(|f| render(f, &state, &InputMode::Normal, None))
+        .unwrap();
+    let steady_cells = terminal.backend().cells_drawn;
+    terminal
+        .draw(|f| render(f, &state, &InputMode::Normal, None))
+        .unwrap();
+    assert_eq!(
+        terminal.backend().cells_drawn,
+        steady_cells,
+        "稳态无变化时 draw 不应输出单元格"
+    );
+
+    // 模拟 run loop 的 FocusGained/周期兜底路径：只 swap_buffers 后重画。
+    terminal.swap_buffers();
+    terminal
+        .draw(|f| render(f, &state, &InputMode::Normal, None))
+        .unwrap();
+    let repainted = terminal.backend().cells_drawn - steady_cells;
+    assert!(
+        repainted > 100,
+        "焦点返回全量重绘应原地重写大量内容单元格，实际 {repainted}"
+    );
+    assert_eq!(
+        terminal.backend().clear_calls,
+        0,
+        "焦点返回重绘不得调用 clear/clear_region（无 CSI 2J/DSR）"
+    );
+    let red_cells = terminal
+        .backend()
+        .inner
+        .buffer()
+        .content()
+        .iter()
+        .filter(|cell| {
+            [cell.fg, cell.bg].into_iter().any(
+                |c| matches!(c, ratatui::style::Color::Rgb(r, g, b) if r > 0 && g == 0 && b == 0),
+            )
+        })
+        .count();
+    assert!(
+        red_cells > 0,
+        "焦点返回全量重绘后 S2 PDF 视觉页应经缓存协议恢复"
+    );
+    let guard = state.pdf_thread_preview.try_borrow().unwrap();
+    let preview = guard.as_ref().unwrap();
+    assert_eq!(preview.path, pdf);
+    assert_eq!(preview.page, Some(0));
+    assert!(!preview.pending, "缓存协议重绘不应重新发起 resize+encode");
+    assert!(!state.drain_image_resizes());
+    assert!(!state.has_pending_background_work());
+    drop(guard);
+    assert!(state.pdf_preview.is_some(), "重绘不得丢弃已解码视觉页");
+}
+
+#[test]
 fn preview_fix_pdf_visual_render_never_decodes_page_cache_png_synchronously() {
     // PREVIEW-FIX MUST 2：渲染线程只读后台解好的 pdf_preview；即使 PAGE_CACHE
     // 有对应键（甚至 PNG 文件不可读），也不得在渲染闭包里同步解码/调 render_file。

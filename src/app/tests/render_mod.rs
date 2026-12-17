@@ -2251,14 +2251,15 @@ fn status_col_fixed_two_chars() {
 }
 
 /// FLICKER-1：计数后端，验证强制重绘不触发物理清屏。
-struct CountingBackend {
-    inner: ratatui::backend::TestBackend,
-    cells_drawn: usize,
-    clear_calls: usize,
+/// PREVIEW-FIX-4：供 preview_mod 的焦点返回重绘回归共用。
+pub(super) struct CountingBackend {
+    pub(super) inner: ratatui::backend::TestBackend,
+    pub(super) cells_drawn: usize,
+    pub(super) clear_calls: usize,
 }
 
 impl CountingBackend {
-    fn new(width: u16, height: u16) -> Self {
+    pub(super) fn new(width: u16, height: u16) -> Self {
         Self {
             inner: ratatui::backend::TestBackend::new(width, height),
             cells_drawn: 0,
