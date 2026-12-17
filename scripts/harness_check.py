@@ -87,8 +87,6 @@ whitelist = [
 ]
 for m in re.finditer(r"^(- `\.[a-z0-9]+` /? ?(?:`\.[a-z0-9]+` )?(?:不提供|不支持)虚拟浏览[^\n]*)$", spec, re.M):
     line = m.group(1)
-    if ".rar" in line and ".7z" not in line:
-        continue  # 仅 rar 的提示与 README（rar 保持提示）一致
     if any(w[0] in line and w[1] in line for w in whitelist):
         continue
     check("R5-SPEC", False, f"SPEC 仍写不支持虚拟浏览（与 README 能力表冲突）: {line[:80]}")

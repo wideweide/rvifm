@@ -1462,6 +1462,7 @@ rvifm record  → 静默记录访问
   - M46-10 删除确认重做沿用 M45-3c 的居中弹窗基座，扩展为携带文件列表 + 光标/滚动 + 滚动条，状态类型与 `Outcome` 同步扩容；tagged 多选与单文件共用一套渲染。
 - **排序**：1→12，缺陷修复先行，help/tutor 文档殿后；真实终端大图与 Windows/macOS 平台行为按既有 deferred 处理，不阻塞批次落地。
 - **M46-9 实现决策**：`.deb` 不引入新 crate——手写 ar 头解析（60 字节头 + 偶数对齐）后把 `data.tar.*` 解码为内存字节，经新增 `Decoder::from_bytes` / `TarFs::from_bytes` 复用既有 tar 索引与读取逻辑；VFS 以虚拟目录 `data/` 暴露，导航层仍按叶子名拼接 inner 路径，无需改 tab.rs。`.rar` 走外部只读工具（bsdtar → unrar → 7z），缺失返回含「请先解压后浏览」的可读错误（保留旧 fix3 用例语义）；`is_unsupported_archive` 现恒 false，仅为兼容预览回退调用保留。真实工具可用性与大包性能待用户补验。
+  - **后续取代（2026-12-10/12，RAR-1/2 + ARCHIVE-REFACTOR）**：RAR 临时改用 `unrar-rs` 纯 Rust（`RarFs`），不再是外部工具；`is_vfs_archive` 已纳入 `.rar` 与 `.iso`，进入时 solid 归档提示「solid 归档，提取可能较慢」；`ARCHIVE-CONTRACT §1/§5` 为现行行为唯一契约。上文 M46-9 外部工具描述仅保留为历史记录（AUDIT-FU-1）。
 - **M46-7 测试隔离**：宿主环境存在 `TMUX`，故 `:help` 新窗口路径在既有 `exec_q_cd_help_unified_parse` 用例中显式设 `help_in_new_window=false` 以确定性覆盖应用内分支（AUDIT-14 原则）；新窗口路径用 `rvifm help` CLI 冒烟覆盖，不依赖真实终端。
 - **M46-5 实施中发现（观察项，未在批次范围）**：`make_test_zip` 夹具含显式目录条目时，`:extract` 会把成员路径拼成 `src/src/main.rs` 并报"条目不存在"——`ZipFs::list` 返回全路径而 `extract_members` 又追加父目录前缀。属既有缺陷，与"刷新"无关；本批次用仅含文件的夹具绕开，后续批次单独登记修复。
 
@@ -3950,6 +3951,15 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **实现与决策（SCROLL-FIX-1，2026-12-17）**：`archive/indexed.rs` 新增 `ILUVATAR_INDEX_MAGIC_PREFIX = b"STRIDX\0"`、`cached_index_present_in` / `cached_index_present`（只 `File::open` + `read_exact` 7 字节前缀）；`badge_for` 无进程内任务分支、`index_ready`、`preindex_entries` 改走轻量探测；`read_cached` 保留给打开归档/后台预览解析时做完整反序列化校验并删除损坏缓存。`badge_tests::badge_states` 补「移除进程内 JOBS 后磁盘缓存仍 ✓」，新增 `scroll_fix_cached_index_probe_is_header_only`（合法前缀+junk 为 ✓、非法前缀/缺失为未索引）。确定性复现复测 `repro_badge_perf.py`：frame 中位 204.7ms → 3.0–6.0ms，`list_build` 1.1ms 级。
 - **实现与决策（SCROLL-FIX-2，2026-12-17）**：① `state.rs::refresh_viewer_async` 在任何通用 Viewer 投递前判定 `special_owner`（`Office`/`Archive`）：已就绪、已有同路径 `special_pending`、或流式归档无索引（仅元数据）时清 `viewer_pending` 直接返回；其余目标只复用 `refresh_viewer_follow` 做 100ms 防抖计时，到期后清 pending 交主循环 `ensure_special_preview_at_width`，不递增 `preview_generation`、不 spawn Viewer。② `app/mod.rs` 在主循环顶部（`refresh_viewer_async` 之前）先 `drain_preview_results()` 并把 `preview_dirty` 带入后续 `idle_skip`，修复「Viewer 快速结果尚未收割 → 每帧重设 pending/重 spawn/代次互相顶掉」的通用时序；绘制前仍再收割一次兜底。③ `idle_skip` 用 `last_drawn_msg` 比较替代 `msg.is_none()`，静态消息不驱动空转；归档视图且 `index_pending(host)` 且动画开启时保留 spinner 帧。回归 `scroll_fix_special_archive_target_does_not_spawn_viewer_or_stick_pending`（73 行内覆盖不 spawn/不增代次/不残留 pending/special 结果到达后收敛）。
 - **复测（SCROLL-FIX-2，2026-12-17，`target/debug/rvifm`，隔离环境 + `RVIFM_PERF_LOG`）**：`repro_preview_race.py` with_idx=true 2s 内 spawn 17→1、late 8 帧/s→0；with_idx=false（无索引元数据分支）持续帧 5/s→0；`idle_after_wj.py` 最近 1s 帧 10→0；`scroll_fix_probe.py` 用户 Downloads（Size 降序、166x41、真实缓存）：无预览 66 key/67 frame med 15.36ms max 48.9ms late_frames 0 late_cursor_vals []；`w` 预览 67 key/70 frame med 11.92ms max 148.2ms（单次尖峰，中位已由 226.7ms→~12–15ms）spawn/done 1/1（仅停留目标 `d4s_0.49.115_linux_amd64.tar.gz`，防抖生效）late cursor 值仅 `[66]`（与最终光标同，无继续位移）。注：`cargo build`/`cargo test` 本机遇 rustc incremental SIGSEGV / rlib invalid symbol index（既有 FIX-CLIPPY 记录同类），`cargo clean -p rvifm` + `CARGO_INCREMENTAL=0` 后稳定通过；不属代码缺陷。
+
+## AUDIT-FU 复核（2026-12-17，既有审计报告对 HEAD a866af2）
+
+- **复核范围**：既有只读审计报告（基线 `30c561a`）全部 P1/P2 发现逐项对照当前 HEAD `a866af2` 复核；FRE-PICK-UI 已交付、终端选择器只读行为保持（用户裁决「保持只读」）；`AUDIT-FU` 前缀零冲突。
+- **L1 基线**：run `50065637797`（`a866af2`）仅 macOS test job `cancelled`，其余 job `success`；属异步记录，不阻塞本批。
+- 确定修改前行为（2026-12-17）：`is_vfs_archive` 覆盖 `.zip/.tar/.tar.gz/.tgz/.tar.bz2/.tar.zst/.tar.xz/.rar/.7z/.iso`，但漏 `.deb`；`open_dispatch` 已支持 `.deb`、`ARCHIVE-CONTRACT §1` 要求 `.deb` 可进入 VFS、ACCEPTANCE M46-9 亦声明可浏览——列为 FU-1 修复并补回归。`is_archive_file` 还含 `.deb` 与 zip 容器 `.jar/.apk/.war`；Office/ODF 按 FILE-OPEN 不进 VFS（d308191 测试明确 `apk/war/jar` 不进 VFS），文档归档列表应写实际 VFS 格式，不把 Office 容器列为直接浏览。
+- **范围与硬约束**：不改 FRE-PICK-UI 选择器只读行为；不新增 crate/配置项；不自动发版；一簇一提交，L0 全过后提交，L1 异步记录。
+
+- **AUDIT-FU-1（2026-12-17）**：完成归档/RAR 契约与文档对齐——SPEC/README/GUIDE/COMPARISON/NOTES/ACCEPTANCE/TASKS 的 RAR 现行行为改为纯 Rust `unrar-rs` 只读 VFS（历史外部工具描述标注取代）；归档 VFS 格式列表补齐 `.rar`/`.iso`/`.deb`，移除 Office/ODF 容器作为 VFS 的过时表述；`is_vfs_archive` 补 `.deb` 并补回归（m393 测试矩阵）；移除 harness R5 `.rar` 白名单；L0 门禁 fmt/clippy all-targets/build/`cargo test -- --test-threads=1`（1100 lib + 14 CLI 串行）/harness 十六条/`--version`/`--help` 全过。
 
 ## FRE-PICK-UI 决策（2026-12-17 用户指令）
 

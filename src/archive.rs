@@ -1461,7 +1461,8 @@ fn is_zip_container(n: &str) -> bool {
     ZIP_CONTAINERS.iter().any(|e| n.ends_with(e))
 }
 
-/// FILE-OPEN：归档 VFS 仅对显式归档格式生效。
+/// 是否支持只读虚拟浏览的归档（现行格式见 ARCHIVE-CONTRACT §1/§5）。
+/// Office/ODF 容器按 FILE-OPEN 由 `is_archive_file` 排除，不进入 VFS。
 pub fn is_vfs_archive(name: &str) -> bool {
     let n = name.to_ascii_lowercase();
     n.ends_with(".zip")
@@ -1474,6 +1475,7 @@ pub fn is_vfs_archive(name: &str) -> bool {
         || n.ends_with(".rar")
         || n.ends_with(".7z")
         || n.ends_with(".iso")
+        || n.ends_with(".deb")
 }
 
 /// RAR-VFS：solid 判定（进入时给一次性能提示）。失败按非 solid 处理。
@@ -1498,8 +1500,8 @@ pub fn is_archive_file(name: &str) -> bool {
         || n.ends_with(".iso")
 }
 
-/// 判断文件名是否为**不支持虚拟浏览**的归档（M7-9）。M46-9：`.rar` 已
-/// 由外部只读工具支持，列表清空（保留函数供预览回退逻辑调用）。
+/// 判断文件名是否为**不支持虚拟浏览**的归档（M7-9 历史接口；现全部
+/// 已识别归档均进入只读 VFS，恒 false，仅保留供兼容调用）。
 pub fn is_unsupported_archive(name: &str) -> bool {
     let _ = name;
     false
@@ -1569,7 +1571,7 @@ pub fn open_dispatch(host: &Path) -> std::io::Result<Box<dyn ArchiveFs>> {
         // M46-9：ar 容器 + 内嵌 data.tar.*（虚拟目录 data/）。
         Ok(Box::new(DebFs::open(host)?))
     } else if n.ends_with(".rar") {
-        // M46-9：外部 bsdtar/unrar/7z 只读；缺失给可读错误。
+        // RAR-VFS：unrar-rs 纯 Rust 只读（损坏/加密/无可见成员给可读错误）。
         Ok(Box::new(RarFs::open(host)?))
     } else {
         Err(std::io::Error::new(
@@ -2118,9 +2120,14 @@ mod tests {
             "a.tar.bz2",
             "a.tar.zst",
             "a.7z",
+            "a.rar",
+            "a.iso",
+            "a.deb",
         ] {
             assert!(is_vfs_archive(name), "{name} 应为 VFS 归档");
         }
+        // ARCHIVE-CONTRACT §1 / AUDIT-FU-1：.deb 是可进入归档 VFS 的显式归档格式。
+        assert!(is_vfs_archive("pkg.deb"), ".deb 应进入 VFS");
     }
 
     #[test]
@@ -2191,7 +2198,7 @@ mod tests {
         assert!(is_archive_file("pkg.deb"));
         assert!(is_archive_file("pkg.apk"), "apk 保持已支持");
         assert!(is_archive_file("pkg.rar"));
-        assert!(!is_unsupported_archive("pkg.rar"), "rar 已由外部工具支持");
+        assert!(!is_unsupported_archive("pkg.rar"), "rar 已支持只读 VFS");
     }
 
     #[test]

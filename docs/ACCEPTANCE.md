@@ -140,7 +140,7 @@
 - [x] 损坏归档不会 panic，给出错误提示。
 - [x] 加密归档、空归档、超大归档索引均有可理解处理。
 - [x] 打开归档建立成员索引，读取按需解码；内存占用不随归档体积线性增长。
-- [x] `.7z` / `.rar` 给出“不支持虚拟浏览，请解压后浏览”的提示。
+- [x] `.7z` / `.rar` 在 M7 期曾给出“不支持虚拟浏览，请解压后浏览”的提示（历史；现 `.7z` 见 M26-3、`.rar` 见 RAR-VFS/ARCHIVE-REFACTOR，均进入只读 VFS）。
 - [x] 归档浏览不进入撤销栈。
 
 ## 10. M8 — 原生 frecency / bookmark 选择器
@@ -627,7 +627,7 @@
 - [x] 内建 7z 产物可被外部工具识别（或 sevenz-rust 读端往返一致）；校验文件与对话框格式生效；`u` 可逆。（2026-11-20：sevenz-rust 0.6 纯 Rust 写端 `pack_7z`（LZMA2 默认），`ArchiveFormat::SevenZ` parse/infer/ext ".7z"，对话框格式列表 4 项；roundtrip 测试读端核对内容 + undo 链）
 
 ### M26-3 7z 浏览
-- [x] `.7z` 进入 ArchiveFs 虚拟浏览（zip/tar 同款 list/read/metadata 语义）；损坏 → 可读错误（含 7z 字样）；空归档空列表；加密归档按提示细分；`.rar` 保持 M7-9 解压提示。（2026-11-20：`SevenZFs`（SevenZReader 索引+二次遍历提取，AUDIT-17 尺寸守卫），open_dispatch/is_archive_file/is_unsupported_archive 更新，FIX-3 测试改写）
+- [x] `.7z` 进入 ArchiveFs 虚拟浏览（zip/tar 同款 list/read/metadata 语义）；损坏 → 可读错误（含 7z 字样）；空归档空列表；加密归档按提示细分；`.rar` 随后由 RAR-VFS/ARCHIVE-REFACTOR 升级为只读 VFS（M26-3 时点仍为 M7-9 解压提示）。（2026-11-20：`SevenZFs`（SevenZReader 索引+二次遍历提取，AUDIT-17 尺寸守卫），open_dispatch/is_archive_file/is_unsupported_archive 更新，FIX-3 测试改写）
 - [ ] `.7z` 虚拟浏览可用（l/Enter 进入、列表/读取内容）；损坏/加密可读错误；M7 只读边界不变。（人工验收 deferred）
 
 ### M26-4 外部 CLI
@@ -1007,7 +1007,7 @@
 
 - [x] M39-1 hex 查看器（二进制自动进入 + 偏移跳转 + ASCII 侧栏）。（2026-11-21：m39_1 测试——NUL 判定进入/总行数 ceil(size/16)/字节列与侧栏渲染/`:goto` 0x+十进制+钳制/非 hex 拒绝；大文件分块读取（≤1MB 视口窗口）为结构性保证）
 - [x] M39-2 CSV 对齐预览 + PDF [ ] 翻页 + EXIF 容器摘要。（2026-11-21：m39_2 四测试——CSV 列宽/短行/TSV、PNG·JPEG·GIF·BMP 头解析 + 信息面板、PDF 单页缓存门控（Text 无 prefer → None，失败缓存一致）、viewer [ ] page 状态推进/停留；翻页渲染需 pdf_image_pages>0 或外部工具）
-- [x] M39-3 docx/xlsx/pptx/apk/war 虚拟浏览（魔数 + 白名单）。（2026-11-21：m393 测试——五扩展识别/大小写/roundtrip list+read/非 zip 内容损坏拒绝；is_unsupported_archive 不受影响（仍仅 .rar）；Office 预览提取与归档浏览并存（preview_kind Office 先于归档））
+- [x] M39-3 docx/xlsx/pptx/apk/war 虚拟浏览（魔数 + 白名单）。（2026-11-21：m393 测试——五扩展识别/大小写/roundtrip list+read/非 zip 内容损坏拒绝；is_unsupported_archive 当时仅 .rar；现恒 false，见 M46-9/RAR-VFS）
 - [x] M39-4 指纹确认 ask（拒绝则断开）/ProxyJump/agent/keepalive。（2026-11-21：m394 测试——strict 三态解析 + remotes.toml/ssh config 透传（Hostname/Port/User/ProxyJump）+ first_use_allowed 判定矩阵 + 不可达主机确认重连失败状态不变（不注册会话/位置不变）；sshd 全链路 ask→确认→写入→重连在 cfg(unix) CI ubuntu 覆盖；agent 仅 unix（russh 无 Windows 命名管道支持），不可用静默跳过）
 - [x] M39-5 Windows UAC 操作级提权（手工清单；失败/取消状态不变）。（2026-11-21 自动部分：m395 uac_command 六操作映射测试 + ERROR_CANCELLED/退出码分支（结构性）；手工部分保留：真实 UAC 弹窗 y/n（随 §35-D Win2016 清单））
 - [x] M39-6 命名标签/溢出滚动/布局选项四形态渲染。（2026-11-21：m39_6 测试——布局解析/几何（Single 右零宽全宽、PreviewBottom 上下半分）/查看器占位/覆盖矩阵/:tabname 设置清除/溢出 ‹› 标记；四形态渲染几何经 pane_layout 布局感知固化，Dual 行为零变化）
@@ -1076,7 +1076,7 @@
 - [x] M45-1 HOME 下路径显示 `~/…` 且导航仍用绝对路径（**M45-1a ✅ 2026-11-23**：abbreviate_home + m451a）；标签栏鼠标点击切换 tab（**M45-1b ✅ 2026-11-23**：m451b）；标签样式与路径行解耦（灰白底反色字，**M45-1c ✅ 2026-11-23**：m451c）；分隔线可配置默认关（**M45-1d ✅ 2026-11-23**：m451d，m21f1 测试同步）。
 - [x] M45-2 整行反显覆盖全宽（保持）；无后缀文件不显示 `*`，可执行/文本/jar/deb 图标按类型推断（**M45-2b ✅ 2026-11-23**：infer_icon + m452b，嗅探仅常规文件防 FIFO 阻塞）；未搜索态整行背景一致（**M45-2a ✅ 2026-11-23**：m452a，反显行去类型 fg，搜索高亮保留）；搜索子串高亮存留裁决后落实。
 - [x] M45-3 opener 配置错误提示具体化 + 示例指引（**M45-3a ✅ 2026-11-23**：m453a，路径+单行压缩+表形态提示+help 示例）；可执行文件 Enter 仅提示不执行（裁决后，**M45-3b ✅ 2026-11-23**：m453b，显式 [open] run 规则仍可执行）；删除确认居中阻塞弹窗带图标/高亮（**M45-3c ✅ 2026-11-23**：m453c，confirm_dialog 纯函数 + 居中渲染）；`v`+`d` 必现确认（**M45-3d ✅ 2026-11-23**：m453d_visual_delete_requires_confirmation，确认前文件保留）；`h`→`l` 光标还原（**M45-3e ✅ 2026-11-23**：m453e，Tab/Pane per-location cursor_memory + 钳制）。
-- [x] M45-4 图片在预览区内不越界（native 协议字体尺寸兜底，**M45-4a ✅ 2026-11-23**：m454a，字体尺寸钳制+切片高度上限+帧相交；真实终端项 C6 deferred）；归档预览显示成员列表且 Office/PDF/zip 容器仍优先（**M45-4b ✅ 2026-11-23**：m454b，PreviewKind::Archive + archive_preview）；损坏/加密/.rar 回退信息面板；主 TUI 预览不再对 tar 显示乱码（NUL 探测）。
+- [x] M45-4 图片在预览区内不越界（native 协议字体尺寸兜底，**M45-4a ✅ 2026-11-23**：m454a，字体尺寸钳制+切片高度上限+帧相交；真实终端项 C6 deferred）；归档预览显示成员列表且 Office/PDF/zip 容器仍优先（**M45-4b ✅ 2026-11-23**：m454b，PreviewKind::Archive + archive_preview）；损坏/加密归档回退信息面板（`.rar` 后续由 RAR-VFS 升级为只读 VFS 成员预览）；主 TUI 预览不再对 tar 显示乱码（NUL 探测）。
 - [x] M45-5 `o` 不显示 cmd topic 条目（**M45-5a ✅ 2026-11-23**：without_cmd_topic + m455a 测试）；鼠标点击选择 frecency 候选（**M45-5b 初版 ✅ 2026-11-23**：JumpSelect 浮层路径；FIX-8-1 后 `o`/`:j`/`:J` 共用内嵌面板点击路径并回归通过）；`:` 命令名辅助提示（**M45-5c ✅ 2026-11-23**：m455c，范围自决为命令名 Tab 补全，见 NOTES）；
 - [x] M45-6 `:cd` 遵循焦点 pane（**M45-6a ✅ 2026-11-23**：m456a_cd_follows_focused_pane，右焦点改右栏左栏不变）；`o` 跳转写焦点 pane（**M45-6b ✅ 2026-11-23**：m456b，jump_to 焦点感知）；右栏归档 `l`/Enter 进入（M41-3 裁决后，**M45-6c ✅ 2026-11-23**：m456c，Pane 归档虚拟目录进/退 + 文件 no-op）。
 - [x] M45-7 `:extract` 支持对侧/指定路径（M37-2 裁决后，**M45-7a ✅ 2026-11-23**：m457a，缺省对侧 + 指定侧/路径）；虚拟目录 `yy`→粘贴（**M45-7b ✅ 2026-11-23**：m457b，YankSource::Archive + extract_members + u 可逆；OUT_OF_SCOPE 裁决作废）。
@@ -1114,7 +1114,7 @@
 - [x] M46-6 首次启动在配置目录生成带注释的 `config.toml` 与示例键位/opener 文件（**2026-11-24**：内嵌三模板，`ensure_default_config_at` 路径注入 + TUI 启动钩子，m466 自解析/不覆盖测试）；已有文件不被覆盖；生成失败静默降级；测试与 temp 路径不被污染。
 - [x] M46-7 help 背景不透明不透视（**2026-11-24**：Clear+黑底 backdrop，m467 不透明/无下层 f00 断言）；`/` 进入 HelpSearch 可见输入框、内容不丢（同测试 `/filter` 可见）；tmux/screen 下 `:help` 新窗口打开（`[ui] help_in_new_window` 默认 true，配置可关），无 mux 回退应用内覆盖层；`rvifm help` 输出内嵌帮助（CLI 冒烟 13 集成）。新窗口真实"激活"为尽力而为（SIMPLIFIED）。
 - [x] M46-8 同一归档二次 `w` 预览不重复 `open_dispatch`/全量解压（**2026-11-24**：ArchivePreviewCache 按路径+mtime+size + m468 命中/失效测试）；大 xz/bz2 预览不卡死（64MB 输入护栏 + 4000 成员上限 + 「按 l 进入浏览」提示）；zip/纯 tar 快速路径不回归。用户机 firefox tarball 实测提速待用户补验。
-- [x] M46-9 `.apk` 保持可用；`.deb` 可 `w` 预览并 `l`/Enter 浏览 data.tar 内容（**2026-11-24**：DebFs ar 解析 + 内存 TarFs + `data/` 虚拟目录，m469 端到端）；`.rar` 有工具时可列出/进入、缺失给可读提示（RarFs + m469 路径净化测试；真实工具环境待用户补验）；扩展名真值表一致，归档只读与 64MB 上限不回归。
+- [x] M46-9 `.apk` 保持可用；`.deb` 可 `w` 预览并 `l`/Enter 浏览 data.tar 内容（**2026-11-24**：DebFs ar 解析 + 内存 TarFs + `data/` 虚拟目录，m469 端到端）；`.rar` 经纯 Rust `RarFs`（unrar-rs）只读 VFS 进入/列成员/读取，solid 提示、损坏/加密可读错误（AUDIT-FU-1 复核；真实 solid 大包耗时未实测）；扩展名真值表一致（`.deb` 已纳入 `is_vfs_archive`），归档只读与 64MB 上限不回归。
 - [x] M46-10 单文件与多选删除确认为居中 yazi 风格弹窗（**2026-11-24**：`confirm_dialog` 重写为标题居中 ⚠「是否删除选定的 N 个文件」+ 无标题下提示 + 图标/类型色文件列表 + 6 行固定高度 + 右侧滚动条，j/k 导航状态进 InputMode，m453c/m4610 测试）；y/Enter 与 Esc/n 行为不变。
 - [x] M46-11 help.txt / GUIDE / CHANGELOG 与本批次一致（**2026-11-24**：help.txt 新增 M46 段与 :help/:extract/w/dd 更新，GUIDE §11 默认配置生成与变化摘要，CHANGELOG [Unreleased] M46 条目；harness_check OK）。
 - [x] M46-12 tutor 14 模块 114 项可解析（`builtin_modules_count_is_current`）、提示与 M82–M85 新增/修复项一致；harness_check 通过。（2026-11-27：补 `:diff`/`|`、归档成员新窗口、查看器 `G` 三条 tutor 条目）

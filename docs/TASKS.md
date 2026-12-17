@@ -84,7 +84,7 @@
 - [x] M7-6 归档内搜索复用 M4 的搜索链路
 - [x] M7-7 错误处理：损坏、加密、空、超大归档索引
 - [x] M7-8 第二阶段：`.tar.xz` / `.tar.bz2` / `.tar.zst`
-- [x] M7-9 `.7z` / `.rar` 不支持虚拟浏览，给出解压提示（7z 部分由 M26-3 升级）
+- [x] M7-9 `.7z` / `.rar` 不支持虚拟浏览，给出解压提示（历史；`.7z` 由 M26-3、`.rar` 由 RAR-VFS/ARCHIVE-REFACTOR 升级为只读 VFS）
 
 ## M8 — 原生 frecency / bookmark 选择器
 
@@ -665,7 +665,7 @@
 - [x] M46-6 启动创建默认 config.toml（注释说明默认设置）+ 键位/命令示例配置，不覆盖已有（见 SPEC M46-6；2026-11-24 完成：三份内嵌模板 + ensure_default_config_at 路径注入、启动钩子接线、m466 模板自解析/不覆盖测试，559 单测）
 - [x] M46-7 `:help` 修复：不透明背景 + 新终端窗口打开 + `/` 搜索可用（见 SPEC M46-7；2026-11-24 完成：help Clear+黑底不透明、HelpSearch 渲染分支、rvifm help 子命令 + [ui] help_in_new_window 新窗口路径，m467 渲染/配置 + CLI 冒烟，561 单测 + 13 集成；新窗口真实 tmux 激活为尽力而为）
 - [x] M46-8 归档 `w` 预览提速（去每帧全量解压/重开，缓存 + 护栏；见 SPEC M46-8；2026-11-24 完成：ArchivePreviewCache 按路径+mtime+size、64MB 输入/4000 成员护栏、大归档快速提示，m468 双测试，563 单测）
-- [x] M46-9 `.deb`/`.apk`/`.rar` 的 `w` 预览与 `l`/Enter VFS（apk 保持；deb ar+tar；rar 外部 CLI；见 SPEC M46-9；2026-11-24 完成：DebFs（ar 解析 + 内存 data.tar + data/ 虚拟目录）、RarFs（bsdtar/unrar/7z 只读）、Decoder::from_bytes、扩展名真值表同步，m469 三测试，566 单测；rar 工具可用性的真实环境验证待用户补验）
+- [x] M46-9 `.deb`/`.apk`/`.rar` 的 `w` 预览与 `l`/Enter VFS（apk 保持；deb ar+tar；rar 历史为外部 CLI，后由 RAR-VFS 改用纯 Rust unrar-rs；见 SPEC M46-9；2026-11-24 完成：DebFs（ar 解析 + 内存 data.tar + data/ 虚拟目录）、RarFs、Decoder::from_bytes、扩展名真值表同步，m469 三测试，566 单测；AUDIT-FU-1 补 `.deb` 进入 `is_vfs_archive`）
 - [x] M46-10 删除确认弹窗 yazi 风格重做（标题居中+图标+文件列表+固定高度+滚动条+j/k；见 SPEC M46-10；2026-11-24 完成：标题居中 ⚠ + 无提示文字 + 图标/类型色文件列表 + 6 行固定高度 + 右侧滚动条 + j/k 导航，m453c/m4610 测试，567 单测）
 - [x] M46-11 更新内置 help 文档（见 SPEC M46-11；2026-11-24 完成：help.txt 新增 M46 段并更新 :help/:extract/w/dd 行，GUIDE §11 配置生成说明 + 变化摘要，CHANGELOG [Unreleased] M46 小节；harness_check 通过）
 - [x] M46-12 更新导师模式测试项目与提示（见 SPEC M46-12；2026-11-24 完成：search_filter/command_line/archive_ops/file_ops/tutor_meta/core_nav/panes_sort 七个模块的 prompt/expected 同步 M46 变化，保持 13 模块 100 项；builtin_modules_parse_and_unique 绿）
@@ -1876,9 +1876,9 @@
 
 - [x] RAR-1 依赖引入：unrar-rs（crypto-rust）；cargo tree 确认无 C binding；README/NOTICE 许可证声明；NOTES 选型理由
 - [x] RAR-2 RarFs 后端（真实归档冒烟验证；损坏错误路径测试）：src/archive/rar.rs 实现 ArchiveFs（entries 建表、list 派生目录树、read copy_to、metadata）；open_dispatch .rar 分派；损坏/加密可读错误
-- [~] RAR-3 yyp（trait 自动覆盖，随 IDX-UI 批次验证）/:extract 验证：走 ArchiveFs::read()；solid 靠后成员耗时记录 NOTES
-- [~] RAR-4 性能护栏（随 IDX-UI-1 角标 + BZ2-PERF 统一）：大 RAR 降级「按 Enter 浏览」；solid 提示文案；NOTES 性能边界
-- [~] RAR-5 文档（随 DOC-SYNC）同步：SPEC/GUIDE/NOTES/ACCEPTANCE
+- [x] RAR-3 yyp/:extract 验证：trait 通用路径 `ArchiveFs::read()` 覆盖（AUDIT-FU-1 复核；solid 靠后成员慢属格式边界）
+- [x] RAR-4 性能护栏：solid 归档进入时提示「solid 归档，提取可能较慢」；成员读取保留 64MB 上限；无按体积禁入阈值（性能边界记录 NOTES / ARCHIVE-CONTRACT §5）
+- [x] RAR-5 文档同步：SPEC/GUIDE/NOTES/ACCEPTANCE 对齐 RAR 只读 VFS（AUDIT-FU-1）
 
 ## IDX-UI — 索引角标 / 直接进入 / tar.bz2·rar 缓存（2026-12-10 用户指令；实现随 d91f429，登记随本提交）
 > 硬约束：角标只对流式归档（tar.gz/xz/zst/deb）显示；tar.bz2/rar 红 !（慢）但导航已缓存；未索引 l/enter/w 立即进入 + `..` 行 spinner+进度；索引后台线程；:archive-index status/cancel/clear；不引入 FUSE/新 crate。
@@ -2157,3 +2157,13 @@
 - [x] FRE-PICK-UI-1 契约先行（DOC）：更新 FRECENCY-CONTRACT §3.2（弹窗样式/尺寸/模式/键位/只读红线）与 §6 差异表；SPEC 新增 FRE-PICK-UI 节；NOTES 记录决策；TASKS 登记
 - [x] FRE-PICK-UI-2 终端选择器弹窗与模式实现（FEAT）：`src/frecency.rs` picker 居中 90%×80% 圆角弹窗外边框 + 标题/列表/预览/三段式状态栏；SEARCH/NORMAL/VISUAL 模式与键位对齐 TUI（Esc→Normal、/、c、j/k/gg/G、Enter/l、w 预览、v Visual、y 复制族、Ctrl-U、Ctrl-J/K）；`dd`/`r`/`u` 只读提示不写存储；回归测试（弹窗几何/圆角、模式状态机、搜索态 j/k 输入、只读无写、预览同源）
 - [x] FRE-PICK-UI-3 验收与文档同步（DOC）：ACCEPTANCE 新增 FRE-PICK-UI 节勾选可自动项（真实终端观感人工 deferred）；GUIDE/README/STATE/PLAN/NOTES/TASKS 同步；L0 全过；L1 异步如实记录
+
+## AUDIT-FU — 既有审计报告复核与整改（2026-12-17 复核；见 SPEC ARCHIVE-REFACTOR / REL-8、各契约文档）
+
+> 来源：复核既有只读审计报告（基线 `30c561a`）对当前 HEAD 的适用性，剩余未解决项按簇登记整改。决策见 NOTES「AUDIT-FU」节；不改变 FRE-PICK-UI 终端选择器只读行为，不引入新 crate/配置项，不自动发版。编号冲突检查：`AUDIT-FU` 前缀零命中。
+
+- [x] AUDIT-FU-1 归档/RAR 契约与文档对齐（DOC/FIX）：修正 SPEC/README/GUIDE/COMPARISON/NOTES/ACCEPTANCE/TASKS 中过时的 rar 不支持或外部工具描述与归档格式列表（含 deb/iso/rar）；补 `is_vfs_archive` 对 `.deb` 的覆盖回归；移除 harness R5 `.rar` 白名单（见 ARCHIVE-CONTRACT §1/§5、SPEC §4.5）
+- [ ] AUDIT-FU-2 发布与完成口径对齐（DOC）：修正 SPEC 遗留「任务列表清空自动发布 0.9.0」与 STATE 完成停止口径（见 SPEC REL-8、AGENTS §3 停止条件 4）
+- [ ] AUDIT-FU-3 GUIDE 搜索/替换行为对齐（DOC）：修正 GUIDE 搜索视图 S1 Esc→S2、`:grep` 只读而 `:find`/`O` 可删、`R`/`:replace` 默认键，对齐 SEARCH-CONTRACT / COMMAND-CONTRACT §10
+- [ ] AUDIT-FU-4 契约一致性与状态栏映射（DOC/FIX）：LIST §8 补命令补全 `t` 例外与验收覆盖、LIST/SEARCH 去掉行号引用改符号引用、FRECENCY §2.3 file 事件 kind 对齐、SPEC meta 补 `cmd_tick`、STATUSLINE §3 补 S4 缩略图网格映射与复杂视图说明、§4/GUIDE 分隔符口径同步
+- [ ] AUDIT-FU-5 验收/harness/文档卫生清理（DOC/FIX）：清理 ACCEPTANCE 重复旧项与 RAR 历史标记、增 LIST 契约验收项；harness R15 覆盖全部契约、R16 覆盖 COMPARISON、R9 文案修正；TASKS 清理残留 `[~]` 与 V5/RAR 残留；PLAN/README/COMPARISON/GUIDE PDF 限制与 `yC` 等滞后表述同步

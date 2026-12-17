@@ -53,7 +53,7 @@
 - 归档首批支持 `.zip` / `.tar` / `.tar.gz`；压缩 tar 变体随后支持。
 - Office 预览只做文本/Markdown 提取，不保证格式还原。
 - PDF 预览优先文本提取；视觉预览走可选纯 Rust 后端（`pdf-visual` feature）或可选外部工具。
-- `.rar` 不提供虚拟浏览，提示用户解压；`.7z` 虚拟浏览已由 M26-3 交付（加密/损坏可读错误）。
+- 归档虚拟浏览覆盖 `.zip` / tar 家族 / `.7z` / `.rar` / `.iso` / `.deb`；Office/ODF zip 容器不走归档 VFS（系统 opener）。
 - 主题数量以 `opaline` 内置为准；主题数量优先时可换 `tui-nuances`。
 - 键位解析优先复用 `keymap-rs` 系列；不达标时降级为轻量自写 Trie。
 
@@ -133,7 +133,7 @@ struct AppState {
 - 只读虚拟文件系统，不依赖 FUSE / `archivemount`。
 - 首批格式：`.zip`、`.tar`、`.tar.gz`。
 - 第二阶段：`.tar.xz`、`.tar.bz2`、`.tar.zst`，通过解码层包一层实现。
-- `.rar` 不支持虚拟浏览，提示用户解压后浏览；`.7z` 已升级为虚拟浏览（M26-3，加密/损坏可读错误）。
+- 已支持 `.7z` / `.rar` / `.iso` / `.deb` 等只读虚拟浏览（`.rar` 经纯 Rust `unrar-rs` 读端，solid 归档提取时提示可能较慢；`.7z` 加密/损坏可读错误）。
 - 打开归档时建立成员索引；读取时按需解码请求的成员，内存占用不随整个归档体积线性增长。
 - 归档内导航按键与物理目录一致：`j/k/h/l`、`gg/G`、`/` 搜索、`n/N`。
 - 归档内不提供删除、重命名、移动入口（或明确禁用）。
@@ -1012,7 +1012,7 @@ append_rules = [
 
 **SIMPLIFIED**
 - `.tar.xz` / `.tar.bz2` / `.tar.zst` 作为第二阶段支持。
-- `.rar` 不支持虚拟浏览，给出解压提示（`.7z` 已由 M26-3 升级为虚拟浏览）。
+- `.rar` / `.7z` / `.iso` / `.deb` 后续均升级为只读虚拟浏览（`.7z` 见 M26-3，`.deb`/`.iso`/`.rar` 见 M46-9、IDX-6、RAR-VFS/ARCHIVE-REFACTOR）。
 - 可复用 `virtual-filesystem` 的 `ZipFS` / `TarFS`，但导航层仍需包一层 `Location`。
 
 **OUT_OF_SCOPE**
@@ -1216,12 +1216,12 @@ append_rules = [
 - **M37-7 暂存区增强**：容量与条目数配置、`:trash` 清空/按时间清理、恢复到指定路径。
 
 **SIMPLIFIED**
-- `:extract` 首期 zip/tar/tar.gz/7z（与浏览同表）；`.rar` 保持解压提示。
+- `:extract` 首期 zip/tar/tar.gz/7z，后续随只读 VFS 覆盖 tar 家族、iso、deb、rar（与浏览同表；写盘仍只在物理目录）。
 - `:du` 不做可视化 treemap（列表排序足够）。
 - `:sync` 不做双向合并。
 
 **OUT_OF_SCOPE**
-- 写入归档内成员（不变）；`.rar` 解压（无纯 Rust 解码器，保持提示）。
+- 归档内不许写：不提供写入、删除、重命名、移动；`:extract`/yyp 读取成员仅落到物理目录。
 
 #### M38 — 检索与 shell 集成（2026-11-21 增补；来源：评估复核报告蒸馏，用户确认执行）
 
@@ -1560,7 +1560,7 @@ append_rules = [
   `SlicedProtocol` 高度钳制；真实终端验证补入 M11-6 清单。② 新增
   `PreviewKind::Archive`：归档预览显示成员文件名列表（复用 `ArchiveFs::list`
   + `directory_preview`），**必须保持 Office/PDF 先于归档命中**（ZIP 容器
-  docx/xlsx/pptx/jar/apk/war），损坏/加密/.rar 回退 `file_info_text`；修主 TUI
+  docx/xlsx/pptx/jar/apk/war），损坏/加密归档回退 `file_info_text`（`.rar` 后续由 RAR-VFS 升级为只读 VFS 成员预览）；修主 TUI
   `render_view_content` 用 `read_to_string` 无 NUL 探测导致 tar 乱码。
   与 SPEC M34-9「超高可滚动」/M34-9 SIMPLIFIED「无滚动显示顶部」既有内部
   矛盾一并澄清（见 NOTES）。
@@ -1612,7 +1612,7 @@ append_rules = [
 - **M46-6 启动生成默认配置**：TUI 启动时若 `config.toml` 不存在，在 `config_path()` 的目录（`create_dir_all`）写入带中文注释的默认 `config.toml`，逐节说明 `ui`/`preview`/`frecency`/`archive`/`transfer`/`ime`/`[normal]`/`[opener]`/`[open]` 等默认项；同时生成键位与 opener 示例文件（如 `keymap.example.toml`/`opener.example.toml`）供参考。已存在文件绝不覆盖；生成失败静默降级不影响启动；仅 TUI 启动钩子生成，`load_from(temp)` 与 `cargo test` 不得被污染。补纯函数/路径注入测试。
 - **M46-7 `:help` 修复**：① help 覆盖层与 `HelpSearch` 渲染分支用 `Clear` + 不透明背景，不再透出下层列表；② `/` 进入 `HelpSearch` 后可见输入框、可键入并 Enter 搜索、Esc 返回，内容不再被清空；③ `:help` 在检测到 tmux/screen 且 `[ui] help_in_new_window`（默认 true）为真时，通过既有 `run_external_target_with` 在新复用器窗口打开并激活 `rvifm help`（新增子命令，输出内嵌 help 文本）；无复用器或关闭时回退到应用内不透明覆盖层。补渲染/键位/CLI 冒烟测试。
 - **M46-8 归档 `w` 预览提速**：预览不得在每一帧重新 `open_dispatch` 并全量解压（尤其 `tar.xz` 整文件解码）；按 (路径, mtime, size) 缓存成员列表，首次打开后复用；为预览打开加输入文件大小护栏与轻量成员上限，超限给可读提示而非卡死；大归档优先给出"按 l 进入浏览"的快速提示。zip/纯 tar 等快速路径保持。补"同路径二次预览不重复 open"与护栏测试。
-- **M46-9 新增归档格式**：`.apk` 已在 `ZIP_CONTAINERS` 中，`w` 预览与 `l`/Enter VFS 均可用，保持不变并补文档。新增 `.deb`（`ar` 容器解析 + 内嵌 `data.tar.*` 复用 `TarFs`）与 `.rar`（外部 `unrar`/`7z`/`bsdtar` 只读列出/抽取，缺失给可读提示）的 `w` 预览成员列表与 `l`/Enter 虚拟目录进入；所有扩展名真值表（`ZIP_CONTAINERS`/`is_archive_file`/`is_unsupported_archive`/`open_dispatch`/`detect_kind`/`strip_archive_ext`）同步，统一单一来源避免漂移；沿用 64MB 成员上限与只读边界，不写归档内。补识别/浏览/损坏回退测试。
+- **M46-9 新增归档格式**：`.apk` 已在 `ZIP_CONTAINERS` 中，`w` 预览与 `l`/Enter VFS 均可用，保持不变并补文档。新增 `.deb`（`ar` 容器解析 + 内嵌 `data.tar.*` 复用 `TarFs`）与 `.rar`（历史实现为外部 `unrar`/`7z`/`bsdtar` 只读列出/抽取，缺失给可读提示；后续 RAR-1/2 已改用 `unrar-rs` 纯 Rust 只读 VFS，见 ARCHIVE-CONTRACT §1/§5）的 `w` 预览成员列表与 `l`/Enter 虚拟目录进入；所有扩展名真值表（`ZIP_CONTAINERS`/`is_archive_file`/`is_unsupported_archive`/`open_dispatch`/`detect_kind`/`strip_archive_ext`）同步，统一单一来源避免漂移；沿用 64MB 成员上限与只读边界，不写归档内。补识别/浏览/损坏回退测试。
 - **M46-10 删除确认 yazi 风格**：删除确认（单文件与 `v`/`t` 多选）改为居中弹窗：标题「⚠ 是否删除选定的 N 个文件」居中并带确认图标；标题下方不再显示提示文字；列出待删除文件，图标/颜色与双栏列表一致；高度固定，条目过多时右侧显示滚动条，`j`/`k`（含方向键）导航查看，`y`/Enter 确认、Esc/`n` 取消。补渲染/交互测试。
 - **M46-11 help 文档同步**：`src/app/help.txt` 与 `docs/GUIDE.md`、`CHANGELOG.md` 同步本批次新增/修复项（图片越界、焦点高亮、右栏整行、h→l、extract 刷新、默认配置生成、help 新窗口与 `/` 搜索、归档预览提速与 deb/apk/rar、yazi 删除确认）。
 - **M46-12 tutor 同步**：按 SPEC M43-6 维护规则，`assets/tutor/*.toml` 与提示同步本批次变化（如帮助新窗口/搜索、归档格式、删除确认等），更新相关 `prompt`/`expected` 与 Panel 提示，保持 13 模块 100 项结构可解析。
@@ -1622,7 +1622,7 @@ append_rules = [
 - M46-6 生成的示例文件为静态模板，不做交互式配置向导；不引入 `dirs`/`xdg` crate，复用 `config_path()`。
 - M46-7 "激活"在新复用器窗口为尽力而为（tmux `new-window` 切换/可选中），不抢占用户当前工作区焦点；非复用器终端回退应用内覆盖层，不强制启动 GUI 终端模拟器。
 - M46-8 缓存仅内存态（不落盘），进程重启后重建；预览成员上限给提示而非完整虚拟滚动。
-- M46-9 `.deb` 只浏览 `data.tar.*` 内容（`debian-binary`/`control.tar` 不展示）；`.rar` 依赖用户系统只读工具，缺失给提示。
+- M46-9 `.deb` 只浏览 `data.tar.*` 内容（`debian-binary`/`control.tar` 不展示）；`.rar` 已由纯 Rust `unrar-rs` 读端实现只读 VFS（solid 归档读取成员时提示可能较慢；不再依赖系统只读工具）。
 - 所有改动沿用既有 `Action`/Keymap、主题/图标与 `TestBackend` 测试路径，不引入必需外部依赖。
 
 **OUT_OF_SCOPE**
@@ -3661,7 +3661,7 @@ append_rules = [
 4. **ARCHIVE-META-4 yyp 与 :extract 统一写入路径**：归档内 yank → 物理目录 paste（`yyp`）与 `:extract` 共享同一「归档条目 → 物理文件」写入函数（含 mtime + 权限），避免两套实现漂移。
 5. **ARCHIVE-META-5 降级而非静默丢弃**：某些归档格式（如 zip 在 Windows 创建）本身不存 Unix 权限——此时 mtime 仍尽量保留，权限缺失则跳过（不 panic、不丢已有权限），并在 NOTES 记录降级口径。
 
-**SIMPLIFIED**：仅支持 zip / tar 两类主流格式；不处理 rar/7z 内部权限差异（走外部工具降级）。
+**SIMPLIFIED**：仅支持 zip / tar 两类主流格式的完整元数据保留；rar/7z/deb 等内部权限差异降级为 None（不 panic、不丢已有权限）。
 
 **OUT_OF_SCOPE**：不改归档只读边界（§5.1）；不实现嵌套归档递归浏览；不新增解压必需依赖（`filetime` 若已在依赖树内则复用，否则用 `std::fs::set_permissions` + `utimensat` 等价 syscall，禁止硬加新 crate）。
 

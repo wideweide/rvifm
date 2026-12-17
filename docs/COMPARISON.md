@@ -22,7 +22,7 @@
 |---|---|---|---|
 | 双栏 / 多标签 / 命名标签 | ● | M14、M53；VIEW-CONTRACT | 每个 tab 独立持有 Location / 光标 / 滚动 / 搜索 / 排序；焦点 pane 承接导航与写操作 |
 | 三种搜索入口（`o` / `O` / `:grep`） | ● | SEARCH-CONTRACT、M55、M38-1 | `o` frecency 概率跳转；`O` 递归找文件名；`:grep` 搜文件内容；结果不是终点——虚拟列表可继续导航、预览、`dd` / `:tag` 批量操作 |
-| 归档浏览 | ● | M7、M26-3、M34-6、M39-3 | 内置只读 VFS：zip / tar 家族 / 7z / jar / docx 等容器；不写归档内成员 |
+| 归档浏览 | ● | M7、M26-3、M34-6、M39-3、M46-9、ARCHIVE-REFACTOR | 内置只读 VFS：zip / tar 家族 / 7z / rar / iso / deb；不写归档内成员 |
 | 归档创建 | ● | M26、README「归档创建」 | zip / tar / tar.gz / 7z 内建；rar / cab / lzh / tar.xz 家族走外部 CLI；md5 / sha256 校验文件 |
 | 归档解压到磁盘 | ● | M37-2、M93-5 | 选中或全部、zip-slip 防护、job 化、逐成员 `u` 可逆 |
 | 图标与主题 | ● | M9、M34 | devicons + opaline 编译期集成；内置主题 + snowwhite；不依赖 vifm 插件 |

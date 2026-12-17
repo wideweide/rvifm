@@ -79,7 +79,7 @@ h          在归档根返回归档所在物理目录
 :archive                无参打开交互对话框（格式/校验文件可选）
 ```
 
-**进入 VFS 的归档格式**（只读虚拟目录）：`.zip` `.tar` `.tar.gz` `.tgz` `.tar.xz` `.tar.bz2` `.tar.zst` `.7z`。
+**进入 VFS 的归档格式**（只读虚拟目录）：`.zip` `.tar` `.tar.gz` `.tgz` `.tar.xz` `.tar.bz2` `.tar.zst` `.7z` `.rar` `.iso` `.deb`。
 
 **走系统 opener 的文档格式**（不进入 VFS）：Office `.docx/.xlsx/.pptx/.doc/.xls/.ppt`、ODF `.odt/.ods/.odp`；`l`/`Enter` 交给系统默认程序（xdg-open/gio open/open/start）。
 
@@ -362,7 +362,7 @@ basename/全路径/内容、`v/t/J/K` 选择标记、`u` 撤销；单击高亮�
 
 ## 7. 归档
 
-- **VFS 浏览**（只读虚拟目录）：`.zip` `.tar` `.tar.gz` `.tgz` `.tar.xz` `.tar.bz2` `.tar.zst` `.7z`。
+- **VFS 浏览**（只读虚拟目录）：`.zip` `.tar` `.tar.gz` `.tgz` `.tar.xz` `.tar.bz2` `.tar.zst` `.7z` `.rar` `.iso` `.deb`。
 - **系统 opener**（不进入 VFS）：Office `.docx/.xlsx/.pptx/.doc/.xls/.ppt`、ODF `.odt/.ods/.odp`。
 - **创建**：`:archive [zip|tar|tar.gz|7z] <名> [checksum=md5|sha256|none]`（内建四种）；
   rar/cab/lzh/tar.xz/tar.bz2/tar.zst 走外部 CLI（PATH 探测，缺失时优雅终止）。
