@@ -418,7 +418,7 @@
 
 - [x] 结果视图按 `w`：右 pane 显示行号 + 完整内容；j/k/gg/G/Ctrl-u/d 滚动流畅（普通目录路径）。
 - [x] `/word` 定位第一个匹配并高亮；`n`/`N` 循环跳转。
-- [ ] `:grep` 命中打开查看器时视口定位到命中行（SEARCH-5 SIMPLIFIED，留后续）。
+- [x] `:grep` 命中打开查看器时视口定位到命中行（SEARCH-5；2026-12-02 落地，与 `search_viewer_keys_grep_hitline_scroll` 同源）。
 - [x] q/Esc/w 退出查看器回到列表导航，状态不变。
 
 ### TUTOR-ANIM 进度区呼吸感动画
@@ -2442,3 +2442,5 @@
 - [x] FU-2 发布/完成口径：SPEC 不再写「任务列表清空自动发布 0.9.0」，改为 REL-8 停止不自动发版；STATE 完成口径明确全部任务勾选或 deferred、收尾停止不发布。
 - [x] FU-3 GUIDE 搜索/替换：S1 Enter 跳转退出、S1 Esc 回 S2 保留 query、S2 Esc/Ctrl-C 回 S0；`:grep` 只读而 `:find`/`O` 可删；`:replace` 默认键 `R`（搜索结果/frecency Normal，keymap 可改绑；目录列表无默认键）。
 - [x] FU-4 契约一致性与状态栏映射：LIST-CONTRACT §8 增命令补全 Visual `t` 例外（保持 S3、整段翻转，回归 `contract4_toggle_tags_visual_range`）；LIST/SEARCH 行号引用改符号引用；FRECENCY §2.3 `Open` 归 TUI 打开、CLI `record --topic file` 为 `Navigate`，PowerShell Ctrl-T 统一 `list --topic dir --interactive`（`shell_init` 与 CLI 测试更新）；SPEC meta 补 `cmd_tick`；STATUSLINE §3 补 VIEW-CONTRACT S1/S4 缩略图网格（badge `NORMAL`、中段瞬时「缩略图 i/N」）及画面复杂视图注记，§4/GUIDE 分隔符改空格（过滤标签保留 `·`）。
+- [x] FU-5 LIST-CONTRACT 专项验收覆盖：计数前缀（`gg`/`NG`/`Nj`/`Nk` 边界）、Visual 选区与 `visual_cursor`/`visual_selected` 双 token、`t` 标记（含命令补全 Visual 例外 `contract4_toggle_tags_visual_range`）、`J`/`K` 连续选择、`yy`/`yn`/`yf`/`yc`/`yC` 与 SELECT-UNION、删除/粘贴后光标定位均有既有回归测试与验收引用；VIEW/COMMAND/STATUSLINE/SEARCH/LIST/FRECENCY/ARCHIVE 七份契约在 ACCEPTANCE 至少各有一条引用（harness R15）。
+- [x] FU-5 验收/harness/文档卫生：清除重复旧 `:grep` 未勾项与 TASKS `[~]`/V5/RAR 残留；harness R15 覆盖全部契约、R16 纳入 COMPARISON、R9 文案去旧计数；PLAN/README/COMPARISON/GUIDE 同步 PDF ≥64MiB 限制、`yC` 与文档范围等滞后表述；L0 全过。

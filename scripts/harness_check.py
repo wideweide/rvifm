@@ -143,7 +143,7 @@ stale_docs = [
     )
     if "13 模块 100 项" in text or "13个模块100项" in text
 ]
-check("R9-DOCS", not stale_docs, f"过期 tutor 条目数（应为 14 模块 105 项）: {stale_docs}")
+check("R9-DOCS", not stale_docs, f"过期 tutor 条目数（13 模块 100 项已过期，应为 doc_metrics.py 当前值）: {stale_docs}")
 check("R9-README", "无内建能力" not in readme_text,
       "README 仍称 vifm 文档预览『无内建能力』（实际 :view 内建文本/目录预览）")
 
@@ -215,14 +215,20 @@ _dup_nums = sorted({n for n in _acc_nums if _acc_nums.count(n) > 1}, key=int)
 check("R14-ACC-NUM", not _dup_nums,
       f"ACCEPTANCE 章节号重复: {_dup_nums}" if _dup_nums else "")
 
-# ── R15：契约简化项在 ACCEPTANCE 有对应未勾条目 ─────────────────────
+# ── R15：契约简化项 / 各契约文档在 ACCEPTANCE 有对应条目 ──────────
 # 契约超前于实现时必须有可见的验收缺口，避免“契约写了=已实现”的误读。
+# 同时要求 docs/ 下每份 *-CONTRACT.md 至少在 ACCEPTANCE 被引用一次（AUDIT-FU-5）。
 _required_contract_tokens = ("V5-2", "V5-3")
 _missing_tokens = [t for t in _required_contract_tokens if t not in acceptance]
-check("R15-CONTRACT-COVERAGE", not _missing_tokens,
-      f"ACCEPTANCE 缺少契约简化项对应条目: {_missing_tokens}" if _missing_tokens else "")
+_contract_names = sorted(
+    p.name[:-3] for p in (root / "docs").glob("*-CONTRACT.md")
+)
+_missing_contracts = [n for n in _contract_names if n not in acceptance]
+check("R15-CONTRACT-COVERAGE", not _missing_tokens and not _missing_contracts,
+      f"ACCEPTANCE 缺少契约简化项 {_missing_tokens} 或契约文档引用 {_missing_contracts}"
+      if (_missing_tokens or _missing_contracts) else "")
 
-# ── R16：向导条目数/命令覆盖率与 README/GUIDE 一致 ───────────────────
+# ── R16：向导条目数/命令覆盖率与 README/GUIDE/COMPARISON 一致 ────────
 try:
     import json as _json
     import subprocess as _sp
@@ -230,11 +236,16 @@ try:
         [sys.executable, str(root / "scripts" / "doc_metrics.py"), "--json"],
         text=True,
     ))
-    for _doc, _text in (("README.md", readme), ("docs/GUIDE.md", read("docs", "GUIDE.md"))):
-        # 只看"当前状态/当前说明"行；跳过历史里程碑表（| ... 已完成 ...）。
+    for _doc, _text, _skip_tables in (
+        ("README.md", readme, True),
+        ("docs/GUIDE.md", read("docs", "GUIDE.md"), True),
+        ("docs/COMPARISON.md", read("docs", "COMPARISON.md"), False),
+    ):
+        # README/GUIDE 只看"当前状态/当前说明"行，跳过历史里程碑表；COMPARISON 功能盘点表是当前状态，须扫描。
         _current = "\n".join(
             _line for _line in _text.splitlines()
-            if not _line.lstrip().startswith("|") and "已完成" not in _line
+            if (not _skip_tables or not _line.lstrip().startswith("|"))
+            and "已完成" not in _line
         )
         for _m in re.finditer(r"14\s*(?:个)?模块\s*(\d+)\s*项", _current):
             check("R16-TUTOR-COUNT", int(_m.group(1)) == metrics["tutor_items"],

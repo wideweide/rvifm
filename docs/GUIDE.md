@@ -100,7 +100,7 @@ O          实时递归查找：后台流式扫描当前目录全部子文件，
 :j / :J    同一搜索区；分别只显示目录 / 文件
 :recent    近期视角浮层（按最后访问时间倒序）
 dd / u     删除/恢复 frecency 记录（非文件）
-yf/yn/yc   复制光标结果的路径/名称/内容（不跳转）
+yf/yn/yc/yC 复制光标结果的路径/名称/文件对象/文件内容（不跳转）
 gi         查找光标目录/文件所在 git 仓库并启动交互 git TUI
 '{字符}    marks 跳转（先 m{字符} 标记；多字符 keyword 搜索高优先级匹配）
 ```
@@ -108,7 +108,7 @@ gi         查找光标目录/文件所在 git 仓库并启动交互 git TUI
 使用越多的目录/文件排名越靠前；frecency 默认布局为**搜索/列表在焦点栏、预览在对侧**（M52）：
 输入筛选词后命中路径高亮，对侧预览当前候选；`l/Enter` 跳转，鼠标单击候选也会跳转。
 显式设置 `[preview] fixed_side = true` 可改为「搜索/列表固定左栏、预览固定右栏」（仅新打开的会话生效）；
-默认 `false` 时焦点与列表同栏、预览在对侧。NORMAL 态 `dd` 删除记录、`u` 恢复、`yf/yn/yc` 复制、`gi` 打开 git TUI；
+默认 `false` 时焦点与列表同栏、预览在对侧。NORMAL 态 `dd` 删除记录、`u` 恢复、`yf/yn/yc/yC` 复制、`gi` 打开 git TUI；
 SEARCH 态标题改用焦点边框色 + 加粗，底部为**带边框输入框 + 可见光标**；NORMAL 态为纯提示行，
 列表始终无边框。SEARCH 态 `j/k` 是输入字符，移动请用 `↑↓`/`Ctrl+J/K`；`Esc` 返回 NORMAL
 但保留过滤（`Ctrl+U` 才清空）。快速切换时预览可配置防抖（默认 100ms，`[ui] preview_debounce_ms`），不生成中间态；M83 起文本不再两段式——始终视口渲染 + 始终语法高亮，`/` 查询以黄底叠加而不关闭高亮，查看器 `G` 跳到末屏。
@@ -279,11 +279,12 @@ S2/S3 键位（SEARCH-3/4）：`j/k/gg/G` 导航、`v` 进 Visual、`t` 标记/�
 | `DD` | 永久删除（强提示） | 否 |
 | `cw` | 批量重命名（$EDITOR） | `u`（整批） |
 | `:rename s/旧/新/[i]`、`prefix=`/`suffix=`/`seq=` | 结构化批量重命名（结果视图 `y` 应用） | `u`（逐项） |
-| `:replace /模式/替换/` | 对当前列表的文件做正则**内容**替换（`:rename` 改文件名，`:replace` 改文件内容）；逐一 `y/n/l/a/q` 确认，流程内 `u` 撤回上一处 | `u`（整个会话一次） |
+| `:replace /模式/替换/` | 对当前列表的文件做正则**内容**替换（`:rename` 改文件名，`:replace` 改文件内容）；逐一 `y/n/l/a/q/u` 确认（`u` 撤回最近一处，`a` 二次确认批量），流程内 `u` 撤回上一处 | `u`（整个会话一次） |
 | `:copy` / `:move <目录>` | 复制/移动 | `u` |
 | `:link <dest>` | 创建符号链接（dest 为目录时批量建链） | `u` |
 | `:mkdir` / `:touch` / `:mk` | 创建目录/文件；`:mk` 创建并进入 | `u` |
-| `y`/`yn`/`yf`/`yc` | 复制条目名/名称/全路径/内容（OSC52 优先） | — |
+| `y`/`yn`/`yf`/`yc` | 复制条目名/名称/全路径/**文件对象**（`text/uri-list`，OSC52 优先） | — |
+| `yC` | 复制**文件内容**（目录复制条目清单；非 UTF-8 或读取失败给提示） | — |
 
 同名目标默认报错不覆盖；删除默认走可恢复路径（暂存区，`:trash` 菜单可
 浏览恢复）。
@@ -343,8 +344,8 @@ f / F {字符}  首字符快速定位
 
 `O` 进入交互搜索（输入框 + 实时过滤），输入后 `Enter` 直接跳转高亮项并退出、`Esc` 进列表浏览；
 `:find <模式>` 直接进结果列表（跳过输入）。`O`/`:find` 列表显示相对搜索起始目录的路径。结果列表
-`j/k` 浏览、`l/Enter` 定位、`dd`/`D`/`d` 删除命中文件（进撤销栈）、`yy/yn/yf/yc` 复制路径/
-basename/全路径/内容、`v/t/J/K` 选择标记、`u` 撤销；单击高亮、双击跳转。远端（SFTP）视图内
+`j/k` 浏览、`l/Enter` 定位、`dd`/`D`/`d` 删除命中文件（进撤销栈）、`yy/yn/yf/yc/yC` 复制路径/
+basename/全路径/文件对象/内容、`v/t/J/K` 选择标记、`u` 撤销；单击高亮、双击跳转。远端（SFTP）视图内
 同样可用（远端 `:find` 不支持过滤器与命名搜索）。
 
 **grep 结果视图**：`:grep` 默认分屏显示浏览区，`Tab` 进入后 `j/k/gg/G` 滚动、`:N` 跳行、
@@ -437,7 +438,8 @@ S                排序对话框；:sort 字段,... 多字段排序
 
 PDF 查看器：`[`/`]` 逐页翻页（任意页按需渲染；`[preview] pdf_image_pages>0`
 或装有 pdftoppm/mutool 时生效，文本层足够且未开 `pdf_prefer_image` 时回退
-文本预览）。CSV/TSV 文件预览为表格对齐形态；图片信息面板显示容器尺寸/格式
+文本预览）。**大小 ≥64MiB 的 PDF 仅渲染第一页并禁止翻页**（按文件大小判定、固定阈值不配置；
+`[`/`]` 给出「PDF 超过 64MiB，仅预览第一页（不支持翻页）」提示）。CSV/TSV 文件预览为表格对齐形态；图片信息面板显示容器尺寸/格式
 （PNG/JPEG/GIF/BMP 头解析，无 EXIF 全字段）。
 
 布局选项：`[ui] layout = dual|single|preview-right|preview-bottom`（缺省 dual）。
@@ -636,7 +638,7 @@ rvifm 只**检测并提示**，不会替你修改 tmux 状态、执行 `tmux set
 | 选择/批量 | `v` `t` `:select` `:unselect` `:tag` |
 | 粘贴冲突 | 同名时弹选项：同路径 rename/skip/skip all；异路径另加 append the tail/overwrite/overwrite all |
 | 多选模型 | `v` 选连续区间 → `t` 提交为持久标记；`J`/`K` 标记当前并移动（count=N+1） |
-| 文件操作 | `yy` `p/P` `dd` `DD` `u` `cw` `:rename` `:replace` `:copy` `:move` `:link` `:mkdir` `:touch` `:mk` `y/yn/yf/yc` |
+| 文件操作 | `yy` `p/P` `dd` `DD` `u` `cw` `:rename` `:replace` `:copy` `:move` `:link` `:mkdir` `:touch` `:mk` `y/yn/yf/yc/yC` |
 | 跳转 | `o` `:j/:J` `:recent` `'{字符}` `m{字符}` `:bmark` 族 `:cmdmark` |
 | 标签/历史 | `:tabnew` `gt/gT` `:tabmove` `:histprev` `:histnext` `:history` |
 | 归档/对比/作业 | `:archive` `:compare` `dp/do` `:jobs` `:trash` |

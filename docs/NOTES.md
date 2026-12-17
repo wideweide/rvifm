@@ -3967,6 +3967,8 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 
 - **AUDIT-FU-4（2026-12-17）**：契约一致性修复——LIST §8 增命令补全候选列表 Visual `t` 例外（S3 整段翻转并保留 S3，对齐 COMMAND §3.4 与 `contract4_toggle_tags_visual_range`；§4 交叉引用）；LIST/SEARCH 行号引用改符号引用；FRECENCY §2.3 区分 CLI `record --topic file`（Navigate）与 TUI 打开（Open），§1/§3.6 PowerShell Ctrl-T 同步改 `list --topic dir --interactive`（`shell_init.rs` + `tests/cli.rs` 断言，修复 pick 无管道输入触发 PICK-CLI 的隐患），§7 参考改为 `j/ji/o/M`；SPEC meta 补 `cmd_tick` 与类型时钟说明；STATUSLINE §3 补 VIEW-CONTRACT S1/S4 缩略图网格映射（badge `NORMAL`、中段瞬时消息「缩略图 i/N」）、复杂视图注记（`:compare`、`:remote`、全屏覆盖层），§4 与 GUIDE 状态栏布局改空格分隔（过滤标签 `·` 保留）；ACCEPTANCE §214 FU-1..4 勾选。
 
+- **AUDIT-FU-5（2026-12-17）**：验收/harness/文档卫生清理——ACCEPTANCE 旧 `:grep` 命中行未勾重复项改为已落地引用、新增 §214 LIST-CONTRACT 专项与 FU-5 覆盖；TASKS 清掉全部 `[~]`（M11-6/M40-4/GAP-3/M117-5/IME-FOCUS-4 改 `[deferred]`）与 CONTRACT-5 V5-2/V5-3 陈旧 deferred 描述；harness R15 改为校验全部 `docs/*-CONTRACT.md` 均在 ACCEPTANCE 有引用（保留 V5-2/V5-3），R16 扫描 COMPARISON 功能表并校验 tutor 129 项，R9 报错文案去除过期 105 项计数；PLAN 修正 M9/M11 依赖 AUDIT 残留与归档风险表，README SPEC 范围更新，COMPARISON tutor 126→129，GUIDE 补 PDF ≥64MiB 仅首页禁翻页、`yc`/`yC` 区分与速查表 `yC`；REVIEW 索引增 2026-12-17 复核行；L0 全过。
+
 ## FRE-PICK-UI 决策（2026-12-17 用户指令）
 
 - **来源**：用户要求「调整终端执行 o/ji 交互式的界面，快捷键，模式，尽量对齐在 rvifm 中的效果，整体优先使用弹窗式样式，并有外边框，尺寸参考同级 frecency 项目」。核对现状：终端 `rvifm list --interactive` / `rvifm pick` / `rvifm cmd` 共用 `draw_pick_ui`，此前为全屏 3 行搜索框 + 无边框列表 + `w` 右侧预览，键位仅 ↑/↓/j/k/Esc/Enter/Backspace/w/字符追加；TUI `o` frecency 面板有 SEARCH/NORMAL/VISUAL 三态与完整键位；同级 frecency 的 fzf 弹窗为 90% 宽 × 80% 高、圆角边框（`--tmux 90%,80%` / `--border=rounded`）。

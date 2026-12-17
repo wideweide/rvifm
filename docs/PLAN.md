@@ -23,9 +23,9 @@
 | M6 | 打磨与发布 | 帮助、README、性能检查、`v0.1.0` | M0–M5 | 已完成 | **v0.1.0** |
 | M7 | 归档浏览（只读 VFS） | `Location` / `ArchiveFs` / Zip/Tar 虚拟目录 | M1、M4 | 已完成 | 后续版本 |
 | M8 | 原生 frecency 选择器 | `pick` / `record`、redb 三表、compaction | M1、M7 | 已完成 | 后续版本 |
-| M9 | 图标与主题 | `devicons` + `opaline` 内建 | M1、M7、M8 | 引擎完成；主题选择/用户主题/明暗接线缺口见 AUDIT-13 | 后续版本 |
+| M9 | 图标与主题 | `devicons` + `opaline` 内建 | M1、M7、M8 | ✅ 已完成（主题选择/用户主题/明暗接线已由 AUDIT-13 落地） | 后续版本 |
 | M10 | 声明式键位系统 | `Action`、序列、模式、TOML 分层 | M1–M5 | 已完成 | 后续版本 |
-| M11 | 预览与文件打开 | `ratatui-image` 回退链、系统 opener、Office/PDF | M7–M10 | 部分完成（M11-6 真实终端验证 deferred；opener 整层未接线、PDF 视觉链与 pick 预览同源缺口见 AUDIT-2/3/7） | 0.2.0 |
+| M11 | 预览与文件打开 | `ratatui-image` 回退链、系统 opener、Office/PDF | M7–M10 | ✅ 已完成（M11-6 真实终端验证 deferred；opener 整层与 PDF/pick 预览链路已由 AUDIT-2/3/7 落地） | 0.2.0 |
 | M12 | 权限不足内联提权（2026-11-12 增补） | `sudo -A` + `rvifm --askpass` | M2 | 已完成 | 0.5.0 |
 | M13–M14 | vifm 对齐增强 + 双栏模型（2026-11-14/15） | f/F、cw、:tree、后台作业、双 pane、标签栏 | M6–M11 | 已完成 | 0.4.0/0.5.0 |
 | M15–M17 | 反馈批次 + 导航增强 + 递归搜索查看器（2026-11-15） | FIX/FEAT、NAV、:find/:grep/查看器 | M6–M14 | 已完成 | 0.6.0 |
@@ -220,14 +220,14 @@
 | 风险 | 缓解 |
 |---|---|
 | `u` 撤销的跨 tab、不可逆边界复杂 | M2 单独验收，删除走可恢复路径，必要时缩小到核心可逆操作 |
-| 归档格式边界多（损坏、加密、超大索引） | 先支持 zip/tar/tar.gz，7z/rar 明确不支持；错误处理纳入验收 |
+| 归档格式边界多（损坏、加密、超大索引） | 先支持 zip/tar/tar.gz，7z/rar/iso/deb 随后升级为只读 VFS；错误处理纳入验收 |
 | `redb` 多进程并发 | 短事务 + 重试 + `events.pending` 降级；评分只在读时重放 |
 | pending 合并破坏 `pick` 只读红线（本次评估发现） | 移出 `pick` 路径或提供只读 open；AUDIT-1，决策入 NOTES §8 |
 | 图片协议碎片化 | `ratatui-image` 探测 + halfblocks 无条件兜底，不为终端写分支 |
 | `exprim =0.4.0` 供应链风险 | 仅作非默认 `pdf-visual` feature；固定 `=0.4.0` + `Cargo.lock` 入库；按 NOTES.md §4.8 复评 |
 | 文档与实现漂移（本次评估发现） | 以 `SPEC` / `STATE` 为单一事实源，AUDIT 批次整改；`REVIEW.md` 记录结论 |
 | `app.rs` 上帝文件（15k 行） | AUDIT-5 按职责拆分，测试随迁 |
-| 主题/opener 整层未接线（第二轮复核发现） | AUDIT-13 / AUDIT-7：接入生产路径后再关闭对应阶段 |
+| 主题/opener 整层未接线（第二轮复核发现） | 已由 AUDIT-13 / AUDIT-7 落地（AUDIT 18/18 完成） |
 | 测试受宿主 `TMUX`/`STY` 影响（第二轮复核发现） | AUDIT-14：隔离环境变量，CI 与本地均需稳定 |
 | 符号链接目录被误判为文件（0.8.0 实测） | M27-1：分类跟随目标、`l`/Enter 内部导航、断链可读 |
 | vifm 风格配色改动导致列表/预览回归 | M27-2：TestBackend 快照 + `pane_borders=true` 保留旧外观 |
@@ -348,4 +348,4 @@
 | SCROLL-FIX | 目录滚动卡顿、松手积压与预览空闲重绘（2026-12-17 用户实测反馈） | 3 项：状态列轻量缓存探测 · 预览 worker 竞争与空闲重绘 · 验收文档 | ARCHIVE-CONTRACT / VIEW-CONTRACT | ✅ 完成（3/3，2026-12-17；L0 全过；自动 pty 验证） | **不发布** |
 | FRE-INTEG | frecency 集成安装与 shell/Neovim 对齐（2026-12-17） | 4 项：对齐审计与契约 · shell 对齐（不含 J/jc/je） · 安装脚本/Neovim 自动注册与去重 · 验收文档 | FRE / FRECENCY-CONTRACT | ✅ 完成（4/4，2026-12-17；L0 全过；自动 pty/headless 验证） | **不发布** |
 | FRE-PICK-UI | 终端 frecency 选择器弹窗与模式对齐（2026-12-17 用户指令） | 3 项：契约先行 · 弹窗与模式实现 · 验收文档 | FRE / FRECENCY-CONTRACT | ✅ 完成（3/3，2026-12-17；L0 全过；真实终端观感人工 deferred） | **不发布** |
-| AUDIT-FU | 既有审计报告复核与整改（2026-12-17 复核） | 5 项：归档/RAR 文档 · 发布口径 · GUIDE 搜索替换 · 契约/状态栏 · 验收/harness/卫生 | ARCHIVE-CONTRACT / 各契约 | 执行中（4/5 完成） | **不发布** |
+| AUDIT-FU | 既有审计报告复核与整改（2026-12-17 复核） | 5 项：归档/RAR 文档 · 发布口径 · GUIDE 搜索替换 · 契约/状态栏 · 验收/harness/卫生 | ARCHIVE-CONTRACT / 各契约 | ✅ 完成（5/5，2026-12-17；L0 全过） | **不发布** |

@@ -18,7 +18,7 @@
 | 文档 | 职责 |
 |---|---|
 | [AGENTS.md](AGENTS.md) | 编码 Agent 的执行协议：每轮读什么、做什么、何时提交 |
-| [docs/SPEC.md](docs/SPEC.md) | 唯一需求规格：M0–M26 与 AUDIT 的 MUST / SIMPLIFIED / OUT_OF_SCOPE |
+| [docs/SPEC.md](docs/SPEC.md) | 唯一需求规格：M0–M126 与后续批次（AUDIT / CONTRACT / REPLACE / FRE 等）的 MUST / SIMPLIFIED / OUT_OF_SCOPE |
 | [docs/PLAN.md](docs/PLAN.md) | 里程碑顺序、依赖、发布划分与预算 |
 | [docs/TASKS.md](docs/TASKS.md) | 唯一任务来源，可勾选，单次提交粒度 |
 | [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md) | 每阶段可手工执行的验收标准 |

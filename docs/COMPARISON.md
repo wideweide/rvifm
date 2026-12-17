@@ -37,7 +37,7 @@
 | 批量操作与结构化重命名 | ● | M3、M24、M37-1、M95-5 | `v` 选择 / `t` 标记；`:rename` 多模式；批量 chmod；`:split` / `:join` |
 | 运维命令组 | ● | M37、M92、M93 | `:chmod` / `:du` / `:dup` 三段式（size → 头 64KB → 全文 SHA-256，inode 去重 + DupView）/ `:checksum md5|sha256 + verify` / `:sync` 三策略 / `:extract` job |
 | 目录对比与结果操作 | ● | M24、M29 | `:compare` byname / bycontents（SHA-256）；`dp` 取回、`do` 删除（可恢复） |
-| 向导模式（交互式自验清单） | ● | M42、M43、M56、RANK-DOC | 14 模块 126 项；透明放行、错题本、稳定 ID 持久化、修仙境界进度；首次无配置自动进入 |
+| 向导模式（交互式自验清单） | ● | M42、M43、M56、RANK-DOC | 14 模块 129 项；透明放行、错题本、稳定 ID 持久化、修仙境界进度；首次无配置自动进入 |
 | 后台作业与传输队列 | ◐ | M28、M90、M103 | `:jobs` 六态 + 暂停 / 恢复 / 重试；队列已后台化，但暂停 / 取消不中断已在途 IO（RemoteFs 所有权约束，见 NOTES M103） |
 | Git 集成 | ◐ | M25-6、M69–M72、M109、GI-MIGRATE | 异步状态列、分支 / diff 摘要、`:gi` / `gitui` 外包外部 TUI；内建 `:diff` 已移除 |
 | 插件系统 | — | AGENTS §5.1、README「非目标」 | 明确不做：配置用 TOML，键位绑定到内置 Action；不实现 Vim 脚本引擎 |
