@@ -1515,6 +1515,67 @@ fn run_with_initial_mode(
             force_redraw = true;
             last_tmux_repaint = std::time::Instant::now();
         }
+        // PREVIEW-FIX：绘制前收割后台预览结果（md / viewer / special / image /
+        // pdf_page / 线程化协议 resize），有结果到达即置 dirty 强制本帧绘制——
+        // 结果帧不得被 idle skip 吞掉；PDF 视觉页也在此启动本帧渲染所需的后台解码。
+        let mut preview_dirty = false;
+        // M97：收割 Markdown 渲染结果（generation 丢弃过期结果）。
+        while let Ok((_generation, path, width, lines)) = state.md_rx.try_recv() {
+            preview_dirty = true;
+            // M111-1：MD 结果无论代次是否匹配都要清 pending——否则 md 路径的
+            // `special_pending` 永不复位，后续文件/重试再也不会发起渲染请求。
+            if state.special_pending.as_deref() == Some(path.as_path()) {
+                state.special_pending = None;
+            }
+            if state.md_preview_pending.as_ref() == Some(&(path.clone(), width)) {
+                state.md_preview_pending = None;
+            }
+            // M111-1：行数同步不依赖 generation——其它预览请求抬高 generation
+            // 时，只要路径仍是当前查看目标，就应同步真实渲染行数，否则 G 到不了末尾。
+            let count = lines.len();
+            // FIX-15：md 结果到达后同步查看器目标（此前只同步行数、路径不
+            // 动——viewer.path 冻结在 `w` 激活文件，回访其它 md 重新闪加载）。
+            if state.active_tab().view_mode && !state.active_tab().preview_focus {
+                state
+                    .active_tab_mut()
+                    .commit_viewer_target(path.clone(), count, count);
+            } else if let Some(v) = state.active_tab_mut().viewer.as_mut()
+                && v.path.as_deref() == Some(path.as_path())
+            {
+                v.line_count = count;
+                v.total_lines = count;
+            }
+            let search_lines: Vec<String> = lines
+                .iter()
+                .map(|line| {
+                    line.spans
+                        .iter()
+                        .map(|span| span.content.as_ref())
+                        .collect::<String>()
+                })
+                .collect();
+            let pending_query = state
+                .active_tab()
+                .viewer
+                .as_ref()
+                .filter(|v| v.path.as_deref() == Some(path.as_path()))
+                .and_then(|v| v.query.clone());
+            if let Some(query) = pending_query {
+                state
+                    .active_tab_mut()
+                    .viewer_search_commit_lines(&query, &search_lines);
+            }
+            // Markdown results are path/width keyed and safe to cache even if
+            // another preview kind advanced the shared generation meanwhile.
+            let key = path.clone();
+            state.md_preview.insert(key, (path, width, lines));
+        }
+        // M60-1：收割后台预览载荷（只接受当前代次；快速导航不渲染中间预览）。
+        preview_dirty |= state.drain_preview_results();
+        // PP-8-S2：S1/S2 PDF 视觉页栅格化请求（后台 worker；渲染线程只读缓存）。
+        state.refresh_pdf_page_async();
+        // M85：收割后台 resize+encode 结果（ThreadProtocol 更新）。
+        preview_dirty |= state.drain_image_resizes();
         if force_redraw {
             // 清屏后强制本帧重画（prev_polled 置真使 idle_skip 失效）。
             terminal.swap_buffers();
@@ -1522,6 +1583,7 @@ fn run_with_initial_mode(
             prev_polled = true;
         }
         let idle_skip = !prev_polled
+            && !preview_dirty
             && msg.is_none()
             && !matches!(
                 mode,
@@ -1625,56 +1687,6 @@ fn run_with_initial_mode(
             state.git_cache_at.insert(dir, std::time::Instant::now());
         }
         crate::git::sync_status_trigger(&mut state);
-        // M97：收割 Markdown 渲染结果（generation 丢弃过期结果）。
-        while let Ok((_generation, path, width, lines)) = state.md_rx.try_recv() {
-            // M111-1：MD 结果无论代次是否匹配都要清 pending——否则 md 路径的
-            // `special_pending` 永不复位，后续文件/重试再也不会发起渲染请求。
-            if state.special_pending.as_deref() == Some(path.as_path()) {
-                state.special_pending = None;
-            }
-            if state.md_preview_pending.as_ref() == Some(&(path.clone(), width)) {
-                state.md_preview_pending = None;
-            }
-            // M111-1：行数同步不依赖 generation——其它预览请求抬高 generation
-            // 时，只要路径仍是当前查看目标，就应同步真实渲染行数，否则 G 到不了末尾。
-            let count = lines.len();
-            // FIX-15：md 结果到达后同步查看器目标（此前只同步行数、路径不
-            // 动——viewer.path 冻结在 `w` 激活文件，回访其它 md 重新闪加载）。
-            if state.active_tab().view_mode && !state.active_tab().preview_focus {
-                state
-                    .active_tab_mut()
-                    .commit_viewer_target(path.clone(), count, count);
-            } else if let Some(v) = state.active_tab_mut().viewer.as_mut()
-                && v.path.as_deref() == Some(path.as_path())
-            {
-                v.line_count = count;
-                v.total_lines = count;
-            }
-            let search_lines: Vec<String> = lines
-                .iter()
-                .map(|line| {
-                    line.spans
-                        .iter()
-                        .map(|span| span.content.as_ref())
-                        .collect::<String>()
-                })
-                .collect();
-            let pending_query = state
-                .active_tab()
-                .viewer
-                .as_ref()
-                .filter(|v| v.path.as_deref() == Some(path.as_path()))
-                .and_then(|v| v.query.clone());
-            if let Some(query) = pending_query {
-                state
-                    .active_tab_mut()
-                    .viewer_search_commit_lines(&query, &search_lines);
-            }
-            // Markdown results are path/width keyed and safe to cache even if
-            // another preview kind advanced the shared generation meanwhile.
-            let key = path.clone();
-            state.md_preview.insert(key, (path, width, lines));
-        }
         // M93-1：收割 `:du` 后台扫描结果并打开视图。
         if let Ok(result) = state.du_rx.try_recv() {
             state.du_result = Some(result);
@@ -1707,12 +1719,6 @@ fn run_with_initial_mode(
         {
             msg = Some(progress);
         }
-        // M60-1：收割后台预览载荷（只接受当前代次；快速导航不渲染中间预览）。
-        state.drain_preview_results();
-        // PP-8-S2：S2 PDF 视觉页栅格化请求（后台 worker；渲染线程只读缓存）。
-        state.refresh_pdf_page_async();
-        // M85：收割后台 resize+encode 结果（ThreadProtocol 更新）。
-        state.drain_image_resizes();
         // M55-2：抽干实时递归扫描结果（每帧限量，避免大量条目阻塞绘制）。
         if let Some(lf) = state.live_find.as_mut() {
             lf.drain(256);

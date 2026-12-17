@@ -120,6 +120,67 @@ fn render_thumb_grid(
     crate::thumbs::render_grid(frame, &state.thumb_cache, &state.image_engine, inner, grid);
 }
 
+/// PREVIEW-FIX：创建线程化协议缓存。worker 在后台消费 `ResizeRequest` 做
+/// resize+encode；UI 线程只发请求/渲染已编码协议（图片与 PDF 视觉页共用）。
+fn new_thread_preview(
+    state: &AppState,
+    path: &std::path::Path,
+    page: Option<u32>,
+    img: &image::DynamicImage,
+    inner: ratatui::layout::Rect,
+) -> crate::state::ThreadPreview {
+    let (req_tx, req_rx): (
+        std::sync::mpsc::Sender<ratatui_image::thread::ResizeRequest>,
+        std::sync::mpsc::Receiver<ratatui_image::thread::ResizeRequest>,
+    ) = std::sync::mpsc::channel();
+    let (resp_tx, resp_rx): (
+        std::sync::mpsc::Sender<crate::state::ResizeResult>,
+        std::sync::mpsc::Receiver<crate::state::ResizeResult>,
+    ) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        while let Ok(request) = req_rx.recv() {
+            let result = request.resize_encode().map_err(|_| ());
+            if resp_tx.send(result).is_err() {
+                break;
+            }
+        }
+    });
+    let proto = ratatui_image::thread::ThreadProtocol::new(
+        req_tx,
+        Some(state.image_engine.resize_protocol(img.clone())),
+    );
+    crate::state::ThreadPreview {
+        path: path.to_path_buf(),
+        page,
+        rect: inner,
+        proto,
+        rx: resp_rx,
+        retry_after: None,
+        pending: false,
+    }
+}
+
+/// PREVIEW-FIX：PDF 视觉页未就绪/失败时的回退——待定只显示元数据面板
+/// （避免空白帧），失败/不可用优先显示后台文本回退行，否则仍元数据面板。
+fn render_pdf_fallback(
+    frame: &mut Frame,
+    state: &AppState,
+    path: &std::path::Path,
+    inner: ratatui::layout::Rect,
+    allow_text: bool,
+) {
+    if allow_text && let Some((_, lines)) = state.special_preview.peek(&path.to_path_buf()) {
+        let rendered = lines
+            .iter()
+            .take(inner.height.max(1) as usize)
+            .map(|l| Line::from(l.clone()))
+            .collect::<Vec<_>>();
+        frame.render_widget(Paragraph::new(rendered), inner);
+    } else {
+        crate::app::metadata_panel::render_metadata_panel(frame, state, path, inner);
+    }
+}
+
 /// FIX-8：按给定路径复用 `:view` 的图片、Office/PDF、目录、语法高亮与
 /// 二进制信息面板渲染，供 frecency 对侧预览使用。
 pub(crate) fn render_view_path(
@@ -207,37 +268,12 @@ pub(crate) fn render_view_path(
         if rebuild {
             *guard = None;
             if let Some((_, img)) = state.decoded_preview.as_ref().filter(|(p, _)| p == &path) {
-                let (req_tx, req_rx): (
-                    std::sync::mpsc::Sender<ratatui_image::thread::ResizeRequest>,
-                    std::sync::mpsc::Receiver<ratatui_image::thread::ResizeRequest>,
-                ) = std::sync::mpsc::channel();
-                let (resp_tx, resp_rx): (
-                    std::sync::mpsc::Sender<crate::state::ResizeResult>,
-                    std::sync::mpsc::Receiver<crate::state::ResizeResult>,
-                ) = std::sync::mpsc::channel();
-                std::thread::spawn(move || {
-                    while let Ok(request) = req_rx.recv() {
-                        let result = request.resize_encode().map_err(|_| ());
-                        if resp_tx.send(result).is_err() {
-                            break;
-                        }
-                    }
-                });
-                let proto = ratatui_image::thread::ThreadProtocol::new(
-                    req_tx,
-                    Some(state.image_engine.resize_protocol(img.clone())),
-                );
-                *guard = Some(crate::state::ThreadPreview {
-                    path: path.clone(),
-                    rect: inner,
-                    proto,
-                    rx: resp_rx,
-                    retry_after: None,
-                });
+                *guard = Some(new_thread_preview(state, &path, None, img, inner));
             }
         }
         if let Some(preview_state) = guard.as_mut() {
             if preview_state.retry_after.is_some_and(|t| t > now) {
+                preview_state.pending = true;
                 frame.render_widget(Paragraph::new("图片编码失败，稍后重试…"), inner);
             } else {
                 // M117：按协议实际 cell 尺寸横纵双向居中；小图保持实际大小。
@@ -269,11 +305,13 @@ pub(crate) fn render_view_path(
                     .unwrap_or(inner);
                 // 记录当前绘制矩形（含坐标），布局变化由 ThreadProtocol 自动发 resize。
                 preview_state.rect = rect;
+                let had_inner = preview_state.proto.protocol_type().is_some();
                 frame.render_stateful_widget(
                     ratatui_image::StatefulImage::new().resize(fit),
                     rect,
                     &mut preview_state.proto,
                 );
+                preview_state.pending = !had_inner || preview_state.proto.protocol_type().is_none();
             }
         } else {
             // M117：解码超时/失败给出明确提示，不再无限停在「解码中」。
@@ -497,55 +535,100 @@ pub(crate) fn render_view_path(
             // 翻页（任意页，按需渲染缓存）——不再 1–2 页网格。
             let pages_cfg = state.config.preview.pdf_image_pages.min(2);
             // PP-8-S2：prefer 只由后台 worker 使用（栅格化时判定文本层是否仍要图像）。
-            if pages_cfg > 0 && !quick {
+            // PREVIEW-FIX：S1（`w` 开启后列表焦点侧）同样渲染视觉页；仅 frecency /
+            // live-find 的未聚焦快速预览保持文本/元数据路径。
+            let s1_visual = tab.view_mode
+                && !tab.preview_focus
+                && tab.pane_frecency.is_none()
+                && state.live_find.is_none();
+            if pages_cfg > 0 && (!quick || s1_visual) {
+                // PREVIEW-FIX：与 refresh_pdf_page_async 同口径——S1 换目标
+                // 后 viewer.path 可能尚未追上（PAGE_CACHE 命中），此时按第 0 页
+                // 渲染；与 viewer 同路径时保留 `[`/`]` 翻到的页码。
+                let same_viewer_path = viewer.path.as_deref() == Some(path.as_path());
+                let viewer_page = if same_viewer_path { viewer.page } else { 0 };
                 // PDF-LIMIT：大 PDF 渲染分支同样钳制到第 0 页。
                 let page = if crate::pdf::is_oversized_pdf(&path) {
                     0
                 } else {
-                    viewer.page
+                    viewer_page
                 };
                 let inner = area;
-                // PP-8-S2：渲染线程只查缓存 PNG（后台 worker 负责栅格化）；未命中
-                // 显示加载占位，不在此同步调用 cached_visual_page_png / 外部工具。
-                if let Some(png) = crate::pdf::cached_visual_page_png_cached(&path, page) {
-                    if state.image_engine.render_file(frame, inner, &png).is_err() {
-                        frame.render_widget(
-                            Paragraph::new("PDF 图像渲染失败（协议探测失败或解码错误）"),
-                            inner,
-                        );
+                // PREVIEW-FIX：渲染线程只读后台解码的 `pdf_preview`，走 ThreadProtocol
+                // 缓存（后台 resize+encode）；禁止每次渲染同步 decode PNG / new_protocol。
+                let decoded = state
+                    .pdf_preview
+                    .as_ref()
+                    .filter(|(p, pg, _)| p == &path && *pg == page)
+                    .map(|(_, _, img)| img);
+                if let Some(img) = decoded {
+                    let mut guard = match state.pdf_thread_preview.try_borrow_mut() {
+                        Ok(g) => g,
+                        Err(_) => return,
+                    };
+                    let now = std::time::Instant::now();
+                    let rebuild = guard
+                        .as_ref()
+                        .is_none_or(|p| p.path.as_path() != path.as_path() || p.page != Some(page))
+                        || guard
+                            .as_ref()
+                            .and_then(|p| p.retry_after)
+                            .is_some_and(|t| t <= now);
+                    if rebuild {
+                        *guard = None;
+                        *guard = Some(new_thread_preview(state, &path, Some(page), img, inner));
+                    }
+                    if let Some(preview_state) = guard.as_mut() {
+                        if preview_state.retry_after.is_some_and(|t| t > now) {
+                            preview_state.pending = true;
+                            render_pdf_fallback(frame, state, &path, inner, true);
+                        } else {
+                            // M117：按协议实际 cell 尺寸横纵双向居中；小图保持实际大小。
+                            let fit = ratatui_image::Resize::Fit(Some(
+                                ratatui_image::FilterType::Lanczos3,
+                            ));
+                            let rect = preview_state
+                                .proto
+                                .size_for(
+                                    fit.clone(),
+                                    ratatui::layout::Size::new(inner.width, inner.height),
+                                )
+                                .map(|size| crate::image::centered_rect(inner, size))
+                                .unwrap_or_else(|| {
+                                    let (fw, fh) = state.image_engine.font_size_cells();
+                                    crate::image::fit_centered_rect(
+                                        inner,
+                                        img.width(),
+                                        img.height(),
+                                        fw,
+                                        fh,
+                                    )
+                                });
+                            preview_state.rect = rect;
+                            let had_inner = preview_state.proto.protocol_type().is_some();
+                            frame.render_stateful_widget(
+                                ratatui_image::StatefulImage::new().resize(fit),
+                                rect,
+                                &mut preview_state.proto,
+                            );
+                            let pending_now =
+                                !had_inner || preview_state.proto.protocol_type().is_none();
+                            preview_state.pending = pending_now;
+                            if pending_now {
+                                render_pdf_fallback(frame, state, &path, inner, false);
+                            }
+                        }
                     }
                 } else if state.pdf_page_pending.as_ref() == Some(&(path.clone(), page)) {
-                    crate::app::metadata_panel::render_metadata_panel(frame, state, &path, inner);
+                    render_pdf_fallback(frame, state, &path, inner, false);
                 } else {
-                    // 视觉不可用（文本层足够且无 prefer / 渲染失败）→ 文本回退。
-                    if let Some((_, lines)) = state.special_preview.peek(&path) {
-                        let rendered = lines
-                            .iter()
-                            .take(inner.height.max(1) as usize)
-                            .map(|l| Line::from(l.clone()))
-                            .collect::<Vec<_>>();
-                        frame.render_widget(Paragraph::new(rendered), inner);
-                    } else {
-                        // PERF-PREVIEW：PDF 文本提取只在后台 worker 执行。
-                        crate::app::metadata_panel::render_metadata_panel(
-                            frame, state, &path, inner,
-                        );
-                    }
+                    // 视觉失败/不可用（文本层足够且无 prefer / 解码失败）→ 文本回退。
+                    render_pdf_fallback(frame, state, &path, inner, true);
                 }
                 return;
             }
             let inner = area;
-            if let Some((_, lines)) = state.special_preview.peek(&path) {
-                let rendered = lines
-                    .iter()
-                    .take(inner.height.max(1) as usize)
-                    .map(|l| Line::from(l.clone()))
-                    .collect::<Vec<_>>();
-                frame.render_widget(Paragraph::new(rendered), inner);
-            } else {
-                // PERF-PREVIEW：PDF 文本提取只在后台 worker 执行。
-                crate::app::metadata_panel::render_metadata_panel(frame, state, &path, inner);
-            }
+            render_pdf_fallback(frame, state, &path, inner, true);
             return;
         }
         _ => {}

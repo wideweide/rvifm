@@ -627,6 +627,13 @@ pub struct AppState {
     pub image_generation: u64,
     /// M85：当前图片的线程化协议（每图独立通道，避免 id 重置碰撞）。
     pub thread_preview: std::cell::RefCell<Option<ThreadPreview>>,
+    /// PREVIEW-FIX：PDF 视觉页后台解码结果（(PDF 路径, 页, 解码图)）——渲染线程
+    /// 只读，不在 UI 线程同步解码 PNG / 缩放 / 协议编码。
+    pub pdf_preview: Option<(PathBuf, u32, image::DynamicImage)>,
+    /// PREVIEW-FIX：PDF 视觉页解码/栅格化失败标记（(PDF 路径, 页)）——避免重复 spawn。
+    pub pdf_preview_failed: Option<(PathBuf, u32)>,
+    /// PREVIEW-FIX：PDF 视觉页线程化协议缓存（与图片独立槽；翻页/换图重建）。
+    pub pdf_thread_preview: std::cell::RefCell<Option<ThreadPreview>>,
     /// THUMB-GRID：缩略图解码缓存（路径 → 图；满则整体清空）。
     pub thumb_cache: crate::thumbs::ThumbCache,
     /// M60-4：Office/归档/PDF 文本预览的后台行缓存（仅内存）。
@@ -644,6 +651,12 @@ pub struct AppState {
     pub special_pending: Option<PathBuf>,
     /// PP-8-S2：PDF 视觉页在途目标（路径 + 0-based 页）；后台 worker 完成后由结果清空。
     pub pdf_page_pending: Option<(PathBuf, u32)>,
+    /// PREVIEW-FIX：S1 PDF 视觉页导航防抖——上次看到的 (活动 tab, 预览目标)
+    /// （离开 view 模式时清空；首次 `w` 进入/切到另一 tab 不等防抖，同 tab
+    /// 导航换目标按 `preview_debounce_ms` 到期才派发）。
+    pub pdf_visual_seen: Option<(usize, PathBuf)>,
+    /// PREVIEW-FIX：S1 PDF 视觉页导航目标变更时刻（防抖窗口计时）。
+    pub pdf_visual_nav_since: Option<std::time::Instant>,
     /// PERF-PREVIEW：协作式取消令牌——预览目标变更时递增，worker 在检查点退出。
     pub preview_cancel: crate::preview::PreviewCancelToken,
     /// M53-5/M83：文本预览行缓存（key = path+mtime+size），`Arc` 让命中
@@ -1312,11 +1325,16 @@ pub struct TransferDone {
 /// `ThreadProtocol` 连同发送端被丢弃，在途的旧 id 请求无法串进新图（H3）。
 pub struct ThreadPreview {
     pub path: PathBuf,
+    /// PREVIEW-FIX：PDF 视觉页使用；图片预览为 None。与 path 共同构成协议缓存键。
+    pub page: Option<u32>,
     pub rect: ratatui::layout::Rect,
     pub proto: ratatui_image::thread::ThreadProtocol,
     pub rx: std::sync::mpsc::Receiver<ResizeResult>,
     /// 编码失败后的节流重试时刻：一次失败不能永久空白。
     pub retry_after: Option<std::time::Instant>,
+    /// PREVIEW-FIX：后台 resize+encode 请求在途（`ThreadProtocol` 已取走 inner）。
+    /// 纳入 `has_pending_background_work`，避免 idle skip 吞掉结果帧。
+    pub pending: bool,
 }
 
 /// SEARCH-UX-1：面板类列表（frecency 面板 / 搜索视图）选中项变化后的防抖判定——
@@ -1366,11 +1384,23 @@ impl AppState {
     /// PERF-IDLE：是否有后台工作进行中（有 pending 的解码/预览/传输/作业结果待收割）。
     /// 用于 run loop 静止时决定是否跳过重画——有后台结果即将到达时必须画。
     pub fn has_pending_background_work(&self) -> bool {
+        let thread_pending = |slot: &std::cell::RefCell<Option<ThreadPreview>>| {
+            slot.try_borrow()
+                .ok()
+                .is_some_and(|guard| guard.as_ref().is_some_and(|p| p.pending))
+        };
         self.special_pending.is_some()
             || self.md_preview_pending.is_some()
             || self.image_pending.is_some()
             // PDF-LIMIT：后台 PDF 视觉页结果到达时必须重画，否则 idle skip 吞掉帧。
             || self.pdf_page_pending.is_some()
+            // PREVIEW-FIX：Viewer 文本载荷与线程化协议 resize 结果也属于后台工作。
+            || self
+                .tabs
+                .get(self.active)
+                .is_some_and(|t| t.viewer_pending.is_some())
+            || thread_pending(&self.thread_preview)
+            || thread_pending(&self.pdf_thread_preview)
             || self.transfer_queue.iter().any(|e| e.in_flight)
             || self.job_rx_try_ready()
     }
@@ -1703,40 +1733,98 @@ impl AppState {
         });
     }
 
-    /// PP-8-S2：S2 预览获焦时 PDF 视觉页栅格化走后台 worker——渲染线程只读缓存。
-    /// 取消靠 `preview_cancel` token（目标文件变化才 bump，翻页不 bump）；worker 在
-    /// 检查点停止上报，PNG 仍入缓存。pending 按 (path, page) 去重与清理，故翻页时
-    /// 旧页 worker  finishing 不会误清新页 pending。
+    /// PP-8-S2 / PREVIEW-FIX：S1/S2 的 PDF 视觉页栅格化与 PNG 解码预缩放统一走
+    /// 后台 worker——渲染线程只读 `pdf_preview` 与 `pdf_thread_preview`。
+    /// `w` 首次开启 S1 即派发（不要求先 Tab 进 S2）；取消靠 `preview_cancel` token
+    /// （目标文件变化才 bump，翻页不 bump）；pending 按 (path, page) 去重与清理，
+    /// 故翻页时旧页 worker finishing 不会误清新页 pending。
     pub fn refresh_pdf_page_async(&mut self) {
         let (path, page, prefer) = {
             let Some(tab) = self.tabs.get(self.active) else {
                 return;
             };
-            if !tab.view_mode || !tab.preview_focus || tab.pane_frecency.is_some() {
+            if !tab.view_mode || tab.pane_frecency.is_some() || self.live_find.is_some() {
+                self.pdf_visual_seen = None;
+                self.pdf_visual_nav_since = None;
                 return;
             }
             let Some(viewer) = tab.viewer.as_ref() else {
                 return;
             };
-            let Some(path) = viewer.path.clone() else {
-                return;
+            // S1 目标取当前光标文件（导航新目标）；S2 取查看器当前文件（翻页）。
+            let path = if tab.preview_focus {
+                let Some(p) = viewer.path.clone() else {
+                    return;
+                };
+                p
+            } else {
+                match tab.preview_target().or_else(|| viewer.path.clone()) {
+                    Some(p) => p,
+                    None => return,
+                }
             };
-            if crate::preview::preview_kind(&path) != crate::preview::PreviewKind::Pdf
-                || self.config.preview.pdf_image_pages == 0
-            {
+            let is_pdf = crate::preview::preview_kind(&path) == crate::preview::PreviewKind::Pdf;
+            // PREVIEW-FIX：S1 视觉页导航防抖——首次 `w`/`:view` 进入立即派发
+            // （seen=None），导航换目标记录时刻并在 `preview_debounce_ms` 到期前
+            // 不派发（窗口内移动不生成中间页）。S2 翻页不走防抖。
+            if !tab.preview_focus {
+                let debounce_ms = self.config.ui.preview_debounce_ms;
+                let active = self.active;
+                let seen_same = self
+                    .pdf_visual_seen
+                    .as_ref()
+                    .is_some_and(|(tab_idx, p)| *tab_idx == active && p == &path);
+                if !seen_same {
+                    let first_open = self.pdf_visual_seen.is_none()
+                        || self
+                            .pdf_visual_seen
+                            .as_ref()
+                            .is_some_and(|(tab_idx, _)| *tab_idx != active);
+                    self.pdf_visual_seen = Some((active, path.clone()));
+                    self.pdf_visual_nav_since = None;
+                    if !first_open && debounce_ms > 0 && is_pdf {
+                        self.pdf_visual_nav_since = Some(std::time::Instant::now());
+                        return;
+                    }
+                }
+                if !is_pdf {
+                    self.pdf_visual_nav_since = None;
+                    return;
+                }
+                if let Some(since) = self.pdf_visual_nav_since {
+                    if since.elapsed() < std::time::Duration::from_millis(debounce_ms) {
+                        return;
+                    }
+                    self.pdf_visual_nav_since = None;
+                }
+            }
+            if !is_pdf || self.config.preview.pdf_image_pages == 0 {
                 return;
             }
+            // PREVIEW-FIX：S1 目标切换后，旧 viewer.path 可能仍指向上一个文件
+            // （PAGE_CACHE 命中时 refresh_viewer_follow 不再投递 Viewer 文本载荷）；
+            // 只有目标与 viewer.path 一致才沿用其页码，否则按新文件第 0 页处理。
+            let same_viewer_path = viewer.path.as_deref() == Some(path.as_path());
+            let viewer_page = if same_viewer_path { viewer.page } else { 0 };
             // PDF-LIMIT：大 PDF 只请求第 0 页（翻页键也被禁用）。
             let page = if crate::pdf::is_oversized_pdf(&path) {
                 0
             } else {
-                viewer.page
+                viewer_page
             };
             (path, page, self.config.preview.pdf_prefer_image)
         };
-        // 缓存命中或同目标在途 → 不重复 spawn（渲染线程读缓存显示）。
-        if crate::pdf::has_cached_visual_page(&path, page)
-            || self.pdf_page_pending.as_ref() == Some(&(path.clone(), page))
+        let key = (path.clone(), page);
+        // 已解码 / 已失败 / 同目标在途 → 不重复 spawn。
+        if self.pdf_page_pending.as_ref() == Some(&key)
+            || self
+                .pdf_preview
+                .as_ref()
+                .is_some_and(|(p, pg, _)| p == &path && *pg == page)
+            || self
+                .pdf_preview_failed
+                .as_ref()
+                .is_some_and(|(p, pg)| p == &path && *pg == page)
         {
             return;
         }
@@ -1746,13 +1834,14 @@ impl AppState {
         if self.pdf_page_pending.is_some() {
             crate::perf_log::inc_preview_cancelled();
         }
-        self.pdf_page_pending = Some((path.clone(), page));
+        self.pdf_page_pending = Some(key);
         let cancel = crate::preview::PreviewCancel::capture(&self.preview_cancel);
         // PP-8-S2：不递增 `preview_generation`——它与 Viewer/Special 结果共用，
         // 抬高会误丢弃在途文本结果。PdfPage 结果不按代次判过期（pending 按 (path,page) 清），
         // 取消只靠 `preview_cancel` token（目标文件变化才 bump）。
         let generation = self.preview_generation;
         let tx = self.preview_tx.clone();
+        let max_side = self.config.preview.image_max_side.clamp(1, 4096);
         crate::perf_log::record("preview_spawn", || {
             format!(
                 "\"path\":\"{}\",\"kind\":\"pdf_page\",\"page\":{page},\"generation\":{generation}",
@@ -1763,7 +1852,12 @@ impl AppState {
         std::thread::spawn(move || {
             let _slot = slot;
             let started = std::time::Instant::now();
-            let _png = crate::pdf::cached_visual_page_png(&worker_path, page, prefer);
+            let png = crate::pdf::cached_visual_page_png(&worker_path, page, prefer);
+            // PREVIEW-FIX：PNG 解码与预缩放也留在后台；渲染线程只拿已解码图走
+            // ThreadProtocol 编码缓存，绝不每帧 decode/new_protocol。
+            let image = png
+                .as_deref()
+                .and_then(|p| crate::image::decode_for_preview(p, max_side).ok());
             // 取消检查点：目标文件变化则不报告完成（PNG 仍入缓存，渲染线程下次读新目标）。
             if cancel.stale() {
                 crate::preview::record_cancel_done(&worker_path, "pdf_page", generation);
@@ -1785,7 +1879,7 @@ impl AppState {
                     total: 0,
                     hex: false,
                 },
-                image: None,
+                image,
             });
         });
     }
@@ -1818,6 +1912,10 @@ impl AppState {
                 // 就绪判定不做任何渲染/外部进程调用（VIEW-CONTRACT §4.2）。
                 self.special_preview.peek(path).is_some()
                     || crate::pdf::has_cached_visual_page(path, 0)
+                    || self
+                        .pdf_preview
+                        .as_ref()
+                        .is_some_and(|(p, pg, _)| p == path && *pg == 0)
             }
             crate::preview::PreviewKind::Image => self
                 .decoded_preview
@@ -2198,23 +2296,53 @@ impl AppState {
         }
     }
 
-    /// M85：收割当前图片的 resize+encode 结果；失败时清空协议并节流重试。
-    pub fn drain_image_resizes(&self) {
-        while let Ok(mut guard) = self.thread_preview.try_borrow_mut()
-            && let Some(preview_state) = guard.as_mut()
-            && let Ok(result) = preview_state.rx.try_recv()
-        {
-            match result {
-                Ok(response) => {
-                    preview_state.proto.update_resized_protocol(response);
-                }
-                Err(()) => {
-                    preview_state.proto.empty_protocol();
-                    preview_state.retry_after =
-                        Some(std::time::Instant::now() + std::time::Duration::from_millis(1000));
+    /// M85：收割当前图片 / PDF 视觉页的 resize+encode 结果；失败时清空协议并节流重试。
+    /// 返回是否有协议状态更新（run loop 据此置 dirty，避免 idle skip 吞掉结果帧）。
+    pub fn drain_image_resizes(&self) -> bool {
+        fn drain_slot(slot: &std::cell::RefCell<Option<ThreadPreview>>) -> bool {
+            let Ok(mut guard) = slot.try_borrow_mut() else {
+                return false;
+            };
+            let Some(preview_state) = guard.as_mut() else {
+                return false;
+            };
+            let mut changed = false;
+            loop {
+                match preview_state.rx.try_recv() {
+                    Ok(Ok(response)) => {
+                        let accepted = preview_state.proto.update_resized_protocol(response);
+                        if accepted {
+                            preview_state.retry_after = None;
+                        } else if preview_state.proto.protocol_type().is_none() {
+                            // 旧 id 响应被拒且当前无可用协议：保留 pending 进入
+                            // 节流重试，避免 idle skip 让重试永不执行。
+                            preview_state.retry_after = Some(
+                                std::time::Instant::now() + std::time::Duration::from_millis(1000),
+                            );
+                        }
+                        preview_state.pending = preview_state.proto.protocol_type().is_none();
+                        changed = true;
+                    }
+                    Ok(Err(())) => {
+                        preview_state.proto.empty_protocol();
+                        preview_state.retry_after = Some(
+                            std::time::Instant::now() + std::time::Duration::from_millis(1000),
+                        );
+                        preview_state.pending = true;
+                        changed = true;
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                        preview_state.pending = false;
+                        break;
+                    }
                 }
             }
+            changed
         }
+        let image = drain_slot(&self.thread_preview);
+        let pdf = drain_slot(&self.pdf_thread_preview);
+        image || pdf
     }
 
     /// M60-4：Office/归档/PDF 文本预览行后台计算（缓存未命中时）。
@@ -2373,15 +2501,36 @@ impl AppState {
 
     /// M60-1/3/4/M85：收割后台结果。图片用独立代次（`image_generation`），
     /// viewer/特殊预览仍用 `preview_generation`；过期图片结果也会清 pending，
-    /// 避免「图片解码中…」永久卡住。
-    pub fn drain_preview_results(&mut self) {
+    /// 避免「图片解码中…」永久卡住。返回是否收割到结果（run loop 据此置 dirty
+    /// 或强制绘制，保证后台结果到达后下一帧反映新内容，不被 idle skip 吞掉）。
+    pub fn drain_preview_results(&mut self) -> bool {
+        let mut changed = false;
         while let Ok(result) = self.preview_rx.try_recv() {
+            changed = true;
             match result.kind {
                 PreviewJobKind::PdfPage { page } => {
-                    // PP-8-S2：PNG 已由 worker 写入 PAGE_CACHE；只清 pending，不改查看器文本。
-                    if self.pdf_page_pending.as_ref() == Some(&(result.payload.path.clone(), page))
-                    {
+                    // PP-8-S2 / PREVIEW-FIX：PNG 已由 worker 写入 PAGE_CACHE 且在
+                    // 后台完成解码；pending 仅按 (path,page) 匹配清理，旧页结果不
+                    // 误清新页；解码图/失败标记供渲染线程只读使用。
+                    let key = (result.payload.path.clone(), page);
+                    if self.pdf_page_pending.as_ref() == Some(&key) {
                         self.pdf_page_pending = None;
+                        match result.image {
+                            Some(img) => {
+                                self.pdf_preview_failed = None;
+                                self.pdf_preview = Some((key.0, page, img));
+                            }
+                            None => {
+                                self.pdf_preview_failed = Some(key.clone());
+                                if self
+                                    .pdf_preview
+                                    .as_ref()
+                                    .is_some_and(|(p, pg, _)| p == &key.0 && *pg == page)
+                                {
+                                    self.pdf_preview = None;
+                                }
+                            }
+                        }
                     }
                 }
                 PreviewJobKind::Image => {
@@ -2433,7 +2582,7 @@ impl AppState {
                         continue;
                     }
                     let Some(tab) = self.tabs.get_mut(self.active) else {
-                        return;
+                        return changed;
                     };
                     if !tab.view_mode || tab.preview_focus {
                         continue;
@@ -2457,6 +2606,7 @@ impl AppState {
                 }
             }
         }
+        changed
     }
 
     /// 以一个初始标签启动（默认允许图片协议查询）。
@@ -2534,6 +2684,9 @@ impl AppState {
             image_failed: None,
             image_generation: 0,
             thread_preview: std::cell::RefCell::new(None),
+            pdf_preview: None,
+            pdf_preview_failed: None,
+            pdf_thread_preview: std::cell::RefCell::new(None),
             thumb_cache: std::cell::RefCell::new(std::collections::HashMap::new()),
             special_preview: PreviewCache::new(8),
             statusline_text: None,
@@ -2545,6 +2698,8 @@ impl AppState {
             md_preview_pending: None,
             special_pending: None,
             pdf_page_pending: None,
+            pdf_visual_seen: None,
+            pdf_visual_nav_since: None,
             preview_cancel: crate::preview::new_preview_cancel_token(),
             text_preview_cache: std::cell::RefCell::new(PreviewCache::new(16)),
             watcher: None,
@@ -2863,6 +3018,229 @@ mod tests {
             .expect("send");
         s.drain_preview_results();
         assert_eq!(s.pdf_page_pending, Some((path.clone(), 3)));
+    }
+
+    fn wait_pdf_result(state: &mut AppState) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while state.pdf_page_pending.is_some() && std::time::Instant::now() < deadline {
+            state.drain_preview_results();
+            if state.pdf_page_pending.is_some() {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+        }
+        assert!(
+            state.pdf_page_pending.is_none(),
+            "background pdf_page worker did not finish: {:?}",
+            state.pdf_page_pending
+        );
+    }
+
+    fn pdf_state_with(files: &[&str]) -> (tempfile::TempDir, AppState) {
+        let tmp = tempfile::TempDir::new().unwrap();
+        for name in files {
+            std::fs::write(tmp.path().join(name), b"%PDF-1.4\n%%EOF\n").unwrap();
+        }
+        let state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+        (tmp, state)
+    }
+
+    fn select_entry(state: &mut AppState, name: &str) {
+        let idx = state
+            .active_tab()
+            .entries
+            .iter()
+            .position(|e| e.name == name)
+            .unwrap_or_else(|| panic!("entry {name} not found"));
+        state.active_tab_mut().cursor = idx;
+    }
+
+    #[test]
+    fn preview_fix_s1_pdf_visual_dispatches_immediately_on_first_open() {
+        // PREVIEW-FIX MUST 1：`w` 首次开启 S1 即派发当前 PDF 视觉页，不等 Tab/防抖。
+        let (_tmp, mut state) = pdf_state_with(&["scan.pdf", "note.txt"]);
+        select_entry(&mut state, "scan.pdf");
+        state.active_tab_mut().toggle_view();
+        assert!(state.active_tab().view_mode);
+        assert!(!state.active_tab().preview_focus);
+        assert_eq!(
+            state
+                .active_tab()
+                .viewer
+                .as_ref()
+                .and_then(|v| v.path.clone()),
+            Some(state.active_tab().preview_target().unwrap())
+        );
+        state.refresh_pdf_page_async();
+        assert_eq!(
+            state.pdf_page_pending,
+            Some((state.active_tab().preview_target().unwrap(), 0)),
+            "first `w` open must dispatch page 0 immediately"
+        );
+        assert!(state.has_pending_background_work());
+        wait_pdf_result(&mut state);
+    }
+
+    #[test]
+    fn preview_fix_s1_nav_debounces_and_clamps_effective_page() {
+        // PREVIEW-FIX MUST 1：S1 导航 100ms 窗口内不派发中间页；窗口外派发最终页。
+        // 同时验证换目标而 viewer.path 尚未追上时按新文件第 0 页处理。
+        let (tmp, mut state) = pdf_state_with(&["a.pdf", "b.pdf", "c.pdf"]);
+        let a = tmp.path().join("a.pdf");
+        let c = tmp.path().join("c.pdf");
+        select_entry(&mut state, "a.pdf");
+        state.active_tab_mut().toggle_view();
+        state.active_tab_mut().viewer.as_mut().unwrap().page = 2;
+        state.pdf_visual_seen = Some((state.active, a.clone()));
+        state.pdf_visual_nav_since = None;
+
+        select_entry(&mut state, "b.pdf");
+        state.refresh_pdf_page_async();
+        assert!(
+            state.pdf_page_pending.is_none(),
+            "moving to another PDF in S1 must wait for debounce"
+        );
+        assert!(state.pdf_visual_nav_since.is_some());
+        assert_eq!(
+            state.pdf_visual_seen.as_ref().map(|(_, p)| p.as_path()),
+            Some(tmp.path().join("b.pdf").as_path())
+        );
+
+        select_entry(&mut state, "c.pdf");
+        state.refresh_pdf_page_async();
+        assert!(
+            state.pdf_page_pending.is_none(),
+            "intermediate target must not dispatch while debounce window restarts"
+        );
+        // 模拟防抖窗到期：派发最终目标而不是中间页；viewer.path 仍为 a.pdf → 新文件 page 0。
+        state.pdf_visual_nav_since =
+            Some(std::time::Instant::now() - std::time::Duration::from_millis(500));
+        state.refresh_pdf_page_async();
+        assert_eq!(state.pdf_page_pending, Some((c.clone(), 0)));
+        wait_pdf_result(&mut state);
+
+        // viewer.path 与目标一致时保留其翻页页码（S2 翻页后回到 S1 同一文件）。
+        select_entry(&mut state, "a.pdf");
+        state.pdf_visual_seen = Some((state.active, a.clone()));
+        state.pdf_visual_nav_since = None;
+        state.pdf_page_pending = None;
+        state.refresh_pdf_page_async();
+        assert_eq!(state.pdf_page_pending, Some((a, 2)));
+        wait_pdf_result(&mut state);
+    }
+
+    #[test]
+    fn preview_fix_pdf_page_result_populates_decoded_preview_and_failure_marker() {
+        let mut s = AppState::new(tab("C:/a"));
+        let path = PathBuf::from("C:/a/book.pdf");
+        s.pdf_page_pending = Some((path.clone(), 0));
+        s.preview_tx
+            .send(PreviewJobResult {
+                generation: s.preview_generation,
+                kind: PreviewJobKind::PdfPage { page: 0 },
+                payload: crate::preview::ViewerPayload {
+                    path: path.clone(),
+                    lines: Vec::new(),
+                    total: 0,
+                    hex: false,
+                },
+                image: Some(image::DynamicImage::new_rgb8(2, 3)),
+            })
+            .expect("send");
+        assert!(s.drain_preview_results(), "result must report redraw dirty");
+        assert!(s.pdf_page_pending.is_none());
+        let (p, page, img) = s.pdf_preview.as_ref().expect("decoded preview");
+        assert_eq!(p, &path);
+        assert_eq!(*page, 0);
+        assert_eq!((img.width(), img.height()), (2, 3));
+        assert!(s.pdf_preview_failed.is_none());
+
+        // 同页解码失败：清掉旧图并记录失败标记，渲染回退文本/元数据占位。
+        s.pdf_page_pending = Some((path.clone(), 0));
+        s.preview_tx
+            .send(PreviewJobResult {
+                generation: s.preview_generation,
+                kind: PreviewJobKind::PdfPage { page: 0 },
+                payload: crate::preview::ViewerPayload {
+                    path: path.clone(),
+                    lines: Vec::new(),
+                    total: 0,
+                    hex: false,
+                },
+                image: None,
+            })
+            .expect("send");
+        assert!(s.drain_preview_results());
+        assert!(s.pdf_preview.is_none());
+        assert_eq!(s.pdf_preview_failed, Some((path, 0)));
+    }
+
+    #[test]
+    fn preview_fix_failed_page_marker_blocks_respawn_and_leave_view_resets_debounce() {
+        let (tmp, mut state) = pdf_state_with(&["scan.pdf"]);
+        let pdf = tmp.path().join("scan.pdf");
+        select_entry(&mut state, "scan.pdf");
+        state.active_tab_mut().toggle_view();
+        state.pdf_preview_failed = Some((pdf.clone(), 0));
+        state.refresh_pdf_page_async();
+        assert!(
+            state.pdf_page_pending.is_none(),
+            "已失败页面不得每帧重复 spawn"
+        );
+
+        // 离开 view 模式清空 S1 导航防抖状态；再次开启按首次进入立即派发。
+        state.pdf_visual_seen = Some((state.active, pdf.clone()));
+        state.pdf_visual_nav_since = Some(std::time::Instant::now());
+        state.active_tab_mut().toggle_view();
+        assert!(!state.active_tab().view_mode);
+        state.refresh_pdf_page_async();
+        assert!(state.pdf_visual_seen.is_none());
+        assert!(state.pdf_visual_nav_since.is_none());
+        state.pdf_preview_failed = None;
+        state.active_tab_mut().toggle_view();
+        state.refresh_pdf_page_async();
+        assert_eq!(
+            state.pdf_page_pending,
+            Some((pdf, 0)),
+            "重新开启 w 应视为首次进入并立即派发"
+        );
+        wait_pdf_result(&mut state);
+    }
+
+    #[test]
+    fn preview_fix_switching_tabs_does_not_debounce_pdf_visual() {
+        let (tmp, mut state) = pdf_state_with(&["a.pdf", "b.pdf"]);
+        let a = tmp.path().join("a.pdf");
+        let b = tmp.path().join("b.pdf");
+        select_entry(&mut state, "b.pdf");
+        state.active_tab_mut().toggle_view();
+        // 另一 tab 上视为首次进入：即便全局 seen 被上一 tab 的 a.pdf 占据也不等待防抖。
+        state.pdf_visual_seen = Some((state.active + 1, a));
+        state.refresh_pdf_page_async();
+        assert_eq!(state.pdf_page_pending, Some((b, 0)));
+        wait_pdf_result(&mut state);
+    }
+
+    #[test]
+    fn preview_fix_page_cache_hit_revisit_still_dispatches_background_decode() {
+        // PREVIEW-FIX：PAGE_CACHE 命中但内存无解码图时，回访仍派发后台 worker
+        // 解码 PNG（不再因为 has_cached_visual_page 命中就停在无解码图状态）。
+        let (tmp, mut state) = pdf_state_with(&["scan.pdf"]);
+        let pdf = tmp.path().join("scan.pdf");
+        let png = tmp.path().join("cached.png");
+        image::DynamicImage::new_rgb8(2, 2).save(&png).unwrap();
+        crate::pdf::test_put_visual_page_cache(&pdf, 0, Some(png));
+        assert!(crate::pdf::has_cached_visual_page(&pdf, 0));
+
+        select_entry(&mut state, "scan.pdf");
+        state.active_tab_mut().toggle_view();
+        state.refresh_pdf_page_async();
+        assert_eq!(state.pdf_page_pending, Some((pdf.clone(), 0)));
+        wait_pdf_result(&mut state);
+        crate::pdf::test_clear_visual_page_cache(&pdf);
+        let (p, page, img) = state.pdf_preview.as_ref().expect("decoded cached png");
+        assert_eq!(p, &pdf);
+        assert_eq!(*page, 0);
+        assert_eq!((img.width(), img.height()), (2, 2));
     }
 
     #[test]

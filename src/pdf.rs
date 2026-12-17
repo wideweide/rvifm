@@ -205,6 +205,21 @@ pub fn cleanup_visual_temps() {
     }
 }
 
+/// 测试辅助：向 PAGE_CACHE 注入/清理指定路径条目（避免跨测试污染）。
+#[cfg(test)]
+pub(crate) fn test_put_visual_page_cache(path: &Path, page: u32, png: Option<PathBuf>) {
+    if let Ok(mut cache) = PAGE_CACHE.lock() {
+        cache.insert((path.to_path_buf(), page), png);
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn test_clear_visual_page_cache(path: &Path) {
+    if let Ok(mut cache) = PAGE_CACHE.lock() {
+        cache.retain(|k, _| k.0 != path);
+    }
+}
+
 /// PP-8：只读判定某页视觉 PNG 是否已在缓存——**纯缓存查，不渲染、不调外部进程**。
 /// 供 `target_preview_ready` 使用，避免 S1 目录滚动落到 PDF 时同步栅格化阻塞主线程。
 pub fn has_cached_visual_page(path: &Path, page: u32) -> bool {

@@ -3016,3 +3016,157 @@ fn pdf_limit_oversized_blocks_paging_and_clamps_worker_page() {
         "大 PDF 后台 worker 只请求第 0 页"
     );
 }
+
+#[test]
+fn preview_fix_s1_pdf_visual_uses_cached_thread_protocol_and_redraws() {
+    // PREVIEW-FIX MUST 2/3：S1 PDF 视觉页只读取后台解码的 pdf_preview，走
+    // ThreadProtocol 缓存；后台 resize 结果可被 drain 并驱动重画；全量重绘复用协议。
+    let tmp = TempDir::new().unwrap();
+    let pdf = tmp.path().join("scan.pdf");
+    fs::write(&pdf, b"%PDF-1.4\n%%EOF\n").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let idx = state
+        .active_tab()
+        .entries
+        .iter()
+        .position(|e| e.name == "scan.pdf")
+        .unwrap();
+    state.active_tab_mut().cursor = idx;
+    state.active_tab_mut().toggle_view();
+    assert!(state.active_tab().view_mode);
+    assert!(!state.active_tab().preview_focus);
+
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 30)).unwrap();
+    // 尚未解码：显示占位/元数据，不创建协议缓存（渲染线程不做同步 PNG 解码）。
+    state.pdf_page_pending = Some((pdf.clone(), 0));
+    terminal
+        .draw(|f| render(f, &state, &InputMode::Normal, None))
+        .unwrap();
+    assert!(
+        state.pdf_thread_preview.borrow().is_none(),
+        "pdf_preview 未就绪时不得创建协议缓存"
+    );
+
+    // 模拟后台 worker 解码结果到达。
+    state.pdf_page_pending = None;
+    let mut rgba = image::RgbaImage::new(8, 8);
+    for px in rgba.pixels_mut() {
+        *px = image::Rgba([255, 0, 0, 255]);
+    }
+    state.pdf_preview = Some((pdf.clone(), 0, image::DynamicImage::ImageRgba8(rgba)));
+
+    terminal
+        .draw(|f| render(f, &state, &InputMode::Normal, None))
+        .unwrap();
+    {
+        let guard = state.pdf_thread_preview.try_borrow().unwrap();
+        let preview = guard
+            .as_ref()
+            .expect("首个视觉帧应创建 ThreadProtocol 缓存");
+        assert_eq!(preview.path, pdf);
+        assert_eq!(preview.page, Some(0));
+        assert!(
+            preview.pending,
+            "首帧应把 resize+encode 请求交给后台 worker"
+        );
+    }
+    assert!(state.has_pending_background_work());
+
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let mut saw_dirty = false;
+    loop {
+        saw_dirty |= state.drain_image_resizes();
+        let pending = state
+            .pdf_thread_preview
+            .try_borrow()
+            .unwrap()
+            .as_ref()
+            .unwrap()
+            .pending;
+        if !pending {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "PDF 协议编码 worker 超时"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert!(saw_dirty, "后台 resize 结果到达应返回 dirty 驱动重画");
+    {
+        let guard = state.pdf_thread_preview.try_borrow().unwrap();
+        let preview = guard.as_ref().unwrap();
+        assert!(preview.proto.protocol_type().is_some(), "协议应已就绪");
+    }
+    assert!(!state.has_pending_background_work());
+
+    // 稳态重画与 swap_buffers 全量重绘都复用已有缓存协议，不再发新请求，
+    // 且全量重绘后视觉内容仍在（缓冲中可见红色 halfblock 协议输出）。
+    terminal
+        .draw(|f| render(f, &state, &InputMode::Normal, None))
+        .unwrap();
+    terminal.swap_buffers();
+    terminal
+        .draw(|f| render(f, &state, &InputMode::Normal, None))
+        .unwrap();
+    let red_cells = terminal
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .filter(|cell| {
+            [cell.fg, cell.bg].into_iter().any(
+                |c| matches!(c, ratatui::style::Color::Rgb(r, g, b) if r > 0 && g == 0 && b == 0),
+            )
+        })
+        .count();
+    assert!(red_cells > 0, "全量重绘后 PDF 视觉页应经缓存协议原地恢复");
+    let guard = state.pdf_thread_preview.try_borrow().unwrap();
+    let preview = guard.as_ref().unwrap();
+    assert!(!preview.pending, "缓存协议重绘不应重新编码");
+    assert!(!state.has_pending_background_work());
+}
+
+#[test]
+fn preview_fix_pdf_visual_render_never_decodes_page_cache_png_synchronously() {
+    // PREVIEW-FIX MUST 2：渲染线程只读后台解好的 pdf_preview；即使 PAGE_CACHE
+    // 有对应键（甚至 PNG 文件不可读），也不得在渲染闭包里同步解码/调 render_file。
+    let tmp = TempDir::new().unwrap();
+    let pdf = tmp.path().join("scan.pdf");
+    fs::write(&pdf, b"%PDF-1.4\n%%EOF\n").unwrap();
+    let bogus_png = tmp.path().join("not-a-png.png");
+    fs::write(&bogus_png, b"not png").unwrap();
+    crate::pdf::test_put_visual_page_cache(&pdf, 0, Some(bogus_png));
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let idx = state
+        .active_tab()
+        .entries
+        .iter()
+        .position(|e| e.name == "scan.pdf")
+        .unwrap();
+    state.active_tab_mut().cursor = idx;
+    state.active_tab_mut().toggle_view();
+    state.pdf_preview = None;
+    state.pdf_page_pending = None;
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 30)).unwrap();
+    terminal
+        .draw(|f| render(f, &state, &InputMode::Normal, None))
+        .unwrap();
+    let guard = state.pdf_thread_preview.try_borrow().unwrap();
+    assert!(
+        guard.is_none(),
+        "无后台解码图时不得创建协议或同步渲染缓存 PNG"
+    );
+    let text: String = terminal
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .map(|c| c.symbol())
+        .collect();
+    assert!(
+        !text.contains("PDF 图像渲染失败"),
+        "渲染分支不应同步读取/解码 PAGE_CACHE PNG"
+    );
+    crate::pdf::test_clear_visual_page_cache(&pdf);
+}
