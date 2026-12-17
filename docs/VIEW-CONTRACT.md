@@ -216,7 +216,7 @@
 | 回访**已渲染完成**的目标（md/Office/归档/图片缓存命中） | 直接渲染缓存内容，不进入 pending/「加载中」占位（FIX-15：此前 viewer.path 冻结导致缓存命中也反复闪加载） |
 | 旧请求在光标已移动后返回 | 丢弃，不渲染（generation/request-id 或目标快照比对） |
 | 防抖/加载等待期间 | **显示元数据面板**（PVIEW，见 §9），不闪空白、不生成预览重活；`animations=false` / `NO_COLOR` 时面板静态渲染，spinner 退化为 `[⋯]` |
-| 焦点返回（PDF-LIMIT） | `FocusGained` 事件置强制重绘并清屏；tmux 下即使复用器不转发焦点事件，仍按 1 秒周期强制清屏重绘，返回值面完整恢复（含 PDF 视觉页）；`pdf_page_pending` 算作后台工作，禁止 idle skip 吞掉结果帧 |
+| 焦点返回（PDF-LIMIT / FLICKER-1） | `FocusGained` 置强制重绘；全量重绘只重置后备缓冲后原地重写全部内容单元格，**禁止物理清屏**（无 `CSI 2J`、无空白帧、无 DSR 往返），因此不闪烁。tmux 下仅当 `focus-events` 未确认开启时按 1 秒周期执行同款原地全量重绘（确认 `on` 时不做周期重绘，仅靠事件）；`pdf_page_pending` 算作后台工作，禁止 idle skip 吞掉结果帧 |
 | 已提交但目标已变的 worker | 只丢弃回写，不强制取消（§4.2 协作取消语义不变） |
 
 同步预览类型无 spinner。

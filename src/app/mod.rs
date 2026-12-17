@@ -1260,6 +1260,9 @@ fn run_with_initial_mode(
             crate::focus::ensure_focus_probe(crate::config::ImeProbe::Focused);
         });
     }
+    // FLICKER-1：后台一次性探测 tmux 是否转发焦点事件——决定是否还需 1s 周期兜底
+    // 全量重绘（用户 tmux 已开 focus-events 时完全关闭周期重绘，零多余输出）。
+    crate::focus::spawn_tmux_focus_events_probe();
     // AUDIT-6：多键序列可配置超时（`[keymap] seq_timeout_ms`，缺省 500）。
     // 待决 seq 的截止时刻：seq 变化时重置，空时清除；超时清空 seq
     // （不吞后续按键）。`seq_len` 变化检测用于区分"同一段待决"与"新键"。
@@ -1267,10 +1270,9 @@ fn run_with_initial_mode(
     let mut seq_deadline: Option<std::time::Instant> = None;
     // PERF-IDLE：上一帧是否有事件到达——用于静止时跳过重画。
     let mut prev_polled = true;
-    // PDF-LIMIT：焦点返回强制重绘标志 + tmux 周期清屏时间戳（复用器常不转发
-    // FocusGained，切回窗口时值面停留在旧帧；tmux 下按 1s 周期强制清屏重绘）。
+    // PDF-LIMIT / FLICKER-1：焦点返回强制重绘标志 + tmux 周期兜底时间戳。
     let mut force_redraw = false;
-    let mut last_tmux_clear = std::time::Instant::now();
+    let mut last_tmux_repaint = std::time::Instant::now();
     // M92-3：外部变更刷新去抖（150ms 窗口内多次事件合并为一次）。
     let mut last_fs_refresh: Option<std::time::Instant> = None;
     // M98-2：外部 statusline 生成器最多每秒一次，后台执行不阻塞绘制。
@@ -1499,16 +1501,23 @@ fn run_with_initial_mode(
         // M126：绘制并快照渲染缓冲区，供鼠标文本选区抽取“所见字符”。
         // PERF-IDLE：静止时（poll 超时无事件、无状态栏消息、非交互模式、无后台工作）
         // 跳过重画，每帧 40ms → 0ms；有输入或状态变化时仍正常绘制。
-        // PDF-LIMIT：tmux 下即使无事件也按 1s 周期清屏重绘——复用器可能不转发
-        // FocusGained，切回窗口时值面停留在旧帧；清屏后完整重画（含 PDF 视觉页）。
-        if crate::focus::in_tmux() && last_tmux_clear.elapsed() >= std::time::Duration::from_secs(1)
+        // FLICKER-1：焦点返回的全量重绘**禁止物理清屏**（ratatui `Terminal::clear()`
+        // 会先 DSR 查光标再发 `CSI 2J` 清屏并整屏重写——1Hz 清屏即用户看到的持续闪烁）。
+        // 改为只重置后备缓冲：下一帧对空白后备缓冲全量 diff，原地重写所有内容单元格
+        // （无空白帧、无 DSR 往返；tmux 值面恢复能力不变）。
+        // 周期兜底仅在 tmux 且 `focus-events` 未确认开启时生效；确认 `on` 时完全
+        // 不做周期重绘，仅靠 `FocusGained` 触发一次原地全量重绘。
+        if crate::focus::needs_periodic_tmux_repaint(
+            crate::focus::in_tmux(),
+            crate::focus::tmux_focus_events_confirmed_on(),
+        ) && last_tmux_repaint.elapsed() >= std::time::Duration::from_secs(1)
         {
             force_redraw = true;
-            last_tmux_clear = std::time::Instant::now();
+            last_tmux_repaint = std::time::Instant::now();
         }
         if force_redraw {
             // 清屏后强制本帧重画（prev_polled 置真使 idle_skip 失效）。
-            let _ = terminal.clear();
+            terminal.swap_buffers();
             force_redraw = false;
             prev_polled = true;
         }
@@ -2000,8 +2009,8 @@ fn run_with_initial_mode(
         if matches!(key_ev, Some(Event::FocusGained)) {
             crate::ime::note_focus_gained();
             crate::ime::resume_ime();
-            // PDF-LIMIT：焦点返回强制重绘——清屏后下一段绘制完整恢复值面
-            // （含 PDF 视觉页；tmux 复用器常不转发本事件，周期清屏兜底）。
+            // PDF-LIMIT / FLICKER-1：焦点返回强制全量重绘（原地重写，不物理清屏）——
+            // 下一段绘制完整恢复值面（含 PDF 视觉页；tmux 未转发时另有周期兜底）。
             force_redraw = true;
         }
         // M78-2：按键或鼠标都视为用户已回到 rvifm（鼠标返回不再留下 suspend 残留）。

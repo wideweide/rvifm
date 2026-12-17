@@ -117,6 +117,34 @@ where
     }
 }
 
+/// FLICKER-1：tmux `focus-events` 是否已确认开启（0=未知/查询中，1=开启，2=未开启或查询失败）。
+static TMUX_FOCUS_EVENTS_FWD: AtomicU8 = AtomicU8::new(0);
+
+/// 后台一次性探测 tmux `focus-events`（只读查询，不阻塞启动/热路径；非 tmux 跳过）。
+pub fn spawn_tmux_focus_events_probe() {
+    if !in_tmux() {
+        return;
+    }
+    let _ = std::thread::spawn(|| {
+        let code = match tmux_focus_events() {
+            FocusState::On => 1,
+            _ => 2,
+        };
+        TMUX_FOCUS_EVENTS_FWD.store(code, Ordering::Relaxed);
+    });
+}
+
+/// tmux 是否已确认会转发焦点事件（`focus-events on`）。未知/未开启一律 false。
+pub fn tmux_focus_events_confirmed_on() -> bool {
+    TMUX_FOCUS_EVENTS_FWD.load(Ordering::Relaxed) == 1
+}
+
+/// FLICKER-1：是否需要 tmux 周期兜底全量重绘——仅 tmux 且焦点事件未确认开启时。
+/// 全量重绘只重置后备缓冲、不物理清屏，故周期兜底也不会闪烁。
+pub fn needs_periodic_tmux_repaint(in_tmux: bool, focus_events_confirmed_on: bool) -> bool {
+    in_tmux && !focus_events_confirmed_on
+}
+
 /// `probe=focused` 的有效状态。进程内最多解析一次（见 [`ensure_focus_probe`]）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FocusProbeStatus {
@@ -302,6 +330,15 @@ mod tests {
         assert_eq!(parse_focus_events("no"), FocusState::Off);
         assert_eq!(parse_focus_events(""), FocusState::Unknown);
         assert_eq!(parse_focus_events("some other option"), FocusState::Unknown);
+    }
+
+    #[test]
+    fn flicker1_periodic_repaint_only_when_focus_events_unconfirmed() {
+        // FLICKER-1：tmux 已确认 focus-events on 时不做周期重绘；非 tmux 永不做。
+        assert!(!needs_periodic_tmux_repaint(false, false));
+        assert!(!needs_periodic_tmux_repaint(false, true));
+        assert!(!needs_periodic_tmux_repaint(true, true));
+        assert!(needs_periodic_tmux_repaint(true, false));
     }
 
     #[test]

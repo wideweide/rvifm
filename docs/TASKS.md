@@ -2115,3 +2115,10 @@
 - [x] PDF-FOCUS-1 焦点返回重绘（FIX）：NOTES 先记根因（idle skip + tmux 不转发 FocusGained）；`FocusGained` 强制重绘 + tmux 1s 周期清屏重绘；`pdf_page_pending` 纳入 pending-work 判定
 - [x] PDF-NAV-1 S2 Tab/Esc 退出健壮化（FIX）：NOTES 记复现结果（默认配置小 PDF 未能复现，按防御性加固处理）；S2 显式前置处理 `Tab`/`Esc`，复位键位表与焦点；大 PDF 回归测试
 - [x] PDF-LIMIT-DOC 验收与文档同步（DOC）：ACCEPTANCE §209 勾选可自动项、人工项 deferred；NOTES/STATE 同步；L0 门禁全过；L1 异步记录
+
+
+## FLICKER-1 — 周期清屏导致界面持续闪烁（2026-12-17 用户实测反馈）
+
+> FIX：复现与根因入 NOTES（FLICKER-1 节）；根因=1 秒周期 `terminal.clear()` 发 DSR + `CSI 2J` 物理清屏再整屏重写。修复只重置后备缓冲原地全量重绘，且 tmux 周期兜底仅在 `focus-events` 未确认开启时生效。不引入新 crate、不新增配置项、不发版。
+
+- [x] FLICKER-1 消除 1Hz 清屏闪烁（FIX）：`terminal.clear()` 改为后备缓冲失效原地全量重绘；后台只读探测 tmux `focus-events`，确认 `on` 时关闭周期兜底；回归测试（无清屏 + 全量单元格重写 + 判定矩阵）；SPEC/VIEW-CONTRACT/ACCEPTANCE/NOTES 同步；L0 全过 + L1 异步记录

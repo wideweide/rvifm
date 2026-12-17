@@ -3907,3 +3907,12 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **PDF-FOCUS-1（焦点返回重绘）**：根因见上节——`idle_skip` 跳过绘制 + tmux 复用器不转发 `FocusGained`。修复：`FocusGained` 置 `force_redraw`（清屏后本帧完整重画）；tmux 会话按 1s 周期强制清屏重绘（`in_tmux()` 仅 env 检查，每帧零进程开销）；`pdf_page_pending` 纳入 `has_pending_background_work`，后台 PDF 页结果不再被 idle skip 吞掉。真实 tmux 焦点切换无法自动化，人工验证 deferred。
 - **PDF-NAV-1（S2 Tab/Esc 退出）**：默认配置小 PDF 未复现（见上节复现记录），按防御性加固：S2 分支在 `PreviewNav` 之前显式处理 `Tab`（清 `preview_focus` + 回 Normal 键位表）与 `Esc`（关 `view_mode`/`viewer`/`preview_focus` + 回 Normal 键位表），不依赖 keymap 映射或 nav 返回路径；行号输入态（`:N`）的 `Esc` 取消仍由 `PreviewNav` 处理。回归：`pdf_s2_tab_and_esc_return_focus_to_list`。
 - **门禁**：fmt / clippy all-targets -D warnings / build / 1079 lib + 13 CLI 串行 / harness 十六条 / `--version` 全绿；真实 tmux 焦点切换与 214MB PDF 视觉为人工 deferred，不虚报。
+
+## FLICKER-1 复现与根因（2026-12-17 用户实测反馈）
+
+- **现象**：上轮 PDF-LIMIT 后运行 `target/debug/rvifm`，界面内容持续闪烁，像反复重绘。
+- **复现**（pty 捕获输出字节，`TMUX=/tmp/tmux-fake,1,0`，回 `CSI 1;1R` 应答 DSR）：启动 0.05s 首帧后，约每秒出现一次 `CSI 6n`（`terminal.clear()` 内部先 `get_cursor_position()` 查询）→ `CSI 2J` 物理清屏 → 全屏重写；无 DSR 应答时更会卡 2s 超时再重画。
+- **代码根因**：PDF-FOCUS-1 为兜底 tmux 不转发 `FocusGained`，在 run loop 无条件按 1 秒周期调用 `terminal.clear()`（`crate::focus::in_tmux()` 只看 `$TMUX`）。ratatui 0.30 的 `Terminal::clear()` 会先 DSR 查光标、再向终端发 `ClearType::All` 物理清屏并重置后备缓冲，下一帧整屏重写——即时至多 1Hz 清屏闪烁；且即使用户 tmux 已 `focus-events on`（已实测 `tmux show-options -gqv focus-events` 输出 `on`，`FocusGained` 本可正常转发）也照样触发。
+- **修复**：禁止物理清屏——焦点返回/周期兜底的全量重绘改为只重置 ratatui 后备缓冲（`terminal.swap_buffers()`，下一帧对空白后备缓冲做全量 diff，原地重写所有内容单元格，无空白帧、无 `CSI 2J`、无 DSR 往返）；周期兜底仅当 tmux 且 `focus-events` **未确认开启** 时生效（启动后台只读探测 `tmux show-options -gqv focus-events`，缓存结果；确认 `on` 则完全不周期重绘，仅靠 `FocusGained` 触发一次原地全量重绘）。既有 `pdf_page_pending` 纳入 pending-work 不变。
+- **回归**：`CountingBackend` 断言强制全量重绘后内容单元格重写数 == 首帧、`clear`/`clear_region` 调用数 == 0；`needs_periodic_tmux_repaint` 纯函数矩阵断言 `focus-events on` 时无周期重绘。真实 tmux 肉眼观感仍为人工 deferred（自动部分：pty 字节流无周期 `CSI 2J`）。
+- **pty 实测（2026-12-17，`target/debug/rvifm`）**：fake `TMUX`（探测失败→未确认，周期兜底生效）下启动约 2.25s 后每 1s 全量重绘约 11.4KB 单元格输出，全程 `CSI 2J`=0、`CSI 6n`=0；真实 tmux（`focus-events=on`，探测确认）与无 tmux 均仅首帧约 11.4KB、无周期重绘；注入 `CSI I`（FocusGained）后单次原地全量重绘，仍 `CSI 2J`=0、`CSI 6n`=0。真实 tmux 肉眼观感仍为人工 deferred。

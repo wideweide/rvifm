@@ -4049,11 +4049,11 @@ append_rules = [
 1. **大 PDF 阈值**：`pdf.rs` 定义固定阈值 **64MiB**（`PDF_PREVIEW_MAX_BYTES = 64 * 1024 * 1024`，与 `pdf-visual` feature 的 `MAX_INPUT_BYTES` 对齐，不引入配置项）。文件大小 **≥** 阈值即「大 PDF」；判定只读 `metadata().len()`，不读内容。
 2. **仅第一页**：大 PDF 的 S2 视觉页预览强制 `page = 0`——`refresh_pdf_page_async` 忽略 `viewer.page` 只请求第 0 页；渲染分支同样钳制到第 0 页；`[`/`]` 翻页对大 PDF 不生效并给可读提示「PDF 超过 64MiB，仅预览第一页（不支持翻页）」。进入查看区时若 `viewer.page > 0` 重置为 0。小 PDF 行为不变（仍可翻页）。
 3. **后台化保持**：大 PDF 的首页栅格化仍走 PP-8-S2 后台 worker（不阻塞 UI）；阈值只限制页数与翻页，不改变 worker/取消/`PreviewSlot` 语义。
-4. **焦点返回重绘（FIX）**：`FocusGained` 事件置强制重绘标志；tmux 下即使复用器不转发焦点事件，也按 **1 秒**周期强制清屏重绘（`terminal.clear()`），使返回值面完整恢复（含 PDF 视觉页）；`pdf_page_pending` 纳入 `has_pending_background_work`，避免后台 PDF 页结果到达后因 idle skip 不重画。
+4. **焦点返回重绘（FIX，2026-12-17 FLICKER-1 修正）**：`FocusGained` 事件置强制重绘标志；全量重绘**禁止物理清屏**（不得调用 `terminal.clear()` / 发 `CSI 2J`），改为重置后备缓冲（`terminal.swap_buffers()`）后下一帧原地重写全部内容单元格（无空白帧、无 DSR 往返）——`FocusGained` 与周期兜底共用此机制，避免 1Hz 清屏闪烁。周期兜底仅当在 tmux 且 `focus-events` **未确认开启**时按 **1 秒**周期执行（启动后台只读探测 `tmux show-options -gqv focus-events` 缓存；确认 `on` 则不做周期重绘，仅靠焦点事件）；`pdf_page_pending` 纳入 `has_pending_background_work`，避免后台 PDF 页结果到达后因 idle skip 不重画。
 5. **S2 退出健壮化（FIX）**：查看区（S2）内 `Tab` 直接清 `preview_focus` 回列表、`Esc` 关闭查看区并清 `view_mode`/`viewer`/`preview_focus`，统一 `input.switch_mode_map(None)`；不依赖 keymap 映射或 `PreviewNav` 返回路径。行号输入态（`:N`）的 `Esc` 取消行为不变。
 6. **职责边界**：阈值/页数规则写 VIEW-CONTRACT §4.2 与 §3.3；焦点重绘与 S2 退出写 VIEW-CONTRACT §7/§3.3；不改 ARCHIVE-CONTRACT / STATUSLINE-CONTRACT 模式名；不引入新 crate、不新增配置项。
 
-**SIMPLIFIED**：阈值固定不配置；tmux 周期重绘为 1 秒一次（静止时仅对 tmux 会话多一帧，非 tmux 维持零空转）；S2 退出用显式前置分支而非修改 `PreviewNav` 的通用映射。
+**SIMPLIFIED**：阈值固定不配置；周期兜底重绘为 1 秒一次且仅限 tmux 且焦点事件未确认开启（原地全量重绘、不物理清屏，非 tmux 或 `focus-events on` 维持零周期空转）；S2 退出用显式前置分支而非修改 `PreviewNav` 的通用映射。
 
 **OUT_OF_SCOPE**：不优化 pdf-inspector 文本探测本身（保持 PP-8-S2 现有后台路径）；不实现大 PDF 的分页流式栅格化；不改 tmux 配置或要求 `passthrough`；不改 PDF 缓存格式与PAGE_CACHE 淘汰策略。
 

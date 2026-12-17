@@ -2249,3 +2249,104 @@ fn status_col_fixed_two_chars() {
         "状态列固定两字符"
     );
 }
+
+/// FLICKER-1：计数后端，验证强制重绘不触发物理清屏。
+struct CountingBackend {
+    inner: ratatui::backend::TestBackend,
+    cells_drawn: usize,
+    clear_calls: usize,
+}
+
+impl CountingBackend {
+    fn new(width: u16, height: u16) -> Self {
+        Self {
+            inner: ratatui::backend::TestBackend::new(width, height),
+            cells_drawn: 0,
+            clear_calls: 0,
+        }
+    }
+}
+
+impl ratatui::backend::Backend for CountingBackend {
+    type Error = std::convert::Infallible;
+
+    fn draw<'a, I>(&mut self, content: I) -> Result<(), Self::Error>
+    where
+        I: Iterator<Item = (u16, u16, &'a ratatui::buffer::Cell)>,
+    {
+        let cells: Vec<_> = content.collect();
+        self.cells_drawn += cells.len();
+        ratatui::backend::Backend::draw(&mut self.inner, cells.into_iter())
+    }
+
+    fn hide_cursor(&mut self) -> Result<(), Self::Error> {
+        ratatui::backend::Backend::hide_cursor(&mut self.inner)
+    }
+
+    fn show_cursor(&mut self) -> Result<(), Self::Error> {
+        ratatui::backend::Backend::show_cursor(&mut self.inner)
+    }
+
+    fn get_cursor_position(&mut self) -> Result<ratatui::layout::Position, Self::Error> {
+        ratatui::backend::Backend::get_cursor_position(&mut self.inner)
+    }
+
+    fn set_cursor_position<P: Into<ratatui::layout::Position>>(
+        &mut self,
+        position: P,
+    ) -> Result<(), Self::Error> {
+        ratatui::backend::Backend::set_cursor_position(&mut self.inner, position)
+    }
+
+    fn clear(&mut self) -> Result<(), Self::Error> {
+        self.clear_calls += 1;
+        ratatui::backend::Backend::clear(&mut self.inner)
+    }
+
+    fn clear_region(&mut self, clear_type: ratatui::backend::ClearType) -> Result<(), Self::Error> {
+        self.clear_calls += 1;
+        ratatui::backend::Backend::clear_region(&mut self.inner, clear_type)
+    }
+
+    fn size(&self) -> Result<ratatui::layout::Size, Self::Error> {
+        ratatui::backend::Backend::size(&self.inner)
+    }
+
+    fn window_size(&mut self) -> Result<ratatui::backend::WindowSize, Self::Error> {
+        ratatui::backend::Backend::window_size(&mut self.inner)
+    }
+
+    fn flush(&mut self) -> Result<(), Self::Error> {
+        ratatui::backend::Backend::flush(&mut self.inner)
+    }
+}
+
+#[test]
+fn flicker1_forced_repaint_rewrites_all_cells_without_physical_clear() {
+    use ratatui::widgets::Paragraph;
+    let mut terminal = ratatui::Terminal::new(CountingBackend::new(20, 4)).unwrap();
+    terminal
+        .draw(|f| f.render_widget(Paragraph::new("hello"), f.area()))
+        .unwrap();
+    let first = terminal.backend().cells_drawn;
+    assert!(first > 0);
+    assert_eq!(terminal.backend().clear_calls, 0);
+    // 与 run loop 的 force_redraw 路径一致：只重置后备缓冲，不物理清屏。
+    terminal.swap_buffers();
+    terminal
+        .draw(|f| f.render_widget(Paragraph::new("hello"), f.area()))
+        .unwrap();
+    assert_eq!(
+        terminal.backend().clear_calls,
+        0,
+        "强制重绘不得调用 clear/clear_region（否则 1Hz 清屏闪烁）"
+    );
+    assert_eq!(
+        terminal.backend().cells_drawn,
+        first * 2,
+        "重置后备缓冲后应原地全量重写内容单元格"
+    );
+    // 对照：旧的 terminal.clear() 正是被禁止的物理清屏路径。
+    terminal.clear().unwrap();
+    assert_eq!(terminal.backend().clear_calls, 1);
+}

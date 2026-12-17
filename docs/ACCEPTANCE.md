@@ -2397,6 +2397,6 @@
 ## 209. PDF-LIMIT — 大 PDF 仅第一页与焦点返回重绘（见 SPEC PDF-LIMIT / VIEW-CONTRACT §3.3/§4.2/§7）
 
 - [x] PL-1 大 PDF 阈值：≥64MiB 的 PDF 在 S2 强制只渲染第 0 页（`refresh_pdf_page_async` 与渲染分支均钳制），`[`/`]` 不翻页并给「PDF 超过 64MiB，仅预览第一页（不支持翻页）」提示；小 PDF 仍可翻页；阈值固定不配置（待验）。
-- [x] PL-2 焦点返回重绘：`FocusGained` 强制重绘；tmux 下 1 秒周期清屏重绘（复用器不转发焦点事件也生效）；`pdf_page_pending` 纳入 `has_pending_background_work`，后台 PDF 页结果不被 idle skip 吞掉（待验）。
+- [x] PL-2 焦点返回重绘：`FocusGained` 强制重绘；全量重绘只重置后备缓冲原地重写、禁止物理清屏（FLICKER-1：无 1Hz 清屏闪烁）；tmux 仅当 `focus-events` 未确认开启时按 1 秒周期兜底；`pdf_page_pending` 纳入 `has_pending_background_work`，后台 PDF 页结果不被 idle skip 吞掉。
 - [x] PL-3 S2 退出：`Tab`/`Esc` 无条件退出查看区回列表并复位键位表；行号输入态 `Esc` 取消不变；大 PDF 场景同样有效；回归测试覆盖（待验）。
 - [ ] PL-4 门禁与人工项：fmt / clippy all-targets / build / test / harness 十六条 / `--version` 全过；真实 tmux 焦点切换与 214MB PDF 视觉为人工 deferred，不虚报通过。
