@@ -2139,4 +2139,4 @@
 
 - [x] SCROLL-FIX-1 状态列/索引就绪轻量缓存探测（FIX）：`badge_for`/`index_ready`/`preindex_entries` 禁止每帧整文件读取/反序列化 `.idx`；改为 O(1) 存在性+头 magic 探测（行为语义不变）；回归测试 + pty 大索引样本复测；L0 门禁后提交
 - [x] SCROLL-FIX-2 预览 worker 竞争与空闲重绘（FIX）：Office/Archive 等 special 目标不再由 `refresh_viewer_async` 投递通用 Viewer 载荷/递增共享代次；状态栏消息变化才驱动空闲重绘（保留归档索引 spinner 动画），消除预览开启后空闲循环重绘；回归测试 + pty 复测；L0 门禁后提交
-- [ ] SCROLL-FIX-3 验收与文档同步（DOC）：ACCEPTANCE §211 勾选可自动项、人工项 deferred；STATE/PLAN/NOTES/TASKS 同步；L0 全过；L1 异步如实记录
+- [x] SCROLL-FIX-3 验收与文档同步（DOC）：ACCEPTANCE §211 勾选可自动项、人工项 deferred；STATE/PLAN/NOTES/TASKS 同步；L0 全过；L1 异步如实记录
