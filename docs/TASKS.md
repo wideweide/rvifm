@@ -2131,4 +2131,4 @@
 - [x] PREVIEW-FIX-2 PDF 视觉页 S1 启动与渲染去同步（FIX）：`refresh_pdf_page_async` 去 `preview_focus` 依赖；渲染分支 S1/S2 统一读缓存视觉页；worker 解码+预缩放，渲染走 ThreadProtocol 缓存；run loop 后台收割前置 + dirty 防 idle skip 吞结果帧；回归测试与 pty 实测（含无文本 PDF 首页、按住 `j` 松手）
 - [x] PREVIEW-FIX-3 S2 查看区标签切换（FIX）：预览焦点下 `Ngt`/`gt`/`gT`/`gn`/`gc` 支持计数与全局 tab 语义，切换后键位表跟随新 tab 预览焦点；回归测试与 pty 实测 `3gt`
 - [x] PREVIEW-FIX-4 tmux 焦点返回 PDF 重绘（FIX）：核验 FocusGained/周期兜底与缓存协议重绘恢复；按根因修复并补回归/pty 字节流验证；真实 tmux 视觉人工 deferred
-- [ ] PREVIEW-FIX-5 验收与文档同步（DOC）：ACCEPTANCE §210、STATE、NOTES、PLAN/TASKS 同步；L0 全过（fmt/clippy all-targets/build/test/harness/--version/--help）；L1 异步诚实记录
+- [x] PREVIEW-FIX-5 验收与文档同步（DOC）：ACCEPTANCE §210、STATE、NOTES、PLAN/TASKS 同步；L0 全过（fmt/clippy all-targets/build/test/harness/--version/--help）；L1 异步诚实记录
