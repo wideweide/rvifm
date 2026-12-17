@@ -374,24 +374,33 @@ m{字符}    标记当前条目（".." 行 = 当前目录）
 ### Shell 集成（`rvifm init`）
 
 ```bash
-eval "$(rvifm init bash)"    # bash；zsh/fish/powershell 同理
+eval "$(rvifm init bash)"    # bash/zsh 同理
+rvifm init fish | source     # fish
 ```
 
-`cd` 后自动记录 + Ctrl-T 调 pick，并提供 frecency shell 函数：
+`cd` 后仅在目录变化时自动记录（跳过 `/tmp`、`/run`、`/sys`、`/proc`），
+Ctrl-T 打开交互路径选择器，并提供 frecency shell 函数：
 
 ```
-j [query]    cd 到最优匹配目录（空参 → $HOME）
-ji [query]   交互目录选择器
-J [query]    输出文件路径
-jc [query]   选中文件复制到剪贴板（wl-copy / xclip）
-je [query]   选中文件用 $EDITOR 打开
-o [query]    unified 交互历史（dir + file 合并）
+j [query]    cd 到最优匹配目录（空参 → $HOME；`-` / 已存在目录直通）
+ji [query]   交互目录选择器，选中后 cd
+o [query]    unified 历史：选目录 cd / 选文件输出路径（空参交互）
 M <keyword>  给当前目录打 keyword 书签
 ```
 
-Neovim 集成：手动在 `init.lua` 加入
-`dofile("<rvifm>/integrate/nvim-rvifm-frecency.lua")`，打开文件即异步记录。
-安装脚本 `integrate/install.sh`（注册 eval + 自检；旧 SQLite 历史不迁移，
+> 按用户裁决，不提供原项目的 `J`/`jc`/`je` 三个 shell 辅助函数（命令过多难记）；
+> TUI 内 `:J` 命令仍可用。
+
+Neovim 集成：`integrate/install.sh` 会自动把 `nvim-rvifm-frecency.lua`
+安装到 `~/.config/nvim/rvifm-frecency.lua` 并在存在的 `~/.config/nvim/init.lua`
+末尾写入带标记的 `dofile(...)` 行（已有标记/旧 frecency 冲突时跳过并提示）；
+也可手动 `dofile("<rvifm>/integrate/nvim-rvifm-frecency.lua")`。打开已有文件时
+自动用 `rvifm recent --topic file --within 5` 去重（避免 rvifm 打开 + Neovim
+钩子重复计分）。
+
+安装脚本 `integrate/install.sh`（自动检测 bash/fish/zsh 并注册幂等行、自动
+安装并注册 Neovim、输出每个集成状态；支持 `--dry-run` / `--unregister` /
+`--uninstall`；自检 `rvifm --version` / `rvifm list`；旧 SQLite 历史不迁移，
 shell 端 remove/undo 不实现——用 TUI 内 `d` 键）。
 
 ## 9. 视图与标签

@@ -346,3 +346,4 @@
 | ALIGN-VIEW | 搜索结果视图与目录列表一致性修复（2026-12-07 蒸馏） | 6 项：FIX-FOCUS · FIX-BROWSE-SEARCH · ALIGN-MOUSE · FIX-MULTISELECT · ALIGN-CONFIRM · DOC-SYNC | FIND-UX, SEARCH-UX, VIEW/SEARCH/STATUSLINE 契约 | ✅ 完成（6/6，2026-12-07；harness 十六条全绿） | **不发布** |
 | PREVIEW-FIX | PDF 预览启动/性能、后台重画、S2 标签切换与滚动积压（2026-12-17） | 5 项：契约先行 · S1 启动/渲染去同步/结果必画 · S2 标签序列 · 焦点返回核验/回归 · 验收文档 | FLICKER-1 / VIEW-CONTRACT | ✅ 完成（5/5，2026-12-17；L0 全过；真实 tmux 视觉人工 deferred） | **不发布** |
 | SCROLL-FIX | 目录滚动卡顿、松手积压与预览空闲重绘（2026-12-17 用户实测反馈） | 3 项：状态列轻量缓存探测 · 预览 worker 竞争与空闲重绘 · 验收文档 | ARCHIVE-CONTRACT / VIEW-CONTRACT | ✅ 完成（3/3，2026-12-17；L0 全过；自动 pty 验证） | **不发布** |
+| FRE-INTEG | frecency 集成安装与 shell/Neovim 对齐（2026-12-17） | 4 项：对齐审计与契约 · shell 对齐（不含 J/jc/je） · 安装脚本/Neovim 自动注册与去重 · 验收文档 | FRE / FRECENCY-CONTRACT | ✅ 完成（4/4，2026-12-17；L0 全过；自动 pty/headless 验证） | **不发布** |

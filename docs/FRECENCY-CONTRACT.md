@@ -140,7 +140,7 @@ ScoredEntry (运行时排序用)
 
 | 函数 | 语义 | 实现（参考，非契约） |
 |---|---|---|
-| `j [query]` | cd 到最优匹配目录（cd 兼容） | 空参 → `$HOME`；单参 `-` → 上一目录；单参且为已存在目录 → 直接进入；否则取 `rvifm list --topic dir --query "$*"` 首行最优匹配并 `builtin/command cd`；无匹配 stderr 报错、退出 1 |
+| `j [query]` | cd 到最优匹配目录（cd 兼容） | 空参 → `$HOME`；单参 `-` → 上一目录（fish 用 `cd -`，其 `builtin cd` 不支持 `-`）；单参且为已存在目录 → 直接进入；否则取 `rvifm list --topic dir --query "$*"` 首行最优匹配并 `builtin/command cd`；无匹配 stderr 报错、退出 1 |
 | `ji [query]` | 交互目录选择器并进入选中目录 | `rvifm list --topic dir --interactive [--query ...]` 捕获选中路径后 cd；取消/空输出安静返回 0 |
 | `o [query]` | unified 历史跳转（对齐原项目 o） | 单参已存在目录 → cd、已存在文件 → 输出绝对路径；非空 query → 取 `rvifm list --topic unified --query "$*"` 首行；空参 → `--interactive` 交互选择；选中目录 cd，选中文件输出绝对路径；无匹配 stderr 报错、退出 1 |
 | `M <kw>` | 给当前 `$PWD` 打关键词书签 | `rvifm record --topic dir --keyword <kw> "$PWD"` |

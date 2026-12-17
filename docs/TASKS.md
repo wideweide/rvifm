@@ -2146,6 +2146,6 @@
 > 来源：用户运行 `integrate/install.sh` 后追问——fish 未安装/无提示；Neovim 为何只打印手动 dofile 而不自动写入 `init.lua`（除非冲突）；要求参考 `/home/dlt/Source/frecency` 并核对此前 FRE 批次；明确**不对齐 `J`/`jc`/`je`**（太多难记）。审计与决策见 NOTES「FRE-INTEG」节；契约见 FRECENCY-CONTRACT §3.3/§3.6/§3.7/§4/§5。编号冲突检查：`FRE-INTEG` 前缀零命中。不引入新 crate、不新增配置项、不自动发版。
 
 - [x] FRE-INTEG-1 对齐审计与契约先行（DOC）：核对独立 frecency 的 install.sh/shell/Neovim 行为与 FRE 批次差异写入 NOTES；更新 FRECENCY-CONTRACT（树除 J/jc/je、j/ji/o 对齐、`list --interactive`、`recent`、安装脚本自动 fish/Neovim 与冲突/幂等、Neovim 路径与 5s 去重）与 SPEC FRE/FRE-INTEG；TASKS 登记
-- [ ] FRE-INTEG-2 shell 集成对齐（FEAT/FIX）：移除 `J`/`jc`/`je`；`j` 支持空参/HOME、`-`、已存在目录与最优匹配；`ji`/`o` 真正交互选择并 cd/输出路径；Ctrl-T 用 `list --interactive` 可用；`rvifm list --interactive` 在 stdout 非 TTY 时用 `/dev/tty` 渲染 UI 并 stdout 输出选中项；更新 shell_init 回归测试
-- [ ] FRE-INTEG-3 安装脚本与 Neovim 集成对齐（FEAT/FIX）：`integrate/install.sh` 自动检测 fish/bash/zsh 并注册幂等标记、支持 dry-run/unregister/uninstall 与冲突提示；存在 `init.lua` 时安装 Lua 副本并自动写入标记 dofile 行（已有标记/冲突跳过并说明）；Neovim 钩子对齐路径保留与 5s 去重（新增只读 `rvifm recent`）；测试与 pty 验证
-- [ ] FRE-INTEG-4 验收与文档同步（DOC）：ACCEPTANCE 新增 FRE-INTEG 节勾选可自动项；README/GUIDE/integrate README/STATE/PLAN/NOTES/TASKS 同步；L0 全过；L1 异步如实记录
+- [x] FRE-INTEG-2 shell 集成对齐（FEAT/FIX）：移除 `J`/`jc`/`je`；`j` 支持空参/HOME、`-`、已存在目录与最优匹配；`ji`/`o` 真正交互选择并 cd/输出路径；Ctrl-T 用 `list --interactive` 可用；`rvifm list --interactive` 在 stdout 非 TTY 时用 `/dev/tty` 渲染 UI 并 stdout 输出选中项；更新 shell_init 回归测试
+- [x] FRE-INTEG-3 安装脚本与 Neovim 集成对齐（FEAT/FIX）：`integrate/install.sh` 自动检测 fish/bash/zsh 并注册幂等标记、支持 dry-run/unregister/uninstall 与冲突提示；存在 `init.lua` 时安装 Lua 副本并自动写入标记 dofile 行（已有标记/冲突跳过并说明）；Neovim 钩子对齐路径保留与 5s 去重（新增只读 `rvifm recent`）；测试与 pty 验证
+- [x] FRE-INTEG-4 验收与文档同步（DOC）：ACCEPTANCE 新增 FRE-INTEG 节勾选可自动项；README/GUIDE/integrate README/STATE/PLAN/NOTES/TASKS 同步；L0 全过；L1 异步如实记录
