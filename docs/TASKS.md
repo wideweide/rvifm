@@ -2155,5 +2155,5 @@
 > 来源：用户要求终端 `o`/`ji` 交互式界面、快捷键、模式尽量对齐 rvifm 内 `o` frecency 面板，采用弹窗式样式与外边框，尺寸参考同级 frecency 项目（fzf 90%×80% 圆角弹窗）。决策见 NOTES「FRE-PICK-UI」节；契约见 FRECENCY-CONTRACT §3.2/§6。硬约束：`pick`/`list`/`cmd` 纯只读红线不变（`dd`/`r`/`u` 不写 redb）；不引入新 crate/配置项；`list --interactive` 非 TTY stdout 仍走 `/dev/tty` 且选中路径写 stdout；不自动发版。编号冲突检查：`FRE-PICK-UI` 前缀零命中。
 
 - [x] FRE-PICK-UI-1 契约先行（DOC）：更新 FRECENCY-CONTRACT §3.2（弹窗样式/尺寸/模式/键位/只读红线）与 §6 差异表；SPEC 新增 FRE-PICK-UI 节；NOTES 记录决策；TASKS 登记
-- [ ] FRE-PICK-UI-2 终端选择器弹窗与模式实现（FEAT）：`src/frecency.rs` picker 居中 90%×80% 圆角弹窗外边框 + 标题/列表/预览/三段式状态栏；SEARCH/NORMAL/VISUAL 模式与键位对齐 TUI（Esc→Normal、/、c、j/k/gg/G、Enter/l、w 预览、v Visual、y 复制族、Ctrl-U、Ctrl-J/K）；`dd`/`r`/`u` 只读提示不写存储；回归测试（弹窗几何/圆角、模式状态机、搜索态 j/k 输入、只读无写、预览同源）
+- [x] FRE-PICK-UI-2 终端选择器弹窗与模式实现（FEAT）：`src/frecency.rs` picker 居中 90%×80% 圆角弹窗外边框 + 标题/列表/预览/三段式状态栏；SEARCH/NORMAL/VISUAL 模式与键位对齐 TUI（Esc→Normal、/、c、j/k/gg/G、Enter/l、w 预览、v Visual、y 复制族、Ctrl-U、Ctrl-J/K）；`dd`/`r`/`u` 只读提示不写存储；回归测试（弹窗几何/圆角、模式状态机、搜索态 j/k 输入、只读无写、预览同源）
 - [ ] FRE-PICK-UI-3 验收与文档同步（DOC）：ACCEPTANCE 新增 FRE-PICK-UI 节勾选可自动项（真实终端观感人工 deferred）；GUIDE/README/STATE/PLAN/NOTES/TASKS 同步；L0 全过；L1 异步如实记录

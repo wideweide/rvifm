@@ -11,9 +11,10 @@
 // M8-4（重放评分）、M8-6（pick 子命令）。
 
 use crate::store::Store;
-use ratatui::crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
-use ratatui::text::Line;
+use ratatui::crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use ratatui::text::{Line, Span};
 use ratatui::widgets::{List, ListItem, ListState, Paragraph};
+use std::collections::BTreeSet;
 use std::io::IsTerminal;
 use std::path::Path;
 
@@ -2051,47 +2052,454 @@ enum PickOutcome {
     NoMatch,
 }
 
+/// FRE-PICK-UI：终端选择器模式（对齐 TUI frecency 面板 SEARCH/NORMAL/VISUAL）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PickMode {
+    Search,
+    Normal,
+    Visual,
+}
+
+/// 选择器按键处理结果。
+#[derive(Debug, PartialEq, Eq)]
+enum PickAction {
+    Continue,
+    Selected(String),
+    Cancelled,
+    NoMatch,
+}
+
+/// 终端选择器状态（纯内存；只读红线——不含任何 redb/事件写入操作）。
+struct PickState {
+    query: String,
+    cursor: usize,
+    scroll: usize,
+    preview: bool,
+    mode: PickMode,
+    /// VISUAL 锚点（可见结果下标）。
+    visual_anchor: Option<usize>,
+    /// `gg` 前缀待决。
+    g_pending: bool,
+    /// Normal `dd` 第一键待决（只读提示，不写存储）。
+    d_pending: bool,
+    /// Normal `y` 复制前缀待决。
+    y_pending: bool,
+    /// VISUAL `t` 提交的内存标记（按路径记录，过滤变化不串项）。
+    tags: BTreeSet<String>,
+    message: Option<String>,
+}
+
+impl PickState {
+    fn new(initial_query: &str) -> Self {
+        Self {
+            query: initial_query.to_owned(),
+            cursor: 0,
+            scroll: 0,
+            preview: false,
+            mode: PickMode::Search,
+            visual_anchor: None,
+            g_pending: false,
+            d_pending: false,
+            y_pending: false,
+            tags: BTreeSet::new(),
+            message: None,
+        }
+    }
+
+    fn effective_cursor(&self, len: usize) -> usize {
+        if len == 0 {
+            0
+        } else {
+            self.cursor.min(len - 1)
+        }
+    }
+
+    fn clamp_cursor(&mut self, len: usize) {
+        self.cursor = self.effective_cursor(len);
+    }
+
+    fn clear_pending(&mut self) {
+        self.g_pending = false;
+        self.d_pending = false;
+        self.y_pending = false;
+    }
+
+    fn select_current(&self, hits: &[(String, String, f64)]) -> PickAction {
+        if hits.is_empty() {
+            return PickAction::NoMatch;
+        }
+        let idx = self.effective_cursor(hits.len());
+        PickAction::Selected(hits[idx].0.clone())
+    }
+
+    fn selected_entries<'a>(
+        &self,
+        hits: &'a [(String, String, f64)],
+    ) -> Vec<&'a (String, String, f64)> {
+        if hits.is_empty() {
+            return Vec::new();
+        }
+        match self.mode {
+            PickMode::Visual => {
+                let len = hits.len();
+                let anchor = self.visual_anchor.unwrap_or(self.cursor).min(len - 1);
+                let cur = self.cursor.min(len - 1);
+                let lo = anchor.min(cur);
+                let hi = anchor.max(cur);
+                hits[lo..=hi].iter().collect()
+            }
+            _ => {
+                let idx = self.cursor.min(hits.len() - 1);
+                vec![&hits[idx]]
+            }
+        }
+    }
+
+    /// Normal `yf`/`yn`/`yc`/`yC` 与 Visual `y` 的复制动作（仅剪贴板，不写 redb）。
+    fn copy_yank(&mut self, kind: char, hits: &[(String, String, f64)]) {
+        let selected = self.selected_entries(hits);
+        if selected.is_empty() {
+            self.message = Some("无选中条目".to_owned());
+            return;
+        }
+        if kind == 'c' {
+            let paths: Vec<std::path::PathBuf> = selected
+                .iter()
+                .map(|e| std::path::PathBuf::from(&e.0))
+                .collect();
+            let n = paths.len();
+            if crate::app::exec::copy_file_objects_to_clipboard(&paths) {
+                self.message = Some(format!("已复制 {n} 个文件对象"));
+            } else {
+                self.message = Some("复制失败：剪贴板不可用".to_owned());
+            }
+        } else if kind == 'C' {
+            let mut parts: Vec<String> = Vec::new();
+            for e in &selected {
+                match std::fs::read_to_string(&e.0) {
+                    Ok(t) => parts.push(t),
+                    Err(_) => {
+                        self.message = Some(format!("复制内容失败: {}", e.0));
+                        return;
+                    }
+                }
+            }
+            if crate::app::exec::copy_to_clipboard(&parts.join("\n")) {
+                self.message = Some(format!("copied 内容: {} 项", parts.len()));
+            } else {
+                self.message = Some("复制失败：剪贴板不可用".to_owned());
+            }
+        } else {
+            let lines: Vec<String> = if kind == 'n' {
+                selected
+                    .iter()
+                    .map(|e| {
+                        std::path::Path::new(&e.0)
+                            .file_name()
+                            .map(|n| n.to_string_lossy().into_owned())
+                            .unwrap_or_else(|| e.0.clone())
+                    })
+                    .collect()
+            } else {
+                selected.iter().map(|e| e.0.replace('\\', "/")).collect()
+            };
+            let what = if kind == 'f' { "路径" } else { "名称" };
+            if crate::app::exec::copy_to_clipboard(&lines.join("\n")) {
+                self.message = Some(format!("copied {what}: {} 项", lines.len()));
+            } else {
+                self.message = Some("复制失败：剪贴板不可用".to_owned());
+            }
+        }
+    }
+
+    fn handle_key(&mut self, key: KeyEvent, hits: &[(String, String, f64)]) -> PickAction {
+        if key.kind != KeyEventKind::Press {
+            return PickAction::Continue;
+        }
+        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+        if ctrl && matches!(key.code, KeyCode::Char('c') | KeyCode::Char('C')) {
+            return PickAction::Cancelled;
+        }
+        match self.mode {
+            PickMode::Search => self.handle_search(key, hits),
+            PickMode::Normal => self.handle_normal_like(key, hits),
+            PickMode::Visual => self.handle_visual(key, hits),
+        }
+    }
+
+    fn handle_search(&mut self, key: KeyEvent, hits: &[(String, String, f64)]) -> PickAction {
+        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+        let alt = key.modifiers.contains(KeyModifiers::ALT);
+        let bottom = hits.len().saturating_sub(1);
+        match key.code {
+            KeyCode::Esc => {
+                // SEARCH → NORMAL：保留 query/过滤，光标夹紧。
+                self.mode = PickMode::Normal;
+                self.visual_anchor = None;
+                self.clear_pending();
+                self.message = None;
+                self.clamp_cursor(hits.len());
+            }
+            KeyCode::Enter => return self.select_current(hits),
+            KeyCode::Backspace => {
+                self.query.pop();
+                self.cursor = 0;
+            }
+            KeyCode::Up => {
+                self.cursor = self.effective_cursor(hits.len()).saturating_sub(1);
+            }
+            KeyCode::Down => {
+                self.cursor = (self.effective_cursor(hits.len()) + 1).min(bottom);
+            }
+            KeyCode::Char('j') if ctrl => {
+                self.cursor = (self.effective_cursor(hits.len()) + 1).min(bottom);
+            }
+            KeyCode::Char('k') if ctrl => {
+                self.cursor = self.effective_cursor(hits.len()).saturating_sub(1);
+            }
+            KeyCode::Char('u') if ctrl => {
+                self.query.clear();
+                self.cursor = 0;
+            }
+            KeyCode::Char(c) if !ctrl && !alt && !c.is_control() => {
+                self.query.push(c);
+                self.cursor = 0;
+            }
+            _ => {}
+        }
+        PickAction::Continue
+    }
+
+    fn handle_normal_like(&mut self, key: KeyEvent, hits: &[(String, String, f64)]) -> PickAction {
+        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+        let alt = key.modifiers.contains(KeyModifiers::ALT);
+        if ctrl || alt {
+            self.clear_pending();
+            return PickAction::Continue;
+        }
+        let bottom = hits.len().saturating_sub(1);
+        // y 前缀：下一键必须是 f/n/c/C。
+        if self.y_pending {
+            self.y_pending = false;
+            if let KeyCode::Char(kind @ ('f' | 'n' | 'c' | 'C')) = key.code {
+                self.copy_yank(kind, hits);
+            }
+            return PickAction::Continue;
+        }
+        // dd 两键：只读提示，不写存储。
+        if self.d_pending {
+            self.d_pending = false;
+            if key.code == KeyCode::Char('d') {
+                self.message = Some("只读选择器：不能删除 frecency 记录".to_owned());
+                return PickAction::Continue;
+            }
+        }
+        // gg / gi 前缀。
+        if self.g_pending {
+            self.g_pending = false;
+            match key.code {
+                KeyCode::Char('g') => {
+                    self.cursor = 0;
+                    self.message = None;
+                    return PickAction::Continue;
+                }
+                KeyCode::Char('i') => {
+                    self.message = Some("终端选择器不支持 git TUI".to_owned());
+                    return PickAction::Continue;
+                }
+                _ => {}
+            }
+        }
+        match key.code {
+            KeyCode::Esc => return PickAction::Cancelled,
+            KeyCode::Enter | KeyCode::Char('l') => return self.select_current(hits),
+            KeyCode::Char('j') | KeyCode::Down => {
+                self.cursor = (self.effective_cursor(hits.len()) + 1).min(bottom);
+            }
+            KeyCode::Char('k') | KeyCode::Up => {
+                self.cursor = self.effective_cursor(hits.len()).saturating_sub(1);
+            }
+            KeyCode::Char('g') => {
+                self.g_pending = true;
+            }
+            KeyCode::Char('G') => {
+                self.cursor = bottom;
+            }
+            KeyCode::Char('/') => {
+                // NORMAL → SEARCH：保留 query，光标归 0。
+                self.mode = PickMode::Search;
+                self.visual_anchor = None;
+                self.clear_pending();
+                self.cursor = 0;
+                self.message = None;
+            }
+            KeyCode::Char('c') => {
+                self.mode = PickMode::Normal;
+                self.visual_anchor = None;
+                self.query.clear();
+                self.cursor = 0;
+                self.clear_pending();
+                self.message = Some("已清空搜索词（按 / 重新搜索）".to_owned());
+            }
+            KeyCode::Char('w') => {
+                self.preview = !self.preview;
+                self.message = Some(if self.preview {
+                    "已打开预览".to_owned()
+                } else {
+                    "已关闭预览".to_owned()
+                });
+            }
+            KeyCode::Char('v') => {
+                self.cursor = self.effective_cursor(hits.len());
+                self.visual_anchor = Some(self.cursor);
+                self.mode = PickMode::Visual;
+                self.clear_pending();
+                self.message = None;
+            }
+            KeyCode::Char('d') => {
+                if self.mode == PickMode::Normal {
+                    self.d_pending = true;
+                } else {
+                    self.message = Some("只读选择器：不能删除 frecency 记录".to_owned());
+                }
+            }
+            KeyCode::Char('r') => {
+                self.message = Some("只读选择器：不能修改书签".to_owned());
+            }
+            KeyCode::Char('u') => {
+                self.message = Some("只读选择器：不能撤销 frecency 修改".to_owned());
+            }
+            KeyCode::Char('e') => {
+                self.message = Some("终端选择器不支持编辑文件".to_owned());
+            }
+            KeyCode::Char('y') => {
+                if self.mode == PickMode::Normal {
+                    self.y_pending = true;
+                }
+            }
+            KeyCode::Char(c) if !c.is_whitespace() => {
+                self.message = Some(format!("NORMAL 模式：按 / 进入搜索（忽略 {c}）"));
+            }
+            _ => {}
+        }
+        PickAction::Continue
+    }
+
+    fn handle_visual(&mut self, key: KeyEvent, hits: &[(String, String, f64)]) -> PickAction {
+        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+        let alt = key.modifiers.contains(KeyModifiers::ALT);
+        if ctrl || alt {
+            self.g_pending = false;
+            return PickAction::Continue;
+        }
+        let bottom = hits.len().saturating_sub(1);
+        if self.g_pending {
+            self.g_pending = false;
+            match key.code {
+                KeyCode::Char('g') => {
+                    self.cursor = 0;
+                    self.message = None;
+                    return PickAction::Continue;
+                }
+                KeyCode::Char('i') => {
+                    self.message = Some("终端选择器不支持 git TUI".to_owned());
+                    return PickAction::Continue;
+                }
+                _ => {}
+            }
+        }
+        self.clamp_cursor(hits.len());
+        match key.code {
+            KeyCode::Esc | KeyCode::Char('v') => {
+                self.mode = PickMode::Normal;
+                self.visual_anchor = None;
+                self.g_pending = false;
+                self.message = None;
+            }
+            KeyCode::Char('j') | KeyCode::Down => {
+                self.cursor = (self.cursor + 1).min(bottom);
+            }
+            KeyCode::Char('k') | KeyCode::Up => {
+                self.cursor = self.cursor.saturating_sub(1);
+            }
+            KeyCode::Char('G') => {
+                self.cursor = bottom;
+            }
+            KeyCode::Char('g') => {
+                self.g_pending = true;
+            }
+            KeyCode::Char('t') => {
+                let len = hits.len();
+                if len > 0 {
+                    let anchor = self.visual_anchor.unwrap_or(self.cursor).min(len - 1);
+                    let cur = self.cursor.min(len - 1);
+                    let lo = anchor.min(cur);
+                    let hi = anchor.max(cur);
+                    let paths: Vec<String> = hits[lo..=hi]
+                        .iter()
+                        .map(|(path, _, _)| path.clone())
+                        .collect();
+                    let all_marked = paths.iter().all(|p| self.tags.contains(p));
+                    for path in paths {
+                        if all_marked {
+                            self.tags.remove(&path);
+                        } else {
+                            self.tags.insert(path);
+                        }
+                    }
+                }
+                let n = self.tags.len();
+                self.mode = PickMode::Normal;
+                self.visual_anchor = None;
+                self.g_pending = false;
+                self.message = Some(format!("已标记 {n} 项"));
+            }
+            KeyCode::Char('y') => {
+                self.copy_yank('f', hits);
+            }
+            KeyCode::Char('d') => {
+                self.message = Some("只读选择器：不能删除 frecency 记录".to_owned());
+            }
+            KeyCode::Char('u') => {
+                self.message = Some("只读选择器：不能撤销 frecency 修改".to_owned());
+            }
+            KeyCode::Enter | KeyCode::Char('l') => {
+                return self.select_current(hits);
+            }
+            _ => return self.handle_normal_like(key, hits),
+        }
+        PickAction::Continue
+    }
+}
+
+/// 候选过滤与排序（叶子/全路径 ci 子串；score 降序再按路径）。
+fn pick_matches(q: &str, candidates: &[(String, String, f64)]) -> Vec<(String, String, f64)> {
+    let mut hit: Vec<(String, String, f64)> = candidates
+        .iter()
+        .filter(|(path, _, _)| {
+            q.is_empty() || ci_contains(leaf_of(path), q) || ci_contains(path, q)
+        })
+        .cloned()
+        .collect();
+    hit.sort_by(|a, b| b.2.total_cmp(&a.2).then(a.0.cmp(&b.0)));
+    hit
+}
+
 /// 交互选择主循环（与终端后端解耦：stdout TTY 与 /dev/tty 分支共用）。
 fn run_pick_loop<B: ratatui::backend::Backend>(
     terminal: &mut ratatui::Terminal<B>,
     candidates: &[(String, String, f64)],
     initial_query: &str,
+    icons_enabled: bool,
 ) -> PickOutcome {
-    let mut query = initial_query.to_owned();
-    let mut cursor: usize = 0;
-    let mut scroll: usize = 0;
-    // M86-2：独立 pick 默认单栏；w 激活阅览模式后切双栏。
-    let mut preview = false;
-
-    let matches = |q: &str, candidates: &[(String, String, f64)]| -> Vec<(String, String, f64)> {
-        let mut hit: Vec<(String, String, f64)> = candidates
-            .iter()
-            .filter(|(path, _, _)| {
-                q.is_empty() || ci_contains(leaf_of(path), q) || ci_contains(path, q)
-            })
-            .cloned()
-            .collect();
-        hit.sort_by(|a, b| b.2.total_cmp(&a.2).then(a.0.cmp(&b.0)));
-        hit
-    };
-
+    let mut state = PickState::new(initial_query);
     // AUDIT-3：预览与 TUI 同源——图像经 ImageEngine（与 TUI 预览一致）。
     let mut image_engine = crate::image::ImageEngine::detect();
     loop {
-        let hits = matches(&query, candidates);
-        if cursor >= hits.len() {
-            cursor = hits.len().saturating_sub(1);
-        }
+        let hits = pick_matches(&state.query, candidates);
+        state.clamp_cursor(hits.len());
         let draw_result = terminal.draw(|frame| {
-            draw_pick_ui(
-                frame,
-                &query,
-                cursor,
-                &hits,
-                &mut scroll,
-                &mut image_engine,
-                preview,
-            );
+            draw_pick_ui(frame, &mut state, &hits, &mut image_engine, icons_enabled);
         });
         if let Err(e) = draw_result {
             eprintln!("rvifm pick: 渲染失败: {e}");
@@ -2099,38 +2507,14 @@ fn run_pick_loop<B: ratatui::backend::Backend>(
         }
 
         match event::read() {
-            Ok(Event::Key(key))
-                if key.kind == KeyEventKind::Press
-                    && (key.code == KeyCode::Esc
-                        || (key.code == KeyCode::Char('c')
-                            && key.modifiers.contains(KeyModifiers::CONTROL))) =>
-            {
-                return PickOutcome::Cancelled;
+            Ok(Event::Key(key)) if key.kind == KeyEventKind::Press => {
+                match state.handle_key(key, &hits) {
+                    PickAction::Continue => {}
+                    PickAction::Selected(path) => return PickOutcome::Selected(path),
+                    PickAction::Cancelled => return PickOutcome::Cancelled,
+                    PickAction::NoMatch => return PickOutcome::NoMatch,
+                }
             }
-            Ok(Event::Key(key)) if key.kind == KeyEventKind::Press => match key.code {
-                KeyCode::Enter => {
-                    if hits.is_empty() {
-                        return PickOutcome::NoMatch;
-                    }
-                    return PickOutcome::Selected(hits[cursor].0.clone());
-                }
-                KeyCode::Backspace => {
-                    query.pop();
-                }
-                KeyCode::Down | KeyCode::Char('j') if !hits.is_empty() => {
-                    cursor = (cursor + 1).min(hits.len() - 1);
-                }
-                KeyCode::Up | KeyCode::Char('k') if !hits.is_empty() => {
-                    cursor = cursor.saturating_sub(1);
-                }
-                KeyCode::Char('w') => {
-                    preview = !preview;
-                }
-                KeyCode::Char(c) => {
-                    query.push(c);
-                }
-                _ => {}
-            },
             _ => {}
         }
     }
@@ -2141,6 +2525,7 @@ fn run_pick_loop<B: ratatui::backend::Backend>(
 fn run_pick_on_tty(
     candidates: &[(String, String, f64)],
     initial_query: &str,
+    icons_enabled: bool,
 ) -> std::io::Result<PickOutcome> {
     use ratatui::backend::CrosstermBackend;
     use ratatui::crossterm::execute;
@@ -2177,28 +2562,35 @@ fn run_pick_on_tty(
             return Err(e);
         }
     };
-    let outcome = run_pick_loop(&mut terminal, candidates, initial_query);
+    let outcome = run_pick_loop(&mut terminal, candidates, initial_query, icons_enabled);
     let _ = terminal.show_cursor();
     let _ = execute!(terminal.backend_mut(), LeaveAlternateScreen);
     let _ = disable_raw_mode();
     Ok(outcome)
 }
 
-/// ratatui 自绘选择器（M8-6；NOTES §4.5 允许 skim 不达标时降级为自绘）。
-/// 输入查询实时过滤（叶子/全路径 ci 子串），↑/↓/j/k 移动，Enter 选中。
-/// stdout 为 TTY 时 UI/结果同一终端；FRE-INTEG 在 stdout 非 TTY（命令替换）
-/// 时把 UI 渲染到 `/dev/tty`，仅把选中路径写到 stdout。
+/// ratatui 自绘选择器（M8-6；FRE-PICK-UI 对齐 TUI frecency 面板与弹窗样式）。
+/// 输入查询实时过滤（叶子/全路径 ci 子串），SEARCH/NORMAL/VISUAL 三态，
+/// Enter/l 选中。stdout 为 TTY 时 UI/结果同一终端；FRE-INTEG 在 stdout 非 TTY
+/// （命令替换）时把 UI 渲染到 `/dev/tty`，仅把选中路径写到 stdout。
+/// **纯只读**：不写 redb/events.pending、不推进 tick。
 fn pick_interactive(
     candidates: &[(String, String, f64)],
     initial_query: &str,
 ) -> std::io::Result<()> {
+    // 与 TUI 对齐：读取用户配置的主题/图标选项（只读，不创建/不写配置）。
+    let cfg = crate::config::load().unwrap_or_default();
+    if let Some(name) = cfg.ui.theme.as_deref() {
+        let _ = crate::theme::activate(name);
+    }
+    let icons_enabled = cfg.ui.icons;
     let outcome = if std::io::stdout().is_terminal() {
         let mut terminal = ratatui::init();
-        let outcome = run_pick_loop(&mut terminal, candidates, initial_query);
+        let outcome = run_pick_loop(&mut terminal, candidates, initial_query, icons_enabled);
         ratatui::restore();
         outcome
     } else {
-        run_pick_on_tty(candidates, initial_query)?
+        run_pick_on_tty(candidates, initial_query, icons_enabled)?
     };
     match outcome {
         PickOutcome::Selected(path) => {
@@ -2210,30 +2602,72 @@ fn pick_interactive(
     }
 }
 
-/// AUDIT-3：pick 选择器 UI——查询行 + 候选列表 + 右侧预览窗格。
-/// 预览与 TUI **同源**（SPEC §4.9）：文本/目录/Office/PDF 文本走共享
-/// `render_preview`，图像走 `ImageEngine`；同一进程内完成，不 fork/exec
-/// 外部命令。宽终端（≥60 列）双栏，窄终端降级单栏（预览隐藏）。
+/// FRE-PICK-UI：居中弹窗区域（90% 宽 × 80% 高，对齐同级 frecency 项目
+/// fzf `--tmux 90%,80%`；小终端钳制到终端范围，至少 1×1）。
+fn pick_popup_rect(area: ratatui::layout::Rect) -> ratatui::layout::Rect {
+    let w = ((u32::from(area.width) * 90 / 100) as u16)
+        .max(1)
+        .min(area.width);
+    let h = ((u32::from(area.height) * 80 / 100) as u16)
+        .max(1)
+        .min(area.height);
+    ratatui::layout::Rect {
+        x: area.x + area.width.saturating_sub(w) / 2,
+        y: area.y + area.height.saturating_sub(h) / 2,
+        width: w,
+        height: h,
+    }
+}
+
+/// FRE-PICK-UI：终端选择器 UI——居中圆角弹窗（标题/搜索输入行 + 候选列表 +
+/// 可选右侧预览窗格 + 三段式状态栏）。列表行、预览均与 TUI frecency 面板同源。
 fn draw_pick_ui(
     frame: &mut ratatui::Frame,
-    query: &str,
-    cursor: usize,
+    state: &mut PickState,
     hits: &[(String, String, f64)],
-    scroll: &mut usize,
     image_engine: &mut crate::image::ImageEngine,
-    preview: bool,
+    icons_enabled: bool,
 ) {
     use ratatui::layout::Constraint;
-    let [query_area, body] =
-        ratatui::layout::Layout::vertical([Constraint::Length(3), Constraint::Min(0)])
-            .areas(frame.area());
-    // M86-2：搜索框占满弹层宽度并带边框；w 之前为单栏，之后才分出预览栏。
-    let search_box = ratatui::widgets::Block::bordered().title("搜索");
-    frame.render_widget(
-        Paragraph::new(format!("/{query}▋")).block(search_box),
-        query_area,
-    );
-    let (list_area, preview_area) = if preview && body.width >= 60 {
+    use ratatui::style::{Color, Modifier, Style};
+    use ratatui::widgets::{Block, BorderType, Clear};
+    use unicode_width::UnicodeWidthStr;
+
+    let popup = pick_popup_rect(frame.area());
+    frame.render_widget(Clear, popup);
+    let outer = Block::bordered()
+        .border_type(BorderType::Rounded)
+        .border_style(crate::app::pane_border_style(true));
+    let inner = outer.inner(popup);
+    frame.render_widget(outer, popup);
+    if inner.width == 0 || inner.height == 0 {
+        return;
+    }
+    let [title_area, body, status_area] = ratatui::layout::Layout::vertical([
+        Constraint::Length(1),
+        Constraint::Min(0),
+        Constraint::Length(1),
+    ])
+    .areas(inner);
+
+    // 标题行：SEARCH 共享搜索输入行；NORMAL/VISUAL 显示 `Frecency - [filter q]`。
+    let title_base = crate::app::vifm_style("TopLineSel");
+    if state.mode == PickMode::Search {
+        crate::app::render_search_input_line(frame, title_area, &state.query, title_base);
+    } else {
+        let filter = if state.query.is_empty() {
+            String::new()
+        } else {
+            format!(" - [filter {}]", state.query)
+        };
+        let title = format!("Frecency{filter}");
+        frame.render_widget(
+            Paragraph::new(Line::from(Span::from(title))).style(title_base),
+            title_area,
+        );
+    }
+
+    let (list_area, preview_area) = if state.preview && body.width >= 60 {
         let [l, p] = ratatui::layout::Layout::horizontal([
             Constraint::Percentage(50),
             Constraint::Percentage(50),
@@ -2243,54 +2677,161 @@ fn draw_pick_ui(
     } else {
         (body, ratatui::layout::Rect::default())
     };
+
+    let sel_idx = state.effective_cursor(hits.len());
+    let visual_range = if state.mode == PickMode::Visual {
+        state.visual_anchor.map(|a| {
+            let lo = a.min(sel_idx);
+            let hi = a.max(sel_idx);
+            (lo, hi)
+        })
+    } else {
+        None
+    };
     let items: Vec<ListItem> = hits
         .iter()
-        .map(|(path, _, _)| ListItem::new(Line::from(path.clone())))
+        .enumerate()
+        .map(|(idx, (path, topic, score))| {
+            let is_dir = topic == "dir";
+            let icon_path = if is_dir {
+                std::path::PathBuf::from(format!("{path}/"))
+            } else {
+                std::path::PathBuf::from(path)
+            };
+            let icon = crate::icons::icon_for_active(&icon_path);
+            let icon_s = crate::app::icon_prefix(icon.glyph, is_dir, icons_enabled);
+            let score_text = format!("{score:>7.1}");
+            let used = crate::app::LIST_LEADING_BLANK.chars().count()
+                + icon_s.chars().count()
+                + score_text.len()
+                + 1;
+            let budget = (list_area.width as usize).saturating_sub(used).max(4);
+            let path_text = crate::app::clip_name(path, budget);
+            let mut spans = vec![
+                Span::from(crate::app::LIST_LEADING_BLANK),
+                Span::from(icon_s),
+            ];
+            spans.extend(crate::app::highlight_query_spans(&path_text, &state.query));
+            spans.push(Span::from(" "));
+            let in_visual = visual_range.is_some_and(|(lo, hi)| (lo..=hi).contains(&idx));
+            let selected = idx == sel_idx || in_visual;
+            spans.push(Span::styled(
+                score_text,
+                if selected {
+                    Style::new()
+                } else {
+                    Style::new().fg(Color::Gray)
+                },
+            ));
+            let row_style = if state.mode == PickMode::Visual && state.visual_anchor == Some(idx) {
+                crate::app::visual_cursor_style(true)
+            } else if in_visual {
+                crate::app::visual_selected_style(true)
+            } else if state.tags.contains(path.as_str()) {
+                crate::app::selected_row_style(true)
+            } else {
+                Style::new()
+            };
+            ListItem::new(Line::from(spans)).style(row_style)
+        })
         .collect();
+    let offset = crate::app::frecency_list_offset(sel_idx, list_area.height as usize);
     let mut ls = ListState::default()
-        .with_selected(Some(cursor))
-        .with_offset(*scroll);
+        .with_selected((!hits.is_empty()).then_some(sel_idx))
+        .with_offset(offset);
     frame.render_stateful_widget(
-        List::new(items).highlight_style(
-            ratatui::style::Style::new().add_modifier(ratatui::style::Modifier::REVERSED),
-        ),
+        List::new(items).highlight_style(Style::new().add_modifier(Modifier::REVERSED)),
         list_area,
         &mut ls,
     );
-    *scroll = ls.offset();
+    state.scroll = ls.offset();
 
-    if preview_area.width == 0 || preview_area.height == 0 {
-        return;
-    }
-    let pane = ratatui::widgets::Block::bordered().title("预览");
-    let inner = pane.inner(preview_area);
-    frame.render_widget(pane, preview_area);
-    let Some((path, _, _)) = hits.get(cursor) else {
-        frame.render_widget(Paragraph::new("（无候选）"), inner);
-        return;
-    };
-    let p = std::path::Path::new(path);
-    if crate::preview::preview_kind(p) == crate::preview::PreviewKind::Image {
-        // 图像与 TUI 同源：ImageEngine 协议探测 + halfblocks 回退。
-        if image_engine.render_file(frame, inner, p).is_err() {
-            frame.render_widget(Paragraph::new("图片渲染失败（损坏/超大）"), inner);
+    if preview_area.width > 0 && preview_area.height > 0 {
+        let pane = Block::bordered()
+            .border_type(BorderType::Rounded)
+            .title("预览");
+        let preview_inner = pane.inner(preview_area);
+        frame.render_widget(pane, preview_area);
+        if let Some((path, _, _)) = hits.get(sel_idx) {
+            let p = std::path::Path::new(path);
+            if crate::preview::preview_kind(p) == crate::preview::PreviewKind::Image {
+                // 图像与 TUI 同源：ImageEngine 协议探测 + halfblocks 回退。
+                if image_engine.render_file(frame, preview_inner, p).is_err() {
+                    frame.render_widget(Paragraph::new("图片渲染失败（损坏/超大）"), preview_inner);
+                }
+            } else {
+                // M59-1：文本预览与 TUI 查看器共用 `highlight::styled_lines`（同源高亮）。
+                let text =
+                    crate::preview::read_text_preview(p, preview_inner.height.max(1) as usize);
+                let lines: Vec<String> = text
+                    .lines()
+                    .take(preview_inner.height.max(1) as usize)
+                    .map(str::to_owned)
+                    .collect();
+                let dark = crate::theme::active_variant() != opaline::schema::ThemeVariant::Light;
+                if let Some(styled) = crate::highlight::styled_lines(p, &lines, dark) {
+                    frame.render_widget(Paragraph::new(styled), preview_inner);
+                } else {
+                    let preview =
+                        crate::preview::render_preview(p, preview_inner.height.max(1) as usize);
+                    frame.render_widget(preview.into_paragraph(), preview_inner);
+                }
+            }
+        } else {
+            frame.render_widget(Paragraph::new("（无候选）"), preview_inner);
         }
-        return;
     }
-    // M59-1：文本预览与 TUI 查看器共用 `highlight::styled_lines`（同源高亮）。
-    let text = crate::preview::read_text_preview(p, inner.height.max(1) as usize);
-    let lines: Vec<String> = text
-        .lines()
-        .take(inner.height.max(1) as usize)
-        .map(str::to_owned)
-        .collect();
-    let dark = crate::theme::active_variant() != opaline::schema::ThemeVariant::Light;
-    if let Some(styled) = crate::highlight::styled_lines(p, &lines, dark) {
-        frame.render_widget(ratatui::widgets::Paragraph::new(styled), inner);
-    } else {
-        let preview = crate::preview::render_preview(p, inner.height.max(1) as usize);
-        frame.render_widget(preview.into_paragraph(), inner);
+
+    // 底部三段式状态栏：左段模式 badge、中段 Visual/只读提示、右段 N/M。
+    let badge_name = match state.mode {
+        PickMode::Search => "FRECENCY SEARCH",
+        PickMode::Normal => "FRECENCY NORMAL",
+        PickMode::Visual => "FRECENCY VISUAL",
+    };
+    let mut spans = vec![Span::styled(
+        format!(" {badge_name} "),
+        crate::app::statusline_badge_style(),
+    )];
+    if state.mode == PickMode::Visual
+        && let Some(anchor) = state.visual_anchor
+    {
+        let count = if hits.is_empty() {
+            0
+        } else {
+            let len = hits.len();
+            let lo = anchor.min(sel_idx).min(len - 1);
+            let hi = anchor.max(sel_idx).min(len - 1);
+            hi - lo + 1
+        };
+        spans.push(Span::from(format!("  已选中 {count} 项")));
     }
+    if !state.tags.is_empty() {
+        spans.push(Span::from(format!("  已标记 {} 项", state.tags.len())));
+    }
+    if let Some(m) = state.message.as_deref().filter(|m| !m.is_empty()) {
+        spans.push(Span::styled(
+            format!("  ⚠ {m}"),
+            Style::new()
+                .fg(Color::LightYellow)
+                .add_modifier(Modifier::BOLD),
+        ));
+    }
+    let now = if hits.is_empty() { 0 } else { sel_idx + 1 };
+    let right_text = format!(" {now}/{} ", hits.len());
+    let right_w = UnicodeWidthStr::width(right_text.as_str());
+    let used: usize = spans
+        .iter()
+        .map(|sp| UnicodeWidthStr::width(sp.content.as_ref()))
+        .sum();
+    let gap = (status_area.width as usize).saturating_sub(used + right_w);
+    if gap > 0 {
+        spans.push(Span::from(" ".repeat(gap)));
+    }
+    spans.push(Span::styled(
+        right_text,
+        Style::new().add_modifier(Modifier::DIM),
+    ));
+    frame.render_widget(Paragraph::new(Line::from(spans)), status_area);
 }
 
 #[cfg(test)]
@@ -2318,6 +2859,32 @@ mod tests {
             clock: 0, // 0 = 旧格式兜底（replay 以全局序号回退）
             keyword: String::new(),
         }
+    }
+
+    fn press(code: KeyCode) -> KeyEvent {
+        KeyEvent::new(code, KeyModifiers::NONE)
+    }
+
+    fn press_ctrl(c: char) -> KeyEvent {
+        KeyEvent::new(KeyCode::Char(c), KeyModifiers::CONTROL)
+    }
+
+    fn compact_backend(t: &ratatui::backend::TestBackend, w: u16, h: u16) -> String {
+        (0..h)
+            .flat_map(|y| (0..w).map(move |x| (x, y)))
+            .map(|(x, y)| t.buffer()[(x, y)].symbol().to_owned())
+            .collect::<String>()
+            .chars()
+            .filter(|c| !c.is_whitespace())
+            .collect()
+    }
+
+    fn sample_hits() -> Vec<(String, String, f64)> {
+        vec![
+            ("/tmp/proj-alpha".to_owned(), "dir".to_owned(), 9.0),
+            ("/tmp/proj-beta".to_owned(), "dir".to_owned(), 5.0),
+            ("/tmp/other".to_owned(), "dir".to_owned(), 1.0),
+        ]
     }
 
     #[test]
@@ -3278,16 +3845,10 @@ mod tests {
     #[test]
     fn pick_ui_preview_same_source_as_tui() {
         // AUDIT-3：pick 预览与 TUI 同源——共享 render_preview 内容直接可见；
-        // 宽终端双栏（≥60 列），窄终端降级单栏（预览隐藏）。
+        // FRE-PICK-UI：宽终端弹窗内双栏（主体 ≥60 列），窄终端降级单栏（预览隐藏）。
         // CJK 全角在 TestBackend 渲染为"字+空格"——断言前去空白（M21-E3 坑）。
         let compact = |t: &ratatui::backend::TestBackend, w: u16, h: u16| -> String {
-            (0..h)
-                .flat_map(|y| (0..w).map(move |x| (x, y)))
-                .map(|(x, y)| t.buffer()[(x, y)].symbol().to_owned())
-                .collect::<String>()
-                .chars()
-                .filter(|c| !c.is_whitespace())
-                .collect()
+            compact_backend(t, w, h)
         };
         let tmp = TempDir::new().unwrap();
         std::fs::write(tmp.path().join("hello.txt"), "line1\nline2").unwrap();
@@ -3296,14 +3857,15 @@ mod tests {
             "dir".to_owned(),
             1.0,
         )];
-        let mut scroll = 0usize;
+        let mut state = PickState::new("");
+        state.preview = true;
         let mut engine = crate::image::ImageEngine::halfblocks();
-        // 200 列：列表列 100——候选全路径（宿主临时目录长度不定）不截断
-        // 丢叶子名（AUDIT-18 同款可移植性考量）。
+        // 200 列：弹窗 180 列，列表/预览各 ~89 列——候选全路径（宿主临时目录
+        // 长度不定）不截断丢叶子名（AUDIT-18 同款可移植性考量）。
         let mut terminal =
             ratatui::Terminal::new(ratatui::backend::TestBackend::new(200, 20)).unwrap();
         terminal
-            .draw(|f| draw_pick_ui(f, "", 0, &hits, &mut scroll, &mut engine, true))
+            .draw(|f| draw_pick_ui(f, &mut state, &hits, &mut engine, true))
             .unwrap();
         let text = compact(terminal.backend(), 200, 20);
         assert!(text.contains("预览"), "预览窗格标题: {text}");
@@ -3312,16 +3874,304 @@ mod tests {
             "与 TUI 同源的 render_preview 内容: {text}"
         );
         assert!(text.contains("hello.txt"), "候选列表可见: {text}");
+        assert!(text.contains("FRECENCYSEARCH"), "状态栏模式 badge: {text}");
         // 窄终端：预览隐藏（单栏降级）。
         let mut narrow =
             ratatui::Terminal::new(ratatui::backend::TestBackend::new(40, 12)).unwrap();
         narrow
-            .draw(|f| draw_pick_ui(f, "", 0, &hits, &mut scroll, &mut engine, true))
+            .draw(|f| draw_pick_ui(f, &mut state, &hits, &mut engine, true))
             .unwrap();
         let text2 = compact(narrow.backend(), 40, 12);
         assert!(!text2.contains("预览"), "窄终端单栏无预览: {text2}");
         // 列表可见性不在此断言——候选全路径长度随宿主变化（AUDIT-18 坑），
         // 40 列必然截断；列表渲染已由宽终端用例覆盖。
+    }
+
+    #[test]
+    fn pick_popup_rect_90x80_centered_and_rounded() {
+        // FRE-PICK-UI：弹窗 90%×80% 居中，小终端钳制；圆角外边框可见。
+        let area = ratatui::layout::Rect::new(0, 0, 100, 40);
+        let popup = pick_popup_rect(area);
+        assert_eq!(popup, ratatui::layout::Rect::new(5, 4, 90, 32));
+        assert_eq!(
+            pick_popup_rect(ratatui::layout::Rect::new(0, 0, 40, 12)),
+            ratatui::layout::Rect::new(2, 1, 36, 9)
+        );
+        assert_eq!(
+            pick_popup_rect(ratatui::layout::Rect::new(0, 0, 2, 2)),
+            ratatui::layout::Rect::new(0, 0, 1, 1)
+        );
+        let hits: Vec<(String, String, f64)> = Vec::new();
+        let mut state = PickState::new("");
+        let mut engine = crate::image::ImageEngine::halfblocks();
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 40)).unwrap();
+        terminal
+            .draw(|f| draw_pick_ui(f, &mut state, &hits, &mut engine, true))
+            .unwrap();
+        let buf = terminal.backend().buffer();
+        assert_eq!(buf[(5, 4)].symbol(), "╭", "左上圆角");
+        assert_eq!(buf[(94, 4)].symbol(), "╮", "右上圆角");
+        assert_eq!(buf[(5, 35)].symbol(), "╰", "左下圆角");
+        assert_eq!(buf[(94, 35)].symbol(), "╯", "右下圆角");
+        let text = compact_backend(terminal.backend(), 100, 40);
+        assert!(text.contains("FRECENCYSEARCH"), "默认 SEARCH badge: {text}");
+        assert!(text.contains("0/0"), "空候选计数: {text}");
+    }
+
+    #[test]
+    fn pick_state_search_normal_visual_keys() {
+        // FRE-PICK-UI：SEARCH/NORMAL/VISUAL 状态机与 TUI frecency 键位对齐。
+        let candidates = sample_hits();
+        let hits = pick_matches("", &candidates);
+        assert_eq!(hits.len(), 3);
+
+        // SEARCH：j/k 是文本输入；Ctrl-J/K 与 ↑/↓ 才移动候选；Ctrl-U 清空。
+        let mut state = PickState::new("");
+        state.handle_key(press(KeyCode::Char('j')), &hits);
+        assert_eq!(state.query, "j", "SEARCH 下 j 追加到 query");
+        let j_hits = pick_matches(&state.query, &candidates);
+        state.handle_key(press_ctrl('j'), &j_hits);
+        assert_eq!(state.cursor, 1, "Ctrl-J 下移");
+        state.handle_key(press_ctrl('k'), &j_hits);
+        assert_eq!(state.cursor, 0, "Ctrl-K 上移");
+        state.handle_key(press(KeyCode::Down), &j_hits);
+        assert_eq!(state.cursor, 1, "↓ 下移");
+        state.handle_key(press(KeyCode::Up), &j_hits);
+        assert_eq!(state.cursor, 0, "↑ 上移");
+        state.handle_key(press_ctrl('u'), &j_hits);
+        assert_eq!(state.query, "", "Ctrl-U 清空 query");
+        state.handle_key(press(KeyCode::Char('a')), &hits);
+        state.handle_key(press(KeyCode::Char('l')), &hits);
+        assert_eq!(state.query, "al");
+        // Esc SEARCH → NORMAL 保留过滤。
+        assert_eq!(
+            state.handle_key(press(KeyCode::Esc), &hits),
+            PickAction::Continue
+        );
+        assert_eq!(state.mode, PickMode::Normal);
+        assert_eq!(state.query, "al", "Esc 保留 query");
+        // NORMAL Esc → 取消（退出码 1）。
+        assert_eq!(
+            state.handle_key(press(KeyCode::Esc), &hits),
+            PickAction::Cancelled
+        );
+
+        // NORMAL：j/k/gg/G/Enter/l、c 清空、/ 回 SEARCH。
+        let mut state = PickState::new("");
+        state.handle_key(press(KeyCode::Esc), &hits);
+        state.handle_key(press(KeyCode::Char('j')), &hits);
+        state.handle_key(press(KeyCode::Char('j')), &hits);
+        assert_eq!(state.cursor, 2);
+        state.handle_key(press(KeyCode::Char('j')), &hits);
+        assert_eq!(state.cursor, 2, "末项夹紧");
+        state.handle_key(press(KeyCode::Char('k')), &hits);
+        assert_eq!(state.cursor, 1);
+        state.handle_key(press(KeyCode::Char('G')), &hits);
+        assert_eq!(state.cursor, 2);
+        state.handle_key(press(KeyCode::Char('g')), &hits);
+        state.handle_key(press(KeyCode::Char('g')), &hits);
+        assert_eq!(state.cursor, 0, "gg 回顶");
+        assert_eq!(
+            state.handle_key(press(KeyCode::Char('l')), &hits),
+            PickAction::Selected("/tmp/proj-alpha".to_owned())
+        );
+        state.handle_key(press(KeyCode::Char('j')), &hits);
+        state.handle_key(press(KeyCode::Char('/')), &hits);
+        assert_eq!(state.mode, PickMode::Search);
+        assert_eq!(state.cursor, 0);
+        state.handle_key(press(KeyCode::Char('p')), &hits);
+        state.handle_key(press(KeyCode::Char('r')), &hits);
+        state.handle_key(press(KeyCode::Esc), &hits);
+        assert_eq!(state.query, "pr");
+        state.handle_key(press(KeyCode::Char('c')), &hits);
+        assert_eq!(state.query, "", "c 清空 query 留在 NORMAL");
+        assert_eq!(state.mode, PickMode::Normal);
+
+        // VISUAL：v 进入、j 扩展选区、t 提交内存标记并退出。
+        let mut state = PickState::new("");
+        state.handle_key(press(KeyCode::Esc), &hits);
+        state.handle_key(press(KeyCode::Char('j')), &hits);
+        state.handle_key(press(KeyCode::Char('v')), &hits);
+        assert_eq!(state.mode, PickMode::Visual);
+        assert_eq!(state.visual_anchor, Some(1));
+        state.handle_key(press(KeyCode::Char('j')), &hits);
+        assert_eq!(state.cursor, 2);
+        state.handle_key(press(KeyCode::Char('t')), &hits);
+        assert_eq!(state.mode, PickMode::Normal);
+        assert_eq!(state.visual_anchor, None);
+        assert_eq!(state.tags.len(), 2, "选区 1..=2 提交为标记");
+        assert!(
+            state
+                .message
+                .as_deref()
+                .is_some_and(|m| m.contains("已标记 2 项"))
+        );
+        state.handle_key(press(KeyCode::Char('v')), &hits);
+        assert_eq!(state.mode, PickMode::Visual);
+        state.handle_key(press(KeyCode::Char('j')), &hits);
+        assert_eq!(
+            state.handle_key(press(KeyCode::Char('y')), &hits),
+            PickAction::Continue
+        );
+        assert!(
+            state
+                .message
+                .as_deref()
+                .is_some_and(|m| m.contains("copied 路径: 1 项")),
+            "Visual y 复制选区: {:?}",
+            state.message
+        );
+        assert_eq!(state.mode, PickMode::Visual);
+        state.handle_key(press(KeyCode::Esc), &hits);
+        assert_eq!(state.mode, PickMode::Normal);
+
+        // Ctrl-C 任意模式立即取消。
+        for setup in 0..3 {
+            let mut state = PickState::new("");
+            if setup >= 1 {
+                state.handle_key(press(KeyCode::Esc), &hits);
+            }
+            if setup >= 2 {
+                state.handle_key(press(KeyCode::Char('v')), &hits);
+            }
+            assert_eq!(
+                state.handle_key(press_ctrl('c'), &hits),
+                PickAction::Cancelled
+            );
+        }
+
+        // Enter 无候选 → NoMatch。
+        let mut empty = PickState::new("");
+        assert_eq!(
+            empty.handle_key(press(KeyCode::Enter), &[]),
+            PickAction::NoMatch
+        );
+    }
+
+    #[test]
+    fn pick_state_readonly_no_storage_writes() {
+        // FRE-PICK-UI：dd/r/u 只读提示不写 redb；e/gi 提示不支持；复制族只走剪贴板。
+        let tmp = TempDir::new().unwrap();
+        let db = tmp.path().join("f.redb");
+        {
+            let store = Store::open(&db).unwrap();
+            store.append_event(&rec("/tmp/proj-alpha", 1)).unwrap();
+        }
+        let before = std::fs::read(&db).unwrap();
+        let candidates = sample_hits();
+        let hits = pick_matches("", &candidates);
+        let mut state = PickState::new("");
+        state.handle_key(press(KeyCode::Esc), &hits);
+        state.handle_key(press(KeyCode::Char('d')), &hits);
+        state.handle_key(press(KeyCode::Char('d')), &hits);
+        assert!(
+            state.message.as_deref().is_some_and(|m| m.contains("只读")),
+            "dd 只读提示: {:?}",
+            state.message
+        );
+        for (key, needle) in [
+            (KeyCode::Char('r'), "只读"),
+            (KeyCode::Char('u'), "只读"),
+            (KeyCode::Char('e'), "不支持编辑"),
+        ] {
+            state.handle_key(press(key), &hits);
+            assert!(
+                state.message.as_deref().is_some_and(|m| m.contains(needle)),
+                "{key:?} 提示: {:?}",
+                state.message
+            );
+        }
+        state.handle_key(press(KeyCode::Char('g')), &hits);
+        state.handle_key(press(KeyCode::Char('i')), &hits);
+        assert!(
+            state
+                .message
+                .as_deref()
+                .is_some_and(|m| m.contains("不支持 git")),
+            "gi 提示: {:?}",
+            state.message
+        );
+        // yf/yn/yc 只调用剪贴板（测试构建为 no-op 成功），不写 redb。
+        for (kind, needle) in [
+            ('f', "copied 路径"),
+            ('n', "copied 名称"),
+            ('c', "已复制 1 个文件对象"),
+        ] {
+            state.handle_key(press(KeyCode::Char('y')), &hits);
+            state.handle_key(press(KeyCode::Char(kind)), &hits);
+            assert!(
+                state.message.as_deref().is_some_and(|m| m.contains(needle)),
+                "y{kind} 提示: {:?}",
+                state.message
+            );
+        }
+        // yC 读取文件内容复制（临时文件）。
+        let file = tmp.path().join("hello.txt");
+        std::fs::write(&file, "hello content").unwrap();
+        let fhits = vec![(file.to_string_lossy().into_owned(), "file".to_owned(), 1.0)];
+        let mut content_state = PickState::new("");
+        content_state.handle_key(press(KeyCode::Esc), &fhits);
+        content_state.handle_key(press(KeyCode::Char('y')), &fhits);
+        content_state.handle_key(press(KeyCode::Char('C')), &fhits);
+        assert!(
+            content_state
+                .message
+                .as_deref()
+                .is_some_and(|m| m.contains("copied 内容: 1 项")),
+            "yC 提示: {:?}",
+            content_state.message
+        );
+        assert_eq!(std::fs::read(&db).unwrap(), before, "redb 未被改写");
+        assert!(
+            !tmp.path().join("events.pending").exists(),
+            "未写 events.pending"
+        );
+    }
+
+    #[test]
+    fn pick_ui_mode_titles_and_badges() {
+        // FRE-PICK-UI：标题行区分 SEARCH/NORMAL；状态栏 badge 三态；Visual 计数。
+        let candidates = sample_hits();
+        let hits = pick_matches("proj", &candidates);
+        assert_eq!(hits.len(), 2);
+        let mut engine = crate::image::ImageEngine::halfblocks();
+
+        let mut search = PickState::new("proj");
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(120, 24)).unwrap();
+        terminal
+            .draw(|f| draw_pick_ui(f, &mut search, &hits, &mut engine, true))
+            .unwrap();
+        let text = compact_backend(terminal.backend(), 120, 24);
+        assert!(text.contains("/proj"), "SEARCH 共享输入行: {text}");
+        assert!(text.contains("FRECENCYSEARCH"), "SEARCH badge: {text}");
+        assert!(text.contains("1/2"), "右段 N/M: {text}");
+
+        let mut normal = PickState::new("proj");
+        normal.mode = PickMode::Normal;
+        normal.cursor = 1;
+        terminal
+            .draw(|f| draw_pick_ui(f, &mut normal, &hits, &mut engine, true))
+            .unwrap();
+        let text = compact_backend(terminal.backend(), 120, 24);
+        assert!(
+            text.contains("Frecency-[filterproj]"),
+            "NORMAL 标题含 filter: {text}"
+        );
+        assert!(text.contains("FRECENCYNORMAL"), "NORMAL badge: {text}");
+        assert!(text.contains("2/2"), "右段 N/M: {text}");
+
+        let mut visual = PickState::new("proj");
+        visual.mode = PickMode::Visual;
+        visual.visual_anchor = Some(0);
+        visual.cursor = 1;
+        terminal
+            .draw(|f| draw_pick_ui(f, &mut visual, &hits, &mut engine, true))
+            .unwrap();
+        let text = compact_backend(terminal.backend(), 120, 24);
+        assert!(text.contains("FRECENCYVISUAL"), "VISUAL badge: {text}");
+        assert!(text.contains("已选中2项"), "Visual 选区计数: {text}");
     }
 
     #[test]
