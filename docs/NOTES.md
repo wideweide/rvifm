@@ -4004,3 +4004,30 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **决策**：① 新批次 FRE-INTEG：契约先行（FRECENCY-CONTRACT/SPEC）→ shell 对齐（移除 J/jc/je，j/ji/o 对齐原项目，新增 `list --interactive` 支持命令替换捕获选中路径）→ 安装脚本与 Neovim 对齐（自动 fish + 自动 init.lua，幂等/冲突/`--dry-run`/`--unregister`/`--uninstall`，安装 Lua 副本，Neovim 路径/去重 + `rvifm recent`）→ 验收文档。② 不对齐项明确写入契约/SPEC/README：shell `J`/`jc`/`je` 不产出；`rvifm` 仍保留 TUI `:J` 命令。③ 不引入新 crate/配置项；不改 file.deb 迁移边界（旧 SQLite 历史不迁）。④ 安装脚本冲突判定：旧 frecency 的 `#frecency for fish/bash/nvim` 或 `source .../frecency.*` / `dofile(...frecency.lua)` 标记视为冲突，跳过该目标并提示，避免同时加载两套同名 shell 函数/双钩子。
 
 - **实现与验证（FRE-INTEG-2/3，2026-12-17）**：① `src/frecency.rs`：`ListOptions` 增 `interactive` 与 `list --interactive`；`pick_interactive` 拆出 `run_pick_loop<B: Backend>`，stdout 非 TTY 时 `run_pick_on_tty` 以 `/dev/tty` 打开 `Terminal<CrosstermBackend<File>>`（raw mode/alt screen 恢复后仅 stdout 输出选中路径），stdout 为 TTY 保持既有 ratatui::init 路径；新增只读 `rvifm recent --topic <t> --within <N> <path>`（`parse_recent_options` + `recent_event_matches`/pending 检查，退出 0/1；main 分派与 --help）。② `src/shell_init.rs`：bash/zsh/fish 移除 `J`/`jc`/`je`；`j` 支持空参/`-`/已存在目录/最优匹配与无匹配报错，`ji`/`o` 通过 `list --interactive` 捕获结果后 cd/输出路径；`o` 非空 query 取最优、空参交互；fish 不再使用 `$*`，用 `string join ' ' -- $argv`；bash 记录 hook 仅 PWD 变化时 record 并过滤 `/tmp|/run|/sys|/proc`（zsh/fish 同过滤）；Ctrl-T 改 `list --topic dir --interactive` 修复原 `rvifm pick` 在命令替换/`</dev/tty` 下触发 PICK-CLI-1 的问题；fish `j -` 用 `cd -`（fish `builtin cd` 不支持 `-`）。③ `integrate/install.sh` 重写：自动检测 bash/fish/zsh + 逐项状态输出；fish 注册 `rvifm init fish | source`；Neovim 自动复制 `nvim-rvifm-frecency.lua` 到 `~/.config/nvim/rvifm-frecency.lua` 并追加 `-- #rvifm frecency for nvim` + dofile（marker/引用/旧 frecency 冲突/缺 init.lua 均有明确分支）；支持 `--dry-run`/`--unregister`/`--uninstall`；`grep -F --` 修复 marker 以 `--` 开头被当选项的问题。④ `integrate/nvim-rvifm-frecency.lua` 对齐原项目：BufReadPre 保存输入路径、`$PWD`/cwd 同 inode 保留符号链接、跳过目录/buftype/URI；`record_existing_file` 先 `rvifm recent --topic file --within 5` 再决定 record，`BufNewFile` 直接 record。⑤ 验证：临时 HOME 实测 `install.sh --dry-run`/注册/幂等/旧 `#frecency` 冲突跳过/`--uninstall` 清理；bash/zsh/fish init 语法与功能（fish `j`/`j -`/已存在目录/`o` 文件/hook 过滤、无 `J`；pty fish/bash `ji` 与命令替换 `sel=$(rvifm list --topic dir --interactive)` 捕获选中路径）；`nvim --headless` 预记录文件 score 保持 1.0（5s 去重生效）、新文件 recent 退出 0；CLI 回归 `recent_reports_recent_file_event_and_missing_path_errors`。⑥ 踩坑：本机 rustc incremental 多次 SIGSEGV（invalid symbol index），`cargo clean -p rvifm` + `CARGO_INCREMENTAL=0` 后稳定；既有 FIX-CLIPPY 记录同类环境问题，不属代码缺陷。
+
+## CONFIRM 评估：图片预览缩放与拆分轻量 TUI/外部预览（2026-12-18 用户提案，先评估不实现）
+
+### 提案 A：终端缩放下图片预览约放大 2 倍 —— 判定：bug（根因待终端复现锁定）
+
+- **已有事实（代码核对）**：
+  - `ImageEngine` 只在启动/空闲首次探测一次 `Picker::from_query_stdio()`（`probe_if_pending` 后置 `probe_pending=false`），之后不处理终端 `Resize`/字号缩放，也不重新查询 cell 像素尺寸；`resize_protocol` 与 `fit_centered_rect`/`encode_for_area` 都长期信任这份 `Picker::font_size()`。
+  - `safe_font_size` 只做 `[4..64]×[8..128]` 且高≥宽的合理性钳制，无法识别「上报值与实际 cell 像素相差 2 倍」；终端缩放/DPI/tmux/SSH 场景可能上报物理像素或旧字号像素。
+  - 图片预览协议缓存 `ThreadPreview`（`thread_preview` / `pdf_thread_preview`）按 path/page 复用，只在换路径/翻页/重试时重建；即使 cell 尺度变了也不会失效，导致 halfblocks 的 cell 计数与 Sixel/Kitty 的像素/单元格映射都沿用旧尺度。
+  - 几何公式本身（`fit_centered_rect`：按 `area × font_size` 像素预算取较小比例、不放大、居中）在比例一致的假设下自洽；`image_max_side=1600` 只做后台预缩放上限，不是 2× 来源。各协议对 cell 尺度失配的敏感度不同：halfblocks 用 cell 数×字符半块显示，Sixel 按 `cell 数 × font_size` 生成像素尺寸，Kitty 用 cell 占位符，故 2× 现象需先确认协议（halfblocks/Sixel/Kitty/iTerm2）与缩放时机（启动前/运行中）。
+- **待锁定复现**：需要用户侧终端信息（终端/复用器、`TERM`、`RVIFM_IMAGE_PROTOCOL_QUERY=0` 强制 halfblocks 对照、缩放在启动前还是运行中、小图与超出窗格大图各自是否 2×）。仓库测试环境无真实 TTY/终端缩放，无法在当前机器伪称复现。
+- **修复候选（待确认后按 FIX 流程先补复现/根因入 NOTES）**：
+  1. 在终端 resize/缩放后刷新 cell 像素尺度（优先用可无侵入读取的窗口像素尺寸/cell 数推导，避免在事件循环里再次发 stdio 查询污染输入），尺度变化时清空图片/PDF 的 `ThreadPreview` 缓存并重建；保留 halfblocks/原生协议回退链，不写终端硬编码分支。
+  2. 若某些终端/复用器查询值不可靠，再评估显式 cell 像素覆盖配置（属新配置，需先证明自动刷新无法覆盖，避免无依据新增配置）；`rvifm doctor` 可输出协议名与探测到的 cell 尺寸辅助诊断。
+  3. 回归覆盖：几何随 font_size 变化、尺度变化后缓存失效重建、halfblocks/Sixel/Kitty 同源矩形，以及既有 M117 几何断言不回归。
+
+### 提案 B：轻量目录/导航 TUI + 外部异步预览/浏览器 —— 判定：需用户决策（当前不建议直接拆分）
+
+- **现状耦合**：单 crate/单二进制 `rvifm`（`src/lib.rs` 暴露全部模块，`Cargo.toml` 单 `[[bin]]`；本机 release 约 48M；`src/` 约 6.2 万行）。预览不是独立插件，而是横切 `AppState`/渲染/键位/契约：`image_engine`、`decoded_preview`/`thread_preview`、`pdf_preview`/`pdf_thread_preview`、`thumb_cache`、`special_preview`、`md_preview`、worker 通道/代次/取消，以及 `render.rs` 的几何/鼠标/选区/复制、frecency/live-find/search/窄屏布局和 VIEW/ARCHIVE/SEARCH/LIST/STATUSLINE 契约。文本/图片/PDF/Office/归档/目录树/缩略图/搜索高亮/选区都属于内嵌预览语义。
+- **异步现状**：预览重活已是后台线程（图片解码预缩放、PDF 栅格化、Office/归档/special、markdown、`ThreadProtocol` resize+encode，`PreviewSlot≤2`、协作取消、100ms 防抖、结果收割 dirty）。PREVIEW-FIX/SCROLL-FIX 已消除同步重活与空闲重绘；把预览移到独立进程不会再带来明显的响应收益，反而增加 IPC 序列化（最多 1600px 图像/行数据）、进程生命周期/超时/僵尸清理、跨平台信号差异与缓存一致性成本。
+- **终端边界**：内嵌图片原生协议必须在唯一拥有终端的 TUI 里按 cell 坐标输出（Sixel/Kitty/iTerm2 与 halfblocks 同源约束）；外部 helper 若自行写同一 TTY 会与 ratatui 备用屏/光标/鼠标控制打架。可行拆分只能是「helper 算数据，主 TUI 仍负责终端编码绘制」或「放弃内嵌预览改系统 opener/GUI 浏览器」——后者破坏 `w`/`Tab`/S2 翻页/缩略图/预览内搜索与选区/复制/SSH 纯终端可用性，不能作为默认替代，只能作为显式降级模式。
+- **体积现实**：若目标是大二进制瘦身，必须靠独立 crate/binary 或 feature 门控把预览专用重依赖（`image`、`fast_image_resize`、`ratatui-image`、`pdf-inspector`、`office_oxide`、`pulldown-cmark-mdcat`、`syntect` 等）从轻量导航二进制剔除；归档 VFS/远端/文件操作依赖仍共享，实际可缩减量需先用 `cargo bloat`/feature-off 试验测量，不能先假定。同包多 bin 或外部进程本身不保证减少依赖树/编译时间。
+- **方案对比**：
+  - **A（建议当前采用）保持单进程内嵌预览**，先修提案 A；最多做内部边界整理（把预览数据生成抽象成可测接口/缓存层），不改变交付形态与契约。成本小，零功能回归风险。
+  - **B（可选分阶段）**先做瘦身测量 spike；若确认体积是硬目标，再把预览引擎拆为独立 crate/可选 feature，保留一个默认带预览的主二进制 + 可选的轻量构建/预览 helper；必须明确降级模式的契约、CI 矩阵、安装分发与验收，成本和回归面大（预计跨多批次，触及所有预览相关契约）。
+  - **C（不建议）完全外部浏览器/GUI 预览作为默认**：需要新外部依赖/桌面环境，偏离终端内嵌预览定位，无法保留现有图片/PDF/文本/搜索/选区体验与 SSH 场景。
+- **建议决策顺序**：先收集提案 A 的终端复现信息并修缩放；若拆分诉求来自体积/编译/崩溃隔离，请明确首要目标后再评估 B（先测量再立项），不要为「看起来架构更清晰」直接牺牲现行内嵌预览契约。
