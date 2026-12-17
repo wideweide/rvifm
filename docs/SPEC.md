@@ -2793,7 +2793,7 @@ append_rules = [
   - **转正复评条件**（不阻塞当前方案）：见 [NOTES.md](NOTES.md) §4.8。
 - **pending 合并职责（2026-11-19 定稿）**：`events.pending` 合并只在 `record` / TUI 启动路径执行；`pick` 走只读 open，不写 redb、不更新任何 tick。理由与放弃方案见 NOTES §10「AUDIT-1 方案拍板」；执行 AUDIT-1。
 - **keyword 长度分工（2026-11-19 定稿）**：单字符 keyword = marks 两键导航（`'<char>`）；多字符 keyword = `o` / `:j` / `:J` 搜索的高优先级匹配。`:bmark` 等 vifm 命令与 `:keyword` 共用 frecency 数据，后者保留为兼容命令。见 M25-2 与 NOTES §10。
-- **发布规则（2026-11-19 定稿）**：任务列表全部完成后自动发布 0.9.0；见 AGENTS §3 与 PLAN §4。
+- **发布规则（2026-11-19 定稿；2026-12-05 由 REL-8 取代）**：任务列表全部完成（所有任务已勾选或明确 `deferred`）时，Agent 输出收尾报告并停止，**不**自动更新版本、推送 tag、创建 GitHub Release 或 publish crates.io；两个发布通道都只由用户明确指令发起（见 SPEC REL-8、AGENTS §3 停止条件 4）。历史记录：本规则曾要求在任务全部完成后自动发布 0.9.0（0.9.0 已于 2026-11-20 发布；0.10.0 于 2026-11-21 经用户决策跳过）。
 - **compaction 阈值（2026-11-19 定稿）**：默认 5000 条事件触发 compaction；惰性触发机制由 AUDIT-4 实现，阈值配置面随该任务落地。
 - **短别名（2026-11-19 定稿，2026-12-06 撤销）**：曾提供 `rv` 二进制别名；现由 ALIAS-REMOVE 移除，只保留 `rvifm`，本地别名创建方法见应用内 `:help`。项目名、crate 名、主二进制名仍为 `rvifm`。
 

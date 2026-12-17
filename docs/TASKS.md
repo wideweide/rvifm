@@ -2163,7 +2163,7 @@
 > 来源：复核既有只读审计报告（基线 `30c561a`）对当前 HEAD 的适用性，剩余未解决项按簇登记整改。决策见 NOTES「AUDIT-FU」节；不改变 FRE-PICK-UI 终端选择器只读行为，不引入新 crate/配置项，不自动发版。编号冲突检查：`AUDIT-FU` 前缀零命中。
 
 - [x] AUDIT-FU-1 归档/RAR 契约与文档对齐（DOC/FIX）：修正 SPEC/README/GUIDE/COMPARISON/NOTES/ACCEPTANCE/TASKS 中过时的 rar 不支持或外部工具描述与归档格式列表（含 deb/iso/rar）；补 `is_vfs_archive` 对 `.deb` 的覆盖回归；移除 harness R5 `.rar` 白名单（见 ARCHIVE-CONTRACT §1/§5、SPEC §4.5）
-- [ ] AUDIT-FU-2 发布与完成口径对齐（DOC）：修正 SPEC 遗留「任务列表清空自动发布 0.9.0」与 STATE 完成停止口径（见 SPEC REL-8、AGENTS §3 停止条件 4）
+- [x] AUDIT-FU-2 发布与完成口径对齐（DOC）：修正 SPEC 遗留「任务列表清空自动发布 0.9.0」与 STATE 完成停止口径（见 SPEC REL-8、AGENTS §3 停止条件 4）
 - [ ] AUDIT-FU-3 GUIDE 搜索/替换行为对齐（DOC）：修正 GUIDE 搜索视图 S1 Esc→S2、`:grep` 只读而 `:find`/`O` 可删、`R`/`:replace` 默认键，对齐 SEARCH-CONTRACT / COMMAND-CONTRACT §10
 - [ ] AUDIT-FU-4 契约一致性与状态栏映射（DOC/FIX）：LIST §8 补命令补全 `t` 例外与验收覆盖、LIST/SEARCH 去掉行号引用改符号引用、FRECENCY §2.3 file 事件 kind 对齐、SPEC meta 补 `cmd_tick`、STATUSLINE §3 补 S4 缩略图网格映射与复杂视图说明、§4/GUIDE 分隔符口径同步
 - [ ] AUDIT-FU-5 验收/harness/文档卫生清理（DOC/FIX）：清理 ACCEPTANCE 重复旧项与 RAR 历史标记、增 LIST 契约验收项；harness R15 覆盖全部契约、R16 覆盖 COMPARISON、R9 文案修正；TASKS 清理残留 `[~]` 与 V5/RAR 残留；PLAN/README/COMPARISON/GUIDE PDF 限制与 `yC` 等滞后表述同步

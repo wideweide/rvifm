@@ -3961,6 +3961,8 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 
 - **AUDIT-FU-1（2026-12-17）**：完成归档/RAR 契约与文档对齐——SPEC/README/GUIDE/COMPARISON/NOTES/ACCEPTANCE/TASKS 的 RAR 现行行为改为纯 Rust `unrar-rs` 只读 VFS（历史外部工具描述标注取代）；归档 VFS 格式列表补齐 `.rar`/`.iso`/`.deb`，移除 Office/ODF 容器作为 VFS 的过时表述；`is_vfs_archive` 补 `.deb` 并补回归（m393 测试矩阵）；移除 harness R5 `.rar` 白名单；L0 门禁 fmt/clippy all-targets/build/`cargo test -- --test-threads=1`（1100 lib + 14 CLI 串行）/harness 十六条/`--version`/`--help` 全过。
 
+- **AUDIT-FU-2（2026-12-17）**：SPEC 遗留「发布规则 2026-11-19 定稿：任务列表全部完成后自动发布 0.9.0」改为现行 REL-8 口径并标注历史；STATE 完成口径明确「任务列表清空 = 全部任务已勾选或明确 deferred；输出收尾报告并停止，不自动 bump/tag/Release/publish」；L0 全过。
+
 ## FRE-PICK-UI 决策（2026-12-17 用户指令）
 
 - **来源**：用户要求「调整终端执行 o/ji 交互式的界面，快捷键，模式，尽量对齐在 rvifm 中的效果，整体优先使用弹窗式样式，并有外边框，尺寸参考同级 frecency 项目」。核对现状：终端 `rvifm list --interactive` / `rvifm pick` / `rvifm cmd` 共用 `draw_pick_ui`，此前为全屏 3 行搜索框 + 无边框列表 + `w` 右侧预览，键位仅 ↑/↓/j/k/Esc/Enter/Backspace/w/字符追加；TUI `o` frecency 面板有 SEARCH/NORMAL/VISUAL 三态与完整键位；同级 frecency 的 fzf 弹窗为 90% 宽 × 80% 高、圆角边框（`--tmux 90%,80%` / `--border=rounded`）。
