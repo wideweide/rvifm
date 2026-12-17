@@ -3963,6 +3963,8 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 
 - **AUDIT-FU-2（2026-12-17）**：SPEC 遗留「发布规则 2026-11-19 定稿：任务列表全部完成后自动发布 0.9.0」改为现行 REL-8 口径并标注历史；STATE 完成口径明确「任务列表清空 = 全部任务已勾选或明确 deferred；输出收尾报告并停止，不自动 bump/tag/Release/publish」；L0 全过。
 
+- **AUDIT-FU-3（2026-12-17）**：GUIDE 搜索状态表与键位说明对齐 SEARCH-CONTRACT：S1 Enter 跳转并退出、S1 Esc 回 S2（保留 query）、Ctrl-C 回 S0；`:grep` 结果只读（`dd/D/d` 仅提示）而 `:find`/`O` 结果可删除（批量仅 find/O）；`:replace` 默认键 `R`（搜索面板 S2/S3 与 frecency Normal 态，keymap 可改绑；目录列表无默认键）；L0 全过。
+
 ## FRE-PICK-UI 决策（2026-12-17 用户指令）
 
 - **来源**：用户要求「调整终端执行 o/ji 交互式的界面，快捷键，模式，尽量对齐在 rvifm 中的效果，整体优先使用弹窗式样式，并有外边框，尺寸参考同级 frecency 项目」。核对现状：终端 `rvifm list --interactive` / `rvifm pick` / `rvifm cmd` 共用 `draw_pick_ui`，此前为全屏 3 行搜索框 + 无边框列表 + `w` 右侧预览，键位仅 ↑/↓/j/k/Esc/Enter/Backspace/w/字符追加；TUI `o` frecency 面板有 SEARCH/NORMAL/VISUAL 三态与完整键位；同级 frecency 的 fzf 弹窗为 90% 宽 × 80% 高、圆角边框（`--tmux 90%,80%` / `--border=rounded`）。

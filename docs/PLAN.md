@@ -348,4 +348,4 @@
 | SCROLL-FIX | 目录滚动卡顿、松手积压与预览空闲重绘（2026-12-17 用户实测反馈） | 3 项：状态列轻量缓存探测 · 预览 worker 竞争与空闲重绘 · 验收文档 | ARCHIVE-CONTRACT / VIEW-CONTRACT | ✅ 完成（3/3，2026-12-17；L0 全过；自动 pty 验证） | **不发布** |
 | FRE-INTEG | frecency 集成安装与 shell/Neovim 对齐（2026-12-17） | 4 项：对齐审计与契约 · shell 对齐（不含 J/jc/je） · 安装脚本/Neovim 自动注册与去重 · 验收文档 | FRE / FRECENCY-CONTRACT | ✅ 完成（4/4，2026-12-17；L0 全过；自动 pty/headless 验证） | **不发布** |
 | FRE-PICK-UI | 终端 frecency 选择器弹窗与模式对齐（2026-12-17 用户指令） | 3 项：契约先行 · 弹窗与模式实现 · 验收文档 | FRE / FRECENCY-CONTRACT | ✅ 完成（3/3，2026-12-17；L0 全过；真实终端观感人工 deferred） | **不发布** |
-| AUDIT-FU | 既有审计报告复核与整改（2026-12-17 复核） | 5 项：归档/RAR 文档 · 发布口径 · GUIDE 搜索替换 · 契约/状态栏 · 验收/harness/卫生 | ARCHIVE-CONTRACT / 各契约 | 执行中（2/5 完成） | **不发布** |
+| AUDIT-FU | 既有审计报告复核与整改（2026-12-17 复核） | 5 项：归档/RAR 文档 · 发布口径 · GUIDE 搜索替换 · 契约/状态栏 · 验收/harness/卫生 | ARCHIVE-CONTRACT / 各契约 | 执行中（3/5 完成） | **不发布** |
