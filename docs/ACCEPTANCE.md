@@ -2448,3 +2448,5 @@
 ## 215. FIX-20 — M99 旧配置缺失窄屏字段回落（见 SPEC M99 / NOTES）
 
 - [x] FIX-20-1 `[ui]` 旧配置缺 `narrow_threshold`/`narrow_list_mode` 时缺省回落 80/"filename"（`m99_partial_ui_config_keeps_narrow_defaults`）；显式 `narrow_threshold = 0` 仍禁用自动单栏；`narrow_list_mode = "detail"` 生效；全量 L0 全过。
+
+## 216. NARROW-LAYOUT — 窄屏默认双栏、仅文件名与 zl 单双栏切换（见 SPEC M99 / GUIDE）

@@ -11,6 +11,7 @@ rvifm 帮助（vim 风格文件管理器）
   za/zo/zm        隐藏文件：切换/显示/隐藏（与 show_hidden 同源，状态栏提示）
   zR/zM/zO        过滤器：临时全显+快照/恢复快照/清空焦点栏过滤（会话内）
   zt/zz/zb        视口定位：光标文件置顶/中央/置底（光标不变，受 [ui] scrolloff 影响）
+  zl              切换单栏/双栏并写回 [ui] layout（config.toml）
   G               跳到列表末项
   Ctrl-u / Ctrl-d 半页上翻/下翻
   ..              列表顶部固定条目：l/Enter 返回上级；根目录隐藏
@@ -317,7 +318,8 @@ M88 长文件名：名称列按 Unicode 宽度以 `…` 中间省略并保留尾
 M89 多选模型：v 选连续区间 → t 提交为持久标记（与 v 同背景高亮）；
   J/K 标记当前并移动，count=N+1；d/D 删除标记文件，:unselect 仅清标记。
 
-M99 窄屏适配：<80 列自动单栏并标注 [左]/[右]；[ui] narrow_list_mode=filename|detail；
+M99 窄屏适配：<80 列进入窄屏紧凑模式（默认仍双栏，仅文件名；[ui] narrow_list_mode=filename|detail）；
+  单栏为可选项：布局 single/dual，zl 切换并写回 [ui] layout（双栏无 [左]/[右] 前缀）；
   极小终端给可读提示；[ui] icons=false 用 [D]/[F] 纯文本图标；Termux 可选 termux-open 规则。
 
 M100 tutor 窄屏：<80 列时 :tutor 全宽、列表省略描述、短提示；Session 面板单列，计数并入底部提示。

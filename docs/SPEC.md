@@ -2348,9 +2348,10 @@ append_rules = [
 - rvifm 现状：`LayoutMode::Single` 已存在但仅由 `[ui] layout` 静态配置，未按宽度自动切换；单栏下焦点在右栏时仍呈现左栏内容（`pane_layout` 右区 width=0，`render_right_pane` 提前 return），需要按焦点投影；`devicons` glyph 无字体检测，仅保证不 panic，终端缺 Nerd Font 会显示豆腐块；异步预览/防抖/generation 已由 M60/M61/M83/M85/M96 落地，不是新增工作。
 
 **MUST**
-- `[ui] narrow_threshold`（默认 80；旧配置缺字段时同样回落 80，仅显式 `0` 表示禁用）：每帧按 `frame.area().width` 判断，窄屏强制单栏；忽略静态 layout 配置，旋转屏幕即时生效，不为 Termux 写特殊分支。
-- 单栏必须渲染**当前焦点 pane** 的内容（Left/Right 投影），标题栏/状态栏明确显示 `[左]`/`[右]` + 路径，焦点样式沿用 `design-tokens.md`；`Tab`/空格切换焦点在单栏下直接替换所显示内容。
-- `[ui] narrow_list_mode = "filename" | "detail"`（默认 filename；旧配置缺字段时回落 filename）：窄屏单行只显示文件名+图标；detail 用第二行较暗样式显示 `大小 · 日期（MM-DD HH:mm）`；≥阈值保持现有属性列不变。
+- `[ui] narrow_threshold`（默认 80；旧配置缺字段时同样回落 80，仅显式 `0` 表示禁用）：每帧按 `frame.area().width` 判断是否进入**窄屏紧凑模式**；该阈值只控制列表密度与侧别标识，**不再强制单栏**，也不覆盖 `[ui] layout`（默认 dual 双栏）。旋转屏幕即时生效，不为 Termux 写特殊分支。
+- 窄屏默认保持双栏（`[ui] layout` 缺省 dual）：`narrow_list_mode = "filename"` 时每个 pane 只显示文件名+图标（隐藏大小/日期/权限/git/状态列）；`detail` 时第二行较暗样式显示 `大小 · 日期（MM-DD HH:mm）`。≥阈值按现有属性列渲染。
+- **单栏作为选项**：`[ui] layout = "single"` 时单栏渲染；窄屏/宽屏都遵循该配置。单栏必须渲染**当前焦点 pane** 的内容（Left/Right 投影），标题栏/状态栏明确显示 `[左]`/`[右]` + 路径，焦点样式沿用 `design-tokens.md`；`Tab`/空格切换焦点在单栏下直接替换所显示内容。双栏时不显示 `[左]/[右]` 前缀。
+- **z 系列快捷键 `zl`（目录列表 Normal 模式）**：在 `single` 与 `dual` 间切换当前布局并立即生效；同时写回用户配置 `~/.config/rvifm/config.toml` 的 `[ui] layout = "single"|"dual"`（保留其它配置与注释；写盘失败时保留运行时切换并给可读提示）。状态栏给出 `layout: single` / `layout: dual` 反馈；`zl` 可经 `[normal] append/prepend/replace` keymap 改绑（动作名 `toggle_layout`）。
 - 极小终端（宽 <30 或高 <6）显示「终端过小」提示，不渲染破碎布局；软键盘弹出导致高度骤降时状态栏/标签栏/标题栏不堆叠，列表优雅收缩。
 - `[ui] icons = true|false`（默认 true）：false 时降级纯文本标记（如 `[D]`）；缺字体时用户可一键关闭，不 panic。
 - `termux-open` 作为可选 opener 规则示例写入 `opener.example.toml` 与 GUIDE（纯配置，无编译期依赖）。
@@ -2362,7 +2363,7 @@ append_rules = [
 
 ## M100 — tutor 窄屏显示适配（2026-11-28 蒸馏，用户确认执行）
 
-**WHY**：M99 已让主界面在 <80 列自动单栏，但 tutor 仍按宽屏排版：80% 居中对话框浪费横向空间、列表行显示描述导致截断、标题底部提示过长、Session 面板 68/30 横切右栏过窄、状态区固定 5 行挤压列表。逻辑/进度/键位无需改动。
+**WHY**：M99 已让主界面在 <80 列切到窄屏紧凑列表（默认双栏仅文件名），但 tutor 仍按宽屏排版：80% 居中对话框浪费横向空间、列表行显示描述导致截断、标题底部提示过长、Session 面板 68/30 横切右栏过窄、状态区固定 5 行挤压列表。逻辑/进度/键位无需改动。
 
 **MUST**
 - 复用 `[ui] narrow_threshold`（不新增配置）：窄屏 tutor 对话框全宽、列表行省略描述、标题底部用短提示。

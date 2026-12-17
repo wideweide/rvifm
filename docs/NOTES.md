@@ -3977,6 +3977,14 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **修复**：为 `narrow_threshold` 提供 serde 缺省函数返回 80、`narrow_list_mode` 缺省返回 `"filename"`；显式 `0` 仍允许禁用自动单栏。新增回归覆盖旧 `[ui]` 部分配置缺字段、显式 `0`、显式 `detail`。
 - **实现与验证（2026-12-18）**：`src/config.rs` 字段改 `#[serde(default = "default_narrow_threshold")]` / `#[serde(default = "default_narrow_list_mode")]`，新增 `default_narrow_threshold() -> 80`、`default_narrow_list_mode() -> "filename"`；新增测试 `m99_partial_ui_config_keeps_narrow_defaults`（旧 `[ui]` 缺字段=80/filename、显式 `0` 仍禁用、`detail` 生效）；SPEC M99 明确旧配置缺字段回落默认；ACCEPTANCE §215/TASKS FIX-20/STATE/PLAN/CHANGELOG 同步。本机 `~/.config/rvifm/config.toml` 已临时补 `narrow_threshold = 80`、`narrow_list_mode = "filename"`（用户实测）。L0：fmt / clippy all-targets -D warnings / build / test（本机首次 rustc 1.100.1 SIGSEGV 既有环境问题，`CARGO_INCREMENTAL=0` + `-j 1` 重试通过：1101 lib + 14 CLI 串行，`#[test]` 1108）/ harness 十六条 / `--version` / `--help` 全过。
 
+## NARROW-LAYOUT 决策（2026-12-18 用户实测反馈）
+
+- **来源**：FIX-20 修复后用户实测确认窄屏可自动单栏，但体验不舒适；要求「保留该模式作为一个选项，但默认窄屏仍然双栏，仅显示文件名，提供 z 系列快捷键切换单双栏并保持到配置」。
+- **决策**：① 拆出 `NARROW-LAYOUT` 批次（契约先行 → 实现回归 + 文档）。② `[ui] narrow_threshold` 不再强制单栏，只作为「窄屏紧凑模式」阈值：默认 `narrow_list_mode = "filename"`，窄屏下每个 pane 只显示文件名+图标并隐藏属性/状态/git 列；`detail` 第二行显示大小/日期；双栏保持默认 `[ui] layout = "dual"`。③ 单栏保留为 `[ui] layout = "single"`（窄屏/宽屏通用）；单栏才标记 `[左]/[右]` 与焦点 pane 投影，双栏不显示侧别前缀。④ z 系列新增 `zl`（目录列表 Normal 模式）在 single/dual 间切换，立即生效并写回 `config.toml` `[ui] layout`（保留其它配置/注释），状态栏提示 `layout: single|dual`；keymap 动作名 `toggle_layout`。不新增 crate，不改变搜索/预览键位。
+- **NARROW-LAYOUT-1（2026-12-18，DOC）**：契约先行——SPEC M99 确立窄屏阈值仅触发紧凑文件名密度、不再强制单栏；默认 `[ui] layout`（dual）双栏、窄屏 filename 模式隐藏属性/状态/git 列；单栏保留为 `[ui] layout = "single"` 选项且仅单栏显示 `[左]/[右]`；新增 z 系列 `zl`（目录列表 Normal，动作名 `toggle_layout`）切换 single/dual 并写回 `config.toml` `[ui] layout`；GUIDE/help/assets 模板/NOTES/TASKS 同步。
+
+### 2026-12-18 — NARROW-LAYOUT 实现与回归（待做）
+
 ## FRE-PICK-UI 决策（2026-12-17 用户指令）
 
 - **来源**：用户要求「调整终端执行 o/ji 交互式的界面，快捷键，模式，尽量对齐在 rvifm 中的效果，整体优先使用弹窗式样式，并有外边框，尺寸参考同级 frecency 项目」。核对现状：终端 `rvifm list --interactive` / `rvifm pick` / `rvifm cmd` 共用 `draw_pick_ui`，此前为全屏 3 行搜索框 + 无边框列表 + `w` 右侧预览，键位仅 ↑/↓/j/k/Esc/Enter/Backspace/w/字符追加；TUI `o` frecency 面板有 SEARCH/NORMAL/VISUAL 三态与完整键位；同级 frecency 的 fzf 弹窗为 90% 宽 × 80% 高、圆角边框（`--tmux 90%,80%` / `--border=rounded`）。

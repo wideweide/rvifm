@@ -2171,3 +2171,10 @@
 ## FIX-20 — M99 旧配置缺失窄屏字段回落为 0（2026-12-18 用户实测反馈；见 SPEC M99 / NOTES）
 
 - [x] FIX-20-1 修复 `[ui]` 旧配置缺 `narrow_threshold`/`narrow_list_mode` 时回落为 0/空串导致自动单栏失效：serde 缺省用默认 80/"filename"，显式 `0` 仍禁用；补旧配置缺字段回归；同步 SPEC/ACCEPTANCE/STATE/NOTES
+
+## NARROW-LAYOUT — 窄屏默认双栏、仅文件名与 zl 单双栏切换（2026-12-18 用户实测反馈；见 SPEC M99 / GUIDE）
+
+> 来源：用户实测 FIX-20 后确认窄屏自动单栏可用但体验不舒适，要求保留单栏为可选项、默认窄屏仍双栏且仅显示文件名，并提供 z 系列快捷键切换单双栏且持久化到配置。决策见 NOTES「NARROW-LAYOUT」节。编号冲突检查：`NARROW-LAYOUT` 前缀零命中。不新增 crate，不自动发版。
+
+- [x] NARROW-LAYOUT-1 契约先行（DOC）：更新 SPEC M99/GUIDE/help/NOTES/TASKS：窄屏阈值只触发紧凑文件名密度、不再强制单栏；单栏为 `[ui] layout = "single"` 选项；`zl` 切换 single/dual 并写回 config.toml `[ui] layout`
+- [ ] NARROW-LAYOUT-2 实现与回归（FEAT/FIX）：渲染按 `[ui] layout`（窄屏默认 dual，仅文件名隐藏属性/状态列；单栏保留 `[左]/[右]` 与焦点投影）；新增 `ToggleLayout` 动作/`zl` 键位与 config.toml 持久化（保留其它配置/注释）；补渲染、键位、持久化回归与 ACCEPTANCE/STATE/PLAN/CHANGELOG 同步

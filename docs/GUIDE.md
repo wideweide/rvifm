@@ -252,6 +252,7 @@ S2/S3 键位（SEARCH-3/4）：`j/k/gg/G` 导航、`v` 进 Visual、`t` 标记/�
   - `zR` 临时重置所有过滤器为全部可见（保存快照）、`zM` 恢复快照（无快照给提示）、`zO` 清空焦点栏永久过滤器（不动隐藏开关）。快照仅会话内有效，退出不保留。
   - `zd` 切换「仅显示目录」、`zf` 切换「仅显示文件」（互斥 toggle，再按当前激活键回到全部）；与 `=` 过滤叠加（先类型后模式），每 pane 独立；状态在状态栏左段模式名旁显示（`◀ NORMAL · 仅目录`）。
   - `zt` / `zz` / `zb` 将光标文件置于视口顶部 / 中央 / 底部，**光标索引不变**，受 `[ui] scrolloff`（默认 0）影响；条目不足一屏时无视觉变化。
+  - `zl` 在**单栏 / 双栏**之间切换当前布局（`[ui] layout` 在 `single` / `dual` 间切换），立即生效并写回 `config.toml` 的 `[ui] layout`，下次启动保持；状态栏提示 `layout: single` / `layout: dual`。默认窄屏为双栏且只显示文件名（窄屏紧凑模式），单栏作为可选项保留。
   - 不内置 `[z` / `]z` / `zj` / `zk`（兄弟目录跳转）；如需可在 `config.toml` 自定义（仅示例语法，需对应 Action 支持）：
     ```toml
     [normal]
@@ -442,7 +443,7 @@ PDF 查看器：`[`/`]` 逐页翻页（任意页按需渲染；`[preview] pdf_im
 `[`/`]` 给出「PDF 超过 64MiB，仅预览第一页（不支持翻页）」提示）。CSV/TSV 文件预览为表格对齐形态；图片信息面板显示容器尺寸/格式
 （PNG/JPEG/GIF/BMP 头解析，无 EXIF 全字段）。
 
-布局选项：`[ui] layout = dual|single|preview-right|preview-bottom`（缺省 dual）。
+布局选项：`[ui] layout = dual|single|preview-right|preview-bottom`（缺省 dual；`zl` 在 single/dual 间切换并写回配置）。
 `single` 单栏全宽（view 模式查看器占全宽）；`preview-right` 查看器恒在右半；
 `preview-bottom` 查看器占下半全宽（列表上半双栏）。
 
@@ -671,8 +672,8 @@ rvifm 只**检测并提示**，不会替你修改 tmux 状态、执行 `tmux set
 
 ## M99 移动端 / 窄屏适配
 
-- 宽度 < `[ui] narrow_threshold`（默认 80）自动单栏，旋转即时生效；单栏显示焦点侧内容，标题标注 `[左]`/`[右]`。
-- `[ui] narrow_list_mode = "filename"`（默认）窄屏只显示文件名；`"detail"` 第二行显示 `大小 · 日期`。
+- 宽度 < `[ui] narrow_threshold`（默认 80，0 禁用）进入**窄屏紧凑模式**：默认仍为双栏（`[ui] layout` 缺省 dual），各 pane 只显示文件名+图标（隐藏大小/日期/权限/git/状态列）；`[ui] narrow_list_mode = "detail"` 时第二行显示 `大小 · 日期`。
+- 单栏作为可选项：`[ui] layout = "single"`，或按 `zl` 在 single/dual 间切换并写回配置；单栏下显示焦点侧内容，标题标注 `[左]`/`[右]`（双栏不显示侧别前缀），`Tab`/空格切换焦点，旋转即时生效。
 - 极小终端（<30 列或 <6 行）显示可读提示；`[ui] icons = false` 把图标降级为 `[D]`/`[F]` 纯文本。
 - Termux 可选：在 `opener.example.toml` 中启用 `termux-open` 规则，让打开行为走 Android 系统流程。
 
