@@ -216,6 +216,51 @@ fn pick_scores_by_topic_and_degrades_without_data_dir() {
     assert!(main < proj, "file 视角文件排前: {stdout}");
 }
 
+#[test]
+fn recent_reports_recent_file_event_and_missing_path_errors() {
+    let data = tempfile::tempdir().expect("tempdir");
+    let path = "/data/proj/main.rs";
+    // 未记录 → 退出 1。
+    let before = pick_command(data.path())
+        .args(["recent", "--topic", "file", "--within", "5", path])
+        .output()
+        .expect("run recent");
+    assert_eq!(before.status.code(), Some(1), "无事件应退出 1");
+    // 写入 file 事件 → 最近 5 秒命中退出 0；其它 topic/路径不命中。
+    let rec = pick_command(data.path())
+        .args(["record", "--topic", "file", path])
+        .status()
+        .expect("record");
+    assert!(rec.success());
+    let after = pick_command(data.path())
+        .args(["recent", "--topic", "file", "--within", "5", path])
+        .output()
+        .expect("run recent");
+    assert_eq!(after.status.code(), Some(0), "刚记录应命中");
+    let other_path = pick_command(data.path())
+        .args([
+            "recent",
+            "--topic",
+            "file",
+            "--within",
+            "5",
+            "/data/proj/other.rs",
+        ])
+        .output()
+        .expect("run recent other");
+    assert_eq!(other_path.status.code(), Some(1));
+    let other_topic = pick_command(data.path())
+        .args(["recent", "--topic", "dir", "--within", "5", path])
+        .output()
+        .expect("run recent topic");
+    assert_eq!(other_topic.status.code(), Some(1));
+    let bad = pick_command(data.path())
+        .args(["recent", "--topic"])
+        .output()
+        .expect("run recent bad");
+    assert!(!bad.status.success());
+}
+
 // ── AUDIT-12：CLI 子命令分派补测（maintenance 臂） ──────────────────────────
 
 #[test]

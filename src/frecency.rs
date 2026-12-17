@@ -14,6 +14,7 @@ use crate::store::Store;
 use ratatui::crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
 use ratatui::text::Line;
 use ratatui::widgets::{List, ListItem, ListState, Paragraph};
+use std::io::IsTerminal;
 use std::path::Path;
 
 /// 事件类型（NOTES §4.5 events `{path, topic, kind, ts}`）。
@@ -1666,6 +1667,9 @@ pub struct ListOptions {
     /// 0 = 全部。
     pub limit: usize,
     pub json: bool,
+    /// FRE-INTEG：即使 stdout 非 TTY 也强制交互选择器（UI 走 /dev/tty，
+    /// 选中路径写 stdout，供 shell 命令替换捕获）。
+    pub interactive: bool,
 }
 
 impl Default for ListOptions {
@@ -1675,6 +1679,7 @@ impl Default for ListOptions {
             query: String::new(),
             limit: 0,
             json: false,
+            interactive: false,
         }
     }
 }
@@ -1706,6 +1711,7 @@ pub fn parse_list_options(args: &[String]) -> std::io::Result<ListOptions> {
                 o.limit = v;
             }
             "--json" => o.json = true,
+            "--interactive" => o.interactive = true,
             other => {
                 return Err(std::io::Error::new(
                     std::io::ErrorKind::InvalidInput,
@@ -1768,8 +1774,9 @@ pub fn cmd_list(args: Vec<String>) -> std::io::Result<()> {
     };
     let entries = list_entries(&ranked, &opts);
 
-    // stdout 为 TTY → 交互式选择器（等价 `rvifm list | rvifm pick`，少一次 fork）。
-    if std::io::stdout().is_terminal() {
+    // stdout 为 TTY 或显式 --interactive → 交互式选择器（等价
+    // `rvifm list | rvifm pick`，少一次 fork；FRE-INTEG 支持命令替换捕获）。
+    if opts.interactive || std::io::stdout().is_terminal() {
         let tuples: Vec<(String, String, f64)> = entries
             .iter()
             .map(|e| (e.path.clone(), e.topic.clone(), e.score))
@@ -1801,6 +1808,130 @@ pub fn cmd_list(args: Vec<String>) -> std::io::Result<()> {
         }
     }
     Ok(())
+}
+
+/// FRE-INTEG：`rvifm recent` 参数。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecentOptions {
+    pub topic: String,
+    pub within: u64,
+    pub path: String,
+}
+
+impl Default for RecentOptions {
+    fn default() -> Self {
+        Self {
+            topic: "file".to_owned(),
+            within: 5,
+            path: String::new(),
+        }
+    }
+}
+
+/// 解析 `rvifm recent --topic <t> --within <N> <path>`（纯函数，测试用）。
+pub fn parse_recent_options(args: &[String]) -> std::io::Result<RecentOptions> {
+    let mut o = RecentOptions::default();
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "--topic" => {
+                o.topic = it
+                    .next()
+                    .ok_or_else(|| arg_err("recent: --topic 缺少值"))?
+                    .clone();
+                if o.topic.is_empty() {
+                    return Err(arg_err("recent: --topic 不能为空"));
+                }
+            }
+            "--within" => {
+                let v = it
+                    .next()
+                    .ok_or_else(|| arg_err("recent: --within 缺少值"))?;
+                o.within = v
+                    .parse::<u64>()
+                    .map_err(|_| arg_err("recent: --within 需为非负整数"))?;
+            }
+            _ if a.starts_with('-') => {
+                return Err(arg_err("recent: 未知参数"));
+            }
+            _ => {
+                if !o.path.is_empty() {
+                    return Err(arg_err("recent: 只接受一个路径参数"));
+                }
+                o.path = a.clone();
+            }
+        }
+    }
+    if o.path.is_empty() {
+        return Err(arg_err("recent: 缺少路径参数"));
+    }
+    Ok(o)
+}
+
+/// 判断事件是否构成最近 `within` 秒内的有效访问（排除 Keyword/Remove 元数据）。
+fn recent_event_matches(
+    events: &[(u64, EntryRecord)],
+    topic: &str,
+    path: &str,
+    within: u64,
+    now: u64,
+) -> bool {
+    let cutoff = now.saturating_sub(within);
+    events.iter().any(|(_, e)| {
+        e.topic == topic
+            && e.path == path
+            && matches!(
+                e.kind,
+                EntryKind::Navigate | EntryKind::Open | EntryKind::Command
+            )
+            && e.ts >= cutoff
+    })
+}
+
+/// 打开已有文件的 Neovim 钩子去重用：判断 `events.pending` 是否含匹配事件。
+fn recent_pending_matches(pending: &Path, topic: &str, path: &str, within: u64, now: u64) -> bool {
+    let Ok(text) = std::fs::read_to_string(pending) else {
+        return false;
+    };
+    let cutoff = now.saturating_sub(within);
+    text.lines().any(|line| {
+        serde_json::from_str::<EntryRecord>(line.trim()).is_ok_and(|e| {
+            e.topic == topic
+                && e.path == path
+                && matches!(
+                    e.kind,
+                    EntryKind::Navigate | EntryKind::Open | EntryKind::Command
+                )
+                && e.ts >= cutoff
+        })
+    })
+}
+
+/// `rvifm recent --topic <t> --within <N> <path>`（FRE-INTEG）：
+/// 纯只读判断最近 N 秒是否存在该 topic/path 的访问事件（退出 0/1）。
+/// 不写 redb/pending、不推进 tick；用于 Neovim 5 秒去重对齐原项目。
+pub fn cmd_recent(args: Vec<String>) -> std::io::Result<()> {
+    let opts = parse_recent_options(&args)?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let db = crate::config::frecency_db_path();
+    let mut matched = false;
+    if let Some(store) = open_store_readonly_at(&db)?
+        && let Ok(events) = store.events_since(0)
+    {
+        matched = recent_event_matches(&events, &opts.topic, &opts.path, opts.within, now);
+    }
+    if !matched {
+        let pending = db.parent().unwrap_or(Path::new(".")).join("events.pending");
+        matched = recent_pending_matches(&pending, &opts.topic, &opts.path, opts.within, now);
+    }
+    if matched {
+        Ok(())
+    } else {
+        std::process::exit(1);
+    }
 }
 
 /// `rvifm pick [--topic dir|file] [query]`（M8-6；AUDIT-15 补 --topic）：
@@ -1920,12 +2051,12 @@ enum PickOutcome {
     NoMatch,
 }
 
-/// ratatui 自绘选择器（M8-6；NOTES §4.5 允许 skim 不达标时降级为自绘）。
-/// 输入查询实时过滤（叶子/全路径 ci 子串），↑/↓/j/k 移动，Enter 选中。
-fn pick_interactive(
+/// 交互选择主循环（与终端后端解耦：stdout TTY 与 /dev/tty 分支共用）。
+fn run_pick_loop<B: ratatui::backend::Backend>(
+    terminal: &mut ratatui::Terminal<B>,
     candidates: &[(String, String, f64)],
     initial_query: &str,
-) -> std::io::Result<()> {
+) -> PickOutcome {
     let mut query = initial_query.to_owned();
     let mut cursor: usize = 0;
     let mut scroll: usize = 0;
@@ -1944,10 +2075,9 @@ fn pick_interactive(
         hit
     };
 
-    let mut terminal = ratatui::init();
     // AUDIT-3：预览与 TUI 同源——图像经 ImageEngine（与 TUI 预览一致）。
     let mut image_engine = crate::image::ImageEngine::detect();
-    let outcome = loop {
+    loop {
         let hits = matches(&query, candidates);
         if cursor >= hits.len() {
             cursor = hits.len().saturating_sub(1);
@@ -1965,7 +2095,7 @@ fn pick_interactive(
         });
         if let Err(e) = draw_result {
             eprintln!("rvifm pick: 渲染失败: {e}");
-            break PickOutcome::Cancelled;
+            return PickOutcome::Cancelled;
         }
 
         match event::read() {
@@ -1975,14 +2105,14 @@ fn pick_interactive(
                         || (key.code == KeyCode::Char('c')
                             && key.modifiers.contains(KeyModifiers::CONTROL))) =>
             {
-                break PickOutcome::Cancelled;
+                return PickOutcome::Cancelled;
             }
             Ok(Event::Key(key)) if key.kind == KeyEventKind::Press => match key.code {
                 KeyCode::Enter => {
                     if hits.is_empty() {
-                        break PickOutcome::NoMatch;
+                        return PickOutcome::NoMatch;
                     }
-                    break PickOutcome::Selected(hits[cursor].0.clone());
+                    return PickOutcome::Selected(hits[cursor].0.clone());
                 }
                 KeyCode::Backspace => {
                     query.pop();
@@ -2003,8 +2133,73 @@ fn pick_interactive(
             },
             _ => {}
         }
+    }
+}
+
+/// FRE-INTEG：在非 TTY stdout 上运行 `/dev/tty` 交互终端。
+/// 返回清屏/raw 模式已恢复后的选择结果。
+fn run_pick_on_tty(
+    candidates: &[(String, String, f64)],
+    initial_query: &str,
+) -> std::io::Result<PickOutcome> {
+    use ratatui::backend::CrosstermBackend;
+    use ratatui::crossterm::execute;
+    use ratatui::crossterm::terminal::{
+        EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
     };
-    ratatui::restore();
+
+    if !std::io::stdin().is_terminal() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "rvifm list --interactive 需要终端（stdin 不是 TTY）",
+        ));
+    }
+    let tty = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open("/dev/tty")
+        .map_err(|e| {
+            std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                format!("rvifm list --interactive 无法打开 /dev/tty: {e}"),
+            )
+        })?;
+    enable_raw_mode()?;
+    let mut out = tty;
+    if let Err(e) = execute!(out, EnterAlternateScreen) {
+        let _ = disable_raw_mode();
+        return Err(e);
+    }
+    let mut terminal = match ratatui::Terminal::new(CrosstermBackend::new(out)) {
+        Ok(t) => t,
+        Err(e) => {
+            let _ = disable_raw_mode();
+            return Err(e);
+        }
+    };
+    let outcome = run_pick_loop(&mut terminal, candidates, initial_query);
+    let _ = terminal.show_cursor();
+    let _ = execute!(terminal.backend_mut(), LeaveAlternateScreen);
+    let _ = disable_raw_mode();
+    Ok(outcome)
+}
+
+/// ratatui 自绘选择器（M8-6；NOTES §4.5 允许 skim 不达标时降级为自绘）。
+/// 输入查询实时过滤（叶子/全路径 ci 子串），↑/↓/j/k 移动，Enter 选中。
+/// stdout 为 TTY 时 UI/结果同一终端；FRE-INTEG 在 stdout 非 TTY（命令替换）
+/// 时把 UI 渲染到 `/dev/tty`，仅把选中路径写到 stdout。
+fn pick_interactive(
+    candidates: &[(String, String, f64)],
+    initial_query: &str,
+) -> std::io::Result<()> {
+    let outcome = if std::io::stdout().is_terminal() {
+        let mut terminal = ratatui::init();
+        let outcome = run_pick_loop(&mut terminal, candidates, initial_query);
+        ratatui::restore();
+        outcome
+    } else {
+        run_pick_on_tty(candidates, initial_query)?
+    };
     match outcome {
         PickOutcome::Selected(path) => {
             println!("{path}");
@@ -3504,6 +3699,69 @@ mod tests {
     }
 
     #[test]
+    fn recent_parse_and_event_matching() {
+        assert!(parse_recent_options(&[]).is_err());
+        assert!(parse_recent_options(&["--topic".into()]).is_err());
+        assert!(parse_recent_options(&["--within".into()]).is_err());
+        assert!(parse_recent_options(&["--within".into(), "x".into(), "/a".into()]).is_err());
+        assert!(parse_recent_options(&["--frob".into(), "/a".into()]).is_err());
+        let o = parse_recent_options(&[
+            "--topic".into(),
+            "file".into(),
+            "--within".into(),
+            "5".into(),
+            "/tmp/a".into(),
+        ])
+        .unwrap();
+        assert_eq!(o.topic, "file");
+        assert_eq!(o.within, 5);
+        assert_eq!(o.path, "/tmp/a");
+        assert_eq!(parse_recent_options(&["/tmp/a".into()]).unwrap().within, 5);
+        let ev = |ts: u64, kind: EntryKind, path: &str| {
+            vec![(
+                1,
+                EntryRecord {
+                    path: path.to_owned(),
+                    topic: "file".to_owned(),
+                    kind,
+                    ts,
+                    clock: 0,
+                    keyword: String::new(),
+                },
+            )]
+        };
+        let now = 1000;
+        assert!(recent_event_matches(
+            &ev(997, EntryKind::Open, "/a"),
+            "file",
+            "/a",
+            5,
+            now
+        ));
+        assert!(!recent_event_matches(
+            &ev(994, EntryKind::Open, "/a"),
+            "file",
+            "/a",
+            5,
+            now
+        ));
+        assert!(!recent_event_matches(
+            &ev(999, EntryKind::Keyword, "/a"),
+            "file",
+            "/a",
+            5,
+            now
+        ));
+        assert!(!recent_event_matches(
+            &ev(999, EntryKind::Open, "/b"),
+            "file",
+            "/a",
+            5,
+            now
+        ));
+    }
+
+    #[test]
     fn parse_list_options_rejects_bad_args() {
         // FRE-1：参数解析错误路径。
         assert!(parse_list_options(&["--topic".into()]).is_err());
@@ -3525,6 +3783,12 @@ mod tests {
         assert_eq!(ok.query, "q");
         assert_eq!(ok.limit, 5);
         assert!(ok.json);
+        assert!(
+            parse_list_options(&["--interactive".into()])
+                .unwrap()
+                .interactive
+        );
+        assert!(!parse_list_options(&[]).unwrap().interactive);
     }
 
     #[test]
