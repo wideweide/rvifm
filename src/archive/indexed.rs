@@ -243,6 +243,34 @@ fn cache_path_in(dir: &Path, host: &Path) -> PathBuf {
     dir.join(format!("{}.idx", cache_key(host)))
 }
 
+/// SCROLL-FIX：iluvatar `.idx` 文件头固定前缀（`INDEX_MAGIC = "STRIDX\0\x01"`）。
+/// 状态列/就绪判定只校验前缀，不整文件读取或反序列化；真正的版本/结构校验
+/// 仍由 [`read_cached`] + `ArchiveIndex::from_bytes` 在打开/预览解析时完成。
+const ILUVATAR_INDEX_MAGIC_PREFIX: &[u8] = b"STRIDX\0";
+
+/// SCROLL-FIX：轻量判断注入目录下是否存在有效前缀的 iluvatar 索引缓存。
+fn cached_index_present_in(dir: &Path, host: &Path) -> bool {
+    let path = cache_path_in(dir, host);
+    let Ok(mut file) = File::open(&path) else {
+        return false;
+    };
+    let mut prefix = [0u8; ILUVATAR_INDEX_MAGIC_PREFIX.len()];
+    file.read_exact(&mut prefix).is_ok() && prefix == *ILUVATAR_INDEX_MAGIC_PREFIX
+}
+
+/// SCROLL-FIX：渲染/轮询热路径使用的 O(1) 索引缓存存在性探测——
+/// 只读文件头前缀，禁止像 `read_cached` 那样整文件 `fs::read` + 反序列化
+/// （用户 Downloads 中 68MB 级 `.idx` 逐帧解析会导致 ~230ms/帧）。
+fn cached_index_present(host: &Path) -> bool {
+    if !CACHE_ENABLED.get().copied().unwrap_or(true) {
+        return false;
+    }
+    let Ok(dir) = cache_dir() else {
+        return false;
+    };
+    cached_index_present_in(&dir, host)
+}
+
 /// 读取缓存索引；损坏/版本不匹配返回 None（调用方删除重建）。
 fn read_cached(host: &Path) -> Option<Vec<u8>> {
     if !CACHE_ENABLED.get().copied().unwrap_or(true) {
@@ -1158,7 +1186,7 @@ pub fn badge_for(host: &Path, name: &str) -> Option<&'static str> {
             }) {
                 bz2_list_cached(host)
             } else {
-                read_cached(host).is_some()
+                cached_index_present(host)
             };
             if cached { Some("✓") } else { Some("○") }
         }
@@ -1175,7 +1203,7 @@ pub fn index_ready(host: &Path) -> bool {
     let cached = if name.ends_with(".tar.bz2") || name.ends_with(".tbz2") {
         bz2_list_cached(host)
     } else {
-        read_cached(host).is_some()
+        cached_index_present(host)
     };
     cached
         || jobs()
@@ -1488,7 +1516,7 @@ pub fn preindex_entries(state: &crate::state::AppState, _config: &crate::config:
             continue;
         }
         let host = base.join(name);
-        if read_cached(&host).is_some() {
+        if cached_index_present(&host) {
             continue;
         }
         {
@@ -2118,6 +2146,35 @@ mod badge_tests {
         let _fs = IndexedArchiveFs::open(&p).unwrap();
         wait_indexed(&p);
         assert_eq!(badge_for(&p, "a.tar.gz"), Some("✓"));
+        // SCROLL-FIX：无进程内任务（重启后）走磁盘缓存轻量探测仍显示 ✓。
+        jobs().lock().unwrap().remove(&p);
+        assert_eq!(badge_for(&p, "a.tar.gz"), Some("✓"));
+    }
+
+    #[test]
+    fn scroll_fix_cached_index_probe_is_header_only() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let host = dir.path().join("big.tar.xz");
+        std::fs::write(&host, b"not-an-archive").unwrap();
+        let cache = cache_path_in(dir.path(), &host);
+        assert!(
+            !cached_index_present_in(dir.path(), &host),
+            "无缓存文件应为未索引"
+        );
+        // 仅合法前缀 + 尾随垃圾：完整反序列化会失败，但状态列只做头探测，
+        // 不应读取/解析 68MB 级负载（真正打开时 read_cached 会校验并删除）。
+        let mut fake = b"STRIDX\0\x01".to_vec();
+        fake.extend_from_slice(&[0u8; 4096]);
+        std::fs::write(&cache, &fake).unwrap();
+        assert!(
+            cached_index_present_in(dir.path(), &host),
+            "合法前缀应判为已缓存（O(1) 探测，不解析负载）"
+        );
+        std::fs::write(&cache, b"BADMAGIC").unwrap();
+        assert!(
+            !cached_index_present_in(dir.path(), &host),
+            "非法前缀不得误报已索引"
+        );
     }
     #[test]
     fn slow_format_badge() {

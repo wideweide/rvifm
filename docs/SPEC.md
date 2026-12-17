@@ -4080,3 +4080,24 @@ append_rules = [
 **OUT_OF_SCOPE**：不引入 PDF 引擎/外部新依赖、不改 `pdf-visual` feature 边界、不做 PDF 分页流式栅格化、不保证 PDF 零配置视觉预览（仍需 `pdftoppm`/`mutool` 或 `pdf-visual`）、不改 tmux 配置、不自动发版。
 
 **门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §210（PF-1~PF-7）验证；真实 tmux 视觉人工 deferred。
+
+---
+
+## SCROLL-FIX — 目录滚动卡顿、松手积压与预览空闲重绘（2026-12-17 用户实测反馈）
+
+**来源**：用户实测 `RVIFM_PERF_LOG=/tmp/rvifm.log rvifm`——① 不开启预览按住 `j` 滚动较之前变慢且松手后继续滚动；② `w` 开启预览后按住 `j` 更慢且松手后仍滚动。日志与确定性复现见 `NOTES.md`（SCROLL-FIX 节）。
+
+**MUST**
+
+1. **目录渲染热路径 O(1) 索引状态探测**：列表状态列（`badge_for`）、预览分流就绪判定（`index_ready`）与浏览预热（`preindex_entries`）只允许做 O(1) 的缓存文件存在性/头 magic 检查；禁止在渲染线程或每帧路径上整文件读取/反序列化 `.idx`（大索引 68MB 级时单帧可达 ~200ms）。状态列语义（`○`/`…`/`✓`/`!`）与 ARCHIVE-CONTRACT §4/§7/§8 不变；真实打开/预览解析索引仍走既有 `read_cached` 完整校验。
+2. **special 预览与通用 Viewer worker 互不取消**：Office/归档等由 `special_preview` 后台 worker 负责的目标，`refresh_viewer_async` 不得为其投递通用文本 Viewer 载荷、不得递增共享 `preview_generation`、不得残留 `viewer_pending`；`special_pending` 在结果到达/目标变更时必须收敛清空，禁止空闲后反复 spawn 或 `has_pending_background_work` 永真。
+3. **空闲不因静态状态栏消息持续重绘**：`idle skip` 以状态栏消息是否较上一已绘制帧发生变化（或仍有后台工作/归档索引 spinner 动画）为条件，不因静态 `msg` 常驻而无限循环绘制；按键触发的新消息仍必须立即绘制。
+4. **滚动输入不积压**：无预览与 `w` 预览两种场景下，常规目录滚动帧耗时不再被状态列索引解析拖到百毫秒级；连续按键松手后无残余按键积压导致光标继续移动；自动验证以 `RVIFM_PERF_LOG` / pty 光标变化为准。
+5. **约束**：不引入新 crate、不新增配置项、不改 tmux 配置、不改归档缓存格式与状态列契约语义、不自动发版；不顺手重构无关预览加载路径。
+
+**SIMPLIFIED**：头 magic 探测只校验 iluvatar 索引前缀（`STRIDX\0`）与文件可读；损坏缓存仍由真正打开时的 `read_cached` 校验并删除重建；`msg` 变化追踪在主循环内以轻量比较完成，不引入定时器框架。
+
+**OUT_OF_SCOPE**：不改归档索引构建/LRU/失败语义；不改 PDF 视觉页渲染路径；不优化 ratatui diff/终端输出；不做按键队列合并丢弃（修复帧耗时后自然不积压）。
+
+**门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §211（SF-1~SF-4）验证；真实终端肉眼复测为人工 deferred，不虚报。
+

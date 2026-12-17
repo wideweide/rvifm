@@ -171,6 +171,7 @@
 | 就绪判定（PP-8） | `target_preview_ready` 一律**只查缓存**（md/special/decoded/PAGE_CACHE 命中），**禁止**在就绪判定里同步调 `cached_visual_page_png`、pdf-inspector、pdftoppm 或任何外部进程；S0/S1 目录滚动（`j/k` 落到 PDF/Office/归档/图片）不得因就绪判定阻塞主线程 |
 | S1/S2 PDF 视觉页（PP-8-S2 / PREVIEW-FIX） | `w`/`:view` 首次开启进入 S1 即派发当前 PDF 视觉页的**后台 worker**（`pdf_page`，不要求先 `Tab` 进 S2、不等防抖）；S1 就绪后直接渲染视觉页（默认 `pdf_image_pages=1` 下无文本/图片型 PDF 首页可预览）。S1 导航换目标仍按 100ms 防抖到期后才派发新页，窗口内移动不生成中间页；S2 `Tab`/`[`/`]` 同样走后台 worker（协作取消 + `PreviewSlot` 限流）。渲染线程只查 PAGE_CACHE 命中显示 PNG，未命中显示加载占位/文本回退，**不再同步调用** `cached_visual_page_png` |
 | PDF 视觉页渲染去同步（PREVIEW-FIX） | 渲染线程**禁止每帧同步解码 PNG / 缩放 / 协议编码**（原 `render_file` 每帧 `decode(path)` + `new_protocol`，halfblocks 842KB PNG 单帧 ~1.7s）：PNG 解码与预缩放放后台，渲染走线程化协议缓存（`ThreadProtocol`，键覆盖 `(path, page, area, 协议/字体尺寸)`）；稳态帧耗时 <100ms，无秒级帧；失败/超时回退文本或元数据占位。缓存协议在布局/主题变化外可跨帧复用，全量重绘也直接复用缓存协议 |
+| special 预览 worker 归属（SCROLL-FIX，2026-12-17） | Office/归档等由 `special_preview` 后台 worker 负责的目标，`refresh_viewer_async` 不得再投递通用文本 Viewer 载荷或递增共享 `preview_generation`（否则顶掉在途 special 结果、`special_pending` 永真并触发空闲逐帧重绘/重复 spawn）；`viewer_pending` 对这类目标不得残留。special worker 结果到达后正常写入缓存并提交 viewer 目标。 |
 | 后台结果必画（PREVIEW-FIX） | run loop 在绘制前收割 preview/PDF/图片 resize 等后台结果，或把「有结果到达」置为 dirty/force 重绘；`idle skip` 不得吞掉后台结果帧（结果到达后的下一帧必须反映新内容，不能停在旧帧直到下次按键）。`has_pending_background_work` 覆盖所有预览结果通道（含 viewer/special/md/image/pdf_page/线程化协议 resize 结果） |
 | 大 PDF 限制（PDF-LIMIT） | 文件 **≥64MiB** 视为大 PDF：`refresh_pdf_page_async` 与渲染分支强制 `page=0`，`[`/`]` 不翻页并给可读提示；进入查看区时 `viewer.page>0` 重置为 0。阈值固定、不配置；小 PDF 行为不变。此限制只约束页数，不改变后台 worker/取消语义 |
 
@@ -221,6 +222,7 @@
 | 回访**已渲染完成**的目标（md/Office/归档/图片缓存命中） | 直接渲染缓存内容，不进入 pending/「加载中」占位（FIX-15：此前 viewer.path 冻结导致缓存命中也反复闪加载） |
 | 旧请求在光标已移动后返回 | 丢弃，不渲染（generation/request-id 或目标快照比对） |
 | 防抖/加载等待期间 | **显示元数据面板**（PVIEW，见 §9），不闪空白、不生成预览重活；`animations=false` / `NO_COLOR` 时面板静态渲染，spinner 退化为 `[⋯]` |
+| 空闲重绘（SCROLL-FIX） | 状态栏静态消息不驱动每 100ms 重绘：`idle skip` 仅在消息内容较上一已绘制帧变化、事件到达、有后台工作或归档索引 spinner 动画时绘制；后台结果到达仍必画一帧。 |
 | 后台结果到达（PREVIEW-FIX） | 绘制前收割 preview/PDF/图片 resize 结果或置 dirty；结果到达必画一帧，`idle skip` 不吞后台结果帧；PDF 视觉稳态渲染走缓存协议、不每帧解码重编码 |
 | 焦点返回（PDF-LIMIT / FLICKER-1 / PREVIEW-FIX） | `FocusGained` 置强制重绘；全量重绘只重置后备缓冲后原地重写全部内容单元格，**禁止物理清屏**（无 `CSI 2J`、无空白帧、无 DSR 往返），因此不闪烁；PDF 视觉内容经已缓存协议原地重写恢复，不重新解码 PNG。tmux 下仅当 `focus-events` 未确认开启时按 1 秒周期执行同款原地全量重绘（确认 `on` 时不做周期重绘，仅靠事件）；`pdf_page_pending` 与后台结果通道算作后台工作，禁止 idle skip 吞掉结果帧 |
 | 已提交但目标已变的 worker | 只丢弃回写，不强制取消（§4.2 协作取消语义不变） |
