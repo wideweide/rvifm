@@ -2138,5 +2138,5 @@
 > 来源：用户 `RVIFM_PERF_LOG=/tmp/rvifm.log rvifm` 实测——不开启预览按住 `j` 滚动变慢且松手后继续滚动；`w` 开启预览更慢且松手后仍滚动。日志与确定性复现见 NOTES「SCROLL-FIX 复现与根因」（list_build 每帧 ~227ms：状态列 `badge_for` 对可见归档行逐帧全量读取/反序列化 68MB `.idx`；预览开启时 archive special worker 被通用 Viewer worker 顶掉 generation 致 `special_pending` 卡住 + 状态栏消息常驻使 idle_skip 永不生效，空闲仍逐帧重绘）。编号冲突检查：`SCROLL-FIX` 前缀零命中。不引入新 crate、不新增配置项、不改 tmux 配置、不自动发版。
 
 - [x] SCROLL-FIX-1 状态列/索引就绪轻量缓存探测（FIX）：`badge_for`/`index_ready`/`preindex_entries` 禁止每帧整文件读取/反序列化 `.idx`；改为 O(1) 存在性+头 magic 探测（行为语义不变）；回归测试 + pty 大索引样本复测；L0 门禁后提交
-- [ ] SCROLL-FIX-2 预览 worker 竞争与空闲重绘（FIX）：Office/Archive 等 special 目标不再由 `refresh_viewer_async` 投递通用 Viewer 载荷/递增共享代次；状态栏消息变化才驱动空闲重绘（保留归档索引 spinner 动画），消除预览开启后空闲循环重绘；回归测试 + pty 复测；L0 门禁后提交
+- [x] SCROLL-FIX-2 预览 worker 竞争与空闲重绘（FIX）：Office/Archive 等 special 目标不再由 `refresh_viewer_async` 投递通用 Viewer 载荷/递增共享代次；状态栏消息变化才驱动空闲重绘（保留归档索引 spinner 动画），消除预览开启后空闲循环重绘；回归测试 + pty 复测；L0 门禁后提交
 - [ ] SCROLL-FIX-3 验收与文档同步（DOC）：ACCEPTANCE §211 勾选可自动项、人工项 deferred；STATE/PLAN/NOTES/TASKS 同步；L0 全过；L1 异步如实记录

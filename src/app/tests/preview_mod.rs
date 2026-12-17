@@ -3499,3 +3499,65 @@ fn preview_fix_s2_gc_last_tab_returns_quit() {
     );
     assert_eq!(out, Outcome::Quit, "关闭最后一个 tab 应请求退出");
 }
+
+#[test]
+fn scroll_fix_special_archive_target_does_not_spawn_viewer_or_stick_pending() {
+    // SCROLL-FIX 回归：Office/归档目标由 special worker 独占。修复前
+    // refresh_viewer_async 会投递通用 Viewer 载荷并递增共享 preview_generation，
+    // 顶掉在途 special 结果、special_pending 永真 → 空闲循环重绘/重复 spawn。
+    let tmp = TempDir::new().unwrap();
+    let zip = tmp.path().join("bundle.zip");
+    crate::archive::make_test_zip(&zip);
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.active_tab_mut().view_mode = true;
+    state.active_tab_mut().activate_viewer();
+    state.active_tab_mut().cursor = state
+        .active_tab()
+        .entries
+        .iter()
+        .position(|e| e.name == "bundle.zip")
+        .expect("zip entry");
+    // 把 viewer.path 设成旧目标，迫使 refresh_viewer_follow 认为需要刷新。
+    state.active_tab_mut().viewer = Some(crate::tab::ViewerState {
+        path: Some(tmp.path().join("old.txt")),
+        ..Default::default()
+    });
+    // 模拟防抖已到期（真实主循环里 100ms 后 follow 返回目标并清 pending）。
+    let stale = std::time::Instant::now() - std::time::Duration::from_millis(200);
+    state.active_tab_mut().viewer_pending = Some((zip.clone(), stale));
+    let before_gen = state.preview_generation;
+    state.refresh_viewer_async(80);
+    assert_eq!(
+        state.preview_generation, before_gen,
+        "归档 special 目标不得触发通用 Viewer worker/递增代次"
+    );
+    assert!(
+        state.active_tab().viewer_pending.is_none(),
+        "归档 special 目标不得残留 viewer_pending"
+    );
+    assert!(
+        state.preview_rx.try_recv().is_err(),
+        "不得投递通用 Viewer 结果"
+    );
+    // 主循环的 special 启动路径仍正常：结果到达后缓存写入、pending 收敛。
+    state.ensure_special_preview_at_width(&zip, false, 80);
+    assert!(state.special_pending.is_some());
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while state.special_preview.peek(&zip).is_none() && std::time::Instant::now() < deadline {
+        state.drain_preview_results();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(
+        state.special_preview.peek(&zip).is_some(),
+        "special 结果应到达"
+    );
+    assert!(state.special_pending.is_none(), "special_pending 应清空");
+    let gen_after_special = state.preview_generation;
+    // 模拟后续空闲帧：不得再 spawn / 递增代次 / 卡 pending。
+    for _ in 0..3 {
+        state.refresh_viewer_async(80);
+    }
+    assert_eq!(state.preview_generation, gen_after_special);
+    assert!(!state.has_pending_background_work(), "后台工作应已收敛");
+    assert!(state.preview_rx.try_recv().is_err());
+}

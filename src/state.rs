@@ -1654,9 +1654,43 @@ impl AppState {
         let ready = target
             .as_ref()
             .is_some_and(|p| self.target_preview_ready(p, markdown_width));
+        // SCROLL-FIX：Office/归档由 `special_preview` worker 独占（渲染层直接
+        // 读 special_preview 或元数据面板）。不得投递通用文本 Viewer 载荷，
+        // 否则其递增共享 `preview_generation` 会丢弃在途 special 结果、留下
+        // `special_pending` 永真；也不得让 follow 对其反复重设 viewer_pending
+        // （流式无索引归档走元数据分支时没有 Viewer 结果可提交 path）。
+        let special_owner = target.as_ref().is_some_and(|p| {
+            matches!(
+                crate::preview::preview_kind(p),
+                crate::preview::PreviewKind::Office | crate::preview::PreviewKind::Archive
+            )
+        });
         let Some(tab) = self.tabs.get_mut(self.active) else {
             return;
         };
+        if special_owner {
+            let path = target.as_ref().expect("special_owner implies target");
+            let lower_name = path
+                .file_name()
+                .map(|n| n.to_string_lossy().to_ascii_lowercase())
+                .unwrap_or_default();
+            let streaming_without_index = crate::preview::is_streaming_archive(&lower_name)
+                && !crate::archive::index_ready(path);
+            // 已就绪 / 已有在途 special / 流式无索引（只显示元数据）都不需要
+            // 通用 Viewer 的 debounce pending；其余目标仅复用 follow 的防抖计时，
+            // 到期后交回主循环的 special 启动点，绝不投递 Viewer 载荷。
+            if ready
+                || self.special_pending.as_deref() == Some(path.as_path())
+                || streaming_without_index
+            {
+                tab.viewer_pending = None;
+                return;
+            }
+            if tab.refresh_viewer_follow(debounce_ms, |_| false).is_some() {
+                tab.viewer_pending = None;
+            }
+            return;
+        }
         // FIX-16：follow 返回 None（同目标 / 防抖未到 / 缓存已就绪）时早退，
         // 恢复 FIX-15 前的门禁——否则已缓存的 Office/归档/图片每次刷新都会
         // 投递文本 Viewer 载荷，结果到达后整体替换 viewer 状态并丢 debounce。

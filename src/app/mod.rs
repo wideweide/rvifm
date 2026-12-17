@@ -1270,6 +1270,9 @@ fn run_with_initial_mode(
     let mut seq_deadline: Option<std::time::Instant> = None;
     // PERF-IDLE：上一帧是否有事件到达——用于静止时跳过重画。
     let mut prev_polled = true;
+    // SCROLL-FIX：上一已绘制帧的状态栏消息——仅在消息内容变化时驱动重绘，
+    // 避免 `w` 等静态提示常驻时 idle_skip 永不生效、空闲仍每 100ms 重绘。
+    let mut last_drawn_msg: Option<String> = None;
     // PDF-LIMIT / FLICKER-1：焦点返回强制重绘标志 + tmux 周期兜底时间戳。
     let mut force_redraw = false;
     let mut last_tmux_repaint = std::time::Instant::now();
@@ -1358,6 +1361,11 @@ fn run_with_initial_mode(
         } else {
             preview_dwell = None;
         }
+        // SCROLL-FIX：先收割上一轮后台预览结果（viewer/special/image/pdf_page），
+        // 再做 follow/refresh 判定——否则快速完成的 Viewer 结果仍躺在通道里，
+        // `viewer_pending` 已到期会让 refresh 每帧重新 spawn 并抬高 generation，
+        // 结果反被丢弃，形成空闲循环重绘/无限 spawn。
+        let mut preview_dirty = state.drain_preview_results();
         // M42：预览跟随——焦点留在原 pane 时，任何输入/鼠标/命令导致的
         // 光标或目录变化，都在绘制前同步到对侧预览（预览窗格内不跟随）。
         // FIX-15：md 宽度先算好传入——缓存命中的回访目标不进入 pending/
@@ -1518,7 +1526,7 @@ fn run_with_initial_mode(
         // PREVIEW-FIX：绘制前收割后台预览结果（md / viewer / special / image /
         // pdf_page / 线程化协议 resize），有结果到达即置 dirty 强制本帧绘制——
         // 结果帧不得被 idle skip 吞掉；PDF 视觉页也在此启动本帧渲染所需的后台解码。
-        let mut preview_dirty = false;
+        // SCROLL-FIX：`preview_dirty` 已在主循环顶部预收割时初始化。
         // M97：收割 Markdown 渲染结果（generation 丢弃过期结果）。
         while let Ok((_generation, path, width, lines)) = state.md_rx.try_recv() {
             preview_dirty = true;
@@ -1582,16 +1590,28 @@ fn run_with_initial_mode(
             force_redraw = false;
             prev_polled = true;
         }
+        let msg_changed = msg != last_drawn_msg;
+        // 归档视图 `..` 行盲文 spinner 需要 100ms 级动画帧；其它静态消息不驱动
+        // 空闲重绘（SCROLL-FIX）。
+        let archive_spinner_active = state.config.ui.animations
+            && std::env::var_os("NO_COLOR").is_none()
+            && matches!(
+                state.active_tab().focused_location(),
+                crate::tab::Location::Archive { host, .. }
+                    if crate::archive::index_pending(host)
+            );
         let idle_skip = !prev_polled
             && !preview_dirty
-            && msg.is_none()
+            && !msg_changed
             && !matches!(
                 mode,
                 InputMode::Search { .. } | InputMode::Command { .. } | InputMode::Confirm { .. }
             )
+            && !archive_spinner_active
             && !state.has_pending_background_work();
         if !idle_skip {
             draw_and_snapshot(&mut terminal, &mut state, &mode, msg.as_deref())?;
+            last_drawn_msg = msg.clone();
         }
         // 列表区高度 = 终端高度 - 状态栏 1 行。
         let viewport_h = terminal.size()?.height.saturating_sub(1);
