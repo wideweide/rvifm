@@ -18,7 +18,8 @@
 | `rvifm cmd [query]` | shell 历史文件 | 按命令名 frecency 排序的命令行选择器 |
 | `rvifm maintenance compact` | redb events/snapshot | 手动 compaction |
 | `rvifm maintenance clean-tmp` | redb snapshot | 清理临时目录前缀记录 |
-| `rvifm init bash\|zsh\|fish\|powershell` | — | 输出 shell 集成脚本（cd-record + Ctrl-T + 导航函数） |
+| `rvifm init bash\|zsh\|fish\|powershell` | — | 输出 shell 集成脚本（cd-record + Ctrl-T + `j`/`ji`/`o`/`M` 导航函数；powershell 仅 cd-record + Ctrl-T） |
+| `rvifm recent --topic <dir\|file\|cmd> --within <N> <path>` | redb events | 只读判断该 topic/path 是否在最近 N 秒有事件（退出 0/1；供 Neovim 5s 去重） |
 | TUI 内 `o` | redb DB | 交互选择 unified 历史（dir + file） |
 | TUI 内 `:` / `↑/↓` | cmd topic | 命令历史补全 |
 
@@ -93,12 +94,13 @@ ScoredEntry (运行时排序用)
 
 | 项 | 契约 |
 |---|---|
-| 参数 | `--topic <dir\|file\|cmd\|unified>`（默认 unified）、`--query <term>`（可选）、`--limit N`（默认 0 = 全部）、`--json`（可选） |
+| 参数 | `--topic <dir\|file\|cmd\|unified>`（默认 unified）、`--query <term>`（可选）、`--limit N`（默认 0 = 全部）、`--json`（可选）、`--interactive`（强制交互选择器） |
 | 数据源 | frecency redb DB（unified → `unified_ranked_entries_at` → `replay_unified`；其余 topic → `pick_ranked_entries_at` → per-type 重放） |
 | `--topic unified` | dir + file 事件按**全局事件序号**混合 aging（λ = `lambda_unified` 0.005），与 TUI `o`（`replay_unified`）同源；cmd 不参与 |
 | `--query` 过滤 | 叶子/全路径 ci 子串（复用 `ci_contains`）；命中 keyword 字段的条目**纳入结果且置顶**（grade 7） |
 | stdout 非 TTY | 每行一个路径（按 score 降序）；`--json` 时每行一个 JSON 对象 `{"path","topic","score","keyword"}` |
 | stdout 为 TTY | 直接进 `pick_interactive`（等价 `rvifm list \| rvifm pick`，但少一次 fork） |
+| `--interactive` | 即使 stdout 非 TTY 也进交互选择器：UI 渲染到 `/dev/tty`，选中路径写到 stdout（供 shell 命令替换捕获）；无 TTY 时返回可读错误 |
 | 退出码 | 无匹配 → 1；`--query` 空且历史空 → 0（与 pick --exit-0 对齐） |
 | **红线** | 纯只读：不调 `record_impl`、不写 events、不推进 tick |
 
@@ -125,9 +127,9 @@ ScoredEntry (运行时排序用)
 
 | shell | 输出脚本内容 |
 |---|---|
-| bash | cd 后 record（PROMPT_COMMAND）+ Ctrl-T 调 pick + `j`/`ji`/`J`/`jc`/`je`/`o`/`M` 函数 |
-| zsh | cd 后 record（add-zsh-hook chpwd）+ Ctrl-T 调 pick + 同上函数 |
-| fish | cd 后 record（`--on-variable PWD`）+ Ctrl-T 调 pick + 同上函数 |
+| bash | cd 后 record（PROMPT_COMMAND）+ Ctrl-T 调 `list --topic dir --interactive` + `j`/`ji`/`o`/`M` 函数 |
+| zsh | cd 后 record（add-zsh-hook chpwd）+ Ctrl-T 调 `list --topic dir --interactive` + 同上函数 |
+| fish | cd 后 record（`--on-variable PWD`）+ Ctrl-T 调 `list --topic dir --interactive` + 同上函数（参数用 `$argv` 拼接，不写 fish 不支持的 `$*`） |
 | powershell | cd 后 record（prompt 函数）+ Ctrl-T 调 pick（PSReadLine） |
 
 **脚本只输出，不写用户 rc 文件**（SPEC OUT_OF_SCOPE）。用户自己 `eval "$(rvifm init bash)"`。
@@ -138,15 +140,12 @@ ScoredEntry (运行时排序用)
 
 | 函数 | 语义 | 实现（参考，非契约） |
 |---|---|---|
-| `j [query]` | cd 到最优匹配目录 | 空参 → `cd $HOME`；非空 → `cd "$(rvifm list --topic dir --query "$*")"`；无匹配 stderr 报错、退出 1 |
-| `ji [query]` | 交互目录选择器 | `rvifm list --topic dir`（TTY 自动进交互 UI） |
-| `J [query]` | 选文件，输出路径 | 空参 → `rvifm list --topic file`；非空 → `rvifm list --topic file --query "$*"` |
-| `jc [query]` | 选文件 + 复制到剪贴板 | `J` 选中后 `wl-copy -p`（缺省 `xclip -selection clipboard`）；不换行 |
-| `je [query]` | 选文件 + `$EDITOR` 打开 | `J` 选中后 `${EDITOR:-vi} -- "$sel"` |
-| `o [query]` | 交互 unified 历史 | `rvifm list --topic unified` |
+| `j [query]` | cd 到最优匹配目录（cd 兼容） | 空参 → `$HOME`；单参 `-` → 上一目录；单参且为已存在目录 → 直接进入；否则取 `rvifm list --topic dir --query "$*"` 首行最优匹配并 `builtin/command cd`；无匹配 stderr 报错、退出 1 |
+| `ji [query]` | 交互目录选择器并进入选中目录 | `rvifm list --topic dir --interactive [--query ...]` 捕获选中路径后 cd；取消/空输出安静返回 0 |
+| `o [query]` | unified 历史跳转（对齐原项目 o） | 单参已存在目录 → cd、已存在文件 → 输出绝对路径；非空 query → 取 `rvifm list --topic unified --query "$*"` 首行；空参 → `--interactive` 交互选择；选中目录 cd，选中文件输出绝对路径；无匹配 stderr 报错、退出 1 |
 | `M <kw>` | 给当前 `$PWD` 打关键词书签 | `rvifm record --topic dir --keyword <kw> "$PWD"` |
 
-**冲突警告**：脚本头部注释「如 `j`/`J`/`o`/`M` 与现有 alias 冲突，手动改名」。
+**不对齐 `J`/`jc`/`je`（2026-12-17 用户裁决）**：原项目的 shell `J`（选文件输出路径）/`jc`（选文件复制剪贴板）/`je`（选文件编辑）不再提供，认为命令过多且难记；`rvifm init` 输出不定义这三个函数。TUI 内 `:J` 命令不受影响，保持既有。**冲突警告**：脚本头部注释「如 `j`/`ji`/`o`/`M` 与现有 alias 冲突，手动改名」。
 
 ---
 
@@ -154,10 +153,20 @@ ScoredEntry (运行时排序用)
 
 | 项 | 契约 |
 |---|---|
-| 钩子 | `BufReadPost` + `BufNewFile` |
-| 行为 | 取当前 buffer 绝对路径（跳过空路径与目录），异步调 `rvifm record --topic file <path>` |
-| 去重 | **无**（rvifm 与 Neovim 是两个独立二进制，各自写各自的 redb DB，不存在原项目共用 SQLite 时的「vifm 5 秒去重」问题） |
+| 钩子 | `BufReadPre`（保存输入路径）+ `BufReadPost` + `BufNewFile` |
+| 行为 | 取当前 buffer 绝对路径（跳过空路径/目录/buftype 非空/URI），异步调 `rvifm record --topic file <path>`；相对路径沿用用户输入形式，并在 cwd 与 `$PWD` 同 inode 时使用 `$PWD` 保留符号链接路径 |
+| 去重 | 与独立项目对齐：打开已有 buffer 前先 `rvifm recent --topic file --within 5 <path>`；最近 5 秒已有该精确路径的 file 事件则跳过本次 record（避免 rvifm 打开文件记录后 Neovim 钩子重复计分）；`BufNewFile` 无法被 vifm 预先记录，直接 record |
 | 失败 | `jobstart` 失败静默（不阻塞 Neovim） |
+
+### 5.1 `integrate/install.sh`（安装与自动注册，FRE-INTEG）
+
+| 项 | 契约 |
+|---|---|
+| 检测 | 无参数时自动检测可用 shell（bash/fish/zsh，fish 需 `command -v fish`）与 Neovim 配置；也可显式传 shell 名限定（`bash|zsh|fish`） |
+| shell 注册 | 向对应 rc 文件（`~/.bashrc`、`~/.zshrc`、`~/.config/fish/config.fish`）追加带标记的幂等注册行（bash/zsh `eval "$(rvifm init <shell>)"`；fish `rvifm init fish \| source`）；已含 `rvifm init` 则跳过；检测到旧 frecency 集成标记/行则报告冲突并跳过该目标；每个 shell 都输出明确状态（已注册/已存在/未安装跳过） |
+| Neovim 自动注册 | 若 `~/.config/nvim/init.lua` 存在：复制 `nvim-rvifm-frecency.lua` 到 `~/.config/nvim/rvifm-frecency.lua`，并在 `init.lua` 追加标记 `-- #rvifm frecency for nvim` + `dofile("<安装后路径>")`；已有该标记或已引用 `rvifm-frecency.lua` 则跳过；检测到旧 `#frecency for nvim` 标记则报告冲突并跳过；`init.lua` 不存在时仍安装副本并打印手动加入提示（不创建 init.lua） |
+| 选项 | `--dry-run` 只预览不写入；`--unregister` 删除已注册标记块；`--uninstall` 额外删除安装的 Lua 副本；自检 `rvifm --version` / `rvifm list` 失败即中止 |
+| 约束 | 不修改旧 frecency 项目的文件；不自动安装/替换 rvifm 二进制；不写配置项；重复运行幂等 |
 
 ---
 
@@ -171,6 +180,7 @@ ScoredEntry (运行时排序用)
 | 依赖 | sqlite3 ≥ 3.35 + exp()、fzf ≥ 0.48、flock、gawk | rvifm 二进制本身（Rust 编译） |
 | 历史迁移 | — | **不迁移**：旧 SQLite 历史废弃，新历史从 0 开始 |
 | shell remove | `frecency file remove` + undo | **shell 端未实现**（用 rvifm TUI 内 `d` 键） |
+| shell 辅助命令 | `J` / `jc` / `je` | 不提供（2026-12-17 用户裁决不对齐：命令过多难记；`J` shell 函数移除，TUI `:J` 保留） |
 
 ---
 

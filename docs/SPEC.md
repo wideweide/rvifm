@@ -201,17 +201,17 @@ redb 三表，无后台守护进程：
 
 #### FRE — frecency 集成落地（2026-12-11 增补；用内置 frecency 取代独立项目）
 
-**背景**：独立项目 `frecency`（Bash+SQLite+fzf）提供 shell 命令 `o`/`j`/`ji`/`J`/`jc`/`je`/`M`、Neovim 钩子与安装脚本；本批次全部改写为调用 rvifm 内置 frecency 模块（redb 存储、Rust CLI），砍掉 sqlite3/fzf/gawk 依赖链。行为契约以 [FRECENCY-CONTRACT.md](FRECENCY-CONTRACT.md) 为准。
+**背景**：独立项目 `frecency`（Bash+SQLite+fzf）提供 shell 命令与 Neovim 钩子、安装脚本；本批次改写为调用 rvifm 内置 frecency 模块（redb 存储、Rust CLI），砍掉 sqlite3/fzf/gawk 依赖链。行为契约以 [FRECENCY-CONTRACT.md](FRECENCY-CONTRACT.md) 为准。2026-12-17 用户裁决**不对齐 `J`/`jc`/`je`**（命令过多难记），其余集成行为按 FRE-INTEG 与独立项目对齐（详见 FRECENCY-CONTRACT §4/§5.1）。
 
 **MUST**
 
 - **FRE-1 `rvifm list [--topic <t>] [--query <q>] [--limit N] [--json]`**：只读历史条目列表（复用 `pick_ranked_entries_at` / unified 走 `replay_unified`）；`--topic unified` = dir+file 按全局事件序号混合 aging（λ 0.005，与 TUI `o` 同源，FRE-ALIGN 修正）；`--query` 叶子/全路径 ci 子串过滤，keyword 命中条目置顶（grade 7）；非 TTY 每行一个路径（`--json` 时 JSON 对象）；TTY 进 `pick_interactive`；无匹配退出 1、空 query 且空历史退出 0。纯只读：不写 events、不推进 tick。
-- **FRE-2 `rvifm init <shell>` 输出扩展**：保留现有 cd-record + Ctrl-T 段，追加 `j`/`ji`/`J`/`jc`/`je`/`o`/`M` 函数（语义见契约 §4）；不写用户 rc 文件。
-- **FRE-3 Neovim 集成**：`BufReadPost` + `BufNewFile` 钩子，buffer 绝对路径（跳过空路径/目录/URI）异步 `rvifm record --topic file <path>`；rvifm 与 Neovim 独立二进制各自写各自 DB，无去重；jobstart 失败静默。
+- **FRE-2 `rvifm init <shell>` 输出扩展**：保留现有 cd-record + Ctrl-T 段，追加 `j`/`ji`/`o`/`M` 函数（语义见契约 §4）；不提供 `J`/`jc`/`je`（2026-12-17 用户裁决）；不写用户 rc 文件。
+- **FRE-3 Neovim 集成**：`BufReadPre` 保存输入路径 + `BufReadPost` + `BufNewFile` 钩子，跳过空路径/目录/非 file buftype/URI，异步 `rvifm record --topic file <path>`；打开已有文件先用 `rvifm recent --topic file --within 5 <path>` 去重（避免 rvifm 打开记录 + Neovim 钩子重复计分）；jobstart 失败静默。
 
 **SIMPLIFIED**
 
-- `jc`/`je` 复用 `J` 选中后接 `wl-copy`/`xclip` 或 `$EDITOR:-vi`；`o` = `rvifm list --topic unified`；`M <kw>` = `record --topic dir --keyword`。
+- `o` = `rvifm list --topic unified`（空参交互选择、非空 query 取最优，目录 cd / 文件输出路径）；`j` 具备 cd 兼容（`-`/已存在目录优先）；`ji` 交互选择后 cd；`M <kw>` = `record --topic dir --keyword`；Ctrl-T 用 `rvifm list --topic dir --interactive`。
 
 **OUT_OF_SCOPE**
 
@@ -4101,3 +4101,23 @@ append_rules = [
 
 **门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §211（SF-1~SF-4）验证；真实终端肉眼复测为人工 deferred，不虚报。
 
+---
+
+## FRE-INTEG — frecency 集成安装与 shell/Neovim 对齐（2026-12-17 用户反馈）
+
+**来源**：用户运行 `integrate/install.sh` 后发现 fish 未安装/无提示、Neovim 仅打印手动 dofile 提示；要求参考 `/home/dlt/Source/frecency` 并核对 FRE 批次，同时明确**不对齐 `J`/`jc`/`je`**。
+
+**MUST**
+
+1. **安装脚本自动检测与幂等注册**：无参数运行 `integrate/install.sh` 时自动检测已安装 shell（bash/fish/zsh）并注册 marked 幂等行到对应 rc；fish 已安装（`command -v fish`）时注册 `rvifm init fish | source` 并输出明确状态（已注册/已存在/未安装跳过）；`~/.config/nvim/init.lua` 存在时安装 Lua 副本到 `~/.config/nvim/rvifm-frecency.lua` 并自动追加 marked `dofile` 行到 `init.lua`；已有标记/已引用该文件则跳过；检测到旧 frecency 集成标记则报告冲突并跳过该目标；`--dry-run` 只预览不写入；`--unregister` 移除标记块、`--uninstall` 额外删 Lua 副本。
+2. **shell 函数对齐（不含 J/jc/je）**：`j` 支持空参→`$HOME`、`j -`→上一目录、已存在目录直接进入、否则最优目录匹配并 cd（无匹配 stderr 报错退出 1，使用 builtin/command cd）；`ji`/`o` 交互选择结果必须真正 cd 目录或输出文件绝对路径（依赖 `rvifm list --interactive` 的 stdout 捕获）；Ctrl-T 使用 `rvifm list --topic dir --interactive` 且可用；fish 参数用 `$argv`（禁止 fish 不支持的 `$*`）；不输出 `J`/`jc`/`je` 函数。
+3. **`rvifm list --interactive`**：stdout 非 TTY 时仍强制交互选择器，UI 渲染到 `/dev/tty`、选中路径写 stdout（命令替换可捕获）；stdout 为 TTY 保持既有行为；无 TTY 返回可读错误。
+4. **Neovim 路径与去重**：保存 `BufReadPre` 输入路径；相对路径在 cwd/`$PWD` 同 inode 时保留 `$PWD` 符号链接形式；跳过空路径/目录/非空 buftype/URI；打开已有文件前用只读 `rvifm recent --topic file --within 5 <path>` 判断最近 5 秒精确路径事件，命中则跳过 record；`BufNewFile` 直接 record；jobstart 失败静默。
+5. **`rvifm recent`**：`--topic <dir|file|cmd> --within <N> <path>` 纯只读查 redb events（含降级 `events.pending` 语义保持既有读取路径）；最近 N 秒存在同 topic/path 事件退出 0，否则 1；不推进 tick、不写库。
+6. **约束**：不新增 crate/配置项；不改变 `record` 唯一写入入口与 `pick`/`list`/`recent` 只读红线；不自动发版。
+
+**SIMPLIFIED**：安装脚本以 bash 编写，标记块最小化；Neovim 安装副本+marker dofile；交互选择器复用既有 `pick_interactive` 逻辑，仅增加 `/dev/tty` 输出分支。
+
+**OUT_OF_SCOPE**：不实现 `J`/`jc`/`je` shell 函数（用户裁决）；不实现原项目 vifm 脚本集成（rvifm TUI 内置）；不迁移旧 SQLite 历史；不实现 shell 端 remove/undo。
+
+**门禁**：AGENTS §6 全量；行为按 ACCEPTANCE FRE-INTEG 验证。
