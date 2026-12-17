@@ -1533,7 +1533,7 @@
 
 ## 104. M99 — Termux / 窄屏适配（见 SPEC M99 节）
 
-- [x] M99-1 <80 列自动单栏且显示焦点 pane 与 [左]/[右] 标识；旋转即时切换。
+- [x] M99-1 <80 列自动单栏且显示焦点 pane 与 [左]/[右] 标识；旋转即时切换。（历史口径；NARROW-LAYOUT 后默认窄屏双栏仅文件名，单栏为 `[ui] layout = "single"` 选项，见 §216）
 - [x] M99-2 窄屏 filename/detail 两模式按配置生效，宽屏属性列不变。
 - [x] M99-3 极小终端可读提示，软键盘高度骤降不渲染破碎布局。
 - [x] M99-4 icons=false 时纯文本标记，无 panic。
@@ -2450,3 +2450,8 @@
 - [x] FIX-20-1 `[ui]` 旧配置缺 `narrow_threshold`/`narrow_list_mode` 时缺省回落 80/"filename"（`m99_partial_ui_config_keeps_narrow_defaults`）；显式 `narrow_threshold = 0` 仍禁用自动单栏；`narrow_list_mode = "detail"` 生效；全量 L0 全过。
 
 ## 216. NARROW-LAYOUT — 窄屏默认双栏、仅文件名与 zl 单双栏切换（见 SPEC M99 / GUIDE）
+
+- [x] NL-1 默认窄屏双栏仅文件名：60 列默认 `[ui] layout`（dual）同时渲染左右 pane；窄屏紧凑模式隐藏大小/日期/权限/git/状态列且双栏无 `[左]/[右]` 前缀（回归 `narrow_layout_default_dual_filename_only`；旧窄屏单栏测试显式使用 `layout="single"`）。
+- [x] NL-2 单栏选项与焦点投影：`[ui] layout = "single"` 时焦点右栏投影到全宽并显示 `[右]`（长路径裁剪保留前缀）；`Tab`/空格切焦点语义不变（`m991_narrow_screen_shows_focused_right_pane`、`m991_narrow_long_path_keeps_side_prefix`）。
+- [x] NL-3 `zl` 切换与配置持久化：`Keymap` 默认 `zl` → `Action::ToggleLayout`（`toggle_layout` 可改绑）；切换 single/dual 并写回 `config.toml` `[ui] layout`，保留其它键/注释/CRLF、替换已有活动行不重复、缺文件从模板起步、无 `[ui]` 追加；写盘失败保留运行时切换并提示（`narrow_layout_zl_toggles_and_persists`、`narrow_layout_persist_preserves_config_and_comments`）。
+- [x] NL-4 文档与门禁：SPEC M99/GUIDE/help/config 模板/NOTES/TASKS/STATE/PLAN/CHANGELOG 同步；L0 全过（fmt / clippy all-targets -D warnings / build / test / harness 十六条 / `--version` / `--help`）。

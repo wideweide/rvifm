@@ -1548,7 +1548,9 @@ fn search_input_line_shared_by_directory_and_o() {
     // 目录列表 `/` 搜索：顶部输入行与 o/O S1 视觉一致（同样的字符结构与下划线）。
     let tmp = TempDir::new().unwrap();
     fs::write(tmp.path().join("a.txt"), "a").unwrap();
-    let state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    // NARROW-LAYOUT：40 列默认进入窄屏双栏；此处验证单栏整行输入行需显式 single。
+    state.config.ui.layout = Some("single".to_owned());
     let backend = ratatui::backend::TestBackend::new(40, 12);
     let mut terminal = ratatui::Terminal::new(backend).unwrap();
     terminal

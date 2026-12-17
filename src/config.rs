@@ -352,6 +352,16 @@ impl LayoutMode {
             _ => None,
         }
     }
+
+    /// NARROW-LAYOUT：写回 `[ui] layout` 的规范配置串。
+    pub fn as_config_str(self) -> &'static str {
+        match self {
+            Self::Single => "single",
+            Self::Dual => "dual",
+            Self::PreviewRight => "preview-right",
+            Self::PreviewBottom => "preview-bottom",
+        }
+    }
 }
 
 impl UiConfig {
@@ -644,6 +654,92 @@ pub fn load_from(path: &std::path::Path) -> Result<Config, String> {
 /// 按平台默认位置加载配置（启动入口用）。
 pub fn load() -> Result<Config, String> {
     load_from(&config_path())
+}
+
+/// NARROW-LAYOUT：将 `zl` 切换后的布局写回用户配置 `[ui] layout`。
+/// 只修改/插入 `[ui]` 段的 `layout` 键，保留其它配置与注释；文件缺失时
+/// 从内嵌默认模板起步。写盘失败返回错误（调用方保留运行时切换并提示）。
+pub fn persist_ui_layout(layout: LayoutMode) -> std::io::Result<()> {
+    persist_ui_layout_with_path(layout, &config_path())
+}
+
+/// 路径注入版本（测试/生产共用）。
+pub(crate) fn persist_ui_layout_with_path(
+    layout: LayoutMode,
+    path: &std::path::Path,
+) -> std::io::Result<()> {
+    let text = match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => DEFAULT_CONFIG_TEMPLATE.to_owned(),
+        Err(e) => return Err(e),
+    };
+    let updated = set_ui_layout_in_text(&text, layout.as_config_str());
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    std::fs::write(path, updated)
+}
+
+/// 纯文本改写：在 `[ui]` 段替换已有活动 `layout = ...`，否则紧跟 `[ui]`
+/// 插入；无 `[ui]` 段时追加。保留行尾注释与原有换行风格。
+fn set_ui_layout_in_text(text: &str, value: &str) -> String {
+    let newline = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let mut lines: Vec<String> = text
+        .lines()
+        .map(|line| line.trim_end_matches('\r').to_owned())
+        .collect();
+    let ui_start = lines.iter().position(|line| {
+        let trimmed = line.trim_start();
+        if trimmed.starts_with('#') {
+            return false;
+        }
+        trimmed.split('#').next().unwrap_or("").trim() == "[ui]"
+    });
+    if let Some(start) = ui_start {
+        let end = lines
+            .iter()
+            .enumerate()
+            .skip(start + 1)
+            .find(|(_, line)| {
+                let trimmed = line.trim_start();
+                !trimmed.starts_with('#') && trimmed.starts_with('[')
+            })
+            .map(|(i, _)| i)
+            .unwrap_or(lines.len());
+        let active = (start + 1..end).find(|&i| {
+            let trimmed = lines[i].trim_start();
+            if trimmed.starts_with('#') {
+                return false;
+            }
+            trimmed
+                .split_once('=')
+                .is_some_and(|(key, _)| key.trim() == "layout")
+        });
+        if let Some(i) = active {
+            let indent: String = lines[i]
+                .chars()
+                .take_while(|c| *c == ' ' || *c == '\t')
+                .collect();
+            let comment = lines[i]
+                .find('#')
+                .map(|pos| format!(" {}", lines[i][pos..].trim_end()))
+                .unwrap_or_default();
+            lines[i] = format!("{indent}layout = \"{value}\"{comment}");
+        } else {
+            lines.insert(start + 1, format!("layout = \"{value}\""));
+        }
+    } else {
+        if !lines.is_empty() && !lines.last().is_some_and(String::is_empty) {
+            lines.push(String::new());
+        }
+        lines.push("[ui]".to_owned());
+        lines.push(format!("layout = \"{value}\""));
+    }
+    let mut out = lines.join(newline);
+    if !out.ends_with('\n') {
+        out.push_str(newline);
+    }
+    out
 }
 
 /// M16 NAV-1：char→keyword 快速映射（config.toml `[quickjump]` 表）。
@@ -1394,6 +1490,62 @@ dl = "bad"
         let detail: Config = toml::from_str("[ui]\nnarrow_list_mode = \"detail\"\n").unwrap();
         assert_eq!(detail.ui.narrow_threshold, 80);
         assert_eq!(detail.ui.narrow_list_mode, "detail");
+    }
+
+    /// NARROW-LAYOUT：`zl` 写回 `[ui] layout` 且保留其它配置/注释与换行。
+    #[test]
+    fn narrow_layout_persist_preserves_config_and_comments() {
+        use crate::config::LayoutMode;
+        let tmp = TempDir::new().unwrap();
+        let path = tmp.path().join("rvifm").join("config.toml");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(
+            &path,
+            "[ui]\r\ntheme = \"gruvbox-dark\"\r\n# layout = \"dual\"\r\n\r\n[preview]\r\npdf_image_pages = 1\r\n",
+        )
+        .unwrap();
+
+        persist_ui_layout_with_path(LayoutMode::Single, &path).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("theme = \"gruvbox-dark\""));
+        assert!(text.contains("# layout = \"dual\""), "注释应保留");
+        assert!(text.contains("layout = \"single\""));
+        assert!(text.contains("[preview]"));
+        assert!(text.contains("\r\n"), "保留 CRLF 行尾");
+        let parsed: Config = toml::from_str(&text).unwrap();
+        assert_eq!(parsed.ui.layout.as_deref(), Some("single"));
+
+        // 二次写回替换活动行，不重复插入。
+        persist_ui_layout_with_path(LayoutMode::Dual, &path).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        let active = text
+            .lines()
+            .filter(|l| !l.trim_start().starts_with('#') && l.trim_start().starts_with("layout"))
+            .count();
+        assert_eq!(active, 1, "活动 layout 行应只有一个: {text}");
+        assert!(text.contains("layout = \"dual\""));
+        let parsed: Config = toml::from_str(&text).unwrap();
+        assert_eq!(parsed.ui.layout.as_deref(), Some("dual"));
+
+        // 已有活动行带行尾注释时保留注释。
+        std::fs::write(&path, "[ui]\nlayout = \"dual\" # 自定义\n[preview]\n").unwrap();
+        persist_ui_layout_with_path(LayoutMode::Single, &path).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("layout = \"single\" # 自定义"), "{text}");
+
+        // 配置文件缺失时从默认模板起步。
+        let new_path = tmp.path().join("fresh").join("config.toml");
+        persist_ui_layout_with_path(LayoutMode::Single, &new_path).unwrap();
+        let parsed: Config = toml::from_str(&std::fs::read_to_string(&new_path).unwrap()).unwrap();
+        assert_eq!(parsed.ui.layout.as_deref(), Some("single"));
+
+        // 无 [ui] 段时追加，保留既有键。
+        let no_ui = tmp.path().join("noui.toml");
+        std::fs::write(&no_ui, "show_hidden = true\n").unwrap();
+        persist_ui_layout_with_path(LayoutMode::Dual, &no_ui).unwrap();
+        let parsed: Config = toml::from_str(&std::fs::read_to_string(&no_ui).unwrap()).unwrap();
+        assert!(parsed.show_hidden);
+        assert_eq!(parsed.ui.layout.as_deref(), Some("dual"));
     }
 
     #[test]

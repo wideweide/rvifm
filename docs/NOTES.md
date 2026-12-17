@@ -3983,7 +3983,10 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **决策**：① 拆出 `NARROW-LAYOUT` 批次（契约先行 → 实现回归 + 文档）。② `[ui] narrow_threshold` 不再强制单栏，只作为「窄屏紧凑模式」阈值：默认 `narrow_list_mode = "filename"`，窄屏下每个 pane 只显示文件名+图标并隐藏属性/状态/git 列；`detail` 第二行显示大小/日期；双栏保持默认 `[ui] layout = "dual"`。③ 单栏保留为 `[ui] layout = "single"`（窄屏/宽屏通用）；单栏才标记 `[左]/[右]` 与焦点 pane 投影，双栏不显示侧别前缀。④ z 系列新增 `zl`（目录列表 Normal 模式）在 single/dual 间切换，立即生效并写回 `config.toml` `[ui] layout`（保留其它配置/注释），状态栏提示 `layout: single|dual`；keymap 动作名 `toggle_layout`。不新增 crate，不改变搜索/预览键位。
 - **NARROW-LAYOUT-1（2026-12-18，DOC）**：契约先行——SPEC M99 确立窄屏阈值仅触发紧凑文件名密度、不再强制单栏；默认 `[ui] layout`（dual）双栏、窄屏 filename 模式隐藏属性/状态/git 列；单栏保留为 `[ui] layout = "single"` 选项且仅单栏显示 `[左]/[右]`；新增 z 系列 `zl`（目录列表 Normal，动作名 `toggle_layout`）切换 single/dual 并写回 `config.toml` `[ui] layout`；GUIDE/help/assets 模板/NOTES/TASKS 同步。
 
-### 2026-12-18 — NARROW-LAYOUT 实现与回归（待做）
+### 2026-12-18 — NARROW-LAYOUT 实现与回归
+
+- **实现**：`src/app/render.rs` 移除 `narrow` 强制 Single 分支，`layout` 始终取 `state.config.ui.layout()`（默认 dual）；窄屏 `filename`/`detail` 模式 `show_attrs = false` 隐藏属性/状态/git 列；`[左]/[右]` 前缀仅在 `narrow_single`（`narrow && layout == Single`）时显示；Single 焦点右栏投影条件改为 `layout == Single`（宽窄屏一致）。`src/app/preview.rs` 右栏同规则（`narrow_single` 标题前缀、窄屏隐藏属性列）。`src/config.rs` 增 `LayoutMode::as_config_str()`、`persist_ui_layout()`/`persist_ui_layout_with_path()` 与行级 `set_ui_layout_in_text`（保留其它键/注释/CRLF，替换活动 `layout` 行不重复，缺失文件从模板起步，无 `[ui]` 追加）。`src/keymap.rs` 增 `Action::ToggleLayout`（`toggle_layout`/`layout` 别名）与默认 `zl`；`src/app/keys.rs` 增 `toggle_layout_and_persist`：single/dual 互切（非 single 进入 single），状态栏提示 `layout: single|dual`，写盘失败保留运行时切换并提示「配置保存失败」。
+- **验证**：新增 `narrow_layout_default_dual_filename_only`（60 列双栏仅文件名/无侧别前缀）、`narrow_layout_zl_toggles_and_persists`（keymap 绑定/切换/持久化/写盘失败）、`narrow_layout_persist_preserves_config_and_comments`（CRLF/注释/替换/模板/无 [ui] 段）；既有 `m991`/`m992`/`search_input_line_shared_by_directory_and_o` 显式设置 `layout=single` 以保留单栏整行断言。L0 全过：fmt / clippy all-targets -D warnings / build / `cargo test -j 1 -- --test-threads=1`（1104 lib + 14 CLI 串行；`#[test]` 1111）/ harness 十六条 / `--version` / `--help`。
 
 ## FRE-PICK-UI 决策（2026-12-17 用户指令）
 

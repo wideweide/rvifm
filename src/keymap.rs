@@ -80,6 +80,8 @@ pub enum Action {
     RunCommand(u16),
     /// 切换 view 模式（M13-9：w——预览窗格完整文件视图）。
     ToggleView,
+    /// NARROW-LAYOUT：切换单/双栏布局（zl）并写回 `[ui] layout`。
+    ToggleLayout,
     PutCopy,
     PutMove,
     /// M29-2：对比结果视图——取回另一侧条目到当前侧（仅 `>` 条目）。
@@ -157,6 +159,7 @@ impl Action {
             "copy_file_object" => CopyFileObject,
             "open_editor" | "edit" => OpenEditor,
             "toggle_view" | "view" => ToggleView,
+            "toggle_layout" | "layout" => ToggleLayout,
             "put_copy" | "paste_copy" => PutCopy,
             "diff_put" => DiffPut,
             "diff_obtain" => DiffObtain,
@@ -342,6 +345,8 @@ impl Keymap {
             (vec![k(Char('z')), k(Char('t'))], ViewportTop),
             (vec![k(Char('z')), k(Char('z'))], ViewportCenter),
             (vec![k(Char('z')), k(Char('b'))], ViewportBottom),
+            // NARROW-LAYOUT：zl 单/双栏切换并写回 [ui] layout。
+            (vec![k(Char('z')), k(Char('l'))], ToggleLayout),
         ];
         Self {
             bindings: pairs,

@@ -2377,6 +2377,31 @@ pub(crate) fn frec_pane_key(
     Outcome::Continue
 }
 
+/// NARROW-LAYOUT：目录列表 Normal `zl` 动作实现——在 single/dual 间切换并
+/// 写回 `[ui] layout`；写盘失败保留运行时切换并给可读提示。
+pub(crate) fn toggle_layout_and_persist(
+    state: &mut AppState,
+    msg: &mut Option<String>,
+    config_path: &std::path::Path,
+) {
+    use crate::config::LayoutMode;
+    let next = if state.config.ui.layout() == LayoutMode::Single {
+        LayoutMode::Dual
+    } else {
+        LayoutMode::Single
+    };
+    state.config.ui.layout = Some(next.as_config_str().to_owned());
+    match crate::config::persist_ui_layout_with_path(next, config_path) {
+        Ok(()) => *msg = Some(format!("layout: {}", next.as_config_str())),
+        Err(e) => {
+            *msg = Some(format!(
+                "layout: {}（配置保存失败: {e}）",
+                next.as_config_str()
+            ))
+        }
+    }
+}
+
 pub(crate) fn handle_key(
     state: &mut AppState,
     input: &mut InputState,
@@ -2846,6 +2871,10 @@ pub(crate) fn handle_key(
                     Ok(_) => {}
                     Err(e) => *msg = Some(e),
                 }
+                return Some(Outcome::Continue);
+            }
+            Some(Action::ToggleLayout) => {
+                toggle_layout_and_persist(state, msg, &crate::config::config_path());
                 return Some(Outcome::Continue);
             }
             Some(Action::ToggleHiddenFiles | Action::ShowHiddenFiles | Action::HideHiddenFiles) => {

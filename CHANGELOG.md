@@ -5,6 +5,11 @@
 
 ## [Unreleased]
 
+### NARROW-LAYOUT（2026-12-18，未发版）
+
+- 窄屏（`< [ui] narrow_threshold`）默认保持双栏，每个 pane 仅显示文件名与图标（隐藏大小/日期/权限/git/状态列）；`narrow_list_mode = "detail"` 时第二行仍显示大小/日期。
+- 单栏保留为选项：`[ui] layout = "single"`（窄屏/宽屏通用），或按 `zl` 在单栏/双栏间切换并写回 `config.toml` 的 `[ui] layout`（保留其它配置与注释）；单栏下标题显示 `[左]`/`[右]` 与焦点 pane 投影，双栏不显示侧别前缀。
+
 ### FIX-20（2026-12-18，未发版）
 
 - 修复旧 `[ui]` 配置缺少 `narrow_threshold` / `narrow_list_mode` 时分别解析为 `0` / 空串，导致窄屏自动单栏失效的问题；缺省现在回落 `80` / `filename`，显式 `narrow_threshold = 0` 仍可禁用自动单栏。

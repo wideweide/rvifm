@@ -2841,14 +2841,12 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
     }
     let tab = state.active_tab();
     // M14-2：标签栏（1 行）——M39-6：命名标签 + 溢出滚动（共享 spans）。
-    // M99-1：窄屏宽度断点覆盖静态 layout（旋转即时生效，无设备特判）。
+    // M99-1 / NARROW-LAYOUT：窄屏阈值只切换窄屏紧凑密度，不覆盖 `[ui] layout`；
+    // 默认 layout dual 在窄屏仍为双栏，单栏是 layout = single 选项（zl 可切换）。
     let narrow = state.config.ui.narrow_threshold > 0
         && frame.area().width < state.config.ui.narrow_threshold;
-    let layout = if narrow {
-        crate::config::LayoutMode::Single
-    } else {
-        state.config.ui.layout()
-    };
+    let layout = state.config.ui.layout();
+    let narrow_single = narrow && layout == crate::config::LayoutMode::Single;
     let viewing = tab.view_mode;
     let [tab_bar_area, left_area, right_area, status_area] =
         pane_layout(frame.area(), layout, viewing);
@@ -2913,9 +2911,12 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         };
         crate::app::preview::render_view_content(frame, state, bottom);
     }
-    // M39-6：Single——查看器占全宽（列表隐藏）；Dual——对侧预览。
-    if narrow && tab.focus == crate::tab::Focus::Right && !viewing {
-        // M99-1：单栏下直接渲染焦点右栏（左栏区域复用为唯一视图）。
+    // M39-6 / NARROW-LAYOUT：Single——查看器占全宽（列表隐藏）；Dual——对侧预览。
+    if layout == crate::config::LayoutMode::Single
+        && tab.focus == crate::tab::Focus::Right
+        && !viewing
+    {
+        // 单栏下直接渲染焦点右栏（左栏区域复用为唯一视图）。
         crate::app::preview::render_right_pane(frame, state, mode, left_area);
     } else if single_viewer || view_in_left {
         let view_area = if tab.viewer.as_ref().is_some_and(|v| v.zoom) {
@@ -2938,7 +2939,7 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                 None => pane_path_line(
                     state,
                     &tab.location,
-                    if narrow { "[左] " } else { "" },
+                    if narrow_single { "[左] " } else { "" },
                     tab.filter.as_deref(),
                     left_area.width.saturating_sub(2),
                 ),
@@ -2963,7 +2964,7 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                     Paragraph::new(pane_path_line(
                         state,
                         &tab.location,
-                        if narrow { "[左] " } else { "" },
+                        if narrow_single { "[左] " } else { "" },
                         tab.filter.as_deref(),
                         left_area.width,
                     ))
@@ -3044,11 +3045,11 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
             }
         };
         // M21-E1：属性列自适应——配置开关 + 窄终端隐藏（文件名优先）。
-        // M99-2：窄屏不挤占水平空间；detail 模式用第二行显示元数据。
+        // M99-2 / NARROW-LAYOUT：窄屏紧凑模式隐藏属性/状态列；detail 用第二行显示元数据。
         let narrow_detail = narrow && state.config.ui.narrow_list_mode == "detail";
         let date_format = list_date_format(left_inner.width as usize);
         let show_attrs =
-            state.config.ui.attrs_column && date_format.is_some() && tab.tree.is_none();
+            !narrow && state.config.ui.attrs_column && date_format.is_some() && tab.tree.is_none();
         // M25-5：git 状态列（属性区内；开关 + 就绪数据，否则占位对齐）。
         let git_col = show_attrs && state.config.ui.git_column && left_inner.width >= 42;
         let git_map = if git_col {

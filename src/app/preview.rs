@@ -875,9 +875,10 @@ pub(crate) fn render_right_pane(
     // M27-2：vifm 模式（pane_borders=false）——顶部路径行（TopLine/
     // TopLineSel 背景色区分焦点），无整框边框。
     let borders = state.config.ui.pane_borders;
-    // M99-1：窄屏单栏时明确标注焦点侧别。
+    // M99-1 / NARROW-LAYOUT：只有窄屏单栏时明确标注焦点侧别；窄屏双栏不加前缀。
     let narrow = state.config.ui.narrow_threshold > 0
         && frame.area().width < state.config.ui.narrow_threshold;
+    let narrow_single = narrow && layout == crate::config::LayoutMode::Single;
     // SEARCH-UNIFY：右栏焦点且目录列表 `/` 搜索时，标题行让位给共用搜索输入行。
     let right_search_input = match mode {
         crate::app::InputMode::Search { input, .. } if tab.focus == crate::tab::Focus::Right => {
@@ -891,7 +892,7 @@ pub(crate) fn render_right_pane(
         None => crate::app::render::pane_path_line(
             state,
             &tab.right.location,
-            if narrow { "[右] " } else { "" },
+            if narrow_single { "[右] " } else { "" },
             tab.right.filter.as_deref(),
             title_width,
         ),
@@ -971,7 +972,7 @@ pub(crate) fn render_right_pane(
             let narrow_detail = narrow && state.config.ui.narrow_list_mode == "detail";
             // M124：右栏与左栏共用日期格式/列宽推导，消除右栏日期被截断。
             let date_format = crate::app::render::list_date_format(list_area.width as usize);
-            let show_attrs = state.config.ui.attrs_column && date_format.is_some();
+            let show_attrs = !narrow && state.config.ui.attrs_column && date_format.is_some();
             // M25-5：git 状态列（与左 pane 同口径；右 pane 独立目录缓存）。
             let git_col = show_attrs && state.config.ui.git_column && list_area.width >= 42;
             let git_map = if git_col {

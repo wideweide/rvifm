@@ -2193,6 +2193,8 @@ fn m991_narrow_screen_shows_focused_right_pane() {
     state.active_tab_mut().right =
         crate::tab::Pane::from_physical(right.path(), Config::default()).unwrap();
     state.active_tab_mut().focus = crate::tab::Focus::Right;
+    // NARROW-LAYOUT：单栏是 [ui] layout = single 选项；窄屏默认双栏。
+    state.config.ui.layout = Some("single".to_owned());
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(60, 20)).unwrap();
     terminal
         .draw(|f| render(f, &state, &InputMode::Normal, None))
@@ -2224,6 +2226,7 @@ fn m991_narrow_long_path_keeps_side_prefix() {
     state.active_tab_mut().right =
         crate::tab::Pane::from_physical(&dir, Config::default()).unwrap();
     state.active_tab_mut().focus = crate::tab::Focus::Right;
+    state.config.ui.layout = Some("single".to_owned());
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(60, 20)).unwrap();
     terminal
         .draw(|f| render(f, &state, &InputMode::Normal, None))
@@ -2250,6 +2253,7 @@ fn m992_narrow_detail_mode_shows_second_line() {
     fs::write(tmp.path().join("big.txt"), vec![b'x'; 4096]).unwrap();
     let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
     state.config.ui.narrow_list_mode = "detail".to_owned();
+    state.config.ui.layout = Some("single".to_owned());
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(60, 20)).unwrap();
     terminal
         .draw(|f| render(f, &state, &InputMode::Normal, None))
@@ -2264,6 +2268,108 @@ fn m992_narrow_detail_mode_shows_second_line() {
     let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
     assert!(compact.contains("4.0K"), "第二行应显示大小: {compact}");
     assert!(compact.contains('·'), "第二行分隔符: {compact}");
+}
+
+#[test]
+fn narrow_layout_default_dual_filename_only() {
+    // NARROW-LAYOUT：默认窄屏仍双栏，仅显示文件名（隐藏属性/状态列与侧别前缀）。
+    let left = TempDir::new().unwrap();
+    let right = TempDir::new().unwrap();
+    fs::write(left.path().join("left-name.txt"), vec![b'x'; 4096]).unwrap();
+    fs::write(right.path().join("right-name.txt"), vec![b'y'; 4096]).unwrap();
+    let mut state = AppState::new(Tab::from_physical(left.path(), Config::default()).unwrap());
+    state.active_tab_mut().right =
+        crate::tab::Pane::from_physical(right.path(), Config::default()).unwrap();
+    assert_eq!(state.config.ui.layout(), crate::config::LayoutMode::Dual);
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(60, 20)).unwrap();
+    terminal
+        .draw(|f| render(f, &state, &InputMode::Normal, None))
+        .unwrap();
+    let buf = terminal.backend().buffer().clone();
+    let rows: Vec<String> = (0..20u16)
+        .map(|y| {
+            (0..60u16)
+                .map(|x| buf[(x, y)].symbol().to_owned())
+                .collect::<String>()
+        })
+        .collect();
+    let left_row = rows
+        .iter()
+        .find(|line| line.contains("left-name.txt"))
+        .unwrap_or_else(|| panic!("左栏条目应可见: {rows:?}"));
+    let right_row = rows
+        .iter()
+        .find(|line| line.contains("right-name.txt"))
+        .unwrap_or_else(|| panic!("右栏条目应可见（窄屏默认双栏）: {rows:?}"));
+    assert!(!left_row.contains("4.0K"), "窄屏仅文件名: {left_row:?}");
+    assert!(!right_row.contains("4.0K"), "窄屏仅文件名: {right_row:?}");
+    let all: String = rows.concat();
+    assert!(
+        !all.contains("[左]") && !all.contains("[右]"),
+        "双栏无侧别前缀"
+    );
+}
+
+#[test]
+fn narrow_layout_zl_toggles_and_persists() {
+    // NARROW-LAYOUT：zl 绑定 ToggleLayout；切换 single/dual 并写回 config.toml。
+    use crate::config::LayoutMode;
+    use crate::keymap::{Action, Key, Keymap};
+    assert_eq!(
+        Action::from_name("toggle_layout"),
+        Some(Action::ToggleLayout)
+    );
+    let map = Keymap::default_map();
+    assert_eq!(
+        map.lookup(&[
+            Key::plain(KeyCode::Char('z')),
+            Key::plain(KeyCode::Char('l')),
+        ]),
+        Some(Action::ToggleLayout),
+        "zl 默认绑定 ToggleLayout"
+    );
+    let tmp = TempDir::new().unwrap();
+    let cwd = TempDir::new().unwrap();
+    let cfg_path = tmp.path().join("config.toml");
+    fs::write(
+        &cfg_path,
+        "[ui]\ntheme = \"gruvbox-dark\"\n[preview]\npdf_image_pages = 1\n",
+    )
+    .unwrap();
+    let mut state = AppState::new(Tab::from_physical(cwd.path(), Config::default()).unwrap());
+    let mut msg = None;
+    crate::app::keys::toggle_layout_and_persist(&mut state, &mut msg, &cfg_path);
+    assert_eq!(state.config.ui.layout(), LayoutMode::Single);
+    assert_eq!(msg.as_deref(), Some("layout: single"));
+    let text = fs::read_to_string(&cfg_path).unwrap();
+    assert!(text.contains("layout = \"single\""));
+    assert!(text.contains("theme = \"gruvbox-dark\""));
+    assert!(text.contains("[preview]"));
+    let parsed: Config = toml::from_str(&text).unwrap();
+    assert_eq!(parsed.ui.layout.as_deref(), Some("single"));
+
+    msg = None;
+    crate::app::keys::toggle_layout_and_persist(&mut state, &mut msg, &cfg_path);
+    assert_eq!(state.config.ui.layout(), LayoutMode::Dual);
+    assert_eq!(msg.as_deref(), Some("layout: dual"));
+
+    // 从 preview-right 等非 single 布局切换也进入 single。
+    state.config.ui.layout = Some("preview-right".to_owned());
+    msg = None;
+    crate::app::keys::toggle_layout_and_persist(&mut state, &mut msg, &cfg_path);
+    assert_eq!(state.config.ui.layout(), LayoutMode::Single);
+
+    // 写盘失败保留运行时切换并提示。
+    let blocker = tmp.path().join("blocker");
+    fs::write(&blocker, "x").unwrap();
+    let bad_path = blocker.join("config.toml");
+    msg = None;
+    crate::app::keys::toggle_layout_and_persist(&mut state, &mut msg, &bad_path);
+    assert_eq!(state.config.ui.layout(), LayoutMode::Dual);
+    assert!(
+        msg.as_deref().is_some_and(|m| m.contains("配置保存失败")),
+        "msg: {msg:?}"
+    );
 }
 
 #[test]
