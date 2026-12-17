@@ -2400,3 +2400,13 @@
 - [x] PL-2 焦点返回重绘：`FocusGained` 强制重绘；全量重绘只重置后备缓冲原地重写、禁止物理清屏（FLICKER-1：无 1Hz 清屏闪烁）；tmux 仅当 `focus-events` 未确认开启时按 1 秒周期兜底；`pdf_page_pending` 纳入 `has_pending_background_work`，后台 PDF 页结果不被 idle skip 吞掉。
 - [x] PL-3 S2 退出：`Tab`/`Esc` 无条件退出查看区回列表并复位键位表；行号输入态 `Esc` 取消不变；大 PDF 场景同样有效；回归测试覆盖（待验）。
 - [ ] PL-4 门禁与人工项：fmt / clippy all-targets / build / test / harness 十六条 / `--version` 全过；真实 tmux 焦点切换与 214MB PDF 视觉为人工 deferred，不虚报通过。
+
+## 210. PREVIEW-FIX — PDF 预览启动/性能、后台重画、S2 标签切换与滚动积压（见 SPEC PREVIEW-FIX / VIEW-CONTRACT §4.2/§6/§7）
+
+- [ ] PF-1 S1 视觉启动：无文本/图片型 PDF 在 `w` 开启 S1 后即在后台启动 `pdf_page` 栅格化（spawn/done 配对），就绪后 S1 直接显示首页视觉；不再要求先 Tab 进 S2；默认 `pdf_image_pages=1` 下无文本 PDF 首页图片预览可用；导航改目标保留 100ms 防抖口径。（待验）
+- [ ] PF-2 渲染不阻塞：PDF 视觉页每帧渲染不再同步解码 PNG/缩放编码，走后台解码预缩放 + 线程化协议缓存；稳态帧耗时 <100ms，`RVIFM_PERF_LOG` 无秒级帧；失败仍可回退文本/元数据占位。（待验）
+- [ ] PF-3 后台结果必画：run loop 在绘制前收割预览/PDF/图片 resize 结果或置 dirty，`idle skip` 不吞后台结果帧（测试覆盖结果到达后下一帧内容更新）。（待验）
+- [ ] PF-4 按住 `j` 松手不积压：PDF 视觉稳态下连续发 20 个 `j` 在合理时间内全部处理（pty 实测日志与光标变化），松手后无残留滚动。（待验）
+- [ ] PF-5 S2 标签切换：S2 预览焦点下 `3gt`/`gt`/`gT`/`gn`/`gc` 生效且计数行为与列表一致（`3gt` 切到第 3 个 tab，越界钳制）；切换后键位表跟随新 tab 的预览焦点/列表状态；回归测试与 pty 验证。（待验）
+- [ ] PF-6 焦点返回恢复：FocusGained/周期兜底全量重绘后 PDF 视觉内容恢复且无物理清屏（`CSI 2J`/`CSI 6n` 为零）；真实 tmux 视觉人工 deferred，不虚报。
+- [ ] PF-7 门禁：fmt / clippy all-targets -D warnings / build / test / harness 十六条 / `--version` / `--help` 全过；无新 crate、无新配置项、未改 tmux 配置。（待验）

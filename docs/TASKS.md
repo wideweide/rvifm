@@ -2122,3 +2122,13 @@
 > FIX：复现与根因入 NOTES（FLICKER-1 节）；根因=1 秒周期 `terminal.clear()` 发 DSR + `CSI 2J` 物理清屏再整屏重写。修复只重置后备缓冲原地全量重绘，且 tmux 周期兜底仅在 `focus-events` 未确认开启时生效。不引入新 crate、不新增配置项、不发版。
 
 - [x] FLICKER-1 消除 1Hz 清屏闪烁（FIX）：`terminal.clear()` 改为后备缓冲失效原地全量重绘；后台只读探测 tmux `focus-events`，确认 `on` 时关闭周期兜底；回归测试（无清屏 + 全量单元格重写 + 判定矩阵）；SPEC/VIEW-CONTRACT/ACCEPTANCE/NOTES 同步；L0 全过 + L1 异步记录
+
+## PREVIEW-FIX — PDF 预览启动/性能、后台结果重画、S2 标签切换与滚动积压（2026-12-17 用户实测反馈）
+
+> 来源：用户反馈——① 全量重绘卡顿；② `w` 开启无文本 PDF 预览不立即渲染；③ `3gt` 切标签失败；④ tmux 切回后 PDF 内容丢失；⑤ 按住 `j` 松手后仍持续滚动；并询问无文本 PDF 首页转图片预览可行性。FIX 根因与实测入 NOTES（PREVIEW-FIX 节）。编号冲突检查：`PREVIEW-FIX` 前缀零命中。不引入新 crate、不新增配置项、不改 tmux 配置、不自动发版。
+
+- [x] PREVIEW-FIX-1 契约先行（DOC）：VIEW-CONTRACT §4.2/§6/§7 与 SPEC 新增 PREVIEW-FIX 节：`w` 后 S1 即启动并渲染 PDF 视觉页；后台 worker 解码/预缩放 + 线程化协议编码；后台结果到达必重画；S2 仍支持 `gt/gT/Ngt/gn/gc`；全量重绘走缓存协议；NOTES 记录复现/根因
+- [ ] PREVIEW-FIX-2 PDF 视觉页 S1 启动与渲染去同步（FIX）：`refresh_pdf_page_async` 去 `preview_focus` 依赖；渲染分支 S1/S2 统一读缓存视觉页；worker 解码+预缩放，渲染走 ThreadProtocol 缓存；run loop 后台收割前置 + dirty 防 idle skip 吞结果帧；回归测试与 pty 实测（含无文本 PDF 首页、按住 `j` 松手）
+- [ ] PREVIEW-FIX-3 S2 查看区标签切换（FIX）：预览焦点下 `Ngt`/`gt`/`gT`/`gn`/`gc` 支持计数与全局 tab 语义，切换后键位表跟随新 tab 预览焦点；回归测试与 pty 实测 `3gt`
+- [ ] PREVIEW-FIX-4 tmux 焦点返回 PDF 重绘（FIX）：核验 FocusGained/周期兜底与缓存协议重绘恢复；按根因修复并补回归/pty 字节流验证；真实 tmux 视觉人工 deferred
+- [ ] PREVIEW-FIX-5 验收与文档同步（DOC）：ACCEPTANCE §210、STATE、NOTES、PLAN/TASKS 同步；L0 全过（fmt/clippy all-targets/build/test/harness/--version/--help）；L1 异步诚实记录

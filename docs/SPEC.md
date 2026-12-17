@@ -4058,3 +4058,25 @@ append_rules = [
 **OUT_OF_SCOPE**：不优化 pdf-inspector 文本探测本身（保持 PP-8-S2 现有后台路径）；不实现大 PDF 的分页流式栅格化；不改 tmux 配置或要求 `passthrough`；不改 PDF 缓存格式与PAGE_CACHE 淘汰策略。
 
 **门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §209 验证；真实 tmux 焦点切换与真实大 PDF 视觉为人工 deferred，不虚报。
+
+---
+
+## PREVIEW-FIX — PDF 预览启动/性能、后台结果重画、S2 标签切换与滚动积压（2026-12-17 用户实测反馈）
+
+**来源**：用户反馈五组问题：① 全量重绘卡顿/闪烁（FLICKER-1 已修物理清屏，本批处理 PDF 视觉每帧重解码重编码）；② `w` 开启无文本 PDF 预览不立即渲染；③ `3gt` 切标签失败；④ tmux 切回后 PDF 内容丢失；⑤ 按住 `j` 松手后仍持续滚动；并询问无文本 PDF 能否将首页转图片预览。复现与根因见 `NOTES.md`（PREVIEW-FIX 节）、行为矩阵见 VIEW-CONTRACT §3.3/§4.2/§6/§7。
+
+**MUST**
+
+1. **S1 PDF 视觉启动与渲染**：`w`/`:view` 首次开启后**在 S1**（焦点仍在列表）即启动当前 PDF 视觉页的后台 `pdf_page` 栅格化，不等 `Tab` 进 S2、不等防抖；后台结果到达后 S1 直接渲染视觉页（默认 `pdf_image_pages=1` 下无文本/图片型 PDF 首页可图像预览，`pdftoppm`/`mutool` 回退链不变）。S1 导航改目标仍保留 **100ms** 防抖口径，窗口内移动不生成中间页；S0 门控（PREVIEW-GATE）不变——未按 `w` 不执行任何 preview 操作。
+2. **PDF 视觉渲染去同步**：渲染线程禁止每帧同步解码 PNG / 缩放 / 协议编码（原 `ImageEngine::render_file` 每帧 `decode` + `new_protocol`）。PNG 解码与预缩放放后台线程，协议编码走线程化协议缓存（`ThreadProtocol`，缓存键覆盖 path/page/area/协议与字体尺寸）；稳态帧耗时 <100ms，无秒级帧（原实测 ~1.7s/帧）；失败/超时仍回退文本或元数据占位，不 panic。全量重绘（焦点返回/周期兜底）复用同一缓存协议，不重新解码 PNG。
+3. **后台结果到达必画**：run loop 在绘制前收割预览/PDF 视觉页/图片 resize 等后台结果，或据此置 dirty/force 重绘；`idle skip` 不得吞掉后台结果帧。`has_pending_background_work` 覆盖全部预览结果通道（special/md/image/pdf_page/viewer 及线程化协议 resize 结果），不能用恒 false 的占位判断。
+4. **按住 `j` 松手不积压**：PDF 视觉稳态下连续按键无秒级帧阻塞；连续 20 个 `j` 在合理时间内全部处理，松手后不残留后继续滚动（事件队列不积压）。实测口径以 pty 日志/光标变化验证。
+5. **S2 标签切换**：S2 预览焦点下 `gt`/`gT`/`Ngt`/`N gT`/`gn`/`gc` 按全局标签语义生效，计数与列表一致（`3gt` 切第 3 个 tab，越界钳制末 tab）；数字计数与 `g` 前缀先于 `PreviewNav` 识别；切换后键位表跟随新 tab 的预览焦点/列表状态（新 tab 预览焦点保持 `view`，否则 Normal）。
+6. **焦点返回恢复**：沿用 FLICKER-1 原地全量重绘（禁止 `terminal.clear()` / `CSI 2J` / DSR 往返）；`FocusGained` 或 tmux 周期兜底重写后 PDF 视觉内容经缓存协议恢复；真实 tmux 视觉人工 deferred，不虚报。
+7. **约束**：不引入新 crate、不新增配置项、不修改 tmux 配置；不改 PDF 缓存格式与 PAGE_CACHE 淘汰策略；不改 ARCHIVE-CONTRACT / STATUSLINE-CONTRACT 模式名；不实现内嵌视频、不改 PDF 文本提取器。
+
+**SIMPLIFIED**：复用既有 `PreviewSlot`、`preview_cancel`、`preview_tx/rx`、`ThreadProtocol` 与 `ThreadPreview` 思路；PDF 视觉缓存键/文件名保持既有 PAGE_CACHE，去同步只改渲染线程到后台解码/编码路径；S2 标签键复用既有 keymap 动作与 `goto_tab`/`next_tab`/`prev_tab`/`new_tab_here`/`close_tab`，不新造状态机。
+
+**OUT_OF_SCOPE**：不引入 PDF 引擎/外部新依赖、不改 `pdf-visual` feature 边界、不做 PDF 分页流式栅格化、不保证 PDF 零配置视觉预览（仍需 `pdftoppm`/`mutool` 或 `pdf-visual`）、不改 tmux 配置、不自动发版。
+
+**门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §210（PF-1~PF-7）验证；真实 tmux 视觉人工 deferred。

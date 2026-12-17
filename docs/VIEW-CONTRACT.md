@@ -69,6 +69,7 @@
 | `Tab` | 回列表（S1） |
 | `[` / `]` | PDF 上一页/下一页；**大 PDF（≥64MiB）不生效**并提示「PDF 超过 64MiB，仅预览第一页（不支持翻页）」（PDF-LIMIT，2026-12-16） |
 | Tab/Esc 退出（PDF-LIMIT） | S2 内 `Tab` 无条件清 `preview_focus` 回列表、`Esc` 关闭查看区并清 `view_mode`/`viewer`/`preview_focus`，并复位键位表到 Normal；不依赖 keymap 映射或 `PreviewNav` 返回路径。`:N` 行号输入态的 `Esc` 取消行为不变 |
+| `gt`/`gT`/`Ngt`/`gn`/`gc`（PREVIEW-FIX，2026-12-17） | S2 预览焦点下仍支持全局标签键：`gt` 下一个、`gT` 上一个、`Ngt`/`N gT` 跳到第 N 个（越界钳制末 tab）、`gn` 新建、`gc` 关闭；计数语义与列表一致。切换后若新 tab 仍处于预览焦点则键位表保持 `view`，否则回到 Normal 列表键位表；`PreviewNav` 不得吞掉 `g` 前缀的标签序列 |
 
 ### 3.4 S3（搜索中）
 
@@ -168,7 +169,9 @@
 | 停留触发索引 | 光标在同一可索引归档上停留 **1.5 秒**（1500ms）后自动入队后台索引；索引走既有全局串行队列，不阻塞预览与滚动；索引期间预览显示「索引中」或元数据；完成后预览自动刷新（无需按键） |
 | 索引状态栏 | 不新增状态栏模式名或中段提示；索引进度/失败仍由 ARCHIVE-CONTRACT §7 的既有状态栏文案与状态列承载（STATUSLINE-CONTRACT 模式名映射不变） |
 | 就绪判定（PP-8） | `target_preview_ready` 一律**只查缓存**（md/special/decoded/PAGE_CACHE 命中），**禁止**在就绪判定里同步调 `cached_visual_page_png`、pdf-inspector、pdftoppm 或任何外部进程；S0/S1 目录滚动（`j/k` 落到 PDF/Office/归档/图片）不得因就绪判定阻塞主线程 |
-| S2 PDF 视觉页（PP-8-S2） | `Tab` 进 S2 或 `[`/`]` 翻页时，PDF 视觉页栅格化走**后台 worker**（与文本/图片 worker 同源代次 + 协作取消 + `PreviewSlot` 限流）；渲染线程只查 PAGE_CACHE 命中显示 PNG，未命中显示加载占位/文本回退，**不再同步调用** `cached_visual_page_png`。大文件栅格化数秒发生在 worker，UI 不冻结 |
+| S1/S2 PDF 视觉页（PP-8-S2 / PREVIEW-FIX） | `w`/`:view` 首次开启进入 S1 即派发当前 PDF 视觉页的**后台 worker**（`pdf_page`，不要求先 `Tab` 进 S2、不等防抖）；S1 就绪后直接渲染视觉页（默认 `pdf_image_pages=1` 下无文本/图片型 PDF 首页可预览）。S1 导航换目标仍按 100ms 防抖到期后才派发新页，窗口内移动不生成中间页；S2 `Tab`/`[`/`]` 同样走后台 worker（协作取消 + `PreviewSlot` 限流）。渲染线程只查 PAGE_CACHE 命中显示 PNG，未命中显示加载占位/文本回退，**不再同步调用** `cached_visual_page_png` |
+| PDF 视觉页渲染去同步（PREVIEW-FIX） | 渲染线程**禁止每帧同步解码 PNG / 缩放 / 协议编码**（原 `render_file` 每帧 `decode(path)` + `new_protocol`，halfblocks 842KB PNG 单帧 ~1.7s）：PNG 解码与预缩放放后台，渲染走线程化协议缓存（`ThreadProtocol`，键覆盖 `(path, page, area, 协议/字体尺寸)`）；稳态帧耗时 <100ms，无秒级帧；失败/超时回退文本或元数据占位。缓存协议在布局/主题变化外可跨帧复用，全量重绘也直接复用缓存协议 |
+| 后台结果必画（PREVIEW-FIX） | run loop 在绘制前收割 preview/PDF/图片 resize 等后台结果，或把「有结果到达」置为 dirty/force 重绘；`idle skip` 不得吞掉后台结果帧（结果到达后的下一帧必须反映新内容，不能停在旧帧直到下次按键）。`has_pending_background_work` 覆盖所有预览结果通道（含 viewer/special/md/image/pdf_page/线程化协议 resize 结果） |
 | 大 PDF 限制（PDF-LIMIT） | 文件 **≥64MiB** 视为大 PDF：`refresh_pdf_page_async` 与渲染分支强制 `page=0`，`[`/`]` 不翻页并给可读提示；进入查看区时 `viewer.page>0` 重置为 0。阈值固定、不配置；小 PDF 行为不变。此限制只约束页数，不改变后台 worker/取消语义 |
 
 （原 S2 同步遗留例外已按用户 2026-12-16 裁决移除——只做后台化，不引入大文件护栏。）
@@ -206,6 +209,8 @@
 
 **`:` 的上下文隔离（VIEW-LINE）**：查看区（S2/S3）的 `:` 是**行号跳转前缀**，不是命令模式入口——输入 `:` 后跟数字与 `Enter` 跳到该行；不触发命令模式、不修改文件、不进入撤销栈。与目录列表的 `:`（进入命令模式）语义不同；这是刻意的 TUI 阅读器取舍（理由见 `NOTES.md`）。grep 浏览区（SEARCH-CONTRACT §4.3）的 `:N` 复用同一行为。
 
+**S2 标签切换（PREVIEW-FIX，2026-12-17）**：S2 预览焦点下 `gt`/`gT`/`Ngt`/`N gT`/`gn`/`gc` 仍按全局标签语义生效，计数与列表一致（`3gt` 跳第 3 个 tab、越界钳制末 tab）。数字计数与 `g` 前缀序列必须先于 `PreviewNav` 的预览滚动语义识别，不得把 `3g` 当预览计数/前缀并把 `t` 丢弃。切换 tab 后：若新 tab 的 `viewer.is_some() && preview_focus` 则键位表保持 `Some("view")`，否则 `switch_mode_map(None)`，避免新 tab 在列表焦点却沿用查看区映射（或反之）。`gn`/`gc` 新建/关闭后活动 tab 与键位表同步更新。
+
 ## 7. 加载指示与防抖（PREVIEW-LOADING / PREVIEW-DEBOUNCE）
 
 | 场景 | 行为 |
@@ -216,7 +221,8 @@
 | 回访**已渲染完成**的目标（md/Office/归档/图片缓存命中） | 直接渲染缓存内容，不进入 pending/「加载中」占位（FIX-15：此前 viewer.path 冻结导致缓存命中也反复闪加载） |
 | 旧请求在光标已移动后返回 | 丢弃，不渲染（generation/request-id 或目标快照比对） |
 | 防抖/加载等待期间 | **显示元数据面板**（PVIEW，见 §9），不闪空白、不生成预览重活；`animations=false` / `NO_COLOR` 时面板静态渲染，spinner 退化为 `[⋯]` |
-| 焦点返回（PDF-LIMIT / FLICKER-1） | `FocusGained` 置强制重绘；全量重绘只重置后备缓冲后原地重写全部内容单元格，**禁止物理清屏**（无 `CSI 2J`、无空白帧、无 DSR 往返），因此不闪烁。tmux 下仅当 `focus-events` 未确认开启时按 1 秒周期执行同款原地全量重绘（确认 `on` 时不做周期重绘，仅靠事件）；`pdf_page_pending` 算作后台工作，禁止 idle skip 吞掉结果帧 |
+| 后台结果到达（PREVIEW-FIX） | 绘制前收割 preview/PDF/图片 resize 结果或置 dirty；结果到达必画一帧，`idle skip` 不吞后台结果帧；PDF 视觉稳态渲染走缓存协议、不每帧解码重编码 |
+| 焦点返回（PDF-LIMIT / FLICKER-1 / PREVIEW-FIX） | `FocusGained` 置强制重绘；全量重绘只重置后备缓冲后原地重写全部内容单元格，**禁止物理清屏**（无 `CSI 2J`、无空白帧、无 DSR 往返），因此不闪烁；PDF 视觉内容经已缓存协议原地重写恢复，不重新解码 PNG。tmux 下仅当 `focus-events` 未确认开启时按 1 秒周期执行同款原地全量重绘（确认 `on` 时不做周期重绘，仅靠事件）；`pdf_page_pending` 与后台结果通道算作后台工作，禁止 idle skip 吞掉结果帧 |
 | 已提交但目标已变的 worker | 只丢弃回写，不强制取消（§4.2 协作取消语义不变） |
 
 同步预览类型无 spinner。
