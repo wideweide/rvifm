@@ -87,8 +87,14 @@ ScoredEntry (运行时排序用)
 | stdin | 读候选列表（每行一个路径）；**stdin 为 TTY 时报错退出**（防止用户直跑时空白） |
 | 评分 | 候选按 `--topic` 查 frecency 分数；无对应条目 → 0.0（**不得以其它 topic 兜底**） |
 | stdout 非 TTY | fzf filter 语义：输出全部命中候选（按 score 降序）；`--select-1` 唯一命中直接输出；`--exit-0` 空匹配退出 0 |
-| stdout 为 TTY | 进 ratatui 自绘交互选择器；Enter 输出选中路径到 stdout；Esc/Ctrl-C 退出码 1 |
-| **红线** | 纯只读：不写 redb、不更新 `global_tick`、选中后只输出到 stdout |
+| stdout 为 TTY | 进 ratatui 自绘交互选择器（界面见下）；`Enter`/`l` 输出选中路径到 stdout；取消/无匹配退出码 1 |
+| 界面 | 居中弹窗：宽 90%、高 80%（按终端尺寸整数取整，至少 1×1 并钳制到终端范围），圆角外边框（rounded corners），绘制前 `Clear` 弹窗区域避免底层透出；弹窗内自上而下：标题/搜索输入行 1 行、候选列表（图标 + 全路径 + 右对齐 score 列，查询命中高亮，无边框，与 TUI frecency 面板同源）、可选右侧预览窗格（`w` 开关；主体宽 ≥60 列时左右各 50%，窄终端隐藏预览；预览与 TUI 同源，复用 `render_preview` / `ImageEngine`）、底部状态栏（左段模式 badge、中段 Visual 计数/只读提示、右段 `N/M`） |
+| 标题行 | SEARCH 走共享搜索输入行（`/` + query + 闪烁光标 + 下划线，`render_search_input_line`）；NORMAL/VISUAL 显示 `Frecency - [filter <query>]`（query 空时仅 `Frecency`），标题行不显示模式名 |
+| 模式 | 默认 SEARCH；`Esc` SEARCH→NORMAL（保留 query、过滤与光标夹紧），NORMAL `Esc`→取消退出码 1；NORMAL `/`→SEARCH（保留 query、光标归 0）；NORMAL `c` 清空 query 留在 NORMAL；NORMAL `v` 进入 VISUAL（锚点=当前光标），VISUAL `v`/`Esc`→NORMAL；状态栏模式名遵循 STATUSLINE-CONTRACT §3：`FRECENCY SEARCH` / `FRECENCY NORMAL` / `FRECENCY VISUAL` |
+| SEARCH 键位 | 可打印字符（含 `j`/`k`/`q`/`w`/`v` 等）追加到 query；`Backspace` 退格；`Ctrl-U` 清空 query；`Ctrl-J`/`Ctrl-K` 与 `↑`/`↓` 移动候选；`Enter` 选中当前候选（无候选按无匹配退出 1）；`Esc` 回 NORMAL；`Ctrl-C` 任意模式立即取消退出 1 |
+| NORMAL 键位 | `j`/`k`/`↑`/`↓` 移动；`gg`/`G` 首/末；`Enter`/`l` 选中输出（无候选退出 1）；`/` 进 SEARCH；`c` 清空 query；`w` 开关预览；`v` 进 VISUAL；`yf`/`yn`/`yc`/`yC` 复制路径/基名/文件对象/文件内容（同 TUI frecency，只写剪贴板不写 redb）；`dd`/`r`/`u` 只读提示、不写存储；`gi`/`e` 仅提示该选择器不支持；其它可打印字符忽略并提示 NORMAL 按 `/` 进入搜索 |
+| VISUAL 键位 | `j`/`k`/`↑`/`↓`/`gg`/`G` 移动光标并扩展选区；`t` 提交选区为内存标记（状态显示 `已标记 N 项`）并退出 VISUAL；`y` 按选区复制；`d`/`u` 只读提示；`v`/`Esc` 退出 VISUAL；`Enter`/`l` 选中当前；其余键落回 NORMAL 语义 |
+| **红线** | 纯只读：不调 `record_impl`、不写 redb/events.pending、不更新 `global_tick`；`dd`/`r`/`u` 等 TUI 写操作不执行（仅只读提示）；唯一输出是选中后写 stdout；不启动外部编辑器/git TUI |
 
 ### 3.3 `rvifm list`（历史列表，新增，只读）
 
@@ -176,7 +182,9 @@ ScoredEntry (运行时排序用)
 |---|---|---|
 | 存储 | SQLite WAL `file.db`（`entries`/`dir_entries`/`file_entries`） | redb `frecency.redb`（events/snapshot/meta） |
 | 评分 | EMS 指数衰减（事件时钟 + LAMBDA） | 同模型（replay 重放计算） |
-| UI | fzf（NORMAL/SEARCH 双模） | ratatui 自绘（↑/↓/j/k/Esc/Enter） |
+| UI | fzf（NORMAL/SEARCH 双模；90%×80% 圆角弹窗） | ratatui 自绘居中圆角弹窗（90%×80%；SEARCH/NORMAL/VISUAL 键位与 TUI frecency 面板对齐；标题/列表/预览/状态栏同源） |
+| picker 写操作 | `d`/`r`/`u` 直接改 SQLite/撤销 | TUI frecency 支持；终端选择器 `dd`/`r`/`u` 仅提示只读、不写 redb（只读红线） |
+| picker 外部动作 | `v` 预览、`e` 编辑、`g` git TUI | `w` 内置同源预览；`e`/`gi` 在终端选择器仅提示不支持（不挂起弹窗/不启动外部程序） |
 | 依赖 | sqlite3 ≥ 3.35 + exp()、fzf ≥ 0.48、flock、gawk | rvifm 二进制本身（Rust 编译） |
 | 历史迁移 | — | **不迁移**：旧 SQLite 历史废弃，新历史从 0 开始 |
 | shell remove | `frecency file remove` + undo | **shell 端未实现**（用 rvifm TUI 内 `d` 键） |

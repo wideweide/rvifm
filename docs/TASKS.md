@@ -2149,3 +2149,11 @@
 - [x] FRE-INTEG-2 shell 集成对齐（FEAT/FIX）：移除 `J`/`jc`/`je`；`j` 支持空参/HOME、`-`、已存在目录与最优匹配；`ji`/`o` 真正交互选择并 cd/输出路径；Ctrl-T 用 `list --interactive` 可用；`rvifm list --interactive` 在 stdout 非 TTY 时用 `/dev/tty` 渲染 UI 并 stdout 输出选中项；更新 shell_init 回归测试
 - [x] FRE-INTEG-3 安装脚本与 Neovim 集成对齐（FEAT/FIX）：`integrate/install.sh` 自动检测 fish/bash/zsh 并注册幂等标记、支持 dry-run/unregister/uninstall 与冲突提示；存在 `init.lua` 时安装 Lua 副本并自动写入标记 dofile 行（已有标记/冲突跳过并说明）；Neovim 钩子对齐路径保留与 5s 去重（新增只读 `rvifm recent`）；测试与 pty 验证
 - [x] FRE-INTEG-4 验收与文档同步（DOC）：ACCEPTANCE 新增 FRE-INTEG 节勾选可自动项；README/GUIDE/integrate README/STATE/PLAN/NOTES/TASKS 同步；L0 全过；L1 异步如实记录
+
+## FRE-PICK-UI — 终端 frecency 选择器弹窗与模式对齐（2026-12-17 用户指令；见 SPEC FRE-PICK-UI / FRECENCY-CONTRACT §3.2/§6）
+
+> 来源：用户要求终端 `o`/`ji` 交互式界面、快捷键、模式尽量对齐 rvifm 内 `o` frecency 面板，采用弹窗式样式与外边框，尺寸参考同级 frecency 项目（fzf 90%×80% 圆角弹窗）。决策见 NOTES「FRE-PICK-UI」节；契约见 FRECENCY-CONTRACT §3.2/§6。硬约束：`pick`/`list`/`cmd` 纯只读红线不变（`dd`/`r`/`u` 不写 redb）；不引入新 crate/配置项；`list --interactive` 非 TTY stdout 仍走 `/dev/tty` 且选中路径写 stdout；不自动发版。编号冲突检查：`FRE-PICK-UI` 前缀零命中。
+
+- [x] FRE-PICK-UI-1 契约先行（DOC）：更新 FRECENCY-CONTRACT §3.2（弹窗样式/尺寸/模式/键位/只读红线）与 §6 差异表；SPEC 新增 FRE-PICK-UI 节；NOTES 记录决策；TASKS 登记
+- [ ] FRE-PICK-UI-2 终端选择器弹窗与模式实现（FEAT）：`src/frecency.rs` picker 居中 90%×80% 圆角弹窗外边框 + 标题/列表/预览/三段式状态栏；SEARCH/NORMAL/VISUAL 模式与键位对齐 TUI（Esc→Normal、/、c、j/k/gg/G、Enter/l、w 预览、v Visual、y 复制族、Ctrl-U、Ctrl-J/K）；`dd`/`r`/`u` 只读提示不写存储；回归测试（弹窗几何/圆角、模式状态机、搜索态 j/k 输入、只读无写、预览同源）
+- [ ] FRE-PICK-UI-3 验收与文档同步（DOC）：ACCEPTANCE 新增 FRE-PICK-UI 节勾选可自动项（真实终端观感人工 deferred）；GUIDE/README/STATE/PLAN/NOTES/TASKS 同步；L0 全过；L1 异步如实记录

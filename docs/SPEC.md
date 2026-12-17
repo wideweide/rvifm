@@ -219,6 +219,26 @@ redb 三表，无后台守护进程：
 - 不实现 shell 端 remove/undo（用 rvifm TUI 内 `d` 键）。
 - 不保留 fzf UI（ratatui 自绘）；不做 vifm 集成。
 
+#### FRE-PICK-UI — 终端 frecency 选择器弹窗与模式对齐（2026-12-17 用户指令）
+
+**背景**：终端执行 `o`/`ji`/Ctrl-T 经 `rvifm list --interactive` 进入的交互选择器此前为全屏、单模式（↑/↓/j/k/Esc/Enter/w/字符输入），与 TUI 内 `o` frecency 面板的 SEARCH/NORMAL/VISUAL 模式、快捷键与视觉不一致；同级独立 frecency 项目以 90%×80% 圆角弹窗呈现。本批次将终端选择器改为居中圆角弹窗并尽量对齐 TUI 效果，行为契约见 FRECENCY-CONTRACT §3.2/§6。
+
+**MUST**
+
+- **FPU-1 弹窗样式与尺寸**：交互选择器绘制为居中弹窗，宽 90%、高 80%（小终端钳制），圆角外边框，绘制前 `Clear`；弹窗内标题/搜索输入行、候选列表（图标+全路径+右对齐 score+查询高亮，与 TUI frecency 面板同源）、`w` 预览（≥60 列双栏，预览与 TUI 同源）、底部状态栏（模式 badge `FRECENCY SEARCH/NORMAL/VISUAL` + 中段 + 右段 `N/M`）。
+- **FPU-2 模式与键位对齐**：默认 SEARCH（可打印字符输入、Backspace、Ctrl-U 清空、Ctrl-J/K 与 ↑/↓ 移动、Enter 选中、Esc→NORMAL 保留过滤）；NORMAL（j/k/↑/↓、gg/G、Enter/l 选中、`/` 回 SEARCH、`c` 清空留在 NORMAL、`w` 开关预览、`v` 进 VISUAL、yf/yn/yc/yC 复制；其它可打印字符忽略并提示）；VISUAL（v/Esc 退出、移动扩展选区、t 内存标记、y 复制、状态显示选中项数）；Ctrl-C 任意模式立即取消，NORMAL Esc 取消退出码 1。
+- **FPU-3 只读边界**：`pick`/`list`/`cmd` 仍纯只读——`dd`/`r`/`u` 只显示只读提示，不写 redb/events.pending、不推进 tick；`e`/`gi` 仅提示选择器不支持；`list --interactive` 在 stdout 非 TTY 时仍 UI 走 `/dev/tty`、选中路径写 stdout。
+
+**SIMPLIFIED**
+
+- 预览窗格不实现独立预览焦点/滚动/搜索（Tab 不切换预览焦点）；终端选择器不挂起弹窗启动外部编辑器或 git TUI。
+- 列表沿用现有 3 元组候选（路径/topic/score），不额外回传 keyword 标记列；候选排序与过滤语义不变。
+
+**OUT_OF_SCOPE**
+
+- 不改变 frecency 评分、存储、记录入口与只读红线；不引入 SQLite/fzf/新 crate；不新增配置项。
+- 不把 TUI 内 `o` 面板改成弹窗（仅调整终端 `o`/`ji`/Ctrl-T 选择器）；不自动发版。
+
 #### M17 — 递归搜索与查看器批次（2026-11-15 增补；用户设计：结果=虚拟目录 + 交互式查看器）
 
 **背景**：vifm 的 :find/:grep 是外部工具封装（findprg/grepprg），结果进一次性菜单；社区靠 fzf 管道弥补。rvifm 用 ripgrep 拆出的 `ignore` crate（并行遍历 + gitignore 感知）+ `regex` 原生实现，且结果以**虚拟目录**形态进入既有导航体系——比"一次性 picker"更符合工作流（用户拍板的设计修订，替代 frecency picker 方案）。
