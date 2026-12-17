@@ -3170,3 +3170,224 @@ fn preview_fix_pdf_visual_render_never_decodes_page_cache_png_synchronously() {
     );
     crate::pdf::test_clear_visual_page_cache(&pdf);
 }
+
+fn s2_tab_at(path: &std::path::Path) -> Tab {
+    let mut tab = Tab::from_physical(path, Config::default()).unwrap();
+    tab.view_mode = true;
+    tab.viewer = Some(crate::tab::ViewerState {
+        line_count: 20,
+        total_lines: 20,
+        path: Some(path.join("f00")),
+        ..Default::default()
+    });
+    tab.preview_focus = true;
+    tab
+}
+
+#[test]
+fn preview_fix_s2_tab_sequences_support_count_cycle_and_sync_map() {
+    // PREVIEW-FIX MUST 5：S2 下 3gt/gt/gT/gn/gc 按全局标签语义生效；
+    // 计数与列表一致（越界钳制末 tab），切换后键位表跟随新 tab 预览焦点。
+    let (tmp, mut state) = make_state(2);
+    // 从 S0 用 `w` 打开预览（S1）再 `Tab` 进 S2，同时覆盖模式表切换链路。
+    state.push_tab(s2_tab_at(tmp.path()));
+    state.push_tab(s2_tab_at(tmp.path()));
+    state.active = 0;
+
+    let layers = crate::config::KeymapLayers {
+        view: crate::config::ModeLayers {
+            prepend: vec![(
+                vec![crate::keymap::Key::plain(KeyCode::Char('Z'))],
+                crate::keymap::Action::ToTop,
+            )],
+            append: Vec::new(),
+            replace: None,
+        },
+        ..Default::default()
+    };
+    let keymap = crate::keymap::Keymap::with_layers(
+        layers.prepend.clone(),
+        layers.append.clone(),
+        layers.replace.clone(),
+    );
+    let mut input = InputState::with_mode_maps(keymap, &layers);
+    let mut msg = None;
+    let z = [crate::keymap::Key::plain(KeyCode::Char('Z'))];
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('w'),
+        KeyModifiers::NONE,
+    );
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Tab,
+        KeyModifiers::NONE,
+    );
+    assert!(state.active_tab().preview_focus);
+    assert!(input.keymap.is_explicit(&z), "S2 应使用 view 键位表");
+
+    // 3gt → 第 3 个 tab（active=2），切换后仍在新 tab 的 S2，键位表保持 view。
+    for code in [KeyCode::Char('3'), KeyCode::Char('g'), KeyCode::Char('t')] {
+        press_msg(&mut state, &mut input, &mut msg, code, KeyModifiers::NONE);
+    }
+    assert_eq!(state.active, 2, "3gt 切到第 3 个 tab");
+    assert!(state.active_tab().preview_focus);
+    assert!(
+        input.keymap.is_explicit(&z),
+        "新 tab 仍预览焦点则保持 view 表"
+    );
+
+    // 9gt 越界钳制末 tab。先切回 tab 0。
+    for code in [KeyCode::Char('1'), KeyCode::Char('g'), KeyCode::Char('t')] {
+        press_msg(&mut state, &mut input, &mut msg, code, KeyModifiers::NONE);
+    }
+    assert_eq!(state.active, 0);
+    for code in [KeyCode::Char('9'), KeyCode::Char('g'), KeyCode::Char('t')] {
+        press_msg(&mut state, &mut input, &mut msg, code, KeyModifiers::NONE);
+    }
+    assert_eq!(state.active, 2, "9gt 钳制到末 tab");
+
+    // N gT 与 gt 同样走 goto_tab(N)；无计数 gt/gT 循环。
+    for code in [KeyCode::Char('2'), KeyCode::Char('g'), KeyCode::Char('T')] {
+        press_msg(&mut state, &mut input, &mut msg, code, KeyModifiers::NONE);
+    }
+    assert_eq!(state.active, 1, "2gT 跳到第 2 个 tab");
+    for code in [KeyCode::Char('g'), KeyCode::Char('t')] {
+        press_msg(&mut state, &mut input, &mut msg, code, KeyModifiers::NONE);
+    }
+    assert_eq!(state.active, 2, "gt 下一个并循环");
+    for code in [KeyCode::Char('g'), KeyCode::Char('T')] {
+        press_msg(&mut state, &mut input, &mut msg, code, KeyModifiers::NONE);
+    }
+    assert_eq!(state.active, 1, "gT 上一个并循环");
+
+    // gn 新建 tab（cloned_view：无 viewer/preview_focus）→ 键位表回 Normal。
+    for code in [KeyCode::Char('g'), KeyCode::Char('n')] {
+        press_msg(&mut state, &mut input, &mut msg, code, KeyModifiers::NONE);
+    }
+    assert_eq!(state.tabs.len(), 4);
+    assert_eq!(state.active, 3);
+    assert!(!state.active_tab().preview_focus, "gn 新 tab 为列表焦点");
+    assert!(!input.keymap.is_explicit(&z), "列表焦点应回 Normal 键位表");
+
+    // gc 关闭当前 tab → 回到仍处 S2 的 tab 2，键位表回 view。
+    for code in [KeyCode::Char('g'), KeyCode::Char('c')] {
+        press_msg(&mut state, &mut input, &mut msg, code, KeyModifiers::NONE);
+    }
+    assert_eq!(state.tabs.len(), 3);
+    assert_eq!(state.active, 2);
+    assert!(state.active_tab().preview_focus);
+    assert!(
+        input.keymap.is_explicit(&z),
+        "关闭后新 tab 预览焦点则回 view 表"
+    );
+}
+
+#[test]
+fn preview_fix_s2_gt_to_list_tab_drops_view_map_and_gg_stays_preview() {
+    // 切到列表焦点 tab → 键位表回 Normal；gg/带计数 g 后接非标签键不泄漏到标签。
+    let (tmp, mut state) = make_state(2);
+    let mut list_tab = Tab::from_physical(tmp.path(), Config::default()).unwrap();
+    list_tab.view_mode = false;
+    state.push_tab(list_tab);
+    state.active = 0;
+    state.active_tab_mut().view_mode = true;
+    state.active_tab_mut().viewer = Some(crate::tab::ViewerState {
+        scroll: 5,
+        line_count: 20,
+        total_lines: 20,
+        path: Some(tmp.path().join("f00")),
+        ..Default::default()
+    });
+    state.active_tab_mut().preview_focus = true;
+    let layers = crate::config::KeymapLayers {
+        view: crate::config::ModeLayers {
+            prepend: vec![(
+                vec![crate::keymap::Key::plain(KeyCode::Char('Z'))],
+                crate::keymap::Action::ToTop,
+            )],
+            append: Vec::new(),
+            replace: None,
+        },
+        ..Default::default()
+    };
+    let keymap = crate::keymap::Keymap::with_layers(
+        layers.prepend.clone(),
+        layers.append.clone(),
+        layers.replace.clone(),
+    );
+    let mut input = InputState::with_mode_maps(keymap, &layers);
+    let mut msg = None;
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Tab,
+        KeyModifiers::NONE,
+    );
+    assert!(!state.active_tab().preview_focus);
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Tab,
+        KeyModifiers::NONE,
+    );
+    assert!(state.active_tab().preview_focus);
+    let z = [crate::keymap::Key::plain(KeyCode::Char('Z'))];
+    assert!(input.keymap.is_explicit(&z));
+
+    // gg 仍把预览滚动回顶，不切 tab。
+    for code in [KeyCode::Char('g'), KeyCode::Char('g')] {
+        press_msg(&mut state, &mut input, &mut msg, code, KeyModifiers::NONE);
+    }
+    assert_eq!(state.active, 0);
+    assert_eq!(state.active_tab().viewer.as_ref().unwrap().scroll, 0);
+
+    // 3 后按 g 再按 j：计数应被消费，预览仅滚动 1 行（不泄漏成 3j）。
+    for code in [KeyCode::Char('3'), KeyCode::Char('g'), KeyCode::Char('j')] {
+        press_msg(&mut state, &mut input, &mut msg, code, KeyModifiers::NONE);
+    }
+    assert_eq!(state.active, 0);
+    assert_eq!(state.active_tab().viewer.as_ref().unwrap().scroll, 1);
+
+    // 切到非预览焦点 tab：键位表回 Normal。
+    for code in [KeyCode::Char('2'), KeyCode::Char('g'), KeyCode::Char('t')] {
+        press_msg(&mut state, &mut input, &mut msg, code, KeyModifiers::NONE);
+    }
+    assert_eq!(state.active, 1);
+    assert!(!input.keymap.is_explicit(&z), "列表焦点 tab 应回 Normal 表");
+}
+
+#[test]
+fn preview_fix_s2_gc_last_tab_returns_quit() {
+    let (_tmp, mut state) = make_state(1);
+    state.active_tab_mut().view_mode = true;
+    state.active_tab_mut().viewer = Some(crate::tab::ViewerState {
+        line_count: 5,
+        total_lines: 5,
+        ..Default::default()
+    });
+    state.active_tab_mut().preview_focus = true;
+    let mut input = InputState::default();
+    let mut msg = None;
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('g'),
+        KeyModifiers::NONE,
+    );
+    let out = press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('c'),
+        KeyModifiers::NONE,
+    );
+    assert_eq!(out, Outcome::Quit, "关闭最后一个 tab 应请求退出");
+}

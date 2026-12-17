@@ -2407,6 +2407,6 @@
 - [x] PF-2 渲染不阻塞：PDF 视觉页每帧渲染不再同步解码 PNG/缩放编码，走后台解码预缩放 + 线程化协议缓存；稳态帧耗时 <100ms，`RVIFM_PERF_LOG` 无秒级帧；失败仍可回退文本/元数据占位。（已完成：PREVIEW-FIX-2 回归 + pty 稳态 max 34.8ms）
 - [x] PF-3 后台结果必画：run loop 在绘制前收割预览/PDF/图片 resize 结果或置 dirty，`idle skip` 不吞后台结果帧（测试覆盖结果到达后下一帧内容更新）。（已完成：PREVIEW-FIX-2 回归 + mod.rs 时序调整）
 - [x] PF-4 按住 `j` 松手不积压：PDF 视觉稳态下连续发 20 个 `j` 在合理时间内全部处理（pty 实测日志与光标变化），松手后无残留滚动。（已完成：PREVIEW-FIX-2 pty `pdf_s2`/`hold_j`）
-- [ ] PF-5 S2 标签切换：S2 预览焦点下 `3gt`/`gt`/`gT`/`gn`/`gc` 生效且计数行为与列表一致（`3gt` 切到第 3 个 tab，越界钳制）；切换后键位表跟随新 tab 的预览焦点/列表状态；回归测试与 pty 验证。（待验）
+- [x] PF-5 S2 标签切换：S2 预览焦点下 `3gt`/`gt`/`gT`/`gn`/`gc` 生效且计数行为与列表一致（`3gt` 切到第 3 个 tab，越界钳制）；切换后键位表跟随新 tab 的预览焦点/列表状态；回归测试与 pty 验证。（已完成：PREVIEW-FIX-3 回归 `preview_fix_s2_*` 3 项 + pty `s2_tabs_test` 实测 `active = 2`）
 - [ ] PF-6 焦点返回恢复：FocusGained/周期兜底全量重绘后 PDF 视觉内容恢复且无物理清屏（`CSI 2J`/`CSI 6n` 为零）；真实 tmux 视觉人工 deferred，不虚报。
 - [ ] PF-7 门禁：fmt / clippy all-targets -D warnings / build / test / harness 十六条 / `--version` / `--help` 全过；无新 crate、无新配置项、未改 tmux 配置。（待验）

@@ -2535,6 +2535,16 @@ pub(crate) fn handle_key(
     {
         let d = c as u8 - b'0';
         input.count = Some(input.count.unwrap_or(0) * 10 + usize::from(d));
+        // S2 预览区输入新计数前缀时清理未完成的 g/z/y 前缀，避免旧 g_pending
+        // 与后续数字/标签键粘成伪标签序列（如 `g` `3` `t`）。
+        if state.active_tab().view_mode
+            && state.active_tab().preview_focus
+            && let Some(v) = state.active_tab_mut().viewer.as_mut()
+        {
+            v.g_pending = None;
+            v.z_pending = false;
+            v.y_pending = false;
+        }
         return Outcome::Continue;
     }
 
@@ -2589,12 +2599,18 @@ pub(crate) fn handle_key(
     /// 序列清理由调用方统一处理。
     fn execute_action(
         state: &mut AppState,
-        _input: &mut InputState,
+        input: &mut InputState,
         msg: &mut Option<String>,
         action: Option<crate::keymap::Action>,
         count: Option<usize>,
         viewport_h: u16,
     ) -> Option<Outcome> {
+        // PREVIEW-FIX：标签动作后按新活动 tab 的预览焦点同步键位表
+        // （S2 焦点保持/进入 view 表，列表焦点回 Normal 表）。
+        let sync_tab_mode = |state: &AppState, input: &mut InputState| {
+            let keep_view = state.active_tab().viewer.is_some() && state.active_tab().preview_focus;
+            input.switch_mode_map(if keep_view { Some("view") } else { None });
+        };
         match action {
             Some(action @ (Action::TagMoveDown | Action::TagMoveUp)) => {
                 let n = count.unwrap_or(1).max(1);
@@ -2619,21 +2635,29 @@ pub(crate) fn handle_key(
             }
             Some(Action::TabNew) => {
                 state.new_tab_here();
+                sync_tab_mode(state, input);
             }
             Some(Action::TabClose) => {
                 if state.close_tab() {
                     return Some(Outcome::Quit);
                 }
                 *msg = Some("标签已关闭（不可撤销）".to_owned());
+                sync_tab_mode(state, input);
             }
-            Some(Action::NextTab) => match count {
-                Some(n) => state.goto_tab(n),
-                None => state.next_tab(),
-            },
-            Some(Action::PrevTab) => match count {
-                Some(n) => state.goto_tab(n),
-                None => state.prev_tab(),
-            },
+            Some(Action::NextTab) => {
+                match count {
+                    Some(n) => state.goto_tab(n),
+                    None => state.next_tab(),
+                }
+                sync_tab_mode(state, input);
+            }
+            Some(Action::PrevTab) => {
+                match count {
+                    Some(n) => state.goto_tab(n),
+                    None => state.prev_tab(),
+                }
+                sync_tab_mode(state, input);
+            }
             Some(Action::DiffPut) | Some(Action::DiffObtain) => {
                 // M29-2：对比结果视图同步（dp=取回另一侧到当前侧；
                 // do=删除当前侧多出条目）——仅 Compare 结果视图生效。
@@ -3340,7 +3364,68 @@ pub(crate) fn handle_key(
             return Outcome::Continue;
         }
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
-        let count = input.count.take();
+        // PREVIEW-FIX：S2 全局标签键（gt/gT/Ngt/N gT/gn/gc）先于 PreviewNav 识别。
+        // 首按 g 由 PreviewNav 置 g_pending 并保留数字计数，第二键为 t/T/n/c 时
+        // 执行既有标签 Action（计数语义与列表一致），其余按键按原语义消费计数。
+        if !goto_active {
+            let pending_g = state
+                .active_tab()
+                .viewer
+                .as_ref()
+                .is_some_and(|v| v.g_pending.is_some());
+            let tab_action = if !ctrl && pending_g {
+                match key.code {
+                    KeyCode::Char('t') => Some(crate::keymap::Action::NextTab),
+                    KeyCode::Char('T') => Some(crate::keymap::Action::PrevTab),
+                    KeyCode::Char('n') => Some(crate::keymap::Action::TabNew),
+                    KeyCode::Char('c') => Some(crate::keymap::Action::TabClose),
+                    _ => None,
+                }
+            } else {
+                None
+            };
+            if let Some(action) = tab_action {
+                if let Some(v) = state.active_tab_mut().viewer.as_mut() {
+                    v.g_pending = None;
+                    v.z_pending = false;
+                    v.y_pending = false;
+                }
+                let count = input.count.take();
+                input.count = None;
+                let outcome = execute_action(state, input, msg, Some(action), count, viewport_h);
+                if matches!(outcome, Some(Outcome::Quit)) {
+                    return Outcome::Quit;
+                }
+                if let Some(outcome) = outcome {
+                    return outcome;
+                }
+                return Outcome::Continue;
+            }
+        }
+        let pending_g = state
+            .active_tab()
+            .viewer
+            .as_ref()
+            .is_some_and(|v| v.g_pending.is_some());
+        // 待决 g 后若第二键既非 gg 也非标签第二键，先清 g_pending 再交给
+        // PreviewNav，避免 j/k 等分支保留旧前缀污染后续序列。
+        if !goto_active
+            && pending_g
+            && key.code != KeyCode::Char('g')
+            && let Some(v) = state.active_tab_mut().viewer.as_mut()
+        {
+            v.g_pending = None;
+        }
+        let count = if !goto_active && key.code == KeyCode::Char('g') && !pending_g {
+            // 首按 g：保留数字计数到第二键供标签序列读取；PreviewNav 的 gg 不使用 count。
+            None
+        } else if pending_g {
+            // g 序列第二键（gg 或非标签键）：消费并丢弃之前保留的计数。
+            input.count.take();
+            None
+        } else {
+            input.count.take()
+        };
         let lines = state.preview_focus_lines().unwrap_or_default();
         let viewport_lines = viewport_h.saturating_sub(1).max(1) as usize;
         let outcome = {
