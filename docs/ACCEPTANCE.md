@@ -2435,3 +2435,10 @@
 - [x] FPUI-4 只读红线与不支持动作：`dd`/`r`/`u` 仅只读提示且不写 redb/events.pending、不改库文件；`e`/`gi` 仅提示选择器不支持、不挂起/不启动外部程序；`yf`/`yn`/`yc`/`yC` 只写剪贴板；`pick`/`list`/`cmd` 无 record 写入（`pick_state_readonly_no_storage_writes`、既有 `pick_readonly_path_leaves_pending_and_db_untouched`）。
 - [x] FPUI-5 门禁与文档：`cargo fmt --check` / `cargo clippy --all-targets -- -D warnings` / `cargo build` / `cargo test -- --test-threads=1`（1100 lib + 14 CLI 串行；`#[test]` 声明 1107）/ `python3 scripts/harness_check.py .` 十六条 / `--version`（1.6.0）/ `--help` 全过；无新 crate、无新配置项、未改评分/存储；FRECENCY-CONTRACT/SPEC/NOTES/GUIDE/README/ACCEPTANCE/PLAN/TASKS/STATE 同步。
 - [ ] FPUI-6 真实终端观感人工验收 **deferred**（需人工）：在真实终端经 `o`/`ji`/Ctrl-T 或 `rvifm pick` 打开选择器，核对 90%×80% 居中圆角弹窗观感、标题/列表/预览/状态栏布局、模式 badge 切换、SEARCH/NORMAL/VISUAL 键位手感与预览同源显示；自动 TestBackend 已覆盖几何/圆角/布局/模式状态机/只读红线，人工项可在任意时间补验后勾选，不虚报通过。
+
+## 214. AUDIT-FU — 既有审计报告复核整改（见 SPEC ARCHIVE-REFACTOR / REL-8、各契约文档）
+
+- [x] FU-1 归档/RAR 契约与文档对齐：SPEC/README/GUIDE/COMPARISON/ACCEPTANCE/TASKS 的 RAR 现行行为为纯 Rust `unrar-rs` 只读 VFS（历史外部工具描述标注取代）；归档 VFS 格式列表含 `.rar`/`.iso`/`.deb`；`is_vfs_archive` 覆盖 `.deb`（回归 m393 矩阵）；harness R5 不再豁免 `.rar`。
+- [x] FU-2 发布/完成口径：SPEC 不再写「任务列表清空自动发布 0.9.0」，改为 REL-8 停止不自动发版；STATE 完成口径明确全部任务勾选或 deferred、收尾停止不发布。
+- [x] FU-3 GUIDE 搜索/替换：S1 Enter 跳转退出、S1 Esc 回 S2 保留 query、S2 Esc/Ctrl-C 回 S0；`:grep` 只读而 `:find`/`O` 可删；`:replace` 默认键 `R`（搜索结果/frecency Normal，keymap 可改绑；目录列表无默认键）。
+- [x] FU-4 契约一致性与状态栏映射：LIST-CONTRACT §8 增命令补全 Visual `t` 例外（保持 S3、整段翻转，回归 `contract4_toggle_tags_visual_range`）；LIST/SEARCH 行号引用改符号引用；FRECENCY §2.3 `Open` 归 TUI 打开、CLI `record --topic file` 为 `Navigate`，PowerShell Ctrl-T 统一 `list --topic dir --interactive`（`shell_init` 与 CLI 测试更新）；SPEC meta 补 `cmd_tick`；STATUSLINE §3 补 VIEW-CONTRACT S1/S4 缩略图网格（badge `NORMAL`、中段瞬时「缩略图 i/N」）及画面复杂视图注记，§4/GUIDE 分隔符改空格（过滤标签保留 `·`）。

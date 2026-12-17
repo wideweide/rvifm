@@ -331,14 +331,14 @@ end
 "#
         }
         "powershell" => {
-            r#"# rvifm shell 集成（PowerShell）：cd 后记录 + Ctrl-T 调 pick
+            r#"# rvifm shell 集成（PowerShell）：cd 后记录 + Ctrl-T 调 list --interactive
 function prompt {
     command rvifm record --topic dir "$PWD" 2>$null | Out-Null
     "PS $PWD> "
 }
 if (Get-Module -ListAvailable PSReadLine) {
     Set-PSReadLineKeyHandler -Chord Ctrl+t -ScriptBlock {
-        $sel = command rvifm pick --topic dir 2>$null | Select-Object -First 1
+        $sel = command rvifm list --topic dir --interactive 2>$null | Select-Object -First 1
         if ($sel) { [Microsoft.PowerShell.PSConsoleReadLine]::Insert("$sel") }
     }
 }
@@ -410,6 +410,19 @@ mod tests {
             "fish 用 $argv 拼接查询"
         );
         assert!(fish.contains("$sel[1]"), "fish 取首行结果");
+        let ps = script("powershell");
+        assert!(
+            ps.contains("record --topic dir"),
+            "powershell: cd-record 保留"
+        );
+        assert!(
+            ps.contains("list --topic dir --interactive"),
+            "powershell: Ctrl-T 与其它 shell 统一走 list --interactive"
+        );
+        assert!(
+            !ps.contains("rvifm pick"),
+            "powershell: 不调用无管道输入的 pick"
+        );
     }
 
     #[test]

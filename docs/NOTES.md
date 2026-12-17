@@ -3965,6 +3965,8 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 
 - **AUDIT-FU-3（2026-12-17）**：GUIDE 搜索状态表与键位说明对齐 SEARCH-CONTRACT：S1 Enter 跳转并退出、S1 Esc 回 S2（保留 query）、Ctrl-C 回 S0；`:grep` 结果只读（`dd/D/d` 仅提示）而 `:find`/`O` 结果可删除（批量仅 find/O）；`:replace` 默认键 `R`（搜索面板 S2/S3 与 frecency Normal 态，keymap 可改绑；目录列表无默认键）；L0 全过。
 
+- **AUDIT-FU-4（2026-12-17）**：契约一致性修复——LIST §8 增命令补全候选列表 Visual `t` 例外（S3 整段翻转并保留 S3，对齐 COMMAND §3.4 与 `contract4_toggle_tags_visual_range`；§4 交叉引用）；LIST/SEARCH 行号引用改符号引用；FRECENCY §2.3 区分 CLI `record --topic file`（Navigate）与 TUI 打开（Open），§1/§3.6 PowerShell Ctrl-T 同步改 `list --topic dir --interactive`（`shell_init.rs` + `tests/cli.rs` 断言，修复 pick 无管道输入触发 PICK-CLI 的隐患），§7 参考改为 `j/ji/o/M`；SPEC meta 补 `cmd_tick` 与类型时钟说明；STATUSLINE §3 补 VIEW-CONTRACT S1/S4 缩略图网格映射（badge `NORMAL`、中段瞬时消息「缩略图 i/N」）、复杂视图注记（`:compare`、`:remote`、全屏覆盖层），§4 与 GUIDE 状态栏布局改空格分隔（过滤标签 `·` 保留）；ACCEPTANCE §214 FU-1..4 勾选。
+
 ## FRE-PICK-UI 决策（2026-12-17 用户指令）
 
 - **来源**：用户要求「调整终端执行 o/ji 交互式的界面，快捷键，模式，尽量对齐在 rvifm 中的效果，整体优先使用弹窗式样式，并有外边框，尺寸参考同级 frecency 项目」。核对现状：终端 `rvifm list --interactive` / `rvifm pick` / `rvifm cmd` 共用 `draw_pick_ui`，此前为全屏 3 行搜索框 + 无边框列表 + `w` 右侧预览，键位仅 ↑/↓/j/k/Esc/Enter/Backspace/w/字符追加；TUI `o` frecency 面板有 SEARCH/NORMAL/VISUAL 三态与完整键位；同级 frecency 的 fzf 弹窗为 90% 宽 × 80% 高、圆角边框（`--tmux 90%,80%` / `--border=rounded`）。

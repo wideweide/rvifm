@@ -290,7 +290,7 @@ grep 结果列表分层渲染（只改渲染/交互层，不改搜索结果数�
 | `2k` / `Nk` | 光标上移 **N** 项 | 光标相对位置 -N；滚动跟随 |
 
 落地规则：
-- **目录列表**：`Action::ToTop` / `Action::ToBottom`（keymap 映射），count 在 `keys.rs:2398-2414` 消费；Tab 无 g_pending。
+- **目录列表**：`Action::ToTop` 与 `G` 键分支（`src/app/keys.rs` 的 `execute_action` / `handle_key`）消费 count；Tab 无 g_pending。
 - **搜索结果**：`LiveFindState.g_pending: Option<usize>` 存第一键 g 看到的 count；第二键 g 消费；Visual 态等价。
 - **frecency 面板**：`FrecencyPane.g_pending: Option<usize>` 同上。
 - **命令补全**：`CmdComp.g_pending: Option<usize>`（U10）与 JumpSelect 同上。

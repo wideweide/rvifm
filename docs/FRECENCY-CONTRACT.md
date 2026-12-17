@@ -18,7 +18,7 @@
 | `rvifm cmd [query]` | shell 历史文件 | 按命令名 frecency 排序的命令行选择器 |
 | `rvifm maintenance compact` | redb events/snapshot | 手动 compaction |
 | `rvifm maintenance clean-tmp` | redb snapshot | 清理临时目录前缀记录 |
-| `rvifm init bash\|zsh\|fish\|powershell` | — | 输出 shell 集成脚本（cd-record + Ctrl-T + `j`/`ji`/`o`/`M` 导航函数；powershell 仅 cd-record + Ctrl-T） |
+| `rvifm init bash\|zsh\|fish\|powershell` | — | 输出 shell 集成脚本（cd-record + Ctrl-T + `j`/`ji`/`o`/`M` 导航函数；powershell 仅 cd-record + Ctrl-T，其中 Ctrl-T 同样调用 `list --topic dir --interactive`） |
 | `rvifm recent --topic <dir\|file\|cmd> --within <N> <path>` | redb events | 只读判断该 topic/path 是否在最近 N 秒有事件（退出 0/1；供 Neovim 5s 去重） |
 | TUI 内 `o` | redb DB | 交互选择 unified 历史（dir + file） |
 | TUI 内 `:` / `↑/↓` | cmd topic | 命令历史补全 |
@@ -53,8 +53,8 @@ ScoredEntry (运行时排序用)
 
 | kind | 触发 | 时钟推进 |
 |---|---|---|
-| `Navigate` | `record --topic dir` | dir 时钟 +1 |
-| `Open` | `record --topic file`（含 TUI 内打开） | file 时钟 +1 |
+| `Navigate` | `record --topic dir`；`record --topic file` 默认（CLI 无 keyword 且非 cmd） | 对应 dir/file 时钟 +1 |
+| `Open` | TUI 内打开文件成功（`record_file_open`，含归档成员临时副本） | file 时钟 +1 |
 | `Command` | `record --topic cmd` 或 TUI `:` 执行 | cmd 时钟 +1 |
 | `Keyword` | `record --keyword <kw>` | **不推进时钟**（纯元数据） |
 | `Remove` | TUI 内 `d` 删除条目 | **不推进时钟**（墓碑） |
@@ -136,7 +136,7 @@ ScoredEntry (运行时排序用)
 | bash | cd 后 record（PROMPT_COMMAND）+ Ctrl-T 调 `list --topic dir --interactive` + `j`/`ji`/`o`/`M` 函数 |
 | zsh | cd 后 record（add-zsh-hook chpwd）+ Ctrl-T 调 `list --topic dir --interactive` + 同上函数 |
 | fish | cd 后 record（`--on-variable PWD`）+ Ctrl-T 调 `list --topic dir --interactive` + 同上函数（参数用 `$argv` 拼接，不写 fish 不支持的 `$*`） |
-| powershell | cd 后 record（prompt 函数）+ Ctrl-T 调 pick（PSReadLine） |
+| powershell | cd 后 record（prompt 函数）+ Ctrl-T 调 `list --topic dir --interactive`（PSReadLine Insert；不调无管道输入的 `pick`） |
 
 **脚本只输出，不写用户 rc 文件**（SPEC OUT_OF_SCOPE）。用户自己 `eval "$(rvifm init bash)"`。
 
@@ -200,7 +200,7 @@ ScoredEntry (运行时排序用)
 | `SPEC.md` §4.6 | 需求分级（MUST / SIMPLIFIED / OUT_OF_SCOPE） |
 | `NOTES.md` §4.5 | 为什么这么定（grade 0-7、type clock、pending 降级） |
 | `ACCEPTANCE.md` | 各 CLI 子命令、shell 集成、Neovim 集成的验收标准 |
-| `GUIDE.md` | 用户教程（`j`/`ji`/`J`/`M` 怎么用） |
+| `GUIDE.md` | 用户教程（`j`/`ji`/`o`/`M` 怎么用） |
 | `STATUSLINE-CONTRACT.md` | TUI 内 frecency 相关状态栏提示 |
 
 ---

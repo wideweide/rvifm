@@ -298,14 +298,17 @@ fn run_init(shell: &str) -> (i32, String, String) {
 
 #[test]
 fn m38_3_init_four_shells_emit_record_and_pick_hooks() {
-    // 四 shell 均输出非空脚本且接入 record（cd 钩子）与 pick（快捷键）。
+    // 四 shell 均输出非空脚本且接入 record（cd 钩子）与交互选择器快捷键。
     for shell in ["bash", "zsh", "fish", "powershell"] {
         let (code, stdout, stderr) = run_init(shell);
         assert_eq!(code, 0, "{shell} init 退出码");
         assert!(stderr.is_empty(), "{shell} init stderr: {stderr}");
         assert!(!stdout.trim().is_empty(), "{shell} 脚本非空");
         assert!(stdout.contains("record"), "{shell} 脚本缺 record 接入");
-        assert!(stdout.contains("pick"), "{shell} 脚本缺 pick 调用");
+        assert!(
+            stdout.contains("list --topic dir --interactive"),
+            "{shell} 脚本缺 list --interactive 接入"
+        );
     }
 }
 

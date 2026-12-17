@@ -182,11 +182,11 @@ redb 三表，无后台守护进程：
 |---|---|---|---|
 | `events` | append-only 事件：`{path, topic, kind, ts, clock}`，key 为全局单调序号 | `record`、TUI 退出时批量追加 | `pick` / TUI 启动时读增量 |
 | `snapshot` | compaction 产物：key = `path+topic`，value = `{content, keyword, score, tick, clock}` | compaction | `pick` / TUI 启动时读 |
-| `meta` | `global_tick`（全局事件序号）、`dir_tick` / `file_tick`（类型时钟，2026-11-14 增补）、`last_compaction` | `record`、compaction | 所有读方 |
+| `meta` | `global_tick`（全局事件序号）、`dir_tick` / `file_tick` / `cmd_tick`（类型时钟，后者 M30-1 增补）、`last_compaction` | `record`、compaction | 所有读方 |
 
-- `record` 追加事件、推进 `global_tick` 并推进**对应类型时钟**（dir → `dir_tick`，file → `file_tick`），**不做评分**。
+- `record` 追加事件、推进 `global_tick` 并推进**对应类型时钟**（dir → `dir_tick`，file → `file_tick`，cmd → `cmd_tick`），**不做评分**；`cmd` 事件由 TUI 内 `:` 执行成功后写入。
 
-**独立事件时钟（2026-11-14 增补）**：目录（`topic = dir`）与文件（`topic = file`）事件分别推进 `dir_tick` / `file_tick`，事件 JSON 携带其类型时钟值 `clock`；EMS aging 的 Δtick 一律取**同类型时钟差**——目录高频访问不得稀释文件条目的新鲜度，反之亦然。`global_tick` 退化为全局事件序号：仅作 events 表 key 与 compaction 增量游标，不参与 aging。兼容：旧库缺 `clock` 字段时以全局序号兜底（旧语义等价）；`dir_tick`/`file_tick` 缺失时以 `global_tick` 当前值初始化（新旧 aging 连续分叉）。
+**独立事件时钟（2026-11-14 增补；cmd 时钟 M30-1 增补）**：目录（`topic = dir`）、文件（`topic = file`）与命令（`topic = cmd`）事件分别推进 `dir_tick` / `file_tick` / `cmd_tick`，事件 JSON 携带其类型时钟值 `clock`；EMS aging 的 Δtick 一律取**同类型时钟差**——目录高频访问不得稀释文件条目的新鲜度，反之亦然（cmd 同理）。`global_tick` 退化为全局事件序号：仅作 events 表 key 与 compaction 增量游标，不参与 aging。兼容：旧库缺 `clock` 字段时以全局序号兜底（旧语义等价）；`dir_tick`/`file_tick`/`cmd_tick` 缺失时以 `global_tick` 当前值初始化（新旧 aging 连续分叉）。
 - `pick` / TUI 启动时读取 `snapshot`，以 `meta.last_compaction` 为增量起点读取 `tick > last_compaction` 的事件，在内存中重放得到当前评分；`snapshot` 中每条记录的 `tick` 用于 aging。
 - TUI 运行中所有跳转先在内存中更新评分，不每次写盘；退出时把本次会话访问批量追加到 `events`。
 - compaction 在 `events` 超过阈值（默认 5000 条，2026-11-19 定稿）时由 **TUI 启动**惰性触发，或由 `rvifm maintenance compact` 手动执行；写 `snapshot` 后截断已合并事件。惰性触发由 AUDIT-4 实现。**不在 `pick` 路径触发**——`pick` 只读，不得写 snapshot/截断 events（见 AUDIT-1）。

@@ -41,8 +41,10 @@
 | 目录列表 | Visual | `VISUAL` |
 | frecency | Search 输入中 | `FRECENCY SEARCH` |
 | frecency | Normal 导航 | `FRECENCY NORMAL` |
+| VIEW-CONTRACT | S1，预览开启但焦点在列表 | `NORMAL` / `VISUAL`（与目录列表一致；仅焦点在查看区才显示 `VIEW`） |
 | VIEW-CONTRACT | S2/S3，焦点在 `:view` 查看区 | `VIEW` |
 | VIEW-CONTRACT | S2/S3，焦点在 frecency 查看区 | `FRECENCY VIEW` |
+| VIEW-CONTRACT | S4 缩略图网格（`:thumbs`，焦点仍在列表） | `NORMAL`（中段瞬时消息显示「缩略图 i/N」，不新增模式名） |
 | COMMAND-CONTRACT | S1 Search | `COMMAND` |
 | COMMAND-CONTRACT | S2 Normal | `COMMAND NORMAL` |
 | COMMAND-CONTRACT | S3 Visual | `COMMAND VISUAL` |
@@ -67,7 +69,9 @@
 | tutor（全屏覆盖层） | 向导模式 | 不渲染状态栏（独立覆盖层约定，见下） |
 | 归档创建（全屏覆盖层） | 进行中 | 不渲染状态栏（独立覆盖层约定，见下） |
 
-**全屏覆盖层豁免**：确认框、菜单、帮助、向导、归档对话框等全屏/居中弹窗在绘制前 `Clear` 其区域并以主题 surface/bg 铺满，使用标题或底栏承载按键提示，**不渲染本契约的三段式状态栏**（见 SPEC STATUSLINE-3SEG SIMPLIFIED 与 OVERLAY-OPAQUE）。因此 `TUTOR` / `ARCHIVE` 不进入上表映射；若未来需要为覆盖层增加状态栏，须先在本表加映射行并同步实现。
+**全屏覆盖层豁免**：确认框、菜单、帮助、向导、归档对话框、作业菜单/详情（`:jobs`）、暂存区菜单（`:trash`）、传输队列与 `:du`/`:dup` 结果视图等全屏/居中弹窗在绘制前 `Clear` 其区域并以主题 surface/bg 铺满，使用标题或底栏承载按键提示，**不渲染本契约的三段式状态栏**（见 SPEC STATUSLINE-3SEG SIMPLIFIED 与 OVERLAY-OPAQUE）。因此 `TUTOR` / `ARCHIVE` 等覆盖层不进入上表映射；若未来需要为覆盖层增加状态栏，须先在本表加映射行并同步实现。
+
+**复杂视图注记**：`:compare` 结果复用目录列表 Normal/Visual 状态，badge 仍为 `NORMAL`/`VISUAL`，中段显示 `[compare: N 项]`；`:remote` 远端目录沿用 Normal/Visual 浏览状态（标题栏显示远端位置，仅口令输入为 `REMOTE PASS`、首连指纹确认为 `REMOTE FINGERPRINT`）；`:thumbs` 网格虽在 VIEW-CONTRACT 记为 S4，但焦点仍在列表，badge 为 `NORMAL`，移动焦点格的瞬时消息「缩略图 i/N」显示在中段。
 
 **`:replace` 模式名**（COMMAND-CONTRACT §10）：交互输入期间 badge 显示 `REPLACE`，确认流程期间 badge 显示 `REPLACE CONFIRM`（见上表）。输入提示与进度「替换 N/M · file:line · y/n/l/a/q/u」显示在中段（输入非法时该段红色；`a` 的二次确认「将替换 K 处，确认？」同位置显示；流程期间不叠加旧消息）。
 
@@ -79,7 +83,7 @@
 
 ## 4. 右段：文件信息组
 
-布局：`[文件名 · 大小 · 日期] [rwxr-xr-x owner] [N/M]`（现有右段布局保持不变）。列表行的列间距（FIX-A3）统一为 1 字符：名称→状态列、状态列→属性列、日期列之后各 1 空格；日期列右对齐（详见 ARCHIVE-CONTRACT §4）。
+布局：`[文件名 大小 日期] [rwxr-xr-x owner] [排序指示 N/M]`（TUNE-UI 起块内与块间均以单个空格分隔，不再使用 `·`；例 `a.txt 1.2M 2026-12-17 rw-r--r-- dlt name↑ 3/10`；排序指示仅在目录列表/frecency 出现）。列表行的列间距（FIX-A3）统一为 1 字符：名称→状态列、状态列→属性列、日期列之后各 1 空格；日期列右对齐（详见 ARCHIVE-CONTRACT §4）。类型过滤标签 ` · 仅目录` / ` · 仅文件`（§2）是 badge 附加标签，保留 `·`，不属于右段文件信息分隔符。
 
 - 整体右对齐；内部字段固定分隔，不参与弹性拉伸。
 - 显示当前焦点栏当前条目；焦点切换时更新。

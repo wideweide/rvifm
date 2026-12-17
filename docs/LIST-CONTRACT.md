@@ -45,7 +45,7 @@
 **边界行为**（U02）：N 超出列表长度时，光标跳到末项（或首项，Nk 超界），状态栏中段追加临时提示 `跳至边界: 第 N 项不存在`，提示持续 1.5s 或下一次按键清除。
 
 **各视图实现方式**（落地规则）：
-- **目录列表**：`Action::ToTop` 分支消费 count（`keys.rs:2398`）；`G` 键在 `keys.rs:3470` 分支消费 count；左右 pane 焦点分派对称。
+- **目录列表**：`Action::ToTop` 分支消费 count（`execute_action`）；`G` 键在 `handle_key` 的 `KeyCode::Char('G')` 分支消费 count；左右 pane 焦点分派对称。
 - **搜索结果**：`LiveFindState.g_pending: Option<usize>` 存第一键 g 的 count；第二键 g 消费。
 - **frecency 面板**：`FrecencyPane.g_pending: Option<usize>` 同上。
 - **命令补全**：`CmdComp.g_pending: Option<usize>` 同上。
@@ -109,7 +109,7 @@ Visual 选区、tags、count/g_pending 等均为**本次视图临时状态**：
 | Normal 态（无 Visual），光标在已标记项 | `t` | 取消标记；状态栏中段移除 |
 | Visual 态（有选区） | `t` | **退出 Visual**；选区范围提交为 tags（与已有的 tags 合并去重）；状态栏中段追加 `已标记 N 项`；badge 恢复非 Visual 模式名 |
 
-**t 不移动光标**（vifm 语义）。
+**t 不移动光标**（vifm 语义）。命令补全候选列表的 Visual `t` 例外（保持 S3、整段翻转 tags）见 §8。
 
 ## 5. J/K 连续选择（§5.1）
 
@@ -164,6 +164,7 @@ J/K 直接把途经条目加入 **tags 标记集合**（与 `t` 同属选中列�
 | 命令补全内置命令 | §7 删除（内置命令禁止删除） |
 | JumpSelect 跳转选择器 | 全文不适用——JumpSelect 是两键跳转，不是浏览列表 |
 | 查看区（S2'/S3'） | §3 Visual（改用 PreviewNav 的文本选区，不产出 tags/视觉标记） |
+| 命令补全候选列表 | §4 Visual `t`：S3 下 `t` 整段翻转 tags 且保留 Visual（不退出 S3；实现见 COMMAND-CONTRACT §3.4 与回归 `contract4_toggle_tags_visual_range`） |
 
 ## 9. 与其它契约的关系
 
