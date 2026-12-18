@@ -1567,11 +1567,15 @@ pub struct ThreadPreview {
     /// PREVIEW-FIX：后台 resize+encode 请求在途（`ThreadProtocol` 已取走 inner）。
     /// 纳入 `has_pending_background_work`，避免 idle skip 吞掉结果帧。
     pub pending: bool,
-    /// IMGUX-FIX2：当前协议已切换 halfblocks 回退。
+    /// IMGUX-FIX3：当前渲染缩放比例（Sixel 超限自动缩小；路径/页切换重置 1.0）。
+    pub scale: f32,
+    /// IMGUX-FIX3：已尝试的 Sixel 自动缩放次数（达到上限仍超限才 halfblocks）。
+    pub sixel_shrink_attempts: u8,
+    /// IMGUX-FIX3：已耗尽自动缩放，最后回退 halfblocks。
     pub fallback_halfblocks: bool,
-    /// IMGUX-FIX2：Sixel 超限后待下一帧按 halfblocks 重建（一次性标志，
-    /// 避免把 halfblocks 编码在途的 protocol_type=None 误判为需重建）。
-    pub pending_fallback_rebuild: bool,
+    /// IMGUX-FIX3：Sixel 超限后待下一帧按新 scale（或 halfblocks）重建协议
+    /// （一次性标志，避免把编码在途的 protocol_type=None 误判为需重建）。
+    pub pending_scale_rebuild: bool,
 }
 
 /// SEARCH-UX-1：面板类列表（frecency 面板 / 搜索视图）选中项变化后的防抖判定——
@@ -2818,15 +2822,38 @@ impl AppState {
                         let accepted = preview_state.proto.update_resized_protocol(response);
                         if accepted {
                             preview_state.retry_after = None;
-                            // IMGUX-FIX2：Sixel 载荷超限（tmux 等缓冲上限）→ 当前图片
-                            // 标记回退，清空协议让下一帧按 halfblocks 重建重编码。
+                            // IMGUX-FIX3：Sixel 载荷超限先自动缩小 cell 矩形并重建
+                            // 重编码（保留 Sixel 画质）；次数/最小比例耗尽才回退
+                            // halfblocks。仅当前图片/PDF 协议槽受影响。
+                            let payload_len = preview_state
+                                .proto
+                                .protocol_type()
+                                .and_then(crate::image::stateful_protocol_sixel_payload_len);
                             let oversized = preview_state
                                 .proto
                                 .protocol_type()
                                 .is_some_and(crate::image::stateful_protocol_sixel_oversized);
                             if oversized {
-                                preview_state.fallback_halfblocks = true;
-                                preview_state.pending_fallback_rebuild = true;
+                                let next_scale = if preview_state.fallback_halfblocks
+                                    || preview_state.sixel_shrink_attempts
+                                        >= crate::image::SIXEL_SHRINK_MAX_ATTEMPTS
+                                {
+                                    None
+                                } else {
+                                    crate::image::next_sixel_shrink_scale(
+                                        preview_state.scale,
+                                        payload_len.unwrap_or(0),
+                                    )
+                                };
+                                if let Some(next) = next_scale {
+                                    preview_state.scale = next;
+                                    preview_state.sixel_shrink_attempts =
+                                        preview_state.sixel_shrink_attempts.saturating_add(1);
+                                } else {
+                                    preview_state.fallback_halfblocks = true;
+                                    preview_state.scale = 1.0;
+                                }
+                                preview_state.pending_scale_rebuild = true;
                                 preview_state.proto.empty_protocol();
                                 preview_state.pending = false;
                             } else {

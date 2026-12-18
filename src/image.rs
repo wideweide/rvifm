@@ -200,9 +200,60 @@ pub const PREVIEW_MAX_SIDE: u32 = 1600;
 ///（1,048,576 字节），避免复杂/抖动图编码超过 1MiB 被 tmux 丢弃导致空白。
 pub(crate) const SIXEL_MAX_PAYLOAD_BYTES: usize = 900_000;
 
+/// IMGUX-FIX3：Sixel 超限自动缩放的目标准备阈值（留安全余量）。
+pub(crate) const SIXEL_TARGET_PAYLOAD_BYTES: usize = 850_000;
+/// IMGUX-FIX3：自动缩放的最小比例（相对自然适配矩形）与最大重试次数。
+pub(crate) const SIXEL_SHRINK_MIN_SCALE: f32 = 0.10;
+pub(crate) const SIXEL_SHRINK_MAX_ATTEMPTS: u8 = 6;
+
+/// IMGUX-FIX3：返回 Sixel 协议载荷长度（非 Sixel 返回 None）。
+pub(crate) fn stateful_protocol_sixel_payload_len(ty: &StatefulProtocolType) -> Option<usize> {
+    match ty {
+        StatefulProtocolType::Sixel(s) => Some(s.data.len()),
+        _ => None,
+    }
+}
+
 /// IMGUX-FIX2：判定线程化 Sixel 编码结果是否超过可安全传输的载荷上限。
 pub(crate) fn stateful_protocol_sixel_oversized(ty: &StatefulProtocolType) -> bool {
-    matches!(ty, StatefulProtocolType::Sixel(s) if s.data.len() > SIXEL_MAX_PAYLOAD_BYTES)
+    stateful_protocol_sixel_payload_len(ty).is_some_and(|len| len > SIXEL_MAX_PAYLOAD_BYTES)
+}
+
+/// IMGUX-FIX3：按当前 Sixel 载荷超过目标的倍数，给出下一次等比缩小比例。
+/// 载荷越大缩得越多；保证单次至少缩小 5%；到达最小比例/已不超限返回 None。
+pub(crate) fn next_sixel_shrink_scale(current_scale: f32, payload_len: usize) -> Option<f32> {
+    if payload_len <= SIXEL_MAX_PAYLOAD_BYTES {
+        return None;
+    }
+    let current = current_scale.clamp(SIXEL_SHRINK_MIN_SCALE, 1.0);
+    if current <= SIXEL_SHRINK_MIN_SCALE + 0.001 {
+        return None;
+    }
+    let ratio = (SIXEL_TARGET_PAYLOAD_BYTES as f32 / payload_len as f32).sqrt();
+    let factor = ratio.clamp(0.25, 0.95);
+    let next = (current * factor).max(SIXEL_SHRINK_MIN_SCALE);
+    (next < current - 0.001).then_some(next)
+}
+
+/// IMGUX-FIX3：把 `natural`（自然适配的居中矩形）按 `scale` 等比缩小并仍在
+/// `area` 内居中；scale=1.0 保持自然矩形几何（小图不放大）。
+pub(crate) fn scale_centered_rect(area: Rect, natural: Rect, scale: f32) -> Rect {
+    if area.width == 0 || area.height == 0 {
+        return area;
+    }
+    let s = scale.clamp(0.05, 1.0);
+    let width = ((natural.width as f32 * s).round() as u32)
+        .max(1)
+        .min(area.width as u32) as u16;
+    let height = ((natural.height as f32 * s).round() as u32)
+        .max(1)
+        .min(area.height as u32) as u16;
+    Rect {
+        x: area.x + (area.width - width) / 2,
+        y: area.y + (area.height - height) / 2,
+        width,
+        height,
+    }
 }
 
 pub fn decode_for_preview(path: &Path, max_side: u32) -> std::io::Result<image::DynamicImage> {
@@ -1394,5 +1445,40 @@ mod tests {
             proto.protocol_type(),
             StatefulProtocolType::Halfblocks(_)
         ));
+    }
+
+    #[test]
+    fn imgux_fix3_sixel_shrink_scale_and_scaled_rect() {
+        let huge = StatefulProtocolType::Sixel(Sixel {
+            data: "x".repeat(1_560_000),
+            ..Default::default()
+        });
+        assert_eq!(stateful_protocol_sixel_payload_len(&huge), Some(1_560_000));
+        let next = next_sixel_shrink_scale(1.0, 1_560_000).expect("超限应自动缩小");
+        assert!(next < 0.90 && next > 0.50, "按载荷比例缩放: {next}");
+        assert_eq!(next_sixel_shrink_scale(1.0, SIXEL_MAX_PAYLOAD_BYTES), None);
+        assert_eq!(
+            next_sixel_shrink_scale(SIXEL_SHRINK_MIN_SCALE, SIXEL_MAX_PAYLOAD_BYTES + 1),
+            None,
+            "最小比例不应无限重试"
+        );
+        // 大载荷重复缩小单调下降并收敛到最小比例。
+        let mut scale = 1.0f32;
+        let mut steps = 0;
+        while let Some(n) = next_sixel_shrink_scale(scale, 2_250_000) {
+            assert!(n < scale);
+            scale = n;
+            steps += 1;
+            assert!(steps < 30, "缩放循环应终止");
+        }
+        assert!(scale <= SIXEL_SHRINK_MIN_SCALE + 0.001);
+        // 几何：自然适配矩形按比例缩小后仍居中，scale=1 不变。
+        let area = Rect::new(0, 0, 80, 40);
+        let natural = fit_centered_rect(area, 1600, 1000, 20, 40);
+        assert_eq!(scale_centered_rect(area, natural, 1.0), natural);
+        let scaled = scale_centered_rect(area, natural, 0.5);
+        assert!(scaled.width <= natural.width && scaled.height <= natural.height);
+        assert_eq!(scaled.x, area.x + (area.width - scaled.width) / 2);
+        assert_eq!(scaled.y, area.y + (area.height - scaled.height) / 2);
     }
 }

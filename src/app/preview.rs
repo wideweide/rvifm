@@ -128,6 +128,24 @@ fn render_thumb_grid(
     );
 }
 
+/// IMGUX-FIX3：线程协议缓存的缩放/回退状态（图片与 PDF 共用）。
+#[derive(Debug, Clone, Copy)]
+struct PreviewScaleState {
+    scale: f32,
+    fallback_halfblocks: bool,
+    sixel_shrink_attempts: u8,
+}
+
+impl Default for PreviewScaleState {
+    fn default() -> Self {
+        Self {
+            scale: 1.0,
+            fallback_halfblocks: false,
+            sixel_shrink_attempts: 0,
+        }
+    }
+}
+
 /// PREVIEW-FIX：创建线程化协议缓存。worker 在后台消费 `ResizeRequest` 做
 /// resize+encode；UI 线程只发请求/渲染已编码协议（图片与 PDF 视觉页共用）。
 fn new_thread_preview(
@@ -136,7 +154,7 @@ fn new_thread_preview(
     page: Option<u32>,
     img: &image::DynamicImage,
     inner: ratatui::layout::Rect,
-    fallback_halfblocks: bool,
+    scale_state: PreviewScaleState,
 ) -> crate::state::ThreadPreview {
     let (req_tx, req_rx): (
         std::sync::mpsc::Sender<ratatui_image::thread::ResizeRequest>,
@@ -154,7 +172,7 @@ fn new_thread_preview(
             }
         }
     });
-    let initial = if fallback_halfblocks {
+    let initial = if scale_state.fallback_halfblocks {
         state.image_engine.resize_protocol_halfblocks(img.clone())
     } else {
         state.image_engine.resize_protocol(img.clone())
@@ -168,8 +186,10 @@ fn new_thread_preview(
         rx: resp_rx,
         retry_after: None,
         pending: false,
-        fallback_halfblocks,
-        pending_fallback_rebuild: false,
+        scale: scale_state.scale,
+        sixel_shrink_attempts: scale_state.sixel_shrink_attempts,
+        fallback_halfblocks: scale_state.fallback_halfblocks,
+        pending_scale_rebuild: false,
     }
 }
 
@@ -274,16 +294,28 @@ pub(crate) fn render_view_path(
         let page = state.preview_image_page(&path);
         let image_key = (path.clone(), page);
         let cached_img = state.image_cache.peek(&image_key);
-        let rebuild = guard
+        let same_target = guard
             .as_ref()
-            .is_none_or(|p| p.path.as_path() != path.as_path() || p.page != Some(page))
+            .is_some_and(|p| p.path.as_path() == path.as_path() && p.page == Some(page));
+        let rebuild = !same_target
             || guard
                 .as_ref()
                 .and_then(|p| p.retry_after)
                 .is_some_and(|t| t <= now)
-            || guard.as_ref().is_some_and(|p| p.pending_fallback_rebuild);
+            || guard.as_ref().is_some_and(|p| p.pending_scale_rebuild);
         if rebuild {
-            let fallback = guard.as_ref().is_some_and(|p| p.pending_fallback_rebuild);
+            let scale_state = if same_target {
+                guard
+                    .as_ref()
+                    .map(|p| PreviewScaleState {
+                        scale: p.scale,
+                        fallback_halfblocks: p.fallback_halfblocks,
+                        sixel_shrink_attempts: p.sixel_shrink_attempts,
+                    })
+                    .unwrap_or_default()
+            } else {
+                PreviewScaleState::default()
+            };
             *guard = None;
             if let Some(img) = cached_img {
                 *guard = Some(new_thread_preview(
@@ -292,7 +324,7 @@ pub(crate) fn render_view_path(
                     Some(page),
                     img,
                     inner,
-                    fallback,
+                    scale_state,
                 ));
             }
         }
@@ -304,26 +336,27 @@ pub(crate) fn render_view_path(
                 // M117：按协议实际 cell 尺寸横纵双向居中；小图保持实际大小。
                 // 使用 Lanczos3 做最终缩放，避免两次 Nearest 采样导致细节发糊。
                 let fit = ratatui_image::Resize::Fit(Some(ratatui_image::FilterType::Lanczos3));
+                let (fw, fh) = state.image_engine.font_size_cells();
+                let max_rect = cached_img
+                    .map(|img| {
+                        let natural = crate::image::fit_centered_rect(
+                            inner,
+                            img.width(),
+                            img.height(),
+                            fw,
+                            fh,
+                        );
+                        crate::image::scale_centered_rect(inner, natural, preview_state.scale)
+                    })
+                    .unwrap_or(inner);
                 let rect = preview_state
                     .proto
                     .size_for(
                         fit.clone(),
-                        ratatui::layout::Size::new(inner.width, inner.height),
+                        ratatui::layout::Size::new(max_rect.width, max_rect.height),
                     )
                     .map(|size| crate::image::centered_rect(inner, size))
-                    .or_else(|| {
-                        cached_img.map(|img| {
-                            let (fw, fh) = state.image_engine.font_size_cells();
-                            crate::image::fit_centered_rect(
-                                inner,
-                                img.width(),
-                                img.height(),
-                                fw,
-                                fh,
-                            )
-                        })
-                    })
-                    .unwrap_or(inner);
+                    .unwrap_or(max_rect);
                 // 记录当前绘制矩形（含坐标），布局变化由 ThreadProtocol 自动发 resize。
                 preview_state.rect = rect;
                 let had_inner = preview_state.proto.protocol_type().is_some();
@@ -588,16 +621,28 @@ pub(crate) fn render_view_path(
                         Err(_) => return,
                     };
                     let now = std::time::Instant::now();
-                    let rebuild = guard
-                        .as_ref()
-                        .is_none_or(|p| p.path.as_path() != path.as_path() || p.page != Some(page))
+                    let same_target = guard.as_ref().is_some_and(|p| {
+                        p.path.as_path() == path.as_path() && p.page == Some(page)
+                    });
+                    let rebuild = !same_target
                         || guard
                             .as_ref()
                             .and_then(|p| p.retry_after)
                             .is_some_and(|t| t <= now)
-                        || guard.as_ref().is_some_and(|p| p.pending_fallback_rebuild);
+                        || guard.as_ref().is_some_and(|p| p.pending_scale_rebuild);
                     if rebuild {
-                        let fallback = guard.as_ref().is_some_and(|p| p.pending_fallback_rebuild);
+                        let scale_state = if same_target {
+                            guard
+                                .as_ref()
+                                .map(|p| PreviewScaleState {
+                                    scale: p.scale,
+                                    fallback_halfblocks: p.fallback_halfblocks,
+                                    sixel_shrink_attempts: p.sixel_shrink_attempts,
+                                })
+                                .unwrap_or_default()
+                        } else {
+                            PreviewScaleState::default()
+                        };
                         *guard = None;
                         *guard = Some(new_thread_preview(
                             state,
@@ -605,7 +650,7 @@ pub(crate) fn render_view_path(
                             Some(page),
                             img,
                             inner,
-                            fallback,
+                            scale_state,
                         ));
                     }
                     if let Some(preview_state) = guard.as_mut() {
@@ -614,26 +659,31 @@ pub(crate) fn render_view_path(
                             render_pdf_fallback(frame, state, &path, inner, true);
                         } else {
                             // M117：按协议实际 cell 尺寸横纵双向居中；小图保持实际大小。
+                            // IMGUX-FIX3：Sixel 超限时按当前 scale 缩小最大可用矩形。
                             let fit = ratatui_image::Resize::Fit(Some(
                                 ratatui_image::FilterType::Lanczos3,
                             ));
+                            let (fw, fh) = state.image_engine.font_size_cells();
+                            let natural = crate::image::fit_centered_rect(
+                                inner,
+                                img.width(),
+                                img.height(),
+                                fw,
+                                fh,
+                            );
+                            let max_rect = crate::image::scale_centered_rect(
+                                inner,
+                                natural,
+                                preview_state.scale,
+                            );
                             let rect = preview_state
                                 .proto
                                 .size_for(
                                     fit.clone(),
-                                    ratatui::layout::Size::new(inner.width, inner.height),
+                                    ratatui::layout::Size::new(max_rect.width, max_rect.height),
                                 )
                                 .map(|size| crate::image::centered_rect(inner, size))
-                                .unwrap_or_else(|| {
-                                    let (fw, fh) = state.image_engine.font_size_cells();
-                                    crate::image::fit_centered_rect(
-                                        inner,
-                                        img.width(),
-                                        img.height(),
-                                        fw,
-                                        fh,
-                                    )
-                                });
+                                .unwrap_or(max_rect);
                             preview_state.rect = rect;
                             let had_inner = preview_state.proto.protocol_type().is_some();
                             frame.render_stateful_widget(

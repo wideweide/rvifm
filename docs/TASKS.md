@@ -2244,6 +2244,6 @@
 > 来源：用户复测反馈：超大 Sixel 直接 halfblocks 几乎不可看，应自动缩小继续 Sixel；网格焦点需外侧阴影/边框高亮（性能优先）；网格退出后再次 `w` 仍显示旧网格而非当前文件预览；网格 `j/k/h/l/方向键` 应循环遍历；S2 Enter 进网格后焦点像回到对侧列表，h/j 触发对侧目录导航而非网格移动。根因见 NOTES。编号冲突检查：`IMGUX-FIX3` 前缀零命中。不新增 crate/配置项，不自动发版。
 
 - [ ] IMGUX-FIX3-1 复现/根因与契约先行（DOC/FIX）：NOTES 记录 halfblocks 观感、`toggle_view` 未清 `thumb_grid` 导致旧网格残留、右栏焦点分支早于网格按键导致按键泄漏/焦点错觉、网格 clamp 无循环的根因；SPEC IMGUX-FIX3 / VIEW-CONTRACT §3.1/§3.5/§4/§4.2 写死 Sixel 自动缩放与最后回退、网格阴影/按键归属/循环/退出清网格；TASKS 登记
-- [ ] IMGUX-FIX3-2 Sixel 超长载荷自动缩放（FIX）：`ThreadPreview` 保存 scale/尝试次数/回退状态；超限按载荷比例缩小 cell 矩形并重建 Sixel 协议（目标 850KB、最小 0.10、最多 6 次、图片/PDF 共用）；仅耗尽时 halfblocks；路径/页/尺度变化重置；回归测试 + pty diff/D810 验证
+- [x] IMGUX-FIX3-2 Sixel 超长载荷自动缩放（FIX）：`ThreadPreview` 保存 scale/尝试次数/回退状态；超限按载荷比例缩小 cell 矩形并重建 Sixel 协议（目标 850KB、最小 0.10、最多 6 次、图片/PDF 共用）；仅耗尽时 halfblocks；路径/页/尺度变化重置；回归测试 + pty diff/D810 验证
 - [ ] IMGUX-FIX3-3 网格焦点阴影/循环导航/按键归属/退出清理（FEAT/FIX）：`grid_move_focus` 循环导航；焦点格右侧/底部 gap 文本阴影 `▌`/`▀`；网格按键分支前置独立于列表焦点并含 w 关闭清理；`Tab::toggle_view` 与关闭路径清 `thumb_grid`；网格激活时列表失焦视觉；回归测试
 - [ ] IMGUX-FIX3-4 验收与文档同步（DOC）：ACCEPTANCE §223、GUIDE/help/CHANGELOG/PLAN/STATE/NOTES/TASKS 同步；L0 全过（fmt/clippy/build/test/harness/--version/--help）

@@ -4312,8 +4312,10 @@ fn fix21_invalidate_image_protocol_caches_clears_both_slots() {
             rx: resp_rx,
             retry_after: None,
             pending: false,
+            scale: 1.0,
+            sixel_shrink_attempts: 0,
             fallback_halfblocks: false,
-            pending_fallback_rebuild: false,
+            pending_scale_rebuild: false,
         }
     };
     *state.thread_preview.borrow_mut() = Some(mk(tmp.path().join("a.png")));
