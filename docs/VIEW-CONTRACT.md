@@ -117,6 +117,10 @@
 | `:` | 放行进入命令模式（`:thumbs` 再执行即退出） |
 | 其余 | 照常（`q` 退出等不受影响；列表光标不动） |
 
+**S4 网格渲染（IMGUX-FIX，2026-12-18）**：
+- 不画单元格外框/边框；每个单元格为固定同宽同高（按预览区可容纳整列/整行数向下取整，所有完整可见格尺寸一致，不裁剪尾部列/行成更小格），上方为缩略图区域，最下方 1 行为文件名（居中并按格宽截断）；焦点格以文件名行反显/加粗标识（不画框）。
+- 焦点超当前可视行时自动垂直滚动使焦点行可见（焦点按行移动时滚动跟随）；`j/k` 等焦点移动负责滚动，图片本身由 TUI 按当前可见格重绘，不依赖终端原生滚动。标题/瞬时消息可显示当前焦点序号 `i/N`。
+
 ### 3.6 鼠标拖选（M126，任意预览状态）
 
 | 事件 | 行为 |
@@ -194,6 +198,7 @@
 | special 预览 worker 归属（SCROLL-FIX，2026-12-17） | Office/归档等由 `special_preview` 后台 worker 负责的目标，`refresh_viewer_async` 不得再投递通用文本 Viewer 载荷或递增共享 `preview_generation`（否则顶掉在途 special 结果、`special_pending` 永真并触发空闲逐帧重绘/重复 spawn）；`viewer_pending` 对这类目标不得残留。special worker 结果到达后正常写入缓存并提交 viewer 目标。 |
 | 后台结果必画（PREVIEW-FIX） | run loop 在绘制前收割 preview/PDF/图片 resize 等后台结果，或把「有结果到达」置为 dirty/force 重绘；`idle skip` 不得吞掉后台结果帧（结果到达后的下一帧必须反映新内容，不能停在旧帧直到下次按键）。`has_pending_background_work` 覆盖所有预览结果通道（含 viewer/special/md/image/pdf_page/线程化协议 resize 结果） |
 | 图片解码缓存与相邻预取（IMGUX） | 解码结果按 `(path, page)` 进 LRU（容量 4）；仅在 `view_mode`、当前预览目标已过 100ms 防抖且当前图片已解码后才预取序列相邻图，每次至多一个预取任务、遵守 `PreviewSlot` ≤2；快速滚动/防抖窗口/非预览态不触发预取或缓存预热；目标变更后旧 `image_generation` 结果丢弃；预取结果不改变当前帧、不强制重绘；线程化协议缓存仍按 path/page/area/cell 尺度失效（FIX-21 `Event::Resize` 同时失效协议缓存） |
+| 图片结果代次与预取安全（IMGUX-FIX） | 静态 WebP 按 image crate 解码（动画解码仅用于动画帧）；drain 结果先校验 `image_generation` 再清 `image_pending`，旧代次不得清当前 pending；当前代次主预览结果必置 dirty 重绘（即使 `was_pending=false`）；主目标命中在途预取 key 时提升该预取为当前主任务避免重复解码；纯预取结果不强制重绘、不污染失败状态 |
 | 大 PDF 限制（PDF-LIMIT） | 文件 **≥64MiB** 视为大 PDF：`refresh_pdf_page_async` 与渲染分支强制 `page=0`，`[`/`]` 不翻页并给可读提示；进入查看区时 `viewer.page>0` 重置为 0。阈值固定、不配置；小 PDF 行为不变。此限制只约束页数，不改变后台 worker/取消语义 |
 
 （原 S2 同步遗留例外已按用户 2026-12-16 裁决移除——只做后台化，不引入大文件护栏。）

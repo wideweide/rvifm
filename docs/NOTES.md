@@ -4064,3 +4064,11 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **范围收缩/放弃**：内建缩放/平移不做；不做自动幻灯片、图片编辑、旋转裁剪；不新增配置项；不为新功能拆分预览进程（PREVIEW-ARCH-RESEARCH 结论保持）。多页 GIF/WebP 只做手动逐帧，不自动播放以减少后台 CPU。
 
 - **实现与验证记录（2026-12-18）**：IMGUX-2 落地 `.tif/.tiff` 判定、TIFF 多页/GIF/WebP 帧后台探测与解码（`image` 已启用 `tiff`/`bmp` feature，直接依赖已存在于依赖树的 `tiff 0.11.3`，无新增传递依赖）、后台 PDF 页数缓存（复用 `preview_pdf` 结果，UI 只读缓存）、统一翻页键与 `N` 跳页/越界提示、状态栏 `页 p/N`/`图片 i/N`；IMGUX-3 落地 S2 图片序列（S1 entries 排序/过滤）与缩略图网格 Enter 双向定位、`:thumbs` 定位当前图；IMGUX-4 落地 `(path,page)` LRU 容量 4 与稳定后至多一个相邻预取（失败冷却、旧代次丢弃、不进 idle 阻塞）；IMGUX-5 落地 S2 `O` 外部打开（复用 opener 分层/记录/hooks；修正顶层 `O` 实时查找不得吞掉 S2 预览焦点）。L0 全过，真实终端视觉/手感人工 deferred。
+
+
+## IMGUX-FIX 复现与根因（2026-12-18 用户实测反馈）
+
+- **实测文件与复现**：`/home/dlt/Downloads/test/01.webp` 为静态 VP8L 无损 WebP（2538×3484），`frame_count` 返回 Ok(1)，但 `decode_frame_for_preview(page=0)` 走 `WebPDecoder::into_frames()` 返回 `Err("WebP 帧超出范围")`（~83µs），而 `decode_for_preview`（缩略图与旧全屏路径用的 `image::ImageReader`）成功（~1.07s）——故 `w` 显示解码失败、网格小图正常。`/home/dlt/Downloads/diff.png` 为 1678×2459 RGBA PNG，直接 pty 启动 `w` 测试可正常输出（fake Sixel 422641B、halfblocks 半块 455、preview_done ~577ms），文件本身无解码缺陷；对应用户「偶发空白/长时间不加载，上下切换后恢复」属状态竞态。
+- **缓存/预取竞态根因**：① 目标 A 稳定后启动相邻预取 B（generation=G）；用户随即选中 B，`ensure_image_preview_page(B)` 未识别在途预取，申请槽位并提升 generation=G+1、设置主 `image_pending=(B,0)`，同时清空 `image_prefetching`。② 旧预取 B 结果先到达（generation=G），`drain_preview_results` 在 `result.generation != self.image_generation` 检查之前按 key 清掉 `image_pending`/`image_pending_since` 并丢弃旧结果。③ 新主结果 B（generation=G+1）到达时 `was_pending` 已为 false、`was_prefetch` 也为 false，插入 `image_cache` 但 `changed` 仍为 false；`idle_skip` 因无 pending/无 dirty 跳过绘制，预览停在空白/加载态，直到用户按上下键触发重绘，与用户现象完全吻合。修复：在途预取 key 被主目标命中时直接提升为当前主任务（不重复解码/不 bump generation）；drain 先校验 generation 再清 pending（旧代次绝不清新 pending）；接受当前代次主结果（或提升后的预取结果）必置 `changed=true`；纯相邻预取 accepted 仅入缓存不强制重绘。
+- **缩略图网格问题根因**：`grid_cells` 用 `div_ceil` 计算列/行并对尾列/尾行做 `min(remaining, cell)` 裁剪，`/home/dlt/Downloads/test` 12 张图片在列数不能整除/末行高度不足时，最后一个格得到更小宽或高，导致其缩略图偏小；`render_grid` 仅遍历当前 area 内格子、无 scroll_row，图片数超一屏后焦点移动到屏外也不滚动。重新设计为固定完整格尺寸（floor 列/行）+ 每格上方缩略图/下方 1 行文件名、无边框、焦点文件名反显、焦点行超视口时垂直滚动。
+- **其他排查**：静态 WebP 修复保留动画 WebP/GIF 帧路径（动画解码成功才用 animation decoder，失败仅 page=0 回退静态 decode）；预取仍保持「仅当前图稳定解码后、至多一个在途、遵守 PreviewSlot、失败冷却」；本批不引入异步缩略图生成，避免扩大范围。
