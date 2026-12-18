@@ -4209,3 +4209,22 @@ append_rules = [
 **OUT_OF_SCOPE**：不自定义 Sixel 编码器/调色板；不为 tmux 编写特殊协议；不做后台缩略图磁盘缓存/进度条；不改变网格既有键位语义。
 
 **门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §221（IG2-1..IG2-4）验证；真实 foot+tmux 视觉人工 deferred。
+
+
+---
+
+## MD-CHECKBOX — Markdown 表格任务标记与任务列表一致渲染（2026-12-18 用户反馈；见 VIEW-CONTRACT §4.5、NOTES「MD-CHECKBOX 复现与根因」）
+
+**来源**：用户反馈 `docs/TASKS.md` 预览时任务列表的 `[ ]` / `[x]` 渲染为方框 / 打勾方框，但放入 Markdown 表格单元格的 `[ ]` / `[x]` 仍是普通文本（`[x]` 不显示为打勾）。根因见 NOTES。
+
+**MUST**
+
+1. **任务列表既有行为不变**：`markdown_render = true` 时，GFM 任务列表项 `- [ ]` 显示 `[ ]`，`- [x]` / `- [X]` 显示 `[✓]`（沿用 mdcat `TaskListMarker`）。
+2. **表格单元格规范化**：GFM 表格行（表头与表体）单元格内、内联代码之外的独立任务标记 `[x]` / `[X]` 在渲染前规范化为 `[✓]`，使表格内已勾选标记与任务列表一致显示为 `[✓]`；`[ ]` 保持 `[ ]`。只处理真实 GFM 表格行，代码围栏、普通段落、列表项正文不受影响；单元格内联代码 `` `[x]` `` 保持字面量。
+3. **实现约束**：不新增 crate、不新增配置项；不改变 Markdown 渲染库（`pulldown-cmark-mdcat` 2.20.2 库模式）与缓存/宽度/搜索/滚动语义；在后台 Markdown worker 调用 mdcat 前完成规范化。
+
+**SIMPLIFIED**：表格检测按 GFM 行语法扫描（表头行 + 分隔行 + 连续含 `|` 表体行，跳过围栏代码块）；不实现其他 Markdown 扩展的复选框语法。
+
+**OUT_OF_SCOPE**：不修改 mdcat 依赖源码/vendor；不改变任务列表 marker 字形（仍为 `[ ]` / `[✓]`）；不新增 Markdown 配置项；不在普通段落中把裸 `[x]` 当任务标记转换。
+
+**门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §222（MDC-1..MDC-3）验证。
