@@ -1040,9 +1040,13 @@ fn thumb_grid_key_navigation() {
     );
     assert_eq!(state.active_tab().thumb_grid.as_ref().unwrap().focus, 0);
 
-    // Enter：退出网格并进入该图普通预览。
+    // Enter：退出网格并进入该图普通预览，焦点保持在预览区（S2）。
     press(&mut state, &mut input, KeyCode::Enter, KeyModifiers::NONE);
     assert!(state.active_tab().thumb_grid.is_none());
+    assert!(
+        state.active_tab().preview_focus,
+        "网格 Enter 后焦点应留在预览区（S2）"
+    );
     let viewer = state.active_tab().viewer.as_ref().unwrap();
     assert_eq!(
         viewer.path.as_ref().unwrap(),
@@ -1638,6 +1642,74 @@ fn imgux_fix3_grid_owns_keys_when_list_focus_right_and_w_clears_stale_grid() {
     ));
     state.active_tab_mut().toggle_view();
     assert!(state.active_tab().thumb_grid.is_none());
+}
+
+#[test]
+fn imgux_fix4_grid_enter_returns_to_preview_focus_and_reenters_grid() {
+    // IMGUX-FIX4：网格 Enter 打开当前图后进入 S2（preview_focus=true、view 键位表），
+    // 再次 Enter 回到 S4 并定位当前图；焦点不切回列表。
+    let tmp = TempDir::new().unwrap();
+    for name in ["a.png", "b.png", "c.png"] {
+        image::DynamicImage::new_rgb8(4, 4)
+            .save(tmp.path().join(name))
+            .unwrap();
+    }
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    assert!(exec_command_impl(&mut state, "thumbs").is_ok());
+    {
+        let grid = state.active_tab_mut().thumb_grid.as_mut().unwrap();
+        grid.cols.set(3);
+        grid.focus = 1;
+    }
+    let mut input = InputState::default();
+    let mut msg = None;
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Enter,
+        KeyModifiers::NONE,
+    );
+    assert!(state.active_tab().thumb_grid.is_none());
+    assert!(
+        state.active_tab().preview_focus,
+        "网格 Enter 后应保持预览焦点"
+    );
+    assert_eq!(
+        state.active_tab().viewer.as_ref().unwrap().path.as_deref(),
+        Some(tmp.path().join("b.png").as_path())
+    );
+
+    // 再次 Enter 进入网格并定位当前图 b.png；焦点移向 c.png 后再 Enter 回 S2。
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Enter,
+        KeyModifiers::NONE,
+    );
+    let grid = state.active_tab().thumb_grid.as_ref().unwrap();
+    assert_eq!(grid.focus, 1);
+    assert!(!state.active_tab().preview_focus);
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('l'),
+        KeyModifiers::NONE,
+    );
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Enter,
+        KeyModifiers::NONE,
+    );
+    assert!(state.active_tab().preview_focus);
+    assert_eq!(
+        state.active_tab().viewer.as_ref().unwrap().path.as_deref(),
+        Some(tmp.path().join("c.png").as_path())
+    );
 }
 
 #[test]

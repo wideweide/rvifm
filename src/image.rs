@@ -839,16 +839,15 @@ impl ImageEngine {
         Ok(())
     }
 
-    /// IMGUX-FIX2：网格缩略图渲染——允许等比放大填满单元格（与普通预览几何隔离）。
-    pub(crate) fn render_dynamic_scaled(
+    /// IMGUX-FIX4：网格缩略图仅生成一次编码协议（允许等比放大填满单元格；
+    /// 与普通预览几何隔离），由调用方缓存后直接渲染，避免每帧重编码。
+    pub(crate) fn encode_for_area_scaled(
         &self,
-        frame: &mut Frame<'_>,
-        area: Rect,
         img: image::DynamicImage,
-    ) -> std::io::Result<()> {
-        let (protocol, rect) = self.encode_for_area_mode(img, area, frame.area(), true)?;
-        frame.render_widget(Image::new(&protocol), rect);
-        Ok(())
+        area: Rect,
+        frame_area: Rect,
+    ) -> std::io::Result<(ratatui_image::protocol::Protocol, Rect)> {
+        self.encode_for_area_mode(img, area, frame_area, true)
     }
 
     /// M62-2：把已解码图编码为协议 + 绘制矩形（可缓存复用，避免每帧重编码）。

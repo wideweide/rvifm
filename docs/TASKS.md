@@ -2254,5 +2254,5 @@
 > 来源：用户实测：① 网格 Enter 显示当前图后焦点切到列表，应留在预览区（S2）方便继续 Enter 回网格导航；② 切到其它应用（opencode/火狐）再回 rvifm，缩略图有时消失需重新渲染，j/k/h/l 焦点很久才移动、卡顿；③ 网格焦点方案不常规，改为仅在文件名下部高亮，阴影 DarkGray 不够高亮，应换主题统一焦点色。根因见 NOTES。编号冲突检查：`IMGUX-FIX4` 前缀零命中。不新增 crate/配置项，不自动发版。
 
 - [ ] IMGUX-FIX4-1 复现/根因与契约先行（DOC/FIX）：NOTES 记录 S4 Enter 未置 preview_focus/keymap、render_grid 每帧重新克隆解码图+同步 Sixel 编码导致焦点返回/按键重绘卡顿、焦点阴影方案问题；SPEC IMGUX-FIX4 / VIEW-CONTRACT §3.1/§3.5/§4.2/§3.3.1 / design-tokens 写死 Enter→S2、协议缓存、仅文件名下部主题焦点色下划线；TASKS 登记
-- [ ] IMGUX-FIX4-2 网格 Enter 焦点、协议缓存与焦点高亮实现（FIX/FEAT）：S4 Enter 设 `preview_focus=true`+view 键位表；`ThumbGrid` 协议缓存（path/rect/fw/fh/protocol）命中直接渲染、miss 单格编码、不再每帧 clone 解码图；移除外侧阴影与反显，焦点文件名 `pane_border_style(true)` 主题焦点色+BOLD+UNDERLINED；回归测试（Enter 往返/缓存命中/焦点样式）
+- [x] IMGUX-FIX4-2 网格 Enter 焦点、协议缓存与焦点高亮实现（FIX/FEAT）：S4 Enter 设 `preview_focus=true`+view 键位表；`ThumbGrid` 协议缓存（path/rect/fw/fh/protocol）命中直接渲染、miss 单格编码、不再每帧 clone 解码图；移除外侧阴影与反显，焦点文件名 `pane_border_style(true)` 主题焦点色+BOLD+UNDERLINED；回归测试（Enter 往返/缓存命中/焦点样式）
 - [ ] IMGUX-FIX4-3 验收与文档同步（DOC）：ACCEPTANCE §224、GUIDE/help/CHANGELOG/PLAN/STATE/NOTES/TASKS 同步；L0 全过（fmt/clippy/build/test/harness/--version/--help）

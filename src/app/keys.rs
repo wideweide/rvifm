@@ -2536,6 +2536,8 @@ pub(crate) fn handle_key(
                         path: Some(path),
                         ..Default::default()
                     });
+                    tab.preview_focus = true;
+                    input.switch_mode_map(Some("view"));
                     *msg = Some("缩略图网格已退出，进入图片预览".to_owned());
                 }
                 return Outcome::Continue;

@@ -17,6 +17,8 @@ pub const THUMB_MAX_SIDE: u32 = 512;
 
 /// 缩略图解码缓存容量（按路径；满则整体清空，简单可预期）。
 pub const THUMB_CACHE_CAP: usize = 64;
+/// IMGUX-FIX4：网格缩略图已编码协议缓存容量（按路径；满则整体清空）。
+pub const THUMB_PROTOCOL_CACHE_CAP: usize = 128;
 
 /// 网格几何常量（IMGUX-FIX2）：紧凑完整格 14 列 × 10 行（上方 9 行缩略图 +
 /// 下方 1 行文件名），间距 1；所有完整可见格尺寸一致，不做尾部裁剪。
@@ -39,6 +41,8 @@ pub struct ThumbGrid {
     pub scroll_row: std::cell::Cell<usize>,
     /// 首帧渲染后写入的当前可视行数（供主循环调度可见缩略图）。
     pub visible_rows: std::cell::Cell<usize>,
+    /// IMGUX-FIX4：已编码缩略图协议缓存（path -> protocol/rect + 维度/尺度/协议指纹）。
+    pub(crate) protocol_cache: ThumbProtocolCache,
 }
 
 impl ThumbGrid {
@@ -49,6 +53,7 @@ impl ThumbGrid {
             cols: std::cell::Cell::new(1),
             scroll_row: std::cell::Cell::new(0),
             visible_rows: std::cell::Cell::new(1),
+            protocol_cache: RefCell::new(HashMap::new()),
         }
     }
 
@@ -207,11 +212,58 @@ pub fn image_files_in(entries: &[crate::tab::FileItem], root: &Path) -> Vec<Path
 /// 缩略图解码缓存（AppState 持有；命中零解码）。
 pub type ThumbCache = RefCell<HashMap<PathBuf, image::DynamicImage>>;
 
+/// IMGUX-FIX4：单张缩略图已编码协议 + 绘制矩形。
+#[derive(Clone)]
+pub struct CachedThumbProtocol {
+    width: u16,
+    height: u16,
+    fw: u32,
+    fh: u32,
+    protocol_name: &'static str,
+    protocol: ratatui_image::protocol::Protocol,
+    rect: Rect,
+}
+
+impl std::fmt::Debug for CachedThumbProtocol {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CachedThumbProtocol")
+            .field("width", &self.width)
+            .field("height", &self.height)
+            .field("fw", &self.fw)
+            .field("fh", &self.fh)
+            .field("protocol_name", &self.protocol_name)
+            .field("rect", &self.rect)
+            .finish_non_exhaustive()
+    }
+}
+
+impl CachedThumbProtocol {
+    fn matches(
+        &self,
+        width: u16,
+        height: u16,
+        fw: u32,
+        fh: u32,
+        protocol_name: &'static str,
+    ) -> bool {
+        self.width == width
+            && self.height == height
+            && self.fw == fw
+            && self.fh == fh
+            && self.protocol_name == protocol_name
+    }
+}
+
+/// IMGUX-FIX4：网格协议缓存（随 ThumbGrid 生命周期；命中直接渲染）。
+pub type ThumbProtocolCache = RefCell<HashMap<PathBuf, CachedThumbProtocol>>;
+
 /// 渲染缩略图网格：无边框表格视图——每格上方缩略图区域、最下方 1 行文件名，
 /// 固定紧凑完整格尺寸；焦点格文件名行反显/加粗；焦点行超出可视行时垂直滚动
 /// 保持焦点可见。渲染线程只读缓存：缺失格显示盲文 spinner + 加载中…（由主循环
 /// 后台调度解码并写回缓存）；解码失败格以可读提示显示，不 panic。
-/// 网格缩略图允许等比放大填充格内（`render_dynamic_scaled`），普通预览仍保持
+/// 网格缩略图允许等比放大填充格内；IMGUX-FIX4 起已编码协议按
+/// `(path, 图像矩形宽高, cell 尺度, 协议)` 缓存在 `ThumbGrid`，命中直接渲染，
+/// 不在每帧/焦点返回/按键重绘时重新 clone 解码图或重编码；普通预览仍保持
 /// 小图不放大契约。
 pub fn render_grid(
     frame: &mut Frame,
@@ -240,7 +292,8 @@ pub fn render_grid(
     grid.scroll_row.set(scroll_row);
     frame.render_widget(ratatui::widgets::Clear, area);
     let loading = grid_loading_label(animate);
-    let mut focused_cell: Option<Rect> = None;
+    let (fw, fh) = engine.font_size_cells();
+    let protocol_name = engine.protocol_name();
     for (slot, cell) in cells.iter().enumerate() {
         let row = slot / cols;
         let col = slot % cols;
@@ -249,77 +302,71 @@ pub fn render_grid(
             break;
         };
         let focused = item_idx == focus;
-        if focused {
-            focused_cell = Some(*cell);
-        }
         let img_rect = Rect::new(cell.x, cell.y, cell.width, GRID_IMG_H);
         let name_rect = Rect::new(cell.x, cell.y + GRID_IMG_H, cell.width, GRID_NAME_H);
-        let cached = cache.borrow().get(path).cloned();
-        match cached {
-            Some(img) if img.width() > 0 && img.height() > 0 => {
-                if engine.render_dynamic_scaled(frame, img_rect, img).is_err() {
+        let cached_protocol = {
+            let guard = grid.protocol_cache.borrow();
+            guard
+                .get(path)
+                .filter(|entry| {
+                    entry.matches(img_rect.width, img_rect.height, fw, fh, protocol_name)
+                })
+                .cloned()
+        };
+        if let Some(entry) = cached_protocol {
+            frame.render_widget(ratatui_image::Image::new(&entry.protocol), entry.rect);
+        } else {
+            let cached = cache.borrow().get(path).cloned();
+            match cached {
+                Some(img) if img.width() > 0 && img.height() > 0 => {
+                    match engine.encode_for_area_scaled(img, img_rect, frame.area()) {
+                        Ok((protocol, rect)) => {
+                            let entry = CachedThumbProtocol {
+                                width: img_rect.width,
+                                height: img_rect.height,
+                                fw,
+                                fh,
+                                protocol_name,
+                                protocol,
+                                rect,
+                            };
+                            {
+                                let mut guard = grid.protocol_cache.borrow_mut();
+                                if guard.len() >= THUMB_PROTOCOL_CACHE_CAP {
+                                    guard.clear();
+                                }
+                                guard.insert(path.clone(), entry.clone());
+                            }
+                            frame.render_widget(
+                                ratatui_image::Image::new(&entry.protocol),
+                                entry.rect,
+                            );
+                        }
+                        Err(_) => {
+                            frame.render_widget(
+                                ratatui::widgets::Paragraph::new("编码失败").centered(),
+                                img_rect,
+                            );
+                        }
+                    }
+                }
+                Some(_) => {
                     frame.render_widget(
-                        ratatui::widgets::Paragraph::new("编码失败").centered(),
+                        ratatui::widgets::Paragraph::new("解码失败").centered(),
                         img_rect,
                     );
                 }
-            }
-            Some(_) => {
-                frame.render_widget(
-                    ratatui::widgets::Paragraph::new("解码失败").centered(),
-                    img_rect,
-                );
-            }
-            None => {
-                let y = img_rect.y + img_rect.height / 2;
-                let loading_rect = Rect::new(img_rect.x, y, img_rect.width, 1);
-                frame.render_widget(
-                    ratatui::widgets::Paragraph::new(loading.clone()).centered(),
-                    loading_rect,
-                );
+                None => {
+                    let y = img_rect.y + img_rect.height / 2;
+                    let loading_rect = Rect::new(img_rect.x, y, img_rect.width, 1);
+                    frame.render_widget(
+                        ratatui::widgets::Paragraph::new(loading.clone()).centered(),
+                        loading_rect,
+                    );
+                }
             }
         }
         render_cell_name(frame, name_rect, path, focused);
-    }
-    if let Some(cell) = focused_cell {
-        render_focus_shadow(frame, area, cell);
-    }
-}
-
-/// IMGUX-FIX3：焦点格外侧阴影——仅用现有 gap 单元格绘制文本半块，
-/// 不重编码缩略图、不发额外图像协议；裁剪在预览区内。
-fn render_focus_shadow(frame: &mut Frame, area: Rect, cell: Rect) {
-    let style = ratatui::style::Style::new().fg(ratatui::style::Color::DarkGray);
-    let right_x = cell.x.saturating_add(cell.width);
-    if right_x < area.right() && cell.y < area.bottom() {
-        let height = cell.height.min(area.bottom().saturating_sub(cell.y));
-        let lines: Vec<ratatui::text::Line> = (0..height)
-            .map(|_| ratatui::text::Line::from(ratatui::text::Span::styled("▌", style)))
-            .collect();
-        frame.render_widget(
-            ratatui::widgets::Paragraph::new(lines),
-            Rect::new(right_x, cell.y, 1, height),
-        );
-    }
-    let bottom_y = cell.y.saturating_add(cell.height);
-    if bottom_y < area.bottom() {
-        let start_x = cell.x.saturating_add(1).max(area.x);
-        let end_x = cell
-            .x
-            .saturating_add(cell.width)
-            .saturating_add(1)
-            .min(area.right());
-        if end_x > start_x {
-            let width = end_x - start_x;
-            let line = ratatui::text::Line::from(ratatui::text::Span::styled(
-                "▀".repeat(width as usize),
-                style,
-            ));
-            frame.render_widget(
-                ratatui::widgets::Paragraph::new(line),
-                Rect::new(start_x, bottom_y, width, 1),
-            );
-        }
     }
 }
 
@@ -336,8 +383,10 @@ fn grid_loading_label(animate: bool) -> String {
 fn render_cell_name(frame: &mut Frame, rect: Rect, path: &Path, focused: bool) {
     let label = cell_label(path, rect.width);
     let style = if focused {
-        ratatui::style::Style::new()
-            .add_modifier(ratatui::style::Modifier::BOLD | ratatui::style::Modifier::REVERSED)
+        // IMGUX-FIX4：仅在文件名下部高亮——主题焦点色（focused_border）+
+        // 加粗/下划线；取消外侧阴影与反显。
+        crate::app::pane_border_style(true)
+            .add_modifier(ratatui::style::Modifier::BOLD | ratatui::style::Modifier::UNDERLINED)
     } else {
         ratatui::style::Style::new()
     };
@@ -493,7 +542,46 @@ mod tests {
         assert_eq!(grid_move_focus(9, 0, 3, GridMove::Right), 0);
     }
 
-    /// 网格渲染：无单元格边框；文件名在单元格最下方一行；焦点行反显。
+    /// 网格渲染：无单元格边框；文件名在单元格最下方一行；焦点仅在文件名下部高亮。
+    #[test]
+    fn render_grid_reuses_cached_protocols_without_decoded_image() {
+        // IMGUX-FIX4：首帧编码后缓存协议；清空解码缓存再次绘制仍直接复用缓存协议
+        // （不再 clone 解码图/重编码），避免焦点返回或按键重绘时卡顿。
+        let tmp = tempfile::TempDir::new().unwrap();
+        let path = tmp.path().join("im0.png");
+        std::fs::write(&path, opaque_png(40, 20)).unwrap();
+        let grid = ThumbGrid::new(vec![path.clone()], 0);
+        let engine = crate::image::ImageEngine::halfblocks();
+        let cache: ThumbCache = RefCell::new(HashMap::new());
+        cache.borrow_mut().insert(
+            path.clone(),
+            crate::image::decode_for_preview(&path, THUMB_MAX_SIDE).unwrap(),
+        );
+        let backend = TestBackend::new(30, 22);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal
+            .draw(|f| {
+                render_grid(f, &cache, &engine, f.area(), &grid, false);
+            })
+            .unwrap();
+        assert_eq!(grid.protocol_cache.borrow().len(), 1);
+        // 清空解码图缓存：协议缓存命中时不应回退为加载占位，也不重新编码。
+        cache.borrow_mut().clear();
+        terminal
+            .draw(|f| {
+                render_grid(f, &cache, &engine, f.area(), &grid, false);
+            })
+            .unwrap();
+        assert_eq!(grid.protocol_cache.borrow().len(), 1);
+        let buf = terminal.backend().buffer();
+        let text: String = (0..buf.area.height)
+            .flat_map(|y| (0..buf.area.width).map(move |x| (x, y)))
+            .map(|(x, y)| buf[(x, y)].symbol().to_owned())
+            .collect::<String>();
+        assert!(!text.contains("加载中"), "协议缓存命中不应回退加载占位");
+        assert!(text.contains("im0.png"));
+    }
+
     #[test]
     fn render_grid_borderless_filename_below() {
         let tmp = tempfile::TempDir::new().unwrap();
@@ -537,21 +625,29 @@ mod tests {
             .join("");
         assert!(name0.contains("im0.png"), "文件名应在缩略图下方: {name0:?}");
         let name_row = cells[0].y + GRID_IMG_H;
-        let has_reversed = (0..14).any(|x| {
-            buf[(x, name_row)]
-                .modifier
-                .contains(ratatui::style::Modifier::REVERSED)
+        let focus_style = crate::app::pane_border_style(true);
+        let has_focus_underline = (0..14).any(|x| {
+            let cell = &buf[(x, name_row)];
+            cell.modifier.contains(ratatui::style::Modifier::UNDERLINED)
+                && cell.modifier.contains(ratatui::style::Modifier::BOLD)
+                && !cell.modifier.contains(ratatui::style::Modifier::REVERSED)
+                && focus_style.fg.is_none_or(|fg| cell.fg == fg)
         });
-        assert!(has_reversed, "焦点格文件名应反显");
-        // IMGUX-FIX3：焦点格外侧阴影（右侧 gap 列 `▌`、底部 gap 行 `▀`，DarkGray）。
-        let shadow_x = cells[0].x + cells[0].width;
-        let shadow_y = cells[0].y;
-        let right_shadow = &buf[(shadow_x, shadow_y)];
-        assert_eq!(right_shadow.symbol(), "▌", "右侧 gap 应有阴影");
-        assert_eq!(right_shadow.fg, ratatui::style::Color::DarkGray);
-        let bottom_shadow = &buf[(cells[0].x + 1, cells[0].y + cells[0].height)];
-        assert_eq!(bottom_shadow.symbol(), "▀", "底部 gap 应有阴影");
-        assert_eq!(bottom_shadow.fg, ratatui::style::Color::DarkGray);
+        assert!(
+            has_focus_underline,
+            "焦点文件名应使用主题焦点色加粗+下划线高亮: {focus_style:?}"
+        );
+        // 外侧阴影已取消（右侧/底部 gap 保持空白，不画 `▌`/`▀`）。
+        assert_ne!(
+            buf[(cells[0].x + cells[0].width, cells[0].y)].symbol(),
+            "▌",
+            "不应再画右侧阴影"
+        );
+        assert_ne!(
+            buf[(cells[0].x + 1, cells[0].y + cells[0].height)].symbol(),
+            "▀",
+            "不应再画底部阴影"
+        );
         // 缩略图区域（上方 9 行）有非空内容。
         let has_img = (0..GRID_IMG_H).any(|dy| {
             (0..GRID_CELL_W).any(|dx| {
