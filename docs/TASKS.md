@@ -2247,3 +2247,12 @@
 - [x] IMGUX-FIX3-2 Sixel 超长载荷自动缩放（FIX）：`ThreadPreview` 保存 scale/尝试次数/回退状态；超限按载荷比例缩小 cell 矩形并重建 Sixel 协议（目标 850KB、最小 0.10、最多 6 次、图片/PDF 共用）；仅耗尽时 halfblocks；路径/页/尺度变化重置；回归测试 + pty diff/D810 验证
 - [x] IMGUX-FIX3-3 网格焦点阴影/循环导航/按键归属/退出清理（FEAT/FIX）：`grid_move_focus` 循环导航；焦点格右侧/底部 gap 文本阴影 `▌`/`▀`；网格按键分支前置独立于列表焦点并含 w 关闭清理；`Tab::toggle_view` 与关闭路径清 `thumb_grid`；网格激活时列表失焦视觉；回归测试
 - [x] IMGUX-FIX3-4 验收与文档同步（DOC）：ACCEPTANCE §223、GUIDE/help/CHANGELOG/PLAN/STATE/NOTES/TASKS 同步；L0 全过（fmt/clippy/build/test/harness/--version/--help）
+
+
+## IMGUX-FIX4 — 缩略图网格 Enter 焦点、协议缓存与文件名下划线焦点（2026-12-18 用户复测反馈；见 SPEC IMGUX-FIX4 / VIEW-CONTRACT §3.1/§3.5/§4.2 / NOTES「IMGUX-FIX4 复现与根因」）
+
+> 来源：用户实测：① 网格 Enter 显示当前图后焦点切到列表，应留在预览区（S2）方便继续 Enter 回网格导航；② 切到其它应用（opencode/火狐）再回 rvifm，缩略图有时消失需重新渲染，j/k/h/l 焦点很久才移动、卡顿；③ 网格焦点方案不常规，改为仅在文件名下部高亮，阴影 DarkGray 不够高亮，应换主题统一焦点色。根因见 NOTES。编号冲突检查：`IMGUX-FIX4` 前缀零命中。不新增 crate/配置项，不自动发版。
+
+- [ ] IMGUX-FIX4-1 复现/根因与契约先行（DOC/FIX）：NOTES 记录 S4 Enter 未置 preview_focus/keymap、render_grid 每帧重新克隆解码图+同步 Sixel 编码导致焦点返回/按键重绘卡顿、焦点阴影方案问题；SPEC IMGUX-FIX4 / VIEW-CONTRACT §3.1/§3.5/§4.2/§3.3.1 / design-tokens 写死 Enter→S2、协议缓存、仅文件名下部主题焦点色下划线；TASKS 登记
+- [ ] IMGUX-FIX4-2 网格 Enter 焦点、协议缓存与焦点高亮实现（FIX/FEAT）：S4 Enter 设 `preview_focus=true`+view 键位表；`ThumbGrid` 协议缓存（path/rect/fw/fh/protocol）命中直接渲染、miss 单格编码、不再每帧 clone 解码图；移除外侧阴影与反显，焦点文件名 `pane_border_style(true)` 主题焦点色+BOLD+UNDERLINED；回归测试（Enter 往返/缓存命中/焦点样式）
+- [ ] IMGUX-FIX4-3 验收与文档同步（DOC）：ACCEPTANCE §224、GUIDE/help/CHANGELOG/PLAN/STATE/NOTES/TASKS 同步；L0 全过（fmt/clippy/build/test/harness/--version/--help）

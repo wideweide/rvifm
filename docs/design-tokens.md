@@ -12,6 +12,7 @@
 | 可视选择光标行（Visual 锚点） | `visual_cursor`（独立 token，供全局消费；跨视图一致） — Visual 起点锚点行，v 按下时当前行，后续 j/k 移动时不跟随 |
 | 可视选择扩展行（Visual 范围） | `visual_selected`（独立 token，供全局消费；跨视图一致） — Visual 覆盖范围内的所有行，j/k 移动时实时更新 |
 | t 标记行 | `selected_row_style`（独立 token，供全局消费；跨视图一致） |
+| 网格缩略图焦点 | 仅在文件名下部高亮：主题焦点色（`focused_border`/`pane_border_style(true)`）+ 加粗 + 下划线；不反显、不画外侧阴影/边框 |
 | 查询命中 | 黄底黑字叠加在语法高亮之上（不关闭语法） |
 | 增删行底色 | 深绿 / 深红，词级差异用亮绿/亮红底 |
 
