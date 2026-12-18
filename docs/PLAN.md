@@ -354,3 +354,4 @@
 | FIX-21 | foot 1.16.2 HiDPI/tmux 图片预览 cell 尺度约 2× 偏大（2026-12-18 用户实测反馈） | 2 项：文档/根因先行 · 物理 cell 优先与缩放缓存失效实现/回归 | M117 / VIEW-CONTRACT | ✅ 完成（2/2；L0 1107 lib + 14 CLI 串行；真实 foot+tmux 视觉人工 deferred） | **不发布** |
 | PERF-IMG-LOAD | debug 构建图片预览加载慢（2026-12-18 用户实测反馈） | 2 项：根因定位 · dev profile 预览重依赖优化与 pty 复测 | M117 / VIEW-CONTRACT | ✅ 完成（2/2；debug 小图 213ms / 大图 1270ms；release 不变；真实终端复测人工 deferred） | **不发布** |
 | IMGUX | 图片/PDF 交互增强：TIFF、统一翻页、图片序列与缩略图、延时缓存预取、外部打开（2026-12-18 用户指令） | 5 项：契约/决策 · TIFF/多页翻页 · S2 图片序列/缩略图 · 延时缓存预取 · 外部打开与验收 | VIEW-CONTRACT / SPEC IMGUX | ✅ 完成（5/5，2026-12-18；L0 全过；真实终端视觉人工 deferred） | **不发布** |
+| IMGUX-FIX | 图片解码/预取竞态与缩略图网格修正（2026-12-18 用户实测反馈） | 4 项：根因/契约 · 静态 WebP 与缓存竞态修复 · 网格无边框/统一尺寸/滚动 · 验收与文档 | IMGUX / VIEW-CONTRACT | ✅ 完成（4/4，2026-12-18；L0 全过；真实终端观感人工 deferred） | **不发布** |
