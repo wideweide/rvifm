@@ -2198,3 +2198,14 @@
 
 - [x] PERF-IMG-LOAD-1 复现与根因记录（DOC/FIX）：确认用户运行 `target/debug/rvifm`；pty 同测 debug vs release 的 512 PNG / 01.jpg 加载墙钟与 `preview_done`/Sixel 编码；NOTES 记录根因（dev profile 未优化 + `#[inline]` 热点单态化进 rvifm + 预览重依赖 opt-level=0）
 - [x] PERF-IMG-LOAD-2 dev 构建优化与验证（FIX）：`Cargo.toml` dev profile 为 rvifm 与图片/PDF/Sixel 预览重依赖启用优化（保持 debug 信息与 release 不变）；复测小/大图加载耗时；同步 ACCEPTANCE/STATE/PLAN/CHANGELOG
+
+
+## IMGUX — 图片/PDF 交互增强：TIFF、统一翻页、图片序列与缓存、缩略图入口、外部打开（2026-12-18 用户指令；见 SPEC IMGUX / VIEW-CONTRACT §3.3.1/§3.5/§4.2/§5）
+
+> 来源：用户确认 PERF-IMG-LOAD 后可以增加图片/PDF 交互功能；裁决 A 序列/网格使用 S1 排序过滤，B 列表视图=缩略图网格，C 缓存仅当前预览稳定后启用、翻页键统一（不采用 n/N），内建缩放/平移暂不做。编号冲突检查：`IMGUX` 前缀零命中。不新增配置项、不自动发版。
+
+- [ ] IMGUX-1 契约/决策先行（DOC）：SPEC IMGUX + VIEW-CONTRACT §3.3.1/§3.5/§4.2/§5 + NOTES 决策（TIFF/多页、统一 J/K 与 ,/.、n/N 保留搜索、S2 图片序列、Enter 缩略图、延时缓存预取、O 外部打开、状态栏页/图片指示）；TASKS 登记
+- [ ] IMGUX-2 TIFF 与多页图片/PDF 统一翻页（FEAT）：`.tif/.tiff` 图片判定与首帧/多页解码、GIF/WebP 帧支持、后台帧数/PDF 页数探测、J/K/`[/]`/`,`/`.` 统一翻页、页指示与越界提示；回归测试
+- [ ] IMGUX-3 S2 图片序列导航与 Enter 缩略图网格（FEAT）：按 S1 排序/过滤序列 j/k/h/l/方向/gg/G/Nj/Nk 切换并同步光标、Enter 进网格定位当前图、网格 Enter 同步光标、:thumbs 定位当前图；回归测试
+- [ ] IMGUX-4 相邻图片延时缓存与预取（FEAT/FIX）：LRU 解码缓存 (path,page) 容量 4；仅当前预览稳定解码后预取相邻图片，快速滚动不预取、旧代次丢弃、不阻塞交互；回归测试
+- [ ] IMGUX-5 S2 外部查看器入口与文档验收（FEAT/DOC）：S2 图片/PDF `O` 走既有 opener 分层/系统 opener + file record/hooks；GUIDE/help/ACCEPTANCE §219/STATE/PLAN/CHANGELOG 同步；L0 全过

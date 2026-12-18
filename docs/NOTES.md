@@ -4049,3 +4049,16 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **分段探针**（临时 `examples/perf_probe`，不提交）：`01.jpg` 在 dev profile 下 `decode` 42.3ms、`fast_image_resize` 1165×1600 Lanczos3 **2.87s**、Sixel 量化编码 ~131ms；即使把依赖改为 `opt-level=2`，`fast_image_resize` 的 `#[inline]` 热点会单态化进 rvifm 自身 codegen，rvifm 仍 opt-level=0 时 resize 仍 2.9s。根因是 **dev profile 的 rvifm 及预览重依赖未优化**（`image`/`zune-jpeg`/`png`/`image-webp`/`fast_image_resize`/`ratatui-image`/`icy_sixel`/`quantette` 等）；release profile 已启用 `opt-level=3 + lto=thin`，因此不受影响。
 - **修复方向**：在 `Cargo.toml` 的 dev profile 中为 rvifm 设 `opt-level=1`（保留 debuginfo/断言，兼顾编译成本与单态化代码）并为图片/PDF/Sixel 重依赖设 `opt-level=2`；不改 release profile、不改运行时逻辑、不新增 crate/配置项。预期 debug 加载从 1.2s/7.6s 降到亚秒级（验证后记录实测值）；用户重启新构建的 `target/debug/rvifm` 即生效，或可直接使用 release 构建。
 - **实现与验证（2026-12-18）**：`Cargo.toml` 增 `[profile.dev] opt-level=1`、`debug=1`（rustc 1.100.1 在巨大 crate + opt1 + 完整 DWARF 会 LLVM DWARF 循环栈溢出，line-tables-only 保留行号/backtrace 并规避）；`[profile.dev.package."*"] opt-level=0` 显式保持其余依赖不重编译；`image`/`image-webp`/`zune-jpeg`/`zune-core`/`zune-inflate`/`png`/`fdeflate`/`gif`/`fast_image_resize`/`icy_sixel`/`quantette`/`palette`/`ratatui-image`/`pdf-inspector` 设 `opt-level=2`。release profile 不变、无新 crate/配置。同 pty（fake Sixel、54×30、cell 20×40）复测：debug 小图 1196ms→**213ms**（worker 2.9ms，其余 Sixel 编码）；debug 大图 7567ms→**1270ms**（worker `decode_for_preview` 5252ms→964ms，其余 Sixel 编码）；release 对照小图 ~208ms、大图 ~321ms（未改）。仍建议追求最低延迟时直接运行 `target/release/rvifm`；真实 foot+tmux+byobu 复测需重启新 debug 二进制后人工确认。
+
+
+## IMGUX 决策（2026-12-18 用户指令）
+
+- **背景**：用户确认图片预览加载修复后可增加交互；要求 A 图片序列/缩略图排序使用 S1 列表排序，B「列表视图」是缩略图网格，C 缓存延时启用（只有当前预览图片且停下时才预取/缓存，快速滚动中缓存不理想），翻页键统一并询问 `,`/`.` 或 `n/N`，内建缩放/平移暂不做。
+- **排序/过滤口径**：S2 图片序列与 S4 缩略图网格都从 S1 焦点栏 `entries` 取图（该 `entries` 已在加载/刷新/导航时应用了 sort 与 `=` glob filter、类型过滤 `zd/zf` 和隐藏开关），即与用户看到的 S1 列表顺序一致；只在本地物理目录生效，搜索结果/归档/远端不提供图片序列。
+- **翻页键决策**：统一为 `J`/`.`/`]` 下一页（帧）、`K`/`,`/`[` 上一页（帧），`[`/`]` 保留 PDF 兼容别名；`N` 前缀 + 翻页键 = 跳到第 N 页（帧）。**不采用 `n/N` 做翻页**：VIEW-CONTRACT §3.3/§6 已把 S2 的 `n/N` 固定为搜索匹配跳转，改成翻页会破坏既有搜索契约且产生上下文歧义。`,`/`.` 在 S2 文本预览里原本无绑定，作为输入法友好别名不会影响列表的 `,`/`.` 首字母搜索反向重复。
+- **多页/格式**：`.tif/.tiff` 加入图片扩展名；静态图=1 页，多页 TIFF 与动态 GIF/WebP 按页/帧静态切换，首帧默认、不自动播放；PDF 既有视觉页翻页不改变小 PDF 行为，大 PDF（≥64MiB）仍仅第一页。页数/帧数探测在后台 worker 完成后写状态缓存，渲染线程不解析文件。
+- **缓存延时策略**：解码缓存改为 `(path,page)` LRU 容量 4；主目标仍严格走既有 100ms 防抖，仅当预览开启、主目标稳定且当前图已解码后才在空闲槽位预取相邻一张图片，且每次至多一个预取任务；快速滚动/防抖期内不预取、不缓存中间结果，目标变更后以 `image_generation` 丢弃旧预取结果；预取不改变当前帧、不触发强制重绘，避免空闲循环与资源争用。
+- **缩略图入口**：S2 图片 `Enter` 进入 S4 网格并定位当前图（`preview_focus=false`、键位表回 Normal）；S4 `Enter` 回 S1 图片预览并同步列表光标；`:thumbs` 同源 S1 排序并尽量定位当前图。网格解码/编码继续复用 `ImageEngine`/`decode_for_preview` 同源链路与容量 64 缓存。
+- **外部打开**：S2 图片/PDF 下 `O` 走既有 `open_with_layers` + 系统 opener 回退，复用 opener 分层与 file record/open hooks，不引入必需依赖；S2 上下文与列表 Normal 的 `O`（实时递归查找）隔离。
+- **状态栏**：图片 S2 中段显示 `图片 i/N`，多页/PDF 视觉页右段显示 `页 p/N`；既有模式 badge 与三段布局不变，不新增模式名。
+- **范围收缩/放弃**：内建缩放/平移不做；不做自动幻灯片、图片编辑、旋转裁剪；不新增配置项；不为新功能拆分预览进程（PREVIEW-ARCH-RESEARCH 结论保持）。多页 GIF/WebP 只做手动逐帧，不自动播放以减少后台 CPU。
