@@ -226,7 +226,7 @@ impl Default for PreviewConfig {
     fn default() -> Self {
         Self {
             pdf_image_pages: 1,
-            pdf_prefer_image: false,
+            pdf_prefer_image: true,
             archive_external_listing: true,
             fixed_side: false,
             virtual_text_threshold: 1024 * 1024,
@@ -241,7 +241,7 @@ impl Default for PreviewConfig {
 
 /// M23-4：[frecency] 表——record 忽略模式（命中路径不写入事件）。
 /// M23-5：per-topic λ 与容量上限（None = 默认 0.01/0.01/0.005 与 1500）。
-#[derive(Debug, Clone, Default, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct FrecencyConfig {
     /// glob 模式列表（如 `*/.git`、`*/node_modules/*`）；命中静默跳过。
@@ -254,6 +254,24 @@ pub struct FrecencyConfig {
     pub lambda_cmd: Option<f64>,
     /// 容量上限（M23-3 清理阈值）。
     pub max_entries: Option<usize>,
+    /// UX-FIX-1218：外部 `rvifm pick`/`list --interactive` 初次打开是否
+    /// 显示右侧预览（默认开启；`false` 恢复旧的手动 `w` 开启行为）。
+    #[serde(default = "default_true")]
+    pub pick_preview: bool,
+}
+
+impl Default for FrecencyConfig {
+    fn default() -> Self {
+        Self {
+            ignore_patterns: Vec::new(),
+            lambda_dir: None,
+            lambda_file: None,
+            lambda_unified: None,
+            lambda_cmd: None,
+            max_entries: None,
+            pick_preview: true,
+        }
+    }
 }
 
 /// M18-4：[ui] 表——外部命令/shell 在新终端窗口执行（检测 $TMUX/$STY；
@@ -1201,7 +1219,7 @@ append_rules = [
         let cfg2 = load_from(&path2).unwrap();
         assert_eq!(cfg2.preview, PreviewConfig::default());
         assert_eq!(cfg2.preview.pdf_image_pages, 1);
-        assert!(!cfg2.preview.pdf_prefer_image);
+        assert!(cfg2.preview.pdf_prefer_image, "UX-FIX-1218 默认优先视觉");
     }
 
     #[test]

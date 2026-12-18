@@ -50,7 +50,7 @@ icons = true
 # PDF 图像预览页数：0=关闭 / 1=首页（默认）/ 2=前两页
 pdf_image_pages = 1
 # true = 文本提取后仍优先展示图像；false = 仅文本层不足时用图像
-pdf_prefer_image = false
+pdf_prefer_image = true
 # M48-7：归档 w 预览优先用系统已有 unzip/tar/7z 列目录（大归档也快速展开）；
 # 工具缺失或失败时自动回退内置只读 VFS。false = 仅用内置实现。
 archive_external_listing = true
@@ -84,6 +84,8 @@ ignore_patterns = []
 # lambda_cmd = 0.01
 # 容量上限（超限清理最低分未书签条目）
 # max_entries = 1500
+# 外部选择器（pick / list --interactive）初次打开即显示预览（false 需手动 w）
+pick_preview = true
 
 # ── 传输 ────────────────────────────────────────────────────────────────
 [transfer]

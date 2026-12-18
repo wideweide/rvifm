@@ -18,7 +18,6 @@ pub(crate) fn markdown_preview_width(state: &AppState, terminal_width: u16) -> u
     };
     columns.saturating_sub(4).max(1)
 }
-use std::fs;
 
 /// PREVIEW-LOADING：盲文 spinner 帧（100ms 切换）。纯函数，可测试。
 pub(crate) fn braille_spinner(elapsed_ms: u64) -> &'static str {
@@ -201,6 +200,7 @@ fn render_pdf_fallback(
     path: &std::path::Path,
     inner: ratatui::layout::Rect,
     allow_text: bool,
+    show_path: bool,
 ) {
     if allow_text && let Some((_, lines)) = state.special_preview.peek(&path.to_path_buf()) {
         let rendered = lines
@@ -210,7 +210,7 @@ fn render_pdf_fallback(
             .collect::<Vec<_>>();
         frame.render_widget(Paragraph::new(rendered), inner);
     } else {
-        crate::app::metadata_panel::render_metadata_panel(frame, state, path, inner);
+        crate::app::metadata_panel::render_metadata_panel(frame, state, path, inner, show_path);
     }
 }
 
@@ -251,6 +251,10 @@ pub(crate) fn render_view_path(
         ratatui::layout::Constraint::Min(0),
     ])
     .areas(area);
+    let show_path = {
+        use unicode_width::UnicodeWidthStr;
+        title_label.width() > title_area.width as usize
+    };
     frame.render_widget(ratatui::widgets::Clear, title_area);
     frame.render_widget(
         ratatui::widgets::Paragraph::new(ratatui::text::Line::from(title_label)).style(title_style),
@@ -268,16 +272,7 @@ pub(crate) fn render_view_path(
         crate::preview::PreviewKind::Image
     ) {
         if image_quick {
-            let inner = area;
-            let size = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
-            frame.render_widget(
-                Paragraph::new(vec![
-                    Line::from("图片预览（快速模式：仅元数据）"),
-                    Line::from(format!("大小: {} 字节", size)),
-                    Line::from("按 Tab 进入预览加载完整图像"),
-                ]),
-                inner,
-            );
+            crate::app::metadata_panel::render_metadata_panel(frame, state, &path, area, show_path);
             return;
         }
         let inner = area.intersection(frame.area());
@@ -478,7 +473,7 @@ pub(crate) fn render_view_path(
     {
         // PVIEW：防抖/加载等待期显示元数据面板（纯 stat，零内容探测），
         // 替代此前两行「加载中 + 路径」文案；不闪空白、不生成预览重活。
-        crate::app::metadata_panel::render_metadata_panel(frame, state, &path, inner);
+        crate::app::metadata_panel::render_metadata_panel(frame, state, &path, inner, show_path);
         return;
     }
     // M97：Markdown 样式行（后台渲染，复用 viewer 的滚动/检索）。
@@ -526,7 +521,9 @@ pub(crate) fn render_view_path(
                 inner,
             );
         } else {
-            crate::app::metadata_panel::render_metadata_panel(frame, state, &path, inner);
+            crate::app::metadata_panel::render_metadata_panel(
+                frame, state, &path, inner, show_path,
+            );
         }
         return;
     }
@@ -545,7 +542,9 @@ pub(crate) fn render_view_path(
                 frame.render_widget(Paragraph::new(rendered), inner);
             } else {
                 // PERF-PREVIEW：渲染线程禁止同步 Office 文本提取；未就绪只显示占位。
-                crate::app::metadata_panel::render_metadata_panel(frame, state, &path, inner);
+                crate::app::metadata_panel::render_metadata_panel(
+                    frame, state, &path, inner, show_path,
+                );
             }
             return;
         }
@@ -563,23 +562,10 @@ pub(crate) fn render_view_path(
                     .collect::<Vec<_>>();
                 frame.render_widget(Paragraph::new(rendered), inner);
             } else {
-                // PERF-PREVIEW：无索引流式归档只显示 O(1) 元数据；有索引但尚未
-                // 生成则显示占位。两条路径都不在渲染线程解码/列成员。
-                let lower = path
-                    .file_name()
-                    .map(|n| n.to_string_lossy().to_ascii_lowercase())
-                    .unwrap_or_default();
-                if crate::preview::is_streaming_archive(&lower)
-                    && !crate::archive::index_ready(&path)
-                {
-                    let lines = crate::preview::archive_metadata_preview_lines(&path)
-                        .into_iter()
-                        .map(Line::from)
-                        .collect::<Vec<_>>();
-                    frame.render_widget(Paragraph::new(lines), inner);
-                } else {
-                    crate::app::metadata_panel::render_metadata_panel(frame, state, &path, inner);
-                }
+                // UX-FIX-1218：压缩文件尚未生成索引时也统一显示 METADATA 面板。
+                crate::app::metadata_panel::render_metadata_panel(
+                    frame, state, &path, inner, show_path,
+                );
             }
             return;
         }
@@ -656,7 +642,7 @@ pub(crate) fn render_view_path(
                     if let Some(preview_state) = guard.as_mut() {
                         if preview_state.retry_after.is_some_and(|t| t > now) {
                             preview_state.pending = true;
-                            render_pdf_fallback(frame, state, &path, inner, true);
+                            render_pdf_fallback(frame, state, &path, inner, true, show_path);
                         } else {
                             // M117：按协议实际 cell 尺寸横纵双向居中；小图保持实际大小。
                             // IMGUX-FIX3：Sixel 超限时按当前 scale 缩小最大可用矩形。
@@ -695,20 +681,20 @@ pub(crate) fn render_view_path(
                                 !had_inner || preview_state.proto.protocol_type().is_none();
                             preview_state.pending = pending_now;
                             if pending_now {
-                                render_pdf_fallback(frame, state, &path, inner, false);
+                                render_pdf_fallback(frame, state, &path, inner, false, show_path);
                             }
                         }
                     }
                 } else if state.pdf_page_pending.as_ref() == Some(&(path.clone(), page)) {
-                    render_pdf_fallback(frame, state, &path, inner, false);
+                    render_pdf_fallback(frame, state, &path, inner, false, show_path);
                 } else {
                     // 视觉失败/不可用（文本层足够且无 prefer / 解码失败）→ 文本回退。
-                    render_pdf_fallback(frame, state, &path, inner, true);
+                    render_pdf_fallback(frame, state, &path, inner, true, show_path);
                 }
                 return;
             }
             let inner = area;
-            render_pdf_fallback(frame, state, &path, inner, true);
+            render_pdf_fallback(frame, state, &path, inner, true, show_path);
             return;
         }
         _ => {}

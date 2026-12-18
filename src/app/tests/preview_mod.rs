@@ -884,9 +884,20 @@ fn m39_1_hex_viewer_binary_and_goto() {
     state.active_tab_mut().toggle_view();
     assert!(!state.active_tab().viewer.as_ref().unwrap().hex);
     state.active_tab_mut().toggle_view();
-    // 二进制 → hex；总行数 = ceil(40/16) = 3。
+    // UX-FIX-1218：w 默认不再自动进入 hex；显式 :binary 才打开 hex 完整视图。
     state.active_tab_mut().cursor = bin_idx;
     state.active_tab_mut().toggle_view();
+    assert!(
+        !state.active_tab().viewer.as_ref().unwrap().hex,
+        "默认 w 二进制不自动 hex"
+    );
+    state.active_tab_mut().toggle_view();
+    assert_eq!(
+        exec_command_impl(&mut state, "binary"),
+        Ok(ExecOutcome::Done {
+            msg: Some("binary: hex 查看已开启（S2 j/k 滚动，Esc 关闭）".to_owned())
+        })
+    );
     let v = state.active_tab().viewer.as_ref().unwrap();
     assert!(v.hex);
     assert_eq!(v.line_count, 3, "40 字节 → 3 行");
@@ -915,9 +926,8 @@ fn m39_1_hex_viewer_binary_and_goto() {
     assert!(r.is_err() && r.unwrap_err().contains("需 hex"));
     // 渲染：hex 行（偏移 + ASCII 侧栏）可见——hex 行约 78 列，需宽终端
     // （80 列右 pane ~39 列会截断侧栏）。
-    state.active_tab_mut().toggle_view();
     state.active_tab_mut().cursor = bin_idx;
-    state.active_tab_mut().toggle_view();
+    assert!(exec_command_impl(&mut state, "binary").is_ok());
     let backend = ratatui::backend::TestBackend::new(176, 12);
     let mut terminal = ratatui::Terminal::new(backend).unwrap();
     terminal
@@ -2818,7 +2828,7 @@ fn m961_preview_shows_optimistic_placeholder() {
     let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
     // PVIEW：防抖/加载等待期改为元数据面板（纯 stat），不再显示「加载中」文案。
     assert!(
-        compact.contains("a.txt") && compact.contains("[FILE]") && compact.contains("Size"),
+        compact.contains("a.txt") && compact.contains("Size"),
         "{compact}"
     );
 }
@@ -3480,7 +3490,7 @@ fn m1081_view_image_renders_directly_frecency_keeps_metadata_quick() {
         .filter(|c| !c.is_whitespace())
         .collect();
     assert!(
-        frec_text.contains("大小:14字节"),
+        frec_text.contains("Size14B"),
         "frecency 图片未聚焦应先显元数据: {frec_text}"
     );
 }
@@ -3777,7 +3787,7 @@ fn perfp_render_cache_miss_never_generates_preview_synchronously() {
     state.active_tab_mut().view_mode = true;
 
     // PVIEW：PDF miss 占位改为元数据面板（含 Size 字段），不再是「加载中」文案。
-    for (name, expect) in [("dwell.tar.gz", "尚无索引"), ("bad.pdf", "Size")] {
+    for (name, expect) in [("dwell.tar.gz", "Size"), ("bad.pdf", "Size")] {
         let idx = state
             .active_tab()
             .entries

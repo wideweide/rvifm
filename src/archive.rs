@@ -7,7 +7,7 @@
 // M7-1 仅固化抽象形状；消费方：M7-2（ZipFs 实现）与 M7-4（导航接入）。
 // M7-2 的 ZipFs 公开但尚未接入导航。
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -146,8 +146,8 @@ pub struct ZipFs {
     archive: zip::ZipArchive<std::fs::File>,
     /// 规范化文件名 → (条目索引, 解压后大小, mtime epoch 秒, unix_mode)。
     index: BTreeMap<String, (usize, u64, Option<u64>, Option<u32>)>,
-    /// 显式与隐式目录集合（规范化路径）。
-    dirs: BTreeSet<String>,
+    /// 显式与隐式目录 → (mtime epoch 秒, unix_mode)；隐式目录无元数据为 (None, None)。
+    dirs: BTreeMap<String, (Option<u64>, Option<u32>)>,
     host: PathBuf,
 }
 
@@ -158,7 +158,7 @@ impl ZipFs {
         let mut archive = zip::ZipArchive::new(file)
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
         let mut index = BTreeMap::new();
-        let mut dirs = BTreeSet::new();
+        let mut dirs = BTreeMap::new();
         for i in 0..archive.len() {
             let entry = archive
                 .by_index(i)
@@ -167,32 +167,48 @@ impl ZipFs {
                 .name()
                 .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?
                 .into_owned();
-            if name.ends_with('/') {
-                dirs.insert(normalize_inner(&name));
+            let norm = normalize_inner(&name);
+            if norm.is_empty() {
                 continue;
             }
-            let norm = normalize_inner(&name);
             // ARCHIVE-META：提取 mtime 与 Unix mode。
             // zip crate 的 DateTime 只有 dos 字段访问（year/month/day/…），
             // 无 epoch 转换；这里按 UTC 手动换算（秒精度，与 unzip 一致）。
             // 某些 zip（Windows 创建）可能不设 Unix mode，此时为 None。
-            let mtime = entry.last_modified().map(|t| {
-                dos_datetime_to_epoch(
-                    t.year() as i32,
-                    t.month(),
-                    t.day(),
-                    t.hour(),
-                    t.minute(),
-                    t.second(),
-                )
+            let mtime = entry.last_modified().and_then(|t| {
+                // UX-FIX-1218：DOS 零时间戳被 zip crate 解码为 1980-01-01 00:00:00
+                //（或字段全零）——视为格式未存时间，避免 VFS 显示假日期。
+                let is_sentinel = (t.year() == 1980
+                    && t.month() == 1
+                    && t.day() == 1
+                    && t.hour() == 0
+                    && t.minute() == 0
+                    && t.second() == 0)
+                    || (t.year() == 0 && t.month() == 0 && t.day() == 0);
+                if is_sentinel {
+                    None
+                } else {
+                    Some(dos_datetime_to_epoch(
+                        t.year() as i32,
+                        t.month(),
+                        t.day(),
+                        t.hour(),
+                        t.minute(),
+                        t.second(),
+                    ))
+                }
             });
-            let unix_mode = entry.unix_mode();
+            let unix_mode = entry.unix_mode().map(|m| m & 0o7777);
+            if name.ends_with('/') {
+                dirs.insert(norm, (mtime, unix_mode));
+                continue;
+            }
             index.insert(norm.clone(), (i, entry.size(), mtime, unix_mode));
             // 隐式父目录（zip 不保证显式目录条目存在）：只收集祖先前缀，
             // 不把文件自身路径插入 dirs。
             let parts: Vec<&str> = norm.split('/').collect();
             for i in 0..parts.len().saturating_sub(1) {
-                dirs.insert(parts[..=i].join("/"));
+                dirs.entry(parts[..=i].join("/")).or_insert((None, None));
             }
         }
         Ok(Self {
@@ -207,7 +223,7 @@ impl ZipFs {
     /// 大小取自开档时缓存的索引，不触碰 `ZipArchive`（避免可变借用）。
     fn list_children(&self, dir: &str) -> Children {
         let mut out = Children::new();
-        for name in &self.dirs {
+        for name in self.dirs.keys() {
             // 根级目录无 `/`，父目录为空串。
             let (parent, leaf) = split_parent(name).unwrap_or(("", name.as_str()));
             if parent == dir {
@@ -246,9 +262,9 @@ impl ArchiveFs for ZipFs {
             .list_children(&dir)
             .into_values()
             .map(|(is_dir, size, path)| {
-                // ARCHIVE-META：文件条目从索引补 mtime/unix_mode（目录无元数据）。
+                // ARCHIVE-META：文件/目录条目从索引补 mtime/unix_mode。
                 let (mtime, unix_mode) = if is_dir {
-                    (None, None)
+                    self.dirs.get(&path).copied().unwrap_or((None, None))
                 } else {
                     self.index
                         .get(&path)
@@ -285,13 +301,13 @@ impl ArchiveFs for ZipFs {
 
     fn metadata(&self, path: &str) -> std::io::Result<ArchiveEntry> {
         let path = normalize_inner(path);
-        if self.dirs.contains(&path) {
+        if let Some(&(mtime, unix_mode)) = self.dirs.get(&path) {
             return Ok(ArchiveEntry {
                 path,
                 is_dir: true,
                 size: 0,
-                mtime: None,
-                unix_mode: None,
+                mtime,
+                unix_mode,
             });
         }
         let &(_idx, size, mtime, unix_mode) = self
@@ -318,8 +334,9 @@ impl ArchiveFs for ZipFs {
 /// 无法解密）与损坏归档均给出可读错误（M7-7 语义）。
 pub struct SevenZFs {
     host: PathBuf,
-    index: BTreeMap<String, u64>,
-    dirs: BTreeSet<String>,
+    /// path → (size, mtime epoch secs, unix_mode)
+    index: BTreeMap<String, (u64, Option<u64>, Option<u32>)>,
+    dirs: BTreeMap<String, (Option<u64>, Option<u32>)>,
 }
 
 /// 7z 打开/读取错误 → 可读 io 错误；加密归档按提示细分。
@@ -340,17 +357,33 @@ impl SevenZFs {
         let mut reader = sevenz_rust2::ArchiveReader::open(host, sevenz_rust2::Password::empty())
             .map_err(sevenz_open_err)?;
         let mut index = BTreeMap::new();
-        let mut dirs = BTreeSet::new();
+        let mut dirs = BTreeMap::new();
         reader
             .for_each_entries(|e, _r| {
                 let norm = normalize_inner(e.name());
-                if e.is_directory() {
-                    dirs.insert(norm);
+                let mtime = if e.has_last_modified_date {
+                    let ft: u64 = e.last_modified_date().into();
+                    let secs = ft / 10_000_000;
+                    secs.checked_sub(11_644_473_600)
                 } else {
-                    index.insert(norm.clone(), e.size());
+                    None
+                };
+                let win_attrs = e.windows_attributes();
+                let unix_mode = if e.has_windows_attributes && (win_attrs & 0x8000) != 0 {
+                    Some((win_attrs >> 16) & 0o7777)
+                } else {
+                    None
+                };
+                if norm.is_empty() {
+                    return Ok(true);
+                }
+                if e.is_directory() {
+                    dirs.insert(norm, (mtime, unix_mode));
+                } else {
+                    index.insert(norm.clone(), (e.size(), mtime, unix_mode));
                     let parts: Vec<&str> = norm.split('/').collect();
                     for i in 0..parts.len().saturating_sub(1) {
-                        dirs.insert(parts[..=i].join("/"));
+                        dirs.entry(parts[..=i].join("/")).or_insert((None, None));
                     }
                 }
                 Ok(true)
@@ -368,13 +401,13 @@ impl ArchiveFs for SevenZFs {
     fn list(&self, dir: &str) -> std::io::Result<Vec<ArchiveEntry>> {
         let dir = normalize_inner(dir);
         let mut out = Children::new();
-        for name in &self.dirs {
+        for name in self.dirs.keys() {
             let (parent, leaf) = split_parent(name).unwrap_or(("", name.as_str()));
             if parent == dir {
                 out.insert(leaf.to_owned(), (true, 0, name.clone()));
             }
         }
-        for (name, &size) in &self.index {
+        for (name, &(size, _, _)) in &self.index {
             let (parent, leaf) = split_parent(name).unwrap_or(("", name.as_str()));
             if parent == dir {
                 out.insert(leaf.to_owned(), (false, size, name.clone()));
@@ -382,19 +415,29 @@ impl ArchiveFs for SevenZFs {
         }
         Ok(out
             .into_values()
-            .map(|(is_dir, size, path)| ArchiveEntry {
-                path,
-                is_dir,
-                size,
-                mtime: None,
-                unix_mode: None,
+            .map(|(is_dir, size, path)| {
+                let (mtime, unix_mode) = if is_dir {
+                    self.dirs.get(&path).copied().unwrap_or((None, None))
+                } else {
+                    self.index
+                        .get(&path)
+                        .map(|&(_, m, u)| (m, u))
+                        .unwrap_or((None, None))
+                };
+                ArchiveEntry {
+                    path,
+                    is_dir,
+                    size,
+                    mtime,
+                    unix_mode,
+                }
             })
             .collect())
     }
 
     fn read(&mut self, path: &str) -> std::io::Result<Vec<u8>> {
         let path = normalize_inner(path);
-        let &size = self
+        let &(size, _, _) = self
             .index
             .get(&path)
             .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "条目不存在"))?;
@@ -439,16 +482,16 @@ impl ArchiveFs for SevenZFs {
 
     fn metadata(&self, path: &str) -> std::io::Result<ArchiveEntry> {
         let path = normalize_inner(path);
-        if self.dirs.contains(&path) {
+        if let Some(&(mtime, unix_mode)) = self.dirs.get(&path) {
             return Ok(ArchiveEntry {
                 path,
                 is_dir: true,
                 size: 0,
-                mtime: None,
-                unix_mode: None,
+                mtime,
+                unix_mode,
             });
         }
-        let &size = self
+        let &(size, mtime, unix_mode) = self
             .index
             .get(&path)
             .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "条目不存在"))?;
@@ -456,8 +499,8 @@ impl ArchiveFs for SevenZFs {
             path,
             is_dir: false,
             size,
-            mtime: None,
-            unix_mode: None,
+            mtime,
+            unix_mode,
         })
     }
 
@@ -493,7 +536,8 @@ pub struct TarFs {
     kind: TarKind,
     /// 规范化路径 → 索引条目。
     index: BTreeMap<String, TarIndexEntry>,
-    dirs: BTreeSet<String>,
+    /// 显式与隐式目录 → (mtime epoch 秒, unix_mode)；隐式目录为 (None, None)。
+    dirs: BTreeMap<String, (Option<u64>, Option<u32>)>,
     /// M46-9：内存来源（deb 内嵌 data.tar.*）——Some 时 read_block 从内存
     /// 重建解码器，不依赖宿主文件本身是 tar。
     source: Option<Vec<u8>>,
@@ -748,14 +792,14 @@ impl TarFs {
         bz_blocksize: Option<u8>,
     ) -> Option<Self> {
         let mut index = BTreeMap::new();
-        let mut dirs = BTreeSet::new();
+        let mut dirs = BTreeMap::new();
         for e in entries {
             if e.is_dir {
-                dirs.insert(e.path);
+                dirs.insert(e.path, (e.mtime, e.unix_mode));
             } else {
                 let parts: Vec<&str> = e.path.split('/').collect();
                 for i in 0..parts.len().saturating_sub(1) {
-                    dirs.insert(parts[..=i].join("/"));
+                    dirs.entry(parts[..=i].join("/")).or_insert((None, None));
                 }
                 index.insert(e.path, (e.pos, e.size, false, e.mtime, e.unix_mode));
             }
@@ -823,7 +867,7 @@ impl TarFs {
         on_entry: &mut dyn FnMut(&TarScanEntry) -> bool,
     ) -> std::io::Result<Option<Self>> {
         let mut index = BTreeMap::new();
-        let mut dirs = BTreeSet::new();
+        let mut dirs = BTreeMap::new();
         {
             let mut archive = tar::Archive::new(std::io::Cursor::new(&data));
             for entry in archive
@@ -862,11 +906,11 @@ impl TarFs {
                     return Ok(None);
                 }
                 if is_dir {
-                    dirs.insert(norm);
+                    dirs.insert(norm, (mtime, unix_mode));
                 } else {
                     let parts: Vec<&str> = norm.split('/').collect();
                     for i in 0..parts.len().saturating_sub(1) {
-                        dirs.insert(parts[..=i].join("/"));
+                        dirs.entry(parts[..=i].join("/")).or_insert((None, None));
                     }
                     index.insert(norm, (pos, size, false, mtime, unix_mode));
                 }
@@ -951,7 +995,7 @@ impl TarFs {
         on_entry: &mut dyn FnMut(&TarScanEntry) -> bool,
     ) -> std::io::Result<Option<Self>> {
         let mut index = BTreeMap::new();
-        let mut dirs = BTreeSet::new();
+        let mut dirs = BTreeMap::new();
         {
             let mut archive = tar::Archive::new(&mut decoder);
             for entry in archive
@@ -991,12 +1035,12 @@ impl TarFs {
                     return Ok(None);
                 }
                 if is_dir {
-                    dirs.insert(norm);
+                    dirs.insert(norm, (mtime, unix_mode));
                 } else {
                     // 隐式父目录：只收集祖先前缀，不把文件自身插入 dirs。
                     let parts: Vec<&str> = norm.split('/').collect();
                     for i in 0..parts.len().saturating_sub(1) {
-                        dirs.insert(parts[..=i].join("/"));
+                        dirs.entry(parts[..=i].join("/")).or_insert((None, None));
                     }
                     index.insert(norm, (pos, size, false, mtime, unix_mode));
                 }
@@ -1042,7 +1086,7 @@ impl ArchiveFs for TarFs {
     fn list(&self, dir: &str) -> std::io::Result<Vec<ArchiveEntry>> {
         let dir = normalize_inner(dir);
         let mut out = Children::new();
-        for name in &self.dirs {
+        for name in self.dirs.keys() {
             let (parent, leaf) = split_parent(name).unwrap_or(("", name.as_str()));
             if parent == dir {
                 out.insert(leaf.to_owned(), (true, 0, name.clone()));
@@ -1059,7 +1103,7 @@ impl ArchiveFs for TarFs {
             .into_values()
             .map(|(is_dir, size, path)| {
                 let (mtime, unix_mode) = if is_dir {
-                    (None, None)
+                    self.dirs.get(&path).copied().unwrap_or((None, None))
                 } else {
                     self.index
                         .get(&path)
@@ -1096,13 +1140,13 @@ impl ArchiveFs for TarFs {
 
     fn metadata(&self, path: &str) -> std::io::Result<ArchiveEntry> {
         let path = normalize_inner(path);
-        if self.dirs.contains(&path) {
+        if let Some(&(mtime, unix_mode)) = self.dirs.get(&path) {
             return Ok(ArchiveEntry {
                 path,
                 is_dir: true,
                 size: 0,
-                mtime: None,
-                unix_mode: None,
+                mtime,
+                unix_mode,
             });
         }
         let &(_pos, size, is_dir, mtime, unix_mode) = self
@@ -1168,7 +1212,7 @@ use std::sync::{Mutex, OnceLock};
 /// BZ2-PERF：tar.bz2 成员表缓存类型（index + dirs）。
 type TarMemberCache = (
     std::collections::BTreeMap<String, (u64, u64, bool, Option<u64>, Option<u32>)>,
-    std::collections::BTreeSet<String>,
+    std::collections::BTreeMap<String, (Option<u64>, Option<u32>)>,
 );
 type TarMemberMap = std::collections::HashMap<(PathBuf, u64, u64), TarMemberCache>;
 static TAR_MEMBER_CACHE: OnceLock<Mutex<TarMemberMap>> = OnceLock::new();
@@ -1367,7 +1411,9 @@ impl RarFs {
                         .ok()
                         .map(|d| d.as_secs())
                 }),
-                unix_mode: None,
+                unix_mode: (matches!(m.host_os, unrar_rs::HostOs::Unix | unrar_rs::HostOs::Darwin)
+                    && m.attributes.unix_mode() != 0)
+                    .then_some(m.attributes.unix_mode() & 0o7777),
             });
         }
         if entries.is_empty() {
@@ -2231,5 +2277,97 @@ mod tests {
         assert!(etc.iter().any(|e| e.path == "etc/conf"), "etc: {etc:?}");
         assert_eq!(vfs.read("data/etc/conf").unwrap(), b"hi\n");
         assert_eq!(vfs.metadata("debian-binary").unwrap().size, 4);
+    }
+
+    #[test]
+    fn ux_fix_1218_zip_dos_1980_sentinel_and_dir_metadata() {
+        use std::io::Write as _;
+        let tmp = TempDir::new().unwrap();
+        let zip_path = tmp.path().join("meta.zip");
+        let t1990 = zip::DateTime::from_date_and_time(1990, 1, 1, 0, 0, 0).unwrap();
+        let t1980 = zip::DateTime::from_date_and_time(1980, 1, 1, 0, 0, 0).unwrap();
+        {
+            let file = std::fs::File::create(&zip_path).unwrap();
+            let mut w = zip::ZipWriter::new(file);
+            // DOS 1980 哨兵：视为未存时间 → None。
+            let old = zip::write::SimpleFileOptions::default()
+                .last_modified_time(t1980)
+                .unix_permissions(0o600);
+            w.start_file("old.txt", old).unwrap();
+            w.write_all(b"old").unwrap();
+            // 显式目录条目：目录也带 mtime/mode。
+            let dir_opts = zip::write::SimpleFileOptions::default()
+                .last_modified_time(t1990)
+                .unix_permissions(0o750);
+            w.add_directory("pkg/", dir_opts).unwrap();
+            let file_opts = zip::write::SimpleFileOptions::default()
+                .last_modified_time(t1990)
+                .unix_permissions(0o640);
+            w.start_file("pkg/run.sh", file_opts).unwrap();
+            w.write_all(b"#!/bin/sh\n").unwrap();
+            // 隐式父目录（unix_mode 未显式设置）→ 无目录元数据。
+            let plain = zip::write::SimpleFileOptions::default()
+                .last_modified_time(t1990)
+                .unix_permissions(0o644);
+            w.start_file("implicit/file.txt", plain).unwrap();
+            w.write_all(b"x").unwrap();
+            w.finish().unwrap();
+        }
+        let fs = ZipFs::open(&zip_path).unwrap();
+        let old = fs.metadata("old.txt").unwrap();
+        assert_eq!(old.mtime, None, "1980 DOS 哨兵不伪造日期");
+        assert_eq!(old.unix_mode, Some(0o600));
+        let pkg = fs.metadata("pkg").unwrap();
+        assert!(pkg.is_dir);
+        assert_eq!(pkg.mtime, Some(631_152_000), "显式目录 mtime 保留");
+        assert_eq!(pkg.unix_mode, Some(0o750), "显式目录权限保留");
+        let run = fs.metadata("pkg/run.sh").unwrap();
+        assert_eq!(run.mtime, Some(631_152_000));
+        assert_eq!(run.unix_mode, Some(0o640));
+        let imp = fs.metadata("implicit").unwrap();
+        assert!(imp.is_dir);
+        assert_eq!(imp.mtime, None, "隐式目录无元数据");
+        assert_eq!(imp.unix_mode, None);
+        let root = fs.list("").unwrap();
+        let pkg_entry = root.iter().find(|e| e.path == "pkg").unwrap();
+        assert_eq!(pkg_entry.mtime, Some(631_152_000));
+        assert_eq!(pkg_entry.unix_mode, Some(0o750));
+    }
+
+    #[test]
+    fn ux_fix_1218_tar_dir_metadata_visible() {
+        let tmp = TempDir::new().unwrap();
+        let tar_path = tmp.path().join("meta.tar");
+        {
+            let mut b = tar::Builder::new(std::fs::File::create(&tar_path).unwrap());
+            let mut hdr = tar::Header::new_gnu();
+            hdr.set_entry_type(tar::EntryType::Directory);
+            hdr.set_path("pkg/").unwrap();
+            hdr.set_size(0);
+            hdr.set_mode(0o750);
+            hdr.set_mtime(631_152_000);
+            hdr.set_cksum();
+            b.append(&hdr, std::io::empty()).unwrap();
+            let data = b"hi".to_vec();
+            let mut hdr = tar::Header::new_gnu();
+            hdr.set_path("pkg/run.sh").unwrap();
+            hdr.set_size(data.len() as u64);
+            hdr.set_mode(0o755);
+            hdr.set_mtime(631_152_000);
+            hdr.set_cksum();
+            b.append(&hdr, data.as_slice()).unwrap();
+            b.finish().unwrap();
+        }
+        let fs = TarFs::open(&tar_path).unwrap();
+        let dir = fs.metadata("pkg").unwrap();
+        assert!(dir.is_dir);
+        assert_eq!(dir.mtime, Some(631_152_000));
+        assert_eq!(dir.unix_mode, Some(0o750));
+        let file = fs.metadata("pkg/run.sh").unwrap();
+        assert_eq!(file.mtime, Some(631_152_000));
+        assert_eq!(file.unix_mode, Some(0o755));
+        let root = fs.list("").unwrap();
+        let d = root.iter().find(|e| e.path == "pkg").unwrap();
+        assert_eq!(d.mtime, Some(631_152_000));
     }
 }

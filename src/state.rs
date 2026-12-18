@@ -1102,6 +1102,53 @@ impl LiveFindState {
         Ok(Self::new_grep_with(root, pattern, items, truncated))
     }
 
+    /// UX-FIX-1218：`:grep` 后台流式构造（不阻塞 UI）；结果经 rx 增量收割。
+    pub fn new_grep_async(
+        root: PathBuf,
+        pattern: String,
+        scope: crate::search::GrepScope,
+        show_hidden: bool,
+        max_file_bytes: u64,
+    ) -> Result<Self, String> {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        crate::search::spawn_grep_scoped(
+            tx,
+            scope,
+            pattern.clone(),
+            show_hidden,
+            max_file_bytes,
+            stop.clone(),
+        )?;
+        Ok(Self {
+            root,
+            query: pattern,
+            mode: crate::search::SearchKind::Grep,
+            all: Vec::new(),
+            filtered: Vec::new(),
+            cursor: 0,
+            scanning: true,
+            truncated: false,
+            stop,
+            rx,
+            visual: None,
+            tags: std::collections::BTreeSet::new(),
+            y_pending: false,
+            y_count: None,
+            folded: false,
+            d_pending: false,
+            z_pending: false,
+            g_pending: None,
+            preview: crate::tab::ViewerState::default(),
+            preview_lines: Vec::new(),
+            viewer_search: None,
+            preview_open: true,
+            cmd_origin_tab: None,
+            preview_debounce_since: None,
+            id: next_live_find_id(),
+        })
+    }
+
     /// SCOPE-1：由已算好的 grep 结果构造（范围判定与检索在 `:grep` 入口完成）。
     pub fn new_grep_with(
         root: PathBuf,
@@ -1313,11 +1360,14 @@ impl LiveFindState {
 
     /// 每帧抽干至多 `limit` 条扫描更新；新条目只追加命中项（增量过滤）。
     pub fn drain(&mut self, limit: usize) {
+        let was_empty = self.all.is_empty();
         let mut got = 0;
         while got < limit {
             match self.rx.try_recv() {
                 Ok(crate::search::LiveFindUpdate::Entry(item)) => {
-                    let hit = Self::matches(&item, &self.query, &self.root);
+                    // grep worker 已按正则过滤；find 扫描仍需路径词过滤。
+                    let hit = self.mode == crate::search::SearchKind::Grep
+                        || Self::matches(&item, &self.query, &self.root);
                     self.all.push(item);
                     if hit {
                         self.filtered.push(self.all.len() - 1);
@@ -1335,6 +1385,9 @@ impl LiveFindState {
                     break;
                 }
             }
+        }
+        if was_empty && !self.all.is_empty() {
+            self.sync_preview_to_selection();
         }
     }
 

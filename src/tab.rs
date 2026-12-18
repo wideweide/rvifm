@@ -1731,17 +1731,101 @@ impl Tab {
     pub fn apply_filter(&mut self, pattern: &str, config: Config) {
         let pat = pattern.trim().to_owned();
         let filter = if pat.is_empty() { None } else { Some(pat) };
+        let clearing = filter.is_none();
         if self.focus == Focus::Right {
+            let keep = clearing
+                .then(|| {
+                    self.right
+                        .entries
+                        .get(self.right.cursor)
+                        .map(|e| e.name.clone())
+                })
+                .flatten();
+            let offset = self.right.cursor.saturating_sub(self.right.scroll);
             self.right.filter = filter;
             if self.right.refresh(config).is_ok() {
-                self.right.cursor = 0;
+                if let Some(name) = keep
+                    && let Some(idx) = self.right.entries.iter().position(|e| e.name == name)
+                {
+                    self.right.cursor = idx;
+                    self.right.scroll = idx.saturating_sub(offset);
+                } else {
+                    self.right.cursor = 0;
+                }
                 self.right.visual = None;
             }
         } else {
+            let keep = clearing
+                .then(|| self.entries.get(self.cursor).map(|e| e.name.clone()))
+                .flatten();
+            let offset = self.cursor.saturating_sub(self.scroll);
             self.filter = filter;
             if self.refresh(config).is_ok() {
-                self.cursor = 0;
+                if let Some(name) = keep
+                    && let Some(idx) = self.entries.iter().position(|e| e.name == name)
+                {
+                    self.cursor = idx;
+                    self.scroll = idx.saturating_sub(offset);
+                } else {
+                    self.cursor = 0;
+                }
                 self.visual = None;
+            }
+        }
+    }
+
+    /// UX-FIX-1218：Esc / 清除过滤时保留当前高亮条目（按名重定位）与它在
+    /// 视口中的相对行位置，并清空 glob/类型过滤。
+    pub fn clear_filters_preserve(&mut self, config: Config) {
+        let right = self.focus == Focus::Right;
+        let (keep_name, keep_visual, offset) = if right {
+            (
+                self.right
+                    .entries
+                    .get(self.right.cursor)
+                    .map(|e| e.name.clone()),
+                self.right
+                    .visual
+                    .and_then(|i| self.right.entries.get(i).map(|e| e.name.clone())),
+                self.right.cursor.saturating_sub(self.right.scroll),
+            )
+        } else {
+            (
+                self.entries.get(self.cursor).map(|e| e.name.clone()),
+                self.visual
+                    .and_then(|i| self.entries.get(i).map(|e| e.name.clone())),
+                self.cursor.saturating_sub(self.scroll),
+            )
+        };
+        if right {
+            self.right.filter = None;
+            self.right.type_filter = TypeFilter::All;
+            if self.right.refresh(config).is_ok() {
+                if let Some(name) = keep_name
+                    && let Some(idx) = self.right.entries.iter().position(|e| e.name == name)
+                {
+                    self.right.cursor = idx;
+                    self.right.scroll = idx.saturating_sub(offset);
+                } else {
+                    self.right.cursor = 0;
+                }
+                self.right.visual = keep_visual
+                    .and_then(|name| self.right.entries.iter().position(|e| e.name == name));
+            }
+        } else {
+            self.filter = None;
+            self.type_filter = TypeFilter::All;
+            if self.refresh(config).is_ok() {
+                if let Some(name) = keep_name
+                    && let Some(idx) = self.entries.iter().position(|e| e.name == name)
+                {
+                    self.cursor = idx;
+                    self.scroll = idx.saturating_sub(offset);
+                } else {
+                    self.cursor = 0;
+                }
+                self.visual =
+                    keep_visual.and_then(|name| self.entries.iter().position(|e| e.name == name));
             }
         }
     }
@@ -2074,7 +2158,7 @@ impl Tab {
         // M17 VIEW-1：激活查看器；grep 命中定位到命中行（上移 2 行上下文）。
         // M39-1：二进制文件（前 8KB 含 NUL）→ hex 模式（16 字节/行，
         // 总行数 = ceil(size/16)，滚动走同一行机制、内容分块读取）。
-        let hex = target.as_ref().is_some_and(|p| looks_binary(p));
+        let hex = false;
         let hit_line = if hex {
             None
         } else {
@@ -2116,6 +2200,37 @@ impl Tab {
             visual: None,
             y_pending: false,
         });
+    }
+
+    /// UX-FIX-1218：显式打开当前物理文件的 hex 二进制完整视图（`:binary`/`:hex`）。
+    pub(crate) fn activate_binary_viewer(&mut self) -> bool {
+        let Some(target) = self.preview_target() else {
+            return false;
+        };
+        if !target.is_file() {
+            return false;
+        }
+        let size = std::fs::metadata(&target).map(|m| m.len()).unwrap_or(0);
+        let total = size.div_ceil(16) as usize;
+        self.thumb_grid = None;
+        self.view_mode = true;
+        self.preview_focus = true;
+        self.viewer = Some(ViewerState {
+            scroll: 0,
+            line_count: total,
+            total_lines: total,
+            query: None,
+            match_line: 0,
+            hex: true,
+            page: 0,
+            path: Some(target),
+            g_pending: None,
+            z_pending: false,
+            zoom: false,
+            visual: None,
+            y_pending: false,
+        });
+        true
     }
 
     /// M42：预览跟随——焦点留在原 pane 时，光标移动/目录切换后把对侧预览

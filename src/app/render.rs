@@ -18,6 +18,19 @@ pub(crate) fn context_menu_rect(area: ratatui::layout::Rect) -> ratatui::layout:
     }
 }
 
+/// UX-FIX-1218：`:file` 打开方式菜单浮窗矩形——宽 50、高随条目数（含边框）居中。
+pub(crate) fn open_menu_rect(area: ratatui::layout::Rect, len: usize) -> ratatui::layout::Rect {
+    use ratatui::layout::Rect;
+    let w = 50u16.min(area.width);
+    let h = ((len as u16) + 2).max(3).min(area.height);
+    Rect {
+        x: area.x + area.width.saturating_sub(w) / 2,
+        y: area.y + area.height.saturating_sub(h) / 2,
+        width: w,
+        height: h,
+    }
+}
+
 /// SORT-UI：排序弹窗底部两行提示（文案由用户固定，勿改）。
 pub(crate) const SORT_HINT_NAV: &str = "j/k/↑/↓=导航  space=切换升降序  enter=应用排序";
 pub(crate) const SORT_HINT_KEYS: &str = "首字母直接应用排序，小写升序，大写降序";
@@ -2274,7 +2287,7 @@ pub(crate) fn render_frecency_panes_with_msg(
             };
             // M107-2：得分列固定保留宽度，路径按剩余预算截断——否则长路径
             // 会把行尾得分挤出可视区，表现为「当前条目的分数没显示」。
-            let score_text = format!("{:>7.1}", e.score);
+            let score_text = format!("{:>8.4}", e.score);
             let icon_s = icon_prefix(icon.glyph, false, state.config.ui.icons);
             let used = LIST_LEADING_BLANK.chars().count()
                 + icon_s.chars().count()
@@ -3937,6 +3950,35 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         );
         return;
     }
+    if let InputMode::OpenMenu { cursor, items } = mode {
+        // UX-FIX-1218：`:file` 打开方式菜单（居中遮罩；名称 — 描述）。
+        let area = frame.area();
+        frame.render_widget(ratatui::widgets::Clear, area);
+        frame.render_widget(
+            ratatui::widgets::Block::new().style(Style::new().bg(Color::Black)),
+            area,
+        );
+        let popup = open_menu_rect(area, items.len());
+        let lines: Vec<Line> = items
+            .iter()
+            .enumerate()
+            .map(|(idx, entry)| {
+                let text = entry.display();
+                if idx == *cursor {
+                    Line::from(text).style(Style::new().add_modifier(Modifier::REVERSED))
+                } else {
+                    Line::from(text)
+                }
+            })
+            .collect();
+        frame.render_widget(
+            Paragraph::new(lines).block(
+                ratatui::widgets::Block::bordered().title("打开方式（Enter=执行 Esc=关闭）"),
+            ),
+            popup,
+        );
+        return;
+    }
     if let InputMode::JumpSelect {
         input,
         cursor,
@@ -4254,6 +4296,7 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         }
         InputMode::SortDialog { .. } => (String::new(), Vec::new()), // 提前 return，不可达
         InputMode::ContextMenu { .. } => (String::new(), Vec::new()), // 覆盖层提前 return
+        InputMode::OpenMenu { .. } => (String::new(), Vec::new()),   // 覆盖层提前 return
         InputMode::HistoryMenu { .. } => (String::new(), Vec::new()), // 覆盖层提前 return
         InputMode::Command { input, comp, .. } => {
             // CONTRACT-3/STATUSLINE-CONTRACT §3：S1=COMMAND、S2=COMMAND

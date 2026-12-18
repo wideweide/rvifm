@@ -752,7 +752,7 @@ fn feat3_context_menu_renders_centered_and_masked() {
             .map(|x| buffer[(x, y)].symbol())
             .collect::<String>()
     };
-    assert!(row(10).contains("File Info (:file)"), "row: {}", row(10));
+    assert!(row(10).contains("File Info (Ctrl-G)"), "row: {}", row(10));
     assert!(buffer[(24, 10)].modifier.contains(Modifier::REVERSED));
     // 遮罩：菜单外无列表残影。
     assert!(buffer[(0, 1)].symbol().trim().is_empty());
@@ -2354,4 +2354,79 @@ fn flicker1_forced_repaint_rewrites_all_cells_without_physical_clear() {
     // 对照：旧的 terminal.clear() 正是被禁止的物理清屏路径。
     terminal.clear().unwrap();
     assert_eq!(terminal.backend().clear_calls, 1);
+}
+
+#[test]
+fn ux_fix_1218_open_menu_renders_items_and_reversed_cursor() {
+    let (_tmp, state) = make_state(1);
+    let mode = InputMode::OpenMenu {
+        cursor: 1,
+        items: vec![
+            crate::opener::OpenMenuEntry {
+                name: "edit_text".to_owned(),
+                desc: Some("编辑文本".to_owned()),
+            },
+            crate::opener::OpenMenuEntry {
+                name: "open".to_owned(),
+                desc: Some("系统默认打开方式".to_owned()),
+            },
+        ],
+    };
+    let backend = ratatui::backend::TestBackend::new(80, 24);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal.draw(|f| render(f, &state, &mode, None)).unwrap();
+    let buf = terminal.backend().buffer().clone();
+    let row = |y: u16| (0..80u16).map(|x| buf[(x, y)].symbol()).collect::<String>();
+    let all: String = (0..24u16).map(&row).collect::<Vec<_>>().join("\n");
+    let compact: String = all.chars().filter(|c| !c.is_whitespace()).collect();
+    assert!(compact.contains("打开方式"), "菜单标题: {all}");
+    assert!(compact.contains("edit_text"), "opener 名称: {all}");
+    assert!(compact.contains("编辑文本"), "opener 描述: {all}");
+    assert!(compact.contains("系统默认打开方式"), "系统 opener: {all}");
+    // 选中项（第 2 行）反显；菜单覆盖居中（非全宽）。
+    let rows: Vec<String> = (0..24u16).map(row).collect();
+    let y = rows
+        .iter()
+        .position(|r| {
+            let compact: String = r.chars().filter(|c| !c.is_whitespace()).collect();
+            compact.contains("open") && compact.contains("系统默认")
+        })
+        .expect("选中项行") as u16;
+    let sel_row = &rows[y as usize];
+    let x = sel_row.find("open").unwrap() as u16;
+    assert!(
+        buf[(x, y)].modifier.contains(Modifier::REVERSED),
+        "选中项应反显: row={sel_row}"
+    );
+}
+
+#[test]
+fn ux_fix_1218_fill_visible_attrs_both_panes() {
+    // 非焦点栏列显示根因：lazy_attrs 下只补齐焦点侧。helper 必须同时填左右。
+    let left = TempDir::new().unwrap();
+    let right = TempDir::new().unwrap();
+    fs::write(left.path().join("l.bin"), b"1234").unwrap();
+    fs::write(right.path().join("r.bin"), b"12345").unwrap();
+    let mut state = AppState::new(Tab::from_physical(left.path(), Config::default()).unwrap());
+    state.active_tab_mut().right =
+        crate::tab::Pane::from_physical(right.path(), Config::default()).unwrap();
+    {
+        let tab = state.active_tab_mut();
+        for e in tab.entries.iter_mut().chain(tab.right.entries.iter_mut()) {
+            e.size = 0;
+            e.mtime = 0;
+            e.perm.clear();
+            e.is_exec = false;
+        }
+    }
+    crate::app::fill_visible_attrs_both(&mut state, 10);
+    let tab = state.active_tab();
+    let l = &tab.entries[0];
+    let r = &tab.right.entries[0];
+    assert_eq!(l.size, 4, "左栏 size 已补齐");
+    assert!(l.mtime > 0, "左栏 mtime 已补齐");
+    assert!(!l.perm.is_empty(), "左栏权限已补齐");
+    assert_eq!(r.size, 5, "非焦点右栏 size 已补齐");
+    assert!(r.mtime > 0, "非焦点右栏 mtime 已补齐");
+    assert!(!r.perm.is_empty(), "非焦点右栏权限已补齐");
 }

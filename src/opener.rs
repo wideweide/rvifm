@@ -127,7 +127,7 @@ pub struct OpenLayers {
 }
 
 /// AUDIT-7：解析后的打开动作（`use` 名单按序展开）。
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OpenAction {
     /// 系统 opener（builtin `open`）。
     SystemDefault,
@@ -329,6 +329,129 @@ fn expand_run(run: &str, path: &Path) -> String {
     }
 }
 
+/// UX-FIX-1218：`:file` 打开方式菜单项（vifm `:file` 语义）——名称 =
+/// opener 键名（系统 opener 固定为 `open`），desc 用于展示与匹配。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpenMenuEntry {
+    pub name: String,
+    pub desc: Option<String>,
+}
+
+impl OpenMenuEntry {
+    /// 菜单展示文本：`name — desc`（无 desc 只显示 name）。
+    pub fn display(&self) -> String {
+        match self.desc.as_deref().filter(|d| !d.is_empty()) {
+            Some(d) => format!("{} — {}", self.name, d),
+            None => self.name.clone(),
+        }
+    }
+
+    /// `:file <arg>` 直接执行：匹配名称或描述首部（大小写不敏感）。
+    pub fn matches_arg(&self, arg: &str) -> bool {
+        let a = arg.trim().to_lowercase();
+        if a.is_empty() {
+            return false;
+        }
+        self.name.to_lowercase().starts_with(&a)
+            || self
+                .desc
+                .as_deref()
+                .is_some_and(|d| d.to_lowercase().starts_with(&a))
+    }
+}
+
+/// UX-FIX-1218：列出当前条目可用打开方式——遍历所有命中规则，按规则
+/// 顺序收集 use 名单中的系统 opener / 已知 opener（去重），末尾若无
+/// `open` 则追加系统默认方式。不读取 `.desktop` 文件（SIMPLIFIED）。
+pub fn resolve_open_menu(
+    layers: &OpenLayers,
+    defs: &BTreeMap<String, OpenerDef>,
+    path: &Path,
+) -> Vec<OpenMenuEntry> {
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let mime = mime_of(path);
+    let default_rules: &[OpenRule] = &[];
+    let chain = layers
+        .prepend_rules
+        .iter()
+        .chain(layers.rules.as_deref().unwrap_or(default_rules))
+        .chain(&layers.append_rules);
+    let mut out: Vec<OpenMenuEntry> = Vec::new();
+    let push = |entry: OpenMenuEntry, out: &mut Vec<OpenMenuEntry>| {
+        if !out.iter().any(|e| e.name == entry.name) {
+            out.push(entry);
+        }
+    };
+    for rule in chain {
+        if !rule_matches(rule, &mime, &name) {
+            continue;
+        }
+        for u in &rule.use_rules {
+            if u == "open" {
+                push(
+                    OpenMenuEntry {
+                        name: "open".to_owned(),
+                        desc: Some("系统默认打开方式".to_owned()),
+                    },
+                    &mut out,
+                );
+            } else if let Some(d) = defs.get(u) {
+                push(
+                    OpenMenuEntry {
+                        name: u.clone(),
+                        desc: d.desc.clone().or_else(|| Some("配置 opener".to_owned())),
+                    },
+                    &mut out,
+                );
+            }
+        }
+    }
+    if !out.iter().any(|e| e.name == "open") {
+        push(
+            OpenMenuEntry {
+                name: "open".to_owned(),
+                desc: Some("系统默认打开方式".to_owned()),
+            },
+            &mut out,
+        );
+    }
+    out
+}
+
+/// UX-FIX-1218：按名称构造单个打开动作（`:file` 菜单选择 / `:file <arg>`）。
+/// 未知名称返回 None。
+pub fn action_by_name(
+    name: &str,
+    defs: &BTreeMap<String, OpenerDef>,
+    path: &Path,
+) -> Option<OpenAction> {
+    if name == "open" {
+        return Some(OpenAction::SystemDefault);
+    }
+    defs.get(name).map(|d| OpenAction::Run {
+        cmd: expand_run(&d.run, path),
+        block: d.block,
+    })
+}
+
+/// UX-FIX-1218：执行单个打开动作（`open_with_layers` 与 `:file` 菜单共用）。
+/// block=true 的 Run 返回 `Ok(Some(cmd))` 交调用方挂起 TUI。
+pub fn run_open_action(action: &OpenAction, path: &Path) -> std::io::Result<Option<String>> {
+    match action {
+        OpenAction::SystemDefault => system_open(path).map(|_| None),
+        OpenAction::Run { cmd, block } => {
+            if *block {
+                Ok(Some(cmd.clone()))
+            } else {
+                run_detached(cmd).map(|_| None)
+            }
+        }
+    }
+}
+
 /// AUDIT-7：解析打开动作——规则按 prepend →（rules 覆盖默认规则表，
 /// 默认为空）→ append 顺序取**第一个命中**；命中的 `use` 名单按序展开
 /// （`open` → 系统 opener，未知名跳过），名单为空/全未知 → 回退系统
@@ -399,21 +522,9 @@ pub fn open_with_layers(
 ) -> std::io::Result<Option<String>> {
     let mut last_err: Option<std::io::Error> = None;
     for action in resolve_open_actions(layers, defs, path) {
-        match action {
-            OpenAction::SystemDefault => match system_open(path) {
-                Ok(()) => return Ok(None),
-                Err(e) => last_err = Some(e),
-            },
-            OpenAction::Run { cmd, block } => {
-                if block {
-                    // 挂起执行由 run 循环完成（TUI 恢复后状态一致）。
-                    return Ok(Some(cmd));
-                }
-                match run_detached(&cmd) {
-                    Ok(()) => return Ok(None),
-                    Err(e) => last_err = Some(e),
-                }
-            }
+        match run_open_action(&action, path) {
+            Ok(done) => return Ok(done),
+            Err(e) => last_err = Some(e),
         }
     }
     Err(last_err.unwrap_or_else(|| std::io::Error::other("无可用打开方式")))

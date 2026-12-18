@@ -588,6 +588,80 @@ pub fn grep_scoped(
     Ok(out)
 }
 
+/// UX-FIX-1218：`:grep` 后台流式搜索——先同步校验正则，再在工作线程按与
+/// `grep_scoped` 相同范围和上限逐条发送命中行；退出/切换搜索结果时由 stop 协作停止。
+pub fn spawn_grep_scoped(
+    tx: std::sync::mpsc::Sender<LiveFindUpdate>,
+    scope: GrepScope,
+    pattern: String,
+    show_hidden: bool,
+    max_file_bytes: u64,
+    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+) -> Result<(), String> {
+    let re = regex::Regex::new(&pattern).map_err(|e| format!("正则无效: {e}"))?;
+    std::thread::spawn(move || {
+        let roots = match scope {
+            GrepScope::Dir(root) => vec![root],
+            GrepScope::Roots(roots) => prune_roots(roots),
+        };
+        let Some(first) = roots.first() else {
+            let _ = tx.send(LiveFindUpdate::Done { truncated: false });
+            return;
+        };
+        let mut builder = ignore::WalkBuilder::new(first);
+        for root in &roots[1..] {
+            builder.add(root);
+        }
+        let mut count = 0usize;
+        for result in builder.hidden(!show_hidden).build() {
+            if stop.load(std::sync::atomic::Ordering::Relaxed) {
+                break;
+            }
+            let Ok(entry) = result else { continue };
+            if !entry.file_type().is_some_and(|t| t.is_file()) {
+                continue;
+            }
+            let path = entry.path().to_path_buf();
+            if entry.metadata().is_ok_and(|m| m.len() > max_file_bytes) {
+                continue;
+            }
+            let Ok(bytes) = std::fs::read(&path) else {
+                continue;
+            };
+            if bytes.contains(&0u8) {
+                continue;
+            }
+            let Ok(text) = String::from_utf8(bytes) else {
+                continue;
+            };
+            for (lineno, line) in text.lines().enumerate() {
+                if stop.load(std::sync::atomic::Ordering::Relaxed) {
+                    let _ = tx.send(LiveFindUpdate::Done { truncated: false });
+                    return;
+                }
+                if re.is_match(line) {
+                    if count >= MAX_RESULTS {
+                        let _ = tx.send(LiveFindUpdate::Done { truncated: true });
+                        return;
+                    }
+                    let item = ResultItem {
+                        path: path.clone(),
+                        line: Some(lineno + 1),
+                        text: line.to_owned(),
+                        size: 0,
+                    };
+                    if tx.send(LiveFindUpdate::Entry(item)).is_err() {
+                        return;
+                    }
+                    count += 1;
+                }
+            }
+        }
+        let _ = tx.send(LiveFindUpdate::Done { truncated: false });
+    });
+    Ok(())
+}
+
 /// SCOPE-1：`:grep` 的状态栏结果提示。普通目录列表无选中时与改动前一致
 /// （`grep: N 个结果`）；其余范围追加说明，让人看得出这次检索了什么。
 pub fn grep_summary(out: &GrepOutcome, scope: &GrepScope, note: ScopeNote) -> String {

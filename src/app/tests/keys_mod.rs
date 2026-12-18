@@ -2850,3 +2850,129 @@ fn fix_right_h_count_walks_up_n_levels() {
     );
     assert_eq!(state.active_tab().right.cursor, 0, "光标落在来源目录");
 }
+
+#[test]
+fn ux_fix_1218_preview_focus_wheel_scrolls_preview_content() {
+    let tmp = TempDir::new().unwrap();
+    let file = tmp.path().join("long.txt");
+    let body: String = (0..40).map(|i| format!("line {i}\n")).collect();
+    fs::write(&file, body).unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.active_tab_mut().cursor = 0;
+    state.active_tab_mut().toggle_view();
+    state.active_tab_mut().preview_focus = true;
+    assert_eq!(state.active_tab().viewer.as_ref().unwrap().line_count, 40);
+    let mut msg = None;
+    let area = ratatui::layout::Rect::new(0, 0, 80, 24);
+    let wheel = |kind: MouseEventKind| MouseEvent {
+        kind,
+        column: 5,
+        row: 5,
+        modifiers: KeyModifiers::NONE,
+    };
+    // 即使指针在列表区，预览获焦时滚轮作用于预览内容。
+    handle_mouse(
+        &mut state,
+        &InputMode::Normal,
+        &wheel(MouseEventKind::ScrollDown),
+        &mut msg,
+        area,
+    );
+    assert_eq!(state.active_tab().viewer.as_ref().unwrap().scroll, 1);
+    assert_eq!(state.active_tab().cursor, 0, "不得移动底层列表光标");
+    for _ in 0..100 {
+        handle_mouse(
+            &mut state,
+            &InputMode::Normal,
+            &wheel(MouseEventKind::ScrollDown),
+            &mut msg,
+            area,
+        );
+    }
+    assert_eq!(
+        state.active_tab().viewer.as_ref().unwrap().scroll,
+        39,
+        "按行钳制到末行"
+    );
+    handle_mouse(
+        &mut state,
+        &InputMode::Normal,
+        &wheel(MouseEventKind::ScrollUp),
+        &mut msg,
+        area,
+    );
+    assert_eq!(state.active_tab().viewer.as_ref().unwrap().scroll, 38);
+
+    // frecency 预览焦点同样滚预览内容而非底层列表。
+    let mut fstate = frec_state_with(
+        vec![crate::frecency::ScoredEntry {
+            path: file.to_string_lossy().into_owned(),
+            topic: "file".to_owned(),
+            keyword: String::new(),
+            score: 1.0,
+            grade: crate::frecency::Grade::None,
+            last_visit: 0,
+        }],
+        "",
+    );
+    {
+        let pane = fstate.active_tab_mut().pane_frecency.as_mut().unwrap();
+        pane.preview_focus = true;
+        pane.preview_open = true;
+        pane.preview_scroll = 0;
+    }
+    handle_mouse(
+        &mut fstate,
+        &InputMode::Normal,
+        &wheel(MouseEventKind::ScrollDown),
+        &mut msg,
+        area,
+    );
+    assert_eq!(
+        fstate
+            .active_tab()
+            .pane_frecency
+            .as_ref()
+            .unwrap()
+            .preview_scroll,
+        1
+    );
+    assert_eq!(fstate.active_tab().cursor, 0, "底层列表光标不动");
+}
+
+#[test]
+fn ux_fix_1218_esc_clear_filters_preserves_cursor_and_viewport() {
+    let tmp = TempDir::new().unwrap();
+    for i in 0..20 {
+        fs::write(tmp.path().join(format!("a{i:02}.txt")), "").unwrap();
+    }
+    for i in 0..15 {
+        fs::write(tmp.path().join(format!("b{i:02}.md")), "").unwrap();
+    }
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state
+        .active_tab_mut()
+        .apply_filter("*.txt", Config::default());
+    assert_eq!(state.active_tab().entries.len(), 20);
+    state.active_tab_mut().cursor = 10;
+    state.active_tab_mut().scroll = 5;
+    state.active_tab_mut().visual = Some(12);
+    let target = state.active_tab().entries[10].name.clone();
+    let visual_target = state.active_tab().entries[12].name.clone();
+    let mut input = crate::app::InputState::default();
+    let mut msg = None;
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Esc,
+        KeyModifiers::NONE,
+    );
+    let tab = state.active_tab();
+    assert!(tab.filter.is_none(), "glob 过滤已清空");
+    assert_eq!(tab.entries.len(), 35, "回到完整列表");
+    assert_eq!(tab.entries[tab.cursor].name, target, "高亮条目保持不变");
+    assert_eq!(tab.scroll, 5, "视口相对位置保持（idx 10 - offset 5）");
+    let _ = visual_target; // Esc 按既有规则先退出 Visual 选区
+    assert!(!tab.on_parent_row);
+}

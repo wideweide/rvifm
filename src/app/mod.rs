@@ -30,7 +30,7 @@ pub(crate) use crate::{config, ops};
 pub mod exec;
 mod jobs;
 mod keys;
-mod metadata_panel;
+pub(crate) mod metadata_panel;
 mod preview;
 mod preview_nav;
 mod render;
@@ -296,6 +296,12 @@ pub(crate) enum InputMode {
     /// 右键上下文菜单（FEAT-3）：`cursor` = 菜单内选中项；Enter 执行，
     /// Esc/点击外部关闭。
     ContextMenu { cursor: usize },
+    /// UX-FIX-1218：`:file` 打开方式菜单（vifm 语义）：j/k 选择、Enter
+    /// 执行、Esc/q 关闭。
+    OpenMenu {
+        cursor: usize,
+        items: Vec<crate::opener::OpenMenuEntry>,
+    },
     /// 目录历史菜单（M16 NAV-2）：`cursor` = 历史条目下标（live 渲染
     /// `history[..=hist_pos]`）；Enter/l 导航、dd 移除、Esc/q 关闭。
     HistoryMenu { cursor: usize },
@@ -799,10 +805,9 @@ pub(crate) enum ExecOutcome {
     ShowTrash {
         items: Vec<crate::ops::TrashEntry>,
     },
-    /// 打开文件详情对话框（FEAT-3：`:file`，与 Ctrl-G 同源）。
-    ShowInfo {
-        path: PathBuf,
-        text: String,
+    /// UX-FIX-1218：`:file` 打开方式菜单（vifm 文件关联程序菜单）。
+    ShowOpenMenu {
+        items: Vec<crate::opener::OpenMenuEntry>,
     },
     /// 打开目录历史菜单（M16 NAV-2：`:history`）。
     ShowHistory,
@@ -963,7 +968,7 @@ pub(crate) fn tutor_hotkey(state: &mut AppState, key: &KeyEvent) -> TutorHotkey 
 /// FEAT-3：右键上下文菜单（单级、内建动作，作用于右键聚焦的条目）。
 pub(crate) const CONTEXT_MENU: [&str; 6] = [
     "Open",
-    "File Info (:file)",
+    "File Info (Ctrl-G)",
     "Copy",
     "Move",
     "Rename",
@@ -1150,6 +1155,16 @@ pub fn run(terminal: ratatui::DefaultTerminal) -> std::io::Result<()> {
     run_with_initial_mode(terminal, initial_mode_for_startup(!first_run))
 }
 
+/// UX-FIX-1218：左右两侧可见区同时补齐 lazy 元数据（此前只填焦点侧，
+/// 导致非焦点栏长期显示 size 0 / 日期 `-`）。抽成函数便于回归测试。
+pub(crate) fn fill_visible_attrs_both(state: &mut AppState, list_h: usize) {
+    let active_tab = state.active;
+    let left_scroll = state.active_tab().scroll;
+    let right_scroll = state.active_tab().right.scroll;
+    state.fill_visible_attrs(active_tab, false, left_scroll, list_h);
+    state.fill_visible_attrs(active_tab, true, right_scroll, list_h);
+}
+
 fn run_with_initial_mode(
     mut terminal: ratatui::DefaultTerminal,
     initial_mode: InputMode,
@@ -1317,13 +1332,8 @@ fn run_with_initial_mode(
                 list_h = list_h.saturating_sub(panel_h);
             }
             state.active_tab_mut().sync_viewport_scroll(list_h);
-            let right_focus = state.active_tab().focus == crate::tab::Focus::Right;
-            let scroll = if right_focus {
-                state.active_tab().right.scroll
-            } else {
-                state.active_tab().scroll
-            };
-            state.fill_visible_attrs(state.active, right_focus, scroll, list_h);
+            // UX-FIX-1218：左右两侧可见区都补齐 lazy 元数据。
+            fill_visible_attrs_both(&mut state, list_h);
         }
         let markdown_width =
             crate::app::preview::markdown_preview_width(&state, terminal.size()?.width);
@@ -1750,8 +1760,25 @@ fn run_with_initial_mode(
             msg = Some(progress);
         }
         // M55-2：抽干实时递归扫描结果（每帧限量，避免大量条目阻塞绘制）。
+        // UX-FIX-1218：:grep 后台完成后把「后台搜索中…」更新为最终结果计数。
+        let mut grep_done_msg: Option<String> = None;
         if let Some(lf) = state.live_find.as_mut() {
+            let was_scanning = lf.scanning;
             lf.drain(256);
+            if was_scanning
+                && !lf.scanning
+                && lf.mode == crate::search::SearchKind::Grep
+                && msg.as_deref().is_none_or(|m| m.contains("后台搜索中"))
+            {
+                grep_done_msg = Some(format!(
+                    "grep: {} 个结果{}",
+                    lf.all.len(),
+                    if lf.truncated { "（已截断）" } else { "" }
+                ));
+            }
+        }
+        if let Some(m) = grep_done_msg {
+            msg = Some(m);
         }
         // AUDIT-6：待决序列超时——poll 预算按截止时刻收缩；到期清空 seq
         // （下一次按键按全新序列解析，不被旧前缀吞掉）。
@@ -2876,9 +2903,9 @@ fn run_with_initial_mode(
                                 Ok(ExecOutcome::ShowTrash { items }) => {
                                     mode = InputMode::TrashMenu { cursor: 0, items };
                                 }
-                                Ok(ExecOutcome::ShowInfo { path, text }) => {
-                                    // FEAT-3：`:file` → 详情对话框（任意键关闭）。
-                                    mode = InputMode::FileInfo { path, text };
+                                Ok(ExecOutcome::ShowOpenMenu { items }) => {
+                                    // UX-FIX-1218：`:file` → 打开方式菜单。
+                                    mode = InputMode::OpenMenu { cursor: 0, items };
                                 }
                                 Ok(ExecOutcome::ShowHistory) => {
                                     // M16 NAV-2：:history → 历史菜单（游标落在当前视图）。
@@ -4226,6 +4253,34 @@ fn run_with_initial_mode(
                         }
                     }
                 }
+                InputMode::OpenMenu { cursor, items } => {
+                    // UX-FIX-1218：`:file` 打开方式菜单——j/k 移动、Enter 执行、Esc/q 关闭。
+                    if key.kind == KeyEventKind::Press {
+                        match key.code {
+                            KeyCode::Esc | KeyCode::Char('q') => mode = InputMode::Normal,
+                            KeyCode::Down | KeyCode::Char('j') => {
+                                if !items.is_empty() {
+                                    *cursor = (*cursor + 1).min(items.len() - 1);
+                                }
+                            }
+                            KeyCode::Up | KeyCode::Char('k') => {
+                                *cursor = cursor.saturating_sub(1);
+                            }
+                            KeyCode::Enter | KeyCode::Char('l') => {
+                                let picked = items.get(*cursor).map(|e| e.name.clone());
+                                mode = InputMode::Normal;
+                                if let Some(name) = picked
+                                    && let Err(e) = crate::app::exec::execute_open_menu_choice(
+                                        &mut state, &mut msg, &name,
+                                    )
+                                {
+                                    msg = Some(e);
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                }
                 InputMode::TrashMenu { cursor, items } => {
                     // M13-10：暂存区菜单——j/k 移动、Enter 恢复、Esc 关闭。
                     if key.kind == KeyEventKind::Press {
@@ -4372,6 +4427,8 @@ fn run_with_initial_mode(
                         Err(e) => msg = Some(e),
                     }
                 }
+            } else if matches!(mode, InputMode::OpenMenu { .. }) {
+                // UX-FIX-1218：打开方式菜单覆盖层消费鼠标，不穿透到底层列表。
             } else if mouse.kind == MouseEventKind::Down(MouseButton::Right)
                 && matches!(mode, InputMode::Normal)
             {

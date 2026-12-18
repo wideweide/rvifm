@@ -1455,7 +1455,7 @@ fn m486_archive_paste_flattens_file_and_recurses_directory() {
 }
 
 #[test]
-fn feat3_file_command_in_archive_shows_host_inner_path() {
+fn ux_fix_1218_file_command_archive_member_lists_openers() {
     let tmp = TempDir::new().unwrap();
     let zip_path = tmp.path().join("t.zip");
     crate::archive::make_test_zip(&zip_path);
@@ -1470,14 +1470,33 @@ fn feat3_file_command_in_archive_shows_host_inner_path() {
         Location::Archive { .. }
     ));
     state.active_tab_mut().on_parent_row = false;
-    state.active_tab_mut().cursor = 0; // 首个成员
+    state.active_tab_mut().cursor = 0; // 首个成员（src 目录）
+    assert_eq!(
+        exec_command_impl(&mut state, "file"),
+        Err("file: 目录请直接 Enter 进入".to_owned())
+    );
+    // 第二个成员 readme.md（按名排序 src 目录在前）：请求菜单并执行 open
+    // 的系统默认分支 → 解压为临时只读副本。
+    let idx = state
+        .active_tab()
+        .entries
+        .iter()
+        .position(|e| e.name == "readme.md")
+        .unwrap();
+    state.active_tab_mut().cursor = idx;
     match exec_command_impl(&mut state, "file") {
-        Ok(ExecOutcome::ShowInfo { text, .. }) => {
-            assert!(text.contains("t.zip:/"), "归档路径形式: {text}");
-            assert!(text.contains("（归档内）"), "类型标注: {text}");
+        Ok(ExecOutcome::ShowOpenMenu { items }) => {
+            let names: Vec<&str> = items.iter().map(|i| i.name.as_str()).collect();
+            assert_eq!(names, vec!["edit_text", "open"], "归档成员 opener 菜单");
         }
-        other => panic!("expected ShowInfo, got {other:?}"),
+        other => panic!("expected ShowOpenMenu, got {other:?}"),
     }
+    // 归档成员的 open 动作解压只读副本并由测试态 system_open 成功返回。
+    assert_eq!(
+        exec_command_impl(&mut state, "file open"),
+        Ok(ExecOutcome::Done { msg: None })
+    );
+    assert!(!state.temp_opens.is_empty(), "应解压只读临时副本");
 }
 
 #[test]
@@ -1829,4 +1848,130 @@ fn pview4_w_on_physical_archive_file_still_toggles_view() {
         23,
     );
     assert!(state.active_tab().view_mode, "归档文件本身的 w 预览不变");
+}
+
+#[test]
+fn ux_fix_1218_extract_job_restores_file_and_dir_metadata() {
+    use std::io::Write as _;
+    let tmp = TempDir::new().unwrap();
+    let zip = tmp.path().join("meta.zip");
+    let t1990 = zip::DateTime::from_date_and_time(1990, 1, 1, 0, 0, 0).unwrap();
+    {
+        let file = std::fs::File::create(&zip).unwrap();
+        let mut w = zip::ZipWriter::new(file);
+        let dir_opts = zip::write::SimpleFileOptions::default()
+            .last_modified_time(t1990)
+            .unix_permissions(0o750);
+        w.add_directory("pkg/", dir_opts).unwrap();
+        let file_opts = zip::write::SimpleFileOptions::default()
+            .last_modified_time(t1990)
+            .unix_permissions(0o755);
+        w.start_file("pkg/run.sh", file_opts).unwrap();
+        w.write_all(b"#!/bin/sh\necho hi\n").unwrap();
+        w.finish().unwrap();
+    }
+    let dest = TempDir::new().unwrap();
+    let progress = crate::state::JobProgress::default();
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let pause = std::sync::atomic::AtomicBool::new(false);
+    let controls = crate::state::JobControls {
+        cancel: &cancel,
+        pause: &pause,
+        progress: &progress,
+    };
+    let (ops, status) =
+        crate::app::jobs::execute_extract_job(&zip.to_string_lossy(), dest.path(), 0, &controls);
+    assert!(
+        matches!(status, crate::state::JobStatus::Done { .. }),
+        "{status:?}"
+    );
+    assert!(!ops.is_empty());
+    let file = dest.path().join("pkg/run.sh");
+    let dir = dest.path().join("pkg");
+    assert!(file.is_file() && dir.is_dir(), "显式目录与文件均落盘");
+    for (path, label) in [(&file, "file"), (&dir, "dir")] {
+        let mtime = fs::metadata(path)
+            .unwrap()
+            .modified()
+            .unwrap()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        assert!(
+            mtime < 1_000_000_000,
+            "{label} mtime 保留 1990，实际 {mtime}"
+        );
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(
+            fs::metadata(&file).unwrap().permissions().mode() & 0o777,
+            0o755
+        );
+        assert_eq!(
+            fs::metadata(&dir).unwrap().permissions().mode() & 0o777,
+            0o750
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn ux_fix_1218_archive_yyp_restores_file_and_dir_metadata() {
+    use std::io::Write as _;
+    use std::os::unix::fs::PermissionsExt;
+    let tmp = TempDir::new().unwrap();
+    let zip = tmp.path().join("meta.zip");
+    let t1990 = zip::DateTime::from_date_and_time(1990, 1, 1, 0, 0, 0).unwrap();
+    {
+        let file = std::fs::File::create(&zip).unwrap();
+        let mut w = zip::ZipWriter::new(file);
+        let dir_opts = zip::write::SimpleFileOptions::default()
+            .last_modified_time(t1990)
+            .unix_permissions(0o750);
+        w.add_directory("pkg/", dir_opts).unwrap();
+        let file_opts = zip::write::SimpleFileOptions::default()
+            .last_modified_time(t1990)
+            .unix_permissions(0o755);
+        w.start_file("pkg/run.sh", file_opts).unwrap();
+        w.write_all(b"#!/bin/sh\necho hi\n").unwrap();
+        w.finish().unwrap();
+    }
+    let dest = TempDir::new().unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.active_tab_mut().right =
+        crate::tab::Pane::from_physical(dest.path(), Config::default()).unwrap();
+    state.active_tab_mut().focus = crate::tab::Focus::Right;
+    state.yank = Some(crate::state::YankBuffer {
+        paths: vec![PathBuf::from("pkg")],
+        cut: false,
+        source: crate::state::YankSource::Archive { host: zip },
+    });
+    let mut msg = None;
+    paste_yanked(&mut state, false, &mut msg);
+    let file = dest.path().join("pkg/run.sh");
+    let dir = dest.path().join("pkg");
+    assert!(
+        file.is_file() && dir.is_dir(),
+        "yyp 目录与子文件落盘: {msg:?}"
+    );
+    let file_meta = fs::metadata(&file).unwrap();
+    assert_eq!(file_meta.permissions().mode() & 0o777, 0o755);
+    let file_mtime = file_meta
+        .modified()
+        .unwrap()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    assert!(file_mtime < 1_000_000_000, "file mtime 恢复: {file_mtime}");
+    let dir_meta = fs::metadata(&dir).unwrap();
+    assert_eq!(dir_meta.permissions().mode() & 0o777, 0o750);
+    let dir_mtime = dir_meta
+        .modified()
+        .unwrap()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    assert!(dir_mtime < 1_000_000_000, "dir mtime 恢复: {dir_mtime}");
 }

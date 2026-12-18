@@ -273,6 +273,7 @@ pub(crate) fn execute_extract_job(
     use std::sync::atomic::Ordering;
     let mut ops = Vec::new();
     let mut stack = vec![String::new()];
+    let mut dir_restores: Vec<(std::path::PathBuf, crate::archive::ArchiveEntry)> = Vec::new();
     let mut applied = 0usize;
     let mut first_err: Option<String> = None;
     let Ok(mut archive) = crate::archive::open_dispatch(std::path::Path::new(host)) else {
@@ -298,6 +299,16 @@ pub(crate) fn execute_extract_job(
         };
         for entry in entries {
             if entry.is_dir {
+                let rel = entry.path.trim_start_matches('/');
+                let dest = dest_dir.join(rel);
+                let allowed = !rel.split('/').any(|c| c == "..") && dest.starts_with(dest_dir);
+                if !allowed {
+                    first_err = Some(format!("zip-slip 拒绝: {}", entry.path));
+                    continue;
+                }
+                if std::fs::create_dir_all(&dest).is_ok() {
+                    dir_restores.push((dest, entry.clone()));
+                }
                 stack.push(entry.path);
                 continue;
             }
@@ -325,6 +336,9 @@ pub(crate) fn execute_extract_job(
                 .and_then(|data| std::fs::write(&dest, data).map_err(std::io::Error::other))
             {
                 Ok(()) => {
+                    // UX-FIX-1218：后台 :extract 与同步 yyp/extract 同源恢复
+                    // mtime 与 Unix 权限/可执行位；格式未存则跳过。
+                    crate::app::exec::restore_archive_meta(&dest, &entry);
                     ops.push(crate::state::UndoableOp::Create {
                         tab_id,
                         path: dest,
@@ -336,6 +350,11 @@ pub(crate) fn execute_extract_job(
                 Err(e) => first_err = Some(format!("{}: {e}", entry.path)),
             }
         }
+    }
+    // UX-FIX-1218：目录 mtime/权限延后到子项写完后恢复（深层优先）。
+    dir_restores.sort_by_key(|(p, _)| std::cmp::Reverse(p.components().count()));
+    for (dir_dest, entry) in &dir_restores {
+        crate::app::exec::restore_archive_meta(dir_dest, entry);
     }
     match first_err {
         Some(err) => (ops, crate::state::JobStatus::Failed { err }),

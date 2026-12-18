@@ -2743,6 +2743,8 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "bmark",
     "bmarks",
     "bmgo",
+    "binary",
+    "hex",
     "cd",
     "checksum",
     "chmod",
@@ -2863,6 +2865,7 @@ pub(crate) fn extract_member_to_temp(
 ) -> Result<std::path::PathBuf, String> {
     const MAX: u64 = 64 * 1024 * 1024;
     let mut archive = crate::archive::open_dispatch(host).map_err(|e| e.to_string())?;
+    let entry_meta = archive.metadata(inner).ok();
     let data = archive.read(inner).map_err(|e| e.to_string())?;
     if data.len() as u64 > MAX {
         return Err("成员超过 64MB，未生成临时副本".to_owned());
@@ -2884,6 +2887,9 @@ pub(crate) fn extract_member_to_temp(
     let path =
         std::env::temp_dir().join(format!("rvifm-arc-{:016x}-{}", hasher.finish(), safe_leaf));
     std::fs::write(&path, &data).map_err(|e| e.to_string())?;
+    if let Some(ref e) = entry_meta {
+        restore_archive_meta(&path, e);
+    }
     state.temp_opens.push(path.clone());
     Ok(path)
 }
@@ -2938,9 +2944,13 @@ fn extract_members_with_strip(
         crate::archive::open_dispatch(host).map_err(|e| vec![format!("归档打开失败: {e}")])?;
     let mut stack: Vec<String> = Vec::new();
     let mut direct: Vec<String> = Vec::new();
+    let mut root_dirs: Vec<(String, crate::archive::ArchiveEntry)> = Vec::new();
     for root in roots {
         match archive_fs.metadata(root) {
-            Ok(entry) if entry.is_dir => stack.push(root.clone()),
+            Ok(entry) if entry.is_dir => {
+                root_dirs.push((root.clone(), entry));
+                stack.push(root.clone());
+            }
             Ok(_) => direct.push(root.clone()),
             Err(_) => stack.push(root.clone()), // 隐式目录 → 试列
         }
@@ -2948,6 +2958,27 @@ fn extract_members_with_strip(
     let strip_prefix = strip.trim_matches('/');
     let mut applied = 0usize;
     let mut failures: Vec<String> = Vec::new();
+    let mut dir_restores: Vec<(std::path::PathBuf, crate::archive::ArchiveEntry)> = Vec::new();
+    // UX-FIX-1218：yy 选中的目录根自身也要恢复权限/时间（含空目录创建）。
+    for (root, entry) in root_dirs {
+        let root_s = root.trim_matches('/');
+        let rel = if strip_prefix.is_empty() {
+            root_s.to_owned()
+        } else {
+            root_s
+                .strip_prefix(strip_prefix)
+                .map(|s| s.trim_start_matches('/').to_owned())
+                .unwrap_or_else(|| root_s.rsplit('/').next().unwrap_or(root_s).to_owned())
+        };
+        if rel.is_empty() {
+            continue;
+        }
+        let dir_dest = dest_dir.join(&rel);
+        if normalize_lexical(&dir_dest).starts_with(dest_dir) {
+            let _ = std::fs::create_dir_all(&dir_dest);
+            dir_restores.push((dir_dest, entry));
+        }
+    }
     let tab_id = state.active;
     // 显式文件成员。
     for member in direct {
@@ -3027,6 +3058,9 @@ fn extract_members_with_strip(
                     let dir_dest = dest_dir.join(&rel_dir);
                     if normalize_lexical(&dir_dest).starts_with(dest_dir) {
                         let _ = std::fs::create_dir_all(&dir_dest);
+                        // UX-FIX-1218：目录元数据延后到全部成员落盘后再恢复
+                        //（先改只读权限会阻断子项写入；mtime 也需在子项之后）。
+                        dir_restores.push((dir_dest.clone(), entry.clone()));
                         state.undo_stack.push(crate::state::UndoableOp::Create {
                             tab_id,
                             path: dir_dest,
@@ -3080,6 +3114,12 @@ fn extract_members_with_strip(
             }
         }
     }
+    // UX-FIX-1218：目录 mtime/权限在子项全部写完后恢复，深层优先避免父目录
+    // 先变只读阻断子目录。
+    dir_restores.sort_by_key(|(p, _)| std::cmp::Reverse(p.components().count()));
+    for (dir_dest, entry) in &dir_restores {
+        restore_archive_meta(dir_dest, entry);
+    }
     if failures.is_empty() {
         Ok(applied)
     } else {
@@ -3090,7 +3130,7 @@ fn extract_members_with_strip(
 /// ARCHIVE-META：落盘后恢复归档记录的 mtime 与 Unix 权限位。
 /// 对齐 `unzip` / `tar -x` 行为：mtime 用标准库 `FileTimes`（Rust 1.75+）跨平台；
 /// unix_mode 缺失（如 Windows 创建的 zip）时跳过，不静默丢权限。
-fn restore_archive_meta(dest: &std::path::Path, entry: &crate::archive::ArchiveEntry) {
+pub(crate) fn restore_archive_meta(dest: &std::path::Path, entry: &crate::archive::ArchiveEntry) {
     use std::fs::FileTimes;
     // 恢复权限位（仅 unix；Windows 无 Permissions::from_mode）。
     #[cfg(unix)]
@@ -3460,20 +3500,42 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
                 // SCOPE-1：检索范围按当前列表的选中状态决定（SEARCH-CONTRACT §1.1）；
                 // 结果提示带范围说明与超限文件跳过数。
                 let (scope, note) = crate::app::scope::grep_scope(state)?;
-                let outcome = crate::search::grep_scoped(
-                    &scope,
-                    &pattern,
-                    show_hidden,
-                    crate::search::GREP_MAX_FILE_BYTES,
-                )
-                .map_err(|e| format!("grep: {e}"))?;
-                let msg = crate::search::grep_summary(&outcome, &scope, note);
-                let lf = crate::state::LiveFindState::new_grep_with(
-                    base,
-                    pattern,
-                    outcome.items,
-                    outcome.truncated,
-                );
+                #[cfg(test)]
+                let (lf, msg) = {
+                    let outcome = crate::search::grep_scoped(
+                        &scope,
+                        &pattern,
+                        show_hidden,
+                        crate::search::GREP_MAX_FILE_BYTES,
+                    )
+                    .map_err(|e| format!("grep: {e}"))?;
+                    let msg = crate::search::grep_summary(&outcome, &scope, note);
+                    let lf = crate::state::LiveFindState::new_grep_with(
+                        base,
+                        pattern,
+                        outcome.items,
+                        outcome.truncated,
+                    );
+                    (lf, msg)
+                };
+                #[cfg(not(test))]
+                let (lf, msg) = {
+                    let lf = crate::state::LiveFindState::new_grep_async(
+                        base,
+                        pattern,
+                        scope.clone(),
+                        show_hidden,
+                        crate::search::GREP_MAX_FILE_BYTES,
+                    )
+                    .map_err(|e| format!("grep: {e}"))?;
+                    let msg = crate::search::grep_summary(
+                        &crate::search::GrepOutcome::default(),
+                        &scope,
+                        note,
+                    )
+                    .replace("0 个结果", "后台搜索中…");
+                    (lf, msg)
+                };
                 state.live_find = Some(lf);
                 return Ok(ExecOutcome::EnterLiveFind {
                     normal: true,
@@ -5362,12 +5424,33 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
                 }),
             })
         }
+        Some("binary" | "hex") => {
+            // UX-FIX-1218：显式进入二进制 hex 浏览（默认 w 不再自动 hex）。
+            if state.active_tab_mut().activate_binary_viewer() {
+                Ok(ExecOutcome::Done {
+                    msg: Some("binary: hex 查看已开启（S2 j/k 滚动，Esc 关闭）".to_owned()),
+                })
+            } else {
+                Err("binary: 当前没有可查看的物理文件".to_owned())
+            }
+        }
         Some("file") => {
-            // FEAT-3：`:file` 显示当前选中项详情（与 Ctrl-G/右键菜单同源；
-            // 归档成员显示 host:/inner/name）。`..` 行已被前置守卫拒绝。
-            match current_item_info(state) {
-                Some((path, text)) => Ok(ExecOutcome::ShowInfo { path, text }),
-                None => Err("file: 无选中条目".to_owned()),
+            // UX-FIX-1218：`:file` 对齐 vifm——当前条目文件类型关联程序菜单
+            // （系统默认 + 配置规则命中 opener）。`arg` 匹配名称/描述首部
+            // 时直接执行；无参打开菜单。Ctrl-G 仍保留文件详情。
+            let arg = parts.collect::<Vec<_>>().join(" ");
+            let items = current_open_menu(state)?;
+            if arg.trim().is_empty() {
+                Ok(ExecOutcome::ShowOpenMenu { items })
+            } else {
+                let entry = items
+                    .iter()
+                    .find(|e| e.matches_arg(&arg))
+                    .cloned()
+                    .ok_or_else(|| format!("file: 无匹配的打开方式 `{arg}`"))?;
+                let mut msg = None;
+                execute_open_menu_choice(state, &mut msg, &entry.name)?;
+                Ok(ExecOutcome::Done { msg })
             }
         }
         Some("view") => {
@@ -5557,6 +5640,179 @@ pub(crate) fn live_search_jump(
             *msg = Some("无匹配".to_owned());
         }
     }
+}
+
+/// UX-FIX-1218：当前条目的 `:file` 打开方式菜单（系统默认 + 命中规则 opener）。
+pub(crate) fn current_open_menu(
+    state: &AppState,
+) -> Result<Vec<crate::opener::OpenMenuEntry>, String> {
+    let tab = state.active_tab();
+    let item = tab
+        .focused_entries()
+        .get(tab.focused_cursor())
+        .ok_or_else(|| "file: 无选中条目".to_owned())?;
+    if item.is_dir {
+        return Err("file: 目录请直接 Enter 进入".to_owned());
+    }
+    let match_path = match tab.focused_location() {
+        Location::Physical(base) => base.join(&item.name),
+        Location::Archive { inner, .. } => {
+            let inner_s = crate::archive::normalize_inner(inner.to_string_lossy().as_ref());
+            if inner_s.is_empty() {
+                PathBuf::from(&item.name)
+            } else {
+                PathBuf::from(format!("{inner_s}/{}", item.name))
+            }
+        }
+        Location::Remote { path, .. } => {
+            if path == std::path::Path::new("/") {
+                PathBuf::from(format!("/{}", item.name))
+            } else {
+                path.join(&item.name)
+            }
+        }
+    };
+    Ok(crate::opener::resolve_open_menu(
+        &state.config.open,
+        &state.config.opener,
+        &match_path,
+    ))
+}
+
+/// UX-FIX-1218：记录打开成功并触发 open_post 钩子（与 open_selected 同源）。
+fn record_open_post(state: &mut AppState, path: &std::path::Path) {
+    let tab_id = state.active;
+    record_file_open(state, tab_id, path);
+    let cfg = state.config.clone();
+    let payload = format!(
+        "{{\"path\":\"{}\"}}",
+        crate::hooks::json_escape(&path.to_string_lossy())
+    );
+    crate::hooks::fire_post(&cfg, crate::hooks::HookEvent::OpenPost, &payload);
+}
+
+/// UX-FIX-1218：执行一个选定打开动作（`:file` 菜单 / 参数直执行共用）。
+/// block 命令交 run 循环挂起；文本类规则遵守 `terminal_in_new_window`。
+fn apply_open_action(
+    state: &mut AppState,
+    msg: &mut Option<String>,
+    path: &std::path::Path,
+    action: crate::opener::OpenAction,
+    text_like: bool,
+    run_dir: &std::path::Path,
+) {
+    match crate::opener::run_open_action(&action, path) {
+        Ok(Some(cmd)) => {
+            record_open_post(state, path);
+            if text_like && state.config.ui.terminal_in_new_window {
+                match run_external_target_with_dir(&state.config.ui, &cmd, run_dir) {
+                    ExternalRun::Multiplexer(m) => {
+                        if !m.is_empty() {
+                            *msg = Some(m);
+                        } else {
+                            *msg = None;
+                        }
+                    }
+                    ExternalRun::CurrentPane(cmd) => {
+                        state.pending_external = Some(cmd);
+                        *msg = None;
+                    }
+                }
+            } else {
+                state.pending_external = Some(cmd);
+                *msg = None;
+            }
+        }
+        Ok(None) => {
+            record_open_post(state, path);
+            *msg = None;
+        }
+        Err(e) => {
+            let cfg = state.config.clone();
+            let payload = format!(
+                "{{\"error\":\"{}\"}}",
+                crate::hooks::json_escape(&e.to_string())
+            );
+            crate::hooks::fire_post(&cfg, crate::hooks::HookEvent::OpenFailed, &payload);
+            *msg = Some(format!("打开失败: {e}"));
+        }
+    }
+}
+
+/// UX-FIX-1218：执行 `:file` 菜单中名称对应的打开方式。归档成员解压为
+/// 只读临时副本后走同一 opener；远端沿用临时副本 + 自动上传 watcher。
+pub(crate) fn execute_open_menu_choice(
+    state: &mut AppState,
+    msg: &mut Option<String>,
+    name: &str,
+) -> Result<(), String> {
+    let (item, loc, run_dir) = {
+        let tab = state.active_tab();
+        let item = tab
+            .focused_entries()
+            .get(tab.focused_cursor())
+            .cloned()
+            .ok_or_else(|| "file: 无选中条目".to_owned())?;
+        if item.is_dir {
+            return Err("file: 目录请直接 Enter 进入".to_owned());
+        }
+        (
+            item,
+            tab.focused_location().clone(),
+            tab.focus_base().to_path_buf(),
+        )
+    };
+    match loc {
+        Location::Physical(base) => {
+            let path = base.join(&item.name);
+            let action = crate::opener::action_by_name(name, &state.config.opener, &path)
+                .ok_or_else(|| format!("file: 未知打开方式 `{name}`"))?;
+            let text_like = crate::opener::is_text_like(&path);
+            apply_open_action(state, msg, &path, action, text_like, &run_dir);
+        }
+        Location::Archive { host, inner } => {
+            if crate::archive::index_pending(&host) {
+                return Err("file: 归档索引尚未完成，请稍后重试".to_owned());
+            }
+            let inner_s = crate::archive::normalize_inner(inner.to_string_lossy().as_ref());
+            let full_inner = if inner_s.is_empty() {
+                item.name.clone()
+            } else {
+                format!("{inner_s}/{}", item.name)
+            };
+            let tmp = extract_member_to_temp(state, &host, &full_inner)?;
+            let action = crate::opener::action_by_name(name, &state.config.opener, &tmp)
+                .ok_or_else(|| format!("file: 未知打开方式 `{name}`"))?;
+            let text_like = crate::opener::is_text_like(&tmp);
+            let archive_run_dir = host
+                .parent()
+                .filter(|p| p.is_dir())
+                .map(std::path::Path::to_path_buf)
+                .unwrap_or_else(|| run_dir.clone());
+            apply_open_action(state, msg, &tmp, action, text_like, &archive_run_dir);
+        }
+        Location::Remote { remote, path } => {
+            let full = if path == std::path::Path::new("/") {
+                PathBuf::from(format!("/{}", item.name))
+            } else {
+                path.join(&item.name)
+            };
+            if name == "open" {
+                match remote_open_file(state, &remote, &full) {
+                    Ok(m) => *msg = m,
+                    Err(e) => *msg = Some(e),
+                }
+            } else {
+                let tmp = remote_download_copy(state, &remote, &full)?;
+                spawn_upload_watcher(state, &remote, &tmp, &full);
+                let action = crate::opener::action_by_name(name, &state.config.opener, &tmp)
+                    .ok_or_else(|| format!("file: 未知打开方式 `{name}`"))?;
+                let text_like = crate::opener::is_text_like(&tmp);
+                apply_open_action(state, msg, &tmp, action, text_like, &run_dir);
+            }
+        }
+    }
+    Ok(())
 }
 
 /// IMGUX / open_selected 共用：打开物理文件（可执行特例、opener 分层、记录与钩子）。

@@ -3282,3 +3282,49 @@ fn search_ux6_r_starts_replace_and_keymap_rebindable() {
     ));
     assert!(state.replace.is_none());
 }
+
+#[test]
+fn ux_fix_1218_grep_async_streams_results_and_rejects_bad_regex() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path().join("root");
+    fs::create_dir_all(root.join("sub")).unwrap();
+    fs::write(root.join("a.txt"), "zero\nneedle one\n").unwrap();
+    fs::write(root.join("sub/b.txt"), "needle two\nneedle three\n").unwrap();
+    fs::write(root.join("skip.bin"), b"needle\0binary").unwrap();
+    let mut lf = crate::state::LiveFindState::new_grep_async(
+        root.clone(),
+        "needle".to_owned(),
+        crate::search::GrepScope::Dir(root.clone()),
+        false,
+        crate::search::GREP_MAX_FILE_BYTES,
+    )
+    .unwrap();
+    assert!(lf.scanning, "后台 worker 启动中");
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while lf.scanning && std::time::Instant::now() < deadline {
+        lf.drain(256);
+        if lf.scanning {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    }
+    assert!(!lf.scanning, "后台 grep 应完成");
+    assert_eq!(lf.all.len(), 3, "跳过二进制/不匹配文件");
+    assert!(
+        lf.all
+            .iter()
+            .any(|i| i.text == "needle one" && i.line == Some(2))
+    );
+    assert!(lf.all.iter().any(|i| i.text == "needle three"));
+    assert_eq!(lf.filtered.len(), 3, "grep 结果不受路径词二次过滤");
+    // 非法正则同步报错，不 spawn。
+    assert!(
+        crate::state::LiveFindState::new_grep_async(
+            root.clone(),
+            "([".to_owned(),
+            crate::search::GrepScope::Dir(root),
+            false,
+            crate::search::GREP_MAX_FILE_BYTES,
+        )
+        .is_err()
+    );
+}

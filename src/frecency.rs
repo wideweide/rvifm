@@ -122,16 +122,10 @@ fn ci_starts_with(haystack: &str, needle: &str) -> bool {
     }
 }
 
-/// 分级匹配（M8-1）。`query` 为空 → 0 档（纯按 aging 分数排序，书签除外）。
-pub fn grade_for(entry: &SnapshotEntry, query: &str) -> Grade {
-    let is_bookmark = !entry.keyword.is_empty();
-    // M75-2：空查询不置顶书签（上游无查询只按分数排序）；filter_jump 会直接返回全部。
+/// 路径本身的分级（不含 keyword）——leaf 精确/前缀/包含 → 中间段前缀 → 子串。
+fn grade_path_for(entry: &SnapshotEntry, query: &str) -> Grade {
     if query.is_empty() {
         return Grade::None;
-    }
-    // 7：书签关键字命中（前缀，ci）。
-    if is_bookmark && ci_starts_with(&entry.keyword, query) {
-        return Grade::BookmarkKeyword;
     }
     let leaf = leaf_of(&entry.path);
     // 5/4/3：文件名精确（smart-case）→ 前缀 → 包含。
@@ -162,10 +156,20 @@ pub fn grade_for(entry: &SnapshotEntry, query: &str) -> Grade {
     if ci_contains(&entry.path, query) {
         return Grade::Substring;
     }
-    // M75-2：删除 BookmarkOnly 兜底——书签也必须与查询真实匹配才显示，
-    // 与上游 frecency 的「书签不置顶、不靠兜底混入」对齐。
-    let _ = is_bookmark;
     Grade::None
+}
+
+/// 分级匹配（M8-1/M75-2）。`query` 为空 → 0 档（纯按 aging 分数排序）。
+/// UX-FIX-1218：书签 keyword 命中统一置顶（包含/前缀均优先于路径档位，
+/// 对齐上游 keyword exact/prefix/contains 三档均高于最后路径段）。
+pub fn grade_for(entry: &SnapshotEntry, query: &str) -> Grade {
+    if query.is_empty() {
+        return Grade::None;
+    }
+    if !entry.keyword.is_empty() && ci_contains(&entry.keyword, query) {
+        return Grade::BookmarkKeyword;
+    }
+    grade_path_for(entry, query)
 }
 
 /// M23-1：多词查询匹配分级——每词独立 grade_for 取最低档；词按序出现在
@@ -176,14 +180,10 @@ pub fn grade_for_multi(entry: &SnapshotEntry, query: &str) -> Grade {
     if words.len() <= 1 {
         return grade_for(entry, query);
     }
-    let mut min = Grade::BookmarkKeyword;
+    // 所有词都必须命中（与既有过滤语义一致）。
     for w in &words {
-        let g = grade_for(entry, w);
-        if g == Grade::None {
+        if grade_for(entry, w) == Grade::None {
             return Grade::None;
-        }
-        if g.rank() < min.rank() {
-            min = g;
         }
     }
     // ordered 判定：词按序出现在路径（ci 顺序扫描，命中点后移）。
@@ -201,10 +201,26 @@ pub fn grade_for_multi(entry: &SnapshotEntry, query: &str) -> Grade {
             }
         }
     }
-    if !ordered && min.rank() > Grade::Substring.rank() {
-        min = Grade::Substring;
+    // UX-FIX-1218：对齐上游 `_query_grade_expr`——最后词决定最后路径段
+    // 精确/前缀/包含/中间段/子串档位（而不是各词最低档稀释）；keyword
+    // 命中完整查询时仍置顶。乱序命中降为 Substring 上限。
+    let last = words[words.len() - 1];
+    let mut g = grade_path_for(entry, last);
+    if g == Grade::None {
+        // 最后词仅在 keyword 或完整查询中出现时兜底，避免全词命中的
+        // 合法条目被误过滤。
+        g = grade_path_for(entry, query);
+        if g == Grade::None {
+            g = Grade::Substring;
+        }
     }
-    min
+    if !entry.keyword.is_empty() && ci_contains(&entry.keyword, query) {
+        g = Grade::BookmarkKeyword;
+    }
+    if !ordered && g.rank() > Grade::Substring.rank() {
+        g = Grade::Substring;
+    }
+    g
 }
 
 /// 查询结果条目：aging 后分数 + 分级。
@@ -1693,14 +1709,7 @@ fn pick_score_candidates(
     ranked: &[ScoredEntry],
     candidates: &str,
     topic: &str,
-) -> Vec<(String, String, f64)> {
-    let score_of = |path: &str, topic: &str| -> f64 {
-        ranked
-            .iter()
-            .find(|e| e.path == path && e.topic == topic)
-            .map(|e| e.score)
-            .unwrap_or(0.0)
-    };
+) -> Vec<(String, String, f64, String)> {
     candidates
         .lines()
         .filter_map(|line| {
@@ -1708,7 +1717,10 @@ fn pick_score_candidates(
             if path.is_empty() {
                 None
             } else {
-                Some((path.clone(), topic.to_owned(), score_of(&path, topic)))
+                let hit = ranked.iter().find(|e| e.path == path && e.topic == topic);
+                let score = hit.map(|e| e.score).unwrap_or(0.0);
+                let keyword = hit.map(|e| e.keyword.clone()).unwrap_or_default();
+                Some((path, topic.to_owned(), score, keyword))
             }
         })
         .collect()
@@ -1782,36 +1794,24 @@ fn topic_matches(topic: &str, entry_topic: &str) -> bool {
     topic == "unified" && (entry_topic == "dir" || entry_topic == "file") || topic == entry_topic
 }
 
-/// query 过滤：叶子/全路径 ci 子串；keyword 命中纳入结果（置顶由排序保证）。
-fn query_matches(e: &ScoredEntry, query: &str) -> bool {
-    query.is_empty()
-        || ci_contains(leaf_of(&e.path), query)
-        || ci_contains(&e.path, query)
-        || (!e.keyword.is_empty() && ci_contains(&e.keyword, query))
-}
-
-/// keyword 命中（grade 7 置顶）：非空 keyword 且 query 为其子串。
-fn keyword_hit(e: &ScoredEntry, query: &str) -> bool {
-    !query.is_empty() && !e.keyword.is_empty() && ci_contains(&e.keyword, query)
-}
-
 /// 过滤 + 排序（keyword 命中置顶 → score 降序 → 路径字典序）+ limit。
-fn list_entries(ranked: &[ScoredEntry], opts: &ListOptions) -> Vec<ScoredEntry> {
-    let mut entries: Vec<&ScoredEntry> = ranked
+fn list_entries(ranked_entries: &[ScoredEntry], opts: &ListOptions) -> Vec<ScoredEntry> {
+    let mut topic_entries: Vec<ScoredEntry> = ranked_entries
         .iter()
         .filter(|e| topic_matches(&opts.topic, &e.topic))
-        .filter(|e| query_matches(e, &opts.query))
+        .cloned()
         .collect();
-    entries.sort_by(|a, b| {
-        keyword_hit(b, &opts.query)
-            .cmp(&keyword_hit(a, &opts.query))
-            .then(b.score.total_cmp(&a.score))
-            .then(a.path.cmp(&b.path))
-    });
+    let entries = if opts.query.trim().is_empty() {
+        ranked(&mut topic_entries);
+        topic_entries
+    } else {
+        crate::app::exec::filter_jump(&topic_entries, &opts.query)
+    };
     if opts.limit > 0 {
-        entries.truncate(opts.limit);
+        entries.into_iter().take(opts.limit).collect()
+    } else {
+        entries
     }
-    entries.into_iter().cloned().collect()
 }
 
 /// `rvifm list [--topic <t>] [--query <q>] [--limit N] [--json]`（FRE-1）：
@@ -1831,9 +1831,9 @@ pub fn cmd_list(args: Vec<String>) -> std::io::Result<()> {
     // stdout 为 TTY 或显式 --interactive → 交互式选择器（等价
     // `rvifm list | rvifm pick`，少一次 fork；FRE-INTEG 支持命令替换捕获）。
     if opts.interactive || std::io::stdout().is_terminal() {
-        let tuples: Vec<(String, String, f64)> = entries
+        let tuples: Vec<(String, String, f64, String)> = entries
             .iter()
-            .map(|e| (e.path.clone(), e.topic.clone(), e.score))
+            .map(|e| (e.path.clone(), e.topic.clone(), e.score, e.keyword.clone()))
             .collect();
         return pick_interactive(&tuples, &opts.query);
     }
@@ -2017,17 +2017,21 @@ pub fn cmd_pick(args: Vec<String>) -> std::io::Result<()> {
 
     // stdout 为 TTY → 交互式选择器；否则 fzf filter 语义。
     if !std::io::stdout().is_terminal() {
-        let mut hit: Vec<&(String, String, f64)> = out
-            .iter()
-            .filter(|(path, _, _)| {
-                initial_query.is_empty()
-                    || ci_contains(leaf_of(path), &initial_query)
-                    || ci_contains(path, &initial_query)
-            })
-            .collect();
-        if !opts.no_sort {
-            hit.sort_by(|a, b| b.2.total_cmp(&a.2).then(a.0.cmp(&b.0)));
-        }
+        let hit: Vec<(String, String, f64, String)> = if opts.no_sort {
+            if initial_query.trim().is_empty() {
+                out.clone()
+            } else {
+                // UX-FIX-1218：过滤与选择器/TUI 同源（多词/关键词命中），
+                // --no-sort 只保留输入顺序，不另走整串子串过滤。
+                let accepted = pick_matches(&initial_query, &out);
+                out.iter()
+                    .filter(|cand| accepted.iter().any(|a| a.0 == cand.0 && a.1 == cand.1))
+                    .cloned()
+                    .collect()
+            }
+        } else {
+            pick_matches(&initial_query, &out)
+        };
         if hit.is_empty() {
             // --exit-0：空匹配退出 0（fzf 语义）。
             if opts.exit_0 {
@@ -2044,7 +2048,7 @@ pub fn cmd_pick(args: Vec<String>) -> std::io::Result<()> {
         let mut w = std::io::BufWriter::new(stdout.lock());
         // filter 语义：输出全部命中（fzf filter 同款）；--print0 NUL 分隔。
         // --multi 仅交互 UI 多选有意义（交互 UI 侧）。
-        for (path, _, _) in hit.into_iter() {
+        for (path, _, _, _) in hit.into_iter() {
             if opts.print0 {
                 write!(w, "{path}\0")?;
             } else {
@@ -2066,30 +2070,32 @@ pub fn cmd_cmd(args: Vec<String>) -> std::io::Result<()> {
         .find(|a| !a.starts_with('-'))
         .unwrap_or_default();
     let scores = cmd_scores();
-    let mut candidates: Vec<(String, String, f64)> = crate::shell_history::read_all_commands()
-        .into_iter()
-        .filter(|line| !line.trim().is_empty())
-        .map(|line| {
-            let name = line.split_whitespace().next().unwrap_or("").to_owned();
-            (
-                line,
-                "cmd".to_owned(),
-                scores.get(&name).copied().unwrap_or(0.0),
-            )
-        })
-        .collect();
+    let mut candidates: Vec<(String, String, f64, String)> =
+        crate::shell_history::read_all_commands()
+            .into_iter()
+            .filter(|line| !line.trim().is_empty())
+            .map(|line| {
+                let name = line.split_whitespace().next().unwrap_or("").to_owned();
+                (
+                    line,
+                    "cmd".to_owned(),
+                    scores.get(&name).copied().unwrap_or(0.0),
+                    String::new(),
+                )
+            })
+            .collect();
     candidates.sort_by(|a, b| b.2.total_cmp(&a.2).then(a.0.cmp(&b.0)));
     if !std::io::stdout().is_terminal() {
         let hits: Vec<_> = candidates
             .into_iter()
-            .filter(|(line, _, _)| query.is_empty() || ci_contains(line, &query))
+            .filter(|(line, _, _, _)| query.is_empty() || ci_contains(line, &query))
             .collect();
         if hits.is_empty() {
             std::process::exit(1);
         }
         let stdout = std::io::stdout();
         let mut w = std::io::BufWriter::new(stdout.lock());
-        for (line, _, _) in hits {
+        for (line, _, _, _) in hits {
             writeln!(w, "{line}")?;
         }
         return Ok(());
@@ -2177,7 +2183,7 @@ impl PickState {
         self.y_pending = false;
     }
 
-    fn select_current(&self, hits: &[(String, String, f64)]) -> PickAction {
+    fn select_current(&self, hits: &[(String, String, f64, String)]) -> PickAction {
         if hits.is_empty() {
             return PickAction::NoMatch;
         }
@@ -2187,8 +2193,8 @@ impl PickState {
 
     fn selected_entries<'a>(
         &self,
-        hits: &'a [(String, String, f64)],
-    ) -> Vec<&'a (String, String, f64)> {
+        hits: &'a [(String, String, f64, String)],
+    ) -> Vec<&'a (String, String, f64, String)> {
         if hits.is_empty() {
             return Vec::new();
         }
@@ -2209,7 +2215,7 @@ impl PickState {
     }
 
     /// Normal `yf`/`yn`/`yc`/`yC` 与 Visual `y` 的复制动作（仅剪贴板，不写 redb）。
-    fn copy_yank(&mut self, kind: char, hits: &[(String, String, f64)]) {
+    fn copy_yank(&mut self, kind: char, hits: &[(String, String, f64, String)]) {
         let selected = self.selected_entries(hits);
         if selected.is_empty() {
             self.message = Some("无选中条目".to_owned());
@@ -2265,7 +2271,7 @@ impl PickState {
         }
     }
 
-    fn handle_key(&mut self, key: KeyEvent, hits: &[(String, String, f64)]) -> PickAction {
+    fn handle_key(&mut self, key: KeyEvent, hits: &[(String, String, f64, String)]) -> PickAction {
         if key.kind != KeyEventKind::Press {
             return PickAction::Continue;
         }
@@ -2280,7 +2286,11 @@ impl PickState {
         }
     }
 
-    fn handle_search(&mut self, key: KeyEvent, hits: &[(String, String, f64)]) -> PickAction {
+    fn handle_search(
+        &mut self,
+        key: KeyEvent,
+        hits: &[(String, String, f64, String)],
+    ) -> PickAction {
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
         let alt = key.modifiers.contains(KeyModifiers::ALT);
         let bottom = hits.len().saturating_sub(1);
@@ -2323,7 +2333,11 @@ impl PickState {
         PickAction::Continue
     }
 
-    fn handle_normal_like(&mut self, key: KeyEvent, hits: &[(String, String, f64)]) -> PickAction {
+    fn handle_normal_like(
+        &mut self,
+        key: KeyEvent,
+        hits: &[(String, String, f64, String)],
+    ) -> PickAction {
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
         let alt = key.modifiers.contains(KeyModifiers::ALT);
         if ctrl || alt {
@@ -2396,11 +2410,7 @@ impl PickState {
             }
             KeyCode::Char('w') => {
                 self.preview = !self.preview;
-                self.message = Some(if self.preview {
-                    "已打开预览".to_owned()
-                } else {
-                    "已关闭预览".to_owned()
-                });
+                self.message = None;
             }
             KeyCode::Char('v') => {
                 self.cursor = self.effective_cursor(hits.len());
@@ -2438,7 +2448,11 @@ impl PickState {
         PickAction::Continue
     }
 
-    fn handle_visual(&mut self, key: KeyEvent, hits: &[(String, String, f64)]) -> PickAction {
+    fn handle_visual(
+        &mut self,
+        key: KeyEvent,
+        hits: &[(String, String, f64, String)],
+    ) -> PickAction {
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
         let alt = key.modifiers.contains(KeyModifiers::ALT);
         if ctrl || alt {
@@ -2490,7 +2504,7 @@ impl PickState {
                     let hi = anchor.max(cur);
                     let paths: Vec<String> = hits[lo..=hi]
                         .iter()
-                        .map(|(path, _, _)| path.clone())
+                        .map(|(path, _, _, _)| path.clone())
                         .collect();
                     let all_marked = paths.iter().all(|p| self.tags.contains(p));
                     for path in paths {
@@ -2525,27 +2539,45 @@ impl PickState {
     }
 }
 
-/// 候选过滤与排序（叶子/全路径 ci 子串；score 降序再按路径）。
-fn pick_matches(q: &str, candidates: &[(String, String, f64)]) -> Vec<(String, String, f64)> {
-    let mut hit: Vec<(String, String, f64)> = candidates
+/// 候选过滤与排序（UX-FIX-1218）：与 TUI `o` 共用 `filter_jump` 分级排序；
+/// 空查询按分数降序/路径；候选保留 keyword 参与关键字匹配。
+fn pick_matches(
+    q: &str,
+    candidates: &[(String, String, f64, String)],
+) -> Vec<(String, String, f64, String)> {
+    let mut entries: Vec<ScoredEntry> = candidates
         .iter()
-        .filter(|(path, _, _)| {
-            q.is_empty() || ci_contains(leaf_of(path), q) || ci_contains(path, q)
+        .map(|(path, topic, score, keyword)| ScoredEntry {
+            path: path.clone(),
+            topic: topic.clone(),
+            keyword: keyword.clone(),
+            score: *score,
+            grade: Grade::None,
+            last_visit: 0,
         })
-        .cloned()
         .collect();
-    hit.sort_by(|a, b| b.2.total_cmp(&a.2).then(a.0.cmp(&b.0)));
-    hit
+    let filtered = if q.trim().is_empty() {
+        ranked(&mut entries);
+        entries
+    } else {
+        crate::app::exec::filter_jump(&entries, q)
+    };
+    filtered
+        .into_iter()
+        .map(|e| (e.path, e.topic, e.score, e.keyword))
+        .collect()
 }
 
 /// 交互选择主循环（与终端后端解耦：stdout TTY 与 /dev/tty 分支共用）。
 fn run_pick_loop<B: ratatui::backend::Backend>(
     terminal: &mut ratatui::Terminal<B>,
-    candidates: &[(String, String, f64)],
+    candidates: &[(String, String, f64, String)],
     initial_query: &str,
     icons_enabled: bool,
+    preview_default: bool,
 ) -> PickOutcome {
     let mut state = PickState::new(initial_query);
+    state.preview = preview_default;
     // AUDIT-3：预览与 TUI 同源——图像经 ImageEngine（与 TUI 预览一致）。
     let mut image_engine = crate::image::ImageEngine::detect();
     loop {
@@ -2576,9 +2608,10 @@ fn run_pick_loop<B: ratatui::backend::Backend>(
 /// FRE-INTEG：在非 TTY stdout 上运行 `/dev/tty` 交互终端。
 /// 返回清屏/raw 模式已恢复后的选择结果。
 fn run_pick_on_tty(
-    candidates: &[(String, String, f64)],
+    candidates: &[(String, String, f64, String)],
     initial_query: &str,
     icons_enabled: bool,
+    preview_default: bool,
 ) -> std::io::Result<PickOutcome> {
     use ratatui::backend::CrosstermBackend;
     use ratatui::crossterm::execute;
@@ -2615,7 +2648,13 @@ fn run_pick_on_tty(
             return Err(e);
         }
     };
-    let outcome = run_pick_loop(&mut terminal, candidates, initial_query, icons_enabled);
+    let outcome = run_pick_loop(
+        &mut terminal,
+        candidates,
+        initial_query,
+        icons_enabled,
+        preview_default,
+    );
     let _ = terminal.show_cursor();
     let _ = execute!(terminal.backend_mut(), LeaveAlternateScreen);
     let _ = disable_raw_mode();
@@ -2628,7 +2667,7 @@ fn run_pick_on_tty(
 /// （命令替换）时把 UI 渲染到 `/dev/tty`，仅把选中路径写到 stdout。
 /// **纯只读**：不写 redb/events.pending、不推进 tick。
 fn pick_interactive(
-    candidates: &[(String, String, f64)],
+    candidates: &[(String, String, f64, String)],
     initial_query: &str,
 ) -> std::io::Result<()> {
     // 与 TUI 对齐：读取用户配置的主题/图标选项（只读，不创建/不写配置）。
@@ -2637,13 +2676,20 @@ fn pick_interactive(
         let _ = crate::theme::activate(name);
     }
     let icons_enabled = cfg.ui.icons;
+    let preview_default = cfg.frecency.pick_preview;
     let outcome = if std::io::stdout().is_terminal() {
         let mut terminal = ratatui::init();
-        let outcome = run_pick_loop(&mut terminal, candidates, initial_query, icons_enabled);
+        let outcome = run_pick_loop(
+            &mut terminal,
+            candidates,
+            initial_query,
+            icons_enabled,
+            preview_default,
+        );
         ratatui::restore();
         outcome
     } else {
-        run_pick_on_tty(candidates, initial_query, icons_enabled)?
+        run_pick_on_tty(candidates, initial_query, icons_enabled, preview_default)?
     };
     match outcome {
         PickOutcome::Selected(path) => {
@@ -2677,7 +2723,7 @@ fn pick_popup_rect(area: ratatui::layout::Rect) -> ratatui::layout::Rect {
 fn draw_pick_ui(
     frame: &mut ratatui::Frame,
     state: &mut PickState,
-    hits: &[(String, String, f64)],
+    hits: &[(String, String, f64, String)],
     image_engine: &mut crate::image::ImageEngine,
     icons_enabled: bool,
 ) {
@@ -2744,7 +2790,7 @@ fn draw_pick_ui(
     let items: Vec<ListItem> = hits
         .iter()
         .enumerate()
-        .map(|(idx, (path, topic, score))| {
+        .map(|(idx, (path, topic, score, _keyword))| {
             let is_dir = topic == "dir";
             let icon_path = if is_dir {
                 std::path::PathBuf::from(format!("{path}/"))
@@ -2753,7 +2799,7 @@ fn draw_pick_ui(
             };
             let icon = crate::icons::icon_for_active(&icon_path);
             let icon_s = crate::app::icon_prefix(icon.glyph, is_dir, icons_enabled);
-            let score_text = format!("{score:>7.1}");
+            let score_text = format!("{score:>8.4}");
             let used = crate::app::LIST_LEADING_BLANK.chars().count()
                 + icon_s.chars().count()
                 + score_text.len()
@@ -2800,38 +2846,85 @@ fn draw_pick_ui(
     state.scroll = ls.offset();
 
     if preview_area.width > 0 && preview_area.height > 0 {
-        let pane = Block::bordered()
-            .border_type(BorderType::Rounded)
-            .title("预览");
-        let preview_inner = pane.inner(preview_area);
-        frame.render_widget(pane, preview_area);
-        if let Some((path, _, _)) = hits.get(sel_idx) {
+        let [preview_title, preview_box] =
+            ratatui::layout::Layout::vertical([Constraint::Length(1), Constraint::Min(0)])
+                .areas(preview_area);
+        let current = hits.get(sel_idx);
+        if let Some((path, topic, _, _)) = current {
+            let shown = path.replace('\\', "/");
+            let show_path = {
+                use unicode_width::UnicodeWidthStr;
+                shown.width() > preview_title.width as usize
+            };
+            frame.render_widget(
+                Paragraph::new(Line::from(shown)).style(crate::app::vifm_style("TopLineSel")),
+                preview_title,
+            );
+            let pane = Block::bordered()
+                .border_type(BorderType::Rounded)
+                .border_style(crate::app::pane_border_style(true));
+            let preview_inner = pane.inner(preview_box);
+            frame.render_widget(pane, preview_box);
             let p = std::path::Path::new(path);
-            if crate::preview::preview_kind(p) == crate::preview::PreviewKind::Image {
-                // 图像与 TUI 同源：ImageEngine 协议探测 + halfblocks 回退。
-                if image_engine.render_file(frame, preview_inner, p).is_err() {
-                    frame.render_widget(Paragraph::new("图片渲染失败（损坏/超大）"), preview_inner);
-                }
-            } else {
-                // M59-1：文本预览与 TUI 查看器共用 `highlight::styled_lines`（同源高亮）。
-                let text =
-                    crate::preview::read_text_preview(p, preview_inner.height.max(1) as usize);
-                let lines: Vec<String> = text
-                    .lines()
-                    .take(preview_inner.height.max(1) as usize)
-                    .map(str::to_owned)
-                    .collect();
-                let dark = crate::theme::active_variant() != opaline::schema::ThemeVariant::Light;
-                if let Some(styled) = crate::highlight::styled_lines(p, &lines, dark) {
-                    frame.render_widget(Paragraph::new(styled), preview_inner);
-                } else {
-                    let preview =
-                        crate::preview::render_preview(p, preview_inner.height.max(1) as usize);
-                    frame.render_widget(preview.into_paragraph(), preview_inner);
+            if preview_inner.width > 0 && preview_inner.height > 0 {
+                match crate::preview::preview_kind(p) {
+                    crate::preview::PreviewKind::Image => {
+                        // 图像与 TUI 同源：ImageEngine 协议探测 + halfblocks 回退。
+                        if image_engine.render_file(frame, preview_inner, p).is_err() {
+                            frame.render_widget(
+                                Paragraph::new("图片渲染失败（损坏/超大）"),
+                                preview_inner,
+                            );
+                        }
+                    }
+                    crate::preview::PreviewKind::Archive
+                    | crate::preview::PreviewKind::Office
+                    | crate::preview::PreviewKind::Pdf => {
+                        // 不在外部选择器渲染线程打开/解码重型归档/Office/PDF；
+                        // 统一显示与 TUI 同源的 METADATA 面板（不阻塞光标移动）。
+                        let lines = crate::app::metadata_panel::metadata_lines_with_path(
+                            p,
+                            preview_inner.width,
+                            show_path,
+                        );
+                        frame.render_widget(Paragraph::new(lines), preview_inner);
+                    }
+                    crate::preview::PreviewKind::Directory => {
+                        let preview =
+                            crate::preview::render_preview(p, preview_inner.height.max(1) as usize);
+                        frame.render_widget(preview.into_paragraph(), preview_inner);
+                    }
+                    crate::preview::PreviewKind::Text => {
+                        let text = crate::preview::read_text_preview(
+                            p,
+                            preview_inner.height.max(1) as usize,
+                        );
+                        let lines: Vec<String> = text
+                            .lines()
+                            .take(preview_inner.height.max(1) as usize)
+                            .map(str::to_owned)
+                            .collect();
+                        let dark =
+                            crate::theme::active_variant() != opaline::schema::ThemeVariant::Light;
+                        if let Some(styled) = crate::highlight::styled_lines(p, &lines, dark) {
+                            frame.render_widget(Paragraph::new(styled), preview_inner);
+                        } else {
+                            let preview = crate::preview::render_preview(
+                                p,
+                                preview_inner.height.max(1) as usize,
+                            );
+                            frame.render_widget(preview.into_paragraph(), preview_inner);
+                        }
+                    }
                 }
             }
+            let _ = topic;
         } else {
-            frame.render_widget(Paragraph::new("（无候选）"), preview_inner);
+            frame.render_widget(Paragraph::new("（无候选）"), preview_title);
+            let pane = Block::bordered()
+                .border_type(BorderType::Rounded)
+                .border_style(crate::app::pane_border_style(false));
+            frame.render_widget(pane, preview_box);
         }
     }
 
@@ -2932,11 +3025,26 @@ mod tests {
             .collect()
     }
 
-    fn sample_hits() -> Vec<(String, String, f64)> {
+    fn sample_hits() -> Vec<(String, String, f64, String)> {
         vec![
-            ("/tmp/proj-alpha".to_owned(), "dir".to_owned(), 9.0),
-            ("/tmp/proj-beta".to_owned(), "dir".to_owned(), 5.0),
-            ("/tmp/other".to_owned(), "dir".to_owned(), 1.0),
+            (
+                "/tmp/proj-alpha".to_owned(),
+                "dir".to_owned(),
+                9.0,
+                String::new(),
+            ),
+            (
+                "/tmp/proj-beta".to_owned(),
+                "dir".to_owned(),
+                5.0,
+                String::new(),
+            ),
+            (
+                "/tmp/other".to_owned(),
+                "dir".to_owned(),
+                1.0,
+                String::new(),
+            ),
         ]
     }
 
@@ -2984,6 +3092,38 @@ mod tests {
 
         // 0：完全不匹配。
         assert_eq!(grade_for(&snap("/w/x/y.md", "", 1.0), "qqq"), Grade::None);
+    }
+
+    #[test]
+    fn ux_fix_1218_multiword_last_word_priority_and_keyword_contains() {
+        // 最后词决定最后路径段档位：精确 > 前缀 > 包含；早期词仅子串不稀释。
+        assert_eq!(
+            grade_for_multi(&snap("/w/proj/notes", "", 1.0), "proj notes"),
+            Grade::NameExact
+        );
+        assert_eq!(
+            grade_for_multi(&snap("/w/proj/notes-extra", "", 1.0), "proj notes"),
+            Grade::NamePrefix
+        );
+        assert_eq!(
+            grade_for_multi(&snap("/w/proj/xnotes", "", 1.0), "proj notes"),
+            Grade::NameContains
+        );
+        // 乱序全命中降为 Substring 上限。
+        assert_eq!(
+            grade_for_multi(&snap("/f/notes/proj", "", 1.0), "proj notes"),
+            Grade::Substring
+        );
+        // keyword 包含查询（非前缀）仍优先置顶。
+        assert_eq!(
+            grade_for(&snap("/x/any", "myproj", 1.0), "proj"),
+            Grade::BookmarkKeyword
+        );
+        // 无匹配不显示。
+        assert_eq!(
+            grade_for_multi(&snap("/w/proj/notes", "", 1.0), "proj nope"),
+            Grade::None
+        );
     }
 
     #[test]
@@ -3351,6 +3491,7 @@ mod tests {
             lambda_unified: None,
             max_entries: None,
             ignore_patterns: Vec::new(),
+            pick_preview: true,
         });
         let events = [(
             1u64,
@@ -3411,6 +3552,7 @@ mod tests {
             lambda_cmd: None,
             max_entries: None,
             ignore_patterns: Vec::new(),
+            pick_preview: true,
         });
         let events = [
             (1u64, rec("/d/x", 1)),
@@ -3444,6 +3586,7 @@ mod tests {
             lambda_cmd: None,
             max_entries: Some(10),
             ignore_patterns: Vec::new(),
+            pick_preview: true,
         });
         let tmp = TempDir::new().unwrap();
         let store = Store::open(&tmp.path().join("f.redb")).unwrap();
@@ -3715,8 +3858,8 @@ mod tests {
             file_main > 0.0 && file_proj == 0.0,
             "file 视角：文件有分、目录 0（{file_main}/{file_proj}）"
         );
-        assert!(as_dir.iter().all(|(_, t, _)| t == "dir"));
-        assert!(as_file.iter().all(|(_, t, _)| t == "file"));
+        assert!(as_dir.iter().all(|(_, t, _, _)| t == "dir"));
+        assert!(as_file.iter().all(|(_, t, _, _)| t == "file"));
     }
 
     #[test]
@@ -3727,7 +3870,7 @@ mod tests {
         assert!(ranked.is_empty());
         let out = pick_score_candidates(&ranked, "/a\n/b\n", "dir");
         assert_eq!(out.len(), 2);
-        assert!(out.iter().all(|(.., s)| *s == 0.0));
+        assert!(out.iter().all(|(_, _, s, _)| *s == 0.0));
     }
 
     #[test]
@@ -3896,6 +4039,65 @@ mod tests {
     }
 
     #[test]
+    fn ux_fix_1218_picker_hint_default_and_shared_query_grading() {
+        assert!(crate::config::FrecencyConfig::default().pick_preview);
+        let cfg: crate::config::Config =
+            toml::from_str("[frecency]\npick_preview = false\n").unwrap();
+        assert!(!cfg.frecency.pick_preview);
+        let candidates = sample_hits();
+        let hits = pick_matches("", &candidates);
+        let mut state = PickState::new("");
+        state.handle_key(press(KeyCode::Esc), &hits);
+        state.handle_key(press(KeyCode::Char('w')), &hits);
+        assert!(state.preview);
+        assert_eq!(state.message, None, "w 切换预览不写状态栏提示");
+        state.handle_key(press(KeyCode::Char('w')), &hits);
+        assert!(!state.preview);
+        assert_eq!(state.message, None);
+        // 外部候选与 TUI 共用 grading：最后路径段精确匹配 > 低分高命中；
+        // keyword 命中置顶。
+        let cands = vec![
+            ("/a/myproj".to_owned(), "dir".to_owned(), 9.0, String::new()),
+            ("/b/proj".to_owned(), "dir".to_owned(), 0.1, String::new()),
+            (
+                "/c/any".to_owned(),
+                "dir".to_owned(),
+                0.2,
+                "proj".to_owned(),
+            ),
+        ];
+        let out = pick_matches("proj", &cands);
+        assert_eq!(out[0].0, "/c/any", "keyword 命中置顶");
+        assert_eq!(out[1].0, "/b/proj", "最后段精确匹配优先于仅包含");
+        assert_eq!(out[2].0, "/a/myproj");
+    }
+
+    #[test]
+    fn ux_fix_1218_pick_archive_preview_shows_metadata_not_blocking_hint() {
+        let tmp = TempDir::new().unwrap();
+        let iso = tmp.path().join("big.iso");
+        std::fs::write(&iso, b"not really iso").unwrap();
+        let hits = vec![(
+            iso.to_string_lossy().into_owned(),
+            "file".to_owned(),
+            1.0,
+            String::new(),
+        )];
+        let mut state = PickState::new("");
+        state.preview = true;
+        let mut engine = crate::image::ImageEngine::halfblocks();
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(160, 24)).unwrap();
+        terminal
+            .draw(|f| draw_pick_ui(f, &mut state, &hits, &mut engine, true))
+            .unwrap();
+        let text = compact_backend(terminal.backend(), 160, 24);
+        assert!(text.contains("big.iso"), "路径标题: {text}");
+        assert!(text.contains("Size"), "归档预览显示同源 METADATA: {text}");
+        assert!(!text.contains("较大"), "不显示阻塞式提示: {text}");
+    }
+
+    #[test]
     fn pick_ui_preview_same_source_as_tui() {
         // AUDIT-3：pick 预览与 TUI 同源——共享 render_preview 内容直接可见；
         // FRE-PICK-UI：宽终端弹窗内双栏（主体 ≥60 列），窄终端降级单栏（预览隐藏）。
@@ -3909,6 +4111,7 @@ mod tests {
             tmp.path().join("hello.txt").to_string_lossy().into_owned(),
             "dir".to_owned(),
             1.0,
+            String::new(),
         )];
         let mut state = PickState::new("");
         state.preview = true;
@@ -3921,13 +4124,13 @@ mod tests {
             .draw(|f| draw_pick_ui(f, &mut state, &hits, &mut engine, true))
             .unwrap();
         let text = compact(terminal.backend(), 200, 20);
-        assert!(text.contains("预览"), "预览窗格标题: {text}");
         assert!(
             text.contains("line1"),
             "与 TUI 同源的 render_preview 内容: {text}"
         );
-        assert!(text.contains("hello.txt"), "候选列表可见: {text}");
+        assert!(text.contains("hello.txt"), "候选路径标题/列表可见: {text}");
         assert!(text.contains("FRECENCYSEARCH"), "状态栏模式 badge: {text}");
+        assert!(text.contains("1.0000"), "分数至少 4 位小数可见: {text}");
         // 窄终端：预览隐藏（单栏降级）。
         let mut narrow =
             ratatui::Terminal::new(ratatui::backend::TestBackend::new(40, 12)).unwrap();
@@ -3935,7 +4138,7 @@ mod tests {
             .draw(|f| draw_pick_ui(f, &mut state, &hits, &mut engine, true))
             .unwrap();
         let text2 = compact(narrow.backend(), 40, 12);
-        assert!(!text2.contains("预览"), "窄终端单栏无预览: {text2}");
+        assert!(!text2.contains("line1"), "窄终端单栏无预览内容: {text2}");
         // 列表可见性不在此断言——候选全路径长度随宿主变化（AUDIT-18 坑），
         // 40 列必然截断；列表渲染已由宽终端用例覆盖。
     }
@@ -3954,7 +4157,7 @@ mod tests {
             pick_popup_rect(ratatui::layout::Rect::new(0, 0, 2, 2)),
             ratatui::layout::Rect::new(0, 0, 1, 1)
         );
-        let hits: Vec<(String, String, f64)> = Vec::new();
+        let hits: Vec<(String, String, f64, String)> = Vec::new();
         let mut state = PickState::new("");
         let mut engine = crate::image::ImageEngine::halfblocks();
         let mut terminal =
@@ -4162,7 +4365,12 @@ mod tests {
         // yC 读取文件内容复制（临时文件）。
         let file = tmp.path().join("hello.txt");
         std::fs::write(&file, "hello content").unwrap();
-        let fhits = vec![(file.to_string_lossy().into_owned(), "file".to_owned(), 1.0)];
+        let fhits = vec![(
+            file.to_string_lossy().into_owned(),
+            "file".to_owned(),
+            1.0,
+            String::new(),
+        )];
         let mut content_state = PickState::new("");
         content_state.handle_key(press(KeyCode::Esc), &fhits);
         content_state.handle_key(press(KeyCode::Char('y')), &fhits);
@@ -4563,6 +4771,41 @@ mod tests {
         );
         assert_eq!(out[0].path, "/x/bookmarked", "keyword 命中置顶（grade 7）");
         assert_eq!(out.len(), 2, "keyword 命中 + 路径命中纳入，未命中排除");
+    }
+
+    #[test]
+    fn ux_fix_1218_list_query_uses_multiword_last_word_grading() {
+        let ranked: Vec<ScoredEntry> = [
+            ("/b/proj/notes-extra", "dir", 9.0),
+            ("/a/proj/notes", "dir", 1.0),
+            ("/c/notes/proj", "dir", 50.0),
+        ]
+        .into_iter()
+        .map(|(path, topic, score)| ScoredEntry {
+            path: path.to_owned(),
+            topic: topic.to_owned(),
+            keyword: String::new(),
+            score,
+            grade: Grade::None,
+            last_visit: 0,
+        })
+        .collect();
+        let out: Vec<String> = list_entries(
+            &ranked,
+            &ListOptions {
+                topic: "dir".into(),
+                query: "proj notes".into(),
+                ..Default::default()
+            },
+        )
+        .into_iter()
+        .map(|e| e.path)
+        .collect();
+        assert_eq!(
+            out,
+            vec!["/a/proj/notes", "/b/proj/notes-extra", "/c/notes/proj"],
+            "最后词精确 > 前缀 > 乱序降级（分数不影响档位）"
+        );
     }
 
     #[test]

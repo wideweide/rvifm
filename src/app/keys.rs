@@ -3113,15 +3113,7 @@ pub(crate) fn handle_key(
             }
             Some(Action::ClearPermanentFilter) => {
                 let cfg = state.config.clone();
-                let focus = state.active_tab().focus;
-                let tab = state.active_tab_mut();
-                if focus == crate::tab::Focus::Right {
-                    tab.right.filter = None;
-                    tab.right.refresh(cfg).ok();
-                } else {
-                    tab.filter = None;
-                    tab.refresh(cfg).ok();
-                }
+                state.active_tab_mut().apply_filter("", cfg);
                 *msg = Some("filter: 已清空（隐藏开关不变）".to_owned());
                 return Some(Outcome::Continue);
             }
@@ -3984,23 +3976,15 @@ pub(crate) fn handle_key(
                 input.switch_mode_map(None);
             }
         }
-        // FILTER-ESC：Esc 一并清除类型过滤与 `=` 过滤，回到全部。
+        // FILTER-ESC：Esc 一并清除类型过滤与 `=` 过滤，保留当前高亮条目与
+        // 视口相对位置（UX-FIX-1218）。
         {
             let tab = state.active_tab();
             let had_filter = tab.focused_filter().is_some();
             let had_type = tab.focused_type_filter() != crate::tab::TypeFilter::All;
             if had_filter || had_type {
                 let cfg = state.config.clone();
-                let tab = state.active_tab_mut();
-                if tab.focus == crate::tab::Focus::Right {
-                    tab.right.filter = None;
-                    tab.right.type_filter = crate::tab::TypeFilter::All;
-                    let _ = tab.right.refresh(cfg);
-                } else {
-                    tab.filter = None;
-                    tab.type_filter = crate::tab::TypeFilter::All;
-                    let _ = tab.refresh(cfg);
-                }
+                state.active_tab_mut().clear_filters_preserve(cfg);
                 *msg = None;
             }
         }
@@ -4762,6 +4746,47 @@ pub(crate) fn handle_mouse(
     }
     if !matches!(mode, InputMode::Normal) {
         return; // Command/Search 等输入模式忽略鼠标（SPEC M15 SIMPLIFIED）。
+    }
+    // UX-FIX-1218：预览区获得焦点时滚轮滚动预览渲染内容，不移动底层列表。
+    if matches!(
+        mouse.kind,
+        MouseEventKind::ScrollUp | MouseEventKind::ScrollDown
+    ) && (state.active_tab().preview_focus
+        || state
+            .active_tab()
+            .pane_frecency
+            .as_ref()
+            .is_some_and(|p| p.preview_focus))
+    {
+        let up = mouse.kind == MouseEventKind::ScrollUp;
+        let max_line = state
+            .preview_focus_lines()
+            .map(|l| l.len().saturating_sub(1))
+            .unwrap_or_else(|| {
+                state
+                    .active_tab()
+                    .viewer
+                    .as_ref()
+                    .map(|v| v.line_count.saturating_sub(1))
+                    .unwrap_or(0)
+            });
+        let tab = state.active_tab_mut();
+        if tab.preview_focus {
+            if let Some(v) = tab.viewer.as_mut() {
+                v.scroll = if up {
+                    v.scroll.saturating_sub(1)
+                } else {
+                    (v.scroll + 1).min(max_line)
+                };
+            }
+        } else if let Some(p) = tab.pane_frecency.as_mut() {
+            p.preview_scroll = if up {
+                p.preview_scroll.saturating_sub(1)
+            } else {
+                (p.preview_scroll + 1).min(max_line)
+            };
+        }
+        return;
     }
     if state.active_tab().pane_frecency.is_some() {
         if mouse.kind == MouseEventKind::Down(MouseButton::Left) {

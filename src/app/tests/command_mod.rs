@@ -696,20 +696,63 @@ fn exec_q_cd_help_unified_parse() {
 }
 
 #[test]
-fn feat3_file_command_shows_info() {
+fn ux_fix_1218_file_command_lists_openers_and_arg_executes() {
     let tmp = TempDir::new().unwrap();
     fs::write(tmp.path().join("a.txt"), "hello").unwrap();
     let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
-    // cursor 0 = a.txt（物理目录无过滤，排序后 a.txt 首位）。
+    // UX-FIX-1218：`:file` 对齐 vifm——列出当前条目可用打开方式（默认
+    // text/* 命中 edit_text + open，去重并保留系统默认）。
     match exec_command_impl(&mut state, "file") {
-        Ok(ExecOutcome::ShowInfo { path, text }) => {
-            assert_eq!(path, tmp.path().join("a.txt"));
-            assert!(text.contains("名称: a.txt"), "text: {text}");
-            assert!(text.contains("路径:"), "text: {text}");
-            assert!(text.contains("修改时间:"), "text: {text}");
+        Ok(ExecOutcome::ShowOpenMenu { items }) => {
+            let names: Vec<&str> = items.iter().map(|i| i.name.as_str()).collect();
+            assert_eq!(names, vec!["edit_text", "open"], "打开方式菜单: {items:?}");
+            assert!(
+                items[0].display().contains("编辑文本"),
+                "展示描述: {}",
+                items[0].display()
+            );
+            assert!(items[0].desc.is_some());
         }
-        other => panic!("expected ShowInfo, got {other:?}"),
+        other => panic!("expected ShowOpenMenu, got {other:?}"),
     }
+    // 名称/描述首部直接执行：`open` → 系统默认（测试态对存在文件返回 Ok）。
+    assert_eq!(
+        exec_command_impl(&mut state, "file open"),
+        Ok(ExecOutcome::Done { msg: None })
+    );
+    assert!(state.pending_external.is_none());
+    // 描述首部（中文）同样匹配。
+    assert_eq!(
+        exec_command_impl(&mut state, "file 系统"),
+        Ok(ExecOutcome::Done { msg: None })
+    );
+    // `edit` 前缀命中 edit_text → block vim 命令交 pending_external。
+    state.config.ui.terminal_in_new_window = false;
+    assert_eq!(
+        exec_command_impl(&mut state, "file edit"),
+        Ok(ExecOutcome::Done { msg: None })
+    );
+    let cmd = state
+        .pending_external
+        .take()
+        .expect("block opener 应转交 pending_external");
+    assert!(
+        cmd.starts_with("vim ") && cmd.contains("a.txt"),
+        "cmd: {cmd}"
+    );
+    // 无匹配参数：可读错误。
+    assert_eq!(
+        exec_command_impl(&mut state, "file nosuchopener"),
+        Err("file: 无匹配的打开方式 `nosuchopener`".to_owned())
+    );
+    // 目录条目：引导 Enter 进入。
+    fs::create_dir(tmp.path().join("sub")).unwrap();
+    let mut state_dir = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state_dir.active_tab_mut().cursor = 0; // 目录优先排序 sub 首位
+    assert_eq!(
+        exec_command_impl(&mut state_dir, "file"),
+        Err("file: 目录请直接 Enter 进入".to_owned())
+    );
     // 空目录：可读错误。
     let empty = TempDir::new().unwrap();
     let mut state2 = AppState::new(Tab::from_physical(empty.path(), Config::default()).unwrap());

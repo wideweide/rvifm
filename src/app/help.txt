@@ -83,7 +83,9 @@ rvifm 帮助（vim 风格文件管理器）
   :touch <名>    创建空文件
   :mk <名>        创建并进入新目录
   :cd <目录>
-  :file           显示当前条目详情（路径/大小/权限/修改时间/类型）
+  :file [arg]     文件关联程序菜单（系统默认 + [opener]/[open] 命中规则；j/k/Enter
+                  执行、Esc 关闭；arg 匹配名称/描述首部直接执行；详情见 Ctrl-G）
+  :binary / :hex  以 hex 完整视图打开当前物理文件（默认 w 不自动 hex）
   :keyword <chars>  设置当前目录书签 keyword（`-` 清除；写入清除旧同 keyword 路径）
   s               进入 shell（$SHELL；退出返回，光标与滚动不变）
   :!<cmd>         外部命令（$TMUX/$STY 下新窗口执行；[ui] terminal_in_new_window 可配）
@@ -103,12 +105,15 @@ rvifm 帮助（vim 风格文件管理器）
   : / gt / gT     双栏一致：: 命令作用于焦点 pane；gt/gT/{N}gt 切标签，gg 跳顶部
   o / :j / :J     焦点 pane 内 frecency 搜索（合并 / 仅目录 / 仅文件）
                   对侧预览当前候选；输入匹配路径高亮，Enter/l 或单击跳转
+                  外部 rvifm pick/list --interactive 默认显示同源预览（w 切换不写
+                  状态提示）；[frecency] pick_preview = false 可关；分数显示 4 位小数
   v / t           Visual 选择与 tag
   yy / p / P      双栏均可复制条目、复制粘贴与移动粘贴（受 Location 能力限制）
   w               右 pane 在目录列表与预览间切换（图片严格限制在预览区内；
                   归档成员列表带缓存，大包给「按 l 进入浏览」快速提示）
-  w（二进制文件） hex 完整视图（16 字节/行：偏移 + ASCII 侧栏；分块读取；
-                  :goto <0x偏移|十进制> 跳转；无编辑）
+  w               二进制/普通文件默认普通信息/元数据预览（不自动 hex）；
+                  :binary / :hex 显式进入 hex 完整视图（16 字节/行：偏移 + ASCII
+                  侧栏；分块读取；:goto <0x偏移|十进制> 跳转；无编辑）
   图片/PDF 翻页    查看区 J / . / ] 下一页（帧），K / , / [ 上一页（帧）；
                   N 前缀跳第 N 页/帧；n/N 仍为搜索匹配跳转；PDF 需 pdf_image_pages>0
                   或外部工具（≥64MiB 仅第一页）；单页图片给可读提示
@@ -185,7 +190,8 @@ rvifm 帮助（vim 风格文件管理器）
                   双击 = 直接打开；右栏打开 = 进入目录）
   左键 ".." 行    聚焦/返回上级
   右键条目        上下文菜单（Open/Info/Copy/Move/Rename/Delete；左栏）
-  滚轮            逐行滚动焦点 pane 列表
+  滚轮            列表焦点时逐行滚动焦点 pane 列表；预览区获焦（S2/S3/frecency
+                  预览焦点）时滚动预览内容（按行钳制，不移动列表光标）
 
 == 历史 ==
   :histprev       目录历史后退（当前 tab 独立）
