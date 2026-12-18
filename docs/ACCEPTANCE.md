@@ -2455,3 +2455,9 @@
 - [x] NL-2 单栏选项与焦点投影：`[ui] layout = "single"` 时焦点右栏投影到全宽并显示 `[右]`（长路径裁剪保留前缀）；`Tab`/空格切焦点语义不变（`m991_narrow_screen_shows_focused_right_pane`、`m991_narrow_long_path_keeps_side_prefix`）。
 - [x] NL-3 `zl` 切换与配置持久化：`Keymap` 默认 `zl` → `Action::ToggleLayout`（`toggle_layout` 可改绑）；切换 single/dual 并写回 `config.toml` `[ui] layout`，保留其它键/注释/CRLF、替换已有活动行不重复、缺文件从模板起步、无 `[ui]` 追加；写盘失败保留运行时切换并提示（`narrow_layout_zl_toggles_and_persists`、`narrow_layout_persist_preserves_config_and_comments`）。
 - [x] NL-4 文档与门禁：SPEC M99/GUIDE/help/config 模板/NOTES/TASKS/STATE/PLAN/CHANGELOG 同步；L0 全过（fmt / clippy all-targets -D warnings / build / test / harness 十六条 / `--version` / `--help`）。
+
+## 217. FIX-21 — foot 1.16.2 HiDPI/tmux 图片预览 cell 尺度约 2× 偏大（见 SPEC M117 / VIEW-CONTRACT §4 / NOTES）
+
+- [x] FIX-21-1 文档与根因先行：SPEC M117 / VIEW-CONTRACT §4 / GUIDE 写死物理 cell 优先（`TIOCGWINSZ`/window_size）与 Picker 回退、缩放后失效图片/PDF 协议缓存；NOTES 记录 foot ≤1.16.2 CSI-t 除以 output scale 的根因与 tmux 行为。
+- [x] FIX-21-2 实现与回归：`ImageEngine` 独立存储 cell 尺度（物理 cell 优先，不可用/不合理回退 Picker），`encode_for_area`/`resize_protocol` 使用该尺度并保留协议类型；`Event::Resize` 刷新尺度、失效 `thread_preview`/`pdf_thread_preview` 并重绘；回归 `fix21_physical_cell_size_preferred_over_scaled_query`、`fix21_engine_uses_cell_size_not_picker_font_for_geometry`、`fix21_invalidate_image_protocol_caches_clears_both_slots`；L0 全过（fmt / clippy all-targets -D warnings / build / `cargo test -j 1 -- --test-threads=1` 1107 lib + 14 CLI 串行；`#[test]` 1114 / harness 十六条 / `--version` / `--help`）；真实 foot+tmux 复测待用户验证（先按自动几何/回归判通过，不虚报视觉）。
+- [ ] FIX-21-M 真实 foot + tmux + byobu（HiDPI 缩放）图片预览复测 **deferred**（需人工）：`w` 预览小图不放大居中、大图等比适配视口，终端缩放后尺寸仍正确；自动部分已验收。

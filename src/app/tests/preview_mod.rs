@@ -3561,3 +3561,35 @@ fn scroll_fix_special_archive_target_does_not_spawn_viewer_or_stick_pending() {
     assert!(!state.has_pending_background_work(), "后台工作应已收敛");
     assert!(state.preview_rx.try_recv().is_err());
 }
+
+#[test]
+fn fix21_invalidate_image_protocol_caches_clears_both_slots() {
+    // FIX-21：cell 尺度变化后必须失效图片与 PDF 的线程化协议缓存，下一帧按新
+    // 字体重建；无缓存时返回 false（避免无意义重绘）。
+    let tmp = TempDir::new().unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let mk = |path: PathBuf| {
+        let (req_tx, _req_rx) = std::sync::mpsc::channel();
+        let (_resp_tx, resp_rx) = std::sync::mpsc::channel();
+        let img = image::DynamicImage::new_rgb8(8, 8);
+        let proto = ratatui_image::thread::ThreadProtocol::new(
+            req_tx,
+            Some(state.image_engine.resize_protocol(img)),
+        );
+        crate::state::ThreadPreview {
+            path,
+            page: None,
+            rect: ratatui::layout::Rect::new(0, 0, 2, 2),
+            proto,
+            rx: resp_rx,
+            retry_after: None,
+            pending: false,
+        }
+    };
+    *state.thread_preview.borrow_mut() = Some(mk(tmp.path().join("a.png")));
+    *state.pdf_thread_preview.borrow_mut() = Some(mk(tmp.path().join("a.pdf")));
+    assert!(state.invalidate_image_protocol_caches());
+    assert!(state.thread_preview.borrow().is_none());
+    assert!(state.pdf_thread_preview.borrow().is_none());
+    assert!(!state.invalidate_image_protocol_caches());
+}

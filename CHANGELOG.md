@@ -5,6 +5,11 @@
 
 ## [Unreleased]
 
+### FIX-21（2026-12-18，未发版）
+
+- 修复 foot 1.16.2（HiDPI/Wayland 缩放）+ tmux/byobu 下图片预览约 2× 偏大的问题：单元格几何与协议编码改用终端实际物理 cell 像素（优先 `crossterm::terminal::window_size()` 的 `TIOCGWINSZ`，不可用/不合理时回退 Picker 查询值）；Picker 查询值仍用于协议探测且保留 Sixel/Kitty/iTerm2/halfblocks 类型。
+- 终端字号/显示缩放触发 `Event::Resize` 且 cell 像素尺度变化时，刷新尺度并失效图片/PDF 协议缓存后重编码，保证小图不放大居中、大图等比适配视口。
+
 ### NARROW-LAYOUT（2026-12-18，未发版）
 
 - 窄屏（`< [ui] narrow_threshold`）默认保持双栏，每个 pane 仅显示文件名与图标（隐藏大小/日期/权限/git/状态列）；`narrow_list_mode = "detail"` 时第二行仍显示大小/日期。

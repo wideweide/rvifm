@@ -18,22 +18,68 @@ use std::path::Path;
 
 use ratatui::Frame;
 use ratatui::layout::{Rect, Size};
-use ratatui_image::picker::{Picker, ProtocolType};
-use ratatui_image::protocol::StatefulProtocol;
+use ratatui_image::picker::{Capability, Picker, ProtocolType};
+use ratatui_image::protocol::halfblocks::Halfblocks;
+use ratatui_image::protocol::iterm2::Iterm2;
+use ratatui_image::protocol::kitty::{Kitty, StatefulKitty};
+use ratatui_image::protocol::sixel::Sixel;
+use ratatui_image::protocol::{Protocol, StatefulProtocol, StatefulProtocolType};
 use ratatui_image::{FontSize, Image, Resize};
 
 /// M45-4a：字体尺寸兜底/合理性钳制。原生协议查询失败时 ratatui-image 回退
 /// 到 10×20；若探测到 0 或离谱比例（宽 > 高、超出常见终端范围），按格子数
 /// 推导的图片高度会暴涨并溢出预览窗格。这里把尺寸钳到合理区间（纯函数，
 /// 便于测试隔离——不读宿主终端）。
-fn safe_font_size(picker: &Picker) -> FontSize {
-    let fs = picker.font_size();
+fn plausible_font_size(fs: FontSize) -> Option<FontSize> {
     let plausible = fs.width >= 4
         && fs.width <= 64
         && fs.height >= 8
         && fs.height <= 128
         && fs.height >= fs.width;
-    if plausible { fs } else { FontSize::new(10, 20) }
+    plausible.then_some(fs)
+}
+
+fn safe_font_size(picker: &Picker) -> FontSize {
+    plausible_font_size(picker.font_size()).unwrap_or(FontSize::new(10, 20))
+}
+
+/// FIX-21：由 `TIOCGWINSZ`/`window_size()` 的像素与行列数推导实际物理 cell 尺寸。
+/// 不可用/为 0/不合理时返回 None，由调用方回退 Picker 查询值。
+fn cell_size_from_window_size(
+    columns: u16,
+    rows: u16,
+    width: u16,
+    height: u16,
+) -> Option<FontSize> {
+    if columns == 0 || rows == 0 || width == 0 || height == 0 {
+        return None;
+    }
+    let fw = u32::from(width) / u32::from(columns);
+    let fh = u32::from(height) / u32::from(rows);
+    if fw == 0 || fh == 0 || fw > u32::from(u16::MAX) || fh > u32::from(u16::MAX) {
+        return None;
+    }
+    plausible_font_size(FontSize::new(fw as u16, fh as u16))
+}
+
+fn cell_size_from_tty() -> Option<FontSize> {
+    let ws = ratatui::crossterm::terminal::window_size().ok()?;
+    cell_size_from_window_size(ws.columns, ws.rows, ws.width, ws.height)
+}
+
+/// FIX-21：优先采用终端实际物理 cell 像素；foot ≤1.16.2 的 CSI-t 返回被
+/// Wayland output scale 除过的逻辑 cell（约 1/scale），而 Sixel/halfblocks
+/// 绘制按物理像素，必须用物理 cell 才能保持契约尺寸。查询值仅在物理值
+/// 不可用/不合理时作为回退。
+fn choose_display_font_size(queried: FontSize, physical: Option<FontSize>) -> FontSize {
+    let fallback = plausible_font_size(queried).unwrap_or(FontSize::new(10, 20));
+    physical.unwrap_or(fallback)
+}
+
+static NEXT_KITTY_ID: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
+
+fn next_kitty_id() -> u32 {
+    NEXT_KITTY_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 
 /// M46-1：纯几何规划。产出图片最终绘制矩形与（超高时）源图顶部裁剪像素
@@ -159,6 +205,8 @@ pub fn is_image_file(path: &Path) -> bool {
 pub struct ImageEngine {
     picker: std::cell::RefCell<Picker>,
     probe_pending: std::cell::Cell<bool>,
+    /// FIX-21：图片几何/编码使用的 cell 像素尺度（优先物理 cell，Picker 回退）。
+    cell_size: std::cell::Cell<FontSize>,
 }
 
 /// M60/M59 用户确认：默认做一次带超时的原生协议查询（tmux/screen 下也查），
@@ -235,11 +283,17 @@ impl ImageEngine {
             tmux_passthrough_on(),
         );
         if !allow_query {
-            return Self::halfblocks();
+            let engine = Self::halfblocks();
+            engine.cell_size.set(choose_display_font_size(
+                FontSize::new(10, 20),
+                cell_size_from_tty(),
+            ));
+            return engine;
         }
         Self {
             picker: std::cell::RefCell::new(Picker::halfblocks()),
             probe_pending: std::cell::Cell::new(true),
+            cell_size: std::cell::Cell::new(FontSize::new(10, 20)),
         }
     }
 
@@ -256,7 +310,27 @@ impl ImageEngine {
         }
         self.probe_pending.set(false);
         let picker = Picker::from_query_stdio().unwrap_or_else(|_| Picker::halfblocks());
+        let queried_fs = safe_font_size(&picker);
+        let target = choose_display_font_size(queried_fs, cell_size_from_tty());
+        self.cell_size.set(target);
         *self.picker.borrow_mut() = picker;
+    }
+
+    /// FIX-21：终端缩放/窗口变化后刷新实际物理 cell 尺寸；变化返回 true。
+    /// 调用方负责失效图片/PDF 的 ThreadPreview 协议缓存并重绘。
+    pub fn refresh_cell_size(&self) -> bool {
+        if self.probe_pending.get() {
+            return false;
+        }
+        let Some(physical) = cell_size_from_tty() else {
+            return false;
+        };
+        let current = self.cell_size.get();
+        if current.width == physical.width && current.height == physical.height {
+            return false;
+        }
+        self.cell_size.set(physical);
+        true
     }
 
     /// 强制 halfblocks（非 TTY 环境：CI / 测试 / 管道）。
@@ -264,6 +338,7 @@ impl ImageEngine {
         Self {
             picker: std::cell::RefCell::new(Picker::halfblocks()),
             probe_pending: std::cell::Cell::new(false),
+            cell_size: std::cell::Cell::new(FontSize::new(10, 20)),
         }
     }
 
@@ -271,19 +346,51 @@ impl ImageEngine {
     pub fn force_halfblocks(&mut self) {
         self.probe_pending.set(false);
         *self.picker.borrow_mut() = Picker::halfblocks();
+        self.cell_size.set(choose_display_font_size(
+            FontSize::new(10, 20),
+            cell_size_from_tty(),
+        ));
     }
 
     /// M85：把已解码图包装为可后台 resize+编码的协议状态。构造本身不编码，
     /// 真正的缩放/编码由 ThreadProtocol 交给 worker 线程。
     pub(crate) fn resize_protocol(&self, img: image::DynamicImage) -> StatefulProtocol {
         self.probe_if_pending();
-        self.picker.borrow().new_resize_protocol(img)
+        StatefulProtocol::new(
+            img,
+            self.cell_size.get(),
+            None,
+            self.stateful_protocol_type(),
+        )
     }
 
-    /// M117：当前渲染协议的单元格尺度（字体宽/高，已做合理性钳制）。
+    fn stateful_protocol_type(&self) -> StatefulProtocolType {
+        let picker = self.picker.borrow();
+        let is_tmux = picker.tmux_detected();
+        match picker.protocol_type() {
+            ProtocolType::Halfblocks => StatefulProtocolType::Halfblocks(Halfblocks::default()),
+            ProtocolType::Sixel => StatefulProtocolType::Sixel(Sixel {
+                is_tmux,
+                ..Default::default()
+            }),
+            ProtocolType::Kitty => StatefulProtocolType::Kitty(StatefulKitty::new(
+                next_kitty_id(),
+                is_tmux,
+                picker
+                    .capabilities()
+                    .contains(&Capability::KittyCompression),
+            )),
+            ProtocolType::Iterm2 => StatefulProtocolType::ITerm2(Iterm2 {
+                is_tmux,
+                ..Default::default()
+            }),
+        }
+    }
+
+    /// M117：当前渲染协议的单元格尺度（物理 cell 优先，已做合理性钳制）。
     /// 图片「是否超过预览区」「占多少格」都以它为准。
     pub(crate) fn font_size_cells(&self) -> (u32, u32) {
-        let fs = safe_font_size(&self.picker.borrow());
+        let fs = self.cell_size.get();
         (u32::from(fs.width.max(1)), u32::from(fs.height.max(1)))
     }
 
@@ -341,8 +448,8 @@ impl ImageEngine {
         }
         // 首次渲染前惰性探测（空闲探测未完成时的兜底）。
         self.probe_if_pending();
-        // M45-4a：字体尺寸合理性钳制（原生协议探测兜底 10×20）。
-        let fs = safe_font_size(&self.picker.borrow());
+        // M45-4a：字体尺寸合理性钳制（物理 cell 优先，Picker 查询兜底）。
+        let fs = self.cell_size.get();
         let plan = plan_image(
             area,
             img.width(),
@@ -356,16 +463,36 @@ impl ImageEngine {
             Some(h) => img.crop_imm(0, 0, img.width(), h.min(img.height())),
             None => img,
         };
+        let size = Size::new(plan.rect.width, plan.rect.height);
+        let resized =
+            Resize::Fit(Some(ratatui_image::FilterType::Lanczos3)).resize(&img, fs, size, None);
         let protocol = self
-            .picker
-            .borrow_mut()
-            .new_protocol(
-                img,
-                Size::new(plan.rect.width, plan.rect.height),
-                Resize::Fit(Some(ratatui_image::FilterType::Lanczos3)),
-            )
+            .static_protocol(resized, size)
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
         Ok((protocol, plan.rect))
+    }
+
+    fn static_protocol(
+        &self,
+        image: image::DynamicImage,
+        size: Size,
+    ) -> Result<Protocol, ratatui_image::errors::Errors> {
+        let picker = self.picker.borrow();
+        let is_tmux = picker.tmux_detected();
+        match picker.protocol_type() {
+            ProtocolType::Halfblocks => Ok(Protocol::Halfblocks(Halfblocks::new(image, size)?)),
+            ProtocolType::Sixel => Ok(Protocol::Sixel(Sixel::new(image, size, is_tmux)?)),
+            ProtocolType::Kitty => Ok(Protocol::Kitty(Kitty::new(
+                image,
+                size,
+                next_kitty_id(),
+                is_tmux,
+                picker
+                    .capabilities()
+                    .contains(&Capability::KittyCompression),
+            )?)),
+            ProtocolType::Iterm2 => Ok(Protocol::ITerm2(Iterm2::new(image, size, is_tmux)?)),
+        }
     }
 }
 
@@ -577,6 +704,53 @@ mod tests {
         );
     }
 
+    #[test]
+    fn fix21_physical_cell_size_preferred_over_scaled_query() {
+        // FIX-21：foot 1.16.2 CSI-t 返回 cell/scale（如 10x20），TIOCGWINSZ
+        // 给出实际物理 cell（如 20x40）；应优先物理 cell，不可用时回退查询值。
+        let physical = cell_size_from_window_size(54, 30, 1080, 1200);
+        assert_eq!(
+            physical.map(|f| (f.width, f.height)),
+            Some((20, 40)),
+            "1080x1200 / 54x30 = 20x40"
+        );
+        assert!(cell_size_from_window_size(0, 30, 1080, 1200).is_none());
+        assert!(cell_size_from_window_size(54, 30, 0, 0).is_none());
+        assert!(
+            cell_size_from_window_size(54, 30, 54, 30).is_none(),
+            "1x1 不可信"
+        );
+        let chosen = choose_display_font_size(FontSize::new(10, 20), physical);
+        assert_eq!((chosen.width, chosen.height), (20, 40));
+        let fallback = choose_display_font_size(FontSize::new(10, 20), None);
+        assert_eq!((fallback.width, fallback.height), (10, 20));
+        let invalid = choose_display_font_size(FontSize::new(0, 0), None);
+        assert_eq!((invalid.width, invalid.height), (10, 20));
+    }
+
+    #[test]
+    fn fix21_engine_uses_cell_size_not_picker_font_for_geometry() {
+        // FIX-21：Picker 查询仍可能是 foot 1.16.2 的缩放值（10x20），但
+        // ImageEngine 的几何/协议必须使用修正后的物理 cell（20x40）。
+        let engine = ImageEngine::halfblocks();
+        engine
+            .picker
+            .borrow_mut()
+            .set_protocol_type(ProtocolType::Sixel);
+        engine.cell_size.set(FontSize::new(20, 40));
+        assert_eq!(engine.font_size_cells(), (20, 40));
+        let proto = engine.resize_protocol(image::DynamicImage::new_rgb8(4, 4));
+        assert!(matches!(
+            proto.protocol_type(),
+            StatefulProtocolType::Sixel(_)
+        ));
+        let img = image::DynamicImage::new_rgba8(100, 100);
+        let area = Rect::new(0, 0, 40, 12);
+        let (_proto, rect) = engine.encode_for_area(img, area, area).unwrap();
+        assert_eq!((rect.width, rect.height), (5, 3));
+        assert_eq!(rect, fit_centered_rect(area, 100, 100, 20, 40));
+    }
+
     /// M117：几何规划在协议尺度下等比 fit + 居中，不放大、不裁剪。
     #[test]
     fn m461_image_plan_stays_within_pane() {
@@ -657,6 +831,7 @@ mod tests {
             let engine = ImageEngine {
                 picker: std::cell::RefCell::new(picker),
                 probe_pending: std::cell::Cell::new(false),
+                cell_size: std::cell::Cell::new(FontSize::new(10, 20)),
             };
             let img = image::DynamicImage::new_rgba8(600, 600);
             let (_proto, rect) = engine

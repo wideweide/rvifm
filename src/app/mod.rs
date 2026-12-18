@@ -2027,6 +2027,14 @@ fn run_with_initial_mode(
         if !polled && state.image_engine.needs_probe() {
             state.image_engine.probe_if_pending();
         }
+        if matches!(key_ev, Some(Event::Resize(_, _))) {
+            // FIX-21：终端字号/显示缩放后刷新物理 cell 尺度；变化时失效
+            // 图片/PDF 协议缓存并重编码，保证小图不放大/大图适配口径。
+            if state.image_engine.refresh_cell_size() {
+                state.invalidate_image_protocol_caches();
+            }
+            force_redraw = true;
+        }
         // M51-1：焦点事件优先——失焦暂停全局 IME 强制，回焦恢复。
         if matches!(key_ev, Some(Event::FocusLost)) {
             crate::ime::note_focus_lost();

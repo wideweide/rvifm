@@ -2379,6 +2379,14 @@ impl AppState {
         image || pdf
     }
 
+    /// FIX-21：终端 cell 像素尺度变化后失效图片/PDF 线程化协议缓存；
+    /// 下次渲染按新 Picker 字体重建协议并重新编码。返回是否有缓存被清除。
+    pub fn invalidate_image_protocol_caches(&mut self) -> bool {
+        let image = self.thread_preview.borrow_mut().take().is_some();
+        let pdf = self.pdf_thread_preview.borrow_mut().take().is_some();
+        image || pdf
+    }
+
     /// M60-4：Office/归档/PDF 文本预览行后台计算（缓存未命中时）。
     pub fn ensure_special_preview(&mut self, path: &std::path::Path, external_enabled: bool) {
         self.ensure_special_preview_at_width(path, external_enabled, 100);
