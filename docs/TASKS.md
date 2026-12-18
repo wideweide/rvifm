@@ -2185,3 +2185,9 @@
 
 - [x] FIX-21-1 文档与根因先行（DOC）：SPEC M117 / VIEW-CONTRACT §4 明确 cell 像素尺度以终端物理 cell（`TIOCGWINSZ`/window_size）优先、Picker 回退，以及缩放后尺度变化须失效图片/PDF 协议缓存；NOTES 记录复现与根因；TASKS 登记
 - [x] FIX-21-2 实现与回归（FIX）：`ImageEngine` 探测/缩放时优先采用 `TIOCGWINSZ` 物理 cell（不可用回退 Picker，保留协议类型）；`Event::Resize` 刷新尺度并失效 `thread_preview`/`pdf_thread_preview` 后重编码；补 cell 换算/优先级/缓存失效回归；同步 ACCEPTANCE/STATE/PLAN/CHANGELOG
+
+## PREVIEW-ARCH-RESEARCH — 轻量目录 TUI + 外部异步预览/浏览调研（2026-12-18 用户提案 B；仅调研不实现，待定）
+
+> 来源：用户要求仅出调研报告，待定是否拆分。诉求：启动快、内存/CPU 低、响应快；满足此前提可不拆；文本/含 md 预览常用且性能好，不拆；图片/PDF 太慢且缺少更多交互支持，考虑拆分或其它方案。编号冲突检查：`PREVIEW-ARCH-RESEARCH` 前缀零命中。不新增 crate/配置项，不自动发版。
+
+- [x] PREVIEW-ARCH-RESEARCH-1 调研报告（DOC）：`docs/RESEARCH-PREVIEW-ARCH.md` 对比单进程优化 / 可选外部交互查看器 / 图片 PDF worker 进程 / workspace+feature 轻量产物 / 完全外部浏览器；结论暂不拆分，文本/MD 留主进程，图片/PDF 先深化现有 worker/缓存 + 可选 opener，进程隔离与轻量产物仅在明确阈值/硬指标后另立任务
