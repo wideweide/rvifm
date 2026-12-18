@@ -2527,6 +2527,36 @@ impl Tab {
         Some((idx + 1, seq.len()))
     }
 
+    /// IMGUX：把焦点栏光标同步到指定物理文件路径（网格/图片序列切换共用）。
+    pub(crate) fn select_focused_path(&mut self, path: &Path) -> bool {
+        if self.results.is_some() {
+            return false;
+        }
+        let (base, entries, cursor, on_parent) = match self.focus {
+            Focus::Right => (
+                &self.right.location,
+                &self.right.entries,
+                &mut self.right.cursor,
+                &mut self.right.on_parent_row,
+            ),
+            Focus::Left => (
+                &self.location,
+                &self.entries,
+                &mut self.cursor,
+                &mut self.on_parent_row,
+            ),
+        };
+        let Location::Physical(root) = base else {
+            return false;
+        };
+        if let Some(idx) = entries.iter().position(|e| root.join(&e.name) == path) {
+            *cursor = idx;
+            *on_parent = false;
+            return true;
+        }
+        false
+    }
+
     /// M17 SRCH：结果虚拟目录守卫（只读边界）。
     pub fn in_results(&self) -> bool {
         self.results.is_some()

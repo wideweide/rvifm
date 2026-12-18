@@ -2402,6 +2402,72 @@ pub(crate) fn toggle_layout_and_persist(
     }
 }
 
+/// IMGUX：S2 当前预览目标为图片时返回其路径（仅预览焦点上下文）。
+fn viewer_image_path(state: &AppState) -> Option<PathBuf> {
+    let tab = state.active_tab();
+    if !tab.preview_focus {
+        return None;
+    }
+    let viewer = tab.viewer.as_ref()?;
+    let path = viewer.path.clone().or_else(|| tab.preview_target())?;
+    (crate::preview::preview_kind(&path) == crate::preview::PreviewKind::Image).then_some(path)
+}
+
+/// IMGUX：S2 图片序列跳转（按 S1 焦点栏排序/过滤后的图片序列）。
+/// `request`：正/负数为相对步数；`i64::MIN` 首张；`i64::MAX` 末张。
+fn jump_view_image(state: &mut AppState, msg: &mut Option<String>, request: i64) -> bool {
+    let Some(current) = viewer_image_path(state) else {
+        return false;
+    };
+    let seq = state.active_tab().focused_image_sequence();
+    let total = seq.len();
+    if total == 0 {
+        return false;
+    }
+    let Some(idx) = seq.iter().position(|p| p == &current) else {
+        return false;
+    };
+    let target = if request == i64::MIN {
+        0usize
+    } else if request == i64::MAX {
+        total - 1
+    } else {
+        (idx as i64)
+            .saturating_add(request)
+            .clamp(0, total as i64 - 1) as usize
+    };
+    if target == idx {
+        let first = request < 0 && idx == 0;
+        *msg = Some(if first {
+            "已是第一张图片".to_owned()
+        } else {
+            "已是最后一张图片".to_owned()
+        });
+        return true;
+    }
+    let new_path = seq[target].clone();
+    if let Some(tab) = state.tabs.get_mut(state.active) {
+        tab.select_focused_path(&new_path);
+        tab.viewer_pending = None;
+        if let Some(v) = tab.viewer.as_mut() {
+            v.path = Some(new_path);
+            v.page = 0;
+            v.scroll = 0;
+            v.line_count = 0;
+            v.total_lines = 0;
+            v.query = None;
+            v.match_line = 0;
+            v.hex = false;
+            v.visual = None;
+            v.g_pending = None;
+            v.z_pending = false;
+            v.y_pending = false;
+        }
+    }
+    *msg = Some(format!("图片 {}/{}", target + 1, total));
+    true
+}
+
 pub(crate) fn handle_key(
     state: &mut AppState,
     input: &mut InputState,
@@ -3317,6 +3383,7 @@ pub(crate) fn handle_key(
                 if let Some(path) = path {
                     let tab = state.active_tab_mut();
                     tab.thumb_grid = None;
+                    tab.select_focused_path(&path);
                     tab.viewer = Some(crate::tab::ViewerState {
                         path: Some(path),
                         ..Default::default()
@@ -3358,6 +3425,58 @@ pub(crate) fn handle_key(
                     tab.viewer = None;
                     tab.preview_focus = false;
                     return Outcome::Continue;
+                }
+                _ => {}
+            }
+        }
+        // IMGUX：S2 图片序列导航与 Enter 缩略图网格（仅当前目标为图片）。
+        if !goto_active
+            && viewer_image_path(state).is_some()
+            && !key.modifiers.contains(KeyModifiers::CONTROL)
+        {
+            match key.code {
+                KeyCode::Enter => {
+                    let current = viewer_image_path(state);
+                    let paths = state.active_tab().focused_image_sequence();
+                    if paths.is_empty() {
+                        *msg = Some("当前目录无图片文件".to_owned());
+                        return Outcome::Continue;
+                    }
+                    let focus = current
+                        .and_then(|p| paths.iter().position(|x| x == &p))
+                        .unwrap_or(0);
+                    if let Some(p) = paths.get(focus) {
+                        state.active_tab_mut().select_focused_path(p);
+                    }
+                    let tab = state.active_tab_mut();
+                    tab.thumb_grid = Some(crate::thumbs::ThumbGrid {
+                        paths,
+                        focus,
+                        cols: std::cell::Cell::new(1),
+                    });
+                    tab.preview_focus = false;
+                    input.count = None;
+                    input.switch_mode_map(None);
+                    *msg = Some("缩略图网格已开启（j/k 移动，Enter 打开）".to_owned());
+                    return Outcome::Continue;
+                }
+                KeyCode::Char('j') | KeyCode::Down | KeyCode::Char('l') | KeyCode::Right => {
+                    let n = input.count.take().unwrap_or(1).max(1) as i64;
+                    if jump_view_image(state, msg, n) {
+                        return Outcome::Continue;
+                    }
+                }
+                KeyCode::Char('k') | KeyCode::Up | KeyCode::Char('h') | KeyCode::Left => {
+                    let n = input.count.take().unwrap_or(1).max(1) as i64;
+                    if jump_view_image(state, msg, -n) {
+                        return Outcome::Continue;
+                    }
+                }
+                KeyCode::Char('G') => {
+                    input.count = None;
+                    if jump_view_image(state, msg, i64::MAX) {
+                        return Outcome::Continue;
+                    }
                 }
                 _ => {}
             }
@@ -3532,6 +3651,21 @@ pub(crate) fn handle_key(
             .viewer
             .as_ref()
             .is_some_and(|v| v.g_pending.is_some());
+        // IMGUX：S2 图片预览的 gg 跳第一张（gt/gT/gn/gc 已在此前标签分支处理）。
+        if !goto_active
+            && pending_g
+            && key.code == KeyCode::Char('g')
+            && viewer_image_path(state).is_some()
+        {
+            input.count = None;
+            if let Some(v) = state.active_tab_mut().viewer.as_mut() {
+                v.g_pending = None;
+                v.z_pending = false;
+                v.y_pending = false;
+            }
+            let _ = jump_view_image(state, msg, i64::MIN);
+            return Outcome::Continue;
+        }
         // 待决 g 后若第二键既非 gg 也非标签第二键，先清 g_pending 再交给
         // PreviewNav，避免 j/k 等分支保留旧前缀污染后续序列。
         if !goto_active

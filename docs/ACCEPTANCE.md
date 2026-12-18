@@ -2473,4 +2473,5 @@
 
 - [x] IU-1 契约与决策先行：SPEC IMGUX / VIEW-CONTRACT §3.3.1、§3.5、§4.2、§5 / NOTES 决策 / TASKS 登记；统一翻页键选定 `J`/`K` + `,`/`.` + 保留 PDF `[`/`]`，`n`/`N` 保留搜索不翻页；缓存仅当前预览稳定后启用。
 - [x] IU-2 TIFF 与多页图片/PDF 统一翻页：`.tif/.tiff` 属于图片并可首帧/多页解码（TIFF IFD、GIF/WebP 帧），后台探测页/帧数；S2 `J`/`.`/`]` 与 `K`/`,`/`[` 对多页图片/PDF 生效、`N` 前缀跳页/钳制、`n/N` 不翻页、单页/越界可读提示、大 PDF 既有提示；状态栏 `页 p/N` 与 `图片 i/N` 指示；回归 `imgux_tiff_detected_and_multipage_decodes_frames`、`imgux_animated_gif_frame_count_and_decode`、`imgux_pdf_page_count_cached_after_preview_pdf`、`imgux_unified_page_keys_and_tiff_status`、`imgux_single_image_page_key_hint`。
+- [x] IU-3 S2 图片序列导航与缩略图入口：S2 图片 `j/k/h/l` 与方向键、`N` 前缀、`gg`/`G` 按 S1 焦点栏排序/过滤后的图片序列切换并同步列表光标与 `viewer.path`（边界钳制并提示）；`Enter` 进 S4 缩略图网格并定位当前图且键位回 Normal；S4 `Enter` 回 S1 图片预览并同步光标；`:thumbs` 使用同源序列并定位当前图；文本/Markdown 预览 `j/k/gg/G` 语义不变；回归 `imgux_s2_image_sequence_and_thumb_grid_enter`。
 - [ ] IU-6 真实终端图片/PDF 翻页与状态栏视觉人工验收 **deferred**（需人工）：在真实终端核对 TIFF 多页/PDF 翻页观感、`页 p/N` / `图片 i/N` 显示与按键手感；自动回归已覆盖。

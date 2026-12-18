@@ -5297,6 +5297,7 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
                     msg: Some("thumbs: 已退出缩略图网格".to_owned()),
                 });
             }
+            let current = tab.preview_path();
             let (entries, root) = match tab.focused_location() {
                 crate::tab::Location::Physical(p) => (tab.focused_entries(), p.as_path()),
                 _ => {
@@ -5307,11 +5308,14 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
             if paths.is_empty() {
                 return Err("thumbs: 当前目录无图片文件".to_owned());
             }
+            let focus = current
+                .and_then(|p| paths.iter().position(|x| x == &p))
+                .unwrap_or(0);
             tab.view_mode = true;
             tab.preview_focus = false;
             tab.thumb_grid = Some(crate::thumbs::ThumbGrid {
                 paths,
-                focus: 0,
+                focus,
                 cols: std::cell::Cell::new(1),
             });
             Ok(ExecOutcome::Done {

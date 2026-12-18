@@ -1298,6 +1298,172 @@ fn imgux_single_image_page_key_hint() {
 }
 
 #[test]
+fn imgux_s2_image_sequence_and_thumb_grid_enter() {
+    // IMGUX：S2 图片序列沿用 S1 排序/过滤；j/k/h/l/gg/G/计数前缀同步光标；
+    // Enter 进缩略图网格定位当前图；网格 Enter 回预览并同步光标。
+    let tmp = TempDir::new().unwrap();
+    for name in ["a.png", "b.png", "c.png"] {
+        image::DynamicImage::new_rgb8(2, 2)
+            .save(tmp.path().join(name))
+            .unwrap();
+    }
+    fs::write(tmp.path().join("note.txt"), "x").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let cfg = state.config.clone();
+    state.active_tab_mut().apply_sort(
+        crate::tab::SortSpec {
+            field: crate::tab::SortField::Name,
+            desc: true,
+        },
+        cfg,
+    );
+    let tab = state.active_tab_mut();
+    tab.cursor = tab.entries.iter().position(|e| e.name == "c.png").unwrap();
+    assert!(tab.toggle_view());
+    let mut input = InputState::default();
+    let mut msg = None;
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Tab,
+        KeyModifiers::NONE,
+    );
+    assert!(state.active_tab().preview_focus);
+    assert_eq!(
+        state
+            .active_tab()
+            .image_sequence_position(&tmp.path().join("c.png")),
+        Some((1, 3))
+    );
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('j'),
+        KeyModifiers::NONE,
+    );
+    assert_eq!(
+        state.active_tab().viewer.as_ref().unwrap().path.as_deref(),
+        Some(tmp.path().join("b.png").as_path())
+    );
+    assert_eq!(
+        state.active_tab().focused_entries()[state.active_tab().focused_cursor()].name,
+        "b.png"
+    );
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('j'),
+        KeyModifiers::NONE,
+    );
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('j'),
+        KeyModifiers::NONE,
+    );
+    assert_eq!(
+        state.active_tab().viewer.as_ref().unwrap().path.as_deref(),
+        Some(tmp.path().join("a.png").as_path())
+    );
+    assert!(msg.as_deref().is_some_and(|m| m.contains("最后一张")));
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('G'),
+        KeyModifiers::NONE,
+    );
+    assert_eq!(
+        state.active_tab().viewer.as_ref().unwrap().path.as_deref(),
+        Some(tmp.path().join("a.png").as_path())
+    );
+    // 2k 从末张上移 2 张 → 首张 c.png。
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('2'),
+        KeyModifiers::NONE,
+    );
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('k'),
+        KeyModifiers::NONE,
+    );
+    assert_eq!(
+        state.active_tab().viewer.as_ref().unwrap().path.as_deref(),
+        Some(tmp.path().join("c.png").as_path())
+    );
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('k'),
+        KeyModifiers::NONE,
+    );
+    assert!(msg.as_deref().is_some_and(|m| m.contains("第一张")));
+    // Enter 进缩略图网格：序列与 S1 排序一致，焦点定位当前图。
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('j'),
+        KeyModifiers::NONE,
+    );
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Enter,
+        KeyModifiers::NONE,
+    );
+    assert!(!state.active_tab().preview_focus);
+    let grid = state.active_tab().thumb_grid.as_ref().unwrap();
+    assert_eq!(
+        grid.paths,
+        vec![
+            tmp.path().join("c.png"),
+            tmp.path().join("b.png"),
+            tmp.path().join("a.png")
+        ]
+    );
+    assert_eq!(grid.focus, 1);
+    // 网格 l 到 a.png，Enter 回预览并同步列表光标。
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('l'),
+        KeyModifiers::NONE,
+    );
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Enter,
+        KeyModifiers::NONE,
+    );
+    assert!(state.active_tab().thumb_grid.is_none());
+    assert_eq!(
+        state.active_tab().viewer.as_ref().unwrap().path.as_deref(),
+        Some(tmp.path().join("a.png").as_path())
+    );
+    assert_eq!(
+        state.active_tab().focused_entries()[state.active_tab().focused_cursor()].name,
+        "a.png"
+    );
+    // :thumbs 定位当前光标图片。
+    assert!(exec_command_impl(&mut state, "thumbs").is_ok());
+    assert_eq!(state.active_tab().thumb_grid.as_ref().unwrap().focus, 2);
+}
+
+#[test]
 fn fix8_frecency_preview_uses_view_renderer_for_images_and_text() {
     let tmp = TempDir::new().unwrap();
     let text_path = tmp.path().join("sample.rs");
