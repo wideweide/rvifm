@@ -701,12 +701,18 @@ pub(crate) fn render_view_path(
     }
     // 内容行：行号 gutter + 查询匹配高亮；视口取 viewer.scroll 起。
     // M39-1：hex 模式——二进制文件 16 字节/行（分块读取；无搜索/高亮）。
+    // 显式 :binary/:hex 优先于未知类型分流。
     if viewer.hex {
         let height = inner.height as usize;
         let lines = tab.viewer_hex_lines(height).unwrap_or_default();
         let out: Vec<ratatui::text::Line> =
             lines.into_iter().map(ratatui::text::Line::from).collect();
         frame.render_widget(Paragraph::new(out), inner);
+        return;
+    }
+    // UX-FIX-1219：未知/未匹配类型仅显示 METADATA 面板，不按文本显示。
+    if crate::preview::preview_kind(&path) == crate::preview::PreviewKind::Unknown {
+        crate::app::metadata_panel::render_metadata_panel(frame, state, &path, inner, show_path);
         return;
     }
     let height = inner.height as usize;

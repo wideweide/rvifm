@@ -16,14 +16,18 @@ use ratatui::widgets::Paragraph;
 /// M61-2：带阈值的 viewer 载荷——超阈值本地文件不整文件读取，只估算行数。
 pub fn load_viewer_payload_at(path: &Path, threshold: u64) -> ViewerPayload {
     if crate::viewport::use_for(path, threshold) {
-        let hex = crate::tab::looks_binary(path);
         let size = fs::metadata(path).map(|m| m.len()).unwrap_or(0);
         return ViewerPayload {
             path: path.to_path_buf(),
             lines: Vec::new(),
             // 估算值（约 80 字节/行），仅用于滚动条/钳制；真实行由视口读取器给出。
-            total: (size / 80) as usize,
-            hex,
+            total: if crate::opener::is_text_like(path) {
+                (size / 80) as usize
+            } else {
+                0
+            },
+            // UX-FIX-1219：默认预览永不自动进入 hex（显式 :binary/:hex 才打开）。
+            hex: false,
         };
     }
     load_viewer_payload(path)
@@ -58,17 +62,8 @@ pub struct ViewerPayload {
 
 /// M60-1：在后台线程读取/判定文件内容（纯函数，不触碰 AppState/redb）。
 pub fn load_viewer_payload(path: &Path) -> ViewerPayload {
-    let hex = crate::tab::looks_binary(path);
-    if hex {
-        let size = fs::metadata(path).map(|m| m.len()).unwrap_or(0);
-        let total = size.div_ceil(16) as usize;
-        return ViewerPayload {
-            path: path.to_path_buf(),
-            lines: Vec::new(),
-            total,
-            hex: true,
-        };
-    }
+    // UX-FIX-1219：默认预览不自动 hex（此前 looks_binary 覆盖默认并显示
+    // 二进制/文本；未知类型改走 METADATA，hex 需显式 :binary/:hex）。
     let text = fs::read(path)
         .ok()
         .and_then(|bytes| decode_preview_text(path, bytes))
@@ -399,8 +394,11 @@ pub enum PreviewKind {
     /// 归档文件（M45-4b）：显示成员名列表（复用 ArchiveFs::list）。
     /// 注意 Office/PDF 判定必须先于本项——docx/xlsx 是 zip 容器。
     Archive,
-    /// 其余按文本预览。
+    /// 已知文本类型（扩展名或内容嗅探为文本）按文本预览。
     Text,
+    /// UX-FIX-1219：未匹配任何已知类型（如无扩展名 ELF/二进制）——仅显示
+    /// METADATA 面板，不按文本或 hex 展示内容。
+    Unknown,
 }
 
 /// 预览分流入口（M11-2）：TUI 与 `pick` 共用，保证同源渲染。
@@ -425,8 +423,10 @@ pub fn preview_kind(path: &Path) -> PreviewKind {
         // docx/xlsx/pptx 不会被归到归档；jar/apk/war 走归档成员列表；
         // .rar（unsupported）也归归档，由 render_preview 回退信息面板。
         PreviewKind::Archive
-    } else {
+    } else if crate::opener::is_text_like(path) {
         PreviewKind::Text
+    } else {
+        PreviewKind::Unknown
     }
 }
 
@@ -480,6 +480,9 @@ fn structured_preview(path: &Path, max_lines: usize, ext: &str) -> Option<Previe
 pub fn render_preview(path: &Path, max_lines: usize) -> Preview {
     if path.is_dir() {
         return directory_preview(path, max_lines);
+    }
+    if preview_kind(path) == PreviewKind::Unknown {
+        return text_preview(&file_info_text(path));
     }
     // M39-2：CSV/TSV 表格对齐预览（naive 分隔——引号内分隔符不解析，
     // SIMPLIFIED；TUI 预览与 pick 同源）。
@@ -748,13 +751,18 @@ fn archive_lines_from_data(path: &Path, data: &ArchivePreviewData, max_lines: us
             path.display()
         ));
     }
+    let _ = path;
     let items = &data.members;
-    let mut lines = vec![Line::from(format!(
-        "归档 {}（{} 项，只读）",
-        path.display(),
-        items.len()
-    ))];
-    for (p, is_dir) in items.iter().take(max_lines.saturating_sub(1)) {
+    // UX-FIX-1219：不再重复输出「归档 <路径>（N 项，只读）」头（预览标题栏
+    // 已显示路径）；有成员时直接列成员，截断尾行保留。
+    let mut lines = Vec::new();
+    let truncated = items.len() > max_lines;
+    let take = if truncated {
+        max_lines.saturating_sub(1)
+    } else {
+        max_lines
+    };
+    for (p, is_dir) in items.iter().take(take) {
         let label = if *is_dir { format!("{p}/") } else { p.clone() };
         let icon = crate::icons::icon_for_active(std::path::Path::new(p));
         lines.push(Line::from(format!(
@@ -763,11 +771,10 @@ fn archive_lines_from_data(path: &Path, data: &ArchivePreviewData, max_lines: us
             icon.glyph
         )));
     }
-    if items.len() > max_lines.saturating_sub(1) {
+    if truncated && max_lines > 0 {
         lines.push(Line::from(format!(
-            "  …（共 {} 项，仅显示前 {}）",
-            items.len(),
-            max_lines.saturating_sub(1)
+            "  …（共 {} 项，仅显示前 {take}）",
+            items.len()
         )));
     }
     Preview { lines }
@@ -1235,10 +1242,11 @@ mod tests {
         assert_eq!(preview_kind(&zip), PreviewKind::Archive);
         let texts = render_preview(&zip, 20).line_texts();
         let joined = texts.join("\n");
-        assert!(joined.contains("归档"), "标题: {joined}");
+        // UX-FIX-1219：预览标题栏已有路径，成员列表不再重复「归档 …（N 项，只读）」头。
+        assert!(!joined.contains("归档"), "不应重复归档头: {joined}");
         assert!(joined.contains("readme.md"), "成员: {joined}");
         assert!(joined.contains("src/"), "目录成员: {joined}");
-        assert!(joined.contains("只读"), "只读提示: {joined}");
+        assert!(!joined.contains("只读"), "不应重复只读头: {joined}");
 
         // Office 优先：docx 是 zip 容器但 preview_kind 必须为 Office。
         let docx = tmp.path().join("report.docx");
@@ -1308,6 +1316,29 @@ mod tests {
         let noext = tmp.path().join("Makefile");
         fs::write(&noext, "all:").unwrap();
         assert_eq!(preview_kind(&noext), PreviewKind::Text);
+    }
+
+    #[test]
+    fn ux_fix_1219_unknown_extensionless_elf_is_unknown_and_no_auto_hex() {
+        // UX-FIX-1219：无扩展 ELF（如 d4s/mdview）不再 fallback 为文本/自动 hex。
+        let tmp = TempDir::new().unwrap();
+        let bin = tmp.path().join("d4s");
+        let mut bytes = b"\x7fELF\x02\x01\x01\x00".to_vec();
+        bytes.extend_from_slice(&[0u8; 64]);
+        bytes.extend_from_slice(b"\x00\x01garbage\x00binary");
+        fs::write(&bin, &bytes).unwrap();
+        assert_eq!(preview_kind(&bin), PreviewKind::Unknown);
+        let joined = render_preview(&bin, 10).line_texts().join("\n");
+        assert!(joined.contains("二进制/不可读预览"), "元数据信息: {joined}");
+        assert!(joined.contains("大小"), "包含元数据字段: {joined}");
+        let payload = load_viewer_payload(&bin);
+        assert!(!payload.hex, "默认预览不得自动进入 hex");
+        let payload2 = load_viewer_payload_at(&bin, 1);
+        assert!(!payload2.hex, "视口路径也不得自动 hex");
+        // 纯文本无扩展文件保持 Text（Makefile 等嗅探不被误伤）。
+        let makefile = tmp.path().join("Makefile");
+        fs::write(&makefile, "all:\n").unwrap();
+        assert_eq!(preview_kind(&makefile), PreviewKind::Text);
     }
 
     #[test]

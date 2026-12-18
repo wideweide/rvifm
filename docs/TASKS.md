@@ -2269,7 +2269,7 @@
 
 > 来源：用户确认修复 CONFIRM-BMARK-TAG 的 1–6 项，并约定：写入新 mark 清除旧路径同 keyword；`:bmark` 与 `m<char>` 一致支持目录/文件/`..` 行；`:bmark` 收缩为单 tag 并同步提示与文档（其余命令书签隔离等按 CONFIRM 建议）。编号冲突检查：`FIX-BMARK-TAG` 前缀零命中。不新增 crate/配置项、不自动发版。
 
-- [ ] FIX-BMARK-TAG-1 复现/根因与契约先行（DOC/FIX）：NOTES 记录 1–6 项复现与根因、用户约定与设计决策；更新 SPEC M3/M16/M25-2、FRECENCY-CONTRACT §2.3、TASKS 登记
+- [x] FIX-BMARK-TAG-1 复现/根因与契约先行（DOC/FIX）：NOTES 记录 1–6 项复现与根因、用户约定与设计决策；更新 SPEC M3/M16/M25-2、FRECENCY-CONTRACT §2.3、TASKS 登记（2026-12-18 完成：提交 1a38e45）
 - [x] FIX-BMARK-TAG-2 实现与回归（FIX/FEAT）：路径 keyword 单槽清理（含 compaction/时钟一致性）；`m`/`:bmark`/`:keyword` 目标统一与 `:bmark` 单 tag；路径书签命令过滤 cmd topic；`:delbmarks!`（兼空格写法）路径归一化；`:tag delete` 焦点守卫与 copy/move 完成清标记；右栏投影跳转不污染左 history；隔离 frecency store 回归 6 项（2026-12-18 完成：全量 1137 lib + 14 CLI 串行通过）
 - [x] FIX-BMARK-TAG-3 验收与文档同步（DOC）：GUIDE/help/CHANGELOG/ACCEPTANCE §225/PLAN/STATE/NOTES/TASKS 同步；L0 全过（fmt/clippy all-targets/build/test/harness/--version/--help）（2026-12-18 完成：1137 lib + 14 CLI 串行、`#[test]` 1144）
 
@@ -2283,3 +2283,14 @@
 - [x] UX-FIX-1218-3 预览/元数据/`:file`/PDF/鼠标（FIX/FEAT）：`:file` opener 菜单、METADATA 去名称+条件路径+Owner、归档未索引统一元数据、二进制默认非 hex+`:binary`/`:hex`、PDF 默认视觉与异步口径、预览焦点鼠标滚轮、回归（2026-12-18 完成：`:file` 菜单/参数、owner/条件路径、二进制显式 hex、滚轮回归）
 - [x] UX-FIX-1218-4 归档/列/过滤/grep（FIX/FEAT）：VFS 时间/权限/可执行位与 1980 哨兵、后台 extract/yyp 恢复 mtime/权限、非焦点栏列、Esc 清过滤保持高亮视口、:grep 后台 worker、回归（2026-12-18 完成：zip/tar/7z/rar 元数据、目录/文件解压保真、列补齐、过滤与异步 grep 回归）
 - [x] UX-FIX-1218-5 验收与文档同步（DOC）：GUIDE/help/CHANGELOG/ACCEPTANCE §226/PLAN/STATE/NOTES/TASKS 同步；L0 全过（2026-12-18 完成：1151 lib + 14 CLI 串行、`#[test]` 声明 1158、harness 十六条、`--version`/`--help`）
+
+
+## UX-FIX-1219 — 列表/交互细节、弹窗外保留、预览分类与鼠标滚轮区域（2026-12-19 用户蒸馏；见 SPEC UX-FIX-1219 / NOTES「UX-FIX-1219 复现与根因」）
+
+> 来源：用户集中反馈 dd 删除未清 frecency、`:keyword` 与 `:bmark` 重叠考虑删除、o/O/:find 名称颜色、Esc 未清搜索高亮、外部 picker/`:file` 弹窗外保留底层、预览标题对齐、归档预览重复头、未知类型仅元数据、鼠标滚轮按区域滚动。编号冲突检查：`UX-FIX-1219` 前缀零命中；不新增 crate、不改 schema/衰减、不自动发版。
+
+- [x] UX-FIX-1219-1 根因/契约与 TASKS 登记（DOC）：SPEC UX-FIX-1219 + NOTES 逐项复现/根因/决策 + TASKS 登记（2026-12-19 完成）
+- [x] UX-FIX-1219-2 列表与交互细节（FIX/FEAT）：dd/DD/tag 删除同步 frecency 与 undo 恢复；移除 `:keyword` 命令/文档/tutor/补全并同步计数；o/O/:find/外部 picker 名称类型色 + 查询高亮保色；目录/预览/搜索 Esc 清除匹配高亮；回归（2026-12-19 完成：新增 11 项 `ux_fix_1219_*` 回归）
+- [x] UX-FIX-1219-3 弹窗/预览/滚轮（FIX/FEAT）：外部 picker 固定视口保留底层 + 预览标题同行对齐；`:file` 菜单仅遮弹窗；归档有索引去重复头；未知类型仅 METADATA + 禁自动 hex；鼠标滚轮指针区域优先回退焦点；回归（2026-12-19 完成）
+- [x] UX-FIX-1219-4 验收与文档同步（DOC）：GUIDE/help/CHANGELOG/ACCEPTANCE §227/PLAN/STATE/NOTES/TASKS/契约同步；L0 全过（2026-12-19 完成）
+- [deferred] UX-FIX-1219-M 真实终端外部 picker 保留底层（含 tmux/byobu）、`:file` 浮窗背景、鼠标滚轮区域与预览视觉人工复测（deferred：需人工；自动 TestBackend/回归已覆盖）

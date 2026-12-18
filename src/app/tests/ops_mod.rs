@@ -2995,3 +2995,180 @@ fn selectunion_jk_tags_y_series() {
         "tags yn 应识别标记列表: {msg:?}"
     );
 }
+
+/// UX-FIX-1219：`dd` 删除物理文件后同步移除对应 frecency 记录；`u` 恢复。
+#[test]
+fn ux_fix_1219_delete_syncs_frecency_and_undo_restores() {
+    let _guard = TRASH_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+    let tmp = TempDir::new().unwrap();
+    let a = tmp.path().join("a.txt");
+    let b = tmp.path().join("b.txt");
+    fs::write(&a, "A").unwrap();
+    fs::write(&b, "B").unwrap();
+    let db_tmp = TempDir::new().unwrap();
+    let db = db_tmp.path().join("frecency.redb");
+    let pending = db_tmp.path().join("events.pending");
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let root_s = tmp.path().to_string_lossy().replace('\\', "/");
+    let a_s = a.to_string_lossy().replace('\\', "/");
+    let b_s = b.to_string_lossy().replace('\\', "/");
+    let rec = |path: &str, topic: &str| crate::frecency::EntryRecord {
+        path: path.to_owned(),
+        topic: topic.to_owned(),
+        kind: crate::frecency::EntryKind::Navigate,
+        ts: now,
+        clock: 0,
+        keyword: String::new(),
+    };
+    crate::frecency::flush_visits_at(
+        &db,
+        &pending,
+        &[rec(&root_s, "dir"), rec(&a_s, "file"), rec(&b_s, "file")],
+    )
+    .unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.frecency_db_override = Some(db.clone());
+    let scores = crate::frecency::path_scores_at(&db);
+    assert!(scores.contains_key(&("file".to_owned(), a_s.clone())));
+    assert!(scores.contains_key(&("file".to_owned(), b_s.clone())));
+
+    let mut msg = None;
+    execute_delete(&mut state, &mut msg, a.clone(), false, None);
+    assert!(!a.exists());
+    assert!(msg.is_none(), "delete msg: {msg:?}");
+    let after = crate::frecency::path_scores_at(&db);
+    assert!(
+        !after.contains_key(&("file".to_owned(), a_s.clone())),
+        "被删除文件的 frecency 记录应移除"
+    );
+    assert!(
+        after.contains_key(&("file".to_owned(), b_s.clone())),
+        "未删除条目应保留"
+    );
+    assert!(
+        after.contains_key(&("dir".to_owned(), root_s.clone())),
+        "所在目录条目应保留"
+    );
+
+    undo_last(&mut state, &mut msg);
+    assert!(a.exists());
+    let restored = crate::frecency::path_scores_at(&db);
+    assert!(
+        restored.contains_key(&("file".to_owned(), a_s)),
+        "undo 应恢复被移除的 frecency 条目"
+    );
+}
+
+/// UX-FIX-1219：目录永久删除递归清 frecency 子树且不误伤前缀相邻路径/命令。
+#[test]
+fn ux_fix_1219_permanent_dir_delete_prunes_frecency_subtree() {
+    let tmp = TempDir::new().unwrap();
+    let sub = tmp.path().join("sub");
+    let sub2 = tmp.path().join("sub2");
+    let inner = sub.join("inner.txt");
+    let sibling = sub2.join("other.txt");
+    fs::create_dir_all(&sub).unwrap();
+    fs::create_dir_all(&sub2).unwrap();
+    fs::write(&inner, "inner").unwrap();
+    fs::write(&sibling, "other").unwrap();
+    let db_tmp = TempDir::new().unwrap();
+    let db = db_tmp.path().join("frecency.redb");
+    let pending = db_tmp.path().join("events.pending");
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let sub_s = sub.to_string_lossy().replace('\\', "/");
+    let inner_s = inner.to_string_lossy().replace('\\', "/");
+    let sub2_s = sub2.to_string_lossy().replace('\\', "/");
+    let sibling_s = sibling.to_string_lossy().replace('\\', "/");
+    let rec = |path: &str, topic: &str| crate::frecency::EntryRecord {
+        path: path.to_owned(),
+        topic: topic.to_owned(),
+        kind: crate::frecency::EntryKind::Navigate,
+        ts: now,
+        clock: 0,
+        keyword: String::new(),
+    };
+    crate::frecency::flush_visits_at(
+        &db,
+        &pending,
+        &[
+            rec(&sub_s, "dir"),
+            rec(&inner_s, "file"),
+            rec(&sub2_s, "dir"),
+            rec(&sibling_s, "file"),
+        ],
+    )
+    .unwrap();
+    crate::frecency::record_command_line(&db, &pending, "sort name desc", &[]).unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.frecency_db_override = Some(db.clone());
+    let mut msg = None;
+    execute_delete(&mut state, &mut msg, sub.clone(), true, None);
+    assert!(!sub.exists());
+    let after = crate::frecency::path_scores_at(&db);
+    assert!(
+        !after.contains_key(&("dir".to_owned(), sub_s)),
+        "目录自身记录应移除"
+    );
+    assert!(
+        !after.contains_key(&("file".to_owned(), inner_s)),
+        "目录子树记录应递归移除"
+    );
+    assert!(
+        after.contains_key(&("dir".to_owned(), sub2_s)),
+        "前缀相邻目录不得误删"
+    );
+    assert!(
+        after.contains_key(&("file".to_owned(), sibling_s)),
+        "前缀相邻文件不得误删"
+    );
+}
+
+/// UX-FIX-1219：标记批量删除同样同步 frecency，逐条 undo 恢复。
+#[test]
+fn ux_fix_1219_tag_delete_syncs_frecency() {
+    let _guard = TRASH_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+    let tmp = TempDir::new().unwrap();
+    let a = tmp.path().join("d.txt");
+    let b = tmp.path().join("e.txt");
+    fs::write(&a, "D").unwrap();
+    fs::write(&b, "E").unwrap();
+    let db_tmp = TempDir::new().unwrap();
+    let db = db_tmp.path().join("frecency.redb");
+    let pending = db_tmp.path().join("events.pending");
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let a_s = a.to_string_lossy().replace('\\', "/");
+    let b_s = b.to_string_lossy().replace('\\', "/");
+    let rec = |path: &str| crate::frecency::EntryRecord {
+        path: path.to_owned(),
+        topic: "file".to_owned(),
+        kind: crate::frecency::EntryKind::Navigate,
+        ts: now,
+        clock: 0,
+        keyword: String::new(),
+    };
+    crate::frecency::flush_visits_at(&db, &pending, &[rec(&a_s), rec(&b_s)]).unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.frecency_db_override = Some(db.clone());
+    state.active_tab_mut().tags.insert("d.txt".to_owned());
+    state.active_tab_mut().tags.insert("e.txt".to_owned());
+    let mut msg = None;
+    execute_tag_delete(&mut state, &mut msg);
+    assert!(!a.exists() && !b.exists());
+    let after = crate::frecency::path_scores_at(&db);
+    assert!(!after.contains_key(&("file".to_owned(), a_s.clone())));
+    assert!(!after.contains_key(&("file".to_owned(), b_s.clone())));
+    undo_last(&mut state, &mut msg);
+    undo_last(&mut state, &mut msg);
+    let restored = crate::frecency::path_scores_at(&db);
+    assert!(restored.contains_key(&("file".to_owned(), a_s)));
+    assert!(restored.contains_key(&("file".to_owned(), b_s)));
+}

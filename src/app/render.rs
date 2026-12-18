@@ -1794,6 +1794,16 @@ pub(crate) fn frecency_click_index(
 /// FIX-8：按 frecency 搜索词分段高亮所有路径匹配，复用文件列表搜索的
 /// smart-case byte range 语义；多词命中片段合并，避免重复覆盖。
 pub(crate) fn highlight_query_spans(value: &str, query: &str) -> Vec<Span<'static>> {
+    highlight_query_spans_styled(value, query, Style::new())
+}
+
+/// UX-FIX-1219：与 `highlight_query_spans` 相同，但未命中片段保留基础样式
+///（结果列表名称沿用目录列表的文件类型前景色；匹配片段仍黄底黑字）。
+pub(crate) fn highlight_query_spans_styled(
+    value: &str,
+    query: &str,
+    base: Style,
+) -> Vec<Span<'static>> {
     let mut ranges = Vec::new();
     for term in query.split_whitespace() {
         let mut offset = 0;
@@ -1823,7 +1833,7 @@ pub(crate) fn highlight_query_spans(value: &str, query: &str) -> Vec<Span<'stati
     let mut pos = 0;
     for (start, end) in merged {
         if start > pos {
-            spans.push(Span::from(value[pos..start].to_owned()));
+            spans.push(Span::styled(value[pos..start].to_owned(), base));
         }
         spans.push(Span::styled(
             value[start..end].to_owned(),
@@ -1832,10 +1842,10 @@ pub(crate) fn highlight_query_spans(value: &str, query: &str) -> Vec<Span<'stati
         pos = end;
     }
     if pos < value.len() {
-        spans.push(Span::from(value[pos..].to_owned()));
+        spans.push(Span::styled(value[pos..].to_owned(), base));
     }
     if spans.is_empty() {
-        spans.push(Span::from(value.to_owned()));
+        spans.push(Span::styled(value.to_owned(), base));
     }
     spans
 }
@@ -1984,6 +1994,22 @@ pub(crate) fn render_live_find(
             // GREP-BADGE：匹配数用 accent 色高亮、无背景。
             let accent = vifm_style("TopLine");
             let count_style = Style::new().fg(accent.fg.unwrap_or(Color::Cyan));
+            let clipped_label = clip_name(&label, name_budget);
+            let first_fi = idxs.first().copied();
+            let file_row_reversed = (lf.folded && idxs.contains(&lf.cursor))
+                || first_fi.is_some_and(|i| {
+                    lf.visual == Some(i)
+                        || visual_range.is_some_and(|(lo, hi)| i >= lo && i <= hi)
+                        || lf.tags.contains(&i)
+                });
+            let path_style = if file_row_reversed {
+                Style::new()
+            } else {
+                filetype_style(crate::tab::FileTypeClass::for_path(
+                    &path.to_string_lossy(),
+                    false,
+                ))
+            };
             let mut spans = vec![
                 Span::from(LIST_LEADING_BLANK),
                 Span::from(icon_prefix(
@@ -1991,9 +2017,13 @@ pub(crate) fn render_live_find(
                     false,
                     state.config.ui.icons,
                 )),
-                Span::from(clip_name(&label, name_budget)),
-                Span::styled(count_label, count_style),
             ];
+            spans.extend(highlight_query_spans_styled(
+                &clipped_label,
+                &lf.query,
+                path_style,
+            ));
+            spans.push(Span::styled(count_label, count_style));
             spans.push(Span::from(" "));
             rows.push((
                 ListItem::new(Line::from(spans)).style(visual_style_for(idxs.first().copied())),
@@ -2044,11 +2074,25 @@ pub(crate) fn render_live_find(
                     .to_string_lossy()
                     .replace('\\', "/");
                 let display = clip_name(&shown, row_budget);
-                let spans = vec![
+                // UX-FIX-1219：O/:find 名称与目录列表同源类型着色；选中行
+                // 由整行反显接管，不叠前景色。
+                let selected_row = (*i == lf.cursor && !focus_viewer)
+                    || visual_range.is_some_and(|(lo, hi)| *i >= lo && *i <= hi);
+                let path_style = if selected_row {
+                    Style::new()
+                } else {
+                    filetype_style(crate::tab::FileTypeClass::for_path(
+                        &item.path.to_string_lossy(),
+                        false,
+                    ))
+                };
+                let mut spans = vec![
                     Span::from(LIST_LEADING_BLANK),
                     Span::from(icon_prefix(icon.glyph, false, state.config.ui.icons)),
-                    Span::from(display),
                 ];
+                spans.extend(highlight_query_spans_styled(
+                    &display, &lf.query, path_style,
+                ));
                 ListItem::new(Line::from(spans)).style(visual_style_for(Some(*i)))
             })
             .collect();
@@ -2296,14 +2340,28 @@ pub(crate) fn render_frecency_panes_with_msg(
                 + 1;
             let budget = (inner.width as usize).saturating_sub(used).max(4);
             let path_text = clip_name(&e.path, budget);
-            let mut spans = vec![Span::from(LIST_LEADING_BLANK), Span::from(icon_s)];
-            spans.extend(highlight_query_spans(&path_text, &pane.query));
-            spans.extend(highlight_query_spans(&bm, &pane.query));
             // M75-3：v 可视选择范围与当前光标同样反显。
             let in_visual = pane
                 .visual
                 .is_some_and(|a| (a.min(pane.cursor)..=a.max(pane.cursor)).contains(&idx));
             let selected = idx == pane.cursor || in_visual;
+            // UX-FIX-1219：未选中行按目录列表同源文件名类型着色；选中行
+            // 不叠加前景色，交给整行 REVERSED。
+            let path_base = if selected {
+                Style::new()
+            } else {
+                filetype_style(crate::tab::FileTypeClass::for_path(
+                    &e.path,
+                    e.topic == "dir",
+                ))
+            };
+            let mut spans = vec![Span::from(LIST_LEADING_BLANK), Span::from(icon_s)];
+            spans.extend(highlight_query_spans_styled(
+                &path_text,
+                &pane.query,
+                path_base,
+            ));
+            spans.extend(highlight_query_spans_styled(&bm, &pane.query, path_base));
             // M111-2：选中行整行 REVERSED 会反转前景/背景；若得分 span 再设
             // Black 前景，反转后变成黑底黑字（黑块）。选中行不设前景色，交给
             // REVERSED 自动反色；未选中行用亮灰。
@@ -2372,7 +2430,9 @@ pub(crate) fn render_frecency_panes_with_msg(
                 preview_area,
             );
         } else {
-            let viewer = pane.preview_focus.then(|| crate::tab::ViewerState {
+            // UX-FIX-1219：非预览焦点时也传递滚动/搜索状态，使指针在预览区
+            // 滚动（或列表滚轮同步）能实际反映到渲染。
+            let viewer = crate::tab::ViewerState {
                 scroll: pane.preview_scroll,
                 line_count: 0,
                 total_lines: 0,
@@ -2387,14 +2447,8 @@ pub(crate) fn render_frecency_panes_with_msg(
                 zoom: false,
                 visual: None,
                 y_pending: false,
-            });
-            crate::app::preview::render_view_path(
-                frame,
-                state,
-                &path,
-                preview_area,
-                viewer.as_ref(),
-            );
+            };
+            crate::app::preview::render_view_path(frame, state, &path, preview_area, Some(&viewer));
         }
     }
     // STATUSLINE-3SEG / STATUS-HINT-REMOVE：模式名走左段 badge；
@@ -3951,14 +4005,13 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         return;
     }
     if let InputMode::OpenMenu { cursor, items } = mode {
-        // UX-FIX-1218：`:file` 打开方式菜单（居中遮罩；名称 — 描述）。
-        let area = frame.area();
-        frame.render_widget(ratatui::widgets::Clear, area);
+        // UX-FIX-1219：`:file` 浮窗只清/绘制自身矩形，边框之外保留 rvifm 原界面。
+        let popup = open_menu_rect(frame.area(), items.len());
+        frame.render_widget(ratatui::widgets::Clear, popup);
         frame.render_widget(
-            ratatui::widgets::Block::new().style(Style::new().bg(Color::Black)),
-            area,
+            ratatui::widgets::Block::new().style(tutor_surface_style()),
+            popup,
         );
-        let popup = open_menu_rect(area, items.len());
         let lines: Vec<Line> = items
             .iter()
             .enumerate()
@@ -3973,7 +4026,9 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
             .collect();
         frame.render_widget(
             Paragraph::new(lines).block(
-                ratatui::widgets::Block::bordered().title("打开方式（Enter=执行 Esc=关闭）"),
+                ratatui::widgets::Block::bordered()
+                    .style(tutor_surface_style())
+                    .title("打开方式（Enter=执行 Esc=关闭）"),
             ),
             popup,
         );

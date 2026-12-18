@@ -151,6 +151,34 @@ pub enum FileTypeClass {
 }
 
 impl FileTypeClass {
+    /// UX-FIX-1219：按路径字符串推断类型（frecency / 搜索结果 / picker 与目录
+    /// 列表同源着色；无文件系统 stat，按扩展名/归档/exec 名近似）。
+    pub fn for_path(path: &str, is_dir: bool) -> Self {
+        if is_dir {
+            return FileTypeClass::Directory;
+        }
+        let name = path
+            .trim_end_matches('/')
+            .rsplit('/')
+            .next()
+            .unwrap_or(path);
+        if is_exec_name(name) {
+            FileTypeClass::Executable
+        } else if crate::archive::is_archive_file(name)
+            || crate::archive::is_unsupported_archive(name)
+        {
+            FileTypeClass::Archive
+        } else if ext_in(name, IMAGE_EXTS) {
+            FileTypeClass::Image
+        } else if ext_in(name, VIDEO_EXTS) {
+            FileTypeClass::Video
+        } else if ext_in(name, CODE_EXTS) {
+            FileTypeClass::Code
+        } else {
+            FileTypeClass::Other
+        }
+    }
+
     /// 状态栏/详情的类型标签（M21-F1）。
     pub fn label(self) -> &'static str {
         match self {
@@ -968,17 +996,6 @@ pub struct ViewerState {
     pub visual: Option<usize>,
     /// M121：预览区 `yy` 两键待决。
     pub y_pending: bool,
-}
-
-/// M39-1：二进制判定——前 8KB 含 NUL 字节即视为二进制（hex 查看器进入）。
-pub(crate) fn looks_binary(path: &Path) -> bool {
-    use std::io::Read;
-    let Ok(mut f) = std::fs::File::open(path) else {
-        return false;
-    };
-    let mut buf = vec![0u8; 8192];
-    let n = f.read(&mut buf).unwrap_or(0);
-    buf[..n].contains(&0)
 }
 
 /// M47-4：左右 pane 共用的排序比较器（目录优先 + 逐字段链 + 名称平手）。
@@ -3458,6 +3475,18 @@ mod tests {
             make_item("notes.txt", false).filetype_class(),
             FileTypeClass::Other
         );
+    }
+
+    #[test]
+    fn ux_fix_1219_file_type_class_for_path_matches_directory_listing() {
+        use crate::tab::FileTypeClass as C;
+        assert_eq!(C::for_path("/a/b", true), C::Directory);
+        assert_eq!(C::for_path("/a/run.exe", false), C::Executable);
+        assert_eq!(C::for_path("/a/pic.PNG", false), C::Image);
+        assert_eq!(C::for_path("/a/clip.mp4", false), C::Video);
+        assert_eq!(C::for_path("/a/main.rs", false), C::Code);
+        assert_eq!(C::for_path("/a/data.tar.gz", false), C::Archive);
+        assert_eq!(C::for_path("/a/readme", false), C::Other);
     }
 
     #[test]

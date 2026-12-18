@@ -928,7 +928,8 @@ fn m41_3_mouse_click_focus_and_highlight_both_panes() {
         area,
     );
     assert_eq!(state.active_tab().cursor, 1, "滚轮下移焦点 pane 光标");
-    // 6) 滚轮在右 pane 内区发起，仍作用于焦点 pane（左）。
+    // 6) UX-FIX-1219：滚轮按指针区域——在右 pane 内区发起只滚右 pane，
+    // 不再把左 pane（焦点）一起带动。
     handle_mouse(
         &mut state,
         &InputMode::Normal,
@@ -936,15 +937,11 @@ fn m41_3_mouse_click_focus_and_highlight_both_panes() {
         &mut msg,
         area,
     );
-    assert_eq!(
-        state.active_tab().cursor,
-        0,
-        "右区滚轮仍作用于焦点 pane（左）"
-    );
+    assert_eq!(state.active_tab().cursor, 1, "右区滚轮不移动左 pane 光标");
     assert_eq!(
         state.active_tab().right.cursor,
         0,
-        "右 pane 光标不受非焦点滚轮影响"
+        "右 pane 为空目录时滚轮不越界"
     );
 }
 
@@ -2857,6 +2854,7 @@ fn ux_fix_1218_preview_focus_wheel_scrolls_preview_content() {
     let file = tmp.path().join("long.txt");
     let body: String = (0..40).map(|i| format!("line {i}\n")).collect();
     fs::write(&file, body).unwrap();
+    fs::write(tmp.path().join("other.txt"), "other\n").unwrap();
     let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
     state.active_tab_mut().cursor = 0;
     state.active_tab_mut().toggle_view();
@@ -2864,17 +2862,20 @@ fn ux_fix_1218_preview_focus_wheel_scrolls_preview_content() {
     assert_eq!(state.active_tab().viewer.as_ref().unwrap().line_count, 40);
     let mut msg = None;
     let area = ratatui::layout::Rect::new(0, 0, 80, 24);
-    let wheel = |kind: MouseEventKind| MouseEvent {
+    let [_, _, right, _] =
+        crate::app::render::pane_layout(area, crate::config::LayoutMode::Dual, true);
+    let wheel_at = |kind: MouseEventKind, column: u16, row: u16| MouseEvent {
         kind,
-        column: 5,
-        row: 5,
+        column,
+        row,
         modifiers: KeyModifiers::NONE,
     };
-    // 即使指针在列表区，预览获焦时滚轮作用于预览内容。
+    let preview_wheel = |kind: MouseEventKind| wheel_at(kind, right.x + 3, right.y + 3);
+    // UX-FIX-1219：指针在预览区 → 滚动预览内容，不移动底层列表光标。
     handle_mouse(
         &mut state,
         &InputMode::Normal,
-        &wheel(MouseEventKind::ScrollDown),
+        &preview_wheel(MouseEventKind::ScrollDown),
         &mut msg,
         area,
     );
@@ -2884,7 +2885,7 @@ fn ux_fix_1218_preview_focus_wheel_scrolls_preview_content() {
         handle_mouse(
             &mut state,
             &InputMode::Normal,
-            &wheel(MouseEventKind::ScrollDown),
+            &preview_wheel(MouseEventKind::ScrollDown),
             &mut msg,
             area,
         );
@@ -2897,13 +2898,27 @@ fn ux_fix_1218_preview_focus_wheel_scrolls_preview_content() {
     handle_mouse(
         &mut state,
         &InputMode::Normal,
-        &wheel(MouseEventKind::ScrollUp),
+        &preview_wheel(MouseEventKind::ScrollUp),
         &mut msg,
         area,
     );
     assert_eq!(state.active_tab().viewer.as_ref().unwrap().scroll, 38);
+    // 指针在列表区 → 只滚列表光标，不滚预览（即使预览获焦）。
+    handle_mouse(
+        &mut state,
+        &InputMode::Normal,
+        &wheel_at(MouseEventKind::ScrollDown, 5, 5),
+        &mut msg,
+        area,
+    );
+    assert_eq!(state.active_tab().cursor, 1, "列表区滚轮移动所在栏光标");
+    assert_eq!(
+        state.active_tab().viewer.as_ref().unwrap().scroll,
+        38,
+        "列表区滚轮不滚预览"
+    );
 
-    // frecency 预览焦点同样滚预览内容而非底层列表。
+    // frecency 预览区同样按指针滚预览内容而非底层列表。
     let mut fstate = frec_state_with(
         vec![crate::frecency::ScoredEntry {
             path: file.to_string_lossy().into_owned(),
@@ -2921,10 +2936,13 @@ fn ux_fix_1218_preview_focus_wheel_scrolls_preview_content() {
         pane.preview_open = true;
         pane.preview_scroll = 0;
     }
+    let focus = fstate.active_tab().focus;
+    let fixed_side = fstate.config.preview.fixed_side;
+    let (_, fprev) = crate::app::render::preview_layout_areas(area, focus, fixed_side);
     handle_mouse(
         &mut fstate,
         &InputMode::Normal,
-        &wheel(MouseEventKind::ScrollDown),
+        &wheel_at(MouseEventKind::ScrollDown, fprev.x + 3, fprev.y + 3),
         &mut msg,
         area,
     );
@@ -2975,4 +2993,295 @@ fn ux_fix_1218_esc_clear_filters_preserves_cursor_and_viewport() {
     assert_eq!(tab.scroll, 5, "视口相对位置保持（idx 10 - offset 5）");
     let _ = visual_target; // Esc 按既有规则先退出 Visual 选区
     assert!(!tab.on_parent_row);
+}
+
+#[test]
+fn ux_fix_1219_esc_clears_committed_search_highlight() {
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("alpha.txt"), "a").unwrap();
+    fs::write(tmp.path().join("beta.txt"), "b").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.active_tab_mut().search = Some(crate::tab::SearchState {
+        query: "alpha".to_owned(),
+    });
+    let mut input = crate::app::InputState::default();
+    let mut msg = None;
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Esc,
+        KeyModifiers::NONE,
+    );
+    assert!(
+        state.active_tab().search.is_none(),
+        "Normal Esc 应清除已提交搜索 query/高亮"
+    );
+
+    // 预览已开启且有已提交搜索时，Esc 先清搜索并保留预览；再 Esc 关闭预览。
+    state.active_tab_mut().toggle_view();
+    state.active_tab_mut().search = Some(crate::tab::SearchState {
+        query: "alpha".to_owned(),
+    });
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Esc,
+        KeyModifiers::NONE,
+    );
+    assert!(state.active_tab().search.is_none());
+    assert!(state.active_tab().view_mode, "清搜索时不应顺手关闭预览");
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Esc,
+        KeyModifiers::NONE,
+    );
+    assert!(!state.active_tab().view_mode, "第二次 Esc 关闭预览");
+}
+
+#[test]
+fn ux_fix_1219_preview_search_esc_clears_query_before_closing() {
+    let tmp = TempDir::new().unwrap();
+    let file = tmp.path().join("note.txt");
+    fs::write(&file, "foo\nbar\nfoo again\n").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.active_tab_mut().toggle_view();
+    state.active_tab_mut().preview_focus = true;
+    state.active_tab_mut().viewer.as_mut().unwrap().query = Some("foo".to_owned());
+    let mut input = crate::app::InputState::default();
+    let mut msg = None;
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Esc,
+        KeyModifiers::NONE,
+    );
+    assert!(
+        state.active_tab().viewer.as_ref().unwrap().query.is_none(),
+        "预览内搜索 Esc 先清 query/高亮"
+    );
+    assert!(state.active_tab().view_mode, "清高亮时保留预览");
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Esc,
+        KeyModifiers::NONE,
+    );
+    assert!(!state.active_tab().view_mode, "再次 Esc 关闭预览");
+
+    // frecency 预览焦点同样先清 query 再关闭。
+    let mut fstate = frec_state_with(
+        vec![crate::frecency::ScoredEntry {
+            path: file.to_string_lossy().into_owned(),
+            topic: "file".to_owned(),
+            keyword: String::new(),
+            score: 1.0,
+            grade: crate::frecency::Grade::None,
+            last_visit: 0,
+        }],
+        "",
+    );
+    {
+        let pane = fstate.active_tab_mut().pane_frecency.as_mut().unwrap();
+        pane.preview_focus = true;
+        pane.preview_open = true;
+        pane.preview_query = Some("foo".to_owned());
+        pane.preview_scroll = 1;
+    }
+    let mut input = crate::app::InputState::default();
+    let mut msg = None;
+    press_msg(
+        &mut fstate,
+        &mut input,
+        &mut msg,
+        KeyCode::Esc,
+        KeyModifiers::NONE,
+    );
+    let pane = fstate.active_tab().pane_frecency.as_ref().unwrap();
+    assert!(pane.preview_query.is_none());
+    assert!(pane.preview_focus && pane.preview_open);
+    press_msg(
+        &mut fstate,
+        &mut input,
+        &mut msg,
+        KeyCode::Esc,
+        KeyModifiers::NONE,
+    );
+    assert!(
+        !fstate
+            .active_tab()
+            .pane_frecency
+            .as_ref()
+            .unwrap()
+            .preview_open
+    );
+}
+
+#[test]
+fn ux_fix_1219_mouse_wheel_scrolls_pointer_pane_not_focus() {
+    let left = TempDir::new().unwrap();
+    let right = TempDir::new().unwrap();
+    for n in ["a1.txt", "a2.txt", "a3.txt"] {
+        fs::write(left.path().join(n), "x").unwrap();
+    }
+    for n in ["b1.txt", "b2.txt", "b3.txt"] {
+        fs::write(right.path().join(n), "x").unwrap();
+    }
+    let mut state = AppState::new(Tab::from_physical(left.path(), Config::default()).unwrap());
+    state.active_tab_mut().right =
+        crate::tab::Pane::from_physical(right.path(), Config::default()).unwrap();
+    state.active_tab_mut().focus = crate::tab::Focus::Left;
+    let area = ratatui::layout::Rect::new(0, 0, 80, 24);
+    let [_, l, r, _] = pane_layout(area, crate::config::LayoutMode::Dual, false);
+    let borders = state.config.ui.pane_borders;
+    let li = left_list_area(borders, l);
+    let ri = left_list_area(borders, r);
+    let wheel = |kind: MouseEventKind, column: u16, row: u16| MouseEvent {
+        kind,
+        column,
+        row,
+        modifiers: KeyModifiers::NONE,
+    };
+    let mut msg = None;
+    handle_mouse(
+        &mut state,
+        &InputMode::Normal,
+        &wheel(MouseEventKind::ScrollDown, ri.x + 1, ri.y + 1),
+        &mut msg,
+        area,
+    );
+    assert_eq!(state.active_tab().right.cursor, 1, "右栏滚轮滚右栏");
+    assert_eq!(state.active_tab().cursor, 0, "左栏焦点光标不动");
+    handle_mouse(
+        &mut state,
+        &InputMode::Normal,
+        &wheel(MouseEventKind::ScrollDown, li.x + 1, li.y + 1),
+        &mut msg,
+        area,
+    );
+    assert_eq!(state.active_tab().cursor, 1, "左栏滚轮滚左栏");
+    // 预览布局（Single）下指针在预览区域滚动预览而非列表。
+    state.config.ui.layout = Some("single".to_owned());
+    state.active_tab_mut().focus = crate::tab::Focus::Left;
+    state.active_tab_mut().cursor = 0;
+    let file = left.path().join("a1.txt");
+    fs::write(
+        &file,
+        (0..80).map(|i| format!("line {i}\n")).collect::<String>(),
+    )
+    .unwrap();
+    state.active_tab_mut().refresh(Config::default()).unwrap();
+    let idx = state
+        .active_tab()
+        .entries
+        .iter()
+        .position(|e| e.name == "a1.txt")
+        .unwrap();
+    state.active_tab_mut().cursor = idx;
+    state.active_tab_mut().toggle_view();
+    let mut scroll = state.active_tab().viewer.as_ref().unwrap().scroll;
+    handle_mouse(
+        &mut state,
+        &InputMode::Normal,
+        &wheel(MouseEventKind::ScrollDown, 3, 10),
+        &mut msg,
+        area,
+    );
+    assert_eq!(
+        state.active_tab().viewer.as_ref().unwrap().scroll,
+        scroll + 1,
+        "Single 预览区滚轮滚动预览"
+    );
+    scroll = state.active_tab().viewer.as_ref().unwrap().scroll;
+    assert_eq!(state.active_tab().cursor, idx, "底层列表光标不动");
+    assert_eq!(scroll, 1);
+}
+
+#[test]
+fn ux_fix_1219_mouse_wheel_live_find_list_and_preview_by_pointer() {
+    let tmp = TempDir::new().unwrap();
+    let a = tmp.path().join("a.txt");
+    let b = tmp.path().join("b.txt");
+    fs::write(&a, (0..60).map(|i| format!("a {i}\n")).collect::<String>()).unwrap();
+    fs::write(&b, (0..60).map(|i| format!("b {i}\n")).collect::<String>()).unwrap();
+    let lf = crate::state::LiveFindState::new_find_with(
+        tmp.path().to_path_buf(),
+        "".to_owned(),
+        vec![
+            crate::search::ResultItem {
+                path: a.clone(),
+                line: None,
+                text: String::new(),
+                size: 0,
+            },
+            crate::search::ResultItem {
+                path: b.clone(),
+                line: None,
+                text: String::new(),
+                size: 0,
+            },
+        ],
+        false,
+    );
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.live_find = Some(lf);
+    state.live_find.as_mut().unwrap().preview_open = true;
+    let mode = InputMode::LiveFind {
+        normal: true,
+        focus_viewer: false,
+    };
+    let area = ratatui::layout::Rect::new(0, 0, 120, 24);
+    let focus = state.active_tab().focus;
+    let (list_rect, preview_rect) = crate::app::render::preview_layout_areas(area, focus, false);
+    let list_inner = crate::app::render::left_list_area(false, list_rect);
+    let wheel = |kind: MouseEventKind, column: u16, row: u16| MouseEvent {
+        kind,
+        column,
+        row,
+        modifiers: KeyModifiers::NONE,
+    };
+    let mut msg = None;
+    handle_mouse(
+        &mut state,
+        &mode,
+        &wheel(
+            MouseEventKind::ScrollDown,
+            list_inner.x + 2,
+            list_inner.y + 1,
+        ),
+        &mut msg,
+        area,
+    );
+    assert_eq!(
+        state.live_find.as_ref().unwrap().cursor,
+        1,
+        "结果列表滚轮移动光标"
+    );
+    assert_eq!(
+        state.live_find.as_ref().unwrap().preview.path.as_deref(),
+        Some(b.as_path()),
+        "列表滚轮后预览跟随"
+    );
+    let before = state.live_find.as_ref().unwrap().preview.scroll;
+    handle_mouse(
+        &mut state,
+        &mode,
+        &wheel(
+            MouseEventKind::ScrollDown,
+            preview_rect.x + 2,
+            preview_rect.y + 2,
+        ),
+        &mut msg,
+        area,
+    );
+    assert_eq!(
+        state.live_find.as_ref().unwrap().preview.scroll,
+        before + 1,
+        "预览区滚轮滚动预览内容"
+    );
 }

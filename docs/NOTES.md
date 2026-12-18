@@ -4206,3 +4206,40 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **`:file`/元数据/二进制/PDF/鼠标**：`OpenMenuEntry` + `resolve_open_menu`/`action_by_name`/`run_open_action`（opener.rs 抽单动作执行）；`ExecOutcome::ShowOpenMenu`/`InputMode::OpenMenu` + `open_menu_rect` 浮窗；`current_open_menu`/`execute_open_menu_choice` 覆盖物理/归档临时副本/远端 watcher，`arg` 匹配名称或描述前缀；右键菜单标签同步 `File Info (Ctrl-G)`。`metadata_lines_with_path` 支持条件路径、去 basename/徽标、Owner 走 `tab::owner_name`；归档未索引预览统一 METADATA。`activate_viewer` 去自动 hex，新增 `activate_binary_viewer` 与 `:binary`/`:hex` 命令；PDF 默认 `pdf_prefer_image=true`（模板/文档同步，S1 worker 沿用 PREVIEW-FIX 实现）；`handle_mouse` 在几何/列表分支前处理预览焦点滚轮（viewer/pane_frecency，按行钳制）。
 - **归档/列/过滤/`grep`**：Zip 1980/零时间归一 None、目录元数据入 map、unix_mode 掩码低 12 位；SevenZ 读 `last_modified_date`（FILETIME 转 epoch）与 WinAttributes Unix 扩展；RAR 仅 Unix/Darwin host 读 unix_mode；Tar 目录元数据随 `dirs` map/缓存/条目表保留；`restore_archive_meta` 接入后台 `execute_extract_job`、`extract_member_to_temp`，同步/后台解压收集目录元数据并在子项完成后深层优先恢复（含 yyp 根目录）；`fill_visible_attrs_both` 同时补齐左右可见区；`Tab::clear_filters_preserve` 与 `apply_filter` 清过滤按条目名重定位并恢复相对滚动；`search::spawn_grep_scoped` + `LiveFindState::new_grep_async` 后台流式（stop 协作取消、正则同步校验、退出/完成状态栏更新）。
 - **回归与门禁**：新增 14 项回归并更新相关既有测试（picker/score/preview、`:file` 命令与渲染、元数据 Owner、二进制默认/显式 hex、鼠标预览滚轮、列补齐、归档 ZIP/TAR/后台与 yyp 保真、grep 异步、Esc 过滤保持），L0 全过：fmt / clippy all-targets -D warnings / build / `cargo test -- --test-threads=1`（1151 lib + 14 CLI 串行；`#[test]` 声明 1158）/ harness 十六条 / `--version` / `--help`；无新 crate，未改事件 schema/评分衰减公式，`pick`/`list` 只读红线不变。
+
+
+## UX-FIX-1219 复现与根因（2026-12-19 用户蒸馏）
+
+### 逐项复现与根因
+
+1. **`dd` 删除未同步 frecency**：`execute_delete`（`src/app/exec.rs`）与 `execute_tag_delete` 只做文件系统/暂存/撤销栈与刷新，未调用 `frecency::remove_entries`；只有 frecency 面板内 `d`/`dd`（`keys.rs` `frecency_delete_indices`/确认分支）会删除记录。结果删除文件/目录后 `o`/`list` 仍显示并可跳转。目录删除还需清理其子路径记录；undo 若不记录移除列表则无法恢复历史。
+2. **`:keyword` 冗余**：`exec.rs` 的 `Some("keyword")` 仅设置当前物理目录的 `dir` topic keyword（`-` 清空），而 `:bmark` 以光标条目/`..` 为目标写 dir/file topic 且共用 keyword 数据；两者语义重叠但目标不同，易混淆，按用户要求考虑删除 TUI 命令；CLI `rvifm record --keyword` / shell `M` 仍是外部写入入口，保留。
+3. **`o`/`O`/`:find` 名称无颜色**：目录列表 `render.rs` 按 `FileTypeClass` → `filetype_style` 着色；frecency TUI `render_frecency_panes_with_msg`、外部 picker `draw_pick_ui`、LiveFind `render_live_find`（Find 分支甚至无 query 高亮）均用默认 style 拼接路径文本，未分类着色；查询高亮 helper 也不保留基础样式。
+4. **Esc 未清除匹配高亮**：`handle_key` Normal Esc 只清 visual/tags/filter/type_filter，未清 `tab.search`，提交后的 `/` 搜索高亮残留；view 模式开启时早期分支先关闭预览直接返回，也可能跳过清搜索；预览内容搜索的 query 已提交后 Esc 直接关闭预览而非先清 query，LiveFind/frecency 预览同理。
+5. **外部选择器遮挡底层**：`pick_interactive` stdout TTY 分支用 `ratatui::init()`、`run_pick_on_tty` 显式 `EnterAlternateScreen`，切到整屏备用屏使调用方 shell/终端内容不可见；`draw_pick_ui` 以全屏 frame area 计算 90%×80% 弹窗；预览标题位于 body 首行，比左侧标题行低 1 行（左侧 title_area 与 body 分开垂直布局）。可行方案：不切备用屏，使用 `Viewport::Fixed(popup_rect)` 仅绘制弹窗区域（固定视口清屏/绘制只影响该矩形），弹窗内铺主题 surface；预览标题与左侧标题共用同一行左右半区。
+6. **`:file` 整屏遮挡**：`render` OpenMenu 分支对整帧 `Clear` + 全屏黑底 Block，挡住边框外 rvifm 界面；应只对 popup 矩形 Clear/铺底，浮窗使用 `open_menu_rect` 仅覆盖自身。
+7. **归档预览重复标题**：`src/preview.rs` `archive_lines_from_data` 固定在第一行输出 `归档 {path}（N 项，只读）`，而预览标题栏/路径已显示同一路径；用户看到重复路径/头。无索引压缩文件已在 `render_view_path` 走 METADATA；有索引/成员后只保留成员行（与截断尾行）即可。
+8. **未知类型被当文本/hex**：`preview::preview_kind` 对所有非图片/Office/PDF/归档/目录一律返回 `Text`；`d4s`/`mdview` 是无扩展名 ELF，`is_text_like` 为 false，但 `render_view_path`/`render_preview` 仍走文本或 fallback，`load_viewer_payload` 还按 `looks_binary` 自动置 `hex=true`（覆盖 `activate_viewer` 的默认 false），导致未知二进制出现 hex/文本而非 METADATA。新增 `PreviewKind::Unknown`，仅 `is_text_like` 为真才 Text；`load_viewer_payload` 不再自动 hex；显式 `:binary`/`:hex` 保持 hex。
+9. **鼠标滚轮忽略指针区域**：`handle_mouse` Normal 滚轮仅 `if in_left || in_right` 一律移动焦点 pane，预览 focus 早期分支全局滚预览；LiveFind/frecency 分支在处理点击时提前 return/仅 focus_viewer 滚预览；未按指针坐标区分左右栏/预览/列表。应按当前视图几何计算鼠标所在区域（预览→预览，左/右栏→各自光标，面板区→各自列表/预览），不能判定时回退焦点区域；同时保持既有非焦点滚轮测试的焦点 fallback 语义按新需求更新。
+
+### 决策
+
+- **删除同步与 undo**：`UndoableOp::Delete` 增 `removed_frecency: Vec<(String, String)>`；删除成功后查询 DB 当前有效 dir/file 条目（目录按前缀 `/` 子路径），批量 `remove_entries`；`u` 成功恢复时 `restore_entries` 回填（保留移除的 topic/path）。删除失败不写墓碑；远程删除不处理本地 frecency。
+- **`:keyword` 删除**：删除 `Some("keyword")` 命令、`COMMAND_NAMES` 项、help/`GUIDE`/ tutor 入口与 SPEC 当前行为描述；历史 NOTES/ACCEPTANCE 保留为历史记录；`M` shell 与 `record --keyword` 不变；命令覆盖数与 README/GUIDE 数字同步。
+- **颜色**：`FileTypeClass::for_path(path, is_dir)` 复用现有扩展名表/exec 名推断；渲染行选中/反显时不叠加类型色（与目录列表一致），其余用 `filetype_style`；查询高亮匹配段保持黄底黑字，非匹配段保留基础类型色。
+- **Esc 高亮**：目录 Normal Esc 清 `tab.search`（连同既有 visual/tag/filter 清理，若 view 开启且无搜索仍关闭预览；有搜索先清搜索）；预览 focus 且 query 存在时 Esc 清 query/highlight 并消耗，第二次 Esc 走原 close。
+- **弹窗保留底层**：外部 picker 改为无 alternate screen + `Viewport::Fixed(弹窗区域)`；首帧弹窗内铺 `tutor_surface_style` 确保不透明，退出时重绘空白清弹窗区域并恢复光标；`SavePosition/RestorePosition` 兼容终端；小终端/尺寸失败回退原有可读错误。`:file` 只 Clear popup 矩形。
+- **未知类型/归档头**：`PreviewKind::Unknown` 在 TUI 走 METADATA 面板、picker 走同源 metadata、`render_preview` 回退信息面板；`archive_lines_from_data` 去头部行并重算截断行数；显式 `:binary` 不受自动 hex 移除影响。
+- **滚轮区域**：按 render 同源几何解析视图：窗口有预览时优先判预览矩形（含 :view / frecency / LiveFind 预览），再判左/右列表区；指针落在哪栏滚哪栏光标（不改焦点），落在预览滚预览（按行钳制），供 frecency/LiveFind 的列表与预览分别处理；不在可滚区域回退焦点区域（preview_focus/预览焦点优先，否则焦点列表）。
+
+
+### UX-FIX-1219 实现与验证（2026-12-19）
+
+- **删除同步**：`frecency::remove_path_entries_at` 只读重放当前有效条目，筛选 dir/file topic（目录按路径边界匹配子树，保留 cmd）并批量追加 `Remove` 墓碑；`execute_delete` 永久分支与暂存分支、`execute_tag_delete` 均记录被移除的 `(topic, path)` 到 `UndoableOp::Delete.removed_frecency`；`undo_last` 成功恢复后 `restore_entries_at` 追加恢复事件。删除失败不会进入移除分支；远端分支不处理本地 frecency。
+- **`:keyword`**：`exec.rs` 移除命令分支与 `COMMAND_NAMES` 项；`help.txt`、GUIDE、tutor `marks_frecency` 改为 `:bmark` 教学；CLI `record --keyword`/`set_keyword_*`、shell `M` 保留。`doc_metrics.py` 实测覆盖 61/66（92.4%），tutor 仍 129 项，README/GUIDE 已同步。
+- **配色**：新增 `FileTypeClass::for_path` 与 `highlight_query_spans_styled`；TUI frecency、LiveFind 的 Find/Grep 文件层、外部 picker 路径片用基础类型色，命中片段黄底黑字；光标/Visual 反显行不叠类型前景色。外部 picker 仍用相同类型表（主题缺失时回落目录列表 16 色）。
+- **Esc 高亮**：目录列表 Normal Esc 将 `tab.search` 纳入同一清理序列，搜索结果/预览均先清高亮；`:view` 与 frecency 预览焦点显式 query 先清 query/match 再交由第二次 Esc 关闭。LiveFind 查看区显式搜索同样先清；`:grep` 自动命中高亮（`preview.query == lf.query`）豁免以保持 SEARCH-CONTRACT §3.5/§9.1。`:grep` 自动 query 例外仅在 `mode == Grep && preview.query == lf.query` 判定。
+- **外部 picker**：`pick_interactive` stdout TTY 与 `run_pick_on_tty` 改为 `TerminalOptions { viewport: Viewport::Fixed(popup_rect) }`，不调用 alternate-screen；`run_pick_loop` 增 `fixed_viewport` 参数，`draw_pick_ui_at` 在固定视口内铺主题 surface，标题行左右各半（左 Frecency/搜索、右预览路径同行），body 下为列表+预览；退出仅 Clear 弹窗区域并 `SavePosition/RestorePosition`、`show_cursor`、`disable_raw_mode`。`draw_pick_ui` 仍支持全屏测试（90%×80% popup）。
+- **`:file`/归档/未知类型**：OpenMenu 渲染不再整屏 Clear/黑底，仅清 popup 并铺主题 surface；`archive_lines_from_data` 去成员头行、按 max_lines 重算截断；`PreviewKind::Unknown`（仅当 `!is_text_like`，纯文本无扩展文件仍 Text），TUI `render_view_path` 在显式 hex 之后分流 Unknown 到 METADATA，picker 同源 metadata，`render_preview` 回退 `file_info_text`；`load_viewer_payload(_at)` 去自动 `looks_binary` hex，`tab::looks_binary` 删除。
+- **鼠标滚轮**：新增 `mouse_in_rect`/`viewer_mouse_rect`/`scroll_viewer_once`，`handle_mouse` 在 Normal/LiveFind/frecency 分支按指针命中几何决定目标（预览→viewer/pane preview；左右目录内区→对应 pane 光标；LiveFind/frecency 列表区→移动各自 cursor 并同步预览；不在可滚区域→预览聚焦优先，否则焦点栏）；`:view` 兼容 Single/Dual/PreviewRight/PreviewBottom 与 zoom 几何；删除 `handle_mouse` 旧的全局 preview_focus 提前分支。
+- **测试**：新增 11 项 `ux_fix_1219_*` 回归（删除同步/undo/目录子树/tag、未知类型、类型分类、高亮样式、弹窗保留与标题同行、Esc 清搜索/预览搜索、鼠标左右栏/预览/LiveFind、:file 背景保留），并更新 `m41_3`、`ux_fix_1218_preview_focus_wheel_scrolls_preview_content`、`m39_1_hex_viewer_binary_and_goto`、`m454b_viewer_nul_file_shows_info_panel_not_garbage`、`m454b_archive_preview_members_and_fallbacks` 与 `close` 相关预期；总 `#[test]` 声明 1169。真实终端外部 picker 保留底层/tmux 与鼠标滚轮区域人工验收保留 deferred。

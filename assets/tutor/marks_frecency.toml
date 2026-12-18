@@ -1,7 +1,7 @@
 # M43-3：向导模式内容批 1——marks 与 frecency 模块。
 # 语义对照：o 焦点 pane 内嵌搜索（M8-12/M23-6/FIX-8）、:j/:J 分型（M8-12）、:recent
 # （NAV-4）、m<char>/'<char> marks（M25-2 frecency 实现）、:bmark 族
-# （M25-2）、:keyword（NAV-1）、:cmdmark+' 展开（M30-4）、选择器 d+u（M23-8）。
+# （M25-2）、:bmark 多字符 keyword 搜索（NAV-1/M25-2）、:cmdmark+' 展开（M30-4）、选择器 d+u（M23-8）。
 
 [module]
 id = "marks_frecency"
@@ -45,5 +45,5 @@ expected = "命令行内 `'mk` 展开为标记的完整命令文本（回车执�
 
 [[items]]
 id = "keyword_entry"
-prompt = "输入 `:keyword work` 为当前目录设置多字符 keyword。"
-expected = "该目录在 `o`/`:j` 搜索区输入 `work` 时享高优先级匹配（单字符 marks 导航共用同一数据）。"
+prompt = "对当前目录（`..` 行或光标目录）输入 `:bmark work` 设置多字符 keyword。"
+expected = "该目录在 `o`/`:j` 搜索区输入 `work` 时享高优先级匹配（单字符 marks 导航共用同一数据）；清理由 `:delbmarks work`。"

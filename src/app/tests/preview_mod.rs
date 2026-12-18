@@ -2082,10 +2082,13 @@ fn m454b_viewer_nul_file_shows_info_panel_not_garbage() {
     }
     // TestBackend CJK 全宽留占位空格（M21-E3）。
     let compact = pane.replace(' ', "");
+    // UX-FIX-1219：未知/未匹配的二进制类型只显示 METADATA 面板，不按
+    // 文本/hex 展示内容；仍不得出现 NUL 或原始 garbage。
     assert!(
-        compact.contains("不可读预览") || compact.contains("二进制"),
-        "NUL 文件应回退信息面板: {pane}"
+        compact.contains("Size") || compact.contains("Modified"),
+        "未知类型应显示元数据面板: {pane}"
     );
+    assert!(!pane.contains("garbage"), "不得渲染二进制内容: {pane}");
     assert!(!pane.contains('\0'), "不得渲染 NUL 乱码");
 }
 

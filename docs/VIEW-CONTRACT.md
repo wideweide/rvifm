@@ -31,10 +31,10 @@
 | 从 | 键 | 到 | 行为 |
 | --- | --- | --- | --- |
 | S0 | `w` / `:view` | S1 | 打开对侧预览；状态栏左段仍为列表模式 badge（`NORMAL` / `FRECENCY NORMAL`） |
-| S1 | `w` / `Esc` | S0 | 关闭预览，焦点留列表（FIX-15：`Esc` 与 `w` 同义） |
+| S1 | `w` / `Esc` | S0 | 关闭预览，焦点留列表（FIX-15：`Esc` 与 `w` 同义；有已提交 `/` 搜索时 Esc 先清搜索高亮/计数并保留预览，UX-FIX-1219） |
 | S1 | `Tab` | S2 | 焦点进预览 |
 | S2 | `Tab` | S1 | 焦点回列表（预览保持） |
-| S2 | `w` / `Esc` | S0 | 关闭预览，焦点**显式**回列表 |
+| S2 | `w` / `Esc` | S0 | 关闭预览，焦点**显式**回列表；查看内搜索已提交 query 时 Esc 先清 query/高亮并保留预览，再次 Esc 关闭（UX-FIX-1219） |
 | S2 | `/` | S3 | 进入搜索 |
 | S3 | `Esc` | S2 | 退出搜索，状态栏恢复滚动/总行 |
 | S1 | `:thumbs` | S4 | 进入缩略图网格（仅本地目录且有图片；否则可读报错） |
@@ -354,6 +354,19 @@
 | S1/S2 二进制文件（前 8KB 含 NUL）按 `w`/`:view` | 不自动进入 hex；按普通信息/元数据预览渲染。`w` 关闭后恢复默认行为 | `ux_fix_1218` / 更新 `m39_1_hex_viewer_binary_and_goto` |
 | `:binary` / `:hex`（物理文件） | 显式打开 hex 完整视图（16 字节/行，`preview_focus=true`、`view_mode=true`；分页/滚动/`:goto`/搜索关闭沿用；S2 键位与鼠标滚动生效）；目录/无物理目标给可读错误 | 同上 |
 | PDF 预览（默认配置） | `[preview] pdf_prefer_image` 缺省 `true`：S1 首次 `w` 即后台栅格化视觉页，无需先 `Tab`；默认视觉优先，保留 `pdf_prefer_image=false` 回退文本优先；渲染线程禁止同步栅格化/解码；翻页键与图片一致；≥64MiB 仅首页护栏不变 | `preview_fix_s1_pdf_visual_dispatches_*` / 配置默认测试 |
-| 预览区获焦滚轮 | S2/S3（`preview_focus`）或 frecency 预览焦点（`pane_frecency.preview_focus`）时，滚轮逐行滚动预览内容（`viewer.scroll` / `pane_frecency.preview_scroll`，按行钳制），不移动底层列表光标；列表焦点仍滚动列表；LiveFind 浏览焦点沿用既有滚轮滚动 | `ux_fix_1218_preview_focus_wheel_scrolls_preview_content` |
+| 鼠标滚轮（UX-FIX-1219 起按指针区域优先） | 指针在预览区 → 逐行滚动该预览内容（按行钳制，不移动底层列表光标）；指针在左/右列表 → 滚所在栏光标（不论焦点）；指针不在可滚区域 → 回退焦点区域（预览聚焦滚预览，否则列表焦点栏）；frecency/LiveFind 预览与列表分别判定。详见 §11 | `ux_fix_1219_mouse_wheel_scrolls_pointer_pane_not_focus` / `ux_fix_1219_mouse_wheel_live_find_list_and_preview_by_pointer` / `ux_fix_1218_preview_focus_wheel_scrolls_preview_content` |
 | 压缩文件未索引 | 预览区统一显示 §9 METADATA 面板（不再用专用「归档较大/尚无索引」文本替代；仅渲染线程做 O(1) stat，不触发解码） | `perfp_render_cache_miss_never_generates_preview_synchronously` |
 | 外部 `pick`/`list --interactive` 预览 | 顶部 1 行路径标题 + 下方圆角方框预览区；图像同源 ImageEngine，文本同源 render_preview；归档/Office/PDF 仅同源 METADATA 面板（不展开大归档、不阻塞光标高亮）；`w` 切换不写状态提示；`[frecency] pick_preview` 默认 `true`，可设 `false` 关闭；TUI frecency 面板 `[preview] frecency_preview` 语义不变 | `ux_fix_1218_picker_*` / `pick_ui_preview_same_source_as_tui` |
+
+
+## 11. UX-FIX-1219 预览分类、归档预览、Esc 与鼠标滚轮区域（2026-12-19）
+
+| 状态 × 输入 | 行为 | 实现/回归 |
+| --- | --- | --- |
+| 未知/未匹配类型（非 Image/Office/PDF/Archive/Directory，且 `is_text_like` 为 false，如无扩展 ELF） | TUI 预览仅显示 METADATA 面板，不按文本/hex 显示内容；pick 走同源 metadata；`render_preview` 回退信息面板；已知文本/内容嗅探为文本（如 `Makefile`）保持文本预览；缺文件/null 不 panic | `ux_fix_1219_unknown_extensionless_elf_is_unknown_and_no_auto_hex` / `m454b_viewer_nul_file_shows_info_panel_not_garbage` |
+| 默认 `w`/`:view` 未知或二进制文件 | `load_viewer_payload(_at)` 不自动置 `hex`；未知类型走 METADATA；显式 `:binary`/`:hex` 仍打开 hex 完整视图（优先于 Unknown 分流） | `m39_1_hex_viewer_binary_and_goto` / `ux_fix_1219_unknown_extensionless_elf_is_unknown_and_no_auto_hex` |
+| 归档文件有索引/可列成员 | 预览只列成员内容（及既有截断尾行），不再在首行重复「归档 <路径>（N 项，只读）」；无索引仍显示 METADATA（UX-FIX-1218） | `m454b_archive_preview_members_and_fallbacks` |
+| `/` 搜索已提交后 Normal Esc | 清除 `tab.search`（匹配高亮与计数消失），并与既有 visual/tag/过滤清理一并处理；有搜索时不清预览/不顺手关闭预览；第二次 Esc 执行既有预览关闭 | `ux_fix_1219_esc_clears_committed_search_highlight` |
+| 预览内容搜索已提交 query 后 Esc（`:view` S2、frecency 预览焦点、LiveFind 查看区显式搜索） | 先清除 query/高亮并保留预览；下一次 Esc 执行既有返回/关闭；`:grep` 自动命中高亮（主查询）不视为显式预览搜索，仍按 SEARCH-CONTRACT §3.5/§9.1 关闭查看区 | `ux_fix_1219_preview_search_esc_clears_query_before_closing` / `fix19_grep_s2_viewer_close_clears_preview_open` |
+| 鼠标滚轮（`:view` 各布局/普通双栏/frecency/LiveFind） | 指针命中预览矩形（含 Single/PreviewBottom/PreviewRight/Dual/zoom 与 frecency zoom）→ 滚预览；指针命中左/右目录内区 → 滚对应 pane 光标；LiveFind/frecency 列表 → 移光标并同步预览；区域外回退焦点区域（预览聚焦优先，否则焦点栏）；坐标几何与渲染同源 | 同上鼠标滚轮回归 |
+| 鼠标拖选/点击 | 既有 M126 拖选与左键点击语义不变（预览区点击不切焦点；上下文菜单不变） | 既有 `m126_*` / `mouse_*` 回归 |

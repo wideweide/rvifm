@@ -1912,6 +1912,26 @@ fn frecency_paths_for_state(state: &AppState) -> (PathBuf, PathBuf) {
     (db, pending)
 }
 
+/// UX-FIX-1219：删除物理路径后移除对应 frecency 记录；目录按前缀递归。
+fn remove_frecency_for_deleted_path(
+    state: &AppState,
+    path: &Path,
+    is_dir: bool,
+) -> Vec<(String, String)> {
+    let (db, _) = frecency_paths_for_state(state);
+    let target = path.to_string_lossy().replace('\\', "/");
+    crate::frecency::remove_path_entries_at(&db, &[target], is_dir)
+}
+
+/// UX-FIX-1219：撤销删除时恢复被移除的 frecency 记录（路径注入与删除同源）。
+fn restore_frecency_for_state(state: &AppState, entries: &[(String, String)]) {
+    if entries.is_empty() {
+        return;
+    }
+    let (db, _) = frecency_paths_for_state(state);
+    let _ = crate::frecency::restore_entries_at(&db, entries);
+}
+
 fn set_keyword_in_state(
     state: &AppState,
     path: &str,
@@ -1982,7 +2002,7 @@ pub(crate) fn quickjump(state: &mut AppState, c: char, msg: &mut Option<String>)
     };
     let Some(entry) = quickjump_target(&entries, &target_kw) else {
         *msg = Some(format!(
-            "无 keyword {target_kw} 的条目（m<char> / :keyword / :bmark 设置）"
+            "无 keyword {target_kw} 的条目（m<char> / :bmark 设置）"
         ));
         return;
     };
@@ -2774,7 +2794,6 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "join",
     "log",
     "jobs",
-    "keyword",
     "link",
     "mk",
     "mkdir",
@@ -5401,29 +5420,6 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
                 }),
             })
         }
-        Some("keyword") => {
-            // M16 NAV-1：设置/清除当前目录书签 keyword（append-only 事件）。
-            // `-` 清除；归档视图与 `..` 行已被前置守卫拒绝。
-            let kw = parts
-                .next()
-                .ok_or_else(|| "keyword: 缺少参数（`-` 清除）".to_owned())?;
-            if kw.chars().count() > 32 {
-                return Err("keyword: 过长（≤32 字符）".to_owned());
-            }
-            let base = physical_base(state)?;
-            let clear = kw == "-";
-            let kw_str = if clear { String::new() } else { kw.to_owned() };
-            let base_str = base.to_string_lossy().replace('\\', "/");
-            set_keyword_in_state(state, &base_str, "dir", &kw_str)
-                .map_err(|e| format!("keyword: 写入失败: {e}"))?;
-            Ok(ExecOutcome::Done {
-                msg: Some(if clear {
-                    "已清除书签 keyword".to_owned()
-                } else {
-                    format!("已设置 keyword: {kw_str}")
-                }),
-            })
-        }
         Some("binary" | "hex") => {
             // UX-FIX-1218：显式进入二进制 hex 浏览（默认 w 不再自动 hex）。
             if state.active_tab_mut().activate_binary_viewer() {
@@ -7425,9 +7421,9 @@ pub(crate) fn execute_delete(
         };
     }
     let cfg = state.config.clone();
+    let is_dir = path.is_dir();
     if permanent {
         // M13-3 永久删除：不可逆，不进撤销栈。权限错误仍走提权链。
-        let is_dir = path.is_dir();
         let result = if is_dir {
             std::fs::remove_dir_all(&path)
         } else {
@@ -7436,6 +7432,7 @@ pub(crate) fn execute_delete(
         return match result {
             Ok(()) => {
                 *msg = Some("永久删除（不可恢复）".to_owned());
+                let _ = remove_frecency_for_deleted_path(state, &path, is_dir);
                 if let Some(tab) = state.tabs.get_mut(tab_id) {
                     // LIST-CURSOR-1: 单删后光标定位到下一个条目；无则上方第一个。
                     let name = path
@@ -7503,7 +7500,14 @@ pub(crate) fn execute_delete(
         };
     }
     match ops::delete_to_trash(tab_id, &path) {
-        Ok(op) => {
+        Ok(mut op) => {
+            let removed = remove_frecency_for_deleted_path(state, &path, is_dir);
+            if let crate::state::UndoableOp::Delete {
+                removed_frecency, ..
+            } = &mut op
+            {
+                *removed_frecency = removed;
+            }
             state.undo_stack.push(op);
             *msg = None;
             // LIST-CURSOR-1: 单删后光标定位到下一个条目；无则上方第一个。
@@ -7563,13 +7567,24 @@ pub(crate) fn execute_tag_delete(state: &mut AppState, msg: &mut Option<String>)
         }
         // M49-7：v+D 永久删除——直接删、不入暂存/撤销栈（不可恢复）。
         let permanent = state.pending_permanent_delete;
+        let is_dir = path.is_dir();
         let result = if permanent {
             std::fs::remove_dir_all(&path)
                 .or_else(|_| std::fs::remove_file(&path))
+                .map(|_| {
+                    let _ = remove_frecency_for_deleted_path(state, &path, is_dir);
+                })
                 .map_err(|e| e.to_string())
         } else {
             ops::delete_to_trash(state.active, &path)
-                .map(|op| {
+                .map(|mut op| {
+                    let removed = remove_frecency_for_deleted_path(state, &path, is_dir);
+                    if let crate::state::UndoableOp::Delete {
+                        removed_frecency, ..
+                    } = &mut op
+                    {
+                        *removed_frecency = removed;
+                    }
                     state.undo_stack.push(op);
                 })
                 .map_err(|e| e.to_string())
@@ -7700,6 +7715,12 @@ pub(crate) fn undo_last(state: &mut AppState, msg: &mut Option<String>) {
         Ok(()) => {
             // 撤销成功给出反馈（M2-6）。
             *msg = Some(format!("已撤销: {}", op.describe()));
+            if let crate::state::UndoableOp::Delete {
+                removed_frecency, ..
+            } = &op
+            {
+                restore_frecency_for_state(state, removed_frecency);
+            }
             // 刷新受影响 tab（M2-7：跨 tab 撤销刷新原 tab；tab 已关闭则跳过，
             // 磁盘恢复不受影响；设计取向为"当前 tab 不变"，ACCEPTANCE §4）。
             let cfg = state.config.clone();

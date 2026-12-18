@@ -5,6 +5,16 @@
 
 ## [Unreleased]
 
+### UX-FIX-1219（2026-12-19，未发版）
+
+- `dd`/`DD`/右键/`:tag delete` 删除物理文件或目录成功后同步移除 frecency 中对应 `dir`/`file` 记录（目录递归清理子树，保留 `cmd` topic），撤销删除（`u`）时恢复被移除记录。
+- 移除 TUI `:keyword` 命令、命令补全与向导教学；路径书签统一走 `:bmark`/`:bmarks`/`:bmgo`/`:delbmarks` 与 `m<char>`/`'<char>`（CLI `rvifm record --keyword` 与 shell `M <kw>` 保留）。
+- `o` frecency 面板、`O`/`:find` 结果及外部 frecency 选择器路径名称按目录列表同源类型着色；查询命中仍黄底黑字，未命中片段保留类型色。
+- 目录列表 Normal `Esc` 清除已提交 `/` 搜索高亮与计数；`:view`/frecency 预览内已提交搜索 `Esc` 先清除查询高亮并保留预览，再按 `Esc` 关闭/返回。
+- 外部 `rvifm pick`/`list --interactive` 改用固定弹窗区域叠加（不切备用屏），边框外保留调用方终端内容，退出仅清理弹窗区域；预览路径标题与左侧 frecency 标题同行对齐。`:file` 菜单仅清/绘制自身浮窗，边框外保留 rvifm 原界面。
+- 有索引/成员后归档预览不再重复「归档 <路径>（N 项，只读）」头行（无索引仍显示 METADATA）；未知/未匹配类型（如无扩展 ELF 二进制）仅显示 METADATA 面板，不再按文本/hex 渲染，`w`/`:view` 默认不自动 hex（显式 `:binary`/`:hex` 保留）。
+- 鼠标滚轮按指针所在区域滚动：目录左/右栏各滚所在栏光标（不论焦点）、预览区滚预览内容（按行钳制），LiveFind 与 frecency 面板区分列表/预览；指针不在可滚区域时回退焦点区域。
+
 ### UX-FIX-1218（2026-12-18，未发版）
 
 - 外部 `rvifm pick` / `list --interactive`：`w` 切换预览不再在状态栏写“已打开/已关闭预览”；新增 `[frecency] pick_preview`（默认 `true`）控制初次打开是否显示预览；预览改为与 TUI 同源的路径标题+圆角方框（图像走 ImageEngine、文本同源渲染、归档/Office/PDF 仅显示元数据不再阻塞高亮）；外部列表/选择器/非交互 pick 与 TUI `o` 共用 `filter_jump`/`grade_for_multi` 分级（keyword 优先、多词最后词定最后路径段档位、乱序降级）；TUI frecency 与外部选择器分数统一显示 4 位小数。

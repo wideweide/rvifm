@@ -87,14 +87,14 @@ vifm 是一个成熟、强大的双栏文件管理器，但它的许多核心能
 **`.7z` 浏览边界（M26-3）**：虚拟浏览按归档实际内容遍历；**加密** 7z 打开/读取给出可读错误（"已加密（暂不支持密码解锁）"），**分卷**（.7z.001 等）不支持虚拟浏览。`u` 撤销语义不涉及归档内（只读边界不变）。
 **观察项**：`libarchive_oxide` / `OxiArc`（统一归档库成熟后再评估，见 [docs/NOTES.md](docs/NOTES.md)）。
 
-**原生 frecency 选择器，去掉 fzf 和 SQLite。** 通过 `rvifm pick` / `rvifm record` 两个子命令提供与 fzf 同构的 stdin/stdout 契约，可作为独立程序被 bash/fish 调用。存储用纯 Rust 的 `redb`，采用 **events + snapshot + meta** 三表结构：`record` 只追加事件，`pick` 与 TUI 选择器重放评分；compaction 支持 `rvifm maintenance compact` 手动执行，并在 TUI 启动时按阈值惰性触发（AUDIT-4）。**`pick` 是纯只读选择器**（AUDIT-1：redb 只读句柄，不写任何事件、不推进时钟），支持 `--topic dir|file`（AUDIT-15）与同源预览窗格（AUDIT-3）；交互界面为居中的 90%×80% 圆角弹窗，提供与 TUI `o` 面板对齐的 SEARCH/NORMAL/VISUAL 模式与键位（`w` 开关同源预览，选择器内写操作只提示只读）；只有 shell 真正 `cd` 成功或文件管理器真正跳转/打开成功时，才调用 `record`。**TUI 内成功执行的 `:` 命令文本也会持久化写入 frecency redb（cmd topic，M30）**——供命令历史 frecency 排序（↑/↓ 常用优先）与命令书签（`:cmdmark` / `'`+tag 展开）；`[frecency] ignore_patterns` 可 glob 排除敏感命令（命中静默跳过），请按需配置。
+**原生 frecency 选择器，去掉 fzf 和 SQLite。** 通过 `rvifm pick` / `rvifm record` 两个子命令提供与 fzf 同构的 stdin/stdout 契约，可作为独立程序被 bash/fish 调用。存储用纯 Rust 的 `redb`，采用 **events + snapshot + meta** 三表结构：`record` 只追加事件，`pick` 与 TUI 选择器重放评分；compaction 支持 `rvifm maintenance compact` 手动执行，并在 TUI 启动时按阈值惰性触发（AUDIT-4）。**`pick` 是纯只读选择器**（AUDIT-1：redb 只读句柄，不写任何事件、不推进时钟），支持 `--topic dir|file`（AUDIT-15）与同源预览窗格（AUDIT-3）；交互界面为居中的 90%×80% 圆角弹窗（固定区域叠加，不切备用屏，边框外保留调用方终端内容），提供与 TUI `o` 面板对齐的 SEARCH/NORMAL/VISUAL 模式与键位（`w` 开关同源预览，选择器内写操作只提示只读）；只有 shell 真正 `cd` 成功或文件管理器真正跳转/打开成功时，才调用 `record`。**TUI 内成功执行的 `:` 命令文本也会持久化写入 frecency redb（cmd topic，M30）**——供命令历史 frecency 排序（↑/↓ 常用优先）与命令书签（`:cmdmark` / `'`+tag 展开）；`[frecency] ignore_patterns` 可 glob 排除敏感命令（命中静默跳过），请按需配置。
 清理仅按容量裁剪（无分数下限）——低分重要条目永远可达（对齐同级 frecency 项目的 "no score-threshold cleanup" 不变量）。
 
 **多标签从 M1 开始。** 每个 tab 独立持有 `Location`、光标、滚动位置和搜索状态；撤销栈全局共享，`UndoableOp` 记录所属 tab 与路径，跨 tab 撤销能正确定位。这避免了后期再改“当前 tab 上下文”导致的大范围返工。
 
 ## 核心特性
 
-- **向导模式**：`:tutor` 交互式教程+自验清单——**14 个模块 129 项，覆盖 62/67 条命令（92.5%）**（透明放行边学边练：Ctrl+Y 掌握 / Ctrl+N 记错题本 / Ctrl+Q 退出后可 `:tutor` 重进 / 模块完成 Enter 回列表；有记录模块只显示错题且编号不变；进度按稳定 ID 持久化、`:tutor reset <模块>` 重置）。首次无配置自动进入，模块首项为「向导模式用法」；练习在临时沙箱 `left/`、`right/` 目录进行，操作真实生效但不会写入 frecency。学习进度栏显示修仙境界（入门 ○ → 真仙 ★），新手上手与发布前自验两用
+- **向导模式**：`:tutor` 交互式教程+自验清单——**14 个模块 129 项，覆盖 61/66 条命令（92.4%）**（透明放行边学边练：Ctrl+Y 掌握 / Ctrl+N 记错题本 / Ctrl+Q 退出后可 `:tutor` 重进 / 模块完成 Enter 回列表；有记录模块只显示错题且编号不变；进度按稳定 ID 持久化、`:tutor reset <模块>` 重置）。首次无配置自动进入，模块首项为「向导模式用法」；练习在临时沙箱 `left/`、`right/` 目录进行，操作真实生效但不会写入 frecency。学习进度栏显示修仙境界（入门 ○ → 真仙 ★），新手上手与发布前自验两用
 - **多标签**：`:tabnew` / `:tabclose` / `gt` / `gT` / `N gt` / `:tabmove`，每个 tab 独立状态
 - **三种搜索入口，各司其职**：`o` 按访问频率跳转（frecency），`O` 递归查找文件名，`:grep` 搜索文件内容；三者结果都可作为虚拟列表继续导航、预览、批量操作，`:grep` 结果可直接 `:replace` 交互式替换
 - **vim 风格浏览**：`j/k/h/l`、`gg/G`、`Ctrl-u/Ctrl-d`、`/` 搜索（smart-case）、`n/N`、`=` glob 过滤（作用于焦点 pane，状态显示在该栏顶部路径，Esc 清除）

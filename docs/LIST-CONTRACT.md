@@ -175,3 +175,10 @@ J/K 直接把途经条目加入 **tags 标记集合**（与 `t` 同属选中列�
 - **design-tokens.md**：`visual_cursor` / `visual_selected` / `selected_row_style` 三个视觉 token 定义（C02）；本文只引用，不重复定义样式。
 - **SPEC.md**：列表类交互的 MUST 边界。
 - **NOTES.md**：Vim 语义对齐决策、数字前缀"跳第 N 项而非重复 N 次"的理由、双 token 视觉选择的设计理由。
+
+
+## 10. UX-FIX-1219 列表配色与删除同步补充（2026-12-19）
+
+- **结果/选择器配色**：frecency 面板、外部 frecency 选择器、`O`/`:find` 结果与 `:grep` 文件组名的路径按目录列表同源 `FileTypeClass`/`filetype_style` 着色；选中/反显行不叠前景色；查询命中黄底黑字、未命中保留类型色（详见 FRECENCY-CONTRACT §9、SEARCH-CONTRACT §4.7）。
+- **删除同步 frecency**：目录列表/搜索结果/frecency 面板对物理文件或目录执行 `dd`/`DD`/批量删除成功后，同步移除 frecency 中对应 `dir`/`file` 记录（目录递归子树，保留 `cmd`）；`u` 恢复删除成功时恢复被移除记录；删除失败不误删。契约细节见 FRECENCY-CONTRACT §9。
+- **鼠标滚轮**：按指针所在区域滚动（列表所在栏/预览区），区域外回退焦点区域；详见 VIEW-CONTRACT §11。

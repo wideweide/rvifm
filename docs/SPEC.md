@@ -512,9 +512,9 @@ redb 三表，无后台守护进程：
 **MUST**
 - **M25-1 会话持久化**：TUI 退出（既有退出清理点）保存会话到配置目录 `session.toml`——tabs（物理 Location + cursor + on_parent_row + focus）+ active tab 索引；启动恢复（仅物理目录 tab；非物理 Location 的 tab 丢弃）；文件缺失/损坏/空 → 静默新会话；`[ui] session_restore` 默认开（false = 不读不写）。
 - **M25-2 marks（frecency 实现）**：`m<char>` 把当前光标条目（目录或文件；`..` 行 = 当前目录）以 keyword = `<char>` 写入 frecency redb（与 bookmark 共用 `EntryRecord.keyword`），复用已有访问频率评分（keyword 元数据本身不加分）；`'<char>` 跳转复用 NAV-1 quickjump 链路——按该 keyword 的 frecency 评分选最高条目，目录 cd（navigate_to 入历史）、文件父目录定位光标（M8-12 文件语义）；未命中提示不静默；合法字符 = `[a-z][A-Z][0-9]`（vifm marks 口径）。
-  - **路径 keyword 单槽（2026-12-18 用户确认）**：设置 `dir`/`file` 条目的非空 keyword 时，先为同 keyword 的其它 `dir`/`file` 条目追加空 keyword 事件清除旧标记（保留分数与历史，对齐 vifm 单槽 mark 习惯）；`cmd` topic 的命令书签独立不受影响；`m<char>` / `:bmark` / `:keyword` 均遵循。
+  - **路径 keyword 单槽（2026-12-18 用户确认）**：设置 `dir`/`file` 条目的非空 keyword 时，先为同 keyword 的其它 `dir`/`file` 条目追加空 keyword 事件清除旧标记（保留分数与历史，对齐 vifm 单槽 mark 习惯）；`cmd` topic 的命令书签独立不受影响；`m<char>` / `:bmark` 均遵循（TUI `:keyword` 已移除，CLI `record --keyword` 仍遵循）。
   - **keyword 长度分工（2026-11-19 用户确认）**：**单字符** keyword 用于 `'<char>` 两键导航（marks 语义）；**多字符** keyword 用于 `o` / `:j` / `:J` 交互选择器搜索时的**高优先级匹配**——输入多字符 keyword（如 `rvifm`）时，该 keyword 命中的条目排在候选列表前面，Enter 后在当前 pane 跳转到对应路径或文件（`:j` 仅目录、`:J` 仅文件）。两种长度共用同一份 `EntryRecord.keyword` 数据与 frecency 评分，不建第二套索引。
-  - **命令视图**：`:bmark <tag>`（单 tag，tag 限字母数字）与 `m<char>` 相同地作用于焦点物理视图：`..` 行 = 当前目录，否则记录光标指向的目录或文件（分别写 `dir`/`file` topic）；多 tag 参数报错。`:bmarks [tag...]` 列出（无参全部）、`:bmgo <tag>...` 按 tag 顺序取首个命中的最高分条目跳转、`:delbmarks [tag...]` 清除（空 keyword 事件保留累积分数），`! <path...>` 按路径清除（路径参数展开 `~`、相对焦点 pane 解析、词法归一化并统一 `/`）；这些路径书签命令只处理 `dir`/`file`，忽略 `cmd` topic 命令书签（由 `:cmdmark` 独立管理）。既有 `:keyword <chars>` 保留为设置当前目录 keyword 的兼容命令（见 `help.txt`）。marks/bookmark 统一持久化于 frecency redb，不设独立数据文件。
+  - **命令视图**：`:bmark <tag>`（单 tag，tag 限字母数字）与 `m<char>` 相同地作用于焦点物理视图：`..` 行 = 当前目录，否则记录光标指向的目录或文件（分别写 `dir`/`file` topic）；多 tag 参数报错。`:bmarks [tag...]` 列出（无参全部）、`:bmgo <tag>...` 按 tag 顺序取首个命中的最高分条目跳转、`:delbmarks [tag...]` 清除（空 keyword 事件保留累积分数），`! <path...>` 按路径清除（路径参数展开 `~`、相对焦点 pane 解析、词法归一化并统一 `/`）；这些路径书签命令只处理 `dir`/`file`，忽略 `cmd` topic 命令书签（由 `:cmdmark` 独立管理）。TUI `:keyword <chars>` 已于 2026-12-19（UX-FIX-1219）移除；当前目录/条目书签统一由 `:bmark`（`..` 行=当前目录）设置，`rvifm record --topic dir --keyword <kw>` 仍为 CLI 写入入口。marks/bookmark 统一持久化于 frecency redb，不设独立数据文件。
 - **M25-3 归档创建**：`:archive [zip|tar|tar.gz] <名>` 将标记集合（tags；空 = 光标条目）打包为当前目录下 `<名>`；纯 Rust 写端（zip crate / tar + flate2 rust backend）；目标同名已存在报错不覆盖；入撤销栈（Create，`u` 可逆）；`.tar.xz` / `.tar.bz2` / `.tar.zst` 创建请求可读提示不支持（只读边界；**M26-4 起该三类格式改为外部 CLI 降级路径，见 §26**）。
 - **M25-4 归档对话框与校验文件**：`:archive` 无参 → 交互对话框（名称输入预填光标条目名；j/k/空格切换格式与校验；Enter 执行 Esc 取消）；归档完成后生成校验文件，默认 md5（`<名>.md5`，md5sum 兼容行格式），可选 sha256 / none（命令参数 + 配置 `[archive] checksum = "md5"`）；md5/sha2 纯 Rust crate。
 - **M25-5 git 状态列（异步）**：目录加载时探测仓库根（逐级 .git）；`git --no-optional-locks status --porcelain -z --untracked-files=normal -- <当前目录>/` 子进程查询（pathspec 限定当前目录；不加锁不写 index）；**后台线程异步执行、UI 不等待**——列表先渲染，状态列就绪后填充（gitui 同款体感策略）；per-目录缓存，导航与 watcher 事件触发刷新；文件列表追加状态字符列（M/A/D/R/?? 等，着色；非仓库或开关关闭时隐藏）；`[ui] git_column` 默认开。
@@ -553,7 +553,7 @@ redb 三表，无后台守护进程：
 
 **MUST**
 - **M23-1 多词搜索与匹配分级**：`o`/`pick` 筛选升级——`MatchGrade`（Keyword > LastSegment > Substring）分级排序（grade 升序、score 降序）；多词查询 `split_whitespace`：ordered（按序命中路径）与 any-order（全词命中）两种模式；无命中降级现状子串过滤。
-- **M23-2 keyword unbook 保留历史**：取消书签（`:keyword -`）只移除 keyword 元数据，**保留累积分数与历史**（现状核对：若已满足则登记验证）。
+- **M23-2 keyword unbook 保留历史**：取消书签（`:delbmarks` / CLI 空 keyword）只移除 keyword 元数据，**保留累积分数与历史**（现状核对：若已满足则登记验证）。
 - **M23-3 容量清理与书签保护**：record 写事务/compaction 时检查 per-topic `max_entries`（默认 1500）；超限删除最低分的**未书签**条目至 90%；带 keyword 条目永不删除。
 - **M23-4 IGNORE_PATTERNS**：record 入口 glob 匹配配置模式（如 `*/.git`、`*/node_modules/*`），命中静默跳过不追加事件；模式列表来自 TOML 配置（复用既有 glob 匹配能力，不引新 crate）。
 - **M23-5 per-topic LAMBDA / MAX_ENTRIES 配置**：`[frecency]` TOML 段按 topic（dir/file/unified）各自配置 `lambda` 与 `max_entries`；默认值 unified 0.005、dir/file 0.01（与参考项目一致）；旧配置缺省兼容。
@@ -624,8 +624,8 @@ redb 三表，无后台守护进程：
 - **NAV-1 frecency 快速映射层**：
   - Normal 模式 `'` + 单字符：直接跳到 frecency 中该 keyword 的最高排名条目（重放评分 + 读时 aging）；选定目录即 cd（等价 `:cd`，history 入栈，跳转即真实导航，走既有 record 链）。
   - 缺省语义 `'d` 即查 `keyword == "d"`；配置 `~/.config/rvifm/` TOML `[quickjump]` 提供 char→keyword 可选别名（如 `d = "dl"`，配置不存路径）。
-  - keyword 设置入口（补 M8 缺口）：append-only keyword 事件（replay 时应用到条目）；`rvifm record --keyword <chars> <path>` 与 TUI `:keyword <chars>`（标记当前目录）同链产生。
-  - `'` 未配置且无命中：状态栏提示（如"无 keyword d 的条目（:keyword d 设置）"），不静默失败。
+  - keyword 设置入口（补 M8 缺口）：append-only keyword 事件（replay 时应用到条目）；`rvifm record --keyword <chars> <path>` 与 TUI `m<char>`/`:bmark` 同链产生（TUI `:keyword` 已于 UX-FIX-1219 移除，CLI `record --keyword` 保留）。
+  - `'` 未配置且无命中：状态栏提示（如"无 keyword d 的条目（m<char> / :bmark 设置）"），不静默失败。
 - **NAV-3 `:histprev` / `:histnext`**：
   - `Tab.history` 从单向 Vec 改造为 back/forward 游标结构；新导航（enter/return/`:cd` 等）截断 forward。
   - `:histprev` 后退、`:histnext` 前进，作用于当前 tab 的视图历史；边界（无后退/前进）给提示。
@@ -1339,7 +1339,7 @@ append_rules = [
   条目。
 - **M43-3 内容批 1**：search_filter（`/`·n·N·`=`·f/F·;/,）+ visual_tag
   （v/V/t/:select/:unselect/:tag copy·move·delete）+ marks_frecency
-  （o/:j/:J/:recent/m·'/ :bmark 族/:keyword/:cmdmark·'展开）+ tabs_history
+  （o/:j/:J/:recent/m·'/ :bmark 族/:cmdmark·'展开）+ tabs_history
   （:tabnew/:tabclose/:tabmove/gt·gT·Ngt/:tabname/:histprev·next/:history/
   跨 tab u）。
 - **M43-4 内容批 2**：panes_sort（w/:view/:sort/S/:compare/dp/do/:tree/
@@ -2795,7 +2795,7 @@ append_rules = [
   - **护栏**：`ExportOptions.max_pixels` 限制在预览窗格级别（**200 万–400 万像素**，覆盖 exprim 默认的 1 亿像素预算）；限制输入 PDF 文件大小；release profile 保持 `panic = "unwind"`（不得设为 `abort`，exprim 依赖 `catch_unwind` 隔离渲染错误）。
   - **转正复评条件**（不阻塞当前方案）：见 [NOTES.md](NOTES.md) §4.8。
 - **pending 合并职责（2026-11-19 定稿）**：`events.pending` 合并只在 `record` / TUI 启动路径执行；`pick` 走只读 open，不写 redb、不更新任何 tick。理由与放弃方案见 NOTES §10「AUDIT-1 方案拍板」；执行 AUDIT-1。
-- **keyword 长度分工（2026-11-19 定稿）**：单字符 keyword = marks 两键导航（`'<char>`）；多字符 keyword = `o` / `:j` / `:J` 搜索的高优先级匹配。`:bmark` 等 vifm 命令与 `:keyword` 共用 frecency 数据，后者保留为兼容命令。见 M25-2 与 NOTES §10。
+- **keyword 长度分工（2026-11-19 定稿；2026-12-19 TUI `:keyword` 移除）**：单字符 keyword = marks 两键导航（`'<char>`）；多字符 keyword = `o` / `:j` / `:J` 搜索的高优先级匹配。`:bmark` 等 vifm 命令与 `m<char>` 共用 frecency 数据；TUI `:keyword` 已移除，CLI `record --keyword` / shell `M` 保留。见 M25-2 与 NOTES §10。
 - **发布规则（2026-11-19 定稿；2026-12-05 由 REL-8 取代）**：任务列表全部完成（所有任务已勾选或明确 `deferred`）时，Agent 输出收尾报告并停止，**不**自动更新版本、推送 tag、创建 GitHub Release 或 publish crates.io；两个发布通道都只由用户明确指令发起（见 SPEC REL-8、AGENTS §3 停止条件 4）。历史记录：本规则曾要求在任务全部完成后自动发布 0.9.0（0.9.0 已于 2026-11-20 发布；0.10.0 于 2026-11-21 经用户决策跳过）。
 - **compaction 阈值（2026-11-19 定稿）**：默认 5000 条事件触发 compaction；惰性触发机制由 AUDIT-4 实现，阈值配置面随该任务落地。
 - **短别名（2026-11-19 定稿，2026-12-06 撤销）**：曾提供 `rv` 二进制别名；现由 ALIAS-REMOVE 移除，只保留 `rvifm`，本地别名创建方法见应用内 `:help`。项目名、crate 名、主二进制名仍为 `rvifm`。
@@ -4306,6 +4306,22 @@ append_rules = [
 6. **`:grep` 后台化**：本地 `:grep` 与 `:find` 一样在工作线程执行（不阻塞 UI 事件循环），结果流式/完成后进入 LiveFind S2；保持正则/范围/单文件上限/跳过二进制/结果截断与状态栏提示语义；取消/退出可协作停止；远端 `:grep` 保持既有或同样不阻塞。
 7. **约束**：不新增不必要 crate；`pick`/`list` 只读红线不变；不改事件 schema/评分衰减公式；不自动发版。
 
-**SIMPLIFIED**：外部弹窗外裸终端保留放弃（alternate screen 无法通用保留）；`:file` 菜单只列当前配置规则命中的 opener 与系统 opener，不读取 `.desktop` 文件；`:grep` 异步先保证 UI 不卡，结果通过既有 LiveFind 收割，不新增进度条框架；大 PDF 仍首页限制。
+**SIMPLIFIED**：外部弹窗外裸终端保留已由后续 UX-FIX-1219 改为固定弹窗视口（不切备用屏）实现；`:file` 菜单只列当前配置规则命中的 opener 与系统 opener，不读取 `.desktop` 文件；`:grep` 异步先保证 UI 不卡，结果通过既有 LiveFind 收割，不新增进度条框架；大 PDF 仍首页限制。
 
 **OUT_OF_SCOPE**：终端特定 overlay/透明弹窗；完整 mimetype 数据库/`.desktop` 解析；忍受后台全解码换取外部透明预览；为 7z/ISO 自写格式解码新 crate。
+
+
+## UX-FIX-1219 — 列表/交互细节、弹窗外保留、预览分类与鼠标滚轮区域（2026-12-19 用户蒸馏）
+
+**来源**：用户反馈 `dd` 删除未同步 frecency、`:keyword` 与 `:bmark` 语义重叠考虑删除、`o`/`O`/`:find` 名称着色与目录列表同步、目录/内容搜索 Esc 未清除匹配高亮、外部 frecency 弹窗边框外不应遮挡底层且 tmux/byobu 尽量保留、预览标题与 frecency 标题行对齐、`:file` 边框外保留 rvifm 原内容、压缩文件未索引显示元数据且索引后不重复“归档 /*.deb（3 项，只读）”、未知类型文件（如无扩展 ELF `d4s`/`mdview`）不应按文本/二进制预览而仅显示元数据、鼠标滚动应作用于鼠标所在区域（不可行时回退焦点区域）。**不做**：不引入新 crate；不改 frecency 事件 schema/评分衰减公式；`pick`/`list` 仍只读；不自动发版。
+
+**MUST**
+1. **`dd`/删除与 frecency 同步**：通过 `dd`/`DD`、右键删除、`:tag delete` 等删除物理文件或目录成功后，同步从 frecency 去除对应 `dir`/`file` 记录（目录递归去除其下路径；保留 `cmd` topic）；`u` 撤销删除时恢复被移除记录（可接受的恢复事件；至少不再出现已删除条目的旧记录）。删除失败不误删记录；归档/远端不适用保持既有只读规则。
+2. **移除 `:keyword` TUI 命令**：`:keyword` 与 `:bmark` 共用路径 keyword 但有“当前目录 vs 光标条目”重叠语义，按用户“考虑删除”移除 TUI 命令/命令补全/help/tutor 教学；`rvifm record --keyword` 与 shell `M <kw>` 保留（外部记录入口）；路径书签统一走 `:bmark`/`:bmarks`/`:bmgo`/`:delbmarks`/`m<char>`/`'<char>`；`'` 未命中提示不再提 `:keyword`。
+3. **结果列表名称颜色**：TUI frecency 面板、外部选择器候选、`O`/`:find` 结果（以及 grep 文件组名）的名称按与目录列表同一 `FileTypeClass`/`filetype_style` 着色（目录/可执行/归档/图片/视频/代码；选中反显行不叠加类型前景色）；查询匹配高亮保留黄底黑字，未匹配片段保留类型色。
+4. **Esc 清除匹配高亮**：目录列表 Normal 态 Esc 清除已提交的 `/` 搜索 query（高亮/计数消失，可与既有 visual/tag/filter 清理一并完成，不因 view 模式提前返回而残留）；预览内容搜索（`:view`、frecency 预览、LiveFind 查看区显式搜索）已提交 query 时，Esc 先清除 query/高亮并保留预览，下一次 Esc 执行既有返回/关闭；`:grep` 自动把主查询写入预览用于命中高亮不属于查看区显式搜索，Esc 仍按 SEARCH-CONTRACT 关闭查看区；不影响未搜索时既有 Esc 语义。
+5. **外部 frecency 选择器弹窗保留底层**：外部 `pick`/`list --interactive` 不使用全屏 alternate-screen/整屏清底；改用固定区域视口（`Viewport::Fixed`）仅绘制居中弹窗（弹窗内铺主题 surface/清除），边框之外保留调用方终端已有内容；退出时仅清除弹窗区域并恢复光标/raw 模式。tmux/byobu 中同样按固定区域叠加；如终端/复用器无法保留底层则保持只读降级（不 panic）。预览区标题（路径）与左侧 frecency 标题/搜索行位于同一行（左右各半），预览方框在下一行起，不再比左侧标题低一行。
+6. **`:file` 菜单不遮挡边框外**：浮窗仅清除/绘制自身矩形，边框之外继续显示 rvifm 原界面内容（列表/预览无整屏黑底遮罩）；菜单键位/执行/`arg` 语义不变。
+7. **预览分类与归档预览**：压缩文件未生成索引时显示 METADATA 面板（现有）；有索引/成员可列时只显示成员内容，不再在内容首行重复“归档 <路径>（N 项，只读）”（截断提示仍可保留）。未知/未匹配类型（无视频/图片/Office/PDF/归档/目录/文本识别，如无扩展 ELF 二进制 `d4s`/`mdview`）仅显示 METADATA 面板，不按 Text/hex 显示内容；默认 `w`/`:view` 不自动 hex（`load_viewer_payload` 不再自动置 hex，显式 `:binary`/`:hex` 仍可用）。已知文本类型/内容嗅探为文本的文件保持文本预览；缺文件/null 占位不 panic。
+8. **鼠标滚轮区域优先**：滚轮按指针所在区域决定目标：预览区→滚动该预览内容（按行钳制）；目录左/右列表→滚动所在栏光标（不论焦点）；LiveFind/frecency 面板分别区分列表区与预览区；指针不在任何可滚区域时回退滚动焦点区域（预览聚焦滚预览，否则列表焦点栏）。焦点在列表而指针在预览可滚预览；坐标几何与渲染同源；不移动无关区域/不 panic。
+9. **约束**：不新增 crate；不改事件 schema/评分衰减；`pick`/`list` 只读；无新配置文件项。

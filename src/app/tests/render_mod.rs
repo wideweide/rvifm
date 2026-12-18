@@ -2398,6 +2398,11 @@ fn ux_fix_1218_open_menu_renders_items_and_reversed_cursor() {
         buf[(x, y)].modifier.contains(Modifier::REVERSED),
         "选中项应反显: row={sel_row}"
     );
+    // UX-FIX-1219：浮窗只清自身矩形，边框外保留底层 rvifm 列表内容。
+    assert!(
+        compact.contains("f00"),
+        "边框外应保留底层目录列表条目: {all}"
+    );
 }
 
 #[test]
@@ -2429,4 +2434,26 @@ fn ux_fix_1218_fill_visible_attrs_both_panes() {
     assert_eq!(r.size, 5, "非焦点右栏 size 已补齐");
     assert!(r.mtime > 0, "非焦点右栏 mtime 已补齐");
     assert!(!r.perm.is_empty(), "非焦点右栏权限已补齐");
+}
+
+#[test]
+fn ux_fix_1219_highlight_query_spans_styled_preserves_base_style() {
+    use ratatui::style::{Color, Style};
+    let base = Style::new().fg(Color::Blue);
+    let spans =
+        crate::app::render::highlight_query_spans_styled("/home/u/src/main.rs", "src", base);
+    let all: String = spans.iter().map(|s| s.content.as_ref()).collect();
+    assert_eq!(all, "/home/u/src/main.rs");
+    let base_spans: String = spans
+        .iter()
+        .filter(|s| s.style.fg == Some(Color::Blue))
+        .map(|s| s.content.as_ref())
+        .collect();
+    assert_eq!(base_spans, "/home/u//main.rs", "未命中片段保留类型色");
+    let hit = spans
+        .iter()
+        .find(|s| s.style.bg == Some(Color::LightYellow))
+        .expect("命中片段高亮");
+    assert_eq!(hit.content.as_ref(), "src");
+    assert_eq!(hit.style.fg, Some(Color::Black));
 }

@@ -91,7 +91,7 @@ ScoredEntry (运行时排序用)
 | 评分 | 候选按 `--topic` 查 frecency 分数；无对应条目 → 0.0（**不得以其它 topic 兜底**） |
 | stdout 非 TTY | fzf filter 语义：输出全部命中候选（按 score 降序）；`--select-1` 唯一命中直接输出；`--exit-0` 空匹配退出 0 |
 | stdout 为 TTY | 进 ratatui 自绘交互选择器（界面见下）；`Enter`/`l` 输出选中路径到 stdout；取消/无匹配退出码 1 |
-| 界面 | 居中弹窗：宽 90%、高 80%（按终端尺寸整数取整，至少 1×1 并钳制到终端范围），圆角外边框（rounded corners），绘制前 `Clear` 弹窗区域避免底层透出；弹窗内自上而下：标题/搜索输入行 1 行、候选列表（图标 + 全路径 + 右对齐 score 列，分数至少 4 位小数 `{:>8.4}`，查询命中高亮，无边框，与 TUI frecency 面板同源）、可选右侧预览窗格（`w` 开关，`[frecency] pick_preview` 默认 `true` 初次即显示、可设 `false` 关闭；`w` 切换不写「已打开/已关闭预览」状态提示；主体宽 ≥60 列时左右各 50%，窄终端隐藏预览；预览结构 = 顶部 1 行路径标题 + 下方圆角方框；图像与文本与 TUI 同源 `ImageEngine`/`render_preview`，归档/Office/PDF 仅显示同源 METADATA 面板以不阻塞光标高亮）、底部状态栏（左段模式 badge、中段 Visual 计数/只读提示、右段 `N/M`） |
+| 界面 | 居中弹窗：宽 90%、高 80%（按终端尺寸整数取整，至少 1×1 并钳制到终端范围），圆角外边框（rounded corners）；固定视口叠加（`Viewport::Fixed`，不切 alternate screen），仅清除/绘制弹窗矩形并铺主题 surface，边框之外保留调用方终端已有内容（tmux/byobu 下同样按固定区域叠加），退出时仅清弹窗区域并恢复光标/raw 模式；弹窗内自上而下：标题/搜索输入行 1 行（与右侧预览路径标题同一行左右分栏，路径标题不再低一行）、候选列表（图标 + 全路径 + 与目录列表同源类型着色 + 右对齐 score 列，分数至少 4 位小数 `{:>8.4}`，查询命中黄底黑字高亮、未命中保留类型色，无边框，与 TUI frecency 面板同源）、可选右侧预览窗格（`w` 开关，`[frecency] pick_preview` 默认 `true` 初次即显示、可设 `false` 关闭；`w` 切换不写「已打开/已关闭预览」状态提示；主体宽 ≥60 列时左右各 50%，窄终端隐藏预览；预览圆角方框自标题行下一行开始；图像与文本与 TUI 同源 `ImageEngine`/`render_preview`，归档/Office/PDF/未知类型仅显示同源 METADATA 面板以不阻塞光标高亮）、底部状态栏（左段模式 badge、中段 Visual 计数/只读提示、右段 `N/M`） |
 | 候选过滤/排序 | 与 TUI `o` 共用 `filter_jump`/`grade_for_multi`（keyword 命中置顶→最后路径段精确/前缀/包含→中间段→子串→score→path；多词以最后词/完整查询定档，乱序降为 Substring 上限）；候选项携带 keyword 参与匹配；空查询按 score/path |
 | 标题行 | SEARCH 走共享搜索输入行（`/` + query + 闪烁光标 + 下划线，`render_search_input_line`）；NORMAL/VISUAL 显示 `Frecency - [filter <query>]`（query 空时仅 `Frecency`），标题行不显示模式名 |
 | 模式 | 默认 SEARCH；`Esc` SEARCH→NORMAL（保留 query、过滤与光标夹紧），NORMAL `Esc`→取消退出码 1；NORMAL `/`→SEARCH（保留 query、光标归 0）；NORMAL `c` 清空 query 留在 NORMAL；NORMAL `v` 进入 VISUAL（锚点=当前光标），VISUAL `v`/`Esc`→NORMAL；状态栏模式名遵循 STATUSLINE-CONTRACT §3：`FRECENCY SEARCH` / `FRECENCY NORMAL` / `FRECENCY VISUAL` |
@@ -225,3 +225,14 @@ ScoredEntry (运行时排序用)
 - `[frecency] pick_preview` 默认 `true`，只影响外部 `pick` / `list --interactive` 初次打开是否显示预览；TUI frecency 面板仍由 `[preview] frecency_preview`（默认 `false`）控制。
 - 分数显示在 TUI frecency 面板与外部选择器统一为至少 4 位小数（宽度 8 字符右对齐），不再因 1 位小数显示成 `0.0`。
 - 多词分级：所有词命中前提下，keyword 用完整查询匹配（包含/前缀均置顶），路径档位由最后词决定最后路径段的精确(5)/前缀(4)/包含(3)/中间段(2)/子串(1)；词序乱序时上限降为 Substring；无匹配返回 None 不显示。
+
+
+## 9. UX-FIX-1219 删除同步、外部弹窗保留底层与结果配色（2026-12-19）
+
+| 状态 × 输入 | 行为 | 实现/回归 |
+| --- | --- | --- |
+| TUI `dd`/`DD`/右键/`:tag delete` 删除物理文件或目录成功 | 同步移除 frecency 中对应 `dir`/`file` 条目（目录按路径边界递归清理子路径；`cmd` topic 不受影响）；删除失败不写墓碑；归档/远端不处理本地记录 | `ux_fix_1219_delete_syncs_frecency_and_undo_restores` / `ux_fix_1219_permanent_dir_delete_prunes_frecency_subtree` / `ux_fix_1219_tag_delete_syncs_frecency` |
+| `u` 撤销删除成功 | 恢复删除时移除的 frecency 条目（追加恢复事件；分数重放重建） | 同上 |
+| 外部 `pick`/`list --interactive` 渲染 | 固定弹窗视口、不进入 alternate screen；弹窗内主题 surface 不透明；边框外终端内容保留；退出仅 Clear 弹窗区域并恢复光标；预览路径标题与左侧 Frecency/搜索标题同行 | `ux_fix_1219_pick_popup_preserves_outside_and_title_aligns` |
+| 外部选择器/TUI frecency/`O`/`:find` 候选名称 | 与目录列表同源 `FileTypeClass`/`filetype_style` 着色；选中反显行不叠前景色；查询命中黄底黑字，未命中片段保留类型色 | `ux_fix_1219_highlight_query_spans_styled_preserves_base_style` / `ux_fix_1219_file_type_class_for_path_matches_directory_listing` |
+| `:keyword` | TUI 命令移除（不在 `COMMAND_NAMES`/help/tutor/GUIDE）；路径书签统一 `:bmark` 族/`m<char>`/`'<char>`；`rvifm record --keyword` 与 shell `M` 保留；`'` 未命中提示不再引用 `:keyword` | `doc_metrics.py`（61/66，92.4%） |

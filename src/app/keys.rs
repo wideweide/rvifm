@@ -800,6 +800,18 @@ pub(crate) fn live_find_key(
             }
             return LiveFindOutcome::Stay((None, None));
         }
+        // UX-FIX-1219：查看区搜索已提交时 Esc 先清 query/高亮，保留预览。
+        if key.code == KeyCode::Esc && lf.preview.query.is_some() {
+            // grep 自动把主查询写入预览用于命中高亮；它不是查看区内的
+            // 显式搜索，Esc 仍按 SEARCH-CONTRACT §3.5/§9.1 关闭查看区。
+            let auto_grep_highlight = lf.mode == crate::search::SearchKind::Grep
+                && lf.preview.query.as_deref() == Some(lf.query.as_str());
+            if !auto_grep_highlight {
+                lf.preview.query = None;
+                lf.preview.match_line = 0;
+                return LiveFindOutcome::Stay((None, None));
+            }
+        }
         // 退出/切回列表。
         match key.code {
             KeyCode::Tab => return LiveFindOutcome::Stay((None, Some(false))),
@@ -1730,6 +1742,13 @@ pub(crate) fn frec_pane_key(
     let bottom = visible_len.saturating_sub(1);
     // M121：frecency 预览聚焦——复用共享预览 Nav（与 `:view` 同源）。
     if pane.preview_focus {
+        // UX-FIX-1219：预览内搜索 Esc 先清 query/高亮，保留预览；再 Esc 才关闭。
+        if key.code == KeyCode::Esc && pane.preview_query.is_some() {
+            pane.preview_query = None;
+            pane.preview_match = 0;
+            *msg = None;
+            return Outcome::Continue;
+        }
         if matches!(key.code, KeyCode::Char('J') | KeyCode::Char('K'))
             && key.modifiers.contains(KeyModifiers::CONTROL)
         {
@@ -3438,6 +3457,21 @@ pub(crate) fn handle_key(
                 }
                 KeyCode::Esc => {
                     input.count = None;
+                    // UX-FIX-1219：预览内搜索已提交时先清 query/高亮并保留预览；
+                    // 再次 Esc 才关闭查看器。
+                    if state
+                        .active_tab()
+                        .viewer
+                        .as_ref()
+                        .is_some_and(|v| v.query.is_some())
+                    {
+                        if let Some(v) = state.active_tab_mut().viewer.as_mut() {
+                            v.query = None;
+                            v.match_line = 0;
+                        }
+                        *msg = None;
+                        return Outcome::Continue;
+                    }
                     input.switch_mode_map(None);
                     let tab = state.active_tab_mut();
                     tab.view_mode = false;
@@ -3952,23 +3986,19 @@ pub(crate) fn handle_key(
             *msg = Some("已取消等待（索引继续）".to_owned());
             return Outcome::Continue;
         }
-        {
-            let tab = state.active_tab();
-            if tab.view_mode
-                && tab.viewer.is_some()
-                && !tab.preview_focus
-                && tab.thumb_grid.is_none()
-            {
-                let tab = state.active_tab_mut();
-                tab.view_mode = false;
-                tab.viewer = None;
-                tab.preview_focus = false;
-                *msg = None;
-                return Outcome::Continue;
-            }
+        let tab = state.active_tab();
+        let view_closable =
+            tab.view_mode && tab.viewer.is_some() && !tab.preview_focus && tab.thumb_grid.is_none();
+        // UX-FIX-1219：Normal Esc 清除已提交 `/` 搜索（匹配高亮与计数不残留）
+        // 并与既有 visual/tag/filter 清理一并处理；有搜索时不清预览。
+        let had_search = tab.search.is_some();
+        let had_visual = tab.focused_visual_range().is_some();
+        let had_tags = tab.tagged_count_focused() > 0;
+        let had_filter = tab.focused_filter().is_some();
+        let had_type = tab.focused_type_filter() != crate::tab::TypeFilter::All;
+        if had_search {
+            state.active_tab_mut().search = None;
         }
-        let had_visual = state.active_tab().focused_visual_range().is_some();
-        let had_tags = state.active_tab().tagged_count_focused() > 0;
         if had_visual || had_tags {
             state.active_tab_mut().clear_selection_focused();
             if had_visual {
@@ -3978,15 +4008,21 @@ pub(crate) fn handle_key(
         }
         // FILTER-ESC：Esc 一并清除类型过滤与 `=` 过滤，保留当前高亮条目与
         // 视口相对位置（UX-FIX-1218）。
-        {
-            let tab = state.active_tab();
-            let had_filter = tab.focused_filter().is_some();
-            let had_type = tab.focused_type_filter() != crate::tab::TypeFilter::All;
-            if had_filter || had_type {
-                let cfg = state.config.clone();
-                state.active_tab_mut().clear_filters_preserve(cfg);
-                *msg = None;
-            }
+        if had_filter || had_type {
+            let cfg = state.config.clone();
+            state.active_tab_mut().clear_filters_preserve(cfg);
+        }
+        if had_search || had_visual || had_tags || had_filter || had_type {
+            *msg = None;
+            return Outcome::Continue;
+        }
+        if view_closable {
+            let tab = state.active_tab_mut();
+            tab.view_mode = false;
+            tab.viewer = None;
+            tab.preview_focus = false;
+            *msg = None;
+            return Outcome::Continue;
         }
         return Outcome::Continue;
     }
@@ -4582,6 +4618,81 @@ pub(crate) fn mouse_drag_text(
         .unwrap_or_default()
 }
 
+/// UX-FIX-1219：鼠标坐标矩形命中（空矩形不命中）。
+fn mouse_in_rect(rect: ratatui::layout::Rect, col: u16, row: u16) -> bool {
+    rect.width > 0
+        && rect.height > 0
+        && col >= rect.x
+        && col < rect.x.saturating_add(rect.width)
+        && row >= rect.y
+        && row < rect.y.saturating_add(rect.height)
+}
+
+/// UX-FIX-1219：普通 `:view` 查看器在鼠标事件中的几何（与 render 同源）。
+fn viewer_mouse_rect(
+    state: &AppState,
+    area: ratatui::layout::Rect,
+) -> Option<ratatui::layout::Rect> {
+    let tab = state.active_tab();
+    if !tab.view_mode || tab.viewer.is_none() {
+        return None;
+    }
+    if tab.viewer.as_ref().is_some_and(|v| v.zoom) {
+        return Some(crate::app::render::zoomed_preview_area(area));
+    }
+    let layout = state.config.ui.layout();
+    let [_, left, right, _] = pane_layout(area, layout, true);
+    let main_area = ratatui::layout::Rect {
+        x: left.x,
+        y: left.y,
+        width: right.x.saturating_add(right.width).saturating_sub(left.x),
+        height: left.height,
+    };
+    match layout {
+        crate::config::LayoutMode::Single => Some(left),
+        crate::config::LayoutMode::PreviewBottom => {
+            crate::app::render::viewer_rect(main_area, layout, true).or(Some(main_area))
+        }
+        crate::config::LayoutMode::PreviewRight => Some(right),
+        crate::config::LayoutMode::Dual => {
+            if tab.focus == crate::tab::Focus::Right {
+                Some(left)
+            } else {
+                Some(right)
+            }
+        }
+    }
+}
+
+/// UX-FIX-1219：滚动普通查看器一行（按行数钳制）。
+fn scroll_viewer_once(state: &mut AppState, up: bool) {
+    let max_line = {
+        let tab = state.active_tab();
+        let Some(v) = tab.viewer.as_ref() else {
+            return;
+        };
+        let lines = if v.hex {
+            v.line_count
+        } else if tab.preview_focus {
+            state
+                .preview_focus_lines()
+                .map(|l| l.len())
+                .filter(|&n| n > 0)
+                .unwrap_or(v.line_count)
+        } else {
+            v.line_count
+        };
+        lines.saturating_sub(1)
+    };
+    if let Some(v) = state.active_tab_mut().viewer.as_mut() {
+        v.scroll = if up {
+            v.scroll.saturating_sub(1)
+        } else {
+            (v.scroll + 1).min(max_line)
+        };
+    }
+}
+
 pub(crate) fn handle_mouse(
     state: &mut AppState,
     mode: &InputMode,
@@ -4597,14 +4708,14 @@ pub(crate) fn handle_mouse(
     // 点击对侧栏 / 预览区无操作，面板内也不启用拖选与右键菜单（右键菜单
     // 只在 Normal 打开，见 app::run 的分派）。
     if matches!(mode, InputMode::LiveFind { .. }) {
-        // ALIGN-MOUSE：滚轮在浏览区滚动（焦点在浏览区时）。
+        // UX-FIX-1219：滚轮按指针所在区域滚动——列表区移动结果光标、
+        // 预览区滚动查看内容；指针不在可滚区域时回退焦点区域。
         if matches!(
             mouse.kind,
             MouseEventKind::ScrollUp | MouseEventKind::ScrollDown
         ) {
-            let Some(lf) = state.live_find.as_ref() else {
-                return;
-            };
+            let up = mouse.kind == MouseEventKind::ScrollUp;
+            let normal = matches!(mode, InputMode::LiveFind { normal: true, .. });
             let focus_viewer = matches!(
                 mode,
                 InputMode::LiveFind {
@@ -4612,13 +4723,46 @@ pub(crate) fn handle_mouse(
                     ..
                 }
             );
-            if focus_viewer {
+            let Some(lf) = state.live_find.as_ref() else {
+                return;
+            };
+            let preview_open = lf.preview_open || crate::app::replace::viewer_in_live_find(state);
+            let (list_rect, preview_rect) =
+                crate::app::render::preview_layout_areas(area, state.active_tab().focus, false);
+            let list_inner = crate::app::render::left_list_area(false, list_rect);
+            let in_preview = mouse_in_rect(preview_rect, mouse.column, mouse.row);
+            let in_list = mouse_in_rect(list_inner, mouse.column, mouse.row);
+            let use_preview = if normal {
+                if preview_open && in_preview {
+                    true
+                } else if in_list {
+                    false
+                } else {
+                    focus_viewer
+                }
+            } else if focus_viewer {
+                true
+            } else {
+                return;
+            };
+            if use_preview {
                 let max = lf.preview.line_count.saturating_sub(1);
                 let lf = state.live_find.as_mut().expect("live_find checked");
-                if mouse.kind == MouseEventKind::ScrollUp {
+                if up {
                     lf.preview.scroll = lf.preview.scroll.saturating_sub(1);
                 } else {
                     lf.preview.scroll = (lf.preview.scroll + 1).min(max);
+                }
+            } else if normal {
+                let len = lf.filtered.len();
+                if len > 0 {
+                    let lf = state.live_find.as_mut().expect("live_find checked");
+                    lf.cursor = if up {
+                        lf.cursor.saturating_sub(1)
+                    } else {
+                        (lf.cursor + 1).min(len - 1)
+                    };
+                    lf.sync_preview_to_selection();
                 }
             }
             return;
@@ -4747,48 +4891,76 @@ pub(crate) fn handle_mouse(
     if !matches!(mode, InputMode::Normal) {
         return; // Command/Search 等输入模式忽略鼠标（SPEC M15 SIMPLIFIED）。
     }
-    // UX-FIX-1218：预览区获得焦点时滚轮滚动预览渲染内容，不移动底层列表。
-    if matches!(
-        mouse.kind,
-        MouseEventKind::ScrollUp | MouseEventKind::ScrollDown
-    ) && (state.active_tab().preview_focus
-        || state
-            .active_tab()
-            .pane_frecency
-            .as_ref()
-            .is_some_and(|p| p.preview_focus))
-    {
-        let up = mouse.kind == MouseEventKind::ScrollUp;
-        let max_line = state
-            .preview_focus_lines()
-            .map(|l| l.len().saturating_sub(1))
-            .unwrap_or_else(|| {
-                state
-                    .active_tab()
-                    .viewer
-                    .as_ref()
-                    .map(|v| v.line_count.saturating_sub(1))
-                    .unwrap_or(0)
-            });
-        let tab = state.active_tab_mut();
-        if tab.preview_focus {
-            if let Some(v) = tab.viewer.as_mut() {
-                v.scroll = if up {
-                    v.scroll.saturating_sub(1)
-                } else {
-                    (v.scroll + 1).min(max_line)
-                };
-            }
-        } else if let Some(p) = tab.pane_frecency.as_mut() {
-            p.preview_scroll = if up {
-                p.preview_scroll.saturating_sub(1)
-            } else {
-                (p.preview_scroll + 1).min(max_line)
-            };
-        }
-        return;
-    }
     if state.active_tab().pane_frecency.is_some() {
+        if matches!(
+            mouse.kind,
+            MouseEventKind::ScrollUp | MouseEventKind::ScrollDown
+        ) {
+            let up = mouse.kind == MouseEventKind::ScrollUp;
+            let pane = state
+                .active_tab()
+                .pane_frecency
+                .as_ref()
+                .expect("frecency pane checked");
+            let visible = crate::app::exec::filter_jump(&pane.entries, &pane.query);
+            let preview_visible = (state.config.preview.frecency_preview
+                || pane.preview_open
+                || crate::app::replace::viewer_in_frecency(state))
+                && !visible.is_empty();
+            let fixed_side = state.config.preview.fixed_side;
+            let (frec_area, base_preview) = crate::app::render::preview_layout_areas(
+                area,
+                state.active_tab().focus,
+                fixed_side,
+            );
+            let preview_area = if pane.preview_zoom {
+                crate::app::render::zoomed_preview_area(area)
+            } else {
+                base_preview
+            };
+            let list_inner = crate::app::render::left_list_area(false, frec_area);
+            let in_preview = mouse_in_rect(preview_area, mouse.column, mouse.row);
+            let in_list = mouse_in_rect(list_inner, mouse.column, mouse.row);
+            let use_preview = if preview_visible && in_preview {
+                true
+            } else if in_list {
+                false
+            } else {
+                pane.preview_focus && preview_visible
+            };
+            if use_preview {
+                let max = frecency_preview_line_count(state).saturating_sub(1);
+                if let Some(pane) = state.active_tab_mut().pane_frecency.as_mut() {
+                    pane.preview_scroll = if up {
+                        pane.preview_scroll.saturating_sub(1)
+                    } else {
+                        (pane.preview_scroll + 1).min(max)
+                    };
+                }
+            } else if !visible.is_empty() {
+                let old_last = pane.preview_last_path.clone();
+                let new_cursor = if up {
+                    pane.cursor.min(visible.len() - 1).saturating_sub(1)
+                } else {
+                    (pane.cursor + 1).min(visible.len() - 1)
+                };
+                let new_path = visible.get(new_cursor).map(|e| e.path.clone());
+                if let Some(pane) = state.active_tab_mut().pane_frecency.as_mut() {
+                    pane.cursor = new_cursor;
+                    if old_last.as_deref() != new_path.as_deref() {
+                        pane.preview_scroll = 0;
+                        pane.preview_query = None;
+                        pane.preview_match = 0;
+                        pane.preview_visual = None;
+                        pane.preview_y_pending = false;
+                        pane.g_pending = None;
+                        pane.z_pending = false;
+                        pane.preview_last_path = new_path;
+                    }
+                }
+            }
+            return;
+        }
         if mouse.kind == MouseEventKind::Down(MouseButton::Left) {
             let (focus, cursor) = {
                 let tab = state.active_tab();
@@ -4864,6 +5036,41 @@ pub(crate) fn handle_mouse(
             crate::app::render::pane_covered_by_viewer(layout, viewing, focus, pane)
         }
     };
+    // UX-FIX-1219：滚轮按指针区域——预览区滚预览、左/右列表各滚所在栏
+    // 光标（不论焦点）；不在可滚区域时回退焦点区域（预览优先，否则焦点栏）。
+    if matches!(
+        mouse.kind,
+        MouseEventKind::ScrollUp | MouseEventKind::ScrollDown
+    ) {
+        let up = mouse.kind == MouseEventKind::ScrollUp;
+        let delta = if up { -1 } else { 1 };
+        if let Some(viewer) = viewer_mouse_rect(state, area)
+            && mouse_in_rect(viewer, mouse.column, mouse.row)
+        {
+            scroll_viewer_once(state, up);
+            return;
+        }
+        if in_left {
+            state.active_tab_mut().move_cursor(delta);
+            return;
+        }
+        if in_right {
+            state.active_tab_mut().right.move_cursor(delta);
+            return;
+        }
+        let focus = state.active_tab().focus;
+        let preview_focus = state.active_tab().preview_focus
+            && state.active_tab().view_mode
+            && state.active_tab().viewer.is_some();
+        if preview_focus {
+            scroll_viewer_once(state, up);
+        } else if focus == crate::tab::Focus::Right {
+            state.active_tab_mut().right.move_cursor(delta);
+        } else {
+            state.active_tab_mut().move_cursor(delta);
+        }
+        return;
+    }
     match mouse.kind {
         // M41-3：滚轮作用于焦点 pane（左右内区均可发起）。
         MouseEventKind::ScrollUp if in_left || in_right => {

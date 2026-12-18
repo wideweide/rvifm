@@ -232,6 +232,7 @@ pub fn delete_to_trash(tab_id: usize, path: &Path) -> std::io::Result<UndoableOp
         tab_id,
         path: path.to_path_buf(),
         staged,
+        removed_frecency: Vec::new(),
     })
 }
 
@@ -1255,6 +1256,7 @@ mod tests {
             tab_id: 0,
             path: file.clone(),
             staged: staged.clone(),
+            removed_frecency: Vec::new(),
         })
         .unwrap();
         assert!(file.exists());
@@ -1277,6 +1279,7 @@ mod tests {
             tab_id: 0,
             path: dir.clone(),
             staged,
+            removed_frecency: Vec::new(),
         })
         .unwrap();
         assert_eq!(
@@ -1644,6 +1647,7 @@ mod tests {
             tab_id: 0,
             path: file.clone(),
             staged,
+            removed_frecency: Vec::new(),
         })
         .unwrap();
         assert_eq!(fs::read_to_string(&file).unwrap(), "V");

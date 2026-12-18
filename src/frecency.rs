@@ -1230,6 +1230,64 @@ pub fn remove_entries(entries: &[(String, String)]) -> std::io::Result<()> {
     remove_entries_at(&crate::config::frecency_db_path(), entries)
 }
 
+/// UX-FIX-1219：删除物理路径对应的 frecency 记录（dir/file；目录递归清理子路径）。
+/// 返回被移除的 (topic, path) 列表，供 undo 恢复。只读加载当前有效条目，
+/// 不改 cmd topic；清理墓碑走 `remove_entries_at`（保持 append-only 语义）。
+pub(crate) fn remove_path_entries_at(
+    db_path: &Path,
+    paths: &[String],
+    recursive: bool,
+) -> Vec<(String, String)> {
+    if paths.is_empty() {
+        return Vec::new();
+    }
+    let normalized: Vec<String> = paths
+        .iter()
+        .map(|p| {
+            let s = p.replace('\\', "/");
+            if s.len() > 1 {
+                s.trim_end_matches('/').to_owned()
+            } else {
+                s
+            }
+        })
+        .filter(|p| !p.is_empty())
+        .collect();
+    if normalized.is_empty() {
+        return Vec::new();
+    }
+    let ranked = pick_ranked_entries_at(db_path).unwrap_or_default();
+    let batch: Vec<(String, String)> = ranked
+        .into_iter()
+        .filter(|e| matches!(e.topic.as_str(), "dir" | "file"))
+        .filter(|e| {
+            normalized
+                .iter()
+                .any(|target| path_matches_deleted(&e.path, target, recursive))
+        })
+        .map(|e| (e.topic, e.path))
+        .collect();
+    if !batch.is_empty() {
+        let _ = remove_entries_at(db_path, &batch);
+    }
+    batch
+}
+
+fn path_matches_deleted(candidate: &str, target: &str, recursive: bool) -> bool {
+    let c = candidate.trim_end_matches('/');
+    let t = target.trim_end_matches('/');
+    if c == t {
+        return true;
+    }
+    if !recursive {
+        return false;
+    }
+    if t.is_empty() {
+        return c.starts_with('/');
+    }
+    c.strip_prefix(t).is_some_and(|rest| rest.starts_with('/'))
+}
+
 /// 批量删除本体（路径注入，测试用）。
 fn remove_entries_at(db_path: &Path, entries: &[(String, String)]) -> std::io::Result<()> {
     if entries.is_empty() {
@@ -1296,7 +1354,10 @@ pub fn restore_entries(entries: &[(String, String)]) -> std::io::Result<()> {
 }
 
 /// 批量恢复本体（路径注入，测试用）。
-fn restore_entries_at(db_path: &Path, entries: &[(String, String)]) -> std::io::Result<()> {
+pub(crate) fn restore_entries_at(
+    db_path: &Path,
+    entries: &[(String, String)],
+) -> std::io::Result<()> {
     if entries.is_empty() {
         return Ok(());
     }
@@ -2575,6 +2636,7 @@ fn run_pick_loop<B: ratatui::backend::Backend>(
     initial_query: &str,
     icons_enabled: bool,
     preview_default: bool,
+    fixed_viewport: bool,
 ) -> PickOutcome {
     let mut state = PickState::new(initial_query);
     state.preview = preview_default;
@@ -2584,7 +2646,19 @@ fn run_pick_loop<B: ratatui::backend::Backend>(
         let hits = pick_matches(&state.query, candidates);
         state.clamp_cursor(hits.len());
         let draw_result = terminal.draw(|frame| {
-            draw_pick_ui(frame, &mut state, &hits, &mut image_engine, icons_enabled);
+            if fixed_viewport {
+                let area = frame.area();
+                draw_pick_ui_at(
+                    frame,
+                    area,
+                    &mut state,
+                    &hits,
+                    &mut image_engine,
+                    icons_enabled,
+                );
+            } else {
+                draw_pick_ui(frame, &mut state, &hits, &mut image_engine, icons_enabled);
+            }
         });
         if let Err(e) = draw_result {
             eprintln!("rvifm pick: 渲染失败: {e}");
@@ -2614,10 +2688,10 @@ fn run_pick_on_tty(
     preview_default: bool,
 ) -> std::io::Result<PickOutcome> {
     use ratatui::backend::CrosstermBackend;
+    use ratatui::crossterm::cursor::{RestorePosition, SavePosition};
     use ratatui::crossterm::execute;
-    use ratatui::crossterm::terminal::{
-        EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
-    };
+    use ratatui::crossterm::terminal::{disable_raw_mode, enable_raw_mode};
+    use ratatui::{TerminalOptions, Viewport};
 
     if !std::io::stdin().is_terminal() {
         return Err(std::io::Error::new(
@@ -2635,28 +2709,38 @@ fn run_pick_on_tty(
                 format!("rvifm list --interactive 无法打开 /dev/tty: {e}"),
             )
         })?;
+    let (cols, rows) = ratatui::crossterm::terminal::size()?;
+    let area = pick_popup_rect(ratatui::layout::Rect::new(0, 0, cols, rows));
+    let mut pos_out = tty.try_clone()?;
     enable_raw_mode()?;
-    let mut out = tty;
-    if let Err(e) = execute!(out, EnterAlternateScreen) {
-        let _ = disable_raw_mode();
-        return Err(e);
-    }
-    let mut terminal = match ratatui::Terminal::new(CrosstermBackend::new(out)) {
+    let backend = CrosstermBackend::new(tty);
+    let mut terminal = match ratatui::Terminal::with_options(
+        backend,
+        TerminalOptions {
+            viewport: Viewport::Fixed(area),
+        },
+    ) {
         Ok(t) => t,
         Err(e) => {
             let _ = disable_raw_mode();
             return Err(e);
         }
     };
+    let _ = execute!(pos_out, SavePosition);
     let outcome = run_pick_loop(
         &mut terminal,
         candidates,
         initial_query,
         icons_enabled,
         preview_default,
+        true,
     );
+    // 仅清弹窗区域并回原光标，不切备用屏、不清整屏。
+    let _ = terminal.draw(|frame| {
+        frame.render_widget(ratatui::widgets::Clear, frame.area());
+    });
+    let _ = execute!(pos_out, RestorePosition);
     let _ = terminal.show_cursor();
-    let _ = execute!(terminal.backend_mut(), LeaveAlternateScreen);
     let _ = disable_raw_mode();
     Ok(outcome)
 }
@@ -2678,15 +2762,45 @@ fn pick_interactive(
     let icons_enabled = cfg.ui.icons;
     let preview_default = cfg.frecency.pick_preview;
     let outcome = if std::io::stdout().is_terminal() {
-        let mut terminal = ratatui::init();
+        // UX-FIX-1219：不进入备用屏；固定弹窗视口只绘制/清理弹窗区域，
+        // 边框之外保留终端已有内容（tmux/byobu 下同样保留 pane 内容）。
+        use ratatui::backend::CrosstermBackend;
+        use ratatui::crossterm::cursor::{RestorePosition, SavePosition};
+        use ratatui::crossterm::execute;
+        use ratatui::crossterm::terminal::{disable_raw_mode, enable_raw_mode};
+        use ratatui::{TerminalOptions, Viewport};
+        let (cols, rows) = ratatui::crossterm::terminal::size()?;
+        let area = pick_popup_rect(ratatui::layout::Rect::new(0, 0, cols, rows));
+        enable_raw_mode()?;
+        let backend = CrosstermBackend::new(std::io::stdout());
+        let mut terminal = match ratatui::Terminal::with_options(
+            backend,
+            TerminalOptions {
+                viewport: Viewport::Fixed(area),
+            },
+        ) {
+            Ok(t) => t,
+            Err(e) => {
+                let _ = disable_raw_mode();
+                return Err(e);
+            }
+        };
+        let mut pos_out = std::io::stdout();
+        let _ = execute!(pos_out, SavePosition);
         let outcome = run_pick_loop(
             &mut terminal,
             candidates,
             initial_query,
             icons_enabled,
             preview_default,
+            true,
         );
-        ratatui::restore();
+        let _ = terminal.draw(|frame| {
+            frame.render_widget(ratatui::widgets::Clear, frame.area());
+        });
+        let _ = execute!(pos_out, RestorePosition);
+        let _ = terminal.show_cursor();
+        let _ = disable_raw_mode();
         outcome
     } else {
         run_pick_on_tty(candidates, initial_query, icons_enabled, preview_default)?
@@ -2727,13 +2841,29 @@ fn draw_pick_ui(
     image_engine: &mut crate::image::ImageEngine,
     icons_enabled: bool,
 ) {
+    let popup = pick_popup_rect(frame.area());
+    draw_pick_ui_at(frame, popup, state, hits, image_engine, icons_enabled);
+}
+
+/// UX-FIX-1219：在指定弹窗矩形内绘制 picker（固定视口时 frame.area 本身即弹窗，
+/// 仅清/绘制弹窗区域，保留边框外底层；全屏测试可经 `draw_pick_ui` 传入 90%×80%）。
+#[allow(clippy::too_many_arguments)]
+fn draw_pick_ui_at(
+    frame: &mut ratatui::Frame,
+    popup: ratatui::layout::Rect,
+    state: &mut PickState,
+    hits: &[(String, String, f64, String)],
+    image_engine: &mut crate::image::ImageEngine,
+    icons_enabled: bool,
+) {
     use ratatui::layout::Constraint;
     use ratatui::style::{Color, Modifier, Style};
     use ratatui::widgets::{Block, BorderType, Clear};
     use unicode_width::UnicodeWidthStr;
 
-    let popup = pick_popup_rect(frame.area());
     frame.render_widget(Clear, popup);
+    // 弹窗内铺主题 surface（不透明，确保固定视口首帧写入全部弹窗单元格）。
+    frame.render_widget(Block::new().style(crate::app::tutor_surface_style()), popup);
     let outer = Block::bordered()
         .border_type(BorderType::Rounded)
         .border_style(crate::app::pane_border_style(true));
@@ -2749,10 +2879,22 @@ fn draw_pick_ui(
     ])
     .areas(inner);
 
+    let preview_visible = state.preview && body.width >= 60;
+    let (left_title, right_title) = if preview_visible {
+        let [l, r] = ratatui::layout::Layout::horizontal([
+            Constraint::Percentage(50),
+            Constraint::Percentage(50),
+        ])
+        .areas(title_area);
+        (l, r)
+    } else {
+        (title_area, ratatui::layout::Rect::default())
+    };
     // 标题行：SEARCH 共享搜索输入行；NORMAL/VISUAL 显示 `Frecency - [filter q]`。
+    // UX-FIX-1219：右侧预览标题（路径）与左侧标题位于同一行（不再低一行）。
     let title_base = crate::app::vifm_style("TopLineSel");
     if state.mode == PickMode::Search {
-        crate::app::render_search_input_line(frame, title_area, &state.query, title_base);
+        crate::app::render_search_input_line(frame, left_title, &state.query, title_base);
     } else {
         let filter = if state.query.is_empty() {
             String::new()
@@ -2762,11 +2904,11 @@ fn draw_pick_ui(
         let title = format!("Frecency{filter}");
         frame.render_widget(
             Paragraph::new(Line::from(Span::from(title))).style(title_base),
-            title_area,
+            left_title,
         );
     }
 
-    let (list_area, preview_area) = if state.preview && body.width >= 60 {
+    let (list_area, preview_area) = if preview_visible {
         let [l, p] = ratatui::layout::Layout::horizontal([
             Constraint::Percentage(50),
             Constraint::Percentage(50),
@@ -2806,14 +2948,23 @@ fn draw_pick_ui(
                 + 1;
             let budget = (list_area.width as usize).saturating_sub(used).max(4);
             let path_text = crate::app::clip_name(path, budget);
+            let in_visual = visual_range.is_some_and(|(lo, hi)| (lo..=hi).contains(&idx));
+            let selected = idx == sel_idx || in_visual;
+            let path_base = if selected {
+                Style::new()
+            } else {
+                crate::app::filetype_style(crate::tab::FileTypeClass::for_path(path, is_dir))
+            };
             let mut spans = vec![
                 Span::from(crate::app::LIST_LEADING_BLANK),
                 Span::from(icon_s),
             ];
-            spans.extend(crate::app::highlight_query_spans(&path_text, &state.query));
+            spans.extend(crate::app::highlight_query_spans_styled(
+                &path_text,
+                &state.query,
+                path_base,
+            ));
             spans.push(Span::from(" "));
-            let in_visual = visual_range.is_some_and(|(lo, hi)| (lo..=hi).contains(&idx));
-            let selected = idx == sel_idx || in_visual;
             spans.push(Span::styled(
                 score_text,
                 if selected {
@@ -2846,19 +2997,17 @@ fn draw_pick_ui(
     state.scroll = ls.offset();
 
     if preview_area.width > 0 && preview_area.height > 0 {
-        let [preview_title, preview_box] =
-            ratatui::layout::Layout::vertical([Constraint::Length(1), Constraint::Min(0)])
-                .areas(preview_area);
+        let preview_box = preview_area;
         let current = hits.get(sel_idx);
         if let Some((path, topic, _, _)) = current {
             let shown = path.replace('\\', "/");
             let show_path = {
                 use unicode_width::UnicodeWidthStr;
-                shown.width() > preview_title.width as usize
+                shown.width() > right_title.width as usize
             };
             frame.render_widget(
                 Paragraph::new(Line::from(shown)).style(crate::app::vifm_style("TopLineSel")),
-                preview_title,
+                right_title,
             );
             let pane = Block::bordered()
                 .border_type(BorderType::Rounded)
@@ -2879,7 +3028,8 @@ fn draw_pick_ui(
                     }
                     crate::preview::PreviewKind::Archive
                     | crate::preview::PreviewKind::Office
-                    | crate::preview::PreviewKind::Pdf => {
+                    | crate::preview::PreviewKind::Pdf
+                    | crate::preview::PreviewKind::Unknown => {
                         // 不在外部选择器渲染线程打开/解码重型归档/Office/PDF；
                         // 统一显示与 TUI 同源的 METADATA 面板（不阻塞光标移动）。
                         let lines = crate::app::metadata_panel::metadata_lines_with_path(
@@ -2920,7 +3070,7 @@ fn draw_pick_ui(
             }
             let _ = topic;
         } else {
-            frame.render_widget(Paragraph::new("（无候选）"), preview_title);
+            frame.render_widget(Paragraph::new("（无候选）"), right_title);
             let pane = Block::bordered()
                 .border_type(BorderType::Rounded)
                 .border_style(crate::app::pane_border_style(false));
@@ -4141,6 +4291,63 @@ mod tests {
         assert!(!text2.contains("line1"), "窄终端单栏无预览内容: {text2}");
         // 列表可见性不在此断言——候选全路径长度随宿主变化（AUDIT-18 坑），
         // 40 列必然截断；列表渲染已由宽终端用例覆盖。
+    }
+
+    #[test]
+    fn ux_fix_1219_pick_popup_preserves_outside_and_title_aligns() {
+        use ratatui::style::Style;
+        use ratatui::widgets::Paragraph;
+        let tmp = TempDir::new().unwrap();
+        let file = tmp.path().join("unique_title.rs");
+        std::fs::write(&file, "fn main() {}\n").unwrap();
+        let path_s = file.to_string_lossy().into_owned();
+        let hits = vec![(path_s.clone(), "file".to_owned(), 1.0, String::new())];
+        let mut state = PickState::new("");
+        state.preview = true;
+        state.mode = PickMode::Normal;
+        let mut engine = crate::image::ImageEngine::halfblocks();
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(160, 30)).unwrap();
+        let area = ratatui::layout::Rect::new(0, 0, 160, 30);
+        let popup = pick_popup_rect(area);
+        terminal
+            .draw(|f| {
+                let marker = Paragraph::new(vec![ratatui::text::Line::from("OUTSIDE_MARKER"); 30])
+                    .style(Style::new());
+                f.render_widget(marker, f.area());
+                draw_pick_ui_at(f, popup, &mut state, &hits, &mut engine, true);
+            })
+            .unwrap();
+        let buf = terminal.backend().buffer();
+        let row = |y: u16| {
+            (0..160u16)
+                .map(|x| buf[(x, y)].symbol())
+                .collect::<String>()
+        };
+        // 弹窗之外（顶部弹窗 y=3 之前）保留原底层内容。
+        assert!(
+            row(0).contains("OUTSIDE_MARKER"),
+            "弹窗边框外应保留底层: {}",
+            row(0)
+        );
+        // 预览路径标题与左侧 Frecency 标题位于同一行（弹窗内框首行）。
+        let title_row = row(popup.y + 1);
+        assert!(title_row.contains("Frecency"), "左标题行: {title_row}");
+        assert!(
+            title_row.contains("unique_title.rs"),
+            "右预览标题应与左标题同行: {title_row}"
+        );
+        let right_half = |y: u16| {
+            let x0 = popup.x + popup.width / 2;
+            (x0..popup.x + popup.width)
+                .map(|x| buf[(x, y)].symbol())
+                .collect::<String>()
+        };
+        let next_right = right_half(popup.y + 2);
+        assert!(
+            !next_right.contains("unique_title.rs"),
+            "预览标题不得再低一行（右半应为预览边框顶行）: {next_right}"
+        );
     }
 
     #[test]

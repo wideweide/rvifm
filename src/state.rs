@@ -326,6 +326,8 @@ pub enum UndoableOp {
         tab_id: usize,
         path: PathBuf,
         staged: PathBuf,
+        /// UX-FIX-1219：删除时同步移除的 frecency 条目，撤销成功时恢复。
+        removed_frecency: Vec<(String, String)>,
     },
     /// 重命名：`from` → `to`（undo 反向）。
     Rename {
@@ -3985,6 +3987,7 @@ mod tests {
             tab_id: 0,
             path: PathBuf::from("C:/a/x.txt"),
             staged: PathBuf::from("C:/trash/1-x.txt"),
+            removed_frecency: Vec::new(),
         });
         s.undo_stack.push(UndoableOp::Move {
             tab_id: 1,

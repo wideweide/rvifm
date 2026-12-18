@@ -172,6 +172,7 @@ fn mime_label(path: &Path, meta: &std::fs::Metadata) -> String {
                 "text"
             }
         }
+        crate::preview::PreviewKind::Unknown => "—",
     };
     format!("{group}/{ext}")
 }
