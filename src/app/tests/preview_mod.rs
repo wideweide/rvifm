@@ -1262,6 +1262,72 @@ fn imgux_unified_page_keys_and_tiff_status() {
 }
 
 #[test]
+fn imgux_s2_external_opener_key() {
+    // IMGUX：S2 图片预览按 O 走既有 opener 链路并记录 file open；
+    // 列表 Normal 的 O（实时查找）不受 S2 分支影响。
+    let tmp = TempDir::new().unwrap();
+    let png = tmp.path().join("a.png");
+    image::DynamicImage::new_rgb8(2, 2).save(&png).unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let tab = state.active_tab_mut();
+    tab.cursor = tab.entries.iter().position(|e| e.name == "a.png").unwrap();
+    assert!(tab.toggle_view());
+    let mut input = InputState::default();
+    let mut msg = None;
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Tab,
+        KeyModifiers::NONE,
+    );
+    assert!(state.active_tab().preview_focus);
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('O'),
+        KeyModifiers::NONE,
+    );
+    assert!(
+        state
+            .live_recorded
+            .keys()
+            .any(|(_, kind, path)| *kind == 'F' && path.ends_with("a.png")),
+        "O 应走 opener 成功路径并记录 file open: {:?}",
+        state.live_recorded
+    );
+    // 非图片/PDF 目标 O 不触发打开（不 panic）。
+    let mut state2 = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    fs::write(tmp.path().join("note.txt"), "text").unwrap();
+    state2.active_tab_mut().refresh(Config::default()).unwrap();
+    let tab = state2.active_tab_mut();
+    tab.cursor = tab
+        .entries
+        .iter()
+        .position(|e| e.name == "note.txt")
+        .unwrap();
+    assert!(tab.toggle_view());
+    let mut input2 = InputState::default();
+    let mut msg2 = None;
+    press_msg(
+        &mut state2,
+        &mut input2,
+        &mut msg2,
+        KeyCode::Tab,
+        KeyModifiers::NONE,
+    );
+    press_msg(
+        &mut state2,
+        &mut input2,
+        &mut msg2,
+        KeyCode::Char('O'),
+        KeyModifiers::NONE,
+    );
+    assert!(state2.live_recorded.is_empty(), "文本预览 O 不触发外部打开");
+}
+
+#[test]
 fn imgux_single_image_page_key_hint() {
     let tmp = TempDir::new().unwrap();
     let png = tmp.path().join("one.png");

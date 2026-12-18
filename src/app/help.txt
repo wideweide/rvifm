@@ -108,10 +108,15 @@ rvifm 帮助（vim 风格文件管理器）
                   归档成员列表带缓存，大包给「按 l 进入浏览」快速提示）
   w（二进制文件） hex 完整视图（16 字节/行：偏移 + ASCII 侧栏；分块读取；
                   :goto <0x偏移|十进制> 跳转；无编辑）
-  [ / ]（PDF）     查看器 PDF 翻页（任意页按需渲染；需 pdf_image_pages>0
-                  或外部工具，文本层足够且无 prefer 时回退文本）
+  图片/PDF 翻页    查看区 J / . / ] 下一页（帧），K / , / [ 上一页（帧）；
+                  N 前缀跳第 N 页/帧；n/N 仍为搜索匹配跳转；PDF 需 pdf_image_pages>0
+                  或外部工具（≥64MiB 仅第一页）；单页图片给可读提示
+  S2 图片导航      查看区图片 j/k/h/l 或 ↑↓←→ 切上一张/下一张（N 前缀切 N 张，
+                  gg/G 首张/末张，按 S1 列表排序/过滤）；Enter 进缩略图网格并定位当前图；
+                  O 用 [open]/[opener] 或系统 opener 打开当前图片/PDF
+  :thumbs          缩略图网格（当前目录图片，顺序同 S1 列表；Enter 打开并同步光标）
   CSV/TSV 预览    表格对齐（列宽=最长单元格；naive 分隔，引号内分隔符不解析）
-  图片信息        预览信息面板含容器尺寸/格式（PNG/JPEG/GIF/BMP 头解析）
+  图片信息        预览信息面板含容器尺寸/格式（PNG/JPEG/GIF/BMP/TIFF 头解析）
   S               排序弹窗（n/N m/M s/S e/E 直接升降；空格换向 回车应用 Esc 取消）
   :sort 字段,...  多字段排序（name/natural/mtime/size/ext，逗号分隔 + asc/desc）
   :tree           树视图（只读，depth 可选；再执行恢复平铺）

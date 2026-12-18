@@ -2486,6 +2486,7 @@ pub(crate) fn handle_key(
         && !key.modifiers.contains(KeyModifiers::ALT)
         && input.seq.is_empty()
         && state.active_tab().visual.is_none()
+        && !state.active_tab().preview_focus
     {
         input.count = None;
         match state.active_tab().focused_location() {
@@ -3428,6 +3429,20 @@ pub(crate) fn handle_key(
                 }
                 _ => {}
             }
+        }
+        // IMGUX：S2 图片/PDF 用既有 opener 分层/系统 opener 打开当前预览文件。
+        if !goto_active
+            && key.code == KeyCode::Char('O')
+            && !key.modifiers.contains(KeyModifiers::CONTROL)
+        {
+            input.count = None;
+            if let Some(v) = state.active_tab_mut().viewer.as_mut() {
+                v.g_pending = None;
+                v.z_pending = false;
+                v.y_pending = false;
+            }
+            crate::app::exec::open_viewer_target(state, msg);
+            return Outcome::Continue;
         }
         // IMGUX：S2 图片序列导航与 Enter 缩略图网格（仅当前目标为图片）。
         if !goto_active

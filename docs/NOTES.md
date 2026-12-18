@@ -4062,3 +4062,5 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **外部打开**：S2 图片/PDF 下 `O` 走既有 `open_with_layers` + 系统 opener 回退，复用 opener 分层与 file record/open hooks，不引入必需依赖；S2 上下文与列表 Normal 的 `O`（实时递归查找）隔离。
 - **状态栏**：图片 S2 中段显示 `图片 i/N`，多页/PDF 视觉页右段显示 `页 p/N`；既有模式 badge 与三段布局不变，不新增模式名。
 - **范围收缩/放弃**：内建缩放/平移不做；不做自动幻灯片、图片编辑、旋转裁剪；不新增配置项；不为新功能拆分预览进程（PREVIEW-ARCH-RESEARCH 结论保持）。多页 GIF/WebP 只做手动逐帧，不自动播放以减少后台 CPU。
+
+- **实现与验证记录（2026-12-18）**：IMGUX-2 落地 `.tif/.tiff` 判定、TIFF 多页/GIF/WebP 帧后台探测与解码（`image` 已启用 `tiff`/`bmp` feature，直接依赖已存在于依赖树的 `tiff 0.11.3`，无新增传递依赖）、后台 PDF 页数缓存（复用 `preview_pdf` 结果，UI 只读缓存）、统一翻页键与 `N` 跳页/越界提示、状态栏 `页 p/N`/`图片 i/N`；IMGUX-3 落地 S2 图片序列（S1 entries 排序/过滤）与缩略图网格 Enter 双向定位、`:thumbs` 定位当前图；IMGUX-4 落地 `(path,page)` LRU 容量 4 与稳定后至多一个相邻预取（失败冷却、旧代次丢弃、不进 idle 阻塞）；IMGUX-5 落地 S2 `O` 外部打开（复用 opener 分层/记录/hooks；修正顶层 `O` 实时查找不得吞掉 S2 预览焦点）。L0 全过，真实终端视觉/手感人工 deferred。

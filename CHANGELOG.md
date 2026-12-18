@@ -5,6 +5,13 @@
 
 ## [Unreleased]
 
+### IMGUX（2026-12-18，未发版）
+
+- 图片预览新增 `.tif`/`.tiff`（TIFF）支持与多页 TIFF/GIF/WebP 手动逐帧翻页；多页图片与 PDF 在预览焦点统一使用 `J`/`.`/`]` 下一页、`K`/`,`/`[` 上一页（`N` 前缀跳页，`[`/`]` 保留 PDF 兼容），`n`/`N` 继续用于搜索匹配；状态栏显示 `页 p/N` 与 `图片 i/N`。
+- S2 图片预览新增序列导航（`j/k/h/l`/方向键/`N` 前缀/`gg`/`G`，沿用 S1 列表排序过滤并同步列表光标），`Enter` 进入 `:thumbs` 缩略图网格并定位当前图，网格 `Enter` 返回预览并同步光标；`:thumbs` 同样定位当前图。
+- 图片解码结果改为 `(路径, 页/帧)` LRU 缓存（容量 4）；仅在预览开启、当前图片稳定解码后于空闲槽位预取相邻一张图片，快速滚动/防抖期不预取，预取不阻塞空闲。
+- 预览焦点下图片/PDF 按 `O` 使用既有 `[open]`/`[opener]` 分层与系统 opener 打开当前文件并记录 file open。
+
 ### PERF-IMG-LOAD（2026-12-18，未发版）
 
 - 优化 debug/dev 构建的图片预览加载速度：`Cargo.toml` dev profile 将 rvifm 设为 `opt-level=1 + debug=1`（规避 rustc 1.100.1 在巨大 crate + opt1 + 完整 DWARF 的 LLVM 栈溢出，保留行号与调试断言），并将图片/PDF/Sixel 预览重依赖（`image`/`zune-jpeg`/`png`/`image-webp`/`fast_image_resize`/`ratatui-image`/`icy_sixel`/`quantette`/`pdf-inspector` 等）设为 `opt-level=2`；其余依赖保持 `opt-level=0`，release profile 不变。

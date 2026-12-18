@@ -5467,6 +5467,127 @@ pub(crate) fn live_search_jump(
     }
 }
 
+/// IMGUX / open_selected 共用：打开物理文件（可执行特例、opener 分层、记录与钩子）。
+fn open_physical_file(
+    state: &mut AppState,
+    msg: &mut Option<String>,
+    path: std::path::PathBuf,
+    is_exec: bool,
+) {
+    // M45-3b（裁决）：可执行文件 Enter 不走系统 opener、也不直接执行，
+    // 仅在状态栏提示（AGENTS §5.5 例外）。用户显式用 `[open]` 规则绑定
+    // 到 `run` 动作（OpenerDef）时仍按其绑定执行——这是唯一的绕过口。
+    let has_run_binding =
+        crate::opener::resolve_open_actions(&state.config.open, &state.config.opener, &path)
+            .iter()
+            .any(|a| matches!(a, crate::opener::OpenAction::Run { .. }));
+    // M48-2：`.sh`/`.txt`/`.md5` 等文本类先按文本识别，即使带执行位也不
+    // 落入「可执行文件仅提示」特例（默认特例本身保留）。
+    let text_like = crate::opener::is_text_like(&path);
+    if is_exec && !has_run_binding && !text_like {
+        *msg = Some("可执行文件，请在终端执行".to_owned());
+        return;
+    }
+    // AUDIT-7：opener 规则整层接线——规则命中按 `use` 名单执行
+    // （block=true 交 run 循环挂起），未命中/系统项回退系统 opener。
+    match crate::opener::open_with_layers(&state.config.open, &state.config.opener, &path) {
+        Ok(Some(cmd)) => {
+            // M105-6：命中 opener 规则（含默认 `edit_text = vim %s`）同样是
+            // 「调用被接受的成功打开」——按 M98 口径在派发前记录，避免
+            // `l` 打开后 `o` 与重启后 `o` 都检索不到该文件。
+            let tab_id = state.active;
+            record_file_open(state, tab_id, &path);
+            let cfg = state.config.clone();
+            let payload = format!(
+                "{{\"path\":\"{}\"}}",
+                crate::hooks::json_escape(&path.to_string_lossy())
+            );
+            crate::hooks::fire_post(&cfg, crate::hooks::HookEvent::OpenPost, &payload);
+            // M48-2：文本编辑类 block 规则优先在新终端窗口执行，避免 vim
+            // 覆盖 rvifm 界面；无复用器/关闭时回退挂起 TUI 的旧行为。
+            if text_like && state.config.ui.terminal_in_new_window {
+                let run_dir = state.active_tab().focus_base().to_path_buf();
+                match run_external_target_with_dir(&state.config.ui, &cmd, &run_dir) {
+                    ExternalRun::Multiplexer(m) => {
+                        if !m.is_empty() {
+                            *msg = Some(m);
+                        }
+                    }
+                    ExternalRun::CurrentPane(cmd) => {
+                        state.pending_external = Some(cmd);
+                        *msg = None;
+                    }
+                }
+            } else {
+                state.pending_external = Some(cmd);
+                *msg = None;
+            }
+        }
+        Ok(None) => {
+            // M21-E8：打开成功记录文件访问（o/:J 可见）。
+            let tab_id = state.active;
+            record_file_open(state, tab_id, &path);
+            let cfg = state.config.clone();
+            let payload = format!(
+                "{{\"path\":\"{}\"}}",
+                crate::hooks::json_escape(&path.to_string_lossy())
+            );
+            crate::hooks::fire_post(&cfg, crate::hooks::HookEvent::OpenPost, &payload);
+            *msg = None;
+        }
+        Err(e) => {
+            let cfg = state.config.clone();
+            let payload = format!(
+                "{{\"error\":\"{}\"}}",
+                crate::hooks::json_escape(&e.to_string())
+            );
+            crate::hooks::fire_post(&cfg, crate::hooks::HookEvent::OpenFailed, &payload);
+            *msg = Some(format!("打开失败: {e}"));
+        }
+    }
+}
+
+/// IMGUX：S2 图片/PDF 预览的 `O` —— 用既有 `[open]`/`[opener]` 分层与系统 opener
+/// 打开当前预览文件（记录 file open 与 hooks）。
+pub(crate) fn open_viewer_target(state: &mut AppState, msg: &mut Option<String>) {
+    let path = {
+        let tab = state.active_tab();
+        tab.viewer
+            .as_ref()
+            .and_then(|v| v.path.clone())
+            .or_else(|| tab.preview_target())
+    };
+    let Some(path) = path else {
+        *msg = Some("没有可打开的文件".to_owned());
+        return;
+    };
+    if !matches!(
+        crate::preview::preview_kind(&path),
+        crate::preview::PreviewKind::Image | crate::preview::PreviewKind::Pdf
+    ) {
+        return;
+    }
+    if !path.is_file() {
+        *msg = Some(format!("文件不存在: {}", path.display()));
+        return;
+    }
+    let cfg = state.config.clone();
+    let payload = format!(
+        "{{\"path\":\"{}\"}}",
+        crate::hooks::json_escape(&path.to_string_lossy())
+    );
+    if !crate::hooks::fire_pre(&cfg, crate::hooks::HookEvent::OpenPre, &payload) {
+        *msg = Some("open_pre 钩子取消打开".to_owned());
+        return;
+    }
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let is_exec = crate::tab::is_exec_name(&name);
+    open_physical_file(state, msg, path, is_exec);
+}
+
 /// `l`/Enter 与鼠标再击共用的打开逻辑（FEAT-1）：目录/归档 → enter_selected
 /// 导航（FIX-3：归档文件优先于 opener）；普通文件 → 系统 opener（M11-7）。
 pub(crate) fn open_selected(state: &mut AppState, msg: &mut Option<String>) {
@@ -5598,79 +5719,8 @@ pub(crate) fn open_selected(state: &mut AppState, msg: &mut Option<String>) {
             return;
         }
         let path = tab.focus_base().join(&name);
-        // M45-3b（裁决）：可执行文件 Enter 不走系统 opener、也不直接执行，
-        // 仅在状态栏提示（AGENTS §5.5 例外）。用户显式用 `[open]` 规则绑定
-        // 到 `run` 动作（OpenerDef）时仍按其绑定执行——这是唯一的绕过口。
         let is_exec = tab.focused_entries()[tab.focused_cursor()].is_exec;
-        let has_run_binding =
-            crate::opener::resolve_open_actions(&state.config.open, &state.config.opener, &path)
-                .iter()
-                .any(|a| matches!(a, crate::opener::OpenAction::Run { .. }));
-        // M48-2：`.sh`/`.txt`/`.md5` 等文本类先按文本识别，即使带执行位也不
-        // 落入「可执行文件仅提示」特例（默认特例本身保留）。
-        let text_like = crate::opener::is_text_like(&path);
-        if is_exec && !has_run_binding && !text_like {
-            *msg = Some("可执行文件，请在终端执行".to_owned());
-            return;
-        }
-        // AUDIT-7：opener 规则整层接线——规则命中按 `use` 名单执行
-        // （block=true 交 run 循环挂起），未命中/系统项回退系统 opener。
-        match crate::opener::open_with_layers(&state.config.open, &state.config.opener, &path) {
-            Ok(Some(cmd)) => {
-                // M105-6：命中 opener 规则（含默认 `edit_text = vim %s`）同样是
-                // 「调用被接受的成功打开」——按 M98 口径在派发前记录，避免
-                // `l` 打开后 `o` 与重启后 `o` 都检索不到该文件。
-                let tab_id = state.active;
-                record_file_open(state, tab_id, &path);
-                let cfg = state.config.clone();
-                let payload = format!(
-                    "{{\"path\":\"{}\"}}",
-                    crate::hooks::json_escape(&path.to_string_lossy())
-                );
-                crate::hooks::fire_post(&cfg, crate::hooks::HookEvent::OpenPost, &payload);
-                // M48-2：文本编辑类 block 规则优先在新终端窗口执行，避免 vim
-                // 覆盖 rvifm 界面；无复用器/关闭时回退挂起 TUI 的旧行为。
-                if text_like && state.config.ui.terminal_in_new_window {
-                    let run_dir = state.active_tab().focus_base().to_path_buf();
-                    match run_external_target_with_dir(&state.config.ui, &cmd, &run_dir) {
-                        ExternalRun::Multiplexer(m) => {
-                            if !m.is_empty() {
-                                *msg = Some(m);
-                            }
-                            return;
-                        }
-                        ExternalRun::CurrentPane(cmd) => {
-                            state.pending_external = Some(cmd);
-                            *msg = None;
-                        }
-                    }
-                } else {
-                    state.pending_external = Some(cmd);
-                    *msg = None;
-                }
-            }
-            Ok(None) => {
-                // M21-E8：打开成功记录文件访问（o/:J 可见）。
-                let tab_id = state.active;
-                record_file_open(state, tab_id, &path);
-                let cfg = state.config.clone();
-                let payload = format!(
-                    "{{\"path\":\"{}\"}}",
-                    crate::hooks::json_escape(&path.to_string_lossy())
-                );
-                crate::hooks::fire_post(&cfg, crate::hooks::HookEvent::OpenPost, &payload);
-                *msg = None;
-            }
-            Err(e) => {
-                let cfg = state.config.clone();
-                let payload = format!(
-                    "{{\"error\":\"{}\"}}",
-                    crate::hooks::json_escape(&e.to_string())
-                );
-                crate::hooks::fire_post(&cfg, crate::hooks::HookEvent::OpenFailed, &payload);
-                *msg = Some(format!("打开失败: {e}"));
-            }
-        }
+        open_physical_file(state, msg, path, is_exec);
         return;
     }
     if let Err(e) = state.active_tab_mut().focused_enter_selected(cfg) {
