@@ -2256,3 +2256,10 @@
 - [ ] IMGUX-FIX4-1 复现/根因与契约先行（DOC/FIX）：NOTES 记录 S4 Enter 未置 preview_focus/keymap、render_grid 每帧重新克隆解码图+同步 Sixel 编码导致焦点返回/按键重绘卡顿、焦点阴影方案问题；SPEC IMGUX-FIX4 / VIEW-CONTRACT §3.1/§3.5/§4.2/§3.3.1 / design-tokens 写死 Enter→S2、协议缓存、仅文件名下部主题焦点色下划线；TASKS 登记
 - [x] IMGUX-FIX4-2 网格 Enter 焦点、协议缓存与焦点高亮实现（FIX/FEAT）：S4 Enter 设 `preview_focus=true`+view 键位表；`ThumbGrid` 协议缓存（path/rect/fw/fh/protocol）命中直接渲染、miss 单格编码、不再每帧 clone 解码图；移除外侧阴影与反显，焦点文件名 `pane_border_style(true)` 主题焦点色+BOLD+UNDERLINED；回归测试（Enter 往返/缓存命中/焦点样式）
 - [x] IMGUX-FIX4-3 验收与文档同步（DOC）：ACCEPTANCE §224、GUIDE/help/CHANGELOG/PLAN/STATE/NOTES/TASKS 同步；L0 全过（fmt/clippy/build/test/harness/--version/--help）
+
+
+## CONFIRM-BMARK-TAG — marks / bmark / tag 现状核对（2026-12-18 用户指令；CONFIRM，见 SPEC M25-2/M16 / FRECENCY-CONTRACT / LIST-CONTRACT §4-§5 / NOTES「CONFIRM-BMARK-TAG 核对结论」）
+
+> 来源：用户要求检查确认当前类似 vifm 的 `m<char>` bmark tag 等实现，按文档并通过代码验证。本任务只核对并记录结论，不修改代码；bug 待用户确认后另立修复任务。编号冲突检查：`CONFIRM-BMARK-TAG` 前缀零命中。
+
+- [x] CONFIRM-BMARK-TAG-1 文档/代码核对与隔离验证（CONFIRM）：核对 `m<char>`/`'<char>`、`:bmark`/`:bmarks`/`:bmgo`/`:delbmarks`/`:keyword`、`t`/Visual t/J/K/`:select`/`:unselect`/`:tag` 实现与测试；结论（5 类 bug/歧义 + 3 处文档不一致）写入 NOTES；不改代码

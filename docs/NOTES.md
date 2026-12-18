@@ -4113,3 +4113,47 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **网格焦点视觉方案调整**：用户反馈外部阴影不常规且 DarkGray 不够高亮；取消 IMGUX-FIX3 的右侧 `▌` 列 + 底部 `▀` 阴影与文件名反显；改为仅文件名下部高亮：焦点文件名使用主题焦点色（`pane_border_style(true)` → `focused_border` 主题样式）加粗并 `UNDERLINED` 下划线（无焦点色时加粗+下划线兜底），不改变格尺寸/布局，不重编码缩略图。更新 `design-tokens.md` 网格焦点语义与 VIEW-CONTRACT §3.5。
 
 - **IMGUX-FIX4 实现与验证（2026-12-18）**：① `keys.rs` S4 Enter 打开焦点图后设 `preview_focus=true` 并 `input.switch_mode_map(Some("view"))`；回归 `imgux_fix4_grid_enter_returns_to_preview_focus_and_reenters_grid` 验证 S4→S2→S4 往返定位当前图，原 `thumb_grid_key_navigation` 更新断言。② `thumbs.rs` `ThumbGrid.protocol_cache: RefCell<HashMap<PathBuf, CachedThumbProtocol>>`，`CachedThumbProtocol` 保存 width/height/fw/fh/protocol_name/protocol/rect 并 `matches` 指纹；`render_grid` 先查协议缓存，命中直接 `Image::new(&protocol)`，miss 时才 `cache.borrow().get(path).cloned()` 并调用 `ImageEngine::encode_for_area_scaled` 编码一次回填（`THUMB_PROTOCOL_CACHE_CAP=128` 满清空）；`image.rs` 以 `encode_for_area_scaled` 取代 `render_dynamic_scaled`；回归 `render_grid_reuses_cached_protocols_without_decoded_image` 清空解码缓存后仍由协议缓存绘制。③ 焦点高亮：删除 `render_focus_shadow` 与焦点格追踪，`render_cell_name` 焦点样式改为 `pane_border_style(true)`（`focused_border` 主题焦点色）+ `BOLD | UNDERLINED`，去掉 `REVERSED`；测试断言下划线/主题色且无 `▌`/`▀` 阴影。④ L0：fmt/clippy all-targets/build/`cargo test -j 1 -- --test-threads=1`（1131 lib + 14 CLI）/harness 十六条/`--version`/`--help` 全过；无新 crate/配置项；真实终端视觉/交互人工 deferred。
+
+
+## CONFIRM-BMARK-TAG 核对结论（2026-12-18 用户指令：按文档并通过代码验证）
+
+**范围**：vifm 风格 `m<char>` / `'<char>` marks、`:bmark` / `:bmarks` / `:bmgo` / `:delbmarks` / `:keyword` 书签族、`t` / `v+t` / `J/K` / `:select` / `:unselect` / `:tag` tag 功能。依据 SPEC M3/M16/M25-2、FRECENCY-CONTRACT、LIST-CONTRACT §4/§5、GUIDE §5/§8、help.txt、NOTES 2026-11-15/2026-11-19/2026-11-20 条目核对代码，并运行相关单测 + 隔离 HOME/XDG_DATA_HOME 临时探针（探针未提交、工作区已还原）。**本任务为 CONFIRM：只记录结论，未改代码；以下 bug/歧义待用户确认后另立 FIX/FEAT。**
+
+### 一、已确认符合文档的设计行为
+
+1. **统一数据模型**：marks 与 bookmark 共用 frecency redb 的 keyword 元数据（`EntryRecord.keyword`），无独立 marks 存储。`frecency::set_keyword_topic_at/now`（`src/frecency.rs:1020-1065`）追加 `EntryKind::Keyword` 事件；replay 只应用 keyword、不加分不推进时钟（`src/frecency.rs:416-433`），因此分数来自真实访问历史，未访问过就被标记的条目分数为 0（与 NOTES 2026-11-15「keyword 事件语义」一致；SPEC M25-2「带频率记录」指共用已有频率评分，不是标记动作加分）。
+2. **`m<char>`（`src/app/keys.rs:2751/2760, 4151-4160` → `src/app/exec.rs:1921-1956`）**：
+   - 仅字母数字 `[a-z][A-Z][0-9]`（`valid_mark_keyword`），非物理视图（归档/远端/结果/树）拒绝，`..` 行记录当前目录，否则记录光标条目（dir/file 分 topic）；`m<char>` 调 `set_keyword_topic_now` 写入当前 redb 数据库。
+   - 隔离探针验证：`m<a>` 写文件条目后切换目录，`'<a>` 命中并回到父目录定位 `a.txt`（`msg=Some("定位 .../a.txt")`）；失败提示不静默。
+   - **设计差异需知晓**：同一 keyword 不清理旧路径的 keyword；`quickjump_target`（`src/app/exec.rs:1878-1889`）在所有精确 keyword 条目中按 score 最高（平分按 path 字典序）选一个。因此若旧路径访问分数更高，重新 `m<a>` 到新路径后 `'<a>` 仍可能跳到旧路径——这是「keyword + frecency 评分」模型的文档化行为（SPEC M25-2/NAV-1），与 vifm 单槽 mark 覆盖语义不同。
+3. **`'<char>` / `[quickjump]`**：`quickjump`（`src/app/exec.rs:1891-1911`）取 `config::quickjump_alias(c)` 或字符本身作为 keyword，`load_jump_entries(Unified)` 重放排名后跳转；`jump_to`（`src/app/exec.rs:2220-2295`）目录 cd（左栏入历史）、文件切父目录定位光标；`[quickjump]` 单字符键别名解析已有测试通过（`quickjump_table_parses_single_char_keys_only`）。
+4. **bookmark 命令族**：`:bmark <tag...>` 为当前焦点物理目录写 dir topic keyword；`:bmarks [tag...]` 列 `keyword path`；`:bmgo <tag...>` 按参数顺序取首个有命中 tag 的最高分条目 `jump_to`；`:delbmarks [tag...]`/`:delbmarks! <path...>` 追加空 keyword 事件（保留分数与历史），`:keyword` 兼容当前目录（dir topic）。测试 `m252_bmark_tag_validation` / `m252_bmgo_missing_tag_errors` / `nav1_keyword_command_rejects_archive_and_parent_row` 等通过。
+5. **tag（文件标记）**：与 mark 分离，按文件名存于 `Tab.tags`（左）与 `Pane.tags`（右），**每 tab/每 pane 独立、仅会话内存**，不写 frecency/不跨重启持久化（符合 SPEC M3 OUT_OF_SCOPE / M47-8）。`t` 切换焦点 pane 当前条目（`..` 行 no-op，`tab.rs:1893`）；Visual `t` 将选区提交/整段翻转并退出 Visual（`keys.rs:2639`）；`J/K` 标记当前+N 邻项并移动（`tag_move_impl` `keys.rs:1535`）；`:select`/`:unselect` 按 glob 作用于焦点 pane（`tab.rs:1819`）；`t`/Visual/J/K 在右栏焦点下经 `dispatch_right_pane` 投影工作（`keys.rs:4310`）。
+6. **`:tag copy|move|delete`**：`copy/move` 取 `focused_tags()` 后后台 job 复制/移动；`delete` 经确认对话框，`execute_tag_delete`（`exec.rs:7199-7277`）按 `focused_tags()` 删除并 `clear_tags_focused()`；状态栏 `已标记 N 项` 用 `tagged_count_focused()`（`render.rs:4387`）；`tag_toggle_flow`、`tag_batch_operations`、`select_unselect_patterns_batch_tagging`、`m892_tag_move_down_and_up_with_count`、`contract4_toggle_tags_visual_range` 等单测通过。
+
+### 二、代码验证发现的 bug / 歧义（待确认，不改代码）
+
+- **bug 1：右栏焦点 `:tag delete` 取错标记集**
+  - `exec.rs:4882` 分支用 `state.active_tab().tagged_count()`（常量返回左栏 `self.tags.len()`，`tab.rs:1907`），而实际删除 `execute_tag_delete`（`exec.rs:7199/7277`）用 `focused_tags()`。
+  - 临时隔离探针实测：焦点在右栏、仅右栏有 `r.txt` 标记 → `:tag delete` 返回 `Ok(Done { msg: Some("tag: 无标记文件") })`（错误）；仅左栏有标记、焦点右栏 → 返回 `ConfirmTagDelete`，确认后 `tag delete: 0 完成`、`left_exists=true`、左标记仍在、右标记被清空。根因明确，应统一改用 `tagged_count_focused()`/焦点语义。
+- **bug 2：`:tag copy` / `:tag move` 完成后未清空标记**
+  - SPEC M3-4（`SPEC.md:946`）与 ACCEPTANCE M3（`ACCEPTANCE.md:102`）要求「批量操作后标记状态清空」。代码仅在 `execute_tag_delete` 末尾 `clear_tags_focused()`（`exec.rs:7277`）；后台 copy/move 经 `JobUpdate`（`state.rs:606`）→ `apply_job_update`（`state.rs:3398-3414`）只入撤销栈、更新状态、双侧 refresh，**没有 op 字段/没有清 tag**；`:tag copy/move` 分支本身也未清 tag。故 copy/move job 完成后标记残留（与文档不符）。
+- **bug 3：右栏焦点执行 `'<char>` / `:bmgo` 污染左栏 history**
+  - 右栏按键经 `dispatch_right_pane`（`keys.rs:4310-4342`）把右栏 location 等 swap 到 `tab.location` 并把 `tab.focus` 临时设为 `Left` 后递归 `handle_key`；`quickjump`/`bmgo` 内 `jump_to` 因看到 `focus==Left` 走左栏分支 `tab.history.push(tab.location.clone())`，push 进的是右栏旧 location，swap 回来后右栏确实跳到目标、左栏 location 不变，但左栏 history 多出一条右栏路径。
+  - 临时隔离探针实测：左 `~/left`、右 `~/right`、焦点右栏执行 `'z`（目标 `~/target`）→ `msg="跳转目录 ~/target"`、`left=~/left`、`right=~/target`，`history` 从 `["~/left"]` 变为 `["~/left","~/right"]`（左历史污染）。应修正右栏投影跳转不写左历史（或显式按投影前焦点分派）。
+- **歧义/限制 4：`:bmark a b` 多 tag 只保留最后一个**
+  - help/GUIDE 写 `:bmark <tag> [tag2...]`，`bmark_set`（`exec.rs:1959-1978`）循环对同一 dir path 依次写 keyword，但 `EntryRecord.keyword` 是单字符串，后写覆盖前写；返回消息却称「已标记 a b」。
+  - 临时探针：`:bmark home work` → `bmarks` 仅见 `work <path>`；`:bmgo home` 报「无 tag home 的书签」。需决策：支持多 tag（需扩展数据模型/存储，或改为独立 tag 集合）或收缩命令语法为单 tag 并修正提示/文档。
+- **歧义/限制 5：`:bmarks` / `:delbmarks` 混入 `cmd` topic 命令书签**
+  - `bmarks_list`（`exec.rs:1982-1998`）与 `delbmarks`（`exec.rs:2021-2058`）基于 `load_jump_entries(Unified)` 只过滤 keyword 非空，未排除 `topic=="cmd"`；`cmd_bookmark` 属 `:cmdmark` 命令书签域（`frecency.rs:781-800`）。
+  - 临时探针：设置 `:cmdmark` 后 `bmarks` 输出含 `sd sort name`，`:delbmarks sd` 清除了 `cmd_bookmark("sd")`（返回 None）。需确认是否应过滤 cmd topic（建议路径 bookmark 命令只处理 dir/file，cmd bookmark 由 `:cmdmark` 管理）。
+- **限制 6：`:delbmarks! <path...>` 精确字符串比较**
+  - `exec.rs:2027-2034` 直接 `&e.path == p`，不展开 `~`、不规范化 Windows `\`/相对路径；传写法不同路径会「路径无书签」。建议后续归一化（与其它命令参数一致）或文档写明需与存储路径完全一致。
+
+### 三、文档不一致（低风险，待同步）
+
+- `SPEC.md:643`（M16 NAV-1 SIMPLIFIED）仍写「跳转目标限定 dir」，与 M25-2/NOTES 2026-11-20/当前代码支持 dir+file 不一致。
+- `ACCEPTANCE.md:103` 与 `:110` 仍是反转前旧勾选条目（「代码和文档中不出现 marks 实现」「不存在 marks 相关命令或按键绑定」），与当前 M25-2 marks 实现矛盾（历史残留）。
+- `SPEC.md:514`「带频率记录」措辞易误解为标记动作加分；实际 keyword 事件不加分（NOTE 2026-11-15 已说明），建议后续文档微调。
+
+**验证记录**：过滤单测通过 `m252_*`（4）、`nav1_*`（3）、`tag_*`（7）、`m892_*`（1）、`select_unselect`（1）、`m456b_jump_to_writes_focused_pane`（1）、`jump_to_*`（4）、`quickjump_table`（1）、`contract4_toggle_tags_visual_range`（1）；临时隔离探针（HOME/XDG_DATA_HOME 指向 TempDir）确认上述正向 marks 流程与 4 个 bug/限制现象，探针文件已移除、工作区恢复干净。未改业务代码。
