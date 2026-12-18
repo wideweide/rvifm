@@ -5,6 +5,11 @@
 
 ## [Unreleased]
 
+### PERF-IMG-LOAD（2026-12-18，未发版）
+
+- 优化 debug/dev 构建的图片预览加载速度：`Cargo.toml` dev profile 将 rvifm 设为 `opt-level=1 + debug=1`（规避 rustc 1.100.1 在巨大 crate + opt1 + 完整 DWARF 的 LLVM 栈溢出，保留行号与调试断言），并将图片/PDF/Sixel 预览重依赖（`image`/`zune-jpeg`/`png`/`image-webp`/`fast_image_resize`/`ratatui-image`/`icy_sixel`/`quantette`/`pdf-inspector` 等）设为 `opt-level=2`；其余依赖保持 `opt-level=0`，release profile 不变。
+- 同 pty（fake Sixel）复测：debug 512 PNG 小图 1.20s → 0.21s，2538×3484 JPEG 大图 7.57s → 1.27s；release 对照约 0.21s/0.32s。真实 foot+tmux+byobu 需重启新 debug 二进制后人工复测，追求最低延迟可直接使用 `target/release/rvifm`。
+
 ### FIX-21（2026-12-18，未发版）
 
 - 修复 foot 1.16.2（HiDPI/Wayland 缩放）+ tmux/byobu 下图片预览约 2× 偏大的问题：单元格几何与协议编码改用终端实际物理 cell 像素（优先 `crossterm::terminal::window_size()` 的 `TIOCGWINSZ`，不可用/不合理时回退 Picker 查询值）；Picker 查询值仍用于协议探测且保留 Sixel/Kitty/iTerm2/halfblocks 类型。

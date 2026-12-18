@@ -2461,3 +2461,9 @@
 - [x] FIX-21-1 文档与根因先行：SPEC M117 / VIEW-CONTRACT §4 / GUIDE 写死物理 cell 优先（`TIOCGWINSZ`/window_size）与 Picker 回退、缩放后失效图片/PDF 协议缓存；NOTES 记录 foot ≤1.16.2 CSI-t 除以 output scale 的根因与 tmux 行为。
 - [x] FIX-21-2 实现与回归：`ImageEngine` 独立存储 cell 尺度（物理 cell 优先，不可用/不合理回退 Picker），`encode_for_area`/`resize_protocol` 使用该尺度并保留协议类型；`Event::Resize` 刷新尺度、失效 `thread_preview`/`pdf_thread_preview` 并重绘；回归 `fix21_physical_cell_size_preferred_over_scaled_query`、`fix21_engine_uses_cell_size_not_picker_font_for_geometry`、`fix21_invalidate_image_protocol_caches_clears_both_slots`；L0 全过（fmt / clippy all-targets -D warnings / build / `cargo test -j 1 -- --test-threads=1` 1107 lib + 14 CLI 串行；`#[test]` 1114 / harness 十六条 / `--version` / `--help`）；真实 foot+tmux 复测待用户验证（先按自动几何/回归判通过，不虚报视觉）。
 - [ ] FIX-21-M 真实 foot + tmux + byobu（HiDPI 缩放）图片预览复测 **deferred**（需人工）：`w` 预览小图不放大居中、大图等比适配视口，终端缩放后尺寸仍正确；自动部分已验收。
+
+## 218. PERF-IMG-LOAD — debug 构建图片预览加载慢（见 NOTES）
+
+- [x] PIMG-1 根因与实现：确认用户运行 `target/debug/rvifm`；dev profile 未优化（且 `fast_image_resize` 热点 `#[inline]` 单态化进 rvifm）导致 512 PNG ~1.2s、01.jpg ~7.6s；`Cargo.toml` dev profile 设 rvifm `opt-level=1` + `debug=1`（规避 rustc 1.100.1 DWARF 栈溢出，保留行号/断言）、预览重依赖 `opt-level=2`、其余依赖保持 0；release 不变、无新 crate/配置。
+- [x] PIMG-2 pty 验证与门禁：同 pty（fake Sixel）debug 小图 1196ms→213ms、大图 7567ms→1270ms；release 对照 ~208ms/~321ms；fmt / clippy all-targets -D warnings / build / `cargo test -j 1 -- --test-threads=1` / harness 十六条 / `--version` / `--help` 通过。
+- [ ] PIMG-3 真实 foot + tmux + byobu 重启新 debug 二进制后复测小图 512 PNG / 大图 Downloads/test JPEG 加载耗时与居中缩放 **deferred**（需人工）；自动部分已验收。

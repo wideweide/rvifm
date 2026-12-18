@@ -2197,4 +2197,4 @@
 > 来源：用户实测小图（512×512）居中但加载 2–3s、大图（Downloads/test 约 2500×3500 JPEG）缩放基本居中但加载约 10s；未解决加载慢前不添加内建缩放/翻页。根因见 NOTES「PERF-IMG-LOAD 复现与根因」节。不引入新 crate/配置项，不改 release profile 语义，不自动发版。编号冲突检查：`PERF-IMG-LOAD` 前缀零命中。
 
 - [x] PERF-IMG-LOAD-1 复现与根因记录（DOC/FIX）：确认用户运行 `target/debug/rvifm`；pty 同测 debug vs release 的 512 PNG / 01.jpg 加载墙钟与 `preview_done`/Sixel 编码；NOTES 记录根因（dev profile 未优化 + `#[inline]` 热点单态化进 rvifm + 预览重依赖 opt-level=0）
-- [ ] PERF-IMG-LOAD-2 dev 构建优化与验证（FIX）：`Cargo.toml` dev profile 为 rvifm 与图片/PDF/Sixel 预览重依赖启用优化（保持 debug 信息与 release 不变）；复测小/大图加载耗时；同步 ACCEPTANCE/STATE/PLAN/CHANGELOG
+- [x] PERF-IMG-LOAD-2 dev 构建优化与验证（FIX）：`Cargo.toml` dev profile 为 rvifm 与图片/PDF/Sixel 预览重依赖启用优化（保持 debug 信息与 release 不变）；复测小/大图加载耗时；同步 ACCEPTANCE/STATE/PLAN/CHANGELOG

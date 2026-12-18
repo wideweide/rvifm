@@ -127,3 +127,46 @@ codegen-units = 1
 # 关闭依赖的 debuginfo，保留 rvifm 自身源码级调试（backtrace 仍有行号）。
 [profile.dev.package."*"]
 debug = false
+# 显式保持依赖默认 opt-level=0（仅下方少数预览重依赖覆盖为 2），
+# 避免 `[profile.dev] opt-level=1` 触发全依赖树重编译。
+opt-level = 0
+
+# PERF-IMG-LOAD：图片/PDF 预览重依赖在 dev 构建中启用优化；否则 icy_sixel/
+# fast_image_resize/zune-jpeg 以 opt-level=0 运行，debug 二进制图片预览会从
+# 亚秒级退化到数秒～十秒（用户实测 512 图 2–3s、大图 10s）。仅覆盖重依赖，
+# rvifm 自身 opt-level=1（保留行号调试与断言），release profile 不变。
+[profile.dev]
+# 关键：fast_image_resize 等 crate 的 #[inline] 热点会单态化进 rvifm 自身
+# codegen；rvifm 自身也需 opt-level>=1，否则大图 Lanczos 缩放仍数秒。
+opt-level = 1
+# rustc 1.100.1 在巨大 crate + opt1 + 完整 DWARF 下会触发 LLVM DWARF 循环
+# 栈溢出；line-tables-only 保留行号/backtrace 且规避该编译器缺陷。
+debug = 1
+[profile.dev.package.image]
+opt-level = 2
+[profile.dev.package."image-webp"]
+opt-level = 2
+[profile.dev.package.zune-jpeg]
+opt-level = 2
+[profile.dev.package.zune-core]
+opt-level = 2
+[profile.dev.package.zune-inflate]
+opt-level = 2
+[profile.dev.package.png]
+opt-level = 2
+[profile.dev.package.fdeflate]
+opt-level = 2
+[profile.dev.package.gif]
+opt-level = 2
+[profile.dev.package.fast_image_resize]
+opt-level = 2
+[profile.dev.package.icy_sixel]
+opt-level = 2
+[profile.dev.package.quantette]
+opt-level = 2
+[profile.dev.package.palette]
+opt-level = 2
+[profile.dev.package."ratatui-image"]
+opt-level = 2
+[profile.dev.package.pdf-inspector]
+opt-level = 2
