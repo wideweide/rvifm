@@ -2263,3 +2263,12 @@
 > 来源：用户要求检查确认当前类似 vifm 的 `m<char>` bmark tag 等实现，按文档并通过代码验证。本任务只核对并记录结论，不修改代码；bug 待用户确认后另立修复任务。编号冲突检查：`CONFIRM-BMARK-TAG` 前缀零命中。
 
 - [x] CONFIRM-BMARK-TAG-1 文档/代码核对与隔离验证（CONFIRM）：核对 `m<char>`/`'<char>`、`:bmark`/`:bmarks`/`:bmgo`/`:delbmarks`/`:keyword`、`t`/Visual t/J/K/`:select`/`:unselect`/`:tag` 实现与测试；结论（5 类 bug/歧义 + 3 处文档不一致）写入 NOTES；不改代码
+
+
+## FIX-BMARK-TAG — marks / bmark / tag 确认问题集中修复（2026-12-18 用户确认；见 SPEC M3/M16/M25-2 / FRECENCY-CONTRACT §2.3 / NOTES「FIX-BMARK-TAG 复现与根因」）
+
+> 来源：用户确认修复 CONFIRM-BMARK-TAG 的 1–6 项，并约定：写入新 mark 清除旧路径同 keyword；`:bmark` 与 `m<char>` 一致支持目录/文件/`..` 行；`:bmark` 收缩为单 tag 并同步提示与文档（其余命令书签隔离等按 CONFIRM 建议）。编号冲突检查：`FIX-BMARK-TAG` 前缀零命中。不新增 crate/配置项、不自动发版。
+
+- [ ] FIX-BMARK-TAG-1 复现/根因与契约先行（DOC/FIX）：NOTES 记录 1–6 项复现与根因、用户约定与设计决策；更新 SPEC M3/M16/M25-2、FRECENCY-CONTRACT §2.3、TASKS 登记
+- [ ] FIX-BMARK-TAG-2 实现与回归（FIX/FEAT）：路径 keyword 单槽清理（包含 compaction/时钟一致性）；`m`/`:bmark`/`:keyword` 目标统一与 `:bmark` 单 tag；路径书签命令过滤 cmd topic；`:delbmarks!` 路径归一化；`:tag delete` 焦点守卫与 copy/move 完成清标记；右栏投影跳转不污染左 history；隔离 frecency store 回归测试
+- [ ] FIX-BMARK-TAG-3 验收与文档同步（DOC）：GUIDE/help/CHANGELOG/ACCEPTANCE §225/PLAN/STATE/NOTES/TASKS 同步；L0 全过（fmt/clippy all-targets/build/test/harness/--version/--help）

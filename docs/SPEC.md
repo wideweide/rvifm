@@ -511,9 +511,10 @@ redb 三表，无后台守护进程：
 
 **MUST**
 - **M25-1 会话持久化**：TUI 退出（既有退出清理点）保存会话到配置目录 `session.toml`——tabs（物理 Location + cursor + on_parent_row + focus）+ active tab 索引；启动恢复（仅物理目录 tab；非物理 Location 的 tab 丢弃）；文件缺失/损坏/空 → 静默新会话；`[ui] session_restore` 默认开（false = 不读不写）。
-- **M25-2 marks（frecency 实现）**：`m<char>` 把当前光标条目（目录或文件；`..` 行 = 当前目录）以 keyword = `<char>` 写入 frecency redb（与 bookmark 共用 `EntryRecord.keyword`），带频率记录；`'<char>` 跳转复用 NAV-1 quickjump 链路——按该 keyword 的 frecency 评分选最高条目，目录 cd（navigate_to 入历史）、文件父目录定位光标（M8-12 文件语义）；未命中提示不静默；合法字符 = `[a-z][A-Z][0-9]`（vifm marks 口径）。
+- **M25-2 marks（frecency 实现）**：`m<char>` 把当前光标条目（目录或文件；`..` 行 = 当前目录）以 keyword = `<char>` 写入 frecency redb（与 bookmark 共用 `EntryRecord.keyword`），复用已有访问频率评分（keyword 元数据本身不加分）；`'<char>` 跳转复用 NAV-1 quickjump 链路——按该 keyword 的 frecency 评分选最高条目，目录 cd（navigate_to 入历史）、文件父目录定位光标（M8-12 文件语义）；未命中提示不静默；合法字符 = `[a-z][A-Z][0-9]`（vifm marks 口径）。
+  - **路径 keyword 单槽（2026-12-18 用户确认）**：设置 `dir`/`file` 条目的非空 keyword 时，先为同 keyword 的其它 `dir`/`file` 条目追加空 keyword 事件清除旧标记（保留分数与历史，对齐 vifm 单槽 mark 习惯）；`cmd` topic 的命令书签独立不受影响；`m<char>` / `:bmark` / `:keyword` 均遵循。
   - **keyword 长度分工（2026-11-19 用户确认）**：**单字符** keyword 用于 `'<char>` 两键导航（marks 语义）；**多字符** keyword 用于 `o` / `:j` / `:J` 交互选择器搜索时的**高优先级匹配**——输入多字符 keyword（如 `rvifm`）时，该 keyword 命中的条目排在候选列表前面，Enter 后在当前 pane 跳转到对应路径或文件（`:j` 仅目录、`:J` 仅文件）。两种长度共用同一份 `EntryRecord.keyword` 数据与 frecency 评分，不建第二套索引。
-  - **命令视图**：`:bmark` / `:bmarks` / `:bmgo` / `:delbmarks` 为 vifm 对齐的 bookmark 命令，与 `m<char>` / `'<char>` 共用数据；既有 `:keyword <chars>` 保留为设置 keyword 的兼容命令（见 `help.txt`）。marks/bookmark 统一持久化于 frecency redb，不设独立数据文件。
+  - **命令视图**：`:bmark <tag>`（单 tag，tag 限字母数字）与 `m<char>` 相同地作用于焦点物理视图：`..` 行 = 当前目录，否则记录光标指向的目录或文件（分别写 `dir`/`file` topic）；多 tag 参数报错。`:bmarks [tag...]` 列出（无参全部）、`:bmgo <tag>...` 按 tag 顺序取首个命中的最高分条目跳转、`:delbmarks [tag...]` 清除（空 keyword 事件保留累积分数），`! <path...>` 按路径清除（路径参数展开 `~`、相对焦点 pane 解析、词法归一化并统一 `/`）；这些路径书签命令只处理 `dir`/`file`，忽略 `cmd` topic 命令书签（由 `:cmdmark` 独立管理）。既有 `:keyword <chars>` 保留为设置当前目录 keyword 的兼容命令（见 `help.txt`）。marks/bookmark 统一持久化于 frecency redb，不设独立数据文件。
 - **M25-3 归档创建**：`:archive [zip|tar|tar.gz] <名>` 将标记集合（tags；空 = 光标条目）打包为当前目录下 `<名>`；纯 Rust 写端（zip crate / tar + flate2 rust backend）；目标同名已存在报错不覆盖；入撤销栈（Create，`u` 可逆）；`.tar.xz` / `.tar.bz2` / `.tar.zst` 创建请求可读提示不支持（只读边界；**M26-4 起该三类格式改为外部 CLI 降级路径，见 §26**）。
 - **M25-4 归档对话框与校验文件**：`:archive` 无参 → 交互对话框（名称输入预填光标条目名；j/k/空格切换格式与校验；Enter 执行 Esc 取消）；归档完成后生成校验文件，默认 md5（`<名>.md5`，md5sum 兼容行格式），可选 sha256 / none（命令参数 + 配置 `[archive] checksum = "md5"`）；md5/sha2 纯 Rust crate。
 - **M25-5 git 状态列（异步）**：目录加载时探测仓库根（逐级 .git）；`git --no-optional-locks status --porcelain -z --untracked-files=normal -- <当前目录>/` 子进程查询（pathspec 限定当前目录；不加锁不写 index）；**后台线程异步执行、UI 不等待**——列表先渲染，状态列就绪后填充（gitui 同款体感策略）；per-目录缓存，导航与 watcher 事件触发刷新；文件列表追加状态字符列（M/A/D/R/?? 等，着色；非仓库或开关关闭时隐藏）；`[ui] git_column` 默认开。
@@ -523,7 +524,7 @@ redb 三表，无后台守护进程：
 **SIMPLIFIED**
 
 - M25-1：会话文件不存归档/远端视图、不存 marks；无备份/迁移机制。
-- M25-2：marks 持久化在 frecency redb（与 bookmark 同源），不设 session.toml 存储；合法字符不含符号。
+- M25-2：marks 持久化在 frecency redb（与 bookmark 同源），不设 session.toml 存储；合法字符不含符号；每条记录仅保存一个 keyword（`:bmark` 仅接受单 tag，多 tag 请求拒绝）。
 - M25-3：目录递归打包，软链接按链接本身收录；打包条目数/总大小无上限护栏（用户显式发起）。
 - M25-5：状态映射仅对当前目录直接子项；异步结果未就绪时状态列暂空（不阻塞列表渲染）；超大仓库进一步提速建议用户侧开启 `core.fsmonitor` + `core.untrackedCache`（README 提示，rvifm 不代改配置）。
 - M25-6：diff 摘要仅工作区（staged 不分列）；gitui/ziggity/lazygit 为外部工具，用户自行安装。
@@ -640,7 +641,7 @@ redb 三表，无后台守护进程：
 
 **SIMPLIFIED**
 
-- NAV-1：`'` 仅支持单字符第二键（f/F 通配序列模式）；多字符 keyword 不进快速层（仍可经 `o` 检索）；跳转目标限定 dir。
+- NAV-1：`'` 仅支持单字符第二键（f/F 通配序列模式）；多字符 keyword 不进快速层（仍可经 `o` 检索）；跳转目标支持 dir 与 file（目录 cd、文件父目录定位光标）。
 - NAV-3：历史只含目录导航（不含命令行/搜索历史）；历史不持久化（会话内存态）。
 - NAV-2：菜单只做目录历史（不做 vifm 的 c[md]/s[earch] 变体）；dd 移除仅会话内有效。
 - NAV-4：视角入口命令名实现时定（写 NOTES）；条目量级与 `o` 一致（内存重放）。
@@ -943,7 +944,7 @@ append_rules = [
 - `v` 可视选择。
 - `t` 标记文件（tag）。
 - 通过 `:tag` 命令对标记集合执行批量复制/移动/删除（如 `:tag copy` / `:tag move`）。
-- 批量操作后标记状态清空。
+- 批量操作（`:tag copy` / `:tag move` 后台作业完成、`:tag delete` 确认执行）后清空该焦点 pane 的标记状态；另一 pane 的标记不受影响。
 - 明确区分 tag（文件标记）与 mark（路径标记）；mark 由 frecency 实现并持久化（M25-2），不得混用。
 
 **SIMPLIFIED**

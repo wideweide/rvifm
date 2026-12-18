@@ -56,8 +56,11 @@ ScoredEntry (运行时排序用)
 | `Navigate` | `record --topic dir`；`record --topic file` 默认（CLI 无 keyword 且非 cmd） | 对应 dir/file 时钟 +1 |
 | `Open` | TUI 内打开文件成功（`record_file_open`，含归档成员临时副本） | file 时钟 +1 |
 | `Command` | `record --topic cmd` 或 TUI `:` 执行 | cmd 时钟 +1 |
-| `Keyword` | `record --keyword <kw>` | **不推进时钟**（纯元数据） |
-| `Remove` | TUI 内 `d` 删除条目 | **不推进时钟**（墓碑） |
+| `Keyword` | `record --keyword <kw>` | **不推进类型时钟**（纯元数据；全局事件序号仍递增） |
+| `Remove` | TUI 内 `d` 删除条目 | **不推进类型时钟**（墓碑） |
+
+- `Keyword` / `Remove` 不新增访问分数；写入 `dir` / `file` 条目的非空 keyword 时，先为同 keyword 的其它 `dir` / `file` 条目追加空 keyword 事件清除旧标记（保留分数与历史），保证路径书签单槽；`cmd` topic 命令书签独立，不受路径书签写入或清除影响。
+- compaction 合并必须与实时重放一致：保留 `Keyword` 事件的 keyword 变更与 `Remove` 墓碑删除语义。
 
 ### 2.4 存储位置
 

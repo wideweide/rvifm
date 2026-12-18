@@ -4157,3 +4157,27 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - `SPEC.md:514`「带频率记录」措辞易误解为标记动作加分；实际 keyword 事件不加分（NOTE 2026-11-15 已说明），建议后续文档微调。
 
 **验证记录**：过滤单测通过 `m252_*`（4）、`nav1_*`（3）、`tag_*`（7）、`m892_*`（1）、`select_unselect`（1）、`m456b_jump_to_writes_focused_pane`（1）、`jump_to_*`（4）、`quickjump_table`（1）、`contract4_toggle_tags_visual_range`（1）；临时隔离探针（HOME/XDG_DATA_HOME 指向 TempDir）确认上述正向 marks 流程与 4 个 bug/限制现象，探针文件已移除、工作区恢复干净。未改业务代码。
+
+
+## FIX-BMARK-TAG 复现与根因（2026-12-18 用户确认修复）
+
+**来源与裁决**：CONFIRM-BMARK-TAG 报告经用户确认修复 1–6 项，并明确三项约定：① 写新 `m<a>`（及同类路径 keyword 写入）清除旧路径上的 `a` keyword，对齐 vifm 单槽习惯；② `:bmark` 支持目录与文件，与 `m<char>` 一致（`..` 行=当前目录，否则光标条目，分别写 `dir`/`file` topic）；③ `:bmark` 收缩为单 tag 并修正提示/文档（其余建议：路径书签命令过滤 `cmd` topic、右栏投影不写左历史、`:delbmarks!` 路径归一化）。不新增 crate/配置项，不自动发版。
+
+### 复现与根因（继承 CONFIRM-BMARK-TAG 隔离探针，2026-12-18 复核代码）
+
+1. **右栏 `:tag delete` 取错标记集**：`exec.rs` 的 `tag` delete 分支用 `state.active_tab().tagged_count()`（恒左栏 `Tab.tags.len()`），确认后 `execute_tag_delete` 却取 `focused_tags()`。复现：焦点右栏且仅右栏有标记 → `tag: 无标记文件`；仅左栏有标记、焦点右栏 → 进入确认后 `0 完成` 且清空右栏标记、左栏文件保留。根因：判空未焦点化。
+2. **`:tag copy/move` 完成不清标记**：`apply_job_update`（`state.rs`）只收撤销栈、置终态并双侧刷新；`JobUpdate` 无来源 pane 字段，`tag copy/move` 分支也未清标记。`execute_job_body` 完成后主线程无法知道该清哪一侧，导致 SPEC M3「批量操作后标记状态清空」只在 `tag delete` 生效。
+3. **右栏 `'<char>` 污染左栏 history**：`dispatch_right_pane` 把右栏位置投影到 `tab.location` 且临时 `focus=Left`；`quickjump` 调 `jump_to` 命中左栏分支，把右栏旧位置 push 进左栏 `tab.history`，swap 回来后右栏确实跳转但左历史多一条。`:bmgo` 在命令模式以真实焦点执行走右栏分支，根因仅投影期的 `'`（及任何投影内左分支跳转）；防御性让右栏投影期不写左历史。
+4. **`:bmark a b` 多 tag 只保留最后一个**：`EntryRecord.keyword` 是单字符串，`bmark_set` 循环对同一路径连续写 `a`、`b`，后者覆盖前者却提示「已标记 a b」。按用户裁决收缩为 `:bmark <tag>` 单 tag，多参数明确报错，同步 help/GUIDE/SPEC。
+5. **`:bmarks` / `:bmgo` / `:delbmarks` / `'<char>` 混入 `cmd` topic**：均经 `load_jump_entries(Unified)`，只过滤 keyword 非空未排 `topic=="cmd"`，导致命令书签出现在路径书签列表、可被 `:delbmarks` 清除、并可能被 `'` 当路径跳转。路径书签命令应只处理 `dir`/`file`，命令书签由 `:cmdmark` + 命令行 `'` 独立管理。
+6. **`:delbmarks! <path...>` 精确字符串比较**：`&e.path == p` 不展开 `~`、不相对焦点目录解析、不归一化 `..`/重复斜杠/反斜杠；写法稍异即「路径无书签」。改为与 `:cd` 一致的参数归一化（`expand_home_arg`、相对焦点 pane 基准目录、`normalize_lexical`、统一 `/`）。
+7. **路径 keyword 旧槽未清除**：`set_keyword_topic_at` 只追加目标 keyword 事件，旧路径同 keyword 仍保留；`quickjump_target` 按分数取最高，旧路径分数高时新 mark 不生效。改为写入非空 `dir`/`file` keyword 前重放现有条目找出同 keyword holder，追加空 keyword 事件清除（保留分数/历史）；`cmd` topic 独立。顺带对齐 FRECENCY-CONTRACT §2.3：`Keyword`/`Remove` 不推进类型时钟（`Store::append_event` 原对所有事件推进类型时钟），并修 `replay_merge` 忽略 `Keyword`/`Remove` 导致 compaction 丢标记/复活墓碑的问题——这两处是同批清理旧槽与持久化的前置正确性修复。
+
+### 设计决策
+
+- **单槽清理事件而非删条目**：清除旧 holder 追加空 `Keyword` 事件，不改旧条目分数/访问历史，保持事件溯源与 `u`/导出语义；目标条目随后写新 keyword，`'<tag>` / `:bmgo` 只有一个 holder。
+- **`:bmark` 目标与 `m<char>` 共享 helper**：物理视图限制、`..` 行=当前目录、光标目录/文件分别 `dir`/`file` topic；`:bmark` 单 tag 校验在写库前完成。`:keyword` 仍写当前目录（兼容命令）并遵循单槽清理。
+- **`:delbmarks!` 路径比较**：参数与存储路径都按 `/` 统一并词法归一化（绝对路径；相对路径锚定焦点 pane `focus_base`，`~` 展开）；不触文件系统、不跟随符号链接，与 `:cd`/M22-1 逻辑路径口径一致。
+- **`:tag copy/move` 清标记的挂点**：`ExecOutcome::SpawnJob` 携带来源 pane（`clear_tags_pane: Option<Focus>`），经 `JobSpec` → `JobUpdate` 回传；`apply_job_update` 对该 tab 的来源 pane 清空 tags（不影响另一 pane/其它 tab）。完成回包即清，无论部分失败/取消，与 `tag delete` 执行后清空焦点栏语义一致。
+- **右栏投影历史**：右 pane 无独立 history（M45-6b）；`dispatch_right_pane` 保存进入时左 history 长度并在返回前截断投影期新增，防止共享分发器的左分支 `history.push` 污染左栏。
+- **测试 seam**：`AppState.frecency_db_override: Option<PathBuf>`（生产恒 None，测试注入 TempDir DB 路径）；exec 的 mark/bmark/bmarks/bmgo/delbmarks/quickjump/keyword/cmdmark 与 `load_jump_entries` 经该路径调用注入式 frecency API，避免依赖宿主 `XDG_DATA_HOME`/`HOME` 或污染真实 DB；新增回归覆盖单槽清理、bmark 目标与单 tag、cmd 隔离、delbmarks! 归一化、右栏 tag delete/投影 history、job 完成清标记。
