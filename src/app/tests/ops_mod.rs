@@ -838,6 +838,7 @@ fn m249_jobs_overlay_render_selection_and_cancel_state() {
         status: crate::state::JobStatus::Cancelled {
             summary: "copy: 已取消（0 项完成）".to_owned(),
         },
+        clear_tags_pane: None,
     });
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(70, 8)).unwrap();
     terminal.draw(|f| render(f, &state, &mode, None)).unwrap();

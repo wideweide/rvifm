@@ -491,7 +491,7 @@ pub fn open_store_readonly() -> std::io::Result<Option<Store>> {
 }
 
 /// 注入路径形态（测试用）；语义同 `open_store_readonly`。
-fn open_store_readonly_at(db_path: &Path) -> std::io::Result<Option<Store>> {
+pub(crate) fn open_store_readonly_at(db_path: &Path) -> std::io::Result<Option<Store>> {
     // redb 单写多读；并发写事务/另一进程短暂持锁时有限重试（10ms×3），
     // 避免并行测试或双开 rvifm 时偶发 "Database already open"。
     let mut last = None;
@@ -1026,9 +1026,8 @@ pub fn set_keyword_at(
     set_keyword_topic_at(db_path, pending, path, "dir", keyword)
 }
 
-/// M25-2：topic 感知形态——marks 支持 file 条目（dir/file 各自评分链）。
-/// `keyword` 为空 = 清除书签（保留累积分数正常衰减，SPEC §4.6）。
-pub fn set_keyword_topic_at(
+/// 追加一条 keyword 元数据事件（不清理其它 holder；降级语义同 record_impl）。
+fn append_keyword_event_at(
     db_path: &Path,
     pending: &Path,
     path: &str,
@@ -1047,6 +1046,51 @@ pub fn set_keyword_topic_at(
             .as_secs(),
     };
     record_impl(db_path, pending, &record)
+}
+
+/// M25-2：topic 感知形态——marks 支持 file 条目（dir/file 各自评分链）。
+/// `keyword` 为空 = 清除书签（保留累积分数正常衰减，SPEC §4.6）。
+/// 非空 `dir`/`file` keyword 单槽（FIX-BMARK-TAG）：先为同 keyword 的其它
+/// path 条目追加空 keyword 事件清除旧标记（保留分数/历史）；`cmd` 独立。
+pub fn set_keyword_topic_at(
+    db_path: &Path,
+    pending: &Path,
+    path: &str,
+    topic: &str,
+    keyword: &str,
+) -> std::io::Result<()> {
+    let normalized_path = path.replace('\\', "/");
+    let kw = keyword.trim().to_owned();
+    if !kw.is_empty() && topic != "cmd" {
+        // 先重放当前状态找旧 holder；store 句柄必须在后续写事务前释放。
+        let old_holders: Vec<(String, String)> = match Store::open(db_path) {
+            Ok(store) => {
+                let _ = merge_pending(&store, pending);
+                let snapshot = store.snapshot_all().unwrap_or_default();
+                let events = store
+                    .last_compaction()
+                    .and_then(|s| store.events_since(s))
+                    .unwrap_or_default();
+                let now_dir = store.type_tick("dir").unwrap_or(0);
+                let now_file = store.type_tick("file").unwrap_or(0);
+                let now_cmd = store.type_tick("cmd").unwrap_or(0);
+                replay(&snapshot, &events, now_dir, now_file, now_cmd)
+                    .into_iter()
+                    .filter(|e| {
+                        e.topic != "cmd"
+                            && e.keyword == kw
+                            && !(e.topic == topic && e.path == normalized_path)
+                    })
+                    .map(|e| (e.path, e.topic))
+                    .collect()
+            }
+            Err(_) => Vec::new(),
+        };
+        for (old_path, old_topic) in old_holders {
+            append_keyword_event_at(db_path, pending, &old_path, &old_topic, "")?;
+        }
+    }
+    append_keyword_event_at(db_path, pending, &normalized_path, topic, &kw)
 }
 
 /// M16 NAV-1：按平台默认存储路径设置 keyword（TUI `:keyword` 入口）。
@@ -1515,17 +1559,26 @@ fn replay_merge(
             .entry((ev.topic.clone(), ev.path.clone()))
             .or_default();
         *lv = (*lv).max(ev.ts);
+        let key = (ev.topic.clone(), ev.path.clone());
         let clock = if ev.clock == 0 { *seq } else { ev.clock };
-        let entry = map
-            .entry((ev.topic.clone(), ev.path.clone()))
-            .or_insert_with(|| SnapshotEntry {
-                path: ev.path.clone(),
-                topic: ev.topic.clone(),
-                keyword: String::new(),
-                score: 0.0,
-                tick: *seq,
-                clock,
-            });
+        // FIX-BMARK-TAG：compaction 与实时 replay 同语义——Remove 删条目，
+        // Keyword 只应用元数据（不推进分数/时钟）。
+        if matches!(ev.kind, EntryKind::Remove) {
+            map.remove(&key);
+            continue;
+        }
+        let entry = map.entry(key).or_insert_with(|| SnapshotEntry {
+            path: ev.path.clone(),
+            topic: ev.topic.clone(),
+            keyword: String::new(),
+            score: 0.0,
+            tick: *seq,
+            clock,
+        });
+        if matches!(ev.kind, EntryKind::Keyword) {
+            entry.keyword = ev.keyword.clone();
+            continue;
+        }
         let delta = clock.saturating_sub(entry.clock);
         entry.score = aged(entry.score, lambda_for_topic(&ev.topic), delta) + 1.0;
         entry.tick = *seq;
@@ -4671,5 +4724,104 @@ mod tests {
         let per_type = pick_ranked_entries_at(&db).unwrap();
         let paths_pt: Vec<_> = per_type.iter().map(|e| e.path.as_str()).collect();
         assert_eq!(paths_pt[0], "/u/A", "per-type 不受 file 事件稀释");
+    }
+
+    #[test]
+    fn fix_bmark_tag_keyword_single_slot_clears_old_holders_and_compaction_keeps() {
+        // FIX-BMARK-TAG：非空 dir/file keyword 单槽——写入新 holder 时旧同
+        // keyword path 条目追加空 keyword（保留分数/历史）；cmd topic 独立；
+        // Keyword/Remove 不推进类型时钟；compaction 与实时 replay 同语义。
+        let _g = SETTINGS_TEST_LOCK.lock().unwrap();
+        init_settings(&crate::config::FrecencyConfig::default());
+        let tmp = TempDir::new().unwrap();
+        let db = tmp.path().join("f.redb");
+        let pending = tmp.path().join("events.pending");
+        // 先记录真实访问（分数来源）与命令书签。
+        {
+            let store = Store::open(&db).unwrap();
+            store.append_event(&rec("/old", 10)).unwrap();
+            let mut old_file = rec("/old/f.txt", 11);
+            old_file.topic = "file".to_owned();
+            old_file.kind = EntryKind::Open;
+            store.append_event(&old_file).unwrap();
+            store.append_event(&rec("/new", 12)).unwrap();
+        }
+        record_command_line(&db, &pending, "sort name desc", &[]).unwrap();
+        set_keyword_topic_at(&db, &pending, "sort name desc", "cmd", "a").unwrap();
+        let before_tick = {
+            let store = Store::open(&db).unwrap();
+            store.type_tick("dir").unwrap()
+        };
+        set_keyword_topic_at(&db, &pending, "/old", "dir", "a").unwrap();
+        set_keyword_topic_at(&db, &pending, "/old/f.txt", "file", "a").unwrap();
+        // 写 file 槽已清除 dir 旧 holder。
+        let entries = pick_ranked_entries_at(&db).unwrap();
+        let kw = |path: &str, topic: &str| {
+            entries
+                .iter()
+                .find(|e| e.path == path && e.topic == topic)
+                .map(|e| e.keyword.clone())
+        };
+        assert_eq!(kw("/old", "dir").as_deref(), Some(""));
+        assert_eq!(kw("/old/f.txt", "file").as_deref(), Some("a"));
+        let old_file_score = entries
+            .iter()
+            .find(|e| e.path == "/old/f.txt" && e.topic == "file")
+            .map(|e| e.score)
+            .unwrap();
+        assert!(old_file_score > 0.0, "清除旧 holder 不改累积分数");
+
+        // 写新 dir holder → 旧 file holder 清除；cmd 书签保持。
+        set_keyword_topic_at(&db, &pending, "/new", "dir", "a").unwrap();
+        let entries = pick_ranked_entries_at(&db).unwrap();
+        let kw = |path: &str, topic: &str| {
+            entries
+                .iter()
+                .find(|e| e.path == path && e.topic == topic)
+                .map(|e| e.keyword.clone())
+        };
+        assert_eq!(kw("/old", "dir").as_deref(), Some(""));
+        assert_eq!(kw("/old/f.txt", "file").as_deref(), Some(""));
+        assert_eq!(kw("/new", "dir").as_deref(), Some("a"));
+        assert_eq!(
+            cmd_bookmark_at(&db, "a").as_deref(),
+            Some("sort name desc"),
+            "cmd topic 独立不受路径 keyword 清理影响"
+        );
+        let after_tick = {
+            let store = Store::open(&db).unwrap();
+            store.type_tick("dir").unwrap()
+        };
+        assert_eq!(after_tick, before_tick, "Keyword 事件不推进类型时钟");
+
+        // compaction 必须保留 keyword（含清除旧 holder）而非丢 metadata。
+        {
+            let store = Store::open(&db).unwrap();
+            compact_store(&store).unwrap();
+        }
+        let entries = pick_ranked_entries_at(&db).unwrap();
+        let kw = |path: &str, topic: &str| {
+            entries
+                .iter()
+                .find(|e| e.path == path && e.topic == topic)
+                .map(|e| e.keyword.clone())
+        };
+        assert_eq!(kw("/old", "dir").as_deref(), Some(""));
+        assert_eq!(kw("/old/f.txt", "file").as_deref(), Some(""));
+        assert_eq!(kw("/new", "dir").as_deref(), Some("a"));
+        assert_eq!(
+            cmd_bookmark_at(&db, "a").as_deref(),
+            Some("sort name desc"),
+            "cmd 书签 compaction 后保留"
+        );
+        let old_file_score_after_compact = entries
+            .iter()
+            .find(|e| e.path == "/old/f.txt" && e.topic == "file")
+            .map(|e| e.score)
+            .unwrap();
+        assert!(
+            old_file_score_after_compact > 0.0,
+            "旧 holder 清除后分数仍保留"
+        );
     }
 }

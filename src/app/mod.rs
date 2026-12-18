@@ -772,6 +772,8 @@ pub(crate) enum ExecOutcome {
         names: Vec<String>,
         target: PathBuf,
         base: PathBuf,
+        /// FIX-BMARK-TAG-2：`:tag copy|move` 完成时清空标记的来源 pane。
+        clear_tags_pane: Option<crate::tab::Focus>,
     },
     /// 打开后台作业菜单（M13-8：`:jobs`）。
     ShowJobs,
@@ -1030,6 +1032,7 @@ fn spawn_job_from_plan(
     names: &[String],
     target: &std::path::Path,
     base: &std::path::Path,
+    clear_tags_pane: Option<crate::tab::Focus>,
 ) -> Option<String> {
     // :jobs 展示作业种类取 op 首段（"archive:zip:md5" → "archive"）。
     let kind = op.split(':').next().unwrap_or(op);
@@ -1057,6 +1060,7 @@ fn spawn_job_from_plan(
             base,
             target,
             tab_id,
+            clear_tags_pane,
         },
         cancel,
         pause,
@@ -2752,6 +2756,7 @@ fn run_with_initial_mode(
                                         &[],
                                         &dest,
                                         &host,
+                                        None,
                                     ) {
                                         msg = Some(e);
                                     } else {
@@ -2764,11 +2769,18 @@ fn run_with_initial_mode(
                                     names,
                                     target,
                                     base,
+                                    clear_tags_pane,
                                 }) => {
                                     // M13-8/M26-1：登记作业并 spawn 后台线程
                                     // （与归档对话框共用 helper）。
                                     if let Some(e) = spawn_job_from_plan(
-                                        &mut state, &job_tx, &op, &names, &target, &base,
+                                        &mut state,
+                                        &job_tx,
+                                        &op,
+                                        &names,
+                                        &target,
+                                        &base,
+                                        clear_tags_pane,
                                     ) {
                                         msg = Some(e);
                                     } else if op.starts_with("archive:") {
@@ -4084,7 +4096,7 @@ fn run_with_initial_mode(
                                 // （完成回包入撤销栈，:jobs 可见可取消）。
                                 mode = InputMode::Normal;
                                 if let Some(e) = spawn_job_from_plan(
-                                    &mut state, &job_tx, &op, &names, &target, &base,
+                                    &mut state, &job_tx, &op, &names, &target, &base, None,
                                 ) {
                                     msg = Some(e);
                                 }

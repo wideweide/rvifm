@@ -608,6 +608,9 @@ pub struct JobUpdate {
     pub tab_id: usize,
     pub ops: Vec<UndoableOp>,
     pub status: JobStatus,
+    /// FIX-BMARK-TAG-2：`:tag copy/move` 完成时需清空标记的来源 pane；
+    /// 其它作业为 None。
+    pub clear_tags_pane: Option<crate::tab::Focus>,
 }
 
 /// yank 缓冲区（FIX-2，SPEC §4.8）：`yy` 放入 copy 缓冲、`dd` 放入 cut 缓冲
@@ -798,6 +801,8 @@ pub struct AppState {
     pub history_commands: Vec<String>,
     /// M54 ZKEY-3：zR 保存的会话内过滤器快照（不写配置、退出不保留）。
     pub filter_snapshot: Option<crate::state::FilterSnapshot>,
+    /// 测试注入：frecency 数据库路径（None = 平台默认；生产恒 None）。
+    pub frecency_db_override: Option<PathBuf>,
     /// VIEW-LINE：查看区 `:` 行号输入缓冲（Some = 正在输入；任意时刻只可能有一个查看区获焦）。
     /// 不写会话、不进撤销栈；与 `InputMode::Command` 完全隔离。
     pub viewer_goto_line: Option<String>,
@@ -3252,6 +3257,7 @@ impl AppState {
             transfer_queue: Vec::new(),
             history_commands: Vec::new(),
             filter_snapshot: None,
+            frecency_db_override: None,
             viewer_goto_line: None,
             live_find: None,
             replace: None,
@@ -3405,6 +3411,14 @@ impl AppState {
         }
         let cfg = self.config.clone();
         if let Some(tab) = self.tabs.get_mut(update.tab_id) {
+            // FIX-BMARK-TAG-2：`:tag copy/move` 后台作业完成时清空来源 pane
+            // 的标记（SPEC M3「批量操作后标记状态清空」）；另一 pane 保留。
+            if let Some(pane) = update.clear_tags_pane {
+                match pane {
+                    crate::tab::Focus::Left => tab.tags.clear(),
+                    crate::tab::Focus::Right => tab.right.tags.clear(),
+                }
+            }
             // M46-5：作业写入可能落在对侧 pane（如 :extract 到对侧），
             // 必须双侧刷新——旧实现只刷左 pane，对侧列表长期陈旧。
             let _ = tab.refresh(cfg.clone());
@@ -3957,6 +3971,7 @@ mod tests {
             status: JobStatus::Done {
                 summary: "copy: 完成".to_owned(),
             },
+            clear_tags_pane: None,
         });
         assert!(changed, "带 ops 的回包 → changed");
         assert_eq!(s.undo_stack.len(), 1, "作业产物入撤销栈");
@@ -3969,6 +3984,7 @@ mod tests {
             status: JobStatus::Cancelled {
                 summary: "copy: 已取消".to_owned(),
             },
+            clear_tags_pane: None,
         });
         assert!(!changed);
         assert!(matches!(&s.jobs[0].status, JobStatus::Cancelled { .. }));

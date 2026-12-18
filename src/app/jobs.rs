@@ -729,6 +729,8 @@ pub(crate) struct JobSpec<'a> {
     pub(crate) base: &'a std::path::Path,
     pub(crate) target: &'a std::path::Path,
     pub(crate) tab_id: usize,
+    /// FIX-BMARK-TAG-2：`:tag copy/move` 完成时需清空标记的来源 pane。
+    pub(crate) clear_tags_pane: Option<crate::tab::Focus>,
 }
 
 /// spawn 后台线程执行作业并把更新发送回主线程（M13-8 run 侧薄壳）。
@@ -747,6 +749,7 @@ pub(crate) fn spawn_job_thread(
     let base = spec.base.to_path_buf();
     let target = spec.target.to_path_buf();
     let tab_id = spec.tab_id;
+    let clear_tags_pane = spec.clear_tags_pane;
     std::thread::spawn(move || {
         let controls = crate::state::JobControls {
             cancel: &cancel,
@@ -759,6 +762,7 @@ pub(crate) fn spawn_job_thread(
             tab_id,
             ops,
             status,
+            clear_tags_pane,
         });
     });
 }

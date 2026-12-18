@@ -435,6 +435,7 @@ fn jobs_lifecycle_and_jobs_menu_render() {
         status: crate::state::JobStatus::Done {
             summary: "copy: 1 项完成".to_owned(),
         },
+        clear_tags_pane: None,
     });
     assert!(changed);
     assert_eq!(state.undo_stack.len(), 1);
@@ -453,6 +454,7 @@ fn jobs_lifecycle_and_jobs_menu_render() {
         status: crate::state::JobStatus::Failed {
             err: "no such dir".to_owned(),
         },
+        clear_tags_pane: None,
     });
     assert!(matches!(
         state.jobs[1].status,

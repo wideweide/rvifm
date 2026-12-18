@@ -1870,18 +1870,101 @@ pub(crate) fn opposite_physical_base(state: &AppState) -> PathBuf {
 
 // ── M16 NAV-1 / M25-2：' 快速跳转与 marks/bookmark（frecency keyword） ──────
 
+/// FIX-BMARK-TAG-2：焦点 pane 上的 mark/bmark 目标解析——集中实现
+/// `m<char>` 与 `:bmark` 共用语义：仅物理视图；`..` 行 = 当前目录（dir），
+/// 否则光标条目（目录 dir / 文件 file）。路径内部统一 `/`。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum MarkTargetError {
+    NotPhysical,
+    NoSelection,
+}
+
+fn focused_physical_mark_target(tab: &Tab) -> Result<(String, &'static str), MarkTargetError> {
+    let location = tab.focused_location();
+    if !matches!(location, Location::Physical(_)) {
+        return Err(MarkTargetError::NotPhysical);
+    }
+    let on_parent = tab.focused_on_parent_row();
+    let path = if on_parent {
+        location.base_dir().to_path_buf()
+    } else if let Some(item) = tab.focused_entries().get(tab.focused_cursor()) {
+        location.base_dir().join(&item.name)
+    } else {
+        return Err(MarkTargetError::NoSelection);
+    };
+    let is_dir = on_parent
+        || tab
+            .focused_entries()
+            .get(tab.focused_cursor())
+            .is_some_and(|i| i.is_dir);
+    let topic = if is_dir { "dir" } else { "file" };
+    Ok((path.to_string_lossy().replace('\\', "/"), topic))
+}
+
+/// FIX-BMARK-TAG-2：frecency DB / 降级 pending 路径（生产走平台默认；
+/// 测试可经 `AppState.frecency_db_override` 注入 TempDir，隔离宿主数据）。
+fn frecency_paths_for_state(state: &AppState) -> (PathBuf, PathBuf) {
+    let db = state
+        .frecency_db_override
+        .clone()
+        .unwrap_or_else(config::frecency_db_path);
+    let pending = db.parent().unwrap_or(Path::new(".")).join("events.pending");
+    (db, pending)
+}
+
+fn set_keyword_in_state(
+    state: &AppState,
+    path: &str,
+    topic: &str,
+    keyword: &str,
+) -> std::io::Result<()> {
+    let (db, pending) = frecency_paths_for_state(state);
+    crate::frecency::set_keyword_topic_at(&db, &pending, path, topic, keyword)
+}
+
+/// FIX-BMARK-TAG-2：路径书签命令（`'` / `:bmarks` / `:bmgo` / `:delbmarks`）
+/// 只处理 `dir`/`file` 条目；`cmd` topic 命令书签由 `:cmdmark` 独立管理。
+fn load_path_bookmark_entries(
+    state: &AppState,
+) -> Result<Vec<crate::frecency::ScoredEntry>, String> {
+    Ok(without_cmd_topic(load_jump_entries(
+        state,
+        JumpKind::Unified,
+    )?))
+}
+
+/// FIX-BMARK-TAG-2：`:delbmarks!` 参数归一化——`~` 展开、相对路径锚定
+/// 焦点 pane 基准目录、词法归一化（`.`/`..` 与重复斜杠）、统一 `/`。
+fn normalize_bookmark_arg(state: &AppState, raw: &str) -> String {
+    let base = state.active_tab().focus_base().to_path_buf();
+    let expanded = expand_home_arg(raw).replace('\\', "/");
+    let p = PathBuf::from(expanded);
+    let abs = if p.is_absolute() { p } else { base.join(p) };
+    normalize_lexical(&abs).to_string_lossy().replace('\\', "/")
+}
+
+fn normalize_stored_bookmark_path(path: &str) -> String {
+    let normalized = path.replace('\\', "/");
+    let p = PathBuf::from(&normalized);
+    if p.is_absolute() {
+        normalize_lexical(&p).to_string_lossy().replace('\\', "/")
+    } else {
+        normalized
+    }
+}
+
 /// NAV-1/M25-2 纯函数：从重放条目中取 keyword 精确匹配的**最高排名条目**
 /// （目录与文件都参与——跳转语义由 `jump_to` 按 topic 分派：目录 cd、
-/// 文件父目录定位光标）。候选 keyword 相同 → 档位相同（Grade 6 书签）
-/// → 分数即唯一区分；平分按路径字典序取前（确定性）。注意 cmp_ranked
-/// 是降序比较器，不能直接喂 max_by。
+/// 文件父目录定位光标；cmd topic 命令书签不参与路径跳转）。候选 keyword
+/// 相同 → 档位相同（Grade 6 书签）→ 分数即唯一区分；平分按路径字典序
+/// 取前（确定性）。注意 cmp_ranked 是降序比较器，不能直接喂 max_by。
 pub(crate) fn quickjump_target<'a>(
     entries: &'a [crate::frecency::ScoredEntry],
     keyword: &str,
 ) -> Option<&'a crate::frecency::ScoredEntry> {
     entries
         .iter()
-        .filter(|e| e.keyword == keyword)
+        .filter(|e| e.topic != "cmd" && e.keyword == keyword)
         .max_by(|a, b| a.score.total_cmp(&b.score).then(b.path.cmp(&a.path)))
 }
 
@@ -1890,7 +1973,7 @@ pub(crate) fn quickjump_target<'a>(
 /// （M8-12 语义）；未命中提示不静默。
 pub(crate) fn quickjump(state: &mut AppState, c: char, msg: &mut Option<String>) {
     let target_kw = config::quickjump_alias(c).unwrap_or_else(|| c.to_string());
-    let entries = match load_jump_entries(state, JumpKind::Unified) {
+    let entries = match load_path_bookmark_entries(state) {
         Ok(entries) => entries,
         Err(e) => {
             *msg = Some(e);
@@ -1926,61 +2009,56 @@ pub(crate) fn mark_set(state: &mut AppState, c: char, msg: &mut Option<String>) 
         *msg = Some(format!("marks 字符限字母与数字（收到 {c}）"));
         return;
     }
-    let tab = state.active_tab();
-    let location = tab.focused_location();
-    if !matches!(location, crate::tab::Location::Physical(_)) {
-        *msg = Some("marks 仅物理视图可用（归档/远端/结果/树视图不记录）".to_owned());
-        return;
-    }
-    let on_parent = tab.focused_on_parent_row();
-    let path = if on_parent {
-        location.base_dir().to_path_buf()
-    } else if let Some(item) = tab.focused_entries().get(tab.focused_cursor()) {
-        location.base_dir().join(&item.name)
-    } else {
-        *msg = Some("无选中条目".to_owned());
-        return;
+    let (path_str, topic) = match focused_physical_mark_target(state.active_tab()) {
+        Ok(target) => target,
+        Err(MarkTargetError::NotPhysical) => {
+            *msg = Some("marks 仅物理视图可用（归档/远端/结果/树视图不记录）".to_owned());
+            return;
+        }
+        Err(MarkTargetError::NoSelection) => {
+            *msg = Some("无选中条目".to_owned());
+            return;
+        }
     };
-    let is_dir = on_parent
-        || tab
-            .focused_entries()
-            .get(tab.focused_cursor())
-            .map(|i| i.is_dir)
-            .unwrap_or(true);
-    let topic = if is_dir { "dir" } else { "file" };
-    let path_str = path.to_string_lossy().replace('\\', "/");
-    match crate::frecency::set_keyword_topic_now(&path_str, topic, &c.to_string()) {
+    match set_keyword_in_state(state, &path_str, topic, &c.to_string()) {
         Ok(()) => *msg = Some(format!("已标记 {c}: {path_str}")),
         Err(e) => *msg = Some(format!("标记失败: {e}")),
     }
 }
 
-/// M25-2：`:bmark <tag> [tag2...]`——为当前目录设置书签 tag（物理视图限定）。
+/// M25-2/FIX-BMARK-TAG：`:bmark <tag>`（单 tag）——与 `m<char>` 同语义作用于
+/// 焦点物理视图：`..` 行 = 当前目录，否则光标条目（目录/文件分别写 dir/file
+/// topic）。tag 限字母数字；单条记录仅存一个 keyword，多参数明确拒绝。
 pub(crate) fn bmark_set(state: &mut AppState, tags: &[String]) -> Result<String, String> {
     if tags.is_empty() {
-        return Err("bmark: 缺少 tag（:bmark <tag> [tag2...]）".to_owned());
+        return Err("bmark: 缺少 tag（:bmark <tag>）".to_owned());
     }
-    for t in tags {
-        if !valid_mark_keyword(t) {
-            return Err(format!("bmark: tag `{t}` 限字母与数字"));
+    if tags.len() > 1 {
+        return Err(format!(
+            "bmark: 仅支持单个 tag（:bmark <tag>），收到 {} 个",
+            tags.len()
+        ));
+    }
+    let tag = &tags[0];
+    if !valid_mark_keyword(tag) {
+        return Err(format!("bmark: tag `{tag}` 限字母与数字"));
+    }
+    let (path, topic) = match focused_physical_mark_target(state.active_tab()) {
+        Ok(target) => target,
+        Err(MarkTargetError::NotPhysical) => {
+            return Err("bmark 仅物理视图可用（远端/归档不记录）".to_owned());
         }
-    }
-    let tab = state.active_tab();
-    let location = tab.focused_location();
-    if !matches!(location, crate::tab::Location::Physical(_)) {
-        return Err("bmark 仅物理视图可用（远端/归档不记录）".to_owned());
-    }
-    let path = location.base_dir().to_string_lossy().replace('\\', "/");
-    for t in tags {
-        crate::frecency::set_keyword_topic_now(&path, "dir", t)
-            .map_err(|e| format!("bmark 失败: {e}"))?;
-    }
-    Ok(format!("已标记 {}: {}", tags.join(" "), path))
+        Err(MarkTargetError::NoSelection) => {
+            return Err("bmark: 无选中条目".to_owned());
+        }
+    };
+    set_keyword_in_state(state, &path, topic, tag).map_err(|e| format!("bmark 失败: {e}"))?;
+    Ok(format!("已标记 {tag}: {path}"))
 }
 
 /// M25-2：`:bmarks [tag...]`——列出书签（无参 = 全部；有参 = 指定 tag）。
 pub(crate) fn bmarks_list(state: &mut AppState, tags: &[String]) -> Result<String, String> {
-    let entries = load_jump_entries(state, JumpKind::Unified)?;
+    let entries = load_path_bookmark_entries(state)?;
     let mut lines: Vec<String> = Vec::new();
     for e in &entries {
         if e.keyword.is_empty() {
@@ -2003,7 +2081,7 @@ pub(crate) fn bmgo(state: &mut AppState, tags: &[String]) -> Result<String, Stri
     if tags.is_empty() {
         return Err("bmgo: 缺少 tag（:bmgo <tag> [tag2...]）".to_owned());
     }
-    let entries = load_jump_entries(state, JumpKind::Unified)?;
+    let entries = load_path_bookmark_entries(state)?;
     for t in tags {
         if let Some(entry) = quickjump_target(&entries, t) {
             let entry = entry.clone();
@@ -2023,15 +2101,15 @@ pub(crate) fn delbmarks(
     force_paths: &[String],
     tags: &[String],
 ) -> Result<String, String> {
-    let entries = load_jump_entries(state, JumpKind::Unified)?;
+    let entries = load_path_bookmark_entries(state)?;
     if !force_paths.is_empty() {
         let mut cleared = 0usize;
         for p in force_paths {
-            for e in entries
-                .iter()
-                .filter(|e| &e.path == p && !e.keyword.is_empty())
-            {
-                crate::frecency::set_keyword_topic_now(&e.path, &e.topic, "")
+            let target = normalize_bookmark_arg(state, p);
+            for e in entries.iter().filter(|e| {
+                !e.keyword.is_empty() && normalize_stored_bookmark_path(&e.path) == target
+            }) {
+                set_keyword_in_state(state, &e.path, &e.topic, "")
                     .map_err(|err| format!("delbmarks 失败: {err}"))?;
                 cleared += 1;
             }
@@ -2051,7 +2129,7 @@ pub(crate) fn delbmarks(
     }
     let mut cleared = 0usize;
     for e in &targets {
-        crate::frecency::set_keyword_topic_now(&e.path, &e.topic, "")
+        set_keyword_in_state(state, &e.path, &e.topic, "")
             .map_err(|err| format!("delbmarks 失败: {err}"))?;
         cleared += 1;
     }
@@ -2077,7 +2155,12 @@ pub(crate) fn load_jump_entries(
 ) -> Result<Vec<crate::frecency::ScoredEntry>, String> {
     // AUDIT-1：跳转选择器与 pick 同源只读（不合并 pending、不写库）；
     // 库缺失（无 frecency 数据）→ 空选择器。
-    let store = match crate::frecency::open_store_readonly() {
+    let store_result = if let Some(path) = &state.frecency_db_override {
+        crate::frecency::open_store_readonly_at(path)
+    } else {
+        crate::frecency::open_store_readonly()
+    };
+    let store = match store_result {
         Ok(Some(store)) => store,
         Ok(None) => return Ok(Vec::new()),
         Err(e) => return Err(format!("frecency 存储打开失败: {e}")),
@@ -3042,7 +3125,15 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
         };
     }
     // M123：内置变量对内部命令同样生效（!: 外部分支已在上文展开）。
-    let expanded = substitute_vars(line, state)?;
+    let mut expanded = substitute_vars(line, state)?;
+    // FIX-BMARK-TAG-2：文档语法 `:delbmarks! <path...>` 与兼容空格分隔
+    // `:delbmarks ! <path...>` 归一化为同一参数流。
+    if let Some(rest) = expanded.strip_prefix("delbmarks!")
+        && (rest.is_empty() || rest.chars().next().is_some_and(char::is_whitespace))
+    {
+        let rest = rest.to_owned();
+        expanded = format!("delbmarks !{rest}");
+    }
     let mut parts = expanded.split_whitespace();
     let cmd_head = parts.next();
     // FEAT-2：`..` 行仅导航——写操作与详情命令拒绝（cd/q/help/tree 例外）。
@@ -4214,7 +4305,7 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
                         &name,
                         default_checksum,
                     )?;
-                    Ok(ExecOutcome::SpawnJob { op, names, target, base })
+                    Ok(ExecOutcome::SpawnJob { op, names, target, base, clear_tags_pane: None })
                 }
                 ["-i"] => {
                     let input = archive_default_name(state);
@@ -4231,20 +4322,20 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
                     let checksum = ops::Checksum::parse(&kv["checksum=".len()..])
                         .ok_or_else(|| "archive: 校验类型需 md5 / sha256 / none".to_owned())?;
                     let (op, names, target, base) = plan(format, name, checksum)?;
-                    Ok(ExecOutcome::SpawnJob { op, names, target, base })
+                    Ok(ExecOutcome::SpawnJob { op, names, target, base, clear_tags_pane: None })
                 }
                 [fmt, name] => {
                     let format = ops::ArchiveFormat::parse(fmt)
                         .ok_or_else(|| format!("archive: 未知格式 {fmt}（内建 zip/tar/tar.gz/7z；CLI rar/cab/lzh/tar.xz/tar.bz2/tar.zst）"))?;
                     let (op, names, target, base) = plan(format, name, default_checksum)?;
-                    Ok(ExecOutcome::SpawnJob { op, names, target, base })
+                    Ok(ExecOutcome::SpawnJob { op, names, target, base, clear_tags_pane: None })
                 }
                 [name] => {
                     let format = ops::ArchiveFormat::infer(name).ok_or_else(|| {
                         "archive: 无法从扩展名推断格式（内建 zip/tar/tar.gz/7z；CLI rar/cab/lzh/tar.xz/tar.bz2/tar.zst）".to_owned()
                     })?;
                     let (op, names, target, base) = plan(format, name, default_checksum)?;
-                    Ok(ExecOutcome::SpawnJob { op, names, target, base })
+                    Ok(ExecOutcome::SpawnJob { op, names, target, base, clear_tags_pane: None })
                 }
                 [fmt, name, kv] if kv.starts_with("checksum=") => {
                     let format = ops::ArchiveFormat::parse(fmt)
@@ -4252,7 +4343,7 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
                     let checksum = ops::Checksum::parse(&kv["checksum=".len()..])
                         .ok_or_else(|| "archive: 校验类型需 md5 / sha256 / none".to_owned())?;
                     let (op, names, target, base) = plan(format, name, checksum)?;
-                    Ok(ExecOutcome::SpawnJob { op, names, target, base })
+                    Ok(ExecOutcome::SpawnJob { op, names, target, base, clear_tags_pane: None })
                 }
                 [_, _, _] => Err("archive: 参数错误（:archive [left|right] [zip|tar|tar.gz] <名> [checksum=md5|sha256|none]）".to_owned()),
                 _ => Err("archive: 参数过多（:archive [left|right] [zip|tar|tar.gz] <名> [checksum=md5|sha256|none]）".to_owned()),
@@ -4879,7 +4970,8 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
                 .ok_or_else(|| "tag: 缺少动作（delete / copy|move <目录>）".to_owned())?;
             match action {
                 "delete" => {
-                    if state.active_tab().tagged_count() == 0 {
+                    // FIX-BMARK-TAG-2：判空按焦点 pane（与 execute_tag_delete 同源）。
+                    if state.active_tab().tagged_count_focused() == 0 {
                         Ok(ExecOutcome::Done {
                             msg: Some("tag: 无标记文件".to_owned()),
                         })
@@ -4909,6 +5001,7 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
                         names,
                         target,
                         base,
+                        clear_tags_pane: Some(state.active_tab().focus),
                     })
                 }
                 other => Err(format!(
@@ -5235,7 +5328,8 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
                 return Err("cmdmark: 命令文本为空".to_owned());
             }
             let kw_str = if clear { String::new() } else { tag.to_owned() };
-            crate::frecency::set_keyword_topic_now(&cmd_text, "cmd", &kw_str)
+            let (db, pending) = frecency_paths_for_state(state);
+            crate::frecency::set_keyword_topic_at(&db, &pending, &cmd_text, "cmd", &kw_str)
                 .map_err(|e| format!("cmdmark: 写入失败: {e}"))?;
             Ok(ExecOutcome::Done {
                 msg: Some(if clear {
@@ -5257,7 +5351,8 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
             let base = physical_base(state)?;
             let clear = kw == "-";
             let kw_str = if clear { String::new() } else { kw.to_owned() };
-            crate::frecency::set_keyword_now(&base.display().to_string(), &kw_str)
+            let base_str = base.to_string_lossy().replace('\\', "/");
+            set_keyword_in_state(state, &base_str, "dir", &kw_str)
                 .map_err(|e| format!("keyword: 写入失败: {e}"))?;
             Ok(ExecOutcome::Done {
                 msg: Some(if clear {

@@ -4315,6 +4315,10 @@ fn dispatch_right_pane(
     viewport_h: u16,
 ) -> Outcome {
     let tab_id = state.active;
+    // FIX-BMARK-TAG-2：右 pane 无独立 history；投影期间共享分发器命中左栏
+    // 分支（如 `'<char>` quickjump）的 history.push 必须在返回前撤销，避免
+    // 把右栏旧位置写进左栏历史。
+    let history_len = state.tabs[tab_id].history.len();
     {
         let tab = &mut state.tabs[tab_id];
         std::mem::swap(&mut tab.location, &mut tab.right.location);
@@ -4344,6 +4348,7 @@ fn dispatch_right_pane(
     let outcome = handle_key(state, input, msg, key, viewport_h);
     {
         let tab = &mut state.tabs[tab_id];
+        tab.history.truncate(history_len);
         std::mem::swap(&mut tab.location, &mut tab.right.location);
         std::mem::swap(&mut tab.entries, &mut tab.right.entries);
         std::mem::swap(&mut tab.cursor, &mut tab.right.cursor);

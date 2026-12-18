@@ -848,3 +848,353 @@ fn contract4_toggle_tags_visual_range() {
 }
 
 // ===== TUTOR-BADGE：境界徽章条 / 不透明弹窗 / 右侧提示 =====
+
+#[test]
+fn fix_bmark_tag_bmark_target_matches_mark_and_single_tag() {
+    let tmp = TempDir::new().unwrap();
+    let db_tmp = TempDir::new().unwrap();
+    fs::create_dir(tmp.path().join("sub")).unwrap();
+    fs::write(tmp.path().join("a.txt"), "A").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.frecency_db_override = Some(db_tmp.path().join("frecency.redb"));
+
+    let file_idx = state
+        .active_tab()
+        .entries
+        .iter()
+        .position(|e| e.name == "a.txt")
+        .unwrap();
+    state.active_tab_mut().cursor = file_idx;
+    state.active_tab_mut().on_parent_row = false;
+    assert!(matches!(
+        exec_command_impl(&mut state, "bmark ftag"),
+        Ok(ExecOutcome::Done { msg: Some(m) }) if m.contains("ftag")
+    ));
+
+    let dir_idx = state
+        .active_tab()
+        .entries
+        .iter()
+        .position(|e| e.name == "sub")
+        .unwrap();
+    state.active_tab_mut().cursor = dir_idx;
+    assert!(matches!(
+        exec_command_impl(&mut state, "bmark dtag"),
+        Ok(ExecOutcome::Done { msg: Some(m) }) if m.contains("dtag")
+    ));
+
+    state.active_tab_mut().on_parent_row = true;
+    assert!(matches!(
+        exec_command_impl(&mut state, "bmark ptag"),
+        Ok(ExecOutcome::Done { msg: Some(m) }) if m.contains("ptag")
+    ));
+
+    let entries = load_jump_entries(&state, JumpKind::Unified).unwrap();
+    let kw = |path: &str, topic: &str| {
+        entries
+            .iter()
+            .find(|e| e.path == path && e.topic == topic)
+            .map(|e| e.keyword.clone())
+    };
+    let file_path = tmp
+        .path()
+        .join("a.txt")
+        .to_string_lossy()
+        .replace('\\', "/");
+    let dir_path = tmp.path().join("sub").to_string_lossy().replace('\\', "/");
+    let root_path = tmp.path().to_string_lossy().replace('\\', "/");
+    assert_eq!(kw(&file_path, "file").as_deref(), Some("ftag"));
+    assert_eq!(kw(&dir_path, "dir").as_deref(), Some("dtag"));
+    assert_eq!(kw(&root_path, "dir").as_deref(), Some("ptag"));
+
+    // 单 tag 语法：多参数明确报错，且不得写入任一 tag。
+    match exec_command_impl(&mut state, "bmark one two") {
+        Err(e) => assert!(e.contains("单个 tag"), "{e}"),
+        Ok(_) => panic!("多 tag 应拒绝"),
+    }
+    let entries = load_jump_entries(&state, JumpKind::Unified).unwrap();
+    assert!(
+        entries
+            .iter()
+            .all(|e| e.keyword != "one" && e.keyword != "two")
+    );
+}
+
+#[test]
+fn fix_bmark_tag_mark_set_clears_old_path_keyword() {
+    let tmp = TempDir::new().unwrap();
+    let db_tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("a.txt"), "A").unwrap();
+    fs::write(tmp.path().join("b.txt"), "B").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.frecency_db_override = Some(db_tmp.path().join("frecency.redb"));
+
+    let a_idx = state
+        .active_tab()
+        .entries
+        .iter()
+        .position(|e| e.name == "a.txt")
+        .unwrap();
+    let b_idx = state
+        .active_tab()
+        .entries
+        .iter()
+        .position(|e| e.name == "b.txt")
+        .unwrap();
+    let mut msg = None;
+    state.active_tab_mut().cursor = a_idx;
+    mark_set(&mut state, 'a', &mut msg);
+    assert!(msg.as_deref().unwrap().contains("已标记 a"));
+    let a_path = tmp
+        .path()
+        .join("a.txt")
+        .to_string_lossy()
+        .replace('\\', "/");
+    let b_path = tmp
+        .path()
+        .join("b.txt")
+        .to_string_lossy()
+        .replace('\\', "/");
+    let entries = load_jump_entries(&state, JumpKind::Unified).unwrap();
+    assert!(entries.iter().any(|e| e.path == a_path && e.keyword == "a"));
+
+    state.active_tab_mut().cursor = b_idx;
+    msg = None;
+    mark_set(&mut state, 'a', &mut msg);
+    let entries = load_jump_entries(&state, JumpKind::Unified).unwrap();
+    let kw = |path: &str| {
+        entries
+            .iter()
+            .find(|e| e.path == path)
+            .map(|e| e.keyword.clone())
+    };
+    assert_eq!(kw(&a_path).as_deref(), Some(""), "旧路径 a keyword 应清除");
+    assert_eq!(kw(&b_path).as_deref(), Some("a"));
+
+    // 'a 跳到新 holder（b.txt），而不是旧路径。
+    msg = None;
+    quickjump(&mut state, 'a', &mut msg);
+    assert!(msg.as_deref().unwrap().contains("定位"), "{msg:?}");
+    assert_eq!(state.active_tab().cursor, b_idx);
+}
+
+#[test]
+fn fix_bmark_tag_path_commands_ignore_cmd_and_normalize_delbmarks_path() {
+    let root = TempDir::new().unwrap();
+    let db_tmp = TempDir::new().unwrap();
+    fs::write(root.path().join("a.txt"), "A").unwrap();
+    fs::create_dir(root.path().join("sub")).unwrap();
+    let db = db_tmp.path().join("frecency.redb");
+    let pending = db_tmp.path().join("events.pending");
+    let root_path = root.path().to_string_lossy().replace('\\', "/");
+    let file_path = root
+        .path()
+        .join("a.txt")
+        .to_string_lossy()
+        .replace('\\', "/");
+    crate::frecency::record_command_line(&db, &pending, "sort name desc", &[]).unwrap();
+    crate::frecency::set_keyword_topic_at(&db, &pending, "sort name desc", "cmd", "sd").unwrap();
+    crate::frecency::set_keyword_topic_at(&db, &pending, &root_path, "dir", "dbook").unwrap();
+    crate::frecency::set_keyword_topic_at(&db, &pending, &file_path, "file", "fbook").unwrap();
+
+    let mut state = AppState::new(Tab::from_physical(root.path(), Config::default()).unwrap());
+    state.frecency_db_override = Some(db.clone());
+
+    let Ok(ExecOutcome::Done { msg: Some(listed) }) = exec_command_impl(&mut state, "bmarks")
+    else {
+        panic!("bmarks 应成功");
+    };
+    assert!(
+        listed.contains("dbook") && listed.contains("fbook"),
+        "{listed}"
+    );
+    assert!(
+        !listed.contains("sd ") && !listed.contains("sort name desc"),
+        "cmd bookmark 不应混入 bmarks: {listed}"
+    );
+
+    match exec_command_impl(&mut state, "bmgo sd") {
+        Err(e) => assert!(e.contains("sd"), "bmgo 不应使用 cmd 书签: {e}"),
+        Ok(_) => panic!("cmd 书签不应可路径跳转"),
+    }
+    match exec_command_impl(&mut state, "delbmarks sd") {
+        Err(e) => assert!(e.contains("无书签可清除"), "{e}"),
+        Ok(_) => panic!("delbmarks 不应清除 cmd 书签"),
+    }
+    assert_eq!(
+        crate::frecency::cmd_bookmark_at(&db, "sd").as_deref(),
+        Some("sort name desc"),
+        "cmd 书签保持"
+    );
+
+    // delbmarks! 相对路径 + `..` 归一化后匹配存储绝对路径。
+    assert!(matches!(
+        exec_command_impl(&mut state, "delbmarks! sub/../a.txt"),
+        Ok(ExecOutcome::Done { msg: Some(m) }) if m.contains("1")
+    ));
+    let entries = load_jump_entries(&state, JumpKind::Unified).unwrap();
+    assert!(
+        entries
+            .iter()
+            .any(|e| e.path == file_path && e.keyword.is_empty())
+    );
+    assert!(
+        entries
+            .iter()
+            .any(|e| e.path == root_path && e.keyword == "dbook")
+    );
+
+    // 恢复 file 书签后，用反斜杠写法的路径也应清除。
+    crate::frecency::set_keyword_topic_at(&db, &pending, &file_path, "file", "fbook").unwrap();
+    let backslash = file_path.replace('/', "\\");
+    assert!(matches!(
+        exec_command_impl(&mut state, &format!("delbmarks! {backslash}")),
+        Ok(ExecOutcome::Done { msg: Some(m) }) if m.contains("1")
+    ));
+    // 无参 delbmarks 清除剩余路径书签（不触 cmd）。
+    assert!(matches!(
+        exec_command_impl(&mut state, "delbmarks"),
+        Ok(ExecOutcome::Done { .. })
+    ));
+    let entries = load_jump_entries(&state, JumpKind::Unified).unwrap();
+    assert!(
+        entries
+            .iter()
+            .filter(|e| e.topic != "cmd")
+            .all(|e| e.keyword.is_empty())
+    );
+    assert_eq!(
+        crate::frecency::cmd_bookmark_at(&db, "sd").as_deref(),
+        Some("sort name desc"),
+        "无参 delbmarks 后 cmd 书签仍保持"
+    );
+}
+
+#[test]
+fn fix_bmark_tag_tag_delete_focus_and_job_completion_clears_tags() {
+    let tmp = TempDir::new().unwrap();
+    let right = tmp.path().join("right");
+    fs::create_dir(&right).unwrap();
+    fs::write(tmp.path().join("left.txt"), "L").unwrap();
+    fs::write(right.join("r.txt"), "R").unwrap();
+    let cfg = Config::default();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), cfg.clone()).unwrap());
+    state.active_tab_mut().right = crate::tab::Pane::from_physical(&right, cfg).unwrap();
+    state.active_tab_mut().focus = crate::tab::Focus::Right;
+
+    // 仅右栏有标记、焦点右栏 → 确認删除（旧实现误报无标记）。
+    state.active_tab_mut().right.tags.insert("r.txt".to_owned());
+    assert_eq!(
+        exec_command_impl(&mut state, "tag delete"),
+        Ok(ExecOutcome::ConfirmTagDelete)
+    );
+    // 仅左栏有标记、焦点右栏 → 无标记（旧实现误弹确认）。
+    state.active_tab_mut().right.tags.clear();
+    state.active_tab_mut().tags.insert("left.txt".to_owned());
+    match exec_command_impl(&mut state, "tag delete") {
+        Ok(ExecOutcome::Done { msg: Some(m) }) => assert_eq!(m, "tag: 无标记文件"),
+        other => panic!("expected Done 无标记, got {other:?}"),
+    }
+
+    // :tag copy 来源右栏 → SpawnJob 记录 clear_tags_pane=Right；job 完成
+    // 只清右栏标记，左栏保留。
+    state.active_tab_mut().right.tags.insert("r.txt".to_owned());
+    let dest = tmp.path().join("dest");
+    fs::create_dir(&dest).unwrap();
+    let outcome = exec_command_impl(&mut state, &format!("tag copy {}", dest.display())).unwrap();
+    let clear_tags_pane = match outcome {
+        ExecOutcome::SpawnJob {
+            op,
+            names,
+            clear_tags_pane,
+            ..
+        } => {
+            assert_eq!(op, "copy");
+            assert_eq!(names, vec!["r.txt".to_owned()]);
+            clear_tags_pane
+        }
+        other => panic!("expected SpawnJob, got {other:?}"),
+    };
+    assert_eq!(clear_tags_pane, Some(crate::tab::Focus::Right));
+    let job_id = state.add_job("copy", 1, "x", "y");
+    state.apply_job_update(crate::state::JobUpdate {
+        job_id,
+        tab_id: 0,
+        ops: Vec::new(),
+        status: crate::state::JobStatus::Done {
+            summary: "copy: 1 项完成".to_owned(),
+        },
+        clear_tags_pane,
+    });
+    assert!(!state.active_tab().right.tags.contains("r.txt"));
+    assert!(state.active_tab().tags.contains("left.txt"));
+}
+
+#[test]
+fn fix_bmark_tag_right_quickjump_does_not_pollute_left_history() {
+    let tmp = TempDir::new().unwrap();
+    let left = tmp.path().join("left");
+    let right = tmp.path().join("right");
+    let target = tmp.path().join("target");
+    fs::create_dir_all(&left).unwrap();
+    fs::create_dir_all(&right).unwrap();
+    fs::create_dir_all(&target).unwrap();
+    let db_tmp = TempDir::new().unwrap();
+    let db = db_tmp.path().join("frecency.redb");
+    let pending = db_tmp.path().join("events.pending");
+    let target_path = target.to_string_lossy().replace('\\', "/");
+    crate::frecency::set_keyword_topic_at(&db, &pending, &target_path, "dir", "z").unwrap();
+
+    let cfg = Config::default();
+    let mut state = AppState::new(Tab::from_physical(&left, cfg.clone()).unwrap());
+    state.active_tab_mut().right = crate::tab::Pane::from_physical(&right, cfg.clone()).unwrap();
+    state.active_tab_mut().focus = crate::tab::Focus::Right;
+    state.frecency_db_override = Some(db);
+
+    let layers = config::keymap_layers();
+    let keymap = crate::keymap::Keymap::with_layers(layers.prepend, layers.append, layers.replace);
+    let mut input = InputState::with_keymap(keymap);
+    let mut msg = None;
+    let history_before = state.active_tab().history.clone();
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('\''),
+        KeyModifiers::NONE,
+    );
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('z'),
+        KeyModifiers::NONE,
+    );
+    assert!(msg.as_deref().unwrap().contains("跳转目录"), "{msg:?}");
+    assert_eq!(state.active_tab().focus, crate::tab::Focus::Right);
+    assert_eq!(
+        state.active_tab().right.location,
+        Location::Physical(target.clone())
+    );
+    assert_eq!(
+        state.active_tab().location,
+        Location::Physical(left.clone())
+    );
+    assert_eq!(
+        state.active_tab().history.len(),
+        history_before.len(),
+        "右栏投影跳转不得写入左栏 history"
+    );
+
+    // :bmgo 在右栏焦点下同样不污染左 history。
+    state.active_tab_mut().right = crate::tab::Pane::from_physical(&right, cfg).unwrap();
+    state.active_tab_mut().focus = crate::tab::Focus::Right;
+    let history_before = state.active_tab().history.clone();
+    let outcome = exec_command_impl(&mut state, "bmgo z").unwrap();
+    assert!(matches!(outcome, ExecOutcome::Done { msg: Some(m) } if m.contains("跳转目录")));
+    assert_eq!(
+        state.active_tab().right.location,
+        Location::Physical(target)
+    );
+    assert_eq!(state.active_tab().history.len(), history_before.len());
+}

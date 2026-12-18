@@ -2270,5 +2270,5 @@
 > 来源：用户确认修复 CONFIRM-BMARK-TAG 的 1–6 项，并约定：写入新 mark 清除旧路径同 keyword；`:bmark` 与 `m<char>` 一致支持目录/文件/`..` 行；`:bmark` 收缩为单 tag 并同步提示与文档（其余命令书签隔离等按 CONFIRM 建议）。编号冲突检查：`FIX-BMARK-TAG` 前缀零命中。不新增 crate/配置项、不自动发版。
 
 - [ ] FIX-BMARK-TAG-1 复现/根因与契约先行（DOC/FIX）：NOTES 记录 1–6 项复现与根因、用户约定与设计决策；更新 SPEC M3/M16/M25-2、FRECENCY-CONTRACT §2.3、TASKS 登记
-- [ ] FIX-BMARK-TAG-2 实现与回归（FIX/FEAT）：路径 keyword 单槽清理（包含 compaction/时钟一致性）；`m`/`:bmark`/`:keyword` 目标统一与 `:bmark` 单 tag；路径书签命令过滤 cmd topic；`:delbmarks!` 路径归一化；`:tag delete` 焦点守卫与 copy/move 完成清标记；右栏投影跳转不污染左 history；隔离 frecency store 回归测试
+- [x] FIX-BMARK-TAG-2 实现与回归（FIX/FEAT）：路径 keyword 单槽清理（含 compaction/时钟一致性）；`m`/`:bmark`/`:keyword` 目标统一与 `:bmark` 单 tag；路径书签命令过滤 cmd topic；`:delbmarks!`（兼空格写法）路径归一化；`:tag delete` 焦点守卫与 copy/move 完成清标记；右栏投影跳转不污染左 history；隔离 frecency store 回归 6 项（2026-12-18 完成：全量 1137 lib + 14 CLI 串行通过）
 - [ ] FIX-BMARK-TAG-3 验收与文档同步（DOC）：GUIDE/help/CHANGELOG/ACCEPTANCE §225/PLAN/STATE/NOTES/TASKS 同步；L0 全过（fmt/clippy all-targets/build/test/harness/--version/--help）

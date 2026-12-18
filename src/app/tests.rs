@@ -236,6 +236,7 @@ fn run_job_from_outcome(
             names,
             target,
             base,
+            ..
         }) => {
             let (ops, status) = execute_job_body(
                 &op,

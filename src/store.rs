@@ -13,7 +13,7 @@
 // M8-2 仅固化 schema 与 tick 语义；消费方：M8-3（record 子命令）、
 // M8-4（重放评分）、M8-5（compaction）。
 
-use crate::frecency::{EntryRecord, SnapshotEntry};
+use crate::frecency::{EntryKind, EntryRecord, SnapshotEntry};
 use redb::{ReadableDatabase, ReadableTable};
 use std::path::{Path, PathBuf};
 
@@ -169,6 +169,7 @@ impl Store {
                 .map_err(io_err("meta 写入失败"))?;
 
             // 类型时钟推进（dir/file 各自独立；缺失则以全局序号起点初始化）。
+            // FRECENCY-CONTRACT §2.3：Keyword/Remove 是元数据/墓碑，不推进类型时钟。
             let clock_key = if record.topic == "dir" {
                 META_DIR_TICK
             } else if record.topic == "cmd" {
@@ -176,9 +177,23 @@ impl Store {
             } else {
                 META_FILE_TICK
             };
+            let advance_clock = !matches!(record.kind, EntryKind::Keyword | EntryKind::Remove);
             let new_clock = match meta.get(clock_key).map_err(io_err("meta 读取失败"))? {
-                Some(v) => v.value() + 1,
-                None => cur + 1, // 旧库无该时钟：自当前全局值连续分叉
+                Some(v) => {
+                    if advance_clock {
+                        v.value() + 1
+                    } else {
+                        v.value()
+                    }
+                }
+                // 旧库无该时钟：自当前全局值连续分叉；元数据事件不推进。
+                None => {
+                    if advance_clock {
+                        cur + 1
+                    } else {
+                        cur
+                    }
+                }
             };
             meta.insert(clock_key, new_clock)
                 .map_err(io_err("meta 写入失败"))?;
@@ -230,7 +245,9 @@ impl Store {
                     "cmd" => 2,
                     _ => 1,
                 };
-                clocks[slot].1 += 1;
+                if !matches!(record.kind, EntryKind::Keyword | EntryKind::Remove) {
+                    clocks[slot].1 += 1;
+                }
                 meta.insert(clocks[slot].0, clocks[slot].1)
                     .map_err(io_err("meta 写入失败"))?;
                 let mut rec = record.clone();
