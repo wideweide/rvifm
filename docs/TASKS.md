@@ -2219,3 +2219,13 @@
 - [x] IMGUX-FIX-2 静态 WebP 与缓存/预取竞态修复（FIX）：`decode_frame_for_preview` webp page0 动画解码失败回退静态 `decode_for_preview`；`ensure_image_preview_page` 命中在途预取 key 直接提升主任务；`drain_preview_results` 先校验 generation 再清 pending、接受主结果必置 changed；补回归测试
 - [x] IMGUX-FIX-3 缩略图网格无边框/文件名下方/统一尺寸/向下滚动（FEAT）：去边框、下方居中文件名+焦点反显、floor 固定完整格尺寸、焦点行超视口自动滚动与可见项渲染；回归测试
 - [x] IMGUX-FIX-4 验收与文档同步（DOC）：ACCEPTANCE §220 勾选可自动项（人工视觉 deferred）、GUIDE/help/STATE/PLAN/CHANGELOG 同步；L0 全过
+
+
+## IMGUX-FIX2 — Sixel 超长载荷回退、缩略图紧凑布局与异步加载过渡（2026-12-18 用户复测反馈；见 SPEC IMGUX-FIX2 / VIEW-CONTRACT §3.5/§4/§4.2 / NOTES「IMGUX-FIX2」）
+
+> 来源：用户复测反馈 `diff.png`/`D810...jpg` 按 w 仍空白、网格缩略图与文件名及行列间隔大、S2 Enter 进网格有等待需盲文加载过渡、要求把本会话需要但未整理到契约的内容整理到契约。根因见 NOTES「IMGUX-FIX2」。编号冲突检查：`IMGUX-FIX2` 前缀零命中。不新增 crate/配置项，不自动发版。
+
+- [ ] IMGUX-FIX2-1 复现/根因与契约先行（DOC/FIX）：NOTES 记录 tmux INPUT_BUF_LIMIT=1MiB 丢弃超长 Sixel DCS（diff 1.56MB / D810 2.25MB 空白，01.jpg 0.46MB 正常）、缩略图 192px 不放大造成空隙、网格同步解码阻塞；SPEC IMGUX-FIX2 + VIEW-CONTRACT §3.5/§4/§4.2 写死 Sixel 载荷回退、紧凑格/放大填充、异步缩略图 spinner；TASKS 登记
+- [ ] IMGUX-FIX2-2 Sixel 超长载荷回退 halfblocks（FIX）：编码结果超过 900KB 时标记 fallback 并 empty_protocol，渲染重建同 cell 尺度 halfblocks ThreadPreview 重编码；图片/PDF 线程协议槽均适用；回归测试 + pty diff/D810 验证
+- [ ] IMGUX-FIX2-3 缩略图紧凑布局与异步加载过渡（FEAT）：网格 14×10 格、gap 1、512px 解码+格内放大填充；后台 `Thumb` 作业/限流/代次/结果收割；缺失格盲文 spinner+加载中（静态降级）；进入/退出网格取消旧代次；回归测试
+- [ ] IMGUX-FIX2-4 契约整理与验收同步（DOC）：全面核对本会话 SPEC/VIEW-CONTRACT/GUIDE/help/ACCEPTANCE §221/STATE/PLAN/CHANGELOG；L0 全过
