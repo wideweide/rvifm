@@ -1387,6 +1387,7 @@ fn run_with_initial_mode(
         // PERF-FIX P0b：图片解码同样受 view_mode 门控——S0（未按 w / :view）不触发，
         // 对齐 special 预览的 `view_mode` 门控（本轮日志证实 S0 滚动经过 png/jpg 仍解码）。
         if state.active_tab().view_mode
+            && state.active_tab().thumb_grid.is_none()
             && let Some((path, full)) = state.rendered_image_target()
             && full
             && crate::preview::preview_kind(&path) == crate::preview::PreviewKind::Image
@@ -1406,6 +1407,8 @@ fn run_with_initial_mode(
         }
         // IMGUX：仅当前图片稳定解码后预取相邻图片（快速滚动/防抖期不触发）。
         state.maybe_prefetch_adjacent_image();
+        // IMGUX-FIX2：网格模式按当前可见行异步调度缩略图解码。
+        state.schedule_visible_thumbs();
         // M60-4：Office/归档/PDF 文本的重型解析走后台（PDF 视觉页仍需 Frame，留在 UI 线程）。
         // PERF-FIX P0：预览门控——非 view 模式（未按 w）不触发重型解析，
         // 对齐 refresh_viewer_follow 的 `!view_mode` 门控（tab.rs）。

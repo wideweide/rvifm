@@ -3382,6 +3382,7 @@ pub(crate) fn handle_key(
                         .and_then(|g| g.paths.get(g.focus).cloned())
                 };
                 if let Some(path) = path {
+                    state.reset_thumb_loads();
                     let tab = state.active_tab_mut();
                     tab.thumb_grid = None;
                     tab.select_focused_path(&path);
@@ -3394,6 +3395,7 @@ pub(crate) fn handle_key(
                 return Outcome::Continue;
             }
             KeyCode::Esc => {
+                state.reset_thumb_loads();
                 state.active_tab_mut().thumb_grid = None;
                 *msg = Some("thumbs: 已退出缩略图网格".to_owned());
                 return Outcome::Continue;
@@ -3463,6 +3465,7 @@ pub(crate) fn handle_key(
                     if let Some(p) = paths.get(focus) {
                         state.active_tab_mut().select_focused_path(p);
                     }
+                    state.reset_thumb_loads();
                     let tab = state.active_tab_mut();
                     tab.thumb_grid = Some(crate::thumbs::ThumbGrid::new(paths, focus));
                     tab.preview_focus = false;

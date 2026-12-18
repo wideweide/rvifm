@@ -639,6 +639,9 @@ pub struct AppState {
     pub pdf_thread_preview: std::cell::RefCell<Option<ThreadPreview>>,
     /// THUMB-GRID：缩略图解码缓存（路径 → 图；满则整体清空）。
     pub thumb_cache: crate::thumbs::ThumbCache,
+    /// IMGUX-FIX2：网格缩略图后台在途路径与代次（离开/重进网格递增丢弃旧结果）。
+    pub thumb_pending: std::collections::HashSet<PathBuf>,
+    pub thumb_generation: u64,
     /// M60-4：Office/归档/PDF 文本预览的后台行缓存（仅内存）。
     pub special_preview: PreviewCache<PathBuf, (PathBuf, Vec<String>)>,
     /// M97：Markdown 样式行后台渲染结果（与 viewer 同源导航）。
@@ -1123,6 +1126,8 @@ pub enum PreviewJobKind {
     Image {
         page: u32,
     },
+    /// IMGUX-FIX2：缩略图网格后台解码结果（写入 thumb_cache）。
+    Thumb,
     Special,
     /// PP-8-S2：PDF 视觉页在后台栅格化完成（PNG 写入 PAGE_CACHE，结果只用于清 pending）。
     PdfPage {
@@ -1340,6 +1345,11 @@ pub struct ThreadPreview {
     /// PREVIEW-FIX：后台 resize+encode 请求在途（`ThreadProtocol` 已取走 inner）。
     /// 纳入 `has_pending_background_work`，避免 idle skip 吞掉结果帧。
     pub pending: bool,
+    /// IMGUX-FIX2：当前协议已切换 halfblocks 回退。
+    pub fallback_halfblocks: bool,
+    /// IMGUX-FIX2：Sixel 超限后待下一帧按 halfblocks 重建（一次性标志，
+    /// 避免把 halfblocks 编码在途的 protocol_type=None 误判为需重建）。
+    pub pending_fallback_rebuild: bool,
 }
 
 /// SEARCH-UX-1：面板类列表（frecency 面板 / 搜索视图）选中项变化后的防抖判定——
@@ -1397,6 +1407,8 @@ impl AppState {
         self.special_pending.is_some()
             || self.md_preview_pending.is_some()
             || self.image_pending.is_some()
+            // IMGUX-FIX2：网格缩略图在途期间驱动 spinner 动画帧与结果重绘。
+            || !self.thumb_pending.is_empty()
             // PDF-LIMIT：后台 PDF 视觉页结果到达时必须重画，否则 idle skip 吞掉帧。
             || self.pdf_page_pending.is_some()
             // PREVIEW-FIX：Viewer 文本载荷与线程化协议 resize 结果也属于后台工作。
@@ -2214,6 +2226,58 @@ impl AppState {
         }
     }
 
+    /// IMGUX-FIX2：进入/退出网格时重置缩略图加载代次并清空在途标记，
+    /// 使旧 worker 结果被丢弃、spinner 状态不残留。
+    pub fn reset_thumb_loads(&mut self) {
+        self.thumb_generation = self.thumb_generation.wrapping_add(1);
+        self.thumb_pending.clear();
+    }
+
+    /// IMGUX-FIX2：后台调度当前网格可见行的缩略图解码（渲染线程不同步解码）。
+    /// 每轮最多占满 `PreviewSlot` 空闲槽位；缓存命中/已失败（零尺寸占位）跳过。
+    pub fn schedule_visible_thumbs(&mut self) {
+        let paths = match self.active_tab().thumb_grid.as_ref() {
+            Some(grid) if self.active_tab().view_mode => grid.visible_paths(),
+            Some(_) => return,
+            None => {
+                if !self.thumb_pending.is_empty() {
+                    self.reset_thumb_loads();
+                }
+                return;
+            }
+        };
+        if paths.is_empty() {
+            return;
+        }
+        for path in paths {
+            if self.thumb_cache.borrow().contains_key(&path) || self.thumb_pending.contains(&path) {
+                continue;
+            }
+            let Some(slot) = PreviewSlot::acquire() else {
+                break;
+            };
+            self.thumb_pending.insert(path.clone());
+            let generation = self.thumb_generation;
+            let tx = self.preview_tx.clone();
+            std::thread::spawn(move || {
+                let _slot = slot;
+                let image =
+                    crate::image::decode_for_preview(&path, crate::thumbs::THUMB_MAX_SIDE).ok();
+                let _ = tx.send(PreviewJobResult {
+                    generation,
+                    kind: PreviewJobKind::Thumb,
+                    payload: crate::preview::ViewerPayload {
+                        path,
+                        lines: Vec::new(),
+                        total: 0,
+                        hex: false,
+                    },
+                    image,
+                });
+            });
+        }
+    }
+
     /// M92-2：按可见行补齐 size/mtime/perm（懒加载属性第二阶段）。
     pub fn fill_visible_attrs(&mut self, tab_id: usize, right: bool, start: usize, count: usize) {
         // SCROLL-PERF：可观测性——批量 stat 条数与总耗时（disabled 时零开销）。
@@ -2532,14 +2596,32 @@ impl AppState {
                         let accepted = preview_state.proto.update_resized_protocol(response);
                         if accepted {
                             preview_state.retry_after = None;
-                        } else if preview_state.proto.protocol_type().is_none() {
-                            // 旧 id 响应被拒且当前无可用协议：保留 pending 进入
-                            // 节流重试，避免 idle skip 让重试永不执行。
-                            preview_state.retry_after = Some(
-                                std::time::Instant::now() + std::time::Duration::from_millis(1000),
-                            );
+                            // IMGUX-FIX2：Sixel 载荷超限（tmux 等缓冲上限）→ 当前图片
+                            // 标记回退，清空协议让下一帧按 halfblocks 重建重编码。
+                            let oversized = preview_state
+                                .proto
+                                .protocol_type()
+                                .is_some_and(crate::image::stateful_protocol_sixel_oversized);
+                            if oversized {
+                                preview_state.fallback_halfblocks = true;
+                                preview_state.pending_fallback_rebuild = true;
+                                preview_state.proto.empty_protocol();
+                                preview_state.pending = false;
+                            } else {
+                                preview_state.pending =
+                                    preview_state.proto.protocol_type().is_none();
+                            }
+                        } else {
+                            if preview_state.proto.protocol_type().is_none() {
+                                // 旧 id 响应被拒且当前无可用协议：保留 pending 进入
+                                // 节流重试，避免 idle skip 让重试永不执行。
+                                preview_state.retry_after = Some(
+                                    std::time::Instant::now()
+                                        + std::time::Duration::from_millis(1000),
+                                );
+                            }
+                            preview_state.pending = preview_state.proto.protocol_type().is_none();
                         }
-                        preview_state.pending = preview_state.proto.protocol_type().is_none();
                         changed = true;
                     }
                     Ok(Err(())) => {
@@ -2801,6 +2883,23 @@ impl AppState {
                         }
                     }
                 }
+                PreviewJobKind::Thumb => {
+                    let path = result.payload.path.clone();
+                    if result.generation != self.thumb_generation {
+                        crate::perf_log::inc_preview_dropped();
+                        continue;
+                    }
+                    self.thumb_pending.remove(&path);
+                    let img = result
+                        .image
+                        .unwrap_or_else(|| image::DynamicImage::new_rgba8(0, 0));
+                    let mut borrow = self.thumb_cache.borrow_mut();
+                    if borrow.len() >= crate::thumbs::THUMB_CACHE_CAP {
+                        borrow.clear();
+                    }
+                    borrow.insert(path, img);
+                    changed = true;
+                }
                 PreviewJobKind::Special => {
                     changed = true;
                     if result.generation != self.preview_generation {
@@ -2936,6 +3035,8 @@ impl AppState {
             pdf_preview_failed: None,
             pdf_thread_preview: std::cell::RefCell::new(None),
             thumb_cache: std::cell::RefCell::new(std::collections::HashMap::new()),
+            thumb_pending: std::collections::HashSet::new(),
+            thumb_generation: 0,
             special_preview: PreviewCache::new(8),
             statusline_text: None,
             statusline_tx,

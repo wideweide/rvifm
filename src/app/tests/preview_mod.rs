@@ -1702,6 +1702,85 @@ fn imgux_fix_primary_promotes_inflight_prefetch() {
 }
 
 #[test]
+fn imgux_fix2_thumb_loader_schedules_visible_only_and_caches() {
+    // IMGUX-FIX2：网格异步加载只调度当前可见行；结果经 preview_rx 收割入缓存；
+    // retire 后旧代次结果被丢弃。
+    let tmp = TempDir::new().unwrap();
+    let names: Vec<String> = (0..8).map(|i| format!("img{i}.png")).collect();
+    for name in &names {
+        image::DynamicImage::new_rgb8(4, 4)
+            .save(tmp.path().join(name))
+            .unwrap();
+    }
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    assert!(exec_command_impl(&mut state, "thumbs").is_ok());
+    {
+        let grid = state.active_tab().thumb_grid.as_ref().unwrap();
+        grid.cols.set(3);
+        grid.visible_rows.set(2);
+        grid.scroll_row.set(1); // 可见 row1..row2 => 索引 3..7
+    }
+    let visible: Vec<PathBuf> = (3..8)
+        .map(|i| tmp.path().join(format!("img{i}.png")))
+        .collect();
+    let hidden: Vec<PathBuf> = (0..3)
+        .map(|i| tmp.path().join(format!("img{i}.png")))
+        .collect();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(8);
+    let mut last_schedule = std::time::Instant::now() - std::time::Duration::from_secs(1);
+    while !visibility_done(&state, &visible) && std::time::Instant::now() < deadline {
+        if last_schedule.elapsed() >= std::time::Duration::from_millis(5) {
+            state.schedule_visible_thumbs();
+            last_schedule = std::time::Instant::now();
+        }
+        state.drain_preview_results();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert!(
+        visible
+            .iter()
+            .all(|p| state.thumb_cache.borrow().contains_key(p)),
+        "所有可见缩略图应加载完成"
+    );
+    assert!(
+        hidden
+            .iter()
+            .all(|p| !state.thumb_cache.borrow().contains_key(p)),
+        "不可见行不应被调度解码"
+    );
+    assert!(state.thumb_pending.is_empty());
+
+    // 旧代次 Thumb 结果不得写入当前网格缓存。
+    let extra = tmp.path().join("late.png");
+    let old_gen = state.thumb_generation;
+    state.reset_thumb_loads();
+    state
+        .preview_tx
+        .send(crate::state::PreviewJobResult {
+            generation: old_gen,
+            kind: crate::state::PreviewJobKind::Thumb,
+            payload: crate::preview::ViewerPayload {
+                path: extra.clone(),
+                lines: Vec::new(),
+                total: 0,
+                hex: false,
+            },
+            image: Some(image::DynamicImage::new_rgb8(2, 2)),
+        })
+        .unwrap();
+    state.drain_preview_results();
+    assert!(
+        !state.thumb_cache.borrow().contains_key(&extra),
+        "旧代次缩略图结果应丢弃"
+    );
+}
+
+fn visibility_done(state: &AppState, paths: &[PathBuf]) -> bool {
+    let cache = state.thumb_cache.borrow();
+    paths.iter().all(|p| cache.contains_key(p))
+}
+
+#[test]
 fn fix8_frecency_preview_uses_view_renderer_for_images_and_text() {
     let tmp = TempDir::new().unwrap();
     let text_path = tmp.path().join("sample.rs");
@@ -4181,6 +4260,8 @@ fn fix21_invalidate_image_protocol_caches_clears_both_slots() {
             rx: resp_rx,
             retry_after: None,
             pending: false,
+            fallback_halfblocks: false,
+            pending_fallback_rebuild: false,
         }
     };
     *state.thread_preview.borrow_mut() = Some(mk(tmp.path().join("a.png")));

@@ -5290,6 +5290,7 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
         Some("thumbs") => {
             // THUMB-GRID：缩略图网格（当前目录全部图片；解码/编码与
             // 单图预览同源）。
+            state.reset_thumb_loads();
             let tab = state.active_tab_mut();
             if tab.thumb_grid.is_some() {
                 tab.thumb_grid = None;

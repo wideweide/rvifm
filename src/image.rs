@@ -100,11 +100,43 @@ fn plan_image(area: Rect, img_w: u32, img_h: u32, fw: f64, fh: f64) -> ImagePlan
     }
 }
 
+/// IMGUX-FIX2：网格缩略图专用几何——允许等比放大以填满单元格。
+fn plan_image_scaled(area: Rect, img_w: u32, img_h: u32, fw: f64, fh: f64) -> ImagePlan {
+    let fw = fw.round().max(1.0) as u32;
+    let fh = fh.round().max(1.0) as u32;
+    ImagePlan {
+        rect: fit_centered_rect_scaled(area, img_w, img_h, fw, fh),
+        crop_px: None,
+    }
+}
+
 /// M117：按当前渲染协议的像素/单元格尺度，计算图片在预览区内的绘制矩形。
 /// - 小于预览区：按实际单元尺寸（不放大）水平+垂直居中；
 /// - 超过预览区：等比缩放到「宽/高约束中较小的比例」完整可见，不裁剪、不拉伸；
 /// - `fw/fh` 是协议字体单元（`Picker::font_size`），判断与取整都以它为准。
 pub(crate) fn fit_centered_rect(area: Rect, img_w: u32, img_h: u32, fw: u32, fh: u32) -> Rect {
+    fit_centered_rect_mode(area, img_w, img_h, fw, fh, false)
+}
+
+/// IMGUX-FIX2：允许等比放大填充（网格缩略图专用；普通预览仍用不放大版本）。
+pub(crate) fn fit_centered_rect_scaled(
+    area: Rect,
+    img_w: u32,
+    img_h: u32,
+    fw: u32,
+    fh: u32,
+) -> Rect {
+    fit_centered_rect_mode(area, img_w, img_h, fw, fh, true)
+}
+
+fn fit_centered_rect_mode(
+    area: Rect,
+    img_w: u32,
+    img_h: u32,
+    fw: u32,
+    fh: u32,
+    allow_upscale: bool,
+) -> Rect {
     if area.width == 0 || area.height == 0 {
         return area;
     }
@@ -112,10 +144,14 @@ pub(crate) fn fit_centered_rect(area: Rect, img_w: u32, img_h: u32, fw: u32, fh:
     let ih = img_h.max(1) as f64;
     let fw = fw.max(1) as u64;
     let fh = fh.max(1) as u64;
-    // 像素预算 → 取宽高约束中较小的缩放比例；`Fit` 语义不放大。
-    let target_w = (area.width as u64 * fw).min(iw as u64) as f64;
-    let target_h = (area.height as u64 * fh).min(ih as u64) as f64;
-    let ratio = (target_w / iw).min(target_h / ih);
+    // 像素预算 → 取宽高约束中较小的缩放比例；普通预览 `Fit` 不放大，网格允许放大。
+    let mut target_w = area.width as u64 * fw;
+    let mut target_h = area.height as u64 * fh;
+    if !allow_upscale {
+        target_w = target_w.min(iw as u64);
+        target_h = target_h.min(ih as u64);
+    }
+    let ratio = (target_w as f64 / iw).min(target_h as f64 / ih);
     let out_w = ((iw * ratio).round() as u64).max(1);
     let out_h = ((ih * ratio).round() as u64).max(1);
     let width = out_w.div_ceil(fw).max(1).min(area.width as u64) as u16;
@@ -159,6 +195,15 @@ pub fn decode(path: &Path) -> std::io::Result<image::DynamicImage> {
 /// 预缩放在解码线程执行，不阻塞 UI；保持 1600 上限不变，仅提升缩放质量，
 /// 避免 Nearest 两次采样造成的锯齿/细节丢失。
 pub const PREVIEW_MAX_SIDE: u32 = 1600;
+
+/// IMGUX-FIX2：Sixel 单条 DCS 载荷安全阈值——低于 tmux 3.4 `INPUT_BUF_LIMIT`
+///（1,048,576 字节），避免复杂/抖动图编码超过 1MiB 被 tmux 丢弃导致空白。
+pub(crate) const SIXEL_MAX_PAYLOAD_BYTES: usize = 900_000;
+
+/// IMGUX-FIX2：判定线程化 Sixel 编码结果是否超过可安全传输的载荷上限。
+pub(crate) fn stateful_protocol_sixel_oversized(ty: &StatefulProtocolType) -> bool {
+    matches!(ty, StatefulProtocolType::Sixel(s) if s.data.len() > SIXEL_MAX_PAYLOAD_BYTES)
+}
 
 pub fn decode_for_preview(path: &Path, max_side: u32) -> std::io::Result<image::DynamicImage> {
     let img = decode(path)?;
@@ -664,6 +709,18 @@ impl ImageEngine {
         )
     }
 
+    /// IMGUX-FIX2：Sixel 载荷过大时的当前图片回退——使用相同物理 cell 尺度
+    /// 构建 halfblocks 状态协议（不改变全局协议探测结果）。
+    pub(crate) fn resize_protocol_halfblocks(&self, img: image::DynamicImage) -> StatefulProtocol {
+        self.probe_if_pending();
+        StatefulProtocol::new(
+            img,
+            self.cell_size.get(),
+            None,
+            StatefulProtocolType::Halfblocks(Halfblocks::default()),
+        )
+    }
+
     fn stateful_protocol_type(&self) -> StatefulProtocolType {
         let picker = self.picker.borrow();
         let is_tmux = picker.tmux_detected();
@@ -731,12 +788,34 @@ impl ImageEngine {
         Ok(())
     }
 
+    /// IMGUX-FIX2：网格缩略图渲染——允许等比放大填满单元格（与普通预览几何隔离）。
+    pub(crate) fn render_dynamic_scaled(
+        &self,
+        frame: &mut Frame<'_>,
+        area: Rect,
+        img: image::DynamicImage,
+    ) -> std::io::Result<()> {
+        let (protocol, rect) = self.encode_for_area_mode(img, area, frame.area(), true)?;
+        frame.render_widget(Image::new(&protocol), rect);
+        Ok(())
+    }
+
     /// M62-2：把已解码图编码为协议 + 绘制矩形（可缓存复用，避免每帧重编码）。
     pub(crate) fn encode_for_area(
         &self,
         img: image::DynamicImage,
         area: Rect,
         frame_area: Rect,
+    ) -> std::io::Result<(ratatui_image::protocol::Protocol, Rect)> {
+        self.encode_for_area_mode(img, area, frame_area, false)
+    }
+
+    fn encode_for_area_mode(
+        &self,
+        img: image::DynamicImage,
+        area: Rect,
+        frame_area: Rect,
+        allow_upscale: bool,
     ) -> std::io::Result<(ratatui_image::protocol::Protocol, Rect)> {
         // M46-1：只与调用方传入的预览 pane 相交（不再拿整帧兜底）。
         let area = area.intersection(frame_area);
@@ -750,13 +829,23 @@ impl ImageEngine {
         self.probe_if_pending();
         // M45-4a：字体尺寸合理性钳制（物理 cell 优先，Picker 查询兜底）。
         let fs = self.cell_size.get();
-        let plan = plan_image(
-            area,
-            img.width(),
-            img.height(),
-            fs.width.max(1) as f64,
-            fs.height.max(1) as f64,
-        );
+        let plan = if allow_upscale {
+            plan_image_scaled(
+                area,
+                img.width(),
+                img.height(),
+                fs.width.max(1) as f64,
+                fs.height.max(1) as f64,
+            )
+        } else {
+            plan_image(
+                area,
+                img.width(),
+                img.height(),
+                fs.width.max(1) as f64,
+                fs.height.max(1) as f64,
+            )
+        };
         // 超高图：把源图裁到与窗格等高的像素带，协议尺寸 == 绘制矩形，
         // 原生协议不再生成超出窗格的绝对定位图形（M46-1）。
         let img = match plan.crop_px {
@@ -1259,5 +1348,51 @@ mod tests {
         let decoded = decode_frame_for_preview(&path, 0, 1024).unwrap();
         assert_eq!((decoded.width(), decoded.height()), (3, 2));
         assert!(decode_frame_for_preview(&path, 1, 1024).is_err());
+    }
+    #[test]
+    fn imgux_fix2_fit_centered_rect_scaled_allows_upscale_only_for_grid() {
+        let area = Rect::new(0, 0, 14, 9);
+        // 普通预览：小图不放大（8x8 → 8x4 halfblocks 尺寸）。
+        let normal = fit_centered_rect(area, 8, 8, 1, 2);
+        assert_eq!((normal.width, normal.height), (8, 4));
+        // 网格允许放大：8x8 在 14x9 cell（像素预算 14x18）→ 宽满 14 列、高 7 行。
+        let scaled = fit_centered_rect_scaled(area, 8, 8, 1, 2);
+        assert_eq!((scaled.width, scaled.height), (14, 7));
+        // 大图缩放结果与普通一致（不会超过 area）。
+        assert_eq!(
+            fit_centered_rect(area, 600, 600, 1, 2),
+            fit_centered_rect_scaled(area, 600, 600, 1, 2)
+        );
+    }
+
+    #[test]
+    fn imgux_fix2_sixel_payload_threshold_and_halfblocks_fallback_protocol() {
+        use ratatui_image::picker::ProtocolType;
+        let small = StatefulProtocolType::Sixel(Sixel {
+            data: "x".repeat(10),
+            ..Default::default()
+        });
+        assert!(!stateful_protocol_sixel_oversized(&small));
+        let huge = StatefulProtocolType::Sixel(Sixel {
+            data: "x".repeat(SIXEL_MAX_PAYLOAD_BYTES + 1),
+            ..Default::default()
+        });
+        assert!(stateful_protocol_sixel_oversized(&huge));
+        assert!(!stateful_protocol_sixel_oversized(
+            &StatefulProtocolType::Halfblocks(Halfblocks::default())
+        ));
+        // 即使引擎协议为 Sixel，回退协议也固定 halfblocks 且保留 cell 尺度。
+        let mut picker = Picker::halfblocks();
+        picker.set_protocol_type(ProtocolType::Sixel);
+        let engine = ImageEngine {
+            picker: std::cell::RefCell::new(picker),
+            probe_pending: std::cell::Cell::new(false),
+            cell_size: std::cell::Cell::new(FontSize::new(23, 47)),
+        };
+        let proto = engine.resize_protocol_halfblocks(image::DynamicImage::new_rgba8(4, 4));
+        assert!(matches!(
+            proto.protocol_type(),
+            StatefulProtocolType::Halfblocks(_)
+        ));
     }
 }

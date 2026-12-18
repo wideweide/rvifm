@@ -118,7 +118,14 @@ fn render_thumb_grid(
         .border_style(crate::app::render::pane_border_style(true));
     let inner = box_block.inner(box_area);
     frame.render_widget(box_block, box_area);
-    crate::thumbs::render_grid(frame, &state.thumb_cache, &state.image_engine, inner, grid);
+    crate::thumbs::render_grid(
+        frame,
+        &state.thumb_cache,
+        &state.image_engine,
+        inner,
+        grid,
+        state.config.ui.animations,
+    );
 }
 
 /// PREVIEW-FIX：创建线程化协议缓存。worker 在后台消费 `ResizeRequest` 做
@@ -129,6 +136,7 @@ fn new_thread_preview(
     page: Option<u32>,
     img: &image::DynamicImage,
     inner: ratatui::layout::Rect,
+    fallback_halfblocks: bool,
 ) -> crate::state::ThreadPreview {
     let (req_tx, req_rx): (
         std::sync::mpsc::Sender<ratatui_image::thread::ResizeRequest>,
@@ -146,10 +154,12 @@ fn new_thread_preview(
             }
         }
     });
-    let proto = ratatui_image::thread::ThreadProtocol::new(
-        req_tx,
-        Some(state.image_engine.resize_protocol(img.clone())),
-    );
+    let initial = if fallback_halfblocks {
+        state.image_engine.resize_protocol_halfblocks(img.clone())
+    } else {
+        state.image_engine.resize_protocol(img.clone())
+    };
+    let proto = ratatui_image::thread::ThreadProtocol::new(req_tx, Some(initial));
     crate::state::ThreadPreview {
         path: path.to_path_buf(),
         page,
@@ -158,6 +168,8 @@ fn new_thread_preview(
         rx: resp_rx,
         retry_after: None,
         pending: false,
+        fallback_halfblocks,
+        pending_fallback_rebuild: false,
     }
 }
 
@@ -268,11 +280,20 @@ pub(crate) fn render_view_path(
             || guard
                 .as_ref()
                 .and_then(|p| p.retry_after)
-                .is_some_and(|t| t <= now);
+                .is_some_and(|t| t <= now)
+            || guard.as_ref().is_some_and(|p| p.pending_fallback_rebuild);
         if rebuild {
+            let fallback = guard.as_ref().is_some_and(|p| p.pending_fallback_rebuild);
             *guard = None;
             if let Some(img) = cached_img {
-                *guard = Some(new_thread_preview(state, &path, Some(page), img, inner));
+                *guard = Some(new_thread_preview(
+                    state,
+                    &path,
+                    Some(page),
+                    img,
+                    inner,
+                    fallback,
+                ));
             }
         }
         if let Some(preview_state) = guard.as_mut() {
@@ -573,10 +594,19 @@ pub(crate) fn render_view_path(
                         || guard
                             .as_ref()
                             .and_then(|p| p.retry_after)
-                            .is_some_and(|t| t <= now);
+                            .is_some_and(|t| t <= now)
+                        || guard.as_ref().is_some_and(|p| p.pending_fallback_rebuild);
                     if rebuild {
+                        let fallback = guard.as_ref().is_some_and(|p| p.pending_fallback_rebuild);
                         *guard = None;
-                        *guard = Some(new_thread_preview(state, &path, Some(page), img, inner));
+                        *guard = Some(new_thread_preview(
+                            state,
+                            &path,
+                            Some(page),
+                            img,
+                            inner,
+                            fallback,
+                        ));
                     }
                     if let Some(preview_state) = guard.as_mut() {
                         if preview_state.retry_after.is_some_and(|t| t > now) {

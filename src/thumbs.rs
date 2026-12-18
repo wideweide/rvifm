@@ -13,14 +13,14 @@ use ratatui::Frame;
 use ratatui::layout::Rect;
 
 /// 缩略图解码边长上限（小图解码快、网格多格共享同一引擎路径）。
-pub const THUMB_MAX_SIDE: u32 = 192;
+pub const THUMB_MAX_SIDE: u32 = 512;
 
 /// 缩略图解码缓存容量（按路径；满则整体清空，简单可预期）。
 pub const THUMB_CACHE_CAP: usize = 64;
 
-/// 网格几何常量（IMGUX-FIX）：固定完整格 20 列 × 10 行（上方 9 行缩略图 +
+/// 网格几何常量（IMGUX-FIX2）：紧凑完整格 14 列 × 10 行（上方 9 行缩略图 +
 /// 下方 1 行文件名），间距 1；所有完整可见格尺寸一致，不做尾部裁剪。
-pub const GRID_CELL_W: u16 = 20;
+pub const GRID_CELL_W: u16 = 14;
 pub const GRID_CELL_H: u16 = 10;
 pub const GRID_NAME_H: u16 = 1;
 pub const GRID_IMG_H: u16 = GRID_CELL_H - GRID_NAME_H;
@@ -37,6 +37,8 @@ pub struct ThumbGrid {
     pub focus: usize,
     pub cols: std::cell::Cell<u16>,
     pub scroll_row: std::cell::Cell<usize>,
+    /// 首帧渲染后写入的当前可视行数（供主循环调度可见缩略图）。
+    pub visible_rows: std::cell::Cell<usize>,
 }
 
 impl ThumbGrid {
@@ -46,7 +48,24 @@ impl ThumbGrid {
             focus,
             cols: std::cell::Cell::new(1),
             scroll_row: std::cell::Cell::new(0),
+            visible_rows: std::cell::Cell::new(1),
         }
+    }
+
+    /// 当前视口（按最近一次渲染写入的 cols/visible_rows/scroll_row）内的图片路径。
+    pub fn visible_paths(&self) -> Vec<PathBuf> {
+        let cols = usize::from(self.cols.get().max(1));
+        let rows = self.visible_rows.get().max(1);
+        let scroll = self.scroll_row.get();
+        let start = scroll.saturating_mul(cols);
+        let end = scroll
+            .saturating_add(rows)
+            .saturating_mul(cols)
+            .min(self.paths.len());
+        if start >= end || start >= self.paths.len() {
+            return Vec::new();
+        }
+        self.paths[start..end].to_vec()
     }
 }
 
@@ -133,19 +152,22 @@ pub fn image_files_in(entries: &[crate::tab::FileItem], root: &Path) -> Vec<Path
 pub type ThumbCache = RefCell<HashMap<PathBuf, image::DynamicImage>>;
 
 /// 渲染缩略图网格：无边框表格视图——每格上方缩略图区域、最下方 1 行文件名，
-/// 固定完整格尺寸；焦点格文件名行反显/加粗；焦点行超出可视行时垂直滚动
-/// 保持焦点可见。解码失败格子显示可读提示，不 panic。
-/// 缩略图解码走 `decode_for_preview`（小 max side），编码与单图预览共用
-/// `ImageEngine::render_dynamic`。
+/// 固定紧凑完整格尺寸；焦点格文件名行反显/加粗；焦点行超出可视行时垂直滚动
+/// 保持焦点可见。渲染线程只读缓存：缺失格显示盲文 spinner + 加载中…（由主循环
+/// 后台调度解码并写回缓存）；解码失败格以可读提示显示，不 panic。
+/// 网格缩略图允许等比放大填充格内（`render_dynamic_scaled`），普通预览仍保持
+/// 小图不放大契约。
 pub fn render_grid(
     frame: &mut Frame,
     cache: &ThumbCache,
     engine: &crate::image::ImageEngine,
     area: Rect,
     grid: &ThumbGrid,
+    animate: bool,
 ) {
     let (cols, rows) = grid_dims(area, GRID_CELL_W, GRID_CELL_H, GRID_GAP);
     grid.cols.set(cols.max(1) as u16);
+    grid.visible_rows.set(rows.max(1));
     let cells = grid_cells(area, GRID_CELL_W, GRID_CELL_H, GRID_GAP);
     if cells.is_empty() || cols == 0 || rows == 0 {
         frame.render_widget(
@@ -161,6 +183,7 @@ pub fn render_grid(
     let scroll_row = grid_scroll_row(grid.scroll_row.get(), focus_row, total_rows, rows);
     grid.scroll_row.set(scroll_row);
     frame.render_widget(ratatui::widgets::Clear, area);
+    let loading = grid_loading_label(animate);
     for (slot, cell) in cells.iter().enumerate() {
         let row = slot / cols;
         let col = slot % cols;
@@ -171,35 +194,43 @@ pub fn render_grid(
         let focused = item_idx == focus;
         let img_rect = Rect::new(cell.x, cell.y, cell.width, GRID_IMG_H);
         let name_rect = Rect::new(cell.x, cell.y + GRID_IMG_H, cell.width, GRID_NAME_H);
-        let img = {
-            let mut borrow = cache.borrow_mut();
-            match borrow.get(path) {
-                Some(hit) => hit.clone(),
-                None => match crate::image::decode_for_preview(path, THUMB_MAX_SIDE) {
-                    Ok(img) => {
-                        if borrow.len() >= THUMB_CACHE_CAP {
-                            borrow.clear();
-                        }
-                        borrow.insert(path.clone(), img.clone());
-                        img
-                    }
-                    Err(_) => image::DynamicImage::new_rgba8(0, 0),
-                },
+        let cached = cache.borrow().get(path).cloned();
+        match cached {
+            Some(img) if img.width() > 0 && img.height() > 0 => {
+                if engine.render_dynamic_scaled(frame, img_rect, img).is_err() {
+                    frame.render_widget(
+                        ratatui::widgets::Paragraph::new("编码失败").centered(),
+                        img_rect,
+                    );
+                }
             }
-        };
-        if img.width() == 0 || img.height() == 0 {
-            frame.render_widget(
-                ratatui::widgets::Paragraph::new("解码失败").centered(),
-                img_rect,
-            );
-        } else if engine.render_dynamic(frame, img_rect, img).is_err() {
-            frame.render_widget(
-                ratatui::widgets::Paragraph::new("编码失败").centered(),
-                img_rect,
-            );
+            Some(_) => {
+                frame.render_widget(
+                    ratatui::widgets::Paragraph::new("解码失败").centered(),
+                    img_rect,
+                );
+            }
+            None => {
+                let y = img_rect.y + img_rect.height / 2;
+                let loading_rect = Rect::new(img_rect.x, y, img_rect.width, 1);
+                frame.render_widget(
+                    ratatui::widgets::Paragraph::new(loading.clone()).centered(),
+                    loading_rect,
+                );
+            }
         }
         render_cell_name(frame, name_rect, path, focused);
     }
+}
+
+fn grid_loading_label(animate: bool) -> String {
+    let anim_on = animate && std::env::var_os("NO_COLOR").is_none();
+    let head = if anim_on {
+        crate::app::braille_spinner(crate::app::anim_elapsed_ms())
+    } else {
+        "[⋯]"
+    };
+    format!("{head} 加载中…")
 }
 
 fn render_cell_name(frame: &mut Frame, rect: Rect, path: &Path, focused: bool) {
@@ -261,21 +292,21 @@ mod tests {
 
     #[test]
     fn grid_cells_uniform_full_cells_no_tail_clip() {
-        // 42 宽 → 2 列（20+1+20 ≤ 42）；22 高 → 2 行（10+1+10 ≤ 22）。
+        // 42 宽 → 2 列（14+1+14 ≤ 42）；22 高 → 2 行（10+1+10 ≤ 22）。
         let area = Rect::new(0, 0, 42, 22);
-        let cells = grid_cells(area, 20, 10, 1);
+        let cells = grid_cells(area, GRID_CELL_W, GRID_CELL_H, GRID_GAP);
         assert_eq!(cells.len(), 4);
-        assert_eq!(cells[0], Rect::new(0, 0, 20, 10));
-        assert_eq!(cells[1], Rect::new(21, 0, 20, 10));
-        assert_eq!(cells[2], Rect::new(0, 11, 20, 10));
-        assert_eq!(cells[3], Rect::new(21, 11, 20, 10));
-        assert!(cells.iter().all(|r| r.width == 20 && r.height == 10));
-        // 25 宽只容纳 1 整列；不产生 4 宽尾部残格（旧实现裁剪 bug 回归）。
-        let narrow = grid_cells(Rect::new(0, 0, 25, 22), 20, 10, 1);
+        assert_eq!(cells[0], Rect::new(0, 0, 14, 10));
+        assert_eq!(cells[1], Rect::new(15, 0, 14, 10));
+        assert_eq!(cells[2], Rect::new(0, 11, 14, 10));
+        assert_eq!(cells[3], Rect::new(15, 11, 14, 10));
+        assert!(cells.iter().all(|r| r.width == 14 && r.height == 10));
+        // 25 宽只容纳 1 整列；不产生 11 宽尾部残格（旧实现裁剪 bug 回归）。
+        let narrow = grid_cells(Rect::new(0, 0, 25, 22), GRID_CELL_W, GRID_CELL_H, GRID_GAP);
         assert_eq!(narrow.len(), 2);
-        assert!(narrow.iter().all(|r| r.width == 20 && r.height == 10));
+        assert!(narrow.iter().all(|r| r.width == 14 && r.height == 10));
         // 高度 12 只容纳 1 整行（不产生高 1 的残行格）。
-        let short = grid_cells(Rect::new(0, 0, 42, 12), 20, 10, 1);
+        let short = grid_cells(Rect::new(0, 0, 42, 12), GRID_CELL_W, GRID_CELL_H, GRID_GAP);
         assert_eq!(short.len(), 2);
         assert!(short.iter().all(|r| r.height == 10));
     }
@@ -345,19 +376,21 @@ mod tests {
         for i in 0..2 {
             std::fs::write(tmp.path().join(format!("im{i}.png")), opaque_png(40, 20)).unwrap();
         }
-        let grid = ThumbGrid::new(
-            (0..2)
-                .map(|i| tmp.path().join(format!("im{i}.png")))
-                .collect(),
-            0,
-        );
+        let paths: Vec<PathBuf> = (0..2)
+            .map(|i| tmp.path().join(format!("im{i}.png")))
+            .collect();
+        let grid = ThumbGrid::new(paths.clone(), 0);
         let engine = crate::image::ImageEngine::halfblocks();
         let cache: ThumbCache = RefCell::new(HashMap::new());
+        for path in &paths {
+            let img = crate::image::decode_for_preview(path, THUMB_MAX_SIDE).unwrap();
+            cache.borrow_mut().insert(path.clone(), img);
+        }
         let backend = TestBackend::new(42, 22);
         let mut terminal = Terminal::new(backend).unwrap();
         terminal
             .draw(|f| {
-                render_grid(f, &cache, &engine, f.area(), &grid);
+                render_grid(f, &cache, &engine, f.area(), &grid, false);
             })
             .unwrap();
         let buf = terminal.backend().buffer();
@@ -374,18 +407,18 @@ mod tests {
             "不应画框: {row0:?}"
         );
         // 文件名在格内最后一行（y+9），且首格焦点反显。
-        let name0: String = (0..20)
+        let name0: String = (0..14)
             .map(|x| buf[(x, cells[0].y + GRID_IMG_H)].symbol().to_owned())
             .collect::<Vec<_>>()
             .join("");
         assert!(name0.contains("im0.png"), "文件名应在缩略图下方: {name0:?}");
-        let cell_name = &buf[(8, cells[0].y + GRID_IMG_H)];
-        assert!(
-            cell_name
+        let name_row = cells[0].y + GRID_IMG_H;
+        let has_reversed = (0..14).any(|x| {
+            buf[(x, name_row)]
                 .modifier
-                .contains(ratatui::style::Modifier::REVERSED),
-            "焦点格文件名应反显"
-        );
+                .contains(ratatui::style::Modifier::REVERSED)
+        });
+        assert!(has_reversed, "焦点格文件名应反显");
         // 缩略图区域（上方 9 行）有非空内容。
         let has_img = (0..GRID_IMG_H).any(|dy| {
             (0..GRID_CELL_W).any(|dx| {
@@ -396,6 +429,52 @@ mod tests {
         assert!(has_img, "缩略图区域应有内容");
     }
 
+    #[test]
+    fn render_grid_shows_loading_spinner_until_cache_hit() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let path = tmp.path().join("im0.png");
+        std::fs::write(&path, opaque_png(40, 20)).unwrap();
+        let grid = ThumbGrid::new(vec![path.clone()], 0);
+        let engine = crate::image::ImageEngine::halfblocks();
+        let cache: ThumbCache = RefCell::new(HashMap::new());
+        let backend = TestBackend::new(30, 22);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal
+            .draw(|f| {
+                render_grid(f, &cache, &engine, f.area(), &grid, false);
+            })
+            .unwrap();
+        let buf = terminal.backend().buffer();
+        let text: String = (0..buf.area.height)
+            .flat_map(|y| (0..buf.area.width).map(move |x| (x, y)))
+            .map(|(x, y)| buf[(x, y)].symbol().to_owned())
+            .collect::<String>()
+            .replace(' ', "");
+        assert!(
+            text.contains("加载中"),
+            "缺失缩略图应显示加载中过渡: {text}"
+        );
+        assert_eq!(grid.visible_rows.get(), 2);
+        // 写入缓存后重绘为图片，不再显示加载中。
+        cache.borrow_mut().insert(
+            path.clone(),
+            crate::image::decode_for_preview(&path, THUMB_MAX_SIDE).unwrap(),
+        );
+        terminal
+            .draw(|f| {
+                render_grid(f, &cache, &engine, f.area(), &grid, false);
+            })
+            .unwrap();
+        let buf = terminal.backend().buffer();
+        let text: String = (0..buf.area.height)
+            .flat_map(|y| (0..buf.area.width).map(move |x| (x, y)))
+            .map(|(x, y)| buf[(x, y)].symbol().to_owned())
+            .collect::<String>()
+            .replace(' ', "");
+        assert!(!text.contains("加载中"), "缓存命中后不应再显示加载占位");
+        assert!(text.contains("im0.png"));
+    }
+
     /// 网格向下滚动：焦点移动到屏外行时渲染最后一项并隐藏首项。
     #[test]
     fn render_grid_scrolls_to_focus_row() {
@@ -404,16 +483,16 @@ mod tests {
         for name in &names {
             std::fs::write(tmp.path().join(name), opaque_png(40, 20)).unwrap();
         }
-        // 3 列 x 2 行视口（42 宽 22 高）：8 项共 3 行；焦点 7 属第 3 行
+        // 3 列 x 2 行视口（44 宽 22 高）：8 项共 3 行；焦点 7 属第 3 行
         // （0-based row 2），滚动后显示第 2、3 行，首项不可见、末项可见。
         let grid = ThumbGrid::new(names.iter().map(|n| tmp.path().join(n)).collect(), 7);
         let engine = crate::image::ImageEngine::halfblocks();
         let cache: ThumbCache = RefCell::new(HashMap::new());
-        let backend = TestBackend::new(63, 22);
+        let backend = TestBackend::new(44, 22);
         let mut terminal = Terminal::new(backend).unwrap();
         terminal
             .draw(|f| {
-                render_grid(f, &cache, &engine, f.area(), &grid);
+                render_grid(f, &cache, &engine, f.area(), &grid, false);
             })
             .unwrap();
         assert_eq!(grid.cols.get(), 3);
