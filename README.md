@@ -188,7 +188,7 @@ Linux 与 Windows 为优先目标，macOS 尽力支持。Rust 对 `x86_64-pc-win
 ### 运行时依赖说明
 
 - **Nerd Font**：显示文件图标所需，由终端提供。
-- **PDF 预览**：文本提取内建（`pdf-inspector =1.25.2`，零配置、无外部依赖）；文本层不足时按链回退视觉渲染（`pdf-visual` feature 的 exprim → Poppler/MuPDF → 可读提示），前 1–2 页图像在查看器中已接线；均不可用时回退系统 opener。图像页数与展示优先级经 `[preview]` 表配置：`pdf_image_pages = 0|1|2`（缺省 1；0 关闭；2 = 前两页上下排列、高度不足仅显示第 1 页并提示）、`pdf_prefer_image = false|true`（缺省 false，仅文本层不足时走图像；true = 文本提取先行后仍优先展示图像，失败回退已提取文本）。默认构建的依赖树不包含 `exprim`。
+- **PDF 预览**：文本提取内建（`pdf-inspector =1.25.2`，零配置、无外部依赖）；文本层不足时按链回退视觉渲染（`pdf-visual` feature 的 exprim → Poppler/MuPDF → 可读提示），前 1–2 页图像在查看器中已接线；均不可用时回退系统 opener。图像页数与展示优先级经 `[preview]` 表配置：`pdf_image_pages = 0|1|2`（缺省 1；0 关闭；2 = 前两页上下排列、高度不足仅显示第 1 页并提示）、`pdf_prefer_image = false|true`（缺省 true：文本提取先行后仍优先展示图像，失败回退已提取文本；false = 仅文本层不足时走图像）。默认构建的依赖树不包含 `exprim`。
 - **其余能力**（归档浏览、图片 halfblocks 回退、Office 预览、frecency）**无外部依赖**。
 
 ## 配置哲学

@@ -121,3 +121,17 @@
 | 物理目录中的归档文件 | `w` / 停留 | 上表 §8 的成员列表 / 元数据分流**保持不变**（这是归档本身的预览，不是嵌套） |
 
 **理由**：嵌套预览会同时持有两层解压流（内存/fd 双倍增）、使 generation 取消逻辑内外层互相干扰、且交互上无法区分退出内层还是外层预览。归档内容统一通过只读 VFS 浏览（支持递归进入子目录）；归档打开无体积阈值，64MB 护栏只针对单成员读取分配，不是打开阈值。另见 VIEW-CONTRACT §4.4 / §9。
+
+
+## 9. UX-FIX-1218 归档 VFS 元数据与解压保真（2026-12-18）
+
+| 项 | 行为 |
+| --- | --- |
+| zip | 文件与显式目录条目读取 DOS 修改时间与 Unix mode（低 12 位）；DOS 默认哨兵 `1980-01-01 00:00:00`（或零字段/零值）视为未存时间 → `mtime=None` 显示 `-`，不伪造假日期；隐式父目录无元数据（None） |
+| tar/tar.gz/tar.xz/tar.bz2/tar.zst | 文件与显式目录条目元数据来自 tar header（mtime/mode 低 12 位），隐式父目录 None；bz2 缓存与条目表同样保留目录元数据 |
+| 7z | 文件与显式目录读取 last_modified_date（Windows FILETIME → Unix epoch 秒；无效/0 视为 None）与 WinAttributes 的 Unix 扩展模式（低字 0x8000 标志置位时取高 16 位 `& 0o7777`，否则 None） |
+| rar | 文件 mtime 取成员时间；Unix mode 仅对 Unix/Darwin host 成员读取 `attributes.unix_mode() & 0o7777`，Windows host 不把 DOS 属性误当权限 |
+| ISO / deb | 无时间/mode 元数据保持 None（显示 `-`/回退），不伪造 1980 |
+| VFS 列表显示 | 日期列显示格式已有 mtime（无则 `-`）；权限/可执行位由 unix_mode 推导（无则按扩展名回退），与目录列表同列宽；宽屏双栏左右栏（含非焦点栏）都显示大小/日期列 |
+| 解压保真 | `:extract`（同步路径与后台 `execute_extract_job`）、归档内 `yy`→`p/P` 落盘后均恢复成员 mtime（`FileTimes`）与 Unix 权限/可执行位（`set_permissions`）；目录在全部子项写完后按深度降序恢复（避免父目录先变只读阻断写入）；格式未存则跳过不伪造 |
+| 解压目录条目 | 显式目录条目与 yyp 选中的目录根均落盘（空目录也创建），恢复其权限/时间并记入撤销栈范围（文件逐项可 `u` 撤销） |

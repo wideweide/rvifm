@@ -2272,3 +2272,14 @@
 - [ ] FIX-BMARK-TAG-1 复现/根因与契约先行（DOC/FIX）：NOTES 记录 1–6 项复现与根因、用户约定与设计决策；更新 SPEC M3/M16/M25-2、FRECENCY-CONTRACT §2.3、TASKS 登记
 - [x] FIX-BMARK-TAG-2 实现与回归（FIX/FEAT）：路径 keyword 单槽清理（含 compaction/时钟一致性）；`m`/`:bmark`/`:keyword` 目标统一与 `:bmark` 单 tag；路径书签命令过滤 cmd topic；`:delbmarks!`（兼空格写法）路径归一化；`:tag delete` 焦点守卫与 copy/move 完成清标记；右栏投影跳转不污染左 history；隔离 frecency store 回归 6 项（2026-12-18 完成：全量 1137 lib + 14 CLI 串行通过）
 - [x] FIX-BMARK-TAG-3 验收与文档同步（DOC）：GUIDE/help/CHANGELOG/ACCEPTANCE §225/PLAN/STATE/NOTES/TASKS 同步；L0 全过（fmt/clippy all-targets/build/test/harness/--version/--help）（2026-12-18 完成：1137 lib + 14 CLI 串行、`#[test]` 1144）
+
+
+## UX-FIX-1218 — 外部 frecency/预览/元数据/归档/搜索交互集中修复（2026-12-18 用户蒸馏；见 SPEC UX-FIX-1218 / NOTES「UX-FIX-1218 检查结论与根因」）
+
+> 来源：用户集中反馈外部 o/ji frecency 状态提示/默认预览/弹窗底层/ISO 卡顿与预览不一致/数据评分不一致/上游算法、`:file` 对齐 vifm、元数据显示与 Owner/归档元数据/二进制默认/PDF/鼠标滚轮、非焦点列/归档时间与属性/解压保真、grep 异步、Esc 过滤状态保持。编号冲突检查：`UX-FIX-1218` 前缀零命中；弹窗外裸底按用户允许放弃；不新增 crate、不自动发版。
+
+- [x] UX-FIX-1218-1 契约/根因先行（DOC）：SPEC UX-FIX-1218 + NOTES 逐项复现根因/决策 + TASKS 登记（2026-12-18 完成）
+- [x] UX-FIX-1218-2 外部 frecency 选择器与评分（FIX/FEAT）：去预览状态提示、`pick_preview` 默认 true 可配、同源预览标题/方框与归档不阻塞、list/picker 统一 filter_jump/grade_for_multi+keyword、分数 4 位显示、多词分级对齐、回归测试（2026-12-18 完成：新增/更新 picker、评分、归档预览回归与配置模板）
+- [x] UX-FIX-1218-3 预览/元数据/`:file`/PDF/鼠标（FIX/FEAT）：`:file` opener 菜单、METADATA 去名称+条件路径+Owner、归档未索引统一元数据、二进制默认非 hex+`:binary`/`:hex`、PDF 默认视觉与异步口径、预览焦点鼠标滚轮、回归（2026-12-18 完成：`:file` 菜单/参数、owner/条件路径、二进制显式 hex、滚轮回归）
+- [x] UX-FIX-1218-4 归档/列/过滤/grep（FIX/FEAT）：VFS 时间/权限/可执行位与 1980 哨兵、后台 extract/yyp 恢复 mtime/权限、非焦点栏列、Esc 清过滤保持高亮视口、:grep 后台 worker、回归（2026-12-18 完成：zip/tar/7z/rar 元数据、目录/文件解压保真、列补齐、过滤与异步 grep 回归）
+- [x] UX-FIX-1218-5 验收与文档同步（DOC）：GUIDE/help/CHANGELOG/ACCEPTANCE §226/PLAN/STATE/NOTES/TASKS 同步；L0 全过（2026-12-18 完成：1151 lib + 14 CLI 串行、`#[test]` 声明 1158、harness 十六条、`--version`/`--help`）

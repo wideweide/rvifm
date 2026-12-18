@@ -5,6 +5,14 @@
 
 ## [Unreleased]
 
+### UX-FIX-1218（2026-12-18，未发版）
+
+- 外部 `rvifm pick` / `list --interactive`：`w` 切换预览不再在状态栏写“已打开/已关闭预览”；新增 `[frecency] pick_preview`（默认 `true`）控制初次打开是否显示预览；预览改为与 TUI 同源的路径标题+圆角方框（图像走 ImageEngine、文本同源渲染、归档/Office/PDF 仅显示元数据不再阻塞高亮）；外部列表/选择器/非交互 pick 与 TUI `o` 共用 `filter_jump`/`grade_for_multi` 分级（keyword 优先、多词最后词定最后路径段档位、乱序降级）；TUI frecency 与外部选择器分数统一显示 4 位小数。
+- `:file` 对齐 vifm：改为当前条目文件关联程序菜单（系统 opener + 命中 `[open]`/`[opener]` 规则），支持 `j/k/Enter` 选择、`Esc` 关闭与 `:file <arg>` 按名称/描述首部直接执行；`Ctrl-G`（与右键 Info）继续显示文件详情。
+- 预览与元数据：METADATA 面板去掉首行 basename/徽标，路径仅在标题栏放不下时显示，Owner 显示实际属主；未索引压缩文件同样显示 METADATA 面板。二进制文件 `w` 不再自动进入 hex，新增 `:binary`/`:hex` 显式打开 hex 完整视图。PDF 默认 `pdf_prefer_image = true` 优先视觉页（S1 后台渲染、无需先 Tab，保留 `false` 回退文本优先）。预览区获焦时鼠标滚轮滚动预览内容而不移动列表光标。
+- 列表与搜索：lazy 元数据同时补齐左右两栏（非焦点栏大小/日期列不再缺失）；Esc 清除类型/`=` 过滤后按条目名保留高亮与视口位置；本地 `:grep` 改为后台工作线程流式搜索（退出可协作停止，完成后状态栏更新结果数，保持范围/单文件上限/跳过二进制/截断语义）。
+- 归档 VFS 与解压：zip 1980 默认哨兵视为无时间，7z/rar 读取已有时间与 Unix 权限，目录元数据一并保留；`:extract`（含后台作业）与归档内 `yy`→`p/P` 落盘后恢复文件/目录 mtime 与 Unix 权限/可执行位，格式未存则跳过不伪造。
+
 ### FIX-BMARK-TAG（2026-12-18，未发版）
 
 - 写入新的 `m<char>` / `:bmark` / `:keyword` 路径标记时清除旧路径上的同 keyword：不再依赖分数在多个 holder 间竞争，`'<char>` / `:bmgo` 指向最新标记（旧条目的分数与访问历史保留；`:cmdmark` 命令书签独立不受影响）。同时修正 keyword 元数据不推进类型时钟及 compaction 保留 keyword/墓碑语义。

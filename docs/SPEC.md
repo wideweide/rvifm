@@ -357,7 +357,7 @@ redb 三表，无后台守护进程：
 **MUST**
 - **M27-1 符号链接目录进入**：物理视图分类条目时必须跟随符号链接目标判定 `is_dir`（保留 `is_link` 用于着色）；`ln -s <dir> link` 后 `l`/`Enter` 进入目标目录（rvifm 内部 `navigate_to`），不得调用 `system_open()`；目录优先排序、`..` 返回、目录树/预览的目录判定与之一致；断链不得使目录列表加载失败，`Enter` 给出可读提示且不 panic。
 - **M27-2 vifm 风格布局与配色**：默认去掉左右 pane 的整框边框，改为 vifm 式布局——标签栏 1 行、每个 pane 顶部路径行 1 行、双 pane 之间 1 列分隔线（**M45-1 裁决后改为可配置 `[ui] pane_separator`，默认 false = 不显示；true 恢复分隔线**）、底部状态行；用背景色而非边框区分：`TabLine`/`TabLineSel`、`TopLine`/`TopLineSel`（非焦点/焦点 pane 路径行）、`Border`（分隔线）、`StatusLine`/`CmdLine`、`CurrLine`/`OtherLine`、`Selected`；文件类型映射 vifm 组名（`Directory`/`Link`/`BrokenLink`/`Executable` 等），缺失时回退现有 `ft_*`/16 色；新增 `[ui] pane_borders`（默认 false；true 恢复旧整框外观）；主题样式存在时优先，未激活主题时使用 vifm Default 风格的 16 色回退。
-- **M27-3 PDF 首页/前两页图像预览（可配置）**：TUI 查看器（`w`/view）在 PDF 文本提取后，可按配置生成前 1–2 页图像交给 `ImageEngine` 渲染；`[preview] pdf_image_pages = 0|1|2`（默认 1；0 关闭）与 `pdf_prefer_image = false|true`（默认 false）；`prefer_image=false` 时仅在文本层不足（`NeedsVisual`）才走图像，`true` 时文本提取成功后仍优先展示图像；探测顺序仍为 `pdf-inspector` 文本 → `exprim`（仅 `pdf-visual`）→ `pdftoppm`/`mutool`；任一环节失败（工具缺失/非零退出/解码失败/超页数）回退到已提取文本或可读提示，不 panic；外部命令逐参数传递、不经 shell，临时图像文件在预览切换/退出时清理；输入文件大小与导出像素沿用 M11/AUDIT-2 护栏；`pick` 的 PDF 预览不在本任务（AUDIT-3 决定）。
+- **M27-3 PDF 首页/前两页图像预览（可配置）**：TUI 查看器（`w`/view）在 PDF 文本提取后，可按配置生成前 1–2 页图像交给 `ImageEngine` 渲染；`[preview] pdf_image_pages = 0|1|2`（默认 1；0 关闭）与 `pdf_prefer_image = false|true`（默认 true；见 UX-FIX-1218）；`prefer_image=false` 时仅在文本层不足（`NeedsVisual`）才走图像，`true` 时文本提取成功后仍优先展示图像；探测顺序仍为 `pdf-inspector` 文本 → `exprim`（仅 `pdf-visual`）→ `pdftoppm`/`mutool`；任一环节失败（工具缺失/非零退出/解码失败/超页数）回退到已提取文本或可读提示，不 panic；外部命令逐参数传递、不经 shell，临时图像文件在预览切换/退出时清理；输入文件大小与导出像素沿用 M11/AUDIT-2 护栏；`pick` 的 PDF 预览不在本任务（AUDIT-3 决定）。
 
 **SIMPLIFIED**
 - M27-1：进入后路径可显示链接路径或解析后的目标路径；不实现“编辑链接目标/创建链接”UI。
@@ -666,7 +666,7 @@ redb 三表，无后台守护进程：
 
 - **FEAT-1 鼠标支持**：crossterm 鼠标捕获启用；单击文件行仅移动光标（不触发打开）；对已聚焦行再次单击触发 `l`/`Enter` 对应的打开事件；双击直接触发打开；点击列表区域外不改变光标；滚轮上下滚动列表且光标不跳变；鼠标与键盘事件互不干扰；Visual/Command 等模式下行为按 SIMPLIFIED 定义，不 panic。
 - **FEAT-2 列表顶部 `..`**：目录列表顶部固定显示 `..` 条目，视觉与普通目录项区分（如置灰/特殊图标）；光标在 `..` 上 `l`/`Enter` 跳上级目录；文件系统根目录 `..` 置灰或隐藏；归档根目录 `..` 行为与 `h` 一致：返回归档文件所在物理目录。
-- **FEAT-3 `:file` 命令与右键菜单**：`:file` 显示当前选中项详情（路径、大小、权限、修改时间、类型；归档内成员显示 `host:/inner/path`），与 Ctrl-G 信息对话框同源；鼠标右键点击文件项：聚焦该项并弹出上下文菜单，至少含 Open、File Info (:file)、Copy、Move、Rename、Delete 六项；菜单项选择后执行对应既有动作（复用 exec 链，含撤销语义）；Esc 或点击菜单外区域关闭；关闭后 TUI 状态正常、无残影。
+- **FEAT-3 文件详情与右键菜单**：Ctrl-G 显示当前选中项详情（路径、大小、权限、修改时间、类型；归档内成员显示 `host:/inner/path`；右键菜单 Info 同源）。`:file [arg]` 自 UX-FIX-1218 起对齐 vifm 为文件关联程序菜单（系统默认 + `[open]`/`[opener]` 命中规则，j/k/Enter 执行、Esc 关闭，`arg` 匹配名称/描述首部直接执行；详 SPEC UX-FIX-1218）。鼠标右键点击文件项：聚焦该项并弹出上下文菜单，至少含 Open、File Info (Ctrl-G)、Copy、Move、Rename、Delete 六项；菜单项选择后执行对应既有动作（复用 exec 链，含撤销语义）；Esc 或点击菜单外区域关闭；关闭后 TUI 状态正常、无残影。
 - **FEAT-4 `:help` 全屏帮助视图**：`:help` 打开独立的全屏帮助视图（对齐 vim/vifm help buffer，替代弹窗覆盖）；`j/k` 滚动、`/` 搜索（`n/N` 跳转）、`q`/`Esc` 关闭返回原列表且光标/滚动不变；帮助视图与目录列表滚动状态独立；内容从内嵌 help 文本（`include_str!`）加载，便于维护。
 
 **SIMPLIFIED**
@@ -4272,3 +4272,40 @@ append_rules = [
 **OUT_OF_SCOPE**：自定义主题 token、像素级阴影/边框绘制、后台预编码线程（缓存 miss 时仍同步编码单格一次）、网格内缩放/旋转、磁盘缩略图缓存。
 
 **门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §224（IG4-1..IG4-3）验证；真实终端切换应用/观感人工 deferred。
+
+
+---
+
+## UX-FIX-1218 — 外部 frecency 选择器、预览/元数据、归档属性与搜索交互集中修复（2026-12-18 用户蒸馏；见 NOTES「UX-FIX-1218 检查结论与根因」）
+
+**来源**：用户集中反馈外部 `o`/`ji` frecency、`:file`、预览/元数据、归档 VFS 属性与解压保真、`:grep` 卡顿、Esc 退出过滤状态保持等。**不做**：弹窗外裸底显示（终端 alternate screen 无法可靠保留 shell 内容且无通用透明合成，用户允许做不到则放弃）。
+
+**MUST**
+
+1. **外部 frecency 选择器（o/ji/list --interactive）**：
+   - `w` 切换预览不写「已打开预览/已关闭预览」状态提示（有明显视觉反馈，列表项/预览区域直接变化）。
+   - `[frecency] pick_preview`（默认 `true`）控制外部选择器初次打开是否显示预览；用户可设 `false` 关闭。TUI frecency 面板保持既有 `[preview] frecency_preview`（默认 false）语义不变。
+   - 外部选择器预览与 rvifm 内预览采用同一视觉结构：顶部 1 行路径标题（`TopLine`/`TopLineSel` 风格）+ 下方圆角/方框预览区；图像使用 ImageEngine 同源渲染，文本/归档/Office 不阻塞；归档未索引时只显示快速元数据（不复用大文件展开阻断交互）；不得在光标移入大归档时长时间卡住高亮。禁止用另一套「归档较大…」提示冒充预览。
+   - 外部 `list --query` 与选择器内搜索使用与 TUI `o` 相同的 `filter_jump`/`grade_for_multi` 排序（keyword 优先 → 最后路径段精确/前缀/包含 → 文件名/路径分段 → score → path）；`rvifm list --topic unified` 与 TUI `o` 使用同一 `replay_unified` 数据/评分；交互候选保留 keyword 参与过滤。
+   - 分数显示不再因 1 位小数截成 `0.0`：列表/选择器统一显示至少 4 位小数（宽度自适应，不破坏列对齐）。
+   - 多词分级对齐上游 `frecency`：所有词均命中前提下，以最后词/完整查询决定 keyword 与最后路径段档位（最后段精确/前缀/包含优先于中间段/任意子串），乱序匹配按既有规则降档；不对无匹配条目显示。
+2. **`:file` 对齐 vifm**：`/home/dlt/Source/frecency` 无关；vifm `:file` 是当前文件类型关联程序菜单（`[opener]`/`[open]` 规则），不是元数据查看器。`:file [arg]` 改为列出当前条目可用打开方式（系统默认 + 配置规则命中 opener），菜单 j/k/Enter 执行、Esc 关闭；`arg` 匹配名称/描述首部直接执行；`Ctrl-G` 仍保留文件详情。归档/远端视图按既有只读规则处理。
+3. **预览与元数据**：
+   - METADATA 面板去掉首行 basename/徽标标题；路径行仅在预览标题栏宽度不足以完整显示路径时才显示（按显示宽度计算，不是字符数）；Owner 使用实际属主（Unix `uid` → `/etc/passwd` 用户名，查不到回落 uid；其它平台可用时显示，否则保持 `—`）；字段/分隔线与现有 stat-only 约束保持。
+   - 压缩文件尚未生成索引（含流式/流式后台索引未完成）时也显示同一 METADATA 面板，不用专用「归档较大/尚无索引」文本替代元数据。
+   - 二进制默认不自动进入 hex 浏览器：`w`/`:view` 打开二进制文件仍显示非 hex 的普通信息/元数据预览（不自动切换 hex）；新增命令 `:binary`（兼容 `:hex`）显式以 hex 完整视图打开当前物理文件（支持既有分页/滚动/`:goto`/搜索关闭等，S2 键位/鼠标滚动生效）；`w` 关闭后恢复默认行为。
+   - PDF 与图片采用基本一致的延时/后台按目标稳定加载与缓存策略：S1 即后台渲染视觉页、无需先 Tab 进 S2；默认展示视觉页优先（`[preview] pdf_prefer_image` 缺省改 true，保留可配 false 走文本回退）；`J/K/`,`/`.`/`[`/`]` 等翻页键与图片一致，渲染线程不得同步栅格化/解码；大文件仍受既有 64MiB 首页护栏，超限/工具缺失给可读回退，后台加载期间显示占位而非冻结。
+   - 预览区获得焦点（S2/S3 或 frecency 预览焦点，含 `:view`）时，鼠标滚轮作用于预览内容滚动（按行钳制），不移动底层列表光标；焦点在列表时滚轮仍滚动列表。
+4. **列显示与列表过滤**：
+   - 宽屏双栏且 `[ui] attrs_column` 开启时，左右 pane（包含非焦点栏、归档 VFS）统一显示大小/日期列（窄屏紧凑模式/文件名字段隐藏规则不变）；修复非焦点侧或右侧因布局/刷新条件漏列。
+   - Esc 退出 `=`/类型过滤（或清除过滤）后，保留当前高亮条目在完整列表中的位置并滚动到视口内（按条目名重定位），不清掉当前光标高亮；Visual/tag 状态按既有规则（过滤/清过滤不误清标记）保持。
+5. **归档 VFS 属性与解压保真**：
+   - 进入 VFS 显示各格式已有元数据：日期（zip DOS/扩展时间、tar/tar.gz/tar.xz/tar.bz2/tar.zst、7z 修改时间；ISO 无时间则显示 `-` 不回退 1980 假时间）、权限/可执行位（zip unix_mode、tar mode、7z Unix 扩展属性/Windows attrs、rar unix_mode；缺省按扩展名回退）。
+   - 显式把无时间默认值（如 zip DOS 1980-01-01 00:00:00、0）归一为 None/`-`，不把哨兵当真实日期。
+   - `:extract`（含后台 `execute_extract_job`）、归档内 `yy`→`p/P` 解压落盘后均恢复成员 mtime 与 Unix 权限/可执行位（目录也恢复权限/时间；格式未存则跳过不伪造）；修复当前后台解压路径未恢复属性的缺口。
+6. **`:grep` 后台化**：本地 `:grep` 与 `:find` 一样在工作线程执行（不阻塞 UI 事件循环），结果流式/完成后进入 LiveFind S2；保持正则/范围/单文件上限/跳过二进制/结果截断与状态栏提示语义；取消/退出可协作停止；远端 `:grep` 保持既有或同样不阻塞。
+7. **约束**：不新增不必要 crate；`pick`/`list` 只读红线不变；不改事件 schema/评分衰减公式；不自动发版。
+
+**SIMPLIFIED**：外部弹窗外裸终端保留放弃（alternate screen 无法通用保留）；`:file` 菜单只列当前配置规则命中的 opener 与系统 opener，不读取 `.desktop` 文件；`:grep` 异步先保证 UI 不卡，结果通过既有 LiveFind 收割，不新增进度条框架；大 PDF 仍首页限制。
+
+**OUT_OF_SCOPE**：终端特定 overlay/透明弹窗；完整 mimetype 数据库/`.desktop` 解析；忍受后台全解码换取外部透明预览；为 7z/ISO 自写格式解码新 crate。

@@ -4182,3 +4182,27 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **右栏投影历史**：右 pane 无独立 history（M45-6b）；`dispatch_right_pane` 保存进入时左 history 长度并在返回前截断投影期新增，防止共享分发器的左分支 `history.push` 污染左栏。
 - **`:delbmarks!` 语法修正（#6 排查附带）**：原命令解析只识别空格形式 `:delbmarks ! <path...>`，文档/help 宣称的 `:delbmarks! <path...>` 会被当作未知命令；exec 入口现将两种写法归一化为同一参数流（`delbmarks !`）。
 - **测试 seam**：`AppState.frecency_db_override: Option<PathBuf>`（生产恒 None，测试注入 TempDir DB 路径）；exec 的 mark/bmark/bmarks/bmgo/delbmarks/quickjump/keyword/cmdmark 与 `load_jump_entries` 经该路径调用注入式 frecency API，避免依赖宿主 `XDG_DATA_HOME`/`HOME` 或污染真实 DB；新增回归覆盖单槽清理、bmark 目标与单 tag、cmd 隔离、delbmarks! 归一化、右栏 tag delete/投影 history、job 完成清标记。
+
+
+## UX-FIX-1218 检查结论与根因（2026-12-18 用户蒸馏）
+
+- **外部 frecency 选择器**：`PickState` 的 `w` 写入「已打开/已关闭预览」message（没必要）；`pick_interactive` 初始 `preview=false` 不可配置。外部 `cmd_list`/`pick_matches` 只做简单 ci 子串+score 排序、候选 tuple 无 keyword；TUI `o` 走 `filter_jump`/`grade_for_multi`，因此外部 `o` 与内部 `o` 输入 `yzw` 时条目/顺序/分数不一致。分数格式 `{:>7.1}` 把 <0.05 的小 EMS 显示为 0.0（上游显示 4 位/2 位）。预览仅特判图片，其余（含 ISO 归档）直接 `read_text_preview`，大归档/二进制与 TUI 预览完全不同源且有长阻塞/提示不一致；预览框标题为「预览」而非 TUI 路径标题+方框。外部弹窗在 alternate screen 绘制，无法通用保留 shell 底层像素（用户允许放弃）。
+- **多词分级**：上游 `_query_grade_expr` 用 `last_word` 判最后路径段精确/前缀/包含档位，再按 query 顺序/keyword 档；本实现 `grade_for_multi` 取各词最低档，导致最后段精确匹配被其它词的 Substring 拉低。
+- **`:file`**：vifm `:file` 是文件类型关联程序菜单（`[opener]`/`[open]`），非元数据查看；rvifm `:file` 误接 `ShowInfo`（`Ctrl-G` 才是详情）。
+- **元数据**：`metadata_lines` 固定首行 basename+[FILE]，固定输出路径折行；Owner 硬编码 `—`（`tab::owner_name` 已存在未复用）；流式归档未索引时专用 `archive_metadata_preview_lines` 而非统一面板。
+- **二进制**：`Tab::activate_viewer` 对 `looks_binary` 自动 `hex=true`；未提供显式命令，导致普通 `w` 默认进入 hex。默认应走普通/元数据预览，新增 `:binary`/`:hex` 命令。
+- **PDF**：视觉页已 S1 后台 worker + ThreadProtocol（PREVIEW-FIX），但默认 `pdf_prefer_image=false` 使文本层充足 PDF 不渲染视觉；仍按图片同源延时/缓存口径调整默认 true 与说明。大 PDF ≥64MiB 逐页栅格仍受首页限制，不新增新渲染后端；加载占位/缓存沿用。
+- **鼠标滚动**：`handle_mouse` 只处理 LiveFind 的浏览区滚轮，Normal 预览焦点时 ScrollUp/Down 仍走列表 `move_cursor`；应识别 preview_focus 并滚 `viewer.scroll`。
+- **非焦点列**：左右 pane 各有一套 `show_attrs` 条件；右 pane 用 `list_area.width` 与 `!narrow`（且窄屏判断在循环内），侧栏/刷新/布局宽度差异下可能漏列；统一用与左 pane 同源判定（含非焦点）。
+- **过滤 Esc**：`apply_filter` 每次 refresh 后强制 `cursor=0`、`visual=None`，Esc 清过滤同样 reset，导致高亮丢失且不在原视口；应记住过滤前的目标条目名，清过滤后按名重定位并保持滚动可见。
+- **归档 VFS/解压**：`ZipFs` 对 DOS 默认 1980-01-01 无归一；`SevenZFs` 无 mtime/mode（sevenz 有 `last_modified_date`/`windows_attributes` 可读）；`RarFs` 忽略 `attributes.unix_mode()`；`IsoFs` isomage TreeNode 无时间（保持 `-`）；`execute_extract_job` 后台 `:extract` 只 `fs::write` 未调用 `restore_archive_meta`（同步路径有），`extract_member_to_temp` 也不恢复；导致 :extract 与 yyp 丢 mtime/exec。修复时统一 `restore_archive_meta` 供两种路径调用，并补格式元数据。
+- **:grep**：`exec_command_impl` 调 `grep_scoped` 同步遍历/读文件，UI 主线程卡住；应转后台 worker 经 LiveFindState 收割，与 `O`/`:find` 的异步模型一致。
+- **决策**：外部弹窗保留 popup 但放弃「边框外裸终端保留」；picker preview 采用与 TUI 同源 `metadata_lines`/`render_preview`/ImageEngine + 路径标题/方框；`pick_preview` 默认 true 可配；`pdf_prefer_image` 默认 true（保留 false 可回退）；`:binary`/`:hex` 显式打开 hex；归档无 mtime 保持 None/`-` 不伪造。
+
+
+### UX-FIX-1218 实现与验证（2026-12-18）
+
+- **外部 frecency**：`PickState` 候选元组扩为 `(path, topic, score, keyword)`（`pick_score_candidates`/`cmd_list`/`pick_interactive`/`cmd_pick` 全链路），统一复用 `filter_jump`/`grade_for_multi`；`grade_for` 把 keyword 命中改为包含匹配并置顶（对齐上游 keyword exact/prefix/contains 均高于最后段），`grade_for_multi` 以最后词判 `grade_path_for` 档位、完整查询仅用于 keyword 命中，乱序降 Substring；TUI/picker 分数格式改 `{:>8.4}`；`pick_interactive` 读 `[frecency] pick_preview`（默认 true），`w` 清空 message；picker 预览采用标题路径+圆角框，Archive/Office/PDF 走 `metadata_lines_with_path(show_path)` 不解析重负载。
+- **`:file`/元数据/二进制/PDF/鼠标**：`OpenMenuEntry` + `resolve_open_menu`/`action_by_name`/`run_open_action`（opener.rs 抽单动作执行）；`ExecOutcome::ShowOpenMenu`/`InputMode::OpenMenu` + `open_menu_rect` 浮窗；`current_open_menu`/`execute_open_menu_choice` 覆盖物理/归档临时副本/远端 watcher，`arg` 匹配名称或描述前缀；右键菜单标签同步 `File Info (Ctrl-G)`。`metadata_lines_with_path` 支持条件路径、去 basename/徽标、Owner 走 `tab::owner_name`；归档未索引预览统一 METADATA。`activate_viewer` 去自动 hex，新增 `activate_binary_viewer` 与 `:binary`/`:hex` 命令；PDF 默认 `pdf_prefer_image=true`（模板/文档同步，S1 worker 沿用 PREVIEW-FIX 实现）；`handle_mouse` 在几何/列表分支前处理预览焦点滚轮（viewer/pane_frecency，按行钳制）。
+- **归档/列/过滤/`grep`**：Zip 1980/零时间归一 None、目录元数据入 map、unix_mode 掩码低 12 位；SevenZ 读 `last_modified_date`（FILETIME 转 epoch）与 WinAttributes Unix 扩展；RAR 仅 Unix/Darwin host 读 unix_mode；Tar 目录元数据随 `dirs` map/缓存/条目表保留；`restore_archive_meta` 接入后台 `execute_extract_job`、`extract_member_to_temp`，同步/后台解压收集目录元数据并在子项完成后深层优先恢复（含 yyp 根目录）；`fill_visible_attrs_both` 同时补齐左右可见区；`Tab::clear_filters_preserve` 与 `apply_filter` 清过滤按条目名重定位并恢复相对滚动；`search::spawn_grep_scoped` + `LiveFindState::new_grep_async` 后台流式（stop 协作取消、正则同步校验、退出/完成状态栏更新）。
+- **回归与门禁**：新增 14 项回归并更新相关既有测试（picker/score/preview、`:file` 命令与渲染、元数据 Owner、二进制默认/显式 hex、鼠标预览滚轮、列补齐、归档 ZIP/TAR/后台与 yyp 保真、grep 异步、Esc 过滤保持），L0 全过：fmt / clippy all-targets -D warnings / build / `cargo test -- --test-threads=1`（1151 lib + 14 CLI 串行；`#[test]` 声明 1158）/ harness 十六条 / `--version` / `--help`；无新 crate，未改事件 schema/评分衰减公式，`pick`/`list` 只读红线不变。

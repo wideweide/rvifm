@@ -310,24 +310,26 @@
 
 ```
 ┌────────────────────────────────────────┐
-│ src/main.rs                      [FILE] │  头部：basename + 徽标，1 行不换行
-├────────────────────────────────────────┤
-│ /home/dlt/apps/rvifm/src/               │  路径区：完整路径，按 / 折行，≤4 行
-│ components/preview/renderer.rs          │
-├────────────────────────────────────────┤
-│  Size        12.4 KB                   │  字段区：Size/Modified/Permissions/
-│  Modified    2026-12-14 09:32          │           Owner/MIME（纯 stat）
+│  Size        12.4 KB                   │  首行直接字段区（UX-FIX-1218 去
+│  Modified    2026-12-14 09:32          │  basename/[FILE] 徽标头）
 │  Permissions -rw-r--r--  (644)          │
-│  Owner       dlt:dlt                   │
-│  MIME        text/x-rust               │
+│  Owner       dlt                       │  Owner：真实属主（Unix uid → 用户名，
+│  MIME        text/x-rust               │  查不到回落 uid；不可用平台 `—`）
 ├────────────────────────────────────────┤
 │  ▸ …                                   │  尾部：类型摘要占位（不探测内容）
 └────────────────────────────────────────┘
 ```
 
-- **头部**：basename 加粗白色 + `[FILE]` 暗灰 / `[DIR]` 蓝色加粗；超宽从中间省略（头尾 3:2），不换行。
-- **路径区**：显示完整路径；按 `/` 分段贪心填充，超宽才在段内硬断；`/` 留在上一行末尾；续行不缩进；超过 4 行从中间省略；按显示宽度（`unicode-width`，中文/emoji 计 2）计算。用户裁决：保留完整路径、允许换行（不做去重隐藏 basename）。
-- **字段区**：键名 `DarkGray` 左对齐填充，值列垂直对齐；大小 `Cyan`、时间 `Yellow`、可执行权限 `Green`、其它值 `White`；单行截断加 `…`，不换行。目录的大小/MIME 显示 `—`。**Owner**：无跨平台 owner API 时统一显示 `—`，不伪造当前用户名；Unix 精确 owner 为后续增强（SPEC PVIEW SIMPLIFIED）。权限复用 `tab::perm_string`（Unix 八进制 / Windows `ro`/`rw`），大小复用 `tab::format_size`。
+- **首行**：UX-FIX-1218 起不再显示 basename/`[FILE]`/`[DIR]` 标题行，直接进入字段区。
+- **路径区（条件显示）**：仅当预览标题栏（1 行）不足以按显示宽度完整显示路径时才插入：
+
+```
+│ /home/dlt/apps/rvifm/src/               │  路径区：完整路径，按 / 折行，≤4 行
+│ components/preview/renderer.rs          │
+```
+
+  按 `/` 分段贪心填充，超宽才在段内硬断；`/` 留在上一行末尾；续行不缩进；超过 4 行从中间省略；按显示宽度（`unicode-width`，中文/emoji 计 2）计算。标题栏完整显示路径时不再重复路径，避免占位。
+- **字段区**：键名 `DarkGray` 左对齐填充，值列垂直对齐；大小 `Cyan`、时间 `Yellow`、可执行权限 `Green`、其它值 `White`；单行截断加 `…`，不换行。目录的大小/MIME 显示 `—`。**Owner**：Unix 由 `uid` 查 `/etc/passwd` 得用户名（查不到回落 uid），不可用平台显示 `—`，不伪造当前用户名。权限复用 `tab::perm_string`（Unix 八进制 / Windows `ro`/`rw`），大小复用 `tab::format_size`。
 - **尾部**：`▸ …` 占位；行数、图片尺寸、归档条目数等需读文件头的信息**不在本态探测**，留待 LOADING 态回填。
 - **分隔线**：`─`（非 `━`），`DarkGray`。
 
@@ -335,11 +337,23 @@
 
 | 情况 | 处理 |
 | --- | --- |
-| 根目录 `/` | 头部 `/ [DIR]`，路径区 `/` |
+| 根目录 `/` | 标题栏放不下时元数据路径区显示 `/` |
 | 相对路径 | 展开为绝对路径再显示 |
 | 路径含空格 | 正常显示，空格不是断点 |
 | Unicode 路径 | 按 `unicode-width` 显示宽度计，不按字符数 |
-| 文件不存在 /  stat 失败 | 头部 basename + `[—]`，字段区显示可读失败提示，不 panic |
+| 文件不存在 / stat 失败 | 首行字段区显示可读失败提示，不 panic（不再伪造 basename/[—] 头） |
 | 无 `stat` 权限 | 同上，不探测内容 |
 
 **不变量**：本态不写任何生成缓存、不调外部工具、不改变 S1/S2 键位矩阵、不新增状态栏模式名。实现细节与测试见 SPEC PVIEW / ACCEPTANCE §208。
+
+
+## 10. UX-FIX-1218 预览/元数据/二进制/PDF/鼠标补充契约（2026-12-18）
+
+| 状态 × 输入 | 行为 | 实现/回归 |
+| --- | --- | --- |
+| S1/S2 二进制文件（前 8KB 含 NUL）按 `w`/`:view` | 不自动进入 hex；按普通信息/元数据预览渲染。`w` 关闭后恢复默认行为 | `ux_fix_1218` / 更新 `m39_1_hex_viewer_binary_and_goto` |
+| `:binary` / `:hex`（物理文件） | 显式打开 hex 完整视图（16 字节/行，`preview_focus=true`、`view_mode=true`；分页/滚动/`:goto`/搜索关闭沿用；S2 键位与鼠标滚动生效）；目录/无物理目标给可读错误 | 同上 |
+| PDF 预览（默认配置） | `[preview] pdf_prefer_image` 缺省 `true`：S1 首次 `w` 即后台栅格化视觉页，无需先 `Tab`；默认视觉优先，保留 `pdf_prefer_image=false` 回退文本优先；渲染线程禁止同步栅格化/解码；翻页键与图片一致；≥64MiB 仅首页护栏不变 | `preview_fix_s1_pdf_visual_dispatches_*` / 配置默认测试 |
+| 预览区获焦滚轮 | S2/S3（`preview_focus`）或 frecency 预览焦点（`pane_frecency.preview_focus`）时，滚轮逐行滚动预览内容（`viewer.scroll` / `pane_frecency.preview_scroll`，按行钳制），不移动底层列表光标；列表焦点仍滚动列表；LiveFind 浏览焦点沿用既有滚轮滚动 | `ux_fix_1218_preview_focus_wheel_scrolls_preview_content` |
+| 压缩文件未索引 | 预览区统一显示 §9 METADATA 面板（不再用专用「归档较大/尚无索引」文本替代；仅渲染线程做 O(1) stat，不触发解码） | `perfp_render_cache_miss_never_generates_preview_synchronously` |
+| 外部 `pick`/`list --interactive` 预览 | 顶部 1 行路径标题 + 下方圆角方框预览区；图像同源 ImageEngine，文本同源 render_preview；归档/Office/PDF 仅同源 METADATA 面板（不展开大归档、不阻塞光标高亮）；`w` 切换不写状态提示；`[frecency] pick_preview` 默认 `true`，可设 `false` 关闭；TUI frecency 面板 `[preview] frecency_preview` 语义不变 | `ux_fix_1218_picker_*` / `pick_ui_preview_same_source_as_tui` |

@@ -91,7 +91,8 @@ ScoredEntry (运行时排序用)
 | 评分 | 候选按 `--topic` 查 frecency 分数；无对应条目 → 0.0（**不得以其它 topic 兜底**） |
 | stdout 非 TTY | fzf filter 语义：输出全部命中候选（按 score 降序）；`--select-1` 唯一命中直接输出；`--exit-0` 空匹配退出 0 |
 | stdout 为 TTY | 进 ratatui 自绘交互选择器（界面见下）；`Enter`/`l` 输出选中路径到 stdout；取消/无匹配退出码 1 |
-| 界面 | 居中弹窗：宽 90%、高 80%（按终端尺寸整数取整，至少 1×1 并钳制到终端范围），圆角外边框（rounded corners），绘制前 `Clear` 弹窗区域避免底层透出；弹窗内自上而下：标题/搜索输入行 1 行、候选列表（图标 + 全路径 + 右对齐 score 列，查询命中高亮，无边框，与 TUI frecency 面板同源）、可选右侧预览窗格（`w` 开关；主体宽 ≥60 列时左右各 50%，窄终端隐藏预览；预览与 TUI 同源，复用 `render_preview` / `ImageEngine`）、底部状态栏（左段模式 badge、中段 Visual 计数/只读提示、右段 `N/M`） |
+| 界面 | 居中弹窗：宽 90%、高 80%（按终端尺寸整数取整，至少 1×1 并钳制到终端范围），圆角外边框（rounded corners），绘制前 `Clear` 弹窗区域避免底层透出；弹窗内自上而下：标题/搜索输入行 1 行、候选列表（图标 + 全路径 + 右对齐 score 列，分数至少 4 位小数 `{:>8.4}`，查询命中高亮，无边框，与 TUI frecency 面板同源）、可选右侧预览窗格（`w` 开关，`[frecency] pick_preview` 默认 `true` 初次即显示、可设 `false` 关闭；`w` 切换不写「已打开/已关闭预览」状态提示；主体宽 ≥60 列时左右各 50%，窄终端隐藏预览；预览结构 = 顶部 1 行路径标题 + 下方圆角方框；图像与文本与 TUI 同源 `ImageEngine`/`render_preview`，归档/Office/PDF 仅显示同源 METADATA 面板以不阻塞光标高亮）、底部状态栏（左段模式 badge、中段 Visual 计数/只读提示、右段 `N/M`） |
+| 候选过滤/排序 | 与 TUI `o` 共用 `filter_jump`/`grade_for_multi`（keyword 命中置顶→最后路径段精确/前缀/包含→中间段→子串→score→path；多词以最后词/完整查询定档，乱序降为 Substring 上限）；候选项携带 keyword 参与匹配；空查询按 score/path |
 | 标题行 | SEARCH 走共享搜索输入行（`/` + query + 闪烁光标 + 下划线，`render_search_input_line`）；NORMAL/VISUAL 显示 `Frecency - [filter <query>]`（query 空时仅 `Frecency`），标题行不显示模式名 |
 | 模式 | 默认 SEARCH；`Esc` SEARCH→NORMAL（保留 query、过滤与光标夹紧），NORMAL `Esc`→取消退出码 1；NORMAL `/`→SEARCH（保留 query、光标归 0）；NORMAL `c` 清空 query 留在 NORMAL；NORMAL `v` 进入 VISUAL（锚点=当前光标），VISUAL `v`/`Esc`→NORMAL；状态栏模式名遵循 STATUSLINE-CONTRACT §3：`FRECENCY SEARCH` / `FRECENCY NORMAL` / `FRECENCY VISUAL` |
 | SEARCH 键位 | 可打印字符（含 `j`/`k`/`q`/`w`/`v` 等）追加到 query；`Backspace` 退格；`Ctrl-U` 清空 query；`Ctrl-J`/`Ctrl-K` 与 `↑`/`↓` 移动候选；`Enter` 选中当前候选（无候选按无匹配退出 1）；`Esc` 回 NORMAL；`Ctrl-C` 任意模式立即取消退出 1 |
@@ -106,7 +107,7 @@ ScoredEntry (运行时排序用)
 | 参数 | `--topic <dir\|file\|cmd\|unified>`（默认 unified）、`--query <term>`（可选）、`--limit N`（默认 0 = 全部）、`--json`（可选）、`--interactive`（强制交互选择器） |
 | 数据源 | frecency redb DB（unified → `unified_ranked_entries_at` → `replay_unified`；其余 topic → `pick_ranked_entries_at` → per-type 重放） |
 | `--topic unified` | dir + file 事件按**全局事件序号**混合 aging（λ = `lambda_unified` 0.005），与 TUI `o`（`replay_unified`）同源；cmd 不参与 |
-| `--query` 过滤 | 叶子/全路径 ci 子串（复用 `ci_contains`）；命中 keyword 字段的条目**纳入结果且置顶**（grade 7） |
+| `--query` 过滤 | 与 TUI `o`/外部 picker 共用 `filter_jump` + `grade_for_multi` 排序（keyword 命中置顶→最后路径段精确/前缀/包含→中间段→子串→score→path；多词最后词定档，乱序降级；不对无匹配条目显示）；`--json` 保持 `score` 原值不截断 |
 | stdout 非 TTY | 每行一个路径（按 score 降序）；`--json` 时每行一个 JSON 对象 `{"path","topic","score","keyword"}` |
 | stdout 为 TTY | 直接进 `pick_interactive`（等价 `rvifm list \| rvifm pick`，但少一次 fork） |
 | `--interactive` | 即使 stdout 非 TTY 也进交互选择器：UI 渲染到 `/dev/tty`，选中路径写到 stdout（供 shell 命令替换捕获）；无 TTY 时返回可读错误 |
@@ -217,3 +218,10 @@ ScoredEntry (运行时排序用)
 5. 并发用 redb 短事务 + 有限重试（3 次、退避 10ms）；失败降级 `events.pending`。
 6. 不与 rvifm TUI 内建的 marks/bookmark 冲突——`record --keyword` 是元数据事件，
    不推进时钟、不加分，只是给已有条目打标签。
+
+
+### 3.2.1 外部选择器预览与多词分级（UX-FIX-1218，2026-12-18）
+
+- `[frecency] pick_preview` 默认 `true`，只影响外部 `pick` / `list --interactive` 初次打开是否显示预览；TUI frecency 面板仍由 `[preview] frecency_preview`（默认 `false`）控制。
+- 分数显示在 TUI frecency 面板与外部选择器统一为至少 4 位小数（宽度 8 字符右对齐），不再因 1 位小数显示成 `0.0`。
+- 多词分级：所有词命中前提下，keyword 用完整查询匹配（包含/前缀均置顶），路径档位由最后词决定最后路径段的精确(5)/前缀(4)/包含(3)/中间段(2)/子串(1)；词序乱序时上限降为 Substring；无匹配返回 None 不显示。

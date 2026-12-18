@@ -360,3 +360,4 @@
 | IMGUX-FIX3 | Sixel 超长载荷自动缩放与缩略图网格交互修正（2026-12-18 用户复测反馈） | 4 项：根因/契约 · Sixel 自动缩放 · 网格焦点阴影/循环/按键归属/退出清理 · 验收文档 | IMGUX-FIX2 / VIEW-CONTRACT | ✅ 完成（4/4，2026-12-18；L0 全过；真实终端视觉人工 deferred） | **不发布** |
 | IMGUX-FIX4 | 缩略图网格 Enter 焦点、协议缓存与文件名下划线焦点（2026-12-18 用户复测反馈） | 3 项：根因/契约 · Enter 焦点/协议缓存/焦点高亮实现 · 验收文档 | IMGUX-FIX3 / VIEW-CONTRACT | ✅ 完成（3/3，2026-12-18；L0 全过；真实终端视觉/交互人工 deferred） | **不发布** |
 | FIX-BMARK-TAG | marks/书签单槽、bmark 目标与单 tag、tag 焦点/清标记与右栏跳转历史（2026-12-18 用户确认） | 3 项：根因/契约 · 实现与回归 · 验收文档 | CONFIRM-BMARK-TAG / M3/M16/M25-2 / FRECENCY-CONTRACT | ✅ 完成（3/3，2026-12-18；L0 全过） | **不发布** |
+| UX-FIX-1218 | 外部 frecency/`:file`/预览元数据/归档属性与解压保真/`:grep` 异步/Esc 过滤（2026-12-18 用户蒸馏） | 5 项：根因/契约 · 外部 frecency 与评分 · 预览/元数据/`:file`/二进制/PDF/鼠标 · 归档/列/过滤/`grep` · 验收文档 | SPEC UX-FIX-1218 / VIEW/COMMAND/SEARCH/ARCHIVE/FRECENCY-CONTRACT | ✅ 完成（5/5，2026-12-18；L0 全过 1151 lib + 14 CLI；真实终端视觉/交互人工 deferred） | **不发布** |

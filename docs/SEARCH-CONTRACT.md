@@ -30,6 +30,8 @@
 - 远端视图：仍为当前远端目录递归，选中不影响范围。
 
 > **落地状态（2026-12-05，SCOPE-1）**：已落地。范围判定在 `src/app/scope.rs`（`:grep` 入口调用），检索在 `search::grep_scoped`；`..` 行不是条目列表里的一项（由 `on_parent_row` 单独表示），选区与标记覆盖不到它，光标停在 `..` 行时 `:grep` 由既有守卫拒绝。
+>
+> **UX-FIX-1218 后台化**：本地 `:grep`（非测试构建）在工作线程执行（`search::spawn_grep_scoped` → `LiveFindState::new_grep_async`），UI 事件循环不阻塞，命中行经既有 `rx` 流式收割进 LiveFind S2；入口同步校验正则（非法立即报错），保持范围（Dir/Roots）/单文件 16MiB 上限/跳过二进制与非 UTF-8/1 万条截断；退出或切走搜索视图时置 `stop` 协作停止；扫描期间状态栏给「后台搜索中…」，完成后更新为 `grep: N 个结果[（已截断）]`。测试构建为确定性仍走同步实现，另有直接异步回归 `ux_fix_1218_grep_async_streams_results_and_rejects_bad_regex`。
 
 ## 2. 状态定义
 
