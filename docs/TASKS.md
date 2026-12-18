@@ -2215,7 +2215,7 @@
 
 > 来源：用户反馈 01.webp 按 w 解码失败而网格正常、diff.png 按 w 偶发空白、缩略图网格需去边框/文件名在下方/统一尺寸并可滚动、偶发图片长时间不加载疑缓存预取。根因见 NOTES「IMGUX-FIX 复现与根因」。编号冲突检查：`IMGUX-FIX` 前缀零命中。不新增 crate/配置项，不自动发版。
 
-- [ ] IMGUX-FIX-1 复现/根因与契约先行（DOC/FIX）：NOTES 记录静态 WebP 误走动画解码、预取旧结果清 pending + 新结果无 dirty 的竞态、网格尾格裁剪无滚动根因；SPEC IMGUX-FIX + VIEW-CONTRACT §3.5/§4.2 写死静态 WebP 分流、代次校验/提升预取/必重绘、无边框文件名下方统一格尺寸与垂直滚动；TASKS 登记
-- [ ] IMGUX-FIX-2 静态 WebP 与缓存/预取竞态修复（FIX）：`decode_frame_for_preview` webp page0 动画解码失败回退静态 `decode_for_preview`；`ensure_image_preview_page` 命中在途预取 key 直接提升主任务；`drain_preview_results` 先校验 generation 再清 pending、接受主结果必置 changed；补回归测试
+- [x] IMGUX-FIX-1 复现/根因与契约先行（DOC/FIX）：NOTES 记录静态 WebP 误走动画解码、预取旧结果清 pending + 新结果无 dirty 的竞态、网格尾格裁剪无滚动根因；SPEC IMGUX-FIX + VIEW-CONTRACT §3.5/§4.2 写死静态 WebP 分流、代次校验/提升预取/必重绘、无边框文件名下方统一格尺寸与垂直滚动；TASKS 登记
+- [x] IMGUX-FIX-2 静态 WebP 与缓存/预取竞态修复（FIX）：`decode_frame_for_preview` webp page0 动画解码失败回退静态 `decode_for_preview`；`ensure_image_preview_page` 命中在途预取 key 直接提升主任务；`drain_preview_results` 先校验 generation 再清 pending、接受主结果必置 changed；补回归测试
 - [ ] IMGUX-FIX-3 缩略图网格无边框/文件名下方/统一尺寸/向下滚动（FEAT）：去边框、下方居中文件名+焦点反显、floor 固定完整格尺寸、焦点行超视口自动滚动与可见项渲染；回归测试
 - [ ] IMGUX-FIX-4 验收与文档同步（DOC）：ACCEPTANCE §220 勾选可自动项（人工视觉 deferred）、GUIDE/help/STATE/PLAN/CHANGELOG 同步；L0 全过

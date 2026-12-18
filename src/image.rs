@@ -319,8 +319,13 @@ pub fn decode_frame_for_preview(
             downscale_for_preview(img, max_side)
         }
         "webp" => {
-            let img = decode_animation_frame(path, page, false)?;
-            downscale_for_preview(img, max_side)
+            // IMGUX-FIX：静态 VP8/VP8L WebP 没有动画帧，必须回退 image crate
+            // 静态解码；动画 WebP 帧仍走 animation decoder。
+            match decode_animation_frame(path, page, false) {
+                Ok(img) => downscale_for_preview(img, max_side),
+                Err(_) if page == 0 => decode_for_preview(path, max_side),
+                Err(e) => Err(e),
+            }
         }
         _ if page == 0 => decode_for_preview(path, max_side),
         _ => Err(std::io::Error::new(
@@ -1235,5 +1240,24 @@ mod tests {
         assert_eq!(frame_count(&path).unwrap(), 2);
         let p1 = decode_frame_for_preview(&path, 1, 100).unwrap().to_rgba8();
         assert!(p1.get_pixel(0, 0)[1] > 200);
+    }
+    #[test]
+    fn imgux_fix_static_lossless_webp_decodes_page0() {
+        // 静态 VP8L WebP（无动画帧）：frame_count=1，page0 走静态解码成功。
+        let tmp = tempfile::TempDir::new().unwrap();
+        let path = tmp.path().join("static.webp");
+        let img = image::RgbaImage::from_pixel(3, 2, image::Rgba([255, 0, 0, 255]));
+        let bytes = {
+            let mut out = Vec::new();
+            let enc = image::codecs::webp::WebPEncoder::new_lossless(&mut out);
+            enc.encode(img.as_raw(), 3, 2, image::ExtendedColorType::Rgba8)
+                .unwrap();
+            out
+        };
+        std::fs::write(&path, bytes).unwrap();
+        assert_eq!(frame_count(&path).unwrap(), 1);
+        let decoded = decode_frame_for_preview(&path, 0, 1024).unwrap();
+        assert_eq!((decoded.width(), decoded.height()), (3, 2));
+        assert!(decode_frame_for_preview(&path, 1, 1024).is_err());
     }
 }

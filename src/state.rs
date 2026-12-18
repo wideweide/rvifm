@@ -2043,6 +2043,13 @@ impl AppState {
         if self.image_pending.as_ref() == Some(&key) {
             return;
         }
+        // IMGUX-FIX：目标正好命中在途预取 key——直接提升为当前主任务，等待该
+        // 预取结果并按主结果处理（不重复解码、不 bump generation）。
+        if self.image_prefetching.contains(&key) {
+            self.image_pending = Some(key);
+            self.image_pending_since = Some(std::time::Instant::now());
+            return;
+        }
         // PERF-FIX P2：图片解码也纳入并发限流（S1 快速滚动经过图片时
         // 每张 ~3s，不限流会堆积）。超限跳过本次 spawn（下一帧再试）。
         let Some(slot) = PreviewSlot::acquire() else {
@@ -2757,15 +2764,17 @@ impl AppState {
                     let key = (result.payload.path.clone(), page);
                     let was_pending = self.image_pending.as_ref() == Some(&key);
                     let was_prefetch = self.image_prefetching.remove(&key);
-                    if was_pending {
-                        self.image_pending = None;
-                        self.image_pending_since = None;
-                        changed = true;
-                    }
+                    // IMGUX-FIX：先校验代次再清 pending——旧代次结果不得清除
+                    // 同 key 新主任务的 pending。
                     if result.generation != self.image_generation {
                         // SCROLL-PERF：已完成但被丢弃的图片结果计数。
                         crate::perf_log::inc_preview_dropped();
                         continue;
+                    }
+                    if was_pending {
+                        self.image_pending = None;
+                        self.image_pending_since = None;
+                        changed = true;
                     }
                     match result.image {
                         Some(img) => {
@@ -2773,13 +2782,21 @@ impl AppState {
                                 self.image_failed = None;
                             }
                             self.image_cache.insert(key, img);
+                            // 主任务结果必重绘（即使 pending 已被异常覆盖）；
+                            // 纯相邻预取结果不强制重绘。
+                            if !was_prefetch || was_pending {
+                                changed = true;
+                            }
                         }
                         // M117：解码失败不再静默丢弃——主目标记录后显示失败提示，
-                        // 冷却期结束再重试；预取失败静默丢弃不污染状态。
+                        // 冷却期结束再重试；预取失败同样进入冷却避免重试风暴。
                         None => {
                             if was_pending || was_prefetch {
                                 self.image_failed =
                                     Some((result.payload.path, page, std::time::Instant::now()));
+                            }
+                            if !was_prefetch || was_pending {
+                                changed = true;
                             }
                         }
                     }

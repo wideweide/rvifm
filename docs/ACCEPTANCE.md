@@ -2477,3 +2477,11 @@
 - [x] IU-4 相邻图片延时缓存与预取：图片解码改为 `(path,page)` LRU（容量 4）；仅 `view_mode`、当前图已缓存、无主解码/防抖 `viewer_pending` 且无在途预取时预取相邻一张（遵守 `PreviewSlot`，旧代次结果丢弃，不纳入 idle 后台阻塞，失败冷却不重试风暴）；快速滚动/防抖期无预取；回归 `imgux_prefetch_only_after_current_image_cached`、`imgux_prefetch_generation_discard`。
 - [x] IU-5 外部查看器入口与文档验收：S2 图片/PDF `O` 走既有 `[open]`/`[opener]` 分层与系统 opener 回退（复用 `open_physical_file`，记录 `record_file_open` 与 open_pre/open_post/open_failed 钩子），S1 Normal `O` 仍为实时递归查找；GUIDE/help/SPEC/VIEW-CONTRACT/NOTES/STATE/PLAN/CHANGELOG/TASKS 同步；回归 `imgux_s2_external_opener_key`；L0 门禁全过。
 - [ ] IU-6 真实终端图片/PDF 翻页与状态栏视觉人工验收 **deferred**（需人工）：在真实终端核对 TIFF 多页/PDF 翻页观感、`页 p/N` / `图片 i/N` 显示与按键手感；自动回归已覆盖。
+
+
+## 220. IMGUX-FIX — 图片解码/预取竞态与缩略图网格修正（见 SPEC IMGUX-FIX / VIEW-CONTRACT §3.5/§4.2 / NOTES「IMGUX-FIX 复现与根因」）
+
+- [x] IF-1 复现/根因与契约先行：NOTES 记录静态 VP8L WebP 误走 animation decoder 的 `WebP 帧超出范围`（frame_count=1 vs decode_for_preview 成功）、旧预取同 key 结果清掉新主 pending + 新主结果无 dirty 被 idle skip 吞掉的竞态、网格尾列/尾行裁剪无 scroll_row 根因；SPEC IMGUX-FIX / VIEW-CONTRACT §3.5/§4.2 写死修复口径。
+- [x] IF-2 静态 WebP 与缓存/预取竞态修复：`decode_frame_for_preview` webp page0 动画解码失败回退 `decode_for_preview`（静态 VP8/VP8L 可解码）；主目标命中在途预取 key 直接提升主任务（不重复解码/不 bump generation）；`drain_preview_results` 先校验 generation 再清 pending（旧代次不清新 pending）、当前代次主结果必置 changed=true（纯预取不强制重绘）；回归 `imgux_fix_static_lossless_webp_decodes_page0`、`imgux_fix_stale_prefetch_does_not_clear_new_pending_and_primary_redraws`、`imgux_fix_primary_promotes_inflight_prefetch`。
+- [ ] IF-3 缩略图网格无边框/文件名下方/统一尺寸/向下滚动（待验，IMGUX-FIX-3）。
+- [ ] IF-4 真实终端图片预览与网格滚动观感人工验收 **deferred**（需人工）：在真实 foot/tmux 终端核对静态 WebP/PNG 正常显示、缩略图无边框与文件名位置、统一尺寸与向下滚动、反复切换无空白/长时间不加载；自动回归覆盖解码/竞态/布局滚动。

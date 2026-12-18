@@ -1612,6 +1612,96 @@ fn imgux_prefetch_generation_discard() {
 }
 
 #[test]
+fn imgux_fix_stale_prefetch_does_not_clear_new_pending_and_primary_redraws() {
+    // IMGUX-FIX：旧代次预取同 key 结果不得清除新主任务 pending；
+    // 当前代次主结果到达必须返回 changed=true 触发重绘（不被 idle skip 吞掉）。
+    let tmp = TempDir::new().unwrap();
+    let b = tmp.path().join("b.png");
+    image::DynamicImage::new_rgb8(2, 2).save(&b).unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.image_generation = 6;
+    state.image_pending = Some((b.clone(), 0));
+    state.image_pending_since = Some(std::time::Instant::now());
+    // 旧预取结果（gen 5）先到：必须丢弃且保持 pending。
+    state
+        .preview_tx
+        .send(crate::state::PreviewJobResult {
+            generation: 5,
+            kind: crate::state::PreviewJobKind::Image { page: 0 },
+            payload: crate::preview::ViewerPayload {
+                path: b.clone(),
+                lines: Vec::new(),
+                total: 0,
+                hex: false,
+            },
+            image: Some(image::DynamicImage::new_rgb8(2, 2)),
+        })
+        .unwrap();
+    let changed = state.drain_preview_results();
+    assert!(!changed);
+    assert_eq!(
+        state.image_pending,
+        Some((b.clone(), 0)),
+        "旧代次不清新 pending"
+    );
+    assert!(state.image_cache.peek(&(b.clone(), 0)).is_none());
+    // 当前主结果（gen 6）到达：入缓存、清 pending、必须 changed=true。
+    state
+        .preview_tx
+        .send(crate::state::PreviewJobResult {
+            generation: 6,
+            kind: crate::state::PreviewJobKind::Image { page: 0 },
+            payload: crate::preview::ViewerPayload {
+                path: b.clone(),
+                lines: Vec::new(),
+                total: 0,
+                hex: false,
+            },
+            image: Some(image::DynamicImage::new_rgb8(2, 2)),
+        })
+        .unwrap();
+    let changed = state.drain_preview_results();
+    assert!(changed, "当前代次主结果必须触发重绘");
+    assert!(state.image_pending.is_none());
+    assert!(state.image_cache.peek(&(b.clone(), 0)).is_some());
+}
+
+#[test]
+fn imgux_fix_primary_promotes_inflight_prefetch() {
+    // 主目标命中在途预取 key：提升为待取主任务，不重复解码/不 bump generation。
+    let tmp = TempDir::new().unwrap();
+    let b = tmp.path().join("b.png");
+    image::DynamicImage::new_rgb8(2, 2).save(&b).unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.image_generation = 7;
+    state.image_prefetching.insert((b.clone(), 0));
+    state.image_pending = None;
+    state.ensure_image_preview_page(&b, 0);
+    assert_eq!(state.image_pending, Some((b.clone(), 0)));
+    assert_eq!(state.image_generation, 7, "提升预取不 bump generation");
+    assert!(state.image_prefetching.contains(&(b.clone(), 0)));
+    // 该预取结果到达 generation 匹配：按主结果清 pending + 必重绘。
+    state
+        .preview_tx
+        .send(crate::state::PreviewJobResult {
+            generation: 7,
+            kind: crate::state::PreviewJobKind::Image { page: 0 },
+            payload: crate::preview::ViewerPayload {
+                path: b.clone(),
+                lines: Vec::new(),
+                total: 0,
+                hex: false,
+            },
+            image: Some(image::DynamicImage::new_rgb8(2, 2)),
+        })
+        .unwrap();
+    assert!(state.drain_preview_results(), "提升后的预取主结果必须重绘");
+    assert!(state.image_pending.is_none());
+    assert!(state.image_prefetching.is_empty());
+    assert!(state.image_cache.peek(&(b.clone(), 0)).is_some());
+}
+
+#[test]
 fn fix8_frecency_preview_uses_view_renderer_for_images_and_text() {
     let tmp = TempDir::new().unwrap();
     let text_path = tmp.path().join("sample.rs");
