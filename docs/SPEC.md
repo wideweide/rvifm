@@ -4204,6 +4204,8 @@ append_rules = [
 4. **契约同步**：SPEC / VIEW-CONTRACT / GUIDE / help / NOTES / ACCEPTANCE / TASKS / STATE 同步本轮及 IMGUX/IMGUX-FIX 新增行为（TIFF/WebP、统一翻页键、S2 图片序列、Enter 缩略图、外部 `O`、状态栏图片/页指示、延时缓存预取、Sixel 回退、网格无边框/文件名下方/滚动/紧凑间距/异步加载）。
 5. **约束**：不新增配置项；不引入新 crate（复用 `ratatui-image`/`ratatui`/既有依赖）；不改文本/Markdown 与图片预览几何契约；不自动发版。
 
+> 注（2026-12-18 IMGUX-FIX3）：本节第 1 条的「超限直接回退 halfblocks」已由 IMGUX-FIX3 改为优先自动等比缩小 Sixel、耗尽次数/最小比例后才最后回退 halfblocks；900_000 字节阈值与其余契约继续有效。
+
 **SIMPLIFIED**：Sixel 载荷阈值固定 900_000 字节；缩略图可见格按当前 `scroll_row` 调度，每轮最多占满 `PreviewSlot` 空闲槽位；网格占位仅显示单行 `⠋ 加载中…`（不新增动画框架）。
 
 **OUT_OF_SCOPE**：不自定义 Sixel 编码器/调色板；不为 tmux 编写特殊协议；不做后台缩略图磁盘缓存/进度条；不改变网格既有键位语义。
