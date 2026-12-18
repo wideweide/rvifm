@@ -3448,6 +3448,58 @@ fn m1161_mdcat_reference_block_stripped_from_markdown_preview() {
 }
 
 #[test]
+fn md_checkbox_table_task_markers_render_like_task_lists() {
+    // MD-CHECKBOX：任务列表项由 mdcat TaskListMarker 渲染为 `[ ]`/`[✓]`；
+    // 表格单元格内的 `[ ]`/`[x]`/`[X]` 是普通文本，需在渲染前规范化，
+    // 且不得改动内联代码、围栏代码块与普通段落。
+    let plain = |lines: &[ratatui::text::Line<'static>]| -> Vec<String> {
+        lines
+            .iter()
+            .map(|l| l.spans.iter().map(|s| s.content.as_ref()).collect())
+            .collect()
+    };
+    let md = "- [ ] todo\n- [x] done\n- [X] cap\n\n| 状态 | 说明 |\n| --- | --- |\n| [ ] | todo |\n| [x] | done |\n| [X] | cap |\n| `[x]` | 代码 |\n\n```md\n[x]\n[ ]\n```\n\n普通段落 [x] 保留。\n";
+    let normalized = crate::state::normalize_markdown_table_task_markers(md);
+    assert!(normalized.contains("| [ ] | todo |"), "{normalized}");
+    assert!(normalized.contains("| [✓] | done |"), "{normalized}");
+    assert!(normalized.contains("| [✓] | cap |"), "{normalized}");
+    assert!(normalized.contains("| `[x]` | 代码 |"), "{normalized}");
+    assert!(
+        normalized.contains("```md\n[x]\n[ ]\n```"),
+        "围栏代码块不得改写: {normalized}"
+    );
+    assert!(
+        normalized.contains("普通段落 [x] 保留。"),
+        "普通段落不得改写: {normalized}"
+    );
+
+    let rendered = pulldown_cmark_mdcat::ratatui::text_from_str(&normalized, 80).unwrap();
+    let text = plain(&rendered.lines);
+    assert!(text.iter().any(|l| l.contains("• [ ] todo")), "{text:?}");
+    assert!(text.iter().any(|l| l.contains("• [✓] done")), "{text:?}");
+    assert!(text.iter().any(|l| l.contains("• [✓] cap")), "{text:?}");
+    let checked = text.iter().map(|l| l.matches("[✓]").count()).sum::<usize>();
+    assert_eq!(checked, 4, "仅任务列表 2 项 + 表格 2 项为 [✓]: {text:?}");
+    assert!(
+        text.iter().any(|l| l.contains("普通段落 [x] 保留。")),
+        "{text:?}"
+    );
+    assert!(
+        text.iter()
+            .any(|l| l.contains("代码") && l.contains("[x]") && !l.contains("[✓]")),
+        "单元格内联代码中的 [x] 应保持字面量: {text:?}"
+    );
+
+    // CRLF 表格行同样可规范化并保留行尾。
+    let crlf = "| A | B |\r\n|---|---|\r\n| [x] | ok |\r\n";
+    let crlf_norm = crate::state::normalize_markdown_table_task_markers(crlf);
+    assert!(
+        crlf_norm.contains("| [✓] | ok |\r\n"),
+        "CRLF 表格应规范化: {crlf_norm:?}"
+    );
+}
+
+#[test]
 fn m1171_view_image_decode_starts_without_preview_focus() {
     // M117：M108 分流后，`:view`（w）未按 Tab 也应启动图片解码——
     // 此前仅在 preview_focus 时解码，导致永久停在「图片解码中」。

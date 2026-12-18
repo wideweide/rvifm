@@ -87,6 +87,228 @@ pub(crate) fn strip_mdcat_reference_block(
     lines
 }
 
+/// MD-CHECKBOX：mdcat 仅对 GFM 任务列表项输出 `[ ]` / `[✓]`，表格单元格里的
+/// `[ ]` / `[x]` / `[X]` 只是普通文本。渲染前仅对真实 GFM 表格行做源码规范化：
+/// 跳过围栏代码块与行内代码，把单元格内联代码之外的 `[x]` / `[X]` 换成 `[✓]`。
+/// 普通段落、列表项正文与代码块保持原样。
+pub(crate) fn normalize_markdown_table_task_markers(markdown: &str) -> std::borrow::Cow<'_, str> {
+    if !markdown.contains('|') || !markdown.contains('[') {
+        return std::borrow::Cow::Borrowed(markdown);
+    }
+    let raw_lines: Vec<&str> = markdown.split_inclusive('\n').collect();
+    let mut out = String::with_capacity(markdown.len());
+    let mut changed = false;
+    let mut fence: Option<(char, usize)> = None;
+    let mut i = 0;
+    while i < raw_lines.len() {
+        let line = raw_lines[i];
+        let body = md_line_body(line);
+        if let Some((marker, count)) = fence {
+            out.push_str(line);
+            if md_fence_closes(body, marker, count) {
+                fence = None;
+            }
+            i += 1;
+            continue;
+        }
+        if let Some((marker, count)) = md_fence_open(body) {
+            out.push_str(line);
+            fence = Some((marker, count));
+            i += 1;
+            continue;
+        }
+        let next_is_delimiter =
+            i + 1 < raw_lines.len() && md_is_table_delimiter(md_line_body(raw_lines[i + 1]));
+        if body.contains('|') && next_is_delimiter {
+            // 表头行 + 分隔行 + 连续含 `|` 的表体行。
+            let ending = &line[body.len()..];
+            if let Some(row) = md_normalize_table_row(body) {
+                changed = true;
+                out.push_str(&row);
+                out.push_str(ending);
+            } else {
+                out.push_str(line);
+            }
+            i += 1;
+            out.push_str(raw_lines[i]);
+            i += 1;
+            while i < raw_lines.len() {
+                let row_line = raw_lines[i];
+                let row_body = md_line_body(row_line);
+                if row_body.trim().is_empty() || !row_body.contains('|') {
+                    break;
+                }
+                let ending = &row_line[row_body.len()..];
+                if let Some(row) = md_normalize_table_row(row_body) {
+                    changed = true;
+                    out.push_str(&row);
+                    out.push_str(ending);
+                } else {
+                    out.push_str(row_line);
+                }
+                i += 1;
+            }
+            continue;
+        }
+        out.push_str(line);
+        i += 1;
+    }
+    if changed {
+        std::borrow::Cow::Owned(out)
+    } else {
+        std::borrow::Cow::Borrowed(markdown)
+    }
+}
+
+fn md_line_body(line: &str) -> &str {
+    let s = line.strip_suffix('\n').unwrap_or(line);
+    s.strip_suffix('\r').unwrap_or(s)
+}
+
+fn md_fence_open(body: &str) -> Option<(char, usize)> {
+    let trimmed = body.trim_start_matches(' ');
+    if body.len() - trimmed.len() > 3 {
+        return None;
+    }
+    let marker = trimmed.chars().next()?;
+    if marker != '`' && marker != '~' {
+        return None;
+    }
+    let count = trimmed.chars().take_while(|&c| c == marker).count();
+    if count < 3 {
+        return None;
+    }
+    if marker == '`' && trimmed[count..].contains('`') {
+        return None;
+    }
+    Some((marker, count))
+}
+
+fn md_fence_closes(body: &str, marker: char, count: usize) -> bool {
+    let trimmed = body.trim_start_matches(' ');
+    if body.len() - trimmed.len() > 3 {
+        return false;
+    }
+    let run = trimmed.chars().take_while(|&c| c == marker).count();
+    run >= count && trimmed[run..].trim().is_empty()
+}
+
+fn md_is_table_delimiter(body: &str) -> bool {
+    let trimmed = body.trim();
+    if !trimmed.contains('|') {
+        return false;
+    }
+    let inner = trimmed.strip_prefix('|').unwrap_or(trimmed);
+    let inner = inner.strip_suffix('|').unwrap_or(inner);
+    let cells: Vec<&str> = inner.split('|').map(str::trim).collect();
+    !cells.is_empty()
+        && cells.iter().all(|cell| {
+            if cell.is_empty() {
+                return false;
+            }
+            let c = cell.strip_prefix(':').unwrap_or(cell);
+            let c = c.strip_suffix(':').unwrap_or(c);
+            !c.is_empty() && c.bytes().all(|b| b == b'-')
+        })
+}
+
+/// 规范化一行表格：按未转义、且不在行内代码 span 中的 `|` 切分单元格。
+fn md_normalize_table_row(row: &str) -> Option<String> {
+    let mut out = String::with_capacity(row.len());
+    let mut changed = false;
+    let mut cell = String::new();
+    let mut chars = row.char_indices().peekable();
+    let mut in_code: Option<usize> = None;
+    while let Some((_, ch)) = chars.next() {
+        if ch == '\\' {
+            cell.push(ch);
+            if let Some((_, next)) = chars.next() {
+                cell.push(next);
+            }
+            continue;
+        }
+        if ch == '`' {
+            let mut ticks = 1;
+            while chars.peek().is_some_and(|&(_, c)| c == '`') {
+                chars.next();
+                ticks += 1;
+            }
+            for _ in 0..ticks {
+                cell.push('`');
+            }
+            if in_code == Some(ticks) {
+                in_code = None;
+            } else if in_code.is_none() {
+                in_code = Some(ticks);
+            }
+            continue;
+        }
+        if ch == '|' && in_code.is_none() {
+            if let Some(replaced) = md_normalize_table_cell_markers(&cell) {
+                changed = true;
+                out.push_str(&replaced);
+            } else {
+                out.push_str(&cell);
+            }
+            cell.clear();
+            out.push('|');
+        } else {
+            cell.push(ch);
+        }
+    }
+    if let Some(replaced) = md_normalize_table_cell_markers(&cell) {
+        changed = true;
+        out.push_str(&replaced);
+    } else {
+        out.push_str(&cell);
+    }
+    changed.then_some(out)
+}
+
+fn md_normalize_table_cell_markers(cell: &str) -> Option<String> {
+    let mut out = String::with_capacity(cell.len());
+    let mut changed = false;
+    let mut chars = cell.char_indices().peekable();
+    let mut in_code: Option<usize> = None;
+    while let Some((idx, ch)) = chars.next() {
+        if ch == '\\' {
+            out.push(ch);
+            if let Some((_, next)) = chars.next() {
+                out.push(next);
+            }
+            continue;
+        }
+        if ch == '`' {
+            let mut ticks = 1;
+            while chars.peek().is_some_and(|&(_, c)| c == '`') {
+                chars.next();
+                ticks += 1;
+            }
+            for _ in 0..ticks {
+                out.push('`');
+            }
+            if in_code == Some(ticks) {
+                in_code = None;
+            } else if in_code.is_none() {
+                in_code = Some(ticks);
+            }
+            continue;
+        }
+        if in_code.is_none() && ch == '[' {
+            let rest = &cell[idx..];
+            if rest.starts_with("[x]") || rest.starts_with("[X]") {
+                chars.next();
+                chars.next();
+                out.push_str("[✓]");
+                changed = true;
+                continue;
+            }
+        }
+        out.push(ch);
+    }
+    changed.then_some(out)
+}
+
 /// M83：文本预览/高亮缓存键（路径 + mtime 秒 + 字节数）。
 pub type HighlightCacheKey = (PathBuf, u64, u64);
 
@@ -2738,6 +2960,7 @@ impl AppState {
                 let lines = std::fs::read_to_string(&target)
                     .ok()
                     .and_then(|text| {
+                        let text = normalize_markdown_table_task_markers(&text);
                         pulldown_cmark_mdcat::ratatui::text_from_str(&text, markdown_width).ok()
                     })
                     .map(|text| strip_mdcat_reference_block(text.lines))

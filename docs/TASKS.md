@@ -2235,5 +2235,5 @@
 
 > 来源：用户反馈 `docs/TASKS.md` 预览时任务列表的 `[ ]` / `[x]` 渲染为方框/打勾方框，放入表格的 `[ ]` / `[x]` 仍是普通文本（`[x]` 不显示打勾）。根因见 NOTES。编号冲突检查：`MD-CHECKBOX` 前缀零命中。不新增 crate/配置项，不自动发版。
 
-- [ ] MD-CHECKBOX-1 复现/根因与契约先行（DOC/FIX）：NOTES 记录 pulldown-cmark 仅列表项产生 `TaskListMarker`、mdcat 仅对其输出 `[✓]`/`[ ]`、表格单元格为普通文本的根因；SPEC MD-CHECKBOX / VIEW-CONTRACT §4.5 写死表格任务标记规范化范围与排除区域；TASKS 登记
-- [ ] MD-CHECKBOX-2 表格任务标记规范化与回归/验收（FIX）：Markdown worker 渲染前仅规范化 GFM 表格行单元格内联代码之外的 `[x]`/`[X]` → `[✓]`（`[ ]` 保持），跳过围栏代码块/行内代码/普通段落；新增回归测试；同步 ACCEPTANCE §222/STATE/PLAN/CHANGELOG/GUIDE；L0 全过
+- [x] MD-CHECKBOX-1 复现/根因与契约先行（DOC/FIX）：NOTES 记录 pulldown-cmark 仅列表项产生 `TaskListMarker`、mdcat 仅对其输出 `[✓]`/`[ ]`、表格单元格为普通文本的根因；SPEC MD-CHECKBOX / VIEW-CONTRACT §4.5 写死表格任务标记规范化范围与排除区域；TASKS 登记
+- [x] MD-CHECKBOX-2 表格任务标记规范化与回归/验收（FIX）：Markdown worker 渲染前仅规范化 GFM 表格行单元格内联代码之外的 `[x]`/`[X]` → `[✓]`（`[ ]` 保持），跳过围栏代码块/行内代码/普通段落；新增回归测试；同步 ACCEPTANCE §222/STATE/PLAN/CHANGELOG/GUIDE；L0 全过
