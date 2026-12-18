@@ -2115,8 +2115,11 @@ impl AppState {
     /// IMGUX：当前预览图片稳定解码后，空闲槽位预取序列相邻一张图片的解码缓存。
     /// 仅预览态；快速滚动/防抖期内当前图未解码，因此不会触发预取。
     pub fn maybe_prefetch_adjacent_image(&mut self) {
+        if !self.image_prefetching.is_empty() {
+            return;
+        }
         let tab = self.active_tab();
-        if !tab.view_mode || tab.thumb_grid.is_some() {
+        if !tab.view_mode || tab.thumb_grid.is_some() || tab.viewer_pending.is_some() {
             return;
         }
         if self.live_find.is_some() || tab.pane_frecency.is_some() {
@@ -2753,7 +2756,7 @@ impl AppState {
                 PreviewJobKind::Image { page } => {
                     let key = (result.payload.path.clone(), page);
                     let was_pending = self.image_pending.as_ref() == Some(&key);
-                    self.image_prefetching.remove(&key);
+                    let was_prefetch = self.image_prefetching.remove(&key);
                     if was_pending {
                         self.image_pending = None;
                         self.image_pending_since = None;
@@ -2774,7 +2777,7 @@ impl AppState {
                         // M117：解码失败不再静默丢弃——主目标记录后显示失败提示，
                         // 冷却期结束再重试；预取失败静默丢弃不污染状态。
                         None => {
-                            if was_pending {
+                            if was_pending || was_prefetch {
                                 self.image_failed =
                                     Some((result.payload.path, page, std::time::Instant::now()));
                             }

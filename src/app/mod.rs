@@ -1404,6 +1404,8 @@ fn run_with_initial_mode(
                 state.ensure_image_preview_page(&path, page);
             }
         }
+        // IMGUX：仅当前图片稳定解码后预取相邻图片（快速滚动/防抖期不触发）。
+        state.maybe_prefetch_adjacent_image();
         // M60-4：Office/归档/PDF 文本的重型解析走后台（PDF 视觉页仍需 Frame，留在 UI 线程）。
         // PERF-FIX P0：预览门控——非 view 模式（未按 w）不触发重型解析，
         // 对齐 refresh_viewer_follow 的 `!view_mode` 门控（tab.rs）。

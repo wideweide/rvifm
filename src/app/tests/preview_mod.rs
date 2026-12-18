@@ -1464,6 +1464,88 @@ fn imgux_s2_image_sequence_and_thumb_grid_enter() {
 }
 
 #[test]
+fn imgux_prefetch_only_after_current_image_cached() {
+    // IMGUX：仅预览开启且当前图已稳定解码后，才在空闲槽位预取相邻图；
+    // 预取不进入 has_pending_background_work，不阻塞空闲。
+    let tmp = TempDir::new().unwrap();
+    for name in ["a.png", "b.png"] {
+        image::DynamicImage::new_rgb8(4, 4)
+            .save(tmp.path().join(name))
+            .unwrap();
+    }
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let a = tmp.path().join("a.png");
+    let b = tmp.path().join("b.png");
+    let tab = state.active_tab_mut();
+    tab.cursor = tab.entries.iter().position(|e| e.name == "a.png").unwrap();
+    assert!(tab.toggle_view());
+    // 当前图尚未解码/缓存：不预取。
+    state.maybe_prefetch_adjacent_image();
+    assert!(state.image_prefetching.is_empty(), "未稳定前不预取");
+    assert!(state.image_cache.peek(&(b.clone(), 0)).is_none());
+    // 模拟防抖未到（viewer_pending 存在）：不预取。
+    state
+        .image_cache
+        .insert((a.clone(), 0), image::DynamicImage::new_rgb8(2, 2));
+    state.active_tab_mut().viewer_pending = Some((a.clone(), std::time::Instant::now()));
+    state.maybe_prefetch_adjacent_image();
+    assert!(state.image_prefetching.is_empty(), "防抖期不预取");
+    state.active_tab_mut().viewer_pending = None;
+    // 主解码在途：不预取。
+    state.image_pending = Some((tmp.path().join("a.png"), 0));
+    state.maybe_prefetch_adjacent_image();
+    assert!(state.image_prefetching.is_empty(), "主解码在途不预取");
+    state.image_pending = None;
+    // 当前图已缓存且稳定：预取相邻 b.png（至多一个任务）。
+    state.maybe_prefetch_adjacent_image();
+    assert!(state.image_prefetching.contains(&(b.clone(), 0)));
+    assert!(
+        !state.has_pending_background_work(),
+        "预取不纳入空闲阻塞工作"
+    );
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while state.image_cache.peek(&(b.clone(), 0)).is_none() && std::time::Instant::now() < deadline
+    {
+        state.drain_preview_results();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(state.image_cache.peek(&(b.clone(), 0)).is_some());
+    assert!(state.image_prefetching.is_empty());
+    assert!(state.image_pending.is_none());
+}
+
+#[test]
+fn imgux_prefetch_generation_discard() {
+    // 目标变更/主解码推进 generation 后，旧代次预取结果被丢弃不污染缓存。
+    let tmp = TempDir::new().unwrap();
+    let b = tmp.path().join("b.png");
+    image::DynamicImage::new_rgb8(2, 2).save(&b).unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.image_generation = 5;
+    state.image_prefetching.insert((b.clone(), 0));
+    state
+        .preview_tx
+        .send(crate::state::PreviewJobResult {
+            generation: 4,
+            kind: crate::state::PreviewJobKind::Image { page: 0 },
+            payload: crate::preview::ViewerPayload {
+                path: b.clone(),
+                lines: Vec::new(),
+                total: 0,
+                hex: false,
+            },
+            image: Some(image::DynamicImage::new_rgb8(2, 2)),
+        })
+        .unwrap();
+    state.drain_preview_results();
+    assert!(
+        state.image_cache.peek(&(b.clone(), 0)).is_none(),
+        "旧代次丢弃"
+    );
+    assert!(state.image_prefetching.is_empty());
+}
+
+#[test]
 fn fix8_frecency_preview_uses_view_renderer_for_images_and_text() {
     let tmp = TempDir::new().unwrap();
     let text_path = tmp.path().join("sample.rs");
