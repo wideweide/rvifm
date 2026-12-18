@@ -5313,11 +5313,7 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
                 .unwrap_or(0);
             tab.view_mode = true;
             tab.preview_focus = false;
-            tab.thumb_grid = Some(crate::thumbs::ThumbGrid {
-                paths,
-                focus,
-                cols: std::cell::Cell::new(1),
-            });
+            tab.thumb_grid = Some(crate::thumbs::ThumbGrid::new(paths, focus));
             Ok(ExecOutcome::Done {
                 msg: Some("thumbs: 缩略图网格已开启（j/k 移动，Enter 打开）".to_owned()),
             })

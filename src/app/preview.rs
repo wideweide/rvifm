@@ -100,7 +100,8 @@ fn render_thumb_grid(
         crate::app::render::vifm_style("TopLine")
     };
     let title_label = format!(
-        "thumbs · 缩略图网格（{} 张，j/k 移动，Enter 打开，Esc 退出）",
+        "thumbs · 缩略图网格（{}/{}，j/k 移动，Enter 打开，Esc 退出）",
+        grid.focus.min(grid.paths.len().saturating_sub(1)) + 1,
         grid.paths.len()
     );
     let [title_area, box_area] = ratatui::layout::Layout::vertical([

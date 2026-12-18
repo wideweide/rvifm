@@ -3464,11 +3464,7 @@ pub(crate) fn handle_key(
                         state.active_tab_mut().select_focused_path(p);
                     }
                     let tab = state.active_tab_mut();
-                    tab.thumb_grid = Some(crate::thumbs::ThumbGrid {
-                        paths,
-                        focus,
-                        cols: std::cell::Cell::new(1),
-                    });
+                    tab.thumb_grid = Some(crate::thumbs::ThumbGrid::new(paths, focus));
                     tab.preview_focus = false;
                     input.count = None;
                     input.switch_mode_map(None);

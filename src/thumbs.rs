@@ -18,51 +18,102 @@ pub const THUMB_MAX_SIDE: u32 = 192;
 /// 缩略图解码缓存容量（按路径；满则整体清空，简单可预期）。
 pub const THUMB_CACHE_CAP: usize = 64;
 
-/// 网格几何常量：格 20x10、间距 1（stride 21 列 / 11 行）。
+/// 网格几何常量（IMGUX-FIX）：固定完整格 20 列 × 10 行（上方 9 行缩略图 +
+/// 下方 1 行文件名），间距 1；所有完整可见格尺寸一致，不做尾部裁剪。
 pub const GRID_CELL_W: u16 = 20;
 pub const GRID_CELL_H: u16 = 10;
+pub const GRID_NAME_H: u16 = 1;
+pub const GRID_IMG_H: u16 = GRID_CELL_H - GRID_NAME_H;
 pub const GRID_GAP: u16 = 1;
 pub const GRID_STRIDE_W: u16 = GRID_CELL_W + GRID_GAP;
+pub const GRID_STRIDE_H: u16 = GRID_CELL_H + GRID_GAP;
 
 /// 网格状态：图片路径快照（进入网格时冻结）+ 焦点下标 + 列数
-/// （首帧渲染时按预览区宽度写入；Cell 便于渲染(&)与按键读取共用）。
+/// （首帧渲染时按预览区宽度写入；Cell 便于渲染(&)与按键读取共用）+
+/// 垂直滚动起始行（焦点行超视口时更新，保持焦点可见）。
 #[derive(Debug, Clone)]
 pub struct ThumbGrid {
     pub paths: Vec<PathBuf>,
     pub focus: usize,
     pub cols: std::cell::Cell<u16>,
+    pub scroll_row: std::cell::Cell<usize>,
 }
 
-/// 网格几何（纯函数）：按给定格宽高铺满 area，返回各格矩形。
-/// 列数由 area 宽度推导（至少 1 列），行数由图片数决定；只返回
-/// 落在 area 内的格子（area 行数有限，多余图片不占几何）。
-pub fn grid_cells(area: Rect, cell_w: u16, cell_h: u16, gap: u16) -> Vec<Rect> {
-    if area.width == 0 || area.height == 0 {
-        return Vec::new();
+impl ThumbGrid {
+    pub fn new(paths: Vec<PathBuf>, focus: usize) -> Self {
+        Self {
+            paths,
+            focus,
+            cols: std::cell::Cell::new(1),
+            scroll_row: std::cell::Cell::new(0),
+        }
     }
-    let cell_w = cell_w.max(2);
-    let cell_h = cell_h.max(2);
+}
+
+/// 网格布局维度（纯函数）：仅按能容纳的整格计算列/行（floor），
+/// 不返回被 area 边界裁剪的残格；area 小于一格返回 (0, 0)。
+fn grid_dims(area: Rect, cell_w: u16, cell_h: u16, gap: u16) -> (usize, usize) {
+    if area.width < cell_w || area.height < cell_h || cell_w == 0 || cell_h == 0 {
+        return (0, 0);
+    }
     let gap = gap
         .min(cell_w.saturating_sub(2))
         .min(cell_h.saturating_sub(2));
     let stride_w = cell_w.saturating_add(gap);
     let stride_h = cell_h.saturating_add(gap);
-    let cols = area.width.div_ceil(stride_w).max(1);
-    let rows = area.height.div_ceil(stride_h).max(1);
-    let mut out = Vec::with_capacity(cols as usize * rows as usize);
+    let cols = (usize::from(area.width) + usize::from(gap)) / usize::from(stride_w);
+    let rows = (usize::from(area.height) + usize::from(gap)) / usize::from(stride_h);
+    (cols, rows)
+}
+
+/// 网格几何（纯函数）：返回当前 area 内全部固定完整格矩形（cols × rows）。
+/// 所有格严格等宽等高（cell_w × cell_h），剩余不足一格的空间留空不裁剪。
+pub fn grid_cells(area: Rect, cell_w: u16, cell_h: u16, gap: u16) -> Vec<Rect> {
+    if cell_w == 0 || cell_h == 0 {
+        return Vec::new();
+    }
+    let gap = gap
+        .min(cell_w.saturating_sub(2))
+        .min(cell_h.saturating_sub(2));
+    let (cols, rows) = grid_dims(area, cell_w, cell_h, gap);
+    if cols == 0 || rows == 0 {
+        return Vec::new();
+    }
+    let stride_w = cell_w.saturating_add(gap);
+    let stride_h = cell_h.saturating_add(gap);
+    let mut out = Vec::with_capacity(cols * rows);
     for r in 0..rows {
         for c in 0..cols {
-            let x = area.x + c * stride_w;
-            let y = area.y + r * stride_h;
-            let w = cell_w.min(area.right() - x);
-            let h = cell_h.min(area.bottom() - y);
-            if w == 0 || h == 0 {
-                continue;
-            }
-            out.push(Rect::new(x, y, w, h));
+            out.push(Rect::new(
+                area.x + (c as u16) * stride_w,
+                area.y + (r as u16) * stride_h,
+                cell_w,
+                cell_h,
+            ));
         }
     }
     out
+}
+
+/// 网格滚动起始行（纯函数）：按当前滚动行做最小调整，使 `focus_row`
+/// 落在 [scroll, scroll + visible_rows) 内，并钳制在 [0, max_scroll]。
+pub fn grid_scroll_row(
+    current_scroll: usize,
+    focus_row: usize,
+    total_rows: usize,
+    visible_rows: usize,
+) -> usize {
+    if visible_rows == 0 || total_rows == 0 {
+        return 0;
+    }
+    let max_scroll = total_rows.saturating_sub(visible_rows);
+    let mut scroll = current_scroll.min(max_scroll);
+    if focus_row < scroll {
+        scroll = focus_row;
+    } else if focus_row >= scroll.saturating_add(visible_rows) {
+        scroll = focus_row + 1 - visible_rows;
+    }
+    scroll.min(max_scroll)
 }
 
 /// 从条目收集图片路径（保持列表顺序；目录/归档不算图片）。
@@ -81,9 +132,11 @@ pub fn image_files_in(entries: &[crate::tab::FileItem], root: &Path) -> Vec<Path
 /// 缩略图解码缓存（AppState 持有；命中零解码）。
 pub type ThumbCache = RefCell<HashMap<PathBuf, image::DynamicImage>>;
 
-/// 渲染缩略图网格：焦点格加边框 + 文件名标题；解码失败的格子留空，
-/// 不 panic。缩略图解码走 `decode_for_preview`（小 max side），编码与
-/// 单图预览共用 `ImageEngine::render_dynamic`。
+/// 渲染缩略图网格：无边框表格视图——每格上方缩略图区域、最下方 1 行文件名，
+/// 固定完整格尺寸；焦点格文件名行反显/加粗；焦点行超出可视行时垂直滚动
+/// 保持焦点可见。解码失败格子显示可读提示，不 panic。
+/// 缩略图解码走 `decode_for_preview`（小 max side），编码与单图预览共用
+/// `ImageEngine::render_dynamic`。
 pub fn render_grid(
     frame: &mut Frame,
     cache: &ThumbCache,
@@ -91,33 +144,33 @@ pub fn render_grid(
     area: Rect,
     grid: &ThumbGrid,
 ) {
-    let cols = area.width.div_ceil(GRID_STRIDE_W).max(1);
-    grid.cols.set(cols);
+    let (cols, rows) = grid_dims(area, GRID_CELL_W, GRID_CELL_H, GRID_GAP);
+    grid.cols.set(cols.max(1) as u16);
     let cells = grid_cells(area, GRID_CELL_W, GRID_CELL_H, GRID_GAP);
-    if cells.is_empty() {
+    if cells.is_empty() || cols == 0 || rows == 0 {
         frame.render_widget(
             ratatui::widgets::Paragraph::new("预览区太小，无法显示缩略图网格"),
             area,
         );
         return;
     }
-    let focus_cell = grid.focus.min(cells.len().saturating_sub(1));
-    for (i, cell) in cells.iter().enumerate() {
-        let Some(path) = grid.paths.get(i) else {
+    let total = grid.paths.len();
+    let focus = grid.focus.min(total.saturating_sub(1));
+    let total_rows = total.div_ceil(cols);
+    let focus_row = if total == 0 { 0 } else { focus / cols };
+    let scroll_row = grid_scroll_row(grid.scroll_row.get(), focus_row, total_rows, rows);
+    grid.scroll_row.set(scroll_row);
+    frame.render_widget(ratatui::widgets::Clear, area);
+    for (slot, cell) in cells.iter().enumerate() {
+        let row = slot / cols;
+        let col = slot % cols;
+        let item_idx = (scroll_row + row) * cols + col;
+        let Some(path) = grid.paths.get(item_idx) else {
             break;
         };
-        let focused = i == focus_cell;
-        let block = ratatui::widgets::Block::bordered()
-            .border_style(if focused {
-                ratatui::style::Style::new().add_modifier(
-                    ratatui::style::Modifier::BOLD | ratatui::style::Modifier::REVERSED,
-                )
-            } else {
-                ratatui::style::Style::new()
-            })
-            .title(cell_title(path));
-        let inner = block.inner(*cell);
-        frame.render_widget(block, *cell);
+        let focused = item_idx == focus;
+        let img_rect = Rect::new(cell.x, cell.y, cell.width, GRID_IMG_H);
+        let name_rect = Rect::new(cell.x, cell.y + GRID_IMG_H, cell.width, GRID_NAME_H);
         let img = {
             let mut borrow = cache.borrow_mut();
             match borrow.get(path) {
@@ -135,27 +188,61 @@ pub fn render_grid(
             }
         };
         if img.width() == 0 || img.height() == 0 {
-            frame.render_widget(ratatui::widgets::Paragraph::new("解码失败"), inner);
-            continue;
+            frame.render_widget(
+                ratatui::widgets::Paragraph::new("解码失败").centered(),
+                img_rect,
+            );
+        } else if engine.render_dynamic(frame, img_rect, img).is_err() {
+            frame.render_widget(
+                ratatui::widgets::Paragraph::new("编码失败").centered(),
+                img_rect,
+            );
         }
-        if engine.render_dynamic(frame, inner, img).is_err() {
-            frame.render_widget(ratatui::widgets::Paragraph::new("编码失败"), inner);
-        }
+        render_cell_name(frame, name_rect, path, focused);
     }
 }
 
-/// 格标题：文件名（过长截断到 16 字符）。
-fn cell_title(path: &Path) -> ratatui::text::Span<'static> {
+fn render_cell_name(frame: &mut Frame, rect: Rect, path: &Path, focused: bool) {
+    let label = cell_label(path, rect.width);
+    let style = if focused {
+        ratatui::style::Style::new()
+            .add_modifier(ratatui::style::Modifier::BOLD | ratatui::style::Modifier::REVERSED)
+    } else {
+        ratatui::style::Style::new()
+    };
+    let line = ratatui::text::Line::from(ratatui::text::Span::styled(label, style)).centered();
+    frame.render_widget(
+        ratatui::widgets::Paragraph::new(line).style(ratatui::style::Style::new()),
+        rect,
+    );
+}
+
+/// 格文件名：按显示宽度截断到格宽（中文按 2 计，末尾省略号）。
+fn cell_label(path: &Path, width: u16) -> String {
+    use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
     let name = path
         .file_name()
         .map(|n| n.to_string_lossy().to_string())
         .unwrap_or_default();
-    let short = if name.chars().count() > 16 {
-        name.chars().take(15).collect::<String>() + "…"
-    } else {
-        name
-    };
-    ratatui::text::Span::from(short)
+    let budget = usize::from(width.max(1));
+    if UnicodeWidthStr::width(name.as_str()) <= budget {
+        return name;
+    }
+    if budget <= 1 {
+        return "…".to_owned();
+    }
+    let mut out = String::new();
+    let mut used = 0usize;
+    for ch in name.chars() {
+        let cw = UnicodeWidthChar::width(ch).unwrap_or(0);
+        if used + cw >= budget {
+            break;
+        }
+        out.push(ch);
+        used += cw;
+    }
+    out.push('…');
+    out
 }
 
 #[cfg(test)]
@@ -173,35 +260,58 @@ mod tests {
     }
 
     #[test]
-    fn grid_cells_fills_area_with_stride() {
+    fn grid_cells_uniform_full_cells_no_tail_clip() {
+        // 42 宽 → 2 列（20+1+20 ≤ 42）；22 高 → 2 行（10+1+10 ≤ 22）。
         let area = Rect::new(0, 0, 42, 22);
         let cells = grid_cells(area, 20, 10, 1);
-        // 42 宽 → 2 列（20+1+20 ≤ 42）；22 高 → 2 行（10+1+10 ≤ 22）。
         assert_eq!(cells.len(), 4);
         assert_eq!(cells[0], Rect::new(0, 0, 20, 10));
         assert_eq!(cells[1], Rect::new(21, 0, 20, 10));
         assert_eq!(cells[2], Rect::new(0, 11, 20, 10));
         assert_eq!(cells[3], Rect::new(21, 11, 20, 10));
-        // 全部落在 area 内。
-        assert!(
-            cells
-                .iter()
-                .all(|r| r.right() <= area.right() && r.bottom() <= area.bottom())
-        );
+        assert!(cells.iter().all(|r| r.width == 20 && r.height == 10));
+        // 25 宽只容纳 1 整列；不产生 4 宽尾部残格（旧实现裁剪 bug 回归）。
+        let narrow = grid_cells(Rect::new(0, 0, 25, 22), 20, 10, 1);
+        assert_eq!(narrow.len(), 2);
+        assert!(narrow.iter().all(|r| r.width == 20 && r.height == 10));
+        // 高度 12 只容纳 1 整行（不产生高 1 的残行格）。
+        let short = grid_cells(Rect::new(0, 0, 42, 12), 20, 10, 1);
+        assert_eq!(short.len(), 2);
+        assert!(short.iter().all(|r| r.height == 10));
     }
 
     #[test]
-    fn grid_cells_clamps_to_area_tail() {
-        // 尾列/尾行被 area 边界钳制（宽 25 → 第二列只剩 4 列）。
-        let cells = grid_cells(Rect::new(0, 0, 25, 12), 20, 10, 1);
-        assert_eq!(cells[1].width, 4);
-        assert_eq!(cells[1].height, 10);
-    }
-
-    #[test]
-    fn grid_cells_empty_area() {
+    fn grid_cells_empty_area_or_too_small() {
         assert!(grid_cells(Rect::new(0, 0, 0, 10), 20, 10, 1).is_empty());
         assert!(grid_cells(Rect::new(0, 0, 40, 0), 20, 10, 1).is_empty());
+        assert!(grid_cells(Rect::new(0, 0, 19, 10), 20, 10, 1).is_empty());
+        assert!(grid_cells(Rect::new(0, 0, 20, 9), 20, 10, 1).is_empty());
+    }
+
+    #[test]
+    fn grid_scroll_row_keeps_focus_visible() {
+        // 5 行、视口 2 行：最小滚动使焦点行落在可视区。
+        assert_eq!(grid_scroll_row(0, 0, 5, 2), 0);
+        assert_eq!(grid_scroll_row(0, 2, 5, 2), 1);
+        assert_eq!(grid_scroll_row(1, 2, 5, 2), 1);
+        assert_eq!(grid_scroll_row(3, 1, 5, 2), 1);
+        assert_eq!(grid_scroll_row(4, 4, 5, 2), 3);
+        assert_eq!(grid_scroll_row(0, 0, 4, 4), 0);
+        assert_eq!(grid_scroll_row(9, 0, 0, 2), 0);
+    }
+
+    #[test]
+    fn cell_label_truncates_to_cell_width() {
+        assert_eq!(cell_label(Path::new("short.png"), 20), "short.png");
+        assert_eq!(
+            cell_label(Path::new("012345678901234567890.png"), 10)
+                .chars()
+                .count(),
+            10
+        );
+        assert!(cell_label(Path::new("abcdefghij.png"), 10).ends_with('…'));
+        // 中文按显示宽度 2 计：5 列宽只能放 2 个汉字 + 省略号。
+        assert_eq!(cell_label(Path::new("图片名称.png"), 5), "图片…");
     }
 
     #[test]
@@ -228,23 +338,22 @@ mod tests {
         assert_eq!(paths, vec![tmp.path().join("a.png")]);
     }
 
-    /// 网格渲染：4 张小图在 halfblocks 下应产出多区域内容（非空白）。
+    /// 网格渲染：无单元格边框；文件名在单元格最下方一行；焦点行反显。
     #[test]
-    fn render_grid_draws_multiple_cells() {
+    fn render_grid_borderless_filename_below() {
         let tmp = tempfile::TempDir::new().unwrap();
-        for i in 0..4 {
+        for i in 0..2 {
             std::fs::write(tmp.path().join(format!("im{i}.png")), opaque_png(40, 20)).unwrap();
         }
-        let grid = ThumbGrid {
-            paths: (0..4)
+        let grid = ThumbGrid::new(
+            (0..2)
                 .map(|i| tmp.path().join(format!("im{i}.png")))
                 .collect(),
-            focus: 0,
-            cols: std::cell::Cell::new(1),
-        };
+            0,
+        );
         let engine = crate::image::ImageEngine::halfblocks();
         let cache: ThumbCache = RefCell::new(HashMap::new());
-        let backend = TestBackend::new(84, 44);
+        let backend = TestBackend::new(42, 22);
         let mut terminal = Terminal::new(backend).unwrap();
         terminal
             .draw(|f| {
@@ -252,22 +361,71 @@ mod tests {
             })
             .unwrap();
         let buf = terminal.backend().buffer();
-        // 按实际格矩形统计有内容的格子数（焦点格边框 + 缩略图内容）。
         let area = buf.area();
-        let cells = crate::thumbs::grid_cells(*area, 20, 10, 1);
-        let mut filled = 0;
-        for cell in cells.iter().take(grid.paths.len()) {
-            let has = (0..cell.height)
-                .flat_map(|dy| (0..cell.width).map(move |dx| (cell.x + dx, cell.y + dy)))
-                .any(|(x, y)| {
-                    let idx = (y as usize) * (area.width as usize) + (x as usize);
-                    let c = &buf.content[idx];
-                    c.symbol() != " " || c.bg != ratatui::style::Color::Reset
-                });
-            if has {
-                filled += 1;
-            }
+        let cells = grid_cells(*area, GRID_CELL_W, GRID_CELL_H, GRID_GAP);
+        assert_eq!(cells.len(), 4, "2 列 x 2 行");
+        // 无边框：网格顶部不应出现旧 Block 边框字符。
+        let row0: String = (0..20)
+            .map(|x| buf[(x, 0)].symbol().to_owned())
+            .collect::<Vec<_>>()
+            .join("");
+        assert!(
+            !row0.contains('┌') && !row0.contains('─'),
+            "不应画框: {row0:?}"
+        );
+        // 文件名在格内最后一行（y+9），且首格焦点反显。
+        let name0: String = (0..20)
+            .map(|x| buf[(x, cells[0].y + GRID_IMG_H)].symbol().to_owned())
+            .collect::<Vec<_>>()
+            .join("");
+        assert!(name0.contains("im0.png"), "文件名应在缩略图下方: {name0:?}");
+        let cell_name = &buf[(8, cells[0].y + GRID_IMG_H)];
+        assert!(
+            cell_name
+                .modifier
+                .contains(ratatui::style::Modifier::REVERSED),
+            "焦点格文件名应反显"
+        );
+        // 缩略图区域（上方 9 行）有非空内容。
+        let has_img = (0..GRID_IMG_H).any(|dy| {
+            (0..GRID_CELL_W).any(|dx| {
+                let c = &buf[(cells[0].x + dx, cells[0].y + dy)];
+                c.symbol() != " " || c.bg != ratatui::style::Color::Reset
+            })
+        });
+        assert!(has_img, "缩略图区域应有内容");
+    }
+
+    /// 网格向下滚动：焦点移动到屏外行时渲染最后一项并隐藏首项。
+    #[test]
+    fn render_grid_scrolls_to_focus_row() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let names: Vec<String> = (0..8).map(|i| format!("img{i}.png")).collect();
+        for name in &names {
+            std::fs::write(tmp.path().join(name), opaque_png(40, 20)).unwrap();
         }
-        assert!(filled >= 3, "至少 3 格有缩略图内容: {filled}");
+        // 3 列 x 2 行视口（42 宽 22 高）：8 项共 3 行；焦点 7 属第 3 行
+        // （0-based row 2），滚动后显示第 2、3 行，首项不可见、末项可见。
+        let grid = ThumbGrid::new(names.iter().map(|n| tmp.path().join(n)).collect(), 7);
+        let engine = crate::image::ImageEngine::halfblocks();
+        let cache: ThumbCache = RefCell::new(HashMap::new());
+        let backend = TestBackend::new(63, 22);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal
+            .draw(|f| {
+                render_grid(f, &cache, &engine, f.area(), &grid);
+            })
+            .unwrap();
+        assert_eq!(grid.cols.get(), 3);
+        assert_eq!(grid.scroll_row.get(), 1, "焦点 row2 应滚动 1 行");
+        let buf = terminal.backend().buffer();
+        let text: String = (0..buf.area.height)
+            .flat_map(|y| (0..buf.area.width).map(move |x| (x, y)))
+            .map(|(x, y)| buf[(x, y)].symbol().to_owned())
+            .collect::<String>();
+        let compact = text.replace(' ', "");
+        assert!(compact.contains("img7.png"), "末项应可见: {compact}");
+        assert!(compact.contains("img3.png"), "首可见行起点 img3（row1）");
+        assert!(!compact.contains("img0.png"), "首行滚出不应渲染: {compact}");
     }
 }
