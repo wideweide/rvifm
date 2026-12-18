@@ -93,7 +93,7 @@ fn render_thumb_grid(
     area: ratatui::layout::Rect,
     grid: &crate::thumbs::ThumbGrid,
 ) {
-    let focused = state.active_tab().preview_focus;
+    let focused = state.active_tab().preview_focus || state.active_tab().thumb_grid.is_some();
     let title_style = if focused {
         crate::app::render::vifm_style("TopLineSel")
     } else {
@@ -936,8 +936,9 @@ pub(crate) fn render_right_pane(
         return;
     }
     let tab = state.active_tab();
-    let preview_focused =
-        tab.preview_focus || tab.pane_frecency.as_ref().is_some_and(|p| p.preview_focus);
+    let preview_focused = tab.preview_focus
+        || tab.thumb_grid.is_some()
+        || tab.pane_frecency.as_ref().is_some_and(|p| p.preview_focus);
     let focused = tab.focus == crate::tab::Focus::Right && !preview_focused;
     // M34-4：预览渲染在非焦点 pane——焦点左时查看器占右 pane（M13-9 现状）；
     // 焦点右时右 pane 保持目录列表导航，查看器由左侧渲染（render() 分派）。

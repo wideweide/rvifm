@@ -135,6 +135,62 @@ pub fn grid_scroll_row(
     scroll.min(max_scroll)
 }
 
+/// IMGUX-FIX3：网格移动方向。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GridMove {
+    Up,
+    Down,
+    Left,
+    Right,
+}
+
+/// IMGUX-FIX3：网格循环聚焦（纯函数）。`h/l` 线性环绕（首项左移到末项、
+/// 末项右移到首项）；`j/k` 按行环绕，末行不足列时落到该行最后一项。
+pub fn grid_move_focus(focus: usize, total: usize, cols: usize, mv: GridMove) -> usize {
+    if total == 0 {
+        return 0;
+    }
+    let cols = cols.max(1);
+    let focus = focus.min(total - 1);
+    match mv {
+        GridMove::Left => (focus + total - 1) % total,
+        GridMove::Right => (focus + 1) % total,
+        GridMove::Up | GridMove::Down => {
+            let rows = total.div_ceil(cols);
+            if rows <= 1 {
+                return focus;
+            }
+            let row = focus / cols;
+            let col = focus % cols;
+            let target_row = match mv {
+                GridMove::Down => {
+                    if row + 1 < rows {
+                        row + 1
+                    } else {
+                        0
+                    }
+                }
+                GridMove::Up => {
+                    if row > 0 {
+                        row - 1
+                    } else {
+                        rows - 1
+                    }
+                }
+                _ => row,
+            };
+            let row_start = target_row * cols;
+            let row_end = ((target_row + 1) * cols).min(total);
+            let target = row_start + col;
+            if target < row_end {
+                target
+            } else {
+                row_end - 1
+            }
+        }
+    }
+}
+
 /// 从条目收集图片路径（保持列表顺序；目录/归档不算图片）。
 pub fn image_files_in(entries: &[crate::tab::FileItem], root: &Path) -> Vec<PathBuf> {
     entries
@@ -184,6 +240,7 @@ pub fn render_grid(
     grid.scroll_row.set(scroll_row);
     frame.render_widget(ratatui::widgets::Clear, area);
     let loading = grid_loading_label(animate);
+    let mut focused_cell: Option<Rect> = None;
     for (slot, cell) in cells.iter().enumerate() {
         let row = slot / cols;
         let col = slot % cols;
@@ -192,6 +249,9 @@ pub fn render_grid(
             break;
         };
         let focused = item_idx == focus;
+        if focused {
+            focused_cell = Some(*cell);
+        }
         let img_rect = Rect::new(cell.x, cell.y, cell.width, GRID_IMG_H);
         let name_rect = Rect::new(cell.x, cell.y + GRID_IMG_H, cell.width, GRID_NAME_H);
         let cached = cache.borrow().get(path).cloned();
@@ -220,6 +280,46 @@ pub fn render_grid(
             }
         }
         render_cell_name(frame, name_rect, path, focused);
+    }
+    if let Some(cell) = focused_cell {
+        render_focus_shadow(frame, area, cell);
+    }
+}
+
+/// IMGUX-FIX3：焦点格外侧阴影——仅用现有 gap 单元格绘制文本半块，
+/// 不重编码缩略图、不发额外图像协议；裁剪在预览区内。
+fn render_focus_shadow(frame: &mut Frame, area: Rect, cell: Rect) {
+    let style = ratatui::style::Style::new().fg(ratatui::style::Color::DarkGray);
+    let right_x = cell.x.saturating_add(cell.width);
+    if right_x < area.right() && cell.y < area.bottom() {
+        let height = cell.height.min(area.bottom().saturating_sub(cell.y));
+        let lines: Vec<ratatui::text::Line> = (0..height)
+            .map(|_| ratatui::text::Line::from(ratatui::text::Span::styled("▌", style)))
+            .collect();
+        frame.render_widget(
+            ratatui::widgets::Paragraph::new(lines),
+            Rect::new(right_x, cell.y, 1, height),
+        );
+    }
+    let bottom_y = cell.y.saturating_add(cell.height);
+    if bottom_y < area.bottom() {
+        let start_x = cell.x.saturating_add(1).max(area.x);
+        let end_x = cell
+            .x
+            .saturating_add(cell.width)
+            .saturating_add(1)
+            .min(area.right());
+        if end_x > start_x {
+            let width = end_x - start_x;
+            let line = ratatui::text::Line::from(ratatui::text::Span::styled(
+                "▀".repeat(width as usize),
+                style,
+            ));
+            frame.render_widget(
+                ratatui::widgets::Paragraph::new(line),
+                Rect::new(start_x, bottom_y, width, 1),
+            );
+        }
     }
 }
 
@@ -369,6 +469,30 @@ mod tests {
         assert_eq!(paths, vec![tmp.path().join("a.png")]);
     }
 
+    #[test]
+    fn grid_move_focus_wraps_rows_and_columns() {
+        // 5 项 3 列：row0=[0,1,2], row1=[3,4]。
+        assert_eq!(grid_move_focus(0, 5, 3, GridMove::Left), 4);
+        assert_eq!(grid_move_focus(4, 5, 3, GridMove::Right), 0);
+        assert_eq!(grid_move_focus(0, 5, 3, GridMove::Down), 3);
+        assert_eq!(
+            grid_move_focus(3, 5, 3, GridMove::Down),
+            0,
+            "底行向下回首行"
+        );
+        assert_eq!(
+            grid_move_focus(2, 5, 3, GridMove::Down),
+            4,
+            "末行不足列落到末项"
+        );
+        assert_eq!(grid_move_focus(4, 5, 3, GridMove::Up), 1);
+        assert_eq!(grid_move_focus(1, 5, 3, GridMove::Up), 4, "首行向上回底行");
+        assert_eq!(grid_move_focus(3, 5, 3, GridMove::Left), 2);
+        assert_eq!(grid_move_focus(2, 5, 3, GridMove::Right), 3);
+        assert_eq!(grid_move_focus(1, 3, 5, GridMove::Down), 1, "单行不移动");
+        assert_eq!(grid_move_focus(9, 0, 3, GridMove::Right), 0);
+    }
+
     /// 网格渲染：无单元格边框；文件名在单元格最下方一行；焦点行反显。
     #[test]
     fn render_grid_borderless_filename_below() {
@@ -419,6 +543,15 @@ mod tests {
                 .contains(ratatui::style::Modifier::REVERSED)
         });
         assert!(has_reversed, "焦点格文件名应反显");
+        // IMGUX-FIX3：焦点格外侧阴影（右侧 gap 列 `▌`、底部 gap 行 `▀`，DarkGray）。
+        let shadow_x = cells[0].x + cells[0].width;
+        let shadow_y = cells[0].y;
+        let right_shadow = &buf[(shadow_x, shadow_y)];
+        assert_eq!(right_shadow.symbol(), "▌", "右侧 gap 应有阴影");
+        assert_eq!(right_shadow.fg, ratatui::style::Color::DarkGray);
+        let bottom_shadow = &buf[(cells[0].x + 1, cells[0].y + cells[0].height)];
+        assert_eq!(bottom_shadow.symbol(), "▀", "底部 gap 应有阴影");
+        assert_eq!(bottom_shadow.fg, ratatui::style::Color::DarkGray);
         // 缩略图区域（上方 9 行）有非空内容。
         let has_img = (0..GRID_IMG_H).any(|dy| {
             (0..GRID_CELL_W).any(|dx| {

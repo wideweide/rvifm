@@ -1530,6 +1530,117 @@ fn imgux_s2_image_sequence_and_thumb_grid_enter() {
 }
 
 #[test]
+fn imgux_fix3_grid_owns_keys_when_list_focus_right_and_w_clears_stale_grid() {
+    // IMGUX-FIX3：S4 网格按键独立于列表/右栏焦点；h/l/j/k 循环遍历且
+    // 不移动对侧目录光标；w 关闭预览清网格，再 w 显示当前文件预览而非旧网格。
+    let tmp = TempDir::new().unwrap();
+    for i in 0..5 {
+        image::DynamicImage::new_rgb8(4, 4)
+            .save(tmp.path().join(format!("im{i}.png")))
+            .unwrap();
+    }
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.active_tab_mut().focus = crate::tab::Focus::Right;
+    let right_cursor = state.active_tab().right.cursor;
+    assert!(exec_command_impl(&mut state, "thumbs").is_ok());
+    {
+        let grid = state.active_tab_mut().thumb_grid.as_mut().unwrap();
+        grid.cols.set(3);
+    }
+    let mut input = InputState::default();
+    let mut msg = None;
+    // 右栏焦点下 l 必须移动网格焦点，而不是右栏目录导航/移动光标。
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('l'),
+        KeyModifiers::NONE,
+    );
+    assert_eq!(state.active_tab().thumb_grid.as_ref().unwrap().focus, 1);
+    assert_eq!(state.active_tab().right.cursor, right_cursor);
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('h'),
+        KeyModifiers::NONE,
+    );
+    assert_eq!(state.active_tab().thumb_grid.as_ref().unwrap().focus, 0);
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('h'),
+        KeyModifiers::NONE,
+    );
+    assert_eq!(
+        state.active_tab().thumb_grid.as_ref().unwrap().focus,
+        4,
+        "首项左移循环到末项"
+    );
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('l'),
+        KeyModifiers::NONE,
+    );
+    assert_eq!(
+        state.active_tab().thumb_grid.as_ref().unwrap().focus,
+        0,
+        "末项右移循环回首项"
+    );
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('j'),
+        KeyModifiers::NONE,
+    );
+    assert_eq!(state.active_tab().thumb_grid.as_ref().unwrap().focus, 3);
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('k'),
+        KeyModifiers::NONE,
+    );
+    assert_eq!(state.active_tab().thumb_grid.as_ref().unwrap().focus, 0);
+
+    // w 关闭预览：清网格、退出查看模式；再按 w 回到当前文件预览而非旧网格。
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('w'),
+        KeyModifiers::NONE,
+    );
+    assert!(!state.active_tab().view_mode);
+    assert!(state.active_tab().thumb_grid.is_none());
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('w'),
+        KeyModifiers::NONE,
+    );
+    assert!(state.active_tab().view_mode);
+    assert!(
+        state.active_tab().thumb_grid.is_none(),
+        "再次 w 必须显示当前文件预览而不是旧网格"
+    );
+    assert!(state.active_tab().viewer.is_some());
+    // Tab::toggle_view 防御性清网格（其他 toggle 调用路径同样不残留）。
+    state.active_tab_mut().thumb_grid = Some(crate::thumbs::ThumbGrid::new(
+        vec![tmp.path().join("im0.png")],
+        0,
+    ));
+    state.active_tab_mut().toggle_view();
+    assert!(state.active_tab().thumb_grid.is_none());
+}
+
+#[test]
 fn imgux_prefetch_only_after_current_image_cached() {
     // IMGUX：仅预览开启且当前图已稳定解码后，才在空闲槽位预取相邻图；
     // 预取不进入 has_pending_background_work，不阻塞空闲。

@@ -2049,6 +2049,8 @@ impl Tab {
     /// M42：开关预览不改变焦点 pane——焦点留在原 pane，`Tab` 才显式进入
     /// 预览窗格；这样原 pane 的 j/k 仍切换文件，对侧预览自动跟随。
     pub fn toggle_view(&mut self) -> bool {
+        // IMGUX-FIX3：退出/关闭查看器不得残留缩略图网格（否则下次 w 仍显示旧网格）。
+        self.thumb_grid = None;
         self.view_mode = !self.view_mode;
         self.preview_focus = false;
         if self.view_mode {

@@ -2888,8 +2888,9 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
     // false（默认，M27-2）为 vifm 式：无整框、pane 顶部路径行（TopLine/
     // TopLineSel 背景色区分焦点）、间隔列 Border 分隔线。
     // M81：预览获焦时左右目录栏都不是焦点，路径标题统一走失焦样式。
-    let preview_focused =
-        tab.preview_focus || tab.pane_frecency.as_ref().is_some_and(|p| p.preview_focus);
+    let preview_focused = tab.preview_focus
+        || tab.thumb_grid.is_some()
+        || tab.pane_frecency.as_ref().is_some_and(|p| p.preview_focus);
     let left_focused = tab.focus == crate::tab::Focus::Left && !preview_focused;
     // M3-1：可视范围（状态栏指示 + 列表高亮共用；M34-4 提升至 pane 分派
     // 之前——查看器占左 pane 时其后置公共段仍在作用域内）。
