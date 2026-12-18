@@ -296,7 +296,7 @@ S2/S3 键位（SEARCH-3/4）：`j/k/gg/G` 导航、`v` 进 Visual、`t` 标记/�
 v          可视选择（整行/目录；j/k 扩展选区，Esc 退出）
 t          标记/取消当前条目；visual 内 t=提交/翻转选区到标记并退出；J/K 标记并移动（3K 标 4 项）
 :select {glob} / :unselect   按 pattern 批量标记/取消
-:tag copy|move|delete <目录>  对标记集合批量操作（复制/移动后台执行，:jobs 可见）
+:tag copy|move|delete <目录>  对标记集合批量操作（复制/移动后台执行，:jobs 可见；完成后清空焦点 pane 标记）
 ```
 
 ## 6. 搜索与过滤
@@ -377,10 +377,12 @@ basename/全路径/文件对象/内容、`v/t/J/K` 选择标记、`u` 撤销；�
 o / :j / :J             焦点 pane 内嵌 frecency 搜索（见 §2.4）
 O                      实时递归查找（后台扫描 + 输入即时过滤，见 §2.4）
 :recent                  近期条目选择浮层
-m{字符}    标记当前条目（".." 行 = 当前目录）
-'{字符}    跳到该 keyword 的最高排名条目
-:bmark <tag...> / :bmarks / :bmgo <tag...> / :delbmarks
-           书签命令族（与 marks 共用 frecency 数据；清除保留累积分数）
+m{字符}    标记焦点条目（".." 行 = 当前目录；写入时清除旧路径同 keyword）
+'{字符}    跳到该 keyword 的最高排名条目（目录 cd / 文件定位光标）
+:bmark <tag> / :bmarks [tag...] / :bmgo <tag...> / :delbmarks [! <path...>]
+           书签命令族（与 marks 共用 frecency 数据；:bmark 与 m<char> 同目标语义且仅单 tag，
+           路径书签不含 :cmdmark 命令书签；:delbmarks! 路径支持 ~/相对焦点栏并归一化；
+           清除保留累积分数）
 ```
 
 隐私：命令文本与访问记录会写入 frecency 存储；`[frecency] ignore_patterns`

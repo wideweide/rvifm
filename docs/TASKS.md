@@ -2271,4 +2271,4 @@
 
 - [ ] FIX-BMARK-TAG-1 复现/根因与契约先行（DOC/FIX）：NOTES 记录 1–6 项复现与根因、用户约定与设计决策；更新 SPEC M3/M16/M25-2、FRECENCY-CONTRACT §2.3、TASKS 登记
 - [x] FIX-BMARK-TAG-2 实现与回归（FIX/FEAT）：路径 keyword 单槽清理（含 compaction/时钟一致性）；`m`/`:bmark`/`:keyword` 目标统一与 `:bmark` 单 tag；路径书签命令过滤 cmd topic；`:delbmarks!`（兼空格写法）路径归一化；`:tag delete` 焦点守卫与 copy/move 完成清标记；右栏投影跳转不污染左 history；隔离 frecency store 回归 6 项（2026-12-18 完成：全量 1137 lib + 14 CLI 串行通过）
-- [ ] FIX-BMARK-TAG-3 验收与文档同步（DOC）：GUIDE/help/CHANGELOG/ACCEPTANCE §225/PLAN/STATE/NOTES/TASKS 同步；L0 全过（fmt/clippy all-targets/build/test/harness/--version/--help）
+- [x] FIX-BMARK-TAG-3 验收与文档同步（DOC）：GUIDE/help/CHANGELOG/ACCEPTANCE §225/PLAN/STATE/NOTES/TASKS 同步；L0 全过（fmt/clippy all-targets/build/test/harness/--version/--help）（2026-12-18 完成：1137 lib + 14 CLI 串行、`#[test]` 1144）

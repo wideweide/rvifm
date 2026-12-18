@@ -43,14 +43,15 @@ rvifm 帮助（vim 风格文件管理器）
                   o/:j/:J 搜索中享有高优先级匹配）
 
 == marks 与书签 ==
-  m{字符}         标记当前条目（字母/数字；".." 行 = 当前目录）写入
-                  frecency 持久化存储（与书签共用数据）
-  :bmark <tag> [tag2...]
-                  为当前目录设置书签 tag（与 marks 共用数据）
-  :bmarks [tag...]  列出书签（无参 = 全部）
+  m{字符}         标记焦点条目（字母/数字；".." 行 = 当前目录）写入
+                  frecency 持久化存储（写入时清除旧路径同 keyword）
+  :bmark <tag>    标记焦点条目（同 m<char>：..=当前目录，否则光标目录/文件；
+                  单 tag，字母/数字；与 marks 共用数据）
+  :bmarks [tag...]  列出路径书签（无参 = 全部；不含 :cmdmark 命令书签）
   :bmgo <tag> [tag2...]   按 tag 跳转（首个命中的最高排名条目）
   :delbmarks [tag...] / :delbmarks! <path...>
-                  清除书签（保留累积分数；! 按路径清除）
+                  清除路径书签（保留累积分数；! 按路径清除，路径支持 ~/相对焦点栏
+                  并归一化；不含 :cmdmark 命令书签）
 
 == 选择、标记与批量 ==
   v               可视选择（j/k 扩选，Esc 退出）
@@ -59,7 +60,7 @@ rvifm 帮助（vim 风格文件管理器）
   t               标记/取消标记当前条目（tag）
   :select {glob}  按 pattern 批量标记（无参=当前条目）
   :unselect       同上取消（无参=清空全部）
-  :tag copy|move|delete <目录>   对标记集合执行批量操作（复制/移动后台执行）
+  :tag copy|move|delete <目录>   对标记集合执行批量操作（复制/移动后台执行；完成后清焦点栏标记）
 
 == 文件操作 ==
   yy              复制到 yank 缓冲区（可视选择/标记优先，count 前缀支持 Nyy）
@@ -83,7 +84,7 @@ rvifm 帮助（vim 风格文件管理器）
   :mk <名>        创建并进入新目录
   :cd <目录>
   :file           显示当前条目详情（路径/大小/权限/修改时间/类型）
-  :keyword <chars>  设置当前目录书签 keyword（`-` 清除；' 直达的锚点）
+  :keyword <chars>  设置当前目录书签 keyword（`-` 清除；写入清除旧同 keyword 路径）
   s               进入 shell（$SHELL；退出返回，光标与滚动不变）
   :!<cmd>         外部命令（$TMUX/$STY 下新窗口执行；[ui] terminal_in_new_window 可配）
 

@@ -100,14 +100,14 @@
 - [x] `t` 标记多个文件，再次 `t` 取消标记。
 - [x] 通过 `:tag` 命令对标记集合执行批量复制/移动/删除，未标记文件不受影响。
 - [x] 批量操作后标记状态清空。
-- [x] tag（文件标记）与 mark（路径标记）语义未混淆；代码和文档中不出现 marks 实现。
+- [x] tag（文件标记）与 mark（路径标记，M25-2 起由 frecency 实现）语义未混淆；不存在独立 marks 实现/存储模块。（2026-12-18 修订反转前旧表述）
 
 ## 6. M4 — 搜索、过滤与跳转
 
 - [x] `/` 搜索能定位当前视图中的匹配项，`n/N` 循环跳转。
 - [x] 简单 glob 过滤生效，过滤后光标与状态栏正确。
 - [x] 文件夹/归档内搜索复用同一链路，结果一致。
-- [x] 不存在 marks 相关命令或按键绑定。
+- [x] marks 相关命令与按键绑定仅由 M25-2 提供（2026-11-19 反转旧结论）；M4 不另设独立 marks 机制。（2026-12-18 修订旧残留）
 
 ## 7. M5 — 配置与最小命令模式
 
@@ -601,7 +601,7 @@
 - [x] 退出重启后 tabs/光标/活动标签还原；损坏文件静默新会话；`session_restore=false` 不读不写。
 
 ### M25-2 marks
-- [x] `m<char>` 记录（目录/文件/`..` 行=当前目录）写入 frecency redb keyword 事件（`..` 行=当前目录；合法字符=字母数字；仅物理视图）；`'<char>` 跳转（目录 cd / 文件定位光标，M8-12 语义）；未命中提示；`:bmark`/`:bmarks`/`:bmgo`/`:delbmarks` 命令族与 marks 共用数据；多字符 keyword 在 `o`/`:j`/`:J` 高优先级匹配（M23-1）。（2026-11-20；验收行按 2026-11-19 反转后的 SPEC §25 修订——原"无 frecency store 写入"为反转前旧定义残留）
+- [x] `m<char>` 记录（目录/文件/`..` 行=当前目录）写入 frecency redb keyword 事件（合法字符=字母数字；仅物理视图）；路径 keyword 单槽（写新 holder 清除旧 dir/file 同 keyword，保留分数；cmd 独立）；`'<char>` 跳转（目录 cd / 文件定位光标，M8-12 语义）；未命中提示；`:bmark <tag>` 与 `m<char>` 同目标语义且单 tag；`:bmarks`/`:bmgo`/`:delbmarks` 只处理路径书签不含 cmd topic；`:delbmarks! <path...>` 路径支持 `~`/相对焦点目录并归一化；多字符 keyword 在 `o`/`:j`/`:J` 高优先级匹配（M23-1）。（2026-11-20；2026-12-18 按 FIX-BMARK-TAG 修订）
 
 ### M25-3 归档创建
 - [x] zip/tar/tar.gz 产物可被 rvifm 自身浏览；xz/bz2/zst 可读提示不支持；`u` 可逆；同名不覆盖。
@@ -2517,3 +2517,12 @@
 - [x] IG4-2 网格 Enter 焦点、协议缓存与焦点高亮：S4 Enter 后 `preview_focus=true` + `input.switch_mode_map(Some("view"))`，再次 Enter 回网格定位当前图；`ThumbGrid.protocol_cache`（`CachedThumbProtocol`，key 含 path/矩形宽高/fw/fh/协议名）+ `ImageEngine::encode_for_area_scaled` 单格编码，命中直接 `Image::new(&protocol)` 不 clone 解码图/不重编码，容量 128 满清空；`render_grid` 移除外侧阴影与文件名反显，焦点文件名使用 `pane_border_style(true)` 主题焦点色 + `BOLD | UNDERLINED`；回归 `imgux_fix4_grid_enter_returns_to_preview_focus_and_reenters_grid`、`render_grid_reuses_cached_protocols_without_decoded_image`、更新 `render_grid_borderless_filename_below`（下划线/无阴影断言）。
 - [x] IG4-3 验收与文档同步：GUIDE/help/CHANGELOG/PLAN/STATE/NOTES/TASKS/SPEC/VIEW-CONTRACT/design-tokens/ACCEPTANCE §224 同步；`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo build`、`cargo test -j 1 -- --test-threads=1`（1131 lib + 14 CLI）、harness 十六条、`--version` / `--help` 全过；无新 crate/配置项。
 - [ ] IG4-4 真实 foot+tmux+byobu 终端视觉/交互人工验收 **deferred**（需人工）：切到 opencode/浏览器再回 rvifm 核对缩略图恢复与 j/k/h/l 即时响应、网格焦点文件名主题色下划线观感、Enter 在预览/网格往返；自动回归与 pty fake Sixel 字节流验证已覆盖。
+
+
+## 225. FIX-BMARK-TAG — marks / bmark / tag 确认问题集中修复（见 SPEC M3/M16/M25-2 / FRECENCY-CONTRACT §2.3 / NOTES「FIX-BMARK-TAG 复现与根因」）
+
+- [x] FBT-1 复现/根因与契约先行：NOTES 记录 1–6 项复现与根因及用户约定；SPEC M3/M16/M25-2、FRECENCY-CONTRACT §2.3 更新；TASKS 登记。
+- [x] FBT-2 路径 keyword 单槽与持久化一致：`m<char>` / `:bmark` / `:keyword` 写非空 dir/file keyword 时清除同 keyword 旧路径 holder（追加空 keyword 事件，不改分数/历史；cmd topic 独立）；`Keyword`/`Remove` 不推进类型时钟；compaction 保留 keyword 变更与墓碑；回归 `fix_bmark_tag_keyword_single_slot_clears_old_holders_and_compaction_keeps`。
+- [x] FBT-3 bmark 目标/单 tag、cmd 隔离与路径归一化：`:bmark <tag>` 支持 `..` 行=当前目录、光标目录/文件分别写 dir/file topic；多 tag 明确报错；`:bmarks`/`:bmgo`/`:delbmarks`/`'` 忽略 cmd topic（`cmd_bookmark` 保留）；`:delbmarks!`（兼空格写法 `:delbmarks !`）路径参数展开 `~`、相对焦点 pane 解析、词法归一化并统一 `/`；回归 `fix_bmark_tag_bmark_target_matches_mark_and_single_tag`、`fix_bmark_tag_mark_set_clears_old_path_keyword`、`fix_bmark_tag_path_commands_ignore_cmd_and_normalize_delbmarks_path`。
+- [x] FBT-4 tag 焦点/作业清标记与右栏 history：`:tag delete` 判空用焦点 pane（与执行同源）；`:tag copy/move` `SpawnJob`→`JobUpdate` 携带来源 pane，完成只清该 pane 标记；右栏投影 `'`/`:bmgo` 不写左栏 history；回归 `fix_bmark_tag_tag_delete_focus_and_job_completion_clears_tags`、`fix_bmark_tag_right_quickjump_does_not_pollute_left_history`。
+- [x] FBT-5 文档与门禁：GUIDE/help/CHANGELOG/PLAN/STATE/NOTES/TASKS/ACCEPTANCE 同步；`cargo fmt --check` / `cargo clippy --all-targets -- -D warnings` / `cargo build` / `cargo test -- --test-threads=1`（1137 lib + 14 CLI 串行；`#[test]` 声明 1144）/ `harness_check` 十六条 / `--version` / `--help` 全过；无新 crate/配置项。

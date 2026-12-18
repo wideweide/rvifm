@@ -4180,4 +4180,5 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **`:delbmarks!` 路径比较**：参数与存储路径都按 `/` 统一并词法归一化（绝对路径；相对路径锚定焦点 pane `focus_base`，`~` 展开）；不触文件系统、不跟随符号链接，与 `:cd`/M22-1 逻辑路径口径一致。
 - **`:tag copy/move` 清标记的挂点**：`ExecOutcome::SpawnJob` 携带来源 pane（`clear_tags_pane: Option<Focus>`），经 `JobSpec` → `JobUpdate` 回传；`apply_job_update` 对该 tab 的来源 pane 清空 tags（不影响另一 pane/其它 tab）。完成回包即清，无论部分失败/取消，与 `tag delete` 执行后清空焦点栏语义一致。
 - **右栏投影历史**：右 pane 无独立 history（M45-6b）；`dispatch_right_pane` 保存进入时左 history 长度并在返回前截断投影期新增，防止共享分发器的左分支 `history.push` 污染左栏。
+- **`:delbmarks!` 语法修正（#6 排查附带）**：原命令解析只识别空格形式 `:delbmarks ! <path...>`，文档/help 宣称的 `:delbmarks! <path...>` 会被当作未知命令；exec 入口现将两种写法归一化为同一参数流（`delbmarks !`）。
 - **测试 seam**：`AppState.frecency_db_override: Option<PathBuf>`（生产恒 None，测试注入 TempDir DB 路径）；exec 的 mark/bmark/bmarks/bmgo/delbmarks/quickjump/keyword/cmdmark 与 `load_jump_entries` 经该路径调用注入式 frecency API，避免依赖宿主 `XDG_DATA_HOME`/`HOME` 或污染真实 DB；新增回归覆盖单槽清理、bmark 目标与单 tag、cmd 隔离、delbmarks! 归一化、右栏 tag delete/投影 history、job 完成清标记。

@@ -5,6 +5,13 @@
 
 ## [Unreleased]
 
+### FIX-BMARK-TAG（2026-12-18，未发版）
+
+- 写入新的 `m<char>` / `:bmark` / `:keyword` 路径标记时清除旧路径上的同 keyword：不再依赖分数在多个 holder 间竞争，`'<char>` / `:bmgo` 指向最新标记（旧条目的分数与访问历史保留；`:cmdmark` 命令书签独立不受影响）。同时修正 keyword 元数据不推进类型时钟及 compaction 保留 keyword/墓碑语义。
+- `:bmark <tag>` 与 `m<char>` 统一目标语义：`..` 行记录当前目录，否则记录光标指向的目录或文件（分别写 dir/file topic）；命令语法收缩为单 tag，多 tag 明确报错（同步 help/GUIDE）。
+- 路径书签命令 `:bmarks` / `:bmgo` / `:delbmarks` / `'<char>` 只处理目录/文件书签，不再混入或删除 `:cmdmark` 命令书签；`:delbmarks! <path...>` 支持 `~`、相对焦点 pane 路径、`..`/反斜杠归一化（并兼容 `:delbmarks ! <path...>` 写法）。
+- 修复右栏焦点 `:tag delete` 误用左栏标记判空的问题；`:tag copy` / `:tag move` 后台作业完成后清空来源 pane 的标记（另一 pane 保留）；右栏焦点 `'<char>` / `:bmgo` 跳转不再污染左栏目录历史。
+
 ### IMGUX-FIX4（2026-12-18，未发版）
 
 - 修复网格 `Enter` 打开当前图片后焦点切回文件列表的问题：现在进入普通图片预览并保持预览区焦点（S2、`view` 键位表），再次 `Enter` 可回到网格并定位当前图，方便连续在预览与网格间往返导航。
