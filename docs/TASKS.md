@@ -2178,3 +2178,10 @@
 
 - [x] NARROW-LAYOUT-1 契约先行（DOC）：更新 SPEC M99/GUIDE/help/NOTES/TASKS：窄屏阈值只触发紧凑文件名密度、不再强制单栏；单栏为 `[ui] layout = "single"` 选项；`zl` 切换 single/dual 并写回 config.toml `[ui] layout`
 - [x] NARROW-LAYOUT-2 实现与回归（FEAT/FIX）：渲染按 `[ui] layout`（窄屏默认 dual，仅文件名隐藏属性/状态列；单栏保留 `[左]/[右]` 与焦点投影）；新增 `ToggleLayout` 动作/`zl` 键位与 config.toml 持久化（保留其它配置/注释）；补渲染、键位、持久化回归与 ACCEPTANCE/STATE/PLAN/CHANGELOG 同步
+
+## FIX-21 — foot 1.16.2 HiDPI/tmux 图片预览 cell 尺度约 2× 偏大（2026-12-18 用户实测反馈；见 SPEC M117 / VIEW-CONTRACT §4 / NOTES）
+
+> 来源：用户反馈 foot + tmux + byobu（Wayland 缩放、仅 Sixel）图片预览尺寸约放大 2 倍；小图应按契约不放大居中、大图缩小适配视口。根因见 NOTES「FIX-21 复现与根因」节。不新增 crate/配置项，不自动发版。
+
+- [x] FIX-21-1 文档与根因先行（DOC）：SPEC M117 / VIEW-CONTRACT §4 明确 cell 像素尺度以终端物理 cell（`TIOCGWINSZ`/window_size）优先、Picker 回退，以及缩放后尺度变化须失效图片/PDF 协议缓存；NOTES 记录复现与根因；TASKS 登记
+- [ ] FIX-21-2 实现与回归（FIX）：`ImageEngine` 探测/缩放时优先采用 `TIOCGWINSZ` 物理 cell（不可用回退 Picker，保留协议类型）；`Event::Resize` 刷新尺度并失效 `thread_preview`/`pdf_thread_preview` 后重编码；补 cell 换算/优先级/缓存失效回归；同步 ACCEPTANCE/STATE/PLAN/CHANGELOG

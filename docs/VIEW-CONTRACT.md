@@ -138,6 +138,7 @@
 
 - S1 快速滚动时 preview worker 并发限流 ≤2（`PreviewSlot`），超限跳过本次 spawn，停下后下一帧补触发；旧请求 generation 不匹配即丢弃（§7）。
 - 流式压缩归档（tar.gz/xz/bz2/zst/deb）预览按 ARCHIVE-CONTRACT §8 分流：有索引（.idx/.bz2list）→ 成员列表；无索引 → 仅元数据，不解压（原 >64MB「归档较大」提示仅保留给非流式路径的同名护栏场景）。
+- 图片几何单元必须使用终端实际物理 cell 像素：优先 `TIOCGWINSZ`/`crossterm::terminal::window_size()` 的 `(ws_xpixel/cols, ws_ypixel/rows)`（tmux 下为 pane pty 的 window cell），不可用时回退 `Picker::font_size`；不得仅信 `CSI 16 t` 上报值（foot ≤1.16.2 在 Wayland 缩放下返回 `cell/scale`，foot 1.17 起改为未缩放）。终端缩放/缩放改变 cell 像素尺度后须失效图片/PDF `ThreadPreview` 缓存并按新尺度重编码；小图不放大居中、大图等比完整适配视口不变。
 
 ### 4.1 各入口的列表态门控（PERF-FIX / PDF-GATE）
 

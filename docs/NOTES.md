@@ -4031,3 +4031,11 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
   - **B（可选分阶段）**先做瘦身测量 spike；若确认体积是硬目标，再把预览引擎拆为独立 crate/可选 feature，保留一个默认带预览的主二进制 + 可选的轻量构建/预览 helper；必须明确降级模式的契约、CI 矩阵、安装分发与验收，成本和回归面大（预计跨多批次，触及所有预览相关契约）。
   - **C（不建议）完全外部浏览器/GUI 预览作为默认**：需要新外部依赖/桌面环境，偏离终端内嵌预览定位，无法保留现有图片/PDF/文本/搜索/选区体验与 SSH 场景。
 - **建议决策顺序**：先收集提案 A 的终端复现信息并修缩放；若拆分诉求来自体积/编译/崩溃隔离，请明确首要目标后再评估 B（先测量再立项），不要为「看起来架构更清晰」直接牺牲现行内嵌预览契约。
+
+## FIX-21 复现与根因（2026-12-18 用户实测反馈：foot + tmux + byobu 图片约 2× 偏大）
+
+- **用户环境与契约**：foot 1.16.2（Wayland/COSMIC HiDPI 缩放）+ tmux 3.4 + byobu；foot 仅支持 Sixel；缩放发生在显示前；契约要求小图不放大居中、大图缩小适配视口。
+- **外部根因（foot ≤1.16.2）**：`/usr/bin/foot` 为 1.16.2；从 apt 源码 `foot-1.16.2/csi.c` 核对，`CSI 16 t`（cell 像素）与 `CSI 14 t` 均返回 `term->cell_height / term->scale`、`term->cell_width / term->scale`（被 Wayland output scale 除过的逻辑值）。上游 dnkl/foot #1643/#1644 已确认这是 bug（「CSI-t queries now report pixel values unscaled」），1.17.0 修复；当前环境 `tmux` 客户端物理 cell 约 20–23×40–47，而 foot 查询值按缩放约减半（10–12×20–24），正好造成约 2× 尺度误差。`ratatui-image` 的 `Picker::from_query_stdio()` 只信查询到的 `font_size`（`safe_font_size` 只钳范围，无法识别 2× 缩放误差）。
+- **tmux 行为**：tmux 3.4 pane 的 `TIOCGWINSZ`（`window.c`：`ws_xpixel = w->xpixel * cols`、`window_pane_send_resize` 同步给 pane pty）携带未缩放物理 cell（来自 foot 的 `TIOCSWINSZ`，foot 源码确认其 `ws_xpixel/ypixel` 为物理像素），`crossterm::terminal::window_size()` 可无侵入取得；而 wrapped 查询（`TERM_PROGRAM=tmux` 时 ratatui-image 自动 `tmux set -p allow-passthrough on` 并包 `DCS tmux;`）会把 foot 的缩放后 CSI-t 响应带回 pane。tmux 3.4 自身 `input.c` 的 CSI 16t 回复用 `w->xpixel/ypixel`（物理），两种路径的值不一致。
+- **rvifm 侧影响**：`fit_centered_rect`/`size_for`/`ThreadProtocol` 均以 probe 时的 `font_size` 为准；halfblocks 下 cell 计数按被缩小的 cell 计算导致小图约 2× 放大；Sixel 下像素预算同样与真实 cell 不符。`thread_preview`/`pdf_thread_preview` 只按 path/page/重试失效，cell 尺度变化后不会重建；事件循环也未处理 `Event::Resize` 刷新尺度。
+- **修复决策（文档先行）**：① 图片几何单元以终端实际物理 cell 为准：优先 `crossterm::terminal::window_size()` 的 `(width/columns, height/rows)`（tmux 下为 pane pty 物理 cell），合理区间内采用；不可用/为 0 时回退 `Picker::font_size`。② 探测与 `Event::Resize` 时比较/刷新；cell 尺度变化后失效图片/PDF `ThreadPreview` 缓存并重绘。③ 保持协议探测链（Sixel/Kitty/iTerm2/halfblocks）与 `Picker` 协议类型不变（通过 `Picker::from_fontsize` 重建并 `set_protocol_type`，因 ratatui-image 无 font_size setter），不新增 crate/配置项，不为终端写硬编码分支。回归覆盖：window cell 换算、物理 cell 优先于缩放查询、Resize 后缓存失效重建、原 M117 小图/大图几何不回归。

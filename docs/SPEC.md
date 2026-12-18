@@ -2596,7 +2596,8 @@ append_rules = [
 - 显示策略：
   - 小于预览区：按实际单元尺寸（不放大）水平+垂直居中；
   - 超过预览区：等比缩放到宽/高约束中较小的比例，完整可见，不裁剪、不拉伸；
-  - 尺寸判断与取整以当前渲染协议的 `Picker::font_size` 尺度为准（halfblocks 允许单元格近似误差）。
+  - 尺寸判断与取整以当前渲染协议的 `Picker::font_size` 尺度为准（halfblocks 允许单元格近似误差）；但终端上报的 cell 像素值明显偏离实际物理单元时（如 foot ≤1.16.2 的 CSI-t 查询把 cell 除以 Wayland output scale），以终端实际物理 cell 像素为准：优先 `TIOCGWINSZ`/`crossterm::terminal::window_size()` 的 `(ws_xpixel/cols, ws_ypixel/rows)`（tmux 下即 pane pty 的 window cell），不可用或不可信时才回退 `Picker::font_size` 并保留协议探测结果。
+  - 终端字号/显示缩放（`Event::Resize` 或探测时 window cell 变化）后 cell 像素尺度变化须更新几何尺度并失效图片/PDF 的 `ThreadPreview` 协议缓存后重新编码，继续满足小图不放大居中、大图等比完整适配视口；`safe_font_size` 仍保留合理区间钳制。
   - 居中按协议实际 cell 尺寸计算并横纵双向生效；预缩放与最终 fit 均使用 Lanczos3，保持与 vifm 接近的清晰度。
   - 保持 `[preview] image_max_side` 默认 1600 上限不变；上限导致预览像素大于 1600 时，图上限即显示上限，不额外放大。
 - 回归测试覆盖：`:view` 无焦点也触发解码、超时/失败状态、居中等比几何、halfblocks/Sixel/Kitty 使用同一矩形。
