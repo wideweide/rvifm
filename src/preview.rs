@@ -940,6 +940,13 @@ pub fn image_dimensions(path: &Path) -> Option<(u32, u32, &'static str)> {
         let ht = i32::from_le_bytes([h[22], h[23], h[24], h[25]]).unsigned_abs();
         return Some((w, ht, "BMP"));
     }
+    // IMGUX：TIFF（II*\0 little / MM\0* big）——首 IFD 尺寸。
+    if h.len() >= 4
+        && ((&h[..4] == b"II*\0") || (&h[..4] == b"MM\0*"))
+        && let Some((w, ht)) = crate::image::tiff_dimensions(path)
+    {
+        return Some((w, ht, "TIFF"));
+    }
     // JPEG：FF D8 起，扫描 SOF0–SOF3/SOF9–SOF11（C0-C3/C9-CA/CB）段——
     // 段长 2 字节 BE；SOF 段内 高@+5、宽@+7（各 2 字节 BE）。
     if h.len() >= 4 && &h[..2] == b"\xff\xd8" {
@@ -1039,6 +1046,8 @@ fn magic_kind(head: &[u8]) -> Option<&'static str> {
         (b"\x89PNG", "PNG 图像"),
         (b"\xff\xd8\xff", "JPEG 图像"),
         (b"GIF8", "GIF 图像"),
+        (b"II*\0", "TIFF 图像"),
+        (b"MM\0*", "TIFF 图像"),
         (b"\x7fELF", "ELF 可执行"),
         (b"MZ", "Windows PE 可执行"),
     ];

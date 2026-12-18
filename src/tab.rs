@@ -2501,6 +2501,32 @@ impl Tab {
         let _ = self.refresh(config);
     }
 
+    /// IMGUX：S1 焦点栏当前本地物理目录的图片序列（保持 entries 现有排序/过滤）。
+    pub(crate) fn focused_image_sequence(&self) -> Vec<PathBuf> {
+        if self.results.is_some() {
+            return Vec::new();
+        }
+        let (base, entries) = match self.focus {
+            Focus::Right => (&self.right.location, &self.right.entries),
+            Focus::Left => (&self.location, &self.entries),
+        };
+        let Location::Physical(root) = base else {
+            return Vec::new();
+        };
+        entries
+            .iter()
+            .filter(|e| !e.is_dir && crate::image::is_image_file(Path::new(&e.name)))
+            .map(|e| root.join(&e.name))
+            .collect()
+    }
+
+    /// IMGUX：图片在 S1 图片序列中的 (1-based 位置, 总数)。
+    pub(crate) fn image_sequence_position(&self, path: &Path) -> Option<(usize, usize)> {
+        let seq = self.focused_image_sequence();
+        let idx = seq.iter().position(|p| p == path)?;
+        Some((idx + 1, seq.len()))
+    }
+
     /// M17 SRCH：结果虚拟目录守卫（只读边界）。
     pub fn in_results(&self) -> bool {
         self.results.is_some()

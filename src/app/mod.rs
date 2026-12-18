@@ -1400,7 +1400,8 @@ fn run_with_initial_mode(
                     p != &path || !crate::tab::preview_debounce_due(*since, debounce_ms)
                 });
             if !dominated {
-                state.ensure_image_preview(&path);
+                let page = state.preview_image_page(&path);
+                state.ensure_image_preview_page(&path, page);
             }
         }
         // M60-4：Office/归档/PDF 文本的重型解析走后台（PDF 视觉页仍需 Frame，留在 UI 线程）。

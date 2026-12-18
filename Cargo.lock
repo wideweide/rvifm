@@ -5611,6 +5611,7 @@ dependencies = [
  "syntect",
  "tar",
  "tempfile",
+ "tiff",
  "tokio",
  "toml 1.2.1+spec-1.1.0",
  "unicode-width",

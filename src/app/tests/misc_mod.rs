@@ -1217,14 +1217,14 @@ fn m851_image_result_uses_independent_generation() {
     let tmp = TempDir::new().unwrap();
     let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
     let path = tmp.path().join("pic.png");
-    state.image_pending = Some(path.clone());
+    state.image_pending = Some((path.clone(), 0));
     state.image_generation = 7;
     state.preview_generation = 99;
     state
         .preview_tx
         .send(crate::state::PreviewJobResult {
             generation: 7,
-            kind: crate::state::PreviewJobKind::Image,
+            kind: crate::state::PreviewJobKind::Image { page: 0 },
             payload: crate::preview::ViewerPayload {
                 path: path.clone(),
                 lines: Vec::new(),
@@ -1237,10 +1237,7 @@ fn m851_image_result_uses_independent_generation() {
     state.drain_preview_results();
     assert!(state.image_pending.is_none(), "图片 pending 必须清除");
     assert!(
-        state
-            .decoded_preview
-            .as_ref()
-            .is_some_and(|(p, _)| p == &path),
+        state.image_cache.peek(&(path.clone(), 0)).is_some(),
         "图片结果应被接受"
     );
 }

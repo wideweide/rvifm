@@ -3362,24 +3362,120 @@ pub(crate) fn handle_key(
                 _ => {}
             }
         }
-        if !goto_active && matches!(key.code, KeyCode::Char('[') | KeyCode::Char(']')) {
-            input.count = None;
-            // PDF-LIMIT：大 PDF 仅第一页，翻页键不生效并给可读提示。
+        if !goto_active
+            && matches!(
+                key.code,
+                KeyCode::Char('[')
+                    | KeyCode::Char(']')
+                    | KeyCode::Char('J')
+                    | KeyCode::Char('K')
+                    | KeyCode::Char(',')
+                    | KeyCode::Char('.')
+            )
+            && !key.modifiers.contains(KeyModifiers::CONTROL)
+        {
             let target = state
                 .active_tab()
                 .viewer
                 .as_ref()
-                .and_then(|v| v.path.clone());
-            if target.as_deref().is_some_and(crate::pdf::is_oversized_pdf) {
-                *msg = Some("PDF 超过 64MiB，仅预览第一页（不支持翻页）".to_owned());
+                .and_then(|v| v.path.clone())
+                .or_else(|| state.active_tab().preview_target());
+            let kind = target
+                .as_deref()
+                .map(crate::preview::preview_kind)
+                .unwrap_or(crate::preview::PreviewKind::Text);
+            let is_page_key_target = matches!(
+                kind,
+                crate::preview::PreviewKind::Image | crate::preview::PreviewKind::Pdf
+            );
+            if is_page_key_target {
+                let count = input.count.take();
+                let code = key.code;
+                let next = matches!(
+                    code,
+                    KeyCode::Char('J') | KeyCode::Char('.') | KeyCode::Char(']')
+                );
+                let Some(path) = target else {
+                    return Outcome::Continue;
+                };
+                if kind == crate::preview::PreviewKind::Pdf && crate::pdf::is_oversized_pdf(&path) {
+                    *msg = Some("PDF 超过 64MiB，仅预览第一页（不支持翻页）".to_owned());
+                    return Outcome::Continue;
+                }
+                let current = state
+                    .active_tab()
+                    .viewer
+                    .as_ref()
+                    .map(|v| v.page)
+                    .unwrap_or(0);
+                if kind == crate::preview::PreviewKind::Image {
+                    let total = crate::image::cached_frame_count(&path).unwrap_or(1);
+                    if total <= 1 {
+                        *msg = Some("单页图片，没有其它页".to_owned());
+                        return Outcome::Continue;
+                    }
+                    let target_page = if let Some(n) = count {
+                        (n.saturating_sub(1)).min(total as usize - 1) as u32
+                    } else if next {
+                        if current.saturating_add(1) >= total {
+                            *msg = Some("已是最后一页".to_owned());
+                            return Outcome::Continue;
+                        }
+                        current + 1
+                    } else {
+                        if current == 0 {
+                            *msg = Some("已是第一页".to_owned());
+                            return Outcome::Continue;
+                        }
+                        current - 1
+                    };
+                    if let Some(v) = state.active_tab_mut().viewer.as_mut() {
+                        v.page = target_page;
+                        v.g_pending = None;
+                        v.z_pending = false;
+                        v.y_pending = false;
+                    }
+                    *msg = Some(format!("页 {}/{}", target_page + 1, total));
+                } else {
+                    let total = crate::pdf::cached_pdf_page_count(&path).unwrap_or(0);
+                    let target_page = if let Some(n) = count {
+                        let raw = n.saturating_sub(1) as u32;
+                        if total > 0 {
+                            raw.min(total.saturating_sub(1))
+                        } else {
+                            raw
+                        }
+                    } else if next {
+                        if total > 0 && current.saturating_add(1) >= total {
+                            *msg = Some("已是最后一页".to_owned());
+                            return Outcome::Continue;
+                        }
+                        current.saturating_add(1)
+                    } else {
+                        if current == 0 {
+                            *msg = Some("已是第一页".to_owned());
+                            return Outcome::Continue;
+                        }
+                        current - 1
+                    };
+                    if let Some(v) = state.active_tab_mut().viewer.as_mut() {
+                        v.page = target_page;
+                        v.g_pending = None;
+                        v.z_pending = false;
+                        v.y_pending = false;
+                    }
+                    *msg = Some(if total > 0 {
+                        format!("页 {}/{}", target_page + 1, total)
+                    } else {
+                        format!("页 {}", target_page + 1)
+                    });
+                }
                 return Outcome::Continue;
             }
-            if key.code == KeyCode::Char('[') {
-                state.active_tab_mut().viewer_prev_page();
-            } else {
-                state.active_tab_mut().viewer_next_page();
+            if matches!(key.code, KeyCode::Char('[') | KeyCode::Char(']')) {
+                input.count = None;
+                return Outcome::Continue;
             }
-            return Outcome::Continue;
         }
         if !goto_active && key.code == KeyCode::Char('G') {
             // M113-2：PreviewBottom 下按查看器实际高度定位末屏。

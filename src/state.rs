@@ -616,13 +616,16 @@ pub struct AppState {
     /// 变化即重建，避免"高亮闪一下消失"后一直用旧语法。
     pub highlighter_cache:
         std::cell::RefCell<Option<(HighlightCacheKey, crate::highlight::Highlighter)>>,
-    /// M60-3：后台解码完成的图片（路径 + DynamicImage）与在途目标。
-    pub decoded_preview: Option<(PathBuf, image::DynamicImage)>,
-    pub image_pending: Option<PathBuf>,
+    /// IMGUX：解码完成的图片 LRU（(路径, 页/帧) → 预缩放图；容量 4）。
+    pub image_cache: PreviewCache<(PathBuf, u32), image::DynamicImage>,
+    /// 主预览图片在途目标（路径 + 页/帧）。
+    pub image_pending: Option<(PathBuf, u32)>,
     /// M117：在途解码的起始时刻——超过 5 秒在预览区提示「解码超时」。
     pub image_pending_since: Option<std::time::Instant>,
-    /// M117：最近一次解码失败（路径 + 时刻）；5 秒冷却后允许重试。
-    pub image_failed: Option<(PathBuf, std::time::Instant)>,
+    /// M117：最近一次主预览解码失败（路径, 页/帧, 时刻）；5 秒冷却后允许重试。
+    pub image_failed: Option<(PathBuf, u32, std::time::Instant)>,
+    /// IMGUX：在途相邻图片预取任务（不计入后台工作/idle 重绘）。
+    pub image_prefetching: std::collections::HashSet<(PathBuf, u32)>,
     /// M85：图片 job 独立代次——viewer job 递增不再丢弃在途图片结果。
     pub image_generation: u64,
     /// M85：当前图片的线程化协议（每图独立通道，避免 id 重置碰撞）。
@@ -1117,7 +1120,9 @@ impl LiveFindState {
 #[derive(Debug)]
 pub enum PreviewJobKind {
     Viewer,
-    Image,
+    Image {
+        page: u32,
+    },
     Special,
     /// PP-8-S2：PDF 视觉页在后台栅格化完成（PNG 写入 PAGE_CACHE，结果只用于清 pending）。
     PdfPage {
@@ -1325,7 +1330,7 @@ pub struct TransferDone {
 /// `ThreadProtocol` 连同发送端被丢弃，在途的旧 id 请求无法串进新图（H3）。
 pub struct ThreadPreview {
     pub path: PathBuf,
-    /// PREVIEW-FIX：PDF 视觉页使用；图片预览为 None。与 path 共同构成协议缓存键。
+    /// PREVIEW-FIX/IMGUX：图片页/帧与 PDF 视觉页共用；与 path 共同构成协议缓存键。
     pub page: Option<u32>,
     pub rect: ratatui::layout::Rect,
     pub proto: ratatui_image::thread::ThreadProtocol,
@@ -1467,16 +1472,31 @@ impl AppState {
         tab.preview_target().map(|p| (p, true))
     }
 
-    /// M117：图片预览状态（Ready / Decoding / TimedOut / Failed）。
-    pub fn image_preview_status(&self, path: &std::path::Path) -> ImagePreviewStatus {
-        if self
-            .decoded_preview
+    /// IMGUX：当前预览图片页/帧（与 viewer 路径一致时取 viewer.page，否则 0）。
+    pub(crate) fn preview_image_page(&self, path: &std::path::Path) -> u32 {
+        self.active_tab()
+            .viewer
             .as_ref()
-            .is_some_and(|(p, _)| p == path)
-        {
+            .filter(|v| v.path.as_deref() == Some(path))
+            .map(|v| v.page)
+            .unwrap_or(0)
+    }
+
+    /// M117/IMGUX：图片预览状态（Ready / Decoding / TimedOut / Failed）。
+    pub fn image_preview_status(&self, path: &std::path::Path) -> ImagePreviewStatus {
+        self.image_preview_status_for(path, 0)
+    }
+
+    pub fn image_preview_status_for(
+        &self,
+        path: &std::path::Path,
+        page: u32,
+    ) -> ImagePreviewStatus {
+        let key = (path.to_path_buf(), page);
+        if self.image_cache.peek(&key).is_some() {
             return ImagePreviewStatus::Ready;
         }
-        if self.image_pending.as_deref() == Some(path) {
+        if self.image_pending.as_ref() == Some(&key) {
             if self
                 .image_pending_since
                 .is_some_and(|t| t.elapsed() >= IMAGE_DECODE_TIMEOUT)
@@ -1485,7 +1505,11 @@ impl AppState {
             }
             return ImagePreviewStatus::Decoding;
         }
-        if self.image_failed.as_ref().is_some_and(|(p, _)| p == path) {
+        if self
+            .image_failed
+            .as_ref()
+            .is_some_and(|(p, pg, _)| p == path && *pg == page)
+        {
             return ImagePreviewStatus::Failed;
         }
         ImagePreviewStatus::Decoding
@@ -1560,11 +1584,56 @@ impl AppState {
                 return Some(((match_index % m.len()) + 1, m.len(), true));
             }
         }
+        if let Some((cur, total)) = self.preview_page_counts() {
+            return Some((cur, total, false));
+        }
         Some((
             scroll.saturating_add(1).min(lines.len().max(1)),
             lines.len(),
             false,
         ))
+    }
+
+    /// IMGUX：S2 图片多页/PDF 视觉页的 `(当前页 1-based, 总页数)`；
+    /// 仅在页码已知且无活动搜索时返回（状态栏页指示）。
+    pub(crate) fn preview_page_counts(&self) -> Option<(usize, usize)> {
+        let tab = self.active_tab();
+        if !tab.preview_focus {
+            return None;
+        }
+        let viewer = tab.viewer.as_ref()?;
+        if viewer.query.as_deref().is_some_and(|q| !q.is_empty()) {
+            return None;
+        }
+        let path = viewer.path.as_ref()?;
+        match crate::preview::preview_kind(path) {
+            crate::preview::PreviewKind::Image => {
+                let total = crate::image::cached_frame_count(path).unwrap_or(0);
+                if total > 1 {
+                    let page = viewer.page.min(total - 1);
+                    Some((page as usize + 1, total as usize))
+                } else {
+                    None
+                }
+            }
+            crate::preview::PreviewKind::Pdf => {
+                if self.config.preview.pdf_image_pages == 0 {
+                    return None;
+                }
+                let total = if crate::pdf::is_oversized_pdf(path) {
+                    1
+                } else {
+                    crate::pdf::cached_pdf_page_count(path).unwrap_or(0)
+                };
+                if total > 0 {
+                    let page = viewer.page.min(total - 1);
+                    Some((page as usize + 1, total as usize))
+                } else {
+                    None
+                }
+            }
+            _ => None,
+        }
     }
 
     pub(crate) fn markdown_viewer_lines(&self) -> Option<Vec<String>> {
@@ -1951,10 +2020,10 @@ impl AppState {
                         .as_ref()
                         .is_some_and(|(p, pg, _)| p == path && *pg == 0)
             }
-            crate::preview::PreviewKind::Image => self
-                .decoded_preview
-                .as_ref()
-                .is_some_and(|(p, _)| p == path),
+            crate::preview::PreviewKind::Image => {
+                let page = self.preview_image_page(path);
+                self.image_cache.peek(&(path.clone(), page)).is_some()
+            }
             _ => false,
         }
     }
@@ -1962,14 +2031,16 @@ impl AppState {
     /// M60-3/M85：图片解码投递后台；同路径已有解码或在途则跳过。
     /// M85：使用**独立代次**，viewer job 递增不会让图片结果被丢弃。
     pub fn ensure_image_preview(&mut self, path: &std::path::Path) {
-        if self
-            .decoded_preview
-            .as_ref()
-            .is_some_and(|(p, _)| p == path)
-        {
+        self.ensure_image_preview_page(path, 0);
+    }
+
+    /// IMGUX：按 (路径, 页/帧) 投递主预览图片解码；LRU 命中零解码。
+    pub fn ensure_image_preview_page(&mut self, path: &std::path::Path, page: u32) {
+        let key = (path.to_path_buf(), page);
+        if self.image_cache.peek(&key).is_some() {
             return;
         }
-        if self.image_pending.as_deref() == Some(path) {
+        if self.image_pending.as_ref() == Some(&key) {
             return;
         }
         // PERF-FIX P2：图片解码也纳入并发限流（S1 快速滚动经过图片时
@@ -1978,46 +2049,58 @@ impl AppState {
             return;
         };
         // M117：失败后冷却 5 秒再重试，避免失败图每帧重解码、闪烁不停。
-        if let Some((failed, at)) = self.image_failed.as_ref()
+        if let Some((failed, failed_page, at)) = self.image_failed.as_ref()
             && failed == path
+            && *failed_page == page
             && at.elapsed() < IMAGE_DECODE_TIMEOUT
         {
             return;
         }
-        self.image_failed = None;
+        if self
+            .image_failed
+            .as_ref()
+            .is_some_and(|(p, pg, _)| p == path && *pg == page)
+        {
+            self.image_failed = None;
+        }
         // SCROLL-PERF：递增前若已有在途图片解码 worker，视为被取消。
         if self.image_pending.is_some() {
             crate::perf_log::inc_preview_cancelled();
         }
-        self.image_pending = Some(path.to_path_buf());
+        self.image_pending = Some(key.clone());
         self.image_pending_since = Some(std::time::Instant::now());
         let target = path.to_path_buf();
         self.image_generation = self.image_generation.wrapping_add(1);
+        // 目标变更使旧代次相邻预取结果作废。
+        self.image_prefetching.clear();
         let generation = self.image_generation;
         let max_side = self.config.preview.image_max_side.clamp(1, 4096);
         let tx = self.preview_tx.clone();
         // SCROLL-PERF：记录图片解码 worker spawn（disabled 时闭包不执行）。
         crate::perf_log::record("preview_spawn", || {
             format!(
-                "\"path\":\"{}\",\"kind\":\"image\",\"generation\":{generation}",
+                "\"path\":\"{}\",\"kind\":\"image\",\"page\":{page},\"generation\":{generation}",
                 target.display()
             )
         });
         std::thread::spawn(move || {
             let _slot = slot;
             let started = std::time::Instant::now();
-            let image = crate::image::decode_for_preview(&target, max_side).ok();
+            if page == 0 {
+                crate::image::probe_frame_count(&target);
+            }
+            let image = crate::image::decode_frame_for_preview(&target, page, max_side).ok();
             // SCROLL-PERF：记录 worker 完成耗时。
             let dur_ms = started.elapsed().as_secs_f64() * 1000.0;
             crate::perf_log::record("preview_done", || {
                 format!(
-                    "\"path\":\"{}\",\"kind\":\"image\",\"dur_ms\":{dur_ms:.3},\"generation\":{generation}",
+                    "\"path\":\"{}\",\"kind\":\"image\",\"page\":{page},\"dur_ms\":{dur_ms:.3},\"generation\":{generation}",
                     target.display()
                 )
             });
             let _ = tx.send(PreviewJobResult {
                 generation,
-                kind: PreviewJobKind::Image,
+                kind: PreviewJobKind::Image { page },
                 payload: crate::preview::ViewerPayload {
                     path: target,
                     lines: Vec::new(),
@@ -2027,6 +2110,98 @@ impl AppState {
                 image,
             });
         });
+    }
+
+    /// IMGUX：当前预览图片稳定解码后，空闲槽位预取序列相邻一张图片的解码缓存。
+    /// 仅预览态；快速滚动/防抖期内当前图未解码，因此不会触发预取。
+    pub fn maybe_prefetch_adjacent_image(&mut self) {
+        let tab = self.active_tab();
+        if !tab.view_mode || tab.thumb_grid.is_some() {
+            return;
+        }
+        if self.live_find.is_some() || tab.pane_frecency.is_some() {
+            return;
+        }
+        let Some((path, full)) = self.rendered_image_target() else {
+            return;
+        };
+        if !full || crate::preview::preview_kind(&path) != crate::preview::PreviewKind::Image {
+            return;
+        }
+        let page = self.preview_image_page(&path);
+        let current_key = (path.clone(), page);
+        // 当前主图必须已稳定解码且没有主解码在途（防抖已完成）。
+        if self.image_cache.peek(&current_key).is_none() || self.image_pending.is_some() {
+            return;
+        }
+        let seq = self.active_tab().focused_image_sequence();
+        if seq.len() < 2 {
+            return;
+        }
+        let Some(idx) = seq.iter().position(|p| p == &path) else {
+            return;
+        };
+        let mut candidates: Vec<usize> = Vec::new();
+        if idx + 1 < seq.len() {
+            candidates.push(idx + 1);
+        }
+        if idx > 0 {
+            candidates.push(idx - 1);
+        }
+        for cand_idx in candidates {
+            let cand = seq[cand_idx].clone();
+            let key = (cand.clone(), 0u32);
+            if self.image_cache.peek(&key).is_some()
+                || self.image_prefetching.contains(&key)
+                || self.image_pending.as_ref() == Some(&key)
+            {
+                continue;
+            }
+            if self.image_failed.as_ref().is_some_and(|(p, pg, at)| {
+                p == &cand && *pg == 0 && at.elapsed() < IMAGE_DECODE_TIMEOUT
+            }) {
+                continue;
+            }
+            let Some(slot) = PreviewSlot::acquire() else {
+                return;
+            };
+            self.image_prefetching.insert(key.clone());
+            let generation = self.image_generation;
+            let max_side = self.config.preview.image_max_side.clamp(1, 4096);
+            let tx = self.preview_tx.clone();
+            let target = cand.clone();
+            crate::perf_log::record("preview_spawn", || {
+                format!(
+                    "\"path\":\"{}\",\"kind\":\"image_prefetch\",\"page\":0,\"generation\":{generation}",
+                    target.display()
+                )
+            });
+            std::thread::spawn(move || {
+                let _slot = slot;
+                let started = std::time::Instant::now();
+                crate::image::probe_frame_count(&target);
+                let image = crate::image::decode_frame_for_preview(&target, 0, max_side).ok();
+                let dur_ms = started.elapsed().as_secs_f64() * 1000.0;
+                crate::perf_log::record("preview_done", || {
+                    format!(
+                        "\"path\":\"{}\",\"kind\":\"image_prefetch\",\"page\":0,\"dur_ms\":{dur_ms:.3},\"generation\":{generation}",
+                        target.display()
+                    )
+                });
+                let _ = tx.send(PreviewJobResult {
+                    generation,
+                    kind: PreviewJobKind::Image { page: 0 },
+                    payload: crate::preview::ViewerPayload {
+                        path: target,
+                        lines: Vec::new(),
+                        total: 0,
+                        hex: false,
+                    },
+                    image,
+                });
+            });
+            return;
+        }
     }
 
     /// M92-2：按可见行补齐 size/mtime/perm（懒加载属性第二阶段）。
@@ -2548,9 +2723,9 @@ impl AppState {
     pub fn drain_preview_results(&mut self) -> bool {
         let mut changed = false;
         while let Ok(result) = self.preview_rx.try_recv() {
-            changed = true;
             match result.kind {
                 PreviewJobKind::PdfPage { page } => {
+                    changed = true;
                     // PP-8-S2 / PREVIEW-FIX：PNG 已由 worker 写入 PAGE_CACHE 且在
                     // 后台完成解码；pending 仅按 (path,page) 匹配清理，旧页结果不
                     // 误清新页；解码图/失败标记供渲染线程只读使用。
@@ -2575,10 +2750,14 @@ impl AppState {
                         }
                     }
                 }
-                PreviewJobKind::Image => {
-                    if self.image_pending.as_deref() == Some(result.payload.path.as_path()) {
+                PreviewJobKind::Image { page } => {
+                    let key = (result.payload.path.clone(), page);
+                    let was_pending = self.image_pending.as_ref() == Some(&key);
+                    self.image_prefetching.remove(&key);
+                    if was_pending {
                         self.image_pending = None;
                         self.image_pending_since = None;
+                        changed = true;
                     }
                     if result.generation != self.image_generation {
                         // SCROLL-PERF：已完成但被丢弃的图片结果计数。
@@ -2587,18 +2766,23 @@ impl AppState {
                     }
                     match result.image {
                         Some(img) => {
-                            self.image_failed = None;
-                            self.decoded_preview = Some((result.payload.path, img));
+                            if was_pending {
+                                self.image_failed = None;
+                            }
+                            self.image_cache.insert(key, img);
                         }
-                        // M117：解码失败不再静默丢弃——记录后显示失败提示，
-                        // 冷却期结束再重试，绝不无限停在「解码中」。
+                        // M117：解码失败不再静默丢弃——主目标记录后显示失败提示，
+                        // 冷却期结束再重试；预取失败静默丢弃不污染状态。
                         None => {
-                            self.image_failed =
-                                Some((result.payload.path, std::time::Instant::now()));
+                            if was_pending {
+                                self.image_failed =
+                                    Some((result.payload.path, page, std::time::Instant::now()));
+                            }
                         }
                     }
                 }
                 PreviewJobKind::Special => {
+                    changed = true;
                     if result.generation != self.preview_generation {
                         // SCROLL-PERF：已完成但被丢弃的 special 结果计数。
                         crate::perf_log::inc_preview_dropped();
@@ -2618,6 +2802,7 @@ impl AppState {
                     }
                 }
                 PreviewJobKind::Viewer => {
+                    changed = true;
                     if result.generation != self.preview_generation {
                         // SCROLL-PERF：已完成但被丢弃的 viewer 结果计数。
                         crate::perf_log::inc_preview_dropped();
@@ -2720,10 +2905,11 @@ impl AppState {
             viewport_text: None,
             directory_preview_cache: std::cell::RefCell::new(std::collections::HashMap::new()),
             highlighter_cache: std::cell::RefCell::new(None),
-            decoded_preview: None,
+            image_cache: PreviewCache::new(4),
             image_pending: None,
             image_pending_since: None,
             image_failed: None,
+            image_prefetching: std::collections::HashSet::new(),
             image_generation: 0,
             thread_preview: std::cell::RefCell::new(None),
             pdf_preview: None,

@@ -258,17 +258,20 @@ pub(crate) fn render_view_path(
             Err(_) => return,
         };
         let now = std::time::Instant::now();
+        let page = state.preview_image_page(&path);
+        let image_key = (path.clone(), page);
+        let cached_img = state.image_cache.peek(&image_key);
         let rebuild = guard
             .as_ref()
-            .is_none_or(|p| p.path.as_path() != path.as_path())
+            .is_none_or(|p| p.path.as_path() != path.as_path() || p.page != Some(page))
             || guard
                 .as_ref()
                 .and_then(|p| p.retry_after)
                 .is_some_and(|t| t <= now);
         if rebuild {
             *guard = None;
-            if let Some((_, img)) = state.decoded_preview.as_ref().filter(|(p, _)| p == &path) {
-                *guard = Some(new_thread_preview(state, &path, None, img, inner));
+            if let Some(img) = cached_img {
+                *guard = Some(new_thread_preview(state, &path, Some(page), img, inner));
             }
         }
         if let Some(preview_state) = guard.as_mut() {
@@ -287,20 +290,16 @@ pub(crate) fn render_view_path(
                     )
                     .map(|size| crate::image::centered_rect(inner, size))
                     .or_else(|| {
-                        state
-                            .decoded_preview
-                            .as_ref()
-                            .filter(|(p, _)| p == &path)
-                            .map(|(_, img)| {
-                                let (fw, fh) = state.image_engine.font_size_cells();
-                                crate::image::fit_centered_rect(
-                                    inner,
-                                    img.width(),
-                                    img.height(),
-                                    fw,
-                                    fh,
-                                )
-                            })
+                        cached_img.map(|img| {
+                            let (fw, fh) = state.image_engine.font_size_cells();
+                            crate::image::fit_centered_rect(
+                                inner,
+                                img.width(),
+                                img.height(),
+                                fw,
+                                fh,
+                            )
+                        })
                     })
                     .unwrap_or(inner);
                 // 记录当前绘制矩形（含坐标），布局变化由 ThreadProtocol 自动发 resize。
@@ -315,7 +314,7 @@ pub(crate) fn render_view_path(
             }
         } else {
             // M117：解码超时/失败给出明确提示，不再无限停在「解码中」。
-            let text = match state.image_preview_status(&path) {
+            let text = match state.image_preview_status_for(&path, page) {
                 crate::state::ImagePreviewStatus::TimedOut => {
                     "图片解码超时（>5 秒），后台仍在尝试…".to_owned()
                 }

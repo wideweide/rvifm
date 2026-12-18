@@ -14,7 +14,7 @@
 
 // M11-1 引擎层先行；TUI 预览接线在 M11-2 接入。
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use ratatui::Frame;
 use ratatui::layout::{Rect, Size};
@@ -142,8 +142,8 @@ pub(crate) fn centered_rect(area: Rect, size: ratatui::layout::Size) -> Rect {
     }
 }
 
-/// 支持图片预览的扩展名（小写比较）。
-const IMAGE_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "bmp"];
+/// 支持图片预览的扩展名（小写比较）。IMGUX：TIFF 纳入图片判定。
+const IMAGE_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "bmp", "tif", "tiff"];
 
 /// 是否为可预览的图片文件（按扩展名判断）。
 /// M60-3：后台解码（纯 IO + 解码，不碰 Frame；协议编码仍在 UI 线程）。
@@ -162,6 +162,14 @@ pub const PREVIEW_MAX_SIDE: u32 = 1600;
 
 pub fn decode_for_preview(path: &Path, max_side: u32) -> std::io::Result<image::DynamicImage> {
     let img = decode(path)?;
+    downscale_for_preview(img, max_side)
+}
+
+/// IMGUX：把已解码图像预缩放到 `max_side` 以内（多页帧共用同一缩放路径）。
+fn downscale_for_preview(
+    img: image::DynamicImage,
+    max_side: u32,
+) -> std::io::Result<image::DynamicImage> {
     let longest = img.width().max(img.height());
     if longest <= max_side {
         return Ok(img);
@@ -189,6 +197,293 @@ pub fn decode_for_preview(path: &Path, max_side: u32) -> std::io::Result<image::
     let resized = image::RgbaImage::from_raw(width, height, dst_view.into_vec())
         .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidData, "缩放缓冲大小不符"))?;
     Ok(image::DynamicImage::ImageRgba8(resized))
+}
+
+fn ext_lower(path: &Path) -> String {
+    path.extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default()
+}
+
+fn io_invalid(msg: impl Into<String>) -> std::io::Error {
+    std::io::Error::new(std::io::ErrorKind::InvalidData, msg.into())
+}
+
+/// IMGUX：多页图片总页/帧数（后台 worker 调用；结果写入缓存供 UI 只读）。
+/// TIFF 遍历 IFD 计数（不读像素），GIF/WebP 遍历帧；其它格式固定 1 页。
+pub fn frame_count(path: &Path) -> std::io::Result<u32> {
+    match ext_lower(path).as_str() {
+        "tif" | "tiff" => {
+            use std::io::BufReader;
+            let file = std::fs::File::open(path)?;
+            let mut dec = tiff::decoder::Decoder::new(BufReader::new(file))
+                .map_err(|e| io_invalid(format!("TIFF 打开失败: {e}")))?;
+            let mut count = 1u32;
+            while dec.more_images() {
+                dec.next_image()
+                    .map_err(|e| io_invalid(format!("TIFF 目录读取失败: {e}")))?;
+                count = count.saturating_add(1);
+            }
+            Ok(count)
+        }
+        "gif" => {
+            use image::AnimationDecoder;
+            use std::io::BufReader;
+            let file = std::fs::File::open(path)?;
+            let dec = image::codecs::gif::GifDecoder::new(BufReader::new(file))
+                .map_err(|e| io_invalid(format!("GIF 打开失败: {e}")))?;
+            let mut count = 0u32;
+            for frame in dec.into_frames() {
+                if frame.is_err() {
+                    break;
+                }
+                count = count.saturating_add(1);
+            }
+            Ok(count.max(1))
+        }
+        "webp" => {
+            use image::AnimationDecoder;
+            use std::io::BufReader;
+            let file = std::fs::File::open(path)?;
+            let dec = image::codecs::webp::WebPDecoder::new(BufReader::new(file))
+                .map_err(|e| io_invalid(format!("WebP 打开失败: {e}")))?;
+            let mut count = 0u32;
+            for frame in dec.into_frames() {
+                if frame.is_err() {
+                    break;
+                }
+                count = count.saturating_add(1);
+            }
+            Ok(count.max(1))
+        }
+        _ => Ok(1),
+    }
+}
+
+type FrameCountCache = std::sync::Mutex<std::collections::HashMap<(PathBuf, u64, u64), u32>>;
+
+fn frame_count_cache() -> &'static FrameCountCache {
+    static CACHE: std::sync::LazyLock<FrameCountCache> =
+        std::sync::LazyLock::new(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+    &CACHE
+}
+
+fn file_stamp(path: &Path) -> Option<(u64, u64)> {
+    let meta = std::fs::metadata(path).ok()?;
+    let mtime = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    Some((mtime, meta.len()))
+}
+
+/// IMGUX：后台探测并缓存页/帧数（worker 调用）；失败回退为 1。
+pub fn probe_frame_count(path: &Path) -> u32 {
+    let count = frame_count(path).unwrap_or(1);
+    if let Some((mtime, size)) = file_stamp(path)
+        && let Ok(mut cache) = frame_count_cache().lock()
+    {
+        if cache.len() >= 128 {
+            cache.clear();
+        }
+        cache.insert((path.to_path_buf(), mtime, size), count);
+    }
+    count
+}
+
+/// IMGUX：纯缓存查询页/帧数（渲染/状态栏线程调用，不解析文件）；未探测返回 None。
+pub fn cached_frame_count(path: &Path) -> Option<u32> {
+    let (mtime, size) = file_stamp(path)?;
+    frame_count_cache()
+        .lock()
+        .ok()?
+        .get(&(path.to_path_buf(), mtime, size))
+        .copied()
+}
+
+/// IMGUX：解码指定页/帧并预缩放（后台 worker 调用）。静态图仅 page=0。
+pub fn decode_frame_for_preview(
+    path: &Path,
+    page: u32,
+    max_side: u32,
+) -> std::io::Result<image::DynamicImage> {
+    match ext_lower(path).as_str() {
+        "tif" | "tiff" => {
+            let img = decode_tiff_frame(path, page)?;
+            downscale_for_preview(img, max_side)
+        }
+        "gif" => {
+            let img = decode_animation_frame(path, page, true)?;
+            downscale_for_preview(img, max_side)
+        }
+        "webp" => {
+            let img = decode_animation_frame(path, page, false)?;
+            downscale_for_preview(img, max_side)
+        }
+        _ if page == 0 => decode_for_preview(path, max_side),
+        _ => Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "单页图片没有该页",
+        )),
+    }
+}
+
+fn decode_tiff_frame(path: &Path, page: u32) -> std::io::Result<image::DynamicImage> {
+    use std::io::BufReader;
+    let file = std::fs::File::open(path)?;
+    let mut dec = tiff::decoder::Decoder::new(BufReader::new(file))
+        .map_err(|e| io_invalid(format!("TIFF 打开失败: {e}")))?;
+    for _ in 0..page {
+        if !dec.more_images() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "TIFF 页码超出范围",
+            ));
+        }
+        dec.next_image()
+            .map_err(|e| io_invalid(format!("TIFF 翻页失败: {e}")))?;
+    }
+    let (w, h) = dec
+        .dimensions()
+        .map_err(|e| io_invalid(format!("TIFF 尺寸失败: {e}")))?;
+    let color = dec
+        .colortype()
+        .map_err(|e| io_invalid(format!("TIFF 色彩失败: {e}")))?;
+    let data = dec
+        .read_image()
+        .map_err(|e| io_invalid(format!("TIFF 解码失败: {e}")))?;
+    tiff_result_to_dynamic(color, data, w, h)
+}
+
+fn tiff_result_to_dynamic(
+    color: tiff::ColorType,
+    data: tiff::decoder::DecodingResult,
+    w: u32,
+    h: u32,
+) -> std::io::Result<image::DynamicImage> {
+    use tiff::ColorType as C;
+    use tiff::decoder::DecodingResult as R;
+    let make8 = |v: Vec<u8>, want: usize| -> std::io::Result<Vec<u8>> {
+        if v.len() < want {
+            Err(io_invalid("TIFF 像素缓冲不足"))
+        } else {
+            Ok(v)
+        }
+    };
+    match (color, data) {
+        (C::Gray(8), R::U8(v)) => {
+            let v = make8(v, (w * h) as usize)?;
+            image::GrayImage::from_raw(w, h, v)
+                .map(image::DynamicImage::ImageLuma8)
+                .ok_or_else(|| io_invalid("TIFF 灰度缓冲尺寸不符"))
+        }
+        (C::GrayA(8), R::U8(v)) => {
+            let v = make8(v, (w * h * 2) as usize)?;
+            image::ImageBuffer::<image::LumaA<u8>, _>::from_raw(w, h, v)
+                .map(image::DynamicImage::ImageLumaA8)
+                .ok_or_else(|| io_invalid("TIFF 灰度+alpha 缓冲尺寸不符"))
+        }
+        (C::RGB(8), R::U8(v)) => {
+            let v = make8(v, (w * h * 3) as usize)?;
+            image::RgbImage::from_raw(w, h, v)
+                .map(image::DynamicImage::ImageRgb8)
+                .ok_or_else(|| io_invalid("TIFF RGB 缓冲尺寸不符"))
+        }
+        (C::RGBA(8), R::U8(v)) => {
+            let v = make8(v, (w * h * 4) as usize)?;
+            image::RgbaImage::from_raw(w, h, v)
+                .map(image::DynamicImage::ImageRgba8)
+                .ok_or_else(|| io_invalid("TIFF RGBA 缓冲尺寸不符"))
+        }
+        (C::CMYK(8), R::U8(v)) => {
+            let v = make8(v, (w * h * 4) as usize)?;
+            let mut rgb = Vec::with_capacity((w * h * 3) as usize);
+            for px in v.as_chunks::<4>().0 {
+                let k = px[3];
+                rgb.push(px[0].saturating_add(k));
+                rgb.push(px[1].saturating_add(k));
+                rgb.push(px[2].saturating_add(k));
+            }
+            image::RgbImage::from_raw(w, h, rgb)
+                .map(image::DynamicImage::ImageRgb8)
+                .ok_or_else(|| io_invalid("TIFF CMYK 转换尺寸不符"))
+        }
+        (C::Gray(16), R::U16(v)) => {
+            let want = (w * h) as usize;
+            if v.len() < want {
+                return Err(io_invalid("TIFF 16 位灰度缓冲不足"));
+            }
+            image::ImageBuffer::<image::Luma<u16>, _>::from_raw(w, h, v)
+                .map(image::DynamicImage::ImageLuma16)
+                .ok_or_else(|| io_invalid("TIFF 16 位灰度缓冲尺寸不符"))
+        }
+        (C::GrayA(16), R::U16(v)) => {
+            let want = (w * h * 2) as usize;
+            if v.len() < want {
+                return Err(io_invalid("TIFF 16 位灰度+alpha 缓冲不足"));
+            }
+            image::ImageBuffer::<image::LumaA<u16>, _>::from_raw(w, h, v)
+                .map(image::DynamicImage::ImageLumaA16)
+                .ok_or_else(|| io_invalid("TIFF 16 位灰度+alpha 缓冲尺寸不符"))
+        }
+        (C::RGB(16), R::U16(v)) => {
+            let want = (w * h * 3) as usize;
+            if v.len() < want {
+                return Err(io_invalid("TIFF 16 位 RGB 缓冲不足"));
+            }
+            image::ImageBuffer::<image::Rgb<u16>, _>::from_raw(w, h, v)
+                .map(image::DynamicImage::ImageRgb16)
+                .ok_or_else(|| io_invalid("TIFF 16 位 RGB 缓冲尺寸不符"))
+        }
+        (C::RGBA(16), R::U16(v)) => {
+            let want = (w * h * 4) as usize;
+            if v.len() < want {
+                return Err(io_invalid("TIFF 16 位 RGBA 缓冲不足"));
+            }
+            image::ImageBuffer::<image::Rgba<u16>, _>::from_raw(w, h, v)
+                .map(image::DynamicImage::ImageRgba16)
+                .ok_or_else(|| io_invalid("TIFF 16 位 RGBA 缓冲尺寸不符"))
+        }
+        (c, _) => Err(io_invalid(format!("不支持的 TIFF 像素格式: {c:?}"))),
+    }
+}
+
+fn decode_animation_frame(
+    path: &Path,
+    page: u32,
+    gif: bool,
+) -> std::io::Result<image::DynamicImage> {
+    use image::AnimationDecoder;
+    use std::io::BufReader;
+    let file = std::fs::File::open(path)?;
+    let frame = if gif {
+        let dec = image::codecs::gif::GifDecoder::new(BufReader::new(file))
+            .map_err(|e| io_invalid(format!("GIF 打开失败: {e}")))?;
+        dec.into_frames()
+            .nth(page as usize)
+            .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "GIF 帧超出范围"))?
+            .map_err(|e| io_invalid(format!("GIF 解码失败: {e}")))?
+    } else {
+        let dec = image::codecs::webp::WebPDecoder::new(BufReader::new(file))
+            .map_err(|e| io_invalid(format!("WebP 打开失败: {e}")))?;
+        dec.into_frames()
+            .nth(page as usize)
+            .ok_or_else(|| {
+                std::io::Error::new(std::io::ErrorKind::InvalidInput, "WebP 帧超出范围")
+            })?
+            .map_err(|e| io_invalid(format!("WebP 解码失败: {e}")))?
+    };
+    Ok(image::DynamicImage::ImageRgba8(frame.into_buffer()))
+}
+
+/// IMGUX：只读 TIFF 首 IFD 尺寸（元数据摘要；不读像素）。
+pub fn tiff_dimensions(path: &Path) -> Option<(u32, u32)> {
+    use std::io::BufReader;
+    let file = std::fs::File::open(path).ok()?;
+    let mut dec = tiff::decoder::Decoder::new(BufReader::new(file)).ok()?;
+    dec.dimensions().ok()
 }
 
 pub fn is_image_file(path: &Path) -> bool {
@@ -883,5 +1178,62 @@ mod tests {
             cells.iter().all(|(_, y)| *y >= 5),
             "图片顶部不得出现在窗口顶部（y<5）"
         );
+    }
+    #[test]
+    fn imgux_tiff_detected_and_multipage_decodes_frames() {
+        use std::io::Cursor;
+        let mut bytes = Cursor::new(Vec::new());
+        {
+            let mut enc = tiff::encoder::TiffEncoder::new(&mut bytes).unwrap();
+            // 2x2 RGB：第一帧纯红，第二帧纯绿。
+            let red = [255u8, 0, 0, 255, 0, 0, 255, 0, 0, 255, 0, 0];
+            let green = [0u8, 255, 0, 0, 255, 0, 0, 255, 0, 0, 255, 0];
+            enc.write_image::<tiff::encoder::colortype::RGB8>(2, 2, &red)
+                .unwrap();
+            enc.write_image::<tiff::encoder::colortype::RGB8>(2, 2, &green)
+                .unwrap();
+        }
+        let tmp = tempfile::TempDir::new().unwrap();
+        let path = tmp.path().join("multi.tiff");
+        std::fs::write(&path, bytes.into_inner()).unwrap();
+        assert!(is_image_file(&path));
+        assert_eq!(frame_count(&path).unwrap(), 2);
+        assert_eq!(probe_frame_count(&path), 2);
+        assert_eq!(cached_frame_count(&path), Some(2));
+        let p0 = decode_frame_for_preview(&path, 0, 100).unwrap().to_rgb8();
+        let p1 = decode_frame_for_preview(&path, 1, 100).unwrap().to_rgb8();
+        assert!(p0.get_pixel(0, 0)[0] > 200 && p0.get_pixel(0, 0)[1] < 50);
+        assert!(p1.get_pixel(0, 0)[1] > 200 && p1.get_pixel(0, 0)[0] < 50);
+        assert!(decode_frame_for_preview(&path, 2, 100).is_err());
+        assert_eq!(tiff_dimensions(&path), Some((2, 2)));
+    }
+
+    #[test]
+    fn imgux_animated_gif_frame_count_and_decode() {
+        use image::AnimationDecoder;
+        let tmp = tempfile::TempDir::new().unwrap();
+        let path = tmp.path().join("anim.gif");
+        {
+            let file = std::fs::File::create(&path).unwrap();
+            let mut enc = image::codecs::gif::GifEncoder::new(file);
+            let f0 = image::Frame::new(image::RgbaImage::from_pixel(
+                2,
+                2,
+                image::Rgba([255, 0, 0, 255]),
+            ));
+            let f1 = image::Frame::new(image::RgbaImage::from_pixel(
+                2,
+                2,
+                image::Rgba([0, 255, 0, 255]),
+            ));
+            enc.encode_frames([f0, f1]).unwrap();
+        }
+        // 确认能通过 image crate 解码动画帧（帧数 >= 2）。
+        let file = std::fs::File::open(&path).unwrap();
+        let dec = image::codecs::gif::GifDecoder::new(std::io::BufReader::new(file)).unwrap();
+        assert!(dec.into_frames().count() >= 2);
+        assert_eq!(frame_count(&path).unwrap(), 2);
+        let p1 = decode_frame_for_preview(&path, 1, 100).unwrap().to_rgba8();
+        assert!(p1.get_pixel(0, 0)[1] > 200);
     }
 }

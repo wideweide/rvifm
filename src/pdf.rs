@@ -48,6 +48,48 @@ pub fn is_oversized_pdf(path: &Path) -> bool {
             .unwrap_or(false)
 }
 
+/// IMGUX：PDF 页数缓存（路径 + mtime + size → 页数）；仅后台 worker 的
+/// `preview_pdf` 写入，渲染/状态栏线程只读查询，不触发解析。
+type PdfPageCountCache = Mutex<std::collections::HashMap<(PathBuf, u64, u64), u32>>;
+
+fn pdf_page_count_cache() -> &'static PdfPageCountCache {
+    static CACHE: std::sync::LazyLock<PdfPageCountCache> =
+        std::sync::LazyLock::new(|| Mutex::new(std::collections::HashMap::new()));
+    &CACHE
+}
+
+fn pdf_file_stamp(path: &Path) -> Option<(u64, u64)> {
+    let meta = std::fs::metadata(path).ok()?;
+    let mtime = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    Some((mtime, meta.len()))
+}
+
+fn record_pdf_page_count(path: &Path, count: u32) {
+    if let Some((mtime, size)) = pdf_file_stamp(path)
+        && let Ok(mut cache) = pdf_page_count_cache().lock()
+    {
+        if cache.len() >= 128 {
+            cache.clear();
+        }
+        cache.insert((path.to_path_buf(), mtime, size), count);
+    }
+}
+
+/// IMGUX：纯缓存读取 PDF 总页数（未解析/未就绪返回 None）。
+pub fn cached_pdf_page_count(path: &Path) -> Option<u32> {
+    let (mtime, size) = pdf_file_stamp(path)?;
+    pdf_page_count_cache()
+        .lock()
+        .ok()?
+        .get(&(path.to_path_buf(), mtime, size))
+        .copied()
+}
+
 /// 探测链第一级：`pdf-inspector` 文本提取。
 /// 只取第一页做预览（pages 1-indexed）；文本层不足时返回
 /// `NeedsVisual` 供后续链使用。
@@ -55,6 +97,8 @@ pub fn preview_pdf(path: &Path) -> PdfPreview {
     let opts = pdf_inspector::PdfOptions::new().pages([PREVIEW_PAGES]);
     match pdf_inspector::process_pdf_with_options(path, opts) {
         Ok(result) => {
+            // IMGUX：顺手缓存总页数（后台 worker 调用路径，UI 只读缓存）。
+            record_pdf_page_count(path, result.page_count);
             // 文本层判定以官方 detector 为准：扫描件/图片型 → 视觉路径。
             if matches!(
                 result.pdf_type,
@@ -201,6 +245,9 @@ pub fn cleanup_visual_temps() {
         for png in cache.values().flatten() {
             let _ = std::fs::remove_file(png);
         }
+        cache.clear();
+    }
+    if let Ok(mut cache) = pdf_page_count_cache().lock() {
         cache.clear();
     }
 }
@@ -1026,5 +1073,17 @@ mod tests {
         f.set_len(PDF_PREVIEW_MAX_BYTES + 1).unwrap();
         drop(f);
         assert!(!is_oversized_pdf(&big_txt));
+    }
+    #[test]
+    fn imgux_pdf_page_count_cached_after_preview_pdf() {
+        let tmp = TempDir::new().unwrap();
+        let p = make_pdf(tmp.path(), "count.pdf", "Hello count");
+        assert_eq!(cached_pdf_page_count(&p), None);
+        let _ = preview_pdf(&p);
+        assert_eq!(cached_pdf_page_count(&p), Some(1));
+        // 非 PDF 不缓存。
+        let txt = tmp.path().join("a.txt");
+        std::fs::write(&txt, b"x").unwrap();
+        assert_eq!(cached_pdf_page_count(&txt), None);
     }
 }

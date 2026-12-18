@@ -2467,3 +2467,10 @@
 - [x] PIMG-1 根因与实现：确认用户运行 `target/debug/rvifm`；dev profile 未优化（且 `fast_image_resize` 热点 `#[inline]` 单态化进 rvifm）导致 512 PNG ~1.2s、01.jpg ~7.6s；`Cargo.toml` dev profile 设 rvifm `opt-level=1` + `debug=1`（规避 rustc 1.100.1 DWARF 栈溢出，保留行号/断言）、预览重依赖 `opt-level=2`、其余依赖保持 0；release 不变、无新 crate/配置。
 - [x] PIMG-2 pty 验证与门禁：同 pty（fake Sixel）debug 小图 1196ms→213ms、大图 7567ms→1270ms；release 对照 ~208ms/~321ms；fmt / clippy all-targets -D warnings / build / `cargo test -j 1 -- --test-threads=1` / harness 十六条 / `--version` / `--help` 通过。
 - [ ] PIMG-3 真实 foot + tmux + byobu 重启新 debug 二进制后复测小图 512 PNG / 大图 Downloads/test JPEG 加载耗时与居中缩放 **deferred**（需人工）；自动部分已验收。
+
+
+## 219. IMGUX — 图片/PDF 交互增强（见 SPEC IMGUX / VIEW-CONTRACT §3.3.1/§3.5/§4.2/§5 / NOTES「IMGUX 决策」）
+
+- [x] IU-1 契约与决策先行：SPEC IMGUX / VIEW-CONTRACT §3.3.1、§3.5、§4.2、§5 / NOTES 决策 / TASKS 登记；统一翻页键选定 `J`/`K` + `,`/`.` + 保留 PDF `[`/`]`，`n`/`N` 保留搜索不翻页；缓存仅当前预览稳定后启用。
+- [x] IU-2 TIFF 与多页图片/PDF 统一翻页：`.tif/.tiff` 属于图片并可首帧/多页解码（TIFF IFD、GIF/WebP 帧），后台探测页/帧数；S2 `J`/`.`/`]` 与 `K`/`,`/`[` 对多页图片/PDF 生效、`N` 前缀跳页/钳制、`n/N` 不翻页、单页/越界可读提示、大 PDF 既有提示；状态栏 `页 p/N` 与 `图片 i/N` 指示；回归 `imgux_tiff_detected_and_multipage_decodes_frames`、`imgux_animated_gif_frame_count_and_decode`、`imgux_pdf_page_count_cached_after_preview_pdf`、`imgux_unified_page_keys_and_tiff_status`、`imgux_single_image_page_key_hint`。
+- [ ] IU-6 真实终端图片/PDF 翻页与状态栏视觉人工验收 **deferred**（需人工）：在真实终端核对 TIFF 多页/PDF 翻页观感、`页 p/N` / `图片 i/N` 显示与按键手感；自动回归已覆盖。

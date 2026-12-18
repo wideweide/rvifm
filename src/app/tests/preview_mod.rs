@@ -46,12 +46,16 @@ fn m603_image_decode_runs_off_ui_thread() {
     state.ensure_image_preview(&png);
     assert!(state.image_pending.is_some());
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-    while state.decoded_preview.is_none() && std::time::Instant::now() < deadline {
+    while state.image_cache.peek(&(png.clone(), 0)).is_none()
+        && std::time::Instant::now() < deadline
+    {
         state.drain_preview_results();
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
-    let (path, img) = state.decoded_preview.as_ref().expect("后台解码应完成");
-    assert_eq!(path, &png);
+    let img = state
+        .image_cache
+        .peek(&(png.clone(), 0))
+        .expect("后台解码应完成");
     assert_eq!(img.width(), 2);
 }
 
@@ -1102,6 +1106,194 @@ fn m39_2_pdf_viewer_page_flip_keys() {
         state.active_tab().viewer.as_ref().unwrap().page,
         0,
         "第 1 页停留"
+    );
+}
+
+#[test]
+fn imgux_unified_page_keys_and_tiff_status() {
+    // IMGUX：多页 TIFF 纳入图片预览；J/K 与 ,/. / [/] 统一翻页；
+    // 计数前缀跳页；n/N 不翻页；页指示走缓存。
+    let tmp = TempDir::new().unwrap();
+    let tif = tmp.path().join("multi.tif");
+    {
+        let mut bytes = std::io::Cursor::new(Vec::new());
+        {
+            let mut enc = tiff::encoder::TiffEncoder::new(&mut bytes).unwrap();
+            let red = [255u8, 0, 0, 255, 0, 0, 255, 0, 0, 255, 0, 0];
+            let green = [0u8, 255, 0, 0, 255, 0, 0, 255, 0, 0, 255, 0];
+            let blue = [0u8, 0, 255, 0, 0, 255, 0, 0, 255, 0, 0, 255];
+            enc.write_image::<tiff::encoder::colortype::RGB8>(2, 2, &red)
+                .unwrap();
+            enc.write_image::<tiff::encoder::colortype::RGB8>(2, 2, &green)
+                .unwrap();
+            enc.write_image::<tiff::encoder::colortype::RGB8>(2, 2, &blue)
+                .unwrap();
+        }
+        fs::write(&tif, bytes.into_inner()).unwrap();
+    }
+    assert_eq!(crate::image::probe_frame_count(&tif), 3);
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let tab = state.active_tab_mut();
+    tab.cursor = tab
+        .entries
+        .iter()
+        .position(|e| e.name == "multi.tif")
+        .unwrap();
+    assert!(tab.toggle_view());
+    let mut input = InputState::default();
+    let mut msg = None;
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Tab,
+        KeyModifiers::NONE,
+    );
+    assert!(state.active_tab().preview_focus);
+    assert_eq!(
+        state.active_tab().viewer.as_ref().unwrap().path.as_deref(),
+        Some(tif.as_path())
+    );
+    assert_eq!(state.preview_page_counts(), Some((1, 3)));
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('J'),
+        KeyModifiers::NONE,
+    );
+    assert_eq!(state.active_tab().viewer.as_ref().unwrap().page, 1);
+    assert_eq!(state.preview_page_counts(), Some((2, 3)));
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('.'),
+        KeyModifiers::NONE,
+    );
+    assert_eq!(state.active_tab().viewer.as_ref().unwrap().page, 2);
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('J'),
+        KeyModifiers::NONE,
+    );
+    assert_eq!(
+        state.active_tab().viewer.as_ref().unwrap().page,
+        2,
+        "末页钳制"
+    );
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char(','),
+        KeyModifiers::NONE,
+    );
+    assert_eq!(state.active_tab().viewer.as_ref().unwrap().page, 1);
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('K'),
+        KeyModifiers::NONE,
+    );
+    assert_eq!(state.active_tab().viewer.as_ref().unwrap().page, 0);
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('K'),
+        KeyModifiers::NONE,
+    );
+    assert_eq!(
+        state.active_tab().viewer.as_ref().unwrap().page,
+        0,
+        "首页钳制"
+    );
+    // n/N 保留搜索语义：不改变页码。
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('n'),
+        KeyModifiers::NONE,
+    );
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('N'),
+        KeyModifiers::NONE,
+    );
+    assert_eq!(state.active_tab().viewer.as_ref().unwrap().page, 0);
+    // 计数前缀绝对跳页：3J → 第 3 页，越界钳制末页。
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('3'),
+        KeyModifiers::NONE,
+    );
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('J'),
+        KeyModifiers::NONE,
+    );
+    assert_eq!(state.active_tab().viewer.as_ref().unwrap().page, 2);
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('9'),
+        KeyModifiers::NONE,
+    );
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('J'),
+        KeyModifiers::NONE,
+    );
+    assert_eq!(state.active_tab().viewer.as_ref().unwrap().page, 2);
+}
+
+#[test]
+fn imgux_single_image_page_key_hint() {
+    let tmp = TempDir::new().unwrap();
+    let png = tmp.path().join("one.png");
+    image::DynamicImage::new_rgb8(2, 2).save(&png).unwrap();
+    let _ = crate::image::probe_frame_count(&png);
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let tab = state.active_tab_mut();
+    tab.cursor = tab
+        .entries
+        .iter()
+        .position(|e| e.name == "one.png")
+        .unwrap();
+    assert!(tab.toggle_view());
+    let mut input = InputState::default();
+    let mut msg = None;
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Tab,
+        KeyModifiers::NONE,
+    );
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('J'),
+        KeyModifiers::NONE,
+    );
+    assert!(
+        msg.as_deref().is_some_and(|m| m.contains("单页图片")),
+        "单页图片应给可读提示: {msg:?}"
     );
 }
 
@@ -2795,7 +2987,7 @@ fn m1171_view_image_decode_starts_without_preview_focus() {
     assert_eq!(target, png);
     assert!(full, "普通 viewer 图片应完整渲染");
     state.ensure_image_preview(&target);
-    assert_eq!(state.image_pending.as_deref(), Some(png.as_path()));
+    assert_eq!(state.image_pending, Some((png.clone(), 0)));
 }
 
 #[test]
@@ -2806,7 +2998,7 @@ fn m1172_image_decode_timeout_and_failure_states() {
     let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
 
     // 在途解码超过 5 秒 → 超时提示（不再无限「解码中」）。
-    state.image_pending = Some(png.clone());
+    state.image_pending = Some((png.clone(), 0));
     state.image_pending_since = Some(std::time::Instant::now() - std::time::Duration::from_secs(6));
     assert_eq!(
         state.image_preview_status(&png),
@@ -2816,7 +3008,7 @@ fn m1172_image_decode_timeout_and_failure_states() {
     // 解码失败 → Failed；冷却期内不重复投递解码。
     state.image_pending = None;
     state.image_pending_since = None;
-    state.image_failed = Some((png.clone(), std::time::Instant::now()));
+    state.image_failed = Some((png.clone(), 0, std::time::Instant::now()));
     assert_eq!(
         state.image_preview_status(&png),
         crate::state::ImagePreviewStatus::Failed
@@ -2827,10 +3019,11 @@ fn m1172_image_decode_timeout_and_failure_states() {
     // 冷却结束后允许重试。
     state.image_failed = Some((
         png.clone(),
+        0,
         std::time::Instant::now() - std::time::Duration::from_secs(6),
     ));
     state.ensure_image_preview(&png);
-    assert_eq!(state.image_pending.as_deref(), Some(png.as_path()));
+    assert_eq!(state.image_pending, Some((png.clone(), 0)));
 }
 
 #[test]

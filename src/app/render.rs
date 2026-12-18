@@ -2757,10 +2757,16 @@ fn statusline_file_info_span(
         parts.push(format!("{perm} {owner}").trim().to_owned());
     }
     // TUNE-UI-3：n/m 前加排序指示（目录列表 / frecency）；无排序概念的视图不加。
+    // IMGUX：S2 多页图片/PDF 页指示前缀「页」。
     let sort_prefix = statusline_sort_prefix(state, tab);
+    let page_prefix = if state.preview_page_counts().is_some() {
+        "页 "
+    } else {
+        ""
+    };
     parts.push(match sort_prefix {
-        Some(s) => format!("{s} {pos}/{total}"),
-        None => format!("{pos}/{total}"),
+        Some(s) => format!("{s} {page_prefix}{pos}/{total}"),
+        None => format!("{page_prefix}{pos}/{total}"),
     });
     // TUNE-UI-2：右段各信息块之间用空格分隔（去小圆点）。
     Span::styled(
@@ -4380,6 +4386,14 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
             let tagged = tab.tagged_count_focused();
             if tagged > 0 {
                 spans.push(Span::from(format!("  已标记 {tagged} 项")));
+            }
+            // IMGUX：S2 图片序列位置（按 S1 焦点栏排序/过滤后的图片序列）。
+            if tab.preview_focus
+                && let Some(path) = tab.viewer.as_ref().and_then(|v| v.path.as_deref())
+                && crate::preview::preview_kind(path) == crate::preview::PreviewKind::Image
+                && let Some((idx, total)) = tab.image_sequence_position(path)
+            {
+                spans.push(Span::from(format!("  图片 {idx}/{total}")));
             }
             (statusline_mode_name(tab).to_owned(), spans)
         }
