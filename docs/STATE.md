@@ -2,15 +2,15 @@
 
 > 本文件是中断恢复的锚点：只回答“现在跑到哪、下一步是什么”。需求定义见 [SPEC.md](SPEC.md)，任务清单见 [TASKS.md](TASKS.md)，决策理由见 [NOTES.md](NOTES.md)，评估结论见 [REVIEW.md](REVIEW.md)。历史批次详情见 TASKS / NOTES 与 git log，本文件不累积流水账。
 
-- **更新时间**：2026-12-19（DEFERRED-CLEAN 2/3 完成，下一步 DEFERRED-DOC；未发版）
+- **更新时间**：2026-12-19（DEFERRED 3/3 完成；TASKS 无未勾任务，停止条件 4；未发版）
 - **完成口径**：任务列表清空指 `docs/TASKS.md` 中所有任务全部勾选或明确 `deferred`（AGENTS §3 停止条件 4）；此时输出收尾报告并停止，不自动 bump/tag/Release/publish（SPEC REL-8）；不得写「全部完成」而仍有未决任务。
-- **当前阶段**：**DEFERRED 审计清理（2026-12-19）进行中：DEFERRED-AUDIT / DEFERRED-CLEAN 完成，DEFERRED-DOC 待执行；未发版**。M0–M126 及后续维护批次均已完成关闭；**v1.6.0 已发布（GitHub Release + crates.io 1.6.0，2026-11-28）**。L0 实测 1162 lib + 14 CLI，声明 1169 单测。
-- **已完成**：最近批次 DEFERRED 2/3（DEFERRED-AUDIT 审计表 + DEFERRED-CLEAN 清理完成）；UX-FIX-1219 4/4 + 人工 deferred；STATE-SLIM 4/4；更早批次已压缩为一行汇总，详情见 TASKS / NOTES / git log。
-- **当前任务**：DEFERRED-DOC（最后一个任务：NOTES 汇总 + TASKS/ACCEPTANCE/STATE 一致性核对）
-- **下一步**：1) DEFERRED-DOC（移除/保留/补勾汇总、一致性核对、L0 门禁、收尾）；2) 收尾后 TASKS 全部勾选或 deferred，按 AGENTS §3 停止条件 4 停止，不自动发版；3) 发版仅在用户明确指令下按 PLAN §4 执行。
+- **当前阶段**：**DEFERRED 审计清理（2026-12-19）3/3 完成，未发版**。M0–M126 及后续维护批次均已完成关闭；**v1.6.0 已发布（GitHub Release + crates.io 1.6.0，2026-11-28）**。L0 实测 1162 lib + 14 CLI，声明 1169 单测。
+- **已完成**：最近批次 DEFERRED 3/3（DEFERRED-AUDIT 审计表 + DEFERRED-CLEAN 清理 + DEFERRED-DOC 汇总完成）；UX-FIX-1219 4/4 + 人工 deferred；STATE-SLIM 4/4；更早批次已压缩为一行汇总，详情见 TASKS / NOTES / git log。
+- **当前任务**：无（`docs/TASKS.md` 全部任务勾选或明确 `deferred`，无未勾任务；停止条件 4，不自动发版）。
+- **下一步**：1) 按 AGENTS §3 停止条件 4 输出收尾报告并停止，不自动发版；2) 人工 deferred 项见下节，可随时补验后勾选；3) 发版仅在用户明确指令下按 PLAN §4 执行（须先写 Release 摘要 `docs/release-notes/v<x.y.z>.md`，缺摘要时 release job 失败）。
 - **阻塞项**：无。人工 deferred 项不阻塞自动续轮（见下节）。
 - **预算**：控制原则见 AGENTS §3（一轮一任务、只注入相关 SPEC 片段、同一任务 3 轮不过验收即 deferred、预算不足时按 MDO 落地并暂停）。
-- **最近 L1 CI**：run `50444999789`（`474148e`，2026-12-19）completed failure；失败 job `test (windows-latest)`、`test (macos-latest)`、`harness consistency`（R12-CI 误报，因 STATE 曾出现通过性断言字样，本轮已去除），其余 job（ubuntu test / fuzz / supply-chain）success。纯文档改动，无跨平台敏感项，不阻塞。
+- **最近 L1 CI**：run `50484467755`（`cd8b6b0`，2026-12-19）queued、结论未核对（本轮纯文档改动无跨平台敏感项，异步记录、不阻塞；仅保留最近一条，旧记录已按 §8.6 移除）。
 - **L0 本地门禁**：`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo build`、`cargo test -- --test-threads=1`（1162 lib + 14 CLI 串行）、`python3 scripts/harness_check.py .`、`--version` / `--help`（本轮提交前复跑）。
 
 ## 人工 deferred（不阻塞，可随时补验）

@@ -2311,4 +2311,4 @@
 
 - [x] DEFERRED-AUDIT 逐项审计 TASKS 14 项 deferred + ACCEPTANCE 183 项未勾，完整表写入 NOTES（ID/判定/依据/处理建议）；不改 deferred 状态
 - [x] DEFERRED-CLEAN 按审计表执行清理：已解决关闭/补勾、已过时移除、仍有效保留并标注待人工验证/依赖条件；NOTES 留逐项处置
-- [ ] DEFERRED-DOC NOTES 汇总（移除/保留/补勾）与 TASKS/ACCEPTANCE/STATE 一致性核对，L0 门禁与收尾
+- [x] DEFERRED-DOC NOTES 汇总（移除/保留/补勾）与 TASKS/ACCEPTANCE/STATE 一致性核对，L0 门禁与收尾

@@ -4570,3 +4570,13 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **TASKS 仍有效（保留 deferred 并标注）**：`M40-4`（依赖 CI sshd/mock）、`GAP-3`（当前 HEAD 可复现，依赖测试内配置隔离修复，待另立 FIX/确认）、`M85-1b`（依赖 ratatui-image fork/自写编码器）、`M91-6`（待人工验证 1GB 断网环境）、`M94-2`（依赖 sshd/mock）、`M94-3`（依赖 24h 长跑）、`M117-5`（待人工验证 foot Sixel）、`I18N-4`（待 L1 稳定/国际反馈）、`I18N-5`（依赖另立 L3 里程碑）、`IME-FOCUS-4`（待人工验证真实桌面）、`UX-FIX-1219-M`（待人工验证真实终端）。
 - **ACCEPTANCE 已解决（补勾 10）**：`M31-5`（§31 L817；TASKS M31-5 与 pdf_bench 实测 NOTES 1085）、`FIX-8-1` 三项（§49 L1091–1093；`fix8_frecency_query_highlights_all_matching_terms` / `fix8_frecency_preview_uses_view_renderer_for_images_and_text` / `pick_ui_preview_same_source_as_tui` 等测试）、`FIX-9-CI`（§50 L1103；CI 矩阵与 run 50295137702）、`M94-4`（§97 L1504；13 主题子模块）、`AE-DOC-METRICS`（§141 L1888；TASKS DOC-METRICS-EXT 与 R16-STATE-COUNT）、`AE-GI-MIGRATE`（§141 L1889；TASKS GI-MIGRATE 与 GUIDE M106 对照表）、`IA-4`（§142 L1902；TASKS I18N-3 已完成英文化）、`IA-5`（§142 L1903；SPEC I18N §4/5 与 TASKS I18N-4/5 deferred 分类一致）。
 - **ACCEPTANCE 仍有效（保留未勾 173）**：§1 通用自检 5 项保持原状（非批次验收）；其余 168 项均追加审计标记「仍有效，待人工验证」或「依赖 <条件>」（M94-2/M94-3/M91-6/PT-4 等写依赖条件）。未改动任何代码。
+
+
+### DEFERRED-DOC 汇总与一致性核对（2026-12-19）
+
+- **结果**：`移除 3（已解决关闭 2：M11-6、FIX-9-CI；已过时删除 1：FIX-9-M1）/ 保留 11（TASKS 仍 [deferred]，均标注待人工验证或依赖条件）/ 补勾 10（ACCEPTANCE 已解决项）`。
+- **TASKS**：`[deferred]` 14 → 11（全部仍有效）；无未勾 `- [ ]` 任务，全部 `[x]` 或 `[deferred]`（AGENTS §3 停止条件 4）。
+- **ACCEPTANCE**：未勾项 183 → 173（§1 通用自检 5 项保持原状 + 168 项带「仍有效，待人工验证」或「依赖 <条件>」标记）；补勾 10 项（M31-5 / FIX-8-1×3 / FIX-9-CI / M94-4 / AE-DOC-METRICS / AE-GI-MIGRATE / IA-4 / IA-5）；R14-ACC-DEFERRED 通过（无裸未勾项）。
+- **一致性核对**：TASKS 判定与 ACCEPTANCE 一一对应（见上表与 DEFERRED-CLEAN 处置记录）；STATE 锚点更新为 3/3 完成、当前任务无、停止条件 4；`harness_check.py` 十六条通过；`--version` / `--help` 通过。
+- **未发版**：本轮只改文档（TASKS / NOTES / ACCEPTANCE / STATE），未改代码，不做版本 bump / tag / GitHub Release / crates.io publish。
+- **遗留**：GAP-3 在当前 HEAD 仍可复现（隔离 HOME 修复待另立 FIX/用户确认）；其余 deferred/人工项按依赖条件保留，可随时补验后勾选。
