@@ -4304,3 +4304,32 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - STATE-SLIM-1 只登记本计划，不改 STATE.md。
 - STATE-SLIM-2 先补上述 NOTES 摘要，再重写 STATE.md；若发现锚点信息缺失，先补齐再瘦身。
 - STATE-SLIM-3 在 AGENTS §3/§8 增补 STATE 格式规范；STATE-SLIM-4 做全局一致性检查。
+
+## STATE-SLIM-2 执行记录（2026-12-19）
+
+### 移除 STATE 前补充的历史批次摘要（批次名 + 完成数 + 关键结论）
+
+- **FIX-EXEC**（2026-12-11，9/9 + 视图快照扩展，未发版）：FIX-CURSOR-H/FIX-SORT-PERSIST 重载前补 lazy 元数据、索引角标/spinner、滚动/过滤视图快照、日期对齐与颜色确认（FIX-EXEC-COLOR 保留主题跟随）。
+- **PERF-LINUX**（2026-12-06，1/1，未发版）：Pop!_OS 同机 vifm 0.14.5 vs rvifm 1.6.0；体积压缩 19.8×/主二进制 31.9×、10 万条目首帧 8.3×，结果入 COMPARISON §7。
+- **PERF-CMP**（2026-12-06，1/1，未发版）：Windows Server 2016 同机 vifm×rvifm 体积/冷启动对比，结果入 COMPARISON 性能附录。
+- **DOC-IME**（2026-12-06，1/1，未发版）：输入法强制为 Linux 专用，Windows/macOS 为空操作，修正 GUIDE 平台表述。
+- **TUNE-UI**（2026-12-08 蒸馏，3/3，未发版）：预览标题去「· 预览」装饰、状态栏右段空格分隔、n/m 前加排序指示前缀。
+- **IDX-FIX**（2026-12-12，3/3，未发版）：归档索引 discovered 去重 + 进度节流、`cache_root_from` 缓存路径白名单与 clear 清理、文档同步。
+- **SEARCH-VIEWER-GREP**（2026-12-02，2/2，未发版）：搜索查看区复用 `preview_nav` 按键与 `/` 高亮过滤，`:grep` 滚到命中行并显示 pattern。
+- **CONTRACT-ALIGN**（2026-12-02，4/4，未发版）：契约加落地状态标注、ACCEPTANCE 补 deferred 标注并重编号、harness 增至 15 条（R14/R15）。
+- **CONTRACT-3**（2026-12-01，1/1，未发版）：状态栏 badge 构造统一（焦点图标、`statusline_mode_name`、主题样式与 COMMAND 模式名）。
+- **CONTRACT-4**（2026-12-01，5/5，未发版）：命令模式核查补齐 5 项（数字前缀、Visual `t`、删除确认、补全与交互差异）。
+- **M123**（2026-12-01，3/3，未发版）：新增 COMMAND-CONTRACT（Esc/Ctrl-C、S2/S3 键位、状态栏提示三态、变量展开）。
+- **M122**（2026-12-01，2/2，未发版）：新增 PREVIEW-CONTRACT（后改名 VIEW-CONTRACT）与 CONTRACT-TEMPLATE，补齐四处实现差异。
+- **M72**（2026-11-27，3/3，未发版）：`:diff` 实测修复（状态栏/pane 解耦、打开即加载、过期清 pending、标题不串状态消息）。
+- **CI-FIX-5**（2026-12-08，1/1，未发版）：serde_json 升至 1.0.157 修复 RUSTSEC-2026-0649/-0650，supply-chain 转绿。
+- **CI-FIX-9**（2026-12-11，1/1，未发版）：修 supply-chain/clippy/harness 红灯，run `48616577161` 六 job success（main CI 转绿）。
+- **CI-FIX-10**（2026-12-11，1/1，未发版）：修 harness 单测计数漂移，run `48680658052` 六 job success。
+- **CI-FIX-11**（2026-12-13，1/1，未发版）：BZ2-V3 Windows clippy 失败，`#[cfg(unix)]` 门控测试 import 后 run `49135549853` 六 job success。
+
+### 清理动作与行数
+
+- **移除**：`当前阶段` 段落中的历史批次清单、19 条 L1 异步 CI 记录（仅留最近状态一条）、`进行中 / 暂停 / 延期` 的已完成批次详情、`下一步` 的历史完成链与重复人工项、`批次关闭记录` 整段、`FIX-7 关闭记录`、重复的 `质量门禁`/`环境` 描述；历史详情以本文件与 git log 为准。
+- **保留并收拢**：文件定位、更新时间、完成口径、当前阶段/当前任务、下一步、阻塞与人工 deferred、预算控制原则、最近一次 CI 状态（含失败 job）、门禁与环境要点、恢复方式。
+- **行数**：`docs/STATE.md` 由 318 行精简至 34 行。
+- **过时项同步**：M31-5 已从 deferred 移除（2026-11-21 本机已实测完成）；FIX-9-M1 移出（已由 IME-FOCUS 批次处理），保留 IME-FOCUS-4。
