@@ -4580,3 +4580,26 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **一致性核对**：TASKS 判定与 ACCEPTANCE 一一对应（见上表与 DEFERRED-CLEAN 处置记录）；STATE 锚点更新为 3/3 完成、当前任务无、停止条件 4；`harness_check.py` 十六条通过；`--version` / `--help` 通过。
 - **未发版**：本轮只改文档（TASKS / NOTES / ACCEPTANCE / STATE），未改代码，不做版本 bump / tag / GitHub Release / crates.io publish。
 - **遗留**：GAP-3 在当前 HEAD 仍可复现（隔离 HOME 修复待另立 FIX/用户确认）；其余 deferred/人工项按依赖条件保留，可随时补验后勾选。
+
+
+## GAP3-FIX 复现与根因（2026-12-19，GAP3-FIX-1）
+
+- **复现步骤**：`cargo test --lib`（并行，默认多线程）在**隔离 HOME（空）与 HOME 含 `[ui] theme="gruvbox-dark"` 两种环境均复现**，失败项固定为两处：
+  - `app::tests::render_mod::renders_active_tab_list_and_status_bar`：`右 pane TopLine 白底（非焦点）`，`left: Rgb(24, 24, 32) right: White`（期望默认 16 色回退 White，实测被主题底色污染）。
+  - `app::tests::misc_mod::m21e3_syntax_highlight_shebang_infer_and_truncation_hint`：`无语法应降级纯文本`，`left: 278 right: 0`（`.txt` shebang 期望 0 个 Rgb 前景格，实测 278 个，说明有主题激活）。
+  - 单测单独跑（`--test-threads=1` 且指定 filter）两者都通过；`--test-threads=1` 全量也通过——故为**并行执行下的全局状态竞态/污染**，非宿主配置文件泄漏。
+- **根因**：进程级全局主题 `theme::ACTIVE`（`RwLock<Option<ThemeState>>`）被测试共享。`app/tests/render_mod.rs::fixx_executable_green_with_default_theme` 调用 `set_builtin("gruvbox-dark")` 后**既未持 `theme::TEST_LOCK`、末尾又用残留的 `set_builtin("default")` 而非 `reset_active()`**，把全局 ACTIVE 留在 `"default"`（Rgb 底色）状态。并行下该测试在别的线程先跑完，污染后续/并行的颜色敏感渲染测试：
+  - `renders_active_tab_list_and_status_bar` 未持 `TEST_LOCK`，直接读到被污染的 TopLine 底色（Rgb(24,24,32)）。
+  - `m21e3_syntax_highlight_shebang_infer_and_truncation_hint` 虽持 `TEST_LOCK`，但 `fixx_*` 不持锁、锁不住它，仍读到被污染的 ACTIVE。
+- **与原 GAP-3 描述的关系**：TASKS 原记「宿主存在 `theme="gruvbox-dark"` 时失败、隔离 HOME 后通过」及「需在测试内隔离配置目录」为 2026-12-05 旧诊断，**不准确**——本次实测空 HOME 与 gruvbox-dark HOME 均同样失败，且 `Config::default()` 不读任何配置文件。真实根因是全局主题状态未复位，修正方向为「主题突变测试必须持 `TEST_LOCK` 并 `reset_active()`」。
+- **修复**：`fixx_executable_green_with_default_theme` 加 `TEST_LOCK` 守卫，末尾 `set_builtin("default")` → `reset_active()`（对齐 theme.rs / command_mod / 其余 render_mod 主题测试的既有约定）。该测试是 src 内**唯一**突变 ACTIVE 却未复位、未持锁的测试。
+
+
+## GAP3-FIX 修复与关闭（2026-12-19，GAP3-FIX-1 完成）
+
+- **修复内容**（`src/app/tests/render_mod.rs`）：
+  - `fixx_executable_green_with_default_theme`：加 `theme::TEST_LOCK` 守卫，末尾残留 `set_builtin("default")` → `reset_active()`（src 内唯一突变 `ACTIVE` 却未复位/未持锁的测试）。
+  - `renders_active_tab_list_and_status_bar`：加 `TEST_LOCK` + `reset_active()`（颜色敏感，断言默认 16 色 TopLine 白底，需确定性基线并串行）。
+  - `ovq1_fullscreen_overlays_are_opaque`：加 `TEST_LOCK`（`surface_bg` 读取与 render 之间防主题突变竞态）。
+- **验证**：并行 `cargo test --lib`（隔离空 HOME 与 `theme="gruvbox-dark"` HOME 两种环境）均 `1162 passed; 0 failed`（修复前空 HOME 并行复现 `renders_active_tab_list_and_status_bar` + `m21e3_syntax_highlight_shebang_infer_and_truncation_hint` 两处失败）。
+- **结论**：`GAP-3：已解决，依据 GAP3-FIX-1 修复 + 并行 lib 测试全绿，deferred 关闭`。原 TASKS 的「宿主配置/隔离 HOME/隔离配置目录」诊断更正为「全局主题 `ACTIVE` 未复位」。

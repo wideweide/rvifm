@@ -807,6 +807,12 @@ fn feat4_help_view_renders_embedded_text_and_scroll() {
 
 #[test]
 fn renders_active_tab_list_and_status_bar() {
+    // GAP3-FIX：颜色敏感（断言默认 16 色 TopLine 白底），持 TEST_LOCK 与主题
+    // 突变测试串行，并 reset_active() 建立确定性基线，避免并行读到全局主题底色。
+    let _guard = crate::theme::TEST_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    crate::theme::reset_active();
     let tmp = TempDir::new().unwrap();
     fs::write(tmp.path().join("hello.txt"), "").unwrap();
     fs::create_dir(tmp.path().join("sub")).unwrap();
@@ -2058,6 +2064,11 @@ fn rank_doc_p4_info_line_symbols_only() {
 fn ovq1_fullscreen_overlays_are_opaque() {
     // OVERLAY-OPAQUE：七个全屏覆盖层必须 Clear + 主题 surface 铺满，
     // 底层目录列表不得从弹窗内部透出。
+    // GAP3-FIX：surface_bg 取自全局主题，持 TEST_LOCK 防止与主题突变测试竞态
+    // （surface_bg 读取与 render 之间主题被改写会导致断言不一致）。
+    let _guard = crate::theme::TEST_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     let tmp = TempDir::new().unwrap();
     fs::write(tmp.path().join("a.txt"), "payload").unwrap();
     for i in 0..20 {
@@ -2155,6 +2166,11 @@ fn largedir1_scroll_to_bottom_renders_full_viewport() {
 fn fixx_executable_green_with_default_theme() {
     // FIX-EXEC-COLOR 复现：默认主题下可执行文件应为绿色（ft_exec 缺失回落
     // 16 色 Green）；主题定义了 ft_exec 时跟随主题。
+    // GAP3-FIX：持 TEST_LOCK 与颜色敏感渲染测试串行，末尾 reset_active()
+    // 复位全局主题（残留 set_builtin("default") 会污染并行测试的 ACTIVE）。
+    let _guard = crate::theme::TEST_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     crate::theme::set_builtin("gruvbox-dark").unwrap();
     let s = crate::app::render::filetype_style(crate::tab::FileTypeClass::Executable);
     assert_eq!(
@@ -2164,7 +2180,7 @@ fn fixx_executable_green_with_default_theme() {
     );
     let s = crate::app::render::filetype_style(crate::tab::FileTypeClass::Directory);
     assert_eq!(s.fg, Some(ratatui::style::Color::Cyan), "目录应青色");
-    crate::theme::set_builtin("default").unwrap();
+    crate::theme::reset_active();
 }
 
 #[test]

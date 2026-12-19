@@ -621,7 +621,7 @@
 
 - [x] GAP-1 M10-5 收尾：keymap TOML 分层接线（config.rs 解析 prepend/append/replace 并合并进 InputState.keymap——当前仅默认表，用户绑定不可用；NAV-3 的推荐映射示例依赖此项）
 - [x] GAP-2 M8 收尾：TUI 退出时批量追加会话访问事件（SPEC §4.6"退出时批量追加"未实现——会话访问退出即丢，drain 各 tab history → append_events；NAV-4 的会话合并只覆盖即时可见性）
-- [deferred] GAP-3 渲染测试受宿主配置影响（2026-12-05 REPLACE-2 门禁中发现，deferred 不阻塞当前批次）：`renders_active_tab_list_and_status_bar` / `sl3seg_input_modes_render_three_segments` 在宿主存在 `~/.config/rvifm/config.toml`（`theme = "gruvbox-dark"`）时失败、隔离 HOME 后通过——违反 AGENTS §7「测试不得由宿主环境改变结果」；需在测试内隔离配置目录（`config_path` / 主题激活的读取点）（2026-12-19 审计：仍有效；当前 HEAD c9df679 可复现，依赖测试内隔离配置目录修复，待另立 FIX/确认）
+- [x] GAP-3 渲染测试全局主题状态污染（原 2026-12-05 诊断「宿主配置/隔离 HOME」不准确；2026-12-19 复现确认为 `fixx_executable_green_with_default_theme` 未复位全局主题 `ACTIVE`。GAP3-FIX-1 修复：fixx 加 `TEST_LOCK`+`reset_active`，`renders_active_tab_list_and_status_bar`/`ovq1_fullscreen_overlays_are_opaque` 补 `TEST_LOCK`（前者另 `reset_active`）；并行 `cargo test --lib` 1162 全绿）
 
 ## FIX-7 — 双栏焦点能力一致性（2026-11-24 增补；用户确认）
 
@@ -2312,3 +2312,10 @@
 - [x] DEFERRED-AUDIT 逐项审计 TASKS 14 项 deferred + ACCEPTANCE 183 项未勾，完整表写入 NOTES（ID/判定/依据/处理建议）；不改 deferred 状态
 - [x] DEFERRED-CLEAN 按审计表执行清理：已解决关闭/补勾、已过时移除、仍有效保留并标注待人工验证/依赖条件；NOTES 留逐项处置
 - [x] DEFERRED-DOC NOTES 汇总（移除/保留/补勾）与 TASKS/ACCEPTANCE/STATE 一致性核对，L0 门禁与收尾
+
+
+## GAP3-FIX — 修复渲染测试全局主题状态污染（2026-12-19 复现；见 NOTES「GAP3-FIX 复现与根因」）
+
+> 来源：用户指定优先处理 GAP-3（并行 `cargo test` 下 `renders_active_tab_list_and_status_bar` / `m21e3_syntax_highlight_shebang_infer_and_truncation_hint` 偶发失败）。编号冲突检查：`GAP3-FIX` 前缀在 docs/ 与 src/ 零命中。按 SPEC「SIMPLIFIED」只修让并行测试变红的用例与根因，不顺带重构既有测试；只改代码 + 文档，不自动发版。
+
+- [x] GAP3-FIX-1 复现/根因入 NOTES + 修复 `fixx_executable_green_with_default_theme` 未复位全局主题（加 `theme::TEST_LOCK` + 末尾 `reset_active()` 替换残留 `set_builtin("default")`）+ L0 门禁
