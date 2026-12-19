@@ -2243,7 +2243,7 @@
 
 > 来源：用户复测反馈：超大 Sixel 直接 halfblocks 几乎不可看，应自动缩小继续 Sixel；网格焦点需外侧阴影/边框高亮（性能优先）；网格退出后再次 `w` 仍显示旧网格而非当前文件预览；网格 `j/k/h/l/方向键` 应循环遍历；S2 Enter 进网格后焦点像回到对侧列表，h/j 触发对侧目录导航而非网格移动。根因见 NOTES。编号冲突检查：`IMGUX-FIX3` 前缀零命中。不新增 crate/配置项，不自动发版。
 
-- [ ] IMGUX-FIX3-1 复现/根因与契约先行（DOC/FIX）：NOTES 记录 halfblocks 观感、`toggle_view` 未清 `thumb_grid` 导致旧网格残留、右栏焦点分支早于网格按键导致按键泄漏/焦点错觉、网格 clamp 无循环的根因；SPEC IMGUX-FIX3 / VIEW-CONTRACT §3.1/§3.5/§4/§4.2 写死 Sixel 自动缩放与最后回退、网格阴影/按键归属/循环/退出清网格；TASKS 登记
+- [x] IMGUX-FIX3-1 复现/根因与契约先行（DOC/FIX）：NOTES 记录 halfblocks 观感、`toggle_view` 未清 `thumb_grid` 导致旧网格残留、右栏焦点分支早于网格按键导致按键泄漏/焦点错觉、网格 clamp 无循环的根因；SPEC IMGUX-FIX3 / VIEW-CONTRACT §3.1/§3.5/§4/§4.2 写死 Sixel 自动缩放与最后回退、网格阴影/按键归属/循环/退出清网格；TASKS 登记（2026-12-18 完成：见 NOTES「IMGUX-FIX3 复现与根因」）
 - [x] IMGUX-FIX3-2 Sixel 超长载荷自动缩放（FIX）：`ThreadPreview` 保存 scale/尝试次数/回退状态；超限按载荷比例缩小 cell 矩形并重建 Sixel 协议（目标 850KB、最小 0.10、最多 6 次、图片/PDF 共用）；仅耗尽时 halfblocks；路径/页/尺度变化重置；回归测试 + pty diff/D810 验证
 - [x] IMGUX-FIX3-3 网格焦点阴影/循环导航/按键归属/退出清理（FEAT/FIX）：`grid_move_focus` 循环导航；焦点格右侧/底部 gap 文本阴影 `▌`/`▀`；网格按键分支前置独立于列表焦点并含 w 关闭清理；`Tab::toggle_view` 与关闭路径清 `thumb_grid`；网格激活时列表失焦视觉；回归测试
 - [x] IMGUX-FIX3-4 验收与文档同步（DOC）：ACCEPTANCE §223、GUIDE/help/CHANGELOG/PLAN/STATE/NOTES/TASKS 同步；L0 全过（fmt/clippy/build/test/harness/--version/--help）
@@ -2253,7 +2253,7 @@
 
 > 来源：用户实测：① 网格 Enter 显示当前图后焦点切到列表，应留在预览区（S2）方便继续 Enter 回网格导航；② 切到其它应用（opencode/火狐）再回 rvifm，缩略图有时消失需重新渲染，j/k/h/l 焦点很久才移动、卡顿；③ 网格焦点方案不常规，改为仅在文件名下部高亮，阴影 DarkGray 不够高亮，应换主题统一焦点色。根因见 NOTES。编号冲突检查：`IMGUX-FIX4` 前缀零命中。不新增 crate/配置项，不自动发版。
 
-- [ ] IMGUX-FIX4-1 复现/根因与契约先行（DOC/FIX）：NOTES 记录 S4 Enter 未置 preview_focus/keymap、render_grid 每帧重新克隆解码图+同步 Sixel 编码导致焦点返回/按键重绘卡顿、焦点阴影方案问题；SPEC IMGUX-FIX4 / VIEW-CONTRACT §3.1/§3.5/§4.2/§3.3.1 / design-tokens 写死 Enter→S2、协议缓存、仅文件名下部主题焦点色下划线；TASKS 登记
+- [x] IMGUX-FIX4-1 复现/根因与契约先行（DOC/FIX）：NOTES 记录 S4 Enter 未置 preview_focus/keymap、render_grid 每帧重新克隆解码图+同步 Sixel 编码导致焦点返回/按键重绘卡顿、焦点阴影方案问题；SPEC IMGUX-FIX4 / VIEW-CONTRACT §3.1/§3.5/§4.2/§3.3.1 / design-tokens 写死 Enter→S2、协议缓存、仅文件名下部主题焦点色下划线；TASKS 登记（2026-12-18 完成：见 NOTES「IMGUX-FIX4 复现与根因」）
 - [x] IMGUX-FIX4-2 网格 Enter 焦点、协议缓存与焦点高亮实现（FIX/FEAT）：S4 Enter 设 `preview_focus=true`+view 键位表；`ThumbGrid` 协议缓存（path/rect/fw/fh/protocol）命中直接渲染、miss 单格编码、不再每帧 clone 解码图；移除外侧阴影与反显，焦点文件名 `pane_border_style(true)` 主题焦点色+BOLD+UNDERLINED；回归测试（Enter 往返/缓存命中/焦点样式）
 - [x] IMGUX-FIX4-3 验收与文档同步（DOC）：ACCEPTANCE §224、GUIDE/help/CHANGELOG/PLAN/STATE/NOTES/TASKS 同步；L0 全过（fmt/clippy/build/test/harness/--version/--help）
 
@@ -2294,3 +2294,13 @@
 - [x] UX-FIX-1219-3 弹窗/预览/滚轮（FIX/FEAT）：外部 picker 固定视口保留底层 + 预览标题同行对齐；`:file` 菜单仅遮弹窗；归档有索引去重复头；未知类型仅 METADATA + 禁自动 hex；鼠标滚轮指针区域优先回退焦点；回归（2026-12-19 完成）
 - [x] UX-FIX-1219-4 验收与文档同步（DOC）：GUIDE/help/CHANGELOG/ACCEPTANCE §227/PLAN/STATE/NOTES/TASKS/契约同步；L0 全过（2026-12-19 完成）
 - [deferred] UX-FIX-1219-M 真实终端外部 picker 保留底层（含 tmux/byobu）、`:file` 浮窗背景、鼠标滚轮区域与预览视觉人工复测（deferred：需人工；自动 TestBackend/回归已覆盖）
+
+
+## STATE-SLIM — STATE.md 瘦身与格式规范（2026-12-19 用户指令；见 AGENTS §3/§8 / NOTES「STATE 瘦身计划」）
+
+> 来源：用户指令——`docs/STATE.md` 从批次流水账瘦身为中断恢复锚点，并补充 AGENTS 的 STATE 格式规范防止再次膨胀。硬约束：保留当前阶段/任务/下一步/阻塞/预算/最近 CI 状态；历史批次详情先在 NOTES 有记录或补一行摘要后再移除；不改 §3 第 7 步“更新 STATE.md”要求。编号冲突检查：`STATE-SLIM` 前缀在 docs/ 与 src/ 零命中。本轮只改文档，不自动发版。
+
+- [ ] STATE-SLIM-1 识别保留项与移除项：清理计划与需补 NOTES 摘要批次写入 NOTES；不改 STATE.md
+- [ ] STATE-SLIM-2 执行 STATE.md 瘦身：补 NOTES 摘要、移除历史流水账、仅留最近一条 CI 状态、锚点信息完整且行数显著下降
+- [ ] STATE-SLIM-3 AGENTS.md 补充 STATE.md 格式与内容边界规范（不累积历史、CI 只留最近一条、已完成字段口径）
+- [ ] STATE-SLIM-4 文档一致性检查：AGENTS §3 第 7 步/§6.2/新增规范一致，全局引用 STATE.md 无矛盾

@@ -4243,3 +4243,64 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **`:file`/归档/未知类型**：OpenMenu 渲染不再整屏 Clear/黑底，仅清 popup 并铺主题 surface；`archive_lines_from_data` 去成员头行、按 max_lines 重算截断；`PreviewKind::Unknown`（仅当 `!is_text_like`，纯文本无扩展文件仍 Text），TUI `render_view_path` 在显式 hex 之后分流 Unknown 到 METADATA，picker 同源 metadata，`render_preview` 回退 `file_info_text`；`load_viewer_payload(_at)` 去自动 `looks_binary` hex，`tab::looks_binary` 删除。
 - **鼠标滚轮**：新增 `mouse_in_rect`/`viewer_mouse_rect`/`scroll_viewer_once`，`handle_mouse` 在 Normal/LiveFind/frecency 分支按指针命中几何决定目标（预览→viewer/pane preview；左右目录内区→对应 pane 光标；LiveFind/frecency 列表区→移动各自 cursor 并同步预览；不在可滚区域→预览聚焦优先，否则焦点栏）；`:view` 兼容 Single/Dual/PreviewRight/PreviewBottom 与 zoom 几何；删除 `handle_mouse` 旧的全局 preview_focus 提前分支。
 - **测试**：新增 11 项 `ux_fix_1219_*` 回归（删除同步/undo/目录子树/tag、未知类型、类型分类、高亮样式、弹窗保留与标题同行、Esc 清搜索/预览搜索、鼠标左右栏/预览/LiveFind、:file 背景保留），并更新 `m41_3`、`ux_fix_1218_preview_focus_wheel_scrolls_preview_content`、`m39_1_hex_viewer_binary_and_goto`、`m454b_viewer_nul_file_shows_info_panel_not_garbage`、`m454b_archive_preview_members_and_fallbacks` 与 `close` 相关预期；总 `#[test]` 声明 1169。真实终端外部 picker 保留底层/tmux 与鼠标滚轮区域人工验收保留 deferred。
+
+
+## STATE 瘦身计划（2026-12-19，STATE-SLIM-1）
+
+**目标**：把 `docs/STATE.md` 从“批次流水账”收敛为“中断恢复锚点”；历史详情以 git log 与本文件为准，STATE 只保留当前状态。清理后目标 ≤ 约 100 行。
+
+### 保留项（锚点）
+
+1. 文件头定位声明（只回答“现在跑到哪、下一步是什么”）。
+2. 更新时间、完成口径（AGENTS §3 停止条件 4；全部勾选或 deferred，不自动发版）。
+3. 当前阶段：M0–M126 及维护批次的总体状态、v1.6.0 发布事实、当前批次状态。
+4. 当前任务与下一步（含“任务列表清空时停止、不自动发版”）。
+5. 阻塞项与真实人工 deferred 项（只列仍需人工补验的条目，并指向 TASKS 详细条目）。
+6. 预算控制原则。
+7. 最近一次 CI 状态（仅一条：成功/失败/未核对 + run 链接 + 失败 job；更早记录移除）。
+8. 质量门禁与环境要点（L0/L1/L2 指向 AGENTS §6；本机/CI 平台与已知差异）。
+9. 恢复方式（读 STATE → 取 TASKS 第一个未勾选 → 读 AGENTS §3）。
+
+### 移除项（历史流水）
+
+- **“当前阶段”段落中累积的批次清单**：AUDIT-SELF、SORT、I18N、AUDIT-EXTRACT、DOC-README、FIX-CLIPPY、FIX-18、REPLACE/REPLACE-CONF、CI-FIX、REL-8、SCOPE、SEARCH-UX、IME-FOCUS、DOC-IME、PERF-CMP、PERF-LINUX、CONTRACT-FIRST/FIX 系列、PICK-CLI、ARCHIVE-META、TUNE-UI、FLICKER-1、PREVIEW-FIX、SCROLL-FIX、UX-FIX-1218/1219 等；只保留当前批次一行状态。
+- **L1 异步 CI 历史记录**（约 20 条）：只保留最近一次已完成 run 的结论与链接；其余移除。
+- **“进行中 / 暂停 / 延期”中的已完成批次详情**：FIX-EXEC、FIX-SNAPSHOT、ARCHIVE-IDX-FIX、WF、CI-TIER、STATUS-HINT、CI-FIX-11、BZ2-V3/BLOCK/IDX、ARCHIVE-REFACTOR、IDX-FIX、FIX-RIGHT-H、FOCUS/FOCUS-IME、PERF-LINUX、IME-FOCUS、SEARCH-UX、CI 核对等；仅保留真实未完成的人工项。
+- **“下一步”中的历史批次完成链**（十余条“上一条”）：只保留当前下一步与发版/人工事项。
+- **“批次关闭记录”整段**（M0–M126、FIX/REL/ALIGN/FIND/VIEW-GREP/SORT/PERF/REPLACE/CONTRACT/M120–M125 等）：历史详情已在 NOTES 或 git log；本文件不再重复。
+- **“FIX-7 关闭记录”**：历史批次，移除。
+- **重复的环境/门禁描述**：合并为一节，避免同一事实多处维护。
+
+### 需先在 NOTES 补一行摘要的批次（NOTES 无独立记录）
+
+以下条目在 NOTES 中只有零散提及或无独立小节，移除 STATE 前补“批次名 + 完成数 + 关键结论”一行：
+
+- FIX-EXEC（9/9 + 视图快照扩展；排序/光标/滚动快照、索引角标/spinner、颜色确认）
+- PERF-LINUX（1/1；Linux 同机 vifm×rvifm 对比，结果入 COMPARISON §7）
+- PERF-CMP（1/1；Windows 同机体积/冷启动对比，结果入 COMPARISON）
+- DOC-IME（1/1；输入法强制为 Linux 专用，Windows/macOS 空操作）
+- TUNE-UI（3/3；预览标题去装饰、状态栏空格分隔、排序指示前缀）
+- IDX-FIX（3/3；归档索引去重/缓存路径/文档同步）
+- SEARCH-VIEWER-GREP（2/2；搜索查看区按键与 grep 命中行）
+- CONTRACT-ALIGN（4/4；契约落地状态标注、ACCEPTANCE 重编号、harness 15 条）
+- CONTRACT-3（1/1；状态栏 badge 统一）
+- CONTRACT-4（5/5；命令模式核查补齐）
+- M123（3/3；COMMAND-CONTRACT 落盘）
+- M122（2/2；VIEW-CONTRACT 落盘）
+- M72（3/3；`:diff` 实测修复）
+- CI-FIX-5（1/1；serde_json RUSTSEC 升级）
+- CI-FIX-9（1/1；main CI 转绿）
+- CI-FIX-10（1/1；harness 计数漂移修复）
+- CI-FIX-11（1/1；`#[cfg(unix)]` 测试 import 门控修复）
+
+### 需修正的过时信息
+
+- STATE 曾把 M31-5 列为 deferred，但 NOTES 2026-11-21 已记录本机实测完成；清理时移出 deferred。
+- STATE 曾把 FIX-9-M1 列为待人工，但该问题已由 IME-FOCUS 批次处理；清理时移出 deferred，保留 IME-FOCUS-4。
+- TASKS 中 IMGUX-FIX3-1 / IMGUX-FIX4-1 已有完成记录（NOTES 与同批其余子任务均标完成）但仍为 `[ ]`；随本轮任务登记一并改为 `[x]`，避免“第一个未勾选任务”误判。
+
+### 执行边界
+
+- STATE-SLIM-1 只登记本计划，不改 STATE.md。
+- STATE-SLIM-2 先补上述 NOTES 摘要，再重写 STATE.md；若发现锚点信息缺失，先补齐再瘦身。
+- STATE-SLIM-3 在 AGENTS §3/§8 增补 STATE 格式规范；STATE-SLIM-4 做全局一致性检查。
