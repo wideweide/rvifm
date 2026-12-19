@@ -4603,3 +4603,8 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
   - `ovq1_fullscreen_overlays_are_opaque`：加 `TEST_LOCK`（`surface_bg` 读取与 render 之间防主题突变竞态）。
 - **验证**：并行 `cargo test --lib`（隔离空 HOME 与 `theme="gruvbox-dark"` HOME 两种环境）均 `1162 passed; 0 failed`（修复前空 HOME 并行复现 `renders_active_tab_list_and_status_bar` + `m21e3_syntax_highlight_shebang_infer_and_truncation_hint` 两处失败）。
 - **结论**：`GAP-3：已解决，依据 GAP3-FIX-1 修复 + 并行 lib 测试全绿，deferred 关闭`。原 TASKS 的「宿主配置/隔离 HOME/隔离配置目录」诊断更正为「全局主题 `ACTIVE` 未复位」。
+
+
+## M117-5 关闭（2026-12-19）
+
+- `M117-5`：已解决，依据 用户确认「foot Sixel 居中最近已实现且实测通过」，deferred 关闭；TASKS M117-5 改 `[x]`，ACCEPTANCE §121 M117-4 内联「真实终端视觉验证 deferred」更正为「已通过（foot Sixel 居中，用户实测）」。
