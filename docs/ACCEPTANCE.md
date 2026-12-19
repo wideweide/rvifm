@@ -273,98 +273,98 @@
 
 ### FIX-1 搜索高亮与实时索引
 
-- [ ] 输入 `/src`：文件名中 `src` 子串高亮，样式与光标行反显可区分。（人工验收 deferred）
-- [ ] 输入期间光标实时停在第一个匹配项；继续输入跟随更新。（人工验收 deferred）
-- [ ] 状态栏显示"当前匹配序号/总数"（如 `3/12`）；无匹配显示 `0/0` 并提示。（人工验收 deferred）
-- [ ] `n`/`N` 在匹配项间循环移动，索引同步更新。（人工验收 deferred）
-- [ ] 清空搜索/Esc 取消后高亮与计数消失，光标位置合理（不越界、不跳变到无关位置）。（人工验收 deferred）
-- [ ] `/` 搜索不隐藏非匹配项（与 `=` 过滤语义区分）。（人工验收 deferred）
+- [ ] 输入 `/src`：文件名中 `src` 子串高亮，样式与光标行反显可区分。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] 输入期间光标实时停在第一个匹配项；继续输入跟随更新。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] 状态栏显示"当前匹配序号/总数"（如 `3/12`）；无匹配显示 `0/0` 并提示。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] `n`/`N` 在匹配项间循环移动，索引同步更新。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] 清空搜索/Esc 取消后高亮与计数消失，光标位置合理（不越界、不跳变到无关位置）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] `/` 搜索不隐藏非匹配项（与 `=` 过滤语义区分）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
 
 ### FIX-2 yy/p 复制链路
 
-- [ ] 目录 A 对文件 `yy`，进入目录 B 按 `p`：副本出现在 B，状态栏显示成功提示。（人工验收 deferred）
-- [ ] 按 `u` 后 B 中的副本被移除（入撤销栈，可逆）。（人工验收 deferred）
-- [ ] 对只读目标目录按 `p`：状态栏可读错误，不 panic、无半成品文件。（人工验收 deferred）
-- [ ] 目标存在同名文件：报错提示，不静默覆盖。（人工验收 deferred）
-- [ ] `yy` 后 `P` 仍为移动语义（PutMove/PutCopy 独立不回归）。（人工验收 deferred）
+- [ ] 目录 A 对文件 `yy`，进入目录 B 按 `p`：副本出现在 B，状态栏显示成功提示。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] 按 `u` 后 B 中的副本被移除（入撤销栈，可逆）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] 对只读目标目录按 `p`：状态栏可读错误，不 panic、无半成品文件。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] 目标存在同名文件：报错提示，不静默覆盖。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] `yy` 后 `P` 仍为移动语义（PutMove/PutCopy 独立不回归）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
 
 ### FIX-3 归档浏览
 
-- [ ] 光标停在 `test.zip` / `test.tar` / `test.tar.gz` 按 `l`/`Enter`：进入虚拟目录并列出成员。（人工验收 deferred）
-- [ ] 归档内 `j/k/l/h` 导航正常；归档根目录 `h` 返回归档文件所在物理目录。（人工验收 deferred）
-- [ ] 状态栏/面包屑显示 `host:/inner/path` 形式。（人工验收 deferred）
-- [ ] 归档内 `dd` / `:rename` / `:move` 等写操作被拒绝或提示"归档内只读"。（人工验收 deferred）
-- [ ] 损坏 zip 按 `l`：状态栏错误提示，程序不退出；加密/空归档同理不 panic。（人工验收 deferred）
+- [ ] 光标停在 `test.zip` / `test.tar` / `test.tar.gz` 按 `l`/`Enter`：进入虚拟目录并列出成员。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] 归档内 `j/k/l/h` 导航正常；归档根目录 `h` 返回归档文件所在物理目录。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] 状态栏/面包屑显示 `host:/inner/path` 形式。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] 归档内 `dd` / `:rename` / `:move` 等写操作被拒绝或提示"归档内只读"。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] 损坏 zip 按 `l`：状态栏错误提示，程序不退出；加密/空归档同理不 panic。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
 
 ### FIX-4 o 选择器居中
 
-- [ ] 80×24 与 160×48 终端下按 `o`：选择器水平垂直居中，尺寸自适应且有上限。（人工验收 deferred）
-- [ ] 打开时目录列表不可见（遮罩/清除），无残影。（人工验收 deferred）
-- [ ] 关闭后列表完整重绘，光标与滚动位置与打开前一致。（人工验收 deferred）
+- [ ] 80×24 与 160×48 终端下按 `o`：选择器水平垂直居中，尺寸自适应且有上限。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] 打开时目录列表不可见（遮罩/清除），无残影。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] 关闭后列表完整重绘，光标与滚动位置与打开前一致。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
 
 ### FEAT-1 鼠标支持
 
-- [ ] 单击文件行：光标移动到该行，不触发打开。（人工验收 deferred）
-- [ ] 对已聚焦行再次单击：触发打开（与 `l`/`Enter` 一致）。（人工验收 deferred）
-- [ ] 双击未聚焦行：直接打开。（人工验收 deferred）
-- [ ] 点击列表区域外：光标不变。（人工验收 deferred）
-- [ ] 滚轮上下滚动列表，光标不跳变。（人工验收 deferred）
-- [ ] Visual 模式单击：光标更新且选择区域不破坏（按 SPEC SIMPLIFIED 定义）。
-- [ ] 键盘操作与鼠标事件互不干扰；全程不 panic。（人工验收 deferred）
+- [ ] 单击文件行：光标移动到该行，不触发打开。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] 对已聚焦行再次单击：触发打开（与 `l`/`Enter` 一致）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] 双击未聚焦行：直接打开。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] 点击列表区域外：光标不变。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] 滚轮上下滚动列表，光标不跳变。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] Visual 模式单击：光标更新且选择区域不破坏（按 SPEC SIMPLIFIED 定义）。（2026-12-19 审计：仍有效，待人工验证）
+- [ ] 键盘操作与鼠标事件互不干扰；全程不 panic。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
 
 ### FEAT-2 列表顶部 ".."
 
-- [ ] 任意普通目录顶部固定显示 `..`，视觉与普通目录项区分。（人工验收 deferred）
-- [ ] 光标在 `..` 上按 `l`/`Enter`：返回上级目录。（人工验收 deferred）
-- [ ] 文件系统根目录 `..` 置灰或隐藏（不可用时有视觉提示）。（人工验收 deferred）
-- [ ] 归档根目录 `..` 返回归档文件所在物理目录。（人工验收 deferred）
-- [ ] `..` 不进入搜索/过滤/标记集合（渲染层虚拟条目）。（人工验收 deferred）
+- [ ] 任意普通目录顶部固定显示 `..`，视觉与普通目录项区分。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] 光标在 `..` 上按 `l`/`Enter`：返回上级目录。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] 文件系统根目录 `..` 置灰或隐藏（不可用时有视觉提示）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] 归档根目录 `..` 返回归档文件所在物理目录。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] `..` 不进入搜索/过滤/标记集合（渲染层虚拟条目）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
 
 ### FEAT-3 :file 命令与右键菜单
 
-- [ ] `:file` 对普通文件/目录显示路径、大小、权限、修改时间、类型。（人工验收 deferred）
-- [ ] 归档内成员 `:file` 显示 `host:/inner/path` 形式路径。（人工验收 deferred）
-- [ ] 右键点击文件项：聚焦该项并弹出上下文菜单（Open / File Info / Copy / Move / Rename / Delete）。（人工验收 deferred）
-- [ ] 选择 File Info 显示与 `:file` 一致的内容；其余菜单项执行对应动作。（人工验收 deferred）
-- [ ] Esc 或点击菜单外区域关闭菜单；关闭后 TUI 状态正常、无残影。（人工验收 deferred）
+- [ ] `:file` 对普通文件/目录显示路径、大小、权限、修改时间、类型。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] 归档内成员 `:file` 显示 `host:/inner/path` 形式路径。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] 右键点击文件项：聚焦该项并弹出上下文菜单（Open / File Info / Copy / Move / Rename / Delete）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] 选择 File Info 显示与 `:file` 一致的内容；其余菜单项执行对应动作。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] Esc 或点击菜单外区域关闭菜单；关闭后 TUI 状态正常、无残影。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
 
 ### FEAT-4 :help 全屏帮助视图
 
-- [ ] `:help` 打开全屏帮助视图（不再是覆盖列表的弹窗）。（人工验收 deferred）
-- [ ] `j/k` 滚动；`/` 搜索 + `n/N` 循环定位。（人工验收 deferred）
-- [ ] `q`/`Esc` 关闭返回原列表，光标与滚动位置与打开前一致。（人工验收 deferred）
-- [ ] 帮助视图与目录列表滚动状态独立，互不影响。（人工验收 deferred）
+- [ ] `:help` 打开全屏帮助视图（不再是覆盖列表的弹窗）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] `j/k` 滚动；`/` 搜索 + `n/N` 循环定位。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] `q`/`Esc` 关闭返回原列表，光标与滚动位置与打开前一致。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] 帮助视图与目录列表滚动状态独立，互不影响。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
 
 ## 18. M16 — 导航增强批次（NAV-1～4，见 SPEC M16 节）
 
 ### NAV-1 快速映射层
 
-- [ ] `:keyword dl`（当前目录）后，`o` 选择器中该条目带 keyword 书签标志。（人工验收 deferred）
-- [ ] `[quickjump] d = "dl"` 配置后，`'d` 直接 cd 到目标目录，不经过选择器与 Enter。（人工验收 deferred）
-- [ ] 未配置别名时 `'d` 查 keyword=="d"：命中即直达。（人工验收 deferred）
-- [ ] `'`+字符 无映射且无命中：状态栏提示，光标不变、不 panic。（人工验收 deferred）
-- [ ] 跳转即真实导航：history 入栈、面包屑更新、会话评分更新（退出时事件追加）。（人工验收 deferred）
-- [ ] 全程无 marks 存储出现（不新增路径存储表/文件）。（人工验收 deferred）
+- [ ] `:keyword dl`（当前目录）后，`o` 选择器中该条目带 keyword 书签标志。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] `[quickjump] d = "dl"` 配置后，`'d` 直接 cd 到目标目录，不经过选择器与 Enter。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] 未配置别名时 `'d` 查 keyword=="d"：命中即直达。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] `'`+字符 无映射且无命中：状态栏提示，光标不变、不 panic。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] 跳转即真实导航：history 入栈、面包屑更新、会话评分更新（退出时事件追加）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] 全程无 marks 存储出现（不新增路径存储表/文件）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
 
 ### NAV-3 :histprev / :histnext
 
-- [ ] 浏览 a → b → c 后 `:histprev` 回到 b、再回到 a；`:histnext` 前进回 b、c。（人工验收 deferred）
-- [ ] 在 b 处 `:cd d` 截断 forward：`:histnext` 提示无前进，不跳转。（人工验收 deferred）
-- [ ] tab A 中后退/前进不影响 tab B 的历史内容与位置。（人工验收 deferred）
-- [ ] 默认键位表不含 Ctrl-O/Ctrl-I；help 与 keymap.toml 示例给出推荐映射并注明键码冲突。（人工验收 deferred）
+- [ ] 浏览 a → b → c 后 `:histprev` 回到 b、再回到 a；`:histnext` 前进回 b、c。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] 在 b 处 `:cd d` 截断 forward：`:histnext` 提示无前进，不跳转。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] tab A 中后退/前进不影响 tab B 的历史内容与位置。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] 默认键位表不含 Ctrl-O/Ctrl-I；help 与 keymap.toml 示例给出推荐映射并注明键码冲突。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
 
 ### NAV-2 :history 菜单
 
-- [ ] `:history` 弹出当前 tab 的目录历史菜单（含访问过的目录）。（人工验收 deferred）
-- [ ] 菜单内 Enter/l 导航到选中目录；dd 移除该条后再打开菜单不再显示。（人工验收 deferred）
-- [ ] 切换 tab 后 `:history` 内容对应当前 tab，互不混入。（人工验收 deferred）
-- [ ] Esc/q 关闭后列表与光标状态不变；dd 移除不影响 frecency 存储。（人工验收 deferred）
+- [ ] `:history` 弹出当前 tab 的目录历史菜单（含访问过的目录）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] 菜单内 Enter/l 导航到选中目录；dd 移除该条后再打开菜单不再显示。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] 切换 tab 后 `:history` 内容对应当前 tab，互不混入。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] Esc/q 关闭后列表与光标状态不变；dd 移除不影响 frecency 存储。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
 
 ### NAV-4 近期视角
 
-- [ ] 近期视角条目按最后访问时间倒序排列。（人工验收 deferred）
-- [ ] 会话内刚 cd 过的目录出现在近期视角前列（内存合并生效）。（人工验收 deferred）
-- [ ] 选定语义与 `o` 一致（目录 cd；选择器全程不写 frecency 时钟）。（人工验收 deferred）
+- [ ] 近期视角条目按最后访问时间倒序排列。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] 会话内刚 cd 过的目录出现在近期视角前列（内存合并生效）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] 选定语义与 `o` 一致（目录 cd；选择器全程不写 frecency 时钟）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
 
 ## 19. M17 — 递归搜索与查看器批次（SRCH-1/2 + VIEW-1，见 SPEC M17 节）
 
@@ -628,7 +628,7 @@
 
 ### M26-3 7z 浏览
 - [x] `.7z` 进入 ArchiveFs 虚拟浏览（zip/tar 同款 list/read/metadata 语义）；损坏 → 可读错误（含 7z 字样）；空归档空列表；加密归档按提示细分；`.rar` 随后由 RAR-VFS/ARCHIVE-REFACTOR 升级为只读 VFS（M26-3 时点仍为 M7-9 解压提示）。（2026-11-20：`SevenZFs`（SevenZReader 索引+二次遍历提取，AUDIT-17 尺寸守卫），open_dispatch/is_archive_file/is_unsupported_archive 更新，FIX-3 测试改写）
-- [ ] `.7z` 虚拟浏览可用（l/Enter 进入、列表/读取内容）；损坏/加密可读错误；M7 只读边界不变。（人工验收 deferred）
+- [ ] `.7z` 虚拟浏览可用（l/Enter 进入、列表/读取内容）；损坏/加密可读错误；M7 只读边界不变。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
 
 ### M26-4 外部 CLI
 - [x] 7z/rar 存在时 xz/bz2/zst/rar 创建成功且产物可被读端/外部工具验证；缺失时优雅终止（可读提示、无半成品）。（2026-11-20：`cli_tool_candidates`/`cli_create_args`/`pack_cli`（cwd=base、.output() 捕获、stderr 尾部上浮、目标缺失检查、半成品清理归调用方）；工具探测失败 → "创建 .rar 需要 rar…均未在系统中找到"；e2e 成败依赖环境 CLI 可用性，纯函数层测试 + SpawnJob 形态断言）
@@ -717,18 +717,18 @@
 ## 28. M28 — 运维操作补齐（见 SPEC M28 节）
 
 ### M28-1 :link 符号链接创建
-- [ ] 光标条目执行 `:link mylink` 后，当前目录出现指向该条目的符号链接；目录链接 `l`/Enter 内部进入（M27-1 语义不回归），文件链接 `is_link` 着色正确。（人工验收 deferred）
-- [ ] `v` 选择 / `t` 标记多条目后 `:link dest_dir`（dest 为目录）批量创建；`dest` 已存在同名 → 可读错误、不覆盖、无半成品。（人工验收 deferred）
-- [ ] `u` 撤销删除新建链接（定位/移除正确），再次 `u` 链回上一步。（人工验收 deferred）
-- [ ] Windows 人工验证：非管理员且未开发者模式时目录条目回退 junction 成功；文件条目失败给可读提示不 panic。（Linux 侧 symlink 直建自动化测试覆盖）（人工验收 deferred）
-- [ ] `:link` 无参/非法路径 → 可读错误列出用法。（人工验收 deferred）
+- [ ] 光标条目执行 `:link mylink` 后，当前目录出现指向该条目的符号链接；目录链接 `l`/Enter 内部进入（M27-1 语义不回归），文件链接 `is_link` 着色正确。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] `v` 选择 / `t` 标记多条目后 `:link dest_dir`（dest 为目录）批量创建；`dest` 已存在同名 → 可读错误、不覆盖、无半成品。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] `u` 撤销删除新建链接（定位/移除正确），再次 `u` 链回上一步。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] Windows 人工验证：非管理员且未开发者模式时目录条目回退 junction 成功；文件条目失败给可读提示不 panic。（Linux 侧 symlink 直建自动化测试覆盖）（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] `:link` 无参/非法路径 → 可读错误列出用法。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
 
 ### M28-2 :rename 结构化批量重命名
-- [ ] `:rename s/old/new/` 对作用域内条目 regex 替换；`s/old/new/i` 大小写不敏感；非法 regex → 可读错误不执行。（人工验收 deferred）
-- [ ] `:rename prefix=img_` / `suffix=.bak` / `seq=1,1,3` 批量作用于 tags/`v` 选择；预览虚拟目录逐行显示 `旧名 → 新名`；确认后应用、Esc/取消不改动任何文件。（人工验收 deferred）
-- [ ] 不符规则/同名/非法目标条目跳过并在结果中列出（不整批中止）。（人工验收 deferred）
-- [ ] 整批入撤销栈：一次 `u` 逆序恢复全部重命名。（人工验收 deferred）
-- [ ] 未知参数形态 → 可读错误列出支持的四种形态。（人工验收 deferred）
+- [ ] `:rename s/old/new/` 对作用域内条目 regex 替换；`s/old/new/i` 大小写不敏感；非法 regex → 可读错误不执行。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] `:rename prefix=img_` / `suffix=.bak` / `seq=1,1,3` 批量作用于 tags/`v` 选择；预览虚拟目录逐行显示 `旧名 → 新名`；确认后应用、Esc/取消不改动任何文件。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] 不符规则/同名/非法目标条目跳过并在结果中列出（不整批中止）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] 整批入撤销栈：一次 `u` 逆序恢复全部重命名。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] 未知参数形态 → 可读错误列出支持的四种形态。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
 
 ### M28-3 :jobs 任务视图增强
 - [x] 大目录作业运行中按 `p` → `:jobs` 状态列"已暂停"、进度停走；再按 `p` → 恢复运行（done/cancelled 作业上 `p` 无效并有提示）。（2026-11-20：Job.pause 协作式标志 + AppState::pause_job + wait_while_paused 边界等待（100ms 轮询、cancel 优先）；m283 菜单切换断言）
@@ -762,24 +762,24 @@
 ## 30. M30 — frecency 通用化（见 SPEC M30 节）
 
 ### M30-1 cmd 事件 schema 与记录链路
-- [ ] `:` 命令执行成功后 record 进 cmd topic（M24-6"成功才记录"扩展口径）；失败命令不记录。（人工验收 deferred）
-- [ ] IGNORE_PATTERNS 命中命令文本 → 静默跳过；旧 redb 数据（无 cmd 事件）零迁移兼容、不 panic。（人工验收 deferred）
-- [ ] `[frecency]` cmd 档 λ/max_entries 可配（缺省 0.01/1500）；compaction 用 per-topic λ（AUDIT-16 口径）。（人工验收 deferred）
+- [ ] `:` 命令执行成功后 record 进 cmd topic（M24-6"成功才记录"扩展口径）；失败命令不记录。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] IGNORE_PATTERNS 命中命令文本 → 静默跳过；旧 redb 数据（无 cmd 事件）零迁移兼容、不 panic。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] `[frecency]` cmd 档 λ/max_entries 可配（缺省 0.01/1500）；compaction 用 per-topic λ（AUDIT-16 口径）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
 
 ### M30-2 : 命令历史迁移
-- [ ] `:` 模式 ↑/↓ 列出 cmd topic replay 顶层 N + 当前会话合并；重启 rvifm 后历史仍在（跨会话持久）。（人工验收 deferred）
-- [ ] 输入前缀过滤候选，按前缀分级与分数排序（常用命令置顶）；Esc/Enter 交互与 M24-6 不回归。（人工验收 deferred）
+- [ ] `:` 模式 ↑/↓ 列出 cmd topic replay 顶层 N + 当前会话合并；重启 rvifm 后历史仍在（跨会话持久）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] 输入前缀过滤候选，按前缀分级与分数排序（常用命令置顶）；Esc/Enter 交互与 M24-6 不回归。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
 
 ### M30-3 路径补全加权
-- [ ] Tab 补全候选 frecency 分数优先排序；无记录条目字典序兜底；store 缺失/空时与现状行为一致。（人工验收 deferred）
+- [ ] Tab 补全候选 frecency 分数优先排序；无记录条目字典序兜底；store 缺失/空时与现状行为一致。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
 
 ### M30-4 命令书签
-- [ ] 命令文本可设置 keyword 书签（入口实现定，help 记录）；`:` 模式内消费展开为命令文本供编辑/执行。（人工验收 deferred）
-- [ ] unbook 保留历史（M23-2 语义）；多字符书签在 `o` 搜索高优先级匹配（M23-1 既有，cmd topic 验证）。（人工验收 deferred）
+- [ ] 命令文本可设置 keyword 书签（入口实现定，help 记录）；`:` 模式内消费展开为命令文本供编辑/执行。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] unbook 保留历史（M23-2 语义）；多字符书签在 `o` 搜索高优先级匹配（M23-1 既有，cmd topic 验证）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
 
 ### M30-5 文档与隐私收尾
-- [ ] README/help 明示"命令文本持久化写入 frecency redb（IGNORE_PATTERNS 可排除）"。（人工验收 deferred）
-- [ ] NOTES 对齐注记（cmd 命名/无分数下限/书签同构）落档；ACCEPTANCE §30 全勾后关闭。（人工验收 deferred）
+- [ ] README/help 明示"命令文本持久化写入 frecency redb（IGNORE_PATTERNS 可排除）"。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] NOTES 对齐注记（cmd 命名/无分数下限/书签同构）落档；ACCEPTANCE §30 全勾后关闭。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
 
 ## 31. M31 — 文档与验收补齐（见 SPEC M31 节）
 
@@ -788,15 +788,15 @@
 > M11-6（Alacritty 图片显示，deferred）的补验清单——任何真实终端环境按序执行（约 10 分钟），全部通过即可勾选 M11-6 并在 NOTES 记一行环境信息（终端名/版本/是否 tmux 内）。
 
 - [x] 1. 无 tmux 环境：Alacritty/Kitty/WezTerm 打开 rvifm，光标移到 `.png` 文件 → 预览窗格显示图像（协议探测：Kitty 原生 / WezTerm Sixel / 其它 halfblocks）。（2026-11-21 用户实测 foot：图片渲染效果良好；同场 PDF 无文本语料首页视觉渲染可用、速度略慢——见 NOTES 2026-11-21）
-- [ ] 2. tmux 内（passthrough 开启 `set -g allow-passthrough on`）：同上验证图片可见（tmux 3.3+）。（人工验收 deferred）
-- [ ] 3. 无协议终端（如老版 gnome-terminal）：确认 halfblocks 兜底显示（Unicode 块字符近似图）。（人工验收 deferred）
-- [ ] 4. `NO_COLOR=1` 启动：确认无 panic、列表/预览降级正常。（人工验收 deferred）
-- [ ] 5. 损坏图片文件：预览给可读提示，不 panic。（人工验收 deferred）
-- [ ] 6. 大图（>400 万像素）：预览可读提示或缩放，不 OOM。（人工验收 deferred）
+- [ ] 2. tmux 内（passthrough 开启 `set -g allow-passthrough on`）：同上验证图片可见（tmux 3.3+）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] 3. 无协议终端（如老版 gnome-terminal）：确认 halfblocks 兜底显示（Unicode 块字符近似图）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] 4. `NO_COLOR=1` 启动：确认无 panic、列表/预览降级正常。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] 5. 损坏图片文件：预览给可读提示，不 panic。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] 6. 大图（>400 万像素）：预览可读提示或缩放，不 OOM。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
 
 ### M31-2 外部 CLI 双环境验收（补于 M26 段后）
 - [x] （自动）未装 rar/cab 外部工具环境：`:archive rar|cab|lzh` → 可读错误、无半成品（CI 无工具环境覆盖；M26-4 测试断言）。
-- [ ] （人工）装 7z 环境：cab/lzh 打包 → 精确提示区分"工具缺失"与"格式不支持"（7z 打包能力矩阵探测不在 M26-4 范围——提示措辞以实际错误为准）。（人工验收 deferred）
+- [ ] （人工）装 7z 环境：cab/lzh 打包 → 精确提示区分"工具缺失"与"格式不支持"（7z 打包能力矩阵探测不在 M26-4 范围——提示措辞以实际错误为准）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
 
 ### M31-1 README 状态与边界同步
 - [x] 开发路线表 M26 行"已确认启动"→ 已完成（与 PLAN/TASKS 一致）。（2026-11-20）
@@ -814,19 +814,19 @@
 - [x] M0–M13 普通 bullet 全部转复选框（137 条，已完成的里程碑勾 `[x]`）；`grep` 核验对应区间（§2–§13）无残留裸 bullet；条目文字零改动。（2026-11-20）
 
 ### M31-5 pdf-visual 护栏实测
-- [~] rustc ≥1.97 环境执行语料回归 + `cargo check --features pdf-visual` 通过；耗时/内存峰值数据（含 100MB 级语料）记入 NOTES；护栏数值未改动。（**deferred**：本机 rustc 1.95 < exprim 要求 1.97；CI stable 双平台编译验证持续绿（M11-15 job）；语料实测随 M11-6 场景或后续 CI job 补验）
+- [x] rustc ≥1.97 环境执行语料回归 + `cargo check --features pdf-visual` 通过；耗时/内存峰值数据（含 100MB 级语料）记入 NOTES；护栏数值未改动。（2026-12-19 审计补勾：TASKS M31-5 已 [x]；`examples/pdf_bench.rs` 实测 1224×1584≈194 万像素护栏内、22–23ms/页、CJK 8ms、损坏 0ms 拒绝不 panic，数据见 NOTES 1085）
 
 ## 32. M32 — 远端健壮性与会话扩展（见 SPEC M32 节）
 
 ### M32-1 SFTP 连接健康检查与自动重连
-- [ ] 传输/浏览中断连后，下次远端操作自动重连一次：成功 → 重载当前远端目录、操作继续；再失败 → 可读提示（含原因）、TUI 状态一致、无半成品。（人工验收 deferred）
-- [ ] 重连期间 UI 不冻结（事件循环响应导航/`:q`）。（人工验收 deferred）
-- [ ] 认证/主机校验失败（非连接类错误）不触发静默重连循环（M22-2/3 语义不回归）。（人工验收 deferred）
+- [ ] 传输/浏览中断连后，下次远端操作自动重连一次：成功 → 重载当前远端目录、操作继续；再失败 → 可读提示（含原因）、TUI 状态一致、无半成品。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] 重连期间 UI 不冻结（事件循环响应导航/`:q`）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] 认证/主机校验失败（非连接类错误）不触发静默重连循环（M22-2/3 语义不回归）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
 
 ### M32-2 大文件传输断点续传
-- [ ] 大文件上传中途断连 → 目标侧保留 `<target>.part` 与偏移；重连成功后从偏移继续，完成时原子改名。（人工验收 deferred）
-- [ ] 显式取消（`x`）清理 `.part`（M20-3 口径）；撤销语义不变（成品入撤销栈）。（人工验收 deferred）
-- [ ] 断电/跨会话场景：`.part` 残留不破坏目标目录浏览（可读提示或清理策略实现定）。（人工验收 deferred）
+- [ ] 大文件上传中途断连 → 目标侧保留 `<target>.part` 与偏移；重连成功后从偏移继续，完成时原子改名。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] 显式取消（`x`）清理 `.part`（M20-3 口径）；撤销语义不变（成品入撤销栈）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] 断电/跨会话场景：`.part` 残留不破坏目标目录浏览（可读提示或清理策略实现定）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
 
 ### M32-3 会话持久化范围扩展
 - [x] 归档内退出 → 重启恢复归档位置（host 存在即 navigate_to 进入；host 缺失 → 跳过 + 提示"归档文件缺失"）。（2026-11-20：SessionTab.kind（physical 缺省向后兼容）+ apply_session kind 分派；m323 归档 roundtrip + 缺失跳过断言——fixture 用 M26 pack 真归档）
@@ -840,8 +840,8 @@
 ## 33. M33 — 键位模式分层扩展（见 SPEC M33 节）
 
 ### M33-1 三层 TOML 解析与合并
-- [ ] `[visual]`/`[view]`/`[command]` 各支持 prepend/append/replace 三层；缺省节为空；解析失败可读错误（GAP-1 回退口径）。（人工验收 deferred）
-- [ ] 配置示例（README）加载后对应模式绑定生效。（人工验收 deferred）
+- [ ] `[visual]`/`[view]`/`[command]` 各支持 prepend/append/replace 三层；缺省节为空；解析失败可读错误（GAP-1 回退口径）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] 配置示例（README）加载后对应模式绑定生效。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
 
 ### M33-2 模式化消费接线
 - [x] Visual 模式进入/退出切换 per-mode 键位表（v/Esc 路径）；View 模式同（w）。Visual 内用户绑定 `z` → ToTop 生效（m332 显式命中/还原断言）。（2026-11-20：InputState.switch_mode_map + with_mode_maps；None 层不建表 = 零行为变化）
@@ -895,55 +895,55 @@
 
 ### A. Linux 真实图形终端（foot / Alacritty / Kitty 任一）
 
-- [deferred] A1 启动/退出/二次启动：tabs 与光标恢复（session.toml；`[ui] session_restore` 默认开）。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）
-- [deferred] A2 默认主题 `gruvbox-dark` 生效（M34-1）；`:theme snowwhite` 切浅色且图标跟随 Light；`:theme dracula`；`:theme` 无参列出含 `snowwhite`。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）
-- [deferred] A3 双栏：`Tab` 焦点切换（当前行反显/非焦点 DIM）；右 pane 独立 `j/k/l/h` 导航；`..` 行返回上级。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）
-- [deferred] A4 右 pane `/` 搜索：incsearch 跳转 + 高亮 + 计数 `i/N`；`n`/`N` 环绕；Esc 恢复（M34-3）。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）
-- [deferred] A5 对侧预览：焦点左 + `w` → 查看器在右 pane；焦点右 + `w` → 查看器在左 pane 且右 pane 保持列表导航（M34-4）。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）
-- [deferred] A6 图片预览尺寸（M34-9）：小图原尺寸**居中不放大**；大图按窗格宽适配；超高显示顶部。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）
-- [deferred] A7 PDF：无文本语料首页图像（略慢属预期）；有文本语料文本/图像分流（`[preview] pdf_image_pages`/`pdf_prefer_image`）。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）
-- [deferred] A8 二进制/非 UTF-8 文件预览 → 信息面板（类型魔数/大小/修改；无乱码）（M34-7）。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）
-- [deferred] A9 frecency：`o`/`:j`/`:J`/`:recent` 标题"高频目录/文件搜索"、图标行、✦keyword、搜索态底部 `/query` 回显（M34-5）。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）
-- [deferred] A10 marks/书签/命令书签：`m{字符}`/`'{字符}`；`:bmark`/`:bmarks`/`:bmgo`/`:delbmarks`；`:cmdmark` + 命令行内 `'` 展开。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）
-- [deferred] A11 文件操作闭环：`yy`/`p`/`dd`/`u`（含跨 tab 撤销）/`cw`/`:rename` 结构化（y 应用整批）/`DD` 强提示/`:link`（目录 junction 由 D2 覆盖）/`:mk`。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）
-- [deferred] A12 归档：zip/jar/7z 虚拟浏览；`:archive zip` 创建 + 校验文件 + `:jobs` 取消；大目录打包不阻塞 UI。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）
-- [deferred] A13 搜索套件：`={glob}`、`f/F/;/,`、`:find`/`:grep` 虚拟目录 + `w` 查看器（行号/搜索高亮）。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）
-- [deferred] A14 排序/对比：`S` 对话框、`:sort` 多字段、`:compare` byname/bycontents、`dp`/`do` + `u`。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）
-- [deferred] A15 复制序列 `y`/`yn`/`yf`/`yc`（OSC52 需终端支持）。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）
-- [deferred] A16 git：仓库内状态列/状态栏分支；`gi` 探测 gitui→ziggity→lazygit（装任一即验）。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）
-- [deferred] A17 鼠标：单击聚焦/再击打开/双击直接打开/右键菜单/滚轮。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）
-- [deferred] A18 `:jobs` 后台作业、`:trash` 暂存恢复、`:file`、`Ctrl-G` 详情。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）
+- [deferred] A1 启动/退出/二次启动：tabs 与光标恢复（session.toml；`[ui] session_restore` 默认开）。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）（2026-12-19 审计：仍有效，待人工验证）
+- [deferred] A2 默认主题 `gruvbox-dark` 生效（M34-1）；`:theme snowwhite` 切浅色且图标跟随 Light；`:theme dracula`；`:theme` 无参列出含 `snowwhite`。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）（2026-12-19 审计：仍有效，待人工验证）
+- [deferred] A3 双栏：`Tab` 焦点切换（当前行反显/非焦点 DIM）；右 pane 独立 `j/k/l/h` 导航；`..` 行返回上级。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）（2026-12-19 审计：仍有效，待人工验证）
+- [deferred] A4 右 pane `/` 搜索：incsearch 跳转 + 高亮 + 计数 `i/N`；`n`/`N` 环绕；Esc 恢复（M34-3）。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）（2026-12-19 审计：仍有效，待人工验证）
+- [deferred] A5 对侧预览：焦点左 + `w` → 查看器在右 pane；焦点右 + `w` → 查看器在左 pane 且右 pane 保持列表导航（M34-4）。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）（2026-12-19 审计：仍有效，待人工验证）
+- [deferred] A6 图片预览尺寸（M34-9）：小图原尺寸**居中不放大**；大图按窗格宽适配；超高显示顶部。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）（2026-12-19 审计：仍有效，待人工验证）
+- [deferred] A7 PDF：无文本语料首页图像（略慢属预期）；有文本语料文本/图像分流（`[preview] pdf_image_pages`/`pdf_prefer_image`）。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）（2026-12-19 审计：仍有效，待人工验证）
+- [deferred] A8 二进制/非 UTF-8 文件预览 → 信息面板（类型魔数/大小/修改；无乱码）（M34-7）。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）（2026-12-19 审计：仍有效，待人工验证）
+- [deferred] A9 frecency：`o`/`:j`/`:J`/`:recent` 标题"高频目录/文件搜索"、图标行、✦keyword、搜索态底部 `/query` 回显（M34-5）。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）（2026-12-19 审计：仍有效，待人工验证）
+- [deferred] A10 marks/书签/命令书签：`m{字符}`/`'{字符}`；`:bmark`/`:bmarks`/`:bmgo`/`:delbmarks`；`:cmdmark` + 命令行内 `'` 展开。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）（2026-12-19 审计：仍有效，待人工验证）
+- [deferred] A11 文件操作闭环：`yy`/`p`/`dd`/`u`（含跨 tab 撤销）/`cw`/`:rename` 结构化（y 应用整批）/`DD` 强提示/`:link`（目录 junction 由 D2 覆盖）/`:mk`。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）（2026-12-19 审计：仍有效，待人工验证）
+- [deferred] A12 归档：zip/jar/7z 虚拟浏览；`:archive zip` 创建 + 校验文件 + `:jobs` 取消；大目录打包不阻塞 UI。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）（2026-12-19 审计：仍有效，待人工验证）
+- [deferred] A13 搜索套件：`={glob}`、`f/F/;/,`、`:find`/`:grep` 虚拟目录 + `w` 查看器（行号/搜索高亮）。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）（2026-12-19 审计：仍有效，待人工验证）
+- [deferred] A14 排序/对比：`S` 对话框、`:sort` 多字段、`:compare` byname/bycontents、`dp`/`do` + `u`。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）（2026-12-19 审计：仍有效，待人工验证）
+- [deferred] A15 复制序列 `y`/`yn`/`yf`/`yc`（OSC52 需终端支持）。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）（2026-12-19 审计：仍有效，待人工验证）
+- [deferred] A16 git：仓库内状态列/状态栏分支；`gi` 探测 gitui→ziggity→lazygit（装任一即验）。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）（2026-12-19 审计：仍有效，待人工验证）
+- [deferred] A17 鼠标：单击聚焦/再击打开/双击直接打开/右键菜单/滚轮。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）（2026-12-19 审计：仍有效，待人工验证）
+- [deferred] A18 `:jobs` 后台作业、`:trash` 暂存恢复、`:file`、`Ctrl-G` 详情。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）（2026-12-19 审计：仍有效，待人工验证）
 
 ### B. tmux（3.3+）
 
-- [deferred] B1 `allow-passthrough on` 下图片可见（M11-6 步骤 2）。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）
-- [deferred] B2 `:!{cmd}` 新窗口执行；退出后 TUI 状态一致（M18-4）。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）
+- [deferred] B1 `allow-passthrough on` 下图片可见（M11-6 步骤 2）。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）（2026-12-19 审计：仍有效，待人工验证）
+- [deferred] B2 `:!{cmd}` 新窗口执行；退出后 TUI 状态一致（M18-4）。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）（2026-12-19 审计：仍有效，待人工验证）
 
 ### C. 特殊环境
 
-- [deferred] C1 无图形协议终端：halfblocks 兜底出块（M11-6 步骤 3）。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）
-- [deferred] C2 `NO_COLOR=1` 启动：无 panic、降级正常（M11-6 步骤 4）。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）
-- [deferred] C3 损坏图片文件：可读提示不 panic（M11-6 步骤 5）。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）
-- [deferred] C4 大图（>400 万像素）：可读提示或缩放，不 OOM（M11-6 步骤 6）。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）
+- [deferred] C1 无图形协议终端：halfblocks 兜底出块（M11-6 步骤 3）。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）（2026-12-19 审计：仍有效，待人工验证）
+- [deferred] C2 `NO_COLOR=1` 启动：无 panic、降级正常（M11-6 步骤 4）。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）（2026-12-19 审计：仍有效，待人工验证）
+- [deferred] C3 损坏图片文件：可读提示不 panic（M11-6 步骤 5）。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）（2026-12-19 审计：仍有效，待人工验证）
+- [deferred] C4 大图（>400 万像素）：可读提示或缩放，不 OOM（M11-6 步骤 6）。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）（2026-12-19 审计：仍有效，待人工验证）
 - [x] C5 窄终端（<60 列）`pick` 单栏降级（AUDIT-3）。
-- [deferred] C6 原生协议（Kitty/iTerm2/Sixel）终端下大图预览不越出预览窗格边界（M45-4a；**deferred**：需真实终端手工验证，自动部分已由 m454a 字体尺寸兜底 + SlicedProtocol 高度钳制单测覆盖）——切换模型/等效 AI review 前请先在 Kitty 或 iTerm2 打开一张 >400 万像素图片确认不溢出。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）
+- [deferred] C6 原生协议（Kitty/iTerm2/Sixel）终端下大图预览不越出预览窗格边界（M45-4a；**deferred**：需真实终端手工验证，自动部分已由 m454a 字体尺寸兜底 + SlicedProtocol 高度钳制单测覆盖）——切换模型/等效 AI review 前请先在 Kitty 或 iTerm2 打开一张 >400 万像素图片确认不溢出。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）（2026-12-19 审计：仍有效，待人工验证）
 
 ### D. Windows（Win2016）
 
-- [deferred] D1 安装冒烟：`cargo install rvifm`（或 GitHub 归档解包）后 `rvifm --version` / `--help`。（2026-12-06 按 ALIAS-REMOVE 去掉 `rv`；deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）
-- [deferred] D2 `:link` 对目录创建 junction 回退（M28-1；撤销可逆）。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）
-- [deferred] D3 装 7z 环境：`:archive cab|lzh` 提示区分"工具缺失 vs 格式不支持"（M31-2）。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）
-- [deferred] D4 Windows Terminal 图片预览（M11-6 清单 §H Windows 部分）。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）
-- [deferred] D5 `remotes.toml` 位于数据目录（`%LOCALAPPDATA%\rvifm\`）且可被 `:remote` 读取。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）
+- [deferred] D1 安装冒烟：`cargo install rvifm`（或 GitHub 归档解包）后 `rvifm --version` / `--help`。（2026-12-06 按 ALIAS-REMOVE 去掉 `rv`；deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）（2026-12-19 审计：仍有效，待人工验证）
+- [deferred] D2 `:link` 对目录创建 junction 回退（M28-1；撤销可逆）。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）（2026-12-19 审计：仍有效，待人工验证）
+- [deferred] D3 装 7z 环境：`:archive cab|lzh` 提示区分"工具缺失 vs 格式不支持"（M31-2）。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）（2026-12-19 审计：仍有效，待人工验证）
+- [deferred] D4 Windows Terminal 图片预览（M11-6 清单 §H Windows 部分）。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）（2026-12-19 审计：仍有效，待人工验证）
+- [deferred] D5 `remotes.toml` 位于数据目录（`%LOCALAPPDATA%\rvifm\`）且可被 `:remote` 读取。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）（2026-12-19 审计：仍有效，待人工验证）
 
 ### E. SFTP（如有可达远端）
 
-- [deferred] E1 `:remote <名>` 进入/浏览/写操作（dd/p/P/:mkdir）；断线自动重连一次；失败现场 `.part`。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）
-- [deferred] E2 known_hosts 首连写入；指纹变更拒连（改 `known_hosts = false` 验证跳过）。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）
+- [deferred] E1 `:remote <名>` 进入/浏览/写操作（dd/p/P/:mkdir）；断线自动重连一次；失败现场 `.part`。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）（2026-12-19 审计：仍有效，待人工验证）
+- [deferred] E2 known_hosts 首连写入；指纹变更拒连（改 `known_hosts = false` 验证跳过）。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）（2026-12-19 审计：仍有效，待人工验证）
 
 ### F. CLI（非 TUI）
 
-- [deferred] F1 `rvifm pick`（TTY 交互双栏预览 + `--topic dir|file`）；`rvifm record --keyword`。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）
+- [deferred] F1 `rvifm pick`（TTY 交互双栏预览 + `--topic dir|file`）；`rvifm record --keyword`。（deferred：需真实终端/外部环境人工验证；自动部分已由 TestBackend 单测覆盖）（2026-12-19 审计：仍有效，待人工验证）
 - [x] F2 `rvifm maintenance compact`（或 TUI 启动阈值触发）。
 
 ### G. 数据边界
@@ -1088,9 +1088,9 @@
 ## 49. FIX-8 — Frecency 搜索面板融合与预览修复（见 SPEC FIX-8）
 
 - [x] `o`/`:j`/`:J` 在焦点 pane 位置渲染相同尺寸的 frecency 面板；`:j` 仅目录、`:J` 仅文件；候选点击与 Enter 跳转一致。（2026-11-24：共享 FrecencyPane；右栏鼠标跳转回归通过）
-- [ ] 候选路径高亮所有匹配查询词；查询更新时高亮同步。（人工验收 deferred）
-- [ ] 对侧图片预览通过 ImageEngine 显示；文本预览使用 `:view` 同等语法高亮与信息面板行为。（人工验收 deferred）
-- [ ] 独立 `pick` 保持固定左候选、右预览，窄布局行为不回归。（人工验收 deferred）
+- [x] 候选路径高亮所有匹配查询词；查询更新时高亮同步。（2026-12-19 审计补勾：TASKS FIX-8-1 已 [x]；`fix8_frecency_query_highlights_all_matching_terms` 覆盖）
+- [x] 对侧图片预览通过 ImageEngine 显示；文本预览使用 `:view` 同等语法高亮与信息面板行为。（2026-12-19 审计补勾：TASKS FIX-8-1 已 [x]；`fix8_frecency_preview_uses_view_renderer_for_images_and_text` 覆盖）
+- [x] 独立 `pick` 保持固定左候选、右预览，窄布局行为不回归。（2026-12-19 审计补勾：TASKS FIX-8-1 已 [x]；`pick_ui_preview_same_source_as_tui` / `pick_popup_rect_90x80_centered_and_rounded` 覆盖）
 - [x] README/GUIDE/help/tutor 与实现一致；M45-5b 记录准确区分浮层与内嵌面板。（2026-11-24：README/GUIDE/help/tutor 更新，历史漏测注记补齐）
 
 - [x] FIX-8-1 `o`/`:j`/`:J` 使用焦点 pane 相同 frecency 面板；鼠标点击候选与键盘选定均跳转。（2026-11-24：`:j`/`:J` 移入共享面板；右焦点鼠标跳转回归通过）
@@ -1100,9 +1100,9 @@
 - [x] `[ime] enabled` 与 IBus 英文引擎配置可解析；默认 Linux 自动启用；无新增 Cargo/C 依赖。（FIX-9-1；config test + Cargo.toml diff）
 - [x] 注入假命令 runner 覆盖 Fcitx5 状态查询/停用/恢复、IBus 引擎切换/恢复、后端失败回退与关闭配置；测试不触碰宿主输入法。（FIX-9-1；`ime::tests::*`）
 - [x] Normal↔可编辑模式边界通过事件循环对比状态驱动，避免重复保存；文本输入/选择器 Vim 态分类有回归覆盖；退出通过 worker shutdown 恢复。（FIX-9-2；`fix9_text_entry_modes_control_ime_transitions`）
-- [deferred] Windows/macOS CI runner 确认其它平台 worker 不启动 Linux 子进程且配置字段可编译；本机只安装 Linux target。（FIX-9-CI）
+- [x] Windows/macOS CI runner 确认其它平台 worker 不启动 Linux 子进程且配置字段可编译；本机只安装 Linux target。（FIX-9-CI；2026-12-19 审计补勾：run 50295137702 ubuntu/windows/macos test jobs success）
 - [x] README/GUIDE/内置 help/tutor/CHANGELOG 说明配置、支持后端与降级行为。（FIX-9-2；见 SPEC FIX-9-3）
-- [deferred] 真实 Linux IBus/Fcitx/Fcitx5 桌面会话验证按 Esc 切英文、重新进入文本输入后恢复、退出恢复；需人工登录对应桌面会话。
+- [deferred] 真实 Linux IBus/Fcitx/Fcitx5 桌面会话验证按 Esc 切英文、重新进入文本输入后恢复、退出恢复；需人工登录对应桌面会话。（2026-12-19 审计：仍有效，待人工验证）
 
 ## 51. M46 — 用户实测批次 2（见 SPEC M46 节）
 
@@ -1427,7 +1427,7 @@
 ## 90. M85 — 图片流水线（见 SPEC M85 节）
 
 - [x] M85-1 resize/encode 后台化（ThreadProtocol）+ 图片独立 generation + 绘制矩形缓存含坐标，无 pending 卡死。
-- [deferred] M85-1b 磁盘已编码协议缓存（deferred：ratatui-image 不公开编码字节，需 fork/自写编码器；见 NOTES）。
+- [deferred] M85-1b 磁盘已编码协议缓存（deferred：ratatui-image 不公开编码字节，需 fork/自写编码器；见 NOTES）。（2026-12-19 审计：仍有效，待人工验证）
 - [x] M85-2 预缩放最长边 1600（宽度由预览 pane 约束）、显式 Nearest、协议查询开关可配（超时值由库固定 2s 不暴露），无 pending 卡死。
 - [x] M85-3 文档/验收/门禁，随 1.5.0 发版。
 
@@ -1466,25 +1466,25 @@
 
 ## 95. M90 — 可信度恢复（见 SPEC M90 节）
 
-- [ ] M90-1 main CI 三平台绿且 run 链接写入 TASKS。（人工验收 deferred）
-- [ ] M90-2 harness_check 原有五条规则均可用漂移证伪。（人工验收 deferred）
-- [ ] M90-3 R10/R11/R12 新增并在 CI 为 required。（人工验收 deferred）
+- [ ] M90-1 main CI 三平台绿且 run 链接写入 TASKS。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] M90-2 harness_check 原有五条规则均可用漂移证伪。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] M90-3 R10/R11/R12 新增并在 CI 为 required。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
 - [x] M90-4 README/GUIDE 显式标注 cargo 安装版本滞后（用户拍板不发布 crates.io）。（2026-11-28）
 - [x] M90-5 批次记录采用「本机绿 / CI 绿 / tag 绿」三态措辞。（2026-11-28）
 
 ## 96. M91 — 传输补完（见 SPEC M91 节）
 
-- [ ] M91-1 传输状态机具备五态与进度/重试计数。（人工验收 deferred）
+- [ ] M91-1 传输状态机具备五态与进度/重试计数。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
 - [x] M91-2 上传流式（1MB 块），内存 < 64MB。（2026-11-28：m912）
 - [x] M91-3 下载流式化完成（M91-4 队列双向/暂停/恢复）。（2026-11-28：m913）
-- [deferred] M91-6 1GB 断网三次续传 + 内存峰值 < 64MB（deferred：真实环境；m916 模拟三次断网续传通过）。
+- [deferred] M91-6 1GB 断网三次续传 + 内存峰值 < 64MB（deferred：真实环境；m916 模拟三次断网续传通过）。（2026-12-19 审计：仍有效，待人工验证；依赖真实 1GB 断网环境）
 
 ## 97. M92 — 目录性能（见 SPEC M92 节）
 
-- [ ] M92-1 异步 ListLoader + 首屏先出，过期结果丢弃。（人工验收 deferred）
-- [ ] M92-2 元数据分阶段，可见区优先补齐。（人工验收 deferred）
-- [ ] M92-3 refresh 去抖 150ms。（人工验收 deferred）
-- [ ] M92-4 100k 目录 < 1.0s，bench 新基线写回。（人工验收 deferred）
+- [ ] M92-1 异步 ListLoader + 首屏先出，过期结果丢弃。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] M92-2 元数据分阶段，可见区优先补齐。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] M92-3 refresh 去抖 150ms。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] M92-4 100k 目录 < 1.0s，bench 新基线写回。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
 - [x] M92-5 bench 进 nightly CI，±10% 阈值。（2026-11-28：bench.yml）
 
 ## 98. M93 — 运维深度（见 SPEC M93 节）
@@ -1498,10 +1498,10 @@
 
 ## 99. M94 — 质量债（见 SPEC M94 节）
 
-- [ ] M94-1 文件级 allow(dead_code) 清零。（人工验收 deferred）
-- [deferred] M94-2 sftp 覆盖率 ≥60%（deferred：外部 sshd/mock 环境）。
-- [deferred] M94-3 fuzz 24h 回填 NOTES（deferred：长跑环境）。
-- [deferred] M94-4 tests.rs 拆分完成（deferred：纯重构）。
+- [ ] M94-1 文件级 allow(dead_code) 清零。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [deferred] M94-2 sftp 覆盖率 ≥60%（deferred：外部 sshd/mock 环境）。（2026-12-19 审计：仍有效，依赖 CI sshd 或 mock server 环境）
+- [deferred] M94-3 fuzz 24h 回填 NOTES（deferred：长跑环境）。（2026-12-19 审计：仍有效，依赖 24h 长跑环境）
+- [x] M94-4 tests.rs 拆分完成（2026-12-19 审计补勾：TASKS M94-4 已 [x]，已拆为 13 个主题子模块，编译/测试行为不变）
 - [x] M94-5 AppError 类型化落地。（2026-11-28：m945）
 
 ## 100. M95 — 体验治理与新能力（见 SPEC M95 节）
@@ -1509,7 +1509,7 @@
 - [x] M95-1 行为冻结与迁移提示落地。
 - [x] M95-2 design-tokens 文档定稿。
 - [x] M95-3 向导命令覆盖率 ≥90%。
-- [ ] M95-4/5/6 新增能力按优先级落地；全部仅提交代码。（人工验收 deferred）
+- [ ] M95-4/5/6 新增能力按优先级落地；全部仅提交代码。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
 
 ## 101. M96 — Arke 异步原则复核（见 SPEC M96 节）
 
@@ -1526,8 +1526,8 @@
 ## 103. M98 — 轻量扩展点 + 钩子化记录（见 SPEC M98 节）
 
 - [x] M98-1 `:theme` 不再存在；`:colorscheme` 可列出/切换/保存主题。（2026-11-28）
-- [ ] M98-2 五类扩展点均有配置入口与失败回退，无脚本执行。（人工验收 deferred）
-- [ ] M98-3 pre 钩子可取消、post 钩子异步不阻塞 UI。（人工验收 deferred）
+- [ ] M98-2 五类扩展点均有配置入口与失败回退，无脚本执行。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] M98-3 pre 钩子可取消、post 钩子异步不阻塞 UI。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
 - [x] M98-4 文件打开记录改为成功后 post 事件 + 退出 flush，`pick` 仍只读。（2026-11-28）
 - [x] M98-5 文档/验收/门禁，仅提交代码。（2026-11-28）
 
@@ -1885,8 +1885,8 @@
 
 - [x] AE-CI-FLAKY CI 有 nick-fields/retry@v2 自动重跑（test step max_attempts:2），12-02 五次红灯根因已核实为 macOS CJK 画布跨平台 bug（非环境抖动），结论入 NOTES §8 已闭环项
 - [x] AE-QUEUE-WORKER 远端粘贴 queue=true 静默 bug 已修（入队分支改为直执行）；transfer_queue 通道标注为 M103 半成品；本地/远端粘贴均同步（SPEC 选项 2）
-- [ ] AE-DOC-METRICS STATE 测试计数与 `doc_metrics.py` 一致且被 R16 校验（待验）
-- [ ] AE-GI-MIGRATE GUIDE 含 `gi` + lazygit/gitui 配置与操作对照表（待验）
+- [x] AE-DOC-METRICS STATE 测试计数与 `doc_metrics.py` 一致且被 R16 校验（2026-12-19 审计补勾：TASKS DOC-METRICS-EXT 已 [x]；harness R16-STATE-COUNT 已落地）
+- [x] AE-GI-MIGRATE GUIDE 含 `gi` + lazygit/gitui 配置与操作对照表（2026-12-19 审计补勾：TASKS GI-MIGRATE 已 [x]；GUIDE M106 迁移指南/对照表已落档）
 - [x] AE-SORT-PREFETCH 全量 stat+排序有预取/进度提示，双基线口径不混算（2026-12-03：lazy 模式下 `:sort size/mtime` 挂起排序 + 后台分块补齐（4096/块）+ 完成自动应用 + 状态栏「补齐元数据 k/n」进度；bench.md 双基线口径分开记录，不混算）
 - [x] AE-BENCH-PR PR 触发 bench 回归门禁（2026-12-03：bench.yml 增 `pull_request: types: [labeled]` + job 级 `if`（label `bench` / schedule / dispatch 三路），打 `bench` 标签即跑 450.97ms ±10% 阈值门禁，nightly 兜底；YAML 校验通过）
 - [x] AE-THUMB-GRID 缩略图网格模式可用且与预览栈同源（2026-12-03：`:thumbs` 进入本地目录图片网格，j/k/h/l 按列数移动焦点，Enter 打开进普通预览，Esc/`:thumbs` 退出；解码走 `decode_for_preview`（max side 192）+ 编码走 `ImageEngine::render_dynamic`，与单图预览同源；解码缓存按路径命中；VIEW-CONTRACT §2/§3.1/§3.5 已同步 S4 状态矩阵；5 单元测试 + 2 集成测试全绿）
@@ -1899,8 +1899,8 @@
 - [x] IA-1 `README.en.md` 头部含 `Translated from @ <hash>, version <x.y.z>` 注释且版本与 `Cargo.toml` 一致，中文 README 含英文入口（R16-EN-BASELINE/VER/LINK 全过）
 - [x] IA-2 `doc_metrics.py --json` 输出 `version` 与英文档基线 hash；R16 校验英文档版本/过期数字/入口链接，且英文档不进入指标扫描（`README.en.md` 不在 R16 中文循环内）
 - [x] IA-3 AGENTS.md §3 含发布前检查（I18N）：只输出滞后提醒、不自动翻译，翻译由用户手动发起（已落盘于 `335bb54`）
-- [ ] IA-4 `GUIDE.en.md` 与 tutor 界面文字英文化（第一梯队），头部标基线、人工审校后合并（待验）
-- [ ] IA-5 tutor 条目英文版与 TUI 全面 i18n 分别标 deferred / 另立项，未混入第一梯队（待验）
+- [x] IA-4 `GUIDE.en.md` 与 tutor 界面文字英文化（第一梯队），头部标基线、人工审校后合并（2026-12-19 审计补勾：TASKS I18N-3 2026-12-03 已 [x]）
+- [x] IA-5 tutor 条目英文版与 TUI 全面 i18n 分别标 deferred / 另立项，未混入第一梯队（2026-12-19 审计补勾：SPEC I18N §4/5 与 TASKS I18N-4/5 [deferred] 一致，未混入第一梯队）
 
 ## 143. DOC-README — README 表述收敛与自评外置（见 SPEC DOC-README 节）
 
@@ -2040,7 +2040,7 @@
 - [x] SC-10 `..` 行不是条目列表里的一项，光标停在 `..` 行时 `:replace` 由既有守卫拒绝，上级目录的文件保持原样（2026-12-05 SCOPE-2：`scope2_replace_on_parent_row_is_refused_by_existing_guard`）
 - [x] SC-11 tutor 新增「标记后 `:grep` 只检索选中项」条目（`cmd_grep_scope`）；README / GUIDE 的向导条目数与覆盖率与 `doc_metrics.py` 实测一致（2026-12-05 SCOPE-3：14 模块 128 项、61/66（92.4%）；`builtin_modules_count_is_current`）
 - [x] SC-12 main 最近一次 run：test×3 + fuzz + supply-chain + harness consistency 全绿（2026-12-05 SCOPE-4：run `47508377588`，push `5a6c613`；其间 `2a88df8` / `fe54639` / `e601876` 三个 run 因同一处 clippy 失败为红灯，根因见 NOTES 2026-12-05 SCOPE）
-- [ ] SC-13 真实终端复验：标记子目录后 `:grep` / `:replace` 的范围与状态栏范围说明的显示效果（人工验收 deferred——无交互终端，可随时补做；2026-12-06 用户实测反馈已转入 SEARCH-UX 批次）
+- [ ] SC-13 真实终端复验：标记子目录后 `:grep` / `:replace` 的范围与状态栏范围说明的显示效果（人工验收 deferred——无交互终端，可随时补做；2026-12-06 用户实测反馈已转入 SEARCH-UX 批次）（2026-12-19 审计：仍有效，待人工验证）
 
 ## 162. SEARCH-UX — 搜索结果视图与 frecency 面板对齐（见 SPEC SEARCH-UX 节 / SEARCH-CONTRACT §9）
 
@@ -2055,7 +2055,7 @@
 - [x] SU-7 鼠标点击列表行移动光标、预览跟随；点击对侧栏与预览区无操作；面板内不触发拖选与右键菜单（2026-12-06 完成：`search_ux5_mouse_click_moves_cursor_and_preview_only` 覆盖行点击、预览区无操作、拖选/右键不生效）
 - [x] SU-8 S2 / S3 按 `:` 不进入命令模式；默认键 `R` 在搜索视图与 frecency 面板都进入交互式 `:replace`，grep 结果内复用 grep 模式（2026-12-06 完成：`search_ux6_colon_ignored_in_search_view_list`、`search_ux6_r_starts_replace_and_keymap_rebindable`、`search_ux6_frecency_normal_r_enters_replace`；键位取用户裁决 `R`）
 - [x] SU-9 SEARCH-CONTRACT §9、COMMAND-CONTRACT §10、GUIDE、help.txt、tutor、CHANGELOG 与实现一致（2026-12-06 完成：契约 §3.1/§3.3/§3.4/§4.2 已按落地改写；GUIDE 状态表/键位/替换快捷键、help.txt M55 块、tutor search_filter 两项、CHANGELOG SEARCH-UX 段同步）
-- [ ] SU-10 真实终端复验（Linux + byobu）：Esc 退出、Markdown 预览加载、标题行、半屏布局、鼠标点击（deferred：需人工真实终端；自动可验收部分已由 SU-1…SU-9 覆盖，2026-12-06）
+- [ ] SU-10 真实终端复验（Linux + byobu）：Esc 退出、Markdown 预览加载、标题行、半屏布局、鼠标点击（deferred：需人工真实终端；自动可验收部分已由 SU-1…SU-9 覆盖，2026-12-06）（2026-12-19 审计：仍有效，待人工验证）
 
 ## 163. IME-FOCUS — 输入法强制的焦点感知（见 SPEC IME-FOCUS 节）
 
@@ -2063,14 +2063,14 @@
 - [x] IF-2 `[ime] probe` 三个取值行为明确：`focused` 下焦点未知时不做后台强制、模式边界切换保留；`always` 与改动前一致；`off` 关闭周期探测（2026-12-06 完成：`imefocus2_probe_strategy_gates_periodic_force`、`imefocus2_focused_probe_skips_switch_when_focus_unknown`、`imefocus2_off_probe_is_noop`、`imefocus2_always_probe_forces_like_before`；默认值经用户裁决取 `focused`）
 - [x] IF-3 `rvifm doctor` 输出 IME 诊断，tmux / screen 内且未收到焦点事件时提示 `focus-events`（2026-12-06 完成：`ime::doctor_report`，Windows 本机 `doctor` 冒烟输出 IME 段）
 - [x] IF-4 GUIDE / help.txt / CHANGELOG 同步（2026-12-06 完成）
-- [ ] IF-5 真实桌面验证：X11 + byobu、原生终端、Wayland——切到别的窗口后输入法不再被切回英文（人工验收 deferred：需真实桌面会话，自动可验收部分已由 IF-1…IF-4 覆盖，2026-12-06）
+- [ ] IF-5 真实桌面验证：X11 + byobu、原生终端、Wayland——切到别的窗口后输入法不再被切回英文（人工验收 deferred：需真实桌面会话，自动可验收部分已由 IF-1…IF-4 覆盖，2026-12-06）（2026-12-19 审计：仍有效，待人工验证）
 
 ## 164. PERF-TUNE — 最低成本体积/启动改进（见 SPEC PERF-TUNE 节）
 
 - [x] PT-1 `[profile.release]` 含 `strip = "symbols"` / `lto = "thin"` / `codegen-units = 1`，且 `panic = "unwind"` 未被改成 `"abort"`（2026-12-06：Cargo.toml 显式四项，grep 与 `--version` 冒烟通过）
 - [x] PT-2 优化后本地 release 产物体积较基线下降有实测数字（`stat` 字节数，`docs/COMPARISON.md` §7.7 回填）：gnu 本地 `--bin rvifm` 67,066,528 → 44,829,872 B（-33.2%）；`--version` / `--help` 冒烟、956 单测 + 14 集成、fmt/clippy/build/harness 全绿
 - [x] PT-3 历史方案（硬链接单份数据）本地同法验证：两副本归档 38,417,691 B → 单份 19,207,384 B（-50.0%）。**2026-12-06 由 ALIAS-REMOVE 取代**：`rv` 完全移除，归档只含 `rvifm`，不再需要硬链接步骤（见 ACCEPTANCE §165）。
-- [ ] PT-4 musl 目标未被替换（x64-musl / aarch64-musl 静态链接断言不变）、无新增依赖、CI 六个 job 结论回填 STATE（deferred：musl 静态断言仅在 tag run 的 release job 执行；本批不推 tag，main CI run 结论回填 STATE）
+- [ ] PT-4 musl 目标未被替换（x64-musl / aarch64-musl 静态链接断言不变）、无新增依赖、CI 六个 job 结论回填 STATE（deferred：musl 静态断言仅在 tag run 的 release job 执行；本批不推 tag，main CI run 结论回填 STATE）（2026-12-19 审计：仍有效，依赖 tag release job 的 musl 静态断言）
 
 ## 165. ALIAS-REMOVE — 移除 rv 短别名（见 SPEC ALIAS-REMOVE 节）
 
@@ -2245,7 +2245,7 @@
 - [x] FO-2 `probe=focused` 降级矩阵：tmux On 正常启用；Off / Unknown 标记 `Degraded` 且 `focus_event_snapshot()` 返回 `None`（回退 X11 / 未知，不依赖焦点事件）；screen 同样降级；非复用器环境不变（`focus2_*` 三项 + `imefocus2_focused_probe_skips_switch_when_focus_unknown`）。启动后台线程只检测一次，`Off` / `Always` 不查询。
 - [x] FO-3 降级提示文本与一次性机制：`~/.tmux.conf` + `set -g focus-events on` + 重新 attach，screen 提示自行配置；不含 `:tmux-focus-on` 或一键修复暗示；`HINT_SHOWN` + 非阻塞取用保证同进程最多一次（`focus3_hints_give_manual_configuration_only`、`focus3_pending_hint_is_shown_at_most_once`）；`rvifm doctor` 输出实际状态与完整文案。
 - [x] FO-4 SPEC / GUIDE / NOTES / ACCEPTANCE / CHANGELOG / help.txt 一致：SPEC 写明降级与「不提供自动设置命令」为设计决定；GUIDE 写明 tmux 配置与 detach/attach、screen 自行配置、降级提示含义；NOTES 记录检测命令/超时/Unknown 语义/降级理由/不提供命令的理由；全仓无对已移除命令的引用。
-- [ ] FO-5 真实 tmux 进程验收（人工验收 deferred：需 `focus-events off` 与 `on` 两种 tmux server 配置，逐个 detach/attach 后启动 rvifm 观察状态栏一次性提示与 `probe=focused` 行为；可自动部分已由 FO-1…FO-4 覆盖）。本机 `rvifm doctor` 已在真实 tmux 内实测输出 `tmux focus-events: on`。
+- [ ] FO-5 真实 tmux 进程验收（人工验收 deferred：需 `focus-events off` 与 `on` 两种 tmux server 配置，逐个 detach/attach 后启动 rvifm 观察状态栏一次性提示与 `probe=focused` 行为；可自动部分已由 FO-1…FO-4 覆盖）。本机 `rvifm doctor` 已在真实 tmux 内实测输出 `tmux focus-events: on`。（2026-12-19 审计：仍有效，待人工验证）
 
 ## 190. FOCUS-IME — 复用器内焦点误判修复（见 SPEC FOCUS-IME 节）
 
@@ -2254,26 +2254,26 @@
 - [x] FI-3 复用器内 `FocusGained` 不直接触发 `force_english()`（pane 切换不代表外层窗口聚焦）；原生终端路径不变，`always` / `off` 与模式边界（Normal Esc / 启动 / 离开输入态）保持原有行为。
 - [x] FI-4 `rvifm doctor` 输出「焦点判定策略」（原生终端 / 复用器需 X11 佐证）与「focused 探测状态（诊断进程推断）」，本机真实 tmux 内冒烟可见两行。
 - [x] FI-5 SPEC / GUIDE / NOTES / ACCEPTANCE / CHANGELOG 同步：说明 `focus-events=on` 不能替代 OS 级焦点佐证、X11 不可用时保守不强制；NOTES 记录根因链与取舍。
-- [ ] FI-6 真实 byobu/tmux 复验（人工验收 deferred：用户实测场景——rvifm 是 tmux 焦点 pane、外层窗口失焦时切到别的窗口输入中文不再被切回英文；需 X11 有 `xprop` 与无 `xprop` 两种环境；可自动部分已由 FI-1…FI-5 覆盖）。
+- [ ] FI-6 真实 byobu/tmux 复验（人工验收 deferred：用户实测场景——rvifm 是 tmux 焦点 pane、外层窗口失焦时切到别的窗口输入中文不再被切回英文；需 X11 有 `xprop` 与无 `xprop` 两种环境；可自动部分已由 FI-1…FI-5 覆盖）。（2026-12-19 审计：仍有效，待人工验证）
 
 ## 191. FIX-EXEC — 实测八项修复（第 1–2 项，见 SPEC FIX-EXEC 节）
 
 - [x] FH-1 `h` 返回光标定位（左/右 pane + mtime 降序）：进入子目录/归档后 `h` 返回，高亮仍在来源条目、条目顺序不变（`fixh_navigate_keeps_sort_and_cursor`，覆盖左 pane 与右 pane 两场景）。
 - [x] FH-2 l/h 导航后排序保持：排序状态与条目顺序在进入/返回后不变（与 FH-1 同测）；`sort_needs_attr_fill` 判定单测覆盖 lazy + size/mtime 需补齐、名称序与 lazy=false 不补齐。
 - [x] FH-4 视图快照（视口 + 过滤）：进入前滚动中部 + `=` 过滤 + 光标在来源条目，`h` 返回后滚动偏移恢复（不再回顶部）、过滤状态与过滤后条目保留；反复 `l`/`h` 5 轮滚动/过滤/光标不漂移（`fixh2_h_restores_scroll_filter_and_viewport`，Tab 与 Pane 双实现同源）。
-- [ ] FH-3 真实构建复验（人工验收 deferred：需真实 `lazy_attrs` 构建验证「S 排序 mtime 降序 → l 进入 → h 返回 → 顺序与高亮不变」；测试态 `load_entries` 保留完整元数据，自动部分已由 FH-1/FH-2 覆盖，根因链见 NOTES）。
+- [ ] FH-3 真实构建复验（人工验收 deferred：需真实 `lazy_attrs` 构建验证「S 排序 mtime 降序 → l 进入 → h 返回 → 顺序与高亮不变」；测试态 `load_entries` 保留完整元数据，自动部分已由 FH-1/FH-2 覆盖，根因链见 NOTES）。（2026-12-19 审计：仍有效，待人工验证）
 
 ## 192. FIX-IDX-BADGE — 索引标记位置与对齐（见 SPEC FIX-EXEC 2 / ARCHIVE-INDEX-UI）
 
 - [x] IB-1 角标契约：未索引的 tar.gz 无角标（`badge_for` 返回 None，`badge_states` 回归）；索引中 `…`；索引完成 `✓`；失败 `!`；tar.bz2/rar 红 `!`；zip/tar/7z/iso 无角标。
-- [ ] IB-2 列表对齐（人工验收）：含流式归档与普通文件的目录中，带角标（✓/…/!）与不带角标的条目，文件名列起点与日期列位置一致，无右移偏移；超长文件名下日期列仍右对齐。
+- [ ] IB-2 列表对齐（人工验收）：含流式归档与普通文件的目录中，带角标（✓/…/!）与不带角标的条目，文件名列起点与日期列位置一致，无右移偏移；超长文件名下日期列仍右对齐。（2026-12-19 审计：仍有效，待人工验证）
 
 ## 193. FIX-IDX-SPINNER — 索引进度实时刷新（见 SPEC FIX-EXEC 3）
 
 - [x] IS-1 spinner 随帧动画：索引中 `..` 行盲文 spinner 复用 `braille_spinner(anim_elapsed_ms())` 按 tick 转动（`animations=false` / `NO_COLOR` 时静态 `⋯`）；`fixs_reload_current_reloads_and_clamps` 覆盖重载链路。
 - [x] IS-2 成员列表实时追加：`poll_active` 索引中分支在 `job.members != entries.len()` 时调 `Tab::reload_current`（索引中 `list()` 返回已发现成员），每帧轮询、仅成员数变化时重载。
 - [x] IS-3 完成后自动刷新：完成/失败分支改走 `reload_current`（`Tab::refresh` 对归档是 no-op 的根因修复），无需退出重进。
-- [ ] IS-4 真实大归档复验（人工验收 deferred：需真实 tar.gz（数十 MB）按 l 进入观察 spinner 转动、成员逐步出现、完成即完整列表；自动部分已由 IS-1…IS-3 覆盖）。
+- [ ] IS-4 真实大归档复验（人工验收 deferred：需真实 tar.gz（数十 MB）按 l 进入观察 spinner 转动、成员逐步出现、完成即完整列表；自动部分已由 IS-1…IS-3 覆盖）。（2026-12-19 审计：仍有效，待人工验证）
 
 ## 194. FIX-EXEC-COLOR — 可执行文件颜色确认（见 SPEC FIX-EXEC 4 / NOTES）
 
@@ -2282,7 +2282,7 @@
 ## 195. FIX-ALIGN-DATE — 日期列对齐修复（见 SPEC FIX-EXEC 5 / NOTES）
 
 - [x] AD-1 超长目录名日期对齐（渲染级复现）：修复前 `fixd_long_name_date_column_alignment` 失败——长目录行日期 x 与其它行差 1（目录尾部 `/` 未计入名称预算）；修复后预算先扣 1 列，3 条目日期列跨行一致。
-- [ ] AD-2 真实目录复验（人工验收）：`/home/dlt/Downloads` 中长文件名/目录名下所有条目日期列右对齐无偏移。
+- [ ] AD-2 真实目录复验（人工验收）：`/home/dlt/Downloads` 中长文件名/目录名下所有条目日期列右对齐无偏移。（2026-12-19 审计：仍有效，待人工验证）
 
 ## 196. CONFIRM-NONFOCUS-COLUMNS — 非焦点栏列显示确认（见 SPEC FIX-EXEC 6）
 
@@ -2305,7 +2305,7 @@
 - [x] RH-2 右栏自身 Size desc、左栏 Name asc：右栏 `l`/`h` 后仍按自身 Size desc 排序（同测试第二阶段）。
 - [x] RH-3 右栏 `h` 不改左栏 `history`，右栏 `sort` 状态不变（同上）。
 - [x] RH-4 右栏 `2h` 连退两级，光标落在来源目录（`fix_right_h_count_walks_up_n_levels`）。
-- [ ] RH-5 用户在真实终端复测（右栏 archives-check → `l` web.tar.xz → `h`）：deferred，可自动部分已验收；tmux 实机镜像复测（用户配置 + 会话副本）通过。
+- [ ] RH-5 用户在真实终端复测（右栏 archives-check → `l` web.tar.xz → `h`）：deferred，可自动部分已验收；tmux 实机镜像复测（用户配置 + 会话副本）通过。（2026-12-19 审计：仍有效，待人工验证）
 
 ## 200. IDX-FIX — 索引重复/卡顿与缓存路径（见 SPEC IDX-FIX）
 
@@ -2381,10 +2381,10 @@
 - [x] PP-6 文档一致：VIEW-CONTRACT §4.2 与 ARCHIVE-CONTRACT §8 写死四项阈值（100ms / 1.5s / 分流 / 协作取消），STATUSLINE-CONTRACT 模式名映射不变；SPEC、GUIDE、NOTES、TASKS、STATE 同步；ACCEPTANCE 本节与实现状态一致。
 - [x] PP-7 门禁：fmt / clippy all-targets -D warnings / build / harness 十六条 / 本机 1068 lib + 13 CLI 串行（`#[test]` 声明 1075）/ `--version` 冒烟全过；不引入新 crate；L1 按 AGENTS §6.2 异步记录。
 - [x] PP-9 PERF-DEB-FIX 索引直读：有 `.idx`/`.bz2list` 的流式归档（含 `.deb`）预览直接读取索引成员数据，**不调用 `open_dispatch`/`list` 解码原始归档**，且在 64MB 护栏与外部列目录命令之前返回；成员列表仍可见、取消检查点不变。回归 `perfp_deb_index_members_skip_decode`（不可解码 deb + 注入成员仍列成员）与 `perfp_deb_index_members_read_without_opening_host`（小型 tar.gz 建的索引写入注入目录后读回）；真实 deb 样本 `.idx` 直读 3 成员，单次探针 0.04ms（旧路径 548ms 解码）。
-- [ ] PP-8 真实终端复测 deferred（需用户在 PERF-DEB-FIX 后补验）：按 `RVIFM_PERF_LOG=/tmp/rvifm.log rvifm` 进 Downloads、`w` 开预览后按住 `j` 滚动 3 秒、停在已索引 `.deb` 上等 1.5 秒，核对 frame 无尖峰、spawn/done 配对、成员列表快速出现。此前 20:49 日志属 **PERF-DEB-FIX 之前**，已确认 208 帧全部 ≤18.9ms、spawn/done=3/3（帧尖峰与堆积已消除），但成员列表 548ms 延迟由 PP-9 修复，故本项保留人工 deferred，不虚报修复后数据。本机 pty 驱动未收到 key 事件（日志仅 1 frame / 0 key），无法自动补验。
+- [ ] PP-8 真实终端复测 deferred（需用户在 PERF-DEB-FIX 后补验）：按 `RVIFM_PERF_LOG=/tmp/rvifm.log rvifm` 进 Downloads、`w` 开预览后按住 `j` 滚动 3 秒、停在已索引 `.deb` 上等 1.5 秒，核对 frame 无尖峰、spawn/done 配对、成员列表快速出现。此前 20:49 日志属 **PERF-DEB-FIX 之前**，已确认 208 帧全部 ≤18.9ms、spawn/done=3/3（帧尖峰与堆积已消除），但成员列表 548ms 延迟由 PP-9 修复，故本项保留人工 deferred，不虚报修复后数据。本机 pty 驱动未收到 key 事件（日志仅 1 frame / 0 key），无法自动补验。（2026-12-19 审计：仍有效，待人工验证）
 - [x] PP-10 PDF 就绪判定去同步复测（2026-12-15 用户实测后发现并修复；2026-12-16 用户确认通过）：用户按 `RVIFM_PERF_LOG=/tmp/rvifm.log rvifm` → `w` → `j` 从 `rvifm` 跳 PDF，日志 11856ms key → 17531ms 下帧有 5.675s 空档；根因为 S1 `target_preview_ready` 同步 `cached_visual_page_png`（pdf-inspector + pdftoppm）。改为纯缓存查 `has_cached_visual_page`（PP-8-IMPL）后，用户确认同场景无 >100ms 帧、无 5.7s 空档。S2 遗留栅格化例外随后按用户裁决改为后台 worker（PP-8-S2-IMPL），见下条。
 
-- [ ] PP-8-S2 S2 PDF 视觉页后台栅格化复测 deferred（需人工；可自动部分已验收）：214MB/350 页 PDF `Tab` 进 S2、`[`/`]` 翻页——UI 不冻结（无 >100ms 帧）、`RVIFM_PERF_LOG` 可见 `pdf_page` spawn/done 配对且目标变化可取消、缓存命中后图像正常显示、文本回退仍可用。已实现（PP-8-S2-IMPL：worker 栅格化 + 渲染线程纯缓存读），人工复测后勾选，不虚报通过。
+- [ ] PP-8-S2 S2 PDF 视觉页后台栅格化复测 deferred（需人工；可自动部分已验收）：214MB/350 页 PDF `Tab` 进 S2、`[`/`]` 翻页——UI 不冻结（无 >100ms 帧）、`RVIFM_PERF_LOG` 可见 `pdf_page` spawn/done 配对且目标变化可取消、缓存命中后图像正常显示、文本回退仍可用。已实现（PP-8-S2-IMPL：worker 栅格化 + 渲染线程纯缓存读），人工复测后勾选，不虚报通过。（2026-12-19 审计：仍有效，待人工验证）
 
 ## 208. PVIEW — w 预览契约蒸馏与元数据面板（见 SPEC PVIEW / VIEW-CONTRACT §4.4/§9 / ARCHIVE-CONTRACT §8.1）
 
@@ -2399,7 +2399,7 @@
 - [x] PL-1 大 PDF 阈值：≥64MiB 的 PDF 在 S2 强制只渲染第 0 页（`refresh_pdf_page_async` 与渲染分支均钳制），`[`/`]` 不翻页并给「PDF 超过 64MiB，仅预览第一页（不支持翻页）」提示；小 PDF 仍可翻页；阈值固定不配置（待验）。
 - [x] PL-2 焦点返回重绘：`FocusGained` 强制重绘；全量重绘只重置后备缓冲原地重写、禁止物理清屏（FLICKER-1：无 1Hz 清屏闪烁）；tmux 仅当 `focus-events` 未确认开启时按 1 秒周期兜底；`pdf_page_pending` 纳入 `has_pending_background_work`，后台 PDF 页结果不被 idle skip 吞掉。
 - [x] PL-3 S2 退出：`Tab`/`Esc` 无条件退出查看区回列表并复位键位表；行号输入态 `Esc` 取消不变；大 PDF 场景同样有效；回归测试覆盖（待验）。
-- [ ] PL-4 门禁与人工项：fmt / clippy all-targets / build / test / harness 十六条 / `--version` 全过；真实 tmux 焦点切换与 214MB PDF 视觉为人工 deferred，不虚报通过。
+- [ ] PL-4 门禁与人工项：fmt / clippy all-targets / build / test / harness 十六条 / `--version` 全过；真实 tmux 焦点切换与 214MB PDF 视觉为人工 deferred，不虚报通过。（2026-12-19 审计：仍有效，待人工验证）
 
 ## 210. PREVIEW-FIX — PDF 预览启动/性能、后台重画、S2 标签切换与滚动积压（见 SPEC PREVIEW-FIX / VIEW-CONTRACT §4.2/§6/§7）
 
@@ -2425,7 +2425,7 @@
 - [x] FI-3 `rvifm list --interactive` 与 `rvifm recent`：stdout 非 TTY 时 UI 渲染到 `/dev/tty`、选中路径写 stdout（pty 命令替换捕获验证通过）；`recent --topic file --within N <path>` 只在 redb events/pending 只读查询并返回 0/1（CLI 回归 `recent_reports_recent_file_event_and_missing_path_errors`）。
 - [x] FI-4 Neovim 集成对齐：Lua 钩子使用 BufReadPre 保存输入路径、`$PWD`/cwd 同 inode 保留符号链接、跳过空路径/目录/buftype/URI；已有文件先 `rvifm recent --topic file --within 5` 再去重记录、BufNewFile 直接记录；`nvim --headless` 实测：rvifm 预记录文件在 5s 内打开不重复（score 仍 1.0），新文件打开即被 recent 命中；失败静默。
 - [x] FI-5 文档与门禁：FRECENCY-CONTRACT/SPEC/NOTES/GUIDE/integrate README/TASKS/STATE/PLAN 同步；`cargo fmt --check` / `cargo clippy --all-targets -- -D warnings` / `cargo build` / `cargo test -- --test-threads=1` / `harness_check` / `--version` / `--help` 全过；无新 crate/配置项。
-- [ ] FI-6 真实用户终端复测 **deferred**（需人工）：在已安装环境重新打开 fish 验证 `j`/`ji`/`o`/`M` 与 Ctrl-T、在 Neovim 打开文件验证记录；自动部分已由 FI-1…FI-4 覆盖。用户可在任意时间补验后勾选，不虚报通过。
+- [ ] FI-6 真实用户终端复测 **deferred**（需人工）：在已安装环境重新打开 fish 验证 `j`/`ji`/`o`/`M` 与 Ctrl-T、在 Neovim 打开文件验证记录；自动部分已由 FI-1…FI-4 覆盖。用户可在任意时间补验后勾选，不虚报通过。（2026-12-19 审计：仍有效，待人工验证）
 
 ## 213. FRE-PICK-UI — 终端 frecency 选择器弹窗与模式对齐（见 SPEC FRE-PICK-UI / FRECENCY-CONTRACT §3.2/§6）
 
@@ -2434,7 +2434,7 @@
 - [x] FPUI-3 模式与键位对齐：默认 SEARCH（可打印字符含 j/k/q/w/v 输入、Backspace、Ctrl-U、Ctrl-J/K 与 ↑/↓、Enter 选中、Esc→NORMAL 保留 query/过滤并夹紧光标）；NORMAL（j/k/↑/↓、gg/G、Enter/l 选中、`/` 回 SEARCH 保留 query 归零光标、`c` 清空留在 NORMAL、`w` 预览、`v` Visual、Esc 取消退出码 1）；VISUAL（j/k/↑/↓/gg/G 扩展选区、`t` 提交内存标记 `已标记 N 项` 并退出、`y` 复制选区、`d`/`u` 只读提示、`v`/Esc 退出、Enter/l 选中、其余落回 NORMAL 语义）；Ctrl-C 任意模式立即取消（`pick_state_search_normal_visual_keys`）。
 - [x] FPUI-4 只读红线与不支持动作：`dd`/`r`/`u` 仅只读提示且不写 redb/events.pending、不改库文件；`e`/`gi` 仅提示选择器不支持、不挂起/不启动外部程序；`yf`/`yn`/`yc`/`yC` 只写剪贴板；`pick`/`list`/`cmd` 无 record 写入（`pick_state_readonly_no_storage_writes`、既有 `pick_readonly_path_leaves_pending_and_db_untouched`）。
 - [x] FPUI-5 门禁与文档：`cargo fmt --check` / `cargo clippy --all-targets -- -D warnings` / `cargo build` / `cargo test -- --test-threads=1`（1100 lib + 14 CLI 串行；`#[test]` 声明 1107）/ `python3 scripts/harness_check.py .` 十六条 / `--version`（1.6.0）/ `--help` 全过；无新 crate、无新配置项、未改评分/存储；FRECENCY-CONTRACT/SPEC/NOTES/GUIDE/README/ACCEPTANCE/PLAN/TASKS/STATE 同步。
-- [ ] FPUI-6 真实终端观感人工验收 **deferred**（需人工）：在真实终端经 `o`/`ji`/Ctrl-T 或 `rvifm pick` 打开选择器，核对 90%×80% 居中圆角弹窗观感、标题/列表/预览/状态栏布局、模式 badge 切换、SEARCH/NORMAL/VISUAL 键位手感与预览同源显示；自动 TestBackend 已覆盖几何/圆角/布局/模式状态机/只读红线，人工项可在任意时间补验后勾选，不虚报通过。
+- [ ] FPUI-6 真实终端观感人工验收 **deferred**（需人工）：在真实终端经 `o`/`ji`/Ctrl-T 或 `rvifm pick` 打开选择器，核对 90%×80% 居中圆角弹窗观感、标题/列表/预览/状态栏布局、模式 badge 切换、SEARCH/NORMAL/VISUAL 键位手感与预览同源显示；自动 TestBackend 已覆盖几何/圆角/布局/模式状态机/只读红线，人工项可在任意时间补验后勾选，不虚报通过。（2026-12-19 审计：仍有效，待人工验证）
 
 ## 214. AUDIT-FU — 既有审计报告复核整改（见 SPEC ARCHIVE-REFACTOR / REL-8、各契约文档）
 
@@ -2460,13 +2460,13 @@
 
 - [x] FIX-21-1 文档与根因先行：SPEC M117 / VIEW-CONTRACT §4 / GUIDE 写死物理 cell 优先（`TIOCGWINSZ`/window_size）与 Picker 回退、缩放后失效图片/PDF 协议缓存；NOTES 记录 foot ≤1.16.2 CSI-t 除以 output scale 的根因与 tmux 行为。
 - [x] FIX-21-2 实现与回归：`ImageEngine` 独立存储 cell 尺度（物理 cell 优先，不可用/不合理回退 Picker），`encode_for_area`/`resize_protocol` 使用该尺度并保留协议类型；`Event::Resize` 刷新尺度、失效 `thread_preview`/`pdf_thread_preview` 并重绘；回归 `fix21_physical_cell_size_preferred_over_scaled_query`、`fix21_engine_uses_cell_size_not_picker_font_for_geometry`、`fix21_invalidate_image_protocol_caches_clears_both_slots`；L0 全过（fmt / clippy all-targets -D warnings / build / `cargo test -j 1 -- --test-threads=1` 1107 lib + 14 CLI 串行；`#[test]` 1114 / harness 十六条 / `--version` / `--help`）；真实 foot+tmux 复测待用户验证（先按自动几何/回归判通过，不虚报视觉）。
-- [ ] FIX-21-M 真实 foot + tmux + byobu（HiDPI 缩放）图片预览复测 **deferred**（需人工）：`w` 预览小图不放大居中、大图等比适配视口，终端缩放后尺寸仍正确；自动部分已验收。
+- [ ] FIX-21-M 真实 foot + tmux + byobu（HiDPI 缩放）图片预览复测 **deferred**（需人工）：`w` 预览小图不放大居中、大图等比适配视口，终端缩放后尺寸仍正确；自动部分已验收。（2026-12-19 审计：仍有效，待人工验证）
 
 ## 218. PERF-IMG-LOAD — debug 构建图片预览加载慢（见 NOTES）
 
 - [x] PIMG-1 根因与实现：确认用户运行 `target/debug/rvifm`；dev profile 未优化（且 `fast_image_resize` 热点 `#[inline]` 单态化进 rvifm）导致 512 PNG ~1.2s、01.jpg ~7.6s；`Cargo.toml` dev profile 设 rvifm `opt-level=1` + `debug=1`（规避 rustc 1.100.1 DWARF 栈溢出，保留行号/断言）、预览重依赖 `opt-level=2`、其余依赖保持 0；release 不变、无新 crate/配置。
 - [x] PIMG-2 pty 验证与门禁：同 pty（fake Sixel）debug 小图 1196ms→213ms、大图 7567ms→1270ms；release 对照 ~208ms/~321ms；fmt / clippy all-targets -D warnings / build / `cargo test -j 1 -- --test-threads=1` / harness 十六条 / `--version` / `--help` 通过。
-- [ ] PIMG-3 真实 foot + tmux + byobu 重启新 debug 二进制后复测小图 512 PNG / 大图 Downloads/test JPEG 加载耗时与居中缩放 **deferred**（需人工）；自动部分已验收。
+- [ ] PIMG-3 真实 foot + tmux + byobu 重启新 debug 二进制后复测小图 512 PNG / 大图 Downloads/test JPEG 加载耗时与居中缩放 **deferred**（需人工）；自动部分已验收。（2026-12-19 审计：仍有效，待人工验证）
 
 
 ## 219. IMGUX — 图片/PDF 交互增强（见 SPEC IMGUX / VIEW-CONTRACT §3.3.1/§3.5/§4.2/§5 / NOTES「IMGUX 决策」）
@@ -2476,7 +2476,7 @@
 - [x] IU-3 S2 图片序列导航与缩略图入口：S2 图片 `j/k/h/l` 与方向键、`N` 前缀、`gg`/`G` 按 S1 焦点栏排序/过滤后的图片序列切换并同步列表光标与 `viewer.path`（边界钳制并提示）；`Enter` 进 S4 缩略图网格并定位当前图且键位回 Normal；S4 `Enter` 回 S1 图片预览并同步光标；`:thumbs` 使用同源序列并定位当前图；文本/Markdown 预览 `j/k/gg/G` 语义不变；回归 `imgux_s2_image_sequence_and_thumb_grid_enter`。
 - [x] IU-4 相邻图片延时缓存与预取：图片解码改为 `(path,page)` LRU（容量 4）；仅 `view_mode`、当前图已缓存、无主解码/防抖 `viewer_pending` 且无在途预取时预取相邻一张（遵守 `PreviewSlot`，旧代次结果丢弃，不纳入 idle 后台阻塞，失败冷却不重试风暴）；快速滚动/防抖期无预取；回归 `imgux_prefetch_only_after_current_image_cached`、`imgux_prefetch_generation_discard`。
 - [x] IU-5 外部查看器入口与文档验收：S2 图片/PDF `O` 走既有 `[open]`/`[opener]` 分层与系统 opener 回退（复用 `open_physical_file`，记录 `record_file_open` 与 open_pre/open_post/open_failed 钩子），S1 Normal `O` 仍为实时递归查找；GUIDE/help/SPEC/VIEW-CONTRACT/NOTES/STATE/PLAN/CHANGELOG/TASKS 同步；回归 `imgux_s2_external_opener_key`；L0 门禁全过。
-- [ ] IU-6 真实终端图片/PDF 翻页与状态栏视觉人工验收 **deferred**（需人工）：在真实终端核对 TIFF 多页/PDF 翻页观感、`页 p/N` / `图片 i/N` 显示与按键手感；自动回归已覆盖。
+- [ ] IU-6 真实终端图片/PDF 翻页与状态栏视觉人工验收 **deferred**（需人工）：在真实终端核对 TIFF 多页/PDF 翻页观感、`页 p/N` / `图片 i/N` 显示与按键手感；自动回归已覆盖。（2026-12-19 审计：仍有效，待人工验证）
 
 
 ## 220. IMGUX-FIX — 图片解码/预取竞态与缩略图网格修正（见 SPEC IMGUX-FIX / VIEW-CONTRACT §3.5/§4.2 / NOTES「IMGUX-FIX 复现与根因」）
@@ -2484,7 +2484,7 @@
 - [x] IF-1 复现/根因与契约先行：NOTES 记录静态 VP8L WebP 误走 animation decoder 的 `WebP 帧超出范围`（frame_count=1 vs decode_for_preview 成功）、旧预取同 key 结果清掉新主 pending + 新主结果无 dirty 被 idle skip 吞掉的竞态、网格尾列/尾行裁剪无 scroll_row 根因；SPEC IMGUX-FIX / VIEW-CONTRACT §3.5/§4.2 写死修复口径。
 - [x] IF-2 静态 WebP 与缓存/预取竞态修复：`decode_frame_for_preview` webp page0 动画解码失败回退 `decode_for_preview`（静态 VP8/VP8L 可解码）；主目标命中在途预取 key 直接提升主任务（不重复解码/不 bump generation）；`drain_preview_results` 先校验 generation 再清 pending（旧代次不清新 pending）、当前代次主结果必置 changed=true（纯预取不强制重绘）；回归 `imgux_fix_static_lossless_webp_decodes_page0`、`imgux_fix_stale_prefetch_does_not_clear_new_pending_and_primary_redraws`、`imgux_fix_primary_promotes_inflight_prefetch`。
 - [x] IF-3 缩略图网格无边框/文件名下方/统一尺寸/向下滚动：单元格去边框，上方 9 行缩略图区 + 下方 1 行居中文件名（按格宽显示宽度截断、焦点文件名 BOLD+REVERSED）；`grid_cells` 改 floor 完整格尺寸所有格等宽等高（修复尾列/尾行裁剪变小）；`ThumbGrid` 增 `scroll_row`，`grid_scroll_row` 最小滚动保持焦点行可见，渲染只画当前可视行、标题显示 `i/N`；回归 `grid_cells_uniform_full_cells_no_tail_clip`、`grid_cells_empty_area_or_too_small`、`grid_scroll_row_keeps_focus_visible`、`cell_label_truncates_to_cell_width`、`render_grid_borderless_filename_below`、`render_grid_scrolls_to_focus_row`。
-- [ ] IF-4 真实终端图片预览与网格滚动观感人工验收 **deferred**（需人工）：在真实 foot/tmux 终端核对静态 WebP/PNG 正常显示、缩略图无边框与文件名位置、统一尺寸与向下滚动、反复切换无空白/长时间不加载；自动回归覆盖解码/竞态/布局滚动。
+- [ ] IF-4 真实终端图片预览与网格滚动观感人工验收 **deferred**（需人工）：在真实 foot/tmux 终端核对静态 WebP/PNG 正常显示、缩略图无边框与文件名位置、统一尺寸与向下滚动、反复切换无空白/长时间不加载；自动回归覆盖解码/竞态/布局滚动。（2026-12-19 审计：仍有效，待人工验证）
 - [x] IF-5 验收与文档同步：GUIDE/help/STATE/PLAN/CHANGELOG/TASKS 同步；`cargo fmt --check` / `cargo clippy --all-targets -- -D warnings` / `cargo build` / `cargo test -j 1 -- --test-threads=1` / `harness_check` 十六条 / `--version` / `--help` 全过；无新 crate/配置项。
 
 
@@ -2494,14 +2494,14 @@
 - [x] IG2-2 Sixel 超长载荷回退：`SIXEL_MAX_PAYLOAD_BYTES=900_000`；`drain_image_resizes` 在更新协议后检查 `StatefulProtocolType::Sixel.data.len()`，超限置 `fallback_halfblocks`+一次性 `pending_fallback_rebuild` 并清空协议，渲染下一帧用 `resize_protocol_halfblocks` 同 cell 尺度 halfblocks 重建（图片与 PDF 线程协议槽均适用；修复重建条件不得把 halfblocks 编码在途的 protocol_type=None 误判循环）；回归 `imgux_fix2_sixel_payload_threshold_and_halfblocks_fallback_protocol`；pty 实测 diff.png 输出 1471 halfblocks / 0 Sixel，D810 1063 halfblocks / 0 Sixel，01.jpg 仍 Sixel。
 - [x] IG2-3 缩略图紧凑布局与异步加载过渡：`GRID_CELL_W=14/CELL_H=10/IMG_H=9/GAP=1`；`THUMB_MAX_SIDE=512` + `render_dynamic_scaled`（允许等比放大填充，仅网格）与普通预览不放大隔离；`ThumbGrid.visible_rows/visible_paths`、`PreviewJobKind::Thumb`、`AppState.thumb_pending/thumb_generation/schedule_visible_thumbs/reset_thumb_loads`；`render_grid` 只读缓存，缺失格显示 `⠋ 加载中…`（`animations=false`/`NO_COLOR` 静态 `[⋯] 加载中…`），结果收割入 `thumb_cache` 并置 changed，`has_pending_background_work` 覆盖加载在途驱动动画，进入/退出网格重置代次；回归 `imgux_fix2_fit_centered_rect_scaled_allows_upscale_only_for_grid`、`render_grid_shows_loading_spinner_until_cache_hit`、`imgux_fix2_thumb_loader_schedules_visible_only_and_caches`。
 - [x] IG2-4 契约整理、验收与门禁：核对并同步 SPEC / VIEW-CONTRACT（S1/S2 图片序列与翻页、S4 网格无边框/下方文件名/统一尺寸/滚动/紧凑间距/异步加载、图片格式/静态 WebP、Sixel 回退、缓存预取代次、`O` 外部打开、状态栏 `图片 i/N`/`页 p/N`）/ STATUSLINE-CONTRACT / GUIDE / help / NOTES / TASKS / STATE / PLAN / CHANGELOG；`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo build`、`cargo test -j 1 -- --test-threads=1`（本机因 rustc 1.100.1 opt1 LLVM 崩溃以 CARGO_PROFILE_DEV_OPT_LEVEL=0 跑通 1125 lib + 14 CLI）、harness 十六条、`--version` / `--help` 全过；无新 crate/配置项。
-- [ ] IG2-5 真实 foot+tmux+byobu 终端视觉人工验收 **deferred**（需人工）：核对 diff.png/D810 图片正常显示（复杂图回退 halfblocks）、缩略图紧凑布局与文件名间距、S2 Enter 网格盲文加载过渡、滚动与性能；自动回归与 pty 字节流验证已覆盖。
+- [ ] IG2-5 真实 foot+tmux+byobu 终端视觉人工验收 **deferred**（需人工）：核对 diff.png/D810 图片正常显示（复杂图回退 halfblocks）、缩略图紧凑布局与文件名间距、S2 Enter 网格盲文加载过渡、滚动与性能；自动回归与 pty 字节流验证已覆盖。（2026-12-19 审计：仍有效，待人工验证）
 
 ## 222. MD-CHECKBOX — Markdown 表格任务标记与任务列表一致渲染（见 SPEC MD-CHECKBOX / VIEW-CONTRACT §4.5 / NOTES「MD-CHECKBOX 复现与根因」）
 
 - [x] MDC-1 复现/根因与契约先行：NOTES 记录 `pulldown-cmark` 仅列表项产生 `TaskListMarker`、mdcat 2.20.2 `render.rs` 仅对其输出 `[✓]`/`[ ]`，表格单元格 `[ ]`/`[x]`/`[X]` 为普通文本；SPEC MD-CHECKBOX / VIEW-CONTRACT §4.5 写死表格规范化范围与排除区域；TASKS 登记。
 - [x] MDC-2 表格任务标记规范化与回归：`normalize_markdown_table_task_markers` 仅扫描真实 GFM 表格（表头 + 分隔行 + 连续含 `|` 表体，跳过围栏代码块），按未转义且不在行内代码 span 的 `|` 切分单元格，将单元格内联代码之外的 `[x]`/`[X]` 规范化为 `[✓]`，`[ ]` 保持；Markdown worker 调用 mdcat 前接入；普通段落、列表项正文、围栏代码块、单元格内联代码与 CRLF 行尾保持；回归 `md_checkbox_table_task_markers_render_like_task_lists` 验证任务列表 `[ ]`/`[✓]`、表格 `[ ]`/`[x]`/`[X]`、内联代码、代码块、普通段落与 CRLF。
 - [x] MDC-3 文档与门禁：GUIDE / CHANGELOG / PLAN / TASKS / STATE / NOTES / ACCEPTANCE 同步；`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo build`、`cargo test -j 1 -- --test-threads=1`、harness 十六条、`--version` / `--help` 全过；无新 crate/配置项。
-- [ ] MDC-4 真实终端 Markdown 表格预览视觉人工验收 **deferred**（需人工）：在真实终端打开含表格 `[ ]`/`[x]`/`[X]` 与任务列表的 Markdown 核对显示；自动回归已覆盖渲染行内容。
+- [ ] MDC-4 真实终端 Markdown 表格预览视觉人工验收 **deferred**（需人工）：在真实终端打开含表格 `[ ]`/`[x]`/`[X]` 与任务列表的 Markdown 核对显示；自动回归已覆盖渲染行内容。（2026-12-19 审计：仍有效，待人工验证）
 
 ## 223. IMGUX-FIX3 — Sixel 超长载荷自动缩放与缩略图网格交互修正（见 SPEC IMGUX-FIX3 / VIEW-CONTRACT §3.1/§3.5/§4/§4.2 / NOTES「IMGUX-FIX3 复现与根因」）
 
@@ -2509,14 +2509,14 @@
 - [x] IG3-2 Sixel 超长载荷自动缩放：`SIXEL_MAX_PAYLOAD_BYTES=900_000`、`SIXEL_TARGET_PAYLOAD_BYTES=850_000`、`SIXEL_SHRINK_MIN_SCALE=0.10`、`SIXEL_SHRINK_MAX_ATTEMPTS=6`；`ThreadPreview` 保存 `scale/sixel_shrink_attempts/fallback_halfblocks/pending_scale_rebuild`，`drain_image_resizes` 超限按 `next_sixel_shrink_scale` 缩小 `scale` 并重建协议（图片/PDF 共用，路径/页切换重置，耗尽才 halfblocks）；`scale_centered_rect` 用于缩小预览矩形且保持居中/比例；回归 `imgux_fix3_sixel_shrink_scale_and_scaled_rect`（及既有阈值/回退协议测试）；pty fake Sixel 实测 diff.png 输出 1 条 Sixel DCS 872,399B（无 halfblocks）、D810 jpg 723,431B（无 halfblocks）、01.jpg 仍 459,384B 原尺寸 Sixel。
 - [x] IG3-3 网格焦点阴影/循环导航/按键归属/退出清理：`thumbs::grid_move_focus` 纯函数实现 h/l 线性环绕与 j/k 行环绕（末行不足列钳制该行末项）；`render_grid` 焦点格右侧列 `▌` + 底部行 `▀` DarkGray 外侧阴影（仅 gap 文本单元格，不重编码）；`render`/`render_right_pane`/`render_thumb_grid` 将网格期间列表视为失焦、网格标题/边框高亮；`keys.rs` 网格按键分支前置到 frecency 后/右栏焦点与计数前缀前，独立于 `tab.focus` 接管 j/k/h/l/方向/Enter/Esc/w；`Tab::toggle_view` 与关闭路径清 `thumb_grid`，S4 w 清网格并 `reset_thumb_loads`；回归 `grid_move_focus_wraps_rows_and_columns`、`render_grid_borderless_filename_below`（含阴影断言）、`imgux_fix3_grid_owns_keys_when_list_focus_right_and_w_clears_stale_grid`。
 - [x] IG3-4 验收与文档同步：GUIDE/help/CHANGELOG/PLAN/STATE/NOTES/TASKS/SPEC/VIEW-CONTRACT/ACCEPTANCE §223 同步；`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo build`、`cargo test -j 1 -- --test-threads=1`（1129 lib + 14 CLI）、harness 十六条、`--version` / `--help` 全过；无新 crate/配置项。
-- [ ] IG3-5 真实 foot+tmux+byobu 终端视觉人工验收 **deferred**（需人工）：核对 diff.png/D810 自动缩小后 Sixel 清晰度与尺寸、网格焦点外侧阴影观感、循环导航、S2 Enter 后网格按键与退出/再 w 行为；自动回归与 pty 字节流验证已覆盖。
+- [ ] IG3-5 真实 foot+tmux+byobu 终端视觉人工验收 **deferred**（需人工）：核对 diff.png/D810 自动缩小后 Sixel 清晰度与尺寸、网格焦点外侧阴影观感、循环导航、S2 Enter 后网格按键与退出/再 w 行为；自动回归与 pty 字节流验证已覆盖。（2026-12-19 审计：仍有效，待人工验证）
 
 ## 224. IMGUX-FIX4 — 缩略图网格 Enter 焦点、协议缓存与文件名下划线焦点（见 SPEC IMGUX-FIX4 / VIEW-CONTRACT §3.1/§3.5/§4.2 / design-tokens / NOTES「IMGUX-FIX4 复现与根因」）
 
 - [x] IG4-1 复现/根因与契约先行：NOTES 记录 S4 Enter 未置 `preview_focus`/键位表导致回列表、`render_grid` 每帧 clone 解码图并同步 `encode_for_area_mode` 重编码全部可见缩略图导致焦点返回/按键卡顿、焦点外侧阴影/反显不常规的根因；SPEC IMGUX-FIX4 / VIEW-CONTRACT §3.1/§3.5/§4.2/§3.3.1 / design-tokens 写死 Enter→S2、协议缓存、仅文件名下部主题焦点色下划线；TASKS 登记。
 - [x] IG4-2 网格 Enter 焦点、协议缓存与焦点高亮：S4 Enter 后 `preview_focus=true` + `input.switch_mode_map(Some("view"))`，再次 Enter 回网格定位当前图；`ThumbGrid.protocol_cache`（`CachedThumbProtocol`，key 含 path/矩形宽高/fw/fh/协议名）+ `ImageEngine::encode_for_area_scaled` 单格编码，命中直接 `Image::new(&protocol)` 不 clone 解码图/不重编码，容量 128 满清空；`render_grid` 移除外侧阴影与文件名反显，焦点文件名使用 `pane_border_style(true)` 主题焦点色 + `BOLD | UNDERLINED`；回归 `imgux_fix4_grid_enter_returns_to_preview_focus_and_reenters_grid`、`render_grid_reuses_cached_protocols_without_decoded_image`、更新 `render_grid_borderless_filename_below`（下划线/无阴影断言）。
 - [x] IG4-3 验收与文档同步：GUIDE/help/CHANGELOG/PLAN/STATE/NOTES/TASKS/SPEC/VIEW-CONTRACT/design-tokens/ACCEPTANCE §224 同步；`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo build`、`cargo test -j 1 -- --test-threads=1`（1131 lib + 14 CLI）、harness 十六条、`--version` / `--help` 全过；无新 crate/配置项。
-- [ ] IG4-4 真实 foot+tmux+byobu 终端视觉/交互人工验收 **deferred**（需人工）：切到 opencode/浏览器再回 rvifm 核对缩略图恢复与 j/k/h/l 即时响应、网格焦点文件名主题色下划线观感、Enter 在预览/网格往返；自动回归与 pty fake Sixel 字节流验证已覆盖。
+- [ ] IG4-4 真实 foot+tmux+byobu 终端视觉/交互人工验收 **deferred**（需人工）：切到 opencode/浏览器再回 rvifm 核对缩略图恢复与 j/k/h/l 即时响应、网格焦点文件名主题色下划线观感、Enter 在预览/网格往返；自动回归与 pty fake Sixel 字节流验证已覆盖。（2026-12-19 审计：仍有效，待人工验证）
 
 
 ## 225. FIX-BMARK-TAG — marks / bmark / tag 确认问题集中修复（见 SPEC M3/M16/M25-2 / FRECENCY-CONTRACT §2.3 / NOTES「FIX-BMARK-TAG 复现与根因」）
@@ -2535,7 +2535,7 @@
 - [x] U1218-3 预览与元数据：METADATA 首行去 basename/徽标直接字段区；路径行仅在标题栏按显示宽度放不下完整路径时显示；Owner 显示实际属主（Unix uid→`/etc/passwd` 用户名，查不到回落 uid；非 Unix 显示 `—`）；未索引压缩文件统一显示 METADATA 面板；二进制 `w`/`:view` 默认不自动 hex（普通信息/元数据），`:binary`/`:hex` 显式进入 hex 完整视图并支持既有翻页/滚动/`:goto`/S2 键位与鼠标滚动；PDF 默认 `pdf_prefer_image=true` 优先视觉页，S1 即后台渲染无需先 `Tab`，保留 false 回退文本，渲染线程不同步栅格化/解码，≥64MiB 首页护栏不变；预览区获焦（S2/S3、frecency 预览焦点）鼠标滚轮滚动预览内容并钳制，不移动底层列表光标；回归 `pview_metadata_*`、`ux_fix_1218_metadata_owner_uses_real_user`、`ux_fix_1218_preview_focus_wheel_scrolls_preview_content`、更新 `m39_1_hex_viewer_binary_and_goto`、配置默认/模板测试与 `preview_fix_s1_pdf_visual_*`。
 - [x] U1218-4 归档/列/过滤/`grep`：VFS 时间/权限/可执行位覆盖 zip（DOS 1980 哨兵/零时间归一 None 不伪造，显式目录元数据保留、隐式父目录 None）、tar/tar.gz/tar.xz/tar.bz2/tar.zst、7z（FILETIME + WinAttributes Unix 扩展）、rar（仅 Unix host unix_mode）；ISO/deb 无元数据保持 None；`:extract`（同步与后台 `execute_extract_job`）与归档内 `yy`→`p/P` 均恢复文件与显式/选中目录根的 mtime 与 Unix 权限/可执行位（目录延后深度降序恢复，格式未存跳过不伪造）；lazy_attrs 下左右两侧（含非焦点栏）可见区统一补齐 size/mtime/perm；Esc 清 glob/类型过滤按名保留高亮条目与视口相对位置；`:grep` 本地后台 worker 流式进 LiveFind S2、退出协作停止、非法正则同步报错、完成后状态栏更新结果数，保持范围/单文件上限/跳过二进制/截断语义；回归 `ux_fix_1218_zip_dos_1980_sentinel_and_dir_metadata`、`ux_fix_1218_tar_dir_metadata_visible`、`ux_fix_1218_extract_job_restores_file_and_dir_metadata`、`ux_fix_1218_archive_yyp_restores_file_and_dir_metadata`、`ux_fix_1218_fill_visible_attrs_both_panes`、`ux_fix_1218_esc_clear_filters_preserves_cursor_and_viewport`、`ux_fix_1218_grep_async_streams_results_and_rejects_bad_regex`。
 - [x] U1218-5 文档与门禁：SPEC / NOTES / GUIDE / help / README / CHANGELOG / 各契约（VIEW §9-10、COMMAND §11、SEARCH §1.1、ARCHIVE §9、FRECENCY §3.2/3.2.1）/ ACCEPTANCE §226 / PLAN / STATE / TASKS 同步；L0 全过（fmt / clippy all-targets -D warnings / build / `cargo test -- --test-threads=1` 1151 lib + 14 CLI 串行 / `#[test]` 声明 1158 / harness 十六条 / `--version` / `--help`）；无新 crate、未改事件 schema/评分衰减公式、`pick`/`list` 只读红线不变、不自动发版。
-- [ ] U1218-M 真实终端视觉/交互人工复测 **deferred**（需人工）：外部 picker 弹窗/预览观感与响应、`:file` 菜单交互、PDF 默认视觉 S1 与鼠标滚轮、归档 VFS 日期/权限列与解压属性；自动 TestBackend/单测已覆盖逻辑与回归。
+- [ ] U1218-M 真实终端视觉/交互人工复测 **deferred**（需人工）：外部 picker 弹窗/预览观感与响应、`:file` 菜单交互、PDF 默认视觉 S1 与鼠标滚轮、归档 VFS 日期/权限列与解压属性；自动 TestBackend/单测已覆盖逻辑与回归。（2026-12-19 审计：仍有效，待人工验证）
 
 
 ## 227. UX-FIX-1219 — 列表/交互细节、弹窗外保留、预览分类与鼠标滚轮区域（见 SPEC UX-FIX-1219 / NOTES「UX-FIX-1219 复现与根因」）
@@ -2548,4 +2548,4 @@
 - [x] U1219-3 归档预览头与未知类型：有索引/成员归档预览不再重复「归档 <路径>（N 项，只读）」头；未知/未匹配类型仅 METADATA 面板，默认 `w`/`:view` 不自动 hex（显式 `:binary`/`:hex` 保留），已知文本/嗅探文本仍文本；回归 `m454b_archive_preview_members_and_fallbacks`、`ux_fix_1219_unknown_extensionless_elf_is_unknown_and_no_auto_hex`、`m454b_viewer_nul_file_shows_info_panel_not_garbage`、`m39_1_hex_viewer_binary_and_goto`。
 - [x] U1219-3 鼠标滚轮区域优先：按指针命中左/右目录栏（滚所在栏光标）、预览区（滚预览并按行钳制）、LiveFind/frecency 列表或预览；区域外回退焦点区域；`:view` 各布局与 zoom 几何与渲染同源；回归 `ux_fix_1219_mouse_wheel_scrolls_pointer_pane_not_focus`、`ux_fix_1219_mouse_wheel_live_find_list_and_preview_by_pointer`、`ux_fix_1218_preview_focus_wheel_scrolls_preview_content`、`m41_3_mouse_click_focus_and_highlight_both_panes`、`alignmouse_scroll_wheel_in_viewer`。
 - [x] U1219-4 文档与门禁：SPEC/NOTES/TASKS/FRECENCY/VIEW/COMMAND/SEARCH/ARCHIVE/LIST 契约/GUIDE/help/CHANGELOG/PLAN/STATE/ACCEPTANCE §227 同步；L0 全过（fmt / clippy all-targets -D warnings / build / 全量测试 / harness 十六条 / `--version` / `--help`）；无新 crate、未改事件 schema/评分衰减、`pick`/`list` 只读、不自动发版。
-- [ ] U1219-M 真实终端外部 picker 弹窗保留底层（含 tmux/byobu）、`:file` 浮窗背景、鼠标滚轮区域与预览视觉手工复测 **deferred**（需人工）：自动 TestBackend/回归已覆盖逻辑与几何。
+- [ ] U1219-M 真实终端外部 picker 弹窗保留底层（含 tmux/byobu）、`:file` 浮窗背景、鼠标滚轮区域与预览视觉手工复测 **deferred**（需人工）：自动 TestBackend/回归已覆盖逻辑与几何。（2026-12-19 审计：仍有效，待人工验证）

@@ -128,7 +128,7 @@
 - [x] M11-3 系统 opener 默认层：`gio open` / `xdg-open` / `open` / `start`
 - [x] M11-4 TOML opener 配置解析：`opener` 定义 + `prepend` / `append` / `replace` 规则
 - [x] M11-5 规则匹配：`mime` 优先，`name` 回退，按顺序取第一个
-- [deferred] M11-6 验证：Alacritty 下图片显示（deferred：需真实终端）
+- [x] M11-6 验证：Alacritty 下图片显示（2026-12-19 用户确认 Alacritty halfblocks 已实测；已解决关闭，ACCEPTANCE §31 清单 2–6 仍 deferred 待人工验证）
 - [x] M11-7 验证：零配置下 `Enter` 打开文件走系统默认，不报错
 - [x] M11-8 集成 `office_oxide`（~0.1.16 锁定，实际 0.1.17；DOCX/XLSX/PPTX/DOC/XLS/PPT 文本提取，零外部工具）
 - [x] M11-9 Office 提取接入 PreviewRenderer（`PreviewKind::Office` 分流 + 提取失败友好提示，TUI/pick 同源）
@@ -498,7 +498,7 @@
 - [x] M40-1 criterion 性能基准（启动/10 万项/排序/replay/1GB 吞吐；见 SPEC M40-1；2026-11-21 完成：lib 化（src/lib.rs 模块树共享，main.rs 仅 CLI 分派）+ benches/rvifm_bench.rs 五组 + docs/bench.md 基线（本机 rustc 1.99.1：100k 加载 6.83s≈68µs/条目记为潜在优化点、1GB 复制 1.79GB/s、replay 10 万事件 65ms、自然排序 10k 3.26ms）；顺带修 TransferDirection pub（lib 化 private_interfaces）+ README 状态句漂移，443 单测）
 - [x] M40-2 cargo-fuzz 模糊测试（归档解析/路径规范化/反序列化；见 SPEC M40-2；2026-11-21 完成：fuzz/ 独立工作区（5 靶——zip/tar.gz/7z 解析驱动 + normalize_inner·normalize_lexical 路径 + EntryRecord 反序列化）+ CI fuzz job（ubuntu nightly + cargo-fuzz，3×120s 归档 + 2×60s 路径/反序列化 ≈10 分钟总量，rss/max_len 护栏）；24h 本地长跑 deferred（libFuzzer 需 nightly/Linux——Windows 本机不可跑，随 Linux 开发机执行后回填 NOTES）；normalize_lexical pub 化）
 - [x] M40-3 proptest 属性测试（glob/自然排序/撤销栈；见 SPEC M40-3；2026-11-21 完成：三组十属性——glob 4（`*` 任意/字面量等值/`*p*` 包含/`?` 计数）+ 自然排序 3（对称性/数字感知/幂等）+ 撤销 3（rename roundtrip/create 移除/逆序恢复空态）；**抓到并修复真实缺陷**——natural_cmp 非全序（Equal 非传递 → std sort panic，M24-2 起 shipped），重写为分块比较 + 回归测试，见 NOTES；454 单测 + 8 cli）
-- [deferred] M40-4 覆盖率 ≥75%（核心模块；见 SPEC M40-4；2026-11-21 完成 4/5——cargo-llvm-cov 实测：ops **79.70%**（+6.6pt，trash clear/purge 注入形态 + create_link 自动化 + auto_rename/Checksum 测试）、frecency 83.04% ✓、archive 94.52% ✓、keymap 91.27% ✓；**deferred：remote/sftp.rs 15.57%**——actor 线程需真实 SSH 服务器（russh connect_async 硬路径，mock 无法穿透；CI 无 sshd 配置），需 CI sshd 服务或 sftp mock server + coverage 运行，环境绑定缺口见 NOTES；顺带修复 junction undo EPERM 真实缺陷（undo_op Create 臂 is_symlink 分支 remove_file 对目录型 reparse point 报拒绝访问 → remove_dir 优先回退 remove_file））
+- [deferred] M40-4 覆盖率 ≥75%（核心模块；见 SPEC M40-4；2026-11-21 完成 4/5——cargo-llvm-cov 实测：ops **79.70%**（+6.6pt，trash clear/purge 注入形态 + create_link 自动化 + auto_rename/Checksum 测试）、frecency 83.04% ✓、archive 94.52% ✓、keymap 91.27% ✓；**deferred：remote/sftp.rs 15.57%**——actor 线程需真实 SSH 服务器（russh connect_async 硬路径，mock 无法穿透；CI 无 sshd 配置），需 CI sshd 服务或 sftp mock server + coverage 运行，环境绑定缺口见 NOTES；顺带修复 junction undo EPERM 真实缺陷（undo_op Create 臂 is_symlink 分支 remove_file 对目录型 reparse point 报拒绝访问 → remove_dir 优先回退 remove_file））（2026-12-19 审计：仍有效；依赖 CI sshd 或 mock server 环境）
 - [x] M40-5 供应链（cargo-deny/audit/SBOM/SHA256；见 SPEC M40-5；2026-11-21 完成：deny.toml（许可证白名单/通告 fail/来源锁定）+ **sevenz-rust → sevenz-rust2 迁移**（RUSTSEC-2026-0246 弃维护 + 提取穿越——ArchiveReader/ArchiveWriter/ArchiveEntry API 映射 + Error::Io 直接构造，read-only 用法回归测试过）+ RUSTSEC-2023-0071（rsa Marvin Attack）与 RUSTSEC-2024-0320（yaml-rust 弃维护，syntect 传递）带理由豁免 + CI supply-chain job（deny/audit/SBOM artifact）+ release job SHA256SUMS.txt；cargo deny check 四项全绿本机实测，audit 本机 DB 拉取网络抖动（deny 同库 advisories 已过））
 - [x] M40-6 macOS CI + aarch64 Linux 归档（见 SPEC M40-6；2026-11-21 完成：test 矩阵加 macos-latest（fmt/clippy/build/test，sshd 探测测试自动 skip）+ release 矩阵加 aarch64-unknown-linux-gnu 腿（gcc-aarch64-linux-gnu 链接器注入 .cargo/config.toml，SHA256SUMS 统一覆盖）；aws-lc-sys aarch64 交叉构建首跑 CI 验证）
 - [x] M40-7 1.0.0 发布（CHANGELOG 完整 + crates.io；见 SPEC M40-7；2026-11-22 完成：CHANGELOG/版本号/tag v1.0.0 → run 44984795450 全绿 + GitHub Release 四归档+SHA256SUMS；发布修红三层——aarch64 c_char E0308 本地交叉复现修复、smoke 交叉产物 ELF 断言替代 qemu（apt 装 qemu runner 不稳）、annotate_errors.sh 注解精确化；**crates.io 已上线（本机凭据 publish + API 验证 newest/max=1.0.0）**）
@@ -621,7 +621,7 @@
 
 - [x] GAP-1 M10-5 收尾：keymap TOML 分层接线（config.rs 解析 prepend/append/replace 并合并进 InputState.keymap——当前仅默认表，用户绑定不可用；NAV-3 的推荐映射示例依赖此项）
 - [x] GAP-2 M8 收尾：TUI 退出时批量追加会话访问事件（SPEC §4.6"退出时批量追加"未实现——会话访问退出即丢，drain 各 tab history → append_events；NAV-4 的会话合并只覆盖即时可见性）
-- [deferred] GAP-3 渲染测试受宿主配置影响（2026-12-05 REPLACE-2 门禁中发现，deferred 不阻塞当前批次）：`renders_active_tab_list_and_status_bar` / `sl3seg_input_modes_render_three_segments` 在宿主存在 `~/.config/rvifm/config.toml`（`theme = "gruvbox-dark"`）时失败、隔离 HOME 后通过——违反 AGENTS §7「测试不得由宿主环境改变结果」；需在测试内隔离配置目录（`config_path` / 主题激活的读取点）
+- [deferred] GAP-3 渲染测试受宿主配置影响（2026-12-05 REPLACE-2 门禁中发现，deferred 不阻塞当前批次）：`renders_active_tab_list_and_status_bar` / `sl3seg_input_modes_render_three_segments` 在宿主存在 `~/.config/rvifm/config.toml`（`theme = "gruvbox-dark"`）时失败、隔离 HOME 后通过——违反 AGENTS §7「测试不得由宿主环境改变结果」；需在测试内隔离配置目录（`config_path` / 主题激活的读取点）（2026-12-19 审计：仍有效；当前 HEAD c9df679 可复现，依赖测试内隔离配置目录修复，待另立 FIX/确认）
 
 ## FIX-7 — 双栏焦点能力一致性（2026-11-24 增补；用户确认）
 
@@ -648,8 +648,7 @@
 
 - [x] FIX-9-1 Linux IBus/Fcitx/Fcitx5 命令后端、`[ime]` 配置及输入模式边界保存/切换/恢复接线；零新增依赖（见 SPEC FIX-9）
 - [x] FIX-9-2 用户文档、内置帮助与 tutor 验收项同步（见 SPEC FIX-9-3）
-- [deferred] FIX-9-M1 在真实 Linux IBus/Fcitx 桌面会话人工验证进入/离开文本输入模式与退出恢复（见 SPEC FIX-9）
-- [deferred] FIX-9-CI Windows/macOS 编译分支在对应 CI runner 补验（本地仅有 Linux target，见 SPEC FIX-9）
+- [x] FIX-9-CI Windows/macOS 编译分支在对应 CI runner 补验（本地仅有 Linux target，见 SPEC FIX-9；2026-12-19 已解决：ci.yml 矩阵 ubuntu/windows/macos + run 50295137702 三平台 test jobs success）
 
 - [x] FIX-8-1 统一 TUI frecency 焦点面板、查询高亮、鼠标跳转、`:view` 预览复用及文档收尾（2026-11-24：`o`/`:j`/`:J` 共用面板；README/GUIDE/help/tutor 同步；546 单测 + 12 集成全绿）
 
@@ -991,7 +990,7 @@
 - [x] M85-1 ThreadProtocol + 独立 generation + 矩形缓存（见 SPEC M85）
 - [x] M85-2 像素上限/Nearest/超时配置（见 SPEC M85）
 - [x] M85-3 文档/验收/门禁（见 SPEC M85）
-- [deferred] M85-1b 磁盘已编码协议缓存（deferred：ratatui-image 不公开编码字节；见 NOTES）
+- [deferred] M85-1b 磁盘已编码协议缓存（deferred：ratatui-image 不公开编码字节；见 NOTES）（2026-12-19 审计：仍有效；依赖 ratatui-image fork 或自写编码器，待后续独立批次）
 
 ## REL-7 — v1.5.0 发布（2026-11-27 用户授权，覆盖此前「不发布」口径）
 
@@ -1047,7 +1046,7 @@
 - [x] M91-3 下载流式化（read_range 循环写 .part）（见 SPEC M91；2026-11-28 完成：m913 + m322 现场保留）
 - [x] M91-4 队列双向 + 暂停/恢复/重试 + 进度（见 SPEC M91；2026-11-28 完成：m914 + p/r/x 键 + Download 消费）
 - [x] M91-5 max_in_memory_bytes 护栏与失败降级（见 SPEC M91；2026-11-28 完成：m915 + 超限降级为流式下载队列）
-- [deferred] M91-6 1GB 断网三次续传 + 内存 < 64MB 验收（deferred：真实环境；m916 模拟三次重连通过）
+- [deferred] M91-6 1GB 断网三次续传 + 内存 < 64MB 验收（deferred：真实环境；m916 模拟三次重连通过）（2026-12-19 审计：仍有效；待人工验证，需真实 1GB 断网环境）
 
 ## M92 — 目录性能（2026-11-28 蒸馏，见 SPEC M92 节）
 
@@ -1069,8 +1068,8 @@
 ## M94 — 质量债（2026-11-28 蒸馏，见 SPEC M94 节）
 
 - [x] M94-1 移除 10 个模块的文件级 allow(dead_code)（见 SPEC M94；2026-11-28 完成：clippy -D warnings 全绿，仅 parse_pick_args 按符号保留）
-- [deferred] M94-2 sftp 覆盖率 ≥60%（deferred：需 CI sshd 容器或 mock server 环境，非本机可闭环）
-- [deferred] M94-3 fuzz 24h 长跑回填结果（deferred：需 24h 长跑环境，CI 保持 10 分钟）
+- [deferred] M94-2 sftp 覆盖率 ≥60%（deferred：需 CI sshd 容器或 mock server 环境，非本机可闭环）（2026-12-19 审计：仍有效；依赖 CI sshd 或 mock server 环境）
+- [deferred] M94-3 fuzz 24h 长跑回填结果（deferred：需 24h 长跑环境，CI 保持 10 分钟）（2026-12-19 审计：仍有效；依赖 24h 长跑环境）
 - [x] M94-4 拆分 app/tests.rs（2026-12-03：拆为 13 个主题子模块 + 保留 helper 主文件；编译/测试行为不变，22 项环境相关既有失败与拆分前一致）
 - [x] M94-5 错误类型化 AppError（见 SPEC M94；2026-11-28 完成：AppErrorKind + git 错误提示 + m945）
 
@@ -1227,7 +1226,7 @@
 - [x] M117-2 解码超时/失败兜底（5 秒超时 + 失败提示与冷却重试）（见 SPEC M117；2026-11-30 完成：m1172/m1173）
 - [x] M117-3 预览区内居中等比 fit（协议尺度、不放大、不裁剪）（见 SPEC M117；2026-11-30 完成：fit_centered_rect + m1174/m1175）
 - [x] M117-4 文档/验收/门禁（见 SPEC M117；2026-11-30 完成）
-- [deferred] M117-5 真实终端下 Sixel/Kitty 居中缩放视觉验证（人工 deferred，需 foot 终端复现定位；2026-12-03 用户实测：Alacritty halfblocks 兜底居中正常；foot Sixel 不居中，rect 层三协议同矩形，需在 foot 复现定位终端侧渲染差异）
+- [deferred] M117-5 真实终端下 Sixel/Kitty 居中缩放视觉验证（人工 deferred，需 foot 终端复现定位；2026-12-03 用户实测：Alacritty halfblocks 兜底居中正常；foot Sixel 不居中，rect 层三协议同矩形，需在 foot 复现定位终端侧渲染差异）（2026-12-19 审计：仍有效；待人工验证，需 foot Sixel 复现）
 
 ## M118 — 用户实测批次 3（2026-11-30，见 SPEC M118 节）
 
@@ -1446,8 +1445,8 @@
 - [x] I18N-1 `README.en.md` 头部加翻译基线注释 + 中文 README 加英文入口（2026-12-03：WIP `84b2390` + 本次补基线，已验收）
 - [x] I18N-2 `doc_metrics.py --json` 输出 `version` + 英文档基线 hash；R16 校验版本/过期数字/入口链接，英文档不进指标扫描（2026-12-03：harness 十六条全绿）
 - [x] I18N-3 `GUIDE.en.md` + tutor 界面文字英文化（第一梯队完整版，头部标基线 `@ 5950253`；2026-12-03：tutor.rs 沙箱提示/错误消息英文化 + GUIDE.en.md 从 267 行补齐到 438 行，覆盖完整修仙境界表 + §13 详细命令表 + Later additions M99–M124 完整翻译 + TUTOR-BADGE 视觉规格）
-- [deferred] I18N-4 tutor 126 项条目内容英文版（第二梯队，等 L1 稳定且有国际用户反馈后再做）
-- [deferred] I18N-5 TUI 全面 i18n：`help.txt`/状态消息/配置模板（L3，另立里程碑）
+- [deferred] I18N-4 tutor 126 项条目内容英文版（第二梯队，等 L1 稳定且有国际用户反馈后再做）（2026-12-19 审计：仍有效；待 L1 稳定且有国际用户反馈后开展）
+- [deferred] I18N-5 TUI 全面 i18n：`help.txt`/状态消息/配置模板（L3，另立里程碑）（2026-12-19 审计：仍有效；依赖另立 L3 里程碑）
 
 ## SORT — 排序弹窗、归档返回保持与每 pane 持久化（2026-12-03 蒸馏，见 SPEC SORT 节；**用户指令优先批次**）
 
@@ -1626,7 +1625,7 @@
 - [x] IME-FOCUS-1 焦点判定三态：焦点事件 / X11 活动窗口比对 / 未知，判定逻辑为可单测的纯函数（见 SPEC IME-FOCUS 1；2026-12-06 完成：`ime_focus_verdict` 纯函数 + `focus_event_snapshot` 事件通道可信度；X11 比对经 `xprop` 取 `_NET_ACTIVE_WINDOW`/`_NET_WM_PID`，tmux 内经 `#{client_pid}` 沿 `/proc` 父进程链比对，仅在确认需要切换时执行）
 - [x] IME-FOCUS-2 策略与配置：`[ime] probe = focused | always | off`，焦点未知时不后台强制，模式边界切换保留（见 SPEC IME-FOCUS 2；2026-12-06 完成：默认 `focused`；周期探测改发 `ProbeEnglish` 并由 worker 按策略判定；`off` 不发，`always` 保持旧行为；Normal Esc / 回焦 / 模式边界仍走 `force_english`）
 - [x] IME-FOCUS-3 `rvifm doctor` IME 诊断与 `focus-events` 提示，GUIDE / help / CHANGELOG（见 SPEC IME-FOCUS 3；2026-12-06 完成：`ime::doctor_report` 输出 probe/后端/复用环境/焦点事件/X11 判定，tmux·screen 内提示开启 `focus-events`；GUIDE、help.txt、CHANGELOG 同步）
-- [deferred] IME-FOCUS-4 真实桌面验证：X11 + byobu / 原生终端 / Wayland（人工验收 deferred：需真实桌面会话，自动可验收部分已由 IME-FOCUS-1…3 覆盖，2026-12-06）
+- [deferred] IME-FOCUS-4 真实桌面验证：X11 + byobu / 原生终端 / Wayland（人工验收 deferred：需真实桌面会话，自动可验收部分已由 IME-FOCUS-1…3 覆盖，2026-12-06）（2026-12-19 审计：仍有效；待人工验证，需真实桌面会话）
 
 ## DOC-IME — 输入法强制平台表述修正（2026-12-06 用户指令；文档修正，见 AGENTS §8.3）
 
@@ -2293,7 +2292,7 @@
 - [x] UX-FIX-1219-2 列表与交互细节（FIX/FEAT）：dd/DD/tag 删除同步 frecency 与 undo 恢复；移除 `:keyword` 命令/文档/tutor/补全并同步计数；o/O/:find/外部 picker 名称类型色 + 查询高亮保色；目录/预览/搜索 Esc 清除匹配高亮；回归（2026-12-19 完成：新增 11 项 `ux_fix_1219_*` 回归）
 - [x] UX-FIX-1219-3 弹窗/预览/滚轮（FIX/FEAT）：外部 picker 固定视口保留底层 + 预览标题同行对齐；`:file` 菜单仅遮弹窗；归档有索引去重复头；未知类型仅 METADATA + 禁自动 hex；鼠标滚轮指针区域优先回退焦点；回归（2026-12-19 完成）
 - [x] UX-FIX-1219-4 验收与文档同步（DOC）：GUIDE/help/CHANGELOG/ACCEPTANCE §227/PLAN/STATE/NOTES/TASKS/契约同步；L0 全过（2026-12-19 完成）
-- [deferred] UX-FIX-1219-M 真实终端外部 picker 保留底层（含 tmux/byobu）、`:file` 浮窗背景、鼠标滚轮区域与预览视觉人工复测（deferred：需人工；自动 TestBackend/回归已覆盖）
+- [deferred] UX-FIX-1219-M 真实终端外部 picker 保留底层（含 tmux/byobu）、`:file` 浮窗背景、鼠标滚轮区域与预览视觉人工复测（deferred：需人工；自动 TestBackend/回归已覆盖）（2026-12-19 审计：仍有效；待人工验证，需真实终端）
 
 
 ## STATE-SLIM — STATE.md 瘦身与格式规范（2026-12-19 用户指令；见 AGENTS §3/§8 / NOTES「STATE 瘦身计划」）
@@ -2311,5 +2310,5 @@
 > 来源：用户指令——对 `docs/TASKS.md` 全部 `[deferred]` 项与 `docs/ACCEPTANCE.md` 全部未勾项逐项审计（已解决/仍有效/已过时），按判定清理并在 NOTES 留痕；只改文档、不改代码、不自动发版。编号冲突检查：`DEFERRED-` 前缀在 docs/ 与 src/ 零命中。顺序：DEFERRED-AUDIT → DEFERRED-CLEAN → DEFERRED-DOC。
 
 - [x] DEFERRED-AUDIT 逐项审计 TASKS 14 项 deferred + ACCEPTANCE 183 项未勾，完整表写入 NOTES（ID/判定/依据/处理建议）；不改 deferred 状态
-- [ ] DEFERRED-CLEAN 按审计表执行清理：已解决关闭/补勾、已过时移除、仍有效保留并标注待人工验证/依赖条件；NOTES 留逐项处置
+- [x] DEFERRED-CLEAN 按审计表执行清理：已解决关闭/补勾、已过时移除、仍有效保留并标注待人工验证/依赖条件；NOTES 留逐项处置
 - [ ] DEFERRED-DOC NOTES 汇总（移除/保留/补勾）与 TASKS/ACCEPTANCE/STATE 一致性核对，L0 门禁与收尾
