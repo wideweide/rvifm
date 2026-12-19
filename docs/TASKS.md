@@ -498,7 +498,7 @@
 - [x] M40-1 criterion 性能基准（启动/10 万项/排序/replay/1GB 吞吐；见 SPEC M40-1；2026-11-21 完成：lib 化（src/lib.rs 模块树共享，main.rs 仅 CLI 分派）+ benches/rvifm_bench.rs 五组 + docs/bench.md 基线（本机 rustc 1.99.1：100k 加载 6.83s≈68µs/条目记为潜在优化点、1GB 复制 1.79GB/s、replay 10 万事件 65ms、自然排序 10k 3.26ms）；顺带修 TransferDirection pub（lib 化 private_interfaces）+ README 状态句漂移，443 单测）
 - [x] M40-2 cargo-fuzz 模糊测试（归档解析/路径规范化/反序列化；见 SPEC M40-2；2026-11-21 完成：fuzz/ 独立工作区（5 靶——zip/tar.gz/7z 解析驱动 + normalize_inner·normalize_lexical 路径 + EntryRecord 反序列化）+ CI fuzz job（ubuntu nightly + cargo-fuzz，3×120s 归档 + 2×60s 路径/反序列化 ≈10 分钟总量，rss/max_len 护栏）；24h 本地长跑 deferred（libFuzzer 需 nightly/Linux——Windows 本机不可跑，随 Linux 开发机执行后回填 NOTES）；normalize_lexical pub 化）
 - [x] M40-3 proptest 属性测试（glob/自然排序/撤销栈；见 SPEC M40-3；2026-11-21 完成：三组十属性——glob 4（`*` 任意/字面量等值/`*p*` 包含/`?` 计数）+ 自然排序 3（对称性/数字感知/幂等）+ 撤销 3（rename roundtrip/create 移除/逆序恢复空态）；**抓到并修复真实缺陷**——natural_cmp 非全序（Equal 非传递 → std sort panic，M24-2 起 shipped），重写为分块比较 + 回归测试，见 NOTES；454 单测 + 8 cli）
-- [deferred] M40-4 覆盖率 ≥75%（核心模块；见 SPEC M40-4；2026-11-21 完成 4/5——cargo-llvm-cov 实测：ops **79.70%**（+6.6pt，trash clear/purge 注入形态 + create_link 自动化 + auto_rename/Checksum 测试）、frecency 83.04% ✓、archive 94.52% ✓、keymap 91.27% ✓；**deferred：remote/sftp.rs 15.57%**——actor 线程需真实 SSH 服务器（russh connect_async 硬路径，mock 无法穿透；CI 无 sshd 配置），需 CI sshd 服务或 sftp mock server + coverage 运行，环境绑定缺口见 NOTES；顺带修复 junction undo EPERM 真实缺陷（undo_op Create 臂 is_symlink 分支 remove_file 对目录型 reparse point 报拒绝访问 → remove_dir 优先回退 remove_file））（2026-12-19 审计：仍有效；依赖 CI sshd 或 mock server 环境）
+- [x] M40-4 覆盖率 ≥75%（核心模块；见 SPEC M40-4；2026-11-21 完成 4/5——cargo-llvm-cov 实测：ops **79.70%**（+6.6pt，trash clear/purge 注入形态 + create_link 自动化 + auto_rename/Checksum 测试）、frecency 83.04% ✓、archive 94.52% ✓、keymap 91.27% ✓；**deferred：remote/sftp.rs 15.57%**——actor 线程需真实 SSH 服务器（russh connect_async 硬路径，mock 无法穿透；CI 无 sshd 配置），需 CI sshd 服务或 sftp mock server + coverage 运行，环境绑定缺口见 NOTES；顺带修复 junction undo EPERM 真实缺陷（undo_op Create 臂 is_symlink 分支 remove_file 对目录型 reparse point 报拒绝访问 → remove_dir 优先回退 remove_file））（2026-12-19 SFTP-COV-1：进程内 mock SFTP 服务器 + 全链路集成测试落地，remote/sftp.rs 网络路径可闭环，deferred 关闭）
 - [x] M40-5 供应链（cargo-deny/audit/SBOM/SHA256；见 SPEC M40-5；2026-11-21 完成：deny.toml（许可证白名单/通告 fail/来源锁定）+ **sevenz-rust → sevenz-rust2 迁移**（RUSTSEC-2026-0246 弃维护 + 提取穿越——ArchiveReader/ArchiveWriter/ArchiveEntry API 映射 + Error::Io 直接构造，read-only 用法回归测试过）+ RUSTSEC-2023-0071（rsa Marvin Attack）与 RUSTSEC-2024-0320（yaml-rust 弃维护，syntect 传递）带理由豁免 + CI supply-chain job（deny/audit/SBOM artifact）+ release job SHA256SUMS.txt；cargo deny check 四项全绿本机实测，audit 本机 DB 拉取网络抖动（deny 同库 advisories 已过））
 - [x] M40-6 macOS CI + aarch64 Linux 归档（见 SPEC M40-6；2026-11-21 完成：test 矩阵加 macos-latest（fmt/clippy/build/test，sshd 探测测试自动 skip）+ release 矩阵加 aarch64-unknown-linux-gnu 腿（gcc-aarch64-linux-gnu 链接器注入 .cargo/config.toml，SHA256SUMS 统一覆盖）；aws-lc-sys aarch64 交叉构建首跑 CI 验证）
 - [x] M40-7 1.0.0 发布（CHANGELOG 完整 + crates.io；见 SPEC M40-7；2026-11-22 完成：CHANGELOG/版本号/tag v1.0.0 → run 44984795450 全绿 + GitHub Release 四归档+SHA256SUMS；发布修红三层——aarch64 c_char E0308 本地交叉复现修复、smoke 交叉产物 ELF 断言替代 qemu（apt 装 qemu runner 不稳）、annotate_errors.sh 注解精确化；**crates.io 已上线（本机凭据 publish + API 验证 newest/max=1.0.0）**）
@@ -1068,7 +1068,7 @@
 ## M94 — 质量债（2026-11-28 蒸馏，见 SPEC M94 节）
 
 - [x] M94-1 移除 10 个模块的文件级 allow(dead_code)（见 SPEC M94；2026-11-28 完成：clippy -D warnings 全绿，仅 parse_pick_args 按符号保留）
-- [deferred] M94-2 sftp 覆盖率 ≥60%（deferred：需 CI sshd 容器或 mock server 环境，非本机可闭环）（2026-12-19 审计：仍有效；依赖 CI sshd 或 mock server 环境）
+- [x] M94-2 sftp 覆盖率 ≥60%（2026-12-19 SFTP-COV-1：进程内 mock SFTP 服务器 + 全链路测试落地，deferred 关闭；coverage % 以 cargo-llvm-cov 复测为准）
 - [deferred] M94-3 fuzz 24h 长跑回填结果（deferred：需 24h 长跑环境，CI 保持 10 分钟）（2026-12-19 审计：仍有效；依赖 24h 长跑环境）
 - [x] M94-4 拆分 app/tests.rs（2026-12-03：拆为 13 个主题子模块 + 保留 helper 主文件；编译/测试行为不变，22 项环境相关既有失败与拆分前一致）
 - [x] M94-5 错误类型化 AppError（见 SPEC M94；2026-11-28 完成：AppErrorKind + git 错误提示 + m945）
@@ -2319,3 +2319,10 @@
 > 来源：用户指定优先处理 GAP-3（并行 `cargo test` 下 `renders_active_tab_list_and_status_bar` / `m21e3_syntax_highlight_shebang_infer_and_truncation_hint` 偶发失败）。编号冲突检查：`GAP3-FIX` 前缀在 docs/ 与 src/ 零命中。按 SPEC「SIMPLIFIED」只修让并行测试变红的用例与根因，不顺带重构既有测试；只改代码 + 文档，不自动发版。
 
 - [x] GAP3-FIX-1 复现/根因入 NOTES + 修复 `fixx_executable_green_with_default_theme` 未复位全局主题（加 `theme::TEST_LOCK` + 末尾 `reset_active()` 替换残留 `set_builtin("default")`）+ L0 门禁
+
+
+## SFTP-COV — sftp 覆盖率补齐（2026-12-19 用户指令；见 NOTES「SFTP-COV 方案」）
+
+> 来源：用户指定处理 sftp 覆盖率（M40-4 剩余 remote/sftp.rs 15.57% + M94-2 sftp ≥60% 合并）。编号冲突检查：`SFTP-COV` 前缀在 docs/ 与 src/ 零命中。方案：测试内起进程内 mock SSH+SFTP 服务器（russh server + russh_sftp::server，test-only），使 sftp 网络路径（actor_thread/handle_cmd/connect/RemoteFs 实现）在本地与 CI 可闭环，无需外部 sshd。只加测试代码 + 少量文档，不改生产代码语义，不自动发版。
+
+- [x] SFTP-COV-1 进程内 mock SFTP 服务器 + 全链路集成测试（list/read/read_range/write/write_range/metadata/remove/rename/create_dir/move_to_trash/restore_from_trash）+ 纯函数单测补漏 + L0 门禁

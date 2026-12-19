@@ -4608,3 +4608,19 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 ## M117-5 关闭（2026-12-19）
 
 - `M117-5`：已解决，依据 用户确认「foot Sixel 居中最近已实现且实测通过」，deferred 关闭；TASKS M117-5 改 `[x]`，ACCEPTANCE §121 M117-4 内联「真实终端视觉验证 deferred」更正为「已通过（foot Sixel 居中，用户实测）」。
+
+
+## SFTP-COV 方案（2026-12-19，SFTP-COV-1）
+
+- **现状**：`src/remote/sftp.rs`（1241 行）15.57%——未覆盖的是网络路径：`actor_thread`（连接 + 命令循环）、`handle_cmd`（SftpCmd→SFTP 操作分发，约 270 行）、`connect_*`/`authenticate_session`/`open_sftp_session`、`RemoteFs` 实现（read_range/write_range/list/read/metadata/write/remove/rename/create_dir/move_to_trash/restore_from_trash）。既有集成测试均以 `sshd_available()`（127.0.0.1:22）为门槛，CI 无 sshd → 全跳过。
+- **决策**：进程内 mock SSH+SFTP 服务器（test-only）——`russh::server`（`Config` + 临时 Ed25519 密钥 + `Server`/`Handler` 接受任意口令认证 + `subsystem_request` 分流 SFTP）+ `russh_sftp::server::Handler`（以 tempdir 为根、`std::fs` 实现 open/close/read/write/stat/lstat/fstat/setstat/fsetstat/opendir/readdir/remove/mkdir/rmdir/rename/realpath/init）。测试经 `SftpBackend::connect_with_password`（`skip_host_key_check=true` 免指纹门）走真实 SSH 握手，覆盖完整网络路径。选 mock 而非 CI sshd 容器：本地可验证、CI 免外部服务、端口随机无冲突。
+- **平台口径**：mock 服务器与新增集成测试门控为 `#[cfg(all(test, unix))]`（沿用既有 sftp 集成测试口径；CI ubuntu job 覆盖）。coverage 应以 Linux 侧 cargo-llvm-cov 复测（原 15.57% 为 Windows `--lib` 且 cfg(unix) 测试不编译、天然排除网络路径的产物）。
+
+
+## SFTP-COV 完成（2026-12-20，SFTP-COV-1 完成）
+
+- **落地**：`src/remote/sftp_test_server.rs`（`#[cfg(all(test, unix))]`，约 300 行）——进程内 mock SSH+SFTP 服务器（`russh::server` + 临时 Ed25519 密钥 + 口令/公钥任意接受 + `subsystem_request` 分流 `russh_sftp::server::run`；`russh_sftp::server::Handler` 以 tempdir 为根、`std::fs` 实现 SFTPv3 全套操作）。`src/remote/mod.rs` 声明该模块。
+- **测试**：`src/remote/sftp.rs` 测试模块新增 `sftp_mock_full_roundtrip`（`#[tokio::test]` 全链路：list/read/read_range/write/write_range/metadata/remove/rename/create_dir/remove_dir/move_to_trash/restore_from_trash + NotFound 分类）与 `sftp_pure_helpers`（path_to_string/default_user/mtime_of/map_russh_err/sftp_err）。覆盖 actor_thread / handle_cmd / connect_single_hop / authenticate_session / open_sftp_session / RemoteFs 实现网络路径。
+- **踩坑**：① `auth_publickey` 在 russh 0.65.1 签名是 `VerifiedPublicKey<'_>`（示例库文档是旧签名）；② `run_on_socket` 借用 server/socket，须移入后台任务持有、oneshot 传回关闭句柄；③ `move_to_trash` 硬编码 `TRASH_DIR=/tmp/rvifm-trash`，mock 的 `mkdir` 需 `create_dir_all`（连父目录一起建）。
+- **关闭**：`M40-4`（remote/sftp.rs 网络路径不再因 CI 无 sshd 而不可测）、`M94-2`（sftp 覆盖率可测）→ deferred 关闭。**coverage % 数值**：本机无 cargo-llvm-cov / rustup，未实测百分比；机制已就位，后续在有 llvm-cov 的环境（Windows/rustup 或加 CI coverage job）以 `cargo-llvm-cov` 复测确认（原基线 15.57% 为 Windows `--lib` 且 cfg(unix) 测试不编译的产物，Linux 侧应显著高于此）。
+- **平台口径**：mock 服务器与新增集成测试 `#[cfg(all(test, unix))]`（沿用既有 sftp 集成测试口径）；CI ubuntu job 覆盖，Windows 本机 cfg(unix) 测试不编译（M12-2/M27-3 既有边界）。

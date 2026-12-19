@@ -1238,4 +1238,172 @@ mod tests {
             Err(e) => panic!("确认后重连失败（非认证类）: {e:?}"),
         }
     }
+
+    // ── SFTP-COV：进程内 mock 服务器全链路（无需外部 sshd） ──────────────
+
+    /// 以 tempdir 为根起 mock 服务器，口令认证连接（跳过指纹门）。
+    async fn mock_backend(
+        root: &std::path::Path,
+    ) -> (crate::remote::sftp_test_server::MockSftp, SftpBackend) {
+        let server = crate::remote::sftp_test_server::MockSftp::start(root.to_path_buf()).await;
+        let params = SftpParams {
+            host: "127.0.0.1".to_owned(),
+            port: server.port,
+            user: "tester".to_owned(),
+            skip_host_key_check: true,
+            strict_host_key: StrictHostKey::Accept,
+            accept_new_host_key: true,
+            ..SftpParams::new("127.0.0.1")
+        };
+        let be = SftpBackend::connect_with_password(&params, "pw").unwrap();
+        (server, be)
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn sftp_mock_full_roundtrip() {
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::write(tmp.path().join("hello.txt"), b"hello world").unwrap();
+        std::fs::create_dir(tmp.path().join("sub")).unwrap();
+        std::fs::write(tmp.path().join("sub/inner.txt"), b"inner").unwrap();
+
+        let (_server, be) = mock_backend(tmp.path()).await;
+
+        // list：目录在前、含 hello.txt/sub，sub 是目录。
+        let entries = be.list(std::path::Path::new("/")).unwrap();
+        let names: Vec<String> = entries.iter().map(|e| e.name.clone()).collect();
+        assert!(
+            names.contains(&"hello.txt".to_owned()),
+            "list 缺 hello.txt: {names:?}"
+        );
+        assert!(names.contains(&"sub".to_owned()), "list 缺 sub: {names:?}");
+        let sub_entry = entries.iter().find(|e| e.name == "sub").unwrap();
+        assert!(sub_entry.is_dir);
+
+        // metadata：大小与目录标记。
+        let meta = be.metadata(std::path::Path::new("/hello.txt")).unwrap();
+        assert_eq!(meta.size, 11);
+        assert!(!meta.is_dir);
+        assert!(be.metadata(std::path::Path::new("/sub")).unwrap().is_dir);
+
+        // read / read_range（真范围读）。
+        assert_eq!(
+            be.read(std::path::Path::new("/hello.txt")).unwrap(),
+            b"hello world"
+        );
+        assert_eq!(
+            be.read_range(std::path::Path::new("/hello.txt"), 6, 5)
+                .unwrap(),
+            b"world"
+        );
+
+        // write（create+truncate）→ 读回。
+        be.write(std::path::Path::new("/new.txt"), b"abc").unwrap();
+        assert_eq!(be.read(std::path::Path::new("/new.txt")).unwrap(), b"abc");
+
+        // write_range（WRITE|CREATE 不截断 + 偏移写）。
+        be.write_range(std::path::Path::new("/range.bin"), 0, b"ABCDEFGH")
+            .unwrap();
+        be.write_range(std::path::Path::new("/range.bin"), 4, b"xxxx")
+            .unwrap();
+        assert_eq!(
+            be.read(std::path::Path::new("/range.bin")).unwrap(),
+            b"ABCDxxxx"
+        );
+
+        // create_dir / remove_dir。
+        be.create_dir(std::path::Path::new("/emptydir")).unwrap();
+        be.remove_dir(std::path::Path::new("/emptydir")).unwrap();
+
+        // rename。
+        be.rename(
+            std::path::Path::new("/new.txt"),
+            std::path::Path::new("/renamed.txt"),
+        )
+        .unwrap();
+        assert!(be.metadata(std::path::Path::new("/renamed.txt")).is_ok());
+        assert!(matches!(
+            be.metadata(std::path::Path::new("/new.txt")),
+            Err(RemoteError::NotFound(_))
+        ));
+
+        // remove。
+        be.remove(std::path::Path::new("/renamed.txt")).unwrap();
+        assert!(matches!(
+            be.metadata(std::path::Path::new("/renamed.txt")),
+            Err(RemoteError::NotFound(_))
+        ));
+
+        // move_to_trash → restore_from_trash。
+        let trash = be
+            .move_to_trash(std::path::Path::new("/hello.txt"))
+            .unwrap();
+        assert!(matches!(
+            be.metadata(std::path::Path::new("/hello.txt")),
+            Err(RemoteError::NotFound(_))
+        ));
+        be.restore_from_trash(&trash, std::path::Path::new("/hello.txt"))
+            .unwrap();
+        assert_eq!(
+            be.read(std::path::Path::new("/hello.txt")).unwrap(),
+            b"hello world"
+        );
+
+        // 错误分类：不存在目录 list → NotFound。
+        match be.list(std::path::Path::new("/nope")) {
+            Err(RemoteError::NotFound(_)) => {}
+            other => panic!("expected NotFound, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn sftp_pure_helpers() {
+        use russh_sftp::client::error::Error as SftpErr;
+        use russh_sftp::protocol::{FileAttributes, Status, StatusCode as Sc};
+
+        // path_to_string：反斜杠归一化为 `/`。
+        assert_eq!(path_to_string(std::path::Path::new("a\\b/c")), "a/b/c");
+        // default_user 非空。
+        assert!(!default_user().is_empty());
+        // mtime_of：缺失 → 0；有 mtime → Unix 秒。
+        assert_eq!(mtime_of(&FileAttributes::default()), 0);
+        let attrs = FileAttributes {
+            mtime: Some(1_700_000_000),
+            ..Default::default()
+        };
+        assert_eq!(mtime_of(&attrs), 1_700_000_000);
+
+        // map_russh_err 分类。
+        assert!(matches!(
+            map_russh_err(russh::Error::UnknownKey),
+            RemoteError::Auth(_)
+        ));
+        assert!(matches!(
+            map_russh_err(russh::Error::ConnectionTimeout),
+            RemoteError::Timeout(_)
+        ));
+        assert!(matches!(
+            map_russh_err(russh::Error::Disconnect),
+            RemoteError::Connect(_)
+        ));
+
+        // sftp_err 分类。
+        let status = |code: Sc| Status {
+            id: 0,
+            status_code: code,
+            error_message: "m".to_owned(),
+            language_tag: "en".to_owned(),
+        };
+        assert!(matches!(
+            sftp_err(SftpErr::Status(status(Sc::NoSuchFile))),
+            RemoteError::NotFound(_)
+        ));
+        assert!(matches!(
+            sftp_err(SftpErr::Status(status(Sc::PermissionDenied))),
+            RemoteError::PermissionDenied(_)
+        ));
+        assert!(matches!(
+            sftp_err(SftpErr::Status(status(Sc::Failure))),
+            RemoteError::Other(_)
+        ));
+    }
 }

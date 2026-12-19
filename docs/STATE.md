@@ -2,22 +2,22 @@
 
 > 本文件是中断恢复的锚点：只回答“现在跑到哪、下一步是什么”。需求定义见 [SPEC.md](SPEC.md)，任务清单见 [TASKS.md](TASKS.md)，决策理由见 [NOTES.md](NOTES.md)，评估结论见 [REVIEW.md](REVIEW.md)。历史批次详情见 TASKS / NOTES 与 git log，本文件不累积流水账。
 
-- **更新时间**：2026-12-19（GAP3-FIX 1/1 完成；TASKS 无未勾任务，停止条件 4；未发版）
+- **更新时间**：2026-12-20（SFTP-COV 1/1 完成；TASKS 无未勾任务，停止条件 4；未发版）
 - **完成口径**：任务列表清空指 `docs/TASKS.md` 中所有任务全部勾选或明确 `deferred`（AGENTS §3 停止条件 4）；此时输出收尾报告并停止，不自动 bump/tag/Release/publish（SPEC REL-8）；不得写「全部完成」而仍有未决任务。
-- **当前阶段**：**GAP3-FIX（2026-12-19）1/1 完成 + DEFERRED 审计清理 3/3 完成，未发版**。M0–M126 及后续维护批次均已完成关闭；**v1.6.0 已发布（GitHub Release + crates.io 1.6.0，2026-11-28）**。L0 实测 1162 lib + 14 CLI，声明 1169 单测。
-- **已完成**：最近批次 GAP3-FIX 1/1（修复渲染测试全局主题状态污染，GAP-3 关闭）；DEFERRED 审计清理 3/3；UX-FIX-1219 4/4 + 人工 deferred；STATE-SLIM 4/4；更早批次已压缩为一行汇总，详情见 TASKS / NOTES / git log。
+- **当前阶段**：**SFTP-COV（2026-12-20）1/1 完成 + GAP3-FIX 1/1 + DEFERRED 审计清理 3/3，未发版**。M0–M126 及后续维护批次均已完成关闭；**v1.6.0 已发布（GitHub Release + crates.io 1.6.0，2026-11-28）**。L0 实测 1164 lib + 14 CLI，声明 1170 单测。
+- **已完成**：最近批次 SFTP-COV 1/1（进程内 mock SFTP 服务器 + 全链路测试，关闭 M40-4/M94-2）；GAP3-FIX 1/1；DEFERRED 审计清理 3/3；UX-FIX-1219 4/4 + 人工 deferred；STATE-SLIM 4/4；更早批次已压缩为一行汇总，详情见 TASKS / NOTES / git log。
 - **当前任务**：无（`docs/TASKS.md` 全部任务勾选或明确 `deferred`，无未勾任务；停止条件 4，不自动发版）。
 - **下一步**：1) 按 AGENTS §3 停止条件 4 输出收尾报告并停止，不自动发版；2) 人工 deferred 项见下节，可随时补验后勾选；3) 发版仅在用户明确指令下按 PLAN §4 执行（须先写 Release 摘要 `docs/release-notes/v<x.y.z>.md`，缺摘要时 release job 失败）。
 - **阻塞项**：无。人工 deferred 项不阻塞自动续轮（见下节）。
 - **预算**：控制原则见 AGENTS §3（一轮一任务、只注入相关 SPEC 片段、同一任务 3 轮不过验收即 deferred、预算不足时按 MDO 落地并暂停）。
-- **最近 L1 CI**：run `50484713243`（`ec503bc`，2026-12-19）completed failure；失败 job `test (windows-latest)`、`test (macos-latest)`，其余 job（ubuntu test / fuzz / supply-chain / harness consistency）success；本轮 GAP3-FIX 已推送（跨平台测试修复可能影响 windows/macos test），异步核对，不阻塞（仅保留最近一条）。
-- **L0 本地门禁**：`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo build`、`cargo test -- --test-threads=1`（1162 lib + 14 CLI 串行）、`python3 scripts/harness_check.py .`、`--version` / `--help` 全部通过；另并行 `cargo test --lib`（隔离 HOME）1162 全部通过（本轮提交前）。
+- **最近 L1 CI**：run `50484713243`（`ec503bc`，2026-12-19）completed failure；失败 job `test (windows-latest)`、`test (macos-latest)`，其余 job（ubuntu test / fuzz / supply-chain / harness consistency）success；本轮 SFTP-COV（新增 cfg(unix) 测试代码）已推送，异步核对、不阻塞（仅保留最近一条）。
+- **L0 本地门禁**：`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo build`、`cargo test -- --test-threads=1`（1164 lib + 14 CLI 串行）、`python3 scripts/harness_check.py .`、`--version` / `--help` 全部通过（本轮提交前）。
 
 ## 人工 deferred（不阻塞，可随时补验）
 
 - 最近批次：UX-FIX-1219-M（真实终端外部 picker 保留底层、`:file` 浮窗背景、鼠标滚轮区域与预览视觉）、UX-FIX-1218 视觉/交互、FIX-21-M（foot+tmux HiDPI 图片）、PIMG-3（重启新 debug 二进制加载耗时）、IMGUX / IMGUX-FIX / IMGUX-FIX2/3/4 图片网格与翻页观感、PREVIEW-FIX / PP-8 / PP-8-S2 真实终端与 214MB PDF 视觉、SCROLL-FIX、FRE-INTEG / FI-6、FPUI-6 等。
-- 长期项（TASKS 仍 deferred 9 项）：M40-4（sftp 覆盖率）、M85-1b（协议缓存）、M91-6（1GB 断网验收）、M94-2 / M94-3（sftp 覆盖 / fuzz 24h）、I18N-4 / I18N-5、IME-FOCUS-4（真实桌面）、UX-FIX-1219-M（真实终端）。
-- 已在本批关闭/移除：M11-6（用户确认 Alacritty halfblocks 已实测）、FIX-9-CI（CI 三平台矩阵验证）、FIX-9-M1（已被 IME-FOCUS 覆盖，删除）、GAP-3（GAP3-FIX-1 修复全局主题污染，关闭）、M117-5（foot Sixel 居中已实现并实测通过，用户确认）。
+- 长期项（TASKS 仍 deferred 7 项）：M85-1b（协议缓存）、M91-6（1GB 断网验收）、M94-3（fuzz 24h）、I18N-4 / I18N-5、IME-FOCUS-4（真实桌面）、UX-FIX-1219-M（真实终端）。
+- 已在本批关闭/移除：M11-6（用户确认 Alacritty halfblocks 已实测）、FIX-9-CI（CI 三平台矩阵验证）、FIX-9-M1（已被 IME-FOCUS 覆盖，删除）、GAP-3（GAP3-FIX-1 修复全局主题污染，关闭）、M117-5（foot Sixel 居中已实现并实测通过，用户确认）、M40-4 + M94-2（SFTP-COV-1 mock 服务器落地，sftp 覆盖率可测，关闭）。
 - 详细条目与实际状态以 `docs/TASKS.md` 中 `[deferred]` 与 `docs/ACCEPTANCE.md` 未勾项为准（ACCEPTANCE 未勾 173 项：§1 通用自检 5 项原状 + 168 项待人工验证/依赖条件）。
 
 ## 质量门禁与环境

@@ -175,6 +175,8 @@ pub mod config;
 pub mod ftp;
 pub mod known_hosts;
 pub mod sftp;
+#[cfg(all(test, unix))]
+mod sftp_test_server;
 pub mod webdav;
 
 #[cfg(test)]
