@@ -2,14 +2,15 @@
 
 > 本文件是中断恢复的锚点：只回答“现在跑到哪、下一步是什么”。需求定义见 [SPEC.md](SPEC.md)，任务清单见 [TASKS.md](TASKS.md)，决策理由见 [NOTES.md](NOTES.md)，评估结论见 [REVIEW.md](REVIEW.md)。历史批次详情见 TASKS / NOTES 与 git log，本文件不累积流水账。
 
-- **更新时间**：2026-12-19（STATE-SLIM-3 完成；UX-FIX-1219 4/4 完成 + 人工 deferred，未发版）
+- **更新时间**：2026-12-19（STATE-SLIM 4/4 完成；UX-FIX-1219 4/4 完成 + 人工 deferred，未发版）
 - **完成口径**：任务列表清空指 `docs/TASKS.md` 中所有任务全部勾选或明确 `deferred`（AGENTS §3 停止条件 4）；此时输出收尾报告并停止，不自动 bump/tag/Release/publish（SPEC REL-8）；不得写「全部完成」而仍有未决任务。
-- **当前阶段**：**UX-FIX-1219（2026-12-19）4/4 完成 + 人工 deferred，未发版；STATE-SLIM 文档瘦身批次进行中（SLIM-3 完成，SLIM-4 待做）**。M0–M126 及后续维护批次均已完成关闭；**v1.6.0 已发布（GitHub Release + crates.io 1.6.0，2026-11-28）**。L0 实测 1162 lib + 14 CLI，声明 1169 单测。
-- **当前任务**：STATE-SLIM-4（`docs/TASKS.md` 第一个未勾选任务）；自动功能批次截至 UX-FIX-1219 已全部勾选或 deferred。
-- **下一步**：1) 完成 STATE-SLIM-4（全局一致性核对：AGENTS §3/§6.2/§8.6 与全部 STATE.md 引用）；2) 完成后若 TASKS 无未勾自动任务，按 AGENTS §3 停止条件 4 停下，不自动发版；3) 发版仅在用户明确指令下按 PLAN §4 执行（须先写 Release 摘要 `docs/release-notes/v<x.y.z>.md`，缺摘要时 release job 失败）。
+- **当前阶段**：**UX-FIX-1219（2026-12-19）4/4 完成 + 人工 deferred，未发版；STATE-SLIM 文档瘦身与格式规范批次 4/4 完成，未发版**。M0–M126 及后续维护批次均已完成关闭；**v1.6.0 已发布（GitHub Release + crates.io 1.6.0，2026-11-28）**。L0 实测 1162 lib + 14 CLI，声明 1169 单测。
+- **已完成**：最近批次 UX-FIX-1219 4/4 完成 + 人工 deferred（未发版）；STATE-SLIM 4/4 完成；更早批次已压缩为一行汇总，详情见 TASKS / NOTES / git log。
+- **当前任务**：无（`docs/TASKS.md` 全部任务已勾选或明确 `deferred`，无未勾任务；停止条件 4，不自动发版）。
+- **下一步**：1) 无未勾自动任务：按 AGENTS §3 停止条件 4 停止并输出收尾，不自动发版；2) 人工 deferred 项见下节，可随时补验后勾选；3) 发版仅在用户明确指令下按 PLAN §4 执行（须先写 Release 摘要 `docs/release-notes/v<x.y.z>.md`，缺摘要时 release job 失败）。
 - **阻塞项**：无。人工 deferred 项不阻塞自动续轮（见下节）。
 - **预算**：控制原则见 AGENTS §3（一轮一任务、只注入相关 SPEC 片段、同一任务 3 轮不过验收即 deferred、预算不足时按 MDO 落地并暂停）。
-- **最近 L1 CI**：run `50439059233`（`95ee2de`，2026-12-19 推送后异步）查询时 in_progress、结论未核对（§6.2 不写全绿、不阻塞；本轮纯文档改动无跨平台敏感项；仅保留最近一条，旧记录已按 §8.6 移除）。
+- **最近 L1 CI**：run `50439206462`（`b922007`，2026-12-19 推送后异步）查询时 in_progress、结论未核对（§6.2 异步记录、不阻塞；本轮纯文档改动无跨平台敏感项；仅保留最近一条，旧记录已按 §8.6 移除）。
 - **L0 本地门禁**：`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo build`、`cargo test`（1162 lib + 14 CLI）、`python3 scripts/harness_check.py .`、`--version` / `--help` 全部通过（2026-12-19）。
 
 ## 人工 deferred（不阻塞，可随时补验）

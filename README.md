@@ -22,7 +22,7 @@
 | [docs/PLAN.md](docs/PLAN.md) | 里程碑顺序、依赖、发布划分与预算 |
 | [docs/TASKS.md](docs/TASKS.md) | 唯一任务来源，可勾选，单次提交粒度 |
 | [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md) | 每阶段可手工执行的验收标准 |
-| [docs/STATE.md](docs/STATE.md) | 当前阶段、任务、下一步、预算、环境 |
+| [docs/STATE.md](docs/STATE.md) | 中断恢复锚点：当前阶段、任务、已完成、下一步、阻塞、预算、最近 CI、环境 |
 | [docs/NOTES.md](docs/NOTES.md) | 关键决策、取舍、已放弃方案与待定事项 |
 | [docs/REVIEW.md](docs/REVIEW.md) | 全面评估报告（合规、缺陷、优化点与整改建议） |
 | [docs/COMPARISON.md](docs/COMPARISON.md) | 功能覆盖自评（rvifm 侧盘点；非竞品基准，不列竞品评级） |

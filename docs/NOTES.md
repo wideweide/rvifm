@@ -4340,3 +4340,10 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - AGENTS §8.1 表更新 STATE.md 职责（锚点字段，禁止历史批次流水）；§8.4 补禁止历史批次流水；新增 §8.6「STATE.md 格式与内容边界」：定位、必须包含项、只记当前（已完成仅指最近批次）、CI 只留最近一条（冲突时以本规则为准）、目标 ≤ 约 100 行、移除前先补 NOTES 摘要、禁止项。
 - AGENTS §6.2 增加引用句：STATE 只保留最近一次 CI 状态（含本次 run 链接与失败 job），更早记录不累积，冲突时以「只保留最近一条」为准。
 - STATE 同步：仅保留最近一条 L1 CI 状态（run `50439059233`，`95ee2de`，查询时 in_progress），当前任务指向 STATE-SLIM-4。
+
+## STATE-SLIM-4 记录（2026-12-19）
+
+- **一致性核对**：AGENTS §3 第 8 步（同步文档，保留更新 STATE 要求并引用 §8.6）、§6.2（记录失败 job/run 链接 + STATE 只留最近一条）、§8.1/§8.4/§8.6（锚点字段、禁止历史流水）表述一致；§8.1 字段与 §8.6「必须包含」对齐。
+- **全局 STATE.md 引用扫描**：README.md 同步 STATE 职责为恢复锚点；AGENTS 必读顺序/步骤 9 补充锚点与「仅留一条」引用；.trae/skills/parallel-flaky-test/SKILL.md 将「批次结论」改为「当前阶段/任务/下一步锚点」；docs/ACCEPTANCE、docs/TASKS、docs/templates/REVIEW-TASK、docs/SPEC 引用无冲突；docs/REVIEW 与 docs/reviews 为历史评估记录不回改；docs/JOURNEY 属非读写范围未改（其描述“只记当前状态和下一步”与新规则一致）。
+- **STATE 终态**：35 行；「已完成」只记最近批次（UX-FIX-1219 4/4 + 人工 deferred / STATE-SLIM 4/4），无历史流水；仅留最近一条 L1 CI（run `50439206462`，`b922007`，查询时 in_progress）；当前任务为无（TASKS 全部勾选或 deferred，停止条件 4）。
+- **停止条件**：TASKS 无未勾自动任务，按 AGENTS §3 停止条件 4 输出收尾并停止，不自动发版。

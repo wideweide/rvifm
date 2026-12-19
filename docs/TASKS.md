@@ -2298,9 +2298,9 @@
 
 ## STATE-SLIM — STATE.md 瘦身与格式规范（2026-12-19 用户指令；见 AGENTS §3/§8 / NOTES「STATE 瘦身计划」）
 
-> 来源：用户指令——`docs/STATE.md` 从批次流水账瘦身为中断恢复锚点，并补充 AGENTS 的 STATE 格式规范防止再次膨胀。硬约束：保留当前阶段/任务/下一步/阻塞/预算/最近 CI 状态；历史批次详情先在 NOTES 有记录或补一行摘要后再移除；不改 §3 第 7 步“更新 STATE.md”要求。编号冲突检查：`STATE-SLIM` 前缀在 docs/ 与 src/ 零命中。本轮只改文档，不自动发版。
+> 来源：用户指令——`docs/STATE.md` 从批次流水账瘦身为中断恢复锚点，并补充 AGENTS 的 STATE 格式规范防止再次膨胀。硬约束：保留当前阶段/任务/下一步/阻塞/预算/最近 CI 状态；历史批次详情先在 NOTES 有记录或补一行摘要后再移除；不改 §3 第 8 步（同步文档，原第 7 步编号因文档先行增补顺延）更新 STATE.md 要求。编号冲突检查：`STATE-SLIM` 前缀在 docs/ 与 src/ 零命中。本轮只改文档，不自动发版。
 
 - [x] STATE-SLIM-1 识别保留项与移除项：清理计划与需补 NOTES 摘要批次写入 NOTES；不改 STATE.md
 - [x] STATE-SLIM-2 执行 STATE.md 瘦身：补 NOTES 摘要、移除历史流水账、仅留最近一条 CI 状态、锚点信息完整且行数显著下降
 - [x] STATE-SLIM-3 AGENTS.md 补充 STATE.md 格式规范：§3 第 8 步引用 §8.6、§8.1/§8.4 同步、§6.2 增加「STATE 只保留最近一条 CI」引用句
-- [ ] STATE-SLIM-4 文档一致性检查：AGENTS §3 第 7 步/§6.2/新增规范一致，全局引用 STATE.md 无矛盾
+- [x] STATE-SLIM-4 文档一致性检查（完成）：AGENTS §3 第 8 步（同步文档，原第 7 步）/§6.2/§8.6 规则一致；README/AGENTS/STATE/TASKS/ACCEPTANCE/PLAN/模板引用扫描无矛盾，修正 README STATE 职责、AGENTS 必读/步骤 9 引用、STATE 增「已完成」锚点并去掉 CI 禁用词；L0 全过

@@ -46,7 +46,7 @@ rvifm 多次出现「`cargo test -- --test-threads=1` 全绿、但不带该 flag
 - 修前记录 flaky 频率（如「5 次挂 3 次」）；修后**并行** `cargo test --lib` 连跑 ≥5 次全绿才算收掉：
   `for i in 1 2 3 4 5; do cargo test --lib 2>&1 | grep -E "test result: FAILED|test result: ok" | tail -1; done`
 - 仍跑单线程全量 + `fmt --check` + `clippy -D warnings` + `build`。
-- 同步更新 `docs/NOTES.md`（根因与修法 WHY）、`docs/TASKS.md`（登记任务）、`docs/STATE.md`（批次结论），并按 AGENTS §3 提交流程走 harness_check 与 CI 核对。
+- 同步更新 `docs/NOTES.md`（根因与修法 WHY）、`docs/TASKS.md`（登记任务）、`docs/STATE.md`（当前阶段/任务/下一步锚点），并按 AGENTS §3 提交流程走 harness_check 与 CI 核对。
 
 ## 已知先例
 
