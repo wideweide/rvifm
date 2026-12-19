@@ -2300,7 +2300,7 @@
 
 > 来源：用户指令——`docs/STATE.md` 从批次流水账瘦身为中断恢复锚点，并补充 AGENTS 的 STATE 格式规范防止再次膨胀。硬约束：保留当前阶段/任务/下一步/阻塞/预算/最近 CI 状态；历史批次详情先在 NOTES 有记录或补一行摘要后再移除；不改 §3 第 7 步“更新 STATE.md”要求。编号冲突检查：`STATE-SLIM` 前缀在 docs/ 与 src/ 零命中。本轮只改文档，不自动发版。
 
-- [ ] STATE-SLIM-1 识别保留项与移除项：清理计划与需补 NOTES 摘要批次写入 NOTES；不改 STATE.md
+- [x] STATE-SLIM-1 识别保留项与移除项：清理计划与需补 NOTES 摘要批次写入 NOTES；不改 STATE.md
 - [ ] STATE-SLIM-2 执行 STATE.md 瘦身：补 NOTES 摘要、移除历史流水账、仅留最近一条 CI 状态、锚点信息完整且行数显著下降
 - [ ] STATE-SLIM-3 AGENTS.md 补充 STATE.md 格式与内容边界规范（不累积历史、CI 只留最近一条、已完成字段口径）
 - [ ] STATE-SLIM-4 文档一致性检查：AGENTS §3 第 7 步/§6.2/新增规范一致，全局引用 STATE.md 无矛盾
