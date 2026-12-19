@@ -4347,3 +4347,214 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **全局 STATE.md 引用扫描**：README.md 同步 STATE 职责为恢复锚点；AGENTS 必读顺序/步骤 9 补充锚点与「仅留一条」引用；.trae/skills/parallel-flaky-test/SKILL.md 将「批次结论」改为「当前阶段/任务/下一步锚点」；docs/ACCEPTANCE、docs/TASKS、docs/templates/REVIEW-TASK、docs/SPEC 引用无冲突；docs/REVIEW 与 docs/reviews 为历史评估记录不回改；docs/JOURNEY 属非读写范围未改（其描述“只记当前状态和下一步”与新规则一致）。
 - **STATE 终态**：35 行；「已完成」只记最近批次（UX-FIX-1219 4/4 + 人工 deferred / STATE-SLIM 4/4），无历史流水；仅留最近一条 L1 CI（run `50439206462`，`b922007`，查询时 in_progress）；当前任务为无（TASKS 全部勾选或 deferred，停止条件 4）。
 - **停止条件**：TASKS 无未勾自动任务，按 AGENTS §3 停止条件 4 输出收尾并停止，不自动发版。
+
+
+## DEFERRED 审计清理（2026-12-19，DEFERRED-AUDIT → DEFERRED-CLEAN → DEFERRED-DOC）
+
+- **来源/边界**：用户指令——审计 `docs/TASKS.md` 全部 `[deferred]` 项与 `docs/ACCEPTANCE.md` 全部未勾项，逐项判定 已解决 / 仍有效 / 已过时 并留可核证据；只改 TASKS / NOTES / ACCEPTANCE / STATE，不改代码、不自动发版。
+- **编号检查**：`DEFERRED-AUDIT` / `DEFERRED-CLEAN` / `DEFERRED-DOC` 前缀在 docs/ 与 src/ 零命中；批次登记于 TASKS 尾部。
+- **范围**：TASKS 14 项 `[deferred]` + ACCEPTANCE 183 项未勾（142 `- [ ]`、40 `- [deferred]`、1 `- [~]`）= 197 行，一行一项。
+- **判定口径**：已解决 = 已有后续批次/测试/CI/用户确认证明落地；仍有效 = 依赖人工/真实终端/外部环境或尚未实施；已过时 = 已被其他批次取代或重复登记。
+- **审计轮边界**：本轮只登记与落表，不清理 TASKS deferred 状态与 ACCEPTANCE 复选框。
+
+### DEFERRED-AUDIT 逐项审计表（2026-12-19）
+
+| ID | 判定 | 依据 | 处理建议 |
+|---|---|---|---|
+| TASKS M11-6 (L131) | 已解决 | 2026-12-19 用户确认 Alacritty halfblocks 已实测；M11-6 关闭，ACCEPTANCE §31 清单 2–6 仍待人工验证 | TASKS 改 [x] 关闭；NOTES 记「M11-6：已解决，依据 用户实测确认，deferred 关闭」 |
+| TASKS M40-4 (L501) | 仍有效 | TASKS L501：4/5 模块达标；仅 remote/sftp.rs 15.57% 依赖真实 SSH/sshd 环境（M40 记录 NOTES 1132/2329） | 保留 [deferred]，标注依赖 CI sshd/mock server 环境 |
+| TASKS GAP-3 (L624) | 仍有效 | 2026-12-19 在 c9df679 复现：隔离 HOME + theme=gruvbox-dark 时 m21e3/ovq1 失败；空 HOME 时另两渲染测试失败（NOTES 2540/2975） | 保留 [deferred]，标注当前 HEAD 仍复现，依赖测试内隔离配置目录修复 |
+| TASKS FIX-9-M1 (L651) | 已过时 | 与 IME-FOCUS 批次重复，已由 IME-FOCUS 覆盖；NOTES 4299 指出过时，真实桌面项由 IME-FOCUS-4 跟踪 | 从 TASKS 移除该行；NOTES 记「已取消，理由 已被 IME-FOCUS 覆盖，重复项」 |
+| TASKS FIX-9-CI (L652) | 已解决 | ci.yml 测试矩阵含 ubuntu/windows/macos；run 50295137702 三平台 test job success，非 Linux cfg 分支编译通过 | TASKS 改 [x] 关闭；ACCEPTANCE §50 L1103 补勾；NOTES 记已解决依据 |
+| TASKS M85-1b (L994) | 仍有效 | ratatui-image 不公开编码字节，需 fork 或自写编码器（NOTES M85 决策） | 保留 [deferred]，标注依赖 ratatui-image fork/自写编码器（后续独立批次） |
+| TASKS M91-6 (L1050) | 仍有效 | m916 模拟三次重连通过；真实 1GB 断网三次续传 + 内存 <64MB 需真实环境人工验证 | 保留 [deferred]，标注待人工验证（真实 1GB 断网环境） |
+| TASKS M94-2 (L1072) | 仍有效 | sftp 覆盖率 ≥60% 需 CI sshd 容器或 mock server 环境（NOTES 2329） | 保留 [deferred]，标注依赖 CI sshd/mock 环境 |
+| TASKS M94-3 (L1073) | 仍有效 | fuzz 24h 长跑需长跑环境，CI 保持 10 分钟（NOTES 2329） | 保留 [deferred]，标注依赖 24h 长跑环境 |
+| TASKS M117-5 (L1230) | 仍有效 | Alacritty halfblocks 实测正常；foot Sixel 不居中需 foot 复现定位终端侧渲染差异（2026-12-03 用户实测） | 保留 [deferred]，标注待人工验证（foot Sixel 复现） |
+| TASKS I18N-4 (L1449) | 仍有效 | 第二梯队，等 L1 稳定且有国际用户反馈后再做（SPEC I18N 4） | 保留 [deferred]，标注待后续立项条件（L1 稳定/国际反馈） |
+| TASKS I18N-5 (L1450) | 仍有效 | TUI 全面 i18n 为 L3，另立里程碑（SPEC I18N 5） | 保留 [deferred]，标注依赖另立 L3 里程碑 |
+| TASKS IME-FOCUS-4 (L1629) | 仍有效 | 真实桌面验证需人工；自动部分已由 IME-FOCUS-1..3 覆盖 | 保留 [deferred]，标注待人工验证（真实桌面会话） |
+| TASKS UX-FIX-1219-M (L2296) | 仍有效 | 真实终端外部 picker/弹窗/鼠标滚轮/预览视觉人工复测；自动 TestBackend/回归已覆盖 | 保留 [deferred]，标注待人工验证（真实终端） |
+| ACC §1/L28 | 仍有效 | AGENTS §3 断点落地 MDO 通用自检项，非批次任务验收；R14 从 §2 起扫描且无 deferred 任务对应 | 保留未勾原状（通用检查表，不纳入 deferred 清理） |
+| ACC §1/L29 | 仍有效 | AGENTS §3 断点落地 MDO 通用自检项，非批次任务验收；R14 从 §2 起扫描且无 deferred 任务对应 | 保留未勾原状（通用检查表，不纳入 deferred 清理） |
+| ACC §1/L30 | 仍有效 | AGENTS §3 断点落地 MDO 通用自检项，非批次任务验收；R14 从 §2 起扫描且无 deferred 任务对应 | 保留未勾原状（通用检查表，不纳入 deferred 清理） |
+| ACC §1/L31 | 仍有效 | AGENTS §3 断点落地 MDO 通用自检项，非批次任务验收；R14 从 §2 起扫描且无 deferred 任务对应 | 保留未勾原状（通用检查表，不纳入 deferred 清理） |
+| ACC §1/L32 | 仍有效 | AGENTS §3 断点落地 MDO 通用自检项，非批次任务验收；R14 从 §2 起扫描且无 deferred 任务对应 | 保留未勾原状（通用检查表，不纳入 deferred 清理） |
+| ACC §17/L276 | 仍有效 | TASKS FIX-1 [x]；自动测试 fix1_live_search / fix1_render_search_highlight_and_count / fix1_submit 覆盖；真实终端人工体验未验证 | 保留未勾，标注待人工验证 |
+| ACC §17/L277 | 仍有效 | TASKS FIX-1 [x]；自动测试 fix1_live_search / fix1_render_search_highlight_and_count / fix1_submit 覆盖；真实终端人工体验未验证 | 保留未勾，标注待人工验证 |
+| ACC §17/L278 | 仍有效 | TASKS FIX-1 [x]；自动测试 fix1_live_search / fix1_render_search_highlight_and_count / fix1_submit 覆盖；真实终端人工体验未验证 | 保留未勾，标注待人工验证 |
+| ACC §17/L279 | 仍有效 | TASKS FIX-1 [x]；自动测试 fix1_live_search / fix1_render_search_highlight_and_count / fix1_submit 覆盖；真实终端人工体验未验证 | 保留未勾，标注待人工验证 |
+| ACC §17/L280 | 仍有效 | TASKS FIX-1 [x]；自动测试 fix1_live_search / fix1_render_search_highlight_and_count / fix1_submit 覆盖；真实终端人工体验未验证 | 保留未勾，标注待人工验证 |
+| ACC §17/L281 | 仍有效 | TASKS FIX-1 [x]；自动测试 fix1_live_search / fix1_render_search_highlight_and_count / fix1_submit 覆盖；真实终端人工体验未验证 | 保留未勾，标注待人工验证 |
+| ACC §17/L285 | 仍有效 | TASKS FIX-2 [x]；自动测试 fix2_yy_p_* / fix2_paste_* / fix2_capital_p_* 覆盖；真实终端人工体验未验证 | 保留未勾，标注待人工验证 |
+| ACC §17/L286 | 仍有效 | TASKS FIX-2 [x]；自动测试 fix2_yy_p_* / fix2_paste_* / fix2_capital_p_* 覆盖；真实终端人工体验未验证 | 保留未勾，标注待人工验证 |
+| ACC §17/L287 | 仍有效 | TASKS FIX-2 [x]；自动测试 fix2_yy_p_* / fix2_paste_* / fix2_capital_p_* 覆盖；真实终端人工体验未验证 | 保留未勾，标注待人工验证 |
+| ACC §17/L288 | 仍有效 | TASKS FIX-2 [x]；自动测试 fix2_yy_p_* / fix2_paste_* / fix2_capital_p_* 覆盖；真实终端人工体验未验证 | 保留未勾，标注待人工验证 |
+| ACC §17/L289 | 仍有效 | TASKS FIX-2 [x]；自动测试 fix2_yy_p_* / fix2_paste_* / fix2_capital_p_* 覆盖；真实终端人工体验未验证 | 保留未勾，标注待人工验证 |
+| ACC §17/L293 | 仍有效 | TASKS FIX-3 [x]；自动测试 fix3_enter_routes_archive / fix3_corrupt_archive* / fix3_dd_inside_archive_is_noop 覆盖；真实终端人工体验未验证 | 保留未勾，标注待人工验证 |
+| ACC §17/L294 | 仍有效 | TASKS FIX-3 [x]；自动测试 fix3_enter_routes_archive / fix3_corrupt_archive* / fix3_dd_inside_archive_is_noop 覆盖；真实终端人工体验未验证 | 保留未勾，标注待人工验证 |
+| ACC §17/L295 | 仍有效 | TASKS FIX-3 [x]；自动测试 fix3_enter_routes_archive / fix3_corrupt_archive* / fix3_dd_inside_archive_is_noop 覆盖；真实终端人工体验未验证 | 保留未勾，标注待人工验证 |
+| ACC §17/L296 | 仍有效 | TASKS FIX-3 [x]；自动测试 fix3_enter_routes_archive / fix3_corrupt_archive* / fix3_dd_inside_archive_is_noop 覆盖；真实终端人工体验未验证 | 保留未勾，标注待人工验证 |
+| ACC §17/L297 | 仍有效 | TASKS FIX-3 [x]；自动测试 fix3_enter_routes_archive / fix3_corrupt_archive* / fix3_dd_inside_archive_is_noop 覆盖；真实终端人工体验未验证 | 保留未勾，标注待人工验证 |
+| ACC §17/L301 | 仍有效 | TASKS FIX-4/FEAT-1 [x]；自动测试 fix4_close_selector / feat1_mouse_* 覆盖；真实终端鼠标/选择器体验未验证 | 保留未勾，标注待人工验证 |
+| ACC §17/L302 | 仍有效 | TASKS FIX-4/FEAT-1 [x]；自动测试 fix4_close_selector / feat1_mouse_* 覆盖；真实终端鼠标/选择器体验未验证 | 保留未勾，标注待人工验证 |
+| ACC §17/L303 | 仍有效 | TASKS FIX-4/FEAT-1 [x]；自动测试 fix4_close_selector / feat1_mouse_* 覆盖；真实终端鼠标/选择器体验未验证 | 保留未勾，标注待人工验证 |
+| ACC §17/L307 | 仍有效 | TASKS FIX-4/FEAT-1 [x]；自动测试 fix4_close_selector / feat1_mouse_* 覆盖；真实终端鼠标/选择器体验未验证 | 保留未勾，标注待人工验证 |
+| ACC §17/L308 | 仍有效 | TASKS FIX-4/FEAT-1 [x]；自动测试 fix4_close_selector / feat1_mouse_* 覆盖；真实终端鼠标/选择器体验未验证 | 保留未勾，标注待人工验证 |
+| ACC §17/L309 | 仍有效 | TASKS FIX-4/FEAT-1 [x]；自动测试 fix4_close_selector / feat1_mouse_* 覆盖；真实终端鼠标/选择器体验未验证 | 保留未勾，标注待人工验证 |
+| ACC §17/L310 | 仍有效 | TASKS FIX-4/FEAT-1 [x]；自动测试 fix4_close_selector / feat1_mouse_* 覆盖；真实终端鼠标/选择器体验未验证 | 保留未勾，标注待人工验证 |
+| ACC §17/L311 | 仍有效 | TASKS FIX-4/FEAT-1 [x]；自动测试 fix4_close_selector / feat1_mouse_* 覆盖；真实终端鼠标/选择器体验未验证 | 保留未勾，标注待人工验证 |
+| ACC §17/L312 | 仍有效 | TASKS FIX-4/FEAT-1 [x]；自动测试 fix4_close_selector / feat1_mouse_* 覆盖；真实终端鼠标/选择器体验未验证 | 保留未勾，标注待人工验证 |
+| ACC §17/L313 | 仍有效 | TASKS FIX-4/FEAT-1 [x]；自动测试 fix4_close_selector / feat1_mouse_* 覆盖；真实终端鼠标/选择器体验未验证 | 保留未勾，标注待人工验证 |
+| ACC §17/L317 | 仍有效 | TASKS FEAT-2 [x]；自动测试 feat2_has_parent_row_rules / feat2_parent_row_navigates_like_h 等覆盖；真实终端体验未验证 | 保留未勾，标注待人工验证 |
+| ACC §17/L318 | 仍有效 | TASKS FEAT-2 [x]；自动测试 feat2_has_parent_row_rules / feat2_parent_row_navigates_like_h 等覆盖；真实终端体验未验证 | 保留未勾，标注待人工验证 |
+| ACC §17/L319 | 仍有效 | TASKS FEAT-2 [x]；自动测试 feat2_has_parent_row_rules / feat2_parent_row_navigates_like_h 等覆盖；真实终端体验未验证 | 保留未勾，标注待人工验证 |
+| ACC §17/L320 | 仍有效 | TASKS FEAT-2 [x]；自动测试 feat2_has_parent_row_rules / feat2_parent_row_navigates_like_h 等覆盖；真实终端体验未验证 | 保留未勾，标注待人工验证 |
+| ACC §17/L321 | 仍有效 | TASKS FEAT-2 [x]；自动测试 feat2_has_parent_row_rules / feat2_parent_row_navigates_like_h 等覆盖；真实终端体验未验证 | 保留未勾，标注待人工验证 |
+| ACC §17/L325 | 仍有效 | TASKS FEAT-3 [x]；自动测试 feat3_context_menu_* 覆盖；真实终端右键菜单体验未验证 | 保留未勾，标注待人工验证 |
+| ACC §17/L326 | 仍有效 | TASKS FEAT-3 [x]；自动测试 feat3_context_menu_* 覆盖；真实终端右键菜单体验未验证 | 保留未勾，标注待人工验证 |
+| ACC §17/L327 | 仍有效 | TASKS FEAT-3 [x]；自动测试 feat3_context_menu_* 覆盖；真实终端右键菜单体验未验证 | 保留未勾，标注待人工验证 |
+| ACC §17/L328 | 仍有效 | TASKS FEAT-3 [x]；自动测试 feat3_context_menu_* 覆盖；真实终端右键菜单体验未验证 | 保留未勾，标注待人工验证 |
+| ACC §17/L329 | 仍有效 | TASKS FEAT-3 [x]；自动测试 feat3_context_menu_* 覆盖；真实终端右键菜单体验未验证 | 保留未勾，标注待人工验证 |
+| ACC §17/L333 | 仍有效 | TASKS FEAT-4 [x]；自动测试 feat4_help_view_renders / feat4_help_close_preserves 等覆盖；真实终端体验未验证 | 保留未勾，标注待人工验证 |
+| ACC §17/L334 | 仍有效 | TASKS FEAT-4 [x]；自动测试 feat4_help_view_renders / feat4_help_close_preserves 等覆盖；真实终端体验未验证 | 保留未勾，标注待人工验证 |
+| ACC §17/L335 | 仍有效 | TASKS FEAT-4 [x]；自动测试 feat4_help_view_renders / feat4_help_close_preserves 等覆盖；真实终端体验未验证 | 保留未勾，标注待人工验证 |
+| ACC §17/L336 | 仍有效 | TASKS FEAT-4 [x]；自动测试 feat4_help_view_renders / feat4_help_close_preserves 等覆盖；真实终端体验未验证 | 保留未勾，标注待人工验证 |
+| ACC §18/L342 | 仍有效 | TASKS NAV-1 [x]；自动测试 nav1_keyword_command / nav1_quickjump_target / nav1_quote_seq_miss 覆盖；真实终端人工未验证 | 保留未勾，标注待人工验证 |
+| ACC §18/L343 | 仍有效 | TASKS NAV-1 [x]；自动测试 nav1_keyword_command / nav1_quickjump_target / nav1_quote_seq_miss 覆盖；真实终端人工未验证 | 保留未勾，标注待人工验证 |
+| ACC §18/L344 | 仍有效 | TASKS NAV-1 [x]；自动测试 nav1_keyword_command / nav1_quickjump_target / nav1_quote_seq_miss 覆盖；真实终端人工未验证 | 保留未勾，标注待人工验证 |
+| ACC §18/L345 | 仍有效 | TASKS NAV-1 [x]；自动测试 nav1_keyword_command / nav1_quickjump_target / nav1_quote_seq_miss 覆盖；真实终端人工未验证 | 保留未勾，标注待人工验证 |
+| ACC §18/L346 | 仍有效 | TASKS NAV-1 [x]；自动测试 nav1_keyword_command / nav1_quickjump_target / nav1_quote_seq_miss 覆盖；真实终端人工未验证 | 保留未勾，标注待人工验证 |
+| ACC §18/L347 | 仍有效 | TASKS NAV-1 [x]；自动测试 nav1_keyword_command / nav1_quickjump_target / nav1_quote_seq_miss 覆盖；真实终端人工未验证 | 保留未勾，标注待人工验证 |
+| ACC §18/L351 | 仍有效 | TASKS NAV-3 [x]；自动测试 nav3_histprev_histnext / nav3_no_default_binding / nav3_forward_truncated 覆盖；真实终端人工未验证 | 保留未勾，标注待人工验证 |
+| ACC §18/L352 | 仍有效 | TASKS NAV-3 [x]；自动测试 nav3_histprev_histnext / nav3_no_default_binding / nav3_forward_truncated 覆盖；真实终端人工未验证 | 保留未勾，标注待人工验证 |
+| ACC §18/L353 | 仍有效 | TASKS NAV-3 [x]；自动测试 nav3_histprev_histnext / nav3_no_default_binding / nav3_forward_truncated 覆盖；真实终端人工未验证 | 保留未勾，标注待人工验证 |
+| ACC §18/L354 | 仍有效 | TASKS NAV-3 [x]；自动测试 nav3_histprev_histnext / nav3_no_default_binding / nav3_forward_truncated 覆盖；真实终端人工未验证 | 保留未勾，标注待人工验证 |
+| ACC §18/L358 | 仍有效 | TASKS NAV-2 [x]；自动测试 nav2_history_menu / nav2_exec_showhistory / nav2_history_remove 覆盖；真实终端人工未验证 | 保留未勾，标注待人工验证 |
+| ACC §18/L359 | 仍有效 | TASKS NAV-2 [x]；自动测试 nav2_history_menu / nav2_exec_showhistory / nav2_history_remove 覆盖；真实终端人工未验证 | 保留未勾，标注待人工验证 |
+| ACC §18/L360 | 仍有效 | TASKS NAV-2 [x]；自动测试 nav2_history_menu / nav2_exec_showhistory / nav2_history_remove 覆盖；真实终端人工未验证 | 保留未勾，标注待人工验证 |
+| ACC §18/L361 | 仍有效 | TASKS NAV-2 [x]；自动测试 nav2_history_menu / nav2_exec_showhistory / nav2_history_remove 覆盖；真实终端人工未验证 | 保留未勾，标注待人工验证 |
+| ACC §18/L365 | 仍有效 | TASKS NAV-4 [x]；自动测试 nav4_merge_session_visits / nav4_recent_exec 覆盖；真实终端人工未验证 | 保留未勾，标注待人工验证 |
+| ACC §18/L366 | 仍有效 | TASKS NAV-4 [x]；自动测试 nav4_merge_session_visits / nav4_recent_exec 覆盖；真实终端人工未验证 | 保留未勾，标注待人工验证 |
+| ACC §18/L367 | 仍有效 | TASKS NAV-4 [x]；自动测试 nav4_merge_session_visits / nav4_recent_exec 覆盖；真实终端人工未验证 | 保留未勾，标注待人工验证 |
+| ACC §25/L631 | 仍有效 | TASKS M26-3 [x]；自动测试 m263_sevenz_fs_roundtrip_dispatch_and_errors 覆盖；真实终端人工未验证 | 保留未勾，标注待人工验证 |
+| ACC §28/L720 | 仍有效 | TASKS M28-1/2 [x]；自动测试 m281_link_command_creates_undoable_symlinks / m282_rename_structured_preview_and_apply / create_link_automated_and_undo 覆盖；真实终端/Windows junction 人工未验证 | 保留未勾，标注待人工验证 |
+| ACC §28/L721 | 仍有效 | TASKS M28-1/2 [x]；自动测试 m281_link_command_creates_undoable_symlinks / m282_rename_structured_preview_and_apply / create_link_automated_and_undo 覆盖；真实终端/Windows junction 人工未验证 | 保留未勾，标注待人工验证 |
+| ACC §28/L722 | 仍有效 | TASKS M28-1/2 [x]；自动测试 m281_link_command_creates_undoable_symlinks / m282_rename_structured_preview_and_apply / create_link_automated_and_undo 覆盖；真实终端/Windows junction 人工未验证 | 保留未勾，标注待人工验证 |
+| ACC §28/L723 | 仍有效 | TASKS M28-1/2 [x]；自动测试 m281_link_command_creates_undoable_symlinks / m282_rename_structured_preview_and_apply / create_link_automated_and_undo 覆盖；真实终端/Windows junction 人工未验证 | 保留未勾，标注待人工验证 |
+| ACC §28/L724 | 仍有效 | TASKS M28-1/2 [x]；自动测试 m281_link_command_creates_undoable_symlinks / m282_rename_structured_preview_and_apply / create_link_automated_and_undo 覆盖；真实终端/Windows junction 人工未验证 | 保留未勾，标注待人工验证 |
+| ACC §28/L727 | 仍有效 | TASKS M28-1/2 [x]；自动测试 m281_link_command_creates_undoable_symlinks / m282_rename_structured_preview_and_apply / create_link_automated_and_undo 覆盖；真实终端/Windows junction 人工未验证 | 保留未勾，标注待人工验证 |
+| ACC §28/L728 | 仍有效 | TASKS M28-1/2 [x]；自动测试 m281_link_command_creates_undoable_symlinks / m282_rename_structured_preview_and_apply / create_link_automated_and_undo 覆盖；真实终端/Windows junction 人工未验证 | 保留未勾，标注待人工验证 |
+| ACC §28/L729 | 仍有效 | TASKS M28-1/2 [x]；自动测试 m281_link_command_creates_undoable_symlinks / m282_rename_structured_preview_and_apply / create_link_automated_and_undo 覆盖；真实终端/Windows junction 人工未验证 | 保留未勾，标注待人工验证 |
+| ACC §28/L730 | 仍有效 | TASKS M28-1/2 [x]；自动测试 m281_link_command_creates_undoable_symlinks / m282_rename_structured_preview_and_apply / create_link_automated_and_undo 覆盖；真实终端/Windows junction 人工未验证 | 保留未勾，标注待人工验证 |
+| ACC §28/L731 | 仍有效 | TASKS M28-1/2 [x]；自动测试 m281_link_command_creates_undoable_symlinks / m282_rename_structured_preview_and_apply / create_link_automated_and_undo 覆盖；真实终端/Windows junction 人工未验证 | 保留未勾，标注待人工验证 |
+| ACC §30/L765 | 仍有效 | TASKS M30-1..5 [x]；自动测试 m301_* / m302_cmd_history / m303_completion / m304_cmdmark 覆盖；真实终端人工未验证 | 保留未勾，标注待人工验证 |
+| ACC §30/L766 | 仍有效 | TASKS M30-1..5 [x]；自动测试 m301_* / m302_cmd_history / m303_completion / m304_cmdmark 覆盖；真实终端人工未验证 | 保留未勾，标注待人工验证 |
+| ACC §30/L767 | 仍有效 | TASKS M30-1..5 [x]；自动测试 m301_* / m302_cmd_history / m303_completion / m304_cmdmark 覆盖；真实终端人工未验证 | 保留未勾，标注待人工验证 |
+| ACC §30/L770 | 仍有效 | TASKS M30-1..5 [x]；自动测试 m301_* / m302_cmd_history / m303_completion / m304_cmdmark 覆盖；真实终端人工未验证 | 保留未勾，标注待人工验证 |
+| ACC §30/L771 | 仍有效 | TASKS M30-1..5 [x]；自动测试 m301_* / m302_cmd_history / m303_completion / m304_cmdmark 覆盖；真实终端人工未验证 | 保留未勾，标注待人工验证 |
+| ACC §30/L774 | 仍有效 | TASKS M30-1..5 [x]；自动测试 m301_* / m302_cmd_history / m303_completion / m304_cmdmark 覆盖；真实终端人工未验证 | 保留未勾，标注待人工验证 |
+| ACC §30/L777 | 仍有效 | TASKS M30-1..5 [x]；自动测试 m301_* / m302_cmd_history / m303_completion / m304_cmdmark 覆盖；真实终端人工未验证 | 保留未勾，标注待人工验证 |
+| ACC §30/L778 | 仍有效 | TASKS M30-1..5 [x]；自动测试 m301_* / m302_cmd_history / m303_completion / m304_cmdmark 覆盖；真实终端人工未验证 | 保留未勾，标注待人工验证 |
+| ACC §30/L781 | 仍有效 | TASKS M30-1..5 [x]；自动测试 m301_* / m302_cmd_history / m303_completion / m304_cmdmark 覆盖；真实终端人工未验证 | 保留未勾，标注待人工验证 |
+| ACC §30/L782 | 仍有效 | TASKS M30-1..5 [x]；自动测试 m301_* / m302_cmd_history / m303_completion / m304_cmdmark 覆盖；真实终端人工未验证 | 保留未勾，标注待人工验证 |
+| ACC §31/L791 | 仍有效 | M11-6 用户确认仅覆盖 Alacritty halfblocks 实测；本清单步骤 2–6（tmux passthrough/无协议/NO_COLOR/坏图/大图）仍无人工实测记录 | 保留 deferred，标注待人工验证 |
+| ACC §31/L792 | 仍有效 | M11-6 用户确认仅覆盖 Alacritty halfblocks 实测；本清单步骤 2–6（tmux passthrough/无协议/NO_COLOR/坏图/大图）仍无人工实测记录 | 保留 deferred，标注待人工验证 |
+| ACC §31/L793 | 仍有效 | M11-6 用户确认仅覆盖 Alacritty halfblocks 实测；本清单步骤 2–6（tmux passthrough/无协议/NO_COLOR/坏图/大图）仍无人工实测记录 | 保留 deferred，标注待人工验证 |
+| ACC §31/L794 | 仍有效 | M11-6 用户确认仅覆盖 Alacritty halfblocks 实测；本清单步骤 2–6（tmux passthrough/无协议/NO_COLOR/坏图/大图）仍无人工实测记录 | 保留 deferred，标注待人工验证 |
+| ACC §31/L795 | 仍有效 | M11-6 用户确认仅覆盖 Alacritty halfblocks 实测；本清单步骤 2–6（tmux passthrough/无协议/NO_COLOR/坏图/大图）仍无人工实测记录 | 保留 deferred，标注待人工验证 |
+| ACC §31/L799 | 仍有效 | TASKS M31-2 已完成自动部分；cab/lzh 在真实 7z 环境的提示区分仍需人工验证 | 保留未勾，标注待人工验证 |
+| ACC §31/L817 | 已解决 | TASKS M31-5 [x]；examples/pdf_bench.rs 实测 1224×1584≈194 万像素护栏内、22–23ms/页、CJK 8ms、损坏 0ms 拒绝不 panic（NOTES 1085） | 补勾 [x]；清除过期 deferred 注记，写入实测依据 |
+| ACC §32/L822 | 仍有效 | TASKS M32-1/2 [x]；自动测试 m321_remote_with_reconnect_guards / m322_resume_part_path / m322_*reconnect 覆盖；真实 SFTP 人工未验证 | 保留未勾，标注待人工验证 |
+| ACC §32/L823 | 仍有效 | TASKS M32-1/2 [x]；自动测试 m321_remote_with_reconnect_guards / m322_resume_part_path / m322_*reconnect 覆盖；真实 SFTP 人工未验证 | 保留未勾，标注待人工验证 |
+| ACC §32/L824 | 仍有效 | TASKS M32-1/2 [x]；自动测试 m321_remote_with_reconnect_guards / m322_resume_part_path / m322_*reconnect 覆盖；真实 SFTP 人工未验证 | 保留未勾，标注待人工验证 |
+| ACC §32/L827 | 仍有效 | TASKS M32-1/2 [x]；自动测试 m321_remote_with_reconnect_guards / m322_resume_part_path / m322_*reconnect 覆盖；真实 SFTP 人工未验证 | 保留未勾，标注待人工验证 |
+| ACC §32/L828 | 仍有效 | TASKS M32-1/2 [x]；自动测试 m321_remote_with_reconnect_guards / m322_resume_part_path / m322_*reconnect 覆盖；真实 SFTP 人工未验证 | 保留未勾，标注待人工验证 |
+| ACC §32/L829 | 仍有效 | TASKS M32-1/2 [x]；自动测试 m321_remote_with_reconnect_guards / m322_resume_part_path / m322_*reconnect 覆盖；真实 SFTP 人工未验证 | 保留未勾，标注待人工验证 |
+| ACC §33/L843 | 仍有效 | TASKS M33-1/2 [x]；自动测试 m331_visual_view_command_layers_parse 覆盖；真实终端配置体验人工未验证 | 保留未勾，标注待人工验证 |
+| ACC §33/L844 | 仍有效 | TASKS M33-1/2 [x]；自动测试 m331_visual_view_command_layers_parse 覆盖；真实终端配置体验人工未验证 | 保留未勾，标注待人工验证 |
+| ACC §35/L898 | 仍有效 | 0.11.0 历史人工验证清单，已收编至 RELEASE_CHECKLIST.md；本条无用户实测补验记录（M11-6 确认不覆盖本清单） | 保留 deferred，标注待人工验证 |
+| ACC §35/L899 | 仍有效 | 0.11.0 历史人工验证清单，已收编至 RELEASE_CHECKLIST.md；本条无用户实测补验记录（M11-6 确认不覆盖本清单） | 保留 deferred，标注待人工验证 |
+| ACC §35/L900 | 仍有效 | 0.11.0 历史人工验证清单，已收编至 RELEASE_CHECKLIST.md；本条无用户实测补验记录（M11-6 确认不覆盖本清单） | 保留 deferred，标注待人工验证 |
+| ACC §35/L901 | 仍有效 | 0.11.0 历史人工验证清单，已收编至 RELEASE_CHECKLIST.md；本条无用户实测补验记录（M11-6 确认不覆盖本清单） | 保留 deferred，标注待人工验证 |
+| ACC §35/L902 | 仍有效 | 0.11.0 历史人工验证清单，已收编至 RELEASE_CHECKLIST.md；本条无用户实测补验记录（M11-6 确认不覆盖本清单） | 保留 deferred，标注待人工验证 |
+| ACC §35/L903 | 仍有效 | 0.11.0 历史人工验证清单，已收编至 RELEASE_CHECKLIST.md；本条无用户实测补验记录（M11-6 确认不覆盖本清单） | 保留 deferred，标注待人工验证 |
+| ACC §35/L904 | 仍有效 | 0.11.0 历史人工验证清单，已收编至 RELEASE_CHECKLIST.md；本条无用户实测补验记录（M11-6 确认不覆盖本清单） | 保留 deferred，标注待人工验证 |
+| ACC §35/L905 | 仍有效 | 0.11.0 历史人工验证清单，已收编至 RELEASE_CHECKLIST.md；本条无用户实测补验记录（M11-6 确认不覆盖本清单） | 保留 deferred，标注待人工验证 |
+| ACC §35/L906 | 仍有效 | 0.11.0 历史人工验证清单，已收编至 RELEASE_CHECKLIST.md；本条无用户实测补验记录（M11-6 确认不覆盖本清单） | 保留 deferred，标注待人工验证 |
+| ACC §35/L907 | 仍有效 | 0.11.0 历史人工验证清单，已收编至 RELEASE_CHECKLIST.md；本条无用户实测补验记录（M11-6 确认不覆盖本清单） | 保留 deferred，标注待人工验证 |
+| ACC §35/L908 | 仍有效 | 0.11.0 历史人工验证清单，已收编至 RELEASE_CHECKLIST.md；本条无用户实测补验记录（M11-6 确认不覆盖本清单） | 保留 deferred，标注待人工验证 |
+| ACC §35/L909 | 仍有效 | 0.11.0 历史人工验证清单，已收编至 RELEASE_CHECKLIST.md；本条无用户实测补验记录（M11-6 确认不覆盖本清单） | 保留 deferred，标注待人工验证 |
+| ACC §35/L910 | 仍有效 | 0.11.0 历史人工验证清单，已收编至 RELEASE_CHECKLIST.md；本条无用户实测补验记录（M11-6 确认不覆盖本清单） | 保留 deferred，标注待人工验证 |
+| ACC §35/L911 | 仍有效 | 0.11.0 历史人工验证清单，已收编至 RELEASE_CHECKLIST.md；本条无用户实测补验记录（M11-6 确认不覆盖本清单） | 保留 deferred，标注待人工验证 |
+| ACC §35/L912 | 仍有效 | 0.11.0 历史人工验证清单，已收编至 RELEASE_CHECKLIST.md；本条无用户实测补验记录（M11-6 确认不覆盖本清单） | 保留 deferred，标注待人工验证 |
+| ACC §35/L913 | 仍有效 | 0.11.0 历史人工验证清单，已收编至 RELEASE_CHECKLIST.md；本条无用户实测补验记录（M11-6 确认不覆盖本清单） | 保留 deferred，标注待人工验证 |
+| ACC §35/L914 | 仍有效 | 0.11.0 历史人工验证清单，已收编至 RELEASE_CHECKLIST.md；本条无用户实测补验记录（M11-6 确认不覆盖本清单） | 保留 deferred，标注待人工验证 |
+| ACC §35/L915 | 仍有效 | 0.11.0 历史人工验证清单，已收编至 RELEASE_CHECKLIST.md；本条无用户实测补验记录（M11-6 确认不覆盖本清单） | 保留 deferred，标注待人工验证 |
+| ACC §35/L919 | 仍有效 | 0.11.0 历史人工验证清单，已收编至 RELEASE_CHECKLIST.md；本条无用户实测补验记录（M11-6 确认不覆盖本清单） | 保留 deferred，标注待人工验证 |
+| ACC §35/L920 | 仍有效 | 0.11.0 历史人工验证清单，已收编至 RELEASE_CHECKLIST.md；本条无用户实测补验记录（M11-6 确认不覆盖本清单） | 保留 deferred，标注待人工验证 |
+| ACC §35/L924 | 仍有效 | 0.11.0 历史人工验证清单，已收编至 RELEASE_CHECKLIST.md；本条无用户实测补验记录（M11-6 确认不覆盖本清单） | 保留 deferred，标注待人工验证 |
+| ACC §35/L925 | 仍有效 | 0.11.0 历史人工验证清单，已收编至 RELEASE_CHECKLIST.md；本条无用户实测补验记录（M11-6 确认不覆盖本清单） | 保留 deferred，标注待人工验证 |
+| ACC §35/L926 | 仍有效 | 0.11.0 历史人工验证清单，已收编至 RELEASE_CHECKLIST.md；本条无用户实测补验记录（M11-6 确认不覆盖本清单） | 保留 deferred，标注待人工验证 |
+| ACC §35/L927 | 仍有效 | 0.11.0 历史人工验证清单，已收编至 RELEASE_CHECKLIST.md；本条无用户实测补验记录（M11-6 确认不覆盖本清单） | 保留 deferred，标注待人工验证 |
+| ACC §35/L929 | 仍有效 | 0.11.0 历史人工验证清单，已收编至 RELEASE_CHECKLIST.md；本条无用户实测补验记录（M11-6 确认不覆盖本清单） | 保留 deferred，标注待人工验证 |
+| ACC §35/L933 | 仍有效 | 0.11.0 历史人工验证清单，已收编至 RELEASE_CHECKLIST.md；本条无用户实测补验记录（M11-6 确认不覆盖本清单） | 保留 deferred，标注待人工验证 |
+| ACC §35/L934 | 仍有效 | 0.11.0 历史人工验证清单，已收编至 RELEASE_CHECKLIST.md；本条无用户实测补验记录（M11-6 确认不覆盖本清单） | 保留 deferred，标注待人工验证 |
+| ACC §35/L935 | 仍有效 | 0.11.0 历史人工验证清单，已收编至 RELEASE_CHECKLIST.md；本条无用户实测补验记录（M11-6 确认不覆盖本清单） | 保留 deferred，标注待人工验证 |
+| ACC §35/L936 | 仍有效 | 0.11.0 历史人工验证清单，已收编至 RELEASE_CHECKLIST.md；本条无用户实测补验记录（M11-6 确认不覆盖本清单） | 保留 deferred，标注待人工验证 |
+| ACC §35/L937 | 仍有效 | 0.11.0 历史人工验证清单，已收编至 RELEASE_CHECKLIST.md；本条无用户实测补验记录（M11-6 确认不覆盖本清单） | 保留 deferred，标注待人工验证 |
+| ACC §35/L941 | 仍有效 | 0.11.0 历史人工验证清单，已收编至 RELEASE_CHECKLIST.md；本条无用户实测补验记录（M11-6 确认不覆盖本清单） | 保留 deferred，标注待人工验证 |
+| ACC §35/L942 | 仍有效 | 0.11.0 历史人工验证清单，已收编至 RELEASE_CHECKLIST.md；本条无用户实测补验记录（M11-6 确认不覆盖本清单） | 保留 deferred，标注待人工验证 |
+| ACC §35/L946 | 仍有效 | 0.11.0 历史人工验证清单，已收编至 RELEASE_CHECKLIST.md；本条无用户实测补验记录（M11-6 确认不覆盖本清单） | 保留 deferred，标注待人工验证 |
+| ACC §49/L1091 | 已解决 | TASKS FIX-8-1 [x]；测试 fix8_frecency_query_highlights_all_matching_terms 验证多词高亮，渲染每帧按当前查询重算 | 补勾 [x] |
+| ACC §49/L1092 | 已解决 | TASKS FIX-8-1 [x]；测试 fix8_frecency_preview_uses_view_renderer_for_images_and_text 验证图片经 ImageEngine、文本走 :view 语法与行号 | 补勾 [x] |
+| ACC §49/L1093 | 已解决 | TASKS FIX-8-1 [x]；测试 pick_ui_preview_same_source_as_tui / pick_popup_rect_90x80_centered_and_rounded 验证独立 pick 固定布局 | 补勾 [x] |
+| ACC §50/L1103 | 已解决 | TASKS FIX-9-CI 关闭；ci.yml 测试矩阵 ubuntu/windows/macos，run 50295137702 三个 test job success，非 Linux cfg 编译分支验证 | 补勾 [x] |
+| ACC §50/L1105 | 仍有效 | 真实 Linux IBus/Fcitx/Fcitx5 桌面会话人工验证未执行（FIX-9-M1 已并入 IME-FOCUS，真实桌面项仍未实测） | 保留 deferred，标注待人工验证 |
+| ACC §90/L1430 | 仍有效 | M85-1b 仍 deferred：ratatui-image 不公开编码字节，需 fork/自写编码器，非当前可闭环项（NOTES M85 决策） | 保留 deferred，标注依赖 ratatui-image fork/自写编码器 |
+| ACC §95/L1469 | 仍有效 | TASKS M90-1..3 [x] 且 R10/R11/R12 已存在；该历史验收条目仍标人工验收 deferred，未获人工复核记录 | 保留未勾，标注待人工验证 |
+| ACC §95/L1470 | 仍有效 | TASKS M90-1..3 [x] 且 R10/R11/R12 已存在；该历史验收条目仍标人工验收 deferred，未获人工复核记录 | 保留未勾，标注待人工验证 |
+| ACC §95/L1471 | 仍有效 | TASKS M90-1..3 [x] 且 R10/R11/R12 已存在；该历史验收条目仍标人工验收 deferred，未获人工复核记录 | 保留未勾，标注待人工验证 |
+| ACC §96/L1477 | 仍有效 | TASKS M91-1 [x]；测试 m911_transfer_state_machine_defaults 覆盖；真实传输人工验证未记录 | 保留未勾，标注待人工验证 |
+| ACC §96/L1480 | 仍有效 | TASKS M91-6 deferred：m916 模拟三次重连通过，真实 1GB 断网与内存峰值需真实环境人工验证 | 保留 deferred，标注待人工验证（真实 1GB 断网环境） |
+| ACC §97/L1484 | 仍有效 | TASKS M92-1..4 [x]；自动测试 m921/m922/m923 与 docs/bench.md 450.97ms 基线存在；人工验收记录未补 | 保留未勾，标注待人工验证 |
+| ACC §97/L1485 | 仍有效 | TASKS M92-1..4 [x]；自动测试 m921/m922/m923 与 docs/bench.md 450.97ms 基线存在；人工验收记录未补 | 保留未勾，标注待人工验证 |
+| ACC §97/L1486 | 仍有效 | TASKS M92-1..4 [x]；自动测试 m921/m922/m923 与 docs/bench.md 450.97ms 基线存在；人工验收记录未补 | 保留未勾，标注待人工验证 |
+| ACC §97/L1487 | 仍有效 | TASKS M92-1..4 [x]；自动测试 m921/m922/m923 与 docs/bench.md 450.97ms 基线存在；人工验收记录未补 | 保留未勾，标注待人工验证 |
+| ACC §99/L1501 | 仍有效 | TASKS M94-1 [x]（clippy 全绿，源码无文件级 #![allow(dead_code)]）；验收行仍标人工验收 deferred，未获人工确认 | 保留未勾，标注待人工验证 |
+| ACC §99/L1502 | 仍有效 | TASKS M94-2 deferred：sftp 覆盖率 ≥60% 需 CI sshd 容器或 mock server 环境 | 保留 deferred，标注依赖 CI sshd/mock 环境 |
+| ACC §99/L1503 | 仍有效 | TASKS M94-3 deferred：fuzz 24h 长跑回填需长跑环境，CI 保持 10 分钟 | 保留 deferred，标注依赖 24h 长跑环境 |
+| ACC §99/L1504 | 已解决 | TASKS M94-4 [x]（2026-12-03 已拆为 13 个主题子模块，编译/测试行为不变） | 补勾 [x]；过期 deferred 注记替换为完成记录 |
+| ACC §100/L1512 | 仍有效 | TASKS M95-4/5/6 [x]；测试 m954/m955/m956 覆盖；真实终端人工验收未记录 | 保留未勾，标注待人工验证 |
+| ACC §103/L1529 | 仍有效 | TASKS M98-2 [x]；测试 m982_config_packs_deep_merge / m982_user_commands_and_preview_provider 覆盖；人工验收未记录 | 保留未勾，标注待人工验证 |
+| ACC §103/L1530 | 仍有效 | TASKS M98-3 [x]；测试 m983_hook_events_are_configurable 与 hooks 模块回归覆盖；人工验收未记录 | 保留未勾，标注待人工验证 |
+| ACC §141/L1888 | 已解决 | TASKS DOC-METRICS-EXT [x]；harness_check.py 已含 R16-STATE-COUNT 校验 STATE 计数与 doc_metrics 一致 | 补勾 [x] |
+| ACC §141/L1889 | 已解决 | TASKS GI-MIGRATE [x]；docs/GUIDE.md M106 段含 gi 探测、lazygit/gitui 安装示例与操作对照表 | 补勾 [x] |
+| ACC §142/L1902 | 已解决 | TASKS I18N-3 [x]（2026-12-03：GUIDE.en.md 补齐到 438 行 + tutor 界面/错误消息英文化） | 补勾 [x] |
+| ACC §142/L1903 | 已解决 | SPEC I18N §4/5 明确 I18N-4 可延期、I18N-5 另立项；TASKS I18N-4/5 [deferred]，未混入第一梯队 | 补勾 [x] |
+| ACC §161/L2043 | 仍有效 | SCOPE 自动回归已覆盖；真实终端范围提示显示需人工复验（本条已标明 deferred） | 保留未勾，标注待人工验证 |
+| ACC §162/L2058 | 仍有效 | SEARCH-UX 自动部分 SU-1..9 已覆盖；真实终端 Linux+byobu 复验需人工 | 保留未勾，标注待人工验证 |
+| ACC §163/L2066 | 仍有效 | IME-FOCUS 自动部分 IF-1..4 已覆盖；X11+byobu/原生终端/Wayland 真实桌面需人工 | 保留未勾，标注待人工验证 |
+| ACC §164/L2073 | 仍有效 | TASKS PERF-TUNE-1/2 [x]；ci.yml release job 含 musl 目标与静态链接断言，但断言仅在 v* tag release job 执行，近期无 tag run | 保留未勾，标注依赖 tag release job 的 musl 静态断言（待复核） |
+| ACC §189/L2248 | 仍有效 | FOCUS 自动部分 FO-1..4 已覆盖；真实 tmux focus-events off/on detach/attach 验收需人工 | 保留未勾，标注待人工验证 |
+| ACC §190/L2257 | 仍有效 | FOCUS-IME 自动部分 FI-1..5 已覆盖；真实 byobu/tmux 焦点场景需人工 | 保留未勾，标注待人工验证 |
+| ACC §191/L2264 | 仍有效 | FIX-EXEC 自动部分 FH-1/2 已覆盖；真实 lazy_attrs 构建 mtime 排序复验需人工 | 保留未勾，标注待人工验证 |
+| ACC §192/L2269 | 仍有效 | 自动回归已覆盖对齐逻辑；含流式归档/超长文件名的真实终端对齐观感需人工 | 保留未勾，标注待人工验证 |
+| ACC §193/L2276 | 仍有效 | IS-1..3 自动部分已覆盖；真实数十 MB tar.gz spinner/成员逐步出现复验需人工 | 保留未勾，标注待人工验证 |
+| ACC §195/L2285 | 仍有效 | 日期列对齐自动回归已覆盖；真实 Downloads 目录复验需人工 | 保留未勾，标注待人工验证 |
+| ACC §199/L2308 | 仍有效 | 自动部分已验收；真实终端右栏 archives-check→web.tar.xz→h 复测需人工 | 保留未勾，标注待人工验证 |
+| ACC §207/L2384 | 仍有效 | PERF-PREVIEW 自动回归已覆盖；PP-8 真实终端按住 j 滚动/索引 deb 预览帧尖峰复测需人工 | 保留未勾，标注待人工验证 |
+| ACC §207/L2387 | 仍有效 | PP-8-S2 实现已落地；214MB/350 页 PDF S2 翻页人工复测与帧日志核对需人工 | 保留未勾，标注待人工验证 |
+| ACC §209/L2402 | 仍有效 | PL-4 自动门禁本项目 L0 已通过；真实 tmux 焦点切换与 214MB PDF 视觉为人工 deferred | 保留未勾，标注待人工验证 |
+| ACC §212/L2428 | 仍有效 | FRE-INTEG 自动部分 FI-1..4 已覆盖；真实 fish/Neovim 安装环境终端复测需人工 | 保留未勾，标注待人工验证 |
+| ACC §213/L2437 | 仍有效 | FRE-PICK-UI 自动 TestBackend 已覆盖几何/布局/状态机；真实终端选择器观感需人工 | 保留未勾，标注待人工验证 |
+| ACC §217/L2463 | 仍有效 | FIX-21 自动部分已验收；真实 foot+tmux+byobu HiDPI 图片尺度复测需人工 | 保留未勾，标注待人工验证 |
+| ACC §218/L2469 | 仍有效 | PERF-IMG-LOAD 自动部分已验收；真实 foot+tmux+byobu 重启新 debug 二进制的加载耗时/尺度需人工 | 保留未勾，标注待人工验证 |
+| ACC §219/L2479 | 仍有效 | IMGUX 自动回归已覆盖；真实终端 TIFF/PDF 多页翻页与页/图片计数观感需人工 | 保留未勾，标注待人工验证 |
+| ACC §220/L2487 | 仍有效 | IMGUX-FIX 自动回归与 pty 验证已覆盖；真实终端 WebP/PNG 与网格滚动观感需人工 | 保留未勾，标注待人工验证 |
+| ACC §221/L2497 | 仍有效 | IMGUX-FIX2 自动回归与 pty 字节流已覆盖；真实 foot+tmux 网格/过渡视觉需人工 | 保留未勾，标注待人工验证 |
+| ACC §222/L2504 | 仍有效 | MD-CHECKBOX 自动回归已覆盖渲染内容；真实终端 Markdown 表格/任务列表视觉需人工 | 保留未勾，标注待人工验证 |
+| ACC §223/L2512 | 仍有效 | IMGUX-FIX3 自动回归与 pty 字节流已覆盖；真实 foot+tmux Sixel 缩放/网格焦点视觉需人工 | 保留未勾，标注待人工验证 |
+| ACC §224/L2519 | 仍有效 | IMGUX-FIX4 自动回归与 pty fake Sixel 验证已覆盖；真实终端恢复/焦点下划线观感需人工 | 保留未勾，标注待人工验证 |
+| ACC §226/L2538 | 仍有效 | UX-FIX-1218 自动 TestBackend/单测已覆盖；真实终端视觉与交互复测需人工 | 保留未勾，标注待人工验证 |
+| ACC §227/L2551 | 仍有效 | UX-FIX-1219 自动 TestBackend/回归已覆盖逻辑与几何；真实终端保留底层/浮窗/鼠标滚轮/预览视觉需人工 | 保留未勾，标注待人工验证 |

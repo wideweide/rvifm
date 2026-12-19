@@ -2304,3 +2304,12 @@
 - [x] STATE-SLIM-2 执行 STATE.md 瘦身：补 NOTES 摘要、移除历史流水账、仅留最近一条 CI 状态、锚点信息完整且行数显著下降
 - [x] STATE-SLIM-3 AGENTS.md 补充 STATE.md 格式规范：§3 第 8 步引用 §8.6、§8.1/§8.4 同步、§6.2 增加「STATE 只保留最近一条 CI」引用句
 - [x] STATE-SLIM-4 文档一致性检查（完成）：AGENTS §3 第 8 步（同步文档，原第 7 步）/§6.2/§8.6 规则一致；README/AGENTS/STATE/TASKS/ACCEPTANCE/PLAN/模板引用扫描无矛盾，修正 README STATE 职责、AGENTS 必读/步骤 9 引用、STATE 增「已完成」锚点并去掉 CI 禁用词；L0 全过
+
+
+## DEFERRED — 长期 deferred 项与未勾验收逐项审计清理（2026-12-19 用户指令；见 AGENTS §3/§8 / NOTES「DEFERRED 审计清理」）
+
+> 来源：用户指令——对 `docs/TASKS.md` 全部 `[deferred]` 项与 `docs/ACCEPTANCE.md` 全部未勾项逐项审计（已解决/仍有效/已过时），按判定清理并在 NOTES 留痕；只改文档、不改代码、不自动发版。编号冲突检查：`DEFERRED-` 前缀在 docs/ 与 src/ 零命中。顺序：DEFERRED-AUDIT → DEFERRED-CLEAN → DEFERRED-DOC。
+
+- [x] DEFERRED-AUDIT 逐项审计 TASKS 14 项 deferred + ACCEPTANCE 183 项未勾，完整表写入 NOTES（ID/判定/依据/处理建议）；不改 deferred 状态
+- [ ] DEFERRED-CLEAN 按审计表执行清理：已解决关闭/补勾、已过时移除、仍有效保留并标注待人工验证/依赖条件；NOTES 留逐项处置
+- [ ] DEFERRED-DOC NOTES 汇总（移除/保留/补勾）与 TASKS/ACCEPTANCE/STATE 一致性核对，L0 门禁与收尾
