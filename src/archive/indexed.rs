@@ -685,6 +685,11 @@ fn partial_list(paths: &[String], dir: &str) -> Vec<crate::archive::ArchiveEntry
     let dir = crate::archive::normalize_inner(dir);
     let mut dirs = std::collections::BTreeSet::new();
     for path in paths {
+        // UX-FIX-1220-4：规范化 `./` 前缀（`tar czf x .` 产物）。
+        let path = crate::archive::normalize_inner(path);
+        if path.is_empty() {
+            continue;
+        }
         let parts: Vec<&str> = path.split('/').collect();
         for i in 0..parts.len().saturating_sub(1) {
             dirs.insert(parts[..=i].join("/"));
@@ -698,9 +703,13 @@ fn partial_list(paths: &[String], dir: &str) -> Vec<crate::archive::ArchiveEntry
         }
     }
     for path in paths {
-        let (parent, leaf) = crate::archive::split_parent(path).unwrap_or(("", path.as_str()));
+        let path = crate::archive::normalize_inner(path);
+        if path.is_empty() {
+            continue;
+        }
+        let (parent, leaf) = crate::archive::split_parent(&path).unwrap_or(("", path.as_str()));
         if parent == dir {
-            out.insert(leaf.to_owned(), (false, path.clone()));
+            out.insert(leaf.to_owned(), (false, path));
         }
     }
     out.into_values()
@@ -719,7 +728,8 @@ fn map_entry(e: &iluvatar::IndexEntry) -> crate::archive::ArchiveEntry {
     use iluvatar::EntryType;
     let is_dir = matches!(e.entry_type, EntryType::Directory);
     crate::archive::ArchiveEntry {
-        path: e.path.clone(),
+        // UX-FIX-1220-4：iluvatar 索引原样保留 tar 的 `./` 前缀，规范化后再展示。
+        path: crate::archive::normalize_inner(&e.path),
         is_dir,
         size: e.size,
         mtime: Some(e.mtime),
@@ -980,12 +990,14 @@ fn build_index_thread(host: PathBuf, job: Arc<IndexJob>) {
                     return false; // IDX-CMD：取消——保留部分索引。
                 }
                 let mut new_member = false;
-                if let Some(path) = &p.last_entry_path
-                    && last_path.as_deref() != Some(path.as_str())
-                {
-                    last_path = Some(path.clone());
-                    if let Ok(mut d) = job.discovered.lock() {
-                        new_member = d.push(path);
+                if let Some(path) = &p.last_entry_path {
+                    // UX-FIX-1220-4：规范化 `./` 前缀后入 discovered。
+                    let norm = crate::archive::normalize_inner(path);
+                    if !norm.is_empty() && last_path.as_deref() != Some(norm.as_str()) {
+                        last_path = Some(norm.clone());
+                        if let Ok(mut d) = job.discovered.lock() {
+                            new_member = d.push(&norm);
+                        }
                     }
                 }
                 let now = Instant::now();
@@ -1056,7 +1068,14 @@ impl crate::archive::ArchiveFs for IndexedArchiveFs {
                 dirs.insert(parts[..=i].join("/"));
             }
         }
+        // UX-FIX-1220-4：只合成 all 中尚不存在的隐式父目录——规范化后显式
+        // 目录条目（如 `src/`→`src`）会与合成目录同名，跳过以避免重复。
+        let existing: std::collections::HashSet<String> =
+            all.iter().map(|e| e.path.clone()).collect();
         for d in dirs {
+            if existing.contains(&d) {
+                continue;
+            }
             all.push(crate::archive::ArchiveEntry {
                 path: d,
                 is_dir: true,
@@ -1076,8 +1095,13 @@ impl crate::archive::ArchiveFs for IndexedArchiveFs {
 
     fn read(&mut self, path: &str) -> std::io::Result<Vec<u8>> {
         if let Some(archive) = self.inner.as_mut() {
+            // UX-FIX-1220-4：查询路径规范化，未命中回退 `./` 前缀（tar czf x . 产物）。
+            let norm = crate::archive::normalize_inner(path);
+            if let Ok(data) = archive.read_file(&norm) {
+                return Ok(data);
+            }
             return archive
-                .read_file(path)
+                .read_file(&format!("./{norm}"))
                 .map_err(|e| std::io::Error::other(e.to_string()));
         }
         // ARCHIVE-ERR-FIX：索引失败后回退顺序解压（慢路径），浏览/读取仍可用。
@@ -1099,8 +1123,12 @@ impl crate::archive::ArchiveFs for IndexedArchiveFs {
 
     fn metadata(&self, path: &str) -> std::io::Result<crate::archive::ArchiveEntry> {
         if let Some(archive) = self.inner.as_ref() {
-            return archive
-                .entry(path)
+            // UX-FIX-1220-4：查询路径规范化，未命中回退 `./` 前缀。
+            let norm = crate::archive::normalize_inner(path);
+            let e = archive
+                .entry(&norm)
+                .or_else(|| archive.entry(&format!("./{norm}")));
+            return e
                 .map(map_entry)
                 .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "条目不存在"));
         }
@@ -2077,6 +2105,47 @@ mod tests {
             paths.len(),
             dedup.len()
         );
+        let _ = fs::remove_file(cache_path(&p).unwrap());
+    }
+
+    #[test]
+    fn ux_fix_1220_dot_slash_tar_paths_normalized() {
+        use crate::archive::ArchiveFs as _;
+        let dir = tempfile::TempDir::new().unwrap();
+        let p = dir.path().join("dot.tar.gz");
+        // `tar czf x.tgz .` 产物：条目带 `./` 前缀（含根目录条目 `./`）。
+        let file = File::create(&p).unwrap();
+        let enc = flate2::write::GzEncoder::new(file, flate2::Compression::default());
+        let mut b = tar::Builder::new(enc);
+        let mut root = tar::Header::new_gnu();
+        root.set_entry_type(tar::EntryType::Directory);
+        root.set_path("./").unwrap();
+        root.set_size(0);
+        root.set_cksum();
+        b.append(&root, std::io::empty()).unwrap();
+        for name in ["./navop", "./navop.portable"] {
+            let mut hdr = tar::Header::new_gnu();
+            hdr.set_path(name).unwrap();
+            hdr.set_size(1);
+            hdr.set_cksum();
+            b.append(&hdr, &b"x"[..]).unwrap();
+        }
+        b.into_inner().unwrap().finish().unwrap();
+
+        let _fs = IndexedArchiveFs::open(&p).unwrap();
+        wait_indexed(&p);
+        let fs = IndexedArchiveFs::open(&p).unwrap();
+        let entries = fs.list("").unwrap();
+        let names: Vec<&str> = entries.iter().map(|e| e.path.as_str()).collect();
+        assert!(names.contains(&"navop"), "根列表应含 navop，实际 {names:?}");
+        assert!(
+            names.contains(&"navop.portable"),
+            "根列表应含 navop.portable，实际 {names:?}"
+        );
+        assert!(!names.contains(&"."), "不得出现 . 目录: {names:?}");
+        // read/metadata 查询回退 `./` 前缀。
+        let meta = fs.metadata("navop").unwrap();
+        assert!(!meta.is_dir);
         let _ = fs::remove_file(cache_path(&p).unwrap());
     }
 

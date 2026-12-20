@@ -4655,3 +4655,10 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **UX-FIX-1220-3（右栏排序指示）**：`statusline_sort_prefix` 对 `focused_sort()==None`（默认 name 升序）返回 None，右栏（从未显式排序）不显示排序字段。已修：无显式排序时返回默认 `name↑`，左右栏一致。
 - **UX-FIX-1220-4（tar.gz 仅 `./`）**：iluvatar 索引（`IndexedArchiveFs`）的 `IndexEntry.path`/进度回调 `last_entry_path` 原样保留 tar 的 `./` 前缀（`tar czf x.tgz .` 产物），而 `map_entry`/`partial_list` 未做 `normalize_inner`——合成的目录树在根下出现 `.` 目录，列表只显示 `./`。需在源（discovered 推送/写缓存）、展示（map_entry/partial_list）、读取（read/metadata 查询）三处一致规范化；`read_file`/`entry` 用原始路径，规范化展示后查询路径不匹配，须一并处理。deferred（待用带 `./` 前缀的 tar 复现定位）。
 - **UX-FIX-1220-5（.AppImage）**：AppImage 类型 1 = 挂载式（ISO/SquashFS），类型 2 = ELF + 末尾追加 SquashFS 偏移。需评估纯 Rust SquashFS 解码库（如 `squashfs`/`backhand`）或独立依赖，涉新依赖与内存边界，先登记后评估。
+
+
+## UX-FIX-1220-4 修复（2026-12-21）
+
+- **根因确认**：iluvatar 索引（`IndexedArchiveFs`）原样保留 tar 的 `./` 前缀（`tar czf x.tgz .` 产物，如 navop 的 `./navop`/`./navop.portable`），`map_entry`/`partial_list` 未规范化，`list("")` 合成目录时在根下出现 `.` 目录、实际文件被挂到 `.` 下 → 根列表只显示 `./`。
+- **修复**：`map_entry`/`partial_list`/`build_index_thread`（discovered 推送）统一 `normalize_inner`；`read`/`metadata` 查询规范化后回退 `./` 前缀（iluvatar `by_path` 存原始路径）；`list` 合成目录去重（规范化后显式目录 `src/`→`src` 会与合成目录同名，跳过以保留显式目录的 mtime/mode 元数据）。回归 `ux_fix_1220_dot_slash_tar_paths_normalized` 用 `./` 前缀 tar.gz 验证根列表含 `navop`/`navop.portable`、无 `.`。
+- **UX-FIX-1220-6（新）**：`.deb` 仍同步全量解压（`DebFs::open` → `fs::read` + xz 解压 + 全 tar 扫描），81MB .deb 进入/预览很慢；应改为对齐 tar.gz 的 iluvatar 后台索引 + 进度（`data.tar.*` 从 ar 偏移处 seek 读入），deferred。

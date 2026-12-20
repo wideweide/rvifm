@@ -2340,5 +2340,6 @@
 - [x] UX-FIX-1220-1 `.deb` 成员上限由 64MB 放宽到 256MB（`parse_ar` 用 `MAX_XZ_DECODED_BYTES`，与 DebFs 的 256MB 文件上限一致）
 - [x] UX-FIX-1220-2 会话持久化左右 pane 视口滚动（`scroll`/`right_scroll` 入 SessionTab，恢复钳制）
 - [x] UX-FIX-1220-3 状态栏排序指示：无显式排序时显示默认 `name↑`（左右栏一致）
-- [deferred] UX-FIX-1220-4 流式 tar.gz 索引路径未规范化 `./` 前缀（iluvatar `IndexEntry.path`/`last_entry_path` 原样保留 `./`，`map_entry`/`partial_list` 未 `normalize_inner`，导致根列表只显示合成的 `.` 目录；需在源/展示/读取三处一致规范化，待复现定位）
+- [x] UX-FIX-1220-4 流式 tar.gz 索引路径规范化 `./` 前缀（`map_entry`/`partial_list`/`discovered` 加 `normalize_inner`；read/metadata 查询回退 `./` 前缀；list 合成目录去重避免与显式目录同名；回归 `ux_fix_1220_dot_slash_tar_paths_normalized`）
 - [deferred] UX-FIX-1220-5 评估 `.AppImage` 作为压缩文档（ELF + 追加 SquashFS；需评估 SquashFS 纯 Rust 解码库或独立依赖，见 NOTES）
+- [deferred] UX-FIX-1220-6 `.deb` 数据段改为异步索引（当前 `DebFs::open` 同步 `fs::read` 全量 + xz 解压 + 全 tar 扫描，81MB .deb 进入/预览很慢；对齐 tar.gz 的 iluvatar 后台索引 + 进度展示，`data.tar.*` 从 ar 偏移处 seek 读入）
