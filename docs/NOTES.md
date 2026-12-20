@@ -4640,3 +4640,9 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **FIX-IME-WAYLAND-1 修复**：`ime_focus_verdict` 统一为「聚焦需 X11 佐证、失焦可信」（`(Some(true),None)`→`Unknown`、`(Some(true),Some(false))`→`Unfocused`、`(Some(true),Some(true))`/`(None,Some(true))`→`Focused`）；删 `ime_focus_verdict_in_mux`（两分支一致）。回归：`imefocus1_focus_verdict_requires_corroboration`（更名）、`imefocus2`/`imefocus3` 断言同步；11 个 imefocus 测试 + L0 全过。原生终端回焦切英文由 `FocusGained` 边界切换兜底，不影响 Alacritty 类转发 FocusGained 的终端。
 - **UX-FIX-1219-M**：已解决，依据 2026-12-20 用户实测四项全过（外部 picker 保留底层、`:file` 浮窗背景、鼠标滚轮区域优先、预览视觉），deferred 关闭；TASKS/ACCEPTANCE §227 同步。
 - **IME-FOCUS-4（IF-5）**：Wayland 两场景（byobu/tmux、cosmic 非 tmux）通过、Alacritty 已由 FIX-IME-WAYLAND 修复；X11 无测试条件 → 保留 deferred。
+
+
+## M85-1b 取消 + IME-FOCUS-4 Alacritty 复验（2026-12-20）
+
+- **M85-1b：已取消，理由 无成熟稳定的开源磁盘缓存方案。** 调研结论：ratatui-image 的 `StatefulProtocol` 仍不暴露编码字节（`last_encoding_result()` 只返回 `Result<()>`，非字节），无法落盘；openai/codex-rs 有 in-repo `sixel_frame()` 写 `{stem}_h{height}_{v}.six` 磁盘缓存（用 `sixel` crate 编码）——是参考实现而非独立可复用库；SugarImage（PHP）有 `DiskCache`（按 URL+尺寸+协议存字节）但非 Rust；terminal-kit/ada/clin-rs 只有内存协议缓存，terminal-kit 磁盘缓存的只是原始下载图而非编码字节；zgraphics 为 no_std Kitty/Sixel 编解码库、无磁盘缓存 API。落地仍需自写编码器或 fork（兼容风险高）→ 用户 2026-12-20 裁决放弃。SPEC M85 OUT_OF_SCOPE 注记同步；TASKS/ACCEPTANCE 的 M85-1b deferred 行移除。
+- **IME-FOCUS-4 Alacritty 复验**：用户实测 Alacritty 修复后不再强制切回英文 ✓（FIX-IME-WAYLAND 生效）。Wayland 三场景（byobu/tmux、cosmic、Alacritty）全过；X11 无测试条件 → 保留 deferred。

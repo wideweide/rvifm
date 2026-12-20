@@ -1427,7 +1427,6 @@
 ## 90. M85 — 图片流水线（见 SPEC M85 节）
 
 - [x] M85-1 resize/encode 后台化（ThreadProtocol）+ 图片独立 generation + 绘制矩形缓存含坐标，无 pending 卡死。
-- [deferred] M85-1b 磁盘已编码协议缓存（deferred：ratatui-image 不公开编码字节，需 fork/自写编码器；见 NOTES）。（2026-12-19 审计：仍有效，待人工验证）
 - [x] M85-2 预缩放最长边 1600（宽度由预览 pane 约束）、显式 Nearest、协议查询开关可配（超时值由库固定 2s 不暴露），无 pending 卡死。
 - [x] M85-3 文档/验收/门禁，随 1.5.0 发版。
 
@@ -2063,7 +2062,7 @@
 - [x] IF-2 `[ime] probe` 三个取值行为明确：`focused` 下焦点未知时不做后台强制、模式边界切换保留；`always` 与改动前一致；`off` 关闭周期探测（2026-12-06 完成：`imefocus2_probe_strategy_gates_periodic_force`、`imefocus2_focused_probe_skips_switch_when_focus_unknown`、`imefocus2_off_probe_is_noop`、`imefocus2_always_probe_forces_like_before`；默认值经用户裁决取 `focused`）
 - [x] IF-3 `rvifm doctor` 输出 IME 诊断，tmux / screen 内且未收到焦点事件时提示 `focus-events`（2026-12-06 完成：`ime::doctor_report`，Windows 本机 `doctor` 冒烟输出 IME 段）
 - [x] IF-4 GUIDE / help.txt / CHANGELOG 同步（2026-12-06 完成）
-- [ ] IF-5 真实桌面验证：X11 + byobu、原生终端、Wayland——切到别的窗口后输入法不再被切回英文（人工验收 deferred：需真实桌面会话；2026-12-20 用户实测 Wayland：byobu/tmux ✓、cosmic 非 tmux ✓、Alacritty 原仍强制→已由 FIX-IME-WAYLAND 修复；X11 无测试条件，保留 deferred）
+- [ ] IF-5 真实桌面验证：X11 + byobu、原生终端、Wayland——切到别的窗口后输入法不再被切回英文（人工验收 deferred：需真实桌面会话；2026-12-20 用户实测 Wayland：byobu/tmux ✓、cosmic 非 tmux ✓、Alacritty 原仍强制→已由 FIX-IME-WAYLAND 修复，用户复测不再切回英文 ✓；X11 无测试条件，保留 deferred）
 
 ## 164. PERF-TUNE — 最低成本体积/启动改进（见 SPEC PERF-TUNE 节）
 
