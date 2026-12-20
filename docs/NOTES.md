@@ -4662,3 +4662,12 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **根因确认**：iluvatar 索引（`IndexedArchiveFs`）原样保留 tar 的 `./` 前缀（`tar czf x.tgz .` 产物，如 navop 的 `./navop`/`./navop.portable`），`map_entry`/`partial_list` 未规范化，`list("")` 合成目录时在根下出现 `.` 目录、实际文件被挂到 `.` 下 → 根列表只显示 `./`。
 - **修复**：`map_entry`/`partial_list`/`build_index_thread`（discovered 推送）统一 `normalize_inner`；`read`/`metadata` 查询规范化后回退 `./` 前缀（iluvatar `by_path` 存原始路径）；`list` 合成目录去重（规范化后显式目录 `src/`→`src` 会与合成目录同名，跳过以保留显式目录的 mtime/mode 元数据）。回归 `ux_fix_1220_dot_slash_tar_paths_normalized` 用 `./` 前缀 tar.gz 验证根列表含 `navop`/`navop.portable`、无 `.`。
 - **UX-FIX-1220-6（新）**：`.deb` 仍同步全量解压（`DebFs::open` → `fs::read` + xz 解压 + 全 tar 扫描），81MB .deb 进入/预览很慢；应改为对齐 tar.gz 的 iluvatar 后台索引 + 进度（`data.tar.*` 从 ar 偏移处 seek 读入），deferred。
+
+
+## UX-FIX-1220 契约核对与根因（2026-12-21）
+
+用户问「下面问题与契约不冲突吗？所有压缩文档是否也有类似问题」——核对 ARCHIVE-CONTRACT 结论：
+
+- **进度不显示 + 完成不自动刷新 = 违反 §2**。契约 §2 明确「完成刷新：任务完成后整体替换为完整列表，不需要退出重进」与「进度：UI 只在成员数变化时重载部分列表」。`poll_active`（indexed.rs）已实现 done 分支 `map.remove + reload_current` 与进度 `msg`，但实测未生效（需退出重进才见成员）——疑似 `write_cached`（构建线程落盘）与 `poll_active→reload_current→open_dispatch→read_cached`（主循环读盘）之间存在竞态，或 done 后 `IndexedArchiveFs::open` 未命中缓存时重新注册任务并返回空列表。登记 UX-FIX-1220-7 待复现定位。
+- **yyp 64MB 解压上限 = 契约缺口（非 §6 本意）**。§6「大成员读取受 64MB 护栏限制」只针对「单成员读到内存」（防分配炸弹，AUDIT-17），§8.1 亦注「64MB 护栏只针对单成员读取分配，不是打开阈值」；而 §3「yy 后 p/P 解压成员到物理目录」是「解压到磁盘」。两者当前共用 `ArchiveFs::read`（读全量到内存）实现，64MB 护栏误伤了解压落盘。登记 UX-FIX-1220-8：给 `ArchiveFs` 增流式 `copy_to`（分块读+写盘），yyp/:extract 走流式、绕过内存护栏。
+- **全格式一致问题**：`MAX_MEMBER_READ_BYTES`(64MB) 在 zip（archive.rs:291/446）、tar（1136）、rar（1467）的 `read` 均生效，deb 的 ar 成员已放宽到 256MB（UX-FIX-1220-1）。故 >64MB 成员在 zip/tar/7z/rar 同样无法解压，属全局一致缺陷，非 tar.gz 独有；流式解压修复后所有格式一并受益。
