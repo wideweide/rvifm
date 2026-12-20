@@ -28,6 +28,12 @@ enum JobKind {
     Iluvatar,
     /// tar.bz2：只扫成员表（无检查点），读取走顺序解压。
     Bz2,
+    /// UX-FIX-1220-6：.deb 内嵌 data.tar.* 子区间（ar 文件内偏移/长度/形态）。
+    DebData {
+        offset: u64,
+        len: u64,
+        kind: crate::archive::TarKind,
+    },
 }
 
 /// FIX-A1：索引失败分类——决定状态栏文案，不得把所有失败都写成「文件已损坏」。
@@ -145,7 +151,7 @@ fn queue_sender() -> &'static mpsc::Sender<(PathBuf, Arc<IndexJob>)> {
                     continue;
                 }
                 match job.kind {
-                    JobKind::Iluvatar => build_index_thread(host, job),
+                    JobKind::Iluvatar | JobKind::DebData { .. } => build_index_thread(host, job),
                     JobKind::Bz2 => build_bz2_thread(host, job),
                 }
             }
@@ -773,30 +779,116 @@ fn map_entry(e: &iluvatar::IndexEntry) -> crate::archive::ArchiveEntry {
     }
 }
 
+/// UX-FIX-1220-6：归档在宿主文件内的字节区间（.deb 的 data.tar.*）。
+#[derive(Debug, Clone, Copy)]
+struct SubRange {
+    offset: u64,
+    len: u64,
+    kind: crate::archive::TarKind,
+}
+
+/// UX-FIX-1220-6：限定字节区间的可 seek 读取器——让 iluvatar 直接索引
+/// ar 内的 data.tar.*（不把整个 data 段读入内存）。
+struct RangeReader {
+    file: File,
+    offset: u64,
+    len: u64,
+    pos: u64,
+}
+
+impl RangeReader {
+    fn open(host: &Path, offset: u64, len: u64) -> std::io::Result<Self> {
+        Ok(Self {
+            file: File::open(host)?,
+            offset,
+            len,
+            pos: 0,
+        })
+    }
+}
+
+impl Read for RangeReader {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        if self.pos >= self.len || buf.is_empty() {
+            return Ok(0);
+        }
+        let want = buf.len().min((self.len - self.pos) as usize);
+        self.file.seek(SeekFrom::Start(self.offset + self.pos))?;
+        let n = self.file.read(&mut buf[..want])?;
+        self.pos += n as u64;
+        Ok(n)
+    }
+}
+
+impl Seek for RangeReader {
+    fn seek(&mut self, pos: SeekFrom) -> std::io::Result<u64> {
+        let next = match pos {
+            SeekFrom::Start(n) => n as i128,
+            SeekFrom::End(d) => self.len as i128 + d as i128,
+            SeekFrom::Current(d) => self.pos as i128 + d as i128,
+        };
+        if next < 0 {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "seek before start",
+            ));
+        }
+        self.pos = next as u64;
+        // 同步底层文件位置；实际读取在 Read 中按 offset+pos 重定位。
+        self.file.seek(SeekFrom::Start(self.offset))?;
+        Ok(self.pos)
+    }
+}
+
 /// IDX-2：流式归档索引后端。`inner` 为 None 表示已就绪；索引期间 list() 空。
 pub struct IndexedArchiveFs {
-    inner: Option<Archive<File>>,
+    inner: Option<Archive<RangeReader>>,
     host: PathBuf,
     job: Option<Arc<IndexJob>>,
+    subrange: Option<SubRange>,
 }
 
 impl IndexedArchiveFs {
     /// 打开：缓存命中 → from_parts；未命中 → 后台建索引（先返回空列表）。
     pub fn open(host: &Path) -> std::io::Result<Self> {
-        if fs::metadata(host).is_err() {
+        Self::open_spec(host, None)
+    }
+
+    /// UX-FIX-1220-6：打开宿主文件子区间（.deb data.tar.*）的索引后端。
+    pub(crate) fn open_subrange(
+        host: &Path,
+        offset: u64,
+        len: u64,
+        kind: crate::archive::TarKind,
+    ) -> std::io::Result<Self> {
+        Self::open_spec(host, Some(SubRange { offset, len, kind }))
+    }
+
+    fn open_spec(host: &Path, subrange: Option<SubRange>) -> std::io::Result<Self> {
+        let meta = fs::metadata(host)
+            .map_err(|_| std::io::Error::new(std::io::ErrorKind::NotFound, "归档文件不存在"))?;
+        let file_len = meta.len();
+        if let Some(r) = subrange
+            && r.offset.saturating_add(r.len) > file_len
+        {
             return Err(std::io::Error::new(
-                std::io::ErrorKind::NotFound,
-                "归档文件不存在",
+                std::io::ErrorKind::InvalidData,
+                "deb data 段截断",
             ));
         }
         if let Some(bytes) = read_cached(host) {
-            let file = File::open(host)?;
             let index = iluvatar::ArchiveIndex::from_bytes(&bytes)
                 .map_err(|e| std::io::Error::other(e.to_string()))?;
+            let (offset, len) = match subrange {
+                Some(r) => (r.offset, r.len),
+                None => (0, file_len),
+            };
+            let reader = RangeReader::open(host, offset, len)?;
             return Ok(Self {
-                inner: Some(Archive::from_parts(file, index)),
+                inner: Some(Archive::from_parts(reader, index)),
                 host: host.to_path_buf(),
                 job: None,
+                subrange,
             });
         }
         // 注册表去重：同 host 已有任务则挂到同一 job。
@@ -804,7 +896,16 @@ impl IndexedArchiveFs {
             let mut map = jobs().lock().expect("JOBS 锁中毒");
             let job = map
                 .entry(host.to_path_buf())
-                .or_insert_with(|| IndexJob::new(JobKind::Iluvatar))
+                .or_insert_with(|| {
+                    IndexJob::new(match subrange {
+                        Some(r) => JobKind::DebData {
+                            offset: r.offset,
+                            len: r.len,
+                            kind: r.kind,
+                        },
+                        None => JobKind::Iluvatar,
+                    })
+                })
                 .clone();
             drop(map);
             job
@@ -821,7 +922,22 @@ impl IndexedArchiveFs {
             inner: None,
             host: host.to_path_buf(),
             job: Some(job),
+            subrange,
         })
+    }
+
+    /// UX-FIX-1220-6/ARCHIVE-ERR-FIX：索引失败后的顺序解压回退——deb data 段
+    /// 按子区间读取后交给 TarFs::from_bytes；普通压缩 tar 直接 TarFs::open。
+    fn sequential_tar(&self) -> std::io::Result<crate::archive::TarFs> {
+        if let Some(r) = self.subrange {
+            let mut file = File::open(&self.host)?;
+            file.seek(SeekFrom::Start(r.offset))?;
+            let mut bytes = Vec::new();
+            file.take(r.len).read_to_end(&mut bytes)?;
+            crate::archive::TarFs::from_bytes(bytes, r.kind, self.host.clone())
+        } else {
+            crate::archive::TarFs::open(&self.host)
+        }
     }
 
     /// 当前任务的进度快照（状态栏「索引中 N% · 成员 M」）。
@@ -1025,8 +1141,11 @@ fn build_bz2_thread(host: PathBuf, job: Arc<IndexJob>) {
 /// 后台线程：全量索引遍（BudgetRatio(0.02) 封顶 xz/zstd）→ 落盘 → done。
 fn build_index_thread(host: PathBuf, job: Arc<IndexJob>) {
     let result = (|| -> std::io::Result<()> {
-        let size = fs::metadata(&host)?.len();
-        let mut file = File::open(&host)?;
+        let (offset, size) = match job.kind {
+            JobKind::DebData { offset, len, .. } => (offset, len),
+            _ => (0, fs::metadata(&host)?.len()),
+        };
+        let mut file = RangeReader::open(&host, offset, size)?;
         // IDX-DUP：回调按压缩分块触发（单成员 112MB 归档约 1500 次），
         // 进度原子量节流到 ~100ms；发现新成员时立即更新。重复的
         // last_entry_path 只锁一次集合，不再追加重复条目。
@@ -1177,7 +1296,7 @@ impl crate::archive::ArchiveFs for IndexedArchiveFs {
                 "归档索引尚未完成",
             ));
         }
-        let mut sequential = crate::archive::TarFs::open(&self.host)?;
+        let mut sequential = self.sequential_tar()?;
         crate::archive::ArchiveFs::read(&mut sequential, path)
     }
 
@@ -1196,7 +1315,7 @@ impl crate::archive::ArchiveFs for IndexedArchiveFs {
                     "归档索引尚未完成",
                 ));
             }
-            let mut sequential = crate::archive::TarFs::open(&self.host)?;
+            let mut sequential = self.sequential_tar()?;
             return crate::archive::ArchiveFs::copy_to(&mut sequential, path, dest);
         };
         let norm = crate::archive::normalize_inner(path);
@@ -1244,7 +1363,7 @@ impl crate::archive::ArchiveFs for IndexedArchiveFs {
                 "归档索引尚未完成",
             ));
         }
-        let sequential = crate::archive::TarFs::open(&self.host)?;
+        let sequential = self.sequential_tar()?;
         crate::archive::ArchiveFs::metadata(&sequential, path)
     }
 
@@ -1522,7 +1641,7 @@ fn failure_message(job: &IndexJob, host: &Path) -> String {
     format!("{reason} · 按 :archive-index retry {} 重试", host.display())
 }
 
-/// 按归档名判定 JobKind（tar.bz2 → Bz2，其余索引类 → Iluvatar）。
+/// 按归档名判定 JobKind（tar.bz2 → Bz2，.deb → data.tar 子区间，其余 → Iluvatar）。
 fn job_kind_for(host: &Path) -> JobKind {
     let name = host
         .file_name()
@@ -1531,6 +1650,11 @@ fn job_kind_for(host: &Path) -> JobKind {
         .to_ascii_lowercase();
     if name.ends_with(".tar.bz2") || name.ends_with(".tbz2") {
         JobKind::Bz2
+    } else if name.ends_with(".deb") {
+        match crate::archive::deb_data_spec(host) {
+            Ok((offset, len, kind)) => JobKind::DebData { offset, len, kind },
+            Err(_) => JobKind::Iluvatar,
+        }
     } else {
         JobKind::Iluvatar
     }

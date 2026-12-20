@@ -4689,3 +4689,13 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
   - 完成分支先 `reload_current` 再移除任务；新增 `MEM_INDEX` 进程内缓存承载 `index_cache=false` 语义，`cached_index_present`/`read_cached`/`clear_cache`/`delete_index_in` 同步失效。
 - **契约同步**：ARCHIVE-CONTRACT §2 补「轮询先于绘制、状态变化强制重绘」与「index_cache=false 仅内存、完成刷新/重进不重扫」。
 - **回归**：`ux_fix_1220_7_poll_active_reports_progress_and_reloads_on_done`（16MB tar.gz：进入归档后 `poll_active` 先返回「索引中」进度，再返回「索引完成」，且完成刷新后 `entries` 直接含 `member.bin`）。
+
+## UX-FIX-1220-6 复现与根因 + 修复（2026-12-21）
+
+- **根因**：`DebFs::open` 同步 `fs::read` 整个 .deb → `parse_ar` 全量拷贝 + `TarFs::from_bytes` 全量解码/扫描，进入 81MB .deb 或预览时阻塞 UI；未接入 §1/§2 的异步索引、进度与持久化缓存。
+- **修复**：
+  - `parse_ar_meta_file` 仅 seek 读 ar 头部与成员元数据（偏移/长度），不加载成员数据；`deb_data_spec` 定位 `data.tar.*` 的子区间偏移/长度/形态。
+  - `IndexedArchiveFs` 引入 `RangeReader`（宿主文件上的 `Read+Seek` 子区间）与 `JobKind::DebData`；`open_subrange` 让 iluvatar `build_index_with_strategy` 直接从 ar 偏移处索引 `data.tar.*`，复用全局串行队列、进度文案、完成刷新、`MEM_INDEX` 与 `.idx` 磁盘缓存；失败路径 `sequential_tar` 读取子区间交 `TarFs::from_bytes` 回退。
+  - `DebFs` 持有 `Vec<ArMember>` + `Option<IndexedArchiveFs>` 子区间：根列表立即可见同时保留 `data/` 虚拟目录；`read`/`copy_to`/`metadata` 委托索引后端，ar 成员按偏移流式读写（受 256MB 文件/成员守卫）。
+- **契约同步**：ARCHIVE-CONTRACT §1/§2 补充 .deb 流式 ar 头定位与子区间异步索引/缓存/回退语义。
+- **回归**：`m469_deb_browses_data_dir_and_reads_member` 适配异步（进入即见 `data/` 与 ar 成员，等待索引后重开可列/读 `data/etc/conf`）；新增 `ux_fix_1220_6_deb_async_index_progress_persistent_cache`（12MB data.tar.gz：open 即返回、`poll_active` 先「索引中」后「索引完成」、重开可列/读/流式 `copy_to` 12MB 成员、磁盘 `.idx` 持久化且角标 `✓`）。

@@ -9,7 +9,7 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::io::{Read, Write};
+use std::io::{Read, Seek, Write};
 use std::path::{Path, PathBuf};
 
 /// 归档内条目（M7-1）。`path` 以 `/` 分隔、不带前导 `/`。
@@ -1270,39 +1270,72 @@ impl ArchiveFs for TarFs {
     }
 }
 
-/// M46-9：`ar` 容器解析（`.deb` = `debian-binary` + `control.tar.*` +
-/// `data.tar.*`）。只解析成员头与数据偏移，单成员受 64MB 上限约束。
-fn parse_ar(bytes: &[u8]) -> std::io::Result<Vec<(String, Vec<u8>)>> {
-    if !bytes.starts_with(b"!<arch>\n") {
+/// M46-9 / UX-FIX-1220-6：ar 容器成员元数据（只读头，不加载成员数据）。
+#[derive(Debug, Clone)]
+pub(crate) struct ArMember {
+    pub name: String,
+    pub offset: u64,
+    pub size: u64,
+}
+
+/// UX-FIX-1220-6：`ar` 成员名 → 内嵌 data.tar.* 的压缩形态。
+pub(crate) fn deb_tar_kind(name: &str) -> TarKind {
+    if name.ends_with(".gz") || name.ends_with(".tgz") {
+        TarKind::Gz
+    } else if name.ends_with(".bz2") {
+        TarKind::Bz
+    } else if name.ends_with(".zst") {
+        TarKind::Zst
+    } else if name.ends_with(".xz") {
+        TarKind::Xz
+    } else {
+        TarKind::Plain
+    }
+}
+
+/// 流式解析 ar 头（seek 跳过成员数据），返回成员名、文件内偏移与尺寸。
+/// 上限沿用 `MAX_XZ_DECODED_BYTES`（UX-FIX-1220-1：data.tar.xz 压缩尺寸可能 >64MB）。
+pub(crate) fn parse_ar_meta_file(host: &Path) -> std::io::Result<Vec<ArMember>> {
+    let mut file = fs::File::open(host)?;
+    let total = file.metadata()?.len();
+    let mut magic = [0u8; 8];
+    file.read_exact(&mut magic)?;
+    if &magic != b"!<arch>\n" {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidData,
             "不是 ar 归档（缺少 !<arch> 标识）",
         ));
     }
-    let mut pos = 8usize;
+    let mut pos = 8u64;
     let mut out = Vec::new();
-    while pos + 60 <= bytes.len() {
-        let hdr = &bytes[pos..pos + 60];
+    let mut hdr = [0u8; 60];
+    while pos + 60 <= total {
+        file.seek(std::io::SeekFrom::Start(pos))?;
+        file.read_exact(&mut hdr)?;
         let name = String::from_utf8_lossy(&hdr[..16])
             .trim()
             .trim_end_matches('/')
             .trim()
             .to_owned();
-        let size: usize = String::from_utf8_lossy(&hdr[48..58])
+        let size: u64 = String::from_utf8_lossy(&hdr[48..58])
             .trim()
             .parse()
             .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidData, "ar 成员尺寸非法"))?;
-        check_member_size(size as u64, MAX_XZ_DECODED_BYTES)?;
+        check_member_size(size, MAX_XZ_DECODED_BYTES)?;
         let start = pos + 60;
         let end = start.saturating_add(size);
-        if end > bytes.len() {
+        if end > total {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::UnexpectedEof,
                 "ar 成员数据截断",
             ));
         }
         if !name.is_empty() {
-            out.push((name, bytes[start..end].to_vec()));
+            out.push(ArMember {
+                name,
+                offset: start,
+                size,
+            });
         }
         pos = end + (size % 2); // ar 成员按偶数字节对齐
     }
@@ -1334,12 +1367,24 @@ fn tar_cache_key(host: &Path) -> Option<(PathBuf, u64, u64)> {
     Some((host.to_path_buf(), mtime, meta.len()))
 }
 
-/// M46-9：`.deb` 只读 VFS——根列出 ar 成员与虚拟目录 `data/`，`data/...`
-/// 委托给内嵌 `data.tar.*`（复用 TarFs，支持嵌套目录浏览）。
+/// UX-FIX-1220-6：定位 `.deb` 的 data.tar.*（偏移 + 压缩后长度 + 形态）。
+pub(crate) fn deb_data_spec(host: &Path) -> std::io::Result<(u64, u64, TarKind)> {
+    let members = parse_ar_meta_file(host)?;
+    let m = members
+        .iter()
+        .find(|m| m.name.starts_with("data.tar"))
+        .ok_or_else(|| {
+            std::io::Error::new(std::io::ErrorKind::NotFound, "deb 内无 data.tar 成员")
+        })?;
+    Ok((m.offset, m.size, deb_tar_kind(&m.name)))
+}
+
+/// M46-9 / UX-FIX-1220-6：`.deb` 只读 VFS——根列出 ar 成员与虚拟目录 `data/`；
+/// `data/...` 委托给内嵌 data.tar.* 的异步索引后端（iluvatar + 后台进度）。
 pub struct DebFs {
     host: PathBuf,
-    members: Vec<(String, Vec<u8>)>,
-    tar: Option<TarFs>,
+    members: Vec<ArMember>,
+    data: Option<indexed::IndexedArchiveFs>,
 }
 
 impl DebFs {
@@ -1350,30 +1395,34 @@ impl DebFs {
                 ".deb 文件超过 256MB 预览/浏览上限",
             ));
         }
-        let bytes = fs::read(host)?;
-        let members = parse_ar(&bytes)?;
-        let tar = members
-            .iter()
-            .find(|(name, _)| name.starts_with("data.tar"))
-            .and_then(|(name, data)| {
-                let kind = if name.ends_with(".gz") || name.ends_with(".tgz") {
-                    TarKind::Gz
-                } else if name.ends_with(".bz2") {
-                    TarKind::Bz
-                } else if name.ends_with(".zst") {
-                    TarKind::Zst
-                } else if name.ends_with(".xz") {
-                    TarKind::Xz
-                } else {
-                    TarKind::Plain
-                };
-                TarFs::from_bytes(data.clone(), kind, host.to_path_buf()).ok()
-            });
+        let members = parse_ar_meta_file(host)?;
+        let data = match members.iter().find(|m| m.name.starts_with("data.tar")) {
+            Some(m) => Some(indexed::IndexedArchiveFs::open_subrange(
+                host,
+                m.offset,
+                m.size,
+                deb_tar_kind(&m.name),
+            )?),
+            None => None,
+        };
         Ok(Self {
             host: host.to_path_buf(),
             members,
-            tar,
+            data,
         })
+    }
+
+    fn find_member(&self, name: &str) -> Option<&ArMember> {
+        self.members.iter().find(|m| m.name == name)
+    }
+
+    fn read_member_bytes(&self, m: &ArMember) -> std::io::Result<Vec<u8>> {
+        check_member_size(m.size, MAX_MEMBER_READ_BYTES)?;
+        let mut f = fs::File::open(&self.host)?;
+        f.seek(std::io::SeekFrom::Start(m.offset))?;
+        let mut out = vec![0u8; m.size as usize];
+        f.read_exact(&mut out)?;
+        Ok(out)
     }
 }
 
@@ -1382,7 +1431,7 @@ impl ArchiveFs for DebFs {
         let dir = normalize_inner(dir);
         if dir == "data" || dir.starts_with("data/") {
             let rest = dir.strip_prefix("data/").unwrap_or("");
-            return match &self.tar {
+            return match &self.data {
                 Some(t) => t.list(rest),
                 None => Ok(Vec::new()),
             };
@@ -1396,16 +1445,16 @@ impl ArchiveFs for DebFs {
         let mut out: Vec<ArchiveEntry> = self
             .members
             .iter()
-            .filter(|(name, _)| !name.starts_with("data.tar"))
-            .map(|(name, data)| ArchiveEntry {
-                path: name.clone(),
+            .filter(|m| !m.name.starts_with("data.tar"))
+            .map(|m| ArchiveEntry {
+                path: m.name.clone(),
                 is_dir: false,
-                size: data.len() as u64,
+                size: m.size,
                 mtime: None,
                 unix_mode: None,
             })
             .collect();
-        if self.tar.is_some() {
+        if self.data.is_some() {
             out.push(ArchiveEntry {
                 path: "data".to_owned(),
                 is_dir: true,
@@ -1421,7 +1470,7 @@ impl ArchiveFs for DebFs {
     fn read(&mut self, path: &str) -> std::io::Result<Vec<u8>> {
         let path = normalize_inner(path);
         if let Some(rest) = path.strip_prefix("data/") {
-            return match &mut self.tar {
+            return match &mut self.data {
                 Some(t) => t.read(rest),
                 None => Err(std::io::Error::new(
                     std::io::ErrorKind::NotFound,
@@ -1429,18 +1478,18 @@ impl ArchiveFs for DebFs {
                 )),
             };
         }
-        self.members
-            .iter()
-            .find(|(name, _)| *name == path)
-            .map(|(_, data)| data.clone())
-            .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "deb 成员不存在"))
+        let m = self
+            .find_member(&path)
+            .cloned()
+            .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "deb 成员不存在"))?;
+        self.read_member_bytes(&m)
     }
 
-    /// UX-FIX-1220-8：deb data/ 成员委托内嵌 TarFs 流式落盘；ar 成员写盘。
+    /// UX-FIX-1220-8：deb data/ 成员委托内嵌索引后端流式落盘；ar 成员分块写盘。
     fn copy_to(&mut self, path: &str, dest: &Path) -> std::io::Result<u64> {
         let path = normalize_inner(path);
         if let Some(rest) = path.strip_prefix("data/") {
-            return match &mut self.tar {
+            return match &mut self.data {
                 Some(t) => t.copy_to(rest, dest),
                 None => Err(std::io::Error::new(
                     std::io::ErrorKind::NotFound,
@@ -1448,29 +1497,48 @@ impl ArchiveFs for DebFs {
                 )),
             };
         }
-        let data = self
-            .members
-            .iter()
-            .find(|(name, _)| *name == path)
-            .map(|(_, data)| data)
+        let m = self
+            .find_member(&path)
+            .cloned()
             .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "deb 成员不存在"))?;
-        std::fs::write(dest, data)?;
-        Ok(data.len() as u64)
+        let mut src = fs::File::open(&self.host)?;
+        src.seek(std::io::SeekFrom::Start(m.offset))?;
+        let mut dst = fs::File::create(dest)?;
+        let mut buf = vec![0u8; 1 << 20];
+        let mut left = m.size;
+        let mut written = 0u64;
+        while left > 0 {
+            let want = (left as usize).min(buf.len());
+            let n = src.read(&mut buf[..want])?;
+            if n == 0 {
+                break;
+            }
+            dst.write_all(&buf[..n])?;
+            written += n as u64;
+            left -= n as u64;
+        }
+        Ok(written)
     }
 
     fn metadata(&self, path: &str) -> std::io::Result<ArchiveEntry> {
         let path = normalize_inner(path);
         if path == "data" {
-            return Ok(ArchiveEntry {
-                path,
-                is_dir: true,
-                size: 0,
-                mtime: None,
-                unix_mode: None,
-            });
+            if self.data.is_some() {
+                return Ok(ArchiveEntry {
+                    path,
+                    is_dir: true,
+                    size: 0,
+                    mtime: None,
+                    unix_mode: None,
+                });
+            }
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                "deb 内无 data.tar",
+            ));
         }
         if let Some(rest) = path.strip_prefix("data/") {
-            return match &self.tar {
+            return match &self.data {
                 Some(t) => t.metadata(rest),
                 None => Err(std::io::Error::new(
                     std::io::ErrorKind::NotFound,
@@ -1478,13 +1546,11 @@ impl ArchiveFs for DebFs {
                 )),
             };
         }
-        self.members
-            .iter()
-            .find(|(name, _)| *name == path)
-            .map(|(name, data)| ArchiveEntry {
-                path: name.clone(),
+        self.find_member(&path)
+            .map(|m| ArchiveEntry {
+                path: path.clone(),
                 is_dir: false,
-                size: data.len() as u64,
+                size: m.size,
                 mtime: None,
                 unix_mode: None,
             })
@@ -2414,6 +2480,13 @@ mod tests {
         write_ar_member(&mut ar, "data.tar", &tar_bytes);
         fs::write(&deb, ar).unwrap();
 
+        let vfs0 = open_dispatch(&deb).unwrap();
+        let root = vfs0.list("").unwrap();
+        // UX-FIX-1220-6：data/ 目录立即可见（后台索引中也可进入），ar 成员来自头。
+        assert!(root.iter().any(|e| e.path == "data" && e.is_dir));
+        assert!(root.iter().any(|e| e.path == "debian-binary"));
+        crate::archive::wait_indexed(&deb);
+        // 索引完成后重开 VFS（缓存命中直接装载完整成员表）。
         let mut vfs = open_dispatch(&deb).unwrap();
         let root = vfs.list("").unwrap();
         assert!(root.iter().any(|e| e.path == "data" && e.is_dir));
@@ -2423,6 +2496,86 @@ mod tests {
         assert!(etc.iter().any(|e| e.path == "etc/conf"), "etc: {etc:?}");
         assert_eq!(vfs.read("data/etc/conf").unwrap(), b"hi\n");
         assert_eq!(vfs.metadata("debian-binary").unwrap().size, 4);
+    }
+
+    /// UX-FIX-1220-6：.deb 的 data.tar.gz 后台索引（进度 + 完成刷新）、
+    /// 成员读取/流式落盘、索引落盘缓存（持久化）。
+    #[test]
+    fn ux_fix_1220_6_deb_async_index_progress_persistent_cache() {
+        use std::io::Write as _;
+        let tmp = TempDir::new().unwrap();
+        let deb = tmp.path().join("big.deb");
+        let size = 12 * 1024 * 1024usize;
+        let mut payload = vec![0u8; size];
+        let mut x = 0x9e37_79b9u32;
+        for b in &mut payload {
+            x ^= x << 13;
+            x ^= x >> 17;
+            x ^= x << 5;
+            *b = x as u8;
+        }
+        let mut tar_buf = Vec::new();
+        {
+            let mut b = tar::Builder::new(&mut tar_buf);
+            let mut h = tar::Header::new_gnu();
+            h.set_size(size as u64);
+            h.set_mode(0o755);
+            h.set_cksum();
+            b.append_data(&mut h, "usr/bin/tool", payload.as_slice())
+                .unwrap();
+        }
+        let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        gz.write_all(&tar_buf).unwrap();
+        let gz_bytes = gz.finish().unwrap();
+        let mut ar = b"!<arch>\n".to_vec();
+        write_ar_member(&mut ar, "debian-binary", b"2.0\n");
+        write_ar_member(&mut ar, "data.tar.gz", &gz_bytes);
+        std::fs::write(&deb, ar).unwrap();
+
+        // 进入归档视图：open 立即返回，后台索引任务注册；poll_active 先报进度。
+        let mut state = crate::state::AppState::new(
+            crate::tab::Tab::from_physical(tmp.path(), crate::config::Config::default()).unwrap(),
+        );
+        state.active_tab_mut().location = crate::tab::Location::Archive {
+            host: deb.clone(),
+            inner: PathBuf::new(),
+        };
+        state.active_tab_mut().entries.clear();
+        let cfg = crate::config::Config::default();
+        let _ = open_dispatch(&deb).unwrap();
+        let mut saw_progress = false;
+        let mut saw_done = false;
+        for _ in 0..4000 {
+            if let Some(m) = crate::archive::poll_active(&mut state, &cfg) {
+                if m.starts_with("索引中") {
+                    saw_progress = true;
+                }
+                if m.starts_with("索引完成") {
+                    saw_done = true;
+                    break;
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(saw_progress, "deb 索引期间应返回进度文案");
+        assert!(saw_done, "deb 索引应完成并自动刷新");
+
+        // 重开（缓存命中）：data/ 成员可列可读可流式落盘。
+        let mut vfs = open_dispatch(&deb).unwrap();
+        let bin = vfs.list("data/usr/bin").unwrap();
+        assert!(bin.iter().any(|e| e.path == "usr/bin/tool"), "bin: {bin:?}");
+        assert_eq!(vfs.read("data/usr/bin/tool").unwrap(), payload);
+        let dest = tmp.path().join("out-tool");
+        assert_eq!(
+            vfs.copy_to("data/usr/bin/tool", &dest).unwrap(),
+            size as u64
+        );
+        assert_eq!(std::fs::read(&dest).unwrap(), payload);
+
+        // 持久化索引：清掉进程内完成任务后仍可探测到磁盘缓存。
+        indexed::clear_jobs();
+        assert!(index_ready(&deb), "完成后应存在持久化 .idx 缓存");
+        assert_eq!(badge_for(&deb, "big.deb"), Some("✓"));
     }
 
     #[test]
