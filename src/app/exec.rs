@@ -2882,13 +2882,8 @@ pub(crate) fn extract_member_to_temp(
     host: &std::path::Path,
     inner: &str,
 ) -> Result<std::path::PathBuf, String> {
-    const MAX: u64 = 64 * 1024 * 1024;
     let mut archive = crate::archive::open_dispatch(host).map_err(|e| e.to_string())?;
     let entry_meta = archive.metadata(inner).ok();
-    let data = archive.read(inner).map_err(|e| e.to_string())?;
-    if data.len() as u64 > MAX {
-        return Err("成员超过 64MB，未生成临时副本".to_owned());
-    }
     use std::hash::{Hash, Hasher};
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     (host.to_string_lossy().into_owned(), inner.to_owned()).hash(&mut hasher);
@@ -2905,7 +2900,8 @@ pub(crate) fn extract_member_to_temp(
         .collect();
     let path =
         std::env::temp_dir().join(format!("rvifm-arc-{:016x}-{}", hasher.finish(), safe_leaf));
-    std::fs::write(&path, &data).map_err(|e| e.to_string())?;
+    // UX-FIX-1220-8：流式写临时副本（绕过 64MB 内存护栏）。
+    archive.copy_to(inner, &path).map_err(|e| e.to_string())?;
     if let Some(ref e) = entry_meta {
         restore_archive_meta(&path, e);
     }
@@ -3021,34 +3017,24 @@ fn extract_members_with_strip(
             failures.push(format!("zip-slip 拒绝: {member}"));
             continue;
         }
-        if archive_fs
-            .metadata(&member)
-            .map(|m| m.size > 64 * 1024 * 1024)
-            .unwrap_or(false)
-        {
-            failures.push(format!("{member}: 超出 64MB 单成员上限"));
-            continue;
-        }
         // ARCHIVE-META：先取元数据（mtime/unix_mode），解压落盘后恢复。
         let entry_meta = archive_fs.metadata(&member).ok();
         if let Some(parent) = dest.parent() {
             let _ = std::fs::create_dir_all(parent);
         }
-        match archive_fs.read(&member) {
-            Ok(data) => match std::fs::write(&dest, &data) {
-                Ok(()) => {
-                    if let Some(ref e) = entry_meta {
-                        restore_archive_meta(&dest, e);
-                    }
-                    state.undo_stack.push(crate::state::UndoableOp::Create {
-                        tab_id,
-                        path: dest,
-                        recursive: false,
-                    });
-                    applied += 1;
+        // UX-FIX-1220-8：流式解压（copy_to 绕过 64MB 内存护栏）。
+        match archive_fs.copy_to(&member, &dest) {
+            Ok(_) => {
+                if let Some(ref e) = entry_meta {
+                    restore_archive_meta(&dest, e);
                 }
-                Err(e) => failures.push(format!("{dest:?}: {e}")),
-            },
+                state.undo_stack.push(crate::state::UndoableOp::Create {
+                    tab_id,
+                    path: dest,
+                    recursive: false,
+                });
+                applied += 1;
+            }
             Err(e) => failures.push(format!("{member}: {e}")),
         }
     }
@@ -3108,27 +3094,21 @@ fn extract_members_with_strip(
                 failures.push(format!("zip-slip 拒绝: {}", member_path.display()));
                 continue;
             }
-            if entry.size > 64 * 1024 * 1024 {
-                failures.push(format!("{}: 超出 64MB 单成员上限", member_path.display()));
-                continue;
-            }
             if let Some(parent) = dest.parent() {
                 let _ = std::fs::create_dir_all(parent);
             }
-            match archive_fs.read(&member_path.to_string_lossy()) {
-                Ok(data) => match std::fs::write(&dest, &data) {
-                    Ok(()) => {
-                        // ARCHIVE-META：恢复归档记录的 mtime/权限位。
-                        restore_archive_meta(&dest, &entry);
-                        state.undo_stack.push(crate::state::UndoableOp::Create {
-                            tab_id,
-                            path: dest,
-                            recursive: false,
-                        });
-                        applied += 1;
-                    }
-                    Err(e) => failures.push(format!("{dest:?}: {e}")),
-                },
+            // UX-FIX-1220-8：流式解压（copy_to 绕过 64MB 内存护栏）。
+            match archive_fs.copy_to(&member_path.to_string_lossy(), &dest) {
+                Ok(_) => {
+                    // ARCHIVE-META：恢复归档记录的 mtime/权限位。
+                    restore_archive_meta(&dest, &entry);
+                    state.undo_stack.push(crate::state::UndoableOp::Create {
+                        tab_id,
+                        path: dest,
+                        recursive: false,
+                    });
+                    applied += 1;
+                }
                 Err(e) => failures.push(format!("{}: {e}", member_path.display())),
             }
         }

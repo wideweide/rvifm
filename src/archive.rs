@@ -133,6 +133,14 @@ pub trait ArchiveFs {
     fn metadata(&self, path: &str) -> std::io::Result<ArchiveEntry>;
     /// 归档宿主文件路径（`Location::Archive.host` 同源）。
     fn host(&self) -> &Path;
+    /// UX-FIX-1220-8：把成员流式写到磁盘（不解压到内存，绕过 64MB 单成员
+    /// 读护栏）。默认实现 = `read` 全量 + 写盘（受 64MB 护栏约束）；支持
+    /// 分块读取的格式（tar / 流式索引）覆写为真流式，支持 >64MB 成员解压。
+    fn copy_to(&mut self, path: &str, dest: &Path) -> std::io::Result<u64> {
+        let data = self.read(path)?;
+        std::fs::write(dest, &data)?;
+        Ok(data.len() as u64)
+    }
 }
 
 /// 拆出 `(父目录, 叶子名)`；根级条目父目录为空串。
@@ -297,6 +305,21 @@ impl ArchiveFs for ZipFs {
         let mut buf = Vec::with_capacity(size as usize);
         file.read_to_end(&mut buf)?;
         Ok(buf)
+    }
+
+    /// UX-FIX-1220-8：zip 成员流式落盘（分块复制，绕过 64MB 内存护栏）。
+    fn copy_to(&mut self, path: &str, dest: &Path) -> std::io::Result<u64> {
+        let path = normalize_inner(path);
+        let &(idx, _size, _, _) = self
+            .index
+            .get(&path)
+            .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "条目不存在"))?;
+        let mut file = self
+            .archive
+            .by_index(idx)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+        let mut out = std::fs::File::create(dest)?;
+        std::io::copy(&mut file, &mut out)
     }
 
     fn metadata(&self, path: &str) -> std::io::Result<ArchiveEntry> {
@@ -478,6 +501,55 @@ impl ArchiveFs for SevenZFs {
             })
             .map_err(sevenz_open_err)?;
         out.ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "条目不存在"))
+    }
+
+    /// UX-FIX-1220-8：7z 成员流式落盘（逐块写文件，绕过 64MB 内存护栏）。
+    fn copy_to(&mut self, path: &str, dest: &Path) -> std::io::Result<u64> {
+        let path = normalize_inner(path);
+        if !self.index.contains_key(&path) {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                "条目不存在",
+            ));
+        }
+        let mut out = std::fs::File::create(dest)?;
+        let mut reader =
+            sevenz_rust2::ArchiveReader::open(&self.host, sevenz_rust2::Password::empty())
+                .map_err(sevenz_open_err)?;
+        let mut written: Option<u64> = None;
+        let mut io_err: Option<std::io::Error> = None;
+        reader
+            .for_each_entries(|e, r| {
+                if normalize_inner(e.name()) == path {
+                    let mut buf = [0u8; 64 * 1024];
+                    let mut total = 0u64;
+                    loop {
+                        match r.read(&mut buf) {
+                            Ok(0) => break,
+                            Ok(n) => {
+                                if let Err(err) = out.write_all(&buf[..n]) {
+                                    io_err = Some(err);
+                                    return Ok(false);
+                                }
+                                total += n as u64;
+                            }
+                            Err(err) => {
+                                io_err = Some(std::io::Error::other(err.to_string()));
+                                return Ok(false);
+                            }
+                        }
+                    }
+                    written = Some(total);
+                    Ok(false)
+                } else {
+                    Ok(true)
+                }
+            })
+            .map_err(sevenz_open_err)?;
+        if let Some(err) = io_err {
+            return Err(err);
+        }
+        written.ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "条目不存在"))
     }
 
     fn metadata(&self, path: &str) -> std::io::Result<ArchiveEntry> {
@@ -1138,6 +1210,37 @@ impl ArchiveFs for TarFs {
         self.read_block(pos, size)
     }
 
+    /// UX-FIX-1220-8：tar 成员流式落盘（分块读解码流，不解压到内存，
+    /// 支持 >64MB 成员，绕过 read 的 64MB 内存护栏）。
+    fn copy_to(&mut self, path: &str, dest: &Path) -> std::io::Result<u64> {
+        let path = normalize_inner(path);
+        let &(pos, size, is_dir, _, _) = self
+            .index
+            .get(&path)
+            .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "条目不存在"))?;
+        if is_dir {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "目录不可读",
+            ));
+        }
+        let mut decoder = self.decoder()?;
+        decoder.skip(pos)?;
+        let mut file = std::fs::File::create(dest)?;
+        let mut written = 0u64;
+        let mut buf = vec![0u8; 1 << 20];
+        while written < size {
+            let want = ((size - written).min(buf.len() as u64)) as usize;
+            let n = decoder.read(&mut buf[..want])?;
+            if n == 0 {
+                break;
+            }
+            file.write_all(&buf[..n])?;
+            written += n as u64;
+        }
+        Ok(written)
+    }
+
     fn metadata(&self, path: &str) -> std::io::Result<ArchiveEntry> {
         let path = normalize_inner(path);
         if let Some(&(mtime, unix_mode)) = self.dirs.get(&path) {
@@ -1333,6 +1436,28 @@ impl ArchiveFs for DebFs {
             .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "deb 成员不存在"))
     }
 
+    /// UX-FIX-1220-8：deb data/ 成员委托内嵌 TarFs 流式落盘；ar 成员写盘。
+    fn copy_to(&mut self, path: &str, dest: &Path) -> std::io::Result<u64> {
+        let path = normalize_inner(path);
+        if let Some(rest) = path.strip_prefix("data/") {
+            return match &mut self.tar {
+                Some(t) => t.copy_to(rest, dest),
+                None => Err(std::io::Error::new(
+                    std::io::ErrorKind::NotFound,
+                    "deb 内无 data.tar",
+                )),
+            };
+        }
+        let data = self
+            .members
+            .iter()
+            .find(|(name, _)| *name == path)
+            .map(|(_, data)| data)
+            .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "deb 成员不存在"))?;
+        std::fs::write(dest, data)?;
+        Ok(data.len() as u64)
+    }
+
     fn metadata(&self, path: &str) -> std::io::Result<ArchiveEntry> {
         let path = normalize_inner(path);
         if path == "data" {
@@ -1482,6 +1607,27 @@ impl ArchiveFs for RarFs {
             ));
         }
         Ok(out)
+    }
+
+    /// UX-FIX-1220-8：rar 成员流式落盘（unrar copy_to 直写 File，绕过内存护栏）。
+    fn copy_to(&mut self, path: &str, dest: &Path) -> std::io::Result<u64> {
+        let path = normalize_inner(path);
+        if path.is_empty() || path.split('/').any(|p| p == "..") {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "非法 rar 成员路径",
+            ));
+        }
+        let archive = self.archive.as_mut().ok_or_else(|| {
+            std::io::Error::new(std::io::ErrorKind::InvalidInput, "rar 归档未打开")
+        })?;
+        let entry = archive
+            .by_name(&path)
+            .map_err(|e| std::io::Error::other(e.to_string()))?;
+        let mut out = std::fs::File::create(dest)?;
+        entry
+            .copy_to(&mut out)
+            .map_err(|e| std::io::Error::other(e.to_string()))
     }
 
     fn metadata(&self, path: &str) -> std::io::Result<ArchiveEntry> {

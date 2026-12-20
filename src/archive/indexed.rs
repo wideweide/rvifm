@@ -895,6 +895,22 @@ impl crate::archive::ArchiveFs for Bz2Fs {
         tar.read(path)
     }
 
+    /// UX-FIX-1220-8：bz2 流式解压委托 TarFs::copy_to（顺序解码分块落盘）。
+    fn copy_to(&mut self, path: &str, dest: &Path) -> std::io::Result<u64> {
+        if self.inner.is_none()
+            && let Some(tar) = crate::archive::TarFs::cached_bz2(&self.host)
+        {
+            self.inner = Some(tar);
+        }
+        let Some(tar) = self.inner.as_mut() else {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "归档索引尚未完成",
+            ));
+        };
+        tar.copy_to(path, dest)
+    }
+
     fn metadata(&self, path: &str) -> std::io::Result<crate::archive::ArchiveEntry> {
         if let Some(tar) = &self.inner {
             return tar.metadata(path);
@@ -1119,6 +1135,47 @@ impl crate::archive::ArchiveFs for IndexedArchiveFs {
         }
         let mut sequential = crate::archive::TarFs::open(&self.host)?;
         crate::archive::ArchiveFs::read(&mut sequential, path)
+    }
+
+    /// UX-FIX-1220-8：流式索引成员分块落盘（`read_file_range` 1MB 块，
+    /// 不解压到内存，支持 >64MB 成员）。
+    fn copy_to(&mut self, path: &str, dest: &Path) -> std::io::Result<u64> {
+        let Some(archive) = self.inner.as_mut() else {
+            let failed = jobs()
+                .lock()
+                .ok()
+                .and_then(|m| m.get(&self.host).cloned())
+                .is_some_and(|j| j.failed.load(Ordering::Acquire));
+            if !failed {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    "归档索引尚未完成",
+                ));
+            }
+            let mut sequential = crate::archive::TarFs::open(&self.host)?;
+            return crate::archive::ArchiveFs::copy_to(&mut sequential, path, dest);
+        };
+        let norm = crate::archive::normalize_inner(path);
+        let size = archive
+            .entry(&norm)
+            .or_else(|| archive.entry(&format!("./{norm}")))
+            .map(|e| e.size)
+            .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "条目不存在"))?;
+        let mut file = std::fs::File::create(dest)?;
+        let mut written = 0u64;
+        while written < size {
+            let len = (size - written).min(1 << 20);
+            let data = archive
+                .read_file_range(&norm, written, len)
+                .or_else(|_| archive.read_file_range(&format!("./{norm}"), written, len))
+                .map_err(|e| std::io::Error::other(e.to_string()))?;
+            if data.is_empty() {
+                break;
+            }
+            file.write_all(&data)?;
+            written += data.len() as u64;
+        }
+        Ok(written)
     }
 
     fn metadata(&self, path: &str) -> std::io::Result<crate::archive::ArchiveEntry> {
@@ -1663,6 +1720,39 @@ impl crate::archive::ArchiveFs for IsoFs {
             left -= n;
         }
         Ok(out)
+    }
+
+    /// UX-FIX-1220-8：ISO 成员流式落盘（直接 seek + 分块复制，不经内存缓冲）。
+    fn copy_to(&mut self, path: &str, dest: &Path) -> std::io::Result<u64> {
+        let (dir, leaf) = crate::archive::split_parent(path).unwrap_or(("", path));
+        let (is_dir, location, length) = {
+            let node = self.find(dir, leaf).ok_or_else(|| {
+                std::io::Error::new(std::io::ErrorKind::NotFound, "ISO 条目不存在")
+            })?;
+            (node.is_directory, node.file_location, node.file_length)
+        };
+        if is_dir {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "目录不可读",
+            ));
+        }
+        self.file.seek(SeekFrom::Start(location.unwrap_or(0)))?;
+        let mut out = std::fs::File::create(dest)?;
+        let mut left = length.unwrap_or(0);
+        let mut buf = vec![0u8; 1 << 20];
+        let mut written = 0u64;
+        while left > 0 {
+            let want = left.min(buf.len() as u64) as usize;
+            let n = self.file.read(&mut buf[..want])?;
+            if n == 0 {
+                break;
+            }
+            out.write_all(&buf[..n])?;
+            written += n as u64;
+            left -= n as u64;
+        }
+        Ok(written)
     }
 
     fn metadata(&self, path: &str) -> std::io::Result<crate::archive::ArchiveEntry> {

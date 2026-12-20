@@ -2344,4 +2344,4 @@
 - [deferred] UX-FIX-1220-5 评估 `.AppImage` 作为压缩文档（ELF + 追加 SquashFS；需评估 SquashFS 纯 Rust 解码库或独立依赖，见 NOTES）
 - [deferred] UX-FIX-1220-6 `.deb` 数据段改为异步索引（当前 `DebFs::open` 同步 `fs::read` 全量 + xz 解压 + 全 tar 扫描，81MB .deb 进入/预览很慢；对齐 tar.gz 的 iluvatar 后台索引 + 进度展示，`data.tar.*` 从 ar 偏移处 seek 读入）
 - [deferred] UX-FIX-1220-7 归档索引进度不显示 + 完成不自动刷新（违反 ARCHIVE-CONTRACT §2「完成刷新/进度」；`poll_active` 逻辑已存在但实测未生效，疑似 `write_cached` 与 `reload_current`→`read_cached` 竞态，或 done 后 `IndexedArchiveFs::open` 未命中缓存重新注册任务返回空列表；需复现定位）
-- [deferred] UX-FIX-1220-8 归档成员流式解压（`yyp`/`:extract` 受 64MB 单成员护栏限制，>64MB 可执行文件（如 navop usr/bin/navop）解压失败；契约 §6 的 64MB 只针对「读到内存」，解压到磁盘应流式分块落盘、绕过内存护栏）
+- [x] UX-FIX-1220-8 归档成员流式解压（`ArchiveFs::copy_to`；zip/tar/7z/rar/deb/iso/indexed/bz2 覆写流式实现；`yyp`/`:extract`/临时副本走 `copy_to` 绕过 64MB 内存护栏；回归 `ux_fix_1220_8_extract_member_over_64mb_streams_to_disk`）

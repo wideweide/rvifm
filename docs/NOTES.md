@@ -4671,3 +4671,9 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **进度不显示 + 完成不自动刷新 = 违反 §2**。契约 §2 明确「完成刷新：任务完成后整体替换为完整列表，不需要退出重进」与「进度：UI 只在成员数变化时重载部分列表」。`poll_active`（indexed.rs）已实现 done 分支 `map.remove + reload_current` 与进度 `msg`，但实测未生效（需退出重进才见成员）——疑似 `write_cached`（构建线程落盘）与 `poll_active→reload_current→open_dispatch→read_cached`（主循环读盘）之间存在竞态，或 done 后 `IndexedArchiveFs::open` 未命中缓存时重新注册任务并返回空列表。登记 UX-FIX-1220-7 待复现定位。
 - **yyp 64MB 解压上限 = 契约缺口（非 §6 本意）**。§6「大成员读取受 64MB 护栏限制」只针对「单成员读到内存」（防分配炸弹，AUDIT-17），§8.1 亦注「64MB 护栏只针对单成员读取分配，不是打开阈值」；而 §3「yy 后 p/P 解压成员到物理目录」是「解压到磁盘」。两者当前共用 `ArchiveFs::read`（读全量到内存）实现，64MB 护栏误伤了解压落盘。登记 UX-FIX-1220-8：给 `ArchiveFs` 增流式 `copy_to`（分块读+写盘），yyp/:extract 走流式、绕过内存护栏。
 - **全格式一致问题**：`MAX_MEMBER_READ_BYTES`(64MB) 在 zip（archive.rs:291/446）、tar（1136）、rar（1467）的 `read` 均生效，deb 的 ar 成员已放宽到 256MB（UX-FIX-1220-1）。故 >64MB 成员在 zip/tar/7z/rar 同样无法解压，属全局一致缺陷，非 tar.gz 独有；流式解压修复后所有格式一并受益。
+
+## UX-FIX-1220-8 修复（2026-12-21）
+
+- **契约同步**：ARCHIVE-CONTRACT §3/§6 明确区分「读入内存 64MB 护栏」与「释放落盘流式解压不受限」。
+- **实现**：`ArchiveFs` 增 `copy_to(path, dest) -> io::Result<u64>`（默认 read+write 受护栏）；`ZipFs`（`by_index` 流式复制）、`SevenZFs`（逐块写）、`TarFs`（decoder 顺序分块）、`DebFs`（data/ 委托 TarFs、ar 成员写盘）、`RarFs`（unrar `copy_to` 直写 File）、`IsoFs`（seek 分块）、`IndexedArchiveFs`（iluvatar `read_file_range` 1MB 块，失败态回退顺序 TarFs）、`Bz2Fs`（委托 TarFs）全部覆写。`extract_members_with_strip`（`yyp`/`:extract`）与 `extract_member_to_temp`（临时只读副本）改用 `copy_to`，移除成员尺寸预拦截；`read` 保留 64MB 护栏。
+- **回归**：`ux_fix_1220_8_extract_member_over_64mb_streams_to_disk`（zip 成员 64MB+1：`read` 返 FileTooLarge、`extract` 成功落盘且大小一致）。

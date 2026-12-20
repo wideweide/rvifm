@@ -1313,6 +1313,54 @@ fn m465_extract_refreshes_destination_pane() {
     );
 }
 
+/// UX-FIX-1220-8：>64MB 单成员解压走流式 copy_to 落盘（不再被 64MB
+/// 「读入内存」护栏误伤）；同成员 `read` 仍按内存护栏拒绝。
+#[test]
+fn ux_fix_1220_8_extract_member_over_64mb_streams_to_disk() {
+    use std::io::Write as _;
+    const BIG: u64 = crate::archive::MAX_MEMBER_READ_BYTES + 1;
+    let tmp = TempDir::new().unwrap();
+    let left = tmp.path().join("L");
+    let right = tmp.path().join("R");
+    fs::create_dir(&left).unwrap();
+    fs::create_dir(&right).unwrap();
+    {
+        let file = std::fs::File::create(left.join("big.zip")).unwrap();
+        let mut w = zip::ZipWriter::new(file);
+        w.start_file("big.bin", zip::write::SimpleFileOptions::default())
+            .unwrap();
+        let chunk = vec![0u8; 1 << 20];
+        let mut left_bytes = BIG;
+        while left_bytes > 0 {
+            let n = left_bytes.min(chunk.len() as u64) as usize;
+            w.write_all(&chunk[..n]).unwrap();
+            left_bytes -= n as u64;
+        }
+        w.finish().unwrap();
+    }
+    // read 仍受 64MB 内存护栏约束（防分配炸弹）。
+    let mut vfs = crate::archive::open_dispatch(&left.join("big.zip")).unwrap();
+    let err = vfs.read("big.bin").unwrap_err();
+    assert_eq!(err.kind(), std::io::ErrorKind::FileTooLarge, "err: {err}");
+    drop(vfs);
+
+    // extract 走 copy_to 流式落盘，成功解出 >64MB 成员。
+    let mut state = AppState::new(Tab::from_physical(&left, Config::default()).unwrap());
+    state.active_tab_mut().right =
+        crate::tab::Pane::from_physical(&right, Config::default()).unwrap();
+    let idx = state
+        .active_tab()
+        .entries
+        .iter()
+        .position(|e| e.name == "big.zip")
+        .unwrap();
+    state.active_tab_mut().cursor = idx;
+    let res = exec_command(&mut state, "extract");
+    assert_eq!(res, Ok(false), "extract 结果: {res:?}");
+    let out = right.join("big.bin");
+    assert_eq!(fs::metadata(&out).unwrap().len(), BIG, "解压产物大小");
+}
+
 /// ARCHIVE-META：解压后 mtime 与 Unix 权限位保留（对齐 unzip/tar -x）。
 #[test]
 fn archive_meta_extract_preserves_mtime_and_permissions() {
