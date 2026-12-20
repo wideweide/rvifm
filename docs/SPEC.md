@@ -53,7 +53,7 @@
 - 归档首批支持 `.zip` / `.tar` / `.tar.gz`；压缩 tar 变体随后支持。
 - Office 预览只做文本/Markdown 提取，不保证格式还原。
 - PDF 预览优先文本提取；视觉预览走可选纯 Rust 后端（`pdf-visual` feature）或可选外部工具。
-- 归档虚拟浏览覆盖 `.zip` / tar 家族 / `.7z` / `.rar` / `.iso` / `.deb`；Office/ODF zip 容器不走归档 VFS（系统 opener）。
+- 归档虚拟浏览覆盖 `.zip` / tar 家族 / `.7z` / `.rar` / `.iso` / `.deb` / `.AppImage`（类型 2）；Office/ODF zip 容器不走归档 VFS（系统 opener）。
 - 主题数量以 `opaline` 内置为准；主题数量优先时可换 `tui-nuances`。
 - 键位解析优先复用 `keymap-rs` 系列；不达标时降级为轻量自写 Trie。
 
@@ -66,6 +66,7 @@
 - 写入、删除、重命名、移动归档内成员。
 - 嵌套归档（归档内的归档）递归浏览。
 - 内嵌视频播放。
+- AppImage 类型 1（已废弃的 ISO 9660/zisofs 格式）浏览。
 - PDF 渲染引擎作为默认/必需依赖（`tdf` / `pdfium-render` 完全禁止；`exprim` 仅允许以非默认 `pdf-visual` feature 引入）。
 - 保证 PDF 的零配置视觉预览（默认构建只承诺文本提取 + 可选外部工具回退）。
 - 内嵌 SVG 或字体文件；Nerd Font 仍由终端提供。
@@ -133,7 +134,8 @@ struct AppState {
 - 只读虚拟文件系统，不依赖 FUSE / `archivemount`。
 - 首批格式：`.zip`、`.tar`、`.tar.gz`。
 - 第二阶段：`.tar.xz`、`.tar.bz2`、`.tar.zst`，通过解码层包一层实现。
-- 已支持 `.7z` / `.rar` / `.iso` / `.deb` 等只读虚拟浏览（`.rar` 经纯 Rust `unrar-rs` 读端，solid 归档提取时提示可能较慢；`.7z` 加密/损坏可读错误）。
+- 已支持 `.7z` / `.rar` / `.iso` / `.deb` / `.AppImage`（类型 2）等只读虚拟浏览（`.rar` 经纯 Rust `unrar-rs` 读端，solid 归档提取时提示可能较慢；`.7z` 加密/损坏可读错误）。
+- `.AppImage` 类型 2 = ELF 运行时 + 末尾追加 SquashFS（纯 Rust 解码，随机访问、直接打开无需索引）：按 ELF 文件头与 section header 计算追加 SquashFS 偏移并校验 superblock；列出/读取成员、`copy_to` 流式落盘、mtime/permissions 元数据；`read` 仍受 64MB 单成员护栏。类型 1（已废弃 ISO 9660/zisofs）或未找到有效 SquashFS 追加段给可读错误，不 panic。
 - 打开归档时建立成员索引；读取时按需解码请求的成员，内存占用不随整个归档体积线性增长。
 - 归档内导航按键与物理目录一致：`j/k/h/l`、`gg/G`、`/` 搜索、`n/N`。
 - 归档内不提供删除、重命名、移动入口（或明确禁用）。
@@ -1013,7 +1015,7 @@ append_rules = [
 
 **SIMPLIFIED**
 - `.tar.xz` / `.tar.bz2` / `.tar.zst` 作为第二阶段支持。
-- `.rar` / `.7z` / `.iso` / `.deb` 后续均升级为只读虚拟浏览（`.7z` 见 M26-3，`.deb`/`.iso`/`.rar` 见 M46-9、IDX-6、RAR-VFS/ARCHIVE-REFACTOR）。
+- `.rar` / `.7z` / `.iso` / `.deb` / `.AppImage` 后续均升级为只读虚拟浏览（`.7z` 见 M26-3，`.deb`/`.iso`/`.rar` 见 M46-9、IDX-6、RAR-VFS/ARCHIVE-REFACTOR，`.AppImage` 见 UX-FIX-1220-5）。
 - 可复用 `virtual-filesystem` 的 `ZipFS` / `TarFS`，但导航层仍需包一层 `Location`。
 
 **OUT_OF_SCOPE**

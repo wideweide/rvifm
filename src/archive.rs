@@ -7,10 +7,15 @@
 // M7-1 仅固化抽象形状；消费方：M7-2（ZipFs 实现）与 M7-4（导航接入）。
 // M7-2 的 ZipFs 公开但尚未接入导航。
 
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::{Read, Seek, Write};
 use std::path::{Path, PathBuf};
+
+use disk_core::entry::{EntryType, FileEntry};
+use disk_core::filesystem::{Filesystem, FilesystemError};
+use fs_squashfs::squashfs::SquashfsFilesystem;
 
 /// 归档内条目（M7-1）。`path` 以 `/` 分隔、不带前导 `/`。
 /// ARCHIVE-META：`mtime`（归档记录的修改时间，Unix epoch 秒；None = 格式未存储）
@@ -1710,6 +1715,424 @@ impl ArchiveFs for RarFs {
     }
 }
 
+/// UX-FIX-1220-5：宿主文件内追加 SquashFS 的受限 `Read+Seek` 子区间读取器。
+/// `fs-squashfs` 的 `SquashfsFilesystem::open(reader, offset)` 也支持宿主偏移，
+/// 这里保留子区间包装以确保所有读取都限制在追加 SquashFS 段内（不越界读 ELF）。
+struct SquashfsRangeReader {
+    file: std::fs::File,
+    offset: u64,
+    len: u64,
+    pos: u64,
+}
+
+impl Read for SquashfsRangeReader {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        if self.pos >= self.len || buf.is_empty() {
+            return Ok(0);
+        }
+        let want = buf.len().min((self.len - self.pos) as usize);
+        self.file
+            .seek(std::io::SeekFrom::Start(self.offset + self.pos))?;
+        let n = self.file.read(&mut buf[..want])?;
+        self.pos += n as u64;
+        Ok(n)
+    }
+}
+
+impl Seek for SquashfsRangeReader {
+    fn seek(&mut self, pos: std::io::SeekFrom) -> std::io::Result<u64> {
+        let next = match pos {
+            std::io::SeekFrom::Start(n) => n as i128,
+            std::io::SeekFrom::End(d) => self.len as i128 + d as i128,
+            std::io::SeekFrom::Current(d) => self.pos as i128 + d as i128,
+        };
+        if next < 0 {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "seek before start",
+            ));
+        }
+        self.pos = next as u64;
+        Ok(self.pos)
+    }
+}
+
+fn appimage_u16(b: &[u8], off: usize, le: bool) -> std::io::Result<u16> {
+    let arr: [u8; 2] = b
+        .get(off..off + 2)
+        .and_then(|s| s.try_into().ok())
+        .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidData, "ELF 头截断"))?;
+    Ok(if le {
+        u16::from_le_bytes(arr)
+    } else {
+        u16::from_be_bytes(arr)
+    })
+}
+
+fn appimage_u32(b: &[u8], off: usize, le: bool) -> std::io::Result<u32> {
+    let arr: [u8; 4] = b
+        .get(off..off + 4)
+        .and_then(|s| s.try_into().ok())
+        .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidData, "ELF 结构截断"))?;
+    Ok(if le {
+        u32::from_le_bytes(arr)
+    } else {
+        u32::from_be_bytes(arr)
+    })
+}
+
+fn appimage_u64(b: &[u8], off: usize, le: bool) -> std::io::Result<u64> {
+    let arr: [u8; 8] = b
+        .get(off..off + 8)
+        .and_then(|s| s.try_into().ok())
+        .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidData, "ELF 结构截断"))?;
+    Ok(if le {
+        u64::from_le_bytes(arr)
+    } else {
+        u64::from_be_bytes(arr)
+    })
+}
+
+/// 按 type2-runtime 语义计算 ELF 运行时末尾（= 追加 SquashFS 偏移）：
+/// 取 `max(e_shoff + e_shentsize*e_shnum, max(sh_offset+sh_size))`（跳过 SHT_NOBITS），
+/// 并校验该位置 `hsqs` 魔数。类型 1（已废弃 ISO 9660/zisofs）给可读不支持错误。
+fn appimage_squashfs_layout(
+    file: &mut std::fs::File,
+    file_len: u64,
+) -> std::io::Result<(u64, u64)> {
+    if file_len < 64 {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "不是有效的 AppImage（文件过小，缺少 ELF 头）",
+        ));
+    }
+    let mut hdr = [0u8; 64];
+    file.seek(std::io::SeekFrom::Start(0))?;
+    file.read_exact(&mut hdr)?;
+    if &hdr[0..4] != b"\x7fELF" {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "不是有效的 AppImage（缺少 ELF 头）",
+        ));
+    }
+    if &hdr[8..11] == b"AI\x01" {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "AppImage 类型 1（已废弃的 ISO 9660/zisofs）暂不支持浏览",
+        ));
+    }
+    if &hdr[8..11] != b"AI\x02" {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "仅支持 AppImage 类型 2（ELF + 追加 SquashFS）",
+        ));
+    }
+    let is64 = match hdr[4] {
+        1 => false,
+        2 => true,
+        _ => {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "AppImage 内 ELF class 无效",
+            ));
+        }
+    };
+    let le = match hdr[5] {
+        1 => true,
+        2 => false,
+        _ => {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "AppImage 内 ELF data encoding 无效",
+            ));
+        }
+    };
+    let (shoff, shentsize, shnum, shdr_len) = if is64 {
+        (
+            appimage_u64(&hdr, 0x28, le)?,
+            appimage_u16(&hdr, 0x3a, le)? as u64,
+            appimage_u16(&hdr, 0x3c, le)? as u64,
+            64u64,
+        )
+    } else {
+        (
+            appimage_u32(&hdr, 0x20, le)? as u64,
+            appimage_u16(&hdr, 0x2e, le)? as u64,
+            appimage_u16(&hdr, 0x30, le)? as u64,
+            40u64,
+        )
+    };
+    if shoff == 0 || shnum == 0 || shentsize < shdr_len {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "AppImage ELF 缺少有效 section header，无法定位追加 SquashFS",
+        ));
+    }
+    let table_len = shentsize.checked_mul(shnum).ok_or_else(|| {
+        std::io::Error::new(std::io::ErrorKind::InvalidData, "ELF section 表溢出")
+    })?;
+    let table_end = shoff
+        .checked_add(table_len)
+        .filter(|&e| e <= file_len)
+        .ok_or_else(|| {
+            std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "AppImage ELF section header 表超出文件范围",
+            )
+        })?;
+    let mut sq_offset = table_end;
+    let mut sbuf = [0u8; 64];
+    for i in 0..shnum {
+        let pos = shoff + i * shentsize;
+        file.seek(std::io::SeekFrom::Start(pos))?;
+        file.read_exact(&mut sbuf[..shdr_len as usize])?;
+        let (sh_type, sh_offset, sh_size) = if is64 {
+            (
+                appimage_u32(&sbuf, 4, le)?,
+                appimage_u64(&sbuf, 24, le)?,
+                appimage_u64(&sbuf, 32, le)?,
+            )
+        } else {
+            (
+                appimage_u32(&sbuf, 4, le)?,
+                appimage_u32(&sbuf, 16, le)? as u64,
+                appimage_u32(&sbuf, 20, le)? as u64,
+            )
+        };
+        if sh_type == 8 {
+            // SHT_NOBITS 不占文件字节。
+            continue;
+        }
+        let end = sh_offset.checked_add(sh_size).ok_or_else(|| {
+            std::io::Error::new(std::io::ErrorKind::InvalidData, "ELF section 越界")
+        })?;
+        if end > file_len {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "AppImage ELF section 超出文件范围",
+            ));
+        }
+        if end > sq_offset {
+            sq_offset = end;
+        }
+    }
+    if sq_offset >= file_len || file_len - sq_offset < 4 {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "AppImage 末尾未找到追加 SquashFS",
+        ));
+    }
+    let mut magic = [0u8; 4];
+    file.seek(std::io::SeekFrom::Start(sq_offset))?;
+    file.read_exact(&mut magic)?;
+    if &magic != b"hsqs" {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "AppImage 追加段不是有效 SquashFS（缺少 hsqs 魔数）",
+        ));
+    }
+    Ok((sq_offset, file_len - sq_offset))
+}
+
+fn appimage_io_err(e: FilesystemError, ctx: &str) -> std::io::Error {
+    let (kind, msg) = match e {
+        FilesystemError::Io(io) => (io.kind(), io.to_string()),
+        FilesystemError::NotFound(_) => (std::io::ErrorKind::NotFound, "条目不存在".to_owned()),
+        FilesystemError::NotADirectory(_) => {
+            (std::io::ErrorKind::InvalidInput, "不是目录".to_owned())
+        }
+        FilesystemError::Unsupported(msg) => (std::io::ErrorKind::InvalidInput, msg),
+        FilesystemError::InvalidData(msg) | FilesystemError::Parse(msg) => {
+            (std::io::ErrorKind::InvalidData, msg)
+        }
+        FilesystemError::AlreadyExists(p) => {
+            (std::io::ErrorKind::AlreadyExists, format!("已存在: {p}"))
+        }
+        FilesystemError::DiskFull(msg) => (std::io::ErrorKind::StorageFull, msg),
+        FilesystemError::XattrTooLarge(msg) => (std::io::ErrorKind::InvalidData, msg),
+    };
+    std::io::Error::new(kind, format!("{ctx}: {msg}"))
+}
+
+fn appimage_entry(path: String, e: &FileEntry) -> ArchiveEntry {
+    let is_dir = matches!(e.entry_type, EntryType::Directory);
+    let is_non_file = !matches!(e.entry_type, EntryType::File);
+    ArchiveEntry {
+        path,
+        is_dir,
+        size: if is_non_file { 0 } else { e.size },
+        mtime: e.modified_unix.filter(|&t| t != 0),
+        unix_mode: e.mode.map(|m| m & 0o7777),
+    }
+}
+
+/// 按规范化内部路径查找宿主 SquashFS 条目（根为空串）。
+fn appimage_lookup(
+    fs: &mut SquashfsFilesystem<SquashfsRangeReader>,
+    norm: &str,
+) -> std::io::Result<FileEntry> {
+    let mut cur = fs
+        .root()
+        .map_err(|e| appimage_io_err(e, "AppImage 条目读取失败"))?;
+    if norm.is_empty() {
+        return Ok(cur);
+    }
+    for comp in norm.split('/') {
+        if comp.is_empty() {
+            continue;
+        }
+        if !matches!(cur.entry_type, EntryType::Directory) {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                "AppImage 条目读取失败: 条目不存在",
+            ));
+        }
+        let children = fs
+            .list_directory(&cur)
+            .map_err(|e| appimage_io_err(e, "AppImage 目录读取失败"))?;
+        match children.into_iter().find(|e| e.name == comp) {
+            Some(e) => cur = e,
+            None => {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::NotFound,
+                    "AppImage 条目读取失败: 条目不存在",
+                ));
+            }
+        }
+    }
+    Ok(cur)
+}
+
+/// UX-FIX-1220-5：`.AppImage`（类型 2 = ELF 运行时 + 追加 SquashFS）只读 VFS。
+/// 纯 Rust `fs-squashfs`（`default-features = false, pure-zstd`）随机访问；
+/// 无索引/后台任务，目录与元数据按需从 SquashFS inode/metadata block 解码。
+pub struct AppImageFs {
+    host: PathBuf,
+    fs: RefCell<SquashfsFilesystem<SquashfsRangeReader>>,
+}
+
+impl AppImageFs {
+    pub fn open(host: &Path) -> std::io::Result<Self> {
+        let mut file = fs::File::open(host)?;
+        let file_len = file.metadata()?.len();
+        let (offset, len) = appimage_squashfs_layout(&mut file, file_len)?;
+        let reader = SquashfsRangeReader {
+            file,
+            offset,
+            len,
+            pos: 0,
+        };
+        let sq = SquashfsFilesystem::open(reader, 0).map_err(|e| {
+            std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                format!("AppImage 追加 SquashFS 解析失败: {e}"),
+            )
+        })?;
+        Ok(Self {
+            host: host.to_path_buf(),
+            fs: RefCell::new(sq),
+        })
+    }
+}
+
+impl ArchiveFs for AppImageFs {
+    fn list(&self, dir: &str) -> std::io::Result<Vec<ArchiveEntry>> {
+        let norm = normalize_inner(dir);
+        let mut fs = self.fs.borrow_mut();
+        let cur = appimage_lookup(&mut fs, &norm)?;
+        if !matches!(cur.entry_type, EntryType::Directory) {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "AppImage 目录不可读",
+            ));
+        }
+        let children = fs
+            .list_directory(&cur)
+            .map_err(|e| appimage_io_err(e, "AppImage 目录读取失败"))?;
+        let mut out = Vec::with_capacity(children.len());
+        for item in &children {
+            let name = item.name.as_str();
+            if name.is_empty()
+                || name == "."
+                || name == ".."
+                || name.contains('/')
+                || name.contains('\0')
+            {
+                continue;
+            }
+            let full = if norm.is_empty() {
+                name.to_owned()
+            } else {
+                format!("{norm}/{name}")
+            };
+            out.push(appimage_entry(full, item));
+        }
+        out.sort_by(|a, b| a.path.cmp(&b.path));
+        Ok(out)
+    }
+
+    fn read(&mut self, path: &str) -> std::io::Result<Vec<u8>> {
+        let norm = normalize_inner(path);
+        let mut fs = self.fs.borrow_mut();
+        let entry = appimage_lookup(&mut fs, &norm)?;
+        match entry.entry_type {
+            EntryType::Directory => Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "AppImage 目录不可读",
+            )),
+            EntryType::Symlink => Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "AppImage 符号链接成员不支持读取",
+            )),
+            EntryType::Special => Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "AppImage 特殊文件成员不支持读取",
+            )),
+            EntryType::File => {
+                check_member_size(entry.size, MAX_MEMBER_READ_BYTES)?;
+                fs.read_file(&entry, MAX_MEMBER_READ_BYTES as usize)
+                    .map_err(|e| appimage_io_err(e, "AppImage 条目读取失败"))
+            }
+        }
+    }
+
+    fn metadata(&self, path: &str) -> std::io::Result<ArchiveEntry> {
+        let norm = normalize_inner(path);
+        let mut fs = self.fs.borrow_mut();
+        let entry = appimage_lookup(&mut fs, &norm)?;
+        Ok(appimage_entry(norm, &entry))
+    }
+
+    fn copy_to(&mut self, path: &str, dest: &Path) -> std::io::Result<u64> {
+        let norm = normalize_inner(path);
+        let mut fs = self.fs.borrow_mut();
+        let entry = appimage_lookup(&mut fs, &norm)?;
+        match entry.entry_type {
+            EntryType::Directory => Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "AppImage 目录不可读",
+            )),
+            EntryType::Symlink => Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "AppImage 符号链接成员不支持解压",
+            )),
+            EntryType::Special => Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "AppImage 特殊文件成员不支持解压",
+            )),
+            EntryType::File => {
+                let mut out = fs::File::create(dest)?;
+                fs.write_file_to(&entry, &mut out)
+                    .map_err(|e| appimage_io_err(e, "AppImage 条目解压失败"))
+            }
+        }
+    }
+
+    fn host(&self) -> &Path {
+        &self.host
+    }
+}
+
 /// ZIP 容器扩展名白名单（zip/jar/apk/war）。Office/ODF 也是 zip 容器但
 /// 不作为归档 VFS 浏览目标——由 `is_vfs_archive`/open 分发排除（FILE-OPEN）。
 const ZIP_CONTAINERS: &[&str] = &[".zip", ".jar", ".apk", ".war"];
@@ -1734,6 +2157,7 @@ pub fn is_vfs_archive(name: &str) -> bool {
         || n.ends_with(".7z")
         || n.ends_with(".iso")
         || n.ends_with(".deb")
+        || n.ends_with(".appimage")
 }
 
 /// RAR-VFS：solid 判定（进入时给一次性能提示）。失败按非 solid 处理。
@@ -1756,6 +2180,7 @@ pub fn is_archive_file(name: &str) -> bool {
         || n.ends_with(".deb")
         || n.ends_with(".rar")
         || n.ends_with(".iso")
+        || n.ends_with(".appimage")
 }
 
 /// 判断文件名是否为**不支持虚拟浏览**的归档（M7-9 历史接口；现全部
@@ -1831,6 +2256,9 @@ pub fn open_dispatch(host: &Path) -> std::io::Result<Box<dyn ArchiveFs>> {
     } else if n.ends_with(".rar") {
         // RAR-VFS：unrar-rs 纯 Rust 只读（损坏/加密/无可见成员给可读错误）。
         Ok(Box::new(RarFs::open(host)?))
+    } else if n.ends_with(".appimage") {
+        // UX-FIX-1220-5：AppImage 类型 2（ELF + 追加 SquashFS）只读 VFS。
+        Ok(Box::new(AppImageFs::open(host)?))
     } else {
         Err(std::io::Error::new(
             std::io::ErrorKind::InvalidInput,
@@ -1901,6 +2329,65 @@ pub(crate) fn make_test_tar(path: &Path, gz: bool) {
     b.append(&hdr, data.as_slice()).unwrap();
 
     b.into_inner().unwrap();
+}
+
+/// UX-FIX-1220-5：测试用 SquashFS fixture（`tests/fixtures/test.sqfs`，由
+/// backhand 0.25.5 生成：src/main.rs、readme.md、deep/nested/blob.bin、link.txt）。
+#[cfg(test)]
+pub(crate) fn test_sqfs_fixture() -> Vec<u8> {
+    std::fs::read("tests/fixtures/test.sqfs").expect("缺少 tests/fixtures/test.sqfs")
+}
+
+/// UX-FIX-1220-5：合成 ELF64 LE 运行时（/0x2c0 字节）+ 追加 SquashFS。
+/// 含 `.text`（0x100..0x140）与 SHT_NOBITS 大区间（须被忽略）；section header
+/// 表位于 0x200（3×64）→ 追加 SquashFS 偏移应为 0x2c0。
+#[cfg(test)]
+pub(crate) fn test_appimage_bytes(sqfs: &[u8], magic: [u8; 3]) -> Vec<u8> {
+    let mut elf = vec![0u8; 0x2c0];
+    elf[0..4].copy_from_slice(b"\x7fELF");
+    elf[4] = 2; // ELF64
+    elf[5] = 1; // little-endian
+    elf[6] = 1;
+    elf[8..11].copy_from_slice(&magic);
+    elf[0x28..0x30].copy_from_slice(&0x200u64.to_le_bytes());
+    elf[0x3a..0x3c].copy_from_slice(&64u16.to_le_bytes());
+    elf[0x3c..0x3e].copy_from_slice(&3u16.to_le_bytes());
+    let s1 = 0x240;
+    elf[s1 + 4..s1 + 8].copy_from_slice(&1u32.to_le_bytes());
+    elf[s1 + 24..s1 + 32].copy_from_slice(&0x100u64.to_le_bytes());
+    elf[s1 + 32..s1 + 40].copy_from_slice(&0x40u64.to_le_bytes());
+    let s2 = 0x280;
+    elf[s2 + 4..s2 + 8].copy_from_slice(&8u32.to_le_bytes()); // SHT_NOBITS
+    elf[s2 + 24..s2 + 32].copy_from_slice(&0x100000u64.to_le_bytes());
+    elf[s2 + 32..s2 + 40].copy_from_slice(&0x777777u64.to_le_bytes());
+    elf[0x100..0x140].fill(b'X');
+    elf.extend_from_slice(sqfs);
+    elf
+}
+
+/// UX-FIX-1220-5：合成 ELF32 大端运行时 + 追加 SquashFS（验证 32 位与 BE 分支；
+/// 第二个 section 为超范围 SHT_NOBITS，须被忽略；表尾 0x150 即 SquashFS 偏移）。
+#[cfg(test)]
+pub(crate) fn test_appimage_bytes_elf32_be(sqfs: &[u8], magic: [u8; 3]) -> Vec<u8> {
+    let mut elf = vec![0u8; 0x150];
+    elf[0..4].copy_from_slice(b"\x7fELF");
+    elf[4] = 1; // ELF32
+    elf[5] = 2; // big-endian
+    elf[6] = 1;
+    elf[8..11].copy_from_slice(&magic);
+    elf[0x20..0x24].copy_from_slice(&0x100u32.to_be_bytes()); // e_shoff
+    elf[0x2e..0x30].copy_from_slice(&40u16.to_be_bytes()); // e_shentsize
+    elf[0x30..0x32].copy_from_slice(&2u16.to_be_bytes()); // e_shnum
+    let s1 = 0x100;
+    elf[s1 + 4..s1 + 8].copy_from_slice(&1u32.to_be_bytes());
+    elf[s1 + 16..s1 + 20].copy_from_slice(&0x40u32.to_be_bytes());
+    elf[s1 + 20..s1 + 24].copy_from_slice(&0x40u32.to_be_bytes());
+    let s2 = 0x128;
+    elf[s2 + 4..s2 + 8].copy_from_slice(&8u32.to_be_bytes()); // SHT_NOBITS
+    elf[s2 + 16..s2 + 20].copy_from_slice(&0x200u32.to_be_bytes());
+    elf[s2 + 20..s2 + 24].copy_from_slice(&0xFFFF_FFF0u32.to_be_bytes());
+    elf.extend_from_slice(sqfs);
+    elf
 }
 
 #[cfg(test)]
@@ -2668,5 +3155,148 @@ mod tests {
         let root = fs.list("").unwrap();
         let d = root.iter().find(|e| e.path == "pkg").unwrap();
         assert_eq!(d.mtime, Some(631_152_000));
+    }
+
+    #[test]
+    fn ux_fix_1220_5_appimage_type2_vfs_roundtrip() {
+        let tmp = TempDir::new().unwrap();
+        let app = tmp.path().join("Demo.AppImage");
+        let bytes = test_appimage_bytes(&test_sqfs_fixture(), *b"AI\x02");
+        fs::write(&app, bytes).unwrap();
+
+        assert!(is_vfs_archive("Demo.AppImage"), "大小写不敏感识别 VFS");
+        assert!(is_archive_file("demo.appimage"));
+        assert!(is_archive_file("APP.APPIMAGE"));
+
+        let mut vfs = open_dispatch(&app).unwrap();
+        assert_eq!(vfs.host(), app.as_path());
+        let root = vfs.list("/").unwrap();
+        let names: Vec<(&str, bool)> = root.iter().map(|e| (e.path.as_str(), e.is_dir)).collect();
+        assert_eq!(
+            names,
+            [
+                ("deep", true),
+                ("link.txt", false),
+                ("readme.md", false),
+                ("src", true)
+            ]
+        );
+        let deep = root.iter().find(|e| e.path == "deep").unwrap();
+        assert_eq!(deep.mtime, Some(1_700_000_000));
+        assert_eq!(deep.unix_mode, Some(0o755));
+        let link = root.iter().find(|e| e.path == "link.txt").unwrap();
+        assert_eq!(link.size, 0, "符号链接按非目录条目列出、size 0");
+        assert_eq!(link.mtime, Some(1_700_000_003));
+        assert_eq!(link.unix_mode, Some(0o777));
+        let readme = root.iter().find(|e| e.path == "readme.md").unwrap();
+        assert_eq!(readme.size, 2);
+        assert_eq!(readme.mtime, Some(1_700_000_001));
+        assert_eq!(readme.unix_mode, Some(0o644));
+
+        assert_eq!(vfs.list("src").unwrap()[0].path, "src/main.rs");
+        assert_eq!(
+            vfs.list("deep/nested").unwrap()[0].path,
+            "deep/nested/blob.bin"
+        );
+        assert_eq!(vfs.read("/src/main.rs").unwrap(), b"fn main() {}");
+        assert_eq!(vfs.read("readme.md").unwrap(), b"hi");
+        assert_eq!(vfs.read("deep/nested/blob.bin").unwrap(), b"ABC");
+        let meta = vfs.metadata("/src/main.rs").unwrap();
+        assert_eq!(meta.size, 12);
+        assert_eq!(meta.mtime, Some(1_700_000_002));
+        assert_eq!(meta.unix_mode, Some(0o755));
+
+        let err = vfs.read("link.txt").unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::InvalidInput);
+        assert!(err.to_string().contains("符号链接"), "err: {err}");
+        let err = vfs.read("src").unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::InvalidInput);
+        assert!(err.to_string().contains("目录"), "err: {err}");
+        let err = vfs.read("missing.txt").unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::NotFound);
+
+        let dest = tmp.path().join("out.bin");
+        assert_eq!(vfs.copy_to("src/main.rs", &dest).unwrap(), 12);
+        assert_eq!(fs::read(&dest).unwrap(), b"fn main() {}");
+        let err = vfs.copy_to("link.txt", &dest).unwrap_err();
+        assert!(err.to_string().contains("符号链接"), "err: {err}");
+    }
+
+    #[test]
+    fn ux_fix_1220_5_appimage_elf32_big_endian() {
+        let tmp = TempDir::new().unwrap();
+        let app = tmp.path().join("be32.AppImage");
+        let bytes = test_appimage_bytes_elf32_be(&test_sqfs_fixture(), *b"AI\x02");
+        fs::write(&app, bytes).unwrap();
+        let mut vfs = open_dispatch(&app).unwrap();
+        let root = vfs.list("").unwrap();
+        let names: Vec<&str> = root.iter().map(|e| e.path.as_str()).collect();
+        assert_eq!(names, ["deep", "link.txt", "readme.md", "src"]);
+        assert_eq!(vfs.read("readme.md").unwrap(), b"hi");
+        assert_eq!(vfs.read("src/main.rs").unwrap(), b"fn main() {}");
+        let meta = vfs.metadata("deep/nested/blob.bin").unwrap();
+        assert_eq!(meta.size, 3);
+        assert_eq!(meta.unix_mode, Some(0o644));
+    }
+
+    #[test]
+    fn ux_fix_1220_5_appimage_boundaries_and_errors() {
+        let tmp = TempDir::new().unwrap();
+        let sqfs = test_sqfs_fixture();
+
+        // 类型 1（已废弃 ISO 9660/zisofs）：可读不支持错误，不按 SquashFS 解析。
+        let type1 = tmp.path().join("old.AppImage");
+        fs::write(&type1, test_appimage_bytes(&sqfs, *b"AI\x01")).unwrap();
+        let err = open_dispatch(&type1).err().expect("type1 应拒绝");
+        assert_eq!(err.kind(), std::io::ErrorKind::InvalidInput);
+        assert!(err.to_string().contains("类型 1"), "err: {err}");
+
+        // 非 ELF / 缺少 AppImage 魔数。
+        let plain = tmp.path().join("plain.AppImage");
+        fs::write(&plain, b"not an elf file at all, definitely not appimage").unwrap();
+        let err = open_dispatch(&plain).err().expect("非 ELF 应拒绝");
+        assert_eq!(err.kind(), std::io::ErrorKind::InvalidData);
+        let elf = tmp.path().join("elf.AppImage");
+        fs::write(&elf, test_appimage_bytes(&sqfs, *b"AI\x00")).unwrap();
+        let err = open_dispatch(&elf).err().expect("无 AI02 应拒绝");
+        assert_eq!(err.kind(), std::io::ErrorKind::InvalidInput);
+        assert!(err.to_string().contains("类型 2"), "err: {err}");
+
+        // 追加段缺少 hsqs 魔数 / SquashFS 损坏。
+        let bad_magic = tmp.path().join("badmagic.AppImage");
+        let mut b = test_appimage_bytes(&sqfs, *b"AI\x02");
+        let pos = 0x2c0;
+        b[pos..pos + 4].copy_from_slice(b"nope");
+        fs::write(&bad_magic, b).unwrap();
+        let err = open_dispatch(&bad_magic).err().expect("坏魔数应拒绝");
+        assert_eq!(err.kind(), std::io::ErrorKind::InvalidData);
+        assert!(err.to_string().contains("hsqs"), "err: {err}");
+
+        let truncated = tmp.path().join("trunc.AppImage");
+        fs::write(&truncated, test_appimage_bytes(&[], *b"AI\x02")).unwrap();
+        assert!(open_dispatch(&truncated).is_err(), "无 SquashFS 段应拒绝");
+
+        let short = tmp.path().join("short.AppImage");
+        fs::write(&short, b"ELF").unwrap();
+        let err = match open_dispatch(&short) {
+            Err(e) => e,
+            Ok(_) => panic!("过短文件应拒绝"),
+        };
+        assert_eq!(err.kind(), std::io::ErrorKind::InvalidData);
+
+        // 有 hsqs 魔数但 SquashFS superblock 版本无效：可读解析错误。
+        let corrupt = tmp.path().join("corrupt.AppImage");
+        let mut b = test_appimage_bytes(&sqfs, *b"AI\x02");
+        b[0x2c0 + 28..0x2c0 + 30].copy_from_slice(&9u16.to_le_bytes());
+        fs::write(&corrupt, b).unwrap();
+        let err = match open_dispatch(&corrupt) {
+            Err(e) => e,
+            Ok(_) => panic!("损坏 SquashFS superblock 应拒绝"),
+        };
+        assert_eq!(err.kind(), std::io::ErrorKind::InvalidData);
+        assert!(
+            err.to_string().contains("追加 SquashFS 解析失败"),
+            "err: {err}"
+        );
     }
 }

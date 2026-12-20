@@ -2341,7 +2341,7 @@
 - [x] UX-FIX-1220-2 会话持久化左右 pane 视口滚动（`scroll`/`right_scroll` 入 SessionTab，恢复钳制）
 - [x] UX-FIX-1220-3 状态栏排序指示：无显式排序时显示默认 `name↑`（左右栏一致）
 - [x] UX-FIX-1220-4 流式 tar.gz 索引路径规范化 `./` 前缀（`map_entry`/`partial_list`/`discovered` 加 `normalize_inner`；read/metadata 查询回退 `./` 前缀；list 合成目录去重避免与显式目录同名；回归 `ux_fix_1220_dot_slash_tar_paths_normalized`）
-- [deferred] UX-FIX-1220-5 评估 `.AppImage` 作为压缩文档（ELF + 追加 SquashFS；需评估 SquashFS 纯 Rust 解码库或独立依赖，见 NOTES）
+- [x] UX-FIX-1220-5 `.AppImage`（类型 2）只读 VFS（选型 `fs-squashfs 0.3.0` + `disk-core 0.3.6`，`pure-zstd` 纯 Rust 无 C binding；ELF section header 计算追加 SquashFS 偏移 + `hsqs` 校验 → 随机访问；`is_vfs_archive`/`is_archive_file`/`open_dispatch`/预览/元数据/64MB read 护栏/流式 `copy_to`；类型 1/损坏给可读错误；回归 `ux_fix_1220_5_appimage_*` + NOTES 记录选型）
 - [x] UX-FIX-1220-6 `.deb` 数据段改为异步索引（`parse_ar_meta_file` 只读 ar 头定位 `data.tar.*`；`RangeReader` 子区间 + iluvatar 后台一次遍历/进度/持久化缓存；`DebFs` 委托 `IndexedArchiveFs` 子区间，失败回退顺序 `TarFs`；回归 `m469_deb_browses_data_dir_and_reads_member` + `ux_fix_1220_6_deb_async_index_progress_persistent_cache`）
 - [x] UX-FIX-1220-7 归档索引进度不显示 + 完成不自动刷新（`poll_active` 前移到绘制决策前 + 轮询变化强制重绘 + 进入清旧 msg；完成先 reload 后删任务；`index_cache=false` 内存索引 `MEM_INDEX`；回归 `ux_fix_1220_7_poll_active_reports_progress_and_reloads_on_done`）
 - [x] UX-FIX-1220-8 归档成员流式解压（`ArchiveFs::copy_to`；zip/tar/7z/rar/deb/iso/indexed/bz2 覆写流式实现；`yyp`/`:extract`/临时副本走 `copy_to` 绕过 64MB 内存护栏；回归 `ux_fix_1220_8_extract_member_over_64mb_streams_to_disk`）

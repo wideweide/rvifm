@@ -367,6 +367,10 @@ fn m459c_archive_dialog_layout_and_stripping() {
         "backup"
     );
     assert_eq!(
+        crate::app::render::strip_archive_ext("tool.AppImage"),
+        "tool"
+    );
+    assert_eq!(
         crate::app::render::strip_archive_ext("notes.txt"),
         "notes.txt"
     );

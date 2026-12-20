@@ -1391,6 +1391,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "disk-core"
+version = "0.3.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0e6587a0c61e0930bc16c0f127b9591e8b304a71635cbbb1bc83d7e3430ca23f"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "serde",
+]
+
+[[package]]
 name = "displaydoc"
 version = "0.2.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1888,6 +1899,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "afa489199eaffb1211795df1c6236ce1ad0d41a6fa45250add73e3b02420f06e"
 dependencies = [
  "percent-encoding",
+]
+
+[[package]]
+name = "fs-squashfs"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7f7345db6bf500793f2e7b0b0af73b52817c58d68593947fedf041dbd41f0748"
+dependencies = [
+ "disk-core",
+ "flate2",
+ "libzstd-bitexact-rs",
+ "lz4_flex",
+ "lzma-rs",
+ "tempfile",
 ]
 
 [[package]]
@@ -3163,6 +3188,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "libzstd-bitexact-rs"
+version = "0.157.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8b1f70c29953c0f4651a21c2739052a5b94902686897c016fd6f142cd4232e09"
+
+[[package]]
 name = "line-clipping"
 version = "0.3.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3319,6 +3350,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ef9ac18847474e638e3702b76c65d4eb93428471a74778ef0f1be711717f89b5"
 dependencies = [
  "hashbrown 0.17.1",
+]
+
+[[package]]
+name = "lz4_flex"
+version = "0.14.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f56455fff36934a9500d69062aec1c77037179b6f0669e4d5d6b72b84722d6a3"
+dependencies = [
+ "twox-hash",
 ]
 
 [[package]]
@@ -5575,9 +5615,11 @@ dependencies = [
  "bzip2-rs",
  "criterion",
  "devicons",
+ "disk-core",
  "exprim",
  "fast_image_resize",
  "flate2",
+ "fs-squashfs",
  "hmac",
  "ignore",
  "iluvatar",

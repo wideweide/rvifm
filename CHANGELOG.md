@@ -5,6 +5,11 @@
 
 ## [Unreleased]
 
+### UX-FIX-1220（2026-12-21，未发版）
+
+- 新增 `.AppImage`（类型 2：ELF 运行时 + 追加 SquashFS）只读 VFS 浏览：纯 Rust `fs-squashfs`（`pure-zstd`，无 C binding）随机访问；按 ELF section header 计算追加 SquashFS 偏移并校验 `hsqs`，列表/读取/元数据/流式落盘与 64MB 读取护栏对齐既有归档；类型 1（已废弃 ISO 9660/zisofs）与损坏/非 AppImage 给可读错误。
+- 归档/会话/状态栏修正：`.deb` 放宽成员上限并改为 `data.tar.*` 子区间后台索引/进度/持久化缓存；会话恢复左右 pane 滚动视口；右栏默认排序指示 `name↑`；流式 tar 索引规范化 `./` 前缀；`yyp`/`:extract` 归档成员流式解压突破 64MB 内存护栏；索引进度轮询先于绘制并强制刷新完成列表。
+
 ### UX-FIX-1219（2026-12-19，未发版）
 
 - `dd`/`DD`/右键/`:tag delete` 删除物理文件或目录成功后同步移除 frecency 中对应 `dir`/`file` 记录（目录递归清理子树，保留 `cmd` topic），撤销删除（`u`）时恢复被移除记录。

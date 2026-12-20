@@ -686,7 +686,12 @@ fn archive_members_with_index(
             too_large: false,
         });
     }
-    if fs::metadata(path).map(|m| m.len()).unwrap_or(0) > ARCHIVE_PREVIEW_MAX_BYTES {
+    // 仅 AppImage（类型 2）可直接从追加 SquashFS 列根目录（不经索引、不经
+    // 外部列目录），大体积也无需按 64MB 预览跳过；其余非流式格式沿用护栏。
+    let appimage_direct = name.to_ascii_lowercase().ends_with(".appimage");
+    if !appimage_direct
+        && fs::metadata(path).map(|m| m.len()).unwrap_or(0) > ARCHIVE_PREVIEW_MAX_BYTES
+    {
         return Ok(ArchivePreviewData {
             members: Vec::new(),
             too_large: true,
@@ -1134,8 +1139,28 @@ mod tests {
         assert!(!is_streaming_archive("a.jar"));
         assert!(!is_streaming_archive("a.7z"));
         assert!(!is_streaming_archive("a.rar"));
+        assert!(!is_streaming_archive("a.appimage"));
         assert!(!is_streaming_archive("a.tar"));
         assert!(!is_streaming_archive("a.txt"));
+    }
+
+    #[test]
+    fn ux_fix_1220_5_appimage_preview_bypasses_64mb_guard() {
+        let tmp = TempDir::new().unwrap();
+        let app = tmp.path().join("big.AppImage");
+        let bytes =
+            crate::archive::test_appimage_bytes(&crate::archive::test_sqfs_fixture(), *b"AI\x02");
+        fs::write(&app, bytes).unwrap();
+        // 稀疏扩展尾部使文件 > 64MB（AppImage 真实体积常见）；预览仍应列根成员。
+        let f = fs::OpenOptions::new().write(true).open(&app).unwrap();
+        f.set_len(65 * 1024 * 1024).unwrap();
+        assert!(
+            archive_listing_tool(&app).is_none(),
+            "AppImage 无外部列目录工具"
+        );
+        let data = archive_members_with_index(&app, true, None, None).unwrap();
+        assert!(!data.too_large, "AppImage 预览不受 64MB 跳过护栏限制");
+        assert!(data.members.iter().any(|(p, _)| p == "readme.md"));
     }
 
     #[test]

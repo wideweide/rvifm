@@ -946,8 +946,20 @@ pub(crate) fn archive_dialog_rect(area: ratatui::layout::Rect) -> ratatui::layou
 /// 归档扩展名，避免误删普通文件名中的点。纯函数便于测试。
 pub(crate) fn strip_archive_ext(name: &str) -> &str {
     const EXTS: &[&str] = &[
-        ".tar.gz", ".tar.bz2", ".tar.zst", ".tar.xz", ".zip", ".tar", ".tgz", ".7z", ".rar",
-        ".cab", ".lzh", ".deb", ".apk",
+        ".tar.gz",
+        ".tar.bz2",
+        ".tar.zst",
+        ".tar.xz",
+        ".zip",
+        ".tar",
+        ".tgz",
+        ".7z",
+        ".rar",
+        ".cab",
+        ".lzh",
+        ".deb",
+        ".apk",
+        ".appimage",
     ];
     let lower = name.to_ascii_lowercase();
     for ext in EXTS {

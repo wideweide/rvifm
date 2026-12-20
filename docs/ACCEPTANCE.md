@@ -2548,3 +2548,15 @@
 - [x] U1219-3 鼠标滚轮区域优先：按指针命中左/右目录栏（滚所在栏光标）、预览区（滚预览并按行钳制）、LiveFind/frecency 列表或预览；区域外回退焦点区域；`:view` 各布局与 zoom 几何与渲染同源；回归 `ux_fix_1219_mouse_wheel_scrolls_pointer_pane_not_focus`、`ux_fix_1219_mouse_wheel_live_find_list_and_preview_by_pointer`、`ux_fix_1218_preview_focus_wheel_scrolls_preview_content`、`m41_3_mouse_click_focus_and_highlight_both_panes`、`alignmouse_scroll_wheel_in_viewer`。
 - [x] U1219-4 文档与门禁：SPEC/NOTES/TASKS/FRECENCY/VIEW/COMMAND/SEARCH/ARCHIVE/LIST 契约/GUIDE/help/CHANGELOG/PLAN/STATE/ACCEPTANCE §227 同步；L0 全过（fmt / clippy all-targets -D warnings / build / 全量测试 / harness 十六条 / `--version` / `--help`）；无新 crate、未改事件 schema/评分衰减、`pick`/`list` 只读、不自动发版。
 - [x] U1219-M 真实终端外部 picker 弹窗保留底层（含 tmux/byobu）、`:file` 浮窗背景、鼠标滚轮区域与预览视觉手工复测（2026-12-20 用户实测四项全过，deferred 关闭）
+
+
+## 228. UX-FIX-1220 — 归档/状态栏/会话实测修复与 `.AppImage` 只读 VFS（见 SPEC UX-FIX-1220 / ARCHIVE-CONTRACT / NOTES「UX-FIX-1220」）
+
+- [x] UX-FIX-1220-1 `.deb` ar 成员尺寸上限放宽到 256MB（`parse_ar` 使用 `MAX_XZ_DECODED_BYTES`，与 DebFs 文件上限一致）。
+- [x] UX-FIX-1220-2 会话持久化左右 pane 视口滚动（`SessionTab` 保存 `scroll`/`right_scroll`，恢复时钳制）。
+- [x] UX-FIX-1220-3 状态栏排序指示：无显式排序时默认显示 `name↑`，左右栏一致。
+- [x] UX-FIX-1220-4 流式 tar 索引成员路径统一规范化 `./` 前缀（列表/读取/metadata 与显式目录元数据保留；回归 `ux_fix_1220_dot_slash_tar_paths_normalized`）。
+- [x] UX-FIX-1220-5 `.AppImage` 类型 2 只读 VFS：ELF 32/64 位 LE/BE section header 计算追加 SquashFS 偏移并校验 `hsqs`；纯 Rust `fs-squashfs 0.3.0`（`pure-zstd`，无 C binding）随机访问；列表/读取/metadata/64MB read 护栏/流式 `copy_to`；类型 1、非 ELF、损坏/截断 SquashFS 给可读错误不 panic；预览按内置 VFS 列根目录且不受 64MB 预览体积跳过限制；回归 `ux_fix_1220_5_appimage_type2_vfs_roundtrip`、`ux_fix_1220_5_appimage_elf32_big_endian`、`ux_fix_1220_5_appimage_boundaries_and_errors`、`ux_fix_1220_5_appimage_preview_bypasses_64mb_guard`、`strip_archive_ext` AppImage 断言。
+- [x] UX-FIX-1220-6 `.deb` 数据段子区间异步索引（只读 ar 头定位 `data.tar.*`，`IndexedArchiveFs` 子区间 + 进度/刷新/持久化缓存，失败回退顺序解压；回归 `ux_fix_1220_6_deb_async_index_progress_persistent_cache`）。
+- [x] UX-FIX-1220-7 归档索引进度/完成刷新修复（轮询先于绘制并强制重绘；完成先 reload 后删任务；`index_cache=false` 使用进程内 `MEM_INDEX`；回归 `ux_fix_1220_7_poll_active_reports_progress_and_reloads_on_done`）。
+- [x] UX-FIX-1220-8 归档成员 `copy_to` 流式解压（所有格式覆写流式实现，`yyp`/`:extract`/临时副本绕过 64MB 内存护栏；回归 `ux_fix_1220_8_extract_member_over_64mb_streams_to_disk`）。

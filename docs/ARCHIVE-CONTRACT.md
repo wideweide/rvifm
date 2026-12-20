@@ -11,6 +11,7 @@
 | tar.gz / tgz / tar.xz / tar.zst / deb | 立即进入 VFS；后台构建「归档索引」（一次遍历产出成员表+检查点）；成员随进度按目录树出现；完成后读取成员零等待。`.deb` 只流式读 ar 头定位内嵌 `data.tar.*`，以 ar 偏移/长度的子区间 reader 交给 iluvatar（不把整个 data 段读入内存），完成后同样落盘 `.idx` 缓存。 |
 | tar.bz2 | 立即进入 VFS；后台一次遍历产出成员表与 block 跨度（不建 gz/xz 检查点），写 `.bz2list` + `.bz2blocks`；成员按目录树逐步出现；二次打开（含重启）直接装载；读取成员从最近 block 恢复，缓存缺失回退顺序解压。 |
 | rar | 直接打开只读 VFS（读成员头，按目录树导航）；solid 归档读取成员时提示「提取可能较慢」。 |
+| AppImage（`.AppImage`，类型 2） | 直接打开只读 VFS（解析 ELF 头/section header 计算追加 SquashFS 偏移并校验 `hsqs`；随机访问、无索引任务/缓存角标）。根/子目录立即可列，成员按需读取/流式落盘；类型 1（已废弃 ISO 9660/zisofs）、非 ELF 或无有效追加 SquashFS 给可读错误。 |
 
 - 打开动作只触发一次后台任务；同一归档同一时间最多一个任务。
 - 多个归档的索引任务进入全局队列串行执行，不并发抢占解码 CPU。
@@ -49,7 +50,7 @@
 - `l`/`Enter`：打开归档成员（解临时只读副本交 opener）或进入子目录；文件读取前应用上述等待。
 - `w` / `:view`：归档索引未完成时等待，完成后自动打开预览。
 - `yy` 后 `p`/`P`：解压成员到焦点 pane 的物理目录；索引未完成时等待。
-- **流式解压（UX-FIX-1220-8）**：所有落盘路径（`yyp`、`:extract`、归档内 `w`/`l`/Enter 临时副本）走 `ArchiveFs::copy_to` 分块写磁盘，**不受** 64MB「单成员读入内存」护栏约束，>64MB 成员可正常解压；仅 `read`（把成员整体装入内存，如预览/测试内读取）继续受 64MB 护栏拦截（`FileTooLarge`），防分配炸弹。各格式（zip/tar/7z/rar/deb/iso/tar.gz 等流式索引/bz2）均覆写为流式实现。
+- **流式解压（UX-FIX-1220-8）**：所有落盘路径（`yyp`、`:extract`、归档内 `w`/`l`/Enter 临时副本）走 `ArchiveFs::copy_to` 分块写磁盘，**不受** 64MB「单成员读入内存」护栏约束，>64MB 成员可正常解压；仅 `read`（把成员整体装入内存，如预览/测试内读取）继续受 64MB 护栏拦截（`FileTooLarge`），防分配炸弹。各格式（zip/tar/7z/rar/deb/iso/AppImage/tar.gz 等流式索引/bz2）均覆写为流式实现。AppImage 符号链接成员按非目录条目列出（size 0），`read`/`copy_to` 给可读「符号链接不支持」错误，不静默当普通文件。
 - `yy`（仅复制成员路径）不读取成员，可立即执行。
 - `Esc`：取消当前等待中的读取操作（清空待执行意图），索引继续构建；再次操作时直接执行或继续等待。
 
@@ -68,7 +69,7 @@
 
 | 格式 | 成员列表 | 检查点 | 读取成本 |
 |---|---|---|---|
-| zip / tar / 7z / iso | 直接解析中央目录/头 | 不需要 | 直接 seek/解压 |
+| zip / tar / 7z / iso / AppImage | 直接解析中央目录/头 | 不需要 | 直接 seek/解压 |
 | tar.gz / tgz / tar.xz / tar.zst / deb | 一次遍历索引 | 有 | 恢复检查点，3–5ms 量级 |
 | tar.bz2 | 后台一次遍历，持久化 `.bz2list` + `.bz2blocks` | 无 gz/xz 式检查点；有 block 跨度 | 从最近 block 恢复（约 1 block），缺失则顺序解压 |
 | rar | 读成员头 | 默认无（solid 可选，暂不启用） | solid 靠后成员可能慢 |
@@ -107,7 +108,7 @@
 | --- | --- |
 | 流式压缩归档（`.tar.gz` / `.tgz` / `.tar.xz` / `.tar.zst` / `.tar.bz2` / `.deb`）已有 `.idx` 或 `.bz2list`（含进程内已完成任务） | 后台 worker **直接读索引的成员数据**产出成员列表（PERF-DEB-FIX）；**禁止为生成预览调用 `open_dispatch` / `list` 解码原始归档**；渲染线程同样不解码。打开归档走 §1–§7 原流程，成员读取仍按 §5 检查点 / block 恢复 |
 | 同上，无索引 | **仅元数据**（大小/日期/类型 + 停留提示），不触发任何解码/列成员；渲染路径同样不解码。原「归档较大，按 Enter 浏览」护栏不再是无索引流式归档的默认文案 |
-| zip / tar / 7z / iso / rar | 不属流式索引分流，沿用既有预览链路 |
+| zip / tar / 7z / iso / rar / AppImage | 不属流式索引分流，沿用既有预览链路（AppImage 直接内置 VFS 列根目录，不受预览 64MB 体积跳过限制） |
 | 索引构建中 | 预览显示「索引中」或元数据；不等待索引完成，不阻塞滚动 |
 | 索引失败 | 按 §7 显示红 `!` 与失败原因；预览保持元数据、不自动反复重扫，重试只走 `:archive-index retry` |
 
@@ -135,6 +136,7 @@
 | 7z | 文件与显式目录读取 last_modified_date（Windows FILETIME → Unix epoch 秒；无效/0 视为 None）与 WinAttributes 的 Unix 扩展模式（低字 0x8000 标志置位时取高 16 位 `& 0o7777`，否则 None） |
 | rar | 文件 mtime 取成员时间；Unix mode 仅对 Unix/Darwin host 成员读取 `attributes.unix_mode() & 0o7777`，Windows host 不把 DOS 属性误当权限 |
 | ISO / deb | 无时间/mode 元数据保持 None（显示 `-`/回退），不伪造 1980 |
+| AppImage（SquashFS） | 读取 SquashFS inode 的 mtime（0 视为未存 → None）与 permissions 低 12 位（`& 0o7777`）；符号链接按非目录列出，读取/解压给可读不支持错误 |
 | VFS 列表显示 | 日期列显示格式已有 mtime（无则 `-`）；权限/可执行位由 unix_mode 推导（无则按扩展名回退），与目录列表同列宽；宽屏双栏左右栏（含非焦点栏）都显示大小/日期列 |
 | 解压保真 | `:extract`（同步路径与后台 `execute_extract_job`）、归档内 `yy`→`p/P` 落盘后均恢复成员 mtime（`FileTimes`）与 Unix 权限/可执行位（`set_permissions`）；目录在全部子项写完后按深度降序恢复（避免父目录先变只读阻断写入）；格式未存则跳过不伪造 |
 | 解压目录条目 | 显式目录条目与 yyp 选中的目录根均落盘（空目录也创建），恢复其权限/时间并记入撤销栈范围（文件逐项可 `u` 撤销） |

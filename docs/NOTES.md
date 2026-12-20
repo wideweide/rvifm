@@ -4699,3 +4699,12 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
   - `DebFs` 持有 `Vec<ArMember>` + `Option<IndexedArchiveFs>` 子区间：根列表立即可见同时保留 `data/` 虚拟目录；`read`/`copy_to`/`metadata` 委托索引后端，ar 成员按偏移流式读写（受 256MB 文件/成员守卫）。
 - **契约同步**：ARCHIVE-CONTRACT §1/§2 补充 .deb 流式 ar 头定位与子区间异步索引/缓存/回退语义。
 - **回归**：`m469_deb_browses_data_dir_and_reads_member` 适配异步（进入即见 `data/` 与 ar 成员，等待索引后重开可列/读 `data/etc/conf`）；新增 `ux_fix_1220_6_deb_async_index_progress_persistent_cache`（12MB data.tar.gz：open 即返回、`poll_active` 先「索引中」后「索引完成」、重开可列/读/流式 `copy_to` 12MB 成员、磁盘 `.idx` 持久化且角标 `✓`）。
+
+
+## UX-FIX-1220-5 `.AppImage` 评估与实现（2026-12-21）
+
+- **评估与选型**：先试 `squashfs_reader 0.1.1`（MIT OR Apache-2.0，`#![forbid(unsafe_code)]`，`only_rust`）——列目录读取符号链接条目时在 `From<structs::MetadataType> for FileType` 的 `unimplemented!()` panic（任何含 symlink/设备条目的镜像都会触发，回归夹具 `link.txt` 实测复现），不可接受，弃用。改选 `fs-squashfs 0.3.0` + `disk-core 0.3.6`（均纯 Rust；`fs-squashfs` 以 `default-features = false, features = ["pure-zstd"]` 引入，依赖链 flate2 rust_backend / lzma-rs / lz4_flex / libzstd-bitexact-rs(BSD-3)，无 C binding），支持 gzip/lzma/xz/lz4/zstd 随机访问与宿主偏移（LZO 镜像给可读不支持/解码错误）；目录/元数据/读取均走 `Filesystem` trait（`SquashfsFilesystem::open(reader, 0)` + 受限 `SquashfsRangeReader` 子区间）。
+- **格式边界**：AppImage 类型 2 = ELF 运行时 + 末尾追加 SquashFS；按 type2-runtime 的 `get_elf_size` 语义，从 ELF 头（32/64 位、LE/BE）读 section header 表，取 `max(e_shoff + e_shentsize*e_shnum, max(sh_offset+sh_size))` 为 SquashFS 偏移（跳过 SHT_NOBITS），校验文件范围内 `hsqs` magic，再交给 `SquashfsFilesystem::open(reader, 0)`（reader 为追加段内 `SquashfsRangeReader` 子区间，所有读取限制在 SquashFS 段内）。无索引、无缓存角标、无后台任务。
+- **行为**：`.AppImage` 纳入归档识别（大小写不敏感），直接打开只读 VFS：`list` 列直接子项（SquashFS inode mtime/permissions 低 12 位），`metadata` 同名，`read` 受 `MAX_MEMBER_READ_BYTES`(64MB) 护栏，`copy_to` 流式落盘；目录读取/解压给可读错误；符号链接按非目录列出（size 0），读取/解压给可读「符号链接成员不支持」错误。类型 1（`AI\x01`，已废弃 ISO 9660/zisofs）给可读不支持错误，不误按 SquashFS 解析；非 ELF/无 `AI\x02`/无有效 SquashFS/损坏 ELF 给可读 InvalidData/InvalidInput，不 panic。预览按内置 VFS 成员列表（不受 64MB 预览体积跳过限制），不进入流式索引分流。
+- **契约同步**：SPEC §3.2/§3.3/§4.5 / ARCHIVE-CONTRACT §1/§3/§5/§8/§9 / README / GUIDE / TASKS / ACCEPTANCE §228 / NOTES。
+- **回归**：`ux_fix_1220_5_appimage_type2_vfs_roundtrip`（列根/子目录、mtime/permissions、symlink 列出 size 0、read/copy_to、目录/符号链接错误）、`ux_fix_1220_5_appimage_elf32_big_endian`、`ux_fix_1220_5_appimage_boundaries_and_errors`（类型 1/非 ELF/无 AI02/坏 hsqs/损坏 superblock/过短）、`ux_fix_1220_5_appimage_preview_bypasses_64mb_guard`（>64MB 稀疏体积预览仍列成员）。

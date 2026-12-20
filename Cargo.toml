@@ -19,6 +19,12 @@ russh-sftp = "3.0"
 iluvatar = { version = "0.7", default-features = false, features = ["gzip", "xz", "zstandard"] }
 # IDX-6：ISO 9660 虚拟浏览（isomage 2.1，零运行时依赖、MIT、无 unsafe、不经 iluvatar）。
 isomage = "2.1"
+# UX-FIX-1220-5：AppImage 类型 2 追加 SquashFS 只读浏览（纯 Rust `fs-squashfs` 0.3：
+# default-features=false + pure-zstd 走 libzstd-bitexact-rs / flate2 rust_backend /
+# lzma-rs / lz4_flex，无 C binding；squashfs_reader 0.1.1 列目录遇符号链接 panic 已弃用，见 NOTES）。
+fs-squashfs = { version = "0.3.0", default-features = false, features = ["pure-zstd"] }
+# fs-squashfs 的 Filesystem trait / FileEntry 类型来自 disk-core（fs feature）。
+disk-core = { version = "0.3.0", default-features = false, features = ["fs"] }
 # RAR：只读 VFS（unrar-rs 0.16，crypto-rust 纯 Rust——默认 aws-lc 是 C binding；
 # UnRAR 许可证：只读使用合规、不可开发 RAR 压缩器，见 README/NOTICE 与 NOTES RAR）。
 unrar-rs = { version = "0.16", default-features = false, features = ["crypto-rust"] }
