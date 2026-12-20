@@ -4677,3 +4677,15 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **契约同步**：ARCHIVE-CONTRACT §3/§6 明确区分「读入内存 64MB 护栏」与「释放落盘流式解压不受限」。
 - **实现**：`ArchiveFs` 增 `copy_to(path, dest) -> io::Result<u64>`（默认 read+write 受护栏）；`ZipFs`（`by_index` 流式复制）、`SevenZFs`（逐块写）、`TarFs`（decoder 顺序分块）、`DebFs`（data/ 委托 TarFs、ar 成员写盘）、`RarFs`（unrar `copy_to` 直写 File）、`IsoFs`（seek 分块）、`IndexedArchiveFs`（iluvatar `read_file_range` 1MB 块，失败态回退顺序 TarFs）、`Bz2Fs`（委托 TarFs）全部覆写。`extract_members_with_strip`（`yyp`/`:extract`）与 `extract_member_to_temp`（临时只读副本）改用 `copy_to`，移除成员尺寸预拦截；`read` 保留 64MB 护栏。
 - **回归**：`ux_fix_1220_8_extract_member_over_64mb_streams_to_disk`（zip 成员 64MB+1：`read` 返 FileTooLarge、`extract` 成功落盘且大小一致）。
+
+
+## UX-FIX-1220-7 复现与根因 + 修复（2026-12-21）
+
+- **复现/根因（两处叠加）**：
+  1. **主循环轮询顺序 + 空闲跳过**：`poll_active` 原在 `draw_and_snapshot` 与 `idle_skip` 判定之后执行；进入归档后旧状态栏 `msg` 未清除，`poll_active` 的进度/完成文案被 `msg.is_none() || stale_index_msg` 挡住，`msg_changed` 恒 false；索引完成后 `archive_spinner_active` 变 false，`idle_skip` 吞掉后续帧——列表刷新虽在循环后半段发生，但无重绘驱动，表现为看不到进度、完成后需按键/退出重进才见成员。
+  2. **index_cache=false 完成刷新死循环**：`read_cached` 在缓存关闭时恒返 None；完成分支原先 `map.remove` 再 `reload_current`，`load_for→open_dispatch→IndexedArchiveFs::open` 因缓存 miss + 任务已被移除而重新注册新任务并返回空/部分列表，反复重建；违反 IDX-3「仅存内存不落盘」语义。
+- **修复**：
+  - `poll_active` 移到绘制决策之前；轮询结果变化置 `archive_poll_changed` 使 `idle_skip` 失效（按 `last_index_poll_msg` 去重，失败任务常驻不每帧空转重绘）；进入归档成功时清空旧 `msg`。
+  - 完成分支先 `reload_current` 再移除任务；新增 `MEM_INDEX` 进程内缓存承载 `index_cache=false` 语义，`cached_index_present`/`read_cached`/`clear_cache`/`delete_index_in` 同步失效。
+- **契约同步**：ARCHIVE-CONTRACT §2 补「轮询先于绘制、状态变化强制重绘」与「index_cache=false 仅内存、完成刷新/重进不重扫」。
+- **回归**：`ux_fix_1220_7_poll_active_reports_progress_and_reloads_on_done`（16MB tar.gz：进入归档后 `poll_active` 先返回「索引中」进度，再返回「索引完成」，且完成刷新后 `entries` 直接含 `member.bin`）。

@@ -1277,6 +1277,9 @@ fn run_with_initial_mode(
     // SCROLL-FIX：上一已绘制帧的状态栏消息——仅在消息内容变化时驱动重绘，
     // 避免 `w` 等静态提示常驻时 idle_skip 永不生效、空闲仍每 100ms 重绘。
     let mut last_drawn_msg: Option<String> = None;
+    // UX-FIX-1220-7：上一帧归档索引轮询文案——仅在轮询结果变化时强制重绘，
+    // 避免失败任务常驻时每 100ms 空转重绘。
+    let mut last_index_poll_msg: Option<String> = None;
     // PDF-LIMIT / FLICKER-1：焦点返回强制重绘标志 + tmux 周期兜底时间戳。
     let mut force_redraw = false;
     let mut last_tmux_repaint = std::time::Instant::now();
@@ -1595,6 +1598,33 @@ fn run_with_initial_mode(
             force_redraw = false;
             prev_polled = true;
         }
+        // IDX-4/8：归档索引任务轮询（完成刷新列表 / 进度文案）+ 目录预热。
+        // UX-FIX-1220-7：必须在绘制决策之前执行——否则完成刷新后的列表与进度
+        // 文案晚一帧，且可能被 idle_skip 吞掉（需按键/退出重进才见成员）。
+        let mut archive_poll_changed = false;
+        {
+            let cfg = state.config.clone();
+            // FIX-A1-followup / followup-2：msg 在帧外声明、跨帧持久。归档索引状态
+            // （进度/失败/完成/重排队）必须每帧覆盖上一次的同类文案，不能被 msg.is_none()
+            // 挡住——否则失败后状态栏停在最后一条文案（进度或「已重新排队索引」），
+            // 只有按键清空 msg 才显示失败信息。
+            let stale_index_msg = msg
+                .as_deref()
+                .is_some_and(crate::archive::is_archive_status_msg);
+            match crate::archive::poll_active(&mut state, &cfg) {
+                Some(m) => {
+                    if last_index_poll_msg.as_deref() != Some(m.as_str()) {
+                        archive_poll_changed = true;
+                        last_index_poll_msg = Some(m.clone());
+                    }
+                    if msg.is_none() || stale_index_msg {
+                        msg = Some(m);
+                    }
+                }
+                None => last_index_poll_msg = None,
+            }
+            crate::archive::preindex_entries(&state, &cfg);
+        }
         let msg_changed = msg != last_drawn_msg;
         // 归档视图 `..` 行盲文 spinner 需要 100ms 级动画帧；其它静态消息不驱动
         // 空闲重绘（SCROLL-FIX）。
@@ -1608,6 +1638,7 @@ fn run_with_initial_mode(
         let idle_skip = !prev_polled
             && !preview_dirty
             && !msg_changed
+            && !archive_poll_changed
             && !matches!(
                 mode,
                 InputMode::Search { .. } | InputMode::Command { .. } | InputMode::Confirm { .. }
@@ -1720,23 +1751,6 @@ fn run_with_initial_mode(
         // M92-1：收割后台目录加载结果（代次 + 路径双校验）。
         let dir_cfg = state.config.clone();
         state.drain_dir_loads(&dir_cfg);
-        // IDX-4/8：归档索引任务轮询（完成刷新列表 / 进度文案）+ 目录预热。
-        {
-            let cfg = state.config.clone();
-            // FIX-A1-followup / followup-2：msg 在帧外声明、跨帧持久。归档索引状态
-            // （进度/失败/完成/重排队）必须每帧覆盖上一次的同类文案，不能被 msg.is_none()
-            // 挡住——否则失败后状态栏停在最后一条文案（进度或「已重新排队索引」），
-            // 只有按键清空 msg 才显示失败信息。
-            let stale_index_msg = msg
-                .as_deref()
-                .is_some_and(crate::archive::is_archive_status_msg);
-            if let Some(m) = crate::archive::poll_active(&mut state, &cfg)
-                && (msg.is_none() || stale_index_msg)
-            {
-                msg = Some(m);
-            }
-            crate::archive::preindex_entries(&state, &cfg);
-        }
         // SORT-PREFETCH：收割后台元数据补齐进度（状态栏提示；完成时
         // 自动应用挂起排序）。
         if let Some(progress) = state.drain_attrs_prefetch(&dir_cfg)

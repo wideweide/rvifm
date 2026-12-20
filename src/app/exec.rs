@@ -6033,6 +6033,9 @@ pub(crate) fn open_selected(state: &mut AppState, msg: &mut Option<String>) {
             if let Err(e) = state.active_tab_mut().focused_enter_selected(cfg) {
                 *msg = Some(format!("进入失败: {e}"));
             } else {
+                // UX-FIX-1220-7：进入归档清掉上一条旧状态文案，避免它挡住
+                // 索引进度/完成预算文案与完成刷新后的重绘。
+                *msg = None;
                 record_file_open(state, state.active, &host);
                 if name.to_ascii_lowercase().ends_with(".rar")
                     && crate::archive::is_solid_rar(&host)

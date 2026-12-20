@@ -2343,5 +2343,5 @@
 - [x] UX-FIX-1220-4 流式 tar.gz 索引路径规范化 `./` 前缀（`map_entry`/`partial_list`/`discovered` 加 `normalize_inner`；read/metadata 查询回退 `./` 前缀；list 合成目录去重避免与显式目录同名；回归 `ux_fix_1220_dot_slash_tar_paths_normalized`）
 - [deferred] UX-FIX-1220-5 评估 `.AppImage` 作为压缩文档（ELF + 追加 SquashFS；需评估 SquashFS 纯 Rust 解码库或独立依赖，见 NOTES）
 - [deferred] UX-FIX-1220-6 `.deb` 数据段改为异步索引（当前 `DebFs::open` 同步 `fs::read` 全量 + xz 解压 + 全 tar 扫描，81MB .deb 进入/预览很慢；对齐 tar.gz 的 iluvatar 后台索引 + 进度展示，`data.tar.*` 从 ar 偏移处 seek 读入）
-- [deferred] UX-FIX-1220-7 归档索引进度不显示 + 完成不自动刷新（违反 ARCHIVE-CONTRACT §2「完成刷新/进度」；`poll_active` 逻辑已存在但实测未生效，疑似 `write_cached` 与 `reload_current`→`read_cached` 竞态，或 done 后 `IndexedArchiveFs::open` 未命中缓存重新注册任务返回空列表；需复现定位）
+- [x] UX-FIX-1220-7 归档索引进度不显示 + 完成不自动刷新（`poll_active` 前移到绘制决策前 + 轮询变化强制重绘 + 进入清旧 msg；完成先 reload 后删任务；`index_cache=false` 内存索引 `MEM_INDEX`；回归 `ux_fix_1220_7_poll_active_reports_progress_and_reloads_on_done`）
 - [x] UX-FIX-1220-8 归档成员流式解压（`ArchiveFs::copy_to`；zip/tar/7z/rar/deb/iso/indexed/bz2 覆写流式实现；`yyp`/`:extract`/临时副本走 `copy_to` 绕过 64MB 内存护栏；回归 `ux_fix_1220_8_extract_member_over_64mb_streams_to_disk`）

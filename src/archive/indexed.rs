@@ -168,6 +168,36 @@ pub fn configure_archive_cache(cache_enabled: bool) {
     let _ = CACHE_ENABLED.set(cache_enabled);
 }
 
+/// IDX-3：index_cache=false 时的进程内索引缓存（仅存内存，不落盘）。
+static MEM_INDEX: OnceLock<Mutex<HashMap<String, Vec<u8>>>> = OnceLock::new();
+
+fn mem_index() -> &'static Mutex<HashMap<String, Vec<u8>>> {
+    MEM_INDEX.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn cache_enabled() -> bool {
+    CACHE_ENABLED.get().copied().unwrap_or(true)
+}
+
+fn mem_index_present(host: &Path) -> bool {
+    mem_index()
+        .lock()
+        .ok()
+        .is_some_and(|m| m.contains_key(&cache_key(host)))
+}
+
+/// IDX-3：清理进程内索引缓存（clear_cache / delete_index 同步失效）。
+fn clear_mem_index(host: Option<&Path>) {
+    if let Ok(mut m) = mem_index().lock() {
+        match host {
+            Some(h) => {
+                m.remove(&cache_key(h));
+            }
+            None => m.clear(),
+        }
+    }
+}
+
 /// IDX-8：浏览目录时后台预热开关（`[archive] preindex_on_browse`，默认 false）。
 static PREINDEX_ON_BROWSE: OnceLock<bool> = OnceLock::new();
 
@@ -262,8 +292,8 @@ fn cached_index_present_in(dir: &Path, host: &Path) -> bool {
 /// 只读文件头前缀，禁止像 `read_cached` 那样整文件 `fs::read` + 反序列化
 /// （用户 Downloads 中 68MB 级 `.idx` 逐帧解析会导致 ~230ms/帧）。
 fn cached_index_present(host: &Path) -> bool {
-    if !CACHE_ENABLED.get().copied().unwrap_or(true) {
-        return false;
+    if !cache_enabled() {
+        return mem_index_present(host);
     }
     let Ok(dir) = cache_dir() else {
         return false;
@@ -273,8 +303,16 @@ fn cached_index_present(host: &Path) -> bool {
 
 /// 读取缓存索引；损坏/版本不匹配返回 None（调用方删除重建）。
 fn read_cached(host: &Path) -> Option<Vec<u8>> {
-    if !CACHE_ENABLED.get().copied().unwrap_or(true) {
-        return None;
+    if !cache_enabled() {
+        let key = cache_key(host);
+        let data = mem_index().lock().ok()?.get(&key).cloned()?;
+        return match iluvatar::ArchiveIndex::from_bytes(&data) {
+            Ok(_) => Some(data),
+            Err(_) => {
+                clear_mem_index(Some(host));
+                None
+            }
+        };
     }
     let path = cache_path(host).ok()?;
     let data = fs::read(&path).ok()?;
@@ -339,20 +377,17 @@ fn preview_members_in(dir: &Path, host: &Path) -> Option<Vec<(String, bool)>> {
 }
 
 /// 写入缓存（临时文件 + rename，避免半成品）。
-fn write_cached(host: &Path, index: &iluvatar::ArchiveIndex) -> std::io::Result<()> {
-    if !CACHE_ENABLED.get().copied().unwrap_or(true) {
+fn write_cached(host: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    if !cache_enabled() {
         return Ok(());
     }
     let dir = cache_dir()?;
     fs::create_dir_all(&dir)?;
     let path = cache_path(host)?;
     let tmp = dir.join(format!("{}.tmp", cache_key(host)));
-    let bytes = index
-        .to_bytes()
-        .map_err(|e| std::io::Error::other(e.to_string()))?;
     {
         let mut f = fs::File::create(&tmp)?;
-        f.write_all(&bytes)?;
+        f.write_all(bytes)?;
         f.sync_all()?;
     }
     fs::rename(&tmp, &path)?;
@@ -652,6 +687,7 @@ pub fn clear_cache() -> std::io::Result<usize> {
     // ARCHIVE-CLEAR-SYNC：缓存删除后同时失效进程内已完成/失败的任务记录，
     // 否则 badge_for 仍读 JOBS 返回 ✓，状态列不会回到未索引。
     clear_jobs();
+    clear_mem_index(None);
     clear_cache_at(&cache_dir()?)
 }
 
@@ -1037,7 +1073,15 @@ fn build_index_thread(host: PathBuf, job: Arc<IndexJob>) {
             },
         )
         .map_err(|e| std::io::Error::other(e.to_string()))?;
-        write_cached(&host, &index)?;
+        let bytes = index
+            .to_bytes()
+            .map_err(|e| std::io::Error::other(e.to_string()))?;
+        if cache_enabled() {
+            write_cached(&host, &bytes)?;
+        } else if let Ok(mut m) = mem_index().lock() {
+            // IDX-3：缓存关闭时索引仅存内存，供完成刷新/重进直接使用。
+            m.insert(cache_key(&host), bytes);
+        }
         Ok(())
     })();
     match result {
@@ -1375,6 +1419,7 @@ fn delete_index_in(dir: &Path, host: &Path) -> std::io::Result<usize> {
     if let Ok(mut map) = jobs().lock() {
         map.remove(host);
     }
+    clear_mem_index(Some(host));
     Ok(removed)
 }
 
@@ -1548,13 +1593,14 @@ pub fn poll_active(
     };
     let job = jobs().lock().ok()?.get(&host).cloned()?;
     if job.done.load(Ordering::Acquire) {
-        // 完成：移除任务并重载 tab 条目（归档位置 refresh 是 no-op，
-        // 必须走 reload_current——否则需退出重进才见完整列表）。
+        // 完成：先重载 tab 条目再移除任务——归档位置 refresh 是 no-op，
+        // 必须走 reload_current（否则需退出重进才见完整列表）；重载期间保留
+        // 任务确保 process 内缓存/索引仍可取用。
+        let cfg = config.clone();
+        let _ = state.active_tab_mut().reload_current(cfg);
         if let Ok(mut map) = jobs().lock() {
             map.remove(&host);
         }
-        let cfg = config.clone();
-        let _ = state.active_tab_mut().reload_current(cfg);
         let members = state.active_tab().entries.len();
         let mut msg = Some(format!("索引完成：{members} 个成员"));
         crate::app::exec::resume_pending_archive(state, &mut msg);
@@ -2109,6 +2155,64 @@ mod tests {
         hdr.set_cksum();
         b.append(&hdr, data.as_slice()).unwrap();
         b.into_inner().unwrap().finish().unwrap();
+    }
+
+    // UX-FIX-1220-7：进入归档 VFS 后 poll_active 必须立即回报进度，并在 done
+    // 后自行刷新列表（无需退出重进）。
+    #[test]
+    fn ux_fix_1220_7_poll_active_reports_progress_and_reloads_on_done() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let p = dir.path().join("big.tar.gz");
+        write_big_single_member_gz(&p, 16 * 1024 * 1024);
+        let _ = fs::remove_file(cache_path(&p).unwrap());
+        let mut state = crate::state::AppState::new(
+            crate::tab::Tab::from_physical(dir.path(), crate::config::Config::default()).unwrap(),
+        );
+        let idx = state
+            .active_tab()
+            .entries
+            .iter()
+            .position(|e| e.name == "big.tar.gz")
+            .unwrap();
+        state.active_tab_mut().cursor = idx;
+        let cfg = crate::config::Config::default();
+        let mut msg = None;
+        crate::app::exec::open_selected(&mut state, &mut msg);
+        assert!(
+            matches!(
+                state.active_tab().location,
+                crate::tab::Location::Archive { .. }
+            ),
+            "应已进入归档 VFS: {:?}",
+            state.active_tab().location
+        );
+        let mut saw_progress = false;
+        let mut done = None;
+        for _ in 0..4000 {
+            if let Some(m) = poll_active(&mut state, &cfg) {
+                if m.starts_with("索引中") {
+                    saw_progress = true;
+                }
+                if m.starts_with("索引完成") {
+                    done = Some(m);
+                    break;
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(saw_progress, "索引期间应返回进度文案");
+        assert!(done.is_some(), "索引完成应返回完成文案");
+        let names: Vec<String> = state
+            .active_tab()
+            .entries
+            .iter()
+            .map(|e| e.name.clone())
+            .collect();
+        assert!(
+            names.iter().any(|n| n == "member.bin"),
+            "完成刷新后无需重进即见成员，实际 {names:?}"
+        );
+        let _ = fs::remove_file(cache_path(&p).unwrap());
     }
 
     #[test]
