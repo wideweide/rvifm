@@ -2,10 +2,10 @@
 
 > 本文件是中断恢复的锚点：只回答“现在跑到哪、下一步是什么”。需求定义见 [SPEC.md](SPEC.md)，任务清单见 [TASKS.md](TASKS.md)，决策理由见 [NOTES.md](NOTES.md)，评估结论见 [REVIEW.md](REVIEW.md)。历史批次详情见 TASKS / NOTES 与 git log，本文件不累积流水账。
 
-- **更新时间**：2026-12-20（FIX-IME-WAYLAND 1/1 完成 + UX-FIX-1219-M 关闭；TASKS 无未勾任务，停止条件 4；未发版）
+- **更新时间**：2026-12-20（UX-FIX-1220 3/5 完成 + 2 deferred；未发版）
 - **完成口径**：任务列表清空指 `docs/TASKS.md` 中所有任务全部勾选或明确 `deferred`（AGENTS §3 停止条件 4）；此时输出收尾报告并停止，不自动 bump/tag/Release/publish（SPEC REL-8）；不得写「全部完成」而仍有未决任务。
-- **当前阶段**：**FIX-IME-WAYLAND（2026-12-20）1/1 完成 + SFTP-COV 1/1 + GAP3-FIX 1/1 + DEFERRED 审计清理 3/3，未发版**。M0–M126 及后续维护批次均已完成关闭；**v1.6.0 已发布（GitHub Release + crates.io 1.6.0，2026-11-28）**。L0 实测 1164 lib + 14 CLI，声明 1170 单测。
-- **已完成**：最近批次 FIX-IME-WAYLAND 1/1（原生终端 Wayland 焦点误判修复，Alacritty 不再强制切英文）；SFTP-COV 1/1；GAP3-FIX 1/1；DEFERRED 审计清理 3/3；更早批次已压缩为一行汇总，详情见 TASKS / NOTES / git log。
+- **当前阶段**：**UX-FIX-1220（2026-12-20）3/5 完成 + 2 deferred + FIX-IME-WAYLAND 1/1 + SFTP-COV 1/1 + GAP3-FIX 1/1 + DEFERRED 审计清理 3/3，未发版**。M0–M126 及后续维护批次均已完成关闭；**v1.6.0 已发布（GitHub Release + crates.io 1.6.0，2026-11-28）**。L0 实测 1164 lib + 14 CLI，声明 1170 单测。
+- **已完成**：最近批次 UX-FIX-1220 3/5（.deb 上限、会话视口、右栏排序指示）；FIX-IME-WAYLAND 1/1；SFTP-COV 1/1；GAP3-FIX 1/1；DEFERRED 审计清理 3/3；更早批次已压缩为一行汇总，详情见 TASKS / NOTES / git log。
 - **当前任务**：无（`docs/TASKS.md` 全部任务勾选或明确 `deferred`，无未勾任务；停止条件 4，不自动发版）。
 - **下一步**：1) 按 AGENTS §3 停止条件 4 输出收尾报告并停止，不自动发版；2) 人工 deferred 项见下节，可随时补验后勾选；3) 发版仅在用户明确指令下按 PLAN §4 执行（须先写 Release 摘要 `docs/release-notes/v<x.y.z>.md`，缺摘要时 release job 失败）。
 - **阻塞项**：无。人工 deferred 项不阻塞自动续轮（见下节）。
@@ -16,7 +16,7 @@
 ## 人工 deferred（不阻塞，可随时补验）
 
 - 最近批次：UX-FIX-1218 视觉/交互、FIX-21-M（foot+tmux HiDPI 图片）、PIMG-3（重启新 debug 二进制加载耗时）、IMGUX / IMGUX-FIX / IMGUX-FIX2/3/4 图片网格与翻页观感、PREVIEW-FIX / PP-8 / PP-8-S2 真实终端与 214MB PDF 视觉、SCROLL-FIX、FRE-INTEG / FI-6、FPUI-6 等。
-- 长期项（TASKS 仍 deferred 5 项）：M91-6（1GB 断网验收）、M94-3（fuzz 24h）、I18N-4 / I18N-5、IME-FOCUS-4（真实桌面，X11 待测）。
+- 长期项（TASKS 仍 deferred 7 项）：M91-6（1GB 断网验收）、M94-3（fuzz 24h）、I18N-4 / I18N-5、IME-FOCUS-4（真实桌面，X11 待测）、UX-FIX-1220-4（tar.gz `./` 规范化）、UX-FIX-1220-5（.AppImage 评估）。
 - 已在本批关闭/移除：M11-6、FIX-9-CI、FIX-9-M1、GAP-3、M117-5、M40-4 + M94-2、UX-FIX-1219-M（2026-12-20 用户实测四项全过）、M85-1b（2026-12-20 用户裁决放弃，无成熟开源磁盘缓存方案）。
 - 详细条目与实际状态以 `docs/TASKS.md` 中 `[deferred]` 与 `docs/ACCEPTANCE.md` 未勾项为准（ACCEPTANCE 未勾 173 项：§1 通用自检 5 项原状 + 168 项待人工验证/依赖条件）。
 

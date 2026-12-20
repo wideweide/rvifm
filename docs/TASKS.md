@@ -2332,3 +2332,13 @@
 > 来源：用户实测——Wayland + byobu/tmux、cosmic 终端（非 tmux）均不再强制切英文，但 **Alacritty 仍强制切回英文**。根因见 NOTES（`ime_focus_verdict` 对原生终端 `Some(true)` 盲信焦点事件，而 Alacritty/Wayland 只转发 FocusGained 不转发 FocusLost）。编号冲突检查：`FIX-IME-WAYLAND` 前缀在 docs/ 与 src/ 零命中。只改代码 + 文档，不自动发版。
 
 - [x] FIX-IME-WAYLAND-1 复现/根因入 NOTES + `ime_focus_verdict` 改为「聚焦需 X11 佐证、失焦可信」（与复用器同规则）+ 更新焦点判定测试 + L0 门禁
+
+## UX-FIX-1220 — 归档/状态栏/会话实测修复 + .AppImage 评估（2026-12-20 用户实测；见 NOTES「UX-FIX-1220 复现与根因」）
+
+> 来源：用户实测——① navop .tar.gz 进 VFS 成员不显示（仅 `./`）；② nomachine .deb 提示成员声明 81MB 超 64MB 上限拒绝进入；③ 左侧栏 q 退出重进不保持视口/高亮；④ 右栏焦点时状态栏不显示排序字段；⑤ 评估 .AppImage 作为压缩文档。编号冲突检查：`UX-FIX-1220` 前缀零命中。不自动发版。
+
+- [x] UX-FIX-1220-1 `.deb` 成员上限由 64MB 放宽到 256MB（`parse_ar` 用 `MAX_XZ_DECODED_BYTES`，与 DebFs 的 256MB 文件上限一致）
+- [x] UX-FIX-1220-2 会话持久化左右 pane 视口滚动（`scroll`/`right_scroll` 入 SessionTab，恢复钳制）
+- [x] UX-FIX-1220-3 状态栏排序指示：无显式排序时显示默认 `name↑`（左右栏一致）
+- [deferred] UX-FIX-1220-4 流式 tar.gz 索引路径未规范化 `./` 前缀（iluvatar `IndexEntry.path`/`last_entry_path` 原样保留 `./`，`map_entry`/`partial_list` 未 `normalize_inner`，导致根列表只显示合成的 `.` 目录；需在源/展示/读取三处一致规范化，待复现定位）
+- [deferred] UX-FIX-1220-5 评估 `.AppImage` 作为压缩文档（ELF + 追加 SquashFS；需评估 SquashFS 纯 Rust 解码库或独立依赖，见 NOTES）

@@ -45,6 +45,11 @@ struct SessionTab {
     right_kind: String,
     #[serde(default)]
     right_cursor: usize,
+    /// UX-FIX-1220-2：左右 pane 视口滚动（缺省 0 = 旧会话兼容）。
+    #[serde(default)]
+    scroll: usize,
+    #[serde(default)]
+    right_scroll: usize,
     /// SORT-PERSIST：每 tab 左右 pane 的排序（每 pane 独立；缺省 = 默认名称升序）。
     #[serde(default)]
     sort: Option<Vec<crate::tab::SortSpec>>,
@@ -104,6 +109,8 @@ pub fn serialize_session(state: &AppState) -> String {
                     right_kind,
                     right_path: Some(right_path),
                     right_cursor: tab.right.cursor,
+                    scroll: tab.scroll,
+                    right_scroll: tab.right.scroll,
                     sort: tab.sort.clone(),
                     right_sort: tab.right.sort.clone(),
                 }
@@ -246,6 +253,7 @@ fn apply_session(state: &mut AppState, file: &SessionFile) -> Vec<String> {
         };
         if !archive_relocated {
             built.cursor = tab.cursor.min(built.entries.len().saturating_sub(1));
+            built.scroll = tab.scroll.min(built.entries.len().saturating_sub(1));
             built.on_parent_row = tab.on_parent_row && built.has_parent_row();
         }
         built.focus = if tab.focus == "right" {
@@ -262,6 +270,7 @@ fn apply_session(state: &mut AppState, file: &SessionFile) -> Vec<String> {
                 crate::tab::Pane::from_physical(&PathBuf::from(rpath), cfg.clone())
         {
             pane.cursor = tab.right_cursor.min(pane.entries.len().saturating_sub(1));
+            pane.scroll = tab.right_scroll.min(pane.entries.len().saturating_sub(1));
             built.right = pane;
         } else if tab.right_kind == "archive"
             && let Some(rpath) = &tab.right_path
@@ -581,6 +590,8 @@ mod tests {
                     right_path: None,
                     right_kind: String::new(),
                     right_cursor: 0,
+                    scroll: 0,
+                    right_scroll: 0,
                     sort: None,
                     right_sort: None,
                 },
@@ -594,6 +605,8 @@ mod tests {
                     right_path: None,
                     right_kind: String::new(),
                     right_cursor: 0,
+                    scroll: 0,
+                    right_scroll: 0,
                     sort: None,
                     right_sort: None,
                 },

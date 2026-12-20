@@ -1189,7 +1189,7 @@ fn parse_ar(bytes: &[u8]) -> std::io::Result<Vec<(String, Vec<u8>)>> {
             .trim()
             .parse()
             .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidData, "ar 成员尺寸非法"))?;
-        check_member_size(size as u64, MAX_MEMBER_READ_BYTES)?;
+        check_member_size(size as u64, MAX_XZ_DECODED_BYTES)?;
         let start = pos + 60;
         let end = start.saturating_add(size);
         if end > bytes.len() {

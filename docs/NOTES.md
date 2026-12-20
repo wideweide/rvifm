@@ -4646,3 +4646,12 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 
 - **M85-1b：已取消，理由 无成熟稳定的开源磁盘缓存方案。** 调研结论：ratatui-image 的 `StatefulProtocol` 仍不暴露编码字节（`last_encoding_result()` 只返回 `Result<()>`，非字节），无法落盘；openai/codex-rs 有 in-repo `sixel_frame()` 写 `{stem}_h{height}_{v}.six` 磁盘缓存（用 `sixel` crate 编码）——是参考实现而非独立可复用库；SugarImage（PHP）有 `DiskCache`（按 URL+尺寸+协议存字节）但非 Rust；terminal-kit/ada/clin-rs 只有内存协议缓存，terminal-kit 磁盘缓存的只是原始下载图而非编码字节；zgraphics 为 no_std Kitty/Sixel 编解码库、无磁盘缓存 API。落地仍需自写编码器或 fork（兼容风险高）→ 用户 2026-12-20 裁决放弃。SPEC M85 OUT_OF_SCOPE 注记同步；TASKS/ACCEPTANCE 的 M85-1b deferred 行移除。
 - **IME-FOCUS-4 Alacritty 复验**：用户实测 Alacritty 修复后不再强制切回英文 ✓（FIX-IME-WAYLAND 生效）。Wayland 三场景（byobu/tmux、cosmic、Alacritty）全过；X11 无测试条件 → 保留 deferred。
+
+
+## UX-FIX-1220 复现与根因（2026-12-20）
+
+- **UX-FIX-1220-1（.deb 64MB）**：`archive.rs::parse_ar` 对 ar 成员（`data.tar.xz` 压缩尺寸 81MB）用 `MAX_MEMBER_READ_BYTES`（64MB）守卫，误拒——DebFs 已按 256MB（`MAX_XZ_DECODED_BYTES`）限制整个 .deb 文件，ar 成员守卫应同用 256MB。`w` 预览走流式索引路径（不含该守卫），故能列表。已修：`parse_ar` 改用 `MAX_XZ_DECODED_BYTES`。
+- **UX-FIX-1220-2（左栏视口不恢复）**：`SessionTab` 只持久化 `cursor`/`right_cursor`，未持久化 `scroll`（视口）。右栏「似乎可以」是光标恰好落在首屏的假象。已修：`scroll`/`right_scroll` 入 SessionTab，恢复时钳制。
+- **UX-FIX-1220-3（右栏排序指示）**：`statusline_sort_prefix` 对 `focused_sort()==None`（默认 name 升序）返回 None，右栏（从未显式排序）不显示排序字段。已修：无显式排序时返回默认 `name↑`，左右栏一致。
+- **UX-FIX-1220-4（tar.gz 仅 `./`）**：iluvatar 索引（`IndexedArchiveFs`）的 `IndexEntry.path`/进度回调 `last_entry_path` 原样保留 tar 的 `./` 前缀（`tar czf x.tgz .` 产物），而 `map_entry`/`partial_list` 未做 `normalize_inner`——合成的目录树在根下出现 `.` 目录，列表只显示 `./`。需在源（discovered 推送/写缓存）、展示（map_entry/partial_list）、读取（read/metadata 查询）三处一致规范化；`read_file`/`entry` 用原始路径，规范化展示后查询路径不匹配，须一并处理。deferred（待用带 `./` 前缀的 tar 复现定位）。
+- **UX-FIX-1220-5（.AppImage）**：AppImage 类型 1 = 挂载式（ISO/SquashFS），类型 2 = ELF + 末尾追加 SquashFS 偏移。需评估纯 Rust SquashFS 解码库（如 `squashfs`/`backhand`）或独立依赖，涉新依赖与内存边界，先登记后评估。

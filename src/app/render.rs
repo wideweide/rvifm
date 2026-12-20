@@ -2852,9 +2852,12 @@ fn statusline_sort_prefix(state: &AppState, tab: &crate::tab::Tab) -> Option<Str
     if tab.pane_frecency.is_some() && state.preview_status_counts().is_none() {
         return Some("frecency↓".to_owned());
     }
-    // 目录列表首个排序字段。
-    let specs = tab.focused_sort()?;
-    let spec = specs.first()?;
+    // 目录列表首个排序字段；无显式排序 = 默认名称升序（name↑）。
+    let specs = tab.focused_sort().unwrap_or_default();
+    let spec = match specs.first() {
+        Some(s) => s,
+        None => return Some("name↑".to_owned()),
+    };
     let field = match spec.field {
         SortField::Name => "name",
         SortField::Natural => "natural",
