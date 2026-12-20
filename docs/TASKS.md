@@ -1625,7 +1625,7 @@
 - [x] IME-FOCUS-1 焦点判定三态：焦点事件 / X11 活动窗口比对 / 未知，判定逻辑为可单测的纯函数（见 SPEC IME-FOCUS 1；2026-12-06 完成：`ime_focus_verdict` 纯函数 + `focus_event_snapshot` 事件通道可信度；X11 比对经 `xprop` 取 `_NET_ACTIVE_WINDOW`/`_NET_WM_PID`，tmux 内经 `#{client_pid}` 沿 `/proc` 父进程链比对，仅在确认需要切换时执行）
 - [x] IME-FOCUS-2 策略与配置：`[ime] probe = focused | always | off`，焦点未知时不后台强制，模式边界切换保留（见 SPEC IME-FOCUS 2；2026-12-06 完成：默认 `focused`；周期探测改发 `ProbeEnglish` 并由 worker 按策略判定；`off` 不发，`always` 保持旧行为；Normal Esc / 回焦 / 模式边界仍走 `force_english`）
 - [x] IME-FOCUS-3 `rvifm doctor` IME 诊断与 `focus-events` 提示，GUIDE / help / CHANGELOG（见 SPEC IME-FOCUS 3；2026-12-06 完成：`ime::doctor_report` 输出 probe/后端/复用环境/焦点事件/X11 判定，tmux·screen 内提示开启 `focus-events`；GUIDE、help.txt、CHANGELOG 同步）
-- [deferred] IME-FOCUS-4 真实桌面验证：X11 + byobu / 原生终端 / Wayland（人工验收 deferred：需真实桌面会话，自动可验收部分已由 IME-FOCUS-1…3 覆盖，2026-12-06）（2026-12-19 审计：仍有效；待人工验证，需真实桌面会话）
+- [deferred] IME-FOCUS-4 真实桌面验证：X11 + byobu / 原生终端 / Wayland（2026-12-20 用户实测：Wayland byobu/tmux ✓、cosmic 非 tmux ✓、Alacritty 仍强制→FIX-IME-WAYLAND 已修；X11 无测试条件，保留 deferred）
 
 ## DOC-IME — 输入法强制平台表述修正（2026-12-06 用户指令；文档修正，见 AGENTS §8.3）
 
@@ -2292,7 +2292,7 @@
 - [x] UX-FIX-1219-2 列表与交互细节（FIX/FEAT）：dd/DD/tag 删除同步 frecency 与 undo 恢复；移除 `:keyword` 命令/文档/tutor/补全并同步计数；o/O/:find/外部 picker 名称类型色 + 查询高亮保色；目录/预览/搜索 Esc 清除匹配高亮；回归（2026-12-19 完成：新增 11 项 `ux_fix_1219_*` 回归）
 - [x] UX-FIX-1219-3 弹窗/预览/滚轮（FIX/FEAT）：外部 picker 固定视口保留底层 + 预览标题同行对齐；`:file` 菜单仅遮弹窗；归档有索引去重复头；未知类型仅 METADATA + 禁自动 hex；鼠标滚轮指针区域优先回退焦点；回归（2026-12-19 完成）
 - [x] UX-FIX-1219-4 验收与文档同步（DOC）：GUIDE/help/CHANGELOG/ACCEPTANCE §227/PLAN/STATE/NOTES/TASKS/契约同步；L0 全过（2026-12-19 完成）
-- [deferred] UX-FIX-1219-M 真实终端外部 picker 保留底层（含 tmux/byobu）、`:file` 浮窗背景、鼠标滚轮区域与预览视觉人工复测（deferred：需人工；自动 TestBackend/回归已覆盖）（2026-12-19 审计：仍有效；待人工验证，需真实终端）
+- [x] UX-FIX-1219-M 真实终端外部 picker 保留底层（含 tmux/byobu）、`:file` 浮窗背景、鼠标滚轮区域与预览视觉人工复测（2026-12-20 用户实测四项全过，deferred 关闭）
 
 
 ## STATE-SLIM — STATE.md 瘦身与格式规范（2026-12-19 用户指令；见 AGENTS §3/§8 / NOTES「STATE 瘦身计划」）
@@ -2326,3 +2326,10 @@
 > 来源：用户指定处理 sftp 覆盖率（M40-4 剩余 remote/sftp.rs 15.57% + M94-2 sftp ≥60% 合并）。编号冲突检查：`SFTP-COV` 前缀在 docs/ 与 src/ 零命中。方案：测试内起进程内 mock SSH+SFTP 服务器（russh server + russh_sftp::server，test-only），使 sftp 网络路径（actor_thread/handle_cmd/connect/RemoteFs 实现）在本地与 CI 可闭环，无需外部 sshd。只加测试代码 + 少量文档，不改生产代码语义，不自动发版。
 
 - [x] SFTP-COV-1 进程内 mock SFTP 服务器 + 全链路集成测试（list/read/read_range/write/write_range/metadata/remove/rename/create_dir/move_to_trash/restore_from_trash）+ 纯函数单测补漏 + L0 门禁
+
+
+## FIX-IME-WAYLAND — 原生终端（Alacritty）Wayland 下仍强制切回英文（2026-12-20 用户实测；见 NOTES「FIX-IME-WAYLAND 复现与根因」）
+
+> 来源：用户实测——Wayland + byobu/tmux、cosmic 终端（非 tmux）均不再强制切英文，但 **Alacritty 仍强制切回英文**。根因见 NOTES（`ime_focus_verdict` 对原生终端 `Some(true)` 盲信焦点事件，而 Alacritty/Wayland 只转发 FocusGained 不转发 FocusLost）。编号冲突检查：`FIX-IME-WAYLAND` 前缀在 docs/ 与 src/ 零命中。只改代码 + 文档，不自动发版。
+
+- [x] FIX-IME-WAYLAND-1 复现/根因入 NOTES + `ime_focus_verdict` 改为「聚焦需 X11 佐证、失焦可信」（与复用器同规则）+ 更新焦点判定测试 + L0 门禁

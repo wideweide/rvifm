@@ -2059,11 +2059,11 @@
 
 ## 163. IME-FOCUS — 输入法强制的焦点感知（见 SPEC IME-FOCUS 节）
 
-- [x] IF-1 焦点判定三态（焦点事件 / X11 活动窗口比对 / 未知）有纯函数单测；X11 比对只在探测到需要切换时才执行（2026-12-06 完成：`imefocus1_focus_verdict_prefers_terminal_events_then_x11`、`imefocus1_parsers_handle_xprop_and_proc_stat`、`imefocus1_probe_does_not_query_x11_when_ime_already_english`）
+- [x] IF-1 焦点判定三态（焦点事件 / X11 活动窗口比对 / 未知）有纯函数单测；X11 比对只在探测到需要切换时才执行（2026-12-06 完成：`imefocus1_focus_verdict_requires_corroboration`、`imefocus1_parsers_handle_xprop_and_proc_stat`、`imefocus1_probe_does_not_query_x11_when_ime_already_english`；2026-12-20 FIX-IME-WAYLAND：`ime_focus_verdict` 改为「聚焦需 X11 佐证、失焦可信」，与复用器同规则）
 - [x] IF-2 `[ime] probe` 三个取值行为明确：`focused` 下焦点未知时不做后台强制、模式边界切换保留；`always` 与改动前一致；`off` 关闭周期探测（2026-12-06 完成：`imefocus2_probe_strategy_gates_periodic_force`、`imefocus2_focused_probe_skips_switch_when_focus_unknown`、`imefocus2_off_probe_is_noop`、`imefocus2_always_probe_forces_like_before`；默认值经用户裁决取 `focused`）
 - [x] IF-3 `rvifm doctor` 输出 IME 诊断，tmux / screen 内且未收到焦点事件时提示 `focus-events`（2026-12-06 完成：`ime::doctor_report`，Windows 本机 `doctor` 冒烟输出 IME 段）
 - [x] IF-4 GUIDE / help.txt / CHANGELOG 同步（2026-12-06 完成）
-- [ ] IF-5 真实桌面验证：X11 + byobu、原生终端、Wayland——切到别的窗口后输入法不再被切回英文（人工验收 deferred：需真实桌面会话，自动可验收部分已由 IF-1…IF-4 覆盖，2026-12-06）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] IF-5 真实桌面验证：X11 + byobu、原生终端、Wayland——切到别的窗口后输入法不再被切回英文（人工验收 deferred：需真实桌面会话；2026-12-20 用户实测 Wayland：byobu/tmux ✓、cosmic 非 tmux ✓、Alacritty 原仍强制→已由 FIX-IME-WAYLAND 修复；X11 无测试条件，保留 deferred）
 
 ## 164. PERF-TUNE — 最低成本体积/启动改进（见 SPEC PERF-TUNE 节）
 
@@ -2548,4 +2548,4 @@
 - [x] U1219-3 归档预览头与未知类型：有索引/成员归档预览不再重复「归档 <路径>（N 项，只读）」头；未知/未匹配类型仅 METADATA 面板，默认 `w`/`:view` 不自动 hex（显式 `:binary`/`:hex` 保留），已知文本/嗅探文本仍文本；回归 `m454b_archive_preview_members_and_fallbacks`、`ux_fix_1219_unknown_extensionless_elf_is_unknown_and_no_auto_hex`、`m454b_viewer_nul_file_shows_info_panel_not_garbage`、`m39_1_hex_viewer_binary_and_goto`。
 - [x] U1219-3 鼠标滚轮区域优先：按指针命中左/右目录栏（滚所在栏光标）、预览区（滚预览并按行钳制）、LiveFind/frecency 列表或预览；区域外回退焦点区域；`:view` 各布局与 zoom 几何与渲染同源；回归 `ux_fix_1219_mouse_wheel_scrolls_pointer_pane_not_focus`、`ux_fix_1219_mouse_wheel_live_find_list_and_preview_by_pointer`、`ux_fix_1218_preview_focus_wheel_scrolls_preview_content`、`m41_3_mouse_click_focus_and_highlight_both_panes`、`alignmouse_scroll_wheel_in_viewer`。
 - [x] U1219-4 文档与门禁：SPEC/NOTES/TASKS/FRECENCY/VIEW/COMMAND/SEARCH/ARCHIVE/LIST 契约/GUIDE/help/CHANGELOG/PLAN/STATE/ACCEPTANCE §227 同步；L0 全过（fmt / clippy all-targets -D warnings / build / 全量测试 / harness 十六条 / `--version` / `--help`）；无新 crate、未改事件 schema/评分衰减、`pick`/`list` 只读、不自动发版。
-- [ ] U1219-M 真实终端外部 picker 弹窗保留底层（含 tmux/byobu）、`:file` 浮窗背景、鼠标滚轮区域与预览视觉手工复测 **deferred**（需人工）：自动 TestBackend/回归已覆盖逻辑与几何。（2026-12-19 审计：仍有效，待人工验证）
+- [x] U1219-M 真实终端外部 picker 弹窗保留底层（含 tmux/byobu）、`:file` 浮窗背景、鼠标滚轮区域与预览视觉手工复测（2026-12-20 用户实测四项全过，deferred 关闭）

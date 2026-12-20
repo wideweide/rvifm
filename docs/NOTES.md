@@ -4624,3 +4624,19 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **踩坑**：① `auth_publickey` 在 russh 0.65.1 签名是 `VerifiedPublicKey<'_>`（示例库文档是旧签名）；② `run_on_socket` 借用 server/socket，须移入后台任务持有、oneshot 传回关闭句柄；③ `move_to_trash` 硬编码 `TRASH_DIR=/tmp/rvifm-trash`，mock 的 `mkdir` 需 `create_dir_all`（连父目录一起建）。
 - **关闭**：`M40-4`（remote/sftp.rs 网络路径不再因 CI 无 sshd 而不可测）、`M94-2`（sftp 覆盖率可测）→ deferred 关闭。**coverage % 数值**：本机无 cargo-llvm-cov / rustup，未实测百分比；机制已就位，后续在有 llvm-cov 的环境（Windows/rustup 或加 CI coverage job）以 `cargo-llvm-cov` 复测确认（原基线 15.57% 为 Windows `--lib` 且 cfg(unix) 测试不编译的产物，Linux 侧应显著高于此）。
 - **平台口径**：mock 服务器与新增集成测试 `#[cfg(all(test, unix))]`（沿用既有 sftp 集成测试口径）；CI ubuntu job 覆盖，Windows 本机 cfg(unix) 测试不编译（M12-2/M27-3 既有边界）。
+
+
+## FIX-IME-WAYLAND 复现与根因（2026-12-20，FIX-IME-WAYLAND-1）
+
+- **用户实测**（Wayland，无 X11 测试条件）：① byobu/tmux 内——不再强制切英文 ✓；② 非 tmux 的 cosmic 终端——不再强制切英文 ✓；③ **Alacritty（原生终端）——仍强制切回英文 ✗**。
+- **根因**：`app/mod.rs::ime_focus_verdict`（原生终端分支）对 `(Some(true), _)` 直接判 `Focused`——盲信终端焦点事件。而 Alacritty 在 Wayland 下**只转发 FocusGained、不转发 FocusLost**（winit/Wayland 组合，失焦事件不落 PTY），于是 `FOCUS_FOCUSED` 长期停在 `true`；`probe_english` 对原生终端 `events=Some(true)` 又不查 X11（条件 `events.is_none() || mux` 为假 → `x11=None`），最终 `ime_focus_verdict(Some(true), None)=Focused` → 每秒 `force_english`，把别的窗口中文切回英文。cosmic 终端不转发焦点事件（`events=None`→`Unknown`），故不受影响——与实测一致。
+- **与 FOCUS-IME-1 同类**：复用器内早已修「聚焦需 X11 佐证」；本 bug 是该问题在**原生终端 + Wayland** 的翻版。
+- **修复**：`ime_focus_verdict` 统一为与复用器同规则——「聚焦」必须可佐证（`events` 与 `x11` 至少一方明确命中：`(Some(true),Some(true))`/`(None,Some(true))`），「失焦」可信（`Some(false)` 或 `x11=Some(false)`），其余（`Some(true),None`）判 `Unknown`。原生终端回归由 `FocusGained` 边界切换（`app/mod.rs` 事件循环）兜底——Alacritty 这类转发 FocusGained 的终端回焦仍会切英文；删 `ime_focus_verdict_in_mux`（两分支已一致）。
+- **X11 未测**：用户无 X11 环境，IME-FOCUS-4 保留 deferred（Wayland 两场景通过 + Alacritty 已修）。
+
+
+## FIX-IME-WAYLAND / UX-FIX-1219-M / IME-FOCUS-4 完成记录（2026-12-20）
+
+- **FIX-IME-WAYLAND-1 修复**：`ime_focus_verdict` 统一为「聚焦需 X11 佐证、失焦可信」（`(Some(true),None)`→`Unknown`、`(Some(true),Some(false))`→`Unfocused`、`(Some(true),Some(true))`/`(None,Some(true))`→`Focused`）；删 `ime_focus_verdict_in_mux`（两分支一致）。回归：`imefocus1_focus_verdict_requires_corroboration`（更名）、`imefocus2`/`imefocus3` 断言同步；11 个 imefocus 测试 + L0 全过。原生终端回焦切英文由 `FocusGained` 边界切换兜底，不影响 Alacritty 类转发 FocusGained 的终端。
+- **UX-FIX-1219-M**：已解决，依据 2026-12-20 用户实测四项全过（外部 picker 保留底层、`:file` 浮窗背景、鼠标滚轮区域优先、预览视觉），deferred 关闭；TASKS/ACCEPTANCE §227 同步。
+- **IME-FOCUS-4（IF-5）**：Wayland 两场景（byobu/tmux、cosmic 非 tmux）通过、Alacritty 已由 FIX-IME-WAYLAND 修复；X11 无测试条件 → 保留 deferred。

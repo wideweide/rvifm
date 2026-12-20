@@ -1607,13 +1607,16 @@ fn imezoom1_periodic_due_never_fires_for_command_mode() {
 // ── IME-FOCUS-1/2：焦点三态与周期探测策略（纯函数） ──────────────────────────
 
 #[test]
-fn imefocus1_focus_verdict_prefers_terminal_events_then_x11() {
-    // 焦点事件明确时优先于 X11 比对。
-    assert_eq!(ime_focus_verdict(Some(true), None), ImeFocus::Focused);
+fn imefocus1_focus_verdict_requires_corroboration() {
+    // 聚焦必须可佐证：单凭 FocusGained（Some(true)）不可判聚焦——Alacritty/
+    // Wayland 可能只转发 FocusGained 不转发 FocusLost，事件状态停在「聚焦」。
+    assert_eq!(ime_focus_verdict(Some(true), None), ImeFocus::Unknown);
     assert_eq!(
         ime_focus_verdict(Some(true), Some(false)),
-        ImeFocus::Focused
+        ImeFocus::Unfocused
     );
+    assert_eq!(ime_focus_verdict(Some(true), Some(true)), ImeFocus::Focused);
+    // 失焦可信：FocusLost 或 X11 明确不匹配。
     assert_eq!(ime_focus_verdict(Some(false), None), ImeFocus::Unfocused);
     assert_eq!(
         ime_focus_verdict(Some(false), Some(true)),
@@ -1641,7 +1644,7 @@ fn imefocus2_probe_strategy_gates_periodic_force() {
     // 已确认需要切英文时，仅焦点明确为聚焦才允许真正切换。
     assert_eq!(
         ime_focus_verdict_for(Some(true), None, false),
-        ImeFocus::Focused
+        ImeFocus::Unknown
     );
     assert_eq!(
         ime_focus_verdict_for(None, Some(true), false),
@@ -1682,10 +1685,10 @@ fn imefocus3_mux_verdict_requires_x11_corroboration() {
         ime_focus_verdict_for(Some(false), Some(true), true),
         ImeFocus::Unfocused
     );
-    // 原生终端保持「事件优先」原行为。
+    // 原生终端与复用器同规则：事件称聚焦但 X11 无佐证 → 未知（FIX-IME-WAYLAND）。
     assert_eq!(
         ime_focus_verdict_for(Some(true), None, false),
-        ImeFocus::Focused
+        ImeFocus::Unknown
     );
 }
 

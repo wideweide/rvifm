@@ -389,48 +389,33 @@ pub(crate) enum ImeFocus {
     Unknown,
 }
 
-/// IME-FOCUS-1：焦点三态纯判定——终端焦点事件优先，其次 X11 活动窗口
-/// 比对，都不可用时为未知。`events` 为 `None` 表示本会话从未收到焦点事件；
-/// `x11` 为 `None` 表示 xprop 缺失 / Wayland / 定位不到终端。
+/// IME-FOCUS-1 / FOCUS-IME-2：焦点三态纯判定。
+///
+/// `events` 为终端焦点事件结论（`None` = 从未收到 / 通道不可信）；`x11` 为
+/// X11 活动窗口比对（`None` = xprop 缺失 / Wayland / 定位不到终端）。
+///
+/// 「聚焦」必须可佐证——终端焦点事件与 X11 至少一方明确命中。单凭
+/// `Some(true)`（FocusGained）不可判聚焦：Alacritty/Wayland 等终端可能只
+/// 转发 FocusGained 不转发 FocusLost，事件状态会长期停在「聚焦」。「失焦」
+/// 可信——FocusLost 或 X11 明确不匹配任一成立即判 Unfocused。
 #[cfg(any(target_os = "linux", test))]
 pub(crate) fn ime_focus_verdict(events: Option<bool>, x11: Option<bool>) -> ImeFocus {
     match (events, x11) {
-        (Some(true), _) => ImeFocus::Focused,
-        (Some(false), _) => ImeFocus::Unfocused,
-        (None, Some(true)) => ImeFocus::Focused,
-        (None, Some(false)) => ImeFocus::Unfocused,
-        (None, None) => ImeFocus::Unknown,
+        (Some(false), _) | (_, Some(false)) => ImeFocus::Unfocused,
+        (Some(true), Some(true)) | (None, Some(true)) => ImeFocus::Focused,
+        _ => ImeFocus::Unknown,
     }
 }
 
-/// FOCUS-IME-1：复用器内的焦点判定。tmux / byobu 转发的焦点事件只反映 pane /
-/// 窗口焦点，不等于外层终端的 OS 焦点；`FocusLost` 还可能不转发而使事件状态
-/// 长期停在「聚焦」。因此不能单凭焦点事件判聚焦，必须有 X11 活动窗口佐证：
-/// 明确失焦 → `Unfocused`，明确匹配 → `Focused`，无法佐证（哪怕事件称聚焦）
-/// → `Unknown`（不做后台强制）。
-#[cfg(any(target_os = "linux", test))]
-pub(crate) fn ime_focus_verdict_in_mux(events: Option<bool>, x11: Option<bool>) -> ImeFocus {
-    if events == Some(false) || x11 == Some(false) {
-        ImeFocus::Unfocused
-    } else if x11 == Some(true) {
-        ImeFocus::Focused
-    } else {
-        ImeFocus::Unknown
-    }
-}
-
-/// FOCUS-IME-1：按所处环境选择焦点判定策略（纯函数便于测试隔离环境变量）。
+/// FOCUS-IME-2：焦点判定入口。复用器与原生终端同规则（聚焦需 X11 佐证、
+/// 失焦可信）；`mux` 参数保留以兼容调用点。
 #[cfg(any(target_os = "linux", test))]
 pub(crate) fn ime_focus_verdict_for(
     events: Option<bool>,
     x11: Option<bool>,
-    mux: bool,
+    _mux: bool,
 ) -> ImeFocus {
-    if mux {
-        ime_focus_verdict_in_mux(events, x11)
-    } else {
-        ime_focus_verdict(events, x11)
-    }
+    ime_focus_verdict(events, x11)
 }
 
 /// IME-FOCUS-2：周期探测是否应发给 worker。`focused` 在焦点明确失去时不发；
