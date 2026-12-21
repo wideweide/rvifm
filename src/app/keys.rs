@@ -4365,7 +4365,11 @@ fn dispatch_right_pane(
         );
         tab.focus = crate::tab::Focus::Left;
     }
+    // FIX-1221：投影期间 refresh_tab_panes 只登记不投递，swap-back 后统一执行。
+    let was_in_projection = state.in_right_projection;
+    state.in_right_projection = true;
     let outcome = handle_key(state, input, msg, key, viewport_h);
+    state.in_right_projection = was_in_projection;
     {
         let tab = &mut state.tabs[tab_id];
         tab.history.truncate(history_len);
@@ -4385,6 +4389,10 @@ fn dispatch_right_pane(
             &mut tab.right.pending_focus_name,
         );
         tab.focus = crate::tab::Focus::Right;
+    }
+    if state.pending_right_projection_refresh {
+        state.pending_right_projection_refresh = false;
+        refresh_tab_panes(state, tab_id);
     }
     outcome
 }

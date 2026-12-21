@@ -10,7 +10,7 @@
 use std::path::Path;
 
 /// 图标主题（M9-3 与 opaline ThemeVariant 对齐）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum IconTheme {
     #[default]
     Dark,
@@ -106,22 +106,26 @@ pub fn icon_for_entry_deferred(path: &Path, is_exec: bool, theme: IconTheme) -> 
 }
 
 /// 延后嗅探结果的进程内缓存（按路径；只存正式图标）。
-static DEFERRED_ICONS: std::sync::OnceLock<
-    std::sync::Mutex<std::collections::HashMap<std::path::PathBuf, IconInfo>>,
-> = std::sync::OnceLock::new();
+type DeferredIconKey = (std::path::PathBuf, bool, IconTheme);
+type DeferredIconCache = std::collections::HashMap<DeferredIconKey, IconInfo>;
+static DEFERRED_ICONS: std::sync::OnceLock<std::sync::Mutex<DeferredIconCache>> =
+    std::sync::OnceLock::new();
 
-/// LARGE-DIR-4：可见行按需嗅探（命中缓存直接返回，不重复读盘）。
+/// LARGE-DIR-4 / FIX-1221：可见行按需嗅探（命中缓存直接返回，不重复读盘）。
+/// 缓存键必须包含 `is_exec`（lazy 期先未知、可见区 stat 后才确定）与图标
+/// 明暗主题——只按路径缓存会让同一路径的二进制/可执行结果互相污染。
 pub fn resolve_deferred_icon(path: &Path, is_exec: bool, theme: IconTheme) -> IconInfo {
     let cache =
         DEFERRED_ICONS.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+    let key = (path.to_path_buf(), is_exec, theme);
     if let Ok(map) = cache.lock()
-        && let Some(hit) = map.get(path)
+        && let Some(hit) = map.get(&key)
     {
         return hit.clone();
     }
     let icon = icon_for_entry(path, is_exec, theme);
     if let Ok(mut map) = cache.lock() {
-        map.insert(path.to_path_buf(), icon.clone());
+        map.insert(key, icon.clone());
     }
     icon
 }
@@ -204,6 +208,20 @@ mod tests {
         let full = icon_for_entry(&path, false, IconTheme::Dark);
         assert_eq!(resolved, full);
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// FIX-1221：延后图标缓存必须区分 is_exec——同一路径先按未知（false）
+    /// 解析为二进制后，stat 确认可执行再解析应得到可执行图标而非旧缓存。
+    #[test]
+    fn fix1221_deferred_icon_cache_distinguishes_exec() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let path = dir.path().join("fix1221_noext");
+        std::fs::write(&path, [0u8, 1, 2, 3]).unwrap();
+        let bin = resolve_deferred_icon(&path, false, IconTheme::Dark);
+        assert_eq!(bin.glyph, GLYPH_BINARY);
+        let exec = resolve_deferred_icon(&path, true, IconTheme::Dark);
+        assert_eq!(exec.glyph, GLYPH_EXEC);
+        assert_ne!(exec.glyph, bin.glyph);
     }
 
     #[test]

@@ -829,6 +829,14 @@ pub struct AppState {
     /// M118-4：按 (tab_id, 右栏?) 记录目录加载代次——双栏并行请求时各自
     /// 只应用最新结果，避免互相顶掉导致列表不刷新。
     pub pane_generations: std::collections::HashMap<(usize, bool), u64>,
+    /// FIX-1221：目录异步加载 / fs 刷新 / 属性预取改动了列表状态后置真；
+    /// 主循环据此跳过 idle_skip 强制重绘，绘制后清零。
+    pub list_dirty: bool,
+    /// FIX-1221：`dispatch_right_pane` 投影期间为 true——此时 location/entries
+    /// 已左右交换，异步 `refresh_tab_panes` 必须延后到 swap-back 后再投递。
+    pub in_right_projection: bool,
+    /// FIX-1221：投影期间请求过刷新，swap-back 后统一执行。
+    pub pending_right_projection_refresh: bool,
     /// SORT-PREFETCH：后台元数据补齐通道与在飞标记（防同 pane 重复 worker）。
     pub attrs_tx: std::sync::mpsc::Sender<AttrsPrefetch>,
     pub attrs_rx: std::sync::mpsc::Receiver<AttrsPrefetch>,
@@ -2589,29 +2597,24 @@ impl AppState {
         let len = entries.len();
         let begin = start.min(len);
         let end = start.saturating_add(count).min(len);
-        // LARGE-DIR-4：可见行按需修正延后的图标嗅探（加载期不读盘）。
+        // LARGE-DIR-4 / FIX-1221：可见行先 stat 补齐属性（含 is_exec），再按
+        // 修正后的 is_exec 解析延后图标——原实现先按 is_exec=false 解析图标
+        // 且从不回写 is_exec，导致可执行文件退化为二进制图标 + 无类型色。
         let icon_theme = crate::icons::active_theme();
         for item in entries[begin..end].iter_mut() {
             let path = dir.join(&item.name);
-            if crate::icons::needs_deferred_sniff(&item.name, item.is_dir, item.is_exec) {
+            if (item.mtime == 0 || item.perm.is_empty())
+                && let Ok(meta) =
+                    std::fs::metadata(&path).or_else(|_| std::fs::symlink_metadata(&path))
+            {
+                crate::tab::apply_meta_to_item(item, &meta);
+                perf_filled += 1;
+            }
+            // lazy 期无扩展名普通文件（含可执行）的图标被延后；可见后按当前
+            // is_exec/文本嗅探解析并缓存。已有扩展名/已知 devicons 图标不动。
+            if !item.is_dir && !item.name.contains('.') {
                 item.icon = crate::icons::resolve_deferred_icon(&path, item.is_exec, icon_theme);
             }
-            if item.mtime != 0 || !item.perm.is_empty() {
-                continue;
-            }
-            let Ok(meta) = std::fs::metadata(&path).or_else(|_| std::fs::symlink_metadata(&path))
-            else {
-                continue;
-            };
-            item.size = meta.len();
-            item.perm = crate::tab::perm_string(&meta);
-            item.mtime = meta
-                .modified()
-                .ok()
-                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                .map(|d| d.as_secs())
-                .unwrap_or(0);
-            perf_filled += 1;
         }
         if perf_enabled && perf_filled > 0 {
             let elapsed_ms = perf_start.unwrap().elapsed().as_secs_f64() * 1000.0;
@@ -2671,6 +2674,7 @@ impl AppState {
         // SORT-PREFETCH：首屏落定后触发后台补齐（收集参数，循环外投递，
         // 避免与 tab 借用冲突）。
         let mut prefetch_triggers: Vec<(usize, bool, u64, PathBuf, Vec<String>)> = Vec::new();
+        let mut changed = false;
         while let Ok(result) = self.dir_load_rx.try_recv() {
             let current = self
                 .pane_generations
@@ -2752,7 +2756,9 @@ impl AppState {
                 && matches!(slot_loc, crate::tab::Location::Physical(_))
                 && !loaded.is_empty())
             .then(|| loaded.iter().map(|i| i.name.clone()).collect::<Vec<_>>());
+            let old_cursor_name = entries_ref.get(*cursor_ref).map(|i| i.name.clone());
             *entries_ref = loaded;
+            changed = true;
             if let Some(name) = pending_focus.as_ref() {
                 let found = crate::tab::post_paste_cursor(
                     std::slice::from_ref(name),
@@ -2766,6 +2772,10 @@ impl AppState {
                 } else {
                     *cursor_ref = (*cursor_ref).min(entries_ref.len().saturating_sub(1));
                 }
+            } else if let Some(name) = old_cursor_name
+                && let Some(idx) = entries_ref.iter().position(|i| i.name == name)
+            {
+                *cursor_ref = idx;
             } else {
                 *cursor_ref = (*cursor_ref).min(entries_ref.len().saturating_sub(1));
             }
@@ -2778,6 +2788,9 @@ impl AppState {
                     names,
                 ));
             }
+        }
+        if changed {
+            self.list_dirty = true;
         }
         for (tab_id, right, generation, root, names) in prefetch_triggers {
             self.request_attrs_prefetch(tab_id, right, generation, root, names);
@@ -2805,6 +2818,7 @@ impl AppState {
     /// 排序。返回进度提示（mod.rs 在状态栏空闲时展示）。
     pub fn drain_attrs_prefetch(&mut self, config: &Config) -> Option<String> {
         let mut progress: Option<String> = None;
+        let mut changed = false;
         while let Ok(chunk) = self.attrs_rx.try_recv() {
             let key = (chunk.tab_id, chunk.right);
             let current = self.pane_generations.get(&key).copied().unwrap_or(0);
@@ -2828,6 +2842,7 @@ impl AppState {
             for (i, new) in chunk.items.iter().take(n).enumerate() {
                 if let Some(item) = new {
                     entries[chunk.start + i] = item.clone();
+                    changed = true;
                 }
             }
             if chunk.done {
@@ -2839,11 +2854,15 @@ impl AppState {
                     } else {
                         tab.apply_sort_multi(pending.specs, cfg);
                     }
+                    changed = true;
                     progress = Some("元数据补齐完成，已自动排序".to_owned());
                 }
             } else {
                 progress = Some(format!("补齐元数据 {}/{}", chunk.start + n, chunk.total));
             }
+        }
+        if changed {
+            self.list_dirty = true;
         }
         progress
     }
@@ -3323,6 +3342,9 @@ impl AppState {
             dir_load_rx: dir_rx,
             dir_generation: 0,
             pane_generations: std::collections::HashMap::new(),
+            list_dirty: false,
+            in_right_projection: false,
+            pending_right_projection_refresh: false,
             attrs_tx,
             attrs_rx,
             attrs_inflight: std::collections::HashSet::new(),

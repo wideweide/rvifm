@@ -2560,3 +2560,12 @@
 - [x] UX-FIX-1220-6 `.deb` 数据段子区间异步索引（只读 ar 头定位 `data.tar.*`，`IndexedArchiveFs` 子区间 + 进度/刷新/持久化缓存，失败回退顺序解压；回归 `ux_fix_1220_6_deb_async_index_progress_persistent_cache`）。
 - [x] UX-FIX-1220-7 归档索引进度/完成刷新修复（轮询先于绘制并强制重绘；完成先 reload 后删任务；`index_cache=false` 使用进程内 `MEM_INDEX`；回归 `ux_fix_1220_7_poll_active_reports_progress_and_reloads_on_done`）。
 - [x] UX-FIX-1220-8 归档成员 `copy_to` 流式解压（所有格式覆写流式实现，`yyp`/`:extract`/临时副本绕过 64MB 内存护栏；回归 `ux_fix_1220_8_extract_member_over_64mb_streams_to_disk`）。
+
+
+## 229. UX-FIX-1221 — 懒加载可执行图标/颜色与 yyp 刷新/光标修复（见 SPEC UX-FIX-1221 / NOTES「CONFIRM-1221」）
+
+- [x] EF-1 lazy 可见区补齐回写 `is_exec` 并进入 `FileTypeClass::Executable`（`.exe` 跨平台回归 `ux_fix_1221_fill_visible_attrs_restores_is_exec_and_type`）。
+- [x] EF-2 无扩展名可执行文件（Unix 0o755）lazy 首屏→可见区后图标从延后占位修正为可执行图标、类型为可执行（`ux_fix_1221_lazy_visible_extensionless_exec_icon_and_color`）；延后图标缓存区分 `is_exec`（`fix1221_deferred_icon_cache_distinguishes_exec`）。
+- [x] YP-1 右栏焦点经 `dispatch_right_pane` 执行 `p` 后右栏立即含新文件且光标落在被粘贴文件，左栏不被污染（`ux_fix_1221_right_pane_paste_through_dispatch_refreshes_target_pane`）；投影期间 `refresh_tab_panes` 只登记不投递（`ux_fix_1221_refresh_tab_panes_defers_during_right_projection`）。
+- [x] YP-2 普通 fs 刷新在光标前插入条目时左右栏均按原文件名保持光标并置 `list_dirty`（`ux_fix_1221_fs_refresh_keeps_cursor_name_when_insert_before_cursor`）；异步 `drain_dir_loads` 无 pending 时同样保持原光标名并置 dirty（`ux_fix_1221_drain_dir_loads_preserves_cursor_and_marks_dirty`）。
+- [x] YP-3 真实 pty/tmux 复验：`target/debug/rvifm` 默认 `lazy_attrs=true` 下可执行文件显示可执行图标且绿色；`yy`→Tab 右栏→`p` 无需再按键即显示新文件且右栏光标在粘贴文件；左右同目录 `yyp` 后 Tab 右栏光标按名保持原条目不漂移。

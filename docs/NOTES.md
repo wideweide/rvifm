@@ -4727,3 +4727,52 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 | FEAT-3 File Info 与 `:file` 一致 | 改写 | `:file` 语义已变 | 改测 File Info 与 `Ctrl-G` 一致 |
 
 - **未改动**：其余 32 项保留原描述与 `（人工验收 deferred）` 标记；§17 内所有条目仍未勾选，不虚报通过。
+
+
+## CONFIRM-1221 实测两缺陷排查与修复（2026-12-21，commit ded3d30；结论均为 bug，用户确认后已完成 UX-FIX-1221）
+
+### 1) 可执行文件 `target/debug/rvifm` 显示二进制图标且不着绿色
+
+- **复现**：隔离 `HOME` + 默认 `config.toml`（`theme = "gruvbox-dark"`、`lazy_attrs = true`），目录内放无扩展名可执行 ELF。列表显示二进制图标 ``（`GLYPH_BINARY`）而非终端/可执行图标 ``，名称无 `ft_exec` 绿色。临时设 `lazy_attrs = false` 后图标立即正确，证实与懒加载路径相关（非用户自定义主题）。
+- **根因（两处叠加）**：
+  1. `load_entries` 在 `lazy_attrs`（生产默认 `true`，`src/config.rs:328/413`）下跳过 `metadata` 并**硬编码 `is_exec = false`**（`src/tab.rs:3107-3109`），随后 `icon_for_entry_deferred(..., is_exec=false)`；`fill_visible_attrs` 可见行 stat 后只补 `size/perm/mtime`，**从未回写 `is_exec`**（`src/state.rs:2594-2614`，对比 `fill_attrs_from_root` 会写 `is_exec`，`src/tab.rs:1033`）。因此 `FileItem.is_exec` 生产态恒为 false。
+  2. `fill_visible_attrs` 先按旧的 `is_exec=false` 解析延后图标（`src/state.rs:2596-2598`），之后才 stat；且 `resolve_deferred_icon` 以 `&Path` 为键缓存结果不区分 `is_exec`（`src/icons.rs:108-127`），即使后续修正 `is_exec` 也可能命中错误的旧图标缓存。结果：`filetype_class()` → `Other`（无绿色），`infer_icon(is_exec=false, is_text=false)` → `GLYPH_BINARY`（`src/icons.rs:78-85`）。
+- **违背的契约/要求**：
+  - SPEC §4.7 图标与主题（图标/类型颜色约定）、M9-1；
+  - SPEC M21-F1 文件类型着色（可执行纳入类型色；ACCEPTANCE「目录、可执行、图片、归档在列表中颜色不同」）；
+  - SPEC M45-2 ② 无后缀文件按实际类型推断图标（可执行不得落到通用/二进制图标；ACCEPTANCE M45-2）；
+  - SPEC FIX-EXEC 4（2026-12-11 用户裁决主题跟随、默认 `ft_exec` 缺失回落绿；ACCEPTANCE EC-1）——本次不是自定义主题，是 `is_exec` 丢失导致 `FileTypeClass` 根本到不了 `Executable`。
+  - M92-2 lazy_attrs 仅承诺「首屏先名/类型、可见区补元数据」，丢弃 `is_exec` 属实现遗漏而非设计裁剪。
+- **为何门禁/测试未拦住**：
+  - `load_entries` 的 lazy 分支带 `!cfg!(test)`（`src/tab.rs:3107`），单测走完整 metadata 路径，生产异步/懒加载分支未被覆盖；
+  - `fixx_executable_green_with_default_theme` 只断言 `filetype_style(Executable)` token（`src/app/tests/render_mod.rs:2166`），未构造/渲染真实 lazy `FileItem`；
+  - `m922_fill_visible_attrs_completes_lazy_metadata`、`ux_fix_1218_fill_visible_attrs_both_panes` 只断言 `size/perm/mtime`，未断言 `is_exec`/`filetype_class`/图标（`src/app/tests/remote_mod.rs:446`、`render_mod.rs:2425`）；
+  - `largedir4_deferred_icon_resolves_same_as_full` 只测文本文件且 `is_exec=false`（`src/icons.rs:195`）；M45-2b 测试只测纯函数 `infer_icon` 入参 `is_exec=true`（`src/icons.rs:238`）；
+  - ACCEPTANCE M92-2/FH-3 为人工 deferred，EC-1 只核对颜色 token 链路。
+
+### 2) yyp（尤其左右同目录 / 右栏粘贴）后目标不立即刷新，Tab 后才显示且光标跳到其它文件
+
+- **复现**：两栏同目录（默认启动）或 `yy` 左栏 → `Tab` 右栏 → `p`；在 `p` 后 <0.5s 内截屏，目标 pane 列表仍是旧条目；按 `Tab` 触发一次绘制后新文件才出现。左右同目录 `yyp` 后切到右栏，光标落点不是被粘贴条目（旧光标下标未按文件名保持，插入位置在前时漂移到其它文件）。
+- **根因（三层叠加）**：
+  1. **右栏粘贴的目标 pane 刷新请求被丢弃**：`handle_key` 对右栏焦点进入 `dispatch_right_pane`（`src/app/keys.rs:4330-4389`）时临时把 location/entries/cursor 等与左栏 swap、`focus=Left`；内层 `paste_yanked` 调 `refresh_tab_panes(state, state.active)`（`src/app/exec.rs:6356`）时读到的是**交换后**的 pane 归属，`request_dir_load(tab, false, 右目录)` / `(tab, true, 左目录)` 按交换后侧别登记；返回 swap 回原后，`drain_dir_loads` 的 `loc.base_dir() != result.path` 校验（`src/state.rs:2724-2726`）把两条结果全部丢弃。目标 pane 的「粘贴后立即刷新」只剩 notify watcher 兜底。
+  2. **异步目录结果 / fs 刷新不驱动重绘**：主循环在 `draw_and_snapshot`（`src/app/mod.rs:1649`）之后才处理 fs 刷新（`:1727`）与 `drain_dir_loads`（`:1753`），两者都不置 dirty；`idle_skip`（`:1638-1647`）的 `has_pending_background_work`（`src/state.rs:1687-1709`）不含在途目录加载/属性预取。于是新条目已进内存但下一轮被空闲跳过，直到下一次按键（Tab）或无关后台事件重绘才显示——正是「Tab 后才出现」。同类问题在归档 poll 已由 UX-FIX-1220-7 用「轮询先于绘制 + changed 置 dirty」修过（`src/app/mod.rs:1601-1603`），目录刷新未同步处理。
+  3. **右栏 `Pane::refresh` 无 keep_name**：`Tab::refresh` 在无 pending 时按旧光标文件名保持光标（`src/tab.rs:1670-1701`），但 `Pane::refresh` 只有 pending 分支 + 数值下标 clamp（`src/tab.rs:684-700`）；`refresh_on_fs_change` 的注释误称 `Pane::refresh` 也有 keep_name（`src/app/jobs.rs:122-133`，0066ee8 据此删掉 fallback）。普通 fs 刷新在光标前插入/删除条目时，右栏光标会按旧下标指向另一个文件；左右同目录下左栏 yyp 后右栏刷新即出现该现象。且右栏粘贴的 `pending_focus_name` 只能依赖 watcher 最终触发；若 Tab 在 watcher 刷新前切走焦点，watcher 重挂到另一目录，`pending_focus_name` 可能长期保留且右栏列表/光标未更新。
+- **违背的契约/要求**：
+  - LIST-CONTRACT §7（LIST-CURSOR-1）：粘贴后光标定位到被粘贴的第一个条目；SPEC LIST-CURSOR-1 同义；
+  - SPEC LIST-CURSOR-2：fs 监听刷新不得回退/覆盖粘贴定位，普通 fs 变更按原条目名保持光标；ACCEPTANCE LC-3、LC2-1、LC2-2；
+  - SPEC M21-F5：notify 自动刷新并保持光标；SPEC M46-5：`yy`→`p/P` 写入目标 pane 后「必须立即刷新目标 pane 的目录条目」；
+  - SPEC M118-4：`yy 后 p`、删除、外部变更后焦点栏列表须及时刷新。
+- **为何门禁/测试未拦住**：
+  - `request_dir_load` 在 `#[cfg(test)]` 下同步投递并立即 `drain_dir_loads`（`src/state.rs:2637-2652`），而该同步 drain 发生在 `dispatch_right_pane` 仍处于 swap 状态时，路径校验反而匹配，所以 `repro_right_pane_paste_cursor_on_pasted` 等单测长期通过，掩盖生产异步 swap-back 后丢弃的缺陷；测试也不覆盖跨帧绘制/idle skip；
+  - `m21f5_refresh_follows_cursor_name_and_clamps_on_delete`、`lc2_fs_refresh_keeps_paste_cursor_when_dir_load_pending` 只测左栏 `tab.entries`/`tab.cursor`，未测右栏 `tab.right`；`refresh_on_fs_change` 的注释错误因此未被发现；
+  - 现有 pty/人工验收只断言最终状态/光标，未断言「按 p 后无需再按键即可见新条目」的帧时序。
+- **分类**：两案均为 **bug**（非设计行为、非用户决策；用户确认后以 UX-FIX-1221 修复并登记 TASKS/SPEC/ACCEPTANCE §229）。
+
+## UX-FIX-1221 修复与验证（2026-12-21）
+
+- **修复实现**：
+  - `tab::apply_meta_to_item` 统一写入 `size/perm/mtime/is_exec`；`fill_attrs_from_root` 与 `fill_visible_attrs` 共用；`fill_visible_attrs` 先 stat 回写属性，再对无扩展名普通文件按修正后的 `is_exec` 调用 `resolve_deferred_icon`；`DEFERRED_ICONS` 键改为 `(PathBuf, is_exec, IconTheme)`（`IconTheme` 加 `Hash`）。
+  - `AppState` 新增 `list_dirty` / `in_right_projection` / `pending_right_projection_refresh`；`refresh_tab_panes` 在右栏投影中只登记，`dispatch_right_pane` swap-back 后按真实侧别执行；`drain_dir_loads` / `drain_attrs_prefetch` 应用结果后置 `list_dirty`，主循环 `idle_skip` 不再吞掉列表更新且 `list_dirty` 时 poll=0 立即下一帧；`refresh_on_fs_change` 成功刷新后置 `list_dirty`。
+  - 修正 `Tab::refresh` 的 `keep_name` 取值时机（必须在替换 entries 前捕获旧光标名），`Pane::refresh` 补同源 keep_name；`drain_dir_loads` 无 pending 时按旧光标名保持光标。
+- **回归**：`ux_fix_1221_fill_visible_attrs_restores_is_exec_and_type`、`ux_fix_1221_lazy_visible_extensionless_exec_icon_and_color`、`fix1221_deferred_icon_cache_distinguishes_exec`、`ux_fix_1221_right_pane_paste_through_dispatch_refreshes_target_pane`、`ux_fix_1221_refresh_tab_panes_defers_during_right_projection`、`ux_fix_1221_fs_refresh_keeps_cursor_name_when_insert_before_cursor`、`ux_fix_1221_drain_dir_loads_preserves_cursor_and_marks_dirty`。
+- **真实二进制 pty/tmux 复验（`target/debug/rvifm`）**：默认 `lazy_attrs=true` 下 `rvifm` 显示可执行图标 ``；`yy`→Tab 右栏→`p` 后 150ms 内右栏即出现 `copyme.txt` 且光标落在其上；左右同目录 `yyp`（rename 冲突）后 Tab 右栏光标仍保持在原条目 `c.txt`（3/4）未漂移。

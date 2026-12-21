@@ -1418,6 +1418,170 @@ fn repro_right_pane_paste_cursor_on_pasted() {
 }
 
 #[test]
+fn ux_fix_1221_right_pane_paste_through_dispatch_refreshes_target_pane() {
+    // FIX-1221：焦点在右栏时经 dispatch_right_pane 投影执行 p——刷新必须
+    // 在 swap-back 后按真实侧别投递，右栏条目/光标都落在新文件上，左栏不变。
+    let src = TempDir::new().unwrap();
+    let left = TempDir::new().unwrap();
+    let right = TempDir::new().unwrap();
+    fs::write(src.path().join("pasted.txt"), "{}").unwrap();
+    fs::write(left.path().join("left.txt"), "l").unwrap();
+    fs::write(right.path().join("alpha.txt"), "a").unwrap();
+    fs::write(right.path().join("zeta.txt"), "z").unwrap();
+    let mut state = AppState::new(Tab::from_physical(left.path(), Config::default()).unwrap());
+    state.active_tab_mut().right =
+        crate::tab::Pane::from_physical(right.path(), Config::default()).unwrap();
+    state.active_tab_mut().focus = crate::tab::Focus::Right;
+    state.yank = Some(crate::state::YankBuffer {
+        paths: vec![src.path().join("pasted.txt")],
+        cut: false,
+        source: crate::state::YankSource::Local,
+    });
+    let layers = config::keymap_layers();
+    let keymap = crate::keymap::Keymap::with_layers(layers.prepend, layers.append, layers.replace);
+    let mut input = InputState::with_keymap(keymap);
+    let mut msg = None;
+    let out = press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('p'),
+        KeyModifiers::NONE,
+    );
+    assert_eq!(out, Outcome::Continue);
+    assert!(right.path().join("pasted.txt").exists());
+    let tab = state.active_tab();
+    assert!(
+        tab.right.entries.iter().any(|e| e.name == "pasted.txt"),
+        "右栏应包含粘贴文件"
+    );
+    assert_eq!(
+        tab.right
+            .entries
+            .get(tab.right.cursor)
+            .map(|e| e.name.as_str()),
+        Some("pasted.txt"),
+        "右栏光标应定位到被粘贴文件"
+    );
+    assert!(
+        !tab.entries.iter().any(|e| e.name == "pasted.txt"),
+        "左栏不应被右栏刷新污染"
+    );
+    assert!(!state.in_right_projection);
+    assert!(!state.pending_right_projection_refresh);
+    assert!(state.list_dirty, "异步刷新/fs 更新应置 list_dirty 驱动重绘");
+}
+
+#[test]
+fn ux_fix_1221_refresh_tab_panes_defers_during_right_projection() {
+    let left = TempDir::new().unwrap();
+    let right = TempDir::new().unwrap();
+    let mut state = AppState::new(Tab::from_physical(left.path(), Config::default()).unwrap());
+    state.active_tab_mut().right =
+        crate::tab::Pane::from_physical(right.path(), Config::default()).unwrap();
+    state.in_right_projection = true;
+    let before_gen = state.dir_generation;
+    crate::app::refresh_tab_panes(&mut state, 0);
+    assert_eq!(
+        state.dir_generation, before_gen,
+        "投影期间不得按交换后的侧别投递异步加载"
+    );
+    assert!(state.pending_right_projection_refresh);
+}
+
+#[test]
+fn ux_fix_1221_fs_refresh_keeps_cursor_name_when_insert_before_cursor() {
+    // FIX-1221：普通 fs 刷新在光标前插入条目时，左右栏都必须按原条目名
+    // 保持光标（旧 Tab::refresh 在替换 entries 后取 keep_name、Pane::refresh
+    // 完全没有 keep_name，都会漂到别的文件）。同时置 list_dirty 驱动重绘。
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("b.txt"), "b").unwrap();
+    fs::write(tmp.path().join("c.txt"), "c").unwrap();
+    fs::write(tmp.path().join("d.txt"), "d").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.active_tab_mut().right =
+        crate::tab::Pane::from_physical(tmp.path(), Config::default()).unwrap();
+    let left_idx = state
+        .active_tab()
+        .entries
+        .iter()
+        .position(|e| e.name == "c.txt")
+        .unwrap();
+    let right_idx = state
+        .active_tab()
+        .right
+        .entries
+        .iter()
+        .position(|e| e.name == "c.txt")
+        .unwrap();
+    state.active_tab_mut().cursor = left_idx;
+    state.active_tab_mut().right.cursor = right_idx;
+    fs::write(tmp.path().join("a.txt"), "a").unwrap();
+    state.list_dirty = false;
+    refresh_on_fs_change(&mut state);
+    let tab = state.active_tab();
+    assert_eq!(
+        tab.entries.get(tab.cursor).map(|e| e.name.as_str()),
+        Some("c.txt"),
+        "左栏光标应跟随原条目 c.txt"
+    );
+    assert_eq!(
+        tab.right
+            .entries
+            .get(tab.right.cursor)
+            .map(|e| e.name.as_str()),
+        Some("c.txt"),
+        "右栏光标应跟随原条目 c.txt"
+    );
+    assert!(state.list_dirty, "fs 刷新应置 list_dirty");
+}
+
+#[test]
+fn ux_fix_1221_drain_dir_loads_preserves_cursor_and_marks_dirty() {
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("b.txt"), "b").unwrap();
+    fs::write(tmp.path().join("c.txt"), "c").unwrap();
+    fs::write(tmp.path().join("d.txt"), "d").unwrap();
+    let cfg = Config::default();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), cfg.clone()).unwrap());
+    let idx = state
+        .active_tab()
+        .entries
+        .iter()
+        .position(|e| e.name == "c.txt")
+        .unwrap();
+    state.active_tab_mut().cursor = idx;
+    // 新列表在光标前插入 a.txt；模拟异步 ListLoader 结果。
+    fs::write(tmp.path().join("a.txt"), "a").unwrap();
+    let loaded = crate::tab::load_entries(tmp.path(), &cfg).unwrap();
+    let generation = 9;
+    state.pane_generations.insert((0, false), generation);
+    state.list_dirty = false;
+    state
+        .dir_load_tx
+        .send(crate::state::DirLoadResult {
+            generation,
+            tab_id: 0,
+            right: false,
+            path: tmp.path().to_path_buf(),
+            entries: Ok(loaded),
+        })
+        .unwrap();
+    state.drain_dir_loads(&cfg);
+    let tab = state.active_tab();
+    assert!(
+        tab.entries.iter().any(|e| e.name == "a.txt"),
+        "异步结果应包含新文件"
+    );
+    assert_eq!(
+        tab.entries.get(tab.cursor).map(|e| e.name.as_str()),
+        Some("c.txt"),
+        "无 pending 时异步刷新也应按名保持光标"
+    );
+    assert!(state.list_dirty, "异步目录结果应用后应置 list_dirty");
+}
+
+#[test]
 fn repro_paste_pending_retained_when_target_absent() {
     // 异步时序回归：目标尚未出现在列表（旧列表）时 pending 不得被消费，
     // 等后台加载结果（含目标）再由 drain 定位。

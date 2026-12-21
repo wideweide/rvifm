@@ -4327,3 +4327,20 @@ append_rules = [
 7. **预览分类与归档预览**：压缩文件未生成索引时显示 METADATA 面板（现有）；有索引/成员可列时只显示成员内容，不再在内容首行重复“归档 <路径>（N 项，只读）”（截断提示仍可保留）。未知/未匹配类型（无视频/图片/Office/PDF/归档/目录/文本识别，如无扩展 ELF 二进制 `d4s`/`mdview`）仅显示 METADATA 面板，不按 Text/hex 显示内容；默认 `w`/`:view` 不自动 hex（`load_viewer_payload` 不再自动置 hex，显式 `:binary`/`:hex` 仍可用）。已知文本类型/内容嗅探为文本的文件保持文本预览；缺文件/null 占位不 panic。
 8. **鼠标滚轮区域优先**：滚轮按指针所在区域决定目标：预览区→滚动该预览内容（按行钳制）；目录左/右列表→滚动所在栏光标（不论焦点）；LiveFind/frecency 面板分别区分列表区与预览区；指针不在任何可滚区域时回退滚动焦点区域（预览聚焦滚预览，否则列表焦点栏）。焦点在列表而指针在预览可滚预览；坐标几何与渲染同源；不移动无关区域/不 panic。
 9. **约束**：不新增 crate；不改事件 schema/评分衰减；`pick`/`list` 只读；无新配置文件项。
+
+
+## UX-FIX-1221 — 懒加载可执行图标/颜色与 yyp 刷新/光标修复（2026-12-21 用户实测；见 NOTES「CONFIRM-1221」）
+
+**来源**：用户实测 commit `ded3d30` 两缺陷：① 无扩展名可执行文件在默认 `lazy_attrs=true` 下显示二进制图标且无绿色；② `yyp` 后目标 pane 不立即显示新文件，Tab 切换焦点后才显示且光标跳到其它文件。根因与修复记录见 NOTES。
+
+**MUST**
+
+1. **懒加载元数据补全含 `is_exec` 且图标按修正后的类型解析**：`lazy_attrs` 可见区补齐必须通过统一 metadata 应用助手回写 `size/perm/mtime/is_exec`，再按修正后的 `is_exec` 解析延后图标；延后图标缓存键必须区分 `is_exec`（以及图标主题），不得让未知期缓存污染可执行图标。无扩展名可执行文件显示可执行图标并按 `Executable` 类型着色（默认主题 `ft_exec` 回落绿色），保持 FIX-EXEC-4 主题跟随裁决。
+2. **右栏投影内刷新延后到 swap-back 后执行**：`dispatch_right_pane` 投影期间禁止按交换后的侧别投递异步目录加载；登记刷新请求，swap-back 后按真实左右侧投递。`drain_dir_loads` 应用新列表时，无 pending 时按旧光标条目名保持光标；`pending_focus_name` 仍定位被粘贴条目。
+3. **异步目录加载 / fs 刷新 / 属性预取必须驱动重绘**：三类更新应用后置列表 dirty，主循环不得被 `idle_skip` 吞掉（并缩短当轮 poll 立即进入下一帧）；`refresh_on_fs_change` 的 left/right 刷新均按旧光标条目名保持光标（`Tab::refresh` 与 `Pane::refresh` 同源），修复 `yyp` 后必须再按键/Tab 才显示与光标漂移。
+
+**SIMPLIFIED**：不新增配置项/crate；`lazy_attrs` 语义保持（仅可见区/异步预取补齐）；不改 `post_paste_cursor` 匹配规则与归档只读边界。
+
+**OUT_OF_SCOPE**：不改变主题跟随策略；不重写 M92 ListLoader 架构；不引入全目录常驻 stat。
+
+**门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §229 验证。

@@ -2453,6 +2453,85 @@ fn ux_fix_1218_fill_visible_attrs_both_panes() {
 }
 
 #[test]
+fn ux_fix_1221_fill_visible_attrs_restores_is_exec_and_type() {
+    // FIX-1221：lazy_attrs 首屏 is_exec=false，可见区 stat 后必须回写 is_exec
+    // 并让 filetype_class 进入 Executable（否则无绿色）。（.exe 在 Unix/Windows
+    // 都按可执行扩展名判定，跨平台可测。）
+    let tmp = TempDir::new().unwrap();
+    let path = tmp.path().join("tool.exe");
+    fs::write(&path, "x").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    {
+        let item = state
+            .active_tab_mut()
+            .entries
+            .iter_mut()
+            .find(|e| e.name == "tool.exe")
+            .unwrap();
+        item.size = 0;
+        item.mtime = 0;
+        item.perm.clear();
+        item.is_exec = false;
+    }
+    crate::app::fill_visible_attrs_both(&mut state, 10);
+    let item = state
+        .active_tab()
+        .entries
+        .iter()
+        .find(|e| e.name == "tool.exe")
+        .unwrap();
+    assert!(item.is_exec, "可见区补齐应回写 is_exec");
+    assert_eq!(
+        item.filetype_class(),
+        crate::tab::FileTypeClass::Executable,
+        "应进入可执行类型着色"
+    );
+    assert!(!item.perm.is_empty() && item.mtime > 0);
+}
+
+#[cfg(unix)]
+#[test]
+fn ux_fix_1221_lazy_visible_extensionless_exec_icon_and_color() {
+    use std::os::unix::fs::PermissionsExt;
+    let tmp = TempDir::new().unwrap();
+    let path = tmp.path().join("rvifm");
+    std::fs::write(&path, [0u8, 1, 2, 3]).unwrap();
+    let mut perm = std::fs::metadata(&path).unwrap().permissions();
+    perm.set_mode(0o755);
+    std::fs::set_permissions(&path, perm).unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    {
+        let item = state
+            .active_tab_mut()
+            .entries
+            .iter_mut()
+            .find(|e| e.name == "rvifm")
+            .unwrap();
+        item.size = 0;
+        item.mtime = 0;
+        item.perm.clear();
+        item.is_exec = false;
+        item.icon =
+            crate::icons::icon_for_entry_deferred(&path, false, crate::icons::IconTheme::Dark);
+    }
+    let before = state.active_tab().entries[0].icon.glyph;
+    crate::app::fill_visible_attrs_both(&mut state, 10);
+    let item = state
+        .active_tab()
+        .entries
+        .iter()
+        .find(|e| e.name == "rvifm")
+        .unwrap();
+    assert!(item.is_exec, "无后缀可执行文件应识别执行位");
+    assert_eq!(item.filetype_class(), crate::tab::FileTypeClass::Executable);
+    assert_ne!(item.icon.glyph, before, "图标应从延后占位修正为可执行图标");
+    assert_eq!(
+        item.icon.glyph,
+        crate::icons::icon_for_entry(&path, true, crate::icons::IconTheme::Dark).glyph
+    );
+}
+
+#[test]
 fn ux_fix_1219_highlight_query_spans_styled_preserves_base_style() {
     use ratatui::style::{Color, Style};
     let base = Style::new().fg(Color::Blue);

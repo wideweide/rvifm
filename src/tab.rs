@@ -242,6 +242,20 @@ pub fn is_exec_name(name: &str) -> bool {
     ext_in(name, EXEC_EXTS)
 }
 
+/// FIX-1221：把已取得的 metadata 写入条目属性（size/perm/mtime/is_exec 同源）。
+/// lazy 可见区补齐与全量元数据补齐共用，避免漏写 `is_exec` 导致类型色/图标退化。
+pub(crate) fn apply_meta_to_item(item: &mut FileItem, meta: &std::fs::Metadata) {
+    item.size = meta.len();
+    item.perm = perm_string(meta);
+    item.mtime = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    item.is_exec = !item.is_dir && is_executable(meta, &item.name);
+}
+
 impl FileItem {
     /// SORT-PREFETCH：worker 后台重建条目——stat 语义与 `load_entries` 一致
     /// （`std::fs::metadata` 跟随符号链接取目标元数据、断链回退 lstat；
@@ -666,6 +680,10 @@ impl Pane {
         match self.location {
             Location::Remote { .. } => {}
             Location::Physical(_) | Location::Archive { .. } => {
+                // FIX-1221：先记下旧光标条目名——替换 entries 后再 import
+                // 旧光标会按新列表同一下标取到别的文件；普通 fs 刷新须跟随
+                // 原条目名（M21-F5 / LC2-2）。
+                let keep_name = self.entries.get(self.cursor).map(|i| i.name.clone());
                 self.entries = Tab::load_for(&self.location, config.clone())?;
                 // FILTER-ZDZF：先类型、后 glob（右 pane 独立状态）。
                 apply_type_filter_to(&mut self.entries, self.type_filter);
@@ -695,8 +713,12 @@ impl Pane {
                         // 目标尚未出现（旧列表/时序）：保留 pending 等后台加载再定位。
                         self.cursor = self.cursor.min(self.entries.len().saturating_sub(1));
                     }
-                } else if self.cursor >= self.entries.len() {
-                    self.cursor = self.entries.len().saturating_sub(1);
+                } else if let Some(name) = keep_name
+                    && let Some(idx) = self.entries.iter().position(|i| i.name == name)
+                {
+                    self.cursor = idx;
+                } else {
+                    self.cursor = self.cursor.min(self.entries.len().saturating_sub(1));
                 }
             }
         }
@@ -1022,15 +1044,7 @@ pub(crate) fn fill_attrs_from_root(root: &Path, items: &mut [FileItem]) -> usize
         else {
             continue;
         };
-        item.size = meta.len();
-        item.perm = perm_string(&meta);
-        item.mtime = meta
-            .modified()
-            .ok()
-            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-            .map(|d| d.as_secs())
-            .unwrap_or(0);
-        item.is_exec = !item.is_dir && is_executable(&meta, &item.name);
+        apply_meta_to_item(item, &meta);
         filled += 1;
     }
     filled
@@ -1662,13 +1676,14 @@ impl Tab {
         let Location::Physical(dir) = &self.location else {
             return Ok(());
         };
+        // FIX-1221：旧光标条目名必须在替换 entries 之前捕获。
+        let keep_name = self.entries.get(self.cursor).map(|i| i.name.clone());
         let mut entries = load_entries(dir, &config)?;
         apply_type_filter_to(&mut entries, self.type_filter);
         if let Some(pat) = &self.filter {
             entries.retain(|item| filter_matches(pat, &item.name));
         }
         self.entries = entries;
-        let keep_name = self.entries.get(self.cursor).map(|i| i.name.clone());
         // FIX-CURSOR-H：刷新重载的 lazy 条目元数据未补齐，size/mtime 排序前先补齐。
         if let Some(specs) = &self.sort
             && sort_needs_attr_fill(specs, config.ui.lazy_attrs)

@@ -1635,10 +1635,14 @@ fn run_with_initial_mode(
                 crate::tab::Location::Archive { host, .. }
                     if crate::archive::index_pending(host)
             );
+        // FIX-1221：异步目录加载 / fs 刷新 / 属性预取更新列表后置 dirty，
+        // 不得被 idle_skip 吞掉（否则新条目要等下一次按键/Tab 才显示）。
+        let list_dirty = state.list_dirty;
         let idle_skip = !prev_polled
             && !preview_dirty
             && !msg_changed
             && !archive_poll_changed
+            && !list_dirty
             && !matches!(
                 mode,
                 InputMode::Search { .. } | InputMode::Command { .. } | InputMode::Confirm { .. }
@@ -1648,6 +1652,7 @@ fn run_with_initial_mode(
         if !idle_skip {
             draw_and_snapshot(&mut terminal, &mut state, &mode, msg.as_deref())?;
             last_drawn_msg = msg.clone();
+            state.list_dirty = false;
         }
         // 列表区高度 = 终端高度 - 状态栏 1 行。
         let viewport_h = terminal.size()?.height.saturating_sub(1);
@@ -1790,11 +1795,16 @@ fn run_with_initial_mode(
             seq_timeout_ms,
         );
         last_seq_len = input.seq.len();
-        let (poll_ms, expired) = seq_poll_plan(seq_deadline, now);
+        let (mut poll_ms, expired) = seq_poll_plan(seq_deadline, now);
         if expired {
             input.seq.clear();
             seq_deadline = None;
             last_seq_len = 0;
+        }
+        // FIX-1221：本轮 drain/fs 刷新已置 list_dirty 时立即进入下一轮绘制，
+        // 不等待 100ms poll 超时（seq 超时仍由下一轮按截止时刻收缩）。
+        if state.list_dirty {
+            poll_ms = 0;
         }
         // M36-7 + M103-1：传输队列消费——SFTP 走 worker 线程，UI 只消费完成事件。
         // 暂停/取消的队首先轮到队尾，避免阻塞后续条目。

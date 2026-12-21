@@ -2351,3 +2351,11 @@
 > 来源：用户要求抽取 §17 M15 逐条对照当前代码/契约，修订描述过时的条目。编号冲突检查：`ACC-M15-REVISE` 前缀在 docs/ 与 src/ 零命中。只改文档，不改代码，不自动发版。
 
 - [x] ACC-M15-REVISE-1 §17 M15 8 项修订（FIX-2 同名冲突、FIX-4 `o` 三项、FEAT-1 区域外点击、FEAT-3 `:file` 两项与 File Info 对照）：过时项改指新入口/语义，保留未勾与人工验收标记 + NOTES 依据 + L0 门禁（见 SPEC M15 节）
+
+
+## UX-FIX-1221 — 懒加载可执行图标/颜色与 yyp 刷新/光标修复（2026-12-21 用户确认执行；见 SPEC UX-FIX-1221 / NOTES「CONFIRM-1221」）
+
+> 来源：用户实测 commit `ded3d30` 两缺陷（可执行文件二进制图标/不绿、yyp 后目标不立即显示且 Tab 后光标漂移）。编号冲突检查：`UX-FIX-1221` 前缀在 docs/ 与 src/ 零命中。不新增 crate/配置项，不自动发版。
+
+- [x] UX-FIX-1221-1 懒加载可执行文件图标/颜色修复：统一 metadata 应用回写 `is_exec`；可见区先 stat 后按修正 `is_exec` 解析延后图标；延后图标缓存键含 `is_exec`/主题；回归（2026-12-21 完成：`ux_fix_1221_fill_visible_attrs_restores_is_exec_and_type`、`ux_fix_1221_lazy_visible_extensionless_exec_icon_and_color`、`fix1221_deferred_icon_cache_distinguishes_exec`）
+- [x] UX-FIX-1221-2 yyp/Tab 刷新与光标修复：右栏投影内 `refresh_tab_panes` 延后至 swap-back；`drain_dir_loads`/`Tab::refresh`/`Pane::refresh` 按旧文件名保持光标；异步目录加载/fs 刷新/属性预取置 `list_dirty` 驱动重绘并缩短 poll；回归（2026-12-21 完成：`ux_fix_1221_right_pane_paste_through_dispatch_refreshes_target_pane`、`ux_fix_1221_refresh_tab_panes_defers_during_right_projection`、`ux_fix_1221_fs_refresh_keeps_cursor_name_when_insert_before_cursor`、`ux_fix_1221_drain_dir_loads_preserves_cursor_and_marks_dirty`）

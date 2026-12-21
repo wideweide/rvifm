@@ -2,6 +2,13 @@ use super::*;
 
 /// 刷新 tab 的双 pane（M14-1）：左 pane 走 Tab::refresh，右 pane 走 Pane::refresh。
 pub(crate) fn refresh_tab_panes(state: &mut AppState, tab_id: usize) {
+    // FIX-1221：`dispatch_right_pane` 投影期间 location/entries 已左右交换，
+    // 此时按交换后的侧别投递异步目录加载，swap-back 后会被 drain_dir_loads
+    // 的路径校验丢弃（右栏粘贴后目标 pane 不刷新）。先登记，swap-back 后统一执行。
+    if state.in_right_projection {
+        state.pending_right_projection_refresh = true;
+        return;
+    }
     // M92-1：物理目录走后台 ListLoader（generation 丢弃旧结果），UI 线程不
     // 再同步 read_dir + 逐条 metadata；归档/远端仍走原同步刷新。
     let cfg = state.config.clone();
@@ -153,6 +160,9 @@ pub(crate) fn refresh_on_fs_change(state: &mut AppState) -> Option<String> {
     if let Some(e) = err {
         return Some(e);
     }
+    // FIX-1221：fs 监听刷新发生在主循环绘制之后，必须置 dirty 让下一帧重绘，
+    // 否则空闲跳过会吞掉新条目（表现为需按键后才刷新）。
+    state.list_dirty = true;
 
     // 如果任意 pane 的光标被 refresh 改动，说明有合理的定位逻辑（pending
     // 消费 / keep_name 保持 / 钳制），直接返回不覆盖。双 pane 都没变时
