@@ -4923,3 +4923,11 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **64MB 口径**：`MAX_MEMBER_READ_BYTES` 只约束把成员整体读入内存的 `read`；临时副本与 `yyp`/`:extract` 走 `copy_to` 流式落盘，不受该上限约束（ARCHIVE-CONTRACT §3）。
 - **回归**：`archive_preview_2_w_inside_archive_vfs_toggles_view`、`archive_preview_2_nested_archive_member_guard`；`pview4_w_on_physical_archive_file_still_toggles_view` 保留。
 
+## ARCHIVE-META-2 — 归档元数据保真实测（2026-12-22）
+
+- **样本**：`/home/dlt/Downloads/tmp/publish/yzw.zip`（53 项，Unix mode 有，DOS 时间全为 1980-01-01 00:00）。`zipinfo` 显示每项 `80-Jan-01 00:00`。
+- **实测**：归档 VFS 的 `ArchiveEntry.mtime` 对该 zip 全部为 `None`（哨兵判定生效），`unix_mode` 有值（目录 0755、文件 0644 等）。
+- **问题 1（1980 假日期）**：原哨兵判定要求年月日时分秒精确等于 1980-01-01 00:00:00；DOS 时间 2 秒粒度/工具变体可能差 1–2 秒而漏判。已改为 `year <= 1980` 一律视为未存时间（不显示、不恢复 1980）。
+- **问题 2（解压丢时间/可执行位）**：yyp/:extract 路径已调用 `restore_archive_meta`（mtime + unix mode）；归档**未存**时间时无法恢复（属源数据缺失，不是丢失），可执行位在 mode 有值时恢复。若用户仍见丢失，需用含真实 mtime/exec 位的归档复验（已登记 AM2-4 deferred）。
+- **问题 3（非焦点栏无大小/日期）**：左右栏各自有 `show_attrs` 推导（左 `left_inner.width`、右 `list_area.width`，都依赖 `!narrow && attrs_column && date_format`）。需真实终端复现具体布局后修（已登记 AM2-2 deferred）。
+

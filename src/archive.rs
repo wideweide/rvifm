@@ -191,13 +191,9 @@ impl ZipFs {
             let mtime = entry.last_modified().and_then(|t| {
                 // UX-FIX-1218：DOS 零时间戳被 zip crate 解码为 1980-01-01 00:00:00
                 //（或字段全零）——视为格式未存时间，避免 VFS 显示假日期。
-                let is_sentinel = (t.year() == 1980
-                    && t.month() == 1
-                    && t.day() == 1
-                    && t.hour() == 0
-                    && t.minute() == 0
-                    && t.second() == 0)
-                    || (t.year() == 0 && t.month() == 0 && t.day() == 0);
+                // ARCHIVE-META-2：DOS 时间粒度 2 秒、且部分工具写 1980-01-01 的
+                // 非零秒变体；按年份 ≤1980 一律判为未存，杜绝假日期进入列表/解压。
+                let is_sentinel = t.year() <= 1980;
                 if is_sentinel {
                     None
                 } else {

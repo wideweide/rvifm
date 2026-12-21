@@ -2640,3 +2640,10 @@
 - [x] AP-4 `yyp` 解压保持可用（流式，不受 64MB 内存护栏限制）（2026-12-21：既有 `m457b_archive_yy_paste_extracts_to_focused_pane` 等回归）
 - [ ] AP-M 真实终端复验归档内成员预览与嵌套归档边界（人工验收 deferred）
 
+## 237. ARCHIVE-META-2 — 归档元数据保真与属性列（见 ARCHIVE-CONTRACT §9 / NOTES「ARCHIVE-META-2」）
+
+- [x] AM-1 zip 的 DOS 哨兵时间（1980）不再显示为假日期，解压也不写入 1980（2026-12-22：`yzw.zip` 实测全成员 `mtime=None`；判定改 `year <= 1980`）
+- [ ] AM-2 非焦点栏大小/日期缺失复现与修复（deferred：需真实终端视觉复现）
+- [ ] AM-3 归档 VFS 日期/可执行位属性显示人工复验（deferred：需真实终端）
+- [ ] AM-4 yyp/:extract 后 mtime 与可执行位保真复验（deferred：需含 mtime/exec 位的归档实测；未存 mtime 的归档无法恢复时间，见 NOTES）
+

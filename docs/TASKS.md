@@ -2436,3 +2436,12 @@
 - [x] ARCHIVE-PREVIEW-2-2 实现：归档 VFS 内 `w` 恢复 + 成员 hover 防抖临时副本 + 嵌套归档守卫 + 索引等待（2026-12-21 完成：`toggle_view_with_wait`、`archive_member_preview_allowed`、mod 主循环提取块）
 - [x] ARCHIVE-PREVIEW-2-3 回归与验收：`archive_preview_2_w_inside_archive_vfs_toggles_view`、`archive_preview_2_nested_archive_member_guard`、`pview4_w_on_physical_archive_file_still_toggles_view` 保持；yyp 既有回归（`m457b_archive_yy_paste_extracts_to_focused_pane` 等）保留；ACCEPTANCE §236（2026-12-21 完成）
 
+## ARCHIVE-META-2 — 归档元数据保真与属性列（2026-12-22 用户实测；见 ARCHIVE-CONTRACT §9 / NOTES「ARCHIVE-META-2」）
+
+> 来源：用户实测 `/home/dlt/Downloads/tmp/publish/yzw.zip`：非焦点栏仍有不显示大小/日期；归档时间显示 1980；VFS 期望更多属性（日期/可执行）；yyp/extract 后 mtime/可执行位丢失。编号冲突检查：`ARCHIVE-META-2` 前缀零命中。不新增 crate/配置项，不自动发版。
+
+- [x] AM2-1 DOS 哨兵时间：1980 年（DOS 2 秒粒度/变体）一律视为未存时间，VFS 显示 `-` 且解压不伪造 1980（2026-12-22 完成：`src/archive.rs` 哨兵判定改 `year <= 1980`；实测 yzw.zip 全成员 `mtime=None`）
+- [ ] AM2-2 非焦点栏大小/日期缺失：需真实终端复现（宽屏双栏、归档/普通目录、Single/Dual 各布局），确认 `show_attrs` 分支差异（deferred：需人工视觉复现）
+- [ ] AM2-3 VFS 属性列：归档成员日期/可执行位显示（mode 有则推导 exec），人工复验（deferred：需真实终端）
+- [ ] AM2-4 解压属性保真：yyp/:extract 已走 `restore_archive_meta`（mtime+unix mode）；归档未存 mtime 时无法恢复（记录限制），可执行位需真实归档复验（deferred：需含 exec 位的归档实测）
+
