@@ -759,6 +759,95 @@ fn feat3_context_menu_renders_centered_and_masked() {
 }
 
 #[test]
+fn help_ux_4_search_highlights_live_commit_current_and_clear() {
+    let (_tmp, state) = make_state(2);
+    // 找指定行中指定符号所在列（宽字符不按字节偏移猜列）。
+    let find_cell = |buf: &ratatui::buffer::Buffer, y: u16, sym: &str| -> Option<u16> {
+        (0..80u16).find(|&x| buf[(x, y)].symbol() == sym)
+    };
+    // scroll=5：row0=第6行，row1=第7行（含 目录），row2=第8行（含 目录）。
+    let live = InputMode::HelpSearch {
+        input: "目录".to_owned(),
+        scroll: 5,
+    };
+    let mut t = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 12)).unwrap();
+    t.draw(|frame| render(frame, &state, &live, None)).unwrap();
+    let b = t.backend().buffer().clone();
+    let x1 = find_cell(&b, 1, "目").expect("第7行含 目录");
+    let x2 = find_cell(&b, 2, "目").expect("第8行含 目录");
+    for (x, y) in [(x1, 1), (x2, 2)] {
+        assert_eq!(b[(x, y)].bg, Color::LightYellow, "实时高亮底色");
+        assert_eq!(b[(x, y)].fg, Color::Black, "实时高亮前景");
+        assert!(
+            !b[(x, y)].modifier.contains(Modifier::BOLD),
+            "说明列普通匹配不加粗"
+        );
+    }
+
+    // 搜索高亮与快捷键样式叠加（第7行键位 `l` 保持 BOLD）。
+    let live_l = InputMode::HelpSearch {
+        input: "l".to_owned(),
+        scroll: 5,
+    };
+    let mut tl = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 12)).unwrap();
+    tl.draw(|frame| render(frame, &state, &live_l, None))
+        .unwrap();
+    let bl = tl.backend().buffer().clone();
+    assert_eq!(bl[(2, 1)].symbol(), "l");
+    assert_eq!(bl[(2, 1)].bg, Color::LightYellow);
+    assert!(
+        bl[(2, 1)].modifier.contains(Modifier::BOLD),
+        "快捷键 BOLD 叠加"
+    );
+
+    // 提交后：全部匹配保持黄底，当前匹配行加粗，状态栏显示已提交提示。
+    let committed = InputMode::HelpView {
+        scroll: 5,
+        search: Some("目录".to_owned()),
+        current: Some(6),
+    };
+    let mut tc = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 12)).unwrap();
+    tc.draw(|frame| render(frame, &state, &committed, None))
+        .unwrap();
+    let bc = tc.backend().buffer().clone();
+    let c1 = find_cell(&bc, 1, "目").expect("当前匹配行");
+    let c2 = find_cell(&bc, 2, "目").expect("普通匹配行");
+    assert_eq!(bc[(c1, 1)].bg, Color::LightYellow);
+    assert!(
+        bc[(c1, 1)].modifier.contains(Modifier::BOLD),
+        "当前匹配加粗"
+    );
+    assert_eq!(bc[(c2, 2)].bg, Color::LightYellow);
+    assert!(
+        !bc[(c2, 2)].modifier.contains(Modifier::BOLD),
+        "非当前匹配不加粗"
+    );
+    let status: String = (0..80u16)
+        .map(|x| bc[(x, 11)].symbol())
+        .collect::<String>()
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect();
+    assert!(
+        status.contains("/目录") && status.contains("n/N"),
+        "状态栏: {status}"
+    );
+
+    // 清除搜索后不再有黄底高亮。
+    let cleared = InputMode::HelpView {
+        scroll: 5,
+        search: None,
+        current: None,
+    };
+    let mut tn = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 12)).unwrap();
+    tn.draw(|frame| render(frame, &state, &cleared, None))
+        .unwrap();
+    let bn = tn.backend().buffer().clone();
+    let n1 = find_cell(&bn, 1, "目").expect("清除后仍显示正文");
+    assert_ne!(bn[(n1, 1)].bg, Color::LightYellow, "清除后无高亮");
+}
+
+#[test]
 fn feat4_help_view_renders_embedded_text_and_scroll() {
     // 颜色敏感（快捷键 fallback 断言）：与主题突变测试串行并复位默认主题。
     let _guard = crate::theme::TEST_LOCK
@@ -772,6 +861,7 @@ fn feat4_help_view_renders_embedded_text_and_scroll() {
     let mode = InputMode::HelpView {
         scroll: 0,
         search: None,
+        current: None,
     };
     let backend = ratatui::backend::TestBackend::new(80, 12);
     let mut terminal = ratatui::Terminal::new(backend).unwrap();
@@ -818,6 +908,7 @@ fn feat4_help_view_renders_embedded_text_and_scroll() {
     let mode2 = InputMode::HelpView {
         scroll: 3,
         search: Some("导航".to_owned()),
+        current: None,
     };
     let mut t2 = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 12)).unwrap();
     t2.draw(|frame| render(frame, &state, &mode2, None))

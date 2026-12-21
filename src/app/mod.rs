@@ -266,16 +266,15 @@ pub(crate) enum InputMode {
     TutorListSearch { input: String, cursor: usize },
     /// 全屏帮助视图（FEAT-4，`:help`）：独立滚动状态（与目录列表无关），
     /// j/k 滚动、/ 搜索（n/N 循环跳转）、q/Esc 关闭返回。
+    /// HELP-UX-4：`current` 记录当前匹配行（`n/N` 循环同步，加粗高亮）。
     HelpView {
         scroll: usize,
         search: Option<String>,
+        current: Option<usize>,
     },
-    /// 帮助搜索输入（FEAT-4）：携带视图滚动与既有搜索词，Enter 提交回视图。
-    HelpSearch {
-        input: String,
-        scroll: usize,
-        search: Option<String>,
-    },
+    /// 帮助搜索输入（FEAT-4/HELP-UX-4）：输入期按 input.trim() 实时高亮，
+    /// Enter 提交回视图，Esc 清除搜索态。
+    HelpSearch { input: String, scroll: usize },
     /// sudo 密码输入模式（M12-3）：写操作 EACCES 后原地重试。
     /// Enter=确认提权，Esc=干净中止（M12-4）。密码 masked 渲染。
     AskPass {
@@ -568,6 +567,100 @@ pub(crate) enum CmdInput {
     Continue,
     Submit,
     Cancel,
+}
+
+/// HELP-UX-4：帮助视图/搜索按键状态机（从 run 循环抽出，便于回归测试）。
+/// 返回 true 表示按键已由帮助模式消费；仅处理 HelpView / HelpSearch。
+/// - HelpView：q/Esc 关闭；j/k 滚动且保留高亮；/ 进入搜索；n/N 循环匹配并
+///   同步 `current` 当前匹配行。
+/// - HelpSearch：输入期仅改 input（渲染按 input.trim() 实时高亮，不触碰
+///   tab.viewer）；Enter 提交定位首个匹配；Esc / 空查询清除搜索态与高亮。
+pub(crate) fn help_mode_key(mode: &mut InputMode, key: KeyEvent) -> bool {
+    match mode {
+        InputMode::HelpView {
+            scroll,
+            search,
+            current,
+        } => {
+            if key.kind != KeyEventKind::Press {
+                return true;
+            }
+            let lines = help_lines();
+            match key.code {
+                KeyCode::Char('q') | KeyCode::Esc => *mode = InputMode::Normal,
+                KeyCode::Char('j') | KeyCode::Down => {
+                    *scroll = (*scroll + 1).min(lines.len().saturating_sub(1));
+                }
+                KeyCode::Char('k') | KeyCode::Up => {
+                    *scroll = scroll.saturating_sub(1);
+                }
+                KeyCode::Char('/') => {
+                    *mode = InputMode::HelpSearch {
+                        input: String::new(),
+                        scroll: *scroll,
+                    };
+                }
+                KeyCode::Char('n') => {
+                    if let Some(q) = search.as_deref().filter(|q| !q.is_empty()) {
+                        let start = current.map(|c| c + 1).unwrap_or(*scroll + 1);
+                        if let Some(idx) = help_find_match(&lines, q, start, true) {
+                            *scroll = idx;
+                            *current = Some(idx);
+                        }
+                    }
+                }
+                KeyCode::Char('N') => {
+                    if let Some(q) = search.as_deref().filter(|q| !q.is_empty()) {
+                        let start = current
+                            .unwrap_or(*scroll)
+                            .saturating_add(lines.len().saturating_sub(1));
+                        if let Some(idx) = help_find_match(&lines, q, start, false) {
+                            *scroll = idx;
+                            *current = Some(idx);
+                        }
+                    }
+                }
+                _ => {}
+            }
+            true
+        }
+        InputMode::HelpSearch { input, scroll } => {
+            let scroll = *scroll;
+            let action = command_input(input, key);
+            let next = match action {
+                CmdInput::Continue => None,
+                CmdInput::Cancel => Some(InputMode::HelpView {
+                    scroll,
+                    search: None,
+                    current: None,
+                }),
+                CmdInput::Submit => {
+                    let query = std::mem::take(input);
+                    let trimmed = query.trim();
+                    if trimmed.is_empty() {
+                        Some(InputMode::HelpView {
+                            scroll,
+                            search: None,
+                            current: None,
+                        })
+                    } else {
+                        let lines = help_lines();
+                        let found = help_find_match(&lines, trimmed, scroll, true);
+                        Some(InputMode::HelpView {
+                            scroll: found.unwrap_or(0),
+                            search: Some(trimmed.to_owned()),
+                            current: found,
+                        })
+                    }
+                }
+            };
+            if let Some(m) = next {
+                *mode = m;
+            }
+            true
+        }
+        _ => false,
+    }
 }
 
 /// V5-2/V5-3：查看区搜索输入态按键（VIEW-CONTRACT §3.4）。
@@ -2800,6 +2893,7 @@ fn run_with_initial_mode(
                                     mode = InputMode::HelpView {
                                         scroll: 0,
                                         search: None,
+                                        current: None,
                                     };
                                 }
                                 Ok(ExecOutcome::Done { msg: m }) => msg = m,
@@ -3317,85 +3411,9 @@ fn run_with_initial_mode(
                         }
                     }
                 }
-                InputMode::HelpView { scroll, search } => {
-                    // FEAT-4：全屏帮助——j/k 滚动、/ 搜索、n/N 跳转、q/Esc 返回。
-                    // 状态仅模式局部，关闭后目录列表光标/滚动不变。
-                    if key.kind == KeyEventKind::Press {
-                        let lines = help_lines();
-                        match key.code {
-                            KeyCode::Char('q') | KeyCode::Esc => mode = InputMode::Normal,
-                            KeyCode::Char('j') | KeyCode::Down => {
-                                *scroll = (*scroll + 1).min(lines.len().saturating_sub(1));
-                            }
-                            KeyCode::Char('k') | KeyCode::Up => {
-                                *scroll = scroll.saturating_sub(1);
-                            }
-                            KeyCode::Char('/') => {
-                                mode = InputMode::HelpSearch {
-                                    input: String::new(),
-                                    scroll: *scroll,
-                                    search: search.take(),
-                                };
-                            }
-                            KeyCode::Char('n') => {
-                                if let Some(q) = search.clone()
-                                    && let Some(idx) =
-                                        help_find_match(&lines, &q, *scroll + 1, true)
-                                {
-                                    *scroll = idx;
-                                }
-                            }
-                            KeyCode::Char('N') => {
-                                if let Some(q) = search.clone()
-                                    && let Some(idx) = help_find_match(
-                                        &lines,
-                                        &q,
-                                        *scroll + lines.len().saturating_sub(1),
-                                        false,
-                                    )
-                                {
-                                    *scroll = idx;
-                                }
-                            }
-                            _ => {}
-                        }
-                    }
-                }
-                InputMode::HelpSearch {
-                    input,
-                    scroll,
-                    search,
-                } => {
-                    // FEAT-4：帮助页搜索输入——Enter 提交定位，Esc 取消回视图。
-                    match command_input(input, key) {
-                        // M122：输入期实时高亮（与 frecency 预览搜索同源）。
-                        CmdInput::Continue => {
-                            if let Some(v) = state.active_tab_mut().viewer.as_mut() {
-                                let q = input.trim();
-                                v.query = (!q.is_empty()).then(|| q.to_owned());
-                                v.match_line = 0;
-                            }
-                        }
-                        CmdInput::Cancel => {
-                            mode = InputMode::HelpView {
-                                scroll: *scroll,
-                                search: search.clone(),
-                            };
-                        }
-                        CmdInput::Submit => {
-                            let query = std::mem::take(input);
-                            let lines = help_lines();
-                            let next = if query.trim().is_empty() {
-                                None
-                            } else {
-                                help_find_match(&lines, query.trim(), *scroll, true).or(Some(0))
-                            };
-                            mode = InputMode::HelpView {
-                                scroll: next.unwrap_or(*scroll),
-                                search: next.map(|_| query.trim().to_owned()),
-                            };
-                        }
-                    }
+                InputMode::HelpView { .. } | InputMode::HelpSearch { .. } => {
+                    // FEAT-4/HELP-UX-4：帮助视图与搜索按键统一走可测状态机。
+                    let _ = help_mode_key(&mut mode, key);
                 }
                 InputMode::AskPass { input, op } => {
                     // M12-3/M12-4：sudo 密码输入。Enter=提权重试；Esc=干净中止

@@ -864,23 +864,74 @@ fn help_shortcut_key_end(line: &str) -> Option<usize> {
     None
 }
 
-/// HELP-UX-3：帮助正文单行渲染——章节标题保留既有 Cyan+BOLD；快捷键列以
+/// HELP-UX-3：帮助正文单行基础 spans——章节标题保留既有 Cyan+BOLD；快捷键列以
 /// 主题强调色加粗，缩进/说明/续行/普通段落保持默认前景。
-fn help_body_line(l: &str) -> Line<'static> {
+fn help_body_spans(l: &str) -> Vec<Span<'static>> {
     if l.starts_with("==") && l.ends_with("==") {
-        return Line::from(Span::styled(
+        return vec![Span::styled(
             l.to_owned(),
             Style::new().fg(Color::Cyan).add_modifier(Modifier::BOLD),
-        ));
+        )];
     }
     if let Some(end) = help_shortcut_key_end(l) {
-        return Line::from(vec![
+        return vec![
             Span::raw(l[..2].to_owned()),
             Span::styled(l[2..end].to_owned(), help_shortcut_style()),
             Span::raw(l[end..].to_owned()),
-        ]);
+        ];
     }
-    Line::from(l.to_owned())
+    vec![Span::raw(l.to_owned())]
+}
+
+/// HELP-UX-4：大小写不敏感子串命中的原始字节区间（与 `help_find_match`
+/// 同源语义）；按字符边界推进，Unicode/中文安全，不产生非法切片。
+pub(crate) fn help_match_ranges(line: &str, query: &str) -> Vec<(usize, usize)> {
+    let q = query.trim().to_lowercase();
+    if q.is_empty() {
+        return Vec::new();
+    }
+    let chars: Vec<(usize, char)> = line.char_indices().collect();
+    let mut out = Vec::new();
+    let mut i = 0usize;
+    while i < chars.len() {
+        let mut lowered = String::new();
+        let mut matched = None;
+        for j in i..chars.len() {
+            lowered.extend(chars[j].1.to_lowercase());
+            if lowered == q {
+                let end = chars.get(j + 1).map(|(b, _)| *b).unwrap_or(line.len());
+                matched = Some((j, end));
+                break;
+            }
+            if !q.starts_with(lowered.as_str()) {
+                break;
+            }
+        }
+        if let Some((j, end)) = matched {
+            out.push((chars[i].0, end));
+            i = j + 1;
+        } else {
+            i += 1;
+        }
+    }
+    out
+}
+
+/// HELP-UX-3/4：单行叠加搜索高亮——全部匹配用黄底黑字（`overlay_query_spans`），
+/// 当前匹配行用更醒目的加粗样式（`overlay_query_spans_bold`）；与快捷键/
+/// 章节标题样式叠加，不互相吞没。
+fn help_body_line(l: &str, query: Option<&str>, current: bool) -> Line<'static> {
+    let mut spans = help_body_spans(l);
+    if let Some(q) = query {
+        for (start, end) in help_match_ranges(l, q) {
+            spans = if current {
+                overlay_query_spans_bold(spans, start, end)
+            } else {
+                overlay_query_spans(spans, start, end)
+            };
+        }
+    }
+    Line::from(spans)
 }
 
 /// M46-7 / HELP-UX-1/2/3：不透明帮助覆盖层（View 与 Search 共用）。
@@ -891,6 +942,7 @@ fn render_help_overlay(
     frame: &mut Frame,
     scroll: usize,
     search: Option<&str>,
+    current: Option<usize>,
     input: Option<&String>,
 ) {
     let area = frame.area();
@@ -908,11 +960,22 @@ fn render_help_overlay(
         ..body_area
     };
     let capacity = content_area.height as usize;
+    // HELP-UX-4：输入期按 input.trim() 实时高亮（不读/不改 tab.viewer）；
+    // 提交后按已存 search 高亮并保留 current 匹配行。
+    let live_query = match input {
+        Some(q) => {
+            let trimmed = q.trim();
+            (!trimmed.is_empty()).then_some(trimmed)
+        }
+        None => search.map(str::trim).filter(|q| !q.is_empty()),
+    };
+    let current_line = if input.is_some() { None } else { current };
     let visible: Vec<Line> = lines
         .iter()
+        .enumerate()
         .skip(scroll)
         .take(capacity)
-        .map(|l| help_body_line(l))
+        .map(|(idx, l)| help_body_line(l, live_query, current_line == Some(idx)))
         .collect();
     frame.render_widget(Paragraph::new(visible), content_area);
     if let Some(q) = input {
@@ -3556,18 +3619,18 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
     // M46-7：帮助页与帮助搜索共用不透明覆盖层——Clear + 背景色，杜绝透出
     // 下层双栏内容；HelpSearch 增加可见输入框（旧实现无渲染分支，按下 `/`
     // 后落到普通双栏，表现为"内容被清空"）。
-    if let InputMode::HelpView { scroll, search } = mode {
-        render_help_overlay(frame, *scroll, search.as_deref(), None);
+    if let InputMode::HelpView {
+        scroll,
+        search,
+        current,
+    } = mode
+    {
+        render_help_overlay(frame, *scroll, search.as_deref(), *current, None);
         crate::app::selection::render_overlay(frame, state);
         return;
     }
-    if let InputMode::HelpSearch {
-        input,
-        scroll,
-        search,
-    } = mode
-    {
-        render_help_overlay(frame, *scroll, search.as_deref(), Some(input));
+    if let InputMode::HelpSearch { input, scroll } = mode {
+        render_help_overlay(frame, *scroll, None, None, Some(input));
         crate::app::selection::render_overlay(frame, state);
         return;
     }

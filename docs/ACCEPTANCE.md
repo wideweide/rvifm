@@ -2590,6 +2590,6 @@
 - [x] HX-1 `:help` 底色与 rvifm 默认背景一致（不硬编码 Black）且不清透下层；无边框、正文自首行起占状态栏上方全屏；文本选区/复制裁剪到正文区（2026-12-21 HELP-UX-1 完成：`feat4_help_view_renders_embedded_text_and_scroll`、`m467_help_overlay_opaque_and_search_input_visible`、`m126_2_help_drag_copies_visible_text`、`m126_2b_help_clip_excludes_border`）
 - [x] HX-2 底部 1 行状态栏：左段 `HELP`（无 ◀/▶）、中段随状态显示标题提示（默认/HelpSearch 输入/已提交搜索）、右段留空；STATUSLINE-CONTRACT §3 有 `HELP` 映射且帮助移出全屏豁免（2026-12-21 HELP-UX-2 完成：`feat4_help_view_renders_embedded_text_and_scroll`、`m467_help_overlay_opaque_and_search_input_visible`）
 - [x] HX-3 快捷键列以主题强调色加粗高亮，说明/续行默认样式，章节标题保留高亮，搜索高亮可叠加（2026-12-21 HELP-UX-3 完成：`feat4_help_view_renders_embedded_text_and_scroll` 断言快捷键 Yellow+BOLD/说明默认/标题 Cyan+BOLD；叠加由 HELP-UX-4 覆盖）
-- [ ] HX-4 `/` 搜索输入期实时高亮全部匹配且不改 `tab.viewer`；Enter 提交后 HelpView 保留高亮与当前匹配加粗，`n/N` 循环定位，Esc/清空清除；`j/k` 滚动不破坏高亮（待确认：HELP-UX-4）
+- [x] HX-4 `/` 搜索输入期实时高亮全部匹配且不改 `tab.viewer`；Enter 提交后 HelpView 保留高亮与当前匹配加粗，`n/N` 循环定位，Esc/清空清除；`j/k` 滚动不破坏高亮（2026-12-21 HELP-UX-4 完成：`help_ux_4_search_live_submit_cycle_and_clear`、`help_ux_4_match_ranges_case_insensitive_and_unicode`、`help_ux_4_search_highlights_live_commit_current_and_clear`）
 - [ ] HX-5 回归测试同步（底色/无边框/状态栏/快捷键/搜索高亮/选区与 `feat4_help_view...`/`m467...`/`m126_2*`）；L0 全绿（待确认：HELP-UX-5）
 - [ ] HX-M 真实终端复验 `:help` 底色/无边框/状态栏/快捷键高亮与 `/` 匹配高亮、`n/N` 定位（人工验收 deferred）

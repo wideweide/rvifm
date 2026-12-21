@@ -2128,6 +2128,149 @@ fn feat4_help_find_match_wraps_and_case_insensitive() {
 }
 
 #[test]
+fn help_ux_4_search_live_submit_cycle_and_clear() {
+    let (_tmp, mut state) = make_state(2);
+    state.active_tab_mut().viewer = Some(crate::tab::ViewerState {
+        query: Some("keep".to_owned()),
+        match_line: 7,
+        ..Default::default()
+    });
+    let key = |code: KeyCode| KeyEvent::new(code, KeyModifiers::NONE);
+    let mut mode = InputMode::HelpView {
+        scroll: 0,
+        search: None,
+        current: None,
+    };
+    // `/` 进入 HelpSearch；输入期只改 input，不触碰底层 tab.viewer。
+    assert!(help_mode_key(&mut mode, key(KeyCode::Char('/'))));
+    assert!(matches!(mode, InputMode::HelpSearch { .. }));
+    for ch in "导航".chars() {
+        assert!(help_mode_key(&mut mode, key(KeyCode::Char(ch))));
+    }
+    match &mode {
+        InputMode::HelpSearch { input, scroll } => {
+            assert_eq!(input, "导航");
+            assert_eq!(*scroll, 0);
+        }
+        _ => panic!("应处于 HelpSearch"),
+    }
+    let viewer = state.active_tab().viewer.as_ref().unwrap();
+    assert_eq!(
+        viewer.query.as_deref(),
+        Some("keep"),
+        "不得误写 viewer.query"
+    );
+    assert_eq!(viewer.match_line, 7, "不得误写 viewer.match_line");
+
+    // Enter 提交：定位首个匹配行并记录 current。
+    assert!(help_mode_key(&mut mode, key(KeyCode::Enter)));
+    let first = match &mode {
+        InputMode::HelpView {
+            scroll,
+            search,
+            current,
+        } => {
+            assert_eq!(search.as_deref(), Some("导航"));
+            assert_eq!(*current, Some(*scroll), "提交后当前匹配=首个匹配行");
+            let idx = current.expect("应有匹配");
+            assert!(help_lines()[idx].contains("导航"));
+            idx
+        }
+        _ => panic!("提交后应回 HelpView"),
+    };
+
+    // j/k 滚动保留搜索与当前匹配（不丢高亮）。
+    let scroll_before = match &mode {
+        InputMode::HelpView { scroll, .. } => *scroll,
+        _ => unreachable!(),
+    };
+    help_mode_key(&mut mode, key(KeyCode::Char('j')));
+    match &mode {
+        InputMode::HelpView {
+            scroll,
+            search,
+            current,
+        } => {
+            assert_eq!(*scroll, scroll_before + 1);
+            assert_eq!(search.as_deref(), Some("导航"));
+            assert_eq!(*current, Some(first));
+        }
+        _ => unreachable!(),
+    }
+
+    // n 循环到下一个匹配并同步 current；N 回到上一个。
+    help_mode_key(&mut mode, key(KeyCode::Char('n')));
+    let next = match &mode {
+        InputMode::HelpView {
+            scroll, current, ..
+        } => {
+            assert_eq!(*current, Some(*scroll), "n 同步滚动与当前匹配");
+            current.expect("下一个匹配")
+        }
+        _ => unreachable!(),
+    };
+    assert_ne!(next, first, "help.txt 中 导航 有多个匹配行");
+    assert!(help_lines()[next].contains("导航"));
+    help_mode_key(&mut mode, key(KeyCode::Char('N')));
+    match &mode {
+        InputMode::HelpView {
+            scroll, current, ..
+        } => {
+            assert_eq!(*current, Some(first), "N 回到上一个匹配");
+            assert_eq!(*scroll, first);
+        }
+        _ => unreachable!(),
+    }
+
+    // Esc 从 HelpSearch 返回并清除搜索态/高亮。
+    help_mode_key(&mut mode, key(KeyCode::Char('/')));
+    for ch in "zzz".chars() {
+        help_mode_key(&mut mode, key(KeyCode::Char(ch)));
+    }
+    help_mode_key(&mut mode, key(KeyCode::Esc));
+    assert!(matches!(
+        mode,
+        InputMode::HelpView {
+            search: None,
+            current: None,
+            ..
+        }
+    ));
+
+    // 空查询提交同样清除搜索态。
+    help_mode_key(&mut mode, key(KeyCode::Char('/')));
+    help_mode_key(&mut mode, key(KeyCode::Char(' ')));
+    help_mode_key(&mut mode, key(KeyCode::Enter));
+    assert!(matches!(
+        mode,
+        InputMode::HelpView {
+            search: None,
+            current: None,
+            ..
+        }
+    ));
+
+    // q 关闭帮助回 Normal。
+    help_mode_key(&mut mode, key(KeyCode::Char('q')));
+    assert!(matches!(mode, InputMode::Normal));
+}
+
+#[test]
+fn help_ux_4_match_ranges_case_insensitive_and_unicode() {
+    assert_eq!(
+        help_match_ranges("Alpha beta ALPHA", "alpha"),
+        vec![(0, 5), (11, 16)]
+    );
+    // 中文按字节边界返回原始区间。
+    let line = "进入目录/归档";
+    let ranges = help_match_ranges(line, "目录");
+    assert_eq!(ranges.len(), 1);
+    let (s, e) = ranges[0];
+    assert_eq!(&line[s..e], "目录");
+    assert!(help_match_ranges(line, "  ").is_empty());
+}
+
+#[test]
 fn feat4_help_close_preserves_list_state() {
     // 关闭后返回原列表，光标/滚动不变（帮助状态仅模式局部）。
     let (_tmp, mut state) = make_state(3);
@@ -2135,6 +2278,7 @@ fn feat4_help_close_preserves_list_state() {
     let mode = InputMode::HelpView {
         scroll: 5,
         search: None,
+        current: None,
     };
     let backend = ratatui::backend::TestBackend::new(80, 10);
     let mut terminal = ratatui::Terminal::new(backend).unwrap();

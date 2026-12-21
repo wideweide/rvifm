@@ -1128,6 +1128,7 @@ fn m126_2_help_drag_copies_visible_text() {
     let mode = InputMode::HelpView {
         scroll: 0,
         search: None,
+        current: None,
     };
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 20)).unwrap();
     draw_and_snapshot(&mut terminal, &mut state, &mode, None).unwrap();
@@ -1290,6 +1291,7 @@ fn m126_2b_help_clip_excludes_border() {
     let mode = InputMode::HelpView {
         scroll: 0,
         search: None,
+        current: None,
     };
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(40, 12)).unwrap();
     draw_and_snapshot(&mut terminal, &mut state, &mode, None).unwrap();

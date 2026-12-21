@@ -1122,6 +1122,7 @@ fn m467_help_overlay_opaque_and_search_input_visible() {
                 &InputMode::HelpView {
                     scroll: 0,
                     search: None,
+                    current: None,
                 },
                 None,
             )
@@ -1151,7 +1152,6 @@ fn m467_help_overlay_opaque_and_search_input_visible() {
                 &InputMode::HelpSearch {
                     input: "filter".to_owned(),
                     scroll: 0,
-                    search: None,
                 },
                 None,
             )
