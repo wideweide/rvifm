@@ -2370,3 +2370,4 @@
 - [x] UX-FIX-1222-3 归档/远端 Ctrl-G 与右键 Info：统一 `current_item_info`，归档路径 `host:/inner/path` + 元数据；回归（2026-12-21 完成：`archive_ctrl_g_and_context_info_show_host_inner_path`）
 - [x] UX-FIX-1222-4 历史栈修复：左右 pane 独立历史、`:tabnew` 重置历史、L/R 导航入栈、`:histprev`/`:histnext`/`:history` 焦点 pane、`jump_to` 真实导航入栈与评分记录、出口刷写/近期合并含右栏；回归（2026-12-21 完成：`ux_fix_1222_*`）
 - [x] UX-FIX-1222-5 验收与文档同步：FEAT-1/NAV-1/NAV-2/NAV-3/ACCEPTANCE §230/SPEC/STATE/NOTES/TASKS/GUIDE 同步；L0 全过
+- [x] UX-FIX-1222-6 历史菜单 `dd` 需两次按键：单按 `d` 只提示不删除，第二次 `d` 才移除当前历史条目；其它键清除 pending；回归（2026-12-21 完成：`ux_fix_1222_history_menu_dd_removes_only_after_two_presses`，见 SPEC UX-FIX-1222 §4、NOTES「UX-FIX-1222-6」）

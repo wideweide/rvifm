@@ -1369,7 +1369,10 @@ fn nav2_exec_showhistory_and_render() {
         Ok(ExecOutcome::ShowHistory)
     );
     // 渲染：popup 内含路径与"当前"标记，菜单外遮罩。
-    let mode = InputMode::HistoryMenu { cursor: 1 };
+    let mode = InputMode::HistoryMenu {
+        cursor: 1,
+        d_pending: false,
+    };
     let backend = ratatui::backend::TestBackend::new(80, 24);
     let mut terminal = ratatui::Terminal::new(backend).unwrap();
     terminal

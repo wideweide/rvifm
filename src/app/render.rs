@@ -3950,7 +3950,7 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         );
         return;
     }
-    if let InputMode::HistoryMenu { cursor } = mode {
+    if let InputMode::HistoryMenu { cursor, d_pending } = mode {
         // M16 NAV-2：历史菜单浮窗（居中遮罩；条目 live 取自 history[..=hist_pos]）。
         let area = frame.area();
         frame.render_widget(ratatui::widgets::Clear, area);
@@ -3983,10 +3983,11 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
             })
             .collect();
         frame.render_widget(
-            Paragraph::new(lines).block(
-                ratatui::widgets::Block::bordered()
-                    .title("目录历史（Enter=导航 dd=移除 Esc=关闭）"),
-            ),
+            Paragraph::new(lines).block(ratatui::widgets::Block::bordered().title(if *d_pending {
+                "目录历史（再按 d 移除该条 / Esc 取消）"
+            } else {
+                "目录历史（Enter=导航 dd=移除 Esc=关闭）"
+            })),
             popup,
         );
         return;

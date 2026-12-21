@@ -4791,3 +4791,11 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
      - `jump_to` 原左栏分支手写 `history.push(旧 location)` 且不改 `hist_pos`/不截断 forward，右栏分支不写历史，且 `quickjump`/`:bmgo`/选择器调用方多处未记录访问评分；修复为统一 `navigate_to`（目标入栈/截断 forward），按真实侧别 `active_side()`（含投影期）通过 `record_live_visit_path`/`record_file_open` 记录，`collect_session_records` 与 `merge_session_visits` 覆盖左右 pane 历史（seen key 含 side 与 `live_recorded` 对齐）。
      - 既有测试盲区：`nav3_histprev...` 用 `push_tab(Tab::from_physical)` 未覆盖 `:tabnew` cloned_view；`collect_session_records` 只测左栏；`jump_to` 测试只断言 history 长度未断言入栈内容/评分；本轮新增 `ux_fix_1222_*` 回归覆盖。
 - **验证**：`fix3_dd_inside_archive_is_noop`（dd/DD/可视只读）、`archive_ctrl_g_and_context_info_show_host_inner_path`、`ux_fix_1222_scroll_burst_coalesces_and_preserves_other_event`、`ux_fix_1222_panes_have_independent_history_and_tabnew_resets`、`ux_fix_1222_quickjump_and_right_pane_navigation_history_and_score`；真实二进制 tmux：归档 dd 状态栏提示「归档视图只读（解压后可修改）」，Ctrl-G 显示 `host:/readme.md`（无 `://`），3 连发 SGR wheel 仅移动 1 条目，左 `l` 历史含 root/a、新 tab 历史仅当前 root（后续右栏历史见单测/复验）。
+
+
+### UX-FIX-1222-6 历史菜单单按 `d` 即删除（2026-12-21 用户验收反馈）
+
+- **复现**：进入 `:history` 菜单后对某条记录按一次 `d`，记录被立刻移除；菜单标题与 help/SPEC 约定为 `dd` 移除。
+- **根因**：`InputMode::HistoryMenu` 的按键分支直接匹配 `KeyCode::Char('d')` 调用 `focused_history_remove`，没有二次按键阶段；`HistoryMenu { cursor }` 也没有 pending 字段。该分支内嵌在主事件循环局部闭包中，既有测试只直调 `history_menu_nav`/渲染，未覆盖菜单按键。
+- **修复**：`InputMode::HistoryMenu` 增 `d_pending`；抽出 `history_menu_key()`（可测）处理菜单按键：首按 `d` 仅置 `d_pending`（`msg` 提示「再按 d 移除该条历史」；菜单模式遮罩不显示状态栏，故 pending 期浮窗标题改为「目录历史（再按 d 移除该条 / Esc 取消）」），第二次 `d` 才移除；`j/k/↑/↓/Enter/l/Esc/q` 及未识别键清 pending。新增回归 `ux_fix_1222_history_menu_dd_removes_only_after_two_presses`（含标题提示渲染断言）；tmux 实测单按 d 列表不变、第二次 d 移除。
+- **门禁**：补测后 L0 全过（fmt/clippy/build/test/harness_check/--version/--help）。

@@ -1573,6 +1573,124 @@ fn ux_fix_1222_quickjump_and_right_pane_navigation_history_and_score() {
 }
 
 #[test]
+fn ux_fix_1222_history_menu_dd_removes_only_after_two_presses() {
+    let tmp = TempDir::new().unwrap();
+    for name in ["a", "b"] {
+        fs::create_dir(tmp.path().join(name)).unwrap();
+    }
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let root_loc = state.active_tab().location.clone();
+    let a_loc = Location::Physical(tmp.path().join("a"));
+    state.active_tab_mut().history = vec![
+        root_loc,
+        a_loc.clone(),
+        Location::Physical(tmp.path().join("b")),
+    ];
+    state.active_tab_mut().hist_pos = 2;
+    let mut cursor = 1usize;
+    let mut d_pending = false;
+    let mut msg = None;
+    let key = |c| KeyEvent::new(c, KeyModifiers::NONE);
+    // 单按 d：只置 pending 并提示，不移除。
+    let closed = history_menu_key(
+        &mut state,
+        &mut cursor,
+        &mut d_pending,
+        key(KeyCode::Char('d')),
+        &mut msg,
+    );
+    assert!(!closed);
+    assert!(d_pending);
+    assert_eq!(state.active_tab().history.len(), 3, "单按 d 不得移除");
+    assert!(
+        msg.as_deref().unwrap_or_default().contains("再按 d"),
+        "单按 d 应提示二次确认: {msg:?}"
+    );
+    // 菜单渲染标题在 pending 期显示「再按 d 移除该条」。
+    let mode = InputMode::HistoryMenu { cursor, d_pending };
+    let backend = ratatui::backend::TestBackend::new(80, 24);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal
+        .draw(|frame| render(frame, &state, &mode, None))
+        .unwrap();
+    let buf = terminal.backend().buffer().clone();
+    let all: String = (0..24u16)
+        .flat_map(|y| (0..80u16).map(move |x| (x, y)))
+        .map(|(x, y)| buf[(x, y)].symbol())
+        .collect();
+    // 宽字符在 TestBackend 中占两格（第二格为空格），比较时去空格。
+    let compact: String = all.chars().filter(|c| !c.is_whitespace()).collect();
+    assert!(
+        compact.contains("目录历史（再按d移除该条"),
+        "pending 期标题应提示再按 d 移除"
+    );
+    // 其它键清除 pending；随后单按 d 仍只提示不删。
+    let _ = history_menu_key(
+        &mut state,
+        &mut cursor,
+        &mut d_pending,
+        key(KeyCode::Char('j')),
+        &mut msg,
+    );
+    assert!(!d_pending);
+    assert_eq!(cursor, 2);
+    let _ = history_menu_key(
+        &mut state,
+        &mut cursor,
+        &mut d_pending,
+        key(KeyCode::Up),
+        &mut msg,
+    );
+    assert_eq!(cursor, 1);
+    let _ = history_menu_key(
+        &mut state,
+        &mut cursor,
+        &mut d_pending,
+        key(KeyCode::Char('d')),
+        &mut msg,
+    );
+    assert_eq!(state.active_tab().history.len(), 3, "j/k 后单按 d 仍不删");
+    // 连续第二次 d 才移除 cursor=1（a）。
+    let _ = history_menu_key(
+        &mut state,
+        &mut cursor,
+        &mut d_pending,
+        key(KeyCode::Char('d')),
+        &mut msg,
+    );
+    assert!(!d_pending);
+    assert_eq!(state.active_tab().history.len(), 2);
+    assert!(
+        !state.active_tab().history.contains(&a_loc),
+        "第二次 d 应移除选中条目 a"
+    );
+    // 当前条目（hist_pos）不可移除；Esc 关闭。
+    let _ = history_menu_key(
+        &mut state,
+        &mut cursor,
+        &mut d_pending,
+        key(KeyCode::Char('d')),
+        &mut msg,
+    );
+    let _ = history_menu_key(
+        &mut state,
+        &mut cursor,
+        &mut d_pending,
+        key(KeyCode::Char('d')),
+        &mut msg,
+    );
+    assert_eq!(msg.as_deref(), Some("当前视图不可移除"));
+    let closed = history_menu_key(
+        &mut state,
+        &mut cursor,
+        &mut d_pending,
+        key(KeyCode::Esc),
+        &mut msg,
+    );
+    assert!(closed);
+}
+
+#[test]
 fn repro_right_pane_paste_cursor_on_pasted() {
     // 端到端：右栏粘贴 data.json（test cfg 同步刷新）→ 光标应落在 data.json。
     let left = TempDir::new().unwrap();

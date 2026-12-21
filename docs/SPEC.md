@@ -4357,7 +4357,7 @@ append_rules = [
 3. **归档/远端成员详情**：归档内成员任意焦点 pane 按 `Ctrl-G` 或右键 Info 均打开文件详情，显示 `host:/inner/path` 路径与名称/类型/大小/权限/修改时间等元数据；右键 Info 与 Ctrl-G 同源；`..` 行保持仅导航提示。
 4. **历史栈按 tab 且按 pane 独立**：
    - 左右 pane 各自持有 `history`/`hist_pos`，互不污染；`:tabnew` 克隆视图时两 pane 历史重置为各自当前落点（不继承源 tab 旧历史）。
-   - 左/右 pane 的 `l`/`Enter`/`h`/`:cd`/`:mk`/frecency 跳转/`'`/`:bmgo` 等真实导航均按焦点 pane 入历史并截断 forward；`:histprev`/`:histnext`、`:history` 菜单、菜单 Enter 导航 / dd 移除均作用于当前焦点 pane 历史。
+   - 左/右 pane 的 `l`/`Enter`/`h`/`:cd`/`:mk`/frecency 跳转/`'`/`:bmgo` 等真实导航均按焦点 pane 入历史并截断 forward；`:histprev`/`:histnext`、`:history` 菜单、菜单 Enter 导航 / dd 移除均作用于当前焦点 pane 历史。**菜单内 `dd` 移除必须两次 `d`**：单按 `d` 只置 pending（不删除），菜单标题在 pending 期显示「再按 d 移除该条 / Esc 取消」提示，第二次 `d` 才移除当前条目；期间按其它移动/导航/关闭键清除 pending（2026-12-21 用户验收反馈补入：原实现单按 `d` 即删）。
    - 会话退出刷写（`collect_session_records`）与 `:recent` 会话合并（`merge_session_visits`）覆盖左右 pane 历史；所有真实导航（含 `'` 快速跳转、`:bmgo`、`o`/`:j`/`:J` 跳转）按实际侧别更新 `live_recorded`/文件打开记录，满足「跳转即真实导航：history 入栈、面包屑更新、会话评分更新（退出时事件追加）」。`dispatch_right_pane` 投影同步交换 history/hist_pos，移除投影期截断左历史的旧补丁，保持右栏导航只写右历史。
 
 **SIMPLIFIED**：历史仍为会话内存态、不持久化；仅目录/归档/远端导航视图（不含命令行/搜索历史）；右栏 `h` 等自按钮导航写入右栏自身历史。

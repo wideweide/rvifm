@@ -303,8 +303,9 @@ pub(crate) enum InputMode {
         items: Vec<crate::opener::OpenMenuEntry>,
     },
     /// 目录历史菜单（M16 NAV-2）：`cursor` = 历史条目下标（live 渲染
-    /// `history[..=hist_pos]`）；Enter/l 导航、dd 移除、Esc/q 关闭。
-    HistoryMenu { cursor: usize },
+    /// `history[..=hist_pos]`）；Enter/l 导航、dd 移除（`d_pending` 记录已按
+    /// 第一次 `d`，第二次才移除，FIX-1222-6）、Esc/q 关闭。
+    HistoryMenu { cursor: usize, d_pending: bool },
     /// 查看器搜索输入（M17 VIEW-1）：Enter 提交定位，Esc 取消。
     ViewerSearch { input: String },
     /// 排序对话框（M18-1）：`cursor` = 高亮字段；`desc` = 空格切换的
@@ -890,6 +891,57 @@ pub(crate) fn tutor_list_key(
         KeyCode::Char('d') if *cursor < modules_len => TutorListOutcome::Reset(*cursor),
         _ => TutorListOutcome::None,
     }
+}
+
+/// 历史菜单按键处理（M16 NAV-2 / FIX-1222 / FIX-1222-6；run 循环与测试共用）。
+/// 返回 `true` 表示关闭菜单。`dd` 移除需连续两次 `d`：首按只置 `d_pending`
+/// 并提示，第二次才移除当前条目；其它按键清除 pending。
+pub(crate) fn history_menu_key(
+    state: &mut AppState,
+    cursor: &mut usize,
+    d_pending: &mut bool,
+    key: KeyEvent,
+    msg: &mut Option<String>,
+) -> bool {
+    if key.kind != KeyEventKind::Press {
+        return false;
+    }
+    let max_idx = state.active_tab().focused_hist_pos();
+    match key.code {
+        KeyCode::Esc | KeyCode::Char('q') => return true,
+        KeyCode::Down | KeyCode::Char('j') => {
+            *cursor = (*cursor + 1).min(max_idx);
+            *d_pending = false;
+        }
+        KeyCode::Up | KeyCode::Char('k') => {
+            *cursor = cursor.saturating_sub(1);
+            *d_pending = false;
+        }
+        KeyCode::Enter | KeyCode::Char('l') => {
+            let idx = *cursor;
+            *d_pending = false;
+            history_menu_nav(state, idx, msg);
+            return true;
+        }
+        KeyCode::Char('d') => {
+            if *d_pending {
+                *d_pending = false;
+                let idx = *cursor;
+                if state.active_tab_mut().focused_history_remove(idx) {
+                    *cursor = (*cursor).min(state.active_tab().focused_hist_pos());
+                } else {
+                    *msg = Some("当前视图不可移除".to_owned());
+                }
+            } else {
+                *d_pending = true;
+                *msg = Some("再按 d 移除该条历史".to_owned());
+            }
+        }
+        _ => {
+            *d_pending = false;
+        }
+    }
+    false
 }
 
 /// M67-3：进入向导会话时把左右两栏定位到沙箱目录（已清理则重建）。
@@ -2965,7 +3017,10 @@ fn run_with_initial_mode(
                                 Ok(ExecOutcome::ShowHistory) => {
                                     // M16 NAV-2 / FIX-1222：:history → 焦点 pane 历史菜单。
                                     let cur = state.active_tab().focused_hist_pos();
-                                    mode = InputMode::HistoryMenu { cursor: cur };
+                                    mode = InputMode::HistoryMenu {
+                                        cursor: cur,
+                                        d_pending: false,
+                                    };
                                 }
                                 Ok(ExecOutcome::EnterLiveFind {
                                     normal,
@@ -4232,33 +4287,11 @@ fn run_with_initial_mode(
                         }
                     }
                 }
-                InputMode::HistoryMenu { cursor } => {
-                    // M16 NAV-2 / FIX-1222：历史菜单——按焦点 pane 历史操作。
-                    if key.kind == KeyEventKind::Press {
-                        let max_idx = state.active_tab().focused_hist_pos();
-                        match key.code {
-                            KeyCode::Esc | KeyCode::Char('q') => mode = InputMode::Normal,
-                            KeyCode::Down | KeyCode::Char('j') => {
-                                *cursor = (*cursor + 1).min(max_idx);
-                            }
-                            KeyCode::Up | KeyCode::Char('k') => {
-                                *cursor = cursor.saturating_sub(1);
-                            }
-                            KeyCode::Enter | KeyCode::Char('l') => {
-                                let idx = *cursor;
-                                mode = InputMode::Normal;
-                                history_menu_nav(&mut state, idx, &mut msg);
-                            }
-                            KeyCode::Char('d') => {
-                                let idx = *cursor;
-                                if state.active_tab_mut().focused_history_remove(idx) {
-                                    *cursor = (*cursor).min(state.active_tab().focused_hist_pos());
-                                } else {
-                                    msg = Some("当前视图不可移除".to_owned());
-                                }
-                            }
-                            _ => {}
-                        }
+                InputMode::HistoryMenu { cursor, d_pending } => {
+                    // M16 NAV-2 / FIX-1222 / FIX-1222-6：历史菜单——按焦点 pane
+                    // 历史操作；`dd` 需两次按键，单按 `d` 只提示不删除。
+                    if history_menu_key(&mut state, cursor, d_pending, key, &mut msg) {
+                        mode = InputMode::Normal;
                     }
                 }
                 InputMode::ContextMenu { cursor } => {
