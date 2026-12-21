@@ -134,6 +134,72 @@ impl DockerFs {
         parse_find_printf(&String::from_utf8_lossy(&stdout))
     }
 
+    /// DOCKER-5：容器内执行命令并要求退出码 0（参数直传，不经 shell，
+    /// 路径含空格安全）。
+    fn exec_ok(&self, cmd: &[&str]) -> Result<(), RemoteError> {
+        let (_, code) = self.exec_capture(cmd)?;
+        if code == 0 {
+            Ok(())
+        } else {
+            Err(RemoteError::Other(format!(
+                "exec `{}` 退出码 {code}",
+                cmd.join(" ")
+            )))
+        }
+    }
+
+    /// DOCKER-5：写操作前置条件——非运行容器只读（DOCKER-CONTRACT §7）。
+    fn ensure_writable(&self) -> Result<(), RemoteError> {
+        if self.running {
+            Ok(())
+        } else {
+            Err(RemoteError::PermissionDenied(
+                "容器未运行：只读浏览（DOCKER-CONTRACT §7）".to_owned(),
+            ))
+        }
+    }
+
+    /// DOCKER-5：单文件 tar 流（upload_to_container 解压到目标目录）。
+    fn upload_file(&self, path: &Path, data: &[u8]) -> Result<(), RemoteError> {
+        use bollard::query_parameters::UploadToContainerOptionsBuilder;
+        self.ensure_writable()?;
+        let name = path
+            .file_name()
+            .ok_or_else(|| RemoteError::Other(format!("无效路径: {}", path.display())))?
+            .to_string_lossy()
+            .into_owned();
+        let mut builder = tar::Builder::new(Vec::new());
+        let mut header = tar::Header::new_gnu();
+        header.set_size(data.len() as u64);
+        header.set_mode(0o644);
+        header.set_mtime(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_secs(),
+        );
+        header.set_entry_type(tar::EntryType::Regular);
+        header.set_cksum();
+        builder
+            .append_data(&mut header, &name, data)
+            .map_err(|e| RemoteError::Other(format!("tar 打包失败: {e}")))?;
+        let tar = builder
+            .into_inner()
+            .map_err(|e| RemoteError::Other(format!("tar 打包失败: {e}")))?;
+        let parent = path.parent().unwrap_or(Path::new("/"));
+        let parent_str = parent.to_string_lossy().replace('\\', "/");
+        let options = UploadToContainerOptionsBuilder::default()
+            .path(&parent_str)
+            .build();
+        self.client
+            .block_on(self.client.docker().upload_to_container(
+                &self.container,
+                Some(options),
+                bollard::body_full(tar.into()),
+            ))
+            .map_err(|e| classify_docker_error(&e))
+    }
+
     /// DOCKER-4：exec 元数据（GNU/busybox stat）。
     fn metadata_exec(&self, path: &Path) -> Result<RemoteMeta, RemoteError> {
         let p = path.to_string_lossy().replace('\\', "/");
@@ -365,6 +431,35 @@ impl RemoteFs for DockerFs {
             return Ok(entries);
         }
         self.list_archive(path)
+    }
+
+    fn write(&self, path: &Path, data: &[u8]) -> Result<(), RemoteError> {
+        self.upload_file(path, data)
+    }
+
+    fn create_dir(&self, path: &Path) -> Result<(), RemoteError> {
+        self.ensure_writable()?;
+        let p = path.to_string_lossy().replace('\\', "/");
+        self.exec_ok(&["mkdir", "-p", &p])
+    }
+
+    fn remove_permanent(&self, path: &Path) -> Result<(), RemoteError> {
+        self.ensure_writable()?;
+        let p = path.to_string_lossy().replace('\\', "/");
+        self.exec_ok(&["rm", "-f", &p])
+    }
+
+    fn remove_dir(&self, path: &Path) -> Result<(), RemoteError> {
+        self.ensure_writable()?;
+        let p = path.to_string_lossy().replace('\\', "/");
+        self.exec_ok(&["rmdir", &p])
+    }
+
+    fn rename(&self, from: &Path, to: &Path) -> Result<(), RemoteError> {
+        self.ensure_writable()?;
+        let a = from.to_string_lossy().replace('\\', "/");
+        let b = to.to_string_lossy().replace('\\', "/");
+        self.exec_ok(&["mv", &a, &b])
     }
 
     /// DOCKER-3：archive 列表因 LIST_CAP 截断时为 true（调用方提示不完整）。
@@ -642,6 +737,46 @@ mod tests {
                 // 且已解析条目仍可用（DOCKER-CONTRACT §3 complete:false 语义）。
             }
         }
+    }
+
+    /// DOCKER-5：有可写测试容器时 write/rename/remove 往返可用；否则跳过。
+    /// 手动准备：`docker run -d --name rvifm-docker-test busybox sleep 300`
+    #[test]
+    fn docker_5_write_rename_remove_roundtrip_when_test_container_available() {
+        let Ok(fs) = DockerFs::connect("rvifm-docker-test") else {
+            return;
+        };
+        if !fs.is_running() {
+            return;
+        }
+        let dir = Path::new("/tmp/rvifm-docker-test");
+        fs.create_dir(dir).expect("mkdir");
+        let file = dir.join("a b.txt");
+        fs.write(&file, b"hello docker\n").expect("write");
+        assert_eq!(fs.read(&file).unwrap(), b"hello docker\n");
+        let renamed = dir.join("c.txt");
+        fs.rename(&file, &renamed).expect("rename");
+        assert!(fs.metadata(&renamed).unwrap().size > 0);
+        fs.remove_permanent(&renamed).expect("rm");
+        assert!(fs.metadata(&renamed).is_err());
+        fs.remove_dir(dir).expect("rmdir");
+    }
+
+    /// 非运行容器写操作必须只读拒绝。
+    #[test]
+    fn docker_5_stopped_container_is_read_only() {
+        // 用不存在的容器无法构造 DockerFs；此处用真实已停止容器（v2raya）
+        // 可用时验证，否则跳过。
+        let Ok(fs) = DockerFs::connect("v2raya") else {
+            return;
+        };
+        if fs.is_running() {
+            return;
+        }
+        assert!(matches!(
+            fs.write(Path::new("/tmp/x"), b"x"),
+            Err(RemoteError::PermissionDenied(_))
+        ));
     }
 
     /// DOCKER-4：有本地测试容器时 read/metadata 可用；否则跳过。

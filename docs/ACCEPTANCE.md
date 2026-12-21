@@ -2611,7 +2611,7 @@
 - [x] D-2 `:docker` 列出运行中与已停止容器；`:docker attach <name>` 与 `:remote docker://<name>` 进入容器根；面包屑 `docker:<name>:/path`（2026-12-21 DOCKER-2 完成：`docker_2_container_select_overlay_lists_and_highlights`、`docker_2_attach_enters_container_root_when_test_container_available`（busybox 实测）、`docker_2_command_usage_errors`；`docker:<name>:/path` 由 `Location::Remote` 显示规则承载）
 - [x] D-3 运行中容器 exec 列目录正确（含权限/大小/mtime）；停止容器 archive 回退可列成员；含空格/符号链接文件名不错乱；超 `LIST_CAP` 有 `complete:false` 提示（2026-12-21 DOCKER-3 完成：`docker_3_parse_find_printf_robust_names`、`docker_3_exec_or_archive_list_when_test_container_available`（Ubuntu GNU find / busybox / caddy 实测）；`RemoteFs::list_truncated` 在 `:docker attach` 消息提示不完整）
 - [x] D-4 容器内文本文件可预览（受 `PREVIEW_LIMIT`）；大文件仅元数据；复用 PreviewRenderer 高亮正常（2026-12-21 DOCKER-4 完成：`docker_4_read_and_metadata_when_test_container_available` 验证 read/metadata 上限与目录元数据；预览渲染复用既有 PreviewRenderer 链路，真实终端 `w` 复验归 D-M）
-- [ ] D-5 本地→容器 `p` 后文件进入容器、`u` 撤销消失；容器→本地复制后 `u` 撤销；超限写入标记不可撤销并提示（待确认：DOCKER-5）
+- [ ] D-5 本地→容器 `p` 后文件进入容器、`u` 撤销消失；容器→本地复制后 `u` 撤销；超限写入标记不可撤销并提示（deferred：DOCKER-5 已完成写/改名/删除原语与只读拒绝（`docker_5_*`），端到端 `p`/`u` 与超限不可撤销提示待续）
 - [ ] D-6 容器内文件可编辑保存；编辑期间外部修改触发冲突提示；撤销边界符合定义（待确认：DOCKER-6）
 - [ ] D-7 DOCKER-CONTRACT/GUIDE/ACCEPTANCE/NOTES 一致（待确认：DOCKER-7）
 - [ ] D-M 真实 Docker daemon 上的容器浏览/复制/编辑人工复验（人工验收 deferred；无 daemon 的 CI 只跑纯解析与错误分类测试）

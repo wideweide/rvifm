@@ -4866,3 +4866,9 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **元数据来源**：运行中容器 exec `stat -c '%s\0%Y\0%F\0'`（GNU/busybox 均支持）；失败或未运行回退 archive 首条目 tar 头（大小/mtime/类型）。目录元数据仅头部，不递归读取。
 - **预览复用**：`read`/`metadata` 走既有 RemoteFs → PreviewRenderer 链路，不新增预览实现。
 - **验证**：`docker_4_read_and_metadata_when_test_container_available`（busybox：`/etc` 目录元数据、`/etc/hostname` 读取且 ≤ PREVIEW_LIMIT）；无 daemon 时跳过。
+
+### DOCKER-5 实现记录（2026-12-21，部分完成）
+
+- **已落地**：`DockerFs::write` 用单文件 tar 流 + `upload_to_container` 解压到父目录；`create_dir`/`rename`/`remove_permanent`/`remove_dir` 用 exec 直传参数（不经 shell，路径含空格安全）；非运行容器统一 `PermissionDenied` 只读。既有粘贴管道据此完成本地→容器上传与容器→本地下载，新文件撤销复用 `RemoteUndo::Create`（undo = 容器内删除）。
+- **未完成（TASKS DOCKER-5 待续）**：整选打包为单个 tar 流；覆盖已有文件的撤销（需保存原内容，现有 `RemoteUndo` 无此变体）；超过大小上限的写入标记不可撤销并在状态栏提示。
+- **验证**：`docker_5_write_rename_remove_roundtrip_when_test_container_available`（busybox：mkdir/write/read/rename/rm/rmdir）、`docker_5_stopped_container_is_read_only`（已停止容器 v2raya 存在时）；无 daemon 时跳过。
