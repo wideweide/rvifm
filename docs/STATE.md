@@ -10,7 +10,7 @@
 - **下一步**：1) 无待执行任务；人工 deferred 项见下节，可随时补验后勾选（HELP-UX 真实终端视觉复验见 ACCEPTANCE §231 HX-M）；2) 发版仅在用户明确指令下按 PLAN §4 执行（须先写 Release 摘要 `docs/release-notes/v<x.y.z>.md`，缺摘要时 release job 失败）。
 - **阻塞项**：无。人工 deferred 项不阻塞自动续轮（见下节）。
 - **预算**：控制原则见 AGENTS §3（一轮一任务、只注入相关 SPEC 片段、同一任务 3 轮不过验收即 deferred、预算不足时按 MDO 落地并暂停）。
-- **最近 L1 CI**：run `50484713243`（`ec503bc`，2026-12-19）completed failure；失败 job `test (windows-latest)`、`test (macos-latest)`，其余 job（ubuntu test / fuzz / supply-chain / harness consistency）success；本轮 UX-FIX-1222 提交推送，新 run 异步核对、不阻塞（仅保留最近一条）。
+- **最近 L1 CI**：run `50795699566`（`3c45d48`，2026-12-21）queued，结论待异步核对（未写「全绿」；仅保留最近一条）。
 - **L0 本地门禁**：`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo build`、`cargo test -- --test-threads=1`（1190 lib + 14 CLI 串行）、`python3 scripts/harness_check.py .`、`--version` / `--help` 全部通过（HELP-UX-5 提交前；本机 rustc 偶发 SIGSEGV/ICE，重试通过；`ux_fix_1220_6` 曾一次时序抖动，单跑通过）。
 
 ## 人工 deferred（不阻塞，可随时补验）
