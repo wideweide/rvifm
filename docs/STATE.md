@@ -15,10 +15,10 @@
 
 ## 人工 deferred（不阻塞，可随时补验）
 
-- 最近批次：UX-FIX-1222-7 Ctrl-O/W 等修复（ACCEPTANCE 354 行待用户复验）、UX-FIX-1218 视觉/交互、FIX-21-M（foot+tmux HiDPI 图片）、PIMG-3（重启新 debug 二进制加载耗时）、IMGUX / IMGUX-FIX / IMGUX-FIX2/3/4 图片网格与翻页观感、PREVIEW-FIX / PP-8 / PP-8-S2 真实终端与 214MB PDF 视觉、SCROLL-FIX、FRE-INTEG / FI-6、FPUI-6 等。
+- 最近批次：UX-FIX-1222-7 Ctrl-O/W 等修复（ACCEPTANCE 354 行 2026-12-21 用户复验通过）、UX-FIX-1218 视觉/交互、FIX-21-M（foot+tmux HiDPI 图片）、PIMG-3（重启新 debug 二进制加载耗时）、IMGUX / IMGUX-FIX / IMGUX-FIX2/3/4 图片网格与翻页观感、PREVIEW-FIX / PP-8 / PP-8-S2 真实终端与 214MB PDF 视觉、SCROLL-FIX、FRE-INTEG / FI-6、FPUI-6 等。
 - 长期项（TASKS 仍 deferred 5 项）：M91-6（1GB 断网验收）、M94-3（fuzz 24h）、I18N-4 / I18N-5、IME-FOCUS-4（真实桌面，X11 待测）。
 - 已在本批关闭/移除：M11-6、FIX-9-CI、FIX-9-M1、GAP-3、M117-5、M40-4 + M94-2、UX-FIX-1219-M（2026-12-20 用户实测四项全过）、M85-1b（2026-12-20 用户裁决放弃，无成熟开源磁盘缓存方案）。
-- 详细条目与实际状态以 `docs/TASKS.md` 中 `[deferred]` 与 `docs/ACCEPTANCE.md` 未勾项为准（ACCEPTANCE 未勾 79 项，以 `grep -c "\[ \]" docs/ACCEPTANCE.md` 实测为准）。
+- 详细条目与实际状态以 `docs/TASKS.md` 中 `[deferred]` 与 `docs/ACCEPTANCE.md` 未勾项为准（ACCEPTANCE 未勾 78 项，以 `grep -c "\[ \]" docs/ACCEPTANCE.md` 实测为准）。
 
 ## 质量门禁与环境
 

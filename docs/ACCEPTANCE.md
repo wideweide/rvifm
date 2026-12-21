@@ -351,7 +351,7 @@
 - [x] 浏览 a → b → c 后 `:histprev` 回到 b、再回到 a；`:histnext` 前进回 b、c。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 UX-FIX-1222 修复左右 pane 独立历史/焦点 pane histprev/next，回归 `ux_fix_1222_panes_have_independent_history_and_tabnew_resets`；2026-12-21 用户人工验证通过）
 - [x] 在 b 处 `:cd d` 截断 forward：`:histnext` 提示无前进，不跳转。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 UX-FIX-1222 焦点 pane `:cd` 走 navigate_to 截断 forward，既有 `nav3_*` + 新回归；2026-12-21 用户人工验证通过）
 - [x] tab A 中后退/前进不影响 tab B 的历史内容与位置。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 UX-FIX-1222 修复 `:tabnew` cloned_view 历史重置当前落点，回归 `ux_fix_1222_panes_have_independent_history_and_tabnew_resets`；2026-12-21 用户人工验证通过）
-- [ ] 默认键位表不含 Ctrl-O/Ctrl-I；help 与 keymap.toml 示例给出推荐映射并注明键码冲突。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 用户实测：Ctrl-I 与 Tab 同效（终端同码 0x09，设计行为）；Ctrl-O 触发 frecency 搜索（bug）；2026-12-21 用户确认修复 → UX-FIX-1222-7：未显式绑定的 Ctrl+字母不再落入普通动作，help/GUIDE 示例仅 C-o 并注明 Ctrl-I≡Tab，回归 `confirm_ctrl_mod_ctrl_letters_do_not_trigger_plain_actions`；待用户复验）
+- [x] 默认键位表不含 Ctrl-O/Ctrl-I；help 与 keymap.toml 示例给出推荐映射并注明键码冲突。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 用户实测：Ctrl-I 与 Tab 同效（终端同码 0x09，设计行为）；Ctrl-O 触发 frecency 搜索（bug）；2026-12-21 用户确认修复 → UX-FIX-1222-7：未显式绑定的 Ctrl+字母不再落入普通动作，help/GUIDE 示例仅 C-o 并注明 Ctrl-I≡Tab，回归 `confirm_ctrl_mod_ctrl_letters_do_not_trigger_plain_actions`；2026-12-21 用户人工验证通过：Ctrl-I 按 Tab 切焦点，Ctrl-O 不再打开 frecency，Ctrl-W 不切/关预览、Ctrl-S 不进 shell、Ctrl-V 不进 visual）
 
 ### NAV-2 :history 菜单
 
