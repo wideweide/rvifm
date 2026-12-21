@@ -4859,3 +4859,10 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **回退条件**：容器未运行、exec 启动/读取失败、find 退出码非 0（busybox/distroless 无 `-printf`）、字段数非 6 倍数或字段非法 → 一律回退 archive tar，不产出错误条目。
 - **archive 限制**：Docker archive API 对目录是**递归整树**下载。列表只看直接子项，但流仍会拉全树；`LIST_CAP`（16 MiB）截断时保留已解析条目并置 `list_truncated`（等价 `complete:false`），`:docker attach` 成功消息提示「列表超出上限，可能不完整」。截断尾部的不完整 tar 条目被容忍，不 panic。
 - **验证**：`docker_3_parse_find_printf_robust_names`（含空格/中文/符号链接/目录优先）；`docker_3_exec_or_archive_list_when_test_container_available` 在 Ubuntu GNU find 镜像走 exec，在 busybox/caddy（alpine）走 archive 回退并处理截断。CI 无 Docker 时该测试跳过。
+
+### DOCKER-4 实现记录（2026-12-21）
+
+- **PREVIEW_LIMIT**：512 KiB（DOCKER-CONTRACT §4）。`read` 经 exec `head -c <limit+1>`，archive 回退只取成员前 512 KiB；超出部分不拉取，预览层按既有大文件降级显示元数据。
+- **元数据来源**：运行中容器 exec `stat -c '%s\0%Y\0%F\0'`（GNU/busybox 均支持）；失败或未运行回退 archive 首条目 tar 头（大小/mtime/类型）。目录元数据仅头部，不递归读取。
+- **预览复用**：`read`/`metadata` 走既有 RemoteFs → PreviewRenderer 链路，不新增预览实现。
+- **验证**：`docker_4_read_and_metadata_when_test_container_available`（busybox：`/etc` 目录元数据、`/etc/hostname` 读取且 ≤ PREVIEW_LIMIT）；无 daemon 时跳过。

@@ -131,11 +131,98 @@ impl DockerFs {
         if code != 0 {
             return Err(RemoteError::Other(format!("exec find 退出码 {code}")));
         }
-        parse_find_printf(&stdout)
+        parse_find_printf(&String::from_utf8_lossy(&stdout))
+    }
+
+    /// DOCKER-4：exec 元数据（GNU/busybox stat）。
+    fn metadata_exec(&self, path: &Path) -> Result<RemoteMeta, RemoteError> {
+        let p = path.to_string_lossy().replace('\\', "/");
+        let (out, code) = self.exec_capture(&["stat", "-c", "%s\0%Y\0%F\0", &p])?;
+        if code != 0 {
+            return Err(RemoteError::Other(format!("exec stat 退出码 {code}")));
+        }
+        let text = String::from_utf8_lossy(&out);
+        let mut fields = text.split('\0');
+        let size: u64 = fields
+            .next()
+            .and_then(|f| f.parse().ok())
+            .ok_or_else(|| RemoteError::Other("exec stat 大小解析失败".to_owned()))?;
+        let mtime: u64 = fields
+            .next()
+            .and_then(|f| f.parse().ok())
+            .ok_or_else(|| RemoteError::Other("exec stat mtime 解析失败".to_owned()))?;
+        let kind = fields.next().unwrap_or("");
+        Ok(RemoteMeta {
+            size,
+            mtime,
+            is_dir: kind.starts_with("directory"),
+        })
+    }
+
+    /// DOCKER-4：archive 元数据——tar 首条目头即目标本身。
+    fn metadata_archive(&self, path: &Path) -> Result<RemoteMeta, RemoteError> {
+        let bytes = self.download_tar(path, 1024 * 1024)?;
+        let mut ar = tar::Archive::new(bytes.as_slice());
+        let entries = ar
+            .entries()
+            .map_err(|e| RemoteError::Other(format!("tar 解析失败: {e}")))?;
+        if let Some(entry) = entries.into_iter().next() {
+            let entry = entry.map_err(|e| RemoteError::Other(format!("tar 条目解析失败: {e}")))?;
+            let header = entry.header();
+            return Ok(RemoteMeta {
+                size: header.size().unwrap_or(0),
+                mtime: header.mtime().unwrap_or(0),
+                is_dir: header.entry_type().is_dir(),
+            });
+        }
+        Err(RemoteError::NotFound(format!(
+            "容器内路径不存在: {}",
+            path.display()
+        )))
+    }
+
+    /// DOCKER-4：exec 读取（head -c 限制，二进制安全）。
+    fn read_exec(&self, path: &Path) -> Result<Vec<u8>, RemoteError> {
+        let p = path.to_string_lossy().replace('\\', "/");
+        let cap = (PREVIEW_LIMIT + 1).to_string();
+        let (out, code) = self.exec_capture(&["head", "-c", &cap, &p])?;
+        if code != 0 {
+            return Err(RemoteError::Other(format!("exec head 退出码 {code}")));
+        }
+        Ok(out)
+    }
+
+    /// DOCKER-4：archive 读取单个成员（受 PREVIEW_LIMIT 约束）。
+    fn read_archive(&self, path: &Path) -> Result<Vec<u8>, RemoteError> {
+        use std::io::Read;
+        let bytes = self.download_tar(path, PREVIEW_LIMIT + 2048)?;
+        let mut ar = tar::Archive::new(bytes.as_slice());
+        let entries = ar
+            .entries()
+            .map_err(|e| RemoteError::Other(format!("tar 解析失败: {e}")))?;
+        for entry in entries {
+            let entry = match entry {
+                Ok(e) => e,
+                Err(_) => break,
+            };
+            if entry.header().entry_type().is_dir() {
+                continue;
+            }
+            let mut data = Vec::new();
+            entry
+                .take(PREVIEW_LIMIT as u64)
+                .read_to_end(&mut data)
+                .map_err(|e| RemoteError::Other(format!("tar 成员读取失败: {e}")))?;
+            return Ok(data);
+        }
+        Err(RemoteError::NotFound(format!(
+            "容器内文件不存在: {}",
+            path.display()
+        )))
     }
 
     /// 在容器内执行命令并捕获 stdout 与退出码。
-    fn exec_capture(&self, cmd: &[&str]) -> Result<(String, i64), RemoteError> {
+    fn exec_capture(&self, cmd: &[&str]) -> Result<(Vec<u8>, i64), RemoteError> {
         use futures_util::StreamExt;
         let config = ExecConfig {
             cmd: Some(cmd.iter().map(|c| (*c).to_owned()).collect()),
@@ -151,13 +238,13 @@ impl DockerFs {
             .client
             .block_on(self.client.docker().start_exec(&created.id, None))
             .map_err(|e| classify_docker_error(&e))?;
-        let mut stdout = String::new();
+        let mut stdout = Vec::new();
         if let StartExecResults::Attached { mut output, .. } = started {
             self.client.block_on(async {
                 while let Some(chunk) = output.next().await {
                     match chunk.map_err(|e| classify_docker_error(&e))? {
                         LogOutput::StdOut { message } | LogOutput::Console { message } => {
-                            stdout.push_str(&String::from_utf8_lossy(&message));
+                            stdout.extend_from_slice(&message);
                         }
                         _ => {}
                     }
@@ -286,13 +373,21 @@ impl RemoteFs for DockerFs {
     }
 
     fn read(&self, path: &Path) -> Result<Vec<u8>, RemoteError> {
-        let _ = path;
-        Err(RemoteError::Unimplemented("docker read（DOCKER-4）"))
+        if self.running
+            && let Ok(data) = self.read_exec(path)
+        {
+            return Ok(data);
+        }
+        self.read_archive(path)
     }
 
     fn metadata(&self, path: &Path) -> Result<RemoteMeta, RemoteError> {
-        let _ = path;
-        Err(RemoteError::Unimplemented("docker metadata（DOCKER-4）"))
+        if self.running
+            && let Ok(meta) = self.metadata_exec(path)
+        {
+            return Ok(meta);
+        }
+        self.metadata_archive(path)
     }
 }
 
@@ -547,6 +642,24 @@ mod tests {
                 // 且已解析条目仍可用（DOCKER-CONTRACT §3 complete:false 语义）。
             }
         }
+    }
+
+    /// DOCKER-4：有本地测试容器时 read/metadata 可用；否则跳过。
+    /// 手动准备：`docker run -d --name rvifm-docker-test busybox sleep 300`
+    #[test]
+    fn docker_4_read_and_metadata_when_test_container_available() {
+        let Ok(fs) = DockerFs::connect("rvifm-docker-test") else {
+            return;
+        };
+        if !fs.is_running() {
+            return;
+        }
+        let meta = fs.metadata(Path::new("/etc")).expect("metadata /etc");
+        assert!(meta.is_dir);
+        let data = fs.read(Path::new("/etc/hostname")).expect("read hostname");
+        assert!(!data.is_empty(), "hostname 非空");
+        assert!(data.len() <= PREVIEW_LIMIT, "受 PREVIEW_LIMIT 约束");
+        assert!(!String::from_utf8_lossy(&data).contains('\n') || data.len() < PREVIEW_LIMIT);
     }
 
     /// DOCKER-2：容器不存在 → NotFound（无 daemon 时跳过，CI 无 Docker）。

@@ -2392,7 +2392,7 @@
 - [x] DOCKER-1 契约骨架 + bollard 引入 + 连接/权限探测（可读错误）（见 SPEC DOCKER-VFS MUST 1；2026-12-21 完成：`docs/DOCKER-CONTRACT.md` + `src/remote/docker.rs`（`DockerClient::connect` ping、错误分类），bollard 0.22 与 tokio 1.54 兼容，本机 daemon 探测通过）
 - [x] DOCKER-2 `:docker` 列举全部容器、`:docker attach <name>` / `:remote docker://<name>` 进入根；`docker:<name>:/path` 显示（见 SPEC DOCKER-VFS MUST 2；2026-12-21 完成：`InputMode::DockerSelect` + `DockerFs` archive 列表 + `docker_attach`，busybox 容器实测）
 - [x] DOCKER-3 `DockerFs::list`：运行中 exec 优先（健壮解析），失败/停止容器 archive 回退；`LIST_CAP` + `complete:false`（见 SPEC DOCKER-VFS MUST 3；2026-12-21 完成：GNU find `-printf` NUL 解析 + archive 截断容忍，`list_truncated` 提示；Playwright(Ubuntu)/busybox/caddy 容器实测）
-- [ ] DOCKER-4 预览与元数据：metadata/read 经 exec 或 archive，`PREVIEW_LIMIT` 超限只显示元数据，复用 PreviewRenderer（见 SPEC DOCKER-VFS MUST 4）
+- [x] DOCKER-4 预览与元数据：metadata/read 经 exec 或 archive，`PREVIEW_LIMIT` 超限只显示元数据，复用 PreviewRenderer（见 SPEC DOCKER-VFS MUST 4；2026-12-21 完成：exec `stat`/`head -c` + archive 成员提取，busybox 实测；真实终端 `w` 预览归 D-M）
 - [ ] DOCKER-5 双向复制 + 撤销：tar 流 upload/download，`UndoableOp::Remote`，超限标记不可撤销（见 SPEC DOCKER-VFS MUST 5）
 - [ ] DOCKER-6 编辑与冲突检测：保存前 mtime/size，变化时提示覆盖；upload 可撤销、exec 不可撤销提示（见 SPEC DOCKER-VFS MUST 6）
 - [ ] DOCKER-7 文档与验收同步：DOCKER-CONTRACT/GUIDE/ACCEPTANCE/NOTES（见 SPEC DOCKER-VFS MUST 7）
