@@ -54,7 +54,7 @@
 - 容器 → 本地：`download_from_container` 取 tar 流，本地解包。
 - 双向写入进入 `UndoableOp::Remote` 撤销栈；粘贴确认/冲突策略复用现有实现。
 - 传输在后台执行，不阻塞 UI；进度或状态提示复用现有状态栏/传输队列。
-- **当前实现边界（DOCKER-5 部分完成）**：上传以单文件 tar 流（`upload_to_container`）经既有粘贴管道逐文件写入，撤销走既有 `RemoteUndo::Create`（新建文件撤销 = 容器内删除）；整选打包为单个 tar 流、覆盖已有文件的“恢复原内容”撤销、以及超限写入标记不可撤销并在状态栏提示，尚未实现（TASKS DOCKER-5 待续）。
+- **当前实现边界（DOCKER-5 部分完成）**：上传以单文件 tar 流（`upload_to_container`）经既有粘贴管道逐文件写入，撤销走既有 `RemoteUndo::Create`（新建文件撤销 = 容器内删除）；超过 `UNDO_MAX_BYTES`（128 MiB）的 Docker 写入不入撤销栈，结束提示「N 项超过撤销上限，不可撤销」。整选打包为单个 tar 流、覆盖已有文件的“恢复原内容”撤销尚未实现（TASKS DOCKER-5 待续）。
 
 ## 6. 编辑与冲突检测
 

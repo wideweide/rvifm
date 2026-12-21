@@ -6809,6 +6809,8 @@ pub(crate) fn paste_yanked_remote(
             }
         }
     }
+    // DOCKER-5：超过撤销上限的成功写入数（不可撤销，结束提示）。
+    let mut non_undoable = 0usize;
     for src in &buffer.paths {
         let name = src
             .file_name()
@@ -6863,14 +6865,20 @@ pub(crate) fn paste_yanked_remote(
         };
         match upload_err {
             None => {
-                state.undo_stack.push(crate::state::UndoableOp::Remote {
-                    tab_id,
-                    remote: remote.clone(),
-                    kind: crate::state::RemoteUndo::Create {
-                        path: dest,
-                        is_dir: false,
-                    },
-                });
+                let size = std::fs::metadata(src).map(|m| m.len()).unwrap_or(0);
+                if crate::remote::docker::undo_eligible(&remote, size) {
+                    state.undo_stack.push(crate::state::UndoableOp::Remote {
+                        tab_id,
+                        remote: remote.clone(),
+                        kind: crate::state::RemoteUndo::Create {
+                            path: dest,
+                            is_dir: false,
+                        },
+                    });
+                } else {
+                    // DOCKER-5：超过撤销上限——写入成功但不入撤销栈，结束提示。
+                    non_undoable += 1;
+                }
                 done += 1;
             }
             Some(e) => {
@@ -6895,13 +6903,21 @@ pub(crate) fn paste_yanked_remote(
         }
     }
     let _ = remote_navigate(state, &dir);
+    let over = if non_undoable > 0 {
+        format!("；{non_undoable} 项超过撤销上限，不可撤销")
+    } else {
+        String::new()
+    };
     match (done, first_err) {
         (_, Some(e)) if done < buffer.paths.len() => {
-            *msg = Some(format!("{verb} {done}/{} 项: {e}", buffer.paths.len()))
+            *msg = Some(format!(
+                "{verb} {done}/{} 项: {e}{over}",
+                buffer.paths.len()
+            ))
         }
         _ => {
             *msg = Some(format!(
-                "{verb} {done} item(s) to {remote}:{}",
+                "{verb} {done} item(s) to {remote}:{}{over}",
                 dir.display()
             ))
         }

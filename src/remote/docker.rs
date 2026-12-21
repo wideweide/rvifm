@@ -26,6 +26,15 @@ pub(crate) const LIST_CAP: usize = 16 * 1024 * 1024;
 /// DOCKER-CONTRACT §4：预览读取上限（512 KiB）。
 pub(crate) const PREVIEW_LIMIT: usize = 512 * 1024;
 
+/// DOCKER-CONTRACT §8：可撤销写入的大小上限（超过则标记不可撤销并提示）。
+pub(crate) const UNDO_MAX_BYTES: u64 = 128 * 1024 * 1024;
+
+/// DOCKER-5：该 remote 的写入是否可入撤销栈（Docker 超过上限即不可撤销；
+/// 其它后端保持既有行为）。
+pub(crate) fn undo_eligible(remote: &str, size: u64) -> bool {
+    !is_docker_remote(remote) || size <= UNDO_MAX_BYTES
+}
+
 /// `:docker` 选择器条目（名称/状态/镜像）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct DockerContainer {
@@ -795,6 +804,14 @@ mod tests {
         assert!(!data.is_empty(), "hostname 非空");
         assert!(data.len() <= PREVIEW_LIMIT, "受 PREVIEW_LIMIT 约束");
         assert!(!String::from_utf8_lossy(&data).contains('\n') || data.len() < PREVIEW_LIMIT);
+    }
+
+    #[test]
+    fn docker_5_undo_boundary_respects_size_limit() {
+        assert!(undo_eligible("docker:web", UNDO_MAX_BYTES));
+        assert!(!undo_eligible("docker:web", UNDO_MAX_BYTES + 1));
+        // 非 Docker 后端不受该上限影响。
+        assert!(undo_eligible("sftp-dev", u64::MAX));
     }
 
     /// DOCKER-2：容器不存在 → NotFound（无 daemon 时跳过，CI 无 Docker）。
