@@ -2359,3 +2359,14 @@
 
 - [x] UX-FIX-1221-1 懒加载可执行文件图标/颜色修复：统一 metadata 应用回写 `is_exec`；可见区先 stat 后按修正 `is_exec` 解析延后图标；延后图标缓存键含 `is_exec`/主题；回归（2026-12-21 完成：`ux_fix_1221_fill_visible_attrs_restores_is_exec_and_type`、`ux_fix_1221_lazy_visible_extensionless_exec_icon_and_color`、`fix1221_deferred_icon_cache_distinguishes_exec`）
 - [x] UX-FIX-1221-2 yyp/Tab 刷新与光标修复：右栏投影内 `refresh_tab_panes` 延后至 swap-back；`drain_dir_loads`/`Tab::refresh`/`Pane::refresh` 按旧文件名保持光标；异步目录加载/fs 刷新/属性预取置 `list_dirty` 驱动重绘并缩短 poll；回归（2026-12-21 完成：`ux_fix_1221_right_pane_paste_through_dispatch_refreshes_target_pane`、`ux_fix_1221_refresh_tab_panes_defers_during_right_projection`、`ux_fix_1221_fs_refresh_keeps_cursor_name_when_insert_before_cursor`、`ux_fix_1221_drain_dir_loads_preserves_cursor_and_marks_dirty`）
+
+
+## UX-FIX-1222 — 手工验收发现的归档只读/鼠标滚轮/归档详情/历史栈修复（2026-12-21 用户确认；见 SPEC UX-FIX-1222 / NOTES「UX-FIX-1222」）
+
+> 来源：用户手动验收 M15/M16 后反馈四项（归档 dd 无只读提示、滚轮每格 3 行、归档 Ctrl-G 无反应、NAV-2/3 历史异常）；另更新 NAV-1 验收项：`:keyword` 已移除，改用 `:bmark` 并验证通过。编号冲突检查：`UX-FIX-1222` 前缀在 docs/ 与 src/ 零命中。不新增 crate/配置项，不自动发版。
+
+- [x] UX-FIX-1222-1 归档只读按键提示：`dd`/`DD`/可视删除在归档内不执行并提示「归档视图只读（解压后可修改）」；回归（2026-12-21 完成：`fix3_dd_inside_archive_is_noop` 补充 dd/DD/可视 d 断言）
+- [x] UX-FIX-1222-2 鼠标滚轮每格一行：事件循环合并同批同向滚轮事件 + 更新 FEAT-1 文案/回归（2026-12-21 完成：`feat1_mouse_wheel_scrolls_and_outside_click_ignored` + tmux 3 连发滚轮事件复验 1 行）
+- [x] UX-FIX-1222-3 归档/远端 Ctrl-G 与右键 Info：统一 `current_item_info`，归档路径 `host:/inner/path` + 元数据；回归（2026-12-21 完成：`archive_ctrl_g_and_context_info_show_host_inner_path`）
+- [x] UX-FIX-1222-4 历史栈修复：左右 pane 独立历史、`:tabnew` 重置历史、L/R 导航入栈、`:histprev`/`:histnext`/`:history` 焦点 pane、`jump_to` 真实导航入栈与评分记录、出口刷写/近期合并含右栏；回归（2026-12-21 完成：`ux_fix_1222_*`）
+- [x] UX-FIX-1222-5 验收与文档同步：FEAT-1/NAV-1/NAV-2/NAV-3/ACCEPTANCE §230/SPEC/STATE/NOTES/TASKS/GUIDE 同步；L0 全过

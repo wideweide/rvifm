@@ -915,6 +915,9 @@ fn fix3_dd_inside_archive_is_noop() {
         state.active_tab().location,
         Location::Archive { .. }
     ));
+    // 光标落在归档成员（非 `..` 行）上测试写操作拒绝提示。
+    state.active_tab_mut().cursor = 0;
+    state.active_tab_mut().on_parent_row = false;
     let before = state.active_tab().entries.len();
 
     press_msg(
@@ -933,6 +936,146 @@ fn fix3_dd_inside_archive_is_noop() {
     );
     assert_eq!(outcome, Outcome::Continue, "归档内 dd 不进入确认");
     assert_eq!(state.active_tab().entries.len(), before, "条目不变");
+    assert!(
+        msg.as_deref().unwrap_or_default().contains("只读"),
+        "归档内 dd 必须提示只读: {msg:?}"
+    );
+
+    // DD 永久删除同样拒绝并提示（两键序列）。
+    msg = None;
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('D'),
+        KeyModifiers::NONE,
+    );
+    let outcome = press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('D'),
+        KeyModifiers::NONE,
+    );
+    assert_eq!(outcome, Outcome::Continue);
+    assert!(
+        msg.as_deref().unwrap_or_default().contains("只读"),
+        "归档内 DD 必须提示只读: {msg:?}"
+    );
+
+    // 可视选择删除同样拒绝并提示。
+    msg = None;
+    state.active_tab_mut().visual = Some(0);
+    let outcome = press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('d'),
+        KeyModifiers::NONE,
+    );
+    assert_eq!(outcome, Outcome::Continue);
+    assert!(
+        msg.as_deref().unwrap_or_default().contains("只读"),
+        "归档内可视 d 必须提示只读: {msg:?}"
+    );
+}
+
+#[test]
+fn archive_ctrl_g_and_context_info_show_host_inner_path() {
+    let tmp = TempDir::new().unwrap();
+    let zip_path = tmp.path().join("t.zip");
+    crate::archive::make_test_zip(&zip_path);
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let layers = config::keymap_layers();
+    let keymap = crate::keymap::Keymap::with_layers(layers.prepend, layers.append, layers.replace);
+    let mut input = InputState::with_keymap(keymap);
+    let mut msg = None;
+    state.active_tab_mut().cursor = 0;
+    // 进入归档根：根成员路径应为 host:/readme.md（不得双斜杠）。
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('l'),
+        KeyModifiers::NONE,
+    );
+    let readme_idx = state
+        .active_tab()
+        .entries
+        .iter()
+        .position(|e| e.name == "readme.md")
+        .expect("archive root has readme.md");
+    state.active_tab_mut().cursor = readme_idx;
+    state.active_tab_mut().on_parent_row = false;
+    let Outcome::FileInfo { text, .. } = press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('g'),
+        KeyModifiers::CONTROL,
+    ) else {
+        panic!("归档根 Ctrl-G 应打开文件详情");
+    };
+    let root_member = format!(
+        "{}:/readme.md",
+        zip_path.to_string_lossy().replace('\\', "/")
+    );
+    assert!(text.contains(&root_member), "根成员路径不得双斜杠: {text}");
+    assert!(!text.contains("://"), "不得出现协议式双斜杠: {text}");
+
+    // 下钻到 src/main.rs。
+    let src_idx = state
+        .active_tab()
+        .entries
+        .iter()
+        .position(|e| e.name == "src")
+        .expect("archive root has src");
+    state.active_tab_mut().cursor = src_idx;
+    state.active_tab_mut().on_parent_row = false;
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('l'),
+        KeyModifiers::NONE,
+    );
+    let main_idx = state
+        .active_tab()
+        .entries
+        .iter()
+        .position(|e| e.name == "main.rs")
+        .expect("src has main.rs");
+    state.active_tab_mut().cursor = main_idx;
+    state.active_tab_mut().on_parent_row = false;
+    assert!(matches!(
+        state.active_tab().location,
+        Location::Archive { .. }
+    ));
+    let expected_path = format!(
+        "{}:/src/main.rs",
+        zip_path.to_string_lossy().replace('\\', "/")
+    );
+    let outcome = press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('g'),
+        KeyModifiers::CONTROL,
+    );
+    let Outcome::FileInfo { text, .. } = outcome else {
+        panic!("归档内 Ctrl-G 应打开文件详情，实际 {outcome:?}");
+    };
+    assert!(
+        text.contains(&expected_path),
+        "应显示 host:/inner/path: {text}"
+    );
+    assert!(text.contains("名称: main.rs"), "{text}");
+    assert!(text.contains("大小:"), "{text}");
+    assert!(text.contains("修改时间:"), "{text}");
+
+    // 右键 Info 与 Ctrl-G 同源。
+    let info = crate::app::exec::current_item_info(&state).expect("archive item info");
+    assert!(info.1.contains(&expected_path), "{:?}", info.1);
 }
 
 #[test]

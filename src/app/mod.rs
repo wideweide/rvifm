@@ -380,6 +380,30 @@ pub(crate) fn fs_refresh_due(last: Option<std::time::Instant>, now: std::time::I
     last.is_none_or(|t| now.duration_since(t) >= std::time::Duration::from_millis(150))
 }
 
+/// FIX-1222：把同一输入批内紧邻的同向鼠标滚轮事件合并成一个滚动步长
+/// （部分终端/复用器把一个物理滚轮格拆成多次 ScrollUp/Down）；遇到非滚轮
+/// 或反向事件则保留为下一轮待处理事件。
+fn coalesce_scroll_events(
+    first: Event,
+    mut next: impl FnMut() -> Option<Event>,
+) -> (Event, Option<Event>) {
+    if let Event::Mouse(m) = &first
+        && matches!(
+            m.kind,
+            MouseEventKind::ScrollUp | MouseEventKind::ScrollDown
+        )
+    {
+        let kind = m.kind;
+        while let Some(ev) = next() {
+            match ev {
+                Event::Mouse(n) if n.kind == kind => continue,
+                other => return (first, Some(other)),
+            }
+        }
+    }
+    (first, None)
+}
+
 /// IME-FOCUS-1：焦点判定三态。X11 比对只在 Linux 使用；测试在所有平台编译。
 #[cfg(any(target_os = "linux", test))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1274,6 +1298,8 @@ fn run_with_initial_mode(
     let mut seq_deadline: Option<std::time::Instant> = None;
     // PERF-IDLE：上一帧是否有事件到达——用于静止时跳过重画。
     let mut prev_polled = true;
+    // FIX-1222：滚轮事件批内合并时暂存扫到的非滚轮事件，下一轮优先处理。
+    let mut deferred_ev: Option<Event> = None;
     // SCROLL-FIX：上一已绘制帧的状态栏消息——仅在消息内容变化时驱动重绘，
     // 避免 `w` 等静态提示常驻时 idle_skip 永不生效、空闲仍每 100ms 重绘。
     let mut last_drawn_msg: Option<String> = None;
@@ -2064,10 +2090,30 @@ fn run_with_initial_mode(
         // PERF-OBS-5：单独计时——若按住 j 时该 span 出现 100ms，说明事件
         // 队列短暂空档导致 poll 阻塞，而非渲染慢。
         let _poll_span = crate::perf_log::Span::new("poll_wait");
-        let polled = event::poll(std::time::Duration::from_millis(poll_ms))?;
+        let mut polled = event::poll(std::time::Duration::from_millis(poll_ms))?;
         drop(_poll_span);
+        let key_ev = if let Some(ev) = deferred_ev.take() {
+            polled = true;
+            Some(ev)
+        } else if polled {
+            event::read().ok()
+        } else {
+            None
+        };
+        // FIX-1222：同一输入批内紧邻的同向滚轮事件合并为一个步长，
+        // 保证"每格精确一行"（见 coalesce_scroll_events）。
+        let key_ev = key_ev.map(|ev| {
+            let (first, deferred) = coalesce_scroll_events(ev, || {
+                if event::poll(std::time::Duration::ZERO).unwrap_or(false) {
+                    event::read().ok()
+                } else {
+                    None
+                }
+            });
+            deferred_ev = deferred;
+            first
+        });
         prev_polled = polled;
-        let key_ev = if polled { event::read().ok() } else { None };
         // 启动后空闲时延迟探测图片协议（避免阻塞启动）；首次图片渲染前
         // 仍有 lazy probe 兜底（见 ImageEngine::encode_for_area）。
         if !polled && state.image_engine.needs_probe() {
@@ -2917,8 +2963,8 @@ fn run_with_initial_mode(
                                     mode = InputMode::OpenMenu { cursor: 0, items };
                                 }
                                 Ok(ExecOutcome::ShowHistory) => {
-                                    // M16 NAV-2：:history → 历史菜单（游标落在当前视图）。
-                                    let cur = state.active_tab().hist_pos;
+                                    // M16 NAV-2 / FIX-1222：:history → 焦点 pane 历史菜单。
+                                    let cur = state.active_tab().focused_hist_pos();
                                     mode = InputMode::HistoryMenu { cursor: cur };
                                 }
                                 Ok(ExecOutcome::EnterLiveFind {
@@ -4187,9 +4233,9 @@ fn run_with_initial_mode(
                     }
                 }
                 InputMode::HistoryMenu { cursor } => {
-                    // M16 NAV-2：历史菜单——j/k 移动、Enter/l 导航、dd 移除。
+                    // M16 NAV-2 / FIX-1222：历史菜单——按焦点 pane 历史操作。
                     if key.kind == KeyEventKind::Press {
-                        let max_idx = state.active_tab().hist_pos;
+                        let max_idx = state.active_tab().focused_hist_pos();
                         match key.code {
                             KeyCode::Esc | KeyCode::Char('q') => mode = InputMode::Normal,
                             KeyCode::Down | KeyCode::Char('j') => {
@@ -4205,8 +4251,8 @@ fn run_with_initial_mode(
                             }
                             KeyCode::Char('d') => {
                                 let idx = *cursor;
-                                if state.active_tab_mut().history_remove(idx) {
-                                    *cursor = (*cursor).min(state.active_tab().hist_pos);
+                                if state.active_tab_mut().focused_history_remove(idx) {
+                                    *cursor = (*cursor).min(state.active_tab().focused_hist_pos());
                                 } else {
                                     msg = Some("当前视图不可移除".to_owned());
                                 }

@@ -4776,3 +4776,18 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
   - 修正 `Tab::refresh` 的 `keep_name` 取值时机（必须在替换 entries 前捕获旧光标名），`Pane::refresh` 补同源 keep_name；`drain_dir_loads` 无 pending 时按旧光标名保持光标。
 - **回归**：`ux_fix_1221_fill_visible_attrs_restores_is_exec_and_type`、`ux_fix_1221_lazy_visible_extensionless_exec_icon_and_color`、`fix1221_deferred_icon_cache_distinguishes_exec`、`ux_fix_1221_right_pane_paste_through_dispatch_refreshes_target_pane`、`ux_fix_1221_refresh_tab_panes_defers_during_right_projection`、`ux_fix_1221_fs_refresh_keeps_cursor_name_when_insert_before_cursor`、`ux_fix_1221_drain_dir_loads_preserves_cursor_and_marks_dirty`。
 - **真实二进制 pty/tmux 复验（`target/debug/rvifm`）**：默认 `lazy_attrs=true` 下 `rvifm` 显示可执行图标 ``；`yy`→Tab 右栏→`p` 后 150ms 内右栏即出现 `copyme.txt` 且光标落在其上；左右同目录 `yyp`（rename 冲突）后 Tab 右栏光标仍保持在原条目 `c.txt`（3/4）未漂移。
+
+
+## UX-FIX-1222 手工验收问题复现、根因与修复（2026-12-21）
+
+- **来源**：用户手动验收 M15/M16 并标记通过项后反馈：归档内 dd 无只读提示；FEAT-1 滚轮应明确「列表区每格精确移动光标一行」，实测每格 3 行；归档成员 Ctrl-G/右键 Info 无反应；NAV-2/3 历史异常（怀疑非 tab 独立、h/l/enter 不入栈、左右双栏是否有历史栈），并要求确认 NAV-1「跳转即真实导航」项；另确认 NAV-1 `:keyword` 项因 UX-FIX-1219 已移除 `:keyword`，改用 `:bmark` 验证通过。
+- **根因**：
+  1. **归档 dd 无提示**：`Action::DeleteSelected` / `DeletePermanent` 仅匹配 Remote/Physical，Archive 落到无分支直接返回，`msg` 不变；可视 d 分支也未守卫 Archive。
+  2. **滚轮每格 3 行**：`handle_mouse` 本身每个 ScrollUp/Down 事件精确移动 1 行（单测/单事件 SGR 均验证 1 行）；部分终端/复用器把单个物理滚轮格拆成 3 个紧邻同向事件，主循环逐个消费导致 3 行。修复：主循环在读到滚轮事件时合并同一输入批内紧邻同向滚轮事件为 1 步（`coalesce_scroll_events`，遇到非滚轮/反向事件暂存下一轮），不改变 `handle_mouse` 每事件 1 行语义。
+  3. **归档 Ctrl-G 无反应**：`handle_key`/`handle_right_key` 的 Ctrl-G 分支仅匹配 `Location::Physical`，Archive/Remote 无分支直接返回；右键 Info 已走 `current_item_info`（支持 Archive/Remote），但 Ctrl-G 未复用且根成员路径拼接产生 `host://name` 双斜杠。修复：抽出 `current_item_info_for_tab` 供 Ctrl-G 与右键 Info 共用（归档/远端路径 `shown.trim_end_matches('/') + "/" + name`，归档根 `host:/readme.md`、嵌套 `host:/src/main.rs`，并补修改时间），左右 pane 与 `..` 行守卫一致。
+  4. **历史异常**：
+     - `Tab::cloned_view` 直接克隆 `history/hist_pos`，`:tabnew` 继承源 tab 旧历史 → 表现为「不独立/串历史」；修复为克隆当前落点但两 pane history 重置 `[当前 location]`/`hist_pos=0`。
+     - 右 pane `Pane` 根本没有 `history/hist_pos`（旧 FIX-RIGHT-H 简化），右栏 h/l/Enter 不入历史，且 `:cd`/`jump_to`/`:mk` 直接改 location 不入栈；修复为 `Pane` 增加独立 history/hist_pos + `navigate_to`/`hist_jump`/`history_remove`，`pane.enter_selected/return_parent` 与 `:cd`/`:mk`/`jump_to` 均走 `navigate_to` 入栈；`dispatch_right_pane` 投影成对交换 history/hist_pos（移除投影期截断左历史的旧补丁），`:histprev/:histnext`/`:history` 菜单/渲染改读焦点 pane 历史。
+     - `jump_to` 原左栏分支手写 `history.push(旧 location)` 且不改 `hist_pos`/不截断 forward，右栏分支不写历史，且 `quickjump`/`:bmgo`/选择器调用方多处未记录访问评分；修复为统一 `navigate_to`（目标入栈/截断 forward），按真实侧别 `active_side()`（含投影期）通过 `record_live_visit_path`/`record_file_open` 记录，`collect_session_records` 与 `merge_session_visits` 覆盖左右 pane 历史（seen key 含 side 与 `live_recorded` 对齐）。
+     - 既有测试盲区：`nav3_histprev...` 用 `push_tab(Tab::from_physical)` 未覆盖 `:tabnew` cloned_view；`collect_session_records` 只测左栏；`jump_to` 测试只断言 history 长度未断言入栈内容/评分；本轮新增 `ux_fix_1222_*` 回归覆盖。
+- **验证**：`fix3_dd_inside_archive_is_noop`（dd/DD/可视只读）、`archive_ctrl_g_and_context_info_show_host_inner_path`、`ux_fix_1222_scroll_burst_coalesces_and_preserves_other_event`、`ux_fix_1222_panes_have_independent_history_and_tabnew_resets`、`ux_fix_1222_quickjump_and_right_pane_navigation_history_and_score`；真实二进制 tmux：归档 dd 状态栏提示「归档视图只读（解压后可修改）」，Ctrl-G 显示 `host:/readme.md`（无 `://`），3 连发 SGR wheel 仅移动 1 条目，左 `l` 历史含 root/a、新 tab 历史仅当前 root（后续右栏历史见单测/复验）。

@@ -445,12 +445,12 @@ pub(crate) fn handle_right_key(
             }
         }
         KeyCode::Char('g') if ctrl => {
-            // Ctrl-G：右 pane 光标文件的详情对话框。
-            if let (Location::Physical(base), Some(item)) =
-                (&tab.right.location, tab.right.entries.get(tab.right.cursor))
-            {
-                let path = base.join(&item.name);
-                let text = file_info_text(&path, &item.name);
+            // FIX-1222：Ctrl-G 与右键 Info 同源——支持物理/归档/远端成员。
+            if tab.right.on_parent_row {
+                *msg = Some("`..` 行仅导航".to_owned());
+                return Outcome::Continue;
+            }
+            if let Some((path, text)) = crate::app::exec::current_item_info_for_tab(tab) {
                 return Outcome::FileInfo { path, text };
             }
         }
@@ -1379,16 +1379,10 @@ pub(crate) fn live_find_key(
                     grade: crate::frecency::Grade::None,
                     last_visit: 0,
                 };
-                let side = if state.active_tab().focus == crate::tab::Focus::Right {
-                    'R'
-                } else {
-                    'L'
-                };
                 *msg = Some(match crate::app::exec::jump_to(state, &entry) {
                     Ok(m) => m,
                     Err(e) => e,
                 });
-                crate::app::exec::record_live_visit(state, state.active, side);
                 return LiveFindOutcome::Exit;
             }
             // FIND-KEYS / ALIGN-CONFIRM：d——多选（tags/visual）时弹确认对话框；
@@ -1504,16 +1498,10 @@ pub(crate) fn live_find_key(
                     grade: crate::frecency::Grade::None,
                     last_visit: 0,
                 };
-                let side = if state.active_tab().focus == crate::tab::Focus::Right {
-                    'R'
-                } else {
-                    'L'
-                };
                 *msg = Some(match crate::app::exec::jump_to(state, &entry) {
                     Ok(m) => m,
                     Err(e) => e,
                 });
-                crate::app::exec::record_live_visit(state, state.active, side);
                 return LiveFindOutcome::Exit;
             }
             // 无匹配：进 S2 浏览空列表。
@@ -1943,25 +1931,10 @@ pub(crate) fn frec_pane_key(
                 let picked = visible.get(pane.cursor).cloned();
                 state.active_tab_mut().pane_frecency = None;
                 match picked {
-                    Some(entry) => {
-                        // M98-4：改为成功后记录（用户裁决），file 条目也走 post 事件。
-                        let topic = entry.topic.clone();
-                        match jump_to(state, &entry) {
-                            Ok(m) => {
-                                if topic == "file" {
-                                    crate::app::exec::record_file_open(
-                                        state,
-                                        state.active,
-                                        std::path::Path::new(&entry.path),
-                                    );
-                                } else {
-                                    crate::app::exec::record_live_visit(state, state.active, 'L');
-                                }
-                                *msg = Some(m);
-                            }
-                            Err(e) => *msg = Some(e),
-                        }
-                    }
+                    Some(entry) => match jump_to(state, &entry) {
+                        Ok(m) => *msg = Some(m),
+                        Err(e) => *msg = Some(e),
+                    },
                     None => *msg = Some("跳转: 无选定条目".to_owned()),
                 }
                 return Outcome::Continue;
@@ -2335,24 +2308,10 @@ pub(crate) fn frec_pane_key(
             let picked = visible.get(pane.cursor).cloned();
             state.active_tab_mut().pane_frecency = None;
             match picked {
-                Some(entry) => {
-                    let (topic, path) = (entry.topic.clone(), entry.path.clone());
-                    match jump_to(state, &entry) {
-                        Ok(m) => {
-                            if topic == "file" {
-                                crate::app::exec::record_file_open(
-                                    state,
-                                    state.active,
-                                    std::path::Path::new(&path),
-                                );
-                            } else {
-                                crate::app::exec::record_live_visit(state, state.active, 'L');
-                            }
-                            *msg = Some(m);
-                        }
-                        Err(e) => *msg = Some(e),
-                    }
-                }
+                Some(entry) => match jump_to(state, &entry) {
+                    Ok(m) => *msg = Some(m),
+                    Err(e) => *msg = Some(e),
+                },
                 None => *msg = Some("跳转: 无选定条目".to_owned()),
             }
         }
@@ -2703,6 +2662,13 @@ pub(crate) fn handle_key(
         match key.code {
             KeyCode::Char('d') | KeyCode::Char('x') | KeyCode::Char('D') => {
                 input.count = None;
+                if matches!(
+                    state.active_tab().location,
+                    crate::tab::Location::Archive { .. }
+                ) {
+                    *msg = Some("归档视图只读（解压后可修改）".to_owned());
+                    return Outcome::Continue;
+                }
                 // M24-4：可视范围条目加 tag → 批量删除确认（M3-3 管线）。
                 // M45-3d：不再直接删除——返回 ConfirmTagDelete 交主循环弹确认。
                 // M49-7：大写 D 走永久删除（跳过暂存/不可恢复，与 DD 同语义）。
@@ -2886,6 +2852,13 @@ pub(crate) fn handle_key(
                 if state.active_tab().on_parent_row {
                     // FEAT-2：`..` 行仅导航。
                     *msg = Some("`..` 行仅导航".to_owned());
+                    return None;
+                }
+                if matches!(
+                    state.active_tab().location,
+                    crate::tab::Location::Archive { .. }
+                ) {
+                    *msg = Some("归档视图只读（解压后可修改）".to_owned());
                     return None;
                 }
                 let tab = state.active_tab();
@@ -3284,6 +3257,13 @@ pub(crate) fn handle_key(
                 if state.active_tab().on_parent_row {
                     // FEAT-2：`..` 行仅导航。
                     *msg = Some("`..` 行仅导航".to_owned());
+                    return None;
+                }
+                if matches!(
+                    state.active_tab().location,
+                    crate::tab::Location::Archive { .. }
+                ) {
+                    *msg = Some("归档视图只读（解压后可修改）".to_owned());
                     return None;
                 }
                 let tab = state.active_tab();
@@ -4047,8 +4027,8 @@ pub(crate) fn handle_key(
         }
     }
 
-    // M13-5：Ctrl-G → 文件详情对话框（Physical 视图；arm 顺序在
-    // Char('g') 前缀分支之前，避免被前缀捕获）。
+    // M13-5 / FIX-1222：Ctrl-G → 文件详情对话框（物理/归档/远端成员，
+    // 与右键 Info 同源；arm 顺序在 Char('g') 前缀分支之前，避免被前缀捕获）。
     if ctrl && let KeyCode::Char('g') = key.code {
         input.count = None;
         if state.active_tab().on_parent_row {
@@ -4056,11 +4036,8 @@ pub(crate) fn handle_key(
             *msg = Some("`..` 行仅导航".to_owned());
             return Outcome::Continue;
         }
-        let tab = state.active_tab();
-        if let (Location::Physical(base), Some(item)) = (&tab.location, tab.entries.get(tab.cursor))
+        if let Some((path, text)) = crate::app::exec::current_item_info_for_tab(state.active_tab())
         {
-            let path = base.join(&item.name);
-            let text = file_info_text(&path, &item.name);
             return Outcome::FileInfo { path, text };
         }
         return Outcome::Continue;
@@ -4335,10 +4312,6 @@ fn dispatch_right_pane(
     viewport_h: u16,
 ) -> Outcome {
     let tab_id = state.active;
-    // FIX-BMARK-TAG-2：右 pane 无独立 history；投影期间共享分发器命中左栏
-    // 分支（如 `'<char>` quickjump）的 history.push 必须在返回前撤销，避免
-    // 把右栏旧位置写进左栏历史。
-    let history_len = state.tabs[tab_id].history.len();
     {
         let tab = &mut state.tabs[tab_id];
         std::mem::swap(&mut tab.location, &mut tab.right.location);
@@ -4346,6 +4319,10 @@ fn dispatch_right_pane(
         std::mem::swap(&mut tab.cursor, &mut tab.right.cursor);
         std::mem::swap(&mut tab.scroll, &mut tab.right.scroll);
         std::mem::swap(&mut tab.on_parent_row, &mut tab.right.on_parent_row);
+        // FIX-1222：右 pane 独立历史随投影一起交换，共享分发器中的 navigate_to
+        // 写入右 pane 历史而不污染左 pane。
+        std::mem::swap(&mut tab.history, &mut tab.right.history);
+        std::mem::swap(&mut tab.hist_pos, &mut tab.right.hist_pos);
         // M47-2/M47-8：过滤与选择状态也随焦点投影，使共享键位管道操作的是焦点栏数据。
         std::mem::swap(&mut tab.filter, &mut tab.right.filter);
         // FILTER-ZDZF：类型过滤随焦点投影，右栏焦点时共享 Action 管道写回右 pane。
@@ -4372,12 +4349,13 @@ fn dispatch_right_pane(
     state.in_right_projection = was_in_projection;
     {
         let tab = &mut state.tabs[tab_id];
-        tab.history.truncate(history_len);
         std::mem::swap(&mut tab.location, &mut tab.right.location);
         std::mem::swap(&mut tab.entries, &mut tab.right.entries);
         std::mem::swap(&mut tab.cursor, &mut tab.right.cursor);
         std::mem::swap(&mut tab.scroll, &mut tab.right.scroll);
         std::mem::swap(&mut tab.on_parent_row, &mut tab.right.on_parent_row);
+        std::mem::swap(&mut tab.history, &mut tab.right.history);
+        std::mem::swap(&mut tab.hist_pos, &mut tab.right.hist_pos);
         std::mem::swap(&mut tab.filter, &mut tab.right.filter);
         // FILTER-ZDZF：类型过滤随焦点投影，右栏焦点时共享 Action 管道写回右 pane。
         std::mem::swap(&mut tab.type_filter, &mut tab.right.type_filter);
@@ -4810,16 +4788,10 @@ pub(crate) fn handle_mouse(
                         grade: crate::frecency::Grade::None,
                         last_visit: 0,
                     };
-                    let side = if state.active_tab().focus == crate::tab::Focus::Right {
-                        'R'
-                    } else {
-                        'L'
-                    };
                     *msg = Some(match crate::app::exec::jump_to(state, &entry) {
                         Ok(m) => m,
                         Err(e) => e,
                     });
-                    crate::app::exec::record_live_visit(state, state.active, side);
                 }
             } else {
                 // 单击高亮（移光标 + 预览跟随）。

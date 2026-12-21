@@ -1690,6 +1690,16 @@ pub(crate) fn is_heavy_preview(path: &Path, markdown_render: bool, pdf_image_pag
 }
 
 impl AppState {
+    /// FIX-1222：当前实际操作侧别（'L'/'R'）。投影期 focus 临时为 Left，
+    /// 但真实焦点是右栏——记录/历史/会话评分统一用它避免左右混淆。
+    pub fn active_side(&self) -> char {
+        if self.in_right_projection || self.active_tab().focus == crate::tab::Focus::Right {
+            'R'
+        } else {
+            'L'
+        }
+    }
+
     /// PERF-IDLE：是否有后台工作进行中（有 pending 的解码/预览/传输/作业结果待收割）。
     /// 用于 run loop 静止时决定是否跳过重画——有后台结果即将到达时必须画。
     pub fn has_pending_background_work(&self) -> bool {

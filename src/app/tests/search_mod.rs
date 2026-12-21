@@ -1396,6 +1396,7 @@ fn nav4_merge_session_visits_orders_recent() {
         Location::Physical(tmp.path().join("first")),
         Location::Physical(tmp.path().join("second")),
     ];
+    state.active_tab_mut().right.history.clear();
     let mut entries = vec![];
     merge_session_visits(&mut entries, &state);
     assert_eq!(entries.len(), 2, "会话新条目已创建");
@@ -1406,6 +1407,7 @@ fn nav4_merge_session_visits_orders_recent() {
     let mut state2 =
         AppState::new(Tab::from_physical(&std::env::temp_dir(), Config::default()).unwrap());
     state2.active_tab_mut().history = vec![Location::Physical(PathBuf::from("/x"))];
+    state2.active_tab_mut().right.history.clear();
     merge_session_visits(&mut existing, &state2);
     assert_eq!(existing.len(), 1);
     assert!((existing[0].score - 5.0).abs() < f64::EPSILON, "分数不变");

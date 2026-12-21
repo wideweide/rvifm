@@ -463,6 +463,10 @@ pub struct Pane {
     pub sort: Option<Vec<SortSpec>>,
     /// LIST-CURSOR-1：刷新/异步加载后聚焦的目标条目名（删除/粘贴光标定位）。
     pub pending_focus_name: Option<String>,
+    /// FIX-1222：右 pane 独立视图历史（完整轨迹 + back/forward 游标），与左
+    /// pane / 其它 tab 互不污染。
+    pub history: Vec<Location>,
+    pub hist_pos: usize,
 }
 
 impl Pane {
@@ -487,6 +491,80 @@ impl Pane {
         if let Some(&saved) = self.scroll_memory.get(&self.location) {
             self.scroll = saved;
         }
+    }
+
+    /// FIX-1222：右 pane 导航到新视图——与 `Tab::navigate_to` 同源：先加载成功
+    /// 再变更、截断 forward、追加历史、重应用过滤/排序并恢复记忆光标/滚动。
+    pub fn navigate_to(&mut self, new: Location, config: Config) -> std::io::Result<()> {
+        let entries = Tab::load_for(&new, config.clone())?;
+        self.remember_cursor();
+        self.history.truncate(self.hist_pos + 1);
+        self.history.push(new.clone());
+        self.hist_pos = self.history.len() - 1;
+        self.location = new;
+        self.entries = entries;
+        apply_type_filter_to(&mut self.entries, self.type_filter);
+        if let Some(pat) = &self.filter {
+            self.entries.retain(|item| filter_matches(pat, &item.name));
+        }
+        if let Some(specs) = self.sort.clone() {
+            if sort_needs_attr_fill(&specs, config.ui.lazy_attrs) {
+                self.fill_all_attrs(&config);
+            }
+            sort_entries_specs(&mut self.entries, &specs, &config);
+        }
+        self.cursor = 0;
+        self.scroll = 0;
+        self.restore_cursor();
+        self.restore_scroll();
+        self.on_parent_row = false;
+        Ok(())
+    }
+
+    /// FIX-1222：右 pane 历史后退/前进（同 Tab::hist_jump）。
+    pub fn hist_jump(&mut self, forward: bool, config: Config) -> std::io::Result<bool> {
+        let new_pos = if forward {
+            self.hist_pos + 1
+        } else {
+            self.hist_pos.saturating_sub(1)
+        };
+        if new_pos >= self.history.len() || (!forward && self.hist_pos == 0) {
+            return Ok(false);
+        }
+        let loc = self.history[new_pos].clone();
+        let entries = Tab::load_for(&loc, config.clone())?;
+        self.remember_cursor();
+        self.hist_pos = new_pos;
+        self.location = loc;
+        self.entries = entries;
+        apply_type_filter_to(&mut self.entries, self.type_filter);
+        if let Some(pat) = &self.filter {
+            self.entries.retain(|item| filter_matches(pat, &item.name));
+        }
+        if let Some(specs) = self.sort.clone() {
+            if sort_needs_attr_fill(&specs, config.ui.lazy_attrs) {
+                self.fill_all_attrs(&config);
+            }
+            sort_entries_specs(&mut self.entries, &specs, &config);
+        }
+        self.cursor = 0;
+        self.scroll = 0;
+        self.restore_cursor();
+        self.restore_scroll();
+        self.on_parent_row = false;
+        Ok(true)
+    }
+
+    /// FIX-1222：右 pane 历史移除（`dd` 菜单；当前视图不可移除）。
+    pub fn history_remove(&mut self, idx: usize) -> bool {
+        if idx >= self.history.len() || idx == self.hist_pos {
+            return false;
+        }
+        self.history.remove(idx);
+        if idx < self.hist_pos {
+            self.hist_pos -= 1;
+        }
+        true
     }
 
     /// FIX-CURSOR-H：补齐右 pane 全部条目的 size/perm/mtime/is_exec（与
@@ -518,6 +596,8 @@ impl Pane {
             tags: HashSet::new(),
             sort: None,
             pending_focus_name: None,
+            history: vec![Location::Physical(dir.to_path_buf())],
+            hist_pos: 0,
         })
     }
 
@@ -600,14 +680,7 @@ impl Pane {
             // M46-4：先判断目标位置是否有记忆，再进入/还原；有记忆时保留
             // 还原的光标，不再无条件高亮 `..` 行。
             let had_memory = self.cursor_memory.contains_key(&target);
-            self.remember_cursor();
-            self.location = target;
-            self.cursor = 0;
-            self.scroll = 0;
-            self.refresh(config)?;
-            self.restore_cursor();
-            // FIX-CURSOR-H：返回上一视图时恢复视口滚动偏移。
-            self.restore_scroll();
+            self.navigate_to(target, config)?;
             self.on_parent_row = if had_memory {
                 false
             } else {
@@ -658,18 +731,12 @@ impl Pane {
             }
             Location::Remote { .. } => return Ok(()),
         };
-        self.remember_cursor();
-        self.location = target;
-        self.cursor = 0;
-        self.scroll = 0;
-        self.refresh(config)?;
+        self.navigate_to(target, config)?;
         if let Some(name) = leaf
             && let Some(idx) = locate_entry(&self.entries, &name)
         {
             self.cursor = idx;
         }
-        // FIX-CURSOR-H：返回上一视图时恢复视口滚动偏移（光标已在来源条目）。
-        self.restore_scroll();
         self.on_parent_row = false;
         Ok(())
     }
@@ -1212,6 +1279,11 @@ impl Tab {
     /// tag/可视选择/搜索/过滤/预览等瞬态状态（新标签应保持干净）。
     pub fn cloned_view(&self) -> Self {
         let mut tab = self.clone();
+        // FIX-1222：新 tab 继承当前视图落点但历史独立——不得继承源 tab 轨迹。
+        tab.history = vec![tab.location.clone()];
+        tab.hist_pos = 0;
+        tab.right.history = vec![tab.right.location.clone()];
+        tab.right.hist_pos = 0;
         tab.search = None;
         tab.visual = None;
         tab.tags.clear();
@@ -1885,6 +1957,47 @@ impl Tab {
             &self.right.location
         } else {
             &self.location
+        }
+    }
+
+    /// FIX-1222：焦点 pane 的视图历史（左右 pane 各自独立）。
+    pub fn focused_history(&self) -> &[Location] {
+        if self.focus == Focus::Right {
+            &self.right.history
+        } else {
+            &self.history
+        }
+    }
+
+    pub fn focused_hist_pos(&self) -> usize {
+        if self.focus == Focus::Right {
+            self.right.hist_pos
+        } else {
+            self.hist_pos
+        }
+    }
+
+    pub fn focused_history_remove(&mut self, idx: usize) -> bool {
+        if self.focus == Focus::Right {
+            self.right.history_remove(idx)
+        } else {
+            self.history_remove(idx)
+        }
+    }
+
+    pub fn focused_hist_jump(&mut self, forward: bool, config: Config) -> std::io::Result<bool> {
+        if self.focus == Focus::Right {
+            self.right.hist_jump(forward, config)
+        } else {
+            self.hist_jump(forward, config)
+        }
+    }
+
+    pub fn navigate_focused_to(&mut self, new: Location, config: Config) -> std::io::Result<()> {
+        if self.focus == Focus::Right {
+            self.right.navigate_to(new, config)
+        } else {
+            self.navigate_to(new, config)
         }
     }
 

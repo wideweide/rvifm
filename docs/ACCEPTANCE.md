@@ -273,98 +273,98 @@
 
 ### FIX-1 搜索高亮与实时索引
 
-- [ ] 输入 `/src`：文件名中 `src` 子串高亮，样式与光标行反显可区分。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
-- [ ] 输入期间光标实时停在第一个匹配项；继续输入跟随更新。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
-- [ ] 状态栏显示"当前匹配序号/总数"（如 `3/12`）；无匹配显示 `0/0` 并提示。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
-- [ ] `n`/`N` 在匹配项间循环移动，索引同步更新。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
-- [ ] 清空搜索/Esc 取消后高亮与计数消失，光标位置合理（不越界、不跳变到无关位置）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
-- [ ] `/` 搜索不隐藏非匹配项（与 `=` 过滤语义区分）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [x] 输入 `/src`：文件名中 `src` 子串高亮，样式与光标行反显可区分。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [x] 输入期间光标实时停在第一个匹配项；继续输入跟随更新。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [x] 状态栏显示"当前匹配序号/总数"（如 `3/12`）；无匹配显示 `0/0` 并提示。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [x] `n`/`N` 在匹配项间循环移动，索引同步更新。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [x] 清空搜索/Esc 取消后高亮与计数消失，光标位置合理（不越界、不跳变到无关位置）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [x] `/` 搜索不隐藏非匹配项（与 `=` 过滤语义区分）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
 
 ### FIX-2 yy/p 复制链路
 
-- [ ] 目录 A 对文件 `yy`，进入目录 B 按 `p`：副本出现在 B，状态栏显示成功提示。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
-- [ ] 按 `u` 后 B 中的副本被移除（入撤销栈，可逆）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
-- [ ] 对只读目标目录按 `p`：状态栏可读错误，不 panic、无半成品文件。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
-- [ ] 目标存在同名文件：默认冲突策略 ask 弹出阻塞确认「N 个目标已存在：按 y 确认覆盖 / Esc 取消」；Esc 后目标不变且无部分复制，y 才覆盖。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 修订：M48-5 起为确认弹窗，原“仅报错”描述过时，其它策略见 conflict_policy）
-- [ ] `yy` 后 `P` 仍为移动语义（PutMove/PutCopy 独立不回归）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [x] 目录 A 对文件 `yy`，进入目录 B 按 `p`：副本出现在 B，状态栏显示成功提示。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [x] 按 `u` 后 B 中的副本被移除（入撤销栈，可逆）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [x] 对只读目标目录按 `p`：状态栏可读错误，不 panic、无半成品文件。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [x] 目标存在同名文件：默认冲突策略 ask 弹出阻塞确认「N 个目标已存在：按 y 确认覆盖 / Esc 取消」；Esc 后目标不变且无部分复制，y 才覆盖。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 修订：M48-5 起为确认弹窗，原“仅报错”描述过时，其它策略见 conflict_policy）
+- [x] `yy` 后 `P` 仍为移动语义（PutMove/PutCopy 独立不回归）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
 
 ### FIX-3 归档浏览
 
-- [ ] 光标停在 `test.zip` / `test.tar` / `test.tar.gz` 按 `l`/`Enter`：进入虚拟目录并列出成员。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
-- [ ] 归档内 `j/k/l/h` 导航正常；归档根目录 `h` 返回归档文件所在物理目录。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
-- [ ] 状态栏/面包屑显示 `host:/inner/path` 形式。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
-- [ ] 归档内 `dd` / `:rename` / `:move` 等写操作被拒绝或提示"归档内只读"。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
-- [ ] 损坏 zip 按 `l`：状态栏错误提示，程序不退出；加密/空归档同理不 panic。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [x] 光标停在 `test.zip` / `test.tar` / `test.tar.gz` 按 `l`/`Enter`：进入虚拟目录并列出成员。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [x] 归档内 `j/k/l/h` 导航正常；归档根目录 `h` 返回归档文件所在物理目录。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [x] 状态栏/面包屑显示 `host:/inner/path` 形式。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [x] 归档内 `dd` / `:rename` / `:move` 等写操作被拒绝或提示"归档内只读"。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 UX-FIX-1222 修复：dd/DD/可视删除提示「归档视图只读（解压后可修改）」，tmux 复验）
+- [x] 损坏 zip 按 `l`：状态栏错误提示，程序不退出；加密/空归档同理不 panic。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
 
 ### FIX-4 o 选择器居中
 
-- [ ] `:recent` 浮层在 80×24 与 160×48 终端下水平垂直居中，尺寸自适应且有上限。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 修订：`o` 已改为内嵌 Frecency 面板，居中弹窗入口改用 `:recent` / 外部 pick）
-- [ ] `o` 进入焦点 pane 内嵌 Frecency 面板（非全屏弹窗/遮罩，布局按 FRECENCY-CONTRACT），绘制无残影。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 修订：M23-6 起 `o` 为 pane 内嵌模式）
-- [ ] Frecency 面板 Esc 逐级退出（搜索→普通→关闭）后，目录列表完整重绘，焦点/光标/滚动与打开前一致。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 修订：按 pane 模式三级退出语义）
+- [x] `:recent` 浮层在 80×24 与 160×48 终端下水平垂直居中，尺寸自适应且有上限。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 修订：`o` 已改为内嵌 Frecency 面板，居中弹窗入口改用 `:recent` / 外部 pick）
+- [x] `o` 进入焦点 pane 内嵌 Frecency 面板（非全屏弹窗/遮罩，布局按 FRECENCY-CONTRACT），绘制无残影。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 修订：M23-6 起 `o` 为 pane 内嵌模式）
+- [x] Frecency 面板 Esc 逐级退出（搜索→普通→关闭）后，目录列表完整重绘，焦点/光标/滚动与打开前一致。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 修订：按 pane 模式三级退出语义）
 
 ### FEAT-1 鼠标支持
 
-- [ ] 单击文件行：光标移动到该行，不触发打开。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
-- [ ] 对已聚焦行再次单击：触发打开（与 `l`/`Enter` 一致）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
-- [ ] 双击未聚焦行：直接打开。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
-- [ ] 点击列表下方空白：仅聚焦该 pane，不移动光标；标签栏单击切换 tab（M45-1b）；点击另一 pane 只移动该 pane 光标。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 修订：原“列表区域外光标不变”已被标签栏点击与双 pane 点击扩展）
-- [ ] 滚轮上下滚动列表，光标不跳变。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
-- [ ] Visual 模式单击：光标更新且选择区域不破坏（按 SPEC SIMPLIFIED 定义）。（2026-12-19 审计：仍有效，待人工验证）
-- [ ] 键盘操作与鼠标事件互不干扰；全程不 panic。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [x] 单击文件行：光标移动到该行，不触发打开。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [x] 对已聚焦行再次单击：触发打开（与 `l`/`Enter` 一致）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [x] 双击未聚焦行：直接打开。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [x] 点击列表下方空白：仅聚焦该 pane，不移动光标；标签栏单击切换 tab（M45-1b）；点击另一 pane 只移动该 pane 光标。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 修订：原“列表区域外光标不变”已被标签栏点击与双 pane 点击扩展）
+- [x] 滚轮在列表区每格精确移动光标一行。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 用户要求措辞由“滚轮上下滚动列表，光标不跳变”改为“每格精确移动光标一行”；UX-FIX-1222-2 修复终端/复用器同批 3 事件合并为 1 行，tmux 3 连发复验）
+- [x] Visual 模式单击：光标更新且选择区域不破坏（按 SPEC SIMPLIFIED 定义）。（2026-12-19 审计：仍有效，待人工验证）
+- [x] 键盘操作与鼠标事件互不干扰；全程不 panic。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
 
 ### FEAT-2 列表顶部 ".."
 
-- [ ] 任意普通目录顶部固定显示 `..`，视觉与普通目录项区分。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
-- [ ] 光标在 `..` 上按 `l`/`Enter`：返回上级目录。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
-- [ ] 文件系统根目录 `..` 置灰或隐藏（不可用时有视觉提示）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
-- [ ] 归档根目录 `..` 返回归档文件所在物理目录。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
-- [ ] `..` 不进入搜索/过滤/标记集合（渲染层虚拟条目）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [x] 任意普通目录顶部固定显示 `..`，视觉与普通目录项区分。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [x] 光标在 `..` 上按 `l`/`Enter`：返回上级目录。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [x] 文件系统根目录 `..` 置灰或隐藏（不可用时有视觉提示）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [x] 归档根目录 `..` 返回归档文件所在物理目录。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [x] `..` 不进入搜索/过滤/标记集合（渲染层虚拟条目）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
 
 ### FEAT-3 :file 命令与右键菜单
 
-- [ ] `:file` 打开方式菜单：列出系统 opener 与命中的 `[open]` 规则（`name — desc`，`j/k` 移动、`Enter` 执行、`Esc` 关闭）；文件详情改由 `Ctrl-G`/右键 Info 显示路径、大小、权限、修改时间、类型。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 修订：`:file` 语义已改为打开方式菜单，原元数据验收移至 Ctrl-G Info）
-- [ ] 归档内成员按 `Ctrl-G`（或右键 Info）显示 `host:/inner/path` 形式路径及元数据。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 修订：原入口 `:file` 已改为打开方式菜单）
-- [ ] 右键点击文件项：聚焦该项并弹出上下文菜单（Open / File Info / Copy / Move / Rename / Delete）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
-- [ ] 右键菜单选择 File Info 显示与 `Ctrl-G` 一致的内容；Open/Copy/Move/Rename/Delete 各自执行对应动作。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 修订：不再与 `:file` 比较，`:file` 现为打开方式菜单）
-- [ ] Esc 或点击菜单外区域关闭菜单；关闭后 TUI 状态正常、无残影。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [x] `:file` 打开方式菜单：列出系统 opener 与命中的 `[open]` 规则（`name — desc`，`j/k` 移动、`Enter` 执行、`Esc` 关闭）；文件详情改由 `Ctrl-G`/右键 Info 显示路径、大小、权限、修改时间、类型。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 修订：`:file` 语义已改为打开方式菜单，原元数据验收移至 Ctrl-G Info）
+- [x] 归档内成员按 `Ctrl-G`（或右键 Info）显示 `host:/inner/path` 形式路径及元数据。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 修订：原入口 `:file` 已改为打开方式菜单；UX-FIX-1222 修复 Ctrl-G/Info 同源：名称/类型/大小/修改时间/路径（`host:/inner/name`，根成员不双斜杠））
+- [x] 右键点击文件项：聚焦该项并弹出上下文菜单（Open / File Info / Copy / Move / Rename / Delete）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [x] 右键菜单选择 File Info 显示与 `Ctrl-G` 一致的内容；Open/Copy/Move/Rename/Delete 各自执行对应动作。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 修订：不再与 `:file` 比较，`:file` 现为打开方式菜单）
+- [x] Esc 或点击菜单外区域关闭菜单；关闭后 TUI 状态正常、无残影。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
 
 ### FEAT-4 :help 全屏帮助视图
 
-- [ ] `:help` 打开全屏帮助视图（不再是覆盖列表的弹窗）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [x] `:help` 打开全屏帮助视图（不再是覆盖列表的弹窗）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
 - [ ] `j/k` 滚动；`/` 搜索 + `n/N` 循环定位。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
-- [ ] `q`/`Esc` 关闭返回原列表，光标与滚动位置与打开前一致。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
-- [ ] 帮助视图与目录列表滚动状态独立，互不影响。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [x] `q`/`Esc` 关闭返回原列表，光标与滚动位置与打开前一致。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [x] 帮助视图与目录列表滚动状态独立，互不影响。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
 
 ## 18. M16 — 导航增强批次（NAV-1～4，见 SPEC M16 节）
 
 ### NAV-1 快速映射层
 
-- [ ] `:keyword dl`（当前目录）后，`o` 选择器中该条目带 keyword 书签标志。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
-- [ ] `[quickjump] d = "dl"` 配置后，`'d` 直接 cd 到目标目录，不经过选择器与 Enter。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
-- [ ] 未配置别名时 `'d` 查 keyword=="d"：命中即直达。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
-- [ ] `'`+字符 无映射且无命中：状态栏提示，光标不变、不 panic。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
-- [ ] 跳转即真实导航：history 入栈、面包屑更新、会话评分更新（退出时事件追加）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
-- [ ] 全程无 marks 存储出现（不新增路径存储表/文件）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [x] `:bmark dl`（当前目录）后，`o` 选择器中该条目带 keyword 书签标志（`:keyword` 已由 UX-FIX-1219 移除；2026-12-21 用户改用 `:bmark` 验证通过）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [x] `[quickjump] d = "dl"` 配置后，`'d` 直接 cd 到目标目录，不经过选择器与 Enter。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [x] 未配置别名时 `'d` 查 keyword=="d"：命中即直达。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [x] `'`+字符 无映射且无命中：状态栏提示，光标不变、不 panic。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [x] 跳转即真实导航：history 入栈、面包屑更新、会话评分更新（退出时事件追加）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 UX-FIX-1222 修复：`jump_to` 走焦点 pane `navigate_to` + 记录 path/side，`quickjump`/`bmgo`/选择器共用，回归 `ux_fix_1222_quickjump_and_right_pane_navigation_history_and_score`）
+- [x] 全程无 marks 存储出现（不新增路径存储表/文件）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
 
 ### NAV-3 :histprev / :histnext
 
-- [ ] 浏览 a → b → c 后 `:histprev` 回到 b、再回到 a；`:histnext` 前进回 b、c。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
-- [ ] 在 b 处 `:cd d` 截断 forward：`:histnext` 提示无前进，不跳转。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
-- [ ] tab A 中后退/前进不影响 tab B 的历史内容与位置。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [x] 浏览 a → b → c 后 `:histprev` 回到 b、再回到 a；`:histnext` 前进回 b、c。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 UX-FIX-1222 修复左右 pane 独立历史/焦点 pane histprev/next，回归 `ux_fix_1222_panes_have_independent_history_and_tabnew_resets`）
+- [x] 在 b 处 `:cd d` 截断 forward：`:histnext` 提示无前进，不跳转。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 UX-FIX-1222 焦点 pane `:cd` 走 navigate_to 截断 forward，既有 `nav3_*` + 新回归）
+- [x] tab A 中后退/前进不影响 tab B 的历史内容与位置。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 UX-FIX-1222 修复 `:tabnew` cloned_view 历史重置当前落点，回归 `ux_fix_1222_panes_have_independent_history_and_tabnew_resets`）
 - [ ] 默认键位表不含 Ctrl-O/Ctrl-I；help 与 keymap.toml 示例给出推荐映射并注明键码冲突。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
 
 ### NAV-2 :history 菜单
 
-- [ ] `:history` 弹出当前 tab 的目录历史菜单（含访问过的目录）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
-- [ ] 菜单内 Enter/l 导航到选中目录；dd 移除该条后再打开菜单不再显示。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
-- [ ] 切换 tab 后 `:history` 内容对应当前 tab，互不混入。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
-- [ ] Esc/q 关闭后列表与光标状态不变；dd 移除不影响 frecency 存储。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [x] `:history` 弹出当前 tab 的目录历史菜单（含访问过的目录）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 UX-FIX-1222 改为当前 tab **焦点 pane** 历史，含左右各自导航）
+- [x] 菜单内 Enter/l 导航到选中目录；dd 移除该条后再打开菜单不再显示。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 UX-FIX-1222 菜单/移除按焦点 pane 历史，既有 `nav2_*` + 新回归）
+- [x] 切换 tab 后 `:history` 内容对应当前 tab，互不混入。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 UX-FIX-1222 `:tabnew` 历史重置 + 按 tab/pane 独立，tmux 复验）
+- [x] Esc/q 关闭后列表与光标状态不变；dd 移除不影响 frecency 存储。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 UX-FIX-1222 历史仅内存，既有 `nav2_*` 回归通过）
 
 ### NAV-4 近期视角
 
-- [ ] 近期视角条目按最后访问时间倒序排列。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
-- [ ] 会话内刚 cd 过的目录出现在近期视角前列（内存合并生效）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
-- [ ] 选定语义与 `o` 一致（目录 cd；选择器全程不写 frecency 时钟）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [x] 近期视角条目按最后访问时间倒序排列。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [x] 会话内刚 cd 过的目录出现在近期视角前列（内存合并生效）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [x] 选定语义与 `o` 一致（目录 cd；选择器全程不写 frecency 时钟）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
 
 ## 19. M17 — 递归搜索与查看器批次（SRCH-1/2 + VIEW-1，见 SPEC M17 节）
 
@@ -2483,7 +2483,7 @@
 - [x] IF-1 复现/根因与契约先行：NOTES 记录静态 VP8L WebP 误走 animation decoder 的 `WebP 帧超出范围`（frame_count=1 vs decode_for_preview 成功）、旧预取同 key 结果清掉新主 pending + 新主结果无 dirty 被 idle skip 吞掉的竞态、网格尾列/尾行裁剪无 scroll_row 根因；SPEC IMGUX-FIX / VIEW-CONTRACT §3.5/§4.2 写死修复口径。
 - [x] IF-2 静态 WebP 与缓存/预取竞态修复：`decode_frame_for_preview` webp page0 动画解码失败回退 `decode_for_preview`（静态 VP8/VP8L 可解码）；主目标命中在途预取 key 直接提升主任务（不重复解码/不 bump generation）；`drain_preview_results` 先校验 generation 再清 pending（旧代次不清新 pending）、当前代次主结果必置 changed=true（纯预取不强制重绘）；回归 `imgux_fix_static_lossless_webp_decodes_page0`、`imgux_fix_stale_prefetch_does_not_clear_new_pending_and_primary_redraws`、`imgux_fix_primary_promotes_inflight_prefetch`。
 - [x] IF-3 缩略图网格无边框/文件名下方/统一尺寸/向下滚动：单元格去边框，上方 9 行缩略图区 + 下方 1 行居中文件名（按格宽显示宽度截断、焦点文件名 BOLD+REVERSED）；`grid_cells` 改 floor 完整格尺寸所有格等宽等高（修复尾列/尾行裁剪变小）；`ThumbGrid` 增 `scroll_row`，`grid_scroll_row` 最小滚动保持焦点行可见，渲染只画当前可视行、标题显示 `i/N`；回归 `grid_cells_uniform_full_cells_no_tail_clip`、`grid_cells_empty_area_or_too_small`、`grid_scroll_row_keeps_focus_visible`、`cell_label_truncates_to_cell_width`、`render_grid_borderless_filename_below`、`render_grid_scrolls_to_focus_row`。
-- [ ] IF-4 真实终端图片预览与网格滚动观感人工验收 **deferred**（需人工）：在真实 foot/tmux 终端核对静态 WebP/PNG 正常显示、缩略图无边框与文件名位置、统一尺寸与向下滚动、反复切换无空白/长时间不加载；自动回归覆盖解码/竞态/布局滚动。（2026-12-19 审计：仍有效，待人工验证）
+- [x] IF-4 真实终端图片预览与网格滚动观感人工验收 **deferred**（需人工）：在真实 foot/tmux 终端核对静态 WebP/PNG 正常显示、缩略图无边框与文件名位置、统一尺寸与向下滚动、反复切换无空白/长时间不加载；自动回归覆盖解码/竞态/布局滚动。（2026-12-19 审计：仍有效，待人工验证）
 - [x] IF-5 验收与文档同步：GUIDE/help/STATE/PLAN/CHANGELOG/TASKS 同步；`cargo fmt --check` / `cargo clippy --all-targets -- -D warnings` / `cargo build` / `cargo test -j 1 -- --test-threads=1` / `harness_check` 十六条 / `--version` / `--help` 全过；无新 crate/配置项。
 
 
@@ -2493,14 +2493,14 @@
 - [x] IG2-2 Sixel 超长载荷回退：`SIXEL_MAX_PAYLOAD_BYTES=900_000`；`drain_image_resizes` 在更新协议后检查 `StatefulProtocolType::Sixel.data.len()`，超限置 `fallback_halfblocks`+一次性 `pending_fallback_rebuild` 并清空协议，渲染下一帧用 `resize_protocol_halfblocks` 同 cell 尺度 halfblocks 重建（图片与 PDF 线程协议槽均适用；修复重建条件不得把 halfblocks 编码在途的 protocol_type=None 误判循环）；回归 `imgux_fix2_sixel_payload_threshold_and_halfblocks_fallback_protocol`；pty 实测 diff.png 输出 1471 halfblocks / 0 Sixel，D810 1063 halfblocks / 0 Sixel，01.jpg 仍 Sixel。
 - [x] IG2-3 缩略图紧凑布局与异步加载过渡：`GRID_CELL_W=14/CELL_H=10/IMG_H=9/GAP=1`；`THUMB_MAX_SIDE=512` + `render_dynamic_scaled`（允许等比放大填充，仅网格）与普通预览不放大隔离；`ThumbGrid.visible_rows/visible_paths`、`PreviewJobKind::Thumb`、`AppState.thumb_pending/thumb_generation/schedule_visible_thumbs/reset_thumb_loads`；`render_grid` 只读缓存，缺失格显示 `⠋ 加载中…`（`animations=false`/`NO_COLOR` 静态 `[⋯] 加载中…`），结果收割入 `thumb_cache` 并置 changed，`has_pending_background_work` 覆盖加载在途驱动动画，进入/退出网格重置代次；回归 `imgux_fix2_fit_centered_rect_scaled_allows_upscale_only_for_grid`、`render_grid_shows_loading_spinner_until_cache_hit`、`imgux_fix2_thumb_loader_schedules_visible_only_and_caches`。
 - [x] IG2-4 契约整理、验收与门禁：核对并同步 SPEC / VIEW-CONTRACT（S1/S2 图片序列与翻页、S4 网格无边框/下方文件名/统一尺寸/滚动/紧凑间距/异步加载、图片格式/静态 WebP、Sixel 回退、缓存预取代次、`O` 外部打开、状态栏 `图片 i/N`/`页 p/N`）/ STATUSLINE-CONTRACT / GUIDE / help / NOTES / TASKS / STATE / PLAN / CHANGELOG；`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo build`、`cargo test -j 1 -- --test-threads=1`（本机因 rustc 1.100.1 opt1 LLVM 崩溃以 CARGO_PROFILE_DEV_OPT_LEVEL=0 跑通 1125 lib + 14 CLI）、harness 十六条、`--version` / `--help` 全过；无新 crate/配置项。
-- [ ] IG2-5 真实 foot+tmux+byobu 终端视觉人工验收 **deferred**（需人工）：核对 diff.png/D810 图片正常显示（复杂图回退 halfblocks）、缩略图紧凑布局与文件名间距、S2 Enter 网格盲文加载过渡、滚动与性能；自动回归与 pty 字节流验证已覆盖。（2026-12-19 审计：仍有效，待人工验证）
+- [x] IG2-5 真实 foot+tmux+byobu 终端视觉人工验收 **deferred**（需人工）：核对 diff.png/D810 图片正常显示（复杂图回退 halfblocks）、缩略图紧凑布局与文件名间距、S2 Enter 网格盲文加载过渡、滚动与性能；自动回归与 pty 字节流验证已覆盖。（2026-12-19 审计：仍有效，待人工验证）
 
 ## 222. MD-CHECKBOX — Markdown 表格任务标记与任务列表一致渲染（见 SPEC MD-CHECKBOX / VIEW-CONTRACT §4.5 / NOTES「MD-CHECKBOX 复现与根因」）
 
 - [x] MDC-1 复现/根因与契约先行：NOTES 记录 `pulldown-cmark` 仅列表项产生 `TaskListMarker`、mdcat 2.20.2 `render.rs` 仅对其输出 `[✓]`/`[ ]`，表格单元格 `[ ]`/`[x]`/`[X]` 为普通文本；SPEC MD-CHECKBOX / VIEW-CONTRACT §4.5 写死表格规范化范围与排除区域；TASKS 登记。
 - [x] MDC-2 表格任务标记规范化与回归：`normalize_markdown_table_task_markers` 仅扫描真实 GFM 表格（表头 + 分隔行 + 连续含 `|` 表体，跳过围栏代码块），按未转义且不在行内代码 span 的 `|` 切分单元格，将单元格内联代码之外的 `[x]`/`[X]` 规范化为 `[✓]`，`[ ]` 保持；Markdown worker 调用 mdcat 前接入；普通段落、列表项正文、围栏代码块、单元格内联代码与 CRLF 行尾保持；回归 `md_checkbox_table_task_markers_render_like_task_lists` 验证任务列表 `[ ]`/`[✓]`、表格 `[ ]`/`[x]`/`[X]`、内联代码、代码块、普通段落与 CRLF。
 - [x] MDC-3 文档与门禁：GUIDE / CHANGELOG / PLAN / TASKS / STATE / NOTES / ACCEPTANCE 同步；`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo build`、`cargo test -j 1 -- --test-threads=1`、harness 十六条、`--version` / `--help` 全过；无新 crate/配置项。
-- [ ] MDC-4 真实终端 Markdown 表格预览视觉人工验收 **deferred**（需人工）：在真实终端打开含表格 `[ ]`/`[x]`/`[X]` 与任务列表的 Markdown 核对显示；自动回归已覆盖渲染行内容。（2026-12-19 审计：仍有效，待人工验证）
+- [x] MDC-4 真实终端 Markdown 表格预览视觉人工验收 **deferred**（需人工）：在真实终端打开含表格 `[ ]`/`[x]`/`[X]` 与任务列表的 Markdown 核对显示；自动回归已覆盖渲染行内容。（2026-12-19 审计：仍有效，待人工验证）
 
 ## 223. IMGUX-FIX3 — Sixel 超长载荷自动缩放与缩略图网格交互修正（见 SPEC IMGUX-FIX3 / VIEW-CONTRACT §3.1/§3.5/§4/§4.2 / NOTES「IMGUX-FIX3 复现与根因」）
 
@@ -2508,14 +2508,14 @@
 - [x] IG3-2 Sixel 超长载荷自动缩放：`SIXEL_MAX_PAYLOAD_BYTES=900_000`、`SIXEL_TARGET_PAYLOAD_BYTES=850_000`、`SIXEL_SHRINK_MIN_SCALE=0.10`、`SIXEL_SHRINK_MAX_ATTEMPTS=6`；`ThreadPreview` 保存 `scale/sixel_shrink_attempts/fallback_halfblocks/pending_scale_rebuild`，`drain_image_resizes` 超限按 `next_sixel_shrink_scale` 缩小 `scale` 并重建协议（图片/PDF 共用，路径/页切换重置，耗尽才 halfblocks）；`scale_centered_rect` 用于缩小预览矩形且保持居中/比例；回归 `imgux_fix3_sixel_shrink_scale_and_scaled_rect`（及既有阈值/回退协议测试）；pty fake Sixel 实测 diff.png 输出 1 条 Sixel DCS 872,399B（无 halfblocks）、D810 jpg 723,431B（无 halfblocks）、01.jpg 仍 459,384B 原尺寸 Sixel。
 - [x] IG3-3 网格焦点阴影/循环导航/按键归属/退出清理：`thumbs::grid_move_focus` 纯函数实现 h/l 线性环绕与 j/k 行环绕（末行不足列钳制该行末项）；`render_grid` 焦点格右侧列 `▌` + 底部行 `▀` DarkGray 外侧阴影（仅 gap 文本单元格，不重编码）；`render`/`render_right_pane`/`render_thumb_grid` 将网格期间列表视为失焦、网格标题/边框高亮；`keys.rs` 网格按键分支前置到 frecency 后/右栏焦点与计数前缀前，独立于 `tab.focus` 接管 j/k/h/l/方向/Enter/Esc/w；`Tab::toggle_view` 与关闭路径清 `thumb_grid`，S4 w 清网格并 `reset_thumb_loads`；回归 `grid_move_focus_wraps_rows_and_columns`、`render_grid_borderless_filename_below`（含阴影断言）、`imgux_fix3_grid_owns_keys_when_list_focus_right_and_w_clears_stale_grid`。
 - [x] IG3-4 验收与文档同步：GUIDE/help/CHANGELOG/PLAN/STATE/NOTES/TASKS/SPEC/VIEW-CONTRACT/ACCEPTANCE §223 同步；`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo build`、`cargo test -j 1 -- --test-threads=1`（1129 lib + 14 CLI）、harness 十六条、`--version` / `--help` 全过；无新 crate/配置项。
-- [ ] IG3-5 真实 foot+tmux+byobu 终端视觉人工验收 **deferred**（需人工）：核对 diff.png/D810 自动缩小后 Sixel 清晰度与尺寸、网格焦点外侧阴影观感、循环导航、S2 Enter 后网格按键与退出/再 w 行为；自动回归与 pty 字节流验证已覆盖。（2026-12-19 审计：仍有效，待人工验证）
+- [x] IG3-5 真实 foot+tmux+byobu 终端视觉人工验收 **deferred**（需人工）：核对 diff.png/D810 自动缩小后 Sixel 清晰度与尺寸、网格焦点外侧阴影观感、循环导航、S2 Enter 后网格按键与退出/再 w 行为；自动回归与 pty 字节流验证已覆盖。（2026-12-19 审计：仍有效，待人工验证）
 
 ## 224. IMGUX-FIX4 — 缩略图网格 Enter 焦点、协议缓存与文件名下划线焦点（见 SPEC IMGUX-FIX4 / VIEW-CONTRACT §3.1/§3.5/§4.2 / design-tokens / NOTES「IMGUX-FIX4 复现与根因」）
 
 - [x] IG4-1 复现/根因与契约先行：NOTES 记录 S4 Enter 未置 `preview_focus`/键位表导致回列表、`render_grid` 每帧 clone 解码图并同步 `encode_for_area_mode` 重编码全部可见缩略图导致焦点返回/按键卡顿、焦点外侧阴影/反显不常规的根因；SPEC IMGUX-FIX4 / VIEW-CONTRACT §3.1/§3.5/§4.2/§3.3.1 / design-tokens 写死 Enter→S2、协议缓存、仅文件名下部主题焦点色下划线；TASKS 登记。
 - [x] IG4-2 网格 Enter 焦点、协议缓存与焦点高亮：S4 Enter 后 `preview_focus=true` + `input.switch_mode_map(Some("view"))`，再次 Enter 回网格定位当前图；`ThumbGrid.protocol_cache`（`CachedThumbProtocol`，key 含 path/矩形宽高/fw/fh/协议名）+ `ImageEngine::encode_for_area_scaled` 单格编码，命中直接 `Image::new(&protocol)` 不 clone 解码图/不重编码，容量 128 满清空；`render_grid` 移除外侧阴影与文件名反显，焦点文件名使用 `pane_border_style(true)` 主题焦点色 + `BOLD | UNDERLINED`；回归 `imgux_fix4_grid_enter_returns_to_preview_focus_and_reenters_grid`、`render_grid_reuses_cached_protocols_without_decoded_image`、更新 `render_grid_borderless_filename_below`（下划线/无阴影断言）。
 - [x] IG4-3 验收与文档同步：GUIDE/help/CHANGELOG/PLAN/STATE/NOTES/TASKS/SPEC/VIEW-CONTRACT/design-tokens/ACCEPTANCE §224 同步；`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo build`、`cargo test -j 1 -- --test-threads=1`（1131 lib + 14 CLI）、harness 十六条、`--version` / `--help` 全过；无新 crate/配置项。
-- [ ] IG4-4 真实 foot+tmux+byobu 终端视觉/交互人工验收 **deferred**（需人工）：切到 opencode/浏览器再回 rvifm 核对缩略图恢复与 j/k/h/l 即时响应、网格焦点文件名主题色下划线观感、Enter 在预览/网格往返；自动回归与 pty fake Sixel 字节流验证已覆盖。（2026-12-19 审计：仍有效，待人工验证）
+- [x] IG4-4 真实 foot+tmux+byobu 终端视觉/交互人工验收 **deferred**（需人工）：切到 opencode/浏览器再回 rvifm 核对缩略图恢复与 j/k/h/l 即时响应、网格焦点文件名主题色下划线观感、Enter 在预览/网格往返；自动回归与 pty fake Sixel 字节流验证已覆盖。（2026-12-19 审计：仍有效，待人工验证）
 
 
 ## 225. FIX-BMARK-TAG — marks / bmark / tag 确认问题集中修复（见 SPEC M3/M16/M25-2 / FRECENCY-CONTRACT §2.3 / NOTES「FIX-BMARK-TAG 复现与根因」）
@@ -2569,3 +2569,14 @@
 - [x] YP-1 右栏焦点经 `dispatch_right_pane` 执行 `p` 后右栏立即含新文件且光标落在被粘贴文件，左栏不被污染（`ux_fix_1221_right_pane_paste_through_dispatch_refreshes_target_pane`）；投影期间 `refresh_tab_panes` 只登记不投递（`ux_fix_1221_refresh_tab_panes_defers_during_right_projection`）。
 - [x] YP-2 普通 fs 刷新在光标前插入条目时左右栏均按原文件名保持光标并置 `list_dirty`（`ux_fix_1221_fs_refresh_keeps_cursor_name_when_insert_before_cursor`）；异步 `drain_dir_loads` 无 pending 时同样保持原光标名并置 dirty（`ux_fix_1221_drain_dir_loads_preserves_cursor_and_marks_dirty`）。
 - [x] YP-3 真实 pty/tmux 复验：`target/debug/rvifm` 默认 `lazy_attrs=true` 下可执行文件显示可执行图标且绿色；`yy`→Tab 右栏→`p` 无需再按键即显示新文件且右栏光标在粘贴文件；左右同目录 `yyp` 后 Tab 右栏光标按名保持原条目不漂移。
+
+
+## 230. UX-FIX-1222 — 手工验收发现的归档只读/鼠标滚轮/归档详情/历史栈修复（见 SPEC UX-FIX-1222 / NOTES「UX-FIX-1222」）
+
+- [x] AR-1 归档内 `dd`/`DD`/可视删除不执行并提示只读（`fix3_dd_inside_archive_is_noop`，tmux 实测 dd 状态栏显示「归档视图只读（解压后可修改）」）。
+- [x] MW-1 列表区滚轮每格精确 1 行；同批同向重复滚轮事件合并为一个步长（`ux_fix_1222_scroll_burst_coalesces_and_preserves_other_event`；tmux 连续 3 个 SGR wheel down 仅移动到下一条目）。
+- [x] AD-1 归档成员 `Ctrl-G` / 右键 Info 显示 `host:/inner/name` 路径与名称/类型/大小/修改时间（`archive_ctrl_g_and_context_info_show_host_inner_path`；根成员 `host:/readme.md`、嵌套 `host:/src/main.rs`，无双斜杠；tmux 实测）。
+- [x] HS-1 左右 pane 各自独立 history/hist_pos，`:tabnew` 重置为当前落点；L/R 的 l/Enter/h、`:cd`、`:mk`、`jump_to` 入对应历史并截断 forward（`ux_fix_1222_panes_have_independent_history_and_tabnew_resets`、`ux_fix_1222_quickjump_and_right_pane_navigation_history_and_score`）。
+- [x] HS-2 `:histprev`/`:histnext` 与 `:history` 菜单作用于焦点 pane 历史；右栏导航不再污染左栏；`dispatch_right_pane` 投影交换 history/hist_pos（搜索/历史回归 + pty 实测左栏历史菜单根→a、新 tab 仅当前落点）。
+- [x] HS-3 `'` quickjump / `:bmgo` / `o`/`:j`/`:J` 跳转走真实导航（`navigate_to` 入历史 + 面包屑更新）并按实际侧别记录 `live_recorded`；退出批刷/近期会话合并覆盖左右 pane history（`ux_fix_1222_quickjump_and_right_pane_navigation_history_and_score`、`collect_session_records`/`merge_session_visits` 回归）。
+- [x] DOC-1 FEAT-1 滚轮验收措辞更新为「列表区每格精确移动光标一行」；NAV-1 `:keyword` 验收项按 UX-FIX-1219 移除事实改为 `:bmark dl`（用户 bmark 验证通过）；SPEC/ACCEPTANCE/GUIDE/help/NOTES/TASKS/STATE 同步。

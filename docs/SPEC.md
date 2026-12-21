@@ -629,14 +629,14 @@ redb 三表，无后台守护进程：
   - keyword 设置入口（补 M8 缺口）：append-only keyword 事件（replay 时应用到条目）；`rvifm record --keyword <chars> <path>` 与 TUI `m<char>`/`:bmark` 同链产生（TUI `:keyword` 已于 UX-FIX-1219 移除，CLI `record --keyword` 保留）。
   - `'` 未配置且无命中：状态栏提示（如"无 keyword d 的条目（m<char> / :bmark 设置）"），不静默失败。
 - **NAV-3 `:histprev` / `:histnext`**：
-  - `Tab.history` 从单向 Vec 改造为 back/forward 游标结构；新导航（enter/return/`:cd` 等）截断 forward。
-  - `:histprev` 后退、`:histnext` 前进，作用于当前 tab 的视图历史；边界（无后退/前进）给提示。
+  - `Tab.history`（左 pane）与 `Pane.history`（右 pane）均为 back/forward 游标结构；新导航（enter/return/`:cd` 等）按焦点 pane 截断 forward（FIX-1222）。
+  - `:histprev` 后退、`:histnext` 前进，作用于当前 tab **焦点 pane** 的视图历史；边界（无后退/前进）给提示；左右 pane 历史互不污染。
   - **不设默认键位**；help 与 keymap.toml 示例给推荐映射并注明 Ctrl-I==Tab 键码冲突（Tab 已被 pane 焦点占用）。
-  - 跨 tab 独立：tab A 的后退/前进不影响 tab B。
+  - 跨 tab 独立：tab A 的后退/前进不影响 tab B；`:tabnew` 克隆视图时两 pane 历史重置为各自当前落点。
 - **NAV-2 `:history` 菜单**：
-  - `:history` / `:his` 弹出当前 tab 视图的目录历史菜单（back 栈）。
+  - `:history` / `:his` 弹出当前 tab 焦点 pane 的目录历史菜单（back 栈）。
   - 菜单内 j/k 移动、Enter/l 导航到选中目录、dd 移除该条记录（纯内存操作，不触碰 frecency 存储）。
-  - 按 tab 独立（切 tab 后菜单内容对应当前视图）；Esc/q 关闭，列表与光标状态不变。
+  - 按 tab 且按 pane 独立（切 tab/焦点后菜单内容对应当前焦点 pane）；Esc/q 关闭，列表与光标状态不变。
 - **NAV-4 `o` 选择器"近期"视角**：
   - JumpKind::Recent：按最后访问时间倒序（last_visit desc）；数据 = frecency replay + 当前会话内存评分合并（会话内跳转即时可见）。
   - 复用 JumpSelect 覆盖层交互（模糊筛选/j/k/Enter/Esc）；Enter 语义与 `o` 一致；选择器只读红线不变。
@@ -666,7 +666,7 @@ redb 三表，无后台守护进程：
 
 **新增（MUST）**
 
-- **FEAT-1 鼠标支持**：crossterm 鼠标捕获启用；单击文件行仅移动光标（不触发打开）；对已聚焦行再次单击触发 `l`/`Enter` 对应的打开事件；双击直接触发打开；点击列表区域外不改变光标；滚轮上下滚动列表且光标不跳变；鼠标与键盘事件互不干扰；Visual/Command 等模式下行为按 SIMPLIFIED 定义，不 panic。
+- **FEAT-1 鼠标支持**：crossterm 鼠标捕获启用；单击文件行仅移动光标（不触发打开）；对已聚焦行再次单击触发 `l`/`Enter` 对应的打开事件；双击直接触发打开；点击列表区域外不改变光标；**滚轮在列表区每格精确移动光标一行**（边界钳制；终端把单格拆成同向连续事件时批内合并为一步）；鼠标与键盘事件互不干扰；Visual/Command 等模式下行为按 SIMPLIFIED 定义，不 panic。
 - **FEAT-2 列表顶部 `..`**：目录列表顶部固定显示 `..` 条目，视觉与普通目录项区分（如置灰/特殊图标）；光标在 `..` 上 `l`/`Enter` 跳上级目录；文件系统根目录 `..` 置灰或隐藏；归档根目录 `..` 行为与 `h` 一致：返回归档文件所在物理目录。
 - **FEAT-3 文件详情与右键菜单**：Ctrl-G 显示当前选中项详情（路径、大小、权限、修改时间、类型；归档内成员显示 `host:/inner/path`；右键菜单 Info 同源）。`:file [arg]` 自 UX-FIX-1218 起对齐 vifm 为文件关联程序菜单（系统默认 + `[open]`/`[opener]` 命中规则，j/k/Enter 执行、Esc 关闭，`arg` 匹配名称/描述首部直接执行；详 SPEC UX-FIX-1218）。鼠标右键点击文件项：聚焦该项并弹出上下文菜单，至少含 Open、File Info (Ctrl-G)、Copy、Move、Rename、Delete 六项；菜单项选择后执行对应既有动作（复用 exec 链，含撤销语义）；Esc 或点击菜单外区域关闭；关闭后 TUI 状态正常、无残影。
 - **FEAT-4 `:help` 全屏帮助视图**：`:help` 打开独立的全屏帮助视图（对齐 vim/vifm help buffer，替代弹窗覆盖）；`j/k` 滚动、`/` 搜索（`n/N` 跳转）、`q`/`Esc` 关闭返回原列表且光标/滚动不变；帮助视图与目录列表滚动状态独立；内容从内嵌 help 文本（`include_str!`）加载，便于维护。
@@ -1573,8 +1573,8 @@ append_rules = [
   （现状仅有 Tab 路径补全/↑↓ 历史/`'` 书签，无命令名补全）——新增需求，
   原需求未要求，需用户确认范围（命令名补全 vs 参数提示）。
 - **M45-6 右栏一致性**：① `:cd` 用 `focus_base()` 解析相对路径并导航写入焦点
-  pane（右 pane 无 history 栈直接设 location+refresh；现用 `active_tab().location` 恒左，
-  违反 M41-1，缺陷）；② `o` 结果跳转
+  pane（2026-12-21 FIX-1222 起右 pane 持有独立 history 栈，`:cd` 走其 navigate_to；
+  原「右 pane 无 history 栈」旧实现已被取代；原用 `active_tab().location` 恒左违反 M41-1，缺陷）；② `o` 结果跳转
   写入焦点 pane（现恒写 `tab.location` 左）；③ **右栏归档（裁决）**：右键栏
   归档 `l`/Enter 进入虚拟目录——M41-3 已改规格（文件仍 no-op）。
 - **M45-7 解压与虚拟目录（裁决已推翻旧决策）**：① `:extract` 支持解压到对侧/
@@ -3941,11 +3941,11 @@ append_rules = [
 
 **MUST**
 
-1. **右栏 `h`/`←` 走 Pane 导航**：右栏焦点下 `h`/`←` 必须由 `Pane::return_parent` 处理（右栏独立 `cursor_memory`/`scroll_memory`，无 Tab 历史栈），不得经 `dispatch_right_pane` 投影后调用 `Tab::return_parent`；`Nh` 计数与左栏一致，逐级上溯。
+1. **右栏 `h`/`←` 走 Pane 导航**：右栏焦点下 `h`/`←` 必须由 `Pane::return_parent` 处理（右栏独立 `cursor_memory`/`scroll_memory`/`history`），不得经 `dispatch_right_pane` 投影后调用 `Tab::return_parent`；`Nh` 计数与左栏一致，逐级上溯。
 2. **投影含排序状态**：`dispatch_right_pane` 的进入/退出成对交换必须包含 `sort`，保证共享分发器中的刷新/导航按焦点 pane 的排序重排；禁止把对侧 pane 的排序泄漏到当前 pane。
-3. **历史隔离**：右栏 `h` 不得写入左栏 `history` / `cursor_memory` / `scroll_memory`，也不得改变左栏排序状态。
+3. **历史隔离（FIX-1222 更新）**：右栏 `h`/`l`/`Enter` 等导航写入**右栏独立 history**，不得写入左栏 `history`/`cursor_memory`/`scroll_memory`，也不得改变左栏排序状态；投影同步交换 history/hist_pos。
 
-**SIMPLIFIED**：不新增键位，不改变右栏无历史栈的既有语义；归档根返回物理目录、光标落在归档文件条目上的行为不变。
+**SIMPLIFIED**：不新增键位；归档根返回物理目录、光标落在归档文件条目上的行为不变。FIX-1222 起右栏拥有独立历史栈（原「右栏无 history」旧语义由本批更新）。
 
 **门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §199 验证。
 
@@ -4344,3 +4344,24 @@ append_rules = [
 **OUT_OF_SCOPE**：不改变主题跟随策略；不重写 M92 ListLoader 架构；不引入全目录常驻 stat。
 
 **门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §229 验证。
+
+
+## UX-FIX-1222 — 手工验收发现的归档只读/鼠标滚轮/归档详情/历史栈修复（2026-12-21 用户实测；见 NOTES「UX-FIX-1222」）
+
+**来源**：用户手动验收 M15/M16 后反馈四项待修正：① 归档内 `dd` 未执行但无「归档内只读」提示；② FEAT-1 滚轮应改为「列表区每格精确移动光标一行」，实测每格 3 行；③ 归档内成员 `Ctrl-G`（及右键 Info）无反应，需显示 `host:/inner/path` 与元数据；④ `:histprev`/`:histnext`、`:history` 实测异常，需确认/修复 tab 独立、导航入栈、双栏历史栈与 `'`/`o` 跳转真实导航记录。根因与验证见 NOTES。
+
+**MUST**
+
+1. **归档只读按键提示**：归档视图内 `dd`/`DD`/可视删除等写操作不得进入确认/修改流程，且状态栏给出可读「归档视图只读（解压后可修改）」提示；`..` 行仍提示仅导航。
+2. **鼠标滚轮每格一行**：列表区滚轮（左/右目录、LiveFind/frecency 列表）每次物理滚轮事件/每格精确移动光标 1 行并钳制边界；对终端/复用器把单个物理滚轮拆成同向连续事件的情况，在事件循环同批合并为一个滚动步长。FEAT-1 验收措辞同步为「滚轮在列表区每格精确移动光标一行」。
+3. **归档/远端成员详情**：归档内成员任意焦点 pane 按 `Ctrl-G` 或右键 Info 均打开文件详情，显示 `host:/inner/path` 路径与名称/类型/大小/权限/修改时间等元数据；右键 Info 与 Ctrl-G 同源；`..` 行保持仅导航提示。
+4. **历史栈按 tab 且按 pane 独立**：
+   - 左右 pane 各自持有 `history`/`hist_pos`，互不污染；`:tabnew` 克隆视图时两 pane 历史重置为各自当前落点（不继承源 tab 旧历史）。
+   - 左/右 pane 的 `l`/`Enter`/`h`/`:cd`/`:mk`/frecency 跳转/`'`/`:bmgo` 等真实导航均按焦点 pane 入历史并截断 forward；`:histprev`/`:histnext`、`:history` 菜单、菜单 Enter 导航 / dd 移除均作用于当前焦点 pane 历史。
+   - 会话退出刷写（`collect_session_records`）与 `:recent` 会话合并（`merge_session_visits`）覆盖左右 pane 历史；所有真实导航（含 `'` 快速跳转、`:bmgo`、`o`/`:j`/`:J` 跳转）按实际侧别更新 `live_recorded`/文件打开记录，满足「跳转即真实导航：history 入栈、面包屑更新、会话评分更新（退出时事件追加）」。`dispatch_right_pane` 投影同步交换 history/hist_pos，移除投影期截断左历史的旧补丁，保持右栏导航只写右历史。
+
+**SIMPLIFIED**：历史仍为会话内存态、不持久化；仅目录/归档/远端导航视图（不含命令行/搜索历史）；右栏 `h` 等自按钮导航写入右栏自身历史。
+
+**OUT_OF_SCOPE**：历史持久化、`:history` c/s 变体、跨 pane 合并历史。
+
+**门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §230 验证。

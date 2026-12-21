@@ -210,7 +210,12 @@ pub(crate) fn suspend_execute(
 /// FEAT-3：当前焦点条目的详情（物理 → fs 元数据；归档成员 →
 /// `host:/inner/name` 路径 + 成员索引元数据）。`:file` 与右键菜单同源。
 pub(crate) fn current_item_info(state: &AppState) -> Option<(PathBuf, String)> {
-    let tab = state.active_tab();
+    current_item_info_for_tab(state.active_tab())
+}
+
+/// FIX-1222：按给定 tab 的焦点 pane 构造当前条目详情（Ctrl-G/右键 Info 共用；
+/// 含物理/归档 `host:/inner/path`/远端）。
+pub(crate) fn current_item_info_for_tab(tab: &Tab) -> Option<(PathBuf, String)> {
     // M47-4：`:file` 信息取焦点栏条目与位置（原恒取左栏）。
     let item = tab.focused_entries().get(tab.focused_cursor())?;
     let location = if tab.focus == crate::tab::Focus::Right {
@@ -234,12 +239,18 @@ pub(crate) fn current_item_info(state: &AppState) -> Option<(PathBuf, String)> {
             } else {
                 "文件（归档内）"
             };
+            let modified = if item.mtime == 0 {
+                "-".to_owned()
+            } else {
+                crate::tab::format_mtime(item.mtime)
+            };
             let text = [
                 format!("名称: {}", item.name),
                 format!("类型: {kind}"),
                 format!("大小: {}", crate::tab::format_size(item.size)),
+                format!("修改时间: {modified}"),
                 "权限: -".to_owned(),
-                format!("路径: {shown}/{}", item.name),
+                format!("路径: {}/{}", shown.trim_end_matches('/'), item.name),
             ]
             .join("\n");
             Some((host.clone(), text))
@@ -252,12 +263,18 @@ pub(crate) fn current_item_info(state: &AppState) -> Option<(PathBuf, String)> {
             } else {
                 "文件（远端）"
             };
+            let modified = if item.mtime == 0 {
+                "-".to_owned()
+            } else {
+                crate::tab::format_mtime(item.mtime)
+            };
             let text = [
                 format!("名称: {}", item.name),
                 format!("类型: {kind}"),
                 format!("大小: {}", crate::tab::format_size(item.size)),
+                format!("修改时间: {modified}"),
                 "权限: -".to_owned(),
-                format!("路径: {shown}/{}", item.name),
+                format!("路径: {}/{}", shown.trim_end_matches('/'), item.name),
             ]
             .join("\n");
             Some((PathBuf::from("/"), text))
@@ -271,7 +288,10 @@ pub(crate) fn history_menu_nav(state: &mut AppState, idx: usize, msg: &mut Optio
     let cfg = state.config.clone();
     let (target, cur) = {
         let tab = state.active_tab();
-        (tab.history.get(idx).cloned(), tab.hist_pos)
+        (
+            tab.focused_history().get(idx).cloned(),
+            tab.focused_hist_pos(),
+        )
     };
     let Some(target) = target else {
         *msg = Some("无效的历史条目".to_owned());
@@ -281,7 +301,7 @@ pub(crate) fn history_menu_nav(state: &mut AppState, idx: usize, msg: &mut Optio
         *msg = Some("已在当前位置".to_owned());
         return;
     }
-    if let Err(e) = state.active_tab_mut().navigate_to(target, cfg) {
+    if let Err(e) = state.active_tab_mut().navigate_focused_to(target, cfg) {
         *msg = Some(format!("导航失败: {e}"));
         return;
     }
@@ -1748,10 +1768,14 @@ pub(crate) fn remote_up(state: &mut AppState) -> Result<(), String> {
 /// M19-2：恢复历史中的远端位置（histprev/histnext 目标为 Remote 时）——
 /// 条目经会话重载；只移动游标不截断 forward。
 pub(crate) fn remote_jump(state: &mut AppState, pos: usize) -> Result<(), String> {
-    let (name, path) = {
+    let (name, path, right) = {
         let tab = state.active_tab();
-        match tab.history.get(pos) {
-            Some(Location::Remote { remote, path }) => (remote.clone(), path.clone()),
+        match tab.focused_history().get(pos) {
+            Some(Location::Remote { remote, path }) => (
+                remote.clone(),
+                path.clone(),
+                tab.focus == crate::tab::Focus::Right,
+            ),
             _ => return Err("remote: 历史目标不是远端位置".to_owned()),
         }
     };
@@ -1761,14 +1785,7 @@ pub(crate) fn remote_jump(state: &mut AppState, pos: usize) -> Result<(), String
         };
         backend.list(&path).map_err(|e| format!("remote: {e}"))?
     };
-    let cfg = state.config.clone();
-    let tab = state.active_tab_mut();
-    tab.hist_pos = pos;
-    tab.location = Location::Remote {
-        remote: name,
-        path: path.clone(),
-    };
-    tab.entries = items
+    let entries: Vec<crate::tab::FileItem> = items
         .into_iter()
         .map(|i| crate::tab::FileItem {
             icon: crate::icons::icon_for(
@@ -1785,34 +1802,51 @@ pub(crate) fn remote_jump(state: &mut AppState, pos: usize) -> Result<(), String
             mtime: i.mtime,
         })
         .collect();
-    tab.cursor = 0;
-    tab.scroll = 0;
-    tab.on_parent_row = false;
-    let _ = cfg;
+    let tab = state.active_tab_mut();
+    let loc = Location::Remote { remote: name, path };
+    if right {
+        tab.right.hist_pos = pos;
+        tab.right.location = loc;
+        tab.right.entries = entries;
+        tab.right.cursor = 0;
+        tab.right.scroll = 0;
+        tab.right.on_parent_row = false;
+    } else {
+        tab.hist_pos = pos;
+        tab.location = loc;
+        tab.entries = entries;
+        tab.cursor = 0;
+        tab.scroll = 0;
+        tab.on_parent_row = false;
+    }
     Ok(())
 }
 
-/// NAV-3/M19-2：历史后退/前进统一入口——目标为远端位置走 remote_jump
-/// （会话重载），否则 hist_jump；移动成功更新状态栏位置消息。
+/// NAV-3/M19-2：历史后退/前进统一入口——作用于焦点 pane 历史；目标为远端
+/// 位置走 remote_jump（会话重载），否则 hist_jump；移动成功更新状态栏消息。
 pub(crate) fn hist_move(
     state: &mut AppState,
     forward: bool,
     msg: &mut Option<String>,
 ) -> Result<(), String> {
     let tab = state.active_tab();
+    let pos = tab.focused_hist_pos();
     let target_pos = if forward {
-        tab.hist_pos + 1
+        pos + 1
     } else {
-        tab.hist_pos.saturating_sub(1)
+        pos.saturating_sub(1)
     };
-    let target_is_remote = matches!(tab.history.get(target_pos), Some(Location::Remote { .. }));
+    let target_is_remote = matches!(
+        tab.focused_history().get(target_pos),
+        Some(Location::Remote { .. })
+    );
     let moved = if target_is_remote {
         remote_jump(state, target_pos).map(|_| true)
     } else {
         let cfg = state.config.clone();
         state
             .active_tab_mut()
-            .hist_jump(forward, cfg)
+            .focused_hist_jump(forward, cfg)
             .map_err(|e| format!("hist: {e}"))
     };
     let moved =
@@ -1820,7 +1854,7 @@ pub(crate) fn hist_move(
     if moved {
         let (pos, len) = {
             let tab = state.active_tab();
-            (tab.hist_pos, tab.history.len())
+            (tab.focused_hist_pos(), tab.focused_history().len())
         };
         *msg = Some(format!(
             "{} {}/{}",
@@ -2249,7 +2283,8 @@ pub(crate) fn merge_session_visits(
         .saturating_sub(3600);
     let mut seq = 0u64;
     for tab in &state.tabs {
-        for loc in &tab.history {
+        // FIX-1222：左右 pane 各自 history 都并入会话近期访问。
+        for loc in tab.history.iter().chain(tab.right.history.iter()) {
             let Location::Physical(p) = loc else {
                 continue;
             };
@@ -2331,22 +2366,19 @@ pub(crate) fn jump_to(
             return Err(format!("目录已不存在: {}", entry.path));
         }
         let tab = state.active_tab_mut();
-        // M45-6b：跳转写入焦点 pane（M41-1）。右 pane 无 history 栈——直接
-        // 设 location + refresh；左 pane 沿用原历史轨迹语义。
+        // FIX-1222：跳转写入焦点 pane 且按真实导航入历史（左右 pane 各自栈）。
+        let loc = Location::Physical(target.clone());
         if tab.focus == crate::tab::Focus::Right {
-            tab.right.location = Location::Physical(target);
-            tab.right.cursor = 0;
-            tab.right.scroll = 0;
             tab.right
-                .refresh(cfg)
+                .navigate_to(loc, cfg)
                 .map_err(|e| format!("跳转失败: {e}"))?;
         } else {
-            tab.history.push(tab.location.clone());
-            tab.location = Location::Physical(target);
-            tab.cursor = 0;
-            tab.scroll = 0;
-            let _ = tab.refresh(cfg);
+            tab.navigate_to(loc, cfg)
+                .map_err(|e| format!("跳转失败: {e}"))?;
         }
+        let tab_id = state.active;
+        let side = state.active_side();
+        record_live_visit_path(state, tab_id, side, &target);
         Ok(format!("跳转目录 {}", entry.path))
     } else {
         let parent = target
@@ -2362,38 +2394,37 @@ pub(crate) fn jump_to(
             .map(|n| n.to_string_lossy().into_owned())
             .ok_or_else(|| format!("无文件名: {}", entry.path))?;
         let tab = state.active_tab_mut();
-        // M45-6b：文件定位写入焦点 pane（右 pane 独立 Location/entries/cursor）。
-        if tab.focus == crate::tab::Focus::Right {
+        let parent_loc = Location::Physical(parent.clone());
+        let found = if tab.focus == crate::tab::Focus::Right {
             if tab.right.location.base_dir() != parent {
-                tab.right.location = Location::Physical(parent);
-                tab.right.cursor = 0;
-                tab.right.scroll = 0;
                 tab.right
-                    .refresh(cfg)
+                    .navigate_to(parent_loc, cfg)
                     .map_err(|e| format!("跳转失败: {e}"))?;
             }
-            return match tab.right.entries.iter().position(|e| e.name == leaf) {
-                Some(idx) => {
-                    tab.right.cursor = idx;
-                    Ok(format!("定位 {}", entry.path))
-                }
-                None => Err(format!("文件不可见（已删除或被过滤）: {}", entry.path)),
-            };
-        }
-        if tab.location.base_dir() != parent {
-            tab.history.push(tab.location.clone());
-            tab.location = Location::Physical(parent);
-            tab.cursor = 0;
-            tab.scroll = 0;
-            let _ = tab.refresh(cfg);
-        }
-        match tab.entries.iter().position(|e| e.name == leaf) {
-            Some(idx) => {
-                tab.cursor = idx;
-                Ok(format!("定位 {}", entry.path))
+            if let Some(idx) = tab.right.entries.iter().position(|e| e.name == leaf) {
+                tab.right.cursor = idx;
+                true
+            } else {
+                false
             }
-            None => Err(format!("文件不可见（已删除或被过滤）: {}", entry.path)),
+        } else {
+            if tab.location.base_dir() != parent {
+                tab.navigate_to(parent_loc, cfg)
+                    .map_err(|e| format!("跳转失败: {e}"))?;
+            }
+            if let Some(idx) = tab.entries.iter().position(|e| e.name == leaf) {
+                tab.cursor = idx;
+                true
+            } else {
+                false
+            }
+        };
+        if !found {
+            return Err(format!("文件不可见（已删除或被过滤）: {}", entry.path));
         }
+        let tab_id = state.active;
+        record_file_open(state, tab_id, &target);
+        Ok(format!("定位 {}", entry.path))
     }
 }
 
@@ -4790,14 +4821,12 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
             let target = normalize_lexical(&target);
             let cfg = state.config.clone();
             let tab = state.active_tab_mut();
-            // M45-6a：导航写入焦点 pane（M41-1）——右 pane 无 history 栈，直接
-            // 设 location + refresh；左 pane 沿用 navigate_to（带 history）。
+            // FIX-1222：左右 pane 均按各自历史栈导航（右 pane 不再无历史）。
             match tab.focus {
                 crate::tab::Focus::Right => {
-                    tab.right.location = Location::Physical(target);
-                    tab.right.cursor = 0;
-                    tab.right.scroll = 0;
-                    tab.right.refresh(cfg).map_err(|e| format!("cd: {e}"))?;
+                    tab.right
+                        .navigate_to(Location::Physical(target), cfg)
+                        .map_err(|e| format!("cd: {e}"))?;
                 }
                 crate::tab::Focus::Left => {
                     tab.navigate_to(Location::Physical(target), cfg)
@@ -4805,7 +4834,8 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
                 }
             }
             let tab_id = state.active;
-            record_live_visit(state, tab_id, 'L');
+            let side = state.active_side();
+            record_live_visit(state, tab_id, side);
             Ok(ExecOutcome::Done { msg: None })
         }
         Some("help") => {
@@ -5235,26 +5265,16 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
                         .navigate_to(target, cfg)
                         .map_err(|e| format!("mk: {e}"))?,
                     crate::tab::Focus::Right => {
-                        tab.right.remember_cursor();
-                        tab.right.location = target;
-                        tab.right.cursor = 0;
-                        tab.right.scroll = 0;
-                        tab.right.refresh(cfg).map_err(|e| format!("mk: {e}"))?;
-                        tab.right.restore_cursor();
+                        tab.right
+                            .navigate_to(target, cfg)
+                            .map_err(|e| format!("mk: {e}"))?;
                         tab.right.on_parent_row = tab.right.has_parent_row();
                     }
                 }
             }
             refresh_tab_panes(state, tab_id);
-            if state
-                .tabs
-                .get(tab_id)
-                .is_some_and(|tab| tab.focus == crate::tab::Focus::Right)
-            {
-                record_live_visit(state, tab_id, 'R');
-            } else {
-                record_live_visit(state, tab_id, 'L');
-            }
+            let side = state.active_side();
+            record_live_visit(state, tab_id, side);
             Ok(ExecOutcome::Done { msg: None })
         }
         Some(cmd @ ("j" | "J")) => {
@@ -5938,7 +5958,8 @@ pub(crate) fn open_selected(state: &mut AppState, msg: &mut Option<String>) {
         }
         // M21-F9：l/Enter 经 `..` 行返回上级也是一次目录进入，实时记录。
         let tab_id = state.active;
-        record_live_visit(state, tab_id, 'L');
+        let side = state.active_side();
+        record_live_visit(state, tab_id, side);
         return;
     }
     let cfg = state.config.clone();
@@ -6056,7 +6077,8 @@ pub(crate) fn open_selected(state: &mut AppState, msg: &mut Option<String>) {
     }
     // M21-F9：进入成功（物理目录实时记录；归档位置 record 内部跳过）。
     let tab_id = state.active;
-    record_live_visit(state, tab_id, 'L');
+    let side = state.active_side();
+    record_live_visit(state, tab_id, side);
 }
 
 /// ARCHIVE-OP：索引完成后执行暂存的读取操作（由 poll_active 调用）。
@@ -7768,31 +7790,33 @@ pub(crate) fn collect_session_records(state: &AppState) -> Vec<crate::frecency::
         .unwrap_or_default()
         .as_secs();
     let mut records = Vec::new();
-    // M21-F9：同一 (tab, 'L', 路径) 的历史条目按已实时记录的次数对齐跳过
-    // （live_recorded 记次数而非有无，重复进入各计一次）。
-    let mut seen: Map<(usize, String), usize> = Map::new();
+    // M21-F9 / FIX-1222：同一 (tab, side, 路径) 的历史条目按已实时记录的次数
+    // 对齐跳过（live_recorded 记次数而非有无，左右 pane 各自对齐）。
+    let mut seen: Map<(usize, char, String), usize> = Map::new();
     for (idx, tab) in state.tabs.iter().enumerate() {
-        for loc in tab.history.iter().skip(1) {
-            if let Location::Physical(p) = loc {
-                let path = p.to_string_lossy().replace('\\', "/");
-                let key = (idx, path.clone());
-                let live = state
-                    .live_recorded
-                    .get(&(idx, 'L', path.clone()))
-                    .copied()
-                    .unwrap_or(0);
-                let seen_n = seen.entry(key).and_modify(|c| *c += 1).or_insert(1);
-                if *seen_n <= live {
-                    continue;
+        for (side, history) in [('L', &tab.history), ('R', &tab.right.history)] {
+            for loc in history.iter().skip(1) {
+                if let Location::Physical(p) = loc {
+                    let path = p.to_string_lossy().replace('\\', "/");
+                    let key = (idx, side, path.clone());
+                    let live = state
+                        .live_recorded
+                        .get(&(idx, side, path.clone()))
+                        .copied()
+                        .unwrap_or(0);
+                    let seen_n = seen.entry(key).and_modify(|c| *c += 1).or_insert(1);
+                    if *seen_n <= live {
+                        continue;
+                    }
+                    records.push(crate::frecency::EntryRecord {
+                        path,
+                        topic: "dir".to_owned(),
+                        kind: crate::frecency::EntryKind::Navigate,
+                        ts: now,
+                        clock: 0,
+                        keyword: String::new(),
+                    });
                 }
-                records.push(crate::frecency::EntryRecord {
-                    path,
-                    topic: "dir".to_owned(),
-                    kind: crate::frecency::EntryKind::Navigate,
-                    ts: now,
-                    clock: 0,
-                    keyword: String::new(),
-                });
             }
         }
     }
@@ -7840,11 +7864,22 @@ pub(crate) fn record_live_visit(state: &mut AppState, tab_id: usize, side: char)
     let Location::Physical(p) = loc else {
         return;
     };
+    record_live_visit_path(state, tab_id, side, &p);
+}
+
+/// FIX-1222：按显式路径登记一次目录导航访问（跳转等投影期/目标路径已知时
+/// 使用，避免读交换中的 pane location 或写错侧别）。
+pub(crate) fn record_live_visit_path(
+    state: &mut AppState,
+    tab_id: usize,
+    side: char,
+    path_obj: &std::path::Path,
+) {
     // M67-4：向导沙箱中的真实练习不写 frecency（撤销栈仍保留，便于练 u）。
-    if crate::tutor::is_sandbox_path(&p) {
+    if crate::tutor::is_sandbox_path(path_obj) {
         return;
     }
-    let path = p.to_string_lossy().replace('\\', "/");
+    let path = path_obj.to_string_lossy().replace('\\', "/");
     // M23-4：IGNORE_PATTERNS——命中路径静默跳过（不登记不入库）。
     if crate::frecency::ignored(&path, &state.config.frecency.ignore_patterns) {
         return;

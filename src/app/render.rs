@@ -3960,15 +3960,16 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         );
         let popup = centered_rect(area);
         let tab_hist = state.active_tab();
+        let hist_pos = tab_hist.focused_hist_pos();
         let lines: Vec<Line> = tab_hist
-            .history
+            .focused_history()
             .iter()
-            .take(tab_hist.hist_pos + 1)
+            .take(hist_pos + 1)
             .enumerate()
             .map(|(idx, loc)| {
                 // 标记放行首：长路径被浮窗宽度截断时标记仍可见（Windows
                 // 路径可达数十列，行尾标记会被截掉）。
-                let mut text = if idx == tab_hist.hist_pos {
+                let mut text = if idx == hist_pos {
                     "● ".to_owned()
                 } else {
                     String::new()

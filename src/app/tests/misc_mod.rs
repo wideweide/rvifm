@@ -1391,6 +1391,188 @@ fn m1151_md_viewer_line_count_synced_from_cache_after_toggle_view() {
 }
 
 #[test]
+fn ux_fix_1222_scroll_burst_coalesces_and_preserves_other_event() {
+    let wheel = MouseEvent {
+        kind: MouseEventKind::ScrollDown,
+        column: 5,
+        row: 5,
+        modifiers: KeyModifiers::NONE,
+    };
+    let mut events = vec![
+        Event::Mouse(wheel),
+        Event::Mouse(wheel),
+        Event::Mouse(wheel),
+        Event::Key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE)),
+    ]
+    .into_iter();
+    let first = events.next().unwrap();
+    let (kept, deferred) = crate::app::coalesce_scroll_events(first, || events.next());
+    assert!(
+        matches!(kept, Event::Mouse(m) if m.kind == MouseEventKind::ScrollDown),
+        "首事件应保留为一个滚动步长"
+    );
+    assert!(
+        matches!(deferred, Some(Event::Key(_))),
+        "同批重复滚轮应合并，后续非滚轮事件应暂存"
+    );
+    assert!(events.next().is_none(), "重复滚轮已全部消费");
+}
+
+#[test]
+fn ux_fix_1222_panes_have_independent_history_and_tabnew_resets() {
+    let root = TempDir::new().unwrap();
+    for name in ["a", "b"] {
+        fs::create_dir(root.path().join(name)).unwrap();
+    }
+    let cfg = Config::default();
+    let mut state = AppState::new(Tab::from_physical(root.path(), cfg.clone()).unwrap());
+    // 左栏 l → h 入左历史；右栏 l → h 入右历史，互不污染。
+    state.active_tab_mut().cursor = state
+        .active_tab()
+        .entries
+        .iter()
+        .position(|e| e.name == "a")
+        .unwrap();
+    state.active_tab_mut().enter_selected(cfg.clone()).unwrap();
+    assert_eq!(
+        state.active_tab().history.last(),
+        Some(&Location::Physical(root.path().join("a")))
+    );
+    state.active_tab_mut().return_parent(cfg.clone()).unwrap();
+    let left_hist = state.active_tab().history.clone();
+    assert_eq!(left_hist.len(), 3, "根 → a → 根");
+
+    state.active_tab_mut().right =
+        crate::tab::Pane::from_physical(root.path(), cfg.clone()).unwrap();
+    state.active_tab_mut().right.cursor = state
+        .active_tab()
+        .right
+        .entries
+        .iter()
+        .position(|e| e.name == "b")
+        .unwrap();
+    state
+        .active_tab_mut()
+        .right
+        .enter_selected(cfg.clone())
+        .unwrap();
+    assert_eq!(
+        state.active_tab().right.history.last(),
+        Some(&Location::Physical(root.path().join("b")))
+    );
+    state
+        .active_tab_mut()
+        .right
+        .return_parent(cfg.clone())
+        .unwrap();
+    assert_eq!(state.active_tab().right.history.len(), 3);
+    assert_eq!(
+        state.active_tab().history,
+        left_hist,
+        "右栏导航不得改写左栏历史"
+    );
+
+    // :tabnew 克隆视图但历史从当前落点重新开始（不继承源 tab 轨迹）。
+    assert!(state.new_tab_here());
+    let new_tab = state.active_tab();
+    assert_eq!(new_tab.history, vec![new_tab.location.clone()]);
+    assert_eq!(new_tab.hist_pos, 0);
+    assert_eq!(new_tab.right.history, vec![new_tab.right.location.clone()]);
+    assert_eq!(new_tab.right.hist_pos, 0);
+    assert_eq!(state.tabs[0].history, left_hist, "源 tab 历史不受影响");
+}
+
+#[test]
+fn ux_fix_1222_quickjump_and_right_pane_navigation_history_and_score() {
+    let root = TempDir::new().unwrap();
+    let target = root.path().join("target");
+    fs::create_dir(&target).unwrap();
+    let right_target = root.path().join("rtarget");
+    fs::create_dir(&right_target).unwrap();
+    let db_tmp = TempDir::new().unwrap();
+    let db = db_tmp.path().join("frecency.redb");
+    let pending = db_tmp.path().join("events.pending");
+    let target_str = target.to_string_lossy().replace('\\', "/");
+    crate::frecency::set_keyword_topic_at(&db, &pending, &target_str, "dir", "z").unwrap();
+
+    let cfg = Config::default();
+    let mut state = AppState::new(Tab::from_physical(root.path(), cfg.clone()).unwrap());
+    state.frecency_db_override = Some(db);
+    let mut msg = None;
+    crate::app::exec::quickjump(&mut state, 'z', &mut msg);
+    assert!(
+        msg.as_deref().unwrap_or_default().contains("跳转目录"),
+        "{msg:?}"
+    );
+    assert_eq!(
+        state.active_tab().location,
+        Location::Physical(target.clone())
+    );
+    assert_eq!(
+        state.active_tab().history.last(),
+        Some(&Location::Physical(target.clone())),
+        "quickjump 必须走真实导航入历史"
+    );
+    assert_eq!(
+        state.active_tab().hist_pos + 1,
+        state.active_tab().history.len()
+    );
+    assert!(
+        state
+            .live_recorded
+            .contains_key(&(0, 'L', target_str.clone())),
+        "quickjump 应登记实时访问评分（'L'）"
+    );
+    // 清除 live 去重后，退出批刷应能从 history 收集到该目标。
+    state.live_recorded.clear();
+    assert!(
+        crate::app::exec::collect_session_records(&state)
+            .iter()
+            .any(|r| r.topic == "dir" && r.path == target_str),
+        "退出事件追加应覆盖 quickjump 历史"
+    );
+
+    // 右栏跳转入右历史并记 'R'，左历史不受影响。
+    let right_str = right_target.to_string_lossy().replace('\\', "/");
+    let left_hist_before = state.active_tab().history.clone();
+    state.active_tab_mut().focus = crate::tab::Focus::Right;
+    let entry = scored(&right_str, "dir", 1.0);
+    crate::app::exec::jump_to(&mut state, &entry).unwrap();
+    assert_eq!(
+        state.active_tab().right.location,
+        Location::Physical(right_target.clone())
+    );
+    assert_eq!(
+        state.active_tab().right.history.last(),
+        Some(&Location::Physical(right_target.clone()))
+    );
+    assert_eq!(state.active_tab().history, left_hist_before);
+    assert!(state.live_recorded.contains_key(&(0, 'R', right_str)));
+
+    // 焦点右栏时 histprev/histnext 作用于右历史。
+    let mut hmsg = None;
+    crate::app::exec::hist_move(&mut state, false, &mut hmsg).unwrap();
+    assert_eq!(
+        state.active_tab().right.location,
+        Location::Physical(root.path().to_path_buf())
+    );
+    assert_eq!(state.active_tab().history, left_hist_before);
+    crate::app::exec::hist_move(&mut state, true, &mut hmsg).unwrap();
+    assert_eq!(
+        state.active_tab().right.location,
+        Location::Physical(right_target)
+    );
+    // :history 菜单导航作用于右历史。
+    state.active_tab_mut().right.hist_pos = state.active_tab().right.history.len() - 1;
+    crate::app::exec::history_menu_nav(&mut state, 0, &mut hmsg);
+    assert_eq!(
+        state.active_tab().right.location,
+        Location::Physical(root.path().to_path_buf())
+    );
+    assert_eq!(state.active_tab().history, left_hist_before);
+}
+
+#[test]
 fn repro_right_pane_paste_cursor_on_pasted() {
     // 端到端：右栏粘贴 data.json（test cfg 同步刷新）→ 光标应落在 data.json。
     let left = TempDir::new().unwrap();

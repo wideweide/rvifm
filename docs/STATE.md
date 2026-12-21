@@ -2,16 +2,16 @@
 
 > 本文件是中断恢复的锚点：只回答“现在跑到哪、下一步是什么”。需求定义见 [SPEC.md](SPEC.md)，任务清单见 [TASKS.md](TASKS.md)，决策理由见 [NOTES.md](NOTES.md)，评估结论见 [REVIEW.md](REVIEW.md)。历史批次详情见 TASKS / NOTES 与 git log，本文件不累积流水账。
 
-- **更新时间**：2026-12-21（UX-FIX-1221 2/2 完成；未发版）
+- **更新时间**：2026-12-21（UX-FIX-1222 5/5 完成；未发版）
 - **完成口径**：任务列表清空指 `docs/TASKS.md` 中所有任务全部勾选或明确 `deferred`（AGENTS §3 停止条件 4）；此时输出收尾报告并停止，不自动 bump/tag/Release/publish（SPEC REL-8）；不得写「全部完成」而仍有未决任务。
-- **当前阶段**：**UX-FIX-1221（2026-12-21）2/2 完成；此前 ACC-M15-REVISE 1/1 + UX-FIX-1220（2026-12-20）8/8 + FIX-IME-WAYLAND 1/1 + SFTP-COV 1/1 + GAP3-FIX 1/1 + DEFERRED 审计清理 3/3，未发版**。M0–M126 及后续维护批次均已完成关闭；**v1.6.0 已发布（GitHub Release + crates.io 1.6.0，2026-11-28）**。L0 实测 1179 lib + 14 CLI，声明 1185 单测（`doc_metrics.py` 口径，含平台条件测试）。
-- **已完成**：最近批次 UX-FIX-1221 2/2（lazy 可执行 `is_exec`/图标/绿色修复；右栏投影刷新延后、异步列表 dirty 重绘、左右栏 fs 刷新 keep_name 与粘贴光标定位）；此前 ACC-M15-REVISE 1/1；UX-FIX-1220 8/8；FIX-IME-WAYLAND 1/1；SFTP-COV 1/1；GAP3-FIX 1/1；DEFERRED 审计清理 3/3；更早批次见 TASKS / NOTES / git log。
+- **当前阶段**：**UX-FIX-1222（2026-12-21）5/5 完成；此前 UX-FIX-1221 2/2 + ACC-M15-REVISE 1/1 + UX-FIX-1220（2026-12-20）8/8 + FIX-IME-WAYLAND 1/1 + SFTP-COV 1/1 + GAP3-FIX 1/1 + DEFERRED 审计清理 3/3，未发版**。M0–M126 及后续维护批次均已完成关闭；**v1.6.0 已发布（GitHub Release + crates.io 1.6.0，2026-11-28）**。L0 实测 1183 lib + 14 CLI，声明 1189 单测（`doc_metrics.py` 口径，含平台条件测试）。
+- **已完成**：最近批次 UX-FIX-1222 5/5（归档只读按键提示、滚轮每格一行+批内合并、归档/远端 Ctrl-G 详情与路径修正、左右 pane/tab 独立历史栈+导航入栈+跳转真实导航评分、FEAT-1/NAV-1 验收文档同步与用户手工标记入库）；此前 UX-FIX-1221 2/2；ACC-M15-REVISE 1/1；UX-FIX-1220 8/8；更早批次见 TASKS / NOTES / git log。
 - **当前任务**：无（`docs/TASKS.md` 全部任务勾选或明确 `deferred`，无未勾任务；停止条件 4，不自动发版）。
 - **下一步**：1) 按 AGENTS §3 停止条件 4 输出收尾报告并停止，不自动发版；2) 人工 deferred 项见下节，可随时补验后勾选；3) 发版仅在用户明确指令下按 PLAN §4 执行（须先写 Release 摘要 `docs/release-notes/v<x.y.z>.md`，缺摘要时 release job 失败）。
 - **阻塞项**：无。人工 deferred 项不阻塞自动续轮（见下节）。
 - **预算**：控制原则见 AGENTS §3（一轮一任务、只注入相关 SPEC 片段、同一任务 3 轮不过验收即 deferred、预算不足时按 MDO 落地并暂停）。
-- **最近 L1 CI**：run `50484713243`（`ec503bc`，2026-12-19）completed failure；失败 job `test (windows-latest)`、`test (macos-latest)`，其余 job（ubuntu test / fuzz / supply-chain / harness consistency）success；本轮 UX-FIX-1221 提交推送，新 run 异步核对、不阻塞（仅保留最近一条）。
-- **L0 本地门禁**：`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo build`、`cargo test -- --test-threads=1`（1179 lib + 14 CLI 串行）、`python3 scripts/harness_check.py .`、`--version` / `--help` 全部通过（本轮提交前）。
+- **最近 L1 CI**：run `50484713243`（`ec503bc`，2026-12-19）completed failure；失败 job `test (windows-latest)`、`test (macos-latest)`，其余 job（ubuntu test / fuzz / supply-chain / harness consistency）success；本轮 UX-FIX-1222 提交推送，新 run 异步核对、不阻塞（仅保留最近一条）。
+- **L0 本地门禁**：`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo build`、`cargo test -- --test-threads=1`（1183 lib + 14 CLI 串行）、`python3 scripts/harness_check.py .`、`--version` / `--help` 全部通过（本轮提交前）。
 
 ## 人工 deferred（不阻塞，可随时补验）
 
