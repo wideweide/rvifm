@@ -2419,3 +2419,12 @@
 - [x] DOCKER-AUDIT-1 修复：不静默截断大文件（`read` 超 PREVIEW_LIMIT 报可读错误、`read_range` exec dd/archive 上限 128 MiB）；容器 dd 可恢复删除（`move_to_trash`/`restore_from_trash`）；非运行容器状态栏 `只读` 标记（`RemoteFs::is_read_only`）；`:remote docker://` 空名与 `:docker` 空列表可读提示；`docker_attach` 失败清理会话（2026-12-21 完成：`docker_4_read_limit_and_range_when_test_container_available`、`docker_5_trash_roundtrip_when_test_container_available`）
 - [x] DOCKER-AUDIT-2 契约/回归同步：DOCKER-CONTRACT 补只读状态栏/trash/预览超限错误/空名边界；测试与 NOTES 记录（2026-12-21 完成）
 
+## POPUP-UX — 弹出界面不遮挡原内容 + 圆角焦点边框（2026-12-21 用户确认；见 SPEC POPUP-UX / OVERLAY-CONTRACT / NOTES「POPUP-UX」）
+
+> 来源：用户要求弹出界面不遮挡内容之外的目录列表，增加焦点色圆角边框（评估可行性与一致性），至少发现一处；点名右键上下文菜单与 Ctrl-G 文件信息改居中弹窗。编号冲突检查：`POPUP-UX` 前缀零命中。不新增 crate/配置项，不自动发版。
+
+- [x] POPUP-UX-1 契约与审计：新建 OVERLAY-CONTRACT（OV-1..OV-5），记录至少一处违反（上下文菜单整帧清屏）（见 SPEC POPUP-UX MUST 1；2026-12-21 完成）
+- [x] POPUP-UX-2 右键上下文菜单：只清/绘自身矩形，边框外目录列表可见；圆角焦点边框（见 SPEC POPUP-UX MUST 2；2026-12-21 完成：`feat3_context_menu_renders_centered_and_masked` 断言圆角与外层保留）
+- [x] POPUP-UX-3 Ctrl-G 文件详情：全屏改居中弹窗，只清自身矩形，圆角焦点边框（见 SPEC POPUP-UX MUST 3；2026-12-21 完成：`ctrl_g_opens_file_info_dialog_and_renders` 断言居中/圆角/非全屏）
+- [x] POPUP-UX-4 回归与文档同步：渲染回归 + ACCEPTANCE §235 + STATE/NOTES/PLAN；L0 全过（见 SPEC POPUP-UX MUST 4；2026-12-21 完成）
+

@@ -365,4 +365,5 @@
 | HELP-UX | :help 视图默认底色/无边框/状态栏/快捷键与搜索高亮（2026-12-21 用户蒸馏） | 5 项：底色/无边框/选区裁剪 · 状态栏与标题提示 · 快捷键高亮 · `/` 搜索高亮与实时/循环 · 回归与验收同步 | SPEC HELP-UX / STATUSLINE-CONTRACT §3 | ✅ 完成（2026-12-21，5/5；真实终端视觉人工 deferred） | **不发布** |
 | DOCKER-VFS | Docker 容器 VFS（2026-12-21 用户蒸馏） | 7 项：契约/依赖/探测 · 入口与列举 · 列表双后端 · 预览 · 双向复制撤销 · 编辑冲突 · 文档验收 | SPEC DOCKER-VFS / DOCKER-CONTRACT | ✅ 完成（2026-12-21，7/7；真实容器人工复验 deferred） | **不发布** |
 | RECENT | `:recent` 收敛为 `o` 面板 Recent 排序模式（2026-12-21 用户确认；审计补登记） | 4 项：契约 · SortMode+M/`:recent` · 重排/光标/状态栏 · 文档验收 | SPEC RECENT / FRECENCY-CONTRACT §10 | ✅ 完成（2026-12-21，4/4；真实终端人工 deferred） | **不发布** |
+| POPUP-UX | 弹出界面不遮挡原内容 + 圆角焦点边框（2026-12-21 用户确认） | 4 项：契约与审计 · 上下文菜单 · Ctrl-G 居中弹窗 · 回归文档 | SPEC POPUP-UX / OVERLAY-CONTRACT | ✅ 完成（2026-12-21，4/4） | **不发布** |
 | HELP-VIM | :help 对齐 view 模式导航与 Esc 两段语义（2026-12-21 用户确认） | 4 项：gg/G 导航 · 状态栏位置计数 · Esc 先清搜索再退出 · 回归与文档同步 | SPEC HELP-VIM / STATUSLINE-CONTRACT §3 | ✅ 完成（2026-12-21，4/4；真实终端复验人工 deferred） | **不发布** |

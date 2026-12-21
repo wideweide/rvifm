@@ -2625,3 +2625,10 @@
 - [ ] RC-M 真实终端复验 `:recent` 面板与 `M` 切换视觉/交互（人工验收 deferred；自动化 TestBackend 覆盖逻辑与渲染）
 - [x] DA-1 Docker 审计修复已合入并有回归：大文件 read 不静默截断 / read_range 范围读、容器 dd 可恢复、只读后端状态栏标记、空名/空列表提示、attach 失败清理会话（2026-12-21 DOCKER-AUDIT-1/2 完成）
 
+## 235. POPUP-UX — 弹出界面不遮挡原内容 + 圆角焦点边框（见 SPEC POPUP-UX / OVERLAY-CONTRACT）
+
+- [x] PU-1 OVERLAY-CONTRACT 存在且含 OV-1..OV-5；审计记录至少一处违反（上下文菜单整帧清屏）（2026-12-21 POPUP-UX-1 完成）
+- [x] PU-2 右键上下文菜单弹出后，边框外目录列表原内容仍可见；边框为圆角；菜单项/选中反显正常（2026-12-21 POPUP-UX-2 完成：`feat3_context_menu_renders_centered_and_masked`）
+- [x] PU-3 Ctrl-G 文件详情为居中弹窗（非全屏），边框圆角，内容完整可读，弹窗外原内容保留（2026-12-21 POPUP-UX-3 完成：`ctrl_g_opens_file_info_dialog_and_renders`）
+- [x] PU-4 回归与文档同步；L0 全绿（2026-12-21 POPUP-UX-4 完成）
+

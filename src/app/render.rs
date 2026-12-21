@@ -483,6 +483,14 @@ pub(crate) fn pane_border_style(focused: bool) -> Style {
     }
 }
 
+/// POPUP-UX-1（OVERLAY-CONTRACT OV-2）：局部覆盖层统一圆角 + 焦点色边框。
+pub(crate) fn overlay_block(title: &str) -> ratatui::widgets::Block<'static> {
+    ratatui::widgets::Block::bordered()
+        .border_type(ratatui::widgets::BorderType::Rounded)
+        .border_style(pane_border_style(true))
+        .title(title.to_owned())
+}
+
 /// M21-E1/M24-1：属性列布局——大小列 10 列右对齐 + 分隔 2 列 + 时间列
 /// 16 列（`yyyy-mm-dd HH:mm`，分钟精度）。
 /// M124：日期列格式随列宽降级——完整 `yyyy-mm-dd HH:mm:ss`（19 列）或
@@ -3709,19 +3717,18 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         return;
     }
     if let InputMode::FileInfo { path, text } = mode {
-        // M13-5：文件详情对话框覆盖层（任意键关闭）。
-        // OVERLAY-OPAQUE：先 Clear 再铺主题 surface/bg，杜绝底层列表透出。
+        // M13-5 / POPUP-UX-3：文件详情居中弹窗（任意键关闭），只清自身矩形，
+        // 边框之外的目录列表保留（OVERLAY-CONTRACT OV-1/OV-2）。
         let _ = path;
         let surface = tutor_surface_style();
-        frame.render_widget(ratatui::widgets::Clear, frame.area());
+        let popup = confirm_rect(frame.area(), text.lines().count());
+        frame.render_widget(ratatui::widgets::Clear, popup);
+        frame.render_widget(ratatui::widgets::Block::new().style(surface), popup);
         frame.render_widget(
-            Paragraph::new(text.clone()).style(surface).block(
-                ratatui::widgets::Block::bordered()
-                    .style(surface)
-                    .border_style(pane_border_style(true))
-                    .title("文件详情（任意键关闭）"),
-            ),
-            frame.area(),
+            Paragraph::new(text.clone())
+                .style(surface)
+                .block(overlay_block("文件详情（任意键关闭）")),
+            popup,
         );
         return;
     }
@@ -4224,14 +4231,15 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         return;
     }
     if let InputMode::ContextMenu { cursor } = mode {
-        // FEAT-3：右键菜单浮窗（固定尺寸居中，遮罩背景）。
+        // FEAT-3 / POPUP-UX-2：右键菜单浮窗（固定尺寸居中）；只清/绘自身矩形，
+        // 边框之外的目录列表保留（OVERLAY-CONTRACT OV-1）。
         let area = frame.area();
-        frame.render_widget(ratatui::widgets::Clear, area);
-        frame.render_widget(
-            ratatui::widgets::Block::new().style(Style::new().bg(Color::Black)),
-            area,
-        );
         let popup = context_menu_rect(area);
+        frame.render_widget(ratatui::widgets::Clear, popup);
+        frame.render_widget(
+            ratatui::widgets::Block::new().style(tutor_surface_style()),
+            popup,
+        );
         let lines: Vec<Line> = CONTEXT_MENU
             .iter()
             .enumerate()
@@ -4245,9 +4253,7 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
             })
             .collect();
         frame.render_widget(
-            Paragraph::new(lines).block(
-                ratatui::widgets::Block::bordered().title("操作菜单（Enter=执行 Esc=关闭）"),
-            ),
+            Paragraph::new(lines).block(overlay_block("操作菜单（Enter=执行 Esc=关闭）")),
             popup,
         );
         return;

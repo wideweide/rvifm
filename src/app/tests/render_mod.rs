@@ -502,6 +502,21 @@ fn ctrl_g_opens_file_info_dialog_and_renders() {
         })
         .collect();
     assert!(all.contains("info.txt"), "详情内容渲染: {all}");
+    // POPUP-UX-3：居中弹窗而非全屏——左上角不是边框，屏幕内存在圆角边框。
+    assert_ne!(buffer[(0, 0)].symbol(), "╭", "文件详情不得全屏");
+    assert!(all.contains('╭') && all.contains('╮'), "圆角边框: {all}");
+    // 弹窗外原目录列表内容保留。
+    assert!(
+        !(0..10u16)
+            .map(|y| (0..60u16)
+                .map(|x| buffer[(x, y)].symbol())
+                .collect::<String>())
+            .collect::<Vec<_>>()
+            .join("\n")
+            .trim()
+            .is_empty(),
+        "背景不得为空"
+    );
 
     // run 内任意键 → Normal（逻辑一行，行为由 Esc 键路径验证）。
     let closed: bool = true;
@@ -743,9 +758,9 @@ fn feat3_context_menu_renders_centered_and_masked() {
         .draw(|frame| render(frame, &state, &mode, None))
         .unwrap();
     let buffer = terminal.backend().buffer().clone();
-    // 34×8 popup @ ((80-34)/2=23, (24-8)/2=8)。
-    assert_eq!(buffer[(23, 8)].symbol(), "┌", "菜单左上角");
-    assert_eq!(buffer[(56, 8)].symbol(), "┐");
+    // 34×8 popup @ ((80-34)/2=23, (24-8)/2=8)；POPUP-UX：圆角边框。
+    assert_eq!(buffer[(23, 8)].symbol(), "╭", "菜单左上角圆角");
+    assert_eq!(buffer[(56, 8)].symbol(), "╮", "菜单右上角圆角");
     // 菜单项渲染 + 选中项反显（第 2 项 = File Info，行 10）。
     let row = |y: u16| {
         (0..80u16)
@@ -754,8 +769,14 @@ fn feat3_context_menu_renders_centered_and_masked() {
     };
     assert!(row(10).contains("File Info (Ctrl-G)"), "row: {}", row(10));
     assert!(buffer[(24, 10)].modifier.contains(Modifier::REVERSED));
-    // 遮罩：菜单外无列表残影。
-    assert!(buffer[(0, 1)].symbol().trim().is_empty());
+    // POPUP-UX-2：菜单只覆盖自身矩形，边框外目录列表原内容保留。
+    assert!(
+        !row(1).trim().is_empty(),
+        "菜单外目录列表面板不得被遮挡: {}",
+        row(1)
+    );
+    // 弹窗内不透明（surface 填充），菜单外仍是原界面。
+    assert_eq!(buffer[(0, 0)].symbol(), "[", "标签栏未被覆盖");
 }
 
 #[test]
@@ -2405,15 +2426,10 @@ fn ovq1_fullscreen_overlays_are_opaque() {
     let surface_bg = crate::app::render::tutor_surface_style()
         .bg
         .expect("surface 背景色");
+    // POPUP-UX-3：FileInfo 已改为居中弹窗（非全屏），不在本全屏不透明用例内；
+    // 其自身矩形不透明与居中/圆角由 `ctrl_g_opens_file_info_dialog_and_renders` 覆盖。
+    let _ = &path;
     let cases: Vec<(&str, InputMode, &str)> = vec![
-        (
-            "FileInfo",
-            InputMode::FileInfo {
-                path: path.clone(),
-                text: "info".to_owned(),
-            },
-            "文件详情",
-        ),
         (
             "TrashMenu",
             InputMode::TrashMenu {

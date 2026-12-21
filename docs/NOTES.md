@@ -4897,3 +4897,10 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **保留的 SIMPLIFIED/限制**（DOCKER-CONTRACT 记录）：archive 目录列表为递归 tar，`LIST_CAP` 截断时只是部分列表（已提示）；exec `%m`/`%l` 权限/链接目标受 `RemoteEntry` 字段限制未展示；逐文件 tar 上传而非整选单流；编辑器覆盖采用拒绝覆盖而非交互 y/n 确认；编辑上传沿用既有不入撤销栈语义。
 - **回归**：`docker_4_read_limit_and_range_when_test_container_available`、`docker_5_trash_roundtrip_when_test_container_available`（busybox 实测；无 daemon 跳过）。
 
+## POPUP-UX — 弹出界面不遮挡原内容与圆角焦点边框（2026-12-21 用户确认）
+
+- **来源**：用户要求弹出界面不要遮挡内容之外的目录列表等原内容；为防止混淆加焦点色圆角边框（评估可行性与一致性），至少发现一处；点名右键菜单不遮挡、Ctrl-G 文件信息改居中弹窗。
+- **审计发现**：`InputMode::ContextMenu` 渲染先对整帧 `Clear` 再铺 `Color::Black`，菜单边框外的目录列表被完全遮挡（唯一整帧清屏的局部覆盖层）；`InputMode::FileInfo`（Ctrl-G）整帧清屏 + 全屏边框，信息量小却占满屏幕。
+- **决策**：建立 `OVERLAY-CONTRACT`（局部覆盖层只清自身矩形；圆角 `BorderType::Rounded` + `pane_border_style(true)` 焦点色；几何函数单一来源；全屏视图例外）。上下文菜单与文件详情均改为只清自身矩形；文件详情按正文行数居中（复用 `confirm_rect` 几何思路）。可行性：ratatui 原生支持圆角边框，主题焦点色已有 token，无需新依赖。
+- **不改动**：全屏视图与确认弹窗语义；鼠标命中几何（`context_menu_rect` 未变）；无新 crate/配置。
+
