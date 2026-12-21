@@ -760,6 +760,11 @@ fn feat3_context_menu_renders_centered_and_masked() {
 
 #[test]
 fn feat4_help_view_renders_embedded_text_and_scroll() {
+    // 颜色敏感（快捷键 fallback 断言）：与主题突变测试串行并复位默认主题。
+    let _guard = crate::theme::TEST_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    crate::theme::reset_active();
     // 内嵌文本加载 + 全屏视图 + scroll 生效。
     assert!(HELP_TEXT.contains("rvifm 帮助"), "include_str! 应加载内容");
     assert!(HELP_TEXT.contains("搜索"), "应含搜索章节");
@@ -791,6 +796,23 @@ fn feat4_help_view_renders_embedded_text_and_scroll() {
         "HELP badge 不带 pane 焦点图标: {}",
         row(11)
     );
+    // HELP-UX-3：第 4 行 `  j / k           光标...` 快捷键列 Yellow+BOLD，
+    // 说明列保持默认前景/无加粗；第 3 行章节标题保留 Cyan+BOLD。
+    assert_eq!(buffer[(2, 4)].symbol(), "j");
+    assert_eq!(buffer[(2, 4)].fg, Color::Yellow);
+    assert!(buffer[(2, 4)].modifier.contains(Modifier::BOLD));
+    assert_eq!(buffer[(2, 3)].fg, Color::Cyan);
+    assert!(buffer[(2, 3)].modifier.contains(Modifier::BOLD));
+    let desc_x = row(4).find('光').expect("说明列可见") as u16;
+    assert_eq!(buffer[(desc_x, 4)].fg, Color::Reset, "说明列默认前景");
+    assert!(
+        !buffer[(desc_x, 4)].modifier.contains(Modifier::BOLD),
+        "说明列不加粗"
+    );
+    // 续行（≥3 空格缩进）不得被当作快捷键列：第 5 行 `  ↑ / ↓` 命中，
+    // 而更长缩进的行保持默认前景。
+    assert_eq!(buffer[(2, 5)].fg, Color::Yellow);
+    assert!(buffer[(2, 5)].modifier.contains(Modifier::BOLD));
 
     // scroll=3：视口首行跳到第 4 行（渲染与列表滚动状态独立）。
     let mode2 = InputMode::HelpView {

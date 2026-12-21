@@ -832,7 +832,58 @@ fn render_help_statusline(frame: &mut Frame, area: ratatui::layout::Rect, hint: 
     );
 }
 
-/// M46-7 / HELP-UX-1/2：不透明帮助覆盖层（View 与 Search 共用）。
+/// HELP-UX-3：快捷键列样式——优先主题 token `accent.primary` 加粗，缺失时
+/// 回退 16 色高亮（Yellow）加粗；不硬编码 RGB。
+fn help_shortcut_style() -> Style {
+    let fg = crate::theme::color_token("accent.primary").unwrap_or(Color::Yellow);
+    Style::new().fg(fg).add_modifier(Modifier::BOLD)
+}
+
+/// HELP-UX-3：识别快捷键列并返回键位列结束字节偏移（不含说明列分隔空格）。
+/// 规则：行首恰好 2 空格（续行 ≥3 空格不命中），键位列与说明列以 ≥2 空格分隔。
+fn help_shortcut_key_end(line: &str) -> Option<usize> {
+    let rest = line.strip_prefix("  ")?;
+    if rest.is_empty() || rest.starts_with(' ') {
+        return None;
+    }
+    let bytes = rest.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b' ' {
+            let start = i;
+            while i < bytes.len() && bytes[i] == b' ' {
+                i += 1;
+            }
+            if i - start >= 2 && start > 0 {
+                return Some(2 + start);
+            }
+        } else {
+            i += 1;
+        }
+    }
+    None
+}
+
+/// HELP-UX-3：帮助正文单行渲染——章节标题保留既有 Cyan+BOLD；快捷键列以
+/// 主题强调色加粗，缩进/说明/续行/普通段落保持默认前景。
+fn help_body_line(l: &str) -> Line<'static> {
+    if l.starts_with("==") && l.ends_with("==") {
+        return Line::from(Span::styled(
+            l.to_owned(),
+            Style::new().fg(Color::Cyan).add_modifier(Modifier::BOLD),
+        ));
+    }
+    if let Some(end) = help_shortcut_key_end(l) {
+        return Line::from(vec![
+            Span::raw(l[..2].to_owned()),
+            Span::styled(l[2..end].to_owned(), help_shortcut_style()),
+            Span::raw(l[end..].to_owned()),
+        ]);
+    }
+    Line::from(l.to_owned())
+}
+
+/// M46-7 / HELP-UX-1/2/3：不透明帮助覆盖层（View 与 Search 共用）。
 /// Clear 整帧后保持与普通目录列表同源的默认背景（不硬编码黑色/RGB）；
 /// 无边框，正文自首行起占状态栏上方全屏，底部 1 行状态栏承载标题提示。
 /// `input = Some(...)` 时在正文底部渲染 `/输入` 行，保证 `/` 搜索过程可见且内容不被清空。
@@ -861,17 +912,7 @@ fn render_help_overlay(
         .iter()
         .skip(scroll)
         .take(capacity)
-        .map(|l| {
-            // M48-12：查看器式高亮——`== 段名 ==` 标题行着色，正文保持原样。
-            if l.starts_with("==") && l.ends_with("==") {
-                Line::from(Span::styled(
-                    (*l).to_owned(),
-                    Style::new().fg(Color::Cyan).add_modifier(Modifier::BOLD),
-                ))
-            } else {
-                Line::from((*l).to_owned())
-            }
-        })
+        .map(|l| help_body_line(l))
         .collect();
     frame.render_widget(Paragraph::new(visible), content_area);
     if let Some(q) = input {
