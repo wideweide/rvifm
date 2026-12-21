@@ -351,12 +351,12 @@
 - [x] 浏览 a → b → c 后 `:histprev` 回到 b、再回到 a；`:histnext` 前进回 b、c。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 UX-FIX-1222 修复左右 pane 独立历史/焦点 pane histprev/next，回归 `ux_fix_1222_panes_have_independent_history_and_tabnew_resets`；2026-12-21 用户人工验证通过）
 - [x] 在 b 处 `:cd d` 截断 forward：`:histnext` 提示无前进，不跳转。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 UX-FIX-1222 焦点 pane `:cd` 走 navigate_to 截断 forward，既有 `nav3_*` + 新回归；2026-12-21 用户人工验证通过）
 - [x] tab A 中后退/前进不影响 tab B 的历史内容与位置。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 UX-FIX-1222 修复 `:tabnew` cloned_view 历史重置当前落点，回归 `ux_fix_1222_panes_have_independent_history_and_tabnew_resets`；2026-12-21 用户人工验证通过）
-- [ ] 默认键位表不含 Ctrl-O/Ctrl-I；help 与 keymap.toml 示例给出推荐映射并注明键码冲突。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] 默认键位表不含 Ctrl-O/Ctrl-I；help 与 keymap.toml 示例给出推荐映射并注明键码冲突。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 用户实测：Ctrl-I 与 Tab 同效（终端同码 0x09，设计行为）；Ctrl-O 触发 frecency 搜索（bug：普通字母分支未守卫 ctrl，见 NOTES「CONFIRM-CTRL-MOD」）；另 help/keymap 示例推荐 C-i=histnext 实际不可匹配，待用户确认修复范围）
 
 ### NAV-2 :history 菜单
 
 - [x] `:history` 弹出当前 tab 的目录历史菜单（含访问过的目录）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 UX-FIX-1222 改为当前 tab **焦点 pane** 历史，含左右各自导航；2026-12-21 用户人工验证通过）
-- [ ] 菜单内 Enter/l 导航到选中目录；dd 移除该条后再打开菜单不再显示。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 UX-FIX-1222 菜单/移除按焦点 pane 历史，既有 `nav2_*` + 新回归；2026-12-21 用户验收发现单按 `d` 即删，已由 UX-FIX-1222-6 修复为两次 `d` 才移除，待用户复验）
+- [x] 菜单内 Enter/l 导航到选中目录；dd 移除该条后再打开菜单不再显示。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 UX-FIX-1222 菜单/移除按焦点 pane 历史，既有 `nav2_*` + 新回归；2026-12-21 用户验收发现单按 `d` 即删，已由 UX-FIX-1222-6 修复为两次 `d` 才移除；2026-12-21 用户复验 dd 通过）
 - [x] 切换 tab 后 `:history` 内容对应当前 tab，互不混入。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 UX-FIX-1222 `:tabnew` 历史重置 + 按 tab/pane 独立，tmux 复验；2026-12-21 用户人工验证通过）
 - [x] Esc/q 关闭后列表与光标状态不变；dd 移除不影响 frecency 存储。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 UX-FIX-1222 历史仅内存，既有 `nav2_*` 回归通过；2026-12-21 用户人工验证通过）
 

@@ -2,7 +2,7 @@
 
 > 本文件是中断恢复的锚点：只回答“现在跑到哪、下一步是什么”。需求定义见 [SPEC.md](SPEC.md)，任务清单见 [TASKS.md](TASKS.md)，决策理由见 [NOTES.md](NOTES.md)，评估结论见 [REVIEW.md](REVIEW.md)。历史批次详情见 TASKS / NOTES 与 git log，本文件不累积流水账。
 
-- **更新时间**：2026-12-21（UX-FIX-1222 6/6 完成；未发版）
+- **更新时间**：2026-12-21（UX-FIX-1222 6/6 完成；CONFIRM-CTRL-MOD 结论已记录、待用户确认修复；未发版）
 - **完成口径**：任务列表清空指 `docs/TASKS.md` 中所有任务全部勾选或明确 `deferred`（AGENTS §3 停止条件 4）；此时输出收尾报告并停止，不自动 bump/tag/Release/publish（SPEC REL-8）；不得写「全部完成」而仍有未决任务。
 - **当前阶段**：**UX-FIX-1222（2026-12-21）6/6 完成；此前 UX-FIX-1221 2/2 + ACC-M15-REVISE 1/1 + UX-FIX-1220（2026-12-20）8/8 + FIX-IME-WAYLAND 1/1 + SFTP-COV 1/1 + GAP3-FIX 1/1 + DEFERRED 审计清理 3/3，未发版**。M0–M126 及后续维护批次均已完成关闭；**v1.6.0 已发布（GitHub Release + crates.io 1.6.0，2026-11-28）**。L0 实测 1184 lib + 14 CLI，声明 1190 单测（`doc_metrics.py` 口径，含平台条件测试）。
 - **已完成**：最近批次 UX-FIX-1222 6/6（归档只读按键提示、滚轮每格一行+批内合并、归档/远端 Ctrl-G 详情与路径修正、左右 pane/tab 独立历史栈+导航入栈+跳转真实导航评分、历史菜单 dd 需两次按键+标题提示、FEAT-1/NAV-1/NAV-2/NAV-3 验收文档同步与用户手工验证标记入库）；此前 UX-FIX-1221 2/2；ACC-M15-REVISE 1/1；UX-FIX-1220 8/8；更早批次见 TASKS / NOTES / git log。
@@ -18,7 +18,7 @@
 - 最近批次：UX-FIX-1222 NAV-2 历史菜单 `dd` 二次按键（已修复待用户复验）、UX-FIX-1218 视觉/交互、FIX-21-M（foot+tmux HiDPI 图片）、PIMG-3（重启新 debug 二进制加载耗时）、IMGUX / IMGUX-FIX / IMGUX-FIX2/3/4 图片网格与翻页观感、PREVIEW-FIX / PP-8 / PP-8-S2 真实终端与 214MB PDF 视觉、SCROLL-FIX、FRE-INTEG / FI-6、FPUI-6 等。
 - 长期项（TASKS 仍 deferred 5 项）：M91-6（1GB 断网验收）、M94-3（fuzz 24h）、I18N-4 / I18N-5、IME-FOCUS-4（真实桌面，X11 待测）。
 - 已在本批关闭/移除：M11-6、FIX-9-CI、FIX-9-M1、GAP-3、M117-5、M40-4 + M94-2、UX-FIX-1219-M（2026-12-20 用户实测四项全过）、M85-1b（2026-12-20 用户裁决放弃，无成熟开源磁盘缓存方案）。
-- 详细条目与实际状态以 `docs/TASKS.md` 中 `[deferred]` 与 `docs/ACCEPTANCE.md` 未勾项为准（ACCEPTANCE 未勾 80 项，以 `grep -c "\[ \]" docs/ACCEPTANCE.md` 实测为准）。
+- 详细条目与实际状态以 `docs/TASKS.md` 中 `[deferred]` 与 `docs/ACCEPTANCE.md` 未勾项为准（ACCEPTANCE 未勾 79 项，以 `grep -c "\[ \]" docs/ACCEPTANCE.md` 实测为准）。
 
 ## 质量门禁与环境
 

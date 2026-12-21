@@ -4799,3 +4799,11 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **根因**：`InputMode::HistoryMenu` 的按键分支直接匹配 `KeyCode::Char('d')` 调用 `focused_history_remove`，没有二次按键阶段；`HistoryMenu { cursor }` 也没有 pending 字段。该分支内嵌在主事件循环局部闭包中，既有测试只直调 `history_menu_nav`/渲染，未覆盖菜单按键。
 - **修复**：`InputMode::HistoryMenu` 增 `d_pending`；抽出 `history_menu_key()`（可测）处理菜单按键：首按 `d` 仅置 `d_pending`（`msg` 提示「再按 d 移除该条历史」；菜单模式遮罩不显示状态栏，故 pending 期浮窗标题改为「目录历史（再按 d 移除该条 / Esc 取消）」），第二次 `d` 才移除；`j/k/↑/↓/Enter/l/Esc/q` 及未识别键清 pending。新增回归 `ux_fix_1222_history_menu_dd_removes_only_after_two_presses`（含标题提示渲染断言）；tmux 实测单按 d 列表不变、第二次 d 移除。
 - **门禁**：补测后 L0 全过（fmt/clippy/build/test/harness_check/--version/--help）。
+
+
+## CONFIRM-CTRL-MOD — Ctrl-I / Ctrl-O 行为确认（2026-12-21，待用户确认是否修复）
+
+- **问题**（用户验收 ACCEPTANCE §18 NAV-3 第 354 行）：默认键位表不含 Ctrl-O/Ctrl-I，但实测 Ctrl-I 与 Tab 一样切换左右栏焦点，Ctrl-O 与 `o` 一样打开 frecency 选择器。
+- **结论 A（设计行为 / 终端同码，无法在应用内区分）**：Ctrl-I 在终端输入层与 Tab 同为字节 `0x09`，crossterm 统一解码为 `KeyCode::Tab`（无 ctrl 标志）；因此处理 `KeyCode::Tab` 的焦点切换分支必然响应 Ctrl-I。同理 Ctrl-M≡Enter、Ctrl-[≡Esc、Ctrl-H≡Backspace。属终端固有键码冲突，spec/help 已注明；但 `keymap` 示例仍把 `C-i` 写成 `histnext` 推荐映射——它永远不会匹配（事件为 `Tab`），该示例应改为仅 `C-o` 或注明不可绑定。
+- **结论 B（bug）**：Ctrl-O 为字节 `0x0F`，crossterm 解码为 `KeyCode::Char('o') + CONTROL`，与 `o` 可区分；但 Normal 模式主体 `match key.code`（`src/app/keys.rs` §M41-2 起的 `Char('o')` 等臂）对绝大多数普通字符臂不检查 `ctrl`，且兜底 `_ =>` 先查 plain 键再查 ctrl 键（`lookup(&[plain]).or_else(...)`），导致未硬编码处理的 Ctrl+字母（Ctrl-O/W/P/S/V/T/N/L/H/A/F/X/...）全部落入普通字母动作。硬编码 Ctrl 处理（Ctrl-D/U 半页、Ctrl-G 详情、Ctrl-C 退出）与显式 keymap 绑定（`is_explicit` 前置检查）不受影响。
+- **建议修复（待用户确认）**：在 Normal 主 match 前，凡 `ctrl && Char(c)` 且不属于已处理 Ctrl 动作（d/u 半页等）一律不落入普通动作（显式绑定仍生效，未绑定则忽略/可提示）；同步修正 help / keymap 示例（去掉不可匹配的 C-i 或注明 Ctrl-I≡Tab）、SPEC「Ctrl-O/Ctrl-I 终端键码冲突」表述（仅 Ctrl-I 冲突）、并补回归测试（Ctrl-O 不得开 frecency、Ctrl-W 不得切 view；Ctrl-D/U/G 仍正常；显式 C-o 绑定仍命中）。
