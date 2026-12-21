@@ -809,22 +809,68 @@ pub(crate) fn help_title_hint(input: Option<&str>, search: Option<&str>) -> Stri
     }
 }
 
-/// HELP-UX-2：帮助视图底部 1 行状态栏——左段 badge 仅 `HELP`（无 ◀/▶），
-/// 中段标题提示，右段留空；样式与其他状态栏同源（StatusLine + badge）。
-fn render_help_statusline(frame: &mut Frame, area: ratatui::layout::Rect, hint: &str) {
+/// HELP-VIM-2：帮助状态栏右段位置计数（对齐 VIEW-CONTRACT §5 的 N/M 三态）：
+/// 无搜索 = `滚动行/总行数`；搜索生效 = `当前匹配/匹配行总数`（无匹配 `0/0`）。
+pub(crate) fn help_position_label(
+    scroll: usize,
+    total: usize,
+    query: Option<&str>,
+    current: Option<usize>,
+) -> String {
+    match query {
+        Some(q) if !q.is_empty() => {
+            let needle = q.to_lowercase();
+            let matches: Vec<usize> = help_lines()
+                .iter()
+                .enumerate()
+                .filter(|(_, l)| l.to_lowercase().contains(&needle))
+                .map(|(i, _)| i)
+                .collect();
+            if matches.is_empty() {
+                return "0/0".to_owned();
+            }
+            // 已提交搜索用 current；输入期用“从当前滚动行起的首个匹配”作展示。
+            let shown = current
+                .filter(|c| matches.contains(c))
+                .or_else(|| matches.iter().copied().find(|m| *m >= scroll))
+                .or_else(|| matches.first().copied());
+            let ord = shown
+                .and_then(|c| matches.iter().position(|m| *m == c))
+                .map(|i| i + 1)
+                .unwrap_or(0);
+            format!("{ord}/{}", matches.len())
+        }
+        _ => format!("{}/{}", if total == 0 { 0 } else { scroll + 1 }, total),
+    }
+}
+
+/// HELP-UX-2 / HELP-VIM-2：帮助视图底部 1 行状态栏——左段 badge 仅 `HELP`
+/// （无 ◀/▶），中段标题提示，右段位置计数（DIM，与其它状态栏 N/M 同源）；
+/// 宽度不足时省略计数，不挤压提示。
+fn render_help_statusline(
+    frame: &mut Frame,
+    area: ratatui::layout::Rect,
+    hint: &str,
+    counter: &str,
+) {
     if area.width == 0 || area.height == 0 {
         return;
     }
     let badge_text = " HELP ";
+    let counter_text = format!(" {counter} ");
     let used = unicode_width::UnicodeWidthStr::width(badge_text)
         + unicode_width::UnicodeWidthStr::width(hint);
     let mut spans = vec![
         Span::styled(badge_text.to_owned(), statusline_badge_style()),
         Span::from(hint.to_owned()),
     ];
-    let pad = (area.width as usize).saturating_sub(used);
-    if pad > 0 {
-        spans.push(Span::from(" ".repeat(pad)));
+    let with_counter = used + unicode_width::UnicodeWidthStr::width(counter_text.as_str());
+    if (area.width as usize) >= with_counter {
+        spans.push(Span::from(" ".repeat(area.width as usize - with_counter)));
+        spans.push(Span::styled(
+            counter_text,
+            Style::new().add_modifier(Modifier::DIM),
+        ));
     }
     frame.render_widget(
         Paragraph::new(Line::from(spans)).style(vifm_style("StatusLine")),
@@ -1001,7 +1047,8 @@ fn render_help_overlay(
         height: area.height.min(1),
     };
     let hint = help_title_hint(input.map(|q| q.as_str()), search);
-    render_help_statusline(frame, status_area, &hint);
+    let counter = help_position_label(scroll, lines.len(), live_query, current_line);
+    render_help_statusline(frame, status_area, &hint, &counter);
 }
 
 /// FEAT-1/FEAT-3：条目行命中测试——鼠标行 → 条目索引；不在条目区
@@ -3623,6 +3670,7 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         scroll,
         search,
         current,
+        ..
     } = mode
     {
         render_help_overlay(frame, *scroll, search.as_deref(), *current, None);

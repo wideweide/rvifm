@@ -72,7 +72,7 @@
 
 **全屏覆盖层豁免**：确认框、菜单、向导、归档对话框、作业菜单/详情（`:jobs`）、暂存区菜单（`:trash`）、传输队列与 `:du`/`:dup` 结果视图等全屏/居中弹窗在绘制前 `Clear` 其区域并以主题 surface/bg 铺满，使用标题或底栏承载按键提示，**不渲染本契约的三段式状态栏**（见 SPEC STATUSLINE-3SEG SIMPLIFIED 与 OVERLAY-OPAQUE）。因此 `TUTOR` / `ARCHIVE` 等覆盖层不进入上表映射；若未来需要为覆盖层增加状态栏，须先在本表加映射行并同步实现。
 
-**帮助视图状态栏（HELP-UX）**：`:help` 不再豁免——底部固定 1 行状态栏，按本契约三段式布局：左段 badge 仅显示模式名 `HELP`（全屏帮助无 pane 焦点，不显示 `◀`/`▶`）；中段显示标题提示（`HelpView` 无搜索 `帮助（j/k 滚动  / 搜索  n/N 跳转  q 返回）`；`HelpSearch` 输入中 `帮助  /{query}（Enter 搜索  Esc 返回）`；已提交搜索 `帮助  /{query}（n/N 跳转）`）；右段留空。正文占状态栏上方全屏且无边框、背景为 rvifm 默认背景（SPEC HELP-UX MUST 1–2）。该状态栏中段是快捷键提示的允许位置（覆盖层底栏例外）。
+**帮助视图状态栏（HELP-UX）**：`:help` 不再豁免——底部固定 1 行状态栏，按本契约三段式布局：左段 badge 仅显示模式名 `HELP`（全屏帮助无 pane 焦点，不显示 `◀`/`▶`）；中段显示标题提示（`HelpView` 无搜索 `帮助（j/k 滚动  / 搜索  n/N 跳转  q 返回）`；`HelpSearch` 输入中 `帮助  /{query}（Enter 搜索  Esc 返回）`；已提交搜索 `帮助  /{query}（n/N 跳转）`）；右段显示位置计数（DIM，与其它状态栏 N/M 同源：无搜索 `{scroll+1}/{总行数}`；搜索生效 `{当前匹配}/{匹配行总数}`，无匹配 `0/0`，见 SPEC HELP-VIM MUST 2 与 VIEW-CONTRACT §5）。正文占状态栏上方全屏且无边框、背景为 rvifm 默认背景（SPEC HELP-UX MUST 1–2）。该状态栏中段是快捷键提示的允许位置（覆盖层底栏例外）。
 
 **复杂视图注记**：`:compare` 结果复用目录列表 Normal/Visual 状态，badge 仍为 `NORMAL`/`VISUAL`，中段显示 `[compare: N 项]`；`:remote` 远端目录沿用 Normal/Visual 浏览状态（标题栏显示远端位置，仅口令输入为 `REMOTE PASS`、首连指纹确认为 `REMOTE FINGERPRINT`）；`:thumbs` 网格虽在 VIEW-CONTRACT 记为 S4，但焦点仍在列表，badge 为 `NORMAL`，移动焦点格的瞬时消息「缩略图 i/N」显示在中段。
 

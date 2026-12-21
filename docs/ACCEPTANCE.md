@@ -2594,6 +2594,15 @@
 - [x] HX-5 回归测试同步（底色/无边框/状态栏/快捷键/搜索高亮/选区与 `feat4_help_view...`/`m467...`/`m126_2*`）；L0 全绿（2026-12-21 HELP-UX-5 完成：`help_ux_5_status_bar_three_states_and_right_side_empty`、`help_ux_4_*`、`feat4_help_view_renders_embedded_text_and_scroll`、`m467_help_overlay_opaque_and_search_input_visible`、`m126_2_help_drag_copies_visible_text`、`m126_2b_help_clip_excludes_border`）
 - [ ] HX-M 真实终端复验 `:help` 底色/无边框/状态栏/快捷键高亮与 `/` 匹配高亮、`n/N` 定位（人工验收 deferred；自动化 TestBackend 部分已由 HX-1..HX-5 覆盖）
 
+## 232. HELP-VIM — :help 对齐 view 模式导航与 Esc 两段语义（见 SPEC HELP-VIM / STATUSLINE-CONTRACT §3）
+
+未勾项为「待确认」：完成后勾选并补门禁结论；真实终端复验为人工 deferred。
+
+- [x] HV-1 `gg` 到正文顶部、`G` 到底屏（末行可见），`j/k` 既有滚动不变（2026-12-21 HELP-VIM-1 完成：`help_vim_1_gg_and_g_navigate_top_bottom`）
+- [x] HV-2 HELP 状态栏右段 DIM：无搜索 `当前行/总行数`，搜索生效 `当前匹配/匹配总数`（无匹配 `0/0`）（2026-12-21 HELP-VIM-2 完成：`help_position_label` + `help_ux_5_status_bar_three_states_and_position_counter`）
+- [x] HV-3 搜索生效（含 `n/N` 后）`Esc` 先清搜索/高亮/当前匹配并保留滚动，再 `Esc` 返回；`q` 始终返回；`g` 待决时 `Esc` 仅取消（2026-12-21 HELP-VIM-3 完成：`help_vim_3_esc_clears_search_then_exits`）
+- [x] HV-4 回归与文档同步：`TestBackend` 覆盖 gg/G、右段三态、Esc 两段；`help.txt` 与 STATUSLINE-CONTRACT 同步；L0 全绿（2026-12-21 HELP-VIM-4 完成：L0 1195 lib + 14 CLI 全过；HV-M 真实终端复验人工 deferred）
+- [ ] HV-M 真实终端复验 `gg`/`G`、行号计数与 Esc 两段（人工验收 deferred）
 ## 233. DOCKER-VFS — Docker 容器 VFS（见 SPEC DOCKER-VFS / DOCKER-CONTRACT）
 
 未勾项为「待确认」：完成后勾选并补门禁结论；真实 Docker 环境与容器内人工操作标记 deferred。

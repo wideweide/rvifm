@@ -805,6 +805,7 @@ fn help_ux_4_search_highlights_live_commit_current_and_clear() {
         scroll: 5,
         search: Some("目录".to_owned()),
         current: Some(6),
+        g_pending: false,
     };
     let mut tc = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 12)).unwrap();
     tc.draw(|frame| render(frame, &state, &committed, None))
@@ -838,6 +839,7 @@ fn help_ux_4_search_highlights_live_commit_current_and_clear() {
         scroll: 5,
         search: Some("目录".to_owned()),
         current: Some(7),
+        g_pending: false,
     };
     let mut tn2 = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 12)).unwrap();
     tn2.draw(|frame| render(frame, &state, &committed_next, None))
@@ -869,6 +871,7 @@ fn help_ux_4_search_highlights_live_commit_current_and_clear() {
         scroll: 5,
         search: None,
         current: None,
+        g_pending: false,
     };
     let mut tn = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 12)).unwrap();
     tn.draw(|frame| render(frame, &state, &cleared, None))
@@ -879,37 +882,61 @@ fn help_ux_4_search_highlights_live_commit_current_and_clear() {
 }
 
 #[test]
-fn help_ux_5_status_bar_three_states_and_right_side_empty() {
+fn help_ux_5_status_bar_three_states_and_position_counter() {
     let (_tmp, state) = make_state(2);
     let row_text = |buf: &ratatui::buffer::Buffer, y: u16| -> String {
         (0..80u16).map(|x| buf[(x, y)].symbol()).collect()
     };
+    let total = help_lines().len();
+    let filter_matches: Vec<usize> = help_lines()
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| l.to_lowercase().contains("filter"))
+        .map(|(i, _)| i)
+        .collect();
+    let n = filter_matches.len();
+    assert!(n >= 2, "help.txt 应有多个 filter 匹配: {n}");
     let cases = [
         (
             InputMode::HelpView {
                 scroll: 0,
                 search: None,
                 current: None,
+                g_pending: false,
             },
-            "帮助（j/k 滚动  / 搜索  n/N 跳转  q 返回）",
+            "帮助（j/k 滚动  / 搜索  n/N 跳转  q 返回）".to_owned(),
+            format!("1/{total}"),
+        ),
+        (
+            InputMode::HelpView {
+                scroll: 3,
+                search: None,
+                current: None,
+                g_pending: false,
+            },
+            "帮助（j/k 滚动  / 搜索  n/N 跳转  q 返回）".to_owned(),
+            format!("4/{total}"),
         ),
         (
             InputMode::HelpSearch {
                 input: "filter".to_owned(),
                 scroll: 0,
             },
-            "帮助  /filter（Enter 搜索  Esc 返回）",
+            "帮助  /filter（Enter 搜索  Esc 返回）".to_owned(),
+            format!("1/{n}"),
         ),
         (
             InputMode::HelpView {
                 scroll: 0,
                 search: Some("filter".to_owned()),
-                current: None,
+                current: Some(filter_matches[1]),
+                g_pending: false,
             },
-            "帮助  /filter（n/N 跳转）",
+            "帮助  /filter（n/N 跳转）".to_owned(),
+            format!("2/{n}"),
         ),
     ];
-    for (mode, hint) in cases {
+    for (mode, hint, counter) in cases {
         let mut t = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 12)).unwrap();
         t.draw(|frame| render(frame, &state, &mode, None)).unwrap();
         let b = t.backend().buffer().clone();
@@ -920,20 +947,24 @@ fn help_ux_5_status_bar_three_states_and_right_side_empty() {
         let norm = |s: &str| s.chars().filter(|c| !c.is_whitespace()).collect::<String>();
         assert_eq!(
             norm(&status),
-            norm(&format!(" HELP {hint}")),
-            "中段标题提示应为 {hint:?}，实际 {status:?}"
+            norm(&format!(" HELP {hint}{counter}")),
+            "中段提示+右段计数应为 {hint:?} + {counter:?}，实际 {status:?}"
         );
-        // 右段留空：提示之后的格子全部为空格。
-        let used = 6 + unicode_width::UnicodeWidthStr::width(hint);
+        // 右段：提示之后为填充空格 + ` counter `。
+        let used = 6 + unicode_width::UnicodeWidthStr::width(hint.as_str());
         let tail: String = (used as u16..80).map(|x| b[(x, 11)].symbol()).collect();
-        assert!(tail.trim().is_empty(), "右段应留空: {tail:?}");
+        assert_eq!(tail.trim(), counter, "右段应右对齐计数: {tail:?}");
+        assert!(
+            tail.ends_with(&format!("{counter} ")),
+            "计数后留空格: {tail:?}"
+        );
         // 正文自首行起、无边框。
         let all: String = (0..12u16)
             .map(|y| row_text(&b, y))
             .collect::<Vec<_>>()
             .join("\n");
         assert!(!all.contains('┌') && !all.contains('│') && !all.contains('─'));
-        assert!(row_text(&b, 0).contains("rvifm"), "首行正文");
+        assert!(!row_text(&b, 0).trim().is_empty(), "正文自首行起");
     }
     // HelpSearch 输入行位于正文底部（状态栏上一行），不遮挡状态栏。
     let search = InputMode::HelpSearch {
@@ -963,6 +994,7 @@ fn feat4_help_view_renders_embedded_text_and_scroll() {
         scroll: 0,
         search: None,
         current: None,
+        g_pending: false,
     };
     let backend = ratatui::backend::TestBackend::new(80, 12);
     let mut terminal = ratatui::Terminal::new(backend).unwrap();
@@ -1010,6 +1042,7 @@ fn feat4_help_view_renders_embedded_text_and_scroll() {
         scroll: 3,
         search: Some("导航".to_owned()),
         current: None,
+        g_pending: false,
     };
     let mut t2 = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 12)).unwrap();
     t2.draw(|frame| render(frame, &state, &mode2, None))

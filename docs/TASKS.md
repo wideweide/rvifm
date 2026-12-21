@@ -2396,3 +2396,11 @@
 - [ ] DOCKER-5 双向复制 + 撤销：tar 流 upload/download，`UndoableOp::Remote`，超限标记不可撤销（见 SPEC DOCKER-VFS MUST 5）
 - [ ] DOCKER-6 编辑与冲突检测：保存前 mtime/size，变化时提示覆盖；upload 可撤销、exec 不可撤销提示（见 SPEC DOCKER-VFS MUST 6）
 - [ ] DOCKER-7 文档与验收同步：DOCKER-CONTRACT/GUIDE/ACCEPTANCE/NOTES（见 SPEC DOCKER-VFS MUST 7）
+## HELP-VIM — :help 对齐 view 模式导航与 Esc 两段语义（2026-12-21 用户确认；见 SPEC HELP-VIM / NOTES「HELP-VIM」）
+
+> 来源：HELP-UX 人工验证通过后，用户要求 `gg` 到顶部、`G` 到底部、显示当前行数/总行数；`n/N` 循环后 Esc 应先前清除、再按 Esc 返回。编号冲突检查：`HELP-VIM` 前缀在 docs/ 与 src/ 零命中。不新增 crate/配置项，不自动发版。
+
+- [x] HELP-VIM-1 `gg`/`G` 导航：`gg` 到正文顶部、`G` 到底屏（末行可见，与 view 模式同源），`g` 前缀待决且其它键取消（见 SPEC HELP-VIM MUST 1；2026-12-21 完成：`help_vim_1_gg_and_g_navigate_top_bottom`）
+- [x] HELP-VIM-2 位置计数：HELP 状态栏右段 DIM 显示 `当前行/总行数`，搜索生效时 `当前匹配/匹配总数`（无匹配 0/0，对齐 VIEW-CONTRACT §5）并同步 STATUSLINE-CONTRACT（见 SPEC HELP-VIM MUST 2；2026-12-21 完成：`help_position_label`，`help_ux_5_status_bar_three_states_and_position_counter`）
+- [x] HELP-VIM-3 Esc 两段：搜索生效（含 n/N 后）先清搜索/高亮/当前匹配并保留滚动，再 Esc 返回；`q` 始终返回；`g` 待决时 Esc 仅取消待决（见 SPEC HELP-VIM MUST 3；2026-12-21 完成：`help_vim_3_esc_clears_search_then_exits`）
+- [x] HELP-VIM-4 回归与文档同步：TestBackend 覆盖 gg/G、右段三态计数、Esc 两段；help.txt 使用说明同步；L0 全过，真实终端复验人工 deferred（见 SPEC HELP-VIM MUST 4；2026-12-21 完成：help.txt 帮助页导航说明更新，HV-M 人工 deferred）

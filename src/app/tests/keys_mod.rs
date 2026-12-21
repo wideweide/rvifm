@@ -2140,12 +2140,13 @@ fn help_ux_4_search_live_submit_cycle_and_clear() {
         scroll: 0,
         search: None,
         current: None,
+        g_pending: false,
     };
     // `/` 进入 HelpSearch；输入期只改 input，不触碰底层 tab.viewer。
-    assert!(help_mode_key(&mut mode, key(KeyCode::Char('/'))));
+    assert!(help_mode_key(&mut mode, key(KeyCode::Char('/')), 10));
     assert!(matches!(mode, InputMode::HelpSearch { .. }));
     for ch in "导航".chars() {
-        assert!(help_mode_key(&mut mode, key(KeyCode::Char(ch))));
+        assert!(help_mode_key(&mut mode, key(KeyCode::Char(ch)), 10));
     }
     match &mode {
         InputMode::HelpSearch { input, scroll } => {
@@ -2163,12 +2164,13 @@ fn help_ux_4_search_live_submit_cycle_and_clear() {
     assert_eq!(viewer.match_line, 7, "不得误写 viewer.match_line");
 
     // Enter 提交：定位首个匹配行并记录 current。
-    assert!(help_mode_key(&mut mode, key(KeyCode::Enter)));
+    assert!(help_mode_key(&mut mode, key(KeyCode::Enter), 10));
     let first = match &mode {
         InputMode::HelpView {
             scroll,
             search,
             current,
+            ..
         } => {
             assert_eq!(search.as_deref(), Some("导航"));
             assert_eq!(*current, Some(*scroll), "提交后当前匹配=首个匹配行");
@@ -2184,12 +2186,13 @@ fn help_ux_4_search_live_submit_cycle_and_clear() {
         InputMode::HelpView { scroll, .. } => *scroll,
         _ => unreachable!(),
     };
-    help_mode_key(&mut mode, key(KeyCode::Char('j')));
+    help_mode_key(&mut mode, key(KeyCode::Char('j')), 10);
     match &mode {
         InputMode::HelpView {
             scroll,
             search,
             current,
+            ..
         } => {
             assert_eq!(*scroll, scroll_before + 1);
             assert_eq!(search.as_deref(), Some("导航"));
@@ -2199,7 +2202,7 @@ fn help_ux_4_search_live_submit_cycle_and_clear() {
     }
 
     // n 循环到下一个匹配并同步 current；N 回到上一个。
-    help_mode_key(&mut mode, key(KeyCode::Char('n')));
+    help_mode_key(&mut mode, key(KeyCode::Char('n')), 10);
     let next = match &mode {
         InputMode::HelpView {
             scroll, current, ..
@@ -2211,7 +2214,7 @@ fn help_ux_4_search_live_submit_cycle_and_clear() {
     };
     assert_ne!(next, first, "help.txt 中 导航 有多个匹配行");
     assert!(help_lines()[next].contains("导航"));
-    help_mode_key(&mut mode, key(KeyCode::Char('N')));
+    help_mode_key(&mut mode, key(KeyCode::Char('N')), 10);
     match &mode {
         InputMode::HelpView {
             scroll, current, ..
@@ -2223,11 +2226,11 @@ fn help_ux_4_search_live_submit_cycle_and_clear() {
     }
 
     // Esc 从 HelpSearch 返回并清除搜索态/高亮。
-    help_mode_key(&mut mode, key(KeyCode::Char('/')));
+    help_mode_key(&mut mode, key(KeyCode::Char('/')), 10);
     for ch in "zzz".chars() {
-        help_mode_key(&mut mode, key(KeyCode::Char(ch)));
+        help_mode_key(&mut mode, key(KeyCode::Char(ch)), 10);
     }
-    help_mode_key(&mut mode, key(KeyCode::Esc));
+    help_mode_key(&mut mode, key(KeyCode::Esc), 10);
     assert!(matches!(
         mode,
         InputMode::HelpView {
@@ -2238,9 +2241,9 @@ fn help_ux_4_search_live_submit_cycle_and_clear() {
     ));
 
     // 空查询提交同样清除搜索态。
-    help_mode_key(&mut mode, key(KeyCode::Char('/')));
-    help_mode_key(&mut mode, key(KeyCode::Char(' ')));
-    help_mode_key(&mut mode, key(KeyCode::Enter));
+    help_mode_key(&mut mode, key(KeyCode::Char('/')), 10);
+    help_mode_key(&mut mode, key(KeyCode::Char(' ')), 10);
+    help_mode_key(&mut mode, key(KeyCode::Enter), 10);
     assert!(matches!(
         mode,
         InputMode::HelpView {
@@ -2251,7 +2254,7 @@ fn help_ux_4_search_live_submit_cycle_and_clear() {
     ));
 
     // q 关闭帮助回 Normal。
-    help_mode_key(&mut mode, key(KeyCode::Char('q')));
+    help_mode_key(&mut mode, key(KeyCode::Char('q')), 10);
     assert!(matches!(mode, InputMode::Normal));
 }
 
@@ -2271,6 +2274,124 @@ fn help_ux_4_match_ranges_case_insensitive_and_unicode() {
 }
 
 #[test]
+fn help_vim_1_gg_and_g_navigate_top_bottom() {
+    let key = |code: KeyCode| KeyEvent::new(code, KeyModifiers::NONE);
+    let total = help_lines().len();
+    let mut mode = InputMode::HelpView {
+        scroll: 30,
+        search: None,
+        current: None,
+        g_pending: false,
+    };
+    // 单个 g 待决，不移动。
+    help_mode_key(&mut mode, key(KeyCode::Char('g')), 10);
+    match &mode {
+        InputMode::HelpView {
+            scroll, g_pending, ..
+        } => {
+            assert_eq!(*scroll, 30);
+            assert!(*g_pending);
+        }
+        _ => panic!("应仍在 HelpView"),
+    }
+    // 其它键取消待决并按原语义执行（j 下移 1）。
+    help_mode_key(&mut mode, key(KeyCode::Char('j')), 10);
+    match &mode {
+        InputMode::HelpView {
+            scroll, g_pending, ..
+        } => {
+            assert_eq!(*scroll, 31);
+            assert!(!*g_pending);
+        }
+        _ => panic!("应仍在 HelpView"),
+    }
+    // gg 到顶部。
+    help_mode_key(&mut mode, key(KeyCode::Char('g')), 10);
+    help_mode_key(&mut mode, key(KeyCode::Char('g')), 10);
+    match &mode {
+        InputMode::HelpView { scroll, .. } => assert_eq!(*scroll, 0, "gg 到顶"),
+        _ => panic!("应仍在 HelpView"),
+    }
+    // G 到底屏：总行数 - 视口高度（末行可见）。
+    help_mode_key(&mut mode, key(KeyCode::Char('G')), 10);
+    match &mode {
+        InputMode::HelpView { scroll, .. } => {
+            assert_eq!(*scroll, total - 10, "G 到底屏")
+        }
+        _ => panic!("应仍在 HelpView"),
+    }
+    // 视口大于总行数：钳到 0。
+    help_mode_key(&mut mode, key(KeyCode::Char('G')), 10000);
+    match &mode {
+        InputMode::HelpView { scroll, .. } => assert_eq!(*scroll, 0),
+        _ => panic!("应仍在 HelpView"),
+    }
+    // g 待决时 Esc 仅取消待决，不退出帮助。
+    help_mode_key(&mut mode, key(KeyCode::Char('g')), 10);
+    help_mode_key(&mut mode, key(KeyCode::Esc), 10);
+    match &mode {
+        InputMode::HelpView { g_pending, .. } => assert!(!*g_pending),
+        _ => panic!("Esc 在 g 待决时应只取消待决"),
+    }
+}
+
+#[test]
+fn help_vim_3_esc_clears_search_then_exits() {
+    let key = |code: KeyCode| KeyEvent::new(code, KeyModifiers::NONE);
+    let mut mode = InputMode::HelpView {
+        scroll: 5,
+        search: Some("导航".to_owned()),
+        current: Some(8),
+        g_pending: false,
+    };
+    // 第一段 Esc：清搜索/当前匹配，保留滚动，仍在帮助。
+    help_mode_key(&mut mode, key(KeyCode::Esc), 10);
+    match &mode {
+        InputMode::HelpView {
+            scroll,
+            search,
+            current,
+            ..
+        } => {
+            assert_eq!(*scroll, 5, "保留滚动位置");
+            assert!(search.is_none());
+            assert!(current.is_none());
+        }
+        _ => panic!("第一次 Esc 不应退出帮助"),
+    }
+    // 第二段 Esc：返回列表。
+    help_mode_key(&mut mode, key(KeyCode::Esc), 10);
+    assert!(matches!(mode, InputMode::Normal));
+    // q 在有搜索时仍直接返回。
+    let mut mode = InputMode::HelpView {
+        scroll: 5,
+        search: Some("导航".to_owned()),
+        current: Some(8),
+        g_pending: false,
+    };
+    help_mode_key(&mut mode, key(KeyCode::Char('q')), 10);
+    assert!(matches!(mode, InputMode::Normal));
+    // HelpSearch 的 Esc 取消输入并清搜索态。
+    let mut mode = InputMode::HelpSearch {
+        input: "abc".to_owned(),
+        scroll: 2,
+    };
+    help_mode_key(&mut mode, key(KeyCode::Esc), 10);
+    match &mode {
+        InputMode::HelpView {
+            scroll,
+            search,
+            current,
+            ..
+        } => {
+            assert_eq!(*scroll, 2);
+            assert!(search.is_none() && current.is_none());
+        }
+        _ => panic!("HelpSearch Esc 应回 HelpView"),
+    }
+}
+
+#[test]
 fn feat4_help_close_preserves_list_state() {
     // 关闭后返回原列表，光标/滚动不变（帮助状态仅模式局部）。
     let (_tmp, mut state) = make_state(3);
@@ -2279,6 +2400,7 @@ fn feat4_help_close_preserves_list_state() {
         scroll: 5,
         search: None,
         current: None,
+        g_pending: false,
     };
     let backend = ratatui::backend::TestBackend::new(80, 10);
     let mut terminal = ratatui::Terminal::new(backend).unwrap();

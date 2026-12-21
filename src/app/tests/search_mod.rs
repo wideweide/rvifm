@@ -1123,6 +1123,7 @@ fn m467_help_overlay_opaque_and_search_input_visible() {
                     scroll: 0,
                     search: None,
                     current: None,
+                    g_pending: false,
                 },
                 None,
             )

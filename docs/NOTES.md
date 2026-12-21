@@ -4844,3 +4844,11 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
   - tokio 兼容：项目已用 `tokio = "1.54.1"`（features full）；bollard 0.22 依赖 tokio 1.x + hyper 1.x，Cargo 解析后仍为单一 tokio 版本（1.54.1），无运行时冲突。
   - socket 处理：`Docker::connect_with_local_defaults()` 按 Docker CLI 优先级解析 `DOCKER_HOST` → `DOCKER_CONTEXT` → `~/.docker/config.json` currentContext；Unix 默认 `/var/run/docker.sock`，Windows 默认 named pipe。
   - 同步桥接：`RemoteFs` 方法是同步的，`DockerFs` 内部持有 tokio Runtime 并以 `block_on` 桥接（与 SFTP actor 的模式一致）。
+## HELP-VIM — `:help` 对齐 view 模式导航与 Esc 两段语义（2026-12-21 用户实测后调整）
+
+- **来源**：HELP-UX 人工验证通过后，用户要求：① `gg` 到顶部、`G` 到底部、显示当前行数/总行数；② `n/N` 循环后 `Esc` 直接退出不符合预期，应先清空高亮、再按 `Esc` 返回。编号冲突检查：`HELP-VIM` 前缀零命中。
+- **决策**：
+  - `gg`/`G` 与 view 模式同源：`G` 取 `总行数 − 视口高度`（钳制 0）保证末行可见；`g` 为待决前缀，其它键取消（Esc 仅取消待决）。
+  - 状态栏右段沿用 VIEW-CONTRACT §5 的 N/M 三态：无搜索 = 滚动行/总行；搜索生效 = 当前匹配/匹配行总数（无匹配 `0/0`）；样式与其它状态栏右段一致的 DIM。取代 HELP-UX「右段留空」。
+  - Esc 两段：搜索生效时先清搜索与高亮（保留 scroll），再次 Esc 退出；`q` 始终退出；`HelpSearch` 的 Esc 仍为取消输入并清搜索态。
+  - 键位语义变化同步 `help.txt` 使用说明；不新增 crate/配置项，不发版。

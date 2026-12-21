@@ -4379,7 +4379,7 @@ append_rules = [
    - `HelpView` 无搜索：`帮助（j/k 滚动  / 搜索  n/N 跳转  q 返回）`
    - `HelpSearch` 输入中：`帮助  /{query}（Enter 搜索  Esc 返回）`（正文底部继续保留可见可编辑输入行 `/query█`）
    - `HelpView` 已提交搜索：`帮助  /{query}（n/N 跳转）`
-   右段留空；状态栏不得遮挡正文末行。同步 `STATUSLINE-CONTRACT` §3 新增 `HELP` 映射行，并将帮助从全屏覆盖层豁免中移出（状态栏中段允许承载该按键提示）。
+   右段留空（HELP-VIM 起改为显示位置计数，见下节）；状态栏不得遮挡正文末行。同步 `STATUSLINE-CONTRACT` §3 新增 `HELP` 映射行，并将帮助从全屏覆盖层豁免中移出（状态栏中段允许承载该按键提示）。
 3. **HELP-UX-3 快捷键高亮**：帮助正文中每行左侧快捷键列（行首缩进 2 空格后、与说明列以 ≥2 空格分隔的首列文本）以主题强调色加粗高亮（优先主题 token `accent.primary`，缺失回退 16 色高亮；不得硬编码 RGB）；说明文本、续行与普通段落保持默认前景；`== 段名 ==` 章节标题保留既有高亮。搜索高亮可与快捷键/章节标题样式叠加，不得互相吞没。
 4. **HELP-UX-4 `/` 搜索高亮与实时/循环语义**：帮助搜索为大小写不敏感子串匹配（与 `help_find_match` 同源）。`HelpSearch` 输入期按当前输入即时高亮正文全部匹配（不得修改底层 `tab.viewer.query` / `match_line`）；`Enter` 提交后 `HelpView` 保留全部匹配高亮，并滚动到首个匹配行；`n/N` 在匹配行间循环定位并同步当前匹配；普通匹配用黄底黑字，当前匹配使用更醒目样式（加粗，复用 `overlay_query_spans` / `overlay_query_spans_bold` 同源样式）；`Esc` / 空查询 / 关闭帮助清除高亮与搜索态，不持久化、不 panic。搜索生效后 `j/k` 滚动仍正常且不丢失高亮。
 5. **HELP-UX-5 回归测试与验收同步**：新增/更新 `TestBackend` 回归：覆盖层不透明且下层文件名不透出、底色为默认背景而非硬编码黑、无边框且首行为正文、底行状态栏含 `HELP` 与三种标题提示、快捷键样式区别于说明、`HelpSearch` 实时高亮与提交后 `HelpView` 高亮/当前匹配/`n/N`/Esc 清除、选区裁剪排除状态栏；同步更新受影响旧测试（`feat4_help_view_renders_embedded_text_and_scroll`、`m467_help_overlay_opaque_and_search_input_visible`、`m126_2_help_drag_copies_visible_text`、`m126_2b_help_clip_excludes_border`）与 ACCEPTANCE §17 / §231 描述。真实终端视觉复验为人工 deferred。
@@ -4413,3 +4413,22 @@ append_rules = [
 **执行顺序**：DOCKER-1 → DOCKER-2 → DOCKER-3 → DOCKER-4 → DOCKER-5 → DOCKER-6 → DOCKER-7。
 
 **门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §233 验证。
+
+## HELP-VIM — `:help` 对齐 view 模式导航与 Esc 两段语义（2026-12-21 用户确认；见 NOTES「HELP-VIM」）
+
+**来源**：HELP-UX 人工验证通过后，用户要求 `:help` 对齐 vim/view 模式：`gg` 到顶部、`G` 到底部、显示当前行数/总行数；且 `n/N` 循环后 `Esc` 直接退出，应为先清空搜索高亮、再按 `Esc` 才返回。
+
+**MUST**
+
+1. **HELP-VIM-1 `gg`/`G` 导航**：`HelpView` 中 `gg`（两键序列，首个 `g` 待决）跳正文顶部（scroll=0）；`G` 跳到底屏（scroll = 总行数 − 视口高度，钳制 ≥0，保证末行可见，与 VIEW-CONTRACT §3 预览 `G` 同源）；`j/k` 既有滚动不变；`g` 待决期间其它键取消待决并按原语义处理。
+2. **HELP-VIM-2 位置计数**：`HELP` 状态栏右段显示位置（DIM，样式与其它状态栏 N/M 同源）：无搜索 `{scroll+1}/{总行数}`；搜索生效（输入中或已提交）`{当前匹配序号}/{匹配行总数}`（无匹配 `0/0`），对齐 VIEW-CONTRACT §5 预览区三态。右段不再留空（取代 HELP-UX MUST 2 的“右段留空”；同步 STATUSLINE-CONTRACT §3/§4）。
+3. **HELP-VIM-3 `Esc` 两段语义**：`HelpView` 搜索生效（含 `n/N` 循环后）时 `Esc` 先清除搜索词、当前匹配与高亮并保留滚动位置；再次 `Esc` 才返回列表。`g` 待决时 `Esc` 仅取消待决。`q` 始终返回列表；`HelpSearch` 中 `Esc` 维持“取消输入并清除搜索态”。
+4. **HELP-VIM-4 回归与文档同步**：新增/更新 `TestBackend` 回归：`gg`/`G` 边界、状态栏右段三态计数、Esc 两段与 `q` 直退、`g` 待决取消；同步 `help.txt` 的 `:help` 使用说明、STATUSLINE-CONTRACT、ACCEPTANCE §232 与 STATE/NOTES/PLAN；L0 全过。真实终端复验为人工 deferred。
+
+**SIMPLIFIED**：不加入 `Ctrl-u/Ctrl-d`、行号跳转、gutter 行号或章节折叠；位置计数仅为状态栏右段文本，不改变 `HelpView`/`HelpSearch` 既有模式名与其余键位。
+
+**OUT_OF_SCOPE**：帮助内编辑、超链接、执行命令、改变 `:help` 入口与打开方式；不新增 crate/配置项。
+
+**执行顺序**：HELP-VIM-1 → HELP-VIM-2 → HELP-VIM-3 → HELP-VIM-4。
+
+**门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §232 验证。
