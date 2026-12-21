@@ -2395,7 +2395,7 @@
 - [x] DOCKER-4 预览与元数据：metadata/read 经 exec 或 archive，`PREVIEW_LIMIT` 超限只显示元数据，复用 PreviewRenderer（见 SPEC DOCKER-VFS MUST 4；2026-12-21 完成：exec `stat`/`head -c` + archive 成员提取，busybox 实测；真实终端 `w` 预览归 D-M）
 - [x] DOCKER-5 双向复制 + 撤销：tar 流 upload/download，`UndoableOp::Remote`，超限标记不可撤销（见 SPEC DOCKER-VFS MUST 5；2026-12-21 部分完成：`write` 单文件 tar upload、`create_dir`/`rename`/`remove_*` exec 原语与非运行容器只读拒绝，回归 `docker_5_write_rename_remove_roundtrip...`/`docker_5_stopped_container_is_read_only`；2026-12-21 完成：逐文件 tar upload（SIMPLIFIED）、`RemoteUndo::Create` 撤销、`undo_eligible` 超限不可撤销提示、非运行容器只读；覆盖撤销不适用（默认拒绝覆盖））
 - [x] DOCKER-6 编辑与冲突检测：保存前 mtime/size，变化时提示覆盖；upload 可撤销、exec 不可撤销提示（见 SPEC DOCKER-VFS MUST 6；2026-12-21 完成：下载基线 + 上传前比对，冲突不覆盖并提示；交互式 y/n 覆盖确认 SIMPLIFIED 未实现；编辑上传不入撤销栈沿用 M23-9）
-- [ ] DOCKER-7 文档与验收同步：DOCKER-CONTRACT/GUIDE/ACCEPTANCE/NOTES（见 SPEC DOCKER-VFS MUST 7）
+- [x] DOCKER-7 文档与验收同步：DOCKER-CONTRACT/GUIDE/ACCEPTANCE/NOTES（见 SPEC DOCKER-VFS MUST 7；2026-12-21 完成：GUIDE §10 Docker 用法、§233 D-1..D-7、DOCKER-CONTRACT 边界与 NOTES 记录一致）
 ## HELP-VIM — :help 对齐 view 模式导航与 Esc 两段语义（2026-12-21 用户确认；见 SPEC HELP-VIM / NOTES「HELP-VIM」）
 
 > 来源：HELP-UX 人工验证通过后，用户要求 `gg` 到顶部、`G` 到底部、显示当前行数/总行数；`n/N` 循环后 Esc 应先前清除、再按 Esc 返回。编号冲突检查：`HELP-VIM` 前缀在 docs/ 与 src/ 零命中。不新增 crate/配置项，不自动发版。

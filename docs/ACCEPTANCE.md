@@ -2613,5 +2613,5 @@
 - [x] D-4 容器内文本文件可预览（受 `PREVIEW_LIMIT`）；大文件仅元数据；复用 PreviewRenderer 高亮正常（2026-12-21 DOCKER-4 完成：`docker_4_read_and_metadata_when_test_container_available` 验证 read/metadata 上限与目录元数据；预览渲染复用既有 PreviewRenderer 链路，真实终端 `w` 复验归 D-M）
 - [x] D-5 本地→容器 `p` 后文件进入容器、`u` 撤销消失；容器→本地复制后 `u` 撤销；超限写入标记不可撤销并提示（2026-12-21 DOCKER-5 完成：写/改名/删除原语与只读拒绝 `docker_5_*`、超限边界 `docker_5_undo_boundary_respects_size_limit`；粘贴管道为既有远端共享路径，真实终端端到端复验归 D-M）
 - [x] D-6 容器内文件可编辑保存；编辑期间外部修改触发冲突提示；撤销边界符合定义（2026-12-21 DOCKER-6 完成：下载基线 + 上传前 mtime/size 比对，冲突不覆盖并提示，回归 `docker_6_upload_conflict_detection`；交互式 y/n 覆盖确认 SIMPLIFIED 未实现；真实编辑器流程归 D-M）
-- [ ] D-7 DOCKER-CONTRACT/GUIDE/ACCEPTANCE/NOTES 一致（待确认：DOCKER-7）
+- [x] D-7 DOCKER-CONTRACT/GUIDE/ACCEPTANCE/NOTES 一致（2026-12-21 DOCKER-7 完成：GUIDE §10 容器用法与只读/上限/撤销边界；harness_check 通过）
 - [ ] D-M 真实 Docker daemon 上的容器浏览/复制/编辑人工复验（人工验收 deferred；无 daemon 的 CI 只跑纯解析与错误分类测试）

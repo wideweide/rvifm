@@ -517,6 +517,21 @@ FTP/WebDAV 纯 std 实现，口令经 AskPass 注入不落盘。
 仍默认拒连。连接增强：ProxyJump（`~/.ssh/config` 透传）、ssh-agent 认证
 （`SSH_AUTH_SOCK`，unix）、keepalive 30s。
 
+### Docker 容器
+
+```
+:docker                    列出全部容器（运行中 + 已停止），选择后进入
+:docker attach <容器名>     进入容器根目录
+:remote docker://<容器名>   等价入口
+```
+
+容器作为只读/可写目录浏览，路径显示 `docker:<名>:/path`，`h` 在容器根返回本地。
+运行中容器优先进程内 exec 列目录；容器未运行、无 shell 工具（distroless）或解析
+失败时回退 tar 归档接口。列表与预览有上限（16 MiB / 512 KiB），超出提示不完整。
+非运行容器**只读**（不能编辑/写入）。运行中容器内可粘贴上传、下载到本地，写入
+默认进入撤销栈；超过 128 MiB 的写入标记不可撤销并提示。编辑远端文件走临时副本 +
+自动回写，若编辑期间容器内文件已变化则不覆盖并提示。
+
 ## 11. 配置
 
 配置目录：Linux/macOS `~/.config/rvifm/`，Windows `%APPDATA%\rvifm\`。
