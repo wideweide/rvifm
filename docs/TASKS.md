@@ -2384,3 +2384,15 @@
 - [x] HELP-UX-3 快捷键高亮：正文键位列（行首 2 空格后、≥2 空格分隔说明列）以主题 accent 加粗高亮（缺 token 回退 16 色），说明/续行保持默认，章节标题保留，搜索高亮可叠加（见 SPEC HELP-UX MUST 3；2026-12-21 完成：`help_shortcut_key_end` + `help_body_line`）
 - [x] HELP-UX-4 搜索高亮：HelpSearch 输入期按 input.trim() 实时高亮全部大小写不敏感子串（修正 CmdInput::Continue 误写 tab.viewer）；Enter 后 HelpView 保留全部高亮并定位首匹配，当前匹配加粗；n/N 循环同步、Esc/清空/关闭清除，不持久化（见 SPEC HELP-UX MUST 4、NOTES「HELP-UX 根因」；2026-12-21 完成：`help_match_ranges` + `help_mode_key` + HelpView.current，渲染叠加 overlay_query_spans/bold）
 - [x] HELP-UX-5 回归与验收同步：新增/更新底色/无边框/状态栏/快捷键/搜索高亮/选区裁剪测试与 `feat4_help_view_renders_embedded_text_and_scroll`/`m467_help_overlay_opaque_and_search_input_visible`/`m126_2_help_drag_copies_visible_text`/`m126_2b_help_clip_excludes_border`；同步 ACCEPTANCE §17/§231、SPEC/STATE/NOTES；L0 全过，真实终端视觉人工 deferred（见 SPEC HELP-UX MUST 5；2026-12-21 完成：新增 `help_ux_5_status_bar_three_states_and_right_side_empty` 并同步 `m126_2*`/`help_ux_4` 断言；真实终端视觉复验 deferred 见 HX-M）
+
+## DOCKER-VFS — Docker 容器 VFS（2026-12-21 用户蒸馏；见 SPEC DOCKER-VFS / DOCKER-CONTRACT / NOTES「DOCKER-VFS」）
+
+> 来源：用户要求 Docker 容器可作为目录浏览、支持常见快捷键、双向复制、可编辑；复用现有 RemoteFs 抽象，不新增 Location 类型。编号冲突检查：`DOCKER-` 前缀在 docs/ 与 src/ 零命中。新增 bollard 依赖（理由见 NOTES）。不自动发版。
+
+- [x] DOCKER-1 契约骨架 + bollard 引入 + 连接/权限探测（可读错误）（见 SPEC DOCKER-VFS MUST 1；2026-12-21 完成：`docs/DOCKER-CONTRACT.md` + `src/remote/docker.rs`（`DockerClient::connect` ping、错误分类），bollard 0.22 与 tokio 1.54 兼容，本机 daemon 探测通过）
+- [ ] DOCKER-2 `:docker` 列举全部容器、`:docker attach <name>` / `:remote docker://<name>` 进入根；`docker:<name>:/path` 显示（见 SPEC DOCKER-VFS MUST 2）
+- [ ] DOCKER-3 `DockerFs::list`：运行中 exec 优先（健壮解析），失败/停止容器 archive 回退；`LIST_CAP` + `complete:false`（见 SPEC DOCKER-VFS MUST 3）
+- [ ] DOCKER-4 预览与元数据：metadata/read 经 exec 或 archive，`PREVIEW_LIMIT` 超限只显示元数据，复用 PreviewRenderer（见 SPEC DOCKER-VFS MUST 4）
+- [ ] DOCKER-5 双向复制 + 撤销：tar 流 upload/download，`UndoableOp::Remote`，超限标记不可撤销（见 SPEC DOCKER-VFS MUST 5）
+- [ ] DOCKER-6 编辑与冲突检测：保存前 mtime/size，变化时提示覆盖；upload 可撤销、exec 不可撤销提示（见 SPEC DOCKER-VFS MUST 6）
+- [ ] DOCKER-7 文档与验收同步：DOCKER-CONTRACT/GUIDE/ACCEPTANCE/NOTES（见 SPEC DOCKER-VFS MUST 7）

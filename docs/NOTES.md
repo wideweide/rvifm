@@ -4829,3 +4829,18 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
   - **选区裁剪**：帮助正文区 = 全帧去掉底部状态栏行；拖选/复制不含状态栏，旧 `m126_2*` 断言更新为无边框正文区复制。
   - **实现落点（HELP-UX-4/5）**：帮助视图/搜索按键状态机抽为 `help_mode_key`（`run` 循环委托），`HelpView` 增 `current: Option<usize>` 记录当前匹配行；`HelpSearch` 输入期不改 `tab.viewer`，渲染按 `input.trim()` 实时高亮；`help_match_ranges` 按字符边界返回大小写不敏感子串字节区间，叠加 `overlay_query_spans` / `overlay_query_spans_bold`（当前匹配行加粗）；Esc/空查询清除搜索态与高亮。回归覆盖见 `help_ux_4_*`、`help_ux_5_status_bar_three_states_and_right_side_empty`、`feat4_help_view_renders_embedded_text_and_scroll`、`m467_help_overlay_opaque_and_search_input_visible`、`m126_2_help_drag_copies_visible_text`、`m126_2b_help_clip_excludes_border`。
   - **范围**：不新增 crate/配置项，不改帮助键位语义与 help.txt 文本；HELP-UX-1..5 已完成（真实终端视觉复验人工 deferred，见 ACCEPTANCE HX-M），不自动发版。
+
+## DOCKER-VFS — Docker 容器 VFS 设计与依赖（2026-12-21 用户蒸馏）
+
+- **来源**：用户要求把 Docker 容器作为目录浏览、支持常见快捷键、双向复制、可编辑；复用现有 `RemoteFs` 抽象，不新增 `Location` 类型。编号冲突检查：`DOCKER-` 前缀零命中。
+- **架构决策**：
+  - **不新增 Location 变体**：`DockerFs` 实现既有 `RemoteFs` trait，挂在 `Location::Remote { remote: "docker:<name>", path }` 下；状态栏/面包屑沿用 `remote:/path` 显示规则，天然得到 `docker:<name>:/path`。
+  - **双后端**：运行中容器优先 `bollard::exec`（ls/find/cat，延迟低、元数据完整）；exec 失败、容器未运行或 distroless 无工具时回退 archive API（tar 流 upload/download）。解析失败必须回退 archive，宁可慢不可错。
+  - **上限**：archive 列表 `LIST_CAP` 16 MiB tar 头；预览 `PREVIEW_LIMIT` 512 KiB，超限只显示元数据。
+  - **非运行容器只读**：archive API 只读浏览，不提供 exec/编辑/写入，状态栏标明只读。
+  - **撤销**：upload/download 进入 `UndoableOp::Remote`；exec 写入无法保存原内容时标记不可撤销并提示；超大小上限同样不可撤销。
+- **bollard 引入理由与兼容性（DOCKER-1）**：
+  - 版本：`bollard = "0.22"`（默认 features `http` + `pipe`；`pipe` 在 Linux 走 Unix socket `hyperlocal`、Windows 走 named pipe `hyper-named-pipe`；不启用 TLS/SSL features，无 C 依赖）。
+  - tokio 兼容：项目已用 `tokio = "1.54.1"`（features full）；bollard 0.22 依赖 tokio 1.x + hyper 1.x，Cargo 解析后仍为单一 tokio 版本（1.54.1），无运行时冲突。
+  - socket 处理：`Docker::connect_with_local_defaults()` 按 Docker CLI 优先级解析 `DOCKER_HOST` → `DOCKER_CONTEXT` → `~/.docker/config.json` currentContext；Unix 默认 `/var/run/docker.sock`，Windows 默认 named pipe。
+  - 同步桥接：`RemoteFs` 方法是同步的，`DockerFs` 内部持有 tokio Runtime 并以 `block_on` 桥接（与 SFTP actor 的模式一致）。

@@ -2593,3 +2593,16 @@
 - [x] HX-4 `/` 搜索输入期实时高亮全部匹配且不改 `tab.viewer`；Enter 提交后 HelpView 保留高亮与当前匹配加粗，`n/N` 循环定位，Esc/清空清除；`j/k` 滚动不破坏高亮（2026-12-21 HELP-UX-4 完成：`help_ux_4_search_live_submit_cycle_and_clear`、`help_ux_4_match_ranges_case_insensitive_and_unicode`、`help_ux_4_search_highlights_live_commit_current_and_clear`）
 - [x] HX-5 回归测试同步（底色/无边框/状态栏/快捷键/搜索高亮/选区与 `feat4_help_view...`/`m467...`/`m126_2*`）；L0 全绿（2026-12-21 HELP-UX-5 完成：`help_ux_5_status_bar_three_states_and_right_side_empty`、`help_ux_4_*`、`feat4_help_view_renders_embedded_text_and_scroll`、`m467_help_overlay_opaque_and_search_input_visible`、`m126_2_help_drag_copies_visible_text`、`m126_2b_help_clip_excludes_border`）
 - [ ] HX-M 真实终端复验 `:help` 底色/无边框/状态栏/快捷键高亮与 `/` 匹配高亮、`n/N` 定位（人工验收 deferred；自动化 TestBackend 部分已由 HX-1..HX-5 覆盖）
+
+## 233. DOCKER-VFS — Docker 容器 VFS（见 SPEC DOCKER-VFS / DOCKER-CONTRACT）
+
+未勾项为「待确认」：完成后勾选并补门禁结论；真实 Docker 环境与容器内人工操作标记 deferred。
+
+- [x] D-1 `DOCKER-CONTRACT.md` 骨架存在且 SPEC 引用；`cargo tree` 含 bollard；daemon 连接失败时有可读错误（连接失败/权限不足）（2026-12-21 DOCKER-1 完成：`cargo tree` 含 `bollard v0.22.0`；`docker_1_error_classification_readable` 覆盖连接/权限/404/超时，`docker_1_connect_probe_when_daemon_available` 本机 daemon ping 通过）
+- [ ] D-2 `:docker` 列出运行中与已停止容器；`:docker attach <name>` 与 `:remote docker://<name>` 进入容器根；面包屑 `docker:<name>:/path`（待确认：DOCKER-2）
+- [ ] D-3 运行中容器 exec 列目录正确（含权限/大小/mtime）；停止容器 archive 回退可列成员；含空格/符号链接文件名不错乱；超 `LIST_CAP` 有 `complete:false` 提示（待确认：DOCKER-3）
+- [ ] D-4 容器内文本文件可预览（受 `PREVIEW_LIMIT`）；大文件仅元数据；复用 PreviewRenderer 高亮正常（待确认：DOCKER-4）
+- [ ] D-5 本地→容器 `p` 后文件进入容器、`u` 撤销消失；容器→本地复制后 `u` 撤销；超限写入标记不可撤销并提示（待确认：DOCKER-5）
+- [ ] D-6 容器内文件可编辑保存；编辑期间外部修改触发冲突提示；撤销边界符合定义（待确认：DOCKER-6）
+- [ ] D-7 DOCKER-CONTRACT/GUIDE/ACCEPTANCE/NOTES 一致（待确认：DOCKER-7）
+- [ ] D-M 真实 Docker daemon 上的容器浏览/复制/编辑人工复验（人工验收 deferred；无 daemon 的 CI 只跑纯解析与错误分类测试）

@@ -172,6 +172,7 @@ pub trait RemoteFs {
 }
 
 pub mod config;
+pub mod docker;
 pub mod ftp;
 pub mod known_hosts;
 pub mod sftp;

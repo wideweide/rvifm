@@ -362,4 +362,5 @@
 | FIX-BMARK-TAG | marks/书签单槽、bmark 目标与单 tag、tag 焦点/清标记与右栏跳转历史（2026-12-18 用户确认） | 3 项：根因/契约 · 实现与回归 · 验收文档 | CONFIRM-BMARK-TAG / M3/M16/M25-2 / FRECENCY-CONTRACT | ✅ 完成（3/3，2026-12-18；L0 全过） | **不发布** |
 | UX-FIX-1218 | 外部 frecency/`:file`/预览元数据/归档属性与解压保真/`:grep` 异步/Esc 过滤（2026-12-18 用户蒸馏） | 5 项：根因/契约 · 外部 frecency 与评分 · 预览/元数据/`:file`/二进制/PDF/鼠标 · 归档/列/过滤/`grep` · 验收文档 | SPEC UX-FIX-1218 / VIEW/COMMAND/SEARCH/ARCHIVE/FRECENCY-CONTRACT | ✅ 完成（5/5，2026-12-18；L0 全过 1151 lib + 14 CLI；真实终端视觉/交互人工 deferred） | **不发布** |
 | UX-FIX-1219 | 列表/交互细节、弹窗外保留、预览分类与鼠标滚轮区域（2026-12-19 用户蒸馏） | 4 项：根因/契约 · 列表与交互细节 · 弹窗/预览/滚轮 · 验收文档 | SPEC UX-FIX-1219 / FRECENCY/VIEW/COMMAND/SEARCH/ARCHIVE/LIST-CONTRACT | ✅ 完成（4/4，2026-12-19；L0 全过 1169 lib + 14 CLI；真实终端视觉/交互人工 deferred） | **不发布** |
-| HELP-UX | :help 视图默认底色/无边框/状态栏/快捷键与搜索高亮（2026-12-21 用户蒸馏） | 5 项：底色/无边框/选区裁剪 · 状态栏与标题提示 · 快捷键高亮 · `/` 搜索高亮与实时/循环 · 回归与验收同步 | SPEC HELP-UX / STATUSLINE-CONTRACT §3 | ⏳ 待确认（已登记未执行，待用户确认后按 HELP-UX-1 → HELP-UX-5 执行） | **不发布** |
+| HELP-UX | :help 视图默认底色/无边框/状态栏/快捷键与搜索高亮（2026-12-21 用户蒸馏） | 5 项：底色/无边框/选区裁剪 · 状态栏与标题提示 · 快捷键高亮 · `/` 搜索高亮与实时/循环 · 回归与验收同步 | SPEC HELP-UX / STATUSLINE-CONTRACT §3 | ✅ 完成（2026-12-21，5/5；真实终端视觉人工 deferred） | **不发布** |
+| DOCKER-VFS | Docker 容器 VFS（2026-12-21 用户蒸馏） | 7 项：契约/依赖/探测 · 入口与列举 · 列表双后端 · 预览 · 双向复制撤销 · 编辑冲突 · 文档验收 | SPEC DOCKER-VFS / DOCKER-CONTRACT | ⏳ 执行中 | **不发布** |

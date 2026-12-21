@@ -4391,3 +4391,25 @@ append_rules = [
 **执行顺序**：HELP-UX-1 → HELP-UX-2 → HELP-UX-3 → HELP-UX-4 → HELP-UX-5。
 
 **门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §17 与 §231 验证。
+
+## DOCKER-VFS — Docker 容器 VFS（2026-12-21 用户蒸馏；见 DOCKER-CONTRACT / NOTES「DOCKER-VFS」）
+
+**来源**：用户要求把 Docker 容器作为目录浏览，复用现有 `RemoteFs` 抽象（已为 SFTP 落地），不新增 `Location` 类型；容器可读写、可编辑，双向复制进入撤销栈。行为契约以 [DOCKER-CONTRACT.md](DOCKER-CONTRACT.md) 为准。
+
+**MUST**
+
+1. **DOCKER-1 契约骨架 + 依赖 + 连接探测**：建立 `DOCKER-CONTRACT.md` 骨架并在本节引用；引入 `bollard`（记录理由、版本与 tokio 兼容性）；探测 Docker daemon（socket 可达性/权限），失败给可读错误（连接失败 / 权限不足）。
+2. **DOCKER-2 入口与容器列举**：`:docker` 列出全部容器（运行中 + 已停止，名称/状态/镜像）并可选择进入；`:docker attach <name>` 与 `:remote docker://<name>` 进入容器根；remote 标识 `docker:<name>`，面包屑/状态栏显示 `docker:<name>:/path`。
+3. **DOCKER-3 列表（exec 优先 + archive 回退）**：运行中容器优先 exec 结构化列目录（名称/类型/大小/mtime/权限/符号链接目标）；exec 失败或容器未运行回退 archive tar 流，受 `LIST_CAP` 限制并标记 `complete:false`；解析失败必须回退，不得崩溃或列出错误条目。
+4. **DOCKER-4 预览与元数据**：`metadata`/`read` 走 exec（cat/head）或 archive 提取，受 `PREVIEW_LIMIT` 限制；超限只显示元数据；复用既有 `PreviewRenderer`。
+5. **DOCKER-5 双向复制与撤销**：本地↔容器经 tar 流 upload/download，复用粘贴确认/冲突策略；写入进入 `UndoableOp::Remote`，超限或不可保存原内容的写入标记不可撤销并提示。
+6. **DOCKER-6 编辑与冲突检测**：编辑保存前记录 mtime/size，保存时已变化则提示「文件已被修改，是否覆盖」；upload 写入可撤销、exec 写入标记不可撤销。
+7. **DOCKER-7 文档与验收同步**：`DOCKER-CONTRACT` 补全、GUIDE 用法、ACCEPTANCE 条目、NOTES 记录已知限制。
+
+**SIMPLIFIED**：`:docker` 容器列举复用现有列表/选择器组件；容器内搜索、归档嵌套、图片原生预览、远端归档按现有远端能力边界处理（不额外增强）；容器内 `:find`/`:grep` 复用远端递归上限；不做容器创建/启动/停止/删除，不做 `docker compose`。
+
+**OUT_OF_SCOPE**：Podman/其它容器运行时（仅 Docker API）、容器生命周期管理、镜像管理、Docker Compose、容器内 FUSE 挂载、新增 `Location` 变体。
+
+**执行顺序**：DOCKER-1 → DOCKER-2 → DOCKER-3 → DOCKER-4 → DOCKER-5 → DOCKER-6 → DOCKER-7。
+
+**门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §233 验证。
