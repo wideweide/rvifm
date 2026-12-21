@@ -631,7 +631,7 @@ redb 三表，无后台守护进程：
 - **NAV-3 `:histprev` / `:histnext`**：
   - `Tab.history`（左 pane）与 `Pane.history`（右 pane）均为 back/forward 游标结构；新导航（enter/return/`:cd` 等）按焦点 pane 截断 forward（FIX-1222）。
   - `:histprev` 后退、`:histnext` 前进，作用于当前 tab **焦点 pane** 的视图历史；边界（无后退/前进）给提示；左右 pane 历史互不污染。
-  - **不设默认键位**；help 与 keymap.toml 示例给推荐映射并注明 Ctrl-I==Tab 键码冲突（Tab 已被 pane 焦点占用）。
+  - **不设默认键位**；help 与 GUIDE/keymap 示例仅推荐可用的 `C-o = histprev`（`C-i` 与 Tab 同键码 0x09，终端层不可区分、不能作为独立绑定）；未显式绑定的 `Ctrl+字母` 不得落入普通动作（见 UX-FIX-1222 §5）。
   - 跨 tab 独立：tab A 的后退/前进不影响 tab B；`:tabnew` 克隆视图时两 pane 历史重置为各自当前落点。
 - **NAV-2 `:history` 菜单**：
   - `:history` / `:his` 弹出当前 tab 焦点 pane 的目录历史菜单（back 栈）。
@@ -652,7 +652,7 @@ redb 三表，无后台守护进程：
 
 - M16 阶段不实现 marks；2026-11-19 用户指令反转后定案由 frecency 实现并持久化（M25-2，见 §25），此处不再作为永久边界。
 - 命令行历史 / 搜索历史菜单（`:history` 的 c/s 变体）。
-- Ctrl-O / Ctrl-I 默认绑定（终端键码冲突，仅用户经 keymap 映射）。
+- Ctrl-O / Ctrl-I 默认绑定（不设默认；Ctrl-O 可经 keymap 显式映射为 histprev 等，Ctrl-I 与 Tab 同键码冲突无法独立绑定；未显式绑定的 Ctrl+字母不触发普通动作，见 UX-FIX-1222 §5）。
 - 目录历史持久化到磁盘。
 
 #### M15 — 用户实测反馈批次（2026-11-15 增补；基线 0.5.0，缺陷修复×4 + 新增×4）
@@ -4359,6 +4359,7 @@ append_rules = [
    - 左右 pane 各自持有 `history`/`hist_pos`，互不污染；`:tabnew` 克隆视图时两 pane 历史重置为各自当前落点（不继承源 tab 旧历史）。
    - 左/右 pane 的 `l`/`Enter`/`h`/`:cd`/`:mk`/frecency 跳转/`'`/`:bmgo` 等真实导航均按焦点 pane 入历史并截断 forward；`:histprev`/`:histnext`、`:history` 菜单、菜单 Enter 导航 / dd 移除均作用于当前焦点 pane 历史。**菜单内 `dd` 移除必须两次 `d`**：单按 `d` 只置 pending（不删除），菜单标题在 pending 期显示「再按 d 移除该条 / Esc 取消」提示，第二次 `d` 才移除当前条目；期间按其它移动/导航/关闭键清除 pending（2026-12-21 用户验收反馈补入：原实现单按 `d` 即删）。
    - 会话退出刷写（`collect_session_records`）与 `:recent` 会话合并（`merge_session_visits`）覆盖左右 pane 历史；所有真实导航（含 `'` 快速跳转、`:bmgo`、`o`/`:j`/`:J` 跳转）按实际侧别更新 `live_recorded`/文件打开记录，满足「跳转即真实导航：history 入栈、面包屑更新、会话评分更新（退出时事件追加）」。`dispatch_right_pane` 投影同步交换 history/hist_pos，移除投影期截断左历史的旧补丁，保持右栏导航只写右历史。
+5. **Ctrl 组合键不得误触发普通动作（CONFIRM-CTRL-MOD）**：显式 keymap 绑定的 Ctrl 键与内建 Ctrl 动作（Ctrl-D/U 半页、Ctrl-G 详情、Ctrl-C 退出）保持有效；未显式绑定的 `Ctrl+字母` 在 Normal 列表/搜索结果/远端/预览焦点不得落入对应普通字母动作（Ctrl-O 不得打开 frecency、Ctrl-W 不得切预览或关闭预览、Ctrl-S 不得进 shell/排序、Ctrl-V 不得进 visual 等），忽略并给可读提示「该 Ctrl 组合未绑定」。help/GUIDE/keymap 示例去除不可匹配的 `C-i` 并注明 Ctrl-I≡Tab 键码冲突；Ctrl-I 恒按 Tab 处理属终端同码的设计行为。
 
 **SIMPLIFIED**：历史仍为会话内存态、不持久化；仅目录/归档/远端导航视图（不含命令行/搜索历史）；右栏 `h` 等自按钮导航写入右栏自身历史。
 

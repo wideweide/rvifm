@@ -242,6 +242,166 @@ fn ctrl_u_d_half_page() {
 }
 
 #[test]
+fn confirm_ctrl_mod_ctrl_letters_do_not_trigger_plain_actions() {
+    // CONFIRM-CTRL-MOD：未显式绑定的 Ctrl+字母不得落入普通字母动作；
+    // 内建 Ctrl-D/U/G/C 与显式 keymap 绑定保持有效。
+    let tmp = TempDir::new().unwrap();
+    for i in 0..20 {
+        fs::write(tmp.path().join(format!("f{i:02}")), "").unwrap();
+    }
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let layers = config::keymap_layers();
+    let keymap = crate::keymap::Keymap::with_layers(layers.prepend, layers.append, layers.replace);
+    let mut input = InputState::with_keymap(keymap);
+    let mut msg = None;
+
+    // Ctrl-O：不得打开 frecency pane（普通 o 才打开），给未绑定提示。
+    let out = press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('o'),
+        KeyModifiers::CONTROL,
+    );
+    assert_eq!(out, Outcome::Continue);
+    assert!(
+        state.active_tab().pane_frecency.is_none(),
+        "Ctrl-O 不得打开 frecency"
+    );
+    assert!(
+        msg.as_deref().unwrap_or_default().contains("未绑定"),
+        "应提示未绑定: {msg:?}"
+    );
+
+    // Ctrl-W：不得切换 view。
+    let view_before = state.active_tab().view_mode;
+    assert_eq!(
+        press_msg(
+            &mut state,
+            &mut input,
+            &mut msg,
+            KeyCode::Char('w'),
+            KeyModifiers::CONTROL
+        ),
+        Outcome::Continue
+    );
+    assert_eq!(
+        state.active_tab().view_mode,
+        view_before,
+        "Ctrl-W 不得切 view"
+    );
+
+    // Ctrl-S：不得返回 EnterShell（s 的普通动作）；Ctrl-V：不得进入 visual。
+    assert_eq!(
+        press_msg(
+            &mut state,
+            &mut input,
+            &mut msg,
+            KeyCode::Char('s'),
+            KeyModifiers::CONTROL
+        ),
+        Outcome::Continue,
+        "Ctrl-S 不得进入 shell"
+    );
+    assert_eq!(
+        press_msg(
+            &mut state,
+            &mut input,
+            &mut msg,
+            KeyCode::Char('v'),
+            KeyModifiers::CONTROL
+        ),
+        Outcome::Continue
+    );
+    assert!(
+        state.active_tab().visual.is_none(),
+        "Ctrl-V 不得进入 visual"
+    );
+
+    // 内建 Ctrl-D/U 半页仍有效（viewport_h=10 → half=4）。
+    state.active_tab_mut().cursor = 0;
+    assert_eq!(
+        press_msg(
+            &mut state,
+            &mut input,
+            &mut msg,
+            KeyCode::Char('d'),
+            KeyModifiers::CONTROL
+        ),
+        Outcome::Continue
+    );
+    assert_eq!(state.active_tab().cursor, 4, "Ctrl-D 半页下移");
+    assert_eq!(
+        press_msg(
+            &mut state,
+            &mut input,
+            &mut msg,
+            KeyCode::Char('u'),
+            KeyModifiers::CONTROL
+        ),
+        Outcome::Continue
+    );
+    assert_eq!(state.active_tab().cursor, 0, "Ctrl-U 半页上移");
+
+    // 内建 Ctrl-G 仍打开详情对话框。
+    let out = press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('g'),
+        KeyModifiers::CONTROL,
+    );
+    assert!(matches!(out, Outcome::FileInfo { .. }), "Ctrl-G 仍显示详情");
+
+    // 显式 C-o → HistPrev 仍优先于守卫。
+    let tmp2 = TempDir::new().unwrap();
+    fs::create_dir(tmp2.path().join("sub")).unwrap();
+    let mut state2 =
+        AppState::new(Tab::from_physical(&tmp2.path().join("sub"), Config::default()).unwrap());
+    let cfg = state2.config.clone();
+    state2
+        .active_tab_mut()
+        .navigate_to(Location::Physical(tmp2.path().to_path_buf()), cfg)
+        .unwrap();
+    let prepend = vec![(
+        vec![crate::keymap::Key::ctrl(KeyCode::Char('o'))],
+        crate::keymap::Action::HistPrev,
+    )];
+    let mut input2 =
+        InputState::with_keymap(crate::keymap::Keymap::with_layers(prepend, vec![], None));
+    let mut msg2 = None;
+    let _ = press_msg(
+        &mut state2,
+        &mut input2,
+        &mut msg2,
+        KeyCode::Char('o'),
+        KeyModifiers::CONTROL,
+    );
+    assert_eq!(
+        state2.active_tab().location,
+        Location::Physical(tmp2.path().join("sub")),
+        "显式 C-o 绑定仍回到 sub"
+    );
+
+    // Ctrl-I 在终端同码为 Tab：切焦点到右栏（设计行为）。
+    let mut state3 = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let mut input3 = InputState::with_keymap(crate::keymap::Keymap::default_map());
+    let mut msg3 = None;
+    let _ = press_msg(
+        &mut state3,
+        &mut input3,
+        &mut msg3,
+        KeyCode::Tab,
+        KeyModifiers::CONTROL,
+    );
+    assert_eq!(
+        state3.active_tab().focus,
+        crate::tab::Focus::Right,
+        "Tab/Ctrl-I 切焦点"
+    );
+}
+
+#[test]
 fn gt_gt_and_counted_gt() {
     let mut state = AppState::new(tab_at("C:/a"));
     state.push_tab(tab_at("C:/b"));

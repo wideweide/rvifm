@@ -544,7 +544,7 @@ theme = "gruvbox-dark"      # 或 dracula / snowwhite / 用户主题名
 [normal]
 prepend_keymap = [
   { on = ["C-o"], run = "histprev" },
-  { on = ["C-i"], run = "histnext" },
+  # C-i 与 Tab 同键码(0x09)，终端层无法区分，不能单独绑定；histnext 可用 :histnext 或改绑其它键
 ]
 
 [ime]

@@ -483,7 +483,7 @@ rvifm record  → 静默记录访问
 - **键位分层语义**：prepend 覆盖默认（含内建单键处理——explicit 集合在单键区最前拦截）、append 低于默认、replace 完全替换。用户序列全部记入 explicit 集合，单键按下时若该键是某显式绑定的完整单键序列则直接执行（绕过内建硬编码臂）。
 - **execute_action 抽取**：seq 派发的 match 臂与单键用户绑定共用同一执行函数；序列清理由调用方统一处理（根除"早退跳过 clear → 残留吞键"缺陷类，此前 dd/DD 确认后即受此害）。
 - **run 字段命名**：snake_case 为主 + vifm 惯用别名（put_move/paste_move 等）；未知动作名与非法键**整条跳过**不 panic（配置容错与 M5-1 一致）。
-- **`histprev`/`histnext` 落为 Action 变体**（无默认键），用户 keymap.toml 可绑（如 C-o/C-i）——NAV-3 的推荐映射示例自此真正可用。
+- **`histprev`/`histnext` 落为 Action 变体**（无默认键），用户 keymap.toml 可绑（如 C-o；C-i 与 Tab 同键码不可绑定，见 CONFIRM-CTRL-MOD）——NAV-3 的推荐映射示例自此真正可用。
 
 ### 2026-11-15 — GAP-2 实现决策
 
@@ -4801,9 +4801,11 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **门禁**：补测后 L0 全过（fmt/clippy/build/test/harness_check/--version/--help）。
 
 
-## CONFIRM-CTRL-MOD — Ctrl-I / Ctrl-O 行为确认（2026-12-21，待用户确认是否修复）
+## CONFIRM-CTRL-MOD — Ctrl-I / Ctrl-O 行为确认与修复（2026-12-21，用户确认修复 → UX-FIX-1222-7）
 
 - **问题**（用户验收 ACCEPTANCE §18 NAV-3 第 354 行）：默认键位表不含 Ctrl-O/Ctrl-I，但实测 Ctrl-I 与 Tab 一样切换左右栏焦点，Ctrl-O 与 `o` 一样打开 frecency 选择器。
 - **结论 A（设计行为 / 终端同码，无法在应用内区分）**：Ctrl-I 在终端输入层与 Tab 同为字节 `0x09`，crossterm 统一解码为 `KeyCode::Tab`（无 ctrl 标志）；因此处理 `KeyCode::Tab` 的焦点切换分支必然响应 Ctrl-I。同理 Ctrl-M≡Enter、Ctrl-[≡Esc、Ctrl-H≡Backspace。属终端固有键码冲突，spec/help 已注明；但 `keymap` 示例仍把 `C-i` 写成 `histnext` 推荐映射——它永远不会匹配（事件为 `Tab`），该示例应改为仅 `C-o` 或注明不可绑定。
 - **结论 B（bug）**：Ctrl-O 为字节 `0x0F`，crossterm 解码为 `KeyCode::Char('o') + CONTROL`，与 `o` 可区分；但 Normal 模式主体 `match key.code`（`src/app/keys.rs` §M41-2 起的 `Char('o')` 等臂）对绝大多数普通字符臂不检查 `ctrl`，且兜底 `_ =>` 先查 plain 键再查 ctrl 键（`lookup(&[plain]).or_else(...)`），导致未硬编码处理的 Ctrl+字母（Ctrl-O/W/P/S/V/T/N/L/H/A/F/X/...）全部落入普通字母动作。硬编码 Ctrl 处理（Ctrl-D/U 半页、Ctrl-G 详情、Ctrl-C 退出）与显式 keymap 绑定（`is_explicit` 前置检查）不受影响。
 - **建议修复（待用户确认）**：在 Normal 主 match 前，凡 `ctrl && Char(c)` 且不属于已处理 Ctrl 动作（d/u 半页等）一律不落入普通动作（显式绑定仍生效，未绑定则忽略/可提示）；同步修正 help / keymap 示例（去掉不可匹配的 C-i 或注明 Ctrl-I≡Tab）、SPEC「Ctrl-O/Ctrl-I 终端键码冲突」表述（仅 Ctrl-I 冲突）、并补回归测试（Ctrl-O 不得开 frecency、Ctrl-W 不得切 view；Ctrl-D/U/G 仍正常；显式 C-o 绑定仍命中）。
+- **用户确认（2026-12-21）**：按建议修复（登记 `UX-FIX-1222-7`）。
+- **修复**：`handle_key` 顶部统一取 `ctrl`；在显式 keymap 绑定检查与 Ctrl-G 详情之后、Normal 主 `match` 之前增加守卫：`ctrl && Char(c)` 且非内建 `d/u`（半页）一律忽略并提示「该 Ctrl 组合未绑定（可在 keymap 中配置）」（Ctrl-C 在 `is_quit_key` 先行退出）；搜索结果/远端/右栏特殊分支的普通字符臂补 `!ctrl`；`PreviewNav::handle_key` 同样过滤未处理 Ctrl+字符（仅保留 Ctrl-d/u）。`help.txt`/`GUIDE.md` 示例去掉不可匹配的 `C-i` 并注明 Ctrl-I≡Tab；SPEC NAV-3/OUT_OF_SCOPE 与 UX-FIX-1222 §5 同步。新增回归 `confirm_ctrl_mod_ctrl_letters_do_not_trigger_plain_actions`（Ctrl-O/W/S/V 不误触发、Ctrl-D/U 半页与 Ctrl-G 详情仍生效、Ctrl-I≡Tab 行为、显式 C-o 绑定仍命中）与 `confirm_ctrl_mod_preview_ctrl_letters_ignored`（预览 Ctrl-W/V 被忽略、Ctrl-D/U 仍半页）。**验证**：L0 全过（fmt/clippy/build/test 1186 lib + 14 CLI/harness_check/--version/--help）；tmux 实测 Normal 下 Ctrl-O/Ctrl-W/Ctrl-S 均不触发对应普通动作且状态栏提示「该 Ctrl 组合未绑定（可在 keymap 中配置）」。

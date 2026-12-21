@@ -351,7 +351,7 @@
 - [x] 浏览 a → b → c 后 `:histprev` 回到 b、再回到 a；`:histnext` 前进回 b、c。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 UX-FIX-1222 修复左右 pane 独立历史/焦点 pane histprev/next，回归 `ux_fix_1222_panes_have_independent_history_and_tabnew_resets`；2026-12-21 用户人工验证通过）
 - [x] 在 b 处 `:cd d` 截断 forward：`:histnext` 提示无前进，不跳转。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 UX-FIX-1222 焦点 pane `:cd` 走 navigate_to 截断 forward，既有 `nav3_*` + 新回归；2026-12-21 用户人工验证通过）
 - [x] tab A 中后退/前进不影响 tab B 的历史内容与位置。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 UX-FIX-1222 修复 `:tabnew` cloned_view 历史重置当前落点，回归 `ux_fix_1222_panes_have_independent_history_and_tabnew_resets`；2026-12-21 用户人工验证通过）
-- [ ] 默认键位表不含 Ctrl-O/Ctrl-I；help 与 keymap.toml 示例给出推荐映射并注明键码冲突。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 用户实测：Ctrl-I 与 Tab 同效（终端同码 0x09，设计行为）；Ctrl-O 触发 frecency 搜索（bug：普通字母分支未守卫 ctrl，见 NOTES「CONFIRM-CTRL-MOD」）；另 help/keymap 示例推荐 C-i=histnext 实际不可匹配，待用户确认修复范围）
+- [ ] 默认键位表不含 Ctrl-O/Ctrl-I；help 与 keymap.toml 示例给出推荐映射并注明键码冲突。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 用户实测：Ctrl-I 与 Tab 同效（终端同码 0x09，设计行为）；Ctrl-O 触发 frecency 搜索（bug）；2026-12-21 用户确认修复 → UX-FIX-1222-7：未显式绑定的 Ctrl+字母不再落入普通动作，help/GUIDE 示例仅 C-o 并注明 Ctrl-I≡Tab，回归 `confirm_ctrl_mod_ctrl_letters_do_not_trigger_plain_actions`；待用户复验）
 
 ### NAV-2 :history 菜单
 
@@ -2580,3 +2580,4 @@
 - [x] HS-2 `:histprev`/`:histnext` 与 `:history` 菜单作用于焦点 pane 历史；右栏导航不再污染左栏；`dispatch_right_pane` 投影交换 history/hist_pos（搜索/历史回归 + pty 实测左栏历史菜单根→a、新 tab 仅当前落点）。
 - [x] HS-3 `'` quickjump / `:bmgo` / `o`/`:j`/`:J` 跳转走真实导航（`navigate_to` 入历史 + 面包屑更新）并按实际侧别记录 `live_recorded`；退出批刷/近期会话合并覆盖左右 pane history（`ux_fix_1222_quickjump_and_right_pane_navigation_history_and_score`、`collect_session_records`/`merge_session_visits` 回归）。
 - [x] DOC-1 FEAT-1 滚轮验收措辞更新为「列表区每格精确移动光标一行」；NAV-1 `:keyword` 验收项按 UX-FIX-1219 移除事实改为 `:bmark dl`（用户 bmark 验证通过）；SPEC/ACCEPTANCE/GUIDE/help/NOTES/TASKS/STATE 同步。
+- [x] CM-1 Ctrl+字母未处理组合不落入普通动作（Ctrl-O 不开 frecency、Ctrl-W 不切/关预览等），显式 keymap 绑定（C-o→histprev）与内建 Ctrl-D/U/G/C 保留；Ctrl-I≡Tab 为终端同码设计行为；回归 `confirm_ctrl_mod_ctrl_letters_do_not_trigger_plain_actions`、`confirm_ctrl_mod_preview_ctrl_letters_ignored` + tmux 实测 C-o/C-w/C-s 提示未绑定且无误动作。

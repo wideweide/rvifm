@@ -2453,6 +2453,7 @@ pub(crate) fn handle_key(
     key: KeyEvent,
     viewport_h: u16,
 ) -> Outcome {
+    let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
     // M23-6：Frecency Pane 模式——全部键路由到 pane 键处理。
     if state.active_tab().pane_frecency.is_some() {
         return frec_pane_key(state, input, msg, key, viewport_h);
@@ -2614,7 +2615,10 @@ pub(crate) fn handle_key(
     }
     // M89-1：visual 内 t = 把当前选区提交/翻转到 t 标记集合，随后退出 visual；
     // 与 Normal 态单键 t 的 toggle 语义一致，且左右栏各自独立。
-    if key.code == KeyCode::Char('t') && state.active_tab().focused_visual_range().is_some() {
+    if key.code == KeyCode::Char('t')
+        && !ctrl
+        && state.active_tab().focused_visual_range().is_some()
+    {
         input.count = None;
         let names = {
             let tab = state.active_tab();
@@ -3652,7 +3656,6 @@ pub(crate) fn handle_key(
             tab.viewer_goto(false, bottom_h);
             return Outcome::Continue;
         }
-        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
         // PREVIEW-FIX：S2 全局标签键（gt/gT/Ngt/N gT/gn/gc）先于 PreviewNav 识别。
         // 首按 g 由 PreviewNav 置 g_pending 并保留数字计数，第二键为 t/T/n/c 时
         // 执行既有标签 Action（计数语义与列表一致），其余按键按原语义消费计数。
@@ -3809,26 +3812,26 @@ pub(crate) fn handle_key(
     // 进入/返回目录和焦点切换在投影前处理。
     if state.active_tab().focus == crate::tab::Focus::Right {
         match key.code {
-            KeyCode::Char('/') => {
+            KeyCode::Char('/') if !ctrl => {
                 input.count = None;
                 return Outcome::EnterSearch;
             }
-            KeyCode::Char(':') => {
+            KeyCode::Char(':') if !ctrl => {
                 input.count = None;
                 return Outcome::EnterCommand;
             }
-            KeyCode::Char('g') if !key.modifiers.contains(KeyModifiers::CONTROL) => {
+            KeyCode::Char('g') if !ctrl => {
                 input
                     .seq
                     .push(crate::keymap::Key::plain(KeyCode::Char('g')));
                 return Outcome::Continue;
             }
-            KeyCode::Char('n') => {
+            KeyCode::Char('n') if !ctrl => {
                 input.count = None;
                 run_search(state, msg, true);
                 return Outcome::Continue;
             }
-            KeyCode::Char('N') => {
+            KeyCode::Char('N') if !ctrl => {
                 input.count = None;
                 run_search(state, msg, false);
                 return Outcome::Continue;
@@ -3841,7 +3844,7 @@ pub(crate) fn handle_key(
     // M19-2：远端视图——l/Enter=进入子目录或打开、h=上级/返回本地。
     if matches!(state.active_tab().location, Location::Remote { .. }) {
         match key.code {
-            KeyCode::Char('h') => {
+            KeyCode::Char('h') if !ctrl => {
                 input.count = None;
                 if let Err(e) = remote_up(state) {
                     *msg = Some(e);
@@ -3850,7 +3853,7 @@ pub(crate) fn handle_key(
                 }
                 return Outcome::Continue;
             }
-            KeyCode::Char('l') | KeyCode::Enter => {
+            KeyCode::Char('l') | KeyCode::Enter if !ctrl => {
                 input.count = None;
                 let tab = state.active_tab();
                 let (path, is_dir, name) = match (&tab.location, tab.entries.get(tab.cursor)) {
@@ -3900,25 +3903,26 @@ pub(crate) fn handle_key(
         match key.code {
             // M28-2：rename 预览——y 应用整批；其余类别落到既有处理（yy 等）。
             KeyCode::Char('y')
-                if state
-                    .active_tab()
-                    .results
-                    .as_ref()
-                    .map(|r| r.kind == crate::search::SearchKind::RenamePreview)
-                    .unwrap_or(false) =>
+                if !ctrl
+                    && state
+                        .active_tab()
+                        .results
+                        .as_ref()
+                        .map(|r| r.kind == crate::search::SearchKind::RenamePreview)
+                        .unwrap_or(false) =>
             {
                 input.count = None;
                 apply_rename_preview(state, msg);
                 return Outcome::Continue;
             }
-            KeyCode::Esc | KeyCode::Char('h') => {
+            KeyCode::Esc | KeyCode::Char('h') if !ctrl => {
                 input.count = None;
                 let cfg = state.config.clone();
                 state.active_tab_mut().exit_results(cfg);
                 *msg = Some("已退出搜索结果".to_owned());
                 return Outcome::Continue;
             }
-            KeyCode::Char('l') | KeyCode::Enter => {
+            KeyCode::Char('l') | KeyCode::Enter if !ctrl => {
                 input.count = None;
                 // M22-5：远端结果定位——退出结果视图 + remote_navigate 父目录
                 // + 光标停在该文件（navigate_to 语义对远端不可用）。
@@ -3937,7 +3941,7 @@ pub(crate) fn handle_key(
                 }
                 return Outcome::Continue;
             }
-            KeyCode::Char('t') | KeyCode::Char('v') => {
+            KeyCode::Char('t') | KeyCode::Char('v') if !ctrl => {
                 input.count = None;
                 *msg = Some("搜索结果视图只读".to_owned());
                 return Outcome::Continue;
@@ -4007,7 +4011,6 @@ pub(crate) fn handle_key(
         return Outcome::Continue;
     }
 
-    let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
     let half = (viewport_h.saturating_sub(1) / 2).max(1) as isize;
 
     // M10-5 GAP-1：用户显式绑定优先于内建单键处理（prepend 覆盖默认）。
@@ -4040,6 +4043,19 @@ pub(crate) fn handle_key(
         {
             return Outcome::FileInfo { path, text };
         }
+        return Outcome::Continue;
+    }
+
+    // CONFIRM-CTRL-MOD：未显式绑定且非内建 Ctrl 动作（Ctrl-D/U 半页在下方
+    // 主 match 消费；Ctrl-G 详情在上方已处理；Ctrl-C 在 is_quit_key 退出）的
+    // Ctrl+字母一律不落入普通字母分支——避免 Ctrl-O 打开 frecency、Ctrl-W
+    // 切预览、Ctrl-S 进 shell 等误触发。
+    if ctrl
+        && matches!(key.code, KeyCode::Char(_))
+        && !matches!(key.code, KeyCode::Char('d') | KeyCode::Char('u'))
+    {
+        input.count = None;
+        *msg = Some("该 Ctrl 组合未绑定（可在 keymap 中配置）".to_owned());
         return Outcome::Continue;
     }
 

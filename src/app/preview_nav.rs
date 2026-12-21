@@ -138,6 +138,14 @@ impl<'a> PreviewNav<'a> {
             *self.goto_line = Some(buf.clone());
             return PreviewOutcome::GotoLineInput(buf);
         }
+        // CONFIRM-CTRL-MOD：未处理的 Ctrl+字符不落入普通预览按键（仅保留
+        // Ctrl-d/u 半页）；避免 Ctrl-W 关闭预览、Ctrl-V 切选区等误触发。
+        if ctrl && matches!(code, KeyCode::Char(c) if !matches!(c, 'd' | 'u')) {
+            *self.g_pending = None;
+            *self.z_pending = false;
+            *self.y_pending = false;
+            return PreviewOutcome::Continue;
+        }
         match code {
             KeyCode::Tab => return PreviewOutcome::BackToList,
             KeyCode::Char('w') | KeyCode::Esc | KeyCode::Char('q') => {
@@ -287,6 +295,28 @@ mod tests {
                 goto_line: &mut self.goto_line,
             }
         }
+    }
+
+    #[test]
+    fn confirm_ctrl_mod_preview_ctrl_letters_ignored() {
+        let mut f = Fixture::new(20);
+        let lines: Vec<String> = (0..20).map(|i| format!("line {i}")).collect();
+        // Ctrl-W 不得关闭预览、Ctrl-V 不得切选区；Ctrl-D/U 半页仍生效。
+        let out = f
+            .nav()
+            .handle_key(KeyCode::Char('w'), true, None, 10, &lines);
+        assert_eq!(out, PreviewOutcome::Continue);
+        let out = f
+            .nav()
+            .handle_key(KeyCode::Char('v'), true, None, 10, &lines);
+        assert_eq!(out, PreviewOutcome::Continue);
+        assert!(f.visual.is_none());
+        f.nav()
+            .handle_key(KeyCode::Char('d'), true, None, 10, &lines);
+        assert_eq!(f.scroll, 5);
+        f.nav()
+            .handle_key(KeyCode::Char('u'), true, None, 10, &lines);
+        assert_eq!(f.scroll, 0);
     }
 
     #[test]

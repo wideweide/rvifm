@@ -198,11 +198,11 @@ rvifm 帮助（vim 风格文件管理器）
   :history / :his 目录历史菜单（j/k 移动，Enter/l 导航，dd 移除；左右 pane 各自独立）
 
   推荐键位映射（config.toml 的 [normal] 段，注意 Ctrl-I 与 Tab 同键码、
-  rvifm 已把 Tab 用于 pane 焦点切换，故不设默认键）：
+  rvifm 已把 Tab 用于 pane 焦点切换，故不设默认键；C-i 不可绑定，
+  histnext 可用 :histnext 或改绑其它键；未绑定的 Ctrl+字母不会触发普通动作）：
     [normal]
     prepend_keymap = [
       { on = ["C-o"], run = "histprev" },
-      { on = ["C-i"], run = "histnext" },
     ]
 
 == 其他 ==

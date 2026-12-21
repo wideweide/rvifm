@@ -2371,3 +2371,4 @@
 - [x] UX-FIX-1222-4 历史栈修复：左右 pane 独立历史、`:tabnew` 重置历史、L/R 导航入栈、`:histprev`/`:histnext`/`:history` 焦点 pane、`jump_to` 真实导航入栈与评分记录、出口刷写/近期合并含右栏；回归（2026-12-21 完成：`ux_fix_1222_*`）
 - [x] UX-FIX-1222-5 验收与文档同步：FEAT-1/NAV-1/NAV-2/NAV-3/ACCEPTANCE §230/SPEC/STATE/NOTES/TASKS/GUIDE 同步；L0 全过
 - [x] UX-FIX-1222-6 历史菜单 `dd` 需两次按键：单按 `d` 只提示不删除，第二次 `d` 才移除当前历史条目；其它键清除 pending；回归（2026-12-21 完成：`ux_fix_1222_history_menu_dd_removes_only_after_two_presses`，见 SPEC UX-FIX-1222 §4、NOTES「UX-FIX-1222-6」）
+- [x] UX-FIX-1222-7 Ctrl+字母未处理组合不得误触发普通动作（Ctrl-O 不开 frecency、Ctrl-W 不切/关预览等）；显式 keymap 绑定与内建 Ctrl-D/U/G/C 保留；help/GUIDE/keymap 示例去除不可绑定的 `C-i` 并注明 Ctrl-I≡Tab；回归（2026-12-21 完成：`confirm_ctrl_mod_ctrl_letters_do_not_trigger_plain_actions`、`confirm_ctrl_mod_preview_ctrl_letters_ignored`，tmux 实测 C-o/C-w/C-s 不误触发并提示未绑定，见 SPEC UX-FIX-1222 §5、NOTES「CONFIRM-CTRL-MOD」）
