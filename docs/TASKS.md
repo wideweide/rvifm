@@ -2345,3 +2345,9 @@
 - [x] UX-FIX-1220-6 `.deb` 数据段改为异步索引（`parse_ar_meta_file` 只读 ar 头定位 `data.tar.*`；`RangeReader` 子区间 + iluvatar 后台一次遍历/进度/持久化缓存；`DebFs` 委托 `IndexedArchiveFs` 子区间，失败回退顺序 `TarFs`；回归 `m469_deb_browses_data_dir_and_reads_member` + `ux_fix_1220_6_deb_async_index_progress_persistent_cache`）
 - [x] UX-FIX-1220-7 归档索引进度不显示 + 完成不自动刷新（`poll_active` 前移到绘制决策前 + 轮询变化强制重绘 + 进入清旧 msg；完成先 reload 后删任务；`index_cache=false` 内存索引 `MEM_INDEX`；回归 `ux_fix_1220_7_poll_active_reports_progress_and_reloads_on_done`）
 - [x] UX-FIX-1220-8 归档成员流式解压（`ArchiveFs::copy_to`；zip/tar/7z/rar/deb/iso/indexed/bz2 覆写流式实现；`yyp`/`:extract`/临时副本走 `copy_to` 绕过 64MB 内存护栏；回归 `ux_fix_1220_8_extract_member_over_64mb_streams_to_disk`）
+
+## ACC-M15-REVISE — §17 M15 人工验收条目对照修订（2026-12-21 用户指令；见 NOTES「ACC-M15-REVISE」）
+
+> 来源：用户要求抽取 §17 M15 逐条对照当前代码/契约，修订描述过时的条目。编号冲突检查：`ACC-M15-REVISE` 前缀在 docs/ 与 src/ 零命中。只改文档，不改代码，不自动发版。
+
+- [x] ACC-M15-REVISE-1 §17 M15 8 项修订（FIX-2 同名冲突、FIX-4 `o` 三项、FEAT-1 区域外点击、FEAT-3 `:file` 两项与 File Info 对照）：过时项改指新入口/语义，保留未勾与人工验收标记 + NOTES 依据 + L0 门禁（见 SPEC M15 节）

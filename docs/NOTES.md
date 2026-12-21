@@ -4708,3 +4708,22 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **行为**：`.AppImage` 纳入归档识别（大小写不敏感），直接打开只读 VFS：`list` 列直接子项（SquashFS inode mtime/permissions 低 12 位），`metadata` 同名，`read` 受 `MAX_MEMBER_READ_BYTES`(64MB) 护栏，`copy_to` 流式落盘；目录读取/解压给可读错误；符号链接按非目录列出（size 0），读取/解压给可读「符号链接成员不支持」错误。类型 1（`AI\x01`，已废弃 ISO 9660/zisofs）给可读不支持错误，不误按 SquashFS 解析；非 ELF/无 `AI\x02`/无有效 SquashFS/损坏 ELF 给可读 InvalidData/InvalidInput，不 panic。预览按内置 VFS 成员列表（不受 64MB 预览体积跳过限制），不进入流式索引分流。
 - **契约同步**：SPEC §3.2/§3.3/§4.5 / ARCHIVE-CONTRACT §1/§3/§5/§8/§9 / README / GUIDE / TASKS / ACCEPTANCE §228 / NOTES。
 - **回归**：`ux_fix_1220_5_appimage_type2_vfs_roundtrip`（列根/子目录、mtime/permissions、symlink 列出 size 0、read/copy_to、目录/符号链接错误）、`ux_fix_1220_5_appimage_elf32_big_endian`、`ux_fix_1220_5_appimage_boundaries_and_errors`（类型 1/非 ELF/无 AI02/坏 hsqs/损坏 superblock/过短）、`ux_fix_1220_5_appimage_preview_bypasses_64mb_guard`（>64MB 稀疏体积预览仍列成员）。
+
+## ACC-M15-REVISE（2026-12-21）
+
+- **来源/边界**：用户要求对 ACCEPTANCE §17 M15 的 40 项未勾条目逐条对照当前代码与契约，修订描述过时的 8 项；只改文档，不改代码、不自动发版。
+- **判定口径**：过时 = 测试对象/入口已不存在或被取代；改写 = 行为仍在但描述需按现状更新；其余保持原样。
+- **结论**：40 项中 32 项保持原样，5 项过时、3 项改写：
+
+| ACCEPTANCE §17 条目 | 判定 | 依据 | 修订 |
+|---|---|---|---|
+| FIX-2 同名文件仅报错 | 过时 | 默认 `conflict_policy = ask` 自 M48-5 起为阻塞确认弹窗（`src/app/exec.rs:6250-6320`，`src/config.rs:448`） | 改测「N 个目标已存在：y 覆盖 / Esc 取消」 |
+| FIX-4 `o` 居中弹窗 | 过时 | `o` 自 M23-6 起为焦点 pane 内嵌 Frecency 面板（`src/app/keys.rs:4214-4229`） | 居中弹窗改测 `:recent` / 外部 pick |
+| FIX-4 打开时列表遮罩 | 过时 | 同上，pane 模式无全屏遮罩 | 改测 `o` pane 布局与无残影 |
+| FIX-4 关闭后光标/滚动恢复 | 改写 | pane 模式为 Esc 三级退出 | 按三级退出语义测 |
+| FEAT-1 点击列表区域外光标不变 | 改写 | 标签栏单击切 tab（M45-1b）；点击另一 pane 移动该 pane 光标（`src/app/keys.rs:5020-5200`） | 区分空白区/标签栏/另一 pane |
+| FEAT-3 `:file` 显示元数据 | 过时 | `:file` 现为打开方式菜单（`COMMAND-CONTRACT §11`，`src/app/exec.rs:5418`） | 元数据改测 `Ctrl-G`/右键 Info |
+| FEAT-3 归档成员 `:file` 路径 | 过时 | 同上；`Ctrl-G` Info 仍显示 `host:/inner/path`（`COMMAND-CONTRACT §11`） | 改测 `Ctrl-G` |
+| FEAT-3 File Info 与 `:file` 一致 | 改写 | `:file` 语义已变 | 改测 File Info 与 `Ctrl-G` 一致 |
+
+- **未改动**：其余 32 项保留原描述与 `（人工验收 deferred）` 标记；§17 内所有条目仍未勾选，不虚报通过。
