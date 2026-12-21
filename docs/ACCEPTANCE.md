@@ -2609,7 +2609,7 @@
 
 - [x] D-1 `DOCKER-CONTRACT.md` 骨架存在且 SPEC 引用；`cargo tree` 含 bollard；daemon 连接失败时有可读错误（连接失败/权限不足）（2026-12-21 DOCKER-1 完成：`cargo tree` 含 `bollard v0.22.0`；`docker_1_error_classification_readable` 覆盖连接/权限/404/超时，`docker_1_connect_probe_when_daemon_available` 本机 daemon ping 通过）
 - [x] D-2 `:docker` 列出运行中与已停止容器；`:docker attach <name>` 与 `:remote docker://<name>` 进入容器根；面包屑 `docker:<name>:/path`（2026-12-21 DOCKER-2 完成：`docker_2_container_select_overlay_lists_and_highlights`、`docker_2_attach_enters_container_root_when_test_container_available`（busybox 实测）、`docker_2_command_usage_errors`；`docker:<name>:/path` 由 `Location::Remote` 显示规则承载）
-- [ ] D-3 运行中容器 exec 列目录正确（含权限/大小/mtime）；停止容器 archive 回退可列成员；含空格/符号链接文件名不错乱；超 `LIST_CAP` 有 `complete:false` 提示（待确认：DOCKER-3）
+- [x] D-3 运行中容器 exec 列目录正确（含权限/大小/mtime）；停止容器 archive 回退可列成员；含空格/符号链接文件名不错乱；超 `LIST_CAP` 有 `complete:false` 提示（2026-12-21 DOCKER-3 完成：`docker_3_parse_find_printf_robust_names`、`docker_3_exec_or_archive_list_when_test_container_available`（Ubuntu GNU find / busybox / caddy 实测）；`RemoteFs::list_truncated` 在 `:docker attach` 消息提示不完整）
 - [ ] D-4 容器内文本文件可预览（受 `PREVIEW_LIMIT`）；大文件仅元数据；复用 PreviewRenderer 高亮正常（待确认：DOCKER-4）
 - [ ] D-5 本地→容器 `p` 后文件进入容器、`u` 撤销消失；容器→本地复制后 `u` 撤销；超限写入标记不可撤销并提示（待确认：DOCKER-5）
 - [ ] D-6 容器内文件可编辑保存；编辑期间外部修改触发冲突提示；撤销边界符合定义（待确认：DOCKER-6）

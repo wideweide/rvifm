@@ -1547,10 +1547,19 @@ pub(crate) fn docker_attach(state: &mut AppState, name: &str) -> Result<String, 
     let remote = format!("{}{name}", crate::remote::docker::DOCKER_PREFIX);
     register_remote_session(state, &remote, Box::new(fs));
     remote_enter(state, &remote, std::path::Path::new("/"))?;
-    Ok(if read_only {
-        format!("docker: 已进入 {remote}:/（容器未运行，只读；h 返回本地）")
+    let truncated = state
+        .remote_sessions
+        .get(&remote)
+        .is_some_and(|b| b.list_truncated());
+    let suffix = if truncated {
+        "（列表超出上限，可能不完整）"
     } else {
-        format!("docker: 已进入 {remote}:/（h 返回本地）")
+        ""
+    };
+    Ok(if read_only {
+        format!("docker: 已进入 {remote}:/（容器未运行，只读；h 返回本地）{suffix}")
+    } else {
+        format!("docker: 已进入 {remote}:/（h 返回本地）{suffix}")
     })
 }
 

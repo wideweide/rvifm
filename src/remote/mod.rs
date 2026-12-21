@@ -96,6 +96,11 @@ pub trait RemoteFs {
     /// 查询单个条目元数据。
     fn metadata(&self, path: &Path) -> Result<RemoteMeta, RemoteError>;
 
+    /// DOCKER-3：最近一次 `list` 是否因后端上限被截断（默认不截断）。
+    fn list_truncated(&self) -> bool {
+        false
+    }
+
     // ── M20：写操作（M19 阶段默认"未实现"，后端按需覆盖）──
 
     /// 写入文件（整文件覆盖；父目录须存在）。

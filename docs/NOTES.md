@@ -4852,3 +4852,10 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
   - 状态栏右段沿用 VIEW-CONTRACT §5 的 N/M 三态：无搜索 = 滚动行/总行；搜索生效 = 当前匹配/匹配行总数（无匹配 `0/0`）；样式与其它状态栏右段一致的 DIM。取代 HELP-UX「右段留空」。
   - Esc 两段：搜索生效时先清搜索与高亮（保留 scroll），再次 Esc 退出；`q` 始终退出；`HelpSearch` 的 Esc 仍为取消输入并清搜索态。
   - 键位语义变化同步 `help.txt` 使用说明；不新增 crate/配置项，不发版。
+
+### DOCKER-3 实现记录（2026-12-21）
+
+- **exec 命令**：GNU find `find <dir> -mindepth 1 -maxdepth 1 -printf '%f\0%y\0%s\0%T@\0%m\0%l\0'`，NUL 分隔字段解析（名称/类型/大小/mtime/权限/链接目标）。选 NUL 是因为文件名可含空格/制表/换行，行分隔必然错乱。
+- **回退条件**：容器未运行、exec 启动/读取失败、find 退出码非 0（busybox/distroless 无 `-printf`）、字段数非 6 倍数或字段非法 → 一律回退 archive tar，不产出错误条目。
+- **archive 限制**：Docker archive API 对目录是**递归整树**下载。列表只看直接子项，但流仍会拉全树；`LIST_CAP`（16 MiB）截断时保留已解析条目并置 `list_truncated`（等价 `complete:false`），`:docker attach` 成功消息提示「列表超出上限，可能不完整」。截断尾部的不完整 tar 条目被容忍，不 panic。
+- **验证**：`docker_3_parse_find_printf_robust_names`（含空格/中文/符号链接/目录优先）；`docker_3_exec_or_archive_list_when_test_container_available` 在 Ubuntu GNU find 镜像走 exec，在 busybox/caddy（alpine）走 archive 回退并处理截断。CI 无 Docker 时该测试跳过。

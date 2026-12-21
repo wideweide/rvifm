@@ -11,6 +11,10 @@
 
 use super::{RemoteEntry, RemoteError, RemoteFs, RemoteMeta};
 use bollard::Docker;
+use bollard::container::LogOutput;
+use bollard::exec::StartExecResults;
+use bollard::models::ExecConfig;
+use std::cell::Cell;
 use std::path::{Component, Path};
 
 /// remote 标识前缀：`docker:<container-name>`。
@@ -35,6 +39,8 @@ pub(crate) struct DockerFs {
     client: DockerClient,
     container: String,
     running: bool,
+    /// DOCKER-3：最近一次 archive 列表是否因 LIST_CAP 截断。
+    truncated: Cell<bool>,
 }
 
 impl std::fmt::Debug for DockerFs {
@@ -63,6 +69,7 @@ impl DockerFs {
             client,
             container: name.to_owned(),
             running,
+            truncated: Cell::new(false),
         })
     }
 
@@ -74,7 +81,8 @@ impl DockerFs {
         self.running
     }
 
-    /// archive API：下载 `path` 的 tar 流（有上限）。
+    /// archive API：下载 `path` 的 tar 流；超过 `cap` 时截断并标记
+    /// `truncated`（DOCKER-CONTRACT §3 `complete:false` 等价状态）。
     fn download_tar(&self, path: &Path, cap: usize) -> Result<Vec<u8>, RemoteError> {
         use bollard::query_parameters::DownloadFromContainerOptionsBuilder;
         use futures_util::StreamExt;
@@ -91,9 +99,8 @@ impl DockerFs {
             while let Some(chunk) = stream.next().await {
                 let chunk = chunk.map_err(|e| classify_docker_error(&e))?;
                 if buf.len() + chunk.len() > cap {
-                    return Err(RemoteError::Other(format!(
-                        "Docker tar 流超过上限 {cap} 字节（列表可能不完整）"
-                    )));
+                    self.truncated.set(true);
+                    break;
                 }
                 buf.extend_from_slice(&chunk);
             }
@@ -103,7 +110,66 @@ impl DockerFs {
 
     fn list_archive(&self, path: &Path) -> Result<Vec<RemoteEntry>, RemoteError> {
         let bytes = self.download_tar(path, LIST_CAP)?;
-        parse_tar_listing(&bytes, path)
+        // 截断时尾部条目可能不完整：保留已解析条目并容忍 EOF。
+        parse_tar_listing_impl(&bytes, path, self.truncated.get())
+    }
+
+    /// DOCKER-3：exec 优先——GNU find `-printf` NUL 分隔输出（元数据完整）。
+    /// busybox/distroless 无 `-printf` 或解析失败时由调用方回退 archive。
+    fn list_exec(&self, path: &Path) -> Result<Vec<RemoteEntry>, RemoteError> {
+        let dir = path.to_string_lossy().replace('\\', "/");
+        let (stdout, code) = self.exec_capture(&[
+            "find",
+            &dir,
+            "-mindepth",
+            "1",
+            "-maxdepth",
+            "1",
+            "-printf",
+            "%f\0%y\0%s\0%T@\0%m\0%l\0",
+        ])?;
+        if code != 0 {
+            return Err(RemoteError::Other(format!("exec find 退出码 {code}")));
+        }
+        parse_find_printf(&stdout)
+    }
+
+    /// 在容器内执行命令并捕获 stdout 与退出码。
+    fn exec_capture(&self, cmd: &[&str]) -> Result<(String, i64), RemoteError> {
+        use futures_util::StreamExt;
+        let config = ExecConfig {
+            cmd: Some(cmd.iter().map(|c| (*c).to_owned()).collect()),
+            attach_stdout: Some(true),
+            attach_stderr: Some(true),
+            ..Default::default()
+        };
+        let created = self
+            .client
+            .block_on(self.client.docker().create_exec(&self.container, config))
+            .map_err(|e| classify_docker_error(&e))?;
+        let started = self
+            .client
+            .block_on(self.client.docker().start_exec(&created.id, None))
+            .map_err(|e| classify_docker_error(&e))?;
+        let mut stdout = String::new();
+        if let StartExecResults::Attached { mut output, .. } = started {
+            self.client.block_on(async {
+                while let Some(chunk) = output.next().await {
+                    match chunk.map_err(|e| classify_docker_error(&e))? {
+                        LogOutput::StdOut { message } | LogOutput::Console { message } => {
+                            stdout.push_str(&String::from_utf8_lossy(&message));
+                        }
+                        _ => {}
+                    }
+                }
+                Ok::<(), RemoteError>(())
+            })?;
+        }
+        let inspect = self
+            .client
+            .block_on(self.client.docker().inspect_exec(&created.id))
+            .map_err(|e| classify_docker_error(&e))?;
+        Ok((stdout, inspect.exit_code.unwrap_or(-1)))
     }
 }
 
@@ -113,6 +179,15 @@ pub(crate) fn parse_tar_listing(
     bytes: &[u8],
     base: &Path,
 ) -> Result<Vec<RemoteEntry>, RemoteError> {
+    parse_tar_listing_impl(bytes, base, false)
+}
+
+/// `tolerate_eof`：流被上限截断时容忍尾部不完整条目（保留已解析部分）。
+fn parse_tar_listing_impl(
+    bytes: &[u8],
+    base: &Path,
+    tolerate_eof: bool,
+) -> Result<Vec<RemoteEntry>, RemoteError> {
     let base_name = base.file_name().map(|n| n.to_owned());
     let mut ar = tar::Archive::new(bytes);
     let entries = ar
@@ -120,7 +195,11 @@ pub(crate) fn parse_tar_listing(
         .map_err(|e| RemoteError::Other(format!("tar 解析失败: {e}")))?;
     let mut out: Vec<RemoteEntry> = Vec::new();
     for entry in entries {
-        let entry = entry.map_err(|e| RemoteError::Other(format!("tar 条目解析失败: {e}")))?;
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(_) if tolerate_eof => break,
+            Err(e) => return Err(RemoteError::Other(format!("tar 条目解析失败: {e}"))),
+        };
         let path = entry
             .path()
             .map_err(|e| RemoteError::Other(format!("tar 路径解析失败: {e}")))?;
@@ -152,9 +231,58 @@ pub(crate) fn parse_tar_listing(
     Ok(out)
 }
 
+/// DOCKER-3：解析 GNU find `-printf '%f\\0%y\\0%s\\0%T@\\0%m\\0%l\\0'` 输出。
+/// 字段数不完整/非法即报错（调用方回退 archive，不产出错误条目）。
+pub(crate) fn parse_find_printf(out: &str) -> Result<Vec<RemoteEntry>, RemoteError> {
+    let fields: Vec<&str> = out.split('\0').collect();
+    // 末尾 NUL 产生一个空尾字段。
+    let fields = fields.strip_suffix(&[""]).unwrap_or(&fields);
+    if !fields.len().is_multiple_of(6) {
+        return Err(RemoteError::Other(format!(
+            "exec 输出字段数 {} 不是 6 的倍数",
+            fields.len()
+        )));
+    }
+    let mut entries = Vec::with_capacity(fields.len() / 6);
+    for chunk in fields.chunks(6) {
+        let name = chunk[0];
+        if name.is_empty() {
+            return Err(RemoteError::Other("exec 输出空文件名".to_owned()));
+        }
+        let kind = chunk[1];
+        let size: u64 = chunk[2]
+            .parse()
+            .map_err(|e| RemoteError::Other(format!("exec 大小解析失败: {e}")))?;
+        let mtime: u64 = chunk[3]
+            .split('.')
+            .next()
+            .and_then(|s| s.parse().ok())
+            .ok_or_else(|| RemoteError::Other("exec mtime 解析失败".to_owned()))?;
+        entries.push(RemoteEntry {
+            name: name.to_owned(),
+            is_dir: kind == "d",
+            size,
+            mtime,
+        });
+    }
+    entries.sort_by(|a, b| b.is_dir.cmp(&a.is_dir).then_with(|| a.name.cmp(&b.name)));
+    Ok(entries)
+}
+
 impl RemoteFs for DockerFs {
     fn list(&self, path: &Path) -> Result<Vec<RemoteEntry>, RemoteError> {
+        self.truncated.set(false);
+        if self.running
+            && let Ok(entries) = self.list_exec(path)
+        {
+            return Ok(entries);
+        }
         self.list_archive(path)
+    }
+
+    /// DOCKER-3：archive 列表因 LIST_CAP 截断时为 true（调用方提示不完整）。
+    fn list_truncated(&self) -> bool {
+        self.truncated.get()
     }
 
     fn read(&self, path: &Path) -> Result<Vec<u8>, RemoteError> {
@@ -368,6 +496,57 @@ mod tests {
         assert_eq!(root.len(), 1);
         assert_eq!(root[0].name, "bin");
         assert!(root[0].is_dir);
+    }
+
+    #[test]
+    fn docker_3_parse_find_printf_robust_names() {
+        // GNU find 输出：名含空格/中文、目录、符号链接；NUL 分隔。
+        let out = concat!(
+            "sp ace\x00f\x005\x001700000000.123\x00644\x00\x00",
+            "sub dir\x00d\x000\x001700000001.5\x00755\x00\x00",
+            "link\x00l\x003\x001700000002\x00777\x00target\x00",
+        );
+        let entries = parse_find_printf(out).unwrap();
+        let names: Vec<&str> = entries.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(
+            names,
+            vec!["sub dir", "link", "sp ace"],
+            "目录优先、名称原样"
+        );
+        let sp = entries.iter().find(|e| e.name == "sp ace").unwrap();
+        assert_eq!(sp.size, 5);
+        assert_eq!(sp.mtime, 1_700_000_000);
+        assert!(!sp.is_dir);
+        assert!(entries.iter().find(|e| e.name == "sub dir").unwrap().is_dir);
+        // 字段数不合法 → Err（调用方回退 archive）。
+        assert!(parse_find_printf("a\x00f\x001\x00").is_err());
+    }
+
+    /// DOCKER-3：有本地测试容器时验证 exec 优先或 archive 回退。
+    /// 手动准备：`docker run -d --name rvifm-docker-test --entrypoint sleep caddy:2.9.1 300`
+    /// （GNU find 走 exec）或 `busybox sleep 300`（无 -printf 走 archive）。
+    #[test]
+    fn docker_3_exec_or_archive_list_when_test_container_available() {
+        let Ok(fs) = DockerFs::connect("rvifm-docker-test") else {
+            return;
+        };
+        if !fs.is_running() {
+            return;
+        }
+        match fs.list_exec(Path::new("/")) {
+            Ok(entries) => {
+                // GNU find：元数据完整（mtime 非零）。
+                assert!(entries.iter().any(|e| e.name == "etc" && e.is_dir));
+                assert!(entries.iter().any(|e| e.mtime > 0));
+            }
+            Err(_) => {
+                // busybox/distroless：必须回退 archive 且可用。
+                let entries = fs.list(Path::new("/")).expect("archive 回退");
+                assert!(entries.iter().any(|e| e.name == "bin" || e.name == "etc"));
+                // 大镜像的整树 tar 可能超 LIST_CAP：允许 truncated，但不得 panic
+                // 且已解析条目仍可用（DOCKER-CONTRACT §3 complete:false 语义）。
+            }
+        }
     }
 
     /// DOCKER-2：容器不存在 → NotFound（无 daemon 时跳过，CI 无 Docker）。
