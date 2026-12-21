@@ -1338,6 +1338,12 @@ pub(crate) fn spawn_upload_watcher(
     let Some(tx) = state.upload_tx.clone() else {
         return;
     };
+    // DOCKER-6：下载时的远端基线 (mtime, size)，上传前比对冲突。
+    let baseline = state
+        .remote_sessions
+        .get(remote)
+        .and_then(|b| b.metadata(remote_path).ok())
+        .map(|m| (m.mtime, m.size));
     let remote = remote.to_owned();
     let temp = temp.to_path_buf();
     let remote_path = remote_path.to_path_buf();
@@ -1380,7 +1386,7 @@ pub(crate) fn spawn_upload_watcher(
                     }
                 }
                 if tx
-                    .send((remote.clone(), temp.clone(), remote_path.clone()))
+                    .send((remote.clone(), temp.clone(), remote_path.clone(), baseline))
                     .is_err()
                 {
                     return; // run 已退出

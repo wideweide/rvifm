@@ -4873,3 +4873,10 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **超限边界**：Docker 写入超过 `UNDO_MAX_BYTES`（128 MiB）时不入撤销栈，粘贴结束提示「N 项超过撤销上限，不可撤销」（`undo_eligible` 纯函数回归 `docker_5_undo_boundary_respects_size_limit`）；非 Docker 后端不受影响。
 - **未完成（TASKS DOCKER-5 待续）**：整选打包为单个 tar 流；覆盖已有文件的撤销（需保存原内容，现有 `RemoteUndo` 无此变体）。
 - **验证**：`docker_5_write_rename_remove_roundtrip_when_test_container_available`（busybox：mkdir/write/read/rename/rm/rmdir）、`docker_5_stopped_container_is_read_only`（已停止容器 v2raya 存在时）；无 daemon 时跳过。
+
+### DOCKER-6 实现记录（2026-12-21）
+
+- **编辑链路**：沿用 M23-9 临时副本 + 上传监听；`DockerFs::write`（单文件 tar upload）完成回写，无需新编辑 UI。
+- **冲突检测**：下载打开副本时记录远端基线 `(mtime, size)`，随上传请求回传；上传前重新取 metadata，`upload_target_changed` 判定 mtime/size 变化或远端已消失 → **不覆盖**并提示「文件已被修改，未覆盖 …（如需覆盖请重新打开编辑）」。交互式 y/n 覆盖确认未实现（SIMPLIFIED）。
+- **撤销边界**：编辑上传走监听通道，不入撤销栈（既有 M23-9 语义）；粘贴上传的撤销与超限见 DOCKER-5。
+- **验证**：`docker_6_upload_conflict_detection`（无基线/一致/改 mtime/改 size/远端消失）。

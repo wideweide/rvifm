@@ -2108,6 +2108,19 @@ fn feat3_context_menu_open_on_dir_enters() {
 }
 
 #[test]
+fn docker_6_upload_conflict_detection() {
+    // 无基线不判定冲突（保持旧行为）。
+    assert!(!upload_target_changed(None, Some((1, 2))));
+    // 基线一致 → 允许覆盖。
+    assert!(!upload_target_changed(Some((10, 100)), Some((10, 100))));
+    // mtime 或 size 改变 → 冲突。
+    assert!(upload_target_changed(Some((10, 100)), Some((11, 100))));
+    assert!(upload_target_changed(Some((10, 100)), Some((10, 101))));
+    // 远端文件已消失 → 冲突（不静默重建）。
+    assert!(upload_target_changed(Some((10, 100)), None));
+}
+
+#[test]
 fn feat4_help_find_match_wraps_and_case_insensitive() {
     let lines = ["alpha", "导航 j/k", "Beta", "导航 h", "gamma"];
     // 大小写不敏感子串。

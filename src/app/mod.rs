@@ -470,6 +470,18 @@ pub(crate) fn ime_periodic_due(
     !editable && now >= next
 }
 
+/// DOCKER-6：上传覆盖冲突判定——有下载基线且当前远端 (mtime, size) 不同
+/// （或远端已消失）即视为冲突，不静默覆盖。
+pub(crate) fn upload_target_changed(
+    baseline: Option<(u64, u64)>,
+    current: Option<(u64, u64)>,
+) -> bool {
+    match baseline {
+        None => false,
+        Some(base) => current != Some(base),
+    }
+}
+
 fn ime_editable_mode(mode: &InputMode) -> bool {
     matches!(
         mode,
@@ -1511,8 +1523,7 @@ fn run_with_initial_mode(
     // M13-8：后台作业通道（多作业共存，run 退出时 rx 关闭）。
     let (job_tx, job_rx) = std::sync::mpsc::channel::<crate::state::JobUpdate>();
     // M23-9：副本修改防抖后的上传请求通道（监听线程回传，run 循环消费）。
-    let (upload_tx, upload_rx) =
-        std::sync::mpsc::channel::<(String, std::path::PathBuf, std::path::PathBuf)>();
+    let (upload_tx, upload_rx) = std::sync::mpsc::channel::<crate::state::UploadRequest>();
     state.upload_tx = Some(upload_tx);
     // M25-5：git 状态查询回传通道（后台线程 → run 循环回填缓存）。
     let (git_tx, git_rx) = std::sync::mpsc::channel::<(
@@ -1899,8 +1910,17 @@ fn run_with_initial_mode(
             });
         }
         // M23-9：消费副本修改上传请求（读最新内容 → RemoteFs write）。
-        while let Ok((remote, temp, rpath)) = upload_rx.try_recv() {
+        while let Ok((remote, temp, rpath, baseline)) = upload_rx.try_recv() {
             if let Some(backend) = state.remote_sessions.get(&remote) {
+                // DOCKER-6：编辑期间远端文件已变化 → 不静默覆盖。
+                let current = backend.metadata(&rpath).ok().map(|m| (m.mtime, m.size));
+                if upload_target_changed(baseline, current) {
+                    msg = Some(format!(
+                        "文件已被修改，未覆盖 {}（如需覆盖请重新打开编辑）",
+                        rpath.display()
+                    ));
+                    continue;
+                }
                 let result = std::fs::read(&temp).and_then(|bytes| {
                     backend
                         .write(&rpath, &bytes)

@@ -745,6 +745,15 @@ pub type DirectoryPreviewCache = std::cell::RefCell<
 >;
 
 /// 应用状态：所有标签 + 当前标签索引 + 全局撤销栈 + 用户配置。
+/// DOCKER-6：副本上传请求（remote 名、临时副本、远端路径、下载时基线
+/// `(mtime, size)` 用于覆盖冲突检测）。
+pub type UploadRequest = (
+    String,
+    std::path::PathBuf,
+    std::path::PathBuf,
+    Option<(u64, u64)>,
+);
+
 /// Debug 手工实现（remote_sessions 的 Box<dyn RemoteFs> 无 Debug）。
 /// ARCHIVE-OP：索引未完成时暂存的读取意图，索引完成后自动执行。
 #[derive(Debug, Clone)]
@@ -916,8 +925,7 @@ pub struct AppState {
     /// M22-6：远端文件打开的临时副本路径——run 退出时统一清理。
     pub temp_opens: Vec<std::path::PathBuf>,
     /// M23-9：副本修改防抖后的上传请求通道（run 循环消费）。
-    pub upload_tx:
-        Option<std::sync::mpsc::Sender<(String, std::path::PathBuf, std::path::PathBuf)>>,
+    pub upload_tx: Option<std::sync::mpsc::Sender<UploadRequest>>,
     /// M24-6：命令行历史（会话内存，仅成功执行的命令；上限 [`CMD_HISTORY_MAX`]）。
     pub cmd_history: Vec<String>,
     /// M25-5：git 状态缓存（目录 → Some(快照) 就绪 / None 在途或非仓库）。
