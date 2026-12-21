@@ -4809,3 +4809,22 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **建议修复（待用户确认）**：在 Normal 主 match 前，凡 `ctrl && Char(c)` 且不属于已处理 Ctrl 动作（d/u 半页等）一律不落入普通动作（显式绑定仍生效，未绑定则忽略/可提示）；同步修正 help / keymap 示例（去掉不可匹配的 C-i 或注明 Ctrl-I≡Tab）、SPEC「Ctrl-O/Ctrl-I 终端键码冲突」表述（仅 Ctrl-I 冲突）、并补回归测试（Ctrl-O 不得开 frecency、Ctrl-W 不得切 view；Ctrl-D/U/G 仍正常；显式 C-o 绑定仍命中）。
 - **用户确认（2026-12-21）**：按建议修复（登记 `UX-FIX-1222-7`）。
 - **修复**：`handle_key` 顶部统一取 `ctrl`；在显式 keymap 绑定检查与 Ctrl-G 详情之后、Normal 主 `match` 之前增加守卫：`ctrl && Char(c)` 且非内建 `d/u`（半页）一律忽略并提示「该 Ctrl 组合未绑定（可在 keymap 中配置）」（Ctrl-C 在 `is_quit_key` 先行退出）；搜索结果/远端/右栏特殊分支的普通字符臂补 `!ctrl`；`PreviewNav::handle_key` 同样过滤未处理 Ctrl+字符（仅保留 Ctrl-d/u）。`help.txt`/`GUIDE.md` 示例去掉不可匹配的 `C-i` 并注明 Ctrl-I≡Tab；SPEC NAV-3/OUT_OF_SCOPE 与 UX-FIX-1222 §5 同步。新增回归 `confirm_ctrl_mod_ctrl_letters_do_not_trigger_plain_actions`（Ctrl-O/W/S/V 不误触发、Ctrl-D/U 半页与 Ctrl-G 详情仍生效、Ctrl-I≡Tab 行为、显式 C-o 绑定仍命中）与 `confirm_ctrl_mod_preview_ctrl_letters_ignored`（预览 Ctrl-W/V 被忽略、Ctrl-D/U 仍半页）。**验证**：L0 全过（fmt/clippy/build/test 1186 lib + 14 CLI/harness_check/--version/--help）；tmux 实测 Normal 下 Ctrl-O/Ctrl-W/Ctrl-S 均不触发对应普通动作且状态栏提示「该 Ctrl 组合未绑定（可在 keymap 中配置）」。2026-12-21 用户人工验证通过：Ctrl-I 按 Tab 切焦点，Ctrl-O 不再打开 frecency，Ctrl-W 不切/关预览、Ctrl-S 不进 shell、Ctrl-V 不进 visual（ACCEPTANCE §18 第 354 行已勾）。
+
+
+
+## HELP-UX 根因 — `:help` 视图底色/无边框/状态栏/快捷键/搜索高亮（2026-12-21 用户蒸馏，待确认后执行）
+
+- **来源**：用户对 `:help` 提出五项：底色调整与 rvifm 默认背景色相同；快捷键高亮显示；不用带边框；增加状态栏并把标题提示放入状态栏；ACCEPTANCE §17 未勾项 `j/k` 滚动、`/` 搜索 + `n/N` 循环定位实测 `/` 搜索后匹配内容未高亮。编号冲突检查：`HELP-UX` 前缀在 docs/ 与 src/ 零命中。
+- **只读核查（当前 HEAD）**：
+  1. **底色硬编码 Black**：`src/app/render.rs:797` `render_help_overlay` 先 `Clear` 整帧，再用 `Block::default().style(Style::new().bg(Color::Black))` 与 `Paragraph::new(visible).style(Style::new().bg(Color::Black))` 铺纯黑；普通目录列表行未显式设置背景（`Color::Reset`/终端-主题默认背景），两者不一致。无主题 token 引用。
+  2. **边框+标题**：同函数用 `Block::bordered().title(title)` 绘制四周框线，标题（`帮助（j/k 滚动 / 搜索 n/N 跳转 q 返回）` / `/q（Enter 搜索 Esc 返回）` / `/q（n/N 跳转）`）嵌在边框顶行；无状态栏。`docs/STATUSLINE-CONTRACT.md` §1/§3 把帮助列入全屏覆盖层豁免（不渲染三段式状态栏）；该契约规定若覆盖层要状态栏须先加映射行并同步实现。
+  3. **快捷键未高亮**：正文仅对 `== 段名 ==` 行使用 Cyan + BOLD，其余全是默认文本 Span，键位列（`help.txt` 每行行首 2 空格后的键位与说明列以 ≥2 空格分隔）无样式。
+  4. **搜索未高亮（根因叠加）**：`render_help_overlay` 的 `search` 参数只拼进 `title`，正文构造未按查询分段/着色；`help_find_match` 只返回首个匹配行号给滚动；`overlay_query_spans` / `overlay_query_spans_bold` 仅用于预览文本/替换流程。`src/app/mod.rs:3364-3375` `InputMode::HelpSearch` 的 `CmdInput::Continue` 还把当前输入写入 `state.active_tab_mut().viewer.query` / `match_line`（帮助页不读 viewer，误改底层查看器状态），输入期与提交后均无高亮；`n/N` 只改 `scroll` 行号，无当前匹配概念。
+  5. **派生影响（无边框/状态栏后）**：`src/app/keys.rs:4432` `mouse_text_selection_clip` 对 HelpView/HelpSearch 返回 `inset1(area)`（按有边框裁剪），去掉边框后应裁剪到正文区（排除底部状态栏）；旧测试 `src/app/tests/render_mod.rs::feat4_help_view_renders_embedded_text_and_scroll`（断言 (0,0)=`┌`、标题在第 0 行）、`src/app/tests/search_mod.rs::m467_help_overlay_opaque_and_search_input_visible`（断言 Color::Black > 700 格）、`src/app/tests/tutor_mod.rs::m126_2_help_drag_copies_visible_text`（正文从第 1 行起）、`m126_2b_help_clip_excludes_border`（inset1 裁剪）均需随新行为同步。
+- **决策（文档先行，已在 SPEC HELP-UX / STATUSLINE-CONTRACT 固化）**：
+  - **底色/不透明**：保留 `Clear` 整帧防透出，但背景改用与普通列表同源的默认背景（`Color::Reset`/默认样式，不设硬编码 Black；亦不硬编码 RGB）。不透明回归断言改为「缓冲区无下层列表文件名/单元」而非黑底计数。
+  - **状态栏**：底部固定 1 行 `StatusLine` 样式，左段 badge 仅显示 `HELP`（全屏无 pane 焦点，不显示 ◀/▶），中段保留原三态标题提示原文，右段空；`STATUSLINE-CONTRACT` §3 增加 `HELP` 行并把帮助从豁免移出，§1/§5 允许该底栏承载按键提示。正文占状态栏上方全屏且无边框。
+  - **快捷键高亮**：按行首 2 空格后的键位列（≥2 空格分隔说明列）识别，主题 `accent.primary` 加粗（缺失回退 16 色高亮），不硬编码 RGB；章节标题保留；描述/续行/普通段落默认样式。
+  - **搜索高亮**：大小写不敏感子串（与 `help_find_match` 一致）；`HelpSearch` 输入期按 `input.trim()` 实时高亮（修正 `CmdInput::Continue` 不再触碰 `tab.viewer`），提交后 `HelpView` 保留全部匹配高亮，当前匹配行/命中用加粗更醒目；`n/N` 循环定位并更新当前匹配；`Esc`/空查询/关闭清除且不持久化。复用 `overlay_query_spans`/`overlay_query_spans_bold` 同源黄底黑字样式并可与快捷键/标题样式叠加。
+  - **选区裁剪**：帮助正文区 = 全帧去掉底部状态栏行；拖选/复制不含状态栏，旧 `m126_2*` 断言更新为无边框正文区复制。
+  - **范围**：不新增 crate/配置项，不改帮助键位语义与 help.txt 文本；待用户确认后执行 HELP-UX-1..5，不自动发版。

@@ -331,7 +331,7 @@
 ### FEAT-4 :help 全屏帮助视图
 
 - [x] `:help` 打开全屏帮助视图（不再是覆盖列表的弹窗）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
-- [ ] `j/k` 滚动；`/` 搜索 + `n/N` 循环定位。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [ ] `j/k` 滚动；`/` 搜索 + `n/N` 循环定位。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 用户实测：`/` 搜索后匹配内容未高亮 → 已登记 HELP-UX 修复，修复后随 §231 复验）
 - [x] `q`/`Esc` 关闭返回原列表，光标与滚动位置与打开前一致。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
 - [x] 帮助视图与目录列表滚动状态独立，互不影响。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
 
@@ -2581,3 +2581,15 @@
 - [x] HS-3 `'` quickjump / `:bmgo` / `o`/`:j`/`:J` 跳转走真实导航（`navigate_to` 入历史 + 面包屑更新）并按实际侧别记录 `live_recorded`；退出批刷/近期会话合并覆盖左右 pane history（`ux_fix_1222_quickjump_and_right_pane_navigation_history_and_score`、`collect_session_records`/`merge_session_visits` 回归）。
 - [x] DOC-1 FEAT-1 滚轮验收措辞更新为「列表区每格精确移动光标一行」；NAV-1 `:keyword` 验收项按 UX-FIX-1219 移除事实改为 `:bmark dl`（用户 bmark 验证通过）；SPEC/ACCEPTANCE/GUIDE/help/NOTES/TASKS/STATE 同步。
 - [x] CM-1 Ctrl+字母未处理组合不落入普通动作（Ctrl-O 不开 frecency、Ctrl-W 不切/关预览等），显式 keymap 绑定（C-o→histprev）与内建 Ctrl-D/U/G/C 保留；Ctrl-I≡Tab 为终端同码设计行为；回归 `confirm_ctrl_mod_ctrl_letters_do_not_trigger_plain_actions`、`confirm_ctrl_mod_preview_ctrl_letters_ignored` + tmux 实测 C-o/C-w/C-s 提示未绑定且无误动作。
+
+
+## 231. HELP-UX — :help 视图默认底色/无边框/状态栏/快捷键与搜索高亮（见 SPEC HELP-UX / STATUSLINE-CONTRACT §3）
+
+未勾项为「待确认」：用户确认并完成任务后勾选，补门禁与人工复验结论。
+
+- [ ] HX-1 `:help` 底色与 rvifm 默认背景一致（不硬编码 Black）且不清透下层；无边框、正文自首行起占状态栏上方全屏；文本选区/复制裁剪到正文区（待确认：HELP-UX-1）
+- [ ] HX-2 底部 1 行状态栏：左段 `HELP`（无 ◀/▶）、中段随状态显示标题提示（默认/HelpSearch 输入/已提交搜索）、右段留空；STATUSLINE-CONTRACT §3 有 `HELP` 映射且帮助移出全屏豁免（待确认：HELP-UX-2）
+- [ ] HX-3 快捷键列以主题强调色加粗高亮，说明/续行默认样式，章节标题保留高亮，搜索高亮可叠加（待确认：HELP-UX-3）
+- [ ] HX-4 `/` 搜索输入期实时高亮全部匹配且不改 `tab.viewer`；Enter 提交后 HelpView 保留高亮与当前匹配加粗，`n/N` 循环定位，Esc/清空清除；`j/k` 滚动不破坏高亮（待确认：HELP-UX-4）
+- [ ] HX-5 回归测试同步（底色/无边框/状态栏/快捷键/搜索高亮/选区与 `feat4_help_view...`/`m467...`/`m126_2*`）；L0 全绿（待确认：HELP-UX-5）
+- [ ] HX-M 真实终端复验 `:help` 底色/无边框/状态栏/快捷键高亮与 `/` 匹配高亮、`n/N` 定位（人工验收 deferred）

@@ -2372,3 +2372,15 @@
 - [x] UX-FIX-1222-5 验收与文档同步：FEAT-1/NAV-1/NAV-2/NAV-3/ACCEPTANCE §230/SPEC/STATE/NOTES/TASKS/GUIDE 同步；L0 全过
 - [x] UX-FIX-1222-6 历史菜单 `dd` 需两次按键：单按 `d` 只提示不删除，第二次 `d` 才移除当前历史条目；其它键清除 pending；回归（2026-12-21 完成：`ux_fix_1222_history_menu_dd_removes_only_after_two_presses`，见 SPEC UX-FIX-1222 §4、NOTES「UX-FIX-1222-6」）
 - [x] UX-FIX-1222-7 Ctrl+字母未处理组合不得误触发普通动作（Ctrl-O 不开 frecency、Ctrl-W 不切/关预览等）；显式 keymap 绑定与内建 Ctrl-D/U/G/C 保留；help/GUIDE/keymap 示例去除不可绑定的 `C-i` 并注明 Ctrl-I≡Tab；回归（2026-12-21 完成：`confirm_ctrl_mod_ctrl_letters_do_not_trigger_plain_actions`、`confirm_ctrl_mod_preview_ctrl_letters_ignored`，tmux 实测 C-o/C-w/C-s 不误触发并提示未绑定，见 SPEC UX-FIX-1222 §5、NOTES「CONFIRM-CTRL-MOD」）
+
+
+
+## HELP-UX — :help 视图默认底色/无边框/状态栏/快捷键与搜索高亮（2026-12-21 用户蒸馏；见 SPEC HELP-UX / NOTES「HELP-UX 根因」）
+
+> 来源：用户要求 `:help` 底色与 rvifm 默认背景相同、快捷键高亮、无边框、增加状态栏并放入标题提示；ACCEPTANCE §17 未勾项实测 `/` 搜索后匹配内容未高亮。编号冲突检查：`HELP-UX` 前缀在 docs/ 与 src/ 零命中。不新增 crate/配置项，不自动发版；待用户确认后按序执行。
+
+- [ ] HELP-UX-1 底色/无边框/不透明：Clear 整帧后用 rvifm 默认背景（不硬编码 Black/具体 RGB）且下层不透出；移除 Block 边框与边框标题，正文自首行起占状态栏上方全屏；选区/复制裁剪排除状态栏（见 SPEC HELP-UX MUST 1）
+- [ ] HELP-UX-2 状态栏与标题提示：底部 1 行 StatusLine 样式，左 badge `HELP`（无 ◀/▶）、中段三态标题提示（默认/HelpSearch 输入/已提交搜索）、右空；同步 STATUSLINE-CONTRACT §3 `HELP` 映射并移出帮助豁免（见 SPEC HELP-UX MUST 2）
+- [ ] HELP-UX-3 快捷键高亮：正文键位列（行首 2 空格后、≥2 空格分隔说明列）以主题 accent 加粗高亮（缺 token 回退 16 色），说明/续行保持默认，章节标题保留，搜索高亮可叠加（见 SPEC HELP-UX MUST 3）
+- [ ] HELP-UX-4 搜索高亮：HelpSearch 输入期按 input.trim() 实时高亮全部大小写不敏感子串（修正 CmdInput::Continue 误写 tab.viewer）；Enter 后 HelpView 保留全部高亮并定位首匹配，当前匹配加粗；n/N 循环同步、Esc/清空/关闭清除，不持久化（见 SPEC HELP-UX MUST 4、NOTES「HELP-UX 根因」）
+- [ ] HELP-UX-5 回归与验收同步：新增/更新底色/无边框/状态栏/快捷键/搜索高亮/选区裁剪测试与 `feat4_help_view_renders_embedded_text_and_scroll`/`m467_help_overlay_opaque_and_search_input_visible`/`m126_2_help_drag_copies_visible_text`/`m126_2b_help_clip_excludes_border`；同步 ACCEPTANCE §17/§231、SPEC/STATE/NOTES；L0 全过，真实终端视觉人工 deferred（见 SPEC HELP-UX MUST 5）
