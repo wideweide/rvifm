@@ -294,6 +294,11 @@ pub(crate) enum InputMode {
         normal: bool,
         g_pending: Option<usize>,
     },
+    /// DOCKER-2：`:docker` 容器选择器（运行中 + 已停止）；Enter 进入容器根。
+    DockerSelect {
+        cursor: usize,
+        containers: Vec<crate::remote::docker::DockerContainer>,
+    },
     /// 右键上下文菜单（FEAT-3）：`cursor` = 菜单内选中项；Enter 执行，
     /// Esc/点击外部关闭。
     ContextMenu { cursor: usize },
@@ -887,6 +892,10 @@ pub(crate) enum ExecOutcome {
     Quit,
     /// 打开帮助覆盖层（`:help`，M5-3；完整帮助页在 M6-2）。
     EnterHelp,
+    /// DOCKER-2：`:docker` 容器选择器。
+    DockerSelect {
+        containers: Vec<crate::remote::docker::DockerContainer>,
+    },
     /// M93-2：打开查重结果视图。
     EnterDupView,
     /// M93-5：后台归档解压作业（测试态仍同步执行，故仅生产构造）。
@@ -2925,6 +2934,12 @@ fn run_with_initial_mode(
                                 Ok(ExecOutcome::EnterDupView) => {
                                     mode = InputMode::DupView { cursor: 0 };
                                 }
+                                Ok(ExecOutcome::DockerSelect { containers }) => {
+                                    mode = InputMode::DockerSelect {
+                                        cursor: 0,
+                                        containers,
+                                    };
+                                }
                                 Ok(ExecOutcome::EnterHelp) => {
                                     mode = InputMode::HelpView {
                                         scroll: 0,
@@ -3445,6 +3460,30 @@ fn run_with_initial_mode(
                                 }
                             }
                             _ => mode = InputMode::Normal,
+                        }
+                    }
+                }
+                InputMode::DockerSelect { cursor, containers } => {
+                    if key.kind == KeyEventKind::Press {
+                        match key.code {
+                            KeyCode::Esc | KeyCode::Char('q') => mode = InputMode::Normal,
+                            KeyCode::Char('j') | KeyCode::Down => {
+                                *cursor = (*cursor + 1).min(containers.len().saturating_sub(1));
+                            }
+                            KeyCode::Char('k') | KeyCode::Up => {
+                                *cursor = cursor.saturating_sub(1);
+                            }
+                            KeyCode::Enter => {
+                                let name = containers.get(*cursor).map(|c| c.name.clone());
+                                mode = InputMode::Normal;
+                                if let Some(name) = name {
+                                    match docker_attach(&mut state, &name) {
+                                        Ok(m) => msg = Some(m),
+                                        Err(e) => msg = Some(e),
+                                    }
+                                }
+                            }
+                            _ => {}
                         }
                     }
                 }

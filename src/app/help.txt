@@ -179,6 +179,9 @@ rvifm 帮助（vim 风格文件管理器）
 == 远端（SFTP） ==
   :remote <名>    进入远端（~/.ssh/config 别名 + remotes.toml 覆盖）
   :remote         列出全部远端；远端内 dd/yy/p/P/:mkdir/:find/:grep 同本地
+  :docker         列出全部 Docker 容器（运行中 + 已停止）并选择进入
+  :docker attach <容器名>   进入容器根目录（等价 :remote docker://<容器名>；
+                  未运行容器只读浏览；容器内路径显示 docker:<名>:/path）
   首连指纹确认    strict_host_key = ask|accept|no（缺省 ask：y 接受写入
                   known_hosts / n 拒绝中止；no 等效 known_hosts = false）
   连接增强        ProxyJump（ssh config 透传）/ ssh-agent 认证（SSH_AUTH_SOCK，

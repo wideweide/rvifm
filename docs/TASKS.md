@@ -2390,7 +2390,7 @@
 > 来源：用户要求 Docker 容器可作为目录浏览、支持常见快捷键、双向复制、可编辑；复用现有 RemoteFs 抽象，不新增 Location 类型。编号冲突检查：`DOCKER-` 前缀在 docs/ 与 src/ 零命中。新增 bollard 依赖（理由见 NOTES）。不自动发版。
 
 - [x] DOCKER-1 契约骨架 + bollard 引入 + 连接/权限探测（可读错误）（见 SPEC DOCKER-VFS MUST 1；2026-12-21 完成：`docs/DOCKER-CONTRACT.md` + `src/remote/docker.rs`（`DockerClient::connect` ping、错误分类），bollard 0.22 与 tokio 1.54 兼容，本机 daemon 探测通过）
-- [ ] DOCKER-2 `:docker` 列举全部容器、`:docker attach <name>` / `:remote docker://<name>` 进入根；`docker:<name>:/path` 显示（见 SPEC DOCKER-VFS MUST 2）
+- [x] DOCKER-2 `:docker` 列举全部容器、`:docker attach <name>` / `:remote docker://<name>` 进入根；`docker:<name>:/path` 显示（见 SPEC DOCKER-VFS MUST 2；2026-12-21 完成：`InputMode::DockerSelect` + `DockerFs` archive 列表 + `docker_attach`，busybox 容器实测）
 - [ ] DOCKER-3 `DockerFs::list`：运行中 exec 优先（健壮解析），失败/停止容器 archive 回退；`LIST_CAP` + `complete:false`（见 SPEC DOCKER-VFS MUST 3）
 - [ ] DOCKER-4 预览与元数据：metadata/read 经 exec 或 archive，`PREVIEW_LIMIT` 超限只显示元数据，复用 PreviewRenderer（见 SPEC DOCKER-VFS MUST 4）
 - [ ] DOCKER-5 双向复制 + 撤销：tar 流 upload/download，`UndoableOp::Remote`，超限标记不可撤销（见 SPEC DOCKER-VFS MUST 5）

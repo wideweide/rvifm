@@ -980,6 +980,50 @@ fn help_ux_5_status_bar_three_states_and_position_counter() {
 }
 
 #[test]
+fn docker_2_container_select_overlay_lists_and_highlights() {
+    let (_tmp, state) = make_state(1);
+    let mode = InputMode::DockerSelect {
+        cursor: 1,
+        containers: vec![
+            crate::remote::docker::DockerContainer {
+                name: "alpha".to_owned(),
+                status: "Up 2 hours".to_owned(),
+                image: "busybox:latest".to_owned(),
+            },
+            crate::remote::docker::DockerContainer {
+                name: "beta".to_owned(),
+                status: "Exited (0)".to_owned(),
+                image: "alpine:3".to_owned(),
+            },
+        ],
+    };
+    let mut t = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 20)).unwrap();
+    t.draw(|frame| render(frame, &state, &mode, None)).unwrap();
+    let b = t.backend().buffer().clone();
+    let all: String = (0..20u16)
+        .map(|y| (0..80u16).map(|x| b[(x, y)].symbol()).collect::<String>())
+        .collect::<Vec<_>>()
+        .join("\n");
+    let norm: String = all.chars().filter(|c| !c.is_whitespace()).collect();
+    assert!(norm.contains("Docker容器"), "标题: {all}");
+    assert!(all.contains("alpha") && all.contains("busybox:latest"));
+    assert!(all.contains("beta") && all.contains("Exited"));
+    // 选中项（beta）整行反显。
+    let beta_row = (0..20u16)
+        .find(|&y| {
+            (0..80u16)
+                .map(|x| b[(x, y)].symbol())
+                .collect::<String>()
+                .contains("beta")
+        })
+        .expect("beta 行可见");
+    assert!(
+        b[(1, beta_row)].modifier.contains(Modifier::REVERSED),
+        "选中行反显"
+    );
+}
+
+#[test]
 fn feat4_help_view_renders_embedded_text_and_scroll() {
     // 颜色敏感（快捷键 fallback 断言）：与主题突变测试串行并复位默认主题。
     let _guard = crate::theme::TEST_LOCK

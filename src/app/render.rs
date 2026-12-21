@@ -4256,6 +4256,50 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         );
         return;
     }
+    if let InputMode::DockerSelect { cursor, containers } = mode {
+        // DOCKER-2：容器选择器（运行中 + 已停止）；Enter 进入根目录。
+        let area = frame.area();
+        let w = 80u16.min(area.width);
+        let h = ((containers.len() as u16) + 2)
+            .max(3)
+            .min(area.height.saturating_sub(1));
+        let popup = ratatui::layout::Rect {
+            x: area.x + area.width.saturating_sub(w) / 2,
+            y: area.y + area.height.saturating_sub(h) / 2,
+            width: w,
+            height: h,
+        };
+        frame.render_widget(ratatui::widgets::Clear, popup);
+        frame.render_widget(
+            ratatui::widgets::Block::bordered()
+                .title("Docker 容器（j/k 选择  Enter=进入  Esc=关闭）"),
+            popup,
+        );
+        let inner = ratatui::layout::Rect {
+            x: popup.x + 1,
+            y: popup.y + 1,
+            width: popup.width.saturating_sub(2),
+            height: popup.height.saturating_sub(2),
+        };
+        let items: Vec<ListItem> = containers
+            .iter()
+            .enumerate()
+            .map(|(i, c)| {
+                ListItem::new(Line::from(format!(
+                    "{:<22} {:<28} {}",
+                    c.name, c.status, c.image
+                )))
+                .style(if i == *cursor {
+                    Style::new().add_modifier(Modifier::REVERSED)
+                } else {
+                    Style::new()
+                })
+            })
+            .collect();
+        let mut ls = ratatui::widgets::ListState::default().with_selected(Some(*cursor));
+        frame.render_stateful_widget(List::new(items), inner, &mut ls);
+        return;
+    }
     if let InputMode::JumpSelect {
         input,
         cursor,
@@ -4636,6 +4680,7 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         }
         InputMode::HelpView { .. } => (String::new(), Vec::new()), // 覆盖层提前 return
         InputMode::HelpSearch { .. } => (String::new(), Vec::new()), // 同上，保持语义一致
+        InputMode::DockerSelect { .. } => (String::new(), Vec::new()), // 覆盖层提前 return
         InputMode::JumpSelect { .. } => (String::new(), Vec::new()), // 覆盖层提前 return
         InputMode::Jobs { .. } => (String::new(), Vec::new()),     // 作业菜单覆盖层提前 return
         InputMode::TrashMenu { .. } => (String::new(), Vec::new()), // 暂存区覆盖层提前 return

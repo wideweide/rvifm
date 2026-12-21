@@ -687,3 +687,41 @@ fn m1032_queue_part_offset_reads_resume_meta() {
     );
     fs::remove_file(format!("{}.meta", part.display())).ok();
 }
+
+#[test]
+fn docker_2_command_usage_errors() {
+    let (_tmp, mut state) = make_state(1);
+    let e = exec_command_impl(&mut state, "docker bogus").unwrap_err();
+    assert!(e.contains("未知子命令"), "{e}");
+    let e = exec_command_impl(&mut state, "docker attach").unwrap_err();
+    assert!(e.contains("用法"), "{e}");
+}
+
+/// DOCKER-2：有本地测试容器时 `:docker attach` 进入容器根；否则跳过。
+/// 手动准备：`docker run -d --name rvifm-docker-test busybox sleep 300`
+#[test]
+fn docker_2_attach_enters_container_root_when_test_container_available() {
+    let (_tmp, mut state) = make_state(1);
+    match docker_attach(&mut state, "rvifm-docker-test") {
+        Ok(m) => {
+            assert!(m.contains("docker:rvifm-docker-test:/"), "{m}");
+            match &state.active_tab().location {
+                Location::Remote { remote, path } => {
+                    assert_eq!(remote, "docker:rvifm-docker-test");
+                    assert_eq!(path, std::path::Path::new("/"));
+                }
+                other => panic!("应进入 Location::Remote: {other:?}"),
+            }
+        }
+        Err(e) => {
+            // 无 daemon / 无测试容器：跳过（不把宿主环境差异判为失败）。
+            assert!(
+                e.contains("连接失败")
+                    || e.contains("不可达")
+                    || e.contains("权限")
+                    || e.contains("容器不存在"),
+                "意外错误: {e}"
+            );
+        }
+    }
+}

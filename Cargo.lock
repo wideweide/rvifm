@@ -5786,6 +5786,7 @@ dependencies = [
  "fast_image_resize",
  "flate2",
  "fs-squashfs",
+ "futures-util",
  "hmac",
  "ignore",
  "iluvatar",

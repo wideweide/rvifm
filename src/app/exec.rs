@@ -1538,6 +1538,22 @@ pub(crate) fn register_remote_session(
     state.remote_sessions.insert(name.to_owned(), backend);
 }
 
+/// DOCKER-2：进入容器根目录（`:docker attach <name>` / `:remote docker://<name>`）。
+/// 连接 daemon、解析容器（不存在可读错误）、注册 `docker:<name>` 远端会话并进入 `/`；
+/// 非运行容器走 archive API 只读浏览。
+pub(crate) fn docker_attach(state: &mut AppState, name: &str) -> Result<String, String> {
+    let fs = crate::remote::docker::DockerFs::connect(name).map_err(|e| format!("docker: {e}"))?;
+    let read_only = !fs.is_running();
+    let remote = format!("{}{name}", crate::remote::docker::DOCKER_PREFIX);
+    register_remote_session(state, &remote, Box::new(fs));
+    remote_enter(state, &remote, std::path::Path::new("/"))?;
+    Ok(if read_only {
+        format!("docker: 已进入 {remote}:/（容器未运行，只读；h 返回本地）")
+    } else {
+        format!("docker: 已进入 {remote}:/（h 返回本地）")
+    })
+}
+
 /// 进入远端会话根目录（`:remote <name>`）：list 根目录 → 条目列表；
 /// 记录 pre_remote（h 在远端根返回本地）。会话不存在 → 可读错误。
 pub(crate) fn remote_enter(
@@ -2806,6 +2822,7 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "copy",
     "delbmarks",
     "desc",
+    "docker",
     "du",
     "dup",
     "export",
@@ -4611,6 +4628,32 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
                 msg: Some(format!("blame {name}:\n{}", preview.join("\n"))),
             })
         }
+        Some("docker") => {
+            // DOCKER-2：容器 VFS 入口。
+            match parts.next() {
+                None => {
+                    let client = crate::remote::docker::DockerClient::connect()
+                        .map_err(|e| format!("docker: {e}"))?;
+                    let containers = client
+                        .list_containers()
+                        .map_err(|e| format!("docker: {e}"))?;
+                    Ok(ExecOutcome::DockerSelect { containers })
+                }
+                Some(sub) => match sub {
+                    "attach" => {
+                        let name = parts.next().ok_or_else(|| {
+                            "docker: 用法 :docker attach <容器名>（:docker 无参列出容器）"
+                                .to_owned()
+                        })?;
+                        let m = docker_attach(state, name)?;
+                        Ok(ExecOutcome::Done { msg: Some(m) })
+                    }
+                    other => Err(format!(
+                        "docker: 未知子命令 `{other}`（:docker 列出，:docker attach <容器名> 进入）"
+                    )),
+                },
+            }
+        }
         Some("remote") => {
             // M19-4：进入远端（remotes.toml 覆盖 ssh config 别名）；无参列出。
             match parts.next() {
@@ -4633,6 +4676,11 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
                     }
                 }
                 Some(name) => {
+                    // DOCKER-2：`:remote docker://<name>` 与 `:docker attach` 等价。
+                    if let Some(container) = name.strip_prefix("docker://") {
+                        let m = docker_attach(state, container)?;
+                        return Ok(ExecOutcome::Done { msg: Some(m) });
+                    }
                     // 已有活动会话直接进入（避免重复连接）。
                     if !state.remote_sessions.contains_key(name) {
                         let all = crate::remote::config::resolve_all(
