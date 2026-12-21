@@ -800,17 +800,48 @@ pub(crate) fn help_body_area(area: ratatui::layout::Rect) -> ratatui::layout::Re
     }
 }
 
-/// M46-7 / HELP-UX-1：不透明帮助覆盖层（View 与 Search 共用）。
+/// HELP-UX-2：帮助视图底部状态栏中段的标题/按键提示（三态，与 STATUSLINE-CONTRACT §3 同步）。
+pub(crate) fn help_title_hint(input: Option<&str>, search: Option<&str>) -> String {
+    match (input, search) {
+        (Some(q), _) => format!("帮助  /{q}（Enter 搜索  Esc 返回）"),
+        (_, Some(q)) => format!("帮助  /{q}（n/N 跳转）"),
+        _ => "帮助（j/k 滚动  / 搜索  n/N 跳转  q 返回）".to_owned(),
+    }
+}
+
+/// HELP-UX-2：帮助视图底部 1 行状态栏——左段 badge 仅 `HELP`（无 ◀/▶），
+/// 中段标题提示，右段留空；样式与其他状态栏同源（StatusLine + badge）。
+fn render_help_statusline(frame: &mut Frame, area: ratatui::layout::Rect, hint: &str) {
+    if area.width == 0 || area.height == 0 {
+        return;
+    }
+    let badge_text = " HELP ";
+    let used = unicode_width::UnicodeWidthStr::width(badge_text)
+        + unicode_width::UnicodeWidthStr::width(hint);
+    let mut spans = vec![
+        Span::styled(badge_text.to_owned(), statusline_badge_style()),
+        Span::from(hint.to_owned()),
+    ];
+    let pad = (area.width as usize).saturating_sub(used);
+    if pad > 0 {
+        spans.push(Span::from(" ".repeat(pad)));
+    }
+    frame.render_widget(
+        Paragraph::new(Line::from(spans)).style(vifm_style("StatusLine")),
+        area,
+    );
+}
+
+/// M46-7 / HELP-UX-1/2：不透明帮助覆盖层（View 与 Search 共用）。
 /// Clear 整帧后保持与普通目录列表同源的默认背景（不硬编码黑色/RGB）；
-/// 无边框，正文自首行起占状态栏上方全屏。`input = Some(...)` 时在正文底部
-/// 渲染 `/输入` 行，保证 `/` 搜索过程可见且内容不被清空。
+/// 无边框，正文自首行起占状态栏上方全屏，底部 1 行状态栏承载标题提示。
+/// `input = Some(...)` 时在正文底部渲染 `/输入` 行，保证 `/` 搜索过程可见且内容不被清空。
 fn render_help_overlay(
     frame: &mut Frame,
     scroll: usize,
     search: Option<&str>,
     input: Option<&String>,
 ) {
-    let _ = search; // HELP-UX-2 起用于状态栏标题提示。
     let area = frame.area();
     // 整帧 Clear 防下层透出；显式默认背景（Reset）与普通列表一致。
     frame.render_widget(ratatui::widgets::Clear, area);
@@ -859,6 +890,14 @@ fn render_help_overlay(
             input_area,
         );
     }
+    let status_area = ratatui::layout::Rect {
+        x: area.x,
+        y: area.y + area.height.saturating_sub(1),
+        width: area.width,
+        height: area.height.min(1),
+    };
+    let hint = help_title_hint(input.map(|q| q.as_str()), search);
+    render_help_statusline(frame, status_area, &hint);
 }
 
 /// FEAT-1/FEAT-3：条目行命中测试——鼠标行 → 条目索引；不在条目区

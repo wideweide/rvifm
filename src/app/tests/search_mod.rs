@@ -1167,6 +1167,12 @@ fn m467_help_overlay_opaque_and_search_input_visible() {
         text.contains("rvifm") && text.contains("导"),
         "帮助正文仍在（未被清空）: {text}"
     );
+    let status_row: String = (0..80u16).map(|x| b2[(x, 11)].symbol()).collect();
+    assert!(status_row.contains("HELP"), "状态栏 HELP: {status_row}");
+    assert!(
+        status_row.contains("Enter") && status_row.contains("/filter"),
+        "HelpSearch 状态栏提示: {status_row}"
+    );
 }
 
 #[test]

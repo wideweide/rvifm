@@ -783,6 +783,14 @@ fn feat4_help_view_renders_embedded_text_and_scroll() {
     assert_eq!(buffer[(0, 0)].bg, Color::Reset, "默认为 rvifm 默认背景");
     assert!(row(0).contains("rvifm"), "首行内容: {}", row(0));
     assert!(!row(0).contains('┌'), "无边框: {}", row(0));
+    // HELP-UX-2：底行状态栏 HELP badge + 默认标题提示（无 ◀/▶）。
+    assert!(row(11).contains("HELP"), "状态栏含 HELP: {}", row(11));
+    assert!(row(11).contains("j/k"), "状态栏含提示: {}", row(11));
+    assert!(
+        !row(11).contains('◀') && !row(11).contains('▶'),
+        "HELP badge 不带 pane 焦点图标: {}",
+        row(11)
+    );
 
     // scroll=3：视口首行跳到第 4 行（渲染与列表滚动状态独立）。
     let mode2 = InputMode::HelpView {
@@ -800,6 +808,12 @@ fn feat4_help_view_renders_embedded_text_and_scroll() {
         row2(0)
     );
     assert!(!row2(0).contains("rvifm"), "首行已被滚出");
+    assert!(row2(11).contains("HELP"), "状态栏含 HELP: {}", row2(11));
+    assert!(
+        row2(11).contains("/导") && row2(11).contains("n/N"),
+        "已提交搜索状态栏提示: {}",
+        row2(11)
+    );
 }
 
 #[test]
