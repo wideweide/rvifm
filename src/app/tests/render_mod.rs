@@ -779,12 +779,10 @@ fn feat4_help_view_renders_embedded_text_and_scroll() {
             .map(|x| buffer[(x, y)].symbol())
             .collect::<String>()
     };
-    // 全屏：边框在 (0,0)，标题含提示（CJK 全角渲染为"字+空格"，取
-    // ASCII/单字 token 断言）。
-    assert_eq!(buffer[(0, 0)].symbol(), "┌");
-    assert!(row(0).contains('帮'), "title: {}", row(0));
-    assert!(row(0).contains("j/k"), "title: {}", row(0));
-    assert!(row(1).contains("rvifm"), "首行内容: {}", row(1));
+    // HELP-UX-1：无边框，正文自首行起（默认背景 Reset）。
+    assert_eq!(buffer[(0, 0)].bg, Color::Reset, "默认为 rvifm 默认背景");
+    assert!(row(0).contains("rvifm"), "首行内容: {}", row(0));
+    assert!(!row(0).contains('┌'), "无边框: {}", row(0));
 
     // scroll=3：视口首行跳到第 4 行（渲染与列表滚动状态独立）。
     let mode2 = InputMode::HelpView {
@@ -796,13 +794,12 @@ fn feat4_help_view_renders_embedded_text_and_scroll() {
         .unwrap();
     let b2 = t2.backend().buffer().clone();
     let row2 = |y: u16| (0..80u16).map(|x| b2[(x, y)].symbol()).collect::<String>();
-    assert!(row2(0).contains("/导"), "标题含搜索词: {}", row2(0));
     assert!(
-        row2(1).contains("=="),
+        row2(0).contains("=="),
         "scroll 生效（第 4 行为章节头）: {}",
-        row2(1)
+        row2(0)
     );
-    assert!(!row2(1).contains("rvifm"), "首行已被滚出");
+    assert!(!row2(0).contains("rvifm"), "首行已被滚出");
 }
 
 #[test]

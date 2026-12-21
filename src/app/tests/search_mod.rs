@@ -1107,8 +1107,8 @@ fn m38_5_find_named_save_load_and_filters() {
     assert!(r.is_err() && r.unwrap_err().contains("--bogus"));
 }
 
-/// M46-7：帮助覆盖层不透明（Clear + 黑底，不透出下层双栏）；HelpSearch
-/// 有独立渲染分支，`/` 输入期可见，内容不再被清空。
+/// M46-7 / HELP-UX-1：帮助覆盖层不透明（Clear + 默认背景，不透出下层双栏且
+/// 不硬编码黑底）；HelpSearch 有独立渲染分支，`/` 输入期可见，内容不被清空。
 #[test]
 fn m467_help_overlay_opaque_and_search_input_visible() {
     let (_tmp, state) = make_state(2);
@@ -1128,9 +1128,11 @@ fn m467_help_overlay_opaque_and_search_input_visible() {
         })
         .unwrap();
     let buf = terminal.backend().buffer().clone();
-    // 不透明：内部单元被黑色背景覆盖，且下层双栏文件名不得透出。
+    // 不透明：整帧 Clear 后使用默认背景（Reset），不得硬编码黑色；下层不得透出。
     let black = buf.content.iter().filter(|c| c.bg == Color::Black).count();
-    assert!(black > 700, "帮助页应铺满不透明背景（实际 {black} 格）");
+    assert_eq!(black, 0, "帮助页不得硬编码黑底（实际 {black} 格）");
+    let reset_bg = buf.content.iter().filter(|c| c.bg == Color::Reset).count();
+    assert!(reset_bg > 700, "帮助页应铺满默认背景（实际 {reset_bg} 格）");
     let first_view = (0..12u16)
         .map(|y| (0..80u16).map(|x| buf[(x, y)].symbol()).collect::<String>())
         .collect::<Vec<_>>()

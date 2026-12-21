@@ -2379,7 +2379,7 @@
 
 > 来源：用户要求 `:help` 底色与 rvifm 默认背景相同、快捷键高亮、无边框、增加状态栏并放入标题提示；ACCEPTANCE §17 未勾项实测 `/` 搜索后匹配内容未高亮。编号冲突检查：`HELP-UX` 前缀在 docs/ 与 src/ 零命中。不新增 crate/配置项，不自动发版；待用户确认后按序执行。
 
-- [ ] HELP-UX-1 底色/无边框/不透明：Clear 整帧后用 rvifm 默认背景（不硬编码 Black/具体 RGB）且下层不透出；移除 Block 边框与边框标题，正文自首行起占状态栏上方全屏；选区/复制裁剪排除状态栏（见 SPEC HELP-UX MUST 1）
+- [x] HELP-UX-1 底色/无边框/不透明：Clear 整帧后用 rvifm 默认背景（不硬编码 Black/具体 RGB）且下层不透出；移除 Block 边框与边框标题，正文自首行起占状态栏上方全屏；选区/复制裁剪排除状态栏（见 SPEC HELP-UX MUST 1；2026-12-21 完成：`help_body_area` + Clear/Reset，更新 `feat4_help_view...`/`m467...` 断言）
 - [ ] HELP-UX-2 状态栏与标题提示：底部 1 行 StatusLine 样式，左 badge `HELP`（无 ◀/▶）、中段三态标题提示（默认/HelpSearch 输入/已提交搜索）、右空；同步 STATUSLINE-CONTRACT §3 `HELP` 映射并移出帮助豁免（见 SPEC HELP-UX MUST 2）
 - [ ] HELP-UX-3 快捷键高亮：正文键位列（行首 2 空格后、≥2 空格分隔说明列）以主题 accent 加粗高亮（缺 token 回退 16 色），说明/续行保持默认，章节标题保留，搜索高亮可叠加（见 SPEC HELP-UX MUST 3）
 - [ ] HELP-UX-4 搜索高亮：HelpSearch 输入期按 input.trim() 实时高亮全部大小写不敏感子串（修正 CmdInput::Continue 误写 tab.viewer）；Enter 后 HelpView 保留全部高亮并定位首匹配，当前匹配加粗；n/N 循环同步、Esc/清空/关闭清除，不持久化（见 SPEC HELP-UX MUST 4、NOTES「HELP-UX 根因」）

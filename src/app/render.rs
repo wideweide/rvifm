@@ -792,34 +792,44 @@ pub(crate) fn render_search_input_line(
     );
 }
 
-/// M46-7：不透明帮助覆盖层（View 与 Search 共用）。`input = Some(...)` 时
-/// 在可视区底部渲染 `/输入` 行，保证 `/` 搜索过程可见且内容不被清空。
+/// HELP-UX-1：帮助正文区——状态栏上方全屏（无边框），选区/复制裁剪同源。
+pub(crate) fn help_body_area(area: ratatui::layout::Rect) -> ratatui::layout::Rect {
+    ratatui::layout::Rect {
+        height: area.height.saturating_sub(1),
+        ..area
+    }
+}
+
+/// M46-7 / HELP-UX-1：不透明帮助覆盖层（View 与 Search 共用）。
+/// Clear 整帧后保持与普通目录列表同源的默认背景（不硬编码黑色/RGB）；
+/// 无边框，正文自首行起占状态栏上方全屏。`input = Some(...)` 时在正文底部
+/// 渲染 `/输入` 行，保证 `/` 搜索过程可见且内容不被清空。
 fn render_help_overlay(
     frame: &mut Frame,
     scroll: usize,
     search: Option<&str>,
     input: Option<&String>,
 ) {
+    let _ = search; // HELP-UX-2 起用于状态栏标题提示。
     let area = frame.area();
+    // 整帧 Clear 防下层透出；显式默认背景（Reset）与普通列表一致。
     frame.render_widget(ratatui::widgets::Clear, area);
-    // 显式铺一层不透明背景（Paragraph 的 style 不保证填满空白单元）。
     frame.render_widget(
-        ratatui::widgets::Block::default().style(Style::new().bg(Color::Black)),
+        ratatui::widgets::Block::default().style(Style::new().bg(Color::Reset)),
         area,
     );
     let lines = help_lines();
-    let title = match (input, search) {
-        (Some(q), _) => format!("帮助  /{q}（Enter 搜索  Esc 返回）"),
-        (_, Some(q)) => format!("帮助  /{q}（n/N 跳转）"),
-        _ => "帮助（j/k 滚动  / 搜索  n/N 跳转  q 返回）".to_owned(),
+    let body_area = help_body_area(area);
+    let input_h = input.is_some() as u16;
+    let content_area = ratatui::layout::Rect {
+        height: body_area.height.saturating_sub(input_h),
+        ..body_area
     };
-    // 搜索输入期预留末行给输入框，避免挤压帮助正文。
-    let capacity = area.height.saturating_sub(2) as usize;
-    let body = capacity.saturating_sub(input.is_some() as usize);
-    let mut visible: Vec<Line> = lines
+    let capacity = content_area.height as usize;
+    let visible: Vec<Line> = lines
         .iter()
         .skip(scroll)
-        .take(body)
+        .take(capacity)
         .map(|l| {
             // M48-12：查看器式高亮——`== 段名 ==` 标题行着色，正文保持原样。
             if l.starts_with("==") && l.ends_with("==") {
@@ -832,19 +842,23 @@ fn render_help_overlay(
             }
         })
         .collect();
+    frame.render_widget(Paragraph::new(visible), content_area);
     if let Some(q) = input {
-        visible.push(Line::from(vec![
-            Span::styled("/".to_owned(), Style::new().fg(Color::Yellow)),
-            Span::from(q.clone()),
-            Span::from("█".to_owned()),
-        ]));
+        // 搜索输入行固定在正文区底部（状态栏上一行），不挤压滚动内容。
+        let input_area = ratatui::layout::Rect {
+            y: body_area.y + content_area.height,
+            height: 1,
+            ..body_area
+        };
+        frame.render_widget(
+            Paragraph::new(Line::from(vec![
+                Span::styled("/".to_owned(), Style::new().fg(Color::Yellow)),
+                Span::from(q.clone()),
+                Span::from("█".to_owned()),
+            ])),
+            input_area,
+        );
     }
-    frame.render_widget(
-        Paragraph::new(visible)
-            .block(ratatui::widgets::Block::bordered().title(title))
-            .style(Style::new().bg(Color::Black)),
-        area,
-    );
 }
 
 /// FEAT-1/FEAT-3：条目行命中测试——鼠标行 → 条目索引；不在条目区

@@ -4431,8 +4431,8 @@ fn mouse_text_selection_clip(
         mode,
         InputMode::HelpView { .. } | InputMode::HelpSearch { .. }
     ) {
-        // 帮助覆盖层：全屏 Block::bordered，裁剪到边框内区。
-        return Some(inset1(area));
+        // HELP-UX-1：帮助正文区（状态栏上方全屏、无边框）。
+        return Some(crate::app::render::help_body_area(area));
     }
     if matches!(
         mode,

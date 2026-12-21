@@ -2587,7 +2587,7 @@
 
 未勾项为「待确认」：用户确认并完成任务后勾选，补门禁与人工复验结论。
 
-- [ ] HX-1 `:help` 底色与 rvifm 默认背景一致（不硬编码 Black）且不清透下层；无边框、正文自首行起占状态栏上方全屏；文本选区/复制裁剪到正文区（待确认：HELP-UX-1）
+- [x] HX-1 `:help` 底色与 rvifm 默认背景一致（不硬编码 Black）且不清透下层；无边框、正文自首行起占状态栏上方全屏；文本选区/复制裁剪到正文区（2026-12-21 HELP-UX-1 完成：`feat4_help_view_renders_embedded_text_and_scroll`、`m467_help_overlay_opaque_and_search_input_visible`、`m126_2_help_drag_copies_visible_text`、`m126_2b_help_clip_excludes_border`）
 - [ ] HX-2 底部 1 行状态栏：左段 `HELP`（无 ◀/▶）、中段随状态显示标题提示（默认/HelpSearch 输入/已提交搜索）、右段留空；STATUSLINE-CONTRACT §3 有 `HELP` 映射且帮助移出全屏豁免（待确认：HELP-UX-2）
 - [ ] HX-3 快捷键列以主题强调色加粗高亮，说明/续行默认样式，章节标题保留高亮，搜索高亮可叠加（待确认：HELP-UX-3）
 - [ ] HX-4 `/` 搜索输入期实时高亮全部匹配且不改 `tab.viewer`；Enter 提交后 HelpView 保留高亮与当前匹配加粗，`n/N` 循环定位，Esc/清空清除；`j/k` 滚动不破坏高亮（待确认：HELP-UX-4）
