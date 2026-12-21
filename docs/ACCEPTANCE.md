@@ -343,22 +343,22 @@
 - [x] `[quickjump] d = "dl"` 配置后，`'d` 直接 cd 到目标目录，不经过选择器与 Enter。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
 - [x] 未配置别名时 `'d` 查 keyword=="d"：命中即直达。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
 - [x] `'`+字符 无映射且无命中：状态栏提示，光标不变、不 panic。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
-- [x] 跳转即真实导航：history 入栈、面包屑更新、会话评分更新（退出时事件追加）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 UX-FIX-1222 修复：`jump_to` 走焦点 pane `navigate_to` + 记录 path/side，`quickjump`/`bmgo`/选择器共用，回归 `ux_fix_1222_quickjump_and_right_pane_navigation_history_and_score`）
+- [ ] 跳转即真实导航：history 入栈、面包屑更新、会话评分更新（退出时事件追加）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 UX-FIX-1222 修复：`jump_to` 走焦点 pane `navigate_to` + 记录 path/side，`quickjump`/`bmgo`/选择器共用，回归 `ux_fix_1222_quickjump_and_right_pane_navigation_history_and_score`）
 - [x] 全程无 marks 存储出现（不新增路径存储表/文件）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
 
 ### NAV-3 :histprev / :histnext
 
-- [x] 浏览 a → b → c 后 `:histprev` 回到 b、再回到 a；`:histnext` 前进回 b、c。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 UX-FIX-1222 修复左右 pane 独立历史/焦点 pane histprev/next，回归 `ux_fix_1222_panes_have_independent_history_and_tabnew_resets`）
-- [x] 在 b 处 `:cd d` 截断 forward：`:histnext` 提示无前进，不跳转。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 UX-FIX-1222 焦点 pane `:cd` 走 navigate_to 截断 forward，既有 `nav3_*` + 新回归）
-- [x] tab A 中后退/前进不影响 tab B 的历史内容与位置。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 UX-FIX-1222 修复 `:tabnew` cloned_view 历史重置当前落点，回归 `ux_fix_1222_panes_have_independent_history_and_tabnew_resets`）
+- [ ] 浏览 a → b → c 后 `:histprev` 回到 b、再回到 a；`:histnext` 前进回 b、c。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 UX-FIX-1222 修复左右 pane 独立历史/焦点 pane histprev/next，回归 `ux_fix_1222_panes_have_independent_history_and_tabnew_resets`）
+- [ ] 在 b 处 `:cd d` 截断 forward：`:histnext` 提示无前进，不跳转。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 UX-FIX-1222 焦点 pane `:cd` 走 navigate_to 截断 forward，既有 `nav3_*` + 新回归）
+- [ ] tab A 中后退/前进不影响 tab B 的历史内容与位置。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 UX-FIX-1222 修复 `:tabnew` cloned_view 历史重置当前落点，回归 `ux_fix_1222_panes_have_independent_history_and_tabnew_resets`）
 - [ ] 默认键位表不含 Ctrl-O/Ctrl-I；help 与 keymap.toml 示例给出推荐映射并注明键码冲突。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
 
 ### NAV-2 :history 菜单
 
-- [x] `:history` 弹出当前 tab 的目录历史菜单（含访问过的目录）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 UX-FIX-1222 改为当前 tab **焦点 pane** 历史，含左右各自导航）
-- [x] 菜单内 Enter/l 导航到选中目录；dd 移除该条后再打开菜单不再显示。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 UX-FIX-1222 菜单/移除按焦点 pane 历史，既有 `nav2_*` + 新回归）
-- [x] 切换 tab 后 `:history` 内容对应当前 tab，互不混入。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 UX-FIX-1222 `:tabnew` 历史重置 + 按 tab/pane 独立，tmux 复验）
-- [x] Esc/q 关闭后列表与光标状态不变；dd 移除不影响 frecency 存储。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 UX-FIX-1222 历史仅内存，既有 `nav2_*` 回归通过）
+- [ ] `:history` 弹出当前 tab 的目录历史菜单（含访问过的目录）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 UX-FIX-1222 改为当前 tab **焦点 pane** 历史，含左右各自导航）
+- [ ] 菜单内 Enter/l 导航到选中目录；dd 移除该条后再打开菜单不再显示。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 UX-FIX-1222 菜单/移除按焦点 pane 历史，既有 `nav2_*` + 新回归）
+- [ ] 切换 tab 后 `:history` 内容对应当前 tab，互不混入。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 UX-FIX-1222 `:tabnew` 历史重置 + 按 tab/pane 独立，tmux 复验）
+- [ ] Esc/q 关闭后列表与光标状态不变；dd 移除不影响 frecency 存储。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 UX-FIX-1222 历史仅内存，既有 `nav2_*` 回归通过）
 
 ### NAV-4 近期视角
 
