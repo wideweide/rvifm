@@ -230,7 +230,7 @@
 | `w` 首次开启立即启动浏览 | `w`/`:view` 走**即时通道**：当帧 `toggle_view` + `activate_viewer`，不等 `preview_debounce_ms`、不阻塞列表绘制；预览区先显示元数据/加载态，就绪后回填 | 既有行为，写死 |
 | 导航键进入新文件延时预览 | `j/k/gg/G` 等改目标走 **100ms** 防抖（`[ui] preview_debounce_ms`）；窗口内再移动只重置计时；防抖期间只显示元数据面板（§9），不生成中间预览 | 既有防抖 + 新增元数据态 |
 | 文本保持现状 | S1 仅读开头 `max_lines` 行；大文件走 `viewport` 虚拟视口（`virtual_text_threshold`）；S2 浏览区翻页看全部。本批次不改文本读取/翻页 | 既有行为，明确不改 |
-| 压缩文件不按大小限制、复用 VFS 递归、禁嵌套预览 | 归档打开无体积阈值、VFS 支持递归进入子目录（既有）；**`Location::Archive` 内 `w` 与成员 hover 临时副本均禁用**，给「归档内不支持预览，按 Enter 提取/浏览」提示；归档文件本身的 `w` 成员列表预览不变（ARCHIVE-CONTRACT §8）；64MB 成员读取护栏保留（不是打开阈值） | 新增 CUT（PVIEW-4） |
+| 压缩文件不按大小限制、复用 VFS 递归、成员预览（ARCHIVE-PREVIEW-2） | 归档打开无体积阈值、VFS 支持递归进入子目录（既有）；**`Location::Archive` 内 `w` 恢复成员预览**：成员 hover 防抖提取为单个临时只读副本后走正常预览；成员本身是嵌套归档时不提取（避免第二层）；归档文件本身的 `w` 成员列表预览不变（ARCHIVE-CONTRACT §8/§8.1）；64MB 成员内存读取护栏保留（不是打开/落盘阈值） | 取代 PVIEW-4 CUT |
 
 ### 4.5 Markdown 预览渲染（M97 / MD-CHECKBOX）
 

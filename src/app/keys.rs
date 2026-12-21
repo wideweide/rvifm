@@ -455,15 +455,8 @@ pub(crate) fn handle_right_key(
             }
         }
         KeyCode::Char('w') if !ctrl => {
-            // PVIEW-4：右 pane 处于归档 VFS 时不启动嵌套预览。
-            if matches!(tab.right.location, Location::Archive { .. }) {
-                *msg = Some(
-                    "归档内不支持预览（避免嵌套）；按 Enter 提取成员，或 l/Enter 进入子目录"
-                        .to_owned(),
-                );
-                return Outcome::Continue;
-            }
             // view 切换：右 pane 目录列表 ↔ 预览视图（M13-9 语义保持）。
+            // ARCHIVE-PREVIEW-2：归档 VFS 内恢复成员预览（单个成员临时副本）。
             let on = tab.toggle_view();
             *msg = Some(if on {
                 "view: 预览已开启（Tab 进入预览）".to_owned()

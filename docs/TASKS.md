@@ -2428,3 +2428,11 @@
 - [x] POPUP-UX-3 Ctrl-G 文件详情：全屏改居中弹窗，只清自身矩形，圆角焦点边框（见 SPEC POPUP-UX MUST 3；2026-12-21 完成：`ctrl_g_opens_file_info_dialog_and_renders` 断言居中/圆角/非全屏）
 - [x] POPUP-UX-4 回归与文档同步：渲染回归 + ACCEPTANCE §235 + STATE/NOTES/PLAN；L0 全过（见 SPEC POPUP-UX MUST 4；2026-12-21 完成）
 
+## ARCHIVE-PREVIEW-2 — 归档 VFS 内恢复成员预览（2026-12-21 用户决策 A；见 SPEC ARCHIVE-PREVIEW-2 / ARCHIVE-CONTRACT §8.1 / NOTES）
+
+> 来源：用户质询 PVIEW-4 的「归档内不支持预览」；确认契约变更后选择方案 A（归档本身预览保持 VFS 列表，进入 VFS 后可再预览）。编号冲突检查：`ARCHIVE-PREVIEW-2` 前缀零命中。不新增 crate/配置项，不自动发版。
+
+- [x] ARCHIVE-PREVIEW-2-1 契约修订：ARCHIVE-CONTRACT §8.1（取代 PVIEW-4）、VIEW-CONTRACT 行、SPEC 本批（2026-12-21 完成）
+- [x] ARCHIVE-PREVIEW-2-2 实现：归档 VFS 内 `w` 恢复 + 成员 hover 防抖临时副本 + 嵌套归档守卫 + 索引等待（2026-12-21 完成：`toggle_view_with_wait`、`archive_member_preview_allowed`、mod 主循环提取块）
+- [x] ARCHIVE-PREVIEW-2-3 回归与验收：`archive_preview_2_w_inside_archive_vfs_toggles_view`、`archive_preview_2_nested_archive_member_guard`、`pview4_w_on_physical_archive_file_still_toggles_view` 保持；yyp 既有回归（`m457b_archive_yy_paste_extracts_to_focused_pane` 等）保留；ACCEPTANCE §236（2026-12-21 完成）
+

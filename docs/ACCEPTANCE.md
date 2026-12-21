@@ -2632,3 +2632,11 @@
 - [x] PU-3 Ctrl-G 文件详情为居中弹窗（非全屏），边框圆角，内容完整可读，弹窗外原内容保留（2026-12-21 POPUP-UX-3 完成：`ctrl_g_opens_file_info_dialog_and_renders`）
 - [x] PU-4 回归与文档同步；L0 全绿（2026-12-21 POPUP-UX-4 完成）
 
+## 236. ARCHIVE-PREVIEW-2 — 归档 VFS 内恢复成员预览（见 SPEC ARCHIVE-PREVIEW-2 / ARCHIVE-CONTRACT §8.1）
+
+- [x] AP-1 归档 VFS 内 `w` 重新开启查看器；成员 hover 提取单个临时副本后预览；切换/离开清理（2026-12-21：`archive_preview_2_w_inside_archive_vfs_toggles_view`；真实终端视觉归 AP-M）
+- [x] AP-2 嵌套归档成员不提取预览（避免第二层），普通文件/目录允许（2026-12-21：`archive_preview_2_nested_archive_member_guard`）
+- [x] AP-3 物理目录中归档文件本身的 `w` 预览保持成员列表、不启查看器（2026-12-21：`pview4_w_on_physical_archive_file_still_toggles_view`）
+- [x] AP-4 `yyp` 解压保持可用（流式，不受 64MB 内存护栏限制）（2026-12-21：既有 `m457b_archive_yy_paste_extracts_to_focused_pane` 等回归）
+- [ ] AP-M 真实终端复验归档内成员预览与嵌套归档边界（人工验收 deferred）
+

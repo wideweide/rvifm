@@ -1992,8 +1992,8 @@ fn idx7_indexed_read_member() {
 }
 
 #[test]
-fn pview4_w_inside_archive_vfs_is_blocked() {
-    // PVIEW-4：归档 VFS 内 `w` 不启动嵌套预览，只给可读提示。
+fn archive_preview_2_w_inside_archive_vfs_toggles_view() {
+    // ARCHIVE-PREVIEW-2（取代 PVIEW-4）：归档 VFS 内 `w` 恢复成员预览。
     let tmp = TempDir::new().unwrap();
     let zip_path = tmp.path().join("t.zip");
     crate::archive::make_test_zip(&zip_path);
@@ -2011,12 +2011,36 @@ fn pview4_w_inside_archive_vfs_is_blocked() {
         KeyEvent::new(KeyCode::Char('w'), KeyModifiers::NONE),
         23,
     );
-    assert!(!state.active_tab().view_mode, "归档内不应开启查看器");
+    assert!(state.active_tab().view_mode, "归档内应恢复成员预览");
     assert!(
-        msg.as_deref()
+        !msg.as_deref()
             .is_some_and(|m| m.contains("归档内不支持预览")),
         "{msg:?}"
     );
+    // 再按 w 关闭。
+    crate::app::keys::handle_key(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyEvent::new(KeyCode::Char('w'), KeyModifiers::NONE),
+        23,
+    );
+    assert!(!state.active_tab().view_mode);
+}
+
+#[test]
+fn archive_preview_2_nested_archive_member_guard() {
+    // 成员本身是归档时不提取预览（避免第二层）；普通文件/目录允许。
+    assert!(crate::app::exec::archive_member_preview_allowed(
+        "readme.md"
+    ));
+    assert!(crate::app::exec::archive_member_preview_allowed("subdir"));
+    assert!(!crate::app::exec::archive_member_preview_allowed(
+        "inner.zip"
+    ));
+    assert!(!crate::app::exec::archive_member_preview_allowed(
+        "a.tar.gz"
+    ));
 }
 
 #[test]

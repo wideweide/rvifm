@@ -2963,6 +2963,12 @@ pub(crate) fn extract_dest(state: &AppState, arg: Option<&str>) -> Result<PathBu
 
 /// M53-3：把归档成员解到临时**只读副本**（不写归档内）；登记到 temp_opens
 /// 由退出清理。供 `w` 预览与 `l`/Enter 系统 opener 共用。
+/// ARCHIVE-PREVIEW-2：归档 VFS 成员预览守卫——成员本身是归档时不提取预览
+/// （避免第二层归档解析）；普通文件/目录允许（目录预览显示成员列表）。
+pub(crate) fn archive_member_preview_allowed(name: &str) -> bool {
+    !crate::archive::is_archive_file(name)
+}
+
 pub(crate) fn extract_member_to_temp(
     state: &mut AppState,
     host: &std::path::Path,
@@ -6203,12 +6209,14 @@ pub(crate) fn resume_pending_archive(state: &mut AppState, msg: &mut Option<Stri
 
 /// ARCHIVE-OP：w/:view 在归档索引未完成时等待，不立即切换。
 pub(crate) fn toggle_view_with_wait(state: &mut AppState, msg: &mut Option<String>) -> bool {
-    // PVIEW-4：归档 VFS 内禁止嵌套预览——`w` 不切换查看器，只给可读提示。
-    // 归档内容统一通过只读 VFS 浏览（支持递归进入子目录）。
-    if let crate::tab::Location::Archive { .. } = state.active_tab().focused_location() {
-        *msg = Some(
-            "归档内不支持预览（避免嵌套）；按 Enter 提取成员，或 l/Enter 进入子目录".to_owned(),
-        );
+    // ARCHIVE-OP：w/:view 在归档索引未完成时等待，不立即切换。
+    // ARCHIVE-PREVIEW-2：归档 VFS 内恢复成员预览（提取单个成员到临时只读副本，
+    // 不是嵌套预览）；成员本身是归档时由预览提取守卫跳过。
+    if let crate::tab::Location::Archive { host, .. } = state.active_tab().focused_location()
+        && crate::archive::index_pending(host)
+    {
+        state.pending_archive = Some(crate::state::PendingArchiveAction::Preview);
+        *msg = Some("正在准备索引，完成后自动执行".to_owned());
         return state.active_tab().view_mode;
     }
     state.active_tab_mut().toggle_view()

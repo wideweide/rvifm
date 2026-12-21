@@ -1767,13 +1767,74 @@ fn run_with_initial_mode(
         // SEARCH-UX-1：搜索视图选中项的重型预览启动点（md / Office / PDF 文本），
         // 与上面两个启动点并列；图片解码经 rendered_image_target 覆盖。
         state.ensure_live_find_preview(markdown_width);
-        // PVIEW-4：归档 VFS 内禁止嵌套预览——光标停在成员上不再提取临时副本，
-        // 清掉任何遗留状态。归档内容统一通过只读 VFS 浏览（支持递归进入子目录）。
-        if let crate::tab::Location::Archive { .. } = state.active_tab().focused_location() {
-            let tab = state.active_tab_mut();
-            tab.archive_preview_key = None;
-            tab.archive_preview_tmp = None;
-            tab.archive_preview_pending = None;
+        // ARCHIVE-PREVIEW-2（取代 PVIEW-4）：归档 VFS 内恢复成员预览——按 w 开启
+        // 预览后，光标变化解出临时只读副本（按 key 缓存 + 防抖）。成员本身是
+        // 嵌套归档时不提取（第二层解析由 archive_member_preview_allowed 拦截）。
+        {
+            let tab = state.active_tab();
+            if tab.view_mode
+                && let crate::tab::Location::Archive { host, inner } = tab.focused_location()
+            {
+                let member = tab
+                    .focused_entries()
+                    .get(tab.focused_cursor())
+                    .map(|i| i.name.clone());
+                if let Some(name) = member {
+                    let full = if inner.as_os_str().is_empty() {
+                        name.clone()
+                    } else {
+                        format!("{}/{}", inner.to_string_lossy().replace('\\', "/"), name)
+                    };
+                    let key = format!("{}:{}", host.display(), full);
+                    let stale =
+                        state.active_tab().archive_preview_key.as_deref() != Some(key.as_str());
+                    if stale && crate::app::exec::archive_member_preview_allowed(&name) {
+                        // M53-8：目标稳定后再解临时副本（快速 j/k 不生成中间预览）。
+                        let due = state
+                            .active_tab()
+                            .archive_preview_pending
+                            .as_ref()
+                            .is_some_and(|(k, since)| {
+                                k == &key
+                                    && crate::tab::preview_debounce_due(
+                                        *since,
+                                        state.config.ui.preview_debounce_ms,
+                                    )
+                            });
+                        let registered = state
+                            .active_tab()
+                            .archive_preview_pending
+                            .as_ref()
+                            .map(|(k, _)| k == &key)
+                            .unwrap_or(false);
+                        if due {
+                            let h = host.clone();
+                            if let Ok(tmp) =
+                                crate::app::exec::extract_member_to_temp(&mut state, &h, &full)
+                            {
+                                let tab = state.active_tab_mut();
+                                tab.archive_preview_key = Some(key);
+                                tab.archive_preview_tmp = Some(tmp);
+                                tab.archive_preview_pending = None;
+                            }
+                        } else if !registered {
+                            state.active_tab_mut().archive_preview_pending =
+                                Some((key, std::time::Instant::now()));
+                        }
+                    } else if !crate::app::exec::archive_member_preview_allowed(&name) {
+                        let tab = state.active_tab_mut();
+                        tab.archive_preview_key = None;
+                        tab.archive_preview_tmp = None;
+                        tab.archive_preview_pending = None;
+                    } else {
+                        state.active_tab_mut().archive_preview_pending = None;
+                    }
+                }
+            } else if state.active_tab().archive_preview_key.is_some() {
+                let tab = state.active_tab_mut();
+                tab.archive_preview_key = None;
+                tab.archive_preview_tmp = None;
+            }
         }
         // FOCUS-3：后台检测线程写入的一次性降级提示，非阻塞取进状态栏一行；
         // 不弹窗、不打断操作，已有消息优先保留。

@@ -4904,7 +4904,7 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **决策**：建立 `OVERLAY-CONTRACT`（局部覆盖层只清自身矩形；圆角 `BorderType::Rounded` + `pane_border_style(true)` 焦点色；几何函数单一来源；全屏视图例外）。上下文菜单与文件详情均改为只清自身矩形；文件详情按正文行数居中（复用 `confirm_rect` 几何思路）。可行性：ratatui 原生支持圆角边框，主题焦点色已有 token，无需新依赖。
 - **不改动**：全屏视图与确认弹窗语义；鼠标命中几何（`context_menu_rect` 未变）；无新 crate/配置。
 
-## ARCHIVE-PREVIEW-2 待定 — 归档 VFS 内是否恢复预览（2026-12-21 用户质询）
+## ARCHIVE-PREVIEW-2 待定 — 归档 VFS 内是否恢复预览（2026-12-21 用户质询；已决策 A 并实施）
 
 - **结论（设计行为，非 bug）**：当前「归档内不支持预览」是 PVIEW-4（2026-12-16）的**有意契约变更**，不是本轮回归。证据：`ARCHIVE-CONTRACT` §8.1、`VIEW-CONTRACT` §4.4/§9、NOTES「PVIEW-4」。更早的 `ARCHIVE-CONTRACT` §3 允许成员 `w` 预览（等索引完成后打开），已被 §8.1 明确取代。
 - **现状**：① 物理目录中归档文件本身的预览 = 成员列表/元数据，不启动查看器（与用户要求一致）；② 已进入 `Location::Archive` 后 `w`/`:view` 被拒绝并提示「归档内不支持预览（避免嵌套）」。
@@ -4914,4 +4914,12 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
   - **B（保守）**：只允许文本类成员预览（扩展名/MIME 白名单），其它类型保持元数据面板；实现更小、内存风险更低。
   - **C（维持现状）**：保留 PVIEW-4，仅在提示/帮助中说明用 Enter 提取后用系统程序打开。
 - **影响（若选 A/B）**：需新任务批 `ARCHIVE-PREVIEW-2`：契约修订（ARCHIVE-CONTRACT §8.1 / VIEW-CONTRACT §4.4 / SPEC PVIEW-4）→ 恢复成员 hover 防抖提取与 `w` 预览（左右 pane）→ 回归与 ACCEPTANCE 同步；不改 frecency/存储，不新增 crate。
+
+### 决策与实现（2026-12-21，方案 A）
+
+- **用户决策**：选 A。归档文件被预览时保持成员列表、不启查看器；进入归档 VFS 后可再次预览；`yyp` 解压保持。
+- **实现**：恢复 `toggle_view_with_wait` 的索引等待分支（不再一律拒绝）；主循环恢复成员 hover 防抖提取块（`extract_member_to_temp`，key 缓存，离开/关闭清理）；`archive_member_preview_allowed` 拦截嵌套归档；右栏 `w` 的归档拦截移除。
+- **只允许一层**：成员若是归档则跳过提取，避免第二层解析；仍可 `l/Enter` 进入。
+- **64MB 口径**：`MAX_MEMBER_READ_BYTES` 只约束把成员整体读入内存的 `read`；临时副本与 `yyp`/`:extract` 走 `copy_to` 流式落盘，不受该上限约束（ARCHIVE-CONTRACT §3）。
+- **回归**：`archive_preview_2_w_inside_archive_vfs_toggles_view`、`archive_preview_2_nested_archive_member_guard`；`pview4_w_on_physical_archive_file_still_toggles_view` 保留。
 
