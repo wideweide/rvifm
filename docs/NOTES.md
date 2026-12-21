@@ -4812,7 +4812,7 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 
 
 
-## HELP-UX 根因 — `:help` 视图底色/无边框/状态栏/快捷键/搜索高亮（2026-12-21 用户蒸馏，待确认后执行）
+## HELP-UX 根因 — `:help` 视图底色/无边框/状态栏/快捷键/搜索高亮（2026-12-21 用户蒸馏并确认执行）
 
 - **来源**：用户对 `:help` 提出五项：底色调整与 rvifm 默认背景色相同；快捷键高亮显示；不用带边框；增加状态栏并把标题提示放入状态栏；ACCEPTANCE §17 未勾项 `j/k` 滚动、`/` 搜索 + `n/N` 循环定位实测 `/` 搜索后匹配内容未高亮。编号冲突检查：`HELP-UX` 前缀在 docs/ 与 src/ 零命中。
 - **只读核查（当前 HEAD）**：
@@ -4827,4 +4827,5 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
   - **快捷键高亮**：按行首 2 空格后的键位列（≥2 空格分隔说明列）识别，主题 `accent.primary` 加粗（缺失回退 16 色高亮），不硬编码 RGB；章节标题保留；描述/续行/普通段落默认样式。
   - **搜索高亮**：大小写不敏感子串（与 `help_find_match` 一致）；`HelpSearch` 输入期按 `input.trim()` 实时高亮（修正 `CmdInput::Continue` 不再触碰 `tab.viewer`），提交后 `HelpView` 保留全部匹配高亮，当前匹配行/命中用加粗更醒目；`n/N` 循环定位并更新当前匹配；`Esc`/空查询/关闭清除且不持久化。复用 `overlay_query_spans`/`overlay_query_spans_bold` 同源黄底黑字样式并可与快捷键/标题样式叠加。
   - **选区裁剪**：帮助正文区 = 全帧去掉底部状态栏行；拖选/复制不含状态栏，旧 `m126_2*` 断言更新为无边框正文区复制。
-  - **范围**：不新增 crate/配置项，不改帮助键位语义与 help.txt 文本；待用户确认后执行 HELP-UX-1..5，不自动发版。
+  - **实现落点（HELP-UX-4/5）**：帮助视图/搜索按键状态机抽为 `help_mode_key`（`run` 循环委托），`HelpView` 增 `current: Option<usize>` 记录当前匹配行；`HelpSearch` 输入期不改 `tab.viewer`，渲染按 `input.trim()` 实时高亮；`help_match_ranges` 按字符边界返回大小写不敏感子串字节区间，叠加 `overlay_query_spans` / `overlay_query_spans_bold`（当前匹配行加粗）；Esc/空查询清除搜索态与高亮。回归覆盖见 `help_ux_4_*`、`help_ux_5_status_bar_three_states_and_right_side_empty`、`feat4_help_view_renders_embedded_text_and_scroll`、`m467_help_overlay_opaque_and_search_input_visible`、`m126_2_help_drag_copies_visible_text`、`m126_2b_help_clip_excludes_border`。
+  - **范围**：不新增 crate/配置项，不改帮助键位语义与 help.txt 文本；HELP-UX-1..5 已完成（真实终端视觉复验人工 deferred，见 ACCEPTANCE HX-M），不自动发版。

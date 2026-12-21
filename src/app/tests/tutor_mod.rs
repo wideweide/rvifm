@@ -1140,11 +1140,11 @@ fn m126_2_help_drag_copies_visible_text() {
         row,
         modifiers: KeyModifiers::NONE,
     };
-    // 帮助页正文从第 1 行开始（第 0 行是标题边框）。
+    // HELP-UX-1：帮助正文自第 0 行起（无边框、无边框标题），拖选首行可见文本。
     handle_mouse(
         &mut state,
         &mode,
-        &ev(MouseEventKind::Down(MouseButton::Left), 2, 1),
+        &ev(MouseEventKind::Down(MouseButton::Left), 2, 0),
         &mut msg,
         area,
     );
@@ -1284,7 +1284,8 @@ fn m126_2b_preview_copy_excludes_border_and_gutter() {
     assert!(text.contains("# line"), "应含预览正文: {text:?}");
 }
 
-/// M126-2b：帮助覆盖层裁剪到边框内区——全选整屏复制不含四周边框线。
+/// M126-2b / HELP-UX-1/5：帮助覆盖层选区裁剪到正文区（状态栏上方全屏）——
+/// 全选复制包含首行正文、不含四周边框线，也不含底部状态栏 `HELP`。
 #[test]
 fn m126_2b_help_clip_excludes_border() {
     let (_tmp, mut state) = make_state(2);
@@ -1296,7 +1297,12 @@ fn m126_2b_help_clip_excludes_border() {
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(40, 12)).unwrap();
     draw_and_snapshot(&mut terminal, &mut state, &mode, None).unwrap();
     let area = ratatui::layout::Rect::new(0, 0, 40, 12);
-    let clip = crate::app::keys::inset1(area);
+    let clip = crate::app::render::help_body_area(area);
+    assert_eq!(
+        clip,
+        ratatui::layout::Rect::new(0, 0, 40, 11),
+        "选区裁剪=状态栏上方全屏（无边框）"
+    );
     let buf = state.screen_buf.as_ref().unwrap();
     let sel = crate::app::selection::TextSelection {
         start: (0, 0),
@@ -1304,8 +1310,10 @@ fn m126_2b_help_clip_excludes_border() {
         clip: Some(clip),
     };
     let text = crate::app::selection::extract_text(buf, sel);
+    assert!(text.contains("rvifm"), "应含首行正文: {text:?}");
     assert!(
         !text.contains('│') && !text.contains('─'),
         "帮助全选复制不应含边框线: {text:?}"
     );
+    assert!(!text.contains("HELP"), "选区裁剪应排除底部状态栏: {text:?}");
 }

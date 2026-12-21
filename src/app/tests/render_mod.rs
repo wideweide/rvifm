@@ -833,6 +833,37 @@ fn help_ux_4_search_highlights_live_commit_current_and_clear() {
         "状态栏: {status}"
     );
 
+    // n/N 同步 current 后，加粗从第 7 行切到第 8 行。
+    let committed_next = InputMode::HelpView {
+        scroll: 5,
+        search: Some("目录".to_owned()),
+        current: Some(7),
+    };
+    let mut tn2 = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 12)).unwrap();
+    tn2.draw(|frame| render(frame, &state, &committed_next, None))
+        .unwrap();
+    let bn2 = tn2.backend().buffer().clone();
+    let m1 = find_cell(&bn2, 1, "目").expect("非当前匹配行");
+    let m2 = find_cell(&bn2, 2, "目").expect("新的当前匹配行");
+    assert_eq!(bn2[(m1, 1)].bg, Color::LightYellow);
+    assert!(!bn2[(m1, 1)].modifier.contains(Modifier::BOLD));
+    assert_eq!(bn2[(m2, 2)].bg, Color::LightYellow);
+    assert!(bn2[(m2, 2)].modifier.contains(Modifier::BOLD));
+
+    // 输入仅空白（trim 后为空）时不高亮。
+    let blank = InputMode::HelpSearch {
+        input: "   ".to_owned(),
+        scroll: 5,
+    };
+    let mut tb = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 12)).unwrap();
+    tb.draw(|frame| render(frame, &state, &blank, None))
+        .unwrap();
+    let bb = tb.backend().buffer().clone();
+    assert!(
+        !bb.content.iter().any(|c| c.bg == Color::LightYellow),
+        "空白查询不应有搜索高亮"
+    );
+
     // 清除搜索后不再有黄底高亮。
     let cleared = InputMode::HelpView {
         scroll: 5,
@@ -845,6 +876,76 @@ fn help_ux_4_search_highlights_live_commit_current_and_clear() {
     let bn = tn.backend().buffer().clone();
     let n1 = find_cell(&bn, 1, "目").expect("清除后仍显示正文");
     assert_ne!(bn[(n1, 1)].bg, Color::LightYellow, "清除后无高亮");
+}
+
+#[test]
+fn help_ux_5_status_bar_three_states_and_right_side_empty() {
+    let (_tmp, state) = make_state(2);
+    let row_text = |buf: &ratatui::buffer::Buffer, y: u16| -> String {
+        (0..80u16).map(|x| buf[(x, y)].symbol()).collect()
+    };
+    let cases = [
+        (
+            InputMode::HelpView {
+                scroll: 0,
+                search: None,
+                current: None,
+            },
+            "帮助（j/k 滚动  / 搜索  n/N 跳转  q 返回）",
+        ),
+        (
+            InputMode::HelpSearch {
+                input: "filter".to_owned(),
+                scroll: 0,
+            },
+            "帮助  /filter（Enter 搜索  Esc 返回）",
+        ),
+        (
+            InputMode::HelpView {
+                scroll: 0,
+                search: Some("filter".to_owned()),
+                current: None,
+            },
+            "帮助  /filter（n/N 跳转）",
+        ),
+    ];
+    for (mode, hint) in cases {
+        let mut t = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 12)).unwrap();
+        t.draw(|frame| render(frame, &state, &mode, None)).unwrap();
+        let b = t.backend().buffer().clone();
+        let status = row_text(&b, 11);
+        assert!(status.starts_with(" HELP "), "左段 badge: {status:?}");
+        assert!(!status.contains('◀') && !status.contains('▶'), "无焦点图标");
+        // TestBackend 宽字符后续格以空格占位：去空白后比对内容。
+        let norm = |s: &str| s.chars().filter(|c| !c.is_whitespace()).collect::<String>();
+        assert_eq!(
+            norm(&status),
+            norm(&format!(" HELP {hint}")),
+            "中段标题提示应为 {hint:?}，实际 {status:?}"
+        );
+        // 右段留空：提示之后的格子全部为空格。
+        let used = 6 + unicode_width::UnicodeWidthStr::width(hint);
+        let tail: String = (used as u16..80).map(|x| b[(x, 11)].symbol()).collect();
+        assert!(tail.trim().is_empty(), "右段应留空: {tail:?}");
+        // 正文自首行起、无边框。
+        let all: String = (0..12u16)
+            .map(|y| row_text(&b, y))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(!all.contains('┌') && !all.contains('│') && !all.contains('─'));
+        assert!(row_text(&b, 0).contains("rvifm"), "首行正文");
+    }
+    // HelpSearch 输入行位于正文底部（状态栏上一行），不遮挡状态栏。
+    let search = InputMode::HelpSearch {
+        input: "filter".to_owned(),
+        scroll: 0,
+    };
+    let mut t = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 12)).unwrap();
+    t.draw(|frame| render(frame, &state, &search, None))
+        .unwrap();
+    let b = t.backend().buffer().clone();
+    assert!(row_text(&b, 10).contains("/filter"));
+    assert!(row_text(&b, 11).starts_with(" HELP "));
 }
 
 #[test]

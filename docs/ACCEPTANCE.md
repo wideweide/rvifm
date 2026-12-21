@@ -331,7 +331,7 @@
 ### FEAT-4 :help 全屏帮助视图
 
 - [x] `:help` 打开全屏帮助视图（不再是覆盖列表的弹窗）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
-- [ ] `j/k` 滚动；`/` 搜索 + `n/N` 循环定位。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 用户实测：`/` 搜索后匹配内容未高亮 → 已登记 HELP-UX 修复，修复后随 §231 复验）
+- [x] `j/k` 滚动；`/` 搜索 + `n/N` 循环定位。（2026-12-21 HELP-UX 修复：`/` 输入期实时高亮、提交后保留全部匹配并加粗当前匹配、`n/N` 循环定位、Esc/清空清除；自动化回归 `help_ux_4_*`/`help_ux_5_*` 通过；真实终端视觉复验 deferred（见 §231 HX-M））
 - [x] `q`/`Esc` 关闭返回原列表，光标与滚动位置与打开前一致。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
 - [x] 帮助视图与目录列表滚动状态独立，互不影响。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
 
@@ -2591,5 +2591,5 @@
 - [x] HX-2 底部 1 行状态栏：左段 `HELP`（无 ◀/▶）、中段随状态显示标题提示（默认/HelpSearch 输入/已提交搜索）、右段留空；STATUSLINE-CONTRACT §3 有 `HELP` 映射且帮助移出全屏豁免（2026-12-21 HELP-UX-2 完成：`feat4_help_view_renders_embedded_text_and_scroll`、`m467_help_overlay_opaque_and_search_input_visible`）
 - [x] HX-3 快捷键列以主题强调色加粗高亮，说明/续行默认样式，章节标题保留高亮，搜索高亮可叠加（2026-12-21 HELP-UX-3 完成：`feat4_help_view_renders_embedded_text_and_scroll` 断言快捷键 Yellow+BOLD/说明默认/标题 Cyan+BOLD；叠加由 HELP-UX-4 覆盖）
 - [x] HX-4 `/` 搜索输入期实时高亮全部匹配且不改 `tab.viewer`；Enter 提交后 HelpView 保留高亮与当前匹配加粗，`n/N` 循环定位，Esc/清空清除；`j/k` 滚动不破坏高亮（2026-12-21 HELP-UX-4 完成：`help_ux_4_search_live_submit_cycle_and_clear`、`help_ux_4_match_ranges_case_insensitive_and_unicode`、`help_ux_4_search_highlights_live_commit_current_and_clear`）
-- [ ] HX-5 回归测试同步（底色/无边框/状态栏/快捷键/搜索高亮/选区与 `feat4_help_view...`/`m467...`/`m126_2*`）；L0 全绿（待确认：HELP-UX-5）
-- [ ] HX-M 真实终端复验 `:help` 底色/无边框/状态栏/快捷键高亮与 `/` 匹配高亮、`n/N` 定位（人工验收 deferred）
+- [x] HX-5 回归测试同步（底色/无边框/状态栏/快捷键/搜索高亮/选区与 `feat4_help_view...`/`m467...`/`m126_2*`）；L0 全绿（2026-12-21 HELP-UX-5 完成：`help_ux_5_status_bar_three_states_and_right_side_empty`、`help_ux_4_*`、`feat4_help_view_renders_embedded_text_and_scroll`、`m467_help_overlay_opaque_and_search_input_visible`、`m126_2_help_drag_copies_visible_text`、`m126_2b_help_clip_excludes_border`）
+- [ ] HX-M 真实终端复验 `:help` 底色/无边框/状态栏/快捷键高亮与 `/` 匹配高亮、`n/N` 定位（人工验收 deferred；自动化 TestBackend 部分已由 HX-1..HX-5 覆盖）
