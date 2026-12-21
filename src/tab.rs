@@ -943,11 +943,37 @@ pub struct Tab {
     pub scroll_memory: std::collections::HashMap<Location, usize>,
 }
 
+/// RECENT-2：`o` 面板排序模式——Frecency（评分排序，默认）或 Recent
+/// （按 last_visit 时间倒序）；`:recent` 以 Recent 模式打开同一面板。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum FrecencySortMode {
+    #[default]
+    Frecency,
+    Recent,
+}
+
+impl FrecencySortMode {
+    pub fn toggled(self) -> Self {
+        match self {
+            FrecencySortMode::Frecency => FrecencySortMode::Recent,
+            FrecencySortMode::Recent => FrecencySortMode::Frecency,
+        }
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            FrecencySortMode::Frecency => "Frecency",
+            FrecencySortMode::Recent => "Recent",
+        }
+    }
+}
+
 /// M23-6：Frecency Pane 状态（焦点 pane 内嵌搜索，非浮层）。
 #[derive(Debug, Clone)]
 pub struct FrecencyPane {
     /// 打开时一次性读入的候选项。
     pub entries: Vec<crate::frecency::ScoredEntry>,
+    /// RECENT-2：排序模式（Frecency | Recent）。
+    pub sort_mode: FrecencySortMode,
     /// 搜索词（M23-1 多词分级过滤）。
     pub query: String,
     /// 可见结果光标。

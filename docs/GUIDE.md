@@ -99,9 +99,11 @@ iso 等按已有元数据，不伪造）。压缩文件尚未生成索引时预�
 
 ```
 o          打开 frecency 搜索区（目录/文件合并，按使用频率排序）
+M          在 frecency 面板的 Normal 态切换 Frecency / Recent 排序（Recent 按最后访问时间倒序；
+           搜索输入态 M 仍是输入字符；切换后光标尽量保持在同一路径）
 O          实时递归查找：后台流式扫描当前目录全部子文件，输入即时过滤（见下）
 :j / :J    同一搜索区；分别只显示目录 / 文件
-:recent    近期视角浮层（按最后访问时间倒序）
+:recent    以 Recent 排序模式打开同一 `o` 面板（按最后访问时间倒序）
 dd / u     删除/恢复 frecency 面板记录（非文件）；目录/搜索中的 dd/DD/删除也同步清理 frecency 记录，u 恢复
 yf/yn/yc/yC 复制光标结果的路径/名称/文件对象/文件内容（不跳转）
 gi         查找光标目录/文件所在 git 仓库并启动交互 git TUI
@@ -395,7 +397,7 @@ basename/全路径/文件对象/内容、`v/t/J/K` 选择标记、`u` 撤销；�
 ```
 o / :j / :J             焦点 pane 内嵌 frecency 搜索（见 §2.4）
 O                      实时递归查找（后台扫描 + 输入即时过滤，见 §2.4）
-:recent                  近期条目选择浮层
+:recent                  同一 `o` 面板的 Recent 排序模式（按最后访问时间倒序）
 m{字符}    标记焦点条目（".." 行 = 当前目录；写入时清除旧路径同 keyword）
 '{字符}    跳到该 keyword 的最高排名条目（目录 cd / 文件定位光标）
 :bmark <tag> / :bmarks [tag...] / :bmgo <tag...> / :delbmarks [! <path...>]
@@ -680,7 +682,7 @@ rvifm 只**检测并提示**，不会替你修改 tmux 状态、执行 `tmux set
 | 粘贴冲突 | 同名时弹选项：同路径 rename/skip/skip all；异路径另加 append the tail/overwrite/overwrite all |
 | 多选模型 | `v` 选连续区间 → `t` 提交为持久标记；`J`/`K` 标记当前并移动（count=N+1） |
 | 文件操作 | `yy` `p/P` `dd` `DD` `u` `cw` `:rename` `:replace` `:copy` `:move` `:link` `:mkdir` `:touch` `:mk` `y/yn/yf/yc/yC` |
-| 跳转 | `o` `:j/:J` `:recent` `'{字符}` `m{字符}` `:bmark` 族 `:cmdmark` |
+| 跳转 | `o` `:j/:J` `:recent`（Recent 模式） `M`（切换排序） `'{字符}` `m{字符}` `:bmark` 族 `:cmdmark` |
 | 标签/历史 | `:tabnew` `gt/gT` `:tabmove` `:histprev` `:histnext` `:history` |
 | 归档/对比/作业 | `:archive` `:compare` `dp/do` `:jobs` `:trash` |
 | 远端 | `:remote` |

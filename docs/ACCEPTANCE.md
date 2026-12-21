@@ -2615,3 +2615,13 @@
 - [x] D-6 容器内文件可编辑保存；编辑期间外部修改触发冲突提示；撤销边界符合定义（2026-12-21 DOCKER-6 完成：下载基线 + 上传前 mtime/size 比对，冲突不覆盖并提示，回归 `docker_6_upload_conflict_detection`；交互式 y/n 覆盖确认 SIMPLIFIED 未实现；真实编辑器流程归 D-M）
 - [x] D-7 DOCKER-CONTRACT/GUIDE/ACCEPTANCE/NOTES 一致（2026-12-21 DOCKER-7 完成：GUIDE §10 容器用法与只读/上限/撤销边界；harness_check 通过）
 - [ ] D-M 真实 Docker daemon 上的容器浏览/复制/编辑人工复验（人工验收 deferred；无 daemon 的 CI 只跑纯解析与错误分类测试）
+
+## 234. RECENT — `:recent` 收敛为 `o` 面板 Recent 排序模式（见 SPEC RECENT / FRECENCY-CONTRACT §10）
+
+- [x] RC-1 FRECENCY-CONTRACT 有 SortMode 定义、`M` 切换键与 `:recent` 入口；STATUSLINE-CONTRACT 有 `RECENT SEARCH/NORMAL/VISUAL/VIEW` 映射（2026-12-21 RECENT-1 完成）
+- [x] RC-2 `o` 面板 Normal 态 `M` 切换 Frecency/Recent，Search 态 `M` 为输入字符；`:recent` 以 Recent 模式打开同一 `o` 面板（2026-12-21 RECENT-2 完成：`recent_2_m_toggles_in_normal_but_not_search`、`recent_2_recent_pane_helper_and_statusline_mapping`）
+- [x] RC-3 切换后按 SortMode 重排（Recent 按 last_visit 倒序）并保持光标同路径；状态栏模式名/排序指示同步（2026-12-21 RECENT-3 完成：`recent_2_filter_orders_by_last_visit_in_recent_mode`、`recent_3_toggle_preserves_cursor_path`、`recent_2_statusline_and_title_reflect_sort_mode`）
+- [x] RC-4 GUIDE/help/tutor/ACCEPTANCE/NOTES 同步；L0 全绿（2026-12-21 RECENT-4 完成）
+- [ ] RC-M 真实终端复验 `:recent` 面板与 `M` 切换视觉/交互（人工验收 deferred；自动化 TestBackend 覆盖逻辑与渲染）
+- [x] DA-1 Docker 审计修复已合入并有回归：大文件 read 不静默截断 / read_range 范围读、容器 dd 可恢复、只读后端状态栏标记、空名/空列表提示、attach 失败清理会话（2026-12-21 DOCKER-AUDIT-1/2 完成）
+

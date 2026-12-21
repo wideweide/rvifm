@@ -1789,7 +1789,7 @@ impl AppState {
             if !(self.config.preview.frecency_preview || pane.preview_open) {
                 return None;
             }
-            let visible = crate::app::exec::filter_jump(&pane.entries, &pane.query);
+            let visible = crate::app::exec::filter_frecency_pane(pane);
             let path = visible.get(pane.cursor).map(|e| PathBuf::from(&e.path))?;
             return Some((path, pane.preview_focus));
         }

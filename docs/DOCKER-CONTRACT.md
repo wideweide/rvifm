@@ -45,6 +45,7 @@
 - 文本预览读取上限 `PREVIEW_LIMIT` = 512 KiB；超出只显示元数据（大小、mtime、类型），
   不拉取全文。
 - `read_range` 用于大文件局部预览；`metadata` 返回 size / mtime / is_dir。
+- 超出 `PREVIEW_LIMIT` 时 `read` 返回可读错误（提示「超过预览上限（仅显示元数据）」），**不静默截断**；`read_range` 按偏移/长度读取（exec `dd`；只读容器 archive 上限 128 MiB）。
 - 预览复用既有 `PreviewRenderer` 链路（文本高亮、图片回退、METADATA 面板），
   不新增独立预览路径。
 
@@ -72,7 +73,9 @@
 | 容器内路径不存在 | 可读错误 |
 | 容器内权限不足 | 可读错误 |
 
-- 非运行容器只读（仅 archive API）：不支持 exec、编辑、写入；状态栏/标题标明只读。
+- 非运行容器只读（仅 archive API）：不支持 exec、编辑、写入；状态栏右段显示 `只读`（`RemoteFs::is_read_only`）。
+- 容器内 `dd` 可恢复删除：`move_to_trash` 移至 `/tmp/rvifm-trash/<name>.rvt<nanos>`，`u` 恢复原位；永久删除走 `rm -f` / `rmdir`。
+- 空容器名（`:remote docker://` / `:docker attach`）与无容器列表（`:docker`）均给可读提示；进入容器失败时清理会话注册。
 
 ## 8. 撤销边界
 

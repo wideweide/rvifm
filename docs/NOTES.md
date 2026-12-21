@@ -4880,3 +4880,20 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **冲突检测**：下载打开副本时记录远端基线 `(mtime, size)`，随上传请求回传；上传前重新取 metadata，`upload_target_changed` 判定 mtime/size 变化或远端已消失 → **不覆盖**并提示「文件已被修改，未覆盖 …（如需覆盖请重新打开编辑）」。交互式 y/n 覆盖确认未实现（SIMPLIFIED）。
 - **撤销边界**：编辑上传走监听通道，不入撤销栈（既有 M23-9 语义）；粘贴上传的撤销与超限见 DOCKER-5。
 - **验证**：`docker_6_upload_conflict_detection`（无基线/一致/改 mtime/改 size/远端消失）。
+
+## RECENT 审计 — 审计发现 RECENT 收敛未落地并修复（2026-12-21 用户指令）
+
+- **审计发现**：用户早先要求的 `RECENT-1..4`（`:recent` 收敛为 `o` 面板 Recent 排序模式、`M` 切换、状态栏 RECENT 模式名、光标按路径保持）在 docs 与 src 中零命中——被后续 Docker 任务打断，既未登记也未实现。
+- **修复**：补登记 RECENT-1..4 并实现：`FrecencySortMode`（`src/tab.rs`）、`frecency_pane_for_jump`（`:recent` 以 Recent 模式打开同一面板，`o`/`:j`/`:J` 保持 Frecency）、`frecency_toggle_sort`（S2 Normal `M` 切换；S1 Search `M` 仍输入字符）、`filter_frecency_pane`（Recent 按 `last_visit` 倒序，过滤后保持顺序）、光标按路径保持、状态栏 `RECENT *` 映射与 `recent↓`、Normal 标题随 SortMode 显示。
+- **不改动**：frecency 评分/redb 存储/唯一写入入口；SEARCH-CONTRACT 搜索结果匹配度排序；无新 crate/配置。
+
+## DOCKER 审计 — Docker VFS 审计发现与修复（2026-12-21 用户指令）
+
+- **审计发现与修复**：
+  1. `DockerFs::read` 原实现超 PREVIEW_LIMIT 静默截断（`head -c`/tar take），大文件打开/下载可能写坏副本 → 改为先查 metadata，超限返回可读错误「超过预览上限（仅显示元数据）」；新增 `read_range`（exec `dd` 按块/字节范围读；archive 回退上限 128 MiB）保证复制分块读取正确。
+  2. 容器 `dd` 可恢复删除原走默认 `move_to_trash` → `Unimplemented`，实为不可用 → 实现 exec 暂存 `/tmp/rvifm-trash/<name>.rvt<nanos>` 的 `move_to_trash`/`restore_from_trash`（非运行容器仍只读拒绝）。
+  3. 非运行容器只读只在进入提示中出现、不持久 → `RemoteFs::is_read_only()` 默认 false、`DockerFs` 非运行返回 true，状态栏右段追加 `只读`。
+  4. `:remote docker://` 空容器名给出含糊 Docker 错误、`:docker` 无容器打开空选择器、`docker_attach` 进入失败残留会话 → 均改为可读提示/失败清理。
+- **保留的 SIMPLIFIED/限制**（DOCKER-CONTRACT 记录）：archive 目录列表为递归 tar，`LIST_CAP` 截断时只是部分列表（已提示）；exec `%m`/`%l` 权限/链接目标受 `RemoteEntry` 字段限制未展示；逐文件 tar 上传而非整选单流；编辑器覆盖采用拒绝覆盖而非交互 y/n 确认；编辑上传沿用既有不入撤销栈语义。
+- **回归**：`docker_4_read_limit_and_range_when_test_container_available`、`docker_5_trash_roundtrip_when_test_container_available`（busybox 实测；无 daemon 跳过）。
+

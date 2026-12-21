@@ -35,7 +35,7 @@ expected = "刚访问过的目录排名上升（frecency 按频率+近期排序�
 [[items]]
 id = "recent_view"
 prompt = "输入 `:recent` 回车。"
-expected = "打开\"近期\"视角：条目按最后访问时间倒序；选定后跳转。"
+expected = "打开同一 o 面板的 Recent 排序模式：条目按最后访问时间倒序；Normal 态按 M 可切回 Frecency。"
 
 [[items]]
 id = "selector_readonly"

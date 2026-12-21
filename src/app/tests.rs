@@ -42,6 +42,7 @@ fn frec_state_with(entries: Vec<crate::frecency::ScoredEntry>, query: &str) -> A
     let tmp = TempDir::new().unwrap();
     let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
     state.active_tab_mut().pane_frecency = Some(crate::tab::FrecencyPane {
+        sort_mode: crate::tab::FrecencySortMode::Frecency,
         entries,
         query: query.to_owned(),
         cursor: 0,
@@ -470,6 +471,7 @@ fn mock_remote_state() -> (TempDir, AppState) {
 
 fn frecency_pane_fixture(normal: bool, preview_focus: bool) -> crate::tab::FrecencyPane {
     crate::tab::FrecencyPane {
+        sort_mode: crate::tab::FrecencySortMode::Frecency,
         entries: Vec::new(),
         query: String::new(),
         cursor: 0,

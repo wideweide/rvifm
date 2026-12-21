@@ -21,7 +21,7 @@ expected = ":j 仅目录条目（独立目录时钟排名）、:J 仅文件条�
 [[items]]
 id = "recent_view"
 prompt = "输入 `:recent` 回车。"
-expected = "全部条目按最后访问时间倒序（含会话内合并）；选定后跳转。"
+expected = "打开同一 o 面板的 Recent 排序模式：条目按最后访问时间倒序（含会话内合并）；Normal 态按 M 可切回 Frecency。"
 
 [[items]]
 id = "selector_delete"

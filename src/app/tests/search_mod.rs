@@ -605,6 +605,7 @@ fn m551_search_input_line_has_border_and_caret() {
     let tmp = TempDir::new().unwrap();
     let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
     let pane = |normal: bool, query: &str| crate::tab::FrecencyPane {
+        sort_mode: crate::tab::FrecencySortMode::Frecency,
         entries: Vec::new(),
         query: query.to_owned(),
         cursor: 0,
@@ -1798,6 +1799,7 @@ fn m1076_normal_mode_ignores_printable_keys_except_slash() {
     let tmp = TempDir::new().unwrap();
     let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
     state.active_tab_mut().pane_frecency = Some(crate::tab::FrecencyPane {
+        sort_mode: crate::tab::FrecencySortMode::Frecency,
         entries: Vec::new(),
         query: "old".to_owned(),
         cursor: 0,

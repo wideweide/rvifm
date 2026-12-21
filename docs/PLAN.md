@@ -364,4 +364,5 @@
 | UX-FIX-1219 | 列表/交互细节、弹窗外保留、预览分类与鼠标滚轮区域（2026-12-19 用户蒸馏） | 4 项：根因/契约 · 列表与交互细节 · 弹窗/预览/滚轮 · 验收文档 | SPEC UX-FIX-1219 / FRECENCY/VIEW/COMMAND/SEARCH/ARCHIVE/LIST-CONTRACT | ✅ 完成（4/4，2026-12-19；L0 全过 1169 lib + 14 CLI；真实终端视觉/交互人工 deferred） | **不发布** |
 | HELP-UX | :help 视图默认底色/无边框/状态栏/快捷键与搜索高亮（2026-12-21 用户蒸馏） | 5 项：底色/无边框/选区裁剪 · 状态栏与标题提示 · 快捷键高亮 · `/` 搜索高亮与实时/循环 · 回归与验收同步 | SPEC HELP-UX / STATUSLINE-CONTRACT §3 | ✅ 完成（2026-12-21，5/5；真实终端视觉人工 deferred） | **不发布** |
 | DOCKER-VFS | Docker 容器 VFS（2026-12-21 用户蒸馏） | 7 项：契约/依赖/探测 · 入口与列举 · 列表双后端 · 预览 · 双向复制撤销 · 编辑冲突 · 文档验收 | SPEC DOCKER-VFS / DOCKER-CONTRACT | ✅ 完成（2026-12-21，7/7；真实容器人工复验 deferred） | **不发布** |
+| RECENT | `:recent` 收敛为 `o` 面板 Recent 排序模式（2026-12-21 用户确认；审计补登记） | 4 项：契约 · SortMode+M/`:recent` · 重排/光标/状态栏 · 文档验收 | SPEC RECENT / FRECENCY-CONTRACT §10 | ✅ 完成（2026-12-21，4/4；真实终端人工 deferred） | **不发布** |
 | HELP-VIM | :help 对齐 view 模式导航与 Esc 两段语义（2026-12-21 用户确认） | 4 项：gg/G 导航 · 状态栏位置计数 · Esc 先清搜索再退出 · 回归与文档同步 | SPEC HELP-VIM / STATUSLINE-CONTRACT §3 | ✅ 完成（2026-12-21，4/4；真实终端复验人工 deferred） | **不发布** |

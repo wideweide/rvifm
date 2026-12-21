@@ -110,6 +110,7 @@ fn m534_frecency_r_removes_record_not_file() {
     fs::write(&file, "A").unwrap();
     let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
     state.active_tab_mut().pane_frecency = Some(crate::tab::FrecencyPane {
+        sort_mode: crate::tab::FrecencySortMode::Frecency,
         entries: vec![crate::frecency::ScoredEntry {
             path: file.to_string_lossy().into_owned(),
             topic: "file".to_owned(),
@@ -219,6 +220,7 @@ fn m4912_frecency_title_filter_and_search_esc_keeps_query() {
     fs::write(tmp.path().join("alpha.txt"), "A").unwrap();
     let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
     state.active_tab_mut().pane_frecency = Some(crate::tab::FrecencyPane {
+        sort_mode: crate::tab::FrecencySortMode::Frecency,
         entries: vec![crate::frecency::ScoredEntry {
             path: tmp.path().join("alpha.txt").to_string_lossy().into_owned(),
             topic: "file".to_owned(),
@@ -377,6 +379,7 @@ fn m4915_frecency_dd_delete_and_u_restore() {
     fs::write(tmp.path().join("alpha.txt"), "A").unwrap();
     let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
     state.active_tab_mut().pane_frecency = Some(crate::tab::FrecencyPane {
+        sort_mode: crate::tab::FrecencySortMode::Frecency,
         entries: vec![crate::frecency::ScoredEntry {
             path: tmp.path().join("alpha.txt").to_string_lossy().into_owned(),
             topic: "file".to_owned(),
@@ -476,6 +479,7 @@ fn m34_5_frecency_pane_title_icons_and_query_echo() {
     let tmp = TempDir::new().unwrap();
     let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
     state.active_tab_mut().pane_frecency = Some(crate::tab::FrecencyPane {
+        sort_mode: crate::tab::FrecencySortMode::Frecency,
         entries: vec![
             crate::frecency::ScoredEntry {
                 path: "p".to_owned(),
@@ -555,6 +559,7 @@ fn m475_frecency_pane_is_borderless_and_click_matches_list() {
     let tmp = TempDir::new().unwrap();
     let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
     state.active_tab_mut().pane_frecency = Some(crate::tab::FrecencyPane {
+        sort_mode: crate::tab::FrecencySortMode::Frecency,
         entries: vec![crate::frecency::ScoredEntry {
             path: "alpha".to_owned(),
             topic: "file".to_owned(),
@@ -755,6 +760,7 @@ fn fix8_mouse_click_in_frecency_pane_jumps_focused_right_pane() {
     state.config.preview.fixed_side = false;
     state.active_tab_mut().focus = crate::tab::Focus::Right;
     state.active_tab_mut().pane_frecency = Some(crate::tab::FrecencyPane {
+        sort_mode: crate::tab::FrecencySortMode::Frecency,
         entries: vec![crate::frecency::ScoredEntry {
             path: target.to_string_lossy().into_owned(),
             topic: "dir".to_owned(),
@@ -1013,6 +1019,7 @@ fn m862_frecency_d_batch_and_dd_current() {
         })
         .collect();
     state.active_tab_mut().pane_frecency = Some(crate::tab::FrecencyPane {
+        sort_mode: crate::tab::FrecencySortMode::Frecency,
         entries,
         query: String::new(),
         cursor: 1,
@@ -1155,6 +1162,7 @@ fn fix18_frecency_fixture(n: usize, cursor: usize, visual: Option<usize>) -> App
         })
         .collect();
     state.active_tab_mut().pane_frecency = Some(crate::tab::FrecencyPane {
+        sort_mode: crate::tab::FrecencySortMode::Frecency,
         entries,
         query: String::new(),
         cursor,
@@ -1391,6 +1399,7 @@ fn m1053_first_row_score_is_visible() {
         last_visit: 0,
     };
     state.active_tab_mut().pane_frecency = Some(crate::tab::FrecencyPane {
+        sort_mode: crate::tab::FrecencySortMode::Frecency,
         entries: vec![entry("a.txt", 12.5), entry("b.txt", 3.0)],
         query: String::new(),
         cursor: 0,
@@ -1461,6 +1470,7 @@ fn m1055_multi_delete_focus_follows_below_item() {
         last_visit: 0,
     };
     let mut pane = crate::tab::FrecencyPane {
+        sort_mode: crate::tab::FrecencySortMode::Frecency,
         entries: (0..4).map(entry).collect(),
         query: String::new(),
         cursor: 1,
@@ -1532,6 +1542,7 @@ fn m1075_delete_and_bookmark_use_same_popup_confirm() {
     let tmp = TempDir::new().unwrap();
     let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
     let make = |confirm: FrecencyConfirm| crate::tab::FrecencyPane {
+        sort_mode: crate::tab::FrecencySortMode::Frecency,
         entries: Vec::new(),
         query: String::new(),
         cursor: 0,
@@ -1606,6 +1617,7 @@ fn m1112_selected_score_not_black_under_reverse() {
     let tmp = TempDir::new().unwrap();
     let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
     state.active_tab_mut().pane_frecency = Some(crate::tab::FrecencyPane {
+        sort_mode: crate::tab::FrecencySortMode::Frecency,
         entries: vec![ScoredEntry {
             path: tmp.path().join("a.txt").to_string_lossy().into_owned(),
             topic: "file".to_owned(),
@@ -1792,3 +1804,196 @@ fn search_ux6_frecency_normal_r_enters_replace() {
 }
 
 // ── CONTRACT-4：COMMAND-CONTRACT 差异修复回归 ──────────────────────────────
+
+#[test]
+fn recent_2_filter_orders_by_last_visit_in_recent_mode() {
+    let entries = vec![
+        crate::frecency::ScoredEntry {
+            path: "/old-high".to_owned(),
+            topic: "dir".to_owned(),
+            keyword: String::new(),
+            score: 100.0,
+            grade: crate::frecency::Grade::None,
+            last_visit: 100,
+        },
+        crate::frecency::ScoredEntry {
+            path: "/new-low".to_owned(),
+            topic: "dir".to_owned(),
+            keyword: String::new(),
+            score: 1.0,
+            grade: crate::frecency::Grade::None,
+            last_visit: 200,
+        },
+    ];
+    let mut state = frec_state_with(entries, "");
+    let paths = |state: &AppState| -> Vec<String> {
+        let pane = state.active_tab().pane_frecency.as_ref().unwrap();
+        crate::app::exec::filter_frecency_pane(pane)
+            .iter()
+            .map(|e| e.path.clone())
+            .collect()
+    };
+    // 默认 Frecency：保持传入的评分顺序。
+    assert_eq!(paths(&state), vec!["/old-high", "/new-low"]);
+    // Recent：按 last_visit 倒序。
+    state
+        .active_tab_mut()
+        .pane_frecency
+        .as_mut()
+        .unwrap()
+        .sort_mode = crate::tab::FrecencySortMode::Recent;
+    assert_eq!(paths(&state), vec!["/new-low", "/old-high"]);
+}
+
+#[test]
+fn recent_2_recent_pane_helper_and_statusline_mapping() {
+    let _guard = STORE_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let (_tmp, mut state) = make_state(1);
+    // :recent 打开焦点 pane 面板并处于 Recent 模式。
+    let pane = frecency_pane_for_jump(JumpKind::Recent, Vec::new());
+    assert_eq!(pane.sort_mode, crate::tab::FrecencySortMode::Recent);
+    let pane_f = frecency_pane_for_jump(JumpKind::Dir, Vec::new());
+    assert_eq!(pane_f.sort_mode, crate::tab::FrecencySortMode::Frecency);
+
+    let mut fixture = frecency_pane_fixture(true, false);
+    fixture.sort_mode = crate::tab::FrecencySortMode::Recent;
+    state.active_tab_mut().pane_frecency = Some(fixture);
+    let name = |state: &AppState| crate::app::render::statusline_mode_name(state.active_tab());
+    assert_eq!(name(&state), "RECENT NORMAL");
+    state
+        .active_tab_mut()
+        .pane_frecency
+        .as_mut()
+        .unwrap()
+        .normal = false;
+    assert_eq!(name(&state), "RECENT SEARCH");
+    state
+        .active_tab_mut()
+        .pane_frecency
+        .as_mut()
+        .unwrap()
+        .visual = Some(0);
+    assert_eq!(name(&state), "RECENT VISUAL");
+    state
+        .active_tab_mut()
+        .pane_frecency
+        .as_mut()
+        .unwrap()
+        .preview_focus = true;
+    assert_eq!(name(&state), "RECENT VIEW");
+}
+
+#[test]
+fn recent_2_m_toggles_in_normal_but_not_search() {
+    let _guard = STORE_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let entry = crate::frecency::ScoredEntry {
+        path: "/b".to_owned(),
+        topic: "dir".to_owned(),
+        keyword: String::new(),
+        score: 1.0,
+        grade: crate::frecency::Grade::None,
+        last_visit: 100,
+    };
+    let mut state = frec_state_with(vec![entry], "b");
+    // 空 store 时切换仍会切换 sort_mode（不 panic）。
+    let mut input = crate::app::InputState::default();
+    let mut msg = None;
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('M'),
+        KeyModifiers::NONE,
+    );
+    let pane = state.active_tab().pane_frecency.as_ref().unwrap();
+    assert_eq!(
+        pane.sort_mode,
+        crate::tab::FrecencySortMode::Recent,
+        "Normal 下 M 切换排序模式"
+    );
+    assert_eq!(pane.query, "b", "M 不改 query");
+    // 再切回 Frecency。
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('M'),
+        KeyModifiers::NONE,
+    );
+    assert_eq!(
+        state.active_tab().pane_frecency.as_ref().unwrap().sort_mode,
+        crate::tab::FrecencySortMode::Frecency
+    );
+
+    // S1（Search）下 M 作为输入字符进入 query，不切换排序。
+    state
+        .active_tab_mut()
+        .pane_frecency
+        .as_mut()
+        .unwrap()
+        .normal = false;
+    press_msg(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyCode::Char('M'),
+        KeyModifiers::NONE,
+    );
+    let pane = state.active_tab().pane_frecency.as_ref().unwrap();
+    assert_eq!(pane.sort_mode, crate::tab::FrecencySortMode::Frecency);
+    assert_eq!(pane.query, "bM", "Search 下 M 仍是输入字符");
+}
+
+#[test]
+fn recent_3_toggle_preserves_cursor_path() {
+    let _guard = STORE_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let tmp = TempDir::new().unwrap();
+    let db = tmp.path().join("frecency.redb");
+    let pending = tmp.path().join("events.pending");
+    let rec = |path: &str, ts: u64, clock: u64| crate::frecency::EntryRecord {
+        path: path.to_owned(),
+        topic: "dir".to_owned(),
+        kind: crate::frecency::EntryKind::Navigate,
+        ts,
+        clock,
+        keyword: String::new(),
+    };
+    crate::frecency::flush_visits_at(
+        &db,
+        &pending,
+        &[rec("/a", 100, 1), rec("/b", 200, 2), rec("/a", 300, 3)],
+    )
+    .unwrap();
+    let mut state = make_state(1).1;
+    state.frecency_db_override = Some(db);
+    let mut pane = frecency_pane_fixture(true, false);
+    pane.query = "b".to_owned();
+    pane.entries = vec![crate::frecency::ScoredEntry {
+        path: "/b".to_owned(),
+        topic: "dir".to_owned(),
+        keyword: String::new(),
+        score: 1.0,
+        grade: crate::frecency::Grade::None,
+        last_visit: 200,
+    }];
+    pane.cursor = 0;
+    state.active_tab_mut().pane_frecency = Some(pane);
+    let mut msg = None;
+    crate::app::keys::frecency_toggle_sort(&mut state, &mut msg);
+    let pane = state.active_tab().pane_frecency.as_ref().unwrap();
+    assert_eq!(pane.sort_mode, crate::tab::FrecencySortMode::Recent);
+    let visible = crate::app::exec::filter_frecency_pane(pane);
+    assert_eq!(
+        visible.get(pane.cursor).map(|e| e.path.as_str()),
+        Some("/b"),
+        "切换排序后光标仍指向同一路径条目"
+    );
+    crate::app::keys::frecency_toggle_sort(&mut state, &mut msg);
+    let pane = state.active_tab().pane_frecency.as_ref().unwrap();
+    assert_eq!(pane.sort_mode, crate::tab::FrecencySortMode::Frecency);
+    let visible = crate::app::exec::filter_frecency_pane(pane);
+    assert_eq!(
+        visible.get(pane.cursor).map(|e| e.path.as_str()),
+        Some("/b")
+    );
+}

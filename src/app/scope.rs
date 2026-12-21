@@ -52,7 +52,7 @@ pub(crate) fn grep_scope(state: &AppState) -> Result<(GrepScope, ScopeNote), Str
     }
     if let Some(pane) = tab.pane_frecency.as_ref() {
         // frecency 面板：只有 `v` 选区（锚点对可见结果下标），没有标记集合。
-        let visible = super::exec::filter_jump(&pane.entries, &pane.query);
+        let visible = super::exec::filter_frecency_pane(pane);
         let (positions, explicit) =
             selected_positions(&BTreeSet::new(), pane.visual, pane.cursor, visible.len());
         return Ok(roots_from_list(positions, explicit, |pos| {

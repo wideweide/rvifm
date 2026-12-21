@@ -1548,11 +1548,18 @@ pub(crate) fn register_remote_session(
 /// 连接 daemon、解析容器（不存在可读错误）、注册 `docker:<name>` 远端会话并进入 `/`；
 /// 非运行容器走 archive API 只读浏览。
 pub(crate) fn docker_attach(state: &mut AppState, name: &str) -> Result<String, String> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err("docker: 用法 :docker attach <容器名>（:docker 无参列出容器）".to_owned());
+    }
     let fs = crate::remote::docker::DockerFs::connect(name).map_err(|e| format!("docker: {e}"))?;
     let read_only = !fs.is_running();
     let remote = format!("{}{name}", crate::remote::docker::DOCKER_PREFIX);
     register_remote_session(state, &remote, Box::new(fs));
-    remote_enter(state, &remote, std::path::Path::new("/"))?;
+    if let Err(e) = remote_enter(state, &remote, std::path::Path::new("/")) {
+        state.remote_sessions.remove(&remote);
+        return Err(e);
+    }
     let truncated = state
         .remote_sessions
         .get(&remote)
@@ -2382,6 +2389,22 @@ pub(crate) fn filter_jump(
         })
         .collect();
     crate::frecency::ranked(&mut out);
+    out
+}
+
+/// RECENT-2/3：`o` 面板可见条目——按 SortMode 过滤；Recent 模式保持
+/// `last_visit` 时间倒序（同分按 score 降序，与 `load_jump_entries` 同源）。
+pub(crate) fn filter_frecency_pane(
+    pane: &crate::tab::FrecencyPane,
+) -> Vec<crate::frecency::ScoredEntry> {
+    let mut out = filter_jump(&pane.entries, &pane.query);
+    if pane.sort_mode == crate::tab::FrecencySortMode::Recent {
+        out.sort_by(|a, b| {
+            b.last_visit
+                .cmp(&a.last_visit)
+                .then_with(|| b.score.total_cmp(&a.score))
+        });
+    }
     out
 }
 
@@ -4652,6 +4675,11 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
                     let containers = client
                         .list_containers()
                         .map_err(|e| format!("docker: {e}"))?;
+                    if containers.is_empty() {
+                        return Ok(ExecOutcome::Done {
+                            msg: Some("docker: 无容器（daemon 已连接）".to_owned()),
+                        });
+                    }
                     Ok(ExecOutcome::DockerSelect { containers })
                 }
                 Some(sub) => match sub {
@@ -4693,6 +4721,12 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
                 Some(name) => {
                     // DOCKER-2：`:remote docker://<name>` 与 `:docker attach` 等价。
                     if let Some(container) = name.strip_prefix("docker://") {
+                        if container.trim().is_empty() {
+                            return Err(
+                                "remote: 用法 :remote docker://<容器名>（:docker 无参列出容器）"
+                                    .to_owned(),
+                            );
+                        }
                         let m = docker_attach(state, container)?;
                         return Ok(ExecOutcome::Done { msg: Some(m) });
                     }

@@ -20,7 +20,8 @@
 | `rvifm maintenance clean-tmp` | redb snapshot | 清理临时目录前缀记录 |
 | `rvifm init bash\|zsh\|fish\|powershell` | — | 输出 shell 集成脚本（cd-record + Ctrl-T + `j`/`ji`/`o`/`M` 导航函数；powershell 仅 cd-record + Ctrl-T，其中 Ctrl-T 同样调用 `list --topic dir --interactive`） |
 | `rvifm recent --topic <dir\|file\|cmd> --within <N> <path>` | redb events | 只读判断该 topic/path 是否在最近 N 秒有事件（退出 0/1；供 Neovim 5s 去重） |
-| TUI 内 `o` | redb DB | 交互选择 unified 历史（dir + file） |
+| TUI 内 `o` | redb DB | 交互选择 unified 历史（dir + file），默认 Frecency 排序模式 |
+| TUI 内 `:recent` | redb DB | 以 Recent 排序模式打开同一 `o` 面板（按 `last_visit` 倒序） |
 | TUI 内 `:` / `↑/↓` | cmd topic | 命令历史补全 |
 
 **范围**：rvifm 内置 frecency 模块自身。本文不涉及原独立 frecency 项目
@@ -236,3 +237,14 @@ ScoredEntry (运行时排序用)
 | 外部 `pick`/`list --interactive` 渲染 | 固定弹窗视口、不进入 alternate screen；弹窗内主题 surface 不透明；边框外终端内容保留；退出仅 Clear 弹窗区域并恢复光标；预览路径标题与左侧 Frecency/搜索标题同行 | `ux_fix_1219_pick_popup_preserves_outside_and_title_aligns` |
 | 外部选择器/TUI frecency/`O`/`:find` 候选名称 | 与目录列表同源 `FileTypeClass`/`filetype_style` 着色；选中反显行不叠前景色；查询命中黄底黑字，未命中片段保留类型色 | `ux_fix_1219_highlight_query_spans_styled_preserves_base_style` / `ux_fix_1219_file_type_class_for_path_matches_directory_listing` |
 | `:keyword` | TUI 命令移除（不在 `COMMAND_NAMES`/help/tutor/GUIDE）；路径书签统一 `:bmark` 族/`m<char>`/`'<char>`；`rvifm record --keyword` 与 shell `M` 保留；`'` 未命中提示不再引用 `:keyword` | `doc_metrics.py`（61/66，92.4%） |
+
+## 10. TUI 面板排序模式（RECENT-1，2026-12-21）
+
+- **SortMode**：TUI `o` 面板（`FrecencyPane`）持有排序模式 `Frecency | Recent`，默认 `Frecency`。
+  - `Frecency`：按既有 frecency 评分/分级排序（`o` / `:j` / `:J` 入口）。
+  - `Recent`：同一数据源（redb 只读重放 + 会话内访问合并）按 `last_visit` 时间倒序（同时间按 score 降序）；仅排序视图变化，不改变评分逻辑、存储或写入入口。
+- **入口**：`:recent` 以 `Recent` 模式打开焦点 pane 的同一 `o` 面板（不再使用独立浮层 UI）。
+- **`M` 切换键**：仅 S2（Normal）生效，切换 `Frecency ↔ Recent`；S1（Search）下 `M` 仍是输入字符（追加 query）；`preview_focus` / Visual / 二次确认期间不触发。
+- **重排与光标**：切换后从同一数据源重载目标模式条目并重排；光标尽量保持在同一 `path` 条目上（按过滤后列表定位），找不到则归 0。
+- **状态栏模式名**：按 SortMode 映射——`FRECENCY SEARCH/NORMAL/VISUAL/VIEW` ↔ `RECENT SEARCH/NORMAL/VISUAL/VIEW`；右段排序指示对应 `frecency↓` / `recent↓`。
+- **边界**：不改变 SEARCH-CONTRACT 的搜索结果排序（那是匹配度排序）；不持久化 SortMode（仅面板会话态）；不新增 crate/配置项。

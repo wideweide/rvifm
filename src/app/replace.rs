@@ -269,7 +269,7 @@ fn collect_frecency(state: &AppState) -> Result<Collected, String> {
         .pane_frecency
         .as_ref()
         .expect("调用方已判定 pane_frecency 存在");
-    let visible = super::exec::filter_jump(&pane.entries, &pane.query);
+    let visible = super::exec::filter_frecency_pane(pane);
     let len = visible.len();
     let positions: Vec<usize> = match pane.visual {
         Some(anchor) => {
@@ -1053,7 +1053,7 @@ pub(crate) fn sync_list_cursor(state: &mut AppState) {
         }
         ReplaceContext::Frecency => {
             if let Some(pane) = state.active_tab_mut().pane_frecency.as_mut() {
-                let found = super::exec::filter_jump(&pane.entries, &pane.query)
+                let found = super::exec::filter_frecency_pane(pane)
                     .iter()
                     .position(|entry| Path::new(&entry.path) == path);
                 if let Some(idx) = found {

@@ -1024,6 +1024,30 @@ fn docker_2_container_select_overlay_lists_and_highlights() {
 }
 
 #[test]
+fn recent_2_statusline_and_title_reflect_sort_mode() {
+    let (_tmp, mut state) = make_state(1);
+    let mut pane = frecency_pane_fixture(true, false);
+    pane.sort_mode = crate::tab::FrecencySortMode::Recent;
+    state.active_tab_mut().pane_frecency = Some(pane);
+    let mut t = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 12)).unwrap();
+    t.draw(|frame| render(frame, &state, &InputMode::Normal, None))
+        .unwrap();
+    let b = t.backend().buffer().clone();
+    let row_text = |y: u16| -> String {
+        (0..80u16)
+            .map(|x| b[(x, y)].symbol())
+            .collect::<String>()
+            .chars()
+            .filter(|c| !c.is_whitespace())
+            .collect()
+    };
+    let all: String = (0..12u16).map(row_text).collect::<Vec<_>>().join("|");
+    assert!(all.contains("RECENTNORMAL"), "状态栏模式名: {all}");
+    assert!(all.contains("recent↓"), "右段排序指示: {all}");
+    assert!(all.contains("Recent"), "面板标题显示 Recent: {all}");
+}
+
+#[test]
 fn feat4_help_view_renders_embedded_text_and_scroll() {
     // 颜色敏感（快捷键 fallback 断言）：与主题突变测试串行并复位默认主题。
     let _guard = crate::theme::TEST_LOCK

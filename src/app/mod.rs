@@ -21,6 +21,47 @@ pub(crate) use crate::state::AppState;
 pub(crate) use crate::tab::{Location, SearchState, Tab};
 pub(crate) use crate::{config, ops};
 
+/// RECENT-2：由跳转来源构造焦点 pane frecency 面板状态——`:recent` 以
+/// Recent 排序模式打开，`:j`/`:J`/`o` 以默认 Frecency 模式打开。
+pub(crate) fn frecency_pane_for_jump(
+    kind: JumpKind,
+    entries: Vec<crate::frecency::ScoredEntry>,
+) -> crate::tab::FrecencyPane {
+    crate::tab::FrecencyPane {
+        sort_mode: if kind == JumpKind::Recent {
+            crate::tab::FrecencySortMode::Recent
+        } else {
+            crate::tab::FrecencySortMode::Frecency
+        },
+        entries,
+        query: String::new(),
+        cursor: 0,
+        normal: false,
+        g_pending: None,
+        z_pending: false,
+        preview_zoom: false,
+        preview_metadata_only: false,
+        preview_focus: false,
+        preview_open: false,
+        preview_scroll: 0,
+        preview_query: None,
+        preview_match: 0,
+        d_pending: false,
+        y_pending: false,
+        y_count: None,
+        last_deleted: None,
+        r_pending: false,
+        last_keyword: None,
+        visual: None,
+        last_deleted_many: Vec::new(),
+        pending_confirm: None,
+        preview_visual: None,
+        preview_y_pending: false,
+        preview_last_path: None,
+        preview_debounce_since: None,
+    }
+}
+
 /// 判断按键是否请求退出：`q` 或 `Ctrl-C`。
 // AUDIT-5：app.rs 按职责分片（keys/exec/jobs/render/preview）——类型与
 // 事件循环 run() 留在根模块（子模块可见父模块私有项，零可见性改动）；
@@ -1685,7 +1726,7 @@ fn run_with_initial_mode(
             match pane_opt {
                 // SEARCH-UX-1：防抖判定抽成 settled_preview_target，与搜索视图共用。
                 Some(pane) => {
-                    let visible = crate::app::exec::filter_jump(&pane.entries, &pane.query);
+                    let visible = crate::app::exec::filter_frecency_pane(pane);
                     let path = visible
                         .get(pane.cursor)
                         .map(|entry| std::path::PathBuf::from(&entry.path));
@@ -2999,45 +3040,17 @@ fn run_with_initial_mode(
                                     }
                                 }
                                 Ok(ExecOutcome::OpenJump {
-                                    kind: JumpKind::Dir | JumpKind::File,
+                                    kind: kind @ (JumpKind::Dir | JumpKind::File | JumpKind::Recent),
                                     entries,
                                 }) => {
-                                    // FIX-8：:j/:J 与 o 共用焦点 pane frecency 面板。
+                                    // FIX-8 / RECENT-2：:j/:J/:recent 与 o 共用焦点 pane
+                                    // frecency 面板；`:recent` 以 Recent 排序模式打开。
                                     state.active_tab_mut().pane_frecency =
-                                        Some(crate::tab::FrecencyPane {
-                                            entries,
-                                            query: String::new(),
-                                            cursor: 0,
-                                            normal: false,
-                                            g_pending: None,
-                                            z_pending: false,
-                                            preview_zoom: false,
-                                            preview_metadata_only: false,
-                                            preview_focus: false,
-                                            preview_open: false,
-
-                                            preview_scroll: 0,
-                                            preview_query: None,
-                                            preview_match: 0,
-                                            d_pending: false,
-                                            y_pending: false,
-                                            y_count: None,
-                                            last_deleted: None,
-                                            r_pending: false,
-                                            last_keyword: None,
-                                            visual: None,
-                                            last_deleted_many: Vec::new(),
-
-                                            pending_confirm: None,
-                                            preview_visual: None,
-                                            preview_y_pending: false,
-                                            preview_last_path: None,
-                                            preview_debounce_since: None,
-                                        });
+                                        Some(frecency_pane_for_jump(kind, entries));
                                     mode = InputMode::Normal;
                                 }
                                 Ok(ExecOutcome::OpenJump { kind, entries }) => {
-                                    // :recent 保留其近期排序浮层语义。
+                                    // 其它 JumpKind（当前无命令产生）保留选择器回退。
                                     mode = InputMode::JumpSelect {
                                         input: String::new(),
                                         cursor: 0,
@@ -3972,6 +3985,7 @@ fn run_with_initial_mode(
                             // M23-6：o → 焦点 pane 进入 Frecency 内嵌搜索。
                             let tab = state.active_tab_mut();
                             tab.pane_frecency = Some(crate::tab::FrecencyPane {
+                                sort_mode: crate::tab::FrecencySortMode::Frecency,
                                 entries,
                                 query: String::new(),
                                 cursor: 0,

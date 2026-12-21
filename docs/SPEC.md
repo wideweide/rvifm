@@ -4432,3 +4432,18 @@ append_rules = [
 **执行顺序**：HELP-VIM-1 → HELP-VIM-2 → HELP-VIM-3 → HELP-VIM-4。
 
 **门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §232 验证。
+
+## RECENT — `:recent` 收敛为 `o` 面板的 Recent 排序模式（2026-12-21 用户确认；审计发现未落地后补执行；见 FRECENCY-CONTRACT §10 / NOTES「RECENT 审计」）
+
+**MUST**
+
+1. **RECENT-1 契约更新**：FRECENCY-CONTRACT 增加 SortMode 定义（Frecency | Recent）、`M` 切换键、`:recent` 同面板定位；STATUSLINE-CONTRACT 增加 `RECENT SEARCH/NORMAL/VISUAL/VIEW` 映射。
+2. **RECENT-2 面板 SortMode 与 `M` 切换**：`o` 面板（`FrecencyPane`）增加 SortMode 状态；S2（Normal）`M` 切换，S1（Search）下 `M` 仍为输入字符；`:recent` 以 Recent 模式打开同一面板，不重复实现 UI；`o`/`:j`/`:J` 保持 Frecency 模式。
+3. **RECENT-3 重排与光标保持**：切换排序后从同一数据源重载重排（Recent = `last_visit` 倒序），光标按路径保持在同一过滤后条目；状态栏模式名随 SortMode 映射；不改变 frecency 评分/存储与 SEARCH-CONTRACT 搜索结果排序。
+4. **RECENT-4 文档与回归**：GUIDE/help/tutor/ACCEPTANCE/NOTES 同步；`TestBackend`/状态机回归覆盖 `:recent` 面板模式、`M` 切换（Normal/Search）、顺序差异、光标保持、状态栏模式名；L0 全过。
+
+**SIMPLIFIED**：SortMode 仅面板会话态，不持久化、不新增配置；`:recent` 不保留旧独立浮层入口；帮助/命令补全文案沿用既有命令名。
+
+**OUT_OF_SCOPE**：改变 frecency 评分公式/存储/写入入口；搜索/查找结果按时间排序；新增用户配置项。
+
+**门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §234 验证。

@@ -193,6 +193,7 @@ fn m598_frecency_tab_enters_preview_and_backtab_is_disabled() {
     let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
     assert!(!state.config.preview.fixed_side);
     state.active_tab_mut().pane_frecency = Some(crate::tab::FrecencyPane {
+        sort_mode: crate::tab::FrecencySortMode::Frecency,
         entries: Vec::new(),
         query: String::new(),
         cursor: 0,
@@ -507,6 +508,7 @@ fn m521_frecency_default_opposite_preview_and_view_always_opposite() {
     assert!(!state.config.preview.fixed_side, "默认动态对侧");
     state.active_tab_mut().focus = crate::tab::Focus::Right;
     state.active_tab_mut().pane_frecency = Some(crate::tab::FrecencyPane {
+        sort_mode: crate::tab::FrecencySortMode::Frecency,
         entries: vec![crate::frecency::ScoredEntry {
             path: tmp.path().join("alpha.txt").to_string_lossy().into_owned(),
             topic: "file".to_owned(),
@@ -642,6 +644,7 @@ fn m491_frecency_preview_fixed_on_right() {
     let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
     state.config.preview.fixed_side = true;
     state.active_tab_mut().pane_frecency = Some(crate::tab::FrecencyPane {
+        sort_mode: crate::tab::FrecencySortMode::Frecency,
         entries: vec![crate::frecency::ScoredEntry {
             path: tmp.path().join("alpha.txt").to_string_lossy().into_owned(),
             topic: "file".to_owned(),
@@ -1987,6 +1990,7 @@ fn fix8_frecency_preview_uses_view_renderer_for_images_and_text() {
         let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
         state.image_engine = crate::image::ImageEngine::halfblocks();
         state.active_tab_mut().pane_frecency = Some(crate::tab::FrecencyPane {
+            sort_mode: crate::tab::FrecencySortMode::Frecency,
             entries: vec![crate::frecency::ScoredEntry {
                 path: path.to_string_lossy().into_owned(),
                 topic: "file".to_owned(),
@@ -2902,6 +2906,7 @@ fn m1051_frecency_overlay_keeps_opposite_pane_without_preview() {
     state.active_tab_mut().right =
         crate::tab::Pane::from_physical(right.path(), Config::default()).unwrap();
     state.active_tab_mut().pane_frecency = Some(crate::tab::FrecencyPane {
+        sort_mode: crate::tab::FrecencySortMode::Frecency,
         entries: vec![ScoredEntry {
             path: left
                 .path()
@@ -2974,6 +2979,7 @@ fn m1054_jk_moves_frecency_cursor_while_preview_focused() {
         last_visit: 0,
     };
     let mut pane = crate::tab::FrecencyPane {
+        sort_mode: crate::tab::FrecencySortMode::Frecency,
         entries: vec![entry("a.txt"), entry("b.txt"), entry("c.txt")],
         query: String::new(),
         cursor: 0,
@@ -3043,6 +3049,7 @@ fn m1073_tab_disabled_when_preview_closed_and_toggles_focus_when_open() {
     let tmp = TempDir::new().unwrap();
     let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
     state.active_tab_mut().pane_frecency = Some(crate::tab::FrecencyPane {
+        sort_mode: crate::tab::FrecencySortMode::Frecency,
         entries: Vec::new(),
         query: String::new(),
         cursor: 0,
@@ -3457,6 +3464,7 @@ fn m1081_view_image_renders_directly_frecency_keeps_metadata_quick() {
     // frecency 场景（预览未聚焦）：仍显示元数据快速提示。
     state.active_tab_mut().view_mode = false;
     state.active_tab_mut().pane_frecency = Some(crate::tab::FrecencyPane {
+        sort_mode: crate::tab::FrecencySortMode::Frecency,
         entries: Vec::new(),
         query: String::new(),
         cursor: 0,
@@ -3513,6 +3521,7 @@ fn m1113_frecency_preview_navigation_matches_view() {
         .md_preview
         .insert(path.clone(), (path.clone(), 40, md_lines));
     state.active_tab_mut().pane_frecency = Some(crate::tab::FrecencyPane {
+        sort_mode: crate::tab::FrecencySortMode::Frecency,
         entries: vec![crate::frecency::ScoredEntry {
             path: path.to_string_lossy().into_owned(),
             topic: "file".to_owned(),

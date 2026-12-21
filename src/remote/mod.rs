@@ -101,6 +101,11 @@ pub trait RemoteFs {
         false
     }
 
+    /// DOCKER-6：后端是否只读（非运行 Docker 容器为只读；默认 false）。
+    fn is_read_only(&self) -> bool {
+        false
+    }
+
     // ── M20：写操作（M19 阶段默认"未实现"，后端按需覆盖）──
 
     /// 写入文件（整文件覆盖；父目录须存在）。

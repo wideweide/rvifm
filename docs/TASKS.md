@@ -2404,3 +2404,18 @@
 - [x] HELP-VIM-2 位置计数：HELP 状态栏右段 DIM 显示 `当前行/总行数`，搜索生效时 `当前匹配/匹配总数`（无匹配 0/0，对齐 VIEW-CONTRACT §5）并同步 STATUSLINE-CONTRACT（见 SPEC HELP-VIM MUST 2；2026-12-21 完成：`help_position_label`，`help_ux_5_status_bar_three_states_and_position_counter`）
 - [x] HELP-VIM-3 Esc 两段：搜索生效（含 n/N 后）先清搜索/高亮/当前匹配并保留滚动，再 Esc 返回；`q` 始终返回；`g` 待决时 Esc 仅取消待决（见 SPEC HELP-VIM MUST 3；2026-12-21 完成：`help_vim_3_esc_clears_search_then_exits`）
 - [x] HELP-VIM-4 回归与文档同步：TestBackend 覆盖 gg/G、右段三态计数、Esc 两段；help.txt 使用说明同步；L0 全过，真实终端复验人工 deferred（见 SPEC HELP-VIM MUST 4；2026-12-21 完成：help.txt 帮助页导航说明更新，HV-M 人工 deferred）
+
+## RECENT — `:recent` 收敛为 `o` 面板 Recent 排序模式（2026-12-21 用户确认；审计发现未落地后补登记执行；见 SPEC RECENT / FRECENCY-CONTRACT §10 / NOTES「RECENT 审计」）
+
+> 来源：审计发现此前用户要求的 RECENT-1..4 既未登记也未实现（被后续批次打断）。编号冲突检查：`RECENT-` 前缀此前零命中。不新增 crate/配置项，不自动发版。
+
+- [x] RECENT-1 契约更新：FRECENCY-CONTRACT 增加 SortMode 定义、`M` 切换键、`:recent` 同面板入口；STATUSLINE-CONTRACT 增加 `RECENT SEARCH/NORMAL/VISUAL/VIEW` 映射（2026-12-21 完成）
+- [x] RECENT-2 面板 SortMode 与 `M` 切换：`FrecencyPane.sort_mode`；S2 Normal `M` 切换、S1 Search 下输入字符；`:recent` 以 Recent 模式打开同一 `o` 面板，`o`/`:j`/`:J` 默认 Frecency（2026-12-21 完成：`frecency_pane_for_jump`、`frecency_toggle_sort`）
+- [x] RECENT-3 重排与光标保持：`filter_frecency_pane` 按模式过滤/排序（Recent = last_visit 倒序）；切换后按路径保持光标；状态栏模式名与右段 `frecency↓`/`recent↓`（2026-12-21 完成：`recent_2_*`/`recent_3_*` 回归）
+- [x] RECENT-4 文档与验收同步：GUIDE/help/tutor/ACCEPTANCE/NOTES/STATE/PLAN 同步，L0 全过（2026-12-21 完成）
+
+## DOCKER-AUDIT — Docker VFS 审计修复（2026-12-21 用户指令；见 DOCKER-CONTRACT / NOTES「DOCKER 审计」）
+
+- [x] DOCKER-AUDIT-1 修复：不静默截断大文件（`read` 超 PREVIEW_LIMIT 报可读错误、`read_range` exec dd/archive 上限 128 MiB）；容器 dd 可恢复删除（`move_to_trash`/`restore_from_trash`）；非运行容器状态栏 `只读` 标记（`RemoteFs::is_read_only`）；`:remote docker://` 空名与 `:docker` 空列表可读提示；`docker_attach` 失败清理会话（2026-12-21 完成：`docker_4_read_limit_and_range_when_test_container_available`、`docker_5_trash_roundtrip_when_test_container_available`）
+- [x] DOCKER-AUDIT-2 契约/回归同步：DOCKER-CONTRACT 补只读状态栏/trash/预览超限错误/空名边界；测试与 NOTES 记录（2026-12-21 完成）
+

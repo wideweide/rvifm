@@ -521,10 +521,7 @@ pub(crate) fn frecency_preview_match_lines(pane: &crate::tab::FrecencyPane) -> V
     let Some(query) = pane.preview_query.as_ref() else {
         return Vec::new();
     };
-    let Some(entry) = filter_jump(&pane.entries, &pane.query)
-        .get(pane.cursor)
-        .cloned()
-    else {
+    let Some(entry) = filter_frecency_pane(pane).get(pane.cursor).cloned() else {
         return Vec::new();
     };
     let path = std::path::PathBuf::from(&entry.path);
@@ -542,7 +539,7 @@ pub(crate) fn frecency_preview_match_lines(pane: &crate::tab::FrecencyPane) -> V
 fn frecency_markdown_match_lines(state: &AppState) -> Option<Vec<usize>> {
     let pane = state.active_tab().pane_frecency.as_ref()?;
     let query = pane.preview_query.as_ref()?.to_lowercase();
-    let visible = filter_jump(&pane.entries, &pane.query);
+    let visible = filter_frecency_pane(pane);
     let entry = visible.get(pane.cursor)?;
     let path = std::path::PathBuf::from(&entry.path);
     if !matches!(
@@ -578,16 +575,14 @@ fn frecency_markdown_match_lines(state: &AppState) -> Option<Vec<usize>> {
 pub(crate) fn frecency_visible_entry(
     pane: &crate::tab::FrecencyPane,
 ) -> Option<crate::frecency::ScoredEntry> {
-    filter_jump(&pane.entries, &pane.query)
-        .get(pane.cursor)
-        .cloned()
+    filter_frecency_pane(pane).get(pane.cursor).cloned()
 }
 
 pub(crate) fn frecency_preview_line_count(state: &AppState) -> usize {
     let Some(pane) = state.active_tab().pane_frecency.as_ref() else {
         return 0;
     };
-    let visible = filter_jump(&pane.entries, &pane.query);
+    let visible = filter_frecency_pane(pane);
     let Some(entry) = visible.get(pane.cursor) else {
         return 0;
     };
@@ -1583,7 +1578,7 @@ pub(crate) fn frecency_delete_indices(
     indices: Vec<usize>,
     msg: &mut Option<String>,
 ) {
-    let visible = filter_jump(&pane.entries, &pane.query);
+    let visible = filter_frecency_pane(pane);
     let targets: Vec<_> = indices
         .iter()
         .filter_map(|i| visible.get(*i).cloned())
@@ -1609,10 +1604,50 @@ pub(crate) fn frecency_delete_indices(
         pane.last_deleted_many.push(entry.clone());
         pane.entries.retain(|e| e.path != entry.1);
     }
-    let remain: Vec<_> = filter_jump(&pane.entries, &pane.query);
+    let remain: Vec<_> = filter_frecency_pane(pane);
     let target = crate::tab::post_delete_cursor(&del_idx, visible.len());
     pane.cursor = target.min(remain.len().saturating_sub(1));
     *msg = Some(format!("已删除 {count} 条 frecency 记录（u 恢复）"));
+}
+
+/// RECENT-2/3：S2 Normal 下 `M` 切换 Frecency ↔ Recent 排序：从同一数据源
+/// 重载目标模式条目（Recent = last_visit 倒序），按路径保持光标条目。
+pub(crate) fn frecency_toggle_sort(state: &mut AppState, msg: &mut Option<String>) {
+    let (target, current_path) = {
+        let Some(pane) = state.active_tab().pane_frecency.as_ref() else {
+            return;
+        };
+        let visible = crate::app::exec::filter_frecency_pane(pane);
+        let current = visible.get(pane.cursor).map(|e| e.path.clone());
+        (pane.sort_mode.toggled(), current)
+    };
+    let kind = match target {
+        crate::tab::FrecencySortMode::Recent => JumpKind::Recent,
+        crate::tab::FrecencySortMode::Frecency => JumpKind::Unified,
+    };
+    let loaded = load_jump_entries(state, kind).map(without_cmd_topic);
+    let active = state.active;
+    let Some(pane) = state.tabs[active].pane_frecency.as_mut() else {
+        return;
+    };
+    match loaded {
+        Ok(entries) => {
+            pane.entries = entries;
+            pane.sort_mode = target;
+            pane.visual = None;
+            pane.g_pending = None;
+            pane.d_pending = false;
+            pane.y_pending = false;
+            pane.r_pending = false;
+            let visible = crate::app::exec::filter_frecency_pane(pane);
+            pane.cursor = current_path
+                .and_then(|p| visible.iter().position(|e| e.path == p))
+                .unwrap_or(0)
+                .min(visible.len().saturating_sub(1));
+            *msg = Some(format!("排序模式: {}", target.label()));
+        }
+        Err(e) => *msg = Some(format!("切换排序失败: {e}")),
+    }
 }
 
 pub(crate) fn frec_pane_key(
@@ -1653,6 +1688,23 @@ pub(crate) fn frec_pane_key(
             ReplaceKeyOutcome::NotReplace => {}
         }
     }
+    // RECENT-2：S2（Normal）`M` 切换 Frecency/Recent；S1（Search）下 M 仍是输入字符。
+    let sort_toggle_eligible = state.active_tab().pane_frecency.as_ref().is_some_and(|p| {
+        p.normal
+            && !p.preview_focus
+            && p.visual.is_none()
+            && p.pending_confirm.is_none()
+            && !p.r_pending
+    });
+    if sort_toggle_eligible
+        && key.kind == KeyEventKind::Press
+        && key.code == KeyCode::Char('M')
+        && !key.modifiers.contains(KeyModifiers::CONTROL)
+        && !key.modifiers.contains(KeyModifiers::ALT)
+    {
+        frecency_toggle_sort(state, msg);
+        return Outcome::Continue;
+    }
     // VIEW-LINE：直接按字段借用 tabs，才能同时借用 `viewer_goto_line`（方法调用
     // 会整体借用 state，导致两个可变借用冲突）。
     let active = state.active;
@@ -1684,7 +1736,7 @@ pub(crate) fn frec_pane_key(
             KeyCode::Char('y') | KeyCode::Enter => match confirm.action {
                 crate::tab::FrecencyConfirmAction::Delete(targets) => {
                     // LIST-CURSOR-1：批量删除后光标定位到区块后下一项；无则上方第一个。
-                    let visible = filter_jump(&pane.entries, &pane.query);
+                    let visible = filter_frecency_pane(pane);
                     let mut deleted_indices: Vec<usize> = targets
                         .iter()
                         .filter_map(|(_, p)| visible.iter().position(|e| &e.path == p))
@@ -1700,7 +1752,7 @@ pub(crate) fn frec_pane_key(
                         pane.last_deleted_many.push((topic.clone(), path.clone()));
                         pane.entries.retain(|e| e.path != *path);
                     }
-                    let remain = filter_jump(&pane.entries, &pane.query);
+                    let remain = filter_frecency_pane(pane);
                     let old_len = visible.len();
                     let target = crate::tab::post_delete_cursor(&deleted_indices, old_len);
                     pane.cursor = target.min(remain.len().saturating_sub(1));
@@ -1726,7 +1778,7 @@ pub(crate) fn frec_pane_key(
         }
         return Outcome::Continue;
     }
-    let visible_len = filter_jump(&pane.entries, &pane.query).len();
+    let visible_len = filter_frecency_pane(pane).len();
     let bottom = visible_len.saturating_sub(1);
     // M121：frecency 预览聚焦——复用共享预览 Nav（与 `:view` 同源）。
     if pane.preview_focus {
@@ -1884,7 +1936,7 @@ pub(crate) fn frec_pane_key(
                 }
                 KeyCode::Char('e') => {
                     // e 编辑当前文件；保留 visual 选区（与目录列表一致）。
-                    let visible = filter_jump(&pane.entries, &pane.query);
+                    let visible = filter_frecency_pane(pane);
                     if let Some(entry) = visible.get(pane.cursor) {
                         let path = std::path::PathBuf::from(&entry.path);
                         if path.is_file() {
@@ -1927,7 +1979,7 @@ pub(crate) fn frec_pane_key(
                 return Outcome::Continue;
             }
             KeyCode::Enter | KeyCode::Char('l') => {
-                let visible = filter_jump(&pane.entries, &pane.query);
+                let visible = filter_frecency_pane(pane);
                 let picked = visible.get(pane.cursor).cloned();
                 state.active_tab_mut().pane_frecency = None;
                 match picked {
@@ -1975,7 +2027,7 @@ pub(crate) fn frec_pane_key(
             KeyCode::Char('y') if pane.r_pending => {
                 // M59-9：确认清除 keyword（保留条目/分数），供 u 精确恢复。
                 pane.r_pending = false;
-                let visible = filter_jump(&pane.entries, &pane.query);
+                let visible = filter_frecency_pane(pane);
                 if let Some(entry) = visible.get(pane.cursor).cloned() {
                     match crate::frecency::set_keyword_topic_now(&entry.path, &entry.topic, "") {
                         Ok(()) => {
@@ -2005,7 +2057,7 @@ pub(crate) fn frec_pane_key(
             }
             KeyCode::Char('e') => {
                 // e：$EDITOR 打开光标结果文件。
-                let visible = filter_jump(&pane.entries, &pane.query);
+                let visible = filter_frecency_pane(pane);
                 if let Some(entry) = visible.get(pane.cursor) {
                     let path = std::path::PathBuf::from(&entry.path);
                     if path.is_file() {
@@ -2018,7 +2070,7 @@ pub(crate) fn frec_pane_key(
             KeyCode::Char('d') => {
                 // M86-2：v 多选后单键 d 立即批量删除（与目录列表一致）；
                 // 无多选时保持 dd 两键，dd 仅删当前条目。
-                let visible = filter_jump(&pane.entries, &pane.query);
+                let visible = filter_frecency_pane(pane);
                 if let Some(anchor) = pane.visual.take() {
                     pane.d_pending = false;
                     let hi = pane.cursor.max(anchor).min(visible.len().saturating_sub(1));
@@ -2049,7 +2101,7 @@ pub(crate) fn frec_pane_key(
             }
             KeyCode::Char('r') => {
                 // M59-9：r 仅清 keyword/mark（保留条目与分数），需 y 二次确认。
-                let visible = filter_jump(&pane.entries, &pane.query);
+                let visible = filter_frecency_pane(pane);
                 if let Some(entry) = visible.get(pane.cursor).cloned() {
                     if entry.keyword.is_empty() {
                         *msg = Some("该条目无 bookmark/mark 记录".to_owned());
@@ -2128,7 +2180,7 @@ pub(crate) fn frec_pane_key(
                 // YANK-ALIGN-3：选集与 yy 同源（Visual 选区 / 光标起 N 条）。
                 pane.y_pending = false;
                 let y_count = pane.y_count.take();
-                let visible = filter_jump(&pane.entries, &pane.query);
+                let visible = filter_frecency_pane(pane);
                 let selected: Vec<&crate::frecency::ScoredEntry> = if let Some(anchor) = pane.visual
                 {
                     let lo = anchor.min(pane.cursor);
@@ -2205,7 +2257,7 @@ pub(crate) fn frec_pane_key(
             KeyCode::Char('i') if pane.g_pending.is_some() => {
                 // M49-15：gi —— 查找光标目录/文件所在 git 仓库并调用交互工具。
                 pane.g_pending = None;
-                let visible = filter_jump(&pane.entries, &pane.query);
+                let visible = filter_frecency_pane(pane);
                 if let Some(entry) = visible.get(pane.cursor) {
                     let target = std::path::PathBuf::from(&entry.path);
                     let probe = if target.is_dir() {
@@ -2242,7 +2294,7 @@ pub(crate) fn frec_pane_key(
                 }
                 // M120-2：图片只显示元数据（尺寸/格式），其它类型直接显示内容；
                 // 焦点留在搜索区，Tab 才进入完整预览。
-                let visible = filter_jump(&pane.entries, &pane.query);
+                let visible = filter_frecency_pane(pane);
                 let is_image = visible
                     .get(pane.cursor)
                     .map(|e| crate::image::is_image_file(std::path::Path::new(&e.path)))
@@ -2304,7 +2356,7 @@ pub(crate) fn frec_pane_key(
             pane.g_pending = None;
         }
         KeyCode::Enter => {
-            let visible = filter_jump(&pane.entries, &pane.query);
+            let visible = filter_frecency_pane(pane);
             let picked = visible.get(pane.cursor).cloned();
             state.active_tab_mut().pane_frecency = None;
             match picked {
@@ -4898,7 +4950,7 @@ pub(crate) fn handle_mouse(
                 .pane_frecency
                 .as_ref()
                 .expect("frecency pane checked");
-            let visible = crate::app::exec::filter_jump(&pane.entries, &pane.query);
+            let visible = crate::app::exec::filter_frecency_pane(pane);
             let preview_visible = (state.config.preview.frecency_preview
                 || pane.preview_open
                 || crate::app::replace::viewer_in_frecency(state))
@@ -4976,10 +5028,11 @@ pub(crate) fn handle_mouse(
                 mouse.column,
                 mouse.row,
             ) {
-                let picked =
-                    state.active_tab().pane_frecency.as_ref().and_then(|pane| {
-                        filter_jump(&pane.entries, &pane.query).get(index).cloned()
-                    });
+                let picked = state
+                    .active_tab()
+                    .pane_frecency
+                    .as_ref()
+                    .and_then(|pane| filter_frecency_pane(pane).get(index).cloned());
                 if let Some(entry) = picked {
                     state.active_tab_mut().pane_frecency = None;
                     match jump_to(state, &entry) {

@@ -37,7 +37,8 @@ rvifm 帮助（vim 风格文件管理器）
   Tab             搜索区 ↔ 预览（预览内 j/k 滚动、/、n/N 搜索；Shift+Tab 切左右栏）
   dd / u          删除/恢复 frecency 记录（非文件）；yf/yn=路径/名称，yc=文件对象，yC=内容
   gi              查找光标目录/文件所在 git 仓库并启动交互 git TUI
-  :recent         近期视角（全部条目按最后访问时间倒序，含会话内跳转）
+  :recent         同一 o 面板的 Recent 排序模式（按最后访问时间倒序，含会话内跳转）
+  M               o 面板 Normal 态切换 Frecency / Recent 排序（搜索态 M 为输入字符）
   '{字符}         marks/bookmark 跳转（跳到该 keyword 的最高排名条目：
                   目录 cd、文件父目录定位光标；多字符 keyword 在
                   o/:j/:J 搜索中享有高优先级匹配）

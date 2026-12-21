@@ -15,7 +15,7 @@ use bollard::container::LogOutput;
 use bollard::exec::StartExecResults;
 use bollard::models::ExecConfig;
 use std::cell::Cell;
-use std::path::{Component, Path};
+use std::path::{Component, Path, PathBuf};
 
 /// remote 标识前缀：`docker:<container-name>`。
 pub(crate) const DOCKER_PREFIX: &str = "docker:";
@@ -267,10 +267,11 @@ impl DockerFs {
         Ok(out)
     }
 
-    /// DOCKER-4：archive 读取单个成员（受 PREVIEW_LIMIT 约束）。
-    fn read_archive(&self, path: &Path) -> Result<Vec<u8>, RemoteError> {
+    /// DOCKER-4：archive 读取单个成员（受 `limit` 字节约束）。
+    fn read_archive_cap(&self, path: &Path, limit: usize) -> Result<Vec<u8>, RemoteError> {
         use std::io::Read;
-        let bytes = self.download_tar(path, PREVIEW_LIMIT + 2048)?;
+        let cap = limit.saturating_add(4096);
+        let bytes = self.download_tar(path, cap)?;
         let mut ar = tar::Archive::new(bytes.as_slice());
         let entries = ar
             .entries()
@@ -285,7 +286,7 @@ impl DockerFs {
             }
             let mut data = Vec::new();
             entry
-                .take(PREVIEW_LIMIT as u64)
+                .take(limit as u64)
                 .read_to_end(&mut data)
                 .map_err(|e| RemoteError::Other(format!("tar 成员读取失败: {e}")))?;
             return Ok(data);
@@ -294,6 +295,34 @@ impl DockerFs {
             "容器内文件不存在: {}",
             path.display()
         )))
+    }
+
+    fn read_archive(&self, path: &Path) -> Result<Vec<u8>, RemoteError> {
+        self.read_archive_cap(path, PREVIEW_LIMIT)
+    }
+
+    /// DOCKER-5：exec 范围读取（dd；优先 1 MiB 块，未对齐时按字节跳过）。
+    fn read_range_exec(&self, path: &Path, offset: u64, len: u64) -> Result<Vec<u8>, RemoteError> {
+        if len == 0 {
+            return Ok(Vec::new());
+        }
+        let p = path.to_string_lossy().replace('\\', "/");
+        const BS: u64 = 1024 * 1024;
+        let (bs, skip, count) = if offset.is_multiple_of(BS) {
+            (BS, offset / BS, len.div_ceil(BS))
+        } else {
+            (1, offset, len)
+        };
+        let if_arg = format!("if={p}");
+        let bs_arg = format!("bs={bs}");
+        let skip_arg = format!("skip={skip}");
+        let count_arg = format!("count={count}");
+        let (out, code) = self.exec_capture(&["dd", &if_arg, &bs_arg, &skip_arg, &count_arg])?;
+        if code != 0 {
+            return Err(RemoteError::Other(format!("exec dd 退出码 {code}")));
+        }
+        let out = out.into_iter().take(len as usize).collect();
+        Ok(out)
     }
 
     /// 在容器内执行命令并捕获 stdout 与退出码。
@@ -477,12 +506,56 @@ impl RemoteFs for DockerFs {
     }
 
     fn read(&self, path: &Path) -> Result<Vec<u8>, RemoteError> {
+        // DOCKER-4：先看元数据——超过 PREVIEW_LIMIT 只给可读错误（仅元数据可用），
+        // 不静默截断也不拉取全文。
+        let meta = self.metadata(path)?;
+        if meta.is_dir {
+            return Err(RemoteError::Other(format!(
+                "是目录，不能读取: {}",
+                path.display()
+            )));
+        }
+        if meta.size > PREVIEW_LIMIT as u64 {
+            return Err(RemoteError::Other(format!(
+                "文件大小 {} 超过预览上限 {} 字节（仅显示元数据）",
+                meta.size, PREVIEW_LIMIT
+            )));
+        }
         if self.running
             && let Ok(data) = self.read_exec(path)
         {
             return Ok(data);
         }
         self.read_archive(path)
+    }
+
+    fn read_range(&self, path: &Path, offset: u64, len: u64) -> Result<Vec<u8>, RemoteError> {
+        if len == 0 {
+            return Ok(Vec::new());
+        }
+        let meta = self.metadata(path)?;
+        if meta.is_dir {
+            return Err(RemoteError::Other(format!(
+                "是目录，不能读取: {}",
+                path.display()
+            )));
+        }
+        if self.running
+            && let Ok(chunk) = self.read_range_exec(path, offset, len)
+        {
+            return Ok(chunk);
+        }
+        // archive 回退：整成员读取有上限（不静默截断）。
+        if meta.size > UNDO_MAX_BYTES {
+            return Err(RemoteError::Other(format!(
+                "只读容器文件 {} 字节超过上限 {}（无法范围读取）",
+                meta.size, UNDO_MAX_BYTES
+            )));
+        }
+        let data = self.read_archive_cap(path, meta.size as usize)?;
+        let start = (offset as usize).min(data.len());
+        let end = start.saturating_add(len as usize).min(data.len());
+        Ok(data[start..end].to_vec())
     }
 
     fn metadata(&self, path: &Path) -> Result<RemoteMeta, RemoteError> {
@@ -492,6 +565,38 @@ impl RemoteFs for DockerFs {
             return Ok(meta);
         }
         self.metadata_archive(path)
+    }
+
+    fn is_read_only(&self) -> bool {
+        !self.running
+    }
+
+    fn move_to_trash(&self, path: &Path) -> Result<std::path::PathBuf, RemoteError> {
+        // DOCKER-5：远端 dd 可恢复删除——容器内 /tmp/rvifm-trash 暂存。
+        self.ensure_writable()?;
+        let base = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "item".to_owned());
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let trash = PathBuf::from(format!("/tmp/rvifm-trash/{base}.rvt{nanos}"));
+        let dir = trash.parent().unwrap_or(Path::new("/tmp/rvifm-trash"));
+        let dir_s = dir.to_string_lossy().replace('\\', "/");
+        self.exec_ok(&["mkdir", "-p", &dir_s])?;
+        let from = path.to_string_lossy().replace('\\', "/");
+        let to = trash.to_string_lossy().replace('\\', "/");
+        self.exec_ok(&["mv", &from, &to])?;
+        Ok(trash)
+    }
+
+    fn restore_from_trash(&self, trash_path: &Path, orig: &Path) -> Result<(), RemoteError> {
+        self.ensure_writable()?;
+        let from = trash_path.to_string_lossy().replace('\\', "/");
+        let to = orig.to_string_lossy().replace('\\', "/");
+        self.exec_ok(&["mv", &from, &to])
     }
 }
 
@@ -768,6 +873,54 @@ mod tests {
         assert!(fs.metadata(&renamed).unwrap().size > 0);
         fs.remove_permanent(&renamed).expect("rm");
         assert!(fs.metadata(&renamed).is_err());
+        fs.remove_dir(dir).expect("rmdir");
+    }
+
+    /// DOCKER-5：容器内 dd 可恢复删除（move_to_trash → restore_from_trash）。
+    #[test]
+    fn docker_5_trash_roundtrip_when_test_container_available() {
+        let Ok(fs) = DockerFs::connect("rvifm-docker-test") else {
+            return;
+        };
+        if !fs.is_running() {
+            return;
+        }
+        let dir = Path::new("/tmp/rvifm-docker-trash-test");
+        fs.create_dir(dir).expect("mkdir");
+        let file = dir.join("del.txt");
+        fs.write(&file, b"bye\n").expect("write");
+        let trash = fs.move_to_trash(&file).expect("move_to_trash");
+        assert!(fs.metadata(&file).is_err(), "原路径已移走");
+        assert!(fs.metadata(&trash).unwrap().size == 4);
+        fs.restore_from_trash(&trash, &file).expect("restore");
+        assert_eq!(fs.read(&file).unwrap(), b"bye\n");
+        fs.remove_permanent(&file).expect("rm");
+        fs.remove_dir(dir).expect("rmdir");
+    }
+
+    /// DOCKER-4/5：超过 PREVIEW_LIMIT 的 read 返回可读错误（不静默截断），
+    /// read_range 仍可范围读取。
+    #[test]
+    fn docker_4_read_limit_and_range_when_test_container_available() {
+        let Ok(fs) = DockerFs::connect("rvifm-docker-test") else {
+            return;
+        };
+        if !fs.is_running() {
+            return;
+        }
+        let dir = Path::new("/tmp/rvifm-docker-big-test");
+        fs.create_dir(dir).expect("mkdir");
+        let file = dir.join("big.bin");
+        let data: Vec<u8> = (0..(PREVIEW_LIMIT + 4096))
+            .map(|i| (i % 251) as u8)
+            .collect();
+        fs.write(&file, &data).expect("write big");
+        assert!(fs.metadata(&file).unwrap().size > PREVIEW_LIMIT as u64);
+        let err = fs.read(&file).unwrap_err();
+        assert!(err.to_string().contains("预览上限"), "{err}");
+        let chunk = fs.read_range(&file, 1024, 64).unwrap();
+        assert_eq!(chunk, data[1024..1088]);
+        fs.remove_permanent(&file).expect("rm");
         fs.remove_dir(dir).expect("rmdir");
     }
 

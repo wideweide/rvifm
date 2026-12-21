@@ -41,6 +41,8 @@
 | 目录列表 | Visual | `VISUAL` |
 | frecency | Search 输入中 | `FRECENCY SEARCH` |
 | frecency | Normal 导航 | `FRECENCY NORMAL` |
+| frecency（Recent 模式） | Search 输入中 | `RECENT SEARCH` |
+| frecency（Recent 模式） | Normal 导航 | `RECENT NORMAL` |
 | VIEW-CONTRACT | S1，预览开启但焦点在列表 | `NORMAL` / `VISUAL`（与目录列表一致；仅焦点在查看区才显示 `VIEW`） |
 | VIEW-CONTRACT | S2/S3，焦点在 `:view` 查看区 | `VIEW` |
 | VIEW-CONTRACT | S2/S3，焦点在 frecency 查看区 | `FRECENCY VIEW` |
@@ -64,6 +66,8 @@
 | SEARCH-CONTRACT | S3 Visual 选择 | `GREP VISUAL` |
 | SEARCH-CONTRACT | S2'/S3' 焦点在查看区 | `GREP VIEW` |
 | frecency | Visual 选择（v 进入） | `FRECENCY VISUAL` |
+| frecency（Recent 模式） | Visual 选择（v 进入） | `RECENT VISUAL` |
+| frecency（Recent 模式） | 预览区焦点 | `RECENT VIEW` |
 | COMMAND-CONTRACT | `:replace` 交互输入（REPLACE-2） | `REPLACE` |
 | COMMAND-CONTRACT | `:replace` 确认流程（REPLACE-4） | `REPLACE CONFIRM` |
 | tutor（全屏覆盖层） | 向导模式 | 不渲染状态栏（独立覆盖层约定，见下） |
@@ -73,6 +77,10 @@
 **全屏覆盖层豁免**：确认框、菜单、向导、归档对话框、作业菜单/详情（`:jobs`）、暂存区菜单（`:trash`）、传输队列与 `:du`/`:dup` 结果视图等全屏/居中弹窗在绘制前 `Clear` 其区域并以主题 surface/bg 铺满，使用标题或底栏承载按键提示，**不渲染本契约的三段式状态栏**（见 SPEC STATUSLINE-3SEG SIMPLIFIED 与 OVERLAY-OPAQUE）。因此 `TUTOR` / `ARCHIVE` 等覆盖层不进入上表映射；若未来需要为覆盖层增加状态栏，须先在本表加映射行并同步实现。
 
 **帮助视图状态栏（HELP-UX）**：`:help` 不再豁免——底部固定 1 行状态栏，按本契约三段式布局：左段 badge 仅显示模式名 `HELP`（全屏帮助无 pane 焦点，不显示 `◀`/`▶`）；中段显示标题提示（`HelpView` 无搜索 `帮助（j/k 滚动  / 搜索  n/N 跳转  q 返回）`；`HelpSearch` 输入中 `帮助  /{query}（Enter 搜索  Esc 返回）`；已提交搜索 `帮助  /{query}（n/N 跳转）`）；右段显示位置计数（DIM，与其它状态栏 N/M 同源：无搜索 `{scroll+1}/{总行数}`；搜索生效 `{当前匹配}/{匹配行总数}`，无匹配 `0/0`，见 SPEC HELP-VIM MUST 2 与 VIEW-CONTRACT §5）。正文占状态栏上方全屏且无边框、背景为 rvifm 默认背景（SPEC HELP-UX MUST 1–2）。该状态栏中段是快捷键提示的允许位置（覆盖层底栏例外）。
+
+**RECENT 模式名映射（RECENT-1）**：TUI `o` 面板按 SortMode 映射模式名前缀——`Frecency` 模式用 `FRECENCY *`，`Recent` 模式（`:recent` 或 `M` 切换后）用 `RECENT *`（SEARCH/NORMAL/VISUAL/VIEW 对应）。右段排序指示同步显示 `frecency↓` / `recent↓`。
+
+**只读后端标记（DOCKER-6）**：焦点栏位于只读远端后端（如未运行 Docker 容器）时，右段文件信息组追加 `只读`。
 
 **复杂视图注记**：`:compare` 结果复用目录列表 Normal/Visual 状态，badge 仍为 `NORMAL`/`VISUAL`，中段显示 `[compare: N 项]`；`:remote` 远端目录沿用 Normal/Visual 浏览状态（标题栏显示远端位置，仅口令输入为 `REMOTE PASS`、首连指纹确认为 `REMOTE FINGERPRINT`）；`:thumbs` 网格虽在 VIEW-CONTRACT 记为 S4，但焦点仍在列表，badge 为 `NORMAL`，移动焦点格的瞬时消息「缩略图 i/N」显示在中段。
 

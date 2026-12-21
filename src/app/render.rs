@@ -2503,7 +2503,7 @@ pub(crate) fn render_frecency_panes_with_msg(
     frame.render_widget(Paragraph::new(Line::from(tab_spans)), tab_bar_area);
 
     // 焦点 pane：Frecency 搜索 UI。
-    let visible = filter_jump(&pane.entries, &pane.query);
+    let visible = filter_frecency_pane(pane);
     // M105-2：标题栏即输入框——与 Normal 模式同尺寸（1 行），不再在底部预留
     // 3 行。单行空间不够画完整边框，退化为底横线表示输入态。
     let [topline, inner] =
@@ -2519,7 +2519,8 @@ pub(crate) fn render_frecency_panes_with_msg(
         };
         // 焦点 pane 在双栏下约半屏宽，标题须精简才能显示 filter 信息。
         // FIX-A4-2：同上——标题栏不含 NORMAL/VISUAL 模式名。
-        let title = format!("Frecency{filter}");
+        // RECENT-2：标题随 SortMode 显示 Frecency / Recent。
+        let title = format!("{}{filter}", pane.sort_mode.label());
         frame.render_widget(
             Paragraph::new(Line::from(Span::from(title))).style(title_base),
             topline,
@@ -2894,17 +2895,28 @@ pub(crate) fn statusline_badge_style() -> Style {
 /// 此函数即映射表的代码形态）。
 pub(crate) fn statusline_mode_name(tab: &crate::tab::Tab) -> &'static str {
     if let Some(p) = &tab.pane_frecency {
+        // RECENT-2：模式名按 SortMode 映射（FRECENCY* ↔ RECENT*）。
+        let recent = p.sort_mode == crate::tab::FrecencySortMode::Recent;
         if p.preview_focus {
-            return "FRECENCY VIEW";
+            return if recent {
+                "RECENT VIEW"
+            } else {
+                "FRECENCY VIEW"
+            };
         }
         // FIX-VISUAL-STATUS：frecency Visual → FRECENCY VISUAL（SEARCH-CONTRACT §4.7b）。
         if p.visual.is_some() {
-            return "FRECENCY VISUAL";
+            return if recent {
+                "RECENT VISUAL"
+            } else {
+                "FRECENCY VISUAL"
+            };
         }
-        return if p.normal {
-            "FRECENCY NORMAL"
-        } else {
-            "FRECENCY SEARCH"
+        return match (recent, p.normal) {
+            (true, true) => "RECENT NORMAL",
+            (true, false) => "RECENT SEARCH",
+            (false, true) => "FRECENCY NORMAL",
+            (false, false) => "FRECENCY SEARCH",
         };
     }
     if tab.preview_focus {
@@ -3014,7 +3026,7 @@ fn statusline_file_info_span(
     let (pos, total) = if let Some((cur, tot, _)) = state.preview_status_counts() {
         (cur, tot)
     } else if let Some(pane) = &tab.pane_frecency {
-        let visible = crate::app::exec::filter_jump(&pane.entries, &pane.query);
+        let visible = crate::app::exec::filter_frecency_pane(pane);
         (
             if visible.is_empty() {
                 0
@@ -3047,6 +3059,15 @@ fn statusline_file_info_span(
     } else {
         ""
     };
+    // DOCKER-6：非运行容器只读——状态栏右段标明 `只读`。
+    if let Location::Remote { remote, .. } = tab.focused_location()
+        && state
+            .remote_sessions
+            .get(remote)
+            .is_some_and(|b| b.is_read_only())
+    {
+        parts.push("只读".to_owned());
+    }
     parts.push(match sort_prefix {
         Some(s) => format!("{s} {page_prefix}{pos}/{total}"),
         None => format!("{page_prefix}{pos}/{total}"),
@@ -3064,9 +3085,14 @@ fn statusline_file_info_span(
 /// 搜索结果 / 替换 / 其它无排序概念视图：None（不加占位符）。
 fn statusline_sort_prefix(state: &AppState, tab: &crate::tab::Tab) -> Option<String> {
     use crate::tab::SortField;
-    // frecency 面板仅降序。
-    if tab.pane_frecency.is_some() && state.preview_status_counts().is_none() {
-        return Some("frecency↓".to_owned());
+    // frecency / recent 面板仅降序（按 SortMode 显示排序字段）。
+    if let Some(pane) = &tab.pane_frecency
+        && state.preview_status_counts().is_none()
+    {
+        return Some(match pane.sort_mode {
+            crate::tab::FrecencySortMode::Frecency => "frecency↓".to_owned(),
+            crate::tab::FrecencySortMode::Recent => "recent↓".to_owned(),
+        });
     }
     // 目录列表首个排序字段；无显式排序 = 默认名称升序（name↑）。
     let specs = tab.focused_sort().unwrap_or_default();
