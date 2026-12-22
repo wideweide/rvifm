@@ -4950,3 +4950,10 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **实现**：`undo_last` 成功路径由 `tab.refresh`（仅左栏槽位）改为 `refresh_tab_panes`（双 pane；右栏投影期间延迟到 swap-back）；`run_context_menu_action` 的 Copy/Move 成功后切焦点到对侧并写目标栏 `pending_focus_name`，再刷新定位。
 - **回归**：`rclick_ux_2_copy_focuses_target_and_undo_refreshes_both_panes`；扩展 `feat3_context_menu_actions_copy_move_rename_delete`（断言目标栏定位与撤销后 entries 立即移除）。L0 1220 lib + 14 CLI 串行全过。
 - **人工复验**：2026-12-22 用户在真实终端确认撤销后副本立即消失、Copy/Move 后焦点落在目标条目（ACCEPTANCE RCK-M2 勾选）。
+
+## AM2-5 — 归档创建丢失源 mtime（2026-12-22 用户实测）
+
+- **复现**：左栏 `/home/dlt/Downloads/tmp/publish`、右栏 `/home/dlt/Source/yzw/`，`v` 选中 `integration`/`test`，`:archive` 生成 `yzw.zip`；`l/Enter` 进入 VFS，成员无日期。
+- **根因**：`ops::pack_zip` 使用 `SimpleFileOptions::default()`，zip 写端 `last_modified_time` 为 `DateTime::DEFAULT`（1980-01-01）；读取端按 ARCHIVE-META-2 哨兵规则把 ≤1980 视为“未存时间”→ 显示 `-`。写端从未读取源文件 mtime（tar 由 header 保留；7z 条目也是 `ArchiveEntry::new()` 未带时间）。
+- **决策**：创建归档时逐条目写入源 mtime：zip 用 `DateTime::from_date_and_time`（本地时区，1980..=2107 之外不写）；7z 改用 `ArchiveEntry::from_path` 保留 `last_modified_date`；zip 同时写 Unix mode（0o777 掩码）以保留可执行位。不伪造不可表示的时间。
+- **回归**：`am25_archive_creation_preserves_source_mtime_and_mode`（zip 与 7z 往返 mtime；zip 0o755 exec 位；读端显示非 `-`）。L0 1221 lib + 14 CLI 串行全过。

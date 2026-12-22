@@ -96,10 +96,22 @@ pub fn normalize_inner(inner: &str) -> String {
     out.join("/")
 }
 
-/// ARCHIVE-META：公历日期 → Unix epoch 秒（UTC）。
-/// 简化算法：从 1970-01-01 累加天数 + 当日秒数。
-/// 用于 zip dos DateTime 转 mtime（zip DateTime 无 epoch API）。
+/// ARCHIVE-META：公历日期 → Unix epoch 秒。zip DOS 时间按规范是本地时间，
+/// 用系统时区解释（与显示端 `format_mtime` 的本地时区一致，避免双重偏移）；
+/// 时区不可用时回退为按 UTC 字段累加。
 fn dos_datetime_to_epoch(year: i32, month: u8, day: u8, hour: u8, minute: u8, second: u8) -> u64 {
+    if let Ok(dt) = jiff::civil::DateTime::new(
+        year as i16,
+        month as i8,
+        day as i8,
+        hour as i8,
+        minute as i8,
+        second as i8,
+        0,
+    ) && let Ok(z) = dt.to_zoned(jiff::tz::TimeZone::system())
+    {
+        return z.timestamp().as_second().max(0) as u64;
+    }
     let days = days_since_epoch(year, month, day);
     let secs = (hour as u64) * 3600 + (minute as u64) * 60 + second as u64;
     (days as u64) * 86400 + secs
@@ -2840,6 +2852,61 @@ mod tests {
     }
 
     #[test]
+    fn am25_archive_creation_preserves_source_mtime_and_mode() {
+        // AM2-5：`:archive` 写端必须保留源条目 mtime/权限，否则 VFS 显示 `-`
+        //（写端默认 1980 被读取端当作“未存时间”哨兵）。
+        let tmp = TempDir::new().unwrap();
+        let file = tmp.path().join("a.txt");
+        std::fs::write(&file, "AAA").unwrap();
+        let stamp = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
+        std::fs::File::options()
+            .write(true)
+            .open(&file)
+            .unwrap()
+            .set_times(std::fs::FileTimes::new().set_modified(stamp))
+            .unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        // 期望值：写端按本地时区取 DOS 字段，读取端按 UTC 还原（同一套私有换算）。
+        let z = jiff::Timestamp::from_second(1_700_000_000)
+            .unwrap()
+            .to_zoned(jiff::tz::TimeZone::system());
+        let expected = dos_datetime_to_epoch(
+            z.date().year() as i32,
+            z.date().month() as u8,
+            z.date().day() as u8,
+            z.time().hour() as u8,
+            z.time().minute() as u8,
+            z.time().second() as u8,
+        );
+        for (name, format, expected) in [
+            ("t.zip", crate::ops::ArchiveFormat::Zip, expected),
+            // 7z 存 Windows FILETIME（UTC），读取端直接还原 epoch。
+            ("t.7z", crate::ops::ArchiveFormat::SevenZ, 1_700_000_000),
+        ] {
+            crate::ops::create_archive(0, tmp.path(), name, format, &["a.txt".to_owned()]).unwrap();
+            let fsx = open_dispatch(&tmp.path().join(name)).unwrap();
+            let items = fsx.list("/").unwrap();
+            let item = items
+                .iter()
+                .find(|i| i.path == "a.txt")
+                .unwrap_or_else(|| panic!("{name}: 缺 a.txt"));
+            assert_eq!(item.mtime, Some(expected), "{name} 应保留源 mtime");
+            #[cfg(unix)]
+            if name == "t.zip" {
+                assert_eq!(
+                    item.unix_mode.map(|m| m & 0o777),
+                    Some(0o755),
+                    "{name} 应保留可执行位"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn m393_zip_container_whitelist() {
         // FILE-OPEN：Office/ODF zip 容器不再作为归档 VFS；apk/war 仍是可识别
         // 归档，但 VFS 仅显式归档格式。
@@ -3099,12 +3166,14 @@ mod tests {
         let old = fs.metadata("old.txt").unwrap();
         assert_eq!(old.mtime, None, "1980 DOS 哨兵不伪造日期");
         assert_eq!(old.unix_mode, Some(0o600));
+        // DOS 时间为本地时间：期望值同样按本地时区还原（不依赖宿主 TZ）。
+        let t1990_epoch = dos_datetime_to_epoch(1990, 1, 1, 0, 0, 0);
         let pkg = fs.metadata("pkg").unwrap();
         assert!(pkg.is_dir);
-        assert_eq!(pkg.mtime, Some(631_152_000), "显式目录 mtime 保留");
+        assert_eq!(pkg.mtime, Some(t1990_epoch), "显式目录 mtime 保留");
         assert_eq!(pkg.unix_mode, Some(0o750), "显式目录权限保留");
         let run = fs.metadata("pkg/run.sh").unwrap();
-        assert_eq!(run.mtime, Some(631_152_000));
+        assert_eq!(run.mtime, Some(t1990_epoch));
         assert_eq!(run.unix_mode, Some(0o640));
         let imp = fs.metadata("implicit").unwrap();
         assert!(imp.is_dir);
@@ -3112,7 +3181,7 @@ mod tests {
         assert_eq!(imp.unix_mode, None);
         let root = fs.list("").unwrap();
         let pkg_entry = root.iter().find(|e| e.path == "pkg").unwrap();
-        assert_eq!(pkg_entry.mtime, Some(631_152_000));
+        assert_eq!(pkg_entry.mtime, Some(t1990_epoch));
         assert_eq!(pkg_entry.unix_mode, Some(0o750));
     }
 

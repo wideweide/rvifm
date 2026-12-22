@@ -877,7 +877,7 @@ fn pack_zip(dest: &Path, sources: &[(String, PathBuf)]) -> std::io::Result<()> {
         .compression_method(zip::CompressionMethod::Deflated);
     let pack_result = (|| {
         for (name, path) in sources {
-            pack_zip_entry(&mut w, &opts, name.clone(), path)?;
+            pack_zip_entry(&mut w, opts, name.clone(), path)?;
         }
         w.finish().map_err(zip_err)?;
         Ok(())
@@ -886,17 +886,58 @@ fn pack_zip(dest: &Path, sources: &[(String, PathBuf)]) -> std::io::Result<()> {
     pack_result
 }
 
+/// AM2-5：源条目 mtime → zip DOS 时间（本地时区）。zip 只接受
+/// 1980..=2107，范围外/取不到时间返回 None（不写 1980 假日期）。
+fn zip_datetime_for(meta: &fs::Metadata) -> Option<zip::DateTime> {
+    let secs = meta
+        .modified()
+        .ok()?
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?
+        .as_secs();
+    let ts = jiff::Timestamp::from_second(secs as i64).ok()?;
+    let z = ts.to_zoned(jiff::tz::TimeZone::system());
+    let (d, t) = (z.date(), z.time());
+    zip::DateTime::from_date_and_time(
+        d.year() as u16,
+        d.month() as u8,
+        d.day() as u8,
+        t.hour() as u8,
+        t.minute() as u8,
+        t.second() as u8,
+    )
+    .ok()
+}
+
+/// AM2-5：按条目元数据生成 zip 选项（源 mtime + Unix mode；无则不写）。
+fn zip_entry_options(
+    base: zip::write::SimpleFileOptions,
+    meta: &fs::Metadata,
+) -> zip::write::SimpleFileOptions {
+    let mut opts = base;
+    if let Some(dt) = zip_datetime_for(meta) {
+        opts = opts.last_modified_time(dt);
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        opts = opts.unix_permissions(meta.permissions().mode());
+    }
+    opts
+}
+
 /// zip 单条目递归打包（目录 → add_directory + 子项递归；软链接 →
 /// add_symlink 按链接本身收录；文件 → start_file + 内容拷贝）。
 fn pack_zip_entry(
     w: &mut zip::ZipWriter<fs::File>,
-    opts: &zip::write::SimpleFileOptions,
+    opts: zip::write::SimpleFileOptions,
     arc: String,
     path: &Path,
 ) -> std::io::Result<()> {
     let meta = fs::symlink_metadata(path)?;
+    let opts = zip_entry_options(opts, &meta);
     if meta.is_dir() {
-        w.add_directory(arc.clone(), *opts).map_err(zip_err)?;
+        w.add_directory(arc.clone(), opts).map_err(zip_err)?;
         for entry in fs::read_dir(path)? {
             let entry = entry?;
             let leaf = entry.file_name().to_string_lossy().into_owned();
@@ -906,10 +947,10 @@ fn pack_zip_entry(
         Ok(())
     } else if meta.is_symlink() {
         let target = fs::read_link(path)?;
-        w.add_symlink(arc, target.to_string_lossy().into_owned(), *opts)
+        w.add_symlink(arc, target.to_string_lossy().into_owned(), opts)
             .map_err(zip_err)
     } else {
-        w.start_file(arc, *opts).map_err(zip_err)?;
+        w.start_file(arc, opts).map_err(zip_err)?;
         let mut src = fs::File::open(path)?;
         std::io::copy(&mut src, w)?;
         Ok(())
@@ -1031,9 +1072,11 @@ fn pack_7z_entry<W: std::io::Write + std::io::Seek>(
 ) -> std::io::Result<()> {
     let meta = fs::symlink_metadata(path)?;
     if meta.is_dir() {
-        let mut e = sevenz_rust2::ArchiveEntry::new();
+        // AM2-5：from_path 保留源 mtime/windows attributes；目录名保持尾斜杠。
+        let mut e = sevenz_rust2::ArchiveEntry::from_path(path, arc.clone());
         e.name = format!("{arc}/");
         e.is_directory = true;
+        e.has_stream = false;
         w.push_archive_entry(e, None::<std::io::Empty>)
             .map_err(sevenz_err)?;
         for entry in fs::read_dir(path)? {
@@ -1046,8 +1089,8 @@ fn pack_7z_entry<W: std::io::Write + std::io::Seek>(
     } else {
         // 软链接 fs::read 跟随目标（与 tar.gz 写端 read 语义一致）。
         let data = fs::read(path)?;
-        let mut e = sevenz_rust2::ArchiveEntry::new();
-        e.name = arc;
+        let mut e = sevenz_rust2::ArchiveEntry::from_path(path, arc);
+        e.has_stream = true;
         w.push_archive_entry(e, Some(std::io::Cursor::new(data)))
             .map_err(sevenz_err)?;
         Ok(())
@@ -1087,6 +1130,14 @@ fn pack_tar_into<W: std::io::Write>(w: W, sources: &[(String, PathBuf)]) -> std:
             header.set_size(0);
             header.set_entry_type(tar::EntryType::Symlink);
             header.set_mode(0o777);
+            // AM2-5：软链接条目也保留源 mtime（普通文件/目录由 tar 自动读取）。
+            let mtime = meta
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
+            header.set_mtime(mtime);
             b.append_link(&mut header, name, fs::read_link(path)?)?;
         } else {
             b.append_path_with_name(path, name)?;

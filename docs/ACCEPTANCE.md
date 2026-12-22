@@ -2646,6 +2646,7 @@
 - [ ] AM-2 非焦点栏大小/日期缺失复现与修复（deferred：需真实终端视觉复现）
 - [ ] AM-3 归档 VFS 日期/可执行位属性显示人工复验（deferred：需真实终端）
 - [ ] AM-4 yyp/:extract 后 mtime 与可执行位保真复验（deferred：需含 mtime/exec 位的归档实测；未存 mtime 的归档无法恢复时间，见 NOTES）
+- [x] AM-5 归档创建（`:archive`）保留源条目 mtime/权限：zip/7z/tar 创建后进入 VFS 显示真实日期（非 `-`），exec 位保留。（2026-12-22 完成：`am25_archive_creation_preserves_source_mtime_and_mode`；zip 写端 DOS DateTime + Unix mode，7z 保留 last_modified_date；真实终端复验归 AM-2/AM-3）
 
 
 ## 238. RCLICK-UX — 右键聚焦、右侧栏入口与指针定位（见 SPEC FEAT-3 / M41、OVERLAY-CONTRACT OV-6）
