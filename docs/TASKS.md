@@ -2383,7 +2383,7 @@
 - [x] HELP-UX-2 状态栏与标题提示：底部 1 行 StatusLine 样式，左 badge `HELP`（无 ◀/▶）、中段三态标题提示（默认/HelpSearch 输入/已提交搜索）、右空；同步 STATUSLINE-CONTRACT §3 `HELP` 映射并移出帮助豁免（见 SPEC HELP-UX MUST 2；2026-12-21 完成：`render_help_statusline` + `help_title_hint`，测试断言三态）
 - [x] HELP-UX-3 快捷键高亮：正文键位列（行首 2 空格后、≥2 空格分隔说明列）以主题 accent 加粗高亮（缺 token 回退 16 色），说明/续行保持默认，章节标题保留，搜索高亮可叠加（见 SPEC HELP-UX MUST 3；2026-12-21 完成：`help_shortcut_key_end` + `help_body_line`）
 - [x] HELP-UX-4 搜索高亮：HelpSearch 输入期按 input.trim() 实时高亮全部大小写不敏感子串（修正 CmdInput::Continue 误写 tab.viewer）；Enter 后 HelpView 保留全部高亮并定位首匹配，当前匹配加粗；n/N 循环同步、Esc/清空/关闭清除，不持久化（见 SPEC HELP-UX MUST 4、NOTES「HELP-UX 根因」；2026-12-21 完成：`help_match_ranges` + `help_mode_key` + HelpView.current，渲染叠加 overlay_query_spans/bold）
-- [x] HELP-UX-5 回归与验收同步：新增/更新底色/无边框/状态栏/快捷键/搜索高亮/选区裁剪测试与 `feat4_help_view_renders_embedded_text_and_scroll`/`m467_help_overlay_opaque_and_search_input_visible`/`m126_2_help_drag_copies_visible_text`/`m126_2b_help_clip_excludes_border`；同步 ACCEPTANCE §17/§231、SPEC/STATE/NOTES；L0 全过，真实终端视觉人工 deferred（见 SPEC HELP-UX MUST 5；2026-12-21 完成：新增 `help_ux_5_status_bar_three_states_and_right_side_empty` 并同步 `m126_2*`/`help_ux_4` 断言；真实终端视觉复验 deferred 见 HX-M）
+- [x] HELP-UX-5 回归与验收同步：新增/更新底色/无边框/状态栏/快捷键/搜索高亮/选区裁剪测试与 `feat4_help_view_renders_embedded_text_and_scroll`/`m467_help_overlay_opaque_and_search_input_visible`/`m126_2_help_drag_copies_visible_text`/`m126_2b_help_clip_excludes_border`；同步 ACCEPTANCE §17/§231、SPEC/STATE/NOTES；L0 全过，真实终端视觉人工 deferred（见 SPEC HELP-UX MUST 5；2026-12-21 完成：新增 `help_ux_5_status_bar_three_states_and_right_side_empty` 并同步 `m126_2*`/`help_ux_4` 断言；真实终端视觉复验见 HX-M（2026-12-22 用户复验通过））
 
 ## DOCKER-VFS — Docker 容器 VFS（2026-12-21 用户蒸馏；见 SPEC DOCKER-VFS / DOCKER-CONTRACT / NOTES「DOCKER-VFS」）
 
@@ -2403,7 +2403,7 @@
 - [x] HELP-VIM-1 `gg`/`G` 导航：`gg` 到正文顶部、`G` 到底屏（末行可见，与 view 模式同源），`g` 前缀待决且其它键取消（见 SPEC HELP-VIM MUST 1；2026-12-21 完成：`help_vim_1_gg_and_g_navigate_top_bottom`）
 - [x] HELP-VIM-2 位置计数：HELP 状态栏右段 DIM 显示 `当前行/总行数`，搜索生效时 `当前匹配/匹配总数`（无匹配 0/0，对齐 VIEW-CONTRACT §5）并同步 STATUSLINE-CONTRACT（见 SPEC HELP-VIM MUST 2；2026-12-21 完成：`help_position_label`，`help_ux_5_status_bar_three_states_and_position_counter`）
 - [x] HELP-VIM-3 Esc 两段：搜索生效（含 n/N 后）先清搜索/高亮/当前匹配并保留滚动，再 Esc 返回；`q` 始终返回；`g` 待决时 Esc 仅取消待决（见 SPEC HELP-VIM MUST 3；2026-12-21 完成：`help_vim_3_esc_clears_search_then_exits`）
-- [x] HELP-VIM-4 回归与文档同步：TestBackend 覆盖 gg/G、右段三态计数、Esc 两段；help.txt 使用说明同步；L0 全过，真实终端复验人工 deferred（见 SPEC HELP-VIM MUST 4；2026-12-21 完成：help.txt 帮助页导航说明更新，HV-M 人工 deferred）
+- [x] HELP-VIM-4 回归与文档同步：TestBackend 覆盖 gg/G、右段三态计数、Esc 两段；help.txt 使用说明同步；L0 全过，真实终端复验人工 deferred（见 SPEC HELP-VIM MUST 4；2026-12-21 完成：help.txt 帮助页导航说明更新；HV-M 2026-12-22 用户复验通过）
 
 ## RECENT — `:recent` 收敛为 `o` 面板 Recent 排序模式（2026-12-21 用户确认；审计发现未落地后补登记执行；见 SPEC RECENT / FRECENCY-CONTRACT §10 / NOTES「RECENT 审计」）
 

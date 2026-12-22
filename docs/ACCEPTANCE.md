@@ -330,10 +330,10 @@
 
 ### FEAT-4 :help 全屏帮助视图
 
-- [x] `:help` 打开全屏帮助视图（不再是覆盖列表的弹窗）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [x] `:help` 打开全屏帮助视图（不再是覆盖列表的弹窗）。（2026-12-22 用户人工复验通过：`:help` 即全屏）
 - [x] `j/k` 滚动；`/` 搜索 + `n/N` 循环定位。（2026-12-21 HELP-UX 修复：`/` 输入期实时高亮、提交后保留全部匹配并加粗当前匹配、`n/N` 循环定位、Esc/清空清除；自动化回归 `help_ux_4_*`/`help_ux_5_*` 通过；真实终端视觉复验 deferred（见 §231 HX-M））
-- [x] `q`/`Esc` 关闭返回原列表，光标与滚动位置与打开前一致。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
-- [x] 帮助视图与目录列表滚动状态独立，互不影响。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [x] `q`/`Esc` 关闭返回原列表，光标与滚动位置与打开前一致。（2026-12-22 用户人工复验通过：不影响原目录列表）
+- [x] 帮助视图与目录列表滚动状态独立，互不影响。（2026-12-22 用户人工复验通过：实测互不影响）
 
 ## 18. M16 — 导航增强批次（NAV-1～4，见 SPEC M16 节）
 
@@ -2592,7 +2592,7 @@
 - [x] HX-3 快捷键列以主题强调色加粗高亮，说明/续行默认样式，章节标题保留高亮，搜索高亮可叠加（2026-12-21 HELP-UX-3 完成：`feat4_help_view_renders_embedded_text_and_scroll` 断言快捷键 Yellow+BOLD/说明默认/标题 Cyan+BOLD；叠加由 HELP-UX-4 覆盖）
 - [x] HX-4 `/` 搜索输入期实时高亮全部匹配且不改 `tab.viewer`；Enter 提交后 HelpView 保留高亮与当前匹配加粗，`n/N` 循环定位，Esc/清空清除；`j/k` 滚动不破坏高亮（2026-12-21 HELP-UX-4 完成：`help_ux_4_search_live_submit_cycle_and_clear`、`help_ux_4_match_ranges_case_insensitive_and_unicode`、`help_ux_4_search_highlights_live_commit_current_and_clear`）
 - [x] HX-5 回归测试同步（底色/无边框/状态栏/快捷键/搜索高亮/选区与 `feat4_help_view...`/`m467...`/`m126_2*`）；L0 全绿（2026-12-21 HELP-UX-5 完成：`help_ux_5_status_bar_three_states_and_right_side_empty`、`help_ux_4_*`、`feat4_help_view_renders_embedded_text_and_scroll`、`m467_help_overlay_opaque_and_search_input_visible`、`m126_2_help_drag_copies_visible_text`、`m126_2b_help_clip_excludes_border`）
-- [ ] HX-M 真实终端复验 `:help` 底色/无边框/状态栏/快捷键高亮与 `/` 匹配高亮、`n/N` 定位（人工验收 deferred；自动化 TestBackend 部分已由 HX-1..HX-5 覆盖）
+- [x] HX-M 真实终端复验 `:help` 底色/无边框/状态栏/快捷键高亮与 `/` 匹配高亮、`n/N` 定位（2026-12-22 用户人工复验通过；自动化 TestBackend 部分已由 HX-1..HX-5 覆盖）
 
 ## 232. HELP-VIM — :help 对齐 view 模式导航与 Esc 两段语义（见 SPEC HELP-VIM / STATUSLINE-CONTRACT §3）
 
@@ -2602,7 +2602,7 @@
 - [x] HV-2 HELP 状态栏右段 DIM：无搜索 `当前行/总行数`，搜索生效 `当前匹配/匹配总数`（无匹配 `0/0`）（2026-12-21 HELP-VIM-2 完成：`help_position_label` + `help_ux_5_status_bar_three_states_and_position_counter`）
 - [x] HV-3 搜索生效（含 `n/N` 后）`Esc` 先清搜索/高亮/当前匹配并保留滚动，再 `Esc` 返回；`q` 始终返回；`g` 待决时 `Esc` 仅取消（2026-12-21 HELP-VIM-3 完成：`help_vim_3_esc_clears_search_then_exits`）
 - [x] HV-4 回归与文档同步：`TestBackend` 覆盖 gg/G、右段三态、Esc 两段；`help.txt` 与 STATUSLINE-CONTRACT 同步；L0 全绿（2026-12-21 HELP-VIM-4 完成：L0 1195 lib + 14 CLI 全过；HV-M 真实终端复验人工 deferred）
-- [ ] HV-M 真实终端复验 `gg`/`G`、行号计数与 Esc 两段（人工验收 deferred）
+- [x] HV-M 真实终端复验 `gg`/`G`、行号计数与 Esc 两段（2026-12-22 用户人工复验通过）
 ## 233. DOCKER-VFS — Docker 容器 VFS（见 SPEC DOCKER-VFS / DOCKER-CONTRACT）
 
 未勾项为「待确认」：完成后勾选并补门禁结论；真实 Docker 环境与容器内人工操作标记 deferred。

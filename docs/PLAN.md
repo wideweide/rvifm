@@ -362,11 +362,11 @@
 | FIX-BMARK-TAG | marks/书签单槽、bmark 目标与单 tag、tag 焦点/清标记与右栏跳转历史（2026-12-18 用户确认） | 3 项：根因/契约 · 实现与回归 · 验收文档 | CONFIRM-BMARK-TAG / M3/M16/M25-2 / FRECENCY-CONTRACT | ✅ 完成（3/3，2026-12-18；L0 全过） | **不发布** |
 | UX-FIX-1218 | 外部 frecency/`:file`/预览元数据/归档属性与解压保真/`:grep` 异步/Esc 过滤（2026-12-18 用户蒸馏） | 5 项：根因/契约 · 外部 frecency 与评分 · 预览/元数据/`:file`/二进制/PDF/鼠标 · 归档/列/过滤/`grep` · 验收文档 | SPEC UX-FIX-1218 / VIEW/COMMAND/SEARCH/ARCHIVE/FRECENCY-CONTRACT | ✅ 完成（5/5，2026-12-18；L0 全过 1151 lib + 14 CLI；真实终端视觉/交互人工 deferred） | **不发布** |
 | UX-FIX-1219 | 列表/交互细节、弹窗外保留、预览分类与鼠标滚轮区域（2026-12-19 用户蒸馏） | 4 项：根因/契约 · 列表与交互细节 · 弹窗/预览/滚轮 · 验收文档 | SPEC UX-FIX-1219 / FRECENCY/VIEW/COMMAND/SEARCH/ARCHIVE/LIST-CONTRACT | ✅ 完成（4/4，2026-12-19；L0 全过 1169 lib + 14 CLI；真实终端视觉/交互人工 deferred） | **不发布** |
-| HELP-UX | :help 视图默认底色/无边框/状态栏/快捷键与搜索高亮（2026-12-21 用户蒸馏） | 5 项：底色/无边框/选区裁剪 · 状态栏与标题提示 · 快捷键高亮 · `/` 搜索高亮与实时/循环 · 回归与验收同步 | SPEC HELP-UX / STATUSLINE-CONTRACT §3 | ✅ 完成（2026-12-21，5/5；真实终端视觉人工 deferred） | **不发布** |
+| HELP-UX | :help 视图默认底色/无边框/状态栏/快捷键与搜索高亮（2026-12-21 用户蒸馏） | 5 项：底色/无边框/选区裁剪 · 状态栏与标题提示 · 快捷键高亮 · `/` 搜索高亮与实时/循环 · 回归与验收同步 | SPEC HELP-UX / STATUSLINE-CONTRACT §3 | ✅ 完成（2026-12-21，5/5；真实终端视觉 2026-12-22 用户复验通过） | **不发布** |
 | DOCKER-VFS | Docker 容器 VFS（2026-12-21 用户蒸馏） | 7 项：契约/依赖/探测 · 入口与列举 · 列表双后端 · 预览 · 双向复制撤销 · 编辑冲突 · 文档验收 | SPEC DOCKER-VFS / DOCKER-CONTRACT | ✅ 完成（2026-12-21，7/7；真实容器人工复验 deferred） | **不发布** |
 | RECENT | `:recent` 收敛为 `o` 面板 Recent 排序模式（2026-12-21 用户确认；审计补登记） | 4 项：契约 · SortMode+M/`:recent` · 重排/光标/状态栏 · 文档验收 | SPEC RECENT / FRECENCY-CONTRACT §10 | ✅ 完成（2026-12-21，4/4；真实终端人工 deferred） | **不发布** |
 | POPUP-UX | 弹出界面不遮挡原内容 + 圆角焦点边框（2026-12-21 用户确认） | 4 项：契约与审计 · 上下文菜单 · Ctrl-G 居中弹窗 · 回归文档 | SPEC POPUP-UX / OVERLAY-CONTRACT | ✅ 完成（2026-12-21，4/4） | **不发布** |
 | ARCHIVE-PREVIEW-2 | 归档 VFS 内恢复成员预览（2026-12-21 用户决策 A） | 3 项：契约修订 · 实现 · 回归验收 | SPEC ARCHIVE-PREVIEW-2 / ARCHIVE-CONTRACT §8.1 | ✅ 完成（2026-12-21，3/3；真实终端人工 deferred） | **不发布** |
 | ARCHIVE-META-2 | 归档元数据保真与属性列（2026-12-22 用户实测） | 4 项：1980 哨兵 · 非焦点栏属性 · VFS 属性 · 解压保真 | ARCHIVE-CONTRACT §9 | ⏳ 1/4（其余需真实终端/含 exec 位归档，deferred） | **不发布** |
-| HELP-VIM | :help 对齐 view 模式导航与 Esc 两段语义（2026-12-21 用户确认） | 4 项：gg/G 导航 · 状态栏位置计数 · Esc 先清搜索再退出 · 回归与文档同步 | SPEC HELP-VIM / STATUSLINE-CONTRACT §3 | ✅ 完成（2026-12-21，4/4；真实终端复验人工 deferred） | **不发布** |
+| HELP-VIM | :help 对齐 view 模式导航与 Esc 两段语义（2026-12-21 用户确认） | 4 项：gg/G 导航 · 状态栏位置计数 · Esc 先清搜索再退出 · 回归与文档同步 | SPEC HELP-VIM / STATUSLINE-CONTRACT §3 | ✅ 完成（2026-12-21，4/4；真实终端复验 2026-12-22 用户复验通过） | **不发布** |
 | RCLICK-UX | 右键聚焦、右侧栏入口与指针定位（2026-12-22 用户实测） | 2 项：左右栏右键聚焦 · 菜单按焦点栏取源 · 指针锚点与钳制 · 撤销即时刷新 · Copy/Move 后聚焦目标 | SPEC FEAT-3 / M41 / OVERLAY-CONTRACT OV-6 / VIEW-CONTRACT §10 | ✅ 完成（2026-12-22，2/2；真实终端 RCK-M/RCK-M2 通过） | **不发布** |
