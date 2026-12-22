@@ -2654,4 +2654,7 @@
 - [x] RCK-2 右栏条目右键：焦点切到右栏且该项成为右栏光标条目，弹出同一菜单。（2026-12-22 完成：`rclick_ux_right_click_focuses_hit_entry_in_both_panes`）
 - [x] RCK-3 菜单左上角对齐右键单元格；靠近右下边缘时向左/上钳制，整个菜单保持在终端内。（2026-12-22 完成：`rclick_ux_context_menu_rect_anchors_and_clamps`、`feat3_context_menu_renders_at_anchor_and_masked`）
 - [x] RCK-4 右栏打开的菜单动作作用于右栏条目（Info 显示右栏条目、Copy/Move/Delete 源为右栏条目）。（2026-12-22 完成：`rclick_ux_context_actions_use_focused_right_pane`）
-- [ ] RCK-M 真实终端复验右键菜单位置与左右栏交互（人工验收 deferred；自动化 TestBackend 部分由 RCK-1..4 覆盖）。
+- [x] RCK-M 真实终端复验右键菜单位置与左右栏交互（2026-12-22 用户人工复验通过；自动化 TestBackend 部分由 RCK-1..4 覆盖）。
+- [x] RCK-5 `u` 撤销对侧 Copy/Move 后，目标栏列表立即移除/恢复对应条目（无需重新进入目录）。（2026-12-22 完成：`rclick_ux_2_copy_focuses_target_and_undo_refreshes_both_panes`；根因 `undo_last` 只刷左栏）
+- [x] RCK-6 上下文菜单 Copy/Move 完成后焦点切到目标栏，光标落在目标条目上并高亮。（2026-12-22 完成：`rclick_ux_2_copy_focuses_target_and_undo_refreshes_both_panes`、`feat3_context_menu_actions_copy_move_rename_delete`）
+- [ ] RCK-M2 真实终端复验撤销即时刷新与 Copy/Move 后焦点（人工验收 deferred；自动化部分由 RCK-5/6 覆盖）。

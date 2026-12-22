@@ -2056,15 +2056,44 @@ fn feat3_context_menu_actions_copy_move_rename_delete() {
         "Copy 应复制到另一 pane"
     );
     assert!(msg.as_deref().unwrap().starts_with("Copied 1 item"));
+    // RCLICK-UX-2：Copy 后焦点切到目标栏并定位副本。
+    assert_eq!(state.active_tab().focus, crate::tab::Focus::Right);
+    assert_eq!(
+        state.active_tab().right.entries[state.active_tab().right.cursor].name,
+        "a.txt",
+        "目标栏光标应落在副本上"
+    );
     undo_last(&mut state, &mut msg);
     assert!(!other.path().join("a.txt").exists(), "u 应移除副本");
+    // RCLICK-UX-2：撤销后目标栏立即重读（副本不再显示，无需重新进入）。
+    assert!(
+        !state
+            .active_tab()
+            .right
+            .entries
+            .iter()
+            .any(|e| e.name == "a.txt"),
+        "撤销后右栏列表应立即移除副本"
+    );
+    state.active_tab_mut().focus = crate::tab::Focus::Left;
 
     // Move（动作 3）。
     run_context_menu_action(&mut state, 3, &mut msg);
     assert!(other.path().join("a.txt").exists());
     assert!(!tmp.path().join("a.txt").exists(), "Move 应移走原文件");
+    assert_eq!(state.active_tab().focus, crate::tab::Focus::Right);
     undo_last(&mut state, &mut msg);
     assert!(tmp.path().join("a.txt").exists());
+    assert!(
+        !state
+            .active_tab()
+            .right
+            .entries
+            .iter()
+            .any(|e| e.name == "a.txt"),
+        "撤销 Move 后右栏列表应立即移除条目"
+    );
+    state.active_tab_mut().focus = crate::tab::Focus::Left;
 
     // RenamePrefill（动作 4）。
     match run_context_menu_action(&mut state, 4, &mut msg) {
@@ -2178,6 +2207,35 @@ fn rclick_ux_context_actions_use_focused_right_pane() {
     assert!(
         left_dir.path().join("r.txt").exists(),
         "Copy 源应取右栏条目"
+    );
+}
+
+#[test]
+fn rclick_ux_2_copy_focuses_target_and_undo_refreshes_both_panes() {
+    // 用户实测：Copy 到对侧后 `u` 撤销，副本仍显示在目标栏，需重新进入目录。
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("a.txt"), "A").unwrap();
+    let other = TempDir::new().unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.active_tab_mut().right =
+        crate::tab::Pane::from_physical(other.path(), Config::default()).unwrap();
+    let mut msg = None;
+    // Copy：目标栏获得副本，且焦点切到目标栏、光标定位副本。
+    run_context_menu_action(&mut state, 2, &mut msg);
+    assert_eq!(state.active_tab().focus, crate::tab::Focus::Right);
+    let right = &state.active_tab().right;
+    assert_eq!(right.entries[right.cursor].name, "a.txt");
+    // 撤销：磁盘副本消失，且目标栏 entries 立即不再包含它。
+    undo_last(&mut state, &mut msg);
+    assert!(!other.path().join("a.txt").exists());
+    assert!(
+        !state
+            .active_tab()
+            .right
+            .entries
+            .iter()
+            .any(|e| e.name == "a.txt"),
+        "撤销后目标栏应立即重读移除副本"
     );
 }
 

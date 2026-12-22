@@ -2449,5 +2449,6 @@
 
 > 来源：用户实测三项：① 右键菜单弹出但未聚焦该项；② 右侧栏无右键上下文；③ 菜单应显示在标准右键位置而非居中。编号冲突检查：`RCLICK-UX` 前缀在 docs/ 与 src/ 零命中。不新增 crate/配置项，不自动发版。
 
-- [x] RCLICK-UX-1 右键聚焦 + 右侧栏入口 + 菜单锚点：左右栏右键先聚焦命中栏与条目再开菜单；Copy/Move/Delete 按焦点栏取源条目；菜单以指针为锚点并钳制在终端内（见 SPEC FEAT-3 / M41 修订、OVERLAY-CONTRACT OV-6；2026-12-22 完成：`rclick_ux_*` + `feat3_context_menu_renders_at_anchor_and_masked`，L0 1219 lib + 14 CLI 串行全过；真实终端 RCK-M 人工 deferred）
+- [x] RCLICK-UX-1 右键聚焦 + 右侧栏入口 + 菜单锚点：左右栏右键先聚焦命中栏与条目再开菜单；Copy/Move/Delete 按焦点栏取源条目；菜单以指针为锚点并钳制在终端内（见 SPEC FEAT-3 / M41 修订、OVERLAY-CONTRACT OV-6；2026-12-22 完成：`rclick_ux_*` + `feat3_context_menu_renders_at_anchor_and_masked`，L0 1219 lib + 14 CLI 串行全过；RCK-M 2026-12-22 用户人工复验通过）
+- [x] RCLICK-UX-2 撤销即时刷新 + Copy/Move 后聚焦目标：`u` 撤销后受影响 tab 的双 pane 立即重读（复制到对侧的副本立即消失）；上下文菜单 Copy/Move 完成后焦点切到目标栏并定位/高亮目标条目（见 SPEC FEAT-3、VIEW-CONTRACT §10、NOTES「RCLICK-UX-2」；2026-12-22 完成：`rclick_ux_2_copy_focuses_target_and_undo_refreshes_both_panes`，L0 1220 lib + 14 CLI 串行全过；真实终端 RCK-M2 人工 deferred）
 

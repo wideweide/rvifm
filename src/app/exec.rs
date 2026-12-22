@@ -368,6 +368,25 @@ pub(crate) fn run_context_menu_action(
             match result {
                 Ok(op) => {
                     state.undo_stack.push(op);
+                    // RCLICK-UX-2：完成后聚焦目标栏并高亮目标条目（契约见
+                    // SPEC FEAT-3 / VIEW-CONTRACT §10）。目标 = 对侧 pane。
+                    let dest_right = state.active_tab().focus == crate::tab::Focus::Left;
+                    let name = path.file_name().map(|n| n.to_string_lossy().into_owned());
+                    {
+                        let tab = state.active_tab_mut();
+                        tab.focus = if dest_right {
+                            crate::tab::Focus::Right
+                        } else {
+                            crate::tab::Focus::Left
+                        };
+                        if let Some(name) = name {
+                            if dest_right {
+                                tab.right.pending_focus_name = Some(name);
+                            } else {
+                                tab.pending_focus_name = Some(name);
+                            }
+                        }
+                    }
                     refresh_tab_panes(state, state.active);
                     *msg = Some(format!(
                         "{} 1 item to {}",
@@ -7852,12 +7871,10 @@ pub(crate) fn undo_last(state: &mut AppState, msg: &mut Option<String>) {
             }
             // 刷新受影响 tab（M2-7：跨 tab 撤销刷新原 tab；tab 已关闭则跳过，
             // 磁盘恢复不受影响；设计取向为"当前 tab 不变"，ACCEPTANCE §4）。
-            let cfg = state.config.clone();
-            if let Some(tab) = state.tabs.get_mut(op.tab_id())
-                && let Err(e) = tab.refresh(cfg)
-            {
-                *msg = Some(format!("刷新失败: {e}"));
-            }
+            // RCLICK-UX-2：双 pane 一起重读（此前只刷左栏，复制到对侧的副本
+            // 撤销后仍显示，需重新进入目录才消失）；右栏投影期间延迟到
+            // swap-back 后执行。
+            crate::app::jobs::refresh_tab_panes(state, op.tab_id());
             // FIND-KEYS：撤销删除后把条目加回 LiveFind 结果列表。
             if let crate::state::UndoableOp::Delete { path, .. } = &op
                 && let Some(lf) = state.live_find.as_mut()

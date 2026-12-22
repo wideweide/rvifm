@@ -4940,3 +4940,12 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **实现**：`right_click_context_menu`（keys.rs）统一左右栏命中与聚焦；`context_menu_rect(area, anchor)` + `context_menu_hit`（render.rs）单一几何；`run_context_menu_action` 的 Info/Copy/Move/Delete 改读 `focused_*`；`InputMode::ContextMenu` 携带锚点。
 - **回归**：`rclick_ux_right_click_focuses_hit_entry_in_both_panes`、`rclick_ux_context_actions_use_focused_right_pane`、`rclick_ux_context_menu_rect_anchors_and_clamps`、`feat3_context_menu_renders_at_anchor_and_masked`；L0 1219 lib + 14 CLI 串行全过。
 - **保留**：`..` 行/空白区/预览区右键仍无菜单；菜单内容与单级结构不变。
+
+### RCLICK-UX-2 — 撤销后对侧不刷新 + Copy/Move 后聚焦目标（2026-12-22 用户复验）
+
+- **人工复验**：RCLICK-UX-1 三项（右键先聚焦、右栏菜单、指针锚点）2026-12-22 用户复验通过（ACCEPTANCE RCK-M 勾选）。
+- **复现（新 bug）**：左栏右键 Copy 到右栏 → 右栏立即出现副本；按 `u` 撤销 → 右栏副本仍在显示，退出并重新进入目录后才消失。
+- **根因**：`undo_last` 成功后只调用 `tab.refresh(cfg)`，它只重读左栏槽位（Tab 自身的 entries）；右 pane 是独立 `Pane`，没有任何刷新。`refresh_tab_panes` 才会双 pane 重读，并在右栏投影期间延迟到 swap-back 后执行。
+- **决策（写入契约）**：上下文菜单 Copy/Move 成功后，焦点切到目标栏（对侧 pane），光标定位到目标条目并高亮（复用 `pending_focus_name` + 刷新后定位机制，与粘贴一致）；`u` 撤销后立即刷新双 pane，副本即刻消失。不改变粘贴 `p/P` 的既有行为。
+- **实现**：`undo_last` 成功路径由 `tab.refresh`（仅左栏槽位）改为 `refresh_tab_panes`（双 pane；右栏投影期间延迟到 swap-back）；`run_context_menu_action` 的 Copy/Move 成功后切焦点到对侧并写目标栏 `pending_focus_name`，再刷新定位。
+- **回归**：`rclick_ux_2_copy_focuses_target_and_undo_refreshes_both_panes`；扩展 `feat3_context_menu_actions_copy_move_rename_delete`（断言目标栏定位与撤销后 entries 立即移除）。L0 1220 lib + 14 CLI 串行全过。
