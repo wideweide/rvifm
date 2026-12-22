@@ -2445,6 +2445,7 @@
 - [ ] AM2-3 VFS 属性列：归档成员日期/可执行位显示（mode 有则推导 exec），人工复验（deferred：需真实终端）
 - [ ] AM2-4 解压属性保真：yyp/:extract 已走 `restore_archive_meta`（mtime+unix mode）；归档未存 mtime 时无法恢复（记录限制），可执行位需真实归档复验（deferred：需含 exec 位的归档实测）
 - [x] AM2-5 归档创建保留源元数据：zip 写端逐条目写入源 mtime（DOS DateTime）与 Unix mode，7z 保留 last_modified_date；`:archive` 后进入 VFS 即显示真实日期、解压可恢复（见 ARCHIVE-CONTRACT §9、NOTES「AM2-5」；2026-12-22 完成：`am25_archive_creation_preserves_source_mtime_and_mode`，zip/7z 往返 mtime + zip exec 位；L0 1221 lib + 14 CLI 串行全过；2026-12-22 用户真实终端复验通过）
+- [x] AM2-6 zip 秒级精度：DOS DateTime 仅 2 秒粒度，奇数秒源文件显示为 -1s；zip 写端补 NTFS 扩展字段（0x000a，FILETIME）与 Extended Timestamp（0x5455），读端优先精确字段、缺失回退 DOS（见 ARCHIVE-CONTRACT §11、NOTES「AM2-6」；2026-12-22 完成：`am25_archive_creation_preserves_source_mtime_and_mode` 以奇数秒断言 zip/7z 精确往返；L0 全过）
 
 ## RCLICK-UX — 右键聚焦、右侧栏入口与指针定位（2026-12-22 用户实测；见 SPEC FEAT-3 / M41、OVERLAY-CONTRACT OV-6 / NOTES「RCLICK-UX」）
 

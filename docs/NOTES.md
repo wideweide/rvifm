@@ -4957,3 +4957,10 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **根因**：`ops::pack_zip` 使用 `SimpleFileOptions::default()`，zip 写端 `last_modified_time` 为 `DateTime::DEFAULT`（1980-01-01）；读取端按 ARCHIVE-META-2 哨兵规则把 ≤1980 视为“未存时间”→ 显示 `-`。写端从未读取源文件 mtime（tar 由 header 保留；7z 条目也是 `ArchiveEntry::new()` 未带时间）。
 - **决策**：创建归档时逐条目写入源 mtime：zip 用 `DateTime::from_date_and_time`（本地时区，1980..=2107 之外不写）；7z 改用 `ArchiveEntry::from_path` 保留 `last_modified_date`；zip 同时写 Unix mode（0o777 掩码）以保留可执行位。不伪造不可表示的时间。
 - **回归**：`am25_archive_creation_preserves_source_mtime_and_mode`（zip 与 7z 往返 mtime；zip 0o755 exec 位；读端显示非 `-`）。L0 1221 lib + 14 CLI 串行全过。
+
+## AM2-6 — zip 日期少 1 秒（2026-12-22 用户实测）
+
+- **复现**：右栏选中 `img2pdf`，`:archive` 生成 `img2pdf.zip`；进入 VFS 后 `linux/`、`win/` 及其下文件都比原文件日期少 1 秒。
+- **根因**：zip 的 DOS 时间字段秒数只占 5 位、存 `second / 2`，即 **2 秒粒度**。源文件 mtime 为奇数秒时被截断到前一偶数秒，读端按 `×2` 还原即少 1 秒。这是 zip DOS 格式的固有限制，不是时区或解析错误。
+- **决策**：写端在 DOS 字段之外写 NTFS 扩展字段（`0x000a`，FILETIME 100ns，精确）并附带 Extended Timestamp（`0x5455`，central-only 4 字节 Unix 秒，兼容 Info-ZIP）；读端优先 NTFS → UT，缺失时回退 DOS 时间（±1 秒为格式限制，不伪造）。7z（FILETIME）与 tar（epoch 秒）本身精确，不受影响。
+- **回归**：`am25_archive_creation_preserves_source_mtime_and_mode` 改用奇数秒（1_700_000_001）断言 zip/7z 精确往返；L0 全过。

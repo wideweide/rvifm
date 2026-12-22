@@ -873,11 +873,13 @@ pub fn write_checksum(path: &Path, kind: Checksum) -> std::io::Result<Option<Pat
 fn pack_zip(dest: &Path, sources: &[(String, PathBuf)]) -> std::io::Result<()> {
     let file = fs::File::create(dest)?;
     let mut w = zip::ZipWriter::new(file);
-    let opts = zip::write::SimpleFileOptions::default()
-        .compression_method(zip::CompressionMethod::Deflated);
+    let opts: zip::write::FullFileOptions<'static, 'static> =
+        zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated)
+            .into_full_options();
     let pack_result = (|| {
         for (name, path) in sources {
-            pack_zip_entry(&mut w, opts, name.clone(), path)?;
+            pack_zip_entry(&mut w, opts.clone(), name.clone(), path)?;
         }
         w.finish().map_err(zip_err)?;
         Ok(())
@@ -886,15 +888,19 @@ fn pack_zip(dest: &Path, sources: &[(String, PathBuf)]) -> std::io::Result<()> {
     pack_result
 }
 
+/// AM2-5/AM2-6：源条目 mtime（Unix 秒）。
+fn source_mtime_secs(meta: &fs::Metadata) -> Option<u64> {
+    meta.modified()
+        .ok()?
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .map(|d| d.as_secs())
+}
+
 /// AM2-5：源条目 mtime → zip DOS 时间（本地时区）。zip 只接受
 /// 1980..=2107，范围外/取不到时间返回 None（不写 1980 假日期）。
 fn zip_datetime_for(meta: &fs::Metadata) -> Option<zip::DateTime> {
-    let secs = meta
-        .modified()
-        .ok()?
-        .duration_since(std::time::UNIX_EPOCH)
-        .ok()?
-        .as_secs();
+    let secs = source_mtime_secs(meta)?;
     let ts = jiff::Timestamp::from_second(secs as i64).ok()?;
     let z = ts.to_zoned(jiff::tz::TimeZone::system());
     let (d, t) = (z.date(), z.time());
@@ -909,14 +915,35 @@ fn zip_datetime_for(meta: &fs::Metadata) -> Option<zip::DateTime> {
     .ok()
 }
 
-/// AM2-5：按条目元数据生成 zip 选项（源 mtime + Unix mode；无则不写）。
+/// AM2-5/AM2-6：按条目元数据生成 zip 选项（源 mtime + Unix mode）。
+/// DOS 时间只有 2 秒粒度，另写 Extended Timestamp（0x5455，central-only
+/// 4 字节 Unix 秒），读端优先它即可精确还原奇数秒。
 fn zip_entry_options(
-    base: zip::write::SimpleFileOptions,
+    base: zip::write::FullFileOptions<'static, 'static>,
     meta: &fs::Metadata,
-) -> zip::write::SimpleFileOptions {
+) -> zip::write::FullFileOptions<'static, 'static> {
     let mut opts = base;
     if let Some(dt) = zip_datetime_for(meta) {
         opts = opts.last_modified_time(dt);
+    }
+    if let Some(secs) = source_mtime_secs(meta) {
+        // AM2-6：DOS 时间只有 2 秒粒度；写标准 NTFS extra field（0x000a，
+        // FILETIME 100ns）保存精确时间，读端优先它（其它工具也识别）。
+        let ft = secs
+            .saturating_add(11_644_473_600)
+            .saturating_mul(10_000_000);
+        let mut data = Vec::with_capacity(32);
+        data.extend_from_slice(&0u32.to_le_bytes()); // reserved
+        data.extend_from_slice(&1u16.to_le_bytes()); // attribute tag = 1
+        data.extend_from_slice(&24u16.to_le_bytes()); // attribute size
+        for _ in 0..3 {
+            data.extend_from_slice(&ft.to_le_bytes()); // mtime / atime / ctime
+        }
+        let _ = opts.add_extra_field(0x000a, data, false);
+        if let Ok(secs) = u32::try_from(secs) {
+            // 兼容 Info-ZIP：central directory 的 4 字节 Extended Timestamp。
+            let _ = opts.add_extra_field(0x5455, secs.to_le_bytes(), true);
+        }
     }
     #[cfg(unix)]
     {
@@ -930,19 +957,20 @@ fn zip_entry_options(
 /// add_symlink 按链接本身收录；文件 → start_file + 内容拷贝）。
 fn pack_zip_entry(
     w: &mut zip::ZipWriter<fs::File>,
-    opts: zip::write::SimpleFileOptions,
+    opts: zip::write::FullFileOptions<'static, 'static>,
     arc: String,
     path: &Path,
 ) -> std::io::Result<()> {
     let meta = fs::symlink_metadata(path)?;
     let opts = zip_entry_options(opts, &meta);
     if meta.is_dir() {
-        w.add_directory(arc.clone(), opts).map_err(zip_err)?;
+        w.add_directory(arc.clone(), opts.clone())
+            .map_err(zip_err)?;
         for entry in fs::read_dir(path)? {
             let entry = entry?;
             let leaf = entry.file_name().to_string_lossy().into_owned();
             let sub_arc = format!("{arc}/{leaf}");
-            pack_zip_entry(w, opts, sub_arc, &entry.path())?;
+            pack_zip_entry(w, opts.clone(), sub_arc, &entry.path())?;
         }
         Ok(())
     } else if meta.is_symlink() {

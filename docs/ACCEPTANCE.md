@@ -2647,6 +2647,7 @@
 - [ ] AM-3 归档 VFS 日期/可执行位属性显示人工复验（deferred：需真实终端）
 - [ ] AM-4 yyp/:extract 后 mtime 与可执行位保真复验（deferred：需含 mtime/exec 位的归档实测；未存 mtime 的归档无法恢复时间，见 NOTES）
 - [x] AM-5 归档创建（`:archive`）保留源条目 mtime/权限：zip/7z/tar 创建后进入 VFS 显示真实日期（非 `-`），exec 位保留。（2026-12-22 完成：`am25_archive_creation_preserves_source_mtime_and_mode`；zip 写端 DOS DateTime + Unix mode，7z 保留 last_modified_date；2026-12-22 用户真实终端复验：重新 `:archive` 后日期与原始文件一致、VFS 显示正确）
+- [x] AM-6 zip 秒级精度：源文件为奇数秒时 VFS 不再显示 -1s（写端 NTFS 0x000a + UT 0x5455、读端优先精确时间，DOS 回退）。（2026-12-22 完成：`am25_archive_creation_preserves_source_mtime_and_mode` 奇数秒往返断言）
 
 
 ## 238. RCLICK-UX — 右键聚焦、右侧栏入口与指针定位（见 SPEC FEAT-3 / M41、OVERLAY-CONTRACT OV-6）

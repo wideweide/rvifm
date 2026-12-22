@@ -200,24 +200,43 @@ impl ZipFs {
             // zip crate 的 DateTime 只有 dos 字段访问（year/month/day/…），
             // 无 epoch 转换；这里按 UTC 手动换算（秒精度，与 unzip 一致）。
             // 某些 zip（Windows 创建）可能不设 Unix mode，此时为 None。
-            let mtime = entry.last_modified().and_then(|t| {
-                // UX-FIX-1218：DOS 零时间戳被 zip crate 解码为 1980-01-01 00:00:00
-                //（或字段全零）——视为格式未存时间，避免 VFS 显示假日期。
-                // ARCHIVE-META-2：DOS 时间粒度 2 秒、且部分工具写 1980-01-01 的
-                // 非零秒变体；按年份 ≤1980 一律判为未存，杜绝假日期进入列表/解压。
-                let is_sentinel = t.year() <= 1980;
-                if is_sentinel {
-                    None
-                } else {
-                    Some(dos_datetime_to_epoch(
-                        t.year() as i32,
-                        t.month(),
-                        t.day(),
-                        t.hour(),
-                        t.minute(),
-                        t.second(),
-                    ))
+            // AM2-6：优先精确时间扩展字段；DOS 字段只有 2 秒粒度（奇数秒
+            // 少 1 秒），缺失时回退。NTFS（0x000a，FILETIME）由 rvifm 创建时
+            // 写入，Extended Timestamp（0x5455）兼容外部工具。
+            let ntfs_mtime = entry.extra_data_fields().find_map(|f| match f {
+                zip::extra_fields::ExtraField::Ntfs(n) => n
+                    .mtime()
+                    .checked_div(10_000_000)
+                    .and_then(|s| s.checked_sub(11_644_473_600))
+                    .filter(|&s| s > 0),
+                _ => None,
+            });
+            let ut_mtime = entry.extra_data_fields().find_map(|f| match f {
+                zip::extra_fields::ExtraField::ExtendedTimestamp(ts) => {
+                    ts.mod_time().filter(|&s| s > 0).map(u64::from)
                 }
+                _ => None,
+            });
+            let mtime = ntfs_mtime.or(ut_mtime).or_else(|| {
+                entry.last_modified().and_then(|t| {
+                    // UX-FIX-1218：DOS 零时间戳被 zip crate 解码为 1980-01-01 00:00:00
+                    //（或字段全零）——视为格式未存时间，避免 VFS 显示假日期。
+                    // ARCHIVE-META-2：DOS 时间粒度 2 秒、且部分工具写 1980-01-01 的
+                    // 非零秒变体；按年份 ≤1980 一律判为未存，杜绝假日期进入列表/解压。
+                    let is_sentinel = t.year() <= 1980;
+                    if is_sentinel {
+                        None
+                    } else {
+                        Some(dos_datetime_to_epoch(
+                            t.year() as i32,
+                            t.month(),
+                            t.day(),
+                            t.hour(),
+                            t.minute(),
+                            t.second(),
+                        ))
+                    }
+                })
             });
             let unix_mode = entry.unix_mode().map(|m| m & 0o7777);
             if name.ends_with('/') {
@@ -2858,7 +2877,9 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let file = tmp.path().join("a.txt");
         std::fs::write(&file, "AAA").unwrap();
-        let stamp = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
+        // AM2-6：奇数秒——DOS 时间只有 2 秒粒度，必须靠 0x5455 UT 精确还原。
+        let stamp_secs = 1_700_000_001u64;
+        let stamp = std::time::UNIX_EPOCH + std::time::Duration::from_secs(stamp_secs);
         std::fs::File::options()
             .write(true)
             .open(&file)
@@ -2870,22 +2891,9 @@ mod tests {
             use std::os::unix::fs::PermissionsExt;
             std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
         }
-        // 期望值：写端按本地时区取 DOS 字段，读取端按 UTC 还原（同一套私有换算）。
-        let z = jiff::Timestamp::from_second(1_700_000_000)
-            .unwrap()
-            .to_zoned(jiff::tz::TimeZone::system());
-        let expected = dos_datetime_to_epoch(
-            z.date().year() as i32,
-            z.date().month() as u8,
-            z.date().day() as u8,
-            z.time().hour() as u8,
-            z.time().minute() as u8,
-            z.time().second() as u8,
-        );
-        for (name, format, expected) in [
-            ("t.zip", crate::ops::ArchiveFormat::Zip, expected),
-            // 7z 存 Windows FILETIME（UTC），读取端直接还原 epoch。
-            ("t.7z", crate::ops::ArchiveFormat::SevenZ, 1_700_000_000),
+        for (name, format) in [
+            ("t.zip", crate::ops::ArchiveFormat::Zip),
+            ("t.7z", crate::ops::ArchiveFormat::SevenZ),
         ] {
             crate::ops::create_archive(0, tmp.path(), name, format, &["a.txt".to_owned()]).unwrap();
             let fsx = open_dispatch(&tmp.path().join(name)).unwrap();
@@ -2894,7 +2902,7 @@ mod tests {
                 .iter()
                 .find(|i| i.path == "a.txt")
                 .unwrap_or_else(|| panic!("{name}: 缺 a.txt"));
-            assert_eq!(item.mtime, Some(expected), "{name} 应保留源 mtime");
+            assert_eq!(item.mtime, Some(stamp_secs), "{name} 应精确保留源 mtime");
             #[cfg(unix)]
             if name == "t.zip" {
                 assert_eq!(

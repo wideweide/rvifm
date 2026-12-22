@@ -157,11 +157,12 @@
 
 | 格式 | 写入的元数据 |
 | --- | --- |
-| zip | 每条目 DOS mtime（源 mtime 的本地时区字段）+ Unix mode（`0o777` 掩码，保留可执行位） |
+| zip | 每条目 DOS mtime（源 mtime 的本地时区字段）+ Unix mode（`0o777` 掩码，保留可执行位）+ NTFS 扩展字段（`0x000a`，FILETIME 100ns，读端优先）+ Extended Timestamp（`0x5455`，central-only 4 字节 Unix 秒，兼容 Info-ZIP） |
 | 7z | `last_modified_date`（Windows FILETIME，UTC） |
 | tar / tar.gz | tar header（普通文件/目录由 tar 读取源元数据；软链接写源 mtime + `0o777`） |
 | rar / cab / lzh / tar.xz / tar.bz2 / tar.zst | 外部 CLI 决定，rvifm 不额外保证 |
 
+- **zip 时间精度（AM2-6）**：DOS 时间字段只有 2 秒粒度，奇数秒会被截断为前一偶数秒（显示少 1 秒）。写端额外写 NTFS 扩展字段（`0x000a`，精确 FILETIME）与 Extended Timestamp（`0x5455`）；读端优先 NTFS → UT → DOS（外部归档无精确字段时 ±1 秒属格式限制，不伪造）。
 - 源 mtime 无法表示为 DOS 时间（早于 1980 或晚于 2107）时不写假日期；zip 的 1980 默认值在读端一律视为未存时间（§9）。
 - 目录、文件、递归子项逐条目取各自元数据，不继承父条目。
 - 创建失败清理半成品（M20-3 口径）；成功归档以 `UndoableOp::Create` 入撤销栈。
