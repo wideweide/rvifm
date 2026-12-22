@@ -741,6 +741,24 @@ impl Pane {
         Ok(())
     }
 
+    /// FIX-IDX-SPINNER（右栏对齐）：原地重载当前位置条目（归档索引实时/完成
+    /// 刷新），与 `Tab::reload_current` 同源；归档位置也生效。排序重应用与
+    /// 光标钳制同左栏。
+    pub fn reload_current(&mut self, config: Config) -> std::io::Result<()> {
+        let entries = Tab::load_for(&self.location, config.clone())?;
+        self.entries = entries;
+        if let Some(specs) = self.sort.clone() {
+            if sort_needs_attr_fill(&specs, config.ui.lazy_attrs) {
+                self.fill_all_attrs(&config);
+            }
+            sort_entries_specs(&mut self.entries, &specs, &config);
+        }
+        if self.cursor >= self.entries.len() {
+            self.cursor = self.entries.len().saturating_sub(1);
+        }
+        Ok(())
+    }
+
     /// 重读当前位置条目并钳制光标。M45-6c：右 pane 进入归档虚拟目录后
     /// 也需按 Location 装载成员（原仅 Physical）。远端仍由会话驱动、no-op。
     pub fn refresh(&mut self, config: Config) -> std::io::Result<()> {

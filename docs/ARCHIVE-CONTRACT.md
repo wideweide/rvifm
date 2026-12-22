@@ -184,3 +184,14 @@
 - `am25_archive_creation_preserves_source_mtime_and_mode`（zip/7z 创建往返 mtime + zip exec 位）
 - `ux_fix_1218_zip_dos_1980_sentinel_and_dir_metadata`（1980 哨兵不伪造日期）
 - `archive_meta_extract_preserves_mtime_and_permissions`（解压恢复 mtime/mode）
+
+## 12. 左右栏归档索引状态对齐（ARCHIVE-RIGHT，2026-12-22）
+
+| 项 | 行为 |
+| --- | --- |
+| 轮询范围 | `poll_active` 同时检查活动 tab 的左/右栏归档位置；任一有索引任务即回报进度/失败/完成，不只左栏 |
+| 进度 | 索引中：状态栏 `索引中 N% · 成员 M`（bz2 无百分比）；对应栏列表按已发现成员增量重载 |
+| 完成 | 对每个处于该归档的栏执行 `reload_current`（左 `Tab::reload_current` / 右 `Pane::reload_current`），再移除任务；同 host 双栏共用任务只移除一次 |
+| 失败 | 任意栏任务失败即回报失败原因与 `:archive-index retry` 提示 |
+| 预热 | `preindex_entries` 对焦点栏列表预热，不恒左栏 |
+| 其它路径 | 主循环之外不得直接读左栏槽位代替焦点栏（用 `focused_*` 或双栏显式处理）；键位分发在右栏投影下运行、左槽位即右栏数据，属既有设计 |

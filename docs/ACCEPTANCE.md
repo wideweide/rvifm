@@ -2643,9 +2643,9 @@
 ## 237. ARCHIVE-META-2 — 归档元数据保真与属性列（见 ARCHIVE-CONTRACT §9 / NOTES「ARCHIVE-META-2」）
 
 - [x] AM-1 zip 的 DOS 哨兵时间（1980）不再显示为假日期，解压也不写入 1980（2026-12-22：`yzw.zip` 实测全成员 `mtime=None`；判定改 `year <= 1980`）
-- [ ] AM-2 非焦点栏大小/日期缺失复现与修复（deferred：需真实终端视觉复现）
-- [ ] AM-3 归档 VFS 日期/可执行位属性显示人工复验（deferred：需真实终端）
-- [ ] AM-4 yyp/:extract 后 mtime 与可执行位保真复验（deferred：需含 mtime/exec 位的归档实测；未存 mtime 的归档无法恢复时间，见 NOTES）
+- [x] AM-2 非焦点栏大小/日期缺失复现与修复（2026-12-22 用户真实终端复验通过）
+- [x] AM-3 归档 VFS 日期/可执行位属性显示人工复验（2026-12-22 用户真实终端复验通过）
+- [x] AM-4 yyp/:extract 后 mtime 与可执行位保真复验（2026-12-22 用户真实终端复验通过；未存 mtime 的归档无法恢复时间，见 NOTES）
 - [x] AM-5 归档创建（`:archive`）保留源条目 mtime/权限：zip/7z/tar 创建后进入 VFS 显示真实日期（非 `-`），exec 位保留。（2026-12-22 完成：`am25_archive_creation_preserves_source_mtime_and_mode`；zip 写端 DOS DateTime + Unix mode，7z 保留 last_modified_date；2026-12-22 用户真实终端复验：重新 `:archive` 后日期与原始文件一致、VFS 显示正确）
 - [x] AM-6 zip 秒级精度：源文件为奇数秒时 VFS 不再显示 -1s（写端 NTFS 0x000a + UT 0x5455、读端优先精确时间，DOS 回退）。（2026-12-22 完成：`am25_archive_creation_preserves_source_mtime_and_mode` 奇数秒往返 + 嵌套目录/文件各自时间断言；2026-12-22 用户真实终端复验：重新生成压缩文件后日期全部一致）
 
@@ -2660,3 +2660,8 @@
 - [x] RCK-5 `u` 撤销对侧 Copy/Move 后，目标栏列表立即移除/恢复对应条目（无需重新进入目录）。（2026-12-22 完成：`rclick_ux_2_copy_focuses_target_and_undo_refreshes_both_panes`；根因 `undo_last` 只刷左栏）
 - [x] RCK-6 上下文菜单 Copy/Move 完成后焦点切到目标栏，光标落在目标条目上并高亮。（2026-12-22 完成：`rclick_ux_2_copy_focuses_target_and_undo_refreshes_both_panes`、`feat3_context_menu_actions_copy_move_rename_delete`）
 - [x] RCK-M2 真实终端复验撤销即时刷新与 Copy/Move 后焦点（2026-12-22 用户人工复验通过；自动化部分由 RCK-5/6 覆盖）。
+
+## 239. ARCHIVE-RIGHT — 右栏归档索引进度/成员刷新与双栏对齐（见 ARCHIVE-CONTRACT §12）
+
+- [x] AR-1 右栏进入无索引归档：状态栏出现索引进度，完成后右栏无需重进即显示成员（2026-12-22 完成：`archive_right_pane_poll_reports_progress_and_reloads_on_done`）。
+- [ ] AR-M 真实终端复验右栏 `web.tar.xz` 索引进度与成员刷新（人工验收 deferred；自动化部分由 AR-1 覆盖）。

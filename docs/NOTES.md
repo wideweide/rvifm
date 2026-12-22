@@ -4966,3 +4966,11 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **回归**：`am25_archive_creation_preserves_source_mtime_and_mode` 改用奇数秒（1_700_000_001）断言 zip/7z 精确往返；L0 全过。
 - **复测追加（2026-12-22 用户实测）**：`linux/`、`win/` 及其下文件显示的是 `img2pdf/` 的时间。根因：递归打包时把已附加元数据的 `opts` 传给子项，`add_extra_field` 在同一个 `Arc` 字段表上逐层追加，导致每个条目的 extra 字段累积了全部祖先的 NTFS/UT，读端取第一个即祖先时间。修复：递归只传未附加元数据的 base 选项，每条目独立生成；读端改取最后一个精确字段，使已生成的旧归档也能正确显示。
 - **人工复验（2026-12-22）**：用户重新生成压缩文件，实测全部条目日期与源文件一致（AM-6 复验通过）。
+
+## ARCHIVE-RIGHT — 右栏归档索引进度与成员刷新（2026-12-22 用户实测）
+
+- **复现**：右栏进入 `/home/dlt/Source/archives-check/web.tar.xz` 的 VFS（无缓存索引）时无索引进度；完成后成员列表不出现；左栏正常。
+- **根因**：`poll_active` 只读 `tab.location`（左栏槽位），右栏归档在 `tab.right.location`；完成刷新只调 `Tab::reload_current`（左栏），而 `Pane` 只有物理目录 `refresh`、没有 `reload_current`。`preindex_entries` 同样只读左栏。
+- **修复**：新增 `Pane::reload_current`（与左栏同源，含排序重应用与光标钳制）；`poll_active` 枚举左右栏并逐栏刷新，同 host 双栏共用任务在刷新后统一移除；`preindex_entries` 改 `focused_location`/`focused_entries`。
+- **双栏对齐审计**：逐处核对主循环外的左栏单侧读取——`render`/`session`/鼠标/`sync_viewport_scroll` 已显式双栏；chmod、远端命令、历史、粘贴等均在 `dispatch_right_pane` 投影内运行（左槽位即焦点栏数据，属既有设计）。另有 `current_remote_path` 直接读左栏，已改为 `focused_location`（投影期间行为不变，右栏远端时更正确）。
+- **回归**：`archive_right_pane_poll_reports_progress_and_reloads_on_done`（右栏进入大 tar.gz → 进度文案 → 完成后右栏成员可见）。

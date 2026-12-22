@@ -1704,63 +1704,112 @@ pub fn is_archive_status_msg(msg: &str) -> bool {
     msg.starts_with("索引") || msg.starts_with("已重新排队索引")
 }
 
-/// IDX-4：主循环轮询——活动 tab 在归档视图时：索引完成 → 刷新列表；
-/// 索引中 → 状态栏进度文案。返回 Some(msg) 由调用方决定是否覆盖状态栏。
+/// IDX-4：主循环轮询——活动 tab 的**左/右栏**任一在归档视图时：索引完成 →
+/// 刷新该栏列表；索引中 → 状态栏进度文案。返回 Some(msg) 由调用方决定是否
+/// 覆盖状态栏。ARCHIVE-RIGHT：此前只检查左栏槽位，右栏进入归档时无进度、
+/// 完成后也不刷新成员列表。
 pub fn poll_active(
     state: &mut crate::state::AppState,
     config: &crate::config::Config,
 ) -> Option<String> {
     use crate::tab::Location;
-    let host = match &state.active_tab().location {
-        Location::Archive { host, .. } => host.clone(),
-        _ => return None,
-    };
-    let job = jobs().lock().ok()?.get(&host).cloned()?;
-    if job.done.load(Ordering::Acquire) {
-        // 完成：先重载 tab 条目再移除任务——归档位置 refresh 是 no-op，
-        // 必须走 reload_current（否则需退出重进才见完整列表）；重载期间保留
-        // 任务确保 process 内缓存/索引仍可取用。
-        let cfg = config.clone();
-        let _ = state.active_tab_mut().reload_current(cfg);
-        if let Ok(mut map) = jobs().lock() {
-            map.remove(&host);
-        }
-        let members = state.active_tab().entries.len();
-        let mut msg = Some(format!("索引完成：{members} 个成员"));
-        crate::app::exec::resume_pending_archive(state, &mut msg);
-        msg.or(Some(format!("索引完成：{members} 个成员")))
-    } else if job.failed.load(Ordering::Acquire) {
-        // ARCHIVE-ERR-FIX：失败任务保留在注册表，状态列持续显示红色失败标记；
-        // 状态栏给简短原因 + 慢路径提示，并提供 :archive-index retry 入口。
-        Some(failure_message(&job, &host))
-    } else {
-        let pct = job.percent.load(Ordering::Relaxed);
-        let members = job.members.load(Ordering::Relaxed);
-        if members != state.active_tab().entries.len() {
-            let cfg = config.clone();
-            let _ = state.active_tab_mut().reload_current(cfg);
-        }
-        Some(if job.kind == JobKind::Bz2 {
-            format!("索引中 · 成员 {members}")
-        } else {
-            format!("索引中 {pct}% · 成员 {members}")
-        })
+    let tab = state.active_tab();
+    let panes: [(bool, Option<std::path::PathBuf>); 2] = [
+        (
+            false,
+            match &tab.location {
+                Location::Archive { host, .. } => Some(host.clone()),
+                _ => None,
+            },
+        ),
+        (
+            true,
+            match &tab.right.location {
+                Location::Archive { host, .. } => Some(host.clone()),
+                _ => None,
+            },
+        ),
+    ];
+    if panes.iter().all(|(_, host)| host.is_none()) {
+        return None;
     }
+    let mut progress: Option<String> = None;
+    let mut failure: Option<String> = None;
+    let mut finished: Vec<std::path::PathBuf> = Vec::new();
+    for (is_right, host) in panes.into_iter().filter_map(|(r, h)| h.map(|h| (r, h))) {
+        let Some(job) = jobs().lock().ok().and_then(|m| m.get(&host).cloned()) else {
+            continue;
+        };
+        let reload = |state: &mut crate::state::AppState| {
+            let cfg = config.clone();
+            let _ = if is_right {
+                state.active_tab_mut().right.reload_current(cfg)
+            } else {
+                state.active_tab_mut().reload_current(cfg)
+            };
+        };
+        if job.done.load(Ordering::Acquire) {
+            // 完成：先重载对应栏条目再移除任务——归档位置 refresh 是 no-op，
+            // 必须走 reload_current（否则需退出重进才见完整列表）；重载期间
+            // 保留任务确保 process 内缓存/索引仍可取用。
+            reload(state);
+            let members = if is_right {
+                state.active_tab().right.entries.len()
+            } else {
+                state.active_tab().entries.len()
+            };
+            progress = Some(format!("索引完成：{members} 个成员"));
+            if !finished.contains(&host) {
+                finished.push(host);
+            }
+        } else if job.failed.load(Ordering::Acquire) {
+            // ARCHIVE-ERR-FIX：失败任务保留在注册表，状态列持续显示红色失败标记；
+            // 状态栏给简短原因 + 慢路径提示，并提供 :archive-index retry 入口。
+            failure.get_or_insert_with(|| failure_message(&job, &host));
+        } else {
+            let pct = job.percent.load(Ordering::Relaxed);
+            let members = job.members.load(Ordering::Relaxed);
+            let current_len = if is_right {
+                state.active_tab().right.entries.len()
+            } else {
+                state.active_tab().entries.len()
+            };
+            if members != current_len {
+                reload(state);
+            }
+            progress = Some(if job.kind == JobKind::Bz2 {
+                format!("索引中 · 成员 {members}")
+            } else {
+                format!("索引中 {pct}% · 成员 {members}")
+            });
+        }
+    }
+    if !finished.is_empty() {
+        if let Ok(mut map) = jobs().lock() {
+            for host in &finished {
+                map.remove(host);
+            }
+        }
+        let mut msg = progress;
+        crate::app::exec::resume_pending_archive(state, &mut msg);
+        return msg.or(Some("索引完成".to_owned()));
+    }
+    failure.or(progress)
 }
 
-/// IDX-8：浏览目录完成后按配置预热——对列表中的流式归档触发后台索引
-/// （不阻塞；已有任务/已缓存自动跳过）。返回触发的数量。
+/// IDX-8：浏览目录完成后按配置预热——对**焦点栏**列表中的流式归档触发后台
+/// 索引（不阻塞；已有任务/已缓存自动跳过）。返回触发的数量。
 pub fn preindex_entries(state: &crate::state::AppState, _config: &crate::config::Config) -> usize {
     if !preindex_on_browse() {
         return 0;
     }
     let tab = state.active_tab();
-    let base = match &tab.location {
+    let base = match tab.focused_location() {
         crate::tab::Location::Physical(p) => p.clone(),
         _ => return 0,
     };
     let mut triggered = 0usize;
-    for item in tab.entries.iter().filter(|e| !e.is_dir) {
+    for item in tab.focused_entries().iter().filter(|e| !e.is_dir) {
         let name = &item.name;
         let n = name.to_ascii_lowercase();
         if !(n.ends_with(".tar.gz")
@@ -2335,6 +2384,69 @@ mod tests {
         assert!(
             names.iter().any(|n| n == "member.bin"),
             "完成刷新后无需重进即见成员，实际 {names:?}"
+        );
+        let _ = fs::remove_file(cache_path(&p).unwrap());
+    }
+
+    #[test]
+    fn archive_right_pane_poll_reports_progress_and_reloads_on_done() {
+        // ARCHIVE-RIGHT：右栏进入归档 VFS 时，poll_active 同样要回报进度并在
+        // 完成后刷新右栏成员列表（此前只看左栏槽位）。
+        let dir = tempfile::TempDir::new().unwrap();
+        let p = dir.path().join("big.tar.gz");
+        write_big_single_member_gz(&p, 16 * 1024 * 1024);
+        let _ = fs::remove_file(cache_path(&p).unwrap());
+        let mut state = crate::state::AppState::new(
+            crate::tab::Tab::from_physical(dir.path(), crate::config::Config::default()).unwrap(),
+        );
+        state.active_tab_mut().right =
+            crate::tab::Pane::from_physical(dir.path(), crate::config::Config::default()).unwrap();
+        state.active_tab_mut().focus = crate::tab::Focus::Right;
+        let idx = state
+            .active_tab()
+            .right
+            .entries
+            .iter()
+            .position(|e| e.name == "big.tar.gz")
+            .unwrap();
+        state.active_tab_mut().right.cursor = idx;
+        let cfg = crate::config::Config::default();
+        let mut msg = None;
+        crate::app::exec::open_selected(&mut state, &mut msg);
+        assert!(
+            matches!(
+                state.active_tab().right.location,
+                crate::tab::Location::Archive { .. }
+            ),
+            "右栏应已进入归档 VFS: {:?}",
+            state.active_tab().right.location
+        );
+        let mut saw_progress = false;
+        let mut done = None;
+        for _ in 0..4000 {
+            if let Some(m) = poll_active(&mut state, &cfg) {
+                if m.starts_with("索引中") {
+                    saw_progress = true;
+                }
+                if m.starts_with("索引完成") {
+                    done = Some(m);
+                    break;
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(saw_progress, "右栏索引期间应返回进度文案");
+        assert!(done.is_some(), "右栏索引完成应返回完成文案");
+        let names: Vec<String> = state
+            .active_tab()
+            .right
+            .entries
+            .iter()
+            .map(|e| e.name.clone())
+            .collect();
+        assert!(
+            names.iter().any(|n| n == "member.bin"),
+            "完成刷新后右栏无需重进即见成员，实际 {names:?}"
         );
         let _ = fs::remove_file(cache_path(&p).unwrap());
     }

@@ -2441,9 +2441,9 @@
 > 来源：用户实测 `/home/dlt/Downloads/tmp/publish/yzw.zip`：非焦点栏仍有不显示大小/日期；归档时间显示 1980；VFS 期望更多属性（日期/可执行）；yyp/extract 后 mtime/可执行位丢失。编号冲突检查：`ARCHIVE-META-2` 前缀零命中。不新增 crate/配置项，不自动发版。
 
 - [x] AM2-1 DOS 哨兵时间：1980 年（DOS 2 秒粒度/变体）一律视为未存时间，VFS 显示 `-` 且解压不伪造 1980（2026-12-22 完成：`src/archive.rs` 哨兵判定改 `year <= 1980`；实测 yzw.zip 全成员 `mtime=None`）
-- [ ] AM2-2 非焦点栏大小/日期缺失：需真实终端复现（宽屏双栏、归档/普通目录、Single/Dual 各布局），确认 `show_attrs` 分支差异（deferred：需人工视觉复现）
-- [ ] AM2-3 VFS 属性列：归档成员日期/可执行位显示（mode 有则推导 exec），人工复验（deferred：需真实终端）
-- [ ] AM2-4 解压属性保真：yyp/:extract 已走 `restore_archive_meta`（mtime+unix mode）；归档未存 mtime 时无法恢复（记录限制），可执行位需真实归档复验（deferred：需含 exec 位的归档实测）
+- [x] AM2-2 非焦点栏大小/日期缺失：需真实终端复现（宽屏双栏、归档/普通目录、Single/Dual 各布局），确认 `show_attrs` 分支差异（2026-12-22 用户真实终端复验通过）
+- [x] AM2-3 VFS 属性列：归档成员日期/可执行位显示（mode 有则推导 exec），人工复验（2026-12-22 用户真实终端复验通过）
+- [x] AM2-4 解压属性保真：yyp/:extract 已走 `restore_archive_meta`（mtime+unix mode）；归档未存 mtime 时无法恢复（记录限制），可执行位需真实归档复验（2026-12-22 用户真实终端复验通过）
 - [x] AM2-5 归档创建保留源元数据：zip 写端逐条目写入源 mtime（DOS DateTime）与 Unix mode，7z 保留 last_modified_date；`:archive` 后进入 VFS 即显示真实日期、解压可恢复（见 ARCHIVE-CONTRACT §9、NOTES「AM2-5」；2026-12-22 完成：`am25_archive_creation_preserves_source_mtime_and_mode`，zip/7z 往返 mtime + zip exec 位；L0 1221 lib + 14 CLI 串行全过；2026-12-22 用户真实终端复验通过）
 - [x] AM2-6 zip 秒级精度：DOS DateTime 仅 2 秒粒度，奇数秒源文件显示为 -1s；zip 写端补 NTFS 扩展字段（0x000a，FILETIME）与 Extended Timestamp（0x5455），读端优先精确字段、缺失回退 DOS（见 ARCHIVE-CONTRACT §11、NOTES「AM2-6」；2026-12-22 完成：`am25_archive_creation_preserves_source_mtime_and_mode` 以奇数秒断言 zip/7z 精确往返，并验证嵌套条目不继承父目录时间；L0 全过；2026-12-22 用户真实终端复验：重新生成后日期全部一致）
 
@@ -2454,3 +2454,9 @@
 - [x] RCLICK-UX-1 右键聚焦 + 右侧栏入口 + 菜单锚点：左右栏右键先聚焦命中栏与条目再开菜单；Copy/Move/Delete 按焦点栏取源条目；菜单以指针为锚点并钳制在终端内（见 SPEC FEAT-3 / M41 修订、OVERLAY-CONTRACT OV-6；2026-12-22 完成：`rclick_ux_*` + `feat3_context_menu_renders_at_anchor_and_masked`，L0 1219 lib + 14 CLI 串行全过；RCK-M 2026-12-22 用户人工复验通过）
 - [x] RCLICK-UX-2 撤销即时刷新 + Copy/Move 后聚焦目标：`u` 撤销后受影响 tab 的双 pane 立即重读（复制到对侧的副本立即消失）；上下文菜单 Copy/Move 完成后焦点切到目标栏并定位/高亮目标条目（见 SPEC FEAT-3、VIEW-CONTRACT §10、NOTES「RCLICK-UX-2」；2026-12-22 完成：`rclick_ux_2_copy_focuses_target_and_undo_refreshes_both_panes`，L0 1220 lib + 14 CLI 串行全过；RCK-M2 2026-12-22 用户人工复验通过）
 
+
+## ARCHIVE-RIGHT — 右栏归档索引进度/成员刷新与双栏对齐（2026-12-22 用户实测；见 ARCHIVE-CONTRACT §12 / NOTES「ARCHIVE-RIGHT」）
+
+> 来源：用户实测右栏进入 `/home/dlt/Source/archives-check/web.tar.xz` 的 VFS：无索引时无生成进度，完成后也不显示成员列表；左栏正常。编号冲突检查：`ARCHIVE-RIGHT` 前缀零命中。不新增 crate/配置项，不自动发版。
+
+- [x] ARCHIVE-RIGHT-1 双栏对齐：`poll_active` 覆盖左右栏（完成时按栏 `reload_current`）、新增 `Pane::reload_current`、`preindex_entries` 按焦点栏，并审计主循环外其它左栏单侧读取（见 ARCHIVE-CONTRACT §12；2026-12-22 完成：`archive_right_pane_poll_reports_progress_and_reloads_on_done`；`current_remote_path` 改 `focused_location`）

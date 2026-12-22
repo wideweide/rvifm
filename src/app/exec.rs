@@ -1653,9 +1653,10 @@ pub(crate) fn remote_enter(
 }
 
 /// 远端目录内导航：进入子目录 / 上级（沿用会话 list）。返回新远端路径。
-/// M20-1：当前视图若为远端位置，返回其路径。
+/// M20-1：当前视图若为远端位置，返回其路径。ARCHIVE-RIGHT 对齐：取焦点栏
+/// 位置（右栏远端时同样可用；投影期间焦点被置左，行为不变）。
 pub(crate) fn current_remote_path(state: &AppState) -> Option<PathBuf> {
-    match &state.active_tab().location {
+    match state.active_tab().focused_location() {
         Location::Remote { path, .. } => Some(path.clone()),
         _ => None,
     }
