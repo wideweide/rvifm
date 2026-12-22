@@ -4949,3 +4949,4 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **决策（写入契约）**：上下文菜单 Copy/Move 成功后，焦点切到目标栏（对侧 pane），光标定位到目标条目并高亮（复用 `pending_focus_name` + 刷新后定位机制，与粘贴一致）；`u` 撤销后立即刷新双 pane，副本即刻消失。不改变粘贴 `p/P` 的既有行为。
 - **实现**：`undo_last` 成功路径由 `tab.refresh`（仅左栏槽位）改为 `refresh_tab_panes`（双 pane；右栏投影期间延迟到 swap-back）；`run_context_menu_action` 的 Copy/Move 成功后切焦点到对侧并写目标栏 `pending_focus_name`，再刷新定位。
 - **回归**：`rclick_ux_2_copy_focuses_target_and_undo_refreshes_both_panes`；扩展 `feat3_context_menu_actions_copy_move_rename_delete`（断言目标栏定位与撤销后 entries 立即移除）。L0 1220 lib + 14 CLI 串行全过。
+- **人工复验**：2026-12-22 用户在真实终端确认撤销后副本立即消失、Copy/Move 后焦点落在目标条目（ACCEPTANCE RCK-M2 勾选）。
