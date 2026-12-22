@@ -4965,3 +4965,4 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **决策**：写端在 DOS 字段之外写 NTFS 扩展字段（`0x000a`，FILETIME 100ns，精确）并附带 Extended Timestamp（`0x5455`，central-only 4 字节 Unix 秒，兼容 Info-ZIP）；读端优先 NTFS → UT，缺失时回退 DOS 时间（±1 秒为格式限制，不伪造）。7z（FILETIME）与 tar（epoch 秒）本身精确，不受影响。
 - **回归**：`am25_archive_creation_preserves_source_mtime_and_mode` 改用奇数秒（1_700_000_001）断言 zip/7z 精确往返；L0 全过。
 - **复测追加（2026-12-22 用户实测）**：`linux/`、`win/` 及其下文件显示的是 `img2pdf/` 的时间。根因：递归打包时把已附加元数据的 `opts` 传给子项，`add_extra_field` 在同一个 `Arc` 字段表上逐层追加，导致每个条目的 extra 字段累积了全部祖先的 NTFS/UT，读端取第一个即祖先时间。修复：递归只传未附加元数据的 base 选项，每条目独立生成；读端改取最后一个精确字段，使已生成的旧归档也能正确显示。
+- **人工复验（2026-12-22）**：用户重新生成压缩文件，实测全部条目日期与源文件一致（AM-6 复验通过）。
