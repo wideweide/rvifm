@@ -4740,6 +4740,33 @@ fn scroll_viewer_once(state: &mut AppState, up: bool) {
     }
 }
 
+/// RCLICK-UX：右键条目行 → 先聚焦命中栏与条目，再返回菜单锚点（指针坐标）。
+/// 左右栏一致；`..` 行、空白区、预览区（查看器覆盖）不命中 → None（无菜单）。
+pub(crate) fn right_click_context_menu(
+    state: &mut AppState,
+    mouse: &MouseEvent,
+    area: ratatui::layout::Rect,
+) -> Option<(u16, u16)> {
+    if mouse.kind != MouseEventKind::Down(MouseButton::Right) {
+        return None;
+    }
+    if let Some(idx) = crate::app::render::hit_entry_index(state, mouse, area) {
+        let tab = state.active_tab_mut();
+        tab.focus = crate::tab::Focus::Left;
+        tab.on_parent_row = false;
+        tab.cursor = idx;
+        return Some((mouse.column, mouse.row));
+    }
+    if let Some(idx) = crate::app::render::hit_right_index(state, mouse, area) {
+        let tab = state.active_tab_mut();
+        tab.focus = crate::tab::Focus::Right;
+        tab.right.on_parent_row = false;
+        tab.right.cursor = idx;
+        return Some((mouse.column, mouse.row));
+    }
+    None
+}
+
 pub(crate) fn handle_mouse(
     state: &mut AppState,
     mode: &InputMode,

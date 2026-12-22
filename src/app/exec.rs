@@ -346,11 +346,13 @@ pub(crate) fn run_context_menu_action(
                 return ContextMenuOutcome::Close;
             };
             let tab = state.active_tab();
-            let is_physical = matches!(tab.location, Location::Physical(_));
+            // RCLICK-UX：源条目取焦点栏（菜单可从左/右栏打开）。
+            let location = tab.focused_location();
+            let is_physical = matches!(location, Location::Physical(_));
             let path = if is_physical {
-                tab.entries
-                    .get(tab.cursor)
-                    .map(|item| tab.location.base_dir().join(&item.name))
+                tab.focused_entries()
+                    .get(tab.focused_cursor())
+                    .map(|item| location.base_dir().join(&item.name))
             } else {
                 None
             };
@@ -383,9 +385,10 @@ pub(crate) fn run_context_menu_action(
         _ => {
             // Delete：走 dd 的确认流程（应用内暂存，u 可逆）。
             let tab = state.active_tab();
-            if let (Location::Physical(base), Some(item)) =
-                (&tab.location, tab.entries.get(tab.cursor))
-            {
+            if let (Location::Physical(base), Some(item)) = (
+                tab.focused_location(),
+                tab.focused_entries().get(tab.focused_cursor()),
+            ) {
                 ContextMenuOutcome::Delete {
                     path: base.join(&item.name),
                 }

@@ -369,4 +369,5 @@
 | `/` 搜索已提交后 Normal Esc | 清除 `tab.search`（匹配高亮与计数消失），并与既有 visual/tag/过滤清理一并处理；有搜索时不清预览/不顺手关闭预览；第二次 Esc 执行既有预览关闭 | `ux_fix_1219_esc_clears_committed_search_highlight` |
 | 预览内容搜索已提交 query 后 Esc（`:view` S2、frecency 预览焦点、LiveFind 查看区显式搜索） | 先清除 query/高亮并保留预览；下一次 Esc 执行既有返回/关闭；`:grep` 自动命中高亮（主查询）不视为显式预览搜索，仍按 SEARCH-CONTRACT §3.5/§9.1 关闭查看区 | `ux_fix_1219_preview_search_esc_clears_query_before_closing` / `fix19_grep_s2_viewer_close_clears_preview_open` |
 | 鼠标滚轮（`:view` 各布局/普通双栏/frecency/LiveFind） | 指针命中预览矩形（含 Single/PreviewBottom/PreviewRight/Dual/zoom 与 frecency zoom）→ 滚预览；指针命中左/右目录内区 → 滚对应 pane 光标；LiveFind/frecency 列表 → 移光标并同步预览；区域外回退焦点区域（预览聚焦优先，否则焦点栏）；坐标几何与渲染同源 | 同上鼠标滚轮回归 |
-| 鼠标拖选/点击 | 既有 M126 拖选与左键点击语义不变（预览区点击不切焦点；上下文菜单不变） | 既有 `m126_*` / `mouse_*` 回归 |
+| 鼠标拖选/点击 | 既有 M126 拖选与左键点击语义不变（预览区点击不切焦点）；右键上下文菜单见下条 | 既有 `m126_*` / `mouse_*` 回归 |
+| 右键上下文菜单 | 左/右栏条目均可打开：先聚焦命中栏与条目，再以指针为锚点弹出（越界左/上钳制）；菜单动作源条目取焦点栏；`..` 行、空白区与预览区无菜单 | `rclick_ux_*` |

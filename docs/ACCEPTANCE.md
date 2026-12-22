@@ -324,7 +324,7 @@
 
 - [x] `:file` 打开方式菜单：列出系统 opener 与命中的 `[open]` 规则（`name — desc`，`j/k` 移动、`Enter` 执行、`Esc` 关闭）；文件详情改由 `Ctrl-G`/右键 Info 显示路径、大小、权限、修改时间、类型。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 修订：`:file` 语义已改为打开方式菜单，原元数据验收移至 Ctrl-G Info）
 - [x] 归档内成员按 `Ctrl-G`（或右键 Info）显示 `host:/inner/path` 形式路径及元数据。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 修订：原入口 `:file` 已改为打开方式菜单；UX-FIX-1222 修复 Ctrl-G/Info 同源：名称/类型/大小/修改时间/路径（`host:/inner/name`，根成员不双斜杠））
-- [x] 右键点击文件项：聚焦该项并弹出上下文菜单（Open / File Info / Copy / Move / Rename / Delete）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
+- [x] 右键点击文件项：聚焦该项并弹出上下文菜单（Open / File Info / Copy / Move / Rename / Delete）。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-22 RCLICK-UX 修订：左右栏条目均可，先聚焦命中栏与条目，菜单锚定指针位置）
 - [x] 右键菜单选择 File Info 显示与 `Ctrl-G` 一致的内容；Open/Copy/Move/Rename/Delete 各自执行对应动作。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证；2026-12-21 修订：不再与 `:file` 比较，`:file` 现为打开方式菜单）
 - [x] Esc 或点击菜单外区域关闭菜单；关闭后 TUI 状态正常、无残影。（人工验收 deferred）（2026-12-19 审计：仍有效，待人工验证）
 
@@ -2647,3 +2647,11 @@
 - [ ] AM-3 归档 VFS 日期/可执行位属性显示人工复验（deferred：需真实终端）
 - [ ] AM-4 yyp/:extract 后 mtime 与可执行位保真复验（deferred：需含 mtime/exec 位的归档实测；未存 mtime 的归档无法恢复时间，见 NOTES）
 
+
+## 238. RCLICK-UX — 右键聚焦、右侧栏入口与指针定位（见 SPEC FEAT-3 / M41、OVERLAY-CONTRACT OV-6）
+
+- [x] RCK-1 左栏条目右键：焦点切到左栏且该项成为光标条目，随后弹出菜单（右栏有焦点时同样成立）。（2026-12-22 完成：`rclick_ux_right_click_focuses_hit_entry_in_both_panes`）
+- [x] RCK-2 右栏条目右键：焦点切到右栏且该项成为右栏光标条目，弹出同一菜单。（2026-12-22 完成：`rclick_ux_right_click_focuses_hit_entry_in_both_panes`）
+- [x] RCK-3 菜单左上角对齐右键单元格；靠近右下边缘时向左/上钳制，整个菜单保持在终端内。（2026-12-22 完成：`rclick_ux_context_menu_rect_anchors_and_clamps`、`feat3_context_menu_renders_at_anchor_and_masked`）
+- [x] RCK-4 右栏打开的菜单动作作用于右栏条目（Info 显示右栏条目、Copy/Move/Delete 源为右栏条目）。（2026-12-22 完成：`rclick_ux_context_actions_use_focused_right_pane`）
+- [ ] RCK-M 真实终端复验右键菜单位置与左右栏交互（人工验收 deferred；自动化 TestBackend 部分由 RCK-1..4 覆盖）。

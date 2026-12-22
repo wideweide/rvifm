@@ -340,9 +340,10 @@ pub(crate) enum InputMode {
         cursor: usize,
         containers: Vec<crate::remote::docker::DockerContainer>,
     },
-    /// 右键上下文菜单（FEAT-3）：`cursor` = 菜单内选中项；Enter 执行，
+    /// 右键上下文菜单（FEAT-3）：`cursor` = 菜单内选中项；`anchor` = 触发
+    /// 指针的终端坐标（RCLICK-UX：渲染与鼠标命中同源）；Enter 执行，
     /// Esc/点击外部关闭。
-    ContextMenu { cursor: usize },
+    ContextMenu { cursor: usize, anchor: (u16, u16) },
     /// UX-FIX-1218：`:file` 打开方式菜单（vifm 语义）：j/k 选择、Enter
     /// 执行、Esc/q 关闭。
     OpenMenu {
@@ -4483,7 +4484,7 @@ fn run_with_initial_mode(
                         mode = InputMode::Normal;
                     }
                 }
-                InputMode::ContextMenu { cursor } => {
+                InputMode::ContextMenu { cursor, .. } => {
                     // FEAT-3：右键菜单——j/k 移动、Enter 执行、Esc/q 关闭。
                     if key.kind == KeyEventKind::Press {
                         match key.code {
@@ -4643,17 +4644,13 @@ fn run_with_initial_mode(
             // FEAT-3：右键聚焦条目并弹出上下文菜单；菜单内点击执行、外部关闭。
             let size = terminal.size()?;
             let area = ratatui::layout::Rect::new(0, 0, size.width, size.height);
-            if let InputMode::ContextMenu { cursor: _ } = &mut mode {
-                let popup = context_menu_rect(area);
-                let inside_item = mouse.kind == MouseEventKind::Down(MouseButton::Left)
-                    && mouse.row > popup.y
-                    && mouse.row < popup.y + popup.height - 1
-                    && mouse.column > popup.x
-                    && mouse.column < popup.x + popup.width;
-                if inside_item {
-                    let action = mouse.row - popup.y - 1;
+            if let InputMode::ContextMenu { anchor, .. } = &mut mode {
+                let anchor = *anchor;
+                if let Some(action) = context_menu_hit(area, anchor, mouse.column, mouse.row)
+                    && mouse.kind == MouseEventKind::Down(MouseButton::Left)
+                {
                     mode = InputMode::Normal;
-                    match run_context_menu_action(&mut state, action as usize, &mut msg) {
+                    match run_context_menu_action(&mut state, action, &mut msg) {
                         ContextMenuOutcome::Close => {}
                         ContextMenuOutcome::Info { path, text } => {
                             mode = InputMode::FileInfo { path, text };
@@ -4709,12 +4706,10 @@ fn run_with_initial_mode(
             } else if mouse.kind == MouseEventKind::Down(MouseButton::Right)
                 && matches!(mode, InputMode::Normal)
             {
-                // 右键条目行：聚焦该项并打开菜单（左 pane；`..` 行无菜单）。
-                if let Some(idx) = hit_entry_index(&state, &mouse, area) {
-                    let tab = state.active_tab_mut();
-                    tab.on_parent_row = false;
-                    tab.cursor = idx;
-                    mode = InputMode::ContextMenu { cursor: 0 };
+                // RCLICK-UX：右键条目行先聚焦命中栏与条目，再在指针处打开
+                // 菜单（左右栏一致；`..` 行/空白区/预览区无菜单）。
+                if let Some(anchor) = right_click_context_menu(&mut state, &mouse, area) {
+                    mode = InputMode::ContextMenu { cursor: 0, anchor };
                 }
             } else {
                 handle_mouse(&mut state, &mode, &mouse, &mut msg, area);

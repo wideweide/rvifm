@@ -2445,3 +2445,9 @@
 - [ ] AM2-3 VFS 属性列：归档成员日期/可执行位显示（mode 有则推导 exec），人工复验（deferred：需真实终端）
 - [ ] AM2-4 解压属性保真：yyp/:extract 已走 `restore_archive_meta`（mtime+unix mode）；归档未存 mtime 时无法恢复（记录限制），可执行位需真实归档复验（deferred：需含 exec 位的归档实测）
 
+## RCLICK-UX — 右键聚焦、右侧栏入口与指针定位（2026-12-22 用户实测；见 SPEC FEAT-3 / M41、OVERLAY-CONTRACT OV-6 / NOTES「RCLICK-UX」）
+
+> 来源：用户实测三项：① 右键菜单弹出但未聚焦该项；② 右侧栏无右键上下文；③ 菜单应显示在标准右键位置而非居中。编号冲突检查：`RCLICK-UX` 前缀在 docs/ 与 src/ 零命中。不新增 crate/配置项，不自动发版。
+
+- [x] RCLICK-UX-1 右键聚焦 + 右侧栏入口 + 菜单锚点：左右栏右键先聚焦命中栏与条目再开菜单；Copy/Move/Delete 按焦点栏取源条目；菜单以指针为锚点并钳制在终端内（见 SPEC FEAT-3 / M41 修订、OVERLAY-CONTRACT OV-6；2026-12-22 完成：`rclick_ux_*` + `feat3_context_menu_renders_at_anchor_and_masked`，L0 1219 lib + 14 CLI 串行全过；真实终端 RCK-M 人工 deferred）
+

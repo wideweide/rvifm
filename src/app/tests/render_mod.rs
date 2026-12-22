@@ -749,26 +749,30 @@ fn m34_1_vifm_style_prefers_theme_derivation_over_16color_fallback() {
 }
 
 #[test]
-fn feat3_context_menu_renders_centered_and_masked() {
+fn feat3_context_menu_renders_at_anchor_and_masked() {
     let (_tmp, state) = make_state(2);
-    let mode = InputMode::ContextMenu { cursor: 1 };
+    // RCLICK-UX：菜单锚定右键指针 (5,3)，不再居中。
+    let mode = InputMode::ContextMenu {
+        cursor: 1,
+        anchor: (5, 3),
+    };
     let backend = ratatui::backend::TestBackend::new(80, 24);
     let mut terminal = ratatui::Terminal::new(backend).unwrap();
     terminal
         .draw(|frame| render(frame, &state, &mode, None))
         .unwrap();
     let buffer = terminal.backend().buffer().clone();
-    // 34×8 popup @ ((80-34)/2=23, (24-8)/2=8)；POPUP-UX：圆角边框。
-    assert_eq!(buffer[(23, 8)].symbol(), "╭", "菜单左上角圆角");
-    assert_eq!(buffer[(56, 8)].symbol(), "╮", "菜单右上角圆角");
-    // 菜单项渲染 + 选中项反显（第 2 项 = File Info，行 10）。
+    // 34×8 popup @ (5,3)；POPUP-UX：圆角边框。
+    assert_eq!(buffer[(5, 3)].symbol(), "╭", "菜单左上角圆角");
+    assert_eq!(buffer[(38, 3)].symbol(), "╮", "菜单右上角圆角");
+    // 菜单项渲染 + 选中项反显（第 2 项 = File Info，行 5）。
     let row = |y: u16| {
         (0..80u16)
             .map(|x| buffer[(x, y)].symbol())
             .collect::<String>()
     };
-    assert!(row(10).contains("File Info (Ctrl-G)"), "row: {}", row(10));
-    assert!(buffer[(24, 10)].modifier.contains(Modifier::REVERSED));
+    assert!(row(5).contains("File Info (Ctrl-G)"), "row: {}", row(5));
+    assert!(buffer[(6, 5)].modifier.contains(Modifier::REVERSED));
     // POPUP-UX-2：菜单只覆盖自身矩形，边框外目录列表原内容保留。
     assert!(
         !row(1).trim().is_empty(),
@@ -777,6 +781,37 @@ fn feat3_context_menu_renders_centered_and_masked() {
     );
     // 弹窗内不透明（surface 填充），菜单外仍是原界面。
     assert_eq!(buffer[(0, 0)].symbol(), "[", "标签栏未被覆盖");
+}
+
+#[test]
+fn rclick_ux_context_menu_rect_anchors_and_clamps() {
+    let area = ratatui::layout::Rect::new(0, 0, 80, 24);
+    // 指针处直接作为左上角。
+    let r = crate::app::render::context_menu_rect(area, (10, 4));
+    assert_eq!((r.x, r.y), (10, 4));
+    // 右下越界 → 向左/上钳制，整个菜单仍在终端内。
+    let r = crate::app::render::context_menu_rect(area, (79, 23));
+    assert_eq!((r.x, r.y), (80 - 34, 24 - 8));
+    assert!(r.x + r.width <= area.width && r.y + r.height <= area.height);
+    // 命中与渲染同源：锚点内区命中对应项，边框不命中。
+    assert_eq!(
+        crate::app::render::context_menu_hit(area, (10, 4), 11, 5),
+        Some(0)
+    );
+    assert_eq!(
+        crate::app::render::context_menu_hit(area, (10, 4), 11, 6),
+        Some(1)
+    );
+    assert_eq!(
+        crate::app::render::context_menu_hit(area, (10, 4), 10, 4),
+        None
+    );
+    // 钳制后的命中区跟随实际矩形。
+    let clamped = crate::app::render::context_menu_rect(area, (79, 23));
+    assert_eq!(
+        crate::app::render::context_menu_hit(area, (79, 23), clamped.x + 1, clamped.y + 1),
+        Some(0)
+    );
 }
 
 #[test]

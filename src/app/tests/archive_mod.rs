@@ -355,7 +355,7 @@ fn m459c_archive_dialog_layout_and_stripping() {
         dialog.width
     );
     assert!(
-        dialog.width > crate::app::render::context_menu_rect(area).width,
+        dialog.width > crate::app::render::context_menu_rect(area, (0, 0)).width,
         "应比右键菜单宽"
     );
     assert_eq!(

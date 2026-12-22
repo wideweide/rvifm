@@ -5,17 +5,43 @@ use super::*;
 /// 不留彩色断层。
 pub(crate) const LIST_LEADING_BLANK: &str = " ";
 
-/// FEAT-3：菜单浮窗矩形——固定 34×8 居中（含边框）。
-pub(crate) fn context_menu_rect(area: ratatui::layout::Rect) -> ratatui::layout::Rect {
+/// FEAT-3 / RCLICK-UX：菜单浮窗矩形——34 宽、高随条目数（含边框）；以右键指针
+/// 位置为锚点（左上角对齐指针单元格），右侧/底部放不下时向左/上钳制。
+/// OV-3/OV-6：渲染与鼠标命中共用本函数，锚点存于 `InputMode::ContextMenu`。
+pub(crate) fn context_menu_rect(
+    area: ratatui::layout::Rect,
+    anchor: (u16, u16),
+) -> ratatui::layout::Rect {
     use ratatui::layout::Rect;
     let w = 34u16.min(area.width);
     let h = ((CONTEXT_MENU.len() as u16) + 2).min(area.height);
+    let max_x = area.x + area.width.saturating_sub(w);
+    let max_y = area.y + area.height.saturating_sub(h);
     Rect {
-        x: area.x + area.width.saturating_sub(w) / 2,
-        y: area.y + area.height.saturating_sub(h) / 2,
+        x: anchor.0.clamp(area.x, max_x),
+        y: anchor.1.clamp(area.y, max_y),
         width: w,
         height: h,
     }
+}
+
+/// FEAT-3 / RCLICK-UX：菜单内鼠标命中项（边框内区域）；渲染与命中几何同源。
+pub(crate) fn context_menu_hit(
+    area: ratatui::layout::Rect,
+    anchor: (u16, u16),
+    column: u16,
+    row: u16,
+) -> Option<usize> {
+    let popup = context_menu_rect(area, anchor);
+    let inside = column > popup.x
+        && column < popup.x + popup.width.saturating_sub(1)
+        && row > popup.y
+        && row < popup.y + popup.height.saturating_sub(1);
+    if !inside {
+        return None;
+    }
+    let idx = (row - popup.y - 1) as usize;
+    (idx < CONTEXT_MENU.len()).then_some(idx)
 }
 
 /// UX-FIX-1218：`:file` 打开方式菜单浮窗矩形——宽 50、高随条目数（含边框）居中。
@@ -4230,11 +4256,11 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         );
         return;
     }
-    if let InputMode::ContextMenu { cursor } = mode {
-        // FEAT-3 / POPUP-UX-2：右键菜单浮窗（固定尺寸居中）；只清/绘自身矩形，
-        // 边框之外的目录列表保留（OVERLAY-CONTRACT OV-1）。
+    if let InputMode::ContextMenu { cursor, anchor } = mode {
+        // FEAT-3 / POPUP-UX-2 / RCLICK-UX：右键菜单浮窗（锚定指针）；只清/绘
+        // 自身矩形，边框之外的目录列表保留（OVERLAY-CONTRACT OV-1/OV-6）。
         let area = frame.area();
-        let popup = context_menu_rect(area);
+        let popup = context_menu_rect(area, *anchor);
         frame.render_widget(ratatui::widgets::Clear, popup);
         frame.render_widget(
             ratatui::widgets::Block::new().style(tutor_surface_style()),

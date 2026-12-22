@@ -4931,3 +4931,12 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **问题 2（解压丢时间/可执行位）**：yyp/:extract 路径已调用 `restore_archive_meta`（mtime + unix mode）；归档**未存**时间时无法恢复（属源数据缺失，不是丢失），可执行位在 mode 有值时恢复。若用户仍见丢失，需用含真实 mtime/exec 位的归档复验（已登记 AM2-4 deferred）。
 - **问题 3（非焦点栏无大小/日期）**：左右栏各自有 `show_attrs` 推导（左 `left_inner.width`、右 `list_area.width`，都依赖 `!narrow && attrs_column && date_format`）。需真实终端复现具体布局后修（已登记 AM2-2 deferred）。
 
+
+## RCLICK-UX — 右键菜单聚焦、右栏入口与指针定位（2026-12-22 用户实测）
+
+- **复现（用户实测）**：① 右键条目弹出菜单，但该项未按焦点样式高亮；② 右栏条目右键无菜单；③ 菜单固定居中，不在右键位置。
+- **根因**：`app::run` 的右键分支只调用 `hit_entry_index`（左栏几何），且只写 `tab.cursor`/`on_parent_row`，不写 `tab.focus`；`run_context_menu_action` 的 Copy/Move/Delete 直接读 `tab.location`/`tab.entries`/`tab.cursor`（左栏），右栏即使打开菜单也会作用到左栏；`context_menu_rect(area)` 无锚点参数，渲染与命中都取居中矩形。
+- **决策**：菜单锚点存入 `InputMode::ContextMenu { anchor }`，渲染与鼠标命中经同一几何函数（OV-3/OV-6）；锚点 = 右键单元格，越界向左/上钳制；左/右栏右键都先聚焦命中栏与条目再开菜单；菜单动作按焦点栏取源条目与位置。
+- **实现**：`right_click_context_menu`（keys.rs）统一左右栏命中与聚焦；`context_menu_rect(area, anchor)` + `context_menu_hit`（render.rs）单一几何；`run_context_menu_action` 的 Info/Copy/Move/Delete 改读 `focused_*`；`InputMode::ContextMenu` 携带锚点。
+- **回归**：`rclick_ux_right_click_focuses_hit_entry_in_both_panes`、`rclick_ux_context_actions_use_focused_right_pane`、`rclick_ux_context_menu_rect_anchors_and_clamps`、`feat3_context_menu_renders_at_anchor_and_masked`；L0 1219 lib + 14 CLI 串行全过。
+- **保留**：`..` 行/空白区/预览区右键仍无菜单；菜单内容与单级结构不变。

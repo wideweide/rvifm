@@ -2108,6 +2108,80 @@ fn feat3_context_menu_open_on_dir_enters() {
 }
 
 #[test]
+fn rclick_ux_right_click_focuses_hit_entry_in_both_panes() {
+    let tmp = TempDir::new().unwrap();
+    for n in ["a.txt", "b.txt"] {
+        fs::write(tmp.path().join(n), "x").unwrap();
+    }
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.active_tab_mut().right =
+        crate::tab::Pane::from_physical(tmp.path(), Config::default()).unwrap();
+    let area = ratatui::layout::Rect::new(0, 0, 80, 24);
+    let [_, left, right, _] = pane_layout(area, crate::config::LayoutMode::Dual, false);
+    let borders = state.config.ui.pane_borders;
+    let left_inner = left_list_area(borders, left);
+    let right_inner = left_list_area(borders, right);
+    let right_down = |column: u16, row: u16| MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Right),
+        column,
+        row,
+        modifiers: KeyModifiers::NONE,
+    };
+    // 焦点先在右栏：右键左栏第 2 个条目 → 焦点切左并聚焦该条目。
+    state.active_tab_mut().focus = crate::tab::Focus::Right;
+    let anchor = right_click_context_menu(
+        &mut state,
+        &right_down(left_inner.x, left_inner.y + 2), // `..` 行之后 idx 1
+        area,
+    );
+    assert_eq!(anchor, Some((left_inner.x, left_inner.y + 2)));
+    assert_eq!(state.active_tab().focus, crate::tab::Focus::Left);
+    assert_eq!(state.active_tab().cursor, 1);
+    // 焦点在左：右键右栏第 1 个条目 → 焦点切右并聚焦。
+    let anchor = right_click_context_menu(
+        &mut state,
+        &right_down(right_inner.x, right_inner.y + 1),
+        area,
+    );
+    assert_eq!(anchor, Some((right_inner.x, right_inner.y + 1)));
+    assert_eq!(state.active_tab().focus, crate::tab::Focus::Right);
+    assert_eq!(state.active_tab().right.cursor, 0);
+    // `..` 行不打开菜单（也不移光标）。
+    assert_eq!(
+        right_click_context_menu(&mut state, &right_down(right_inner.x, right_inner.y), area),
+        None
+    );
+}
+
+#[test]
+fn rclick_ux_context_actions_use_focused_right_pane() {
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("r.txt"), "R").unwrap();
+    let left_dir = TempDir::new().unwrap();
+    let mut state = AppState::new(Tab::from_physical(left_dir.path(), Config::default()).unwrap());
+    state.active_tab_mut().right =
+        crate::tab::Pane::from_physical(tmp.path(), Config::default()).unwrap();
+    state.active_tab_mut().focus = crate::tab::Focus::Right;
+    let mut msg = None;
+    // Info（动作 1）取右栏条目。
+    match run_context_menu_action(&mut state, 1, &mut msg) {
+        ContextMenuOutcome::Info { text, .. } => assert!(text.contains("名称: r.txt")),
+        other => panic!("expected Info, got {other:?}"),
+    }
+    // Delete（动作 5）源为右栏条目。
+    match run_context_menu_action(&mut state, 5, &mut msg) {
+        ContextMenuOutcome::Delete { path } => assert_eq!(path, tmp.path().join("r.txt")),
+        other => panic!("expected Delete, got {other:?}"),
+    }
+    // Copy（动作 2）右栏源 → 左栏目标目录。
+    run_context_menu_action(&mut state, 2, &mut msg);
+    assert!(
+        left_dir.path().join("r.txt").exists(),
+        "Copy 源应取右栏条目"
+    );
+}
+
+#[test]
 fn docker_6_upload_conflict_detection() {
     // 无基线不判定冲突（保持旧行为）。
     assert!(!upload_target_changed(None, Some((1, 2))));
