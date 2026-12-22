@@ -202,21 +202,28 @@ impl ZipFs {
             // 某些 zip（Windows 创建）可能不设 Unix mode，此时为 None。
             // AM2-6：优先精确时间扩展字段；DOS 字段只有 2 秒粒度（奇数秒
             // 少 1 秒），缺失时回退。NTFS（0x000a，FILETIME）由 rvifm 创建时
-            // 写入，Extended Timestamp（0x5455）兼容外部工具。
-            let ntfs_mtime = entry.extra_data_fields().find_map(|f| match f {
-                zip::extra_fields::ExtraField::Ntfs(n) => n
-                    .mtime()
-                    .checked_div(10_000_000)
-                    .and_then(|s| s.checked_sub(11_644_473_600))
-                    .filter(|&s| s > 0),
-                _ => None,
-            });
-            let ut_mtime = entry.extra_data_fields().find_map(|f| match f {
-                zip::extra_fields::ExtraField::ExtendedTimestamp(ts) => {
-                    ts.mod_time().filter(|&s| s > 0).map(u64::from)
-                }
-                _ => None,
-            });
+            // 写入，Extended Timestamp（0x5455）兼容外部工具。旧版 rvifm 曾
+            // 逐层累积父条目的字段，故取最后一个（最深层 = 条目自身）。
+            let ntfs_mtime = entry
+                .extra_data_fields()
+                .filter_map(|f| match f {
+                    zip::extra_fields::ExtraField::Ntfs(n) => n
+                        .mtime()
+                        .checked_div(10_000_000)
+                        .and_then(|s| s.checked_sub(11_644_473_600))
+                        .filter(|&s| s > 0),
+                    _ => None,
+                })
+                .last();
+            let ut_mtime = entry
+                .extra_data_fields()
+                .filter_map(|f| match f {
+                    zip::extra_fields::ExtraField::ExtendedTimestamp(ts) => {
+                        ts.mod_time().filter(|&s| s > 0).map(u64::from)
+                    }
+                    _ => None,
+                })
+                .last();
             let mtime = ntfs_mtime.or(ut_mtime).or_else(|| {
                 entry.last_modified().and_then(|t| {
                     // UX-FIX-1218：DOS 零时间戳被 zip crate 解码为 1980-01-01 00:00:00
@@ -2872,20 +2879,30 @@ mod tests {
 
     #[test]
     fn am25_archive_creation_preserves_source_mtime_and_mode() {
-        // AM2-5：`:archive` 写端必须保留源条目 mtime/权限，否则 VFS 显示 `-`
-        //（写端默认 1980 被读取端当作“未存时间”哨兵）。
+        // AM2-5/AM2-6：`:archive` 写端必须保留源条目 mtime/权限，否则 VFS 显示 `-`；
+        // 奇数秒 + 嵌套目录验证每条目只带自身精确时间（不累积父条目字段）。
         let tmp = TempDir::new().unwrap();
+        let set_mtime = |path: &std::path::Path, secs: u64| {
+            let stamp = std::time::UNIX_EPOCH + std::time::Duration::from_secs(secs);
+            let file = if path.is_dir() {
+                std::fs::File::open(path)
+            } else {
+                std::fs::File::options().write(true).open(path)
+            };
+            file.unwrap()
+                .set_times(std::fs::FileTimes::new().set_modified(stamp))
+                .unwrap();
+        };
         let file = tmp.path().join("a.txt");
         std::fs::write(&file, "AAA").unwrap();
-        // AM2-6：奇数秒——DOS 时间只有 2 秒粒度，必须靠 0x5455 UT 精确还原。
-        let stamp_secs = 1_700_000_001u64;
-        let stamp = std::time::UNIX_EPOCH + std::time::Duration::from_secs(stamp_secs);
-        std::fs::File::options()
-            .write(true)
-            .open(&file)
-            .unwrap()
-            .set_times(std::fs::FileTimes::new().set_modified(stamp))
-            .unwrap();
+        let sub = tmp.path().join("sub");
+        std::fs::create_dir(&sub).unwrap();
+        let nested = sub.join("b.txt");
+        std::fs::write(&nested, "BBB").unwrap();
+        let (a_secs, sub_secs, b_secs) = (1_700_000_001u64, 1_700_000_003, 1_700_000_005);
+        set_mtime(&file, a_secs);
+        set_mtime(&nested, b_secs);
+        set_mtime(&sub, sub_secs); // 最后设置目录时间（建子项会改父目录 mtime）
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -2895,21 +2912,38 @@ mod tests {
             ("t.zip", crate::ops::ArchiveFormat::Zip),
             ("t.7z", crate::ops::ArchiveFormat::SevenZ),
         ] {
-            crate::ops::create_archive(0, tmp.path(), name, format, &["a.txt".to_owned()]).unwrap();
+            crate::ops::create_archive(
+                0,
+                tmp.path(),
+                name,
+                format,
+                &["a.txt".to_owned(), "sub".to_owned()],
+            )
+            .unwrap();
             let fsx = open_dispatch(&tmp.path().join(name)).unwrap();
-            let items = fsx.list("/").unwrap();
-            let item = items
-                .iter()
-                .find(|i| i.path == "a.txt")
-                .unwrap_or_else(|| panic!("{name}: 缺 a.txt"));
-            assert_eq!(item.mtime, Some(stamp_secs), "{name} 应精确保留源 mtime");
+            let find = |items: &[ArchiveEntry], path: &str| {
+                items
+                    .iter()
+                    .find(|i| i.path == path)
+                    .unwrap_or_else(|| panic!("{name}: 缺 {path}"))
+                    .mtime
+            };
+            let root = fsx.list("/").unwrap();
+            assert_eq!(find(&root, "a.txt"), Some(a_secs), "{name}: a.txt 时间");
+            assert_eq!(find(&root, "sub"), Some(sub_secs), "{name}: sub 目录时间");
+            let inner = fsx.list("/sub").unwrap();
+            assert_eq!(
+                find(&inner, "sub/b.txt"),
+                Some(b_secs),
+                "{name}: 嵌套文件时间（不得继承父目录）"
+            );
             #[cfg(unix)]
             if name == "t.zip" {
-                assert_eq!(
-                    item.unix_mode.map(|m| m & 0o777),
-                    Some(0o755),
-                    "{name} 应保留可执行位"
-                );
+                let mode = root
+                    .iter()
+                    .find(|i| i.path == "a.txt")
+                    .and_then(|i| i.unix_mode);
+                assert_eq!(mode.map(|m| m & 0o777), Some(0o755), "{name}: 可执行位");
             }
         }
     }

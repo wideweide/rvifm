@@ -879,7 +879,7 @@ fn pack_zip(dest: &Path, sources: &[(String, PathBuf)]) -> std::io::Result<()> {
             .into_full_options();
     let pack_result = (|| {
         for (name, path) in sources {
-            pack_zip_entry(&mut w, opts.clone(), name.clone(), path)?;
+            pack_zip_entry(&mut w, &opts, name.clone(), path)?;
         }
         w.finish().map_err(zip_err)?;
         Ok(())
@@ -957,20 +957,21 @@ fn zip_entry_options(
 /// add_symlink 按链接本身收录；文件 → start_file + 内容拷贝）。
 fn pack_zip_entry(
     w: &mut zip::ZipWriter<fs::File>,
-    opts: zip::write::FullFileOptions<'static, 'static>,
+    base: &zip::write::FullFileOptions<'static, 'static>,
     arc: String,
     path: &Path,
 ) -> std::io::Result<()> {
     let meta = fs::symlink_metadata(path)?;
-    let opts = zip_entry_options(opts, &meta);
+    // AM2-6：每条目只带自身元数据——递归时传未附加元数据的 base，
+    // 否则父目录的 NTFS/UT 字段会逐层累积，读端取到祖先时间。
+    let opts = zip_entry_options(base.clone(), &meta);
     if meta.is_dir() {
-        w.add_directory(arc.clone(), opts.clone())
-            .map_err(zip_err)?;
+        w.add_directory(arc.clone(), opts).map_err(zip_err)?;
         for entry in fs::read_dir(path)? {
             let entry = entry?;
             let leaf = entry.file_name().to_string_lossy().into_owned();
             let sub_arc = format!("{arc}/{leaf}");
-            pack_zip_entry(w, opts.clone(), sub_arc, &entry.path())?;
+            pack_zip_entry(w, base, sub_arc, &entry.path())?;
         }
         Ok(())
     } else if meta.is_symlink() {
