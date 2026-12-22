@@ -140,7 +140,7 @@
 | VFS 列表显示 | 日期列显示格式已有 mtime（无则 `-`）；权限/可执行位由 unix_mode 推导（无则按扩展名回退），与目录列表同列宽；宽屏双栏左右栏（含非焦点栏）都显示大小/日期列 |
 | 解压保真 | `:extract`（同步路径与后台 `execute_extract_job`）、归档内 `yy`→`p/P` 落盘后均恢复成员 mtime（`FileTimes`）与 Unix 权限/可执行位（`set_permissions`）；目录在全部子项写完后按深度降序恢复（避免父目录先变只读阻断写入）；格式未存则跳过不伪造 |
 | 解压目录条目 | 显式目录条目与 yyp 选中的目录根均落盘（空目录也创建），恢复其权限/时间并记入撤销栈范围（文件逐项可 `u` 撤销） |
-| 归档创建（`:archive`） | zip 写端逐条目写入源 mtime（DOS DateTime，本地时区；早于 1980 或不可表示时不写假日期）与 Unix mode（0o777 掩码，保留可执行位）；7z 条目保留源 last_modified_date；tar/tar.gz 由 tar header 保留；外部 CLI 格式由工具决定。创建后的归档进入 VFS 即显示日期，而非 `-` |
+| 归档创建（`:archive`） | 见 §11.1（zip/7z/tar 的 mtime/mode 写入规则） |
 
 
 ## 10. UX-FIX-1219 归档预览头行（2026-12-19）
@@ -148,3 +148,38 @@
 - 有索引/可列成员时 `archive_lines_from_data` 直接输出成员行（及超出 `max_lines` 的截断尾行），**不再**在内容首行重复「归档 <路径>（N 项，只读）」；预览标题栏已显示路径。
 - 流式压缩归档无索引时仍按 §8 显示 METADATA 元数据面板；`too_large` 护栏提示保留。
 - 回归：`m454b_archive_preview_members_and_fallbacks`（断言成员可见且无重复「归档/只读」头行）。
+
+## 11. 归档创建 → VFS 浏览 → 解压的元数据契约（AM2-5，2026-12-22）
+
+> 端到端不变量：源条目的 mtime 与可执行位经「创建 → VFS 浏览 → 解压」保持一致；格式未存或不支持时显示 `-` / 跳过恢复，不伪造。字段级读取规则见 §9。
+
+### 11.1 创建（`:archive`）
+
+| 格式 | 写入的元数据 |
+| --- | --- |
+| zip | 每条目 DOS mtime（源 mtime 的本地时区字段）+ Unix mode（`0o777` 掩码，保留可执行位） |
+| 7z | `last_modified_date`（Windows FILETIME，UTC） |
+| tar / tar.gz | tar header（普通文件/目录由 tar 读取源元数据；软链接写源 mtime + `0o777`） |
+| rar / cab / lzh / tar.xz / tar.bz2 / tar.zst | 外部 CLI 决定，rvifm 不额外保证 |
+
+- 源 mtime 无法表示为 DOS 时间（早于 1980 或晚于 2107）时不写假日期；zip 的 1980 默认值在读端一律视为未存时间（§9）。
+- 目录、文件、递归子项逐条目取各自元数据，不继承父条目。
+- 创建失败清理半成品（M20-3 口径）；成功归档以 `UndoableOp::Create` 入撤销栈。
+
+### 11.2 浏览（VFS）
+
+- 日期列 = 归档已存 mtime（按本地时区显示），无则 `-`；权限/可执行位由 `unix_mode` 推导，无则按扩展名回退。
+- 宽屏双栏（含非焦点栏）都显示大小/日期列（§9）。
+- 归档只读：不写回成员；修改需解压到物理目录后进行。
+
+### 11.3 解压
+
+- `:extract`、归档内 `yy` → `p/P`：恢复成员 mtime（`FileTimes`）与 Unix 权限/可执行位；目录在子项写完后按深度降序恢复。
+- 格式未存 mtime/mode → 跳过对应恢复，不写当前时间伪造。
+- 成员整体读入内存受 64MB 护栏；落盘走流式 `copy_to`，不受该护栏限制（§3）。
+
+### 11.4 回归
+
+- `am25_archive_creation_preserves_source_mtime_and_mode`（zip/7z 创建往返 mtime + zip exec 位）
+- `ux_fix_1218_zip_dos_1980_sentinel_and_dir_metadata`（1980 哨兵不伪造日期）
+- `archive_meta_extract_preserves_mtime_and_permissions`（解压恢复 mtime/mode）

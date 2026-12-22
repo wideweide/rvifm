@@ -2,7 +2,7 @@
 
 > 本文件是中断恢复的锚点：只回答“现在跑到哪、下一步是什么”。需求定义见 [SPEC.md](SPEC.md)，任务清单见 [TASKS.md](TASKS.md)，决策理由见 [NOTES.md](NOTES.md)，评估结论见 [REVIEW.md](REVIEW.md)。历史批次详情见 TASKS / NOTES 与 git log，本文件不累积流水账。
 
-- **更新时间**：2026-12-22（RCLICK-UX 2/2（RCK-M/RCK-M2 用户复验通过）；HELP-UX/HELP-VIM 的 HX-M/HV-M 用户复验通过；ARCHIVE-META-2 AM2-5（归档创建保留 mtime/mode）；ARCHIVE-META-2 2/5（AM2-2/3/4 deferred 需真实终端）；ARCHIVE-PREVIEW-2 3/3；未发版）
+- **更新时间**：2026-12-22（RCLICK-UX 2/2（RCK-M/RCK-M2 用户复验通过）；HELP-UX/HELP-VIM 的 HX-M/HV-M 用户复验通过；ARCHIVE-META-2 AM2-5（归档创建保留 mtime/mode，用户真实终端复验通过）；ARCHIVE-META-2 2/5（AM2-2/3/4 deferred 需真实终端）；ARCHIVE-PREVIEW-2 3/3；未发版）
 - **完成口径**：任务列表清空指 `docs/TASKS.md` 中所有任务全部勾选或明确 `deferred`（AGENTS §3 停止条件 4）；此时输出收尾报告并停止，不自动 bump/tag/Release/publish（SPEC REL-8）；不得写「全部完成」而仍有未决任务。
 - **当前阶段**：**RCLICK-UX（2026-12-22 用户实测）2/2 完成（RCK-M/RCK-M2 用户复验通过）；ARCHIVE-META-2（2026-12-22 用户实测）2/5 完成（AM2-2/3/4 deferred）；ARCHIVE-PREVIEW-2（2026-12-21 用户决策 A）3/3 完成；POPUP-UX（2026-12-21 用户确认）4/4 完成；RECENT（2026-12-21 审计补登记）4/4 完成；DOCKER-AUDIT 2/2 完成；DOCKER-VFS（2026-12-21 用户蒸馏）7/7 完成；HELP-VIM 4/4 完成；HELP-UX 5/5 完成；UX-FIX-1222 7/7 完成；此前批次未发版**。M0–M126 及后续维护批次均已完成关闭；**v1.6.0 已发布（GitHub Release + crates.io 1.6.0，2026-11-28）**。L0 实测 1221 lib + 14 CLI，声明 1227 单测（`doc_metrics.py` 口径，含平台条件测试）。
 - **已完成**：最近完成 ARCHIVE-META-2 AM2-5（归档创建保留源 mtime/权限）；此前已关闭批次 RCLICK-UX 2/2（右键先聚焦命中栏与条目、右栏菜单入口、菜单动作按焦点栏取源、菜单锚定指针并钳制、撤销后双 pane 立即刷新、Copy/Move 后聚焦目标条目）；此前 ARCHIVE-META-2 1/4、ARCHIVE-PREVIEW-2 3/3、POPUP-UX 4/4、RECENT 4/4、DOCKER-AUDIT 2/2、DOCKER-VFS 7/7、HELP-VIM 4/4、HELP-UX 5/5、UX-FIX-1222 7/7；更早批次见 TASKS / NOTES / git log。
