@@ -2715,5 +2715,5 @@
 
 - [ ] DU-1 `:docker` 在焦点栏列出容器（目录列表样式 + 容器图标，名称=容器名(镜像名) 超长缩减）；`l`/`Enter` 进入、`h` 返回、`dd` 停止并删除确认；`yy`/`p` 无操作。（deferred：DOCKER-UI-2-1 待实现；2026-12-23 部分完成：`dd` 停止并删除已在 DockerSelect 覆盖层可用）
 - [ ] DU-2 容器内 `w` 预览与目录浏览同源（标题/内容渲染），不出现「预览准备中」占位。（deferred：DOCKER-UI-2-2 待实现）
-- [x] DU-3 容器内文本文件 `l`/`Enter` 走与物理文件相同的 opener 分层（默认 vim）；非文本回退系统 opener；临时副本修改自动上传（2026-12-23 完成：`remote_open_file` 改用 `open_with_layers`）。
+- [x] DU-3 容器内文本文件 `l`/`Enter` 走与物理文件相同的 opener 分层（默认 vim）；非文本回退系统 opener；临时副本修改自动上传（2026-12-23 完成：`remote_open_file` 改用 `open_with_layers`；2026-12-23 用户人工校验确认修复）。
 - [ ] DU-M 真实 Docker 容器与真实终端复验三项（人工验收 deferred；自动化部分待 DU-1/DU-2 实现后覆盖）。
