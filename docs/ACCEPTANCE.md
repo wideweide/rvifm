@@ -2700,4 +2700,4 @@
 - [x] NJ-4 目录列表 `5gg` 同样只移光标、不置顶（2026-12-23 完成：`list_count_jump_keeps_viewport_sticky` 扩展）。
 - [x] NJ-5 LiveFind S2 Normal：数字前缀在状态栏显示，`5gg` 跳第 5 项（2026-12-23 完成：run 循环累积 `input.count`）。
 - [x] NJ-6 查看器经真实按键路径：`7gg` 到第 7 行、`4G` 到第 4 行（2026-12-23 完成：`preview_focus_count_gg_and_g_jump_to_line`）。
-- [ ] NJ-M 真实终端复验各列表数字跳转与视口表现（人工验收 deferred；自动化部分由 NJ-1..3 覆盖）。
+- [x] NJ-M 真实终端复验各列表数字跳转与视口表现（2026-12-23 用户人工复验通过：5G/5gg 视口、LiveFind 5gg、查看器 Ngg/NG；自动化部分由 NJ-1..6 覆盖）。
