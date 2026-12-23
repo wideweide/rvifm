@@ -2437,7 +2437,7 @@
 - [x] ARCHIVE-PREVIEW-2-2 实现：归档 VFS 内 `w` 恢复 + 成员 hover 防抖临时副本 + 嵌套归档守卫 + 索引等待（2026-12-21 完成：`toggle_view_with_wait`、`archive_member_preview_allowed`、mod 主循环提取块）
 - [x] ARCHIVE-PREVIEW-2-3 回归与验收：`archive_preview_2_w_inside_archive_vfs_toggles_view`、`archive_preview_2_nested_archive_member_guard`、`pview4_w_on_physical_archive_file_still_toggles_view` 保持；yyp 既有回归（`m457b_archive_yy_paste_extracts_to_focused_pane` 等）保留；ACCEPTANCE §236（2026-12-21 完成）
 - [x] ARCHIVE-PREVIEW-2-4 等待占位：成员临时副本就绪前显示中性「预览准备中…」，不再误报「归档内预览暂不支持」；远端同文案，其余上下文「无可预览内容」（2026-12-23 完成：`ap5_archive_member_waiting_placeholder_is_neutral`；2026-12-23 用户真实终端复验通过）
-- [x] ARCHIVE-PREVIEW-2-5 成员列表去重与图标：目录 `bin`/`bin/` 合并为一行、尾斜杠只补一个、目录按目录路径取图标（2026-12-23 完成：`archive_preview_members_merge_dir_and_trailing_slash`、`ap_dup_archive_preview_lines_no_double_slash_and_dir_icon`）
+- [x] ARCHIVE-PREVIEW-2-5 成员列表去重与图标：目录 `bin`/`bin/` 合并为一行、尾斜杠只补一个、目录按目录路径取图标（2026-12-23 完成：`archive_preview_members_merge_dir_and_trailing_slash`、`ap_dup_archive_preview_lines_no_double_slash_and_dir_icon`；2026-12-23 用户人工校验确认修复）
 
 ## ARCHIVE-META-2 — 归档元数据保真与属性列（2026-12-22 用户实测；见 ARCHIVE-CONTRACT §9 / NOTES「ARCHIVE-META-2」）
 

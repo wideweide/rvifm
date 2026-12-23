@@ -5050,4 +5050,10 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 ## AP-6 / PERF-FREC-PREVIEW（2026-12-23 用户实测）
 
 - **成员重复 + `bin//` + 图标不准**：`indexed_preview_members` 直接合并 iluvatar 成员与隐式父目录，而 iluvatar 对同一目录同时给出 `bin` 和 `bin/`，仅按完全相等 `dedup` 去不掉；行渲染又对已带尾斜杠的路径再补 `/`，且用无斜杠路径取图标（devicons 判为普通文件）。修复：成员按去尾斜杠后的路径合并（`is_dir` 取或）；渲染统一剥斜杠后补一个，目录用带尾斜杠的虚拟路径取图标。
-- **frecency 面板归档预览卡顿**：暂未定位根因。可疑方向：预览 worker 重复派发、mouse drag 每事件全帧重绘、归档预览行数较大时的逐行构建。已登记 PERF-FREC-PREVIEW-1，建议用 `RVIFM_PERF_LOG` 采样 `preview_spawn` / 帧耗时后再改，避免盲修。
+- **AP-6 复验（2026-12-23）**：用户人工校验确认重复/`bin//`/图标问题已修复。
+- **frecency 面板归档预览卡顿**：暂未定位根因。`RVIFM_PERF_LOG` 一次 22s 空转采样（1446 行）显示：
+  - `frame`/`render_closure` 110 次，p50 **42ms**、max 88ms（持续 ~5fps 重绘）；
+  - `dir_load`/`dir_sort`/`icon_deferred` 各 80 次、`fill_attrs` 247 次（每次 filled=1）——某物理目录被反复重载并反复补齐 1 个属性；
+  - `preview_spawn` 仅 1 次（预览生成不是主因）；
+  - 鼠标操作对应 `key` 事件 max **183ms**，与「选中复制卡顿」一致。
+  结论：瓶颈在「反复重载 + 每帧 42ms 渲染」的循环，而非归档解码。下一步：给 `request_dir_load` 调用源与 render 子部件加细分 span，确认是 fs watcher 风暴、异步加载回环还是 debug 构建本身；修复前不盲改。已登记 PERF-FREC-PREVIEW-1（deferred）。
