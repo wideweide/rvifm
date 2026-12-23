@@ -397,8 +397,7 @@ fn preview_members_in(dir: &Path, host: &Path) -> Option<Vec<(String, bool)>> {
         .file_name()
         .map(|n| n.to_string_lossy().to_ascii_lowercase())
         .unwrap_or_default();
-    let mut members: Vec<(String, bool)> = if name.ends_with(".tar.bz2") || name.ends_with(".tbz2")
-    {
+    let members: Vec<(String, bool)> = if name.ends_with(".tar.bz2") || name.ends_with(".tbz2") {
         read_bz2_list_at(dir, host)?
             .into_iter()
             .map(|e| (e.path, e.is_dir))
@@ -427,9 +426,23 @@ fn preview_members_in(dir: &Path, host: &Path) -> Option<Vec<(String, bool)>> {
         out.extend(dirs.into_iter().map(|d| (d, true)));
         out
     };
-    members.sort();
-    members.dedup();
-    Some(members)
+    Some(merge_members(members))
+}
+
+/// ARCHIVE-PREVIEW-DUP：成员路径规范化合并——iluvatar 对目录同时给出 `bin`
+/// 与 `bin/`（显式条目 + 尾斜杠形式），只按完全相等的 dedup 去不掉；剥尾斜杠
+/// 后按路径合并、is_dir 取或，避免同一目录出现两行。
+fn merge_members(members: Vec<(String, bool)>) -> Vec<(String, bool)> {
+    let mut merged: std::collections::BTreeMap<String, bool> = std::collections::BTreeMap::new();
+    for (path, is_dir) in members {
+        let key = path.trim_end_matches('/').to_owned();
+        if key.is_empty() {
+            continue;
+        }
+        let slot = merged.entry(key).or_insert(false);
+        *slot |= is_dir;
+    }
+    merged.into_iter().collect()
 }
 
 /// 写入缓存（临时文件 + rename，避免半成品）。
@@ -2504,6 +2517,24 @@ mod tests {
             "完成刷新后右栏无需重进即见成员，实际 {names:?}"
         );
         let _ = fs::remove_file(cache_path(&p).unwrap());
+    }
+
+    #[test]
+    fn archive_preview_members_merge_dir_and_trailing_slash() {
+        let merged = merge_members(vec![
+            ("bin".to_owned(), true),
+            ("bin/".to_owned(), true),
+            ("bin/app.js".to_owned(), false),
+            ("a.txt".to_owned(), false),
+        ]);
+        assert_eq!(
+            merged,
+            vec![
+                ("a.txt".to_owned(), false),
+                ("bin".to_owned(), true),
+                ("bin/app.js".to_owned(), false),
+            ]
+        );
     }
 
     #[test]

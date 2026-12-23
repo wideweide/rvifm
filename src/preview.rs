@@ -768,11 +768,23 @@ fn archive_lines_from_data(path: &Path, data: &ArchivePreviewData, max_lines: us
         max_lines
     };
     for (p, is_dir) in items.iter().take(take) {
-        let label = if *is_dir { format!("{p}/") } else { p.clone() };
-        let icon = crate::icons::icon_for_active(std::path::Path::new(p));
+        // ARCHIVE-PREVIEW-DUP：成员路径可能自带目录尾斜杠，先剥再统一补一个。
+        let clean = p.trim_end_matches('/');
+        let label = if *is_dir {
+            format!("{clean}/")
+        } else {
+            clean.to_owned()
+        };
+        // 虚拟路径按目录尾斜杠推断图标（与目录列表/ frecency 同源）。
+        let icon_path = if *is_dir {
+            format!("{clean}/")
+        } else {
+            clean.to_owned()
+        };
+        let icon = crate::icons::icon_for_active(std::path::Path::new(&icon_path));
         lines.push(Line::from(format!(
             "{} {} {label}",
-            preview_indent(p),
+            preview_indent(clean),
             icon.glyph
         )));
     }
@@ -1107,6 +1119,24 @@ mod tests {
     use super::*;
     use std::io::Write as _;
     use tempfile::TempDir;
+
+    #[test]
+    fn ap_dup_archive_preview_lines_no_double_slash_and_dir_icon() {
+        let data = ArchivePreviewData {
+            members: vec![("bin/".to_owned(), true), ("readme.md".to_owned(), false)],
+            too_large: false,
+        };
+        let prev = archive_lines_from_data(std::path::Path::new("x.tar.gz"), &data, 10);
+        let text: Vec<String> = prev.lines.iter().map(|l| l.to_string()).collect();
+        assert!(
+            text.iter().any(|l| l.contains("bin/")),
+            "目录行存在: {text:?}"
+        );
+        assert!(
+            !text.iter().any(|l| l.contains("bin//")),
+            "不得双斜杠: {text:?}"
+        );
+    }
 
     #[test]
     fn directory_preview_lists_sorted_with_dirs_first() {

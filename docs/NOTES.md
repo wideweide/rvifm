@@ -5046,3 +5046,8 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **`Ngg` 仍置顶**：`Action::ToTop` 的计数分支还残留 `tab.scroll = tab.cursor`（上轮只修了 `G` 分支）；移除后 sticky 视口生效。
 - **LiveFind `5gg` 无效且不显示 `5`**：`live_find_key` 不处理数字，`input.count` 从未累积（数字被丢弃）；在 run 循环 S2 Normal 分支累积计数，`5gg` 与状态栏显示同时恢复。
 - **查看器 `Ngg/NG` 无效**：`G` 在进入 PreviewNav 前被早分支拦截并清计数；`gg` 的计数在序列解析时被丢弃。改为早分支消费计数跳到第 N 行，第二键 `g` 把保留计数交给 PreviewNav。
+
+## AP-6 / PERF-FREC-PREVIEW（2026-12-23 用户实测）
+
+- **成员重复 + `bin//` + 图标不准**：`indexed_preview_members` 直接合并 iluvatar 成员与隐式父目录，而 iluvatar 对同一目录同时给出 `bin` 和 `bin/`，仅按完全相等 `dedup` 去不掉；行渲染又对已带尾斜杠的路径再补 `/`，且用无斜杠路径取图标（devicons 判为普通文件）。修复：成员按去尾斜杠后的路径合并（`is_dir` 取或）；渲染统一剥斜杠后补一个，目录用带尾斜杠的虚拟路径取图标。
+- **frecency 面板归档预览卡顿**：暂未定位根因。可疑方向：预览 worker 重复派发、mouse drag 每事件全帧重绘、归档预览行数较大时的逐行构建。已登记 PERF-FREC-PREVIEW-1，建议用 `RVIFM_PERF_LOG` 采样 `preview_spawn` / 帧耗时后再改，避免盲修。

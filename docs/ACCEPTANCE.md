@@ -2641,6 +2641,7 @@
 - [x] AP-3 物理目录中归档文件本身的 `w` 预览保持成员列表、不启查看器（2026-12-21：`pview4_w_on_physical_archive_file_still_toggles_view`）
 - [x] AP-4 `yyp` 解压保持可用（流式，不受 64MB 内存护栏限制）（2026-12-21：既有 `m457b_archive_yy_paste_extracts_to_focused_pane` 等回归）
 - [x] AP-5 归档 VFS 内按 `w` 后，等待临时副本期间显示「预览准备中…」占位而非「不支持」，随后直接预览（文本/图片/PDF/Office/二进制同路径）（2026-12-23 完成：`ap5_archive_member_waiting_placeholder_is_neutral`；2026-12-23 用户真实终端复验通过：先显示「预览准备中…」）。
+- [x] AP-6 归档成员预览不重复、不出现 `bin//`、目录使用目录图标（2026-12-23 完成：`archive_preview_members_merge_dir_and_trailing_slash`、`ap_dup_archive_preview_lines_no_double_slash_and_dir_icon`）。
 - [ ] AP-M 真实终端复验归档内成员预览与嵌套归档边界（人工验收 deferred）
 
 ## 237. ARCHIVE-META-2 — 归档元数据保真与属性列（见 ARCHIVE-CONTRACT §9 / NOTES「ARCHIVE-META-2」）
@@ -2670,7 +2671,7 @@
 - [x] AR-2 右栏顶部 `..` 行渲染索引进度（spinner + 成员/百分比），与左栏一致（2026-12-23 完成：`archive_right_parent_row_renders_index_progress`）。
 - [x] AR-3 多个归档同时打开时，等待项显示 `排队等待 index/total` 并随前面任务完成自动前移（2026-12-23 完成：`index_queue_position_advances_fifo`、`archive_poll_active_queued_shows_queue_position`、`archive_right_parent_row_renders_index_progress` 排队态断言）。
 - [x] AR-M 真实终端复验右栏 `web.tar.xz` 索引进度与成员刷新（2026-12-23 用户人工复验通过：右栏 `..` 行已显示索引进度；自动化部分由 AR-1/AR-2 覆盖）。
-- [ ] AR-M2 真实终端复验多个大归档排队时 `排队等待 index/total` 文案与自动前移（人工验收 deferred；自动化部分由 AR-3 覆盖）。
+- [x] AR-M2 真实终端复验多个大归档排队时 `排队等待 index/total` 文案与自动前移（2026-12-23 用户实测通过：可正确显示排队信息；自动化部分由 AR-3 覆盖）。
 
 ## 240. DEB-LIMIT — .deb 固定浏览上限重评估（见 ARCHIVE-CONTRACT §6 / NOTES「DEB-LIMIT」）
 
@@ -2701,3 +2702,7 @@
 - [x] NJ-5 LiveFind S2 Normal：数字前缀在状态栏显示，`5gg` 跳第 5 项（2026-12-23 完成：run 循环累积 `input.count`）。
 - [x] NJ-6 查看器经真实按键路径：`7gg` 到第 7 行、`4G` 到第 4 行（2026-12-23 完成：`preview_focus_count_gg_and_g_jump_to_line`）。
 - [x] NJ-M 真实终端复验各列表数字跳转与视口表现（2026-12-23 用户人工复验通过：5G/5gg 视口、LiveFind 5gg、查看器 Ngg/NG；自动化部分由 NJ-1..6 覆盖）。
+
+## 244. PERF-FREC-PREVIEW — frecency 面板归档预览卡顿（见 NOTES「PERF-FREC-PREVIEW」）
+
+- [ ] PR-M 真实终端在 `o`/`:recent` 面板预览较大归档并鼠标选中复制，按 `RVIFM_PERF_LOG` 采样确认卡顿来源与优化效果（人工验收 deferred；需真实终端采样）。

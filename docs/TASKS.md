@@ -2437,6 +2437,7 @@
 - [x] ARCHIVE-PREVIEW-2-2 实现：归档 VFS 内 `w` 恢复 + 成员 hover 防抖临时副本 + 嵌套归档守卫 + 索引等待（2026-12-21 完成：`toggle_view_with_wait`、`archive_member_preview_allowed`、mod 主循环提取块）
 - [x] ARCHIVE-PREVIEW-2-3 回归与验收：`archive_preview_2_w_inside_archive_vfs_toggles_view`、`archive_preview_2_nested_archive_member_guard`、`pview4_w_on_physical_archive_file_still_toggles_view` 保持；yyp 既有回归（`m457b_archive_yy_paste_extracts_to_focused_pane` 等）保留；ACCEPTANCE §236（2026-12-21 完成）
 - [x] ARCHIVE-PREVIEW-2-4 等待占位：成员临时副本就绪前显示中性「预览准备中…」，不再误报「归档内预览暂不支持」；远端同文案，其余上下文「无可预览内容」（2026-12-23 完成：`ap5_archive_member_waiting_placeholder_is_neutral`；2026-12-23 用户真实终端复验通过）
+- [x] ARCHIVE-PREVIEW-2-5 成员列表去重与图标：目录 `bin`/`bin/` 合并为一行、尾斜杠只补一个、目录按目录路径取图标（2026-12-23 完成：`archive_preview_members_merge_dir_and_trailing_slash`、`ap_dup_archive_preview_lines_no_double_slash_and_dir_icon`）
 
 ## ARCHIVE-META-2 — 归档元数据保真与属性列（2026-12-22 用户实测；见 ARCHIVE-CONTRACT §9 / NOTES「ARCHIVE-META-2」）
 
@@ -2503,3 +2504,9 @@
 - [x] NUM-JUMP-4 `Ngg`（ToTop 计数分支）同样不置顶：移除此分支残留的 `scroll = cursor`（2026-12-23 完成：`list_count_jump_keeps_viewport_sticky` 扩展 5gg）
 - [x] NUM-JUMP-5 LiveFind S2 Normal 数字前缀累积（此前数字被丢弃：`5gg` 只到第 1 项且状态栏不显示 `5`）（2026-12-23 完成：run 循环累积 `input.count`）
 - [x] NUM-JUMP-6 查看器 `G` 的早分支消费计数（此前 `NG` 永远到底）；`Ngg` 的计数交给 PreviewNav 而非丢弃（2026-12-23 完成：`preview_focus_count_gg_and_g_jump_to_line`）
+
+## PERF-FREC-PREVIEW — frecency 面板归档预览卡顿（2026-12-23 用户实测；见 NOTES「PERF-FREC-PREVIEW」）
+
+> 来源：用户在 `o`/`:recent` 面板对同一 `smjk.tar.gz` 按 `w` 预览，明显卡顿，预览区鼠标选中复制时更明显。编号冲突检查：`PERF-FREC-PREVIEW` 前缀零命中。不新增 crate/配置项，不自动发版。
+
+- [deferred] PERF-FREC-PREVIEW-1 定位卡顿来源（成员缓存/预览 worker/每帧重绘/mouse drag 路径）并优化（deferred：本轮未定位到根因，需 RVIFM_PERF_LOG 实测采样后处理）
