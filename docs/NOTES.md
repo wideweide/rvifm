@@ -5020,3 +5020,10 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **方案 B 保留超时 + 超时即清显示（采纳）**：安全、可预测、超时可配置，显示与真实解析状态一致；vifm 式候选键提示可作为后续独立增强，不改变解析语义。
 - **实现**：`pending_changed` 参与 idle-skip 判定，序列超时清空后强制一帧重绘，前缀立即消失。
 - **复测补充（2026-12-23）**：`3d` 超时后仍显示 `3`——超时分支只清了 `seq`，未清 `count`；已改为两者一起丢弃，避免残留计数继续显示并影响下一个动作。用户真实终端复验通过（PK-3）。
+
+## ZOOM-FIX — 预览最大化渲染与全局待决键（2026-12-23 用户实测）
+
+- **待决键全局化**：此前只投影 `InputState.seq/count`（目录列表），而 frecency/预览区/LiveFind/选择器各有自己的待决字段（`g_pending`/`z_pending`/`d_pending`…）。新增 `pending_keys_label(state, input, mode)` 统一收集，run 循环投影到状态栏；覆盖层输入行不显示。
+- **zM 右栏不生效/左栏不重渲染**：`zM` 的按键路由本身左右一致（回归证明）；问题在渲染：查看器在对侧时（焦点左 → 查看器在右）`render_right_pane` 从不应用 zoomed 几何；而焦点右时虽用 `zoomed_preview_area` 绘制，随后又照常绘制右栏列表把预览盖住一半。Markdown 宽度取的是终端宽度而非查看区实际宽度，最大化后不重新换行。
+- **修复**：`render_right_pane` 的查看器分支按 `viewer.zoom` 取 `zoomed_preview_area`；render 在最大化绘制后直接返回（PreviewBottom / 对侧预览两处）；Markdown 渲染宽度改用查看区实际宽度（`markdown_view_width`），`markdown_preview_width` 复用同一换算。
+- **回归**：`pending_keys_label_covers_normal_viewer_and_frecency`、`zm_preview_focus_toggles_zoom_both_sides`。

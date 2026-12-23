@@ -237,6 +237,77 @@ pub(crate) enum JumpKind {
 /// M30-2：命令历史排序条数上限（`:` 模式 ↑/↓ 数据源规模）。
 const CMD_RANKED_LIMIT: usize = 100;
 
+/// PENDING-KEYS：全局待决前缀标签——目录列表（含计数）、预览区、frecency
+/// 面板、LiveFind 结果视图与跳转选择器统一读取；覆盖层输入行不显示。
+pub(crate) fn pending_keys_label(
+    state: &AppState,
+    input: &InputState,
+    mode: &InputMode,
+) -> Option<String> {
+    // 目录列表 / Normal 主键位前缀（含数字计数）。
+    if let Some(s) = crate::keymap::pending_label(input.count, &input.seq) {
+        return Some(s);
+    }
+    if let InputMode::JumpSelect {
+        g_pending: Some(n), ..
+    } = mode
+    {
+        return Some(format!("{n}g"));
+    }
+    let tab = state.active_tab();
+    // 预览区（查看器）焦点。
+    if tab.preview_focus
+        && let Some(v) = &tab.viewer
+    {
+        if let Some(n) = v.g_pending {
+            return Some(format!("{n}g"));
+        }
+        if v.z_pending {
+            return Some("z".to_owned());
+        }
+        if v.y_pending {
+            return Some("y".to_owned());
+        }
+    }
+    // frecency / recent 面板。
+    if let Some(p) = &tab.pane_frecency {
+        if let Some(n) = p.g_pending {
+            return Some(format!("{n}g"));
+        }
+        if p.z_pending {
+            return Some("z".to_owned());
+        }
+        if p.d_pending {
+            return Some("d".to_owned());
+        }
+        if p.y_pending {
+            return Some("y".to_owned());
+        }
+        if p.r_pending {
+            return Some("r".to_owned());
+        }
+        if p.preview_y_pending {
+            return Some("y".to_owned());
+        }
+    }
+    // LiveFind 结果视图。
+    if let Some(lf) = &state.live_find {
+        if let Some(n) = lf.g_pending {
+            return Some(format!("{n}g"));
+        }
+        if lf.z_pending {
+            return Some("z".to_owned());
+        }
+        if lf.d_pending {
+            return Some("d".to_owned());
+        }
+        if lf.y_pending {
+            return Some("y".to_owned());
+        }
+    }
+    None
+}
+
 #[derive(Debug, Default, PartialEq)]
 pub(crate) enum InputMode {
     #[default]
@@ -2148,9 +2219,9 @@ fn run_with_initial_mode(
             seq_deadline = None;
             last_seq_len = 0;
         }
-        // PENDING-KEYS：把未完成前缀（计数 + 已按序列，如 `3d`）投影到状态栏；
-        // 触发、丢弃或上面的超时清空后自然归 None。
-        state.pending_keys = crate::keymap::pending_label(input.count, &input.seq);
+        // PENDING-KEYS：把未完成前缀投影到状态栏（列表/预览/frecency/LiveFind
+        // 统一）；触发、丢弃或上面的超时清空后自然归 None。
+        state.pending_keys = pending_keys_label(&state, &input, &mode);
         // FIX-1221：本轮 drain/fs 刷新已置 list_dirty 时立即进入下一轮绘制，
         // 不等待 100ms poll 超时（seq 超时仍由下一轮按截止时刻收缩）。
         if state.list_dirty {
@@ -4726,9 +4797,9 @@ fn run_with_initial_mode(
                 handle_mouse(&mut state, &mode, &mouse, &mut msg, area);
             }
         } // if event::poll && let Event::Key
-        // PENDING-KEYS：按键处理后再投影一次待决前缀（计数 + 已按序列）——
-        // 触发/丢弃后归 None，下一帧立即更新，不必等下一次按键。
-        state.pending_keys = crate::keymap::pending_label(input.count, &input.seq);
+        // PENDING-KEYS：按键处理后再投影一次——触发/丢弃后归 None，下一帧
+        // 立即更新，不必等下一次按键。
+        state.pending_keys = pending_keys_label(&state, &input, &mode);
         // REPLACE-2：从搜索结果视图进入的命令模式结束后回流——回结果列表，
         // 或（命令改变了目录/标签）退出搜索视图。其余情形原样不变。
         mode = crate::app::replace::settle_after_command(&mut state, mode);

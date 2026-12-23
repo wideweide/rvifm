@@ -3856,3 +3856,99 @@ fn ux_fix_1219_mouse_wheel_live_find_list_and_preview_by_pointer() {
         "预览区滚轮滚动预览内容"
     );
 }
+
+#[test]
+fn zm_preview_focus_toggles_zoom_both_sides() {
+    for focus in [crate::tab::Focus::Left, crate::tab::Focus::Right] {
+        let tmp = TempDir::new().unwrap();
+        fs::write(tmp.path().join("a.txt"), "hello\n").unwrap();
+        let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+        state.active_tab_mut().focus = focus;
+        state.active_tab_mut().view_mode = true;
+        state.active_tab_mut().viewer = Some(Default::default());
+        state.active_tab_mut().preview_focus = true;
+        let mut input = InputState::default();
+        let mut msg = None;
+        handle_key(
+            &mut state,
+            &mut input,
+            &mut msg,
+            KeyEvent::new(KeyCode::Char('z'), KeyModifiers::NONE),
+            23,
+        );
+        handle_key(
+            &mut state,
+            &mut input,
+            &mut msg,
+            KeyEvent::new(KeyCode::Char('M'), KeyModifiers::NONE),
+            23,
+        );
+        assert!(
+            state.active_tab().viewer.as_ref().unwrap().zoom,
+            "focus={focus:?} msg={msg:?}"
+        );
+    }
+}
+
+#[test]
+fn pending_keys_label_covers_normal_viewer_and_frecency() {
+    // PENDING-KEYS：全局统一——列表、预览区、frecency 与选择器都显示待决前缀。
+    let tmp = TempDir::new().unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let mut input = InputState::default();
+    let mut mode = InputMode::Normal;
+    assert_eq!(pending_keys_label(&state, &input, &mode), None);
+    // 目录列表：计数 + 前缀。
+    input.count = Some(3);
+    input
+        .seq
+        .push(crate::keymap::Key::plain(KeyCode::Char('d')));
+    assert_eq!(
+        pending_keys_label(&state, &input, &mode).as_deref(),
+        Some("3d")
+    );
+    input.seq.clear();
+    input.count = None;
+    // 预览区焦点：z / 3g。
+    state.active_tab_mut().viewer = Some(Default::default());
+    state.active_tab_mut().preview_focus = true;
+    state.active_tab_mut().viewer.as_mut().unwrap().z_pending = true;
+    assert_eq!(
+        pending_keys_label(&state, &input, &mode).as_deref(),
+        Some("z")
+    );
+    {
+        let v = state.active_tab_mut().viewer.as_mut().unwrap();
+        v.z_pending = false;
+        v.g_pending = Some(3);
+    }
+    assert_eq!(
+        pending_keys_label(&state, &input, &mode).as_deref(),
+        Some("3g")
+    );
+    // frecency 面板。
+    let mut state = frec_state_with(Vec::new(), "");
+    state
+        .active_tab_mut()
+        .pane_frecency
+        .as_mut()
+        .unwrap()
+        .d_pending = true;
+    assert_eq!(
+        pending_keys_label(&state, &input, &mode).as_deref(),
+        Some("d")
+    );
+    // 跳转选择器自带 g 待决（含计数）。
+    mode = InputMode::JumpSelect {
+        input: String::new(),
+        cursor: 0,
+        entries: Vec::new(),
+        kind: JumpKind::Unified,
+        normal: true,
+        g_pending: Some(2),
+    };
+    assert_eq!(
+        pending_keys_label(&state, &input, &mode).as_deref(),
+        Some("2g")
+    );
+}

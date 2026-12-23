@@ -3292,12 +3292,17 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         && layout == crate::config::LayoutMode::PreviewBottom
         && let Some(bottom) = viewer_rect(main_area, layout, viewing)
     {
-        let bottom = if tab.viewer.as_ref().is_some_and(|v| v.zoom) {
+        let zoomed = tab.viewer.as_ref().is_some_and(|v| v.zoom);
+        let bottom = if zoomed {
             zoomed_preview_area(frame.area())
         } else {
             bottom
         };
         crate::app::preview::render_view_content(frame, state, bottom);
+        if zoomed {
+            // 最大化覆盖整个主区：不再绘制任何列表，避免盖住预览。
+            return;
+        }
     }
     // M39-6 / NARROW-LAYOUT：Single——查看器占全宽（列表隐藏）；Dual——对侧预览。
     if layout == crate::config::LayoutMode::Single
@@ -3307,12 +3312,17 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         // 单栏下直接渲染焦点右栏（左栏区域复用为唯一视图）。
         crate::app::preview::render_right_pane(frame, state, mode, left_area);
     } else if single_viewer || view_in_left {
-        let view_area = if tab.viewer.as_ref().is_some_and(|v| v.zoom) {
+        let zoomed = tab.viewer.as_ref().is_some_and(|v| v.zoom);
+        let view_area = if zoomed {
             zoomed_preview_area(frame.area())
         } else {
             left_area
         };
         crate::app::preview::render_view_content(frame, state, view_area);
+        if zoomed {
+            // 最大化覆盖整个主区：不再绘制右栏列表（此前会被列表盖掉一半）。
+            return;
+        }
     } else {
         // SEARCH-UNIFY：目录列表 `/` 搜索时，标题行让位给共用搜索输入行组件
         // （与 o/O S1、frecency 搜索同源）；否则照常显示路径。

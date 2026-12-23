@@ -3,7 +3,20 @@ use super::*;
 /// Width passed to mdcat, matching the pane that displays the preview.
 /// SEARCH-UX-1：搜索视图与 frecency 面板一样，查看区固定占半屏——按 `[ui] layout`
 /// 取宽度会在 Single 布局下按整屏渲染，行宽超出实际窗格。
+/// 查看区实际宽度 → markdown 渲染宽度（去掉行号 gutter 4 列）。
+pub(crate) fn markdown_view_width(view_width: u16) -> u16 {
+    view_width.saturating_sub(4).max(1)
+}
+
 pub(crate) fn markdown_preview_width(state: &AppState, terminal_width: u16) -> u16 {
+    // zM 最大化：查看区占满主区，按全宽重新换行（与渲染几何同源）。
+    let tab = state.active_tab();
+    let zoomed = tab.viewer.as_ref().is_some_and(|v| v.zoom)
+        || tab.pane_frecency.as_ref().is_some_and(|p| p.preview_zoom)
+        || state.live_find.as_ref().is_some_and(|lf| lf.preview.zoom);
+    if zoomed {
+        return markdown_view_width(terminal_width);
+    }
     let columns = if state.active_tab().pane_frecency.is_some() || state.live_find.is_some() {
         terminal_width.saturating_sub(1) / 2
     } else {
@@ -16,7 +29,7 @@ pub(crate) fn markdown_preview_width(state: &AppState, terminal_width: u16) -> u
             }
         }
     };
-    columns.saturating_sub(4).max(1)
+    markdown_view_width(columns)
 }
 
 /// PREVIEW-LOADING：盲文 spinner 帧（100ms 切换）。纯函数，可测试。
@@ -948,6 +961,12 @@ pub(crate) fn render_right_pane(
         && (layout == crate::config::LayoutMode::PreviewRight
             || (layout == crate::config::LayoutMode::Dual && tab.focus == crate::tab::Focus::Left))
     {
+        // zM 最大化：查看器占满主区（不再局限于右栏矩形）。
+        let area = if tab.viewer.as_ref().is_some_and(|v| v.zoom) {
+            crate::app::render::zoomed_preview_area(frame.area())
+        } else {
+            area
+        };
         render_view_content(frame, state, area);
         return;
     }

@@ -2872,6 +2872,19 @@ fn ap5_archive_member_waiting_placeholder_is_neutral() {
 }
 
 #[test]
+fn zoom_fix_markdown_width_full_when_zoomed() {
+    // zM 最大化后 Markdown 必须按全宽换行（此前恒取半宽，内容不重排）。
+    let tmp = TempDir::new().unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let half = crate::app::preview::markdown_preview_width(&state, 100);
+    state.active_tab_mut().viewer = Some(Default::default());
+    state.active_tab_mut().viewer.as_mut().unwrap().zoom = true;
+    let full = crate::app::preview::markdown_preview_width(&state, 100);
+    assert_eq!(full, 96, "最大化后按全宽 - gutter");
+    assert!(full > half, "half={half} full={full}");
+}
+
+#[test]
 fn m962_preview_cache_evicts_least_recently_used() {
     let mut cache = crate::state::PreviewCache::new(2);
     cache.insert(1u32, "a".to_owned());

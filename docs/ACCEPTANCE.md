@@ -2682,3 +2682,9 @@
 - [x] PK-2 状态栏右段最右侧显示待决按键；动作触发、序列丢弃或超时后消失；窄终端先压缩文件信息、不裁剪待决按键。（2026-12-23 完成：`pending_keys_rendered_at_right_edge_and_clears`；宽度预留 `statusline_three_segments`）
 - [x] PK-M 真实终端复验 `gg`/`3dd`/`f`/`m` 等前缀的显示与消失（2026-12-23 用户人工复验通过；自动化部分由 PK-1/PK-2 覆盖）。
 - [x] PK-3 序列停顿超过 `seq_timeout_ms` 后，状态栏已显示的前缀（含数字计数，如 `3d` 的 `3`）立即消失（2026-12-23 用户人工复验通过：`3d` 停顿 >500ms 整体消失；run 循环以 `pending_changed` 强制重绘）。
+
+## 242. ZOOM-FIX — 预览最大化渲染与全局待决键（见 VIEW-CONTRACT §3.2 / STATUSLINE-CONTRACT §4）
+
+- [x] ZM-1 frecency 面板、预览区焦点等 Normal 类模式的待决前缀（`g`/`z`/`d`/`y`/计数）显示在状态栏右段（2026-12-23 完成：`pending_keys_label_covers_normal_viewer_and_frecency`）。
+- [x] ZM-2 `zM` 最大化时查看器覆盖整个主区、左右列表不再盖住预览；Markdown 按最大化宽度重新换行；左右栏均可触发（2026-12-23 完成：`zm_preview_focus_toggles_zoom_both_sides`；渲染修复见 NOTES「ZOOM-FIX」）。
+- [ ] ZM-M 真实终端复验 `zM` 最大化观感（左右栏、文本/Markdown/图片）与各模式待决键显示（人工验收 deferred；自动化部分由 ZM-1/ZM-2 覆盖）。

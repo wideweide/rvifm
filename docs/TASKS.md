@@ -2482,3 +2482,10 @@
 
 - [x] PENDING-KEYS-1 契约与实现：右段最右侧显示「计数 + 待决序列」（如 `3d`/`g`/`f`），触发/丢弃/超时即清；宽度不足先压缩文件信息组；回归覆盖格式化与状态栏渲染（见 STATUSLINE-CONTRACT §4；2026-12-23 完成：`pending_keys_label_formats_count_and_sequence`、`pending_keys_rendered_at_right_edge_and_clears`，run 循环按键处理后投影 `pending_keys`；PK-M 用户真实终端复验通过）
 - [x] PENDING-KEYS-2 超时即清显示：序列超时丢弃后强制一次重绘，已显示的 `g`/`3d` 立即消失（`pending_changed` 参与 idle-skip 判定），并连同数字计数一起丢弃（`3d` 超时不留 `3`），不改变 500ms 可配置超时语义（见 STATUSLINE-CONTRACT §4、NOTES「PENDING-KEYS 超时方案」；2026-12-23 用户真实终端复验通过）
+
+## ZOOM-FIX — 预览最大化（zM）渲染与全局待决键显示（2026-12-23 用户实测；见 VIEW-CONTRACT §3.2 / STATUSLINE-CONTRACT §4 / NOTES「ZOOM-FIX」）
+
+> 来源：用户实测 ① `frecency`、进入预览区等 Normal 类模式也应显示待决按键（全局统一）；② 右栏进入浏览区后 `zM` 未最大化，左栏可最大化但内容未按新宽度重渲染、也未覆盖右栏列表。编号冲突检查：`ZOOM-FIX` 前缀零命中。不新增 crate/配置项，不自动发版。
+
+- [x] PENDING-KEYS-3 全局待决键：`pending_keys_label` 统一读取目录列表（含计数）、预览区 `g/z/y`、frecency `g/z/d/y/r`、LiveFind 与跳转选择器；回归 `pending_keys_label_covers_normal_viewer_and_frecency`（2026-12-23 完成）
+- [x] ZOOM-FIX-1 zM 渲染：最大化时查看器占满整个主区并跳过对侧列表绘制（左右栏对称）；Markdown 按查看区实际宽度重新换行；回归 `zm_preview_focus_toggles_zoom_both_sides`（2026-12-23 完成；真实终端 ZM-M 人工 deferred）
