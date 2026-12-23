@@ -5058,3 +5058,9 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
   - 鼠标操作对应 `key` 事件 max **183ms**，与「选中复制卡顿」一致。
   结论：瓶颈在「反复重载 + 每帧 42ms 渲染」的循环，而非归档解码。
   - **后续（2026-12-23）**：用户用 release 构建运行相同操作，无明显卡顿 → 判定主要为 debug 构建放大（dev profile 未优化渲染路径），不是 release 功能缺陷；PERF-FREC-PREVIEW-1 关闭。若仍要改善 debug 手感，需继续定位反复重载源，另立任务。
+
+### PERF-FREC-PREVIEW 续查操作（2026-12-23）
+
+- **已加采样**：`request_dir_load` 在 `RVIFM_PERF_LOG` 开启时记录 `dir_load_request` 事件（`right`、目标目录、rvifm 调用栈前 8 帧）。未设环境变量时闭包不执行，零开销。
+- **复现步骤**：用最新 debug 构建运行 `RVIFM_PERF_LOG=/tmp/rvifm2.log target/debug/rvifm`，进入 `dist` 目录、对 `smjk.tar.gz` 按 `w` 并在预览区鼠标选中复制，持续约 10 秒后退出；日志留在 `/tmp/rvifm2.log`。
+- **下一步**：按 `dir_load_request.stack` 统计重复出现的调用源（fs watcher / 异步回环 / 归档轮询），再决定修复点；此前不盲改。

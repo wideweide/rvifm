@@ -2706,3 +2706,7 @@
 ## 244. PERF-FREC-PREVIEW — frecency 面板归档预览卡顿（见 NOTES「PERF-FREC-PREVIEW」）
 
 - [x] PR-M 真实终端在 `o`/`:recent` 面板预览较大归档并鼠标选中复制，按 `RVIFM_PERF_LOG` 采样确认卡顿来源与优化效果（2026-12-23 用户实测：debug 构建 ~42ms/帧且有反复重载；release 构建相同操作无明显卡顿，按 debug 构建放大关闭）。
+
+## 245. PERF-FREC-PREVIEW-2 — 反复重载来源采样（见 NOTES「PERF-FREC-PREVIEW」）
+
+- [ ] PR-2 用 `RVIFM_PERF_LOG` 的 `dir_load_request` 事件（含调用栈）确认反复重载来源并修复/优化（人工验收 deferred；需真实终端复现）。

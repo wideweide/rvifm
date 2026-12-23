@@ -2653,6 +2653,21 @@ impl AppState {
         dir: &std::path::Path,
         config: Config,
     ) {
+        // PERF-FREC-PREVIEW：定位「反复重载」来源——仅在 RVIFM_PERF_LOG 开启时
+        // 记录调用栈（rvifm 帧），正常/发布运行零开销。
+        crate::perf_log::record("dir_load_request", || {
+            let bt = std::backtrace::Backtrace::force_capture().to_string();
+            let stack: Vec<&str> = bt
+                .lines()
+                .filter(|l| l.contains("rvifm::"))
+                .take(8)
+                .collect();
+            format!(
+                "\"right\":{right},\"dir\":\"{}\",\"stack\":\"{}\"",
+                crate::hooks::json_escape(&dir.display().to_string()),
+                crate::hooks::json_escape(&stack.join(" <- "))
+            )
+        });
         self.dir_generation = self.dir_generation.wrapping_add(1);
         let generation = self.dir_generation;
         self.pane_generations.insert((tab_id, right), generation);
