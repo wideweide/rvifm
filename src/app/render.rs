@@ -4346,39 +4346,35 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         cursor, containers, ..
     } = mode
     {
-        // DOCKER-2：容器选择器（运行中 + 已停止）；Enter 进入根目录。
+        // DOCKER-UI-2：容器列表渲染在焦点栏内（目录列表风格 + 容器图标），
+        // 不再是居中弹窗；名称=容器名，镜像/状态做次要列，超长按宽度缩减。
         let area = frame.area();
-        let w = 80u16.min(area.width);
-        let h = ((containers.len() as u16) + 2)
-            .max(3)
-            .min(area.height.saturating_sub(1));
-        let popup = ratatui::layout::Rect {
-            x: area.x + area.width.saturating_sub(w) / 2,
-            y: area.y + area.height.saturating_sub(h) / 2,
-            width: w,
-            height: h,
+        let [_, left, right, _] = pane_layout(area, state.config.ui.layout(), false);
+        let pane_area = if state.active_tab().focus == crate::tab::Focus::Right {
+            right
+        } else {
+            left
         };
-        frame.render_widget(ratatui::widgets::Clear, popup);
-        frame.render_widget(
-            ratatui::widgets::Block::bordered()
-                .title("Docker 容器（j/k 选择  Enter=进入  dd=停止并删除  Esc=关闭）"),
-            popup,
-        );
-        let inner = ratatui::layout::Rect {
-            x: popup.x + 1,
-            y: popup.y + 1,
-            width: popup.width.saturating_sub(2),
-            height: popup.height.saturating_sub(2),
-        };
+        let block = ratatui::widgets::Block::bordered()
+            .title("Docker 容器（j/k 选择  Enter=进入  dd=停止并删除  Esc=关闭）")
+            .border_style(pane_border_style(true));
+        let inner = block.inner(pane_area);
+        frame.render_widget(block, pane_area);
+        const CONTAINER_ICON: char = '\u{f308}';
         let items: Vec<ListItem> = containers
             .iter()
             .enumerate()
             .map(|(i, c)| {
-                ListItem::new(Line::from(format!(
-                    "{:<22} {:<28} {}",
-                    c.name, c.status, c.image
-                )))
-                .style(if i == *cursor {
+                let text = format!("{CONTAINER_ICON} {}  {}  {}", c.name, c.status, c.image);
+                let width = inner.width as usize;
+                let text = if text.chars().count() > width && width > 1 {
+                    let mut t: String = text.chars().take(width - 1).collect();
+                    t.push('…');
+                    t
+                } else {
+                    text
+                };
+                ListItem::new(Line::from(text)).style(if i == *cursor {
                     Style::new().add_modifier(Modifier::REVERSED)
                 } else {
                     Style::new()
