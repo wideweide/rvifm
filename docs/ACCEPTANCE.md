@@ -2665,9 +2665,9 @@
 
 - [x] AR-1 右栏进入无索引归档：状态栏出现索引进度，完成后右栏无需重进即显示成员（2026-12-22 完成：`archive_right_pane_poll_reports_progress_and_reloads_on_done`）。
 - [x] AR-2 右栏顶部 `..` 行渲染索引进度（spinner + 成员/百分比），与左栏一致（2026-12-23 完成：`archive_right_parent_row_renders_index_progress`）。
-- [ ] AR-M 真实终端复验右栏 `web.tar.xz` 索引进度与成员刷新（人工验收 deferred；自动化部分由 AR-1 覆盖）。
+- [x] AR-M 真实终端复验右栏 `web.tar.xz` 索引进度与成员刷新（2026-12-23 用户人工复验通过：右栏 `..` 行已显示索引进度；自动化部分由 AR-1/AR-2 覆盖）。
 
 ## 240. DEB-LIMIT — .deb 固定浏览上限重评估（见 ARCHIVE-CONTRACT §6 / NOTES「DEB-LIMIT」）
 
 - [x] DEB-1 大 `.deb`（>256MB）不再被固定上限拒绝：ar 头解析通过、`data.tar.*` 子区间索引可用（2026-12-23 完成：`deb_limit_parse_large_ar_member_without_size_cap`；真实 525MB/389MB 成员头实测通过）。
-- [ ] DEB-M 真实终端在 TRAE/TraeCode deb 上复验浏览、预览与解压（人工验收 deferred；自动化部分由 DEB-1 覆盖）。
+- [x] DEB-M 真实终端在 TRAE/TraeCode deb 上复验浏览、预览与解压（2026-12-23 用户人工复验通过：大 deb 文件可正常打开；自动化部分由 DEB-1 覆盖）。
