@@ -1547,6 +1547,7 @@ fn run_with_initial_mode(
     // SCROLL-FIX：上一已绘制帧的状态栏消息——仅在消息内容变化时驱动重绘，
     // 避免 `w` 等静态提示常驻时 idle_skip 永不生效、空闲仍每 100ms 重绘。
     let mut last_drawn_msg: Option<String> = None;
+    let mut last_drawn_pending: Option<String> = None;
     // UX-FIX-1220-7：上一帧归档索引轮询文案——仅在轮询结果变化时强制重绘，
     // 避免失败任务常驻时每 100ms 空转重绘。
     let mut last_index_poll_msg: Option<String> = None;
@@ -1956,6 +1957,8 @@ fn run_with_initial_mode(
             crate::archive::preindex_entries(&state, &cfg);
         }
         let msg_changed = msg != last_drawn_msg;
+        // PENDING-KEYS：序列超时清空后也要重绘一次，移除已显示的 `g`/`3d` 前缀。
+        let pending_changed = state.pending_keys != last_drawn_pending;
         // 归档视图 `..` 行盲文 spinner 需要 100ms 级动画帧；其它静态消息不驱动
         // 空闲重绘（SCROLL-FIX）。
         let archive_spinner_active = state.config.ui.animations
@@ -1971,6 +1974,7 @@ fn run_with_initial_mode(
         let idle_skip = !prev_polled
             && !preview_dirty
             && !msg_changed
+            && !pending_changed
             && !archive_poll_changed
             && !list_dirty
             && !matches!(
@@ -1982,6 +1986,7 @@ fn run_with_initial_mode(
         if !idle_skip {
             draw_and_snapshot(&mut terminal, &mut state, &mode, msg.as_deref())?;
             last_drawn_msg = msg.clone();
+            last_drawn_pending = state.pending_keys.clone();
             state.list_dirty = false;
         }
         // 列表区高度 = 终端高度 - 状态栏 1 行。
