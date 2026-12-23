@@ -2475,3 +2475,9 @@
 > 来源：用户实测右栏 `S` 弹窗按 `S` 应用 size 降序，`q` 退出重开并聚焦右栏：状态栏 size↓ 正确但目录列表未排序；`N`（name）正常。编号冲突检查：`SORT-RESTORE` 前缀零命中。不新增 crate/配置项，不自动发版。
 
 - [x] SORT-RESTORE-1 `Pane::apply_sort_multi` 在 size/mtime 且 `lazy_attrs` 时先补齐元数据（与 Tab 同源），回归覆盖右栏与会话恢复（2026-12-23 完成：`sort_restore_pane_size_sort_fills_lazy_attrs`；L0 全过；2026-12-23 用户真实终端复验通过）
+
+## PENDING-KEYS — 两键/多键前缀在状态栏显示（2026-12-23 用户请求；见 STATUSLINE-CONTRACT §4 / NOTES「PENDING-KEYS」）
+
+> 来源：用户要求对齐 vim：按下前导快捷键（含 `3dd` 等多键）时状态栏显示，触发或丢弃后不再显示；先改契约确认方案与推荐显示位置。编号冲突检查：`PENDING-KEYS` 前缀零命中。不新增 crate/配置项，不自动发版。
+
+- [x] PENDING-KEYS-1 契约与实现：右段最右侧显示「计数 + 待决序列」（如 `3d`/`g`/`f`），触发/丢弃/超时即清；宽度不足先压缩文件信息组；回归覆盖格式化与状态栏渲染（见 STATUSLINE-CONTRACT §4；2026-12-23 完成：`pending_keys_label_formats_count_and_sequence`、`pending_keys_rendered_at_right_edge_and_clears`，run 循环按键处理后投影 `pending_keys`）

@@ -1667,6 +1667,27 @@ fn contract3_mode_name_matches_statusline_mapping() {
 }
 
 #[test]
+fn pending_keys_rendered_at_right_edge_and_clears() {
+    // PENDING-KEYS：待决前缀放右段最右（vim showcmd 位置），归零即消失。
+    let (_tmp, mut state) = make_state(2);
+    let line_text = |state: &AppState| {
+        crate::app::render::statusline_three_segments(state, 80, "NORMAL", Vec::new(), None, None)
+            .spans
+            .iter()
+            .map(|s| s.content.as_ref())
+            .collect::<String>()
+    };
+    let text = line_text(&state);
+    assert!(!text.trim_end().ends_with("3d"), "{text}");
+    state.pending_keys = Some("3d".to_owned());
+    let text = line_text(&state);
+    assert!(text.trim_end().ends_with("3d"), "{text}");
+    state.pending_keys = None;
+    let text = line_text(&state);
+    assert!(!text.trim_end().ends_with("3d"), "{text}");
+}
+
+#[test]
 fn contract3_statusline_badge_rendered_no_legacy_text() {
     let tmp = TempDir::new().unwrap();
     fs::write(tmp.path().join("a.txt"), "").unwrap();

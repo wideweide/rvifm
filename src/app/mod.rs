@@ -2140,6 +2140,9 @@ fn run_with_initial_mode(
             seq_deadline = None;
             last_seq_len = 0;
         }
+        // PENDING-KEYS：把未完成前缀（计数 + 已按序列，如 `3d`）投影到状态栏；
+        // 触发、丢弃或上面的超时清空后自然归 None。
+        state.pending_keys = crate::keymap::pending_label(input.count, &input.seq);
         // FIX-1221：本轮 drain/fs 刷新已置 list_dirty 时立即进入下一轮绘制，
         // 不等待 100ms poll 超时（seq 超时仍由下一轮按截止时刻收缩）。
         if state.list_dirty {
@@ -4715,6 +4718,9 @@ fn run_with_initial_mode(
                 handle_mouse(&mut state, &mode, &mouse, &mut msg, area);
             }
         } // if event::poll && let Event::Key
+        // PENDING-KEYS：按键处理后再投影一次待决前缀（计数 + 已按序列）——
+        // 触发/丢弃后归 None，下一帧立即更新，不必等下一次按键。
+        state.pending_keys = crate::keymap::pending_label(input.count, &input.seq);
         // REPLACE-2：从搜索结果视图进入的命令模式结束后回流——回结果列表，
         // 或（命令改变了目录/标签）退出搜索视图。其余情形原样不变。
         mode = crate::app::replace::settle_after_command(&mut state, mode);

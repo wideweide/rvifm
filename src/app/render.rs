@@ -3177,7 +3177,7 @@ pub(crate) fn statusline_three_segments(
     right_override: Option<Span<'static>>,
 ) -> Line<'static> {
     let tab = state.active_tab();
-    let mut spans = Vec::with_capacity(body.len() + 4);
+    let mut spans = Vec::with_capacity(body.len() + 5);
     spans.push(statusline_badge_span(state, tab, badge));
     spans.append(&mut body);
     if let Some(text) = msg.filter(|t| !t.is_empty()) {
@@ -3186,17 +3186,30 @@ pub(crate) fn statusline_three_segments(
             Style::new().add_modifier(Modifier::BOLD),
         ));
     }
-    let right =
-        right_override.unwrap_or_else(|| statusline_file_info_span(state, tab, width as usize));
+    // PENDING-KEYS：待决前缀放右段最右（vim showcmd 位置）；先为它预留宽度，
+    // 避免窄终端先裁掉前缀。
+    let pending = state.pending_keys.clone();
+    let pending_w = pending
+        .as_ref()
+        .map_or(0, |p| unicode_width::UnicodeWidthStr::width(p.as_str()) + 1);
+    let right = right_override.unwrap_or_else(|| {
+        statusline_file_info_span(state, tab, (width as usize).saturating_sub(pending_w))
+    });
     let used: usize = spans
         .iter()
         .map(|sp| unicode_width::UnicodeWidthStr::width(sp.content.as_ref()))
         .sum();
-    let right_w = unicode_width::UnicodeWidthStr::width(right.content.as_ref());
+    let right_w = unicode_width::UnicodeWidthStr::width(right.content.as_ref()) + pending_w;
     if (width as usize) > used + right_w {
         spans.push(Span::from(" ".repeat(width as usize - used - right_w)));
     }
     spans.push(right);
+    if let Some(p) = pending {
+        spans.push(Span::styled(
+            format!(" {p}"),
+            Style::new().add_modifier(Modifier::BOLD),
+        ));
+    }
     Line::from(spans)
 }
 

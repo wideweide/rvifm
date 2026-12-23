@@ -804,6 +804,9 @@ pub struct AppState {
     pub text_selection: Option<crate::app::selection::TextSelection>,
     /// M126：最近一帧渲染缓冲区快照（用于选区文本抽取）。
     pub screen_buf: Option<ratatui::buffer::Buffer>,
+    /// PENDING-KEYS：Normal 类解析中的待决前缀（计数 + 已按键，如 `3d`）；
+    /// 由 run 循环每轮从 `InputState` 投影，触发/丢弃/超时后归 None。
+    pub pending_keys: Option<String>,
     /// M19-2：远端会话表（会话名 → 协议后端；`Box<dyn RemoteFs>`）。
     pub remote_sessions: std::collections::BTreeMap<String, Box<dyn crate::remote::RemoteFs>>,
     /// M36-7：传输队列（粘贴入队；`:queue` 覆盖层消费/取消）。
@@ -3345,6 +3348,7 @@ impl AppState {
             mouse_drag: None,
             text_selection: None,
             screen_buf: None,
+            pending_keys: None,
             remote_sessions: std::collections::BTreeMap::new(),
             transfer_queue: Vec::new(),
             history_commands: Vec::new(),

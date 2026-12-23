@@ -227,6 +227,45 @@ impl Key {
     pub fn ctrl(code: KeyCode) -> Self {
         Self { code, ctrl: true }
     }
+
+    /// PENDING-KEYS：状态栏显示用的紧凑标签（字符原样、Ctrl 前缀 `^`、
+    /// 特殊键用短名）。
+    pub fn label(&self) -> String {
+        let base = match self.code {
+            KeyCode::Char(c) => c.to_string(),
+            KeyCode::Esc => "Esc".to_owned(),
+            KeyCode::Enter => "Enter".to_owned(),
+            KeyCode::Tab => "Tab".to_owned(),
+            KeyCode::BackTab => "S-Tab".to_owned(),
+            KeyCode::Backspace => "BS".to_owned(),
+            KeyCode::Delete => "Del".to_owned(),
+            KeyCode::Up => "↑".to_owned(),
+            KeyCode::Down => "↓".to_owned(),
+            KeyCode::Left => "←".to_owned(),
+            KeyCode::Right => "→".to_owned(),
+            KeyCode::Home => "Home".to_owned(),
+            KeyCode::End => "End".to_owned(),
+            KeyCode::PageUp => "PgUp".to_owned(),
+            KeyCode::PageDown => "PgDn".to_owned(),
+            other => format!("{other:?}"),
+        };
+        if self.ctrl { format!("^{base}") } else { base }
+    }
+}
+
+/// PENDING-KEYS：待决前缀标签（计数在前，如 `3d`）；空序列且无计数 → None。
+pub fn pending_label(count: Option<usize>, seq: &[Key]) -> Option<String> {
+    if seq.is_empty() && count.is_none() {
+        return None;
+    }
+    let mut out = String::new();
+    if let Some(n) = count {
+        out.push_str(&n.to_string());
+    }
+    for key in seq {
+        out.push_str(&key.label());
+    }
+    Some(out)
 }
 
 /// 键位表：按键序列 → Action。多键序列（`gg`/`dd`/`gt`）按完整序列存储。
@@ -420,6 +459,31 @@ impl Resolver {
     /// 清空待决序列。
     pub fn clear(&mut self) {
         self.seq.clear();
+    }
+}
+
+#[cfg(test)]
+mod pending_tests {
+    use super::*;
+
+    #[test]
+    fn pending_keys_label_formats_count_and_sequence() {
+        assert_eq!(pending_label(None, &[]), None);
+        assert_eq!(pending_label(Some(3), &[]), Some("3".to_owned()));
+        let d = Key::plain(KeyCode::Char('d'));
+        assert_eq!(
+            pending_label(Some(3), std::slice::from_ref(&d)),
+            Some("3d".to_owned())
+        );
+        assert_eq!(pending_label(Some(3), &[d, d]), Some("3dd".to_owned()));
+        assert_eq!(
+            pending_label(None, &[Key::plain(KeyCode::Char('g'))]),
+            Some("g".to_owned())
+        );
+        assert_eq!(
+            pending_label(None, &[Key::ctrl(KeyCode::Char('w'))]),
+            Some("^w".to_owned())
+        );
     }
 }
 

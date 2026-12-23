@@ -2675,3 +2675,9 @@
 
 - [x] DEB-1 大 `.deb`（>256MB）不再被固定上限拒绝：ar 头解析通过、`data.tar.*` 子区间索引可用（2026-12-23 完成：`deb_limit_parse_large_ar_member_without_size_cap`；真实 525MB/389MB 成员头实测通过）。
 - [x] DEB-M 真实终端在 TRAE/TraeCode deb 上复验浏览、预览与解压（2026-12-23 用户人工复验通过：大 deb 文件可正常打开；自动化部分由 DEB-1 覆盖）。
+
+## 241. PENDING-KEYS — 多键前缀在状态栏显示（见 STATUSLINE-CONTRACT §4 / NOTES「PENDING-KEYS」）
+
+- [x] PK-1 待决标签格式化：计数 + 已按序列（`3` + `d` → `3d`），空序列无计数 → None，Ctrl 键显示 `^` 前缀。（2026-12-23 完成：`pending_keys_label_formats_count_and_sequence`）
+- [x] PK-2 状态栏右段最右侧显示待决按键；动作触发、序列丢弃或超时后消失；窄终端先压缩文件信息、不裁剪待决按键。（2026-12-23 完成：`pending_keys_rendered_at_right_edge_and_clears`；宽度预留 `statusline_three_segments`）
+- [ ] PK-M 真实终端复验 `gg`/`3dd`/`f`/`m` 等前缀的显示与消失（人工验收 deferred；自动化部分由 PK-1/PK-2 覆盖）。
