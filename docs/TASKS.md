@@ -2473,4 +2473,4 @@
 
 > 来源：用户实测右栏 `S` 弹窗按 `S` 应用 size 降序，`q` 退出重开并聚焦右栏：状态栏 size↓ 正确但目录列表未排序；`N`（name）正常。编号冲突检查：`SORT-RESTORE` 前缀零命中。不新增 crate/配置项，不自动发版。
 
-- [x] SORT-RESTORE-1 `Pane::apply_sort_multi` 在 size/mtime 且 `lazy_attrs` 时先补齐元数据（与 Tab 同源），回归覆盖右栏与会话恢复（2026-12-23 完成：`sort_restore_pane_size_sort_fills_lazy_attrs`；L0 全过）
+- [x] SORT-RESTORE-1 `Pane::apply_sort_multi` 在 size/mtime 且 `lazy_attrs` 时先补齐元数据（与 Tab 同源），回归覆盖右栏与会话恢复（2026-12-23 完成：`sort_restore_pane_size_sort_fills_lazy_attrs`；L0 全过；2026-12-23 用户真实终端复验通过）

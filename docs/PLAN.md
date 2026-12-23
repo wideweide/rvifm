@@ -369,7 +369,7 @@
 | ARCHIVE-PREVIEW-2 | 归档 VFS 内恢复成员预览（2026-12-21 用户决策 A） | 3 项：契约修订 · 实现 · 回归验收 | SPEC ARCHIVE-PREVIEW-2 / ARCHIVE-CONTRACT §8.1 | ✅ 完成（2026-12-21，3/3；真实终端人工 deferred） | **不发布** |
 | ARCHIVE-META-2 | 归档元数据保真与属性列（2026-12-22 用户实测） | 6 项：1980 哨兵 · 创建保留 mtime/mode · zip 秒级精度 · 非焦点栏属性 · VFS 属性 · 解压保真 | ARCHIVE-CONTRACT §9/§11 | ✅ 完成（2026-12-22，6/6；用户真实终端复验通过） | **不发布** |
 | ARCHIVE-RIGHT | 右栏归档索引进度与成员刷新（2026-12-22 用户实测） | 3 项：poll 双栏 · Pane::reload_current · preindex 焦点栏 · 双栏对齐审计 · 右栏 `..` 行进度 · 排队信息 | ARCHIVE-CONTRACT §2/§12 | ✅ 完成（2026-12-23，3/3；AR-M 已复验、AR-M2 人工 deferred） | **不发布** |
-| SORT-RESTORE | 会话恢复后 size/mtime 排序未生效（2026-12-23 用户实测） | 1 项：Pane::apply_sort_multi 排序前补齐 lazy 元数据 · 回归 | SPEC SORT-PERSIST 3 / NOTES「SORT-RESTORE」 | ✅ 完成（2026-12-23，1/1） | **不发布** |
+| SORT-RESTORE | 会话恢复后 size/mtime 排序未生效（2026-12-23 用户实测） | 1 项：Pane::apply_sort_multi 排序前补齐 lazy 元数据 · 回归 | SPEC SORT-PERSIST 3 / NOTES「SORT-RESTORE」 | ✅ 完成（2026-12-23，1/1；用户真实终端复验通过） | **不发布** |
 | DEB-LIMIT | .deb 固定浏览上限重评估（2026-12-23 用户实测） | 1 项：移除 256MB 宿主/ar 成员上限 · 保留整段解码护栏 | ARCHIVE-CONTRACT §6 | ✅ 完成（2026-12-23，1/1；真实终端浏览 DEB-M 人工 deferred） | **不发布** |
 | HELP-VIM | :help 对齐 view 模式导航与 Esc 两段语义（2026-12-21 用户确认） | 4 项：gg/G 导航 · 状态栏位置计数 · Esc 先清搜索再退出 · 回归与文档同步 | SPEC HELP-VIM / STATUSLINE-CONTRACT §3 | ✅ 完成（2026-12-21，4/4；真实终端复验 2026-12-22 用户复验通过） | **不发布** |
 | RCLICK-UX | 右键聚焦、右侧栏入口与指针定位（2026-12-22 用户实测） | 2 项：左右栏右键聚焦 · 菜单按焦点栏取源 · 指针锚点与钳制 · 撤销即时刷新 · Copy/Move 后聚焦目标 | SPEC FEAT-3 / M41 / OVERLAY-CONTRACT OV-6 / VIEW-CONTRACT §10 | ✅ 完成（2026-12-22，2/2；真实终端 RCK-M/RCK-M2 通过） | **不发布** |

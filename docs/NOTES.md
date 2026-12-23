@@ -4996,3 +4996,4 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **根因**：`lazy_attrs` 下条目加载不做 stat，size/mtime 全为 0。`Tab::apply_sort_multi`（左栏）自 M102-1 起在排序前补齐元数据，但 `Pane::apply_sort_multi`（右栏，会话恢复路径）没有这一步——稳定排序在全部平局时保持原名称序，而 `sort` 状态已写入，状态栏据此显示 size↓。name/extension 排序不需要元数据，故表现正常。
 - **决策**：`Pane::apply_sort_multi` 与左栏同源，在 `sort_needs_attr_fill` 时先 `fill_all_attrs` 再排序。契约 SORT-PERSIST 3 已写明该要求。
 - **回归**：`sort_restore_pane_size_sort_fills_lazy_attrs`（lazy + 名称序 a_small … z_big，应用 size 降序后 z_big 必须在前）。
+- **人工复验（2026-12-23）**：用户真实终端确认右栏 `SS` size 降序 → 退出重开 → 右栏列表保持 size 降序。

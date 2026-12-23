@@ -1871,7 +1871,7 @@
 - [x] SP-1 排序状态为每 tab 左右 pane 各自持有且与目录解耦；默认 name 升序（`None`）。新建标签值拷贝克隆（含左右 pane），克隆后互不影响（`sortpersist_tabnew_clones_sort_independently`）。
 - [x] SP-2 跨会话恢复各 tab 左右 pane 排序：`session.toml` 扩展 `sort`/`right_sort` 子表并在恢复时应用（`sortpersist_roundtrip_per_pane_and_legacy_default`）；格式变更与粒度选择记入 NOTES。
 - [x] SP-3 旧会话缺字段或排序记录与 tab 数不匹配时按默认补齐、不报错；切换目录排序不变（SORT-BUG 回归覆盖）。零新依赖，不触发版本发布。
-- [x] SP-4 会话恢复/排序应用时，`lazy_attrs` 下 size/mtime 排序先补齐元数据，列表顺序与状态栏指示一致（左右 pane 同源）。（2026-12-23 完成：`sort_restore_pane_size_sort_fills_lazy_attrs`）
+- [x] SP-4 会话恢复/排序应用时，`lazy_attrs` 下 size/mtime 排序先补齐元数据，列表顺序与状态栏指示一致（左右 pane 同源）。（2026-12-23 完成：`sort_restore_pane_size_sort_fills_lazy_attrs`；2026-12-23 用户真实终端复验通过：右栏 `SS` size 降序 → 退出重开 → 右栏列表即 size 降序）
 
 ### SORT-DOC（文档同步）
 
