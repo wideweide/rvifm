@@ -2841,6 +2841,37 @@ fn m961_preview_shows_optimistic_placeholder() {
 }
 
 #[test]
+fn ap5_archive_member_waiting_placeholder_is_neutral() {
+    // ARCHIVE-PREVIEW-2 起归档成员可预览：临时副本就绪前显示中性占位，
+    // 不得再误报「归档内预览暂不支持」。
+    let tmp = TempDir::new().unwrap();
+    let host = tmp.path().join("a.zip");
+    fs::write(&host, b"not a zip").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.active_tab_mut().location = Location::Archive {
+        host,
+        inner: PathBuf::new(),
+    };
+    state.active_tab_mut().view_mode = true;
+    state.active_tab_mut().viewer = None;
+    state.active_tab_mut().archive_preview_tmp = None;
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(90, 12)).unwrap();
+    terminal
+        .draw(|f| crate::app::preview::render_view_content(f, &state, f.area()))
+        .unwrap();
+    let buf = terminal.backend().buffer().clone();
+    let mut text = String::new();
+    for y in 0..12u16 {
+        for x in 0..90u16 {
+            text.push_str(buf[(x, y)].symbol());
+        }
+    }
+    let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+    assert!(compact.contains("预览准备中"), "{compact}");
+    assert!(!compact.contains("不支持"), "{compact}");
+}
+
+#[test]
 fn m962_preview_cache_evicts_least_recently_used() {
     let mut cache = crate::state::PreviewCache::new(2);
     cache.insert(1u32, "a".to_owned());

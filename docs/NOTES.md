@@ -4997,3 +4997,10 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **决策**：`Pane::apply_sort_multi` 与左栏同源，在 `sort_needs_attr_fill` 时先 `fill_all_attrs` 再排序。契约 SORT-PERSIST 3 已写明该要求。
 - **回归**：`sort_restore_pane_size_sort_fills_lazy_attrs`（lazy + 名称序 a_small … z_big，应用 size 降序后 z_big 必须在前）。
 - **人工复验（2026-12-23）**：用户真实终端确认右栏 `SS` size 降序 → 退出重开 → 右栏列表保持 size 降序。
+
+## AP-5 — 归档成员预览先闪现「不支持」占位（2026-12-23 用户实测）
+
+- **复现**：`l/Enter` 进入归档 VFS，在 `.md`/`.txt` 等文本成员上按 `w`：先出现「归档内（预览）不支持」提示，再显示预览。
+- **根因**：`render_view_content` 在 `preview_target()` 为 None 时渲染固定文案「归档内预览暂不支持」。归档成员的 `preview_target` 依赖防抖提取出的 `archive_preview_tmp`，按下 `w` 的头几帧尚未生成，于是先命中该分支；ARCHIVE-PREVIEW-2 起成员预览已受支持，文案与行为不符。
+- **决策/修复**：占位改为按上下文：归档/远端位置显示「预览准备中…」，其它情况「无可预览内容」；临时副本就绪后同一条渲染路径自动切换到成员预览。该分支对所有成员类型（文本/md/图片/PDF/Office/二进制）共用，故一次修复覆盖全部类型。
+- **回归**：`ap5_archive_member_waiting_placeholder_is_neutral`（归档 VFS + view_mode + 无临时副本：含「预览准备中」且不含「不支持」）。

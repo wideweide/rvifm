@@ -2639,6 +2639,7 @@
 - [x] AP-2 嵌套归档成员不提取预览（避免第二层），普通文件/目录允许（2026-12-21：`archive_preview_2_nested_archive_member_guard`）
 - [x] AP-3 物理目录中归档文件本身的 `w` 预览保持成员列表、不启查看器（2026-12-21：`pview4_w_on_physical_archive_file_still_toggles_view`）
 - [x] AP-4 `yyp` 解压保持可用（流式，不受 64MB 内存护栏限制）（2026-12-21：既有 `m457b_archive_yy_paste_extracts_to_focused_pane` 等回归）
+- [x] AP-5 归档 VFS 内按 `w` 后，等待临时副本期间显示「预览准备中…」占位而非「不支持」，随后直接预览（文本/图片/PDF/Office/二进制同路径）（2026-12-23 完成：`ap5_archive_member_waiting_placeholder_is_neutral`）。
 - [ ] AP-M 真实终端复验归档内成员预览与嵌套归档边界（人工验收 deferred）
 
 ## 237. ARCHIVE-META-2 — 归档元数据保真与属性列（见 ARCHIVE-CONTRACT §9 / NOTES「ARCHIVE-META-2」）

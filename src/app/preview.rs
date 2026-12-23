@@ -79,7 +79,15 @@ pub(crate) fn render_view_content(
             .border_style(pane_border_style(true));
         let inner = pane.inner(area);
         frame.render_widget(pane, area);
-        frame.render_widget(Paragraph::new("归档内预览暂不支持"), inner);
+        // ARCHIVE-PREVIEW-2 起归档成员可预览：目标就绪前给中性占位，不再
+        // 误报「归档内预览暂不支持」（远端临时副本同理）。
+        let hint = match tab.focused_location() {
+            crate::tab::Location::Archive { .. } | crate::tab::Location::Remote { .. } => {
+                "预览准备中…"
+            }
+            _ => "无可预览内容",
+        };
+        frame.render_widget(Paragraph::new(hint), inner);
         return;
     };
     render_view_path(frame, state, &path, area, tab.viewer.as_ref());

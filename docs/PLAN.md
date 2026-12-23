@@ -366,7 +366,7 @@
 | DOCKER-VFS | Docker 容器 VFS（2026-12-21 用户蒸馏） | 7 项：契约/依赖/探测 · 入口与列举 · 列表双后端 · 预览 · 双向复制撤销 · 编辑冲突 · 文档验收 | SPEC DOCKER-VFS / DOCKER-CONTRACT | ✅ 完成（2026-12-21，7/7；真实容器人工复验 deferred） | **不发布** |
 | RECENT | `:recent` 收敛为 `o` 面板 Recent 排序模式（2026-12-21 用户确认；审计补登记） | 4 项：契约 · SortMode+M/`:recent` · 重排/光标/状态栏 · 文档验收 | SPEC RECENT / FRECENCY-CONTRACT §10 | ✅ 完成（2026-12-21，4/4；真实终端人工 deferred） | **不发布** |
 | POPUP-UX | 弹出界面不遮挡原内容 + 圆角焦点边框（2026-12-21 用户确认） | 4 项：契约与审计 · 上下文菜单 · Ctrl-G 居中弹窗 · 回归文档 | SPEC POPUP-UX / OVERLAY-CONTRACT | ✅ 完成（2026-12-21，4/4） | **不发布** |
-| ARCHIVE-PREVIEW-2 | 归档 VFS 内恢复成员预览（2026-12-21 用户决策 A） | 3 项：契约修订 · 实现 · 回归验收 | SPEC ARCHIVE-PREVIEW-2 / ARCHIVE-CONTRACT §8.1 | ✅ 完成（2026-12-21，3/3；真实终端人工 deferred） | **不发布** |
+| ARCHIVE-PREVIEW-2 | 归档 VFS 内恢复成员预览（2026-12-21 用户决策 A） | 4 项：契约修订 · 实现 · 回归验收 · 等待占位中性化 | SPEC ARCHIVE-PREVIEW-2 / ARCHIVE-CONTRACT §8.1 | ✅ 完成（2026-12-23，4/4；真实终端人工 deferred） | **不发布** |
 | ARCHIVE-META-2 | 归档元数据保真与属性列（2026-12-22 用户实测） | 6 项：1980 哨兵 · 创建保留 mtime/mode · zip 秒级精度 · 非焦点栏属性 · VFS 属性 · 解压保真 | ARCHIVE-CONTRACT §9/§11 | ✅ 完成（2026-12-22，6/6；用户真实终端复验通过） | **不发布** |
 | ARCHIVE-RIGHT | 右栏归档索引进度与成员刷新（2026-12-22 用户实测） | 3 项：poll 双栏 · Pane::reload_current · preindex 焦点栏 · 双栏对齐审计 · 右栏 `..` 行进度 · 排队信息 | ARCHIVE-CONTRACT §2/§12 | ✅ 完成（2026-12-23，3/3；AR-M 已复验、AR-M2 人工 deferred） | **不发布** |
 | SORT-RESTORE | 会话恢复后 size/mtime 排序未生效（2026-12-23 用户实测） | 1 项：Pane::apply_sort_multi 排序前补齐 lazy 元数据 · 回归 | SPEC SORT-PERSIST 3 / NOTES「SORT-RESTORE」 | ✅ 完成（2026-12-23，1/1；用户真实终端复验通过） | **不发布** |
