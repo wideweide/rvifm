@@ -138,6 +138,52 @@ fn jobs() -> &'static Mutex<HashMap<PathBuf, Arc<IndexJob>>> {
     JOBS.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
+/// ARCHIVE-INDEX：等待中的索引任务（FIFO，front = 下一个执行）。正在解码的
+/// 任务不在表中；轮到或失败时移除，位置随前面的任务完成自动前移。
+#[derive(Default)]
+struct IndexQueue {
+    order: Vec<PathBuf>,
+}
+
+impl IndexQueue {
+    fn push(&mut self, host: &Path) {
+        if !self.order.iter().any(|h| h == host) {
+            self.order.push(host.to_path_buf());
+        }
+    }
+    fn remove(&mut self, host: &Path) {
+        self.order.retain(|h| h != host);
+    }
+    /// 1-based 位置与等待总数。
+    fn position(&self, host: &Path) -> Option<(usize, usize)> {
+        let idx = self.order.iter().position(|h| h == host)?;
+        Some((idx + 1, self.order.len()))
+    }
+}
+
+static INDEX_QUEUE: OnceLock<Mutex<IndexQueue>> = OnceLock::new();
+
+fn index_queue() -> &'static Mutex<IndexQueue> {
+    INDEX_QUEUE.get_or_init(|| Mutex::new(IndexQueue::default()))
+}
+
+/// 排队位置（1-based，总数只含等待项）；正在解码/已完成的 host 返回 None。
+pub fn queue_position(host: &Path) -> Option<(usize, usize)> {
+    index_queue().lock().ok()?.position(host)
+}
+
+fn queue_push(host: &Path) {
+    if let Ok(mut q) = index_queue().lock() {
+        q.push(host);
+    }
+}
+
+fn queue_remove(host: &Path) {
+    if let Ok(mut q) = index_queue().lock() {
+        q.remove(host);
+    }
+}
+
 /// ARCHIVE-INDEX：全局串行索引队列——多个归档排队，同一时间只有一个解码线程。
 static INDEX_TX: OnceLock<mpsc::Sender<(PathBuf, Arc<IndexJob>)>> = OnceLock::new();
 
@@ -146,6 +192,8 @@ fn queue_sender() -> &'static mpsc::Sender<(PathBuf, Arc<IndexJob>)> {
         let (tx, rx) = mpsc::channel::<(PathBuf, Arc<IndexJob>)>();
         std::thread::spawn(move || {
             while let Ok((host, job)) = rx.recv() {
+                // 轮到此任务：移出等待表（后续任务位置自动前移）。
+                queue_remove(&host);
                 if job.cancelled.load(Ordering::Acquire) {
                     job.failed.store(true, Ordering::Release);
                     continue;
@@ -161,7 +209,9 @@ fn queue_sender() -> &'static mpsc::Sender<(PathBuf, Arc<IndexJob>)> {
 }
 
 fn enqueue_index(host: PathBuf, job: Arc<IndexJob>) {
-    if queue_sender().send((host, job.clone())).is_err() {
+    queue_push(&host);
+    if queue_sender().send((host.clone(), job.clone())).is_err() {
+        queue_remove(&host);
         job.failed.store(true, Ordering::Release);
     }
 }
@@ -1777,10 +1827,15 @@ pub fn poll_active(
             if members != current_len {
                 reload(state);
             }
-            progress = Some(if job.kind == JobKind::Bz2 {
-                format!("索引中 · 成员 {members}")
-            } else {
-                format!("索引中 {pct}% · 成员 {members}")
+            progress = Some(match queue_position(&host) {
+                Some((pos, total)) => format!("排队等待 {pos}/{total}"),
+                None => {
+                    if job.kind == JobKind::Bz2 {
+                        format!("索引中 · 成员 {members}")
+                    } else {
+                        format!("索引中 {pct}% · 成员 {members}")
+                    }
+                }
             });
         }
     }
@@ -2470,22 +2525,80 @@ mod tests {
         };
         state.active_tab_mut().focus = crate::tab::Focus::Right;
         let area = ratatui::layout::Rect::new(0, 0, 100, 30);
-        let backend = ratatui::backend::TestBackend::new(area.width, area.height);
-        let mut terminal = ratatui::Terminal::new(backend).unwrap();
-        terminal
-            .draw(|f| crate::app::render(f, &state, &crate::app::InputMode::Normal, None))
-            .unwrap();
-        let buf = terminal.backend().buffer().clone();
-        let [_, _, right, _] =
-            crate::app::pane_layout(area, crate::config::LayoutMode::Dual, false);
-        let inner = crate::app::left_list_area(state.config.ui.pane_borders, right);
-        let row: String = (inner.x..inner.x + inner.width)
-            .map(|x| buf[(x, inner.y)].symbol())
-            .collect();
+        let render_row = |state: &crate::state::AppState| {
+            let backend = ratatui::backend::TestBackend::new(area.width, area.height);
+            let mut terminal = ratatui::Terminal::new(backend).unwrap();
+            terminal
+                .draw(|f| crate::app::render(f, state, &crate::app::InputMode::Normal, None))
+                .unwrap();
+            let buf = terminal.backend().buffer().clone();
+            let [_, _, right, _] =
+                crate::app::pane_layout(area, crate::config::LayoutMode::Dual, false);
+            let inner = crate::app::left_list_area(state.config.ui.pane_borders, right);
+            (inner.x..inner.x + inner.width)
+                .map(|x| buf[(x, inner.y)].symbol())
+                .collect::<String>()
+                .replace(' ', "")
+        };
+        // 排队等待：显示当前位置/总数。
+        queue_push(&host);
+        let row = render_row(&state);
         assert!(
-            row.replace(' ', "").contains("索引中"),
+            row.contains("排队等待"),
+            "右栏 `..` 行应显示排队信息: {row:?}"
+        );
+        // 轮到执行：切换为索引进度。
+        queue_remove(&host);
+        let row = render_row(&state);
+        assert!(
+            row.contains("索引中"),
             "右栏 `..` 行应显示索引进度: {row:?}"
         );
+        jobs().lock().unwrap().remove(&host);
+    }
+
+    #[test]
+    fn index_queue_position_advances_fifo() {
+        let mut q = IndexQueue::default();
+        let a = PathBuf::from("/tmp/queue-a.tar.xz");
+        let b = PathBuf::from("/tmp/queue-b.tar.xz");
+        q.push(&a);
+        q.push(&b);
+        q.push(&b); // 同一 host 去重
+        assert_eq!(q.position(&a), Some((1, 2)));
+        assert_eq!(q.position(&b), Some((2, 2)));
+        q.remove(&a);
+        assert_eq!(q.position(&b), Some((1, 1)), "前面完成后自动前移");
+        q.remove(&b);
+        assert_eq!(q.position(&b), None);
+    }
+
+    #[test]
+    fn archive_poll_active_queued_shows_queue_position() {
+        use crate::tab::Location;
+        let dir = tempfile::TempDir::new().unwrap();
+        let host = dir.path().join("queued.tar.xz");
+        std::fs::write(&host, b"x").unwrap();
+        {
+            jobs()
+                .lock()
+                .unwrap()
+                .insert(host.clone(), IndexJob::new(JobKind::Iluvatar));
+            queue_push(&host);
+        }
+        let mut state = crate::state::AppState::new(
+            crate::tab::Tab::from_physical(dir.path(), crate::config::Config::default()).unwrap(),
+        );
+        state.active_tab_mut().right.location = Location::Archive {
+            host: host.clone(),
+            inner: std::path::PathBuf::new(),
+        };
+        // 刚进入归档：列表为空，poll 不会触发重载（假任务没有真实工作线程，
+        // 重载会把它当作未启动任务再次入队）。
+        state.active_tab_mut().right.entries.clear();
+        let msg = poll_active(&mut state, &crate::config::Config::default()).unwrap();
+        assert!(msg.starts_with("排队等待"), "{msg}");
+        queue_remove(&host);
         jobs().lock().unwrap().remove(&host);
     }
 
@@ -2641,11 +2754,15 @@ mod tests {
     }
 }
 
-/// IDX-UI-2：`..` 行进度文案（spinner 由渲染层加盲文）。
+/// IDX-UI-2：`..` 行进度文案（spinner 由渲染层加盲文）。等待解码时显示
+/// 队列位置 `排队等待 index/total`，轮到时自动切换为百分比/成员进度。
 pub fn indexing_hint(host: &Path) -> Option<String> {
     let j = jobs().lock().ok()?.get(host).cloned()?;
     if j.done.load(Ordering::Acquire) || j.failed.load(Ordering::Acquire) {
         return None;
+    }
+    if let Some((pos, total)) = queue_position(host) {
+        return Some(format!("排队等待 {pos}/{total}"));
     }
     Some(if j.kind == JobKind::Bz2 {
         format!("索引中 · 成员 {}", j.members.load(Ordering::Relaxed))

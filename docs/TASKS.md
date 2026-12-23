@@ -2461,6 +2461,7 @@
 
 - [x] ARCHIVE-RIGHT-1 双栏对齐：`poll_active` 覆盖左右栏（完成时按栏 `reload_current`）、新增 `Pane::reload_current`、`preindex_entries` 按焦点栏，并审计主循环外其它左栏单侧读取（见 ARCHIVE-CONTRACT §12；2026-12-22 完成：`archive_right_pane_poll_reports_progress_and_reloads_on_done`；`current_remote_path` 改 `focused_location`）
 - [x] ARCHIVE-RIGHT-2 右栏 `..` 行索引进度：顶部父行与左栏共用 `parent_row_line`（spinner + 成员/百分比），不再硬编码 `../`（见 ARCHIVE-CONTRACT §12；2026-12-22 完成：`archive_right_parent_row_renders_index_progress`；2026-12-23 用户真实终端复验通过）
+- [x] ARCHIVE-RIGHT-3 排队信息：等待解码的归档显示 `排队等待 index/total`（当前位置/等待总数），前面任务完成后自动前移；`..` 行与状态栏同源（见 ARCHIVE-CONTRACT §2；2026-12-23 完成：`index_queue_position_advances_fifo`、`archive_poll_active_queued_shows_queue_position`、`archive_right_parent_row_renders_index_progress` 排队态断言）
 
 ## DEB-LIMIT — .deb 固定浏览上限重评估（2026-12-23 用户实测；见 ARCHIVE-CONTRACT §6 / NOTES「DEB-LIMIT」）
 

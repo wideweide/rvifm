@@ -2665,7 +2665,9 @@
 
 - [x] AR-1 右栏进入无索引归档：状态栏出现索引进度，完成后右栏无需重进即显示成员（2026-12-22 完成：`archive_right_pane_poll_reports_progress_and_reloads_on_done`）。
 - [x] AR-2 右栏顶部 `..` 行渲染索引进度（spinner + 成员/百分比），与左栏一致（2026-12-23 完成：`archive_right_parent_row_renders_index_progress`）。
+- [x] AR-3 多个归档同时打开时，等待项显示 `排队等待 index/total` 并随前面任务完成自动前移（2026-12-23 完成：`index_queue_position_advances_fifo`、`archive_poll_active_queued_shows_queue_position`、`archive_right_parent_row_renders_index_progress` 排队态断言）。
 - [x] AR-M 真实终端复验右栏 `web.tar.xz` 索引进度与成员刷新（2026-12-23 用户人工复验通过：右栏 `..` 行已显示索引进度；自动化部分由 AR-1/AR-2 覆盖）。
+- [ ] AR-M2 真实终端复验多个大归档排队时 `排队等待 index/total` 文案与自动前移（人工验收 deferred；自动化部分由 AR-3 覆盖）。
 
 ## 240. DEB-LIMIT — .deb 固定浏览上限重评估（见 ARCHIVE-CONTRACT §6 / NOTES「DEB-LIMIT」）
 

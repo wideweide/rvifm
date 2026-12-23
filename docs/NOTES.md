@@ -4982,3 +4982,10 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **根因**：`.deb` 走 `DebFs`（ar 头 + 内嵌 `data.tar.*` 子区间索引），但 `DebFs::open` 对宿主文件设了 256MB 固定上限，`parse_ar_meta_file` 对每个 ar 成员也设了 256MB 上限。实测两文件的 `data.tar.xz` 成员为 525455268 / 389423152 字节，必然被拒。
 - **决策**：移除这两处固定上限——宿主只按需 seek 读 ar 头，数据经 `RangeReader` 流式索引，内存/磁盘分别受索引结构、64MB 单成员读取护栏与 500MB 索引缓存 LRU 约束，与 tar.xz 同口径。`MAX_XZ_DECODED_BYTES` 保留给把整段压缩流解码进内存的路径（防分配炸弹），不再作为浏览门槛。
 - **验证**：`deb_limit_parse_large_ar_member_without_size_cap`（300MB 稀疏 ar 成员可解析）；对两个真实 deb 的头解析实测通过（成员尺寸如上）。
+
+## ARCHIVE-RIGHT-3 — 排队信息显示（2026-12-23 用户请求）
+
+- **需求**：同时打开多个大 deb/流式归档时，后打开的不能只显示 0%；需显示 `排队等待 index/total`（当前位置/总数），前面完成后自动更新。
+- **实现**：`IndexQueue`（FIFO 等待表）与全局任务表分离；`enqueue_index` 入表、工作线程取到任务时移除（位置自然前移）、失败/取消同样移除；`indexing_hint` 与 `poll_active` 先看 `queue_position`，命中则显示 `排队等待 index/total`，否则显示既有百分比/成员进度。
+- **边界**：正在解码的任务不在等待表（显示真实进度）；同一 host 去重；缓存命中不入队。总数只含等待项。
+- **回归**：`index_queue_position_advances_fifo`、`archive_poll_active_queued_shows_queue_position`、`archive_right_parent_row_renders_index_progress`（排队态 → 运行态）。
