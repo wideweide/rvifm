@@ -5033,3 +5033,10 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **`1g`**：`g_pending` 为 `Option<usize>`，首按 `g` 写入 `Some(1)`；显示层把默认计数也打印出来。改为 `n <= 1` 只显示 `g`（vim showcmd 同款），`N>1` 才显示 `Ng`。frecency S2 的 `d` 有 `d_pending`，当前构建实测标签为 `d`（回归覆盖）。
 - **LiveFind `dd` 直接删除**：`live_find_key` 的 `d_pending` 分支直接 `execute_delete`，而代码里已有 `LiveFindOutcome::ConfirmDelete` + `ConfirmLiveFindDelete` 对话框（多选删除走的就是它）。改为单条 `dd` 也返回确认路径，与目录列表一致；`D` 永久删除保持直接执行。
 - **右栏 `.md` 预览 `zM` 与列表混淆**：最大化时查看区与先前绘制的目录列表同帧重叠，查看区只画了边框/文本行，未覆盖的单元格保留底层列表内容。`render_view_content` 开头统一 `Clear` 自身矩形，任何布局下都不透出下层。
+
+## NUM-JUMP — 数字前缀统一（2026-12-23 用户实测）
+
+- **目录列表 `5G` 置顶**：`handle_key` 的 `G` 计数分支写 `tab.scroll = tab.cursor`，强制把目标项放首行。改为只设光标，滚动交给每帧 `sync_viewport_scroll` 的 sticky 逻辑（光标在视口内不动）。
+- **其它列表缺数字跳转**：frecency 的 `j/k/G/gg` 忽略 count，`PreviewNav` 的 `G/gg` 也忽略；统一为消费 count（`Ngg` 跳第 N 项/行，`NG` 同）。
+- **frecency `gg` 卡住**：预览目标变更的重置块清了 `g_pending` 却没有更新 `preview_last_path`，旧路径永久不匹配 → 之后每次按键都重跑重置，第二键 `g` 被清成新的第一键。修复为每次按键结束都把 `preview_last_path` 更新为当前目标。
+- **回归**：`list_count_jump_keeps_viewport_sticky`、`frecency_numeric_jump_and_gg_not_stuck`、`m121_preview_nav_count_and_sequences`。

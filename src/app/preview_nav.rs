@@ -176,15 +176,22 @@ impl<'a> PreviewNav<'a> {
                 *self.scroll = (*self.scroll).saturating_sub(half);
             }
             KeyCode::Char('G') => {
+                // LIST-CONTRACT §2.2：NG 跳第 N 行；无计数到底。
                 *self.g_pending = None;
-                *self.scroll = self.line_count.saturating_sub(viewport_h.max(1));
+                *self.scroll = if count.is_some() {
+                    (n - 1).min(max)
+                } else {
+                    self.line_count.saturating_sub(viewport_h.max(1))
+                };
             }
             KeyCode::Char('g') => {
-                if self.g_pending.is_some() {
+                // LIST-CONTRACT §2.2：Ngg 跳第 N 行（1-based）；无计数回顶部。
+                if let Some(pending) = *self.g_pending {
                     *self.g_pending = None;
-                    *self.scroll = 0;
+                    let target = if pending > 1 { pending } else { n };
+                    *self.scroll = (target - 1).min(max);
                 } else {
-                    *self.g_pending = Some(1);
+                    *self.g_pending = Some(n);
                 }
             }
             // 带 guard 的 zz 必须在裸 z 之前（Rust match 按顺序匹配）。
@@ -333,6 +340,15 @@ mod tests {
         f.nav()
             .handle_key(KeyCode::Char('g'), false, None, 10, &lines);
         assert_eq!(f.scroll, 0, "gg 到顶");
+        // LIST-CONTRACT §2.2：Ngg / NG 数字跳转。
+        f.nav()
+            .handle_key(KeyCode::Char('g'), false, Some(7), 10, &lines);
+        f.nav()
+            .handle_key(KeyCode::Char('g'), false, None, 10, &lines);
+        assert_eq!(f.scroll, 6, "7gg 跳第 7 行");
+        f.nav()
+            .handle_key(KeyCode::Char('G'), false, Some(4), 10, &lines);
+        assert_eq!(f.scroll, 3, "4G 跳第 4 行");
         f.nav()
             .handle_key(KeyCode::Char('z'), false, None, 10, &lines);
         f.nav()

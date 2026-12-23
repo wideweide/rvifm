@@ -1702,9 +1702,9 @@ pub(crate) fn frec_pane_key(
         pane.g_pending = None;
         pane.z_pending = false;
     }
-    if pane.preview_last_path.is_none() {
-        pane.preview_last_path = now_path;
-    }
+    // 必须记录新目标：否则旧路径永久不匹配，每次按键都重跑上面的重置，
+    // 把刚按下的 g 前缀清掉（gg/Ngg 卡住）。
+    pane.preview_last_path = now_path;
     if key.kind != KeyEventKind::Press {
         return Outcome::Continue;
     }
@@ -1860,24 +1860,29 @@ pub(crate) fn frec_pane_key(
             match key.code {
                 // j/k/G/g：光标移动即隐式扩展 visual 选区。
                 KeyCode::Char('j') | KeyCode::Down => {
-                    pane.cursor = (pane.cursor + 1).min(bottom);
+                    let n = input.count.take().unwrap_or(1).max(1);
+                    pane.cursor = pane.cursor.saturating_add(n).min(bottom);
                     return Outcome::Continue;
                 }
                 KeyCode::Char('k') | KeyCode::Up => {
-                    pane.cursor = pane.cursor.saturating_sub(1);
+                    let n = input.count.take().unwrap_or(1).max(1);
+                    pane.cursor = pane.cursor.saturating_sub(n);
                     return Outcome::Continue;
                 }
                 KeyCode::Char('G') => {
                     pane.g_pending = None;
-                    pane.cursor = bottom;
+                    pane.cursor = match input.count.take() {
+                        Some(n) => (n - 1).min(bottom),
+                        None => bottom,
+                    };
                     return Outcome::Continue;
                 }
                 KeyCode::Char('g') => {
-                    if pane.g_pending.is_some() {
-                        pane.g_pending = None;
-                        pane.cursor = 0;
+                    // LIST-CONTRACT §2.2：Ngg 跳第 N 项（1-based）。
+                    if let Some(n) = pane.g_pending.take() {
+                        pane.cursor = n.saturating_sub(1).min(bottom);
                     } else {
-                        pane.g_pending = Some(1);
+                        pane.g_pending = Some(input.count.take().unwrap_or(1).max(1));
                     }
                     return Outcome::Continue;
                 }
@@ -1970,21 +1975,26 @@ pub(crate) fn frec_pane_key(
                 return Outcome::Continue;
             }
             KeyCode::Char('j') | KeyCode::Down => {
-                pane.cursor = (pane.cursor + 1).min(bottom);
+                let n = input.count.take().unwrap_or(1).max(1);
+                pane.cursor = pane.cursor.saturating_add(n).min(bottom);
             }
             KeyCode::Char('k') | KeyCode::Up => {
-                pane.cursor = pane.cursor.saturating_sub(1);
+                let n = input.count.take().unwrap_or(1).max(1);
+                pane.cursor = pane.cursor.saturating_sub(n);
             }
             KeyCode::Char('g') => {
-                if pane.g_pending.is_some() {
-                    pane.cursor = 0;
-                    pane.g_pending = None;
+                // LIST-CONTRACT §2.2：Ngg 跳第 N 项（1-based）。
+                if let Some(n) = pane.g_pending.take() {
+                    pane.cursor = n.saturating_sub(1).min(bottom);
                 } else {
-                    pane.g_pending = Some(1);
+                    pane.g_pending = Some(input.count.take().unwrap_or(1).max(1));
                 }
             }
             KeyCode::Char('G') => {
-                pane.cursor = bottom;
+                pane.cursor = match input.count.take() {
+                    Some(n) => (n - 1).min(bottom),
+                    None => bottom,
+                };
                 pane.g_pending = None;
             }
             KeyCode::Tab => {
@@ -4137,8 +4147,9 @@ pub(crate) fn handle_key(
                 if tab.focus == crate::tab::Focus::Right {
                     tab.right.cursor = (n - 1).min(tab.right.entries.len().saturating_sub(1));
                 } else {
+                    // NGG-SCROLL：只移动光标，滚动偏移交给 sticky 视口同步
+                    //（光标在视口内时列表不动，不再把第 N 项顶到首行）。
                     tab.cursor = (n - 1).min(tab.entries.len().saturating_sub(1));
-                    tab.scroll = tab.cursor;
                 }
             } else if state.active_tab().focus == crate::tab::Focus::Right {
                 state.active_tab_mut().right.cursor_bottom();

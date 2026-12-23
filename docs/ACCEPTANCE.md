@@ -2691,3 +2691,10 @@
 - [x] ZM-2 `zM` 最大化时查看器覆盖整个主区、左右列表不再盖住预览；Markdown 按最大化宽度重新换行；左右栏均可触发（2026-12-23 完成：`zm_preview_focus_toggles_zoom_both_sides`；渲染修复见 NOTES「ZOOM-FIX」）。
 - [ ] ZM-M 真实终端复验 `zM` 最大化观感（左右栏、文本/Markdown/图片）与各模式待决键显示（人工验收 deferred；自动化部分由 ZM-1/ZM-2 覆盖）。
 - [x] ZM-3 右栏 `.md` 预览最大化后不与原目录列表混淆：查看区先清空自身矩形再绘制（2026-12-23 完成：`render_view_content` 统一 `Clear`）。
+
+## 243. NUM-JUMP — 数字前缀统一（见 LIST-CONTRACT §2.2 / NOTES「NUM-JUMP」）
+
+- [x] NJ-1 目录列表 `5G`：光标到第 5 项，11 项全可见时 `scroll` 保持 0（不置顶）（2026-12-23 完成：`list_count_jump_keeps_viewport_sticky`）。
+- [x] NJ-2 frecency `gg`/`3gg`/`6G`：前缀不再被重置，分别到第 1/3/6 项（2026-12-23 完成：`frecency_numeric_jump_and_gg_not_stuck`）。
+- [x] NJ-3 查看器 `7gg`/`4G` 跳到第 7/4 行（2026-12-23 完成：`m121_preview_nav_count_and_sequences`）。
+- [ ] NJ-M 真实终端复验各列表数字跳转与视口表现（人工验收 deferred；自动化部分由 NJ-1..3 覆盖）。

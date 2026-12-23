@@ -44,12 +44,16 @@
 
 **边界行为**（U02）：N 超出列表长度时，光标跳到末项（或首项，Nk 超界），状态栏中段追加临时提示 `跳至边界: 第 N 项不存在`，提示持续 1.5s 或下一次按键清除。
 
-**各视图实现方式**（落地规则）：
-- **目录列表**：`Action::ToTop` 分支消费 count（`execute_action`）；`G` 键在 `handle_key` 的 `KeyCode::Char('G')` 分支消费 count；左右 pane 焦点分派对称。
-- **搜索结果**：`LiveFindState.g_pending: Option<usize>` 存第一键 g 的 count；第二键 g 消费。
-- **frecency 面板**：`FrecencyPane.g_pending: Option<usize>` 同上。
+**视口规则**（NUM-JUMP）：`NG`/`Ngg` 只移动光标，滚动偏移由 sticky 视口同步决定——光标仍在视口内时列表不滚动，不得把第 N 项顶到首行。
+
+**各视图实现方式**（落地规则，统一口径）：
+- **目录列表**：`Action::ToTop` 分支消费 count（`execute_action`）；`G` 键在 `handle_key` 的 `KeyCode::Char('G')` 分支消费 count；左右 pane 焦点分派对称；`NG` 不再写 `scroll = cursor`。
+- **搜索结果**：`LiveFindState.g_pending: Option<usize>` 存第一键 g 的 count；第二键 g 消费（`j/k/G/gg` 均支持 count）。
+- **frecency 面板**：`FrecencyPane.g_pending: Option<usize>` 同上；`j/k/G/gg` 均支持 count。
 - **命令补全**：`CmdComp.g_pending: Option<usize>` 同上。
-- **查看器（PreviewNav）**：`ViewerState.g_pending: Option<usize>` 同上（滚动 N 行）。
+- **查看器（PreviewNav）**：`ViewerState.g_pending: Option<usize>` 同上（跳第 N 行；`NG` 同）。
+
+## 3. Visual 选择（§3.1）
 
 ## 3. Visual 选择（§3.1）
 

@@ -2492,3 +2492,11 @@
 - [x] PENDING-KEYS-4 默认计数不显示数字：`g_pending=Some(1)` 显示 `g`（vim showcmd 同款），`Some(N>1)` 才显示 `Ng`（2026-12-23 完成：`pending_keys_label_covers_normal_viewer_and_frecency` 断言 `g`/`3g`）
 - [x] ZOOM-FIX-1 zM 渲染：最大化时查看器占满整个主区并跳过对侧列表绘制（左右栏对称）；Markdown 按查看区实际宽度重新换行；回归 `zm_preview_focus_toggles_zoom_both_sides`（2026-12-23 完成；真实终端 ZM-M 人工 deferred）
 - [x] ZOOM-FIX-2 查看区自持矩形：绘制前 `Clear`，最大化时底层目录列表不透出、不混淆（2026-12-23 完成：`render_view_content` 统一 Clear）
+
+## NUM-JUMP — 数字前缀统一（2026-12-23 用户实测；见 LIST-CONTRACT §2.2 / NOTES「NUM-JUMP」）
+
+> 来源：用户实测 ① 11 个文件的目录按 `5G` 把第 5 项顶到首行，前面条目滚出视口；② 除目录列表外，其它列表似乎没有数字跳转；③ frecency normal 按 `g` 后卡住，`gg` 无法回第一条。编号冲突检查：`NUM-JUMP` 前缀零命中。不新增 crate/配置项，不自动发版。
+
+- [x] NUM-JUMP-1 目录列表 `NG` 视口 sticky：只移光标，不再 `scroll = cursor`（2026-12-23 完成：`list_count_jump_keeps_viewport_sticky`）
+- [x] NUM-JUMP-2 frecency `j/k/G/Ngg` 计数 + `gg` 卡住修复：预览目标变更后必须记录新路径，否则每次按键都重置 `g_pending`（2026-12-23 完成：`frecency_numeric_jump_and_gg_not_stuck`）
+- [x] NUM-JUMP-3 查看器 `Ngg`/`NG` 按行号跳转（PreviewNav 消费计数；2026-12-23 完成：`m121_preview_nav_count_and_sequences` 扩展）

@@ -3958,3 +3958,90 @@ fn pending_keys_label_covers_normal_viewer_and_frecency() {
         Some("2g")
     );
 }
+
+#[test]
+fn list_count_jump_keeps_viewport_sticky() {
+    // LIST-CONTRACT §2.2：NG 只移动光标；光标在视口内时列表不滚动，
+    // 不得把第 N 项顶到首行。
+    let tmp = TempDir::new().unwrap();
+    for i in 0..11 {
+        fs::write(tmp.path().join(format!("f{i:02}.txt")), "x").unwrap();
+    }
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let mut input = InputState::default();
+    let mut msg = None;
+    for c in ['5', 'G'] {
+        handle_key(
+            &mut state,
+            &mut input,
+            &mut msg,
+            KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE),
+            23,
+        );
+    }
+    assert_eq!(state.active_tab().cursor, 4, "5G 到第 5 项");
+    assert_eq!(state.active_tab().scroll, 0, "11 项全可见时不滚动");
+}
+
+#[test]
+fn frecency_numeric_jump_and_gg_not_stuck() {
+    let entries: Vec<crate::frecency::ScoredEntry> = (0..8)
+        .map(|i| crate::frecency::ScoredEntry {
+            path: format!("/tmp/frec-{i}"),
+            topic: "dir".to_owned(),
+            keyword: String::new(),
+            score: 0.0,
+            grade: crate::frecency::Grade::None,
+            last_visit: 0,
+        })
+        .collect();
+    let mut state = frec_state_with(entries, "");
+    state
+        .active_tab_mut()
+        .pane_frecency
+        .as_mut()
+        .unwrap()
+        .normal = true;
+    let mut input = InputState::default();
+    let mut msg = None;
+    let press =
+        |state: &mut AppState, input: &mut InputState, msg: &mut Option<String>, c: char| {
+            handle_key(
+                state,
+                input,
+                msg,
+                KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE),
+                23,
+            );
+        };
+    // gg：从第 4 项回顶部（此前 g 后 gg 无效）。
+    state
+        .active_tab_mut()
+        .pane_frecency
+        .as_mut()
+        .unwrap()
+        .cursor = 3;
+    press(&mut state, &mut input, &mut msg, 'g');
+    press(&mut state, &mut input, &mut msg, 'g');
+    assert_eq!(state.active_tab().pane_frecency.as_ref().unwrap().cursor, 0);
+    // 3gg：跳第 3 项。
+    press(&mut state, &mut input, &mut msg, '3');
+    eprintln!("DBG after 3: count={:?}", input.count);
+    press(&mut state, &mut input, &mut msg, 'g');
+    eprintln!(
+        "DBG after g: g_pending={:?} count={:?}",
+        state.active_tab().pane_frecency.as_ref().unwrap().g_pending,
+        input.count
+    );
+    press(&mut state, &mut input, &mut msg, 'g');
+    eprintln!(
+        "DBG after gg: g_pending={:?} cursor={}",
+        state.active_tab().pane_frecency.as_ref().unwrap().g_pending,
+        state.active_tab().pane_frecency.as_ref().unwrap().cursor
+    );
+    assert_eq!(state.active_tab().pane_frecency.as_ref().unwrap().cursor, 2);
+    // 6G：跳第 6 项。
+    press(&mut state, &mut input, &mut msg, '6');
+    press(&mut state, &mut input, &mut msg, 'G');
+    assert_eq!(state.active_tab().pane_frecency.as_ref().unwrap().cursor, 5);
+}
