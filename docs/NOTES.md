@@ -5056,4 +5056,5 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
   - `dir_load`/`dir_sort`/`icon_deferred` 各 80 次、`fill_attrs` 247 次（每次 filled=1）——某物理目录被反复重载并反复补齐 1 个属性；
   - `preview_spawn` 仅 1 次（预览生成不是主因）；
   - 鼠标操作对应 `key` 事件 max **183ms**，与「选中复制卡顿」一致。
-  结论：瓶颈在「反复重载 + 每帧 42ms 渲染」的循环，而非归档解码。下一步：给 `request_dir_load` 调用源与 render 子部件加细分 span，确认是 fs watcher 风暴、异步加载回环还是 debug 构建本身；修复前不盲改。已登记 PERF-FREC-PREVIEW-1（deferred）。
+  结论：瓶颈在「反复重载 + 每帧 42ms 渲染」的循环，而非归档解码。
+  - **后续（2026-12-23）**：用户用 release 构建运行相同操作，无明显卡顿 → 判定主要为 debug 构建放大（dev profile 未优化渲染路径），不是 release 功能缺陷；PERF-FREC-PREVIEW-1 关闭。若仍要改善 debug 手感，需继续定位反复重载源，另立任务。

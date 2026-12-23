@@ -2705,4 +2705,4 @@
 
 ## 244. PERF-FREC-PREVIEW — frecency 面板归档预览卡顿（见 NOTES「PERF-FREC-PREVIEW」）
 
-- [ ] PR-M 真实终端在 `o`/`:recent` 面板预览较大归档并鼠标选中复制，按 `RVIFM_PERF_LOG` 采样确认卡顿来源与优化效果（人工验收 deferred；需真实终端采样）。
+- [x] PR-M 真实终端在 `o`/`:recent` 面板预览较大归档并鼠标选中复制，按 `RVIFM_PERF_LOG` 采样确认卡顿来源与优化效果（2026-12-23 用户实测：debug 构建 ~42ms/帧且有反复重载；release 构建相同操作无明显卡顿，按 debug 构建放大关闭）。

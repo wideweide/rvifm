@@ -2509,4 +2509,4 @@
 
 > 来源：用户在 `o`/`:recent` 面板对同一 `smjk.tar.gz` 按 `w` 预览，明显卡顿，预览区鼠标选中复制时更明显。编号冲突检查：`PERF-FREC-PREVIEW` 前缀零命中。不新增 crate/配置项，不自动发版。
 
-- [deferred] PERF-FREC-PREVIEW-1 定位卡顿来源（成员缓存/预览 worker/每帧重绘/mouse drag 路径）并优化（deferred：本轮未定位到根因，需 RVIFM_PERF_LOG 实测采样后处理）
+- [x] PERF-FREC-PREVIEW-1 定位卡顿来源：`RVIFM_PERF_LOG` 采样显示 debug 构建每帧 ~42ms、目录反复重载；用户实测 release 构建相同操作无明显卡顿 → 判定为 debug 构建放大，非 release 功能缺陷（2026-12-23 关闭；如需进一步优化可另立 debug 性能任务）
