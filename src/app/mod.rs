@@ -248,11 +248,19 @@ pub(crate) fn pending_keys_label(
     if let Some(s) = crate::keymap::pending_label(input.count, &input.seq) {
         return Some(s);
     }
+    // 默认计数 1 不显示数字（vim showcmd 同为 `g`，不是 `1g`）。
+    let g_label = |n: usize| {
+        if n > 1 {
+            format!("{n}g")
+        } else {
+            "g".to_owned()
+        }
+    };
     if let InputMode::JumpSelect {
         g_pending: Some(n), ..
     } = mode
     {
-        return Some(format!("{n}g"));
+        return Some(g_label(*n));
     }
     let tab = state.active_tab();
     // 预览区（查看器）焦点。
@@ -260,7 +268,7 @@ pub(crate) fn pending_keys_label(
         && let Some(v) = &tab.viewer
     {
         if let Some(n) = v.g_pending {
-            return Some(format!("{n}g"));
+            return Some(g_label(n));
         }
         if v.z_pending {
             return Some("z".to_owned());
@@ -272,7 +280,7 @@ pub(crate) fn pending_keys_label(
     // frecency / recent 面板。
     if let Some(p) = &tab.pane_frecency {
         if let Some(n) = p.g_pending {
-            return Some(format!("{n}g"));
+            return Some(g_label(n));
         }
         if p.z_pending {
             return Some("z".to_owned());
@@ -293,7 +301,7 @@ pub(crate) fn pending_keys_label(
     // LiveFind 结果视图。
     if let Some(lf) = &state.live_find {
         if let Some(n) = lf.g_pending {
-            return Some(format!("{n}g"));
+            return Some(g_label(n));
         }
         if lf.z_pending {
             return Some("z".to_owned());
@@ -3752,28 +3760,7 @@ fn run_with_initial_mode(
                             }
                             KeyCode::Char('y') | KeyCode::Enter => {
                                 // 确认删除：逐条入撤销栈，从 LiveFind 结果移除。
-                                let paths = paths.clone();
-                                for p in &paths {
-                                    let mut m = None;
-                                    let _ = crate::app::exec::execute_delete(
-                                        &mut state,
-                                        &mut m,
-                                        p.clone(),
-                                        false,
-                                        None,
-                                    );
-                                }
-                                if let Some(lf) = state.live_find.as_mut() {
-                                    for p in &paths {
-                                        lf.all.retain(|i| i.path != *p);
-                                    }
-                                    lf.refilter();
-                                    if lf.cursor >= lf.filtered.len() && !lf.filtered.is_empty() {
-                                        lf.cursor = lf.filtered.len() - 1;
-                                    }
-                                    lf.tags.clear();
-                                    lf.visual = None;
-                                }
+                                crate::app::exec::apply_live_find_delete(&mut state, paths);
                                 mode = InputMode::Normal;
                             }
                             _ => {

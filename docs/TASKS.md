@@ -1695,6 +1695,7 @@
 - [x] ALIGN-MOUSE 搜索结果列表鼠标（单击高亮、双击跳转；浏览区滚轮；复用现有鼠标事件；2026-12-07：LiveFind 分支增 ScrollUp/ScrollDown 浏览区滚动；1 项回归；全门禁绿）
 - [x] FIX-MULTISELECT 搜索列表多选与 gg/G（v/t/J/K 可用；gg/G 支持数字前缀；:grep 只读不变；2026-12-07：`live_find_key` 增 `count` 参数、j/k/G/g 消费 count；1 项回归；全门禁绿）
 - [x] ALIGN-CONFIRM 多选删除确认对话框复用目录列表（j/k 导航、滚动条、条目数；不另写一套；2026-12-07：`ConfirmLiveFindDelete` InputMode + `LiveFindOutcome::ConfirmDelete` + 复用 `render_confirm`；1 项回归；全门禁绿）
+- [x] ALIGN-CONFIRM-2 单条 `dd` 同样先弹确认：LiveFind S2 的 `dd` 不再直接删除，返回 `ConfirmDelete` 复用同一对话框（2026-12-23 完成；`D` 永久删除保持直接执行）
 - [x] DOC-SYNC 契约/指南/决策/验收同步（VIEW/SEARCH/STATUSLINE 契约 + GUIDE + NOTES + ACCEPTANCE；一致性核对；2026-12-07：§176–§180 验收条目、GUIDE 焦点切换/搜索/鼠标/多选、NOTES 三项 WHY；harness 十六条全绿）
 
 ## CONTRACT-FIX — C01-C11/U01-U14 契约落地核查后的残留对齐（2026-12-08 登记；用户裁决复核，待执行）
@@ -2488,4 +2489,6 @@
 > 来源：用户实测 ① `frecency`、进入预览区等 Normal 类模式也应显示待决按键（全局统一）；② 右栏进入浏览区后 `zM` 未最大化，左栏可最大化但内容未按新宽度重渲染、也未覆盖右栏列表。编号冲突检查：`ZOOM-FIX` 前缀零命中。不新增 crate/配置项，不自动发版。
 
 - [x] PENDING-KEYS-3 全局待决键：`pending_keys_label` 统一读取目录列表（含计数）、预览区 `g/z/y`、frecency `g/z/d/y/r`、LiveFind 与跳转选择器；回归 `pending_keys_label_covers_normal_viewer_and_frecency`（2026-12-23 完成）
+- [x] PENDING-KEYS-4 默认计数不显示数字：`g_pending=Some(1)` 显示 `g`（vim showcmd 同款），`Some(N>1)` 才显示 `Ng`（2026-12-23 完成：`pending_keys_label_covers_normal_viewer_and_frecency` 断言 `g`/`3g`）
 - [x] ZOOM-FIX-1 zM 渲染：最大化时查看器占满整个主区并跳过对侧列表绘制（左右栏对称）；Markdown 按查看区实际宽度重新换行；回归 `zm_preview_focus_toggles_zoom_both_sides`（2026-12-23 完成；真实终端 ZM-M 人工 deferred）
+- [x] ZOOM-FIX-2 查看区自持矩形：绘制前 `Clear`，最大化时底层目录列表不透出、不混淆（2026-12-23 完成：`render_view_content` 统一 Clear）

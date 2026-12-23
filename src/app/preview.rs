@@ -69,6 +69,8 @@ pub(crate) fn render_view_content(
         return;
     }
     let tab = state.active_tab();
+    // ZOOM-FIX：查看区自持有该矩形，先清空以防最大化时底层列表内容透出。
+    frame.render_widget(ratatui::widgets::Clear, area);
     // THUMB-GRID：网格模式直接渲染缩略图网格（解码/编码与单图预览
     // 同源，走 ImageEngine 同一路径）。
     if let Some(grid) = tab.thumb_grid.as_ref() {

@@ -452,9 +452,15 @@ fn findkeys_find_result_delete_and_yank_variants() {
     state.live_find = Some(lf);
     let mut msg = None;
     let ck = |c: char| KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE);
-    // dd 删除 a.txt（从结果移除）。
+    // dd 与目录列表一致先弹确认（不直接删除）。
     let _ = live_find_key(&mut state, &mut msg, ck('d'), true, false, 12, None);
-    let _ = live_find_key(&mut state, &mut msg, ck('d'), true, false, 12, None);
+    match live_find_key(&mut state, &mut msg, ck('d'), true, false, 12, None) {
+        crate::app::keys::LiveFindOutcome::ConfirmDelete(paths) => {
+            assert_eq!(paths, vec![tmp.path().join("a.txt")]);
+            crate::app::exec::apply_live_find_delete(&mut state, &paths);
+        }
+        other => panic!("expected ConfirmDelete, got {other:?}"),
+    }
     assert!(
         !msg.as_ref().is_some_and(|m| m.contains("只读")),
         "find dd 不是只读提示: {msg:?}"
@@ -1488,9 +1494,14 @@ fn srch1_results_readonly_guards_and_exit() {
 
     let mut msg = None;
     let ck = |c: char| KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE);
-    // dd 删除 a.txt（从结果移除）。
+    // dd 与目录列表一致先弹确认（不直接删除）。
     let _ = live_find_key(&mut state, &mut msg, ck('d'), true, false, 12, None);
-    let _ = live_find_key(&mut state, &mut msg, ck('d'), true, false, 12, None);
+    match live_find_key(&mut state, &mut msg, ck('d'), true, false, 12, None) {
+        crate::app::keys::LiveFindOutcome::ConfirmDelete(paths) => {
+            crate::app::exec::apply_live_find_delete(&mut state, &paths);
+        }
+        other => panic!("expected ConfirmDelete, got {other:?}"),
+    }
     assert!(
         !msg.as_ref().is_some_and(|m| m.contains("只读")),
         "find dd 删除（非只读）: {msg:?}"

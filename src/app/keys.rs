@@ -1426,28 +1426,13 @@ pub(crate) fn live_find_key(
                     lf.sync_preview_to_selection();
                     return LiveFindOutcome::Stay((None, None));
                 } else if lf.d_pending {
+                    // ALIGN-CONFIRM：dd 不直接删除，与目录列表一致先弹确认。
                     lf.d_pending = false;
                     let Some(item) = lf.selected().cloned() else {
                         *msg = Some("无选中条目".to_owned());
                         return LiveFindOutcome::Stay((None, None));
                     };
-                    let path = item.path.clone();
-                    let mut m = None;
-                    let priv_op =
-                        crate::app::exec::execute_delete(state, &mut m, path.clone(), false, None);
-                    if let Some(_po) = priv_op {
-                        *msg = Some("权限不足（可 l 定位后操作）".to_owned());
-                    } else {
-                        *msg = m;
-                    }
-                    let lf = state.live_find.as_mut().expect("live_find checked");
-                    lf.all.retain(|i| i.path != path);
-                    lf.refilter();
-                    if lf.cursor >= lf.filtered.len() && !lf.filtered.is_empty() {
-                        lf.cursor = lf.filtered.len() - 1;
-                    }
-                    lf.sync_preview_to_selection();
-                    return LiveFindOutcome::Stay((None, None));
+                    return LiveFindOutcome::ConfirmDelete(vec![item.path]);
                 } else {
                     lf.d_pending = true;
                     *msg = Some("d".to_owned());

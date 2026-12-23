@@ -2162,6 +2162,7 @@
 - [x] AC-1 `:find` 结果多选 3 个文件按 `d`，确认对话框显示 3 个条目（`alignconfirm_multi_select_delete_shows_confirm`）
 - [x] AC-2 确认对话框复用 `render_confirm`（j/k 导航、滚动条、条目数）；确认后删除并进入撤销栈；取消后文件不变
 - [x] AC-3 与目录列表多选删除的确认对话框视觉和交互一致
+- [x] AC-4 单条 `dd` 同样先弹确认（复用 `ConfirmLiveFindDelete`）；`y`/Enter 确认、`n`/Esc 取消；`D` 永久删除保持直接执行（2026-12-23 完成）
 
 ## 181. PERF-DRAW — 渲染耗时定位与降本（见 SPEC PERF-DRAW 节 / docs/COMPARISON.md §8）
 
@@ -2680,6 +2681,7 @@
 
 - [x] PK-1 待决标签格式化：计数 + 已按序列（`3` + `d` → `3d`），空序列无计数 → None，Ctrl 键显示 `^` 前缀。（2026-12-23 完成：`pending_keys_label_formats_count_and_sequence`）
 - [x] PK-2 状态栏右段最右侧显示待决按键；动作触发、序列丢弃或超时后消失；窄终端先压缩文件信息、不裁剪待决按键。（2026-12-23 完成：`pending_keys_rendered_at_right_edge_and_clears`；宽度预留 `statusline_three_segments`）
+- [x] PK-4 默认计数 1 不显示数字（`g` 而非 `1g`），带计数才显示 `3g`（2026-12-23 完成：`pending_keys_label_covers_normal_viewer_and_frecency`）。
 - [x] PK-M 真实终端复验 `gg`/`3dd`/`f`/`m` 等前缀的显示与消失（2026-12-23 用户人工复验通过；自动化部分由 PK-1/PK-2 覆盖）。
 - [x] PK-3 序列停顿超过 `seq_timeout_ms` 后，状态栏已显示的前缀（含数字计数，如 `3d` 的 `3`）立即消失（2026-12-23 用户人工复验通过：`3d` 停顿 >500ms 整体消失；run 循环以 `pending_changed` 强制重绘）。
 
@@ -2688,3 +2690,4 @@
 - [x] ZM-1 frecency 面板、预览区焦点等 Normal 类模式的待决前缀（`g`/`z`/`d`/`y`/计数）显示在状态栏右段（2026-12-23 完成：`pending_keys_label_covers_normal_viewer_and_frecency`）。
 - [x] ZM-2 `zM` 最大化时查看器覆盖整个主区、左右列表不再盖住预览；Markdown 按最大化宽度重新换行；左右栏均可触发（2026-12-23 完成：`zm_preview_focus_toggles_zoom_both_sides`；渲染修复见 NOTES「ZOOM-FIX」）。
 - [ ] ZM-M 真实终端复验 `zM` 最大化观感（左右栏、文本/Markdown/图片）与各模式待决键显示（人工验收 deferred；自动化部分由 ZM-1/ZM-2 覆盖）。
+- [x] ZM-3 右栏 `.md` 预览最大化后不与原目录列表混淆：查看区先清空自身矩形再绘制（2026-12-23 完成：`render_view_content` 统一 `Clear`）。

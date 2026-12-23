@@ -5027,3 +5027,9 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **zM 右栏不生效/左栏不重渲染**：`zM` 的按键路由本身左右一致（回归证明）；问题在渲染：查看器在对侧时（焦点左 → 查看器在右）`render_right_pane` 从不应用 zoomed 几何；而焦点右时虽用 `zoomed_preview_area` 绘制，随后又照常绘制右栏列表把预览盖住一半。Markdown 宽度取的是终端宽度而非查看区实际宽度，最大化后不重新换行。
 - **修复**：`render_right_pane` 的查看器分支按 `viewer.zoom` 取 `zoomed_preview_area`；render 在最大化绘制后直接返回（PreviewBottom / 对侧预览两处）；Markdown 渲染宽度改用查看区实际宽度（`markdown_view_width`），`markdown_preview_width` 复用同一换算。
 - **回归**：`pending_keys_label_covers_normal_viewer_and_frecency`、`zm_preview_focus_toggles_zoom_both_sides`。
+
+## ZOOM-FIX 追加修复（2026-12-23 用户实测）
+
+- **`1g`**：`g_pending` 为 `Option<usize>`，首按 `g` 写入 `Some(1)`；显示层把默认计数也打印出来。改为 `n <= 1` 只显示 `g`（vim showcmd 同款），`N>1` 才显示 `Ng`。frecency S2 的 `d` 有 `d_pending`，当前构建实测标签为 `d`（回归覆盖）。
+- **LiveFind `dd` 直接删除**：`live_find_key` 的 `d_pending` 分支直接 `execute_delete`，而代码里已有 `LiveFindOutcome::ConfirmDelete` + `ConfirmLiveFindDelete` 对话框（多选删除走的就是它）。改为单条 `dd` 也返回确认路径，与目录列表一致；`D` 永久删除保持直接执行。
+- **右栏 `.md` 预览 `zM` 与列表混淆**：最大化时查看区与先前绘制的目录列表同帧重叠，查看区只画了边框/文本行，未覆盖的单元格保留底层列表内容。`render_view_content` 开头统一 `Clear` 自身矩形，任何布局下都不透出下层。

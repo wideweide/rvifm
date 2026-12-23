@@ -3920,8 +3920,14 @@ fn pending_keys_label_covers_normal_viewer_and_frecency() {
     {
         let v = state.active_tab_mut().viewer.as_mut().unwrap();
         v.z_pending = false;
-        v.g_pending = Some(3);
+        v.g_pending = Some(1);
     }
+    // 默认计数 1 与 vim showcmd 一致显示 `g`，不是 `1g`。
+    assert_eq!(
+        pending_keys_label(&state, &input, &mode).as_deref(),
+        Some("g")
+    );
+    state.active_tab_mut().viewer.as_mut().unwrap().g_pending = Some(3);
     assert_eq!(
         pending_keys_label(&state, &input, &mode).as_deref(),
         Some("3g")

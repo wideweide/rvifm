@@ -7808,6 +7808,26 @@ pub(crate) fn execute_tag_delete(state: &mut AppState, msg: &mut Option<String>)
 }
 
 /// `u` 撤销（M2-2）：弹出最近操作并执行逆操作；失败回退入栈保留可重试。
+/// ALIGN-CONFIRM-2：确认删除 LiveFind 结果条目（确认对话框 y/Enter 与测试
+/// 共用）——逐条走可撤销删除并从结果列表移除，清理 tags/visual。
+pub(crate) fn apply_live_find_delete(state: &mut AppState, paths: &[PathBuf]) {
+    for p in paths {
+        let mut m = None;
+        let _ = execute_delete(state, &mut m, p.clone(), false, None);
+    }
+    if let Some(lf) = state.live_find.as_mut() {
+        for p in paths {
+            lf.all.retain(|i| i.path != *p);
+        }
+        lf.refilter();
+        if lf.cursor >= lf.filtered.len() && !lf.filtered.is_empty() {
+            lf.cursor = lf.filtered.len() - 1;
+        }
+        lf.tags.clear();
+        lf.visual = None;
+    }
+}
+
 pub(crate) fn undo_last(state: &mut AppState, msg: &mut Option<String>) {
     let Some(op) = state.undo_stack.pop() else {
         *msg = Some("无可撤销操作".to_owned());
