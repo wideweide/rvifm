@@ -2468,3 +2468,9 @@
 > 来源：用户用 `/home/dlt/Downloads/TRAE_CN-linux-x64.deb`（525MB）与 `TraeCode_CN-linux-x64.deb`（389MB）提问：deb 也是流式压缩文档，是否无索引/能否不限制（vifm 挂载很快）。实测两者 data.tar.xz 成员 525455268 / 389423152 字节，均超过旧 256MB 固定上限。编号冲突检查：`DEB-LIMIT` 前缀零命中。不新增 crate/配置项，不自动发版。
 
 - [x] DEB-LIMIT-1 移除 `.deb` 固定 256MB 宿主/ar 成员上限：只流式读 ar 头 + 子区间索引（与 tar.xz 同口径），保留整段解码进内存路径的 `MAX_XZ_DECODED_BYTES` 防分配炸弹（见 ARCHIVE-CONTRACT §6；2026-12-23 完成：`deb_limit_parse_large_ar_member_without_size_cap`；真实 deb 头解析验证 525MB/389MB 成员通过；2026-12-23 用户真实终端复验：大 deb 可正常打开）
+
+## SORT-RESTORE — 会话恢复后 size/mtime 排序未生效（2026-12-23 用户实测；见 SPEC SORT-PERSIST 3 / NOTES「SORT-RESTORE」）
+
+> 来源：用户实测右栏 `S` 弹窗按 `S` 应用 size 降序，`q` 退出重开并聚焦右栏：状态栏 size↓ 正确但目录列表未排序；`N`（name）正常。编号冲突检查：`SORT-RESTORE` 前缀零命中。不新增 crate/配置项，不自动发版。
+
+- [x] SORT-RESTORE-1 `Pane::apply_sort_multi` 在 size/mtime 且 `lazy_attrs` 时先补齐元数据（与 Tab 同源），回归覆盖右栏与会话恢复（2026-12-23 完成：`sort_restore_pane_size_sort_fills_lazy_attrs`；L0 全过）

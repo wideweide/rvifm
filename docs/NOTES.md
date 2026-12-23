@@ -4989,3 +4989,10 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **实现**：`IndexQueue`（FIFO 等待表）与全局任务表分离；`enqueue_index` 入表、工作线程取到任务时移除（位置自然前移）、失败/取消同样移除；`indexing_hint` 与 `poll_active` 先看 `queue_position`，命中则显示 `排队等待 index/total`，否则显示既有百分比/成员进度。
 - **边界**：正在解码的任务不在等待表（显示真实进度）；同一 host 去重；缓存命中不入队。总数只含等待项。
 - **回归**：`index_queue_position_advances_fifo`、`archive_poll_active_queued_shows_queue_position`、`archive_right_parent_row_renders_index_progress`（排队态 → 运行态）。
+
+## SORT-RESTORE — 会话恢复后 size 排序未生效（2026-12-23 用户实测）
+
+- **复现**：右栏 `S` 弹窗按 `S` 应用 size 降序，`q` 退出重开并聚焦右栏：状态栏 `size↓` 正确，但目录列表仍是名称序；按 `N`（name）正常。
+- **根因**：`lazy_attrs` 下条目加载不做 stat，size/mtime 全为 0。`Tab::apply_sort_multi`（左栏）自 M102-1 起在排序前补齐元数据，但 `Pane::apply_sort_multi`（右栏，会话恢复路径）没有这一步——稳定排序在全部平局时保持原名称序，而 `sort` 状态已写入，状态栏据此显示 size↓。name/extension 排序不需要元数据，故表现正常。
+- **决策**：`Pane::apply_sort_multi` 与左栏同源，在 `sort_needs_attr_fill` 时先 `fill_all_attrs` 再排序。契约 SORT-PERSIST 3 已写明该要求。
+- **回归**：`sort_restore_pane_size_sort_fills_lazy_attrs`（lazy + 名称序 a_small … z_big，应用 size 降序后 z_big 必须在前）。

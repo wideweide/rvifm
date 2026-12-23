@@ -819,6 +819,12 @@ impl Pane {
         if specs.is_empty() {
             return;
         }
+        // SORT-RESTORE：lazy_attrs 下会话恢复时条目尚无 size/mtime，直接排序
+        // 会平局退化为名称序（状态栏却显示 size↓）。与 Tab::apply_sort_multi
+        // 同源，先补齐元数据再排序。
+        if sort_needs_attr_fill(&specs, config.ui.lazy_attrs) {
+            let _ = self.fill_all_attrs(config);
+        }
         let keep = self.entries.get(self.cursor).map(|e| e.name.clone());
         self.sort = Some(specs.clone());
         sort_entries_specs(&mut self.entries, &specs, config);
@@ -4283,6 +4289,32 @@ mod tests {
             false
         ));
         assert!(!sort_needs_attr_fill(&[], true));
+    }
+
+    #[test]
+    fn sort_restore_pane_size_sort_fills_lazy_attrs() {
+        // SORT-RESTORE：右栏（Pane）恢复 size 降序时 lazy 条目必须先补元数据，
+        // 否则全部 size=0 平局退化为名称序，而状态栏已显示 size↓。
+        let tmp = TempDir::new().unwrap();
+        std::fs::write(tmp.path().join("a_small.txt"), b"1").unwrap();
+        std::fs::write(tmp.path().join("z_big.txt"), vec![b'x'; 4096]).unwrap();
+        let mut config = Config::default();
+        config.ui.lazy_attrs = true;
+        let mut pane = Pane::from_physical(tmp.path(), config.clone()).unwrap();
+        // 名称升序时 a_small 在前；size 降序必须把 z_big 排到最前。
+        pane.apply_sort_multi(
+            vec![SortSpec {
+                field: SortField::Size,
+                desc: true,
+            }],
+            &config,
+        );
+        let names: Vec<&str> = pane.entries.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(
+            names.first().copied(),
+            Some("z_big.txt"),
+            "size 降序应把大文件排前: {names:?}"
+        );
     }
 
     fn set_mtime_ago(path: &std::path::Path, secs_ago: i64) {
