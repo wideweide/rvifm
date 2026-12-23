@@ -4974,3 +4974,11 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **修复**：新增 `Pane::reload_current`（与左栏同源，含排序重应用与光标钳制）；`poll_active` 枚举左右栏并逐栏刷新，同 host 双栏共用任务在刷新后统一移除；`preindex_entries` 改 `focused_location`/`focused_entries`。
 - **双栏对齐审计**：逐处核对主循环外的左栏单侧读取——`render`/`session`/鼠标/`sync_viewport_scroll` 已显式双栏；chmod、远端命令、历史、粘贴等均在 `dispatch_right_pane` 投影内运行（左槽位即焦点栏数据，属既有设计）。另有 `current_remote_path` 直接读左栏，已改为 `focused_location`（投影期间行为不变，右栏远端时更正确）。
 - **回归**：`archive_right_pane_poll_reports_progress_and_reloads_on_done`（右栏进入大 tar.gz → 进度文案 → 完成后右栏成员可见）。
+- **追加（2026-12-23 用户实测）**：右栏 `..` 行不渲染索引进度。根因：`render_right_pane` 的父行硬编码 `Line::from("../")`，只有左栏 `render` 调用 spinner + `indexing_hint`。修复：抽出 `parent_row_line(location, animated)` 左右共用；回归 `archive_right_parent_row_renders_index_progress`。
+
+## DEB-LIMIT — .deb 固定浏览上限重评估（2026-12-23 用户实测）
+
+- **背景**：用户问 .deb 是否同样是流式压缩文档、能否不限制浏览；`TRAE_CN-linux-x64.deb`（525MB）与 `TraeCode_CN-linux-x64.deb`（389MB）在 vifm 里挂载很快。
+- **根因**：`.deb` 走 `DebFs`（ar 头 + 内嵌 `data.tar.*` 子区间索引），但 `DebFs::open` 对宿主文件设了 256MB 固定上限，`parse_ar_meta_file` 对每个 ar 成员也设了 256MB 上限。实测两文件的 `data.tar.xz` 成员为 525455268 / 389423152 字节，必然被拒。
+- **决策**：移除这两处固定上限——宿主只按需 seek 读 ar 头，数据经 `RangeReader` 流式索引，内存/磁盘分别受索引结构、64MB 单成员读取护栏与 500MB 索引缓存 LRU 约束，与 tar.xz 同口径。`MAX_XZ_DECODED_BYTES` 保留给把整段压缩流解码进内存的路径（防分配炸弹），不再作为浏览门槛。
+- **验证**：`deb_limit_parse_large_ar_member_without_size_cap`（300MB 稀疏 ar 成员可解析）；对两个真实 deb 的头解析实测通过（成员尺寸如上）。

@@ -1333,7 +1333,8 @@ pub(crate) fn deb_tar_kind(name: &str) -> TarKind {
 }
 
 /// 流式解析 ar 头（seek 跳过成员数据），返回成员名、文件内偏移与尺寸。
-/// 上限沿用 `MAX_XZ_DECODED_BYTES`（UX-FIX-1220-1：data.tar.xz 压缩尺寸可能 >64MB）。
+/// DEB-LIMIT：不按固定字节上限拒绝成员——数据只按区间流式读取，成员边界
+/// 由实际文件长度校验（`end > total` 报截断）。
 pub(crate) fn parse_ar_meta_file(host: &Path) -> std::io::Result<Vec<ArMember>> {
     let mut file = fs::File::open(host)?;
     let total = file.metadata()?.len();
@@ -1360,7 +1361,6 @@ pub(crate) fn parse_ar_meta_file(host: &Path) -> std::io::Result<Vec<ArMember>> 
             .trim()
             .parse()
             .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidData, "ar 成员尺寸非法"))?;
-        check_member_size(size, MAX_XZ_DECODED_BYTES)?;
         let start = pos + 60;
         let end = start.saturating_add(size);
         if end > total {
@@ -1428,12 +1428,9 @@ pub struct DebFs {
 
 impl DebFs {
     pub fn open(host: &Path) -> std::io::Result<Self> {
-        if fs::metadata(host)?.len() > MAX_XZ_DECODED_BYTES {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::FileTooLarge,
-                ".deb 文件超过 256MB 预览/浏览上限",
-            ));
-        }
+        // DEB-LIMIT：不设固定宿主大小上限——只流式读 ar 头定位 data.tar.*，
+        // 索引经子区间 reader 流式构建（与 tar.xz 同口径）；内存/缓存分别受
+        // 索引结构、64MB 单成员读取护栏与 500MB 索引缓存上限约束。
         let members = parse_ar_meta_file(host)?;
         let data = match members.iter().find(|m| m.name.starts_with("data.tar")) {
             Some(m) => Some(indexed::IndexedArchiveFs::open_subrange(
@@ -2978,6 +2975,31 @@ mod tests {
         }
         // ARCHIVE-CONTRACT §1 / AUDIT-FU-1：.deb 是可进入归档 VFS 的显式归档格式。
         assert!(is_vfs_archive("pkg.deb"), ".deb 应进入 VFS");
+    }
+
+    #[test]
+    fn deb_limit_parse_large_ar_member_without_size_cap() {
+        // DEB-LIMIT：ar 成员只按区间流式读取，不应因固定 256MB 上限被拒绝。
+        use std::io::Write as _;
+        let tmp = TempDir::new().unwrap();
+        let p = tmp.path().join("big.deb");
+        let big = 300u64 * 1024 * 1024;
+        {
+            let mut f = std::fs::File::create(&p).unwrap();
+            f.write_all(b"!<arch>\n").unwrap();
+            let hdr = format!(
+                "{:<16}{:<12}{:<6}{:<6}{:<8}{:<10}`\n",
+                "data.tar.xz/", 0, 0, 0, "100644", big
+            );
+            assert_eq!(hdr.len(), 60);
+            f.write_all(hdr.as_bytes()).unwrap();
+            // 稀疏文件：只声明数据区长度，不实际写 300MB。
+            f.set_len(8 + 60 + big + big % 2).unwrap();
+        }
+        let members = parse_ar_meta_file(&p).unwrap();
+        assert_eq!(members.len(), 1);
+        assert_eq!(members[0].name, "data.tar.xz");
+        assert_eq!(members[0].size, big);
     }
 
     #[test]

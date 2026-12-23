@@ -1000,7 +1000,11 @@ pub(crate) fn render_right_pane(
         } else {
             Style::new().add_modifier(Modifier::DIM)
         };
-        frame.render_widget(Paragraph::new(Line::from("../")).style(style), parent);
+        // IDX-UI-2 / ARCHIVE-RIGHT-2：右栏 `..` 行同样渲染归档索引进度
+        //（spinner + 成员/百分比），与左栏共用 parent_row_line。
+        let animated = state.config.ui.animations && std::env::var_os("NO_COLOR").is_none();
+        let parent_line = crate::app::render::parent_row_line(&tab.right.location, animated);
+        frame.render_widget(Paragraph::new(parent_line).style(style), parent);
         rest
     } else {
         inner

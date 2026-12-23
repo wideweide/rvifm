@@ -2460,3 +2460,10 @@
 > 来源：用户实测右栏进入 `/home/dlt/Source/archives-check/web.tar.xz` 的 VFS：无索引时无生成进度，完成后也不显示成员列表；左栏正常。编号冲突检查：`ARCHIVE-RIGHT` 前缀零命中。不新增 crate/配置项，不自动发版。
 
 - [x] ARCHIVE-RIGHT-1 双栏对齐：`poll_active` 覆盖左右栏（完成时按栏 `reload_current`）、新增 `Pane::reload_current`、`preindex_entries` 按焦点栏，并审计主循环外其它左栏单侧读取（见 ARCHIVE-CONTRACT §12；2026-12-22 完成：`archive_right_pane_poll_reports_progress_and_reloads_on_done`；`current_remote_path` 改 `focused_location`）
+- [x] ARCHIVE-RIGHT-2 右栏 `..` 行索引进度：顶部父行与左栏共用 `parent_row_line`（spinner + 成员/百分比），不再硬编码 `../`（见 ARCHIVE-CONTRACT §12；2026-12-22 完成：`archive_right_parent_row_renders_index_progress`）
+
+## DEB-LIMIT — .deb 固定浏览上限重评估（2026-12-23 用户实测；见 ARCHIVE-CONTRACT §6 / NOTES「DEB-LIMIT」）
+
+> 来源：用户用 `/home/dlt/Downloads/TRAE_CN-linux-x64.deb`（525MB）与 `TraeCode_CN-linux-x64.deb`（389MB）提问：deb 也是流式压缩文档，是否无索引/能否不限制（vifm 挂载很快）。实测两者 data.tar.xz 成员 525455268 / 389423152 字节，均超过旧 256MB 固定上限。编号冲突检查：`DEB-LIMIT` 前缀零命中。不新增 crate/配置项，不自动发版。
+
+- [x] DEB-LIMIT-1 移除 `.deb` 固定 256MB 宿主/ar 成员上限：只流式读 ar 头 + 子区间索引（与 tar.xz 同口径），保留整段解码进内存路径的 `MAX_XZ_DECODED_BYTES` 防分配炸弹（见 ARCHIVE-CONTRACT §6；2026-12-23 完成：`deb_limit_parse_large_ar_member_without_size_cap`；真实 deb 头解析验证 525MB/389MB 成员通过）

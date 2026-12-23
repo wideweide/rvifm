@@ -2452,6 +2452,44 @@ mod tests {
     }
 
     #[test]
+    fn archive_right_parent_row_renders_index_progress() {
+        use crate::tab::Location;
+        let dir = tempfile::TempDir::new().unwrap();
+        let host = dir.path().join("pending.tar.xz");
+        std::fs::write(&host, b"x").unwrap();
+        {
+            let mut map = jobs().lock().unwrap();
+            map.insert(host.clone(), IndexJob::new(JobKind::Iluvatar));
+        }
+        let mut state = crate::state::AppState::new(
+            crate::tab::Tab::from_physical(dir.path(), crate::config::Config::default()).unwrap(),
+        );
+        state.active_tab_mut().right.location = Location::Archive {
+            host: host.clone(),
+            inner: std::path::PathBuf::new(),
+        };
+        state.active_tab_mut().focus = crate::tab::Focus::Right;
+        let area = ratatui::layout::Rect::new(0, 0, 100, 30);
+        let backend = ratatui::backend::TestBackend::new(area.width, area.height);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        terminal
+            .draw(|f| crate::app::render(f, &state, &crate::app::InputMode::Normal, None))
+            .unwrap();
+        let buf = terminal.backend().buffer().clone();
+        let [_, _, right, _] =
+            crate::app::pane_layout(area, crate::config::LayoutMode::Dual, false);
+        let inner = crate::app::left_list_area(state.config.ui.pane_borders, right);
+        let row: String = (inner.x..inner.x + inner.width)
+            .map(|x| buf[(x, inner.y)].symbol())
+            .collect();
+        assert!(
+            row.replace(' ', "").contains("索引中"),
+            "右栏 `..` 行应显示索引进度: {row:?}"
+        );
+        jobs().lock().unwrap().remove(&host);
+    }
+
+    #[test]
     fn idxdup_discovered_members_are_unique() {
         use crate::archive::ArchiveFs as _;
         let dir = tempfile::TempDir::new().unwrap();

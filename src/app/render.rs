@@ -320,6 +320,28 @@ pub(crate) fn tab_bar_spans(state: &AppState, width: u16, borders: bool) -> Vec<
     out
 }
 
+/// IDX-UI-2 / FIX-IDX-SPINNER：`..` 行内容——归档索引中显示 spinner + 进度
+/// 文案；否则 `../`。左右栏共用（各自传自己的 Location）。
+pub(crate) fn parent_row_line(location: &crate::tab::Location, animated: bool) -> Line<'static> {
+    if let crate::tab::Location::Archive { host, .. } = location {
+        let name = host.to_string_lossy().into_owned();
+        if crate::archive::needs_index_badge(&name)
+            && let Some(msg) = crate::archive::indexing_hint(host)
+        {
+            let spinner = if animated {
+                crate::app::preview::braille_spinner(crate::app::render::anim_elapsed_ms())
+            } else {
+                "⋯"
+            };
+            return Line::from(vec![
+                Span::from(format!("{spinner} ")),
+                Span::styled(msg, Style::new().fg(Color::Cyan)),
+            ]);
+        }
+    }
+    Line::from("../")
+}
+
 /// M21-F1：左 pane 列表内容区（边框内减去 `..` 行）。
 /// 渲染与鼠标命中测试共用；`has_parent` 由调用方决定是否再减 1 行。
 /// M27-2：`borders=false` 时为 pane 区减去顶部路径行（vifm TopLine）。
@@ -3353,25 +3375,8 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
             // IDX-UI-2 / FIX-IDX-SPINNER：未索引流式归档——`..` 行盲文 spinner
             // 随帧 tick 动画（复用 braille_spinner + anim_elapsed_ms；animations
             // 关闭或 NO_COLOR 时静态 `⋯`）+ 进度文案。
-            let mut parent_line = Line::from("../");
-            if let crate::tab::Location::Archive { host, .. } = &tab.location {
-                let name = host.to_string_lossy().into_owned();
-                if crate::archive::needs_index_badge(&name)
-                    && let Some(msg) = crate::archive::indexing_hint(host)
-                {
-                    let animated =
-                        state.config.ui.animations && std::env::var_os("NO_COLOR").is_none();
-                    let spinner = if animated {
-                        crate::app::preview::braille_spinner(crate::app::render::anim_elapsed_ms())
-                    } else {
-                        "⋯"
-                    };
-                    parent_line = Line::from(vec![
-                        Span::from(format!("{spinner} ")),
-                        Span::styled(msg, Style::new().fg(Color::Cyan)),
-                    ]);
-                }
-            }
+            let animated = state.config.ui.animations && std::env::var_os("NO_COLOR").is_none();
+            let parent_line = parent_row_line(&tab.location, animated);
             frame.render_widget(Paragraph::new(parent_line).style(parent_style), p);
             rest
         } else {
