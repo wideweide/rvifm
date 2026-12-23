@@ -3981,6 +3981,61 @@ fn list_count_jump_keeps_viewport_sticky() {
     }
     assert_eq!(state.active_tab().cursor, 4, "5G 到第 5 项");
     assert_eq!(state.active_tab().scroll, 0, "11 项全可见时不滚动");
+    // 5gg 走 ToTop 计数分支，同样不得把第 5 项顶到首行。
+    state.active_tab_mut().cursor = 0;
+    state.active_tab_mut().scroll = 0;
+    for c in ['5', 'g', 'g'] {
+        handle_key(
+            &mut state,
+            &mut input,
+            &mut msg,
+            KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE),
+            23,
+        );
+    }
+    assert_eq!(state.active_tab().cursor, 4, "5gg 到第 5 项");
+    assert_eq!(state.active_tab().scroll, 0, "5gg 不置顶");
+}
+
+#[test]
+fn preview_focus_count_gg_and_g_jump_to_line() {
+    // LIST-CONTRACT §2.2：查看器 Ngg / NG 按行号跳转（G 的早分支要消费计数）。
+    let tmp = TempDir::new().unwrap();
+    let body: String = (0..200).map(|i| format!("line {i}\n")).collect();
+    fs::write(tmp.path().join("a.txt"), body).unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.active_tab_mut().view_mode = true;
+    state.active_tab_mut().preview_focus = true;
+    state.active_tab_mut().viewer = Some(Default::default());
+    state.active_tab_mut().viewer.as_mut().unwrap().line_count = 200;
+    let mut input = InputState::default();
+    let mut msg = None;
+    let press =
+        |state: &mut AppState, input: &mut InputState, msg: &mut Option<String>, c: char| {
+            handle_key(
+                state,
+                input,
+                msg,
+                KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE),
+                23,
+            );
+        };
+    for c in ['7', 'g', 'g'] {
+        press(&mut state, &mut input, &mut msg, c);
+    }
+    assert_eq!(
+        state.active_tab().viewer.as_ref().unwrap().scroll,
+        6,
+        "7gg 跳第 7 行"
+    );
+    for c in ['4', 'G'] {
+        press(&mut state, &mut input, &mut msg, c);
+    }
+    assert_eq!(
+        state.active_tab().viewer.as_ref().unwrap().scroll,
+        3,
+        "4G 跳第 4 行"
+    );
 }
 
 #[test]

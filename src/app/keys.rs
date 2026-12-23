@@ -2835,8 +2835,8 @@ pub(crate) fn handle_key(
                     if tab.focus == crate::tab::Focus::Right {
                         tab.right.cursor = (n - 1).min(tab.right.entries.len().saturating_sub(1));
                     } else {
+                        // NGG-SCROLL：同 `NG`，只移光标，sticky 视口保持列表。
                         tab.cursor = (n - 1).min(tab.entries.len().saturating_sub(1));
-                        tab.scroll = tab.cursor;
                     }
                 } else if state.active_tab().focus == crate::tab::Focus::Right {
                     state.active_tab_mut().right.cursor_top();
@@ -3686,14 +3686,22 @@ pub(crate) fn handle_key(
             }
         }
         if !goto_active && key.code == KeyCode::Char('G') {
-            // M113-2：PreviewBottom 下按查看器实际高度定位末屏。
-            input.count = None;
+            // M113-2：PreviewBottom 下按查看器实际高度定位末屏；
+            // LIST-CONTRACT §2.2：N 前缀跳到第 N 行。
+            let count = input.count.take();
             let bottom_h = viewer_content_height(state, viewport_h);
-            let tab = state.active_tab_mut();
-            if let Some(v) = tab.viewer.as_mut() {
-                v.g_pending = None;
+            if let Some(n) = count {
+                if let Some(v) = state.active_tab_mut().viewer.as_mut() {
+                    v.g_pending = None;
+                    v.scroll = n.saturating_sub(1).min(v.line_count.saturating_sub(1));
+                }
+            } else {
+                let tab = state.active_tab_mut();
+                if let Some(v) = tab.viewer.as_mut() {
+                    v.g_pending = None;
+                }
+                tab.viewer_goto(false, bottom_h);
             }
-            tab.viewer_goto(false, bottom_h);
             return Outcome::Continue;
         }
         // PREVIEW-FIX：S2 全局标签键（gt/gT/Ngt/N gT/gn/gc）先于 PreviewNav 识别。
@@ -3767,9 +3775,14 @@ pub(crate) fn handle_key(
             // 首按 g：保留数字计数到第二键供标签序列读取；PreviewNav 的 gg 不使用 count。
             None
         } else if pending_g {
-            // g 序列第二键（gg 或非标签键）：消费并丢弃之前保留的计数。
-            input.count.take();
-            None
+            // g 序列第二键：gg 把保留计数交给 PreviewNav（Ngg 跳第 N 行）；
+            // 非标签序列的其它第二键丢弃计数。
+            let held = input.count.take();
+            if key.code == KeyCode::Char('g') {
+                held
+            } else {
+                None
+            }
         } else {
             input.count.take()
         };

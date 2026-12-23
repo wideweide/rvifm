@@ -2500,3 +2500,6 @@
 - [x] NUM-JUMP-1 目录列表 `NG` 视口 sticky：只移光标，不再 `scroll = cursor`（2026-12-23 完成：`list_count_jump_keeps_viewport_sticky`）
 - [x] NUM-JUMP-2 frecency `j/k/G/Ngg` 计数 + `gg` 卡住修复：预览目标变更后必须记录新路径，否则每次按键都重置 `g_pending`（2026-12-23 完成：`frecency_numeric_jump_and_gg_not_stuck`）
 - [x] NUM-JUMP-3 查看器 `Ngg`/`NG` 按行号跳转（PreviewNav 消费计数；2026-12-23 完成：`m121_preview_nav_count_and_sequences` 扩展）
+- [x] NUM-JUMP-4 `Ngg`（ToTop 计数分支）同样不置顶：移除此分支残留的 `scroll = cursor`（2026-12-23 完成：`list_count_jump_keeps_viewport_sticky` 扩展 5gg）
+- [x] NUM-JUMP-5 LiveFind S2 Normal 数字前缀累积（此前数字被丢弃：`5gg` 只到第 1 项且状态栏不显示 `5`）（2026-12-23 完成：run 循环累积 `input.count`）
+- [x] NUM-JUMP-6 查看器 `G` 的早分支消费计数（此前 `NG` 永远到底）；`Ngg` 的计数交给 PreviewNav 而非丢弃（2026-12-23 完成：`preview_focus_count_gg_and_g_jump_to_line`）

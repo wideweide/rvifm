@@ -5040,3 +5040,9 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **其它列表缺数字跳转**：frecency 的 `j/k/G/gg` 忽略 count，`PreviewNav` 的 `G/gg` 也忽略；统一为消费 count（`Ngg` 跳第 N 项/行，`NG` 同）。
 - **frecency `gg` 卡住**：预览目标变更的重置块清了 `g_pending` 却没有更新 `preview_last_path`，旧路径永久不匹配 → 之后每次按键都重跑重置，第二键 `g` 被清成新的第一键。修复为每次按键结束都把 `preview_last_path` 更新为当前目标。
 - **回归**：`list_count_jump_keeps_viewport_sticky`、`frecency_numeric_jump_and_gg_not_stuck`、`m121_preview_nav_count_and_sequences`。
+
+### NUM-JUMP 复测追加（2026-12-23）
+
+- **`Ngg` 仍置顶**：`Action::ToTop` 的计数分支还残留 `tab.scroll = tab.cursor`（上轮只修了 `G` 分支）；移除后 sticky 视口生效。
+- **LiveFind `5gg` 无效且不显示 `5`**：`live_find_key` 不处理数字，`input.count` 从未累积（数字被丢弃）；在 run 循环 S2 Normal 分支累积计数，`5gg` 与状态栏显示同时恢复。
+- **查看器 `Ngg/NG` 无效**：`G` 在进入 PreviewNav 前被早分支拦截并清计数；`gg` 的计数在序列解析时被丢弃。改为早分支消费计数跳到第 N 行，第二键 `g` 把保留计数交给 PreviewNav。

@@ -3924,7 +3924,16 @@ fn run_with_initial_mode(
                             crate::app::keys::ReplaceKeyOutcome::NotReplace => {}
                         }
                     }
-                    if !replace_handled {
+                    // LIST-CONTRACT §2.2：S2 Normal 的数字前缀自行累积（与
+                    // frecency 一致）；数字不进 query、不触发动作。
+                    if !replace_handled
+                        && live_normal
+                        && let KeyCode::Char(c) = key.code
+                        && c.is_ascii_digit()
+                    {
+                        input.count =
+                            Some(input.count.unwrap_or(0) * 10 + usize::from(c as u8 - b'0'));
+                    } else if !replace_handled {
                         let outcome = crate::app::keys::live_find_key(
                             &mut state,
                             &mut msg,

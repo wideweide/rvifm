@@ -2697,4 +2697,7 @@
 - [x] NJ-1 目录列表 `5G`：光标到第 5 项，11 项全可见时 `scroll` 保持 0（不置顶）（2026-12-23 完成：`list_count_jump_keeps_viewport_sticky`）。
 - [x] NJ-2 frecency `gg`/`3gg`/`6G`：前缀不再被重置，分别到第 1/3/6 项（2026-12-23 完成：`frecency_numeric_jump_and_gg_not_stuck`）。
 - [x] NJ-3 查看器 `7gg`/`4G` 跳到第 7/4 行（2026-12-23 完成：`m121_preview_nav_count_and_sequences`）。
+- [x] NJ-4 目录列表 `5gg` 同样只移光标、不置顶（2026-12-23 完成：`list_count_jump_keeps_viewport_sticky` 扩展）。
+- [x] NJ-5 LiveFind S2 Normal：数字前缀在状态栏显示，`5gg` 跳第 5 项（2026-12-23 完成：run 循环累积 `input.count`）。
+- [x] NJ-6 查看器经真实按键路径：`7gg` 到第 7 行、`4G` 到第 4 行（2026-12-23 完成：`preview_focus_count_gg_and_g_jump_to_line`）。
 - [ ] NJ-M 真实终端复验各列表数字跳转与视口表现（人工验收 deferred；自动化部分由 NJ-1..3 覆盖）。
