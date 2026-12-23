@@ -2681,4 +2681,4 @@
 - [x] PK-1 待决标签格式化：计数 + 已按序列（`3` + `d` → `3d`），空序列无计数 → None，Ctrl 键显示 `^` 前缀。（2026-12-23 完成：`pending_keys_label_formats_count_and_sequence`）
 - [x] PK-2 状态栏右段最右侧显示待决按键；动作触发、序列丢弃或超时后消失；窄终端先压缩文件信息、不裁剪待决按键。（2026-12-23 完成：`pending_keys_rendered_at_right_edge_and_clears`；宽度预留 `statusline_three_segments`）
 - [x] PK-M 真实终端复验 `gg`/`3dd`/`f`/`m` 等前缀的显示与消失（2026-12-23 用户人工复验通过；自动化部分由 PK-1/PK-2 覆盖）。
-- [ ] PK-3 序列停顿超过 `seq_timeout_ms` 后，状态栏已显示的前缀立即消失（人工验收 deferred；run 循环以 `pending_changed` 强制重绘）。
+- [ ] PK-3 序列停顿超过 `seq_timeout_ms` 后，状态栏已显示的前缀（含数字计数，如 `3d` 的 `3`）立即消失（人工验收 deferred；run 循环以 `pending_changed` 强制重绘）。

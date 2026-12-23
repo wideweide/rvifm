@@ -2141,7 +2141,10 @@ fn run_with_initial_mode(
         last_seq_len = input.seq.len();
         let (mut poll_ms, expired) = seq_poll_plan(seq_deadline, now);
         if expired {
+            // PENDING-KEYS：超时丢弃整个前缀——序列与数字计数都清，否则 `3d`
+            // 超时后残留的 `3` 会继续显示并影响下一个动作。
             input.seq.clear();
+            input.count = None;
             seq_deadline = None;
             last_seq_len = 0;
         }

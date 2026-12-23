@@ -2481,4 +2481,4 @@
 > 来源：用户要求对齐 vim：按下前导快捷键（含 `3dd` 等多键）时状态栏显示，触发或丢弃后不再显示；先改契约确认方案与推荐显示位置。编号冲突检查：`PENDING-KEYS` 前缀零命中。不新增 crate/配置项，不自动发版。
 
 - [x] PENDING-KEYS-1 契约与实现：右段最右侧显示「计数 + 待决序列」（如 `3d`/`g`/`f`），触发/丢弃/超时即清；宽度不足先压缩文件信息组；回归覆盖格式化与状态栏渲染（见 STATUSLINE-CONTRACT §4；2026-12-23 完成：`pending_keys_label_formats_count_and_sequence`、`pending_keys_rendered_at_right_edge_and_clears`，run 循环按键处理后投影 `pending_keys`；PK-M 用户真实终端复验通过）
-- [x] PENDING-KEYS-2 超时即清显示：序列超时丢弃后强制一次重绘，已显示的 `g`/`3d` 立即消失（`pending_changed` 参与 idle-skip 判定），不改变 500ms 可配置超时语义（见 STATUSLINE-CONTRACT §4、NOTES「PENDING-KEYS 超时方案」）
+- [x] PENDING-KEYS-2 超时即清显示：序列超时丢弃后强制一次重绘，已显示的 `g`/`3d` 立即消失（`pending_changed` 参与 idle-skip 判定），并连同数字计数一起丢弃（`3d` 超时不留 `3`），不改变 500ms 可配置超时语义（见 STATUSLINE-CONTRACT §4、NOTES「PENDING-KEYS 超时方案」）
