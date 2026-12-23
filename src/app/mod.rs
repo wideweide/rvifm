@@ -172,6 +172,8 @@ impl InputState {
 pub(crate) enum Outcome {
     /// 无状态变化。
     Continue,
+    /// DOCKER-UI-2：从容器根目录返回容器列表（列表存于 tab.docker_return）。
+    ReopenDockerSelect,
     /// 请求退出应用。
     Quit,
     /// 请求进入命令行模式（`:`）。
@@ -3658,7 +3660,9 @@ fn run_with_initial_mode(
                 } => {
                     if key.kind == KeyEventKind::Press {
                         match key.code {
-                            KeyCode::Esc | KeyCode::Char('q') => mode = InputMode::Normal,
+                            KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('h') => {
+                                mode = InputMode::Normal
+                            }
                             KeyCode::Char('j') | KeyCode::Down => {
                                 *d_pending = false;
                                 *cursor = (*cursor + 1).min(containers.len().saturating_sub(1));
@@ -3694,10 +3698,20 @@ fn run_with_initial_mode(
                                     msg = Some("再按 d 停止并删除该容器（Esc 取消）".to_owned());
                                 }
                             }
-                            KeyCode::Enter => {
-                                let name = containers.get(*cursor).map(|c| c.name.clone());
+                            KeyCode::Enter | KeyCode::Char('l') => {
+                                let picked = containers.get(*cursor).map(|c| c.name.clone());
+                                if picked.is_some() {
+                                    // DOCKER-UI-2：记住列表与原目录，容器根 `h` 可返回。
+                                    let base = state
+                                        .active_tab()
+                                        .focused_location()
+                                        .base_dir()
+                                        .to_path_buf();
+                                    state.active_tab_mut().docker_return =
+                                        Some((containers.clone(), *cursor, base));
+                                }
                                 mode = InputMode::Normal;
-                                if let Some(name) = name {
+                                if let Some(name) = picked {
                                     match docker_attach(&mut state, &name) {
                                         Ok(m) => msg = Some(m),
                                         Err(e) => msg = Some(e),
@@ -4030,6 +4044,17 @@ fn run_with_initial_mode(
                     }
                     match handle_key(&mut state, &mut input, &mut msg, key, viewport_h) {
                         Outcome::Continue => {}
+                        Outcome::ReopenDockerSelect => {
+                            if let Some((containers, cursor, _)) =
+                                state.active_tab_mut().docker_return.take()
+                            {
+                                mode = InputMode::DockerSelect {
+                                    cursor,
+                                    containers,
+                                    d_pending: false,
+                                };
+                            }
+                        }
                         Outcome::Quit => {
                             flush_session_visits(&state);
                             crate::session::save_session(&state);

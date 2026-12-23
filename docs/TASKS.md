@@ -2517,6 +2517,6 @@
 
 > 来源：用户实测三项：① `:docker` 应在焦点栏打开容器列表（目录列表样式 + 容器图标、名称=容器名(镜像名)超长缩减、dd 停止并删除、l/Enter 进入、h 返回）；② 容器内 `w` 应对齐目录浏览（现显示「预览准备中」无法预览）；③ 容器内文本文件 `l`/`Enter` 应用 vim（现 xdg-open）。编号冲突检查：`DOCKER-UI-2` 前缀零命中。不新增 crate/配置项，不自动发版。
 
-- [ ] DOCKER-UI-2-1 `:docker` 改为焦点栏容器列表：目录列表样式 + 容器图标；名称=容器名(镜像名) 超长缩减；`l`/`Enter` 进入容器、`h` 返回列表、`dd` 停止并删除（确认）；不支持 `yy`/`p`（见 DOCKER-CONTRACT §10）（2026-12-23 部分完成：容器列表已渲染在焦点栏内（目录列表风格 + 容器图标、名称/镜像超长缩减），`dd` 停止并删除可用（第二键确认，删除后列表即时移除）；`h` 从容器返回列表仍待做）
+- [x] DOCKER-UI-2-1 `:docker` 改为焦点栏容器列表：目录列表样式 + 容器图标；名称=容器名(镜像名) 超长缩减；`l`/`Enter` 进入容器、`h` 返回列表、`dd` 停止并删除（确认）；不支持 `yy`/`p`（见 DOCKER-CONTRACT §10）（2026-12-23 完成：列表渲染在焦点栏内且 `dd` 停止并删除；Enter/l 进入时保存 `docker_return`，容器根 `h`/← 恢复列表与光标；`yy`/`p` 在列表模式无绑定。TestBackend 渲染回归 `docker_2_container_select_overlay_lists_and_highlights`；真实容器复验归 DU-M）
 - [ ] DOCKER-UI-2-2 容器内 `w` 预览对齐目录浏览：RemoteFs 读取焦点文件到临时只读副本并渲染（标题/内容同源），不再显示「预览准备中」（见 DOCKER-CONTRACT §10）
 - [x] DOCKER-UI-2-3 容器内文本文件打开走 opener 分层：`remote_open_file` 不再直接 `system_open`，与物理文件同源（默认 vim），副本修改自动上传（2026-12-23 完成：`open_with_layers` + `pending_external`/新窗口分支）

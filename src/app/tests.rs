@@ -154,6 +154,7 @@ fn tab_at(path: &str) -> Tab {
         view_mode: false,
         preview_focus: false,
         archive_preview_key: None,
+        docker_return: None,
         archive_preview_tmp: None,
         viewer_pending: None,
         archive_preview_pending: None,

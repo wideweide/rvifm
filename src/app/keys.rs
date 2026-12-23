@@ -2616,6 +2616,25 @@ pub(crate) fn handle_key(
     // FIX-7：普通模式左右 pane 共用完整 Action 分发。短暂将右 pane 的
     // Location/entries/cursor/scroll/父行投影到活动列表字段，执行同一分发器，
     // 再写回右 pane；左 pane 的位置状态在投影期间保存在 Pane 字段中。
+    // DOCKER-UI-2：容器根目录 `h`/← 返回容器列表（进入前保存于 docker_return）。
+    if key.kind == KeyEventKind::Press
+        && matches!(key.code, KeyCode::Char('h') | KeyCode::Left)
+        && let Some((_, _, base)) = state.active_tab().docker_return.clone()
+        && let Location::Remote { remote, path } = state.active_tab().focused_location()
+        && crate::remote::docker::is_docker_remote(remote)
+        && path.as_path() == std::path::Path::new("/")
+    {
+        let cfg = state.config.clone();
+        if let Err(e) = state
+            .active_tab_mut()
+            .navigate_focused_to(Location::Physical(base), cfg)
+        {
+            *msg = Some(format!("返回失败: {e}"));
+        } else {
+            *msg = None;
+            return Outcome::ReopenDockerSelect;
+        }
+    }
     let preview_owns_key = state.active_tab().view_mode
         && state.active_tab().viewer.is_some()
         && (state.active_tab().preview_focus

@@ -920,6 +920,9 @@ pub struct Tab {
     /// M53-8：待稳定的预览目标（防抖；快速 j/k 不重建中间预览）。
     pub viewer_pending: Option<(PathBuf, std::time::Instant)>,
     pub archive_preview_pending: Option<(String, std::time::Instant)>,
+    /// DOCKER-UI-2：进入容器前保存的容器列表（容器/光标/原目录），
+    /// `h` 从容器根返回时恢复。
+    pub(crate) docker_return: Option<(Vec<crate::remote::docker::DockerContainer>, usize, PathBuf)>,
     /// M53-3：归档成员预览的临时只读副本（key = host:member）。
     pub archive_preview_key: Option<String>,
     pub archive_preview_tmp: Option<PathBuf>,
@@ -1298,6 +1301,7 @@ impl Tab {
             pending_rename: None,
             pending_focus_name: None,
             viewer: None,
+            docker_return: None,
             thumb_grid: None,
             pane_frecency: None,
             sort: None,
@@ -4398,6 +4402,7 @@ mod tests {
             pending_rename: None,
             pending_focus_name: None,
             viewer: None,
+            docker_return: None,
             thumb_grid: None,
             pane_frecency: None,
             sort: None,
@@ -4522,6 +4527,7 @@ mod tests {
             pending_rename: None,
             pending_focus_name: None,
             viewer: None,
+            docker_return: None,
             thumb_grid: None,
             pane_frecency: None,
             sort: None,
