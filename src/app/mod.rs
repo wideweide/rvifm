@@ -1852,6 +1852,69 @@ fn run_with_initial_mode(
         // SEARCH-UX-1：搜索视图选中项的重型预览启动点（md / Office / PDF 文本），
         // 与上面两个启动点并列；图片解码经 rendered_image_target 覆盖。
         state.ensure_live_find_preview(markdown_width);
+        // DOCKER-UI-2-2：容器/远端文件预览——与归档成员同构：按 key 缓存 +
+        // 防抖下载临时只读副本（复用 archive_preview_* 槽位），供查看器渲染。
+        {
+            let tab = state.active_tab();
+            if tab.view_mode
+                && let crate::tab::Location::Remote { remote, path } = tab.focused_location()
+            {
+                let member = tab
+                    .focused_entries()
+                    .get(tab.focused_cursor())
+                    .map(|i| i.name.clone());
+                if let Some(name) = member {
+                    let full = if path == std::path::Path::new("/") {
+                        PathBuf::from(format!("/{name}"))
+                    } else {
+                        path.join(&name)
+                    };
+                    let key = format!("{remote}:{}", full.display());
+                    let stale =
+                        state.active_tab().archive_preview_key.as_deref() != Some(key.as_str());
+                    if stale {
+                        let due = state
+                            .active_tab()
+                            .archive_preview_pending
+                            .as_ref()
+                            .is_some_and(|(k, since)| {
+                                k == &key
+                                    && crate::tab::preview_debounce_due(
+                                        *since,
+                                        state.config.ui.preview_debounce_ms,
+                                    )
+                            });
+                        let registered = state
+                            .active_tab()
+                            .archive_preview_pending
+                            .as_ref()
+                            .map(|(k, _)| k == &key)
+                            .unwrap_or(false);
+                        if due {
+                            let r = remote.clone();
+                            match crate::app::exec::remote_download_copy(&mut state, &r, &full) {
+                                Ok(tmp) => {
+                                    let tab = state.active_tab_mut();
+                                    tab.archive_preview_key = Some(key);
+                                    tab.archive_preview_tmp = Some(tmp);
+                                    tab.archive_preview_pending = None;
+                                }
+                                Err(e) => {
+                                    let tab = state.active_tab_mut();
+                                    tab.archive_preview_pending = None;
+                                    msg = Some(format!("预览失败: {e}"));
+                                }
+                            }
+                        } else if !registered {
+                            state.active_tab_mut().archive_preview_pending =
+                                Some((key, std::time::Instant::now()));
+                        }
+                    } else {
+                        state.active_tab_mut().archive_preview_pending = None;
+                    }
+                }
+            }
+        }
         // ARCHIVE-PREVIEW-2（取代 PVIEW-4）：归档 VFS 内恢复成员预览——按 w 开启
         // 预览后，光标变化解出临时只读副本（按 key 缓存 + 防抖）。成员本身是
         // 嵌套归档时不提取（第二层解析由 archive_member_preview_allowed 拦截）。
@@ -1915,7 +1978,14 @@ fn run_with_initial_mode(
                         state.active_tab_mut().archive_preview_pending = None;
                     }
                 }
-            } else if state.active_tab().archive_preview_key.is_some() {
+            } else if state.active_tab().archive_preview_key.is_some()
+                && (!state.active_tab().view_mode
+                    || !matches!(
+                        state.active_tab().focused_location(),
+                        crate::tab::Location::Remote { .. }
+                    ))
+            {
+                // 远端槽位由上面的 Remote 块管理；离开远端/归档或关闭预览才清。
                 let tab = state.active_tab_mut();
                 tab.archive_preview_key = None;
                 tab.archive_preview_tmp = None;

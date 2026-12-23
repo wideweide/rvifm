@@ -5073,5 +5073,5 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 
 ### DOCKER-UI-2 部分进展（2026-12-23）
 
-- `DockerClient::stop_container` / `remove_container`（bollard）已加入；`DockerSelect` 支持 `dd` 两键停止并删除（第二键前状态栏提示，删除后从列表即时移除并钳制光标）。容器列表改为渲染在焦点栏内（目录列表风格边框 + 容器图标，名称/镜像超长缩减）。`h` 从容器返回列表：进入时把容器列表/光标/原目录存入 `Tab.docker_return`，容器根目录按 `h`/← 导航回原目录并重新打开列表（`Outcome::ReopenDockerSelect`）。容器内预览仍需后续实现。
+- `DockerClient::stop_container` / `remove_container`（bollard）已加入；`DockerSelect` 支持 `dd` 两键停止并删除（第二键前状态栏提示，删除后从列表即时移除并钳制光标）。容器列表改为渲染在焦点栏内（目录列表风格边框 + 容器图标，名称/镜像超长缩减）。`h` 从容器返回列表：进入时把容器列表/光标/原目录存入 `Tab.docker_return`，容器根目录按 `h`/← 导航回原目录并重新打开列表（`Outcome::ReopenDockerSelect`）。容器内预览：远端位置在 `w` 开启后按 key 防抖下载成员到临时副本（复用 `archive_preview_*` 槽位），`preview_target` 直接使用该副本，标题/内容与目录浏览同源；离开远端或关闭预览时清理。
 - 全量回归：1237/1238 通过；`ux_fix_1220_6_deb_async_index_progress_persistent_cache` 在满载时超时失败、单跑通过（既有时间敏感 flake）。

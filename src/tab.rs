@@ -4123,6 +4123,22 @@ mod tests {
     }
 
     #[test]
+    fn docker_ui_2_remote_preview_target_uses_temp_copy() {
+        // 容器/远端成员预览：临时副本作为预览目标（preview_path 对 Remote 为 None）。
+        let tmp = TempDir::new().unwrap();
+        let mut tab = Tab::from_physical(tmp.path(), Config::default()).unwrap();
+        tab.location = Location::Remote {
+            remote: "docker:x".to_owned(),
+            path: PathBuf::from("/"),
+        };
+        assert!(tab.preview_target().is_none());
+        let copy = tmp.path().join("member.txt");
+        std::fs::write(&copy, "hi").unwrap();
+        tab.archive_preview_tmp = Some(copy.clone());
+        assert_eq!(tab.preview_target(), Some(copy));
+    }
+
+    #[test]
     fn fixh_navigate_keeps_sort_and_cursor() {
         let tmp = TempDir::new().unwrap();
         let dir = tmp.path();
