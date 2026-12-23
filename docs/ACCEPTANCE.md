@@ -2710,3 +2710,10 @@
 ## 245. PERF-FREC-PREVIEW-2 — 反复重载来源采样（见 NOTES「PERF-FREC-PREVIEW」）
 
 - [ ] PR-2 用 `RVIFM_PERF_LOG` 的 `dir_load_request` 事件（含调用栈）确认反复重载来源并修复/优化（人工验收 deferred；需真实终端复现）。
+
+## 246. DOCKER-UI-2 — 容器列表与容器内浏览 UI（见 DOCKER-CONTRACT §10）
+
+- [ ] DU-1 `:docker` 在焦点栏列出容器（目录列表样式 + 容器图标，名称=容器名(镜像名) 超长缩减）；`l`/`Enter` 进入、`h` 返回、`dd` 停止并删除确认；`yy`/`p` 无操作。（deferred：DOCKER-UI-2-1 待实现）
+- [ ] DU-2 容器内 `w` 预览与目录浏览同源（标题/内容渲染），不出现「预览准备中」占位。（deferred：DOCKER-UI-2-2 待实现）
+- [x] DU-3 容器内文本文件 `l`/`Enter` 走与物理文件相同的 opener 分层（默认 vim）；非文本回退系统 opener；临时副本修改自动上传（2026-12-23 完成：`remote_open_file` 改用 `open_with_layers`）。
+- [ ] DU-M 真实 Docker 容器与真实终端复验三项（人工验收 deferred；自动化部分待 DU-1/DU-2 实现后覆盖）。

@@ -2512,3 +2512,11 @@
 - [x] PERF-FREC-PREVIEW-1 定位卡顿来源：`RVIFM_PERF_LOG` 采样显示 debug 构建每帧 ~42ms、目录反复重载；用户实测 release 构建相同操作无明显卡顿 → 判定为 debug 构建放大，非 release 功能缺陷（2026-12-23 关闭；如需进一步优化可另立 debug 性能任务）
 - [x] PERF-FREC-PREVIEW-2 定位工具：`RVIFM_PERF_LOG` 开启时在 `request_dir_load` 记录目标目录与调用栈（rvifm 帧），正常/release 运行零开销（2026-12-23 完成）
 - [deferred] PERF-FREC-PREVIEW-3 按新日志定位「反复重载」调用源并优化（deferred：待用户用带采样的 debug 构建复现后分析）
+
+## DOCKER-UI-2 — 容器列表与容器内浏览 UI（2026-12-23 用户实测；见 DOCKER-CONTRACT §10 / NOTES）
+
+> 来源：用户实测三项：① `:docker` 应在焦点栏打开容器列表（目录列表样式 + 容器图标、名称=容器名(镜像名)超长缩减、dd 停止并删除、l/Enter 进入、h 返回）；② 容器内 `w` 应对齐目录浏览（现显示「预览准备中」无法预览）；③ 容器内文本文件 `l`/`Enter` 应用 vim（现 xdg-open）。编号冲突检查：`DOCKER-UI-2` 前缀零命中。不新增 crate/配置项，不自动发版。
+
+- [ ] DOCKER-UI-2-1 `:docker` 改为焦点栏容器列表：目录列表样式 + 容器图标；名称=容器名(镜像名) 超长缩减；`l`/`Enter` 进入容器、`h` 返回列表、`dd` 停止并删除（确认）；不支持 `yy`/`p`（见 DOCKER-CONTRACT §10）
+- [ ] DOCKER-UI-2-2 容器内 `w` 预览对齐目录浏览：RemoteFs 读取焦点文件到临时只读副本并渲染（标题/内容同源），不再显示「预览准备中」（见 DOCKER-CONTRACT §10）
+- [x] DOCKER-UI-2-3 容器内文本文件打开走 opener 分层：`remote_open_file` 不再直接 `system_open`，与物理文件同源（默认 vim），副本修改自动上传（2026-12-23 完成：`open_with_layers` + `pending_external`/新窗口分支）

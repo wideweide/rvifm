@@ -1337,8 +1337,31 @@ pub(crate) fn remote_open_file(
         Err(e) => return Err(e),
     };
     spawn_upload_watcher(state, remote, &tmp, full);
-    match crate::opener::system_open(&tmp) {
-        Ok(()) => Ok(Some(format!(
+    // DOCKER-UI-2：与物理文件同一 opener 分层（文本类命中默认 `edit_text=vim`
+    // 等规则时挂起 TUI 执行；未命中/无规则回退系统 opener）。副本修改仍由
+    // upload watcher 自动回传。
+    let text_like = crate::opener::is_text_like(&tmp);
+    match crate::opener::open_with_layers(&state.config.open, &state.config.opener, &tmp) {
+        Ok(Some(cmd)) => {
+            if text_like && state.config.ui.terminal_in_new_window {
+                let run_dir = state.active_tab().focus_base().to_path_buf();
+                match run_external_target_with_dir(&state.config.ui, &cmd, &run_dir) {
+                    ExternalRun::Multiplexer(m) => {
+                        if !m.is_empty() {
+                            return Ok(Some(m));
+                        }
+                    }
+                    ExternalRun::CurrentPane(cmd) => state.pending_external = Some(cmd),
+                }
+            } else {
+                state.pending_external = Some(cmd);
+            }
+            Ok(Some(format!(
+                "打开远端文件（临时副本 {}，修改自动上传）",
+                tmp.display()
+            )))
+        }
+        Ok(None) => Ok(Some(format!(
             "打开远端文件（临时副本 {}，修改自动上传）",
             tmp.display()
         ))),

@@ -5064,3 +5064,9 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **已加采样**：`request_dir_load` 在 `RVIFM_PERF_LOG` 开启时记录 `dir_load_request` 事件（`right`、目标目录、rvifm 调用栈前 8 帧）。未设环境变量时闭包不执行，零开销。
 - **复现步骤**：用最新 debug 构建运行 `RVIFM_PERF_LOG=/tmp/rvifm2.log target/debug/rvifm`，进入 `dist` 目录、对 `smjk.tar.gz` 按 `w` 并在预览区鼠标选中复制，持续约 10 秒后退出；日志留在 `/tmp/rvifm2.log`。
 - **下一步**：按 `dir_load_request.stack` 统计重复出现的调用源（fs watcher / 异步回环 / 归档轮询），再决定修复点；此前不盲改。
+
+## DOCKER-UI-2 — 容器列表与容器内浏览（2026-12-23 用户实测）
+
+- **容器内文本文件被 xdg-open**：`remote_open_file` 下载临时副本后直接 `system_open`，绕过了物理文件使用的 `[open]`/`[opener]` 分层（默认 `edit_text = vim %s`）。已改为对副本走 `open_with_layers`：命中 block 规则交 run 循环挂起执行（`pending_external`，`terminal_in_new_window` 时走复用器新窗口），未命中回退系统 opener；upload watcher 不变。
+- **`:docker` 列表形态**：现为 `InputMode::DockerSelect` 覆盖层；用户要求改为焦点栏列表（目录样式、容器图标、dd 停止并删除、h 返回）。属 UI 结构改造，登记 DOCKER-UI-2-1。
+- **容器内预览**：`preview_path()` 对 Remote 返回 None，故 `w` 只显示占位。需为远端成员建立「光标防抖 → 临时只读副本 → 预览」链路（与归档成员同构），登记 DOCKER-UI-2-2。
