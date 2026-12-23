@@ -5070,3 +5070,8 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **容器内文本文件被 xdg-open**：`remote_open_file` 下载临时副本后直接 `system_open`，绕过了物理文件使用的 `[open]`/`[opener]` 分层（默认 `edit_text = vim %s`）。已改为对副本走 `open_with_layers`：命中 block 规则交 run 循环挂起执行（`pending_external`，`terminal_in_new_window` 时走复用器新窗口），未命中回退系统 opener；upload watcher 不变。
 - **`:docker` 列表形态**：现为 `InputMode::DockerSelect` 覆盖层；用户要求改为焦点栏列表（目录样式、容器图标、dd 停止并删除、h 返回）。属 UI 结构改造，登记 DOCKER-UI-2-1。
 - **容器内预览**：`preview_path()` 对 Remote 返回 None，故 `w` 只显示占位。需为远端成员建立「光标防抖 → 临时只读副本 → 预览」链路（与归档成员同构），登记 DOCKER-UI-2-2。
+
+### DOCKER-UI-2 部分进展（2026-12-23）
+
+- `DockerClient::stop_container` / `remove_container`（bollard）已加入；`DockerSelect` 覆盖层支持 `dd` 两键停止并删除（第二键前状态栏提示，删除后从列表即时移除并钳制光标）。焦点栏列表化、`h` 返回与容器内预览仍需后续实现。
+- 全量回归：1237/1238 通过；`ux_fix_1220_6_deb_async_index_progress_persistent_cache` 在满载时超时失败、单跑通过（既有时间敏感 flake）。

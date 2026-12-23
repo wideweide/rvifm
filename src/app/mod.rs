@@ -418,6 +418,8 @@ pub(crate) enum InputMode {
     DockerSelect {
         cursor: usize,
         containers: Vec<crate::remote::docker::DockerContainer>,
+        /// DOCKER-UI-2：`dd` 第一键已按下（再按 d 停止并删除）。
+        d_pending: bool,
     },
     /// 右键上下文菜单（FEAT-3）：`cursor` = 菜单内选中项；`anchor` = 触发
     /// 指针的终端坐标（RCLICK-UX：渲染与鼠标命中同源）；Enter 执行，
@@ -3151,6 +3153,7 @@ fn run_with_initial_mode(
                                     mode = InputMode::DockerSelect {
                                         cursor: 0,
                                         containers,
+                                        d_pending: false,
                                     };
                                 }
                                 Ok(ExecOutcome::EnterHelp) => {
@@ -3648,15 +3651,48 @@ fn run_with_initial_mode(
                         }
                     }
                 }
-                InputMode::DockerSelect { cursor, containers } => {
+                InputMode::DockerSelect {
+                    cursor,
+                    containers,
+                    d_pending,
+                } => {
                     if key.kind == KeyEventKind::Press {
                         match key.code {
                             KeyCode::Esc | KeyCode::Char('q') => mode = InputMode::Normal,
                             KeyCode::Char('j') | KeyCode::Down => {
+                                *d_pending = false;
                                 *cursor = (*cursor + 1).min(containers.len().saturating_sub(1));
                             }
                             KeyCode::Char('k') | KeyCode::Up => {
+                                *d_pending = false;
                                 *cursor = cursor.saturating_sub(1);
+                            }
+                            KeyCode::Char('d') => {
+                                // DOCKER-UI-2：dd = 停止并删除容器（两键确认）。
+                                if *d_pending {
+                                    *d_pending = false;
+                                    if let Some(c) = containers.get(*cursor).cloned() {
+                                        let result = crate::remote::docker::DockerClient::connect()
+                                            .and_then(|cl| {
+                                                cl.stop_container(&c.name)?;
+                                                cl.remove_container(&c.name)
+                                            });
+                                        match result {
+                                            Ok(()) => {
+                                                msg = Some(format!("容器已停止并删除: {}", c.name));
+                                                containers.remove(*cursor);
+                                                *cursor = (*cursor)
+                                                    .min(containers.len().saturating_sub(1));
+                                            }
+                                            Err(e) => {
+                                                msg = Some(format!("docker: {e}"));
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    *d_pending = true;
+                                    msg = Some("再按 d 停止并删除该容器（Esc 取消）".to_owned());
+                                }
                             }
                             KeyCode::Enter => {
                                 let name = containers.get(*cursor).map(|c| c.name.clone());
@@ -3668,7 +3704,7 @@ fn run_with_initial_mode(
                                     }
                                 }
                             }
-                            _ => {}
+                            _ => *d_pending = false,
                         }
                     }
                 }

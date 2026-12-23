@@ -1039,6 +1039,7 @@ fn help_ux_5_status_bar_three_states_and_position_counter() {
 fn docker_2_container_select_overlay_lists_and_highlights() {
     let (_tmp, state) = make_state(1);
     let mode = InputMode::DockerSelect {
+        d_pending: false,
         cursor: 1,
         containers: vec![
             crate::remote::docker::DockerContainer {

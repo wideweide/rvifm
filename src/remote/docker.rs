@@ -642,6 +642,23 @@ impl DockerClient {
     }
 
     /// 列出全部容器（运行中 + 已停止），供 `:docker` 选择器使用。
+    /// DOCKER-UI-2：停止容器（已停止按成功处理）。
+    pub(crate) fn stop_container(&self, name: &str) -> Result<(), RemoteError> {
+        let options = bollard::query_parameters::StopContainerOptionsBuilder::default().build();
+        self.block_on(self.docker.stop_container(name, Some(options)))
+            .map(|_| ())
+            .map_err(|e| classify_docker_error(&e))
+    }
+
+    /// DOCKER-UI-2：强制删除容器（调用方先 stop；不清理卷）。
+    pub(crate) fn remove_container(&self, name: &str) -> Result<(), RemoteError> {
+        let options = bollard::query_parameters::RemoveContainerOptionsBuilder::default()
+            .force(true)
+            .build();
+        self.block_on(self.docker.remove_container(name, Some(options)))
+            .map_err(|e| classify_docker_error(&e))
+    }
+
     pub(crate) fn list_containers(&self) -> Result<Vec<DockerContainer>, RemoteError> {
         use bollard::query_parameters::ListContainersOptionsBuilder;
         let options = ListContainersOptionsBuilder::default().all(true).build();

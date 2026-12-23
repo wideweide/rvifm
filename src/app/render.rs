@@ -4342,7 +4342,10 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         );
         return;
     }
-    if let InputMode::DockerSelect { cursor, containers } = mode {
+    if let InputMode::DockerSelect {
+        cursor, containers, ..
+    } = mode
+    {
         // DOCKER-2：容器选择器（运行中 + 已停止）；Enter 进入根目录。
         let area = frame.area();
         let w = 80u16.min(area.width);
@@ -4358,7 +4361,7 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         frame.render_widget(ratatui::widgets::Clear, popup);
         frame.render_widget(
             ratatui::widgets::Block::bordered()
-                .title("Docker 容器（j/k 选择  Enter=进入  Esc=关闭）"),
+                .title("Docker 容器（j/k 选择  Enter=进入  dd=停止并删除  Esc=关闭）"),
             popup,
         );
         let inner = ratatui::layout::Rect {
