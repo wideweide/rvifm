@@ -2537,7 +2537,7 @@
 > 来源：用户实测六项：① `w` 应在对侧显示而非全屏，且增加 stats（CPU/mem/pids/oom/restart/net/blk/throttled，inspect+stats 双数据源，短采样）；② Tab 左右焦点切换应与目录列表一致；③ `/` 搜索语义对齐（非仅过滤）；④ 支持 `=` 过滤与回车导航；⑤ 右栏 `:docker` Enter 后应在右栏加载；⑥ 容器内粘贴后焦点置于被粘贴文件。编号冲突检查：`DOCKER-UI-4` 前缀零命中。不新增框架；不发版。
 
 - [x] DOCKER-UI-4-1 右栏焦点与进入：右栏打开 `:docker` 时 Enter/l 在右栏加载容器；Tab 切换左右焦点；`docker_return` 恢复焦点与列表（2026-12-24 完成：`remote_enter` 作用于焦点 pane，DockerSelect `Tab` 切换左右焦点；L0 1251 lib + 14 CLI）。
-- [ ] DOCKER-UI-4-2 `w` 对侧只读预览与 stats：预览显示在对侧而非全屏；增加 CPU/mem/pids/oom/restart/net/blk/throttled（inspect+stats 短采样），保持只读快照。
+- [x] DOCKER-UI-4-2 `w` 对侧只读预览与 stats：预览显示在对侧而非全屏；增加 CPU/mem/pids/oom/restart/net/blk/throttled（inspect+stats 短采样），保持只读快照。
 - [ ] DOCKER-UI-4-3 搜索与过滤对齐：`/` S0/S1/S2 语义、Enter 跳转、空结果、`=` 过滤与回车导航。
 - [ ] DOCKER-UI-4-4 容器内粘贴后焦点定位到被粘贴文件。
 - [ ] DOCKER-UI-4-M 真实 Docker daemon 与真实终端复验 parity/stats/焦点/搜索/过滤/粘贴（人工验收 deferred）。

@@ -480,6 +480,71 @@ pub(crate) fn build_detail_lines(detail: &DockerContainerDetail, width: u16) -> 
         header_field("cmd", cmd_text, Style::new().fg(Color::White)),
     ];
     lines.extend(join_header_fields(fields, w, single_column));
+    let cpu_text = detail
+        .cpu_percent
+        .map(|v| format!("{v:.1}%"))
+        .unwrap_or_else(|| "—".to_owned());
+    let mem_text = match (detail.mem_used, detail.mem_limit) {
+        (Some(used), Some(limit)) if limit > 0 => {
+            let pct = used as f64 / limit as f64 * 100.0;
+            format!(
+                "{} / {} ({:.0}%)",
+                crate::tab::format_size(used),
+                crate::tab::format_size(limit),
+                pct
+            )
+        }
+        (Some(used), _) => crate::tab::format_size(used),
+        _ => "—".to_owned(),
+    };
+    let pids_text = detail
+        .pids
+        .map(|v| v.to_string())
+        .unwrap_or_else(|| "—".to_owned());
+    let oom_text = if detail.oom_killed { "1" } else { "0" };
+    lines.push(Line::from(vec![
+        key_span("cpu: "),
+        value_span(cpu_text),
+        dim_span("  ·  "),
+        key_span("mem: "),
+        value_span(mem_text),
+        dim_span("  ·  "),
+        key_span("pids: "),
+        value_span(pids_text),
+        dim_span("  ·  "),
+        key_span("oom: "),
+        value_span(oom_text.to_owned()),
+        dim_span("  ·  "),
+        key_span("restart: "),
+        value_span(detail.restart_count.to_string()),
+    ]));
+    let net_rx = detail
+        .net_rx_rate
+        .map(|v| format!("{}/s", crate::tab::format_size(v)))
+        .unwrap_or_else(|| "—".to_owned());
+    let net_tx = detail
+        .net_tx_rate
+        .map(|v| format!("{}/s", crate::tab::format_size(v)))
+        .unwrap_or_else(|| "—".to_owned());
+    let blk_r = detail
+        .blk_read_rate
+        .map(|v| format!("{}/s", crate::tab::format_size(v)))
+        .unwrap_or_else(|| "—".to_owned());
+    let blk_w = detail
+        .blk_write_rate
+        .map(|v| format!("{}/s", crate::tab::format_size(v)))
+        .unwrap_or_else(|| "—".to_owned());
+    let throttled = detail.throttled.unwrap_or(0).to_string();
+    lines.push(Line::from(vec![
+        key_span("net: "),
+        value_span(format!("↓{} ↑{}", net_rx, net_tx)),
+        dim_span("  ·  "),
+        key_span("blk: "),
+        value_span(format!("r {} w {}", blk_r, blk_w)),
+        dim_span("  ·  "),
+        key_span("throttled: "),
+        value_span(throttled),
+    ]));
     lines.push(Line::from(""));
 
     let push_section =
@@ -675,6 +740,17 @@ mod tests {
             logs: (0..n_logs)
                 .map(|i| format!("2026-01-01T00:00:00Z line {i}"))
                 .collect(),
+            health: Some("healthy".to_owned()),
+            oom_killed: false,
+            cpu_percent: Some(2.3),
+            mem_used: Some(128 * 1024 * 1024),
+            mem_limit: Some(512 * 1024 * 1024),
+            pids: Some(14),
+            net_rx_rate: Some(12 * 1024),
+            net_tx_rate: Some(3 * 1024),
+            blk_read_rate: Some(1100 * 1024),
+            blk_write_rate: Some(240 * 1024),
+            throttled: Some(0),
         }
     }
 

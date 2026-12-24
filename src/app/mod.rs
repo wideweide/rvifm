@@ -320,6 +320,7 @@ pub(crate) fn pending_keys_label(
 }
 
 #[derive(Debug, Default, PartialEq)]
+#[allow(clippy::large_enum_variant)]
 pub(crate) enum InputMode {
     #[default]
     Normal,

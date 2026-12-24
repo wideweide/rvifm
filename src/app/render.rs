@@ -3213,6 +3213,115 @@ pub(crate) fn statusline_three_segments(
     Line::from(spans)
 }
 
+pub(crate) fn render_docker_select_list(
+    frame: &mut Frame,
+    list: &crate::app::docker_ui::DockerListState,
+    pane_area: ratatui::layout::Rect,
+) {
+    frame.render_widget(ratatui::widgets::Clear, pane_area);
+    let title_area = ratatui::layout::Rect {
+        height: 1,
+        ..pane_area
+    };
+    frame.render_widget(
+        Paragraph::new(Line::from(Span::styled(
+            "docker://",
+            Style::new().fg(Color::Cyan).add_modifier(Modifier::BOLD),
+        ))),
+        title_area,
+    );
+    if pane_area.height <= 1 {
+        return;
+    }
+    let list_area = ratatui::layout::Rect {
+        y: pane_area.y + 1,
+        height: pane_area.height - 1,
+        ..pane_area
+    };
+    let inner_w = list_area.width as usize;
+    let date_fmt = if inner_w >= 55 {
+        Some(ListDateFormat::Full)
+    } else if inner_w >= 47 {
+        Some(ListDateFormat::Short)
+    } else {
+        None
+    };
+    const CONTAINER_ICON: char = '\u{f308}';
+    let visible = list.visible_indices();
+    let total = visible.len();
+    let view_h = list_area.height as usize;
+    let mut start = list.scroll;
+    if list.cursor < start {
+        start = list.cursor;
+    }
+    if list.cursor >= start.saturating_add(view_h) && view_h > 0 {
+        start = list.cursor + 1 - view_h;
+    }
+    let max_start = total.saturating_sub(view_h);
+    start = start.min(max_start);
+    let attr_w = 7 + date_fmt.map(|f| 1 + f.width()).unwrap_or(0);
+    let prefix_w = 1 + 1 + 1 + 1 + 1;
+    let name_budget = inner_w.saturating_sub(prefix_w + attr_w + 1);
+    let mut lines: Vec<Line<'static>> = Vec::new();
+    for (pos, &idx) in visible.iter().enumerate().skip(start).take(view_h) {
+        let Some(c) = list.containers.get(idx) else {
+            continue;
+        };
+        let display = c.display_name();
+        let clipped = clip_name(&display, name_budget.max(1));
+        let state_color = match c.run_state {
+            crate::remote::docker::ContainerRunState::Running => Color::Green,
+            crate::remote::docker::ContainerRunState::Stopped => Color::DarkGray,
+            crate::remote::docker::ContainerRunState::Other => Color::Yellow,
+        };
+        let mut spans: Vec<Span<'static>> = vec![
+            Span::from(LIST_LEADING_BLANK),
+            Span::styled(c.run_state.icon().to_owned(), Style::new().fg(state_color)),
+            Span::from(format!(" {CONTAINER_ICON} ")),
+            Span::from(clipped.clone()),
+        ];
+        let used = prefix_w + unicode_width::UnicodeWidthStr::width(clipped.as_str());
+        let size_text = c
+            .size_rw
+            .map(|v| crate::tab::format_size(v.max(0) as u64))
+            .unwrap_or_else(|| "—".to_owned());
+        let attr = match date_fmt {
+            Some(fmt) => {
+                let date_text = if c.created > 0 {
+                    fmt.text(c.created as u64)
+                } else {
+                    "—".to_owned()
+                };
+                format!("{size_text:>7} {date_text}")
+            }
+            None => format!("{size_text:>7}"),
+        };
+        let attr_display_w = unicode_width::UnicodeWidthStr::width(attr.as_str());
+        let gap = inner_w.saturating_sub(used + attr_display_w);
+        if gap > 0 {
+            spans.push(Span::from(" ".repeat(gap)));
+        }
+        spans.push(Span::styled(attr, Style::new().add_modifier(Modifier::DIM)));
+        let mut line = Line::from(spans);
+        if pos == list.cursor {
+            line = line.style(selected_row_style(true));
+        }
+        lines.push(line);
+    }
+    if lines.is_empty() {
+        let text = if !matches!(&list.search, crate::app::docker_ui::DockerSearchState::Off) {
+            "无匹配"
+        } else {
+            "（无容器）"
+        };
+        lines.push(Line::from(Span::styled(
+            text,
+            Style::new().add_modifier(Modifier::DIM),
+        )));
+    }
+    frame.render_widget(Paragraph::new(lines), list_area);
+}
+
 pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg: Option<&str>) {
     // M99-3：极小终端直接给出可读提示，不渲染破碎布局。
     if frame.area().width < 30 || frame.area().height < 6 {
@@ -4387,7 +4496,6 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         return;
     }
     if let InputMode::DockerSelect(list) = mode {
-        // DOCKER-UI-3 §10.1：焦点栏内无边框容器列表（仅清焦点栏，不重影）。
         let area = frame.area();
         let [_, left, right, _] = pane_layout(area, state.config.ui.layout(), false);
         let pane_area = if state.active_tab().focus == crate::tab::Focus::Right {
@@ -4396,127 +4504,53 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
             left
         };
         if pane_area.width > 0 && pane_area.height > 0 {
-            frame.render_widget(ratatui::widgets::Clear, pane_area);
-            let title_area = ratatui::layout::Rect {
-                height: 1,
-                ..pane_area
-            };
-            frame.render_widget(
-                Paragraph::new(Line::from(Span::styled(
-                    "docker://",
-                    Style::new().fg(Color::Cyan).add_modifier(Modifier::BOLD),
-                ))),
-                title_area,
-            );
-            if pane_area.height > 1 {
-                let list_area = ratatui::layout::Rect {
-                    y: pane_area.y + 1,
-                    height: pane_area.height - 1,
-                    ..pane_area
-                };
-                let inner_w = list_area.width as usize;
-                // 状态图标 + 名称(镜像) + 大小 + 时间四列：窄栏按目录列表
-                // 日期格式降级（Full→Short→隐藏），优先保留名称/镜像可读。
-                let date_fmt = if inner_w >= 55 {
-                    Some(ListDateFormat::Full)
-                } else if inner_w >= 47 {
-                    Some(ListDateFormat::Short)
-                } else {
-                    None
-                };
-                const CONTAINER_ICON: char = '\u{f308}';
-                let visible = list.visible_indices();
-                let total = visible.len();
-                let view_h = list_area.height as usize;
-                let mut start = list.scroll;
-                if list.cursor < start {
-                    start = list.cursor;
-                }
-                if list.cursor >= start.saturating_add(view_h) && view_h > 0 {
-                    start = list.cursor + 1 - view_h;
-                }
-                let max_start = total.saturating_sub(view_h);
-                start = start.min(max_start);
-                let attr_w = 7 + date_fmt.map(|f| 1 + f.width()).unwrap_or(0);
-                let prefix_w = 1 + 1 + 1 + 1 + 1; // " <状态> <容器图标> "（近似显示宽度）
-                let name_budget = inner_w.saturating_sub(prefix_w + attr_w + 1);
-                let mut lines: Vec<Line<'static>> = Vec::new();
-                for (pos, &idx) in visible.iter().enumerate().skip(start).take(view_h) {
-                    let Some(c) = list.containers.get(idx) else {
-                        continue;
-                    };
-                    let display = c.display_name();
-                    let clipped = clip_name(&display, name_budget.max(1));
-                    let state_color = match c.run_state {
-                        crate::remote::docker::ContainerRunState::Running => Color::Green,
-                        crate::remote::docker::ContainerRunState::Stopped => Color::DarkGray,
-                        crate::remote::docker::ContainerRunState::Other => Color::Yellow,
-                    };
-                    let mut spans: Vec<Span<'static>> = vec![
-                        Span::from(LIST_LEADING_BLANK),
-                        Span::styled(c.run_state.icon().to_owned(), Style::new().fg(state_color)),
-                        Span::from(format!(" {CONTAINER_ICON} ")),
-                        Span::from(clipped.clone()),
-                    ];
-                    let used = prefix_w + unicode_width::UnicodeWidthStr::width(clipped.as_str());
-                    let size_text = c
-                        .size_rw
-                        .map(|v| crate::tab::format_size(v.max(0) as u64))
-                        .unwrap_or_else(|| "—".to_owned());
-                    let attr = match date_fmt {
-                        Some(fmt) => {
-                            let date_text = if c.created > 0 {
-                                fmt.text(c.created as u64)
-                            } else {
-                                "—".to_owned()
-                            };
-                            format!("{size_text:>7} {date_text}")
-                        }
-                        None => format!("{size_text:>7}"),
-                    };
-                    let attr_display_w = unicode_width::UnicodeWidthStr::width(attr.as_str());
-                    let gap = inner_w.saturating_sub(used + attr_display_w);
-                    if gap > 0 {
-                        spans.push(Span::from(" ".repeat(gap)));
-                    }
-                    spans.push(Span::styled(attr, Style::new().add_modifier(Modifier::DIM)));
-                    let mut line = Line::from(spans);
-                    if pos == list.cursor {
-                        line = line.style(selected_row_style(true));
-                    }
-                    lines.push(line);
-                }
-                if lines.is_empty() {
-                    let text = if !matches!(&list.search, docker_ui::DockerSearchState::Off) {
-                        "无匹配"
-                    } else {
-                        "（无容器）"
-                    };
-                    lines.push(Line::from(Span::styled(
-                        text,
-                        Style::new().add_modifier(Modifier::DIM),
-                    )));
-                }
-                frame.render_widget(Paragraph::new(lines), list_area);
-            }
+            render_docker_select_list(frame, list, pane_area);
         }
     }
-    if let InputMode::DockerPreview { detail, scroll, .. } = mode {
-        // DOCKER-UI-3 §10.4：只读富详情预览（保留状态栏）。
+    if let InputMode::DockerPreview {
+        detail,
+        scroll,
+        state: list,
+        ..
+    } = mode
+    {
+        // DOCKER-UI-4-2：`w` 预览显示在对侧，列表保留在焦点栏。
         let area = frame.area();
-        frame.render_widget(ratatui::widgets::Clear, area);
-        let content_h = area.height.saturating_sub(1).max(1);
-        let lines = docker_ui::build_detail_lines(detail, area.width);
-        let max_scroll = lines.len().saturating_sub(content_h as usize);
-        let start = (*scroll).min(max_scroll);
-        let content = ratatui::layout::Rect {
-            height: content_h,
-            ..area
+        let [_, left, right, _] = pane_layout(area, state.config.ui.layout(), false);
+        let (focused_pane, opposite_pane) = if state.active_tab().focus == crate::tab::Focus::Right
+        {
+            (right, left)
+        } else {
+            (left, right)
         };
-        frame.render_widget(
-            Paragraph::new(lines.into_iter().skip(start).collect::<Vec<_>>()),
-            content,
-        );
+        if focused_pane.width > 0 && focused_pane.height > 0 {
+            render_docker_select_list(frame, list, focused_pane);
+        }
+        if opposite_pane.width > 0 && opposite_pane.height > 0 {
+            frame.render_widget(ratatui::widgets::Clear, opposite_pane);
+            let lines = docker_ui::build_detail_lines(detail, opposite_pane.width);
+            let max_scroll = lines.len().saturating_sub(opposite_pane.height as usize);
+            let start = (*scroll).min(max_scroll);
+            frame.render_widget(
+                Paragraph::new(lines.into_iter().skip(start).collect::<Vec<_>>()),
+                opposite_pane,
+            );
+        } else {
+            // 单栏布局回退：全屏详情。
+            frame.render_widget(ratatui::widgets::Clear, area);
+            let content_h = area.height.saturating_sub(1).max(1);
+            let lines = docker_ui::build_detail_lines(detail, area.width);
+            let max_scroll = lines.len().saturating_sub(content_h as usize);
+            let start = (*scroll).min(max_scroll);
+            let content = ratatui::layout::Rect {
+                height: content_h,
+                ..area
+            };
+            frame.render_widget(
+                Paragraph::new(lines.into_iter().skip(start).collect::<Vec<_>>()),
+                content,
+            );
+        }
     }
     if let InputMode::DockerLogs {
         container,

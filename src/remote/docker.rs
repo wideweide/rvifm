@@ -134,8 +134,22 @@ pub(crate) struct DockerNetworkInfo {
     pub gateway: String,
 }
 
+/// Docker stats 短采样结果（DOCKER-UI-4-2，CPU% 与 I/O 速率需两次样本差值）。
+#[derive(Debug, Clone, Default)]
+pub(crate) struct DockerStatsSnapshot {
+    pub cpu_percent: Option<f64>,
+    pub mem_used: Option<u64>,
+    pub mem_limit: Option<u64>,
+    pub pids: Option<u64>,
+    pub net_rx_rate: Option<u64>,
+    pub net_tx_rate: Option<u64>,
+    pub blk_read_rate: Option<u64>,
+    pub blk_write_rate: Option<u64>,
+    pub throttled: Option<u64>,
+}
+
 /// 容器只读详情（`w` 预览 / 日志兜底）。
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct DockerContainerDetail {
     pub name: String,
     pub id: String,
@@ -148,6 +162,17 @@ pub(crate) struct DockerContainerDetail {
     pub restart_count: i64,
     pub exit_code: Option<i64>,
     pub command: String,
+    pub health: Option<String>,
+    pub oom_killed: bool,
+    pub cpu_percent: Option<f64>,
+    pub mem_used: Option<u64>,
+    pub mem_limit: Option<u64>,
+    pub pids: Option<u64>,
+    pub net_rx_rate: Option<u64>,
+    pub net_tx_rate: Option<u64>,
+    pub blk_read_rate: Option<u64>,
+    pub blk_write_rate: Option<u64>,
+    pub throttled: Option<u64>,
     pub mounts: Vec<DockerMountInfo>,
     pub ports: Vec<DockerPortInfo>,
     pub networks: Vec<DockerNetworkInfo>,
@@ -385,6 +410,88 @@ pub(crate) fn launch_logs_terminal(container: &str, tail: usize) -> Result<(), S
 /// DOCKER-UI-3：连接 Docker 并读取只读日志快照（`L` 兜底）。
 pub(crate) fn fetch_logs_snapshot(name: &str, tail: usize) -> Result<Vec<String>, RemoteError> {
     DockerClient::connect()?.logs_snapshot(name, tail)
+}
+
+fn cpu_percent_from_stats(
+    first: &bollard::models::ContainerStatsResponse,
+    second: &bollard::models::ContainerStatsResponse,
+) -> Option<f64> {
+    let c1 = first.cpu_stats.as_ref()?.cpu_usage.as_ref()?.total_usage?;
+    let c2 = second.cpu_stats.as_ref()?.cpu_usage.as_ref()?.total_usage?;
+    let s1 = first.cpu_stats.as_ref()?.system_cpu_usage?;
+    let s2 = second.cpu_stats.as_ref()?.system_cpu_usage?;
+    let delta_cpu = c2.saturating_sub(c1) as f64;
+    let delta_sys = s2.saturating_sub(s1) as f64;
+    if delta_sys <= 0.0 {
+        return Some(0.0);
+    }
+    let cpus = second.cpu_stats.as_ref()?.online_cpus.unwrap_or(1).max(1) as f64;
+    Some(delta_cpu / delta_sys * cpus * 100.0)
+}
+
+fn mem_used_from_stats(stats: &bollard::models::ContainerStatsResponse) -> Option<u64> {
+    let m = stats.memory_stats.as_ref()?;
+    let usage = m.usage.unwrap_or(0);
+    let cache = m
+        .stats
+        .as_ref()
+        .and_then(|hm| hm.get("cache").or_else(|| hm.get("inactive_file")))
+        .copied()
+        .unwrap_or(0);
+    Some(usage.saturating_sub(cache))
+}
+
+fn sum_net_bytes(stats: &bollard::models::ContainerStatsResponse, rx: bool) -> u64 {
+    stats
+        .networks
+        .as_ref()
+        .map(|hm| {
+            hm.values()
+                .map(|n| {
+                    if rx {
+                        n.rx_bytes.unwrap_or(0)
+                    } else {
+                        n.tx_bytes.unwrap_or(0)
+                    }
+                })
+                .sum()
+        })
+        .unwrap_or(0)
+}
+
+fn net_rate_from_stats(
+    first: &bollard::models::ContainerStatsResponse,
+    second: &bollard::models::ContainerStatsResponse,
+    rx: bool,
+) -> Option<u64> {
+    let a = sum_net_bytes(first, rx);
+    let b = sum_net_bytes(second, rx);
+    Some(b.saturating_sub(a))
+}
+
+fn sum_blk_bytes(stats: &bollard::models::ContainerStatsResponse, op: &str) -> u64 {
+    stats
+        .blkio_stats
+        .as_ref()
+        .and_then(|b| b.io_service_bytes_recursive.as_ref())
+        .map(|entries| {
+            entries
+                .iter()
+                .filter(|e| e.op.as_deref() == Some(op))
+                .map(|e| e.value.unwrap_or(0))
+                .sum()
+        })
+        .unwrap_or(0)
+}
+
+fn blk_rate_from_stats(
+    first: &bollard::models::ContainerStatsResponse,
+    second: &bollard::models::ContainerStatsResponse,
+    op: &str,
+) -> Option<u64> {
+    let a = sum_blk_bytes(first, op);
+    let b = sum_blk_bytes(second, op);
+    Some(b.saturating_sub(a))
 }
 
 fn parse_created_secs(raw: &str) -> i64 {
@@ -1101,6 +1208,45 @@ impl DockerClient {
         Ok(collect_log_lines(msgs, tail))
     }
 
+    /// DOCKER-UI-4-2：容器 stats 短采样（两次样本间隔约 1 秒），用于 CPU% 与瞬时 I/O 速率；
+    /// 其余字段取第二样本。失败时调用方忽略，预览仍可用 inspect 数据。
+    pub(crate) fn container_stats_snapshot(
+        &self,
+        name: &str,
+    ) -> Result<DockerStatsSnapshot, RemoteError> {
+        use bollard::query_parameters::StatsOptionsBuilder;
+        use futures_util::StreamExt;
+        let options = StatsOptionsBuilder::default()
+            .stream(true)
+            .one_shot(false)
+            .build();
+        let mut stream = self.docker.stats(name, Some(options));
+        let first = self
+            .block_on(async { stream.next().await })
+            .ok_or_else(|| RemoteError::Other("stats 流为空".to_owned()))?
+            .map_err(|e| classify_docker_error(&e))?;
+        std::thread::sleep(std::time::Duration::from_millis(1000));
+        let second = self
+            .block_on(async { stream.next().await })
+            .ok_or_else(|| RemoteError::Other("stats 第二样本缺失".to_owned()))?
+            .map_err(|e| classify_docker_error(&e))?;
+        Ok(DockerStatsSnapshot {
+            cpu_percent: cpu_percent_from_stats(&first, &second),
+            mem_used: mem_used_from_stats(&second),
+            mem_limit: second.memory_stats.as_ref().and_then(|m| m.limit),
+            pids: second.pids_stats.as_ref().and_then(|p| p.current),
+            net_rx_rate: net_rate_from_stats(&first, &second, true),
+            net_tx_rate: net_rate_from_stats(&first, &second, false),
+            blk_read_rate: blk_rate_from_stats(&first, &second, "Read"),
+            blk_write_rate: blk_rate_from_stats(&first, &second, "Write"),
+            throttled: second
+                .cpu_stats
+                .as_ref()
+                .and_then(|c| c.throttling_data.as_ref())
+                .and_then(|t| t.throttled_periods),
+        })
+    }
+
     /// DOCKER-UI-3：只读详情（`w` 预览）：inspect + 最近 200 行日志快照。
     pub(crate) fn container_detail(
         &self,
@@ -1115,6 +1261,11 @@ impl DockerClient {
                 _ => classify_docker_error(&e),
             })?;
         let state = info.state.clone().unwrap_or_default();
+        let health = state
+            .health
+            .as_ref()
+            .and_then(|h| h.status.map(|s| s.to_string()));
+        let oom_killed = state.oom_killed.unwrap_or(false);
         let status_text = state
             .status
             .map(|s| s.to_string())
@@ -1195,6 +1346,11 @@ impl DockerClient {
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| "no".to_owned());
         let logs = self.logs_snapshot(name, 200).unwrap_or_default();
+        let stats = if classify_state_str(&status_text) == ContainerRunState::Running {
+            self.container_stats_snapshot(name).ok()
+        } else {
+            None
+        };
         Ok(DockerContainerDetail {
             name: info
                 .name
@@ -1211,6 +1367,17 @@ impl DockerClient {
             restart_count: info.restart_count.unwrap_or(0),
             exit_code: state.exit_code,
             command: command_parts.join(" "),
+            health,
+            oom_killed,
+            cpu_percent: stats.as_ref().and_then(|s| s.cpu_percent),
+            mem_used: stats.as_ref().and_then(|s| s.mem_used),
+            mem_limit: stats.as_ref().and_then(|s| s.mem_limit),
+            pids: stats.as_ref().and_then(|s| s.pids),
+            net_rx_rate: stats.as_ref().and_then(|s| s.net_rx_rate),
+            net_tx_rate: stats.as_ref().and_then(|s| s.net_tx_rate),
+            blk_read_rate: stats.as_ref().and_then(|s| s.blk_read_rate),
+            blk_write_rate: stats.as_ref().and_then(|s| s.blk_write_rate),
+            throttled: stats.as_ref().and_then(|s| s.throttled),
             mounts,
             ports,
             networks,

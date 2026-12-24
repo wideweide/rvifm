@@ -143,9 +143,10 @@
 
 ### 10.4 只读详情预览（`w`）
 
-- 容器列表 `w` 打开**只读**详情预览（不得执行 stop/restart/delete/network 写操作）；`j/k`、`gg`/`G` 与数字前缀滚动，`Esc`/`q`/`w` 关闭回列表且保留光标。
+- 容器列表 `w` 打开**只读**详情预览（不得执行 stop/restart/delete/network 写操作）；双栏布局显示在**对侧 pane**（单栏布局回退全屏），`j/k`、`gg`/`G` 与数字前缀滚动，`Esc`/`q`/`w` 关闭回列表且保留光标。
 - 头部字段（不同颜色区分字段名与值；字段缩写/符号保持英文）：
   - `docker://<容器名>`，状态（running/stopped/other，含状态图标与颜色辅助）、`id`（短 ID）、`image`、`size`（`SizeRw`，未知 `—`）、`created`、`restart`（restart policy 及次数）、`exit`（退出码，未知 `—`）、`cmd`（command/entrypoint，未知 `—`）。
+- 头部除基础字段外，还显示只读 stats 快照（inspect + stats 短采样，约 1 秒）：`cpu`、`mem used/limit (percent)`、`pids`、`oom`、`restart`，以及 `net ↓/↑`、`blk r/w`、`throttled`；采样失败时对应值显示 `—`，不阻断预览。
 - 分区标题仅英文：`▸ Mounts (N)`、`▸ Ports (N)`、`▸ Networks (N)`、`▸ Logs (last 5 / 200)`。
   - `Mounts`：source → target、type、rw（使用 `rw`/`ro` 标记）；无挂载仍显示 `(0)` 标题与 `—`。
   - `Ports`：host addr/port → container port/proto；无端口仍显示 `(0)` 与 `—`。
