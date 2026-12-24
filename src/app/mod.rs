@@ -4182,29 +4182,95 @@ fn run_with_initial_mode(
                                                     }
                                                     #[cfg(not(test))]
                                                     {
-                                                        ratatui::restore();
-                                                        let result =
-                                                            std::process::Command::new("docker")
+                                                        if std::env::var_os("TMUX").is_some() {
+                                                            let cmd = format!(
+                                                                "docker exec -it {} sh -c 'if command -v bash >/dev/null 2>&1; then exec bash; else exec sh; fi'",
+                                                                c.name
+                                                            );
+                                                            let status =
+                                                                std::process::Command::new("tmux")
+                                                                    .args([
+                                                                        "new-window",
+                                                                        "-n",
+                                                                        &format!(
+                                                                            "shell:{}",
+                                                                            c.name
+                                                                        ),
+                                                                        "sh",
+                                                                        "-c",
+                                                                        &cmd,
+                                                                    ])
+                                                                    .status();
+                                                            msg = Some(match status {
+                                                                Ok(st) if st.success() => format!(
+                                                                    "已在 tmux 新窗口打开容器 shell: {}",
+                                                                    c.name
+                                                                ),
+                                                                Ok(st) => format!(
+                                                                    "tmux 新窗口启动失败（退出码 {:?}），回退当前终端",
+                                                                    st.code()
+                                                                ),
+                                                                Err(ref e) => format!(
+                                                                    "tmux 新窗口启动失败: {e}，回退当前终端"
+                                                                ),
+                                                            });
+                                                            if !matches!(status, Ok(st) if st.success())
+                                                            {
+                                                                ratatui::restore();
+                                                                let result =
+                                                                    std::process::Command::new(
+                                                                        "docker",
+                                                                    )
+                                                                    .args(&argv)
+                                                                    .status();
+                                                                terminal = ratatui::init();
+                                                                crate::app::enable_mouse_capture(
+                                                                    state.config.ui.mouse_capture,
+                                                                );
+                                                                msg = Some(match result {
+                                                                    Ok(st) if st.success() => {
+                                                                        format!(
+                                                                            "容器 shell 已退出（返回码 0）: {}",
+                                                                            c.name
+                                                                        )
+                                                                    }
+                                                                    Ok(st) => format!(
+                                                                        "docker exec 退出码 {:?}: {}",
+                                                                        st.code(),
+                                                                        c.name
+                                                                    ),
+                                                                    Err(ref e) => format!(
+                                                                        "docker exec 失败: {e}"
+                                                                    ),
+                                                                });
+                                                            }
+                                                        } else {
+                                                            ratatui::restore();
+                                                            let result =
+                                                                std::process::Command::new(
+                                                                    "docker",
+                                                                )
                                                                 .args(&argv)
                                                                 .status();
-                                                        terminal = ratatui::init();
-                                                        crate::app::enable_mouse_capture(
-                                                            state.config.ui.mouse_capture,
-                                                        );
-                                                        msg = Some(match result {
-                                                            Ok(st) if st.success() => format!(
-                                                                "容器 shell 已退出（返回码 0）: {}",
-                                                                c.name
-                                                            ),
-                                                            Ok(st) => format!(
-                                                                "docker exec 退出码 {:?}: {}",
-                                                                st.code(),
-                                                                c.name
-                                                            ),
-                                                            Err(e) => {
-                                                                format!("docker exec 失败: {e}")
-                                                            }
-                                                        });
+                                                            terminal = ratatui::init();
+                                                            crate::app::enable_mouse_capture(
+                                                                state.config.ui.mouse_capture,
+                                                            );
+                                                            msg = Some(match result {
+                                                                Ok(st) if st.success() => format!(
+                                                                    "容器 shell 已退出（返回码 0）: {}",
+                                                                    c.name
+                                                                ),
+                                                                Ok(st) => format!(
+                                                                    "docker exec 退出码 {:?}: {}",
+                                                                    st.code(),
+                                                                    c.name
+                                                                ),
+                                                                Err(e) => {
+                                                                    format!("docker exec 失败: {e}")
+                                                                }
+                                                            });
+                                                        }
                                                     }
                                                 }
                                                 Err(e) => msg = Some(e),

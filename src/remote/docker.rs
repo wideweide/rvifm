@@ -286,7 +286,9 @@ pub(crate) fn docker_logs_shell_command(
     follow: bool,
 ) -> Result<String, String> {
     let args = docker_logs_cli_args(container, tail, follow)?;
-    Ok(args
+    let mut cmd = vec!["docker".to_owned()];
+    cmd.extend(args);
+    Ok(cmd
         .iter()
         .map(|a| {
             if a.chars()
@@ -1777,7 +1779,7 @@ mod tests {
         assert!(docker_logs_cli_args("bad;name", 200, true).is_err());
         assert!(docker_logs_cli_args("web", 0, true).is_err());
         let shell = docker_logs_shell_command("web", 200, true).unwrap();
-        assert!(shell.starts_with("logs --timestamps --tail 200 --follow web"));
+        assert!(shell.starts_with("docker logs --timestamps --tail 200 --follow web"));
         assert!(!shell.contains("eval"));
 
         let argv = docker_shell_argv("web").unwrap();
