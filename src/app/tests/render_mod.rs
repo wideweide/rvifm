@@ -1038,22 +1038,28 @@ fn help_ux_5_status_bar_three_states_and_position_counter() {
 #[test]
 fn docker_2_container_select_overlay_lists_and_highlights() {
     let (_tmp, state) = make_state(1);
-    let mode = InputMode::DockerSelect {
-        d_pending: false,
-        cursor: 1,
-        containers: vec![
-            crate::remote::docker::DockerContainer {
-                name: "alpha".to_owned(),
-                status: "Up 2 hours".to_owned(),
-                image: "busybox:latest".to_owned(),
-            },
-            crate::remote::docker::DockerContainer {
-                name: "beta".to_owned(),
-                status: "Exited (0)".to_owned(),
-                image: "alpine:3".to_owned(),
-            },
-        ],
-    };
+    let mut docker_state = crate::app::docker_ui::DockerListState::new(vec![
+        crate::remote::docker::DockerContainer {
+            name: "alpha".to_owned(),
+            id: "aaaa1111bbbb2222".to_owned(),
+            status: "Up 2 hours".to_owned(),
+            image: "busybox:latest".to_owned(),
+            created: 86_400,
+            size_rw: Some(2048),
+            run_state: crate::remote::docker::ContainerRunState::Running,
+        },
+        crate::remote::docker::DockerContainer {
+            name: "beta".to_owned(),
+            id: "cccc3333dddd4444".to_owned(),
+            status: "Exited (0)".to_owned(),
+            image: "alpine:3".to_owned(),
+            created: 86_400,
+            size_rw: None,
+            run_state: crate::remote::docker::ContainerRunState::Stopped,
+        },
+    ]);
+    docker_state.cursor = 1;
+    let mode = InputMode::DockerSelect(docker_state);
     let mut t = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 20)).unwrap();
     t.draw(|frame| render(frame, &state, &mode, None)).unwrap();
     let b = t.backend().buffer().clone();
@@ -1061,10 +1067,12 @@ fn docker_2_container_select_overlay_lists_and_highlights() {
         .map(|y| (0..80u16).map(|x| b[(x, y)].symbol()).collect::<String>())
         .collect::<Vec<_>>()
         .join("\n");
-    let norm: String = all.chars().filter(|c| !c.is_whitespace()).collect();
-    assert!(norm.contains("Docker容器"), "标题: {all}");
+    assert!(all.contains("docker://"), "标题: {all}");
     assert!(all.contains("alpha") && all.contains("busybox:latest"));
-    assert!(all.contains("beta") && all.contains("Exited"));
+    assert!(all.contains("beta") && all.contains("alpine:3"));
+    assert!(!all.contains("Docker 容器"), "无边框/旧标题: {all}");
+    assert!(all.contains("2.0K"), "可写层大小列: {all}");
+    assert!(all.contains("●") && all.contains("○"), "状态图标: {all}");
     // 选中项（beta）整行反显。
     let beta_row = (0..20u16)
         .find(|&y| {
@@ -2950,4 +2958,152 @@ fn ux_fix_1219_highlight_query_spans_styled_preserves_base_style() {
         .expect("命中片段高亮");
     assert_eq!(hit.content.as_ref(), "src");
     assert_eq!(hit.style.fg, Some(Color::Black));
+}
+
+#[test]
+fn docker_ui_3_preview_logs_confirm_and_search_rendering() {
+    let (_tmp, state) = make_state(1);
+    let detail = crate::remote::docker::DockerContainerDetail {
+        name: "web".to_owned(),
+        id: "abcdef0123456789".to_owned(),
+        status: "running".to_owned(),
+        run_state: crate::remote::docker::ContainerRunState::Running,
+        image: "nginx:latest".to_owned(),
+        created: 86_400,
+        size_rw: Some(2048),
+        restart_policy: "unless-stopped".to_owned(),
+        restart_count: 1,
+        exit_code: Some(0),
+        command: "nginx -g daemon off;".to_owned(),
+        mounts: (0..5)
+            .map(|i| crate::remote::docker::DockerMountInfo {
+                source: format!("/host/{i}"),
+                target: format!("/data/{i}"),
+                typ: "bind".to_owned(),
+                rw: true,
+            })
+            .collect(),
+        ports: vec![],
+        networks: vec![],
+        logs: (0..7)
+            .map(|i| format!("2026-01-01T00:00:00Z line {i}"))
+            .collect(),
+    };
+    let dump_h = |mode: &InputMode, h: u16| -> String {
+        let mut t = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, h)).unwrap();
+        t.draw(|frame| render(frame, &state, mode, None)).unwrap();
+        let b = t.backend().buffer();
+        (0..h)
+            .map(|y| (0..80u16).map(|x| b[(x, y)].symbol()).collect::<String>())
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    let dump = |mode: &InputMode| -> String { dump_h(mode, 14) };
+    let compact = |s: &str| -> String { s.chars().filter(|c| !c.is_whitespace()).collect() };
+    let list_state = crate::app::docker_ui::DockerListState::new(vec![]);
+    let preview = InputMode::DockerPreview {
+        detail: detail.clone(),
+        scroll: 0,
+        count: None,
+        g_pending: false,
+        state: list_state.clone(),
+    };
+    let all = dump_h(&preview, 30);
+    assert!(all.contains("docker://web"), "{all}");
+    assert!(
+        all.contains("▸ Mounts (5)") && all.contains("… +2 more"),
+        "{all}"
+    );
+    assert!(
+        all.contains("▸ Ports (0)") && all.contains("▸ Networks (0)"),
+        "{all}"
+    );
+    assert!(
+        all.contains("▸ Logs (last 5 / 200)") && all.contains("line 6"),
+        "{all}"
+    );
+    assert!(!all.contains("line 1"), "只展示最近 5 行: {all}");
+    let all_compact = compact(&all);
+    assert!(all_compact.contains("DOCKERVIEW"), "{all}");
+    assert!(all_compact.contains("只读详情预览"), "{all}");
+
+    let scrolled = InputMode::DockerPreview {
+        detail: detail.clone(),
+        scroll: 1_000_000,
+        count: None,
+        g_pending: false,
+        state: list_state.clone(),
+    };
+    let bottom = dump(&scrolled);
+    assert!(bottom.contains("▸ Logs"), "{bottom}");
+    assert!(
+        !bottom.contains("docker://web"),
+        "滚动到底部后标题移出: {bottom}"
+    );
+
+    let logs = InputMode::DockerLogs {
+        container: "web".to_owned(),
+        lines: vec!["2026-01-01T00:00:00Z hello-log".to_owned()],
+        scroll: 0,
+        state: list_state.clone(),
+    };
+    let logs_all = dump(&logs);
+    assert!(logs_all.contains("hello-log"), "{logs_all}");
+    let logs_compact = compact(&logs_all);
+    assert!(logs_compact.contains("DOCKERLOGS"), "{logs_all}");
+    assert!(logs_compact.contains("只读日志快照"), "{logs_all}");
+    assert!(logs_compact.contains("无法打开外部终端"), "{logs_all}");
+
+    let confirm = InputMode::DockerConfirm {
+        action: crate::app::docker_ui::DockerConfirmAction::StopDelete,
+        container: crate::remote::docker::DockerContainer {
+            name: "web".to_owned(),
+            id: "abcdef0123456789".to_owned(),
+            status: "running".to_owned(),
+            image: "nginx:latest".to_owned(),
+            created: 86_400,
+            size_rw: Some(2048),
+            run_state: crate::remote::docker::ContainerRunState::Running,
+        },
+        state: list_state.clone(),
+    };
+    let confirm_all = dump(&confirm);
+    let confirm_compact = compact(&confirm_all);
+    assert!(confirm_compact.contains("停止并删除容器"), "{confirm_all}");
+    assert!(
+        confirm_compact.contains("确定停止并删除容器web"),
+        "{confirm_all}"
+    );
+    assert!(
+        confirm_compact.contains("确认") && confirm_compact.contains("取消"),
+        "{confirm_all}"
+    );
+
+    let mut search_state = list_state;
+    search_state.search = crate::app::docker_ui::DockerSearchState::Input {
+        query: "zzz".to_owned(),
+    };
+    let mut search_mode = InputMode::DockerSelect(search_state);
+    let search_all = dump(&search_mode);
+    let search_compact = compact(&search_all);
+    assert!(search_all.contains("docker://"), "{search_all}");
+    assert!(
+        search_compact.contains("DOCKER") && search_all.contains("/zzz"),
+        "{search_all}"
+    );
+    assert!(
+        search_compact.contains("0/0") && search_compact.contains("无匹配"),
+        "{search_all}"
+    );
+    // S2 保留 query 仍显示计数与无匹配提示。
+    if let InputMode::DockerSelect(st) = &mut search_mode {
+        st.search = crate::app::docker_ui::DockerSearchState::Normal {
+            query: "zzz".to_owned(),
+        };
+    }
+    let normal_all = dump(&search_mode);
+    assert!(
+        normal_all.contains("/zzz") && normal_all.contains("0/0"),
+        "{normal_all}"
+    );
 }

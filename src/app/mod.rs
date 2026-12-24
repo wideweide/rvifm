@@ -62,6 +62,7 @@ pub(crate) fn frecency_pane_for_jump(
     }
 }
 
+pub(crate) mod docker_ui;
 /// 判断按键是否请求退出：`q` 或 `Ctrl-C`。
 // AUDIT-5：app.rs 按职责分片（keys/exec/jobs/render/preview）——类型与
 // 事件循环 run() 留在根模块（子模块可见父模块私有项，零可见性改动）；
@@ -416,12 +417,28 @@ pub(crate) enum InputMode {
         normal: bool,
         g_pending: Option<usize>,
     },
-    /// DOCKER-2：`:docker` 容器选择器（运行中 + 已停止）；Enter 进入容器根。
-    DockerSelect {
-        cursor: usize,
-        containers: Vec<crate::remote::docker::DockerContainer>,
-        /// DOCKER-UI-2：`dd` 第一键已按下（再按 d 停止并删除）。
-        d_pending: bool,
+    /// DOCKER-UI-3：`:docker` 焦点栏容器列表（运行中 + 已停止）。
+    DockerSelect(docker_ui::DockerListState),
+    /// DOCKER-UI-3：容器操作确认（`dd`/`S`/`R`）；取消恢复原列表状态。
+    DockerConfirm {
+        action: docker_ui::DockerConfirmAction,
+        container: crate::remote::docker::DockerContainer,
+        state: docker_ui::DockerListState,
+    },
+    /// DOCKER-UI-3：`w` 只读详情预览。
+    DockerPreview {
+        detail: crate::remote::docker::DockerContainerDetail,
+        scroll: usize,
+        count: Option<usize>,
+        g_pending: bool,
+        state: docker_ui::DockerListState,
+    },
+    /// DOCKER-UI-3：`L` 外部终端失败时的只读日志快照兜底。
+    DockerLogs {
+        container: String,
+        lines: Vec<String>,
+        scroll: usize,
+        state: docker_ui::DockerListState,
     },
     /// 右键上下文菜单（FEAT-3）：`cursor` = 菜单内选中项；`anchor` = 触发
     /// 指针的终端坐标（RCLICK-UX：渲染与鼠标命中同源）；Enter 执行，
@@ -3222,11 +3239,9 @@ fn run_with_initial_mode(
                                     mode = InputMode::DupView { cursor: 0 };
                                 }
                                 Ok(ExecOutcome::DockerSelect { containers }) => {
-                                    mode = InputMode::DockerSelect {
-                                        cursor: 0,
-                                        containers,
-                                        d_pending: false,
-                                    };
+                                    mode = InputMode::DockerSelect(
+                                        docker_ui::DockerListState::new(containers),
+                                    );
                                 }
                                 Ok(ExecOutcome::EnterHelp) => {
                                     mode = InputMode::HelpView {
@@ -3723,72 +3738,626 @@ fn run_with_initial_mode(
                         }
                     }
                 }
-                InputMode::DockerSelect {
-                    cursor,
-                    containers,
-                    d_pending,
-                } => {
+                InputMode::DockerSelect(list) => {
                     if key.kind == KeyEventKind::Press {
-                        match key.code {
-                            KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('h') => {
-                                mode = InputMode::Normal
+                        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+                        let vh = viewport_h.saturating_sub(1).max(1) as usize;
+                        if list.search.is_input() {
+                            // S1：实时过滤输入。文本/退格编辑 query；j/k/↑↓ 移动高亮。
+                            match key.code {
+                                KeyCode::Esc => {
+                                    if let docker_ui::DockerSearchState::Input { query } =
+                                        list.search.clone()
+                                    {
+                                        list.search =
+                                            docker_ui::DockerSearchState::Normal { query };
+                                    }
+                                    msg = None;
+                                }
+                                KeyCode::Char('c') if ctrl => {
+                                    list.search = docker_ui::DockerSearchState::Off;
+                                    list.cursor = 0;
+                                    list.scroll = 0;
+                                    msg = None;
+                                }
+                                KeyCode::Enter => {
+                                    if list.visible_len() > 0 {
+                                        let full = list.selected_index().unwrap_or(0);
+                                        list.search = docker_ui::DockerSearchState::Off;
+                                        list.cursor = full;
+                                        list.adjust_scroll(vh);
+                                        msg = None;
+                                    }
+                                }
+                                KeyCode::Char('j') | KeyCode::Down if !ctrl => {
+                                    list.move_by(1, vh);
+                                }
+                                KeyCode::Char('k') | KeyCode::Up if !ctrl => {
+                                    list.move_by(-1, vh);
+                                }
+                                KeyCode::Backspace => {
+                                    if let docker_ui::DockerSearchState::Input { query } =
+                                        &mut list.search
+                                    {
+                                        query.pop();
+                                    }
+                                    list.cursor = 0;
+                                    list.clamp_cursor();
+                                    list.adjust_scroll(vh);
+                                }
+                                KeyCode::Char(ch) if !ctrl => {
+                                    if let docker_ui::DockerSearchState::Input { query } =
+                                        &mut list.search
+                                    {
+                                        query.push(ch);
+                                    }
+                                    list.cursor = 0;
+                                    list.clamp_cursor();
+                                    list.adjust_scroll(vh);
+                                }
+                                _ => {}
                             }
-                            KeyCode::Char('j') | KeyCode::Down => {
-                                *d_pending = false;
-                                *cursor = (*cursor + 1).min(containers.len().saturating_sub(1));
-                            }
-                            KeyCode::Char('k') | KeyCode::Up => {
-                                *d_pending = false;
-                                *cursor = cursor.saturating_sub(1);
-                            }
-                            KeyCode::Char('d') => {
-                                // DOCKER-UI-2：dd = 停止并删除容器（两键确认）。
-                                if *d_pending {
-                                    *d_pending = false;
-                                    if let Some(c) = containers.get(*cursor).cloned() {
-                                        let result = crate::remote::docker::DockerClient::connect()
-                                            .and_then(|cl| {
-                                                cl.stop_container(&c.name)?;
-                                                cl.remove_container(&c.name)
-                                            });
-                                        match result {
-                                            Ok(()) => {
-                                                msg = Some(format!("容器已停止并删除: {}", c.name));
-                                                containers.remove(*cursor);
-                                                *cursor = (*cursor)
-                                                    .min(containers.len().saturating_sub(1));
-                                            }
-                                            Err(e) => {
-                                                msg = Some(format!("docker: {e}"));
+                        } else {
+                            // S0 / S2：先处理 y 前缀第二键。
+                            let mut handled = false;
+                            if list.y_pending {
+                                if let KeyCode::Char(k @ ('y' | 'c' | 'n' | 'f')) = key.code
+                                    && !ctrl
+                                {
+                                    if let Some(c) = list.selected() {
+                                        let full_id = state.config.ui.docker_full_id;
+                                        if let Some((label, value)) =
+                                            docker_ui::docker_copy_value(&c, k, full_id)
+                                        {
+                                            if crate::app::exec::copy_to_clipboard(&value) {
+                                                msg = Some(format!("已复制{label}: {value}"));
+                                            } else {
+                                                msg = Some(format!("复制{label}失败"));
                                             }
                                         }
+                                    } else {
+                                        msg = Some("当前无选中容器".to_owned());
                                     }
+                                    list.y_pending = false;
+                                    handled = true;
                                 } else {
-                                    *d_pending = true;
-                                    msg = Some("再按 d 停止并删除该容器（Esc 取消）".to_owned());
+                                    list.y_pending = false;
                                 }
                             }
-                            KeyCode::Enter | KeyCode::Char('l') => {
-                                let picked = containers.get(*cursor).map(|c| c.name.clone());
-                                if picked.is_some() {
-                                    // DOCKER-UI-2：记住列表与原目录，容器根 `h` 可返回。
-                                    let base = state
-                                        .active_tab()
-                                        .focused_location()
-                                        .base_dir()
-                                        .to_path_buf();
-                                    state.active_tab_mut().docker_return =
-                                        Some((containers.clone(), *cursor, base));
+                            if !handled {
+                                // 数字前缀累积（S0/S2；搜索输入态另行处理）。
+                                if let KeyCode::Char(c) = key.code
+                                    && c.is_ascii_digit()
+                                    && !ctrl
+                                {
+                                    let digit = c.to_digit(10).unwrap_or(0) as usize;
+                                    list.count = Some(
+                                        list.count
+                                            .unwrap_or(0)
+                                            .saturating_mul(10)
+                                            .saturating_add(digit),
+                                    );
+                                    list.g_pending = false;
+                                    list.d_pending = false;
+                                    msg = None;
+                                    handled = true;
                                 }
-                                mode = InputMode::Normal;
-                                if let Some(name) = picked {
-                                    match docker_attach(&mut state, &name) {
-                                        Ok(m) => msg = Some(m),
-                                        Err(e) => msg = Some(e),
+                            }
+                            if !handled {
+                                let in_s2 = list.search.is_normal();
+                                match key.code {
+                                    KeyCode::Esc => {
+                                        list.count = None;
+                                        list.g_pending = false;
+                                        list.d_pending = false;
+                                        if in_s2 {
+                                            let sel = list.selected().map(|c| c.name);
+                                            list.search = docker_ui::DockerSearchState::Off;
+                                            list.cursor = sel
+                                                .and_then(|n| {
+                                                    list.containers.iter().position(|c| c.name == n)
+                                                })
+                                                .unwrap_or(0);
+                                            list.adjust_scroll(vh);
+                                            msg = None;
+                                        } else {
+                                            mode = InputMode::Normal;
+                                            msg = None;
+                                        }
+                                    }
+                                    KeyCode::Char('c') if ctrl => {
+                                        list.count = None;
+                                        list.g_pending = false;
+                                        list.d_pending = false;
+                                        if in_s2 {
+                                            let sel = list.selected().map(|c| c.name);
+                                            list.search = docker_ui::DockerSearchState::Off;
+                                            list.cursor = sel
+                                                .and_then(|n| {
+                                                    list.containers.iter().position(|c| c.name == n)
+                                                })
+                                                .unwrap_or(0);
+                                            list.adjust_scroll(vh);
+                                            msg = None;
+                                        } else {
+                                            mode = InputMode::Normal;
+                                            msg = None;
+                                        }
+                                    }
+                                    KeyCode::Char('h') | KeyCode::Left if in_s2 => {
+                                        let sel = list.selected().map(|c| c.name);
+                                        list.search = docker_ui::DockerSearchState::Off;
+                                        list.cursor = sel
+                                            .and_then(|n| {
+                                                list.containers.iter().position(|c| c.name == n)
+                                            })
+                                            .unwrap_or(0);
+                                        list.adjust_scroll(vh);
+                                        list.count = None;
+                                        list.g_pending = false;
+                                        msg = None;
+                                    }
+                                    KeyCode::Char('h') | KeyCode::Left | KeyCode::Char('q') => {
+                                        mode = InputMode::Normal;
+                                        msg = None;
+                                    }
+                                    KeyCode::Char('g') if !ctrl => {
+                                        if list.g_pending {
+                                            let target = list.count.take().unwrap_or(1);
+                                            let n = list.visible_len();
+                                            list.g_pending = false;
+                                            list.d_pending = false;
+                                            if n > 0 {
+                                                if target > n {
+                                                    msg = Some(format!(
+                                                        "跳至边界: 第 {target} 项不存在"
+                                                    ));
+                                                }
+                                                list.cursor = target.saturating_sub(1).min(n - 1);
+                                                list.adjust_scroll(vh);
+                                            }
+                                        } else {
+                                            list.g_pending = true;
+                                            list.d_pending = false;
+                                            // M NUM-JUMP：保留计数到第二键 g。
+                                        }
+                                    }
+                                    KeyCode::Char('G') if !ctrl => {
+                                        let n = list.visible_len();
+                                        list.g_pending = false;
+                                        list.d_pending = false;
+                                        if n > 0 {
+                                            let target =
+                                                list.count.take().filter(|c| *c > 0).unwrap_or(n);
+                                            if target > n {
+                                                msg =
+                                                    Some(format!("跳至边界: 第 {target} 项不存在"));
+                                            }
+                                            list.cursor = target.saturating_sub(1).min(n - 1);
+                                            list.adjust_scroll(vh);
+                                        } else {
+                                            list.count = None;
+                                        }
+                                    }
+                                    KeyCode::Char('j') | KeyCode::Down if !ctrl => {
+                                        let n = list.count.take().filter(|n| *n > 0).unwrap_or(1)
+                                            as isize;
+                                        list.g_pending = false;
+                                        list.d_pending = false;
+                                        list.move_by(n, vh);
+                                    }
+                                    KeyCode::Char('k') | KeyCode::Up if !ctrl => {
+                                        let n = list.count.take().filter(|n| *n > 0).unwrap_or(1)
+                                            as isize;
+                                        list.g_pending = false;
+                                        list.d_pending = false;
+                                        list.move_by(-n, vh);
+                                    }
+                                    KeyCode::Char('/') if !ctrl => {
+                                        let kept = match &list.search {
+                                            docker_ui::DockerSearchState::Normal { query } => {
+                                                query.clone()
+                                            }
+                                            _ => String::new(),
+                                        };
+                                        let fresh = kept.is_empty();
+                                        list.search =
+                                            docker_ui::DockerSearchState::Input { query: kept };
+                                        if fresh {
+                                            list.cursor = 0;
+                                            list.scroll = 0;
+                                        }
+                                        list.count = None;
+                                        list.g_pending = false;
+                                        list.d_pending = false;
+                                        msg = None;
+                                    }
+                                    KeyCode::Char('n') | KeyCode::Char('N') if !ctrl => {
+                                        list.g_pending = false;
+                                        list.d_pending = false;
+                                        list.count = None;
+                                        if in_s2 {
+                                            let n = list.visible_len();
+                                            if n > 0 {
+                                                let next = key.code == KeyCode::Char('n');
+                                                list.cursor = if next {
+                                                    (list.cursor + 1) % n
+                                                } else {
+                                                    (list.cursor + n - 1) % n
+                                                };
+                                                list.adjust_scroll(vh);
+                                                msg = None;
+                                            }
+                                        } else {
+                                            msg = Some(
+                                                "无活动搜索（按 / 搜索容器名/镜像名）".to_owned(),
+                                            );
+                                        }
+                                    }
+                                    KeyCode::Char('y') if !ctrl => {
+                                        list.g_pending = false;
+                                        list.d_pending = false;
+                                        list.count = None;
+                                        list.y_pending = true;
+                                        msg = Some(
+                                            "y: y=容器名 c=容器ID n=镜像名 f=docker://名"
+                                                .to_owned(),
+                                        );
+                                    }
+                                    KeyCode::Char('d') if !ctrl => {
+                                        list.g_pending = false;
+                                        list.count = None;
+                                        if list.d_pending {
+                                            list.d_pending = false;
+                                            if let Some(c) = list.selected() {
+                                                let st = list.clone();
+                                                mode = InputMode::DockerConfirm {
+                                                    action:
+                                                        docker_ui::DockerConfirmAction::StopDelete,
+                                                    container: c,
+                                                    state: st,
+                                                };
+                                                msg = None;
+                                            }
+                                        } else {
+                                            list.d_pending = true;
+                                            msg =
+                                                Some("再按 d 停止并删除（将要求确认）".to_owned());
+                                        }
+                                    }
+                                    KeyCode::Char('S') if !ctrl => {
+                                        list.g_pending = false;
+                                        list.d_pending = false;
+                                        list.count = None;
+                                        if let Some(c) = list.selected() {
+                                            let st = list.clone();
+                                            mode = InputMode::DockerConfirm {
+                                                action: docker_ui::DockerConfirmAction::Stop,
+                                                container: c,
+                                                state: st,
+                                            };
+                                            msg = None;
+                                        } else {
+                                            msg = Some("当前无选中容器".to_owned());
+                                        }
+                                    }
+                                    KeyCode::Char('R') if !ctrl => {
+                                        list.g_pending = false;
+                                        list.d_pending = false;
+                                        list.count = None;
+                                        if let Some(c) = list.selected() {
+                                            let st = list.clone();
+                                            mode = InputMode::DockerConfirm {
+                                                action: docker_ui::DockerConfirmAction::Restart,
+                                                container: c,
+                                                state: st,
+                                            };
+                                            msg = None;
+                                        } else {
+                                            msg = Some("当前无选中容器".to_owned());
+                                        }
+                                    }
+                                    KeyCode::Char('L') if !ctrl => {
+                                        let count = list.count.take();
+                                        list.g_pending = false;
+                                        list.d_pending = false;
+                                        let tail = count.unwrap_or(200);
+                                        if let Err(e) =
+                                            crate::remote::docker::validate_log_tail(tail)
+                                        {
+                                            msg = Some(e);
+                                        } else if let Some(c) = list.selected() {
+                                            match crate::remote::docker::launch_logs_terminal(
+                                                &c.name, tail,
+                                            ) {
+                                                Ok(()) => {
+                                                    msg = Some(format!(
+                                                        "日志窗口已打开: {}（最近 {tail} 行，--follow）",
+                                                        c.name
+                                                    ));
+                                                }
+                                                Err(_e) => {
+                                                    // 兜底：内嵌只读日志快照 + 提示「无法打开外部终端」。
+                                                    let lines =
+                                                        crate::remote::docker::fetch_logs_snapshot(
+                                                            &c.name, tail,
+                                                        )
+                                                        .unwrap_or_else(|err| {
+                                                            vec![format!("无法获取日志快照: {err}")]
+                                                        });
+                                                    let st = list.clone();
+                                                    let name = c.name.clone();
+                                                    mode = InputMode::DockerLogs {
+                                                        container: name,
+                                                        lines,
+                                                        scroll: 0,
+                                                        state: st,
+                                                    };
+                                                    msg = Some(
+                                                        "无法打开外部终端（内嵌只读日志快照）"
+                                                            .to_owned(),
+                                                    );
+                                                }
+                                            }
+                                        } else {
+                                            msg = Some("当前无选中容器".to_owned());
+                                        }
+                                    }
+                                    KeyCode::Char('s') if !ctrl => {
+                                        list.g_pending = false;
+                                        list.d_pending = false;
+                                        list.count = None;
+                                        if let Some(c) = list.selected() {
+                                            match crate::remote::docker::docker_shell_argv(&c.name)
+                                            {
+                                                Ok(argv) => {
+                                                    #[cfg(test)]
+                                                    {
+                                                        let _ = argv;
+                                                        msg = Some(format!(
+                                                            "docker shell (测试环境不执行): {}",
+                                                            c.name
+                                                        ));
+                                                    }
+                                                    #[cfg(not(test))]
+                                                    {
+                                                        ratatui::restore();
+                                                        let result =
+                                                            std::process::Command::new("docker")
+                                                                .args(&argv)
+                                                                .status();
+                                                        terminal = ratatui::init();
+                                                        crate::app::enable_mouse_capture(
+                                                            state.config.ui.mouse_capture,
+                                                        );
+                                                        msg = Some(match result {
+                                                            Ok(st) if st.success() => format!(
+                                                                "容器 shell 已退出（返回码 0）: {}",
+                                                                c.name
+                                                            ),
+                                                            Ok(st) => format!(
+                                                                "docker exec 退出码 {:?}: {}",
+                                                                st.code(),
+                                                                c.name
+                                                            ),
+                                                            Err(e) => {
+                                                                format!("docker exec 失败: {e}")
+                                                            }
+                                                        });
+                                                    }
+                                                }
+                                                Err(e) => msg = Some(e),
+                                            }
+                                        } else {
+                                            msg = Some("当前无选中容器".to_owned());
+                                        }
+                                    }
+                                    KeyCode::Char('w') if !ctrl => {
+                                        list.g_pending = false;
+                                        list.d_pending = false;
+                                        list.count = None;
+                                        if let Some(c) = list.selected() {
+                                            match crate::remote::docker::DockerClient::connect()
+                                                .and_then(|cl| cl.container_detail(&c.name))
+                                            {
+                                                Ok(detail) => {
+                                                    let st = list.clone();
+                                                    mode = InputMode::DockerPreview {
+                                                        detail,
+                                                        scroll: 0,
+                                                        count: None,
+                                                        g_pending: false,
+                                                        state: st,
+                                                    };
+                                                    msg = None;
+                                                }
+                                                Err(e) => msg = Some(format!("docker: {e}")),
+                                            }
+                                        } else {
+                                            msg = Some("当前无选中容器".to_owned());
+                                        }
+                                    }
+                                    KeyCode::Enter | KeyCode::Char('l') if !ctrl => {
+                                        let sel = list.selected().map(|c| c.name);
+                                        if let Some(name) = sel {
+                                            // DOCKER-UI-2：记住列表与原目录，容器根 `h` 可返回。
+                                            let full_idx = list.selected_index().unwrap_or(0);
+                                            let base = state
+                                                .active_tab()
+                                                .focused_location()
+                                                .base_dir()
+                                                .to_path_buf();
+                                            state.active_tab_mut().docker_return =
+                                                Some((list.containers.clone(), full_idx, base));
+                                            mode = InputMode::Normal;
+                                            match docker_attach(&mut state, &name) {
+                                                Ok(m) => msg = Some(m),
+                                                Err(e) => msg = Some(e),
+                                            }
+                                        } else {
+                                            msg = Some("当前无选中容器".to_owned());
+                                        }
+                                    }
+                                    _ => {
+                                        list.g_pending = false;
+                                        list.d_pending = false;
+                                        list.count = None;
                                     }
                                 }
                             }
-                            _ => *d_pending = false,
+                        }
+                    }
+                }
+                InputMode::DockerConfirm {
+                    action,
+                    container,
+                    state: list,
+                } => {
+                    if key.kind == KeyEventKind::Press {
+                        let action = *action;
+                        match key.code {
+                            KeyCode::Char('y') | KeyCode::Char('Y') | KeyCode::Enter => {
+                                let container = container.clone();
+                                let result = crate::remote::docker::DockerClient::connect()
+                                    .and_then(|cl| match action {
+                                        docker_ui::DockerConfirmAction::StopDelete => {
+                                            cl.stop_container(&container.name)?;
+                                            cl.remove_container(&container.name)
+                                        }
+                                        docker_ui::DockerConfirmAction::Stop => {
+                                            cl.stop_container(&container.name)
+                                        }
+                                        docker_ui::DockerConfirmAction::Restart => {
+                                            cl.restart_container(&container.name)
+                                        }
+                                    });
+                                let mut st = list.clone();
+                                match result {
+                                    Ok(()) => {
+                                        docker_ui::apply_docker_action_result(
+                                            &mut st,
+                                            action,
+                                            &container.name,
+                                        );
+                                        st.adjust_scroll(viewport_h as usize);
+                                        mode = InputMode::DockerSelect(st);
+                                        msg = Some(action.done_msg(&container.name));
+                                    }
+                                    Err(e) => {
+                                        // 失败：列表/光标/滚动/搜索状态保持操作前一致。
+                                        mode = InputMode::DockerSelect(st);
+                                        msg = Some(format!("docker: {e}"));
+                                    }
+                                }
+                            }
+                            _ => {
+                                let st = list.clone();
+                                mode = InputMode::DockerSelect(st);
+                                msg = Some("已取消".to_owned());
+                            }
+                        }
+                    }
+                }
+                InputMode::DockerPreview {
+                    detail,
+                    scroll,
+                    count,
+                    g_pending,
+                    state: list,
+                } => {
+                    if key.kind == KeyEventKind::Press {
+                        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+                        let term_w = terminal.size().map(|s| s.width).unwrap_or(80);
+                        let total = docker_ui::build_detail_lines(detail, term_w).len();
+                        let max_scroll = total.saturating_sub(viewport_h as usize);
+                        *scroll = (*scroll).min(max_scroll);
+                        let mut handled = false;
+                        if let KeyCode::Char(c) = key.code
+                            && c.is_ascii_digit()
+                            && !ctrl
+                        {
+                            let digit = c.to_digit(10).unwrap_or(0) as usize;
+                            *count =
+                                Some(count.unwrap_or(0).saturating_mul(10).saturating_add(digit));
+                            *g_pending = false;
+                            handled = true;
+                        }
+                        if !handled {
+                            match key.code {
+                                KeyCode::Esc
+                                | KeyCode::Char('q')
+                                | KeyCode::Char('w')
+                                | KeyCode::Char('h') => {
+                                    let st = list.clone();
+                                    mode = InputMode::DockerSelect(st);
+                                    msg = None;
+                                }
+                                KeyCode::Char('j') | KeyCode::Down if !ctrl => {
+                                    let n = count.take().filter(|n| *n > 0).unwrap_or(1);
+                                    *g_pending = false;
+                                    *scroll = scroll.saturating_add(n).min(max_scroll);
+                                }
+                                KeyCode::Char('k') | KeyCode::Up if !ctrl => {
+                                    let n = count.take().filter(|n| *n > 0).unwrap_or(1);
+                                    *g_pending = false;
+                                    *scroll = scroll.saturating_sub(n).min(max_scroll);
+                                }
+                                KeyCode::Char('G') if !ctrl => {
+                                    let target = count.take().filter(|n| *n > 0);
+                                    *g_pending = false;
+                                    *scroll = target
+                                        .map(|n| n.saturating_sub(1).min(max_scroll))
+                                        .unwrap_or(max_scroll);
+                                }
+                                KeyCode::Char('g') if !ctrl => {
+                                    if *g_pending {
+                                        let target = count.take().unwrap_or(1);
+                                        *g_pending = false;
+                                        *scroll = target.saturating_sub(1).min(max_scroll);
+                                    } else {
+                                        *g_pending = true;
+                                    }
+                                }
+                                _ => {
+                                    *g_pending = false;
+                                    *count = None;
+                                }
+                            }
+                        }
+                    }
+                }
+                InputMode::DockerLogs {
+                    lines: log_lines,
+                    scroll,
+                    state: list,
+                    ..
+                } => {
+                    if key.kind == KeyEventKind::Press {
+                        let total = 2 + if log_lines.is_empty() {
+                            1
+                        } else {
+                            log_lines.len()
+                        };
+                        let max_scroll = total.saturating_sub(viewport_h as usize);
+                        *scroll = (*scroll).min(max_scroll);
+                        match key.code {
+                            KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('h') => {
+                                let st = list.clone();
+                                mode = InputMode::DockerSelect(st);
+                                msg = None;
+                            }
+                            KeyCode::Char('j') | KeyCode::Down => {
+                                *scroll = scroll.saturating_add(1).min(max_scroll);
+                            }
+                            KeyCode::Char('k') | KeyCode::Up => {
+                                *scroll = scroll.saturating_sub(1).min(max_scroll);
+                            }
+                            KeyCode::Char('G') => *scroll = max_scroll,
+                            KeyCode::Char('g') => {
+                                // gg：两键序列；首键置 0（单键回顶语义可接受）。
+                                *scroll = 0;
+                            }
+                            _ => {}
                         }
                     }
                 }
@@ -4118,11 +4687,10 @@ fn run_with_initial_mode(
                             if let Some((containers, cursor, _)) =
                                 state.active_tab_mut().docker_return.take()
                             {
-                                mode = InputMode::DockerSelect {
-                                    cursor,
-                                    containers,
-                                    d_pending: false,
-                                };
+                                let mut st = docker_ui::DockerListState::new(containers);
+                                st.cursor = cursor;
+                                st.clamp_cursor();
+                                mode = InputMode::DockerSelect(st);
                             }
                         }
                         Outcome::Quit => {

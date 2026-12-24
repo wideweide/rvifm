@@ -5075,3 +5075,15 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 
 - `DockerClient::stop_container` / `remove_container`（bollard）已加入；`DockerSelect` 支持 `dd` 两键停止并删除（第二键前状态栏提示，删除后从列表即时移除并钳制光标）。容器列表改为渲染在焦点栏内（目录列表风格边框 + 容器图标，名称/镜像超长缩减）。`h` 从容器返回列表：进入时把容器列表/光标/原目录存入 `Tab.docker_return`，容器根目录按 `h`/← 导航回原目录并重新打开列表（`Outcome::ReopenDockerSelect`）。容器内预览：远端位置在 `w` 开启后按 key 防抖下载成员到临时副本（复用 `archive_preview_*` 槽位），`preview_target` 直接使用该副本，标题/内容与目录浏览同源；离开远端或关闭预览时清理。
 - 全量回归：1237/1238 通过；`ux_fix_1220_6_deb_async_index_progress_persistent_cache` 在满载时超时失败、单跑通过（既有时间敏感 flake）。
+
+## DOCKER-UI-3 — 容器列表与只读管理视图重做（2026-12-24 用户要求）
+
+- **作用域与键位冲突**：容器列表沿用 `InputMode::DockerSelect` 局部按键处理，不修改全局 `Keymap`/用户显式绑定，也不新增全局动作；因此 `yy/yn/yf/yc/w/R/dd/gg/G///n/N` 等全局/列表键在容器列表内的语义由模式内局部规则决定，退出列表即恢复。`s`/`S` 原本为 raw 键处理，`S` 在列表内映射为停止确认，`s` 为容器 shell；列表内不提供单键网络写操作。
+- **`yn` 语义变更**：目录列表 `yn` 复制名称/basename；容器列表若仍复制容器名会与 `yy` 重复，因此容器列表 `yn` 改为镜像名，`yy` 保持容器名；在 DOCKER-CONTRACT §10.3 记录。
+- **数据列**：大小列取容器可写层 `SizeRw`（list `size=true`），不用镜像/根文件系统大小；状态单字符图标 `●`/`○`/`◌` 不仅靠颜色；时间取 `Created` 复用 `format_mtime` 与列表日期格式降级。
+- **确认**：`dd`/`S`/`R` 共用既有确认弹窗组件；取消/失败不改变列表、光标、滚动与搜索状态。
+- **安全**：日志与 shell 命令均以 argv 或既有 `shell_quote` 构造，不 `eval`；容器名先校验字符集/长度，行数限制 `1..=10000`；复制内容去除换行/控制字符/ANSI。
+- **验证边界**：自动化环境无真实 Docker daemon/真实终端，真实复验标记人工 deferred；以确定性纯函数与 TestBackend 渲染/按键回归覆盖契约行为。
+- **可配置完整 ID**：`[ui] docker_full_id = true` 时 `yc` 复制完整 ID，默认 false 复制 12 位短 ID；容器列表内的 `yn` 固定复制镜像名，`yy` 复制容器名。
+- **实现落点**：`src/app/docker_ui.rs`（搜索/复制/预览行/确认结果）、`src/remote/docker.rs`（列表补齐/详情/日志/argv/终端计划）、`src/app/mod.rs`（模式内局部按键）与 `src/app/render.rs`（列表/预览/日志/确认渲染）；日期列在窄栏按 Full(≥55)/Short(≥47)/隐藏 降级，优先保留 `名称(镜像)` 可读。
+- **确定性覆盖**：`docker_ui_3_*`（搜索/复制/预览/命令安全/终端优先级/确认结果）与 `docker_ui_3_preview_logs_confirm_and_search_rendering`（TestBackend）；更新旧 `docker_2_container_select_overlay_lists_and_highlights` 适配新列。

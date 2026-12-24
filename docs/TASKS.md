@@ -2520,3 +2520,14 @@
 - [x] DOCKER-UI-2-1 `:docker` 改为焦点栏容器列表：目录列表样式 + 容器图标；名称=容器名(镜像名) 超长缩减；`l`/`Enter` 进入容器、`h` 返回列表、`dd` 停止并删除（确认）；不支持 `yy`/`p`（见 DOCKER-CONTRACT §10）（2026-12-23 完成：列表渲染在焦点栏内且 `dd` 停止并删除；Enter/l 进入时保存 `docker_return`，容器根 `h`/← 恢复列表与光标；`yy`/`p` 在列表模式无绑定。TestBackend 渲染回归 `docker_2_container_select_overlay_lists_and_highlights`；真实容器复验归 DU-M）
 - [x] DOCKER-UI-2-2 容器内 `w` 预览对齐目录浏览：RemoteFs 读取焦点文件到临时只读副本并渲染（标题/内容同源），不再显示「预览准备中」（见 DOCKER-CONTRACT §10；2026-12-23 完成：主循环按 key 防抖下载远端成员到临时副本并复用查看器；回归 `docker_ui_2_remote_preview_target_uses_temp_copy`；真实容器复验归 DU-M）
 - [x] DOCKER-UI-2-3 容器内文本文件打开走 opener 分层：`remote_open_file` 不再直接 `system_open`，与物理文件同源（默认 vim），副本修改自动上传（2026-12-23 完成：`open_with_layers` + `pending_external`/新窗口分支）
+
+## DOCKER-UI-3 — 容器列表与只读管理视图重做（2026-12-24 用户要求；见 DOCKER-CONTRACT §10 / NOTES「DOCKER-UI-3」）
+
+> 来源：用户要求把 `:docker` 改为焦点栏无边框容器列表（标题 `docker://`、状态/名称(镜像)/可写层大小/创建时间列），支持 `gg/G/Ngg/NG`、`/` 模糊搜索与 `n/N`、复制键 `yy/yc/yn/yf`、`w` 只读富预览、`L/NL` 日志与 `s` shell、`dd/S/R` 确认及键位冲突审计。编号冲突检查：`DOCKER-UI-3` 前缀零命中。不新增框架；不发版。
+
+- [x] DOCKER-UI-3-1 容器数据与列表重做：`:docker` 列表补齐 ID/状态/`SizeRw`/`Created`/镜像/命令等数据；焦点栏无边框标题 `docker://` + 状态图标/名称(镜像)/大小/时间列、截断与焦点样式、仅清焦点栏无重影；`gg/G/Ngg/NG`、`/` 模糊搜索 S0/S1/S2、`n/N` 提示（2026-12-24 完成：列表渲染/搜索状态/导航与 TestBackend 回归 `docker_2_container_select_overlay_lists_and_highlights`、`docker_ui_3_*`）。
+- [x] DOCKER-UI-3-2 复制键：容器列表作用域 `yy`=容器名、`yc`=短/可配置全 ID、`yn`=镜像名（与目录 `yn` 区分）、`yf`=docker://名；清洗文本、状态提示；不改全局键位（2026-12-24 完成：`docker_copy_value`/`sanitize_clipboard_text` 回归；`yc` 支持 `[ui] docker_full_id`）。
+- [x] DOCKER-UI-3-3 `w` 只读富预览：头部 docker:///状态/ID/镜像/SizeRw/created/restart/exit/cmd；英文分区标题与条目缩进、前 3 + `… +N more`、空值 `—`、窄栏单列、颜色辅助、j/k/gg/G 滚动（2026-12-24 完成：`build_detail_lines` 与 TestBackend 回归）。
+- [x] DOCKER-UI-3-4 `L`/`NL` 日志与 `s` shell：`--timestamps --follow --tail N`，N 校验 1..=10000，安全 argv/无 eval；tmux 新窗口 `logs:<container>` → `$TERMINAL`/`x-terminal-emulator` → 内嵌只读快照兜底「无法打开外部终端」；`s` bash→sh 检测；仅消除容器列表模式内冲突（2026-12-24 完成：`logs_launch_plans`/argv/校验/兜底快照与提示回归）。
+- [x] DOCKER-UI-3-5 `dd`/`S`/`R` 确认与 `s` 无单键网络写：复用 confirm 弹窗，确认后 stop/restart/stop+remove，取消/失败状态不变；无单键网络写操作；容器内 DOCKER-UI-2 行为保留（2026-12-24 完成：确认弹窗/应用结果与渲染回归）。
+- [deferred] DOCKER-UI-3-M 真实 Docker daemon 与真实终端复验容器列表/预览/日志窗口/shell/确认操作（人工验收 deferred；无 daemon 的自动化环境由 TestBackend 与纯函数回归覆盖）。

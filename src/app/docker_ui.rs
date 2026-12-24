@@ -1,0 +1,828 @@
+//! DOCKER-UI-3：容器列表状态、模糊搜索、复制内容与只读预览行构造。
+//!
+//! 行为契约见 `docs/DOCKER-CONTRACT.md` §10；本模块保持纯函数/纯状态，
+//! 便于 TestBackend 与确定性单测覆盖（无真实 Docker daemon 依赖）。
+
+use super::*;
+use crate::remote::docker::{
+    ContainerRunState, DockerContainer, DockerContainerDetail, DockerMountInfo, DockerNetworkInfo,
+    DockerPortInfo,
+};
+use crate::tab::format_size;
+
+/// DOCKER-CONTRACT §10.6：需确认的容器操作。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DockerConfirmAction {
+    StopDelete,
+    Stop,
+    Restart,
+}
+
+impl DockerConfirmAction {
+    pub(crate) fn title(self) -> &'static str {
+        match self {
+            Self::StopDelete => "停止并删除容器",
+            Self::Stop => "停止容器",
+            Self::Restart => "重启容器",
+        }
+    }
+
+    pub(crate) fn question(self, name: &str) -> String {
+        match self {
+            Self::StopDelete => format!("确定停止并删除容器 {} ？此操作不可撤销", name),
+            Self::Stop => format!("确定停止容器 {} ？", name),
+            Self::Restart => format!("确定重启容器 {} ？", name),
+        }
+    }
+
+    pub(crate) fn done_msg(self, name: &str) -> String {
+        match self {
+            Self::StopDelete => format!("容器已停止并删除: {name}"),
+            Self::Stop => format!("容器已停止: {name}"),
+            Self::Restart => format!("容器已重启: {name}"),
+        }
+    }
+}
+
+/// 在确认操作成功后更新列表状态（删除移除条目；停止/重启更新状态）。
+/// 失败/取消路径不调用本函数，保证 TUI 状态与操作前一致。
+pub(crate) fn apply_docker_action_result(
+    list: &mut DockerListState,
+    action: DockerConfirmAction,
+    name: &str,
+) {
+    match action {
+        DockerConfirmAction::StopDelete => {
+            list.containers.retain(|c| c.name != name);
+        }
+        DockerConfirmAction::Stop => {
+            for c in list.containers.iter_mut().filter(|c| c.name == name) {
+                c.run_state = ContainerRunState::Stopped;
+                c.status = "Exited".to_owned();
+            }
+        }
+        DockerConfirmAction::Restart => {
+            for c in list.containers.iter_mut().filter(|c| c.name == name) {
+                c.run_state = ContainerRunState::Running;
+                c.status = "Up".to_owned();
+            }
+        }
+    }
+    list.clamp_cursor();
+}
+
+/// DOCKER-CONTRACT §10.2：搜索三态（S0 Off / S1 Input / S2 Normal 保留 query）。
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub(crate) enum DockerSearchState {
+    #[default]
+    Off,
+    Input {
+        query: String,
+    },
+    Normal {
+        query: String,
+    },
+}
+
+impl DockerSearchState {
+    pub(crate) fn query(&self) -> Option<&str> {
+        match self {
+            Self::Off => None,
+            Self::Input { query } | Self::Normal { query } => Some(query.as_str()),
+        }
+    }
+
+    pub(crate) fn is_input(&self) -> bool {
+        matches!(self, Self::Input { .. })
+    }
+
+    pub(crate) fn is_normal(&self) -> bool {
+        matches!(self, Self::Normal { .. })
+    }
+}
+
+/// 容器列表可变状态（DockerSelect / 确认 / 预览 / 日志共享，取消后原样恢复）。
+#[derive(Debug, Clone, PartialEq, Default)]
+pub(crate) struct DockerListState {
+    pub cursor: usize,
+    pub containers: Vec<DockerContainer>,
+    pub scroll: usize,
+    pub search: DockerSearchState,
+    pub count: Option<usize>,
+    pub g_pending: bool,
+    pub y_pending: bool,
+    pub d_pending: bool,
+}
+
+impl DockerListState {
+    pub(crate) fn new(containers: Vec<DockerContainer>) -> Self {
+        Self {
+            containers,
+            ..Self::default()
+        }
+    }
+
+    /// 模糊过滤：query 为空（或非搜索/空串）返回全部下标。
+    pub(crate) fn visible_indices(&self) -> Vec<usize> {
+        let q = self.search.query().unwrap_or("").trim();
+        if q.is_empty() {
+            return (0..self.containers.len()).collect();
+        }
+        self.containers
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| fuzzy_match_container(c, q))
+            .map(|(i, _)| i)
+            .collect()
+    }
+
+    pub(crate) fn visible_len(&self) -> usize {
+        self.visible_indices().len()
+    }
+
+    /// 当前高亮条目（cursor 对可见结果下标）。
+    pub(crate) fn selected(&self) -> Option<DockerContainer> {
+        let idx = self.visible_indices();
+        idx.get(self.cursor)
+            .and_then(|&i| self.containers.get(i))
+            .cloned()
+    }
+
+    pub(crate) fn selected_index(&self) -> Option<usize> {
+        self.visible_indices().get(self.cursor).copied()
+    }
+
+    /// 过滤后光标越界时钳制；空结果 cursor=0。
+    pub(crate) fn clamp_cursor(&mut self) {
+        let n = self.visible_len();
+        if n == 0 {
+            self.cursor = 0;
+            self.scroll = 0;
+        } else {
+            self.cursor = self.cursor.min(n - 1);
+            self.scroll = self.scroll.min(self.cursor);
+        }
+    }
+
+    /// 将 cursor/scroll 调整到可视高度内（sticky 视口）。
+    pub(crate) fn adjust_scroll(&mut self, viewport_h: usize) {
+        let h = viewport_h.max(1);
+        let n = self.visible_len();
+        if n == 0 {
+            self.scroll = 0;
+            return;
+        }
+        self.cursor = self.cursor.min(n - 1);
+        if self.cursor < self.scroll {
+            self.scroll = self.cursor;
+        } else if self.cursor >= self.scroll.saturating_add(h) {
+            self.scroll = self.cursor + 1 - h;
+        }
+    }
+
+    pub(crate) fn move_by(&mut self, delta: isize, viewport_h: usize) {
+        let n = self.visible_len();
+        if n == 0 {
+            self.cursor = 0;
+            self.scroll = 0;
+            return;
+        }
+        let cur = self.cursor as isize + delta;
+        self.cursor = cur.clamp(0, (n - 1) as isize) as usize;
+        self.adjust_scroll(viewport_h);
+    }
+}
+
+/// 大小写不敏感子序列模糊匹配（容器列表 `/` 搜索）。
+pub(crate) fn fuzzy_match(haystack: &str, query: &str) -> bool {
+    let q: Vec<char> = query
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .flat_map(|c| c.to_lowercase())
+        .collect();
+    if q.is_empty() {
+        return true;
+    }
+    let mut qi = 0usize;
+    for hc in haystack.chars().flat_map(|c| c.to_lowercase()) {
+        if hc == q[qi] {
+            qi += 1;
+            if qi == q.len() {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// 容器名 + 镜像名联合匹配（DOCKER-CONTRACT §10.2）。
+pub(crate) fn fuzzy_match_container(c: &DockerContainer, query: &str) -> bool {
+    fuzzy_match(&c.name, query) || fuzzy_match(&c.image, query)
+}
+
+/// 复制键内容（DOCKER-CONTRACT §10.3）：`yy` 容器名、`yc` ID、`yn` 镜像名、`yf` docker://名。
+pub(crate) fn docker_copy_value(
+    c: &DockerContainer,
+    key: char,
+    full_id: bool,
+) -> Option<(&'static str, String)> {
+    let raw = match key {
+        'y' => ("容器名", c.name.clone()),
+        'c' => (
+            "容器ID",
+            if full_id {
+                if c.id.is_empty() {
+                    c.name.clone()
+                } else {
+                    c.id.clone()
+                }
+            } else {
+                c.short_id()
+            },
+        ),
+        'n' => ("镜像名", c.image.clone()),
+        'f' => ("容器路径", format!("docker://{}", c.name)),
+        _ => return None,
+    };
+    let sanitized = crate::remote::docker::sanitize_clipboard_text(&raw.1);
+    Some((raw.0, sanitized))
+}
+
+/// 截断到显示宽度，超出加 `…`（不换行）。
+pub(crate) fn truncate_width(text: &str, width: usize) -> String {
+    use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+    if width == 0 {
+        return String::new();
+    }
+    if text.width() <= width {
+        return text.to_owned();
+    }
+    let mut out = String::new();
+    let mut used = 0usize;
+    for c in text.chars() {
+        let w = c.width().unwrap_or(0);
+        if used + w + 1 > width {
+            break;
+        }
+        out.push(c);
+        used += w;
+    }
+    out.push('…');
+    out
+}
+
+fn key_span(text: impl Into<String>) -> Span<'static> {
+    Span::styled(text.into(), Style::new().fg(Color::Cyan))
+}
+
+fn value_span(text: impl Into<String>) -> Span<'static> {
+    Span::styled(text.into(), Style::new().fg(Color::White))
+}
+
+fn dim_span(text: impl Into<String>) -> Span<'static> {
+    Span::styled(text.into(), Style::new().fg(Color::DarkGray))
+}
+
+fn section_title(title: impl Into<String>) -> Line<'static> {
+    Line::from(Span::styled(
+        title.into(),
+        Style::new().fg(Color::Yellow).add_modifier(Modifier::BOLD),
+    ))
+}
+
+fn state_value_span(state: ContainerRunState, text: String) -> Span<'static> {
+    let color = match state {
+        ContainerRunState::Running => Color::Green,
+        ContainerRunState::Stopped => Color::DarkGray,
+        ContainerRunState::Other => Color::Yellow,
+    };
+    Span::styled(text, Style::new().fg(color))
+}
+
+fn header_field(key: &'static str, value: String, value_style: Style) -> Vec<Span<'static>> {
+    vec![
+        key_span(format!("{key}: ")),
+        Span::styled(value, value_style),
+    ]
+}
+
+fn join_header_fields(
+    fields: Vec<Vec<Span<'static>>>,
+    width: usize,
+    single_column: bool,
+) -> Vec<Line<'static>> {
+    if single_column {
+        return fields
+            .into_iter()
+            .map(|mut f| {
+                let mut line = Vec::new();
+                line.append(&mut f);
+                Line::from(truncate_spans(line, width))
+            })
+            .collect();
+    }
+    let mut out = Vec::new();
+    let mut it = fields.into_iter();
+    while let Some(mut a) = it.next() {
+        let mut spans = Vec::new();
+        spans.append(&mut a);
+        if let Some(mut b) = it.next() {
+            spans.push(dim_span("  "));
+            spans.append(&mut b);
+        }
+        out.push(Line::from(truncate_spans(spans, width)));
+    }
+    out
+}
+
+fn truncate_spans(spans: Vec<Span<'static>>, width: usize) -> Vec<Span<'static>> {
+    use unicode_width::UnicodeWidthStr;
+    if width == 0 {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    let mut used = 0usize;
+    for sp in spans {
+        let text = sp.content.as_ref();
+        let w = text.width();
+        if used + w <= width {
+            used += w;
+            out.push(sp);
+        } else {
+            let remain = width.saturating_sub(used);
+            if remain > 0 {
+                let clipped = truncate_width(text, remain);
+                out.push(Span::styled(clipped, sp.style));
+            }
+            break;
+        }
+    }
+    out
+}
+
+fn mount_line_parts(m: &DockerMountInfo) -> Vec<Span<'static>> {
+    vec![
+        dim_span("  "),
+        value_span(if m.source.is_empty() {
+            "—"
+        } else {
+            &m.source
+        }),
+        dim_span(" → "),
+        value_span(if m.target.is_empty() {
+            "—"
+        } else {
+            &m.target
+        }),
+        dim_span("  "),
+        key_span("type: "),
+        value_span(if m.typ.is_empty() { "—" } else { &m.typ }),
+        dim_span("  "),
+        key_span("rw: "),
+        value_span(if m.rw { "rw" } else { "ro" }),
+    ]
+}
+
+fn port_line_parts(p: &DockerPortInfo) -> Vec<Span<'static>> {
+    let host = if p.host_port.is_empty() {
+        if p.host_ip.is_empty() {
+            "—".to_owned()
+        } else {
+            p.host_ip.clone()
+        }
+    } else if p.host_ip.is_empty() {
+        format!(":{}", p.host_port)
+    } else {
+        format!("{}:{}", p.host_ip, p.host_port)
+    };
+    vec![
+        dim_span("  "),
+        value_span(host),
+        dim_span(" → "),
+        value_span(format!("{}/{}", p.container_port, p.proto)),
+    ]
+}
+
+fn network_line_parts(n: &DockerNetworkInfo) -> Vec<Span<'static>> {
+    vec![
+        dim_span("  "),
+        value_span(if n.name.is_empty() { "—" } else { &n.name }),
+        dim_span("  "),
+        key_span("ip: "),
+        value_span(if n.ip.is_empty() { "—" } else { &n.ip }),
+        dim_span("  "),
+        key_span("gw: "),
+        value_span(if n.gateway.is_empty() {
+            "—"
+        } else {
+            &n.gateway
+        }),
+    ]
+}
+
+/// 只读详情预览（DOCKER-CONTRACT §10.4）：头部字段 + 四个英文分区 + 前 3 截断 + 窄栏单列。
+pub(crate) fn build_detail_lines(detail: &DockerContainerDetail, width: u16) -> Vec<Line<'static>> {
+    let w = width.max(1) as usize;
+    let single_column = w < 60;
+    let mut lines: Vec<Line<'static>> = Vec::new();
+    // 标题行：docker://<name>
+    lines.push(Line::from(Span::styled(
+        format!("docker://{}", detail.name),
+        Style::new().fg(Color::Cyan).add_modifier(Modifier::BOLD),
+    )));
+    let size_text = detail
+        .size_rw
+        .map(|v| format_size(v.max(0) as u64))
+        .unwrap_or_else(|| "—".to_owned());
+    let created_text = if detail.created > 0 {
+        crate::tab::format_mtime(detail.created as u64)
+    } else {
+        "—".to_owned()
+    };
+    let restart_text = if detail.restart_count > 0 {
+        format!(
+            "{} (restart_count {})",
+            detail.restart_policy, detail.restart_count
+        )
+    } else if detail.restart_policy.is_empty() {
+        "—".to_owned()
+    } else {
+        detail.restart_policy.clone()
+    };
+    let exit_text = detail
+        .exit_code
+        .map(|c| c.to_string())
+        .unwrap_or_else(|| "—".to_owned());
+    let cmd_text = if detail.command.is_empty() {
+        "—".to_owned()
+    } else {
+        detail.command.clone()
+    };
+    let image_text = if detail.image.is_empty() {
+        "—".to_owned()
+    } else {
+        detail.image.clone()
+    };
+    let fields = vec![
+        vec![
+            key_span("status: "),
+            state_value_span(
+                detail.run_state,
+                format!("{} {}", detail.run_state.icon(), detail.run_state.label()),
+            ),
+        ],
+        header_field("id", detail.short_id(), Style::new().fg(Color::White)),
+        header_field("image", image_text, Style::new().fg(Color::White)),
+        header_field("size", size_text, Style::new().fg(Color::White)),
+        header_field("created", created_text, Style::new().fg(Color::White)),
+        header_field("restart", restart_text, Style::new().fg(Color::White)),
+        header_field("exit", exit_text, Style::new().fg(Color::White)),
+        header_field("cmd", cmd_text, Style::new().fg(Color::White)),
+    ];
+    lines.extend(join_header_fields(fields, w, single_column));
+    lines.push(Line::from(""));
+
+    let push_section =
+        |lines: &mut Vec<Line<'static>>, title: String, entries: Vec<Vec<Span<'static>>>| {
+            lines.push(section_title(title));
+            if entries.is_empty() {
+                lines.push(Line::from(vec![dim_span("  "), dim_span("—")]));
+                return;
+            }
+            let total = entries.len();
+            for mut e in entries.into_iter().take(3) {
+                lines.push(Line::from(truncate_spans(
+                    {
+                        let mut v = Vec::new();
+                        v.append(&mut e);
+                        v
+                    },
+                    w,
+                )));
+            }
+            if total > 3 {
+                lines.push(Line::from(vec![
+                    dim_span("  "),
+                    dim_span(format!("… +{} more", total - 3)),
+                ]));
+            }
+        };
+
+    let mount_entries: Vec<Vec<Span<'static>>> =
+        detail.mounts.iter().map(mount_line_parts).collect();
+    push_section(
+        &mut lines,
+        format!("▸ Mounts ({})", detail.mounts.len()),
+        mount_entries,
+    );
+    lines.push(Line::from(""));
+
+    let port_entries: Vec<Vec<Span<'static>>> = detail.ports.iter().map(port_line_parts).collect();
+    push_section(
+        &mut lines,
+        format!("▸ Ports ({})", detail.ports.len()),
+        port_entries,
+    );
+    lines.push(Line::from(""));
+
+    let net_entries: Vec<Vec<Span<'static>>> =
+        detail.networks.iter().map(network_line_parts).collect();
+    push_section(
+        &mut lines,
+        format!("▸ Networks ({})", detail.networks.len()),
+        net_entries,
+    );
+    lines.push(Line::from(""));
+
+    let log_tail: Vec<Vec<Span<'static>>> = detail
+        .logs
+        .iter()
+        .rev()
+        .take(5)
+        .rev()
+        .map(|l| vec![dim_span("  "), value_span(l.clone())])
+        .collect();
+    lines.push(section_title("▸ Logs (last 5 / 200)"));
+    if log_tail.is_empty() {
+        lines.push(Line::from(vec![dim_span("  "), dim_span("—")]));
+    } else {
+        for entry in log_tail {
+            lines.push(Line::from(entry));
+        }
+    }
+    // 窄栏不横向溢出：所有行（含标题与空分区占位）统一按显示宽度截断。
+    lines
+        .into_iter()
+        .map(|mut line| {
+            let spans = std::mem::take(&mut line.spans);
+            line.spans = truncate_spans(spans, w);
+            line
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::remote::docker::{ContainerRunState, DockerContainer};
+
+    fn fixture(id: &str, name: &str, image: &str, state: ContainerRunState) -> DockerContainer {
+        DockerContainer {
+            name: name.to_owned(),
+            id: id.to_owned(),
+            status: "Up".to_owned(),
+            image: image.to_owned(),
+            created: 0,
+            size_rw: Some(2048),
+            run_state: state,
+        }
+    }
+
+    #[test]
+    fn docker_ui_3_fuzzy_matches_name_and_image() {
+        let c = fixture(
+            "abcdef0123456789",
+            "web-frontend",
+            "nginx:latest",
+            ContainerRunState::Running,
+        );
+        assert!(fuzzy_match_container(&c, "webfr"));
+        assert!(fuzzy_match_container(&c, "NGINX"));
+        assert!(!fuzzy_match_container(&c, "zzz"));
+        let mut st = DockerListState::new(vec![c]);
+        st.search = DockerSearchState::Input {
+            query: "nginx".to_owned(),
+        };
+        assert_eq!(st.visible_len(), 1);
+        assert_eq!(st.selected().unwrap().name, "web-frontend");
+        st.search = DockerSearchState::Normal {
+            query: "absent".to_owned(),
+        };
+        assert_eq!(st.visible_len(), 0);
+        assert!(st.selected().is_none());
+    }
+
+    #[test]
+    fn docker_ui_3_copy_values_and_sanitize() {
+        let c = fixture(
+            "1234567890abcdef9999",
+            "alpha",
+            "busybox:latest",
+            ContainerRunState::Stopped,
+        );
+        assert_eq!(docker_copy_value(&c, 'y', false).unwrap().1, "alpha");
+        assert_eq!(docker_copy_value(&c, 'c', false).unwrap().1, "1234567890ab");
+        assert_eq!(
+            docker_copy_value(&c, 'c', true).unwrap().1,
+            "1234567890abcdef9999"
+        );
+        assert_eq!(
+            docker_copy_value(&c, 'n', false).unwrap().1,
+            "busybox:latest"
+        );
+        assert_eq!(
+            docker_copy_value(&c, 'f', false).unwrap().1,
+            "docker://alpha"
+        );
+        let dirty = "a\u{1b}[31mred\u{1b}[0m\nb\tc";
+        assert_eq!(
+            crate::remote::docker::sanitize_clipboard_text(dirty),
+            "ared b c"
+        );
+    }
+
+    fn detail_fixture(
+        n_mounts: usize,
+        n_ports: usize,
+        n_nets: usize,
+        n_logs: usize,
+    ) -> DockerContainerDetail {
+        DockerContainerDetail {
+            name: "web".to_owned(),
+            id: "abcdef0123456789".to_owned(),
+            status: "running".to_owned(),
+            run_state: ContainerRunState::Running,
+            image: "nginx:latest".to_owned(),
+            created: 86_400,
+            size_rw: Some(2048),
+            restart_policy: "unless-stopped".to_owned(),
+            restart_count: 2,
+            exit_code: Some(0),
+            command: "nginx -g daemon off;".to_owned(),
+            mounts: (0..n_mounts)
+                .map(|i| DockerMountInfo {
+                    source: format!("/host/{i}"),
+                    target: format!("/data/{i}"),
+                    typ: "bind".to_owned(),
+                    rw: i % 2 == 0,
+                })
+                .collect(),
+            ports: (0..n_ports)
+                .map(|i| DockerPortInfo {
+                    host_ip: "0.0.0.0".to_owned(),
+                    host_port: (8000 + i).to_string(),
+                    container_port: 80,
+                    proto: "tcp".to_owned(),
+                })
+                .collect(),
+            networks: (0..n_nets)
+                .map(|i| DockerNetworkInfo {
+                    name: format!("net{i}"),
+                    ip: format!("172.18.0.{i}"),
+                    gateway: "172.18.0.1".to_owned(),
+                })
+                .collect(),
+            logs: (0..n_logs)
+                .map(|i| format!("2026-01-01T00:00:00Z line {i}"))
+                .collect(),
+        }
+    }
+
+    fn lines_text(lines: &[Line<'static>]) -> String {
+        lines
+            .iter()
+            .map(|l| {
+                l.spans
+                    .iter()
+                    .map(|s| s.content.as_ref())
+                    .collect::<String>()
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    #[test]
+    fn docker_ui_3_preview_sections_indent_and_truncation() {
+        let detail = detail_fixture(5, 4, 2, 8);
+        let lines = build_detail_lines(&detail, 100);
+        let text = lines_text(&lines);
+        assert!(text.contains("docker://web"));
+        for h in [
+            "status:", "id:", "image:", "size:", "created:", "restart:", "exit:", "cmd:",
+        ] {
+            assert!(text.contains(h), "missing header {h}: {text}");
+        }
+        assert!(text.contains("▸ Mounts (5)"));
+        assert!(text.contains("▸ Ports (4)"));
+        assert!(text.contains("▸ Networks (2)"));
+        assert!(text.contains("▸ Logs (last 5 / 200)"));
+        assert!(text.contains("… +2 more"), "前 3 条后截断: {text}");
+        assert!(text.contains("… +1 more"));
+        assert!(text.contains("  /host/0 → /data/0"));
+        assert!(text.contains("type: bind"));
+        assert!(text.contains("rw: rw"));
+        assert!(text.contains("rw: ro"));
+        assert!(text.contains("0.0.0.0:8000 → 80/tcp"));
+        assert!(text.contains("ip: 172.18.0.0"));
+        assert!(text.contains("gw: 172.18.0.1"));
+        // 日志只显示最近 5 行。
+        assert!(text.contains("line 7") && text.contains("line 3"));
+        assert!(!text.contains("line 2"), "仅最近 5 行: {text}");
+    }
+
+    #[test]
+    fn docker_ui_3_preview_empty_sections_and_narrow_single_column() {
+        let detail = detail_fixture(0, 0, 0, 0);
+        let wide = lines_text(&build_detail_lines(&detail, 100));
+        assert!(wide.contains("▸ Mounts (0)"));
+        assert!(wide.contains("▸ Ports (0)"));
+        assert!(wide.contains("▸ Networks (0)"));
+        assert!(wide.contains("—"));
+        let narrow_lines = build_detail_lines(&detail, 40);
+        let narrow = lines_text(&narrow_lines);
+        // 窄栏每个 header 字段单独一行。
+        for line in narrow_lines.iter().skip(1).take(8) {
+            let t: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
+            assert!(
+                t.contains(':') || t.contains('—'),
+                "narrow header line: {t}"
+            );
+        }
+        assert!(narrow.contains("status:"));
+        assert!(narrow.contains("cmd:"));
+    }
+
+    #[test]
+    fn docker_ui_3_preview_styles_distinguish_keys_and_values_and_state() {
+        let detail = detail_fixture(1, 1, 1, 1);
+        let lines = build_detail_lines(&detail, 100);
+        let header_fields_line = &lines[1];
+        assert!(
+            header_fields_line.spans.len() >= 4,
+            "wide header has multiple fields"
+        );
+        let key_style = header_fields_line.spans[0].style;
+        let value_style = header_fields_line.spans[1].style;
+        assert_ne!(key_style, value_style, "字段名与值必须不同颜色/样式");
+        // 状态颜色辅助 + 图标始终存在。
+        let status_span = &lines[1].spans[1];
+        assert!(status_span.content.contains("●"));
+        assert_eq!(status_span.style.fg, Some(Color::Green));
+    }
+
+    #[test]
+    fn docker_ui_3_list_nav_search_clamp_and_action_results() {
+        let mut st = DockerListState::new(vec![
+            fixture("aaa", "alpha", "busybox:latest", ContainerRunState::Running),
+            fixture("bbb", "beta", "alpine:3", ContainerRunState::Stopped),
+            fixture("ccc", "gamma", "nginx:latest", ContainerRunState::Running),
+        ]);
+        st.move_by(1, 2);
+        assert_eq!(st.cursor, 1);
+        st.move_by(10, 2);
+        assert_eq!(st.cursor, 2);
+        assert_eq!(st.visible_len(), 3);
+        st.search = DockerSearchState::Input {
+            query: "nginx".to_owned(),
+        };
+        st.cursor = 0;
+        assert_eq!(st.visible_len(), 1);
+        assert_eq!(st.selected().unwrap().name, "gamma");
+        st.search = DockerSearchState::Normal {
+            query: "a".to_owned(),
+        };
+        assert_eq!(st.visible_len(), 3);
+        st.search = DockerSearchState::Normal {
+            query: "no-such".to_owned(),
+        };
+        assert_eq!(st.visible_len(), 0);
+        st.clamp_cursor();
+        assert_eq!(st.cursor, 0);
+        assert!(st.selected().is_none());
+
+        let mut stop = DockerListState::new(vec![
+            fixture("aaa", "alpha", "busybox:latest", ContainerRunState::Running),
+            fixture("bbb", "beta", "alpine:3", ContainerRunState::Running),
+        ]);
+        stop.cursor = 1;
+        apply_docker_action_result(&mut stop, DockerConfirmAction::Stop, "beta");
+        assert_eq!(stop.containers[1].run_state, ContainerRunState::Stopped);
+        apply_docker_action_result(&mut stop, DockerConfirmAction::Restart, "beta");
+        assert_eq!(stop.containers[1].run_state, ContainerRunState::Running);
+        apply_docker_action_result(&mut stop, DockerConfirmAction::StopDelete, "beta");
+        assert_eq!(stop.containers.len(), 1);
+        assert_eq!(stop.cursor, 0, "删除后钳制光标");
+    }
+
+    #[test]
+    fn docker_ui_3_preview_narrow_never_overflows_and_states_have_icons_colors() {
+        for state in [
+            ContainerRunState::Running,
+            ContainerRunState::Stopped,
+            ContainerRunState::Other,
+        ] {
+            let mut detail = detail_fixture(4, 4, 4, 4);
+            detail.run_state = state;
+            detail.name = "a-very-long-container-name-that-would-overflow".to_owned();
+            let lines = build_detail_lines(&detail, 30);
+            for line in &lines {
+                let text: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
+                let width = unicode_width::UnicodeWidthStr::width(text.as_str());
+                assert!(width <= 30, "窄栏溢出 {width}: {text}");
+            }
+            let text = lines_text(&lines);
+            assert!(text.contains(state.icon()));
+            assert!(text.contains(state.label()));
+        }
+    }
+}

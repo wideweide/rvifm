@@ -2717,3 +2717,13 @@
 - [x] DU-2 容器内 `w` 预览与目录浏览同源（标题/内容渲染），不出现「预览准备中」占位。（2026-12-23 完成：DOCKER-UI-2-2；远端成员防抖下载临时副本作预览目标，回归 `docker_ui_2_remote_preview_target_uses_temp_copy`，真实容器复验归 DU-M）
 - [x] DU-3 容器内文本文件 `l`/`Enter` 走与物理文件相同的 opener 分层（默认 vim）；非文本回退系统 opener；临时副本修改自动上传（2026-12-23 完成：`remote_open_file` 改用 `open_with_layers`；2026-12-23 用户人工校验确认修复）。
 - [ ] DU-M 真实 Docker 容器与真实终端复验三项（人工验收 deferred；自动化部分待 DU-1/DU-2 实现后覆盖）。
+
+## 247. DOCKER-UI-3 — 容器列表与只读管理视图重做（见 DOCKER-CONTRACT §10）
+
+- [x] DU3-1 焦点栏无边框 `docker://` 容器列表列对齐/截断/焦点样式/仅清焦点栏（2026-12-24 完成：`docker_2_container_select_overlay_lists_and_highlights`、TestBackend 无重影）。
+- [x] DU3-2 `gg/G/Ngg/NG`、`/` 模糊搜索 S0/S1/S2、`n/N` 与空结果行为（2026-12-24 完成：`docker_ui_3_*` 搜索/渲染回归；模式内局部按键）。
+- [x] DU3-3 `yy/yc/yn/yf` 内容、清洗与提示，全局绑定不变（2026-12-24 完成：`docker_ui_3_copy_values_and_sanitize`；`yc` 支持 `[ui] docker_full_id`）。
+- [x] DU3-4 `w` 只读预览头部/分区/缩进/前 3 截断/窄栏/滚动/颜色与图标（2026-12-24 完成：`docker_ui_3_preview_*` 与 TestBackend 回归）。
+- [x] DU3-5 `L/NL` 命令参数、行数校验、终端优先级、兜底只读快照与提示（2026-12-24 完成：`docker_ui_3_logs_*` 与 TestBackend 回归）。
+- [x] DU3-6 `dd/S/R` 必须确认、取消/失败无副作用、`s` 安全 shell 命令、无单键网络写（2026-12-24 完成：确认弹窗/应用结果回归与 `docker_ui_3_preview_logs_confirm_and_search_rendering`）。
+- [ ] DU3-M 真实 Docker 容器与真实终端复验容器列表/预览/日志窗口/shell/确认操作（人工验收 deferred；自动化以 TestBackend/纯函数覆盖）。

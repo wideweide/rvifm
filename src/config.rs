@@ -343,6 +343,9 @@ pub struct UiConfig {
     /// 复用 `[ime]` 后端；工具不可用静默降级，不阻塞命令模式。显式 false 可关闭。
     #[serde(default = "default_true")]
     pub command_mode_force_ascii: bool,
+    /// DOCKER-UI-3（§10.3）：容器列表 `yc` 复制完整 64 位 ID（false=默认短 ID）。
+    #[serde(default)]
+    pub docker_full_id: bool,
 }
 
 /// M39-6：主区布局模式——`[ui] layout`。
@@ -415,6 +418,7 @@ impl Default for UiConfig {
             animations: true,
             preview_debounce_ms: 100,
             command_mode_force_ascii: true,
+            docker_full_id: false,
         }
     }
 }

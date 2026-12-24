@@ -35,12 +35,382 @@ pub(crate) fn undo_eligible(remote: &str, size: u64) -> bool {
     !is_docker_remote(remote) || size <= UNDO_MAX_BYTES
 }
 
-/// `:docker` 选择器条目（名称/状态/镜像）。
+/// 容器状态分类（DOCKER-CONTRACT §10.1）：仅用于单字符图标/辅助色。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum ContainerRunState {
+    Running,
+    #[default]
+    Stopped,
+    Other,
+}
+
+impl ContainerRunState {
+    pub(crate) fn icon(self) -> &'static str {
+        match self {
+            Self::Running => "●",
+            Self::Stopped => "○",
+            Self::Other => "◌",
+        }
+    }
+
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Running => "running",
+            Self::Stopped => "stopped",
+            Self::Other => "other",
+        }
+    }
+
+    pub(crate) fn parse(raw: &str) -> Self {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "running" => Self::Running,
+            "exited" | "dead" | "created" | "stopped" | "stopping" | "removing" => Self::Stopped,
+            _ => Self::Other,
+        }
+    }
+}
+
+/// `:docker` 选择器条目（DOCKER-CONTRACT §10.1 列数据）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct DockerContainer {
     pub name: String,
+    /// Docker 完整 ID（列表通常为 64 位十六进制；未知为空串）。
+    pub id: String,
     pub status: String,
     pub image: String,
+    pub created: i64,
+    /// 容器可写层大小（`SizeRw`）；未知 None。
+    pub size_rw: Option<i64>,
+    pub run_state: ContainerRunState,
+}
+
+impl DockerContainer {
+    /// 默认 12 位短 ID；ID 缺失时回退名称，保证复制/展示可用。
+    pub(crate) fn short_id(&self) -> String {
+        if self.id.is_empty() {
+            return self.name.clone();
+        }
+        self.id.chars().take(12).collect()
+    }
+
+    pub(crate) fn display_name(&self) -> String {
+        if self.image.is_empty() {
+            self.name.clone()
+        } else {
+            format!("{} ({})", self.name, self.image)
+        }
+    }
+}
+
+impl ContainerRunState {
+    pub(crate) fn display_name(&self) -> &'static str {
+        self.label()
+    }
+}
+
+/// 挂载信息（`w` 预览 Mounts 分区）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct DockerMountInfo {
+    pub source: String,
+    pub target: String,
+    pub typ: String,
+    pub rw: bool,
+}
+
+/// 端口映射（`w` 预览 Ports 分区）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct DockerPortInfo {
+    pub host_ip: String,
+    pub host_port: String,
+    pub container_port: u16,
+    pub proto: String,
+}
+
+/// 网络信息（`w` 预览 Networks 分区）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct DockerNetworkInfo {
+    pub name: String,
+    pub ip: String,
+    pub gateway: String,
+}
+
+/// 容器只读详情（`w` 预览 / 日志兜底）。
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub(crate) struct DockerContainerDetail {
+    pub name: String,
+    pub id: String,
+    pub status: String,
+    pub run_state: ContainerRunState,
+    pub image: String,
+    pub created: i64,
+    pub size_rw: Option<i64>,
+    pub restart_policy: String,
+    pub restart_count: i64,
+    pub exit_code: Option<i64>,
+    pub command: String,
+    pub mounts: Vec<DockerMountInfo>,
+    pub ports: Vec<DockerPortInfo>,
+    pub networks: Vec<DockerNetworkInfo>,
+    pub logs: Vec<String>,
+}
+
+impl DockerContainerDetail {
+    pub(crate) fn short_id(&self) -> String {
+        if self.id.is_empty() {
+            return self.name.clone();
+        }
+        self.id.chars().take(12).collect()
+    }
+}
+
+/// 容器名 / ID 校验：Docker 名称 `[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}`。
+/// 拒绝空白、分号、引号、shell 元字符，供 `L`/`s` 等命令路径使用。
+pub(crate) fn valid_container_ref(name: &str) -> bool {
+    let mut chars = name.chars();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    if name.len() > 128 || !first.is_ascii_alphanumeric() {
+        return false;
+    }
+    chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-'))
+}
+
+/// 复制到剪贴板前的文本清洗：移除 ANSI 转义、换行与控制字符，保留可读单行。
+pub(crate) fn sanitize_clipboard_text(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\u{1b}' => {
+                // ESC [ ... final / ESC ] ... BEL(ST) / 其它两字符转义。
+                match chars.peek().copied() {
+                    Some('[') => {
+                        chars.next();
+                        for n in chars.by_ref() {
+                            if ('@'..='~').contains(&n) {
+                                break;
+                            }
+                        }
+                    }
+                    Some(']') => {
+                        chars.next();
+                        for n in chars.by_ref() {
+                            if n == '\u{7}' || n == '\u{1b}' {
+                                break;
+                            }
+                        }
+                    }
+                    Some(_) => {
+                        chars.next();
+                    }
+                    None => {}
+                }
+            }
+            '\u{9b}' => {
+                for n in chars.by_ref() {
+                    if ('@'..='~').contains(&n) {
+                        break;
+                    }
+                }
+            }
+            '\n' | '\r' | '\t' => out.push(' '),
+            c if c.is_control() => {}
+            c => out.push(c),
+        }
+    }
+    out.trim().to_owned()
+}
+
+/// 日志 tail 行数校验（1..=10000）。
+pub(crate) fn validate_log_tail(n: usize) -> Result<usize, String> {
+    if (1..=10_000).contains(&n) {
+        Ok(n)
+    } else {
+        Err(format!("日志行数需在 1..=10000 之间（当前 {n}）"))
+    }
+}
+
+/// `docker logs` argv（无 shell 拼接）：`--timestamps --tail N [--follow] <name>`。
+pub(crate) fn docker_logs_cli_args(
+    container: &str,
+    tail: usize,
+    follow: bool,
+) -> Result<Vec<String>, String> {
+    if !valid_container_ref(container) {
+        return Err(format!("非法容器名: {container:?}"));
+    }
+    let tail = validate_log_tail(tail)?;
+    let mut args = vec![
+        "logs".to_owned(),
+        "--timestamps".to_owned(),
+        "--tail".to_owned(),
+        tail.to_string(),
+    ];
+    if follow {
+        args.push("--follow".to_owned());
+    }
+    args.push(container.to_owned());
+    Ok(args)
+}
+
+/// 以 shell 安全引用拼出 `docker logs ...` 单行命令（供 tmux/外部终端）。
+pub(crate) fn docker_logs_shell_command(
+    container: &str,
+    tail: usize,
+    follow: bool,
+) -> Result<String, String> {
+    let args = docker_logs_cli_args(container, tail, follow)?;
+    Ok(args
+        .iter()
+        .map(|a| {
+            if a.chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.')
+            {
+                a.clone()
+            } else {
+                crate::opener::shell_quote(a)
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" "))
+}
+
+/// 容器内交互 shell argv（自动检测 bash → sh，禁止 eval/未转义插值）。
+pub(crate) fn docker_shell_argv(container: &str) -> Result<Vec<String>, String> {
+    if !valid_container_ref(container) {
+        return Err(format!("非法容器名: {container:?}"));
+    }
+    Ok(vec![
+        "exec".to_owned(),
+        "-it".to_owned(),
+        container.to_owned(),
+        "sh".to_owned(),
+        "-c".to_owned(),
+        "if command -v bash >/dev/null 2>&1; then exec bash; else exec sh; fi".to_owned(),
+    ])
+}
+
+/// 外部日志窗口启动计划（纯函数便于测试优先级）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum LogsLaunchPlan {
+    Tmux(Vec<String>),
+    Terminal { program: String, args: Vec<String> },
+}
+
+fn terminal_launch_plan(term: &str, cmd: &str) -> LogsLaunchPlan {
+    let mut parts = term.split_whitespace();
+    let program = parts.next().unwrap_or("x-terminal-emulator").to_owned();
+    let mut args: Vec<String> = parts.map(str::to_owned).collect();
+    args.extend(["sh".to_owned(), "-c".to_owned(), cmd.to_owned()]);
+    LogsLaunchPlan::Terminal { program, args }
+}
+
+/// 终端候选优先级：tmux 新窗口（标题 `logs:<container>`）→ `$TERMINAL` → `x-terminal-emulator`。
+pub(crate) fn logs_launch_plans(
+    tmux: bool,
+    terminal_env: Option<&str>,
+    container: &str,
+    tail: usize,
+) -> Result<Vec<LogsLaunchPlan>, String> {
+    let cmd = docker_logs_shell_command(container, tail, true)?;
+    let mut plans = Vec::new();
+    if tmux {
+        plans.push(LogsLaunchPlan::Tmux(vec![
+            "new-window".to_owned(),
+            "-n".to_owned(),
+            format!("logs:{container}"),
+            "sh".to_owned(),
+            "-c".to_owned(),
+            cmd.clone(),
+        ]));
+    }
+    let term = terminal_env.map(str::trim).filter(|s| !s.is_empty());
+    if let Some(t) = term {
+        plans.push(terminal_launch_plan(t, &cmd));
+    }
+    if term != Some("x-terminal-emulator") {
+        plans.push(terminal_launch_plan("x-terminal-emulator", &cmd));
+    }
+    Ok(plans)
+}
+
+/// 首选外部日志窗口计划（纯函数便于测试优先级）。
+pub(crate) fn logs_launch_plan(
+    tmux: bool,
+    terminal_env: Option<&str>,
+    container: &str,
+    tail: usize,
+) -> Result<LogsLaunchPlan, String> {
+    let plans = logs_launch_plans(tmux, terminal_env, container, tail)?;
+    plans
+        .into_iter()
+        .next()
+        .ok_or_else(|| "无可用外部终端".to_owned())
+}
+
+/// 启动外部日志窗口（按优先级尝试；全部失败交给调用方进入内嵌只读快照兜底）。
+pub(crate) fn launch_logs_terminal(container: &str, tail: usize) -> Result<(), String> {
+    let tmux = std::env::var_os("TMUX").is_some();
+    let term = std::env::var("TERMINAL").ok();
+    let plans = logs_launch_plans(tmux, term.as_deref(), container, tail)?;
+    // 测试构建不得真实 spawn 复用器/终端窗口（外部副作用）。
+    #[cfg(test)]
+    {
+        let _ = plans;
+        Err("test environment: external terminal disabled".to_owned())
+    }
+    #[cfg(not(test))]
+    {
+        let mut last_err = String::from("无可用外部终端");
+        for plan in plans {
+            let status = match &plan {
+                LogsLaunchPlan::Tmux(args) => {
+                    std::process::Command::new("tmux").args(args).status()
+                }
+                LogsLaunchPlan::Terminal { program, args } => {
+                    std::process::Command::new(program).args(args).status()
+                }
+            };
+            match status {
+                Ok(st) if st.success() => return Ok(()),
+                Ok(st) => last_err = format!("外部终端启动失败（退出码 {:?}）", st.code()),
+                Err(e) => last_err = format!("外部终端启动失败: {e}"),
+            }
+        }
+        Err(last_err)
+    }
+}
+
+/// DOCKER-UI-3：连接 Docker 并读取只读日志快照（`L` 兜底）。
+pub(crate) fn fetch_logs_snapshot(name: &str, tail: usize) -> Result<Vec<String>, RemoteError> {
+    DockerClient::connect()?.logs_snapshot(name, tail)
+}
+
+fn parse_created_secs(raw: &str) -> i64 {
+    raw.parse::<jiff::Timestamp>()
+        .map(|t| t.as_second())
+        .unwrap_or(0)
+}
+
+fn classify_state_str(raw: &str) -> ContainerRunState {
+    ContainerRunState::parse(raw)
+}
+
+/// 日志流 → 行列表（拆分多行消息，保留时间戳前缀，最多保留 `limit` 行）。
+fn collect_log_lines(outputs: Vec<String>, limit: usize) -> Vec<String> {
+    let mut lines: Vec<String> = outputs
+        .into_iter()
+        .flat_map(|msg| {
+            msg.lines()
+                .map(|l| l.trim_end_matches('\r').to_owned())
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    if lines.len() > limit {
+        lines = lines.split_off(lines.len() - limit);
+    }
+    lines
 }
 
 /// Docker 容器 VFS：挂在 `Location::Remote { remote: "docker:<name>" }` 下。
@@ -641,11 +1011,18 @@ impl DockerClient {
         self.runtime.block_on(f)
     }
 
-    /// 列出全部容器（运行中 + 已停止），供 `:docker` 选择器使用。
     /// DOCKER-UI-2：停止容器（已停止按成功处理）。
     pub(crate) fn stop_container(&self, name: &str) -> Result<(), RemoteError> {
         let options = bollard::query_parameters::StopContainerOptionsBuilder::default().build();
         self.block_on(self.docker.stop_container(name, Some(options)))
+            .map(|_| ())
+            .map_err(|e| classify_docker_error(&e))
+    }
+
+    /// DOCKER-UI-3：重启容器。
+    pub(crate) fn restart_container(&self, name: &str) -> Result<(), RemoteError> {
+        let options = bollard::query_parameters::RestartContainerOptionsBuilder::default().build();
+        self.block_on(self.docker.restart_container(name, Some(options)))
             .map(|_| ())
             .map_err(|e| classify_docker_error(&e))
     }
@@ -659,25 +1036,186 @@ impl DockerClient {
             .map_err(|e| classify_docker_error(&e))
     }
 
+    /// 列出全部容器（运行中 + 已停止），供 `:docker` 选择器使用。
     pub(crate) fn list_containers(&self) -> Result<Vec<DockerContainer>, RemoteError> {
         use bollard::query_parameters::ListContainersOptionsBuilder;
-        let options = ListContainersOptionsBuilder::default().all(true).build();
+        let options = ListContainersOptionsBuilder::default()
+            .all(true)
+            .size(true)
+            .build();
         let summaries = self
             .block_on(self.docker.list_containers(Some(options)))
             .map_err(|e| classify_docker_error(&e))?;
         Ok(summaries
             .into_iter()
-            .map(|c| DockerContainer {
-                name: c
+            .map(|c| {
+                let id = c.id.unwrap_or_default();
+                let name = c
                     .names
                     .unwrap_or_default()
                     .first()
                     .map(|n| n.trim_start_matches('/').to_owned())
-                    .unwrap_or_else(|| c.id.unwrap_or_default().chars().take(12).collect()),
-                status: c.status.unwrap_or_else(|| "unknown".to_owned()),
-                image: c.image.unwrap_or_default(),
+                    .unwrap_or_else(|| id.chars().take(12).collect());
+                let state_text = c
+                    .state
+                    .map(|s| s.to_string())
+                    .unwrap_or_else(|| c.status.clone().unwrap_or_default());
+                DockerContainer {
+                    name,
+                    id,
+                    status: c.status.unwrap_or_else(|| "unknown".to_owned()),
+                    image: c.image.unwrap_or_default(),
+                    created: c.created.unwrap_or(0),
+                    size_rw: c.size_rw,
+                    run_state: classify_state_str(&state_text),
+                }
             })
             .collect())
+    }
+
+    /// DOCKER-UI-3：读取最近 `tail` 行日志（含时间戳），供 `w` 预览与 `L` 兜底快照。
+    pub(crate) fn logs_snapshot(
+        &self,
+        name: &str,
+        tail: usize,
+    ) -> Result<Vec<String>, RemoteError> {
+        use bollard::query_parameters::LogsOptionsBuilder;
+        use futures_util::StreamExt;
+        let tail = validate_log_tail(tail).map_err(RemoteError::Other)?;
+        let options = LogsOptionsBuilder::default()
+            .stdout(true)
+            .stderr(true)
+            .timestamps(true)
+            .follow(false)
+            .tail(&tail.to_string())
+            .build();
+        let mut stream = self.docker.logs(name, Some(options));
+        let msgs = self.block_on(async {
+            let mut out = Vec::new();
+            while let Some(item) = stream.next().await {
+                let item = item.map_err(|e| classify_docker_error(&e))?;
+                out.push(item.to_string());
+            }
+            Ok::<Vec<String>, RemoteError>(out)
+        })?;
+        Ok(collect_log_lines(msgs, tail))
+    }
+
+    /// DOCKER-UI-3：只读详情（`w` 预览）：inspect + 最近 200 行日志快照。
+    pub(crate) fn container_detail(
+        &self,
+        name: &str,
+    ) -> Result<DockerContainerDetail, RemoteError> {
+        let info = self
+            .block_on(self.docker.inspect_container(name, None))
+            .map_err(|e| match &e {
+                bollard::errors::Error::DockerResponseServerError {
+                    status_code: 404, ..
+                } => RemoteError::NotFound(format!("容器不存在: {name}")),
+                _ => classify_docker_error(&e),
+            })?;
+        let state = info.state.clone().unwrap_or_default();
+        let status_text = state
+            .status
+            .map(|s| s.to_string())
+            .unwrap_or_else(|| "unknown".to_owned());
+        let config = info.config.clone().unwrap_or_default();
+        let host = info.host_config.clone().unwrap_or_default();
+        let net = info.network_settings.clone().unwrap_or_default();
+        let mut command_parts: Vec<String> = Vec::new();
+        if let Some(ep) = config.entrypoint.as_ref() {
+            command_parts.extend(ep.iter().cloned());
+        }
+        if let Some(cmd) = config.cmd.as_ref() {
+            command_parts.extend(cmd.iter().cloned());
+        }
+        if command_parts.is_empty() {
+            if let Some(p) = info.path.as_ref() {
+                command_parts.push(p.clone());
+            }
+            if let Some(args) = info.args.as_ref() {
+                command_parts.extend(args.iter().cloned());
+            }
+        }
+        let mounts = info
+            .mounts
+            .unwrap_or_default()
+            .into_iter()
+            .map(|m| DockerMountInfo {
+                source: m.source.unwrap_or_default(),
+                target: m.destination.unwrap_or_default(),
+                typ: m.typ.map(|t| t.to_string()).unwrap_or_default(),
+                rw: m.rw.unwrap_or(true),
+            })
+            .collect::<Vec<_>>();
+        let mut ports: Vec<DockerPortInfo> = Vec::new();
+        if let Some(pm) = net.ports.as_ref() {
+            let mut keys: Vec<&String> = pm.keys().collect();
+            keys.sort();
+            for key in keys {
+                let (cport, proto) = key
+                    .split_once('/')
+                    .map(|(p, proto)| (p.parse::<u16>().unwrap_or(0), proto.to_owned()))
+                    .unwrap_or((key.parse::<u16>().unwrap_or(0), "tcp".to_owned()));
+                match pm.get(key).and_then(|v| v.as_ref()) {
+                    Some(bindings) if !bindings.is_empty() => {
+                        for b in bindings {
+                            ports.push(DockerPortInfo {
+                                host_ip: b.host_ip.clone().unwrap_or_default(),
+                                host_port: b.host_port.clone().unwrap_or_default(),
+                                container_port: cport,
+                                proto: proto.clone(),
+                            });
+                        }
+                    }
+                    _ => ports.push(DockerPortInfo {
+                        host_ip: String::new(),
+                        host_port: String::new(),
+                        container_port: cport,
+                        proto,
+                    }),
+                }
+            }
+        }
+        let mut networks: Vec<DockerNetworkInfo> = net
+            .networks
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(n, ep)| DockerNetworkInfo {
+                name: n,
+                ip: ep.ip_address.unwrap_or_default(),
+                gateway: ep.gateway.unwrap_or_default(),
+            })
+            .collect();
+        networks.sort_by(|a, b| a.name.cmp(&b.name));
+        let restart_policy = host
+            .restart_policy
+            .as_ref()
+            .and_then(|p| p.name.map(|n| n.to_string()))
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "no".to_owned());
+        let logs = self.logs_snapshot(name, 200).unwrap_or_default();
+        Ok(DockerContainerDetail {
+            name: info
+                .name
+                .map(|n| n.trim_start_matches('/').to_owned())
+                .filter(|n| !n.is_empty())
+                .unwrap_or_else(|| name.to_owned()),
+            id: info.id.unwrap_or_default(),
+            status: status_text.clone(),
+            run_state: classify_state_str(&status_text),
+            image: config.image.clone().unwrap_or_default(),
+            created: parse_created_secs(&info.created.unwrap_or_default()),
+            size_rw: info.size_rw,
+            restart_policy,
+            restart_count: info.restart_count.unwrap_or(0),
+            exit_code: state.exit_code,
+            command: command_parts.join(" "),
+            mounts,
+            ports,
+            networks,
+            logs,
+        })
     }
 }
 
@@ -1042,5 +1580,95 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn docker_ui_3_validate_container_and_tail() {
+        assert!(valid_container_ref("web"));
+        assert!(valid_container_ref("my_app.1-test"));
+        assert!(!valid_container_ref(""));
+        assert!(!valid_container_ref("web;rm -rf /"));
+        assert!(!valid_container_ref("../web"));
+        assert!(!valid_container_ref("web name"));
+        assert!(!valid_container_ref(&"a".repeat(129)));
+        assert_eq!(validate_log_tail(1), Ok(1));
+        assert_eq!(validate_log_tail(10_000), Ok(10_000));
+        assert!(validate_log_tail(0).is_err());
+        assert!(validate_log_tail(10_001).is_err());
+    }
+
+    #[test]
+    fn docker_ui_3_logs_args_and_shell_argv_no_eval() {
+        let args = docker_logs_cli_args("web", 200, true).unwrap();
+        assert_eq!(
+            args,
+            vec!["logs", "--timestamps", "--tail", "200", "--follow", "web"]
+        );
+        let args = docker_logs_cli_args("web", 500, false).unwrap();
+        assert!(!args.iter().any(|a| a == "--follow"));
+        assert_eq!(args.last().map(String::as_str), Some("web"));
+        assert!(docker_logs_cli_args("bad;name", 200, true).is_err());
+        assert!(docker_logs_cli_args("web", 0, true).is_err());
+        let shell = docker_logs_shell_command("web", 200, true).unwrap();
+        assert!(shell.starts_with("logs --timestamps --tail 200 --follow web"));
+        assert!(!shell.contains("eval"));
+
+        let argv = docker_shell_argv("web").unwrap();
+        assert_eq!(argv[0], "exec");
+        assert_eq!(argv[1], "-it");
+        assert_eq!(argv[2], "web");
+        assert_eq!(argv[3], "sh");
+        assert_eq!(argv[4], "-c");
+        assert_eq!(
+            argv[5],
+            "if command -v bash >/dev/null 2>&1; then exec bash; else exec sh; fi"
+        );
+        assert!(docker_shell_argv("web && id").is_err());
+    }
+
+    #[test]
+    fn docker_ui_3_logs_launch_priority_and_tmux_title() {
+        let tmux = logs_launch_plan(true, Some("foot"), "web", 500).unwrap();
+        match tmux {
+            LogsLaunchPlan::Tmux(args) => {
+                assert_eq!(args[0], "new-window");
+                assert!(args.iter().any(|a| a == "logs:web"));
+                let cmd = args.last().unwrap();
+                assert!(cmd.contains("--timestamps"));
+                assert!(cmd.contains("--tail 500"));
+                assert!(cmd.contains("--follow"));
+                assert!(cmd.ends_with("web"));
+            }
+            other => panic!("tmux 优先: {other:?}"),
+        }
+        let plans = logs_launch_plans(false, Some("foot --title=x"), "web", 200).unwrap();
+        assert_eq!(plans.len(), 2, "TERMINAL 失败后再试 x-terminal-emulator");
+        match &plans[0] {
+            LogsLaunchPlan::Terminal { program, args } => {
+                assert_eq!(program, "foot");
+                assert_eq!(args[0], "--title=x");
+                assert!(args.windows(2).any(|w| w == ["sh", "-c"]));
+            }
+            other => panic!("$TERMINAL: {other:?}"),
+        }
+        match &plans[1] {
+            LogsLaunchPlan::Terminal { program, .. } => assert_eq!(program, "x-terminal-emulator"),
+            other => panic!("回退 x-terminal-emulator: {other:?}"),
+        }
+        let fallback = logs_launch_plan(false, None, "web", 200).unwrap();
+        match fallback {
+            LogsLaunchPlan::Terminal { program, .. } => assert_eq!(program, "x-terminal-emulator"),
+            other => panic!("缺省终端: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn docker_ui_3_collect_and_sanitize() {
+        let lines = collect_log_lines(vec!["a\n b\n".to_owned(), "c\r\n".to_owned()], 3);
+        assert_eq!(lines, vec!["a", " b", "c"]);
+        assert_eq!(
+            sanitize_clipboard_text("x\u{1b}[31mred\u{1b}[0m\u{9b}31my\nz"),
+            "xredy z"
+        );
     }
 }
