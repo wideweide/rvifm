@@ -4990,6 +4990,15 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                         format!("/{query}  [{cur}/{total}]")
                     }
                 }
+                docker_ui::DockerSearchState::FilterInput { query }
+                | docker_ui::DockerSearchState::Filtered { query } => {
+                    let prefix = "=";
+                    if total == 0 {
+                        format!("{prefix}{query}  [0/0] 无匹配")
+                    } else {
+                        format!("{prefix}{query}  [{cur}/{total}]")
+                    }
+                }
             };
             ("DOCKER".to_owned(), vec![Span::from(text)])
         }

@@ -4,7 +4,7 @@
 
 - **更新时间**：2026-12-24（DOCKER-UI-3 容器列表与只读管理视图重做；未发版）
 - **完成口径**：任务列表清空指 `docs/TASKS.md` 中所有任务全部勾选或明确 `deferred`（AGENTS §3 停止条件 4）；此时输出收尾报告并停止，不自动 bump/tag/Release/publish（SPEC REL-8）。M0–M126 及此前维护批次已完成关闭；**v1.6.0 已发布（GitHub Release + crates.io 1.6.0，2026-11-28）**。
-- **当前阶段**：**DOCKER-UI-3（2026-12-24 用户要求）5/5 自动任务完成；DOCKER-UI-4（2026-12-24 用户实测）2/5 完成（DOCKER-UI-4-1、4-2）；DOCKER-UI-3-M / DU3-M 真实 Docker daemon 与真实终端复验人工 deferred**（自动化以 TestBackend/纯函数覆盖）；M0–M126 及此前维护批次已关闭。此前 DOCKER-UI-2 3/3 完成（DU-M 人工 deferred）；AP-6、PERF-FREC-PREVIEW-1 deferred、NUM-JUMP 3/3、ZOOM-FIX 2/2、PENDING-KEYS 2/2、AP-5、SORT-RESTORE 1/1、ARCHIVE-RIGHT 3/3、DEB-LIMIT 1/1、ARCHIVE-META-2 6/6 等历史批次见 TASKS / NOTES / git log。
+- **当前阶段**：**DOCKER-UI-3（2026-12-24 用户要求）5/5 自动任务完成；DOCKER-UI-4（2026-12-24 用户实测）3/5 完成（DOCKER-UI-4-1、4-2、4-3）；DOCKER-UI-3-M / DU3-M 真实 Docker daemon 与真实终端复验人工 deferred**（自动化以 TestBackend/纯函数覆盖）；M0–M126 及此前维护批次已关闭。此前 DOCKER-UI-2 3/3 完成（DU-M 人工 deferred）；AP-6、PERF-FREC-PREVIEW-1 deferred、NUM-JUMP 3/3、ZOOM-FIX 2/2、PENDING-KEYS 2/2、AP-5、SORT-RESTORE 1/1、ARCHIVE-RIGHT 3/3、DEB-LIMIT 1/1、ARCHIVE-META-2 6/6 等历史批次见 TASKS / NOTES / git log。
 - **已完成**：DOCKER-UI-3-1 列表数据/焦点栏无边框 `docker://` 四列渲染/导航与模糊搜索；DOCKER-UI-3-2 `yy/yc/yn/yf` 复制与清洗；DOCKER-UI-3-3 `w` 只读详情预览；DOCKER-UI-3-4 `L/NL` 日志 argv/终端优先级/兜底只读快照与 `s` 安全 shell；DOCKER-UI-3-5 `dd/S/R` 确认与无单键网络写（2026-12-24，L0 全过）。
 - **当前任务**：无（`DOCKER-UI-3-M` 人工 deferred，不阻塞；下一步按停止条件 4 输出收尾报告）。
 - **下一步**：1) 无待执行自动任务；人工 deferred 项见下节，可随时补验后勾选；2) 发版仅在用户明确指令下按 PLAN §4 执行（须先写 Release 摘要 `docs/release-notes/v<x.y.z>.md`，缺摘要时 release job 失败）。

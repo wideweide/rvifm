@@ -82,22 +82,31 @@ pub(crate) enum DockerSearchState {
     Normal {
         query: String,
     },
+    FilterInput {
+        query: String,
+    },
+    Filtered {
+        query: String,
+    },
 }
 
 impl DockerSearchState {
     pub(crate) fn query(&self) -> Option<&str> {
         match self {
             Self::Off => None,
-            Self::Input { query } | Self::Normal { query } => Some(query.as_str()),
+            Self::Input { query }
+            | Self::Normal { query }
+            | Self::FilterInput { query }
+            | Self::Filtered { query } => Some(query.as_str()),
         }
     }
 
     pub(crate) fn is_input(&self) -> bool {
-        matches!(self, Self::Input { .. })
+        matches!(self, Self::Input { .. } | Self::FilterInput { .. })
     }
 
     pub(crate) fn is_normal(&self) -> bool {
-        matches!(self, Self::Normal { .. })
+        matches!(self, Self::Normal { .. } | Self::Filtered { .. })
     }
 }
 
@@ -463,13 +472,21 @@ pub(crate) fn build_detail_lines(detail: &DockerContainerDetail, width: u16) -> 
     } else {
         detail.image.clone()
     };
+    let status_text = match &detail.health {
+        Some(h) if !h.is_empty() && h != "—" => {
+            format!(
+                "{} {} · {}",
+                detail.run_state.icon(),
+                detail.run_state.label(),
+                h
+            )
+        }
+        _ => format!("{} {}", detail.run_state.icon(), detail.run_state.label()),
+    };
     let fields = vec![
         vec![
             key_span("status: "),
-            state_value_span(
-                detail.run_state,
-                format!("{} {}", detail.run_state.icon(), detail.run_state.label()),
-            ),
+            state_value_span(detail.run_state, status_text),
         ],
         header_field("id", detail.short_id(), Style::new().fg(Color::White)),
         header_field("image", image_text, Style::new().fg(Color::White)),

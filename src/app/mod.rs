@@ -3747,11 +3747,22 @@ fn run_with_initial_mode(
                             // S1：实时过滤输入。文本/退格编辑 query；j/k/↑↓ 移动高亮。
                             match key.code {
                                 KeyCode::Esc => {
-                                    if let docker_ui::DockerSearchState::Input { query } =
-                                        list.search.clone()
-                                    {
-                                        list.search =
-                                            docker_ui::DockerSearchState::Normal { query };
+                                    match list.search.clone() {
+                                        docker_ui::DockerSearchState::Input { query } => {
+                                            list.search =
+                                                docker_ui::DockerSearchState::Normal { query };
+                                        }
+                                        docker_ui::DockerSearchState::FilterInput { query: _ } => {
+                                            let sel = list.selected().map(|c| c.name);
+                                            list.search = docker_ui::DockerSearchState::Off;
+                                            list.cursor = sel
+                                                .and_then(|n| {
+                                                    list.containers.iter().position(|c| c.name == n)
+                                                })
+                                                .unwrap_or(0);
+                                            list.adjust_scroll(vh);
+                                        }
+                                        _ => {}
                                     }
                                     msg = None;
                                 }
@@ -3763,10 +3774,21 @@ fn run_with_initial_mode(
                                 }
                                 KeyCode::Enter => {
                                     if list.visible_len() > 0 {
-                                        let full = list.selected_index().unwrap_or(0);
-                                        list.search = docker_ui::DockerSearchState::Off;
-                                        list.cursor = full;
-                                        list.adjust_scroll(vh);
+                                        match list.search.clone() {
+                                            docker_ui::DockerSearchState::Input { .. } => {
+                                                let full = list.selected_index().unwrap_or(0);
+                                                list.search = docker_ui::DockerSearchState::Off;
+                                                list.cursor = full;
+                                                list.adjust_scroll(vh);
+                                            }
+                                            docker_ui::DockerSearchState::FilterInput { query } => {
+                                                list.search =
+                                                    docker_ui::DockerSearchState::Filtered {
+                                                        query,
+                                                    };
+                                            }
+                                            _ => {}
+                                        }
                                         msg = None;
                                     }
                                 }
@@ -3989,6 +4011,23 @@ fn run_with_initial_mode(
                                             list.cursor = 0;
                                             list.scroll = 0;
                                         }
+                                        list.count = None;
+                                        list.g_pending = false;
+                                        list.d_pending = false;
+                                        msg = None;
+                                    }
+                                    KeyCode::Char('=') if !ctrl => {
+                                        let kept = match &list.search {
+                                            docker_ui::DockerSearchState::Filtered { query } => {
+                                                query.clone()
+                                            }
+                                            _ => String::new(),
+                                        };
+                                        list.search = docker_ui::DockerSearchState::FilterInput {
+                                            query: kept,
+                                        };
+                                        list.cursor = 0;
+                                        list.scroll = 0;
                                         list.count = None;
                                         list.g_pending = false;
                                         list.d_pending = false;
