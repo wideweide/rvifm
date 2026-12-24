@@ -2420,6 +2420,12 @@
 - [x] DOCKER-AUDIT-1 修复：不静默截断大文件（`read` 超 PREVIEW_LIMIT 报可读错误、`read_range` exec dd/archive 上限 128 MiB）；容器 dd 可恢复删除（`move_to_trash`/`restore_from_trash`）；非运行容器状态栏 `只读` 标记（`RemoteFs::is_read_only`）；`:remote docker://` 空名与 `:docker` 空列表可读提示；`docker_attach` 失败清理会话（2026-12-21 完成：`docker_4_read_limit_and_range_when_test_container_available`、`docker_5_trash_roundtrip_when_test_container_available`）
 - [x] DOCKER-AUDIT-2 契约/回归同步：DOCKER-CONTRACT 补只读状态栏/trash/预览超限错误/空名边界；测试与 NOTES 记录（2026-12-21 完成）
 
+## DOCKER-AUDIT-3 — Docker 契约落地审计与 exec 列表上限补齐（2026-12-24 用户指令；见 DOCKER-CONTRACT §3 / NOTES「DOCKER-AUDIT-3」）
+
+> 来源：用户要求审计 Docker 相关契约是否真正落地、定位异常并修正。审计结论：DOCKER-CONTRACT §3「exec 列表同样有条目数上限（复用远端 1 万条口径），超出提示」未落地（仅 archive 有 `LIST_CAP` 16 MiB）；且 DOCKER-UI-4/5 批次已提交代码并登记 TASKS，但 STATE/ACCEPTANCE/NOTES 未同步、TASKS `DOCKER-UI-5-3` 标记矛盾（`[deferred]` + 完成注记）。编号冲突检查：`DOCKER-AUDIT-3` 前缀零命中。不新增框架；不发版。
+
+- [x] DOCKER-AUDIT-3 修复：exec 列表加 `EXEC_LIST_CAP`（1 万）截断 + `truncated` 提示；同步 STATE 当前阶段/已完成/人工 deferred、ACCEPTANCE §249、NOTES 的 DOCKER-UI-4/5 与审计段，TASKS `DOCKER-UI-5-3` 改 `[x]`（2026-12-24 完成：`docker_3_exec_list_cap_truncates_and_signals`；L0 全过）
+
 ## POPUP-UX — 弹出界面不遮挡原内容 + 圆角焦点边框（2026-12-21 用户确认；见 SPEC POPUP-UX / OVERLAY-CONTRACT / NOTES「POPUP-UX」）
 
 > 来源：用户要求弹出界面不遮挡内容之外的目录列表，增加焦点色圆角边框（评估可行性与一致性），至少发现一处；点名右键上下文菜单与 Ctrl-G 文件信息改居中弹窗。编号冲突检查：`POPUP-UX` 前缀零命中。不新增 crate/配置项，不自动发版。
@@ -2548,7 +2554,7 @@
 
 - [x] DOCKER-UI-5-1 粘贴焦点与目录刷新：容器内 p 后焦点定位到被粘贴条目；粘贴成功后刷新目录列表，避免“显示成功但看不到”。
 - [x] DOCKER-UI-5-2 右栏文本打开：右栏 `:docker` Enter 文本文件走 opener 分层（默认 vim）并上传。
-- [deferred] DOCKER-UI-5-3 目录预览：容器内目录按 `w` 显示目录列表预览（不对目录报“不能读取”）（2026-12-24 完成：远端目录生成临时 listing，复用查看器）。
+- [x] DOCKER-UI-5-3 目录预览：容器内目录按 `w` 显示目录列表预览（不对目录报“不能读取”）（2026-12-24 完成：远端目录生成临时 listing，复用查看器）。
 - [deferred] DOCKER-UI-5-4 `dd` 确认对话框保持 docker 列表可见。
 - [deferred] DOCKER-UI-5-5 搜索/过滤对齐：`/` 搜索与目录列表一致，支持 `=` 过滤。
 - [x] DOCKER-UI-5-6 `s`/`L` tmux 新窗口稳定打开（日志命令含 `docker`）。

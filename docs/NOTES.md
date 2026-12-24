@@ -5087,3 +5087,25 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **可配置完整 ID**：`[ui] docker_full_id = true` 时 `yc` 复制完整 ID，默认 false 复制 12 位短 ID；容器列表内的 `yn` 固定复制镜像名，`yy` 复制容器名。
 - **实现落点**：`src/app/docker_ui.rs`（搜索/复制/预览行/确认结果）、`src/remote/docker.rs`（列表补齐/详情/日志/argv/终端计划）、`src/app/mod.rs`（模式内局部按键）与 `src/app/render.rs`（列表/预览/日志/确认渲染）；日期列在窄栏按 Full(≥55)/Short(≥47)/隐藏 降级，优先保留 `名称(镜像)` 可读。
 - **确定性覆盖**：`docker_ui_3_*`（搜索/复制/预览/命令安全/终端优先级/确认结果）与 `docker_ui_3_preview_logs_confirm_and_search_rendering`（TestBackend）；更新旧 `docker_2_container_select_overlay_lists_and_highlights` 适配新列。
+
+## DOCKER-UI-4 — 容器列表 parity 与只读预览增强（2026-12-24 用户实测）
+
+- **来源**：用户实测六项（`w` 对侧显示 + stats、Tab 焦点、`/` 搜索语义、`=` 过滤、右栏 Enter、粘贴焦点）。编号冲突检查 `DOCKER-UI-4` 前缀零命中。
+- **对侧预览 + stats**：`w` 预览从全屏改为对侧 pane（单栏回退全屏），列表保留在焦点栏；详情头部新增只读 stats 快照（inspect + `stats` 短采样约 0.2 s 两次样本差值）：`cpu`、`mem used/limit(percent)`、`pids`、`oom`、`net ↓/↑`、`blk r/w`、`throttled`；采样失败对应值 `—`，不阻断预览。`DockerStatsSnapshot` 承载，`container_stats_snapshot` 采集。
+- **右栏焦点**：`remote_enter` 作用于焦点 pane；DockerSelect 内 `Tab` 切换左右焦点；`docker_return` 恢复焦点与列表。
+- **搜索/过滤**：`DockerSearchState` 增加 `FilterInput`/`Filtered`（`=` 输入与 Enter 应用，状态栏前缀区分）；`/` S0/S1/S2 语义对齐目录列表。
+- **验证边界**：无真实 daemon，stats/对侧/焦点以纯函数与 TestBackend 回归覆盖，真实复验归 DU4-M deferred。
+
+## DOCKER-UI-5 — 用户实测问题收敛（2026-12-24 用户反馈）
+
+- **来源**：用户实测 11 项（粘贴焦点、右栏文本打开、目录预览、粘贴不可见、卡死、dd 对话框、目录 w 预览、搜索对齐、tmux 窗口、Tab 双栏、w 预览切换）。编号冲突检查 `DOCKER-UI-5` 前缀零命中。
+- **已落地**：5-1 粘贴后焦点定位 + 刷新列表；5-2 右栏文本文件走 opener 分层并上传；5-3 远端目录 `w` 生成临时 listing 复用查看器（不再报「不能读取」）；5-6 `s`/`L` tmux 新窗口稳定打开（日志命令含 `docker`）；5-8 `w` 预览容器 j/k 切换并预览下一个。
+- **deferred（人工）**：5-4 `dd` 对话框保持列表可见；5-5 搜索/过滤对齐；5-7 Tab 双栏交互；5-9 stats/外部命令不阻塞 UI；真实复验归 DU5-M deferred。
+- **实现落点**：`src/app/exec.rs`（远端目录临时 listing、右栏打开、日志/粘贴）、`src/app/mod.rs`（`s`/`L` tmux 窗口、预览切换）、`src/app/keys.rs`（右栏远程打开）、`src/remote/docker.rs`（日志命令）、`src/app/tests/render_mod.rs`（回归）。
+
+## DOCKER-AUDIT-3 — exec 列表条目数上限补齐（2026-12-24 审计）
+
+- **审计结论**：DOCKER-CONTRACT §3 要求「exec 列表同样有条目数上限（复用远端 1 万条口径），超出提示」，但 `DockerFs::list` 的 exec 分支无条目数上限（仅 archive 有 `LIST_CAP` 16 MiB）；超大目录（>1 万条）会无界返回。此为契约未落地项。
+- **根因**：`list_exec` → `parse_find_printf` 只做 NUL 字段解析与排序，无截断；`truncated` 标志仅由 archive 的 `download_tar` 设置。
+- **修复**：新增 `EXEC_LIST_CAP = 10_000`（复用 `:find`/`:grep` 的 `MAX_RESULTS` 口径）；`list` 对 exec 结果超限时 `cap_list_entries` 截断并置 `truncated`（`docker_attach` 已据此提示「列表超出上限，可能不完整」）。回归 `docker_3_exec_list_cap_truncates_and_signals`（纯函数，无需 daemon）。
+- **同时修正的文档漂移**：DOCKER-UI-4/5 批次已提交代码并登记 TASKS，但 STATE/ACCEPTANCE/NOTES 未同步；本轮补齐 STATE 当前阶段/已完成/人工 deferred、ACCEPTANCE §249、NOTES 两节；TASKS `DOCKER-UI-5-3` 由 `[deferred]` 改正为 `[x]`（代码 `4cbafc0` 已实现，仅标记未改）。

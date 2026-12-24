@@ -23,6 +23,9 @@ pub(crate) const DOCKER_PREFIX: &str = "docker:";
 /// DOCKER-CONTRACT §3：archive 列表 tar 流上限（16 MiB）。
 pub(crate) const LIST_CAP: usize = 16 * 1024 * 1024;
 
+/// DOCKER-CONTRACT §3：exec 列表条目数上限（复用 :find/:grep 的 1 万条口径）。
+pub(crate) const EXEC_LIST_CAP: usize = 10_000;
+
 /// DOCKER-CONTRACT §4：预览读取上限（512 KiB）。
 pub(crate) const PREVIEW_LIMIT: usize = 512 * 1024;
 
@@ -939,12 +942,26 @@ pub(crate) fn parse_find_printf(out: &str) -> Result<Vec<RemoteEntry>, RemoteErr
     Ok(entries)
 }
 
+/// DOCKER-CONTRACT §3：exec 列表超条目上限时截断，返回是否截断（纯函数便于回归）。
+pub(crate) fn cap_list_entries(entries: &mut Vec<RemoteEntry>, cap: usize) -> bool {
+    if entries.len() > cap {
+        entries.truncate(cap);
+        true
+    } else {
+        false
+    }
+}
+
 impl RemoteFs for DockerFs {
     fn list(&self, path: &Path) -> Result<Vec<RemoteEntry>, RemoteError> {
         self.truncated.set(false);
         if self.running
-            && let Ok(entries) = self.list_exec(path)
+            && let Ok(mut entries) = self.list_exec(path)
         {
+            // DOCKER-CONTRACT §3：exec 列表同样有 1 万条上限，超出截断并提示不完整。
+            if cap_list_entries(&mut entries, EXEC_LIST_CAP) {
+                self.truncated.set(true);
+            }
             return Ok(entries);
         }
         self.list_archive(path)
@@ -1698,6 +1715,26 @@ mod tests {
         assert!(!undo_eligible("docker:web", UNDO_MAX_BYTES + 1));
         // 非 Docker 后端不受该上限影响。
         assert!(undo_eligible("sftp-dev", u64::MAX));
+    }
+
+    /// DOCKER-CONTRACT §3：exec 列表超 1 万条截断并标记（纯函数，无需 daemon）。
+    #[test]
+    fn docker_3_exec_list_cap_truncates_and_signals() {
+        let mk = |name: String| RemoteEntry {
+            name,
+            is_dir: false,
+            size: 0,
+            mtime: 0,
+        };
+        let mut entries: Vec<RemoteEntry> = (0..EXEC_LIST_CAP + 5)
+            .map(|i| mk(format!("f{i}")))
+            .collect();
+        assert!(cap_list_entries(&mut entries, EXEC_LIST_CAP));
+        assert_eq!(entries.len(), EXEC_LIST_CAP);
+        // 未超上限不截断、不标记。
+        let mut small: Vec<RemoteEntry> = vec![mk("a".to_owned())];
+        assert!(!cap_list_entries(&mut small, EXEC_LIST_CAP));
+        assert_eq!(small.len(), 1);
     }
 
     /// DOCKER-2：容器不存在 → NotFound（无 daemon 时跳过，CI 无 Docker）。
