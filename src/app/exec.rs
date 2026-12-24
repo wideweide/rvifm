@@ -6885,6 +6885,7 @@ pub(crate) fn paste_yanked_remote(
     let verb = if do_move { "Moved" } else { "Copied" };
     let mut done = 0usize;
     let mut first_err: Option<String> = None;
+    let mut first_pasted_name: Option<String> = None;
     let tab_id = state.active;
     // M36-7 原始设计：queue=true 时多文件传输入队由后台 worker 顺序执行。
     // 当前 transfer_queue / transfer_tx / transfer_rx 通道已建但 worker 未
@@ -6931,6 +6932,16 @@ pub(crate) fn paste_yanked_remote(
                     *msg = Some(err);
                 } else {
                     *msg = Some(format!("已递归上传 {n} 个文件（u 可撤销）"));
+                }
+                if let Some((_, dest)) = entries.first()
+                    && let Some(name) = dest.file_name().and_then(|s| s.to_str())
+                    && let Some(tab) = state.tabs.get_mut(tab_id)
+                {
+                    if tab.focus == crate::tab::Focus::Right {
+                        tab.right.pending_focus_name = Some(name.to_owned());
+                    } else {
+                        tab.pending_focus_name = Some(name.to_owned());
+                    }
                 }
                 refresh_tab_panes(state, tab_id);
                 return;
@@ -7012,6 +7023,9 @@ pub(crate) fn paste_yanked_remote(
                     non_undoable += 1;
                 }
                 done += 1;
+                if first_pasted_name.is_none() {
+                    first_pasted_name = Some(name.clone());
+                }
             }
             Some(e) => {
                 first_err = Some(e);
@@ -7035,6 +7049,15 @@ pub(crate) fn paste_yanked_remote(
         }
     }
     let _ = remote_navigate(state, &dir);
+    if let Some(name) = first_pasted_name
+        && let Some(tab) = state.tabs.get_mut(state.active)
+    {
+        if tab.focus == crate::tab::Focus::Right {
+            tab.right.pending_focus_name = Some(name);
+        } else {
+            tab.pending_focus_name = Some(name);
+        }
+    }
     let over = if non_undoable > 0 {
         format!("；{non_undoable} 项超过撤销上限，不可撤销")
     } else {
