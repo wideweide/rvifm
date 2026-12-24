@@ -2727,3 +2727,11 @@
 - [x] DU3-5 `L/NL` 命令参数、行数校验、终端优先级、兜底只读快照与提示（2026-12-24 完成：`docker_ui_3_logs_*` 与 TestBackend 回归）。
 - [x] DU3-6 `dd/S/R` 必须确认、取消/失败无副作用、`s` 安全 shell 命令、无单键网络写（2026-12-24 完成：确认弹窗/应用结果回归与 `docker_ui_3_preview_logs_confirm_and_search_rendering`）。
 - [ ] DU3-M 真实 Docker 容器与真实终端复验容器列表/预览/日志窗口/shell/确认操作（人工验收 deferred；自动化以 TestBackend/纯函数覆盖）。
+
+## 248. DOCKER-UI-4 — 容器列表 parity 与只读预览增强（见 DOCKER-CONTRACT §10）
+
+- [x] DU4-1 右栏 `:docker` Enter/l 在右栏加载；Tab 左右焦点切换；`docker_return` 恢复焦点（2026-12-24 完成：`cbd0a19`）。
+- [x] DU4-2 `w` 对侧只读预览与 stats（CPU/mem/pids/oom/restart/net/blk/throttled，inspect+stats 短采样）（2026-12-24 完成：`2a59828`）。
+- [x] DU4-3 `/` 搜索语义对齐与 `=` 过滤/回车导航（2026-12-24 完成：`aeb3e64`）。
+- [x] DU4-4 容器内粘贴后焦点定位到被粘贴文件（2026-12-24 完成：`0da6d91`）。
+- [ ] DU4-M 真实 Docker daemon 与真实终端复验 parity/stats/焦点/搜索/过滤/粘贴（人工验收 deferred）。
