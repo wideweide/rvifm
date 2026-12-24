@@ -1223,24 +1223,33 @@ impl DockerClient {
             .one_shot(false)
             .build();
         let mut stream = self.docker.stats(name, Some(options));
+        let start = std::time::Instant::now();
         let first = self
             .block_on(async { stream.next().await })
             .ok_or_else(|| RemoteError::Other("stats 流为空".to_owned()))?
             .map_err(|e| classify_docker_error(&e))?;
-        std::thread::sleep(std::time::Duration::from_millis(1000));
+        std::thread::sleep(std::time::Duration::from_millis(200));
         let second = self
             .block_on(async { stream.next().await })
             .ok_or_else(|| RemoteError::Other("stats 第二样本缺失".to_owned()))?
             .map_err(|e| classify_docker_error(&e))?;
+        let elapsed = start.elapsed().as_secs_f64().max(0.2);
+        let net_rx_delta = sum_net_bytes(&second, true).saturating_sub(sum_net_bytes(&first, true));
+        let net_tx_delta =
+            sum_net_bytes(&second, false).saturating_sub(sum_net_bytes(&first, false));
+        let blk_r_delta =
+            sum_blk_bytes(&second, "Read").saturating_sub(sum_blk_bytes(&first, "Read"));
+        let blk_w_delta =
+            sum_blk_bytes(&second, "Write").saturating_sub(sum_blk_bytes(&first, "Write"));
         Ok(DockerStatsSnapshot {
             cpu_percent: cpu_percent_from_stats(&first, &second),
             mem_used: mem_used_from_stats(&second),
             mem_limit: second.memory_stats.as_ref().and_then(|m| m.limit),
             pids: second.pids_stats.as_ref().and_then(|p| p.current),
-            net_rx_rate: net_rate_from_stats(&first, &second, true),
-            net_tx_rate: net_rate_from_stats(&first, &second, false),
-            blk_read_rate: blk_rate_from_stats(&first, &second, "Read"),
-            blk_write_rate: blk_rate_from_stats(&first, &second, "Write"),
+            net_rx_rate: Some((net_rx_delta as f64 / elapsed) as u64),
+            net_tx_rate: Some((net_tx_delta as f64 / elapsed) as u64),
+            blk_read_rate: Some((blk_r_delta as f64 / elapsed) as u64),
+            blk_write_rate: Some((blk_w_delta as f64 / elapsed) as u64),
             throttled: second
                 .cpu_stats
                 .as_ref()

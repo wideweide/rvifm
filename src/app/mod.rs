@@ -4420,14 +4420,43 @@ fn run_with_initial_mode(
                                     msg = None;
                                 }
                                 KeyCode::Char('j') | KeyCode::Down if !ctrl => {
-                                    let n = count.take().filter(|n| *n > 0).unwrap_or(1);
                                     *g_pending = false;
-                                    *scroll = scroll.saturating_add(n).min(max_scroll);
+                                    *count = None;
+                                    let total_items = list.visible_len();
+                                    if total_items > 0 && list.cursor + 1 < total_items {
+                                        list.cursor += 1;
+                                        if let Some(c) = list.selected() {
+                                            match crate::remote::docker::DockerClient::connect()
+                                                .and_then(|cl| cl.container_detail(&c.name))
+                                            {
+                                                Ok(d) => {
+                                                    *detail = d;
+                                                    *scroll = 0;
+                                                    msg = None;
+                                                }
+                                                Err(e) => msg = Some(format!("docker: {e}")),
+                                            }
+                                        }
+                                    }
                                 }
                                 KeyCode::Char('k') | KeyCode::Up if !ctrl => {
-                                    let n = count.take().filter(|n| *n > 0).unwrap_or(1);
                                     *g_pending = false;
-                                    *scroll = scroll.saturating_sub(n).min(max_scroll);
+                                    *count = None;
+                                    if list.cursor > 0 {
+                                        list.cursor -= 1;
+                                        if let Some(c) = list.selected() {
+                                            match crate::remote::docker::DockerClient::connect()
+                                                .and_then(|cl| cl.container_detail(&c.name))
+                                            {
+                                                Ok(d) => {
+                                                    *detail = d;
+                                                    *scroll = 0;
+                                                    msg = None;
+                                                }
+                                                Err(e) => msg = Some(format!("docker: {e}")),
+                                            }
+                                        }
+                                    }
                                 }
                                 KeyCode::Char('G') if !ctrl => {
                                     let target = count.take().filter(|n| *n > 0);

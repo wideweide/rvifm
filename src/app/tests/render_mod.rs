@@ -2988,6 +2988,17 @@ fn docker_ui_3_preview_logs_confirm_and_search_rendering() {
         logs: (0..7)
             .map(|i| format!("2026-01-01T00:00:00Z line {i}"))
             .collect(),
+        health: Some("healthy".to_owned()),
+        oom_killed: false,
+        cpu_percent: Some(2.3),
+        mem_used: Some(128 * 1024 * 1024),
+        mem_limit: Some(512 * 1024 * 1024),
+        pids: Some(14),
+        net_rx_rate: Some(12 * 1024),
+        net_tx_rate: Some(3 * 1024),
+        blk_read_rate: Some(1100 * 1024),
+        blk_write_rate: Some(240 * 1024),
+        throttled: Some(0),
     };
     let dump_h = |mode: &InputMode, h: u16| -> String {
         let mut t = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, h)).unwrap();
@@ -3008,7 +3019,7 @@ fn docker_ui_3_preview_logs_confirm_and_search_rendering() {
         g_pending: false,
         state: list_state.clone(),
     };
-    let all = dump_h(&preview, 30);
+    let all = dump_h(&preview, 40);
     assert!(all.contains("docker://web"), "{all}");
     assert!(
         all.contains("▸ Mounts (5)") && all.contains("… +2 more"),

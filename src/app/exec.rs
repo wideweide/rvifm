@@ -1814,39 +1814,59 @@ pub(crate) fn remote_navigate(state: &mut AppState, path: &std::path::Path) -> R
         let items = remote_with_reconnect(state, &name, |b| b.list(&path_buf))?;
         (name, items)
     };
+    let focus = state.active_tab().focus;
     let cfg = state.config.clone();
     let tab = state.active_tab_mut();
-    tab.history.truncate(tab.hist_pos + 1);
-    tab.history.push(Location::Remote {
-        remote: name.clone(),
-        path: path.to_path_buf(),
-    });
-    tab.hist_pos = tab.history.len() - 1;
-    tab.location = Location::Remote {
-        remote: name,
-        path: path.to_path_buf(),
+    let make_entries = |items: Vec<crate::remote::RemoteEntry>| {
+        items
+            .into_iter()
+            .map(|i| crate::tab::FileItem {
+                icon: crate::icons::icon_for(
+                    std::path::Path::new(&format!("{}/{}", path.display(), i.name)),
+                    crate::icons::IconTheme::Dark,
+                ),
+                name: i.name.clone(),
+                is_dir: i.is_dir,
+                is_link: false,
+                is_exec: !i.is_dir && crate::tab::is_exec_name(&i.name),
+                size: i.size,
+                perm: String::new(),
+                mtime: i.mtime,
+            })
+            .collect()
     };
-    tab.entries = items
-        .into_iter()
-        .map(|i| crate::tab::FileItem {
-            icon: crate::icons::icon_for(
-                std::path::Path::new(&format!("{}/{}", path.display(), i.name)),
-                crate::icons::IconTheme::Dark,
-            ),
-            name: i.name.clone(),
-            is_dir: i.is_dir,
-            // 远端元数据无链接/执行位：链接 false、可执行按扩展名近似（M21-F1）。
-            is_link: false,
-            is_exec: !i.is_dir && crate::tab::is_exec_name(&i.name),
-            size: i.size,
-            perm: String::new(),
-            mtime: i.mtime,
-        })
-        .collect();
-
-    tab.cursor = 0;
-    tab.scroll = 0;
-    tab.on_parent_row = false;
+    if focus == crate::tab::Focus::Right {
+        let right = &mut tab.right;
+        right.history.truncate(right.hist_pos + 1);
+        right.history.push(Location::Remote {
+            remote: name.clone(),
+            path: path.to_path_buf(),
+        });
+        right.hist_pos = right.history.len() - 1;
+        right.location = Location::Remote {
+            remote: name,
+            path: path.to_path_buf(),
+        };
+        right.entries = make_entries(items);
+        right.cursor = 0;
+        right.scroll = 0;
+        right.on_parent_row = false;
+    } else {
+        tab.history.truncate(tab.hist_pos + 1);
+        tab.history.push(Location::Remote {
+            remote: name.clone(),
+            path: path.to_path_buf(),
+        });
+        tab.hist_pos = tab.history.len() - 1;
+        tab.location = Location::Remote {
+            remote: name,
+            path: path.to_path_buf(),
+        };
+        tab.entries = make_entries(items);
+        tab.cursor = 0;
+        tab.scroll = 0;
+        tab.on_parent_row = false;
+    }
     let _ = cfg;
     Ok(())
 }
@@ -1870,7 +1890,6 @@ pub(crate) fn remote_up(state: &mut AppState) -> Result<(), String> {
         )
     };
     if at_root {
-        // 回到进入前的本地目录。
         let back = state
             .active_tab()
             .pre_remote
@@ -1879,7 +1898,11 @@ pub(crate) fn remote_up(state: &mut AppState) -> Result<(), String> {
         let cfg = state.config.clone();
         let tab = state.active_tab_mut();
         tab.pre_remote = None;
-        tab.navigate_to(back, cfg)
+        if tab.focus == crate::tab::Focus::Right {
+            tab.right.location = back.clone();
+            // 复用 navigate_focused? simpler: set right location and reload via remote_navigate?
+        }
+        tab.navigate_focused_to(back, cfg)
             .map_err(|e| format!("remote: {e}"))?;
         return Ok(());
     }

@@ -2541,3 +2541,18 @@
 - [x] DOCKER-UI-4-3 搜索与过滤对齐：`/` S0/S1/S2 语义、Enter 跳转、空结果、`=` 过滤与回车导航（2026-12-24 完成：`DockerSearchState` 增加 FilterInput/Filtered、`=` 输入与 Enter 应用、状态栏前缀）。
 - [x] DOCKER-UI-4-4 容器内粘贴后焦点定位到被粘贴文件（2026-12-24 完成：`paste_yanked_remote` 设置 pending_focus_name，递归上传同样处理）。
 - [deferred] DOCKER-UI-4-M 真实 Docker daemon 与真实终端复验 parity/stats/焦点/搜索/过滤/粘贴（人工验收 deferred）。
+
+## DOCKER-UI-5 — 用户实测问题收敛（2026-12-24 用户反馈；见 DOCKER-CONTRACT §10 / NOTES「DOCKER-UI-5」）
+
+> 来源：用户实测：① 容器目录内 p 粘贴焦点未定位；② 右栏 `:docker` Enter 未调用宿主机 vim 编辑文本；③ `bin/` 等目录按 `w` 无法预览，应按目录列表预览；④ 粘贴 html 到 v2raya 根显示成功但看不到文件，再次 p 提示已有；⑤ 测试中多次卡死；⑥ `dd` 确认对话框应保持 docker 列表可见；⑦ 容器内 `w` 预览目录仍提示“预览准备中”/“是目录，不能读取”；⑧ 模糊搜索未与目录列表对齐、未支持 `=` 过滤；⑨ `s`/`L` tmux 新窗口未打开；⑩ Tab 焦点切换不是交互左右双栏；⑪ `w` 预览容器应支持 j/k 移动并预览下一个容器。编号冲突检查：`DOCKER-UI-5` 前缀零命中。不新增框架；不发版。
+
+- [x] DOCKER-UI-5-1 粘贴焦点与目录刷新：容器内 p 后焦点定位到被粘贴条目；粘贴成功后刷新目录列表，避免“显示成功但看不到”。
+- [x] DOCKER-UI-5-2 右栏文本打开：右栏 `:docker` Enter 文本文件走 opener 分层（默认 vim）并上传。
+- [ ] DOCKER-UI-5-3 目录预览：容器内目录按 `w` 显示目录列表预览（不对目录报“不能读取”）。
+- [ ] DOCKER-UI-5-4 `dd` 确认对话框保持 docker 列表可见。
+- [ ] DOCKER-UI-5-5 搜索/过滤对齐：`/` 搜索与目录列表一致，支持 `=` 过滤。
+- [x] DOCKER-UI-5-6 `s`/`L` tmux 新窗口稳定打开（日志命令含 `docker`）。
+- [ ] DOCKER-UI-5-7 Tab 焦点切换与左右双栏交互。
+- [x] DOCKER-UI-5-8 `w` 预览容器支持 j/k 切换并预览下一个容器。
+- [ ] DOCKER-UI-5-9 避免卡死：stats 采样与外部命令不阻塞 UI / 超时处理。
+- [ ] DOCKER-UI-5-M 真实 Docker daemon 与真实终端复验（人工验收 deferred）。
