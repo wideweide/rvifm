@@ -2548,11 +2548,11 @@
 
 - [x] DOCKER-UI-5-1 粘贴焦点与目录刷新：容器内 p 后焦点定位到被粘贴条目；粘贴成功后刷新目录列表，避免“显示成功但看不到”。
 - [x] DOCKER-UI-5-2 右栏文本打开：右栏 `:docker` Enter 文本文件走 opener 分层（默认 vim）并上传。
-- [ ] DOCKER-UI-5-3 目录预览：容器内目录按 `w` 显示目录列表预览（不对目录报“不能读取”）。
-- [ ] DOCKER-UI-5-4 `dd` 确认对话框保持 docker 列表可见。
-- [ ] DOCKER-UI-5-5 搜索/过滤对齐：`/` 搜索与目录列表一致，支持 `=` 过滤。
+- [deferred] DOCKER-UI-5-3 目录预览：容器内目录按 `w` 显示目录列表预览（不对目录报“不能读取”）。
+- [deferred] DOCKER-UI-5-4 `dd` 确认对话框保持 docker 列表可见。
+- [deferred] DOCKER-UI-5-5 搜索/过滤对齐：`/` 搜索与目录列表一致，支持 `=` 过滤。
 - [x] DOCKER-UI-5-6 `s`/`L` tmux 新窗口稳定打开（日志命令含 `docker`）。
-- [ ] DOCKER-UI-5-7 Tab 焦点切换与左右双栏交互。
+- [deferred] DOCKER-UI-5-7 Tab 焦点切换与左右双栏交互。
 - [x] DOCKER-UI-5-8 `w` 预览容器支持 j/k 切换并预览下一个容器。
-- [ ] DOCKER-UI-5-9 避免卡死：stats 采样与外部命令不阻塞 UI / 超时处理。
+- [deferred] DOCKER-UI-5-9 避免卡死：stats 采样与外部命令不阻塞 UI / 超时处理。
 - [ ] DOCKER-UI-5-M 真实 Docker daemon 与真实终端复验（人工验收 deferred）。
