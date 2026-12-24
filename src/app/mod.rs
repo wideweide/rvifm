@@ -3769,6 +3769,15 @@ fn run_with_initial_mode(
                                         msg = None;
                                     }
                                 }
+                                KeyCode::Tab => {
+                                    let tab = state.active_tab_mut();
+                                    tab.focus = if tab.focus == crate::tab::Focus::Right {
+                                        crate::tab::Focus::Left
+                                    } else {
+                                        crate::tab::Focus::Right
+                                    };
+                                    msg = None;
+                                }
                                 KeyCode::Char('j') | KeyCode::Down if !ctrl => {
                                     list.move_by(1, vh);
                                 }
@@ -3899,6 +3908,18 @@ fn run_with_initial_mode(
                                     }
                                     KeyCode::Char('h') | KeyCode::Left | KeyCode::Char('q') => {
                                         mode = InputMode::Normal;
+                                        msg = None;
+                                    }
+                                    KeyCode::Tab if !ctrl => {
+                                        let tab = state.active_tab_mut();
+                                        tab.focus = if tab.focus == crate::tab::Focus::Right {
+                                            crate::tab::Focus::Left
+                                        } else {
+                                            crate::tab::Focus::Right
+                                        };
+                                        list.count = None;
+                                        list.g_pending = false;
+                                        list.d_pending = false;
                                         msg = None;
                                     }
                                     KeyCode::Char('g') if !ctrl => {

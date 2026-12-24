@@ -2531,3 +2531,13 @@
 - [x] DOCKER-UI-3-4 `L`/`NL` 日志与 `s` shell：`--timestamps --follow --tail N`，N 校验 1..=10000，安全 argv/无 eval；tmux 新窗口 `logs:<container>` → `$TERMINAL`/`x-terminal-emulator` → 内嵌只读快照兜底「无法打开外部终端」；`s` bash→sh 检测；仅消除容器列表模式内冲突（2026-12-24 完成：`logs_launch_plans`/argv/校验/兜底快照与提示回归）。
 - [x] DOCKER-UI-3-5 `dd`/`S`/`R` 确认与 `s` 无单键网络写：复用 confirm 弹窗，确认后 stop/restart/stop+remove，取消/失败状态不变；无单键网络写操作；容器内 DOCKER-UI-2 行为保留（2026-12-24 完成：确认弹窗/应用结果与渲染回归）。
 - [deferred] DOCKER-UI-3-M 真实 Docker daemon 与真实终端复验容器列表/预览/日志窗口/shell/确认操作（人工验收 deferred；无 daemon 的自动化环境由 TestBackend 与纯函数回归覆盖）。
+
+## DOCKER-UI-4 — 容器列表 parity 与只读预览增强（2026-12-24 用户实测；见 DOCKER-CONTRACT §10 / NOTES「DOCKER-UI-4」）
+
+> 来源：用户实测六项：① `w` 应在对侧显示而非全屏，且增加 stats（CPU/mem/pids/oom/restart/net/blk/throttled，inspect+stats 双数据源，短采样）；② Tab 左右焦点切换应与目录列表一致；③ `/` 搜索语义对齐（非仅过滤）；④ 支持 `=` 过滤与回车导航；⑤ 右栏 `:docker` Enter 后应在右栏加载；⑥ 容器内粘贴后焦点置于被粘贴文件。编号冲突检查：`DOCKER-UI-4` 前缀零命中。不新增框架；不发版。
+
+- [x] DOCKER-UI-4-1 右栏焦点与进入：右栏打开 `:docker` 时 Enter/l 在右栏加载容器；Tab 切换左右焦点；`docker_return` 恢复焦点与列表（2026-12-24 完成：`remote_enter` 作用于焦点 pane，DockerSelect `Tab` 切换左右焦点；L0 1251 lib + 14 CLI）。
+- [ ] DOCKER-UI-4-2 `w` 对侧只读预览与 stats：预览显示在对侧而非全屏；增加 CPU/mem/pids/oom/restart/net/blk/throttled（inspect+stats 短采样），保持只读快照。
+- [ ] DOCKER-UI-4-3 搜索与过滤对齐：`/` S0/S1/S2 语义、Enter 跳转、空结果、`=` 过滤与回车导航。
+- [ ] DOCKER-UI-4-4 容器内粘贴后焦点定位到被粘贴文件。
+- [ ] DOCKER-UI-4-M 真实 Docker daemon 与真实终端复验 parity/stats/焦点/搜索/过滤/粘贴（人工验收 deferred）。

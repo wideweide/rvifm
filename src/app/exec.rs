@@ -1634,43 +1634,81 @@ pub(crate) fn remote_enter(
         ));
     };
     let items = backend.list(root).map_err(|e| format!("remote: {e}"))?;
+    let focus = state.active_tab().focus;
     let cfg = state.config.clone();
     let tab = state.active_tab_mut();
     if tab.pre_remote.is_none() {
-        tab.pre_remote = Some(tab.location.clone());
+        tab.pre_remote = Some(if focus == crate::tab::Focus::Right {
+            tab.right.location.clone()
+        } else {
+            tab.location.clone()
+        });
     }
-    // 轨迹管理同 navigate_to（截断 forward + 追加 + 落位）。
-    tab.history.truncate(tab.hist_pos + 1);
-    tab.history.push(Location::Remote {
-        remote: name.to_owned(),
-        path: root.to_path_buf(),
-    });
-    tab.hist_pos = tab.history.len() - 1;
-    tab.location = Location::Remote {
-        remote: name.to_owned(),
-        path: root.to_path_buf(),
-    };
-    tab.entries = items
-        .into_iter()
-        .map(|i| crate::tab::FileItem {
-            icon: crate::icons::icon_for(
-                std::path::Path::new(&format!("/{}", i.name)),
-                crate::icons::IconTheme::Dark,
-            ),
-            name: i.name.clone(),
-            is_dir: i.is_dir,
-            // 远端元数据无链接/执行位：链接 false、可执行按扩展名近似（M21-F1）。
-            is_link: false,
-            is_exec: !i.is_dir && crate::tab::is_exec_name(&i.name),
-            size: i.size,
-            perm: String::new(),
-            mtime: i.mtime,
-        })
-        .collect();
-    tab.cursor = 0;
-    tab.scroll = 0;
-    tab.on_parent_row = false;
-    tab.sort = None;
+    // 轨迹管理同 navigate_to（截断 forward + 追加 + 落位），作用于焦点 pane。
+    if focus == crate::tab::Focus::Right {
+        let right = &mut tab.right;
+        right.history.truncate(right.hist_pos + 1);
+        right.history.push(Location::Remote {
+            remote: name.to_owned(),
+            path: root.to_path_buf(),
+        });
+        right.hist_pos = right.history.len() - 1;
+        right.location = Location::Remote {
+            remote: name.to_owned(),
+            path: root.to_path_buf(),
+        };
+        right.entries = items
+            .into_iter()
+            .map(|i| crate::tab::FileItem {
+                icon: crate::icons::icon_for(
+                    std::path::Path::new(&format!("/{}", i.name)),
+                    crate::icons::IconTheme::Dark,
+                ),
+                name: i.name.clone(),
+                is_dir: i.is_dir,
+                is_link: false,
+                is_exec: !i.is_dir && crate::tab::is_exec_name(&i.name),
+                size: i.size,
+                perm: String::new(),
+                mtime: i.mtime,
+            })
+            .collect();
+        right.cursor = 0;
+        right.scroll = 0;
+        right.on_parent_row = false;
+        right.sort = None;
+    } else {
+        tab.history.truncate(tab.hist_pos + 1);
+        tab.history.push(Location::Remote {
+            remote: name.to_owned(),
+            path: root.to_path_buf(),
+        });
+        tab.hist_pos = tab.history.len() - 1;
+        tab.location = Location::Remote {
+            remote: name.to_owned(),
+            path: root.to_path_buf(),
+        };
+        tab.entries = items
+            .into_iter()
+            .map(|i| crate::tab::FileItem {
+                icon: crate::icons::icon_for(
+                    std::path::Path::new(&format!("/{}", i.name)),
+                    crate::icons::IconTheme::Dark,
+                ),
+                name: i.name.clone(),
+                is_dir: i.is_dir,
+                is_link: false,
+                is_exec: !i.is_dir && crate::tab::is_exec_name(&i.name),
+                size: i.size,
+                perm: String::new(),
+                mtime: i.mtime,
+            })
+            .collect();
+        tab.cursor = 0;
+        tab.scroll = 0;
+        tab.on_parent_row = false;
+        tab.sort = None;
+    }
     let _ = cfg;
     Ok(())
 }
