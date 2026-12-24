@@ -408,8 +408,6 @@ pub(crate) fn handle_right_key(
         // 此处不再有直跳顶部的单键 `g`（与左 pane gg 序列语义统一）。
         KeyCode::Char('G') if !ctrl => tab.right.cursor_bottom(),
         KeyCode::Enter | KeyCode::Char('l') | KeyCode::Right if !ctrl => {
-            // M48-3：文件与左栏共用 opener 链路（open_selected 已焦点感知）；
-            // 目录/`..` 行仍走右 pane 自己的导航实现（保留 'R' 访问记录）。
             let is_file = !tab.right.on_parent_row
                 && tab
                     .right
@@ -417,6 +415,34 @@ pub(crate) fn handle_right_key(
                     .get(tab.right.cursor)
                     .is_some_and(|i| !i.is_dir);
             if is_file {
+                // M48-3 / DOCKER-UI-5-2：右栏远端文件与左栏共用 remote_open_file
+                // （opener 分层 + 临时副本 + 上传 watcher）。
+                let (remote, full, _) = {
+                    let right = &tab.right;
+                    let loc = &right.location;
+                    if let crate::tab::Location::Remote { remote, path } = loc {
+                        let name = right
+                            .entries
+                            .get(right.cursor)
+                            .map(|i| i.name.clone())
+                            .unwrap_or_default();
+                        let full = if path == std::path::Path::new("/") {
+                            std::path::PathBuf::from(format!("/{}", name))
+                        } else {
+                            path.join(&name)
+                        };
+                        (Some(remote.clone()), full, name)
+                    } else {
+                        (None, std::path::PathBuf::new(), String::new())
+                    }
+                };
+                if let Some(remote) = remote {
+                    match crate::app::exec::remote_open_file(state, &remote, &full) {
+                        Ok(m) => *msg = m,
+                        Err(e) => *msg = Some(e),
+                    }
+                    return Outcome::Continue;
+                }
                 open_selected(state, msg);
             } else {
                 let result = if tab.right.on_parent_row {
