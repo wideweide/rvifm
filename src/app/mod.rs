@@ -1882,6 +1882,12 @@ fn run_with_initial_mode(
                     .get(tab.focused_cursor())
                     .map(|i| i.name.clone());
                 if let Some(name) = member {
+                    let is_dir = state
+                        .active_tab()
+                        .focused_entries()
+                        .get(state.active_tab().focused_cursor())
+                        .map(|i| i.is_dir)
+                        .unwrap_or(false);
                     let full = if path == std::path::Path::new("/") {
                         PathBuf::from(format!("/{name}"))
                     } else {
@@ -1910,7 +1916,12 @@ fn run_with_initial_mode(
                             .unwrap_or(false);
                         if due {
                             let r = remote.clone();
-                            match crate::app::exec::remote_download_copy(&mut state, &r, &full) {
+                            let res = if is_dir {
+                                crate::app::exec::remote_dir_preview_copy(&mut state, &r, &full)
+                            } else {
+                                crate::app::exec::remote_download_copy(&mut state, &r, &full)
+                            };
+                            match res {
                                 Ok(tmp) => {
                                     let tab = state.active_tab_mut();
                                     tab.archive_preview_key = Some(key);

@@ -1442,6 +1442,34 @@ pub(crate) fn spawn_upload_watcher(
 }
 
 /// M22-6：下载远端文件到临时副本（可测抽取；登记 temp_opens）。
+/// 远端目录预览：生成包含目录成员名的临时文本文件，供查看器渲染目录列表。
+pub(crate) fn remote_dir_preview_copy(
+    state: &mut AppState,
+    remote: &str,
+    dir: &std::path::Path,
+) -> Result<std::path::PathBuf, String> {
+    let backend = state
+        .remote_sessions
+        .get(remote)
+        .ok_or_else(|| "remote: 会话已断开".to_owned())?;
+    let entries = backend.list(dir).map_err(|e| format!("remote: {e}"))?;
+    let mut text = String::new();
+    for e in entries {
+        text.push_str(&e.name);
+        if e.is_dir {
+            text.push('/');
+        }
+        text.push('\n');
+    }
+    let leaf = dir
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "dir".to_owned());
+    let tmp = std::env::temp_dir().join(format!("rvifm-remote-dir-{}.txt", leaf));
+    std::fs::write(&tmp, text).map_err(|e| format!("写入目录预览失败: {e}"))?;
+    Ok(tmp)
+}
+
 pub(crate) fn remote_download_copy(
     state: &mut AppState,
     remote: &str,
