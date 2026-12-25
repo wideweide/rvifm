@@ -2,12 +2,12 @@
 
 > 本文件是中断恢复的锚点：只回答“现在跑到哪、下一步是什么”。需求定义见 [SPEC.md](SPEC.md)，任务清单见 [TASKS.md](TASKS.md)，决策理由见 [NOTES.md](NOTES.md)，评估结论见 [REVIEW.md](REVIEW.md)。历史批次详情见 TASKS / NOTES 与 git log，本文件不累积流水账。
 
-- **更新时间**：2026-12-25（REL-9 v1.7.0 发布 + DOCKER-ASYNC 4/4 完成）
+- **更新时间**：2026-12-25（REL-9 v1.7.0 发布 + DOCKER-ASYNC + DOCKER-PREVIEW-FIX 均 4/4 完成）
 - **完成口径**：任务列表清空指 `docs/TASKS.md` 中所有任务全部勾选或明确 `deferred`（AGENTS §3 停止条件 4）；此时输出收尾报告并停止，不自动 bump/tag/Release/publish（SPEC REL-8）。M0–M126 及此前维护批次已完成关闭；**v1.7.0 已发布（GitHub Release 三 musl 归档 + SHA256SUMS，2026-12-25；crates.io 仍停 1.6.0）**。
-- **当前阶段**：**DOCKER-ASYNC 4/4 完成**（CONFIRM-DOCKER-HANG 用户日志确认 `:docker` 9.31s 同步阻塞 → `:docker` 后台加载 + 5 秒统一超时 + `RVIFM_PERF_LOG` 阶段打点）；REL-9 已完成（v1.7.0 发布并校验产物）；M0–M126 及此前维护批次已关闭；DOCKER-UI-5 5/9 自动任务完成、5-4/5-5/5-7/5-9 deferred，DU3-M/DU4-M/DU5-M 等人工 deferred 不阻塞。
-- **已完成**：DOCKER-ASYNC-1..4、REL-9-1/9-2、CI-FIX-12 四项跨平台测试夹具修复（Windows 3 + macOS 1）；DOCKER-UI-5-1/5-2/5-3/5-6/5-8、DOCKER-UI-4-1..4-4、DOCKER-UI-3-1..3-5、DOCKER-AUDIT-3 exec 列表 1 万条上限。
-- **当前任务**：无（仅剩需用户决策的 crates.io publish、I18N 翻译；DOCKER-ASYNC 真实 daemon 复验人工 deferred）。
-- **下一步**：1) 无待执行自动任务；用户可在真实 docker 环境用 `RVIFM_PERF_LOG` 复跑 `:docker` 并回传 `docker_call` 阶段日志；2) crates.io 是否发布、是否发起 I18N-TRANSLATE 由用户决定。
+- **当前阶段**：**DOCKER-PREVIEW-FIX 4/4 完成**（用户 600KB 图片日志定位 4 因：`stat -c` argv 含真实 NUL、`w` stats 同步 ~1s、512KiB 预览限制、失败无限重试；逐项修复）；DOCKER-ASYNC 4/4 完成；REL-9 已完成（v1.7.0 发布并校验产物）；M0–M126 及此前维护批次已关闭；DOCKER-UI-5 5-4/5-5/5-7/5-9 deferred，DU3-M/DU4-M/DU5-M 等人工 deferred 不阻塞。
+- **已完成**：DOCKER-PREVIEW-FIX-1..4、DOCKER-ASYNC-1..4、REL-9-1/9-2、CI-FIX-12 四项跨平台测试夹具修复（Windows 3 + macOS 1）；DOCKER-UI-5-1/5-2/5-3/5-6/5-8、DOCKER-UI-4-1..4-4、DOCKER-UI-3-1..3-5、DOCKER-AUDIT-3 exec 列表 1 万条上限。
+- **当前任务**：无（仅剩需用户决策的 crates.io publish、I18N 翻译；DOCKER-ASYNC / DOCKER-PREVIEW-FIX 真实 daemon 复验人工 deferred）。
+- **下一步**：1) 无待执行自动任务；用户重编后可在真实 docker 环境复测 600KB+ 图片预览与 `w` 详情响应并回传 `RVIFM_PERF_LOG`；2) crates.io 是否发布、是否发起 I18N-TRANSLATE 由用户决定。
 - **阻塞项**：无（自动化环境无真实 Docker daemon / 真实终端，相关验收按人工 deferred 记录）。
 - **预算**：控制原则见 AGENTS §3（一轮一任务、只注入相关 SPEC 片段、同一任务 3 轮不过验收即 deferred、预算不足时按 MDO 落地并暂停）。
 - **最近 L1 CI**：tag run `51702702362`（`v1.7.0`）全绿（test×3 + fuzz + supply-chain + release×3 + release-checksums；macOS runner 中断后重跑通过）；main run `51701600110`（`608230c`）全绿。DOCKER-ASYNC 后续 push 的 L1 结论未核对。
