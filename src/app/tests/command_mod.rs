@@ -1693,3 +1693,27 @@ fn imefocus3_mux_verdict_requires_x11_corroboration() {
 }
 
 // ── IME-ZOOM-2：z 系列切换后目录立即应用（覆盖非 test 异步路径） ────────────
+
+#[test]
+fn docker_async_command_returns_immediately_with_loading_channel() {
+    // DOCKER-ASYNC-1：`:docker` Enter 不再同步 block_on daemon，立即返回加载提示。
+    let (_tmp, mut state) = make_state(1);
+    assert!(state.docker_load_rx.is_none());
+    let t0 = std::time::Instant::now();
+    let outcome = exec_command_impl(&mut state, "docker").expect(":docker 应提交后台加载");
+    assert!(
+        t0.elapsed() < std::time::Duration::from_millis(500),
+        ":docker 不得同步等待 daemon，实际 {:?}",
+        t0.elapsed()
+    );
+    assert!(state.docker_load_rx.is_some(), "应设置后台结果通道");
+    match outcome {
+        ExecOutcome::Done { msg: Some(m) } => {
+            assert!(m.contains("正在连接 Docker daemon"), "应提示加载态: {m}");
+        }
+        other => panic!("应返回加载提示，实际 {other:?}"),
+    }
+    // 收回后台线程结果，避免测试进程残留（daemon 可用/不可用均可）。
+    let rx = state.docker_load_rx.take().unwrap();
+    let _ = rx.recv_timeout(std::time::Duration::from_secs(8));
+}

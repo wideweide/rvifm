@@ -2580,7 +2580,7 @@
 
 ## DOCKER-ASYNC — Docker 操作非阻塞与超时（2026-12-25 用户确认；见 SPEC DOCKER-ASYNC / DOCKER-CONTRACT §10.8）
 
-- [ ] DOCKER-ASYNC-1 `:docker` 连接/列举后台线程化 + 加载态 + channel 消费，Enter 不阻塞 UI（见 SPEC DOCKER-ASYNC 1）。
+- [x] DOCKER-ASYNC-1 `:docker` 连接/列举后台线程化 + 加载态 + channel 消费，Enter 不阻塞 UI（见 SPEC DOCKER-ASYNC 1；2026-12-25 完成：`ExecOutcome::docker` 立即返回 + `AppState::docker_load_rx` 主循环消费，回归 `docker_async_command_returns_immediately_with_loading_channel`；L0 1253 lib + 14 CLI）。
 - [ ] DOCKER-ASYNC-2 所有 Docker `block_on`（connect/list/inspect/logs/stats/exec/复制）统一 5 秒超时与可读降级（见 SPEC DOCKER-ASYNC 2）。
 - [ ] DOCKER-ASYNC-3 `RVIFM_PERF_LOG` 补 Docker 阶段事件（stage/dur_ms/timeout），未开启零开销（见 SPEC DOCKER-ASYNC 3）。
 - [ ] DOCKER-ASYNC-4 回归测试 + 文档/验收同步 + L0（见 SPEC DOCKER-ASYNC 4）。

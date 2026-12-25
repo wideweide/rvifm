@@ -4811,17 +4811,19 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
             // DOCKER-2：容器 VFS 入口。
             match parts.next() {
                 None => {
-                    let client = crate::remote::docker::DockerClient::connect()
-                        .map_err(|e| format!("docker: {e}"))?;
-                    let containers = client
-                        .list_containers()
-                        .map_err(|e| format!("docker: {e}"))?;
-                    if containers.is_empty() {
-                        return Ok(ExecOutcome::Done {
-                            msg: Some("docker: 无容器（daemon 已连接）".to_owned()),
-                        });
-                    }
-                    Ok(ExecOutcome::DockerSelect { containers })
+                    // DOCKER-ASYNC-1：连接/列举移入后台线程，命令 Enter 立即返回，
+                    // 结果由主循环从 docker_load_rx 消费；daemon 慢不冻结 UI。
+                    let (tx, rx) = std::sync::mpsc::channel();
+                    state.docker_load_rx = Some(rx);
+                    std::thread::spawn(move || {
+                        let res = crate::remote::docker::DockerClient::connect()
+                            .and_then(|cl| cl.list_containers())
+                            .map_err(|e| format!("docker: {e}"));
+                        let _ = tx.send(res);
+                    });
+                    Ok(ExecOutcome::Done {
+                        msg: Some("正在连接 Docker daemon…".to_owned()),
+                    })
                 }
                 Some(sub) => match sub {
                     "attach" => {

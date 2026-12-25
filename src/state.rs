@@ -832,6 +832,10 @@ pub struct AppState {
     pub du_tx: std::sync::mpsc::Sender<DuResult>,
     pub du_rx: std::sync::mpsc::Receiver<DuResult>,
     pub du_result: Option<DuResult>,
+    /// DOCKER-ASYNC-1：`:docker` 后台连接/列举结果通道（Some = 加载中）。
+    pub(crate) docker_load_rx: Option<
+        std::sync::mpsc::Receiver<Result<Vec<crate::remote::docker::DockerContainer>, String>>,
+    >,
     /// M93-2：查重结果（复用 DuResult 的展示结构，entries 为重复组）。
     pub dup_result: Option<DuResult>,
     /// M92-1：目录异步加载通道与代次（UI 线程不阻塞 read_dir/stat）。
@@ -3390,6 +3394,7 @@ impl AppState {
             du_tx,
             du_rx,
             du_result: None,
+            docker_load_rx: None,
             dup_result: None,
             viewport_text: None,
             directory_preview_cache: std::cell::RefCell::new(std::collections::HashMap::new()),

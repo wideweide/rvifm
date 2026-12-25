@@ -1047,10 +1047,6 @@ pub(crate) enum ExecOutcome {
     Quit,
     /// 打开帮助覆盖层（`:help`，M5-3；完整帮助页在 M6-2）。
     EnterHelp,
-    /// DOCKER-2：`:docker` 容器选择器。
-    DockerSelect {
-        containers: Vec<crate::remote::docker::DockerContainer>,
-    },
     /// M93-2：打开查重结果视图。
     EnterDupView,
     /// M93-5：后台归档解压作业（测试态仍同步执行，故仅生产构造）。
@@ -2279,6 +2275,24 @@ fn run_with_initial_mode(
             state.du_result = Some(result);
             mode = InputMode::DuView { cursor: 0 };
         }
+        // DOCKER-ASYNC-1：收割 `:docker` 后台连接/列举结果，进入容器列表或报错。
+        if let Some(result) = state
+            .docker_load_rx
+            .as_ref()
+            .and_then(|rx| rx.try_recv().ok())
+        {
+            state.docker_load_rx = None;
+            match result {
+                Ok(containers) if containers.is_empty() => {
+                    msg = Some("docker: 无容器（daemon 已连接）".to_owned());
+                }
+                Ok(containers) => {
+                    mode = InputMode::DockerSelect(docker_ui::DockerListState::new(containers));
+                    msg = None;
+                }
+                Err(e) => msg = Some(e),
+            }
+        }
         // M92-1：收割后台目录加载结果（代次 + 路径双校验）。
         let dir_cfg = state.config.clone();
         state.drain_dir_loads(&dir_cfg);
@@ -3249,11 +3263,6 @@ fn run_with_initial_mode(
                                 }
                                 Ok(ExecOutcome::EnterDupView) => {
                                     mode = InputMode::DupView { cursor: 0 };
-                                }
-                                Ok(ExecOutcome::DockerSelect { containers }) => {
-                                    mode = InputMode::DockerSelect(
-                                        docker_ui::DockerListState::new(containers),
-                                    );
                                 }
                                 Ok(ExecOutcome::EnterHelp) => {
                                     mode = InputMode::HelpView {
