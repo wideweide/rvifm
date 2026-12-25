@@ -2757,4 +2757,4 @@
 ## 251. REL-9 — v1.7.0 发版（见 PLAN §4 / SPEC REL-8）
 
 - [x] R9-1 版本 bump 1.7.0 与 `docs/release-notes/v1.7.0.md` 可读摘要（一句话主题、亮点含入口、升级须知、安装、详细变更链接），harness_check 十六条通过。
-- [ ] R9-2 tag `v1.7.0` CI 发布三 musl 归档 + SHA256SUMS 3 行、`sha256sum -c` 通过、Release 正文为摘要而非提交列表（人工验收 deferred：tag 推送后核对）。
+- [x] R9-2 tag `v1.7.0` CI 发布三 musl 归档 + SHA256SUMS 3 行、`sha256sum -c` 通过、Release 正文为摘要而非提交列表、`rvifm --version = 1.7.0`（2026-12-25 完成：tag run `51702702362` 全绿）。

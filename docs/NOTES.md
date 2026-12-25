@@ -5125,3 +5125,4 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **来源**：用户「从 1.6 到现在改了不少东西了，发个新版吧」——REL-8-1 的显式人工发起，按 PLAN §4「用户发起发版后的流程」执行：先修 L2 门禁所需的跨平台测试失败（CI-FIX-12），再 bump 1.7.0 + 写 `docs/release-notes/v1.7.0.md` 可读摘要 → main CI 通过 → 推 tag `v1.7.0` → release job 产出三 musl 归档 + SHA256SUMS 3 行。
 - **crates.io**：本次用户未授权 publish，沿用 1.6.0；README / GUIDE / Release 摘要如实标注「crates.io 版本滞后」。英文头部版本按 harness R16-EN-VER 同步为 1.7.0，翻译正文未改。
 - **I18N 提醒**：`README.en.md` 基线为 `335bb54`、`docs/GUIDE.en.md` 基线为 `5950253`，均落后于当前 HEAD 且中文侧有实质变更；不自动翻译，如需对齐请另行发起 I18N-TRANSLATE 任务。
+- **发布结果**：main run `51701600110` 与 tag run `51702702362` 全绿（两次 macOS runner 中断后经 `gh run rerun --failed` 重跑通过，属 runner 中断非代码问题）；GitHub Release `v1.7.0` 三归档（linux-x64-musl / linux-aarch64-musl / windows-x64）+ SHA256SUMS 3 行，`sha256sum -c` 全过、x64-musl 解包 `--version = rvifm 1.7.0`、Release 正文为 `docs/release-notes/v1.7.0.md` 摘要。

@@ -136,10 +136,10 @@
 - crates.io 1.6.0 已发布（用户 2026-11-28 显式授权，覆盖此前「crates 停 1.0.0」口径）。
 - 人工项 deferred：原生协议大图、rar 工具环境、真实 IME 桌面会话、1GB 断网实测、sftp 覆盖率、fuzz 24h。
 
-### 1.7.0（2026-12-25 用户明确指令发起，GitHub Release；crates.io 不发布）
+### 1.7.0（已发布 2026-12-25，GitHub Release；crates.io 不发布）
 
 - 覆盖 M105–M126 与后续全部维护批次（REPLACE / SCOPE / SEARCH-UX / IMGUX / UX-FIX-1218…1220 / HELP-UX / DOCKER-VFS / DOCKER-UI-2…5 / ARCHIVE-META-2 / ARCHIVE-PREVIEW-2 / NUM-JUMP / PENDING-KEYS / ZOOM-FIX / RCLICK-UX 等）与 CI-FIX-12 跨平台测试修复；crates.io 仍停 1.6.0（本次未授权 publish）。
-- 流程按 PLAN §4「用户发起发版后的流程」：L2 双平台 CI 通过 → 版本 bump + CHANGELOG + README/GUIDE + `docs/release-notes/v1.7.0.md` 可读摘要 → 推 tag `v1.7.0` → release job 产出三 musl 归档 + SHA256SUMS 并以摘要为 Release 正文。
+- 按 PLAN §4「用户发起发版后的流程」执行：main run `51701600110` 全绿 → 版本 bump + CHANGELOG + README/GUIDE + `docs/release-notes/v1.7.0.md` 可读摘要 → tag `v1.7.0` → tag run `51702702362` 全绿（test×3 + fuzz + supply-chain + release×3 + release-checksums）→ GitHub Release 已发布：三 musl 归档 + SHA256SUMS 3 行，正文即摘要；`sha256sum -c` 与 x64-musl `--version = rvifm 1.7.0` 验证通过。
 
 ### 0.11.1（已发布 2026-11-21）
 

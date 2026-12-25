@@ -2570,4 +2570,4 @@
 ## REL-9 — v1.7.0 发版（2026-12-25 用户明确指令；见 PLAN §4 / SPEC REL-8）
 
 - [x] REL-9-1 版本 bump 1.7.0（Cargo.toml / Cargo.lock / CHANGELOG / README / GUIDE / 英文头部版本同步）+ 可读摘要 `docs/release-notes/v1.7.0.md`，L0 全过（2026-12-25 完成）。
-- [ ] REL-9-2 main CI 通过后推 tag `v1.7.0`，核对 tag CI 产出的三 musl 归档、SHA256SUMS 3 行与 Release 摘要正文；crates.io 不发布（未授权）。
+- [x] REL-9-2 推 tag `v1.7.0`（main run `51701600110` + tag run `51702702362` 全绿，macOS runner 中断后重跑通过），核对三 musl 归档、SHA256SUMS 3 行 `sha256sum -c` 与 Release 摘要正文；`rvifm --version = 1.7.0`；crates.io 不发布（未授权）（2026-12-25 完成）。
