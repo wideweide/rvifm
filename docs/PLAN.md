@@ -386,3 +386,4 @@
 | DOCKER-PREVIEW-FIX | 容器详情非阻塞与远端预览统一（2026-12-25 用户日志） | 4 项：`stat -c` 字面 `\0` · `w` 详情后台化 · 预览副本 16 MiB · 失败锁存 | SPEC DOCKER-PREVIEW-FIX / DOCKER-CONTRACT §10.4/§10.8 | ✅ 完成（2026-12-25，4/4；L0 1259 lib + 14 CLI；真实 daemon 复验人工 deferred） | **不发布** |
 | DOCKER-VIEW-POLISH | 两阶段后台详情与预览态一致性（2026-12-25 第二轮日志） | 4 项：截断局部化 · 两阶段详情 · 预览态 Enter/l · 共享预览框体 | SPEC DOCKER-VIEW-POLISH / DOCKER-CONTRACT §10.8 | ✅ 完成（2026-12-25，4/4；L0 1261 lib + 14 CLI；真实 daemon 复验人工 deferred） | **不发布** |
 | DOCKER-EXEC-PORTABLE | BusyBox exec 兼容与列表循环（2026-12-25 第三轮日志） | 4 项：字面 `\0` 解析 · `find -exec stat` 回退 · 列表循环 · 文档 | SPEC DOCKER-EXEC-PORTABLE / DOCKER-CONTRACT §10.8 | ✅ 完成（2026-12-25，4/4；L0 1263 lib + 14 CLI；真实 daemon 复验人工 deferred） | **不发布** |
+| DOCKER-UPLOAD-UX | 分块上传完整性与预览态焦点对齐（2026-12-25 第四轮日志） | 5 项：`write_range` 覆盖 · 保持对侧预览 · Tab 焦点 · 详情代次 · archive 15s | SPEC DOCKER-UPLOAD-UX / DOCKER-CONTRACT §10.8 | ✅ 完成（2026-12-25，4/4；L0 1264 lib + 14 CLI；真实 daemon 复验人工 deferred） | **不发布** |

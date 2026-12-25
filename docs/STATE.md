@@ -2,12 +2,12 @@
 
 > 本文件是中断恢复的锚点：只回答“现在跑到哪、下一步是什么”。需求定义见 [SPEC.md](SPEC.md)，任务清单见 [TASKS.md](TASKS.md)，决策理由见 [NOTES.md](NOTES.md)，评估结论见 [REVIEW.md](REVIEW.md)。历史批次详情见 TASKS / NOTES 与 git log，本文件不累积流水账。
 
-- **更新时间**：2026-12-25（REL-9 v1.7.0 发布 + DOCKER-ASYNC / DOCKER-PREVIEW-FIX / DOCKER-VIEW-POLISH / DOCKER-EXEC-PORTABLE 均 4/4 完成）
+- **更新时间**：2026-12-25（REL-9 v1.7.0 发布 + DOCKER-ASYNC / PREVIEW-FIX / VIEW-POLISH / EXEC-PORTABLE / UPLOAD-UX 均完成）
 - **完成口径**：任务列表清空指 `docs/TASKS.md` 中所有任务全部勾选或明确 `deferred`（AGENTS §3 停止条件 4）；此时输出收尾报告并停止，不自动 bump/tag/Release/publish（SPEC REL-8）。M0–M126 及此前维护批次已完成关闭；**v1.7.0 已发布（GitHub Release 三 musl 归档 + SHA256SUMS，2026-12-25；crates.io 仍停 1.6.0）**。
-- **当前阶段**：**DOCKER-EXEC-PORTABLE 4/4 完成**（第三轮日志定位 `stat -c` 字面 `\0` 解析与 BusyBox `find` 无 `-printf` 导致 exec 恒退化整目录 tar 下载；补 `find -exec stat` 回退与列表循环遍历）；此前 DOCKER-VIEW-POLISH / DOCKER-PREVIEW-FIX / DOCKER-ASYNC 均 4/4；REL-9 已完成；M0–M126 及此前维护批次已关闭；DOCKER-UI-5 5-4/5-5/5-7/5-9 deferred，DU3-M/DU4-M/DU5-M 等人工 deferred 不阻塞。
-- **已完成**：DOCKER-EXEC-PORTABLE-1..4、DOCKER-VIEW-POLISH-1..4、DOCKER-PREVIEW-FIX-1..4、DOCKER-ASYNC-1..4、REL-9-1/9-2、CI-FIX-12 四项跨平台测试夹具修复（Windows 3 + macOS 1）；DOCKER-UI-5-1/5-2/5-3/5-6/5-8、DOCKER-UI-4-1..4-4、DOCKER-UI-3-1..3-5、DOCKER-AUDIT-3 exec 列表 1 万条上限。
+- **当前阶段**：**DOCKER-UPLOAD-UX 4/4 完成**（第四轮日志与文件比对定位 >512 KiB 分块上传只保留最后一块的严重数据损坏；补 `DockerFs::write_range`、预览态保持对侧预览、Tab 预览焦点与详情代次防错位、archive 15s）；此前 DOCKER-EXEC-PORTABLE / VIEW-POLISH / PREVIEW-FIX / ASYNC 均完成；REL-9 已完成；M0–M126 及此前维护批次已关闭；DOCKER-UI-5 5-4/5-5/5-7/5-9 deferred，DU3-M/DU4-M/DU5-M 等人工 deferred 不阻塞。
+- **已完成**：DOCKER-UPLOAD-UX-1..4、DOCKER-EXEC-PORTABLE-1..4、DOCKER-VIEW-POLISH-1..4、DOCKER-PREVIEW-FIX-1..4、DOCKER-ASYNC-1..4、REL-9-1/9-2、CI-FIX-12 四项跨平台测试夹具修复（Windows 3 + macOS 1）；DOCKER-UI-5-1/5-2/5-3/5-6/5-8、DOCKER-UI-4-1..4-4、DOCKER-UI-3-1..3-5、DOCKER-AUDIT-3 exec 列表 1 万条上限。
 - **当前任务**：无（仅剩需用户决策的 crates.io publish、I18N 翻译；DOCKER-* 真实 daemon 复验人工 deferred）。
-- **下一步**：1) 无待执行自动任务；用户重编后可在真实 docker 环境复测 `l`/Enter 进入容器、图片预览与列表循环并回传 `RVIFM_PERF_LOG`；2) crates.io 是否发布、是否发起 I18N-TRANSLATE 由用户决定。
+- **下一步**：1) 无待执行自动任务；用户重编后可删除容器内损坏图片重新粘贴，复测图片预览、预览态 Tab/Enter 与对侧详情一致性并回传 `RVIFM_PERF_LOG`；2) crates.io 是否发布、是否发起 I18N-TRANSLATE 由用户决定。
 - **阻塞项**：无（自动化环境无真实 Docker daemon / 真实终端，相关验收按人工 deferred 记录）。
 - **预算**：控制原则见 AGENTS §3（一轮一任务、只注入相关 SPEC 片段、同一任务 3 轮不过验收即 deferred、预算不足时按 MDO 落地并暂停）。
 - **最近 L1 CI**：tag run `51702702362`（`v1.7.0`）全绿（test×3 + fuzz + supply-chain + release×3 + release-checksums；macOS runner 中断后重跑通过）；main run `51701600110`（`608230c`）全绿。DOCKER-ASYNC 后续 push 的 L1 结论未核对。
