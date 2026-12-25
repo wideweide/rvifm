@@ -840,6 +840,8 @@ pub struct AppState {
     pub(crate) docker_detail_rx: Option<
         std::sync::mpsc::Receiver<Result<crate::app::docker_ui::DockerDetailUpdate, String>>,
     >,
+    /// DOCKER-UPLOAD-UX-4：详情请求代次（丢弃过期异步结果）。
+    pub(crate) docker_detail_gen: u64,
     /// M93-2：查重结果（复用 DuResult 的展示结构，entries 为重复组）。
     pub dup_result: Option<DuResult>,
     /// M92-1：目录异步加载通道与代次（UI 线程不阻塞 read_dir/stat）。
@@ -3400,6 +3402,7 @@ impl AppState {
             du_result: None,
             docker_load_rx: None,
             docker_detail_rx: None,
+            docker_detail_gen: 0,
             dup_result: None,
             viewport_text: None,
             directory_preview_cache: std::cell::RefCell::new(std::collections::HashMap::new()),

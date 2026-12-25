@@ -4526,31 +4526,22 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         if focused_pane.width > 0 && focused_pane.height > 0 {
             render_docker_select_list(frame, list, focused_pane);
         }
-        if opposite_pane.width > 0 && opposite_pane.height > 0 {
-            frame.render_widget(ratatui::widgets::Clear, opposite_pane);
-            let lines = docker_ui::build_detail_lines(detail, opposite_pane.width);
-            let max_scroll = lines.len().saturating_sub(opposite_pane.height as usize);
-            let start = (*scroll).min(max_scroll);
-            frame.render_widget(
-                Paragraph::new(lines.into_iter().skip(start).collect::<Vec<_>>()),
-                opposite_pane,
-            );
+        // DOCKER-VIEW-POLISH-4：复用原预览模块标题 + 方框框体，与目录/o/O 预览一致。
+        let title = format!("docker://{}", detail.name);
+        let detail_area = if opposite_pane.width > 0 && opposite_pane.height > 0 {
+            opposite_pane
         } else {
             // 单栏布局回退：全屏详情。
-            frame.render_widget(ratatui::widgets::Clear, area);
-            let content_h = area.height.saturating_sub(1).max(1);
-            let lines = docker_ui::build_detail_lines(detail, area.width);
-            let max_scroll = lines.len().saturating_sub(content_h as usize);
-            let start = (*scroll).min(max_scroll);
-            let content = ratatui::layout::Rect {
-                height: content_h,
-                ..area
-            };
-            frame.render_widget(
-                Paragraph::new(lines.into_iter().skip(start).collect::<Vec<_>>()),
-                content,
-            );
-        }
+            area
+        };
+        let (_, inner) = crate::app::preview::render_view_box(frame, detail_area, &title, true);
+        let lines = docker_ui::build_detail_lines(detail, inner.width);
+        let max_scroll = lines.len().saturating_sub(inner.height as usize);
+        let start = (*scroll).min(max_scroll);
+        frame.render_widget(
+            Paragraph::new(lines.into_iter().skip(start).collect::<Vec<_>>()),
+            inner,
+        );
     }
     if let InputMode::DockerLogs {
         container,

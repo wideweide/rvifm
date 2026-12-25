@@ -23,6 +23,9 @@ pub(crate) const DOCKER_PREFIX: &str = "docker:";
 /// DOCKER-ASYNC-2：单次 Docker API 调用上限（秒）；超时降级为可读错误而非挂起 UI。
 pub(crate) const DOCKER_CALL_TIMEOUT_SECS: u64 = 5;
 
+/// DOCKER-UPLOAD-UX-5：archive tar 流单独放宽（停止容器大镜像根 tar 需更多余量）。
+pub(crate) const DOCKER_ARCHIVE_TIMEOUT_SECS: u64 = 15;
+
 /// DOCKER-PREVIEW-FIX-1：`stat -c` 格式串——必须传字面 `\0` 转义（由 stat 输出 NUL），
 /// 不能传真实 NUL 字节（argv C 字符串在 NUL 处截断导致解析恒失败）。
 pub(crate) const STAT_FORMAT: &str = r"%s\0%Y\0%F\0";
@@ -617,13 +620,14 @@ impl DockerFs {
             .client
             .docker()
             .download_from_container(&self.container, Some(options));
-        self.client.timed("docker_download_tar", async {
-            let mut chunks = Vec::new();
-            while let Some(chunk) = stream.next().await {
-                chunks.push(chunk.map_err(|e| classify_docker_error(&e))?.to_vec());
-            }
-            Ok::<(Vec<u8>, bool), RemoteError>(collect_capped_chunks(chunks, cap))
-        })?
+        self.client
+            .timed_secs("docker_download_tar", DOCKER_ARCHIVE_TIMEOUT_SECS, async {
+                let mut chunks = Vec::new();
+                while let Some(chunk) = stream.next().await {
+                    chunks.push(chunk.map_err(|e| classify_docker_error(&e))?.to_vec());
+                }
+                Ok::<(Vec<u8>, bool), RemoteError>(collect_capped_chunks(chunks, cap))
+            })?
     }
 
     fn list_archive(&self, path: &Path) -> Result<Vec<RemoteEntry>, RemoteError> {
@@ -1315,14 +1319,19 @@ impl DockerClient {
         stage: &'static str,
         fut: F,
     ) -> Result<F::Output, RemoteError> {
+        self.timed_secs(stage, DOCKER_CALL_TIMEOUT_SECS, fut)
+    }
+
+    fn timed_secs<F: std::future::Future>(
+        &self,
+        stage: &'static str,
+        secs: u64,
+        fut: F,
+    ) -> Result<F::Output, RemoteError> {
         let start = std::time::Instant::now();
         // timeout 必须在 runtime 上下文内构造（tokio timer reactor 要求）。
         let res = self.runtime.block_on(async {
-            tokio::time::timeout(
-                std::time::Duration::from_secs(DOCKER_CALL_TIMEOUT_SECS),
-                fut,
-            )
-            .await
+            tokio::time::timeout(std::time::Duration::from_secs(secs), fut).await
         });
         let dur_ms = start.elapsed().as_secs_f64() * 1000.0;
         match res {
@@ -1333,8 +1342,7 @@ impl DockerClient {
             Err(_) => {
                 crate::perf_log::docker_stage(stage, dur_ms, true);
                 Err(RemoteError::Timeout(format!(
-                    "Docker {stage} 超时（{}s）",
-                    DOCKER_CALL_TIMEOUT_SECS
+                    "Docker {stage} 超时（{secs}s）"
                 )))
             }
         }

@@ -3047,9 +3047,17 @@ fn docker_ui_3_preview_logs_confirm_and_search_rendering() {
     };
     let bottom = dump(&scrolled);
     assert!(bottom.contains("▸ Logs"), "{bottom}");
+    // DOCKER-VIEW-POLISH-4：复用常规预览框体，标题行固定显示，滚动只作用于内容区。
     assert!(
-        !bottom.contains("docker://web"),
-        "滚动到底部后标题移出: {bottom}"
+        bottom
+            .lines()
+            .nth(1)
+            .is_some_and(|l| l.contains("docker://web")),
+        "滚动到底部后标题行仍应可见: {bottom}"
+    );
+    assert!(
+        !bottom.contains("▸ Mounts (5)"),
+        "滚动到底部后顶部内容应移出: {bottom}"
     );
 
     let logs = InputMode::DockerLogs {

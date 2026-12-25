@@ -14,11 +14,12 @@ use crate::tab::format_size;
 /// logs + stats（约 1s）在后台补齐，结果经 `state.docker_detail_rx` 消费。
 pub(crate) enum DockerDetailUpdate {
     Base {
+        seq: u64,
         name: String,
         detail: DockerContainerDetail,
-        list: DockerListState,
     },
     Runtime {
+        seq: u64,
         name: String,
         detail: DockerContainerDetail,
     },
@@ -27,8 +28,11 @@ pub(crate) enum DockerDetailUpdate {
 pub(crate) fn spawn_container_detail_load(
     state: &mut crate::state::AppState,
     name: String,
-    list: DockerListState,
+    _list: DockerListState,
 ) {
+    // DOCKER-UPLOAD-UX-4：代次递增，过期结果不得覆盖新光标/新详情。
+    state.docker_detail_gen += 1;
+    let seq = state.docker_detail_gen;
     let (tx, rx) = std::sync::mpsc::channel();
     state.docker_detail_rx = Some(rx);
     std::thread::spawn(move || {
@@ -48,17 +52,32 @@ pub(crate) fn spawn_container_detail_load(
         };
         if tx
             .send(Ok(DockerDetailUpdate::Base {
+                seq,
                 name: name.clone(),
                 detail: base.clone(),
-                list,
             }))
             .is_err()
         {
             return;
         }
         cl.fill_detail_runtime(&mut base, &name);
-        let _ = tx.send(Ok(DockerDetailUpdate::Runtime { name, detail: base }));
+        let _ = tx.send(Ok(DockerDetailUpdate::Runtime {
+            seq,
+            name,
+            detail: base,
+        }));
     });
+}
+
+/// DOCKER-PREVIEW-SYNC-1：异步详情结果是否对应当前模式的高亮容器。
+pub(crate) fn detail_matches_mode(mode: &crate::app::InputMode, name: &str) -> bool {
+    match mode {
+        crate::app::InputMode::DockerPreview { state: list, .. }
+        | crate::app::InputMode::DockerSelect(list) => {
+            list.selected().is_some_and(|c| c.name == name)
+        }
+        _ => false,
+    }
 }
 
 /// DOCKER-CONTRACT §10.6：需确认的容器操作。
@@ -249,6 +268,18 @@ impl DockerListState {
         }
         let cur = self.cursor as isize + delta;
         self.cursor = cur.clamp(0, (n - 1) as isize) as usize;
+        self.adjust_scroll(viewport_h);
+    }
+
+    /// DOCKER-EXEC-PORTABLE-3：对齐目录列表的循环遍历（到底回首、到顶回末）。
+    pub(crate) fn move_wrap(&mut self, delta: isize, viewport_h: usize) {
+        let n = self.visible_len();
+        if n == 0 {
+            self.cursor = 0;
+            self.scroll = 0;
+            return;
+        }
+        self.cursor = (self.cursor as isize + delta).rem_euclid(n as isize) as usize;
         self.adjust_scroll(viewport_h);
     }
 }

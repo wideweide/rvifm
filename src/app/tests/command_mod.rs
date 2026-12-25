@@ -1719,6 +1719,74 @@ fn docker_async_command_returns_immediately_with_loading_channel() {
 }
 
 #[test]
+fn docker_detail_matches_current_highlight() {
+    // DOCKER-PREVIEW-SYNC-1：详情结果按当前高亮容器校验，允许从 A 切换到 B。
+    let mk = |name: &str| crate::remote::docker::DockerContainer {
+        name: name.to_owned(),
+        id: String::new(),
+        status: "running".to_owned(),
+        image: "img".to_owned(),
+        created: 0,
+        size_rw: None,
+        run_state: crate::remote::docker::ContainerRunState::Running,
+    };
+    let mut list = crate::app::docker_ui::DockerListState::new(vec![mk("a"), mk("b")]);
+    let detail = crate::remote::docker::DockerContainerDetail {
+        name: "a".to_owned(),
+        ..Default::default()
+    };
+    let preview = InputMode::DockerPreview {
+        detail,
+        scroll: 0,
+        count: None,
+        g_pending: false,
+        state: list.clone(),
+    };
+    assert!(crate::app::docker_ui::detail_matches_mode(&preview, "a"));
+    assert!(!crate::app::docker_ui::detail_matches_mode(&preview, "b"));
+    // 高亮切到 b 后，b 的结果应被接受，a 的旧结果应被丢弃。
+    list.move_wrap(1, 10);
+    let preview_b = InputMode::DockerPreview {
+        detail: crate::remote::docker::DockerContainerDetail {
+            name: "a".to_owned(),
+            ..Default::default()
+        },
+        scroll: 0,
+        count: None,
+        g_pending: false,
+        state: list.clone(),
+    };
+    assert!(crate::app::docker_ui::detail_matches_mode(&preview_b, "b"));
+    assert!(!crate::app::docker_ui::detail_matches_mode(&preview_b, "a"));
+    assert!(crate::app::docker_ui::detail_matches_mode(
+        &InputMode::DockerSelect(list),
+        "b"
+    ));
+}
+
+#[test]
+fn docker_list_move_wraps_at_both_ends() {
+    // DOCKER-EXEC-PORTABLE-3：对齐目录列表循环遍历（j 到底回首、k 到顶回末）。
+    let mk = |name: &str| crate::remote::docker::DockerContainer {
+        name: name.to_owned(),
+        id: String::new(),
+        status: "running".to_owned(),
+        image: "img".to_owned(),
+        created: 0,
+        size_rw: None,
+        run_state: crate::remote::docker::ContainerRunState::Running,
+    };
+    let mut list = crate::app::docker_ui::DockerListState::new(vec![mk("a"), mk("b"), mk("c")]);
+    assert_eq!(list.selected().unwrap().name, "a");
+    list.move_wrap(-1, 10);
+    assert_eq!(list.selected().unwrap().name, "c", "到顶后 k 应跳末条");
+    list.move_wrap(1, 10);
+    assert_eq!(list.selected().unwrap().name, "a", "到底后 j 应跳首条");
+    list.move_wrap(5, 10);
+    assert_eq!(list.cursor, 2, "计数步长同样取模循环");
+}
+
+#[test]
 fn docker_preview_enter_uses_shared_attach_entry() {
     // DOCKER-VIEW-POLISH-3：预览态 Enter/l 与列表态共用 attach 入口并记录返回位置。
     let (_tmp, mut state) = make_state(1);
@@ -1759,9 +1827,10 @@ fn docker_detail_load_spawns_without_blocking() {
     );
     let rx = state.docker_detail_rx.take().expect("应设置详情结果通道");
     // 有 daemon 时先收 Base（约 1ms），再收 Runtime（约 1s stats）；无 daemon 收 Err。
-    if let Ok(Ok(crate::app::docker_ui::DockerDetailUpdate::Base { .. })) =
+    if let Ok(Ok(crate::app::docker_ui::DockerDetailUpdate::Base { seq, .. })) =
         rx.recv_timeout(std::time::Duration::from_secs(8))
     {
+        assert_eq!(seq, state.docker_detail_gen, "异步结果代次应匹配最新请求");
         let _ = rx.recv_timeout(std::time::Duration::from_secs(8));
     }
 }

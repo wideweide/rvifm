@@ -239,6 +239,38 @@ fn render_pdf_fallback(
 
 /// FIX-8：按给定路径复用 `:view` 的图片、Office/PDF、目录、语法高亮与
 /// 二进制信息面板渲染，供 frecency 对侧预览使用。
+/// DOCKER-VIEW-POLISH-4：共享预览框体（标题行 + 完整方框边框），
+/// 供目录/o/O 文件预览与 Docker 容器详情预览共用，保证样式一致。
+/// 返回 `(标题是否超宽, 内容区矩形)`。
+pub(crate) fn render_view_box(
+    frame: &mut Frame,
+    area: ratatui::layout::Rect,
+    title: &str,
+    focused: bool,
+) -> (bool, ratatui::layout::Rect) {
+    use ratatui::layout::{Constraint, Layout};
+    use ratatui::text::Line;
+    use ratatui::widgets::{Block, Clear, Paragraph};
+    let title_style = if focused {
+        crate::app::render::vifm_style("TopLineSel")
+    } else {
+        crate::app::render::vifm_style("TopLine")
+    };
+    let [title_area, box_area] =
+        Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    let show_path = unicode_width::UnicodeWidthStr::width(title) > title_area.width as usize;
+    frame.render_widget(Clear, title_area);
+    frame.render_widget(
+        Paragraph::new(Line::from(title.to_owned())).style(title_style),
+        title_area,
+    );
+    let box_block = Block::bordered().border_style(crate::app::render::pane_border_style(focused));
+    let inner_box = box_block.inner(box_area);
+    frame.render_widget(Clear, box_area);
+    frame.render_widget(box_block, box_area);
+    (show_path, inner_box)
+}
+
 pub(crate) fn render_view_path(
     frame: &mut Frame,
     state: &AppState,
@@ -262,32 +294,9 @@ pub(crate) fn render_view_path(
     } else {
         !quick
     };
-    let title_style = if focused {
-        crate::app::render::vifm_style("TopLineSel")
-    } else {
-        crate::app::render::vifm_style("TopLine")
-    };
     // TUNE-UI-1：预览标题只显示路径（去「· 预览」装饰）。
     let title_label = path.display().to_string().replace('\\', "/");
-    let [title_area, box_area] = ratatui::layout::Layout::vertical([
-        ratatui::layout::Constraint::Length(1),
-        ratatui::layout::Constraint::Min(0),
-    ])
-    .areas(area);
-    let show_path = {
-        use unicode_width::UnicodeWidthStr;
-        title_label.width() > title_area.width as usize
-    };
-    frame.render_widget(ratatui::widgets::Clear, title_area);
-    frame.render_widget(
-        ratatui::widgets::Paragraph::new(ratatui::text::Line::from(title_label)).style(title_style),
-        title_area,
-    );
-    let box_block = ratatui::widgets::Block::bordered()
-        .border_style(crate::app::render::pane_border_style(focused));
-    let inner_box = box_block.inner(box_area);
-    frame.render_widget(box_block, box_area);
-    let area = inner_box;
+    let (show_path, area) = render_view_box(frame, area, &title_label, focused);
     let path = path.to_path_buf();
     // 图片：快速态只显示元数据；获焦后仍走 ImageEngine 全量渲染。
     if matches!(
@@ -468,17 +477,12 @@ pub(crate) fn render_view_path(
         return;
     }
     let viewer = viewer_state.cloned().unwrap_or_default();
-    let shown = path.display().to_string().replace('\\', "/");
     // M21-E3：大文件截断提示前置（路径长会被 pane 宽度裁掉，放行尾不可见）。
     const VIEWER_MAX_LINES: usize = 100_000;
     // M86-1：`:view` 标题改清爽模式——只显示路径，不再塞入
     // 行号计数/「已截断」（二进制 zip 的 size/80 或 size/16 估算会给出
     // `1/11692098` 这类无意义数字）。TUNE-UI-1：去「· 预览」装饰。
-    let title = shown;
-    frame.render_widget(
-        ratatui::widgets::Paragraph::new(ratatui::text::Line::from(title)).style(title_style),
-        title_area,
-    );
+    // 标题已由 render_view_box 统一绘制（TUNE-UI-1：只显示路径）。
     let inner = area;
     // M96-1：乐观占位——后台 viewer 载荷未就绪时立即给出可读反馈，
     // 不让用户盯着旧内容或空白等待。FIX-17：防抖期间 viewer_pending

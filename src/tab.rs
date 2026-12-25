@@ -926,6 +926,8 @@ pub struct Tab {
     /// M53-3：归档成员预览的临时只读副本（key = host:member）。
     pub archive_preview_key: Option<String>,
     pub archive_preview_tmp: Option<PathBuf>,
+    /// DOCKER-PREVIEW-FIX-4：按 key 锁存预览失败，避免防抖周期反复请求 Docker/归档。
+    pub archive_preview_failed: Option<String>,
     /// 右 pane（M14-1）：独立目录列表（独立 Location/光标/滚动）。
     pub right: Pane,
     /// 焦点 pane（M14-1）：Tab 键切换；导航与文件操作作用于焦点 pane。
@@ -1319,6 +1321,7 @@ impl Tab {
             archive_preview_tmp: None,
             viewer_pending: None,
             archive_preview_pending: None,
+            archive_preview_failed: None,
             // M14-1：右 pane 默认同目录（vifm 启动行为），独立导航。
             right: Pane::from_physical(dir, config)?,
             focus: Focus::Left,
@@ -1351,6 +1354,7 @@ impl Tab {
         tab.archive_preview_tmp = None;
         tab.viewer_pending = None;
         tab.archive_preview_pending = None;
+        tab.archive_preview_failed = None;
         tab.preview_focus = false;
         tab.visual = None;
         tab.right.visual = None;
@@ -2350,6 +2354,33 @@ impl Tab {
     pub(crate) fn preview_target(&self) -> Option<PathBuf> {
         self.preview_path()
             .or_else(|| self.archive_preview_tmp.clone())
+    }
+
+    /// DOCKER-PREVIEW-FIX-4：目标 key 是否需要（或允许）解临时副本；
+    /// 同一 key 失败后锁存，避免防抖周期反复请求 Docker/归档。
+    pub(crate) fn preview_copy_stale(&self, key: &str) -> bool {
+        self.archive_preview_failed.as_deref() != Some(key)
+            && self.archive_preview_key.as_deref() != Some(key)
+    }
+
+    pub(crate) fn record_preview_copy_result(
+        &mut self,
+        key: String,
+        result: Result<PathBuf, String>,
+    ) -> Option<String> {
+        self.archive_preview_pending = None;
+        match result {
+            Ok(tmp) => {
+                self.archive_preview_key = Some(key);
+                self.archive_preview_tmp = Some(tmp);
+                self.archive_preview_failed = None;
+                None
+            }
+            Err(e) => {
+                self.archive_preview_failed = Some(key);
+                Some(format!("预览失败: {e}"))
+            }
+        }
     }
 
     pub(crate) fn activate_viewer(&mut self) {
@@ -4123,6 +4154,27 @@ mod tests {
     }
 
     #[test]
+    fn docker_preview_fix_4_failure_is_latched_per_key() {
+        // DOCKER-PREVIEW-FIX-4：同 key 失败后不再每 ~300ms 重复请求；换 key 恢复。
+        let tmp = TempDir::new().unwrap();
+        let mut tab = Tab::from_physical(tmp.path(), Config::default()).unwrap();
+        let key = "docker:v2raya:/01.jpg".to_owned();
+        assert!(tab.preview_copy_stale(&key));
+        let msg = tab.record_preview_copy_result(key.clone(), Err("超过上限".to_owned()));
+        assert!(msg.unwrap().contains("预览失败"));
+        assert!(!tab.preview_copy_stale(&key), "同 key 失败应锁存");
+        assert!(tab.preview_copy_stale("docker:v2raya:/02.jpg"));
+        let copy = tmp.path().join("01.jpg");
+        std::fs::write(&copy, b"ok").unwrap();
+        assert!(
+            tab.record_preview_copy_result(key.clone(), Ok(copy.clone()))
+                .is_none()
+        );
+        assert!(!tab.preview_copy_stale(&key));
+        assert_eq!(tab.preview_target(), Some(copy));
+    }
+
+    #[test]
     fn docker_ui_2_remote_preview_target_uses_temp_copy() {
         // 容器/远端成员预览：临时副本作为预览目标（preview_path 对 Remote 为 None）。
         let tmp = TempDir::new().unwrap();
@@ -4436,6 +4488,7 @@ mod tests {
             archive_preview_tmp: None,
             viewer_pending: None,
             archive_preview_pending: None,
+            archive_preview_failed: None,
             right: Pane::from_physical(&root, Config::default()).unwrap(),
             focus: Focus::Left,
             on_parent_row: false,
@@ -4561,6 +4614,7 @@ mod tests {
             archive_preview_tmp: None,
             viewer_pending: None,
             archive_preview_pending: None,
+            archive_preview_failed: None,
             right: Pane::from_physical(Path::new("."), Config::default()).unwrap(),
             focus: Focus::Left,
             on_parent_row: false,

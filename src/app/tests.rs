@@ -158,6 +158,7 @@ fn tab_at(path: &str) -> Tab {
         archive_preview_tmp: None,
         viewer_pending: None,
         archive_preview_pending: None,
+        archive_preview_failed: None,
         on_parent_row: false,
         name: None,
         cursor_memory: std::collections::HashMap::new(),

@@ -2277,44 +2277,54 @@ fn run_with_initial_mode(
                 Err(e) => msg = Some(e),
             }
         }
-        // DOCKER-VIEW-POLISH-2：收割容器详情两阶段结果（Base 立即出首屏，Runtime 补 stats/logs）。
+        // DOCKER-VIEW-POLISH-2 / DOCKER-UPLOAD-UX-4：两阶段详情结果，仅最新代次可应用。
         while let Some(result) = state
             .docker_detail_rx
             .as_ref()
             .and_then(|rx| rx.try_recv().ok())
         {
             match result {
-                Ok(crate::app::docker_ui::DockerDetailUpdate::Base { name, detail, list }) => {
-                    if let InputMode::DockerPreview {
-                        detail: cur,
-                        state: st,
-                        scroll,
-                        ..
-                    } = &mut mode
-                        && cur.name == name
-                    {
-                        *cur = detail;
-                        *st = list;
-                        *scroll = 0;
-                    } else {
-                        mode = InputMode::DockerPreview {
-                            detail,
-                            scroll: 0,
-                            count: None,
-                            g_pending: false,
-                            state: list,
-                        };
+                Ok(crate::app::docker_ui::DockerDetailUpdate::Base { seq, name, detail })
+                    if seq == state.docker_detail_gen =>
+                {
+                    // 详情随高亮更新：不要求与旧 detail.name 相同；光标已移走则丢弃过期代次。
+                    if docker_ui::detail_matches_mode(&mode, &name) {
+                        match &mut mode {
+                            InputMode::DockerPreview {
+                                detail: cur,
+                                scroll,
+                                ..
+                            } => {
+                                *cur = detail;
+                                *scroll = 0;
+                            }
+                            InputMode::DockerSelect(cur_list) => {
+                                // 以当前光标列表为准，不回写 spawn 时的旧快照。
+                                let st = cur_list.clone();
+                                mode = InputMode::DockerPreview {
+                                    detail,
+                                    scroll: 0,
+                                    count: None,
+                                    g_pending: false,
+                                    state: st,
+                                };
+                            }
+                            _ => {}
+                        }
                     }
                     msg = None;
                 }
-                Ok(crate::app::docker_ui::DockerDetailUpdate::Runtime { name, detail }) => {
-                    state.docker_detail_rx = None;
-                    if let InputMode::DockerPreview { detail: cur, .. } = &mut mode
-                        && cur.name == name
-                    {
-                        *cur = detail;
+                Ok(crate::app::docker_ui::DockerDetailUpdate::Runtime { seq, name, detail }) => {
+                    if seq == state.docker_detail_gen {
+                        state.docker_detail_rx = None;
+                        if docker_ui::detail_matches_mode(&mode, &name)
+                            && let InputMode::DockerPreview { detail: cur, .. } = &mut mode
+                        {
+                            *cur = detail;
+                        }
                     }
                 }
+                Ok(_) => {}
                 Err(e) => {
                     state.docker_detail_rx = None;
                     msg = Some(e);
@@ -4036,14 +4046,14 @@ fn run_with_initial_mode(
                                             as isize;
                                         list.g_pending = false;
                                         list.d_pending = false;
-                                        list.move_by(n, vh);
+                                        list.move_wrap(n, vh);
                                     }
                                     KeyCode::Char('k') | KeyCode::Up if !ctrl => {
                                         let n = list.count.take().filter(|n| *n > 0).unwrap_or(1)
                                             as isize;
                                         list.g_pending = false;
                                         list.d_pending = false;
-                                        list.move_by(-n, vh);
+                                        list.move_wrap(-n, vh);
                                     }
                                     KeyCode::Char('/') if !ctrl => {
                                         let kept = match &list.search {
@@ -4442,17 +4452,34 @@ fn run_with_initial_mode(
                             handled = true;
                         }
                         if !handled {
+                            // DOCKER-UPLOAD-UX-3：Tab 切换详情预览焦点，与目录列表/预览对齐。
+                            let preview_focused = state.active_tab().preview_focus;
                             match key.code {
+                                KeyCode::Tab if !ctrl => {
+                                    let tab = state.active_tab_mut();
+                                    tab.preview_focus = !tab.preview_focus;
+                                    *g_pending = false;
+                                    *count = None;
+                                    msg = Some(if tab.preview_focus {
+                                        "详情预览：焦点已进入预览（Tab 返回）".to_owned()
+                                    } else {
+                                        "容器列表：焦点已返回".to_owned()
+                                    });
+                                }
                                 KeyCode::Esc
                                 | KeyCode::Char('q')
                                 | KeyCode::Char('w')
                                 | KeyCode::Char('h') => {
+                                    state.active_tab_mut().preview_focus = false;
                                     let st = list.clone();
                                     mode = InputMode::DockerSelect(st);
                                     msg = None;
                                 }
-                                KeyCode::Enter | KeyCode::Char('l') if !ctrl => {
+                                KeyCode::Enter | KeyCode::Char('l')
+                                    if !ctrl && !preview_focused =>
+                                {
                                     // DOCKER-VIEW-POLISH-3：预览态可直接进入当前容器根。
+                                    state.active_tab_mut().preview_focus = false;
                                     let name = detail.name.clone();
                                     let st = list.clone();
                                     mode = InputMode::Normal;
@@ -4461,14 +4488,15 @@ fn run_with_initial_mode(
                                     ));
                                 }
                                 KeyCode::Char('j') | KeyCode::Down if !ctrl => {
+                                    let n = count.take().filter(|n| *n > 0).unwrap_or(1);
                                     *g_pending = false;
-                                    *count = None;
-                                    let total_items = list.visible_len();
-                                    if total_items > 0 && list.cursor + 1 < total_items {
-                                        list.cursor += 1;
+                                    if preview_focused {
+                                        // 预览焦点：只滚动详情，禁用容器导航。
+                                        *scroll = scroll.saturating_add(n).min(max_scroll);
+                                    } else {
+                                        // DOCKER-EXEC-PORTABLE-3：列表态循环遍历切换容器。
+                                        list.move_wrap(n as isize, viewport_h as usize);
                                         if let Some(c) = list.selected() {
-                                            // DOCKER-VIEW-POLISH-2：j/k 在预览态切换容器同样后台化，
-                                            // 首屏基础字段约 1ms 到达，stats/logs 后台补齐。
                                             crate::app::docker_ui::spawn_container_detail_load(
                                                 &mut state,
                                                 c.name.clone(),
@@ -4479,13 +4507,13 @@ fn run_with_initial_mode(
                                     }
                                 }
                                 KeyCode::Char('k') | KeyCode::Up if !ctrl => {
+                                    let n = count.take().filter(|n| *n > 0).unwrap_or(1);
                                     *g_pending = false;
-                                    *count = None;
-                                    if list.cursor > 0 {
-                                        list.cursor -= 1;
+                                    if preview_focused {
+                                        *scroll = scroll.saturating_sub(n);
+                                    } else {
+                                        list.move_wrap(-(n as isize), viewport_h as usize);
                                         if let Some(c) = list.selected() {
-                                            // DOCKER-VIEW-POLISH-2：j/k 在预览态切换容器同样后台化，
-                                            // 首屏基础字段约 1ms 到达，stats/logs 后台补齐。
                                             crate::app::docker_ui::spawn_container_detail_load(
                                                 &mut state,
                                                 c.name.clone(),
@@ -4883,6 +4911,17 @@ fn run_with_initial_mode(
                                 let mut st = docker_ui::DockerListState::new(containers);
                                 st.cursor = cursor;
                                 st.clamp_cursor();
+                                // DOCKER-PREVIEW-SYNC-2：返回容器列表时若预览仍开，
+                                // 立即加载焦点容器详情，不回落显示物理目录条目预览。
+                                if state.active_tab().view_mode
+                                    && let Some(c) = st.selected()
+                                {
+                                    crate::app::docker_ui::spawn_container_detail_load(
+                                        &mut state,
+                                        c.name.clone(),
+                                        st.clone(),
+                                    );
+                                }
                                 mode = InputMode::DockerSelect(st);
                             }
                         }

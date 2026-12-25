@@ -1645,7 +1645,16 @@ pub(crate) fn docker_attach_from_list(
         .base_dir()
         .to_path_buf();
     state.active_tab_mut().docker_return = Some((list.containers.clone(), idx, base));
-    match docker_attach(state, name) {
+    let res = docker_attach(state, name);
+    if res.is_ok() {
+        // DOCKER-UPLOAD-UX-2：从预览态进入容器时保持对侧预览（与目录列表一致）。
+        let tab = state.active_tab_mut();
+        tab.preview_focus = false;
+        if !tab.view_mode {
+            tab.toggle_view();
+        }
+    }
+    match res {
         Ok(m) => m,
         Err(e) => e,
     }
