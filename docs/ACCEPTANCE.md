@@ -2768,7 +2768,7 @@
 
 ## 253. DOCKER-PREVIEW-FIX — 容器详情非阻塞与远端预览统一（见 SPEC DOCKER-PREVIEW-FIX / NOTES 同名节）
 
-- [ ] DPF-1 `metadata_exec` 格式串不含真实 NUL，解析 `\0` 分隔输出（回归覆盖；真实 daemon 人工 deferred）。
+- [x] DPF-1 `metadata_exec` 格式串不含真实 NUL，解析 `\0` 分隔输出（回归覆盖；真实 daemon 人工 deferred）。
 - [ ] DPF-2 容器列表 `w` 详情后台化，`key` 不再出现 ~1s stats 阻塞（自动化回归；真实 daemon 人工 deferred）。
 - [ ] DPF-3 600KB+ 图片在容器内 `w` 生成临时副本并进入 `preview_spawn` / 常规预览与元数据面板（真实终端人工 deferred）。
 - [ ] DPF-4 预览失败按 key 锁存，连续帧不重复发起 Docker/归档读取（纯函数/单测覆盖；真实终端人工 deferred）。

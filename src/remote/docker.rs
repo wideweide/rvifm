@@ -23,6 +23,10 @@ pub(crate) const DOCKER_PREFIX: &str = "docker:";
 /// DOCKER-ASYNC-2：单次 Docker API 调用上限（秒）；超时降级为可读错误而非挂起 UI。
 pub(crate) const DOCKER_CALL_TIMEOUT_SECS: u64 = 5;
 
+/// DOCKER-PREVIEW-FIX-1：`stat -c` 格式串——必须传字面 `\0` 转义（由 stat 输出 NUL），
+/// 不能传真实 NUL 字节（argv C 字符串在 NUL 处截断导致解析恒失败）。
+pub(crate) const STAT_FORMAT: &str = r"%s\0%Y\0%F\0";
+
 /// DOCKER-CONTRACT §3：archive 列表 tar 流上限（16 MiB）。
 pub(crate) const LIST_CAP: usize = 16 * 1024 * 1024;
 
@@ -701,7 +705,7 @@ impl DockerFs {
     /// DOCKER-4：exec 元数据（GNU/busybox stat）。
     fn metadata_exec(&self, path: &Path) -> Result<RemoteMeta, RemoteError> {
         let p = path.to_string_lossy().replace('\\', "/");
-        let (out, code) = self.exec_capture(&["stat", "-c", "%s\0%Y\0%F\0", &p])?;
+        let (out, code) = self.exec_capture(&["stat", "-c", STAT_FORMAT, &p])?;
         if code != 0 {
             return Err(RemoteError::Other(format!("exec stat 退出码 {code}")));
         }
@@ -1537,6 +1541,22 @@ pub(crate) fn container_name(remote: &str) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn docker_stat_format_has_no_embedded_nul_and_parses_stat_output() {
+        // DOCKER-PREVIEW-FIX-1：argv 不得含真实 NUL；stat 输出按 NUL 分隔三个字段。
+        assert!(
+            !STAT_FORMAT.contains('\0'),
+            "argv 含真实 NUL 会被 execve 截断"
+        );
+        assert!(STAT_FORMAT.contains(r"\0"));
+        let out = b"612345\x001798157092\0Regular File\0\n";
+        let text = String::from_utf8_lossy(out);
+        let mut fields = text.split('\0');
+        assert_eq!(fields.next().unwrap().parse::<u64>().unwrap(), 612345);
+        assert_eq!(fields.next().unwrap().parse::<u64>().unwrap(), 1798157092);
+        assert!(!fields.next().unwrap().starts_with("directory"));
+    }
 
     #[test]
     fn docker_async_timed_call_times_out_with_readable_error() {
