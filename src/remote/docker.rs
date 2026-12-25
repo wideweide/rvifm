@@ -27,6 +27,10 @@ pub(crate) const DOCKER_CALL_TIMEOUT_SECS: u64 = 5;
 /// 不能传真实 NUL 字节（argv C 字符串在 NUL 处截断导致解析恒失败）。
 pub(crate) const STAT_FORMAT: &str = r"%s\0%Y\0%F\0";
 
+/// DOCKER-PREVIEW-FIX-3：远端 `w` 预览临时副本上限（16 MiB）；
+/// 大于 `PREVIEW_LIMIT`（512 KiB）的图片等文件也可生成临时副本走常规预览。
+pub(crate) const PREVIEW_COPY_LIMIT: usize = 16 * 1024 * 1024;
+
 /// DOCKER-CONTRACT §3：archive 列表 tar 流上限（16 MiB）。
 pub(crate) const LIST_CAP: usize = 16 * 1024 * 1024;
 
@@ -574,6 +578,22 @@ impl DockerFs {
         })
     }
 
+    /// DOCKER-PREVIEW-FIX-3：供远端 `w` 预览生成临时副本——绕过 `read()` 的
+    /// 512 KiB `PREVIEW_LIMIT`，走二进制安全的 archive tar 流（上限 16 MiB）。
+    pub(crate) fn read_preview_cap(
+        &self,
+        path: &Path,
+        limit: usize,
+    ) -> Result<Vec<u8>, RemoteError> {
+        let meta = self.metadata(path)?;
+        preview_cap_guard(&meta, limit)?;
+        let data = self.read_archive_cap(path, limit)?;
+        if self.truncated.get() || data.len() > limit {
+            return Err(RemoteError::Other("预览副本被截断".to_owned()));
+        }
+        Ok(data)
+    }
+
     pub(crate) fn container(&self) -> &str {
         &self.container
     }
@@ -963,7 +983,24 @@ pub(crate) fn cap_list_entries(entries: &mut Vec<RemoteEntry>, cap: usize) -> bo
     }
 }
 
+fn preview_cap_guard(meta: &RemoteMeta, limit: usize) -> Result<(), RemoteError> {
+    if meta.is_dir {
+        return Err(RemoteError::Other("是目录，不能预览为文件".to_owned()));
+    }
+    if meta.size > limit as u64 {
+        return Err(RemoteError::Other(format!(
+            "预览文件 {} 字节超过上限 {}",
+            meta.size, limit
+        )));
+    }
+    Ok(())
+}
+
 impl RemoteFs for DockerFs {
+    fn as_any(&self) -> Option<&dyn std::any::Any> {
+        Some(self)
+    }
+
     fn list(&self, path: &Path) -> Result<Vec<RemoteEntry>, RemoteError> {
         self.truncated.set(false);
         if self.running
@@ -1541,6 +1578,32 @@ pub(crate) fn container_name(remote: &str) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn docker_preview_cap_allows_600k_image_and_rejects_oversize_or_dir() {
+        // DOCKER-PREVIEW-FIX-3：600 KiB 图片可通过 16 MiB 预览副本上限。
+        let image = RemoteMeta {
+            size: 650 * 1024,
+            mtime: 0,
+            is_dir: false,
+        };
+        assert!(preview_cap_guard(&image, PREVIEW_COPY_LIMIT).is_ok());
+        let oversize = RemoteMeta {
+            size: PREVIEW_COPY_LIMIT as u64 + 1,
+            mtime: 0,
+            is_dir: false,
+        };
+        assert!(matches!(
+            preview_cap_guard(&oversize, PREVIEW_COPY_LIMIT),
+            Err(RemoteError::Other(_))
+        ));
+        let dir = RemoteMeta {
+            size: 0,
+            mtime: 0,
+            is_dir: true,
+        };
+        assert!(preview_cap_guard(&dir, PREVIEW_COPY_LIMIT).is_err());
+    }
 
     #[test]
     fn docker_stat_format_has_no_embedded_nul_and_parses_stat_output() {

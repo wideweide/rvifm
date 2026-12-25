@@ -1490,7 +1490,18 @@ pub(crate) fn remote_download_copy(
             meta.size
         ));
     }
-    let bytes = backend.read(full).map_err(|e| format!("打开失败: {e}"))?;
+    // DOCKER-PREVIEW-FIX-3：Docker 容器预览临时副本走 16 MiB archive 流式读取，
+    // 绕过 `DockerFs::read` 的 512 KiB PREVIEW_LIMIT，使 600KB+ 图片等进入常规预览管线。
+    let bytes = if crate::remote::docker::is_docker_remote(remote)
+        && let Some(dfs) = backend
+            .as_any()
+            .and_then(|a| a.downcast_ref::<crate::remote::docker::DockerFs>())
+    {
+        dfs.read_preview_cap(full, crate::remote::docker::PREVIEW_COPY_LIMIT)
+            .map_err(|e| format!("打开失败: {e}"))?
+    } else {
+        backend.read(full).map_err(|e| format!("打开失败: {e}"))?
+    };
     let leaf = full
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
