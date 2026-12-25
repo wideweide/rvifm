@@ -1628,6 +1628,29 @@ pub(crate) fn register_remote_session(
     state.remote_sessions.insert(name.to_owned(), backend);
 }
 
+/// DOCKER-VIEW-POLISH-3：从容器列表/详情预览进入容器根并记住返回位置。
+pub(crate) fn docker_attach_from_list(
+    state: &mut AppState,
+    name: &str,
+    list: &crate::app::docker_ui::DockerListState,
+) -> String {
+    let idx = list
+        .containers
+        .iter()
+        .position(|c| c.name == name)
+        .unwrap_or_else(|| list.selected_index().unwrap_or(0));
+    let base = state
+        .active_tab()
+        .focused_location()
+        .base_dir()
+        .to_path_buf();
+    state.active_tab_mut().docker_return = Some((list.containers.clone(), idx, base));
+    match docker_attach(state, name) {
+        Ok(m) => m,
+        Err(e) => e,
+    }
+}
+
 /// DOCKER-2：进入容器根目录（`:docker attach <name>` / `:remote docker://<name>`）。
 /// 连接 daemon、解析容器（不存在可读错误）、注册 `docker:<name>` 远端会话并进入 `/`；
 /// 非运行容器走 archive API 只读浏览。

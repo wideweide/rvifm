@@ -4347,20 +4347,12 @@ fn run_with_initial_mode(
                                     KeyCode::Enter | KeyCode::Char('l') if !ctrl => {
                                         let sel = list.selected().map(|c| c.name);
                                         if let Some(name) = sel {
-                                            // DOCKER-UI-2：记住列表与原目录，容器根 `h` 可返回。
-                                            let full_idx = list.selected_index().unwrap_or(0);
-                                            let base = state
-                                                .active_tab()
-                                                .focused_location()
-                                                .base_dir()
-                                                .to_path_buf();
-                                            state.active_tab_mut().docker_return =
-                                                Some((list.containers.clone(), full_idx, base));
+                                            // DOCKER-VIEW-POLISH-3：复用同一入口（记住列表与原目录）。
+                                            let st = list.clone();
                                             mode = InputMode::Normal;
-                                            match docker_attach(&mut state, &name) {
-                                                Ok(m) => msg = Some(m),
-                                                Err(e) => msg = Some(e),
-                                            }
+                                            msg = Some(crate::app::exec::docker_attach_from_list(
+                                                &mut state, &name, &st,
+                                            ));
                                         } else {
                                             msg = Some("当前无选中容器".to_owned());
                                         }
@@ -4458,6 +4450,15 @@ fn run_with_initial_mode(
                                     let st = list.clone();
                                     mode = InputMode::DockerSelect(st);
                                     msg = None;
+                                }
+                                KeyCode::Enter | KeyCode::Char('l') if !ctrl => {
+                                    // DOCKER-VIEW-POLISH-3：预览态可直接进入当前容器根。
+                                    let name = detail.name.clone();
+                                    let st = list.clone();
+                                    mode = InputMode::Normal;
+                                    msg = Some(crate::app::exec::docker_attach_from_list(
+                                        &mut state, &name, &st,
+                                    ));
                                 }
                                 KeyCode::Char('j') | KeyCode::Down if !ctrl => {
                                     *g_pending = false;

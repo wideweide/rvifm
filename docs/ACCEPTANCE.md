@@ -2777,5 +2777,5 @@
 
 - [x] DVP-1 单次下载截断不污染后续预览副本；「预览副本被截断」不再粘滞（纯函数/单测；真实 daemon 人工 deferred）。
 - [x] DVP-2 `w` 与预览态 `j/k` 首屏立即显示 inspect 基础字段，stats/logs 后台补齐，日志无 ~1s `key`（自动化回归；真实 daemon 人工 deferred）。
-- [ ] DVP-3 `DockerPreview` 下 `l`/`Enter` 进入当前容器并可 `h` 返回（TestBackend 回归；真实 daemon 人工 deferred）。
+- [x] DVP-3 `DockerPreview` 下 `l`/`Enter` 进入当前容器并可 `h` 返回（共享 attach 入口回归；真实 daemon 人工 deferred）。
 - [ ] DVP-4 容器详情预览复用 `render_view_path` 共享标题/边框框体（TestBackend 回归；真实终端人工 deferred）。

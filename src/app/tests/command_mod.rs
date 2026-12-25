@@ -1719,6 +1719,30 @@ fn docker_async_command_returns_immediately_with_loading_channel() {
 }
 
 #[test]
+fn docker_preview_enter_uses_shared_attach_entry() {
+    // DOCKER-VIEW-POLISH-3：预览态 Enter/l 与列表态共用 attach 入口并记录返回位置。
+    let (_tmp, mut state) = make_state(1);
+    let c = crate::remote::docker::DockerContainer {
+        name: "alpha".to_owned(),
+        id: String::new(),
+        status: "running".to_owned(),
+        image: "img".to_owned(),
+        created: 0,
+        size_rw: None,
+        run_state: crate::remote::docker::ContainerRunState::Running,
+    };
+    let list = crate::app::docker_ui::DockerListState::new(vec![c]);
+    let res = crate::app::exec::docker_attach_from_list(&mut state, "alpha", &list);
+    assert!(res.contains("docker:"), "应给出可读错误或成功提示: {res}");
+    let ret = state
+        .active_tab()
+        .docker_return
+        .as_ref()
+        .expect("应记录 docker_return");
+    assert_eq!(ret.1, 0, "返回索引应对应预览的容器");
+}
+
+#[test]
 fn docker_detail_load_spawns_without_blocking() {
     // DOCKER-PREVIEW-FIX-2：`w` 详情读取（含 ~1s stats 取样）在后台执行。
     let (_tmp, mut state) = make_state(1);
