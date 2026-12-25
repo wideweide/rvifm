@@ -2612,3 +2612,9 @@
 - [x] DOCKER-UPLOAD-UX-2 `DockerPreview` 下 `l`/Enter 进入容器保持对侧预览（见 SPEC DUX-2；2026-12-25 完成：`docker_attach_from_list` 成功后 `toggle_view()`）。
 - [x] DOCKER-UPLOAD-UX-3 `DockerPreview` 下 `Tab` 预览焦点切换与 j/k 详情滚动（见 SPEC DUX-3；2026-12-25 完成：预览焦点时 j/k 仅滚动详情，禁用容器导航）。
 - [x] DOCKER-UPLOAD-UX-4 详情异步 generation 防错位 + archive 15s 超时 + 文档/验收/L0（见 SPEC DUX-4/5；2026-12-25 完成：`seq` 代次门控、Base 不回写旧 list、archive 15s；L0 1264 lib + 14 CLI）。
+
+## DOCKER-PREVIEW-SYNC — 容器详情随高亮更新与返回恢复（2026-12-25 第五轮日志；见 SPEC DOCKER-PREVIEW-SYNC）
+
+- [ ] DOCKER-PREVIEW-SYNC-1 修复 `DockerPreview` 下 j/k 切换容器后详情不更新（见 SPEC DPS-1）。
+- [ ] DOCKER-PREVIEW-SYNC-2 `h` 返回容器列表时恢复焦点容器详情预览，不回落物理目录预览（见 SPEC DPS-2）。
+- [ ] DOCKER-PREVIEW-SYNC-3 文档/验收同步 + L0。

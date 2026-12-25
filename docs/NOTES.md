@@ -5182,3 +5182,11 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 3. **预览焦点与键位未对齐目录列表**：`DockerPreview` 未处理 `Tab`，`j/k` 恒切容器；修复：`Tab` 切换预览焦点，预览焦点时 `j/k`/`↓↑`/`gg`/`G` 仅滚动详情，禁用容器导航，再按 `Tab` 返回容器列表；离开预览态清 `preview_focus`。
 4. **详情异步竞态错位**：`DockerDetailUpdate::Base` 携带旧 `list` 快照，若加载期间用户在 `DockerSelect` 继续移动光标，旧结果覆盖新光标状态导致「高亮与详情差一条」；修复：为详情请求加 generation 序号，仅应用最新代次，且预览态已在时只更新 `detail` 不回写旧 `list`。
 5. **停止容器 archive 列举超时余量**：`download_tar` 统一 5s 对大镜像根 tar 流偏紧（本机 `docker-askai-compat-1` 完整根 tar 407MB / 2.3s）；archive 下载单独放宽至 15s，其余 Docker API 仍 5s。
+
+## DOCKER-PREVIEW-SYNC — 预览切换与 h 返回预览对齐（2026-12-25 第五轮日志）
+
+**复现**：`/tmp/rvifm-docker6.log`（3075 行、122.7s、无崩溃、无 timeout）：图片删除重传后可正常预览；但容器列表 `w` 预览态 `j/k` 不更新为高亮容器详情，且从容器 `h` 退出后对侧显示原物理目录条目（`/home/dlt/apps`）而非容器焦点条目预览。
+
+**根因**：
+1. **切换详情被静默丢弃**：`DockerDetailUpdate::Base` 处理器以 `cur.name == name` 判断是否属于当前预览，导致 `DockerPreview` 态 `j/k` 切换到新容器 B 时，B 的 Base 结果与当前 A 不等而被忽略，详情停留在 A。修复：只要 `seq == state.docker_detail_gen` 且 `name == 当前模式 list.selected().name` 即应用（切换容器更新 detail，若光标已再次移动则丢弃过期结果）。
+2. **`h` 返回容器列表未恢复详情**：`Outcome::ReopenDockerSelect` 只设置 `mode = DockerSelect(st)`，未触发当前焦点容器的详情加载；而 `tab.view_mode` 仍为 true，`render_view_content` 渲染了物理目录的 `preview_target()`。修复：返回 `DockerSelect` 时若 `view_mode` 为真，立即按列表焦点容器 `spawn_container_detail_load`，Base 到达即切回 `DockerPreview` 显示该容器详情。

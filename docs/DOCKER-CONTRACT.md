@@ -202,4 +202,4 @@
 | 详情两阶段 | `w` 与预览态 `j/k` 先在首屏显示 inspect 基础字段，logs/stats 由后台补齐；`DockerPreview` 下 `l`/`Enter` 进入当前预览容器根，样式与目录/o/O 预览同源 |
 | exec 兼容与循环 | GNU `find -printf` 优先，BusyBox 容器回退 `find -exec stat` 字面 `\0` 分隔输出，避免整目录 tar 回退；`DockerSelect` 与 `DockerPreview` 的 `j`/`↓`、`k`/`↑` 循环遍历 |
 | 分块上传完整性 | 容器 `write_range` 不受 512 KiB 预览读取上限影响，多块（1 MiB）上传 >512 KiB 文件按偏移拼装，结果与源文件逐字节一致 |
-| 预览态焦点 | `DockerPreview` 下 `Tab` 切换预览/列表焦点；预览焦点时 `j/k` 等只滚动详情；`l`/`Enter` 进入容器后保持对侧预览；详情异步结果按代次丢弃过期响应 |
+| 预览态焦点 | `DockerPreview` 下 `Tab` 切换预览/列表焦点；预览焦点时 `j/k` 等只滚动详情；`l`/`Enter` 进入容器后保持对侧预览；详情异步结果按代次丢弃过期响应，`j/k` 切换容器后详情随高亮更新，`h` 返回列表时恢复焦点容器详情预览 |

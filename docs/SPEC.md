@@ -4497,6 +4497,17 @@ append_rules = [
 
 **门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §256 验证。
 
+## DOCKER-PREVIEW-SYNC — 容器详情随高亮更新与返回恢复（2026-12-25 第五轮日志；见 NOTES 同名节）
+
+**MUST**
+
+1. **DPS-1 详情随高亮更新**：`DockerPreview` 态 `j`/`k` 切换容器后，最新代次的 `Base`/`Runtime` 详情必须更新为当前高亮容器（不要求与旧 `detail.name` 相同）；光标已再次移动时的过期代次结果应丢弃。
+2. **DPS-2 `h` 返回容器列表恢复详情预览**：从容器根 `h` 返回 `DockerSelect` 时若 `view_mode` 仍开启，立即加载该列表焦点容器的详情并在结果到达后进入 `DockerPreview`，不得回落显示原物理目录条目预览。
+
+**OUT_OF_SCOPE**：停止容器 archive 端性能优化。
+
+**门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §257 验证。
+
 ## HELP-VIM — `:help` 对齐 view 模式导航与 Esc 两段语义（2026-12-21 用户确认；见 NOTES「HELP-VIM」）
 
 **来源**：HELP-UX 人工验证通过后，用户要求 `:help` 对齐 vim/view 模式：`gg` 到顶部、`G` 到底部、显示当前行数/总行数；且 `n/N` 循环后 `Esc` 直接退出，应为先清空搜索高亮、再按 `Esc` 才返回。
