@@ -2605,3 +2605,10 @@
 - [x] DOCKER-EXEC-PORTABLE-2 `list_exec` BusyBox `find -exec stat` 回退 + `parse_find_stat` 回归（见 SPEC DEP-2；2026-12-25 完成）。
 - [x] DOCKER-EXEC-PORTABLE-3 `DockerSelect` / `DockerPreview` 的 `j`/`k` 循环遍历 + 单测（见 SPEC DEP-3；2026-12-25 完成：`DockerListState::move_wrap` + `docker_list_move_wraps_at_both_ends`）。
 - [x] DOCKER-EXEC-PORTABLE-4 文档/验收同步 + L0（见 SPEC DEP-4；2026-12-25 完成：1263 lib + 14 CLI、fmt/clippy/build/harness 通过）。
+
+## DOCKER-UPLOAD-UX — 分块上传完整性与预览态焦点对齐（2026-12-25 第四轮日志；见 SPEC DOCKER-UPLOAD-UX）
+
+- [ ] DOCKER-UPLOAD-UX-1 `DockerFs::write_range` 覆盖，修复 >512 KiB 分块上传丢头（见 SPEC DUX-1）。
+- [ ] DOCKER-UPLOAD-UX-2 `DockerPreview` 下 `l`/Enter 进入容器保持对侧预览（见 SPEC DUX-2）。
+- [ ] DOCKER-UPLOAD-UX-3 `DockerPreview` 下 `Tab` 预览焦点切换与 j/k 详情滚动（见 SPEC DUX-3）。
+- [ ] DOCKER-UPLOAD-UX-4 详情异步 generation 防错位 + archive 15s 超时 + 文档/验收/L0（见 SPEC DUX-4/5）。

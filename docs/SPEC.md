@@ -4481,6 +4481,22 @@ append_rules = [
 
 **门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §255 验证。
 
+## DOCKER-UPLOAD-UX — 分块上传完整性与预览态焦点对齐（2026-12-25 第四轮日志；见 NOTES 同名节）
+
+**来源**：`/tmp/rvifm-docker5.log` 与实测：>512 KiB 图片上传容器后只剩最后一个 1 MiB 分块导致解码失败；`DockerPreview` 态 `l`/Enter 丢失对侧预览、Tab 焦点与 j/k 语义不对齐、详情异步结果竞态错位。
+
+**MUST**
+
+1. **DUX-1 `write_range` 覆盖**：`DockerFs` 必须覆盖 `RemoteFs::write_range`，偏移写前用不受 `PREVIEW_LIMIT` 限制的读取入口取已有内容（上限 `UNDO_MAX_BYTES`）再整文件写回；多块上传 >512 KiB 文件后容器文件与源文件字节一致（回归覆盖）。
+2. **DUX-2 预览态进入容器保持预览**：`DockerPreview` 下 `l`/`Enter` 进入容器根后保持对侧预览开启（`view_mode` 与 viewer 激活），与目录列表按 `w` 后进入目录的行为一致。
+3. **DUX-3 预览焦点与键位**：`DockerPreview` 下 `Tab` 切换详情预览焦点/容器列表焦点；预览焦点时 `j`/`k`/`↓`/`↑`/`gg`/`G` 只滚动详情，不切换容器，再按 `Tab` 返回容器列表；离开该模式清预览焦点。
+4. **DUX-4 详情异步 generation**：容器详情请求带代次，仅最新代次结果可更新 `DockerPreview`，防止旧 `list` 快照覆盖新光标造成「高亮与详情错位」。
+5. **DUX-5 archive 超时余量**：`download_tar` 使用独立 15s 超时，其余 Docker API 仍 5s。
+
+**OUT_OF_SCOPE**：容器 daemon 端性能优化、新增预览布局模式。
+
+**门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §256 验证。
+
 ## HELP-VIM — `:help` 对齐 view 模式导航与 Esc 两段语义（2026-12-21 用户确认；见 NOTES「HELP-VIM」）
 
 **来源**：HELP-UX 人工验证通过后，用户要求 `:help` 对齐 vim/view 模式：`gg` 到顶部、`G` 到底部、显示当前行数/总行数；且 `n/N` 循环后 `Esc` 直接退出，应为先清空搜索高亮、再按 `Esc` 才返回。

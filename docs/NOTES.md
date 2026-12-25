@@ -5171,3 +5171,14 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 1. `metadata_exec` 用 `stat -c r"%s\0%Y\0%F\0"` 后按真实 `'\0'` 切分，但 GNU 与 BusyBox `stat` 都输出**字面 `\0` 两字符**（`2980\01798157092\0regular file\0\n`），`metadata_exec` 仍恒失败 → 每次 `metadata()` 退化为 `metadata_archive`（`download_tar`）。DPF-1 只修了 argv 的 NUL，漏了输出切分（本机 python 校验已证实）。
 2. `list_exec` 用 GNU `find -printf`，v2raya 的 BusyBox v1.37 `find` 不支持 `-printf` → `list_exec` 恒失败 → 所有目录列举退化为 `list_archive`（`download_tar` 整目录 tar 流，5 秒超时）。本机实测 `find / -mindepth 1 -maxdepth 1 -exec stat -c '%n\0%s\0%Y\0%F\0%l\0' {} +` 在 BusyBox 上可用且输出字面 `\0` 分隔。
 - **修复**：`metadata_exec` 按字面 `"\\0"` 切分；`list_exec` 保留 GNU `-printf` 优先，失败时回退 BusyBox 兼容的 `find -exec stat` + `parse_find_stat`；容器列表与预览态 `j`/`k` 改循环遍历（对齐目录列表）。
+
+## DOCKER-UPLOAD-UX — 分块上传丢头、预览焦点与详情异步竞态（2026-12-25 第四轮日志）
+
+**来源**：`/tmp/rvifm-docker5.log`（4165 行、87.4s、无 timeout、无 panic）+ 用户实测：容器图片 `D8102...jpg` 解码失败（宿主机同图正常）；`DockerPreview` 态 `l`/Enter 后丢失对侧预览；Tab 进入预览区后无法返回且 j/k 未禁用容器导航；停止容器列举偶发 tar 超时；对侧详情疑似与高亮条目错位一条。
+
+**根因与证据**：
+1. **严重数据损坏（分块上传只保留最后一块）**：`upload_chunked` 按 1 MiB 调 `RemoteFs::write_range`；`DockerFs` 未覆盖 `write_range`，走 `src/remote/mod.rs` 默认实现——`offset>0` 时调 `self.read(path)` 取已有内容。`DockerFs::read` 有 `PREVIEW_LIMIT=512KiB` 上限，对 >512KiB 文件返回 Err，默认实现 `unwrap_or_default()` 得空 Vec，把该块写到 offset 0，逐块覆盖。实测宿主机 `D8102...jpg` 2,304,070 B，容器 `/D8102...jpg` 仅 206,918 B = 宿主机 `[2,097,152..]`（2 MiB 后的尾块），缺失 JPEG SOI 头 → 解码失败。修复：`DockerFs` 覆盖 `write_range`，用 `read_archive_cap(path, UNDO_MAX_BYTES)` 绕过 `PREVIEW_LIMIT` 读取已有内容后拼装再 `upload_file`。
+2. **`DockerPreview` 态 `l`/Enter 丢失对侧预览**：`docker_attach_from_list` 成功后只置 `mode=Normal`，未开启 `tab.view_mode`/viewer；修复：进入容器后若未开预览则 `toggle_view()` 保持对侧预览。
+3. **预览焦点与键位未对齐目录列表**：`DockerPreview` 未处理 `Tab`，`j/k` 恒切容器；修复：`Tab` 切换预览焦点，预览焦点时 `j/k`/`↓↑`/`gg`/`G` 仅滚动详情，禁用容器导航，再按 `Tab` 返回容器列表；离开预览态清 `preview_focus`。
+4. **详情异步竞态错位**：`DockerDetailUpdate::Base` 携带旧 `list` 快照，若加载期间用户在 `DockerSelect` 继续移动光标，旧结果覆盖新光标状态导致「高亮与详情差一条」；修复：为详情请求加 generation 序号，仅应用最新代次，且预览态已在时只更新 `detail` 不回写旧 `list`。
+5. **停止容器 archive 列举超时余量**：`download_tar` 统一 5s 对大镜像根 tar 流偏紧（本机 `docker-askai-compat-1` 完整根 tar 407MB / 2.3s）；archive 下载单独放宽至 15s，其余 Docker API 仍 5s。
