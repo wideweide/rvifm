@@ -2784,5 +2784,5 @@
 
 - [x] DEP-1 `metadata_exec` 解析 GNU/BusyBox `stat -c` 字面 `\0` 输出（回归覆盖；真实 daemon 人工 deferred）。
 - [x] DEP-2 BusyBox 容器 exec 列举走 `find -exec stat`，不退化整目录 tar 下载（纯函数回归；真实 daemon 人工 deferred）。
-- [ ] DEP-3 `DockerSelect` / `DockerPreview` 的 `j`/`↓` 到底跳首条、`k`/`↑` 到顶跳末条（单测覆盖；真实终端人工 deferred）。
-- [ ] DEP-4 文档/验收同步 + L0（真实 daemon 与崩溃复验人工 deferred）。
+- [x] DEP-3 `DockerSelect` / `DockerPreview` 的 `j`/`↓` 到底跳首条、`k`/`↑` 到顶跳末条（单测覆盖；真实终端人工 deferred）。
+- [x] DEP-4 文档/验收同步 + L0（真实 daemon 与崩溃复验人工 deferred；1263 lib + 14 CLI）。
