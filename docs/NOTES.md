@@ -5109,3 +5109,13 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **根因**：`list_exec` → `parse_find_printf` 只做 NUL 字段解析与排序，无截断；`truncated` 标志仅由 archive 的 `download_tar` 设置。
 - **修复**：新增 `EXEC_LIST_CAP = 10_000`（复用 `:find`/`:grep` 的 `MAX_RESULTS` 口径）；`list` 对 exec 结果超限时 `cap_list_entries` 截断并置 `truncated`（`docker_attach` 已据此提示「列表超出上限，可能不完整」）。回归 `docker_3_exec_list_cap_truncates_and_signals`（纯函数，无需 daemon）。
 - **同时修正的文档漂移**：DOCKER-UI-4/5 批次已提交代码并登记 TASKS，但 STATE/ACCEPTANCE/NOTES 未同步；本轮补齐 STATE 当前阶段/已完成/人工 deferred、ACCEPTANCE §249、NOTES 两节；TASKS `DOCKER-UI-5-3` 由 `[deferred]` 改正为 `[x]`（代码 `4cbafc0` 已实现，仅标记未改）。
+
+## CI-FIX-12 — 发版前跨平台测试失败修复（2026-12-25，L2 门禁）
+
+- **复现**：main run `51588894109`（HEAD `15bc7b6`）的 `test (windows-latest)` 3 个失败、`test (macos-latest)` 1 个失败；ubuntu-latest / fuzz / supply-chain / harness consistency 全绿。本机 Linux `cargo test -- --test-threads=1` 全过，失败仅在非 Linux 宿主出现。
+- **根因（均为测试夹具/断言的平台假设，非产品功能缺陷）**：
+  1. `app::tests::archive_mod::archive_ctrl_g_and_context_info_show_host_inner_path`：期望路径把 `\` 替换成 `/`，而 FileInfo 文案用原生路径 + `:/inner`，Windows 下 `C:\...\t.zip:/readme.md` 与 `C:/.../t.zip:/readme.md` 不匹配。改为按原生 `zip_path.to_string_lossy()` 构造期望值，保留 `!text.contains("://")` 协议式双斜杠守卫。
+  2. `archive::tests::am25_archive_creation_preserves_source_mtime_and_mode`：`set_mtime` 用 `std::fs::File::open(dir)` 打开目录，Windows 对目录句柄返回 `Access is denied`（code 5）。改用 `std::fs::set_times(path, FileTimes)`，跨平台支持文件与目录。
+  3. `archive::tests::ux_fix_1218_zip_dos_1980_sentinel_and_dir_metadata`：`zip` crate 在 Windows 宿主默认写 `System::Dos`，读取时按 DOS 属性合成 `0o664`（而非显式 `unix_permissions`）；给夹具四个 `SimpleFileOptions` 显式 `.system(zip::System::Unix)`，使 Unix 权限位跨平台一致写入/读回。
+  4. `frecency::tests::ux_fix_1219_pick_popup_preserves_outside_and_title_aligns`：macOS `TMPDIR`（`/var/folders/...`）长于 71 列预览标题宽度，`Paragraph` 左对齐裁掉末尾 `unique_title.rs`。断言改为校验 `path_s` 在标题宽度内的可见前缀，等价于对标题行与左侧同行且显示候选路径的检查。
+- **本机 L0 执行注意**：开发机有用户常驻 `rvifm` 进程持有 `~/.local/share/rvifm/frecency.redb` 锁，直接用宿主 `HOME` 跑 `cargo test -- --test-threads=1` 会有 3 处 frecency 存储测试因 `Database already open` 失败；以隔离 `HOME=/tmp/opencode/test-home`（保留 `RUSTUP_HOME`/`CARGO_HOME`）复跑 1252 lib + 14 CLI 全过。此为宿主环境隔离问题，非代码回归；CI runner 无常驻实例。

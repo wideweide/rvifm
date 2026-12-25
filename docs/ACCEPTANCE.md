@@ -2748,3 +2748,8 @@
 - [x] DU5-8 `w` 预览容器支持 j/k 切换并预览下一个容器（2026-12-24 完成：`a5c566c`）。
 - [deferred] DU5-9 避免卡死：stats 采样与外部命令不阻塞 UI / 超时处理。
 - [ ] DU5-M 真实 Docker daemon 与真实终端复验粘贴/右栏打开/目录预览/tmux 窗口/预览切换（人工验收 deferred）。
+
+## 250. CI-FIX-12 — 发版前跨平台测试失败修复（见 NOTES「CI-FIX-12」）
+
+- [x] CF12-1 Windows 3 处测试夹具修复：原生路径期望、`std::fs::set_times` 目录 mtime、zip 夹具 `System::Unix`。
+- [x] CF12-2 macOS 长临时路径下 picker 标题行可见前缀断言修复；以 push 后 L1 `test (windows-latest)` / `test (macos-latest)` 结论为准（最近 run 链接见 STATE）。

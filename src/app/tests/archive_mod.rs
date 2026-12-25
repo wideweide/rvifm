@@ -1016,10 +1016,7 @@ fn archive_ctrl_g_and_context_info_show_host_inner_path() {
     ) else {
         panic!("归档根 Ctrl-G 应打开文件详情");
     };
-    let root_member = format!(
-        "{}:/readme.md",
-        zip_path.to_string_lossy().replace('\\', "/")
-    );
+    let root_member = format!("{}:/readme.md", zip_path.to_string_lossy());
     assert!(text.contains(&root_member), "根成员路径不得双斜杠: {text}");
     assert!(!text.contains("://"), "不得出现协议式双斜杠: {text}");
 
@@ -1051,10 +1048,7 @@ fn archive_ctrl_g_and_context_info_show_host_inner_path() {
         state.active_tab().location,
         Location::Archive { .. }
     ));
-    let expected_path = format!(
-        "{}:/src/main.rs",
-        zip_path.to_string_lossy().replace('\\', "/")
-    );
+    let expected_path = format!("{}:/src/main.rs", zip_path.to_string_lossy());
     let outcome = press_msg(
         &mut state,
         &mut input,

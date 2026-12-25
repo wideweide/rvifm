@@ -2562,3 +2562,7 @@
 - [x] DOCKER-UI-5-8 `w` 预览容器支持 j/k 切换并预览下一个容器。
 - [deferred] DOCKER-UI-5-9 避免卡死：stats 采样与外部命令不阻塞 UI / 超时处理。
 - [ ] DOCKER-UI-5-M 真实 Docker daemon 与真实终端复验（人工验收 deferred）。
+
+## CI-FIX-12 — 发版前跨平台测试失败修复（2026-12-25，L2 门禁；见 NOTES「CI-FIX-12」）
+
+- [x] CI-FIX-12 修复 Windows 3 处（路径分隔符期望、目录 mtime 设置、zip Unix system 夹具）与 macOS 1 处（长临时路径标题截断）测试失败，使 L2 双平台 CI 转绿（2026-12-25 完成：本机隔离 HOME 下 1252 lib + 14 CLI 通过；L1 结论随 push 回填）。

@@ -2881,14 +2881,8 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let set_mtime = |path: &std::path::Path, secs: u64| {
             let stamp = std::time::UNIX_EPOCH + std::time::Duration::from_secs(secs);
-            let file = if path.is_dir() {
-                std::fs::File::open(path)
-            } else {
-                std::fs::File::options().write(true).open(path)
-            };
-            file.unwrap()
-                .set_times(std::fs::FileTimes::new().set_modified(stamp))
-                .unwrap();
+            // Windows 不允许以 File::open 打开目录句柄；set_times 跨平台支持文件与目录。
+            std::fs::set_times(path, std::fs::FileTimes::new().set_modified(stamp)).unwrap();
         };
         let file = tmp.path().join("a.txt");
         std::fs::write(&file, "AAA").unwrap();
@@ -3203,23 +3197,29 @@ mod tests {
             let file = std::fs::File::create(&zip_path).unwrap();
             let mut w = zip::ZipWriter::new(file);
             // DOS 1980 哨兵：视为未存时间 → None。
+            // 显式 System::Unix：否则 Windows 宿主默认 System::Dos，读取时
+            // zip crate 按 DOS 属性合成 0o664，Unix 权限位无法跨平台验证。
             let old = zip::write::SimpleFileOptions::default()
+                .system(zip::System::Unix)
                 .last_modified_time(t1980)
                 .unix_permissions(0o600);
             w.start_file("old.txt", old).unwrap();
             w.write_all(b"old").unwrap();
             // 显式目录条目：目录也带 mtime/mode。
             let dir_opts = zip::write::SimpleFileOptions::default()
+                .system(zip::System::Unix)
                 .last_modified_time(t1990)
                 .unix_permissions(0o750);
             w.add_directory("pkg/", dir_opts).unwrap();
             let file_opts = zip::write::SimpleFileOptions::default()
+                .system(zip::System::Unix)
                 .last_modified_time(t1990)
                 .unix_permissions(0o640);
             w.start_file("pkg/run.sh", file_opts).unwrap();
             w.write_all(b"#!/bin/sh\n").unwrap();
             // 隐式父目录（unix_mode 未显式设置）→ 无目录元数据。
             let plain = zip::write::SimpleFileOptions::default()
+                .system(zip::System::Unix)
                 .last_modified_time(t1990)
                 .unix_permissions(0o644);
             w.start_file("implicit/file.txt", plain).unwrap();

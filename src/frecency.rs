@@ -4331,10 +4331,17 @@ mod tests {
             row(0)
         );
         // 预览路径标题与左侧 Frecency 标题位于同一行（弹窗内框首行）。
+        // macOS TMPDIR 较长，Paragraph 会按右半标题宽度裁尾；校验宽度内可见前缀。
         let title_row = row(popup.y + 1);
         assert!(title_row.contains("Frecency"), "左标题行: {title_row}");
+        let title_width = (popup.width - 4) / 2;
+        let shown_prefix: String = path_s
+            .replace('\\', "/")
+            .chars()
+            .take(usize::from(title_width))
+            .collect();
         assert!(
-            title_row.contains("unique_title.rs"),
+            title_row.contains(&shown_prefix),
             "右预览标题应与左标题同行: {title_row}"
         );
         let right_half = |y: u16| {
