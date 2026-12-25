@@ -200,3 +200,4 @@
 | 容器列表 `w` 详情 | `inspect` + `logs_snapshot` + `container_stats_snapshot` 在后台线程执行，`w` 立即显示加载提示；等待期间 UI 响应，结果到达后进入只读预览，失败给可读错误 |
 | 远端预览副本 | 容器文件 `w` 的临时只读副本走磁盘流式下载（上限 16 MiB），与物理文件共用 `PreviewRenderer`/`ImageEngine` 与元数据面板；失败按 key 锁存，不周期性重复请求；单次下载截断不污染后续请求 |
 | 详情两阶段 | `w` 与预览态 `j/k` 先在首屏显示 inspect 基础字段，logs/stats 由后台补齐；`DockerPreview` 下 `l`/`Enter` 进入当前预览容器根，样式与目录/o/O 预览同源 |
+| exec 兼容与循环 | GNU `find -printf` 优先，BusyBox 容器回退 `find -exec stat` 字面 `\0` 分隔输出，避免整目录 tar 回退；`DockerSelect` 与 `DockerPreview` 的 `j`/`↓`、`k`/`↑` 循环遍历 |

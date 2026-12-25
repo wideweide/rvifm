@@ -2779,3 +2779,10 @@
 - [x] DVP-2 `w` 与预览态 `j/k` 首屏立即显示 inspect 基础字段，stats/logs 后台补齐，日志无 ~1s `key`（自动化回归；真实 daemon 人工 deferred）。
 - [x] DVP-3 `DockerPreview` 下 `l`/`Enter` 进入当前容器并可 `h` 返回（共享 attach 入口回归；真实 daemon 人工 deferred）。
 - [x] DVP-4 容器详情预览复用 `render_view_path` 共享标题/边框框体（TestBackend 回归；真实终端人工 deferred）。
+
+## 255. DOCKER-EXEC-PORTABLE — BusyBox exec 兼容与列表循环（见 SPEC DOCKER-EXEC-PORTABLE / NOTES 同名节）
+
+- [ ] DEP-1 `metadata_exec` 解析 GNU/BusyBox `stat -c` 字面 `\0` 输出（回归覆盖；真实 daemon 人工 deferred）。
+- [ ] DEP-2 BusyBox 容器 exec 列举走 `find -exec stat`，不退化整目录 tar 下载（纯函数回归；真实 daemon 人工 deferred）。
+- [ ] DEP-3 `DockerSelect` / `DockerPreview` 的 `j`/`↓` 到底跳首条、`k`/`↑` 到顶跳末条（单测覆盖；真实终端人工 deferred）。
+- [ ] DEP-4 文档/验收同步 + L0（真实 daemon 与崩溃复验人工 deferred）。

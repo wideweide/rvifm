@@ -5162,3 +5162,12 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 3. **预览态无法 `l`/Enter 进入容器**：`InputMode::DockerPreview` 按键 match 无 `Enter`/`l` 分支，落入 `_` 忽略。修复：复用 `DockerSelect` 的 `docker_attach` + `docker_return` 逻辑。
 4. **预览样式不统一**：`InputMode::DockerPreview` 在 `src/app/render.rs` 自绘 `Clear + Paragraph`（无共享标题/边框框体），与 `render_view_path` 的标题 + 圆角/焦点边框样式不同。修复：抽出 `render_view_box` 共享框体 helper，`render_view_path` 与 DockerPreview 详情共用同一标题行 + 方框，不再单独实现。
 - **L0 环境坑**：本机 debug test 链接偶发 rustc LLVM SIGSEGV / undefined symbol（既有 incremental 敏感问题），`cargo clean -p rvifm` 后复跑即通过；与本批代码无关。
+
+## DOCKER-EXEC-PORTABLE — BusyBox 容器 exec 恒退化与列表循环（2026-12-25 第三轮日志）
+
+**复现**：`/tmp/rvifm-docker4.log`（3650 行、239s）：`w` 详情已快（基础字段两阶段后台生效），但进入容器/预览仍出现 `key dur_ms=5084.875` + `docker_download_tar timeout=true dur=5011.748`，报 `[remote: 超时: Docker docker_download_tar 超时（5s）]`，重试疑似崩溃。
+
+**根因（两处 argv/输出格式假设）**：
+1. `metadata_exec` 用 `stat -c r"%s\0%Y\0%F\0"` 后按真实 `'\0'` 切分，但 GNU 与 BusyBox `stat` 都输出**字面 `\0` 两字符**（`2980\01798157092\0regular file\0\n`），`metadata_exec` 仍恒失败 → 每次 `metadata()` 退化为 `metadata_archive`（`download_tar`）。DPF-1 只修了 argv 的 NUL，漏了输出切分（本机 python 校验已证实）。
+2. `list_exec` 用 GNU `find -printf`，v2raya 的 BusyBox v1.37 `find` 不支持 `-printf` → `list_exec` 恒失败 → 所有目录列举退化为 `list_archive`（`download_tar` 整目录 tar 流，5 秒超时）。本机实测 `find / -mindepth 1 -maxdepth 1 -exec stat -c '%n\0%s\0%Y\0%F\0%l\0' {} +` 在 BusyBox 上可用且输出字面 `\0` 分隔。
+- **修复**：`metadata_exec` 按字面 `"\\0"` 切分；`list_exec` 保留 GNU `-printf` 优先，失败时回退 BusyBox 兼容的 `find -exec stat` + `parse_find_stat`；容器列表与预览态 `j`/`k` 改循环遍历（对齐目录列表）。

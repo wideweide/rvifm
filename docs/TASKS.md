@@ -2598,3 +2598,10 @@
 - [x] DOCKER-VIEW-POLISH-2 两阶段后台详情（inspect 先出首屏 + stats/logs 后台补齐），覆盖 `w` 与预览态 `j/k`（见 SPEC DVP-2；2026-12-25 完成：`container_detail_base` / `fill_detail_runtime` + `DockerDetailUpdate` 两阶段 channel）。
 - [x] DOCKER-VIEW-POLISH-3 `DockerPreview` 支持 `l`/`Enter` 进入当前容器（见 SPEC DVP-3；2026-12-25 完成：`docker_attach_from_list` 共享入口 + 单测）。
 - [x] DOCKER-VIEW-POLISH-4 详情预览复用 `render_view_path` 共享标题/框体样式 + 回归/文档/L0（见 SPEC DVP-4；2026-12-25 完成：`render_view_box` 抽出并由 `render_view_path` 与 `DockerPreview` 共用，TestBackend 回归更新，L0 1261 lib + 14 CLI）。
+
+## DOCKER-EXEC-PORTABLE — BusyBox exec 兼容与列表循环（2026-12-25 第三轮日志；见 SPEC DOCKER-EXEC-PORTABLE）
+
+- [ ] DOCKER-EXEC-PORTABLE-1 `metadata_exec` 按字面 `\0` 切分并补回归（见 SPEC DEP-1）。
+- [ ] DOCKER-EXEC-PORTABLE-2 `list_exec` BusyBox `find -exec stat` 回退 + `parse_find_stat` 回归（见 SPEC DEP-2）。
+- [ ] DOCKER-EXEC-PORTABLE-3 `DockerSelect` / `DockerPreview` 的 `j`/`k` 循环遍历 + 单测（见 SPEC DEP-3）。
+- [ ] DOCKER-EXEC-PORTABLE-4 文档/验收同步 + L0（见 SPEC DEP-4）。

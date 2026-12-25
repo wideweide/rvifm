@@ -4465,6 +4465,22 @@ append_rules = [
 
 **门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §254 验证。
 
+## DOCKER-EXEC-PORTABLE — BusyBox 容器 exec 兼容与列表循环（2026-12-25 第三轮日志；见 NOTES 同名节）
+
+**来源**：`/tmp/rvifm-docker4.log` 显示 `docker_download_tar` 5 秒超时与 `key≈5085ms`；根因为 `stat -c` 输出字面 `\0` 被按真实 NUL 切分、BusyBox `find` 不支持 `-printf`，使元数据与列表恒退化整目录 tar 下载。
+
+**MUST**
+
+1. **DEP-1 `stat` 输出解析**：`metadata_exec` 按字面 `"\\0"` 切分 GNU/BusyBox `stat -c r"%s\0%Y\0%F\0"` 输出；回归覆盖真实输出样例。
+2. **DEP-2 BusyBox 列举优先 exec**：`list_exec` 先试 GNU `-printf`，失败回退 `find <dir> -mindepth 1 -maxdepth 1 -exec stat -c r"%n\0%s\0%Y\0%F\0%l\0" {} +` + `parse_find_stat`，避免在 BusyBox/distroless 容器退化为整目录 tar 流。
+3. **DEP-3 容器列表循环遍历**：`DockerSelect` 与 `DockerPreview` 的 `j`/`↓` 到底后跳第一条、`k`/`↑` 到顶后跳最后一条，对齐目录列表（LIST-CONTRACT）。
+
+**SIMPLIFIED**：`parse_find_stat` 复用现有 `RemoteEntry` 字段（不新增符号链接目标列）；不支持 `-exec` 的极简镜像仍保留 archive 回退与 5 秒超时。
+
+**OUT_OF_SCOPE**：Docker daemon 端性能优化。
+
+**门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §255 验证。
+
 ## HELP-VIM — `:help` 对齐 view 模式导航与 Esc 两段语义（2026-12-21 用户确认；见 NOTES「HELP-VIM」）
 
 **来源**：HELP-UX 人工验证通过后，用户要求 `:help` 对齐 vim/view 模式：`gg` 到顶部、`G` 到底部、显示当前行数/总行数；且 `n/N` 循环后 `Esc` 直接退出，应为先清空搜索高亮、再按 `Esc` 才返回。
