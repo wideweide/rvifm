@@ -5,7 +5,7 @@
 //! 连接与权限探测；列表/预览/复制/编辑在后续任务填充。
 //!
 //! 同步 `RemoteFs` 方法与异步 bollard API 之间用内部 tokio Runtime
-//! `block_on` 桥接（与 SFTP actor 的运行时模式一致）。
+//! `block_on` + 5 秒超时桥接（DOCKER-ASYNC-2；与 SFTP actor 的运行时模式一致）。
 // DOCKER-2 已接入入口与基础列表；exec 优化/上限在 DOCKER-3/4 填充。
 #![allow(dead_code)] // DOCKER-3/4 接线前部分项仅测试使用
 
@@ -19,6 +19,9 @@ use std::path::{Component, Path, PathBuf};
 
 /// remote 标识前缀：`docker:<container-name>`。
 pub(crate) const DOCKER_PREFIX: &str = "docker:";
+
+/// DOCKER-ASYNC-2：单次 Docker API 调用上限（秒）；超时降级为可读错误而非挂起 UI。
+pub(crate) const DOCKER_CALL_TIMEOUT_SECS: u64 = 5;
 
 /// DOCKER-CONTRACT §3：archive 列表 tar 流上限（16 MiB）。
 pub(crate) const LIST_CAP: usize = 16 * 1024 * 1024;
@@ -548,7 +551,10 @@ impl DockerFs {
     pub(crate) fn connect(name: &str) -> Result<Self, RemoteError> {
         let client = DockerClient::connect()?;
         let info = client
-            .block_on(client.docker().inspect_container(name, None))
+            .timed(
+                "docker_inspect_container",
+                client.docker().inspect_container(name, None),
+            )?
             .map_err(|e| match &e {
                 bollard::errors::Error::DockerResponseServerError {
                     status_code: 404, ..
@@ -585,7 +591,7 @@ impl DockerFs {
             .client
             .docker()
             .download_from_container(&self.container, Some(options));
-        self.client.block_on(async {
+        self.client.timed("docker_download_tar", async {
             let mut buf = Vec::new();
             while let Some(chunk) = stream.next().await {
                 let chunk = chunk.map_err(|e| classify_docker_error(&e))?;
@@ -595,8 +601,8 @@ impl DockerFs {
                 }
                 buf.extend_from_slice(&chunk);
             }
-            Ok(buf)
-        })
+            Ok::<Vec<u8>, RemoteError>(buf)
+        })?
     }
 
     fn list_archive(&self, path: &Path) -> Result<Vec<RemoteEntry>, RemoteError> {
@@ -682,13 +688,14 @@ impl DockerFs {
         let options = UploadToContainerOptionsBuilder::default()
             .path(&parent_str)
             .build();
-        self.client
-            .block_on(self.client.docker().upload_to_container(
+        self.client.timed_call(
+            "docker_upload",
+            self.client.docker().upload_to_container(
                 &self.container,
                 Some(options),
                 bollard::body_full(tar.into()),
-            ))
-            .map_err(|e| classify_docker_error(&e))
+            ),
+        )
     }
 
     /// DOCKER-4：exec 元数据（GNU/busybox stat）。
@@ -816,17 +823,17 @@ impl DockerFs {
             attach_stderr: Some(true),
             ..Default::default()
         };
-        let created = self
-            .client
-            .block_on(self.client.docker().create_exec(&self.container, config))
-            .map_err(|e| classify_docker_error(&e))?;
-        let started = self
-            .client
-            .block_on(self.client.docker().start_exec(&created.id, None))
-            .map_err(|e| classify_docker_error(&e))?;
+        let created = self.client.timed_call(
+            "docker_exec_create",
+            self.client.docker().create_exec(&self.container, config),
+        )?;
+        let started = self.client.timed_call(
+            "docker_exec_start",
+            self.client.docker().start_exec(&created.id, None),
+        )?;
         let mut stdout = Vec::new();
         if let StartExecResults::Attached { mut output, .. } = started {
-            self.client.block_on(async {
+            self.client.timed("docker_exec_output", async {
                 while let Some(chunk) = output.next().await {
                     match chunk.map_err(|e| classify_docker_error(&e))? {
                         LogOutput::StdOut { message } | LogOutput::Console { message } => {
@@ -836,12 +843,12 @@ impl DockerFs {
                     }
                 }
                 Ok::<(), RemoteError>(())
-            })?;
+            })??;
         }
-        let inspect = self
-            .client
-            .block_on(self.client.docker().inspect_exec(&created.id))
-            .map_err(|e| classify_docker_error(&e))?;
+        let inspect = self.client.timed_call(
+            "docker_exec_inspect",
+            self.client.docker().inspect_exec(&created.id),
+        )?;
         Ok((stdout, inspect.exit_code.unwrap_or(-1)))
     }
 }
@@ -1121,9 +1128,28 @@ impl DockerClient {
             .enable_all()
             .build()
             .map_err(|e| RemoteError::Other(format!("tokio runtime 启动失败: {e}")))?;
-        runtime
-            .block_on(docker.ping())
-            .map_err(|e| classify_docker_error(&e))?;
+        let start = std::time::Instant::now();
+        let res = runtime.block_on(async {
+            tokio::time::timeout(
+                std::time::Duration::from_secs(DOCKER_CALL_TIMEOUT_SECS),
+                docker.ping(),
+            )
+            .await
+        });
+        let dur_ms = start.elapsed().as_secs_f64() * 1000.0;
+        match res {
+            Ok(Ok(_)) => crate::perf_log::docker_stage("docker_connect_ping", dur_ms, false),
+            Ok(Err(e)) => {
+                crate::perf_log::docker_stage("docker_connect_ping", dur_ms, false);
+                return Err(classify_docker_error(&e));
+            }
+            Err(_) => {
+                crate::perf_log::docker_stage("docker_connect_ping", dur_ms, true);
+                return Err(RemoteError::Timeout(format!(
+                    "Docker connect/ping 超时（{DOCKER_CALL_TIMEOUT_SECS}s）"
+                )));
+            }
+        }
         Ok(Self { docker, runtime })
     }
 
@@ -1132,25 +1158,70 @@ impl DockerClient {
         &self.docker
     }
 
-    /// 在桥接运行时上执行异步 Docker 调用。
+    /// 在桥接运行时上执行异步 Docker 调用（无超时；仅保留给通用桥接）。
     pub(crate) fn block_on<F: std::future::Future>(&self, f: F) -> F::Output {
         self.runtime.block_on(f)
+    }
+
+    /// DOCKER-ASYNC-2/3：带统一超时与 `RVIFM_PERF_LOG` 阶段打点的调用。
+    /// 超时返回 `RemoteError::Timeout`，不挂起 UI 线程。
+    fn timed<F: std::future::Future>(
+        &self,
+        stage: &'static str,
+        fut: F,
+    ) -> Result<F::Output, RemoteError> {
+        let start = std::time::Instant::now();
+        // timeout 必须在 runtime 上下文内构造（tokio timer reactor 要求）。
+        let res = self.runtime.block_on(async {
+            tokio::time::timeout(
+                std::time::Duration::from_secs(DOCKER_CALL_TIMEOUT_SECS),
+                fut,
+            )
+            .await
+        });
+        let dur_ms = start.elapsed().as_secs_f64() * 1000.0;
+        match res {
+            Ok(out) => {
+                crate::perf_log::docker_stage(stage, dur_ms, false);
+                Ok(out)
+            }
+            Err(_) => {
+                crate::perf_log::docker_stage(stage, dur_ms, true);
+                Err(RemoteError::Timeout(format!(
+                    "Docker {stage} 超时（{}s）",
+                    DOCKER_CALL_TIMEOUT_SECS
+                )))
+            }
+        }
+    }
+
+    /// `timed` + bollard 错误分类（供直接返回 `Result<T, bollard::Error>` 的调用使用）。
+    fn timed_call<T, F>(&self, stage: &'static str, fut: F) -> Result<T, RemoteError>
+    where
+        F: std::future::Future<Output = Result<T, bollard::errors::Error>>,
+    {
+        self.timed(stage, fut)?
+            .map_err(|e| classify_docker_error(&e))
     }
 
     /// DOCKER-UI-2：停止容器（已停止按成功处理）。
     pub(crate) fn stop_container(&self, name: &str) -> Result<(), RemoteError> {
         let options = bollard::query_parameters::StopContainerOptionsBuilder::default().build();
-        self.block_on(self.docker.stop_container(name, Some(options)))
-            .map(|_| ())
-            .map_err(|e| classify_docker_error(&e))
+        self.timed_call(
+            "docker_stop",
+            self.docker.stop_container(name, Some(options)),
+        )
+        .map(|_| ())
     }
 
     /// DOCKER-UI-3：重启容器。
     pub(crate) fn restart_container(&self, name: &str) -> Result<(), RemoteError> {
         let options = bollard::query_parameters::RestartContainerOptionsBuilder::default().build();
-        self.block_on(self.docker.restart_container(name, Some(options)))
-            .map(|_| ())
-            .map_err(|e| classify_docker_error(&e))
+        self.timed_call(
+            "docker_restart",
+            self.docker.restart_container(name, Some(options)),
+        )
+        .map(|_| ())
     }
 
     /// DOCKER-UI-2：强制删除容器（调用方先 stop；不清理卷）。
@@ -1158,8 +1229,10 @@ impl DockerClient {
         let options = bollard::query_parameters::RemoveContainerOptionsBuilder::default()
             .force(true)
             .build();
-        self.block_on(self.docker.remove_container(name, Some(options)))
-            .map_err(|e| classify_docker_error(&e))
+        self.timed_call(
+            "docker_remove",
+            self.docker.remove_container(name, Some(options)),
+        )
     }
 
     /// 列出全部容器（运行中 + 已停止），供 `:docker` 选择器使用。
@@ -1169,9 +1242,10 @@ impl DockerClient {
             .all(true)
             .size(true)
             .build();
-        let summaries = self
-            .block_on(self.docker.list_containers(Some(options)))
-            .map_err(|e| classify_docker_error(&e))?;
+        let summaries = self.timed_call(
+            "docker_list_containers",
+            self.docker.list_containers(Some(options)),
+        )?;
         Ok(summaries
             .into_iter()
             .map(|c| {
@@ -1216,14 +1290,14 @@ impl DockerClient {
             .tail(&tail.to_string())
             .build();
         let mut stream = self.docker.logs(name, Some(options));
-        let msgs = self.block_on(async {
+        let msgs = self.timed("docker_logs_snapshot", async {
             let mut out = Vec::new();
             while let Some(item) = stream.next().await {
                 let item = item.map_err(|e| classify_docker_error(&e))?;
                 out.push(item.to_string());
             }
             Ok::<Vec<String>, RemoteError>(out)
-        })?;
+        })??;
         Ok(collect_log_lines(msgs, tail))
     }
 
@@ -1242,12 +1316,12 @@ impl DockerClient {
         let mut stream = self.docker.stats(name, Some(options));
         let start = std::time::Instant::now();
         let first = self
-            .block_on(async { stream.next().await })
+            .timed("docker_stats_sample", async { stream.next().await })?
             .ok_or_else(|| RemoteError::Other("stats 流为空".to_owned()))?
             .map_err(|e| classify_docker_error(&e))?;
         std::thread::sleep(std::time::Duration::from_millis(200));
         let second = self
-            .block_on(async { stream.next().await })
+            .timed("docker_stats_sample", async { stream.next().await })?
             .ok_or_else(|| RemoteError::Other("stats 第二样本缺失".to_owned()))?
             .map_err(|e| classify_docker_error(&e))?;
         let elapsed = start.elapsed().as_secs_f64().max(0.2);
@@ -1281,7 +1355,10 @@ impl DockerClient {
         name: &str,
     ) -> Result<DockerContainerDetail, RemoteError> {
         let info = self
-            .block_on(self.docker.inspect_container(name, None))
+            .timed(
+                "docker_inspect_container",
+                self.docker.inspect_container(name, None),
+            )?
             .map_err(|e| match &e {
                 bollard::errors::Error::DockerResponseServerError {
                     status_code: 404, ..
@@ -1460,6 +1537,35 @@ pub(crate) fn container_name(remote: &str) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn docker_async_timed_call_times_out_with_readable_error() {
+        // DOCKER-ASYNC-2：永不返回的 Docker future 在 5s 上限内降级为 Timeout，
+        // 不挂起调用线程（本地无 daemon 也能构造客户端做纯 future 测试）。
+        let docker = Docker::connect_with_local_defaults().expect("构造本地 Docker 客户端");
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("构造测试 tokio runtime");
+        let client = DockerClient { docker, runtime };
+        let t0 = std::time::Instant::now();
+        let err = client
+            .timed("docker_test_timeout", std::future::pending::<()>())
+            .expect_err(" pend 的 future 必须超时");
+        let elapsed = t0.elapsed();
+        assert!(
+            matches!(err, RemoteError::Timeout(_)),
+            "应返回 Timeout: {err:?}"
+        );
+        assert!(
+            elapsed >= std::time::Duration::from_secs(DOCKER_CALL_TIMEOUT_SECS),
+            "不得提前超时: {elapsed:?}"
+        );
+        assert!(
+            elapsed < std::time::Duration::from_secs(DOCKER_CALL_TIMEOUT_SECS + 2),
+            "超时后必须及时返回: {elapsed:?}"
+        );
+    }
 
     #[test]
     fn docker_1_remote_prefix_and_container_name() {

@@ -121,6 +121,19 @@ pub fn flush_counters() {
     ));
 }
 
+/// DOCKER-ASYNC-3：Docker API 阶段事件（stage / dur_ms / timeout）。
+/// 未开启 `RVIFM_PERF_LOG` 时 `record` 的闭包不执行，零开销。
+#[inline]
+pub(crate) fn docker_stage(stage: &'static str, dur_ms: f64, timed_out: bool) {
+    record("docker_call", || {
+        docker_stage_json(stage, dur_ms, timed_out)
+    });
+}
+
+fn docker_stage_json(stage: &str, dur_ms: f64, timed_out: bool) -> String {
+    format!("\"stage\":\"{stage}\",\"dur_ms\":{dur_ms:.3},\"timeout\":{timed_out}")
+}
+
 /// 文件扩展名 → 预览类型分类（用于日志字段，不影响行为）。
 pub(crate) fn preview_kind(path: &std::path::Path) -> &'static str {
     match path.extension().and_then(|e| e.to_str()) {
@@ -179,6 +192,18 @@ mod tests {
         for (name, expect) in cases {
             assert_eq!(preview_kind(std::path::Path::new(name)), expect, "{name}");
         }
+    }
+
+    #[test]
+    fn docker_stage_json_includes_stage_duration_and_timeout() {
+        assert_eq!(
+            docker_stage_json("docker_list_containers", 12.3456, false),
+            "\"stage\":\"docker_list_containers\",\"dur_ms\":12.346,\"timeout\":false"
+        );
+        assert_eq!(
+            docker_stage_json("docker_connect_ping", 5000.0, true),
+            "\"stage\":\"docker_connect_ping\",\"dur_ms\":5000.000,\"timeout\":true"
+        );
     }
 
     /// disabled 时 `record` 的闭包必须不执行（热路径零开销的核心保证）。

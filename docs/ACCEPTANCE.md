@@ -2762,6 +2762,6 @@
 ## 252. DOCKER-ASYNC — Docker 操作非阻塞与超时（见 SPEC DOCKER-ASYNC / DOCKER-CONTRACT §10.8）
 
 - [x] DA-1 `:docker` Enter 立即返回并显示加载态；后台结果经 channel 进入 `DockerSelect`，失败给可读错误，等待期间按键与渲染响应（自动化回归通过；真实终端复测 deferred）。
-- [ ] DA-2 所有 Docker `block_on` 包 5 秒超时；超时/失败不挂起 UI 且 TUI 状态一致（降级路径自动化覆盖；真实超时人工 deferred）。
-- [ ] DA-3 `RVIFM_PERF_LOG` 记录 Docker 阶段事件（stage/dur_ms/timeout），未设环境变量零开销（真实日志人工 deferred）。
+- [x] DA-2 所有 Docker `block_on` 包 5 秒超时；超时/失败不挂起 UI 且 TUI 状态一致（降级路径自动化覆盖；真实超时人工 deferred）。
+- [x] DA-3 `RVIFM_PERF_LOG` 记录 Docker 阶段事件（stage/dur_ms/timeout），未设环境变量零开销（真实日志人工 deferred）。
 - [ ] DA-4 单测 + 文档同步 + L0；真实 Docker daemon 与真实终端复验人工 deferred。
