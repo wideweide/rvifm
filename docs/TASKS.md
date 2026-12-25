@@ -2615,6 +2615,6 @@
 
 ## DOCKER-PREVIEW-SYNC — 容器详情随高亮更新与返回恢复（2026-12-25 第五轮日志；见 SPEC DOCKER-PREVIEW-SYNC）
 
-- [ ] DOCKER-PREVIEW-SYNC-1 修复 `DockerPreview` 下 j/k 切换容器后详情不更新（见 SPEC DPS-1）。
-- [ ] DOCKER-PREVIEW-SYNC-2 `h` 返回容器列表时恢复焦点容器详情预览，不回落物理目录预览（见 SPEC DPS-2）。
-- [ ] DOCKER-PREVIEW-SYNC-3 文档/验收同步 + L0。
+- [x] DOCKER-PREVIEW-SYNC-1 修复 `DockerPreview` 下 j/k 切换容器后详情不更新（见 SPEC DPS-1；2026-12-25 完成：`detail_matches_mode` 按当前高亮校验代次 + 单测）。
+- [x] DOCKER-PREVIEW-SYNC-2 `h` 返回容器列表时恢复焦点容器详情预览，不回落物理目录预览（见 SPEC DPS-2；2026-12-25 完成：`ReopenDockerSelect` 触发后台详情加载）。
+- [x] DOCKER-PREVIEW-SYNC-3 文档/验收同步 + L0（2026-12-25 完成：1265 lib + 14 CLI）。
