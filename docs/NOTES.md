@@ -5138,3 +5138,14 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **修正（用户实测 2026-12-25）**：宿主机 `time docker ps -a --size` 仅 **51.59ms**，故 `size(true)` **不是** 9.31s 的来源；此前该项推断作废。已确认的事实仍是「`:docker` 的 Enter 在 UI 线程同步等待且无超时/后台化」，具体耗时子调用（connect/ping、list_containers、frecency 命令记录等）需补 Docker 阶段打点后进一步归因。
 - **修复方向（用户已确认立项 DOCKER-ASYNC）**：① `:docker` 连接/列举后台线程化，立即返回并显示加载态，结果经 channel 进入事件循环；② 所有 Docker `block_on` 包 `tokio::time::timeout`（含 stats/logs 流），超时降级为可读提示而非挂起；③ 给 Docker 各阶段补 `RVIFM_PERF_LOG` 事件（stage + dur_ms + 超时标记），便于下次日志精确定位；④ 不移除 `size(true)`（CLI 实测 51ms，SizeRw 仍需展示）。
 - **实现踩坑**：`tokio::time::timeout` 必须在 `runtime.block_on(async { ... })` **内部**构造（`Sleep` 依赖 tokio timer reactor），否则在 reactor 外直接 `runtime.block_on(timeout(...))` 会 panic「there is no reactor running」；回归测试 `docker_async_timed_call_times_out_with_readable_error` 捕获并锁定了这一点。
+
+## DOCKER-PREVIEW-FIX — 用户 600KB 图片预览失败与残留卡顿诊断（2026-12-25）
+
+**复现**：用户 `RVIFM_PERF_LOG=/tmp/rvifm-docker2.log` 运行新构建（154.5s、4678 行、`rvifm-docker2.err` 为空、无 panic、无 timeout 标记）：`:docker` 后台列举 39.2ms（后台化生效），随后进 v2raya 容器粘贴 600 多 KB `01.jpg` 并按 `w`，预览既未成功也未显示常规元数据，且整体仍卡顿。
+
+**日志证据与根因（4 项）**：
+
+1. **容器列表 `w` 每次冻结 ~1 秒**：6 次 `key dur_ms≈1008–1289`，紧邻成对 `docker_stats_sample`（第二次取样 790–805ms）；`container_stats_snapshot` 在 UI 线程 `block_on` 等 Docker stats 第二样本（daemon 约 1s 才发下一条），5 秒超时未触发但每次 `w` 都卡 ~1s。
+2. **`metadata_exec` 恒失败（隐藏 bug）**：`src/remote/docker.rs:704` 传 `"%s\0%Y\0%F\0"`（含真实 NUL 字节）作 `stat -c` 的 argv；`execve` 的 argv C 字符串不能含 NUL，被截断成 `"%s"` → mtime 解析失败 → 每次 `metadata()` 静默退化为 `metadata_archive`（`download_tar`）。日志中成对的 `docker_exec_*` + `docker_download_tar` 即此路径（exec 列举 `list_exec` 用 `find -printf` 输出侧 `\0`，不受影响）。修复：改为字面量反斜杠零 `r"%s\0%Y\0%F\0"`，由 busybox/GNU `stat` 解释为输出 NUL（本机 `docker exec v2raya stat -c '%s\0%Y\0%F\0' /etc/hosts` 已验证输出真实 NUL 分隔）。
+3. **600KB 图片超 512KB 预览上限**：`DockerFs::read` 的 `PREVIEW_LIMIT = 512KiB` 对图片等所有文件生效，`remote_download_copy` 经 `backend.read()` 取临时副本被拒，故全程**没有** `preview_spawn`/`preview_done`，`ImageEngine` 与常规元数据面板均未进入。修复：远端预览临时副本走专用流式下载入口（磁盘落盘、预览上限提升至 16MiB），与物理文件预览同源渲染。
+4. **预览失败无限重试**：`src/app/mod.rs` 远端/归档成员预览失败时清 `archive_preview_pending` 但不清失败状态，每 ~300ms（防抖周期）重复 `metadata`+`read` 整套 Docker 调用（日志 140.9s–149.9s 持续 30+ 组调用），持续消耗 daemon 与 UI。修复：按 key 锁存失败，直至光标/键/模式变化才允许重试。

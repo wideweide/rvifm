@@ -2765,3 +2765,10 @@
 - [x] DA-2 所有 Docker `block_on` 包 5 秒超时；超时/失败不挂起 UI 且 TUI 状态一致（降级路径自动化覆盖；真实超时人工 deferred）。
 - [x] DA-3 `RVIFM_PERF_LOG` 记录 Docker 阶段事件（stage/dur_ms/timeout），未设环境变量零开销（真实日志人工 deferred）。
 - [x] DA-4 单测 + 文档同步 + L0（2026-12-25 完成：1255 lib + 14 CLI）；真实 Docker daemon 与真实终端复验人工 deferred。
+
+## 253. DOCKER-PREVIEW-FIX — 容器详情非阻塞与远端预览统一（见 SPEC DOCKER-PREVIEW-FIX / NOTES 同名节）
+
+- [ ] DPF-1 `metadata_exec` 格式串不含真实 NUL，解析 `\0` 分隔输出（回归覆盖；真实 daemon 人工 deferred）。
+- [ ] DPF-2 容器列表 `w` 详情后台化，`key` 不再出现 ~1s stats 阻塞（自动化回归；真实 daemon 人工 deferred）。
+- [ ] DPF-3 600KB+ 图片在容器内 `w` 生成临时副本并进入 `preview_spawn` / 常规预览与元数据面板（真实终端人工 deferred）。
+- [ ] DPF-4 预览失败按 key 锁存，连续帧不重复发起 Docker/归档读取（纯函数/单测覆盖；真实终端人工 deferred）。

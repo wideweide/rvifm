@@ -2584,3 +2584,10 @@
 - [x] DOCKER-ASYNC-2 所有 Docker `block_on`（connect/list/inspect/logs/stats/exec/复制）统一 5 秒超时与可读降级（见 SPEC DOCKER-ASYNC 2；2026-12-25 完成：`DockerClient::timed`/`timed_call` + `RemoteError::Timeout`；回归 `docker_async_timed_call_times_out_with_readable_error`）。
 - [x] DOCKER-ASYNC-3 `RVIFM_PERF_LOG` 补 Docker 阶段事件（stage/dur_ms/timeout），未开启零开销（见 SPEC DOCKER-ASYNC 3；2026-12-25 完成：`perf_log::docker_stage` + 纯函数 JSON 回归）。
 - [x] DOCKER-ASYNC-4 回归测试 + 文档/验收同步 + L0（见 SPEC DOCKER-ASYNC 4；2026-12-25 完成：1255 lib + 14 CLI、fmt/clippy/build/harness 通过；GUIDE / PLAN / ACCEPTANCE / NOTES 同步；真实 Docker daemon 复验人工 deferred）。
+
+## DOCKER-PREVIEW-FIX — 容器详情非阻塞与远端预览统一（2026-12-25 用户日志；见 SPEC DOCKER-PREVIEW-FIX / NOTES 同名节）
+
+- [ ] DOCKER-PREVIEW-FIX-1 `metadata_exec` 改字面 `\0` 转义并补回归（见 SPEC DPF-1）。
+- [ ] DOCKER-PREVIEW-FIX-2 容器列表 `w` 详情后台化 + 加载态 + channel 消费（见 SPEC DPF-2）。
+- [ ] DOCKER-PREVIEW-FIX-3 远端预览临时副本流式下载上限 16 MiB，统一走 `PreviewRenderer`/`ImageEngine` 与元数据面板（见 SPEC DPF-3）。
+- [ ] DOCKER-PREVIEW-FIX-4 远端/归档预览失败按 key 锁存，消除 ~300ms 重试循环 + 回归/验收同步/L0（见 SPEC DPF-4）。

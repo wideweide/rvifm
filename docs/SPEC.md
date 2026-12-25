@@ -4431,6 +4431,23 @@ append_rules = [
 
 **门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §252 验证。
 
+## DOCKER-PREVIEW-FIX — 容器详情非阻塞与远端预览统一（2026-12-25 用户实测日志确认；见 DOCKER-CONTRACT §10.4/§10.8、NOTES 同名节）
+
+**来源**：`RVIFM_PERF_LOG` 定位 `w` 容器详情每次卡 ~1s（stats 第二样本）、`stat -c` argv 含真实 NUL 恒失败退化为 tar 下载、600KB 图片被 `PREVIEW_LIMIT=512KiB` 拒绝且无预览事件、失败后每 ~300ms 无限重试。
+
+**MUST**
+
+1. **DPF-1 `stat` 参数修复**：`metadata_exec` 传字面 `r"%s\0%Y\0%F\0"`（由 stat 解释转义），不得在 argv 中传真实 NUL 字节；回归测试覆盖格式串无 NUL 且解析 NUL 分隔输出。
+2. **DPF-2 容器 `w` 详情后台化**：`container_detail`（inspect + logs + stats）在后台线程执行，`w` 立即返回并显示加载提示，结果经 channel 进入 `DockerPreview`；等待期间 UI 不冻结。
+3. **DPF-3 远端预览副本上限与同源渲染**：远端文件预览临时副本走磁盘流式下载，上限 16 MiB（不再受 `read()` 的 512 KiB `PREVIEW_LIMIT` 限制）；生成副本后统一走 `preview_spawn`/`ImageEngine`/`PreviewRenderer` 与常规元数据面板，样式与物理文件一致。
+4. **DPF-4 预览失败锁存**：远端与归档成员预览按 key 锁存失败原因，光标/模式/key 未变化时不重复发起 Docker/归档读取；消除 ~300ms 重试循环。
+
+**SIMPLIFIED**：stats 仍保留两段取样口径（后台化后不阻塞 UI）；16 MiB 上限仅用于预览临时副本，不改变 `read()` / 队列下载上限。
+
+**OUT_OF_SCOPE**：容器 daemon 端性能优化、内嵌视频播放。
+
+**门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §253 验证。
+
 ## HELP-VIM — `:help` 对齐 view 模式导航与 Esc 两段语义（2026-12-21 用户确认；见 NOTES「HELP-VIM」）
 
 **来源**：HELP-UX 人工验证通过后，用户要求 `:help` 对齐 vim/view 模式：`gg` 到顶部、`G` 到底部、显示当前行数/总行数；且 `n/N` 循环后 `Esc` 直接退出，应为先清空搜索高亮、再按 `Esc` 才返回。
