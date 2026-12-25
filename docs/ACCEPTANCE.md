@@ -2772,3 +2772,10 @@
 - [x] DPF-2 容器列表 `w` 详情后台化，`key` 不再出现 ~1s stats 阻塞（自动化回归；真实 daemon 人工 deferred）。
 - [x] DPF-3 600KB+ 图片在容器内 `w` 生成临时副本并进入 `preview_spawn` / 常规预览与元数据面板（上限回归通过；真实终端人工 deferred）。
 - [x] DPF-4 预览失败按 key 锁存，连续帧不重复发起 Docker/归档读取（纯函数/单测覆盖；真实终端人工 deferred）。
+
+## 254. DOCKER-VIEW-POLISH — 容器详情两阶段后台与预览态一致性（见 SPEC DOCKER-VIEW-POLISH / NOTES 同名节）
+
+- [ ] DVP-1 单次下载截断不污染后续预览副本；「预览副本被截断」不再粘滞（纯函数/单测；真实 daemon 人工 deferred）。
+- [ ] DVP-2 `w` 与预览态 `j/k` 首屏立即显示 inspect 基础字段，stats/logs 后台补齐，日志无 ~1s `key`（自动化回归；真实 daemon 人工 deferred）。
+- [ ] DVP-3 `DockerPreview` 下 `l`/`Enter` 进入当前容器并可 `h` 返回（TestBackend 回归；真实 daemon 人工 deferred）。
+- [ ] DVP-4 容器详情预览复用 `render_view_path` 共享标题/边框框体（TestBackend 回归；真实终端人工 deferred）。

@@ -4448,6 +4448,23 @@ append_rules = [
 
 **门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §253 验证。
 
+## DOCKER-VIEW-POLISH — 容器详情两阶段后台与预览态一致性（2026-12-25 第二轮日志；见 NOTES 同名节）
+
+**来源**：`/tmp/rvifm-docker3.log` 与用户实测：「预览副本被截断」后彻底不能预览、v2raya 首次/跳转预览慢、预览态不能 `l`/Enter 进入容器、预览样式需与目录/o/O 一致。
+
+**MUST**
+
+1. **DVP-1 截断标记局部化**：`download_tar` 返回本次调用的 `(bytes, truncated)`，读/元数据路径不再读取共享粘滞 `Cell`；单次超 cap 不影响后续预览副本。
+2. **DVP-2 两阶段后台详情**：容器 `w` 打开与 `DockerPreview` 内 `j/k` 切换均不阻塞 UI；先显示 inspect 基础字段（首屏立即出现），stats/logs 在后台到达后增量更新；不再有任何同步 `container_detail()` 调用。
+3. **DVP-3 预览态进入容器**：`DockerPreview` 下 `l`/`Enter` 进入当前预览容器根，语义与 `DockerSelect` 的 `Enter`/`l` 一致（保存 `docker_return` 供 `h` 返回）。
+4. **DVP-4 预览样式复用**：容器详情预览复用 `render_view_path` 的共享标题 + 边框框体组件，与目录列表 / `o` / `O` 预览样式一致，不另写一套渲染框体。
+
+**SIMPLIFIED**：两阶段详情仍以 5 秒超时保护；基础字段阶段仅 inspect（约 1ms），后台阶段补齐 logs 与两段 stats。
+
+**OUT_OF_SCOPE**：容器 daemon 端性能优化、新增预览模式。
+
+**门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §254 验证。
+
 ## HELP-VIM — `:help` 对齐 view 模式导航与 Esc 两段语义（2026-12-21 用户确认；见 NOTES「HELP-VIM」）
 
 **来源**：HELP-UX 人工验证通过后，用户要求 `:help` 对齐 vim/view 模式：`gg` 到顶部、`G` 到底部、显示当前行数/总行数；且 `n/N` 循环后 `Esc` 直接退出，应为先清空搜索高亮、再按 `Esc` 才返回。

@@ -198,4 +198,5 @@
 | stats / logs 快照 | `container_stats_snapshot` 两段取样与 `logs_snapshot` 同受超时约束；采样失败对应字段显示 `—`，不阻断 `w` 详情预览 |
 | 可观测性 | 开启 `RVIFM_PERF_LOG` 时记录 Docker 阶段事件（`stage` / `dur_ms` / 超时），未开启时零开销；用于定位慢调用 |
 | 容器列表 `w` 详情 | `inspect` + `logs_snapshot` + `container_stats_snapshot` 在后台线程执行，`w` 立即显示加载提示；等待期间 UI 响应，结果到达后进入只读预览，失败给可读错误 |
-| 远端预览副本 | 容器文件 `w` 的临时只读副本走磁盘流式下载（上限 16 MiB），与物理文件共用 `PreviewRenderer`/`ImageEngine` 与元数据面板；失败按 key 锁存，不周期性重复请求 |
+| 远端预览副本 | 容器文件 `w` 的临时只读副本走磁盘流式下载（上限 16 MiB），与物理文件共用 `PreviewRenderer`/`ImageEngine` 与元数据面板；失败按 key 锁存，不周期性重复请求；单次下载截断不污染后续请求 |
+| 详情两阶段 | `w` 与预览态 `j/k` 先在首屏显示 inspect 基础字段，logs/stats 由后台补齐；`DockerPreview` 下 `l`/`Enter` 进入当前预览容器根，样式与目录/o/O 预览同源 |

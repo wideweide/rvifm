@@ -5151,3 +5151,13 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 4. **预览失败无限重试**：`src/app/mod.rs` 远端/归档成员预览失败时清 `archive_preview_pending` 但不清失败状态，每 ~300ms（防抖周期）重复 `metadata`+`read` 整套 Docker 调用（日志 140.9s–149.9s 持续 30+ 组调用），持续消耗 daemon 与 UI。修复：按 key 锁存失败，直至光标/键/模式变化才允许重试。
 - **验证细节**：`docker exec v2raya stat -c '%s\0%Y\0%F\0' /etc/hosts` 输出真实 NUL 分隔（字面 `\0` 由 stat 解释），而 Rust `"%s\0..."` 的真实 NUL 字节在 execve argv 中截断——DPF-1 修复后 `metadata()` 不再静默退化 tar 下载。
 - **L0 偶发 flake**：DPF-4 全量串行测试曾遇 `bz2_parallel::tests::v3_multi_block_spans_and_reads_match_sequential` 单次失败，单跑与全量复跑均通过（既有并行负载敏感用例，非本批回归）。
+
+## DOCKER-VIEW-POLISH — 第二轮日志与用户实测（2026-12-25）
+
+**复现**：用户 `RVIFM_PERF_LOG=/tmp/rvifm-docker3.log`（2159 行、80.8s、无 panic/timeout），报告「预览副本被截断」、v2raya 首次/跳转预览慢、预览态无法 `l`/Enter 进入容器、预览样式需与目录/o/O 一致。
+
+**日志证据与根因**：
+1. **「预览副本被截断」粘滞标志 bug**：`DockerFs.truncated: Cell<bool>` 由 `download_tar` 在超 cap 时置 true，且仅在 `list()` 入口清零；任何一次 `metadata_archive`（1 MiB cap）或 `list_archive` 截断后，`read_preview_cap` 永久看到 `truncated == true` → 所有后续容器文件预览报「预览副本被截断」，DPF-4 锁存后彻底无法预览。修复：`download_tar` 改为返回 `(Vec<u8>, bool)` 局部截断标记，读路径不再依赖粘滞 Cell。
+2. **仍有 4 次 `key ≈1010ms` 卡死**：`src/app/mod.rs` 的 `InputMode::DockerPreview` 中 `j/k` 切换容器仍同步调用 `container_detail()`（含 805ms `docker_stats_sample`），DPF-2 只后台化了 `w` 首次打开。修复：详情改两阶段后台（inspect 基础字段先出首屏、stats/logs 后台补齐），`w`、`j/k` 与详情切换全部走后台。
+3. **预览态无法 `l`/Enter 进入容器**：`InputMode::DockerPreview` 按键 match 无 `Enter`/`l` 分支，落入 `_` 忽略。修复：复用 `DockerSelect` 的 `docker_attach` + `docker_return` 逻辑。
+4. **预览样式不统一**：`InputMode::DockerPreview` 在 `src/app/render.rs` 自绘 `Clear + Paragraph`（无共享标题/边框框体），与 `render_view_path` 的标题 + 圆角/焦点边框样式不同。修复：抽出 `render_view_path` 共享框体 helper，DockerPreview 详情复用原预览模块渲染，不再单独实现。

@@ -2591,3 +2591,10 @@
 - [x] DOCKER-PREVIEW-FIX-2 容器列表 `w` 详情后台化 + 加载态 + channel 消费（见 SPEC DPF-2；2026-12-25 完成：`spawn_container_detail_load` + `docker_detail_rx`，回归 `docker_detail_load_spawns_without_blocking`）。
 - [x] DOCKER-PREVIEW-FIX-3 远端预览临时副本流式下载上限 16 MiB，统一走 `PreviewRenderer`/`ImageEngine` 与元数据面板（见 SPEC DPF-3；2026-12-25 完成：`DockerFs::read_preview_cap` + `remote_download_copy` Docker 分支 + 纯函数上限回归）。
 - [x] DOCKER-PREVIEW-FIX-4 远端/归档预览失败按 key 锁存，消除 ~300ms 重试循环 + 回归/验收同步/L0（见 SPEC DPF-4；2026-12-25 完成：`Tab::preview_copy_stale`/`record_preview_copy_result` + 单测；L0 1259 lib + 14 CLI）。
+
+## DOCKER-VIEW-POLISH — 容器详情两阶段后台与预览态一致性（2026-12-25 第二轮日志；见 SPEC DOCKER-VIEW-POLISH）
+
+- [ ] DOCKER-VIEW-POLISH-1 `download_tar` 截断标记局部化，修复「预览副本被截断」粘滞（见 SPEC DVP-1）。
+- [ ] DOCKER-VIEW-POLISH-2 两阶段后台详情（inspect 先出首屏 + stats/logs 后台补齐），覆盖 `w` 与预览态 `j/k`（见 SPEC DVP-2）。
+- [ ] DOCKER-VIEW-POLISH-3 `DockerPreview` 支持 `l`/`Enter` 进入当前容器（见 SPEC DVP-3）。
+- [ ] DOCKER-VIEW-POLISH-4 详情预览复用 `render_view_path` 共享标题/框体样式 + 回归/文档/L0（见 SPEC DVP-4）。
