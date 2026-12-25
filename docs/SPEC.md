@@ -4414,6 +4414,23 @@ append_rules = [
 
 **门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §233 验证。
 
+## DOCKER-ASYNC — Docker 操作非阻塞与超时（2026-12-25 用户实测确认，见 DOCKER-CONTRACT §10.8 / NOTES「CONFIRM-DOCKER-HANG」）
+
+**来源**：用户以 `RVIFM_PERF_LOG` 实测 `:docker` Enter 触发 `key dur_ms=9310.091` 几乎卡死；宿主机 `docker ps -a --size` 仅 51.59ms，排除 daemon 侧慢。根因是 Docker 调用在 UI 事件循环内经 `block_on` 同步等待且无超时/后台化。
+
+**MUST**
+
+1. **DOCKER-ASYNC-1 `:docker` 后台化**：`:docker` 无参的连接/列举移入后台线程，Enter 立即返回并显示可读加载提示；结果经 channel 在事件循环消费，到达后进入 `DockerSelect`，失败给可读错误；等待期间按键与渲染保持响应。
+2. **DOCKER-ASYNC-2 统一超时**：所有 Docker `block_on` 调用（含 connect/ping、list_containers、exec/archive 列举、inspect/logs/stats 流、复制上传/下载、写操作）必须包 `tokio::time::timeout`；超时返回可读 `RemoteError` 并保住 TUI 状态一致，不挂起主线程。
+3. **DOCKER-ASYNC-3 阶段打点**：开启 `RVIFM_PERF_LOG` 时记录 Docker 各阶段事件（`stage`、`dur_ms`、结果/超时），未开启时热路径零开销；便于后续精确定位慢调用。
+4. **DOCKER-ASYNC-4 回归与文档**：后台加载、超时降级与渲染响应以纯函数 / TestBackend 回归覆盖；同步 DOCKER-CONTRACT §10.8、GUIDE、ACCEPTANCE 与 NOTES；L0 全过。
+
+**SIMPLIFIED**：超时统一 5 秒（stats/logs 流两段取样合计不超过该上限）；不引入新的后台作业 UI 类型，复用现有事件循环 channel 模式；不移除 `list_containers` 的 `size(true)`。
+
+**OUT_OF_SCOPE**：Docker daemon 端性能优化、Podman 支持、容器生命周期管理。
+
+**门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §252 验证。
+
 ## HELP-VIM — `:help` 对齐 view 模式导航与 Esc 两段语义（2026-12-21 用户确认；见 NOTES「HELP-VIM」）
 
 **来源**：HELP-UX 人工验证通过后，用户要求 `:help` 对齐 vim/view 模式：`gg` 到顶部、`G` 到底部、显示当前行数/总行数；且 `n/N` 循环后 `Esc` 直接退出，应为先清空搜索高亮、再按 `Esc` 才返回。

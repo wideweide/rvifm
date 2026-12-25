@@ -188,3 +188,12 @@
   - 全局既有：`yy`→Yank、`yn`→CopyName、`yf`→CopyPath、`yc`→CopyFileObject、`w`→ToggleView、`R`→RenameBatch、`gg`→ToTop、`G`→ToBottom、`dd`→DeleteSelected、`/`→StartSearch、`n/N`→SearchNext/Prev、`s`/`S` 为既有 raw 处理。
   - 在容器列表内这些键按 §10.2–§10.6 的局部语义执行；退出列表（`Esc` 或进入容器）后全局绑定与用户显式绑定原样生效。
 - 既有 DOCKER-UI-2 行为保留：`l`/`Enter` 进入容器根；容器根 `h`/`←` 返回容器列表并恢复光标；`w` 在容器内预览同源。
+
+### 10.8 非阻塞与超时（DOCKER-ASYNC）
+
+| 项 | 行为 |
+| --- | --- |
+| `:docker` 连接/列举 | 在后台线程执行 `connect()` + `list_containers()`；命令 Enter 立即返回并显示「正在连接 Docker daemon…」，等待期间按键与渲染保持响应；结果到达后进入 `DockerSelect`，失败显示可读错误 |
+| 容器列举/进入/详情/复制 | 所有 Docker API `block_on` 调用统一包 5 秒超时；超时或 daemon 不可达返回可读提示，不改变列表/光标/滚动状态，不留半完成状态 |
+| stats / logs 快照 | `container_stats_snapshot` 两段取样与 `logs_snapshot` 同受超时约束；采样失败对应字段显示 `—`，不阻断 `w` 详情预览 |
+| 可观测性 | 开启 `RVIFM_PERF_LOG` 时记录 Docker 阶段事件（`stage` / `dur_ms` / 超时），未开启时零开销；用于定位慢调用 |

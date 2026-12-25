@@ -2576,4 +2576,11 @@
 
 > 用户日志 `RVIFM_PERF_LOG` 确认 `key` 阻塞 9.31s，根因为 `:docker` 在 UI 线程同步 `block_on` 调 `list_containers(all=true,size=true)` 且无超时；判定为 bug（既有 DOCKER-UI-5-9 deferred）。按 CONFIRM 规则先出结论，待用户确认后再立项修复，不顺手改代码。
 
-- [deferred] CONFIRM-DOCKER-HANG 待用户确认是否立项修复：Docker 调用后台化 + `block_on` 超时 + `size(true)` 降级 + Docker 阶段打点。
+- [x] CONFIRM-DOCKER-HANG 判定为 bug（9.31s `key` 同步阻塞；`size(true)` 已被 CLI 51ms 排除）；用户已确认立项，转 DOCKER-ASYNC 修复（2026-12-25）。
+
+## DOCKER-ASYNC — Docker 操作非阻塞与超时（2026-12-25 用户确认；见 SPEC DOCKER-ASYNC / DOCKER-CONTRACT §10.8）
+
+- [ ] DOCKER-ASYNC-1 `:docker` 连接/列举后台线程化 + 加载态 + channel 消费，Enter 不阻塞 UI（见 SPEC DOCKER-ASYNC 1）。
+- [ ] DOCKER-ASYNC-2 所有 Docker `block_on`（connect/list/inspect/logs/stats/exec/复制）统一 5 秒超时与可读降级（见 SPEC DOCKER-ASYNC 2）。
+- [ ] DOCKER-ASYNC-3 `RVIFM_PERF_LOG` 补 Docker 阶段事件（stage/dur_ms/timeout），未开启零开销（见 SPEC DOCKER-ASYNC 3）。
+- [ ] DOCKER-ASYNC-4 回归测试 + 文档/验收同步 + L0（见 SPEC DOCKER-ASYNC 4）。
