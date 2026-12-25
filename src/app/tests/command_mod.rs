@@ -1717,3 +1717,22 @@ fn docker_async_command_returns_immediately_with_loading_channel() {
     let rx = state.docker_load_rx.take().unwrap();
     let _ = rx.recv_timeout(std::time::Duration::from_secs(8));
 }
+
+#[test]
+fn docker_detail_load_spawns_without_blocking() {
+    // DOCKER-PREVIEW-FIX-2：`w` 详情读取（含 ~1s stats 取样）在后台执行。
+    let (_tmp, mut state) = make_state(1);
+    let t0 = std::time::Instant::now();
+    crate::app::docker_ui::spawn_container_detail_load(
+        &mut state,
+        "nonexistent-container-xyz".to_owned(),
+        crate::app::docker_ui::DockerListState::new(vec![]),
+    );
+    assert!(
+        t0.elapsed() < std::time::Duration::from_millis(500),
+        "w 不得同步等待容器详情，实际 {:?}",
+        t0.elapsed()
+    );
+    let rx = state.docker_detail_rx.take().expect("应设置详情结果通道");
+    let _ = rx.recv_timeout(std::time::Duration::from_secs(8));
+}

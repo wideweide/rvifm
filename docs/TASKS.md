@@ -2588,6 +2588,6 @@
 ## DOCKER-PREVIEW-FIX — 容器详情非阻塞与远端预览统一（2026-12-25 用户日志；见 SPEC DOCKER-PREVIEW-FIX / NOTES 同名节）
 
 - [x] DOCKER-PREVIEW-FIX-1 `metadata_exec` 改字面 `\0` 转义并补回归（见 SPEC DPF-1；2026-12-25 完成：`STAT_FORMAT = r"%s\0%Y\0%F\0"` + 单测）。
-- [ ] DOCKER-PREVIEW-FIX-2 容器列表 `w` 详情后台化 + 加载态 + channel 消费（见 SPEC DPF-2）。
+- [x] DOCKER-PREVIEW-FIX-2 容器列表 `w` 详情后台化 + 加载态 + channel 消费（见 SPEC DPF-2；2026-12-25 完成：`spawn_container_detail_load` + `docker_detail_rx`，回归 `docker_detail_load_spawns_without_blocking`）。
 - [ ] DOCKER-PREVIEW-FIX-3 远端预览临时副本流式下载上限 16 MiB，统一走 `PreviewRenderer`/`ImageEngine` 与元数据面板（见 SPEC DPF-3）。
 - [ ] DOCKER-PREVIEW-FIX-4 远端/归档预览失败按 key 锁存，消除 ~300ms 重试循环 + 回归/验收同步/L0（见 SPEC DPF-4）。

@@ -2293,6 +2293,27 @@ fn run_with_initial_mode(
                 Err(e) => msg = Some(e),
             }
         }
+        // DOCKER-PREVIEW-FIX-2：收割容器列表 `w` 的后台详情（inspect/logs/stats）。
+        if let Some(result) = state
+            .docker_detail_rx
+            .as_ref()
+            .and_then(|rx| rx.try_recv().ok())
+        {
+            state.docker_detail_rx = None;
+            match result {
+                Ok((detail, st)) => {
+                    mode = InputMode::DockerPreview {
+                        detail,
+                        scroll: 0,
+                        count: None,
+                        g_pending: false,
+                        state: st,
+                    };
+                    msg = None;
+                }
+                Err(e) => msg = Some(e),
+            }
+        }
         // M92-1：收割后台目录加载结果（代次 + 路径双校验）。
         let dir_cfg = state.config.clone();
         state.drain_dir_loads(&dir_cfg);
@@ -4304,22 +4325,14 @@ fn run_with_initial_mode(
                                         list.d_pending = false;
                                         list.count = None;
                                         if let Some(c) = list.selected() {
-                                            match crate::remote::docker::DockerClient::connect()
-                                                .and_then(|cl| cl.container_detail(&c.name))
-                                            {
-                                                Ok(detail) => {
-                                                    let st = list.clone();
-                                                    mode = InputMode::DockerPreview {
-                                                        detail,
-                                                        scroll: 0,
-                                                        count: None,
-                                                        g_pending: false,
-                                                        state: st,
-                                                    };
-                                                    msg = None;
-                                                }
-                                                Err(e) => msg = Some(format!("docker: {e}")),
-                                            }
+                                            // DOCKER-PREVIEW-FIX-2：inspect + logs + stats
+                                            // 移入后台线程（stats 单样本约 1s），w 立即返回。
+                                            crate::app::docker_ui::spawn_container_detail_load(
+                                                &mut state,
+                                                c.name.clone(),
+                                                list.clone(),
+                                            );
+                                            msg = Some("正在读取容器详情…".to_owned());
                                         } else {
                                             msg = Some("当前无选中容器".to_owned());
                                         }

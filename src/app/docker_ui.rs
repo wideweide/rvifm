@@ -10,6 +10,24 @@ use crate::remote::docker::{
 };
 use crate::tab::format_size;
 
+/// DOCKER-PREVIEW-FIX-2：后台读取容器详情（inspect + logs + stats 约 1s），
+/// 结果经 `state.docker_detail_rx` 在主循环消费；调用线程不阻塞。
+pub(crate) fn spawn_container_detail_load(
+    state: &mut crate::state::AppState,
+    name: String,
+    list: DockerListState,
+) {
+    let (tx, rx) = std::sync::mpsc::channel();
+    state.docker_detail_rx = Some(rx);
+    std::thread::spawn(move || {
+        let res = crate::remote::docker::DockerClient::connect()
+            .and_then(|cl| cl.container_detail(&name))
+            .map(|detail| (detail, list))
+            .map_err(|e| format!("docker: {e}"));
+        let _ = tx.send(res);
+    });
+}
+
 /// DOCKER-CONTRACT §10.6：需确认的容器操作。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum DockerConfirmAction {
