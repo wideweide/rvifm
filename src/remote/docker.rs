@@ -588,7 +588,7 @@ impl DockerFs {
         let meta = self.metadata(path)?;
         preview_cap_guard(&meta, limit)?;
         let data = self.read_archive_cap(path, limit)?;
-        if self.truncated.get() || data.len() > limit {
+        if data.len() > limit {
             return Err(RemoteError::Other("预览副本被截断".to_owned()));
         }
         Ok(data)
@@ -604,7 +604,9 @@ impl DockerFs {
 
     /// archive API：下载 `path` 的 tar 流；超过 `cap` 时截断并标记
     /// `truncated`（DOCKER-CONTRACT §3 `complete:false` 等价状态）。
-    fn download_tar(&self, path: &Path, cap: usize) -> Result<Vec<u8>, RemoteError> {
+    /// DOCKER-VIEW-POLISH-1：返回 `(数据, 本次是否截断)`；截断标记不写入共享
+    /// `Cell`，避免一次超限污染后续所有读/预览请求（原「预览副本被截断」粘滞 bug）。
+    fn download_tar(&self, path: &Path, cap: usize) -> Result<(Vec<u8>, bool), RemoteError> {
         use bollard::query_parameters::DownloadFromContainerOptionsBuilder;
         use futures_util::StreamExt;
         let path_str = path.to_string_lossy().replace('\\', "/");
@@ -616,23 +618,20 @@ impl DockerFs {
             .docker()
             .download_from_container(&self.container, Some(options));
         self.client.timed("docker_download_tar", async {
-            let mut buf = Vec::new();
+            let mut chunks = Vec::new();
             while let Some(chunk) = stream.next().await {
-                let chunk = chunk.map_err(|e| classify_docker_error(&e))?;
-                if buf.len() + chunk.len() > cap {
-                    self.truncated.set(true);
-                    break;
-                }
-                buf.extend_from_slice(&chunk);
+                chunks.push(chunk.map_err(|e| classify_docker_error(&e))?.to_vec());
             }
-            Ok::<Vec<u8>, RemoteError>(buf)
+            Ok::<(Vec<u8>, bool), RemoteError>(collect_capped_chunks(chunks, cap))
         })?
     }
 
     fn list_archive(&self, path: &Path) -> Result<Vec<RemoteEntry>, RemoteError> {
-        let bytes = self.download_tar(path, LIST_CAP)?;
+        let (bytes, truncated) = self.download_tar(path, LIST_CAP)?;
+        // 仅列表路径保留 list_truncated() 口径；读/预览不读该粘滞标志。
+        self.truncated.set(truncated);
         // 截断时尾部条目可能不完整：保留已解析条目并容忍 EOF。
-        parse_tar_listing_impl(&bytes, path, self.truncated.get())
+        parse_tar_listing_impl(&bytes, path, truncated)
     }
 
     /// DOCKER-3：exec 优先——GNU find `-printf` NUL 分隔输出（元数据完整）。
@@ -749,7 +748,7 @@ impl DockerFs {
 
     /// DOCKER-4：archive 元数据——tar 首条目头即目标本身。
     fn metadata_archive(&self, path: &Path) -> Result<RemoteMeta, RemoteError> {
-        let bytes = self.download_tar(path, 1024 * 1024)?;
+        let (bytes, _) = self.download_tar(path, 1024 * 1024)?;
         let mut ar = tar::Archive::new(bytes.as_slice());
         let entries = ar
             .entries()
@@ -784,7 +783,10 @@ impl DockerFs {
     fn read_archive_cap(&self, path: &Path, limit: usize) -> Result<Vec<u8>, RemoteError> {
         use std::io::Read;
         let cap = limit.saturating_add(4096);
-        let bytes = self.download_tar(path, cap)?;
+        let (bytes, truncated) = self.download_tar(path, cap)?;
+        if truncated {
+            return Err(RemoteError::Other("归档副本被截断".to_owned()));
+        }
         let mut ar = tar::Archive::new(bytes.as_slice());
         let entries = ar
             .entries()
@@ -981,6 +983,18 @@ pub(crate) fn cap_list_entries(entries: &mut Vec<RemoteEntry>, cap: usize) -> bo
     } else {
         false
     }
+}
+
+/// DOCKER-VIEW-POLISH-1：按单次调用收集 tar 流并给出局部截断标记。
+fn collect_capped_chunks(chunks: Vec<Vec<u8>>, cap: usize) -> (Vec<u8>, bool) {
+    let mut buf = Vec::new();
+    for chunk in chunks {
+        if buf.len() + chunk.len() > cap {
+            return (buf, true);
+        }
+        buf.extend_from_slice(&chunk);
+    }
+    (buf, false)
 }
 
 fn preview_cap_guard(meta: &RemoteMeta, limit: usize) -> Result<(), RemoteError> {
@@ -1578,6 +1592,18 @@ pub(crate) fn container_name(remote: &str) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn docker_collect_capped_chunks_truncation_is_per_call_not_sticky() {
+        // DOCKER-VIEW-POLISH-1：一次超限不得污染后续读/预览。
+        let (first, truncated1) =
+            collect_capped_chunks(vec![b"aaaa".to_vec(), b"bbbb".to_vec()], 5);
+        assert!(truncated1);
+        assert_eq!(first, b"aaaa");
+        let (second, truncated2) = collect_capped_chunks(vec![b"cc".to_vec()], 5);
+        assert!(!truncated2);
+        assert_eq!(second, b"cc");
+    }
 
     #[test]
     fn docker_preview_cap_allows_600k_image_and_rejects_oversize_or_dir() {
