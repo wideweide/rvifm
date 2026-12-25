@@ -1890,8 +1890,8 @@ fn run_with_initial_mode(
                         path.join(&name)
                     };
                     let key = format!("{remote}:{}", full.display());
-                    let stale =
-                        state.active_tab().archive_preview_key.as_deref() != Some(key.as_str());
+                    // DOCKER-PREVIEW-FIX-4：同 key 已失败则锁存，不再按防抖周期反复请求。
+                    let stale = state.active_tab().preview_copy_stale(&key);
                     if stale {
                         let due = state
                             .active_tab()
@@ -1917,19 +1917,7 @@ fn run_with_initial_mode(
                             } else {
                                 crate::app::exec::remote_download_copy(&mut state, &r, &full)
                             };
-                            match res {
-                                Ok(tmp) => {
-                                    let tab = state.active_tab_mut();
-                                    tab.archive_preview_key = Some(key);
-                                    tab.archive_preview_tmp = Some(tmp);
-                                    tab.archive_preview_pending = None;
-                                }
-                                Err(e) => {
-                                    let tab = state.active_tab_mut();
-                                    tab.archive_preview_pending = None;
-                                    msg = Some(format!("预览失败: {e}"));
-                                }
-                            }
+                            msg = state.active_tab_mut().record_preview_copy_result(key, res);
                         } else if !registered {
                             state.active_tab_mut().archive_preview_pending =
                                 Some((key, std::time::Instant::now()));
@@ -1959,8 +1947,8 @@ fn run_with_initial_mode(
                         format!("{}/{}", inner.to_string_lossy().replace('\\', "/"), name)
                     };
                     let key = format!("{}:{}", host.display(), full);
-                    let stale =
-                        state.active_tab().archive_preview_key.as_deref() != Some(key.as_str());
+                    // DOCKER-PREVIEW-FIX-4：同 key 失败锁存，避免重复解压同一成员。
+                    let stale = state.active_tab().preview_copy_stale(&key);
                     if stale && crate::app::exec::archive_member_preview_allowed(&name) {
                         // M53-8：目标稳定后再解临时副本（快速 j/k 不生成中间预览）。
                         let due = state
@@ -1982,14 +1970,9 @@ fn run_with_initial_mode(
                             .unwrap_or(false);
                         if due {
                             let h = host.clone();
-                            if let Ok(tmp) =
-                                crate::app::exec::extract_member_to_temp(&mut state, &h, &full)
-                            {
-                                let tab = state.active_tab_mut();
-                                tab.archive_preview_key = Some(key);
-                                tab.archive_preview_tmp = Some(tmp);
-                                tab.archive_preview_pending = None;
-                            }
+                            let res =
+                                crate::app::exec::extract_member_to_temp(&mut state, &h, &full);
+                            msg = state.active_tab_mut().record_preview_copy_result(key, res);
                         } else if !registered {
                             state.active_tab_mut().archive_preview_pending =
                                 Some((key, std::time::Instant::now()));
@@ -2014,6 +1997,7 @@ fn run_with_initial_mode(
                 let tab = state.active_tab_mut();
                 tab.archive_preview_key = None;
                 tab.archive_preview_tmp = None;
+                tab.archive_preview_failed = None;
             }
         }
         // FOCUS-3：后台检测线程写入的一次性降级提示，非阻塞取进状态栏一行；
@@ -2293,25 +2277,48 @@ fn run_with_initial_mode(
                 Err(e) => msg = Some(e),
             }
         }
-        // DOCKER-PREVIEW-FIX-2：收割容器列表 `w` 的后台详情（inspect/logs/stats）。
-        if let Some(result) = state
+        // DOCKER-VIEW-POLISH-2：收割容器详情两阶段结果（Base 立即出首屏，Runtime 补 stats/logs）。
+        while let Some(result) = state
             .docker_detail_rx
             .as_ref()
             .and_then(|rx| rx.try_recv().ok())
         {
-            state.docker_detail_rx = None;
             match result {
-                Ok((detail, st)) => {
-                    mode = InputMode::DockerPreview {
-                        detail,
-                        scroll: 0,
-                        count: None,
-                        g_pending: false,
+                Ok(crate::app::docker_ui::DockerDetailUpdate::Base { name, detail, list }) => {
+                    if let InputMode::DockerPreview {
+                        detail: cur,
                         state: st,
-                    };
+                        scroll,
+                        ..
+                    } = &mut mode
+                        && cur.name == name
+                    {
+                        *cur = detail;
+                        *st = list;
+                        *scroll = 0;
+                    } else {
+                        mode = InputMode::DockerPreview {
+                            detail,
+                            scroll: 0,
+                            count: None,
+                            g_pending: false,
+                            state: list,
+                        };
+                    }
                     msg = None;
                 }
-                Err(e) => msg = Some(e),
+                Ok(crate::app::docker_ui::DockerDetailUpdate::Runtime { name, detail }) => {
+                    state.docker_detail_rx = None;
+                    if let InputMode::DockerPreview { detail: cur, .. } = &mut mode
+                        && cur.name == name
+                    {
+                        *cur = detail;
+                    }
+                }
+                Err(e) => {
+                    state.docker_detail_rx = None;
+                    msg = Some(e);
+                }
             }
         }
         // M92-1：收割后台目录加载结果（代次 + 路径双校验）。
@@ -4459,16 +4466,14 @@ fn run_with_initial_mode(
                                     if total_items > 0 && list.cursor + 1 < total_items {
                                         list.cursor += 1;
                                         if let Some(c) = list.selected() {
-                                            match crate::remote::docker::DockerClient::connect()
-                                                .and_then(|cl| cl.container_detail(&c.name))
-                                            {
-                                                Ok(d) => {
-                                                    *detail = d;
-                                                    *scroll = 0;
-                                                    msg = None;
-                                                }
-                                                Err(e) => msg = Some(format!("docker: {e}")),
-                                            }
+                                            // DOCKER-VIEW-POLISH-2：j/k 在预览态切换容器同样后台化，
+                                            // 首屏基础字段约 1ms 到达，stats/logs 后台补齐。
+                                            crate::app::docker_ui::spawn_container_detail_load(
+                                                &mut state,
+                                                c.name.clone(),
+                                                list.clone(),
+                                            );
+                                            *scroll = 0;
                                         }
                                     }
                                 }
@@ -4478,16 +4483,14 @@ fn run_with_initial_mode(
                                     if list.cursor > 0 {
                                         list.cursor -= 1;
                                         if let Some(c) = list.selected() {
-                                            match crate::remote::docker::DockerClient::connect()
-                                                .and_then(|cl| cl.container_detail(&c.name))
-                                            {
-                                                Ok(d) => {
-                                                    *detail = d;
-                                                    *scroll = 0;
-                                                    msg = None;
-                                                }
-                                                Err(e) => msg = Some(format!("docker: {e}")),
-                                            }
+                                            // DOCKER-VIEW-POLISH-2：j/k 在预览态切换容器同样后台化，
+                                            // 首屏基础字段约 1ms 到达，stats/logs 后台补齐。
+                                            crate::app::docker_ui::spawn_container_detail_load(
+                                                &mut state,
+                                                c.name.clone(),
+                                                list.clone(),
+                                            );
+                                            *scroll = 0;
                                         }
                                     }
                                 }

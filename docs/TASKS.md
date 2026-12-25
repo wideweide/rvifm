@@ -2595,6 +2595,6 @@
 ## DOCKER-VIEW-POLISH — 容器详情两阶段后台与预览态一致性（2026-12-25 第二轮日志；见 SPEC DOCKER-VIEW-POLISH）
 
 - [x] DOCKER-VIEW-POLISH-1 `download_tar` 截断标记局部化，修复「预览副本被截断」粘滞（见 SPEC DVP-1；2026-12-25 完成：`download_tar` 返回 `(bytes, truncated)` + `collect_capped_chunks` 局部标记 + 单测）。
-- [ ] DOCKER-VIEW-POLISH-2 两阶段后台详情（inspect 先出首屏 + stats/logs 后台补齐），覆盖 `w` 与预览态 `j/k`（见 SPEC DVP-2）。
+- [x] DOCKER-VIEW-POLISH-2 两阶段后台详情（inspect 先出首屏 + stats/logs 后台补齐），覆盖 `w` 与预览态 `j/k`（见 SPEC DVP-2；2026-12-25 完成：`container_detail_base` / `fill_detail_runtime` + `DockerDetailUpdate` 两阶段 channel）。
 - [ ] DOCKER-VIEW-POLISH-3 `DockerPreview` 支持 `l`/`Enter` 进入当前容器（见 SPEC DVP-3）。
 - [ ] DOCKER-VIEW-POLISH-4 详情预览复用 `render_view_path` 共享标题/框体样式 + 回归/文档/L0（见 SPEC DVP-4）。

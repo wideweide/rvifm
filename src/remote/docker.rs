@@ -1404,8 +1404,8 @@ impl DockerClient {
         })
     }
 
-    /// DOCKER-UI-3：只读详情（`w` 预览）：inspect + 最近 200 行日志快照。
-    pub(crate) fn container_detail(
+    /// DOCKER-VIEW-POLISH-2：仅 inspect 的基础详情（约 1ms），先出首屏。
+    pub(crate) fn container_detail_base(
         &self,
         name: &str,
     ) -> Result<DockerContainerDetail, RemoteError> {
@@ -1505,12 +1505,6 @@ impl DockerClient {
             .and_then(|p| p.name.map(|n| n.to_string()))
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| "no".to_owned());
-        let logs = self.logs_snapshot(name, 200).unwrap_or_default();
-        let stats = if classify_state_str(&status_text) == ContainerRunState::Running {
-            self.container_stats_snapshot(name).ok()
-        } else {
-            None
-        };
         Ok(DockerContainerDetail {
             name: info
                 .name
@@ -1529,20 +1523,51 @@ impl DockerClient {
             command: command_parts.join(" "),
             health,
             oom_killed,
-            cpu_percent: stats.as_ref().and_then(|s| s.cpu_percent),
-            mem_used: stats.as_ref().and_then(|s| s.mem_used),
-            mem_limit: stats.as_ref().and_then(|s| s.mem_limit),
-            pids: stats.as_ref().and_then(|s| s.pids),
-            net_rx_rate: stats.as_ref().and_then(|s| s.net_rx_rate),
-            net_tx_rate: stats.as_ref().and_then(|s| s.net_tx_rate),
-            blk_read_rate: stats.as_ref().and_then(|s| s.blk_read_rate),
-            blk_write_rate: stats.as_ref().and_then(|s| s.blk_write_rate),
-            throttled: stats.as_ref().and_then(|s| s.throttled),
+            cpu_percent: None,
+            mem_used: None,
+            mem_limit: None,
+            pids: None,
+            net_rx_rate: None,
+            net_tx_rate: None,
+            blk_read_rate: None,
+            blk_write_rate: None,
+            throttled: None,
             mounts,
             ports,
             networks,
-            logs,
+            logs: Vec::new(),
         })
+    }
+
+    /// DOCKER-VIEW-POLISH-2：后台补齐 logs 快照与 stats（stats 约 1s，不阻塞首屏）。
+    pub(crate) fn fill_detail_runtime(&self, detail: &mut DockerContainerDetail, name: &str) {
+        detail.logs = self.logs_snapshot(name, 200).unwrap_or_default();
+        let stats = if detail.run_state == ContainerRunState::Running {
+            self.container_stats_snapshot(name).ok()
+        } else {
+            None
+        };
+        if let Some(s) = stats {
+            detail.cpu_percent = s.cpu_percent;
+            detail.mem_used = s.mem_used;
+            detail.mem_limit = s.mem_limit;
+            detail.pids = s.pids;
+            detail.net_rx_rate = s.net_rx_rate;
+            detail.net_tx_rate = s.net_tx_rate;
+            detail.blk_read_rate = s.blk_read_rate;
+            detail.blk_write_rate = s.blk_write_rate;
+            detail.throttled = s.throttled;
+        }
+    }
+
+    /// DOCKER-UI-3：完整只读详情（inspect + logs + stats）。
+    pub(crate) fn container_detail(
+        &self,
+        name: &str,
+    ) -> Result<DockerContainerDetail, RemoteError> {
+        let mut detail = self.container_detail_base(name)?;
+        self.fill_detail_runtime(&mut detail, name);
+        Ok(detail)
     }
 }
 

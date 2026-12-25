@@ -1734,5 +1734,10 @@ fn docker_detail_load_spawns_without_blocking() {
         t0.elapsed()
     );
     let rx = state.docker_detail_rx.take().expect("应设置详情结果通道");
-    let _ = rx.recv_timeout(std::time::Duration::from_secs(8));
+    // 有 daemon 时先收 Base（约 1ms），再收 Runtime（约 1s stats）；无 daemon 收 Err。
+    if let Ok(Ok(crate::app::docker_ui::DockerDetailUpdate::Base { .. })) =
+        rx.recv_timeout(std::time::Duration::from_secs(8))
+    {
+        let _ = rx.recv_timeout(std::time::Duration::from_secs(8));
+    }
 }

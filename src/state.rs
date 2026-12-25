@@ -836,17 +836,9 @@ pub struct AppState {
     pub(crate) docker_load_rx: Option<
         std::sync::mpsc::Receiver<Result<Vec<crate::remote::docker::DockerContainer>, String>>,
     >,
-    /// DOCKER-PREVIEW-FIX-2：容器列表 `w` 详情后台读取通道（Some = 加载中）。
+    /// DOCKER-VIEW-POLISH-2：容器详情两阶段后台读取通道（Some = 加载中）。
     pub(crate) docker_detail_rx: Option<
-        std::sync::mpsc::Receiver<
-            Result<
-                (
-                    crate::remote::docker::DockerContainerDetail,
-                    crate::app::docker_ui::DockerListState,
-                ),
-                String,
-            >,
-        >,
+        std::sync::mpsc::Receiver<Result<crate::app::docker_ui::DockerDetailUpdate, String>>,
     >,
     /// M93-2：查重结果（复用 DuResult 的展示结构，entries 为重复组）。
     pub dup_result: Option<DuResult>,
@@ -3673,6 +3665,7 @@ mod tests {
             archive_preview_tmp: None,
             viewer_pending: None,
             archive_preview_pending: None,
+            archive_preview_failed: None,
             tree: None,
             right: crate::tab::Pane::from_physical(std::path::Path::new("."), Config::default())
                 .unwrap(),
@@ -3714,6 +3707,7 @@ mod tests {
             archive_preview_tmp: None,
             viewer_pending: None,
             archive_preview_pending: None,
+            archive_preview_failed: None,
             tree: None,
             right: crate::tab::Pane::from_physical(std::path::Path::new("."), Config::default())
                 .unwrap(),

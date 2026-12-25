@@ -10,8 +10,20 @@ use crate::remote::docker::{
 };
 use crate::tab::format_size;
 
-/// DOCKER-PREVIEW-FIX-2：后台读取容器详情（inspect + logs + stats 约 1s），
-/// 结果经 `state.docker_detail_rx` 在主循环消费；调用线程不阻塞。
+/// DOCKER-VIEW-POLISH-2：两阶段后台详情——inspect 基础字段先出首屏，
+/// logs + stats（约 1s）在后台补齐，结果经 `state.docker_detail_rx` 消费。
+pub(crate) enum DockerDetailUpdate {
+    Base {
+        name: String,
+        detail: DockerContainerDetail,
+        list: DockerListState,
+    },
+    Runtime {
+        name: String,
+        detail: DockerContainerDetail,
+    },
+}
+
 pub(crate) fn spawn_container_detail_load(
     state: &mut crate::state::AppState,
     name: String,
@@ -20,11 +32,32 @@ pub(crate) fn spawn_container_detail_load(
     let (tx, rx) = std::sync::mpsc::channel();
     state.docker_detail_rx = Some(rx);
     std::thread::spawn(move || {
-        let res = crate::remote::docker::DockerClient::connect()
-            .and_then(|cl| cl.container_detail(&name))
-            .map(|detail| (detail, list))
-            .map_err(|e| format!("docker: {e}"));
-        let _ = tx.send(res);
+        let cl = match crate::remote::docker::DockerClient::connect() {
+            Ok(cl) => cl,
+            Err(e) => {
+                let _ = tx.send(Err(format!("docker: {e}")));
+                return;
+            }
+        };
+        let mut base = match cl.container_detail_base(&name) {
+            Ok(d) => d,
+            Err(e) => {
+                let _ = tx.send(Err(format!("docker: {e}")));
+                return;
+            }
+        };
+        if tx
+            .send(Ok(DockerDetailUpdate::Base {
+                name: name.clone(),
+                detail: base.clone(),
+                list,
+            }))
+            .is_err()
+        {
+            return;
+        }
+        cl.fill_detail_runtime(&mut base, &name);
+        let _ = tx.send(Ok(DockerDetailUpdate::Runtime { name, detail: base }));
     });
 }
 
