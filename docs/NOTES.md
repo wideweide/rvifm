@@ -5160,4 +5160,5 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 1. **「预览副本被截断」粘滞标志 bug**：`DockerFs.truncated: Cell<bool>` 由 `download_tar` 在超 cap 时置 true，且仅在 `list()` 入口清零；任何一次 `metadata_archive`（1 MiB cap）或 `list_archive` 截断后，`read_preview_cap` 永久看到 `truncated == true` → 所有后续容器文件预览报「预览副本被截断」，DPF-4 锁存后彻底无法预览。修复：`download_tar` 改为返回 `(Vec<u8>, bool)` 局部截断标记，读路径不再依赖粘滞 Cell。
 2. **仍有 4 次 `key ≈1010ms` 卡死**：`src/app/mod.rs` 的 `InputMode::DockerPreview` 中 `j/k` 切换容器仍同步调用 `container_detail()`（含 805ms `docker_stats_sample`），DPF-2 只后台化了 `w` 首次打开。修复：详情改两阶段后台（inspect 基础字段先出首屏、stats/logs 后台补齐），`w`、`j/k` 与详情切换全部走后台。
 3. **预览态无法 `l`/Enter 进入容器**：`InputMode::DockerPreview` 按键 match 无 `Enter`/`l` 分支，落入 `_` 忽略。修复：复用 `DockerSelect` 的 `docker_attach` + `docker_return` 逻辑。
-4. **预览样式不统一**：`InputMode::DockerPreview` 在 `src/app/render.rs` 自绘 `Clear + Paragraph`（无共享标题/边框框体），与 `render_view_path` 的标题 + 圆角/焦点边框样式不同。修复：抽出 `render_view_path` 共享框体 helper，DockerPreview 详情复用原预览模块渲染，不再单独实现。
+4. **预览样式不统一**：`InputMode::DockerPreview` 在 `src/app/render.rs` 自绘 `Clear + Paragraph`（无共享标题/边框框体），与 `render_view_path` 的标题 + 圆角/焦点边框样式不同。修复：抽出 `render_view_box` 共享框体 helper，`render_view_path` 与 DockerPreview 详情共用同一标题行 + 方框，不再单独实现。
+- **L0 环境坑**：本机 debug test 链接偶发 rustc LLVM SIGSEGV / undefined symbol（既有 incremental 敏感问题），`cargo clean -p rvifm` 后复跑即通过；与本批代码无关。
