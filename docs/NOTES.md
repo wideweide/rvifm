@@ -5126,3 +5126,13 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **crates.io**：本次用户未授权 publish，沿用 1.6.0；README / GUIDE / Release 摘要如实标注「crates.io 版本滞后」。英文头部版本按 harness R16-EN-VER 同步为 1.7.0，翻译正文未改。
 - **I18N 提醒**：`README.en.md` 基线为 `335bb54`、`docs/GUIDE.en.md` 基线为 `5950253`，均落后于当前 HEAD 且中文侧有实质变更；不自动翻译，如需对齐请另行发起 I18N-TRANSLATE 任务。
 - **发布结果**：main run `51701600110` 与 tag run `51702702362` 全绿（两次 macOS runner 中断后经 `gh run rerun --failed` 重跑通过，属 runner 中断非代码问题）；GitHub Release `v1.7.0` 三归档（linux-x64-musl / linux-aarch64-musl / windows-x64）+ SHA256SUMS 3 行，`sha256sum -c` 全过、x64-musl 解包 `--version = rvifm 1.7.0`、Release 正文为 `docs/release-notes/v1.7.0.md` 摘要。
+
+## CONFIRM-DOCKER-HANG — `:docker` 同步阻塞导致 UI 假死（2026-12-25 用户日志确认）
+
+- **判定**：**bug**（对应已 deferred 的 DOCKER-UI-5-9「stats 采样与外部命令不阻塞 UI / 超时处理」），非 panic、非渲染瓶颈。用户以 `RUST_BACKTRACE=1 RVIFM_PERF_LOG=/tmp/rvifm-docker.log ./target/release/rvifm` 运行，约 19.3s 后强制终止；`rvifm-docker.err` 为空（无 panic），日志 372 行。
+- **日志证据**：
+  - `frame` 最大 3.845ms、`draw_widget` 最大 3.313ms、`dir_load` 最大 0.672ms、`poll_wait` 恒约 100ms；无 `preview_spawn`/`preview_done`、无 `dir_load_request` 反复重载、无 `counters`（被强杀未正常退出）。
+  - ts=2333…3897 共 8 个短 `key`（126/55/25/33/18/36/27/0.017ms）对应输入 `:docker` 命令；随后 ts=4544 起 `poll_wait` 25.7ms 返回按键，直到 ts=13854 才写出 `key dur_ms=9310.091`——**按键处理线程同步阻塞 9.31 秒**，期间无任何其它事件，且 `cursor` 仍是物理目录的 `firefox_app_v153.9.0esr_x86-64_linux.tar.gz.md5`（23 项）。
+  - ts=14486 `key dur_ms=629.536` 后 `cursor` 变为容器内 `bin`（9 项）：进入容器时 `DockerFs::list` 又同步阻塞 0.63s；随后 ts=16898 `key` 返回物理目录 23 项（`h` 返回）。
+- **根因**：`src/app/exec.rs:4810` 的 `:docker` 无参分支在 UI 事件循环内直接调用 `DockerClient::connect()`（含 `docker.ping()`）与 `list_containers()`（`all(true).size(true)`——要求 daemon 为每个容器统计 RW 大小，容器多/磁盘慢时极慢），经 `src/remote/docker.rs:1136` 的 `tokio::runtime::block_on` 同步等待，**无超时、无后台 worker**。同类同步阻塞点还有 `DockerFs::list`（exec find / archive 列举）、`container_detail`（`inspect` + `logs_snapshot(200)` + `container_stats_snapshot` 的 `stream(true)` 两次取样与 200ms sleep，均无超时）。
+- **修复方向（待用户确认后再立项）**：① `:docker` 连接/列举改为后台作业（立即显示加载态，结果到达再进 DockerSelect）；② 所有 Docker `block_on` 加 `tokio::time::timeout`（含 stats 流与 logs 流），失败降级为可读提示而非挂起；③ `list_containers` 去掉 `size(true)` 或按需异步补 SizeRw；④ 在 `key` span 之外补 docker 阶段打点，便于后续精确归因。

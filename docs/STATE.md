@@ -6,8 +6,8 @@
 - **完成口径**：任务列表清空指 `docs/TASKS.md` 中所有任务全部勾选或明确 `deferred`（AGENTS §3 停止条件 4）；此时输出收尾报告并停止，不自动 bump/tag/Release/publish（SPEC REL-8）。M0–M126 及此前维护批次已完成关闭；**v1.7.0 已发布（GitHub Release 三 musl 归档 + SHA256SUMS，2026-12-25；crates.io 仍停 1.6.0）**。
 - **当前阶段**：**REL-9 已完成**（用户 2026-12-25 明确指令发版）：CI-FIX-12 跨平台测试修复 → 1.7.0 bump + `docs/release-notes/v1.7.0.md` 摘要 → main / tag CI 全绿 → tag `v1.7.0` 发布并校验产物；M0–M126 及此前维护批次已关闭；DOCKER-UI-5 5/9 自动任务完成、5-4/5-5/5-7/5-9 deferred，DU3-M/DU4-M/DU5-M 等人工 deferred 不阻塞。
 - **已完成**：REL-9-1/9-2、CI-FIX-12 四项跨平台测试夹具修复（Windows 3 + macOS 1）；DOCKER-UI-5-1/5-2/5-3/5-6/5-8、DOCKER-UI-4-1..4-4、DOCKER-UI-3-1..3-5、DOCKER-AUDIT-3 exec 列表 1 万条上限。
-- **当前任务**：无（发版流程已收尾；仅剩需用户决策的 crates.io publish 与 I18N 翻译）。
-- **下一步**：1) 无待执行自动任务；人工 deferred 项见下节，可随时补验后勾选；2) crates.io 是否发布、是否发起 I18N-TRANSLATE 由用户决定。
+- **当前任务**：无（发版流程已收尾；仅剩需用户决策的 crates.io publish、I18N 翻译与 CONFIRM-DOCKER-HANG 修复立项）。
+- **下一步**：1) 无待执行自动任务；人工 deferred 项见下节，可随时补验后勾选；2) crates.io 是否发布、是否发起 I18N-TRANSLATE、是否立项修 `:docker` 同步阻塞（见 NOTES「CONFIRM-DOCKER-HANG」）由用户决定。
 - **阻塞项**：无（自动化环境无真实 Docker daemon / 真实终端，相关验收按人工 deferred 记录）。
 - **预算**：控制原则见 AGENTS §3（一轮一任务、只注入相关 SPEC 片段、同一任务 3 轮不过验收即 deferred、预算不足时按 MDO 落地并暂停）。
 - **最近 L1 CI**：tag run `51702702362`（`v1.7.0`）全绿（test×3 + fuzz + supply-chain + release×3 + release-checksums；macOS runner 中断后重跑通过）；main run `51701600110`（`608230c`）全绿。

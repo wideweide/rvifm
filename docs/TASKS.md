@@ -2571,3 +2571,9 @@
 
 - [x] REL-9-1 版本 bump 1.7.0（Cargo.toml / Cargo.lock / CHANGELOG / README / GUIDE / 英文头部版本同步）+ 可读摘要 `docs/release-notes/v1.7.0.md`，L0 全过（2026-12-25 完成）。
 - [x] REL-9-2 推 tag `v1.7.0`（main run `51701600110` + tag run `51702702362` 全绿，macOS runner 中断后重跑通过），核对三 musl 归档、SHA256SUMS 3 行 `sha256sum -c` 与 Release 摘要正文；`rvifm --version = 1.7.0`；crates.io 不发布（未授权）（2026-12-25 完成）。
+
+## CONFIRM-DOCKER-HANG — `:docker` 同步阻塞诊断（2026-12-25；见 NOTES 同名节）
+
+> 用户日志 `RVIFM_PERF_LOG` 确认 `key` 阻塞 9.31s，根因为 `:docker` 在 UI 线程同步 `block_on` 调 `list_containers(all=true,size=true)` 且无超时；判定为 bug（既有 DOCKER-UI-5-9 deferred）。按 CONFIRM 规则先出结论，待用户确认后再立项修复，不顺手改代码。
+
+- [deferred] CONFIRM-DOCKER-HANG 待用户确认是否立项修复：Docker 调用后台化 + `block_on` 超时 + `size(true)` 降级 + Docker 阶段打点。
