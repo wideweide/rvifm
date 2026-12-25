@@ -382,3 +382,4 @@
 | DEB-LIMIT | .deb 固定浏览上限重评估（2026-12-23 用户实测） | 1 项：移除 256MB 宿主/ar 成员上限 · 保留整段解码护栏 | ARCHIVE-CONTRACT §6 | ✅ 完成（2026-12-23，1/1；真实终端浏览 DEB-M 人工 deferred） | **不发布** |
 | HELP-VIM | :help 对齐 view 模式导航与 Esc 两段语义（2026-12-21 用户确认） | 4 项：gg/G 导航 · 状态栏位置计数 · Esc 先清搜索再退出 · 回归与文档同步 | SPEC HELP-VIM / STATUSLINE-CONTRACT §3 | ✅ 完成（2026-12-21，4/4；真实终端复验 2026-12-22 用户复验通过） | **不发布** |
 | RCLICK-UX | 右键聚焦、右侧栏入口与指针定位（2026-12-22 用户实测） | 2 项：左右栏右键聚焦 · 菜单按焦点栏取源 · 指针锚点与钳制 · 撤销即时刷新 · Copy/Move 后聚焦目标 | SPEC FEAT-3 / M41 / OVERLAY-CONTRACT OV-6 / VIEW-CONTRACT §10 | ✅ 完成（2026-12-22，2/2；真实终端 RCK-M/RCK-M2 通过） | **不发布** |
+| DOCKER-ASYNC | Docker 操作非阻塞与超时（2026-12-25 实测诊断；CONFIRM-DOCKER-HANG） | 4 项：`:docker` 后台加载 · 5 秒统一超时 · `RVIFM_PERF_LOG` 阶段打点 · 回归与文档 | SPEC DOCKER-ASYNC / DOCKER-CONTRACT §10.8 | ✅ 完成（2026-12-25，4/4；L0 1255 lib + 14 CLI；真实 daemon 复验人工 deferred） | **不发布** |

@@ -2583,4 +2583,4 @@
 - [x] DOCKER-ASYNC-1 `:docker` 连接/列举后台线程化 + 加载态 + channel 消费，Enter 不阻塞 UI（见 SPEC DOCKER-ASYNC 1；2026-12-25 完成：`ExecOutcome::docker` 立即返回 + `AppState::docker_load_rx` 主循环消费，回归 `docker_async_command_returns_immediately_with_loading_channel`；L0 1253 lib + 14 CLI）。
 - [x] DOCKER-ASYNC-2 所有 Docker `block_on`（connect/list/inspect/logs/stats/exec/复制）统一 5 秒超时与可读降级（见 SPEC DOCKER-ASYNC 2；2026-12-25 完成：`DockerClient::timed`/`timed_call` + `RemoteError::Timeout`；回归 `docker_async_timed_call_times_out_with_readable_error`）。
 - [x] DOCKER-ASYNC-3 `RVIFM_PERF_LOG` 补 Docker 阶段事件（stage/dur_ms/timeout），未开启零开销（见 SPEC DOCKER-ASYNC 3；2026-12-25 完成：`perf_log::docker_stage` + 纯函数 JSON 回归）。
-- [ ] DOCKER-ASYNC-4 回归测试 + 文档/验收同步 + L0（见 SPEC DOCKER-ASYNC 4）。
+- [x] DOCKER-ASYNC-4 回归测试 + 文档/验收同步 + L0（见 SPEC DOCKER-ASYNC 4；2026-12-25 完成：1255 lib + 14 CLI、fmt/clippy/build/harness 通过；GUIDE / PLAN / ACCEPTANCE / NOTES 同步；真实 Docker daemon 复验人工 deferred）。
