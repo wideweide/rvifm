@@ -2601,7 +2601,7 @@
 
 ## DOCKER-EXEC-PORTABLE — BusyBox exec 兼容与列表循环（2026-12-25 第三轮日志；见 SPEC DOCKER-EXEC-PORTABLE）
 
-- [ ] DOCKER-EXEC-PORTABLE-1 `metadata_exec` 按字面 `\0` 切分并补回归（见 SPEC DEP-1）。
-- [ ] DOCKER-EXEC-PORTABLE-2 `list_exec` BusyBox `find -exec stat` 回退 + `parse_find_stat` 回归（见 SPEC DEP-2）。
+- [x] DOCKER-EXEC-PORTABLE-1 `metadata_exec` 按字面 `\0` 切分并补回归（见 SPEC DEP-1；2026-12-25 完成）。
+- [x] DOCKER-EXEC-PORTABLE-2 `list_exec` BusyBox `find -exec stat` 回退 + `parse_find_stat` 回归（见 SPEC DEP-2；2026-12-25 完成）。
 - [ ] DOCKER-EXEC-PORTABLE-3 `DockerSelect` / `DockerPreview` 的 `j`/`k` 循环遍历 + 单测（见 SPEC DEP-3）。
 - [ ] DOCKER-EXEC-PORTABLE-4 文档/验收同步 + L0（见 SPEC DEP-4）。

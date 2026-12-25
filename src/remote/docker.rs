@@ -634,8 +634,14 @@ impl DockerFs {
         parse_tar_listing_impl(&bytes, path, truncated)
     }
 
-    /// DOCKER-3：exec 优先——GNU find `-printf` NUL 分隔输出（元数据完整）。
-    /// busybox/distroless 无 `-printf` 或解析失败时由调用方回退 archive。
+    /// DOCKER-EXEC-PORTABLE-2：BusyBox/GNU 通用的 `find -exec stat` 格式，
+    /// 字面 `\0` 两字符分隔（argv 不含真实 NUL）。
+    fn find_stat_format() -> &'static str {
+        r"%n\0%s\0%Y\0%F\0%l\0"
+    }
+
+    /// DOCKER-3 / DOCKER-EXEC-PORTABLE-2：exec 优先——GNU find `-printf` 先试；
+    /// BusyBox/distroless 无 `-printf` 时回退 `find -exec stat`（不退化整目录 tar）。
     fn list_exec(&self, path: &Path) -> Result<Vec<RemoteEntry>, RemoteError> {
         let dir = path.to_string_lossy().replace('\\', "/");
         let (stdout, code) = self.exec_capture(&[
@@ -646,12 +652,31 @@ impl DockerFs {
             "-maxdepth",
             "1",
             "-printf",
-            "%f\0%y\0%s\0%T@\0%m\0%l\0",
+            r"%f\0%y\0%s\0%T@\0%m\0%l\0",
+        ])?;
+        if code == 0
+            && let Ok(entries) = parse_find_printf(&String::from_utf8_lossy(&stdout))
+        {
+            return Ok(entries);
+        }
+        let (stdout, code) = self.exec_capture(&[
+            "find",
+            &dir,
+            "-mindepth",
+            "1",
+            "-maxdepth",
+            "1",
+            "-exec",
+            "stat",
+            "-c",
+            Self::find_stat_format(),
+            "{}",
+            "+",
         ])?;
         if code != 0 {
-            return Err(RemoteError::Other(format!("exec find 退出码 {code}")));
+            return Err(RemoteError::Other(format!("exec find/stat 退出码 {code}")));
         }
-        parse_find_printf(&String::from_utf8_lossy(&stdout))
+        parse_find_stat(&String::from_utf8_lossy(&stdout))
     }
 
     /// DOCKER-5：容器内执行命令并要求退出码 0（参数直传，不经 shell，
@@ -728,15 +753,17 @@ impl DockerFs {
         if code != 0 {
             return Err(RemoteError::Other(format!("exec stat 退出码 {code}")));
         }
+        // DOCKER-EXEC-PORTABLE-1：GNU/BusyBox `stat -c` 对 `\0` 输出字面反斜杠零，
+        // 而非真实 NUL 字节；按字面 "\\0" 切分（末尾额外换行需 trim）。
         let text = String::from_utf8_lossy(&out);
-        let mut fields = text.split('\0');
+        let mut fields = text.split("\\0");
         let size: u64 = fields
             .next()
-            .and_then(|f| f.parse().ok())
+            .and_then(|f| f.trim().parse().ok())
             .ok_or_else(|| RemoteError::Other("exec stat 大小解析失败".to_owned()))?;
         let mtime: u64 = fields
             .next()
-            .and_then(|f| f.parse().ok())
+            .and_then(|f| f.trim().parse().ok())
             .ok_or_else(|| RemoteError::Other("exec stat mtime 解析失败".to_owned()))?;
         let kind = fields.next().unwrap_or("");
         Ok(RemoteMeta {
@@ -967,6 +994,45 @@ pub(crate) fn parse_find_printf(out: &str) -> Result<Vec<RemoteEntry>, RemoteErr
         entries.push(RemoteEntry {
             name: name.to_owned(),
             is_dir: kind == "d",
+            size,
+            mtime,
+        });
+    }
+    entries.sort_by(|a, b| b.is_dir.cmp(&a.is_dir).then_with(|| a.name.cmp(&b.name)));
+    Ok(entries)
+}
+
+/// DOCKER-EXEC-PORTABLE-2：解析 `find -exec stat -c r"%n\0%s\0%Y\0%F\0%l\0" {} +`
+/// 的字面 `\0` 分隔输出（GNU/BusyBox 通用；空目录输出为空 → 空列表）。
+pub(crate) fn parse_find_stat(out: &str) -> Result<Vec<RemoteEntry>, RemoteError> {
+    let mut entries = Vec::new();
+    for line in out.lines() {
+        if line.trim().is_empty() {
+            continue;
+        }
+        let fields: Vec<&str> = line.split("\\0").collect();
+        let fields = fields.strip_suffix(&[""]).unwrap_or(&fields);
+        if fields.len() != 5 {
+            return Err(RemoteError::Other(format!(
+                "exec stat 字段数 {} 不是 5",
+                fields.len()
+            )));
+        }
+        let full = fields[0];
+        let name = std::path::Path::new(full)
+            .file_name()
+            .and_then(|n| n.to_str())
+            .filter(|s| !s.is_empty())
+            .unwrap_or(full);
+        let size: u64 = fields[1]
+            .parse()
+            .map_err(|e| RemoteError::Other(format!("exec stat 大小解析失败: {e}")))?;
+        let mtime: u64 = fields[2]
+            .parse()
+            .map_err(|e| RemoteError::Other(format!("exec stat mtime 解析失败: {e}")))?;
+        entries.push(RemoteEntry {
+            name: name.to_owned(),
+            is_dir: fields[3].starts_with("directory"),
             size,
             mtime,
         });
@@ -1664,9 +1730,10 @@ mod tests {
             "argv 含真实 NUL 会被 execve 截断"
         );
         assert!(STAT_FORMAT.contains(r"\0"));
-        let out = b"612345\x001798157092\0Regular File\0\n";
+        // stat -c r"%s\0%Y\0%F\0" 在 GNU/BusyBox 均输出字面 `\0` 分隔。
+        let out = b"612345\\01798157092\\0Regular File\\0\n";
         let text = String::from_utf8_lossy(out);
-        let mut fields = text.split('\0');
+        let mut fields = text.split("\\0");
         assert_eq!(fields.next().unwrap().parse::<u64>().unwrap(), 612345);
         assert_eq!(fields.next().unwrap().parse::<u64>().unwrap(), 1798157092);
         assert!(!fields.next().unwrap().starts_with("directory"));
@@ -1790,6 +1857,30 @@ mod tests {
         assert_eq!(root.len(), 1);
         assert_eq!(root[0].name, "bin");
         assert!(root[0].is_dir);
+    }
+
+    #[test]
+    fn docker_parse_find_stat_busybox_literal_nul() {
+        // BusyBox `find -exec stat -c r"%n\0%s\0%Y\0%F\0%l\0" {} +` 输出样例。
+        let out = concat!(
+            "/sp ace\\05\\0",
+            "1700000000",
+            "\\0regular file\\0\\0\n",
+            "/sub dir\\00\\0",
+            "1700000001",
+            "\\0directory\\0\\0\n",
+            "/link\\03\\0",
+            "1700000002",
+            "\\0symbolic link\\0target\\0\n",
+        );
+        let entries = parse_find_stat(out).unwrap();
+        let names: Vec<&str> = entries.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(names, vec!["sub dir", "link", "sp ace"]);
+        assert!(entries[0].is_dir);
+        assert_eq!(entries[2].size, 5);
+        assert_eq!(entries[2].mtime, 1_700_000_000);
+        assert!(parse_find_stat("/bad\\0x\\0y\\0z\\0\n").is_err());
+        assert!(parse_find_stat("").unwrap().is_empty());
     }
 
     #[test]
