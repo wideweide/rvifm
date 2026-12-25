@@ -2608,7 +2608,7 @@
 
 ## DOCKER-UPLOAD-UX — 分块上传完整性与预览态焦点对齐（2026-12-25 第四轮日志；见 SPEC DOCKER-UPLOAD-UX）
 
-- [ ] DOCKER-UPLOAD-UX-1 `DockerFs::write_range` 覆盖，修复 >512 KiB 分块上传丢头（见 SPEC DUX-1）。
+- [x] DOCKER-UPLOAD-UX-1 `DockerFs::write_range` 覆盖，修复 >512 KiB 分块上传丢头（见 SPEC DUX-1；2026-12-25 完成：`apply_range_write` + 2.3 MiB 分块逐字节回归）。
 - [ ] DOCKER-UPLOAD-UX-2 `DockerPreview` 下 `l`/Enter 进入容器保持对侧预览（见 SPEC DUX-2）。
 - [ ] DOCKER-UPLOAD-UX-3 `DockerPreview` 下 `Tab` 预览焦点切换与 j/k 详情滚动（见 SPEC DUX-3）。
 - [ ] DOCKER-UPLOAD-UX-4 详情异步 generation 防错位 + archive 15s 超时 + 文档/验收/L0（见 SPEC DUX-4/5）。

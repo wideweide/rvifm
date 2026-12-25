@@ -2789,7 +2789,7 @@
 
 ## 256. DOCKER-UPLOAD-UX — 分块上传完整性与预览态焦点对齐（见 SPEC DOCKER-UPLOAD-UX / NOTES 同名节）
 
-- [ ] DUX-1 >512 KiB 文件按 1 MiB 分块上传后容器副本与源文件一致（纯函数/单测；真实 daemon 人工 deferred）。
+- [x] DUX-1 >512 KiB 文件按 1 MiB 分块上传后容器副本与源文件一致（纯函数/单测；真实 daemon 人工 deferred）。
 - [ ] DUX-2 `DockerPreview` 下 `l`/`Enter` 进入容器后保持对侧预览（纯状态回归；真实 daemon 人工 deferred）。
 - [ ] DUX-3 `DockerPreview` 下 `Tab` 切换焦点、预览焦点时 j/k 只滚动详情（TestBackend 回归；真实终端人工 deferred）。
 - [ ] DUX-4 详情异步代次丢弃过期响应；archive 下载 15s 超时；文档/验收/L0（真实 daemon 人工 deferred）。

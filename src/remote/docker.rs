@@ -1051,6 +1051,15 @@ pub(crate) fn cap_list_entries(entries: &mut Vec<RemoteEntry>, cap: usize) -> bo
     }
 }
 
+/// DOCKER-UPLOAD-UX-1：按偏移拼装分块内容（纯函数便于回归）。
+fn apply_range_write(cur: &mut Vec<u8>, offset: u64, data: &[u8]) {
+    let start = (offset as usize).min(cur.len());
+    cur.resize(start, 0);
+    let end = start + data.len();
+    cur.resize(end, 0);
+    cur[start..end].copy_from_slice(data);
+}
+
 /// DOCKER-VIEW-POLISH-1：按单次调用收集 tar 流并给出局部截断标记。
 fn collect_capped_chunks(chunks: Vec<Vec<u8>>, cap: usize) -> (Vec<u8>, bool) {
     let mut buf = Vec::new();
@@ -1097,6 +1106,21 @@ impl RemoteFs for DockerFs {
 
     fn write(&self, path: &Path, data: &[u8]) -> Result<(), RemoteError> {
         self.upload_file(path, data)
+    }
+
+    /// DOCKER-UPLOAD-UX-1：覆盖默认 `write_range`——默认实现在 offset>0 时
+    /// 调 `self.read()`，被 DockerFs 的 512 KiB `PREVIEW_LIMIT` 拒绝后从空 Vec
+    /// 覆盖写，导致 1 MiB 分块上传只保留最后一块。此处用不受预览上限限制的
+    /// archive 读取已有内容（上限 UNDO_MAX_BYTES）并按偏移拼装后整写。
+    fn write_range(&self, path: &Path, offset: u64, data: &[u8]) -> Result<(), RemoteError> {
+        if offset == 0 {
+            return self.upload_file(path, data);
+        }
+        let mut cur = self
+            .read_archive_cap(path, UNDO_MAX_BYTES as usize)
+            .unwrap_or_default();
+        apply_range_write(&mut cur, offset, data);
+        self.upload_file(path, &cur)
     }
 
     fn create_dir(&self, path: &Path) -> Result<(), RemoteError> {
@@ -1683,6 +1707,19 @@ pub(crate) fn container_name(remote: &str) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn docker_apply_range_write_preserves_all_1mib_upload_chunks() {
+        // DOCKER-UPLOAD-UX-1：2.3 MiB 图片按 1 MiB 分块上传后不能只剩最后一块。
+        const CHUNK: usize = 1024 * 1024;
+        let full: Vec<u8> = (0..2_304_070usize).map(|i| (i % 251) as u8).collect();
+        let mut cur = Vec::new();
+        for (i, chunk) in full.chunks(CHUNK).enumerate() {
+            apply_range_write(&mut cur, (i * CHUNK) as u64, chunk);
+        }
+        assert_eq!(cur.len(), full.len());
+        assert_eq!(cur, full, "分块上传后内容必须逐字节一致");
+    }
 
     #[test]
     fn docker_collect_capped_chunks_truncation_is_per_call_not_sticky() {
