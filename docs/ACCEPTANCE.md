@@ -2752,4 +2752,9 @@
 ## 250. CI-FIX-12 — 发版前跨平台测试失败修复（见 NOTES「CI-FIX-12」）
 
 - [x] CF12-1 Windows 3 处测试夹具修复：原生路径期望、`std::fs::set_times` 目录 mtime、zip 夹具 `System::Unix`。
-- [x] CF12-2 macOS 长临时路径下 picker 标题行可见前缀断言修复；以 push 后 L1 `test (windows-latest)` / `test (macos-latest)` 结论为准（最近 run 链接见 STATE）。
+- [x] CF12-2 macOS 长临时路径下 picker 标题行可见前缀断言修复；run `51698190277` `test (windows-latest)` 通过，`test (macos-latest)` 因 runner 中断 cancelled 已触发 rerun（最近 run 链接见 STATE）。
+
+## 251. REL-9 — v1.7.0 发版（见 PLAN §4 / SPEC REL-8）
+
+- [x] R9-1 版本 bump 1.7.0 与 `docs/release-notes/v1.7.0.md` 可读摘要（一句话主题、亮点含入口、升级须知、安装、详细变更链接），harness_check 十六条通过。
+- [ ] R9-2 tag `v1.7.0` CI 发布三 musl 归档 + SHA256SUMS 3 行、`sha256sum -c` 通过、Release 正文为摘要而非提交列表（人工验收 deferred：tag 推送后核对）。

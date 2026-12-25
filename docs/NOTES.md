@@ -5119,3 +5119,9 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
   3. `archive::tests::ux_fix_1218_zip_dos_1980_sentinel_and_dir_metadata`：`zip` crate 在 Windows 宿主默认写 `System::Dos`，读取时按 DOS 属性合成 `0o664`（而非显式 `unix_permissions`）；给夹具四个 `SimpleFileOptions` 显式 `.system(zip::System::Unix)`，使 Unix 权限位跨平台一致写入/读回。
   4. `frecency::tests::ux_fix_1219_pick_popup_preserves_outside_and_title_aligns`：macOS `TMPDIR`（`/var/folders/...`）长于 71 列预览标题宽度，`Paragraph` 左对齐裁掉末尾 `unique_title.rs`。断言改为校验 `path_s` 在标题宽度内的可见前缀，等价于对标题行与左侧同行且显示候选路径的检查。
 - **本机 L0 执行注意**：开发机有用户常驻 `rvifm` 进程持有 `~/.local/share/rvifm/frecency.redb` 锁，直接用宿主 `HOME` 跑 `cargo test -- --test-threads=1` 会有 3 处 frecency 存储测试因 `Database already open` 失败；以隔离 `HOME=/tmp/opencode/test-home`（保留 `RUSTUP_HOME`/`CARGO_HOME`）复跑 1252 lib + 14 CLI 全过。此为宿主环境隔离问题，非代码回归；CI runner 无常驻实例。
+
+## REL-9 — v1.7.0 发版决策（2026-12-25 用户指令）
+
+- **来源**：用户「从 1.6 到现在改了不少东西了，发个新版吧」——REL-8-1 的显式人工发起，按 PLAN §4「用户发起发版后的流程」执行：先修 L2 门禁所需的跨平台测试失败（CI-FIX-12），再 bump 1.7.0 + 写 `docs/release-notes/v1.7.0.md` 可读摘要 → main CI 通过 → 推 tag `v1.7.0` → release job 产出三 musl 归档 + SHA256SUMS 3 行。
+- **crates.io**：本次用户未授权 publish，沿用 1.6.0；README / GUIDE / Release 摘要如实标注「crates.io 版本滞后」。英文头部版本按 harness R16-EN-VER 同步为 1.7.0，翻译正文未改。
+- **I18N 提醒**：`README.en.md` 基线为 `335bb54`、`docs/GUIDE.en.md` 基线为 `5950253`，均落后于当前 HEAD 且中文侧有实质变更；不自动翻译，如需对齐请另行发起 I18N-TRANSLATE 任务。

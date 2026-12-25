@@ -1,4 +1,4 @@
-<!-- Translated from docs/GUIDE.md @ 5950253, version 1.6.0 -->
+<!-- Translated from docs/GUIDE.md @ 5950253, version 1.7.0 -->
 
 # rvifm User Guide
 

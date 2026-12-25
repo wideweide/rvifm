@@ -1,4 +1,4 @@
-<!-- Translated from README.md @ 335bb54, version 1.6.0 -->
+<!-- Translated from README.md @ 335bb54, version 1.7.0 -->
 
 # rvifm
 

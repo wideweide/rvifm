@@ -7,10 +7,10 @@
 > 筑基需通 `core_nav`，渡劫方能圆满，真仙须零错题。别人用文件管理器，你在渡劫。
 > 按 `:tutor` 开始你的修行。
 
-> **安装说明**：crates.io 已对齐 1.6.0，`cargo install rvifm` 可安装当前版本；
-> 最新功能请下载 GitHub Release 归档（v1.6.0）。CI 三平台结论以最近一次 main run 为准。
+> **安装说明**：crates.io 版本滞后（仍为 1.6.0，`cargo install rvifm` 安装 1.6.0）；
+> 最新功能请下载 GitHub Release 归档（v1.7.0）。CI 三平台结论以最近一次 main run 为准。
 
-**当前版本：v1.6.0** · 核心功能已稳定，扩展能力持续叠加中。
+**当前版本：v1.7.0** · 核心功能已稳定，扩展能力持续叠加中。
 详细进度与任务状态见 [docs/TASKS.md](docs/TASKS.md) 和 [docs/STATE.md](docs/STATE.md)。
 
 ## 文档导航
@@ -161,7 +161,7 @@ vifm 是一个成熟、强大的双栏文件管理器，但它的许多核心能
 
 ## 快速开始
 
-> 推荐下载 GitHub Release 归档（v1.6.0，含 `rvifm` 与 SHA256SUMS）；`cargo install rvifm` 现在安装的就是 1.6.0，本地开发用 `cargo run`。需要 `rv` 短别名时请本地自行创建（见应用内 `:help` 的「短别名（可选）」）。
+> 推荐下载 GitHub Release 归档（v1.7.0，含 `rvifm` 与 SHA256SUMS）；crates.io 版本滞后（`cargo install rvifm` 安装 1.6.0），本地开发用 `cargo run`。需要 `rv` 短别名时请本地自行创建（见应用内 `:help` 的「短别名（可选）」）。
 
 ```bash
 # 构建

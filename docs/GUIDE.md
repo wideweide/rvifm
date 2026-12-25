@@ -6,8 +6,8 @@
 
 ## 1. 安装与启动
 
-> 推荐从 GitHub Release 归档安装（v1.6.0，含 `rvifm` 与 SHA256SUMS）；
-> `cargo install rvifm` 对应 crates.io 1.6.0。官方只提供 `rvifm` 一个可执行文件；
+> 推荐从 GitHub Release 归档安装（v1.7.0，含 `rvifm` 与 SHA256SUMS）；
+> crates.io 版本滞后（`cargo install rvifm` 对应 crates.io 1.6.0）。官方只提供 `rvifm` 一个可执行文件；
 > 需要 `rv` 短别名时按应用内 `:help` 的「短别名（可选）」本地创建。
 
 ```bash
@@ -24,7 +24,7 @@ rvifm --help                 # 命令行帮助
 
 ## 2. 快速上手（5 分钟）
 
-> 安装提示：crates.io 与 GitHub Release 均为 1.6.0；两条渠道任选。
+> 安装提示：GitHub Release 为 1.7.0；crates.io 版本滞后（1.6.0），最新功能请用 Release 归档。
 
 > **新手推荐**：直接输入 `:tutor` 进入向导模式——**14 个模块 129 项，覆盖 61/67 条命令（91.0%）**（核心导航/文件操作/搜索/选择批量/marks/标签历史/视图排序/
 > 归档/运维/命令行/剪贴板 git/远端）。面板显示期间练习键照常可用（透明放行）：
