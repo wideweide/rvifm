@@ -4508,6 +4508,21 @@ append_rules = [
 
 **门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §257 验证。
 
+## DOCKER-UI-6 — 容器列表标题、Tab 焦点与预览高亮对齐（2026-12-27 用户实测；见 DOCKER-CONTRACT §10 / NOTES 同名节）
+
+**来源**：用户实测容器列表三处与目录列表契约不一致：① 标题栏样式不同；② 无预览按 `Tab` 应把焦点切到对侧栏，当前却像交换左右双栏内容位置；③ `w` 预览后 `Tab` 切焦点时预览栏始终高亮。
+
+**MUST**
+
+1. **DUI6-1 标题样式同源**：容器列表首行 `docker://` 使用目录列表顶部路径行同一主题样式（焦点 `TopLineSel` / 失焦 `TopLine`），整行铺底；不得硬编码颜色或只给文字着色。
+2. **DUI6-2 无预览 Tab 聚焦对侧栏**：`DockerSelect`（S0/S1/S2）按 `Tab` 退出容器列表覆盖层并把焦点切到对侧目录栏（模式回 `Normal`）；不得保持 `DockerSelect` 并跟随焦点把容器列表搬到另一栏造成左右双栏内容视觉互换；关闭遗留 `DOCKER-UI-5-7`。
+3. **DUI6-3 预览焦点高亮对齐**：`DockerPreview` 的列表标题/选中行与预览标题/边框高亮随 `tab.preview_focus` 在 S1/S2 切换（列表焦点：列表 `TopLineSel` + 选中行反显、预览 `TopLine` + 失焦边框；预览焦点：列表 `TopLine` + 失焦选中样式、预览 `TopLineSel` + 聚焦边框）；`Tab` 仍在列表/预览焦点间切换。
+4. **DUI6-4 回归与文档**：`TestBackend` 与状态回归覆盖标题样式、无预览 Tab 行为、预览焦点双向高亮；同步 DOCKER-CONTRACT、ACCEPTANCE §258、NOTES/TASKS/STATE；L0 全过。
+
+**OUT_OF_SCOPE**：改变预览键位（`j/k` 等）语义、新增持久分栏容器列表、改变容器列表无边框形态。
+
+**门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §258 验证。
+
 ## HELP-VIM — `:help` 对齐 view 模式导航与 Esc 两段语义（2026-12-21 用户确认；见 NOTES「HELP-VIM」）
 
 **来源**：HELP-UX 人工验证通过后，用户要求 `:help` 对齐 vim/view 模式：`gg` 到顶部、`G` 到底部、显示当前行数/总行数；且 `n/N` 循环后 `Esc` 直接退出，应为先清空搜索高亮、再按 `Esc` 才返回。

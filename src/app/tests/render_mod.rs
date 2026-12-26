@@ -1089,6 +1089,131 @@ fn docker_2_container_select_overlay_lists_and_highlights() {
 }
 
 #[test]
+fn docker_ui_6_title_tab_focus_and_preview_highlight_styles() {
+    // DOCKER-UI-6：容器列表标题复用目录列表 TopLineSel/TopLine 整行样式；
+    // DockerPreview 下列表标题/选中行与详情预览标题/边框随 preview_focus 切换。
+    let _guard = crate::theme::TEST_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    crate::theme::reset_active();
+    let (_tmp, state) = make_state(1);
+    let mk = |name: &str| crate::remote::docker::DockerContainer {
+        name: name.to_owned(),
+        id: "abcdef0123456789".to_owned(),
+        status: "Up".to_owned(),
+        image: "busybox:latest".to_owned(),
+        created: 86_400,
+        size_rw: Some(2048),
+        run_state: crate::remote::docker::ContainerRunState::Running,
+    };
+    let list = crate::app::docker_ui::DockerListState::new(vec![mk("alpha"), mk("beta")]);
+    let area = ratatui::layout::Rect::new(0, 0, 80, 20);
+    let [_, left, right, _] =
+        crate::app::render::pane_layout(area, state.config.ui.layout(), false);
+    let assert_style =
+        |cell: &ratatui::buffer::Cell, expected: ratatui::style::Style, label: &str| {
+            assert_eq!(cell.fg, expected.fg.unwrap_or(Color::Reset), "{label}: fg");
+            assert_eq!(cell.bg, expected.bg.unwrap_or(Color::Reset), "{label}: bg");
+            assert_eq!(cell.modifier, expected.add_modifier, "{label}: modifier");
+        };
+    let render_buffer = |mode: &InputMode| {
+        let mut t = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 20)).unwrap();
+        t.draw(|frame| render(frame, &state, mode, None)).unwrap();
+        t.backend().buffer().clone()
+    };
+    let row_text = |buf: &ratatui::buffer::Buffer, y: u16| -> String {
+        (0..80u16).map(|x| buf[(x, y)].symbol()).collect()
+    };
+
+    // 1) DockerSelect 焦点在左栏：标题整行 TopLineSel，选中行反显。
+    let select_mode = InputMode::DockerSelect(list.clone());
+    let b = render_buffer(&select_mode);
+    assert!(row_text(&b, left.y).contains("docker://"));
+    assert_style(
+        &b[(left.x, left.y)],
+        crate::app::render::vifm_style("TopLineSel"),
+        "DockerSelect 标题首格",
+    );
+    assert_style(
+        &b[(left.x + left.width - 1, left.y)],
+        crate::app::render::vifm_style("TopLineSel"),
+        "DockerSelect 标题末格（整行铺底）",
+    );
+    assert!(
+        b[(left.x, left.y + 1)]
+            .modifier
+            .contains(Modifier::REVERSED),
+        "DockerSelect 焦点选中行反显"
+    );
+
+    // 2) DockerPreview 列表焦点（preview_focus=false）：列表 TopLineSel，
+    //    预览标题 TopLine、边框失焦灰；选中行反显。
+    let preview = InputMode::DockerPreview {
+        detail: crate::remote::docker::DockerContainerDetail {
+            name: "alpha".to_owned(),
+            ..Default::default()
+        },
+        scroll: 0,
+        count: None,
+        g_pending: false,
+        state: list.clone(),
+    };
+    let b = render_buffer(&preview);
+    assert!(row_text(&b, left.y).contains("docker://"));
+    assert!(row_text(&b, right.y).contains("docker://alpha"));
+    assert_style(
+        &b[(left.x, left.y)],
+        crate::app::render::vifm_style("TopLineSel"),
+        "预览列表焦点标题",
+    );
+    assert_style(
+        &b[(right.x, right.y)],
+        crate::app::render::vifm_style("TopLine"),
+        "列表焦点时预览标题失焦",
+    );
+    assert_style(
+        &b[(right.x, right.y + 1)],
+        crate::app::render::pane_border_style(false),
+        "列表焦点时预览边框失焦",
+    );
+    assert!(
+        b[(left.x, left.y + 1)]
+            .modifier
+            .contains(Modifier::REVERSED),
+        "列表焦点时选中行反显"
+    );
+
+    // 3) DockerPreview 详情焦点（preview_focus=true）：列表标题 TopLine，
+    //    选中行切失焦选中样式；预览标题 TopLineSel、边框聚焦。
+    let mut state_preview_focus = state;
+    state_preview_focus.active_tab_mut().preview_focus = true;
+    let mut t = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 20)).unwrap();
+    t.draw(|frame| render(frame, &state_preview_focus, &preview, None))
+        .unwrap();
+    let b = t.backend().buffer().clone();
+    assert_style(
+        &b[(left.x, left.y)],
+        crate::app::render::vifm_style("TopLine"),
+        "详情焦点时列表标题失焦",
+    );
+    assert_style(
+        &b[(left.x, left.y + 1)],
+        crate::app::render::selected_row_style(false),
+        "详情焦点时选中行失焦样式",
+    );
+    assert_style(
+        &b[(right.x, right.y)],
+        crate::app::render::vifm_style("TopLineSel"),
+        "详情焦点时预览标题聚焦",
+    );
+    assert_style(
+        &b[(right.x, right.y + 1)],
+        crate::app::render::pane_border_style(true),
+        "详情焦点时预览边框聚焦",
+    );
+}
+
+#[test]
 fn recent_2_statusline_and_title_reflect_sort_mode() {
     let (_tmp, mut state) = make_state(1);
     let mut pane = frecency_pane_fixture(true, false);

@@ -3217,17 +3217,22 @@ pub(crate) fn render_docker_select_list(
     frame: &mut Frame,
     list: &crate::app::docker_ui::DockerListState,
     pane_area: ratatui::layout::Rect,
+    focused: bool,
 ) {
     frame.render_widget(ratatui::widgets::Clear, pane_area);
     let title_area = ratatui::layout::Rect {
         height: 1,
         ..pane_area
     };
+    // DOCKER-UI-6：标题样式与目录列表顶部路径行同源（TopLineSel/TopLine
+    // 整行铺底），不再硬编码青色加粗文字。
+    let title_style = if focused {
+        vifm_style("TopLineSel")
+    } else {
+        vifm_style("TopLine")
+    };
     frame.render_widget(
-        Paragraph::new(Line::from(Span::styled(
-            "docker://",
-            Style::new().fg(Color::Cyan).add_modifier(Modifier::BOLD),
-        ))),
+        Paragraph::new(Line::from("docker://")).style(title_style),
         title_area,
     );
     if pane_area.height <= 1 {
@@ -3304,7 +3309,7 @@ pub(crate) fn render_docker_select_list(
         spans.push(Span::styled(attr, Style::new().add_modifier(Modifier::DIM)));
         let mut line = Line::from(spans);
         if pos == list.cursor {
-            line = line.style(selected_row_style(true));
+            line = line.style(selected_row_style(focused));
         }
         lines.push(line);
     }
@@ -4504,7 +4509,7 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
             left
         };
         if pane_area.width > 0 && pane_area.height > 0 {
-            render_docker_select_list(frame, list, pane_area);
+            render_docker_select_list(frame, list, pane_area, true);
         }
     }
     if let InputMode::DockerPreview {
@@ -4523,8 +4528,11 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         } else {
             (left, right)
         };
+        // DOCKER-UI-6：列表与详情预览的标题/边框/选中行高亮随 tab.preview_focus
+        // 在 S1（列表焦点）/ S2（详情焦点）切换，与目录预览契约同源。
+        let preview_focused = state.active_tab().preview_focus;
         if focused_pane.width > 0 && focused_pane.height > 0 {
-            render_docker_select_list(frame, list, focused_pane);
+            render_docker_select_list(frame, list, focused_pane, !preview_focused);
         }
         // DOCKER-VIEW-POLISH-4：复用原预览模块标题 + 方框框体，与目录/o/O 预览一致。
         let title = format!("docker://{}", detail.name);
@@ -4534,7 +4542,8 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
             // 单栏布局回退：全屏详情。
             area
         };
-        let (_, inner) = crate::app::preview::render_view_box(frame, detail_area, &title, true);
+        let (_, inner) =
+            crate::app::preview::render_view_box(frame, detail_area, &title, preview_focused);
         let lines = docker_ui::build_detail_lines(detail, inner.width);
         let max_scroll = lines.len().saturating_sub(inner.height as usize);
         let start = (*scroll).min(max_scroll);

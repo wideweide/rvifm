@@ -1811,6 +1811,47 @@ fn docker_preview_enter_uses_shared_attach_entry() {
 }
 
 #[test]
+fn docker_ui_6_select_tab_exits_overlay_and_flips_focus() {
+    // DOCKER-UI-6：无预览时 DockerSelect（S0/S1/S2）按 Tab 退出覆盖层
+    // 并聚焦对侧目录栏，返回 Normal；清待决计数/前缀，不把覆盖层搬到另一栏。
+    let (_tmp, mut state) = make_state(1);
+    let mk = |name: &str| crate::remote::docker::DockerContainer {
+        name: name.to_owned(),
+        id: "abcdef0123456789".to_owned(),
+        status: "Up".to_owned(),
+        image: "busybox:latest".to_owned(),
+        created: 86_400,
+        size_rw: Some(2048),
+        run_state: crate::remote::docker::ContainerRunState::Running,
+    };
+    let mut list = crate::app::docker_ui::DockerListState::new(vec![mk("alpha"), mk("beta")]);
+    list.search = crate::app::docker_ui::DockerSearchState::Input {
+        query: "al".to_owned(),
+    };
+    list.count = Some(3);
+    list.g_pending = true;
+    list.d_pending = true;
+    list.y_pending = true;
+    assert_eq!(state.active_tab().focus, crate::tab::Focus::Left);
+    let next = crate::app::docker_select_tab_exit(&mut state, &mut list);
+    assert!(matches!(next, InputMode::Normal), "应退出容器列表覆盖层");
+    assert_eq!(
+        state.active_tab().focus,
+        crate::tab::Focus::Right,
+        "焦点应切到对侧目录栏"
+    );
+    assert!(list.count.is_none() && !list.g_pending && !list.d_pending && !list.y_pending);
+
+    // S2 / S0 普通态同样翻转回左栏并回 Normal。
+    list.search = crate::app::docker_ui::DockerSearchState::Normal {
+        query: "al".to_owned(),
+    };
+    let next = crate::app::docker_select_tab_exit(&mut state, &mut list);
+    assert!(matches!(next, InputMode::Normal));
+    assert_eq!(state.active_tab().focus, crate::tab::Focus::Left);
+}
+
+#[test]
 fn docker_detail_load_spawns_without_blocking() {
     // DOCKER-PREVIEW-FIX-2：`w` 详情读取（含 ~1s stats 取样）在后台执行。
     let (_tmp, mut state) = make_state(1);

@@ -1492,6 +1492,25 @@ fn draw_and_snapshot<B: ratatui::backend::Backend>(
 
 /// M126-5：按 `[ui] mouse_capture` 门控启用鼠标捕获——false 时不发送
 /// EnableMouseCapture，rvifm 不处理鼠标事件，终端原生选择生效。
+/// DOCKER-UI-6：无预览时 `DockerSelect`（S0/S1/S2）按 `Tab` 退出容器列表
+/// 覆盖层，把焦点切到对侧目录栏并清待决计数/前缀；不再在保持覆盖层的情况下
+/// 翻转 `tab.focus`（否则列表会被画到另一栏，视觉上像左右双栏内容互换）。
+pub(crate) fn docker_select_tab_exit(
+    state: &mut AppState,
+    list: &mut docker_ui::DockerListState,
+) -> InputMode {
+    let tab = state.active_tab_mut();
+    tab.focus = match tab.focus {
+        crate::tab::Focus::Left => crate::tab::Focus::Right,
+        crate::tab::Focus::Right => crate::tab::Focus::Left,
+    };
+    list.count = None;
+    list.g_pending = false;
+    list.d_pending = false;
+    list.y_pending = false;
+    InputMode::Normal
+}
+
 pub(crate) fn enable_mouse_capture(enabled: bool) {
     if enabled {
         let _ = ratatui::crossterm::execute!(std::io::stdout(), event::EnableMouseCapture);
@@ -3850,13 +3869,10 @@ fn run_with_initial_mode(
                                         msg = None;
                                     }
                                 }
-                                KeyCode::Tab => {
-                                    let tab = state.active_tab_mut();
-                                    tab.focus = if tab.focus == crate::tab::Focus::Right {
-                                        crate::tab::Focus::Left
-                                    } else {
-                                        crate::tab::Focus::Right
-                                    };
+                                KeyCode::Tab if !ctrl => {
+                                    // DOCKER-UI-6：S1 同样退出覆盖层并聚焦对侧目录栏。
+                                    let next = docker_select_tab_exit(&mut state, list);
+                                    mode = next;
                                     msg = None;
                                 }
                                 KeyCode::Char('j') | KeyCode::Down if !ctrl => {
@@ -3992,15 +4008,10 @@ fn run_with_initial_mode(
                                         msg = None;
                                     }
                                     KeyCode::Tab if !ctrl => {
-                                        let tab = state.active_tab_mut();
-                                        tab.focus = if tab.focus == crate::tab::Focus::Right {
-                                            crate::tab::Focus::Left
-                                        } else {
-                                            crate::tab::Focus::Right
-                                        };
-                                        list.count = None;
-                                        list.g_pending = false;
-                                        list.d_pending = false;
+                                        // DOCKER-UI-6：无预览 Tab 退出覆盖层并聚焦对侧
+                                        // 目录栏，模式回 Normal；不得把列表搬到另一栏。
+                                        let next = docker_select_tab_exit(&mut state, list);
+                                        mode = next;
                                         msg = None;
                                     }
                                     KeyCode::Char('g') if !ctrl => {

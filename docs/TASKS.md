@@ -2558,7 +2558,7 @@
 - [deferred] DOCKER-UI-5-4 `dd` 确认对话框保持 docker 列表可见。
 - [deferred] DOCKER-UI-5-5 搜索/过滤对齐：`/` 搜索与目录列表一致，支持 `=` 过滤。
 - [x] DOCKER-UI-5-6 `s`/`L` tmux 新窗口稳定打开（日志命令含 `docker`）。
-- [deferred] DOCKER-UI-5-7 Tab 焦点切换与左右双栏交互。
+- [x] DOCKER-UI-5-7 Tab 焦点切换与左右双栏交互（2026-12-27 由 DOCKER-UI-6 关闭：无预览 `Tab` 退出容器列表覆盖层并聚焦对侧目录栏，不再把列表搬到另一栏）。
 - [x] DOCKER-UI-5-8 `w` 预览容器支持 j/k 切换并预览下一个容器。
 - [deferred] DOCKER-UI-5-9 避免卡死：stats 采样与外部命令不阻塞 UI / 超时处理。
 - [ ] DOCKER-UI-5-M 真实 Docker daemon 与真实终端复验（人工验收 deferred）。
@@ -2618,3 +2618,9 @@
 - [x] DOCKER-PREVIEW-SYNC-1 修复 `DockerPreview` 下 j/k 切换容器后详情不更新（见 SPEC DPS-1；2026-12-25 完成：`detail_matches_mode` 按当前高亮校验代次 + 单测）。
 - [x] DOCKER-PREVIEW-SYNC-2 `h` 返回容器列表时恢复焦点容器详情预览，不回落物理目录预览（见 SPEC DPS-2；2026-12-25 完成：`ReopenDockerSelect` 触发后台详情加载）。
 - [x] DOCKER-PREVIEW-SYNC-3 文档/验收同步 + L0（2026-12-25 完成：1265 lib + 14 CLI）。
+
+## DOCKER-UI-6 — 容器列表标题、Tab 焦点与预览高亮对齐（2026-12-27 用户实测；见 SPEC DOCKER-UI-6 / DOCKER-CONTRACT §10）
+
+> 来源：用户实测三处：① 容器列表标题栏样式与目录列表不一致；② 无预览按 `Tab` 应把焦点切到对侧栏，当前却像交换左右双栏位置；③ `w` 预览后 `Tab` 切焦点预览栏始终高亮，与目录列表预览契约不一致。编号冲突检查：`DOCKER-UI-6` 前缀零命中；合并关闭遗留 `DOCKER-UI-5-7`。不新增框架；不发版。
+
+- [x] DOCKER-UI-6-1 容器列表标题复用 `TopLineSel`/`TopLine` 整行样式；无预览 `Tab` 退出覆盖层并聚焦对侧目录栏；`DockerPreview` 标题/边框/选中行随 `tab.preview_focus` 切换；回归测试与契约/验收/STATE 同步，关闭 `DOCKER-UI-5-7`（2026-12-27 完成：TestBackend 标题/双向高亮回归 + Tab 退出回归；L0 1267 lib + 14 CLI；真实终端复验人工 deferred）。

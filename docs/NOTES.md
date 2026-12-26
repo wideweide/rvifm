@@ -5190,3 +5190,23 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 **根因**：
 1. **切换详情被静默丢弃**：`DockerDetailUpdate::Base` 处理器以 `cur.name == name` 判断是否属于当前预览，导致 `DockerPreview` 态 `j/k` 切换到新容器 B 时，B 的 Base 结果与当前 A 不等而被忽略，详情停留在 A。修复：只要 `seq == state.docker_detail_gen` 且 `name == 当前模式 list.selected().name` 即应用（切换容器更新 detail，若光标已再次移动则丢弃过期结果）。
 2. **`h` 返回容器列表未恢复详情**：`Outcome::ReopenDockerSelect` 只设置 `mode = DockerSelect(st)`，未触发当前焦点容器的详情加载；而 `tab.view_mode` 仍为 true，`render_view_content` 渲染了物理目录的 `preview_target()`。修复：返回 `DockerSelect` 时若 `view_mode` 为真，立即按列表焦点容器 `spawn_container_detail_load`，Base 到达即切回 `DockerPreview` 显示该容器详情。
+
+## DOCKER-UI-6 — 容器列表标题、Tab 焦点与预览高亮对齐（2026-12-27 用户实测）
+
+**复现**：
+1. `:docker` 打开容器列表，首行 `docker://` 为硬编码青色加粗文字，与目录列表顶部路径行的 `TopLineSel`/`TopLine` 整行主题样式不一致。
+2. 无预览时在容器列表按 `Tab`：焦点翻转但模式仍为 `DockerSelect`，覆盖层按新焦点画到另一栏、原栏恢复目录列表，观感像左右双栏内容互换，而非焦点切到对侧目录栏（遗留 `DOCKER-UI-5-7`）。
+3. 容器列表按 `w` 进入 `DockerPreview` 后按 `Tab` 切换焦点，无论焦点在列表还是预览，预览标题与边框始终按聚焦样式绘制（恒亮），与目录列表/`VIEW-CONTRACT` S1/S2 焦点样式契约不一致。
+
+**根因**：
+1. `render_docker_select_list` 首行标题硬编码 `Style::new().fg(Color::Cyan).add_modifier(Modifier::BOLD)`，未调用目录列表标题使用的 `vifm_style("TopLineSel")` / `vifm_style("TopLine")`，也未整行铺底；选中行样式恒传 `focused=true`。
+2. `src/app/mod.rs` 的 `InputMode::DockerSelect` 搜索输入态与普通态 `Tab` 分支只翻转 `tab.focus`，仍保持 `DockerSelect`；渲染器再按当前 `tab.focus` 决定覆盖栏，因此覆盖层随焦点搬到另一栏。无预览时容器列表没有对侧预览可切，`Tab` 应与目录列表一致切焦点到对侧目录栏；保持全局覆盖模式导致双栏内容互换。
+3. `src/app/render.rs` 的 `InputMode::DockerPreview` 调用 `render_view_box(frame, detail_area, &title, true)` 将 `focused` 恒传 `true`，且列表渲染未读取 `tab.preview_focus`：预览框标题 `TopLineSel`/聚焦边框恒亮，列表标题焦点样式也不随焦点切换。
+
+**修复**：
+1. 标题/选中行样式与目录列表同源：`render_docker_select_list` 接收焦点标志，标题用 `vifm_style("TopLineSel")`（有焦点）或 `vifm_style("TopLine")`（失焦）整行铺底；选中行用 `selected_row_style(focused)`。
+2. 无预览 `DockerSelect` 的 `Tab` 统一经辅助函数退出覆盖层（`InputMode::Normal`）、清计数/前缀并把 `tab.focus` 切到对侧目录栏；不再把容器列表搬到另一栏。关闭 `DOCKER-UI-5-7`。
+3. `DockerPreview` 将 `focused` 改为 `tab.preview_focus` 传给 `render_view_box`；列表焦点取 `!tab.preview_focus`，`Tab` 仍按 `SPEC DUX-3` 在 S1/S2 切换列表/预览焦点（不切左右栏）。
+4. 回归：标题样式、无预览 Tab 状态切换、预览 S1/S2 标题/边框/选中行双向高亮。
+
+**落地与验证（2026-12-27）**：`src/app/render.rs`（`render_docker_select_list` 焦点参数、`DockerPreview` 读取 `tab.preview_focus`）、`src/app/mod.rs`（抽取 `docker_select_tab_exit`，S1 与 S0/S2 的 `Tab` 统一退出覆盖层）；新增 `docker_ui_6_title_tab_focus_and_preview_highlight_styles` 与 `docker_ui_6_select_tab_exits_overlay_and_flips_focus` 两条回归。L0 全过：fmt / clippy / build / 1267 lib + 14 CLI 串行 / `--version` / `--help` / harness；真实终端复验保留人工 deferred。

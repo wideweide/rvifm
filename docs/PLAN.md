@@ -388,3 +388,4 @@
 | DOCKER-EXEC-PORTABLE | BusyBox exec 兼容与列表循环（2026-12-25 第三轮日志） | 4 项：字面 `\0` 解析 · `find -exec stat` 回退 · 列表循环 · 文档 | SPEC DOCKER-EXEC-PORTABLE / DOCKER-CONTRACT §10.8 | ✅ 完成（2026-12-25，4/4；L0 1263 lib + 14 CLI；真实 daemon 复验人工 deferred） | **不发布** |
 | DOCKER-UPLOAD-UX | 分块上传完整性与预览态焦点对齐（2026-12-25 第四轮日志） | 5 项：`write_range` 覆盖 · 保持对侧预览 · Tab 焦点 · 详情代次 · archive 15s | SPEC DOCKER-UPLOAD-UX / DOCKER-CONTRACT §10.8 | ✅ 完成（2026-12-25，4/4；L0 1264 lib + 14 CLI；真实 daemon 复验人工 deferred） | **不发布** |
 | DOCKER-PREVIEW-SYNC | 容器详情随高亮更新与返回恢复（2026-12-25 第五轮日志） | 3 项：详情随 j/k 更新 · `h` 返回恢复 · 文档/L0 | SPEC DOCKER-PREVIEW-SYNC / DOCKER-CONTRACT §10.8 | ✅ 完成（2026-12-25，3/3；L0 1265 lib + 14 CLI；真实 daemon 复验人工 deferred） | **不发布** |
+| DOCKER-UI-6 | 容器列表标题、Tab 焦点与预览高亮对齐（2026-12-27 用户实测） | 1 项：标题样式 · 无预览 Tab 退出聚焦对侧 · 预览双向高亮 · 回归与文档 | SPEC DOCKER-UI-6 / DOCKER-CONTRACT §10 | ✅ 完成（2026-12-27，1/1；L0 1267 lib + 14 CLI；真实终端复验人工 deferred） | **不发布** |

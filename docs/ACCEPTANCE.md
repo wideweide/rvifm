@@ -2744,7 +2744,7 @@
 - [deferred] DU5-4 `dd` 确认对话框保持 docker 列表可见。
 - [deferred] DU5-5 `/` 搜索与目录列表对齐，支持 `=` 过滤。
 - [x] DU5-6 `s`/`L` tmux 新窗口稳定打开（日志命令含 `docker`）（2026-12-24 完成：`bed6173`）。
-- [deferred] DU5-7 Tab 焦点切换与左右双栏交互。
+- [x] DU5-7 Tab 焦点切换与左右双栏交互（2026-12-27 由 DOCKER-UI-6 关闭：`DockerSelect` S0/S1/S2 `Tab` 退出覆盖层并聚焦对侧目录栏）。
 - [x] DU5-8 `w` 预览容器支持 j/k 切换并预览下一个容器（2026-12-24 完成：`a5c566c`）。
 - [deferred] DU5-9 避免卡死：stats 采样与外部命令不阻塞 UI / 超时处理。
 - [ ] DU5-M 真实 Docker daemon 与真实终端复验粘贴/右栏打开/目录预览/tmux 窗口/预览切换（人工验收 deferred）。
@@ -2799,3 +2799,10 @@
 - [x] DPS-1 `DockerPreview` 下 j/k 切换容器后对侧详情更新为高亮条目（纯逻辑回归；真实 daemon 人工 deferred）。
 - [x] DPS-2 从容器根 `h` 返回 `DockerSelect` 时恢复焦点容器详情预览，不显示物理目录条目预览（纯状态回归；真实 daemon 人工 deferred）。
 - [x] DPS-3 文档/验收同步 + L0（真实终端复验人工 deferred；1265 lib + 14 CLI）。
+
+## 258. DOCKER-UI-6 — 容器列表标题、Tab 焦点与预览高亮对齐（见 SPEC DOCKER-UI-6 / DOCKER-CONTRACT §10）
+
+- [x] DUI6-1 容器列表首行 `docker://` 样式与目录列表顶部路径行同源（焦点 `TopLineSel`/失焦 `TopLine` 整行铺底），不得硬编码颜色（`docker_ui_6_title_tab_focus_and_preview_highlight_styles`）。
+- [x] DUI6-2 无预览 `DockerSelect`（S0/S1/S2）按 `Tab` 退出容器列表覆盖层并把焦点切到对侧目录栏（模式回 `Normal`），不把容器列表搬到另一栏（关闭 `DU5-7`；`docker_ui_6_select_tab_exits_overlay_and_flips_focus`）。
+- [x] DUI6-3 `DockerPreview` 下列表标题/选中行与预览标题/边框高亮随 `tab.preview_focus` 在 S1/S2 切换，预览框不再恒亮；`Tab` 仍在列表/预览焦点间切换（同上 TestBackend 双向断言）。
+- [x] DUI6-4 回归测试（标题样式、Tab 状态、预览双向高亮）与文档/验收/STATE 同步，L0 全过；真实终端复验人工 deferred（2026-12-27：fmt/clippy/build/1267 lib + 14 CLI/`--version`/`--help`/harness 全过）。
