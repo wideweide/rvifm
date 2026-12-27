@@ -77,6 +77,13 @@ pub(crate) fn render_view_content(
         render_thumb_grid(frame, state, area, grid);
         return;
     }
+    // DOCKER-UI-8：远端目录预览按目录列表样式结构化渲染（逻辑标题 + 无边框）。
+    if tab.view_mode
+        && let Some(dir) = tab.remote_dir_preview.as_ref()
+    {
+        render_remote_dir_preview(frame, state, area, tab, dir);
+        return;
+    }
     // M52-1：`:view` 恒对侧预览，目标取焦点栏光标文件（M34-4 焦点感知语义）。
     // M53-3：归档成员走临时只读副本（由事件循环按光标解出）。
     // M118-8：当前光标文件优先——防抖期间显示「预览生成中」占位，稳定后
@@ -89,11 +96,11 @@ pub(crate) fn render_view_content(
         }
     });
     let Some(path) = path else {
-        let pane = ratatui::widgets::Block::bordered()
-            .title("view")
-            .border_style(pane_border_style(true));
-        let inner = pane.inner(area);
-        frame.render_widget(pane, area);
+        // DOCKER-UI-8：占位与最终预览同源标题行（同一逻辑路径 + 焦点样式），
+        // 不画 `view` 边框盒；临时副本/目录快照就绪后同区域切换最终渲染。
+        let title = tab.preview_placeholder_title();
+        let focused = preview_pane_focused(state, tab, tab.viewer.as_ref());
+        let (_, inner) = render_preview_title_row(frame, area, &title, focused);
         // ARCHIVE-PREVIEW-2 起归档成员可预览：目标就绪前给中性占位，不再
         // 误报「归档内预览暂不支持」（远端临时副本同理）。
         let hint = match tab.focused_location() {
@@ -106,6 +113,148 @@ pub(crate) fn render_view_content(
         return;
     };
     render_view_path(frame, state, &path, area, tab.viewer.as_ref());
+}
+
+/// DOCKER-UI-8：预览区焦点判定——目录/远端目录/普通文件共用同一 `quick` 口径，
+/// 保证等待占位、目录快照与最终预览的标题/边框焦点样式一致。
+fn preview_pane_focused(
+    state: &AppState,
+    tab: &crate::tab::Tab,
+    viewer_state: Option<&crate::tab::ViewerState>,
+) -> bool {
+    let quick = !tab.preview_focus && tab.pane_frecency.as_ref().is_none_or(|p| !p.preview_focus);
+    if state.live_find.is_some() {
+        viewer_state.is_some()
+    } else {
+        !quick
+    }
+}
+
+/// DOCKER-UI-8：共享预览标题行（`TopLineSel`/`TopLine` 整行铺底），返回
+/// `(标题是否超宽, 余下内容区)`。`render_view_box`、等待占位与远端目录预览共用。
+pub(crate) fn render_preview_title_row(
+    frame: &mut Frame,
+    area: ratatui::layout::Rect,
+    title: &str,
+    focused: bool,
+) -> (bool, ratatui::layout::Rect) {
+    use ratatui::layout::{Constraint, Layout};
+    use ratatui::text::Line;
+    use ratatui::widgets::{Clear, Paragraph};
+    let title_style = if focused {
+        crate::app::render::vifm_style("TopLineSel")
+    } else {
+        crate::app::render::vifm_style("TopLine")
+    };
+    let [title_area, rest] =
+        Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    let show_path = unicode_width::UnicodeWidthStr::width(title) > title_area.width as usize;
+    frame.render_widget(Clear, title_area);
+    frame.render_widget(
+        Paragraph::new(Line::from(title.to_owned())).style(title_style),
+        title_area,
+    );
+    (show_path, rest)
+}
+
+/// DOCKER-UI-8：远端目录预览——逻辑标题 + 无边框目录列表样式（与目录列表
+/// 共享行首空白、图标、目录尾 `/`、类型着色、属性列/名称预算与窄屏 detail）。
+fn render_remote_dir_preview(
+    frame: &mut Frame,
+    state: &AppState,
+    area: ratatui::layout::Rect,
+    tab: &crate::tab::Tab,
+    dir: &crate::tab::RemoteDirPreview,
+) {
+    let focused = preview_pane_focused(state, tab, tab.viewer.as_ref());
+    let (_, list_area) = render_preview_title_row(frame, area, &dir.key, focused);
+    if list_area.width == 0 || list_area.height == 0 {
+        return;
+    }
+    if dir.entries.is_empty() {
+        frame.render_widget(Paragraph::new("（空目录）"), list_area);
+        return;
+    }
+    let narrow = state.config.ui.narrow_threshold > 0
+        && frame.area().width < state.config.ui.narrow_threshold;
+    let narrow_detail = narrow && state.config.ui.narrow_list_mode == "detail";
+    let date_format = crate::app::render::list_date_format(list_area.width as usize);
+    let show_attrs = !narrow && state.config.ui.attrs_column && date_format.is_some();
+    let name_budget = match (show_attrs, date_format) {
+        (true, Some(fmt)) => {
+            crate::app::render::list_name_budget(list_area.width as usize, false, fmt)
+        }
+        _ => (list_area.width as usize)
+            .saturating_sub(5 + crate::app::render::LIST_LEADING_BLANK.len()),
+    };
+    let mut lines: Vec<Line> = Vec::new();
+    let max_lines = list_area.height as usize;
+    let truncated_note = dir.truncated && max_lines > 1;
+    let entries_max = if truncated_note {
+        max_lines.saturating_sub(1)
+    } else {
+        max_lines
+    };
+    for item in dir.entries.iter().take(entries_max) {
+        let ft = crate::app::render::filetype_style(item.filetype_class());
+        let budget = if item.is_dir {
+            name_budget.saturating_sub(1)
+        } else {
+            name_budget
+        };
+        let display_name = crate::app::render::clip_name(&item.name, budget);
+        let mut spans = vec![
+            Span::from(crate::app::render::LIST_LEADING_BLANK),
+            Span::from(crate::app::render::icon_prefix(
+                item.icon.glyph,
+                item.is_dir,
+                state.config.ui.icons,
+            )),
+        ];
+        let label = if item.is_dir {
+            format!("{display_name}/")
+        } else {
+            display_name.clone()
+        };
+        spans.push(Span::styled(label, ft));
+        if show_attrs {
+            let name_width = crate::app::render::list_name_width(&display_name, item.is_dir);
+            let pad = name_budget.saturating_sub(name_width);
+            spans.push(Span::from(" ".repeat(pad)));
+            let size = if item.is_dir {
+                "<DIR>".to_owned()
+            } else {
+                crate::tab::format_size(item.size)
+            };
+            if let Some(fmt) = date_format {
+                let attr = crate::app::render::list_attr_text(&size, item.mtime, fmt);
+                spans.push(Span::styled(attr, Style::new().add_modifier(Modifier::DIM)));
+            }
+        }
+        lines.push(Line::from(spans));
+        if narrow_detail {
+            let size = if item.is_dir {
+                "<DIR>".to_owned()
+            } else {
+                crate::tab::format_size(item.size)
+            };
+            lines.push(Line::from(Span::styled(
+                format!(
+                    "    {} · {}",
+                    size,
+                    crate::tab::format_mtime_min(item.mtime)
+                ),
+                Style::new().fg(Color::DarkGray),
+            )));
+        }
+    }
+    if truncated_note && lines.len() < max_lines {
+        lines.push(Line::from(Span::styled(
+            "… 列表已截断",
+            Style::new().fg(Color::DarkGray),
+        )));
+    }
+    frame.render_widget(Paragraph::new(lines), list_area);
 }
 
 /// THUMB-GRID：缩略图网格渲染（标题 + 边框 + 网格；焦点格反显）。
@@ -248,22 +397,8 @@ pub(crate) fn render_view_box(
     title: &str,
     focused: bool,
 ) -> (bool, ratatui::layout::Rect) {
-    use ratatui::layout::{Constraint, Layout};
-    use ratatui::text::Line;
-    use ratatui::widgets::{Block, Clear, Paragraph};
-    let title_style = if focused {
-        crate::app::render::vifm_style("TopLineSel")
-    } else {
-        crate::app::render::vifm_style("TopLine")
-    };
-    let [title_area, box_area] =
-        Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
-    let show_path = unicode_width::UnicodeWidthStr::width(title) > title_area.width as usize;
-    frame.render_widget(Clear, title_area);
-    frame.render_widget(
-        Paragraph::new(Line::from(title.to_owned())).style(title_style),
-        title_area,
-    );
+    use ratatui::widgets::{Block, Clear};
+    let (show_path, box_area) = render_preview_title_row(frame, area, title, focused);
     let box_block = Block::bordered().border_style(crate::app::render::pane_border_style(focused));
     let inner_box = box_block.inner(box_area);
     frame.render_widget(Clear, box_area);
@@ -286,16 +421,17 @@ pub(crate) fn render_view_path(
     let image_quick = tab.pane_frecency.as_ref().is_some_and(|p| !p.preview_focus);
     // M81：标题栏与目录栏同源；下方完整方框边框用 :diff 弹窗同一套焦点样式。
     // FIX-FOCUS：LiveFind 浏览区焦点由调用方传入（tab.preview_focus 不覆盖 LiveFind）。
-    let focused = if state.live_find.is_some() {
-        // LiveFind：焦点在浏览区时标题高亮（由 render_live_find 传入 focus_viewer）。
-        // render_view_path 无法直接知道 focus_viewer——用 viewer_state.is_some() 推断：
-        // viewer_state 仅在 LiveFind 焦点在浏览区时传入（render_live_find 传 Some）。
-        viewer_state.is_some()
-    } else {
-        !quick
-    };
+    let focused = preview_pane_focused(state, tab, viewer_state);
     // TUNE-UI-1：预览标题只显示路径（去「· 预览」装饰）。
-    let title_label = path.display().to_string().replace('\\', "/");
+    // DOCKER-UI-8：归档/远端临时副本使用逻辑 key 作标题（与等待占位同源），
+    // 不再暴露临时文件路径；物理路径预览保持原路径标题。
+    let title_label = if tab.archive_preview_tmp.as_deref() == Some(path) {
+        tab.archive_preview_key
+            .clone()
+            .unwrap_or_else(|| path.display().to_string().replace('\\', "/"))
+    } else {
+        path.display().to_string().replace('\\', "/")
+    };
     let (show_path, area) = render_view_box(frame, area, &title_label, focused);
     let path = path.to_path_buf();
     // 图片：快速态只显示元数据；获焦后仍走 ImageEngine 全量渲染。

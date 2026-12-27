@@ -97,6 +97,30 @@ impl Location {
     }
 }
 
+/// DOCKER-UI-8：远端成员全路径（根目录特判 `/name`，避免 `Path::join` 产生相对路径）。
+pub(crate) fn remote_child_path(base: &Path, name: &str) -> PathBuf {
+    if base == Path::new("/") {
+        PathBuf::from(format!("/{name}"))
+    } else {
+        base.join(name)
+    }
+}
+
+/// DOCKER-UI-8：远端预览逻辑 key/标题（`{remote}:{/full}`，路径归一化为 `/`）。
+pub(crate) fn remote_preview_key(remote: &str, full: &Path) -> String {
+    format!("{remote}:{}", full.to_string_lossy().replace('\\', "/"))
+}
+
+/// DOCKER-UI-8：归档成员预览逻辑 key/标题（`{host}:{inner/member}`）。
+pub(crate) fn archive_member_key(host: &Path, inner: &Path, name: &str) -> String {
+    let full = if inner.as_os_str().is_empty() {
+        name.to_owned()
+    } else {
+        format!("{}/{}", inner.to_string_lossy().replace('\\', "/"), name)
+    };
+    format!("{}:{}", host.display(), full)
+}
+
 /// FILTER-ZDZF：目录列表类型过滤（互斥 toggle，每 pane 独立）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum TypeFilter {
@@ -134,6 +158,17 @@ pub struct FileItem {
     pub perm: String,
     /// 修改时间（Unix 秒；归档/结果条目可能为 0）。
     pub mtime: u64,
+}
+
+/// DOCKER-UI-8：远端目录预览只读快照（逻辑 key + 已转换条目 + 截断标记）。
+#[derive(Debug, Clone)]
+pub struct RemoteDirPreview {
+    /// 逻辑远端路径 key，如 `docker:name:/app`。
+    pub key: String,
+    /// 目录条目（已含图标与类型信息）。
+    pub entries: Vec<FileItem>,
+    /// 后端 `list_truncated()` 是否因上限截断。
+    pub truncated: bool,
 }
 
 /// 文件类型分类（M21-F1；yazi filetype 语义 + vifm 配色参考）。
@@ -931,6 +966,8 @@ pub struct Tab {
     pub archive_preview_tmp: Option<PathBuf>,
     /// DOCKER-PREVIEW-FIX-4：按 key 锁存预览失败，避免防抖周期反复请求 Docker/归档。
     pub archive_preview_failed: Option<String>,
+    /// DOCKER-UI-8：远端目录预览只读快照（Some = 当前 key 已拉取目录列表）。
+    pub remote_dir_preview: Option<RemoteDirPreview>,
     /// 右 pane（M14-1）：独立目录列表（独立 Location/光标/滚动）。
     pub right: Pane,
     /// 焦点 pane（M14-1）：Tab 键切换；导航与文件操作作用于焦点 pane。
@@ -1326,6 +1363,7 @@ impl Tab {
             viewer_pending: None,
             archive_preview_pending: None,
             archive_preview_failed: None,
+            remote_dir_preview: None,
             // M14-1：右 pane 默认同目录（vifm 启动行为），独立导航。
             right: Pane::from_physical(dir, config)?,
             focus: Focus::Left,
@@ -1355,11 +1393,8 @@ impl Tab {
         tab.right.pending_focus_name = None;
         tab.viewer = None;
         tab.pane_frecency = None;
-        tab.archive_preview_key = None;
-        tab.archive_preview_tmp = None;
+        tab.clear_preview_slots();
         tab.viewer_pending = None;
-        tab.archive_preview_pending = None;
-        tab.archive_preview_failed = None;
         tab.preview_focus = false;
         tab.visual = None;
         tab.right.visual = None;
@@ -2353,9 +2388,31 @@ impl Tab {
         self.view_mode
     }
 
+    /// DOCKER-UI-8：等待占位标题——与最终预览使用同一逻辑路径（远端/归档为
+    /// `{remote}:{full}` / `{host}:{member}`，物理为当前光标文件路径）。
+    pub(crate) fn preview_placeholder_title(&self) -> String {
+        let name = self
+            .focused_entries()
+            .get(self.focused_cursor())
+            .map(|i| i.name.as_str());
+        match self.focused_location() {
+            Location::Remote { remote, path } => match name {
+                Some(name) => remote_preview_key(remote, &remote_child_path(path, name)),
+                None => self.focused_location().display_path(),
+            },
+            Location::Archive { host, inner } => match name {
+                Some(name) => archive_member_key(host, inner, name),
+                None => self.focused_location().display_path(),
+            },
+            Location::Physical(base) => match name {
+                Some(name) => base.join(name).display().to_string().replace('\\', "/"),
+                None => base.display().to_string().replace('\\', "/"),
+            },
+        }
+    }
+
     /// M42：按当前焦点 pane 的光标文件初始化/重建查看器（toggle 开启与
     /// 光标换文件时共用）。
-    /// M59-2：预览目标——归档成员走临时只读副本（与 `render_view_content` 同源）。
     pub(crate) fn preview_target(&self) -> Option<PathBuf> {
         self.preview_path()
             .or_else(|| self.archive_preview_tmp.clone())
@@ -2374,6 +2431,7 @@ impl Tab {
         result: Result<PathBuf, String>,
     ) -> Option<String> {
         self.archive_preview_pending = None;
+        self.remote_dir_preview = None;
         match result {
             Ok(tmp) => {
                 self.archive_preview_key = Some(key);
@@ -2383,6 +2441,42 @@ impl Tab {
             }
             Err(e) => {
                 self.archive_preview_failed = Some(key);
+                Some(format!("预览失败: {e}"))
+            }
+        }
+    }
+
+    /// DOCKER-UI-8：离开远端/归档或关闭预览时清理临时副本、目录快照与防抖槽位。
+    pub(crate) fn clear_preview_slots(&mut self) {
+        self.archive_preview_key = None;
+        self.archive_preview_tmp = None;
+        self.archive_preview_pending = None;
+        self.archive_preview_failed = None;
+        self.remote_dir_preview = None;
+    }
+
+    /// DOCKER-UI-8：记录远端目录预览快照结果（成功替换旧文件副本/快照）。
+    pub(crate) fn record_remote_dir_preview_result(
+        &mut self,
+        key: String,
+        result: Result<(Vec<FileItem>, bool), String>,
+    ) -> Option<String> {
+        self.archive_preview_pending = None;
+        match result {
+            Ok((entries, truncated)) => {
+                self.archive_preview_key = Some(key.clone());
+                self.archive_preview_tmp = None;
+                self.archive_preview_failed = None;
+                self.remote_dir_preview = Some(RemoteDirPreview {
+                    key,
+                    entries,
+                    truncated,
+                });
+                None
+            }
+            Err(e) => {
+                self.archive_preview_failed = Some(key);
+                self.remote_dir_preview = None;
                 Some(format!("预览失败: {e}"))
             }
         }
@@ -4495,6 +4589,7 @@ mod tests {
             viewer_pending: None,
             archive_preview_pending: None,
             archive_preview_failed: None,
+            remote_dir_preview: None,
             right: Pane::from_physical(&root, Config::default()).unwrap(),
             focus: Focus::Left,
             on_parent_row: false,
@@ -4622,6 +4717,7 @@ mod tests {
             viewer_pending: None,
             archive_preview_pending: None,
             archive_preview_failed: None,
+            remote_dir_preview: None,
             right: Pane::from_physical(Path::new("."), Config::default()).unwrap(),
             focus: Focus::Left,
             on_parent_row: false,

@@ -3670,6 +3670,7 @@ mod tests {
             viewer_pending: None,
             archive_preview_pending: None,
             archive_preview_failed: None,
+            remote_dir_preview: None,
             tree: None,
             right: crate::tab::Pane::from_physical(std::path::Path::new("."), Config::default())
                 .unwrap(),
@@ -3713,6 +3714,7 @@ mod tests {
             viewer_pending: None,
             archive_preview_pending: None,
             archive_preview_failed: None,
+            remote_dir_preview: None,
             tree: None,
             right: crate::tab::Pane::from_physical(std::path::Path::new("."), Config::default())
                 .unwrap(),

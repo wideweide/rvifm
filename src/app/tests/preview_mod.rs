@@ -4574,3 +4574,315 @@ fn fix21_invalidate_image_protocol_caches_clears_both_slots() {
     assert!(state.pdf_thread_preview.borrow().is_none());
     assert!(!state.invalidate_image_protocol_caches());
 }
+
+fn remote_preview_row_text(buf: &ratatui::buffer::Buffer, y: u16, width: u16) -> String {
+    (0..width).map(|x| buf[(x, y)].symbol()).collect()
+}
+
+fn remote_preview_find_col(
+    buf: &ratatui::buffer::Buffer,
+    y: u16,
+    width: u16,
+    needle: &str,
+) -> Option<u16> {
+    let chars: Vec<&str> = (0..width).map(|x| buf[(x, y)].symbol()).collect();
+    let needle_chars: Vec<String> = needle.chars().map(|c| c.to_string()).collect();
+    (0..chars.len())
+        .find(|&i| {
+            i + needle_chars.len() <= chars.len()
+                && needle_chars
+                    .iter()
+                    .enumerate()
+                    .all(|(j, c)| chars[i + j] == c)
+        })
+        .map(|i| i as u16)
+}
+
+#[test]
+fn docker_ui_8_waiting_placeholder_matches_final_title_and_has_no_border() {
+    // DOCKER-UI-8：等待占位标题与最终预览同源（逻辑远端路径 + 焦点样式），
+    // 不画 `view` 边框盒；副本就绪后同区域切换最终渲染。
+    let _guard = crate::theme::TEST_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    crate::theme::reset_active();
+    let (tmp, mut state) = mock_remote_state();
+    crate::app::exec::remote_enter(&mut state, "dev", std::path::Path::new("/")).unwrap();
+    let idx = state
+        .active_tab()
+        .entries
+        .iter()
+        .position(|e| e.name == "readme.md")
+        .expect("mock 远端文件存在");
+    let tab = state.active_tab_mut();
+    tab.cursor = idx;
+    tab.view_mode = true;
+    tab.preview_focus = false;
+    tab.viewer = None;
+    tab.archive_preview_tmp = None;
+    tab.remote_dir_preview = None;
+    let area = ratatui::layout::Rect::new(0, 0, 80, 12);
+    let render_buf = |state: &AppState| {
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 12)).unwrap();
+        terminal
+            .draw(|f| crate::app::preview::render_view_content(f, state, area))
+            .unwrap();
+        terminal.backend().buffer().clone()
+    };
+    let b0 = render_buf(&state);
+    let row0_placeholder = remote_preview_row_text(&b0, 0, 80);
+    assert!(
+        row0_placeholder.contains("dev:/readme.md"),
+        "占位标题应为逻辑远端路径: {row0_placeholder}"
+    );
+    assert!(!row0_placeholder.contains("view"), "不再显示 view 标题");
+    let all0: String = (0..12u16)
+        .map(|y| remote_preview_row_text(&b0, y, 80))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let compact0: String = all0.chars().filter(|c| !c.is_whitespace()).collect();
+    assert!(compact0.contains("预览准备中"), "占位文案: {all0}");
+    for ch in ['│', '─', '┌', '┐', '└', '┘'] {
+        assert!(!all0.contains(ch), "占位不应有边框字符 {ch}: {all0}");
+    }
+    let style_at = |buf: &ratatui::buffer::Buffer, x: u16, y: u16| {
+        let c = &buf[(x, y)];
+        (c.fg, c.bg, c.modifier)
+    };
+    let expect_style = |style: ratatui::style::Style| {
+        (
+            style.fg.unwrap_or(Color::Reset),
+            style.bg.unwrap_or(Color::Reset),
+            style.add_modifier,
+        )
+    };
+    assert_eq!(
+        style_at(&b0, 0, 0),
+        expect_style(crate::app::render::vifm_style("TopLine")),
+        "S1 占位标题失焦样式"
+    );
+    // S2：预览获焦后占位标题切 TopLineSel，与最终预览同源。
+    state.active_tab_mut().preview_focus = true;
+    let b0_focus = render_buf(&state);
+    assert_eq!(remote_preview_row_text(&b0_focus, 0, 80), row0_placeholder);
+    assert_eq!(
+        style_at(&b0_focus, 0, 0),
+        expect_style(crate::app::render::vifm_style("TopLineSel")),
+        "S2 占位标题聚焦样式"
+    );
+    // 就绪：临时只读副本落盘并记录结果 → 同区域切换最终预览，标题保持同一逻辑路径。
+    state.active_tab_mut().preview_focus = false;
+    let copy = tmp.path().join("preview-copy.txt");
+    fs::write(&copy, "hello preview\n").unwrap();
+    let key = crate::tab::remote_preview_key("dev", std::path::Path::new("/readme.md"));
+    let msg = state
+        .active_tab_mut()
+        .record_preview_copy_result(key, Ok(copy));
+    assert!(msg.is_none());
+    state.active_tab_mut().activate_viewer();
+    let b1 = render_buf(&state);
+    let row0_final = remote_preview_row_text(&b1, 0, 80);
+    assert_eq!(row0_final, row0_placeholder, "就绪后标题应与占位一致");
+    assert_eq!(
+        style_at(&b1, 0, 0),
+        expect_style(crate::app::render::vifm_style("TopLine")),
+        "最终预览标题样式与占位一致"
+    );
+    let all1: String = (0..12u16)
+        .map(|y| remote_preview_row_text(&b1, y, 80))
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(all1.contains("hello preview"), "就绪后显示最终内容: {all1}");
+    assert!(!all1.contains("预览准备中"), "就绪后不残留占位: {all1}");
+    assert!(!row0_final.contains("preview-copy"), "标题不暴露临时路径");
+}
+
+#[test]
+fn docker_ui_8_remote_directory_preview_matches_directory_list() {
+    // DOCKER-UI-8：远端目录预览按目录列表样式结构化渲染（逻辑标题、图标、
+    // 目录尾 `/`、类型着色、属性列对齐），事件循环快照转换自 RemoteFs::list。
+    let _guard = crate::theme::TEST_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    crate::theme::reset_active();
+    let (_tmp, mut state) = mock_remote_state();
+    crate::app::exec::remote_enter(&mut state, "dev", std::path::Path::new("/")).unwrap();
+    let (entries, truncated) =
+        crate::app::exec::remote_dir_preview_snapshot(&mut state, "dev", std::path::Path::new("/"))
+            .unwrap();
+    assert_eq!(
+        entries.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(),
+        vec!["docs", "readme.md"],
+        "快照条目顺序沿用后端目录列表（目录优先、名称升序）"
+    );
+    assert!(!truncated);
+    let msg = state
+        .active_tab_mut()
+        .record_remote_dir_preview_result("dev:/".to_owned(), Ok((entries, truncated)));
+    assert!(msg.is_none());
+    let tab = state.active_tab_mut();
+    tab.view_mode = true;
+    tab.preview_focus = false;
+    let area = ratatui::layout::Rect::new(0, 0, 80, 12);
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 12)).unwrap();
+    terminal
+        .draw(|f| crate::app::preview::render_view_content(f, &state, area))
+        .unwrap();
+    let b = terminal.backend().buffer().clone();
+    let row0 = remote_preview_row_text(&b, 0, 80);
+    assert!(row0.contains("dev:/"), "目录预览逻辑标题: {row0}");
+    assert_eq!(
+        (b[(0, 0)].fg, b[(0, 0)].bg, b[(0, 0)].modifier),
+        {
+            let s = crate::app::render::vifm_style("TopLine");
+            (
+                s.fg.unwrap_or(Color::Reset),
+                s.bg.unwrap_or(Color::Reset),
+                s.add_modifier,
+            )
+        },
+        "目录预览标题失焦样式与目录列表一致"
+    );
+    let all: String = (0..12u16)
+        .map(|y| remote_preview_row_text(&b, y, 80))
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(all.contains("docs/"), "目录尾 `/`: {all}");
+    assert!(all.contains("readme.md"), "文件行: {all}");
+    // 行首空白 + 图标（与目录列表同源）。
+    let docs_icon =
+        crate::icons::icon_for(std::path::Path::new("/docs"), crate::icons::IconTheme::Dark).glyph;
+    let readme_icon = crate::icons::icon_for(
+        std::path::Path::new("/readme.md"),
+        crate::icons::IconTheme::Dark,
+    )
+    .glyph;
+    let docs_row = (0..12u16)
+        .find(|&y| remote_preview_row_text(&b, y, 80).contains("docs/"))
+        .expect("docs 行可见");
+    let readme_row = (0..12u16)
+        .find(|&y| remote_preview_row_text(&b, y, 80).contains("readme.md"))
+        .expect("readme 行可见");
+    assert!(remote_preview_row_text(&b, docs_row, 80).contains(docs_icon));
+    assert!(remote_preview_row_text(&b, readme_row, 80).contains(readme_icon));
+    assert_eq!(b[(0, docs_row)].symbol(), " ", "行首空白与目录列表一致");
+    // 类型着色：目录行名称采用 Directory 文件类型色。
+    let dir_style = crate::app::render::filetype_style(crate::tab::FileTypeClass::Directory);
+    let dir_col = remote_preview_find_col(&b, docs_row, 80, "docs").unwrap();
+    assert_eq!(
+        b[(dir_col, docs_row)].fg,
+        dir_style.fg.unwrap_or(Color::Reset),
+        "目录名称类型着色"
+    );
+    // 属性列：目录 <DIR> 与文件大小右对齐到同一列。
+    let dir_attr = remote_preview_find_col(&b, docs_row, 80, "<DIR>").expect("<DIR> 属性列");
+    let file_attr = remote_preview_find_col(&b, readme_row, 80, "13B").expect("大小属性列");
+    assert_eq!(
+        dir_attr + "<DIR>".len() as u16,
+        file_attr + "13B".len() as u16,
+        "目录/文件属性列右对齐"
+    );
+    for ch in ['│', '─', '┌', '┐', '└', '┘'] {
+        assert!(!all.contains(ch), "远端目录预览不应有边框 {ch}: {all}");
+    }
+}
+
+#[test]
+fn docker_ui_8_remote_directory_preview_empty_directory() {
+    // DOCKER-UI-8：空目录结构化预览显示可读占位，标题仍为逻辑远端路径。
+    let _guard = crate::theme::TEST_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    crate::theme::reset_active();
+    let (_tmp, mut state) = mock_remote_state();
+    crate::app::exec::remote_enter(&mut state, "dev", std::path::Path::new("/docs")).unwrap();
+    state.active_tab_mut().view_mode = true;
+    let msg = state
+        .active_tab_mut()
+        .record_remote_dir_preview_result("dev:/docs/empty".to_owned(), Ok((Vec::new(), false)));
+    assert!(msg.is_none());
+    let area = ratatui::layout::Rect::new(0, 0, 60, 8);
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(60, 8)).unwrap();
+    terminal
+        .draw(|f| crate::app::preview::render_view_content(f, &state, area))
+        .unwrap();
+    let b = terminal.backend().buffer().clone();
+    let all: String = (0..8u16)
+        .map(|y| remote_preview_row_text(&b, y, 60))
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(remote_preview_row_text(&b, 0, 60).contains("dev:/docs/empty"));
+    let compact: String = all.chars().filter(|c| !c.is_whitespace()).collect();
+    assert!(compact.contains("（空目录）"), "空目录占位: {all}");
+    assert!(!all.contains("预览准备中"));
+    for ch in ['│', '─', '┌', '┐', '└', '┘'] {
+        assert!(!all.contains(ch), "空目录预览不应有边框 {ch}: {all}");
+    }
+}
+
+#[test]
+fn docker_ui_8_remote_file_preview_uses_logical_title() {
+    // DOCKER-UI-8：远端文件最终预览标题用逻辑路径（非临时副本路径）；
+    // 文件副本与目录快照槽位互斥，清理接口同时清空两套槽位。
+    let _guard = crate::theme::TEST_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    crate::theme::reset_active();
+    let (_tmp, mut state) = mock_remote_state();
+    crate::app::exec::remote_enter(&mut state, "dev", std::path::Path::new("/")).unwrap();
+    let idx = state
+        .active_tab()
+        .entries
+        .iter()
+        .position(|e| e.name == "readme.md")
+        .unwrap();
+    state.active_tab_mut().cursor = idx;
+    state.active_tab_mut().view_mode = true;
+    let full = std::path::PathBuf::from("/readme.md");
+    let key = crate::tab::remote_preview_key("dev", &full);
+    // 先放一个目录快照，再记录文件副本结果 → 目录快照被清除。
+    let _ = state
+        .active_tab_mut()
+        .record_remote_dir_preview_result(key.clone(), Ok((Vec::new(), false)));
+    assert!(state.active_tab().remote_dir_preview.is_some());
+    let copy = crate::app::exec::remote_download_copy(&mut state, "dev", &full).unwrap();
+    let msg = state
+        .active_tab_mut()
+        .record_preview_copy_result(key.clone(), Ok(copy.clone()));
+    assert!(msg.is_none());
+    assert!(
+        state.active_tab().remote_dir_preview.is_none(),
+        "记录文件副本结果应清除旧目录快照"
+    );
+    state.active_tab_mut().activate_viewer();
+    let area = ratatui::layout::Rect::new(0, 0, 80, 12);
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 12)).unwrap();
+    terminal
+        .draw(|f| crate::app::preview::render_view_content(f, &state, area))
+        .unwrap();
+    let b = terminal.backend().buffer().clone();
+    let row0 = remote_preview_row_text(&b, 0, 80);
+    assert!(row0.contains("dev:/readme.md"), "逻辑标题: {row0}");
+    assert!(!row0.contains("rvifm-open-"), "不显示临时副本名: {row0}");
+    assert!(
+        !row0.contains(
+            copy.file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .as_ref()
+        ),
+        "不显示临时副本文件名: {row0}"
+    );
+    // 清理槽位：文件副本与目录快照一并清空。
+    let _ = state
+        .active_tab_mut()
+        .record_remote_dir_preview_result(key, Ok((Vec::new(), false)));
+    state.active_tab_mut().clear_preview_slots();
+    let tab = state.active_tab();
+    assert!(tab.archive_preview_key.is_none());
+    assert!(tab.archive_preview_tmp.is_none());
+    assert!(tab.archive_preview_pending.is_none());
+    assert!(tab.archive_preview_failed.is_none());
+    assert!(tab.remote_dir_preview.is_none());
+}

@@ -1441,35 +1441,47 @@ pub(crate) fn spawn_upload_watcher(
         .expect("rvifm-upload-watch 线程启动失败");
 }
 
-/// M22-6：下载远端文件到临时副本（可测抽取；登记 temp_opens）。
-/// 远端目录预览：生成包含目录成员名的临时文本文件，供查看器渲染目录列表。
-pub(crate) fn remote_dir_preview_copy(
+/// DOCKER-UI-8：远端条目 → 目录列表 `FileItem`（图标/类型/可执行位近似同源）。
+pub(crate) fn remote_entry_to_file_item(
+    dir: &std::path::Path,
+    item: crate::remote::RemoteEntry,
+) -> crate::tab::FileItem {
+    let full = crate::tab::remote_child_path(dir, &item.name);
+    crate::tab::FileItem {
+        icon: crate::icons::icon_for(&full, crate::icons::IconTheme::Dark),
+        name: item.name.clone(),
+        is_dir: item.is_dir,
+        // 远端元数据无链接/执行位：链接 false、可执行按扩展名近似（M21-F1）。
+        is_link: false,
+        is_exec: !item.is_dir && crate::tab::is_exec_name(&item.name),
+        size: item.size,
+        perm: String::new(),
+        mtime: item.mtime,
+    }
+}
+
+/// DOCKER-UI-8：远端目录预览只读快照——事件循环按防抖调用，经重连包装
+/// 列目录并转换为目录列表条目；返回 `(entries, truncated)`。
+pub(crate) fn remote_dir_preview_snapshot(
     state: &mut AppState,
     remote: &str,
     dir: &std::path::Path,
-) -> Result<std::path::PathBuf, String> {
-    let backend = state
-        .remote_sessions
-        .get(remote)
-        .ok_or_else(|| "remote: 会话已断开".to_owned())?;
-    let entries = backend.list(dir).map_err(|e| format!("remote: {e}"))?;
-    let mut text = String::new();
-    for e in entries {
-        text.push_str(&e.name);
-        if e.is_dir {
-            text.push('/');
-        }
-        text.push('\n');
-    }
-    let leaf = dir
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "dir".to_owned());
-    let tmp = std::env::temp_dir().join(format!("rvifm-remote-dir-{}.txt", leaf));
-    std::fs::write(&tmp, text).map_err(|e| format!("写入目录预览失败: {e}"))?;
-    Ok(tmp)
+) -> Result<(Vec<crate::tab::FileItem>, bool), String> {
+    let dir_buf = dir.to_path_buf();
+    let (entries, truncated) = remote_with_reconnect(state, remote, |b| {
+        let entries = b.list(&dir_buf)?;
+        Ok((entries, b.list_truncated()))
+    })?;
+    Ok((
+        entries
+            .into_iter()
+            .map(|i| remote_entry_to_file_item(&dir_buf, i))
+            .collect(),
+        truncated,
+    ))
 }
 
+/// M22-6：下载远端文件到临时副本（可测抽取；登记 temp_opens）。
 pub(crate) fn remote_download_copy(
     state: &mut AppState,
     remote: &str,
@@ -1730,19 +1742,7 @@ pub(crate) fn remote_enter(
         };
         right.entries = items
             .into_iter()
-            .map(|i| crate::tab::FileItem {
-                icon: crate::icons::icon_for(
-                    std::path::Path::new(&format!("/{}", i.name)),
-                    crate::icons::IconTheme::Dark,
-                ),
-                name: i.name.clone(),
-                is_dir: i.is_dir,
-                is_link: false,
-                is_exec: !i.is_dir && crate::tab::is_exec_name(&i.name),
-                size: i.size,
-                perm: String::new(),
-                mtime: i.mtime,
-            })
+            .map(|i| remote_entry_to_file_item(root, i))
             .collect();
         right.cursor = 0;
         right.scroll = 0;
@@ -1761,19 +1761,7 @@ pub(crate) fn remote_enter(
         };
         tab.entries = items
             .into_iter()
-            .map(|i| crate::tab::FileItem {
-                icon: crate::icons::icon_for(
-                    std::path::Path::new(&format!("/{}", i.name)),
-                    crate::icons::IconTheme::Dark,
-                ),
-                name: i.name.clone(),
-                is_dir: i.is_dir,
-                is_link: false,
-                is_exec: !i.is_dir && crate::tab::is_exec_name(&i.name),
-                size: i.size,
-                perm: String::new(),
-                mtime: i.mtime,
-            })
+            .map(|i| remote_entry_to_file_item(root, i))
             .collect();
         tab.cursor = 0;
         tab.scroll = 0;
@@ -1856,20 +1844,7 @@ pub(crate) fn remote_load_entries(
     let items = remote_with_reconnect(state, name, |b| b.list(path))?;
     Ok(items
         .into_iter()
-        .map(|i| crate::tab::FileItem {
-            icon: crate::icons::icon_for(
-                std::path::Path::new(&format!("{}/{}", path.display(), i.name)),
-                crate::icons::IconTheme::Dark,
-            ),
-            name: i.name.clone(),
-            is_dir: i.is_dir,
-            // 远端元数据无链接/执行位：链接 false、可执行按扩展名近似（M21-F1）。
-            is_link: false,
-            is_exec: !i.is_dir && crate::tab::is_exec_name(&i.name),
-            size: i.size,
-            perm: String::new(),
-            mtime: i.mtime,
-        })
+        .map(|i| remote_entry_to_file_item(path, i))
         .collect())
 }
 
@@ -1891,19 +1866,7 @@ pub(crate) fn remote_navigate(state: &mut AppState, path: &std::path::Path) -> R
     let make_entries = |items: Vec<crate::remote::RemoteEntry>| {
         items
             .into_iter()
-            .map(|i| crate::tab::FileItem {
-                icon: crate::icons::icon_for(
-                    std::path::Path::new(&format!("{}/{}", path.display(), i.name)),
-                    crate::icons::IconTheme::Dark,
-                ),
-                name: i.name.clone(),
-                is_dir: i.is_dir,
-                is_link: false,
-                is_exec: !i.is_dir && crate::tab::is_exec_name(&i.name),
-                size: i.size,
-                perm: String::new(),
-                mtime: i.mtime,
-            })
+            .map(|i| remote_entry_to_file_item(path, i))
             .collect()
     };
     if focus == crate::tab::Focus::Right {

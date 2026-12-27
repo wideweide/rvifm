@@ -5222,3 +5222,14 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 4. 修订 DOCKER-UI-6 DUI6-2 指向本批，新增 ACCEPTANCE §259；不改 `DockerPreview`（`w`）的 S1/S2 焦点语义。
 
 **落地与验证（2026-12-27）**：`src/app/docker_ui.rs`（`DockerDormant`）、`src/tab.rs`（`docker_dormant` 字段与构造/克隆清理）、`src/app/mod.rs`（`docker_select_tab_suspend` / `restore_docker_dormant_if_focused` / `docker_dormant_mouse`，S1 与 S0/S2 的 `Tab` 驻留，`docker_load_rx` / `ReopenDockerSelect` 清旧驻留）、`src/app/keys.rs`（驻留期间 `Tab`/`Space` 优先切回锚定栏，不被对侧预览吞掉）、`src/app/render.rs`（驻留覆盖层固定绘在锚定栏并以失焦样式显示）、`src/app/exec.rs`（`:docker` 启动清旧驻留）；新增 `docker_ui_7_select_tab_keeps_overlay_and_restores_focus`、`docker_ui_7_mouse_anchor_focus_restores_overlay_without_penetration`、`docker_ui_7_dormant_overlay_renders_unfocused_on_anchor_pane` 三条回归。L0 全过：fmt / clippy / build / 1269 lib + 14 CLI 串行 / `--version` / `--help` / harness；真实终端复验保留人工 deferred。
+
+## DOCKER-UI-8 — 容器预览准备态与目录预览对齐（2026-12-27 用户反馈）
+
+- **来源（用户实测）**：① Docker 目录/文件按 `w` 时「预览准备中」是带 `view` 边框的独立框体，标题与最终预览不一致；② Docker 目录预览只是纯文本文件列表、无图标，未对齐目录列表。
+- **边界解释**：「不要边框」针对等待占位（去掉 `view` 边框盒，仅保留与最终预览同源的标题行 + 无边框「预览准备中…」）；远端目录预览对齐无边框目录列表（M27-2 vifm 风格）；本地目录预览与普通文件最终预览的既有 `render_view_box` 边框保持不变，避免破坏 `m803`/`m126_2b` 等回归。文件最终预览保留既有框体，但标题栏与占位一致改为逻辑路径。
+- **决策**：
+  1. 抽取共享标题行绘制 helper：`render_view_box` 与等待占位/远端目录预览共用同一 `TopLineSel`/`TopLine` 焦点语义（`!quick`），保证占位与最终标题样式一致；占位无边框。
+  2. 远端文件/目录及归档成员的临时副本预览标题统一取逻辑 key（`{remote}:{full}` / `{host}:{member}`），不再显示临时文件路径。
+  3. 目录预览不再写临时 `.txt`：事件循环按既有 100ms 防抖调用 `RemoteFs::list`，转换为 `FileItem` 快照存入 `Tab.remote_dir_preview`；渲染线程只读快照并按目录列表样式绘制（`LIST_LEADING_BLANK`、图标、目录尾 `/`、类型着色、属性列/名称预算、无边框），空目录显示 `（空目录）`；离开远端/关闭预览清理槽位。
+- **回归**：`docker_ui_8_waiting_placeholder_matches_final_title_and_has_no_border`（占位/最终标题一致、S1/S2 焦点样式、无边框、就绪切换）、`docker_ui_8_remote_directory_preview_matches_directory_list`（逻辑标题、图标、目录尾 `/`、类型着色、属性列右对齐、无边框、快照转换）、`docker_ui_8_remote_directory_preview_empty_directory`（空目录占位）、`docker_ui_8_remote_file_preview_uses_logical_title`（文件最终逻辑标题、目录/文件槽位互斥与清理）。
+- **落地与验证（2026-12-27）**：`src/app/preview.rs`（共享 `render_preview_title_row`、`preview_pane_focused`、无边框等待占位、`render_remote_dir_preview`、最终逻辑标题）、`src/app/exec.rs`（`remote_entry_to_file_item`、`remote_dir_preview_snapshot` 经重连包装，移除临时 `.txt` 生成）、`src/app/mod.rs`（远端防抖分支按 `is_dir` 拉取结构化快照、离开远端/归档或关闭预览清槽位）、`src/tab.rs`（`RemoteDirPreview` 字段/记录/清理与方法 `clear_preview_slots`）；同步 DOCKER-CONTRACT/VIEW-CONTRACT/SPEC/ACCEPTANCE/TASKS/STATE/PLAN。L0 全过：fmt / clippy / build / 1273 lib + 14 CLI 串行 / `--version` / `--help` / harness；真实 Docker daemon 与真实终端复验保留人工 deferred（DUI8-M）。

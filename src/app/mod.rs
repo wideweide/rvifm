@@ -1943,65 +1943,63 @@ fn run_with_initial_mode(
         // SEARCH-UX-1：搜索视图选中项的重型预览启动点（md / Office / PDF 文本），
         // 与上面两个启动点并列；图片解码经 rendered_image_target 覆盖。
         state.ensure_live_find_preview(markdown_width);
-        // DOCKER-UI-2-2：容器/远端文件预览——与归档成员同构：按 key 缓存 +
-        // 防抖下载临时只读副本（复用 archive_preview_* 槽位），供查看器渲染。
+        // DOCKER-UI-2-2 / DOCKER-UI-8：容器/远端预览——文件按 key 防抖下载临时
+        // 只读副本，目录按 key 防抖拉取结构化条目快照（复用 archive_preview_* 槽位，
+        // 渲染线程只读快照/副本，不同步访问远端）。
         {
-            let tab = state.active_tab();
-            if tab.view_mode
-                && let crate::tab::Location::Remote { remote, path } = tab.focused_location()
-            {
-                let member = tab
-                    .focused_entries()
-                    .get(tab.focused_cursor())
-                    .map(|i| i.name.clone());
-                if let Some(name) = member {
-                    let is_dir = state
+            let req = {
+                let tab = state.active_tab();
+                if tab.view_mode
+                    && let crate::tab::Location::Remote { remote, path } = tab.focused_location()
+                    && let Some(item) = tab.focused_entries().get(tab.focused_cursor())
+                {
+                    let full = crate::tab::remote_child_path(path, &item.name);
+                    Some((remote.clone(), full, item.is_dir))
+                } else {
+                    None
+                }
+            };
+            if let Some((remote, full, is_dir)) = req {
+                let key = crate::tab::remote_preview_key(&remote, &full);
+                // DOCKER-PREVIEW-FIX-4：同 key 已失败则锁存，不再按防抖周期反复请求。
+                let stale = state.active_tab().preview_copy_stale(&key);
+                if stale {
+                    let due = state
                         .active_tab()
-                        .focused_entries()
-                        .get(state.active_tab().focused_cursor())
-                        .map(|i| i.is_dir)
+                        .archive_preview_pending
+                        .as_ref()
+                        .is_some_and(|(k, since)| {
+                            k == &key
+                                && crate::tab::preview_debounce_due(
+                                    *since,
+                                    state.config.ui.preview_debounce_ms,
+                                )
+                        });
+                    let registered = state
+                        .active_tab()
+                        .archive_preview_pending
+                        .as_ref()
+                        .map(|(k, _)| k == &key)
                         .unwrap_or(false);
-                    let full = if path == std::path::Path::new("/") {
-                        PathBuf::from(format!("/{name}"))
-                    } else {
-                        path.join(&name)
-                    };
-                    let key = format!("{remote}:{}", full.display());
-                    // DOCKER-PREVIEW-FIX-4：同 key 已失败则锁存，不再按防抖周期反复请求。
-                    let stale = state.active_tab().preview_copy_stale(&key);
-                    if stale {
-                        let due = state
-                            .active_tab()
-                            .archive_preview_pending
-                            .as_ref()
-                            .is_some_and(|(k, since)| {
-                                k == &key
-                                    && crate::tab::preview_debounce_due(
-                                        *since,
-                                        state.config.ui.preview_debounce_ms,
-                                    )
-                            });
-                        let registered = state
-                            .active_tab()
-                            .archive_preview_pending
-                            .as_ref()
-                            .map(|(k, _)| k == &key)
-                            .unwrap_or(false);
-                        if due {
-                            let r = remote.clone();
-                            let res = if is_dir {
-                                crate::app::exec::remote_dir_preview_copy(&mut state, &r, &full)
-                            } else {
-                                crate::app::exec::remote_download_copy(&mut state, &r, &full)
-                            };
-                            msg = state.active_tab_mut().record_preview_copy_result(key, res);
-                        } else if !registered {
-                            state.active_tab_mut().archive_preview_pending =
-                                Some((key, std::time::Instant::now()));
-                        }
-                    } else {
-                        state.active_tab_mut().archive_preview_pending = None;
+                    if due {
+                        msg = if is_dir {
+                            let res = crate::app::exec::remote_dir_preview_snapshot(
+                                &mut state, &remote, &full,
+                            );
+                            state
+                                .active_tab_mut()
+                                .record_remote_dir_preview_result(key, res)
+                        } else {
+                            let res =
+                                crate::app::exec::remote_download_copy(&mut state, &remote, &full);
+                            state.active_tab_mut().record_preview_copy_result(key, res)
+                        };
+                    } else if !registered {
+                        state.active_tab_mut().archive_preview_pending =
+                            Some((key, std::time::Instant::now()));
                     }
+                } else {
+                    state.active_tab_mut().archive_preview_pending = None;
                 }
             }
         }
@@ -2055,15 +2053,16 @@ fn run_with_initial_mode(
                                 Some((key, std::time::Instant::now()));
                         }
                     } else if !crate::app::exec::archive_member_preview_allowed(&name) {
-                        let tab = state.active_tab_mut();
-                        tab.archive_preview_key = None;
-                        tab.archive_preview_tmp = None;
-                        tab.archive_preview_pending = None;
+                        state.active_tab_mut().clear_preview_slots();
                     } else {
                         state.active_tab_mut().archive_preview_pending = None;
                     }
                 }
-            } else if state.active_tab().archive_preview_key.is_some()
+            } else if (state.active_tab().archive_preview_key.is_some()
+                || state.active_tab().archive_preview_tmp.is_some()
+                || state.active_tab().archive_preview_failed.is_some()
+                || state.active_tab().archive_preview_pending.is_some()
+                || state.active_tab().remote_dir_preview.is_some())
                 && (!state.active_tab().view_mode
                     || !matches!(
                         state.active_tab().focused_location(),
@@ -2071,10 +2070,7 @@ fn run_with_initial_mode(
                     ))
             {
                 // 远端槽位由上面的 Remote 块管理；离开远端/归档或关闭预览才清。
-                let tab = state.active_tab_mut();
-                tab.archive_preview_key = None;
-                tab.archive_preview_tmp = None;
-                tab.archive_preview_failed = None;
+                state.active_tab_mut().clear_preview_slots();
             }
         }
         // FOCUS-3：后台检测线程写入的一次性降级提示，非阻塞取进状态栏一行；

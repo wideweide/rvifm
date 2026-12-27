@@ -2714,7 +2714,7 @@
 ## 246. DOCKER-UI-2 — 容器列表与容器内浏览 UI（见 DOCKER-CONTRACT §10）
 
 - [x] DU-1 `:docker` 在焦点栏列出容器（目录列表样式 + 容器图标，名称=容器名(镜像名) 超长缩减）；`l`/`Enter` 进入、`h` 返回、`dd` 停止并删除确认；`yy`/`p` 无操作。（2026-12-23 完成：DOCKER-UI-2-1；渲染回归 `docker_2_container_select_overlay_lists_and_highlights`，真实容器复验归 DU-M）
-- [x] DU-2 容器内 `w` 预览与目录浏览同源（标题/内容渲染），不出现「预览准备中」占位。（2026-12-23 完成：DOCKER-UI-2-2；远端成员防抖下载临时副本作预览目标，回归 `docker_ui_2_remote_preview_target_uses_temp_copy`，真实容器复验归 DU-M）
+- [x] DU-2 容器内 `w` 预览与目录浏览同源（结构化目录列表/文件预览共用展示样式；等待期显示「预览准备中…」占位，2026-12-27 由 DOCKER-UI-8 修订）。（2026-12-23 完成：DOCKER-UI-2-2；远端成员防抖下载临时副本作预览目标，回归 `docker_ui_2_remote_preview_target_uses_temp_copy`，真实容器复验归 DU-M）
 - [x] DU-3 容器内文本文件 `l`/`Enter` 走与物理文件相同的 opener 分层（默认 vim）；非文本回退系统 opener；临时副本修改自动上传（2026-12-23 完成：`remote_open_file` 改用 `open_with_layers`；2026-12-23 用户人工校验确认修复）。
 - [ ] DU-M 真实 Docker 容器与真实终端复验三项（人工验收 deferred；自动化部分待 DU-1/DU-2 实现后覆盖）。
 
@@ -2813,3 +2813,10 @@
 - [x] DUI7-2 覆盖层驻留期间对侧目录完整使用 Normal 键位（导航、`yy`/`p` 等），`Esc` 不关闭锚定栏覆盖层；再次 `Tab`/`Space` 或鼠标聚焦回锚定栏恢复 `DockerSelect`，列表光标/滚动/搜索状态保持（同上 + `docker_ui_7_mouse_anchor_focus_restores_overlay_without_penetration`）。
 - [x] DUI7-3 覆盖层固定锚定原栏；仅列表获焦时 `Esc`/`q`/`h` 或进入容器才关闭/退出；进入新的 Docker 模式清除旧驻留状态（`docker_async_command_returns_immediately_with_loading_channel` 清旧驻留断言 + `docker_ui_7_select_tab_keeps_overlay_and_restores_focus`）。
 - [x] DUI7-4 状态与 TestBackend 回归（Tab 驻留/恢复、锚定栏失焦样式、新 Docker 模式清旧状态）与文档/验收/STATE 同步，L0 全过；真实终端复验人工 deferred（2026-12-27：`docker_ui_7_dormant_overlay_renders_unfocused_on_anchor_pane`；fmt/clippy/build/1269 lib + 14 CLI/`--version`/`--help`/harness 全过）。
+
+## 260. DOCKER-UI-8 — 容器预览准备态与目录预览对齐（见 SPEC DOCKER-UI-8 / DOCKER-CONTRACT §10.4/§10.8）
+
+- [x] DUI8-1 归档/远端 `w` 等待占位：标题与最终预览同源（同一逻辑路径，`TopLineSel`/`TopLine` 随预览焦点切换）、无 `view` 边框盒、内容「预览准备中…」；就绪后同区域切换最终渲染（`docker_ui_8_waiting_placeholder_matches_final_title_and_has_no_border`）。
+- [x] DUI8-2 容器/远端目录 `w` 结构化预览：逻辑标题 `{remote}:{full}`，无边框目录列表样式（图标、目录尾 `/`、类型着色、属性列/截断预算），空目录可读占位；快照事件循环按 100ms 防抖获取，渲染线程不同步访问远端（`docker_ui_8_remote_directory_preview_matches_directory_list`、`docker_ui_8_remote_directory_preview_empty_directory`）。
+- [x] DUI8-3 远端文件/目录预览标题统一逻辑路径，离开远端/关闭预览清理临时副本与目录快照；回归覆盖文件预览逻辑标题与槽位清理（`docker_ui_8_remote_file_preview_uses_logical_title`）。
+- [x] DUI8-4 回归与文档同步，L0 全过；真实 Docker daemon/真实终端复验人工 deferred（DUI8-M；2026-12-27：fmt/clippy/build/1273 lib + 14 CLI/`--version`/`--help`/harness 全过）。

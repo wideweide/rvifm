@@ -277,6 +277,8 @@
 | 后台结果到达（PREVIEW-FIX） | 绘制前收割 preview/PDF/图片 resize 结果或置 dirty；结果到达必画一帧，`idle skip` 不吞后台结果帧；PDF 视觉稳态渲染走缓存协议、不每帧解码重编码 |
 | 焦点返回（PDF-LIMIT / FLICKER-1 / PREVIEW-FIX） | `FocusGained` 置强制重绘；全量重绘只重置后备缓冲后原地重写全部内容单元格，**禁止物理清屏**（无 `CSI 2J`、无空白帧、无 DSR 往返），因此不闪烁；PDF 视觉内容经已缓存协议原地重写恢复，不重新解码 PNG。tmux 下仅当 `focus-events` 未确认开启时按 1 秒周期执行同款原地全量重绘（确认 `on` 时不做周期重绘，仅靠事件）；`pdf_page_pending` 与后台结果通道算作后台工作，禁止 idle skip 吞掉结果帧 |
 | 已提交但目标已变的 worker | 只丢弃回写，不强制取消（§4.2 协作取消语义不变） |
+| 归档/远端临时副本等待（DOCKER-UI-8） | 显示「预览准备中…」：标题行与最终预览同源（同一逻辑路径 `{host}:{member}` / `{remote}:{full}`，焦点 `TopLineSel`/失焦 `TopLine` 随 S1/S2 切换），不画 `view` 边框盒；副本/快照就绪后同区域切换最终渲染 |
+| 远端目录预览（DOCKER-UI-8） | 容器/远端目录 `w` 按目录列表样式结构化渲染（`LIST_LEADING_BLANK`、图标、目录尾 `/`、类型着色、可选属性列、无边框），标题逻辑 `{remote}:{full}`；等待期同上占位；条目快照按 §4.2 100ms 防抖获取，渲染线程不同步访问远端 |
 
 同步预览类型无 spinner。
 
