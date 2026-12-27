@@ -522,10 +522,22 @@ FTP/WebDAV 纯 std 实现，口令经 AskPass 注入不落盘。
 ### Docker 容器
 
 ```
-:docker                    列出全部容器（运行中 + 已停止），选择后进入
-:docker attach <容器名>     进入容器根目录
+:docker                    常规加载：列出当前用户上下文全部容器，选择后进入
+:docker regular            等价常规加载（也可写 --regular）
+:docker sudo               通过 sudo 读取 root 侧容器列表（需密码时弹出加密输入框）
+:docker merge              合并读取常规 + sudo 两套列表（也可写 --merge）
+:docker attach <容器名>     进入常规容器根目录
 :remote docker://<容器名>   等价入口
 ```
+
+在系统同时有 rootless 与 rootful 容器（例如 podman 下直接 `docker` 与 `sudo docker`
+列表不同）时，可用 `:docker sudo` 只读查看 root 侧列表，或用 `:docker merge` 合并两套
+列表：常规条目在前、sudo 条目在后；`sudo`/`merge` 模式在状态图标后显示来源标识
+`U`（常规/当前用户）或 `S`（sudo/root）。sudo 读取先尝试免密 `sudo -n`，需要密码时
+转入既有密码输入框（Esc 取消、状态不变），密码只经内存 FIFO 传递不落盘。
+`sudo` 来源条目当前支持列出、搜索/过滤与复制（`yy`/`yc`/`yn`/`yf`）；进入容器、`w`
+详情、`L` 日志、`s` shell 与 `dd`/`S`/`R` 操作会给出可读提示且不执行，避免误操作
+常规侧同名容器。
 
 容器作为只读/可写目录浏览，路径显示 `docker:<名>:/path`，`h` 在容器根返回本地。
 运行中容器优先进程内 exec 列目录；容器未运行、无 shell 工具（distroless）或解析

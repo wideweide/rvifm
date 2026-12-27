@@ -1707,6 +1707,7 @@ fn docker_ui_7_mouse_anchor_focus_restores_overlay_without_penetration() {
         created: 86_400,
         size_rw: Some(2048),
         run_state: crate::remote::docker::ContainerRunState::Running,
+        source: crate::remote::docker::ContainerSource::Regular,
     };
     let mut list = crate::app::docker_ui::DockerListState::new(vec![mk("alpha"), mk("beta")]);
     let mut mode = crate::app::docker_select_tab_suspend(&mut state, &mut list);
@@ -1783,6 +1784,7 @@ fn docker_detail_matches_current_highlight() {
         created: 0,
         size_rw: None,
         run_state: crate::remote::docker::ContainerRunState::Running,
+        source: crate::remote::docker::ContainerSource::Regular,
     };
     let mut list = crate::app::docker_ui::DockerListState::new(vec![mk("a"), mk("b")]);
     let detail = crate::remote::docker::DockerContainerDetail {
@@ -1829,6 +1831,7 @@ fn docker_list_move_wraps_at_both_ends() {
         created: 0,
         size_rw: None,
         run_state: crate::remote::docker::ContainerRunState::Running,
+        source: crate::remote::docker::ContainerSource::Regular,
     };
     let mut list = crate::app::docker_ui::DockerListState::new(vec![mk("a"), mk("b"), mk("c")]);
     assert_eq!(list.selected().unwrap().name, "a");
@@ -1852,6 +1855,7 @@ fn docker_preview_enter_uses_shared_attach_entry() {
         created: 0,
         size_rw: None,
         run_state: crate::remote::docker::ContainerRunState::Running,
+        source: crate::remote::docker::ContainerSource::Regular,
     };
     let list = crate::app::docker_ui::DockerListState::new(vec![c]);
     let res = crate::app::exec::docker_attach_from_list(&mut state, "alpha", &list);
@@ -1888,6 +1892,7 @@ fn docker_ui_7_select_tab_keeps_overlay_and_restores_focus() {
         created: 86_400,
         size_rw: Some(2048),
         run_state: crate::remote::docker::ContainerRunState::Running,
+        source: crate::remote::docker::ContainerSource::Regular,
     };
     let mut list = crate::app::docker_ui::DockerListState::new(vec![mk("alpha"), mk("beta")]);
     list.cursor = 1;
@@ -2070,6 +2075,7 @@ fn docker_detail_load_spawns_without_blocking() {
     crate::app::docker_ui::spawn_container_detail_load(
         &mut state,
         "nonexistent-container-xyz".to_owned(),
+        crate::remote::docker::ContainerSource::Regular,
         crate::app::docker_ui::DockerListState::new(vec![]),
     );
     assert!(
@@ -2085,4 +2091,213 @@ fn docker_detail_load_spawns_without_blocking() {
         assert_eq!(seq, state.docker_detail_gen, "异步结果代次应匹配最新请求");
         let _ = rx.recv_timeout(std::time::Duration::from_secs(8));
     }
+}
+
+fn docker_ui_10_container(
+    name: &str,
+    source: crate::remote::docker::ContainerSource,
+) -> crate::remote::docker::DockerContainer {
+    crate::remote::docker::DockerContainer {
+        name: name.to_owned(),
+        id: format!("{name}0123456789abcdef"),
+        status: "running".to_owned(),
+        image: "img:latest".to_owned(),
+        created: 86_400,
+        size_rw: Some(2048),
+        run_state: crate::remote::docker::ContainerRunState::Running,
+        source,
+    }
+}
+
+#[test]
+fn docker_ui_10_handle_load_result_modes_and_askpass_flow() {
+    // DOCKER-UI-10：后台结果 Ready 进入对应模式的列表；需要 sudo 密码转
+    // 既有 AskPass（携带 DockerList 操作）；失败/空列表保持状态不变。
+    use crate::remote::docker::{ContainerSource, DockerListMode, DockerLoadOutcome};
+    let (_tmp, mut state) = make_state(1);
+    let mut mode = InputMode::Normal;
+    let mut msg: Option<String> = None;
+    let containers = vec![
+        docker_ui_10_container("u1", ContainerSource::Regular),
+        docker_ui_10_container("s1", ContainerSource::Sudo),
+    ];
+    crate::app::handle_docker_load_result(
+        &mut state,
+        Ok(DockerLoadOutcome::Ready {
+            mode: DockerListMode::Merge,
+            containers,
+        }),
+        &mut mode,
+        &mut msg,
+    );
+    assert!(msg.is_none());
+    match &mode {
+        InputMode::DockerSelect(st) => {
+            assert_eq!(st.mode, DockerListMode::Merge);
+            assert_eq!(st.containers.len(), 2);
+            assert_eq!(st.containers[0].name, "u1");
+            assert_eq!(st.containers[0].source, ContainerSource::Regular);
+            assert_eq!(st.containers[1].name, "s1");
+            assert_eq!(st.containers[1].source, ContainerSource::Sudo);
+        }
+        other => panic!("应进入 DockerSelect，实际 {other:?}"),
+    }
+
+    // 需要 sudo 密码：进入 AskPass，操作为 DockerList（保留模式）。
+    let mut mode = InputMode::Normal;
+    let mut msg = None;
+    crate::app::handle_docker_load_result(
+        &mut state,
+        Ok(DockerLoadOutcome::SudoPasswordRequired {
+            mode: DockerListMode::Sudo,
+        }),
+        &mut mode,
+        &mut msg,
+    );
+    match &mode {
+        InputMode::AskPass { op, input } => {
+            assert!(input.is_empty());
+            assert!(matches!(
+                op,
+                crate::privilege::PrivOp::DockerList {
+                    mode: DockerListMode::Sudo
+                }
+            ));
+            assert!(
+                op.describe().contains("sudo"),
+                "描述可读: {}",
+                op.describe()
+            );
+        }
+        other => panic!("应进入 AskPass，实际 {other:?}"),
+    }
+    assert!(msg.unwrap_or_default().contains("sudo 需要密码"));
+
+    // 空列表提示保持模式不变。
+    let mut mode = InputMode::Normal;
+    let mut msg = None;
+    crate::app::handle_docker_load_result(
+        &mut state,
+        Ok(DockerLoadOutcome::Ready {
+            mode: DockerListMode::Sudo,
+            containers: Vec::new(),
+        }),
+        &mut mode,
+        &mut msg,
+    );
+    assert!(matches!(mode, InputMode::Normal));
+    assert!(msg.unwrap_or_default().contains("sudo 列表为空"));
+
+    // 错误提示保持模式不变。
+    let mut mode = InputMode::Normal;
+    let mut msg = None;
+    crate::app::handle_docker_load_result(
+        &mut state,
+        Err("docker: sudo docker ps 失败".to_owned()),
+        &mut mode,
+        &mut msg,
+    );
+    assert!(matches!(mode, InputMode::Normal));
+    assert!(msg.unwrap_or_default().contains("sudo docker ps 失败"));
+}
+
+#[test]
+fn docker_ui_10_command_modes_parse_and_dispatch_in_background() {
+    // DOCKER-UI-10：`:docker sudo` / `:docker merge` 立即返回加载提示并设后台通道；
+    // 多余参数/未知子命令给可读用法错误。
+    let (_tmp, mut state) = make_state(1);
+    let t0 = std::time::Instant::now();
+    let out = exec_command_impl(&mut state, "docker sudo").unwrap();
+    assert!(t0.elapsed() < std::time::Duration::from_millis(300));
+    assert!(state.docker_load_rx.is_some(), "sudo 模式应设置后台通道");
+    match out {
+        ExecOutcome::Done { msg: Some(m) } => {
+            assert!(m.contains("sudo"), "加载提示: {m}");
+        }
+        other => panic!("应返回加载提示，实际 {other:?}"),
+    }
+    drop(state.docker_load_rx.take());
+
+    let err = exec_command_impl(&mut state, "docker merge extra").unwrap_err();
+    assert!(err.contains("额外参数"), "多余参数应报错: {err}");
+    assert!(state.docker_load_rx.is_none());
+    let err = exec_command_impl(&mut state, "docker bogus").unwrap_err();
+    assert!(err.contains("未知子命令"), "未知子命令应报错: {err}");
+
+    let out = exec_command_impl(&mut state, "docker --merge").unwrap();
+    assert!(state.docker_load_rx.is_some(), "merge 模式应设置后台通道");
+    match out {
+        ExecOutcome::Done { msg: Some(m) } => {
+            assert!(m.contains("合并"), "加载提示: {m}");
+        }
+        other => panic!("应返回加载提示，实际 {other:?}"),
+    }
+    drop(state.docker_load_rx.take());
+}
+
+#[test]
+fn docker_ui_10_sudo_source_boundary_guards() {
+    // DOCKER-UI-10：sudo 来源条目支持列出/复制，但进入容器/详情预览给可读提示
+    // 且不执行/不记录返回位置（避免误操作常规侧同名容器）。
+    use crate::remote::docker::{ContainerSource, DockerListMode};
+    let (_tmp, mut state) = make_state(1);
+    let sudo = docker_ui_10_container("rootc", ContainerSource::Sudo);
+    let regular = docker_ui_10_container("userc", ContainerSource::Regular);
+    assert!(
+        crate::app::docker_ui::sudo_source_blocked(ContainerSource::Regular, "userc", "进入容器")
+            .is_none()
+    );
+    let blocked =
+        crate::app::docker_ui::sudo_source_blocked(ContainerSource::Sudo, "rootc", "进入容器")
+            .unwrap();
+    assert!(blocked.contains("sudo") && blocked.contains("不支持进入容器"));
+
+    let list = crate::app::docker_ui::DockerListState::new_with_mode(
+        DockerListMode::Merge,
+        vec![regular, sudo],
+    );
+    let msg = crate::app::exec::docker_attach_from_list(&mut state, "rootc", &list);
+    assert!(
+        msg.contains("sudo") && msg.contains("不支持进入容器"),
+        "{msg}"
+    );
+    assert!(
+        state.active_tab().docker_return.is_none(),
+        "被拦截的 sudo 条目不得记录 docker_return"
+    );
+    assert!(state.remote_sessions.is_empty(), "不得注册远端会话");
+
+    crate::app::docker_ui::spawn_container_detail_load(
+        &mut state,
+        "rootc".to_owned(),
+        ContainerSource::Sudo,
+        list.clone(),
+    );
+    let rx = state.docker_detail_rx.take().expect("应返回即时错误通道");
+    let err = match rx.recv_timeout(std::time::Duration::from_secs(1)) {
+        Ok(Err(e)) => e,
+        Ok(Ok(_)) => panic!("sudo 来源详情应返回错误"),
+        Err(e) => panic!("详情结果通道读取失败: {e}"),
+    };
+    assert!(err.contains("sudo") && err.contains("详情预览"), "{err}");
+}
+
+#[test]
+fn docker_ui_10_dormant_preserves_mode_and_sources() {
+    // DOCKER-UI-10：覆盖层驻留（Tab）与返回列表保持 mode 与来源字段。
+    use crate::remote::docker::{ContainerSource, DockerListMode};
+    let (_tmp, mut state) = make_state(1);
+    let mk = |name, source| docker_ui_10_container(name, source);
+    let mut list = crate::app::docker_ui::DockerListState::new_with_mode(
+        DockerListMode::Merge,
+        vec![
+            mk("u1", ContainerSource::Regular),
+            mk("s1", ContainerSource::Sudo),
+        ],
+    );
+    let _ = crate::app::docker_select_tab_suspend(&mut state, &mut list);
+    let dormant = state.active_tab().docker_dormant.as_ref().unwrap();
+    assert_eq!(dormant.list.mode, DockerListMode::Merge);
+    assert_eq!(dormant.list.containers[0].source, ContainerSource::Regular);
+    assert_eq!(dormant.list.containers[1].source, ContainerSource::Sudo);
 }

@@ -2641,3 +2641,10 @@
 
 - [x] DOCKER-UI-9-1 远端文件/目录预览改后台线程读取（防抖到期派发、在途 key 去重、通道回传）；结果按 tab/当前逻辑 key 匹配应用、过期丢弃与清理；渲染与 `preview_target`/viewer fallback 按当前 key 门控，不匹配显示占位；回归、契约/验收/STATE 同步（见 SPEC DOCKER-UI-9；2026-12-27 完成：4 条回归；L0 1277 lib + 14 CLI；真实 Docker daemon/真实终端复验人工 deferred DUI9-M）。
 - [deferred] DOCKER-UI-9-M 真实 Docker daemon 与真实终端复验远端预览后台加载、快速 `j/k` 响应与高亮/预览一致（人工验收 deferred；自动化部分由 TestBackend 与通道/状态回归覆盖）。
+
+## DOCKER-UI-10 — 容器列表三种读取模式与来源标识（2026-12-27 用户反馈；见 SPEC DOCKER-UI-10 / DOCKER-CONTRACT §1/§10.1/§10.9 / NOTES 同名节）
+
+> 来源：系统安装 podman，直接 `docker`（rootless）与 `sudo docker`（rootful）容器列表不同；要求支持常规、sudo 读取、合并读取三种模式，并在状态列标识区分两种容器。编号冲突检查：`DOCKER-UI-10` 前缀零命中；不发版。
+
+- [x] DOCKER-UI-10-1 `:docker [regular|sudo|merge]`（含 `--` 别名）三种加载模式、后台读取与 AskPass sudo 密码流、CLI JSON 解析（来源字段）；sudo/merge 状态列 `U`/`S` 标识与 `DockerListState` 模式/来源保持；sudo 来源操作边界提示；回归、契约/验收/STATE/GUIDE/help 同步（见 SPEC DOCKER-UI-10；2026-12-27 完成：7 条回归；L0 1284 lib + 14 CLI；真实 podman rootless/rootful 与 sudo 密码输入人工 deferred DUI10-M）。
+- [deferred] DOCKER-UI-10-M 真实 podman rootless/rootful 环境下 `:docker sudo`/`merge` 与 `sudo` 密码 AskPass 流程复验（人工验收 deferred；JSON 解析/后台/AskPass 状态流由单测覆盖）。

@@ -1047,6 +1047,7 @@ fn docker_2_container_select_overlay_lists_and_highlights() {
             created: 86_400,
             size_rw: Some(2048),
             run_state: crate::remote::docker::ContainerRunState::Running,
+            source: crate::remote::docker::ContainerSource::Regular,
         },
         crate::remote::docker::DockerContainer {
             name: "beta".to_owned(),
@@ -1056,6 +1057,7 @@ fn docker_2_container_select_overlay_lists_and_highlights() {
             created: 86_400,
             size_rw: None,
             run_state: crate::remote::docker::ContainerRunState::Stopped,
+            source: crate::remote::docker::ContainerSource::Regular,
         },
     ]);
     docker_state.cursor = 1;
@@ -1105,6 +1107,7 @@ fn docker_ui_6_title_tab_focus_and_preview_highlight_styles() {
         created: 86_400,
         size_rw: Some(2048),
         run_state: crate::remote::docker::ContainerRunState::Running,
+        source: crate::remote::docker::ContainerSource::Regular,
     };
     let list = crate::app::docker_ui::DockerListState::new(vec![mk("alpha"), mk("beta")]);
     let area = ratatui::layout::Rect::new(0, 0, 80, 20);
@@ -1230,6 +1233,7 @@ fn docker_ui_7_dormant_overlay_renders_unfocused_on_anchor_pane() {
         created: 86_400,
         size_rw: Some(2048),
         run_state: crate::remote::docker::ContainerRunState::Running,
+        source: crate::remote::docker::ContainerSource::Regular,
     };
     let mut list = crate::app::docker_ui::DockerListState::new(vec![mk("alpha"), mk("beta")]);
     list.cursor = 1;
@@ -3279,6 +3283,7 @@ fn docker_ui_3_preview_logs_confirm_and_search_rendering() {
             created: 86_400,
             size_rw: Some(2048),
             run_state: crate::remote::docker::ContainerRunState::Running,
+            source: crate::remote::docker::ContainerSource::Regular,
         },
         state: list_state.clone(),
     };
@@ -3320,5 +3325,76 @@ fn docker_ui_3_preview_logs_confirm_and_search_rendering() {
     assert!(
         normal_all.contains("/zzz") && normal_all.contains("0/0"),
         "{normal_all}"
+    );
+}
+
+#[test]
+fn docker_ui_10_merge_list_shows_source_markers_in_status_column() {
+    // DOCKER-UI-10：sudo/merge 模式在状态图标后显示 U/S 文本标识区分来源；
+    // 常规模式不显示来源标识，保持既有列宽/样式。
+    let _guard = crate::theme::TEST_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    crate::theme::reset_active();
+    use crate::remote::docker::{ContainerRunState, ContainerSource, DockerListMode};
+    let (_tmp, state) = make_state(1);
+    let mk = |name: &str, source: ContainerSource, run_state: ContainerRunState| {
+        crate::remote::docker::DockerContainer {
+            name: name.to_owned(),
+            id: "abcdef0123456789".to_owned(),
+            status: "Up".to_owned(),
+            image: "img:latest".to_owned(),
+            created: 86_400,
+            size_rw: Some(2048),
+            run_state,
+            source,
+        }
+    };
+    let render_rows = |mode: &InputMode| -> Vec<String> {
+        let mut t = ratatui::Terminal::new(ratatui::backend::TestBackend::new(90, 18)).unwrap();
+        t.draw(|frame| render(frame, &state, mode, None)).unwrap();
+        let b = t.backend().buffer().clone();
+        (0..18u16)
+            .map(|y| (0..90u16).map(|x| b[(x, y)].symbol()).collect())
+            .collect()
+    };
+
+    let merge = crate::app::docker_ui::DockerListState::new_with_mode(
+        DockerListMode::Merge,
+        vec![
+            mk(
+                "alpha",
+                ContainerSource::Regular,
+                ContainerRunState::Running,
+            ),
+            mk("beta", ContainerSource::Sudo, ContainerRunState::Stopped),
+        ],
+    );
+    let rows = render_rows(&InputMode::DockerSelect(merge));
+    let alpha_row = rows
+        .iter()
+        .find(|r| r.contains("alpha"))
+        .expect("alpha 可见");
+    let beta_row = rows.iter().find(|r| r.contains("beta")).expect("beta 可见");
+    assert!(alpha_row.contains("●U"), "常规来源标识 U: {alpha_row:?}");
+    assert!(beta_row.contains("○S"), "sudo 来源标识 S: {beta_row:?}");
+
+    let regular = crate::app::docker_ui::DockerListState::new(vec![mk(
+        "gamma",
+        ContainerSource::Regular,
+        ContainerRunState::Running,
+    )]);
+    let rows = render_rows(&InputMode::DockerSelect(regular));
+    let gamma_row = rows
+        .iter()
+        .find(|r| r.contains("gamma"))
+        .expect("gamma 可见");
+    assert!(
+        gamma_row.contains('●'),
+        "常规模式保留状态图标: {gamma_row:?}"
+    );
+    assert!(
+        !gamma_row.contains("●U"),
+        "常规模式不显示来源标识: {gamma_row:?}"
     );
 }

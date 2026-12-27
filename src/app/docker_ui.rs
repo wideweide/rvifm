@@ -5,8 +5,8 @@
 
 use super::*;
 use crate::remote::docker::{
-    ContainerRunState, DockerContainer, DockerContainerDetail, DockerMountInfo, DockerNetworkInfo,
-    DockerPortInfo,
+    ContainerRunState, ContainerSource, DockerContainer, DockerContainerDetail, DockerListMode,
+    DockerMountInfo, DockerNetworkInfo, DockerPortInfo,
 };
 use crate::tab::format_size;
 
@@ -25,9 +25,22 @@ pub(crate) enum DockerDetailUpdate {
     },
 }
 
+/// DOCKER-UI-10：sudo 来源容器当前仅支持列表/搜索/复制；其它操作返回可读提示，
+/// 不触碰常规侧同名容器。
+pub(crate) fn sudo_source_blocked(
+    source: ContainerSource,
+    name: &str,
+    action: &str,
+) -> Option<String> {
+    (source == ContainerSource::Sudo).then(|| {
+        format!("docker: `{name}` 来自 sudo 列表，当前仅支持列出/搜索/复制（不支持{action}）")
+    })
+}
+
 pub(crate) fn spawn_container_detail_load(
     state: &mut crate::state::AppState,
     name: String,
+    source: ContainerSource,
     _list: DockerListState,
 ) {
     // DOCKER-UPLOAD-UX-4：代次递增，过期结果不得覆盖新光标/新详情。
@@ -35,6 +48,10 @@ pub(crate) fn spawn_container_detail_load(
     let seq = state.docker_detail_gen;
     let (tx, rx) = std::sync::mpsc::channel();
     state.docker_detail_rx = Some(rx);
+    if let Some(msg) = sudo_source_blocked(source, &name, "详情预览") {
+        let _ = tx.send(Err(msg));
+        return;
+    }
     std::thread::spawn(move || {
         let cl = match crate::remote::docker::DockerClient::connect() {
             Ok(cl) => cl,
@@ -191,6 +208,8 @@ pub(crate) struct DockerListState {
     pub g_pending: bool,
     pub y_pending: bool,
     pub d_pending: bool,
+    /// DOCKER-UI-10：列表读取模式（常规/sudo/合并；控制来源标识渲染）。
+    pub mode: DockerListMode,
 }
 
 /// DOCKER-UI-7：容器列表覆盖层后台驻留状态（`DockerSelect` 按 `Tab` 后
@@ -202,9 +221,15 @@ pub(crate) struct DockerDormant {
 }
 
 impl DockerListState {
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn new(containers: Vec<DockerContainer>) -> Self {
+        Self::new_with_mode(DockerListMode::Regular, containers)
+    }
+
+    pub(crate) fn new_with_mode(mode: DockerListMode, containers: Vec<DockerContainer>) -> Self {
         Self {
             containers,
+            mode,
             ..Self::default()
         }
     }
@@ -747,6 +772,7 @@ mod tests {
             created: 0,
             size_rw: Some(2048),
             run_state: state,
+            source: ContainerSource::Regular,
         }
     }
 

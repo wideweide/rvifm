@@ -1690,6 +1690,47 @@ pub(crate) fn schedule_remote_preview(state: &mut AppState) -> Option<String> {
     None
 }
 
+/// DOCKER-UI-10：消费后台容器列表加载结果（Ready / 需要 sudo 密码 / 错误）。
+pub(crate) fn handle_docker_load_result(
+    state: &mut AppState,
+    result: Result<crate::remote::docker::DockerLoadOutcome, String>,
+    mode: &mut InputMode,
+    msg: &mut Option<String>,
+) {
+    use crate::remote::docker::{DockerListMode, DockerLoadOutcome};
+    match result {
+        Ok(DockerLoadOutcome::Ready {
+            mode: list_mode,
+            containers,
+        }) => {
+            if containers.is_empty() {
+                *msg = Some(match list_mode {
+                    DockerListMode::Regular => "docker: 无容器（daemon 已连接）".to_owned(),
+                    DockerListMode::Sudo => "docker: 无容器（sudo 列表为空）".to_owned(),
+                    DockerListMode::Merge => "docker: 无容器（常规与 sudo 列表均为空）".to_owned(),
+                });
+                return;
+            }
+            state.active_tab_mut().docker_dormant = None;
+            *mode = InputMode::DockerSelect(docker_ui::DockerListState::new_with_mode(
+                list_mode, containers,
+            ));
+            *msg = None;
+        }
+        Ok(DockerLoadOutcome::SudoPasswordRequired { mode: list_mode }) => {
+            *mode = InputMode::AskPass {
+                input: String::new(),
+                op: crate::privilege::PrivOp::DockerList { mode: list_mode },
+            };
+            *msg = Some(format!(
+                "sudo 需要密码：输入后读取容器列表（{}模式，Esc 取消）",
+                list_mode.label()
+            ));
+        }
+        Err(e) => *msg = Some(e),
+    }
+}
+
 fn run_with_initial_mode(
     mut terminal: ratatui::DefaultTerminal,
     initial_mode: InputMode,
@@ -2383,25 +2424,14 @@ fn run_with_initial_mode(
             state.du_result = Some(result);
             mode = InputMode::DuView { cursor: 0 };
         }
-        // DOCKER-ASYNC-1：收割 `:docker` 后台连接/列举结果，进入容器列表或报错。
+        // DOCKER-ASYNC-1 / DOCKER-UI-10：收割 `:docker` 后台连接/列举结果。
         if let Some(result) = state
             .docker_load_rx
             .as_ref()
             .and_then(|rx| rx.try_recv().ok())
         {
             state.docker_load_rx = None;
-            match result {
-                Ok(containers) if containers.is_empty() => {
-                    msg = Some("docker: 无容器（daemon 已连接）".to_owned());
-                }
-                Ok(containers) => {
-                    // DOCKER-UI-7：进入新的 Docker 模式时清掉旧驻留状态。
-                    state.active_tab_mut().docker_dormant = None;
-                    mode = InputMode::DockerSelect(docker_ui::DockerListState::new(containers));
-                    msg = None;
-                }
-                Err(e) => msg = Some(e),
-            }
+            handle_docker_load_result(&mut state, result, &mut mode, &mut msg);
         }
         // DOCKER-VIEW-POLISH-2 / DOCKER-UPLOAD-UX-4：两阶段详情结果，仅最新代次可应用。
         while let Some(result) = state
@@ -4304,36 +4334,42 @@ fn run_with_initial_mode(
                                         {
                                             msg = Some(e);
                                         } else if let Some(c) = list.selected() {
-                                            match crate::remote::docker::launch_logs_terminal(
-                                                &c.name, tail,
+                                            if let Some(m) = docker_ui::sudo_source_blocked(
+                                                c.source, &c.name, "日志",
                                             ) {
-                                                Ok(()) => {
-                                                    msg = Some(format!(
-                                                        "日志窗口已打开: {}（最近 {tail} 行，--follow）",
-                                                        c.name
-                                                    ));
-                                                }
-                                                Err(_e) => {
-                                                    // 兜底：内嵌只读日志快照 + 提示「无法打开外部终端」。
-                                                    let lines =
+                                                msg = Some(m);
+                                            } else {
+                                                match crate::remote::docker::launch_logs_terminal(
+                                                    &c.name, tail,
+                                                ) {
+                                                    Ok(()) => {
+                                                        msg = Some(format!(
+                                                            "日志窗口已打开: {}（最近 {tail} 行，--follow）",
+                                                            c.name
+                                                        ));
+                                                    }
+                                                    Err(_e) => {
+                                                        // 兜底：内嵌只读日志快照 + 提示「无法打开外部终端」。
+                                                        let lines =
                                                         crate::remote::docker::fetch_logs_snapshot(
                                                             &c.name, tail,
                                                         )
                                                         .unwrap_or_else(|err| {
                                                             vec![format!("无法获取日志快照: {err}")]
                                                         });
-                                                    let st = list.clone();
-                                                    let name = c.name.clone();
-                                                    mode = InputMode::DockerLogs {
-                                                        container: name,
-                                                        lines,
-                                                        scroll: 0,
-                                                        state: st,
-                                                    };
-                                                    msg = Some(
-                                                        "无法打开外部终端（内嵌只读日志快照）"
-                                                            .to_owned(),
-                                                    );
+                                                        let st = list.clone();
+                                                        let name = c.name.clone();
+                                                        mode = InputMode::DockerLogs {
+                                                            container: name,
+                                                            lines,
+                                                            scroll: 0,
+                                                            state: st,
+                                                        };
+                                                        msg = Some(
+                                                            "无法打开外部终端（内嵌只读日志快照）"
+                                                                .to_owned(),
+                                                        );
+                                                    }
                                                 }
                                             }
                                         } else {
@@ -4345,26 +4381,34 @@ fn run_with_initial_mode(
                                         list.d_pending = false;
                                         list.count = None;
                                         if let Some(c) = list.selected() {
-                                            match crate::remote::docker::docker_shell_argv(&c.name)
-                                            {
-                                                Ok(argv) => {
-                                                    #[cfg(test)]
-                                                    {
-                                                        let _ = argv;
-                                                        msg = Some(format!(
-                                                            "docker shell (测试环境不执行): {}",
-                                                            c.name
-                                                        ));
-                                                    }
-                                                    #[cfg(not(test))]
-                                                    {
-                                                        if std::env::var_os("TMUX").is_some() {
-                                                            let cmd = format!(
-                                                                "docker exec -it {} sh -c 'if command -v bash >/dev/null 2>&1; then exec bash; else exec sh; fi'",
+                                            if let Some(m) = docker_ui::sudo_source_blocked(
+                                                c.source, &c.name, "shell",
+                                            ) {
+                                                msg = Some(m);
+                                            } else {
+                                                match crate::remote::docker::docker_shell_argv(
+                                                    &c.name,
+                                                ) {
+                                                    Ok(argv) => {
+                                                        #[cfg(test)]
+                                                        {
+                                                            let _ = argv;
+                                                            msg = Some(format!(
+                                                                "docker shell (测试环境不执行): {}",
                                                                 c.name
-                                                            );
-                                                            let status =
-                                                                std::process::Command::new("tmux")
+                                                            ));
+                                                        }
+                                                        #[cfg(not(test))]
+                                                        {
+                                                            if std::env::var_os("TMUX").is_some() {
+                                                                let cmd = format!(
+                                                                    "docker exec -it {} sh -c 'if command -v bash >/dev/null 2>&1; then exec bash; else exec sh; fi'",
+                                                                    c.name
+                                                                );
+                                                                let status =
+                                                                    std::process::Command::new(
+                                                                        "tmux",
+                                                                    )
                                                                     .args([
                                                                         "new-window",
                                                                         "-n",
@@ -4377,21 +4421,52 @@ fn run_with_initial_mode(
                                                                         &cmd,
                                                                     ])
                                                                     .status();
-                                                            msg = Some(match status {
-                                                                Ok(st) if st.success() => format!(
-                                                                    "已在 tmux 新窗口打开容器 shell: {}",
-                                                                    c.name
-                                                                ),
-                                                                Ok(st) => format!(
-                                                                    "tmux 新窗口启动失败（退出码 {:?}），回退当前终端",
-                                                                    st.code()
-                                                                ),
-                                                                Err(ref e) => format!(
-                                                                    "tmux 新窗口启动失败: {e}，回退当前终端"
-                                                                ),
-                                                            });
-                                                            if !matches!(status, Ok(st) if st.success())
-                                                            {
+                                                                msg = Some(match status {
+                                                                    Ok(st) if st.success() => {
+                                                                        format!(
+                                                                            "已在 tmux 新窗口打开容器 shell: {}",
+                                                                            c.name
+                                                                        )
+                                                                    }
+                                                                    Ok(st) => format!(
+                                                                        "tmux 新窗口启动失败（退出码 {:?}），回退当前终端",
+                                                                        st.code()
+                                                                    ),
+                                                                    Err(ref e) => format!(
+                                                                        "tmux 新窗口启动失败: {e}，回退当前终端"
+                                                                    ),
+                                                                });
+                                                                if !matches!(status, Ok(st) if st.success())
+                                                                {
+                                                                    ratatui::restore();
+                                                                    let result =
+                                                                        std::process::Command::new(
+                                                                            "docker",
+                                                                        )
+                                                                        .args(&argv)
+                                                                        .status();
+                                                                    terminal = ratatui::init();
+                                                                    crate::app::enable_mouse_capture(
+                                                                    state.config.ui.mouse_capture,
+                                                                );
+                                                                    msg = Some(match result {
+                                                                        Ok(st) if st.success() => {
+                                                                            format!(
+                                                                                "容器 shell 已退出（返回码 0）: {}",
+                                                                                c.name
+                                                                            )
+                                                                        }
+                                                                        Ok(st) => format!(
+                                                                            "docker exec 退出码 {:?}: {}",
+                                                                            st.code(),
+                                                                            c.name
+                                                                        ),
+                                                                        Err(ref e) => format!(
+                                                                            "docker exec 失败: {e}"
+                                                                        ),
+                                                                    });
+                                                                }
+                                                            } else {
                                                                 ratatui::restore();
                                                                 let result =
                                                                     std::process::Command::new(
@@ -4415,41 +4490,17 @@ fn run_with_initial_mode(
                                                                         st.code(),
                                                                         c.name
                                                                     ),
-                                                                    Err(ref e) => format!(
-                                                                        "docker exec 失败: {e}"
-                                                                    ),
+                                                                    Err(e) => {
+                                                                        format!(
+                                                                            "docker exec 失败: {e}"
+                                                                        )
+                                                                    }
                                                                 });
                                                             }
-                                                        } else {
-                                                            ratatui::restore();
-                                                            let result =
-                                                                std::process::Command::new(
-                                                                    "docker",
-                                                                )
-                                                                .args(&argv)
-                                                                .status();
-                                                            terminal = ratatui::init();
-                                                            crate::app::enable_mouse_capture(
-                                                                state.config.ui.mouse_capture,
-                                                            );
-                                                            msg = Some(match result {
-                                                                Ok(st) if st.success() => format!(
-                                                                    "容器 shell 已退出（返回码 0）: {}",
-                                                                    c.name
-                                                                ),
-                                                                Ok(st) => format!(
-                                                                    "docker exec 退出码 {:?}: {}",
-                                                                    st.code(),
-                                                                    c.name
-                                                                ),
-                                                                Err(e) => {
-                                                                    format!("docker exec 失败: {e}")
-                                                                }
-                                                            });
                                                         }
                                                     }
+                                                    Err(e) => msg = Some(e),
                                                 }
-                                                Err(e) => msg = Some(e),
                                             }
                                         } else {
                                             msg = Some("当前无选中容器".to_owned());
@@ -4460,14 +4511,23 @@ fn run_with_initial_mode(
                                         list.d_pending = false;
                                         list.count = None;
                                         if let Some(c) = list.selected() {
-                                            // DOCKER-PREVIEW-FIX-2：inspect + logs + stats
-                                            // 移入后台线程（stats 单样本约 1s），w 立即返回。
-                                            crate::app::docker_ui::spawn_container_detail_load(
-                                                &mut state,
-                                                c.name.clone(),
-                                                list.clone(),
-                                            );
-                                            msg = Some("正在读取容器详情…".to_owned());
+                                            if let Some(m) = docker_ui::sudo_source_blocked(
+                                                c.source,
+                                                &c.name,
+                                                "详情预览",
+                                            ) {
+                                                msg = Some(m);
+                                            } else {
+                                                // DOCKER-PREVIEW-FIX-2：inspect + logs + stats
+                                                // 移入后台线程（stats 单样本约 1s），w 立即返回。
+                                                crate::app::docker_ui::spawn_container_detail_load(
+                                                    &mut state,
+                                                    c.name.clone(),
+                                                    c.source,
+                                                    list.clone(),
+                                                );
+                                                msg = Some("正在读取容器详情…".to_owned());
+                                            }
                                         } else {
                                             msg = Some("当前无选中容器".to_owned());
                                         }
@@ -4505,35 +4565,44 @@ fn run_with_initial_mode(
                         match key.code {
                             KeyCode::Char('y') | KeyCode::Char('Y') | KeyCode::Enter => {
                                 let container = container.clone();
-                                let result = crate::remote::docker::DockerClient::connect()
-                                    .and_then(|cl| match action {
-                                        docker_ui::DockerConfirmAction::StopDelete => {
-                                            cl.stop_container(&container.name)?;
-                                            cl.remove_container(&container.name)
-                                        }
-                                        docker_ui::DockerConfirmAction::Stop => {
-                                            cl.stop_container(&container.name)
-                                        }
-                                        docker_ui::DockerConfirmAction::Restart => {
-                                            cl.restart_container(&container.name)
-                                        }
-                                    });
                                 let mut st = list.clone();
-                                match result {
-                                    Ok(()) => {
-                                        docker_ui::apply_docker_action_result(
-                                            &mut st,
-                                            action,
-                                            &container.name,
-                                        );
-                                        st.adjust_scroll(viewport_h as usize);
-                                        mode = InputMode::DockerSelect(st);
-                                        msg = Some(action.done_msg(&container.name));
-                                    }
-                                    Err(e) => {
-                                        // 失败：列表/光标/滚动/搜索状态保持操作前一致。
-                                        mode = InputMode::DockerSelect(st);
-                                        msg = Some(format!("docker: {e}"));
+                                if let Some(m) = docker_ui::sudo_source_blocked(
+                                    container.source,
+                                    &container.name,
+                                    "停止/重启/删除",
+                                ) {
+                                    mode = InputMode::DockerSelect(st);
+                                    msg = Some(m);
+                                } else {
+                                    let result = crate::remote::docker::DockerClient::connect()
+                                        .and_then(|cl| match action {
+                                            docker_ui::DockerConfirmAction::StopDelete => {
+                                                cl.stop_container(&container.name)?;
+                                                cl.remove_container(&container.name)
+                                            }
+                                            docker_ui::DockerConfirmAction::Stop => {
+                                                cl.stop_container(&container.name)
+                                            }
+                                            docker_ui::DockerConfirmAction::Restart => {
+                                                cl.restart_container(&container.name)
+                                            }
+                                        });
+                                    match result {
+                                        Ok(()) => {
+                                            docker_ui::apply_docker_action_result(
+                                                &mut st,
+                                                action,
+                                                &container.name,
+                                            );
+                                            st.adjust_scroll(viewport_h as usize);
+                                            mode = InputMode::DockerSelect(st);
+                                            msg = Some(action.done_msg(&container.name));
+                                        }
+                                        Err(e) => {
+                                            // 失败：列表/光标/滚动/搜索状态保持操作前一致。
+                                            mode = InputMode::DockerSelect(st);
+                                            msg = Some(format!("docker: {e}"));
+                                        }
                                     }
                                 }
                             }
@@ -4615,12 +4684,23 @@ fn run_with_initial_mode(
                                         // DOCKER-EXEC-PORTABLE-3：列表态循环遍历切换容器。
                                         list.move_wrap(n as isize, viewport_h as usize);
                                         if let Some(c) = list.selected() {
-                                            crate::app::docker_ui::spawn_container_detail_load(
-                                                &mut state,
-                                                c.name.clone(),
-                                                list.clone(),
-                                            );
-                                            *scroll = 0;
+                                            if let Some(m) = docker_ui::sudo_source_blocked(
+                                                c.source,
+                                                &c.name,
+                                                "详情预览",
+                                            ) {
+                                                let st = list.clone();
+                                                mode = InputMode::DockerSelect(st);
+                                                msg = Some(m);
+                                            } else {
+                                                crate::app::docker_ui::spawn_container_detail_load(
+                                                    &mut state,
+                                                    c.name.clone(),
+                                                    c.source,
+                                                    list.clone(),
+                                                );
+                                                *scroll = 0;
+                                            }
                                         }
                                     }
                                 }
@@ -4632,12 +4712,23 @@ fn run_with_initial_mode(
                                     } else {
                                         list.move_wrap(-(n as isize), viewport_h as usize);
                                         if let Some(c) = list.selected() {
-                                            crate::app::docker_ui::spawn_container_detail_load(
-                                                &mut state,
-                                                c.name.clone(),
-                                                list.clone(),
-                                            );
-                                            *scroll = 0;
+                                            if let Some(m) = docker_ui::sudo_source_blocked(
+                                                c.source,
+                                                &c.name,
+                                                "详情预览",
+                                            ) {
+                                                let st = list.clone();
+                                                mode = InputMode::DockerSelect(st);
+                                                msg = Some(m);
+                                            } else {
+                                                crate::app::docker_ui::spawn_container_detail_load(
+                                                    &mut state,
+                                                    c.name.clone(),
+                                                    c.source,
+                                                    list.clone(),
+                                                );
+                                                *scroll = 0;
+                                            }
                                         }
                                     }
                                 }
@@ -4719,21 +4810,48 @@ fn run_with_initial_mode(
                             AskPassResult::Retry { password } => {
                                 let op = op.clone();
                                 mode = InputMode::Normal;
-                                #[cfg(unix)]
-                                match crate::privilege::escalate_execute(&op, password.trim()) {
-                                    Ok(()) => {
-                                        msg = Some(format!("提权完成: {}", op.describe()));
-                                        let _tid = state.active;
-                                        refresh_tab_panes(&mut state, _tid);
+                                match op {
+                                    crate::privilege::PrivOp::DockerList { mode: list_mode } => {
+                                        #[cfg(unix)]
+                                        {
+                                            let m = crate::app::exec::start_docker_load(
+                                                &mut state,
+                                                list_mode,
+                                                Some(password.trim().to_owned()),
+                                            );
+                                            msg = Some(m);
+                                        }
+                                        #[cfg(not(unix))]
+                                        {
+                                            let _ = (list_mode, password);
+                                            msg = Some(
+                                                "sudo 读取容器列表仅支持 Unix（Linux/macOS）"
+                                                    .to_owned(),
+                                            );
+                                        }
                                     }
-                                    Err(e) => {
-                                        msg = Some(format!("提权失败: {e}"));
+                                    other => {
+                                        #[cfg(unix)]
+                                        match crate::privilege::escalate_execute(
+                                            &other,
+                                            password.trim(),
+                                        ) {
+                                            Ok(()) => {
+                                                msg =
+                                                    Some(format!("提权完成: {}", other.describe()));
+                                                let _tid = state.active;
+                                                refresh_tab_panes(&mut state, _tid);
+                                            }
+                                            Err(e) => {
+                                                msg = Some(format!("提权失败: {e}"));
+                                            }
+                                        }
+                                        #[cfg(not(unix))]
+                                        {
+                                            let _ = (other, password);
+                                            msg = Some("提权仅支持 Unix（Linux/macOS）".to_owned());
+                                        }
                                     }
-                                }
-                                #[cfg(not(unix))]
-                                {
-                                    let _ = (op, password);
-                                    msg = Some("提权仅支持 Unix（Linux/macOS）".to_owned());
                                 }
                             }
                         }
@@ -5025,10 +5143,12 @@ fn run_with_initial_mode(
                         Outcome::ReopenDockerSelect => {
                             // DOCKER-UI-7：新进入容器列表时清旧驻留状态。
                             state.active_tab_mut().docker_dormant = None;
-                            if let Some((containers, cursor, _)) =
+                            if let Some((containers, cursor, _, list_mode)) =
                                 state.active_tab_mut().docker_return.take()
                             {
-                                let mut st = docker_ui::DockerListState::new(containers);
+                                let mut st = docker_ui::DockerListState::new_with_mode(
+                                    list_mode, containers,
+                                );
                                 st.cursor = cursor;
                                 st.clamp_cursor();
                                 // DOCKER-PREVIEW-SYNC-2：返回容器列表时若预览仍开，
@@ -5039,6 +5159,7 @@ fn run_with_initial_mode(
                                     crate::app::docker_ui::spawn_container_detail_load(
                                         &mut state,
                                         c.name.clone(),
+                                        c.source,
                                         st.clone(),
                                     );
                                 }

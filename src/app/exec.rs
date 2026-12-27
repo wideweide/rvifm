@@ -1789,6 +1789,30 @@ pub(crate) fn register_remote_session(
         .insert(name.to_owned(), std::sync::Arc::from(backend));
 }
 
+/// DOCKER-UI-10：后台按模式加载容器列表（常规 / sudo / 合并）；立即返回加载提示。
+pub(crate) fn start_docker_load(
+    state: &mut AppState,
+    mode: crate::remote::docker::DockerListMode,
+    password: Option<String>,
+) -> String {
+    let (tx, rx) = std::sync::mpsc::channel();
+    state.docker_load_rx = Some(rx);
+    state.active_tab_mut().docker_dormant = None;
+    std::thread::spawn(move || {
+        let res = crate::remote::docker::load_containers_for_mode(mode, password.as_deref());
+        let _ = tx.send(res);
+    });
+    match mode {
+        crate::remote::docker::DockerListMode::Regular => "正在连接 Docker daemon…".to_owned(),
+        crate::remote::docker::DockerListMode::Sudo => {
+            "正在通过 sudo 读取 Docker 容器列表…".to_owned()
+        }
+        crate::remote::docker::DockerListMode::Merge => {
+            "正在合并读取 Docker 容器列表（常规 + sudo）…".to_owned()
+        }
+    }
+}
+
 /// DOCKER-VIEW-POLISH-3：从容器列表/详情预览进入容器根并记住返回位置。
 pub(crate) fn docker_attach_from_list(
     state: &mut AppState,
@@ -1800,12 +1824,17 @@ pub(crate) fn docker_attach_from_list(
         .iter()
         .position(|c| c.name == name)
         .unwrap_or_else(|| list.selected_index().unwrap_or(0));
+    if let Some(c) = list.containers.get(idx)
+        && let Some(msg) = crate::app::docker_ui::sudo_source_blocked(c.source, &c.name, "进入容器")
+    {
+        return msg;
+    }
     let base = state
         .active_tab()
         .focused_location()
         .base_dir()
         .to_path_buf();
-    state.active_tab_mut().docker_return = Some((list.containers.clone(), idx, base));
+    state.active_tab_mut().docker_return = Some((list.containers.clone(), idx, base, list.mode));
     let res = docker_attach(state, name);
     if res.is_ok() {
         // DOCKER-UPLOAD-UX-2：从预览态进入容器时保持对侧预览（与目录列表一致）。
@@ -4969,34 +4998,38 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
             // DOCKER-UI-7：进入新的 Docker 模式前清掉旧驻留覆盖层。
             state.active_tab_mut().docker_dormant = None;
             match parts.next() {
-                None => {
-                    // DOCKER-ASYNC-1：连接/列举移入后台线程，命令 Enter 立即返回，
-                    // 结果由主循环从 docker_load_rx 消费；daemon 慢不冻结 UI。
-                    let (tx, rx) = std::sync::mpsc::channel();
-                    state.docker_load_rx = Some(rx);
-                    std::thread::spawn(move || {
-                        let res = crate::remote::docker::DockerClient::connect()
-                            .and_then(|cl| cl.list_containers())
-                            .map_err(|e| format!("docker: {e}"));
-                        let _ = tx.send(res);
-                    });
-                    Ok(ExecOutcome::Done {
-                        msg: Some("正在连接 Docker daemon…".to_owned()),
-                    })
-                }
-                Some(sub) => match sub {
-                    "attach" => {
-                        let name = parts.next().ok_or_else(|| {
-                            "docker: 用法 :docker attach <容器名>（:docker 无参列出容器）"
-                                .to_owned()
-                        })?;
-                        let m = docker_attach(state, name)?;
-                        Ok(ExecOutcome::Done { msg: Some(m) })
-                    }
-                    other => Err(format!(
-                        "docker: 未知子命令 `{other}`（:docker 列出，:docker attach <容器名> 进入）"
+                None => Ok(ExecOutcome::Done {
+                    msg: Some(start_docker_load(
+                        state,
+                        crate::remote::docker::DockerListMode::Regular,
+                        None,
                     )),
-                },
+                }),
+                Some(sub) => {
+                    if let Some(mode) = crate::remote::docker::DockerListMode::parse_arg(sub) {
+                        if parts.next().is_some() {
+                            return Err(format!(
+                                "docker: `{sub}` 后不接受额外参数（用法 :docker [regular|sudo|merge] 或 :docker attach <容器名>）"
+                            ));
+                        }
+                        return Ok(ExecOutcome::Done {
+                            msg: Some(start_docker_load(state, mode, None)),
+                        });
+                    }
+                    match sub {
+                        "attach" => {
+                            let name = parts.next().ok_or_else(|| {
+                                "docker: 用法 :docker attach <容器名>（:docker [regular|sudo|merge] 列出容器）"
+                                    .to_owned()
+                            })?;
+                            let m = docker_attach(state, name)?;
+                            Ok(ExecOutcome::Done { msg: Some(m) })
+                        }
+                        other => Err(format!(
+                            "docker: 未知子命令 `{other}`（用法 :docker [regular|sudo|merge] 或 :docker attach <容器名>）"
+                        )),
+                    }
+                }
             }
         }
         Some("remote") => {

@@ -959,7 +959,12 @@ pub struct Tab {
     pub archive_preview_inflight: Option<String>,
     /// DOCKER-UI-2：进入容器前保存的容器列表（容器/光标/原目录），
     /// `h` 从容器根返回时恢复。
-    pub(crate) docker_return: Option<(Vec<crate::remote::docker::DockerContainer>, usize, PathBuf)>,
+    pub(crate) docker_return: Option<(
+        Vec<crate::remote::docker::DockerContainer>,
+        usize,
+        PathBuf,
+        crate::remote::docker::DockerListMode,
+    )>,
     /// DOCKER-UI-7：容器列表覆盖层后台驻留（锚定栏 + 列表状态）；焦点回到
     /// 锚定栏时恢复 `DockerSelect`。
     pub(crate) docker_dormant: Option<crate::app::docker_ui::DockerDormant>,

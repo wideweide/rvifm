@@ -134,6 +134,10 @@ pub enum PrivOp {
     CreateDir { path: std::path::PathBuf },
     /// 新建文件。
     CreateFile { path: std::path::PathBuf },
+    /// DOCKER-UI-10：sudo 读取容器列表（常规+sudo 合并模式也经此在提权后读取）。
+    DockerList {
+        mode: crate::remote::docker::DockerListMode,
+    },
 }
 
 impl PrivOp {
@@ -149,6 +153,9 @@ impl PrivOp {
             }
             PrivOp::CreateDir { path } => ("mkdir", vec!["-p".into(), path.into()]),
             PrivOp::CreateFile { path } => ("touch", vec![path.into()]),
+            // DockerList 由 AskPass 分支专用 `sudo_capture_with_password` 执行；
+            // 此处仅满足穷尽匹配，不会被 escalate_execute 调用。
+            PrivOp::DockerList { .. } => ("true", Vec::new()),
         }
     }
 
@@ -161,6 +168,9 @@ impl PrivOp {
             PrivOp::Copy { from, to } => format!("复制 {} → {}", from.display(), to.display()),
             PrivOp::CreateDir { path } => format!("新建目录 {}", path.display()),
             PrivOp::CreateFile { path } => format!("新建文件 {}", path.display()),
+            PrivOp::DockerList { mode } => {
+                format!("读取 sudo Docker 容器列表（{}模式）", mode.label())
+            }
         }
     }
 
@@ -177,6 +187,7 @@ impl PrivOp {
             PrivOp::Copy { from, to } => ("cmd.exe", format!("/c copy /y {} {}", q(from), q(to))),
             PrivOp::CreateDir { path } => ("cmd.exe", format!("/c mkdir {}", q(path))),
             PrivOp::CreateFile { path } => ("cmd.exe", format!("/c type nul > {}", q(path))),
+            PrivOp::DockerList { .. } => ("cmd.exe", "/c exit 0".to_owned()),
         }
     }
 }
@@ -200,6 +211,56 @@ pub fn create_wrapper_script(
     std::fs::write(&path, script)?;
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700))?;
     Ok(path)
+}
+
+/// DOCKER-UI-10：用给定密码以 `sudo -A` 执行任意只读命令并捕获输出。
+/// 复用 M12 askpass FIFO/wrapper 机制（密码只经内存 FIFO 传递，不落盘）；
+/// 调用方负责判断退出码与解析 stdout；不经 shell，argv 原样传递。
+#[cfg(unix)]
+pub fn sudo_capture_with_password(
+    program: &str,
+    args: &[&str],
+    password: &str,
+) -> Result<std::process::Output, String> {
+    use std::process::Command;
+
+    let fifo = askpass_fifo_path();
+    create_fifo(&fifo).map_err(|e| format!("askpass FIFO 创建失败: {e}"))?;
+    let exe = std::env::current_exe().unwrap_or_else(|_| "rvifm".into());
+    let wrapper = match create_wrapper_script(&exe, &fifo) {
+        Ok(w) => w,
+        Err(e) => {
+            cleanup_fifo(&fifo);
+            return Err(format!("askpass wrapper 生成失败: {e}"));
+        }
+    };
+    let mut cmd = Command::new("sudo");
+    cmd.arg("-A")
+        .arg(program)
+        .args(args)
+        .env("SUDO_ASKPASS", &wrapper)
+        .env("LC_ALL", "C")
+        .env("LANG", "C")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    let child = match cmd.spawn() {
+        Ok(c) => c,
+        Err(e) => {
+            cleanup_fifo(&fifo);
+            let _ = std::fs::remove_file(&wrapper);
+            return Err(format!("sudo 启动失败: {e}"));
+        }
+    };
+    let fifo_for_writer = fifo.clone();
+    let pw = password.to_owned();
+    std::thread::spawn(move || {
+        let _ = write_password_to_fifo(&fifo_for_writer, &pw);
+    });
+    let output = child.wait_with_output();
+    cleanup_fifo(&fifo);
+    let _ = std::fs::remove_file(&wrapper);
+    output.map_err(|e| format!("sudo 等待失败: {e}"))
 }
 
 /// 用给定密码以 `sudo -A` 重试单个操作（M12-3）。

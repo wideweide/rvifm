@@ -4572,6 +4572,25 @@ append_rules = [
 
 **门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §261 验证。
 
+## DOCKER-UI-10 — 容器列表三种读取模式与来源标识（2026-12-27 用户反馈；见 DOCKER-CONTRACT §1/§10.1/§10.9 / NOTES 同名节）
+
+**来源**：用户系统安装 podman，当前 `DOCKER_HOST`/`docker` 指向用户 rootless，`sudo docker` 指向上游 rootful，两套容器列表不同；要求增加参数支持三种模式：常规加载、sudo 读取列表、合并读取列表，并在列表状态列位置增加标识区分两种容器。
+
+**MUST**
+
+1. **DUI10-1 三种模式入口**：`:docker`（等价 `:docker regular` / `:docker --regular`）保持现有常规加载；`:docker sudo`（或 `--sudo`）通过 `sudo` 读取 root 侧容器列表；`:docker merge`（或 `--merge`）同时读取常规与 sudo 两套列表并按“常规在前、sudo 在后”顺序合并；`:docker attach <name>` 与既有行为保留。读取均在后台线程执行，命令 Enter 立即返回加载提示，期间 UI 保持响应；失败给可读错误且不改变原 TUI 状态。
+2. **DUI10-2 sudo 读取与认证**：sudo 模式通过固定 argv 的 CLI `docker ps -a --no-trunc --size --format json`（`sudo` 非交互优先 `-n`，`LC_ALL=C`）读取，不经 shell、不拼接用户输入；若返回需要密码，转入既有 AskPass 密码输入模式（取消干净中止、状态不变）；确认后经 `sudo -A` + `rvifm --askpass` 在后台读取。非 Unix 平台给可读不支持提示。合并模式任一来源失败返回可读错误，不产生半合并列表。
+3. **DUI10-3 JSON 解析与来源字段**：兼容 Docker/Podman 的 JSON 数组与逐行 JSON，解析容器 ID、名称（去前导 `/`，缺失回退短 ID）、镜像、状态（映射 `●`/`○`/`◌`）、创建时间、可写层大小（不可得 `—`）；每个条目携带来源 `Regular` / `Sudo`。解析失败给可读错误（不 panic）。
+4. **DUI10-4 来源标识与状态保持**：`sudo` 与 `merge` 模式在容器列表状态列（状态图标后）显示来源标识 `U`（常规/当前用户）或 `S`（sudo/root），不只靠颜色；常规模式不显示来源标识、既有列宽/样式不变。来源随条目贯穿搜索/过滤/复制/预览态列表/`DockerDormant`/`docker_return` 返回列表保持；合并列表保留两套来源顺序。
+5. **DUI10-5 来源边界与安全**：`sudo` 来源条目在 DOCKER-UI-10 支持列出、搜索/过滤与复制（`yy`/`yc`/`yn`/`yf`）；进入容器、详情预览 `w`、日志 `L`、shell `s`、停止/重启/删除确认对 `sudo` 来源给出可读提示且不执行，不得误操作常规侧同名容器；常规来源条目全部既有行为不变。
+6. **DUI10-6 回归与文档**：解析/模式参数/后台加载与 AskPass 密码流/来源标识渲染/来源保持/来源边界回归；同步 DOCKER-CONTRACT、ACCEPTANCE §262、NOTES/TASKS/STATE/PLAN、GUIDE 与 help.txt；L0 全过。
+
+**SIMPLIFIED**：三种模式仅通过 `:docker` 命令参数选择，不新增配置项或 CLI 启动参数；sudo 列表走 CLI 而非 rootful API socket；合并列表不去重；不新增后台守护进程。
+
+**OUT_OF_SCOPE**：sudo 来源容器的进入浏览（`DockerFs` 文件操作）、详情预览、日志、shell 与生命周期操作（后续任务）；自动探测/切换 rootless/rootful socket；Windows 提权读取；容器列表排序模式。
+
+**门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §262 验证。
+
 ## HELP-VIM — `:help` 对齐 view 模式导航与 Esc 两段语义（2026-12-21 用户确认；见 NOTES「HELP-VIM」）
 
 **来源**：HELP-UX 人工验证通过后，用户要求 `:help` 对齐 vim/view 模式：`gg` 到顶部、`G` 到底部、显示当前行数/总行数；且 `n/N` 循环后 `Esc` 直接退出，应为先清空搜索高亮、再按 `Esc` 才返回。

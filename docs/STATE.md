@@ -2,20 +2,20 @@
 
 > 本文件是中断恢复的锚点：只回答“现在跑到哪、下一步是什么”。需求定义见 [SPEC.md](SPEC.md)，任务清单见 [TASKS.md](TASKS.md)，决策理由见 [NOTES.md](NOTES.md)，评估结论见 [REVIEW.md](REVIEW.md)。历史批次详情见 TASKS / NOTES 与 git log，本文件不累积流水账。
 
-- **更新时间**：2026-12-27（DOCKER-UI-9 完成）
+- **更新时间**：2026-12-27（DOCKER-UI-10 完成）
 - **完成口径**：任务列表清空指 `docs/TASKS.md` 中所有任务全部勾选或明确 `deferred`（AGENTS §3 停止条件 4）；此时输出收尾报告并停止，不自动 bump/tag/Release/publish（SPEC REL-8）。M0–M126 及此前维护批次已完成关闭；**v1.7.0 已发布（GitHub Release 三 musl 归档 + SHA256SUMS，2026-12-25；crates.io 仍停 1.6.0）**。
-- **当前阶段**：**DOCKER-UI-9 1/1 完成**（远端文件/目录 `w` 预览防抖到期后由后台线程读取，UI 事件循环不阻塞；同 key 在途去重、结果按 tab/当前逻辑 key 校验应用、过期结果丢弃并清理临时副本；目录快照/文件临时副本/viewer fallback 仅在 key 匹配当前焦点条目时渲染，不匹配显示逻辑标题「预览准备中…」占位）；此前 DOCKER-UI-8/7/6、DOCKER-PREVIEW-SYNC / UPLOAD-UX / EXEC-PORTABLE / VIEW-POLISH / PREVIEW-FIX / ASYNC、REL-9 均完成；M0–M126 及此前维护批次已关闭；DOCKER-UI-5 5-4/5-5/5-9/S-M deferred，DU3-M/DU4-M/DU5-M/DUI9-M 等人工 deferred 不阻塞。
-- **已完成**：DOCKER-UI-9-1、DOCKER-UI-8-1、DOCKER-UI-7-1、DOCKER-UI-6-1、DOCKER-PREVIEW-SYNC-1..3、DOCKER-UPLOAD-UX-1..4、DOCKER-EXEC-PORTABLE-1..4、DOCKER-VIEW-POLISH-1..4、DOCKER-PREVIEW-FIX-1..4、DOCKER-ASYNC-1..4、REL-9-1/9-2、CI-FIX-12 四项跨平台测试夹具修复（Windows 3 + macOS 1）；DOCKER-UI-5-1/5-2/5-3/5-6/5-7/5-8、DOCKER-UI-4-1..4-4、DOCKER-UI-3-1..3-5、DOCKER-AUDIT-3 exec 列表 1 万条上限。
-- **当前任务**：无（截至 DOCKER-UI-9；仅剩需用户决策的 crates.io publish、I18N 翻译；DOCKER-* 与 DUI6-M/DUI7-M/DUI8-M/DUI9-M 真实终端/daemon 复验人工 deferred）。
-- **下一步**：1) 无待执行自动任务（截至 DOCKER-UI-9）；用户重编后可复测：容器目录/文件 `w` 预览加载不再卡住 `j/k`、快速滚动后高亮与对侧预览一致；容器目录/文件占位标题与目录列表样式；容器列表 `Tab` 驻留与标题/预览高亮；并回传 `RVIFM_PERF_LOG`；2) crates.io 是否发布、是否发起 I18N-TRANSLATE 由用户决定。
+- **当前阶段**：**DOCKER-UI-10 1/1 完成**（`:docker [regular|sudo|merge]` 三种列表读取模式：常规保持、sudo 经固定 argv CLI + 既有 AskPass 密码流后台读取、合并常规在前 sudo 在后；Docker/Podman JSON 解析与来源字段；sudo/merge 状态列 `U`/`S` 文本标识；sudo 来源支持列出/搜索/复制，进入/详情/日志/shell/停止重启删除给可读提示不误操作）；此前 DOCKER-UI-9/8/7/6、DOCKER-PREVIEW-SYNC / UPLOAD-UX / EXEC-PORTABLE / VIEW-POLISH / PREVIEW-FIX / ASYNC、REL-9 均完成；M0–M126 及此前维护批次已关闭；DOCKER-UI-5 5-4/5-5/5-9/S-M deferred，DU3-M/DU4-M/DU5-M/DUI9-M/DUI10-M 等人工 deferred 不阻塞。
+- **已完成**：DOCKER-UI-10-1、DOCKER-UI-9-1、DOCKER-UI-8-1、DOCKER-UI-7-1、DOCKER-UI-6-1、DOCKER-PREVIEW-SYNC-1..3、DOCKER-UPLOAD-UX-1..4、DOCKER-EXEC-PORTABLE-1..4、DOCKER-VIEW-POLISH-1..4、DOCKER-PREVIEW-FIX-1..4、DOCKER-ASYNC-1..4、REL-9-1/9-2、CI-FIX-12 四项跨平台测试夹具修复（Windows 3 + macOS 1）；DOCKER-UI-5-1/5-2/5-3/5-6/5-7/5-8、DOCKER-UI-4-1..4-4、DOCKER-UI-3-1..3-5、DOCKER-AUDIT-3 exec 列表 1 万条上限。
+- **当前任务**：无（截至 DOCKER-UI-10；仅剩需用户决策的 crates.io publish、I18N 翻译；DOCKER-* 与 DUI6-M/DUI7-M/DUI8-M/DUI9-M/DUI10-M 真实终端/daemon 复验人工 deferred）。
+- **下一步**：1) 无待执行自动任务（截至 DOCKER-UI-10）；用户重编后可复测：`:docker`/`:docker sudo`/`:docker merge`（`--` 别名同）、状态列 `U`/`S` 来源标识、sudo 密码 AskPass、sudo 来源边界提示与既有预览/驻留行为；并回传 `RVIFM_PERF_LOG`；2) crates.io 是否发布、是否发起 I18N-TRANSLATE 由用户决定。
 - **阻塞项**：无（自动化环境无真实 Docker daemon / 真实终端，相关验收按人工 deferred 记录）。
 - **预算**：控制原则见 AGENTS §3（一轮一任务、只注入相关 SPEC 片段、同一任务 3 轮不过验收即 deferred、预算不足时按 MDO 落地并暂停）。
-- **最近 L1 CI**：tag run `51702702362`（`v1.7.0`）全绿（test×3 + fuzz + supply-chain + release×3 + release-checksums；macOS runner 中断后重跑通过）；main run `51701600110`（`608230c`）全绿；DOCKER-UI-9 push 的 L1 结论未核对（异步，不阻塞）。
-- **L0 本地门禁**：`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo build`、`cargo test -j 1 -- --test-threads=1`（隔离 HOME：1277 lib + 14 CLI）、`--version`/`--help`、`python3 scripts/harness_check.py .` 全过（DOCKER-UI-9 提交前）；Release v1.7.0 三归档 SHA256SUMS 3 行 `sha256sum -c` 通过。
+- **最近 L1 CI**：tag run `51702702362`（`v1.7.0`）全绿（test×3 + fuzz + supply-chain + release×3 + release-checksums；macOS runner 中断后重跑通过）；main run `51701600110`（`608230c`）全绿；DOCKER-UI-10 push 的 L1 结论未核对（异步，不阻塞）。
+- **L0 本地门禁**：`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo build`、`cargo test -j 1 -- --test-threads=1`（隔离 HOME：1284 lib + 14 CLI）、`--version`/`--help`、`python3 scripts/harness_check.py .` 全过（DOCKER-UI-10 提交前）；Release v1.7.0 三归档 SHA256SUMS 3 行 `sha256sum -c` 通过。
 
 ## 人工 deferred（不阻塞，可随时补验）
 
-- 最近批次：**DUI9-M** 真实 Docker daemon 与真实终端复验远端预览后台加载、快速 `j/k` 响应与高亮/预览一致；**DUI8-M** 真实 Docker daemon 与真实终端复验容器目录/文件 `w` 占位标题与焦点样式/无边框、就绪切换与目录预览对齐目录列表；**DUI7-M** 真实终端复验容器列表 `Tab` 后台驻留（覆盖层留原栏失焦样式、对侧 `yy`/`p`、恢复列表状态）、锚定栏鼠标点击恢复与标题/预览高亮；**DUI6-M** 真实终端复验容器列表标题样式与 `DockerPreview` `Tab` 双向高亮；**DOCKER-ASYNC-M / DA-M** 真实 Docker daemon 复验 `:docker` 后台加载与 5 秒超时降级、采集 `docker_call` 阶段日志；**DOCKER-UI-5-M / DU5-M** 真实 Docker daemon 与真实终端复验粘贴/右栏打开/目录预览/tmux 窗口/预览切换；**DOCKER-UI-4-M / DU4-M** parity/stats/焦点/搜索/过滤/粘贴；**DOCKER-UI-3-M / DU3-M** 容器列表/预览/日志/shell/确认；**DU-M** 真实容器复验 DOCKER-UI-2 三项；**ZM-M** 真实终端最大化；**PR-2** 反复重载采样；历史人工项见 TASKS 中 `[deferred]` 与 ACCEPTANCE 未勾项。
+- 最近批次：**DUI10-M** 真实 podman rootless/rootful 与 `sudo` 密码输入复验 `:docker sudo`/`merge` 与来源标识；**DUI9-M** 真实 Docker daemon 与真实终端复验远端预览后台加载、快速 `j/k` 响应与高亮/预览一致；**DUI8-M** 真实 Docker daemon 与真实终端复验容器目录/文件 `w` 占位标题与焦点样式/无边框、就绪切换与目录预览对齐目录列表；**DUI7-M** 真实终端复验容器列表 `Tab` 后台驻留（覆盖层留原栏失焦样式、对侧 `yy`/`p`、恢复列表状态）、锚定栏鼠标点击恢复与标题/预览高亮；**DUI6-M** 真实终端复验容器列表标题样式与 `DockerPreview` `Tab` 双向高亮；**DOCKER-ASYNC-M / DA-M** 真实 Docker daemon 复验 `:docker` 后台加载与 5 秒超时降级、采集 `docker_call` 阶段日志；**DOCKER-UI-5-M / DU5-M** 真实 Docker daemon 与真实终端复验粘贴/右栏打开/目录预览/tmux 窗口/预览切换；**DOCKER-UI-4-M / DU4-M** parity/stats/焦点/搜索/过滤/粘贴；**DOCKER-UI-3-M / DU3-M** 容器列表/预览/日志/shell/确认；**DU-M** 真实容器复验 DOCKER-UI-2 三项；**ZM-M** 真实终端最大化；**PR-2** 反复重载采样；历史人工项见 TASKS 中 `[deferred]` 与 ACCEPTANCE 未勾项。
 - 长期项（TASKS 仍 deferred）：M91-6、M94-3、I18N-4 / I18N-5、IME-FOCUS-4。
 - 详细条目与实际状态以 `docs/TASKS.md` 中 `[deferred]` 与 `docs/ACCEPTANCE.md` 未勾项为准。
 

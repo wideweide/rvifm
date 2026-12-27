@@ -3265,7 +3265,9 @@ pub(crate) fn render_docker_select_list(
     let max_start = total.saturating_sub(view_h);
     start = start.min(max_start);
     let attr_w = 7 + date_fmt.map(|f| 1 + f.width()).unwrap_or(0);
-    let prefix_w = 1 + 1 + 1 + 1 + 1;
+    // DOCKER-UI-10：sudo/merge 模式状态图标后增加来源标识 U/S（常规模式保持原列宽）。
+    let show_source = list.mode != crate::remote::docker::DockerListMode::Regular;
+    let prefix_w = 1 + 1 + 1 + 1 + 1 + usize::from(show_source);
     let name_budget = inner_w.saturating_sub(prefix_w + attr_w + 1);
     let mut lines: Vec<Line<'static>> = Vec::new();
     for (pos, &idx) in visible.iter().enumerate().skip(start).take(view_h) {
@@ -3282,9 +3284,19 @@ pub(crate) fn render_docker_select_list(
         let mut spans: Vec<Span<'static>> = vec![
             Span::from(LIST_LEADING_BLANK),
             Span::styled(c.run_state.icon().to_owned(), Style::new().fg(state_color)),
-            Span::from(format!(" {CONTAINER_ICON} ")),
-            Span::from(clipped.clone()),
         ];
+        if show_source {
+            let source_color = match c.source {
+                crate::remote::docker::ContainerSource::Regular => Color::Cyan,
+                crate::remote::docker::ContainerSource::Sudo => Color::Magenta,
+            };
+            spans.push(Span::styled(
+                c.source.marker().to_owned(),
+                Style::new().fg(source_color).add_modifier(Modifier::BOLD),
+            ));
+        }
+        spans.push(Span::from(format!(" {CONTAINER_ICON} ")));
+        spans.push(Span::from(clipped.clone()));
         let used = prefix_w + unicode_width::UnicodeWidthStr::width(clipped.as_str());
         let size_text = c
             .size_rw

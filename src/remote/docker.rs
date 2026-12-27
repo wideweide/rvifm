@@ -87,6 +87,75 @@ impl ContainerRunState {
     }
 }
 
+/// DOCKER-UI-10：`docker` 容器列表读取模式（命令参数选择）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum DockerListMode {
+    /// 常规：当前 `DOCKER_HOST`/用户上下文（rootless podman 或普通 docker）。
+    #[default]
+    Regular,
+    /// sudo 读取 root 侧列表（rootful podman/docker）。
+    Sudo,
+    /// 合并读取：常规列表在前、sudo 列表在后。
+    Merge,
+}
+
+impl DockerListMode {
+    pub(crate) fn parse_arg(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "regular" | "--regular" => Some(Self::Regular),
+            "sudo" | "--sudo" => Some(Self::Sudo),
+            "merge" | "--merge" => Some(Self::Merge),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Regular => "常规",
+            Self::Sudo => "sudo",
+            Self::Merge => "合并",
+        }
+    }
+}
+
+/// DOCKER-UI-10：容器列表条目来源（状态列文本标识区分，不只靠颜色）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ContainerSource {
+    /// 常规加载（当前用户上下文）。
+    #[default]
+    Regular,
+    /// sudo 读取（root 侧列表）。
+    Sudo,
+}
+
+impl ContainerSource {
+    /// 状态列来源标识单字符：常规 `U` / sudo `S`。
+    pub(crate) fn marker(self) -> &'static str {
+        match self {
+            Self::Regular => "U",
+            Self::Sudo => "S",
+        }
+    }
+
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Regular => "常规",
+            Self::Sudo => "sudo",
+        }
+    }
+}
+
+/// DOCKER-UI-10：后台列表加载结果（Ready = 可进入列表；SudoPasswordRequired = 转 AskPass）。
+pub(crate) enum DockerLoadOutcome {
+    Ready {
+        mode: DockerListMode,
+        containers: Vec<DockerContainer>,
+    },
+    SudoPasswordRequired {
+        mode: DockerListMode,
+    },
+}
+
 /// `:docker` 选择器条目（DOCKER-CONTRACT §10.1 列数据）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct DockerContainer {
@@ -99,6 +168,8 @@ pub(crate) struct DockerContainer {
     /// 容器可写层大小（`SizeRw`）；未知 None。
     pub size_rw: Option<i64>,
     pub run_state: ContainerRunState,
+    /// DOCKER-UI-10：来源（常规 / sudo）。
+    pub source: ContainerSource,
 }
 
 impl DockerContainer {
@@ -1421,6 +1492,7 @@ impl DockerClient {
                     created: c.created.unwrap_or(0),
                     size_rw: c.size_rw,
                     run_state: classify_state_str(&state_text),
+                    source: ContainerSource::Regular,
                 }
             })
             .collect())
@@ -1667,6 +1739,371 @@ impl DockerClient {
         self.fill_detail_runtime(&mut detail, name);
         Ok(detail)
     }
+}
+
+// ── DOCKER-UI-10：三种列表读取模式与 sudo CLI JSON 解析 ───────────────────
+
+/// 固定 sudo CLI 参数（不经 shell、不拼接用户输入）。
+fn sudo_ps_args() -> Vec<&'static str> {
+    vec!["ps", "-a", "--no-trunc", "--size", "--format", "json"]
+}
+
+/// sudo `-n` stderr 是否表示需要密码/交互终端（Locale 固定 C）。
+pub(crate) fn sudo_needs_password(stderr: &str) -> bool {
+    let s = stderr.to_ascii_lowercase();
+    [
+        "password is required",
+        "a terminal is required",
+        "no tty present",
+        "askpass",
+        "需要密码",
+    ]
+    .iter()
+    .any(|m| s.contains(m))
+}
+
+fn compact_stderr(stderr: &str) -> String {
+    let text = stderr.trim();
+    if text.is_empty() {
+        return "无错误输出".to_owned();
+    }
+    text.lines()
+        .take(4)
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect::<Vec<_>>()
+        .join(" | ")
+}
+
+enum SudoListResult {
+    Ready(Vec<DockerContainer>),
+    PasswordRequired,
+}
+
+#[cfg(unix)]
+fn sudo_containers(password: Option<&str>) -> Result<SudoListResult, String> {
+    let args = sudo_ps_args();
+    let output = match password {
+        Some(pw) => crate::privilege::sudo_capture_with_password("docker", &args, pw)?,
+        None => std::process::Command::new("sudo")
+            .arg("-n")
+            .arg("docker")
+            .args(&args)
+            .env("LC_ALL", "C")
+            .env("LANG", "C")
+            .stdin(std::process::Stdio::null())
+            .output()
+            .map_err(|e| format!("docker: sudo 启动失败: {e}"))?,
+    };
+    if output.status.success() {
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let containers = parse_ps_json(&stdout, ContainerSource::Sudo)?;
+        Ok(SudoListResult::Ready(containers))
+    } else {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        if password.is_none() && sudo_needs_password(&stderr) {
+            Ok(SudoListResult::PasswordRequired)
+        } else {
+            Err(format!(
+                "docker: sudo docker ps 失败（{}）: {}",
+                output.status,
+                compact_stderr(&stderr)
+            ))
+        }
+    }
+}
+
+#[cfg(not(unix))]
+fn sudo_containers(_password: Option<&str>) -> Result<SudoListResult, String> {
+    Err("docker: sudo 读取容器列表仅支持 Unix（Linux/macOS）".to_owned())
+}
+
+fn regular_containers() -> Result<Vec<DockerContainer>, String> {
+    DockerClient::connect()
+        .and_then(|cl| cl.list_containers())
+        .map_err(|e| format!("docker: {e}"))
+}
+
+/// DOCKER-UI-10：按模式后台加载容器列表（纯后端调用，可在工作线程执行）。
+pub(crate) fn load_containers_for_mode(
+    mode: DockerListMode,
+    password: Option<&str>,
+) -> Result<DockerLoadOutcome, String> {
+    match mode {
+        DockerListMode::Regular => {
+            let containers = regular_containers()?;
+            Ok(DockerLoadOutcome::Ready { mode, containers })
+        }
+        DockerListMode::Sudo => match sudo_containers(password)? {
+            SudoListResult::Ready(containers) => Ok(DockerLoadOutcome::Ready { mode, containers }),
+            SudoListResult::PasswordRequired => {
+                Ok(DockerLoadOutcome::SudoPasswordRequired { mode })
+            }
+        },
+        DockerListMode::Merge => {
+            let mut containers = regular_containers()?;
+            match sudo_containers(password)? {
+                SudoListResult::Ready(sudo) => {
+                    containers.extend(sudo);
+                    Ok(DockerLoadOutcome::Ready { mode, containers })
+                }
+                SudoListResult::PasswordRequired => {
+                    Ok(DockerLoadOutcome::SudoPasswordRequired { mode })
+                }
+            }
+        }
+    }
+}
+
+fn json_field<'a>(value: &'a serde_json::Value, keys: &[&str]) -> Option<&'a serde_json::Value> {
+    let obj = value.as_object()?;
+    for key in keys {
+        if let Some(v) = obj.get(*key) {
+            return Some(v);
+        }
+    }
+    obj.iter()
+        .find(|(k, _)| keys.iter().any(|want| k.eq_ignore_ascii_case(want)))
+        .map(|(_, v)| v)
+}
+
+fn json_field_string(value: &serde_json::Value, keys: &[&str]) -> Option<String> {
+    match json_field(value, keys)? {
+        serde_json::Value::String(s) => {
+            let s = s.trim();
+            (!s.is_empty()).then(|| s.to_owned())
+        }
+        serde_json::Value::Number(n) => Some(n.to_string()),
+        _ => None,
+    }
+}
+
+fn json_field_name(value: &serde_json::Value) -> Option<String> {
+    let raw = match json_field(value, &["Names", "Name"])? {
+        serde_json::Value::Array(arr) => arr.iter().find_map(|x| x.as_str())?,
+        serde_json::Value::String(s) => s.split(',').next().unwrap_or(""),
+        _ => return None,
+    };
+    let name = raw.trim().trim_start_matches('/').trim();
+    (!name.is_empty()).then(|| name.to_owned())
+}
+
+fn parse_created_cli(raw: &str) -> i64 {
+    let s = raw.trim();
+    if s.is_empty() {
+        return 0;
+    }
+    if let Ok(ts) = s.parse::<jiff::Timestamp>() {
+        return ts.as_second();
+    }
+    // Docker CLI `CreatedAt` 形态：`YYYY-MM-DD HH:MM:SS +ZZZZ TZ`。
+    let mut parts = s.split_whitespace();
+    let (Some(date), Some(time)) = (parts.next(), parts.next()) else {
+        return 0;
+    };
+    let mut dp = date.split('-');
+    let mut tp = time.split(':');
+    let parsed = (
+        dp.next().and_then(|x| x.parse::<i16>().ok()),
+        dp.next().and_then(|x| x.parse::<i8>().ok()),
+        dp.next().and_then(|x| x.parse::<i8>().ok()),
+        tp.next().and_then(|x| x.parse::<i8>().ok()),
+        tp.next().and_then(|x| x.parse::<i8>().ok()),
+        tp.next().and_then(|x| x.parse::<i8>().ok()),
+    );
+    let (Some(y), Some(mo), Some(d), Some(h), Some(mi), Some(se)) = parsed else {
+        return 0;
+    };
+    let offset_secs = parts.next().map(parse_tz_offset).unwrap_or(0);
+    let Ok(dt) = jiff::civil::DateTime::new(y, mo, d, h, mi, se, 0) else {
+        return 0;
+    };
+    let Ok(zoned) = dt.to_zoned(jiff::tz::TimeZone::UTC) else {
+        return 0;
+    };
+    zoned.timestamp().as_second() - offset_secs
+}
+
+fn parse_tz_offset(raw: &str) -> i64 {
+    let t = raw.trim();
+    if t == "UTC" || t == "GMT" || t == "Z" {
+        return 0;
+    }
+    let Some(sign) = t.chars().next().filter(|c| *c == '+' || *c == '-') else {
+        return 0;
+    };
+    let digits: String = t
+        .chars()
+        .skip(1)
+        .take_while(|c| c.is_ascii_digit())
+        .collect();
+    if digits.len() < 4 {
+        return 0;
+    }
+    let hours: i64 = digits[0..2].parse().unwrap_or(0);
+    let mins: i64 = digits[2..4].parse().unwrap_or(0);
+    let secs = hours * 3600 + mins * 60;
+    if sign == '-' { -secs } else { secs }
+}
+
+fn json_field_created(value: &serde_json::Value) -> i64 {
+    let Some(v) = json_field(value, &["CreatedAt", "Created", "CreatedTime"]) else {
+        return 0;
+    };
+    match v {
+        serde_json::Value::Number(n) => {
+            let raw = n.as_i64().unwrap_or(0);
+            if raw > 100_000_000_000 {
+                raw / 1_000_000_000
+            } else {
+                raw
+            }
+        }
+        serde_json::Value::String(s) => parse_created_cli(s),
+        _ => 0,
+    }
+}
+
+fn parse_cli_size(raw: &str) -> Option<i64> {
+    let first = raw.trim().trim_matches('"').split_whitespace().next()?;
+    let mut num = String::new();
+    let mut unit = String::new();
+    for ch in first.chars() {
+        if ch.is_ascii_digit() || ch == '.' || (ch == '-' && num.is_empty() && unit.is_empty()) {
+            if unit.is_empty() {
+                num.push(ch);
+            }
+        } else if ch.is_ascii_alphabetic() {
+            unit.push(ch);
+        }
+    }
+    let val: f64 = num.parse().ok()?;
+    if val < 0.0 {
+        return None;
+    }
+    let mult = match unit.to_ascii_lowercase().as_str() {
+        "" | "b" => 1.0,
+        "k" | "kb" => 1_000.0,
+        "m" | "mb" => 1_000_000.0,
+        "g" | "gb" => 1_000_000_000.0,
+        "t" | "tb" => 1_000_000_000_000.0,
+        "ki" | "kib" => 1024.0,
+        "mi" | "mib" => 1024.0 * 1024.0,
+        "gi" | "gib" => 1024.0 * 1024.0 * 1024.0,
+        "ti" | "tib" => 1024.0 * 1024.0 * 1024.0 * 1024.0,
+        _ => return None,
+    };
+    Some((val * mult).round() as i64)
+}
+
+fn json_field_size(value: &serde_json::Value) -> Option<i64> {
+    let v = json_field(value, &["SizeRw", "sizeRw", "Size", "size"])?;
+    match v {
+        serde_json::Value::Number(n) => n
+            .as_u64()
+            .map(|x| x as i64)
+            .or_else(|| n.as_i64())
+            .filter(|x| *x >= 0),
+        serde_json::Value::String(s) => parse_cli_size(s),
+        serde_json::Value::Object(obj) => {
+            let nested = serde_json::Value::Object(obj.clone());
+            json_field(&nested, &["RwSize", "rwSize", "Size", "size"]).and_then(|x| match x {
+                serde_json::Value::Number(n) => n
+                    .as_u64()
+                    .map(|v| v as i64)
+                    .or_else(|| n.as_i64())
+                    .filter(|v| *v >= 0),
+                serde_json::Value::String(s) => parse_cli_size(s),
+                _ => None,
+            })
+        }
+        _ => None,
+    }
+}
+
+fn parse_ps_container(
+    value: &serde_json::Value,
+    source: ContainerSource,
+) -> Option<DockerContainer> {
+    let id = json_field_string(value, &["ID", "Id"]).unwrap_or_default();
+    let name = json_field_name(value)
+        .or_else(|| (!id.is_empty()).then(|| id.chars().take(12).collect()))
+        .filter(|n: &String| !n.is_empty())?;
+    let status_raw = json_field_string(value, &["Status", "status"]);
+    let state_raw = json_field_string(value, &["State", "state"]);
+    let status = status_raw
+        .clone()
+        .or_else(|| state_raw.clone())
+        .unwrap_or_else(|| "unknown".to_owned());
+    let run_state = if let Some(state) = state_raw.as_deref() {
+        classify_state_str(state)
+    } else if let Some(st) = status_raw.as_deref() {
+        let low = st.trim().to_ascii_lowercase();
+        if low.starts_with("up") || low.contains("running") {
+            ContainerRunState::Running
+        } else if low.starts_with("exited")
+            || low.starts_with("created")
+            || low.starts_with("dead")
+            || low.starts_with("stopped")
+        {
+            ContainerRunState::Stopped
+        } else {
+            ContainerRunState::Other
+        }
+    } else {
+        ContainerRunState::Other
+    };
+    Some(DockerContainer {
+        name,
+        id,
+        status,
+        image: json_field_string(value, &["Image", "image"]).unwrap_or_default(),
+        created: json_field_created(value),
+        size_rw: json_field_size(value),
+        run_state,
+        source,
+    })
+}
+
+/// 解析 `docker ps --format json`（数组或逐行 JSON，兼容 Podman 字段差异）。
+pub(crate) fn parse_ps_json(
+    raw: &str,
+    source: ContainerSource,
+) -> Result<Vec<DockerContainer>, String> {
+    let text = raw.trim();
+    if text.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut items: Vec<serde_json::Value> = Vec::new();
+    match serde_json::from_str::<serde_json::Value>(text) {
+        Ok(serde_json::Value::Array(arr)) => items = arr,
+        Ok(obj @ serde_json::Value::Object(_)) => items.push(obj),
+        Ok(_) => return Err("docker: docker ps JSON 顶层既非数组也非对象".to_owned()),
+        Err(_) => {
+            for (i, line) in text.lines().enumerate() {
+                let line = line.trim();
+                if line.is_empty() {
+                    continue;
+                }
+                let v: serde_json::Value = serde_json::from_str(line)
+                    .map_err(|e| format!("docker: docker ps JSON 第 {} 行解析失败: {e}", i + 1))?;
+                match v {
+                    serde_json::Value::Object(_) => items.push(v),
+                    serde_json::Value::Array(arr) => items.extend(arr),
+                    _ => return Err("docker: docker ps 输出包含非对象 JSON".to_owned()),
+                }
+            }
+        }
+    }
+    let parsed_count = items.len();
+    let containers: Vec<DockerContainer> = items
+        .iter()
+        .filter_map(|v| parse_ps_container(v, source))
+        .collect();
+    if parsed_count > 0 && containers.is_empty() {
+        return Err("docker: docker ps JSON 缺少可识别容器字段".to_owned());
+    }
+    Ok(containers)
 }
 
 /// 把 bollard 错误分类为可读 [`RemoteError`]（DOCKER-CONTRACT §7）。
@@ -2261,5 +2698,115 @@ mod tests {
             sanitize_clipboard_text("x\u{1b}[31mred\u{1b}[0m\u{9b}31my\nz"),
             "xredy z"
         );
+    }
+
+    #[test]
+    fn docker_ui_10_parse_ps_json_docker_podman_and_ndjson() {
+        // Docker 数组 JSON（Names 字符串 / Size 人类可读）。
+        let docker = r#"[
+            {"ID":"aaaa1111bbbb2222","Names":"/alpha","Image":"busybox:latest","State":"running","Status":"Up 2 hours","CreatedAt":"2026-12-27T21:30:00Z","Size":"2.0kB"},
+            {"ID":"cccc3333dddd4444","Names":["/beta"],"Image":"alpine:3","State":"exited","Status":"Exited (0) 1 hour ago","Created":1790000000,"SizeRw":2048}
+        ]"#;
+        let list = parse_ps_json(docker, ContainerSource::Sudo).unwrap();
+        assert_eq!(list.len(), 2);
+        assert_eq!(list[0].name, "alpha");
+        assert_eq!(list[0].id, "aaaa1111bbbb2222");
+        assert_eq!(list[0].image, "busybox:latest");
+        assert_eq!(list[0].run_state, ContainerRunState::Running);
+        assert_eq!(list[0].size_rw, Some(2000));
+        assert!(list[0].created > 0, "RFC3339 创建时间应解析");
+        assert_eq!(list[0].source, ContainerSource::Sudo);
+        assert_eq!(list[1].name, "beta");
+        assert_eq!(list[1].run_state, ContainerRunState::Stopped);
+        assert_eq!(list[1].created, 1790000000);
+        assert_eq!(list[1].size_rw, Some(2048));
+        assert_eq!(list[1].source, ContainerSource::Sudo);
+
+        // Podman 字段差异：Id 小写、Names 数组、逗号多名称取首个；常规来源。
+        let podman = r#"[{"Id":"eeee5555ffff6666","Names":["/gamma","alias"],"Image":"nginx","State":"paused","Status":"Paused","CreatedAt":"2026-12-27T21:30:00+08:00","Size":null}]"#;
+        let list = parse_ps_json(podman, ContainerSource::Regular).unwrap();
+        assert_eq!(list[0].name, "gamma");
+        assert_eq!(list[0].run_state, ContainerRunState::Other);
+        assert_eq!(list[0].size_rw, None);
+        assert_eq!(list[0].source, ContainerSource::Regular);
+        let comma = parse_ps_json(
+            r#"[{"ID":"123","Names":"one,two","Image":"img","State":"running","Status":"Up"}]"#,
+            ContainerSource::Regular,
+        )
+        .unwrap();
+        assert_eq!(comma[0].name, "one");
+
+        // 逐行 JSON（NDJSON）回退 + 空输出。
+        let nd = "{\"ID\":\"abc123\",\"Names\":\"/delta\",\"Image\":\"img\",\"State\":\"running\",\"Status\":\"Up\",\"Size\":\"0B\"}\n{\"ID\":\"def456\",\"Names\":\"\",\"State\":\"exited\",\"Status\":\"Exited\"}\n";
+        let list = parse_ps_json(nd, ContainerSource::Sudo).unwrap();
+        assert_eq!(list.len(), 2);
+        assert_eq!(list[0].name, "delta");
+        assert_eq!(list[0].size_rw, Some(0));
+        assert_eq!(list[1].name, "def456", "名称缺失回退短 ID");
+        assert_eq!(parse_ps_json("", ContainerSource::Sudo).unwrap().len(), 0);
+        assert!(parse_ps_json("not json", ContainerSource::Sudo).is_err());
+        assert!(
+            parse_ps_json("[{}]", ContainerSource::Sudo).is_err(),
+            "非空对象缺可识别字段应报错"
+        );
+    }
+
+    #[test]
+    fn docker_ui_10_cli_size_created_mode_and_password_detection() {
+        assert_eq!(parse_cli_size("2.0kB"), Some(2000));
+        assert_eq!(parse_cli_size("1.5MB"), Some(1_500_000));
+        assert_eq!(parse_cli_size("1.0KiB"), Some(1024));
+        assert_eq!(parse_cli_size("0B"), Some(0));
+        assert_eq!(parse_cli_size("512b"), Some(512));
+        assert_eq!(parse_cli_size("-1MB"), None);
+        let utc = parse_created_cli("2026-12-27 21:30:00 +0000 UTC");
+        let plus8 = parse_created_cli("2026-12-27 21:30:00 +0800 CST");
+        assert!(utc > 0 && plus8 > 0);
+        assert_eq!(utc - plus8, 8 * 3600, "时区偏移换算");
+        assert_eq!(
+            parse_created_cli("2026-12-27T21:30:00Z"),
+            parse_created_cli("2026-12-27 21:30:00 +0000 UTC")
+        );
+        assert!(
+            sudo_needs_password("sudo: a password is required"),
+            "需要密码"
+        );
+        assert!(
+            sudo_needs_password("sudo: no tty present and no askpass program specified"),
+            "无 tty"
+        );
+        assert!(sudo_needs_password("sudo: 需要密码"));
+        assert!(!sudo_needs_password("sudo: docker: command not found"));
+        assert_eq!(
+            sudo_ps_args(),
+            vec!["ps", "-a", "--no-trunc", "--size", "--format", "json"]
+        );
+        assert_eq!(
+            DockerListMode::parse_arg("regular"),
+            Some(DockerListMode::Regular)
+        );
+        assert_eq!(
+            DockerListMode::parse_arg("--regular"),
+            Some(DockerListMode::Regular)
+        );
+        assert_eq!(
+            DockerListMode::parse_arg("sudo"),
+            Some(DockerListMode::Sudo)
+        );
+        assert_eq!(
+            DockerListMode::parse_arg("--sudo"),
+            Some(DockerListMode::Sudo)
+        );
+        assert_eq!(
+            DockerListMode::parse_arg("merge"),
+            Some(DockerListMode::Merge)
+        );
+        assert_eq!(
+            DockerListMode::parse_arg("--merge"),
+            Some(DockerListMode::Merge)
+        );
+        assert_eq!(DockerListMode::parse_arg("attach"), None);
+        assert_eq!(ContainerSource::Regular.marker(), "U");
+        assert_eq!(ContainerSource::Sudo.marker(), "S");
     }
 }

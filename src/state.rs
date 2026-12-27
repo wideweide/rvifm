@@ -865,9 +865,8 @@ pub struct AppState {
     pub du_rx: std::sync::mpsc::Receiver<DuResult>,
     pub du_result: Option<DuResult>,
     /// DOCKER-ASYNC-1：`:docker` 后台连接/列举结果通道（Some = 加载中）。
-    pub(crate) docker_load_rx: Option<
-        std::sync::mpsc::Receiver<Result<Vec<crate::remote::docker::DockerContainer>, String>>,
-    >,
+    pub(crate) docker_load_rx:
+        Option<std::sync::mpsc::Receiver<Result<crate::remote::docker::DockerLoadOutcome, String>>>,
     /// DOCKER-VIEW-POLISH-2：容器详情两阶段后台读取通道（Some = 加载中）。
     pub(crate) docker_detail_rx: Option<
         std::sync::mpsc::Receiver<Result<crate::app::docker_ui::DockerDetailUpdate, String>>,

@@ -2827,3 +2827,13 @@
 - [x] DUI9-2 后台结果仅当请求 tab 仍为预览态且当前焦点条目逻辑 key 一致时应用；过期目录/文件结果丢弃，已生成临时副本清理；失败按 key 锁存（过期结果丢弃与失败锁存回归：`docker_ui_9_stale_results_are_discarded_and_cleaned`）。
 - [x] DUI9-3 目录快照/文件临时副本/viewer fallback 仅在 key 与当前焦点条目一致时渲染；不匹配显示当前逻辑标题「预览准备中…」占位；快速切换后列表高亮与对侧预览一致（键不匹配占位与最终一致回归：`docker_ui_9_preview_only_renders_current_key`、`docker_ui_9_rapid_scroll_final_preview_matches_highlight`）。
 - [x] DUI9-4 回归与文档同步，L0 全过；真实 Docker daemon/真实终端复验人工 deferred（DUI9-M；2026-12-27：fmt/clippy/build/1277 lib + 14 CLI/`--version`/`--help`/harness 全过）。
+
+## 262. DOCKER-UI-10 — 容器列表三种读取模式与来源标识（见 SPEC DOCKER-UI-10 / DOCKER-CONTRACT §1/§10.1/§10.9）
+
+- [x] DUI10-1 `:docker`/`regular` 常规、`:docker sudo` 读取 root 列表、`:docker merge` 合并（常规在前 sudo 在后）三种模式入口与后台加载；未知/多余参数可读错误（模式解析与后台加载回归：`docker_ui_10_command_modes_parse_and_dispatch_in_background`、`docker_ui_10_handle_load_result_modes_and_askpass_flow`）。
+- [x] DUI10-2 sudo 读取固定 argv 无 shell，先 `-n` 非交互；需要密码转 AskPass、确认后 `sudo -A` 后台执行，取消/失败状态不变；非 Unix 可读提示；合并任一来源失败不产生半合并列表（依赖解析/认证判定与 AskPass 流程回归：`docker_ui_10_cli_size_created_mode_and_password_detection`、`docker_ui_10_handle_load_result_modes_and_askpass_flow`）。
+- [x] DUI10-3 Docker/Podman JSON（数组/逐行、Names 数组或字符串、大小/创建时间缺省）解析健壮，条目携带来源；解析失败不 panic 给可读错误（解析回归：`docker_ui_10_parse_ps_json_docker_podman_and_ndjson`）。
+- [x] DUI10-4 `sudo`/`merge` 状态列状态图标后显示 `U`/`S` 文本标识，常规模式不显示且列宽不变；来源经搜索/过滤/复制/预览态/驻留/返回列表保持（TestBackend 渲染与状态回归：`docker_ui_10_merge_list_shows_source_markers_in_status_column`、`docker_ui_10_dormant_preserves_mode_and_sources`）。
+- [x] DUI10-5 `sudo` 来源支持列出/搜索/复制；进入容器、`w` 详情、`L` 日志、`s` shell、`dd`/`S`/`R` 给可读提示且不执行，不误操作常规同名容器（来源边界回归：`docker_ui_10_sudo_source_boundary_guards`）。
+- [x] DUI10-6 回归与文档（DOCKER-CONTRACT/SPEC/ACCEPTANCE/NOTES/TASKS/STATE/PLAN/GUIDE/help.txt）同步，L0 全过；真实 podman rootless/rootful 与 `sudo` 密码输入人工复验 deferred（DUI10-M；2026-12-27：fmt/clippy/build/1284 lib + 14 CLI/`--version`/`--help`/harness 全过）。
+- [deferred] DUI10-M 真实 podman rootless/rootful 与 `sudo` 密码输入人工复验（人工验收 deferred）。
