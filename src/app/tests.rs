@@ -159,6 +159,7 @@ fn tab_at(path: &str) -> Tab {
         archive_preview_tmp: None,
         viewer_pending: None,
         archive_preview_pending: None,
+        archive_preview_inflight: None,
         archive_preview_failed: None,
         remote_dir_preview: None,
         on_parent_row: false,
@@ -319,12 +320,12 @@ static STORE_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// 内存 mock 远端（M19-2/M20 测试用）——flat path → entry 模型。
 struct MockRemote {
-    entries: std::cell::RefCell<std::collections::BTreeMap<String, crate::remote::RemoteEntry>>,
+    entries: std::sync::Mutex<std::collections::BTreeMap<String, crate::remote::RemoteEntry>>,
 }
 impl MockRemote {
     fn seed(&self, path: &str, name: &str, is_dir: bool, size: u64) {
         let key = format!("{}/{}", path.trim_end_matches('/'), name);
-        self.entries.borrow_mut().insert(
+        self.entries.lock().unwrap().insert(
             key,
             crate::remote::RemoteEntry {
                 name: name.to_owned(),
@@ -348,7 +349,8 @@ impl crate::remote::RemoteFs for MockRemote {
         );
         let out: Vec<crate::remote::RemoteEntry> = self
             .entries
-            .borrow()
+            .lock()
+            .unwrap()
             .iter()
             .filter(|(k, _)| k.starts_with(&prefix) && !k[prefix.len()..].contains('/'))
             .map(|(_, v)| v.clone())
@@ -358,7 +360,8 @@ impl crate::remote::RemoteFs for MockRemote {
     fn read(&self, path: &std::path::Path) -> Result<Vec<u8>, crate::remote::RemoteError> {
         let key = path.to_string_lossy().replace('\\', "/");
         self.entries
-            .borrow()
+            .lock()
+            .unwrap()
             .get(&key)
             .map(|_| b"mock content".to_vec())
             .ok_or(crate::remote::RemoteError::NotFound(key))
@@ -369,7 +372,8 @@ impl crate::remote::RemoteFs for MockRemote {
     ) -> Result<crate::remote::RemoteMeta, crate::remote::RemoteError> {
         let key = path.to_string_lossy().replace('\\', "/");
         self.entries
-            .borrow()
+            .lock()
+            .unwrap()
             .get(&key)
             .map(|e| crate::remote::RemoteMeta {
                 size: e.size,
@@ -381,7 +385,7 @@ impl crate::remote::RemoteFs for MockRemote {
     fn write(&self, path: &std::path::Path, data: &[u8]) -> Result<(), crate::remote::RemoteError> {
         let key = path.to_string_lossy().replace('\\', "/");
         let name = key.rsplit('/').next().unwrap_or_default().to_owned();
-        self.entries.borrow_mut().insert(
+        self.entries.lock().unwrap().insert(
             key,
             crate::remote::RemoteEntry {
                 name,
@@ -394,7 +398,8 @@ impl crate::remote::RemoteFs for MockRemote {
     }
     fn remove(&self, path: &std::path::Path) -> Result<(), crate::remote::RemoteError> {
         self.entries
-            .borrow_mut()
+            .lock()
+            .unwrap()
             .remove(&path.to_string_lossy().replace('\\', "/"));
         Ok(())
     }
@@ -405,7 +410,7 @@ impl crate::remote::RemoteFs for MockRemote {
     ) -> Result<(), crate::remote::RemoteError> {
         let fk = from.to_string_lossy().replace('\\', "/");
         let tk = to.to_string_lossy().replace('\\', "/");
-        let mut map = self.entries.borrow_mut();
+        let mut map = self.entries.lock().unwrap();
         let entry = map
             .remove(&fk)
             .ok_or(crate::remote::RemoteError::NotFound(fk))?;
@@ -415,13 +420,13 @@ impl crate::remote::RemoteFs for MockRemote {
     fn create_dir(&self, path: &std::path::Path) -> Result<(), crate::remote::RemoteError> {
         let key = path.to_string_lossy().replace('\\', "/");
         // M22-4：镜像 SFTP 语义——已存在返回 Err（此前 mock 静默覆盖）。
-        if self.entries.borrow().contains_key(&key) {
+        if self.entries.lock().unwrap().contains_key(&key) {
             return Err(crate::remote::RemoteError::Other(format!(
                 "mkdir: 已存在: {key}"
             )));
         }
         let name = key.rsplit('/').next().unwrap_or_default().to_owned();
-        self.entries.borrow_mut().insert(
+        self.entries.lock().unwrap().insert(
             key,
             crate::remote::RemoteEntry {
                 name,
@@ -463,7 +468,7 @@ fn mock_remote_state() -> (TempDir, AppState) {
     fs::write(tmp.path().join("local.txt"), "").unwrap();
     let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
     let mock = MockRemote {
-        entries: std::cell::RefCell::new(std::collections::BTreeMap::new()),
+        entries: std::sync::Mutex::new(std::collections::BTreeMap::new()),
     };
     mock.seed("/", "docs", true, 0);
     mock.seed("/", "readme.md", false, 13);

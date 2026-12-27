@@ -2820,3 +2820,10 @@
 - [x] DUI8-2 容器/远端目录 `w` 结构化预览：逻辑标题 `{remote}:{full}`，无边框目录列表样式（图标、目录尾 `/`、类型着色、属性列/截断预算），空目录可读占位；快照事件循环按 100ms 防抖获取，渲染线程不同步访问远端（`docker_ui_8_remote_directory_preview_matches_directory_list`、`docker_ui_8_remote_directory_preview_empty_directory`）。
 - [x] DUI8-3 远端文件/目录预览标题统一逻辑路径，离开远端/关闭预览清理临时副本与目录快照；回归覆盖文件预览逻辑标题与槽位清理（`docker_ui_8_remote_file_preview_uses_logical_title`）。
 - [x] DUI8-4 回归与文档同步，L0 全过；真实 Docker daemon/真实终端复验人工 deferred（DUI8-M；2026-12-27：fmt/clippy/build/1273 lib + 14 CLI/`--version`/`--help`/harness 全过）。
+
+## 261. DOCKER-UI-9 — 远端预览后台读取与键匹配（见 SPEC DOCKER-UI-9 / DOCKER-CONTRACT §10.8 / VIEW-CONTRACT §7）
+
+- [x] DUI9-1 远端文件/目录 `w` 预览防抖到期后由后台线程读取远端，事件循环派发立即返回、不阻塞 `j/k` 光标响应；同一 key 在途不重复派发（后台派发/防重回归：`docker_ui_9_remote_preview_worker_is_async_and_dedups`）。
+- [x] DUI9-2 后台结果仅当请求 tab 仍为预览态且当前焦点条目逻辑 key 一致时应用；过期目录/文件结果丢弃，已生成临时副本清理；失败按 key 锁存（过期结果丢弃与失败锁存回归：`docker_ui_9_stale_results_are_discarded_and_cleaned`）。
+- [x] DUI9-3 目录快照/文件临时副本/viewer fallback 仅在 key 与当前焦点条目一致时渲染；不匹配显示当前逻辑标题「预览准备中…」占位；快速切换后列表高亮与对侧预览一致（键不匹配占位与最终一致回归：`docker_ui_9_preview_only_renders_current_key`、`docker_ui_9_rapid_scroll_final_preview_matches_highlight`）。
+- [x] DUI9-4 回归与文档同步，L0 全过；真实 Docker daemon/真实终端复验人工 deferred（DUI9-M；2026-12-27：fmt/clippy/build/1277 lib + 14 CLI/`--version`/`--help`/harness 全过）。

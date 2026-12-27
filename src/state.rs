@@ -770,6 +770,33 @@ pub enum PendingArchiveAction {
     Paste,
 }
 
+/// DOCKER-UI-9：后台远端预览请求类型。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RemotePreviewKind {
+    Directory,
+    File,
+}
+
+/// DOCKER-UI-9：后台远端预览载荷。
+#[derive(Debug)]
+pub enum RemotePreviewPayload {
+    Directory {
+        entries: Vec<crate::tab::FileItem>,
+        truncated: bool,
+    },
+    File(PathBuf),
+}
+
+/// DOCKER-UI-9：后台远端预览回传结果（携带请求 tab 与逻辑 key 供主循环校验）。
+pub struct RemotePreviewResult {
+    pub(crate) tab_idx: usize,
+    pub(crate) remote: String,
+    pub(crate) key: String,
+    pub(crate) kind: RemotePreviewKind,
+    pub(crate) result: Result<RemotePreviewPayload, String>,
+    pub(crate) reconnected: Option<std::sync::Arc<dyn crate::remote::RemoteFs>>,
+}
+
 pub struct AppState {
     pub tabs: Vec<Tab>,
     pub active: usize,
@@ -807,8 +834,10 @@ pub struct AppState {
     /// PENDING-KEYS：Normal 类解析中的待决前缀（计数 + 已按键，如 `3d`）；
     /// 由 run 循环每轮从 `InputState` 投影，触发/丢弃/超时后归 None。
     pub pending_keys: Option<String>,
-    /// M19-2：远端会话表（会话名 → 协议后端；`Box<dyn RemoteFs>`）。
-    pub remote_sessions: std::collections::BTreeMap<String, Box<dyn crate::remote::RemoteFs>>,
+    /// M19-2：远端会话表（会话名 → 协议后端；`Arc<dyn RemoteFs>`，DOCKER-UI-9
+    /// 起共享句柄给后台预览线程）。
+    pub remote_sessions:
+        std::collections::BTreeMap<String, std::sync::Arc<dyn crate::remote::RemoteFs>>,
     /// M36-7：传输队列（粘贴入队；`:queue` 覆盖层消费/取消）。
     pub transfer_queue: Vec<TransferQueueEntry>,
     /// M50-3：shell 历史完整命令行（仅内存补全候选，不入库）。
@@ -828,6 +857,9 @@ pub struct AppState {
     pub preview_tx: std::sync::mpsc::Sender<crate::state::PreviewJobResult>,
     pub preview_rx: std::sync::mpsc::Receiver<crate::state::PreviewJobResult>,
     pub preview_generation: u64,
+    /// DOCKER-UI-9：远端文件/目录预览后台线程回传通道。
+    pub remote_preview_tx: std::sync::mpsc::Sender<RemotePreviewResult>,
+    pub remote_preview_rx: std::sync::mpsc::Receiver<RemotePreviewResult>,
     /// M93-1：`:du` 后台扫描通道与结果。
     pub du_tx: std::sync::mpsc::Sender<DuResult>,
     pub du_rx: std::sync::mpsc::Receiver<DuResult>,
@@ -3187,6 +3219,79 @@ impl AppState {
     /// viewer/特殊预览仍用 `preview_generation`；过期图片结果也会清 pending，
     /// 避免「图片解码中…」永久卡住。返回是否收割到结果（run loop 据此置 dirty
     /// 或强制绘制，保证后台结果到达后下一帧反映新内容，不被 idle skip 吞掉）。
+    /// DOCKER-UI-9：收割后台远端预览结果。仅当请求 tab 仍处于预览态且当前
+    /// 焦点条目的逻辑 key 与结果一致时应用；过期结果丢弃（文件临时副本立即
+    /// 删除）；成功应用的文件临时副本登记 `temp_opens` 待退出清理。
+    pub fn drain_remote_preview_results(&mut self) -> (bool, Option<String>) {
+        let mut changed = false;
+        let mut msg = None;
+        let mut temp_to_register: Vec<PathBuf> = Vec::new();
+        while let Ok(result) = self.remote_preview_rx.try_recv() {
+            let RemotePreviewResult {
+                tab_idx,
+                remote,
+                key,
+                kind,
+                result,
+                reconnected,
+            } = result;
+            if let Some(nb) = reconnected
+                && self.remote_sessions.contains_key(&remote)
+            {
+                self.remote_sessions.insert(remote.clone(), nb);
+            }
+            let Some(tab) = self.tabs.get_mut(tab_idx) else {
+                if let Ok(RemotePreviewPayload::File(path)) = result {
+                    let _ = std::fs::remove_file(path);
+                }
+                continue;
+            };
+            if tab.archive_preview_inflight.as_deref() == Some(key.as_str()) {
+                tab.archive_preview_inflight = None;
+            }
+            let matches_current =
+                tab.view_mode && tab.current_preview_key().as_deref() == Some(key.as_str());
+            if !matches_current {
+                if let Ok(RemotePreviewPayload::File(path)) = result {
+                    let _ = std::fs::remove_file(path);
+                }
+                continue;
+            }
+            let out_msg = match (kind, result) {
+                (
+                    RemotePreviewKind::Directory,
+                    Ok(RemotePreviewPayload::Directory { entries, truncated }),
+                ) => tab.record_remote_dir_preview_result(key, Ok((entries, truncated))),
+                (RemotePreviewKind::Directory, Ok(RemotePreviewPayload::File(path))) => {
+                    let _ = std::fs::remove_file(path);
+                    tab.record_remote_dir_preview_result(
+                        key,
+                        Err("远端预览结果类型不匹配".to_owned()),
+                    )
+                }
+                (RemotePreviewKind::File, Ok(RemotePreviewPayload::File(path))) => {
+                    temp_to_register.push(path.clone());
+                    tab.record_preview_copy_result(key, Ok(path))
+                }
+                (RemotePreviewKind::File, Ok(RemotePreviewPayload::Directory { .. })) => {
+                    tab.record_preview_copy_result(key, Err("远端预览结果类型不匹配".to_owned()))
+                }
+                (RemotePreviewKind::Directory, Err(e)) => {
+                    tab.record_remote_dir_preview_result(key, Err(e))
+                }
+                (RemotePreviewKind::File, Err(e)) => tab.record_preview_copy_result(key, Err(e)),
+            };
+            if let Some(m) = out_msg {
+                msg = Some(m);
+            }
+            changed = true;
+        }
+        if !temp_to_register.is_empty() {
+            self.temp_opens.extend(temp_to_register);
+        }
+        (changed, msg)
+    }
+
     pub fn drain_preview_results(&mut self) -> bool {
         let mut changed = false;
         while let Ok(result) = self.preview_rx.try_recv() {
@@ -3347,6 +3452,7 @@ impl AppState {
             eprintln!("appstate tutor_progress: {:?}", t0.elapsed());
         }
         let preview_channel = std::sync::mpsc::channel();
+        let remote_preview_channel = std::sync::mpsc::channel();
         let transfer_channel = std::sync::mpsc::channel::<TransferDone>();
         let (dir_tx, dir_rx) = std::sync::mpsc::channel();
         let (attrs_tx, attrs_rx) = std::sync::mpsc::channel();
@@ -3385,6 +3491,8 @@ impl AppState {
             preview_tx: preview_channel.0,
             preview_rx: preview_channel.1,
             preview_generation: 0,
+            remote_preview_tx: remote_preview_channel.0,
+            remote_preview_rx: remote_preview_channel.1,
             dir_load_tx: dir_tx,
             dir_load_rx: dir_rx,
             dir_generation: 0,
@@ -3669,6 +3777,7 @@ mod tests {
             archive_preview_tmp: None,
             viewer_pending: None,
             archive_preview_pending: None,
+            archive_preview_inflight: None,
             archive_preview_failed: None,
             remote_dir_preview: None,
             tree: None,
@@ -3713,6 +3822,7 @@ mod tests {
             archive_preview_tmp: None,
             viewer_pending: None,
             archive_preview_pending: None,
+            archive_preview_inflight: None,
             archive_preview_failed: None,
             remote_dir_preview: None,
             tree: None,

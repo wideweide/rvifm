@@ -2634,3 +2634,10 @@
 ## DOCKER-UI-8 — 容器预览准备态与目录预览对齐（2026-12-27 用户反馈；见 SPEC DOCKER-UI-8 / DOCKER-CONTRACT §10.4/§10.8）
 
 - [x] DOCKER-UI-8-1 归档/远端 `w` 等待占位与最终预览标题/焦点样式一致且无 `view` 边框；容器/远端目录预览改为逻辑标题 + 无边框目录列表样式（图标/类型着色/属性列/空目录），事件循环 100ms 防抖快照；回归与契约/验收/STATE 同步（见 SPEC DOCKER-UI-8；2026-12-27 完成：4 条回归；L0 1273 lib + 14 CLI；真实 Docker daemon/真实终端复验人工 deferred DUI8-M）。
+
+## DOCKER-UI-9 — 远端预览后台读取与键匹配（2026-12-27 用户反馈；见 SPEC DOCKER-UI-9 / DOCKER-CONTRACT §10.8 / NOTES 同名节）
+
+> 来源：用户实测 DOCKER-UI-8 后：目录/文件预览加载慢，快速 `j/k` 时光标卡住，随后 Docker VFS 高亮条目与对侧预览不一致。编号冲突检查：`DOCKER-UI-9` 前缀零命中；不发版。
+
+- [x] DOCKER-UI-9-1 远端文件/目录预览改后台线程读取（防抖到期派发、在途 key 去重、通道回传）；结果按 tab/当前逻辑 key 匹配应用、过期丢弃与清理；渲染与 `preview_target`/viewer fallback 按当前 key 门控，不匹配显示占位；回归、契约/验收/STATE 同步（见 SPEC DOCKER-UI-9；2026-12-27 完成：4 条回归；L0 1277 lib + 14 CLI；真实 Docker daemon/真实终端复验人工 deferred DUI9-M）。
+- [deferred] DOCKER-UI-9-M 真实 Docker daemon 与真实终端复验远端预览后台加载、快速 `j/k` 响应与高亮/预览一致（人工验收 deferred；自动化部分由 TestBackend 与通道/状态回归覆盖）。

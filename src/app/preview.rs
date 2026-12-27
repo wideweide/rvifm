@@ -77,9 +77,12 @@ pub(crate) fn render_view_content(
         render_thumb_grid(frame, state, area, grid);
         return;
     }
-    // DOCKER-UI-8：远端目录预览按目录列表样式结构化渲染（逻辑标题 + 无边框）。
+    // DOCKER-UI-8/DOCKER-UI-9：远端目录预览按目录列表样式结构化渲染（逻辑标题 +
+    // 无边框）；仅当快照 key 与当前焦点条目逻辑 key 一致时渲染，避免快速滚动
+    // 后显示上一个目录的旧快照。
     if tab.view_mode
         && let Some(dir) = tab.remote_dir_preview.as_ref()
+        && tab.current_preview_key().as_deref() == Some(dir.key.as_str())
     {
         render_remote_dir_preview(frame, state, area, tab, dir);
         return;
@@ -88,13 +91,24 @@ pub(crate) fn render_view_content(
     // M53-3：归档成员走临时只读副本（由事件循环按光标解出）。
     // M118-8：当前光标文件优先——防抖期间显示「预览生成中」占位，稳定后
     // 直接渲染新文件，不再停留在第一个已提交文件。
-    let path = tab.preview_target().or_else(|| {
-        if tab.view_mode {
-            tab.viewer.as_ref().and_then(|v| v.path.clone())
-        } else {
-            None
-        }
-    });
+    // DOCKER-UI-9：远端/归档预览必须严格匹配当前焦点条目 key，不 fallback 到
+    // 旧 viewer 文件（否则快速滚动后高亮条目与对侧预览错位）；物理目录保留
+    // 既有 fallback 语义。
+    let keyed_preview = matches!(
+        tab.focused_location(),
+        crate::tab::Location::Remote { .. } | crate::tab::Location::Archive { .. }
+    );
+    let path = if keyed_preview {
+        tab.preview_target()
+    } else {
+        tab.preview_target().or_else(|| {
+            if tab.view_mode {
+                tab.viewer.as_ref().and_then(|v| v.path.clone())
+            } else {
+                None
+            }
+        })
+    };
     let Some(path) = path else {
         // DOCKER-UI-8：占位与最终预览同源标题行（同一逻辑路径 + 焦点样式），
         // 不画 `view` 边框盒；临时副本/目录快照就绪后同区域切换最终渲染。

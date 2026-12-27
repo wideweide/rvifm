@@ -1592,6 +1592,104 @@ pub(crate) fn fill_visible_attrs_both(state: &mut AppState, list_h: usize) {
     state.fill_visible_attrs(active_tab, true, right_scroll, list_h);
 }
 
+/// DOCKER-UI-9：远端预览防抖派发——按当前焦点条目的逻辑 key 做防抖，到期后
+/// 把文件/目录读取交给后台线程，立即返回不阻塞事件循环。同一 key 在途不重复
+/// 派发；失败按 key 锁存。返回需要写入状态栏的可读错误（成功/等待返回 None）。
+pub(crate) fn schedule_remote_preview(state: &mut AppState) -> Option<String> {
+    let tab_idx = state.active;
+    let debounce_ms = state.config.ui.preview_debounce_ms;
+    let max_in_memory = state.config.transfer.max_in_memory_bytes;
+    let (remote, full, is_dir, key) = {
+        let tab = state.tabs.get(tab_idx)?;
+        if !tab.view_mode {
+            return None;
+        }
+        let crate::tab::Location::Remote { remote, path } = tab.focused_location() else {
+            return None;
+        };
+        let item = tab.focused_entries().get(tab.focused_cursor())?;
+        let full = crate::tab::remote_child_path(path, &item.name);
+        let key = crate::tab::remote_preview_key(remote, &full);
+        (remote.clone(), full, item.is_dir, key)
+    };
+    let spawn_now = {
+        let tab = state.tabs.get_mut(tab_idx)?;
+        let failed = tab.archive_preview_failed.as_deref() == Some(key.as_str());
+        let ready = if is_dir {
+            tab.remote_dir_preview
+                .as_ref()
+                .is_some_and(|d| d.key == key)
+        } else {
+            tab.archive_preview_key.as_deref() == Some(key.as_str())
+                && tab.archive_preview_tmp.is_some()
+        };
+        if ready || failed || tab.archive_preview_inflight.as_deref() == Some(key.as_str()) {
+            tab.archive_preview_pending = None;
+            false
+        } else {
+            let same_key = tab
+                .archive_preview_pending
+                .as_ref()
+                .is_some_and(|(k, _)| k == &key);
+            let due = tab
+                .archive_preview_pending
+                .as_ref()
+                .is_some_and(|(k, since)| {
+                    k == &key && crate::tab::preview_debounce_due(*since, debounce_ms)
+                });
+            if due {
+                tab.archive_preview_pending = None;
+                true
+            } else {
+                if !same_key {
+                    tab.archive_preview_pending = Some((key.clone(), std::time::Instant::now()));
+                }
+                false
+            }
+        }
+    };
+    if !spawn_now {
+        return None;
+    }
+    let Some(backend) = state.remote_sessions.get(&remote).cloned() else {
+        let tab = state.tabs.get_mut(tab_idx)?;
+        if tab.current_preview_key().as_deref() != Some(key.as_str()) {
+            return None;
+        }
+        return if is_dir {
+            tab.record_remote_dir_preview_result(key, Err("remote: 会话已断开".to_owned()))
+        } else {
+            tab.record_preview_copy_result(key, Err("remote: 会话已断开".to_owned()))
+        };
+    };
+    {
+        let tab = state.tabs.get_mut(tab_idx)?;
+        tab.archive_preview_inflight = Some(key.clone());
+    }
+    let tx = state.remote_preview_tx.clone();
+    if !crate::app::exec::spawn_remote_preview_worker(
+        tx,
+        tab_idx,
+        remote,
+        backend,
+        key.clone(),
+        full,
+        is_dir,
+        max_in_memory,
+    ) {
+        let tab = state.tabs.get_mut(tab_idx)?;
+        if tab.archive_preview_inflight.as_deref() == Some(key.as_str()) {
+            tab.archive_preview_inflight = None;
+        }
+        return if is_dir {
+            tab.record_remote_dir_preview_result(key, Err("远端预览线程启动失败".to_owned()))
+        } else {
+            tab.record_preview_copy_result(key, Err("远端预览线程启动失败".to_owned()))
+        };
+    }
+    None
+}
+
 fn run_with_initial_mode(
     mut terminal: ratatui::DefaultTerminal,
     initial_mode: InputMode,
@@ -1812,6 +1910,12 @@ fn run_with_initial_mode(
         // `viewer_pending` 已到期会让 refresh 每帧重新 spawn 并抬高 generation，
         // 结果反被丢弃，形成空闲循环重绘/无限 spawn。
         let mut preview_dirty = state.drain_preview_results();
+        // DOCKER-UI-9：收割后台远端预览结果（仅当前 tab/当前焦点 key 匹配时应用）。
+        let (remote_preview_dirty, remote_preview_msg) = state.drain_remote_preview_results();
+        preview_dirty |= remote_preview_dirty;
+        if let Some(m) = remote_preview_msg {
+            msg = Some(m);
+        }
         // M42：预览跟随——焦点留在原 pane 时，任何输入/鼠标/命令导致的
         // 光标或目录变化，都在绘制前同步到对侧预览（预览窗格内不跟随）。
         // FIX-15：md 宽度先算好传入——缓存命中的回访目标不进入 pending/
@@ -1943,65 +2047,11 @@ fn run_with_initial_mode(
         // SEARCH-UX-1：搜索视图选中项的重型预览启动点（md / Office / PDF 文本），
         // 与上面两个启动点并列；图片解码经 rendered_image_target 覆盖。
         state.ensure_live_find_preview(markdown_width);
-        // DOCKER-UI-2-2 / DOCKER-UI-8：容器/远端预览——文件按 key 防抖下载临时
-        // 只读副本，目录按 key 防抖拉取结构化条目快照（复用 archive_preview_* 槽位，
-        // 渲染线程只读快照/副本，不同步访问远端）。
-        {
-            let req = {
-                let tab = state.active_tab();
-                if tab.view_mode
-                    && let crate::tab::Location::Remote { remote, path } = tab.focused_location()
-                    && let Some(item) = tab.focused_entries().get(tab.focused_cursor())
-                {
-                    let full = crate::tab::remote_child_path(path, &item.name);
-                    Some((remote.clone(), full, item.is_dir))
-                } else {
-                    None
-                }
-            };
-            if let Some((remote, full, is_dir)) = req {
-                let key = crate::tab::remote_preview_key(&remote, &full);
-                // DOCKER-PREVIEW-FIX-4：同 key 已失败则锁存，不再按防抖周期反复请求。
-                let stale = state.active_tab().preview_copy_stale(&key);
-                if stale {
-                    let due = state
-                        .active_tab()
-                        .archive_preview_pending
-                        .as_ref()
-                        .is_some_and(|(k, since)| {
-                            k == &key
-                                && crate::tab::preview_debounce_due(
-                                    *since,
-                                    state.config.ui.preview_debounce_ms,
-                                )
-                        });
-                    let registered = state
-                        .active_tab()
-                        .archive_preview_pending
-                        .as_ref()
-                        .map(|(k, _)| k == &key)
-                        .unwrap_or(false);
-                    if due {
-                        msg = if is_dir {
-                            let res = crate::app::exec::remote_dir_preview_snapshot(
-                                &mut state, &remote, &full,
-                            );
-                            state
-                                .active_tab_mut()
-                                .record_remote_dir_preview_result(key, res)
-                        } else {
-                            let res =
-                                crate::app::exec::remote_download_copy(&mut state, &remote, &full);
-                            state.active_tab_mut().record_preview_copy_result(key, res)
-                        };
-                    } else if !registered {
-                        state.active_tab_mut().archive_preview_pending =
-                            Some((key, std::time::Instant::now()));
-                    }
-                } else {
-                    state.active_tab_mut().archive_preview_pending = None;
-                }
-            }
+        // DOCKER-UI-2-2 / DOCKER-UI-8 / DOCKER-UI-9：容器/远端预览——防抖到期后
+        // 由后台线程读取文件临时副本或结构化目录快照，UI 线程不阻塞；结果由
+        // 循环顶部 `drain_remote_preview_results` 按当前 tab/key 校验后应用。
+        if let Some(m) = schedule_remote_preview(&mut state) {
+            msg = Some(m);
         }
         // ARCHIVE-PREVIEW-2（取代 PVIEW-4）：归档 VFS 内恢复成员预览——按 w 开启
         // 预览后，光标变化解出临时只读副本（按 key 缓存 + 防抖）。成员本身是
@@ -2021,7 +2071,7 @@ fn run_with_initial_mode(
                     } else {
                         format!("{}/{}", inner.to_string_lossy().replace('\\', "/"), name)
                     };
-                    let key = format!("{}:{}", host.display(), full);
+                    let key = crate::tab::archive_member_key(host, inner, &name);
                     // DOCKER-PREVIEW-FIX-4：同 key 失败锁存，避免重复解压同一成员。
                     let stale = state.active_tab().preview_copy_stale(&key);
                     if stale && crate::app::exec::archive_member_preview_allowed(&name) {
@@ -2062,6 +2112,7 @@ fn run_with_initial_mode(
                 || state.active_tab().archive_preview_tmp.is_some()
                 || state.active_tab().archive_preview_failed.is_some()
                 || state.active_tab().archive_preview_pending.is_some()
+                || state.active_tab().archive_preview_inflight.is_some()
                 || state.active_tab().remote_dir_preview.is_some())
                 && (!state.active_tab().view_mode
                     || !matches!(

@@ -334,7 +334,7 @@ fn m915_in_memory_guard_rejects_large_remote_file() {
     let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
     state
         .remote_sessions
-        .insert("r".to_owned(), Box::new(LargeMetaFs));
+        .insert("r".to_owned(), std::sync::Arc::new(LargeMetaFs));
     let err =
         crate::app::exec::remote_download_copy(&mut state, "r", std::path::Path::new("/big.bin"))
             .unwrap_err();

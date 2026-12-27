@@ -1460,42 +1460,102 @@ pub(crate) fn remote_entry_to_file_item(
     }
 }
 
-/// DOCKER-UI-8：远端目录预览只读快照——事件循环按防抖调用，经重连包装
-/// 列目录并转换为目录列表条目；返回 `(entries, truncated)`。
+/// DOCKER-UI-8/DOCKER-UI-9：远端目录列表 → 目录预览快照（纯后端调用，可在
+/// 后台线程执行）。
+fn remote_dir_preview_snapshot_from_backend(
+    backend: &dyn crate::remote::RemoteFs,
+    dir: &std::path::Path,
+) -> Result<(Vec<crate::tab::FileItem>, bool), crate::remote::RemoteError> {
+    let entries = backend.list(dir)?;
+    let truncated = backend.list_truncated();
+    Ok((
+        entries
+            .into_iter()
+            .map(|i| remote_entry_to_file_item(dir, i))
+            .collect(),
+        truncated,
+    ))
+}
+
+/// DOCKER-UI-8：远端目录预览只读快照——经重连包装列目录并转换为目录列表
+/// 条目；返回 `(entries, truncated)`（同步封装，供测试/直接调用）。
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn remote_dir_preview_snapshot(
     state: &mut AppState,
     remote: &str,
     dir: &std::path::Path,
 ) -> Result<(Vec<crate::tab::FileItem>, bool), String> {
     let dir_buf = dir.to_path_buf();
-    let (entries, truncated) = remote_with_reconnect(state, remote, |b| {
-        let entries = b.list(&dir_buf)?;
-        Ok((entries, b.list_truncated()))
-    })?;
-    Ok((
-        entries
-            .into_iter()
-            .map(|i| remote_entry_to_file_item(&dir_buf, i))
-            .collect(),
-        truncated,
-    ))
+    remote_with_reconnect(state, remote, |b| {
+        remote_dir_preview_snapshot_from_backend(b, &dir_buf)
+    })
 }
 
-/// M22-6：下载远端文件到临时副本（可测抽取；登记 temp_opens）。
-pub(crate) fn remote_download_copy(
-    state: &mut AppState,
+/// DOCKER-UI-9：后台线程重连句柄（SFTP：按原参数重建；其它会话不支持）。
+fn reconnect_shared_backend(
+    backend: &std::sync::Arc<dyn crate::remote::RemoteFs>,
+) -> Option<Result<std::sync::Arc<dyn crate::remote::RemoteFs>, crate::remote::RemoteError>> {
+    let sb = backend
+        .as_any()?
+        .downcast_ref::<crate::remote::sftp::SftpBackend>()?;
+    Some(
+        sb.reconnect_from_params()
+            .map(|b| std::sync::Arc::new(b) as std::sync::Arc<dyn crate::remote::RemoteFs>),
+    )
+}
+
+/// DOCKER-UI-9：后台目录预览结果（含可能的新会话句柄）。
+struct RemoteDirWorkerOutcome {
+    result: Result<(Vec<crate::tab::FileItem>, bool), String>,
+    reconnected: Option<std::sync::Arc<dyn crate::remote::RemoteFs>>,
+}
+
+/// DOCKER-UI-9：后台线程列远端目录（连接类错误时重连一次重试）。
+fn fetch_remote_dir_for_worker(
+    backend: &std::sync::Arc<dyn crate::remote::RemoteFs>,
+    dir: &std::path::Path,
+) -> RemoteDirWorkerOutcome {
+    match remote_dir_preview_snapshot_from_backend(backend.as_ref(), dir) {
+        Ok(v) => RemoteDirWorkerOutcome {
+            result: Ok(v),
+            reconnected: None,
+        },
+        Err(e) if e.is_connection_class() => match reconnect_shared_backend(backend) {
+            Some(Ok(nb)) => {
+                let retry = remote_dir_preview_snapshot_from_backend(nb.as_ref(), dir)
+                    .map_err(|e2| format!("remote: 重连后仍失败: {e2}"));
+                RemoteDirWorkerOutcome {
+                    result: retry,
+                    reconnected: Some(nb),
+                }
+            }
+            Some(Err(e2)) => RemoteDirWorkerOutcome {
+                result: Err(format!("remote: 重连失败: {e2}（原错误: {e}）")),
+                reconnected: None,
+            },
+            None => RemoteDirWorkerOutcome {
+                result: Err(format!("remote: {e}（该会话类型不支持自动重连）")),
+                reconnected: None,
+            },
+        },
+        Err(e) => RemoteDirWorkerOutcome {
+            result: Err(format!("remote: {e}")),
+            reconnected: None,
+        },
+    }
+}
+
+/// DOCKER-UI-9：远端文件预览副本读取（不触碰 AppState，可在后台线程执行）。
+fn fetch_preview_copy_bytes(
+    backend: &dyn crate::remote::RemoteFs,
     remote: &str,
     full: &std::path::Path,
-) -> Result<std::path::PathBuf, String> {
-    let backend = state
-        .remote_sessions
-        .get(remote)
-        .ok_or_else(|| "remote: 会话已断开".to_owned())?;
+    limit: u64,
+) -> Result<Vec<u8>, String> {
     // M91-5：整文件读入护栏；超限不读入内存，调用方可降级为重试队列项。
     let meta = backend
         .metadata(full)
         .map_err(|e| format!("元数据失败: {e}"))?;
-    let limit = state.config.transfer.max_in_memory_bytes;
     if meta.size > limit {
         return Err(format!(
             "文件 {} 字节超过 [transfer] max_in_memory_bytes={limit}，请用队列流式下载",
@@ -1504,16 +1564,22 @@ pub(crate) fn remote_download_copy(
     }
     // DOCKER-PREVIEW-FIX-3：Docker 容器预览临时副本走 16 MiB archive 流式读取，
     // 绕过 `DockerFs::read` 的 512 KiB PREVIEW_LIMIT，使 600KB+ 图片等进入常规预览管线。
-    let bytes = if crate::remote::docker::is_docker_remote(remote)
+    if crate::remote::docker::is_docker_remote(remote)
         && let Some(dfs) = backend
             .as_any()
             .and_then(|a| a.downcast_ref::<crate::remote::docker::DockerFs>())
     {
         dfs.read_preview_cap(full, crate::remote::docker::PREVIEW_COPY_LIMIT)
-            .map_err(|e| format!("打开失败: {e}"))?
+            .map_err(|e| format!("打开失败: {e}"))
     } else {
-        backend.read(full).map_err(|e| format!("打开失败: {e}"))?
-    };
+        backend.read(full).map_err(|e| format!("打开失败: {e}"))
+    }
+}
+
+/// DOCKER-UI-9：临时副本落盘（唯一命名，后台多请求不冲突）。
+fn write_preview_temp(full: &std::path::Path, bytes: &[u8]) -> Result<std::path::PathBuf, String> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT_TEMP_ID: AtomicU64 = AtomicU64::new(0);
     let leaf = full
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -1522,8 +1588,89 @@ pub(crate) fn remote_download_copy(
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
         .subsec_nanos();
-    let tmp = std::env::temp_dir().join(format!("rvifm-open-{rand}-{leaf}"));
-    std::fs::write(&tmp, &bytes).map_err(|e| format!("临时副本写入失败: {e}"))?;
+    let seq = NEXT_TEMP_ID.fetch_add(1, Ordering::Relaxed);
+    let tmp = std::env::temp_dir().join(format!("rvifm-open-{rand}-{seq}-{leaf}"));
+    std::fs::write(&tmp, bytes).map_err(|e| format!("临时副本写入失败: {e}"))?;
+    Ok(tmp)
+}
+
+fn download_preview_copy_with_backend(
+    backend: &dyn crate::remote::RemoteFs,
+    remote: &str,
+    full: &std::path::Path,
+    limit: u64,
+) -> Result<std::path::PathBuf, String> {
+    let bytes = fetch_preview_copy_bytes(backend, remote, full, limit)?;
+    write_preview_temp(full, &bytes)
+}
+
+/// DOCKER-UI-9：后台线程执行一次远端预览请求（目录列表或文件临时副本），
+/// 结果经 `tx` 回传事件循环；UI 线程不等待远端。
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn spawn_remote_preview_worker(
+    tx: std::sync::mpsc::Sender<crate::state::RemotePreviewResult>,
+    tab_idx: usize,
+    remote: String,
+    backend: std::sync::Arc<dyn crate::remote::RemoteFs>,
+    key: String,
+    full: std::path::PathBuf,
+    is_dir: bool,
+    max_in_memory: u64,
+) -> bool {
+    std::thread::Builder::new()
+        .name("rvifm-remote-preview".to_owned())
+        .spawn(move || {
+            let (result, reconnected) = if is_dir {
+                let outcome = fetch_remote_dir_for_worker(&backend, &full);
+                (
+                    outcome.result.map(|(entries, truncated)| {
+                        crate::state::RemotePreviewPayload::Directory { entries, truncated }
+                    }),
+                    outcome.reconnected,
+                )
+            } else {
+                (
+                    download_preview_copy_with_backend(
+                        backend.as_ref(),
+                        &remote,
+                        &full,
+                        max_in_memory,
+                    )
+                    .map(crate::state::RemotePreviewPayload::File),
+                    None,
+                )
+            };
+            let kind = if is_dir {
+                crate::state::RemotePreviewKind::Directory
+            } else {
+                crate::state::RemotePreviewKind::File
+            };
+            let _ = tx.send(crate::state::RemotePreviewResult {
+                tab_idx,
+                remote,
+                key,
+                kind,
+                result,
+                reconnected,
+            });
+        })
+        .is_ok()
+}
+
+/// M22-6：下载远端文件到临时副本（可测抽取；登记 temp_opens）。
+pub(crate) fn remote_download_copy(
+    state: &mut AppState,
+    remote: &str,
+    full: &std::path::Path,
+) -> Result<std::path::PathBuf, String> {
+    let limit = state.config.transfer.max_in_memory_bytes;
+    let tmp = {
+        let backend = state
+            .remote_sessions
+            .get(remote)
+            .ok_or_else(|| "remote: 会话已断开".to_owned())?;
+        download_preview_copy_with_backend(backend.as_ref(), remote, full, limit)?
+    };
     state.temp_opens.push(tmp.clone());
     Ok(tmp)
 }
@@ -1637,7 +1784,9 @@ pub(crate) fn register_remote_session(
     name: &str,
     backend: Box<dyn crate::remote::RemoteFs>,
 ) {
-    state.remote_sessions.insert(name.to_owned(), backend);
+    state
+        .remote_sessions
+        .insert(name.to_owned(), std::sync::Arc::from(backend));
 }
 
 /// DOCKER-VIEW-POLISH-3：从容器列表/详情预览进入容器根并记住返回位置。
@@ -1811,7 +1960,9 @@ pub(crate) fn remote_with_reconnect<R>(
             {
                 Some(sb) => match sb.reconnect_from_params() {
                     Ok(nb) => {
-                        state.remote_sessions.insert(name.to_owned(), Box::new(nb));
+                        state
+                            .remote_sessions
+                            .insert(name.to_owned(), std::sync::Arc::new(nb));
                     }
                     Err(e2) => {
                         state.remote_sessions.insert(name.to_owned(), b);
@@ -6404,7 +6555,9 @@ pub(crate) fn remote_reconnect_session(state: &mut AppState, name: &str) -> Resu
     {
         Some(sb) => match sb.reconnect_from_params() {
             Ok(nb) => {
-                state.remote_sessions.insert(name.to_owned(), Box::new(nb));
+                state
+                    .remote_sessions
+                    .insert(name.to_owned(), std::sync::Arc::new(nb));
                 Ok(())
             }
             Err(e) => {

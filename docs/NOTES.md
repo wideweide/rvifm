@@ -5233,3 +5233,18 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
   3. 目录预览不再写临时 `.txt`：事件循环按既有 100ms 防抖调用 `RemoteFs::list`，转换为 `FileItem` 快照存入 `Tab.remote_dir_preview`；渲染线程只读快照并按目录列表样式绘制（`LIST_LEADING_BLANK`、图标、目录尾 `/`、类型着色、属性列/名称预算、无边框），空目录显示 `（空目录）`；离开远端/关闭预览清理槽位。
 - **回归**：`docker_ui_8_waiting_placeholder_matches_final_title_and_has_no_border`（占位/最终标题一致、S1/S2 焦点样式、无边框、就绪切换）、`docker_ui_8_remote_directory_preview_matches_directory_list`（逻辑标题、图标、目录尾 `/`、类型着色、属性列右对齐、无边框、快照转换）、`docker_ui_8_remote_directory_preview_empty_directory`（空目录占位）、`docker_ui_8_remote_file_preview_uses_logical_title`（文件最终逻辑标题、目录/文件槽位互斥与清理）。
 - **落地与验证（2026-12-27）**：`src/app/preview.rs`（共享 `render_preview_title_row`、`preview_pane_focused`、无边框等待占位、`render_remote_dir_preview`、最终逻辑标题）、`src/app/exec.rs`（`remote_entry_to_file_item`、`remote_dir_preview_snapshot` 经重连包装，移除临时 `.txt` 生成）、`src/app/mod.rs`（远端防抖分支按 `is_dir` 拉取结构化快照、离开远端/归档或关闭预览清槽位）、`src/tab.rs`（`RemoteDirPreview` 字段/记录/清理与方法 `clear_preview_slots`）；同步 DOCKER-CONTRACT/VIEW-CONTRACT/SPEC/ACCEPTANCE/TASKS/STATE/PLAN。L0 全过：fmt / clippy / build / 1273 lib + 14 CLI 串行 / `--version` / `--help` / harness；真实 Docker daemon 与真实终端复验保留人工 deferred（DUI8-M）。
+
+## DOCKER-UI-9 — 远端预览后台读取与键匹配（2026-12-27 用户反馈）
+
+- **复现（用户实测）**：① Docker 容器目录/文件按 `w` 预览加载慢，目录尤其明显；② 快速按 `j/k` 滚动时光标响应卡住；③ 随后 Docker VFS 目录列表高亮条目与对侧预览文件不一致。
+- **根因**：
+  1. 事件循环 `run_with_initial_mode` 的远端预览分支在防抖到期时于 UI 线程同步调用 `remote_dir_preview_snapshot`/`remote_download_copy`；`DockerFs::list`/`read_preview_cap` 经 runtime `block_on` 等 Docker exec/tar（单次可达 5s/15s 超时），等待期间无法读取下一个按键，导致 `j/k` 卡住。
+  2. `render_view_content` 只要 `view_mode` 且 `remote_dir_preview.is_some()` 就渲染该快照，`Tab::preview_target()` 不校验 `archive_preview_key` 是否为当前焦点条目，且渲染 fallback 到旧 `viewer.path`；快速滚动后旧目录快照/旧文件临时副本/旧 viewer 仍被显示，而列表高亮已指向新条目。
+  3. 预览槽位只在下一结果到达后覆盖/清除，未与当前条目逻辑 key 绑定；后台化后若无 key 校验还会出现乱序结果覆盖当前条目。
+- **决策/边界**：
+  1. 远端文件/目录预览改为防抖到期后 `std::thread` 后台调用 `RemoteFs`（`remote_sessions` 值改 `Arc<dyn RemoteFs>` 且 trait 要求 `Send + Sync`；`DockerFs.truncated` 改 `AtomicBool`；测试 mock 的 `RefCell` 改 `Mutex`），结果经 `AppState` 通道回主循环 `drain_remote_preview_results` 收割；同一 key 在途记录于 `Tab.archive_preview_inflight` 去重。
+  2. 结果携带请求 `tab_idx`、逻辑 key、`remote`、类型与载荷；仅当 tab 存在、`view_mode`、当前焦点条目逻辑 key 匹配时应用；过期文件结果立即删除临时副本；失败保留按 key 锁存语义。
+  3. `Tab::current_preview_key()` 统一计算当前焦点条目逻辑 key；`preview_target()` 仅在 `archive_preview_key` 匹配时返回临时副本；`render_view_content` 的目录快照分支要求 `dir.key` 匹配，远端/归档不 fallback 到旧 viewer；不匹配显示当前逻辑标题与「预览准备中…」占位。
+  4. 不改本地目录/普通文件预览与既有框体；归档成员解压仍走既有同步时序（归属 ARCHIVE-PREVIEW-2），仅渲染门控同样避免旧快照错配。
+- **回归**：`docker_ui_9_remote_preview_worker_is_async_and_dedups`（后台派发立即返回、在途同 key 去重、目录/文件结果回传应用与临时副本清理）、`docker_ui_9_stale_results_are_discarded_and_cleaned`（过期 key 临时副本删除、当前 key 应用、失败 key 锁存）、`docker_ui_9_preview_only_renders_current_key`（旧目录快照/旧文件副本/旧 viewer 不残留，当前 key 占位与就绪切换）、`docker_ui_9_rapid_scroll_final_preview_matches_highlight`（快速目录→文件切换后高亮与预览一致，过期结果不覆盖）。
+- **落地与验证（2026-12-27）**：`src/remote/mod.rs`（`RemoteFs: Send + Sync`）、`src/remote/docker.rs`（`truncated: AtomicBool`）、`src/state.rs`（`remote_sessions` 改 `Arc<dyn RemoteFs>`；`RemotePreviewResult` 通道 + `drain_remote_preview_results`）、`src/tab.rs`（`archive_preview_inflight`、`current_preview_key`、key 门控 `preview_target`/占位标题/清理）、`src/app/exec.rs`（后台 worker 目录/文件读取与重连、唯一临时副本命名）、`src/app/mod.rs`（`schedule_remote_preview` 后台派发与在途去重、主循环收割）、`src/app/preview.rs`（目录快照/文件/viewer 按当前 key 门控）；测试 mock 改 `Mutex` 满足 `Sync`，更新 DOCKER-UI-8 与 DOCKER-UI-2 夹具对 key 匹配的断言并新增 4 条 DOCKER-UI-9 回归。L0 全过：fmt / clippy / build / 1277 lib + 14 CLI 串行 / `--version` / `--help` / harness；真实 Docker daemon 与真实终端复验保留人工 deferred（DUI9-M）。

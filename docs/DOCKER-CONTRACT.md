@@ -206,7 +206,8 @@
 | 可观测性 | 开启 `RVIFM_PERF_LOG` 时记录 Docker 阶段事件（`stage` / `dur_ms` / 超时），未开启时零开销；用于定位慢调用 |
 | 容器列表 `w` 详情 | `inspect` + `logs_snapshot` + `container_stats_snapshot` 在后台线程执行，`w` 立即显示加载提示；等待期间 UI 响应，结果到达后进入只读预览，失败给可读错误 |
 | 远端预览副本 | 容器文件 `w` 的临时只读副本走磁盘流式下载（上限 16 MiB），与物理文件共用 `PreviewRenderer`/`ImageEngine` 与元数据面板；失败按 key 锁存，不周期性重复请求；单次下载截断不污染后续请求 |
-| 远端目录预览 | 容器/远端目录 `w` 按既有 100ms 防抖由事件循环经 `RemoteFs::list` 生成只读条目快照（含图标/类型/大小/mtime）；渲染线程只读 `Tab` 快照，不同步访问远端；标题逻辑 `{remote}:{full}`、无边框目录列表样式；空目录可读占位；失败按 key 锁存；不写临时 `.txt` |
+| 远端目录预览 | 容器/远端目录 `w` 按既有 `preview_debounce_ms` 防抖生成只读条目快照（含图标/类型/大小/mtime）；防抖到期后由后台线程经 `RemoteFs::list`/`list_truncated` 读取并回传事件循环（UI 线程不阻塞、快速 `j/k` 光标即时响应）；渲染线程只读 `Tab` 快照，不同步访问远端；标题逻辑 `{remote}:{full}`、无边框目录列表样式；空目录可读占位；失败按 key 锁存；不写临时 `.txt` |
+| 远端预览后台与键一致 | DOCKER-UI-9：文件/目录预览均在防抖到期后后台读取，同一逻辑 key 在途去重；结果携带 tab 与逻辑 key，仅当前焦点 key 一致时应用，过期结果丢弃并清理已生成临时副本；渲染层与 `preview_target` 仅展示与当前焦点条目 key 一致的目录快照/文件临时副本，否则显示当前逻辑标题「预览准备中…」占位；目录列表高亮条目与对侧预览始终一致 |
 | 详情两阶段 | `w` 与预览态 `j/k` 先在首屏显示 inspect 基础字段，logs/stats 由后台补齐；`DockerPreview` 下 `l`/`Enter` 进入当前预览容器根，样式与目录/o/O 预览同源 |
 | exec 兼容与循环 | GNU `find -printf` 优先，BusyBox 容器回退 `find -exec stat` 字面 `\0` 分隔输出，避免整目录 tar 回退；`DockerSelect` 与 `DockerPreview` 的 `j`/`↓`、`k`/`↑` 循环遍历 |
 | 分块上传完整性 | 容器 `write_range` 不受 512 KiB 预览读取上限影响，多块（1 MiB）上传 >512 KiB 文件按偏移拼装，结果与源文件逐字节一致 |

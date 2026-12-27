@@ -460,7 +460,7 @@ fn m362_download_single_read_and_tempfile_rename() {
     let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
     state.remote_sessions.insert(
         "r".to_owned(),
-        Box::new(CountingMockFs {
+        std::sync::Arc::new(CountingMockFs {
             content: b"REMOTE".to_vec(),
             mtime: 1_700_000_000,
             read_count: std::sync::atomic::AtomicUsize::new(0),
@@ -520,7 +520,7 @@ fn m322_upload_connection_failure_keeps_part_and_reconnects() {
     let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
     state.remote_sessions.insert(
         "r".to_owned(),
-        Box::new(ReconnectMockFs {
+        std::sync::Arc::new(ReconnectMockFs {
             err: crate::remote::RemoteError::Connect("net down".to_owned()),
         }),
     );
@@ -551,7 +551,7 @@ fn m322_download_connection_failure_keeps_part() {
     let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
     state.remote_sessions.insert(
         "r".to_owned(),
-        Box::new(ReconnectMockFs {
+        std::sync::Arc::new(ReconnectMockFs {
             err: crate::remote::RemoteError::Connect("net down".to_owned()),
         }),
     );
@@ -579,7 +579,7 @@ fn m321_remote_with_reconnect_guards() {
     // 非连接类（Auth）：原样上浮。
     state.remote_sessions.insert(
         "r".to_owned(),
-        Box::new(ReconnectMockFs {
+        std::sync::Arc::new(ReconnectMockFs {
             err: crate::remote::RemoteError::Auth("denied".to_owned()),
         }),
     );
@@ -593,7 +593,7 @@ fn m321_remote_with_reconnect_guards() {
     // 连接类（Connect）+ mock（as_any None）：可读"不支持自动重连"。
     state.remote_sessions.insert(
         "r".to_owned(),
-        Box::new(ReconnectMockFs {
+        std::sync::Arc::new(ReconnectMockFs {
             err: crate::remote::RemoteError::Connect("net down".to_owned()),
         }),
     );

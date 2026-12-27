@@ -14,8 +14,8 @@ use bollard::Docker;
 use bollard::container::LogOutput;
 use bollard::exec::StartExecResults;
 use bollard::models::ExecConfig;
-use std::cell::Cell;
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// remote 标识前缀：`docker:<container-name>`。
 pub(crate) const DOCKER_PREFIX: &str = "docker:";
@@ -545,7 +545,7 @@ pub(crate) struct DockerFs {
     container: String,
     running: bool,
     /// DOCKER-3：最近一次 archive 列表是否因 LIST_CAP 截断。
-    truncated: Cell<bool>,
+    truncated: AtomicBool,
 }
 
 impl std::fmt::Debug for DockerFs {
@@ -577,7 +577,7 @@ impl DockerFs {
             client,
             container: name.to_owned(),
             running,
-            truncated: Cell::new(false),
+            truncated: AtomicBool::new(false),
         })
     }
 
@@ -633,7 +633,7 @@ impl DockerFs {
     fn list_archive(&self, path: &Path) -> Result<Vec<RemoteEntry>, RemoteError> {
         let (bytes, truncated) = self.download_tar(path, LIST_CAP)?;
         // 仅列表路径保留 list_truncated() 口径；读/预览不读该粘滞标志。
-        self.truncated.set(truncated);
+        self.truncated.store(truncated, Ordering::Relaxed);
         // 截断时尾部条目可能不完整：保留已解析条目并容忍 EOF。
         parse_tar_listing_impl(&bytes, path, truncated)
     }
@@ -1095,13 +1095,13 @@ impl RemoteFs for DockerFs {
     }
 
     fn list(&self, path: &Path) -> Result<Vec<RemoteEntry>, RemoteError> {
-        self.truncated.set(false);
+        self.truncated.store(false, Ordering::Relaxed);
         if self.running
             && let Ok(mut entries) = self.list_exec(path)
         {
             // DOCKER-CONTRACT §3：exec 列表同样有 1 万条上限，超出截断并提示不完整。
             if cap_list_entries(&mut entries, EXEC_LIST_CAP) {
-                self.truncated.set(true);
+                self.truncated.store(true, Ordering::Relaxed);
             }
             return Ok(entries);
         }
@@ -1154,7 +1154,7 @@ impl RemoteFs for DockerFs {
 
     /// DOCKER-3：archive 列表因 LIST_CAP 截断时为 true（调用方提示不完整）。
     fn list_truncated(&self) -> bool {
-        self.truncated.get()
+        self.truncated.load(Ordering::Relaxed)
     }
 
     fn read(&self, path: &Path) -> Result<Vec<u8>, RemoteError> {

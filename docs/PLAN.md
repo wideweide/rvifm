@@ -391,3 +391,4 @@
 | DOCKER-UI-6 | 容器列表标题、Tab 焦点与预览高亮对齐（2026-12-27 用户实测） | 1 项：标题样式 · 无预览 Tab 退出聚焦对侧 · 预览双向高亮 · 回归与文档 | SPEC DOCKER-UI-6 / DOCKER-CONTRACT §10 | ✅ 完成（2026-12-27，1/1；L0 1267 lib + 14 CLI；真实终端复验人工 deferred） | **不发布** |
 | DOCKER-UI-7 | 容器列表覆盖层 Tab 后台驻留（2026-12-27 用户反馈） | 1 项：Tab 驻留锚定栏 · 对侧 Normal 交互 · 恢复与清旧 · 回归与文档 | SPEC DOCKER-UI-7 / DOCKER-CONTRACT §10 | ✅ 完成（2026-12-27，1/1；L0 1269 lib + 14 CLI；真实终端复验人工 deferred） | **不发布** |
 | DOCKER-UI-8 | 容器预览准备态与目录预览对齐（2026-12-27 用户反馈） | 1 项：等待占位标题/无边框/逻辑路径 · 远端目录结构化预览快照 · 回归与文档 | SPEC DOCKER-UI-8 / DOCKER-CONTRACT §10.4/§10.8 | ✅ 完成（2026-12-27，1/1；L0 1273 lib + 14 CLI；真实 Docker daemon/终端复验人工 deferred） | **不发布** |
+| DOCKER-UI-9 | 远端预览后台读取与键匹配（2026-12-27 用户反馈） | 1 项：后台避免 `j/k` 卡顿 · 在途去重与过期丢弃 · key 门控占位/最终一致 · 回归与文档 | SPEC DOCKER-UI-9 / DOCKER-CONTRACT §10.8 / VIEW-CONTRACT §7 | ✅ 完成（2026-12-27，1/1；L0 1277 lib + 14 CLI；真实 Docker daemon/终端复验人工 deferred） | **不发布** |

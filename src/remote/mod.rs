@@ -82,7 +82,7 @@ pub struct RemoteMeta {
 ///
 /// 路径参数为远端**绝对路径**（`/` 分隔，如 `/home/user/a.txt`）。
 /// 网络实现必须保证不阻塞调用线程（M19-3b：超时/异步由后端负责）。
-pub trait RemoteFs {
+pub trait RemoteFs: Send + Sync {
     /// M32-1：downcast 支持（SftpBackend 自动重连取连接参数副本用；
     /// 默认实现空 Any——具体后端按需覆盖）。
     fn as_any(&self) -> Option<&dyn std::any::Any> {

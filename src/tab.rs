@@ -955,6 +955,8 @@ pub struct Tab {
     /// M53-8：待稳定的预览目标（防抖；快速 j/k 不重建中间预览）。
     pub viewer_pending: Option<(PathBuf, std::time::Instant)>,
     pub archive_preview_pending: Option<(String, std::time::Instant)>,
+    /// DOCKER-UI-9：远端文件/目录后台预览在途 key（防重复派发；结果到达清）。
+    pub archive_preview_inflight: Option<String>,
     /// DOCKER-UI-2：进入容器前保存的容器列表（容器/光标/原目录），
     /// `h` 从容器根返回时恢复。
     pub(crate) docker_return: Option<(Vec<crate::remote::docker::DockerContainer>, usize, PathBuf)>,
@@ -1362,6 +1364,7 @@ impl Tab {
             archive_preview_tmp: None,
             viewer_pending: None,
             archive_preview_pending: None,
+            archive_preview_inflight: None,
             archive_preview_failed: None,
             remote_dir_preview: None,
             // M14-1：右 pane 默认同目录（vifm 启动行为），独立导航。
@@ -2388,22 +2391,36 @@ impl Tab {
         self.view_mode
     }
 
+    /// DOCKER-UI-9：当前焦点条目的远端/归档预览逻辑 key（物理位置返回 None）。
+    pub(crate) fn current_preview_key(&self) -> Option<String> {
+        let name = self
+            .focused_entries()
+            .get(self.focused_cursor())?
+            .name
+            .as_str();
+        match self.focused_location() {
+            Location::Remote { remote, path } => {
+                Some(remote_preview_key(remote, &remote_child_path(path, name)))
+            }
+            Location::Archive { host, inner } => Some(archive_member_key(host, inner, name)),
+            Location::Physical(_) => None,
+        }
+    }
+
     /// DOCKER-UI-8：等待占位标题——与最终预览使用同一逻辑路径（远端/归档为
     /// `{remote}:{full}` / `{host}:{member}`，物理为当前光标文件路径）。
     pub(crate) fn preview_placeholder_title(&self) -> String {
+        if let Some(key) = self.current_preview_key() {
+            return key;
+        }
         let name = self
             .focused_entries()
             .get(self.focused_cursor())
             .map(|i| i.name.as_str());
         match self.focused_location() {
-            Location::Remote { remote, path } => match name {
-                Some(name) => remote_preview_key(remote, &remote_child_path(path, name)),
-                None => self.focused_location().display_path(),
-            },
-            Location::Archive { host, inner } => match name {
-                Some(name) => archive_member_key(host, inner, name),
-                None => self.focused_location().display_path(),
-            },
+            Location::Remote { .. } | Location::Archive { .. } => {
+                self.focused_location().display_path()
+            }
             Location::Physical(base) => match name {
                 Some(name) => base.join(name).display().to_string().replace('\\', "/"),
                 None => base.display().to_string().replace('\\', "/"),
@@ -2414,8 +2431,22 @@ impl Tab {
     /// M42：按当前焦点 pane 的光标文件初始化/重建查看器（toggle 开启与
     /// 光标换文件时共用）。
     pub(crate) fn preview_target(&self) -> Option<PathBuf> {
-        self.preview_path()
-            .or_else(|| self.archive_preview_tmp.clone())
+        if let Some(path) = self.preview_path() {
+            return Some(path);
+        }
+        // DOCKER-UI-9：远端/归档临时副本只匹配当前焦点条目的逻辑 key；
+        // 快速滚动/切换中旧副本不得继续作为预览目标（否则高亮与预览错位）。
+        match self.focused_location() {
+            Location::Remote { .. } | Location::Archive { .. } => {
+                let key = self.current_preview_key()?;
+                if self.archive_preview_key.as_deref() == Some(key.as_str()) {
+                    self.archive_preview_tmp.clone()
+                } else {
+                    None
+                }
+            }
+            Location::Physical(_) => self.archive_preview_tmp.clone(),
+        }
     }
 
     /// DOCKER-PREVIEW-FIX-4：目标 key 是否需要（或允许）解临时副本；
@@ -2431,6 +2462,7 @@ impl Tab {
         result: Result<PathBuf, String>,
     ) -> Option<String> {
         self.archive_preview_pending = None;
+        self.archive_preview_inflight = None;
         self.remote_dir_preview = None;
         match result {
             Ok(tmp) => {
@@ -2451,6 +2483,7 @@ impl Tab {
         self.archive_preview_key = None;
         self.archive_preview_tmp = None;
         self.archive_preview_pending = None;
+        self.archive_preview_inflight = None;
         self.archive_preview_failed = None;
         self.remote_dir_preview = None;
     }
@@ -2462,6 +2495,7 @@ impl Tab {
         result: Result<(Vec<FileItem>, bool), String>,
     ) -> Option<String> {
         self.archive_preview_pending = None;
+        self.archive_preview_inflight = None;
         match result {
             Ok((entries, truncated)) => {
                 self.archive_preview_key = Some(key.clone());
@@ -4275,17 +4309,37 @@ mod tests {
 
     #[test]
     fn docker_ui_2_remote_preview_target_uses_temp_copy() {
-        // 容器/远端成员预览：临时副本作为预览目标（preview_path 对 Remote 为 None）。
+        // 容器/远端成员预览：临时副本作为预览目标（preview_path 对 Remote 为 None）；
+        // DOCKER-UI-9：副本需与当前焦点条目的逻辑 key 匹配。
         let tmp = TempDir::new().unwrap();
         let mut tab = Tab::from_physical(tmp.path(), Config::default()).unwrap();
         tab.location = Location::Remote {
             remote: "docker:x".to_owned(),
             path: PathBuf::from("/"),
         };
+        tab.entries = vec![FileItem {
+            icon: crate::icons::icon_for(Path::new("/member.txt"), crate::icons::IconTheme::Dark),
+            name: "member.txt".to_owned(),
+            is_dir: false,
+            is_link: false,
+            is_exec: false,
+            size: 2,
+            perm: String::new(),
+            mtime: 0,
+        }];
+        tab.cursor = 0;
         assert!(tab.preview_target().is_none());
         let copy = tmp.path().join("member.txt");
         std::fs::write(&copy, "hi").unwrap();
         tab.archive_preview_tmp = Some(copy.clone());
+        assert!(
+            tab.preview_target().is_none(),
+            "未记录匹配 key 的旧副本不应作为当前目标"
+        );
+        tab.archive_preview_key = Some(crate::tab::remote_preview_key(
+            "docker:x",
+            Path::new("/member.txt"),
+        ));
         assert_eq!(tab.preview_target(), Some(copy));
     }
 
@@ -4588,6 +4642,7 @@ mod tests {
             archive_preview_tmp: None,
             viewer_pending: None,
             archive_preview_pending: None,
+            archive_preview_inflight: None,
             archive_preview_failed: None,
             remote_dir_preview: None,
             right: Pane::from_physical(&root, Config::default()).unwrap(),
@@ -4716,6 +4771,7 @@ mod tests {
             archive_preview_tmp: None,
             viewer_pending: None,
             archive_preview_pending: None,
+            archive_preview_inflight: None,
             archive_preview_failed: None,
             remote_dir_preview: None,
             right: Pane::from_physical(Path::new("."), Config::default()).unwrap(),

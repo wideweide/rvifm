@@ -4555,6 +4555,23 @@ append_rules = [
 
 **门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §260 验证。
 
+## DOCKER-UI-9 — 远端预览后台读取与键匹配（2026-12-27 用户反馈；见 DOCKER-CONTRACT §10.8 / VIEW-CONTRACT §7 / NOTES 同名节）
+
+**来源**：用户实测 DOCKER-UI-8 后：① Docker/远端目录与文件 `w` 预览加载慢（尤其目录）；② 快速 `j/k` 滚动时光标响应卡住；③ 快速滚动后 Docker VFS 目录列表高亮条目与对侧预览文件不一致。
+
+**MUST**
+
+1. **DUI9-1 后台读取**：远端（含 Docker VFS）文件/目录预览在既有 `preview_debounce_ms` 防抖到期后由后台线程调用 `RemoteFs`（目录 `list` + `list_truncated`，文件预览副本读取/写临时副本），事件循环只在派发前取快照、派发后经通道收割结果；UI 线程不得同步调用远端阻塞方法。`j/k` 快速滚动期间光标立即响应，中间目标不生成同步等待。
+2. **DUI9-2 去重与过期丢弃**：同一逻辑 key 已有在途请求时不重复派发；后台结果携带请求 tab 与逻辑 key，回到事件循环后仅当该 tab 仍处于预览态且当前焦点条目 key 一致时应用；过期结果丢弃，若已生成临时副本立即删除；失败仍按 key 锁存，不形成重试循环。
+3. **DUI9-3 键匹配渲染**：目录快照 `RemoteDirPreview.key`、文件临时副本 `archive_preview_key` 与当前焦点条目的逻辑 key（`{remote}:{full}`）不一致时，渲染层与 `Tab::preview_target()`/viewer fallback 不得显示旧目录快照、旧临时副本或旧 viewer 内容，而是显示当前条目逻辑标题的「预览准备中…」占位；结果就绪后同区域切换，目录列表高亮与对侧预览始终同一条目；目录/文件槽位互斥，离开远端/归档或关闭预览清空槽位与在途标记。
+4. **DUI9-4 回归与文档**：新增确定性回归覆盖后台派发不阻塞/防重、后台结果应用与过期丢弃、键不匹配不渲染旧内容、快速切换后最终预览一致、临时副本清理；既有 DOCKER-UI-8/7/6 与预览框回归不退化；同步 DOCKER-CONTRACT §10.8、VIEW-CONTRACT §7、ACCEPTANCE §261、NOTES/TASKS/STATE/PLAN；L0 全过。
+
+**SIMPLIFIED**：不引入请求协作取消/线程池（防抖后每 key 至多一个在途后台线程，过期结果按 key 丢弃）；不缓存多份远端预览；不改变本地目录/普通文件预览链路与存档成员既有同步解压语义。
+
+**OUT_OF_SCOPE**：远端预览后台预取相邻条目、预览内交互、改键位、更改 Docker API/超时配置。
+
+**门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §261 验证。
+
 ## HELP-VIM — `:help` 对齐 view 模式导航与 Esc 两段语义（2026-12-21 用户确认；见 NOTES「HELP-VIM」）
 
 **来源**：HELP-UX 人工验证通过后，用户要求 `:help` 对齐 vim/view 模式：`gg` 到顶部、`G` 到底部、显示当前行数/总行数；且 `n/N` 循环后 `Esc` 直接退出，应为先清空搜索高亮、再按 `Esc` 才返回。
