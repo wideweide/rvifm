@@ -1214,6 +1214,77 @@ fn docker_ui_6_title_tab_focus_and_preview_highlight_styles() {
 }
 
 #[test]
+fn docker_ui_7_dormant_overlay_renders_unfocused_on_anchor_pane() {
+    // DOCKER-UI-7：驻留覆盖层固定在锚定栏（失焦 TopLine/失焦选中样式），
+    // 不随焦点搬到对侧；对侧目录栏保持焦点样式可见。
+    let _guard = crate::theme::TEST_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    crate::theme::reset_active();
+    let (_tmp, mut state) = make_state(1);
+    let mk = |name: &str| crate::remote::docker::DockerContainer {
+        name: name.to_owned(),
+        id: "abcdef0123456789".to_owned(),
+        status: "Up".to_owned(),
+        image: "busybox:latest".to_owned(),
+        created: 86_400,
+        size_rw: Some(2048),
+        run_state: crate::remote::docker::ContainerRunState::Running,
+    };
+    let mut list = crate::app::docker_ui::DockerListState::new(vec![mk("alpha"), mk("beta")]);
+    list.cursor = 1;
+    let selected_idx = list.cursor;
+    state.active_tab_mut().focus = crate::tab::Focus::Right;
+    state.active_tab_mut().docker_dormant = Some(crate::app::docker_ui::DockerDormant {
+        anchor: crate::tab::Focus::Left,
+        list,
+    });
+    let area = ratatui::layout::Rect::new(0, 0, 80, 20);
+    let [_, left, right, _] =
+        crate::app::render::pane_layout(area, state.config.ui.layout(), false);
+    let selected_y = left.y + 1 + selected_idx as u16;
+    let assert_style =
+        |cell: &ratatui::buffer::Cell, expected: ratatui::style::Style, label: &str| {
+            assert_eq!(cell.fg, expected.fg.unwrap_or(Color::Reset), "{label}: fg");
+            assert_eq!(cell.bg, expected.bg.unwrap_or(Color::Reset), "{label}: bg");
+            assert_eq!(cell.modifier, expected.add_modifier, "{label}: modifier");
+        };
+    let mut t = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 20)).unwrap();
+    t.draw(|frame| render(frame, &state, &InputMode::Normal, None))
+        .unwrap();
+    let b = t.backend().buffer().clone();
+    let left_row0: String = (left.x..left.x + left.width)
+        .map(|x| b[(x, left.y)].symbol())
+        .collect();
+    assert!(left_row0.contains("docker://"), "锚定左栏显示容器列表");
+    assert_style(
+        &b[(left.x, left.y)],
+        crate::app::render::vifm_style("TopLine"),
+        "驻留容器列表标题失焦样式",
+    );
+    assert_style(
+        &b[(left.x, selected_y)],
+        crate::app::render::selected_row_style(false),
+        "驻留容器列表选中行失焦样式",
+    );
+    assert_style(
+        &b[(right.x, right.y)],
+        crate::app::render::vifm_style("TopLineSel"),
+        "对侧目录标题仍为焦点样式",
+    );
+    let left_body: String = (left.y + 1..left.y + left.height)
+        .map(|y| {
+            (left.x..left.x + left.width)
+                .map(|x| b[(x, y)].symbol())
+                .collect::<String>()
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(left_body.contains("alpha") && left_body.contains("beta"));
+    assert!(!left_body.contains("f00"), "覆盖层不得与底层目录重影");
+}
+
+#[test]
 fn recent_2_statusline_and_title_reflect_sort_mode() {
     let (_tmp, mut state) = make_state(1);
     let mut pane = frecency_pane_fixture(true, false);

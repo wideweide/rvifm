@@ -923,6 +923,9 @@ pub struct Tab {
     /// DOCKER-UI-2：进入容器前保存的容器列表（容器/光标/原目录），
     /// `h` 从容器根返回时恢复。
     pub(crate) docker_return: Option<(Vec<crate::remote::docker::DockerContainer>, usize, PathBuf)>,
+    /// DOCKER-UI-7：容器列表覆盖层后台驻留（锚定栏 + 列表状态）；焦点回到
+    /// 锚定栏时恢复 `DockerSelect`。
+    pub(crate) docker_dormant: Option<crate::app::docker_ui::DockerDormant>,
     /// M53-3：归档成员预览的临时只读副本（key = host:member）。
     pub archive_preview_key: Option<String>,
     pub archive_preview_tmp: Option<PathBuf>,
@@ -1304,6 +1307,7 @@ impl Tab {
             pending_focus_name: None,
             viewer: None,
             docker_return: None,
+            docker_dormant: None,
             thumb_grid: None,
             pane_frecency: None,
             sort: None,
@@ -1343,6 +1347,7 @@ impl Tab {
         tab.right.hist_pos = 0;
         tab.search = None;
         tab.visual = None;
+        tab.docker_dormant = None;
         tab.tags.clear();
         tab.filter = None;
         tab.pending_rename = None;
@@ -4471,6 +4476,7 @@ mod tests {
             pending_focus_name: None,
             viewer: None,
             docker_return: None,
+            docker_dormant: None,
             thumb_grid: None,
             pane_frecency: None,
             sort: None,
@@ -4597,6 +4603,7 @@ mod tests {
             pending_focus_name: None,
             viewer: None,
             docker_return: None,
+            docker_dormant: None,
             thumb_grid: None,
             pane_frecency: None,
             sort: None,

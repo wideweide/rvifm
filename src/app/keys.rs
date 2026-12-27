@@ -2520,6 +2520,17 @@ pub(crate) fn handle_key(
     viewport_h: u16,
 ) -> Outcome {
     let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+    // DOCKER-UI-7：驻留覆盖层期间，Tab/Space 优先把焦点切回锚定栏并恢复
+    // DockerSelect（不得被对侧目录的预览焦点或其它 Normal 行为吞掉）。
+    if key.kind == KeyEventKind::Press
+        && matches!(key.code, KeyCode::Tab | KeyCode::Char(' '))
+        && let Some(anchor) = state.active_tab().docker_dormant.as_ref().map(|d| d.anchor)
+    {
+        input.count = None;
+        input.seq.clear();
+        state.active_tab_mut().focus = anchor;
+        return Outcome::Continue;
+    }
     // M23-6：Frecency Pane 模式——全部键路由到 pane 键处理。
     if state.active_tab().pane_frecency.is_some() {
         return frec_pane_key(state, input, msg, key, viewport_h);

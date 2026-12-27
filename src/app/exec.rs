@@ -4852,6 +4852,8 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
         }
         Some("docker") => {
             // DOCKER-2：容器 VFS 入口。
+            // DOCKER-UI-7：进入新的 Docker 模式前清掉旧驻留覆盖层。
+            state.active_tab_mut().docker_dormant = None;
             match parts.next() {
                 None => {
                     // DOCKER-ASYNC-1：连接/列举移入后台线程，命令 Enter 立即返回，

@@ -1695,10 +1695,60 @@ fn imefocus3_mux_verdict_requires_x11_corroboration() {
 // ── IME-ZOOM-2：z 系列切换后目录立即应用（覆盖非 test 异步路径） ────────────
 
 #[test]
+fn docker_ui_7_mouse_anchor_focus_restores_overlay_without_penetration() {
+    // DOCKER-UI-7：驻留期间锚定栏覆盖层消费鼠标；左键点击锚定栏恢复容器
+    // 列表，点击对侧目录不误恢复也不被吞掉。
+    let (_tmp, mut state) = make_state(1);
+    let mk = |name: &str| crate::remote::docker::DockerContainer {
+        name: name.to_owned(),
+        id: "abcdef0123456789".to_owned(),
+        status: "Up".to_owned(),
+        image: "busybox:latest".to_owned(),
+        created: 86_400,
+        size_rw: Some(2048),
+        run_state: crate::remote::docker::ContainerRunState::Running,
+    };
+    let mut list = crate::app::docker_ui::DockerListState::new(vec![mk("alpha"), mk("beta")]);
+    let mut mode = crate::app::docker_select_tab_suspend(&mut state, &mut list);
+    assert!(matches!(mode, InputMode::Normal));
+    assert_eq!(state.active_tab().focus, crate::tab::Focus::Right);
+    let area = ratatui::layout::Rect::new(0, 0, 80, 24);
+    let [_, left, right, _] =
+        crate::app::render::pane_layout(area, state.config.ui.layout(), false);
+    let click = |column: u16, row: u16| MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Left),
+        column,
+        row,
+        modifiers: KeyModifiers::NONE,
+    };
+    let opposite = click(right.x + 1, right.y + 1);
+    assert!(
+        !crate::app::docker_dormant_mouse(&mut state, &mut mode, &opposite, area),
+        "对侧目录点击不属于驻留覆盖层"
+    );
+    assert!(matches!(mode, InputMode::Normal));
+    assert_eq!(state.active_tab().focus, crate::tab::Focus::Right);
+    assert!(state.active_tab().docker_dormant.is_some());
+    let anchor = click(left.x + 1, left.y + 1);
+    assert!(
+        crate::app::docker_dormant_mouse(&mut state, &mut mode, &anchor, area),
+        "锚定栏覆盖层应消费鼠标，不穿透底层目录"
+    );
+    assert!(matches!(mode, InputMode::DockerSelect(_)));
+    assert_eq!(state.active_tab().focus, crate::tab::Focus::Left);
+    assert!(state.active_tab().docker_dormant.is_none());
+}
+
+#[test]
 fn docker_async_command_returns_immediately_with_loading_channel() {
     // DOCKER-ASYNC-1：`:docker` Enter 不再同步 block_on daemon，立即返回加载提示。
     let (_tmp, mut state) = make_state(1);
     assert!(state.docker_load_rx.is_none());
+    // DOCKER-UI-7：新的 Docker 模式启动时清掉旧驻留覆盖层。
+    state.active_tab_mut().docker_dormant = Some(crate::app::docker_ui::DockerDormant {
+        anchor: crate::tab::Focus::Left,
+        list: crate::app::docker_ui::DockerListState::default(),
+    });
     let t0 = std::time::Instant::now();
     let outcome = exec_command_impl(&mut state, "docker").expect(":docker 应提交后台加载");
     assert!(
@@ -1707,6 +1757,10 @@ fn docker_async_command_returns_immediately_with_loading_channel() {
         t0.elapsed()
     );
     assert!(state.docker_load_rx.is_some(), "应设置后台结果通道");
+    assert!(
+        state.active_tab().docker_dormant.is_none(),
+        "进入新 Docker 模式应清旧驻留状态"
+    );
     match outcome {
         ExecOutcome::Done { msg: Some(m) } => {
             assert!(m.contains("正在连接 Docker daemon"), "应提示加载态: {m}");
@@ -1811,10 +1865,21 @@ fn docker_preview_enter_uses_shared_attach_entry() {
 }
 
 #[test]
-fn docker_ui_6_select_tab_exits_overlay_and_flips_focus() {
-    // DOCKER-UI-6：无预览时 DockerSelect（S0/S1/S2）按 Tab 退出覆盖层
-    // 并聚焦对侧目录栏，返回 Normal；清待决计数/前缀，不把覆盖层搬到另一栏。
-    let (_tmp, mut state) = make_state(1);
+fn docker_ui_7_select_tab_keeps_overlay_and_restores_focus() {
+    // DOCKER-UI-7：无预览 DockerSelect（S0/S1/S2）Tab 保留覆盖层于锚定栏，
+    // 焦点切到对侧目录栏（Normal 可导航/yy/p）；再次 Tab/Space 回锚定栏恢复。
+    let (tmp, mut state) = make_state(0);
+    let left_dir = tmp.path().join("left");
+    let right_dir = tmp.path().join("right");
+    let sub_dir = right_dir.join("sub");
+    fs::create_dir_all(&left_dir).unwrap();
+    fs::create_dir_all(&sub_dir).unwrap();
+    fs::write(left_dir.join("leftfile"), "L").unwrap();
+    fs::write(right_dir.join("f1"), "1").unwrap();
+    fs::write(right_dir.join("f2"), "2").unwrap();
+    state.tabs[0] = Tab::from_physical(&left_dir, Config::default()).unwrap();
+    state.active_tab_mut().right =
+        crate::tab::Pane::from_physical(&right_dir, Config::default()).unwrap();
     let mk = |name: &str| crate::remote::docker::DockerContainer {
         name: name.to_owned(),
         id: "abcdef0123456789".to_owned(),
@@ -1825,6 +1890,8 @@ fn docker_ui_6_select_tab_exits_overlay_and_flips_focus() {
         run_state: crate::remote::docker::ContainerRunState::Running,
     };
     let mut list = crate::app::docker_ui::DockerListState::new(vec![mk("alpha"), mk("beta")]);
+    list.cursor = 1;
+    list.scroll = 2;
     list.search = crate::app::docker_ui::DockerSearchState::Input {
         query: "al".to_owned(),
     };
@@ -1833,22 +1900,166 @@ fn docker_ui_6_select_tab_exits_overlay_and_flips_focus() {
     list.d_pending = true;
     list.y_pending = true;
     assert_eq!(state.active_tab().focus, crate::tab::Focus::Left);
-    let next = crate::app::docker_select_tab_exit(&mut state, &mut list);
-    assert!(matches!(next, InputMode::Normal), "应退出容器列表覆盖层");
+
+    let mut mode = crate::app::docker_select_tab_suspend(&mut state, &mut list);
+    assert!(matches!(mode, InputMode::Normal), "模式回 Normal");
     assert_eq!(
         state.active_tab().focus,
         crate::tab::Focus::Right,
         "焦点应切到对侧目录栏"
     );
-    assert!(list.count.is_none() && !list.g_pending && !list.d_pending && !list.y_pending);
+    assert!(
+        list.count.is_none() && !list.g_pending && !list.d_pending && !list.y_pending,
+        "离开列表时清待决计数/前缀"
+    );
+    let dormant = state
+        .active_tab()
+        .docker_dormant
+        .as_ref()
+        .expect("覆盖层应驻留");
+    assert_eq!(dormant.anchor, crate::tab::Focus::Left, "锚定原焦点栏");
+    assert_eq!(dormant.list.cursor, 1, "保留列表光标");
+    assert_eq!(dormant.list.scroll, 2, "保留列表滚动");
+    assert_eq!(
+        dormant.list.search,
+        crate::app::docker_ui::DockerSearchState::Input {
+            query: "al".to_owned()
+        },
+        "保留搜索状态"
+    );
 
-    // S2 / S0 普通态同样翻转回左栏并回 Normal。
-    list.search = crate::app::docker_ui::DockerSearchState::Normal {
-        query: "al".to_owned(),
-    };
-    let next = crate::app::docker_select_tab_exit(&mut state, &mut list);
-    assert!(matches!(next, InputMode::Normal));
+    // 对侧目录走完整 Normal 操作：导航 / yy / 粘贴均作用于右侧。
+    let key = |code| KeyEvent::new(code, KeyModifiers::NONE);
+    let mut input = InputState::default();
+    let mut msg = None;
+    let _ = handle_key(
+        &mut state,
+        &mut input,
+        &mut msg,
+        key(KeyCode::Char('j')),
+        20,
+    );
+    assert_eq!(state.active_tab().right.cursor, 1, "j 应作用于对侧目录");
+    assert_eq!(state.active_tab().cursor, 0, "锚定栏底层光标不应被改动");
+    assert!(state.active_tab().docker_dormant.is_some());
+    let selected_name = state.active_tab().right.entries[state.active_tab().right.cursor]
+        .name
+        .clone();
+    let expected_yank = right_dir.join(&selected_name);
+    for _ in 0..2 {
+        let _ = handle_key(
+            &mut state,
+            &mut input,
+            &mut msg,
+            key(KeyCode::Char('y')),
+            20,
+        );
+    }
+    assert_eq!(
+        state
+            .yank
+            .as_ref()
+            .expect("yy 应作用于对侧目录并写入 yank 缓冲")
+            .paths,
+        vec![expected_yank.clone()],
+        "yy 应复制对侧目录选中文件"
+    );
+    assert!(state.active_tab().docker_dormant.is_some());
+    // Esc 作用于对侧目录，不关闭锚定栏覆盖层。
+    let _ = handle_key(&mut state, &mut input, &mut msg, key(KeyCode::Esc), 20);
+    assert!(matches!(mode, InputMode::Normal));
+    assert!(state.active_tab().docker_dormant.is_some());
+    // 进入子目录并 p 粘贴，验证跨栏文件操作不被覆盖层吞掉。
+    let sub_idx = state
+        .active_tab()
+        .right
+        .entries
+        .iter()
+        .position(|e| e.name == "sub")
+        .expect("sub 目录条目");
+    state.active_tab_mut().right.cursor = sub_idx;
+    let _ = handle_key(
+        &mut state,
+        &mut input,
+        &mut msg,
+        key(KeyCode::Char('l')),
+        20,
+    );
+    assert_eq!(
+        state.active_tab().right.location,
+        Location::Physical(sub_dir.clone()),
+        "l 应进入对侧目录的子目录"
+    );
+    let _ = handle_key(
+        &mut state,
+        &mut input,
+        &mut msg,
+        key(KeyCode::Char('p')),
+        20,
+    );
+    assert!(
+        sub_dir.join(&selected_name).exists(),
+        "p 应把 yank 文件粘贴到对侧子目录"
+    );
+    assert!(state.active_tab().docker_dormant.is_some());
+
+    // Tab 从对侧回锚定栏 -> 恢复 DockerSelect 且保留列表状态。
+    let _ = handle_key(&mut state, &mut input, &mut msg, key(KeyCode::Tab), 20);
     assert_eq!(state.active_tab().focus, crate::tab::Focus::Left);
+    crate::app::restore_docker_dormant_if_focused(&mut state, &mut mode);
+    let restored = match &mode {
+        InputMode::DockerSelect(l) => l.clone(),
+        _ => panic!("焦点回锚定栏应恢复 DockerSelect"),
+    };
+    assert_eq!(restored.cursor, 1, "恢复后保留光标");
+    assert_eq!(restored.scroll, 2, "恢复后保留滚动");
+    assert_eq!(
+        restored.search,
+        crate::app::docker_ui::DockerSearchState::Input {
+            query: "al".to_owned()
+        },
+        "恢复后保留搜索状态"
+    );
+    assert_eq!(restored.containers.len(), 2);
+    assert!(state.active_tab().docker_dormant.is_none());
+
+    // 反方向：锚定右栏、焦点在左；Space 回右栏恢复（S2 搜索态）。
+    let mut list = restored;
+    list.cursor = 0;
+    list.scroll = 0;
+    list.search = crate::app::docker_ui::DockerSearchState::Normal {
+        query: "beta".to_owned(),
+    };
+    state.active_tab_mut().focus = crate::tab::Focus::Right;
+    let mut mode = crate::app::docker_select_tab_suspend(&mut state, &mut list);
+    assert!(matches!(mode, InputMode::Normal));
+    assert_eq!(state.active_tab().focus, crate::tab::Focus::Left);
+    assert_eq!(
+        state.active_tab().docker_dormant.as_ref().unwrap().anchor,
+        crate::tab::Focus::Right
+    );
+    let _ = handle_key(
+        &mut state,
+        &mut input,
+        &mut msg,
+        key(KeyCode::Char(' ')),
+        20,
+    );
+    assert_eq!(state.active_tab().focus, crate::tab::Focus::Right);
+    crate::app::restore_docker_dormant_if_focused(&mut state, &mut mode);
+    match &mode {
+        InputMode::DockerSelect(l) => {
+            assert_eq!(l.cursor, 0);
+            assert_eq!(
+                l.search,
+                crate::app::docker_ui::DockerSearchState::Normal {
+                    query: "beta".to_owned()
+                }
+            );
+        }
+        _ => panic!("Space 回锚定栏应恢复 DockerSelect"),
+    }
+    assert!(state.active_tab().docker_dormant.is_none());
 }
 
 #[test]

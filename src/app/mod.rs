@@ -1490,27 +1490,85 @@ fn draw_and_snapshot<B: ratatui::backend::Backend>(
     Ok(())
 }
 
-/// M126-5：按 `[ui] mouse_capture` 门控启用鼠标捕获——false 时不发送
-/// EnableMouseCapture，rvifm 不处理鼠标事件，终端原生选择生效。
-/// DOCKER-UI-6：无预览时 `DockerSelect`（S0/S1/S2）按 `Tab` 退出容器列表
-/// 覆盖层，把焦点切到对侧目录栏并清待决计数/前缀；不再在保持覆盖层的情况下
-/// 翻转 `tab.focus`（否则列表会被画到另一栏，视觉上像左右双栏内容互换）。
-pub(crate) fn docker_select_tab_exit(
+/// DOCKER-UI-7：无预览时 `DockerSelect`（S0/S1/S2）按 `Tab` 不退出覆盖层：
+/// 把列表状态驻留在当前锚定栏，焦点切到对侧目录并回 `Normal`，清待决计数/
+/// 前缀；覆盖层不随焦点搬家（渲染时仍固定在原锚定栏）。
+pub(crate) fn docker_select_tab_suspend(
     state: &mut AppState,
     list: &mut docker_ui::DockerListState,
 ) -> InputMode {
-    let tab = state.active_tab_mut();
-    tab.focus = match tab.focus {
-        crate::tab::Focus::Left => crate::tab::Focus::Right,
-        crate::tab::Focus::Right => crate::tab::Focus::Left,
-    };
     list.count = None;
     list.g_pending = false;
     list.d_pending = false;
     list.y_pending = false;
+    let tab = state.active_tab_mut();
+    let anchor = tab.focus;
+    tab.focus = match anchor {
+        crate::tab::Focus::Left => crate::tab::Focus::Right,
+        crate::tab::Focus::Right => crate::tab::Focus::Left,
+    };
+    tab.docker_dormant = Some(docker_ui::DockerDormant {
+        anchor,
+        list: list.clone(),
+    });
     InputMode::Normal
 }
 
+/// DOCKER-UI-7：焦点回到锚定栏时恢复驻留的容器列表（保留光标/滚动/搜索态）。
+pub(crate) fn restore_docker_dormant_if_focused(state: &mut AppState, mode: &mut InputMode) {
+    if !matches!(mode, InputMode::Normal) {
+        return;
+    }
+    let Some(anchor) = state.active_tab().docker_dormant.as_ref().map(|d| d.anchor) else {
+        return;
+    };
+    if state.active_tab().focus != anchor {
+        return;
+    }
+    if let Some(dormant) = state.active_tab_mut().docker_dormant.take() {
+        *mode = InputMode::DockerSelect(dormant.list);
+    }
+}
+
+/// DOCKER-UI-7：驻留期间鼠标落在锚定栏时不穿透底层目录；左键聚焦锚定栏并
+/// 恢复容器列表。返回 true 表示事件已被锚定栏覆盖层消费。
+pub(crate) fn docker_dormant_mouse(
+    state: &mut AppState,
+    mode: &mut InputMode,
+    mouse: &MouseEvent,
+    area: ratatui::layout::Rect,
+) -> bool {
+    if !matches!(mode, InputMode::Normal) {
+        return false;
+    }
+    let Some(anchor) = state.active_tab().docker_dormant.as_ref().map(|d| d.anchor) else {
+        return false;
+    };
+    let [_, left, right, _] = pane_layout(area, state.config.ui.layout(), false);
+    let pane = match anchor {
+        crate::tab::Focus::Left => left,
+        crate::tab::Focus::Right => right,
+    };
+    let inside = pane.width > 0
+        && pane.height > 0
+        && mouse.column >= pane.x
+        && mouse.column < pane.x.saturating_add(pane.width)
+        && mouse.row >= pane.y
+        && mouse.row < pane.y.saturating_add(pane.height);
+    if !inside {
+        return false;
+    }
+    if mouse.kind == MouseEventKind::Down(MouseButton::Left) {
+        state.active_tab_mut().focus = anchor;
+        if let Some(dormant) = state.active_tab_mut().docker_dormant.take() {
+            *mode = InputMode::DockerSelect(dormant.list);
+        }
+    }
+    true
+}
+
+/// M126-5：按 `[ui] mouse_capture` 门控启用鼠标捕获——false 时不发送
+/// EnableMouseCapture，rvifm 不处理鼠标事件，终端原生选择生效。
 pub(crate) fn enable_mouse_capture(enabled: bool) {
     if enabled {
         let _ = ratatui::crossterm::execute!(std::io::stdout(), event::EnableMouseCapture);
@@ -2290,6 +2348,8 @@ fn run_with_initial_mode(
                     msg = Some("docker: 无容器（daemon 已连接）".to_owned());
                 }
                 Ok(containers) => {
+                    // DOCKER-UI-7：进入新的 Docker 模式时清掉旧驻留状态。
+                    state.active_tab_mut().docker_dormant = None;
                     mode = InputMode::DockerSelect(docker_ui::DockerListState::new(containers));
                     msg = None;
                 }
@@ -3870,8 +3930,8 @@ fn run_with_initial_mode(
                                     }
                                 }
                                 KeyCode::Tab if !ctrl => {
-                                    // DOCKER-UI-6：S1 同样退出覆盖层并聚焦对侧目录栏。
-                                    let next = docker_select_tab_exit(&mut state, list);
+                                    // DOCKER-UI-7：S1 保留覆盖层于锚定栏，焦点切到对侧目录。
+                                    let next = docker_select_tab_suspend(&mut state, list);
                                     mode = next;
                                     msg = None;
                                 }
@@ -4008,9 +4068,9 @@ fn run_with_initial_mode(
                                         msg = None;
                                     }
                                     KeyCode::Tab if !ctrl => {
-                                        // DOCKER-UI-6：无预览 Tab 退出覆盖层并聚焦对侧
-                                        // 目录栏，模式回 Normal；不得把列表搬到另一栏。
-                                        let next = docker_select_tab_exit(&mut state, list);
+                                        // DOCKER-UI-7：保留覆盖层于锚定栏并聚焦对侧
+                                        // 目录栏（Normal 可交互）；不得把列表搬到另一栏。
+                                        let next = docker_select_tab_suspend(&mut state, list);
                                         mode = next;
                                         msg = None;
                                     }
@@ -4916,6 +4976,8 @@ fn run_with_initial_mode(
                     match handle_key(&mut state, &mut input, &mut msg, key, viewport_h) {
                         Outcome::Continue => {}
                         Outcome::ReopenDockerSelect => {
+                            // DOCKER-UI-7：新进入容器列表时清旧驻留状态。
+                            state.active_tab_mut().docker_dormant = None;
                             if let Some((containers, cursor, _)) =
                                 state.active_tab_mut().docker_return.take()
                             {
@@ -5664,7 +5726,9 @@ fn run_with_initial_mode(
             // FEAT-3：右键聚焦条目并弹出上下文菜单；菜单内点击执行、外部关闭。
             let size = terminal.size()?;
             let area = ratatui::layout::Rect::new(0, 0, size.width, size.height);
-            if let InputMode::ContextMenu { anchor, .. } = &mut mode {
+            if docker_dormant_mouse(&mut state, &mut mode, &mouse, area) {
+                // DOCKER-UI-7：锚定栏覆盖层消费鼠标（左键聚焦并恢复容器列表）。
+            } else if let InputMode::ContextMenu { anchor, .. } = &mut mode {
                 let anchor = *anchor;
                 if let Some(action) = context_menu_hit(area, anchor, mouse.column, mouse.row)
                     && mouse.kind == MouseEventKind::Down(MouseButton::Left)
@@ -5735,6 +5799,8 @@ fn run_with_initial_mode(
                 handle_mouse(&mut state, &mode, &mouse, &mut msg, area);
             }
         } // if event::poll && let Event::Key
+        // DOCKER-UI-7：焦点经 Tab/Space（或鼠标/标签切换）回到锚定栏时恢复容器列表。
+        restore_docker_dormant_if_focused(&mut state, &mut mode);
         // PENDING-KEYS：按键处理后再投影一次——触发/丢弃后归 None，下一帧
         // 立即更新，不必等下一次按键。
         state.pending_keys = pending_keys_label(&state, &input, &mode);

@@ -5210,3 +5210,15 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 4. 回归：标题样式、无预览 Tab 状态切换、预览 S1/S2 标题/边框/选中行双向高亮。
 
 **落地与验证（2026-12-27）**：`src/app/render.rs`（`render_docker_select_list` 焦点参数、`DockerPreview` 读取 `tab.preview_focus`）、`src/app/mod.rs`（抽取 `docker_select_tab_exit`，S1 与 S0/S2 的 `Tab` 统一退出覆盖层）；新增 `docker_ui_6_title_tab_focus_and_preview_highlight_styles` 与 `docker_ui_6_select_tab_exits_overlay_and_flips_focus` 两条回归。L0 全过：fmt / clippy / build / 1267 lib + 14 CLI 串行 / `--version` / `--help` / harness；真实终端复验保留人工 deferred。
+
+## DOCKER-UI-7 — 容器列表覆盖层 Tab 后台驻留（2026-12-27 用户复验反馈）
+
+**复现与反馈**：用户实测确认 DOCKER-UI-6 的标题样式与预览焦点高亮已修复；但无预览 `Tab` 按契约退出覆盖层后无法保留容器列表可见，体验不理想。用户要求：按 `Tab` **不退出容器列表覆盖层**，只把焦点切到对侧目录栏，覆盖层留在原栏，使对侧目录可正常用 `yy`/`p` 等交互文件。
+
+**决策（契约先行）**：
+1. 覆盖层固定在打开时的锚定栏（`Tab.docker_dormant` 记录锚定栏与列表快照）；`Tab` 时 `tab.focus` 切到对侧，模式切回 `Normal`，覆盖层仍以失焦样式渲染在原栏（`TopLine`/失焦选中样式），清覆盖层待决计数/前缀，保留列表光标/滚动/搜索状态。
+2. 覆盖层驻留期间对侧目录走完整 Normal 键位与操作（导航、`yy`/`p` 等）；`Esc` 等只作用于对侧目录，不关闭覆盖层。再次 `Tab`/`Space` 或鼠标聚焦回锚定栏时恢复 `DockerSelect` 键位与状态。
+3. 覆盖层不随焦点搬家；关闭覆盖层须列表获焦时 `Esc`/`q`/`h` 或进入容器；进入新的 Docker 模式时清旧驻留状态避免残留。
+4. 修订 DOCKER-UI-6 DUI6-2 指向本批，新增 ACCEPTANCE §259；不改 `DockerPreview`（`w`）的 S1/S2 焦点语义。
+
+**落地与验证（2026-12-27）**：`src/app/docker_ui.rs`（`DockerDormant`）、`src/tab.rs`（`docker_dormant` 字段与构造/克隆清理）、`src/app/mod.rs`（`docker_select_tab_suspend` / `restore_docker_dormant_if_focused` / `docker_dormant_mouse`，S1 与 S0/S2 的 `Tab` 驻留，`docker_load_rx` / `ReopenDockerSelect` 清旧驻留）、`src/app/keys.rs`（驻留期间 `Tab`/`Space` 优先切回锚定栏，不被对侧预览吞掉）、`src/app/render.rs`（驻留覆盖层固定绘在锚定栏并以失焦样式显示）、`src/app/exec.rs`（`:docker` 启动清旧驻留）；新增 `docker_ui_7_select_tab_keeps_overlay_and_restores_focus`、`docker_ui_7_mouse_anchor_focus_restores_overlay_without_penetration`、`docker_ui_7_dormant_overlay_renders_unfocused_on_anchor_pane` 三条回归。L0 全过：fmt / clippy / build / 1269 lib + 14 CLI 串行 / `--version` / `--help` / harness；真实终端复验保留人工 deferred。

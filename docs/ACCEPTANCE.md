@@ -2803,6 +2803,13 @@
 ## 258. DOCKER-UI-6 — 容器列表标题、Tab 焦点与预览高亮对齐（见 SPEC DOCKER-UI-6 / DOCKER-CONTRACT §10）
 
 - [x] DUI6-1 容器列表首行 `docker://` 样式与目录列表顶部路径行同源（焦点 `TopLineSel`/失焦 `TopLine` 整行铺底），不得硬编码颜色（`docker_ui_6_title_tab_focus_and_preview_highlight_styles`）。
-- [x] DUI6-2 无预览 `DockerSelect`（S0/S1/S2）按 `Tab` 退出容器列表覆盖层并把焦点切到对侧目录栏（模式回 `Normal`），不把容器列表搬到另一栏（关闭 `DU5-7`；`docker_ui_6_select_tab_exits_overlay_and_flips_focus`）。
+- [x] DUI6-2 无预览 `DockerSelect`（S0/S1/S2）按 `Tab` 聚焦对侧目录栏（2026-12-27 由 DOCKER-UI-7 修订：覆盖层保留原位，见 §259 DUI7-1；`docker_ui_7_select_tab_keeps_overlay_and_restores_focus`）。
 - [x] DUI6-3 `DockerPreview` 下列表标题/选中行与预览标题/边框高亮随 `tab.preview_focus` 在 S1/S2 切换，预览框不再恒亮；`Tab` 仍在列表/预览焦点间切换（同上 TestBackend 双向断言）。
 - [x] DUI6-4 回归测试（标题样式、Tab 状态、预览双向高亮）与文档/验收/STATE 同步，L0 全过；真实终端复验人工 deferred（2026-12-27：fmt/clippy/build/1267 lib + 14 CLI/`--version`/`--help`/harness 全过）。
+
+## 259. DOCKER-UI-7 — 容器列表覆盖层 Tab 后台驻留（见 SPEC DOCKER-UI-7 / DOCKER-CONTRACT §10）
+
+- [x] DUI7-1 `DockerSelect`（S0/S1/S2）按 `Tab` 不退出覆盖层：覆盖层保留在原锚定栏并以失焦样式显示，`tab.focus` 切到对侧目录栏、模式回 `Normal`，清覆盖层待决计数/前缀，不把列表搬到另一栏（`docker_ui_7_select_tab_keeps_overlay_and_restores_focus`）。
+- [x] DUI7-2 覆盖层驻留期间对侧目录完整使用 Normal 键位（导航、`yy`/`p` 等），`Esc` 不关闭锚定栏覆盖层；再次 `Tab`/`Space` 或鼠标聚焦回锚定栏恢复 `DockerSelect`，列表光标/滚动/搜索状态保持（同上 + `docker_ui_7_mouse_anchor_focus_restores_overlay_without_penetration`）。
+- [x] DUI7-3 覆盖层固定锚定原栏；仅列表获焦时 `Esc`/`q`/`h` 或进入容器才关闭/退出；进入新的 Docker 模式清除旧驻留状态（`docker_async_command_returns_immediately_with_loading_channel` 清旧驻留断言 + `docker_ui_7_select_tab_keeps_overlay_and_restores_focus`）。
+- [x] DUI7-4 状态与 TestBackend 回归（Tab 驻留/恢复、锚定栏失焦样式、新 Docker 模式清旧状态）与文档/验收/STATE 同步，L0 全过；真实终端复验人工 deferred（2026-12-27：`docker_ui_7_dormant_overlay_renders_unfocused_on_anchor_pane`；fmt/clippy/build/1269 lib + 14 CLI/`--version`/`--help`/harness 全过）。

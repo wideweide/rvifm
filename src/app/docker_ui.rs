@@ -193,6 +193,14 @@ pub(crate) struct DockerListState {
     pub d_pending: bool,
 }
 
+/// DOCKER-UI-7：容器列表覆盖层后台驻留状态（`DockerSelect` 按 `Tab` 后
+/// 焦点切到对侧目录，覆盖层保留在锚定栏并以失焦样式渲染）。
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct DockerDormant {
+    pub anchor: crate::tab::Focus,
+    pub list: DockerListState,
+}
+
 impl DockerListState {
     pub(crate) fn new(containers: Vec<DockerContainer>) -> Self {
         Self {

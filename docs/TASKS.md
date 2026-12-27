@@ -2623,4 +2623,10 @@
 
 > 来源：用户实测三处：① 容器列表标题栏样式与目录列表不一致；② 无预览按 `Tab` 应把焦点切到对侧栏，当前却像交换左右双栏位置；③ `w` 预览后 `Tab` 切焦点预览栏始终高亮，与目录列表预览契约不一致。编号冲突检查：`DOCKER-UI-6` 前缀零命中；合并关闭遗留 `DOCKER-UI-5-7`。不新增框架；不发版。
 
-- [x] DOCKER-UI-6-1 容器列表标题复用 `TopLineSel`/`TopLine` 整行样式；无预览 `Tab` 退出覆盖层并聚焦对侧目录栏；`DockerPreview` 标题/边框/选中行随 `tab.preview_focus` 切换；回归测试与契约/验收/STATE 同步，关闭 `DOCKER-UI-5-7`（2026-12-27 完成：TestBackend 标题/双向高亮回归 + Tab 退出回归；L0 1267 lib + 14 CLI；真实终端复验人工 deferred）。
+- [x] DOCKER-UI-6-1 容器列表标题复用 `TopLineSel`/`TopLine` 整行样式；无预览 `Tab` 退出覆盖层并聚焦对侧目录栏；`DockerPreview` 标题/边框/选中行随 `tab.preview_focus` 切换；回归测试与契约/验收/STATE 同步，关闭 `DOCKER-UI-5-7`（2026-12-27 完成：TestBackend 标题/双向高亮回归 + Tab 退出回归；L0 1267 lib + 14 CLI；真实终端复验人工 deferred；其中无预览 Tab 语义由 DOCKER-UI-7 修订）。
+
+## DOCKER-UI-7 — 容器列表覆盖层 Tab 后台驻留（2026-12-27 用户反馈；见 SPEC DOCKER-UI-7 / DOCKER-CONTRACT §10）
+
+> 来源：DOCKER-UI-6 的无预览 `Tab` 退出覆盖层体验不理想；用户要求 `Tab` 不退出覆盖层，仅切焦点到对侧目录栏（覆盖层保留原栏），便于对侧目录 `yy`/`p` 交互。编号冲突检查：`DOCKER-UI-7` 前缀零命中；不发版。
+
+- [x] DOCKER-UI-7-1 `DockerSelect` `Tab` 保留覆盖层于锚定栏并切焦点到对侧目录（Normal 可交互；再次 Tab/鼠标回锚定栏恢复列表键位与状态；新 Docker 模式清旧驻留）；回归测试与契约/验收/STATE 同步（2026-12-27 完成：3 条回归；L0 1269 lib + 14 CLI；真实终端复验人工 deferred）。

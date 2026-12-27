@@ -4512,6 +4512,26 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
             render_docker_select_list(frame, list, pane_area, true);
         }
     }
+    // DOCKER-UI-7：驻留的容器列表固定绘在原锚定栏，焦点在对侧时用失焦样式；
+    // 不随 tab.focus 搬家，也不遮住对侧目录。
+    if !matches!(
+        mode,
+        InputMode::DockerSelect(_)
+            | InputMode::DockerPreview { .. }
+            | InputMode::DockerLogs { .. }
+            | InputMode::DockerConfirm { .. }
+    ) && let Some(dormant) = state.active_tab().docker_dormant.as_ref()
+    {
+        let area = frame.area();
+        let [_, left, right, _] = pane_layout(area, state.config.ui.layout(), false);
+        let pane_area = match dormant.anchor {
+            crate::tab::Focus::Left => left,
+            crate::tab::Focus::Right => right,
+        };
+        if pane_area.width > 0 && pane_area.height > 0 {
+            render_docker_select_list(frame, &dormant.list, pane_area, false);
+        }
+    }
     if let InputMode::DockerPreview {
         detail,
         scroll,

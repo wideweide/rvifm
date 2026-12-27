@@ -4515,13 +4515,28 @@ append_rules = [
 **MUST**
 
 1. **DUI6-1 标题样式同源**：容器列表首行 `docker://` 使用目录列表顶部路径行同一主题样式（焦点 `TopLineSel` / 失焦 `TopLine`），整行铺底；不得硬编码颜色或只给文字着色。
-2. **DUI6-2 无预览 Tab 聚焦对侧栏**：`DockerSelect`（S0/S1/S2）按 `Tab` 退出容器列表覆盖层并把焦点切到对侧目录栏（模式回 `Normal`）；不得保持 `DockerSelect` 并跟随焦点把容器列表搬到另一栏造成左右双栏内容视觉互换；关闭遗留 `DOCKER-UI-5-7`。
+2. **DUI6-2 无预览 Tab 聚焦对侧栏（2026-12-27 由 DOCKER-UI-7 修订）**：`DockerSelect`（S0/S1/S2）按 `Tab` 将焦点切到对侧目录栏，但**保留**容器列表覆盖层在原锚定栏；具体行为以 DUI7-1..3 为准。
 3. **DUI6-3 预览焦点高亮对齐**：`DockerPreview` 的列表标题/选中行与预览标题/边框高亮随 `tab.preview_focus` 在 S1/S2 切换（列表焦点：列表 `TopLineSel` + 选中行反显、预览 `TopLine` + 失焦边框；预览焦点：列表 `TopLine` + 失焦选中样式、预览 `TopLineSel` + 聚焦边框）；`Tab` 仍在列表/预览焦点间切换。
 4. **DUI6-4 回归与文档**：`TestBackend` 与状态回归覆盖标题样式、无预览 Tab 行为、预览焦点双向高亮；同步 DOCKER-CONTRACT、ACCEPTANCE §258、NOTES/TASKS/STATE；L0 全过。
 
 **OUT_OF_SCOPE**：改变预览键位（`j/k` 等）语义、新增持久分栏容器列表、改变容器列表无边框形态。
 
 **门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §258 验证。
+
+## DOCKER-UI-7 — 容器列表覆盖层 Tab 后台驻留（2026-12-27 用户反馈；见 DOCKER-CONTRACT §10 / NOTES 同名节）
+
+**来源**：用户复验 DOCKER-UI-6 后确认标题样式与预览高亮已修复，但无预览 `Tab` 退出覆盖层不理想：按 `Tab` 不应退出容器列表覆盖层，只需把焦点切到对侧目录栏，覆盖层留在原栏，以便对侧目录正常 `yy`/`p` 交互文件。
+
+**MUST**
+
+1. **DUI7-1 覆盖层后台驻留**：`DockerSelect`（S0/S1/S2）按 `Tab` 不退出覆盖层：容器列表保留在打开时的锚定栏（失焦样式 `TopLine` 与失焦选中样式），`tab.focus` 切到对侧目录栏，模式回 `Normal`，清覆盖层待决计数/前缀；不得让列表跟随焦点搬到另一栏。
+2. **DUI7-2 对侧目录正常交互与恢复**：覆盖层驻留期间，对侧目录栏完整使用 Normal 键位与操作（导航、`yy`/`p` 等），`Esc` 等不关闭锚定栏覆盖层；再次 `Tab`/`Space` 或鼠标聚焦回锚定栏时恢复 `DockerSelect` 模式与键位，列表光标/滚动/搜索状态保持。
+3. **DUI7-3 锚定不搬家与生命周期**：覆盖层固定锚定打开时的栏，不随 `tab.focus` 切栏；只有列表获焦时 `Esc`/`q`/`h` 或进入容器才关闭/退出；进入新的 Docker 模式时清掉旧驻留状态，不残留旧覆盖层。
+4. **DUI7-4 回归与文档**：状态/渲染回归覆盖 Tab 驻留、对侧 Normal 交互与恢复、锚定栏失焦样式；同步 DOCKER-CONTRACT、ACCEPTANCE §259、NOTES/TASKS/STATE；L0 全过。
+
+**OUT_OF_SCOPE**：改变 `DockerPreview`（`w`）的 Tab 焦点语义；允许覆盖层随焦点搬家；为容器列表新增文件粘贴操作。
+
+**门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §259 验证。
 
 ## HELP-VIM — `:help` 对齐 view 模式导航与 Esc 两段语义（2026-12-21 用户确认；见 NOTES「HELP-VIM」）
 
