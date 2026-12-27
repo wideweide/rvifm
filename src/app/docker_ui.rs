@@ -25,18 +25,6 @@ pub(crate) enum DockerDetailUpdate {
     },
 }
 
-/// DOCKER-UI-10：sudo 来源容器当前仅支持列表/搜索/复制；其它操作返回可读提示，
-/// 不触碰常规侧同名容器。
-pub(crate) fn sudo_source_blocked(
-    source: ContainerSource,
-    name: &str,
-    action: &str,
-) -> Option<String> {
-    (source == ContainerSource::Sudo).then(|| {
-        format!("docker: `{name}` 来自 sudo 列表，当前仅支持列出/搜索/复制（不支持{action}）")
-    })
-}
-
 pub(crate) fn spawn_container_detail_load(
     state: &mut crate::state::AppState,
     name: String,
@@ -48,11 +36,34 @@ pub(crate) fn spawn_container_detail_load(
     let seq = state.docker_detail_gen;
     let (tx, rx) = std::sync::mpsc::channel();
     state.docker_detail_rx = Some(rx);
-    if let Some(msg) = sudo_source_blocked(source, &name, "详情预览") {
-        let _ = tx.send(Err(msg));
-        return;
-    }
     std::thread::spawn(move || {
+        if source == ContainerSource::Sudo {
+            // DOCKER-UI-11：sudo 来源走 CLI inspect/logs（与常规结构同源）。
+            let mut base = match crate::remote::docker::sudo_container_detail_base(&name) {
+                Ok(d) => d,
+                Err(e) => {
+                    let _ = tx.send(Err(format!("docker: {e}")));
+                    return;
+                }
+            };
+            if tx
+                .send(Ok(DockerDetailUpdate::Base {
+                    seq,
+                    name: name.clone(),
+                    detail: base.clone(),
+                }))
+                .is_err()
+            {
+                return;
+            }
+            crate::remote::docker::fill_sudo_detail_runtime(&mut base, &name);
+            let _ = tx.send(Ok(DockerDetailUpdate::Runtime {
+                seq,
+                name,
+                detail: base,
+            }));
+            return;
+        }
         let cl = match crate::remote::docker::DockerClient::connect() {
             Ok(cl) => cl,
             Err(e) => {

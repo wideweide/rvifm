@@ -2648,3 +2648,10 @@
 
 - [x] DOCKER-UI-10-1 `:docker [regular|sudo|merge]`（含 `--` 别名）三种加载模式、后台读取与 AskPass sudo 密码流、CLI JSON 解析（来源字段）；sudo/merge 状态列 `U`/`S` 标识与 `DockerListState` 模式/来源保持；sudo 来源操作边界提示；回归、契约/验收/STATE/GUIDE/help 同步（见 SPEC DOCKER-UI-10；2026-12-27 完成：7 条回归；L0 1284 lib + 14 CLI；真实 podman rootless/rootful 与 sudo 密码输入人工 deferred DUI10-M）。
 - [deferred] DOCKER-UI-10-M 真实 podman rootless/rootful 环境下 `:docker sudo`/`merge` 与 `sudo` 密码 AskPass 流程复验（人工验收 deferred；JSON 解析/后台/AskPass 状态流由单测覆盖）。
+
+## DOCKER-UI-11 — sudo 来源容器对齐常规访问与状态列对齐（2026-12-27 用户反馈；见 SPEC DOCKER-UI-11 / DOCKER-CONTRACT §10.1/§10.10 / NOTES 同名节）
+
+> 来源：DOCKER-UI-10 后用户反馈：`sudo` 来源条目既然已 sudo 认证，应支持与常规容器相同的后续访问；来源标识 `S` 未对齐目录列表状态列；容器执行状态也应放在状态列。编号冲突检查：`DOCKER-UI-11` 前缀零命中；不发版。
+
+- [x] DOCKER-UI-11-1 `SudoDockerFs`（`sudo-docker:<name>`）CLI 后端对齐常规 VFS/详情/日志/shell/操作；移除 sudo 只读拦截并保留凭据过期可读提示；容器列表列布局与目录列表同源（执行状态 + 来源标识入固定状态列）；回归、契约/验收/STATE/GUIDE/help 同步（见 SPEC DOCKER-UI-11；2026-12-27 完成：3 条回归；L0 1286 lib + 14 CLI；真实 podman/sudo 人工 deferred DUI11-M）。
+- [deferred] DOCKER-UI-11-M 真实 podman rootless/rootful 与 sudo 授权人工复验（人工验收 deferred）。

@@ -1062,11 +1062,11 @@ fn docker_2_container_select_overlay_lists_and_highlights() {
     ]);
     docker_state.cursor = 1;
     let mode = InputMode::DockerSelect(docker_state);
-    let mut t = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 20)).unwrap();
+    let mut t = ratatui::Terminal::new(ratatui::backend::TestBackend::new(140, 20)).unwrap();
     t.draw(|frame| render(frame, &state, &mode, None)).unwrap();
     let b = t.backend().buffer().clone();
     let all: String = (0..20u16)
-        .map(|y| (0..80u16).map(|x| b[(x, y)].symbol()).collect::<String>())
+        .map(|y| (0..140u16).map(|x| b[(x, y)].symbol()).collect::<String>())
         .collect::<Vec<_>>()
         .join("\n");
     assert!(all.contains("docker://"), "标题: {all}");
@@ -1078,7 +1078,7 @@ fn docker_2_container_select_overlay_lists_and_highlights() {
     // 选中项（beta）整行反显。
     let beta_row = (0..20u16)
         .find(|&y| {
-            (0..80u16)
+            (0..140u16)
                 .map(|x| b[(x, y)].symbol())
                 .collect::<String>()
                 .contains("beta")
@@ -3396,5 +3396,105 @@ fn docker_ui_10_merge_list_shows_source_markers_in_status_column() {
     assert!(
         !gamma_row.contains("●U"),
         "常规模式不显示来源标识: {gamma_row:?}"
+    );
+}
+
+#[test]
+fn docker_ui_11_status_column_aligns_directory_column_and_shows_state() {
+    // DOCKER-UI-11：容器列表状态列与目录列表同源公式/列宽（固定 2 字符）：
+    // 左执行状态 ●/○、右来源 U/S；常规模式右字符为空格。
+    let _guard = crate::theme::TEST_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    crate::theme::reset_active();
+    use crate::remote::docker::{ContainerRunState, ContainerSource, DockerListMode};
+    let (_tmp, state) = make_state(1);
+    let mk = |name: &str, source: ContainerSource, run_state: ContainerRunState| {
+        crate::remote::docker::DockerContainer {
+            name: name.to_owned(),
+            id: "abcdef0123456789".to_owned(),
+            status: "Up".to_owned(),
+            image: "img:latest".to_owned(),
+            created: 86_400,
+            size_rw: Some(2048),
+            run_state,
+            source,
+        }
+    };
+    let draw = |list: crate::app::docker_ui::DockerListState| {
+        let mut t = ratatui::Terminal::new(ratatui::backend::TestBackend::new(140, 18)).unwrap();
+        t.draw(|f| render(f, &state, &InputMode::DockerSelect(list), None))
+            .unwrap();
+        t.backend().buffer().clone()
+    };
+    let row_text = |b: &ratatui::buffer::Buffer, y: u16| -> String {
+        (0..140u16).map(|x| b[(x, y)].symbol()).collect()
+    };
+    let row_y = |b: &ratatui::buffer::Buffer, needle: &str| -> u16 {
+        (0..18u16)
+            .find(|&y| row_text(b, y).contains(needle))
+            .expect("行可见")
+    };
+    let area = ratatui::layout::Rect::new(0, 0, 140, 18);
+    let [_, left, _, _] = crate::app::render::pane_layout(area, state.config.ui.layout(), false);
+    let date_fmt = crate::app::render::list_date_format(left.width as usize).unwrap();
+    let name_budget = crate::app::render::list_name_budget(left.width as usize, true, date_fmt);
+    // 状态列 x = 左起点 + 行首留白1 + 图标2 + 名称预算 + 名称→状态间隙1。
+    let status_x = left.x + 1 + 2 + name_budget as u16 + 1;
+
+    let merge = crate::app::docker_ui::DockerListState::new_with_mode(
+        DockerListMode::Merge,
+        vec![
+            mk(
+                "alpha",
+                ContainerSource::Regular,
+                ContainerRunState::Running,
+            ),
+            mk("beta", ContainerSource::Sudo, ContainerRunState::Stopped),
+        ],
+    );
+    let b = draw(merge);
+    let alpha_y = row_y(&b, "alpha");
+    let beta_y = row_y(&b, "beta");
+    assert_eq!(
+        b[(status_x, alpha_y)].symbol(),
+        "●",
+        "执行状态在状态列左字符"
+    );
+    assert_eq!(
+        b[(status_x + 1, alpha_y)].symbol(),
+        "U",
+        "来源 U 在状态列右字符"
+    );
+    assert_eq!(
+        b[(status_x, beta_y)].symbol(),
+        "○",
+        "停止状态在状态列左字符"
+    );
+    assert_eq!(
+        b[(status_x + 1, beta_y)].symbol(),
+        "S",
+        "来源 S 在状态列右字符"
+    );
+    // 状态列前是名称列（容器图标在行首留白之后）。
+    let alpha_row = row_text(&b, alpha_y);
+    assert!(alpha_row.contains("alpha (img:latest)"), "{alpha_row:?}");
+    assert!(
+        !alpha_row.starts_with(" ●"),
+        "执行状态不得停留在行首列: {alpha_row:?}"
+    );
+
+    let regular = crate::app::docker_ui::DockerListState::new(vec![mk(
+        "gamma",
+        ContainerSource::Regular,
+        ContainerRunState::Running,
+    )]);
+    let b = draw(regular);
+    let gamma_y = row_y(&b, "gamma");
+    assert_eq!(b[(status_x, gamma_y)].symbol(), "●");
+    assert_eq!(
+        b[(status_x + 1, gamma_y)].symbol(),
+        " ",
+        "常规模式来源列留空"
     );
 }

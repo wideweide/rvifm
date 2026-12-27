@@ -2236,50 +2236,53 @@ fn docker_ui_10_command_modes_parse_and_dispatch_in_background() {
 }
 
 #[test]
-fn docker_ui_10_sudo_source_boundary_guards() {
-    // DOCKER-UI-10：sudo 来源条目支持列出/复制，但进入容器/详情预览给可读提示
-    // 且不执行/不记录返回位置（避免误操作常规侧同名容器）。
-    use crate::remote::docker::{ContainerSource, DockerListMode};
-    let (_tmp, mut state) = make_state(1);
-    let sudo = docker_ui_10_container("rootc", ContainerSource::Sudo);
-    let regular = docker_ui_10_container("userc", ContainerSource::Regular);
-    assert!(
-        crate::app::docker_ui::sudo_source_blocked(ContainerSource::Regular, "userc", "进入容器")
-            .is_none()
-    );
-    let blocked =
-        crate::app::docker_ui::sudo_source_blocked(ContainerSource::Sudo, "rootc", "进入容器")
-            .unwrap();
-    assert!(blocked.contains("sudo") && blocked.contains("不支持进入容器"));
-
-    let list = crate::app::docker_ui::DockerListState::new_with_mode(
-        DockerListMode::Merge,
-        vec![regular, sudo],
-    );
-    let msg = crate::app::exec::docker_attach_from_list(&mut state, "rootc", &list);
-    assert!(
-        msg.contains("sudo") && msg.contains("不支持进入容器"),
-        "{msg}"
-    );
-    assert!(
-        state.active_tab().docker_return.is_none(),
-        "被拦截的 sudo 条目不得记录 docker_return"
-    );
-    assert!(state.remote_sessions.is_empty(), "不得注册远端会话");
-
-    crate::app::docker_ui::spawn_container_detail_load(
-        &mut state,
-        "rootc".to_owned(),
-        ContainerSource::Sudo,
-        list.clone(),
-    );
-    let rx = state.docker_detail_rx.take().expect("应返回即时错误通道");
-    let err = match rx.recv_timeout(std::time::Duration::from_secs(1)) {
-        Ok(Err(e)) => e,
-        Ok(Ok(_)) => panic!("sudo 来源详情应返回错误"),
-        Err(e) => panic!("详情结果通道读取失败: {e}"),
+fn docker_ui_11_sudo_source_routes_align_regular_commands() {
+    // DOCKER-UI-11：sudo 来源与常规共享同一后端能力，命令按来源加 `sudo -n docker`
+    // 前缀（不经 shell）；`sudo-docker:<name>` 会话标识与常规 `docker:<name>` 区分。
+    use crate::remote::docker::{
+        ContainerSource, SUDO_DOCKER_PREFIX, container_name, docker_logs_shell_command_for_source,
+        docker_shell_command_for_source, docker_shell_shell_command_for_source, is_docker_remote,
     };
-    assert!(err.contains("sudo") && err.contains("详情预览"), "{err}");
+    assert!(is_docker_remote("docker:web"));
+    assert!(is_docker_remote("sudo-docker:web"));
+    assert_eq!(container_name("docker:web"), Some("web"));
+    assert_eq!(container_name("sudo-docker:web"), Some("web"));
+    assert_eq!(SUDO_DOCKER_PREFIX, "sudo-docker:");
+    assert!(!is_docker_remote("sftp-web"));
+
+    let (prog, args) = docker_shell_command_for_source(ContainerSource::Regular, "web").unwrap();
+    assert_eq!(prog, "docker");
+    assert_eq!(args[0], "exec");
+    let (prog, args) = docker_shell_command_for_source(ContainerSource::Sudo, "web").unwrap();
+    assert_eq!(prog, "sudo");
+    assert_eq!(&args[..3], &["-n", "docker", "exec"]);
+    assert!(args.windows(2).any(|w| w == ["web", "sh"]));
+
+    let regular_logs =
+        docker_logs_shell_command_for_source(ContainerSource::Regular, "web", 200, true).unwrap();
+    assert!(regular_logs.starts_with("docker logs "), "{regular_logs}");
+    let sudo_logs =
+        docker_logs_shell_command_for_source(ContainerSource::Sudo, "web", 200, true).unwrap();
+    assert!(sudo_logs.starts_with("sudo -n docker logs "), "{sudo_logs}");
+    let sudo_shell = docker_shell_shell_command_for_source(ContainerSource::Sudo, "web").unwrap();
+    assert!(
+        sudo_shell.starts_with("sudo -n docker exec "),
+        "{sudo_shell}"
+    );
+    assert!(
+        crate::remote::docker::SudoDockerFs::new("bad/name", true).is_err(),
+        "非法容器名应拒绝"
+    );
+    use crate::remote::RemoteFs;
+    let fs = crate::remote::docker::SudoDockerFs::new("web", true).unwrap();
+    assert!(fs.is_running());
+    assert!(!fs.is_read_only());
+    assert_eq!(fs.container(), "web");
+    assert!(
+        crate::remote::docker::SudoDockerFs::new("stopped", false)
+            .unwrap()
+            .is_read_only()
+    );
 }
 
 #[test]

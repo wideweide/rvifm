@@ -1564,13 +1564,22 @@ fn fetch_preview_copy_bytes(
     }
     // DOCKER-PREVIEW-FIX-3：Docker 容器预览临时副本走 16 MiB archive 流式读取，
     // 绕过 `DockerFs::read` 的 512 KiB PREVIEW_LIMIT，使 600KB+ 图片等进入常规预览管线。
-    if crate::remote::docker::is_docker_remote(remote)
-        && let Some(dfs) = backend
+    if crate::remote::docker::is_docker_remote(remote) {
+        if let Some(dfs) = backend
             .as_any()
             .and_then(|a| a.downcast_ref::<crate::remote::docker::DockerFs>())
-    {
-        dfs.read_preview_cap(full, crate::remote::docker::PREVIEW_COPY_LIMIT)
-            .map_err(|e| format!("打开失败: {e}"))
+        {
+            dfs.read_preview_cap(full, crate::remote::docker::PREVIEW_COPY_LIMIT)
+                .map_err(|e| format!("打开失败: {e}"))
+        } else if let Some(sdfs) = backend
+            .as_any()
+            .and_then(|a| a.downcast_ref::<crate::remote::docker::SudoDockerFs>())
+        {
+            sdfs.read_preview_cap(full, crate::remote::docker::PREVIEW_COPY_LIMIT)
+                .map_err(|e| format!("打开失败: {e}"))
+        } else {
+            backend.read(full).map_err(|e| format!("打开失败: {e}"))
+        }
     } else {
         backend.read(full).map_err(|e| format!("打开失败: {e}"))
     }
@@ -1824,18 +1833,26 @@ pub(crate) fn docker_attach_from_list(
         .iter()
         .position(|c| c.name == name)
         .unwrap_or_else(|| list.selected_index().unwrap_or(0));
-    if let Some(c) = list.containers.get(idx)
-        && let Some(msg) = crate::app::docker_ui::sudo_source_blocked(c.source, &c.name, "进入容器")
-    {
-        return msg;
-    }
+    let (source, running) = list
+        .containers
+        .get(idx)
+        .map(|c| {
+            (
+                c.source,
+                c.run_state == crate::remote::docker::ContainerRunState::Running,
+            )
+        })
+        .unwrap_or((crate::remote::docker::ContainerSource::Regular, false));
     let base = state
         .active_tab()
         .focused_location()
         .base_dir()
         .to_path_buf();
     state.active_tab_mut().docker_return = Some((list.containers.clone(), idx, base, list.mode));
-    let res = docker_attach(state, name);
+    let res = match source {
+        crate::remote::docker::ContainerSource::Regular => docker_attach(state, name),
+        crate::remote::docker::ContainerSource::Sudo => docker_attach_sudo(state, name, running),
+    };
     if res.is_ok() {
         // DOCKER-UPLOAD-UX-2：从预览态进入容器时保持对侧预览（与目录列表一致）。
         let tab = state.active_tab_mut();
@@ -1879,6 +1896,41 @@ pub(crate) fn docker_attach(state: &mut AppState, name: &str) -> Result<String, 
         format!("docker: 已进入 {remote}:/（容器未运行，只读；h 返回本地）{suffix}")
     } else {
         format!("docker: 已进入 {remote}:/（h 返回本地）{suffix}")
+    })
+}
+
+/// DOCKER-UI-11：进入 sudo 来源容器根目录——`sudo-docker:<name>` 会话（CLI 后端）。
+pub(crate) fn docker_attach_sudo(
+    state: &mut AppState,
+    name: &str,
+    running: bool,
+) -> Result<String, String> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err("docker: 用法 :docker attach <容器名>（:docker 无参列出容器）".to_owned());
+    }
+    let fs = crate::remote::docker::SudoDockerFs::new(name, running)
+        .map_err(|e| format!("docker: {e}"))?;
+    let read_only = !fs.is_running();
+    let remote = format!("{}{name}", crate::remote::docker::SUDO_DOCKER_PREFIX);
+    register_remote_session(state, &remote, Box::new(fs));
+    if let Err(e) = remote_enter(state, &remote, std::path::Path::new("/")) {
+        state.remote_sessions.remove(&remote);
+        return Err(e);
+    }
+    let truncated = state
+        .remote_sessions
+        .get(&remote)
+        .is_some_and(|b| b.list_truncated());
+    let suffix = if truncated {
+        "（列表超出上限，可能不完整）"
+    } else {
+        ""
+    };
+    Ok(if read_only {
+        format!("docker: 已进入 {remote}:/（sudo/root；容器未运行，只读；h 返回本地）{suffix}")
+    } else {
+        format!("docker: 已进入 {remote}:/（sudo/root；h 返回本地）{suffix}")
     })
 }
 

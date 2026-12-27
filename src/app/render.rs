@@ -3215,6 +3215,7 @@ pub(crate) fn statusline_three_segments(
 
 pub(crate) fn render_docker_select_list(
     frame: &mut Frame,
+    state: &AppState,
     list: &crate::app::docker_ui::DockerListState,
     pane_area: ratatui::layout::Rect,
     focused: bool,
@@ -3244,12 +3245,16 @@ pub(crate) fn render_docker_select_list(
         ..pane_area
     };
     let inner_w = list_area.width as usize;
-    let date_fmt = if inner_w >= 55 {
-        Some(ListDateFormat::Full)
-    } else if inner_w >= 47 {
-        Some(ListDateFormat::Short)
-    } else {
-        None
+    let narrow = state.config.ui.narrow_threshold > 0
+        && frame.area().width < state.config.ui.narrow_threshold;
+    let date_fmt = list_date_format(inner_w);
+    let show_attrs = !narrow && state.config.ui.attrs_column && date_fmt.is_some();
+    // DOCKER-UI-11：状态列条件/列宽预算完全复用目录列表（同宽同配置下 x 对齐）。
+    let git_col = show_attrs && state.config.ui.git_column && inner_w >= 42;
+    let show_source = list.mode != crate::remote::docker::DockerListMode::Regular;
+    let name_budget = match (show_attrs, date_fmt) {
+        (true, Some(fmt)) => list_name_budget(inner_w, git_col, fmt),
+        _ => inner_w.saturating_sub(5 + LIST_LEADING_BLANK.len()),
     };
     const CONTAINER_ICON: char = '\u{f308}';
     let visible = list.visible_indices();
@@ -3264,11 +3269,6 @@ pub(crate) fn render_docker_select_list(
     }
     let max_start = total.saturating_sub(view_h);
     start = start.min(max_start);
-    let attr_w = 7 + date_fmt.map(|f| 1 + f.width()).unwrap_or(0);
-    // DOCKER-UI-10：sudo/merge 模式状态图标后增加来源标识 U/S（常规模式保持原列宽）。
-    let show_source = list.mode != crate::remote::docker::DockerListMode::Regular;
-    let prefix_w = 1 + 1 + 1 + 1 + 1 + usize::from(show_source);
-    let name_budget = inner_w.saturating_sub(prefix_w + attr_w + 1);
     let mut lines: Vec<Line<'static>> = Vec::new();
     for (pos, &idx) in visible.iter().enumerate().skip(start).take(view_h) {
         let Some(c) = list.containers.get(idx) else {
@@ -3283,42 +3283,51 @@ pub(crate) fn render_docker_select_list(
         };
         let mut spans: Vec<Span<'static>> = vec![
             Span::from(LIST_LEADING_BLANK),
-            Span::styled(c.run_state.icon().to_owned(), Style::new().fg(state_color)),
+            Span::from(format!("{CONTAINER_ICON} ")),
+            Span::from(clipped.clone()),
         ];
-        if show_source {
-            let source_color = match c.source {
-                crate::remote::docker::ContainerSource::Regular => Color::Cyan,
-                crate::remote::docker::ContainerSource::Sudo => Color::Magenta,
-            };
-            spans.push(Span::styled(
-                c.source.marker().to_owned(),
-                Style::new().fg(source_color).add_modifier(Modifier::BOLD),
-            ));
-        }
-        spans.push(Span::from(format!(" {CONTAINER_ICON} ")));
-        spans.push(Span::from(clipped.clone()));
-        let used = prefix_w + unicode_width::UnicodeWidthStr::width(clipped.as_str());
-        let size_text = c
-            .size_rw
-            .map(|v| crate::tab::format_size(v.max(0) as u64))
-            .unwrap_or_else(|| "—".to_owned());
-        let attr = match date_fmt {
-            Some(fmt) => {
-                let date_text = if c.created > 0 {
-                    fmt.text(c.created as u64)
+        if show_attrs {
+            let display_w = unicode_width::UnicodeWidthStr::width(clipped.as_str());
+            let pad = name_budget.saturating_sub(display_w);
+            spans.push(Span::from(" ".repeat(pad)));
+            if git_col {
+                spans.push(Span::from(" "));
+                // 状态列：左执行状态（不只靠颜色），右来源标识（常规模式空格）。
+                spans.push(Span::styled(
+                    c.run_state.icon().to_owned(),
+                    Style::new().fg(state_color),
+                ));
+                if show_source {
+                    let source_color = match c.source {
+                        crate::remote::docker::ContainerSource::Regular => Color::Cyan,
+                        crate::remote::docker::ContainerSource::Sudo => Color::Magenta,
+                    };
+                    spans.push(Span::styled(
+                        c.source.marker().to_owned(),
+                        Style::new().fg(source_color),
+                    ));
                 } else {
-                    "—".to_owned()
-                };
-                format!("{size_text:>7} {date_text}")
+                    spans.push(Span::from(" "));
+                }
+                spans.push(Span::from(" "));
             }
-            None => format!("{size_text:>7}"),
-        };
-        let attr_display_w = unicode_width::UnicodeWidthStr::width(attr.as_str());
-        let gap = inner_w.saturating_sub(used + attr_display_w);
-        if gap > 0 {
-            spans.push(Span::from(" ".repeat(gap)));
+            let size_text = c
+                .size_rw
+                .map(|v| crate::tab::format_size(v.max(0) as u64))
+                .unwrap_or_else(|| "—".to_owned());
+            let attr = match date_fmt {
+                Some(fmt) => {
+                    let date_text = if c.created > 0 {
+                        fmt.text(c.created as u64)
+                    } else {
+                        "—".to_owned()
+                    };
+                    format!("{size_text:>5} {date_text}")
+                }
+                None => format!("{size_text:>5}"),
+            };
+            spans.push(Span::styled(attr, Style::new().add_modifier(Modifier::DIM)));
         }
-        spans.push(Span::styled(attr, Style::new().add_modifier(Modifier::DIM)));
         let mut line = Line::from(spans);
         if pos == list.cursor {
             line = line.style(selected_row_style(focused));
@@ -4521,7 +4530,7 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
             left
         };
         if pane_area.width > 0 && pane_area.height > 0 {
-            render_docker_select_list(frame, list, pane_area, true);
+            render_docker_select_list(frame, state, list, pane_area, true);
         }
     }
     // DOCKER-UI-7：驻留的容器列表固定绘在原锚定栏，焦点在对侧时用失焦样式；
@@ -4541,7 +4550,7 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
             crate::tab::Focus::Right => right,
         };
         if pane_area.width > 0 && pane_area.height > 0 {
-            render_docker_select_list(frame, &dormant.list, pane_area, false);
+            render_docker_select_list(frame, state, &dormant.list, pane_area, false);
         }
     }
     if let InputMode::DockerPreview {
@@ -4564,7 +4573,7 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         // 在 S1（列表焦点）/ S2（详情焦点）切换，与目录预览契约同源。
         let preview_focused = state.active_tab().preview_focus;
         if focused_pane.width > 0 && focused_pane.height > 0 {
-            render_docker_select_list(frame, list, focused_pane, !preview_focused);
+            render_docker_select_list(frame, state, list, focused_pane, !preview_focused);
         }
         // DOCKER-VIEW-POLISH-4：复用原预览模块标题 + 方框框体，与目录/o/O 预览一致。
         let title = format!("docker://{}", detail.name);

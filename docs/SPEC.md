@@ -4581,15 +4581,32 @@ append_rules = [
 1. **DUI10-1 三种模式入口**：`:docker`（等价 `:docker regular` / `:docker --regular`）保持现有常规加载；`:docker sudo`（或 `--sudo`）通过 `sudo` 读取 root 侧容器列表；`:docker merge`（或 `--merge`）同时读取常规与 sudo 两套列表并按“常规在前、sudo 在后”顺序合并；`:docker attach <name>` 与既有行为保留。读取均在后台线程执行，命令 Enter 立即返回加载提示，期间 UI 保持响应；失败给可读错误且不改变原 TUI 状态。
 2. **DUI10-2 sudo 读取与认证**：sudo 模式通过固定 argv 的 CLI `docker ps -a --no-trunc --size --format json`（`sudo` 非交互优先 `-n`，`LC_ALL=C`）读取，不经 shell、不拼接用户输入；若返回需要密码，转入既有 AskPass 密码输入模式（取消干净中止、状态不变）；确认后经 `sudo -A` + `rvifm --askpass` 在后台读取。非 Unix 平台给可读不支持提示。合并模式任一来源失败返回可读错误，不产生半合并列表。
 3. **DUI10-3 JSON 解析与来源字段**：兼容 Docker/Podman 的 JSON 数组与逐行 JSON，解析容器 ID、名称（去前导 `/`，缺失回退短 ID）、镜像、状态（映射 `●`/`○`/`◌`）、创建时间、可写层大小（不可得 `—`）；每个条目携带来源 `Regular` / `Sudo`。解析失败给可读错误（不 panic）。
-4. **DUI10-4 来源标识与状态保持**：`sudo` 与 `merge` 模式在容器列表状态列（状态图标后）显示来源标识 `U`（常规/当前用户）或 `S`（sudo/root），不只靠颜色；常规模式不显示来源标识、既有列宽/样式不变。来源随条目贯穿搜索/过滤/复制/预览态列表/`DockerDormant`/`docker_return` 返回列表保持；合并列表保留两套来源顺序。
-5. **DUI10-5 来源边界与安全**：`sudo` 来源条目在 DOCKER-UI-10 支持列出、搜索/过滤与复制（`yy`/`yc`/`yn`/`yf`）；进入容器、详情预览 `w`、日志 `L`、shell `s`、停止/重启/删除确认对 `sudo` 来源给出可读提示且不执行，不得误操作常规侧同名容器；常规来源条目全部既有行为不变。
+4. **DUI10-4 来源标识与状态保持**（状态列位置由 DOCKER-UI-11 修订为对齐目录列表的固定 2 字符列）：`sudo` 与 `merge` 模式在容器列表状态列显示来源标识 `U`（常规/当前用户）或 `S`（sudo/root），不只靠颜色；常规模式来源列为空；来源随条目贯穿搜索/过滤/复制/预览态列表/`DockerDormant`/`docker_return` 返回列表保持；合并列表保留两套来源顺序。
+5. **DUI10-5 来源边界与安全**（访问边界由 DOCKER-UI-11 修订为 sudo 来源对齐常规访问）：`sudo` 来源条目在 DOCKER-UI-10 支持列出、搜索/过滤与复制（`yy`/`yc`/`yn`/`yf`）；进入容器、详情预览 `w`、日志 `L`、shell `s`、停止/重启/删除确认按 DOCKER-UI-11 对齐常规来源，不误操作常规侧同名容器。
 6. **DUI10-6 回归与文档**：解析/模式参数/后台加载与 AskPass 密码流/来源标识渲染/来源保持/来源边界回归；同步 DOCKER-CONTRACT、ACCEPTANCE §262、NOTES/TASKS/STATE/PLAN、GUIDE 与 help.txt；L0 全过。
 
 **SIMPLIFIED**：三种模式仅通过 `:docker` 命令参数选择，不新增配置项或 CLI 启动参数；sudo 列表走 CLI 而非 rootful API socket；合并列表不去重；不新增后台守护进程。
 
-**OUT_OF_SCOPE**：sudo 来源容器的进入浏览（`DockerFs` 文件操作）、详情预览、日志、shell 与生命周期操作（后续任务）；自动探测/切换 rootless/rootful socket；Windows 提权读取；容器列表排序模式。
+**OUT_OF_SCOPE**：自动探测/切换 rootless/rootful socket；Windows 提权读取；容器列表排序模式（sudo 来源访问对齐见 DOCKER-UI-11）。
 
 **门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §262 验证。
+
+## DOCKER-UI-11 — sudo 来源容器对齐常规访问与状态列对齐（2026-12-27 用户反馈；见 DOCKER-CONTRACT §10.1/§10.10 / NOTES 同名节）
+
+**来源**：用户反馈 DOCKER-UI-10 对 sudo 来源容器只读拦截体验不一致（已 sudo 授权后应支持后续相同访问）；来源标识 `S` 未对齐目录列表状态列；Docker 容器执行状态也应放在状态列。
+
+**MUST**
+
+1. **DUI11-1 sudo 容器 VFS 后端**：新增 `SudoDockerFs`（remote 前缀 `sudo-docker:<name>`）实现 `RemoteFs`，对齐 `DockerFs` 的文件浏览/读取/元数据/写入/范围写/创建/重命名/删除/trash/预览副本/截断与只读语义：运行中优先 `sudo -n docker exec`（GNU find `-printf` → BusyBox `stat` 回退），失败或容器未运行回退 `sudo -n docker cp <container>:<path> -` tar 流（上限/截断同现有 `LIST_CAP`/`PREVIEW_LIMIT`/`UNDO_MAX_BYTES`）；上传走 `sudo -n docker cp - <container>:<parent>`；非运行容器只读；不经 shell、不提升 rvifm 主进程、不启动 root 守护进程/socket。
+2. **DUI11-2 sudo 来源后续操作对齐**：`sudo` 来源条目进入容器、文件预览/目录预览/上传/删除撤销、`w` 详情预览（sudo `docker inspect`/日志）、`L` 日志（外部窗口与内嵌快照）、`s` shell、`dd`/`S`/`R` 操作均按来源走 sudo CLI，与常规来源体验一致；移除 DOCKER-UI-10 的 sudo 只读拦截；依赖已认证的 sudo 凭据缓存（过期返回可读提示引导重新 `:docker sudo/merge` 或 `sudo -v`），不把密码写入磁盘/日志/状态栏。
+3. **DUI11-3 状态列对齐**：容器列表列布局对齐目录列表：行首留白 + 容器图标 + 名称按 `list_name_budget`/`list_date_format` 同源预算填充，随后在目录列表同一状态列位置渲染固定 2 字符状态列（`sudo`/常规布局一致，窄栏/属性列开关遵循目录列表同源规则）；状态列左字符为容器执行状态（运行中 `●` 绿、已停止 `○` 灰、其它 `◌` 黄，不只靠颜色），右字符为来源标识（常规模式空格；`sudo`/`merge` 模式 `U` 常规 / `S` sudo）；随后为同源大小/日期属性列；不改变容器列表标题、搜索、吸引焦点/驻留行为。
+4. **DUI11-4 回归与文档**：新增回归覆盖 sudo 后端构造/命令不含 shell 前缀/预览副本/详情 inspect 解析/操作参数、列布局状态列位置与执行状态/来源标识、移除只读边界与路由；既有 DOCKER-UI-10 解析/模式/AskPass、DOCKER-UI-6/7/8/9 回归不退化；同步 DOCKER-CONTRACT、ACCEPTANCE §263、NOTES/TASKS/STATE/PLAN/GUIDE/help；L0 全过。
+
+**SIMPLIFIED**：sudo 来源容器使用每操作 `sudo -n docker` CLI（依赖 sudo 凭据缓存，不存储密码）；sudo 来源路径显示 `sudo-docker:<name>:/path` 以区分常规同名容器；sudo 预览 stats 可缺失显示 `—`，不阻断详情预览。
+
+**OUT_OF_SCOPE**：自动延长 sudo 凭据、保存 sudo 密码、rootful API socket 守护进程、修改 Docker/Podman 配置、Windows sudo。
+
+**门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §263 验证。
 
 ## HELP-VIM — `:help` 对齐 view 模式导航与 Esc 两段语义（2026-12-21 用户确认；见 NOTES「HELP-VIM」）
 

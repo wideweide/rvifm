@@ -531,15 +531,17 @@ FTP/WebDAV 纯 std 实现，口令经 AskPass 注入不落盘。
 ```
 
 在系统同时有 rootless 与 rootful 容器（例如 podman 下直接 `docker` 与 `sudo docker`
-列表不同）时，可用 `:docker sudo` 只读查看 root 侧列表，或用 `:docker merge` 合并两套
-列表：常规条目在前、sudo 条目在后；`sudo`/`merge` 模式在状态图标后显示来源标识
-`U`（常规/当前用户）或 `S`（sudo/root）。sudo 读取先尝试免密 `sudo -n`，需要密码时
-转入既有密码输入框（Esc 取消、状态不变），密码只经内存 FIFO 传递不落盘。
-`sudo` 来源条目当前支持列出、搜索/过滤与复制（`yy`/`yc`/`yn`/`yf`）；进入容器、`w`
-详情、`L` 日志、`s` shell 与 `dd`/`S`/`R` 操作会给出可读提示且不执行，避免误操作
-常规侧同名容器。
+列表不同）时，可用 `:docker sudo` 查看 root 侧列表，或用 `:docker merge` 合并两套
+列表：常规条目在前、sudo 条目在后。列表列布局对齐目录列表：状态列固定 2 字符，
+左字符为执行状态（运行 `●` 绿 / 停止 `○` 灰 / 其它 `◌` 黄），右字符为来源标识
+（`sudo`/`merge` 模式 `U`=常规、`S`=sudo；常规模式留空）。
+sudo 读取先尝试免密 `sudo -n`，需要密码时转入既有密码输入框（Esc 取消、状态不变），
+密码只经内存 FIFO 传递不落盘。进入 sudo 来源容器后使用 `sudo-docker:<名>:/path`
+会话与常规同样的文件浏览/预览/上传/撤销、`w` 详情、`L` 日志、`s` shell 与 `dd`/`S`/`R`
+操作（每步经 `sudo -n docker ...`，依赖 sudo 凭据缓存；过期时状态栏提示重新执行
+`:docker sudo`/`:docker merge` 认证或 `sudo -v`）。
 
-容器作为只读/可写目录浏览，路径显示 `docker:<名>:/path`，`h` 在容器根返回本地。
+容器作为只读/可写目录浏览，常规来源路径显示 `docker:<名>:/path`，sudo 来源显示 `sudo-docker:<名>:/path`，`h` 在容器根返回本地。
 运行中容器优先进程内 exec 列目录；容器未运行、无 shell 工具（distroless）或解析
 失败时回退 tar 归档接口。列表与预览有上限（16 MiB / 512 KiB），超出提示不完整。
 非运行容器**只读**（不能编辑/写入）。运行中容器内可粘贴上传、下载到本地，写入

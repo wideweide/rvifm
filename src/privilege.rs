@@ -241,7 +241,6 @@ pub fn sudo_capture_with_password(
         .env("SUDO_ASKPASS", &wrapper)
         .env("LC_ALL", "C")
         .env("LANG", "C")
-        .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped());
     let child = match cmd.spawn() {

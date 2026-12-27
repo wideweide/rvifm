@@ -14,9 +14,9 @@
 | 入口 | 行为 |
 |---|---|
 | `:docker` / `:docker regular` | 常规加载（当前 `DOCKER_HOST`/用户上下文）全部容器（运行中 + 已停止：名称、状态、镜像），选择后进入容器根 `/` |
-| `:docker sudo` | 通过 `sudo` 读取 root 侧容器列表（只读列表；来源标识 `S`），不改变常规连接 |
+| `:docker sudo` | 通过 `sudo` 读取 root 侧容器列表（来源标识 `S`）；进入/预览/日志/shell/操作对齐常规容器（`sudo-docker:<name>` 会话，DOCKER-UI-11） |
 | `:docker merge` | 合并读取常规 + sudo 两套列表（常规在前、sudo 在后；状态列标识 `U`/`S` 区分） |
-| `:docker attach <name>` | 主入口：进入容器根目录（常规来源） |
+| `:docker attach <name>` | 主入口：进入常规容器根目录（sudo 来源由列表进入走 `sudo-docker:<name>`） |
 | `:remote docker://<name>` | 等价入口（复用 `:remote` 命令族） |
 
 - 不新增 `Location` 变体：容器视图挂在 `Location::Remote { remote: "docker:<name>", path }` 下，
@@ -108,7 +108,7 @@
 | 形态 | 仅覆盖**锚定栏**（打开容器列表时的焦点栏，左或右）：无边框，首行标题内容恒为 `docker://`；不显示按键提示；另一栏目录列表照常可见；焦点切到对侧目录栏时覆盖层仍保留在原锚定栏（失焦样式），不得随焦点搬家，也不得与底层目录列表重影、并排或局部残留 |
 | 标题样式 | 首行 `docker://` 复用目录列表顶部路径行样式（主题 `vifm_style("TopLineSel")` / `TopLine`）：容器列表有焦点时 `TopLineSel`，焦点在对侧目录或详情预览时 `TopLine`，样式铺满整行宽度；不得硬编码颜色或只给文字着色 |
 | 样式 | 复用目录列表的列对齐、截断（`clip_name` 语义）、行高亮/焦点样式与容器图标；焦点在容器列表时选中行整行反显，焦点在对侧目录栏或预览详情时使用目录列表失焦选中样式；窄栏按可用宽度截断 |
-| 列 | ① 状态单字符/图标：运行中 `●`（绿色）、已停止 `○`（灰色）、其它 `◌`；不只靠颜色区分。② 名称：`容器名 (镜像名)`，超长尾部省略 `…`，不换行。③ 大小：容器可写层 `SizeRw`（不是镜像大小），未知显示 `—`。④ 时间：`Created`，格式与目录列表 mtime 相同（窄栏按列表日期格式降级）。⑤ 来源标识（DOCKER-UI-10）：`sudo`/`merge` 模式在状态图标后增加单字符 `U`（常规/当前用户）或 `S`（sudo/root），不只靠颜色；常规模式不显示、列宽保持原样 |
+| 列 | DOCKER-UI-11 对齐目录列表：① 行首留白 + 容器图标；② 名称：`容器名 (镜像名)`，按 `list_name_budget` 同源预算截断尾部 `…`，不换行；③ 固定 2 字符状态列（位于名称后、与目录列表同源位置）：左字符执行状态（运行中 `●` 绿、已停止 `○` 灰、其它 `◌` 黄，不只靠颜色），右字符来源标识（常规模式空格；`sudo`/`merge` 模式 `U` 常规 / `S` sudo，不只靠颜色）；④ 大小：容器可写层 `SizeRw`（不是镜像大小），未知 `—`；⑤ 时间：`Created`，`list_date_format`/`list_attr_text` 同源大小/日期属性列。窄栏/属性列开关遵循目录列表同源规则 |
 | 数据 | `:docker` 列全部容器（运行中 + 已停止），包含短 ID（默认前 12 位十六进制）、状态、镜像名、创建时间、`SizeRw` |
 
 ### 10.2 导航与搜索（复用 SEARCH-CONTRACT 状态机）
@@ -225,6 +225,16 @@
 | sudo CLI 口径 | 固定 argv：`sudo [-n | -A] docker ps -a --no-trunc --size --format json`；不经 shell、不拼接用户输入；先 `sudo -n` 非交互，检测到需要密码则进入既有 AskPass 输入，确认后 `sudo -A` + `rvifm --askpass` 后台执行；取消无副作用；非 Unix 返回可读不支持 |
 | JSON 解析 | 接受 Docker/Podman 的 JSON 数组或逐行 JSON；字段名称兼容大小写/数组或字符串 `Names`；名称去前导 `/`、缺失回退短 ID；状态映射运行中/已停止/其它；创建时间与大小不可得时显示 `—`，解析失败可读错误不 panic |
 | 合并顺序 | 常规列表在前、sudo 列表在后，各自保持后端返回顺序；不去重；每条目带来源 `Regular`/`Sudo` |
-| 来源标识 | `sudo`/`merge` 模式状态列显示 `U`（常规）/`S`（sudo）；常规模式不显示；搜索/过滤仅按名称/镜像匹配，不改变来源；来源随 `DockerSelect`/`DockerPreview`/`DockerDormant`/`docker_return` 保持 |
-| 来源边界 | `sudo` 来源条目支持列表、搜索/过滤与复制（`yy`/`yc`/`yn`/`yf`）；进入容器（`l`/Enter/`w` 预览进入）、详情预览 `w`、日志 `L`、shell `s`、`dd`/`S`/`R` 对 `sudo` 来源给可读提示且不执行、不触碰常规侧同名容器；常规来源既有行为不变 |
-| 安全 | 不启动 root rvifm 实例、不新增 root 守护进程/常驻 socket；sudo 命令 argv 固定；密码只经既有 FIFO/askpass 流程内存传递，不落盘、不写入状态栏/日志 |
+| 来源标识 | DOCKER-UI-11：固定 2 字符状态列左执行状态、右来源标识 `U`（常规）/`S`（sudo）；常规模式右字符为空格；搜索/过滤仅按名称/镜像匹配，不改变来源；来源随 `DockerSelect`/`DockerPreview`/`DockerDormant`/`docker_return` 保持 |
+| 来源访问 | DOCKER-UI-11（取代 DOCKER-UI-10 只读边界）：`sudo` 来源条目与常规来源对齐，进入容器、文件浏览/预览/上传/撤销、`w` 详情、`L` 日志、`s` shell、`dd`/`S`/`R` 均按来源走 `sudo -n docker` CLI；`sudo-docker:<name>` 会话区分常规同名容器；sudo 凭据过期给可读提示需重新认证，不存密码 |
+| 安全 | 不启动 root rvifm 实例、不新增 root 守护进程/常驻 socket；sudo 命令 argv 固定不经 shell；密码只经既有 FIFO/askpass 流程内存传递，不落盘、不写入状态栏/日志 |
+
+### 10.10 sudo 来源访问对齐与状态列布局（DOCKER-UI-11）
+
+| 项 | 行为 |
+| --- | --- |
+| sudo 容器会话 | 从列表进入 `sudo` 来源容器使用 `sudo-docker:<name>:/path` 远端会话（`SudoDockerFs`），与常规 `docker:<name>` 区分避免合并列表同名冲突 |
+| 文件 VFS | 运行中 `sudo -n docker exec` 列目录/stat/read/range/dd/mkdir/mv/rm；exec 失败或无 shell 工具时回退 `sudo -n docker cp <container>:<path> -` tar 流（列表 `LIST_CAP` 16 MiB 截断、预览 512 KiB/`PREVIEW_COPY_LIMIT`、范围读 `UNDO_MAX_BYTES`）；上传 `sudo -n docker cp - <container>:<parent>`；非运行容器只读 |
+| 详情/日志/shell/操作 | `w` 详情用 `sudo -n docker inspect` JSON 映射同结构字段 + `sudo -n docker logs --timestamp --tail` 日志（stats 缺失显示 `—`）；`L` 外部终端/内嵌快照命令前缀 `sudo -n docker logs`；`s` 走 `sudo -n docker exec -it`；`dd`/`S`/`R` 走 `sudo -n docker stop/restart/rm -f`；失败按可读错误返回且保留操作前状态 |
+| 授权与安全 | 复用首次 sudo 认证凭据缓存；过期/仍需密码时返回「请重新 :docker sudo/merge 认证或 sudo -v」可读提示；不保存 sudo 密码、不提升主进程、不启动 root daemon/socket、argv 固定不经 shell |
+| 状态列布局 | 容器列表按目录列表同源列宽：`LIST_LEADING_BLANK` + 容器图标 + `list_name_budget`/`list_date_format` 名称列 + 固定 2 字符状态列（左执行状态 `●/○/◌`，右来源 `U/S` 或空格）+ `list_attr_text` 属性列；状态列 x 坐标与目录列表一致（同宽同配置），不只靠颜色 |

@@ -2834,6 +2834,14 @@
 - [x] DUI10-2 sudo 读取固定 argv 无 shell，先 `-n` 非交互；需要密码转 AskPass、确认后 `sudo -A` 后台执行，取消/失败状态不变；非 Unix 可读提示；合并任一来源失败不产生半合并列表（依赖解析/认证判定与 AskPass 流程回归：`docker_ui_10_cli_size_created_mode_and_password_detection`、`docker_ui_10_handle_load_result_modes_and_askpass_flow`）。
 - [x] DUI10-3 Docker/Podman JSON（数组/逐行、Names 数组或字符串、大小/创建时间缺省）解析健壮，条目携带来源；解析失败不 panic 给可读错误（解析回归：`docker_ui_10_parse_ps_json_docker_podman_and_ndjson`）。
 - [x] DUI10-4 `sudo`/`merge` 状态列状态图标后显示 `U`/`S` 文本标识，常规模式不显示且列宽不变；来源经搜索/过滤/复制/预览态/驻留/返回列表保持（TestBackend 渲染与状态回归：`docker_ui_10_merge_list_shows_source_markers_in_status_column`、`docker_ui_10_dormant_preserves_mode_and_sources`）。
-- [x] DUI10-5 `sudo` 来源支持列出/搜索/复制；进入容器、`w` 详情、`L` 日志、`s` shell、`dd`/`S`/`R` 给可读提示且不执行，不误操作常规同名容器（来源边界回归：`docker_ui_10_sudo_source_boundary_guards`）。
+- [x] DUI10-5 `sudo` 来源支持列出/搜索/复制；进入容器、`w` 详情、`L` 日志、`s` shell、`dd`/`S`/`R` 给可读提示且不执行，不误操作常规同名容器（来源边界回归：`docker_ui_10_sudo_source_boundary_guards`；**2026-12-27 由 DOCKER-UI-11 修订：sudo 来源对齐常规访问，见 §263**）。
 - [x] DUI10-6 回归与文档（DOCKER-CONTRACT/SPEC/ACCEPTANCE/NOTES/TASKS/STATE/PLAN/GUIDE/help.txt）同步，L0 全过；真实 podman rootless/rootful 与 `sudo` 密码输入人工复验 deferred（DUI10-M；2026-12-27：fmt/clippy/build/1284 lib + 14 CLI/`--version`/`--help`/harness 全过）。
 - [deferred] DUI10-M 真实 podman rootless/rootful 与 `sudo` 密码输入人工复验（人工验收 deferred）。
+
+## 263. DOCKER-UI-11 — sudo 来源容器对齐常规访问与状态列对齐（见 SPEC DOCKER-UI-11 / DOCKER-CONTRACT §10.1/§10.10）
+
+- [x] DUI11-1 `SudoDockerFs` CLI 后端（`sudo-docker:<name>`）：exec 优先 + `docker cp` tar 流回退，列表/元数据/读取/范围读写/上传/创建/重命名/删除/trash/预览副本/只读与截断语义对齐 `DockerFs`（状态与命令构造/解析回归：`docker_ui_11_sudo_source_routes_align_regular_commands`、`docker_ui_11_parse_sudo_inspect_alignment`；真实 rootful 人工 deferred 见 DUI11-M）。
+- [x] DUI11-2 sudo 来源进入容器/文件预览/上传撤销/`w` 详情/`L` 日志/`s` shell/`dd`/`S`/`R` 对齐常规来源；凭据过期可读提示；不提升主进程/不启 root daemon/不存密码（路由与解析回归：同上 + 既有 DOCKER-UI-10 AskPass/模式回归；真实 sudo 人工 deferred 见 DUI11-M）。
+- [x] DUI11-3 容器列表按目录列表同源列宽渲染：行首留白 + 图标 + 同源名称预算 + 固定 2 字符状态列（左执行状态 `●/○/◌`，右来源 `U/S`/空格）+ 同源属性列；状态列位置与目录列表对齐，执行状态不只靠颜色（TestBackend 布局回归：`docker_ui_11_status_column_aligns_directory_column_and_shows_state`）。
+- [x] DUI11-4 回归与文档（DOCKER-CONTRACT/SPEC/ACCEPTANCE/NOTES/TASKS/STATE/PLAN/GUIDE/help）同步，L0 全过；真实 podman rootless/rootful 与 sudo 授权人工复验 deferred（DUI11-M；2026-12-27：fmt/clippy/build/1286 lib + 14 CLI/`--version`/`--help`/harness 全过）。
+- [deferred] DUI11-M 真实 podman rootless/rootful 与 sudo 授权人工复验（人工验收 deferred）。

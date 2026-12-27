@@ -17,8 +17,10 @@ use bollard::models::ExecConfig;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-/// remote 标识前缀：`docker:<container-name>`。
+/// remote 标识前缀：`docker:<container-name>`（常规）与
+/// `sudo-docker:<container-name>`（DOCKER-UI-11：sudo/root 来源）。
 pub(crate) const DOCKER_PREFIX: &str = "docker:";
+pub(crate) const SUDO_DOCKER_PREFIX: &str = "sudo-docker:";
 
 /// DOCKER-ASYNC-2：单次 Docker API 调用上限（秒）；超时降级为可读错误而非挂起 UI。
 pub(crate) const DOCKER_CALL_TIMEOUT_SECS: u64 = 5;
@@ -367,17 +369,13 @@ pub(crate) fn docker_logs_cli_args(
     Ok(args)
 }
 
-/// 以 shell 安全引用拼出 `docker logs ...` 单行命令（供 tmux/外部终端）。
-pub(crate) fn docker_logs_shell_command(
-    container: &str,
-    tail: usize,
-    follow: bool,
-) -> Result<String, String> {
-    let args = docker_logs_cli_args(container, tail, follow)?;
-    let mut cmd = vec!["docker".to_owned()];
-    cmd.extend(args);
-    Ok(cmd
-        .iter()
+fn shell_join_docker_cmd(source: ContainerSource, args: &[String]) -> String {
+    let mut cmd: Vec<String> = match source {
+        ContainerSource::Regular => vec!["docker".to_owned()],
+        ContainerSource::Sudo => vec!["sudo".to_owned(), "-n".to_owned(), "docker".to_owned()],
+    };
+    cmd.extend(args.iter().cloned());
+    cmd.iter()
         .map(|a| {
             if a.chars()
                 .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.')
@@ -388,7 +386,26 @@ pub(crate) fn docker_logs_shell_command(
             }
         })
         .collect::<Vec<_>>()
-        .join(" "))
+        .join(" ")
+}
+
+/// 以 shell 安全引用拼出 `docker logs ...` 单行命令（供 tmux/外部终端）。
+pub(crate) fn docker_logs_shell_command(
+    container: &str,
+    tail: usize,
+    follow: bool,
+) -> Result<String, String> {
+    docker_logs_shell_command_for_source(ContainerSource::Regular, container, tail, follow)
+}
+
+pub(crate) fn docker_logs_shell_command_for_source(
+    source: ContainerSource,
+    container: &str,
+    tail: usize,
+    follow: bool,
+) -> Result<String, String> {
+    let args = docker_logs_cli_args(container, tail, follow)?;
+    Ok(shell_join_docker_cmd(source, &args))
 }
 
 /// 容器内交互 shell argv（自动检测 bash → sh，禁止 eval/未转义插值）。
@@ -404,6 +421,41 @@ pub(crate) fn docker_shell_argv(container: &str) -> Result<Vec<String>, String> 
         "-c".to_owned(),
         "if command -v bash >/dev/null 2>&1; then exec bash; else exec sh; fi".to_owned(),
     ])
+}
+
+/// DOCKER-UI-11：按来源返回 shell 可执行程序与参数（sudo 来源走 `sudo -n docker`）。
+pub(crate) fn docker_shell_command_for_source(
+    source: ContainerSource,
+    container: &str,
+) -> Result<(String, Vec<String>), String> {
+    let base = docker_shell_argv(container)?;
+    match source {
+        ContainerSource::Regular => Ok(("docker".to_owned(), base)),
+        ContainerSource::Sudo => {
+            let mut args = vec!["-n".to_owned(), "docker".to_owned()];
+            args.extend(base);
+            Ok(("sudo".to_owned(), args))
+        }
+    }
+}
+
+/// DOCKER-UI-11：shell 安全引用的单行 shell 命令（tmux 新窗口用）。
+pub(crate) fn docker_shell_shell_command_for_source(
+    source: ContainerSource,
+    container: &str,
+) -> Result<String, String> {
+    let (program, args) = docker_shell_command_for_source(source, container)?;
+    let mut parts = vec![program];
+    parts.extend(args.iter().map(|a| {
+        if a.chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.')
+        {
+            a.clone()
+        } else {
+            crate::opener::shell_quote(a)
+        }
+    }));
+    Ok(parts.join(" "))
 }
 
 /// 外部日志窗口启动计划（纯函数便于测试优先级）。
@@ -428,7 +480,23 @@ pub(crate) fn logs_launch_plans(
     container: &str,
     tail: usize,
 ) -> Result<Vec<LogsLaunchPlan>, String> {
-    let cmd = docker_logs_shell_command(container, tail, true)?;
+    logs_launch_plans_for_source(
+        ContainerSource::Regular,
+        tmux,
+        terminal_env,
+        container,
+        tail,
+    )
+}
+
+pub(crate) fn logs_launch_plans_for_source(
+    source: ContainerSource,
+    tmux: bool,
+    terminal_env: Option<&str>,
+    container: &str,
+    tail: usize,
+) -> Result<Vec<LogsLaunchPlan>, String> {
+    let cmd = docker_logs_shell_command_for_source(source, container, tail, true)?;
     let mut plans = Vec::new();
     if tmux {
         plans.push(LogsLaunchPlan::Tmux(vec![
@@ -466,9 +534,17 @@ pub(crate) fn logs_launch_plan(
 
 /// 启动外部日志窗口（按优先级尝试；全部失败交给调用方进入内嵌只读快照兜底）。
 pub(crate) fn launch_logs_terminal(container: &str, tail: usize) -> Result<(), String> {
+    launch_logs_terminal_for_source(ContainerSource::Regular, container, tail)
+}
+
+pub(crate) fn launch_logs_terminal_for_source(
+    source: ContainerSource,
+    container: &str,
+    tail: usize,
+) -> Result<(), String> {
     let tmux = std::env::var_os("TMUX").is_some();
     let term = std::env::var("TERMINAL").ok();
-    let plans = logs_launch_plans(tmux, term.as_deref(), container, tail)?;
+    let plans = logs_launch_plans_for_source(source, tmux, term.as_deref(), container, tail)?;
     // 测试构建不得真实 spawn 复用器/终端窗口（外部副作用）。
     #[cfg(test)]
     {
@@ -500,6 +576,17 @@ pub(crate) fn launch_logs_terminal(container: &str, tail: usize) -> Result<(), S
 /// DOCKER-UI-3：连接 Docker 并读取只读日志快照（`L` 兜底）。
 pub(crate) fn fetch_logs_snapshot(name: &str, tail: usize) -> Result<Vec<String>, RemoteError> {
     DockerClient::connect()?.logs_snapshot(name, tail)
+}
+
+pub(crate) fn fetch_logs_snapshot_for_source(
+    source: ContainerSource,
+    name: &str,
+    tail: usize,
+) -> Result<Vec<String>, RemoteError> {
+    match source {
+        ContainerSource::Regular => fetch_logs_snapshot(name, tail),
+        ContainerSource::Sudo => sudo_container_logs_snapshot(name, tail),
+    }
 }
 
 fn cpu_percent_from_stats(
@@ -1323,6 +1410,834 @@ impl RemoteFs for DockerFs {
     }
 }
 
+/// DOCKER-UI-11：sudo 来源容器的 CLI 执行辅助——统一 `sudo -n docker ...`，
+/// 不提升 rvifm 主进程、不经 shell；sudo 授权依赖既有 sudo 凭据缓存
+/// （首次 `:docker sudo/merge` 的 AskPass 已认证），过期时返回可读提示。
+fn sudo_docker_command(args: &[&str]) -> std::process::Command {
+    let mut cmd = std::process::Command::new("sudo");
+    cmd.arg("-n")
+        .arg("docker")
+        .args(args)
+        .env("LC_ALL", "C")
+        .env("LANG", "C")
+        // 继承终端 fd 以保持 sudo 凭据缓存按 tty 复用（-n 不会读 stdin 提示）。
+        .stdin(std::process::Stdio::inherit());
+    cmd
+}
+
+fn classify_sudo_cli_error(stderr: &str, code: Option<i32>) -> RemoteError {
+    let text = stderr.trim();
+    let low = text.to_ascii_lowercase();
+    if sudo_needs_password(text) {
+        return RemoteError::PermissionDenied(
+            "sudo 授权已过期或仍需密码：请重新执行 :docker sudo / :docker merge 认证（或先 sudo -v）"
+                .to_owned(),
+        );
+    }
+    if low.contains("no such container")
+        || low.contains("no container")
+        || low.contains("not found")
+        || low.contains("no such object")
+    {
+        return RemoteError::NotFound(format!("容器不存在或不可见: {}", compact_stderr(text)));
+    }
+    if low.contains("permission denied") {
+        return RemoteError::PermissionDenied(format!(
+            "sudo docker 权限不足: {}",
+            compact_stderr(text)
+        ));
+    }
+    if low.contains("is not running") || low.contains("not running") {
+        return RemoteError::Other("容器未运行（只读，不能执行该操作）".to_owned());
+    }
+    RemoteError::Other(format!(
+        "sudo docker 失败（退出码 {}）: {}",
+        code.map(|c| c.to_string())
+            .unwrap_or_else(|| "?".to_owned()),
+        compact_stderr(text)
+    ))
+}
+
+/// 执行 `sudo -n docker ...` 并要求退出码 0；失败分类为可读 RemoteError。
+fn sudo_docker_checked(args: &[&str]) -> Result<std::process::Output, RemoteError> {
+    let out = sudo_docker_command(args)
+        .output()
+        .map_err(|e| RemoteError::Connect(format!("sudo docker 启动失败: {e}")))?;
+    if out.status.success() {
+        Ok(out)
+    } else {
+        Err(classify_sudo_cli_error(
+            &String::from_utf8_lossy(&out.stderr),
+            out.status.code(),
+        ))
+    }
+}
+
+/// 需要 stdin 的 sudo docker 调用（`docker cp - container:dest` 上传 tar）。
+fn sudo_docker_with_stdin(
+    args: &[&str],
+    input: &[u8],
+) -> Result<std::process::Output, RemoteError> {
+    use std::io::Write;
+    let mut cmd = sudo_docker_command(args);
+    cmd.stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| RemoteError::Connect(format!("sudo docker 启动失败: {e}")))?;
+    if let Some(mut stdin) = child.stdin.take() {
+        let data = input.to_vec();
+        std::thread::spawn(move || {
+            let _ = stdin.write_all(&data);
+        });
+    }
+    let out = child
+        .wait_with_output()
+        .map_err(|e| RemoteError::Other(format!("sudo docker 等待失败: {e}")))?;
+    if out.status.success() {
+        Ok(out)
+    } else {
+        Err(classify_sudo_cli_error(
+            &String::from_utf8_lossy(&out.stderr),
+            out.status.code(),
+        ))
+    }
+}
+
+/// DOCKER-UI-11：sudo 来源容器 VFS（CLI 后端）——覆盖常规 `DockerFs`
+/// 同等能力：exec 列目录/元数据/读写、`docker cp` tar 流回退（停止容器只读）、
+/// 上传/重命名/删除/暂存 trash。用于 `sudo-docker:<name>` 会话。
+pub(crate) struct SudoDockerFs {
+    container: String,
+    running: bool,
+    truncated: AtomicBool,
+}
+
+impl std::fmt::Debug for SudoDockerFs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SudoDockerFs")
+            .field("container", &self.container)
+            .field("running", &self.running)
+            .finish_non_exhaustive()
+    }
+}
+
+impl SudoDockerFs {
+    pub(crate) fn new(container: &str, running: bool) -> Result<Self, RemoteError> {
+        let container = container.trim();
+        if container.is_empty() || !valid_container_ref(container) {
+            return Err(RemoteError::Other(format!("非法容器名: {container:?}")));
+        }
+        Ok(Self {
+            container: container.to_owned(),
+            running,
+            truncated: AtomicBool::new(false),
+        })
+    }
+
+    pub(crate) fn container(&self) -> &str {
+        &self.container
+    }
+
+    pub(crate) fn is_running(&self) -> bool {
+        self.running
+    }
+
+    pub(crate) fn read_preview_cap(
+        &self,
+        path: &Path,
+        limit: usize,
+    ) -> Result<Vec<u8>, RemoteError> {
+        let meta = self.metadata(path)?;
+        preview_cap_guard(&meta, limit)?;
+        let data = self.read_archive_cap(path, limit)?;
+        if data.len() > limit {
+            return Err(RemoteError::Other("预览副本被截断".to_owned()));
+        }
+        Ok(data)
+    }
+
+    fn exec_capture(&self, cmd: &[&str]) -> Result<(Vec<u8>, i64), RemoteError> {
+        let mut args: Vec<&str> = vec!["exec", &self.container];
+        args.extend_from_slice(cmd);
+        let out = sudo_docker_command(&args)
+            .output()
+            .map_err(|e| RemoteError::Connect(format!("sudo docker 启动失败: {e}")))?;
+        if !out.status.success() {
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            if sudo_needs_password(&stderr)
+                || stderr.to_ascii_lowercase().contains("is not running")
+            {
+                // 保留退出码供调用方决定是否回退 archive（运行中容器 exec 失败回退）。
+                return Ok((out.stdout, out.status.code().unwrap_or(-1).max(1) as i64));
+            }
+        }
+        Ok((out.stdout, out.status.code().unwrap_or(-1) as i64))
+    }
+
+    fn exec_ok(&self, cmd: &[&str]) -> Result<(), RemoteError> {
+        let mut args: Vec<&str> = vec!["exec", &self.container];
+        args.extend_from_slice(cmd);
+        sudo_docker_checked(&args).map(|_| ())
+    }
+
+    fn ensure_writable(&self) -> Result<(), RemoteError> {
+        if self.running {
+            Ok(())
+        } else {
+            Err(RemoteError::PermissionDenied(
+                "容器未运行：只读浏览（DOCKER-CONTRACT §7）".to_owned(),
+            ))
+        }
+    }
+
+    fn download_tar(&self, path: &Path, cap: usize) -> Result<(Vec<u8>, bool), RemoteError> {
+        use std::io::Read;
+        let spec = format!(
+            "{}:{}",
+            self.container,
+            path.to_string_lossy().replace('\\', "/")
+        );
+        let mut cmd = sudo_docker_command(&["cp", &spec, "-"]);
+        cmd.stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped());
+        let mut child = cmd
+            .spawn()
+            .map_err(|e| RemoteError::Connect(format!("sudo docker 启动失败: {e}")))?;
+        let mut stdout = child
+            .stdout
+            .take()
+            .ok_or_else(|| RemoteError::Other("sudo docker cp 无 stdout".to_owned()))?;
+        let stderr_h = child.stderr.take();
+        let stderr_thread = std::thread::spawn(move || {
+            let mut buf = Vec::new();
+            if let Some(mut err) = stderr_h {
+                let _ = err.read_to_end(&mut buf);
+            }
+            buf
+        });
+        let mut buf = Vec::new();
+        let mut chunk = [0u8; 64 * 1024];
+        let mut truncated = false;
+        loop {
+            let n = stdout
+                .read(&mut chunk)
+                .map_err(|e| RemoteError::Other(format!("sudo docker cp 读取失败: {e}")))?;
+            if n == 0 {
+                break;
+            }
+            if buf.len().saturating_add(n) > cap {
+                let take = cap.saturating_sub(buf.len());
+                buf.extend_from_slice(&chunk[..take.min(n)]);
+                truncated = true;
+                let _ = child.kill();
+                break;
+            }
+            buf.extend_from_slice(&chunk[..n]);
+        }
+        let status = child
+            .wait()
+            .map_err(|e| RemoteError::Other(format!("sudo docker cp 等待失败: {e}")))?;
+        let stderr = stderr_thread.join().unwrap_or_default();
+        if truncated {
+            return Ok((buf, true));
+        }
+        if !status.success() {
+            return Err(classify_sudo_cli_error(
+                &String::from_utf8_lossy(&stderr),
+                status.code(),
+            ));
+        }
+        Ok((buf, false))
+    }
+
+    fn list_exec(&self, path: &Path) -> Result<Vec<RemoteEntry>, RemoteError> {
+        let dir = path.to_string_lossy().replace('\\', "/");
+        let (stdout, code) = self.exec_capture(&[
+            "find",
+            &dir,
+            "-mindepth",
+            "1",
+            "-maxdepth",
+            "1",
+            "-printf",
+            r"%f\0%y\0%s\0%T@\0%m\0%l\0",
+        ])?;
+        if code == 0
+            && let Ok(entries) = parse_find_printf(&String::from_utf8_lossy(&stdout))
+        {
+            return Ok(entries);
+        }
+        let fmt = r"%n\0%s\0%Y\0%F\0%l\0";
+        let (stdout, code) = self.exec_capture(&[
+            "find",
+            &dir,
+            "-mindepth",
+            "1",
+            "-maxdepth",
+            "1",
+            "-exec",
+            "stat",
+            "-c",
+            fmt,
+            "{}",
+            "+",
+        ])?;
+        if code != 0 {
+            return Err(RemoteError::Other(format!("exec find/stat 退出码 {code}")));
+        }
+        parse_find_stat(&String::from_utf8_lossy(&stdout))
+    }
+
+    fn list_archive(&self, path: &Path) -> Result<Vec<RemoteEntry>, RemoteError> {
+        let (bytes, truncated) = self.download_tar(path, LIST_CAP)?;
+        self.truncated.store(truncated, Ordering::Relaxed);
+        parse_tar_listing_impl(&bytes, path, truncated)
+    }
+
+    fn metadata_exec(&self, path: &Path) -> Result<RemoteMeta, RemoteError> {
+        let p = path.to_string_lossy().replace('\\', "/");
+        let (out, code) = self.exec_capture(&["stat", "-c", STAT_FORMAT, &p])?;
+        if code != 0 {
+            return Err(RemoteError::Other(format!("exec stat 退出码 {code}")));
+        }
+        let text = String::from_utf8_lossy(&out);
+        let mut fields = text.split("\\0");
+        let size: u64 = fields
+            .next()
+            .and_then(|f| f.trim().parse().ok())
+            .ok_or_else(|| RemoteError::Other("exec stat 大小解析失败".to_owned()))?;
+        let mtime: u64 = fields
+            .next()
+            .and_then(|f| f.trim().parse().ok())
+            .ok_or_else(|| RemoteError::Other("exec stat mtime 解析失败".to_owned()))?;
+        let kind = fields.next().unwrap_or("");
+        Ok(RemoteMeta {
+            size,
+            mtime,
+            is_dir: kind.starts_with("directory"),
+        })
+    }
+
+    fn metadata_archive(&self, path: &Path) -> Result<RemoteMeta, RemoteError> {
+        let (bytes, _) = self.download_tar(path, 1024 * 1024)?;
+        let mut ar = tar::Archive::new(bytes.as_slice());
+        let entries = ar
+            .entries()
+            .map_err(|e| RemoteError::Other(format!("tar 解析失败: {e}")))?;
+        if let Some(entry) = entries.into_iter().next() {
+            let entry = entry.map_err(|e| RemoteError::Other(format!("tar 条目解析失败: {e}")))?;
+            let header = entry.header();
+            return Ok(RemoteMeta {
+                size: header.size().unwrap_or(0),
+                mtime: header.mtime().unwrap_or(0),
+                is_dir: header.entry_type().is_dir(),
+            });
+        }
+        Err(RemoteError::NotFound(format!(
+            "容器内路径不存在: {}",
+            path.display()
+        )))
+    }
+
+    fn read_exec(&self, path: &Path) -> Result<Vec<u8>, RemoteError> {
+        let p = path.to_string_lossy().replace('\\', "/");
+        let cap = (PREVIEW_LIMIT + 1).to_string();
+        let (out, code) = self.exec_capture(&["head", "-c", &cap, &p])?;
+        if code != 0 {
+            return Err(RemoteError::Other(format!("exec head 退出码 {code}")));
+        }
+        Ok(out)
+    }
+
+    fn read_archive_cap(&self, path: &Path, limit: usize) -> Result<Vec<u8>, RemoteError> {
+        use std::io::Read;
+        let cap = limit.saturating_add(4096);
+        let (bytes, truncated) = self.download_tar(path, cap)?;
+        if truncated {
+            return Err(RemoteError::Other("归档副本被截断".to_owned()));
+        }
+        let mut ar = tar::Archive::new(bytes.as_slice());
+        let entries = ar
+            .entries()
+            .map_err(|e| RemoteError::Other(format!("tar 解析失败: {e}")))?;
+        for entry in entries {
+            let entry = match entry {
+                Ok(e) => e,
+                Err(_) => break,
+            };
+            if entry.header().entry_type().is_dir() {
+                continue;
+            }
+            let mut data = Vec::new();
+            entry
+                .take(limit as u64)
+                .read_to_end(&mut data)
+                .map_err(|e| RemoteError::Other(format!("tar 成员读取失败: {e}")))?;
+            return Ok(data);
+        }
+        Err(RemoteError::NotFound(format!(
+            "容器内文件不存在: {}",
+            path.display()
+        )))
+    }
+
+    fn read_range_exec(&self, path: &Path, offset: u64, len: u64) -> Result<Vec<u8>, RemoteError> {
+        if len == 0 {
+            return Ok(Vec::new());
+        }
+        let p = path.to_string_lossy().replace('\\', "/");
+        const BS: u64 = 1024 * 1024;
+        let (bs, skip, count) = if offset.is_multiple_of(BS) {
+            (BS, offset / BS, len.div_ceil(BS))
+        } else {
+            (1, offset, len)
+        };
+        let if_arg = format!("if={p}");
+        let bs_arg = format!("bs={bs}");
+        let skip_arg = format!("skip={skip}");
+        let count_arg = format!("count={count}");
+        let (out, code) = self.exec_capture(&["dd", &if_arg, &bs_arg, &skip_arg, &count_arg])?;
+        if code != 0 {
+            return Err(RemoteError::Other(format!("exec dd 退出码 {code}")));
+        }
+        Ok(out.into_iter().take(len as usize).collect())
+    }
+
+    fn upload_file(&self, path: &Path, data: &[u8]) -> Result<(), RemoteError> {
+        self.ensure_writable()?;
+        let name = path
+            .file_name()
+            .ok_or_else(|| RemoteError::Other(format!("无效路径: {}", path.display())))?
+            .to_string_lossy()
+            .into_owned();
+        let mut builder = tar::Builder::new(Vec::new());
+        let mut header = tar::Header::new_gnu();
+        header.set_size(data.len() as u64);
+        header.set_mode(0o644);
+        header.set_mtime(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_secs(),
+        );
+        header.set_entry_type(tar::EntryType::Regular);
+        header.set_cksum();
+        builder
+            .append_data(&mut header, &name, data)
+            .map_err(|e| RemoteError::Other(format!("tar 打包失败: {e}")))?;
+        let tar = builder
+            .into_inner()
+            .map_err(|e| RemoteError::Other(format!("tar 打包失败: {e}")))?;
+        let parent = path.parent().unwrap_or(Path::new("/"));
+        let dest = format!(
+            "{}:{}",
+            self.container,
+            parent.to_string_lossy().replace('\\', "/")
+        );
+        sudo_docker_with_stdin(&["cp", "-", &dest], &tar).map(|_| ())
+    }
+}
+
+impl RemoteFs for SudoDockerFs {
+    fn as_any(&self) -> Option<&dyn std::any::Any> {
+        Some(self)
+    }
+
+    fn list(&self, path: &Path) -> Result<Vec<RemoteEntry>, RemoteError> {
+        self.truncated.store(false, Ordering::Relaxed);
+        if self.running
+            && let Ok(mut entries) = self.list_exec(path)
+        {
+            if cap_list_entries(&mut entries, EXEC_LIST_CAP) {
+                self.truncated.store(true, Ordering::Relaxed);
+            }
+            return Ok(entries);
+        }
+        self.list_archive(path)
+    }
+
+    fn write(&self, path: &Path, data: &[u8]) -> Result<(), RemoteError> {
+        self.upload_file(path, data)
+    }
+
+    fn write_range(&self, path: &Path, offset: u64, data: &[u8]) -> Result<(), RemoteError> {
+        if offset == 0 {
+            return self.upload_file(path, data);
+        }
+        let mut cur = self
+            .read_archive_cap(path, UNDO_MAX_BYTES as usize)
+            .unwrap_or_default();
+        apply_range_write(&mut cur, offset, data);
+        self.upload_file(path, &cur)
+    }
+
+    fn create_dir(&self, path: &Path) -> Result<(), RemoteError> {
+        self.ensure_writable()?;
+        let p = path.to_string_lossy().replace('\\', "/");
+        self.exec_ok(&["mkdir", "-p", &p])
+    }
+
+    fn remove_permanent(&self, path: &Path) -> Result<(), RemoteError> {
+        self.ensure_writable()?;
+        let p = path.to_string_lossy().replace('\\', "/");
+        self.exec_ok(&["rm", "-f", &p])
+    }
+
+    fn remove_dir(&self, path: &Path) -> Result<(), RemoteError> {
+        self.ensure_writable()?;
+        let p = path.to_string_lossy().replace('\\', "/");
+        self.exec_ok(&["rmdir", &p])
+    }
+
+    fn rename(&self, from: &Path, to: &Path) -> Result<(), RemoteError> {
+        self.ensure_writable()?;
+        let a = from.to_string_lossy().replace('\\', "/");
+        let b = to.to_string_lossy().replace('\\', "/");
+        self.exec_ok(&["mv", &a, &b])
+    }
+
+    fn list_truncated(&self) -> bool {
+        self.truncated.load(Ordering::Relaxed)
+    }
+
+    fn read(&self, path: &Path) -> Result<Vec<u8>, RemoteError> {
+        let meta = self.metadata(path)?;
+        if meta.is_dir {
+            return Err(RemoteError::Other(format!(
+                "是目录，不能读取: {}",
+                path.display()
+            )));
+        }
+        if meta.size > PREVIEW_LIMIT as u64 {
+            return Err(RemoteError::Other(format!(
+                "文件大小 {} 超过预览上限 {} 字节（仅显示元数据）",
+                meta.size, PREVIEW_LIMIT
+            )));
+        }
+        if self.running
+            && let Ok(data) = self.read_exec(path)
+        {
+            return Ok(data);
+        }
+        let data = self.read_archive_cap(path, PREVIEW_LIMIT)?;
+        Ok(data)
+    }
+
+    fn read_range(&self, path: &Path, offset: u64, len: u64) -> Result<Vec<u8>, RemoteError> {
+        if len == 0 {
+            return Ok(Vec::new());
+        }
+        let meta = self.metadata(path)?;
+        if meta.is_dir {
+            return Err(RemoteError::Other(format!(
+                "是目录，不能读取: {}",
+                path.display()
+            )));
+        }
+        if self.running
+            && let Ok(chunk) = self.read_range_exec(path, offset, len)
+        {
+            return Ok(chunk);
+        }
+        if meta.size > UNDO_MAX_BYTES {
+            return Err(RemoteError::Other(format!(
+                "只读容器文件 {} 字节超过上限 {}（无法范围读取）",
+                meta.size, UNDO_MAX_BYTES
+            )));
+        }
+        let data = self.read_archive_cap(path, meta.size as usize)?;
+        let start = (offset as usize).min(data.len());
+        let end = start.saturating_add(len as usize).min(data.len());
+        Ok(data[start..end].to_vec())
+    }
+
+    fn metadata(&self, path: &Path) -> Result<RemoteMeta, RemoteError> {
+        if self.running
+            && let Ok(meta) = self.metadata_exec(path)
+        {
+            return Ok(meta);
+        }
+        self.metadata_archive(path)
+    }
+
+    fn is_read_only(&self) -> bool {
+        !self.running
+    }
+
+    fn move_to_trash(&self, path: &Path) -> Result<std::path::PathBuf, RemoteError> {
+        self.ensure_writable()?;
+        let base = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "item".to_owned());
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let trash = PathBuf::from(format!("/tmp/rvifm-trash/{base}.rvt{nanos}"));
+        let dir = trash.parent().unwrap_or(Path::new("/tmp/rvifm-trash"));
+        let dir_s = dir.to_string_lossy().replace('\\', "/");
+        self.exec_ok(&["mkdir", "-p", &dir_s])?;
+        let from = path.to_string_lossy().replace('\\', "/");
+        let to = trash.to_string_lossy().replace('\\', "/");
+        self.exec_ok(&["mv", &from, &to])?;
+        Ok(trash)
+    }
+
+    fn restore_from_trash(&self, trash_path: &Path, orig: &Path) -> Result<(), RemoteError> {
+        self.ensure_writable()?;
+        let from = trash_path.to_string_lossy().replace('\\', "/");
+        let to = orig.to_string_lossy().replace('\\', "/");
+        self.exec_ok(&["mv", &from, &to])
+    }
+}
+
+/// DOCKER-UI-11：sudo 容器管理操作（停止/重启/删除）——对齐常规确认操作。
+pub(crate) fn sudo_container_action(name: &str, action: &str) -> Result<(), RemoteError> {
+    if !valid_container_ref(name) {
+        return Err(RemoteError::Other(format!("非法容器名: {name:?}")));
+    }
+    let args: Vec<&str> = match action {
+        "stop" => vec!["stop", name],
+        "restart" => vec!["restart", name],
+        "remove" => vec!["rm", "-f", name],
+        _ => return Err(RemoteError::Other(format!("未知容器操作: {action}"))),
+    };
+    sudo_docker_checked(&args).map(|_| ())
+}
+
+/// DOCKER-UI-11：sudo 容器只读详情（`docker inspect` JSON → 与常规同结构）。
+pub(crate) fn sudo_container_detail_base(name: &str) -> Result<DockerContainerDetail, RemoteError> {
+    if !valid_container_ref(name) {
+        return Err(RemoteError::Other(format!("非法容器名: {name:?}")));
+    }
+    let out = sudo_docker_checked(&["inspect", name])?;
+    parse_sudo_inspect(name, &String::from_utf8_lossy(&out.stdout))
+}
+
+pub(crate) fn fill_sudo_detail_runtime(detail: &mut DockerContainerDetail, name: &str) {
+    if let Ok(lines) = sudo_container_logs_snapshot(name, 200) {
+        detail.logs = lines;
+    }
+}
+
+pub(crate) fn sudo_container_logs_snapshot(
+    name: &str,
+    tail: usize,
+) -> Result<Vec<String>, RemoteError> {
+    if !valid_container_ref(name) {
+        return Err(RemoteError::Other(format!("非法容器名: {name:?}")));
+    }
+    let tail = validate_log_tail(tail).map_err(RemoteError::Other)?;
+    let tail_s = tail.to_string();
+    let out = sudo_docker_checked(&["logs", "--timestamps", "--tail", &tail_s, name])?;
+    let mut combined = out.stdout;
+    // docker/podman 日志 stderr 也是容器 stderr；保留顺序近似（合并后统一分行）。
+    // podman-docker 包装器会在 stderr 打印 "Emulate Docker CLI using podman"，
+    // 这不是容器日志，过滤掉避免污染内嵌日志快照。
+    let stderr_text = String::from_utf8_lossy(&out.stderr);
+    let stderr_filtered: String = stderr_text
+        .lines()
+        .filter(|l| !l.contains("Emulate Docker CLI using podman"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    if !stderr_filtered.is_empty() {
+        if !combined.is_empty() && !combined.ends_with(b"\n") {
+            combined.push(b'\n');
+        }
+        combined.extend_from_slice(stderr_filtered.as_bytes());
+    }
+    Ok(collect_log_lines(
+        vec![String::from_utf8_lossy(&combined).into_owned()],
+        tail,
+    ))
+}
+
+fn json_nested<'a>(v: &'a serde_json::Value, keys: &[&str]) -> Option<&'a serde_json::Value> {
+    let mut cur = v;
+    for k in keys {
+        cur = cur.get(*k)?;
+    }
+    Some(cur)
+}
+
+fn json_s(v: &serde_json::Value, keys: &[&str]) -> String {
+    keys.iter()
+        .find_map(|k| v.get(*k).and_then(|x| x.as_str()))
+        .map(str::to_owned)
+        .unwrap_or_default()
+}
+
+fn parse_sudo_inspect(name: &str, raw: &str) -> Result<DockerContainerDetail, RemoteError> {
+    let val: serde_json::Value = serde_json::from_str(raw)
+        .map_err(|e| RemoteError::Other(format!("sudo docker inspect JSON 解析失败: {e}")))?;
+    let obj = if let serde_json::Value::Array(arr) = &val {
+        arr.first()
+            .ok_or_else(|| RemoteError::NotFound(format!("容器不存在: {name}")))?
+    } else {
+        &val
+    };
+    if !obj.is_object() {
+        return Err(RemoteError::Other(
+            "sudo docker inspect 输出非容器对象".to_owned(),
+        ));
+    }
+    let id = json_s(obj, &["Id", "ID"]);
+    let detail_name = {
+        let s = json_s(obj, &["Name"]);
+        let s = s.trim_start_matches('/');
+        if s.is_empty() {
+            name.to_owned()
+        } else {
+            s.to_owned()
+        }
+    };
+    let state = obj.get("State").cloned().unwrap_or_default();
+    let status_raw = json_s(&state, &["Status"]);
+    let status = if status_raw.is_empty() {
+        json_s(obj, &["Status"])
+    } else {
+        status_raw
+    };
+    let running = state
+        .get("Running")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    let exit_code = state.get("ExitCode").and_then(|v| v.as_i64());
+    let oom_killed = state
+        .get("OOMKilled")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    let health = json_nested(&state, &["Health", "Status"])
+        .and_then(|v| v.as_str())
+        .map(str::to_owned);
+    let config = obj.get("Config").cloned().unwrap_or_default();
+    let image = json_s(&config, &["Image"]);
+    let mut cmd_parts: Vec<String> = Vec::new();
+    for key in ["Entrypoint", "Cmd"] {
+        match config.get(key) {
+            Some(serde_json::Value::Array(arr)) => {
+                for x in arr {
+                    if let Some(s) = x.as_str() {
+                        cmd_parts.push(s.to_owned());
+                    }
+                }
+            }
+            Some(serde_json::Value::String(s)) => cmd_parts.push(s.clone()),
+            _ => {}
+        }
+    }
+    let host = obj.get("HostConfig").cloned().unwrap_or_default();
+    let restart_policy = json_nested(&host, &["RestartPolicy", "Name"])
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.is_empty())
+        .unwrap_or("no")
+        .to_owned();
+    let restart_count = obj
+        .get("RestartCount")
+        .and_then(|v| v.as_i64())
+        .unwrap_or(0);
+    let created = crate::remote::docker::parse_created_cli(&json_s(obj, &["Created"]));
+    let size_rw = obj.get("SizeRw").and_then(|v| v.as_i64());
+    let mounts = obj
+        .get("Mounts")
+        .and_then(|v| v.as_array())
+        .map(|arr| {
+            arr.iter()
+                .map(|m| DockerMountInfo {
+                    source: json_s(m, &["Source"]),
+                    target: json_s(m, &["Destination"]),
+                    typ: json_s(m, &["Type"]),
+                    rw: m.get("RW").and_then(|v| v.as_bool()).unwrap_or(true),
+                })
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    let net = json_nested(obj, &["NetworkSettings"])
+        .cloned()
+        .unwrap_or_default();
+    let mut ports: Vec<DockerPortInfo> = Vec::new();
+    if let Some(serde_json::Value::Object(pm)) = net.get("Ports") {
+        let mut keys: Vec<&String> = pm.keys().collect();
+        keys.sort();
+        for key in keys {
+            let (cport, proto) = key
+                .split_once('/')
+                .map(|(p, proto)| (p.parse::<u16>().unwrap_or(0), proto.to_owned()))
+                .unwrap_or((key.parse::<u16>().unwrap_or(0), "tcp".to_owned()));
+            match pm.get(key).and_then(|v| v.as_array()) {
+                Some(bindings) if !bindings.is_empty() => {
+                    for b in bindings {
+                        ports.push(DockerPortInfo {
+                            host_ip: json_s(b, &["HostIp"]),
+                            host_port: json_s(b, &["HostPort"]),
+                            container_port: cport,
+                            proto: proto.clone(),
+                        });
+                    }
+                }
+                _ => ports.push(DockerPortInfo {
+                    host_ip: String::new(),
+                    host_port: String::new(),
+                    container_port: cport,
+                    proto,
+                }),
+            }
+        }
+    }
+    let mut networks: Vec<DockerNetworkInfo> = net
+        .get("Networks")
+        .and_then(|v| v.as_object())
+        .map(|map| {
+            map.iter()
+                .map(|(n, ep)| DockerNetworkInfo {
+                    name: n.clone(),
+                    ip: json_s(ep, &["IPAddress"]),
+                    gateway: json_s(ep, &["Gateway"]),
+                })
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    networks.sort_by(|a, b| a.name.cmp(&b.name));
+    let state_text = if !status.is_empty() {
+        status.clone()
+    } else if running {
+        "running".to_owned()
+    } else {
+        "exited".to_owned()
+    };
+    Ok(DockerContainerDetail {
+        name: detail_name,
+        id,
+        status: state_text.clone(),
+        run_state: classify_state_str(&state_text),
+        image,
+        created,
+        size_rw,
+        restart_policy,
+        restart_count,
+        exit_code,
+        command: cmd_parts.join(" "),
+        health,
+        oom_killed,
+        cpu_percent: None,
+        mem_used: None,
+        mem_limit: None,
+        pids: None,
+        net_rx_rate: None,
+        net_tx_rate: None,
+        blk_read_rate: None,
+        blk_write_rate: None,
+        throttled: None,
+        mounts,
+        ports,
+        networks,
+        logs: Vec::new(),
+    })
+}
+
 /// 连接探测得到的 Docker 客户端与桥接运行时。
 pub(crate) struct DockerClient {
     docker: Docker,
@@ -1791,7 +2706,7 @@ fn sudo_containers(password: Option<&str>) -> Result<SudoListResult, String> {
             .args(&args)
             .env("LC_ALL", "C")
             .env("LANG", "C")
-            .stdin(std::process::Stdio::null())
+            .stdin(std::process::Stdio::inherit())
             .output()
             .map_err(|e| format!("docker: sudo 启动失败: {e}"))?,
     };
@@ -2136,15 +3051,16 @@ pub(crate) fn classify_docker_error(e: &bollard::errors::Error) -> RemoteError {
     }
 }
 
-/// remote 标识是否属于 Docker（`docker:<name>`）。
+/// remote 标识是否属于 Docker（`docker:<name>` 或 `sudo-docker:<name>`）。
 pub(crate) fn is_docker_remote(remote: &str) -> bool {
-    remote.starts_with(DOCKER_PREFIX)
+    remote.starts_with(DOCKER_PREFIX) || remote.starts_with(SUDO_DOCKER_PREFIX)
 }
 
-/// 从 `docker:<name>` 取容器名。
+/// 从 `docker:<name>` / `sudo-docker:<name>` 取容器名。
 pub(crate) fn container_name(remote: &str) -> Option<&str> {
     remote
-        .strip_prefix(DOCKER_PREFIX)
+        .strip_prefix(SUDO_DOCKER_PREFIX)
+        .or_else(|| remote.strip_prefix(DOCKER_PREFIX))
         .map(str::trim)
         .filter(|n| !n.is_empty())
 }
@@ -2808,5 +3724,49 @@ mod tests {
         assert_eq!(DockerListMode::parse_arg("attach"), None);
         assert_eq!(ContainerSource::Regular.marker(), "U");
         assert_eq!(ContainerSource::Sudo.marker(), "S");
+    }
+
+    #[test]
+    fn docker_ui_11_parse_sudo_inspect_alignment() {
+        // DOCKER-UI-11：sudo docker inspect JSON → 与常规同结构的只读详情字段。
+        let raw = r#"[{
+            "Id":"abcdef0123456789",
+            "Name":"/web",
+            "Created":"2026-12-27T21:30:00Z",
+            "State":{"Status":"running","Running":true,"ExitCode":0,"OOMKilled":false,"Health":{"Status":"healthy"}},
+            "Config":{"Image":"nginx:latest","Entrypoint":["/docker-entrypoint.sh"],"Cmd":["nginx","-g","daemon off;"]},
+            "HostConfig":{"RestartPolicy":{"Name":"unless-stopped"}},
+            "RestartCount":2,
+            "Mounts":[{"Source":"/host/data","Destination":"/data","Type":"bind","RW":true}],
+            "NetworkSettings":{
+                "Ports":{"80/tcp":[{"HostIp":"127.0.0.1","HostPort":"8080"}]},
+                "Networks":{"bridge":{"IPAddress":"172.17.0.2","Gateway":"172.17.0.1"}}
+            }
+        }]"#;
+        let d = parse_sudo_inspect("web", raw).unwrap();
+        assert_eq!(d.name, "web");
+        assert_eq!(d.id, "abcdef0123456789");
+        assert_eq!(d.status, "running");
+        assert_eq!(d.run_state, ContainerRunState::Running);
+        assert_eq!(d.image, "nginx:latest");
+        assert_eq!(d.command, "/docker-entrypoint.sh nginx -g daemon off;");
+        assert_eq!(d.restart_policy, "unless-stopped");
+        assert_eq!(d.restart_count, 2);
+        assert_eq!(d.health.as_deref(), Some("healthy"));
+        assert_eq!(d.mounts.len(), 1);
+        assert_eq!(d.mounts[0].target, "/data");
+        assert_eq!(d.ports.len(), 1);
+        assert_eq!(d.ports[0].host_port, "8080");
+        assert_eq!(d.networks.len(), 1);
+        assert_eq!(d.networks[0].ip, "172.17.0.2");
+        assert!(d.created > 0);
+        assert!(parse_sudo_inspect("web", "not json").is_err());
+        assert!(parse_sudo_inspect("web", "[]").is_err());
+        assert!(
+            crate::remote::docker::sudo_container_action("bad/name", "stop")
+                .unwrap_err()
+                .to_string()
+                .contains("非法容器名")
+        );
     }
 }
