@@ -9,6 +9,8 @@
 #
 # 后台模式护栏：启动后禁止任何其它 cargo/rustc 命令与 src/ 改动；
 # 提交前必须 `scripts/l0.sh --status` 返回 0，否则门禁作废、重跑。
+# BUILD-OPT-3：全步与迭代固定同一 opt1 profile + CARGO_INCREMENTAL=0 + -j 4，
+# 不切换 opt0（避免 fingerprint 抖动与巨 crate 反复重编）。
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

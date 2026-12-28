@@ -2705,3 +2705,7 @@
 
 - [x] DOCKER-HARDEN-1-1 `DockerFs`/`SudoDockerFs` 的 `read_exec` 复用 `read_range_exec(path, 0, PREVIEW_LIMIT+1)`，移除 `head -c` 依赖（见 SPEC DH1-1；2026-12-28 完成；真实容器复验人工 deferred DH1-M）。
 - [x] DOCKER-HARDEN-1-2 `read_archive_cap` 截断提示改为含上限 MiB 与可操作建议；回归与文档同步，L0 全过（见 SPEC DH1-2/3；2026-12-28 完成：`docker_harden_1_archive_truncation_message_readable`；真实容器复验人工 deferred DH1-M）。
+
+## BUILD-OPT-3 — 固定 opt1 统一执行口径（2026-12-28 用户确认方案 2；见 AGENTS §6.1 / NOTES「BUILD-OPT」）
+
+- [x] BUILD-OPT-3 本地 clippy/build/test 与迭代定向全步统一 opt1 + `CARGO_INCREMENTAL=0` + `-j 4`，不再切换 opt0 档位；记录 A/B 实测与方案 1 不可行结论（DOC；2026-12-28 完成：`scripts/l0.sh --bg` + `--status` 热态 1302 lib + 14 CLI 全过，约 1m32s）。

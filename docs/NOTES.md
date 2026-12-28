@@ -5394,3 +5394,12 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - #4 `head -c` → `dd` = **采纳**：`read_exec` 复用已验证的 `read_range_exec`（两后端同步），减少工具依赖。
 - #5 `sudo` Locale = **误报**：sudo 调用固定 `LC_ALL=C LANG=C`，stderr 恒英文。
 - #6 截断提示 = **采纳**：`read_archive_cap` 返回含上限 MiB 与可操作建议的提示，契合契约 §4。
+
+### BUILD-OPT-3 — 固定 opt1 统一执行口径（2026-12-28 用户确认方案 2）
+
+**A/B 实测（回答「scripts/l0.sh 仍慢」的根因）**：
+- 根因不是脚本（封装 <0.1s），而是 rustc 1.100.1 在 opt1 下 LLVM `ModuleInlinerWrapperPass` / `hoistRegion` SIGSEGV、LLVM bitcode parse error 与 clippy ICE，触发 `cargo clean -p rvifm` → `src/lib.rs` 巨 crate 冷重编约 4 遍；次要因素是 opt0↔opt1 切换导致 fingerprint 抖动、以及 `--test-threads=1` 串行测试 95–107s 硬下限。
+- **A（统一 opt1 + 全步 `CARGO_INCREMENTAL=0` + `-j 4`，冷启动）**：clippy 20.7s、build 1m43.6s、test 首次 SIGSEGV（2m3s 失败），重试 3m5s（编译 1m31s + 1302 lib 91.6s + 14 CLI 1.2s）；无崩溃冷态 ~5m10s、含故障 ~7m13s、热态 ~2m15s。统一增量口径未消除崩溃，但消除了缓存抖动。
+- **B（换本机/新装 toolchain，独立 target）**：`1.95.0` 被 `unrar-rs@0.16.11 requires rustc 1.97.1` 拒绝；`1.100.0` 安装损坏（`missing manifest`、clippy-driver 缺 `librustc_driver`）；新装当前最新 stable `1.101.0` 的 clippy 冷过（1m52s），但 `cargo build` 在 `pdf-inspector`（`[profile.dev.package.pdf-inspector] opt-level = 2`）确定性 ICE（`exported_generic_symbols`），连续两次复现。故方案 1（换工具链）不可行，除非改 Cargo.toml profile 或降级依赖（超出本地提速范围）。
+
+**决策（方案 2）**：固定同一 opt1 profile，全步与迭代统一 `CARGO_INCREMENTAL=0` + `-j 4`，不再用 opt0 定向快检；保留 `scripts/l0.sh --bg`/`--status`/`--doc-only` 护栏与 `cargo clean -p rvifm` 故障恢复。不改 Cargo.toml/CI/L2。
