@@ -5380,3 +5380,17 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 2. 纯文档例外：仅限 `docs/*.md` 且代码树自上次全量 L0 绿未变，可 `scripts/l0.sh --doc-only`（fmt + harness + `--version`/`--help`），STATE 注明复用上次全量 L0；`src/app/help.txt`、`src/tutor/`、`assets/`、`Cargo.*`、CI、`scripts/` 均不算纯文档，仍跑完整 L0；每 5 轮/里程碑全量兜底。
 3. opt0 定向快检改用 `-j 2` 避开 `-j 4` 的工具链 ICE；仍仅作迭代反馈，不作提交依据。
 4. 风险与对策：防早提交（rc 门槛）、防锁竞争（后台期禁 cargo）、防环境/临时 HOME 竞态（后台脚本自建自清）、防内嵌文本漏验（范围限定 docs/）、防累积漂移（5 轮兜底）。不改 Cargo.toml/CI/L2。
+
+### DOCKER-UI-16 + DOCKER-HARDEN-1 — 排序回归、名称层次与审查采纳（2026-12-28 用户裁决）
+
+**DOCKER-UI-16 决策**：
+1. 撤销 DOCKER-UI-15-2 的「继承所在栏目录排序」：既然容器排序不持久化，继承意义不大且让默认顺序随目录状态漂移；改为 `:docker` 固定默认 `name↑`，仅状态栏右段同步展示容器列表当前排序（DUI15-1 保留）。`Tab.docker_return` 保留会话内 `S` 排序（用户确认），`h` 返回不丢序。
+2. 名称列层次化：容器名正常/行高亮、镜像名灰度（DIM + 灰）；**停止容器名称比运行中略降一档亮度（`Modifier::DIM`）而非整行灰度**（用户裁决）——整行灰度会与失焦 DIM、只读态叠加，暗色主题下可读性差，且状态列 `○` 灰图标已承担状态语义。焦点行 `REVERSED` 下不对名称硬编码暗色前景，避免反显后对比度反转。
+
+**DOCKER-HARDEN-1 审查核实（6 项建议，仅采纳 #4+#6）**：
+- #1 `split("0")` 致命 Bug = **误报**：`metadata_exec` / `parse_find_stat` 实为 `split("\\0")` 字面量，`parse_find_printf` 用 `split('\0')` 对应真实 NUL；测试已覆盖含 `0` 数值。
+- #2 批量撤销合计上限 = **暂不采纳**：现有按单文件校验符合 DOCKER-CONTRACT §5/§8「超过 128 MiB 的写入不入撤销栈」，撤销栈仅存路径；且建议的「拒绝整个批量写入」会破坏正常粘贴。若后续改为单次粘贴合计口径，正确语义是「整批标记不可撤销并提示」而非拒绝。
+- #3 `list_exec` 冗余回退 = **前提不成立**：BusyBox `find` 常无 `-printf` 但有 `-exec stat`，正是 DOCKER-EXEC-PORTABLE-2 的回退目的。
+- #4 `head -c` → `dd` = **采纳**：`read_exec` 复用已验证的 `read_range_exec`（两后端同步），减少工具依赖。
+- #5 `sudo` Locale = **误报**：sudo 调用固定 `LC_ALL=C LANG=C`，stderr 恒英文。
+- #6 截断提示 = **采纳**：`read_archive_cap` 返回含上限 MiB 与可操作建议的提示，契合契约 §4。

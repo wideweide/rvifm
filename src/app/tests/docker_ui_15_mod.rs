@@ -74,63 +74,17 @@ fn docker_ui_15_statusline_shows_container_info_and_sort() {
 }
 
 #[test]
-fn docker_ui_15_default_sort_inherits_directory_and_no_persistence() {
-    use crate::app::docker_ui::{docker_default_sort_from_spec, docker_default_sort_from_tab};
+fn docker_ui_16_default_name_sort_and_session_return() {
+    use crate::app::docker_ui::sort_docker_containers;
     use crate::app::handle_docker_load_result;
     use crate::remote::docker::{DockerListMode, DockerLoadOutcome};
     use crate::tab::{SortField, SortSpec};
-
-    // 映射表与缺省 name↑。
-    let map =
-        |field: SortField, desc| docker_default_sort_from_spec(Some(SortSpec { field, desc }));
-    assert_eq!(
-        map(SortField::Name, false),
-        DockerSortSpec {
-            field: DockerSortField::Name,
-            desc: false
-        }
-    );
-    assert_eq!(
-        map(SortField::Natural, true),
-        DockerSortSpec {
-            field: DockerSortField::Name,
-            desc: true
-        }
-    );
-    assert_eq!(
-        map(SortField::Mtime, true),
-        DockerSortSpec {
-            field: DockerSortField::Created,
-            desc: true
-        }
-    );
-    assert_eq!(
-        map(SortField::Size, false),
-        DockerSortSpec {
-            field: DockerSortField::Size,
-            desc: false
-        }
-    );
-    assert_eq!(
-        map(SortField::Ext, true),
-        DockerSortSpec {
-            field: DockerSortField::Image,
-            desc: true
-        }
-    );
-    assert_eq!(
-        docker_default_sort_from_spec(None),
-        DockerSortSpec {
-            field: DockerSortField::Name,
-            desc: false
-        }
-    );
 
     let tmp = TempDir::new().unwrap();
     let mut state = crate::state::AppState::new(
         crate::tab::Tab::from_physical(tmp.path(), Config::default()).unwrap(),
     );
-    // 焦点目录按 ext 降序 → 容器加载按镜像名降序。
+    // 焦点目录按 ext 降序；DOCKER-UI-16 起容器列表不再继承目录排序，固定 name↑。
     state.active_tab_mut().apply_sort_focused(
         vec![SortSpec {
             field: SortField::Ext,
@@ -138,17 +92,10 @@ fn docker_ui_15_default_sort_inherits_directory_and_no_persistence() {
         }],
         Config::default(),
     );
-    assert_eq!(
-        docker_default_sort_from_tab(state.active_tab()),
-        DockerSortSpec {
-            field: DockerSortField::Image,
-            desc: true
-        }
-    );
     let containers = vec![
+        docker_container("c", "redis:7", 200, Some(10)),
         docker_container("a", "nginx:1", 300, Some(30)),
         docker_container("b", "alpine:3", 100, None),
-        docker_container("c", "redis:7", 200, Some(10)),
     ];
     let mut mode = crate::app::InputMode::Normal;
     let mut msg = None;
@@ -165,12 +112,24 @@ fn docker_ui_15_default_sort_inherits_directory_and_no_persistence() {
         panic!("应进入 DockerSelect: {mode:?}");
     };
     let order: Vec<&str> = list.containers.iter().map(|c| c.name.as_str()).collect();
-    assert_eq!(order, vec!["c", "a", "b"], "应按镜像名降序加载");
-    assert_eq!(list.sort.unwrap().field, DockerSortField::Image);
+    assert_eq!(order, vec!["a", "b", "c"], "默认应按 name↑ 加载");
+    assert_eq!(
+        list.sort,
+        Some(DockerSortSpec {
+            field: DockerSortField::Name,
+            desc: false
+        })
+    );
 
-    // `docker_return` 会话内保留本次排序（不做持久化）。
-    let saved_sort = list.sort;
-    let res = crate::app::exec::docker_attach_from_list(&mut state, "c", list);
+    // 模拟 `S` 改序后 `h` 返回：docker_return 会话内保序（不落盘）。
+    let mut sorted = list.clone();
+    let user_sort = DockerSortSpec {
+        field: DockerSortField::Image,
+        desc: true,
+    };
+    sorted.sort = Some(user_sort);
+    sort_docker_containers(&mut sorted.containers, user_sort);
+    let res = crate::app::exec::docker_attach_from_list(&mut state, "c", &sorted);
     assert!(res.contains("docker:"));
     assert_eq!(
         state
@@ -178,11 +137,10 @@ fn docker_ui_15_default_sort_inherits_directory_and_no_persistence() {
             .docker_return
             .as_ref()
             .and_then(|r| r.sort),
-        saved_sort
+        Some(user_sort)
     );
 
-    // 重新加载以当时焦点目录排序为准（清空目录排序后回 name↑）。
-    state.active_tab_mut().sort = None;
+    // 重新 `:docker` 回到固定默认 name↑。
     handle_docker_load_result(
         &mut state,
         Ok(DockerLoadOutcome::Ready {
@@ -198,13 +156,10 @@ fn docker_ui_15_default_sort_inherits_directory_and_no_persistence() {
     let crate::app::InputMode::DockerSelect(list) = &mode else {
         panic!("应进入 DockerSelect: {mode:?}");
     };
-    assert_eq!(
-        list.containers[0].name, "a",
-        "重新加载继承当时目录默认 name↑"
-    );
+    assert_eq!(list.containers[0].name, "a", "重新加载固定 name↑");
     assert_eq!(list.sort.unwrap().field, DockerSortField::Name);
 
-    // `merge` 保持常规组在前、sudo 组在后，各组内按继承排序。
+    // `merge` 保持常规组在前、sudo 组在后，各组内 name↑。
     let mut sudo_a = docker_container("a", "redis:7", 1, None);
     sudo_a.source = crate::remote::docker::ContainerSource::Sudo;
     let mut sudo_z = docker_container("z", "alpine:3", 2, None);

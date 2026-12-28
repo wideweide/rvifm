@@ -2882,6 +2882,20 @@
 ## 268. DOCKER-UI-15 — 容器列表状态栏右段与加载默认排序继承（见 SPEC DOCKER-UI-15 / STATUSLINE-CONTRACT §4 / DOCKER-CONTRACT §10.1/§10.11）
 
 - [x] DUI15-1 `DockerSelect` 状态栏右段显示当前容器 `容器名 (镜像名)` + `SizeRw` + `Created` + 容器排序指示 + `[cur/total]`；空结果仅排序指示与 `[0/0]`；不出现加载前目录文件名/权限/owner/目录排序；中段常规态去重、三态 badge 不变（`docker_ui_15_statusline_shows_container_info_and_sort`；2026-12-28 完成）。
-- [x] DUI15-2 `:docker` 加载默认排序继承焦点目录排序（Name/Natural→Name、Mtime→Created、Size→Size、Ext→Image，缺省 `name↑`），保留 `desc`，先排序后写入 `DockerListState.sort`；`merge` 保持常规组在前/sudo 组在后且组内排序；`h` 返回经 `docker_return` 保序；不写 config/会话/redb（`docker_ui_15_default_sort_inherits_directory_and_no_persistence`；2026-12-28 完成）。
+- [x] DUI15-2 `:docker` 加载默认排序继承焦点目录排序（Name/Natural→Name、Mtime→Created、Size→Size、Ext→Image，缺省 `name↑`），保留 `desc`，先排序后写入 `DockerListState.sort`；`merge` 保持常规组在前/sudo 组在后且组内排序；`h` 返回经 `docker_return` 保序；不写 config/会话/redb（`docker_ui_15_default_sort_inherits_directory_and_no_persistence`；2026-12-28 完成；**2026-12-28 由 DUI16-1 撤销目录排序继承，保留 `docker_return` 保序**）。
 - [x] DUI15-3 回归与文档同步，L0 全过（2026-12-28：fmt/clippy/build/1300 lib + 14 CLI/`--version`/`--help`/harness）；真实 Docker daemon/终端复验人工 deferred（DUI15-M）。
 - [deferred] DUI15-M 真实 Docker daemon/终端复验状态栏容器信息与默认排序继承（人工验收 deferred）。
+
+## 269. DOCKER-UI-16 — 容器列表默认排序回归与名称层次化显示（见 SPEC DOCKER-UI-16 / DOCKER-CONTRACT §10.1/§10.11）
+
+- [x] DUI16-1 `:docker` 加载固定默认 `name↑`（不再继承所在栏目录排序），状态栏右段显示容器排序与当前容器信息；`S` 改序后同步；`Tab.docker_return` 会话内保序，不持久化；`merge` 仍常规组在前、sudo 组在后（`docker_ui_16_default_name_sort_and_session_return`；2026-12-28 完成）。
+- [ ] DUI16-2 容器列表行内容器名正常/高亮、镜像名灰度、停止容器名称比运行中略降一档亮度（DIM，非整行灰度）；搜索匹配高亮、状态列执行状态色与来源保色、焦点行反显对比度与窄栏截断不退化（`docker_ui_16_name_image_and_stopped_dim_styles`；待验）。
+- [ ] DUI16-3 回归与文档同步，L0 全过；真实 Docker daemon/终端复验人工 deferred（DUI16-M）。
+- [deferred] DUI16-M 真实 Docker daemon/终端复验默认排序与名称层次显示（人工验收 deferred）。
+
+## 270. DOCKER-HARDEN-1 — exec 读取统一 dd 与归档截断提示可读化（见 SPEC DOCKER-HARDEN-1 / DOCKER-CONTRACT §2/§4）
+
+- [ ] DH1-1 `DockerFs`/`SudoDockerFs::read_exec` 复用 `read_range_exec(path, 0, PREVIEW_LIMIT+1)`，无 `head -c` 依赖；预览上限与二进制安全不变（既有 exec 读取/预览回归不退化；待验）。
+- [ ] DH1-2 `read_archive_cap` 截断返回含上限 MiB 与可操作建议的提示，取代「归档副本被截断」（`docker_harden_1_archive_truncation_message_readable`；待验）。
+- [ ] DH1-3 回归与文档同步，L0 全过；真实容器复验人工 deferred（DH1-M）。
+- [deferred] DH1-M 真实容器复验 dd 读取与截断提示（人工验收 deferred）。

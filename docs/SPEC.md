@@ -4684,7 +4684,7 @@ append_rules = [
 **MUST**
 
 1. **DUI15-1 容器列表状态栏右段**：`DockerSelect` 右段改为容器列表信息——当前高亮容器的 `容器名 (镜像名)`（同源名称预算裁剪）、`SizeRw`（未知 `—`）、`Created`（同源日期格式）、当前容器排序指示与 `[cur/total]`；空结果仅显示排序指示与 `[0/0]`；不再显示加载前目录文件的名称/大小/日期/权限/owner/目录排序。排序指示用 DOCKER-UI-14 字段标签 `name↑/↓`、`mtime↑/↓`、`size↑/↓`、`image↑/↓`，无显式排序 = `name↑`。中段常规态置空去重，搜索/过滤态保留 `/query [cur/total]` / `=query [cur/total]`；三态 badge 不变。
-2. **DUI15-2 加载默认排序继承、不持久化**：`:docker`（含 regular/sudo/merge）后台加载就绪时，读取**当前焦点目录 pane** 的排序 `tab.focused_sort()`（缺省 `name↑`），映射 `Name`/`Natural`→`Name`、`Mtime`→`Created`、`Size`→`Size`、`Ext`→`Image` 并保留 `desc`，先按该规格排序容器再写入 `DockerListState.sort`（`merge` 保持常规组在前、sudo 组在后，**各组内**按该规格排序，不改 DOCKER-UI-10 分组顺序）；`S` 对话框初始高亮/方向随之统一。`h` 从容器根返回列表时在 `Tab.docker_return` 内存中保留本次排序（会话内，不落盘）；重新 `:docker` 重新继承当时焦点目录排序。
+2. **DUI15-2 加载默认排序继承、不持久化（2026-12-28 由 DOCKER-UI-16 修订：不再继承所在栏目录排序，改为固定默认 `name↑`；`docker_return` 会话内保序与不持久化保持）**：`:docker`（含 regular/sudo/merge）后台加载就绪时，读取**当前焦点目录 pane** 的排序 `tab.focused_sort()`（缺省 `name↑`），映射 `Name`/`Natural`→`Name`、`Mtime`→`Created`、`Size`→`Size`、`Ext`→`Image` 并保留 `desc`，先按该规格排序容器再写入 `DockerListState.sort`（`merge` 保持常规组在前、sudo 组在后，**各组内**按该规格排序，不改 DOCKER-UI-10 分组顺序）；`S` 对话框初始高亮/方向随之统一。`h` 从容器根返回列表时在 `Tab.docker_return` 内存中保留本次排序（会话内，不落盘）；重新 `:docker` 重新继承当时焦点目录排序。
 3. **DUI15-3 回归与文档**：TestBackend/纯函数回归覆盖右段容器信息与排序指示、不泄漏目录条目、默认排序映射与继承、`docker_return` 保序；同步 STATUSLINE-CONTRACT/DOCKER-CONTRACT/SPEC/ACCEPTANCE §268/NOTES/TASKS/STATE/PLAN/GUIDE/help；L0 全过。
 
 **SIMPLIFIED**：不新增配置项、CLI 或持久化（config.toml / 会话 / redb 均不写）；`Natural` 映射到 `Name`（容器名无自然序比较器）；`sudo`/`merge` 来源标识仍由列表状态列承担，状态栏右段不重复显示。
@@ -4692,6 +4692,38 @@ append_rules = [
 **OUT_OF_SCOPE**：改变目录列表排序/状态栏；改变全局 `Keymap`/`SortDialog`；容器排序跨重启或跨 `:docker` 重载持久化。
 
 **门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §268 验证。
+
+## DOCKER-UI-16 — 容器列表默认排序回归与名称层次化显示（2026-12-28 用户反馈；见 DOCKER-CONTRACT §10.1/§10.11、NOTES 同名节）
+
+**来源**：用户反馈排序不持久化则不必继承所在栏目录排序，仅打开容器列表后同步状态栏排序信息；容器名突出、镜像名灰度；停止容器名称比运行中略降一档亮度以区分。
+
+**MUST**
+
+1. **DUI16-1 默认排序回归 `name↑`**：撤销 DOCKER-UI-15-2 的目录排序继承，`:docker`（regular/sudo/merge）加载固定默认 `name↑`（`SortSpec { field: Name, desc: false }`），并同步状态栏右段容器排序指示；`S` 对话框与 `DockerListState.sort` 保持会话内可用；`Tab.docker_return` 保留会话内 `S` 排序，`h` 返回不丢序；不做持久化。`merge` 仍保持常规组在前、sudo 组在后（各组内按当前排序）。
+2. **DUI16-2 名称层次化显示**：容器列表行内 `容器名 (镜像名)` 拆为两段 Span——容器名用正常/行高亮语义，镜像名灰度（DIM + 灰），突出容器名；**已停止容器名称比运行中容器名称略降一档亮度**（`Modifier::DIM`，不做整行全灰度），运行中容器名保持常规前景；`/` 搜索匹配高亮、状态列执行状态色与来源 `U`/`S` 保色、窄栏截断预算、焦点行反显对比度均不退化。
+3. **DUI16-3 回归与文档**：TestBackend/纯函数回归覆盖默认 `name↑` 不随目录排序变化、`docker_return` 保序、名称/镜像/停止态样式层次，以及既有 DOCKER-UI-12/13/14/15 回归；同步 DOCKER-CONTRACT/SPEC/ACCEPTANCE §269/NOTES/TASKS/STATE/PLAN/GUIDE/help；L0 全过。
+
+**SIMPLIFIED**：不加配置项、不改目录列表渲染；停止态区分仅作用于名称亮度，状态图标 `●/○/◌` 与来源标识承担主要状态语义。
+
+**OUT_OF_SCOPE**：容器排序持久化；整行灰度化；改变 `S` 排序对话框与状态栏布局。
+
+**门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §269 验证。
+
+## DOCKER-HARDEN-1 — exec 读取统一 dd 与归档截断提示可读化（2026-12-28 审查采纳；见 DOCKER-CONTRACT §2/§4、NOTES 同名节）
+
+**来源**：对 `src/remote/docker.rs` 的审查建议中采纳两项低风险改进；`split("0")` / `list_exec` 冗余回退 / `sudo` Locale 三项核实为误报，批量撤销合计口径暂不采纳（见 NOTES）。
+
+**MUST**
+
+1. **DH1-1 `read_exec` 复用 `dd`**：`DockerFs::read_exec` 与 `SudoDockerFs::read_exec` 统一调用各自 `read_range_exec(path, 0, (PREVIEW_LIMIT + 1) as u64)`，移除 `head -c` 依赖，与 `read_range_exec` 同源；预览上限与二进制安全语义不变。
+2. **DH1-2 截断提示可读化**：`read_archive_cap` 在 `download_tar` 截断时返回包含上限值（MiB）与可操作建议的提示（如「文件超过预览副本上限 (16 MiB)，无法生成预览副本，仅显示元数据」），取代笼统的「归档副本被截断」；不改变 `PREVIEW_LIMIT`/`PREVIEW_COPY_LIMIT` 与返回值类型。
+3. **DH1-3 回归与文档**：纯函数/状态回归覆盖 `read_exec` 上限与截断提示文案；同步 DOCKER-CONTRACT/NOTES/TASKS/STATE/PLAN/ACCEPTANCE §270；L0 全过。
+
+**SIMPLIFIED**：不引入新 crate/配置项、不改 archive 下载上限与超时策略。
+
+**OUT_OF_SCOPE**：批量撤销上限改为整批合计或拒绝写入；`split("0")` 等已验证无误的实现；CI/release。
+
+**门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §270 验证。
 
 ## HELP-VIM — `:help` 对齐 view 模式导航与 Esc 两段语义（2026-12-21 用户确认；见 NOTES「HELP-VIM」）
 

@@ -267,35 +267,6 @@ pub(crate) const DOCKER_SORT_FIELDS: [(KeyCode, KeyCode, &str, DockerSortField);
     ),
 ];
 
-/// DOCKER-UI-15：焦点目录列表排序 → 容器列表默认排序（缺省 `name↑`）。
-/// 映射与 DOCKER-UI-14 四字段对齐：`Name`/`Natural`→`Name`、
-/// `Mtime`→`Created`、`Size`→`Size`、`Ext`→`Image`，保留升降序。
-pub(crate) fn docker_default_sort_from_spec(spec: Option<crate::tab::SortSpec>) -> DockerSortSpec {
-    use crate::tab::SortField;
-    match spec {
-        Some(s) => {
-            let field = match s.field {
-                SortField::Name | SortField::Natural => DockerSortField::Name,
-                SortField::Mtime => DockerSortField::Created,
-                SortField::Size => DockerSortField::Size,
-                SortField::Ext => DockerSortField::Image,
-            };
-            DockerSortSpec {
-                field,
-                desc: s.desc,
-            }
-        }
-        None => DockerSortSpec {
-            field: DockerSortField::Name,
-            desc: false,
-        },
-    }
-}
-
-pub(crate) fn docker_default_sort_from_tab(tab: &crate::tab::Tab) -> DockerSortSpec {
-    docker_default_sort_from_spec(tab.focused_sort().and_then(|v| v.first().copied()))
-}
-
 /// 按排序规格就地排序容器列表（小写文本比较、未知 SizeRw 视 0、
 /// 平手按容器名升序，与目录列表 `sort_entries_specs` 同源语义）。
 pub(crate) fn sort_docker_containers(containers: &mut [DockerContainer], spec: DockerSortSpec) {

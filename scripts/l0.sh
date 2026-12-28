@@ -89,6 +89,10 @@ status_check() {
     local code
     code="$(cat "$RC")"
     tail -n 6 "$LOG"
+    if grep -qE '^error(\[|:)|^test result: FAILED' "$LOG"; then
+        echo "L0 日志含失败记录，不得提交；日志 $LOG" >&2
+        exit 1
+    fi
     if [[ "$code" != "0" ]]; then
         echo "L0 失败（rc=$code），不得提交；日志 $LOG" >&2
         exit "$code"
@@ -113,8 +117,9 @@ case "${1:-}" in
         tmp_home="$(mktemp -d)"
         export RUSTUP_HOME="$rustup_home" CARGO_HOME="$cargo_home" HOME="$tmp_home"
         export CARGO_INCREMENTAL=0
+        # 子 shell 内保持 set -e，避免外层 set +e 吞掉门禁失败。
         set +e
-        run_gate 2>&1 | tee "$LOG"
+        ( set -e; run_gate ) 2>&1 | tee "$LOG"
         code="${PIPESTATUS[0]}"
         write_rc "$code"
         exit "$code"

@@ -1881,9 +1881,12 @@ pub(crate) fn handle_docker_load_result(
                 return;
             }
             state.active_tab_mut().docker_dormant = None;
-            // DOCKER-UI-15：加载默认排序继承当前焦点目录 pane（不做持久化）。
-            // DOCKER-UI-10：`merge` 保持常规在前、sudo 在后，各组内按排序规则排。
-            let spec = docker_ui::docker_default_sort_from_tab(state.active_tab());
+            // DOCKER-UI-16：加载默认排序固定 `name↑`（不继承所在栏目录排序、
+            // 不持久化）；`merge` 保持常规在前、sudo 在后，各组内按默认排序排。
+            let spec = docker_ui::DockerSortSpec {
+                field: docker_ui::DockerSortField::Name,
+                desc: false,
+            };
             let (mut regular, mut sudo): (Vec<_>, Vec<_>) = containers
                 .into_iter()
                 .partition(|c| c.source != crate::remote::docker::ContainerSource::Sudo);

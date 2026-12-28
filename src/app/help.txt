@@ -189,7 +189,7 @@ rvifm 帮助（vim 风格文件管理器）
   :docker attach <容器名>   进入常规容器根目录（等价 :remote docker://<容器名>；
                   未运行容器只读浏览；容器内路径显示 docker:<名>:/path）
   容器列表按键  S=排序（name/mtime/size/image，image 按镜像名；首字母直选、
-                  空格换向、Enter 应用；加载默认继承目录排序，不持久化）；
+                  空格换向、Enter 应用；加载默认 name↑，不继承目录排序、不持久化）；
                   状态栏右段显示当前容器信息与容器排序；
                   dd=停止并删除、ds=停止、dr/R=重启
                   （均确认，弹窗不隐藏列表）；s=shell、L=日志、w=详情、
