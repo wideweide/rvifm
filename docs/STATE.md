@@ -2,16 +2,16 @@
 
 > 本文件是中断恢复的锚点：只回答“现在跑到哪、下一步是什么”。需求定义见 [SPEC.md](SPEC.md)，任务清单见 [TASKS.md](TASKS.md)，决策理由见 [NOTES.md](NOTES.md)，评估结论见 [REVIEW.md](REVIEW.md)。历史批次详情见 TASKS / NOTES 与 git log，本文件不累积流水账。
 
-- **更新时间**：2026-12-28（DOCKER-UI-15 全部自动任务完成）
+- **更新时间**：2026-12-28（BUILD-OPT-2 完成）
 - **完成口径**：任务列表清空指 `docs/TASKS.md` 中所有任务全部勾选或明确 `deferred`（AGENTS §3 停止条件 4）；此时输出收尾报告并停止，不自动 bump/tag/Release/publish（SPEC REL-8）。M0–M126 及此前维护批次已完成关闭；**v1.7.0 已发布（GitHub Release 三 musl 归档 + SHA256SUMS，2026-12-25；crates.io 仍停 1.6.0）**。
-- **当前阶段**：**DOCKER-UI-15 3/3 完成**（容器列表状态栏右段显示当前容器信息与排序、加载默认排序继承目录且不持久化）；DOCKER-UI-14 3/3 + DUI14-M 人工验证通过；M0–M126 及此前维护批次已关闭（详见 TASKS / NOTES / git log）。
-- **已完成**：DOCKER-UI-15-1..3、DOCKER-UI-14-1..3 / DUI14-M、BUILD-OPT-1；历史批次见 TASKS / NOTES / git log。
+- **当前阶段**：**BUILD-OPT-2 1/1 完成**（`scripts/l0.sh` 封装前台/后台/纯文档门禁 + AGENTS §6.1 护栏）；DOCKER-UI-15 3/3 完成；M0–M126 及此前维护批次已关闭（详见 TASKS / NOTES / git log）。
+- **已完成**：BUILD-OPT-2、DOCKER-UI-15-1..3、DOCKER-UI-14-1..3 / DUI14-M；历史批次见 TASKS / NOTES / git log。
 - **当前任务**：无（仅剩人工 deferred 复验与需用户决策的 crates.io publish、I18N 翻译）。
 - **下一步**：1) 用户重编后可复测容器列表状态栏信息与默认排序继承，并回传结果（DUI15-M）；2) crates.io 是否发布、是否发起 I18N-TRANSLATE 由用户决定。
 - **阻塞项**：无（自动化环境无真实 Docker daemon / 真实终端，相关验收按人工 deferred 记录）。
 - **预算**：控制原则见 AGENTS §3（一轮一任务、只注入相关 SPEC 片段、同一任务 3 轮不过验收即 deferred、预算不足时按 MDO 落地并暂停）。
 - **最近 L1 CI**：DOCKER-UI-14 push 的 L1 结论未核对（异步，不阻塞）；此前 tag run `51702702362`（`v1.7.0`）与 main run `51701600110`（`608230c`）全绿。
-- **L0 本地门禁**：`cargo fmt --check`、`cargo clippy --all-targets -j 4 -- -D warnings`、`cargo build -j 4`、`CARGO_INCREMENTAL=0 cargo test -j 4 -- --test-threads=1`（隔离 HOME；1300 lib + 14 CLI）、`--version`/`--help`、`python3 scripts/harness_check.py .` 全过（DOCKER-UI-15-3 提交前）；执行口径见 AGENTS §6.1。
+- **L0 本地门禁**：`scripts/l0.sh`（fmt / clippy -j 4 / build -j 4 / `CARGO_INCREMENTAL=0 cargo test -j 4 -- --test-threads=1`：1300 lib + 14 CLI / `--version`·`--help` / harness 十六条）全过（BUILD-OPT-2 提交前）；后台与纯文档例外见 AGENTS §6.1。
 
 ## 人工 deferred（不阻塞，可随时补验）
 
@@ -23,7 +23,7 @@
 
 - **平台**：本机 Linux 开发机；另一环境 Windows Server 2016（`x86_64-pc-windows-msvc`）；其它平台由 CI 覆盖（`ubuntu-latest` / `windows-latest` / `macos-latest`，含 test / fuzz / supply-chain / harness consistency）。
 - **门禁分层**：L0 本地必过才可提交（fmt / clippy / build / test / `--version` / `--help` + 验收）；L1 远程异步记录不阻塞（跨平台敏感改动除外）；L2 发版前必过（双平台 CI + `--release` 构建口径不变）。
-- **本机执行口径（BUILD-OPT-1）**：编译 `-j 4`、测试 `--test-threads=1` 串行、迭代期 opt0 定向快检、提交前 opt1 全量 L0、`CARGO_INCREMENTAL=0` 且 `cargo clean -p rvifm` 仅 SIGSEGV 恢复；细则见 AGENTS §6.1 与 NOTES「BUILD-OPT」。
+- **本机执行口径（BUILD-OPT-1/2）**：统一走 `scripts/l0.sh`（前台 / `--bg` + `--status` / `--doc-only`）；编译 `-j 4`、测试 `--test-threads=1`、迭代 opt0 `-j 2` 定向、提交前 opt1 全量 L0、`CARGO_INCREMENTAL=0` 且 clean 仅故障恢复；细则见 AGENTS §6.1 与 NOTES「BUILD-OPT」。
 - **注意**：含 `#[cfg(unix)]` / `#[cfg(windows)]` / `target_os` / CI workflow 的改动须以 L1 结论为准；测试须隔离 `HOME`、`TMUX`、`STY`、`EDITOR`、`SHELL`、`NO_COLOR` 等宿主环境；Linux 本机不做 aws-lc-sys 交叉构建，由 CI ubuntu job 承担。
 - **发布**：仅用户明确指令发起（不自动版本 bump / tag / Release / publish）；`README.en.md` 基线落后时只提醒、不自动翻译。
 

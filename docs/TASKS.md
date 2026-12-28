@@ -2690,3 +2690,7 @@
 - [x] DOCKER-UI-15-1 `DockerSelect` 状态栏右段显示当前容器信息（名称/镜像、SizeRw、Created）与容器排序指示及 `[cur/total]`，不再显示加载前目录信息；中段常规态去重（见 SPEC DUI15-1；2026-12-28 完成：`docker_ui_15_statusline_shows_container_info_and_sort`；L0 1299 lib + 14 CLI；真实 daemon/终端复验人工 deferred DUI15-M）。
 - [x] DOCKER-UI-15-2 `:docker` 加载默认排序继承当前焦点目录排序（Name/Natural→Name、Mtime→Created、Size→Size、Ext→Image，缺省 `name↑`），`merge` 保持常规组在前/sudo 组在后且组内排序，`docker_return` 会话内保序，不做持久化（见 SPEC DUI15-2；2026-12-28 完成：`docker_ui_15_default_sort_inherits_directory_and_no_persistence` + `DockerReturnState`；L0 1300 lib + 14 CLI；真实 daemon/终端复验人工 deferred DUI15-M）。
 - [x] DOCKER-UI-15-3 回归与文档（STATUSLINE/DOCKER-CONTRACT、SPEC、ACCEPTANCE §268、NOTES/TASKS/STATE/PLAN/GUIDE/help）同步，L0 全过（2026-12-28：1300 lib + 14 CLI + harness 十六条；真实 daemon/终端复验人工 deferred DUI15-M）。
+
+## BUILD-OPT-2 — L0 后台并行与纯文档门禁例外（2026-12-28 用户确认 3+4；见 AGENTS §6.1 / NOTES「BUILD-OPT」）
+
+- [x] BUILD-OPT-2 新增 `scripts/l0.sh` 封装（前台/--bg/--status/--doc-only，隔离 HOME、写入 target/l0.rc 与 l0-last.log），AGENTS §6.1 写入后台护栏与纯 `docs/*.md` 例外，STATE/NOTES 同步；不改 Cargo.toml/CI/L2（DOC；2026-12-28 完成：`scripts/l0.sh --bg` + `--status` 全过 1300 lib + 14 CLI，`--doc-only` 守卫按预期拒绝非 docs/ 改动）。

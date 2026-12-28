@@ -5370,3 +5370,13 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 1. 右段新增 `statusline_docker_info_span`，复用目录列表同源名称预算与日期格式，排序指示沿用 DOCKER-UI-14 字段标签；中段常规态置空避免 `[cur/total]` 重复，三态 badge 不动。
 2. 默认排序由纯函数从 `tab.focused_sort()` 映射（`Natural`→`Name` 简化，无容器自然序比较器；`Ext`→`Image` 对齐 DOCKER-UI-14 第 4 字段），缺省 `name↑`；`Tab.docker_return` 加内存态 sort 字段保 `h` 返回会话排序，不落盘、不写配置项，重载重新继承。
 3. 边界：不改全局 `Keymap`/`SortDialog`、不改目录列表行为、不持久化容器排序。
+
+### BUILD-OPT-2 — L0 后台并行与纯文档门禁例外（2026-12-28 用户确认方案 3+4）
+
+**背景**：DOCKER-UI-15 三轮仍耗时较长；稳态全量 L0 ~2m15s（串行测试 95–107s 占大头），尖峰来自 opt0 `-j 4` 下 rustc 1.100.1 ICE / `undefined hidden symbol`（`fast_image_resize` SSE4）导致的 `cargo clean -p rvifm` + 冷重编 ~5 分钟，以及在代码未定型时反复触发全量 L0 失败。
+
+**决策（护栏写入 AGENTS §6.1，封装为 `scripts/l0.sh`）**：
+1. 后台 L0：`scripts/l0.sh --bg` 在代码冻结后启动，期间禁止任何其它 cargo/rustc 命令与 `src/` 改动，用文档同步重叠 ~1–2 分钟墙钟；退出码原子写 `target/l0.rc`、日志 `target/l0-last.log`，提交前 `scripts/l0.sh --status` 必须为 0，否则结果作废重跑。cargo 同 `target/` 有文件锁，`dispatch_relay` 等子代理并行无收益（且属整段交接，不是后台检查器）。
+2. 纯文档例外：仅限 `docs/*.md` 且代码树自上次全量 L0 绿未变，可 `scripts/l0.sh --doc-only`（fmt + harness + `--version`/`--help`），STATE 注明复用上次全量 L0；`src/app/help.txt`、`src/tutor/`、`assets/`、`Cargo.*`、CI、`scripts/` 均不算纯文档，仍跑完整 L0；每 5 轮/里程碑全量兜底。
+3. opt0 定向快检改用 `-j 2` 避开 `-j 4` 的工具链 ICE；仍仅作迭代反馈，不作提交依据。
+4. 风险与对策：防早提交（rc 门槛）、防锁竞争（后台期禁 cargo）、防环境/临时 HOME 竞态（后台脚本自建自清）、防内嵌文本漏验（范围限定 docs/）、防累积漂移（5 轮兜底）。不改 Cargo.toml/CI/L2。
