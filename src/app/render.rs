@@ -3220,6 +3220,16 @@ pub(crate) fn statusline_three_segments(
     Line::from(spans)
 }
 
+/// 容器列表锚定栏区域（DockerSelect / DockerConfirm / 排序对话框同源）。
+fn docker_select_pane_area(area: ratatui::layout::Rect, state: &AppState) -> ratatui::layout::Rect {
+    let [_, left, right, _] = pane_layout(area, state.config.ui.layout(), false);
+    if state.active_tab().focus == crate::tab::Focus::Right {
+        right
+    } else {
+        left
+    }
+}
+
 pub(crate) fn render_docker_select_list(
     frame: &mut Frame,
     state: &AppState,
@@ -4537,9 +4547,29 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         return;
     }
     if let InputMode::DockerConfirm {
-        action, container, ..
+        action,
+        container,
+        state: list,
     } = mode
     {
+        // DOCKER-UI-14 / DOCKER-UI-5-4：确认弹窗不隐藏容器列表——先绘制
+        // 锚定栏容器列表（与 DockerSelect 同源），弹窗仅 Clear 自身矩形。
+        let pane_area = docker_select_pane_area(frame.area(), state);
+        if pane_area.width > 0 && pane_area.height > 0 {
+            render_docker_select_list(frame, state, list, pane_area, true);
+        }
+        if let Some(dormant) = state.active_tab().docker_dormant.as_ref()
+            && dormant.anchor != state.active_tab().focus
+        {
+            let [_, left, right, _] = pane_layout(frame.area(), state.config.ui.layout(), false);
+            let anchor_area = match dormant.anchor {
+                crate::tab::Focus::Left => left,
+                crate::tab::Focus::Right => right,
+            };
+            if anchor_area.width > 0 && anchor_area.height > 0 {
+                render_docker_select_list(frame, state, &dormant.list, anchor_area, false);
+            }
+        }
         // DOCKER-UI-3 §10.6：确认弹窗沿用既有 confirm 视觉组件（红框 + ⚠）。
         let rect = confirm_rect(frame.area(), CONFIRM_LIST_HEIGHT + 3);
         frame.render_widget(ratatui::widgets::Clear, rect);
@@ -4581,13 +4611,7 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         return;
     }
     if let InputMode::DockerSelect(list) = mode {
-        let area = frame.area();
-        let [_, left, right, _] = pane_layout(area, state.config.ui.layout(), false);
-        let pane_area = if state.active_tab().focus == crate::tab::Focus::Right {
-            right
-        } else {
-            left
-        };
+        let pane_area = docker_select_pane_area(frame.area(), state);
         if pane_area.width > 0 && pane_area.height > 0 {
             render_docker_select_list(frame, state, list, pane_area, true);
         }

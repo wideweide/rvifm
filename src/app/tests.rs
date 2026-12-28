@@ -540,6 +540,7 @@ fn badge_flat(lines: &[ratatui::text::Line<'static>]) -> String {
 // ── 子模块（按主题拆分，见 src/app/tests/） ──
 mod archive_mod;
 mod command_mod;
+mod docker_ui_14_mod;
 mod frecency_mod;
 mod git_mod;
 mod keys_mod;

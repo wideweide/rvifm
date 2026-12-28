@@ -4660,6 +4660,23 @@ append_rules = [
 
 **门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §266 验证。
 
+## DOCKER-UI-14 — 容器列表排序（`S`）与操作键位/确认弹窗对齐（2026-12-28 用户反馈；见 DOCKER-CONTRACT §10.2/§10.6/§10.7、NOTES 同名节）
+
+**来源**：用户要求 docker normal（`DockerSelect`）的 `S` 对齐目录列表排序（extension 改用镜像 image 名称排序），评估 `R` 是否也对齐目录列表重命名，重排重启/停止键位使其符合 vifm 习惯，并修复重启/停止确认弹窗临时隐藏容器列表。
+
+**MUST**
+
+1. **DUI14-1 `S` 排序对话框对齐目录列表**：`DockerSelect` 常规态按 `S` 打开排序对话框（不修改全局 `Keymap`/`SortDialog`）；交互与目录列表同源（`j`/`k`/`↑`/`↓` 选字段、`Space` 切升降序、`Enter` 或字母键直接应用、`Esc`/`Ctrl-C` 取消）；四字段为 `name`（容器名）、`mtime`（Created）、`size`（SizeRw）、`image`（镜像名，**取代目录列表的 extension**，`i`/`I` 直选并兼容 `e`/`E` 位置键）；排序保存在 `DockerListState`，搜索/过滤/操作结果/驻留恢复后保持；平手按容器名升序，未知 SizeRw 视为 0。
+2. **DUI14-2 停止/重启键位与 `R` 评估落地**：`S` 归还排序；停止容器绑定 `ds`（保留确认），重启容器绑定 `dr` 并保留 `R` 单键别名（保留确认），`dd` 停止并删除不变；`d` 待决前缀与数字前缀/超时语义与既有 `dd` 同源；`R` 重命名经评估**不实现**（单条目 `docker rename`、无批量语义、容器名是外部标识），结论记入 `NOTES.md`。
+3. **DUI14-3 确认弹窗不隐藏容器列表**：`DockerConfirm`（`dd`/`ds`/`dr`/`R`）与容器排序对话框渲染前先绘制锚定栏容器列表，弹窗仅 `Clear` 自身矩形（与目录列表删除确认/排序对话框同源），列表在弹窗外保持可见；取消或失败后列表/光标/滚动/搜索状态与操作前一致；关闭 deferred `DOCKER-UI-5-4`。
+4. **DUI14-4 回归与文档**：TestBackend/纯函数回归覆盖排序四字段与 image 取代 extension、排序保持、确认弹窗容器列表可见、`ds`/`dr`/`R` 键位；同步 `DOCKER-CONTRACT`、`SPEC`、`ACCEPTANCE` §267、`NOTES`/`TASKS`/`STATE`/`PLAN`/`GUIDE`/`help.txt`；L0 全过。
+
+**SIMPLIFIED**：不新增全局 `Action`/`SortField` 变体、不新增配置项；容器排序为会话内状态（不跨 `:docker` 重载持久化）；不做 `docker rename` 与批量重命名对话框。
+
+**OUT_OF_SCOPE**：修改普通目录列表排序/重命名行为；容器名写操作；改变全局键位或用户 TOML 绑定。
+
+**门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §267 验证。
+
 ## HELP-VIM — `:help` 对齐 view 模式导航与 Esc 两段语义（2026-12-21 用户确认；见 NOTES「HELP-VIM」）
 
 **来源**：HELP-UX 人工验证通过后，用户要求 `:help` 对齐 vim/view 模式：`gg` 到顶部、`G` 到底部、显示当前行数/总行数；且 `n/N` 循环后 `Esc` 直接退出，应为先清空搜索高亮、再按 `Esc` 才返回。

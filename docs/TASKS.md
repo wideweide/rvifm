@@ -2555,7 +2555,7 @@
 - [x] DOCKER-UI-5-1 粘贴焦点与目录刷新：容器内 p 后焦点定位到被粘贴条目；粘贴成功后刷新目录列表，避免“显示成功但看不到”。
 - [x] DOCKER-UI-5-2 右栏文本打开：右栏 `:docker` Enter 文本文件走 opener 分层（默认 vim）并上传。
 - [x] DOCKER-UI-5-3 目录预览：容器内目录按 `w` 显示目录列表预览（不对目录报“不能读取”）（2026-12-24 完成：远端目录生成临时 listing，复用查看器）。
-- [deferred] DOCKER-UI-5-4 `dd` 确认对话框保持 docker 列表可见。
+- [x] DOCKER-UI-5-4 `dd` 确认对话框保持 docker 列表可见（2026-12-28 由 DOCKER-UI-14-1 完成并关闭）。
 - [x] DOCKER-UI-5-5 搜索/过滤对齐：`/` 搜索与目录列表一致，支持 `=` 过滤（2026-12-28 由 DOCKER-UI-12-3/4 完成并关闭）。
 - [x] DOCKER-UI-5-6 `s`/`L` tmux 新窗口稳定打开（日志命令含 `docker`）。
 - [x] DOCKER-UI-5-7 Tab 焦点切换与左右双栏交互（2026-12-27 由 DOCKER-UI-6 关闭：无预览 `Tab` 退出容器列表覆盖层并聚焦对侧目录栏，不再把列表搬到另一栏）。
@@ -2673,3 +2673,10 @@
 
 - [x] DOCKER-UI-13-1 三态 badge `DOCKER NORMAL`/`DOCKER SEARCH`/`DOCKER FILTER` 与 `docker:// [filter: ...]` 标题边界，修复 `/` 搜索吞 `j/k` 与 `=` 过滤无法输入（合并原子提交，见 SPEC DOCKER-UI-13 1–3；2026-12-28 完成：L0 1294 lib + 14 CLI；真实 daemon/终端复验人工 deferred DUI13-M）。
 - [x] DUI13-M 真实 Docker daemon/终端复验三态模式与搜索/过滤输入（2026-12-28 用户人工验证通过：三态模式及 `/`、`=` 操作正常）。
+
+## DOCKER-UI-14 — 容器列表排序（`S`）与操作键位/确认弹窗对齐（2026-12-28 用户反馈；见 SPEC DOCKER-UI-14 / DOCKER-CONTRACT §10.2/§10.6/§10.7 / NOTES 同名节）
+
+- [x] DOCKER-UI-14-1 确认弹窗不隐藏容器列表：`DockerConfirm`（`dd`/停止/重启）渲染前先绘制锚定栏容器列表，仅 `Clear` 弹窗矩形，取消/失败状态不变；关闭 deferred `DOCKER-UI-5-4`（见 SPEC DUI14-3；2026-12-28 完成：`docker_ui_14_confirm_keeps_container_list_visible`；L0 1295 lib + 14 CLI；真实 daemon/终端复验人工 deferred DUI14-M）。
+- [ ] DOCKER-UI-14-2 `S` 排序对话框对齐目录列表：四字段 name/mtime(Created)/size(SizeRw)/image（取代 extension，`i`/`I` 兼容 `e`/`E`），排序保存于 `DockerListState` 并在搜索/过滤/操作后保持（见 SPEC DUI14-1）。
+- [ ] DOCKER-UI-14-3 停止/重启键位重排：`ds` 停止、`dr`/`R` 重启、`dd` 不变，`S` 归还排序；评估不实现 `R` 重命名并记入 NOTES；同步契约/验收/help（见 SPEC DUI14-2/4）。
+- [ ] DOCKER-UI-14-M 真实 Docker daemon/终端复验排序（含 image 字段）、`ds`/`dr`/`R` 键位与确认弹窗列表可见（人工验收 deferred）。

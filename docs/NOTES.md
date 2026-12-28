@@ -5329,3 +5329,13 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **L0**：fmt/clippy/build/1294 lib + 14 CLI 串行（隔离 HOME + `CARGO_INCREMENTAL=0`，期间一次 rustc SIGSEGV 经 `cargo clean -p rvifm` 复跑通过）/`--version`/`--help`/harness 全过。
 - **人工验证（2026-12-28，用户）**：DOCKER-UI-12-1 目录预览有边框、DOCKER-UI-12-2 高亮状态列保持绿色均通过；DOCKER-UI-13 三态模式（`DOCKER NORMAL`/`DOCKER SEARCH`/`DOCKER FILTER`）及 `/`、`=` 操作正常；关闭 DUI12-M 与 DUI13-M 人工 deferred。
 
+
+### DOCKER-UI-14 — 容器列表排序（`S`）与操作键位/确认弹窗（2026-12-28 用户反馈；评估与决策）
+
+**需求理解**：`DockerSelect` 的 `S` 由停止改为对齐目录列表的排序对话框（第 4 字段 `extension` 改用镜像 `image` 名称排序）；评估 `R` 是否对齐目录列表重命名；重排重启/停止键位符合 vifm 习惯；重启/停止弹窗不再隐藏容器列表。
+
+**评估结论**：
+1. **`R` 重命名不实现**：Docker 容器重命名仅为单条目 `docker rename`，容器列表无 `t`/Visual 标记与扩展名概念，无法复用目录列表的批量重命名（`s///` / `prefix=` / `suffix=` / `seq=` + 预览确认）；容器名是 `docker://<name>` 与 `:docker attach` 的外部标识，改名有引用风险。为单字段引入独立重命名对话框收益低，故 `R` 保持重启（助记 `R`=Restart），与目录列表的 `S`=排序对齐而不抢占。
+2. **停止/重启键位（`d` 前缀族）**：`dd` 停止并删除（不变）、`ds` 停止、`dr` 重启 + `R` 单键别名。vim/vifm 中 `d` 前缀归组破坏性/生命周期操作（`dd`/`DP`/`dp`/`do` 同理），`S` 归还排序，`s`=shell、`L`=日志、`w`=详情预览均不变；`d` 待决前缀在状态栏右段显示，超时/取消不残留状态。
+3. **弹窗不隐藏列表根因**：`src/app/render.rs` 的 `InputMode::DockerConfirm` 分支仅绘制居中弹窗并提前 `return`，而 `render_docker_select_list` 位于其后的 `DockerSelect`/dormant 分支，导致确认期间锚定栏回到目录列表（容器列表消失）。修复为在弹窗前先绘制锚定栏容器列表、仅 `Clear` 弹窗矩形（与目录列表删除确认/排序对话框同源）；同时关闭历史 deferred `DOCKER-UI-5-4`。
+4. **排序字段**：与目录列表 4 字段位置一一对应，`name`（容器名）、`mtime`（Created）、`size`（SizeRw）、`image`（镜像名，取代 `extension`；`i`/`I` 直选并兼容 `e`/`E` 位置键），排序挂在 `DockerListState`（会话内，不跨 `:docker` 重载），不新增全局 `Action`/`SortField`。
