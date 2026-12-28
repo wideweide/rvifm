@@ -2,20 +2,20 @@
 
 > 本文件是中断恢复的锚点：只回答“现在跑到哪、下一步是什么”。需求定义见 [SPEC.md](SPEC.md)，任务清单见 [TASKS.md](TASKS.md)，决策理由见 [NOTES.md](NOTES.md)，评估结论见 [REVIEW.md](REVIEW.md)。历史批次详情见 TASKS / NOTES 与 git log，本文件不累积流水账。
 
-- **更新时间**：2026-12-28（DUI14-M 人工验证通过）
+- **更新时间**：2026-12-28（DOCKER-UI-15 全部自动任务完成）
 - **完成口径**：任务列表清空指 `docs/TASKS.md` 中所有任务全部勾选或明确 `deferred`（AGENTS §3 停止条件 4）；此时输出收尾报告并停止，不自动 bump/tag/Release/publish（SPEC REL-8）。M0–M126 及此前维护批次已完成关闭；**v1.7.0 已发布（GitHub Release 三 musl 归档 + SHA256SUMS，2026-12-25；crates.io 仍停 1.6.0）**。
-- **当前阶段**：**DOCKER-UI-14 3/3 + DUI14-M 人工验证通过**（`S` 排序含 image 取代 extension；`ds` 停止、`dr`/`R` 重启；确认/排序弹窗不隐藏容器列表）；BUILD-OPT-1 完成；M0–M126 及此前维护批次已关闭（详见 TASKS / NOTES / git log）。
-- **已完成**：DOCKER-UI-14-1..3 / DUI14-M、BUILD-OPT-1、DOCKER-UI-13-1；历史批次见 TASKS / NOTES / git log。
-- **当前任务**：无（仅剩其它批次人工 deferred 复验与需用户决策的 crates.io publish、I18N 翻译）。
-- **下一步**：1) crates.io 是否发布、是否发起 I18N-TRANSLATE 由用户决定；2) 其余人工 deferred 复验项见下节，可随时补验。
+- **当前阶段**：**DOCKER-UI-15 3/3 完成**（容器列表状态栏右段显示当前容器信息与排序、加载默认排序继承目录且不持久化）；DOCKER-UI-14 3/3 + DUI14-M 人工验证通过；M0–M126 及此前维护批次已关闭（详见 TASKS / NOTES / git log）。
+- **已完成**：DOCKER-UI-15-1..3、DOCKER-UI-14-1..3 / DUI14-M、BUILD-OPT-1；历史批次见 TASKS / NOTES / git log。
+- **当前任务**：无（仅剩人工 deferred 复验与需用户决策的 crates.io publish、I18N 翻译）。
+- **下一步**：1) 用户重编后可复测容器列表状态栏信息与默认排序继承，并回传结果（DUI15-M）；2) crates.io 是否发布、是否发起 I18N-TRANSLATE 由用户决定。
 - **阻塞项**：无（自动化环境无真实 Docker daemon / 真实终端，相关验收按人工 deferred 记录）。
 - **预算**：控制原则见 AGENTS §3（一轮一任务、只注入相关 SPEC 片段、同一任务 3 轮不过验收即 deferred、预算不足时按 MDO 落地并暂停）。
 - **最近 L1 CI**：DOCKER-UI-14 push 的 L1 结论未核对（异步，不阻塞）；此前 tag run `51702702362`（`v1.7.0`）与 main run `51701600110`（`608230c`）全绿。
-- **L0 本地门禁**：`cargo fmt --check`、`cargo clippy --all-targets -j 4 -- -D warnings`、`cargo build -j 4`、`CARGO_INCREMENTAL=0 cargo test -j 4 -- --test-threads=1`（隔离 HOME；1298 lib + 14 CLI）、`--version`/`--help`、`python3 scripts/harness_check.py .` 全过（BUILD-OPT-1 提交前）；执行口径见 AGENTS §6.1。
+- **L0 本地门禁**：`cargo fmt --check`、`cargo clippy --all-targets -j 4 -- -D warnings`、`cargo build -j 4`、`CARGO_INCREMENTAL=0 cargo test -j 4 -- --test-threads=1`（隔离 HOME；1300 lib + 14 CLI）、`--version`/`--help`、`python3 scripts/harness_check.py .` 全过（DOCKER-UI-15-3 提交前）；执行口径见 AGENTS §6.1。
 
 ## 人工 deferred（不阻塞，可随时补验）
 
-- 最近批次：**DPA-M** 等待期元数据面板与远端目录加载提示；**DUI11-M** podman rootless/rootful 与 sudo 授权复验；**DUI10-M** `:docker sudo`/`merge` 与 AskPass；**DUI9-M** 远端预览后台加载与键一致；**DUI8-M** 容器目录/文件 `w` 预览对齐；更早 DUI6/7-M、DOCKER-ASYNC-M、DU3..5-M、ZM-M 等详见 TASKS `[deferred]` 与 ACCEPTANCE 未勾项。
+- 最近批次：**DUI15-M** 容器列表状态栏信息与默认排序继承（人工验收 deferred）；**DPA-M** 等待期元数据面板与远端目录加载提示；**DUI11-M** podman rootless/rootful 与 sudo 授权复验；**DUI10-M** `:docker sudo`/`merge` 与 AskPass；**DUI9-M** 远端预览后台加载与键一致；**DUI8-M** 容器目录/文件 `w` 预览对齐；更早 DUI6/7-M、DOCKER-ASYNC-M、DU3..5-M、ZM-M 等详见 TASKS `[deferred]` 与 ACCEPTANCE 未勾项。
 - 长期项（TASKS 仍 deferred）：M91-6、M94-3、I18N-4 / I18N-5、IME-FOCUS-4。
 - 详细条目与实际状态以 `docs/TASKS.md` 中 `[deferred]` 与 `docs/ACCEPTANCE.md` 未勾项为准。
 
