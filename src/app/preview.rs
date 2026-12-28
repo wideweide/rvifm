@@ -119,8 +119,9 @@ pub(crate) fn render_view_content(
         let remote_dir_wait = matches!(tab.focused_location(), crate::tab::Location::Remote { .. })
             && focused_item.is_some_and(|i| i.is_dir);
         if remote_dir_wait {
-            // 远端目录最终是无边框目录列表样式：等待期沿用同标题行 + §7 加载提示。
-            let (_, inner) = render_preview_title_row(frame, area, &title, focused);
+            // DOCKER-UI-12：远端目录等待期也在同一预览方框内显示加载提示，
+            // 与最终目录预览及普通目录预览的「预览」标识一致。
+            let (_, inner) = render_view_box(frame, area, &title, focused);
             frame.render_widget(Paragraph::new(preview_loading_label(state, "")), inner);
             return;
         }
@@ -189,8 +190,8 @@ pub(crate) fn render_preview_title_row(
     (show_path, rest)
 }
 
-/// DOCKER-UI-8：远端目录预览——逻辑标题 + 无边框目录列表样式（与目录列表
-/// 共享行首空白、图标、目录尾 `/`、类型着色、属性列/名称预算与窄屏 detail）。
+/// DOCKER-UI-8 / DOCKER-UI-12：远端目录预览——逻辑标题 + 方框预览框体，
+/// 内部与目录列表共享行首空白、图标、目录尾 `/`、类型着色、属性列/名称预算与窄屏 detail。
 fn render_remote_dir_preview(
     frame: &mut Frame,
     state: &AppState,
@@ -199,7 +200,7 @@ fn render_remote_dir_preview(
     dir: &crate::tab::RemoteDirPreview,
 ) {
     let focused = preview_pane_focused(state, tab, tab.viewer.as_ref());
-    let (_, list_area) = render_preview_title_row(frame, area, &dir.key, focused);
+    let (_, list_area) = render_view_box(frame, area, &dir.key, focused);
     if list_area.width == 0 || list_area.height == 0 {
         return;
     }

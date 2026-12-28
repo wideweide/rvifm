@@ -4792,7 +4792,11 @@ fn docker_ui_8_remote_directory_preview_matches_directory_list() {
         .expect("readme 行可见");
     assert!(remote_preview_row_text(&b, docs_row, 80).contains(docs_icon));
     assert!(remote_preview_row_text(&b, readme_row, 80).contains(readme_icon));
-    assert_eq!(b[(0, docs_row)].symbol(), " ", "行首空白与目录列表一致");
+    assert_eq!(
+        b[(1, docs_row)].symbol(),
+        " ",
+        "预览方框内行首空白与目录列表一致"
+    );
     // 类型着色：目录行名称采用 Directory 文件类型色。
     let dir_style = crate::app::render::filetype_style(crate::tab::FileTypeClass::Directory);
     let dir_col = remote_preview_find_col(&b, docs_row, 80, "docs").unwrap();
@@ -4809,8 +4813,9 @@ fn docker_ui_8_remote_directory_preview_matches_directory_list() {
         file_attr + "13B".len() as u16,
         "目录/文件属性列右对齐"
     );
+    // DOCKER-UI-12：远端目录预览与普通目录预览同源，有方框标识「预览」。
     for ch in ['│', '─', '┌', '┐', '└', '┘'] {
-        assert!(!all.contains(ch), "远端目录预览不应有边框 {ch}: {all}");
+        assert!(all.contains(ch), "远端目录预览应有预览方框 {ch}: {all}");
     }
 }
 
@@ -4850,14 +4855,14 @@ fn docker_ui_8_remote_directory_preview_empty_directory() {
     assert!(compact.contains("（空目录）"), "空目录占位: {all}");
     assert!(!all.contains("预览准备中"));
     for ch in ['│', '─', '┌', '┐', '└', '┘'] {
-        assert!(!all.contains(ch), "空目录预览不应有边框 {ch}: {all}");
+        assert!(all.contains(ch), "空目录预览也应在预览方框内 {ch}: {all}");
     }
 }
 
 #[test]
 fn docker_preview_align_remote_dir_waiting_uses_loading_label() {
-    // DOCKER-PREVIEW-ALIGN：远端目录快照未就绪时沿用无边框逻辑标题 +
-    // VIEW-CONTRACT §7 加载提示，就绪后同区域切换为结构化目录列表。
+    // DOCKER-PREVIEW-ALIGN / DOCKER-UI-12：远端目录快照未就绪时在预览方框内
+    // 显示逻辑标题 + VIEW-CONTRACT §7 加载提示，就绪后同区域切换为结构化目录列表。
     let _guard = crate::theme::TEST_LOCK
         .lock()
         .unwrap_or_else(|e| e.into_inner());
@@ -4895,7 +4900,7 @@ fn docker_preview_align_remote_dir_waiting_uses_loading_label() {
     );
     assert!(!compact0.contains("预览准备中"), "不再显示独立占位: {all0}");
     for ch in ['│', '─', '┌', '┐', '└', '┘'] {
-        assert!(!all0.contains(ch), "远端目录等待态不应有方框: {all0}");
+        assert!(all0.contains(ch), "远端目录等待态也应在预览方框内: {all0}");
     }
     let (entries, truncated) = crate::app::exec::remote_dir_preview_snapshot(
         &mut state,
@@ -4918,7 +4923,7 @@ fn docker_preview_align_remote_dir_waiting_uses_loading_label() {
         "就绪后不再显示加载提示: {all1}"
     );
     for ch in ['│', '─', '┌', '┐', '└', '┘'] {
-        assert!(!all1.contains(ch), "远端目录预览不应有方框: {all1}");
+        assert!(all1.contains(ch), "远端目录预览应有预览方框: {all1}");
     }
 }
 
@@ -5381,9 +5386,10 @@ fn docker_ui_9_preview_only_renders_current_key() {
     assert!(state.active_tab().preview_target().is_none());
     let (row0, all3) = render_all(&state);
     assert!(row0.contains("dev:/docs"));
-    // 目录等待期沿用无边框标题行 + §7 加载提示，不再显示「预览准备中…」。
+    // 目录等待期在预览方框内显示 §7 加载提示，不再显示「预览准备中…」。
     let compact3: String = all3.chars().filter(|c| !c.is_whitespace()).collect();
     assert!(compact3.contains("加载中"), "目录等待期加载提示: {all3}");
+    assert!(all3.contains('┌'), "目录等待态同样有预览方框: {all3}");
     assert!(!compact3.contains("预览准备中"));
     assert!(!all3.contains("CURRENT-README-CONTENT"));
 }

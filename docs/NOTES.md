@@ -5287,3 +5287,12 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **回归**：更新 `ap5_archive_member_waiting_placeholder_is_neutral`、`docker_ui_8_waiting_placeholder_matches_final_title_and_has_no_border`（含父条目 size/mtime 展示）、`docker_ui_9_preview_only_renders_current_key`；新增 `docker_preview_align_remote_dir_waiting_uses_loading_label`（远端目录等待态无边框标题 + 加载提示、就绪切换、无占位残留）。
 - **L0**：fmt / clippy / build / 1287 lib + 14 CLI 串行（隔离 HOME）/ `--version` / `--help` / harness 全过；真实 Docker daemon/终端复验人工 deferred（DPA-M）。
 
+## DOCKER-UI-12 — 容器预览边框统一与列表搜索/过滤/状态色对齐（2026-12-28 用户反馈）
+
+- **来源**：用户实测四项：① `:docker` 目录预览（含未就绪）应有边框以标识「预览」，与普通目录预览统一；② 容器列表高亮行绿色状态圆球变黑，应保持绿色；③ `/` 检索未高亮定位匹配项、不支持 `n/N` 导航；④ `=` 过滤未对齐目录列表。
+- **决策**：
+  1. 远端目录预览改为 `render_view_box` 有边框（逻辑标题 + 方框），取代 DOCKER-UI-8 / DOCKER-PREVIEW-ALIGN 的「无边框目录列表」边界；内容仍复用目录列表行样式，等待态也在同一方框内显示加载提示。这样「有无边框」成为「预览态 vs 目录列表态」的统一视觉语义。
+  2. 高亮行状态色：按 FIX 规则先以 TestBackend 复现单元格前景色与根因，再让状态列图标在反显/失焦高亮下保持状态色。
+  3. `/` 搜索改为目录列表同源：不全量替换列表、smart-case 子串 incsearch 高亮定位、`search_input_spans`、`n/N` 环绕匹配导航；`=` 过滤改为 `filter_matches`（glob/子串）实时过滤、Esc 清除并保光标。两项共用列表可见性判定但状态独立，分两个任务顺序落地。
+- **边界**：不新增配置项或模式；不改变普通目录列表既有行为；DOCKER-UI-5-5（deferred）由本批 `/` 与 `=` 两项关闭。
+

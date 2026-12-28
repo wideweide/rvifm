@@ -2853,3 +2853,11 @@
 - [x] DPA-3 防抖、后台读取、同 key 在途去重、按 tab+逻辑 key 丢弃过期结果与临时副本清理保持；快速切换后高亮条目与对侧预览一致；本地预览与「无可预览内容」分支不变（既有 DOCKER-UI-9 / AP-5 等回归不退化；2026-12-28 完成）。
 - [x] DPA-4 回归与文档（VIEW/DOCKER/ARCHIVE-CONTRACT、SPEC、ACCEPTANCE、NOTES/TASKS/STATE/PLAN）同步，L0 全过（2026-12-28：fmt/clippy/build/1287 lib + 14 CLI/`--version`/`--help`/harness）。
 - [deferred] DPA-M 真实 Docker daemon/终端复验等待期元数据面板与远端目录加载提示（人工验收 deferred）。
+
+## 265. DOCKER-UI-12 — 容器预览边框统一与列表搜索/过滤/状态色对齐（见 SPEC DOCKER-UI-12 / DOCKER-CONTRACT §10.1/§10.2/§10.4/§10.8 / VIEW-CONTRACT §7）
+
+- [x] DUI12-1 容器/远端目录 `w` 预览（含等待态、空目录）统一走 `render_view_box` 有边框样式，内部仍按目录列表样式渲染成员；与普通目录预览的「预览」标识对齐（TestBackend 回归；2026-12-28 完成）。
+- [ ] DUI12-2 容器列表高亮行执行状态图标（`●` 绿/`○` 灰/`◌` 黄）与来源标识（`U` 青/`S` 品红）保持状态色，不被整行反显吞成黑色（TestBackend 单元格前景色回归；待验）。
+- [ ] DUI12-3 容器列表 `/` 搜索 incsearch 高亮与环绕定位、输入行统一样式、Enter 提交、Esc 取消恢复、`n/N` 环绕导航匹配项且无搜索时提示（TestBackend/按键回归；待验）。
+- [ ] DUI12-4 容器列表 `=` 过滤输入期实时生效（glob/子串、容器名+镜像名）、Esc/Ctrl-C 清除并保光标、输入行与状态栏同源且与 `/` 搜索互不干扰（TestBackend/按键回归；待验）。
+- [ ] DUI12-5 回归与文档同步，L0 全过；真实 Docker daemon/终端复验人工 deferred（DUI12-M；待验）。
