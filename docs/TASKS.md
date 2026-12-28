@@ -2680,3 +2680,7 @@
 - [x] DOCKER-UI-14-2 `S` 排序对话框对齐目录列表：四字段 name/mtime(Created)/size(SizeRw)/image（取代 extension，`i`/`I` 兼容 `e`/`E`），排序保存于 `DockerListState` 并在搜索/过滤/操作后保持（见 SPEC DUI14-1；2026-12-28 完成：`docker_ui_14_sort_image_ordering`、`docker_ui_14_sort_dialog_image_field_and_persistence`、`docker_ui_14_sort_dialog_key_navigation`；L0 1298 lib + 14 CLI；真实 daemon/终端复验人工 deferred DUI14-M）。
 - [x] DOCKER-UI-14-3 停止/重启键位重排：`ds` 停止、`dr`/`R` 重启、`dd` 不变，`S` 归还排序；评估不实现 `R` 重命名并记入 NOTES；同步契约/验收/GUIDE/help（见 SPEC DUI14-2/4；2026-12-28 完成：`docker_ui_14_sort_dialog_key_navigation` 含 `d` 前缀映射与待决显示；L0 1298 lib + 14 CLI；真实 daemon/终端复验人工 deferred DUI14-M）。
 - [ ] DOCKER-UI-14-M 真实 Docker daemon/终端复验排序（含 image 字段）、`ds`/`dr`/`R` 键位与确认弹窗列表可见（人工验收 deferred）。
+
+## BUILD-OPT — 本地 L0 执行口径优化（2026-12-28 用户确认采用方案 A；见 AGENTS §6.1/§6.3 / NOTES 同名节）
+
+- [x] BUILD-OPT-1 本地编译并行 `-j 4`、迭代 opt0 定向快检 / 提交前 opt1 全量 L0、clean 仅 SIGSEGV 恢复；固化到 AGENTS §6.1、STATE、NOTES，不改 Cargo.toml/CI/L2（DOC；2026-12-28 完成：优化口径全量 L0 1298 lib + 14 CLI + harness 十六条全过；本机实测见 NOTES「BUILD-OPT」）。

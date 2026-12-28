@@ -5339,3 +5339,22 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 2. **停止/重启键位（`d` 前缀族）**：`dd` 停止并删除（不变）、`ds` 停止、`dr` 重启 + `R` 单键别名。vim/vifm 中 `d` 前缀归组破坏性/生命周期操作（`dd`/`DP`/`dp`/`do` 同理），`S` 归还排序，`s`=shell、`L`=日志、`w`=详情预览均不变；`d` 待决前缀在状态栏右段显示，超时/取消不残留状态。
 3. **弹窗不隐藏列表根因**：`src/app/render.rs` 的 `InputMode::DockerConfirm` 分支仅绘制居中弹窗并提前 `return`，而 `render_docker_select_list` 位于其后的 `DockerSelect`/dormant 分支，导致确认期间锚定栏回到目录列表（容器列表消失）。修复为在弹窗前先绘制锚定栏容器列表、仅 `Clear` 弹窗矩形（与目录列表删除确认/排序对话框同源）；同时关闭历史 deferred `DOCKER-UI-5-4`。
 4. **排序字段**：与目录列表 4 字段位置一一对应，`name`（容器名）、`mtime`（Created）、`size`（SizeRw）、`image`（镜像名，取代 `extension`；`i`/`I` 直选并兼容 `e`/`E` 位置键），排序挂在 `DockerListState`（会话内，不跨 `:docker` 重载），不新增全局 `Action`/`SortField`。
+
+### BUILD-OPT — 本地 L0 执行口径优化（2026-12-28 用户确认方案 A）
+
+**背景**：DOCKER-UI-14 三次提交共 ~29 min bash 耗时，其中编辑/读文件仅 ~1.4s，几乎全部花在 `cargo test -j 1 -- --test-threads=1`（单次 576s）与 `cargo clean -p rvifm` 后的重复重编 `src/lib.rs`。
+
+**根因与校正**：
+1. `-j 1` 被误当作「CI 同口径」；`.github/workflows/ci.yml:77` 实际为 `cargo test --locked -- --test-threads=1`，**没有** `-j 1`。`-j 1` 限制的是编译并发，与 `--test-threads=1`（测试串行、规避全局主题/redb/临时目录竞态）无关。
+2. `CARGO_INCREMENTAL=0` 为规避 rustc 1.100.1 opt1 增量 SIGSEGV 所需，但 `cargo clean -p rvifm` 只在真正 SIGSEGV 时清理即可；每次常规清理导致巨 crate 反复全量重编（lib/bin/test/cli）。
+3. 本机 8 核实测（rustc 1.100.1，1298 lib + 14 CLI）：
+   | 口径 | 编译 | 测试执行 | 合计 |
+   |---|---|---|---|
+   | opt1 + `-j 1` + clean（单 test target） | ~90s × 多次 | 108–128s | ~9–10 min |
+   | opt1 + `-j 4` + `CARGO_INCREMENTAL=0`，冷编全部 3 个 test target | 227s（无 SIGSEGV） | 110s | ~5m37s |
+   | opt1 + `-j 4`，热缓存全量 | 0.45s | 110s | ~1m52s |
+   | `CARGO_PROFILE_*_OPT_LEVEL=0` + `-j 4`，冷编 | 38s | 209s | ~4m09s |
+   | `CARGO_PROFILE_*_OPT_LEVEL=0` + `-j 4`，定向 4 测试（冷编） | 36s | <0.1s | ~36s |
+   opt0 仅编译快（规避 opt1 LLVM inliner SIGSEGV），测试执行反而慢 1.9×，故只用于迭代快检，**不作为提交/发版依据**。
+
+**决策（方案 A）**：编译并行 `-j 4`、测试仍 `--test-threads=1`；迭代 opt0 定向快检、提交前 opt1 全量 L0、发版前 L2 与 CI/release profile 一字不改；口径写入 AGENTS §6.1 与 STATE，避免下一会话回退。不提高 `--test-threads`（现有全局态竞态修隔离成本高），不拆分巨 `src/lib.rs`，不引入 sccache/mold/nextest 或新 `[profile.test]`。

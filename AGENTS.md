@@ -240,6 +240,8 @@
 - 本任务对应的 `ACCEPTANCE.md` 条目通过；
 - `docs/TASKS.md` 与 `docs/STATE.md` 已更新。
 
+**本地执行口径（BUILD-OPT-1，2026-12-28）**：编译并行 `-j 4`（本机 8 核；CI 同口径为 `cargo test --locked -- --test-threads=1`，**没有** `-j 1`），测试运行仍 `--test-threads=1` 保确定性；`CARGO_INCREMENTAL=0` 规避本机 rustc 1.100.1 opt1 增量 SIGSEGV，`cargo clean -p rvifm` **仅作 SIGSEGV 故障恢复**、不进常规流程。迭代期可先用 `CARGO_PROFILE_DEV_OPT_LEVEL=0 CARGO_PROFILE_TEST_OPT_LEVEL=0 CARGO_INCREMENTAL=0 cargo test -j 4 --lib <filter>` 定向快检（仅编译加速，opt0 测试执行反而慢 1.9×，**不得**作为提交依据）；提交前仍按本节执行 opt1 全量 L0，发版前仍按 §6.3 执行完整 L2（双平台 CI 与 `--release` 构建口径不变）。
+
 **L0 不过，不得提交。** L0 失败即自动续轮停止条件 1（见 §3）。
 
 ### 6.2 L1 远程完整 CI（异步，不阻塞）
