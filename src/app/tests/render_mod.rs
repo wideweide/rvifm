@@ -3498,3 +3498,99 @@ fn docker_ui_11_status_column_aligns_directory_column_and_shows_state() {
         "常规模式来源列留空"
     );
 }
+
+#[test]
+fn docker_ui_12_highlighted_status_icon_keeps_run_state_color() {
+    // DOCKER-UI-12：高亮行整行反显时，执行状态图标与来源标识仍保持状态色，
+    // 绿色 ● 不得被反显吞成黑色。
+    use crate::remote::docker::{ContainerRunState, ContainerSource, DockerListMode};
+    let _guard = crate::theme::TEST_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    crate::theme::reset_active();
+    let (_tmp, state) = make_state(1);
+    let mk = |name: &str, source: ContainerSource, run_state: ContainerRunState| {
+        crate::remote::docker::DockerContainer {
+            name: name.to_owned(),
+            id: "abcdef0123456789".to_owned(),
+            status: "Up".to_owned(),
+            image: "img:latest".to_owned(),
+            created: 86_400,
+            size_rw: Some(2048),
+            run_state,
+            source,
+        }
+    };
+    let merge = crate::app::docker_ui::DockerListState::new_with_mode(
+        DockerListMode::Merge,
+        vec![
+            mk(
+                "alpha",
+                ContainerSource::Regular,
+                ContainerRunState::Running,
+            ),
+            mk("beta", ContainerSource::Sudo, ContainerRunState::Stopped),
+        ],
+    );
+    let draw = |list: crate::app::docker_ui::DockerListState, focused: bool| {
+        let mut t = ratatui::Terminal::new(ratatui::backend::TestBackend::new(140, 18)).unwrap();
+        t.draw(|f| {
+            if focused {
+                render(f, &state, &InputMode::DockerSelect(list), None)
+            } else {
+                let area = ratatui::layout::Rect::new(0, 0, 140, 18);
+                let [_, left, _, _] =
+                    crate::app::render::pane_layout(area, state.config.ui.layout(), false);
+                render_docker_select_list(f, &state, &list, left, false)
+            }
+        })
+        .unwrap();
+        t.backend().buffer().clone()
+    };
+    let row_text = |b: &ratatui::buffer::Buffer, y: u16| -> String {
+        (0..140u16).map(|x| b[(x, y)].symbol()).collect()
+    };
+    let row_y = |b: &ratatui::buffer::Buffer, needle: &str| -> u16 {
+        (0..18u16)
+            .find(|&y| row_text(b, y).contains(needle))
+            .expect("行可见")
+    };
+    for focused in [true, false] {
+        let b = draw(merge.clone(), focused);
+        let alpha_y = row_y(&b, "alpha");
+        let beta_y = row_y(&b, "beta");
+        let alpha_x = row_text(&b, alpha_y)
+            .chars()
+            .position(|c| c == '●')
+            .expect("运行中图标可见") as u16;
+        let beta_x = row_text(&b, beta_y)
+            .chars()
+            .position(|c| c == '○')
+            .expect("停止图标可见") as u16;
+        // 终端 REVERSED 会交换前景/背景；按最终可见前景断言。
+        let visible_fg = |x: u16, y: u16| {
+            let cell = &b[(x, y)];
+            assert!(
+                !cell.modifier.contains(Modifier::REVERSED),
+                "状态列不应处于反显态: {cell:?}"
+            );
+            cell.fg
+        };
+        assert_eq!(
+            visible_fg(alpha_x, alpha_y),
+            Color::Green,
+            "高亮行绿色 ● 保色"
+        );
+        assert_eq!(
+            visible_fg(alpha_x + 1, alpha_y),
+            Color::Cyan,
+            "高亮行来源 U 保色"
+        );
+        assert_eq!(visible_fg(beta_x, beta_y), Color::DarkGray, "停止 ○ 保色");
+        assert_eq!(
+            visible_fg(beta_x + 1, beta_y),
+            Color::Magenta,
+            "来源 S 保色"
+        );
+    }
+}

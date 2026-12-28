@@ -2664,7 +2664,7 @@
 ## DOCKER-UI-12 — 容器预览边框统一与列表搜索/过滤/状态色对齐（2026-12-28 用户反馈；见 SPEC DOCKER-UI-12 / DOCKER-CONTRACT §10.1/§10.2/§10.4/§10.8 / VIEW-CONTRACT §7 / NOTES 同名节）
 
 - [x] DOCKER-UI-12-1 远端目录预览（含等待态/空目录）统一为有边框 `render_view_box` 预览样式，与普通目录预览对齐（见 SPEC DUI12-1；2026-12-28 完成：L0 1287 lib + 14 CLI）。
-- [ ] DOCKER-UI-12-2 容器列表高亮行执行状态图标与来源标识保持状态色，不被整行反显吞成黑色（见 SPEC DUI12-2）。
+- [x] DOCKER-UI-12-2 容器列表高亮行执行状态图标与来源标识保持状态色，不被整行反显吞成黑色（见 SPEC DUI12-2；2026-12-28 完成：`docker_ui_12_highlighted_status_icon_keeps_run_state_color`；L0 1288 lib + 14 CLI）。
 - [ ] DOCKER-UI-12-3 容器列表 `/` 搜索对齐目录列表：incsearch 高亮定位、`search_input_spans`、`n/N` 环绕匹配导航、Esc 取消恢复（见 SPEC DUI12-3）。
 - [ ] DOCKER-UI-12-4 容器列表 `=` 过滤对齐目录列表：实时 glob/子串过滤、Esc 清除并保光标、输入行/状态栏同源（见 SPEC DUI12-4）。
 - [deferred] DUI12-M 真实 Docker daemon/终端复验容器目录预览边框、高亮状态色与搜索/过滤对齐（人工验收 deferred）。

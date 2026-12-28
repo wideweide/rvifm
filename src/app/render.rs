@@ -3286,6 +3286,8 @@ pub(crate) fn render_docker_select_list(
             Span::from(format!("{CONTAINER_ICON} ")),
             Span::from(clipped.clone()),
         ];
+        // DOCKER-UI-12：记录状态列 span 区间，高亮时单独保色。
+        let mut status_range = 0..0;
         if show_attrs {
             let display_w = unicode_width::UnicodeWidthStr::width(clipped.as_str());
             let pad = name_budget.saturating_sub(display_w);
@@ -3293,6 +3295,7 @@ pub(crate) fn render_docker_select_list(
             if git_col {
                 spans.push(Span::from(" "));
                 // 状态列：左执行状态（不只靠颜色），右来源标识（常规模式空格）。
+                let status_start = spans.len();
                 spans.push(Span::styled(
                     c.run_state.icon().to_owned(),
                     Style::new().fg(state_color),
@@ -3309,6 +3312,7 @@ pub(crate) fn render_docker_select_list(
                 } else {
                     spans.push(Span::from(" "));
                 }
+                status_range = status_start..spans.len();
                 spans.push(Span::from(" "));
             }
             let size_text = c
@@ -3330,7 +3334,24 @@ pub(crate) fn render_docker_select_list(
         }
         let mut line = Line::from(spans);
         if pos == list.cursor {
-            line = line.style(selected_row_style(focused));
+            // DOCKER-UI-12：整行高亮保持既有反显/失焦语义，但状态列两格清除
+            // REVERSED 并给同源高亮背景，避免绿色 ● 被反显成黑色。
+            let hl = selected_row_style(focused);
+            line = line.style(hl);
+            let status_bg = if focused {
+                Color::White
+            } else {
+                Color::Rgb(40, 60, 90)
+            };
+            for (i, span) in line.spans.iter_mut().enumerate() {
+                if status_range.contains(&i) {
+                    span.style = span.style.patch(
+                        Style::new()
+                            .bg(status_bg)
+                            .remove_modifier(Modifier::REVERSED),
+                    );
+                }
+            }
         }
         lines.push(line);
     }

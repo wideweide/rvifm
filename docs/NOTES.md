@@ -5296,3 +5296,9 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
   3. `/` 搜索改为目录列表同源：不全量替换列表、smart-case 子串 incsearch 高亮定位、`search_input_spans`、`n/N` 环绕匹配导航；`=` 过滤改为 `filter_matches`（glob/子串）实时过滤、Esc 清除并保光标。两项共用列表可见性判定但状态独立，分两个任务顺序落地。
 - **边界**：不新增配置项或模式；不改变普通目录列表既有行为；DOCKER-UI-5-5（deferred）由本批 `/` 与 `=` 两项关闭。
 
+### DUI12-2 复现与根因（2026-12-28）
+
+- **复现**：`TestBackend` 绘制 `InputMode::DockerSelect`（焦点行 `●` 运行中 + `U` 来源）：状态格 `fg=Green`、`modifier=REVERSED`，终端按 SGR 7 交换前景/背景后呈现黑字绿底（用户实测「绿色圆球在高亮状态下变为黑色」）。回归 `docker_ui_12_highlighted_status_icon_keeps_run_state_color` 先于修复记录该现象。
+- **根因**：`render_docker_select_list` 对选中行统一 `line.style(selected_row_style(focused))`，焦点态 `REVERSED` 传播到状态列单元格；`Style::fg(Green)` 只设置 cell fg，无法抵消单元格上的 `REVERSED`。
+- **修复**：记录状态列 span 区间，选中行在整行反显后仅对状态列两格 patch `remove_modifier(REVERSED)` + 同源高亮背景（焦点 `White`、失焦 `Rgb(40,60,90)`），使 `●/○/◌` 与 `U/S` 在焦点/失焦高亮下均保持自身状态色与无缝背景。
+
