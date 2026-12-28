@@ -246,7 +246,7 @@ impl DockerListState {
         self.containers
             .iter()
             .enumerate()
-            .filter(|(_, c)| fuzzy_match_container(c, q))
+            .filter(|(_, c)| docker_filter_matches(c, q))
             .map(|(i, _)| i)
             .collect()
     }
@@ -328,6 +328,23 @@ impl DockerListState {
         self.adjust_scroll(viewport_h);
     }
 
+    /// DOCKER-UI-12：取消 `=` 过滤并尽量按容器名恢复原高亮条目（对齐目录列表）。
+    pub(crate) fn clear_filter_preserve(&mut self, viewport_h: usize) {
+        let keep = self.selected().map(|c| c.name);
+        let offset = self.cursor.saturating_sub(self.scroll);
+        self.search = DockerSearchState::Off;
+        if let Some(name) = keep
+            && let Some(idx) = self.containers.iter().position(|c| c.name == name)
+        {
+            self.cursor = idx;
+            self.scroll = idx.saturating_sub(offset);
+            self.adjust_scroll(viewport_h);
+            return;
+        }
+        self.cursor = 0;
+        self.scroll = 0;
+    }
+
     pub(crate) fn visible_len(&self) -> usize {
         self.visible_indices().len()
     }
@@ -397,31 +414,10 @@ impl DockerListState {
     }
 }
 
-/// 大小写不敏感子序列模糊匹配（容器列表 `/` 搜索）。
-pub(crate) fn fuzzy_match(haystack: &str, query: &str) -> bool {
-    let q: Vec<char> = query
-        .chars()
-        .filter(|c| !c.is_whitespace())
-        .flat_map(|c| c.to_lowercase())
-        .collect();
-    if q.is_empty() {
-        return true;
-    }
-    let mut qi = 0usize;
-    for hc in haystack.chars().flat_map(|c| c.to_lowercase()) {
-        if hc == q[qi] {
-            qi += 1;
-            if qi == q.len() {
-                return true;
-            }
-        }
-    }
-    false
-}
-
-/// 容器名 + 镜像名联合匹配（DOCKER-CONTRACT §10.2，`=` 过滤沿用）。
-pub(crate) fn fuzzy_match_container(c: &DockerContainer, query: &str) -> bool {
-    fuzzy_match(&c.name, query) || fuzzy_match(&c.image, query)
+/// 容器名 + 镜像名联合过滤（DOCKER-UI-12，对齐目录列表 `filter_matches`：
+/// glob `*`/`?` 与大小写不敏感子串）。
+pub(crate) fn docker_filter_matches(c: &DockerContainer, pattern: &str) -> bool {
+    crate::tab::filter_matches(pattern, &c.name) || crate::tab::filter_matches(pattern, &c.image)
 }
 
 /// DOCKER-UI-12：`/` 搜索 smart-case 子串匹配（对齐目录列表 `query_matches`），
@@ -875,9 +871,11 @@ mod tests {
             "nginx:latest",
             ContainerRunState::Running,
         );
-        assert!(fuzzy_match_container(&c, "webfr"));
-        assert!(fuzzy_match_container(&c, "NGINX"));
-        assert!(!fuzzy_match_container(&c, "zzz"));
+        // DOCKER-UI-12：`=` 过滤对齐目录列表（glob/子串），`/` 搜索 smart-case。
+        assert!(docker_filter_matches(&c, "web"));
+        assert!(docker_filter_matches(&c, "NGINX"));
+        assert!(docker_filter_matches(&c, "web-*"));
+        assert!(!docker_filter_matches(&c, "zzz"));
         assert!(search_match_container(&c, "nginx"));
         assert!(
             !search_match_container(&c, "NGINX"),
@@ -898,6 +896,34 @@ mod tests {
         assert_eq!(st.visible_len(), 1);
         assert_eq!(st.search_status("absent"), (0, 0));
         assert_eq!(st.find_search_match("absent", 0, true), None);
+    }
+
+    #[test]
+    fn docker_ui_12_filter_realtime_glob_and_clear_preserves_cursor() {
+        // DOCKER-UI-12：`=` 过滤 glob/子串实时生效，清除后按容器名恢复高亮。
+        let mut st = DockerListState::new(vec![
+            fixture("aaa", "alpha", "busybox:latest", ContainerRunState::Running),
+            fixture("bbb", "beta", "alpine:3", ContainerRunState::Stopped),
+            fixture("ccc", "gamma", "nginx:latest", ContainerRunState::Running),
+        ]);
+        st.search = DockerSearchState::FilterInput {
+            query: "al".to_owned(),
+        };
+        assert_eq!(st.visible_indices(), vec![0, 1], "子串匹配名称/镜像");
+        st.search = DockerSearchState::FilterInput {
+            query: "g*".to_owned(),
+        };
+        assert_eq!(st.visible_indices(), vec![2], "glob 匹配容器名");
+        assert_eq!(st.selected().unwrap().name, "gamma");
+        st.clear_filter_preserve(10);
+        assert_eq!(st.search, DockerSearchState::Off);
+        assert_eq!(st.cursor, 2, "清除过滤按容器名恢复原高亮条目");
+        // `/` 搜索态与 `=` 过滤态互不干扰。
+        st.search = DockerSearchState::Normal {
+            query: "beta".to_owned(),
+        };
+        assert_eq!(st.visible_indices(), vec![0, 1, 2], "搜索态不缩减列表");
+        assert_eq!(st.search_status("beta"), (0, 1));
     }
 
     #[test]

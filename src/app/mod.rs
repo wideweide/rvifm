@@ -3998,14 +3998,7 @@ fn run_with_initial_mode(
                                             list.cancel_search(vh);
                                         }
                                         docker_ui::DockerSearchState::FilterInput { query: _ } => {
-                                            let sel = list.selected().map(|c| c.name);
-                                            list.search = docker_ui::DockerSearchState::Off;
-                                            list.cursor = sel
-                                                .and_then(|n| {
-                                                    list.containers.iter().position(|c| c.name == n)
-                                                })
-                                                .unwrap_or(0);
-                                            list.adjust_scroll(vh);
+                                            list.clear_filter_preserve(vh);
                                         }
                                         _ => {}
                                     }
@@ -4018,9 +4011,7 @@ fn run_with_initial_mode(
                                     ) {
                                         list.cancel_search(vh);
                                     } else {
-                                        list.search = docker_ui::DockerSearchState::Off;
-                                        list.cursor = 0;
-                                        list.scroll = 0;
+                                        list.clear_filter_preserve(vh);
                                     }
                                     msg = None;
                                 }
@@ -4131,14 +4122,7 @@ fn run_with_initial_mode(
                                             list.cancel_search(vh);
                                             msg = None;
                                         } else if in_s2 {
-                                            let sel = list.selected().map(|c| c.name);
-                                            list.search = docker_ui::DockerSearchState::Off;
-                                            list.cursor = sel
-                                                .and_then(|n| {
-                                                    list.containers.iter().position(|c| c.name == n)
-                                                })
-                                                .unwrap_or(0);
-                                            list.adjust_scroll(vh);
+                                            list.clear_filter_preserve(vh);
                                             msg = None;
                                         } else {
                                             mode = InputMode::Normal;
@@ -4153,14 +4137,7 @@ fn run_with_initial_mode(
                                             list.cancel_search(vh);
                                             msg = None;
                                         } else if in_s2 {
-                                            let sel = list.selected().map(|c| c.name);
-                                            list.search = docker_ui::DockerSearchState::Off;
-                                            list.cursor = sel
-                                                .and_then(|n| {
-                                                    list.containers.iter().position(|c| c.name == n)
-                                                })
-                                                .unwrap_or(0);
-                                            list.adjust_scroll(vh);
+                                            list.clear_filter_preserve(vh);
                                             msg = None;
                                         } else {
                                             mode = InputMode::Normal;
@@ -4245,6 +4222,16 @@ fn run_with_initial_mode(
                                     }
                                     KeyCode::Char('/') if !ctrl => {
                                         let kept = list.search_query().unwrap_or("").to_owned();
+                                        // 从过滤结果进入搜索：把当前高亮容器映射回完整列表下标。
+                                        if list.filter_query().is_some()
+                                            && let Some(full_idx) = list.selected().and_then(|c| {
+                                                list.containers
+                                                    .iter()
+                                                    .position(|x| x.name == c.name)
+                                            })
+                                        {
+                                            list.cursor = full_idx;
+                                        }
                                         list.search_origin = list.cursor;
                                         list.search =
                                             docker_ui::DockerSearchState::Input { query: kept };

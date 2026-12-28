@@ -5307,3 +5307,9 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **实现**：`DockerListState` 增 `search_origin`、`search_query`/`filter_query`（状态分离）、`search_status`、`find_search_match`、`cancel_search`；`visible_indices` 在 `/` 搜索态返回全量列表；`docker_ui_12_incsearch_jump`（`src/app/mod.rs`）负责输入期环绕定位；`/` 主循环键位改为 incsearch + Enter 提交 + Esc/Ctrl-C 恢复 + `n/N` 匹配导航；`render_docker_select_list` 复用 `render_search_input_line` 与黄底黑字匹配高亮，状态栏计数按匹配项；`search_match_container` 采用 smart-case 子串匹配 `display_name()`（同时覆盖容器名与镜像名）。
 - **回归**：`docker_ui_12_search_incsearch_navigation_and_cancel`、`docker_ui_12_search_input_line_and_match_highlight`，并更新 DOCKER-UI-3 旧模糊过滤断言。L0 全过：1290 lib + 14 CLI。
 
+### DUI12-4 落地（2026-12-28）
+
+- **实现**：`visible_indices` 改为 `docker_filter_matches`（复用 `tab::filter_matches` glob/子串，联合容器名与镜像名）；`DockerListState::clear_filter_preserve` 按容器名恢复高亮与视口偏移；输入行抽出 `input_line_spans` 共用 `/` 与 `=` 前缀的下划线/闪烁光标组件；Esc/Ctrl-C 清除过滤保光标，`/` 从过滤结果进入时把当前容器映射回完整列表下标；关闭 DOCKER-UI-5-5 deferred。
+- **回归**：`docker_ui_12_filter_realtime_glob_and_clear_preserves_cursor`、`docker_ui_12_filter_input_line_and_globs`；更新 DOCKER-UI-3 模糊匹配旧断言。
+- **L0 环境坑**：本机 debug 测试链接偶发 rustc SIGSEGV（既有 incremental 敏感问题）；`cargo clean -p rvifm` + `CARGO_INCREMENTAL=0` 复跑全量通过（1292 lib + 14 CLI），fmt/clippy/build/harness/`--version`/`--help` 全过；真实 Docker daemon/终端复验人工 deferred（DUI12-M）。
+

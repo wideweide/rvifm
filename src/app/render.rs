@@ -808,13 +808,25 @@ pub(crate) fn help_find_match(
 /// 统一为「`/` + query + 500ms 闪烁 `▋` 光标 + 下划线铺满整行」，样式由调用方
 /// 的标题样式（TopLineSel / TopLine）决定，不为某个视图另造一套。
 pub(crate) fn search_input_spans(query: &str, width: u16) -> Vec<Span<'static>> {
+    input_line_spans("/", query, width)
+}
+
+/// DOCKER-UI-12：`=` 过滤输入行与 `/` 搜索共用下划线/闪烁光标组件，仅前缀不同。
+pub(crate) fn filter_input_spans(query: &str, width: u16) -> Vec<Span<'static>> {
+    input_line_spans("=", query, width)
+}
+
+fn input_line_spans(prefix: &str, query: &str, width: u16) -> Vec<Span<'static>> {
     let blink = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() % 1000 < 500)
         .unwrap_or(true);
     let caret = if blink { "▋" } else { " " };
     let mut spans = vec![
-        Span::styled("/", Style::new().add_modifier(Modifier::UNDERLINED)),
+        Span::styled(
+            prefix.to_owned(),
+            Style::new().add_modifier(Modifier::UNDERLINED),
+        ),
         Span::styled(
             query.to_owned(),
             Style::new().add_modifier(Modifier::UNDERLINED),
@@ -844,6 +856,19 @@ pub(crate) fn render_search_input_line(
 ) {
     frame.render_widget(
         Paragraph::new(Line::from(search_input_spans(query, area.width))).style(style),
+        area,
+    );
+}
+
+/// 用共用组件在给定区域绘制 `=` 过滤输入行。
+pub(crate) fn render_filter_input_line(
+    frame: &mut Frame,
+    area: ratatui::layout::Rect,
+    query: &str,
+    style: Style,
+) {
+    frame.render_widget(
+        Paragraph::new(Line::from(filter_input_spans(query, area.width))).style(style),
         area,
     );
 }
@@ -3232,15 +3257,18 @@ pub(crate) fn render_docker_select_list(
     } else {
         vifm_style("TopLine")
     };
-    // DOCKER-UI-12：搜索输入行复用目录列表同源组件（下划线 + 闪烁光标）；
-    // `=` 过滤输入行由 DOCKER-UI-12-4 接同源样式。
-    if let crate::app::docker_ui::DockerSearchState::Input { query } = &list.search {
-        render_search_input_line(frame, title_area, query, title_style);
-    } else {
-        frame.render_widget(
+    // DOCKER-UI-12：`/` 搜索与 `=` 过滤输入行复用目录列表同源组件（下划线 + 闪烁光标）。
+    match &list.search {
+        crate::app::docker_ui::DockerSearchState::Input { query } => {
+            render_search_input_line(frame, title_area, query, title_style);
+        }
+        crate::app::docker_ui::DockerSearchState::FilterInput { query } => {
+            render_filter_input_line(frame, title_area, query, title_style);
+        }
+        _ => frame.render_widget(
             Paragraph::new(Line::from("docker://")).style(title_style),
             title_area,
-        );
+        ),
     }
     if pane_area.height <= 1 {
         return;

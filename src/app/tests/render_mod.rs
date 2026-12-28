@@ -3669,3 +3669,66 @@ fn docker_ui_12_search_input_line_and_match_highlight() {
         "状态栏匹配计数: {status}"
     );
 }
+
+#[test]
+fn docker_ui_12_filter_input_line_and_globs() {
+    // DOCKER-UI-12：`=` 过滤输入行与目录列表同源（`=` + 下划线 + 光标），
+    // 输入期实时按 glob/子串过滤并保留状态栏计数。
+    use crate::remote::docker::{ContainerRunState, ContainerSource};
+    let _guard = crate::theme::TEST_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    crate::theme::reset_active();
+    let (_tmp, state) = make_state(1);
+    let mk = |name: &str, image: &str| crate::remote::docker::DockerContainer {
+        name: name.to_owned(),
+        id: "abcdef0123456789".to_owned(),
+        status: "Up".to_owned(),
+        image: image.to_owned(),
+        created: 86_400,
+        size_rw: Some(2048),
+        run_state: ContainerRunState::Running,
+        source: ContainerSource::Regular,
+    };
+    let mut list = crate::app::docker_ui::DockerListState::new(vec![
+        mk("alpha", "busybox:latest"),
+        mk("beta", "alpine:3"),
+        mk("gamma", "nginx:latest"),
+    ]);
+    list.search = crate::app::docker_ui::DockerSearchState::FilterInput {
+        query: "g*".to_owned(),
+    };
+    let mut t = ratatui::Terminal::new(ratatui::backend::TestBackend::new(120, 10)).unwrap();
+    t.draw(|f| render(f, &state, &InputMode::DockerSelect(list), None))
+        .unwrap();
+    let b = t.backend().buffer().clone();
+    let [_, left, _, _] = crate::app::render::pane_layout(
+        ratatui::layout::Rect::new(0, 0, 120, 10),
+        state.config.ui.layout(),
+        false,
+    );
+    let row_text = |y: u16| -> String { (0..120u16).map(|x| b[(x, y)].symbol()).collect() };
+    let title = row_text(left.y);
+    assert!(
+        title.starts_with("=g*"),
+        "过滤输入行前缀与目录列表同源: {title}"
+    );
+    assert!(
+        b[(left.x, left.y)].modifier.contains(Modifier::UNDERLINED),
+        "过滤输入行下划线同源"
+    );
+    let body: String = ((left.y + 1)..9u16)
+        .map(row_text)
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(body.contains("gamma"), "glob 命中: {body}");
+    assert!(
+        !body.contains("alpha") && !body.contains("beta"),
+        "未命中被过滤: {body}"
+    );
+    let status = row_text(9);
+    assert!(
+        status.contains("=g*") && status.contains("[1/1]"),
+        "过滤状态栏同源: {status}"
+    );
+}
