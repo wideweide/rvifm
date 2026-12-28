@@ -198,6 +198,76 @@ impl DockerSearchState {
     }
 }
 
+/// DOCKER-UI-14：容器列表排序字段（与目录列表 4 字段位置对齐，
+/// 第 4 项 `extension` 改为镜像 `image`）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DockerSortField {
+    Name,
+    Created,
+    Size,
+    Image,
+}
+
+impl DockerSortField {
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Name => "name",
+            Self::Created => "mtime",
+            Self::Size => "size",
+            Self::Image => "image",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct DockerSortSpec {
+    pub field: DockerSortField,
+    pub desc: bool,
+}
+
+/// 排序对话框字段表（小写升序、大写降序；`e`/`E` 为 image 的位置键别名）。
+pub(crate) const DOCKER_SORT_FIELDS: [(KeyCode, KeyCode, &str, DockerSortField); 4] = [
+    (
+        KeyCode::Char('n'),
+        KeyCode::Char('N'),
+        "(n)ame",
+        DockerSortField::Name,
+    ),
+    (
+        KeyCode::Char('m'),
+        KeyCode::Char('M'),
+        "(m)mtime",
+        DockerSortField::Created,
+    ),
+    (
+        KeyCode::Char('s'),
+        KeyCode::Char('S'),
+        "(s)ize",
+        DockerSortField::Size,
+    ),
+    (
+        KeyCode::Char('i'),
+        KeyCode::Char('I'),
+        "(i)mage",
+        DockerSortField::Image,
+    ),
+];
+
+/// 按排序规格就地排序容器列表（小写文本比较、未知 SizeRw 视 0、
+/// 平手按容器名升序，与目录列表 `sort_entries_specs` 同源语义）。
+pub(crate) fn sort_docker_containers(containers: &mut [DockerContainer], spec: DockerSortSpec) {
+    containers.sort_by(|a, b| {
+        let base = match spec.field {
+            DockerSortField::Name => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
+            DockerSortField::Created => a.created.cmp(&b.created),
+            DockerSortField::Size => a.size_rw.unwrap_or(0).cmp(&b.size_rw.unwrap_or(0)),
+            DockerSortField::Image => a.image.to_lowercase().cmp(&b.image.to_lowercase()),
+        };
+        let ord = if spec.desc { base.reverse() } else { base };
+        ord.then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+    });
+}
+
 /// 容器列表可变状态（DockerSelect / 确认 / 预览 / 日志共享，取消后原样恢复）。
 #[derive(Debug, Clone, PartialEq, Default)]
 pub(crate) struct DockerListState {
@@ -213,6 +283,8 @@ pub(crate) struct DockerListState {
     pub d_pending: bool,
     /// DOCKER-UI-10：列表读取模式（常规/sudo/合并；控制来源标识渲染）。
     pub mode: DockerListMode,
+    /// DOCKER-UI-14：当前排序（搜索/过滤/操作结果/驻留保持）。
+    pub sort: Option<DockerSortSpec>,
 }
 
 /// DOCKER-UI-7：容器列表覆盖层后台驻留状态（`DockerSelect` 按 `Tab` 后
@@ -410,6 +482,22 @@ impl DockerListState {
             return;
         }
         self.cursor = (self.cursor as isize + delta).rem_euclid(n as isize) as usize;
+        self.adjust_scroll(viewport_h);
+    }
+
+    /// DOCKER-UI-14：应用排序并保持当前高亮容器（对齐目录列表 `apply_sort`）。
+    pub(crate) fn apply_sort(&mut self, spec: DockerSortSpec, viewport_h: usize) {
+        let keep = self.selected().map(|c| (c.name, c.source));
+        self.sort = Some(spec);
+        sort_docker_containers(&mut self.containers, spec);
+        if let Some((name, source)) = keep
+            && let Some(idx) = self
+                .containers
+                .iter()
+                .position(|c| c.name == name && c.source == source)
+        {
+            self.cursor = idx;
+        }
         self.adjust_scroll(viewport_h);
     }
 }

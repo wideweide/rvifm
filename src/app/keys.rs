@@ -380,6 +380,65 @@ pub(crate) fn handle_sort_dialog_key(
     }
 }
 
+/// DOCKER-UI-14：容器排序对话框按键处理（与 `handle_sort_dialog_key` 同源；
+/// 第 4 字段 `image` 取代 `extension`，`i`/`I` 直选并兼容 `e`/`E` 位置键）。
+pub(crate) fn handle_docker_sort_dialog_key(
+    key: KeyEvent,
+    cursor: &mut usize,
+    desc: &mut bool,
+) -> crate::app::DockerSortDialogOutcome {
+    use crate::app::DockerSortDialogOutcome as O;
+    use crate::app::docker_ui::{DOCKER_SORT_FIELDS, DockerSortField, DockerSortSpec};
+    let field_of = |code: KeyCode| -> Option<(DockerSortField, bool)> {
+        DOCKER_SORT_FIELDS.iter().find_map(|(lo, hi, _, f)| {
+            if *lo == code {
+                Some((*f, false))
+            } else if *hi == code {
+                Some((*f, true))
+            } else {
+                None
+            }
+        })
+    };
+    if let Some((field, d)) = field_of(key.code) {
+        return O::Apply(DockerSortSpec { field, desc: d });
+    }
+    // `e`/`E` 保持目录列表第 4 字段位置键，语义映射为镜像名。
+    if key.code == KeyCode::Char('e') {
+        return O::Apply(DockerSortSpec {
+            field: DockerSortField::Image,
+            desc: false,
+        });
+    }
+    if key.code == KeyCode::Char('E') {
+        return O::Apply(DockerSortSpec {
+            field: DockerSortField::Image,
+            desc: true,
+        });
+    }
+    match key.code {
+        KeyCode::Esc => O::Close,
+        KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => O::Close,
+        KeyCode::Down | KeyCode::Char('j') => {
+            *cursor = (*cursor + 1).min(DOCKER_SORT_FIELDS.len() - 1);
+            O::None
+        }
+        KeyCode::Up | KeyCode::Char('k') => {
+            *cursor = cursor.saturating_sub(1);
+            O::None
+        }
+        KeyCode::Char(' ') => {
+            *desc = !*desc;
+            O::None
+        }
+        KeyCode::Enter => {
+            let field = DOCKER_SORT_FIELDS[*cursor].3;
+            O::Apply(DockerSortSpec { field, desc: *desc })
+        }
+        _ => O::None,
+    }
+}
+
 /// 右 pane 焦点下的特殊按键分发：焦点切换、进入/返回目录、查看器切换。
 /// 其余 Normal 模式按键由 `dispatch_right_pane` 投影到共享分发器。
 pub(crate) fn handle_right_key(

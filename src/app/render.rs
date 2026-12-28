@@ -4354,6 +4354,59 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         );
         return;
     }
+    if let InputMode::DockerSortDialog { cursor, desc, list } = mode {
+        // DOCKER-UI-14：容器排序对话框——先绘制锚定栏容器列表，仅 Clear
+        // 弹窗矩形（与确认弹窗、目录排序对话框同源）。
+        let pane_area = docker_select_pane_area(frame.area(), state);
+        if pane_area.width > 0 && pane_area.height > 0 {
+            render_docker_select_list(frame, state, list, pane_area, true);
+        }
+        let popup = sort_dialog_rect(frame.area());
+        let surface = tutor_surface_style();
+        frame.render_widget(ratatui::widgets::Clear, popup);
+        frame.render_widget(ratatui::widgets::Block::new().style(surface), popup);
+        let cur_sort = list.sort;
+        let mut lines: Vec<Line> = crate::app::docker_ui::DOCKER_SORT_FIELDS
+            .iter()
+            .enumerate()
+            .map(|(idx, (_lo, _hi, label, field))| {
+                let current = cur_sort
+                    .filter(|s| s.field == *field)
+                    .map(|s| if s.desc { "desc" } else { "asc" });
+                let pending = if idx == *cursor {
+                    Some(if *desc { "desc" } else { "asc" })
+                } else {
+                    None
+                };
+                let text = match (current, pending) {
+                    (Some(cur), Some(pend)) => format!("{label}  [{cur} → {pend}]"),
+                    (Some(cur), None) => format!("{label}  [{cur}]"),
+                    (None, Some(pend)) => format!("{label}  [→ {pend}]"),
+                    (None, None) => (*label).to_owned(),
+                };
+                if idx == *cursor {
+                    Line::from(text).style(Style::new().add_modifier(Modifier::REVERSED))
+                } else {
+                    Line::from(text)
+                }
+            })
+            .collect();
+        lines.push(Line::from(""));
+        lines.push(Line::from(SORT_HINT_NAV));
+        lines.push(Line::from(
+            "首字母直接应用；i/I(或e/E)=镜像名，小写升序，大写降序",
+        ));
+        frame.render_widget(
+            Paragraph::new(lines).style(surface).block(
+                ratatui::widgets::Block::bordered()
+                    .style(surface)
+                    .border_style(pane_border_style(true))
+                    .title("排序（容器）"),
+            ),
+            popup,
+        );
+        return;
+    }
     if let InputMode::ArchiveDialog {
         input,
         field,
@@ -4624,6 +4677,7 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
             | InputMode::DockerPreview { .. }
             | InputMode::DockerLogs { .. }
             | InputMode::DockerConfirm { .. }
+            | InputMode::DockerSortDialog { .. }
     ) && let Some(dormant) = state.active_tab().docker_dormant.as_ref()
     {
         let area = frame.area();
@@ -5031,6 +5085,7 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
             )
         }
         InputMode::SortDialog { .. } => (String::new(), Vec::new()), // 提前 return，不可达
+        InputMode::DockerSortDialog { .. } => (String::new(), Vec::new()), // 覆盖层提前 return
         InputMode::ContextMenu { .. } => (String::new(), Vec::new()), // 覆盖层提前 return
         InputMode::OpenMenu { .. } => (String::new(), Vec::new()),   // 覆盖层提前 return
         InputMode::HistoryMenu { .. } => (String::new(), Vec::new()), // 覆盖层提前 return

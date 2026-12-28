@@ -2874,7 +2874,7 @@
 ## 267. DOCKER-UI-14 — 容器列表排序（`S`）与操作键位/确认弹窗（见 SPEC DOCKER-UI-14 / DOCKER-CONTRACT §10.2/§10.6/§10.7/§10.11）
 
 - [x] DUI14-1 `DockerConfirm`（`dd`/`ds`/`dr`/`R`）与排序对话框渲染前先绘制锚定栏容器列表，弹窗仅 `Clear` 自身矩形；取消/失败后列表/光标/滚动/搜索状态与操作前一致（`docker_ui_14_confirm_keeps_container_list_visible`；2026-12-28 完成；关闭 `DOCKER-UI-5-4`）。
-- [ ] DUI14-2 `S` 打开容器排序对话框，交互与目录列表同源；四字段 name/mtime(Created)/size(SizeRw)/image（取代 extension，`i`/`I` 兼容 `e`/`E`），升序/降序与平手规则一致；排序在搜索/过滤/操作结果/驻留恢复后保持，取消不改原排序（`docker_ui_14_sort_dialog_image_field_and_persistence`、`docker_ui_14_sort_image_ordering`；待验）。
+- [x] DUI14-2 `S` 打开容器排序对话框，交互与目录列表同源；四字段 name/mtime(Created)/size(SizeRw)/image（取代 extension，`i`/`I` 兼容 `e`/`E`），升序/降序与平手规则一致；排序在搜索/过滤/操作结果/驻留恢复后保持，取消不改原排序（`docker_ui_14_sort_dialog_image_field_and_persistence`、`docker_ui_14_sort_image_ordering`、`docker_ui_14_sort_dialog_key_navigation`；2026-12-28 完成）。
 - [ ] DUI14-3 `ds` 停止、`dr`/`R` 重启、`dd` 停止并删除均走确认；`S` 不再停止；`d` 待决序列超时/取消不残留；`R` 重命名经评估不实现并记录于 NOTES（`docker_ui_14_stop_restart_keys_and_sort_key`；待验）。
 - [ ] DUI14-4 回归与文档同步，L0 全过；真实 Docker daemon/终端复验人工 deferred（DUI14-M）。
 - [deferred] DUI14-M 真实 Docker daemon/终端复验排序（含 image）、`ds`/`dr`/`R` 与确认弹窗列表可见（人工验收 deferred）。

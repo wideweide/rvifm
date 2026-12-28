@@ -316,6 +316,18 @@ pub(crate) fn pending_keys_label(
             return Some("y".to_owned());
         }
     }
+    // DOCKER-UI-14：容器列表 `d`/`y`/`g` 待决序列与目录列表同源显示。
+    if let InputMode::DockerSelect(list) = mode {
+        if list.g_pending {
+            return Some(g_label(list.count.unwrap_or(1)));
+        }
+        if list.d_pending {
+            return Some("d".to_owned());
+        }
+        if list.y_pending {
+            return Some("y".to_owned());
+        }
+    }
     None
 }
 
@@ -460,6 +472,13 @@ pub(crate) enum InputMode {
     /// 排序对话框（M18-1）：`cursor` = 高亮字段；`desc` = 空格切换的
     /// 待定方向（Enter 应用到高亮字段）。字母键直接应用并关闭。
     SortDialog { cursor: usize, desc: bool },
+    /// DOCKER-UI-14：容器列表排序对话框（`cursor` 高亮字段；`desc` 空格切换的
+    /// 待定方向；`list` 为进入前状态，取消时原样恢复）。
+    DockerSortDialog {
+        cursor: usize,
+        desc: bool,
+        list: docker_ui::DockerListState,
+    },
     /// 文件详情对话框（M13-5，Ctrl-G）：打开时读取完成，任意键关闭。
     FileInfo { path: PathBuf, text: String },
     /// 后台作业菜单（M13-8：`:jobs`；M24-9 增选择游标与 x 取消；
@@ -1361,6 +1380,14 @@ pub(crate) enum SortDialogOutcome {
     None,
     Close,
     Apply(crate::tab::SortSpec),
+}
+
+/// DOCKER-UI-14：容器排序对话框按键结果。
+#[derive(Debug)]
+pub(crate) enum DockerSortDialogOutcome {
+    None,
+    Close,
+    Apply(docker_ui::DockerSortSpec),
 }
 
 /// M25-4：归档对话框单键结果。
@@ -4132,6 +4159,39 @@ fn run_with_initial_mode(
                                     list.y_pending = false;
                                 }
                             }
+                            // DOCKER-UI-14：`d` 前缀族（dd=停止并删除，
+                            // ds=停止，dr=重启）；未命中第二键则取消待决并放行。
+                            let mut d_confirm: Option<(
+                                docker_ui::DockerConfirmAction,
+                                crate::remote::docker::DockerContainer,
+                                docker_ui::DockerListState,
+                            )> = None;
+                            if !handled && list.d_pending {
+                                let action = match key.code {
+                                    KeyCode::Char('d') if !ctrl => {
+                                        Some(docker_ui::DockerConfirmAction::StopDelete)
+                                    }
+                                    KeyCode::Char('s') if !ctrl => {
+                                        Some(docker_ui::DockerConfirmAction::Stop)
+                                    }
+                                    KeyCode::Char('r') if !ctrl => {
+                                        Some(docker_ui::DockerConfirmAction::Restart)
+                                    }
+                                    _ => None,
+                                };
+                                if let Some(action) = action {
+                                    list.d_pending = false;
+                                    list.g_pending = false;
+                                    list.count = None;
+                                    d_confirm = list.selected().map(|c| (action, c, list.clone()));
+                                    if d_confirm.is_none() {
+                                        msg = Some("当前无选中容器".to_owned());
+                                    }
+                                    handled = true;
+                                } else {
+                                    list.d_pending = false;
+                                }
+                            }
                             if !handled {
                                 // 数字前缀累积（S0/S2；搜索输入态另行处理）。
                                 if let KeyCode::Char(c) = key.code
@@ -4342,39 +4402,35 @@ fn run_with_initial_mode(
                                     KeyCode::Char('d') if !ctrl => {
                                         list.g_pending = false;
                                         list.count = None;
-                                        if list.d_pending {
-                                            list.d_pending = false;
-                                            if let Some(c) = list.selected() {
-                                                let st = list.clone();
-                                                mode = InputMode::DockerConfirm {
-                                                    action:
-                                                        docker_ui::DockerConfirmAction::StopDelete,
-                                                    container: c,
-                                                    state: st,
-                                                };
-                                                msg = None;
-                                            }
-                                        } else {
-                                            list.d_pending = true;
-                                            msg =
-                                                Some("再按 d 停止并删除（将要求确认）".to_owned());
-                                        }
+                                        list.d_pending = true;
+                                        msg = Some(
+                                            "再按 d=停止并删除 s=停止 r=重启（均将要求确认）"
+                                                .to_owned(),
+                                        );
                                     }
+                                    // DOCKER-UI-14：`S` 归还排序（对齐目录列表），
+                                    // 停止改由 `ds` 触发。
                                     KeyCode::Char('S') if !ctrl => {
+                                        let cur = list.sort;
+                                        let cursor = cur
+                                            .map(|s| {
+                                                docker_ui::DOCKER_SORT_FIELDS
+                                                    .iter()
+                                                    .position(|f| f.3 == s.field)
+                                                    .unwrap_or(0)
+                                            })
+                                            .unwrap_or(0);
+                                        let desc = cur.map(|s| s.desc).unwrap_or(false);
                                         list.g_pending = false;
                                         list.d_pending = false;
                                         list.count = None;
-                                        if let Some(c) = list.selected() {
-                                            let st = list.clone();
-                                            mode = InputMode::DockerConfirm {
-                                                action: docker_ui::DockerConfirmAction::Stop,
-                                                container: c,
-                                                state: st,
-                                            };
-                                            msg = None;
-                                        } else {
-                                            msg = Some("当前无选中容器".to_owned());
-                                        }
+                                        let st = list.clone();
+                                        mode = InputMode::DockerSortDialog {
+                                            cursor,
+                                            desc,
+                                            list: st,
+                                        };
+                                        msg = None;
                                     }
                                     KeyCode::Char('R') if !ctrl => {
                                         list.g_pending = false;
@@ -4592,6 +4648,14 @@ fn run_with_initial_mode(
                                         list.count = None;
                                     }
                                 }
+                            }
+                            if let Some((action, container, st)) = d_confirm {
+                                mode = InputMode::DockerConfirm {
+                                    action,
+                                    container,
+                                    state: st,
+                                };
+                                msg = None;
                             }
                         }
                     }
@@ -5736,6 +5800,30 @@ fn run_with_initial_mode(
                                 let cfg = state.config.clone();
                                 state.active_tab_mut().apply_sort_focused(vec![spec], cfg);
                                 mode = InputMode::Normal;
+                                msg = Some(format!(
+                                    "已排序: {} {}",
+                                    spec.field.label(),
+                                    if spec.desc { "desc" } else { "asc" }
+                                ));
+                            }
+                        }
+                    }
+                }
+                InputMode::DockerSortDialog { cursor, desc, list } => {
+                    // DOCKER-UI-14：容器排序对话框——取消原样恢复列表；应用写回
+                    // DockerListState（搜索/过滤/操作后保持）。
+                    if key.kind == KeyEventKind::Press {
+                        match handle_docker_sort_dialog_key(key, cursor, desc) {
+                            DockerSortDialogOutcome::None => {}
+                            DockerSortDialogOutcome::Close => {
+                                let st = list.clone();
+                                mode = InputMode::DockerSelect(st);
+                                msg = None;
+                            }
+                            DockerSortDialogOutcome::Apply(spec) => {
+                                let mut st = list.clone();
+                                st.apply_sort(spec, viewport_h.saturating_sub(1).max(1) as usize);
+                                mode = InputMode::DockerSelect(st);
                                 msg = Some(format!(
                                     "已排序: {} {}",
                                     spec.field.label(),
