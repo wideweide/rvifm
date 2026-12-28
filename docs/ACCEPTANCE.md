@@ -2889,7 +2889,7 @@
 ## 269. DOCKER-UI-16 — 容器列表默认排序回归与名称层次化显示（见 SPEC DOCKER-UI-16 / DOCKER-CONTRACT §10.1/§10.11）
 
 - [x] DUI16-1 `:docker` 加载固定默认 `name↑`（不再继承所在栏目录排序），状态栏右段显示容器排序与当前容器信息；`S` 改序后同步；`Tab.docker_return` 会话内保序，不持久化；`merge` 仍常规组在前、sudo 组在后（`docker_ui_16_default_name_sort_and_session_return`；2026-12-28 完成）。
-- [ ] DUI16-2 容器列表行内容器名正常/高亮、镜像名灰度、停止容器名称比运行中略降一档亮度（DIM，非整行灰度）；搜索匹配高亮、状态列执行状态色与来源保色、焦点行反显对比度与窄栏截断不退化（`docker_ui_16_name_image_and_stopped_dim_styles`；待验）。
+- [x] DUI16-2 容器列表行内容器名正常/高亮、镜像名灰度、停止容器名称比运行中略降一档亮度（DIM，非整行灰度）；搜索匹配高亮、状态列执行状态色与来源保色、焦点行反显对比度与窄栏截断不退化（`docker_ui_16_name_image_and_stopped_dim_styles`；2026-12-28 完成）。
 - [ ] DUI16-3 回归与文档同步，L0 全过；真实 Docker daemon/终端复验人工 deferred（DUI16-M）。
 - [deferred] DUI16-M 真实 Docker daemon/终端复验默认排序与名称层次显示（人工验收 deferred）。
 

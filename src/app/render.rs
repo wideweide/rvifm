@@ -3360,20 +3360,53 @@ pub(crate) fn render_docker_select_list(
             Span::from(LIST_LEADING_BLANK),
             Span::from(format!("{CONTAINER_ICON} ")),
         ];
-        match active_query.and_then(|q| crate::tab::match_range(&clipped, q)) {
-            Some((start, end)) => {
-                if start > 0 {
-                    spans.push(Span::from(clipped[..start].to_owned()));
-                }
-                spans.push(Span::styled(
-                    clipped[start..end].to_owned(),
-                    Style::new().fg(Color::Black).bg(Color::LightYellow),
-                ));
-                if end < clipped.len() {
-                    spans.push(Span::from(clipped[end..].to_owned()));
-                }
+        // DOCKER-UI-16：名称列拆段——突出容器名、镜像名灰度；已停止容器名称
+        // 比运行中略降一档亮度（DIM，不做整行全灰度）。
+        let (name_text, image_text) = match clipped.split_once(" (") {
+            Some((n, rest)) => (n.to_owned(), format!(" ({rest}")),
+            None => (clipped.clone(), String::new()),
+        };
+        let is_cursor = pos == list.cursor;
+        let name_style = if c.run_state == crate::remote::docker::ContainerRunState::Stopped {
+            Style::new().add_modifier(Modifier::DIM)
+        } else {
+            Style::default()
+        };
+        // 焦点行反显下不硬编码暗前景，避免反显后对比度反转。
+        let image_style = if is_cursor {
+            Style::new().add_modifier(Modifier::DIM)
+        } else {
+            Style::new().fg(Color::DarkGray).add_modifier(Modifier::DIM)
+        };
+        let match_range = active_query.and_then(|q| crate::tab::match_range(&clipped, q));
+        for (offset, part, base) in [
+            (0, name_text.as_str(), name_style),
+            (name_text.len(), image_text.as_str(), image_style),
+        ] {
+            if part.is_empty() {
+                continue;
             }
-            None => spans.push(Span::from(clipped.clone())),
+            let end = offset + part.len();
+            let local = match_range.and_then(|(s, e)| {
+                let lo = s.max(offset);
+                let hi = e.min(end);
+                (lo < hi).then(|| (lo - offset, hi - offset))
+            });
+            match local {
+                Some((s, e)) => {
+                    if s > 0 {
+                        spans.push(Span::styled(part[..s].to_owned(), base));
+                    }
+                    spans.push(Span::styled(
+                        part[s..e].to_owned(),
+                        Style::new().fg(Color::Black).bg(Color::LightYellow),
+                    ));
+                    if e < part.len() {
+                        spans.push(Span::styled(part[e..].to_owned(), base));
+                    }
+                }
+                None => spans.push(Span::styled(part.to_owned(), base)),
+            }
         }
         // DOCKER-UI-12：记录状态列 span 区间，高亮时单独保色。
         let mut status_range = 0..0;
