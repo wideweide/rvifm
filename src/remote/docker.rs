@@ -45,6 +45,19 @@ pub(crate) const EXEC_LIST_CAP: usize = 10_000;
 /// DOCKER-CONTRACT §4：预览读取上限（512 KiB）。
 pub(crate) const PREVIEW_LIMIT: usize = 512 * 1024;
 
+/// DOCKER-HARDEN-1：归档副本超限的可读提示（含上限值与操作建议）。
+pub(crate) fn archive_cap_truncated_error(limit: usize) -> RemoteError {
+    let mib = limit as f64 / (1024.0 * 1024.0);
+    let cap = if mib.fract() == 0.0 {
+        format!("{} MiB", mib as usize)
+    } else {
+        format!("{mib:.1} MiB")
+    };
+    RemoteError::Other(format!(
+        "文件大小超过预览副本上限 ({cap})，无法生成预览副本，仅显示元数据"
+    ))
+}
+
 /// DOCKER-CONTRACT §8：可撤销写入的大小上限（超过则标记不可撤销并提示）。
 pub(crate) const UNDO_MAX_BYTES: u64 = 128 * 1024 * 1024;
 
@@ -957,15 +970,9 @@ impl DockerFs {
         )))
     }
 
-    /// DOCKER-4：exec 读取（head -c 限制，二进制安全）。
+    /// DOCKER-HARDEN-1：exec 读取复用 `dd` 路径（二进制安全，无 `head -c` 依赖）。
     fn read_exec(&self, path: &Path) -> Result<Vec<u8>, RemoteError> {
-        let p = path.to_string_lossy().replace('\\', "/");
-        let cap = (PREVIEW_LIMIT + 1).to_string();
-        let (out, code) = self.exec_capture(&["head", "-c", &cap, &p])?;
-        if code != 0 {
-            return Err(RemoteError::Other(format!("exec head 退出码 {code}")));
-        }
-        Ok(out)
+        self.read_range_exec(path, 0, (PREVIEW_LIMIT + 1) as u64)
     }
 
     /// DOCKER-4：archive 读取单个成员（受 `limit` 字节约束）。
@@ -974,7 +981,7 @@ impl DockerFs {
         let cap = limit.saturating_add(4096);
         let (bytes, truncated) = self.download_tar(path, cap)?;
         if truncated {
-            return Err(RemoteError::Other("归档副本被截断".to_owned()));
+            return Err(archive_cap_truncated_error(limit));
         }
         let mut ar = tar::Archive::new(bytes.as_slice());
         let entries = ar
@@ -1741,14 +1748,9 @@ impl SudoDockerFs {
         )))
     }
 
+    /// DOCKER-HARDEN-1：sudo 来源 exec 读取同样复用 `dd` 路径。
     fn read_exec(&self, path: &Path) -> Result<Vec<u8>, RemoteError> {
-        let p = path.to_string_lossy().replace('\\', "/");
-        let cap = (PREVIEW_LIMIT + 1).to_string();
-        let (out, code) = self.exec_capture(&["head", "-c", &cap, &p])?;
-        if code != 0 {
-            return Err(RemoteError::Other(format!("exec head 退出码 {code}")));
-        }
-        Ok(out)
+        self.read_range_exec(path, 0, (PREVIEW_LIMIT + 1) as u64)
     }
 
     fn read_archive_cap(&self, path: &Path, limit: usize) -> Result<Vec<u8>, RemoteError> {
@@ -1756,7 +1758,7 @@ impl SudoDockerFs {
         let cap = limit.saturating_add(4096);
         let (bytes, truncated) = self.download_tar(path, cap)?;
         if truncated {
-            return Err(RemoteError::Other("归档副本被截断".to_owned()));
+            return Err(archive_cap_truncated_error(limit));
         }
         let mut ar = tar::Archive::new(bytes.as_slice());
         let entries = ar
@@ -3118,6 +3120,16 @@ mod tests {
             is_dir: true,
         };
         assert!(preview_cap_guard(&dir, PREVIEW_COPY_LIMIT).is_err());
+    }
+
+    #[test]
+    fn docker_harden_1_archive_truncation_message_readable() {
+        let err = archive_cap_truncated_error(16 * 1024 * 1024);
+        let text = err.to_string();
+        assert!(text.contains("16 MiB"), "{text}");
+        assert!(text.contains("仅显示元数据"), "{text}");
+        let small = archive_cap_truncated_error(PREVIEW_LIMIT).to_string();
+        assert!(small.contains("0.5 MiB"), "{small}");
     }
 
     #[test]

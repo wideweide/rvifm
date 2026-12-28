@@ -2890,12 +2890,12 @@
 
 - [x] DUI16-1 `:docker` 加载固定默认 `name↑`（不再继承所在栏目录排序），状态栏右段显示容器排序与当前容器信息；`S` 改序后同步；`Tab.docker_return` 会话内保序，不持久化；`merge` 仍常规组在前、sudo 组在后（`docker_ui_16_default_name_sort_and_session_return`；2026-12-28 完成）。
 - [x] DUI16-2 容器列表行内容器名正常/高亮、镜像名灰度、停止容器名称比运行中略降一档亮度（DIM，非整行灰度）；搜索匹配高亮、状态列执行状态色与来源保色、焦点行反显对比度与窄栏截断不退化（`docker_ui_16_name_image_and_stopped_dim_styles`；2026-12-28 完成）。
-- [ ] DUI16-3 回归与文档同步，L0 全过；真实 Docker daemon/终端复验人工 deferred（DUI16-M）。
+- [x] DUI16-3 回归与文档同步，L0 全过（2026-12-28：1302 lib + 14 CLI + harness 十六条）；真实 Docker daemon/终端复验人工 deferred（DUI16-M）。
 - [deferred] DUI16-M 真实 Docker daemon/终端复验默认排序与名称层次显示（人工验收 deferred）。
 
 ## 270. DOCKER-HARDEN-1 — exec 读取统一 dd 与归档截断提示可读化（见 SPEC DOCKER-HARDEN-1 / DOCKER-CONTRACT §2/§4）
 
-- [ ] DH1-1 `DockerFs`/`SudoDockerFs::read_exec` 复用 `read_range_exec(path, 0, PREVIEW_LIMIT+1)`，无 `head -c` 依赖；预览上限与二进制安全不变（既有 exec 读取/预览回归不退化；待验）。
-- [ ] DH1-2 `read_archive_cap` 截断返回含上限 MiB 与可操作建议的提示，取代「归档副本被截断」（`docker_harden_1_archive_truncation_message_readable`；待验）。
-- [ ] DH1-3 回归与文档同步，L0 全过；真实容器复验人工 deferred（DH1-M）。
+- [x] DH1-1 `DockerFs`/`SudoDockerFs::read_exec` 复用 `read_range_exec(path, 0, PREVIEW_LIMIT+1)`，无 `head -c` 依赖；预览上限与二进制安全不变（既有 exec 读取/预览回归不退化；2026-12-28 完成）。
+- [x] DH1-2 `read_archive_cap` 截断返回含上限 MiB 与可操作建议的提示，取代「归档副本被截断」（`docker_harden_1_archive_truncation_message_readable`；2026-12-28 完成）。
+- [x] DH1-3 回归与文档同步，L0 全过（2026-12-28：1302 lib + 14 CLI + harness 十六条）；真实容器复验人工 deferred（DH1-M）。
 - [deferred] DH1-M 真实容器复验 dd 读取与截断提示（人工验收 deferred）。

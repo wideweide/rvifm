@@ -2699,9 +2699,9 @@
 
 - [x] DOCKER-UI-16-1 撤销 DOCKER-UI-15-2 的目录排序继承：`:docker` 加载固定默认 `name↑` 并同步状态栏容器排序；`S` 与 `Tab.docker_return` 会话内保序、不持久化（见 SPEC DUI16-1；2026-12-28 完成：`docker_ui_16_default_name_sort_and_session_return`；真实 daemon/终端复验人工 deferred DUI16-M）。
 - [x] DOCKER-UI-16-2 容器名称层次化：容器名正常/高亮、镜像名灰度、停止容器名称比运行中略降一档亮度（DIM，不全灰度），保留搜索高亮与状态列保色（见 SPEC DUI16-2；2026-12-28 完成：`docker_ui_16_name_image_and_stopped_dim_styles`；真实 daemon/终端复验人工 deferred DUI16-M）。
-- [ ] DOCKER-UI-16-3 回归与文档（DOCKER-CONTRACT/SPEC/ACCEPTANCE §269/NOTES/TASKS/STATE/PLAN/GUIDE/help）同步，L0 全过；真实 daemon/终端复验人工 deferred（DUI16-M）。
+- [x] DOCKER-UI-16-3 回归与文档（DOCKER-CONTRACT/SPEC/ACCEPTANCE §269/NOTES/TASKS/STATE/PLAN/GUIDE/help）同步，L0 全过（2026-12-28：1302 lib + 14 CLI + harness 十六条）；真实 daemon/终端复验人工 deferred（DUI16-M）。
 
 ## DOCKER-HARDEN-1 — exec 读取统一 dd 与归档截断提示可读化（2026-12-28 审查采纳 #4+#6；见 SPEC DOCKER-HARDEN-1 / DOCKER-CONTRACT §2/§4 / NOTES 同名节）
 
-- [ ] DOCKER-HARDEN-1-1 `DockerFs`/`SudoDockerFs` 的 `read_exec` 复用 `read_range_exec(path, 0, PREVIEW_LIMIT+1)`，移除 `head -c` 依赖（见 SPEC DH1-1）。
-- [ ] DOCKER-HARDEN-1-2 `read_archive_cap` 截断提示改为含上限 MiB 与可操作建议；回归与文档同步，L0 全过（见 SPEC DH1-2/3）。
+- [x] DOCKER-HARDEN-1-1 `DockerFs`/`SudoDockerFs` 的 `read_exec` 复用 `read_range_exec(path, 0, PREVIEW_LIMIT+1)`，移除 `head -c` 依赖（见 SPEC DH1-1；2026-12-28 完成；真实容器复验人工 deferred DH1-M）。
+- [x] DOCKER-HARDEN-1-2 `read_archive_cap` 截断提示改为含上限 MiB 与可操作建议；回归与文档同步，L0 全过（见 SPEC DH1-2/3；2026-12-28 完成：`docker_harden_1_archive_truncation_message_readable`；真实容器复验人工 deferred DH1-M）。
