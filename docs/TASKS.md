@@ -2655,3 +2655,8 @@
 
 - [x] DOCKER-UI-11-1 `SudoDockerFs`（`sudo-docker:<name>`）CLI 后端对齐常规 VFS/详情/日志/shell/操作；移除 sudo 只读拦截并保留凭据过期可读提示；容器列表列布局与目录列表同源（执行状态 + 来源标识入固定状态列）；回归、契约/验收/STATE/GUIDE/help 同步（见 SPEC DOCKER-UI-11；2026-12-27 完成：3 条回归；L0 1286 lib + 14 CLI；真实 podman/sudo 人工 deferred DUI11-M）。
 - [deferred] DOCKER-UI-11-M 真实 podman rootless/rootful 与 sudo 授权人工复验（人工验收 deferred）。
+
+## DOCKER-PREVIEW-ALIGN — 合并远端/归档预览等待展示层（2026-12-28 用户采纳；见 SPEC DOCKER-PREVIEW-ALIGN / VIEW-CONTRACT §7/§9 / DOCKER-CONTRACT §10.4/§10.8 / ARCHIVE-CONTRACT §8.1 / NOTES「CONFIRM-DOCKER-PREVIEW-PLACEHOLDER」）
+
+- [x] DOCKER-PREVIEW-ALIGN-1 移除独立「预览准备中…」占位，远端/归档文件等待态改为逻辑标题+方框+父目录元数据面板、远端目录等待态改为无边框标题+加载提示，保留后台预取/键门控；回归与契约/验收同步（见 SPEC DOCKER-PREVIEW-ALIGN；2026-12-28 完成：L0 1287 lib + 14 CLI；真实 Docker daemon/终端复验人工 deferred DPA-M）。
+- [deferred] DPA-M 真实 Docker daemon/终端复验远端/归档等待期展示与最终渲染切换（人工验收 deferred）。

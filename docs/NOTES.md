@@ -5267,3 +5267,23 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **状态列**：用户指出 `S` 未对齐目录列表状态列且执行状态也应入状态列。改为容器列表完全复用目录列预算：`LIST_LEADING_BLANK` + 容器图标 + `list_name_budget`/`list_date_format` 名称列 + 固定 2 字符状态列（左执行状态 `●/○/◌` 着色，右来源 `U/S`；常规模式右空格）+ `list_attr_text` 属性列；与目录列表同宽同配置下状态列 x 对齐，不只靠颜色。
 - **回归**：`docker_ui_11_parse_sudo_inspect_alignment`（`sudo docker inspect` JSON → 同结构详情字段/挂载/端口/网络/日志接口、非法 JSON/容器名拒绝）、`docker_ui_11_sudo_source_routes_align_regular_commands`（`sudo-docker:` 前缀识别/容器名、shell/logs 命令按来源加 `sudo -n docker` 前缀、SudoDockerFs 名称校验与只读判定）、`docker_ui_11_status_column_aligns_directory_column_and_shows_state`（TestBackend 140 列：状态列 x 与 `list_name_budget` 同源、`●U`/`○S`、常规右空、执行状态离开行首列）。
 - **落地与验证（2026-12-27）**：`src/remote/docker.rs`（`SUDO_DOCKER_PREFIX`、`SudoDockerFs` CLI 后端、sudo 命令/详情/日志/操作/shell helper、is_docker_remote/container_name 双前缀）；`src/app/exec.rs`（`docker_attach_sudo`、来源路由、预览副本 downcast）；`src/app/docker_ui.rs`（详情加载按来源分流）；`src/app/mod.rs`（移除只读拦截，L/s/确认/详情按来源路由）；`src/app/render.rs`（容器列表复用目录列预算/日期格式/固定 2 字符状态列）；`src/app/help.txt`、`docs/GUIDE.md`；同步 DOCKER-CONTRACT/SPEC/ACCEPTANCE/TASKS/STATE/PLAN。L0 全过：fmt / clippy / build / 1286 lib + 14 CLI 串行 / `--version` / `--help` / harness；真实 podman rootless/rootful 与 sudo 授权人工复验保留 deferred（DUI11-M）。
+
+## CONFIRM-DOCKER-PREVIEW-PLACEHOLDER — 「预览准备中…」是否与目录列表对等（2026-12-28 用户质询）
+
+- **判定**：**设计行为（ARCHIVE-PREVIEW-2 临时副本架构 + 远端实测延迟驱动），但展示层与目录列表预览不对等，属可收敛的 UX 不一致；是否取消该等待展示层属「需用户决策」**，按 CONFIRM 规则先出结论，不改代码、不立项。
+- **代码对照**：
+  - 物理目录/文件预览：`src/app/preview.rs:423-449` 恒走 `render_view_box`（逻辑标题 + 方框），其后按类型与缓存态显示 `render_metadata_panel`（`src/app/metadata_panel.rs:326`，纯 `stat`：Size/Modified/Permissions/Owner/MIME，不读内容）、`preview_loading_label`（`src/app/preview.rs:41-54`）、图片解码提示（`549-556`），目录则走 `build_tree_entries` + `(path, mtime)` 缓存（`562-628`）；没有独立的「预览准备」占位。目录列表本身的 size/mtime 由 `fill_visible_attrs_both` 逐帧补齐可见行（`src/app/mod.rs:1587-1593,1907`、`src/state.rs:2638`），同样无等待层。
+  - 远端/Docker 预览：`Tab::preview_target()`（`src/tab.rs:2438-2455`）仅在 `archive_preview_key == current_preview_key()` 时返回临时副本；未就绪或 key 不匹配时 `render_view_content`（`src/app/preview.rs:97-128`）走无边框 `render_preview_title_row` + 「预览准备中…」。就绪后再进入与本地同源的 `render_view_path`（图片 → `ImageEngine` 解码、文本/md/PDF/Office → `PreviewRenderer`），目录走 `render_remote_dir_preview`（`176-272`，无边框目录列表样式）。
+  - 后台派发与正确性门控：`schedule_remote_preview`（`src/app/mod.rs:1598-1691`）防抖后由 `spawn_remote_preview_worker`（`src/app/exec.rs:1619-1660`）在后台读远端；`drain_remote_preview_results`（`src/state.rs:3224-3292`）按 tab + 逻辑 key 丢弃过期结果并删除临时副本。
+- **历史演进（git log -S "预览准备中"）**：`0d70328` AP-5（2026-12-23）把归档 VFS 的「归档内预览暂不支持」改为按上下文的「预览准备中…」（修复误报文案，根因是 `preview_path()` 对 Remote/Archive 返回 None、依赖防抖生成的 `archive_preview_tmp`）；`fc8a2e3` DOCKER-UI-8（2026-12-27）把占位改为与最终预览同源标题、去 `view` 边框，远端目录从临时 `.txt` 改为结构化快照；`3793f7c` DOCKER-UI-9（2026-12-27）后台化读取并用同一占位承担 key 不匹配防错位。故不是单纯历史遗留，主因是远端数据必须先取到本地才能被现有本地预览链消费，且实测 Docker 读取显著慢于本地 `stat`/`read`（NOTES「DOCKER-UI-9」记录用户实测慢与 `j/k` 卡住；`DockerFs` 走 `docker exec`/`docker cp` + `block_on` 5s 超时）。
+- **分层结论**：
+  1. **不能删**：防抖 + 后台预取（文件临时副本 / 目录快照）与 key 门控。`render_view_path` / `PreviewRenderer` / `ImageEngine` / `syntect` / PDF/Office 都以本地 `&Path` 为输入，契约要求渲染线程不同步访问远端；key 门控还是 DUI9-3「高亮与预览一致」的正确性保证。
+  2. **可合并**：独立的无边框「预览准备中…」展示。父目录列表已持有该条目的 `FileItem`（size/mtime/icon/is_dir），可在等待期直接以与本地同源的 `render_view_box` + 元数据面板呈现（无需额外远端调用），图片随后在同框体进入解码态，用户视角即从「准备中 → 元数据 → 最终渲染」收敛为「元数据 → 最终渲染」。目录预览需保留无边框目录列表样式（DUI8-2），等待态改用同标题行 + 轻量加载提示或空列表占位，避免与目录列表无边框契约冲突。
+- **若采纳需同步**：`docs/VIEW-CONTRACT.md` §7、`docs/DOCKER-CONTRACT.md` §10.4/§10.8、`docs/ARCHIVE-CONTRACT.md` §8.1、`docs/SPEC.md` DOCKER-UI-8/9、对应 ACCEPTANCE 与 TestBackend 回归（含 `docker_ui_8_waiting_placeholder_matches_final_title_and_has_no_border`、`ap5_archive_member_waiting_placeholder_is_neutral` 等占位断言）。
+
+### 落地与验证（2026-12-28，用户采纳「合并等待展示层」）
+
+- **实现**：`src/app/preview.rs` 的 `render_view_content` 无目标分支按目标类型分流——远端目录等待沿用 `render_preview_title_row` + `preview_loading_label`（§7），远端/归档文件（含归档内目录）等待改为 `render_view_box` + `render_entry_metadata_panel`，物理位置保留「无可预览内容」；`src/app/metadata_panel.rs` 抽出 `push_path_lines`/`push_metadata_tail`、`mime_label` 改收 `is_dir`，新增 `render_entry_metadata_panel`（只取父目录 `FileItem` 的 size/mtime/perm/扩展名 MIME，不请求远端、不读文件）；后台预取与 DOCKER-UI-9 键门控不变。
+- **回归**：更新 `ap5_archive_member_waiting_placeholder_is_neutral`、`docker_ui_8_waiting_placeholder_matches_final_title_and_has_no_border`（含父条目 size/mtime 展示）、`docker_ui_9_preview_only_renders_current_key`；新增 `docker_preview_align_remote_dir_waiting_uses_loading_label`（远端目录等待态无边框标题 + 加载提示、就绪切换、无占位残留）。
+- **L0**：fmt / clippy / build / 1287 lib + 14 CLI 串行（隔离 HOME）/ `--version` / `--help` / harness 全过；真实 Docker daemon/终端复验人工 deferred（DPA-M）。
+

@@ -145,8 +145,8 @@ fn wrap_segments(full: &str, max_width: usize) -> Vec<String> {
     lines
 }
 
-fn mime_label(path: &Path, meta: &std::fs::Metadata) -> String {
-    if meta.is_dir() {
+fn mime_label(path: &Path, is_dir: bool) -> String {
+    if is_dir {
         return "—".to_owned();
     }
     let ext = path
@@ -215,6 +215,55 @@ fn field_line(key: &str, value: String, style: Style) -> Line<'static> {
     ])
 }
 
+/// 条件路径区：`show_path=true` 时按 `/` 折行（≤4 行）+ 分隔线；与标题栏同源。
+fn push_path_lines(out: &mut Vec<Line<'static>>, path: &Path, w: usize, show_path: bool) {
+    if !show_path {
+        return;
+    }
+    let path_lines = wrap_path(path, w);
+    let last_idx = path_lines.len().saturating_sub(1);
+    for (i, line) in path_lines.into_iter().enumerate() {
+        let is_last = i == last_idx;
+        if is_last && let Some(pos) = line.rfind('/') {
+            out.push(Line::from(vec![
+                Span::styled(
+                    line[..=pos].to_owned(),
+                    Style::default().fg(Color::DarkGray),
+                ),
+                Span::styled(
+                    line[pos + 1..].to_owned(),
+                    Style::default().fg(Color::White),
+                ),
+            ]));
+            continue;
+        }
+        out.push(Line::from(Span::styled(
+            line,
+            Style::default().fg(if is_last {
+                Color::White
+            } else {
+                Color::DarkGray
+            }),
+        )));
+    }
+    out.push(Line::from(Span::styled(
+        "─".repeat(w),
+        Style::default().fg(Color::DarkGray),
+    )));
+}
+
+/// 元数据字段区三段布局的公共尾部（分隔线 + `▸ …`）。
+fn push_metadata_tail(out: &mut Vec<Line<'static>>, w: usize) {
+    out.push(Line::from(Span::styled(
+        "─".repeat(w),
+        Style::default().fg(Color::DarkGray),
+    )));
+    out.push(Line::from(Span::styled(
+        "  ▸ …",
+        Style::default().fg(Color::DarkGray),
+    )));
+}
+
 /// UX-FIX-1218：`show_path=false` 时省略路径段（预览标题栏已完整显示路径）；
 /// 首行不再显示 basename/徽标，直接进入路径（可选）与字段区。
 pub(crate) fn metadata_lines_with_path(
@@ -225,38 +274,7 @@ pub(crate) fn metadata_lines_with_path(
     let w = (pane_width.max(8) as usize).saturating_sub(4).max(8);
     let meta = std::fs::metadata(path).ok();
     let mut out = Vec::new();
-    if show_path {
-        let path_lines = wrap_path(path, w);
-        let last_idx = path_lines.len().saturating_sub(1);
-        for (i, line) in path_lines.into_iter().enumerate() {
-            let is_last = i == last_idx;
-            if is_last && let Some(pos) = line.rfind('/') {
-                out.push(Line::from(vec![
-                    Span::styled(
-                        line[..=pos].to_owned(),
-                        Style::default().fg(Color::DarkGray),
-                    ),
-                    Span::styled(
-                        line[pos + 1..].to_owned(),
-                        Style::default().fg(Color::White),
-                    ),
-                ]));
-                continue;
-            }
-            out.push(Line::from(Span::styled(
-                line,
-                Style::default().fg(if is_last {
-                    Color::White
-                } else {
-                    Color::DarkGray
-                }),
-            )));
-        }
-        out.push(Line::from(Span::styled(
-            "─".repeat(w),
-            Style::default().fg(Color::DarkGray),
-        )));
-    }
+    push_path_lines(&mut out, path, w, show_path);
 
     // 字段区：只 stat，不探测内容。
     let value_style = Style::default().fg(Color::White);
@@ -298,7 +316,10 @@ pub(crate) fn metadata_lines_with_path(
             ));
             out.push(field_line(
                 "MIME",
-                clip_end(&mime_label(path, m), w.saturating_sub(KEY_WIDTH + 2)),
+                clip_end(
+                    &mime_label(path, m.is_dir()),
+                    w.saturating_sub(KEY_WIDTH + 2),
+                ),
                 value_style,
             ));
         }
@@ -310,16 +331,77 @@ pub(crate) fn metadata_lines_with_path(
             out.push(field_line("MIME", "—".to_owned(), value_style));
         }
     }
-    out.push(Line::from(Span::styled(
-        "─".repeat(w),
-        Style::default().fg(Color::DarkGray),
-    )));
     // 尾部摘要占位：行数/尺寸等需读文件头的信息留到 LOADING 态回填。
-    out.push(Line::from(Span::styled(
-        "  ▸ …",
-        Style::default().fg(Color::DarkGray),
-    )));
+    push_metadata_tail(&mut out, w);
     out
+}
+
+/// DOCKER-PREVIEW-ALIGN：远端/归档临时副本等待期的元数据面板。字段只来自父目录
+/// 已加载的 `FileItem`（size/mtime/perm/MIME），不访问远端、不读文件内容；与
+/// `render_metadata_panel` 共用三段布局与配色，逻辑路径 `path` 为预览标题同源 key。
+pub(crate) fn render_entry_metadata_panel(
+    frame: &mut Frame,
+    path: &str,
+    item: Option<&crate::tab::FileItem>,
+    area: ratatui::layout::Rect,
+    show_path: bool,
+) {
+    let w = (area.width.max(8) as usize).saturating_sub(4).max(8);
+    let logical = Path::new(path);
+    let mut out = Vec::new();
+    push_path_lines(&mut out, logical, w, show_path);
+    let value_style = Style::default().fg(Color::White);
+    let is_dir = item.is_some_and(|i| i.is_dir);
+    out.push(field_line(
+        "Size",
+        item.map(|i| {
+            clip_end(
+                &crate::tab::format_size(i.size),
+                w.saturating_sub(KEY_WIDTH + 2),
+            )
+        })
+        .unwrap_or_else(|| "—".to_owned()),
+        Style::default().fg(Color::Cyan),
+    ));
+    let modified = item
+        .filter(|i| i.mtime != 0)
+        .map(|i| {
+            let days = (i.mtime / 86_400) as i64;
+            let (year, month, day) = civil_from_days(days);
+            format!("{year:04}-{month:02}-{day:02}")
+        })
+        .unwrap_or_else(|| "—".to_owned());
+    out.push(field_line(
+        "Modified",
+        modified,
+        Style::default().fg(Color::Yellow),
+    ));
+    let perm = item
+        .map(|i| i.perm.as_str())
+        .filter(|p| !p.is_empty())
+        .unwrap_or("—");
+    let exec =
+        perm != "—" && perm != "ro" && perm.bytes().any(|b| matches!(b, b'1' | b'3' | b'5' | b'7'));
+    out.push(field_line(
+        "Permissions",
+        perm.to_owned(),
+        if exec {
+            Style::default().fg(Color::Green)
+        } else {
+            value_style
+        },
+    ));
+    out.push(field_line("Owner", "—".to_owned(), value_style));
+    out.push(field_line(
+        "MIME",
+        clip_end(
+            &mime_label(logical, is_dir),
+            w.saturating_sub(KEY_WIDTH + 2),
+        ),
+        value_style,
+    ));
+    push_metadata_tail(&mut out, w);
+    frame.render_widget(Paragraph::new(out), area);
 }
 
 /// 在预览区渲染元数据面板。

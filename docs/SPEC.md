@@ -4608,6 +4608,23 @@ append_rules = [
 
 **门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §263 验证。
 
+## DOCKER-PREVIEW-ALIGN — 合并远端/归档预览等待展示层（2026-12-28 用户采纳；见 VIEW-CONTRACT §7/§9、DOCKER-CONTRACT §10.4/§10.8、ARCHIVE-CONTRACT §8.1、NOTES「CONFIRM-DOCKER-PREVIEW-PLACEHOLDER」）
+
+**来源**：用户质询 Docker 预览「预览准备中…」是否与目录列表预览对等、是否多余一层、属历史遗留还是远端较慢；评估判定为设计行为但展示层不对等，用户采纳「合并等待展示层」。
+
+**MUST**
+
+1. **DPA-1 远端/归档文件等待期与本地同源**：临时副本未就绪或当前焦点逻辑 key 不匹配时，不再渲染无边框的独立「预览准备中…」占位；改为与本地预览同源的 `render_view_box`（逻辑标题 `{remote}:{full}` / `{host}:{member}` + 方框边框）与元数据面板（VIEW-CONTRACT §9 三段布局），字段来自父目录已加载的 `FileItem`（size/mtime/权限/MIME；无值显示 `—`），不调用远端、不读文件内容；就绪后同区域切换最终渲染（图片进入解码态→图像），不残留等待文案。
+2. **DPA-2 远端目录等待期与目录预览同源**：远端目录条目快照未就绪或 key 不匹配时，沿用最终渲染的无边框逻辑标题行 + VIEW-CONTRACT §7 的 `<spinner> 加载中…`（`animations=false` / `NO_COLOR` 退化为 `[⋯] 加载中…`），不显示「预览准备中…」。
+3. **DPA-3 后台预取与键门控不变**：DOCKER-UI-9 的防抖、后台读取、同 key 在途去重、按 tab+逻辑 key 丢弃过期结果与临时副本清理均保留；渲染层与 `preview_target()` 仍不得显示 key 不匹配的旧快照/旧副本/旧 viewer；本地物理预览与「无可预览内容」分支不变。
+4. **DPA-4 回归与文档**：更新既有等待占位 TestBackend 回归并新增等待期元数据/加载提示断言；同步 VIEW-CONTRACT/DOCKER-CONTRACT/ARCHIVE-CONTRACT/SPEC/ACCEPTANCE/NOTES/TASKS/STATE/PLAN；L0 全过。
+
+**SIMPLIFIED**：等待期元数据仅取父目录已加载条目，不额外请求远端 `stat`，不新增配置项或模式。
+
+**OUT_OF_SCOPE**：删除后台预取/临时副本/key 门控；让渲染线程同步访问远端；改变本地目录/普通文件预览链路或目录列表无边框样式。
+
+**门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §264 验证。
+
 ## HELP-VIM — `:help` 对齐 view 模式导航与 Esc 两段语义（2026-12-21 用户确认；见 NOTES「HELP-VIM」）
 
 **来源**：HELP-UX 人工验证通过后，用户要求 `:help` 对齐 vim/view 模式：`gg` 到顶部、`G` 到底部、显示当前行数/总行数；且 `n/N` 循环后 `Esc` 直接退出，应为先清空搜索高亮、再按 `Esc` 才返回。

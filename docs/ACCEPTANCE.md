@@ -2845,3 +2845,11 @@
 - [x] DUI11-3 容器列表按目录列表同源列宽渲染：行首留白 + 图标 + 同源名称预算 + 固定 2 字符状态列（左执行状态 `●/○/◌`，右来源 `U/S`/空格）+ 同源属性列；状态列位置与目录列表对齐，执行状态不只靠颜色（TestBackend 布局回归：`docker_ui_11_status_column_aligns_directory_column_and_shows_state`）。
 - [x] DUI11-4 回归与文档（DOCKER-CONTRACT/SPEC/ACCEPTANCE/NOTES/TASKS/STATE/PLAN/GUIDE/help）同步，L0 全过；真实 podman rootless/rootful 与 sudo 授权人工复验 deferred（DUI11-M；2026-12-27：fmt/clippy/build/1286 lib + 14 CLI/`--version`/`--help`/harness 全过）。
 - [deferred] DUI11-M 真实 podman rootless/rootful 与 sudo 授权人工复验（人工验收 deferred）。
+
+## 264. DOCKER-PREVIEW-ALIGN — 合并远端/归档预览等待展示层（见 SPEC DOCKER-PREVIEW-ALIGN / VIEW-CONTRACT §7/§9 / DOCKER-CONTRACT §10.4/§10.8 / ARCHIVE-CONTRACT §8.1）
+
+- [x] DPA-1 远端/归档文件临时副本未就绪或 key 不匹配时，不再显示「预览准备中…」，改为逻辑标题 + 方框 + §9 元数据面板（字段取父目录已加载 `FileItem`，不请求远端、不读内容），就绪后同区域切最终渲染（图片进入解码态→图像），不残留等待文案（`docker_ui_8_waiting_placeholder_matches_final_title_and_has_no_border`、`ap5_archive_member_waiting_placeholder_is_neutral`、`docker_ui_9_preview_only_renders_current_key`；2026-12-28 完成）。
+- [x] DPA-2 远端目录快照未就绪或 key 不匹配时，沿用无边框逻辑标题行 + `<spinner> 加载中…`（`animations=false`/`NO_COLOR` 为 `[⋯] 加载中…`），不显示「预览准备中…」（`docker_preview_align_remote_dir_waiting_uses_loading_label`、`docker_ui_9_preview_only_renders_current_key`；2026-12-28 完成）。
+- [x] DPA-3 防抖、后台读取、同 key 在途去重、按 tab+逻辑 key 丢弃过期结果与临时副本清理保持；快速切换后高亮条目与对侧预览一致；本地预览与「无可预览内容」分支不变（既有 DOCKER-UI-9 / AP-5 等回归不退化；2026-12-28 完成）。
+- [x] DPA-4 回归与文档（VIEW/DOCKER/ARCHIVE-CONTRACT、SPEC、ACCEPTANCE、NOTES/TASKS/STATE/PLAN）同步，L0 全过（2026-12-28：fmt/clippy/build/1287 lib + 14 CLI/`--version`/`--help`/harness）。
+- [deferred] DPA-M 真实 Docker daemon/终端复验等待期元数据面板与远端目录加载提示（人工验收 deferred）。

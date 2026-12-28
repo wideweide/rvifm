@@ -2867,7 +2867,12 @@ fn ap5_archive_member_waiting_placeholder_is_neutral() {
         }
     }
     let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
-    assert!(compact.contains("预览准备中"), "{compact}");
+    // DOCKER-PREVIEW-ALIGN：不再渲染独立「预览准备中…」，等待期与本地同源显示元数据面板。
+    assert!(
+        compact.contains("Size") && compact.contains("MIME"),
+        "{compact}"
+    );
+    assert!(!compact.contains("预览准备中"), "{compact}");
     assert!(!compact.contains("不支持"), "{compact}");
 }
 
@@ -4600,8 +4605,8 @@ fn remote_preview_find_col(
 
 #[test]
 fn docker_ui_8_waiting_placeholder_matches_final_title_and_has_no_border() {
-    // DOCKER-UI-8：等待占位标题与最终预览同源（逻辑远端路径 + 焦点样式），
-    // 不画 `view` 边框盒；副本就绪后同区域切换最终渲染。
+    // DOCKER-PREVIEW-ALIGN（修订 DOCKER-UI-8）：等待态标题与最终预览同源
+    // （逻辑远端路径 + 焦点样式 + 同源方框 + 元数据面板），副本就绪后同区域切换最终渲染。
     let _guard = crate::theme::TEST_LOCK
         .lock()
         .unwrap_or_else(|e| e.into_inner());
@@ -4621,6 +4626,7 @@ fn docker_ui_8_waiting_placeholder_matches_final_title_and_has_no_border() {
     tab.viewer = None;
     tab.archive_preview_tmp = None;
     tab.remote_dir_preview = None;
+    tab.entries[idx].mtime = 1_700_000_000;
     let area = ratatui::layout::Rect::new(0, 0, 80, 12);
     let render_buf = |state: &AppState| {
         let mut terminal =
@@ -4642,9 +4648,21 @@ fn docker_ui_8_waiting_placeholder_matches_final_title_and_has_no_border() {
         .collect::<Vec<_>>()
         .join("\n");
     let compact0: String = all0.chars().filter(|c| !c.is_whitespace()).collect();
-    assert!(compact0.contains("预览准备中"), "占位文案: {all0}");
+    // DOCKER-PREVIEW-ALIGN：等待期与本地同源——逻辑标题 + 方框 + 元数据面板，
+    // 字段取父目录已加载条目（13B、text/md），不显示「预览准备中…」。
+    assert!(
+        compact0.contains("Size")
+            && compact0.contains("13B")
+            && compact0.contains("2023-11-14")
+            && compact0.contains("MIME"),
+        "等待期元数据面板（复用父目录 size/mtime）: {all0}"
+    );
+    assert!(
+        !compact0.contains("预览准备中"),
+        "不再有独立占位文案: {all0}"
+    );
     for ch in ['│', '─', '┌', '┐', '└', '┘'] {
-        assert!(!all0.contains(ch), "占位不应有边框字符 {ch}: {all0}");
+        assert!(all0.contains(ch), "等待期应与最终预览同源方框: {all0}");
     }
     let style_at = |buf: &ratatui::buffer::Buffer, x: u16, y: u16| {
         let c = &buf[(x, y)];
@@ -4833,6 +4851,74 @@ fn docker_ui_8_remote_directory_preview_empty_directory() {
     assert!(!all.contains("预览准备中"));
     for ch in ['│', '─', '┌', '┐', '└', '┘'] {
         assert!(!all.contains(ch), "空目录预览不应有边框 {ch}: {all}");
+    }
+}
+
+#[test]
+fn docker_preview_align_remote_dir_waiting_uses_loading_label() {
+    // DOCKER-PREVIEW-ALIGN：远端目录快照未就绪时沿用无边框逻辑标题 +
+    // VIEW-CONTRACT §7 加载提示，就绪后同区域切换为结构化目录列表。
+    let _guard = crate::theme::TEST_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    crate::theme::reset_active();
+    let (_tmp, mut state) = mock_remote_state();
+    crate::app::exec::remote_enter(&mut state, "dev", std::path::Path::new("/")).unwrap();
+    let docs_idx = state
+        .active_tab()
+        .entries
+        .iter()
+        .position(|e| e.name == "docs")
+        .unwrap();
+    state.active_tab_mut().cursor = docs_idx;
+    state.active_tab_mut().view_mode = true;
+    let area = ratatui::layout::Rect::new(0, 0, 60, 8);
+    let render_all = |state: &AppState| {
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(60, 8)).unwrap();
+        terminal
+            .draw(|f| crate::app::preview::render_view_content(f, state, area))
+            .unwrap();
+        let b = terminal.backend().buffer().clone();
+        let all: String = (0..8u16)
+            .map(|y| remote_preview_row_text(&b, y, 60))
+            .collect::<Vec<_>>()
+            .join("\n");
+        (remote_preview_row_text(&b, 0, 60), all)
+    };
+    let (row0, all0) = render_all(&state);
+    let compact0: String = all0.chars().filter(|c| !c.is_whitespace()).collect();
+    assert!(row0.contains("dev:/docs"), "标题为逻辑远端路径: {row0}");
+    assert!(
+        compact0.contains("加载中"),
+        "目录等待期显示加载提示: {all0}"
+    );
+    assert!(!compact0.contains("预览准备中"), "不再显示独立占位: {all0}");
+    for ch in ['│', '─', '┌', '┐', '└', '┘'] {
+        assert!(!all0.contains(ch), "远端目录等待态不应有方框: {all0}");
+    }
+    let (entries, truncated) = crate::app::exec::remote_dir_preview_snapshot(
+        &mut state,
+        "dev",
+        std::path::Path::new("/docs"),
+    )
+    .unwrap();
+    assert!(
+        state
+            .active_tab_mut()
+            .record_remote_dir_preview_result("dev:/docs".to_owned(), Ok((entries, truncated)))
+            .is_none()
+    );
+    let (row1, all1) = render_all(&state);
+    assert_eq!(row1, row0, "就绪后标题与等待期一致");
+    let compact1: String = all1.chars().filter(|c| !c.is_whitespace()).collect();
+    assert!(all1.contains("notes.md"), "就绪后显示目录条目: {all1}");
+    assert!(
+        !compact1.contains("加载中"),
+        "就绪后不再显示加载提示: {all1}"
+    );
+    for ch in ['│', '─', '┌', '┐', '└', '┘'] {
+        assert!(!all1.contains(ch), "远端目录预览不应有方框: {all1}");
     }
 }
 
@@ -5265,7 +5351,10 @@ fn docker_ui_9_preview_only_renders_current_key() {
     let (row0, all1) = render_all(&state);
     assert!(row0.contains("dev:/readme.md"), "占位标题当前条目: {row0}");
     let compact: String = all1.chars().filter(|c| !c.is_whitespace()).collect();
-    assert!(compact.contains("预览准备中"), "应显示占位: {all1}");
+    assert!(
+        compact.contains("Size") && compact.contains("MIME") && !all1.contains("预览准备中"),
+        "文件等待期应显示同源元数据面板: {all1}"
+    );
     assert!(
         !all1.contains("STALE-DIR-ENTRY"),
         "旧目录快照不得残留: {all1}"
@@ -5292,8 +5381,10 @@ fn docker_ui_9_preview_only_renders_current_key() {
     assert!(state.active_tab().preview_target().is_none());
     let (row0, all3) = render_all(&state);
     assert!(row0.contains("dev:/docs"));
-    let compact: String = all3.chars().filter(|c| !c.is_whitespace()).collect();
-    assert!(compact.contains("预览准备中"));
+    // 目录等待期沿用无边框标题行 + §7 加载提示，不再显示「预览准备中…」。
+    let compact3: String = all3.chars().filter(|c| !c.is_whitespace()).collect();
+    assert!(compact3.contains("加载中"), "目录等待期加载提示: {all3}");
+    assert!(!compact3.contains("预览准备中"));
     assert!(!all3.contains("CURRENT-README-CONTENT"));
 }
 

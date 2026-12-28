@@ -110,20 +110,38 @@ pub(crate) fn render_view_content(
         })
     };
     let Some(path) = path else {
-        // DOCKER-UI-8：占位与最终预览同源标题行（同一逻辑路径 + 焦点样式），
-        // 不画 `view` 边框盒；临时副本/目录快照就绪后同区域切换最终渲染。
+        // DOCKER-PREVIEW-ALIGN：不再渲染独立的无边框「预览准备中…」占位；
+        // 远端/归档等待态与本地预览/目录列表同源，临时副本或目录快照就绪后
+        // 同区域切换最终渲染，key 不匹配时同样只显示当前条目的等待态。
         let title = tab.preview_placeholder_title();
         let focused = preview_pane_focused(state, tab, tab.viewer.as_ref());
+        let focused_item = tab.focused_entries().get(tab.focused_cursor());
+        let remote_dir_wait = matches!(tab.focused_location(), crate::tab::Location::Remote { .. })
+            && focused_item.is_some_and(|i| i.is_dir);
+        if remote_dir_wait {
+            // 远端目录最终是无边框目录列表样式：等待期沿用同标题行 + §7 加载提示。
+            let (_, inner) = render_preview_title_row(frame, area, &title, focused);
+            frame.render_widget(Paragraph::new(preview_loading_label(state, "")), inner);
+            return;
+        }
+        if matches!(
+            tab.focused_location(),
+            crate::tab::Location::Archive { .. } | crate::tab::Location::Remote { .. }
+        ) {
+            // 远端/归档文件（含归档内目录）等待期与本地文件预览同源：逻辑标题 +
+            // 方框 + §9 元数据面板，字段取父目录已加载条目，不访问远端、不读内容。
+            let (show_path, inner) = render_view_box(frame, area, &title, focused);
+            crate::app::metadata_panel::render_entry_metadata_panel(
+                frame,
+                &title,
+                focused_item,
+                inner,
+                show_path,
+            );
+            return;
+        }
         let (_, inner) = render_preview_title_row(frame, area, &title, focused);
-        // ARCHIVE-PREVIEW-2 起归档成员可预览：目标就绪前给中性占位，不再
-        // 误报「归档内预览暂不支持」（远端临时副本同理）。
-        let hint = match tab.focused_location() {
-            crate::tab::Location::Archive { .. } | crate::tab::Location::Remote { .. } => {
-                "预览准备中…"
-            }
-            _ => "无可预览内容",
-        };
-        frame.render_widget(Paragraph::new(hint), inner);
+        frame.render_widget(Paragraph::new("无可预览内容"), inner);
         return;
     };
     render_view_path(frame, state, &path, area, tab.viewer.as_ref());
