@@ -5359,3 +5359,14 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
    opt0 仅编译快（规避 opt1 LLVM inliner SIGSEGV），测试执行反而慢 1.9×，故只用于迭代快检，**不作为提交/发版依据**。
 
 **决策（方案 A）**：编译并行 `-j 4`、测试仍 `--test-threads=1`；迭代 opt0 定向快检、提交前 opt1 全量 L0、发版前 L2 与 CI/release profile 一字不改；口径写入 AGENTS §6.1 与 STATE，避免下一会话回退。不提高 `--test-threads`（现有全局态竞态修隔离成本高），不拆分巨 `src/lib.rs`，不引入 sccache/mold/nextest 或新 `[profile.test]`。
+
+### DOCKER-UI-15 — 容器列表状态栏右段与加载默认排序继承（2026-12-28 用户反馈；评估与决策）
+
+**需求**：容器列表为焦点栏时，状态栏应显示容器排序规则与当前容器信息，而非加载前的目录列表信息；加载默认排序采用目录列表排序规则、不做持久化。
+
+**根因**：`statusline_three_segments` 对 `DockerSelect` 未传 `right_override`，右段仍由 `statusline_file_info_span` 读取 `tab.focused_entries()` 与 `tab.focused_sort()`；`handle_docker_load_result` 直接构造 `DockerListState::new_with_mode`（`sort: None`），容器顺序取 daemon 返回序。
+
+**决策**：
+1. 右段新增 `statusline_docker_info_span`，复用目录列表同源名称预算与日期格式，排序指示沿用 DOCKER-UI-14 字段标签；中段常规态置空避免 `[cur/total]` 重复，三态 badge 不动。
+2. 默认排序由纯函数从 `tab.focused_sort()` 映射（`Natural`→`Name` 简化，无容器自然序比较器；`Ext`→`Image` 对齐 DOCKER-UI-14 第 4 字段），缺省 `name↑`；`Tab.docker_return` 加内存态 sort 字段保 `h` 返回会话排序，不落盘、不写配置项，重载重新继承。
+3. 边界：不改全局 `Keymap`/`SortDialog`、不改目录列表行为、不持久化容器排序。

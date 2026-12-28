@@ -2684,3 +2684,9 @@
 ## BUILD-OPT — 本地 L0 执行口径优化（2026-12-28 用户确认采用方案 A；见 AGENTS §6.1/§6.3 / NOTES 同名节）
 
 - [x] BUILD-OPT-1 本地编译并行 `-j 4`、迭代 opt0 定向快检 / 提交前 opt1 全量 L0、clean 仅 SIGSEGV 恢复；固化到 AGENTS §6.1、STATE、NOTES，不改 Cargo.toml/CI/L2（DOC；2026-12-28 完成：优化口径全量 L0 1298 lib + 14 CLI + harness 十六条全过；本机实测见 NOTES「BUILD-OPT」）。
+
+## DOCKER-UI-15 — 容器列表状态栏右段与加载默认排序继承（2026-12-28 用户反馈；见 SPEC DOCKER-UI-15 / STATUSLINE-CONTRACT §4 / DOCKER-CONTRACT §10.1/§10.11 / NOTES 同名节）
+
+- [x] DOCKER-UI-15-1 `DockerSelect` 状态栏右段显示当前容器信息（名称/镜像、SizeRw、Created）与容器排序指示及 `[cur/total]`，不再显示加载前目录信息；中段常规态去重（见 SPEC DUI15-1；2026-12-28 完成：`docker_ui_15_statusline_shows_container_info_and_sort`；L0 1299 lib + 14 CLI；真实 daemon/终端复验人工 deferred DUI15-M）。
+- [ ] DOCKER-UI-15-2 `:docker` 加载默认排序继承当前焦点目录排序（Name/Natural→Name、Mtime→Created、Size→Size、Ext→Image，缺省 `name↑`），`docker_return` 会话内保序，不做持久化（见 SPEC DUI15-2）。
+- [ ] DOCKER-UI-15-3 回归与文档（STATUSLINE/DOCKER-CONTRACT、SPEC、ACCEPTANCE §268、NOTES/TASKS/STATE/PLAN/GUIDE/help）同步，L0 全过；真实 daemon/终端复验人工 deferred（DUI15-M）。

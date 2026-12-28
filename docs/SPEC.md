@@ -4677,6 +4677,22 @@ append_rules = [
 
 **门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §267 验证。
 
+## DOCKER-UI-15 — 容器列表状态栏右段与加载默认排序继承（2026-12-28 用户反馈；见 STATUSLINE-CONTRACT §4、DOCKER-CONTRACT §10.1/§10.11、NOTES 同名节）
+
+**来源**：用户反馈 `:docker` 容器列表为焦点栏时，状态栏仍显示加载前的目录列表信息与目录排序；并要求加载时默认排序继承目录列表排序规则、不做持久化。
+
+**MUST**
+
+1. **DUI15-1 容器列表状态栏右段**：`DockerSelect` 右段改为容器列表信息——当前高亮容器的 `容器名 (镜像名)`（同源名称预算裁剪）、`SizeRw`（未知 `—`）、`Created`（同源日期格式）、当前容器排序指示与 `[cur/total]`；空结果仅显示排序指示与 `[0/0]`；不再显示加载前目录文件的名称/大小/日期/权限/owner/目录排序。排序指示用 DOCKER-UI-14 字段标签 `name↑/↓`、`mtime↑/↓`、`size↑/↓`、`image↑/↓`，无显式排序 = `name↑`。中段常规态置空去重，搜索/过滤态保留 `/query [cur/total]` / `=query [cur/total]`；三态 badge 不变。
+2. **DUI15-2 加载默认排序继承、不持久化**：`:docker`（含 regular/sudo/merge）后台加载就绪时，读取**当前焦点目录 pane** 的排序 `tab.focused_sort()`（缺省 `name↑`），映射 `Name`/`Natural`→`Name`、`Mtime`→`Created`、`Size`→`Size`、`Ext`→`Image` 并保留 `desc`，先按该规格排序容器再写入 `DockerListState.sort`；`S` 对话框初始高亮/方向随之统一。`h` 从容器根返回列表时在 `Tab.docker_return` 内存中保留本次排序（会话内，不落盘）；重新 `:docker` 重新继承当时焦点目录排序。
+3. **DUI15-3 回归与文档**：TestBackend/纯函数回归覆盖右段容器信息与排序指示、不泄漏目录条目、默认排序映射与继承、`docker_return` 保序；同步 STATUSLINE-CONTRACT/DOCKER-CONTRACT/SPEC/ACCEPTANCE §268/NOTES/TASKS/STATE/PLAN/GUIDE/help；L0 全过。
+
+**SIMPLIFIED**：不新增配置项、CLI 或持久化（config.toml / 会话 / redb 均不写）；`Natural` 映射到 `Name`（容器名无自然序比较器）；`sudo`/`merge` 来源标识仍由列表状态列承担，状态栏右段不重复显示。
+
+**OUT_OF_SCOPE**：改变目录列表排序/状态栏；改变全局 `Keymap`/`SortDialog`；容器排序跨重启或跨 `:docker` 重载持久化。
+
+**门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §268 验证。
+
 ## HELP-VIM — `:help` 对齐 view 模式导航与 Esc 两段语义（2026-12-21 用户确认；见 NOTES「HELP-VIM」）
 
 **来源**：HELP-UX 人工验证通过后，用户要求 `:help` 对齐 vim/view 模式：`gg` 到顶部、`G` 到底部、显示当前行数/总行数；且 `n/N` 循环后 `Esc` 直接退出，应为先清空搜索高亮、再按 `Esc` 才返回。

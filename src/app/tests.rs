@@ -541,6 +541,7 @@ fn badge_flat(lines: &[ratatui::text::Line<'static>]) -> String {
 mod archive_mod;
 mod command_mod;
 mod docker_ui_14_mod;
+mod docker_ui_15_mod;
 mod frecency_mod;
 mod git_mod;
 mod keys_mod;

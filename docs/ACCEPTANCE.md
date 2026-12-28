@@ -2878,3 +2878,10 @@
 - [x] DUI14-3 `ds` 停止、`dr`/`R` 重启、`dd` 停止并删除均走确认；`S` 不再停止；`d` 待决序列超时/取消不残留；`R` 重命名经评估不实现并记录于 NOTES（`docker_ui_14_sort_dialog_key_navigation`；2026-12-28 完成）。
 - [x] DUI14-4 回归与文档同步，L0 全过（2026-12-28：fmt/clippy/build/1298 lib + 14 CLI/`--version`/`--help`/harness）；真实 Docker daemon/终端复验人工 deferred（DUI14-M）。
 - [x] DUI14-M 真实 Docker daemon/终端复验排序（含 image）、`ds`/`dr`/`R` 与确认弹窗列表可见（2026-12-28 用户人工验证通过，对应提交 `5edd746`/`646bb0a`/`30abfe9`）。
+
+## 268. DOCKER-UI-15 — 容器列表状态栏右段与加载默认排序继承（见 SPEC DOCKER-UI-15 / STATUSLINE-CONTRACT §4 / DOCKER-CONTRACT §10.1/§10.11）
+
+- [x] DUI15-1 `DockerSelect` 状态栏右段显示当前容器 `容器名 (镜像名)` + `SizeRw` + `Created` + 容器排序指示 + `[cur/total]`；空结果仅排序指示与 `[0/0]`；不出现加载前目录文件名/权限/owner/目录排序；中段常规态去重、三态 badge 不变（`docker_ui_15_statusline_shows_container_info_and_sort`；2026-12-28 完成）。
+- [ ] DUI15-2 `:docker` 加载默认排序继承焦点目录排序（Name/Natural→Name、Mtime→Created、Size→Size、Ext→Image，缺省 `name↑`），保留 `desc`，先排序后写入 `DockerListState.sort`；`h` 返回经 `docker_return` 保序；不写 config/会话/redb（`docker_ui_15_default_sort_inherits_directory_and_no_persistence`；待验）。
+- [ ] DUI15-3 回归与文档同步，L0 全过；真实 Docker daemon/终端复验人工 deferred（DUI15-M）。
+- [deferred] DUI15-M 真实 Docker daemon/终端复验状态栏容器信息与默认排序继承（人工验收 deferred）。

@@ -3142,6 +3142,47 @@ fn statusline_file_info_span(
     )
 }
 
+/// DOCKER-UI-15 / STATUSLINE-CONTRACT §4：容器列表状态栏右段——
+/// 显示当前高亮容器信息与容器排序指示，不读取加载前目录列表条目。
+fn statusline_docker_info_span(
+    list: &crate::app::docker_ui::DockerListState,
+    width: usize,
+) -> Span<'static> {
+    let date_fmt = if width >= 110 {
+        ListDateFormat::Full
+    } else {
+        ListDateFormat::Short
+    };
+    let name_budget = width.saturating_sub(40).max(12);
+    let name_part = match list.selected() {
+        Some(c) => {
+            let shown = clip_name(&c.display_name(), name_budget);
+            let size = c
+                .size_rw
+                .filter(|&n| n >= 0)
+                .map(|n| crate::tab::format_size(n as u64))
+                .unwrap_or_else(|| "—".to_owned());
+            format!("{shown} {size} {}", date_fmt.text(c.created.max(0) as u64))
+        }
+        None => String::new(),
+    };
+    let total = list.visible_len();
+    let cur = if total == 0 { 0 } else { list.cursor + 1 };
+    let sort = list
+        .sort
+        .map(|s| format!("{}{}", s.field.label(), if s.desc { "↓" } else { "↑" }))
+        .unwrap_or_else(|| "name↑".to_owned());
+    let mut parts = Vec::new();
+    if !name_part.is_empty() {
+        parts.push(name_part);
+    }
+    parts.push(format!("{sort} {cur}/{total}"));
+    Span::styled(
+        format!(" {} ", parts.join(" ")),
+        Style::new().add_modifier(Modifier::DIM),
+    )
+}
+
 /// TUNE-UI-3：状态栏右段排序指示前缀。
 /// 目录列表：首个 SortSpec → `name↑`/`mtime↓` 等（小写英文对齐 TUNE-UI 验收）。
 /// frecency 面板：固定 `frecency↓`（仅降序）。
@@ -5152,9 +5193,9 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         InputMode::HelpSearch { .. } => (String::new(), Vec::new()), // 同上，保持语义一致
         InputMode::DockerSelect(list) => {
             let total = list.visible_len();
-            let cur = if total == 0 { 0 } else { list.cursor + 1 };
             let text = match &list.search {
-                docker_ui::DockerSearchState::Off => format!("{cur}/{total}"),
+                // DOCKER-UI-15：常规态中段置空，位置计数由右段容器信息统一承载。
+                docker_ui::DockerSearchState::Off => String::new(),
                 docker_ui::DockerSearchState::Input { query }
                 | docker_ui::DockerSearchState::Normal { query } => {
                     // DOCKER-UI-12：搜索计数按匹配项而非可见过滤结果（与目录列表同源）。
@@ -5168,6 +5209,7 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                 docker_ui::DockerSearchState::FilterInput { query }
                 | docker_ui::DockerSearchState::Filtered { query } => {
                     let prefix = "=";
+                    let cur = if total == 0 { 0 } else { list.cursor + 1 };
                     if total == 0 {
                         format!("{prefix}{query}  [0/0] 无匹配")
                     } else {
@@ -5284,7 +5326,20 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
     } else {
         msg
     };
-    let status = statusline_three_segments(state, status_area.width, &badge, body, msg, None);
+    let pending_w = state
+        .pending_keys
+        .as_ref()
+        .map_or(0, |p| unicode_width::UnicodeWidthStr::width(p.as_str()) + 1);
+    let right_override = if let InputMode::DockerSelect(list) = mode {
+        Some(statusline_docker_info_span(
+            list,
+            (status_area.width as usize).saturating_sub(pending_w),
+        ))
+    } else {
+        None
+    };
+    let status =
+        statusline_three_segments(state, status_area.width, &badge, body, msg, right_override);
     // M27-2：状态行——vifm 模式套 StatusLine 样式（黑字白底回退）。
     let status_para = if state.config.ui.pane_borders {
         Paragraph::new(status)

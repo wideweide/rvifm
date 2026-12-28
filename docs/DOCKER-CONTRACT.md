@@ -198,6 +198,7 @@
 - `S` 对齐目录列表排序入口：打开容器排序对话框（`j`/`k`/`↑`/`↓` 选字段、`Space` 切换升降序、`Enter` 应用高亮字段、`Esc`/`Ctrl-C` 取消；小写/大写首字母直接应用升序/降序），不改变全局 `Keymap`/`SortDialog`。
 - 四字段（与目录列表位置对齐，第 4 项由 `extension` 改为 `image`）：`name`/`N`（容器名）、`mtime`/`M`（Created 创建时间）、`size`/`S`（SizeRw 可写层大小，未知视 0）、`image`/`I`（镜像名；兼容 `e`/`E` 位置键）；比较用小写文本，升序/降序同目录列表，平手按容器名升序。
 - 排序保存在 `DockerListState`，对话框取消不改变原排序；`/` 搜索、`=` 过滤、容器操作结果、`Tab` 驻留与恢复均保持当前排序；`:docker` 重新加载回到默认列表序。
+- **DOCKER-UI-15 加载默认排序与状态栏**：`:docker`（含 regular/sudo/merge）加载就绪时继承当前焦点目录 pane 的排序 `tab.focused_sort()`（缺省 `name↑`），映射 `Name`/`Natural`→`Name`、`Mtime`→`Created`、`Size`→`Size`、`Ext`→`Image`，保留 `desc`，先排序容器再写入 `DockerListState.sort`；`h` 从容器根返回经 `Tab.docker_return` 内存保序；**不做持久化**（不写 config/会话/redb，重载重新继承当时目录排序）。`DockerSelect` 状态栏右段显示当前容器 `容器名 (镜像名)` / `SizeRw` / `Created` 与容器排序指示及 `[cur/total]`（见 STATUSLINE-CONTRACT §4），不显示加载前目录文件信息。
 - 排序对话框同样不隐藏容器列表（仅 `Clear` 弹窗矩形），所有模式名只显示于状态栏 badge（弹窗为全屏豁免覆盖层，不渲染三段式状态栏）。
 
 ### 10.7 键位冲突审计（作用域仅限容器列表）
