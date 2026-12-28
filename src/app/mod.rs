@@ -1592,6 +1592,117 @@ pub(crate) fn fill_visible_attrs_both(state: &mut AppState, list_h: usize) {
     state.fill_visible_attrs(active_tab, true, right_scroll, list_h);
 }
 
+/// DOCKER-UI-13：当前输入态（`DOCKER SEARCH` / `DOCKER FILTER`）的可编辑 query。
+fn docker_input_query_mut(
+    list: &mut crate::app::docker_ui::DockerListState,
+) -> Option<&mut String> {
+    match &mut list.search {
+        crate::app::docker_ui::DockerSearchState::Input { query }
+        | crate::app::docker_ui::DockerSearchState::FilterInput { query } => Some(query),
+        _ => None,
+    }
+}
+
+/// DOCKER-UI-13：输入变化后的定位——SEARCH incsearch 环绕定位，FILTER 钳制到首条匹配。
+fn docker_ui_12_apply_input_query(
+    list: &mut crate::app::docker_ui::DockerListState,
+    viewport_h: usize,
+    msg: &mut Option<String>,
+) {
+    match &list.search {
+        crate::app::docker_ui::DockerSearchState::Input { .. } => {
+            docker_ui_12_incsearch_jump(list, viewport_h, msg);
+        }
+        crate::app::docker_ui::DockerSearchState::FilterInput { .. } => {
+            list.cursor = 0;
+            list.clamp_cursor();
+            list.adjust_scroll(viewport_h);
+            *msg = None;
+        }
+        _ => {}
+    }
+}
+
+/// DOCKER-UI-12/13：容器列表搜索/过滤输入态按键（从主循环抽出，便于回归）。
+pub(crate) fn handle_docker_input_key(
+    state: &mut AppState,
+    list: &mut crate::app::docker_ui::DockerListState,
+    msg: &mut Option<String>,
+    key: KeyEvent,
+    viewport_h: u16,
+) -> Option<InputMode> {
+    if key.kind != KeyEventKind::Press {
+        return None;
+    }
+    let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+    let vh = viewport_h.saturating_sub(1).max(1) as usize;
+    match key.code {
+        KeyCode::Esc => {
+            match list.search.clone() {
+                crate::app::docker_ui::DockerSearchState::Input { .. } => {
+                    list.cancel_search(vh);
+                }
+                crate::app::docker_ui::DockerSearchState::FilterInput { .. } => {
+                    list.clear_filter_preserve(vh);
+                }
+                _ => {}
+            }
+            *msg = None;
+        }
+        KeyCode::Char('c') if ctrl => {
+            if matches!(
+                list.search,
+                crate::app::docker_ui::DockerSearchState::Input { .. }
+            ) {
+                list.cancel_search(vh);
+            } else {
+                list.clear_filter_preserve(vh);
+            }
+            *msg = None;
+        }
+        KeyCode::Enter => {
+            if list.visible_len() > 0 {
+                match list.search.clone() {
+                    crate::app::docker_ui::DockerSearchState::Input { query } => {
+                        list.search = crate::app::docker_ui::DockerSearchState::Normal { query };
+                    }
+                    crate::app::docker_ui::DockerSearchState::FilterInput { query } => {
+                        list.search = crate::app::docker_ui::DockerSearchState::Filtered { query };
+                    }
+                    _ => {}
+                }
+                *msg = None;
+            }
+        }
+        KeyCode::Tab if !ctrl => {
+            *msg = None;
+            return Some(docker_select_tab_suspend(state, list));
+        }
+        // DOCKER-UI-13：SEARCH/FILTER 输入态所有可打印字符进查询；
+        // `j/k` 不再被截获为导航，仅方向键移动高亮。
+        KeyCode::Down => {
+            list.move_by(1, vh);
+        }
+        KeyCode::Up => {
+            list.move_by(-1, vh);
+        }
+        KeyCode::Backspace => {
+            if let Some(query) = docker_input_query_mut(list) {
+                query.pop();
+            }
+            docker_ui_12_apply_input_query(list, vh, msg);
+        }
+        KeyCode::Char(ch) if !ctrl => {
+            if let Some(query) = docker_input_query_mut(list) {
+                query.push(ch);
+            }
+            docker_ui_12_apply_input_query(list, vh, msg);
+        }
+        _ => {}
+    }
+    None
+}
+
 /// DOCKER-UI-12：容器列表 `/` 搜索输入期 incsearch——输入变化即从进入搜索前
 /// 光标 `search_origin` 环绕定位首个匹配项（无匹配回 origin 并提示）。
 pub(crate) fn docker_ui_12_incsearch_jump(
@@ -3989,81 +4100,10 @@ fn run_with_initial_mode(
                         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
                         let vh = viewport_h.saturating_sub(1).max(1) as usize;
                         if list.search.is_input() {
-                            // S1：实时过滤输入。文本/退格编辑 query；j/k/↑↓ 移动高亮。
-                            match key.code {
-                                KeyCode::Esc => {
-                                    match list.search.clone() {
-                                        docker_ui::DockerSearchState::Input { .. } => {
-                                            // DOCKER-UI-12：Esc 取消搜索并恢复进入前光标。
-                                            list.cancel_search(vh);
-                                        }
-                                        docker_ui::DockerSearchState::FilterInput { query: _ } => {
-                                            list.clear_filter_preserve(vh);
-                                        }
-                                        _ => {}
-                                    }
-                                    msg = None;
-                                }
-                                KeyCode::Char('c') if ctrl => {
-                                    if matches!(
-                                        list.search,
-                                        docker_ui::DockerSearchState::Input { .. }
-                                    ) {
-                                        list.cancel_search(vh);
-                                    } else {
-                                        list.clear_filter_preserve(vh);
-                                    }
-                                    msg = None;
-                                }
-                                KeyCode::Enter => {
-                                    if list.visible_len() > 0 {
-                                        match list.search.clone() {
-                                            docker_ui::DockerSearchState::Input { query } => {
-                                                // DOCKER-UI-12：Enter 提交搜索并保留当前匹配位置。
-                                                list.search =
-                                                    docker_ui::DockerSearchState::Normal { query };
-                                            }
-                                            docker_ui::DockerSearchState::FilterInput { query } => {
-                                                list.search =
-                                                    docker_ui::DockerSearchState::Filtered {
-                                                        query,
-                                                    };
-                                            }
-                                            _ => {}
-                                        }
-                                        msg = None;
-                                    }
-                                }
-                                KeyCode::Tab if !ctrl => {
-                                    // DOCKER-UI-7：S1 保留覆盖层于锚定栏，焦点切到对侧目录。
-                                    let next = docker_select_tab_suspend(&mut state, list);
-                                    mode = next;
-                                    msg = None;
-                                }
-                                KeyCode::Char('j') | KeyCode::Down if !ctrl => {
-                                    list.move_by(1, vh);
-                                }
-                                KeyCode::Char('k') | KeyCode::Up if !ctrl => {
-                                    list.move_by(-1, vh);
-                                }
-                                KeyCode::Backspace => {
-                                    if let docker_ui::DockerSearchState::Input { query } =
-                                        &mut list.search
-                                    {
-                                        query.pop();
-                                    }
-                                    // DOCKER-UI-12：incsearch——输入变化即从 origin 环绕定位匹配。
-                                    docker_ui_12_incsearch_jump(list, vh, &mut msg);
-                                }
-                                KeyCode::Char(ch) if !ctrl => {
-                                    if let docker_ui::DockerSearchState::Input { query } =
-                                        &mut list.search
-                                    {
-                                        query.push(ch);
-                                    }
-                                    docker_ui_12_incsearch_jump(list, vh, &mut msg);
-                                }
-                                _ => {}
+                            if let Some(next) =
+                                handle_docker_input_key(&mut state, list, &mut msg, key, viewport_h)
+                            {
+                                mode = next;
                             }
                         } else {
                             // S0 / S2：先处理 y 前缀第二键。

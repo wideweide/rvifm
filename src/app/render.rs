@@ -811,11 +811,6 @@ pub(crate) fn search_input_spans(query: &str, width: u16) -> Vec<Span<'static>> 
     input_line_spans("/", query, width)
 }
 
-/// DOCKER-UI-12：`=` 过滤输入行与 `/` 搜索共用下划线/闪烁光标组件，仅前缀不同。
-pub(crate) fn filter_input_spans(query: &str, width: u16) -> Vec<Span<'static>> {
-    input_line_spans("=", query, width)
-}
-
 fn input_line_spans(prefix: &str, query: &str, width: u16) -> Vec<Span<'static>> {
     let blink = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -856,19 +851,6 @@ pub(crate) fn render_search_input_line(
 ) {
     frame.render_widget(
         Paragraph::new(Line::from(search_input_spans(query, area.width))).style(style),
-        area,
-    );
-}
-
-/// 用共用组件在给定区域绘制 `=` 过滤输入行。
-pub(crate) fn render_filter_input_line(
-    frame: &mut Frame,
-    area: ratatui::layout::Rect,
-    query: &str,
-    style: Style,
-) {
-    frame.render_widget(
-        Paragraph::new(Line::from(filter_input_spans(query, area.width))).style(style),
         area,
     );
 }
@@ -3257,13 +3239,19 @@ pub(crate) fn render_docker_select_list(
     } else {
         vifm_style("TopLine")
     };
-    // DOCKER-UI-12：`/` 搜索与 `=` 过滤输入行复用目录列表同源组件（下划线 + 闪烁光标）。
+    // DOCKER-UI-13：`/` 搜索态顶部显示下划线输入行；`=` 过滤态顶部保持
+    // `docker://` 并附目录列表同源 `[filter: query]` 标记，`=query` 仅在状态栏中段。
     match &list.search {
         crate::app::docker_ui::DockerSearchState::Input { query } => {
             render_search_input_line(frame, title_area, query, title_style);
         }
-        crate::app::docker_ui::DockerSearchState::FilterInput { query } => {
-            render_filter_input_line(frame, title_area, query, title_style);
+        crate::app::docker_ui::DockerSearchState::FilterInput { query }
+        | crate::app::docker_ui::DockerSearchState::Filtered { query } => {
+            let title = path_line_text_fit("docker://".to_owned(), Some(query), title_area.width);
+            frame.render_widget(
+                Paragraph::new(Line::from(title)).style(title_style),
+                title_area,
+            );
         }
         _ => frame.render_widget(
             Paragraph::new(Line::from("docker://")).style(title_style),
@@ -5108,7 +5096,14 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                     }
                 }
             };
-            ("DOCKER".to_owned(), vec![Span::from(text)])
+            // DOCKER-UI-13：模式名唯一事实来源 STATUSLINE-CONTRACT §3。
+            let badge = match &list.search {
+                docker_ui::DockerSearchState::Input { .. } => "DOCKER SEARCH",
+                docker_ui::DockerSearchState::FilterInput { .. }
+                | docker_ui::DockerSearchState::Filtered { .. } => "DOCKER FILTER",
+                _ => "DOCKER NORMAL",
+            };
+            (badge.to_owned(), vec![Span::from(text)])
         }
         InputMode::DockerPreview { detail, .. } => (
             "DOCKER VIEW".to_owned(),

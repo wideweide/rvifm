@@ -2068,6 +2068,165 @@ fn docker_ui_7_select_tab_keeps_overlay_and_restores_focus() {
 }
 
 #[test]
+fn docker_ui_13_search_accepts_jk_and_filter_accepts_chars() {
+    // DOCKER-UI-13：SEARCH 输入态 j/k 等字符全部进查询；FILTER 输入态可输入过滤内容。
+    let (_tmp, mut state) = make_state(1);
+    let mk = |name: &str, image: &str| crate::remote::docker::DockerContainer {
+        name: name.to_owned(),
+        id: "abcdef0123456789".to_owned(),
+        status: "Up".to_owned(),
+        image: image.to_owned(),
+        created: 86_400,
+        size_rw: Some(2048),
+        run_state: crate::remote::docker::ContainerRunState::Running,
+        source: crate::remote::docker::ContainerSource::Regular,
+    };
+    let mut list = crate::app::docker_ui::DockerListState::new(vec![
+        mk("alpha", "busybox:latest"),
+        mk("jupyter", "python:3"),
+        mk("beta", "alpine:3"),
+    ]);
+    let key = |code| KeyEvent::new(code, KeyModifiers::NONE);
+    list.search = crate::app::docker_ui::DockerSearchState::Input {
+        query: String::new(),
+    };
+    let mut msg = None;
+    for ch in ['j', 'u', 'p'] {
+        let _ = crate::app::handle_docker_input_key(
+            &mut state,
+            &mut list,
+            &mut msg,
+            key(KeyCode::Char(ch)),
+            20,
+        );
+    }
+    assert_eq!(
+        list.search,
+        crate::app::docker_ui::DockerSearchState::Input {
+            query: "jup".to_owned()
+        },
+        "SEARCH 应能输入含 j 的查询词"
+    );
+    assert_eq!(list.cursor, 1, "incsearch 定位到 jupyter");
+    assert_eq!(list.visible_len(), 3, "搜索不缩减列表");
+
+    let mut flist = crate::app::docker_ui::DockerListState::new(vec![
+        mk("alpha", "busybox:latest"),
+        mk("jupyter", "python:3"),
+        mk("beta", "alpine:3"),
+    ]);
+    flist.search = crate::app::docker_ui::DockerSearchState::FilterInput {
+        query: String::new(),
+    };
+    for ch in ['a', '*'] {
+        let _ = crate::app::handle_docker_input_key(
+            &mut state,
+            &mut flist,
+            &mut msg,
+            key(KeyCode::Char(ch)),
+            20,
+        );
+    }
+    assert_eq!(
+        flist.search,
+        crate::app::docker_ui::DockerSearchState::FilterInput {
+            query: "a*".to_owned()
+        },
+        "FILTER 应能输入内容"
+    );
+    assert_eq!(
+        flist.visible_indices(),
+        vec![0, 2],
+        "glob 实时过滤（名称/镜像）"
+    );
+}
+
+#[test]
+fn docker_ui_13_mode_badges_and_filter_title() {
+    // DOCKER-UI-13：三态 badge 与 `=` 过滤标题边界。
+    use crate::remote::docker::{ContainerRunState, ContainerSource};
+    let _guard = crate::theme::TEST_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    crate::theme::reset_active();
+    let (_tmp, state) = make_state(1);
+    let mk = |name: &str| crate::remote::docker::DockerContainer {
+        name: name.to_owned(),
+        id: "abcdef0123456789".to_owned(),
+        status: "Up".to_owned(),
+        image: "busybox:latest".to_owned(),
+        created: 86_400,
+        size_rw: Some(2048),
+        run_state: ContainerRunState::Running,
+        source: ContainerSource::Regular,
+    };
+    let base = crate::app::docker_ui::DockerListState::new(vec![mk("alpha"), mk("beta")]);
+    let draw = |list: crate::app::docker_ui::DockerListState| {
+        let mut t = ratatui::Terminal::new(ratatui::backend::TestBackend::new(120, 10)).unwrap();
+        t.draw(|f| render(f, &state, &InputMode::DockerSelect(list), None))
+            .unwrap();
+        t.backend().buffer().clone()
+    };
+    let row = |b: &ratatui::buffer::Buffer, y: u16| -> String {
+        (0..120u16).map(|x| b[(x, y)].symbol()).collect()
+    };
+    let [_, left, _, _] = crate::app::render::pane_layout(
+        ratatui::layout::Rect::new(0, 0, 120, 10),
+        state.config.ui.layout(),
+        false,
+    );
+
+    let b = draw(base.clone());
+    assert!(
+        row(&b, 9).contains("DOCKER NORMAL"),
+        "常规导航 badge: {}",
+        row(&b, 9)
+    );
+
+    let mut search = base.clone();
+    search.search = crate::app::docker_ui::DockerSearchState::Input {
+        query: "al".to_owned(),
+    };
+    let b = draw(search);
+    assert!(
+        row(&b, 9).contains("DOCKER SEARCH"),
+        "搜索 badge: {}",
+        row(&b, 9)
+    );
+    assert!(
+        row(&b, left.y).starts_with("/al"),
+        "搜索标题行: {}",
+        row(&b, left.y)
+    );
+
+    let mut filter = base;
+    filter.search = crate::app::docker_ui::DockerSearchState::FilterInput {
+        query: "al".to_owned(),
+    };
+    let b = draw(filter);
+    assert!(
+        row(&b, 9).contains("DOCKER FILTER"),
+        "过滤 badge: {}",
+        row(&b, 9)
+    );
+    assert!(
+        row(&b, 9).contains("=al"),
+        "状态栏中段显示 =query: {}",
+        row(&b, 9)
+    );
+    let title = row(&b, left.y);
+    assert!(
+        title.starts_with("docker://"),
+        "顶部标题保持 docker://: {title}"
+    );
+    assert!(
+        title.contains("[filter: al]"),
+        "顶部标题附过滤标记: {title}"
+    );
+    assert!(!title.starts_with('='), "=query 不出现在顶部标题: {title}");
+}
+
+#[test]
 fn docker_detail_load_spawns_without_blocking() {
     // DOCKER-PREVIEW-FIX-2：`w` 详情读取（含 ~1s stats 取样）在后台执行。
     let (_tmp, mut state) = make_state(1);

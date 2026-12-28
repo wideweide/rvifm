@@ -4643,6 +4643,23 @@ append_rules = [
 
 **门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §265 验证。
 
+## DOCKER-UI-13 — 容器列表三态模式与搜索/过滤输入修复（2026-12-28 用户实测；见 STATUSLINE-CONTRACT §3、DOCKER-CONTRACT §10.2、NOTES 同名节）
+
+**来源**：用户实测 DOCKER-UI-12-1/12-2 通过；搜索/过滤仍不对齐：要求显式三态 `DOCKER NORMAL` / `DOCKER SEARCH` / `DOCKER FILTER`；`/` 搜索模式下 `j/k` 被截获为导航导致无法输入；`=` 过滤顶部标题出现 `=query` 且无法输入内容。
+
+**MUST**
+
+1. **DUI13-1 三态模式名与标题边界**：状态栏左段 badge 按容器列表状态显示 `DOCKER NORMAL`（Off/Normal）、`DOCKER SEARCH`（Input）、`DOCKER FILTER`（FilterInput/Filtered）；模式名只出现在状态栏 badge，不写入顶部标题。`=` 过滤态顶部标题保持 `docker://` 并附目录列表同源的 `[filter: query]` 标记，`=query` 仅显示在状态栏中段。
+2. **DUI13-2 `/` 搜索输入修复**：`DOCKER SEARCH` 中所有可打印字符（含 `j/k/n/N/h/l` 等）全部输入查询词并触发 incsearch；仅 `Enter`（提交保留匹配→`DOCKER NORMAL`）、`Esc`/`Ctrl-C`（取消恢复原光标）、`Backspace`、`Tab` 与方向键为控制键；`n/N` 匹配导航在提交后的 `DOCKER NORMAL` 执行；标题栏维持下划线 `/query▋` 输入行。
+3. **DUI13-3 `=` 过滤输入修复**：`DOCKER FILTER` 中字符/退格真正编辑 `FilterInput.query`，输入期按 glob/子串实时过滤并定位可见项；`Enter` 提交、`Esc`/`Ctrl-C` 清除并按容器名恢复高亮；状态栏中段显示 `=query [cur/total]`。
+4. **DUI13-4 回归与文档**：TestBackend/状态回归覆盖三态 badge、`j/k` 可输入、`=` 可输入、标题 `[filter: …]` 与 `=query` 不出现在顶部；同步 STATUSLINE/DOCKER-CONTRACT、SPEC、ACCEPTANCE §266、NOTES/TASKS/STATE/PLAN；L0 全过。
+
+**SIMPLIFIED**：不拆出新的全局 `InputMode` 变体；三态由 `DockerSearchState` 投影到状态栏 badge 与按键分派。
+
+**OUT_OF_SCOPE**：改变普通目录列表的 SEARCH/FILTER 行为；改变 DOCKER-UI-12-1/12-2 已通过项。
+
+**门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §266 验证。
+
 ## HELP-VIM — `:help` 对齐 view 模式导航与 Esc 两段语义（2026-12-21 用户确认；见 NOTES「HELP-VIM」）
 
 **来源**：HELP-UX 人工验证通过后，用户要求 `:help` 对齐 vim/view 模式：`gg` 到顶部、`G` 到底部、显示当前行数/总行数；且 `n/N` 循环后 `Esc` 直接退出，应为先清空搜索高亮、再按 `Esc` 才返回。

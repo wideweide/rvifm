@@ -5313,3 +5313,18 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **回归**：`docker_ui_12_filter_realtime_glob_and_clear_preserves_cursor`、`docker_ui_12_filter_input_line_and_globs`；更新 DOCKER-UI-3 模糊匹配旧断言。
 - **L0 环境坑**：本机 debug 测试链接偶发 rustc SIGSEGV（既有 incremental 敏感问题）；`cargo clean -p rvifm` + `CARGO_INCREMENTAL=0` 复跑全量通过（1292 lib + 14 CLI），fmt/clippy/build/harness/`--version`/`--help` 全过；真实 Docker daemon/终端复验人工 deferred（DUI12-M）。
 
+## DOCKER-UI-13 — 容器列表三态模式与搜索/过滤输入修复（2026-12-28 用户实测）
+
+- **实测结论**：DOCKER-UI-12-1（远端目录预览有边框）、DOCKER-UI-12-2（高亮行状态列保绿）人工复验通过；DOCKER-UI-12-3/4 存在输入态缺陷，用户要求按目录列表提供 `DOCKER NORMAL` / `DOCKER SEARCH` / `DOCKER FILTER` 三态。
+- **复现与根因（FIX）**：
+  1. `src/app/mod.rs` 的 `InputMode::DockerSelect` 输入分支把 `KeyCode::Char('j')|Down`、`KeyCode::Char('k')|Up` 放在 `KeyCode::Char(ch)` 之前直接 `move_by`，导致 `DOCKER SEARCH` 输入态吞掉 `j/k`，无法把它们输入查询词（目录列表 `command_input` 会把所有字符写入查询）。
+  2. 同一分支 `Backspace`/`Char(ch)` 只向 `DockerSearchState::Input { query }` 追加/删除字符，遗漏 `FilterInput { query }`，所以按 `=` 后完全无法输入过滤内容。
+  3. `src/app/render.rs` 的 `render_docker_select_list` 把 `=query▋` 画在顶部标题行，且 `format_mode_badge` 恒返回 `"DOCKER"`；用户确认 `=` 不出现在顶部标题，顶部保持 `docker://` + `[filter: query]`，`=query` 与模式名分别在状态栏中段/左段。
+- **决策（用户确认）**：`DOCKER SEARCH` 所有可打印字符进查询（仅 Enter/Esc/Ctrl-C/Backspace/Tab/方向键控制，`n/N` 在提交后的 `DOCKER NORMAL` 导航）；`DOCKER FILTER` 顶部 `docker://` + `[filter: …]`，状态栏中段 `=query`。
+
+### 落地与验证（2026-12-28）
+
+- **实现**：抽出 `handle_docker_input_key` / `docker_input_query_mut` / `docker_ui_12_apply_input_query`（`src/app/mod.rs`）——`j/k` 不再截获，字符/退格同时编辑 `Input` 与 `FilterInput`，SEARCH 走 incsearch、FILTER 钳制首条匹配；`src/app/render.rs` 状态栏 badge 按 `DockerSearchState` 投影三态，过滤态顶部用 `path_line_text_fit("docker://", Some(query), width)` 输出 `docker://  [filter: query]`，移除顶部 `=` 输入行组件；STATUSLINE-CONTRACT §3 新增三行映射。
+- **回归**：先新增 `docker_ui_13_search_accepts_jk_and_filter_accepts_chars` 与 `docker_ui_13_mode_badges_and_filter_title` 复现两项缺陷（`"up"`≠`"jup"`、badge 恒 `DOCKER`），修复后通过；更新 `docker_ui_12_filter_input_line_and_globs` 断言新标题。
+- **L0**：fmt/clippy/build/1294 lib + 14 CLI 串行（隔离 HOME + `CARGO_INCREMENTAL=0`，期间一次 rustc SIGSEGV 经 `cargo clean -p rvifm` 复跑通过）/`--version`/`--help`/harness 全过；真实 daemon/终端复验人工 deferred（DUI13-M）。
+

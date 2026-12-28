@@ -3672,7 +3672,7 @@ fn docker_ui_12_search_input_line_and_match_highlight() {
 
 #[test]
 fn docker_ui_12_filter_input_line_and_globs() {
-    // DOCKER-UI-12：`=` 过滤输入行与目录列表同源（`=` + 下划线 + 光标），
+    // DOCKER-UI-13：`=` 过滤顶部保持 `docker://  [filter: ...]`，`=query` 仅在状态栏中段，
     // 输入期实时按 glob/子串过滤并保留状态栏计数。
     use crate::remote::docker::{ContainerRunState, ContainerSource};
     let _guard = crate::theme::TEST_LOCK
@@ -3710,13 +3710,10 @@ fn docker_ui_12_filter_input_line_and_globs() {
     let row_text = |y: u16| -> String { (0..120u16).map(|x| b[(x, y)].symbol()).collect() };
     let title = row_text(left.y);
     assert!(
-        title.starts_with("=g*"),
-        "过滤输入行前缀与目录列表同源: {title}"
+        title.starts_with("docker://") && title.contains("[filter: g*]"),
+        "过滤顶部标题保持 docker:// + [filter: ...]: {title}"
     );
-    assert!(
-        b[(left.x, left.y)].modifier.contains(Modifier::UNDERLINED),
-        "过滤输入行下划线同源"
-    );
+    assert!(!title.starts_with('='), "=query 不出现在顶部标题: {title}");
     let body: String = ((left.y + 1)..9u16)
         .map(row_text)
         .collect::<Vec<_>>()
