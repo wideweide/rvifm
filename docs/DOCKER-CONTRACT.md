@@ -234,7 +234,7 @@
 | 异步与加载 | 三种模式均在后台线程读取，命令立即返回加载提示；`sudo`/`merge` 失败给出可读错误，TUI 列表/光标/模式保持加载前状态（不残留半合并结果） |
 | sudo CLI 口径 | 固定 argv：`sudo [-n | -A] docker ps -a --no-trunc --size --format json`；不经 shell、不拼接用户输入；先 `sudo -n` 非交互，检测到需要密码则进入既有 AskPass 输入，确认后 `sudo -A` + `rvifm --askpass` 后台执行；取消无副作用；非 Unix 返回可读不支持 |
 | JSON 解析 | 接受 Docker/Podman 的 JSON 数组或逐行 JSON；字段名称兼容大小写/数组或字符串 `Names`；名称去前导 `/`、缺失回退短 ID；状态映射运行中/已停止/其它；创建时间与大小不可得时显示 `—`，解析失败可读错误不 panic |
-| 合并顺序 | 常规列表在前、sudo 列表在后，各自保持后端返回顺序；不去重；每条目带来源 `Regular`/`Sudo` |
+| 合并顺序 | 常规列表在前、sudo 列表在后，不去重；每条目带来源 `Regular`/`Sudo`；DOCKER-UI-15 起两组各自按继承的默认排序排列（加载时规则见 §10.11） |
 | 来源标识 | DOCKER-UI-11：固定 2 字符状态列左执行状态、右来源标识 `U`（常规）/`S`（sudo）；常规模式右字符为空格；搜索/过滤仅按名称/镜像匹配，不改变来源；来源随 `DockerSelect`/`DockerPreview`/`DockerDormant`/`docker_return` 保持 |
 | 来源访问 | DOCKER-UI-11（取代 DOCKER-UI-10 只读边界）：`sudo` 来源条目与常规来源对齐，进入容器、文件浏览/预览/上传/撤销、`w` 详情、`L` 日志、`s` shell、`dd`/`S`/`R` 均按来源走 `sudo -n docker` CLI；`sudo-docker:<name>` 会话区分常规同名容器；sudo 凭据过期给可读提示需重新认证，不存密码 |
 | 安全 | 不启动 root rvifm 实例、不新增 root 守护进程/常驻 socket；sudo 命令 argv 固定不经 shell；密码只经既有 FIFO/askpass 流程内存传递，不落盘、不写入状态栏/日志 |

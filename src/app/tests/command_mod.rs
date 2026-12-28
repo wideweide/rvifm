@@ -1865,7 +1865,7 @@ fn docker_preview_enter_uses_shared_attach_entry() {
         .docker_return
         .as_ref()
         .expect("应记录 docker_return");
-    assert_eq!(ret.1, 0, "返回索引应对应预览的容器");
+    assert_eq!(ret.cursor, 0, "返回索引应对应预览的容器");
 }
 
 #[test]

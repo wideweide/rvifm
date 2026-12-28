@@ -1881,9 +1881,23 @@ pub(crate) fn handle_docker_load_result(
                 return;
             }
             state.active_tab_mut().docker_dormant = None;
-            *mode = InputMode::DockerSelect(docker_ui::DockerListState::new_with_mode(
-                list_mode, containers,
-            ));
+            // DOCKER-UI-15：加载默认排序继承当前焦点目录 pane（不做持久化）。
+            // DOCKER-UI-10：`merge` 保持常规在前、sudo 在后，各组内按排序规则排。
+            let spec = docker_ui::docker_default_sort_from_tab(state.active_tab());
+            let (mut regular, mut sudo): (Vec<_>, Vec<_>) = containers
+                .into_iter()
+                .partition(|c| c.source != crate::remote::docker::ContainerSource::Sudo);
+            if list_mode == DockerListMode::Merge {
+                docker_ui::sort_docker_containers(&mut regular, spec);
+                docker_ui::sort_docker_containers(&mut sudo, spec);
+                regular.extend(sudo);
+            } else {
+                regular.extend(sudo);
+                docker_ui::sort_docker_containers(&mut regular, spec);
+            }
+            let mut st = docker_ui::DockerListState::new_with_mode(list_mode, regular);
+            st.sort = Some(spec);
+            *mode = InputMode::DockerSelect(st);
             *msg = None;
         }
         Ok(DockerLoadOutcome::SudoPasswordRequired { mode: list_mode }) => {
@@ -5241,13 +5255,17 @@ fn run_with_initial_mode(
                         Outcome::ReopenDockerSelect => {
                             // DOCKER-UI-7：新进入容器列表时清旧驻留状态。
                             state.active_tab_mut().docker_dormant = None;
-                            if let Some((containers, cursor, _, list_mode)) =
-                                state.active_tab_mut().docker_return.take()
-                            {
+                            if let Some(ret) = state.active_tab_mut().docker_return.take() {
                                 let mut st = docker_ui::DockerListState::new_with_mode(
-                                    list_mode, containers,
+                                    ret.mode,
+                                    ret.containers,
                                 );
-                                st.cursor = cursor;
+                                // DOCKER-UI-15：会话内保留本次容器排序（不落盘）。
+                                if let Some(spec) = ret.sort {
+                                    docker_ui::sort_docker_containers(&mut st.containers, spec);
+                                    st.sort = Some(spec);
+                                }
+                                st.cursor = ret.cursor;
                                 st.clamp_cursor();
                                 // DOCKER-PREVIEW-SYNC-2：返回容器列表时若预览仍开，
                                 // 立即加载焦点容器详情，不回落显示物理目录条目预览。

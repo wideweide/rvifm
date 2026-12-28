@@ -2715,7 +2715,11 @@ pub(crate) fn handle_key(
     // DOCKER-UI-2：容器根目录 `h`/← 返回容器列表（进入前保存于 docker_return）。
     if key.kind == KeyEventKind::Press
         && matches!(key.code, KeyCode::Char('h') | KeyCode::Left)
-        && let Some((_, _, base, _)) = state.active_tab().docker_return.clone()
+        && let Some(base) = state
+            .active_tab()
+            .docker_return
+            .as_ref()
+            .map(|r| r.base.clone())
         && let Location::Remote { remote, path } = state.active_tab().focused_location()
         && crate::remote::docker::is_docker_remote(remote)
         && path.as_path() == std::path::Path::new("/")

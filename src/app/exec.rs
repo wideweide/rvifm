@@ -1848,7 +1848,13 @@ pub(crate) fn docker_attach_from_list(
         .focused_location()
         .base_dir()
         .to_path_buf();
-    state.active_tab_mut().docker_return = Some((list.containers.clone(), idx, base, list.mode));
+    state.active_tab_mut().docker_return = Some(crate::app::docker_ui::DockerReturnState {
+        containers: list.containers.clone(),
+        cursor: idx,
+        base,
+        mode: list.mode,
+        sort: list.sort,
+    });
     let res = match source {
         crate::remote::docker::ContainerSource::Regular => docker_attach(state, name),
         crate::remote::docker::ContainerSource::Sudo => docker_attach_sudo(state, name, running),
