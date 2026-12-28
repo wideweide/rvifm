@@ -2678,5 +2678,5 @@
 
 - [x] DOCKER-UI-14-1 确认弹窗不隐藏容器列表：`DockerConfirm`（`dd`/停止/重启）渲染前先绘制锚定栏容器列表，仅 `Clear` 弹窗矩形，取消/失败状态不变；关闭 deferred `DOCKER-UI-5-4`（见 SPEC DUI14-3；2026-12-28 完成：`docker_ui_14_confirm_keeps_container_list_visible`；L0 1295 lib + 14 CLI；真实 daemon/终端复验人工 deferred DUI14-M）。
 - [x] DOCKER-UI-14-2 `S` 排序对话框对齐目录列表：四字段 name/mtime(Created)/size(SizeRw)/image（取代 extension，`i`/`I` 兼容 `e`/`E`），排序保存于 `DockerListState` 并在搜索/过滤/操作后保持（见 SPEC DUI14-1；2026-12-28 完成：`docker_ui_14_sort_image_ordering`、`docker_ui_14_sort_dialog_image_field_and_persistence`、`docker_ui_14_sort_dialog_key_navigation`；L0 1298 lib + 14 CLI；真实 daemon/终端复验人工 deferred DUI14-M）。
-- [ ] DOCKER-UI-14-3 停止/重启键位重排：`ds` 停止、`dr`/`R` 重启、`dd` 不变，`S` 归还排序；评估不实现 `R` 重命名并记入 NOTES；同步契约/验收/help（见 SPEC DUI14-2/4）。
+- [x] DOCKER-UI-14-3 停止/重启键位重排：`ds` 停止、`dr`/`R` 重启、`dd` 不变，`S` 归还排序；评估不实现 `R` 重命名并记入 NOTES；同步契约/验收/GUIDE/help（见 SPEC DUI14-2/4；2026-12-28 完成：`docker_ui_14_sort_dialog_key_navigation` 含 `d` 前缀映射与待决显示；L0 1298 lib + 14 CLI；真实 daemon/终端复验人工 deferred DUI14-M）。
 - [ ] DOCKER-UI-14-M 真实 Docker daemon/终端复验排序（含 image 字段）、`ds`/`dr`/`R` 键位与确认弹窗列表可见（人工验收 deferred）。

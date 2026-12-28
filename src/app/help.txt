@@ -188,6 +188,10 @@ rvifm 帮助（vim 风格文件管理器）
                   一样支持进入、预览、日志、shell 与操作（凭据缓存失效时需重新认证）
   :docker attach <容器名>   进入常规容器根目录（等价 :remote docker://<容器名>；
                   未运行容器只读浏览；容器内路径显示 docker:<名>:/path）
+  容器列表按键  S=排序（name/mtime/size/image，image 按镜像名；首字母直选、
+                  空格换向、Enter 应用）；dd=停止并删除、ds=停止、dr/R=重启
+                  （均确认，弹窗不隐藏列表）；s=shell、L=日志、w=详情、
+                  yy/yc/yn/yf=复制容器名/ID/镜像名/docker://名
   首连指纹确认    strict_host_key = ask|accept|no（缺省 ask：y 接受写入
                   known_hosts / n 拒绝中止；no 等效 known_hosts = false）
   连接增强        ProxyJump（ssh config 透传）/ ssh-agent 认证（SSH_AUTH_SOCK，

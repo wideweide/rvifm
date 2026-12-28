@@ -535,9 +535,13 @@ FTP/WebDAV 纯 std 实现，口令经 AskPass 注入不落盘。
 列表：常规条目在前、sudo 条目在后。列表列布局对齐目录列表：状态列固定 2 字符，
 左字符为执行状态（运行 `●` 绿 / 停止 `○` 灰 / 其它 `◌` 黄），右字符为来源标识
 （`sudo`/`merge` 模式 `U`=常规、`S`=sudo；常规模式留空）。
+容器列表按键对齐目录列表：`S` 打开排序对话框（name / mtime=Created / size=SizeRw /
+image=镜像名，取代目录的 extension；`i`/`I` 直选并兼容 `e`/`E`，`Space` 换向，
+`Enter` 应用）；`dd` 停止并删除、`ds` 停止、`dr`/`R` 重启（均需确认，弹窗不隐藏
+容器列表），`s` shell、`L` 日志、`w` 只读详情；不提供容器重命名。
 sudo 读取先尝试免密 `sudo -n`，需要密码时转入既有密码输入框（Esc 取消、状态不变），
 密码只经内存 FIFO 传递不落盘。进入 sudo 来源容器后使用 `sudo-docker:<名>:/path`
-会话与常规同样的文件浏览/预览/上传/撤销、`w` 详情、`L` 日志、`s` shell 与 `dd`/`S`/`R`
+会话与常规同样的文件浏览/预览/上传/撤销、`w` 详情、`L` 日志、`s` shell 与 `dd`/`ds`/`dr`/`R`
 操作（每步经 `sudo -n docker ...`，依赖 sudo 凭据缓存；过期时状态栏提示重新执行
 `:docker sudo`/`:docker merge` 认证或 `sudo -v`）。
 

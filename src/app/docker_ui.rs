@@ -116,6 +116,20 @@ pub(crate) enum DockerConfirmAction {
     Restart,
 }
 
+/// DOCKER-UI-14：`d` 待决第二键 → 容器确认动作（`dd`/`ds`/`dr`）；
+/// 未命中返回 `None`（取消待决，按键按原语义放行）。
+pub(crate) fn docker_d_second_action(code: KeyCode, ctrl: bool) -> Option<DockerConfirmAction> {
+    if ctrl {
+        return None;
+    }
+    match code {
+        KeyCode::Char('d') => Some(DockerConfirmAction::StopDelete),
+        KeyCode::Char('s') => Some(DockerConfirmAction::Stop),
+        KeyCode::Char('r') => Some(DockerConfirmAction::Restart),
+        _ => None,
+    }
+}
+
 impl DockerConfirmAction {
     pub(crate) fn title(self) -> &'static str {
         match self {

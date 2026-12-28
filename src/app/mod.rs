@@ -4167,18 +4167,7 @@ fn run_with_initial_mode(
                                 docker_ui::DockerListState,
                             )> = None;
                             if !handled && list.d_pending {
-                                let action = match key.code {
-                                    KeyCode::Char('d') if !ctrl => {
-                                        Some(docker_ui::DockerConfirmAction::StopDelete)
-                                    }
-                                    KeyCode::Char('s') if !ctrl => {
-                                        Some(docker_ui::DockerConfirmAction::Stop)
-                                    }
-                                    KeyCode::Char('r') if !ctrl => {
-                                        Some(docker_ui::DockerConfirmAction::Restart)
-                                    }
-                                    _ => None,
-                                };
+                                let action = docker_ui::docker_d_second_action(key.code, ctrl);
                                 if let Some(action) = action {
                                     list.d_pending = false;
                                     list.g_pending = false;

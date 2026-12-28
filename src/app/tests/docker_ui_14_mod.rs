@@ -214,7 +214,40 @@ fn docker_ui_14_sort_dialog_image_field_and_persistence() {
 
 #[test]
 fn docker_ui_14_sort_dialog_key_navigation() {
+    use crate::app::docker_ui::docker_d_second_action;
     use crate::app::{DockerSortDialogOutcome, handle_docker_sort_dialog_key};
+    // DOCKER-UI-14：`d` 前缀族（dd=停止并删除 / ds=停止 / dr=重启），
+    // `S` 不再触发停止，`R` 为重启单键别名。
+    assert_eq!(
+        docker_d_second_action(KeyCode::Char('d'), false),
+        Some(DockerConfirmAction::StopDelete)
+    );
+    assert_eq!(
+        docker_d_second_action(KeyCode::Char('s'), false),
+        Some(DockerConfirmAction::Stop)
+    );
+    assert_eq!(
+        docker_d_second_action(KeyCode::Char('r'), false),
+        Some(DockerConfirmAction::Restart)
+    );
+    assert_eq!(docker_d_second_action(KeyCode::Char('S'), false), None);
+    assert_eq!(docker_d_second_action(KeyCode::Char('R'), false), None);
+    assert_eq!(docker_d_second_action(KeyCode::Char('s'), true), None);
+
+    // `d` 待决前缀在状态栏右段显示。
+    let tmp = TempDir::new().unwrap();
+    let state = crate::state::AppState::new(
+        crate::tab::Tab::from_physical(tmp.path(), Config::default()).unwrap(),
+    );
+    let input = crate::app::InputState::default();
+    let mut list = DockerListState::new(vec![docker_container("a", "nginx:1", 1, None)]);
+    list.d_pending = true;
+    assert_eq!(
+        crate::app::pending_keys_label(&state, &input, &crate::app::InputMode::DockerSelect(list))
+            .as_deref(),
+        Some("d")
+    );
+
     let mut cursor = 0usize;
     let mut desc = false;
     let key = |code: KeyCode| KeyEvent::new(code, KeyModifiers::NONE);
