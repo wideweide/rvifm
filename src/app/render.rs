@@ -3232,10 +3232,16 @@ pub(crate) fn render_docker_select_list(
     } else {
         vifm_style("TopLine")
     };
-    frame.render_widget(
-        Paragraph::new(Line::from("docker://")).style(title_style),
-        title_area,
-    );
+    // DOCKER-UI-12：搜索输入行复用目录列表同源组件（下划线 + 闪烁光标）；
+    // `=` 过滤输入行由 DOCKER-UI-12-4 接同源样式。
+    if let crate::app::docker_ui::DockerSearchState::Input { query } = &list.search {
+        render_search_input_line(frame, title_area, query, title_style);
+    } else {
+        frame.render_widget(
+            Paragraph::new(Line::from("docker://")).style(title_style),
+            title_area,
+        );
+    }
     if pane_area.height <= 1 {
         return;
     }
@@ -3257,6 +3263,8 @@ pub(crate) fn render_docker_select_list(
         _ => inner_w.saturating_sub(5 + LIST_LEADING_BLANK.len()),
     };
     const CONTAINER_ICON: char = '\u{f308}';
+    // DOCKER-UI-12：搜索态高亮匹配子串（黄底黑字，与目录列表同源）。
+    let active_query = list.search_query().map(str::trim).filter(|q| !q.is_empty());
     let visible = list.visible_indices();
     let total = visible.len();
     let view_h = list_area.height as usize;
@@ -3284,8 +3292,22 @@ pub(crate) fn render_docker_select_list(
         let mut spans: Vec<Span<'static>> = vec![
             Span::from(LIST_LEADING_BLANK),
             Span::from(format!("{CONTAINER_ICON} ")),
-            Span::from(clipped.clone()),
         ];
+        match active_query.and_then(|q| crate::tab::match_range(&clipped, q)) {
+            Some((start, end)) => {
+                if start > 0 {
+                    spans.push(Span::from(clipped[..start].to_owned()));
+                }
+                spans.push(Span::styled(
+                    clipped[start..end].to_owned(),
+                    Style::new().fg(Color::Black).bg(Color::LightYellow),
+                ));
+                if end < clipped.len() {
+                    spans.push(Span::from(clipped[end..].to_owned()));
+                }
+            }
+            None => spans.push(Span::from(clipped.clone())),
+        }
         // DOCKER-UI-12：记录状态列 span 区间，高亮时单独保色。
         let mut status_range = 0..0;
         if show_attrs {
@@ -5038,14 +5060,10 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
             let cur = if total == 0 { 0 } else { list.cursor + 1 };
             let text = match &list.search {
                 docker_ui::DockerSearchState::Off => format!("{cur}/{total}"),
-                docker_ui::DockerSearchState::Input { query } => {
-                    if total == 0 {
-                        format!("/{query}  [0/0] 无匹配")
-                    } else {
-                        format!("/{query}  [{cur}/{total}]")
-                    }
-                }
-                docker_ui::DockerSearchState::Normal { query } => {
+                docker_ui::DockerSearchState::Input { query }
+                | docker_ui::DockerSearchState::Normal { query } => {
+                    // DOCKER-UI-12：搜索计数按匹配项而非可见过滤结果（与目录列表同源）。
+                    let (cur, total) = list.search_status(query);
                     if total == 0 {
                         format!("/{query}  [0/0] 无匹配")
                     } else {

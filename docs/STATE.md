@@ -2,16 +2,16 @@
 
 > 本文件是中断恢复的锚点：只回答“现在跑到哪、下一步是什么”。需求定义见 [SPEC.md](SPEC.md)，任务清单见 [TASKS.md](TASKS.md)，决策理由见 [NOTES.md](NOTES.md)，评估结论见 [REVIEW.md](REVIEW.md)。历史批次详情见 TASKS / NOTES 与 git log，本文件不累积流水账。
 
-- **更新时间**：2026-12-28（DOCKER-UI-12 进行中，2/4）
+- **更新时间**：2026-12-28（DOCKER-UI-12 进行中，3/4）
 - **完成口径**：任务列表清空指 `docs/TASKS.md` 中所有任务全部勾选或明确 `deferred`（AGENTS §3 停止条件 4）；此时输出收尾报告并停止，不自动 bump/tag/Release/publish（SPEC REL-8）。M0–M126 及此前维护批次已完成关闭；**v1.7.0 已发布（GitHub Release 三 musl 归档 + SHA256SUMS，2026-12-25；crates.io 仍停 1.6.0）**。
-- **当前阶段**：**DOCKER-UI-12 2/4 完成**（远端目录预览含等待态统一有边框、高亮行状态色保色）；当前执行 `/` 搜索与 `=` 过滤对齐；M0–M126 及此前维护批次已关闭（含 DOCKER-PREVIEW-ALIGN、DOCKER-UI-11..6，详见 TASKS / NOTES / git log）。
-- **已完成**：DOCKER-UI-12-1、DOCKER-UI-12-2、DOCKER-PREVIEW-ALIGN-1；历史批次见 TASKS / NOTES / git log。
-- **当前任务**：`docs/TASKS.md` 第一个未勾任务（DOCKER-UI-12-3）。
-- **下一步**：按 TASKS 顺序完成 DOCKER-UI-12-3 `/` 搜索对齐与 DOCKER-UI-12-4 `=` 过滤对齐；完成后复验真实 Docker daemon/终端（DUI12-M 人工 deferred）。
+- **当前阶段**：**DOCKER-UI-12 3/4 完成**（远端目录预览含等待态统一有边框、高亮行状态色保色、`/` 搜索 incsearch 与 `n/N`）；当前执行 `=` 过滤对齐；M0–M126 及此前维护批次已关闭（含 DOCKER-PREVIEW-ALIGN、DOCKER-UI-11..6，详见 TASKS / NOTES / git log）。
+- **已完成**：DOCKER-UI-12-1、DOCKER-UI-12-2、DOCKER-UI-12-3、DOCKER-PREVIEW-ALIGN-1；历史批次见 TASKS / NOTES / git log。
+- **当前任务**：`docs/TASKS.md` 第一个未勾任务（DOCKER-UI-12-4）。
+- **下一步**：完成 DOCKER-UI-12-4 `=` 过滤对齐；完成后复验真实 Docker daemon/终端（DUI12-M 人工 deferred）。
 - **阻塞项**：无（自动化环境无真实 Docker daemon / 真实终端，相关验收按人工 deferred 记录）。
 - **预算**：控制原则见 AGENTS §3（一轮一任务、只注入相关 SPEC 片段、同一任务 3 轮不过验收即 deferred、预算不足时按 MDO 落地并暂停）。
 - **最近 L1 CI**：tag run `51702702362`（`v1.7.0`）全绿；main run `51701600110`（`608230c`）全绿；DOCKER-UI-11 及 DOCKER-PREVIEW-ALIGN push 的 L1 结论未核对（异步，不阻塞）。
-- **L0 本地门禁**：`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo build`、`cargo test -j 1 -- --test-threads=1`（隔离 HOME：1288 lib + 14 CLI）、`--version`/`--help`、`python3 scripts/harness_check.py .` 全过（DOCKER-UI-12-2 提交前）。
+- **L0 本地门禁**：`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo build`、`cargo test -j 1 -- --test-threads=1`（隔离 HOME：1290 lib + 14 CLI）、`--version`/`--help`、`python3 scripts/harness_check.py .` 全过（DOCKER-UI-12-3 提交前）。
 
 ## 人工 deferred（不阻塞，可随时补验）
 

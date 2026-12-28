@@ -3306,7 +3306,7 @@ fn docker_ui_3_preview_logs_confirm_and_search_rendering() {
     let mut search_mode = InputMode::DockerSelect(search_state);
     let search_all = dump(&search_mode);
     let search_compact = compact(&search_all);
-    assert!(search_all.contains("docker://"), "{search_all}");
+    // DOCKER-UI-12：搜索输入行复用目录列表同源组件（下划线 `/zzz`）。
     assert!(
         search_compact.contains("DOCKER") && search_all.contains("/zzz"),
         "{search_all}"
@@ -3593,4 +3593,79 @@ fn docker_ui_12_highlighted_status_icon_keeps_run_state_color() {
             "来源 S 保色"
         );
     }
+}
+
+#[test]
+fn docker_ui_12_search_input_line_and_match_highlight() {
+    // DOCKER-UI-12：搜索输入行复用目录列表同源组件，匹配片段黄底黑字高亮，
+    // 列表不缩减，状态栏显示匹配计数。
+    use crate::remote::docker::{ContainerRunState, ContainerSource};
+    let _guard = crate::theme::TEST_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    crate::theme::reset_active();
+    let (_tmp, state) = make_state(1);
+    let mk = |name: &str, image: &str| crate::remote::docker::DockerContainer {
+        name: name.to_owned(),
+        id: "abcdef0123456789".to_owned(),
+        status: "Up".to_owned(),
+        image: image.to_owned(),
+        created: 86_400,
+        size_rw: Some(2048),
+        run_state: ContainerRunState::Running,
+        source: ContainerSource::Regular,
+    };
+    let mut list = crate::app::docker_ui::DockerListState::new(vec![
+        mk("alpha", "busybox:latest"),
+        mk("beta", "alpine:3"),
+        mk("gamma", "nginx:latest"),
+    ]);
+    list.search = crate::app::docker_ui::DockerSearchState::Input {
+        query: "al".to_owned(),
+    };
+    list.cursor = 0;
+    let mut t = ratatui::Terminal::new(ratatui::backend::TestBackend::new(120, 10)).unwrap();
+    t.draw(|f| render(f, &state, &InputMode::DockerSelect(list), None))
+        .unwrap();
+    let b = t.backend().buffer().clone();
+    let [_, left, _, _] = crate::app::render::pane_layout(
+        ratatui::layout::Rect::new(0, 0, 120, 10),
+        state.config.ui.layout(),
+        false,
+    );
+    let title_y = left.y;
+    let row_text = |y: u16| -> String { (0..120u16).map(|x| b[(x, y)].symbol()).collect() };
+    let title = row_text(title_y);
+    assert!(title.starts_with("/al"), "搜索输入行标题: {title}");
+    assert!(
+        b[(left.x, title_y)].modifier.contains(Modifier::UNDERLINED),
+        "输入行下划线与目录列表同源"
+    );
+    let list_start = title_y + 1;
+    let alpha_y = (list_start..10u16)
+        .find(|&y| row_text(y).contains("alpha"))
+        .expect("alpha 行可见");
+    let beta_y = (list_start..10u16)
+        .find(|&y| row_text(y).contains("beta"))
+        .expect("beta 行可见");
+    let gamma_y = (list_start..10u16)
+        .find(|&y| row_text(y).contains("gamma"))
+        .expect("gamma 行可见: 搜索不缩减列表");
+    assert_eq!(beta_y, alpha_y + 1);
+    assert_eq!(gamma_y, alpha_y + 2);
+    // 匹配片段（alpha 的 "al"、beta 镜像中的 "al"）黄底黑字。
+    let has_highlight = |y: u16| {
+        (0..120u16).any(|x| {
+            let c = &b[(x, y)];
+            c.bg == Color::LightYellow && c.fg == Color::Black
+        })
+    };
+    assert!(has_highlight(alpha_y), "alpha 匹配高亮");
+    assert!(has_highlight(beta_y), "beta 镜像匹配高亮");
+    assert!(!has_highlight(gamma_y), "gamma 不匹配不高亮");
+    let status = row_text(9); // 状态栏恒在最后一行
+    assert!(
+        status.contains("/al") && status.contains("[1/2]"),
+        "状态栏匹配计数: {status}"
+    );
 }

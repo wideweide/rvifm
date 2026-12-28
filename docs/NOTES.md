@@ -5302,3 +5302,8 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **根因**：`render_docker_select_list` 对选中行统一 `line.style(selected_row_style(focused))`，焦点态 `REVERSED` 传播到状态列单元格；`Style::fg(Green)` 只设置 cell fg，无法抵消单元格上的 `REVERSED`。
 - **修复**：记录状态列 span 区间，选中行在整行反显后仅对状态列两格 patch `remove_modifier(REVERSED)` + 同源高亮背景（焦点 `White`、失焦 `Rgb(40,60,90)`），使 `●/○/◌` 与 `U/S` 在焦点/失焦高亮下均保持自身状态色与无缝背景。
 
+### DUI12-3 落地（2026-12-28）
+
+- **实现**：`DockerListState` 增 `search_origin`、`search_query`/`filter_query`（状态分离）、`search_status`、`find_search_match`、`cancel_search`；`visible_indices` 在 `/` 搜索态返回全量列表；`docker_ui_12_incsearch_jump`（`src/app/mod.rs`）负责输入期环绕定位；`/` 主循环键位改为 incsearch + Enter 提交 + Esc/Ctrl-C 恢复 + `n/N` 匹配导航；`render_docker_select_list` 复用 `render_search_input_line` 与黄底黑字匹配高亮，状态栏计数按匹配项；`search_match_container` 采用 smart-case 子串匹配 `display_name()`（同时覆盖容器名与镜像名）。
+- **回归**：`docker_ui_12_search_incsearch_navigation_and_cancel`、`docker_ui_12_search_input_line_and_match_highlight`，并更新 DOCKER-UI-3 旧模糊过滤断言。L0 全过：1290 lib + 14 CLI。
+

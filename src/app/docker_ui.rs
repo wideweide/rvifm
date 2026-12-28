@@ -189,16 +189,6 @@ pub(crate) enum DockerSearchState {
 }
 
 impl DockerSearchState {
-    pub(crate) fn query(&self) -> Option<&str> {
-        match self {
-            Self::Off => None,
-            Self::Input { query }
-            | Self::Normal { query }
-            | Self::FilterInput { query }
-            | Self::Filtered { query } => Some(query.as_str()),
-        }
-    }
-
     pub(crate) fn is_input(&self) -> bool {
         matches!(self, Self::Input { .. } | Self::FilterInput { .. })
     }
@@ -215,6 +205,8 @@ pub(crate) struct DockerListState {
     pub containers: Vec<DockerContainer>,
     pub scroll: usize,
     pub search: DockerSearchState,
+    /// DOCKER-UI-12：进入 `/` 搜索前的光标，用于 incsearch 环绕起点与 Esc 恢复。
+    pub search_origin: usize,
     pub count: Option<usize>,
     pub g_pending: bool,
     pub y_pending: bool,
@@ -245,9 +237,9 @@ impl DockerListState {
         }
     }
 
-    /// 模糊过滤：query 为空（或非搜索/空串）返回全部下标。
+    /// DOCKER-UI-12：`/` 搜索态（S1/S2）不缩减列表，仅 `=` 过滤态按 query 过滤。
     pub(crate) fn visible_indices(&self) -> Vec<usize> {
-        let q = self.search.query().unwrap_or("").trim();
+        let q = self.filter_query().unwrap_or("").trim();
         if q.is_empty() {
             return (0..self.containers.len()).collect();
         }
@@ -257,6 +249,83 @@ impl DockerListState {
             .filter(|(_, c)| fuzzy_match_container(c, q))
             .map(|(i, _)| i)
             .collect()
+    }
+
+    /// 当前 `/` 搜索 query（仅 S1/S2，不含 `=` 过滤）。
+    pub(crate) fn search_query(&self) -> Option<&str> {
+        match &self.search {
+            DockerSearchState::Input { query } | DockerSearchState::Normal { query } => Some(query),
+            _ => None,
+        }
+    }
+
+    /// 当前 `=` 过滤 query（仅过滤输入/过滤态）。
+    pub(crate) fn filter_query(&self) -> Option<&str> {
+        match &self.search {
+            DockerSearchState::FilterInput { query } | DockerSearchState::Filtered { query } => {
+                Some(query)
+            }
+            _ => None,
+        }
+    }
+
+    /// DOCKER-UI-12：`/` 搜索匹配计数 `(当前匹配序号, 总匹配数)`（与目录列表同源）。
+    pub(crate) fn search_status(&self, query: &str) -> (usize, usize) {
+        let q = query.trim();
+        if q.is_empty() {
+            return (0, 0);
+        }
+        let total = self
+            .containers
+            .iter()
+            .filter(|c| search_match_container(c, q))
+            .count();
+        let cur = self
+            .containers
+            .get(self.cursor)
+            .filter(|c| search_match_container(c, q))
+            .map(|_| {
+                self.containers[..=self.cursor]
+                    .iter()
+                    .filter(|c| search_match_container(c, q))
+                    .count()
+            })
+            .unwrap_or(0);
+        (cur, total)
+    }
+
+    /// DOCKER-UI-12：从 `start` 起环绕查找下一个/上一个匹配项（smart-case）。
+    pub(crate) fn find_search_match(
+        &self,
+        query: &str,
+        start: usize,
+        forward: bool,
+    ) -> Option<usize> {
+        let q = query.trim();
+        let len = self.containers.len();
+        if q.is_empty() || len == 0 {
+            return None;
+        }
+        for i in 0..len {
+            let idx = if forward {
+                (start + i) % len
+            } else {
+                (start + len - i % len) % len
+            };
+            if search_match_container(&self.containers[idx], q) {
+                return Some(idx);
+            }
+        }
+        None
+    }
+
+    /// DOCKER-UI-12：取消搜索并恢复进入前光标（对齐目录列表 Esc 语义）。
+    pub(crate) fn cancel_search(&mut self, viewport_h: usize) {
+        self.search = DockerSearchState::Off;
+        self.cursor = self
+            .search_origin
+            .min(self.containers.len().saturating_sub(1));
+        self.adjust_scroll(viewport_h);
     }
 
     pub(crate) fn visible_len(&self) -> usize {
@@ -350,9 +419,20 @@ pub(crate) fn fuzzy_match(haystack: &str, query: &str) -> bool {
     false
 }
 
-/// 容器名 + 镜像名联合匹配（DOCKER-CONTRACT §10.2）。
+/// 容器名 + 镜像名联合匹配（DOCKER-CONTRACT §10.2，`=` 过滤沿用）。
 pub(crate) fn fuzzy_match_container(c: &DockerContainer, query: &str) -> bool {
     fuzzy_match(&c.name, query) || fuzzy_match(&c.image, query)
+}
+
+/// DOCKER-UI-12：`/` 搜索 smart-case 子串匹配（对齐目录列表 `query_matches`），
+/// 对 `容器名 (镜像名)` 展示文本匹配，同时覆盖容器名与镜像名。
+pub(crate) fn search_match_container(c: &DockerContainer, query: &str) -> bool {
+    let text = c.display_name();
+    if query.chars().any(char::is_uppercase) {
+        text.contains(query)
+    } else {
+        text.to_lowercase().contains(&query.to_lowercase())
+    }
 }
 
 /// 复制键内容（DOCKER-CONTRACT §10.3）：`yy` 容器名、`yc` ID、`yn` 镜像名、`yf` docker://名。
@@ -798,17 +878,66 @@ mod tests {
         assert!(fuzzy_match_container(&c, "webfr"));
         assert!(fuzzy_match_container(&c, "NGINX"));
         assert!(!fuzzy_match_container(&c, "zzz"));
+        assert!(search_match_container(&c, "nginx"));
+        assert!(
+            !search_match_container(&c, "NGINX"),
+            "smart-case 大写区分大小写"
+        );
+        assert!(!search_match_container(&c, "zzz"));
         let mut st = DockerListState::new(vec![c]);
         st.search = DockerSearchState::Input {
             query: "nginx".to_owned(),
         };
+        // DOCKER-UI-12：搜索态不缩减列表，仅高亮/定位匹配项。
         assert_eq!(st.visible_len(), 1);
-        assert_eq!(st.selected().unwrap().name, "web-frontend");
+        assert_eq!(st.search_status("nginx"), (1, 1));
+        assert_eq!(st.find_search_match("nginx", 0, true), Some(0));
         st.search = DockerSearchState::Normal {
             query: "absent".to_owned(),
         };
-        assert_eq!(st.visible_len(), 0);
-        assert!(st.selected().is_none());
+        assert_eq!(st.visible_len(), 1);
+        assert_eq!(st.search_status("absent"), (0, 0));
+        assert_eq!(st.find_search_match("absent", 0, true), None);
+    }
+
+    #[test]
+    fn docker_ui_12_search_incsearch_navigation_and_cancel() {
+        // DOCKER-UI-12：incsearch 从 origin 环绕定位、`n/N` 匹配导航、Esc 恢复。
+        let mut st = DockerListState::new(vec![
+            fixture("aaa", "alpha", "busybox:latest", ContainerRunState::Running),
+            fixture("bbb", "beta", "alpine:3", ContainerRunState::Stopped),
+            fixture("ccc", "gamma", "nginx:latest", ContainerRunState::Running),
+        ]);
+        st.cursor = 1;
+        st.search_origin = 1;
+        st.search = DockerSearchState::Input {
+            query: "al".to_owned(),
+        };
+        let mut msg = None;
+        crate::app::docker_ui_12_incsearch_jump(&mut st, 10, &mut msg);
+        assert_eq!(st.cursor, 1, "输入 al 从 origin 定位首个匹配 beta");
+        assert_eq!(st.visible_len(), 3, "搜索不缩减列表");
+        assert_eq!(st.search_status("al"), (2, 2));
+        assert_eq!(
+            st.find_search_match("al", 2, true),
+            Some(0),
+            "n（从 beta+1）环绕到 alpha"
+        );
+        assert_eq!(
+            st.find_search_match("al", 0, false),
+            Some(0),
+            "N（从 beta-1）到 alpha"
+        );
+        // 无匹配时回 origin 并提示。
+        if let DockerSearchState::Input { query } = &mut st.search {
+            *query = "zzz".to_owned();
+        }
+        crate::app::docker_ui_12_incsearch_jump(&mut st, 10, &mut msg);
+        assert_eq!(st.cursor, 1);
+        assert_eq!(msg.as_deref(), Some("无匹配"));
+        st.cancel_search(10);
+        assert_eq!(st.search, DockerSearchState::Off);
+        assert_eq!(st.cursor, 1, "Esc 恢复进入搜索前光标");
     }
 
     #[test]
@@ -996,19 +1125,22 @@ mod tests {
             query: "nginx".to_owned(),
         };
         st.cursor = 0;
-        assert_eq!(st.visible_len(), 1);
-        assert_eq!(st.selected().unwrap().name, "gamma");
+        assert_eq!(st.visible_len(), 3, "搜索态不缩减列表");
+        assert_eq!(st.find_search_match("nginx", 0, true), Some(2));
+        assert_eq!(st.search_status("nginx"), (0, 1));
+        st.cursor = 2;
+        assert_eq!(st.search_status("nginx"), (1, 1));
+        st.cursor = 0;
         st.search = DockerSearchState::Normal {
             query: "a".to_owned(),
         };
         assert_eq!(st.visible_len(), 3);
+        assert_eq!(st.search_status("a"), (1, 3));
         st.search = DockerSearchState::Normal {
             query: "no-such".to_owned(),
         };
-        assert_eq!(st.visible_len(), 0);
-        st.clamp_cursor();
-        assert_eq!(st.cursor, 0);
-        assert!(st.selected().is_none());
+        assert_eq!(st.visible_len(), 3);
+        assert_eq!(st.search_status("no-such"), (0, 0));
 
         let mut stop = DockerListState::new(vec![
             fixture("aaa", "alpha", "busybox:latest", ContainerRunState::Running),
