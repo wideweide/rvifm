@@ -2667,9 +2667,9 @@
 - [x] DOCKER-UI-12-2 容器列表高亮行执行状态图标与来源标识保持状态色，不被整行反显吞成黑色（见 SPEC DUI12-2；2026-12-28 完成：`docker_ui_12_highlighted_status_icon_keeps_run_state_color`；L0 1288 lib + 14 CLI）。
 - [x] DOCKER-UI-12-3 容器列表 `/` 搜索对齐目录列表：incsearch 高亮定位、`search_input_spans`、`n/N` 环绕匹配导航、Esc 取消恢复（见 SPEC DUI12-3；2026-12-28 完成：L0 1290 lib + 14 CLI）。
 - [x] DOCKER-UI-12-4 容器列表 `=` 过滤对齐目录列表：实时 glob/子串过滤、Esc 清除并保光标、输入行/状态栏同源（见 SPEC DUI12-4；2026-12-28 完成：L0 1292 lib + 14 CLI；真实 Docker daemon/终端复验人工 deferred DUI12-M）。
-- [deferred] DUI12-M 真实 Docker daemon/终端复验容器目录预览边框、高亮状态色与搜索/过滤对齐（人工验收 deferred）。
+- [x] DUI12-M 真实 Docker daemon/终端复验容器目录预览边框、高亮状态色与搜索/过滤对齐（2026-12-28 用户人工验证通过）。
 
 ## DOCKER-UI-13 — 容器列表三态模式与搜索/过滤输入修复（2026-12-28 用户实测；见 SPEC DOCKER-UI-13 / STATUSLINE-CONTRACT §3 / DOCKER-CONTRACT §10.2 / NOTES 同名节）
 
 - [x] DOCKER-UI-13-1 三态 badge `DOCKER NORMAL`/`DOCKER SEARCH`/`DOCKER FILTER` 与 `docker:// [filter: ...]` 标题边界，修复 `/` 搜索吞 `j/k` 与 `=` 过滤无法输入（合并原子提交，见 SPEC DOCKER-UI-13 1–3；2026-12-28 完成：L0 1294 lib + 14 CLI；真实 daemon/终端复验人工 deferred DUI13-M）。
-- [deferred] DUI13-M 真实 Docker daemon/终端复验三态模式与搜索/过滤输入（人工验收 deferred）。
+- [x] DUI13-M 真实 Docker daemon/终端复验三态模式与搜索/过滤输入（2026-12-28 用户人工验证通过：三态模式及 `/`、`=` 操作正常）。

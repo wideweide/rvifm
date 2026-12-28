@@ -5326,5 +5326,6 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 
 - **实现**：抽出 `handle_docker_input_key` / `docker_input_query_mut` / `docker_ui_12_apply_input_query`（`src/app/mod.rs`）——`j/k` 不再截获，字符/退格同时编辑 `Input` 与 `FilterInput`，SEARCH 走 incsearch、FILTER 钳制首条匹配；`src/app/render.rs` 状态栏 badge 按 `DockerSearchState` 投影三态，过滤态顶部用 `path_line_text_fit("docker://", Some(query), width)` 输出 `docker://  [filter: query]`，移除顶部 `=` 输入行组件；STATUSLINE-CONTRACT §3 新增三行映射。
 - **回归**：先新增 `docker_ui_13_search_accepts_jk_and_filter_accepts_chars` 与 `docker_ui_13_mode_badges_and_filter_title` 复现两项缺陷（`"up"`≠`"jup"`、badge 恒 `DOCKER`），修复后通过；更新 `docker_ui_12_filter_input_line_and_globs` 断言新标题。
-- **L0**：fmt/clippy/build/1294 lib + 14 CLI 串行（隔离 HOME + `CARGO_INCREMENTAL=0`，期间一次 rustc SIGSEGV 经 `cargo clean -p rvifm` 复跑通过）/`--version`/`--help`/harness 全过；真实 daemon/终端复验人工 deferred（DUI13-M）。
+- **L0**：fmt/clippy/build/1294 lib + 14 CLI 串行（隔离 HOME + `CARGO_INCREMENTAL=0`，期间一次 rustc SIGSEGV 经 `cargo clean -p rvifm` 复跑通过）/`--version`/`--help`/harness 全过。
+- **人工验证（2026-12-28，用户）**：DOCKER-UI-12-1 目录预览有边框、DOCKER-UI-12-2 高亮状态列保持绿色均通过；DOCKER-UI-13 三态模式（`DOCKER NORMAL`/`DOCKER SEARCH`/`DOCKER FILTER`）及 `/`、`=` 操作正常；关闭 DUI12-M 与 DUI13-M 人工 deferred。
 

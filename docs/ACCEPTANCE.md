@@ -2861,7 +2861,7 @@
 - [x] DUI12-3 容器列表 `/` 搜索 incsearch 高亮与环绕定位、输入行统一样式、Enter 提交、Esc 取消恢复、`n/N` 环绕导航匹配项且无搜索时提示（`docker_ui_12_search_incsearch_navigation_and_cancel`、`docker_ui_12_search_input_line_and_match_highlight`；2026-12-28 完成）。
 - [x] DUI12-4 容器列表 `=` 过滤输入期实时生效（glob/子串、容器名+镜像名）、Esc/Ctrl-C 清除并保光标、输入行与状态栏同源且与 `/` 搜索互不干扰（`docker_ui_12_filter_realtime_glob_and_clear_preserves_cursor`、`docker_ui_12_filter_input_line_and_globs`；2026-12-28 完成）。
 - [x] DUI12-5 回归与文档同步，L0 全过（2026-12-28：fmt/clippy/build/1292 lib + 14 CLI/`--version`/`--help`/harness）；真实 Docker daemon/终端复验人工 deferred（DUI12-M）。
-- [deferred] DUI12-M 真实 Docker daemon/终端复验容器目录预览边框、高亮状态色、搜索与过滤对齐（人工验收 deferred）。
+- [x] DUI12-M 真实 Docker daemon/终端复验容器目录预览边框、高亮状态色、搜索与过滤对齐（2026-12-28 用户人工验证通过）。
 
 ## 266. DOCKER-UI-13 — 容器列表三态模式与搜索/过滤输入修复（见 SPEC DOCKER-UI-13 / STATUSLINE-CONTRACT §3 / DOCKER-CONTRACT §10.2）
 
@@ -2869,4 +2869,4 @@
 - [x] DUI13-2 `DOCKER SEARCH` 中 `j/k/n/N/h/l` 等字符全部进入查询并 incsearch，仅 Enter/Esc/Ctrl-C/Backspace/Tab/方向键控制；`n/N` 在提交后的 `DOCKER NORMAL` 导航匹配（`docker_ui_13_search_accepts_jk_and_filter_accepts_chars`、`docker_ui_12_search_incsearch_navigation_and_cancel`；2026-12-28 完成）。
 - [x] DUI13-3 `DOCKER FILTER` 中字符/退格真正编辑 query 并实时过滤，状态栏中段显示 `=query [cur/total]`；Esc/Ctrl-C 清除并保光标（`docker_ui_13_search_accepts_jk_and_filter_accepts_chars`、`docker_ui_12_filter_realtime_glob_and_clear_preserves_cursor`；2026-12-28 完成）。
 - [x] DUI13-4 回归与文档同步，L0 全过（2026-12-28：fmt/clippy/build/1294 lib + 14 CLI/`--version`/`--help`/harness）。
-- [deferred] DUI13-M 真实 Docker daemon/终端复验三态模式与搜索/过滤输入（人工验收 deferred）。
+- [x] DUI13-M 真实 Docker daemon/终端复验三态模式与搜索/过滤输入（2026-12-28 用户人工验证通过：三态模式及 `/`、`=` 操作正常）。
