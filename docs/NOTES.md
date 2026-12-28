@@ -5339,6 +5339,7 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 2. **停止/重启键位（`d` 前缀族）**：`dd` 停止并删除（不变）、`ds` 停止、`dr` 重启 + `R` 单键别名。vim/vifm 中 `d` 前缀归组破坏性/生命周期操作（`dd`/`DP`/`dp`/`do` 同理），`S` 归还排序，`s`=shell、`L`=日志、`w`=详情预览均不变；`d` 待决前缀在状态栏右段显示，超时/取消不残留状态。
 3. **弹窗不隐藏列表根因**：`src/app/render.rs` 的 `InputMode::DockerConfirm` 分支仅绘制居中弹窗并提前 `return`，而 `render_docker_select_list` 位于其后的 `DockerSelect`/dormant 分支，导致确认期间锚定栏回到目录列表（容器列表消失）。修复为在弹窗前先绘制锚定栏容器列表、仅 `Clear` 弹窗矩形（与目录列表删除确认/排序对话框同源）；同时关闭历史 deferred `DOCKER-UI-5-4`。
 4. **排序字段**：与目录列表 4 字段位置一一对应，`name`（容器名）、`mtime`（Created）、`size`（SizeRw）、`image`（镜像名，取代 `extension`；`i`/`I` 直选并兼容 `e`/`E` 位置键），排序挂在 `DockerListState`（会话内，不跨 `:docker` 重载），不新增全局 `Action`/`SortField`。
+- **人工验证（2026-12-28，用户）**：真实终端复验通过（排序含 image 字段、`ds`/`dr`/`R` 键位、确认弹窗不隐藏容器列表），对应提交 `5edd746`/`646bb0a`/`30abfe9`；关闭 DUI14-M 人工 deferred。
 
 ### BUILD-OPT — 本地 L0 执行口径优化（2026-12-28 用户确认方案 A）
 
