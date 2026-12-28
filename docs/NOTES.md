@@ -5403,3 +5403,37 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **B（换本机/新装 toolchain，独立 target）**：`1.95.0` 被 `unrar-rs@0.16.11 requires rustc 1.97.1` 拒绝；`1.100.0` 安装损坏（`missing manifest`、clippy-driver 缺 `librustc_driver`）；新装当前最新 stable `1.101.0` 的 clippy 冷过（1m52s），但 `cargo build` 在 `pdf-inspector`（`[profile.dev.package.pdf-inspector] opt-level = 2`）确定性 ICE（`exported_generic_symbols`），连续两次复现。故方案 1（换工具链）不可行，除非改 Cargo.toml profile 或降级依赖（超出本地提速范围）。
 
 **决策（方案 2）**：固定同一 opt1 profile，全步与迭代统一 `CARGO_INCREMENTAL=0` + `-j 4`，不再用 opt0 定向快检；保留 `scripts/l0.sh --bg`/`--status`/`--doc-only` 护栏与 `cargo clean -p rvifm` 故障恢复。不改 Cargo.toml/CI/L2。
+
+### 2026-12-28 需求蒸馏与评估 — DOCKER-UI-17 / MATCH-HILITE-1 / SEARCH-ALIGN-1 / EXT-TITLE-1 / PDF-OPT-1
+
+**蒸馏结果**：按 §8.2 投递 REQ→SPEC（5 节）、SEQ→PLAN/TASKS（5 批次 14 项）、HOW→ACCEPTANCE（§271–§275）、WHY→本段；契约同步边界见各 SPEC 节。编号冲突检查：`DOCKER-UI-17`/`MATCH-HILITE-1`/`SEARCH-ALIGN-1`/`EXT-TITLE-1`/`PDF-OPT-1` 零命中。按 TASKS 顺序依次自动执行；仅 `SEARCH-ALIGN-1-3` 明确待用户确认键表（见下），其余不暂停。
+
+**评估要点**：
+1. **DOCKER-UI-17**：DOCKER-UI-16-2 镜像用 `DarkGray`+`DIM` 偏暗；改为运行中名称主题亮色、停止名称低一档亮色、镜像 `Color::Gray`（或主题次前景）提亮，仍保持「容器名 > 镜像名」与焦点行反显对比度。
+2. **MATCH-HILITE-1**：VIEW 查看器已对当前匹配行 `overlay_query_spans_bold`（黄底黑字 + BOLD + `▶` gutter），其它匹配仅黄底；grep/结果列表则靠 `List::highlight_style(REVERSED)` 造成焦点行整行反转（匹配片段被吞色风险）。统一抽 `query_match_style(is_current)`，两级语义一致，避免各视图各自实现。
+3. **SEARCH-ALIGN-1 现状核对**：
+   - 鼠标点击：`O`/`:find`（LiveFind）与目录列表已实现「单击未聚焦行高亮、再击已聚焦行（含双击第二击）跳转」；`o`（`pane_frecency`）当前**首击即跳转**（`src/app/keys.rs:5162`），是主要未对齐点。
+   - `v/t/J/K` 与多选删除：LiveFind S2 已实现，多选删除走 `InputMode::ConfirmLiveFindDelete` → `render_confirm`（与目录列表同一组件，含 j/k、滚动条、条目数）；但确认/取消后无条件回 `InputMode::Normal`（应返回 LiveFind S2），且 cursor 未钳制到 `paths.len()-1`。grep 展开匹配行层不支持多选（按 `zc` 折叠到文件层后支持）。
+   - `e` 编辑：LiveFind S2 **未绑定**（目录列表 `e` = `Action::OpenEditor`）；需用户确认下方全表后实现「优先新窗口编辑、不覆盖 rvifm」。
+4. **EXT-TITLE-1**：`tmux_window_args_with_dir` 未传 `-n <title>`，screen 固定 `-t rvifm`；`gi`/`gitui` 复用同一入口导致标题停留在 fish/zsh。新增带 title 变体，标题取 `find_git_tui()` 探测结果（lazygit/ziggity/gitui）。
+5. **PDF-OPT-1 实测诊断**：
+   - `PDF_PREVIEW_MAX_BYTES = 64 MiB` 用于 `is_oversized_pdf`（钳页码为 0、总页数压成 1），与「每次仅渲染当前页」的能耗理由冲突，取消页数限制但保留 exprim `MAX_INPUT_BYTES` 栅格化输入护栏。
+   - `preview_pdf` 机制：先 `pdf-inspector` 文本提取 → 根据 `PdfType`/`has_encoding_issues`/空 markdown 判 `NeedsVisual` → `cached_visual_pngs` 调 exprim（仅 `pdf-visual`）→ `pdftoppm` → `mutool` → 临时 PNG → `ImageEngine` 解码渲染；本机 `pdftoppm`/`convert`/`gs` 均存在，三份样例用 `pdftoppm -r 72` 均可正常产出 44–48KiB PNG。
+   - 三份样例实测 `preview_pdf` 均返回**有效 `Text`**（768/698/698 字节，中文正常），`pdftotext` 亦正常；故「显示页数但无具体内容」的根因不在文本提取，而在视觉分支（`pdf_prefer_image=true` 默认）产出/解码路径覆盖或空白渲染。修复方向：视觉 PNG 为空/解码失败/空白时回退 `PdfPreview::Text` 文本查看器（支持 `j/k`、`gg/G`、`/`、`n/N`、`:N`）。ImageMagick `convert` 并非更快的 PDF 栅格化后端（内部通常再调 Ghostscript），不作为默认链；仅评估 pdftoppm 低 DPI 首帧与缓存/异步。
+
+#### SEARCH-ALIGN-1 操作键核对表（S2 搜索结果 Normal，待用户确认后再实现 SA1-3）
+
+现有绑定（`src/app/keys.rs::live_find_key`）：
+
+| 类别 | 现有键 | 与目录列表对齐情况 |
+|---|---|---|
+| 导航 | `j/k`/`↓/↑`、`Ctrl-d`/`Ctrl-u`、`gg`/`Ngg`/`G`/`NG`、数字前缀 | 已对齐 |
+| 退出/重搜 | `Esc`/`Ctrl-C` 退出、`/` 重搜（grep 折叠 `zc`） | 已对齐（`:` 在结果内禁用） |
+| 预览 | `w` 开关预览、`Tab` 进入查看区（须先 `w`） | 已对齐 |
+| 选择 | `v` Visual、`t` tag、`J`/`K` 连续标记 | 已对齐（grep 展开行层禁多选） |
+| 复制 | `yy` 路径、`yn` basename、`yf` 全路径、`yc` 文件对象、`yC` 内容（支持 Visual/tag/计数） | 已对齐 |
+| 删除 | `dd` 确认删除当前、`D` 永久删除当前、`d` 多选确认（grep 只读） | 已对齐（确认返回需修） |
+| 撤销 | `u`（`:replace` 会话撤销） | 已对齐 |
+| 跳转 | `l`/`Enter` 执行跳转 | 已对齐 |
+
+目录列表有而 S2 **未绑定**（候选新增，待确认）：`e` 编辑（新窗口优先）、`p`/`P` 粘贴、`cw`/`cc`/`I`/`A`/`R` 重命名族、`gi` git TUI、`Ctrl-G` 文件详情、`s` shell、`L` 日志、`=` 过滤、`=`/`<`/`>`、`:compare`、`:archive`、`yy`+`p` 组合、`v`+`y/d` 等（其中 `v+y`/`v+d` 已通过 Visual 分支部分支持）。**请确认 S2 需要开放哪些键**；建议最小集仅新增 `e`（新窗口编辑），其余保持只读结果视图边界，避免误操作真实文件。

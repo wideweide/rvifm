@@ -3261,6 +3261,40 @@ pub(crate) fn statusline_three_segments(
     Line::from(spans)
 }
 
+/// DOCKER-UI-17：名称列三级亮度/颜色——运行中容器名带色加粗 > 已停止容器名低亮度灰 >
+/// 镜像名灰（较 DOCKER-UI-16 的 DarkGray+DIM 提亮一档）；焦点反显行不硬编码暗前景。
+fn docker_name_styles(
+    run_state: crate::remote::docker::ContainerRunState,
+    is_cursor: bool,
+    dark: bool,
+) -> (Style, Style) {
+    use crate::remote::docker::ContainerRunState;
+    let name = if is_cursor {
+        match run_state {
+            ContainerRunState::Stopped => Style::new().add_modifier(Modifier::DIM),
+            _ => Style::new().add_modifier(Modifier::BOLD),
+        }
+    } else {
+        match run_state {
+            ContainerRunState::Running => Style::new()
+                .fg(if dark {
+                    Color::LightGreen
+                } else {
+                    Color::Green
+                })
+                .add_modifier(Modifier::BOLD),
+            ContainerRunState::Stopped => Style::new().fg(Color::Gray),
+            ContainerRunState::Other => Style::new().fg(Color::Yellow).add_modifier(Modifier::BOLD),
+        }
+    };
+    let image = if is_cursor {
+        Style::new().add_modifier(Modifier::DIM)
+    } else {
+        Style::new().fg(Color::DarkGray)
+    };
+    (name, image)
+}
+
 /// 容器列表锚定栏区域（DockerSelect / DockerConfirm / 排序对话框同源）。
 fn docker_select_pane_area(area: ratatui::layout::Rect, state: &AppState) -> ratatui::layout::Rect {
     let [_, left, right, _] = pane_layout(area, state.config.ui.layout(), false);
@@ -3318,6 +3352,7 @@ pub(crate) fn render_docker_select_list(
         ..pane_area
     };
     let inner_w = list_area.width as usize;
+    let dark = crate::theme::active_variant() != opaline::schema::ThemeVariant::Light;
     let narrow = state.config.ui.narrow_threshold > 0
         && frame.area().width < state.config.ui.narrow_threshold;
     let date_fmt = list_date_format(inner_w);
@@ -3360,24 +3395,14 @@ pub(crate) fn render_docker_select_list(
             Span::from(LIST_LEADING_BLANK),
             Span::from(format!("{CONTAINER_ICON} ")),
         ];
-        // DOCKER-UI-16：名称列拆段——突出容器名、镜像名灰度；已停止容器名称
-        // 比运行中略降一档亮度（DIM，不做整行全灰度）。
+        // DOCKER-UI-16/17：名称列拆段——运行中容器名带色加粗、已停止低亮度灰、
+        // 镜像名灰（提亮一档）；焦点行反显下保对比度。
         let (name_text, image_text) = match clipped.split_once(" (") {
             Some((n, rest)) => (n.to_owned(), format!(" ({rest}")),
             None => (clipped.clone(), String::new()),
         };
         let is_cursor = pos == list.cursor;
-        let name_style = if c.run_state == crate::remote::docker::ContainerRunState::Stopped {
-            Style::new().add_modifier(Modifier::DIM)
-        } else {
-            Style::default()
-        };
-        // 焦点行反显下不硬编码暗前景，避免反显后对比度反转。
-        let image_style = if is_cursor {
-            Style::new().add_modifier(Modifier::DIM)
-        } else {
-            Style::new().fg(Color::DarkGray).add_modifier(Modifier::DIM)
-        };
+        let (name_style, image_style) = docker_name_styles(c.run_state, is_cursor, dark);
         let match_range = active_query.and_then(|q| crate::tab::match_range(&clipped, q));
         for (offset, part, base) in [
             (0, name_text.as_str(), name_style),

@@ -2709,3 +2709,32 @@
 ## BUILD-OPT-3 — 固定 opt1 统一执行口径（2026-12-28 用户确认方案 2；见 AGENTS §6.1 / NOTES「BUILD-OPT」）
 
 - [x] BUILD-OPT-3 本地 clippy/build/test 与迭代定向全步统一 opt1 + `CARGO_INCREMENTAL=0` + `-j 4`，不再切换 opt0 档位；记录 A/B 实测与方案 1 不可行结论（DOC；2026-12-28 完成：`scripts/l0.sh --bg` + `--status` 热态 1302 lib + 14 CLI 全过，约 1m32s）。
+
+## DOCKER-UI-17 — 容器名称与镜像名配色调优（2026-12-28 用户反馈；见 SPEC DOCKER-UI-17 / DOCKER-CONTRACT §10.1 / NOTES 同名节）
+
+- [x] DOCKER-UI-17-1 运行中容器名加色、已停止名称低亮度一档、镜像名灰度上调一档，保持焦点行对比度与搜索/状态列保色（见 SPEC DUI17-1；2026-12-28 完成：`docker_ui_17_name_image_and_stopped_color_hierarchy`；真实终端配色人工 deferred DUI17-M）。
+- [x] DOCKER-UI-17-2 TestBackend 回归、DOCKER-CONTRACT/SPEC/ACCEPTANCE §271/NOTES/TASKS/STATE/PLAN 同步，L0 全过（待 `--status`）；真实终端配色人工 deferred（DUI17-M）。
+
+## MATCH-HILITE-1 — 当前焦点匹配高亮全局统一（2026-12-28 用户要求；见 SPEC MATCH-HILITE-1 / VIEW-CONTRACT / SEARCH-CONTRACT / NOTES 同名节）
+
+- [ ] MATCH-HILITE-1-1 统一两级高亮契约：焦点匹配 = 黄底黑字 + BOLD（+ 当前行指示），其它匹配 = 黄底黑字；覆盖 VIEW 文本/.md、grep、O/:find、o、目录与 Docker 列表（见 SPEC MH1-1/2）。
+- [ ] MATCH-HILITE-1-2 回归与契约/文档同步（VIEW/SEARCH-CONTRACT、SPEC、ACCEPTANCE §272、NOTES/TASKS/STATE/PLAN），L0 全过。
+
+## SEARCH-ALIGN-1 — `o`/`O`/`:find` 对齐目录列表（2026-12-28 用户反馈；见 SPEC SEARCH-ALIGN-1 / SEARCH-CONTRACT §4 / NOTES 同名节）
+
+- [ ] SEARCH-ALIGN-1-1 `o` 面板鼠标单击高亮选中、再击/双击跳转，与 `O`/`:find`/目录列表一致（见 SPEC SA1-1）。
+- [ ] SEARCH-ALIGN-1-2 搜索结果 S2 `v/t/J/K` 多选语义与删除确认对齐目录列表，修正 `ConfirmLiveFindDelete` 返回结果与 cursor 钳制（见 SPEC SA1-2）。
+- [ ] SEARCH-ALIGN-1-3 列出 S2 全部操作键待用户确认后实现 `e` 新窗口编辑（见 SPEC SA1-3 / NOTES 操作键核对表；**待用户确认**）。
+- [ ] SEARCH-ALIGN-1-4 回归与契约/文档同步，L0 全过；真实终端复验人工 deferred（SA1-M）。
+
+## EXT-TITLE-1 — 外部新窗口启动前设置标题（2026-12-28 用户反馈；见 SPEC EXT-TITLE-1 / NOTES 同名节）
+
+- [ ] EXT-TITLE-1-1 tmux `-n <title>` / screen `-t <title>` 先于命令生效，`gi`/`gitui` 传入实际探测的 git TUI 名（见 SPEC ET1-1）。
+- [ ] EXT-TITLE-1-2 参数构造回归与文档同步，L0 全过；真实 tmux/screen 复验人工 deferred（ET1-M）。
+
+## PDF-OPT-1 — PDF 大小护栏取消与文本/视觉渲染修复（2026-12-28 用户反馈；见 SPEC PDF-OPT-1 / NOTES 同名节）
+
+- [ ] PDF-OPT-1-1 取消 64 MiB「仅预览一页/禁用翻页」限制，每帧按当前页渲染（见 SPEC PO1-1）。
+- [ ] PDF-OPT-1-2 诊断 `w` 首触渲染机制与耗时，评估低风险提速途径（不引入必需依赖）（见 SPEC PO1-2）。
+- [ ] PDF-OPT-1-3 视觉失败/空白时回退 `PdfPreview::Text` 文本组件，三份样例可预览并支持查看器跳转/搜索快捷键（见 SPEC PO1-3）。
+- [ ] PDF-OPT-1-4 回归与文档同步，L0 全过；三份真实样例与首触耗时人工/实机复验 deferred（PO1-M）。

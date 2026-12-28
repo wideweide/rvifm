@@ -4793,3 +4793,83 @@ append_rules = [
 **OUT_OF_SCOPE**：改变归档打开阈值、撤销/存储语义、64MB 内存护栏本身。
 
 **门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §236 验证。
+
+## DOCKER-UI-17 — 容器名称与镜像名配色调优（2026-12-28 用户反馈；见 DOCKER-CONTRACT §10.1、NOTES 同名节）
+
+**来源**：用户实测 DOCKER-UI-16-2 后反馈「镜像名灰度太暗」；要求运行中容器名称加颜色、未运行低亮度颜色、镜像名调高亮度。
+
+**MUST**
+
+1. **DUI17-1 名称/镜像亮度层次**：运行中容器名称使用醒目前景色（主题高亮/绿色系，不只靠状态图标）；已停止容器名称用较低亮度颜色但保持可读（比运行名称暗一档，非全灰度）；镜像名灰度上调一档（高于 DOCKER-UI-16-2 的 `DarkGray`+`DIM`，用 `Color::Gray` 或同源主题次前景，保留与容器名的主次差）。
+2. **DUI17-2 保色与回归**：焦点行 `REVERSED` 下不产生黑底黑字或低对比；`/` 搜索匹配高亮、状态列 `●/○/◌` 与 `U/S` 保色、窄栏截断预算不退化；TestBackend 回归覆盖三类文本前景/修饰差异；同步 DOCKER-CONTRACT §10.1、SPEC/ACCEPTANCE §271、NOTES/TASKS/STATE/PLAN；L0 全过。
+
+**SIMPLIFIED**：不新增配置项；颜色取主题/16 色固定梯度，不引入新依赖。
+
+**OUT_OF_SCOPE**：改变列表内容、排序、状态列布局或全局主题引擎。
+
+**门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §271 验证。
+
+## MATCH-HILITE-1 — 当前焦点匹配高亮全局统一契约（2026-12-28 用户要求；见 VIEW-CONTRACT / SEARCH-CONTRACT / NOTES 同名节）
+
+**来源**：用户要求「当前焦点的匹配高亮应区别于其它匹配项高亮」，涵盖 VIEW 文本/`.md` 预览 `/` 搜索与 `:grep` 搜索匹配项，采用全局统一方案。
+
+**MUST**
+
+1. **MH1-1 统一高亮契约**：所有带搜索匹配高亮的视图统一两级语义——**当前焦点匹配** = 黄底黑字 + `BOLD`（并保留当前行 `▶`/反显指示）；**其它匹配** = 黄底黑字（无 BOLD）；焦点行整行反显时不得把匹配片段吞成黑块。
+2. **MH1-2 覆盖范围**：VIEW 文本/Markdown 查看器 `/` 搜索、`:grep` 结果（折叠文件层与展开匹配行层）、`O`/`:find` 结果、`o` frecency 搜索、目录列表 `/` 搜索与 Docker 容器列表 `/` 搜索共用同一 `Style` 构造函数；更新 VIEW-CONTRACT §3、SEARCH-CONTRACT §4、STATUSLINE-CONTRACT（不改模式名）。
+3. **MH1-3 回归与文档**：TestBackend 回归断言当前焦点匹配 style 含 `BOLD`、其它匹配不含 `BOLD`、匹配文本保持可读；同步契约/SPEC/ACCEPTANCE §272/NOTES/TASKS/STATE/PLAN；L0 全过。
+
+**SIMPLIFIED**：不新增配置项；颜色沿用既有 `Black`/`LightYellow`，仅以 `BOLD` 与焦点行指示区分层级。
+
+**OUT_OF_SCOPE**：改变搜索匹配算法（smart-case / glob）、n/N 导航、或引入多色匹配分级。
+
+**门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §272 验证。
+
+## SEARCH-ALIGN-1 — `o`/`O`/`:find` 对齐目录列表（2026-12-28 用户反馈；见 SEARCH-CONTRACT §4 / LIST-CONTRACT.md / NOTES 同名节）
+
+**来源**：用户要求 `o` / `O` / `:find` 整体样式与操作习惯尽量与目录列表一致；明确列出鼠标点击、多选、删除确认、`e` 编辑等待对齐项；**操作键全表须经用户确认后再实现 `e` 编辑等扩展绑定**。
+
+**MUST**
+
+1. **SA1-1 鼠标点击对齐**：`o`（frecency 面板）、`O`/`:find`（LiveFind 结果）、目录列表统一——单击未聚焦行高亮选中并同步预览，再次单击已聚焦行（或双击）执行跳转；修正 `o` 面板当前首击即跳转的行为；更新 SEARCH-CONTRACT §4.8。
+2. **SA1-2 Normal 多选与删除确认对齐**：核对并对齐 `v`/`t`/`J`/`K` 在 LiveFind S2 与目录列表的语义；多选删除复用目录列表同一 `render_confirm`（j/k 导航、右侧滚动条、选中条目数），修正 `ConfirmLiveFindDelete` 确认/取消后应返回结果视图而非直接 Normal、并钳制 cursor 到 `paths.len()-1`；更新 SEARCH-CONTRACT §4.7b。
+3. **SA1-3 操作键全表确认后对齐 `e` 编辑**：列出搜索结果 Normal 全部现有/缺失操作键交用户确认（见 NOTES「SEARCH-ALIGN-1 操作键核对表」）；确认后在 S2 绑定 `e` 编辑，优先新窗口/外部编辑器打开、不覆盖 rvifm TUI，并同步 SEARCH-CONTRACT 状态 × 按键矩阵。**本项在用户确认键表前不得实现。**
+4. **SA1-4 回归与文档**：TestBackend/状态回归覆盖鼠标两击行为、多选与确认返回、已确认的键位；同步 SEARCH-CONTRACT/LIST-CONTRACT/SPEC/ACCEPTANCE §273/NOTES/TASKS/STATE/PLAN/GUIDE/help；L0 全过。
+
+**SIMPLIFIED**：不修改全局 `Keymap`/用户 TOML 绑定；grep 展开匹配行层仍只读且不支持多选（对齐既有 SEARCH-4 约束）。
+
+**OUT_OF_SCOPE**：改变目录列表与 Visual/tag 通用行为；未经确认擅自新增或改写 S2 操作键。
+
+**门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §273 验证。
+
+## EXT-TITLE-1 — 外部新窗口启动前设置标题（2026-12-28 用户反馈；见 NOTES 同名节）
+
+**来源**：`gi` 打开的 tmux/screen 新窗口标题仍是 `fish`，应先设置窗口标题再调用对应功能（如 `gi` 显示 `lazygit` / `ziggity`）。
+
+**MUST**
+
+1. **ET1-1 标题先行**：为 `run_external_target_with_dir` 增带 `title` 的变体——tmux 走 `new-window -n <title> -c <dir> ...`，screen 走 `-t <title>`；`gi`/`gitui` 传入实际探测到的 git TUI 名（`lazygit`/`ziggity`/`gitui`），在启动命令前生效；复用器失败回退当前 pane 语义不变。
+2. **ET1-2 回归与文档**：纯函数断言 tmux/screen 新窗口参数含 `-n <bin>` / `-t <bin>` 且不含 shell 注入；既有外部命令测试不退化；同步 NOTES/TASKS/STATE/PLAN/ACCEPTANCE §274；L0 全过。
+
+**SIMPLIFIED**：不改 `terminal_in_new_window` 配置、不新增配置项；其它外部命令可沿用既有默认标题（后续按需扩展）。
+
+**OUT_OF_SCOPE**：改变 tmux/screen 探测与挂起/恢复 IME 流程；CI/release。
+
+**门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §274 验证。
+
+## PDF-OPT-1 — PDF 大小护栏取消与文本/视觉渲染修复（2026-12-28 用户反馈；见 SPEC PDF 节 / NOTES 同名节）
+
+**来源**：① 取消「超过 64 MiB 仅预览一页」限制；② `w` 首次渲染慢，评估生成图片机制与外部工具/渲染器；③ 三份样例 PDF 无法预览，疑似有文本分支未正确渲染，改用文本组件并支持跳转/搜索快捷键。
+
+**MUST**
+
+1. **PO1-1 取消 64 MiB 单页/翻页限制**：移除 `PDF_PREVIEW_MAX_BYTES` 对预览页数的限制（`is_oversized_pdf` 不再把页码钳到 0、不再把 `preview_page_counts` 总页数压成 1）；每帧仍只按需渲染当前页（默认 1 页，`pdf_image_pages=2` 时 2 页），保留 `MAX_INPUT_BYTES` 作为 exprim 栅格化护栏（仅对超大输入降级文本/提示，不影响页数上限与翻页）。
+2. **PO1-2 首次渲染延迟诊断与优化**：核实现有机制（pdftoppm/exprim 生成临时 PNG → `ImageEngine` 解码渲染），测量 `w` 首触耗时；评估低成本改进（pdftoppm 低 DPI 首帧、缓存/异步、是否调用本机 ImageMagick `convert`/`magick` 或更优渲染器）；**不得把 Überzug++/Chafa/ImageMagick 作为必需或编译期依赖**（AGENTS §5.5）；仅在不违反探测链（文本提取先行 → exprim → pdftoppm → mutool）且评测确有收益时落地。
+3. **PO1-3 文本层 PDF 渲染修复**：三份样例（`📄 流程图和时序图.pdf`、`2611124145710003313.pdf`、`2611120449410016533.pdf`）实测 `preview_pdf` 均返回有效 `Text`（768/698/698 字节），问题在视觉分支覆盖或图像渲染；当视觉 PNG 为空/解码失败/`pdf_prefer_image` 未成功时**必须回退到 `PdfPreview::Text` 文本组件**，并支持查看器既有 `j/k`、`gg/G`、`/` 搜索、`n/N`、`:N` 跳转快捷键。
+4. **PO1-4 回归与文档**：回归覆盖大 PDF（>64 MiB）不再压缩页数、文本回退与查看器快捷键、首次渲染优化不退化；同步 SPEC PDF 节/README 运行时依赖说明/ACCEPTANCE §275/NOTES/TASKS/STATE/PLAN；L0 全过；三份真实样例复验人工 deferred（PO1-M）。
+
+**SIMPLIFIED**：不引入新 crate/编译期依赖；ImageMagick 等仅作为用户环境已存在时的可选后端候选，默认仍走既有探测链。
+
+**OUT_OF_SCOPE**：内嵌视频播放、PDF 编辑/写入、把 `exprim` 变为默认构建依赖。
+
+**门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §275 验证。

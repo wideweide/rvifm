@@ -2899,3 +2899,36 @@
 - [x] DH1-2 `read_archive_cap` 截断返回含上限 MiB 与可操作建议的提示，取代「归档副本被截断」（`docker_harden_1_archive_truncation_message_readable`；2026-12-28 完成）。
 - [x] DH1-3 回归与文档同步，L0 全过（2026-12-28：1302 lib + 14 CLI + harness 十六条）；真实容器复验人工 deferred（DH1-M）。
 - [deferred] DH1-M 真实容器复验 dd 读取与截断提示（人工验收 deferred）。
+
+## 271. DOCKER-UI-17 — 容器名称与镜像名配色调优（见 SPEC DOCKER-UI-17 / DOCKER-CONTRACT §10.1）
+
+- [x] DUI17-1 运行中容器名加色、停止容器名低亮度一档、镜像名灰度上调一档；焦点行反显下对比度与搜索/状态列保色不退化（`docker_ui_17_name_image_and_stopped_color_hierarchy`；2026-12-28 完成）。
+- [x] DUI17-2 回归与文档同步，L0 全过（2026-12-28）；真实终端配色人工 deferred（DUI17-M）。
+- [deferred] DUI17-M 真实终端配色复验（人工验收 deferred）。
+
+## 272. MATCH-HILITE-1 — 当前焦点匹配高亮全局统一（见 SPEC MATCH-HILITE-1 / VIEW-CONTRACT / SEARCH-CONTRACT）
+
+- [ ] MH1-1 当前焦点匹配 = 黄底黑字 + BOLD（+ 当前行指示），其它匹配 = 黄底黑字；覆盖 VIEW 文本/.md、grep、O/:find、o、目录与 Docker 列表（待验）。
+- [ ] MH1-2 回归与契约/文档同步，L0 全过（待验）。
+
+## 273. SEARCH-ALIGN-1 — `o`/`O`/`:find` 对齐目录列表（见 SPEC SEARCH-ALIGN-1 / SEARCH-CONTRACT §4）
+
+- [ ] SA1-1 `o` 面板单击高亮、再击/双击跳转，与 O/:find/目录列表一致（待验）。
+- [ ] SA1-2 搜索结果 S2 `v/t/J/K` 与多选删除确认对齐目录列表（`ConfirmLiveFindDelete` 返回 LiveFind 并钳制 cursor）（待验）。
+- [ ] SA1-3 操作键全表经用户确认后实现 `e` 新窗口编辑（待确认）。
+- [ ] SA1-4 回归与契约/文档同步，L0 全过；真实终端复验人工 deferred（SA1-M）。
+- [deferred] SA1-M 真实终端鼠标/多选/编辑复验（人工验收 deferred）。
+
+## 274. EXT-TITLE-1 — 外部新窗口启动前设置标题（见 SPEC EXT-TITLE-1）
+
+- [ ] ET1-1 tmux `-n <title>` / screen `-t <title>` 在命令前生效，gi 显示实际 lazygit/ziggity/gitui 标题（待验）。
+- [ ] ET1-2 参数回归与文档同步，L0 全过；真实 tmux/screen 复验人工 deferred（ET1-M）。
+- [deferred] ET1-M 真实 tmux/screen 窗口标题复验（人工验收 deferred）。
+
+## 275. PDF-OPT-1 — PDF 大小护栏取消与文本/视觉渲染修复（见 SPEC PDF-OPT-1）
+
+- [ ] PO1-1 取消 64 MiB 单页/翻页限制，每帧按当前页渲染（待验）。
+- [ ] PO1-2 `w` 首触渲染机制诊断与低风险提速评估记录于 NOTES（待验）。
+- [ ] PO1-3 视觉失败/空白回退 `PdfPreview::Text` 文本组件，三份样例可预览且支持跳转/搜索快捷键（待验）。
+- [ ] PO1-4 回归与文档同步，L0 全过；真实样例与首触耗时人工/实机复验 deferred（PO1-M）。
+- [deferred] PO1-M 三份真实 PDF 与首触耗时复验（人工验收 deferred）。

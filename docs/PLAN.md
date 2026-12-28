@@ -402,3 +402,8 @@
 | DOCKER-UI-15 | 容器列表状态栏右段与加载默认排序继承（2026-12-28 用户反馈） | 3 项：状态栏容器信息与排序指示 · 加载默认排序继承目录且不持久化 · 回归/文档 | SPEC DOCKER-UI-15 / STATUSLINE-CONTRACT §4 / DOCKER-CONTRACT §10.11 | ✅ 完成（2026-12-28，3/3；L0 1300 lib + 14 CLI；真实 daemon/终端复验人工 deferred） | **不发布** |
 | DOCKER-UI-16 | 容器列表默认排序回归与名称层次化显示（2026-12-28 用户裁决） | 3 项：默认 `name↑`（撤销目录排序继承、保留 `docker_return` 会话保序） · 容器名/镜像名分色 · 停止态名称略降亮度 · 回归/文档 | SPEC DOCKER-UI-16 / DOCKER-CONTRACT §10.1/§10.11 | ✅ 完成（2026-12-28，3/3；L0 1302 lib + 14 CLI；真实 daemon/终端复验人工 deferred） | **不发布** |
 | DOCKER-HARDEN-1 | exec 读取统一 dd 与归档截断提示可读化（2026-12-28 审查采纳） | 2 项：`read_exec` 复用 `read_range_exec` · 截断提示含上限 MiB 与建议（排除 3 项误报与批量撤销争议） · 回归/文档 | SPEC DOCKER-HARDEN-1 / DOCKER-CONTRACT §2/§4 | ✅ 完成（2026-12-28，2/2；L0 1302 lib + 14 CLI；真实容器复验人工 deferred） | **不发布** |
+| DOCKER-UI-17 | 容器名称与镜像名配色调优（2026-12-28 用户反馈） | 2 项：运行中名称加色/停止低亮/镜像提亮 · 回归/文档 | SPEC DOCKER-UI-17 / DOCKER-CONTRACT §10.1 | ⏳ 待执行 | **不发布** |
+| MATCH-HILITE-1 | 当前焦点匹配高亮全局统一（2026-12-28 用户要求） | 2 项：两级统一高亮契约 · 覆盖 VIEW/grep/o/O/:find/目录/Docker + 回归/文档 | SPEC MATCH-HILITE-1 / VIEW-CONTRACT / SEARCH-CONTRACT | ⏳ 待执行 | **不发布** |
+| SEARCH-ALIGN-1 | `o`/`O`/`:find` 对齐目录列表（2026-12-28 用户反馈） | 4 项：鼠标两击 · 多选与确认对齐 · S2 操作键全表确认后 `e` 新窗口编辑 · 回归/文档 | SPEC SEARCH-ALIGN-1 / SEARCH-CONTRACT §4 | ⏳ 待执行（SA1-3 待用户确认键表） | **不发布** |
+| EXT-TITLE-1 | 外部新窗口启动前设置标题（2026-12-28 用户反馈） | 2 项：tmux `-n` / screen `-t` 标题先行 · 回归/文档 | SPEC EXT-TITLE-1 | ⏳ 待执行 | **不发布** |
+| PDF-OPT-1 | PDF 大小护栏取消与文本/视觉渲染修复（2026-12-28 用户反馈） | 4 项：取消 64 MiB 页数限制 · 首触渲染诊断/提速评估 · 文本回退修复 · 回归/文档 | SPEC PDF-OPT-1 / SPEC PDF 节 | ⏳ 待执行 | **不发布** |

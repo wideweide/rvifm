@@ -22,7 +22,7 @@ fn row_text(b: &ratatui::buffer::Buffer, y: u16, w: u16) -> String {
 }
 
 #[test]
-fn docker_ui_16_name_image_and_stopped_dim_styles() {
+fn docker_ui_17_name_image_and_stopped_color_hierarchy() {
     let _guard = crate::theme::TEST_LOCK
         .lock()
         .unwrap_or_else(|e| e.into_inner());
@@ -56,26 +56,27 @@ fn docker_ui_16_name_image_and_stopped_dim_styles() {
         let idx = row.find(needle).expect(needle);
         row[..idx].width() as u16
     };
-    // 未选中的 stopped 行：容器名 DIM、镜像名 DarkGray + DIM。
+    // 未选中的 stopped 行：容器名低亮度灰（Gray）、镜像名 DarkGray（较旧版提亮一档）。
     let stopped_name = b[(col(&stopped_row, "beta"), 3)].clone();
     let stopped_image = b[(col(&stopped_row, "(redis:7)"), 3)].clone();
     assert!(
-        stopped_name.modifier.contains(Modifier::DIM),
-        "停止容器名称应略降亮度: {:?}",
+        stopped_name.fg == Color::Gray && !stopped_name.modifier.contains(Modifier::DIM),
+        "停止容器名称应为低亮度灰且不叠 DIM: {:?}",
         stopped_name
     );
     assert!(
-        stopped_image.modifier.contains(Modifier::DIM) && stopped_image.fg == Color::DarkGray,
-        "镜像名应灰度: {:?}",
+        stopped_image.fg == Color::DarkGray && !stopped_image.modifier.contains(Modifier::DIM),
+        "镜像名灰度调高一档: {:?}",
         stopped_image
     );
 
-    // 运行行（cursor=0，反显）：名称保持常规前景、镜像名 DIM 且不硬编码暗前景。
+    // 运行行（cursor=0，反显）：名称 BOLD 不硬编码暗前景、镜像名仅 DIM 保对比度。
     let running_name = b[(col(&running_row, "alpha"), 2)].clone();
     let running_image = b[(col(&running_row, "(nginx:1)"), 2)].clone();
     assert!(
-        !running_name.modifier.contains(Modifier::DIM),
-        "运行中容器名不应降亮度: {:?}",
+        running_name.modifier.contains(Modifier::BOLD)
+            && !running_name.modifier.contains(Modifier::DIM),
+        "运行中容器名应加粗醒目: {:?}",
         running_name
     );
     assert!(
