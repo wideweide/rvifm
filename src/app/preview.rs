@@ -408,10 +408,30 @@ fn render_pdf_fallback(
     show_path: bool,
 ) {
     if allow_text && let Some((_, lines)) = state.special_preview.peek(&path.to_path_buf()) {
+        // PO1-3：PDF 文本回退复用文本组件行集，支持查看器滚动/搜索/跳转。
+        let viewer = state.active_tab().viewer.as_ref();
+        let scroll = viewer.map(|v| v.scroll).unwrap_or(0);
+        let query = viewer.and_then(|v| v.query.as_deref());
+        let match_line = viewer.map(|v| v.match_line).unwrap_or(usize::MAX);
         let rendered = lines
             .iter()
+            .skip(scroll)
             .take(inner.height.max(1) as usize)
-            .map(|l| Line::from(l.clone()))
+            .enumerate()
+            .map(|(i, l)| {
+                let spans = match query.and_then(|q| crate::tab::match_range(l, q)) {
+                    Some((s, e)) => {
+                        let base = vec![Span::from(l.clone())];
+                        if scroll + i == match_line {
+                            overlay_query_spans_bold(base, s, e)
+                        } else {
+                            overlay_query_spans(base, s, e)
+                        }
+                    }
+                    None => vec![Span::from(l.clone())],
+                };
+                Line::from(spans)
+            })
             .collect::<Vec<_>>();
         frame.render_widget(Paragraph::new(rendered), inner);
     } else {
@@ -877,12 +897,12 @@ pub(crate) fn render_view_path(
                                 !had_inner || preview_state.proto.protocol_type().is_none();
                             preview_state.pending = pending_now;
                             if pending_now {
-                                render_pdf_fallback(frame, state, &path, inner, false, show_path);
+                                render_pdf_fallback(frame, state, &path, inner, true, show_path);
                             }
                         }
                     }
                 } else if state.pdf_page_pending.as_ref() == Some(&(path.clone(), page)) {
-                    render_pdf_fallback(frame, state, &path, inner, false, show_path);
+                    render_pdf_fallback(frame, state, &path, inner, true, show_path);
                 } else {
                     // 视觉失败/不可用（文本层足够且无 prefer / 解码失败）→ 文本回退。
                     render_pdf_fallback(frame, state, &path, inner, true, show_path);

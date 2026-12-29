@@ -550,6 +550,7 @@ mod keys_mod;
 mod match_hilite_1_mod;
 mod misc_mod;
 mod ops_mod;
+mod pdf_opt_1_mod;
 mod preview_mod;
 mod remote_mod;
 mod render_mod;

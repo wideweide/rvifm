@@ -3943,8 +3943,8 @@ fn pdf_s2_tab_and_esc_return_focus_to_list() {
 }
 
 #[test]
-fn pdf_limit_oversized_blocks_paging_and_clamps_worker_page() {
-    // PDF-LIMIT：大 PDF `]` 不翻页并提示；后台 worker 只请求第 0 页。
+fn pdf_opt_1_large_pdf_allows_paging() {
+    // PDF-OPT-1：取消 64MiB 单页限制；大 PDF `]` 可翻页，后台按当前页请求。
     let tmp = TempDir::new().unwrap();
     let big = tmp.path().join("big.pdf");
     let f = std::fs::File::create(&big).unwrap();
@@ -3984,18 +3984,18 @@ fn pdf_limit_oversized_blocks_paging_and_clamps_worker_page() {
     );
     assert_eq!(
         state.active_tab().viewer.as_ref().unwrap().page,
-        0,
-        "大 PDF 翻页应被禁用"
+        1,
+        "大 PDF `]` 应可翻页"
     );
     assert!(
-        msg.as_deref().is_some_and(|m| m.contains("仅预览第一页")),
-        "{msg:?}"
+        !msg.as_deref().is_some_and(|m| m.contains("仅预览第一页")),
+        "不应再出现 64MiB 限制提示: {msg:?}"
     );
     state.refresh_pdf_page_async();
     assert_eq!(
         state.pdf_page_pending,
-        Some((big.clone(), 0)),
-        "大 PDF 后台 worker 只请求第 0 页"
+        Some((big.clone(), 1)),
+        "大 PDF 后台 worker 按当前页请求"
     );
 }
 

@@ -5437,3 +5437,10 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 | 跳转 | `l`/`Enter` 执行跳转 | 已对齐 |
 
 目录列表有而 S2 **未绑定**（候选新增，待确认）：`e` 编辑（新窗口优先）、`p`/`P` 粘贴、`cw`/`cc`/`I`/`A`/`R` 重命名族、`gi` git TUI、`Ctrl-G` 文件详情、`s` shell、`L` 日志、`=` 过滤、`=`/`<`/`>`、`:compare`、`:archive`、`yy`+`p` 组合、`v`+`y/d` 等（其中 `v+y`/`v+d` 已通过 Visual 分支部分支持）。**请确认 S2 需要开放哪些键**；建议最小集仅新增 `e`（新窗口编辑），其余保持只读结果视图边界，避免误操作真实文件。
+
+### PDF-OPT-1 — 首触渲染机制诊断与优化结论（2026-12-29）
+
+**机制核实**：`w` 首次渲染路径 = `pdf-inspector` 文本提取先行（`preview_pdf`）→ 按 `pdf_prefer_image`/`NeedsVisual` 走 `cached_visual_pngs` → `render_page_png`（exprim `pdf-visual` → `pdftoppm` → `mutool`）生成临时 PNG → `ImageEngine` 解码/缩放/编码为终端协议（原生/halfblocks）。耗时大头为外部栅格化 spawn + 大 PNG 解码/缩放，不是文本提取。
+**已落地低风险优化**：`pdftoppm` 显式 `-r 96`（默认 150 DPI），像素量约降 2.4×，降低首触 PNG 生成与解码/缩放成本；不改探测链、不引入新依赖。
+**未采纳**：ImageMagick `convert`/`magick` 栅格化 PDF 内部通常再调用 Ghostscript，不比已有 `pdftoppm` 更快，且不应作为必需依赖；`exprim` 仍为非默认 `pdf-visual` feature，默认构建依赖树不变。
+**三份样例根因**：`preview_pdf` 对三份文件均返回有效 `Text`（768/698/698 字节），`pdftoppm -r 72` 也正常出图；空白来自视觉等待/失败分支仅展示元数据面板（`allow_text=false`）且未尊重 `viewer.scroll`。改为等待/失败/解码中一律展示 `special_preview` 文本行（同查看器行集，支持 `j/k`、`/`、`n/N`、`:N` 与两级匹配高亮）。

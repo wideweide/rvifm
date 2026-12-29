@@ -2,16 +2,16 @@
 
 > 本文件是中断恢复的锚点：只回答“现在跑到哪、下一步是什么”。需求定义见 [SPEC.md](SPEC.md)，任务清单见 [TASKS.md](TASKS.md)，决策理由见 [NOTES.md](NOTES.md)，评估结论见 [REVIEW.md](REVIEW.md)。历史批次详情见 TASKS / NOTES 与 git log，本文件不累积流水账。
 
-- **更新时间**：2026-12-29（EXT-TITLE-1 完成）
+- **更新时间**：2026-12-29（PDF-OPT-1 完成；SA1-3 待用户确认键表）
 - **完成口径**：任务列表清空指 `docs/TASKS.md` 中所有任务全部勾选或明确 `deferred`（AGENTS §3 停止条件 4）；此时输出收尾报告并停止，不自动 bump/tag/Release/publish（SPEC REL-8）。M0–M126 及此前维护批次已完成关闭；**v1.7.0 已发布（GitHub Release 三 musl 归档 + SHA256SUMS，2026-12-25；crates.io 仍停 1.6.0）**。
-- **当前阶段**：**EXT-TITLE-1 2/2 完成**（tmux `-n` / screen `-t` 标题先行，`gi` 显示实际 git TUI 名）；`PDF-OPT-1` 待执行；`SA1-3` 待用户确认 S2 操作键表；M0–M126 及此前维护批次已关闭（详见 TASKS / NOTES / git log）。
-- **已完成**：EXT-TITLE-1-1..2、SEARCH-ALIGN-1-1..2、MATCH-HILITE-1-1..2、DOCKER-UI-17-1..2、DOCKER-HARDEN-1-1..2、DOCKER-UI-16-1..3、BUILD-OPT-1..3；历史批次见 TASKS / NOTES / git log。
-- **当前任务**：`PDF-OPT-1-1`（取消 64 MiB 单页/翻页限制）。
-- **下一步**：依次执行 `PDF-OPT-1-1..4`；`SA1-3` 待用户确认 NOTES「SEARCH-ALIGN-1 操作键核对表」后实现；crates.io 是否发布、是否发起 I18N-TRANSLATE 由用户决定。
+- **当前阶段**：**PDF-OPT-1 4/4 完成**（取消 64 MiB 单页/翻页限制、`pdftoppm -r 96` 提速首触、视觉等待/失败回退文本视图并支持查看器快捷键）；`EXT-TITLE-1`、`MATCH-HILITE-1`、`DOCKER-UI-17` 完成；**`SA1-3` 待用户确认 S2 操作键表（唯一暂停项）**；M0–M126 及此前维护批次已关闭（详见 TASKS / NOTES / git log）。
+- **已完成**：PDF-OPT-1-1..4、EXT-TITLE-1-1..2、SEARCH-ALIGN-1-1..2、MATCH-HILITE-1-1..2、DOCKER-UI-17-1..2、DOCKER-HARDEN-1-1..2、DOCKER-UI-16-1..3、BUILD-OPT-1..3；历史批次见 TASKS / NOTES / git log。
+- **当前任务**：无自动可执行任务；`SA1-3` 等待用户确认操作键表。
+- **下一步**：用户确认 `docs/NOTES.md`「SEARCH-ALIGN-1 操作键核对表」后执行 `SA1-3`（`e` 新窗口编辑与 Search-Contract 键位矩阵）；三份 PDF 样例与首触耗时人工复验（PO1-M）；crates.io 是否发布、是否发起 I18N-TRANSLATE 由用户决定。
 - **阻塞项**：无（自动化环境无真实 Docker daemon / 真实终端，相关验收按人工 deferred 记录）。
 - **预算**：控制原则见 AGENTS §3（一轮一任务、只注入相关 SPEC 片段、同一任务 3 轮不过验收即 deferred、预算不足时按 MDO 落地并暂停）。
 - **最近 L1 CI**：DOCKER-UI-14 push 的 L1 结论未核对（异步，不阻塞）；此前 tag run `51702702362`（`v1.7.0`）与 main run `51701600110`（`608230c`）全绿。
-- **L0 本地门禁**：`scripts/l0.sh --bg` + `--status`（fmt / clippy -j 4 / build -j 4 / `CARGO_INCREMENTAL=0 cargo test -j 4 -- --test-threads=1`：1307 lib + 14 CLI / `--version`·`--help` / harness 十六条）全过（EXT-TITLE-1-2 提交前）；后台与纯文档例外见 AGENTS §6.1。
+- **L0 本地门禁**：`scripts/l0.sh --bg` + `--status`（fmt / clippy -j 4 / build -j 4 / `CARGO_INCREMENTAL=0 cargo test -j 4 -- --test-threads=1`：1308 lib + 14 CLI / `--version`·`--help` / harness 十六条）全过（PDF-OPT-1-4 提交前）；后台与纯文档例外见 AGENTS §6.1。
 
 ## 人工 deferred（不阻塞，可随时补验）
 

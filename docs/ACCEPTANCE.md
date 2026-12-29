@@ -2927,8 +2927,8 @@
 
 ## 275. PDF-OPT-1 — PDF 大小护栏取消与文本/视觉渲染修复（见 SPEC PDF-OPT-1）
 
-- [ ] PO1-1 取消 64 MiB 单页/翻页限制，每帧按当前页渲染（待验）。
-- [ ] PO1-2 `w` 首触渲染机制诊断与低风险提速评估记录于 NOTES（待验）。
-- [ ] PO1-3 视觉失败/空白回退 `PdfPreview::Text` 文本组件，三份样例可预览且支持跳转/搜索快捷键（待验）。
-- [ ] PO1-4 回归与文档同步，L0 全过；真实样例与首触耗时人工/实机复验 deferred（PO1-M）。
+- [x] PO1-1 取消 64 MiB 单页/翻页限制，每帧按当前页渲染（`pdf_no_oversized_page_limit`；2026-12-29 完成）。
+- [x] PO1-2 `w` 首触渲染机制诊断与低风险提速（pdftoppm `-r 96`）记录于 NOTES（2026-12-29 完成）。
+- [x] PO1-3 视觉失败/空白回退 `PdfPreview::Text` 文本组件，支持 `j/k`、`/`、`n/N`、`:N` 与两级匹配高亮（`pdf_opt_1_text_fallback_supports_viewer_scroll_and_search`；2026-12-29 完成；真实样例复验 deferred PO1-M）。
+- [x] PO1-4 回归与文档同步，L0 全过（2026-12-29）；真实样例与首触耗时人工/实机复验 deferred（PO1-M）。
 - [deferred] PO1-M 三份真实 PDF 与首触耗时复验（人工验收 deferred）。

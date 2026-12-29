@@ -36,16 +36,14 @@ pub fn is_pdf_file(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
-/// PDF-LIMIT：超过该大小即为「大 PDF」——S2 只预览第一页、不支持翻页。
-/// 固定阈值，不引入配置项；与 `pdf-visual` feature 的 `MAX_INPUT_BYTES` 对齐。
+/// PDF-OPT-1：取消「超过 64 MiB 只预览一页/禁用翻页」限制；当前每帧按需
+/// 仅渲染当前页（默认 1 页或 `pdf_image_pages=2`），大文件能耗不随页数增长。
+/// 保留常量以兼容既有测试与 `MAX_INPUT_BYTES` 栅格化输入护栏口径。
 pub const PDF_PREVIEW_MAX_BYTES: u64 = 64 * 1024 * 1024;
 
-/// 大 PDF 判定：只做 `metadata` 与扩展名检查，不读文件内容。
-pub fn is_oversized_pdf(path: &Path) -> bool {
-    is_pdf_file(path)
-        && std::fs::metadata(path)
-            .map(|m| m.len() >= PDF_PREVIEW_MAX_BYTES)
-            .unwrap_or(false)
+/// 大 PDF 页数限制已取消（恒 false）；超大输入仍由 exprim `MAX_INPUT_BYTES` 护栏降级。
+pub fn is_oversized_pdf(_path: &Path) -> bool {
+    false
 }
 
 /// IMGUX：PDF 页数缓存（路径 + mtime + size → 页数）；仅后台 worker 的
@@ -408,6 +406,8 @@ fn render_page_png_with(
             silent_command(cmd).and_then(|mut c| {
                 c.args([
                     "-png",
+                    "-r",
+                    "96", // PDF-OPT-1：TUI 预览无需 150 DPI，降栅格量提速首触
                     "-f",
                     &page_no,
                     "-l",
@@ -1055,24 +1055,18 @@ mod tests {
     }
 
     #[test]
-    fn pdf_limit_oversized_detection() {
-        // PDF-LIMIT：≥64MiB 判定只读 metadata + 扩展名（稀疏文件即可，不写内容）。
+    fn pdf_no_oversized_page_limit() {
+        // PDF-OPT-1：≥64MiB 不再压缩为单页/禁用翻页。
         let tmp = TempDir::new().unwrap();
         let big = tmp.path().join("big.pdf");
         let f = std::fs::File::create(&big).unwrap();
         f.set_len(PDF_PREVIEW_MAX_BYTES + 1).unwrap();
         drop(f);
-        assert!(is_oversized_pdf(&big));
+        assert!(!is_oversized_pdf(&big));
         assert!(is_pdf_file(&big));
         let small = tmp.path().join("small.pdf");
         std::fs::write(&small, b"%PDF-1.4").unwrap();
         assert!(!is_oversized_pdf(&small));
-        // 非 PDF 扩展名即使超大也不算大 PDF。
-        let big_txt = tmp.path().join("big.txt");
-        let f = std::fs::File::create(&big_txt).unwrap();
-        f.set_len(PDF_PREVIEW_MAX_BYTES + 1).unwrap();
-        drop(f);
-        assert!(!is_oversized_pdf(&big_txt));
     }
     #[test]
     fn imgux_pdf_page_count_cached_after_preview_pdf() {

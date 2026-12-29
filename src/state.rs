@@ -2015,6 +2015,14 @@ impl AppState {
                 "md" | "markdown"
             )
         });
+        // PDF-OPT-1：视觉失败/等待期文本回退同样复用文本查看器行集，
+        // 使 `/` 搜索、`n/N`、`:N`、`j/k` 等查看器快捷键可用。
+        if !is_markdown && crate::preview::preview_kind(path) == crate::preview::PreviewKind::Pdf {
+            return self
+                .special_preview
+                .peek(path)
+                .map(|(_, lines)| lines.to_vec());
+        }
         if !is_markdown {
             return None;
         }

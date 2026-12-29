@@ -2734,7 +2734,7 @@
 
 ## PDF-OPT-1 — PDF 大小护栏取消与文本/视觉渲染修复（2026-12-28 用户反馈；见 SPEC PDF-OPT-1 / NOTES 同名节）
 
-- [ ] PDF-OPT-1-1 取消 64 MiB「仅预览一页/禁用翻页」限制，每帧按当前页渲染（见 SPEC PO1-1）。
-- [ ] PDF-OPT-1-2 诊断 `w` 首触渲染机制与耗时，评估低风险提速途径（不引入必需依赖）（见 SPEC PO1-2）。
-- [ ] PDF-OPT-1-3 视觉失败/空白时回退 `PdfPreview::Text` 文本组件，三份样例可预览并支持查看器跳转/搜索快捷键（见 SPEC PO1-3）。
-- [ ] PDF-OPT-1-4 回归与文档同步，L0 全过；三份真实样例与首触耗时人工/实机复验 deferred（PO1-M）。
+- [x] PDF-OPT-1-1 取消 64 MiB「仅预览一页/禁用翻页」限制，每帧按当前页渲染（见 SPEC PO1-1；2026-12-29 完成：`pdf_no_oversized_page_limit`）。
+- [x] PDF-OPT-1-2 诊断 `w` 首触渲染机制与耗时，落地 `pdftoppm -r 96` 降栅格量提速，记录不采纳 ImageMagick 的理由（见 SPEC PO1-2；2026-12-29 完成，详见 NOTES「PDF-OPT-1」）。
+- [x] PDF-OPT-1-3 视觉失败/空白时回退 `PdfPreview::Text` 文本组件，三份样例可预览并支持查看器跳转/搜索快捷键（见 SPEC PO1-3；2026-12-29 完成：`pdf_opt_1_text_fallback_supports_viewer_scroll_and_search`；三份真实样例复验人工 deferred PO1-M）。
+- [x] PDF-OPT-1-4 回归与文档同步，L0 全过（2026-12-29）；三份真实样例与首触耗时人工/实机复验 deferred（PO1-M）。
