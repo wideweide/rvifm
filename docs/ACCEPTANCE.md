@@ -2915,7 +2915,11 @@
 
 - [x] SA1-1 `o` 面板单击高亮、再击/双击跳转，与 O/:find/目录列表一致（`search_align_1_o_panel_mouse_two_step`；2026-12-28 完成）。
 - [x] SA1-2 搜索结果 S2 `v/t/J/K` 与多选删除确认对齐目录列表（`ConfirmLiveFindDelete` 返回 LiveFind 并钳制 cursor；`search_align_1_confirm_back_to_live_find`；2026-12-28 完成）。
-- [ ] SA1-3 操作键全表经用户确认后实现 `e` 新窗口编辑（待确认）。
+- [x] SA1-3 S2 仅新增 `e` 编辑（新窗口优先）、`gi` 基于当前结果找 git 仓库启动 git TUI、`s` shell（新窗口优先），SEARCH-CONTRACT §3.3/§4.6 矩阵同步（2026-12-29 用户确认键表；`search_align_1_s2_external_keys_e_gi_s`）。
+- [ ] FIX-SA1-1 `O`/`:find` 鼠标再次单击已聚焦行（含双击第二击）执行跳转并退出搜索视图回 S0（TestBackend 断言 `live_find` 清空且焦点目录/光标已定位；待验）。
+- [ ] FIX-SA1-2 `o` 多选 `d` 确认弹窗标题含选中总数、支持 `j/k` 导航与右侧滚动条（TestBackend 断言标题数量与光标钳制；待验）。
+- [ ] FIX-SA1-3 `O`/`:find` 多选删除确认弹窗下方完整渲染搜索结果列表及选中/tag 高亮（TestBackend 断言弹窗态下底层结果行仍绘制；待验）。
+- [ ] FIX-SA1-4 大目录 `O` 结果列表仅构造可见行、预览关闭时多选/滚动不读盘（TestBackend/纯函数断言可见窗口截断与 `sync_preview_to_selection` 跳过；待验）。
 - [ ] SA1-4 回归与契约/文档同步，L0 全过；真实终端复验人工 deferred（SA1-M）。
 - [deferred] SA1-M 真实终端鼠标/多选/编辑复验（人工验收 deferred）。
 

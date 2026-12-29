@@ -87,3 +87,75 @@ fn search_align_1_confirm_back_to_live_find() {
         }
     ));
 }
+
+#[test]
+fn search_align_1_s2_external_keys_e_gi_s() {
+    use crate::app::keys::{LiveFindExternal, LiveFindOutcome};
+    use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+    let tmp = TempDir::new().unwrap();
+    let file = tmp.path().join("alpha.txt");
+    let sub = tmp.path().join("sub");
+    fs::write(&file, "hello").unwrap();
+    fs::create_dir(&sub).unwrap();
+    let lf = crate::state::LiveFindState::new_find_with(
+        tmp.path().to_path_buf(),
+        String::new(),
+        vec![crate::search::ResultItem {
+            path: file.clone(),
+            line: None,
+            text: String::new(),
+            size: 5,
+        }],
+        false,
+    );
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.live_find = Some(lf);
+    let mut msg = None;
+    let key = |c: char| KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE);
+
+    // e：编辑当前结果文件。
+    assert_eq!(
+        live_find_key(&mut state, &mut msg, key('e'), true, false, 12, None),
+        LiveFindOutcome::External(LiveFindExternal::Edit { path: file.clone() })
+    );
+    // s：起始目录取当前结果文件父目录。
+    assert_eq!(
+        live_find_key(&mut state, &mut msg, key('s'), true, false, 12, None),
+        LiveFindOutcome::External(LiveFindExternal::Shell {
+            dir: tmp.path().to_path_buf()
+        })
+    );
+    // gi：两键序列，基于当前结果目录向上找 git 仓库。
+    let _ = live_find_key(&mut state, &mut msg, key('g'), true, false, 12, None);
+    assert_eq!(
+        live_find_key(&mut state, &mut msg, key('i'), true, false, 12, None),
+        LiveFindOutcome::External(LiveFindExternal::GitTui {
+            dir: tmp.path().to_path_buf()
+        })
+    );
+    // g_pending 不破坏 gg 导航。
+    let _ = live_find_key(&mut state, &mut msg, key('g'), true, false, 12, None);
+    let _ = live_find_key(&mut state, &mut msg, key('g'), true, false, 12, None);
+    assert_eq!(state.live_find.as_ref().unwrap().g_pending, None);
+
+    // 目录结果上 e 提示不支持编辑。
+    let mut lf = crate::state::LiveFindState::new_find_with(
+        tmp.path().to_path_buf(),
+        String::new(),
+        vec![crate::search::ResultItem {
+            path: sub.clone(),
+            line: None,
+            text: String::new(),
+            size: 0,
+        }],
+        false,
+    );
+    lf.sync_preview_to_selection();
+    state.live_find = Some(lf);
+    assert_eq!(
+        live_find_key(&mut state, &mut msg, key('e'), true, false, 12, None),
+        LiveFindOutcome::Stay((None, None))
+    );
+    assert_eq!(msg.as_deref(), Some("目录不支持编辑"));
+}

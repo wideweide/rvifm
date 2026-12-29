@@ -5456,3 +5456,25 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 **FIX-PDF-TEXT（有文本 PDF 仍只显示元数据）**：
 - 复现/根因：`src/app/mod.rs:2214` 普通预览与 `:2279` frecency 预览、以及 `src/state.rs:1742` `is_heavy_preview` 对 PDF 派发文本后台 worker 的条件均为 `kind == Pdf && pdf_image_pages == 0`。默认 `pdf_image_pages=1` 时 `special_preview` 从未填充；`PDF-OPT-1-3` 改 `render_pdf_fallback(allow_text=true)` 后因无行可读，仍落到元数据面板。三份样例的 `preview_pdf` 文本提取正常，缺的是文本 worker 派发。
 - 修复：三处 PDF 条件放宽为 `kind == Pdf`（后台防抖 + `PreviewSlot` 并发上限 ≤2 + 可取消，不阻塞 UI）；`special_preview` 就绪后文本回退即渲染并支持查看器滚动/搜索/跳转。
+
+### 2026-12-29 SEARCH-ALIGN-1 用户确认与人工复验缺陷根因（FIX-SA1-1..4）
+
+**SA1-3 键表确认（用户裁决）**：S2 搜索结果 Normal 仅新增三键——`e` 编辑（新窗口优先，无复用器/失败回退当前 pane `$EDITOR`）、`gi` 基于当前文件/文件夹向上查找 git 仓库并启动 git TUI（新窗口优先）、`s` shell（新窗口优先，起始目录取当前结果所在目录，目录条目取其自身）；其余候选键保持不开放，维持搜索结果视图边界。三键用于 `:find`/`O` 与 `:grep` 结果（grep 的 `e`/`gi`/`s` 仅读取/启动，不违反条目只读约束）。
+
+四项人工复验缺陷（FIX 类，先复现与定位根因，再改代码；复现步骤与代码证据如下）：
+
+1. **FIX-SA1-1（O/:find 鼠标两击只提示「定位…」未退出搜索视图）**：
+   - 复现：`O` 进入 S1→Esc 到 S2→鼠标单击选中某行→再次单击同一行；状态栏显示「定位 <path>」，但搜索结果面板仍覆盖当前目录，需再按 Enter 才退出。
+   - 根因：`src/app/keys.rs::handle_mouse` LiveFind 分支（约 4993–5015）已调用 `jump_to(state, &entry)`（确实切了目录/光标），但**未清空 `state.live_find`、也未把 `mode` 切回 Normal**；对比键盘 `l`/Enter（`keys.rs:1455–1459`）返回 `LiveFindOutcome::Exit`，由主循环 `app/mod.rs:5225` 清理 live_find 与 mode。
+2. **FIX-SA1-2（o 多选 d 确认框未显示总数量/j-k 导航/滚动条）**：
+   - 复现：`o` 面板 `v` 选多行后按 `d`，弹出「⚠ 删除选中记录」红框；标题无选中总数，列表无反显光标，也无右侧 `▮` 滚动条。
+   - 根因：`keys.rs:2155` 生成 `FrecencyConfirm{title:"删除选中记录", lines: ...}`，由 `render.rs::render_frecency_confirm`（2551–2578）自绘：只取前 `CONFIRM_LIST_HEIGHT` 行、无 `cursor`/`scroll` 状态，未复用目录列表的 `confirm_dialog`/`render_confirm`（含 `⚠ 是否删除选定的 N 个文件`、`j/k` 导航与右侧滚动条）。
+3. **FIX-SA1-3（O 多选删除确认框隐藏了 O 列表与选中状态）**：
+   - 复现：`O`/`:find` 结果 `v` 或 `t` 多选后按 `d`，弹确认框时背景变成普通目录列表，O 的结果列表与选中高亮消失。
+   - 根因：`render.rs::render` 在 `InputMode::ConfirmLiveFindDelete` 分支（4095–4102）调用 `render_confirm` 后**直接 return**（第 4102 行），而搜索结果面板 `render_live_find` 与 frecency 覆盖层在 `render()` 末尾（5622–5633）才绘制——确认模式未匹配后续渲染分支，底层面板被跳过。
+4. **FIX-SA1-4（大目录 O 多选与滚动卡顿）**：
+   - 复现：`/home/dlt/Downloads` 按 `O` 出大量结果后 `v`/`J`/`K` 多选并滚动，逐帧明显卡顿。
+   - 根因（代码证据）：① `render.rs::render_live_find` find 分支（2383–2422）每帧为**全部** `lf.filtered` 构造 `ListItem`（`strip_prefix`/`to_string_lossy().replace`/`clip_name`/图标/类型色/匹配 spans），无目录列表 LARGE-DIR-1 的可见窗口截断；grep 分支同样全量构造；② `state.rs::sync_preview_to_selection`（1270–1305）每次调用 `std::fs::read_to_string` 读取选中文件最多 100k 行，而 `keys.rs`（1174/1252/1261 等）与 `handle_mouse` 滚轮（4971）在 `preview_open=false` 时仍无条件同步预览——与 SEARCH-CONTRACT §4.1「预览未开启不执行 preview 操作」相悖。
+   - 修复方向：`render_live_find` 仅构建可见行 + 对应 `ListState::with_offset`；`sync_preview_to_selection` 在 `preview_open=false` 且非 grep 自动预览时跳过读盘（仅在显式开启预览或 grep 默认预览时同步）。
+
+**SA1-3 落地**：`LiveFindOutcome::External(LiveFindExternal::{Edit,GitTui,Shell})` 交主循环执行，与 `Outcome::{EditFile,EnterShell}` 同构；`git_tui_for_dir` 抽自 `:gi` 分支，使 S2 `gi` 与命令模式共享「向上查 git 仓库 + 新窗口标题先行」逻辑；新窗口不可用时回退挂起当前 pane（恢复后仍留 S2）。`g_pending` 保留 `gi` 两键序列，不影响 `gg`/`Ngg`。

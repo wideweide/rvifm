@@ -4833,12 +4833,16 @@ append_rules = [
 
 1. **SA1-1 鼠标点击对齐**：`o`（frecency 面板）、`O`/`:find`（LiveFind 结果）、目录列表统一——单击未聚焦行高亮选中并同步预览，再次单击已聚焦行（或双击）执行跳转；修正 `o` 面板当前首击即跳转的行为；更新 SEARCH-CONTRACT §4.8。
 2. **SA1-2 Normal 多选与删除确认对齐**：核对并对齐 `v`/`t`/`J`/`K` 在 LiveFind S2 与目录列表的语义；多选删除复用目录列表同一 `render_confirm`（j/k 导航、右侧滚动条、选中条目数），修正 `ConfirmLiveFindDelete` 确认/取消后应返回结果视图而非直接 Normal、并钳制 cursor 到 `paths.len()-1`；更新 SEARCH-CONTRACT §4.7b。
-3. **SA1-3 操作键全表确认后对齐 `e` 编辑**：列出搜索结果 Normal 全部现有/缺失操作键交用户确认（见 NOTES「SEARCH-ALIGN-1 操作键核对表」）；确认后在 S2 绑定 `e` 编辑，优先新窗口/外部编辑器打开、不覆盖 rvifm TUI，并同步 SEARCH-CONTRACT 状态 × 按键矩阵。**本项在用户确认键表前不得实现。**
-4. **SA1-4 回归与文档**：TestBackend/状态回归覆盖鼠标两击行为、多选与确认返回、已确认的键位；同步 SEARCH-CONTRACT/LIST-CONTRACT/SPEC/ACCEPTANCE §273/NOTES/TASKS/STATE/PLAN/GUIDE/help；L0 全过。
+3. **SA1-3 操作键全表确认后对齐 `e`/`gi`/`s`（2026-12-29 用户已确认键表）**：S2 搜索结果 Normal 仅新增 `e` 编辑（新窗口优先，无复用器回退当前 pane `$EDITOR`）、`gi` 基于当前文件/文件夹向上查找 git 仓库并启动 git TUI（新窗口优先）、`s` shell（新窗口优先，起始目录取当前结果所在目录）；其余候选键不开放。同步 SEARCH-CONTRACT 状态 × 按键矩阵。
+4. **SA1-4 回归与文档**：TestBackend/状态回归覆盖鼠标两击行为、多选与确认返回、已确认的键位与四项 FIX；同步 SEARCH-CONTRACT/LIST-CONTRACT/SPEC/ACCEPTANCE §273/NOTES/TASKS/STATE/PLAN/GUIDE/help；L0 全过。
+5. **FIX-SA1-1 鼠标两击执行跳转并退出**：`O`/`:find` 结果行再次单击（含双击第二击）执行与 `l`/Enter 同源的跳转，并退出搜索视图回 S0（清空 `live_find`、停后台扫描、mode→Normal），不得停留在搜索面板仅显示「定位…」。
+6. **FIX-SA1-2 `o` 多选删除确认统一风格**：`o` 面板多选 `d` 的确认弹窗与目录列表同源 `render_confirm`——标题含选中总数量（`⚠ 是否删除选定的 N 条记录`）、`j/k` 导航光标钳制到 `N-1`、右侧模拟滚动条 `▮`/`│`、`y`/Enter 确认、`n`/Esc 取消。
+7. **FIX-SA1-3 确认弹窗不隐藏来源搜索列表**：`ConfirmLiveFindDelete` 弹窗叠加于完整的 `O`/`:find` 搜索结果列表之上，底层列表、光标与选中/tag 高亮保持可见；取消后焦点回原位置，确认后回 S2。
+8. **FIX-SA1-4 大目录搜索结果性能**：`O`/`:find`/`:grep` 结果列表每帧仅构造可见行（`ListState::with_offset`），且 `preview_open=false` 时导航/多选/滚轮不读盘同步预览，保证大目录（数万条）滚动与多选不卡顿。
 
-**SIMPLIFIED**：不修改全局 `Keymap`/用户 TOML 绑定；grep 展开匹配行层仍只读且不支持多选（对齐既有 SEARCH-4 约束）。
+**SIMPLIFIED**：不修改全局 `Keymap`/用户 TOML 绑定；grep 展开匹配行层仍只读且不支持多选（对齐既有 SEARCH-4 约束）；`e` 在新窗口路径复用既有 `[ui] terminal_in_new_window` + tmux/screen 路由与标题先行机制。
 
-**OUT_OF_SCOPE**：改变目录列表与 Visual/tag 通用行为；未经确认擅自新增或改写 S2 操作键。
+**OUT_OF_SCOPE**：改变目录列表与 Visual/tag 通用行为；未经确认擅自新增或改写 S2 其它操作键；改变 `o` 面板删除的是 frecency 记录（非物理文件）这一语义。
 
 **门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §273 验证。
 

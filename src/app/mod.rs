@@ -5235,6 +5235,96 @@ fn run_with_initial_mode(
                                     paths,
                                 };
                             }
+                            crate::app::keys::LiveFindOutcome::External(action) => {
+                                // SA1-3：新窗口优先（tmux/screen）；无复用器时回退当前 pane，
+                                // 恢复后仍留在搜索结果视图 S2。
+                                let ui = state.config.ui.clone();
+                                match action {
+                                    crate::app::keys::LiveFindExternal::Edit { path } => {
+                                        let editor = editor_name();
+                                        let dir = path
+                                            .parent()
+                                            .filter(|p| !p.as_os_str().is_empty())
+                                            .map(Path::to_path_buf)
+                                            .unwrap_or_else(|| safe_external_dir(Path::new(".")));
+                                        let cmd = format!(
+                                            "{editor} {}",
+                                            crate::opener::shell_quote(&path.to_string_lossy())
+                                        );
+                                        match run_external_target_with_dir_title(
+                                            &ui,
+                                            &cmd,
+                                            &dir,
+                                            Some(&editor),
+                                        ) {
+                                            ExternalRun::Multiplexer(m) => {
+                                                msg = Some(if m.is_empty() {
+                                                    format!("已在新窗口编辑 {}", path.display())
+                                                } else {
+                                                    m
+                                                });
+                                            }
+                                            ExternalRun::CurrentPane(_) => {
+                                                ratatui::restore();
+                                                let result = std::process::Command::new(&editor)
+                                                    .arg(&path)
+                                                    .status()
+                                                    .map_err(|e| e.to_string())
+                                                    .and_then(|st| {
+                                                        if st.success() {
+                                                            Ok(())
+                                                        } else {
+                                                            Err(format!(
+                                                                "编辑器 {editor} 非零退出（{st}）"
+                                                            ))
+                                                        }
+                                                    });
+                                                terminal = ratatui::init();
+                                                crate::app::enable_mouse_capture(ui.mouse_capture);
+                                                msg = Some(match result {
+                                                    Ok(()) => {
+                                                        format!("编辑完成: {}", path.display())
+                                                    }
+                                                    Err(e) => format!("编辑失败: {e}"),
+                                                });
+                                            }
+                                        }
+                                    }
+                                    crate::app::keys::LiveFindExternal::GitTui { dir } => {
+                                        msg = match git_tui_for_dir(&ui, &dir) {
+                                            Ok(ExternalRun::Multiplexer(m)) => {
+                                                (!m.is_empty()).then_some(m)
+                                            }
+                                            Ok(ExternalRun::CurrentPane(cmd)) => {
+                                                let (t, m) = suspend_execute(
+                                                    &cmd,
+                                                    &safe_external_dir(&dir),
+                                                    ui.mouse_capture,
+                                                );
+                                                terminal = t;
+                                                m
+                                            }
+                                            Err(e) => Some(e),
+                                        };
+                                    }
+                                    crate::app::keys::LiveFindExternal::Shell { dir } => {
+                                        let shell = std::env::var("SHELL")
+                                            .unwrap_or_else(|_| "/bin/sh".to_owned());
+                                        match run_external_target_with_dir(&ui, &shell, &dir) {
+                                            ExternalRun::Multiplexer(m) => {
+                                                msg = (!m.is_empty()).then_some(m);
+                                            }
+                                            ExternalRun::CurrentPane(cmd) => {
+                                                (terminal, msg) = suspend_execute(
+                                                    &cmd,
+                                                    &safe_external_dir(&dir),
+                                                    ui.mouse_capture,
+                                                );
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                             crate::app::keys::LiveFindOutcome::Stay((
                                 new_normal,
                                 new_focus_viewer,

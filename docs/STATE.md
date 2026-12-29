@@ -2,12 +2,12 @@
 
 > 本文件是中断恢复的锚点：只回答“现在跑到哪、下一步是什么”。需求定义见 [SPEC.md](SPEC.md)，任务清单见 [TASKS.md](TASKS.md)，决策理由见 [NOTES.md](NOTES.md)，评估结论见 [REVIEW.md](REVIEW.md)。历史批次详情见 TASKS / NOTES 与 git log，本文件不累积流水账。
 
-- **更新时间**：2026-12-29（MATCH-HILITE-2 + FIX-PDF-TEXT 完成；SA1-3 待用户确认键表）
+- **更新时间**：2026-12-29（SA1-3 键表确认并完成；FIX-SA1-1..4 登记待执行）
 - **完成口径**：任务列表清空指 `docs/TASKS.md` 中所有任务全部勾选或明确 `deferred`（AGENTS §3 停止条件 4）；此时输出收尾报告并停止，不自动 bump/tag/Release/publish（SPEC REL-8）。M0–M126 及此前维护批次已完成关闭；**v1.7.0 已发布（GitHub Release 三 musl 归档 + SHA256SUMS，2026-12-25；crates.io 仍停 1.6.0）**。
-- **当前阶段**：**MATCH-HILITE-2 + FIX-PDF-TEXT 完成**（`search`/`cur_search` 独立 token + 橙底黑字 BOLD/UNDERLINED；PDF 文本 worker 默认派发修复）；人工验证通过 `DOCKER-UI-17`/`EXT-TITLE-1`/取消 64 MiB 限制/无文本图片首触提速（200+MB 3s 内出图）；**`SA1-3` 待用户确认 S2 操作键表（唯一暂停项）**；M0–M126 及此前维护批次已关闭（详见 TASKS / NOTES / git log）。
-- **已完成**：MATCH-HILITE-2-1..2、FIX-PDF-TEXT-1..2、PDF-OPT-1-1..4、EXT-TITLE-1-1..2（ET1-M 人工通过）、SEARCH-ALIGN-1-1..2、MATCH-HILITE-1-1..2、DOCKER-UI-17-1..2（DUI17-M 人工通过）、DOCKER-HARDEN-1-1..2、DOCKER-UI-16-1..3、BUILD-OPT-1..3；历史批次见 TASKS / NOTES / git log。
-- **当前任务**：无自动可执行任务；`SA1-3` 等待用户确认操作键表。
-- **下一步**：用户确认 `docs/NOTES.md`「SEARCH-ALIGN-1 操作键核对表」后执行 `SA1-3`；复验 CurSearch 橙底/下划线与有文本 PDF 文本渲染（MH2-M / PO1-M）；crates.io 是否发布、是否发起 I18N-TRANSLATE 由用户决定。
+- **当前阶段**：**SEARCH-ALIGN-1 + FIX-SA1 执行中**（SA1-3 已按用户确认键表落地 `e`/`gi`/`s` 新窗口优先；FIX-SA1-1..4 为 2026-12-29 人工复验缺陷整改）；M0–M126 及此前维护批次已关闭（详见 TASKS / NOTES / git log）。
+- **已完成**：SA1-3、MATCH-HILITE-2-1..2、FIX-PDF-TEXT-1..2、PDF-OPT-1-1..4、EXT-TITLE-1-1..2（ET1-M 人工通过）、SEARCH-ALIGN-1-1..2、MATCH-HILITE-1-1..2、DOCKER-UI-17-1..2（DUI17-M 人工通过）、DOCKER-HARDEN-1-1..2、DOCKER-UI-16-1..3、BUILD-OPT-1..3；历史批次见 TASKS / NOTES / git log。
+- **当前任务**：`FIX-SA1-1`（`O`/`:find` 鼠标两击执行跳转并退出搜索视图）。
+- **下一步**：依次执行 FIX-SA1-1..4 与 SA1-4 回归/文档同步；复验 CurSearch 橙底/下划线与有文本 PDF 文本渲染（MH2-M / PO1-M）；crates.io 是否发布、是否发起 I18N-TRANSLATE 由用户决定。
 - **阻塞项**：无（自动化环境无真实 Docker daemon / 真实终端，相关验收按人工 deferred 记录）。
 - **预算**：控制原则见 AGENTS §3（一轮一任务、只注入相关 SPEC 片段、同一任务 3 轮不过验收即 deferred、预算不足时按 MDO 落地并暂停）。
 - **最近 L1 CI**：DOCKER-UI-14 push 的 L1 结论未核对（异步，不阻塞）；此前 tag run `51702702362`（`v1.7.0`）与 main run `51701600110`（`608230c`）全绿。

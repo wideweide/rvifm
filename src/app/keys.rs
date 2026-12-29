@@ -731,6 +731,17 @@ pub(crate) fn replace_key_action(
 
 /// M55-2/3：实时递归查找按键处理。返回 true 表示退出该模式。
 /// j/k 是输入字符（与搜索态一致），↑↓/Ctrl+J/K 才是移动；Esc 取消，Enter 跳转。
+/// SA1-3：S2 确认的外部动作（新窗口优先，由 run 循环执行）。
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum LiveFindExternal {
+    /// `e`：新窗口优先打开 $EDITOR 编辑当前结果文件。
+    Edit { path: std::path::PathBuf },
+    /// `gi`：基于当前结果所在目录查找 git 仓库并启动 git TUI。
+    GitTui { dir: std::path::PathBuf },
+    /// `s`：在当前结果所在目录启动 shell。
+    Shell { dir: std::path::PathBuf },
+}
+
 /// SEARCH-CONTRACT：LiveFind 按键处理结果。
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum LiveFindOutcome {
@@ -740,6 +751,22 @@ pub(crate) enum LiveFindOutcome {
     Exit,
     /// ALIGN-CONFIRM：多选删除确认——携带待删路径列表。
     ConfirmDelete(Vec<std::path::PathBuf>),
+    /// SA1-3：外部动作（不退出搜索视图）。
+    External(LiveFindExternal),
+}
+
+/// SA1-3：S2 外部动作起始目录——文件取父目录、目录取自身、无结果回搜索根。
+fn live_find_result_dir(lf: &crate::state::LiveFindState) -> std::path::PathBuf {
+    match lf.selected() {
+        Some(item) if item.path.is_dir() => item.path.clone(),
+        Some(item) => item
+            .path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .map(std::path::Path::to_path_buf)
+            .unwrap_or_else(|| lf.root.clone()),
+        None => lf.root.clone(),
+    }
 }
 
 /// M55-2 + SEARCH-CONTRACT：实时递归查找——S1 输入 / S2 Normal 导航 / S2' 查看区。
@@ -955,10 +982,11 @@ pub(crate) fn live_find_key(
 
     // SEARCH-CONTRACT：S2 Normal 模式（结果列表导航，输入框隐藏）。
     if normal {
-        // FIX-18 / FIX-GPENDING：非 g/G 键一律清 g_pending（避免遗留两键状态）。
+        // FIX-18 / FIX-GPENDING：非 g/G/gi 键一律清 g_pending（SA1-3 保留 gi 两键序列）。
         if lf.g_pending.is_some()
             && key.code != KeyCode::Char('g')
             && key.code != KeyCode::Char('G')
+            && !(key.code == KeyCode::Char('i') && lf.g_pending.is_some())
         {
             lf.g_pending = None;
         }
@@ -1234,6 +1262,34 @@ pub(crate) fn live_find_key(
                     *msg = Some("已关闭预览".to_owned());
                 }
                 return LiveFindOutcome::Stay((None, None));
+            }
+            KeyCode::Char('i') if lf.g_pending.is_some() => {
+                // SA1-3：`gi` 两键序列——基于当前结果所在目录查找 git 仓库并启动 git TUI。
+                lf.g_pending = None;
+                return LiveFindOutcome::External(LiveFindExternal::GitTui {
+                    dir: live_find_result_dir(lf),
+                });
+            }
+            KeyCode::Char('e') => {
+                // SA1-3：`e` 新窗口优先打开 $EDITOR 编辑当前结果文件。
+                match lf.selected() {
+                    Some(item) if item.path.is_dir() => {
+                        *msg = Some("目录不支持编辑".to_owned());
+                    }
+                    Some(item) => {
+                        return LiveFindOutcome::External(LiveFindExternal::Edit {
+                            path: item.path.clone(),
+                        });
+                    }
+                    None => *msg = Some("无匹配条目".to_owned()),
+                }
+                return LiveFindOutcome::Stay((None, None));
+            }
+            KeyCode::Char('s') => {
+                // SA1-3：`s` 新窗口优先在当前结果所在目录启动 shell。
+                return LiveFindOutcome::External(LiveFindExternal::Shell {
+                    dir: live_find_result_dir(lf),
+                });
             }
             KeyCode::Char('t') => {
                 // SEARCH-4：t 标记当前 filtered 条目。

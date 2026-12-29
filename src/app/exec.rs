@@ -100,6 +100,24 @@ pub(crate) fn run_external_target_with_dir_title(
     run_external_target_with_and_dir_title(detect_mux(), cfg, cmd, dir, title)
 }
 
+/// SA1-3：从给定目录向上查找 git 仓库，启动探测到的 git TUI（新窗口优先、标题先行）。
+pub(crate) fn git_tui_for_dir(
+    ui: &config::UiConfig,
+    start_dir: &std::path::Path,
+) -> Result<ExternalRun, String> {
+    let dir = safe_external_dir(start_dir);
+    // M48-FIX：非 git 仓库不得启动 git TUI（避免反复提示非仓库）。
+    if git_root_of(&dir).is_none() {
+        return Err("gitui: 当前目录不在 git 仓库中".to_owned());
+    }
+    match crate::git::find_git_tui() {
+        Some(bin) => Ok(run_external_target_with_dir_title(ui, bin, &dir, Some(bin))),
+        None => {
+            Err("gitui: 未找到 git TUI（PATH 探测 gitui / ziggity / lazygit 均失败）".to_owned())
+        }
+    }
+}
+
 /// AUDIT-14：注入复用器形态的判定（`run_external_target` 与测试共用）。
 /// 注意：`cfg.terminal_in_new_window=true` 且 mux 有值时会真实 spawn 复用器
 /// （输出已静音）；测试只注入会短路到 `CurrentPane` 的组合。
@@ -4926,27 +4944,13 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
         Some("gi") | Some("gitui") => {
             // M25-6：`:gitui` 同 gi 语义——PATH 优先级探测，复用 RunUserCommand
             // 分流（terminal_in_new_window 一致）。
-            // M48-FIX：非 git 仓库不得启动 git TUI——`gitui` 在非仓库目录会反复
-            // 提示 "Not a git repository. Create one here?"（无 TTY 时循环刷屏）。
             let focus = state.active_tab().focus_base().to_path_buf();
-            if git_root_of(&focus).is_none() {
-                return Err("gitui: 当前焦点目录不在 git 仓库中".to_owned());
-            }
-            match crate::git::find_git_tui() {
-                Some(bin) => {
-                    let cfg = state.config.ui.clone();
-                    let run_dir = state.active_tab().focus_base().to_path_buf();
-                    match run_external_target_with_dir_title(&cfg, bin, &run_dir, Some(bin)) {
-                        ExternalRun::Multiplexer(msg) => Ok(ExecOutcome::Done {
-                            msg: (!msg.is_empty()).then_some(msg),
-                        }),
-                        ExternalRun::CurrentPane(cmd) => Ok(ExecOutcome::RunExternal { cmd }),
-                    }
-                }
-                None => Err(
-                    "gitui: 未找到 git TUI（PATH 探测 gitui / ziggity / lazygit 均失败）"
-                        .to_owned(),
-                ),
+            match git_tui_for_dir(&state.config.ui, &focus) {
+                Ok(ExternalRun::Multiplexer(msg)) => Ok(ExecOutcome::Done {
+                    msg: (!msg.is_empty()).then_some(msg),
+                }),
+                Ok(ExternalRun::CurrentPane(cmd)) => Ok(ExecOutcome::RunExternal { cmd }),
+                Err(e) => Err(e),
             }
         }
         // M95-5：文件分割 / 合并（分块流式，逐文件入撤销栈）。
