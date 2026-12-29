@@ -225,3 +225,109 @@ fn fix_sa1_1_live_find_mouse_two_click_jumps_and_exits() {
     );
     assert!(msg.as_deref().unwrap_or_default().starts_with("定位 "));
 }
+
+#[test]
+fn fix_sa1_2_frecency_multi_delete_confirm_unified_style() {
+    use crate::tab::{FrecencyConfirm, FrecencyConfirmAction};
+    use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+    let tmp = TempDir::new().unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let targets: Vec<(String, String)> = (0..9)
+        .map(|i| ("file".to_owned(), format!("/tmp/item_{i:02}.txt")))
+        .collect();
+    let lines: Vec<String> = targets.iter().map(|(_, p)| p.clone()).collect();
+    let entries: Vec<crate::frecency::ScoredEntry> = targets
+        .iter()
+        .map(|(topic, p)| crate::frecency::ScoredEntry {
+            path: p.clone(),
+            topic: topic.clone(),
+            keyword: String::new(),
+            score: 1.0,
+            grade: crate::frecency::Grade::None,
+            last_visit: 0,
+        })
+        .collect();
+    state.active_tab_mut().pane_frecency = Some(crate::tab::FrecencyPane {
+        entries,
+        pending_confirm: Some(FrecencyConfirm {
+            title: "删除选中记录".to_owned(),
+            lines,
+            action: FrecencyConfirmAction::Delete(targets),
+            cursor: 0,
+            scroll: 0,
+        }),
+        ..Default::default()
+    });
+
+    // TestBackend：标题含总数、列表含右侧滚动条、底栏含 j/k 浏览。
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(90, 20)).unwrap();
+    terminal
+        .draw(|f| crate::app::render::render(f, &state, &InputMode::Normal, None))
+        .unwrap();
+    let buf = terminal.backend().buffer().clone();
+    let mut screen = String::new();
+    for y in 0..20u16 {
+        for x in 0..90u16 {
+            screen.push_str(buf[(x, y)].symbol());
+        }
+    }
+    let compact = screen.replace(' ', "");
+    assert!(
+        compact.contains("是否删除选定的9条记录"),
+        "标题应显示选中总数; screen={screen}"
+    );
+    assert!(compact.contains("▮"), "应显示模拟滚动条");
+    assert!(compact.contains("j/k浏览"), "底栏应提示 j/k 浏览");
+
+    // j/k 导航，cursor 钳制到 N-1，scroll 跟随。
+    let mut input = InputState::default();
+    let mut msg = None;
+    for _ in 0..12 {
+        let _ = crate::app::keys::frec_pane_key(
+            &mut state,
+            &mut input,
+            &mut msg,
+            KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE),
+            20,
+        );
+    }
+    let confirm = state
+        .active_tab()
+        .pane_frecency
+        .as_ref()
+        .unwrap()
+        .pending_confirm
+        .as_ref()
+        .unwrap();
+    assert_eq!(confirm.cursor, 8, "光标钳制到 N-1");
+    assert!(confirm.scroll > 0, "滚动条位置随 j 推进");
+    let _ = crate::app::keys::frec_pane_key(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyEvent::new(KeyCode::Char('k'), KeyModifiers::NONE),
+        20,
+    );
+    let confirm = state
+        .active_tab()
+        .pane_frecency
+        .as_ref()
+        .unwrap()
+        .pending_confirm
+        .as_ref()
+        .unwrap();
+    assert_eq!(confirm.cursor, 7);
+
+    // 取消后清空确认但不关闭 o 面板。
+    let _ = crate::app::keys::frec_pane_key(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyEvent::new(KeyCode::Char('n'), KeyModifiers::NONE),
+        20,
+    );
+    let pane = state.active_tab().pane_frecency.as_ref().unwrap();
+    assert!(pane.pending_confirm.is_none());
+    assert_eq!(pane.entries.len(), 9);
+}

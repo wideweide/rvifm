@@ -1849,8 +1849,29 @@ pub(crate) fn frec_pane_key(
     if key.kind != KeyEventKind::Press {
         return Outcome::Continue;
     }
-    // M107-5：弹出确认优先拦截所有键——y/Enter 执行，其它取消。
-    if let Some(confirm) = pane.pending_confirm.take() {
+    // M107-5：弹出确认优先拦截所有键——FIX-SA1-2：j/k 浏览、y/Enter 执行，其它取消。
+    if let Some(mut confirm) = pane.pending_confirm.take() {
+        let h = crate::app::render::CONFIRM_LIST_HEIGHT;
+        let max = confirm.lines.len().saturating_sub(1);
+        match key.code {
+            KeyCode::Char('j') | KeyCode::Down => {
+                confirm.cursor = confirm.cursor.saturating_add(1).min(max);
+                if confirm.cursor >= confirm.scroll + h {
+                    confirm.scroll = confirm.cursor - h + 1;
+                }
+                pane.pending_confirm = Some(confirm);
+                return Outcome::Continue;
+            }
+            KeyCode::Char('k') | KeyCode::Up => {
+                confirm.cursor = confirm.cursor.saturating_sub(1);
+                if confirm.cursor < confirm.scroll {
+                    confirm.scroll = confirm.cursor;
+                }
+                pane.pending_confirm = Some(confirm);
+                return Outcome::Continue;
+            }
+            _ => {}
+        }
         match key.code {
             KeyCode::Char('y') | KeyCode::Enter => match confirm.action {
                 crate::tab::FrecencyConfirmAction::Delete(targets) => {
@@ -2212,6 +2233,8 @@ pub(crate) fn frec_pane_key(
                             title: "删除选中记录".to_owned(),
                             lines: targets.iter().map(|(_, p)| p.clone()).collect(),
                             action: crate::tab::FrecencyConfirmAction::Delete(targets),
+                            cursor: 0,
+                            scroll: 0,
                         });
                     }
                 } else if !pane.d_pending {
@@ -2224,6 +2247,8 @@ pub(crate) fn frec_pane_key(
                             title: "删除记录".to_owned(),
                             lines: vec![e.path.clone()],
                             action: crate::tab::FrecencyConfirmAction::Delete(targets),
+                            cursor: 0,
+                            scroll: 0,
                         });
                     }
                 }
@@ -2243,6 +2268,8 @@ pub(crate) fn frec_pane_key(
                                 entry.path.clone(),
                                 entry.keyword.clone(),
                             ),
+                            cursor: 0,
+                            scroll: 0,
                         });
                         *msg = None;
                     }

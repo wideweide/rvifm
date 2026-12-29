@@ -1907,7 +1907,11 @@ pub(crate) fn confirm_dialog(
     if let Some(r) = remote {
         lines.push(Line::from(format!("远端: {r}")));
     }
-    // M48-11：状态栏是窗口自己的底栏（独立 widget，不是列表最后一行）。
+    (title, confirm_footer(), lines)
+}
+
+/// FIX-SA1-2：确认弹窗共用底栏（目录列表 / LiveFind / o 面板同源）。
+pub(crate) fn confirm_footer() -> Line<'static> {
     let key_yes = Span::styled(
         " y ",
         Style::new()
@@ -1916,27 +1920,60 @@ pub(crate) fn confirm_dialog(
             .add_modifier(Modifier::BOLD),
     );
     let key_no = Span::styled(" n / Esc ", Style::new().add_modifier(Modifier::REVERSED));
-    let footer = Line::from(vec![
+    Line::from(vec![
         key_yes,
         Span::from(" 确认   "),
         key_no,
         Span::from(" 取消   j/k 浏览"),
     ])
-    .style(Style::new().bg(Color::DarkGray).fg(Color::White));
-    (title, footer, lines)
+    .style(Style::new().bg(Color::DarkGray).fg(Color::White))
 }
 
-fn render_confirm(
-    frame: &mut Frame,
-    paths: &[std::path::PathBuf],
-    permanent: bool,
-    remote: Option<&str>,
+/// FIX-SA1-2：纯文本确认列表——固定高度 + 当前行反显 + 右侧模拟滚动条。
+pub(crate) fn confirm_text_lines(
+    texts: &[String],
     cursor: usize,
     scroll: usize,
-) {
+    width: u16,
+) -> Vec<Line<'static>> {
+    let n = texts.len().max(1);
+    let start = scroll.min(n.saturating_sub(CONFIRM_LIST_HEIGHT));
+    let thumb = (start * CONFIRM_LIST_HEIGHT / n).min(CONFIRM_LIST_HEIGHT - 1);
+    let name_width = (width as usize).saturating_sub(6).max(8);
+    (0..CONFIRM_LIST_HEIGHT)
+        .map(|row| {
+            let idx = start + row;
+            let bar = if n > CONFIRM_LIST_HEIGHT && row == thumb {
+                "▮"
+            } else if n > CONFIRM_LIST_HEIGHT {
+                "│"
+            } else {
+                " "
+            };
+            let mut spans: Vec<Span<'static>> = Vec::new();
+            if let Some(text) = texts.get(idx) {
+                let label = clip_name(text, name_width.saturating_sub(2));
+                spans.push(Span::from(format!("  {label}")));
+                spans.push(Span::from(
+                    " ".repeat(name_width.saturating_sub(label.chars().count() + 2)),
+                ));
+            } else {
+                spans.push(Span::from(" ".repeat(name_width + 2)));
+            }
+            spans.push(Span::from(bar.to_owned()));
+            let line = Line::from(spans);
+            if idx == cursor {
+                line.style(Style::new().add_modifier(Modifier::REVERSED))
+            } else {
+                line
+            }
+        })
+        .collect()
+}
+
+/// FIX-SA1-2：共享确认弹窗外框（红框 + ⚠ 居中标题 + 底栏）。
+fn render_confirm_box(frame: &mut Frame, title: String, lines: Vec<Line<'static>>) {
     let rect = confirm_rect(frame.area(), CONFIRM_LIST_HEIGHT + 3);
-    let (title, footer, lines) =
-        confirm_dialog(permanent, paths, remote, cursor, scroll, rect.width);
     frame.render_widget(ratatui::widgets::Clear, rect);
     let border = Style::new().fg(Color::Red).add_modifier(Modifier::BOLD);
     // ratatui 0.30：Title 结构体退役，标题居中用 Line::centered()。
@@ -1953,7 +1990,21 @@ fn render_confirm(
     ])
     .areas(inner);
     frame.render_widget(Paragraph::new(lines), body);
-    frame.render_widget(Paragraph::new(footer), foot);
+    frame.render_widget(Paragraph::new(confirm_footer()), foot);
+}
+
+fn render_confirm(
+    frame: &mut Frame,
+    paths: &[std::path::PathBuf],
+    permanent: bool,
+    remote: Option<&str>,
+    cursor: usize,
+    scroll: usize,
+) {
+    let rect = confirm_rect(frame.area(), CONFIRM_LIST_HEIGHT + 3);
+    let (title, _footer, lines) =
+        confirm_dialog(permanent, paths, remote, cursor, scroll, rect.width);
+    render_confirm_box(frame, title, lines);
 }
 
 /// M50-1/M58-4：命令补全浮层——满宽、底部对齐；在可用空间内尽量显示全部候选，
@@ -2549,32 +2600,19 @@ pub(crate) fn render_live_find(
 /// M107-5：frecency 删除/移除书签的弹出确认——与文件删除确认同风格
 /// （红框 + ⚠ 标题 + y 反显），但作用于 frecency 记录而非文件。
 fn render_frecency_confirm(frame: &mut Frame, confirm: &crate::tab::FrecencyConfirm) {
-    use ratatui::layout::{Constraint, Layout};
-    let area = frame.area();
-    let rect = confirm_rect(area, CONFIRM_LIST_HEIGHT + 3);
-    let border = Style::new().fg(Color::Red).add_modifier(Modifier::BOLD);
-    let title = format!("⚠ {}", confirm.title);
-    let centered = Line::from(title).style(border).centered();
-    let block = ratatui::widgets::Block::bordered()
-        .title(centered)
-        .border_style(border);
-    frame.render_widget(ratatui::widgets::Clear, rect);
-    let inner = block.inner(rect);
-    frame.render_widget(block, rect);
-    let [body, foot] = Layout::vertical([Constraint::Min(1), Constraint::Length(1)]).areas(inner);
-    let lines: Vec<Line> = confirm
-        .lines
-        .iter()
-        .take(CONFIRM_LIST_HEIGHT)
-        .map(|p| Line::from(format!("  {p}")))
-        .collect();
-    frame.render_widget(Paragraph::new(lines), body);
-    frame.render_widget(
-        Line::from("y/Enter=确认  Esc/其它=取消")
-            .style(Style::new().add_modifier(Modifier::BOLD))
-            .centered(),
-        foot,
-    );
+    // FIX-SA1-2：与目录列表/LiveFind 删除确认同一弹窗风格——选中总数、j/k 光标、
+    // 右侧模拟滚动条（仅删除的是 frecency 记录，文案保留「条记录」）。
+    let title = match confirm.action {
+        crate::tab::FrecencyConfirmAction::Delete(_) => {
+            format!("⚠ 是否删除选定的 {} 条记录", confirm.lines.len().max(1))
+        }
+        crate::tab::FrecencyConfirmAction::RemoveBookmark(_, _, _) => {
+            format!("⚠ {}", confirm.title)
+        }
+    };
+    let width = confirm_rect(frame.area(), CONFIRM_LIST_HEIGHT + 3).width;
+    let lines = confirm_text_lines(&confirm.lines, confirm.cursor, confirm.scroll, width);
+    render_confirm_box(frame, title, lines);
 }
 
 #[cfg_attr(not(test), allow(dead_code))]

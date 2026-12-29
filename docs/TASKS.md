@@ -2726,7 +2726,7 @@
 - [x] SEARCH-ALIGN-1-2 搜索结果 S2 `v/t/J/K` 多选语义与删除确认对齐目录列表，修正 `ConfirmLiveFindDelete` 返回结果与 cursor 钳制（见 SPEC SA1-2；2026-12-28 完成：`search_align_1_confirm_back_to_live_find` + `live_find_confirm_back`；真实终端复验人工 deferred SA1-M）。
 - [x] SEARCH-ALIGN-1-3 用户确认 S2 仅新增 `e` 编辑（新窗口优先）、`gi` 基于当前结果查 git 仓库并启动 git TUI、`s` shell（新窗口优先），同步 SEARCH-CONTRACT（见 SPEC SA1-3 / NOTES 2026-12-29 键表确认；2026-12-29 完成：`search_align_1_s2_external_keys_e_gi_s`）。
 - [x] FIX-SA1-1 `O`/`:find` 鼠标两击执行跳转并退出搜索视图回 S0（不再仅提示「定位…」；见 SPEC FIX-SA1-1 / NOTES 根因 1；2026-12-29 完成：`fix_sa1_1_live_find_mouse_two_click_jumps_and_exits`）。
-- [ ] FIX-SA1-2 `o` 多选 `d` 确认弹窗统一风格：标题含选中总数量、`j/k` 导航、右侧滚动条（见 SPEC FIX-SA1-2 / NOTES 根因 2）。
+- [x] FIX-SA1-2 `o` 多选 `d` 确认弹窗统一风格：标题含选中总数量、`j/k` 导航、右侧滚动条（见 SPEC FIX-SA1-2 / NOTES 根因 2；2026-12-29 完成：`fix_sa1_2_frecency_multi_delete_confirm_unified_style`）。
 - [ ] FIX-SA1-3 `O`/`:find` 多选删除确认弹窗叠加于完整搜索列表之上，不隐藏列表与选中状态（见 SPEC FIX-SA1-3 / NOTES 根因 3）。
 - [ ] FIX-SA1-4 大目录 `O`/`:find`/`:grep` 性能：仅构造可见行、预览关闭时导航/多选/滚轮不读盘（见 SPEC FIX-SA1-4 / NOTES 根因 4）。
 - [ ] SEARCH-ALIGN-1-4 回归与契约/文档同步，L0 全过；真实终端复验人工 deferred（SA1-M）。

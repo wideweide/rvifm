@@ -4,10 +4,10 @@
 
 - **更新时间**：2026-12-29（SA1-3 键表确认并完成；FIX-SA1-1..4 登记待执行）
 - **完成口径**：任务列表清空指 `docs/TASKS.md` 中所有任务全部勾选或明确 `deferred`（AGENTS §3 停止条件 4）；此时输出收尾报告并停止，不自动 bump/tag/Release/publish（SPEC REL-8）。M0–M126 及此前维护批次已完成关闭；**v1.7.0 已发布（GitHub Release 三 musl 归档 + SHA256SUMS，2026-12-25；crates.io 仍停 1.6.0）**。
-- **当前阶段**：**SEARCH-ALIGN-1 + FIX-SA1 执行中**（SA1-3 与 FIX-SA1-1 已完成；FIX-SA1-2..4 为 2026-12-29 人工复验缺陷整改）；M0–M126 及此前维护批次已关闭（详见 TASKS / NOTES / git log）。
-- **已完成**：FIX-SA1-1、SA1-3、MATCH-HILITE-2-1..2、FIX-PDF-TEXT-1..2、PDF-OPT-1-1..4、EXT-TITLE-1-1..2（ET1-M 人工通过）、SEARCH-ALIGN-1-1..2、MATCH-HILITE-1-1..2、DOCKER-UI-17-1..2（DUI17-M 人工通过）、DOCKER-HARDEN-1-1..2、DOCKER-UI-16-1..3、BUILD-OPT-1..3；历史批次见 TASKS / NOTES / git log。
-- **当前任务**：`FIX-SA1-2`（`o` 多选 `d` 确认弹窗统一风格：总数 / j-k / 滚动条）。
-- **下一步**：依次执行 FIX-SA1-2..4 与 SA1-4 回归/文档同步；复验 CurSearch 橙底/下划线与有文本 PDF 文本渲染（MH2-M / PO1-M）；crates.io 是否发布、是否发起 I18N-TRANSLATE 由用户决定。
+- **当前阶段**：**SEARCH-ALIGN-1 + FIX-SA1 执行中**（SA1-3、FIX-SA1-1..2 已完成；FIX-SA1-3..4 为 2026-12-29 人工复验缺陷整改）；M0–M126 及此前维护批次已关闭（详见 TASKS / NOTES / git log）。
+- **已完成**：FIX-SA1-2、FIX-SA1-1、SA1-3、MATCH-HILITE-2-1..2、FIX-PDF-TEXT-1..2、PDF-OPT-1-1..4、EXT-TITLE-1-1..2（ET1-M 人工通过）、SEARCH-ALIGN-1-1..2、MATCH-HILITE-1-1..2、DOCKER-UI-17-1..2（DUI17-M 人工通过）、DOCKER-HARDEN-1-1..2、DOCKER-UI-16-1..3、BUILD-OPT-1..3；历史批次见 TASKS / NOTES / git log。
+- **当前任务**：`FIX-SA1-3`（`O`/`:find` 多选删除确认弹窗叠加且保留底层搜索列表与选中状态）。
+- **下一步**：依次执行 FIX-SA1-3..4 与 SA1-4 回归/文档同步；复验 CurSearch 橙底/下划线与有文本 PDF 文本渲染（MH2-M / PO1-M）；crates.io 是否发布、是否发起 I18N-TRANSLATE 由用户决定。
 - **阻塞项**：无（自动化环境无真实 Docker daemon / 真实终端，相关验收按人工 deferred 记录）。
 - **预算**：控制原则见 AGENTS §3（一轮一任务、只注入相关 SPEC 片段、同一任务 3 轮不过验收即 deferred、预算不足时按 MDO 落地并暂停）。
 - **最近 L1 CI**：DOCKER-UI-14 push 的 L1 结论未核对（异步，不阻塞）；此前 tag run `51702702362`（`v1.7.0`）与 main run `51701600110`（`608230c`）全绿。

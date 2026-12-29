@@ -1589,6 +1589,8 @@ fn m1075_delete_and_bookmark_use_same_popup_confirm() {
             title,
             lines: vec!["/tmp/a".to_owned()],
             action,
+            cursor: 0,
+            scroll: 0,
         }));
         let mut terminal =
             ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 20)).unwrap();
@@ -1604,7 +1606,7 @@ fn m1075_delete_and_bookmark_use_same_popup_confirm() {
             })
             .collect();
         assert!(
-            text.replace(' ', "").contains("y/Enter=确认"),
+            text.replace(' ', "").contains("y确认") && text.replace(' ', "").contains("j/k浏览"),
             "同风格确认弹窗: {text}"
         );
         assert!(text.contains("/tmp/a"), "确认项可见: {text}");

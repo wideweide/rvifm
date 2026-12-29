@@ -1132,6 +1132,9 @@ pub struct FrecencyConfirm {
     pub title: String,
     pub lines: Vec<String>,
     pub action: FrecencyConfirmAction,
+    /// FIX-SA1-2：弹窗内 j/k 导航光标与滚动偏移。
+    pub cursor: usize,
+    pub scroll: usize,
 }
 
 #[derive(Debug, Clone)]
