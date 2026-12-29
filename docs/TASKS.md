@@ -2729,8 +2729,8 @@
 
 ## EXT-TITLE-1 — 外部新窗口启动前设置标题（2026-12-28 用户反馈；见 SPEC EXT-TITLE-1 / NOTES 同名节）
 
-- [ ] EXT-TITLE-1-1 tmux `-n <title>` / screen `-t <title>` 先于命令生效，`gi`/`gitui` 传入实际探测的 git TUI 名（见 SPEC ET1-1）。
-- [ ] EXT-TITLE-1-2 参数构造回归与文档同步，L0 全过；真实 tmux/screen 复验人工 deferred（ET1-M）。
+- [x] EXT-TITLE-1-1 tmux `-n <title>` / screen `-t <title>` 先于命令生效，`gi`/`gitui` 传入实际探测的 git TUI 名（见 SPEC ET1-1；2026-12-28 完成：`run_external_target_with_dir_title`；真实 tmux/screen 复验人工 deferred ET1-M）。
+- [x] EXT-TITLE-1-2 参数构造回归与文档同步，L0 全过（2026-12-29：`ext_title_1_tmux_screen_title_before_command`；真实 tmux/screen 复验人工 deferred ET1-M）。
 
 ## PDF-OPT-1 — PDF 大小护栏取消与文本/视觉渲染修复（2026-12-28 用户反馈；见 SPEC PDF-OPT-1 / NOTES 同名节）
 

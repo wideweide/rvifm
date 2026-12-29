@@ -2342,7 +2342,7 @@ pub(crate) fn frec_pane_key(
                         *msg = Some("gi: 该条目不在 git 仓库中".to_owned());
                     } else if let Some(bin) = crate::git::find_git_tui() {
                         let cfg = state.config.ui.clone();
-                        match run_external_target_with_dir(&cfg, bin, &probe) {
+                        match run_external_target_with_dir_title(&cfg, bin, &probe, Some(bin)) {
                             ExternalRun::Multiplexer(m) => {
                                 if !m.is_empty() {
                                     *msg = Some(m);
@@ -3326,7 +3326,12 @@ pub(crate) fn handle_key(
                     Some(bin) => {
                         let ui = state.config.ui.clone();
                         let run_dir = state.active_tab().focus_base().to_path_buf();
-                        match crate::app::exec::run_external_target_with_dir(&ui, bin, &run_dir) {
+                        match crate::app::exec::run_external_target_with_dir_title(
+                            &ui,
+                            bin,
+                            &run_dir,
+                            Some(bin),
+                        ) {
                             ExternalRun::Multiplexer(m) => {
                                 if !m.is_empty() {
                                     *msg = Some(m);

@@ -43,13 +43,26 @@ pub(crate) fn parse_sort_spec(args: &str) -> Result<Vec<crate::tab::SortSpec>, S
 /// 退出后窗口自动关闭。
 /// M48-1：新窗口参数——去掉 `-d`（tmux 默认选中新窗口 = 激活），并用
 /// `-c <dir>` 指定起始目录为焦点 pane 路径。
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn tmux_window_args_with_dir(cmd: &str, dir: &std::path::Path) -> Vec<String> {
-    vec![
-        "new-window".to_owned(),
-        "-c".to_owned(),
-        dir.to_string_lossy().into_owned(),
-        format!("sh -c {}", shell_quote(cmd)),
-    ]
+    tmux_window_args_with_title(cmd, dir, None)
+}
+
+/// EXT-TITLE-1：带标题的 tmux 新窗口参数——`-n <title>` 先于 `sh -c` 生效。
+pub(crate) fn tmux_window_args_with_title(
+    cmd: &str,
+    dir: &std::path::Path,
+    title: Option<&str>,
+) -> Vec<String> {
+    let mut args = vec!["new-window".to_owned()];
+    if let Some(t) = title {
+        args.push("-n".to_owned());
+        args.push(t.to_owned());
+    }
+    args.push("-c".to_owned());
+    args.push(dir.to_string_lossy().into_owned());
+    args.push(format!("sh -c {}", shell_quote(cmd)));
+    args
 }
 
 // AUDIT-7：shell_quote 迁往 opener::shell_quote（tmux 窗口命令与 opener
@@ -75,6 +88,16 @@ pub(crate) fn run_external_target_with_dir(
     dir: &std::path::Path,
 ) -> ExternalRun {
     run_external_target_with_and_dir(detect_mux(), cfg, cmd, dir)
+}
+
+/// EXT-TITLE-1：带窗口标题的新窗口路由（`gi` 传入探测到的 git TUI 名）。
+pub(crate) fn run_external_target_with_dir_title(
+    cfg: &config::UiConfig,
+    cmd: &str,
+    dir: &std::path::Path,
+    title: Option<&str>,
+) -> ExternalRun {
+    run_external_target_with_and_dir_title(detect_mux(), cfg, cmd, dir, title)
 }
 
 /// AUDIT-14：注入复用器形态的判定（`run_external_target` 与测试共用）。
@@ -108,10 +131,21 @@ pub(crate) fn run_external_target_with_and_dir(
     cmd: &str,
     dir: &std::path::Path,
 ) -> ExternalRun {
+    run_external_target_with_and_dir_title(mux, cfg, cmd, dir, None)
+}
+
+#[allow(unreachable_code)]
+fn run_external_target_with_and_dir_title(
+    mux: Option<MuxKind>,
+    cfg: &config::UiConfig,
+    cmd: &str,
+    dir: &std::path::Path,
+    title: Option<&str>,
+) -> ExternalRun {
     // AUDIT-14：单测不真实 spawn 复用器窗口（会改变焦点/IME 全局状态）。
     #[cfg(test)]
     {
-        let _ = (mux, cfg, dir);
+        let _ = (mux, cfg, dir, title);
         return ExternalRun::CurrentPane(cmd.to_owned());
     }
     let dir = safe_external_dir(dir);
@@ -120,7 +154,7 @@ pub(crate) fn run_external_target_with_and_dir(
         match mux {
             Some(MuxKind::Tmux) => {
                 let out = std::process::Command::new("tmux")
-                    .args(tmux_window_args_with_dir(cmd, dir))
+                    .args(tmux_window_args_with_title(cmd, dir, title))
                     // M21-F8 同款：复用器输出不进 TUI/测试输出。
                     .stdout(std::process::Stdio::null())
                     .stderr(std::process::Stdio::null())
@@ -140,7 +174,15 @@ pub(crate) fn run_external_target_with_and_dir(
                 // M48-1：screen 新窗口先 cd 到焦点目录，再切到下一个窗口激活。
                 let wrapped = format!("cd {} && {cmd}", shell_quote(&dir.to_string_lossy()));
                 let out = std::process::Command::new("screen")
-                    .args(["-X", "screen", "-t", "rvifm", "sh", "-c", &wrapped])
+                    .args([
+                        "-X",
+                        "screen",
+                        "-t",
+                        title.unwrap_or("rvifm"),
+                        "sh",
+                        "-c",
+                        &wrapped,
+                    ])
                     .stdout(std::process::Stdio::null())
                     .stderr(std::process::Stdio::null())
                     .status();
@@ -4894,7 +4936,7 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
                 Some(bin) => {
                     let cfg = state.config.ui.clone();
                     let run_dir = state.active_tab().focus_base().to_path_buf();
-                    match run_external_target_with_dir(&cfg, bin, &run_dir) {
+                    match run_external_target_with_dir_title(&cfg, bin, &run_dir, Some(bin)) {
                         ExternalRun::Multiplexer(msg) => Ok(ExecOutcome::Done {
                             msg: (!msg.is_empty()).then_some(msg),
                         }),

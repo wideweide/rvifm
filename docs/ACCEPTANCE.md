@@ -2921,8 +2921,8 @@
 
 ## 274. EXT-TITLE-1 — 外部新窗口启动前设置标题（见 SPEC EXT-TITLE-1）
 
-- [ ] ET1-1 tmux `-n <title>` / screen `-t <title>` 在命令前生效，gi 显示实际 lazygit/ziggity/gitui 标题（待验）。
-- [ ] ET1-2 参数回归与文档同步，L0 全过；真实 tmux/screen 复验人工 deferred（ET1-M）。
+- [x] ET1-1 tmux `-n <title>` / screen `-t <title>` 在命令前生效，gi 显示实际 lazygit/ziggity/gitui 标题（`ext_title_1_tmux_screen_title_before_command`；2026-12-29 完成）。
+- [x] ET1-2 参数回归与文档同步，L0 全过（2026-12-29）；真实 tmux/screen 复验人工 deferred（ET1-M）。
 - [deferred] ET1-M 真实 tmux/screen 窗口标题复验（人工验收 deferred）。
 
 ## 275. PDF-OPT-1 — PDF 大小护栏取消与文本/视觉渲染修复（见 SPEC PDF-OPT-1）
