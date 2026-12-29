@@ -5557,3 +5557,10 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 **FIX-PDF-VISUAL-WAIT（无文本 PDF 与翻页的多余过渡层）**：
 - 根因：`load_special_preview_lines_with_cancel` 对所有 PDF 调 `render_preview`，`PdfPreview::NeedsVisual`（无文本层）返回 `file_info_text`，其内容以 `[二进制/不可读预览]` 开头；`render_pdf_fallback(allow_text=true)` 在视觉 PNG 渲染/翻页等待期把这份元数据当作「文本」渲染，形成「元数据 → 二进制/不可读预览过渡层 → PDF 图片」三层。
 - 修复：PDF 的 `special_preview` 仅在 `PdfPreview::Text(md)` 时填充真实文本行；视觉等待/翻页期间直接显示盲文 `preview_loading_label`，仅在视觉全链确定失败时才显示元数据面板。
+
+### 2026-12-29 CONFIRM — 手动运行 debug 二进制与 Agent 开发/测试是否仍冲突
+
+**结论：分类 = 设计行为（L0 不冲突；存在需约定命令口径的残余边界）**
+- **L0 门禁不冲突**：`scripts/l0.sh` 为每次运行隔离 `HOME` 到临时目录，Agent 的 fmt/clippy/build/test/CLI 冒烟全部落在 `<tmp_home>/.local/share/rvifm-dev/frecency.redb`，与用户手动 `/home/dlt/Source/rvifm/target/debug/rvifm` 默认使用的 `/home/dlt/.local/share/rvifm-dev/frecency.redb` 不同；两者也都不再触碰 release 生产库 `/home/dlt/.local/share/rvifm/frecency.redb`（FIX-FRECENCY-DEV-1）。
+- **残余边界 1（需命令口径约定，非代码 bug）**：Agent 若在 `l0.sh` 之外直接 `cargo run`、运行 `target/debug/rvifm` 或 `record`/`pick` 等 CLI 子命令，默认同样使用 `rvifm-dev`；与用户手动 debug 实例并发打开同一 redb 仍会触发 `Database already open. Cannot acquire lock.`。约定：此类命令统一设 `RVIFM_DATA_DIR=<临时隔离目录>`（或隔离 `HOME`）；用户手动 debug 亦可另设 `RVIFM_DATA_DIR` 完全独立。
+- **残余边界 2（共享非 redb 数据）**：`rvifm/trash/`、`tutor_progress.toml`、`shell_history.json`、`remotes.toml` 仍由 `data_dir()` 决定，debug 与 release 共用（无数据库锁，但回收站/进度内容互通）。是否需要一并隔离由用户决定，本轮不擅自修改。
