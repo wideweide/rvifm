@@ -2080,12 +2080,11 @@ pub(crate) fn frec_pane_key(
                     return Outcome::Continue;
                 }
                 KeyCode::Char('e') => {
-                    // e 编辑当前文件；保留 visual 选区（与目录列表一致）。
+                    // e 新窗口优先编辑当前文件；保留 visual 选区与 o 面板（SA1-FOLLOWUP-1）。
                     let visible = filter_frecency_pane(pane);
                     if let Some(entry) = visible.get(pane.cursor) {
                         let path = std::path::PathBuf::from(&entry.path);
                         if path.is_file() {
-                            state.active_tab_mut().pane_frecency = None;
                             return Outcome::EditFile { path };
                         }
                         *msg = Some("目录不支持编辑".to_owned());
@@ -2206,16 +2205,33 @@ pub(crate) fn frec_pane_key(
                 return Outcome::Continue;
             }
             KeyCode::Char('e') => {
-                // e：$EDITOR 打开光标结果文件。
+                // e：新窗口优先 $EDITOR 打开光标结果文件（SA1-FOLLOWUP-1）。
                 let visible = filter_frecency_pane(pane);
                 if let Some(entry) = visible.get(pane.cursor) {
                     let path = std::path::PathBuf::from(&entry.path);
                     if path.is_file() {
-                        state.active_tab_mut().pane_frecency = None;
                         return Outcome::EditFile { path };
                     }
                     *msg = Some("目录不支持编辑".to_owned());
                 }
+            }
+            KeyCode::Char('s') => {
+                // s：在当前结果所在目录启动 shell（新窗口优先，SA1-FOLLOWUP-1）。
+                let visible = filter_frecency_pane(pane);
+                let target = visible
+                    .get(pane.cursor)
+                    .map(|e| std::path::PathBuf::from(&e.path))
+                    .unwrap_or_else(|| state.active_tab().focus_base().to_path_buf());
+                let dir = if target.is_dir() {
+                    target
+                } else {
+                    target
+                        .parent()
+                        .filter(|p| !p.as_os_str().is_empty())
+                        .map(std::path::Path::to_path_buf)
+                        .unwrap_or_else(|| state.active_tab().focus_base().to_path_buf())
+                };
+                return Outcome::EnterShellIn { dir };
             }
             KeyCode::Char('d') => {
                 // M86-2：v 多选后单键 d 立即批量删除（与目录列表一致）；

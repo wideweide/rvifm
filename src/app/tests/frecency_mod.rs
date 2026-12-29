@@ -1999,3 +1999,73 @@ fn recent_3_toggle_preserves_cursor_path() {
         Some("/b")
     );
 }
+
+#[test]
+fn sa1_followup_1_frecency_e_keeps_panel_and_s_shell_dir() {
+    let tmp = TempDir::new().unwrap();
+    let sub = tmp.path().join("sub");
+    let file = tmp.path().join("alpha.txt");
+    fs::create_dir(&sub).unwrap();
+    fs::write(&file, "a").unwrap();
+    let entry = |p: &Path, topic: &str| crate::frecency::ScoredEntry {
+        path: p.to_string_lossy().replace('\\', "/"),
+        topic: topic.to_owned(),
+        keyword: String::new(),
+        score: 1.0,
+        grade: crate::frecency::Grade::None,
+        last_visit: 0,
+    };
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.active_tab_mut().pane_frecency = Some(crate::tab::FrecencyPane {
+        entries: vec![entry(&sub, "dir"), entry(&file, "file")],
+        cursor: 1,
+        ..frecency_pane_fixture(true, false)
+    });
+    let mut input = InputState::default();
+    let mut msg = None;
+    fn press(
+        state: &mut AppState,
+        input: &mut InputState,
+        msg: &mut Option<String>,
+        c: char,
+    ) -> Outcome {
+        crate::app::keys::frec_pane_key(
+            state,
+            input,
+            msg,
+            KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE),
+            20,
+        )
+    }
+    // e：EditFile 且保留 o 面板（新窗口优先，不关闭结果面板）。
+    assert_eq!(
+        press(&mut state, &mut input, &mut msg, 'e'),
+        Outcome::EditFile { path: file.clone() }
+    );
+    assert!(
+        state.active_tab().pane_frecency.is_some(),
+        "e 不应关闭 o 面板"
+    );
+    // s：文件条目取父目录。
+    assert_eq!(
+        press(&mut state, &mut input, &mut msg, 's'),
+        Outcome::EnterShellIn {
+            dir: tmp.path().to_path_buf()
+        }
+    );
+    // s：目录条目取自身。
+    state
+        .active_tab_mut()
+        .pane_frecency
+        .as_mut()
+        .unwrap()
+        .cursor = 0;
+    assert_eq!(
+        press(&mut state, &mut input, &mut msg, 's'),
+        Outcome::EnterShellIn { dir: sub.clone() }
+    );
+    assert!(
+        state.active_tab().pane_frecency.is_some(),
+        "s 不应关闭 o 面板"
+    );
+}

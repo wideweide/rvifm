@@ -248,3 +248,13 @@ ScoredEntry (运行时排序用)
 - **重排与光标**：切换后从同一数据源重载目标模式条目并重排；光标尽量保持在同一 `path` 条目上（按过滤后列表定位），找不到则归 0。
 - **状态栏模式名**：按 SortMode 映射——`FRECENCY SEARCH/NORMAL/VISUAL/VIEW` ↔ `RECENT SEARCH/NORMAL/VISUAL/VIEW`；右段排序指示对应 `frecency↓` / `recent↓`。
 - **边界**：不改变 SEARCH-CONTRACT 的搜索结果排序（那是匹配度排序）；不持久化 SortMode（仅面板会话态）；不新增 crate/配置项。
+
+## 11. TUI `o` 面板外部动作与多选清理（SA1-FOLLOWUP-1，2026-12-29）
+
+| 维度 | 行为 |
+|---|---|
+| `e`（Normal / Visual） | 编辑当前结果文件（目录提示「目录不支持编辑」）：与目录列表、`O`/`:find` S2 共用 `edit_file_external`——`[ui] terminal_in_new_window` + tmux/screen 可用时新窗口打开 `$EDITOR`（标题先行，不覆盖 rvifm TUI），否则回退挂起当前 pane；**不关闭 `o` 面板** |
+| `s`（Normal） | 在当前结果所在目录（文件取父目录、目录取自身，无结果回焦点目录）启动 shell，新窗口优先（标题先行），否则回退当前 pane；与 `O`/`:find` S2 `s` 同语义 |
+| `gi`（Normal） | 保持既有语义：基于当前结果目录向上查找 git 仓库并启动探测到的 git TUI（新窗口优先） |
+| `Esc`（Normal） | 两段式：存在 Visual 选区或 `state.frecency_tags` 时第一下仅清空它们（留在面板），再按 `Esc` 关闭面板；Visual 态 `v`/`Esc` 仅清 Visual、不清已提交 tags |
+| 关闭与新开 | Esc / Enter / `l` / 鼠标两击关闭面板及新开 `o`/`:recent`/`:j`/`:J` 面板均清零 `state.frecency_tags`，多选状态不跨会话残留 |

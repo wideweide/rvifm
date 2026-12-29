@@ -4912,3 +4912,17 @@ append_rules = [
 3. **FPU-2 回归与文档**：TestBackend/状态回归覆盖 `special_pending` 过期代次复位与 PDF 文本行号/高亮/导航；同步 SPEC/ACCEPTANCE §279/NOTES/TASKS/STATE/PLAN；L0 全过；三份真实样例人工复验 deferred（PO1-M）。
 
 **OUT_OF_SCOPE**：改变 PDF 视觉探测链顺序、新增必需依赖或配置项。
+
+## SA1-FOLLOWUP-1 — `o` 面板 e/s 新窗口与多选清理对齐（2026-12-29 人工复验反馈；见 LIST-CONTRACT §3.5 / SEARCH-CONTRACT §3.1 / §3.3 / §4.6）
+
+**来源**：人工验证 FIX-SA1-1..4 通过、`SA1-3` 的 `gi` 与 `O`/`:find` 的 `e`/`s` 通过；反馈 `o` 面板 `e` 覆盖当前窗口、未绑定 `s`、以及 `o` 退出后多选状态残留。
+
+**MUST**
+1. **SF1-1 `e` 新窗口优先全视图一致**：`o`/frecency 面板 Normal 与 Visual 的 `e`、目录列表 `Outcome::EditFile`、`O`/`:find` S2 `e` 共用同一外部编辑执行路径——`[ui] terminal_in_new_window` + tmux/screen 可用时新窗口打开 `$EDITOR`（标题先行，不覆盖 rvifm TUI），失败/无复用器回退当前 pane；`o` 面板 `e` 不关闭结果面板。
+2. **SF1-2 `o` 面板 `s` shell（新窗口优先）**：起始目录取当前结果条目（文件取父目录、目录取自身，无结果回焦点目录）；tmux/screen 新窗口优先，否则回退当前 pane；与 S2 `s` 同语义。
+3. **SF1-3 多选状态清理与退出重置**：`o` 面板与 `O`/`:find` S2 的 Normal `Esc` 对齐目录列表——存在 Visual 选区或 tags 时第一下 `Esc` 清空当前视图 visual/tags（留在视图，状态栏反馈消失），再按 `Esc` 关闭/退出；`o` 面板所有关闭路径（Esc、Enter/l、鼠标两击）与新开面板均清零 `state.frecency_tags`，不跨会话持有多选状态；`O`/`:find` 退出仍销毁 `live_find`（临时状态不跨搜索会话）。
+4. **SF1-4 回归与文档**：TestBackend/状态回归覆盖 `e`/`s` 新窗口路由与 `o`/S2 的 `Esc` 两段式清理、frecency_tags 关闭清零；同步 LIST/SEARCH/FRECENCY-CONTRACT、SPEC、ACCEPTANCE §280、NOTES/TASKS/STATE/PLAN/GUIDE/help；L0 全过。
+
+**SIMPLIFIED**：`gi` 在 `o` 面板既有实现保持不变；不改变 `t`/`v`/`J`/`K` 的选择语义与 `:unselect` 对目录列表的语义。
+
+**OUT_OF_SCOPE**：新增独立「清空多选」快捷键（沿用 Normal `Esc` 两段式与 `t` 逐条切换）；改变全局 `Keymap`/用户 TOML 绑定。

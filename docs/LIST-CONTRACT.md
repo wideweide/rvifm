@@ -102,6 +102,7 @@ Visual 态（S3 / Visual）按 `Tab` 切到 S3'（查看区焦点）：
 Visual 选区、tags、count/g_pending 等均为**本次视图临时状态**：
 - 重新搜索（S1 回车重扫）或退出视图（Esc/Ctrl-C）后自动重置
 - 不跨搜索会话保留
+- **SA1-FOLLOWUP-1 对齐**：目录列表、`o`/frecency 面板、`O`/`:find` S2 的 Normal `Esc` 统一为两段式——存在 Visual 选区或 tags 时第一下 `Esc` 清空当前视图 visual/tags（留在视图，状态栏选中/标记提示消失），再按 `Esc` 才关闭/退出；`o` 面板关闭路径（Esc/Enter/l/鼠标两击）与新开面板均清零全局 `state.frecency_tags`，避免跨会话残留多选状态。Visual 态 `v`/`Esc` 仅清 Visual 范围、不清已提交 tags（§3.1 不变）。
 
 ## 4. t 标记（§4.1）
 

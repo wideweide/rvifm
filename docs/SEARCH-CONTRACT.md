@@ -62,7 +62,7 @@
 | S3 | `v` / `Esc` | S2 | 退出 Visual，清空选区 |
 | S2 / S3 | `:` | 不响应 | SEARCH-UX-6：屏蔽命令模式（状态栏提示已忽略，不留 `:help` / `:q` 白名单）；需要时先 `Esc` 退出再敲。S2'/S3' 同样不响应 |
 | S2 / S3 | `R` | 交互式 `:replace` | SEARCH-UX-6：默认键，与 frecency 面板 Normal 态同一个键；grep 结果复用 grep pattern；keymap 可改绑 |
-| S2 | `Esc` | S0 | 退出搜索结果视图，恢复进入前状态 |
+| S2 | `Esc` | S2（有 Visual/tags 时）→ S0（无选区时） | SA1-FOLLOWUP-1：与目录列表 Normal `Esc` 对齐——存在 Visual 选区或 tags 时第一下仅清空它们（留在 S2），再按 `Esc` 才退出；`Ctrl-C` 仍直接退出 |
 | S2 | `Ctrl-C` | S0 | 直接取消，同 Esc |
 
 **`Esc` 行为（FIND-UNIFY）**：S1 Esc → S2（列表浏览，不退出搜索视图）；S2 Esc → S0（退出搜索视图）。与 frecency 的"S1 → S2 → S0"两级退出一致；S1 Enter 直接跳转高亮项并退出（不再先进 S2）。理由见 NOTES 2026-12-07 FIND-UNIFY。
@@ -95,14 +95,15 @@
 | `t` | 标记/取消标记当前结果条目 |
 | `J` / `K` | 连续选中当前及下/上一条（rvifm 扩展） |
 | `l` / `Enter` | 打开选中结果：文件定位光标到其父目录，目录直接 cd |
-| `e` | 编辑当前结果文件（目录提示「目录不支持编辑」）：`[ui] terminal_in_new_window` + tmux/screen 可用时新窗口打开 `$EDITOR`（标题为编辑器名，不覆盖 rvifm TUI），否则挂起 TUI 在当前 pane 编辑（SA1-3） |
+| `e` | 编辑当前结果文件（目录提示「目录不支持编辑」）：`[ui] terminal_in_new_window` + tmux/screen 可用时新窗口打开 `$EDITOR`（标题为编辑器名，不覆盖 rvifm TUI），否则挂起 TUI 在当前 pane 编辑（SA1-3；与 `o` 面板/目录列表共用 `edit_file_external`，SA1-FOLLOWUP-1） |
 | `gi` | 以当前结果为起点（文件取父目录、目录取其自身）向上查找 git 仓库根；非仓库提示错误；命中后启动探测到的 git TUI（新窗口优先，标题先行；SA1-3） |
 | `s` | 在当前结果所在目录（文件取父目录、目录取其自身）启动 shell；新窗口优先，否则挂起 TUI 在当前 pane（SA1-3） |
 | `yy` | 复制选中结果路径到系统剪贴板（OSC52） |
 | `:` | 不响应（SEARCH-UX-6：提示已忽略；不留白名单） |
 | `R` | 进入交互式 `:replace`（默认键，keymap 可改绑；grep 结果复用 grep pattern） |
 | `u` | 撤销（与目录列表同键）：`:replace` 会话整体还原，被移除的结果条目一并恢复并清空选区/标记（COMMAND-CONTRACT §10.6）；其它已在栈内的操作同样撤销 |
-| `Esc` / `Ctrl-C` | 退出搜索结果视图，回 S0 |
+| `Esc` | 存在 Visual 选区或 tags 时清空它们并留在 S2，无选区时退出回 S0（SA1-FOLLOWUP-1） |
+| `Ctrl-C` | 退出搜索结果视图，回 S0 |
 
 **S2 空结果**（`:find <pattern>` / `:grep <pattern>` 直接进 S2 但无匹配，§7 不经 S1）：列表区为空；状态栏 N/M 段显示 `0/0`（结果索引/结果数均为 0）；`j`/`k`/`gg`/`G`/`Ctrl-d`/`Ctrl-u`/数字前缀/`v`/`t`/`yy`/`dd`/`R` 等列表与条目操作均无效（无条目可作用）；`/` 回 S1 重新输入 query；`Esc`/`Ctrl-C` 退出视图回 S0。与 §3.2 的 S1 空结果（`0 results`、Enter 无效）区分：S2 空结果是「已进入浏览态但列表为空」的稳定态，不是「扫描中/输入中」的临时态。
 

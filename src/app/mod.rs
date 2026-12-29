@@ -191,6 +191,8 @@ pub(crate) enum Outcome {
     EnterSortDialog,
     /// 请求挂起 TUI 进入 shell（M18-3：`s`；vifm 既有习惯）。
     EnterShell,
+    /// SA1-FOLLOWUP-1：在指定目录启动 shell（`o` 面板 `s`，新窗口优先）。
+    EnterShellIn { dir: PathBuf },
     /// M50-4：进入命令模式并预填 `!`（由用户自定义键位触发）。
     EnterExternalCommandLine,
     /// 请求确认删除（`dd`/`DD`，M2-2/M13-3）：携带待删完整路径；
@@ -5241,54 +5243,7 @@ fn run_with_initial_mode(
                                 let ui = state.config.ui.clone();
                                 match action {
                                     crate::app::keys::LiveFindExternal::Edit { path } => {
-                                        let editor = editor_name();
-                                        let dir = path
-                                            .parent()
-                                            .filter(|p| !p.as_os_str().is_empty())
-                                            .map(Path::to_path_buf)
-                                            .unwrap_or_else(|| safe_external_dir(Path::new(".")));
-                                        let cmd = format!(
-                                            "{editor} {}",
-                                            crate::opener::shell_quote(&path.to_string_lossy())
-                                        );
-                                        match run_external_target_with_dir_title(
-                                            &ui,
-                                            &cmd,
-                                            &dir,
-                                            Some(&editor),
-                                        ) {
-                                            ExternalRun::Multiplexer(m) => {
-                                                msg = Some(if m.is_empty() {
-                                                    format!("已在新窗口编辑 {}", path.display())
-                                                } else {
-                                                    m
-                                                });
-                                            }
-                                            ExternalRun::CurrentPane(_) => {
-                                                ratatui::restore();
-                                                let result = std::process::Command::new(&editor)
-                                                    .arg(&path)
-                                                    .status()
-                                                    .map_err(|e| e.to_string())
-                                                    .and_then(|st| {
-                                                        if st.success() {
-                                                            Ok(())
-                                                        } else {
-                                                            Err(format!(
-                                                                "编辑器 {editor} 非零退出（{st}）"
-                                                            ))
-                                                        }
-                                                    });
-                                                terminal = ratatui::init();
-                                                crate::app::enable_mouse_capture(ui.mouse_capture);
-                                                msg = Some(match result {
-                                                    Ok(()) => {
-                                                        format!("编辑完成: {}", path.display())
-                                                    }
-                                                    Err(e) => format!("编辑失败: {e}"),
-                                                });
-                                            }
-                                        }
+                                        msg = edit_file_external(&path, &ui, &mut terminal);
                                     }
                                     crate::app::keys::LiveFindExternal::GitTui { dir } => {
                                         msg = match git_tui_for_dir(&ui, &dir) {
@@ -5308,20 +5263,7 @@ fn run_with_initial_mode(
                                         };
                                     }
                                     crate::app::keys::LiveFindExternal::Shell { dir } => {
-                                        let shell = std::env::var("SHELL")
-                                            .unwrap_or_else(|_| "/bin/sh".to_owned());
-                                        match run_external_target_with_dir(&ui, &shell, &dir) {
-                                            ExternalRun::Multiplexer(m) => {
-                                                msg = (!m.is_empty()).then_some(m);
-                                            }
-                                            ExternalRun::CurrentPane(cmd) => {
-                                                (terminal, msg) = suspend_execute(
-                                                    &cmd,
-                                                    &safe_external_dir(&dir),
-                                                    ui.mouse_capture,
-                                                );
-                                            }
-                                        }
+                                        msg = enter_shell_in_dir(&dir, &ui, &mut terminal);
                                     }
                                 }
                             }
@@ -5554,53 +5496,21 @@ fn run_with_initial_mode(
                             });
                         }
                         Outcome::EditFile { path } => {
-                            // M23-10：e——挂起 TUI，$EDITOR 打开文件，恢复后反馈。
-                            ratatui::restore();
-                            let editor = editor_name();
-                            let result = std::process::Command::new(&editor)
-                                .arg(&path)
-                                .status()
-                                .map_err(|e| e.to_string())
-                                .and_then(|st| {
-                                    if st.success() {
-                                        Ok(())
-                                    } else {
-                                        Err(format!("编辑器 {editor} 非零退出（{st}）"))
-                                    }
-                                });
-                            terminal = ratatui::init();
-                            crate::app::enable_mouse_capture(state.config.ui.mouse_capture);
-                            msg = Some(match result {
-                                Ok(()) => format!("编辑完成: {}", path.display()),
-                                Err(e) => format!("编辑失败: {e}"),
-                            });
+                            // M23-10 / SA1-FOLLOWUP-1：e——新窗口优先（标题先行），
+                            // 无复用器/失败回退挂起当前 pane $EDITOR，恢复后反馈。
+                            let ui = state.config.ui.clone();
+                            msg = edit_file_external(&path, &ui, &mut terminal);
                         }
                         Outcome::EnterShell => {
                             // M18-3/M18-4：shell 入口——按 [ui] 配置分流复用器
-                            // 新窗口（不挂起）/ 当前 pane（挂起 TUI；state 全程
-                            // 未动，光标/滚动与 raw mode/alt screen 恢复）。
+                            // 新窗口（不挂起）/ 当前 pane（挂起 TUI；state 全程未动）。
                             let ui = state.config.ui.clone();
                             let run_dir = state.active_tab().focus_base().to_path_buf();
-                            let shell =
-                                std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".to_owned());
-                            match run_external_target_with_dir(&ui, &shell, &run_dir) {
-                                ExternalRun::Multiplexer(m) => {
-                                    if !m.is_empty() {
-                                        msg = Some(m);
-                                    }
-                                }
-                                ExternalRun::CurrentPane(cmd) => {
-                                    ratatui::restore();
-                                    let result = std::process::Command::new("sh")
-                                        .arg("-c")
-                                        .arg(&cmd)
-                                        .status();
-                                    terminal = ratatui::init();
-                                    // FEAT-1：init 不含鼠标捕获，重新启用。
-                                    crate::app::enable_mouse_capture(state.config.ui.mouse_capture);
-                                    msg = run_external_current_result(result);
-                                }
-                            }
+                            msg = enter_shell_in_dir(&run_dir, &ui, &mut terminal);
+                        }
+                        Outcome::EnterShellIn { dir } => {
+                            let ui = state.config.ui.clone();
+                            msg = enter_shell_in_dir(&dir, &ui, &mut terminal);
                         }
                         Outcome::BatchRename { base, names } => {
                             // M13-6：TUI 挂起 → $EDITOR 编辑名单 → 应用 → 恢复。

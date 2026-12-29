@@ -2757,3 +2757,9 @@
 - [x] FIX-PDF-STABLE-1-1 Special 结果先清 `special_pending` 再判 generation，修复 PDF 文本偶发未加载（见 SPEC FPS-1；2026-12-29 完成：`fix_pdf_stable_1_stale_special_result_clears_pending`；真实样例复验 PO1-M）。
 - [x] FIX-PDF-UNIFY-1-1 PDF 文本回退复用统一文本查看器组件（行号/语法高亮/导航搜索），移除「按 Enter 用系统默认程序打开pdf」过渡层（见 SPEC FPU-1；2026-12-29 完成：`render_text_viewer_lines`）。
 - [x] FIX-PDF-STABLE/UNIFY-2 回归与文档同步，L0 全过；三份真实样例人工复验 deferred（PO1-M）。
+
+## SA1-FOLLOWUP-1 — `o` 面板 e/s 新窗口与多选清理对齐（2026-12-29 人工复验反馈；见 SPEC SA1-FOLLOWUP-1 / LIST-CONTRACT §3.5 / FRECENCY-CONTRACT §11）
+
+- [x] SA1-FOLLOWUP-1-1 `o`/目录列表 `e` 与 `O`/`:find` `e` 共用 `edit_file_external` 新窗口优先路由（标题先行、失败回退当前 pane），`o` 面板新增 `s` shell（新窗口优先，见 SPEC SF1-1/2 / NOTES 根因 1/2；2026-12-29 完成：`sa1_followup_1_frecency_e_keeps_panel_and_s_shell_dir`）。
+- [ ] SA1-FOLLOWUP-1-2 `o` 与 `O`/`:find` S2 Normal `Esc` 两段式清多选；`o` 关闭与新开均清零 `frecency_tags`（见 SPEC SF1-3 / NOTES 根因 3；待验）。
+- [ ] SA1-FOLLOWUP-1-3 回归与契约/文档同步，L0 全过；真实终端复验人工 deferred（SA1-M）。

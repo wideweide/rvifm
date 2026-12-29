@@ -5502,3 +5502,18 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 **FIX-PDF-UNIFY-1（统一文本组件与过渡层）**：
 - 现状：`render_pdf_fallback` 自绘 `Paragraph`（无行号、无语法高亮），与文本查看器 `render_view_content` 的行号 gutter / `Highlighter::for_path` / 搜索叠加分叉。
 - 修复：抽出共享文本行渲染函数（行号 gutter + `▶` 当前匹配 + `Highlighter::for_path` 自动语法 + `query_match_style` 两级高亮），PDF 文本回退与文本查看器共用；PDF 提取文本为 Markdown，按 `.md` 语法规则高亮；移除 PDF 分支多余的「按 Enter 用系统默认程序打开pdf」过渡提示文案。
+
+### 2026-12-29 SA1-FOLLOWUP-1 — `o` 面板 e/s 新窗口与多选清理（人工复验反馈）
+
+**人工复验结论**：`FIX-SA1-1..4` 四项均确认修复；`SA1-3` 中 `gi` 验证通过，`O`/`:find` 的 `e`/`s` 新窗口优先生效。新发现两项未对齐（FIX 类，复现与根因如下）：
+
+1. **`o`/frecency Normal `e` 未新开窗口、覆盖当前 rvifm 窗口**：
+   - 复现：byobu/tmux 下按 `o`，光标停文件条目按 `e`，vim/nvim 在当前 pane 覆盖 rvifm；对比 `O`/`:find` S2 `e` 会新开 tmux 窗口。
+   - 根因：`keys.rs::frec_pane_key` 的 `e` 分支（约 2082/2208）返回 `Outcome::EditFile { path }`，而 `app/mod.rs` 的 `Outcome::EditFile` 处理仍直接 `ratatui::restore()` + `Command::new(editor)` 挂起当前 pane，未走 `run_external_target_with_dir_title`（SA1-3 仅为 `LiveFindExternal::Edit` 实现新窗口优先）。
+2. **`o`/frecency Normal 未绑定 `s`**：
+   - 复现：`o` 面板 Normal 按 `s` 提示「… 忽略 s」；`O`/`:find` S2 `s` 正常新窗口打开 shell。
+   - 根因：`frec_pane_key` 未实现 `KeyCode::Char('s')` 分支，落到尾部未知键提示。
+3. **多选状态清理不对齐**：
+   - 复现：`o` 中 `v`/`t` 多选后按 `Esc` 退出面板，再按 `o` 打开仍持有上次多选高亮；`O`/`:find` 退出后再次进入不持有（符合 LIST-CONTRACT §3.5 U09）。Normal 态无「一键清空已标记项」的方式。
+   - 根因：`state.frecency_tags` 挂在全局 `AppState` 而非 `FrecencyPane`，关闭 `pane_frecency` 时（keys.rs Esc/Enter/l、handle_mouse 两击等）只置 `pane_frecency = None`，从未清理 `frecency_tags`；`O`/`:find` 的 `live_find` 随视图销毁，故自然清空。目录列表 Normal `Esc` 已有「先清 visual/tags、再 Esc 执行其它」的语义，而 `o` 与 `O/:find` S2 的 `Esc` 直接关闭/退出。
+   - 决策：`o` 与 `O/:find` S2 对齐目录列表 Normal `Esc` 语义——有 visual/tags 时第一下 `Esc` 仅清空当前视图的 visual/tags（留在视图），再按 `Esc` 才关闭/退出；`o` 面板所有关闭路径与新开面板均清零 `frecency_tags`，保证不跨会话持有多选状态。`t` 单键切换仍可用于逐条取消。

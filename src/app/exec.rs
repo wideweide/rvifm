@@ -267,6 +267,78 @@ pub(crate) fn suspend_execute(
     (terminal, run_external_current_result(result))
 }
 
+/// SA1-FOLLOWUP-1：新窗口优先打开 `$EDITOR` 编辑文件；无复用器或启动失败时
+/// 回退挂起当前 pane（恢复后保留调用方视图状态）。目录列表 / `o` / `O`/`:find` 共用。
+pub(crate) fn edit_file_external(
+    path: &std::path::Path,
+    ui: &config::UiConfig,
+    terminal: &mut ratatui::DefaultTerminal,
+) -> Option<String> {
+    let editor = editor_name();
+    let dir = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .map(std::path::Path::to_path_buf)
+        .unwrap_or_else(|| safe_external_dir(std::path::Path::new(".")));
+    let cmd = format!(
+        "{editor} {}",
+        crate::opener::shell_quote(&path.to_string_lossy())
+    );
+    match run_external_target_with_dir_title(ui, &cmd, &dir, Some(&editor)) {
+        ExternalRun::Multiplexer(m) => Some(if m.is_empty() {
+            format!("已在新窗口编辑 {}", path.display())
+        } else {
+            m
+        }),
+        ExternalRun::CurrentPane(_) => {
+            #[cfg(test)]
+            {
+                let _ = (terminal, path, &editor);
+                Some(format!("编辑完成: {}", path.display()))
+            }
+            #[cfg(not(test))]
+            {
+                ratatui::restore();
+                let result = std::process::Command::new(&editor)
+                    .arg(path)
+                    .status()
+                    .map_err(|e| e.to_string())
+                    .and_then(|st| {
+                        if st.success() {
+                            Ok(())
+                        } else {
+                            Err(format!("编辑器 {editor} 非零退出（{st}）"))
+                        }
+                    });
+                *terminal = ratatui::init();
+                crate::app::enable_mouse_capture(ui.mouse_capture);
+                Some(match result {
+                    Ok(()) => format!("编辑完成: {}", path.display()),
+                    Err(e) => format!("编辑失败: {e}"),
+                })
+            }
+        }
+    }
+}
+
+/// SA1-FOLLOWUP-1：在给定目录启动 shell（新窗口优先，失败回退当前 pane）。
+pub(crate) fn enter_shell_in_dir(
+    dir: &std::path::Path,
+    ui: &config::UiConfig,
+    terminal: &mut ratatui::DefaultTerminal,
+) -> Option<String> {
+    let dir = safe_external_dir(dir);
+    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".to_owned());
+    match run_external_target_with_dir(ui, &shell, &dir) {
+        ExternalRun::Multiplexer(m) => (!m.is_empty()).then_some(m),
+        ExternalRun::CurrentPane(cmd) => {
+            let (t, m) = suspend_execute(&cmd, &dir, ui.mouse_capture);
+            *terminal = t;
+            m
+        }
+    }
+}
+
 /// FEAT-3：当前焦点条目的详情（物理 → fs 元数据；归档成员 →
 /// `host:/inner/name` 路径 + 成员索引元数据）。`:file` 与右键菜单同源。
 pub(crate) fn current_item_info(state: &AppState) -> Option<(PathBuf, String)> {
