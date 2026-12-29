@@ -1208,7 +1208,14 @@ pub(crate) fn live_find_key(
             // SEARCH-UX-1：Esc 与 Ctrl-C 分开写——此前合成一个或模式并挂 `if ctrl`
             // 守卫，守卫覆盖整个或模式，Esc 永远匹配不上、落到默认分支被忽略。
             KeyCode::Esc => {
-                // Esc：退出搜索视图回 S0。
+                // SA1-FOLLOWUP-1：与目录列表 Normal Esc 对齐——有 Visual/tags 时
+                // 第一下仅清空当前视图多选（留在 S2），再按才退出搜索视图回 S0。
+                if lf.visual.is_some() || !lf.tags.is_empty() {
+                    lf.visual = None;
+                    lf.tags.clear();
+                    *msg = None;
+                    return LiveFindOutcome::Stay((None, None));
+                }
                 *msg = None;
                 return LiveFindOutcome::Exit;
             }
@@ -1769,6 +1776,12 @@ pub(crate) fn frecency_toggle_sort(state: &mut AppState, msg: &mut Option<String
     }
 }
 
+/// SA1-FOLLOWUP-1：关闭 `o`/`:recent`/`:j`/`:J` 面板并清零跨会话多选标记。
+pub(crate) fn close_frecency_pane(state: &mut AppState) {
+    state.active_tab_mut().pane_frecency = None;
+    state.frecency_tags.clear();
+}
+
 pub(crate) fn frec_pane_key(
     state: &mut AppState,
     input: &mut InputState,
@@ -2117,15 +2130,22 @@ pub(crate) fn frec_pane_key(
         }
         match key.code {
             KeyCode::Esc => {
-                // 退出 pane 模式回目录。
-                state.active_tab_mut().pane_frecency = None;
+                // SA1-FOLLOWUP-1：与目录列表 Normal Esc 对齐——有 Visual/tags 时
+                // 第一下仅清空多选（留在面板），再按才关闭面板回目录。
+                if pane.visual.is_some() || !state.frecency_tags.is_empty() {
+                    pane.visual = None;
+                    state.frecency_tags.clear();
+                    *msg = None;
+                    return Outcome::Continue;
+                }
+                close_frecency_pane(state);
                 *msg = None;
                 return Outcome::Continue;
             }
             KeyCode::Enter | KeyCode::Char('l') => {
                 let visible = filter_frecency_pane(pane);
                 let picked = visible.get(pane.cursor).cloned();
-                state.active_tab_mut().pane_frecency = None;
+                close_frecency_pane(state);
                 match picked {
                     Some(entry) => match jump_to(state, &entry) {
                         Ok(m) => *msg = Some(m),
@@ -2530,7 +2550,7 @@ pub(crate) fn frec_pane_key(
         KeyCode::Enter => {
             let visible = filter_frecency_pane(pane);
             let picked = visible.get(pane.cursor).cloned();
-            state.active_tab_mut().pane_frecency = None;
+            close_frecency_pane(state);
             match picked {
                 Some(entry) => match jump_to(state, &entry) {
                     Ok(m) => *msg = Some(m),
@@ -5295,7 +5315,7 @@ pub(crate) fn handle_mouse(
             {
                 if index == cursor {
                     // SEARCH-ALIGN-1：已聚焦行再次单击（含双击第二击）→ 跳转。
-                    state.active_tab_mut().pane_frecency = None;
+                    close_frecency_pane(state);
                     match jump_to(state, &entry) {
                         Ok(text) => *msg = Some(text),
                         Err(error) => *msg = Some(error),

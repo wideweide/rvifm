@@ -2761,5 +2761,5 @@
 ## SA1-FOLLOWUP-1 — `o` 面板 e/s 新窗口与多选清理对齐（2026-12-29 人工复验反馈；见 SPEC SA1-FOLLOWUP-1 / LIST-CONTRACT §3.5 / FRECENCY-CONTRACT §11）
 
 - [x] SA1-FOLLOWUP-1-1 `o`/目录列表 `e` 与 `O`/`:find` `e` 共用 `edit_file_external` 新窗口优先路由（标题先行、失败回退当前 pane），`o` 面板新增 `s` shell（新窗口优先，见 SPEC SF1-1/2 / NOTES 根因 1/2；2026-12-29 完成：`sa1_followup_1_frecency_e_keeps_panel_and_s_shell_dir`）。
-- [ ] SA1-FOLLOWUP-1-2 `o` 与 `O`/`:find` S2 Normal `Esc` 两段式清多选；`o` 关闭与新开均清零 `frecency_tags`（见 SPEC SF1-3 / NOTES 根因 3；待验）。
+- [x] SA1-FOLLOWUP-1-2 `o` 与 `O`/`:find` S2 Normal `Esc` 两段式清多选；`o` 关闭与新开均清零 `frecency_tags`（见 SPEC SF1-3 / NOTES 根因 3；2026-12-29 完成：`sa1_followup_1_frecency_esc_clears_selection_then_closes` + `sa1_followup_1_live_find_esc_clears_selection_then_exits`）。
 - [ ] SA1-FOLLOWUP-1-3 回归与契约/文档同步，L0 全过；真实终端复验人工 deferred（SA1-M）。

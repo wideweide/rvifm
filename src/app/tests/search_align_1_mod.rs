@@ -477,3 +477,141 @@ fn fix_sa1_4_find_preview_closed_skips_file_read() {
     lf.sync_preview_to_selection();
     assert_eq!(lf.preview_lines.len(), 10_000);
 }
+
+#[test]
+fn sa1_followup_1_frecency_esc_clears_selection_then_closes() {
+    use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+    let tmp = TempDir::new().unwrap();
+    let file = tmp.path().join("a.txt");
+    fs::write(&file, "a").unwrap();
+    let entry = crate::frecency::ScoredEntry {
+        path: file.to_string_lossy().replace('\\', "/"),
+        topic: "file".to_owned(),
+        keyword: String::new(),
+        score: 1.0,
+        grade: crate::frecency::Grade::None,
+        last_visit: 0,
+    };
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.active_tab_mut().pane_frecency = Some(crate::tab::FrecencyPane {
+        entries: vec![entry],
+        visual: Some(0),
+        ..crate::app::tests::frecency_pane_fixture(true, false)
+    });
+    state.frecency_tags.insert(0);
+    let mut input = InputState::default();
+    let mut msg = None;
+    fn press(
+        state: &mut AppState,
+        input: &mut InputState,
+        msg: &mut Option<String>,
+        key: KeyEvent,
+    ) {
+        let _ = crate::app::keys::frec_pane_key(state, input, msg, key, 20);
+    }
+    let esc = KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE);
+    // Visual 态 Esc 先退 Visual（tags 保留），Normal 态 Esc 再清 tags，最后才关闭面板。
+    press(&mut state, &mut input, &mut msg, esc);
+    assert!(
+        state.active_tab().pane_frecency.is_some(),
+        "Visual Esc 不关闭面板"
+    );
+    assert!(
+        state
+            .active_tab()
+            .pane_frecency
+            .as_ref()
+            .unwrap()
+            .visual
+            .is_none()
+    );
+    assert_eq!(state.frecency_tags.len(), 1, "Visual Esc 不清已提交 tags");
+    press(&mut state, &mut input, &mut msg, esc);
+    assert!(
+        state.active_tab().pane_frecency.is_some(),
+        "有 tags 时 Normal Esc 不关闭面板"
+    );
+    assert!(
+        state.frecency_tags.is_empty(),
+        "Normal Esc 应清空 frecency_tags"
+    );
+    press(&mut state, &mut input, &mut msg, esc);
+    assert!(state.active_tab().pane_frecency.is_none());
+    assert!(state.frecency_tags.is_empty());
+
+    // Enter/l 关闭面板同样清零残留 tags。
+    state.active_tab_mut().pane_frecency = Some(crate::tab::FrecencyPane {
+        entries: vec![crate::frecency::ScoredEntry {
+            path: file.to_string_lossy().replace('\\', "/"),
+            topic: "file".to_owned(),
+            keyword: String::new(),
+            score: 1.0,
+            grade: crate::frecency::Grade::None,
+            last_visit: 0,
+        }],
+        ..crate::app::tests::frecency_pane_fixture(true, false)
+    });
+    state.frecency_tags.insert(0);
+    press(
+        &mut state,
+        &mut input,
+        &mut msg,
+        KeyEvent::new(KeyCode::Char('l'), KeyModifiers::NONE),
+    );
+    assert!(state.active_tab().pane_frecency.is_none());
+    assert!(state.frecency_tags.is_empty(), "跳转关闭面板也应清空 tags");
+}
+
+#[test]
+fn sa1_followup_1_live_find_esc_clears_selection_then_exits() {
+    use crate::app::keys::LiveFindOutcome;
+    use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+    let tmp = TempDir::new().unwrap();
+    let items: Vec<crate::search::ResultItem> = ["a.txt", "b.txt", "c.txt"]
+        .iter()
+        .map(|n| crate::search::ResultItem {
+            path: tmp.path().join(n),
+            line: None,
+            text: String::new(),
+            size: 1,
+        })
+        .collect();
+    let mut lf = crate::state::LiveFindState::new_find_with(
+        tmp.path().to_path_buf(),
+        String::new(),
+        items,
+        false,
+    );
+    lf.tags.insert(0);
+    lf.tags.insert(2);
+    lf.visual = Some(0);
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.live_find = Some(lf);
+    let mut msg = None;
+    let esc = KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE);
+
+    // Visual Esc 退 Visual；Normal Esc 清 tags；再 Esc 退出 S2。
+    assert_eq!(
+        live_find_key(&mut state, &mut msg, esc, true, false, 12, None),
+        LiveFindOutcome::Stay((None, None)),
+        "Visual Esc 留在 S2"
+    );
+    assert!(state.live_find.as_ref().unwrap().visual.is_none());
+    assert_eq!(state.live_find.as_ref().unwrap().tags.len(), 2);
+    assert_eq!(
+        live_find_key(&mut state, &mut msg, esc, true, false, 12, None),
+        LiveFindOutcome::Stay((None, None)),
+        "有 tags 时 Normal Esc 留在 S2"
+    );
+    assert!(
+        state.live_find.as_ref().unwrap().tags.is_empty(),
+        "Normal Esc 清 tags"
+    );
+    assert_eq!(
+        live_find_key(&mut state, &mut msg, esc, true, false, 12, None),
+        LiveFindOutcome::Exit,
+        "再按 Esc 退出搜索视图"
+    );
+}

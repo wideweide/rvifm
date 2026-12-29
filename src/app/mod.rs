@@ -3703,6 +3703,8 @@ fn run_with_initial_mode(
                                 }) => {
                                     // FIX-8 / RECENT-2：:j/:J/:recent 与 o 共用焦点 pane
                                     // frecency 面板；`:recent` 以 Recent 排序模式打开。
+                                    // SA1-FOLLOWUP-1：新开面板清零全局多选标记。
+                                    state.frecency_tags.clear();
                                     state.active_tab_mut().pane_frecency =
                                         Some(frecency_pane_for_jump(kind, entries));
                                     mode = InputMode::Normal;
@@ -5462,6 +5464,8 @@ fn run_with_initial_mode(
                         }
                         Outcome::OpenFrecencyPane { entries } => {
                             // M23-6：o → 焦点 pane 进入 Frecency 内嵌搜索。
+                            // SA1-FOLLOWUP-1：新开面板清零全局多选标记。
+                            state.frecency_tags.clear();
                             let tab = state.active_tab_mut();
                             tab.pane_frecency = Some(crate::tab::FrecencyPane {
                                 sort_mode: crate::tab::FrecencySortMode::Frecency,
