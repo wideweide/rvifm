@@ -6213,7 +6213,14 @@ fn run_with_initial_mode(
                     mode = InputMode::ContextMenu { cursor: 0, anchor };
                 }
             } else {
-                handle_mouse(&mut state, &mode, &mouse, &mut msg, area);
+                let mouse_outcome = handle_mouse(&mut state, &mode, &mouse, &mut msg, area);
+                if mouse_outcome == crate::app::keys::MouseOutcome::ExitLiveFind {
+                    // FIX-SA1-1：鼠标再次单击已聚焦结果行执行跳转后退出搜索视图。
+                    if let Some(lf) = state.live_find.take() {
+                        lf.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+                    }
+                    mode = InputMode::Normal;
+                }
             }
         } // if event::poll && let Event::Key
         // DOCKER-UI-7：焦点经 Tab/Space（或鼠标/标签切换）回到锚定栏时恢复容器列表。

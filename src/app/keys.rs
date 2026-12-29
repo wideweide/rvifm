@@ -4955,16 +4955,23 @@ pub(crate) fn right_click_context_menu(
     None
 }
 
+/// 鼠标事件处理结果（FIX-SA1-1：LiveFind 跳转需交主循环退出搜索视图）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum MouseOutcome {
+    Continue,
+    ExitLiveFind,
+}
+
 pub(crate) fn handle_mouse(
     state: &mut AppState,
     mode: &InputMode,
     mouse: &MouseEvent,
     msg: &mut Option<String>,
     area: ratatui::layout::Rect,
-) {
+) -> MouseOutcome {
     // REPLACE-3：:replace 流程只响应键盘（COMMAND-CONTRACT §10.4/§10.5）。
     if crate::app::replace::is_replace_mode(mode) {
-        return;
+        return MouseOutcome::Continue;
     }
     // SEARCH-UX-5：搜索结果面板只响应左键单击结果行——移动光标、预览跟随；
     // 点击对侧栏 / 预览区无操作，面板内也不启用拖选与右键菜单（右键菜单
@@ -4986,7 +4993,7 @@ pub(crate) fn handle_mouse(
                 }
             );
             let Some(lf) = state.live_find.as_ref() else {
-                return;
+                return MouseOutcome::Continue;
             };
             let preview_open = lf.preview_open || crate::app::replace::viewer_in_live_find(state);
             let (list_rect, preview_rect) =
@@ -5005,7 +5012,7 @@ pub(crate) fn handle_mouse(
             } else if focus_viewer {
                 true
             } else {
-                return;
+                return MouseOutcome::Continue;
             };
             if use_preview {
                 let max = lf.preview.line_count.saturating_sub(1);
@@ -5027,13 +5034,13 @@ pub(crate) fn handle_mouse(
                     lf.sync_preview_to_selection();
                 }
             }
-            return;
+            return MouseOutcome::Continue;
         }
         if mouse.kind != MouseEventKind::Down(MouseButton::Left) {
-            return;
+            return MouseOutcome::Continue;
         }
         let Some(lf) = state.live_find.as_ref() else {
-            return;
+            return MouseOutcome::Continue;
         };
         let focus = state.active_tab().focus;
         let cursor = lf.cursor;
@@ -5069,6 +5076,8 @@ pub(crate) fn handle_mouse(
                         Err(e) => e,
                     });
                 }
+                // FIX-SA1-1：与键盘 l/Enter 同源——跳转后退出 LiveFind 回 S0。
+                return MouseOutcome::ExitLiveFind;
             } else {
                 // 单击高亮（移光标 + 预览跟随）。
                 let lf = state.live_find.as_mut().expect("live find checked above");
@@ -5077,7 +5086,7 @@ pub(crate) fn handle_mouse(
                 *msg = None;
             }
         }
-        return;
+        return MouseOutcome::Continue;
     }
     // M126：拖选——纯文本区域选区高亮+复制所见文本；语义区域保持原复制语义。
     match mouse.kind {
@@ -5093,7 +5102,7 @@ pub(crate) fn handle_mouse(
                     state.text_selection = Some(sel);
                 }
             }
-            return;
+            return MouseOutcome::Continue;
         }
         MouseEventKind::Up(MouseButton::Left) => {
             let sel = state.text_selection.take();
@@ -5133,7 +5142,7 @@ pub(crate) fn handle_mouse(
                 }
                 // 纯文本区域下阈值内释放（单击）：不复制，不打扰。
             }
-            return;
+            return MouseOutcome::Continue;
         }
         MouseEventKind::Down(MouseButton::Left) => {
             // 新按下时清除旧选区，并记录拖选起点（按下位置比首个 Drag 更准）。
@@ -5145,7 +5154,7 @@ pub(crate) fn handle_mouse(
         }
     }
     if !matches!(mode, InputMode::Normal) {
-        return; // Command/Search 等输入模式忽略鼠标（SPEC M15 SIMPLIFIED）。
+        return MouseOutcome::Continue; // Command/Search 等输入模式忽略鼠标（SPEC M15 SIMPLIFIED）。
     }
     if state.active_tab().pane_frecency.is_some() {
         if matches!(
@@ -5215,7 +5224,7 @@ pub(crate) fn handle_mouse(
                     }
                 }
             }
-            return;
+            return MouseOutcome::Continue;
         }
         if mouse.kind == MouseEventKind::Down(MouseButton::Left) {
             let (focus, cursor) = {
@@ -5273,7 +5282,7 @@ pub(crate) fn handle_mouse(
                 }
             }
         }
-        return;
+        return MouseOutcome::Continue;
     }
     // 列表几何：与 render 同源（M21-F1）——M39-6 布局感知（Single 右零宽、
     // PreviewBottom 上半双栏；查看器覆盖 pane 的命中在 hit_*_index 守卫）。
@@ -5294,7 +5303,7 @@ pub(crate) fn handle_mouse(
         ) {
             state.goto_tab(idx + 1);
         }
-        return;
+        return MouseOutcome::Continue;
     }
     let borders = state.config.ui.pane_borders;
     let left_inner = left_list_area(borders, left);
@@ -5328,15 +5337,15 @@ pub(crate) fn handle_mouse(
             && mouse_in_rect(viewer, mouse.column, mouse.row)
         {
             scroll_viewer_once(state, up);
-            return;
+            return MouseOutcome::Continue;
         }
         if in_left {
             state.active_tab_mut().move_cursor(delta);
-            return;
+            return MouseOutcome::Continue;
         }
         if in_right {
             state.active_tab_mut().right.move_cursor(delta);
-            return;
+            return MouseOutcome::Continue;
         }
         let focus = state.active_tab().focus;
         let preview_focus = state.active_tab().preview_focus
@@ -5349,7 +5358,7 @@ pub(crate) fn handle_mouse(
         } else {
             state.active_tab_mut().move_cursor(delta);
         }
-        return;
+        return MouseOutcome::Continue;
     }
     match mouse.kind {
         // M41-3：滚轮作用于焦点 pane（左右内区均可发起）。
@@ -5401,7 +5410,7 @@ pub(crate) fn handle_mouse(
                     if !covered(crate::tab::Focus::Left) {
                         state.active_tab_mut().focus = crate::tab::Focus::Left;
                     }
-                    return;
+                    return MouseOutcome::Continue;
                 };
                 let was_focused_row = {
                     let tab = state.active_tab();
@@ -5448,7 +5457,7 @@ pub(crate) fn handle_mouse(
                         }
                     }
                 }
-                return;
+                return MouseOutcome::Continue;
             }
             let Some(idx) = hit_right_index(state, mouse, area) else {
                 // 空白区（列表下方无条目）：仅聚焦该 pane，不打开高亮条目。
@@ -5457,7 +5466,7 @@ pub(crate) fn handle_mouse(
                 if !covered(crate::tab::Focus::Right) {
                     state.active_tab_mut().focus = crate::tab::Focus::Right;
                 }
-                return;
+                return MouseOutcome::Continue;
             };
             let was_focused_row = {
                 let tab = state.active_tab();
@@ -5495,6 +5504,7 @@ pub(crate) fn handle_mouse(
         }
         _ => {}
     }
+    MouseOutcome::Continue
 }
 
 /// M21-E8：跳转选择器按键结果。

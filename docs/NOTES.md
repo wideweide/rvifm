@@ -5478,3 +5478,5 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
    - 修复方向：`render_live_find` 仅构建可见行 + 对应 `ListState::with_offset`；`sync_preview_to_selection` 在 `preview_open=false` 且非 grep 自动预览时跳过读盘（仅在显式开启预览或 grep 默认预览时同步）。
 
 **SA1-3 落地**：`LiveFindOutcome::External(LiveFindExternal::{Edit,GitTui,Shell})` 交主循环执行，与 `Outcome::{EditFile,EnterShell}` 同构；`git_tui_for_dir` 抽自 `:gi` 分支，使 S2 `gi` 与命令模式共享「向上查 git 仓库 + 新窗口标题先行」逻辑；新窗口不可用时回退挂起当前 pane（恢复后仍留 S2）。`g_pending` 保留 `gi` 两键序列，不影响 `gg`/`Ngg`。
+
+**FIX-SA1-1 落地**：`handle_mouse` 返回 `MouseOutcome::{Continue,ExitLiveFind}`；LiveFind 第二击调用 `jump_to` 后返回 `ExitLiveFind`，主循环清空 `state.live_find`、停后台扫描、mode→Normal（与键盘 `l`/Enter 的 `LiveFindOutcome::Exit` 完全同源）。

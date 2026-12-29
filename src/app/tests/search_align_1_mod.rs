@@ -159,3 +159,69 @@ fn search_align_1_s2_external_keys_e_gi_s() {
     );
     assert_eq!(msg.as_deref(), Some("目录不支持编辑"));
 }
+
+#[test]
+fn fix_sa1_1_live_find_mouse_two_click_jumps_and_exits() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path().join("root");
+    let sub = root.join("sub");
+    fs::create_dir_all(&sub).unwrap();
+    let target = root.join("target.txt");
+    let other = sub.join("other.txt");
+    fs::write(&target, "t").unwrap();
+    fs::write(&other, "o").unwrap();
+
+    let mut lf = crate::state::LiveFindState::new_find_with(
+        root.clone(),
+        String::new(),
+        vec![
+            crate::search::ResultItem {
+                path: target.clone(),
+                line: None,
+                text: String::new(),
+                size: 1,
+            },
+            crate::search::ResultItem {
+                path: other.clone(),
+                line: None,
+                text: String::new(),
+                size: 1,
+            },
+        ],
+        false,
+    );
+    lf.cursor = 1;
+    let mut state = AppState::new(Tab::from_physical(&sub, Config::default()).unwrap());
+    state.live_find = Some(lf);
+    let mode = crate::app::InputMode::LiveFind {
+        normal: true,
+        focus_viewer: false,
+    };
+    let area = ratatui::layout::Rect::new(0, 0, 100, 10);
+    let (focused, _) =
+        crate::app::render::preview_layout_areas(area, state.active_tab().focus, false);
+    let list = crate::app::render::left_list_area(false, focused);
+    let x = list.x + 2;
+    let y0 = list.y; // 第一条结果 target.txt
+
+    let mut msg = None;
+    assert_eq!(
+        crate::app::keys::handle_mouse(&mut state, &mode, &click(x, y0), &mut msg, area),
+        crate::app::keys::MouseOutcome::Continue,
+        "单击未聚焦行仅高亮，不跳转"
+    );
+    assert_eq!(state.live_find.as_ref().unwrap().cursor, 0);
+    assert_eq!(state.active_tab().location.base_dir(), sub.as_path());
+
+    assert_eq!(
+        crate::app::keys::handle_mouse(&mut state, &mode, &click(x, y0), &mut msg, area),
+        crate::app::keys::MouseOutcome::ExitLiveFind,
+        "再次单击已聚焦行应执行跳转并退出搜索视图"
+    );
+    assert_eq!(
+        state.active_tab().location.base_dir(),
+        root.as_path(),
+        "应已跳转到目标文件父目录"
+    );
+    assert!(msg.as_deref().unwrap_or_default().starts_with("定位 "));
+}
