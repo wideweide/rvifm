@@ -4873,3 +4873,25 @@ append_rules = [
 **OUT_OF_SCOPE**：内嵌视频播放、PDF 编辑/写入、把 `exprim` 变为默认构建依赖。
 
 **门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §275 验证。
+
+## MATCH-HILITE-2 — Search / CurSearch 独立主题 token（2026-12-29 人工复验整改；见 VIEW-CONTRACT §3.3、NOTES 同名节）
+
+**来源**：人工复验 MATCH-HILITE-1 反馈「仅首个 +BOLD、后续 n/N 跳转仍不明显」；对齐 Vim `Search` / `CurSearch` 分离设计。
+
+**MUST**
+
+1. **MH2-1 独立 token 与强区分**：`query_match_style(is_current)` 分别读取主题 `search` / `cur_search` token；未定义时回退 Search = 黄底黑字，CurSearch = 橙底黑字 + `BOLD | UNDERLINED`；CurSearch 必须在底色/修饰上明显区别于 Search（仅加粗不构成有效区分），主题仅定义 Search 时 CurSearch 仍须保持回退强区分。
+2. **MH2-2 焦点随 n/N 移动**：VIEW 文本/`.md`、grep、o/O/:find、目录与 Docker 列表共用同一函数，当前匹配样式随 `match_line`/cursor 实时切换；TestBackend 断言跳转前后首/次匹配样式互换且背景不同。
+3. **MH2-3 文档与回归**：同步 VIEW-CONTRACT / SEARCH-CONTRACT / SPEC / ACCEPTANCE §276 / NOTES/TASKS/STATE/PLAN；L0 全过。
+
+**SIMPLIFIED**：不新增配置项；token 由用户 TOML 主题定义（opaline 命名样式 `search`/`cur_search`）。
+
+**OUT_OF_SCOPE**：改变搜索匹配算法或模式名。
+
+**门禁**：AGENTS §6 全量；行为按 ACCEPTANCE §276 验证。
+
+## FIX-PDF-TEXT — 有文本 PDF 文本预览 worker 派发修复（2026-12-29 人工复验整改；见 SPEC PDF-OPT-1、NOTES 同名节）
+
+**来源**：人工复验 PDF-OPT-1 反馈「有文本的 PDF 仍仅显示元数据」。
+
+**MUST**：普通预览、frecency 预览与 LiveFind 预览对 `PreviewKind::Pdf` 一律派发文本后台 worker（不再限定 `pdf_image_pages == 0`），使 `special_preview` 就绪后 `render_pdf_fallback` 显示文本并支持查看器滚动/搜索/跳转；保留防抖、`PreviewSlot` 并发上限 ≤2 与 cancel 语义；回归覆盖默认 `pdf_image_pages=1` 下 PDF 文本 worker 派发与显示；同步 NOTES/TASKS/STATE/PLAN/ACCEPTANCE §277；L0 全过。**OUT_OF_SCOPE**：改变 `pdf_image_pages` 配置或视觉探测链顺序。

@@ -5444,3 +5444,15 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 **已落地低风险优化**：`pdftoppm` 显式 `-r 96`（默认 150 DPI），像素量约降 2.4×，降低首触 PNG 生成与解码/缩放成本；不改探测链、不引入新依赖。
 **未采纳**：ImageMagick `convert`/`magick` 栅格化 PDF 内部通常再调用 Ghostscript，不比已有 `pdftoppm` 更快，且不应作为必需依赖；`exprim` 仍为非默认 `pdf-visual` feature，默认构建依赖树不变。
 **三份样例根因**：`preview_pdf` 对三份文件均返回有效 `Text`（768/698/698 字节），`pdftoppm -r 72` 也正常出图；空白来自视觉等待/失败分支仅展示元数据面板（`allow_text=false`）且未尊重 `viewer.scroll`。改为等待/失败/解码中一律展示 `special_preview` 文本行（同查看器行集，支持 `j/k`、`/`、`n/N`、`:N` 与两级匹配高亮）。
+
+### FIX-MATCH-HILITE-2 + FIX-PDF-TEXT — 人工复验缺陷根因与修复（2026-12-29）
+
+**人工反馈**：`DOCKER-UI-17`、`EXT-TITLE-1`、取消 64 MiB 单页限制、无文本图像 PDF 首触提速（debug 200+MB 文件 3s 内出图）均通过；两项仍失败。
+
+**FIX-MATCH-HILITE-2（当前匹配高亮不明显、仅首个 +BOLD）**：
+- 复现/根因：`MATCH-HILITE-1` 仅以 BOLD 区分当前匹配（黄底黑字 + BOLD vs 黄底黑字），CJK 文本中粗体不易辨认；`n/N` 跳转虽会更新 `viewer.match_line` / 各列表 cursor，但视觉差异过弱，用户 perceived 「只有第一个 +BOLD」。
+- 修复：Vim 对齐的独立主题 token `search` / `cur_search`——`query_match_style(is_current)` 优先读 `crate::theme::style("search"|"cur_search")`，缺失回退 Search=黄底黑字、CurSearch=橙底(`Rgb(255,165,0)`)黑字 + `BOLD | UNDERLINED`；保证 CurSearch 即使主题只定义 Search 也明显区别于 Search。所有视图仍共用同一函数，保证 `n/N` 跳转时样式随焦点移动。TestBackend 断言跳转后首/次匹配样式互换且两种 token 背景不同。
+
+**FIX-PDF-TEXT（有文本 PDF 仍只显示元数据）**：
+- 复现/根因：`src/app/mod.rs:2214` 普通预览与 `:2279` frecency 预览、以及 `src/state.rs:1742` `is_heavy_preview` 对 PDF 派发文本后台 worker 的条件均为 `kind == Pdf && pdf_image_pages == 0`。默认 `pdf_image_pages=1` 时 `special_preview` 从未填充；`PDF-OPT-1-3` 改 `render_pdf_fallback(allow_text=true)` 后因无行可读，仍落到元数据面板。三份样例的 `preview_pdf` 文本提取正常，缺的是文本 worker 派发。
+- 修复：三处 PDF 条件放宽为 `kind == Pdf`（后台防抖 + `PreviewSlot` 并发上限 ≤2 + 可取消，不阻塞 UI）；`special_preview` 就绪后文本回退即渲染并支持查看器滚动/搜索/跳转。

@@ -869,10 +869,12 @@ fn help_ux_4_search_highlights_live_commit_current_and_clear() {
     let bc = tc.backend().buffer().clone();
     let c1 = find_cell(&bc, 1, "目").expect("当前匹配行");
     let c2 = find_cell(&bc, 2, "目").expect("普通匹配行");
-    assert_eq!(bc[(c1, 1)].bg, Color::LightYellow);
+    assert_eq!(bc[(c1, 1)].bg, Color::Rgb(255, 165, 0));
     assert!(
-        bc[(c1, 1)].modifier.contains(Modifier::BOLD),
-        "当前匹配加粗"
+        bc[(c1, 1)]
+            .modifier
+            .contains(Modifier::BOLD | Modifier::UNDERLINED),
+        "当前匹配 CurSearch 应加粗+下划线"
     );
     assert_eq!(bc[(c2, 2)].bg, Color::LightYellow);
     assert!(
@@ -905,8 +907,12 @@ fn help_ux_4_search_highlights_live_commit_current_and_clear() {
     let m2 = find_cell(&bn2, 2, "目").expect("新的当前匹配行");
     assert_eq!(bn2[(m1, 1)].bg, Color::LightYellow);
     assert!(!bn2[(m1, 1)].modifier.contains(Modifier::BOLD));
-    assert_eq!(bn2[(m2, 2)].bg, Color::LightYellow);
-    assert!(bn2[(m2, 2)].modifier.contains(Modifier::BOLD));
+    assert_eq!(bn2[(m2, 2)].bg, Color::Rgb(255, 165, 0));
+    assert!(
+        bn2[(m2, 2)]
+            .modifier
+            .contains(Modifier::BOLD | Modifier::UNDERLINED)
+    );
 
     // 输入仅空白（trim 后为空）时不高亮。
     let blank = InputMode::HelpSearch {
@@ -3657,7 +3663,7 @@ fn docker_ui_12_search_input_line_and_match_highlight() {
     let has_highlight = |y: u16| {
         (0..120u16).any(|x| {
             let c = &b[(x, y)];
-            c.bg == Color::LightYellow && c.fg == Color::Black
+            (c.bg == Color::LightYellow || c.bg == Color::Rgb(255, 165, 0)) && c.fg == Color::Black
         })
     };
     assert!(has_highlight(alpha_y), "alpha 匹配高亮");

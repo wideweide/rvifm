@@ -1762,7 +1762,11 @@ fn m21f3_search_esc_clears_committed_state_and_reentry_clean() {
         terminal.backend().buffer().clone()
     };
     let has_highlight = |buf: &ratatui::buffer::Buffer| {
-        (0..24u16).any(|y| (0..120u16).any(|x| buf[(x, y)].bg == Color::LightYellow))
+        (0..24u16).any(|y| {
+            (0..120u16).any(|x| {
+                buf[(x, y)].bg == Color::LightYellow || buf[(x, y)].bg == Color::Rgb(255, 165, 0)
+            })
+        })
     };
     let status = |buf: &ratatui::buffer::Buffer| {
         (0..120u16)

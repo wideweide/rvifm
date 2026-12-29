@@ -8,11 +8,19 @@ fn match_hilite_1_focus_vs_other_match_style() {
     let cur = crate::app::render::query_match_style(true);
     let other = crate::app::render::query_match_style(false);
     assert_eq!(cur.fg, Some(Color::Black));
-    assert_eq!(cur.bg, Some(Color::LightYellow));
-    assert!(cur.add_modifier.contains(Modifier::BOLD));
+    assert_eq!(cur.bg, Some(Color::Rgb(255, 165, 0)));
+    assert!(
+        cur.add_modifier
+            .contains(Modifier::BOLD | Modifier::UNDERLINED)
+    );
     assert_eq!(other.fg, Some(Color::Black));
     assert_eq!(other.bg, Some(Color::LightYellow));
-    assert!(!other.add_modifier.contains(Modifier::BOLD));
+    assert!(
+        !other
+            .add_modifier
+            .contains(Modifier::BOLD | Modifier::UNDERLINED)
+    );
+    assert_ne!(cur.bg, other.bg, "CurSearch 必须与 Search 底色不同");
 
     let focused = crate::app::render::highlight_query_spans_focused(
         "needle one",
@@ -96,5 +104,67 @@ fn match_hilite_1_viewer_current_match_is_bolder() {
         !cell_style("n", other_match)
             .add_modifier
             .contains(Modifier::BOLD)
+    );
+}
+
+#[test]
+fn match_hilite_2_n_jump_moves_cur_search_style() {
+    let _guard = crate::theme::TEST_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    crate::theme::reset_active();
+    let tmp = TempDir::new().unwrap();
+    let path = tmp.path().join("doc.md");
+    fs::write(&path, "needle one\nplain line\nneedle two\n").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.config.ui.layout = Some("single".to_owned());
+    state.active_tab_mut().viewer = Some(crate::tab::ViewerState {
+        path: Some(path.clone()),
+        query: Some("needle".to_owned()),
+        match_line: 0,
+        ..Default::default()
+    });
+    let width = crate::app::preview::markdown_preview_width(&state, 60);
+    let rendered: Vec<ratatui::text::Line<'static>> =
+        vec!["needle one", "plain line", "needle two"]
+            .into_iter()
+            .map(ratatui::text::Line::from)
+            .collect();
+    state
+        .md_preview
+        .insert(path.clone(), (path.clone(), width, rendered));
+
+    let lines = state.markdown_viewer_lines().unwrap();
+    assert!(
+        state
+            .active_tab_mut()
+            .viewer_jump_match_lines(true, "needle", &lines)
+    );
+    assert_eq!(state.active_tab().viewer.as_ref().unwrap().match_line, 2);
+
+    let area = ratatui::layout::Rect::new(0, 0, 60, 6);
+    let mut t = ratatui::Terminal::new(ratatui::backend::TestBackend::new(60, 6)).unwrap();
+    t.draw(|f| crate::app::preview::render_view_content(f, &state, area))
+        .unwrap();
+    let buf = t.backend().buffer();
+    let row = |y: u16| -> String { (0..60u16).map(|x| buf[(x, y)].symbol()).collect() };
+    let match_rows: Vec<u16> = (0..6u16).filter(|&y| row(y).contains("needle")).collect();
+    assert_eq!(match_rows.len(), 2);
+    let style_at = |y: u16| -> Style {
+        let x = row(y).find('n').unwrap() as u16;
+        buf[(x, y)].style()
+    };
+    // 跳转后第二条匹配应为 CurSearch（橙底 + BOLD + UNDERLINED），首条恢复 Search（黄底）。
+    assert_eq!(style_at(match_rows[1]).bg, Some(Color::Rgb(255, 165, 0)));
+    assert!(
+        style_at(match_rows[1])
+            .add_modifier
+            .contains(Modifier::BOLD | Modifier::UNDERLINED)
+    );
+    assert_eq!(style_at(match_rows[0]).bg, Some(Color::LightYellow));
+    assert!(
+        !style_at(match_rows[0])
+            .add_modifier
+            .contains(Modifier::BOLD | Modifier::UNDERLINED)
     );
 }

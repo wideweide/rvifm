@@ -2712,7 +2712,7 @@
 
 ## DOCKER-UI-17 — 容器名称与镜像名配色调优（2026-12-28 用户反馈；见 SPEC DOCKER-UI-17 / DOCKER-CONTRACT §10.1 / NOTES 同名节）
 
-- [x] DOCKER-UI-17-1 运行中容器名加色、已停止名称低亮度一档、镜像名灰度上调一档，保持焦点行对比度与搜索/状态列保色（见 SPEC DUI17-1；2026-12-28 完成：`docker_ui_17_name_image_and_stopped_color_hierarchy`；真实终端配色人工 deferred DUI17-M）。
+- [x] DOCKER-UI-17-1 运行中容器名加色、已停止名称低亮度一档、镜像名灰度上调一档，保持焦点行对比度与搜索/状态列保色（见 SPEC DUI17-1；2026-12-28 完成：`docker_ui_17_name_image_and_stopped_color_hierarchy`；2026-12-29 用户人工验证通过（DUI17-M））。
 - [x] DOCKER-UI-17-2 TestBackend 回归、DOCKER-CONTRACT/SPEC/ACCEPTANCE §271/NOTES/TASKS/STATE/PLAN 同步，L0 全过（待 `--status`）；真实终端配色人工 deferred（DUI17-M）。
 
 ## MATCH-HILITE-1 — 当前焦点匹配高亮全局统一（2026-12-28 用户要求；见 SPEC MATCH-HILITE-1 / VIEW-CONTRACT / SEARCH-CONTRACT / NOTES 同名节）
@@ -2729,8 +2729,8 @@
 
 ## EXT-TITLE-1 — 外部新窗口启动前设置标题（2026-12-28 用户反馈；见 SPEC EXT-TITLE-1 / NOTES 同名节）
 
-- [x] EXT-TITLE-1-1 tmux `-n <title>` / screen `-t <title>` 先于命令生效，`gi`/`gitui` 传入实际探测的 git TUI 名（见 SPEC ET1-1；2026-12-28 完成：`run_external_target_with_dir_title`；真实 tmux/screen 复验人工 deferred ET1-M）。
-- [x] EXT-TITLE-1-2 参数构造回归与文档同步，L0 全过（2026-12-29：`ext_title_1_tmux_screen_title_before_command`；真实 tmux/screen 复验人工 deferred ET1-M）。
+- [x] EXT-TITLE-1-1 tmux `-n <title>` / screen `-t <title>` 先于命令生效，`gi`/`gitui` 传入实际探测的 git TUI 名（见 SPEC ET1-1；2026-12-28 完成：`run_external_target_with_dir_title`；2026-12-29 用户人工验证通过（ET1-M））。
+- [x] EXT-TITLE-1-2 参数构造回归与文档同步，L0 全过（2026-12-29：`ext_title_1_tmux_screen_title_before_command`；2026-12-29 用户人工验证通过（ET1-M））。
 
 ## PDF-OPT-1 — PDF 大小护栏取消与文本/视觉渲染修复（2026-12-28 用户反馈；见 SPEC PDF-OPT-1 / NOTES 同名节）
 
@@ -2738,3 +2738,10 @@
 - [x] PDF-OPT-1-2 诊断 `w` 首触渲染机制与耗时，落地 `pdftoppm -r 96` 降栅格量提速，记录不采纳 ImageMagick 的理由（见 SPEC PO1-2；2026-12-29 完成，详见 NOTES「PDF-OPT-1」）。
 - [x] PDF-OPT-1-3 视觉失败/空白时回退 `PdfPreview::Text` 文本组件，三份样例可预览并支持查看器跳转/搜索快捷键（见 SPEC PO1-3；2026-12-29 完成：`pdf_opt_1_text_fallback_supports_viewer_scroll_and_search`；三份真实样例复验人工 deferred PO1-M）。
 - [x] PDF-OPT-1-4 回归与文档同步，L0 全过（2026-12-29）；三份真实样例与首触耗时人工/实机复验 deferred（PO1-M）。
+
+## MATCH-HILITE-2 + FIX-PDF-TEXT — 人工复验整改（2026-12-29；见 SPEC MATCH-HILITE-2 / FIX-PDF-TEXT / NOTES 同名节）
+
+- [x] MATCH-HILITE-2-1 `search`/`cur_search` 独立主题 token 与橙底黑字+BOLD+UNDERLINED 回退，n/N 跳转强区分（见 SPEC MH2-1/2；2026-12-29 完成：`query_match_style`；真实终端复验人工 deferred MH2-M）。
+- [x] MATCH-HILITE-2-2 回归与 VIEW/SEARCH-CONTRACT/SPEC/ACCEPTANCE §276/NOTES/TASKS/STATE/PLAN 同步，L0 全过（`match_hilite_2_n_jump_moves_cur_search_style`）。
+- [x] FIX-PDF-TEXT-1 三处 PDF 文本 worker 派发去掉 `pdf_image_pages==0` 限制，默认配置下有文本 PDF 显示文本并支持查看器快捷键（见 SPEC FIX-PDF-TEXT；2026-12-29 完成，真实三份样例复验人工 deferred PO1-M）。
+- [x] FIX-PDF-TEXT-2 回归与文档同步，L0 全过（`fix_pdf_text_worker_spawned_with_default_image_pages`）；真实三份样例人工复验 deferred（PO1-M）。

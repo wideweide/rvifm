@@ -2932,3 +2932,13 @@
 - [x] PO1-3 视觉失败/空白回退 `PdfPreview::Text` 文本组件，支持 `j/k`、`/`、`n/N`、`:N` 与两级匹配高亮（`pdf_opt_1_text_fallback_supports_viewer_scroll_and_search`；2026-12-29 完成；真实样例复验 deferred PO1-M）。
 - [x] PO1-4 回归与文档同步，L0 全过（2026-12-29）；真实样例与首触耗时人工/实机复验 deferred（PO1-M）。
 - [deferred] PO1-M 三份真实 PDF 与首触耗时复验（人工验收 deferred）。
+
+## 276. MATCH-HILITE-2 — Search / CurSearch 独立主题 token（见 SPEC MATCH-HILITE-2 / VIEW-CONTRACT §3.3）
+
+- [x] MH2-1 Search 与 CurSearch 使用不同样式 token；回退 Search=黄底黑字、CurSearch=橙底黑字+BOLD+UNDERLINED（仅加粗不算有效区分）（2026-12-29 完成；真实终端复验人工 deferred MH2-M）。
+- [x] MH2-2 `n/N` 跳转后当前匹配样式随焦点移动，TestBackend 断言首/次匹配样式互换且背景不同（`match_hilite_2_n_jump_moves_cur_search_style`）；回归与文档同步，L0 全过（2026-12-29）。
+
+## 277. FIX-PDF-TEXT — 有文本 PDF 文本预览 worker 派发（见 SPEC FIX-PDF-TEXT）
+
+- [x] FPT-1 默认 `pdf_image_pages=1` 下普通/frecency/LiveFind 预览均派发 PDF 文本 worker，`special_preview` 就绪后显示文本并支持查看器滚动/搜索/跳转（`fix_pdf_text_worker_spawned_with_default_image_pages`；2026-12-29 完成；真实样例复验 deferred PO1-M）。
+- [x] FPT-2 回归与文档同步，L0 全过（2026-12-29）；真实三份样例人工复验 deferred（PO1-M）。

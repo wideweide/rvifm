@@ -1727,6 +1727,7 @@ pub(crate) fn settled_preview_target(
 /// 需要 worker 线程预计算的预览：Office / 归档、开启渲染的 Markdown、以及未开
 /// 视觉页的 PDF（文本提取）。
 pub(crate) fn is_heavy_preview(path: &Path, markdown_render: bool, pdf_image_pages: u32) -> bool {
+    let _ = pdf_image_pages; // FIX-PDF-TEXT：PDF 文本 worker 不再限定 pdf_image_pages==0
     let kind = crate::preview::preview_kind(path);
     let is_md = path.extension().is_some_and(|e| {
         matches!(
@@ -1738,7 +1739,7 @@ pub(crate) fn is_heavy_preview(path: &Path, markdown_render: bool, pdf_image_pag
         kind,
         crate::preview::PreviewKind::Office | crate::preview::PreviewKind::Archive
     ) || (is_md && markdown_render)
-        || (kind == crate::preview::PreviewKind::Pdf && pdf_image_pages == 0)
+        || kind == crate::preview::PreviewKind::Pdf
 }
 
 impl AppState {

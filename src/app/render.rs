@@ -2070,14 +2070,26 @@ pub(crate) fn frecency_click_index(
     Some(frecency_list_offset(cursor, list.height as usize) + (row - list.y) as usize)
 }
 
-/// MATCH-HILITE-1：全局统一两级搜索匹配样式——当前焦点匹配黄底黑字 + BOLD，
-/// 其它匹配黄底黑字（无 BOLD）。所有视图共用本函数，避免焦点反显吞色。
+/// MATCH-HILITE-1/2：Vim 风格 `search` / `cur_search` 独立主题 token，
+/// 全局统一两级匹配样式。仅加粗不构成有效区分：回退 CurSearch 用橙底黑字 +
+/// BOLD | UNDERLINED，Search 用黄底黑字；主题仅定义 Search 时 CurSearch 仍用回退。
 pub(crate) fn query_match_style(is_current: bool) -> Style {
-    let base = Style::new().fg(Color::Black).bg(Color::LightYellow);
+    let token = if is_current { "cur_search" } else { "search" };
+    let themed = crate::theme::style(token);
+    if themed.fg.is_some() || themed.bg.is_some() {
+        return if is_current {
+            themed.add_modifier(Modifier::BOLD | Modifier::UNDERLINED)
+        } else {
+            themed
+        };
+    }
     if is_current {
-        base.add_modifier(Modifier::BOLD)
+        Style::new()
+            .fg(Color::Black)
+            .bg(Color::Rgb(255, 165, 0))
+            .add_modifier(Modifier::BOLD | Modifier::UNDERLINED)
     } else {
-        base
+        Style::new().fg(Color::Black).bg(Color::LightYellow)
     }
 }
 

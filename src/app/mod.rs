@@ -2211,12 +2211,13 @@ fn run_with_initial_mode(
                     "md" | "markdown"
                 )
             });
+            // FIX-PDF-TEXT：PDF 文本 worker 默认配置（pdf_image_pages=1）也要派发。
             let special = matches!(
                 kind,
-                crate::preview::PreviewKind::Office | crate::preview::PreviewKind::Archive
-            ) || (is_md && state.config.preview.markdown_render)
-                || (kind == crate::preview::PreviewKind::Pdf
-                    && state.config.preview.pdf_image_pages == 0);
+                crate::preview::PreviewKind::Office
+                    | crate::preview::PreviewKind::Archive
+                    | crate::preview::PreviewKind::Pdf
+            ) || (is_md && state.config.preview.markdown_render);
             if special {
                 let debounce_ms = state.config.ui.preview_debounce_ms;
                 let dominated =
@@ -2274,10 +2275,10 @@ fn run_with_initial_mode(
             });
             let fspecial = matches!(
                 fkind,
-                crate::preview::PreviewKind::Office | crate::preview::PreviewKind::Archive
-            ) || (fis_md && state.config.preview.markdown_render)
-                || (fkind == crate::preview::PreviewKind::Pdf
-                    && state.config.preview.pdf_image_pages == 0);
+                crate::preview::PreviewKind::Office
+                    | crate::preview::PreviewKind::Archive
+                    | crate::preview::PreviewKind::Pdf
+            ) || (fis_md && state.config.preview.markdown_render);
             if fspecial {
                 let external = state.config.preview.archive_external_listing;
                 state.ensure_special_preview_at_width(&fpath, external, markdown_width);

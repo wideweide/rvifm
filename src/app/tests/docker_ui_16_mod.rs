@@ -99,5 +99,8 @@ fn docker_ui_17_name_image_and_stopped_color_hierarchy() {
     );
     let row = row_text(&b, 3, 100);
     let hit = b[(col(&row, "redis"), 3)].clone();
-    assert_eq!(hit.bg, Color::LightYellow, "搜索匹配仍应高亮: {row}");
+    assert!(
+        hit.bg == Color::Rgb(255, 165, 0) || hit.bg == Color::LightYellow,
+        "搜索匹配仍应高亮（CurSearch/Search）: {row}"
+    );
 }

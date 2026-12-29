@@ -56,3 +56,15 @@ fn pdf_opt_1_text_fallback_supports_viewer_scroll_and_search() {
         .expect("当前匹配应加粗");
     assert!(bold_n >= 1);
 }
+
+#[test]
+fn fix_pdf_text_worker_spawned_with_default_image_pages() {
+    let tmp = TempDir::new().unwrap();
+    let p = tmp.path().join("text.pdf");
+    fs::write(&p, b"%PDF-1.4\n%%EOF\n").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    assert_eq!(state.config.preview.pdf_image_pages, 1);
+    assert!(crate::state::is_heavy_preview(&p, false, 1));
+    state.ensure_special_preview_at_width(&p, false, 80);
+    assert_eq!(state.special_pending.as_deref(), Some(p.as_path()));
+}
