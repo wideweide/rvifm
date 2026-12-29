@@ -5486,3 +5486,19 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 **FIX-SA1-3 落地**：`render()` 的 `ConfirmLiveFindDelete` 分支在 `render_confirm` 前先调用 `render_live_find(frame, state, None, true, false)`，底层搜索结果列表、tag/visual 高亮与三段状态栏完整保留，确认弹窗只居中叠加，不再因提前 return 跳过末尾的 LiveFind 面板渲染。
 
 **FIX-SA1-4 落地**：`render_live_find` 引入 `live_find_visible_window(selected, height)`（与 `frecency_click_index` 同源），find/grep 两分支只构造可见窗口内的 `ListItem`，`ListState` 相对索引 + `offset=0`；`LiveFindState::sync_preview_to_selection` 在 `Find && !preview_open` 时跳过 `read_to_string`（仅 `w` 开启预览后读盘），使大目录 `O` 多选与滚动不再每帧 O(N) 构造行 + 读大文件。
+
+### 2026-12-29 人工复验整改 — FIX-PREVIEW-NAV-1 / FIX-PDF-STABLE-1 / FIX-PDF-UNIFY-1
+
+**人工结果**：`CurSearch` 橙底 + BOLD/UNDERLINED 可接受（MH2-M 通过）；PDF 文本已能渲染但偶发未加载（尤其 `📄 流程图和时序图.pdf`）；`n/N` 跳转视口滚动错误。
+
+**FIX-PREVIEW-NAV-1（n/N 视口滚动错误）**：
+- 复现/根因：`src/app/preview_nav.rs:227` `*self.scroll = m[*self.match_index];` **无条件把匹配行顶到视口首行**，即使该行已在当前 `[scroll, scroll+viewport_h)` 内；测试 `m121_preview_nav_search_and_yank` 亦按旧行为断言 `scroll==3`。文本与 `.md` 查看器共用 `preview_nav`，故两者同症状。
+- 修复：sticky 视口——仅当目标行 `< scroll` 或 `>= scroll + viewport_h` 时最小滚动（`target+1-viewport_h` 或 `target`），视口内匹配不滚动；更新旧测试并补「下一匹配在视口内不滚动」回归。
+
+**FIX-PDF-STABLE-1（PDF 文本偶发未加载）**：
+- 复现/根因：`src/state.rs:3399-3406` `PreviewJobKind::Special` 结果先判 `result.generation != self.preview_generation` 即 `continue`，**在清 `special_pending` 之前丢弃**；PDF 视觉页 worker / 其它预览请求推进 `preview_generation` 后，special 结果被丢弃且 `special_pending` 永久停留在该 path，阻止后续重试，直到切换目标才在 `src/app/mod.rs:2118` 复位。`📄 流程图和时序图.pdf` 视觉页与文本 worker 并发时高发。
+- 修复：先按 path 清 `special_pending`，再判 generation（与既有 M111-1 `md_rx` 口径一致）；保留 cancel 与 `PreviewSlot` 上限，避免重试风暴。
+
+**FIX-PDF-UNIFY-1（统一文本组件与过渡层）**：
+- 现状：`render_pdf_fallback` 自绘 `Paragraph`（无行号、无语法高亮），与文本查看器 `render_view_content` 的行号 gutter / `Highlighter::for_path` / 搜索叠加分叉。
+- 修复：抽出共享文本行渲染函数（行号 gutter + `▶` 当前匹配 + `Highlighter::for_path` 自动语法 + `query_match_style` 两级高亮），PDF 文本回退与文本查看器共用；PDF 提取文本为 Markdown，按 `.md` 语法规则高亮；移除 PDF 分支多余的「按 Enter 用系统默认程序打开pdf」过渡提示文案。

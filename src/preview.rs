@@ -516,13 +516,12 @@ pub fn render_preview(path: &Path, max_lines: usize) -> Preview {
                 text_preview(&body)
             }
             crate::pdf::PdfPreview::NeedsVisual => text_preview(&format!(
-                "[PDF 文本层不足] {}\n\n视觉预览需要启用 pdf-visual feature\n或安装 pdftoppm/mutool（可选外部工具）。\n按 Enter 用系统默认程序打开。",
+                "[PDF 文本层不足] {}（视觉预览需 pdftoppm/mutool 或 pdf-visual）",
                 path.display()
             )),
-            crate::pdf::PdfPreview::Unavailable(e) => text_preview(&format!(
-                "[PDF 文本提取失败] {}\n{e}\n按 Enter 用系统默认程序打开。",
-                path.display()
-            )),
+            crate::pdf::PdfPreview::Unavailable(e) => {
+                text_preview(&format!("[PDF 文本提取失败] {}：{e}", path.display()))
+            }
         };
     }
     if crate::image::is_image_file(path) {
@@ -1451,8 +1450,8 @@ mod tests {
         let preview = render_preview(&p, 10);
         let texts = preview.line_texts();
         assert!(texts.iter().any(|t| t.contains("PDF 文本提取失败")));
-        // 不 panic 且提示系统 opener 回退。
-        assert!(texts.iter().any(|t| t.contains("系统默认程序")));
+        // FIX-PDF-UNIFY-1：移除「按 Enter 用系统默认程序打开pdf」非必要过渡文案。
+        assert!(!texts.iter().any(|t| t.contains("系统默认程序")));
     }
 
     #[test]

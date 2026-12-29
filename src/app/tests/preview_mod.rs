@@ -3628,7 +3628,7 @@ fn m1113_frecency_preview_navigation_matches_view() {
         KeyModifiers::NONE,
     );
     let pane = state.active_tab().pane_frecency.as_ref().unwrap();
-    assert_eq!(pane.preview_scroll, 3, "n 应跳到渲染后的第二个命中行");
+    assert_eq!(pane.preview_scroll, 1, "第二个命中行已在视口内，不应滚动");
     press_msg(
         &mut state,
         &mut input,
@@ -3637,7 +3637,7 @@ fn m1113_frecency_preview_navigation_matches_view() {
         KeyModifiers::NONE,
     );
     let pane = state.active_tab().pane_frecency.as_ref().unwrap();
-    assert_eq!(pane.preview_scroll, 1, "N 应跳回渲染后的第一个命中行");
+    assert_eq!(pane.preview_scroll, 1, "第一个命中行已在视口内，不应滚动");
     crate::app::keys::handle_key(
         &mut state,
         &mut input,

@@ -2,16 +2,16 @@
 
 > 本文件是中断恢复的锚点：只回答“现在跑到哪、下一步是什么”。需求定义见 [SPEC.md](SPEC.md)，任务清单见 [TASKS.md](TASKS.md)，决策理由见 [NOTES.md](NOTES.md)，评估结论见 [REVIEW.md](REVIEW.md)。历史批次详情见 TASKS / NOTES 与 git log，本文件不累积流水账。
 
-- **更新时间**：2026-12-29（SEARCH-ALIGN-1 + FIX-SA1 全部完成；SA1-M 真实终端复验人工 deferred）
+- **更新时间**：2026-12-29（FIX-PREVIEW-NAV-1 + FIX-PDF-STABLE/UNIFY 完成；SA1-3/FIX-SA1 全部完成；SA1-M/PO1-M 真实终端复验人工 deferred）
 - **完成口径**：任务列表清空指 `docs/TASKS.md` 中所有任务全部勾选或明确 `deferred`（AGENTS §3 停止条件 4）；此时输出收尾报告并停止，不自动 bump/tag/Release/publish（SPEC REL-8）。M0–M126 及此前维护批次已完成关闭；**v1.7.0 已发布（GitHub Release 三 musl 归档 + SHA256SUMS，2026-12-25；crates.io 仍停 1.6.0）**。
-- **当前阶段**：**SEARCH-ALIGN-1 + FIX-SA1 完成**（SA1-3 `e`/`gi`/`s` 新窗口优先与 FIX-SA1-1..4 四项人工复验缺陷全部落地，L0 全过）；M0–M126 及此前维护批次已关闭（详见 TASKS / NOTES / git log）。
-- **已完成**：SA1-4、FIX-SA1-4、FIX-SA1-3、FIX-SA1-2、FIX-SA1-1、SA1-3、MATCH-HILITE-2-1..2、FIX-PDF-TEXT-1..2、PDF-OPT-1-1..4、EXT-TITLE-1-1..2（ET1-M 人工通过）、SEARCH-ALIGN-1-1..2、MATCH-HILITE-1-1..2、DOCKER-UI-17-1..2（DUI17-M 人工通过）、DOCKER-HARDEN-1-1..2、DOCKER-UI-16-1..3、BUILD-OPT-1..3；历史批次见 TASKS / NOTES / git log。
+- **当前阶段**：**FIX-PREVIEW-NAV-1 + FIX-PDF-STABLE/UNIFY + SEARCH-ALIGN-1/FIX-SA1 全部完成**（`n/N` sticky 视口、PDF 文本稳定性与统一查看器组件、SA1-3 `e`/`gi`/`s` 新窗口优先与 FIX-SA1-1..4 落地，L0 全过）；M0–M126 及此前维护批次已关闭（详见 TASKS / NOTES / git log）。
+- **已完成**：FIX-PREVIEW-NAV-1-1..2、FIX-PDF-STABLE-1-1、FIX-PDF-UNIFY-1-1..2、SA1-4、FIX-SA1-4、FIX-SA1-3、FIX-SA1-2、FIX-SA1-1、SA1-3、MATCH-HILITE-2-1..2、FIX-PDF-TEXT-1..2、PDF-OPT-1-1..4、EXT-TITLE-1-1..2（ET1-M 人工通过）、SEARCH-ALIGN-1-1..2、MATCH-HILITE-1-1..2、DOCKER-UI-17-1..2（DUI17-M 人工通过）、DOCKER-HARDEN-1-1..2、DOCKER-UI-16-1..3、BUILD-OPT-1..3；历史批次见 TASKS / NOTES / git log。
 - **当前任务**：无自动可执行任务（`docs/TASKS.md` 全部勾选或明确 deferred）。
-- **下一步**：人工复验 SA1-M（鼠标两击、o/O 多选确认、e/gi/s 新窗口、大目录滚动）与 MH2-M / PO1-M；crates.io 是否发布、是否发起 I18N-TRANSLATE 由用户决定。
+- **下一步**：人工复验 SA1-M（鼠标两击、o/O 多选确认、e/gi/s 新窗口、大目录滚动）、MH2-M（已通过）、PO1-M（含 `n/N` sticky 视口与三份有文本 PDF 稳定渲染）；crates.io 是否发布、是否发起 I18N-TRANSLATE 由用户决定。
 - **阻塞项**：无（自动化环境无真实 Docker daemon / 真实终端，相关验收按人工 deferred 记录）。
 - **预算**：控制原则见 AGENTS §3（一轮一任务、只注入相关 SPEC 片段、同一任务 3 轮不过验收即 deferred、预算不足时按 MDO 落地并暂停）。
 - **最近 L1 CI**：DOCKER-UI-14 push 的 L1 结论未核对（异步，不阻塞）；此前 tag run `51702702362`（`v1.7.0`）与 main run `51701600110`（`608230c`）全绿。
-- **L0 本地门禁**：`scripts/l0.sh --bg` + `--status`（fmt / clippy -j 4 / build -j 4 / `CARGO_INCREMENTAL=0 cargo test -j 4 -- --test-threads=1`：1310 lib + 14 CLI / `--version`·`--help` / harness 十六条）全过（MATCH-HILITE-2 + FIX-PDF-TEXT 提交前）；后台与纯文档例外见 AGENTS §6.1。
+- **L0 本地门禁**：`scripts/l0.sh --bg` + `--status`（fmt / clippy -j 4 / build -j 4 / `CARGO_INCREMENTAL=0 cargo test -j 4 -- --test-threads=1`：1318 lib + 14 CLI / `--version`·`--help` / harness 十六条）全过（FIX-PREVIEW-NAV-1 + FIX-PDF-STABLE/UNIFY 提交前）；后台与纯文档例外见 AGENTS §6.1。
 
 ## 人工 deferred（不阻塞，可随时补验）
 

@@ -47,14 +47,21 @@ fn pdf_opt_1_text_fallback_supports_viewer_scroll_and_search() {
         "文本回退应尊重 viewer.scroll: {all}"
     );
     assert!(!all.contains("needle one"), "已滚出首行不应显示: {all}");
-    let bold_n = (0..6u16)
-        .find(|&y| {
-            (0..60u16).any(|x| {
+    assert!(
+        all.contains("2 ▶") || all.contains("2 │"),
+        "统一文本组件应显示行号 gutter: {all}"
+    );
+    let cur = (0..6u16).find_map(|y| {
+        (0..60u16)
+            .find(|&x| {
                 b[(x, y)].symbol() == "n" && b[(x, y)].style().add_modifier.contains(Modifier::BOLD)
             })
-        })
-        .expect("当前匹配应加粗");
-    assert!(bold_n >= 1);
+            .map(|x| (x, y))
+    });
+    let (x, y) = cur.expect("当前匹配应 CurSearch 加粗");
+    let style = b[(x, y)].style();
+    assert_eq!(style.bg, Some(Color::Rgb(255, 165, 0)));
+    assert!(style.add_modifier.contains(Modifier::UNDERLINED));
 }
 
 #[test]
@@ -67,4 +74,34 @@ fn fix_pdf_text_worker_spawned_with_default_image_pages() {
     assert!(crate::state::is_heavy_preview(&p, false, 1));
     state.ensure_special_preview_at_width(&p, false, 80);
     assert_eq!(state.special_pending.as_deref(), Some(p.as_path()));
+}
+
+#[test]
+fn fix_pdf_stable_1_stale_special_result_clears_pending() {
+    let tmp = TempDir::new().unwrap();
+    let p = tmp.path().join("scan.pdf");
+    fs::write(&p, b"%PDF-1.4\n").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.special_pending = Some(p.clone());
+    state.preview_generation = 10;
+    let payload = crate::preview::ViewerPayload {
+        path: p.clone(),
+        lines: vec!["text".to_owned()],
+        total: 1,
+        hex: false,
+    };
+    state
+        .preview_tx
+        .send(crate::state::PreviewJobResult {
+            generation: 9, // 视觉页 worker 推进了代次 → 过期
+            kind: crate::state::PreviewJobKind::Special,
+            payload,
+            image: None,
+        })
+        .unwrap();
+    state.drain_preview_results();
+    assert_eq!(
+        state.special_pending, None,
+        "过期 special 结果也必须清 pending，避免 PDF 文本重试卡死"
+    );
 }

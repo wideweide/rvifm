@@ -2946,3 +2946,14 @@
 
 - [x] FPT-1 默认 `pdf_image_pages=1` 下普通/frecency/LiveFind 预览均派发 PDF 文本 worker，`special_preview` 就绪后显示文本并支持查看器滚动/搜索/跳转（`fix_pdf_text_worker_spawned_with_default_image_pages`；2026-12-29 完成；真实样例复验 deferred PO1-M）。
 - [x] FPT-2 回归与文档同步，L0 全过（2026-12-29）；真实三份样例人工复验 deferred（PO1-M）。
+
+## 278. FIX-PREVIEW-NAV-1 — `n/N` 视口内跳转不滚动（见 SPEC FIX-PREVIEW-NAV-1 / VIEW-CONTRACT §3.3）
+
+- [x] FPN-1 `n/N` 目标匹配在视口内时不滚动；视口外仅最小滚动（`fix_preview_nav_1_minimal_scroll_only_when_outside_viewport`；2026-12-29 完成）。
+- [x] FPN-2 文本与 `.md` 查看器回归与文档同步，L0 全过（2026-12-29）。
+
+## 279. FIX-PDF-STABLE-1 / FIX-PDF-UNIFY-1 — PDF 文本稳定性与统一组件（见 SPEC 同名节）
+
+- [x] FPS-1 Special 结果先按 path 清 `special_pending` 再判 generation；视觉页并发下 PDF 文本不卡死（`fix_pdf_stable_1_stale_special_result_clears_pending`；2026-12-29 完成；真实样例复验 PO1-M）。
+- [x] FPU-1 PDF 文本回退带行号、语法高亮、Search/CurSearch 两级高亮，支持 `j/k`/`gg/G`/`/`/`n/N`/`:N`；移除「按 Enter 用系统默认程序打开pdf」过渡文案（`pdf_opt_1_text_fallback_supports_viewer_scroll_and_search`、`pdf_preview_corrupt_file_gets_friendly_hint`；2026-12-29 完成）。
+- [x] FPU-2 回归与文档同步，L0 全过（2026-12-29）；三份真实样例人工复验 deferred（PO1-M）。

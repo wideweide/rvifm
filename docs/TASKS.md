@@ -2749,3 +2749,11 @@
 - [x] MATCH-HILITE-2-2 回归与 VIEW/SEARCH-CONTRACT/SPEC/ACCEPTANCE §276/NOTES/TASKS/STATE/PLAN 同步，L0 全过（`match_hilite_2_n_jump_moves_cur_search_style`）。
 - [x] FIX-PDF-TEXT-1 三处 PDF 文本 worker 派发去掉 `pdf_image_pages==0` 限制，默认配置下有文本 PDF 显示文本并支持查看器快捷键（见 SPEC FIX-PDF-TEXT；2026-12-29 完成，真实三份样例复验人工 deferred PO1-M）。
 - [x] FIX-PDF-TEXT-2 回归与文档同步，L0 全过（`fix_pdf_text_worker_spawned_with_default_image_pages`）；真实三份样例人工复验 deferred（PO1-M）。
+
+## FIX-PREVIEW-NAV-1 + FIX-PDF-STABLE-1/UNIFY-1 — 人工复验整改（2026-12-29；见 SPEC / NOTES 同名节）
+
+- [x] FIX-PREVIEW-NAV-1-1 `n/N` sticky 视口：视口内匹配不滚动、视口外最小滚动，文本与 .md 共用（见 SPEC FIX-PREVIEW-NAV-1；2026-12-29 完成：`preview_nav`）。
+- [x] FIX-PREVIEW-NAV-1-2 回归与 VIEW-CONTRACT/SPEC/ACCEPTANCE §278/NOTES/TASKS/STATE/PLAN 同步，L0 全过（`fix_preview_nav_1_minimal_scroll_only_when_outside_viewport`）。
+- [x] FIX-PDF-STABLE-1-1 Special 结果先清 `special_pending` 再判 generation，修复 PDF 文本偶发未加载（见 SPEC FPS-1；2026-12-29 完成：`fix_pdf_stable_1_stale_special_result_clears_pending`；真实样例复验 PO1-M）。
+- [x] FIX-PDF-UNIFY-1-1 PDF 文本回退复用统一文本查看器组件（行号/语法高亮/导航搜索），移除「按 Enter 用系统默认程序打开pdf」过渡层（见 SPEC FPU-1；2026-12-29 完成：`render_text_viewer_lines`）。
+- [x] FIX-PDF-STABLE/UNIFY-2 回归与文档同步，L0 全过；三份真实样例人工复验 deferred（PO1-M）。

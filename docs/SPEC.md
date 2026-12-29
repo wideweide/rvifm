@@ -4899,3 +4899,16 @@ append_rules = [
 **来源**：人工复验 PDF-OPT-1 反馈「有文本的 PDF 仍仅显示元数据」。
 
 **MUST**：普通预览、frecency 预览与 LiveFind 预览对 `PreviewKind::Pdf` 一律派发文本后台 worker（不再限定 `pdf_image_pages == 0`），使 `special_preview` 就绪后 `render_pdf_fallback` 显示文本并支持查看器滚动/搜索/跳转；保留防抖、`PreviewSlot` 并发上限 ≤2 与 cancel 语义；回归覆盖默认 `pdf_image_pages=1` 下 PDF 文本 worker 派发与显示；同步 NOTES/TASKS/STATE/PLAN/ACCEPTANCE §277；L0 全过。**OUT_OF_SCOPE**：改变 `pdf_image_pages` 配置或视觉探测链顺序。
+
+## FIX-PREVIEW-NAV-1 — `n/N` 视口内跳转不滚动（2026-12-29 人工复验整改；见 VIEW-CONTRACT §3.3、NOTES 同名节）
+
+**MUST**：VIEW 文本/`.md` 查看器 `n/N` 跳转采用 sticky 视口——目标匹配行已在 `[scroll, scroll+viewport_h)` 内时不得改变 `scroll`；仅目标在视口外时做最小滚动（上越界滚到 `target`，下越界滚到 `target+1-viewport_h`）。覆盖文本与 `.md` 预览共用 `preview_nav`；回归覆盖视口内不滚动与视口外最小滚动；同步 VIEW-CONTRACT/SPEC/ACCEPTANCE §278/NOTES/TASKS/STATE/PLAN；L0 全过。
+
+## FIX-PDF-STABLE-1 / FIX-PDF-UNIFY-1 — PDF 文本加载稳定性与统一查看器组件（2026-12-29 人工复验整改；见 SPEC PDF-OPT-1 / NOTES 同名节）
+
+**MUST**
+1. **FPS-1 稳定性**：`PreviewJobKind::Special` 结果先按 path 清 `special_pending`，再判 `generation` 丢弃；确保视觉页 worker 推进代次后文本重试用不被卡死，尤其 `📄 流程图和时序图.pdf` 可稳定加载。
+2. **FPU-1 统一文本组件**：PDF 文本回退复用文本查看器同一渲染函数——行号 gutter、当前匹配 `▶`、`Highlighter::for_path` 自动语法/纯文本首行推断高亮、Search/CurSearch 两级高亮，支持 `j/k`/`gg/G`/`/`/`n/N`/`:N` 导航跳转与搜索；移除 PDF 分支「按 Enter 用系统默认程序打开pdf」非必要过渡提示文案。
+3. **FPU-2 回归与文档**：TestBackend/状态回归覆盖 `special_pending` 过期代次复位与 PDF 文本行号/高亮/导航；同步 SPEC/ACCEPTANCE §279/NOTES/TASKS/STATE/PLAN；L0 全过；三份真实样例人工复验 deferred（PO1-M）。
+
+**OUT_OF_SCOPE**：改变 PDF 视觉探测链顺序、新增必需依赖或配置项。

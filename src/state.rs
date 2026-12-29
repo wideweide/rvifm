@@ -3397,13 +3397,15 @@ impl AppState {
                 }
                 PreviewJobKind::Special => {
                     changed = true;
+                    // FIX-PDF-STABLE-1：先按 path 清 pending，再判 generation——
+                    // 视觉页 worker 等推进代次后结果被丢弃时不得让 special_pending 卡死。
+                    if self.special_pending.as_deref() == Some(result.payload.path.as_path()) {
+                        self.special_pending = None;
+                    }
                     if result.generation != self.preview_generation {
                         // SCROLL-PERF：已完成但被丢弃的 special 结果计数。
                         crate::perf_log::inc_preview_dropped();
                         continue;
-                    }
-                    if self.special_pending.as_deref() == Some(result.payload.path.as_path()) {
-                        self.special_pending = None;
                     }
                     let lines_len = result.payload.lines.len();
                     let path = result.payload.path.clone();

@@ -225,7 +225,15 @@ impl<'a> PreviewNav<'a> {
                         m.len() - 1
                     };
                     *self.match_index = (*self.match_index + step * n) % m.len();
-                    *self.scroll = m[*self.match_index];
+                    // FIX-PREVIEW-NAV-1：sticky 视口——目标已在视口内则不滚动，
+                    // 视口外只做最小滚动（文本与 .md 查看器同源）。
+                    let target = m[*self.match_index];
+                    let h = viewport_h.max(1);
+                    if target < *self.scroll {
+                        *self.scroll = target;
+                    } else if target >= self.scroll.saturating_add(h) {
+                        *self.scroll = target + 1 - h;
+                    }
                 }
             }
             KeyCode::Char('v') | KeyCode::Char('V') => {
@@ -379,10 +387,13 @@ mod tests {
         *f.nav().query = Some("needle".to_owned());
         f.nav()
             .handle_key(KeyCode::Char('n'), false, None, 4, &lines);
-        assert_eq!(f.scroll, 3, "n 跳到第二个匹配");
+        assert_eq!(f.scroll, 0, "第二个匹配已在视口内，不应滚动");
+        assert_eq!(*f.nav().match_index, 1);
         f.nav()
             .handle_key(KeyCode::Char('N'), false, None, 4, &lines);
-        assert_eq!(f.scroll, 1, "N 跳回第一个匹配");
+        assert_eq!(f.scroll, 0, "第一个匹配已在视口内，不应滚动");
+        assert_eq!(*f.nav().match_index, 0);
+        f.scroll = 1; // 视口定位到 "needle a" 行，验证 yy 复制当前视口行
         f.nav()
             .handle_key(KeyCode::Char('y'), false, None, 4, &lines);
         let out = f
@@ -507,5 +518,28 @@ mod tests {
         f.nav()
             .handle_key(KeyCode::Char('z'), false, None, 10, &lines);
         assert_eq!(f.scroll, 5, "行数未知时 zz 不动");
+    }
+
+    #[test]
+    fn fix_preview_nav_1_minimal_scroll_only_when_outside_viewport() {
+        let mut f = Fixture::new(2);
+        let lines = vec![
+            "needle a".to_owned(),
+            "x".to_owned(),
+            "y".to_owned(),
+            "z".to_owned(),
+            "needle b".to_owned(),
+        ];
+        *f.nav().query = Some("needle".to_owned());
+        // 匹配 0 已在视口 [0,2) 内；n 到匹配 4 超出视口 → 最小滚动到 3。
+        f.nav()
+            .handle_key(KeyCode::Char('n'), false, None, 2, &lines);
+        assert_eq!(f.scroll, 3);
+        assert_eq!(*f.nav().match_index, 1);
+        // N 回到匹配 0（< scroll=3）→ 滚到 0。
+        f.nav()
+            .handle_key(KeyCode::Char('N'), false, None, 2, &lines);
+        assert_eq!(f.scroll, 0);
+        assert_eq!(*f.nav().match_index, 0);
     }
 }
