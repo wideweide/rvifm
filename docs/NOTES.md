@@ -5482,3 +5482,5 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 **FIX-SA1-1 落地**：`handle_mouse` 返回 `MouseOutcome::{Continue,ExitLiveFind}`；LiveFind 第二击调用 `jump_to` 后返回 `ExitLiveFind`，主循环清空 `state.live_find`、停后台扫描、mode→Normal（与键盘 `l`/Enter 的 `LiveFindOutcome::Exit` 完全同源）。
 
 **FIX-SA1-2 落地**：`FrecencyConfirm` 增 `cursor`/`scroll`，`frec_pane_key` 拦截 `j/k`/方向键导航（钳制到 N-1，滚动窗口跟随）；`render.rs` 抽 `confirm_footer` / `confirm_text_lines` / `render_confirm_box`，`render_confirm` 与 `render_frecency_confirm` 共用同一弹窗外框、底栏和右侧模拟滚动条，标题统一为「⚠ 是否删除选定的 N 条记录」（移除书签仍保留原书名标题）。
+
+**FIX-SA1-3 落地**：`render()` 的 `ConfirmLiveFindDelete` 分支在 `render_confirm` 前先调用 `render_live_find(frame, state, None, true, false)`，底层搜索结果列表、tag/visual 高亮与三段状态栏完整保留，确认弹窗只居中叠加，不再因提前 return 跳过末尾的 LiveFind 面板渲染。

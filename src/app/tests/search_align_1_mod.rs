@@ -331,3 +331,75 @@ fn fix_sa1_2_frecency_multi_delete_confirm_unified_style() {
     assert!(pane.pending_confirm.is_none());
     assert_eq!(pane.entries.len(), 9);
 }
+
+#[test]
+fn fix_sa1_3_live_find_confirm_keeps_result_list_and_selection_visible() {
+    let tmp = TempDir::new().unwrap();
+    let paths: Vec<std::path::PathBuf> = ["alpha.txt", "beta.txt", "gamma.txt"]
+        .iter()
+        .map(|n| tmp.path().join(n))
+        .collect();
+    for p in &paths {
+        fs::write(p, "x").unwrap();
+    }
+    let mut lf = crate::state::LiveFindState::new_find_with(
+        tmp.path().to_path_buf(),
+        String::new(),
+        paths
+            .iter()
+            .map(|p| crate::search::ResultItem {
+                path: p.clone(),
+                line: None,
+                text: String::new(),
+                size: 1,
+            })
+            .collect(),
+        false,
+    );
+    lf.tags.insert(0);
+    lf.tags.insert(2);
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.live_find = Some(lf);
+    let mode = crate::app::InputMode::ConfirmLiveFindDelete {
+        cursor: 0,
+        scroll: 0,
+        paths: paths.clone(),
+    };
+
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 24)).unwrap();
+    terminal
+        .draw(|f| crate::app::render::render(f, &state, &mode, None))
+        .unwrap();
+    let buf = terminal.backend().buffer().clone();
+    let mut screen = String::new();
+    for y in 0..24u16 {
+        for x in 0..100u16 {
+            screen.push_str(buf[(x, y)].symbol());
+        }
+    }
+    let compact = screen.replace(' ', "");
+    assert!(
+        compact.contains("alpha.txt")
+            && compact.contains("beta.txt")
+            && compact.contains("gamma.txt"),
+        "确认弹窗下 O 的结果列表仍完整可见: {screen}"
+    );
+    assert!(
+        compact.contains("已标记2项"),
+        "选中/tag 状态仍可见: {screen}"
+    );
+    // 底层 O 列表的 tag 高亮样式保持可见（确认弹窗矩形之外）。
+    let has_tag_style = (0..40u16).any(|x| {
+        (2..5u16).any(|y| {
+            buf[(x, y)]
+                .style()
+                .add_modifier
+                .contains(Modifier::REVERSED)
+        })
+    });
+    assert!(has_tag_style, "底层结果列表应保留 tag 选中样式");
+    assert!(
+        compact.contains("是否删除选定的3个文件"),
+        "删除确认弹窗仍显示: {screen}"
+    );
+}

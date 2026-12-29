@@ -4135,7 +4135,11 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
             scroll,
             paths,
         } => {
-            // ALIGN-CONFIRM：复用 render_confirm（与目录列表多选删除同组件）。
+            // FIX-SA1-3：先完整绘制来源搜索结果列表（光标/选中高亮/状态栏），
+            // 再居中叠加 render_confirm（与目录列表多选删除同组件）。
+            if state.live_find.is_some() {
+                render_live_find(frame, state, None, true, false);
+            }
             render_confirm(frame, paths, false, None, *cursor, *scroll);
             return;
         }
