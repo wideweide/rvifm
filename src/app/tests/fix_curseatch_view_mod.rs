@@ -1,0 +1,130 @@
+//! FIX-CURSEARCH-VIEW：`n/N` 行号定位与长行水平窗口回归。
+
+use super::*;
+use ratatui::style::{Modifier, Style};
+
+#[test]
+fn fix_curseatch_view_1_n_follows_commit_line_index_and_renders_cursearch() {
+    let _guard = crate::theme::TEST_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    crate::theme::reset_active();
+    let tmp = TempDir::new().unwrap();
+    let path = tmp.path().join("doc.md");
+    let text = "intro\nneedle one\nplain\nneedle two\nend\n";
+    fs::write(&path, text).unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.config.ui.layout = Some("single".to_owned());
+    state.active_tab_mut().viewer = Some(crate::tab::ViewerState {
+        path: Some(path.clone()),
+        ..Default::default()
+    });
+    let width = crate::app::preview::markdown_preview_width(&state, 60);
+    let rendered: Vec<ratatui::text::Line<'static>> =
+        text.lines().map(ratatui::text::Line::from).collect();
+    state
+        .md_preview
+        .insert(path.clone(), (path.clone(), width, rendered));
+
+    let lines = state.markdown_viewer_lines().unwrap();
+    state
+        .active_tab_mut()
+        .viewer_search_commit_lines("needle", &lines);
+    assert_eq!(state.active_tab().viewer.as_ref().unwrap().match_line, 1);
+
+    // 模拟查看器 n：preview_nav 以行号为 match_index，跳到下一匹配行 3。
+    {
+        let active = state.active;
+        let v = state.tabs[active].viewer.as_mut().unwrap();
+        let mut nav = crate::app::preview_nav::PreviewNav {
+            scroll: &mut v.scroll,
+            line_count: lines.len(),
+            query: &mut v.query,
+            match_index: &mut v.match_line,
+            visual: &mut v.visual,
+            y_pending: &mut v.y_pending,
+            g_pending: &mut v.g_pending,
+            z_pending: &mut v.z_pending,
+            zoom: &mut v.zoom,
+            goto_line: &mut state.viewer_goto_line,
+        };
+        nav.handle_key(KeyCode::Char('n'), false, None, 6, &lines);
+    }
+    assert_eq!(
+        state.active_tab().viewer.as_ref().unwrap().match_line,
+        3,
+        "n 后 match_line 必须是下一匹配的行号索引"
+    );
+
+    let area = ratatui::layout::Rect::new(0, 0, 60, 7);
+    let mut t = ratatui::Terminal::new(ratatui::backend::TestBackend::new(60, 7)).unwrap();
+    t.draw(|f| crate::app::preview::render_view_content(f, &state, area))
+        .unwrap();
+    let buf = t.backend().buffer();
+    let row = |y: u16| -> String { (0..60u16).map(|x| buf[(x, y)].symbol()).collect() };
+    let rows: Vec<u16> = (0..7u16).filter(|&y| row(y).contains("needle")).collect();
+    assert_eq!(rows.len(), 2);
+    let style_at = |y: u16| -> Style {
+        let x = row(y).find('n').unwrap() as u16;
+        buf[(x, y)].style()
+    };
+    // 行 3（第二匹配）为 CurSearch，行 1 恢复 Search。
+    assert_eq!(
+        style_at(rows[1]).bg,
+        crate::app::render::query_match_style(true).bg
+    );
+    assert!(
+        style_at(rows[1])
+            .add_modifier
+            .contains(Modifier::BOLD | Modifier::UNDERLINED)
+    );
+    assert_eq!(
+        style_at(rows[0]).bg,
+        crate::app::render::query_match_style(false).bg
+    );
+}
+
+#[test]
+fn fix_curseatch_view_2_long_line_match_shifted_into_viewport() {
+    let _guard = crate::theme::TEST_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    crate::theme::reset_active();
+    let tmp = TempDir::new().unwrap();
+    let path = tmp.path().join("long.txt");
+    let long = format!("{}NEEDLE{}", "a".repeat(120), "b".repeat(20));
+    fs::write(&path, &long).unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.config.ui.layout = Some("single".to_owned());
+    state.active_tab_mut().viewer = Some(crate::tab::ViewerState {
+        path: Some(path.clone()),
+        query: Some("NEEDLE".to_owned()),
+        match_line: 0,
+        ..Default::default()
+    });
+    let area = ratatui::layout::Rect::new(0, 0, 40, 4);
+    let mut t = ratatui::Terminal::new(ratatui::backend::TestBackend::new(40, 4)).unwrap();
+    t.draw(|f| crate::app::preview::render_view_content(f, &state, area))
+        .unwrap();
+    let buf = t.backend().buffer();
+    let all = (0..4u16)
+        .map(|y| (0..40u16).map(|x| buf[(x, y)].symbol()).collect::<String>())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(all.contains("NEEDLE"), "长行匹配应水平移入视口: {all}");
+    let (x, y) = (0..40u16)
+        .flat_map(|y| (0..40u16).map(move |x| (x, y)))
+        .find(|(x, y)| buf[(*x, *y)].symbol() == "N")
+        .unwrap_or_else(|| panic!("匹配应在内容行可见: {all}"));
+    let style = buf[(x, y)].style();
+    assert_eq!(style.bg, crate::app::render::query_match_style(true).bg);
+    assert_ne!(
+        crate::app::render::query_match_style(true).bg,
+        crate::app::render::query_match_style(false).bg
+    );
+    assert!(
+        style
+            .add_modifier
+            .contains(Modifier::BOLD | Modifier::UNDERLINED)
+    );
+}

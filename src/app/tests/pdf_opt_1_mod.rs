@@ -105,3 +105,42 @@ fn fix_pdf_stable_1_stale_special_result_clears_pending() {
         "过期 special 结果也必须清 pending，避免 PDF 文本重试卡死"
     );
 }
+
+#[test]
+fn fix_pdf_hint_no_text_layer_placeholder() {
+    let tmp = TempDir::new().unwrap();
+    let p = tmp.path().join("scan.pdf");
+    // 空内容流 → pdf-inspector 判 NeedsVisual（无文本层）
+    let objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec(),
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>".to_vec(),
+    ];
+    let mut buf = b"%PDF-1.4\n".to_vec();
+    let mut offsets = Vec::new();
+    for (i, body) in objects.iter().enumerate() {
+        offsets.push(buf.len());
+        buf.extend(format!("{} 0 obj\n", i + 1).bytes());
+        buf.extend_from_slice(body);
+        buf.extend_from_slice(b"\nendobj\n");
+    }
+    let xref_at = buf.len();
+    buf.extend(format!("xref\n0 {}\n", objects.len() + 1).bytes());
+    buf.extend_from_slice(b"0000000000 65535 f \n");
+    for off in &offsets {
+        buf.extend(format!("{off:010} 00000 n \n").bytes());
+    }
+    let doc = format!(
+        "{}trailer\n<< /Root 1 0 R /Size {} >>\nstartxref\n{xref_at}\n%%%%EOF\n",
+        String::from_utf8(buf).unwrap(),
+        objects.len() + 1
+    );
+    fs::write(&p, doc).unwrap();
+    let preview = crate::preview::render_preview(&p, 20);
+    let texts = preview.line_texts().join("\n");
+    assert!(
+        !texts.contains("PDF 文本层不足"),
+        "应移除 PDF 文本层不足过渡层: {texts}"
+    );
+    assert!(texts.contains("scan.pdf"), "应显示中性元数据文本: {texts}");
+}

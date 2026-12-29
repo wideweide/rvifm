@@ -2965,3 +2965,13 @@
 - [x] SF1-3 `o` 与 `O`/`:find` S2 `Esc` 有 Visual/tags 时先清选区且留在视图、再按才退出/关闭；`o` 关闭与新开均清零 `frecency_tags`（`sa1_followup_1_frecency_esc_clears_selection_then_closes` + `sa1_followup_1_live_find_esc_clears_selection_then_exits`；2026-12-29 完成）。
 - [x] SF1-4 回归与契约/文档同步（LIST/SEARCH/FRECENCY-CONTRACT、GUIDE、help.txt），L0 全过（2026-12-29）。
 - [deferred] SA1-M 真实终端复验：FIX-SA1-1..4 与 SA1-3 `gi`/`O`/`:find` `e`/`s` 已人工通过；`o` 面板 `e`/`s` 新窗口与 Esc 两段式清多选待人工复验（人工验收 deferred）。
+
+## 282. FIX-CURSEARCH-VIEW — 查看器 n/N 行号定位与长行水平窗口（见 SPEC FIX-CURSEARCH-VIEW / VIEW-CONTRACT §3.3）
+
+- [x] FCV-1 `n/N` 与 `/` 提交均使用行号索引，跳转落点与 CurSearch 渲染行一致，sticky 垂直视口不退化（`fix_curseatch_view_1_n_follows_commit_line_index_and_renders_cursearch`；2026-12-29 完成）。
+- [x] FCV-2 超宽行匹配自动水平移入可视列，文本与 `.md` 预览均可见 CurSearch（`fix_curseatch_view_2_long_line_match_shifted_into_viewport`；2026-12-29 完成）。
+- [x] FCV-3 回归与文档同步，L0 全过（2026-12-29）。
+
+## 283. FIX-PDF-HINT — 移除 PDF「文本层不足」过渡层（见 SPEC FIX-PDF-HINT）
+
+- [x] FPH-1 `NeedsVisual` 不再显示「PDF 文本层不足」，改为中性元数据文本，视觉/文本实际渲染不变（`fix_pdf_hint_no_text_layer_placeholder`；2026-12-29 完成）。

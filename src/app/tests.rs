@@ -544,6 +544,7 @@ mod docker_ui_14_mod;
 mod docker_ui_15_mod;
 mod docker_ui_16_mod;
 mod ext_title_1_mod;
+mod fix_curseatch_view_mod;
 mod frecency_mod;
 mod git_mod;
 mod keys_mod;

@@ -2754,7 +2754,7 @@
 
 - [x] FIX-PREVIEW-NAV-1-1 `n/N` sticky 视口：视口内匹配不滚动、视口外最小滚动，文本与 .md 共用（见 SPEC FIX-PREVIEW-NAV-1；2026-12-29 完成：`preview_nav`）。
 - [x] FIX-PREVIEW-NAV-1-2 回归与 VIEW-CONTRACT/SPEC/ACCEPTANCE §278/NOTES/TASKS/STATE/PLAN 同步，L0 全过（`fix_preview_nav_1_minimal_scroll_only_when_outside_viewport`）。
-- [x] FIX-PDF-STABLE-1-1 Special 结果先清 `special_pending` 再判 generation，修复 PDF 文本偶发未加载（见 SPEC FPS-1；2026-12-29 完成：`fix_pdf_stable_1_stale_special_result_clears_pending`；真实样例复验 PO1-M）。
+- [x] FIX-PDF-STABLE-1-1 Special 结果先清 `special_pending` 再判 generation，修复 PDF 文本偶发未加载（见 SPEC FPS-1；2026-12-29 完成：`fix_pdf_stable_1_stale_special_result_clears_pending`；2026-12-29 用户人工验证通过（FIX-PDF-STABLE-1 / FIX-PDF-UNIFY-1））。
 - [x] FIX-PDF-UNIFY-1-1 PDF 文本回退复用统一文本查看器组件（行号/语法高亮/导航搜索），移除「按 Enter 用系统默认程序打开pdf」过渡层（见 SPEC FPU-1；2026-12-29 完成：`render_text_viewer_lines`）。
 - [x] FIX-PDF-STABLE/UNIFY-2 回归与文档同步，L0 全过；三份真实样例人工复验 deferred（PO1-M）。
 
@@ -2763,3 +2763,10 @@
 - [x] SA1-FOLLOWUP-1-1 `o`/目录列表 `e` 与 `O`/`:find` `e` 共用 `edit_file_external` 新窗口优先路由（标题先行、失败回退当前 pane），`o` 面板新增 `s` shell（新窗口优先，见 SPEC SF1-1/2 / NOTES 根因 1/2；2026-12-29 完成：`sa1_followup_1_frecency_e_keeps_panel_and_s_shell_dir`）。
 - [x] SA1-FOLLOWUP-1-2 `o` 与 `O`/`:find` S2 Normal `Esc` 两段式清多选；`o` 关闭与新开均清零 `frecency_tags`（见 SPEC SF1-3 / NOTES 根因 3；2026-12-29 完成：`sa1_followup_1_frecency_esc_clears_selection_then_closes` + `sa1_followup_1_live_find_esc_clears_selection_then_exits`）。
 - [x] SA1-FOLLOWUP-1-3 回归与契约/文档同步（LIST/SEARCH/FRECENCY-CONTRACT、GUIDE、help.txt、SPEC、ACCEPTANCE、NOTES、PLAN、STATE），L0 全过；真实终端复验人工 deferred（SA1-M）。
+
+## FIX-CURSEARCH-VIEW + FIX-PDF-HINT — CurSearch 定位与 PDF 过渡层整改（2026-12-29；见 SPEC 同名节 / NOTES）
+
+- [x] FIX-CURSEARCH-VIEW-1 `preview_nav` `match_index` 统一行号语义，n/N 定位与 CurSearch 渲染一致（见 SPEC FCV-1；2026-12-29 完成：`preview_nav` 行号匹配定位）。
+- [x] FIX-CURSEARCH-VIEW-2 超宽行按匹配位置水平移入视口，保留行号导航与 md 渲染行（见 SPEC FCV-2；2026-12-29 完成：`render_text_viewer_lines` + `slice_styled_tokens`）。
+- [x] FIX-CURSEARCH-VIEW-3 回归与 VIEW-CONTRACT/SPEC/ACCEPTANCE §282/NOTES/TASKS/STATE/PLAN 同步，L0 全过（`fix_curseatch_view_1_n_follows_commit_line_index_and_renders_cursearch`、`fix_curseatch_view_2_long_line_match_shifted_into_viewport`）。
+- [x] FIX-PDF-HINT-1 移除「PDF 文本层不足」过渡文案，改中性元数据文本；回归与文档同步，L0 全过（`fix_pdf_hint_no_text_layer_placeholder`；见 SPEC FIX-PDF-HINT / ACCEPTANCE §283）。

@@ -217,17 +217,28 @@ impl<'a> PreviewNav<'a> {
                 *self.zoom = !*self.zoom;
             }
             KeyCode::Char('n') | KeyCode::Char('N') => {
+                // FIX-CURSEARCH-VIEW：match_index 与各调用方的 match_line
+                // 统一为「行号索引」，不再是 matches() 中的匹配序号。
                 let m = self.matches(lines);
-                if !m.is_empty() {
-                    let step = if code == KeyCode::Char('n') {
-                        1
+                let forward = code == KeyCode::Char('n');
+                for _ in 0..n.max(1) {
+                    if m.is_empty() {
+                        break;
+                    }
+                    let cur = *self.match_index;
+                    let pos = m.partition_point(|&line| line <= cur);
+                    let target = if forward {
+                        m[pos % m.len()]
+                    } else if pos > 0 && m[pos - 1] < cur {
+                        m[pos - 1]
+                    } else if pos > 1 {
+                        m[pos - 2]
                     } else {
-                        m.len() - 1
+                        m[m.len() - 1]
                     };
-                    *self.match_index = (*self.match_index + step * n) % m.len();
+                    *self.match_index = target;
                     // FIX-PREVIEW-NAV-1：sticky 视口——目标已在视口内则不滚动，
                     // 视口外只做最小滚动（文本与 .md 查看器同源）。
-                    let target = m[*self.match_index];
                     let h = viewport_h.max(1);
                     if target < *self.scroll {
                         *self.scroll = target;
@@ -387,12 +398,16 @@ mod tests {
         *f.nav().query = Some("needle".to_owned());
         f.nav()
             .handle_key(KeyCode::Char('n'), false, None, 4, &lines);
-        assert_eq!(f.scroll, 0, "第二个匹配已在视口内，不应滚动");
-        assert_eq!(*f.nav().match_index, 1);
+        assert_eq!(f.scroll, 0, "首个匹配已在视口内，不应滚动");
+        assert_eq!(*f.nav().match_index, 1, "n 定位到首个匹配行号");
+        f.nav()
+            .handle_key(KeyCode::Char('n'), false, None, 4, &lines);
+        assert_eq!(f.scroll, 0, "第二个匹配仍在视口内，不应滚动");
+        assert_eq!(*f.nav().match_index, 3, "match_index 为行号索引");
         f.nav()
             .handle_key(KeyCode::Char('N'), false, None, 4, &lines);
-        assert_eq!(f.scroll, 0, "第一个匹配已在视口内，不应滚动");
-        assert_eq!(*f.nav().match_index, 0);
+        assert_eq!(f.scroll, 0, "回到第一个匹配仍在视口内，不应滚动");
+        assert_eq!(*f.nav().match_index, 1, "N 回到第一个匹配行号");
         f.scroll = 1; // 视口定位到 "needle a" 行，验证 yy 复制当前视口行
         f.nav()
             .handle_key(KeyCode::Char('y'), false, None, 4, &lines);
@@ -535,7 +550,7 @@ mod tests {
         f.nav()
             .handle_key(KeyCode::Char('n'), false, None, 2, &lines);
         assert_eq!(f.scroll, 3);
-        assert_eq!(*f.nav().match_index, 1);
+        assert_eq!(*f.nav().match_index, 4, "match_index 为行号索引");
         // N 回到匹配 0（< scroll=3）→ 滚到 0。
         f.nav()
             .handle_key(KeyCode::Char('N'), false, None, 2, &lines);

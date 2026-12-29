@@ -5519,3 +5519,13 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
    - 决策：`o` 与 `O/:find` S2 对齐目录列表 Normal `Esc` 语义——有 visual/tags 时第一下 `Esc` 仅清空当前视图的 visual/tags（留在视图），再按 `Esc` 才关闭/退出；`o` 面板所有关闭路径与新开面板均清零 `frecency_tags`，保证不跨会话持有多选状态。`t` 单键切换仍可用于逐条取消。
 
 **SA1-FOLLOWUP-1 落地**：`exec.rs` 抽 `edit_file_external` / `enter_shell_in_dir`，目录列表 `Outcome::EditFile`、`o` 面板 `e`、`O`/`:find` S2 `e` 共用新窗口优先（标题先行）与当前 pane 回退；`o` 面板增 `Outcome::EnterShellIn { dir }` 并保留面板。多选清理统一为目录列表的 `Esc` 两段式（Visual 态清 Visual → Normal 态有 tags 时清 tags → 再按 Esc 关闭/退出），`close_frecency_pane` 集中清零全局 `state.frecency_tags`（含 Esc/Enter/l/鼠标两击与新开面板）。
+
+### 2026-12-29 人工复验整改 — FIX-CURSEARCH-VIEW / FIX-PDF-HINT（仅处理仍未通过项）
+
+**人工结果**：`FIX-PDF-STABLE-1` 与 `FIX-PDF-UNIFY-1` 复验通过；`CurSearch` 在文本与 `.md` 预览中仍无法像 Vim/view 准确定位、未按 CurSearch 渲染、长行无自动换行导致匹配超出视口不可见；要求移除 PDF 过渡层「PDF 文本层不足」。
+
+**FIX-CURSEARCH-VIEW（n/N 定位与渲染错位）**：
+- 复现/根因：`src/app/preview_nav.rs` 的 `match_index` 实际是 `matches(lines)` 中的**匹配序号**（0,1,2…），但四个调用方都把它接到 `viewer.match_line` / `lf.preview.match_line` / `pane.preview_match`，这些字段在所有渲染路径中是**行号索引**（`render_text_viewer_lines` 用 `base_line + i == viewer.match_line` 判定 CurSearch）。`/` 提交写入行号（如 20），随后 `n` 把 `(20+1) % m.len()` 当序号去取 `m[21]`，既跳错行又让 CurSearch 落在错误行甚至视口外；`.md` 渲染行走同一路径。
+- 次因：`render_text_viewer_lines` 用 `line.chars().take(width)` 截断长行且无自动换行，匹配片段在水平方向超出 `width` 时 `match_range(&display, q)` 返回 None，导致该行虽被定位却看不到 CurSearch。
+- 修复：`preview_nav` 的 `n/N` 统一以**行号索引**存储 `*match_index`（按 `matches()` 找到当前行号的后/前一个匹配行），sticky 垂直视口不变；`render_text_viewer_lines` 对含查询匹配的长行计算水平偏移，把匹配窗口移入可视列（保留左侧少量上下文，不改行号导航/不引入自动换行破坏 md 渲染行）；同步旧测试中的 `match_index` 断言为行号。
+- **FIX-PDF-HINT**：`src/preview.rs` `PdfPreview::NeedsVisual` 分支仍输出「[PDF 文本层不足] …」过渡文案；改为返回中性元数据文本（`file_info_text(path)`，与 pick/等待态 METADATA 面板同源），彻底移除该过渡层，文本/视觉实际渲染由 `w` 统一查看器承担。

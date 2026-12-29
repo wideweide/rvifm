@@ -515,10 +515,9 @@ pub fn render_preview(path: &Path, max_lines: usize) -> Preview {
                 let body: String = md.lines().take(max_lines).collect::<Vec<_>>().join("\n");
                 text_preview(&body)
             }
-            crate::pdf::PdfPreview::NeedsVisual => text_preview(&format!(
-                "[PDF 文本层不足] {}（视觉预览需 pdftoppm/mutool 或 pdf-visual）",
-                path.display()
-            )),
+            // FIX-PDF-HINT：移除「PDF 文本层不足」过渡层，走与等待态/pick
+            // 同源的中性元数据文本；实际文本/视觉渲染由 w 统一查看器承担。
+            crate::pdf::PdfPreview::NeedsVisual => text_preview(&file_info_text(path)),
             crate::pdf::PdfPreview::Unavailable(e) => {
                 text_preview(&format!("[PDF 文本提取失败] {}：{e}", path.display()))
             }

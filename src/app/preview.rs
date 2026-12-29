@@ -987,6 +987,35 @@ pub(crate) fn render_view_path(
     render_text_viewer_lines(frame, &path, &lines, base_line, &viewer, inner);
 }
 
+/// FIX-CURSEARCH-VIEW：按字符窗口 `[start, start+width)` 裁剪语法高亮 token 流，
+/// 与 `display` 水平窗口对齐（保留 token 样式与跨行高亮状态）。
+fn slice_styled_tokens(
+    tokens: Vec<(String, Style)>,
+    start: usize,
+    width: usize,
+) -> Vec<Span<'static>> {
+    let mut out = Vec::new();
+    let mut pos = 0usize;
+    let end = start.saturating_add(width);
+    for (text, style) in tokens {
+        let chars: Vec<char> = text.chars().collect();
+        let len = chars.len();
+        let s = pos;
+        let e = pos + len;
+        pos = e;
+        if e <= start || s >= end {
+            continue;
+        }
+        let a = start.saturating_sub(s).min(len);
+        let b = end.saturating_sub(s).min(len);
+        let sliced: String = chars[a..b].iter().collect();
+        if !sliced.is_empty() {
+            out.push(Span::styled(sliced, style));
+        }
+    }
+    out
+}
+
 /// FIX-PDF-UNIFY-1：统一文本查看器行渲染（行号 gutter + 当前匹配 `▶` +
 /// `Highlighter::for_path` 自动语法 + Search/CurSearch 两级叠加），供普通文本
 /// 查看器与 PDF 文本回退共用。`path_for_syntax` 可为 PDF 文本指定 `.md` 语法。
@@ -1016,7 +1045,19 @@ fn render_text_viewer_lines(
             gutter,
             Style::new().add_modifier(Modifier::DIM),
         )];
-        let display: String = line.chars().take(width).collect();
+        // FIX-CURSEARCH-VIEW：长行无自动换行时，按整行匹配位置计算水平窗口，
+        // 把匹配片段移入可视列（保留左侧少量上下文），避免定位到该行却看不到 CurSearch。
+        let full_query_range = viewer
+            .query
+            .as_deref()
+            .and_then(|q| crate::tab::match_range(line, q));
+        let h_offset = full_query_range
+            .map(|(s, _)| {
+                let col = line[..s].chars().count();
+                col.saturating_sub(width.saturating_div(3))
+            })
+            .unwrap_or(0);
+        let display: String = line.chars().skip(h_offset).take(width).collect();
         let query_range = viewer
             .query
             .as_deref()
@@ -1027,9 +1068,7 @@ fn render_text_viewer_lines(
                 if toks.is_empty() {
                     vec![Span::from(display)]
                 } else {
-                    toks.into_iter()
-                        .map(|(tok, st)| Span::styled(tok, st))
-                        .collect()
+                    slice_styled_tokens(toks, h_offset, width)
                 }
             }
             None => vec![Span::from(display)],
