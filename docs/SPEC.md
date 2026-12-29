@@ -4937,3 +4937,20 @@ append_rules = [
 ## FIX-PDF-HINT — 移除 PDF「文本层不足」过渡层（2026-12-29 人工复验整改；见 NOTES 同名节）
 
 **MUST**：`render_preview` 对 `PdfPreview::NeedsVisual` 不再输出「[PDF 文本层不足] …」提示文案，改为中性元数据文本（同源 `file_info_text`，与 pick/等待态 METADATA 面板一致）；`w` 文本/视觉实际渲染仍由统一查看器与探测链承担；同步 SPEC/ACCEPTANCE §283/NOTES/TASKS/STATE/PLAN；L0 全过。**OUT_OF_SCOPE**：改变 PDF 探测链顺序或 `pdf_image_pages` 配置。
+
+## FIX-FRECENCY-DEV-1 — 开发/测试构建隔离 frecency 存储（2026-12-29；见 FRECENCY-CONTRACT §8 / AGENTS §7）
+
+**MUST**
+1. **FDEV-1 隔离路径**：debug 构建（`cfg!(debug_assertions)`）的 `frecency_db_path()` 与 `events.pending` 使用独立 `frecency_data_dir()`——默认位于原数据目录同级的 `rvifm-dev`；release 构建保持 `rvifm`；`RVIFM_DATA_DIR` 环境变量可显式覆盖（供多实例/多 Agent 并行测试）。
+2. **FDEV-2 契约与门禁约束**：FRECENCY-CONTRACT 红线与 AGENTS §7 明确「开发/测试不得读写生产 frecency.redb」，避免并发锁错误 `[frecency 存储打开失败: Database already open. Cannot acquire lock.]`。
+3. **FDEV-3 回归**：纯函数断言 debug 路径不含生产 `rvifm/frecency.redb`、显式覆盖生效、pending 与 db 同目录；L0 全过。
+
+**OUT_OF_SCOPE**：改变 release 构建的数据目录、redb 锁策略或 `record` 唯一写入入口语义。
+
+## FIX-DOCKER-MERGE-1 — `:docker merge` 按容器 Id 去重（2026-12-29；见 DOCKER-CONTRACT §10.9 / NOTES 评估）
+
+**MUST**
+1. **FDM-1 去重**：`load_containers_for_mode(Merge)` 合并常规与 sudo 列表时按容器 `id`（空 ID 回退 `name`）去重，Regular 在前且优先；Sudo 仅追加常规侧没有的容器，消除 Docker 同 daemon 下的重复读取，保留 Podman rootless/rootful 独有容器与 `U`/`S` 来源标识。
+2. **FDM-2 契约与回归**：DOCKER-CONTRACT §10.9「不去重」改为按 Id 去重并说明 Docker/Podman 差异；TestBackend/纯函数回归覆盖同 ID 去重与不同 ID 保留；L0 全过。
+
+**OUT_OF_SCOPE**：改变 sudo 侧固定 CLI argv、AskPass 流程或 Dockerfile VFS/操作语义。

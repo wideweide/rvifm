@@ -219,6 +219,9 @@ ScoredEntry (运行时排序用)
 5. 并发用 redb 短事务 + 有限重试（3 次、退避 10ms）；失败降级 `events.pending`。
 6. 不与 rvifm TUI 内建的 marks/bookmark 冲突——`record --keyword` 是元数据事件，
    不推进时钟、不加分，只是给已有条目打标签。
+7. **开发/测试构建（FIX-FRECENCY-DEV-1）不得读写生产 `frecency.redb`**：debug 构建使用
+   `frecency_data_dir()`（默认 `rvifm-dev` 或显式 `RVIFM_DATA_DIR`），release 才使用 `rvifm`；
+   `events.pending` 与数据库同目录，避免多实例/多 Agent 并发触发 redb 独占锁报错。
 
 
 ### 3.2.1 外部选择器预览与多词分级（UX-FIX-1218，2026-12-18）

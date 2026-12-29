@@ -494,9 +494,9 @@ fn replay_inner(
 const WRITE_RETRIES: usize = 3;
 const WRITE_BACKOFF_MS: u64 = 10;
 
-/// `events.pending` 降级文件路径（与数据库同目录）。
+/// `events.pending` 降级文件路径（与数据库同目录，FIX-FRECENCY-DEV-1）。
 fn pending_path() -> std::path::PathBuf {
-    crate::config::data_dir().join("events.pending")
+    crate::config::frecency_data_dir().join("events.pending")
 }
 
 /// 只读打开 frecency 存储（AUDIT-1）：不建表、不合并 pending、不写任何事务。

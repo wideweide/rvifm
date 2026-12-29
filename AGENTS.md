@@ -50,6 +50,7 @@
 
 严格按以下步骤，一轮只做一个任务：
 
+0. **共享目录同步（多 Agent 并行硬要求，2026-12-29 增补）**：执行前先 `git status --short` 与 `git log -5 --oneline` 检查工作树与上游新提交（必要时 `git fetch` + 快进合并）；若其它 Agent（opencode / pi agent 等）已提交代码或文档，**以最新 HEAD 的 `STATE.md` / `TASKS.md` / 契约为准**，并重新读取本任务涉及的契约与代码段；不得基于陈旧快照推进，不得覆盖或回退他人未提交/已提交改动（冲突时先停下核对，必要时在 `NOTES.md` 记一行同步说明）。
 1. 读 `docs/STATE.md`，确认当前阶段和当前任务。
 2. 从 `docs/TASKS.md` 取**第一个未勾选任务**；若 `STATE.md` 的任务与之一致，直接开始；不一致则以 `TASKS.md` 为准并修正 `STATE.md`。
 3. 只注入该任务相关的 `SPEC.md` 片段和 `ACCEPTANCE.md` 条目。
@@ -275,6 +276,7 @@
 - M0 就配置双平台 CI（`ubuntu-latest` + `windows-latest`），不要等到发布前才加。
 - CI 无 TTY：**集成测试禁止依赖真实终端**，TUI 渲染使用 `ratatui` 的 `TestBackend`；冒烟测试只跑 `--version` / `--help`，不进入交互模式。
 - **测试不得由宿主环境变量改变结果**：`TMUX`、`STY`、`EDITOR`、`SHELL`、`NO_COLOR` 等影响行为的变量必须在测试内显式隔离（清除或注入），禁止让“本机 tmux 内失败、CI 通过”的情况存在。
+- **开发/测试不得使用生产 frecency 存储（FIX-FRECENCY-DEV-1）**：debug 构建与 `cargo test` 必须走 `frecency_data_dir()`（默认 `rvifm-dev`，或显式 `RVIFM_DATA_DIR`），避免与其它 rvifm 实例／其它 Agent 争用 `frecency.redb` 触发 `Database already open. Cannot acquire lock.`；release 构建保持生产路径。
 - 路径内部统一用 `/`；`Location::Archive { inner }` 在渲染、比较、索引前必须规范化，避免 `a\b` 与 `a/b` 分叉。
 - 测试 fixture 不要硬编码 `/tmp`，使用 `tempfile` crate。
 - 注意 Windows 行为差异：文件名大小写不敏感、符号链接权限、`trash` crate 的回收站行为、CRLF/LF。

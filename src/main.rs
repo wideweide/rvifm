@@ -103,6 +103,10 @@ fn main() -> std::io::Result<()> {
                 }
             );
             println!("  数据目录: {}", data_dir.display());
+            println!(
+                "  frecency 存储: {}",
+                rvifm::config::frecency_db_path().display()
+            );
             println!("  git: {}", tool("git"));
             println!("  tmux: {}", tool("tmux"));
             println!("  ziggity: {}", tool("ziggity"));

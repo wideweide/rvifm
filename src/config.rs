@@ -586,9 +586,33 @@ pub fn data_dir() -> PathBuf {
     base.join("rvifm")
 }
 
-/// frecency 数据库文件路径（M8-3）。
+/// frecency 存储目录（FIX-FRECENCY-DEV-1）：`RVIFM_DATA_DIR` 显式覆盖优先；
+/// debug 构建默认隔离到 `rvifm-dev`，release 仍为生产 `rvifm`，避免多实例/多 Agent
+/// 并发争用同一个 redb 独占锁（`Database already open. Cannot acquire lock.`）。
+pub fn frecency_data_dir() -> PathBuf {
+    let override_dir = std::env::var_os("RVIFM_DATA_DIR");
+    frecency_data_dir_from(data_dir(), cfg!(debug_assertions), override_dir.as_deref())
+}
+
+/// 纯函数便于测试隔离（不读宿主环境变量）。
+fn frecency_data_dir_from(
+    base: PathBuf,
+    debug: bool,
+    override_dir: Option<&std::ffi::OsStr>,
+) -> PathBuf {
+    if let Some(dir) = override_dir.filter(|d| !d.to_string_lossy().is_empty()) {
+        return PathBuf::from(dir);
+    }
+    if debug {
+        base.with_file_name("rvifm-dev")
+    } else {
+        base
+    }
+}
+
+/// frecency 数据库文件路径（M8-3；开发构建走 `frecency_data_dir()`）。
 pub fn frecency_db_path() -> PathBuf {
-    data_dir().join("frecency.redb")
+    frecency_data_dir().join("frecency.redb")
 }
 
 /// M19-4：`~/.ssh/config` 路径（远端别名来源）。
@@ -1578,5 +1602,43 @@ dl = "bad"
         // 模板/旧配置不含该键时回落 true，行为不变。
         let legacy: Config = toml::from_str("[ui]\nicons = true\n").unwrap();
         assert!(legacy.ui.mouse_capture);
+    }
+}
+
+#[cfg(test)]
+mod frecency_dev_dir_tests {
+    use super::*;
+
+    #[test]
+    fn fix_frecency_dev_1_debug_isolated_and_override_effective() {
+        let base = PathBuf::from("/home/user/.local/share/rvifm");
+        assert_eq!(
+            frecency_data_dir_from(base.clone(), false, None).join("frecency.redb"),
+            PathBuf::from("/home/user/.local/share/rvifm/frecency.redb"),
+            "release 仍使用生产 frecency 存储"
+        );
+        assert_eq!(
+            frecency_data_dir_from(base.clone(), true, None).join("frecency.redb"),
+            PathBuf::from("/home/user/.local/share/rvifm-dev/frecency.redb"),
+            "debug 构建隔离到 rvifm-dev，避免生产 redb 独占锁冲突"
+        );
+        let sandbox = tempfile::TempDir::new().unwrap();
+        let override_dir = sandbox.path().as_os_str();
+        assert_eq!(
+            frecency_data_dir_from(base.clone(), true, Some(override_dir)),
+            sandbox.path(),
+            "RVIFM_DATA_DIR 显式覆盖生效"
+        );
+        assert_eq!(
+            frecency_data_dir_from(base, false, Some(override_dir)),
+            sandbox.path()
+        );
+        if std::env::var_os("RVIFM_DATA_DIR").is_none() {
+            assert!(
+                frecency_db_path().ends_with("rvifm-dev/frecency.redb"),
+                "debug 测试构建的 frecency_db_path 应隔离: {}",
+                frecency_db_path().display()
+            );
+        }
     }
 }

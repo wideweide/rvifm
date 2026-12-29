@@ -2770,3 +2770,9 @@
 - [x] FIX-CURSEARCH-VIEW-2 超宽行按匹配位置水平移入视口，保留行号导航与 md 渲染行（见 SPEC FCV-2；2026-12-29 完成：`render_text_viewer_lines` + `slice_styled_tokens`）。
 - [x] FIX-CURSEARCH-VIEW-3 回归与 VIEW-CONTRACT/SPEC/ACCEPTANCE §282/NOTES/TASKS/STATE/PLAN 同步，L0 全过（`fix_curseatch_view_1_n_follows_commit_line_index_and_renders_cursearch`、`fix_curseatch_view_2_long_line_match_shifted_into_viewport`）。
 - [x] FIX-PDF-HINT-1 移除「PDF 文本层不足」过渡文案，改中性元数据文本；回归与文档同步，L0 全过（`fix_pdf_hint_no_text_layer_placeholder`；见 SPEC FIX-PDF-HINT / ACCEPTANCE §283）。
+
+## MULTI-AGENT-1 + FIX-FRECENCY-DEV-1 + FIX-DOCKER-MERGE-1 — 多 Agent 同步协议与两项人工复验修复（2026-12-29；见 SPEC / NOTES 同名节）
+
+- [x] MULTI-AGENT-1 AGENTS.md §3 步骤 0 与 STATE 恢复方式新增「每轮执行前同步上游提交并重读当前任务相关文档」硬要求（见 NOTES 2026-12-29；2026-12-29 完成）。
+- [x] FIX-FRECENCY-DEV-1 debug 构建隔离 frecency 存储（`frecency_data_dir` / `RVIFM_DATA_DIR`），同步 FRECENCY-CONTRACT 红线与 AGENTS §7 + 回归（见 SPEC FDEV-1..3；2026-12-29 完成：`fix_frecency_dev_1_debug_isolated_and_override_effective`）。
+- [ ] FIX-DOCKER-MERGE-1 `:docker merge` 按容器 Id 去重（Regular 优先），同步 DOCKER-CONTRACT §10.9 与回归（见 SPEC FDM-1/2 / NOTES 评估；待验）。

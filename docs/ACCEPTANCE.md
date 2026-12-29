@@ -2975,3 +2975,10 @@
 ## 283. FIX-PDF-HINT — 移除 PDF「文本层不足」过渡层（见 SPEC FIX-PDF-HINT）
 
 - [x] FPH-1 `NeedsVisual` 不再显示「PDF 文本层不足」，改为中性元数据文本，视觉/文本实际渲染不变（`fix_pdf_hint_no_text_layer_placeholder`；2026-12-29 完成）。
+
+## 284. FIX-FRECENCY-DEV-1 / FIX-DOCKER-MERGE-1 — 开发存储隔离与 Docker merge 去重（见 SPEC 同名节）
+
+- [x] FDEV-1 debug 构建 `frecency_db_path()` 与 `events.pending` 隔离到 `rvifm-dev`，`RVIFM_DATA_DIR` 可覆盖，release 仍用生产目录（`fix_frecency_dev_1_debug_isolated_and_override_effective`；2026-12-29 完成）。
+- [x] FDEV-2 FRECENCY-CONTRACT 红线与 AGENTS §7 明确开发/测试不使用生产 frecency 存储；回归与 L0 全过（2026-12-29）。
+- [ ] FDM-1 `:docker merge` 同 Id 容器只保留 Regular 条目，Podman rootless/rootful 独有容器均保留并带 `U`/`S` 标识（待验）。
+- [ ] FDM-2 DOCKER-CONTRACT §10.9 同步去重口径；回归与 L0 全过；真实 daemon 人工复验 deferred（DUI-MERGE-M）。

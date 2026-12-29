@@ -5529,3 +5529,16 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - 次因：`render_text_viewer_lines` 用 `line.chars().take(width)` 截断长行且无自动换行，匹配片段在水平方向超出 `width` 时 `match_range(&display, q)` 返回 None，导致该行虽被定位却看不到 CurSearch。
 - 修复：`preview_nav` 的 `n/N` 统一以**行号索引**存储 `*match_index`（按 `matches()` 找到当前行号的后/前一个匹配行），sticky 垂直视口不变；`render_text_viewer_lines` 对含查询匹配的长行计算水平偏移，把匹配窗口移入可视列（保留左侧少量上下文，不改行号导航/不引入自动换行破坏 md 渲染行）；同步旧测试中的 `match_index` 断言为行号。
 - **FIX-PDF-HINT**：`src/preview.rs` `PdfPreview::NeedsVisual` 分支仍输出「[PDF 文本层不足] …」过渡文案；改为返回中性元数据文本（`file_info_text(path)`，与 pick/等待态 METADATA 面板同源），彻底移除该过渡层，文本/视觉实际渲染由 `w` 统一查看器承担。
+
+### 2026-12-29 多 Agent 共享目录协议 / 开发 frecency 存储隔离 / Docker merge 去重
+
+**人工反馈**：SA1-FOLLOWUP-1 三项（o `e` 新窗口、`s` shell、退出清多选）人工验证通过。新提出三项：
+
+1. **多 Agent 共享目录同步（DOC / 协议）**：同一工作目录被 opencode、pi agent 等多个 Agent 轮流修改不同内容，本轮已出现其它 Agent 的新提交（`FIX-CURSEARCH-VIEW + FIX-PDF-HINT`）与文档更新。结论：**需要**在 AGENTS.md 明确「每轮执行前同步上游提交并重新读取当前任务相关文档」的硬要求，避免基于过期 STATE/TASKS/契约决策或覆盖他人改动。
+2. **开发/测试误触生产 frecency 存储（FIX）**：
+   - 复现：`cargo run` 调试构建与其它 rvifm 实例／其它 Agent 同时打开同一 `data_dir()/frecency.redb`，redb 独占锁报错 `[frecency 存储打开失败: Database already open. Cannot acquire lock.]`。
+   - 根因：`src/config.rs::data_dir()`/`frecency_db_path()` 不区分 release 与 debug，开发与生产共用 `~/.local/share/rvifm/frecency.redb`（Windows `%LOCALAPPDATA%\rvifm\frecency.redb`）；`frecency.rs::pending_path()` 亦直取 `data_dir()`。
+   - 决策/修复：新增 `RVIFM_DATA_DIR` 显式覆盖 + `frecency_data_dir()`（debug 构建默认 `rvifm-dev` 子目录，release 仍为 `rvifm`），`frecency_db_path()` 与 `pending_path()` 共用；同步 FRECENCY-CONTRACT 红线与 AGENTS §7 测试隔离约束。
+3. **`:docker merge` 重复读取（CONFIRM + FIX）**：
+   - 评估确认：常规列表走 `DockerClient::connect()`（Docker API，遵守 `DOCKER_HOST`；在 rootless podman 场景即 rootless 上下文），sudo 列表走 `sudo -n docker ps ...`（root 上下文，忽略用户 `DOCKER_HOST`）。**Docker 单守护进程且当前用户在 `docker` 组时，两侧指向同一 daemon，容器集合相同**，`load_containers_for_mode::Merge` 直接 `containers.extend(sudo)` 且 DOCKER-CONTRACT §10.9 明确「不去重」，因此每个容器显示两遍（`U` 与 `S`）。**Podman rootless + rootful 是两套独立存储/命名空间，两侧集合通常不同**，合并有实际意义（当前 sudo 侧仍固定调用 `docker` CLI；若系统 `docker` 是 `podman-docker` 包装器，root 侧即 rootful podman）。
+   - 修复：merge 按容器 `id`（空 ID 回退 `name`）去重，**Regular 优先、Sudo 仅追加常规侧没有的容器**，既消除 Docker 重复读取，又保留 Podman rootless/rootful 两侧独有容器与 `U`/`S` 来源标识；同步 DOCKER-CONTRACT §10.9「不去重」→「按 Id 去重」。
