@@ -5174,18 +5174,41 @@ pub(crate) fn handle_mouse(
                 cursor,
                 mouse.column,
                 mouse.row,
-            ) {
-                let picked = state
-                    .active_tab()
-                    .pane_frecency
-                    .as_ref()
-                    .and_then(|pane| filter_frecency_pane(pane).get(index).cloned());
-                if let Some(entry) = picked {
+            ) && let Some(entry) = state
+                .active_tab()
+                .pane_frecency
+                .as_ref()
+                .and_then(|pane| filter_frecency_pane(pane).get(index).cloned())
+            {
+                if index == cursor {
+                    // SEARCH-ALIGN-1：已聚焦行再次单击（含双击第二击）→ 跳转。
                     state.active_tab_mut().pane_frecency = None;
                     match jump_to(state, &entry) {
                         Ok(text) => *msg = Some(text),
                         Err(error) => *msg = Some(error),
                     }
+                } else {
+                    // 单击未聚焦行仅高亮选中并同步预览。
+                    let old_last = state
+                        .active_tab()
+                        .pane_frecency
+                        .as_ref()
+                        .and_then(|p| p.preview_last_path.clone());
+                    let new_path = Some(entry.path.clone());
+                    if let Some(pane) = state.active_tab_mut().pane_frecency.as_mut() {
+                        pane.cursor = index;
+                        if old_last.as_deref() != new_path.as_deref() {
+                            pane.preview_scroll = 0;
+                            pane.preview_query = None;
+                            pane.preview_match = 0;
+                            pane.preview_visual = None;
+                            pane.preview_y_pending = false;
+                            pane.g_pending = None;
+                            pane.z_pending = false;
+                            pane.preview_last_path = new_path;
+                        }
+                    }
+                    *msg = None;
                 }
             }
         }

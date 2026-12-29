@@ -1092,6 +1092,40 @@ pub struct FrecencyPane {
     pub preview_debounce_since: Option<(String, std::time::Instant)>,
 }
 
+impl Default for FrecencyPane {
+    fn default() -> Self {
+        Self {
+            sort_mode: FrecencySortMode::Frecency,
+            entries: Vec::new(),
+            query: String::new(),
+            cursor: 0,
+            normal: true,
+            preview_focus: false,
+            preview_open: false,
+            preview_scroll: 0,
+            preview_query: None,
+            preview_match: 0,
+            d_pending: false,
+            y_pending: false,
+            y_count: None,
+            last_deleted: None,
+            r_pending: false,
+            last_keyword: None,
+            visual: None,
+            last_deleted_many: Vec::new(),
+            pending_confirm: None,
+            z_pending: false,
+            preview_zoom: false,
+            preview_metadata_only: false,
+            g_pending: None,
+            preview_visual: None,
+            preview_y_pending: false,
+            preview_last_path: None,
+            preview_debounce_since: None,
+        }
+    }
+}
+
 /// M107-5：frecency 面板内的弹出确认（删除记录/移除书签共用同风格）。
 #[derive(Debug, Clone)]
 pub struct FrecencyConfirm {

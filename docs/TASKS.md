@@ -2722,8 +2722,8 @@
 
 ## SEARCH-ALIGN-1 — `o`/`O`/`:find` 对齐目录列表（2026-12-28 用户反馈；见 SPEC SEARCH-ALIGN-1 / SEARCH-CONTRACT §4 / NOTES 同名节）
 
-- [ ] SEARCH-ALIGN-1-1 `o` 面板鼠标单击高亮选中、再击/双击跳转，与 `O`/`:find`/目录列表一致（见 SPEC SA1-1）。
-- [ ] SEARCH-ALIGN-1-2 搜索结果 S2 `v/t/J/K` 多选语义与删除确认对齐目录列表，修正 `ConfirmLiveFindDelete` 返回结果与 cursor 钳制（见 SPEC SA1-2）。
+- [x] SEARCH-ALIGN-1-1 `o` 面板鼠标单击高亮选中、再击/双击跳转，与 `O`/`:find`/目录列表一致（见 SPEC SA1-1；2026-12-28 完成：`search_align_1_o_panel_mouse_two_step`；真实终端复验人工 deferred SA1-M）。
+- [x] SEARCH-ALIGN-1-2 搜索结果 S2 `v/t/J/K` 多选语义与删除确认对齐目录列表，修正 `ConfirmLiveFindDelete` 返回结果与 cursor 钳制（见 SPEC SA1-2；2026-12-28 完成：`search_align_1_confirm_back_to_live_find` + `live_find_confirm_back`；真实终端复验人工 deferred SA1-M）。
 - [ ] SEARCH-ALIGN-1-3 列出 S2 全部操作键待用户确认后实现 `e` 新窗口编辑（见 SPEC SA1-3 / NOTES 操作键核对表；**待用户确认**）。
 - [ ] SEARCH-ALIGN-1-4 回归与契约/文档同步，L0 全过；真实终端复验人工 deferred（SA1-M）。
 

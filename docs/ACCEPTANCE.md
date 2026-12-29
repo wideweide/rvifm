@@ -2913,8 +2913,8 @@
 
 ## 273. SEARCH-ALIGN-1 — `o`/`O`/`:find` 对齐目录列表（见 SPEC SEARCH-ALIGN-1 / SEARCH-CONTRACT §4）
 
-- [ ] SA1-1 `o` 面板单击高亮、再击/双击跳转，与 O/:find/目录列表一致（待验）。
-- [ ] SA1-2 搜索结果 S2 `v/t/J/K` 与多选删除确认对齐目录列表（`ConfirmLiveFindDelete` 返回 LiveFind 并钳制 cursor）（待验）。
+- [x] SA1-1 `o` 面板单击高亮、再击/双击跳转，与 O/:find/目录列表一致（`search_align_1_o_panel_mouse_two_step`；2026-12-28 完成）。
+- [x] SA1-2 搜索结果 S2 `v/t/J/K` 与多选删除确认对齐目录列表（`ConfirmLiveFindDelete` 返回 LiveFind 并钳制 cursor；`search_align_1_confirm_back_to_live_find`；2026-12-28 完成）。
 - [ ] SA1-3 操作键全表经用户确认后实现 `e` 新窗口编辑（待确认）。
 - [ ] SA1-4 回归与契约/文档同步，L0 全过；真实终端复验人工 deferred（SA1-M）。
 - [deferred] SA1-M 真实终端鼠标/多选/编辑复验（人工验收 deferred）。

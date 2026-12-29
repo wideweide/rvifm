@@ -1859,6 +1859,18 @@ pub(crate) fn schedule_remote_preview(state: &mut AppState) -> Option<String> {
     None
 }
 
+/// SEARCH-ALIGN-1：多选删除确认返回来源视图（保留 LiveFind S2）。
+pub(crate) fn live_find_confirm_back(state: &crate::state::AppState) -> InputMode {
+    if state.live_find.is_some() {
+        InputMode::LiveFind {
+            normal: true,
+            focus_viewer: false,
+        }
+    } else {
+        InputMode::Normal
+    }
+}
+
 /// DOCKER-UI-10：消费后台容器列表加载结果（Ready / 需要 sudo 密码 / 错误）。
 pub(crate) fn handle_docker_load_result(
     state: &mut AppState,
@@ -5006,9 +5018,12 @@ fn run_with_initial_mode(
                     paths,
                 } => {
                     if key.kind == KeyEventKind::Press {
+                        let max = paths.len().saturating_sub(1);
+                        // SEARCH-ALIGN-1：确认/取消均返回来源 LiveFind S2（不清空搜索）。
+                        let back = live_find_confirm_back(&state);
                         match key.code {
                             KeyCode::Char('j') | KeyCode::Down => {
-                                *cursor = cursor.saturating_add(1);
+                                *cursor = cursor.saturating_add(1).min(max);
                                 if *cursor >= *scroll + crate::app::render::CONFIRM_LIST_HEIGHT {
                                     *scroll = *cursor - crate::app::render::CONFIRM_LIST_HEIGHT + 1;
                                 }
@@ -5022,10 +5037,10 @@ fn run_with_initial_mode(
                             KeyCode::Char('y') | KeyCode::Enter => {
                                 // 确认删除：逐条入撤销栈，从 LiveFind 结果移除。
                                 crate::app::exec::apply_live_find_delete(&mut state, paths);
-                                mode = InputMode::Normal;
+                                mode = back;
                             }
                             _ => {
-                                mode = InputMode::Normal;
+                                mode = back;
                             }
                         }
                     }

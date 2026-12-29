@@ -553,6 +553,7 @@ mod preview_mod;
 mod remote_mod;
 mod render_mod;
 mod replace_mod;
+mod search_align_1_mod;
 mod search_mod;
 mod tutor_mod;
 mod visual_mod;
