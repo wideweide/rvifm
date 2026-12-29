@@ -403,3 +403,77 @@ fn fix_sa1_3_live_find_confirm_keeps_result_list_and_selection_visible() {
         "删除确认弹窗仍显示: {screen}"
     );
 }
+
+#[test]
+fn fix_sa1_4_live_find_renders_only_visible_rows() {
+    let tmp = TempDir::new().unwrap();
+    let items: Vec<crate::search::ResultItem> = (0..200)
+        .map(|i| crate::search::ResultItem {
+            path: tmp.path().join(format!("item_{i:03}.txt")),
+            line: None,
+            text: String::new(),
+            size: 1,
+        })
+        .collect();
+    let mut lf = crate::state::LiveFindState::new_find_with(
+        tmp.path().to_path_buf(),
+        String::new(),
+        items,
+        false,
+    );
+    lf.cursor = 150;
+    lf.sync_preview_to_selection();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.live_find = Some(lf);
+    let mode = crate::app::InputMode::LiveFind {
+        normal: true,
+        focus_viewer: false,
+    };
+    let (start, take) = crate::app::render::live_find_visible_window(150, 17);
+    assert_eq!((start, take), (134, 17));
+
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 20)).unwrap();
+    terminal
+        .draw(|f| crate::app::render::render(f, &state, &mode, None))
+        .unwrap();
+    let buf = terminal.backend().buffer().clone();
+    let mut screen = String::new();
+    for y in 0..20u16 {
+        for x in 0..100u16 {
+            screen.push_str(buf[(x, y)].symbol());
+        }
+    }
+    assert!(screen.contains("item_150.txt"), "当前光标行可见");
+    assert!(screen.contains("item_134.txt"), "可见窗口首行可见");
+    assert!(
+        !screen.contains("item_000.txt"),
+        "不可见行不应被构造进 ListItem"
+    );
+    assert!(screen.contains("151/200"), "N/M 仍按全量结果计数");
+}
+
+#[test]
+fn fix_sa1_4_find_preview_closed_skips_file_read() {
+    let tmp = TempDir::new().unwrap();
+    let big = tmp.path().join("big.txt");
+    fs::write(&big, "line\n".repeat(10_000)).unwrap();
+    let mut lf = crate::state::LiveFindState::new_find_with(
+        tmp.path().to_path_buf(),
+        String::new(),
+        vec![crate::search::ResultItem {
+            path: big.clone(),
+            line: None,
+            text: String::new(),
+            size: 50_000,
+        }],
+        false,
+    );
+    assert!(!lf.preview_open, "O/:find 默认不开启预览");
+    lf.sync_preview_to_selection();
+    assert!(lf.preview_lines.is_empty(), "预览关闭时不应读盘");
+
+    // w 开启预览后应正常读取。
+    lf.preview_open = true;
+    lf.sync_preview_to_selection();
+    assert_eq!(lf.preview_lines.len(), 10_000);
+}

@@ -1268,6 +1268,13 @@ impl LiveFindState {
     /// SEARCH-VIEWER-KEYS / GREP-HITLINE：把查看区状态对齐到当前选中条目。
     /// grep 命中条目直接滚到命中行并以 query 高亮；其它从顶部开始。
     pub fn sync_preview_to_selection(&mut self) {
+        // FIX-SA1-4 / SEARCH-CONTRACT §4.1：`O`/`:find` 预览未开启时，
+        // 导航/多选/滚轮不读盘同步预览（大目录滚动不卡顿）。
+        if self.mode == crate::search::SearchKind::Find && !self.preview_open {
+            self.preview = crate::tab::ViewerState::default();
+            self.preview_lines.clear();
+            return;
+        }
         let item = self
             .filtered
             .get(self.cursor)

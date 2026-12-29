@@ -2099,6 +2099,12 @@ pub(crate) fn frecency_list_offset(cursor: usize, height: usize) -> usize {
     }
 }
 
+/// FIX-SA1-4：搜索结果可见窗口（与 `frecency_click_index` 同源），
+/// 只构造可见行以避免大目录每帧 O(N) 构建 ListItem。
+pub(crate) fn live_find_visible_window(selected: usize, height: usize) -> (usize, usize) {
+    (frecency_list_offset(selected, height), height)
+}
+
 pub(crate) fn frecency_click_index(
     area: ratatui::layout::Rect,
     focus: crate::tab::Focus,
@@ -2429,11 +2435,22 @@ pub(crate) fn render_live_find(
                 .position(|(_, fi)| *fi == Some(lf.cursor))
                 .unwrap_or(0)
         };
-        (rows.into_iter().map(|(li, _)| li).collect(), selected_row)
+        // FIX-SA1-4：只构造可见窗口内的行（与 ListState offset=0 配合）。
+        let (start, take) = live_find_visible_window(selected_row, inner.height as usize);
+        let items: Vec<ListItem> = rows
+            .into_iter()
+            .skip(start)
+            .take(take)
+            .map(|(li, _)| li)
+            .collect();
+        (items, selected_row.saturating_sub(start))
     } else {
+        let (start, take) = live_find_visible_window(lf.cursor, inner.height as usize);
         let items: Vec<ListItem> = lf
             .filtered
             .iter()
+            .skip(start)
+            .take(take)
             .map(|i| {
                 let item = &lf.all[*i];
                 let icon = crate::icons::icon_for_active(&item.path);
@@ -2470,12 +2487,12 @@ pub(crate) fn render_live_find(
                 ListItem::new(Line::from(spans)).style(visual_style_for(Some(*i)))
             })
             .collect();
-        (items, lf.cursor)
+        (items, lf.cursor.saturating_sub(start))
     };
-    let offset = frecency_list_offset(selected_row, inner.height as usize);
+    // FIX-SA1-4：可见窗口已按 start 截断，ListState 相对索引 + offset=0。
     let mut list_state = ListState::default()
         .with_selected((!items.is_empty()).then_some(selected_row))
-        .with_offset(offset);
+        .with_offset(0);
     // FIX-FOCUS：焦点在列表时当前项高亮（REVERSED）；焦点在浏览区时列表当前项降亮（DIM）。
     let list_highlight = if focus_viewer {
         Style::new().add_modifier(Modifier::DIM)

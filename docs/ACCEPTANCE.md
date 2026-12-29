@@ -2919,7 +2919,7 @@
 - [x] FIX-SA1-1 `O`/`:find` 鼠标再次单击已聚焦行（含双击第二击）执行跳转并退出搜索视图回 S0（`fix_sa1_1_live_find_mouse_two_click_jumps_and_exits`；2026-12-29 完成）。
 - [x] FIX-SA1-2 `o` 多选 `d` 确认弹窗标题含选中总数、支持 `j/k` 导航与右侧滚动条（`fix_sa1_2_frecency_multi_delete_confirm_unified_style`；2026-12-29 完成）。
 - [x] FIX-SA1-3 `O`/`:find` 多选删除确认弹窗下方完整渲染搜索结果列表及选中/tag 高亮（`fix_sa1_3_live_find_confirm_keeps_result_list_and_selection_visible`；2026-12-29 完成）。
-- [ ] FIX-SA1-4 大目录 `O` 结果列表仅构造可见行、预览关闭时多选/滚动不读盘（TestBackend/纯函数断言可见窗口截断与 `sync_preview_to_selection` 跳过；待验）。
+- [x] FIX-SA1-4 大目录 `O` 结果列表仅构造可见行、预览关闭时多选/滚动不读盘（`fix_sa1_4_live_find_renders_only_visible_rows` + `fix_sa1_4_find_preview_closed_skips_file_read`；2026-12-29 完成）。
 - [ ] SA1-4 回归与契约/文档同步，L0 全过；真实终端复验人工 deferred（SA1-M）。
 - [deferred] SA1-M 真实终端鼠标/多选/编辑复验（人工验收 deferred）。
 

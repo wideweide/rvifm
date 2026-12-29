@@ -2728,7 +2728,7 @@
 - [x] FIX-SA1-1 `O`/`:find` 鼠标两击执行跳转并退出搜索视图回 S0（不再仅提示「定位…」；见 SPEC FIX-SA1-1 / NOTES 根因 1；2026-12-29 完成：`fix_sa1_1_live_find_mouse_two_click_jumps_and_exits`）。
 - [x] FIX-SA1-2 `o` 多选 `d` 确认弹窗统一风格：标题含选中总数量、`j/k` 导航、右侧滚动条（见 SPEC FIX-SA1-2 / NOTES 根因 2；2026-12-29 完成：`fix_sa1_2_frecency_multi_delete_confirm_unified_style`）。
 - [x] FIX-SA1-3 `O`/`:find` 多选删除确认弹窗叠加于完整搜索列表之上，不隐藏列表与选中状态（见 SPEC FIX-SA1-3 / NOTES 根因 3；2026-12-29 完成：`fix_sa1_3_live_find_confirm_keeps_result_list_and_selection_visible`）。
-- [ ] FIX-SA1-4 大目录 `O`/`:find`/`:grep` 性能：仅构造可见行、预览关闭时导航/多选/滚轮不读盘（见 SPEC FIX-SA1-4 / NOTES 根因 4）。
+- [x] FIX-SA1-4 大目录 `O`/`:find`/`:grep` 性能：仅构造可见行、预览关闭时导航/多选/滚轮不读盘（见 SPEC FIX-SA1-4 / NOTES 根因 4；2026-12-29 完成：`fix_sa1_4_live_find_renders_only_visible_rows` + `fix_sa1_4_find_preview_closed_skips_file_read`）。
 - [ ] SEARCH-ALIGN-1-4 回归与契约/文档同步，L0 全过；真实终端复验人工 deferred（SA1-M）。
 
 ## EXT-TITLE-1 — 外部新窗口启动前设置标题（2026-12-28 用户反馈；见 SPEC EXT-TITLE-1 / NOTES 同名节）

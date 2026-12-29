@@ -221,7 +221,7 @@ fn alignmouse_scroll_wheel_in_viewer() {
         (0..100).map(|i| format!("line {i}\n")).collect::<String>(),
     )
     .unwrap();
-    let lf = crate::state::LiveFindState::new_find_with(
+    let mut lf = crate::state::LiveFindState::new_find_with(
         tmp.path().to_path_buf(),
         "a".to_owned(),
         vec![crate::search::ResultItem {
@@ -232,6 +232,9 @@ fn alignmouse_scroll_wheel_in_viewer() {
         }],
         false,
     );
+    // FIX-SA1-4：浏览区滚动测试需先开启预览（关闭态不读盘）。
+    lf.preview_open = true;
+    lf.sync_preview_to_selection();
     let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
     state.live_find = Some(lf);
     // 焦点在浏览区（focus_viewer=true）。
