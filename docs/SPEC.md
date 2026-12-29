@@ -4968,3 +4968,15 @@ append_rules = [
 1. **FPV-1**：PDF `special_preview` 仅在 `PdfPreview::Text(md)` 时填充文本行；`NeedsVisual`（无文本层）不填充元数据文本。
 2. **FPV-2**：PDF 视觉页首次渲染/多页翻页等待期直接显示盲文 `preview_loading_label`（与目录预览加载态同源），**不显示 `[二进制/不可读预览]` 元数据过渡层**；视觉全链确定失败时才回退元数据面板；有文本 PDF 文本视图与 `pdf_image_pages` 配置不变。
 3. **FPV-3**：回归与文档同步（SPEC/ACCEPTANCE §286/NOTES/TASKS/STATE/PLAN），L0 全过；真实无文本 PDF 与翻页人工 deferred（PO1-M）。
+
+## FIX-GREP-PERF-1 — 大目录 grep 响应性与鼠标行对齐（2026-12-29 人工反馈；见 SEARCH-CONTRACT §4 / LIST-CONTRACT）
+
+**MUST**
+1. **FGP-1 仅构造可见行**：`render_live_find` 的 grep 展开/折叠两分支与 find 分支统一按可见窗口构造 `ListItem`（`grep_groups`/行映射同源），避免大结果集每帧 O(N) 构造导致卡顿；后台 `drain` 限量与 `Esc` 快速取消保持。
+2. **FGP-2 鼠标点击行对齐**：抽 `live_find_row_map(lf)`（渲染行 → filtered 下标；grep 文件层 `None`）与 `live_find_click_index`，render 与鼠标命中测试同源；grep 含文件层标题时点击激活的就是被点击的匹配项，不再错位到下方条目。
+3. **FGP-3 扫描期允许切标签**：`LiveFind`（含 `scanning=true` 的「后台搜索中」）期间 `gt`/`gT`/`Ngt` 与鼠标点击标签栏可切换活动标签（切走即停止后台扫描并退出搜索视图回目标标签 Normal），不再锁死当前标签。
+4. **FGP-4 回归与文档**：TestBackend/纯函数覆盖 grep 可见行、点击映射、扫描期切标签；同步 SEARCH-CONTRACT / SPEC / ACCEPTANCE §287 / NOTES / TASKS / STATE / PLAN；L0 全过。
+
+**SIMPLIFIED**：`state.live_find` 仍为全局单份（不做 per-tab live_find 重构）；切走标签即结束当前搜索视图。
+
+**OUT_OF_SCOPE**：改变 `:grep` 后台检索算法/上限、`Esc` 取消语义或 grep 只读边界。

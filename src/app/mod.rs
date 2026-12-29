@@ -5190,6 +5190,23 @@ fn run_with_initial_mode(
                     // 先把子态拷成局部值：下面可能重写 `mode`，不能再持有模式借用。
                     let live_normal = *normal;
                     let live_focus_viewer = *focus_viewer;
+                    // FIX-GREP-PERF-1：后台搜索中仍允许 gt/gT/Ngt 切换标签页；
+                    // 切走即停止后台扫描并退出搜索视图（全局单份 live_find 模型）。
+                    if live_normal
+                        && !live_focus_viewer
+                        && key.kind == KeyEventKind::Press
+                        && crate::app::keys::live_find_switch_tab_key(
+                            &mut state,
+                            input.count,
+                            key.code,
+                        )
+                    {
+                        input.count = None;
+                        if let Some(lf) = state.live_find.take() {
+                            lf.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+                        }
+                        mode = InputMode::Normal;
+                    }
                     // SEARCH-UX-6：S2 / S3（列表焦点）的替换入口先于内建按键判定——
                     // 默认 R、keymap 可改绑；命中后直接切到 :replace 流程。
                     let mut replace_handled = false;
@@ -6128,12 +6145,23 @@ fn run_with_initial_mode(
                 }
             } else {
                 let mouse_outcome = handle_mouse(&mut state, &mode, &mouse, &mut msg, area);
-                if mouse_outcome == crate::app::keys::MouseOutcome::ExitLiveFind {
-                    // FIX-SA1-1：鼠标再次单击已聚焦结果行执行跳转后退出搜索视图。
-                    if let Some(lf) = state.live_find.take() {
-                        lf.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+                match mouse_outcome {
+                    crate::app::keys::MouseOutcome::ExitLiveFind => {
+                        // FIX-SA1-1：鼠标再次单击已聚焦结果行执行跳转后退出搜索视图。
+                        if let Some(lf) = state.live_find.take() {
+                            lf.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+                        }
+                        mode = InputMode::Normal;
                     }
-                    mode = InputMode::Normal;
+                    crate::app::keys::MouseOutcome::SwitchTab(idx) => {
+                        // FIX-GREP-PERF-1：后台搜索中鼠标点标签栏切走即停扫描。
+                        if let Some(lf) = state.live_find.take() {
+                            lf.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+                        }
+                        state.goto_tab(idx);
+                        mode = InputMode::Normal;
+                    }
+                    crate::app::keys::MouseOutcome::Continue => {}
                 }
             }
         } // if event::poll && let Event::Key

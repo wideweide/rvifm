@@ -2993,3 +2993,10 @@
 
 - [x] FPV-1 无文本 PDF 首次渲染与多页翻页等待期直接显示盲文加载，不再出现 `[二进制/不可读预览]` 元数据过渡层（`fix_pdf_visual_wait_shows_braille_not_metadata`；2026-12-29 完成）。
 - [x] FPV-2 回归与文档同步，L0 全过（2026-12-29）；真实复验人工 deferred（PO1-M）。
+
+## 287. FIX-GREP-PERF-1 — 大目录 grep 响应性与鼠标行对齐（见 SPEC FIX-GREP-PERF-1 / SEARCH-CONTRACT §4）
+
+- [x] FGP-1 grep 展开/折叠仅构造可见窗口行（`fix_grep_perf_1_visible_rows_and_click_alignment`；2026-12-29 完成）。
+- [x] FGP-2 鼠标点击匹配项激活被点击行，grep 文件层标题不再导致向下错位（`live_find_click_index` 与 `live_find_row_map` 同源；2026-12-29 完成）。
+- [x] FGP-3 后台搜索中 `Ngt`/`gT` 与鼠标标签栏点击可切换标签并退出搜索视图（`fix_grep_perf_3_tab_switch_during_scan`；2026-12-29 完成）。
+- [ ] FGP-4 回归与 SEARCH/LIST-CONTRACT、GUIDE/help 同步，L0 全过（待验）。

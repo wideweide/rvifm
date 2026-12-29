@@ -755,6 +755,38 @@ pub(crate) enum LiveFindOutcome {
     External(LiveFindExternal),
 }
 
+/// FIX-GREP-PERF-1：LiveFind 列表态 `gt`/`gT`/`Ngt` 切标签（后台搜索中也响应）。
+/// 仅在 `g_pending` 挂起时消费 t/T；返回 true 表示已切标签，调用方应停止并退出搜索视图。
+pub(crate) fn live_find_switch_tab_key(
+    state: &mut AppState,
+    count: Option<usize>,
+    code: KeyCode,
+) -> bool {
+    if !matches!(code, KeyCode::Char('t') | KeyCode::Char('T'))
+        || !state
+            .live_find
+            .as_ref()
+            .is_some_and(|lf| lf.g_pending.is_some())
+    {
+        return false;
+    }
+    if let Some(lf) = state.live_find.as_mut() {
+        lf.g_pending = None;
+    }
+    match code {
+        KeyCode::Char('t') => match count {
+            Some(n) => state.goto_tab(n),
+            None => state.next_tab(),
+        },
+        KeyCode::Char('T') => match count {
+            Some(n) => state.goto_tab(n),
+            None => state.prev_tab(),
+        },
+        _ => {}
+    }
+    true
+}
+
 /// SA1-3：S2 外部动作起始目录——文件取父目录、目录取自身、无结果回搜索根。
 fn live_find_result_dir(lf: &crate::state::LiveFindState) -> std::path::PathBuf {
     match lf.selected() {
@@ -5042,6 +5074,8 @@ pub(crate) fn right_click_context_menu(
 pub(crate) enum MouseOutcome {
     Continue,
     ExitLiveFind,
+    /// FIX-GREP-PERF-1：LiveFind（含后台扫描中）鼠标点击标签栏切标签。
+    SwitchTab(usize),
 }
 
 pub(crate) fn handle_mouse(
@@ -5059,6 +5093,17 @@ pub(crate) fn handle_mouse(
     // 点击对侧栏 / 预览区无操作，面板内也不启用拖选与右键菜单（右键菜单
     // 只在 Normal 打开，见 app::run 的分派）。
     if matches!(mode, InputMode::LiveFind { .. }) {
+        // FIX-GREP-PERF-1：后台搜索中仍允许鼠标点击标签栏切标签。
+        if mouse.kind == MouseEventKind::Down(MouseButton::Left)
+            && mouse.row == 0
+            && let Some(idx) = crate::app::render::tab_bar_hit_test(
+                state,
+                area.width,
+                mouse.column.saturating_sub(area.x),
+            )
+        {
+            return MouseOutcome::SwitchTab(idx + 1);
+        }
         // UX-FIX-1219：滚轮按指针所在区域滚动——列表区移动结果光标、
         // 预览区滚动查看内容；指针不在可滚区域时回退焦点区域。
         if matches!(
@@ -5126,14 +5171,11 @@ pub(crate) fn handle_mouse(
         };
         let focus = state.active_tab().focus;
         let cursor = lf.cursor;
-        if let Some(index) = crate::app::render::frecency_click_index(
-            area,
-            focus,
-            false,
-            cursor,
-            mouse.column,
-            mouse.row,
-        ) && index < lf.filtered.len()
+        // FIX-GREP-PERF-1：与 render_live_find 共用行映射（grep 含文件层标题），
+        // 点击位置不再错位到下方条目。
+        if let Some(index) =
+            crate::app::render::live_find_click_index(lf, area, focus, mouse.column, mouse.row)
+            && index < lf.filtered.len()
         {
             if index == cursor {
                 // FIND-MOUSE：已聚焦行再次单击（含双击第二击）→ 跳转（同 l/Enter）。

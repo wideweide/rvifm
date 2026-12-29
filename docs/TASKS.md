@@ -2783,3 +2783,9 @@
 - [x] FIX-CURSEARCH-OCC-2 回归与 VIEW-CONTRACT/SPEC/ACCEPTANCE §285/NOTES/TASKS/STATE/PLAN 同步，L0 全过（`fix_curseatch_occ_real_readme_and_agents_sequence` 实测 README/AGENTS 1..10 顺序与视口可见）。
 - [x] FIX-PDF-VISUAL-WAIT-1 PDF 文本 worker 仅填充 Text；视觉等待/翻页直显盲文加载、移除元数据过渡层（见 SPEC FPV-1/2；2026-12-29 完成：`render_pdf_waiting`）。
 - [x] FIX-PDF-VISUAL-WAIT-2 回归与文档同步，L0 全过（`fix_pdf_visual_wait_shows_braille_not_metadata`）；真实无文本 PDF/翻页复验人工 deferred（PO1-M）。
+
+## FIX-GREP-PERF-1 — 大目录 grep 响应性与鼠标行对齐（2026-12-29 人工反馈；见 SPEC FIX-GREP-PERF-1 / SEARCH-CONTRACT §4）
+
+- [x] FIX-GREP-PERF-1-1 抽 `live_find_row_map` + `live_find_click_index`，grep/find 仅构造可见行并修正鼠标点击错位（见 SPEC FGP-1/2；2026-12-29 完成：`fix_grep_perf_1_visible_rows_and_click_alignment`）。
+- [x] FIX-GREP-PERF-1-2 扫描中允许 `gt`/`gT`/`Ngt` 与鼠标点击标签栏切标签（切走停止后台搜索并退出搜索视图；见 SPEC FGP-3；2026-12-29 完成：`fix_grep_perf_3_tab_switch_during_scan`）。
+- [x] FIX-GREP-PERF-1-3 回归与 SEARCH-CONTRACT/GUIDE/help/SPEC/ACCEPTANCE §287/NOTES/TASKS/STATE/PLAN 同步，L0 全过（2026-12-29）。

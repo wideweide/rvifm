@@ -5564,3 +5564,17 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **L0 门禁不冲突**：`scripts/l0.sh` 为每次运行隔离 `HOME` 到临时目录，Agent 的 fmt/clippy/build/test/CLI 冒烟全部落在 `<tmp_home>/.local/share/rvifm-dev/frecency.redb`，与用户手动 `/home/dlt/Source/rvifm/target/debug/rvifm` 默认使用的 `/home/dlt/.local/share/rvifm-dev/frecency.redb` 不同；两者也都不再触碰 release 生产库 `/home/dlt/.local/share/rvifm/frecency.redb`（FIX-FRECENCY-DEV-1）。
 - **残余边界 1（需命令口径约定，非代码 bug）**：Agent 若在 `l0.sh` 之外直接 `cargo run`、运行 `target/debug/rvifm` 或 `record`/`pick` 等 CLI 子命令，默认同样使用 `rvifm-dev`；与用户手动 debug 实例并发打开同一 redb 仍会触发 `Database already open. Cannot acquire lock.`。约定：此类命令统一设 `RVIFM_DATA_DIR=<临时隔离目录>`（或隔离 `HOME`）；用户手动 debug 亦可另设 `RVIFM_DATA_DIR` 完全独立。
 - **残余边界 2（共享非 redb 数据）**：`rvifm/trash/`、`tutor_progress.toml`、`shell_history.json`、`remotes.toml` 仍由 `data_dir()` 决定，debug 与 release 共用（无数据库锁，但回收站/进度内容互通）。是否需要一并隔离由用户决定，本轮不擅自修改。
+
+### 2026-12-29 FIX-GREP-PERF-1 — 大目录 grep 卡顿、扫描期切标签与鼠标点击错位
+
+**人工反馈**：大文件夹执行 `:grep` 卡顿；状态栏显示「后台搜索中」时 `Ngt`/鼠标点击标签栏均不响应；鼠标点击匹配项激活的是点击位置**下方**的条目；`Esc` 取消退出流畅。
+
+**复现与根因**：
+1. **大目录 grep 卡顿**：`:grep` 已后台流式扫描（`spawn_grep_scoped` → `drain(256)` 每帧限量），但 `render.rs::render_live_find` 的 grep 分支仍每帧为**全部** `lf.filtered` 构造 `rows`（`grep_groups()` + 每个文件层/匹配行层 `grep_text_fit`/`highlight_query_spans_focused`/`ListItem::new`）；FIX-SA1-4 只在最后 `skip(start).take(height)` 截断，O(N) 构造仍在。结果数上万时每帧数万次分配。
+2. **扫描期不能切标签**：`app/mod.rs::InputMode::LiveFind` 把所有按键交 `live_find_key`，`g`/数字前缀被 `gg`/count 消费，`gt`/`Ngt` 无法触发 `Action::NextTab`；鼠标事件在 `handle_mouse` 的 LiveFind 分支直接返回，而标签栏命中测试（`tab_bar_hit_test`）只存在于 Normal 分支。故后台搜索中无法切走标签页。
+3. **鼠标点击行错位**：`handle_mouse` LiveFind 分支用 `frecency_click_index(..., lf.cursor, ...)` 把点击行直接当作 `lf.filtered` 下标；但 grep 展开渲染含**文件层标题行**，`render_live_find` 的可见窗口起点按渲染行号 `selected_row`（含文件层）计算，鼠标侧却按 `lf.cursor`（仅匹配行下标）计算，两者差值 = 光标之前的标题行数，导致激活点击位置下方的条目。
+4. `Esc` 快速取消已验证有效，保持不变。
+
+**决策与修复**：
+- 抽 `live_find_row_map(lf)`（渲染行 → filtered 下标，文件层为 `None`），render 与鼠标点击共用；grep 分支仅构造可见窗口内的行，鼠标点击先由 `selected_row` 算窗口起点再映射到 filtered 下标（Find 模式坐标一致同样受益）。
+- LiveFind（含扫描中）允许 `gt`/`gT`/`Ngt` 与鼠标点击标签栏切换标签：切走即停止并退出当前搜索视图回目标 tab 的 Normal（与全局单份 `state.live_find` 模型一致，不做 per-tab live_find 大重构）；`Esc` 取消仍直接退出。

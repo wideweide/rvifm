@@ -3187,6 +3187,7 @@ fn search_ux5_mouse_click_moves_cursor_and_preview_only() {
     let area = ratatui::layout::Rect::new(0, 0, 120, 20);
     let focus = state.active_tab().focus;
     let (list, preview) = crate::app::render::preview_layout_areas(area, focus, false);
+    let list_inner = crate::app::render::left_list_area(false, list);
     let click = |column: u16, row: u16, kind: MouseEventKind| MouseEvent {
         kind,
         column,
@@ -3195,17 +3196,30 @@ fn search_ux5_mouse_click_moves_cursor_and_preview_only() {
     };
     let mut msg = Some("旧消息".to_owned());
 
-    // 左键点击第 2 行 → 光标移动到 index 1，预览跟随到 b.txt。
+    // 左键点击 b.txt 的匹配行（渲染行 3；行 2 是文件层标题）→ 光标移动到 index 1，
+    // 预览跟随到 b.txt（FIX-GREP-PERF-1：点击位置与激活项对齐）。
     handle_mouse(
         &mut state,
         &mode,
         &click(
-            list.x + 2,
-            list.y + 2,
+            list_inner.x + 2,
+            list_inner.y + 3,
             MouseEventKind::Down(MouseButton::Left),
         ),
         &mut msg,
         area,
+    );
+    assert_eq!(
+        crate::app::render::live_find_click_index(
+            state.live_find.as_ref().unwrap(),
+            area,
+            focus,
+            list_inner.x + 2,
+            list_inner.y + 3,
+        ),
+        Some(1),
+        "map={:?}",
+        crate::app::render::live_find_row_map(state.live_find.as_ref().unwrap())
     );
     assert_eq!(state.live_find.as_ref().unwrap().cursor, 1);
     assert_eq!(

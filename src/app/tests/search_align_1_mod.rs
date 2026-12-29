@@ -615,3 +615,139 @@ fn sa1_followup_1_live_find_esc_clears_selection_then_exits() {
         "再按 Esc 退出搜索视图"
     );
 }
+
+#[test]
+fn fix_grep_perf_1_visible_rows_and_click_alignment() {
+    let tmp = TempDir::new().unwrap();
+    let mut items = Vec::new();
+    for f in 0..10 {
+        let path = tmp.path().join(format!("file_{f:02}.txt"));
+        fs::write(&path, "needle\n").unwrap();
+        for m in 0..10 {
+            items.push(crate::search::ResultItem {
+                path: path.clone(),
+                line: Some(m + 1),
+                text: format!("needle {f:02}-{m:02}"),
+                size: 7,
+            });
+        }
+    }
+    let mut lf = crate::state::LiveFindState::new_grep_with(
+        tmp.path().to_path_buf(),
+        "needle".to_owned(),
+        items,
+        false,
+    );
+    lf.cursor = 55; // 第 6 个文件的第 6 条匹配
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.live_find = Some(lf);
+    let mode = crate::app::InputMode::LiveFind {
+        normal: true,
+        focus_viewer: false,
+    };
+    let area = ratatui::layout::Rect::new(0, 0, 100, 20);
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 20)).unwrap();
+    terminal
+        .draw(|f| crate::app::render::render(f, &state, &mode, None))
+        .unwrap();
+    let buf = terminal.backend().buffer().clone();
+    let mut screen = String::new();
+    for y in 0..20u16 {
+        for x in 0..100u16 {
+            screen.push_str(buf[(x, y)].symbol());
+        }
+    }
+    assert!(screen.contains("needle 05-05"), "当前光标匹配行可见");
+    assert!(
+        !screen.contains("needle 00-00"),
+        "不可见的匹配行不应构造进 ListItem"
+    );
+
+    // 行映射与鼠标命中同源：每个可见渲染行点击应得到该行的 filtered 下标。
+    let lf = state.live_find.as_ref().unwrap();
+    let map = crate::app::render::live_find_row_map(lf);
+    let selected_row = map.iter().position(|m| *m == Some(lf.cursor)).unwrap_or(0);
+    let (start, _) = crate::app::render::live_find_visible_window(selected_row, 17);
+    let (focused, _) =
+        crate::app::render::preview_layout_areas(area, state.active_tab().focus, false);
+    let list = crate::app::render::left_list_area(false, focused);
+    for y in list.y..list.y + list.height {
+        let expected = map.get(start + (y - list.y) as usize).copied().flatten();
+        let got = crate::app::render::live_find_click_index(
+            lf,
+            area,
+            state.active_tab().focus,
+            list.x + 2,
+            y,
+        );
+        assert_eq!(got, expected, "grep 文件层标题与匹配行点击不应错位");
+    }
+    // 点击当前光标显示行（selected_row 对应的可见行）得到 lf.cursor。
+    let cursor_y = list.y + (selected_row - start) as u16;
+    assert_eq!(
+        crate::app::render::live_find_click_index(
+            lf,
+            area,
+            state.active_tab().focus,
+            list.x + 2,
+            cursor_y,
+        ),
+        Some(lf.cursor)
+    );
+}
+
+#[test]
+fn fix_grep_perf_3_tab_switch_during_scan() {
+    use crate::app::keys::{MouseOutcome, live_find_switch_tab_key};
+    use ratatui::crossterm::event::{KeyCode, KeyModifiers};
+
+    let tmp = TempDir::new().unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state
+        .tabs
+        .push(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let mut lf = crate::state::LiveFindState::new_grep_with(
+        tmp.path().to_path_buf(),
+        "needle".to_owned(),
+        vec![],
+        false,
+    );
+    lf.scanning = true;
+    lf.g_pending = Some(1);
+    state.live_find = Some(lf);
+
+    // 扫描中 g 挂起 + t/T 切标签；g_pending 清除，后台 stop 由调用方设置。
+    assert!(live_find_switch_tab_key(
+        &mut state,
+        Some(2),
+        KeyCode::Char('t')
+    ));
+    assert_eq!(state.active, 1, "Ngt 应切到第 2 个标签");
+    assert_eq!(state.live_find.as_ref().unwrap().g_pending, None);
+    assert!(
+        state.live_find.as_ref().unwrap().scanning,
+        "扫描态由调用方停止"
+    );
+
+    // 鼠标点击标签栏返回 SwitchTab。
+    let area = ratatui::layout::Rect::new(0, 0, 100, 20);
+    let mut msg = None;
+    let mode = crate::app::InputMode::LiveFind {
+        normal: true,
+        focus_viewer: false,
+    };
+    let col = (0..area.width)
+        .find(|&c| crate::app::render::tab_bar_hit_test(&state, area.width, c) == Some(1))
+        .unwrap();
+    let click_tab2 = MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Left),
+        column: col,
+        row: 0,
+        modifiers: KeyModifiers::NONE,
+    };
+    assert_eq!(
+        crate::app::keys::handle_mouse(&mut state, &mode, &click_tab2, &mut msg, area),
+        MouseOutcome::SwitchTab(2),
+        "后台搜索中鼠标点标签栏应可切标签"
+    );
+}

@@ -2105,6 +2105,53 @@ pub(crate) fn live_find_visible_window(selected: usize, height: usize) -> (usize
     (frecency_list_offset(selected, height), height)
 }
 
+/// FIX-GREP-PERF-1：搜索结果渲染行 → `filtered` 下标映射（grep 文件层标题为 `None`）。
+/// render 与鼠标命中测试共用，消除文件层标题导致的点击行错位。
+pub(crate) fn live_find_row_map(lf: &crate::state::LiveFindState) -> Vec<Option<usize>> {
+    if lf.mode != crate::search::SearchKind::Grep {
+        return (0..lf.filtered.len()).map(Some).collect();
+    }
+    let groups = lf.grep_groups();
+    let mut map = Vec::with_capacity(if lf.folded {
+        groups.len()
+    } else {
+        lf.filtered.len() + groups.len()
+    });
+    for (_, idxs) in groups {
+        if !lf.folded {
+            map.push(None); // 文件层标题行
+            map.extend(idxs.into_iter().map(Some));
+        } else {
+            map.push(idxs.first().copied());
+        }
+    }
+    map
+}
+
+/// FIX-GREP-PERF-1：鼠标点击 → `filtered` 下标（与 `render_live_find` 可见窗口同源）。
+pub(crate) fn live_find_click_index(
+    lf: &crate::state::LiveFindState,
+    area: ratatui::layout::Rect,
+    focus: crate::tab::Focus,
+    col: u16,
+    row: u16,
+) -> Option<usize> {
+    let (focused, _) = preview_layout_areas(area, focus, false);
+    let list = left_list_area(false, focused);
+    if col < list.x
+        || col >= list.x.saturating_add(list.width)
+        || row < list.y
+        || row >= list.y.saturating_add(list.height)
+    {
+        return None;
+    }
+    let map = live_find_row_map(lf);
+    let selected_row = map.iter().position(|m| *m == Some(lf.cursor)).unwrap_or(0);
+    let start = frecency_list_offset(selected_row, list.height as usize);
+    let abs_row = start + (row - list.y) as usize;
+    map.get(abs_row).copied().flatten()
+}
+
 pub(crate) fn frecency_click_index(
     area: ratatui::layout::Rect,
     focus: crate::tab::Focus,
@@ -2358,105 +2405,98 @@ pub(crate) fn render_live_find(
     let (items, selected_row): (Vec<ListItem>, usize) = if lf.mode
         == crate::search::SearchKind::Grep
     {
+        // FIX-GREP-PERF-1：行映射与鼠标命中同源，且只构造可见窗口内的 ListItem，
+        // 避免大目录上万命中时每帧 O(N) 构建导致卡顿。
+        let map = live_find_row_map(lf);
+        let selected_row = map.iter().position(|m| *m == Some(lf.cursor)).unwrap_or(0);
+        let (start, take) = live_find_visible_window(selected_row, inner.height as usize);
+        let end = start.saturating_add(take);
         let groups = lf.grep_groups();
-        let mut rows: Vec<(ListItem, Option<usize>)> = Vec::new();
+        let mut row_idx = 0usize;
+        let mut items: Vec<ListItem> = Vec::with_capacity(take);
         for (path, idxs) in &groups {
             // 文件层：图标 + basename（折叠时为相对搜索根路径）+ 匹配数圆圈数字。
-            let label = if lf.folded {
-                path.strip_prefix(&lf.root)
-                    .unwrap_or(path)
-                    .to_string_lossy()
-                    .replace('\\', "/")
-            } else {
-                path.file_name()
-                    .map(|n| n.to_string_lossy().into_owned())
-                    .unwrap_or_else(|| path.to_string_lossy().replace('\\', "/"))
-            };
-            let count_label = format!("({})", idxs.len());
-            let name_budget = row_budget
-                .saturating_sub(count_label.chars().count() + 1)
-                .max(1);
-            // GREP-BADGE：匹配数用 accent 色高亮、无背景。
-            let accent = vifm_style("TopLine");
-            let count_style = Style::new().fg(accent.fg.unwrap_or(Color::Cyan));
-            let clipped_label = clip_name(&label, name_budget);
-            let first_fi = idxs.first().copied();
-            let file_row_reversed = (lf.folded && idxs.contains(&lf.cursor))
-                || first_fi.is_some_and(|i| {
-                    lf.visual == Some(i)
-                        || visual_range.is_some_and(|(lo, hi)| i >= lo && i <= hi)
-                        || lf.tags.contains(&i)
-                });
-            let path_style = if file_row_reversed {
-                Style::new()
-            } else {
-                filetype_style(crate::tab::FileTypeClass::for_path(
-                    &path.to_string_lossy(),
-                    false,
-                ))
-            };
-            let mut spans = vec![
-                Span::from(LIST_LEADING_BLANK),
-                Span::from(icon_prefix(
-                    crate::icons::icon_for_active(path).glyph,
-                    false,
-                    state.config.ui.icons,
-                )),
-            ];
-            spans.extend(highlight_query_spans_styled(
-                &clipped_label,
-                &lf.query,
-                path_style,
-                idxs.first().copied() == Some(lf.cursor),
-            ));
-            spans.push(Span::styled(count_label, count_style));
-            spans.push(Span::from(" "));
-            rows.push((
-                ListItem::new(Line::from(spans)).style(visual_style_for(idxs.first().copied())),
-                None,
-            ));
+            if (start..end).contains(&row_idx) {
+                let label = if lf.folded {
+                    path.strip_prefix(&lf.root)
+                        .unwrap_or(path)
+                        .to_string_lossy()
+                        .replace('\\', "/")
+                } else {
+                    path.file_name()
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_else(|| path.to_string_lossy().replace('\\', "/"))
+                };
+                let count_label = format!("({})", idxs.len());
+                let name_budget = row_budget
+                    .saturating_sub(count_label.chars().count() + 1)
+                    .max(1);
+                // GREP-BADGE：匹配数用 accent 色高亮、无背景。
+                let accent = vifm_style("TopLine");
+                let count_style = Style::new().fg(accent.fg.unwrap_or(Color::Cyan));
+                let clipped_label = clip_name(&label, name_budget);
+                let first_fi = idxs.first().copied();
+                let file_row_reversed = (lf.folded && idxs.contains(&lf.cursor))
+                    || first_fi.is_some_and(|i| {
+                        lf.visual == Some(i)
+                            || visual_range.is_some_and(|(lo, hi)| i >= lo && i <= hi)
+                            || lf.tags.contains(&i)
+                    });
+                let path_style = if file_row_reversed {
+                    Style::new()
+                } else {
+                    filetype_style(crate::tab::FileTypeClass::for_path(
+                        &path.to_string_lossy(),
+                        false,
+                    ))
+                };
+                let mut spans = vec![
+                    Span::from(LIST_LEADING_BLANK),
+                    Span::from(icon_prefix(
+                        crate::icons::icon_for_active(path).glyph,
+                        false,
+                        state.config.ui.icons,
+                    )),
+                ];
+                spans.extend(highlight_query_spans_styled(
+                    &clipped_label,
+                    &lf.query,
+                    path_style,
+                    first_fi == Some(lf.cursor),
+                ));
+                spans.push(Span::styled(count_label, count_style));
+                spans.push(Span::from(" "));
+                items.push(ListItem::new(Line::from(spans)).style(visual_style_for(first_fi)));
+            }
+            row_idx += 1;
             if !lf.folded {
                 // 匹配行层：缩进 + 行号高亮 + 冒号 + 匹配文本（靠后截断保匹配）。
                 for &fi in idxs {
-                    let Some(item) = lf.all.get(fi) else {
-                        continue;
-                    };
-                    let ln = item.line.map(|n| n.to_string()).unwrap_or_default();
-                    let prefix = format!("    {ln}: ");
-                    let text_budget = row_budget.saturating_sub(prefix.chars().count()).max(1);
-                    let shown = grep_text_fit(&item.text, &lf.query, text_budget);
-                    let mut line_spans = vec![Span::styled(prefix, Style::new().fg(Color::Cyan))];
-                    line_spans.extend(highlight_query_spans_focused(
-                        &shown,
-                        &lf.query,
-                        Style::new(),
-                        fi == lf.cursor,
-                    ));
-                    rows.push((
-                        ListItem::new(Line::from(line_spans)).style(visual_style_for(Some(fi))),
-                        Some(fi),
-                    ));
+                    if (start..end).contains(&row_idx) {
+                        let Some(item) = lf.all.get(fi) else {
+                            row_idx += 1;
+                            continue;
+                        };
+                        let ln = item.line.map(|n| n.to_string()).unwrap_or_default();
+                        let prefix = format!("    {ln}: ");
+                        let text_budget = row_budget.saturating_sub(prefix.chars().count()).max(1);
+                        let shown = grep_text_fit(&item.text, &lf.query, text_budget);
+                        let mut line_spans =
+                            vec![Span::styled(prefix, Style::new().fg(Color::Cyan))];
+                        line_spans.extend(highlight_query_spans_focused(
+                            &shown,
+                            &lf.query,
+                            Style::new(),
+                            fi == lf.cursor,
+                        ));
+                        items.push(
+                            ListItem::new(Line::from(line_spans)).style(visual_style_for(Some(fi))),
+                        );
+                    }
+                    row_idx += 1;
                 }
             }
         }
-        let selected_row = if lf.folded {
-            groups
-                .iter()
-                .position(|(_, idxs)| idxs.contains(&lf.cursor))
-                .unwrap_or(0)
-        } else {
-            rows.iter()
-                .position(|(_, fi)| *fi == Some(lf.cursor))
-                .unwrap_or(0)
-        };
-        // FIX-SA1-4：只构造可见窗口内的行（与 ListState offset=0 配合）。
-        let (start, take) = live_find_visible_window(selected_row, inner.height as usize);
-        let items: Vec<ListItem> = rows
-            .into_iter()
-            .skip(start)
-            .take(take)
-            .map(|(li, _)| li)
-            .collect();
         (items, selected_row.saturating_sub(start))
     } else {
         let (start, take) = live_find_visible_window(lf.cursor, inner.height as usize);
