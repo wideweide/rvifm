@@ -2920,8 +2920,8 @@
 - [x] FIX-SA1-2 `o` 多选 `d` 确认弹窗标题含选中总数、支持 `j/k` 导航与右侧滚动条（`fix_sa1_2_frecency_multi_delete_confirm_unified_style`；2026-12-29 完成）。
 - [x] FIX-SA1-3 `O`/`:find` 多选删除确认弹窗下方完整渲染搜索结果列表及选中/tag 高亮（`fix_sa1_3_live_find_confirm_keeps_result_list_and_selection_visible`；2026-12-29 完成）。
 - [x] FIX-SA1-4 大目录 `O` 结果列表仅构造可见行、预览关闭时多选/滚动不读盘（`fix_sa1_4_live_find_renders_only_visible_rows` + `fix_sa1_4_find_preview_closed_skips_file_read`；2026-12-29 完成）。
-- [ ] SA1-4 回归与契约/文档同步，L0 全过；真实终端复验人工 deferred（SA1-M）。
-- [deferred] SA1-M 真实终端鼠标/多选/编辑复验（人工验收 deferred）。
+- [x] SA1-4 回归与契约/文档同步（SEARCH-CONTRACT / GUIDE / help.txt），L0 全过（2026-12-29）。
+- [deferred] SA1-M 真实终端鼠标两击、`o`/`O` 多选删除确认、`e`/`gi`/`s` 新窗口编辑与大目录滚动性能复验（人工验收 deferred）。
 
 ## 274. EXT-TITLE-1 — 外部新窗口启动前设置标题（见 SPEC EXT-TITLE-1）
 

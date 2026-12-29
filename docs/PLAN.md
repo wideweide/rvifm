@@ -404,6 +404,6 @@
 | DOCKER-HARDEN-1 | exec 读取统一 dd 与归档截断提示可读化（2026-12-28 审查采纳） | 2 项：`read_exec` 复用 `read_range_exec` · 截断提示含上限 MiB 与建议（排除 3 项误报与批量撤销争议） · 回归/文档 | SPEC DOCKER-HARDEN-1 / DOCKER-CONTRACT §2/§4 | ✅ 完成（2026-12-28，2/2；L0 1302 lib + 14 CLI；真实容器复验人工 deferred） | **不发布** |
 | DOCKER-UI-17 | 容器名称与镜像名配色调优（2026-12-28 用户反馈） | 2 项：运行中名称加色/停止低亮/镜像提亮 · 回归/文档 | SPEC DOCKER-UI-17 / DOCKER-CONTRACT §10.1 | ⏳ 待执行 | **不发布** |
 | MATCH-HILITE-1 | 当前焦点匹配高亮全局统一（2026-12-28 用户要求） | 2 项：两级统一高亮契约 · 覆盖 VIEW/grep/o/O/:find/目录/Docker + 回归/文档 | SPEC MATCH-HILITE-1 / VIEW-CONTRACT / SEARCH-CONTRACT | ⏳ 待执行 | **不发布** |
-| SEARCH-ALIGN-1 + FIX-SA1 | `o`/`O`/`:find` 对齐目录列表与人工复验整改（2026-12-28/29 用户反馈） | SA1-3 `e`/`gi`/`s` · FIX-SA1-1..4（鼠标两击退出、o 确认统一、确认叠加不遮列表、大目录性能）· 回归/文档 | SPEC SEARCH-ALIGN-1 / SEARCH-CONTRACT §4 | ⏳ 执行中（键表已确认） | **不发布** |
+| SEARCH-ALIGN-1 + FIX-SA1 | `o`/`O`/`:find` 对齐目录列表与人工复验整改（2026-12-28/29 用户反馈） | SA1-3 `e`/`gi`/`s` · FIX-SA1-1..4（鼠标两击退出、o 确认统一、确认叠加不遮列表、大目录性能）· 回归/文档 | SPEC SEARCH-ALIGN-1 / SEARCH-CONTRACT §4 | ✅ 已完成（真实终端复验 SA1-M 人工 deferred） | **不发布** |
 | EXT-TITLE-1 | 外部新窗口启动前设置标题（2026-12-28 用户反馈） | 2 项：tmux `-n` / screen `-t` 标题先行 · 回归/文档 | SPEC EXT-TITLE-1 | ⏳ 待执行 | **不发布** |
 | PDF-OPT-1 | PDF 大小护栏取消与文本/视觉渲染修复（2026-12-28 用户反馈） | 4 项：取消 64 MiB 页数限制 · 首触渲染诊断/提速评估 · 文本回退修复 · 回归/文档 | SPEC PDF-OPT-1 / SPEC PDF 节 | ⏳ 待执行 | **不发布** |
