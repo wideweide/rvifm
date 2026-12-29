@@ -399,6 +399,38 @@ fn new_thread_preview(
 
 /// PREVIEW-FIX：PDF 视觉页未就绪/失败时的回退——待定只显示元数据面板
 /// （避免空白帧），失败/不可用优先显示后台文本回退行，否则仍元数据面板。
+/// FIX-PDF-VISUAL-WAIT：PDF 视觉页等待/翻页期——有真实文本立即用统一文本组件
+/// 渲染，无文本直接显示盲文加载，不经过元数据/「二进制/不可读预览」过渡层。
+fn render_pdf_waiting(
+    frame: &mut Frame,
+    state: &AppState,
+    path: &std::path::Path,
+    inner: ratatui::layout::Rect,
+) {
+    if let Some((_, lines)) = state.special_preview.peek(&path.to_path_buf())
+        && !lines.is_empty()
+        && let Some(viewer) = state.active_tab().viewer.as_ref()
+    {
+        let scroll = viewer.scroll.min(lines.len());
+        let end = scroll
+            .saturating_add(inner.height.max(1) as usize)
+            .min(lines.len());
+        let slice = lines[scroll..end].to_vec();
+        let occ = crate::tab::all_match_occurrences(lines, viewer.query.as_deref().unwrap_or(""));
+        render_text_viewer_lines(
+            frame,
+            std::path::Path::new("preview.md"),
+            &slice,
+            scroll,
+            viewer,
+            inner,
+            &occ,
+        );
+        return;
+    }
+    frame.render_widget(Paragraph::new(preview_loading_label(state, "")), inner);
+}
+
 fn render_pdf_fallback(
     frame: &mut Frame,
     state: &AppState,
@@ -416,6 +448,8 @@ fn render_pdf_fallback(
                 .saturating_add(inner.height.max(1) as usize)
                 .min(lines.len());
             let slice = lines[scroll..end].to_vec();
+            let occ =
+                crate::tab::all_match_occurrences(lines, viewer.query.as_deref().unwrap_or(""));
             render_text_viewer_lines(
                 frame,
                 std::path::Path::new("preview.md"),
@@ -423,6 +457,7 @@ fn render_pdf_fallback(
                 scroll,
                 viewer,
                 inner,
+                &occ,
             );
             return;
         }
@@ -702,38 +737,27 @@ pub(crate) fn render_view_path(
         if let Some((_, rendered_width, lines)) = state.md_preview.peek(&path)
             && *rendered_width == width
         {
-            let shown: Vec<Line> = lines
+            // FIX-CURSEARCH-OCC：`.md` 渲染行与文本查看器共用 occurrence 渲染，
+            // 同行多个匹配分别计数，CurSearch 准确标出当前 occurrence。
+            let plain_all: Vec<String> = lines
                 .iter()
-                .skip(viewer.scroll)
-                .take(inner.height.max(1) as usize)
-                .enumerate()
-                .map(|(di, line)| {
-                    let Some(query) = viewer.query.as_deref() else {
-                        return line.clone();
-                    };
-                    let plain = line
-                        .spans
+                .map(|l| {
+                    l.spans
                         .iter()
                         .map(|span| span.content.as_ref())
-                        .collect::<String>();
-                    let Some((start, end)) = crate::tab::match_range(&plain, query) else {
-                        return line.clone();
-                    };
-                    // FIX-BROWSE-SEARCH：当前匹配行用加粗样式，普通匹配行仅黄底。
-                    let base = viewer.scroll + di;
-                    let is_current = viewer.query.is_some() && base == viewer.match_line;
-                    let spans = if is_current {
-                        overlay_query_spans_bold(line.spans.to_vec(), start, end)
-                    } else {
-                        overlay_query_spans(line.spans.to_vec(), start, end)
-                    };
-                    Line::from(spans)
+                        .collect::<String>()
                 })
                 .collect();
-            frame.render_widget(
-                Paragraph::new(shown).wrap(ratatui::widgets::Wrap { trim: false }),
-                inner,
+            let occ = crate::tab::all_match_occurrences(
+                &plain_all,
+                viewer.query.as_deref().unwrap_or(""),
             );
+            let scroll = viewer.scroll.min(plain_all.len());
+            let end = scroll
+                .saturating_add(inner.height.max(1) as usize)
+                .min(plain_all.len());
+            let slice = plain_all[scroll..end].to_vec();
+            render_text_viewer_lines(frame, &path, &slice, scroll, &viewer, inner, &occ);
         } else {
             crate::app::metadata_panel::render_metadata_panel(
                 frame, state, &path, inner, show_path,
@@ -856,7 +880,7 @@ pub(crate) fn render_view_path(
                     if let Some(preview_state) = guard.as_mut() {
                         if preview_state.retry_after.is_some_and(|t| t > now) {
                             preview_state.pending = true;
-                            render_pdf_fallback(frame, state, &path, inner, true, show_path);
+                            render_pdf_waiting(frame, state, &path, inner);
                         } else {
                             // M117：按协议实际 cell 尺寸横纵双向居中；小图保持实际大小。
                             // IMGUX-FIX3：Sixel 超限时按当前 scale 缩小最大可用矩形。
@@ -895,12 +919,12 @@ pub(crate) fn render_view_path(
                                 !had_inner || preview_state.proto.protocol_type().is_none();
                             preview_state.pending = pending_now;
                             if pending_now {
-                                render_pdf_fallback(frame, state, &path, inner, true, show_path);
+                                render_pdf_waiting(frame, state, &path, inner);
                             }
                         }
                     }
                 } else if state.pdf_page_pending.as_ref() == Some(&(path.clone(), page)) {
-                    render_pdf_fallback(frame, state, &path, inner, true, show_path);
+                    render_pdf_waiting(frame, state, &path, inner);
                 } else {
                     // 视觉失败/不可用（文本层足够且无 prefer / 解码失败）→ 文本回退。
                     render_pdf_fallback(frame, state, &path, inner, true, show_path);
@@ -943,48 +967,62 @@ pub(crate) fn render_view_path(
         meta.as_ref().map(|m| m.len()).unwrap_or(0),
     );
     // M83-1：文本一律视口渲染，不再「快速截断 → 获焦全量」。
-    let (lines, base_line): (Vec<String>, usize) = if let Some(view) = state
-        .viewport_text
-        .as_ref()
-        .filter(|v| v.path() == path.as_path())
-    {
-        (
-            view.lines(viewer.scroll, height.saturating_add(1), width),
-            viewer.scroll,
-        )
-    } else {
-        let cached: Option<std::sync::Arc<Vec<String>>> = state
-            .text_preview_cache
-            .try_borrow_mut()
-            .ok()
-            .and_then(|mut cache| cache.get_cloned(&key));
-        let parsed = if let Some(hit) = cached {
-            hit
+    let query = viewer.query.as_deref().unwrap_or("");
+    let (lines, base_line, occurrences): (Vec<String>, usize, Vec<(usize, usize, usize)>) =
+        if let Some(view) = state
+            .viewport_text
+            .as_ref()
+            .filter(|v| v.path() == path.as_path())
+        {
+            let view_lines = view.lines(viewer.scroll, height.saturating_add(1), width);
+            let base = viewer.scroll;
+            let occ = crate::tab::all_match_occurrences(&view_lines, query)
+                .into_iter()
+                .map(|(l, s, e)| (base + l, s, e))
+                .collect();
+            (view_lines, base, occ)
         } else {
-            let text = std::fs::read(&path)
+            let cached: Option<std::sync::Arc<Vec<String>>> = state
+                .text_preview_cache
+                .try_borrow_mut()
                 .ok()
-                .and_then(|bytes| crate::preview::decode_preview_text(&path, bytes));
-            let Some(text) = text else {
-                render_fallback_lines(frame, &path, inner);
-                return;
+                .and_then(|mut cache| cache.get_cloned(&key));
+            let parsed = if let Some(hit) = cached {
+                hit
+            } else {
+                let text = std::fs::read(&path)
+                    .ok()
+                    .and_then(|bytes| crate::preview::decode_preview_text(&path, bytes));
+                let Some(text) = text else {
+                    render_fallback_lines(frame, &path, inner);
+                    return;
+                };
+                let parsed: std::sync::Arc<Vec<String>> = std::sync::Arc::new(
+                    text.lines()
+                        .take(VIEWER_MAX_LINES)
+                        .map(str::to_owned)
+                        .collect(),
+                );
+                if let Ok(mut cache) = state.text_preview_cache.try_borrow_mut() {
+                    cache.insert(key.clone(), parsed.clone());
+                }
+                parsed
             };
-            let parsed: std::sync::Arc<Vec<String>> = std::sync::Arc::new(
-                text.lines()
-                    .take(VIEWER_MAX_LINES)
-                    .map(str::to_owned)
-                    .collect(),
-            );
-            if let Ok(mut cache) = state.text_preview_cache.try_borrow_mut() {
-                cache.insert(key.clone(), parsed.clone());
-            }
-            parsed
+            // 只拷贝当前视口行（最多 height 行），不再整文件 clone。
+            let start = viewer.scroll.min(parsed.len());
+            let end = start.saturating_add(height).min(parsed.len());
+            let occ = crate::tab::all_match_occurrences(&parsed, query);
+            (parsed[start..end].to_vec(), viewer.scroll, occ)
         };
-        // 只拷贝当前视口行（最多 height 行），不再整文件 clone。
-        let start = viewer.scroll.min(parsed.len());
-        let end = start.saturating_add(height).min(parsed.len());
-        (parsed[start..end].to_vec(), viewer.scroll)
-    };
-    render_text_viewer_lines(frame, &path, &lines, base_line, &viewer, inner);
+    render_text_viewer_lines(
+        frame,
+        &path,
+        &lines,
+        base_line,
+        &viewer,
+        inner,
+        &occurrences,
+    );
 }
 
 /// FIX-CURSEARCH-VIEW：按字符窗口 `[start, start+width)` 裁剪语法高亮 token 流，
@@ -1016,9 +1054,51 @@ fn slice_styled_tokens(
     out
 }
 
-/// FIX-PDF-UNIFY-1：统一文本查看器行渲染（行号 gutter + 当前匹配 `▶` +
-/// `Highlighter::for_path` 自动语法 + Search/CurSearch 两级叠加），供普通文本
-/// 查看器与 PDF 文本回退共用。`path_for_syntax` 可为 PDF 文本指定 `.md` 语法。
+/// FIX-CURSEARCH-OCC：对同一行的多个匹配 occurrence 分别叠加 Search/CurSearch 样式。
+fn overlay_match_spans(
+    spans: Vec<Span<'static>>,
+    ranges: Vec<(usize, usize, Style)>,
+) -> Vec<Span<'static>> {
+    let mut out = Vec::new();
+    let mut pos = 0usize;
+    for span in spans {
+        let len = span.content.len();
+        let span_start = pos;
+        let span_end = pos + len;
+        pos = span_end;
+        let mut pts = vec![0, len];
+        for (s, e, _) in &ranges {
+            if *s > span_start && *s < span_end {
+                pts.push(*s - span_start);
+            }
+            if *e > span_start && *e < span_end {
+                pts.push(*e - span_start);
+            }
+        }
+        pts.sort_unstable();
+        pts.dedup();
+        for w in pts.windows(2) {
+            let (a, b) = (w[0], w[1]);
+            if a >= b {
+                continue;
+            }
+            let mid = span_start + (a + b) / 2;
+            let style = ranges
+                .iter()
+                .find(|(s, e, _)| mid >= *s && mid < *e)
+                .map(|(_, _, st)| *st)
+                .unwrap_or(span.style);
+            out.push(Span::styled(span.content[a..b].to_owned(), style));
+        }
+    }
+    out
+}
+
+/// FIX-PDF-UNIFY-1 / FIX-CURSEARCH-OCC：统一文本查看器行渲染（行号 gutter +
+/// 当前 occurrence `▶` + `Highlighter::for_path` 自动语法 + 逐 occurrence 的
+/// Search/CurSearch 两级叠加），供普通文本、`.md` 与 PDF 文本回退共用。
+/// `occurrences` 为 `(全局行号, byte_start, byte_end)` 出现列表，`match_line`
+/// 为当前 occurrence 序号。
 fn render_text_viewer_lines(
     frame: &mut Frame,
     path_for_syntax: &std::path::Path,
@@ -1026,6 +1106,7 @@ fn render_text_viewer_lines(
     base_line: usize,
     viewer: &crate::tab::ViewerState,
     inner: ratatui::layout::Rect,
+    occurrences: &[(usize, usize, usize)],
 ) {
     let height = inner.height as usize;
     let width = inner.width as usize;
@@ -1034,51 +1115,68 @@ fn render_text_viewer_lines(
     let mut highlighter = crate::highlight::Highlighter::for_path(path_for_syntax, first, dark);
     let mut out: Vec<Line> = Vec::with_capacity(height);
     for (i, line) in lines.iter().take(height).enumerate() {
-        let lineno = base_line + i + 1;
-        let is_current = viewer.query.is_some() && base_line + i == viewer.match_line;
-        let gutter = if is_current {
-            format!("{lineno:>4} ▶ ")
+        let lineno = base_line + i;
+        let gutter_no = lineno + 1;
+        let line_occs: Vec<(usize, usize, usize, bool)> = occurrences
+            .iter()
+            .enumerate()
+            .filter(|(_, (l, _, _))| *l == lineno)
+            .map(|(ord, (_, s, e))| (ord, *s, *e, ord == viewer.match_line))
+            .collect();
+        let gutter = if line_occs.iter().any(|&(_, _, _, cur)| cur) {
+            format!("{gutter_no:>4} ▶ ")
         } else {
-            format!("{lineno:>4} │ ")
+            format!("{gutter_no:>4} │ ")
         };
         let mut spans = vec![Span::styled(
             gutter,
             Style::new().add_modifier(Modifier::DIM),
         )];
-        // FIX-CURSEARCH-VIEW：长行无自动换行时，按整行匹配位置计算水平窗口，
-        // 把匹配片段移入可视列（保留左侧少量上下文），避免定位到该行却看不到 CurSearch。
-        let full_query_range = viewer
-            .query
-            .as_deref()
-            .and_then(|q| crate::tab::match_range(line, q));
-        let h_offset = full_query_range
-            .map(|(s, _)| {
-                let col = line[..s].chars().count();
-                col.saturating_sub(width.saturating_div(3))
+        // 水平窗口锚定当前 occurrence（同行无当前项则锚定首个 occurrence）。
+        let anchor = line_occs
+            .iter()
+            .find(|&&(_, _, _, cur)| cur)
+            .map(|&(_, s, _, _)| s)
+            .or_else(|| line_occs.first().map(|&(_, s, _, _)| s));
+        let (h_offset, h_byte) = anchor
+            .map(|s| {
+                let safe = s.min(line.len());
+                let col = line[..safe].chars().count();
+                let h_offset = col.saturating_sub(width.saturating_div(3));
+                let h_byte = line
+                    .char_indices()
+                    .nth(h_offset)
+                    .map(|(b, _)| b)
+                    .unwrap_or(line.len());
+                (h_offset, h_byte)
             })
-            .unwrap_or(0);
-        let display: String = line.chars().skip(h_offset).take(width).collect();
-        let query_range = viewer
-            .query
-            .as_deref()
-            .and_then(|q| crate::tab::match_range(&display, q));
+            .unwrap_or((0, 0));
+        let display: String = line[h_byte..].chars().take(width).collect();
         let mut content_spans: Vec<Span<'static>> = match highlighter.as_mut() {
             Some(h) => {
                 let toks = h.highlight_line(line.as_str());
                 if toks.is_empty() {
-                    vec![Span::from(display)]
+                    vec![Span::from(display.clone())]
                 } else {
                     slice_styled_tokens(toks, h_offset, width)
                 }
             }
-            None => vec![Span::from(display)],
+            None => vec![Span::from(display.clone())],
         };
-        if let Some((start, end)) = query_range {
-            if is_current {
-                content_spans = overlay_query_spans_bold(content_spans, start, end);
-            } else {
-                content_spans = overlay_query_spans(content_spans, start, end);
-            }
+        let ranges: Vec<(usize, usize, Style)> = line_occs
+            .iter()
+            .filter_map(|&(_, s, e, cur)| {
+                let a = s.saturating_sub(h_byte);
+                let b = e.saturating_sub(h_byte);
+                (a < b && b <= display.len()).then_some((
+                    a,
+                    b,
+                    crate::app::render::query_match_style(cur),
+                ))
+            })
+            .collect();
+        if !ranges.is_empty() {
+            content_spans = overlay_match_spans(content_spans, ranges);
         }
         spans.extend(content_spans);
         out.push(Line::from(spans));

@@ -30,9 +30,9 @@ fn fix_curseatch_view_1_n_follows_commit_line_index_and_renders_cursearch() {
     state
         .active_tab_mut()
         .viewer_search_commit_lines("needle", &lines);
-    assert_eq!(state.active_tab().viewer.as_ref().unwrap().match_line, 1);
+    assert_eq!(state.active_tab().viewer.as_ref().unwrap().match_line, 0);
 
-    // 模拟查看器 n：preview_nav 以行号为 match_index，跳到下一匹配行 3。
+    // 模拟查看器 n：按 occurrence 序号前进到第二匹配。
     {
         let active = state.active;
         let v = state.tabs[active].viewer.as_mut().unwrap();
@@ -52,8 +52,8 @@ fn fix_curseatch_view_1_n_follows_commit_line_index_and_renders_cursearch() {
     }
     assert_eq!(
         state.active_tab().viewer.as_ref().unwrap().match_line,
-        3,
-        "n 后 match_line 必须是下一匹配的行号索引"
+        1,
+        "n 后 match_line 必须是下一匹配 occurrence 序号"
     );
 
     let area = ratatui::layout::Rect::new(0, 0, 60, 7);
@@ -127,4 +127,52 @@ fn fix_curseatch_view_2_long_line_match_shifted_into_viewport() {
             .add_modifier
             .contains(Modifier::BOLD | Modifier::UNDERLINED)
     );
+}
+
+#[test]
+fn fix_curseatch_occ_real_readme_and_agents_sequence() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    for name in ["README.md", "AGENTS.md"] {
+        let path = root.join(name);
+        let text = fs::read_to_string(&path).unwrap();
+        let lines = pulldown_cmark_mdcat::ratatui::text_from_str(&text, 80)
+            .unwrap()
+            .iter()
+            .map(|l| {
+                l.spans
+                    .iter()
+                    .map(|s| s.content.as_ref())
+                    .collect::<String>()
+            })
+            .collect::<Vec<_>>();
+        let occ = crate::tab::all_match_occurrences(&lines, "docs");
+        assert!(occ.len() > 10, "{name} 应有足够多 docs 出现");
+        let mut state = AppState::new(Tab::from_physical(root, Config::default()).unwrap());
+        state.active_tab_mut().viewer = Some(crate::tab::ViewerState {
+            path: Some(path.clone()),
+            ..Default::default()
+        });
+        state
+            .active_tab_mut()
+            .viewer_search_commit_lines("docs", &lines);
+        let mut seq = Vec::new();
+        for _ in 0..10 {
+            let v = state.active_tab().viewer.as_ref().unwrap();
+            let ord = v.match_line;
+            let target_line = occ[ord].0;
+            // 真实视口 20 行内目标必须可见
+            assert!(
+                target_line >= v.scroll && target_line < v.scroll + 20,
+                "{name} occurrence {} 行 {} 不在视口 {:?}",
+                ord + 1,
+                target_line,
+                v.scroll
+            );
+            seq.push(ord + 1);
+            state
+                .active_tab_mut()
+                .viewer_jump_match_lines_with_viewport(true, "docs", &lines, 20);
+        }
+        assert_eq!(seq, (1..=10).collect::<Vec<_>>(), "{name} n 顺序应为 1..10");
+    }
 }

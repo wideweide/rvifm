@@ -3220,19 +3220,19 @@ fn m1131_markdown_viewer_search_highlight_and_previous_next_match() {
     state
         .active_tab_mut()
         .viewer_search_commit_lines("needle", &lines);
-    assert_eq!(state.active_tab().viewer.as_ref().unwrap().match_line, 1);
+    assert_eq!(state.active_tab().viewer.as_ref().unwrap().match_line, 0);
     assert!(
         state
             .active_tab_mut()
             .viewer_jump_match_lines(true, "needle", &lines)
     );
-    assert_eq!(state.active_tab().viewer.as_ref().unwrap().match_line, 3);
+    assert_eq!(state.active_tab().viewer.as_ref().unwrap().match_line, 1);
     assert!(
         state
             .active_tab_mut()
             .viewer_jump_match_lines(false, "needle", &lines)
     );
-    assert_eq!(state.active_tab().viewer.as_ref().unwrap().match_line, 1);
+    assert_eq!(state.active_tab().viewer.as_ref().unwrap().match_line, 0);
 
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(60, 12)).unwrap();
     terminal

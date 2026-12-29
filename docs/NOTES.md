@@ -5542,3 +5542,18 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 3. **`:docker merge` 重复读取（CONFIRM + FIX）**：
    - 评估确认：常规列表走 `DockerClient::connect()`（Docker API，遵守 `DOCKER_HOST`；在 rootless podman 场景即 rootless 上下文），sudo 列表走 `sudo -n docker ps ...`（root 上下文，忽略用户 `DOCKER_HOST`）。**Docker 单守护进程且当前用户在 `docker` 组时，两侧指向同一 daemon，容器集合相同**，`load_containers_for_mode::Merge` 直接 `containers.extend(sudo)` 且 DOCKER-CONTRACT §10.9 明确「不去重」，因此每个容器显示两遍（`U` 与 `S`）。**Podman rootless + rootful 是两套独立存储/命名空间，两侧集合通常不同**，合并有实际意义（当前 sudo 侧仍固定调用 `docker` CLI；若系统 `docker` 是 `podman-docker` 包装器，root 侧即 rootful podman）。
    - 修复：merge 按容器 `id`（空 ID 回退 `name`）去重，**Regular 优先、Sudo 仅追加常规侧没有的容器**，既消除 Docker 重复读取，又保留 Podman rootless/rootful 两侧独有容器与 `U`/`S` 来源标识；同步 DOCKER-CONTRACT §10.9「不去重」→「按 Id 去重」。
+
+### 2026-12-29 复验缺陷根因（FIX-CURSEARCH-OCC / FIX-PDF-VISUAL-WAIT）
+
+**同步说明**：按 AGENTS §3 步骤 0 执行 `git status --short` / `git log -5` / `git fetch`（与 origin/main 一致，工作树干净），基于最新 HEAD `b90e4f3` 的 STATE/TASKS/契约与代码排查；保留并行会话 `MULTI-AGENT-1`/`FIX-FRECENCY-DEV-1`/`FIX-DOCKER-MERGE-1` 的全部改动。
+
+**FIX-CURSEARCH-OCC（README.md/AGENTS.md `/docs` 与 `n/N` 混乱）**：
+- 复现（临时探针复现用户数字）：README.md（mdcat 渲染宽度 80）`docs` 匹配行 21、出现次数 23；AGENTS.md 匹配行 78、出现次数 86。按当前 `src/state.rs:1960` / `src/app/render.rs:664` 的 `((match_index % m.len()) + 1)`（`match_index` 为行号索引、`m` 为匹配行号表）计算，AGENTS.md 前 12 个匹配行显示 `14,16,17,19,20,22,23,...`、README.md 显示 `6,1,3,4,5,7,9,10,12,...`，与用户实测完全一致。
+- 根因 1：状态栏总数 `m.len()` 只统计**含匹配的行**，一行多匹配（如 README.md 中 `docs/TASKS.md[1] 和 docs/STATE.md[2]`）未分别计数；当前序号用**行号 `% 匹配行数`** 取模，产生伪随机序号，与 `n/N` 实际落点无关。
+- 根因 2：搜索/导航以「行」为单位（`ViewerState.match_line` 行号、`viewer_jump_match_lines` 按行步进），无法在同一行内逐个匹配跳转，CurSearch 也只高亮行内首个匹配；`/` 提交从 `viewer.scroll` 开始环绕导致首命中不是 1。
+- 根因 3：查看器 `n/N` 传入的 `viewport_lines = terminal_h - 1` 比实际预览内容区（标题 + 边框占 2–3 行）大，目标行落在真实视口之外时 sticky 判定认为「已在视口内」而不滚动（`48/66` 不显示）。
+- 修复方向：改为**按匹配出现次数（occurrence）**计数与导航——`n/N` 逐 occurrence 步进、状态栏 `ord+1/total_occurrences`、CurSearch 精确标出当前 occurrence（同行其它 occurrence 用 Search 样式）、目标行按真实内容高度滚入视口；`/` 提交从视口首行/文件头起第一个 occurrence。
+
+**FIX-PDF-VISUAL-WAIT（无文本 PDF 与翻页的多余过渡层）**：
+- 根因：`load_special_preview_lines_with_cancel` 对所有 PDF 调 `render_preview`，`PdfPreview::NeedsVisual`（无文本层）返回 `file_info_text`，其内容以 `[二进制/不可读预览]` 开头；`render_pdf_fallback(allow_text=true)` 在视觉 PNG 渲染/翻页等待期把这份元数据当作「文本」渲染，形成「元数据 → 二进制/不可读预览过渡层 → PDF 图片」三层。
+- 修复：PDF 的 `special_preview` 仅在 `PdfPreview::Text(md)` 时填充真实文本行；视觉等待/翻页期间直接显示盲文 `preview_loading_label`，仅在视觉全链确定失败时才显示元数据面板。

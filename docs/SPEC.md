@@ -4954,3 +4954,17 @@ append_rules = [
 2. **FDM-2 契约与回归**：DOCKER-CONTRACT §10.9「不去重」改为按 Id 去重并说明 Docker/Podman 差异；TestBackend/纯函数回归覆盖同 ID 去重与不同 ID 保留；L0 全过。
 
 **OUT_OF_SCOPE**：改变 sudo 侧固定 CLI argv、AskPass 流程或 Dockerfile VFS/操作语义。
+
+## FIX-CURSEARCH-OCC — 查看器按匹配出现次数计数与导航（2026-12-29 复验整改；见 VIEW-CONTRACT §3.3、NOTES 同名节）
+
+**MUST**
+1. **FCO-1 出现次数统计**：VIEW 查看器（文本与 `.md` 渲染行）搜索状态栏 `N/M` 以**匹配出现次数**为单位（同行多个匹配分别计数），当前序号为真实 occurrence 序号 `ord+1`（严禁行号 `% 匹配行数`）；`/` 提交从文件头/视口首行起定位第 1 个 occurrence。
+2. **FCO-2 逐匹配导航与 CurSearch**：`n/N` 按 occurrence 逐项前进/后退（环绕），目标不匹配已在视口内时不滚动、视口外按**真实内容高度**（扣除标题与边框）最小滚动到可见；CurSearch 仅标注当前 occurrence，同一行其它 occurrence 使用 Search 样式；长行按当前 occurrence 水平移入可视列。
+3. **FCO-3 回归与文档**：TestBackend/纯函数回归覆盖一行多匹配计数、`n/N` 连续 occurrence 顺序、视口外跳转与 CurSearch 落点；同步 VIEW-CONTRACT/SPEC/ACCEPTANCE §285/NOTES/TASKS/STATE/PLAN；L0 全过。
+
+## FIX-PDF-VISUAL-WAIT — 无文本 PDF 与翻页等待态直显盲文加载（2026-12-29 复验整改；见 NOTES 同名节）
+
+**MUST**
+1. **FPV-1**：PDF `special_preview` 仅在 `PdfPreview::Text(md)` 时填充文本行；`NeedsVisual`（无文本层）不填充元数据文本。
+2. **FPV-2**：PDF 视觉页首次渲染/多页翻页等待期直接显示盲文 `preview_loading_label`（与目录预览加载态同源），**不显示 `[二进制/不可读预览]` 元数据过渡层**；视觉全链确定失败时才回退元数据面板；有文本 PDF 文本视图与 `pdf_image_pages` 配置不变。
+3. **FPV-3**：回归与文档同步（SPEC/ACCEPTANCE §286/NOTES/TASKS/STATE/PLAN），L0 全过；真实无文本 PDF 与翻页人工 deferred（PO1-M）。

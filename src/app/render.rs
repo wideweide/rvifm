@@ -652,13 +652,8 @@ fn preview_live_match_counts(state: &AppState, query: &str) -> (usize, usize) {
     if needle.is_empty() {
         return (0, 0);
     }
-    let m: Vec<usize> = lines
-        .iter()
-        .enumerate()
-        .filter(|(_, l)| l.to_lowercase().contains(&needle))
-        .map(|(i, _)| i)
-        .collect();
-    if m.is_empty() {
+    let occ = crate::tab::all_match_occurrences(&lines, &needle);
+    if occ.is_empty() {
         return (0, 0);
     }
     let tab = state.active_tab();
@@ -670,7 +665,12 @@ fn preview_live_match_counts(state: &AppState, query: &str) -> (usize, usize) {
             .map(|p| p.preview_match)
             .unwrap_or(0)
     };
-    ((idx % m.len()) + 1, m.len())
+    let cur = if tab.preview_focus {
+        idx.min(occ.len() - 1) + 1
+    } else {
+        occ.iter().position(|&(l, _, _)| l >= idx).unwrap_or(0) + 1
+    };
+    (cur, occ.len())
 }
 
 /// M21-E1：按显示预算截断名称（字符数近似；CJK 全角按 1 计——与查看器
@@ -2131,23 +2131,37 @@ pub(crate) fn frecency_click_index(
 /// 全局统一两级匹配样式。仅加粗不构成有效区分：回退 CurSearch 用橙底黑字 +
 /// BOLD | UNDERLINED，Search 用黄底黑字；主题仅定义 Search 时 CurSearch 仍用回退。
 pub(crate) fn query_match_style(is_current: bool) -> Style {
-    let token = if is_current { "cur_search" } else { "search" };
-    let themed = crate::theme::style(token);
-    if themed.fg.is_some() || themed.bg.is_some() {
-        return if is_current {
-            themed.add_modifier(Modifier::BOLD | Modifier::UNDERLINED)
-        } else {
-            themed
-        };
-    }
-    if is_current {
+    let fallback = if is_current {
         Style::new()
             .fg(Color::Black)
             .bg(Color::Rgb(255, 165, 0))
             .add_modifier(Modifier::BOLD | Modifier::UNDERLINED)
     } else {
         Style::new().fg(Color::Black).bg(Color::LightYellow)
-    }
+    };
+    let themed = crate::theme::style(if is_current { "cur_search" } else { "search" });
+    let base = if themed.fg.is_some() || themed.bg.is_some() {
+        themed.add_modifier(if is_current {
+            Modifier::BOLD | Modifier::UNDERLINED
+        } else {
+            Modifier::empty()
+        })
+    } else {
+        fallback
+    };
+    // 强制 CurSearch 与 Search 底色不同且可读，避免主题只给前景色导致区分失效。
+    let search_bg = crate::theme::style("search").bg;
+    let need_bg = if is_current {
+        base.bg.is_none_or(|bg| Some(bg) == search_bg)
+    } else {
+        base.bg.is_none()
+    };
+    let base = if need_bg {
+        base.bg(fallback.bg.unwrap_or(Color::LightYellow))
+    } else {
+        base
+    };
+    base.fg(base.fg.unwrap_or(Color::Black))
 }
 
 /// FIX-8：按 frecency 搜索词分段高亮所有路径匹配，复用文件列表搜索的

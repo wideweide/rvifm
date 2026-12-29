@@ -1949,15 +1949,19 @@ impl AppState {
         if let Some(q) = query
             && !q.is_empty()
         {
-            let needle = q.to_lowercase();
-            let m: Vec<usize> = lines
-                .iter()
-                .enumerate()
-                .filter(|(_, l)| l.to_lowercase().contains(&needle))
-                .map(|(i, _)| i)
-                .collect();
-            if !m.is_empty() {
-                return Some(((match_index % m.len()) + 1, m.len(), true));
+            // FIX-CURSEARCH-OCC：按出现次数计数（同行多个匹配分别计数）。
+            let occ = crate::tab::all_match_occurrences(&lines, &q);
+            if !occ.is_empty() {
+                let cur = if tab.preview_focus {
+                    match_index.min(occ.len() - 1) + 1
+                } else {
+                    let line_ord = occ
+                        .iter()
+                        .position(|&(l, _, _)| l >= match_index)
+                        .unwrap_or(0);
+                    line_ord + 1
+                };
+                return Some((cur, occ.len(), true));
             }
         }
         if let Some((cur, total)) = self.preview_page_counts() {

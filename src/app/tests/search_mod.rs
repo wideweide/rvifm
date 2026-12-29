@@ -1602,7 +1602,7 @@ fn view1_viewer_search_and_line_jump() {
     // / 搜索（ViewerSearch 提交）→ 定位 + 高亮视口。
     state.active_tab_mut().viewer_search_commit("TARGET");
     let v = state.active_tab().viewer.as_ref().unwrap();
-    assert_eq!(v.match_line, 0, "TARGET 首个匹配在行 0（当前视口处）");
+    assert_eq!(v.match_line, 0, "TARGET 首个匹配序号为 0");
     assert_eq!(v.query.as_deref(), Some("TARGET"));
 
     // n → 下一匹配（行 1）；N → 回到上一匹配（行 0，环绕）。
@@ -2201,7 +2201,7 @@ fn v52_v53_viewer_search_input_live_filter_and_jump() {
     assert_eq!(input, "target");
     let v = state.active_tab().viewer.as_ref().unwrap();
     assert_eq!(v.query.as_deref(), Some("target"), "输入期即同步查询");
-    assert_eq!(v.match_line, 1, "实时定位首个匹配（行 1）");
+    assert_eq!(v.match_line, 0, "实时定位首个匹配 occurrence");
     assert_eq!(v.scroll, 0);
 
     // n/N 跳匹配，且不改变输入内容。
@@ -2212,15 +2212,14 @@ fn v52_v53_viewer_search_input_live_filter_and_jump() {
     );
     assert_eq!(cmd, CmdInput::Continue);
     assert_eq!(input, "target");
-    assert_eq!(state.active_tab().viewer.as_ref().unwrap().match_line, 3);
+    assert_eq!(state.active_tab().viewer.as_ref().unwrap().match_line, 1);
     let _ = viewer_search_input_key(
         &mut state,
         &mut input,
         KeyEvent::new(KeyCode::Char('N'), KeyModifiers::NONE),
     );
+    assert_eq!(state.active_tab().viewer.as_ref().unwrap().match_line, 0);
     assert_eq!(input, "target");
-    assert_eq!(state.active_tab().viewer.as_ref().unwrap().match_line, 1);
-
     // 退格后即时更新查询；清空则取消高亮。
     for _ in 0.."target".len() {
         let _ = viewer_search_input_key(

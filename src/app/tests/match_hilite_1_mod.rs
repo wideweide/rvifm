@@ -140,7 +140,7 @@ fn match_hilite_2_n_jump_moves_cur_search_style() {
             .active_tab_mut()
             .viewer_jump_match_lines(true, "needle", &lines)
     );
-    assert_eq!(state.active_tab().viewer.as_ref().unwrap().match_line, 2);
+    assert_eq!(state.active_tab().viewer.as_ref().unwrap().match_line, 1);
 
     let area = ratatui::layout::Rect::new(0, 0, 60, 6);
     let mut t = ratatui::Terminal::new(ratatui::backend::TestBackend::new(60, 6)).unwrap();

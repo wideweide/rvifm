@@ -4029,6 +4029,25 @@ pub(crate) fn handle_key(
         } else {
             input.count.take()
         };
+        // FIX-CURSEARCH-OCC：查看器 `n/N` 按 occurrence 逐项导航，视口高度
+        // 扣除标签栏/状态栏/预览标题与边框（真实内容高度），保证跳转可见。
+        if key.kind == KeyEventKind::Press
+            && !ctrl
+            && matches!(key.code, KeyCode::Char('n') | KeyCode::Char('N'))
+            && let Some(query) = state
+                .active_tab()
+                .viewer
+                .as_ref()
+                .and_then(|v| v.query.clone())
+            && let Some(lines) = state.preview_focus_lines()
+        {
+            let forward = key.code == KeyCode::Char('n');
+            let real_h = viewport_h.saturating_sub(3).max(1) as usize;
+            state
+                .active_tab_mut()
+                .viewer_jump_match_lines_with_viewport(forward, &query, &lines, real_h);
+            return Outcome::Continue;
+        }
         let lines = state.preview_focus_lines().unwrap_or_default();
         let viewport_lines = viewport_h.saturating_sub(1).max(1) as usize;
         let outcome = {

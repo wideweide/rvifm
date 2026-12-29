@@ -2983,3 +2983,13 @@
 - [x] FDM-1 `:docker merge` 同 Id 容器只保留 Regular 条目，Podman rootless/rootful 独有容器均保留并带 `U`/`S` 标识（`fix_docker_merge_1_dedupes_same_daemon_and_keeps_distinct_sources`；2026-12-29 完成）。
 - [x] FDM-2 DOCKER-CONTRACT §10.9 同步去重口径；回归与 L0 全过（2026-12-29）。
 - [deferred] DUI-MERGE-M 真实 Docker/Podman daemon 下 `:docker merge` 去重与来源标识人工复验（人工验收 deferred）。
+
+## 285. FIX-CURSEARCH-OCC — 查看器按出现次数计数与导航（见 SPEC FIX-CURSEARCH-OCC / VIEW-CONTRACT §3.3）
+
+- [x] FCO-1 状态栏 `N/M` 按 occurrence 计数（同行多匹配分别计数），`/` 提交定位第 1 项，`n/N` 连续 1,2,3…（`fix_curseatch_occ_real_readme_and_agents_sequence`；2026-12-29 完成）。
+- [x] FCO-2 视口外跳转按真实内容高度滚入可见，CurSearch 准确标注当前 occurrence；回归与文档同步，L0 全过（2026-12-29）。
+
+## 286. FIX-PDF-VISUAL-WAIT — 无文本 PDF 与翻页等待直显盲文加载（见 SPEC FIX-PDF-VISUAL-WAIT）
+
+- [x] FPV-1 无文本 PDF 首次渲染与多页翻页等待期直接显示盲文加载，不再出现 `[二进制/不可读预览]` 元数据过渡层（`fix_pdf_visual_wait_shows_braille_not_metadata`；2026-12-29 完成）。
+- [x] FPV-2 回归与文档同步，L0 全过（2026-12-29）；真实复验人工 deferred（PO1-M）。

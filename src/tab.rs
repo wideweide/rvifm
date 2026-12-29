@@ -1202,7 +1202,7 @@ pub struct ViewerState {
     pub total_lines: usize,
     /// `/` 搜索词（None = 未搜索）。
     pub query: Option<String>,
-    /// 当前匹配行（0-based）。
+    /// 当前匹配出现序号（0-based，FIX-CURSEARCH-OCC；同行多个匹配分别计数）。
     pub match_line: usize,
     /// M39-1：hex 模式——二进制文件的完整视图（16 字节/行，分块读取）。
     pub hex: bool,
@@ -2848,10 +2848,12 @@ impl Tab {
 
     /// Search a rendered Markdown line set so match indexes use the same rows
     /// that the viewer displays (including generated headings/list/table rows).
+    /// FIX-CURSEARCH-OCC：按**匹配出现次数**计数，首个匹配为序号 0。
     pub(crate) fn viewer_search_commit_lines(&mut self, query: &str, lines: &[String]) {
         if query.is_empty() {
             if let Some(v) = self.viewer.as_mut() {
                 v.query = None;
+                v.match_line = 0;
             }
             return;
         }
@@ -2859,24 +2861,23 @@ impl Tab {
             return;
         };
         v.query = Some(query.to_owned());
-        let lower = query.to_lowercase();
+        let occ = crate::tab::all_match_occurrences(lines, query);
+        if occ.is_empty() {
+            v.match_line = 0;
+            return;
+        }
+        // 从当前视口首行起找第一个出现；若后面没有则环绕到文件头第 1 个。
         let start = v.scroll;
-        let len = lines.len();
-        let mut found = None;
-        for i in 0..len {
-            let idx = (start + i) % len;
-            if lines[idx].to_lowercase().contains(&lower) {
-                found = Some(idx);
-                break;
-            }
-        }
-        if let Some(idx) = found {
-            v.match_line = idx;
-            v.scroll = idx.saturating_sub(2);
-        }
+        let ord = occ
+            .iter()
+            .position(|&(line, _, _)| line >= start)
+            .unwrap_or(0);
+        let target_line = occ[ord].0;
+        v.match_line = ord;
+        v.scroll = target_line.saturating_sub(2);
     }
 
-    /// M17 VIEW-1：查看器 n/N——上一/下一匹配（环绕）。
+    /// M17 VIEW-1：查看器 n/N——上一/下一匹配（环绕，按 occurrence 步进）。
     pub fn viewer_jump_match(&mut self, forward: bool) -> bool {
         let Some(v) = self.viewer.clone() else {
             return false;
@@ -2885,7 +2886,46 @@ impl Tab {
         let Some((lines, _total)) = self.viewer_lines() else {
             return false;
         };
-        self.viewer_jump_match_lines(forward, query, &lines)
+        let viewport_h = v.line_count.max(3);
+        self.viewer_jump_match_lines_with_viewport(forward, query, &lines, viewport_h)
+    }
+
+    /// FIX-CURSEARCH-OCC：按 occurrence 步进；`viewport_h` 为真实内容可视高度，
+    /// 目标已在视口内则不滚动，视口外做最小滚动。
+    pub(crate) fn viewer_jump_match_lines_with_viewport(
+        &mut self,
+        forward: bool,
+        query: &str,
+        lines: &[String],
+        viewport_h: usize,
+    ) -> bool {
+        let Some(v) = self.viewer.clone() else {
+            return false;
+        };
+        let occ = crate::tab::all_match_occurrences(lines, query);
+        if occ.is_empty() {
+            return false;
+        }
+        let cur = v.match_line.min(occ.len().saturating_sub(1));
+        let ord = if forward {
+            (cur + 1) % occ.len()
+        } else {
+            (cur + occ.len().saturating_sub(1)) % occ.len()
+        };
+        let target_line = occ[ord].0;
+        let h = viewport_h.max(1);
+        let scroll = if target_line < v.scroll {
+            target_line
+        } else if target_line >= v.scroll.saturating_add(h) {
+            target_line + 1 - h
+        } else {
+            v.scroll
+        };
+        if let Some(vv) = self.viewer.as_mut() {
+            vv.match_line = ord;
+            vv.scroll = scroll;
+        }
+        true
     }
 
     pub(crate) fn viewer_jump_match_lines(
@@ -2894,29 +2934,12 @@ impl Tab {
         query: &str,
         lines: &[String],
     ) -> bool {
-        let Some(v) = self.viewer.clone() else {
-            return false;
-        };
-        if lines.is_empty() {
-            return false;
-        }
-        let lower = query.to_lowercase();
-        let len = lines.len();
-        for step in 1..len {
-            let idx = if forward {
-                (v.match_line + step) % len
-            } else {
-                (v.match_line + len - (step % len)) % len
-            };
-            if lines[idx].to_lowercase().contains(&lower) {
-                if let Some(vv) = self.viewer.as_mut() {
-                    vv.match_line = idx;
-                    vv.scroll = idx.saturating_sub(2).min(len.saturating_sub(1));
-                }
-                return true;
-            }
-        }
-        false
+        let viewport_h = self
+            .viewer
+            .as_ref()
+            .map(|v| v.line_count.max(3))
+            .unwrap_or(3);
+        self.viewer_jump_match_lines_with_viewport(forward, query, lines, viewport_h)
     }
 
     /// 进入树视图（M13-7）：记录深度并把 entries 替换为静态树。
@@ -3412,6 +3435,37 @@ pub fn match_range(name: &str, query: &str) -> Option<(usize, usize)> {
     let lower_query = query.to_lowercase();
     let pos = lower_name.find(&lower_query)?;
     (lower_name.len() == name.len()).then_some((pos, pos + lower_query.len()))
+}
+
+/// FIX-CURSEARCH-OCC：一行内所有匹配出现次数的 byte range（smart-case 同源）。
+pub(crate) fn line_match_ranges(line: &str, query: &str) -> Vec<(usize, usize)> {
+    if query.is_empty() {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    let mut offset = 0usize;
+    while offset < line.len() {
+        let Some((s, e)) = match_range(&line[offset..], query) else {
+            break;
+        };
+        let start = offset + s;
+        let end = offset + e;
+        out.push((start, end));
+        offset = end.max(start + 1).min(line.len());
+    }
+    out
+}
+
+/// FIX-CURSEARCH-OCC：全部行的匹配出现列表 `(行号, byte_start, byte_end)`。
+/// 计数与导航统一以「出现次数」为单位，同行多个匹配分别计数。
+pub(crate) fn all_match_occurrences(lines: &[String], query: &str) -> Vec<(usize, usize, usize)> {
+    let mut out = Vec::new();
+    for (line_idx, line) in lines.iter().enumerate() {
+        for (s, e) in line_match_ranges(line, query) {
+            out.push((line_idx, s, e));
+        }
+    }
+    out
 }
 
 /// 简单 glob 匹配（M4-2）：支持 `*`（任意序列）与 `?`（单字符），不区分大小写。

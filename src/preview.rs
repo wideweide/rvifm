@@ -211,6 +211,12 @@ pub fn load_special_preview_lines_with_cancel(
                 .line_texts()
             }
         }
+        // FIX-PDF-VISUAL-WAIT：无文本 PDF 不填充元数据文本（否则等待期出现
+        // 「二进制/不可读预览」过渡层）；仅真实文本层进入 special_preview。
+        PreviewKind::Pdf => match crate::pdf::preview_pdf(path) {
+            crate::pdf::PdfPreview::NeedsVisual => Vec::new(),
+            _ => render_preview(path, 200).line_texts(),
+        },
         _ => render_preview(path, 200).line_texts(),
     };
     if stale() { Vec::new() } else { lines }

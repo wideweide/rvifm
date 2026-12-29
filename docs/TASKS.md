@@ -2776,3 +2776,10 @@
 - [x] MULTI-AGENT-1 AGENTS.md §3 步骤 0 与 STATE 恢复方式新增「每轮执行前同步上游提交并重读当前任务相关文档」硬要求（见 NOTES 2026-12-29；2026-12-29 完成）。
 - [x] FIX-FRECENCY-DEV-1 debug 构建隔离 frecency 存储（`frecency_data_dir` / `RVIFM_DATA_DIR`），同步 FRECENCY-CONTRACT 红线与 AGENTS §7 + 回归（见 SPEC FDEV-1..3；2026-12-29 完成：`fix_frecency_dev_1_debug_isolated_and_override_effective`）。
 - [x] FIX-DOCKER-MERGE-1 `:docker merge` 按容器 Id 去重（Regular 优先），同步 DOCKER-CONTRACT §10.9 与回归（见 SPEC FDM-1/2 / NOTES 评估；2026-12-29 完成：`fix_docker_merge_1_dedupes_same_daemon_and_keeps_distinct_sources`；真实 daemon 复验 deferred DUI-MERGE-M）。
+
+## FIX-CURSEARCH-OCC + FIX-PDF-VISUAL-WAIT — 复验缺陷根因修复（2026-12-29；见 SPEC 同名节 / NOTES）
+
+- [x] FIX-CURSEARCH-OCC-1 查看器按 occurrence 计数与 `/` 提交、`n/N` 逐匹配导航、真实视口高度滚动、精确 CurSearch 落点（见 SPEC FCO-1/2；2026-12-29 完成：`all_match_occurrences`、`viewer_jump_match_lines_with_viewport`、`.md` 统一 occurrence 渲染）。
+- [x] FIX-CURSEARCH-OCC-2 回归与 VIEW-CONTRACT/SPEC/ACCEPTANCE §285/NOTES/TASKS/STATE/PLAN 同步，L0 全过（`fix_curseatch_occ_real_readme_and_agents_sequence` 实测 README/AGENTS 1..10 顺序与视口可见）。
+- [x] FIX-PDF-VISUAL-WAIT-1 PDF 文本 worker 仅填充 Text；视觉等待/翻页直显盲文加载、移除元数据过渡层（见 SPEC FPV-1/2；2026-12-29 完成：`render_pdf_waiting`）。
+- [x] FIX-PDF-VISUAL-WAIT-2 回归与文档同步，L0 全过（`fix_pdf_visual_wait_shows_braille_not_metadata`）；真实无文本 PDF/翻页复验人工 deferred（PO1-M）。

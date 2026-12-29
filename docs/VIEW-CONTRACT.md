@@ -96,7 +96,7 @@
 
 > **落地状态（2026-12-02）**：V5-2 / V5-3 已落地。`/` 进入查看区搜索后，字符/退格即时同步查询并重算首个匹配（实时高亮）；已有查询时 `n`/`N` 跳上/下一个匹配且不进入输入缓冲；`Esc` 取消。输入态行来源与 S2 相同（Markdown 用渲染样式行）。
 
-> **FIX-BROWSE-SEARCH / MATCH-HILITE-1/2（2026-12-29 修订）**：对齐 Vim `Search` / `CurSearch` 分离——两级使用**不同主题 token** `search` / `cur_search`；未定义时回退普通匹配 = 黄底黑字、当前焦点匹配 = 橙底黑字 + `BOLD | UNDERLINED` + 当前行 `▶` gutter。**仅加粗不构成有效区分**，CurSearch 必须在底色/修饰上明显区别于 Search（主题仅定义 Search 时 CurSearch 仍用回退强区分）。该两级语义为全局统一契约，VIEW 文本/`.md`、`:grep` 结果、`o`/`O`/`:find` 结果、目录与 Docker 列表搜索共用同一 `query_match_style(is_current)`，随 `n/N` 与 cursor 实时移动，焦点行整行反显时不得把匹配片段吞成黑块；**`n/N` 采用 sticky 视口**——目标匹配已在 `[scroll, scroll+viewport_h)` 内时不滚动，仅视口外做最小滚动（FIX-PREVIEW-NAV-1）；`match_line`/`match_index` 统一为**行号索引**（非匹配序号），跳转落点必须与 CurSearch 渲染行一致；超宽行按匹配位置水平移入可视列，不破坏行号与 `.md` 渲染行（FIX-CURSEARCH-VIEW）。
+> **FIX-BROWSE-SEARCH / MATCH-HILITE-1/2（2026-12-29 修订）**：对齐 Vim `Search` / `CurSearch` 分离——两级使用**不同主题 token** `search` / `cur_search`；未定义时回退普通匹配 = 黄底黑字、当前焦点匹配 = 橙底黑字 + `BOLD | UNDERLINED` + 当前行 `▶` gutter。**仅加粗不构成有效区分**，CurSearch 必须在底色/修饰上明显区别于 Search（主题仅定义 Search 时 CurSearch 仍用回退强区分）。该两级语义为全局统一契约，VIEW 文本/`.md`、`:grep` 结果、`o`/`O`/`:find` 结果、目录与 Docker 列表搜索共用同一 `query_match_style(is_current)`，随 `n/N` 与 cursor 实时移动，焦点行整行反显时不得把匹配片段吞成黑块；**`n/N` 采用 sticky 视口**——目标匹配已在 `[scroll, scroll+viewport_h)` 内时不滚动，仅视口外做最小滚动（FIX-PREVIEW-NAV-1）；`match_line`/`match_index` 统一为**行号索引**（非匹配序号），跳转落点必须与 CurSearch 渲染行一致；超宽行按匹配位置水平移入可视列，不破坏行号与 `.md` 渲染行（FIX-CURSEARCH-VIEW）；**搜索计数与 `n/N` 按匹配出现次数（occurrence）逐项进行**（同行多个匹配分别计数与高亮），状态栏 `N/M` 为真实 occurrence 序号/总数（严禁行号 `% 匹配行数`），`/` 提交为第 1 项，视口外跳转按真实内容高度（扣标题与边框）滚入可见，CurSearch 仅标当前 occurrence（FIX-CURSEARCH-OCC）。
 
 | 键 | 行为 |
 | --- | --- |
