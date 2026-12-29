@@ -2980,5 +2980,6 @@
 
 - [x] FDEV-1 debug 构建 `frecency_db_path()` 与 `events.pending` 隔离到 `rvifm-dev`，`RVIFM_DATA_DIR` 可覆盖，release 仍用生产目录（`fix_frecency_dev_1_debug_isolated_and_override_effective`；2026-12-29 完成）。
 - [x] FDEV-2 FRECENCY-CONTRACT 红线与 AGENTS §7 明确开发/测试不使用生产 frecency 存储；回归与 L0 全过（2026-12-29）。
-- [ ] FDM-1 `:docker merge` 同 Id 容器只保留 Regular 条目，Podman rootless/rootful 独有容器均保留并带 `U`/`S` 标识（待验）。
-- [ ] FDM-2 DOCKER-CONTRACT §10.9 同步去重口径；回归与 L0 全过；真实 daemon 人工复验 deferred（DUI-MERGE-M）。
+- [x] FDM-1 `:docker merge` 同 Id 容器只保留 Regular 条目，Podman rootless/rootful 独有容器均保留并带 `U`/`S` 标识（`fix_docker_merge_1_dedupes_same_daemon_and_keeps_distinct_sources`；2026-12-29 完成）。
+- [x] FDM-2 DOCKER-CONTRACT §10.9 同步去重口径；回归与 L0 全过（2026-12-29）。
+- [deferred] DUI-MERGE-M 真实 Docker/Podman daemon 下 `:docker merge` 去重与来源标识人工复验（人工验收 deferred）。

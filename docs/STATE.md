@@ -2,12 +2,12 @@
 
 > 本文件是中断恢复的锚点：只回答“现在跑到哪、下一步是什么”。需求定义见 [SPEC.md](SPEC.md)，任务清单见 [TASKS.md](TASKS.md)，决策理由见 [NOTES.md](NOTES.md)，评估结论见 [REVIEW.md](REVIEW.md)。历史批次详情见 TASKS / NOTES 与 git log，本文件不累积流水账。
 
-- **更新时间**：2026-12-29（FIX-CURSEARCH-VIEW + FIX-PDF-HINT 完成；FIX-PDF-STABLE/UNIFY 人工验证通过；`o` 新窗口/Esc 两段式待人工复验）
+- **更新时间**：2026-12-29（MULTI-AGENT-1 + FIX-FRECENCY-DEV-1 + FIX-DOCKER-MERGE-1 完成；SA1-FOLLOWUP-1 人工验证通过）
 - **完成口径**：任务列表清空指 `docs/TASKS.md` 中所有任务全部勾选或明确 `deferred`（AGENTS §3 停止条件 4）；此时输出收尾报告并停止，不自动 bump/tag/Release/publish（SPEC REL-8）。M0–M126 及此前维护批次已完成关闭；**v1.7.0 已发布（GitHub Release 三 musl 归档 + SHA256SUMS，2026-12-25；crates.io 仍停 1.6.0）**。
-- **当前阶段**：**FIX-CURSEARCH-VIEW + FIX-PDF-HINT 完成**（查看器行号定位/CurSearch 与长行水平窗口、移除 PDF 文本层不足过渡层）；**SA1-FOLLOWUP-1 + SEARCH-ALIGN-1/FIX-SA1 全部完成**（`o`/目录列表/`O`/`:find` 的 `e`/`s`/`gi` 新窗口优先统一，Normal `Esc` 两段式清多选与 `frecency_tags` 退出清零；FIX-SA1-1..4 人工验证通过，L0 全过）；M0–M126 及此前维护批次已关闭（详见 TASKS / NOTES / git log）。
-- **已完成**：FIX-CURSEARCH-VIEW-1..3、FIX-PDF-HINT-1、SA1-FOLLOWUP-1-1..3、FIX-PREVIEW-NAV-1-1..2、FIX-PDF-STABLE-1-1、FIX-PDF-UNIFY-1-1..2（2026-12-29 用户人工验证通过）、SA1-4、FIX-SA1-4、FIX-SA1-3、FIX-SA1-2、FIX-SA1-1、SA1-3、MATCH-HILITE-2-1..2、FIX-PDF-TEXT-1..2、PDF-OPT-1-1..4、EXT-TITLE-1-1..2（ET1-M 人工通过）、SEARCH-ALIGN-1-1..2、MATCH-HILITE-1-1..2、DOCKER-UI-17-1..2（DUI17-M 人工通过）、DOCKER-HARDEN-1-1..2、DOCKER-UI-16-1..3、BUILD-OPT-1..3；历史批次见 TASKS / NOTES / git log。
+- **当前阶段**：**MULTI-AGENT-1 + FIX-FRECENCY-DEV-1 + FIX-DOCKER-MERGE-1 完成**（多 Agent 共享目录执行前同步协议、debug 构建隔离 frecency 存储、`:docker merge` 按 Id 去重）；**SA1-FOLLOWUP-1 三项人工验证通过**；FIX-CURSEARCH-VIEW / FIX-PDF-HINT / FIX-PDF-STABLE/UNIFY 与 SEARCH-ALIGN-1/FIX-SA1 均完成，L0 全过；M0–M126 及此前维护批次已关闭（详见 TASKS / NOTES / git log）。
+- **已完成**：MULTI-AGENT-1、FIX-FRECENCY-DEV-1、FIX-DOCKER-MERGE-1、FIX-CURSEARCH-VIEW-1..3、FIX-PDF-HINT-1、SA1-FOLLOWUP-1-1..3（2026-12-29 用户人工验证通过）、FIX-PREVIEW-NAV-1-1..2、FIX-PDF-STABLE-1-1、FIX-PDF-UNIFY-1-1..2（人工通过）、SA1-4、FIX-SA1-4、FIX-SA1-3、FIX-SA1-2、FIX-SA1-1、SA1-3、MATCH-HILITE-2-1..2、FIX-PDF-TEXT-1..2、PDF-OPT-1-1..4、EXT-TITLE-1-1..2（ET1-M 人工通过）、SEARCH-ALIGN-1-1..2、MATCH-HILITE-1-1..2、DOCKER-UI-17-1..2（DUI17-M 人工通过）、DOCKER-HARDEN-1-1..2、DOCKER-UI-16-1..3、BUILD-OPT-1..3；历史批次见 TASKS / NOTES / git log。
 - **当前任务**：无自动可执行任务（`docs/TASKS.md` 全部勾选或明确 deferred）。
-- **下一步**：人工复验 SA1-M 中 `o` 面板 `e`/`s` 新窗口与 Esc 两段式清多选（FIX-SA1-1..4 与 `gi` 已通过）、PO1-M（含 `n/N` sticky 视口与三份有文本 PDF 稳定渲染）；crates.io 是否发布、是否发起 I18N-TRANSLATE 由用户决定。
+- **下一步**：人工复验 DUI-MERGE-M（真实 Docker/Podman `:docker merge` 去重）、PO1-M（含 `n/N` sticky 视口与三份有文本 PDF 稳定渲染）；crates.io 是否发布、是否发起 I18N-TRANSLATE 由用户决定。
 - **阻塞项**：无（自动化环境无真实 Docker daemon / 真实终端，相关验收按人工 deferred 记录）。
 - **预算**：控制原则见 AGENTS §3（一轮一任务、只注入相关 SPEC 片段、同一任务 3 轮不过验收即 deferred、预算不足时按 MDO 落地并暂停）。
 - **最近 L1 CI**：DOCKER-UI-14 push 的 L1 结论未核对（异步，不阻塞）；此前 tag run `51702702362`（`v1.7.0`）与 main run `51701600110`（`608230c`）全绿。
@@ -15,7 +15,7 @@
 
 ## 人工 deferred（不阻塞，可随时补验）
 
-- 最近批次：**SA1-M** 真实终端鼠标/多选确认/新窗口外部动作/大目录滚动复验；**DUI17-M** 真实终端配色复验；**DH1-M** 真实容器复验 dd 读取与截断提示；**DUI16-M** 默认排序与名称层次显示；**DUI15-M** 容器列表状态栏信息（人工验收 deferred）；**DPA-M** 等待期元数据面板与远端目录加载提示；**DUI11-M** podman rootless/rootful 与 sudo 授权复验；**DUI10-M** `:docker sudo`/`merge` 与 AskPass；**DUI9-M** 远端预览后台加载与键一致；**DUI8-M** 容器目录/文件 `w` 预览对齐；更早 DUI6/7-M、DOCKER-ASYNC-M、DU3..5-M、ZM-M 等详见 TASKS `[deferred]` 与 ACCEPTANCE 未勾项。
+- 最近批次：**DUI-MERGE-M** 真实 Docker/Podman daemon `:docker merge` 去重复验；**SA1-M** 真实终端鼠标/多选确认/新窗口外部动作/大目录滚动复验（FIX-SA1-1..4、SA1-FOLLOWUP-1、`gi` 已人工通过）；**DUI17-M** 真实终端配色复验；**DH1-M** 真实容器复验 dd 读取与截断提示；**DUI16-M** 默认排序与名称层次显示；**DUI15-M** 容器列表状态栏信息（人工验收 deferred）；**DPA-M** 等待期元数据面板与远端目录加载提示；**DUI11-M** podman rootless/rootful 与 sudo 授权复验；**DUI10-M** `:docker sudo`/`merge` 与 AskPass；**DUI9-M** 远端预览后台加载与键一致；**DUI8-M** 容器目录/文件 `w` 预览对齐；更早 DUI6/7-M、DOCKER-ASYNC-M、DU3..5-M、ZM-M 等详见 TASKS `[deferred]` 与 ACCEPTANCE 未勾项。
 - 长期项（TASKS 仍 deferred）：M91-6、M94-3、I18N-4 / I18N-5、IME-FOCUS-4。
 - 详细条目与实际状态以 `docs/TASKS.md` 中 `[deferred]` 与 `docs/ACCEPTANCE.md` 未勾项为准。
 

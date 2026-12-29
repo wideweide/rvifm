@@ -2758,18 +2758,42 @@ pub(crate) fn load_containers_for_mode(
             }
         },
         DockerListMode::Merge => {
-            let mut containers = regular_containers()?;
+            let containers = regular_containers()?;
             match sudo_containers(password)? {
-                SudoListResult::Ready(sudo) => {
-                    containers.extend(sudo);
-                    Ok(DockerLoadOutcome::Ready { mode, containers })
-                }
+                SudoListResult::Ready(sudo) => Ok(DockerLoadOutcome::Ready {
+                    mode,
+                    containers: merge_container_lists(containers, sudo),
+                }),
                 SudoListResult::PasswordRequired => {
                     Ok(DockerLoadOutcome::SudoPasswordRequired { mode })
                 }
             }
         }
     }
+}
+
+/// FIX-DOCKER-MERGE-1：merge 按容器 `id`（空 ID 回退 `name`）去重，
+/// Regular 在前且优先；Docker 同 daemon 不重复显示，Podman rootless/rootful
+/// 各自独有的容器仍保留并带 `U`/`S` 来源标识。
+pub(crate) fn merge_container_lists(
+    regular: Vec<DockerContainer>,
+    sudo: Vec<DockerContainer>,
+) -> Vec<DockerContainer> {
+    let dedupe_key = |c: &DockerContainer| -> String {
+        if c.id.is_empty() {
+            format!("name:{}", c.name)
+        } else {
+            format!("id:{}", c.id)
+        }
+    };
+    let mut merged = regular;
+    let mut seen: std::collections::HashSet<String> = merged.iter().map(dedupe_key).collect();
+    for c in sudo {
+        if seen.insert(dedupe_key(&c)) {
+            merged.push(c);
+        }
+    }
+    merged
 }
 
 fn json_field<'a>(value: &'a serde_json::Value, keys: &[&str]) -> Option<&'a serde_json::Value> {
@@ -3780,5 +3804,44 @@ mod tests {
                 .to_string()
                 .contains("非法容器名")
         );
+    }
+
+    #[test]
+    fn fix_docker_merge_1_dedupes_same_daemon_and_keeps_distinct_sources() {
+        let mk = |name: &str, id: &str, source: ContainerSource| DockerContainer {
+            name: name.to_owned(),
+            id: id.to_owned(),
+            status: "Up".to_owned(),
+            image: "img:latest".to_owned(),
+            created: 1,
+            size_rw: None,
+            run_state: ContainerRunState::Running,
+            source,
+        };
+        // Docker 同 daemon：常规与 sudo 同 ID → 仅保留 Regular 条目。
+        let regular = vec![mk("alpha", "aaa", ContainerSource::Regular)];
+        let sudo_same = vec![mk("alpha", "aaa", ContainerSource::Sudo)];
+        let merged = super::merge_container_lists(regular.clone(), sudo_same);
+        assert_eq!(merged.len(), 1, "同 ID 不应重复读取两遍");
+        assert_eq!(merged[0].source, ContainerSource::Regular);
+
+        // Podman rootless/rootful：独有容器保留并带 U/S 标识。
+        let sudo_distinct = vec![
+            mk("alpha", "aaa", ContainerSource::Sudo),
+            mk("rootful", "bbb", ContainerSource::Sudo),
+        ];
+        let merged = super::merge_container_lists(regular, sudo_distinct);
+        assert_eq!(merged.len(), 2);
+        assert_eq!(merged[0].name, "alpha");
+        assert_eq!(merged[0].source, ContainerSource::Regular);
+        assert_eq!(merged[1].name, "rootful");
+        assert_eq!(merged[1].source, ContainerSource::Sudo);
+
+        // 空 ID 回退 name 去重。
+        let merged = super::merge_container_lists(
+            vec![mk("noname", "", ContainerSource::Regular)],
+            vec![mk("noname", "", ContainerSource::Sudo)],
+        );
+        assert_eq!(merged.len(), 1);
     }
 }

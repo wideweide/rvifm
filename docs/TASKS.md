@@ -2775,4 +2775,4 @@
 
 - [x] MULTI-AGENT-1 AGENTS.md §3 步骤 0 与 STATE 恢复方式新增「每轮执行前同步上游提交并重读当前任务相关文档」硬要求（见 NOTES 2026-12-29；2026-12-29 完成）。
 - [x] FIX-FRECENCY-DEV-1 debug 构建隔离 frecency 存储（`frecency_data_dir` / `RVIFM_DATA_DIR`），同步 FRECENCY-CONTRACT 红线与 AGENTS §7 + 回归（见 SPEC FDEV-1..3；2026-12-29 完成：`fix_frecency_dev_1_debug_isolated_and_override_effective`）。
-- [ ] FIX-DOCKER-MERGE-1 `:docker merge` 按容器 Id 去重（Regular 优先），同步 DOCKER-CONTRACT §10.9 与回归（见 SPEC FDM-1/2 / NOTES 评估；待验）。
+- [x] FIX-DOCKER-MERGE-1 `:docker merge` 按容器 Id 去重（Regular 优先），同步 DOCKER-CONTRACT §10.9 与回归（见 SPEC FDM-1/2 / NOTES 评估；2026-12-29 完成：`fix_docker_merge_1_dedupes_same_daemon_and_keeps_distinct_sources`；真实 daemon 复验 deferred DUI-MERGE-M）。
