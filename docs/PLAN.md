@@ -407,4 +407,4 @@
 | SEARCH-ALIGN-1 + FIX-SA1 | `o`/`O`/`:find` 对齐目录列表与人工复验整改（2026-12-28/29 用户反馈） | SA1-3 `e`/`gi`/`s` · FIX-SA1-1..4（鼠标两击退出、o 确认统一、确认叠加不遮列表、大目录性能）· 回归/文档 | SPEC SEARCH-ALIGN-1 / SEARCH-CONTRACT §4 | ✅ 已完成（真实终端复验 SA1-M 人工 deferred） | **不发布** |
 | EXT-TITLE-1 | 外部新窗口启动前设置标题（2026-12-28 用户反馈） | 2 项：tmux `-n` / screen `-t` 标题先行 · 回归/文档 | SPEC EXT-TITLE-1 | ⏳ 待执行 | **不发布** |
 | PDF-OPT-1 | PDF 大小护栏取消与文本/视觉渲染修复（2026-12-28 用户反馈） | 4 项：取消 64 MiB 页数限制 · 首触渲染诊断/提速评估 · 文本回退修复 · 回归/文档 | SPEC PDF-OPT-1 / SPEC PDF 节 | ⏳ 待执行 | **不发布** |
-| SA1-FOLLOWUP-1 | `o` 面板 e/s 新窗口与多选清理对齐（2026-12-29 人工复验反馈） | 3 项：`e` 全视图新窗口优先与 `o` 增 `s` · Normal Esc 两段式清多选与 `frecency_tags` 关闭清零 · 回归/文档 | SPEC SA1-FOLLOWUP-1 / LIST-CONTRACT §3.5 / FRECENCY-CONTRACT §11 | ⏳ 待执行 | **不发布** |
+| SA1-FOLLOWUP-1 | `o` 面板 e/s 新窗口与多选清理对齐（2026-12-29 人工复验反馈） | 3 项：`e` 全视图新窗口优先与 `o` 增 `s` · Normal Esc 两段式清多选与 `frecency_tags` 关闭清零 · 回归/文档 | SPEC SA1-FOLLOWUP-1 / LIST-CONTRACT §3.5 / FRECENCY-CONTRACT §11 | ✅ 完成（3/3；L0 全过；`o` 新窗口/Esc 两段式真实终端复验 SA1-M 人工 deferred） | **不发布** |

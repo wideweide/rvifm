@@ -5517,3 +5517,5 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
    - 复现：`o` 中 `v`/`t` 多选后按 `Esc` 退出面板，再按 `o` 打开仍持有上次多选高亮；`O`/`:find` 退出后再次进入不持有（符合 LIST-CONTRACT §3.5 U09）。Normal 态无「一键清空已标记项」的方式。
    - 根因：`state.frecency_tags` 挂在全局 `AppState` 而非 `FrecencyPane`，关闭 `pane_frecency` 时（keys.rs Esc/Enter/l、handle_mouse 两击等）只置 `pane_frecency = None`，从未清理 `frecency_tags`；`O`/`:find` 的 `live_find` 随视图销毁，故自然清空。目录列表 Normal `Esc` 已有「先清 visual/tags、再 Esc 执行其它」的语义，而 `o` 与 `O/:find` S2 的 `Esc` 直接关闭/退出。
    - 决策：`o` 与 `O/:find` S2 对齐目录列表 Normal `Esc` 语义——有 visual/tags 时第一下 `Esc` 仅清空当前视图的 visual/tags（留在视图），再按 `Esc` 才关闭/退出；`o` 面板所有关闭路径与新开面板均清零 `frecency_tags`，保证不跨会话持有多选状态。`t` 单键切换仍可用于逐条取消。
+
+**SA1-FOLLOWUP-1 落地**：`exec.rs` 抽 `edit_file_external` / `enter_shell_in_dir`，目录列表 `Outcome::EditFile`、`o` 面板 `e`、`O`/`:find` S2 `e` 共用新窗口优先（标题先行）与当前 pane 回退；`o` 面板增 `Outcome::EnterShellIn { dir }` 并保留面板。多选清理统一为目录列表的 `Esc` 两段式（Visual 态清 Visual → Normal 态有 tags 时清 tags → 再按 Esc 关闭/退出），`close_frecency_pane` 集中清零全局 `state.frecency_tags`（含 Esc/Enter/l/鼠标两击与新开面板）。

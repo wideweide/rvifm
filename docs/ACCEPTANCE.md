@@ -2921,7 +2921,7 @@
 - [x] FIX-SA1-3 `O`/`:find` 多选删除确认弹窗下方完整渲染搜索结果列表及选中/tag 高亮（`fix_sa1_3_live_find_confirm_keeps_result_list_and_selection_visible`；2026-12-29 完成）。
 - [x] FIX-SA1-4 大目录 `O` 结果列表仅构造可见行、预览关闭时多选/滚动不读盘（`fix_sa1_4_live_find_renders_only_visible_rows` + `fix_sa1_4_find_preview_closed_skips_file_read`；2026-12-29 完成）。
 - [x] SA1-4 回归与契约/文档同步（SEARCH-CONTRACT / GUIDE / help.txt），L0 全过（2026-12-29）。
-- [deferred] SA1-M 真实终端鼠标两击、`o`/`O` 多选删除确认、`e`/`gi`/`s` 新窗口编辑与大目录滚动性能复验（人工验收 deferred）。
+- [deferred] SA1-M 真实终端复验见 §280（FIX-SA1-1..4 已人工通过）。
 
 ## 274. EXT-TITLE-1 — 外部新窗口启动前设置标题（见 SPEC EXT-TITLE-1）
 
@@ -2963,4 +2963,5 @@
 - [x] SF1-1 `o`/目录列表/`O`/`:find` 的 `e` 共用新窗口优先编辑（标题先行、无复用器回退当前 pane），`o` 面板 `e` 不关闭面板（`sa1_followup_1_frecency_e_keeps_panel_and_s_shell_dir`；2026-12-29 完成）。
 - [x] SF1-2 `o` 面板 `s` 在新窗口优先启动 shell，起始目录取当前结果（文件取父目录、目录取自身；`sa1_followup_1_frecency_e_keeps_panel_and_s_shell_dir`；2026-12-29 完成）。
 - [x] SF1-3 `o` 与 `O`/`:find` S2 `Esc` 有 Visual/tags 时先清选区且留在视图、再按才退出/关闭；`o` 关闭与新开均清零 `frecency_tags`（`sa1_followup_1_frecency_esc_clears_selection_then_closes` + `sa1_followup_1_live_find_esc_clears_selection_then_exits`；2026-12-29 完成）。
-- [ ] SF1-4 回归与契约/文档同步，L0 全过；真实终端复验人工 deferred（SA1-M）。
+- [x] SF1-4 回归与契约/文档同步（LIST/SEARCH/FRECENCY-CONTRACT、GUIDE、help.txt），L0 全过（2026-12-29）。
+- [deferred] SA1-M 真实终端复验：FIX-SA1-1..4 与 SA1-3 `gi`/`O`/`:find` `e`/`s` 已人工通过；`o` 面板 `e`/`s` 新窗口与 Esc 两段式清多选待人工复验（人工验收 deferred）。
