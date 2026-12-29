@@ -2070,18 +2070,41 @@ pub(crate) fn frecency_click_index(
     Some(frecency_list_offset(cursor, list.height as usize) + (row - list.y) as usize)
 }
 
+/// MATCH-HILITE-1：全局统一两级搜索匹配样式——当前焦点匹配黄底黑字 + BOLD，
+/// 其它匹配黄底黑字（无 BOLD）。所有视图共用本函数，避免焦点反显吞色。
+pub(crate) fn query_match_style(is_current: bool) -> Style {
+    let base = Style::new().fg(Color::Black).bg(Color::LightYellow);
+    if is_current {
+        base.add_modifier(Modifier::BOLD)
+    } else {
+        base
+    }
+}
+
 /// FIX-8：按 frecency 搜索词分段高亮所有路径匹配，复用文件列表搜索的
 /// smart-case byte range 语义；多词命中片段合并，避免重复覆盖。
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn highlight_query_spans(value: &str, query: &str) -> Vec<Span<'static>> {
-    highlight_query_spans_styled(value, query, Style::new())
+    highlight_query_spans_styled(value, query, Style::new(), false)
+}
+
+/// MATCH-HILITE-1：`is_current` 为真时匹配片段加 BOLD（当前焦点匹配）。
+pub(crate) fn highlight_query_spans_focused(
+    value: &str,
+    query: &str,
+    base: Style,
+    is_current: bool,
+) -> Vec<Span<'static>> {
+    highlight_query_spans_styled(value, query, base, is_current)
 }
 
 /// UX-FIX-1219：与 `highlight_query_spans` 相同，但未命中片段保留基础样式
-///（结果列表名称沿用目录列表的文件类型前景色；匹配片段仍黄底黑字）。
+///（结果列表名称沿用目录列表的文件类型前景色；匹配片段黄底黑字，焦点加粗）。
 pub(crate) fn highlight_query_spans_styled(
     value: &str,
     query: &str,
     base: Style,
+    is_current: bool,
 ) -> Vec<Span<'static>> {
     let mut ranges = Vec::new();
     for term in query.split_whitespace() {
@@ -2116,7 +2139,7 @@ pub(crate) fn highlight_query_spans_styled(
         }
         spans.push(Span::styled(
             value[start..end].to_owned(),
-            Style::new().fg(Color::Black).bg(Color::LightYellow),
+            query_match_style(is_current),
         ));
         pos = end;
     }
@@ -2301,6 +2324,7 @@ pub(crate) fn render_live_find(
                 &clipped_label,
                 &lf.query,
                 path_style,
+                idxs.first().copied() == Some(lf.cursor),
             ));
             spans.push(Span::styled(count_label, count_style));
             spans.push(Span::from(" "));
@@ -2319,7 +2343,12 @@ pub(crate) fn render_live_find(
                     let text_budget = row_budget.saturating_sub(prefix.chars().count()).max(1);
                     let shown = grep_text_fit(&item.text, &lf.query, text_budget);
                     let mut line_spans = vec![Span::styled(prefix, Style::new().fg(Color::Cyan))];
-                    line_spans.extend(highlight_query_spans(&shown, &lf.query));
+                    line_spans.extend(highlight_query_spans_focused(
+                        &shown,
+                        &lf.query,
+                        Style::new(),
+                        fi == lf.cursor,
+                    ));
                     rows.push((
                         ListItem::new(Line::from(line_spans)).style(visual_style_for(Some(fi))),
                         Some(fi),
@@ -2370,7 +2399,10 @@ pub(crate) fn render_live_find(
                     Span::from(icon_prefix(icon.glyph, false, state.config.ui.icons)),
                 ];
                 spans.extend(highlight_query_spans_styled(
-                    &display, &lf.query, path_style,
+                    &display,
+                    &lf.query,
+                    path_style,
+                    *i == lf.cursor,
                 ));
                 ListItem::new(Line::from(spans)).style(visual_style_for(Some(*i)))
             })
@@ -2640,8 +2672,14 @@ pub(crate) fn render_frecency_panes_with_msg(
                 &path_text,
                 &pane.query,
                 path_base,
+                idx == pane.cursor,
             ));
-            spans.extend(highlight_query_spans_styled(&bm, &pane.query, path_base));
+            spans.extend(highlight_query_spans_styled(
+                &bm,
+                &pane.query,
+                path_base,
+                idx == pane.cursor,
+            ));
             // M111-2：选中行整行 REVERSED 会反转前景/背景；若得分 span 再设
             // Black 前景，反转后变成黑底黑字（黑块）。选中行不设前景色，交给
             // REVERSED 自动反色；未选中行用亮灰。
@@ -3424,7 +3462,7 @@ pub(crate) fn render_docker_select_list(
                     }
                     spans.push(Span::styled(
                         part[s..e].to_owned(),
-                        Style::new().fg(Color::Black).bg(Color::LightYellow),
+                        query_match_style(is_cursor),
                     ));
                     if e < part.len() {
                         spans.push(Span::styled(part[e..].to_owned(), base));
@@ -3814,7 +3852,7 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                         }
                         spans.push(Span::styled(
                             mid.to_owned(),
-                            Style::new().fg(Color::Black).bg(Color::LightYellow),
+                            query_match_style(!tab.on_parent_row && idx == tab.cursor),
                         ));
                         let suffix = if item.is_dir {
                             format!("{after}/")

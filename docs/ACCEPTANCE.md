@@ -2908,8 +2908,8 @@
 
 ## 272. MATCH-HILITE-1 — 当前焦点匹配高亮全局统一（见 SPEC MATCH-HILITE-1 / VIEW-CONTRACT / SEARCH-CONTRACT）
 
-- [ ] MH1-1 当前焦点匹配 = 黄底黑字 + BOLD（+ 当前行指示），其它匹配 = 黄底黑字；覆盖 VIEW 文本/.md、grep、O/:find、o、目录与 Docker 列表（待验）。
-- [ ] MH1-2 回归与契约/文档同步，L0 全过（待验）。
+- [x] MH1-1 当前焦点匹配 = 黄底黑字 + BOLD（+ 当前行指示），其它匹配 = 黄底黑字；覆盖 VIEW 文本/.md、grep、O/:find、o、目录与 Docker 列表（`match_hilite_1_focus_vs_other_match_style`、`match_hilite_1_viewer_current_match_is_bolder`；2026-12-28 完成）。
+- [x] MH1-2 回归与契约/文档同步，L0 全过（2026-12-28）。
 
 ## 273. SEARCH-ALIGN-1 — `o`/`O`/`:find` 对齐目录列表（见 SPEC SEARCH-ALIGN-1 / SEARCH-CONTRACT §4）
 

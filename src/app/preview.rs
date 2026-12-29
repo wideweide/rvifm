@@ -1061,12 +1061,8 @@ pub(crate) fn overlay_query_spans_bold(
         if b > a {
             out.push(Span::styled(
                 span.content[a..b].to_owned(),
-                span.style.patch(
-                    Style::new()
-                        .fg(Color::Black)
-                        .bg(Color::LightYellow)
-                        .add_modifier(Modifier::BOLD),
-                ),
+                span.style
+                    .patch(crate::app::render::query_match_style(true)),
             ));
         }
         if b < len {
@@ -1101,7 +1097,7 @@ pub(crate) fn overlay_query_spans(
             out.push(Span::styled(
                 span.content[a..b].to_owned(),
                 span.style
-                    .patch(Style::new().fg(Color::Black).bg(Color::LightYellow)),
+                    .patch(crate::app::render::query_match_style(false)),
             ));
         }
         if b < len {
@@ -1298,7 +1294,7 @@ pub(crate) fn render_right_pane(
                     }
                     spans.push(Span::styled(
                         display_name[start..end].to_owned(),
-                        Style::new().fg(Color::Black).bg(Color::LightYellow),
+                        crate::app::render::query_match_style(false),
                     ));
                     let after = &display_name[end..];
                     let suffix = if item.is_dir {

@@ -3143,7 +3143,7 @@ fn ux_fix_1219_highlight_query_spans_styled_preserves_base_style() {
     use ratatui::style::{Color, Style};
     let base = Style::new().fg(Color::Blue);
     let spans =
-        crate::app::render::highlight_query_spans_styled("/home/u/src/main.rs", "src", base);
+        crate::app::render::highlight_query_spans_styled("/home/u/src/main.rs", "src", base, false);
     let all: String = spans.iter().map(|s| s.content.as_ref()).collect();
     assert_eq!(all, "/home/u/src/main.rs");
     let base_spans: String = spans

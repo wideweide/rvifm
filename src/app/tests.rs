@@ -546,6 +546,7 @@ mod docker_ui_16_mod;
 mod frecency_mod;
 mod git_mod;
 mod keys_mod;
+mod match_hilite_1_mod;
 mod misc_mod;
 mod ops_mod;
 mod preview_mod;

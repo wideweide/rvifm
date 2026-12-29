@@ -2717,8 +2717,8 @@
 
 ## MATCH-HILITE-1 — 当前焦点匹配高亮全局统一（2026-12-28 用户要求；见 SPEC MATCH-HILITE-1 / VIEW-CONTRACT / SEARCH-CONTRACT / NOTES 同名节）
 
-- [ ] MATCH-HILITE-1-1 统一两级高亮契约：焦点匹配 = 黄底黑字 + BOLD（+ 当前行指示），其它匹配 = 黄底黑字；覆盖 VIEW 文本/.md、grep、O/:find、o、目录与 Docker 列表（见 SPEC MH1-1/2）。
-- [ ] MATCH-HILITE-1-2 回归与契约/文档同步（VIEW/SEARCH-CONTRACT、SPEC、ACCEPTANCE §272、NOTES/TASKS/STATE/PLAN），L0 全过。
+- [x] MATCH-HILITE-1-1 统一两级高亮契约：焦点匹配 = 黄底黑字 + BOLD（+ 当前行指示），其它匹配 = 黄底黑字；覆盖 VIEW 文本/.md、grep、O/:find、o、目录与 Docker 列表（见 SPEC MH1-1/2；2026-12-28 完成：`query_match_style` 全局共用）。
+- [x] MATCH-HILITE-1-2 回归与契约/文档同步（VIEW/SEARCH-CONTRACT、SPEC、ACCEPTANCE §272、NOTES/TASKS/STATE/PLAN），L0 全过（`match_hilite_1_focus_vs_other_match_style`、`match_hilite_1_viewer_current_match_is_bolder`）。
 
 ## SEARCH-ALIGN-1 — `o`/`O`/`:find` 对齐目录列表（2026-12-28 用户反馈；见 SPEC SEARCH-ALIGN-1 / SEARCH-CONTRACT §4 / NOTES 同名节）
 

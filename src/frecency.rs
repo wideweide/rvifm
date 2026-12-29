@@ -2963,6 +2963,7 @@ fn draw_pick_ui_at(
                 &path_text,
                 &state.query,
                 path_base,
+                idx == sel_idx,
             ));
             spans.push(Span::from(" "));
             spans.push(Span::styled(
