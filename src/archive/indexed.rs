@@ -1844,9 +1844,9 @@ pub fn poll_active(
                 Some((pos, total)) => format!("排队等待 {pos}/{total}"),
                 None => {
                     if job.kind == JobKind::Bz2 {
-                        format!("索引中 · 成员 {members}")
+                        crate::i18n::indexing_members(members)
                     } else {
-                        format!("索引中 {pct}% · 成员 {members}")
+                        crate::i18n::indexing(pct, members)
                     }
                 }
             });
@@ -2796,12 +2796,11 @@ pub fn indexing_hint(host: &Path) -> Option<String> {
         return Some(format!("排队等待 {pos}/{total}"));
     }
     Some(if j.kind == JobKind::Bz2 {
-        format!("索引中 · 成员 {}", j.members.load(Ordering::Relaxed))
+        crate::i18n::indexing_members(j.members.load(Ordering::Relaxed))
     } else {
-        format!(
-            "索引中 {}% · 成员 {}",
+        crate::i18n::indexing(
             j.percent.load(Ordering::Relaxed),
-            j.members.load(Ordering::Relaxed)
+            j.members.load(Ordering::Relaxed),
         )
     })
 }

@@ -2575,12 +2575,12 @@ pub(crate) fn physical_base(state: &AppState) -> Result<PathBuf, String> {
     if matches!(tab.focus, crate::tab::Focus::Right)
         && matches!(tab.right.location, Location::Archive { .. })
     {
-        return Err("归档视图只读（解压后可修改）".to_owned());
+        return Err(crate::i18n::archive_readonly());
     }
     if matches!(tab.focus, crate::tab::Focus::Left)
         && matches!(tab.location, Location::Archive { .. })
     {
-        return Err("归档视图只读（解压后可修改）".to_owned());
+        return Err(crate::i18n::archive_readonly());
     }
     Ok(tab.focus_base().to_path_buf())
 }
@@ -3704,8 +3704,8 @@ fn extract_members_with_strip(
     dest_dir: &Path,
     strip: &str,
 ) -> Result<usize, Vec<String>> {
-    let mut archive_fs =
-        crate::archive::open_dispatch(host).map_err(|e| vec![format!("归档打开失败: {e}")])?;
+    let mut archive_fs = crate::archive::open_dispatch(host)
+        .map_err(|e| vec![crate::i18n::archive_open_failed(&e.to_string())])?;
     let mut stack: Vec<String> = Vec::new();
     let mut direct: Vec<String> = Vec::new();
     let mut root_dirs: Vec<(String, crate::archive::ArchiveEntry)> = Vec::new();
@@ -5031,7 +5031,7 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
                         let _ = state.tabs[idx].right.refresh(cfg.clone());
                     }
                     Ok(ExecOutcome::Done {
-                        msg: Some(format!("已清理 {n} 个索引文件")),
+                        msg: Some(crate::i18n::index_files_cleared(n)),
                     })
                 }
                 Some(s) if s == "delete" => {
@@ -7071,7 +7071,7 @@ pub(crate) fn paste_yanked(state: &mut AppState, force_move: bool, msg: &mut Opt
                 .first()
                 .and_then(|p| p.parent())
                 .is_some_and(|parent| parent == base);
-            *msg = Some(format!("{n} 个目标已存在：按 y 确认覆盖 / Esc 取消"));
+            *msg = Some(crate::i18n::overwrite_prompt(n));
             return;
         }
     }
@@ -8494,7 +8494,7 @@ pub(crate) fn execute_delete(
 /// 已消失的标记条目跳过。归档视图只读（M7 边界）。
 pub(crate) fn execute_tag_delete(state: &mut AppState, msg: &mut Option<String>) {
     let Ok(base) = physical_base(state) else {
-        *msg = Some("归档视图只读（解压后可修改）".to_owned());
+        *msg = Some(crate::i18n::archive_readonly());
         return;
     };
     // M86-6：取焦点栏标记（否则右栏 d/D 会误删左栏标记对应的文件）。

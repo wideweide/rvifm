@@ -615,9 +615,9 @@ probe = "focused"              # 周期探测策略：focused（默认）/ alway
 language = "en-US"   # 或 "zh-CN"；不配置时按 LANG/LC_ALL 推断，推断失败回退 zh-CN
 ```
 
-资源文件位于仓库 `locales/`（TOML，按 `<语言>.<域>.toml` 命名，如
-`locales/zh-CN.ui.toml` / `locales/en-US.ui.toml` / `locales/zh-CN.tutor.toml`
-/ `locales/en-US.tutor.toml`）；新增语言只需新增对应语言的两个资源文件，不改代码。
+资源文件位于仓库 `locales/`（TOML，按 `<域>.<语言>.toml` 命名，如
+`locales/ui.zh-CN.toml` / `locales/ui.en-US.toml` / `locales/tutor.zh-CN.toml`
+/ `locales/tutor.en-US.toml`）；新增语言只需新增对应语言的两个资源文件，不改代码。
 `README.en.md` / `GUIDE.en.md` 是文档派生视图，与运行时界面语言互不替代。
 
 Linux 下离开文本输入模式进入 Normal 时，rvifm 会保存当前输入法状态并切到英文；

@@ -3108,7 +3108,7 @@
 ## 307. I18N-RT — TUI 运行时多语言框架（见 SPEC I18N-RT / STATUSLINE-CONTRACT；待确认执行）
 
 - [x] I18N-RT-1 NOTES 有选型（rust-i18n 4.2.4 / MIT / 维护 / 兼容性）、TOML 资源目录结构与检测优先级记录；`[ui] language` 可解析且缺省 `None` 回退 `"zh-CN"`；GUIDE 说明配置（2026-12-31 完成）
-- [ ] I18N-RT-2 错误提示/状态栏/确认框/帮助关键标题从 zh-CN 与 en-US 资源读取，切 `[ui] language` 新会话生效，缺译回退中文（待确认执行）
+- [x] I18N-RT-2 错误提示/状态栏/确认框/帮助关键标题从 zh-CN 与 en-US 资源读取，切 `[ui] language` 新会话生效，缺译回退中文（2026-12-31 完成：`i18n_rt_2_zh_and_en_resources_and_fallback`）
 - [ ] I18N-RT-3 tutor 在 zh-CN/en-US 下均可渲染判定、切换语言进度不丢失、稳定 ID 不变（待确认执行）
 - [ ] I18N-RT-4 `[ui] language = "en-US"` 与 `LANG=en_US.UTF-8` 推断均生效、无匹配回退中文、不 panic（待确认执行）
 - [ ] I18N-RT-5 GUIDE 语言设置章节与 ACCEPTANCE / NOTES 一致；明确新增语言=新增资源目录不改代码、`README.en.md` 为文档派生视图（待确认执行）

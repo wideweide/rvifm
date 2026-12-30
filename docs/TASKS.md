@@ -2894,7 +2894,7 @@
 > 来源：`https://chat.deepseek.com/share/iphgnvazrf13dlyvhx`（Goal 2）。编号冲突检查：讨论稿 I18N-1..5 与既有 I18N 批次（英文文档分层）重号，改取空闲前缀 `I18N-RT`；与既有 `[deferred]` 的 I18N-4/I18N-5 重叠待确认执行时一并裁决。两批独立，若均执行建议先 I18N-RT 后 TUTOR-COVER（新增 tutor 条目直接用资源键，避免二次迁移）。顺序：I18N-RT-1 → 2 → 3 → 4 → 5。
 
 - [x] I18N-RT-1 i18n crate 选型、资源目录结构与 `[ui] language` 检测优先级登记（见 SPEC I18N-RT 1；2026-12-31 完成：选定 rust-i18n 4.2.4 + TOML `<locale>.<domain>.toml`，`UiConfig::language: Option<String>` 与默认回退 `"zh-CN"`、GUIDE 语言设置段，回归 2 项）
-- [ ] I18N-RT-2 错误提示/状态栏/帮助标题/确认框 UI 文案外置到 zh-CN/en-US 资源（见 SPEC I18N-RT 2）
+- [x] I18N-RT-2 错误提示/状态栏/帮助标题/确认框 UI 文案外置到 zh-CN/en-US 资源（见 SPEC I18N-RT 2；2026-12-31 完成：rust-i18n 4.2.4 接线 + `src/i18n.rs` 最小集 21 键、zh-CN/en-US TOML 资源、启动 `init(&config)`，1365 lib + 14 CLI）
 - [ ] I18N-RT-3 tutor 模块名与条目内容多语言化且稳定 ID 进度不变（见 SPEC I18N-RT 3）
 - [ ] I18N-RT-4 语言解析、缺译回退与 GUIDE 语言设置说明（见 SPEC I18N-RT 4）
 - [ ] I18N-RT-5 文档与验收同步，明确与 `README.en.md` 派生视图互不替代（见 SPEC I18N-RT 5）

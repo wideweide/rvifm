@@ -1089,7 +1089,7 @@ fn render_help_overlay(
         ratatui::widgets::Block::default().style(Style::new().bg(Color::Reset)),
         area,
     );
-    let lines = help_lines();
+    let lines = crate::i18n::help_display_lines();
     let body_area = help_body_area(area);
     let input_h = input.is_some() as u16;
     let content_area = ratatui::layout::Rect {
@@ -1112,7 +1112,7 @@ fn render_help_overlay(
         .enumerate()
         .skip(scroll)
         .take(capacity)
-        .map(|(idx, l)| help_body_line(l, live_query, current_line == Some(idx)))
+        .map(|(idx, l)| help_body_line(l.as_str(), live_query, current_line == Some(idx)))
         .collect();
     frame.render_widget(Paragraph::new(visible), content_area);
     if let Some(q) = input {
@@ -1886,11 +1886,7 @@ pub(crate) fn confirm_dialog(
     width: u16,
 ) -> (String, Line<'static>, Vec<Line<'static>>) {
     let n = paths.len().max(1);
-    let title = if permanent {
-        format!("⚠ 是否永久删除选定的 {n} 个文件")
-    } else {
-        format!("⚠ 是否删除选定的 {n} 个文件")
-    };
+    let title = crate::i18n::confirm_delete_title(n, permanent);
     let mut lines: Vec<Line<'static>> = Vec::new();
     let start = scroll.min(n.saturating_sub(CONFIRM_LIST_HEIGHT));
     let thumb = (start * CONFIRM_LIST_HEIGHT / n).min(CONFIRM_LIST_HEIGHT - 1);
@@ -1950,9 +1946,9 @@ pub(crate) fn confirm_footer() -> Line<'static> {
     let key_no = Span::styled(" n / Esc ", Style::new().add_modifier(Modifier::REVERSED));
     Line::from(vec![
         key_yes,
-        Span::from(" 确认   "),
+        Span::from(crate::i18n::confirm_footer_confirm()),
         key_no,
-        Span::from(" 取消   j/k 浏览"),
+        Span::from(crate::i18n::confirm_footer_cancel()),
     ])
     .style(Style::new().bg(Color::DarkGray).fg(Color::White))
 }
@@ -5012,7 +5008,7 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         let key_no = Span::styled(" n / Esc ", Style::new().add_modifier(Modifier::REVERSED));
         let footer = Line::from(vec![
             key_yes,
-            Span::from(" 确认   "),
+            Span::from(crate::i18n::confirm_footer_confirm()),
             key_no,
             Span::from(" 取消"),
         ])

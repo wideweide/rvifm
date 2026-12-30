@@ -5729,7 +5729,7 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 
 ### 2026-12-31 I18N-RT-1 选型决策（TUI 运行时多语言框架）
 
-**选型：`rust-i18n = 4.2.4`（MIT，纯 Rust）**，资源格式选 TOML（`locales/<locale>.<domain>.toml`，`_version = 1` 分语言目录合并）。
+**选型：`rust-i18n = 4.2.4`（MIT，纯 Rust）**，资源格式选 TOML（`locales/<domain>.<locale>.toml`，`_version = 1` 按 file_stem 末段识别 locale 并按 locale 合并）。
 
 | 候选 | 许可 / 维护 | 依赖与模型 | 结论 |
 |---|---|---|---|
@@ -5739,5 +5739,7 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 **理由与边界**：符合「中文唯一事实源、缺译回退中文、新增语言只加资源文件不改代码、不自行实现翻译引擎、不引入 gettext 运行时」。`i18n!("locales", fallback = "zh-CN")` 的 fallback 链与用户确认的回退裁决一致；crate 实际加入与 `t!()` 接线在 I18N-RT-2 执行，避免本轮引入未使用依赖。
 
 **资源结构与检测优先级（已写入 GUIDE §11 与 SPEC I18N-RT）**：
-`locales/zh-CN.ui.toml`、`locales/en-US.ui.toml`、`locales/zh-CN.tutor.toml`、`locales/en-US.tutor.toml`；
+`locales/ui.zh-CN.toml`、`locales/ui.en-US.toml`、`locales/tutor.zh-CN.toml`、`locales/tutor.en-US.toml`；
 语言检测 `[ui] language`（`UiConfig::language: Option<String>`，未配置为 `None`）> `LANG` / `LC_ALL` > `zh-CN`；`language_or_default()` 提供默认 `"zh-CN"`。默认模板 `assets/config.default.toml` 中 `language` 保留为注释示例，避免新用户被硬写 `zh-CN` 而遮蔽 `LANG` 推断。
+
+**I18N-RT-2 实现与踩坑（2026-12-31）**：`rust-i18n =4.2.4` 的 v1 资源文件名按 `file_stem.split('.').last()` 识别 locale，因此 `<域>.<语言>.toml`（`ui.zh-CN.toml`）才是正确命名；初版 `<语言>.<域>.toml` 被识别为 locale=`ui`，导致 `t!` 缺译返回裸 key（回归测试立即暴露）。另 `i18n!` 是 proc-macro 编译期展开，仅改 `locales/` 下文件后需触碰 `src/lib.rs`（或改任意源码）才会重新嵌入资源。`t!` 返回 `Cow<str>`，`src/i18n.rs` 统一 `tr!` 包装为 `String`。最小集 21 键覆盖错误提示/索引状态/确认框/帮助标题与 12 分组名，其余硬编码标 TODO 列后续批次；L0 全过（1365 lib + 14 CLI）。

@@ -14,6 +14,7 @@ pub mod frecency;
 pub mod git;
 pub mod highlight;
 pub mod hooks;
+pub mod i18n;
 pub mod icons;
 pub mod image;
 pub mod ime;
@@ -40,3 +41,6 @@ pub mod tab;
 pub mod theme;
 pub mod thumbs;
 pub mod tutor;
+
+// I18N-RT-1/2：编译期嵌入 locales/ 下 TOML 资源，缺译回退中文。
+rust_i18n::i18n!("locales", fallback = "zh-CN");

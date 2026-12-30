@@ -5144,7 +5144,7 @@ append_rules = [
 
 **MUST**
 
-1. **I18N-RT-1 选型与资源结构**：在 NOTES 记录 fluent-rs vs rust-i18n（或其它纯 Rust 方案）的选型理由、许可证、维护状态与 ratatui/TUI 兼容性，不自行实现翻译引擎、不引入 gettext 运行时；**已选定 `rust-i18n 4.2.4`（MIT，纯 Rust 编译期 codegen，`t!` + `set_locale()` + `fallback`）与 TOML 资源格式**，资源目录 `locales/<locale>.<domain>.toml`（`zh-CN`/`en-US` × `ui`/`tutor`，新增语言只加资源文件不改代码）；语言检测优先级 `[ui] language`（`UiConfig::language: Option<String>`，缺省 `None`）> `LANG`/`LC_ALL` > `zh-CN`；GUIDE 说明 `[ui] language` 配置与默认回退 `"zh-CN"`。
+1. **I18N-RT-1 选型与资源结构**：在 NOTES 记录 fluent-rs vs rust-i18n（或其它纯 Rust 方案）的选型理由、许可证、维护状态与 ratatui/TUI 兼容性，不自行实现翻译引擎、不引入 gettext 运行时；**已选定 `rust-i18n 4.2.4`（MIT，纯 Rust 编译期 codegen，`t!` + `set_locale()` + `fallback`）与 TOML 资源格式**，资源目录 `locales/<domain>.<locale>.toml`（`ui`/`tutor` × `zh-CN`/`en-US`，新增语言只加资源文件不改代码）；语言检测优先级 `[ui] language`（`UiConfig::language: Option<String>`，缺省 `None`）> `LANG`/`LC_ALL` > `zh-CN`；GUIDE 说明 `[ui] language` 配置与默认回退 `"zh-CN"`。
 2. **I18N-RT-2 UI 字符串外置（最小集）**：错误提示、状态栏提示、帮助页关键标题与分组名、确认框按钮/提示迁出渲染代码至 zh-CN（源）/ en-US（初稿）资源，渲染代码经资源键获取；未迁移硬编码标 TODO 列入后续批次。
 3. **I18N-RT-3 Tutor 内容多语言**：模块名、条目标题、操作说明、预期结果与引导文案从资源文件加载；稳定 ID 不随语言变化，进度按 ID 持久化不受语言切换影响；修仙境界名翻译策略（保留中文专有名词或提供英文翻译）在 NOTES 记录用户选择。
 4. **I18N-RT-4 语言解析与回退**：启动读 `[ui] language`，未设按 `LANG`/`LC_ALL` 推断，失败回退 `zh-CN`；缺译回退 `当前语言 → zh-CN`，不得 panic、不显示裸 key（讨论稿回退链末端「显示 key」与硬约束冲突，见 NOTES 待定事项）；修改配置在新会话生效，不要求热切换；GUIDE 说明切换方式、支持语言与回退规则。

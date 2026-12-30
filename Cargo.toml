@@ -77,6 +77,8 @@ syntect = { version = "5.3.0", default-features = false, features = ["default-fa
 sevenz-rust2 = { version = "0.25.0", default-features = false, features = ["bzip2", "compress"] }
 bollard = "0.22"
 futures-util = "0.3"
+# I18N-RT-2：纯 Rust 编译期嵌入 TOML 资源的 t! / set_locale / fallback（MIT，零 C binding）。
+rust-i18n = "=4.2.4"
 
 [features]
 pdf-visual = ["dep:exprim"]

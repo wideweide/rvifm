@@ -1,0 +1,35 @@
+# I18N-RT-2：英文 UI 文案初稿（派生资源；缺译回退 zh-CN）
+# 新增语言只需新增 ui.<locale>.toml 与 tutor.<locale>.toml，不改代码。
+
+[error]
+archive_readonly = "Archive view is read-only (extract to modify)"
+archive_open_failed = "Failed to open archive: %{err}"
+
+[status]
+index_files_cleared = "Cleared %{n} index files"
+indexing = "Indexing %{pct}% · %{members} entries"
+indexing_members = "Indexing · %{members} entries"
+
+[confirm]
+delete_title = "⚠ Delete %{n} selected file(s)?"
+delete_permanent_title = "⚠ Permanently delete %{n} selected file(s)?"
+footer_confirm = " Confirm   "
+footer_cancel = " Cancel   j/k browse"
+overwrite_prompt = "%{n} target(s) already exist: press y to overwrite / Esc to cancel"
+
+[help]
+title = "rvifm Help (Vim-style File Manager)"
+
+[help.group]
+navigation = "== Navigation =="
+search_filter = "== Search & Filter =="
+marks = "== Marks & Bookmarks =="
+selection = "== Selection, Tags & Batch =="
+file_ops = "== File Operations =="
+tabs = "== Tabs =="
+view = "== View =="
+remote = "== Remote (SFTP) =="
+mouse = "== Mouse =="
+history = "== History =="
+other = "== Misc =="
+short_alias = "== Short Alias (Optional) =="

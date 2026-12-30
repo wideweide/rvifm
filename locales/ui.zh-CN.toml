@@ -1,0 +1,35 @@
+# I18N-RT-2：中文 UI 文案（默认语言与唯一事实源；由 rust-i18n 编译期嵌入）
+# 资源键名与 en-US.ui.toml 一一对应；缺译 fallback = "zh-CN"。
+
+[error]
+archive_readonly = "归档视图只读（解压后可修改）"
+archive_open_failed = "归档打开失败: %{err}"
+
+[status]
+index_files_cleared = "已清理 %{n} 个索引文件"
+indexing = "索引中 %{pct}% · 成员 %{members}"
+indexing_members = "索引中 · 成员 %{members}"
+
+[confirm]
+delete_title = "⚠ 是否删除选定的 %{n} 个文件"
+delete_permanent_title = "⚠ 是否永久删除选定的 %{n} 个文件"
+footer_confirm = " 确认   "
+footer_cancel = " 取消   j/k 浏览"
+overwrite_prompt = "%{n} 个目标已存在：按 y 确认覆盖 / Esc 取消"
+
+[help]
+title = "rvifm 帮助（vim 风格文件管理器）"
+
+[help.group]
+navigation = "== 导航 =="
+search_filter = "== 搜索与过滤 =="
+marks = "== marks 与书签 =="
+selection = "== 选择、标记与批量 =="
+file_ops = "== 文件操作 =="
+tabs = "== 多标签 =="
+view = "== 视图 =="
+remote = "== 远端（SFTP） =="
+mouse = "== 鼠标 =="
+history = "== 历史 =="
+other = "== 其他 =="
+short_alias = "== 短别名（可选）=="
