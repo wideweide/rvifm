@@ -47,10 +47,33 @@ pub fn normalize_locale(raw: &str) -> String {
     tag
 }
 
-/// 启动时设置全局语言；未在资源中的语言由 `fallback = "zh-CN"` 回退。
-pub fn init(config: &Config) {
-    let locale = detect_locale(config, |key| std::env::var(key).ok());
+/// I18N-RT-4：随二进制编译嵌入的支持语言列表（新增语言 = 新增资源文件）。
+pub const SUPPORTED_LOCALES: &[&str] = &["zh-CN", "en-US"];
+
+/// 启动时设置全局语言并返回生效语言；`env` 注入以便测试隔离宿主环境（AGENTS §7），
+/// 未在资源中的语言由 `fallback = "zh-CN"` 回退，且仅通过 `warn` 输出可读诊断。
+pub fn init_with_env<E: Fn(&str) -> Option<String>, F: FnMut(&str)>(
+    config: &Config,
+    env: E,
+    mut warn: F,
+) -> String {
+    let locale = detect_locale(config, env);
+    if !SUPPORTED_LOCALES.contains(&locale.as_str()) {
+        warn(&format!(
+            "rvifm: 未找到语言资源 '{locale}'，界面文案回退中文（zh-CN）"
+        ));
+    }
     rust_i18n::set_locale(locale.as_str());
+    locale
+}
+
+/// TUI 启动入口：缺失语言资源仅向 stderr 输出一行诊断。
+pub fn init(config: &Config) -> String {
+    init_with_env(
+        config,
+        |key| std::env::var(key).ok(),
+        |msg| eprintln!("{msg}"),
+    )
 }
 
 // I18N-RT-2：最小集 UI 文案入口（中文为源，英文初稿；其余硬编码标 TODO 后续批次迁移）。
@@ -264,6 +287,48 @@ mod tests {
                 .get("tutor_meta")
                 .is_some_and(|e| e.mastered.iter().any(|id| id == "tutor_keys"))
         );
+
+        rust_i18n::set_locale(before.as_str());
+    }
+
+    #[test]
+    fn i18n_rt_4_config_env_and_fallback_resolution() {
+        let _guard = LOCALE_LOCK.lock().unwrap();
+        let before = rust_i18n::locale().to_string();
+
+        let en_cfg: Config = toml::from_str("[ui]\nlanguage = \"en-US\"\n").unwrap();
+        let zh_env = |key: &str| (key == "LANG").then(|| "zh_CN.UTF-8".to_owned());
+        assert_eq!(detect_locale(&en_cfg, zh_env), "en-US");
+
+        let unset = Config::default();
+        let lang_en = |key: &str| (key == "LANG").then(|| "en_US.UTF-8".to_owned());
+        assert_eq!(
+            init_with_env(&unset, lang_en, |_| panic!("不应告警")),
+            "en-US"
+        );
+        assert_eq!(
+            archive_readonly(),
+            "Archive view is read-only (extract to modify)"
+        );
+
+        let c_all = |key: &str| match key {
+            "LC_ALL" => Some("C.UTF-8".to_owned()),
+            "LANG" => Some("en_US.UTF-8".to_owned()),
+            _ => None,
+        };
+        assert_eq!(detect_locale(&unset, c_all), "en-US");
+
+        let none = |_: &str| None::<String>;
+        assert_eq!(detect_locale(&unset, none), "zh-CN");
+
+        // 不支持的语言：一行 stderr 诊断 + 文案缺译回退中文，不显示裸 key、不 panic。
+        let fr_cfg: Config = toml::from_str("[ui]\nlanguage = \"fr-FR\"\n").unwrap();
+        let mut warns = Vec::new();
+        let effective = init_with_env(&fr_cfg, none, |msg| warns.push(msg.to_owned()));
+        assert_eq!(effective, "fr-FR");
+        assert_eq!(warns.len(), 1);
+        assert!(warns[0].contains("fr-FR") && warns[0].contains("zh-CN"));
+        assert_eq!(archive_readonly(), "归档视图只读（解压后可修改）");
 
         rust_i18n::set_locale(before.as_str());
     }

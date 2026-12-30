@@ -606,14 +606,18 @@ probe = "focused"              # 周期探测策略：focused（默认）/ alway
 
 ### 语言设置（`[ui] language`）
 
-界面语言优先级：`[ui] language` > 环境变量 `LANG` / `LC_ALL` > 默认 `zh-CN`。
-中文为默认与唯一事实源，英文为首个派生语言；缺译回退中文，不显示裸 key、不 panic。
-状态栏模式名保持英文大写（见 `STATUSLINE-CONTRACT`），不随语言切换。
+支持语言：`zh-CN`（默认与唯一事实源）、`en-US`（首个派生语言）。
+界面语言优先级：`[ui] language` > 环境变量 `LC_ALL` > `LANG` > 默认 `zh-CN`；
+`C` / `POSIX` 视为无匹配。修改配置后**新会话生效**（不要求热切换）：
 
 ```toml
 [ui]
 language = "en-US"   # 或 "zh-CN"；不配置时按 LANG/LC_ALL 推断，推断失败回退 zh-CN
 ```
+
+缺译回退链为「当前语言 → `zh-CN`」，不显示裸 key、不 panic；若配置了尚未提供资源的
+语言（如 `fr-FR`），启动时仅在 stderr 输出一行可读诊断并回退中文。修仙境界名保留中文
+专有名词；状态栏模式名保持英文大写（见 `STATUSLINE-CONTRACT`），不随语言切换。
 
 资源文件位于仓库 `locales/`（TOML，按 `<域>.<语言>.toml` 命名，如
 `locales/ui.zh-CN.toml` / `locales/ui.en-US.toml` / `locales/tutor.zh-CN.toml`
