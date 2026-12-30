@@ -424,5 +424,5 @@
 | CMD-UX-B2 | `jr` 入口与键冲突检测（2026-12-30 用户确认） | 1 项：四 shell `jr` + Ctrl-T/Ctrl-R 冲突提示 | SPEC JR-1 / FRECENCY-CONTRACT §10 | ✅ 完成（L0 全过） | **不发布** |
 | CMD-UX-B3 | `rvifm cmd` 排序切换与预览（2026-12-30 用户确认） | 1 项：M/Ctrl-R 切排序 + 完整命令行/统计预览 | SPEC CST-1 / FRECENCY-CONTRACT §3.4/§10 | ✅ 完成（L0 全过） | **不发布** |
 | ANDROID-TERMUX-1 | Android/Termux 原生运行与旧版兼容说明（2026-12-30 用户实测蒸馏） | 4 项：文档先行 · 协议查询平台默认 · Android NDK PIE 发布腿 · Termux 文档 | SPEC ANDROID-TERMUX-1 / VIEW-CONTRACT §4 | ✅ 完成（真实 Android/Termux 设备复验人工 deferred） | **不发布** |
-| I18N-RT | TUI 运行时多语言框架（2026-12-31 DeepSeek 分享蒸馏；建议先于 TUTOR-COVER） | 5 项：选型与资源结构 · UI 文案外置 · tutor 多语言 · 语言解析与回退 · 文档验收 | SPEC I18N-RT / STATUSLINE-CONTRACT | ⏳ 待确认（与既有 I18N-4/5 deferred 重叠待裁决） | **不发布** |
-| TUTOR-COVER | 向导全面覆盖最新功能（2026-12-31 DeepSeek 分享蒸馏） | 5 项：差距审计 · 补条目 · 更新过时条目 · 命令覆盖 · 文档验收 | SPEC TUTOR-COVER / 六份契约 | ⏳ 待确认 | **不发布** |
+| I18N-RT | TUI 运行时多语言框架（2026-12-31 DeepSeek 分享蒸馏；先于 TUTOR-COVER） | 5 项：选型与资源结构 · UI 文案外置 · tutor 多语言 · 语言解析与回退 · 文档验收 | SPEC I18N-RT / STATUSLINE-CONTRACT | ✅ 完成（5/5；rust-i18n 4.2.4 + TOML 资源；取代关闭 I18N-4/5；L0 1367 lib + 14 CLI） | **不发布** |
+| TUTOR-COVER | 向导全面覆盖最新功能（2026-12-31 DeepSeek 分享蒸馏） | 5 项：差距审计 · 补条目 · 更新过时条目 · 命令覆盖 · 文档验收 | SPEC TUTOR-COVER / 六份契约 | ⏳ 待执行 | **不发布** |

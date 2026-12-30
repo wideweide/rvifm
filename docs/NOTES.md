@@ -5745,3 +5745,11 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 **I18N-RT-2 实现与踩坑（2026-12-31）**：`rust-i18n =4.2.4` 的 v1 资源文件名按 `file_stem.split('.').last()` 识别 locale，因此 `<域>.<语言>.toml`（`ui.zh-CN.toml`）才是正确命名；初版 `<语言>.<域>.toml` 被识别为 locale=`ui`，导致 `t!` 缺译返回裸 key（回归测试立即暴露）。另 `i18n!` 是 proc-macro 编译期展开，仅改 `locales/` 下文件后需触碰 `src/lib.rs`（或改任意源码）才会重新嵌入资源。`t!` 返回 `Cow<str>`，`src/i18n.rs` 统一 `tr!` 包装为 `String`。最小集 21 键覆盖错误提示/索引状态/确认框/帮助标题与 12 分组名，其余硬编码标 TODO 列后续批次；L0 全过（1365 lib + 14 CLI）。
 
 **I18N-RT-3 实现与分批策略（2026-12-31）**：`tutor::localized_modules` 以 `i18n::tr_or` 按 `<模块 ID>` / `<模块 ID>.<条目 ID>` 动态键叠加 `assets/tutor/*.toml` 中文源，`builtin_modules()`/`module_by_id()` 统一消费；14 模块 × 129 项、稳定 ID、`requires` 与进度持久化文件完全不变。英译首批覆盖 14 模块名/说明、`tutor_meta` 5 项 + `core_nav` 9 项正文与 `guide.*` 10 条引导文案，其余 115 项缺译回退中文（不显示裸 key）；后续翻译只需往 `locales/tutor.en-US.toml` 追加 `items.<module_id>.<item_id>.prompt/expected` 键，零代码改动。境界名按用户裁决保留中文专有名词、不翻译。L0 全过（1366 lib + 14 CLI）；期间一次全量测试在 `fix_curseatch_view_2_long_line_match_shifted_into_viewport` 偶发颜色断言失败，单独重跑及下一轮全量均绿（主题全局状态测试间的既有瞬时波动，非本批改动）。
+
+### 2026-12-31 I18N-RT-5 文档收尾与迁移清单
+
+- **选型 / 资源结构**：`rust-i18n =4.2.4`（MIT，纯 Rust 编译期 codegen，`fallback = "zh-CN"`）；`locales/<域>.<语言>.toml`，支持 `zh-CN` / `en-US`，新增语言只加资源文件不改代码；检测优先级 `[ui] language` > `LC_ALL`/`LANG` > `zh-CN`。
+- **境界名决策**：保留中文修仙境界名作专有名词，英文资源仅提供界面引导与内容译文。
+- **已迁移（en-US 初稿，zh-CN 为源）**：UI 最小集 21 键（错误提示 `error.archive_readonly`/`archive_open_failed`、索引状态 `status.index_files_cleared`/`indexing`/`indexing_members`、确认框 `confirm.*` 5 键、帮助标题 + 12 分组名）；tutor 14 模块名/说明、`tutor_meta` 5 项 + `core_nav` 9 项 prompt/expected、`guide.*` 10 条引导文案。
+- **未迁移（TODO 后续批次，按 I18N-RT-2/3 SIMPLIFIED 裁剪）**：其余 115 条 tutor 条目正文（缺译回退中文源，追加资源键即可补全）、`help.txt` 正文全文翻译、其它散落硬编码 UI 字符串（错误/状态/菜单提示等）；不阻塞本批验收，不翻译 harness 文档。
+- **文档一致性**：GUIDE §11「语言设置」含配置项/支持语言/环境变量推断/缺译回退/贡献翻译步骤，并明确 `README.en.md`/`GUIDE.en.md` 为文档派生视图、与运行时 i18n 互不替代；ACCEPTANCE §307 与 TASKS I18N-RT-1..5 一致；`harness_check.py` 十六条与 L0 全过（1367 lib + 14 CLI）。

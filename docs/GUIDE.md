@@ -624,6 +624,12 @@ language = "en-US"   # 或 "zh-CN"；不配置时按 LANG/LC_ALL 推断，推断
 / `locales/tutor.en-US.toml`）；新增语言只需新增对应语言的两个资源文件，不改代码。
 `README.en.md` / `GUIDE.en.md` 是文档派生视图，与运行时界面语言互不替代。
 
+**如何贡献翻译**：复制 `locales/ui.en-US.toml` 与 `locales/tutor.en-US.toml` 为
+`locales/ui.<语言>.toml`、`locales/tutor.<语言>.toml`，保持键名（含 tutor 模块/条目
+稳定 ID）不变、只翻译值，然后在 `[ui] language` 填入该语言标签即可；未翻译的键自动
+回退中文，无需改动任何 Rust 代码，也无需更新 tutor 计数测试。`README.en.md` /
+`GUIDE.en.md` 仍按文档翻译流程单独维护（头部标注基线 hash 与版本），不与运行时语言混用。
+
 Linux 下离开文本输入模式进入 Normal 时，rvifm 会保存当前输入法状态并切到英文；
 重新进入命令、搜索、过滤、重命名等文本输入模式时恢复之前的状态。Fcitx/Fcitx5
 优先停用当前输入法状态以保留所选引擎；IBus 使用配置的英文 engine 后再恢复原
