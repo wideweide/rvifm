@@ -5705,3 +5705,25 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - 编号检查：TASKS 已有 `M99` Termux 窄屏适配，本批取空闲号 `ANDROID-TERMUX-1`（无 M 编号冲突，STATE 阶段上界仍为 M126）。
 
 **本地交叉编译验证（NDK r27c + `aarch64-linux-android` target，API 24）**：`CARGO_INCREMENTAL=0 cargo build -j 4 --locked --target aarch64-linux-android` 成功（含 `aws-lc-sys` cmake/Android NDK 链）；产物 `file` 为 `ELF 64-bit LSB pie executable, ARM aarch64, dynamically linked, interpreter /system/bin/linker64`；`LC_ALL=C readelf -h` 为 `DYN (Position-Independent Executable file)`，`readelf -lW` 含 `INTERP` 与 4 个 `0x4000`（16KB）对齐 LOAD 段，`NEEDED` 仅 `libdl.so`/`libm.so`/`libc.so`。CI 断言显式加 `LC_ALL=C` 以避免非英文 locale 下 `类型:` 标签导致误判；同口径 `--release` 构建（9m29s，thin LTO + strip）产物 43MB，`file` / `DYN` / `INTERP` / `0x4000` 四项断言全部通过。
+
+### 2026-12-31 蒸馏决策 — DeepSeek 分享讨论（TUTOR-COVER + I18N-RT，仅登记待确认）
+
+**来源**：`https://chat.deepseek.com/share/iphgnvazrf13dlyvhx`（用户原始提问「帮我编写goal两个任务：对齐 tutor 与最新版功能，要求全面覆盖；多语言支持，首先是中文/英文，并满足扩展需求」；助手产出两个相互独立的 Goal）。按 AGENTS §8.2/§8.3/§8.5 蒸馏到 SPEC / TASKS / ACCEPTANCE / PLAN / NOTES / STATE，**未执行实现**，待用户确认后按序开工。
+
+**蒸馏时现状核查（避免重复工作）**：`scripts/doc_metrics.py --json` 实测 14 模块 / 129 项 / 61/67 条命令（91.0%），与讨论稿基线一致；未覆盖项 `docker`/`ftp`/`thumbs`/`webdav` 与 `left`/`right`（`:archive` 目标栏参数，非独立教学命令，见本文件「AUDIT-SELF-1」）。讨论稿提及的 M95-1 点名命令（`:view`/`:grep`/`:frecency`/`:link`/`:goto`/`:gitui`）已由 M104-2/AUDIT-SELF-1 等历史批次补齐，故 TUTOR-COMMAND-COVER 以当前 6 份契约与 `doc_metrics` 为准重新审计，不照抄旧清单。
+
+**编号冲突检查与映射**：
+- Goal 1 的 `TUTOR-AUDIT` / `TUTOR-FILL` / `TUTOR-UPDATE` / `TUTOR-COMMAND-COVER` / `TUTOR-DOC` 为任务名而非批次号，归入新批次 `TUTOR-COVER`（在 docs/ 与 src/ 零命中；不与 `TUTOR-ANIM`/`TUTOR-BADGE` 冲突），按 §8.4 压缩为一行摘要 + SPEC 引用。
+- Goal 2 的 `I18N-1..5` 与既有 `I18N` 批次（2026-12-03「英文文档分层与滞后基线」）**重号**；按 §8.3 取下一空闲前缀 `I18N-RT`，对应 I18N-RT-1..5。
+
+**WHY / 范围与决策**：
+- **先审计后补齐**：讨论稿硬约束明确不得直接重写 tutor；先输出「当前覆盖 vs 最新契约」差距表到 NOTES，再决定新增/更新条目。保持 14 模块结构（M95-1）、不改判定逻辑/持久化格式/快捷键/修仙境界体系、不新增 crate，条目数变化同步严格计数测试与 R16 口径。
+- **执行顺序建议**：两个 Goal 相互独立；讨论稿建议若均执行**先 I18N-RT 后 TUTOR-COVER**，使 tutor 新增条目直接用资源键，避免二次迁移。已写入 PLAN/TASKS 段首说明。
+- **运行时 i18n 与文档英文化分层**：既有 `SPEC I18N` 的 L0–L3 分层面向文档与 tutor 界面文字派生视图；`I18N-RT` 面向 UI 运行时字符串与 tutor 教学内容，中文为默认与唯一事实源、英文首译、新增语言=新增资源目录不改代码。不翻译 harness 文档，状态栏模式名保持英文大写（STATUSLINE-CONTRACT），进度按 tutor 稳定 ID 存储不受语言切换影响。选型（fluent-rs / rust-i18n 等）留 I18N-RT-1 核实许可证与维护状态后决定，不预先引入依赖。
+- **丢弃的 NOISE**：助手的 THINK / TOOL_SEARCH / TOOL_OPEN 轨迹、搜索结果摘要与客套性使用提醒；仅保留其中「两个 Goal 独立、建议先 i18n 后 tutor」这一影响 SEQ 的建议。
+
+**待定事项（需用户确认，按 AGENTS §2 不自行发明需求）**：
+1. 是否执行、执行哪一批与顺序；执行 I18N-RT 时需裁决既有 `[deferred]` 的 `I18N-4`（tutor 条目英文版）与 `I18N-5`（TUI 全面 i18n，原标 L3 暂不做）是关闭/替换还是保留并行。
+2. 讨论稿 I18N-4 的缺译回退链写「当前语言 → zh-CN → 显示 key」，而同稿硬约束写「不得显示 key 或 panic」；SPEC I18N-RT-4 按硬约束取「当前语言 → zh-CN、不 panic」，是否保留资源完全缺失时的裸 key 诊断兜底待定。
+3. 修仙境界名（入门/炼气/…真仙）英文资源中保留中文专有名词还是提供英文翻译（讨论稿明确由用户决定）。
+4. 具体 i18n crate 与资源格式（`.ftl` / `.yml` / `.json`）待 I18N-RT-1 选型核实后定。

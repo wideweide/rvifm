@@ -5111,3 +5111,55 @@ append_rules = [
 - 不把现有 musl aarch64 静态构建改为 static-pie（Android linker 接受度需真机实测，留后续评估）。
 - 不为特定终端写硬编码图形协议分支；协议差异仍由 `ratatui-image` 决定，本批仅调整「是否发起查询」的平台默认值。
 - 不把 Android NDK / `cargo-ndk` 加入编译期或运行期依赖（仅 CI 发布工具链）。
+
+## TUTOR-COVER — 向导全面覆盖最新功能（2026-12-31 DeepSeek 分享讨论蒸馏；待用户确认执行）
+
+**来源**：`https://chat.deepseek.com/share/iphgnvazrf13dlyvhx` 的 Goal 1（与 Goal 2 相互独立）。**蒸馏时基线核查**（`scripts/doc_metrics.py --json`）：14 模块 / 129 项 / 61/67 条命令（91.0%），未覆盖项为 `docker`/`ftp`/`thumbs`/`webdav` 与 `left`/`right`（`:archive left|right` 目标栏参数，非独立教学命令）；M95-1 曾点名的 `:view`/`:grep`/`:frecency`/`:link`/`:goto`/`:gitui` 已在历史批次补齐，不重复登记。目标是「用户需要知道的」最新功能行为均可学到，而非逐条对应契约。
+
+**MUST**
+
+1. **TUTOR-AUDIT 覆盖差距审计**：读 GUIDE 向导章节、TASKS 中 tutor 条目与 `assets/tutor/*.toml`，对照 COMMAND / SEARCH / VIEW / ARCHIVE / LIST / FRECENCY 六份契约（含 STATUSLINE 模式名映射）的状态 × 按键矩阵，在 NOTES 输出差距表（`| 功能/命令 | 所属契约 | 当前覆盖状态 | 建议归属模块 |`），区分「契约已定义但未覆盖」「已覆盖但描述过时」「命令覆盖缺口」三类，并明确「建议新增条目 / 建议更新条目」；本任务不修改代码。
+2. **TUTOR-FILL 补齐新增条目**：按审计建议分配到现有 14 模块（不新增模块），覆盖搜索视图（`:find`/`O` 的 S1/S2/S3、`zc` 折叠、鼠标、多选）、归档索引（`:archive-index` status/clear/retry、索引状态列、非运行容器只读若已落地）、命令模式（S4 参数面板、`Ctrl-Enter`、内置变量 `%f`/`%d`）、列表通用（Visual 选区高亮、Visual 下 `t`、删除后光标定位）、frecency Recent 模式与 `:recent`（若已落地）。每条含稳定 ID、所属模块、标题、操作说明、预期结果；键位与契约一致；条目数变化同步严格计数测试。
+3. **TUTOR-UPDATE 更新过时条目**：修正键位、面板名与行为语义变更；每条在 NOTES 记录「旧描述 → 新描述」与契约依据；更新后不得有条目与现行契约矛盾。
+4. **TUTOR-COMMAND-COVER 命令覆盖率补齐**：对照 COMMAND-CONTRACT 内置命令表补未覆盖命令条目（每条含命令名、用途、最小示例；不要求覆盖全部参数），覆盖率不低于当前 91.0% 基线，GUIDE 覆盖率数字与 `doc_metrics.py` 一致；若命令在契约中已定义但实际未实现，仅记 NOTES、不教学不存在的命令。
+5. **TUTOR-DOC 文档与验收同步**：更新 GUIDE 的模块数/条目数/覆盖率，ACCEPTANCE 补可手工执行的验收条目，NOTES 记录审计结论、新增/更新条目清单与覆盖率变化；`doc_metrics.py --json` 与 `harness_check.py` 十六条全绿。
+
+**SIMPLIFIED**
+
+- 不要求条目逐条对应契约，只要求用户需要知道的行为可学到。
+- 需真实终端才能验证的条目（图片协议、焦点事件）标 deferred，不阻塞其余条目。
+- 建议新增条目 >30 时可分批实现，每批在 NOTES 记录进度。
+
+**OUT_OF_SCOPE**
+
+- 不改变 tutor 判定逻辑、进度持久化格式、快捷键（Ctrl+Y/N/Q、Esc）与修仙境界体系（11 段徽章条）。
+- 不新增模块、不引入新 crate；复用现有 tutor 渲染/进度/境界组件。
+- 不跳过审计直接重写整个 tutor。
+
+**门禁**：每轮 L0 必过、L1 按 AGENTS §6.2 异步记录；不自动发版。
+
+## I18N-RT — TUI 运行时多语言框架（2026-12-31 DeepSeek 分享讨论蒸馏；待用户确认执行）
+
+**来源**：`https://chat.deepseek.com/share/iphgnvazrf13dlyvhx` 的 Goal 2。与既有 SPEC `I18N — 英文文档分层与滞后基线`（2026-12-03）**分属不同层**：既有 I18N-1..3 处理文档与 tutor 界面文字英文化；本批建立面向用户 UI 字符串与 tutor 教学内容的运行时 i18n 框架。既有 `[deferred]` 的 `I18N-4`（tutor 条目内容英文版）与 `I18N-5`（TUI 全面 i18n，原标 L3 暂不做）与本批 I18N-RT-2/3 重叠，用户确认执行本批时一并裁决关闭或替换，不重复实现。
+
+**MUST**
+
+1. **I18N-RT-1 选型与资源结构**：在 NOTES 记录 fluent-rs vs rust-i18n（或其它纯 Rust 方案）的选型理由、许可证、维护状态与 ratatui/TUI 兼容性，不自行实现翻译引擎、不引入 gettext 运行时；定义资源目录（如 `locales/zh-CN/ui.ftl`、`locales/en-US/ui.ftl`、`locales/zh-CN/tutor.ftl`、`locales/en-US/tutor.ftl`）与语言检测优先级 `[ui] language` > `LANG`/`LC_ALL` > `zh-CN`；GUIDE 说明 `[ui] language` 配置（默认 `"zh-CN"`）。
+2. **I18N-RT-2 UI 字符串外置（最小集）**：错误提示、状态栏提示、帮助页关键标题与分组名、确认框按钮/提示迁出渲染代码至 zh-CN（源）/ en-US（初稿）资源，渲染代码经资源键获取；未迁移硬编码标 TODO 列入后续批次。
+3. **I18N-RT-3 Tutor 内容多语言**：模块名、条目标题、操作说明、预期结果与引导文案从资源文件加载；稳定 ID 不随语言变化，进度按 ID 持久化不受语言切换影响；修仙境界名翻译策略（保留中文专有名词或提供英文翻译）在 NOTES 记录用户选择。
+4. **I18N-RT-4 语言解析与回退**：启动读 `[ui] language`，未设按 `LANG`/`LC_ALL` 推断，失败回退 `zh-CN`；缺译回退 `当前语言 → zh-CN`，不得 panic、不显示裸 key（讨论稿回退链末端「显示 key」与硬约束冲突，见 NOTES 待定事项）；修改配置在新会话生效，不要求热切换；GUIDE 说明切换方式、支持语言与回退规则。
+5. **I18N-RT-5 文档与验收同步**：GUIDE 增「语言设置」（配置项/支持语言/回退规则/新增语言=新增资源目录不改代码），ACCEPTANCE 补 I18N-RT-1..4 验收，NOTES 记录选型、资源结构、境界名决策与已迁移/未迁移清单；明确 `README.en.md`/`GUIDE.en.md` 是文档派生视图，与运行时 i18n 互不替代。
+
+**SIMPLIFIED**
+
+- 英文翻译由 Agent 生成初稿、用户审阅修正；帮助页全文翻译 deferred。
+- tutor 条目量大时可先迁移「模块名 + 条目标题」，操作说明/预期结果分批补。
+- 不要求运行期热切换语言。
+
+**OUT_OF_SCOPE**
+
+- 不翻译 harness 文档（AGENTS / SPEC / PLAN / TASKS / ACCEPTANCE / STATE / NOTES / 契约），英文文档不作为验收依据。
+- 不改变现有键位、模式名（状态栏模式名保持英文大写，见 STATUSLINE-CONTRACT）、判定逻辑与持久化格式。
+- 不引入重量级框架（gettext 运行时）；不自动发版。
+
+**门禁**：每轮 L0 必过、L1 异步记录；`harness_check.py` 十六条全绿；`[ui] language` 默认解析 `"zh-CN"`，语言推断、缺译回退与切换有自动化测试。

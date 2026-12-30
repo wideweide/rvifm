@@ -3096,3 +3096,19 @@
 - [x] AT-2 Android/Termux 默认不做图片协议查询、直接 halfblocks；`RVIFM_IMAGE_PROTOCOL_QUERY=1|true|on` 显式开启，`image_protocol_query=false` 与 `0|false|off` 始终关闭，其余平台默认不变（纯函数回归）。
 - [x] AT-3 README 平台支持、GUIDE 安装与 `:help` 记录 Android aarch64 归档原生运行及旧版 musl 归档的 `qemu-aarch64` wrapper、`RVIFM_IMAGE_PROTOCOL_QUERY=0` 用法。
 - [x] AT-1/AT-4 release CI 增加 `aarch64-linux-android` PIE（ET_DYN + INTERP + 16KB 页对齐）腿、ELF 断言与 4 归档校验；**真实 Android/Termux 设备执行与下次 tag 发布产物核验为人工验收 deferred**。
+
+## 306. TUTOR-COVER — 向导全面覆盖最新功能（见 SPEC TUTOR-COVER / `doc_metrics.py`；待确认执行）
+
+- [ ] TUTOR-AUDIT NOTES 含完整差距表（功能/命令 × 契约 × 覆盖状态 × 归属模块）并区分新增/更新两类（待确认执行）
+- [ ] TUTOR-FILL 新增条目在 tutor 可渲染判定、键位与对应契约一致、严格计数测试通过（待确认执行）
+- [ ] TUTOR-UPDATE 过时条目全部更新且无与现行契约矛盾的条目（待确认执行）
+- [ ] TUTOR-COMMAND-COVER 命令覆盖率 ≥91.0% 基线且 GUIDE 数字与 `doc_metrics.py` 一致（待确认执行）
+- [ ] TUTOR-DOC GUIDE / ACCEPTANCE / NOTES 一致，`harness_check.py` 十六条绿（待确认执行）
+
+## 307. I18N-RT — TUI 运行时多语言框架（见 SPEC I18N-RT / STATUSLINE-CONTRACT；待确认执行）
+
+- [ ] I18N-RT-1 NOTES 有选型（许可证/维护/兼容性）、资源目录结构与检测优先级记录；`[ui] language` 默认解析 `"zh-CN"`（待确认执行）
+- [ ] I18N-RT-2 错误提示/状态栏/确认框/帮助关键标题从 zh-CN 与 en-US 资源读取，切 `[ui] language` 新会话生效，缺译回退中文（待确认执行）
+- [ ] I18N-RT-3 tutor 在 zh-CN/en-US 下均可渲染判定、切换语言进度不丢失、稳定 ID 不变（待确认执行）
+- [ ] I18N-RT-4 `[ui] language = "en-US"` 与 `LANG=en_US.UTF-8` 推断均生效、无匹配回退中文、不 panic（待确认执行）
+- [ ] I18N-RT-5 GUIDE 语言设置章节与 ACCEPTANCE / NOTES 一致；明确新增语言=新增资源目录不改代码、`README.en.md` 为文档派生视图（待确认执行）

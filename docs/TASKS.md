@@ -2878,3 +2878,23 @@
 - [x] ANDROID-TERMUX-1-2 Android/Termux 图片协议查询默认 halfblocks + 显式 env 覆盖与回归（见 SPEC AT-2；2026-12-30 完成：`android_termux_protocol_query_defaults_off_with_opt_in`）。
 - [x] ANDROID-TERMUX-1-3 release CI 新增 `aarch64-linux-android` PIE 目标、ELF 断言与归档数 4（见 SPEC AT-1；2026-12-30/31 完成：NDK r27c 本地 debug/release 交叉编译 + `DYN`/`INTERP`/`0x4000` 断言实测通过）。
 - [x] ANDROID-TERMUX-1-4 README/GUIDE/help Termux 原生与 `qemu-aarch64` wrapper 说明 + 文档同步（见 SPEC AT-3/AT-4；2026-12-31 完成）。
+
+## TUTOR-COVER — 向导全面覆盖最新功能（2026-12-31 DeepSeek 分享讨论蒸馏；见 SPEC TUTOR-COVER 节，待确认）
+
+> 来源：`https://chat.deepseek.com/share/iphgnvazrf13dlyvhx`（Goal 1）。蒸馏基线 `doc_metrics.py`：14 模块 129 项、61/67（91.0%）；M95-1 点名命令已补齐，不重复登记。顺序：TUTOR-AUDIT → TUTOR-FILL → TUTOR-UPDATE → TUTOR-COMMAND-COVER → TUTOR-DOC。编号检查：`TUTOR-COVER` 前缀在 docs/ 与 src/ 零命中，不与 TUTOR-ANIM/TUTOR-BADGE 冲突。
+
+- [ ] TUTOR-AUDIT 对照 6 份契约审计 tutor 覆盖差距并输出差距表到 NOTES（不改代码；见 SPEC TUTOR-COVER 1）
+- [ ] TUTOR-FILL 按审计建议在现有 14 模块补齐新增条目并同步严格计数测试（见 SPEC TUTOR-COVER 2）
+- [ ] TUTOR-UPDATE 修正过时条目描述并在 NOTES 记录「旧 → 新」与契约依据（见 SPEC TUTOR-COVER 3）
+- [ ] TUTOR-COMMAND-COVER 补齐未覆盖命令条目并同步 GUIDE 覆盖率数字（见 SPEC TUTOR-COVER 4）
+- [ ] TUTOR-DOC 同步 GUIDE / ACCEPTANCE / NOTES 与文档计数门禁（见 SPEC TUTOR-COVER 5）
+
+## I18N-RT — TUI 运行时多语言框架（2026-12-31 DeepSeek 分享讨论蒸馏；见 SPEC I18N-RT 节，待确认）
+
+> 来源：`https://chat.deepseek.com/share/iphgnvazrf13dlyvhx`（Goal 2）。编号冲突检查：讨论稿 I18N-1..5 与既有 I18N 批次（英文文档分层）重号，改取空闲前缀 `I18N-RT`；与既有 `[deferred]` 的 I18N-4/I18N-5 重叠待确认执行时一并裁决。两批独立，若均执行建议先 I18N-RT 后 TUTOR-COVER（新增 tutor 条目直接用资源键，避免二次迁移）。顺序：I18N-RT-1 → 2 → 3 → 4 → 5。
+
+- [ ] I18N-RT-1 i18n crate 选型、资源目录结构与 `[ui] language` 检测优先级登记（见 SPEC I18N-RT 1）
+- [ ] I18N-RT-2 错误提示/状态栏/帮助标题/确认框 UI 文案外置到 zh-CN/en-US 资源（见 SPEC I18N-RT 2）
+- [ ] I18N-RT-3 tutor 模块名与条目内容多语言化且稳定 ID 进度不变（见 SPEC I18N-RT 3）
+- [ ] I18N-RT-4 语言解析、缺译回退与 GUIDE 语言设置说明（见 SPEC I18N-RT 4）
+- [ ] I18N-RT-5 文档与验收同步，明确与 `README.en.md` 派生视图互不替代（见 SPEC I18N-RT 5）
