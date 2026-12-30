@@ -2,11 +2,11 @@
 
 > 本文件是中断恢复的锚点：只回答“现在跑到哪、下一步是什么”。需求定义见 [SPEC.md](SPEC.md)，任务清单见 [TASKS.md](TASKS.md)，决策理由见 [NOTES.md](NOTES.md)，评估结论见 [REVIEW.md](REVIEW.md)。历史批次详情见 TASKS / NOTES 与 git log，本文件不累积流水账。
 
-- **更新时间**：2026-12-30（ANDROID-TERMUX-1 蒸馏启动；已按最新 HEAD 同步上游）
+- **更新时间**：2026-12-30（ANDROID-TERMUX-1-2 完成；已按最新 HEAD 同步上游）
 - **完成口径**：任务列表清空指 `docs/TASKS.md` 中所有任务全部勾选或明确 `deferred`（AGENTS §3 停止条件 4）；此时输出收尾报告并停止，不自动 bump/tag/Release/publish（SPEC REL-8）。M0–M126 及此前维护批次已完成关闭；**v1.7.0 已发布（GitHub Release 三 musl 归档 + SHA256SUMS，2026-12-25；crates.io 仍停 1.6.0）**。
 - **当前阶段**：**ANDROID-TERMUX-1 执行中**（Android/Termux 原生 PIE 发布目标、协议查询平台默认关闭、旧版 qemu wrapper 说明）；M0–M126 及此前维护批次已关闭，详见 TASKS / NOTES / git log。
-- **已完成**：CMD-UX-A + B1/B2/B3 完成；ANDROID-TERMUX-1-1 文档先行完成（L0 DOC-ONLY）。
-- **当前任务**：ANDROID-TERMUX-1-2（Android/Termux 图片协议查询默认 halfblocks + 回归）。
+- **已完成**：CMD-UX-A + B1/B2/B3 完成；ANDROID-TERMUX-1-1 文档先行、1-2 协议查询平台默认完成（全量 L0 通过，1361 lib + 14 CLI）。
+- **当前任务**：ANDROID-TERMUX-1-3（`aarch64-linux-android` release CI PIE 目标）。
 - **下一步**：右栏 `gc`、短路径标签、冲突 `r`/`n`、PO1-M、SCN-M 已人工验证通过；剩余人工项 DUI-MERGE-M；crates.io 是否发布、是否发起 I18N-TRANSLATE 由用户决定。
 - **阻塞项**：无（自动化环境无真实 Docker daemon / 真实终端，相关验收按人工 deferred 记录）。
 - **预算**：控制原则见 AGENTS §3（一轮一任务、只注入相关 SPEC 片段、同一任务 3 轮不过验收即 deferred、预算不足时按 MDO 落地并暂停）。

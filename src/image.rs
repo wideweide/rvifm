@@ -605,9 +605,31 @@ pub struct ImageEngine {
     cell_size: std::cell::Cell<FontSize>,
 }
 
+/// ANDROID-TERMUX-1 / AT-2：是否发起 `ratatui-image` 的原生协议查询（纯函数）。
+/// 优先级：配置关闭 / env 显式 opt-out → 关闭；env 显式 opt-in → 开启；
+/// 否则 Android（`target_os = "android"`）与 Termux（`$TERMUX_VERSION`）默认关闭，
+/// 直接 halfblocks——避免 qemu-user/tmux 下 `Picker::from_query_stdio()` 吞掉首次按键。
+fn protocol_query_allowed(
+    config_allow: bool,
+    env_query: Option<&std::ffi::OsStr>,
+    is_android: bool,
+    termux_version: Option<&std::ffi::OsStr>,
+) -> bool {
+    if !config_allow {
+        return false;
+    }
+    let env = env_query.map(|v| v.to_string_lossy().to_ascii_lowercase());
+    match env.as_deref() {
+        Some("0" | "false" | "off") => false,
+        Some("1" | "true" | "on") => true,
+        _ => !(is_android || termux_version.is_some()),
+    }
+}
+
 /// M60/M59 用户确认：默认做一次带超时的原生协议查询（tmux/screen 下也查），
 /// 失败由 ratatui-image 回退 halfblocks。仅 `RVIFM_IMAGE_PROTOCOL_QUERY=0/false/off`
-/// 显式禁用（避免复用器中无响应时的启动等待）。纯函数便于测试。
+/// 显式禁用（避免复用器中无响应时的启动等待）；Android/Termux 另由
+/// `protocol_query_allowed` 默认关闭（可显式 opt-in）。纯函数便于测试。
 fn should_query_protocol(
     _tmux: Option<&std::ffi::OsStr>,
     _sty: Option<&std::ffi::OsStr>,
@@ -663,13 +685,14 @@ impl ImageEngine {
         if !config_allow || !std::io::stdout().is_tty() {
             return Self::halfblocks();
         }
-        let allow = match std::env::var_os("RVIFM_IMAGE_PROTOCOL_QUERY") {
-            Some(v) => {
-                let v = v.to_string_lossy().to_ascii_lowercase();
-                !matches!(v.as_str(), "0" | "false" | "off")
-            }
-            None => true,
-        };
+        let env_query = std::env::var_os("RVIFM_IMAGE_PROTOCOL_QUERY");
+        let termux_version = std::env::var_os("TERMUX_VERSION");
+        let allow = protocol_query_allowed(
+            config_allow,
+            env_query.as_deref(),
+            cfg!(target_os = "android"),
+            termux_version.as_deref(),
+        );
         let tmux = std::env::var_os("TMUX");
         let sty = std::env::var_os("STY");
         let allow_query = should_query_protocol(
@@ -973,6 +996,41 @@ mod tests {
         assert_eq!(small.height(), 10);
         let unchanged = decode_for_preview(&path, 512).unwrap();
         assert_eq!(unchanged.width(), 200);
+    }
+
+    #[test]
+    fn android_termux_protocol_query_defaults_off_with_opt_in() {
+        use std::ffi::OsStr;
+        let termux = Some(OsStr::new("googleplay.2026.10.09"));
+        // 普通平台保持默认查询。
+        assert!(protocol_query_allowed(true, None, false, None));
+        // Android / Termux 默认直接 halfblocks（避免 qemu/tmux 下吞首次按键）。
+        assert!(!protocol_query_allowed(true, None, true, None));
+        assert!(!protocol_query_allowed(true, None, false, termux));
+        // 显式 opt-in 覆盖平台默认。
+        for on in ["1", "true", "on", "TRUE"] {
+            assert!(protocol_query_allowed(
+                true,
+                Some(OsStr::new(on)),
+                true,
+                termux
+            ));
+        }
+        // 配置关闭与显式 opt-out 始终关闭。
+        assert!(!protocol_query_allowed(
+            false,
+            Some(OsStr::new("1")),
+            true,
+            termux
+        ));
+        for off in ["0", "false", "off"] {
+            assert!(!protocol_query_allowed(
+                true,
+                Some(OsStr::new(off)),
+                false,
+                None
+            ));
+        }
     }
 
     #[test]
