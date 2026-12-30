@@ -604,6 +604,22 @@ ibus_english_engine = "xkb:us::eng" # IBus 英文键盘引擎回退标识
 probe = "focused"              # 周期探测策略：focused（默认）/ always / off
 ```
 
+### 语言设置（`[ui] language`）
+
+界面语言优先级：`[ui] language` > 环境变量 `LANG` / `LC_ALL` > 默认 `zh-CN`。
+中文为默认与唯一事实源，英文为首个派生语言；缺译回退中文，不显示裸 key、不 panic。
+状态栏模式名保持英文大写（见 `STATUSLINE-CONTRACT`），不随语言切换。
+
+```toml
+[ui]
+language = "en-US"   # 或 "zh-CN"；不配置时按 LANG/LC_ALL 推断，推断失败回退 zh-CN
+```
+
+资源文件位于仓库 `locales/`（TOML，按 `<语言>.<域>.toml` 命名，如
+`locales/zh-CN.ui.toml` / `locales/en-US.ui.toml` / `locales/zh-CN.tutor.toml`
+/ `locales/en-US.tutor.toml`）；新增语言只需新增对应语言的两个资源文件，不改代码。
+`README.en.md` / `GUIDE.en.md` 是文档派生视图，与运行时界面语言互不替代。
+
 Linux 下离开文本输入模式进入 Normal 时，rvifm 会保存当前输入法状态并切到英文；
 重新进入命令、搜索、过滤、重命名等文本输入模式时恢复之前的状态。Fcitx/Fcitx5
 优先停用当前输入法状态以保留所选引擎；IBus 使用配置的英文 engine 后再恢复原

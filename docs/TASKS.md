@@ -1444,8 +1444,8 @@
 - [x] I18N-1 `README.en.md` 头部加翻译基线注释 + 中文 README 加英文入口（2026-12-03：WIP `84b2390` + 本次补基线，已验收）
 - [x] I18N-2 `doc_metrics.py --json` 输出 `version` + 英文档基线 hash；R16 校验版本/过期数字/入口链接，英文档不进指标扫描（2026-12-03：harness 十六条全绿）
 - [x] I18N-3 `GUIDE.en.md` + tutor 界面文字英文化（第一梯队完整版，头部标基线 `@ 5950253`；2026-12-03：tutor.rs 沙箱提示/错误消息英文化 + GUIDE.en.md 从 267 行补齐到 438 行，覆盖完整修仙境界表 + §13 详细命令表 + Later additions M99–M124 完整翻译 + TUTOR-BADGE 视觉规格）
-- [deferred] I18N-4 tutor 126 项条目内容英文版（第二梯队，等 L1 稳定且有国际用户反馈后再做）（2026-12-19 审计：仍有效；待 L1 稳定且有国际用户反馈后开展）
-- [deferred] I18N-5 TUI 全面 i18n：`help.txt`/状态消息/配置模板（L3，另立里程碑）（2026-12-19 审计：仍有效；依赖另立 L3 里程碑）
+- [x] I18N-4 tutor 126 项条目内容英文版（**2026-12-31 用户裁决：由 I18N-RT-3 取代并关闭**，不重复实现；原第二梯队 deferred）
+- [x] I18N-5 TUI 全面 i18n：`help.txt`/状态消息/配置模板（**2026-12-31 用户裁决：由 I18N-RT-2 取代并关闭**，不重复实现；原 L3 deferred）
 
 ## SORT — 排序弹窗、归档返回保持与每 pane 持久化（2026-12-03 蒸馏，见 SPEC SORT 节；**用户指令优先批次**）
 
@@ -2561,7 +2561,7 @@
 - [x] DOCKER-UI-5-7 Tab 焦点切换与左右双栏交互（2026-12-27 由 DOCKER-UI-6 关闭：无预览 `Tab` 退出容器列表覆盖层并聚焦对侧目录栏，不再把列表搬到另一栏）。
 - [x] DOCKER-UI-5-8 `w` 预览容器支持 j/k 切换并预览下一个容器。
 - [deferred] DOCKER-UI-5-9 避免卡死：stats 采样与外部命令不阻塞 UI / 超时处理。
-- [ ] DOCKER-UI-5-M 真实 Docker daemon 与真实终端复验（人工验收 deferred）。
+- [deferred] DOCKER-UI-5-M 真实 Docker daemon 与真实终端复验（人工验收 deferred）。
 
 ## CI-FIX-12 — 发版前跨平台测试失败修复（2026-12-25，L2 门禁；见 NOTES「CI-FIX-12」）
 
@@ -2893,7 +2893,7 @@
 
 > 来源：`https://chat.deepseek.com/share/iphgnvazrf13dlyvhx`（Goal 2）。编号冲突检查：讨论稿 I18N-1..5 与既有 I18N 批次（英文文档分层）重号，改取空闲前缀 `I18N-RT`；与既有 `[deferred]` 的 I18N-4/I18N-5 重叠待确认执行时一并裁决。两批独立，若均执行建议先 I18N-RT 后 TUTOR-COVER（新增 tutor 条目直接用资源键，避免二次迁移）。顺序：I18N-RT-1 → 2 → 3 → 4 → 5。
 
-- [ ] I18N-RT-1 i18n crate 选型、资源目录结构与 `[ui] language` 检测优先级登记（见 SPEC I18N-RT 1）
+- [x] I18N-RT-1 i18n crate 选型、资源目录结构与 `[ui] language` 检测优先级登记（见 SPEC I18N-RT 1；2026-12-31 完成：选定 rust-i18n 4.2.4 + TOML `<locale>.<domain>.toml`，`UiConfig::language: Option<String>` 与默认回退 `"zh-CN"`、GUIDE 语言设置段，回归 2 项）
 - [ ] I18N-RT-2 错误提示/状态栏/帮助标题/确认框 UI 文案外置到 zh-CN/en-US 资源（见 SPEC I18N-RT 2）
 - [ ] I18N-RT-3 tutor 模块名与条目内容多语言化且稳定 ID 进度不变（见 SPEC I18N-RT 3）
 - [ ] I18N-RT-4 语言解析、缺译回退与 GUIDE 语言设置说明（见 SPEC I18N-RT 4）

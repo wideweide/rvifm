@@ -13,6 +13,8 @@ ignore_case_sort = true
 [ui]
 # 主题名：opaline 内置主题，或 ~/.config/rvifm/themes/ 下的用户主题
 theme = "gruvbox-dark"
+# 界面语言：zh-CN（默认）| en-US；不设置时按 LANG/LC_ALL 推断，失败回退 zh-CN
+# language = "zh-CN"
 # 外部命令 / shell 在 tmux/screen 新窗口执行（无复用器时回退当前 pane）
 terminal_in_new_window = true
 # M54 ZKEY-4：zt/zb 视口定位时顶部/底部留白（默认 0）

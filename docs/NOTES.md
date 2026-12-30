@@ -5722,8 +5722,22 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **运行时 i18n 与文档英文化分层**：既有 `SPEC I18N` 的 L0–L3 分层面向文档与 tutor 界面文字派生视图；`I18N-RT` 面向 UI 运行时字符串与 tutor 教学内容，中文为默认与唯一事实源、英文首译、新增语言=新增资源目录不改代码。不翻译 harness 文档，状态栏模式名保持英文大写（STATUSLINE-CONTRACT），进度按 tutor 稳定 ID 存储不受语言切换影响。选型（fluent-rs / rust-i18n 等）留 I18N-RT-1 核实许可证与维护状态后决定，不预先引入依赖。
 - **丢弃的 NOISE**：助手的 THINK / TOOL_SEARCH / TOOL_OPEN 轨迹、搜索结果摘要与客套性使用提醒；仅保留其中「两个 Goal 独立、建议先 i18n 后 tutor」这一影响 SEQ 的建议。
 
-**待定事项（需用户确认，按 AGENTS §2 不自行发明需求）**：
-1. 是否执行、执行哪一批与顺序；执行 I18N-RT 时需裁决既有 `[deferred]` 的 `I18N-4`（tutor 条目英文版）与 `I18N-5`（TUI 全面 i18n，原标 L3 暂不做）是关闭/替换还是保留并行。
-2. 讨论稿 I18N-4 的缺译回退链写「当前语言 → zh-CN → 显示 key」，而同稿硬约束写「不得显示 key 或 panic」；SPEC I18N-RT-4 按硬约束取「当前语言 → zh-CN、不 panic」，是否保留资源完全缺失时的裸 key 诊断兜底待定。
-3. 修仙境界名（入门/炼气/…真仙）英文资源中保留中文专有名词还是提供英文翻译（讨论稿明确由用户决定）。
-4. 具体 i18n crate 与资源格式（`.ftl` / `.yml` / `.json`）待 I18N-RT-1 选型核实后定。
+**用户确认（2026-12-31，同日）**：两批均执行、顺序 `I18N-RT` → `TUTOR-COVER`、登记后自动续轮；三项待定裁决均采纳建议：
+1. 既有 `[deferred]` 的 `I18N-4`（tutor 条目英文版）与 `I18N-5`（TUI 全面 i18n，原标 L3 暂不做）由 `I18N-RT-2/3` 取代并关闭，不重复实现（随两批收尾时在 TASKS/SPEC 对应条目标注取代关系）。
+2. 缺译回退固定为 `当前语言 → zh-CN`，不显示裸 key、不 panic；资源整体缺失时仅在 stderr 输出可读诊断。
+3. 修仙境界名（入门/炼气/…真仙）在英文资源中保留中文专有名词，仅提供英文释义而非替换。
+
+### 2026-12-31 I18N-RT-1 选型决策（TUI 运行时多语言框架）
+
+**选型：`rust-i18n = 4.2.4`（MIT，纯 Rust）**，资源格式选 TOML（`locales/<locale>.<domain>.toml`，`_version = 1` 分语言目录合并）。
+
+| 候选 | 许可 / 维护 | 依赖与模型 | 结论 |
+|---|---|---|---|
+| `rust-i18n 4.2.4` | MIT（deny.toml 白名单）；2026-09-29 更新，约 757 万下载、近期约 390 万，活跃 | 编译期 codegen 嵌入全部资源，`t!` 宏 + `rust_i18n::set_locale()` 运行时切换；支持 `fallback = "zh-CN"` 与 YAML/JSON/TOML；正常依赖仅 `rust-i18n-macro`/`rust-i18n-support`/`smallvec`，build-dep `globwalk`/`regex` 已在树；零 C binding、零运行时文件 IO | **采纳** |
+| `fluent-rs`（`fluent-bundle 0.16.0` + `fluent-syntax 0.12.0`） | Apache-2.0 OR MIT（白名单）；2025-05-22 最后更新，维护低频 | 需手工加载 FTL bundle，传递依赖 `fluent-langneg`/`intl-memoizer`/`intl_pluralrules`/`unic-langid`/`self_cell`；ICU 复数与选择器能力强 | 不采纳：rvifm UI/教程以静态短句与变量插值为主，不需要完整 ICU 复数引擎，依赖树与手工 bundle 成本过高 |
+
+**理由与边界**：符合「中文唯一事实源、缺译回退中文、新增语言只加资源文件不改代码、不自行实现翻译引擎、不引入 gettext 运行时」。`i18n!("locales", fallback = "zh-CN")` 的 fallback 链与用户确认的回退裁决一致；crate 实际加入与 `t!()` 接线在 I18N-RT-2 执行，避免本轮引入未使用依赖。
+
+**资源结构与检测优先级（已写入 GUIDE §11 与 SPEC I18N-RT）**：
+`locales/zh-CN.ui.toml`、`locales/en-US.ui.toml`、`locales/zh-CN.tutor.toml`、`locales/en-US.tutor.toml`；
+语言检测 `[ui] language`（`UiConfig::language: Option<String>`，未配置为 `None`）> `LANG` / `LC_ALL` > `zh-CN`；`language_or_default()` 提供默认 `"zh-CN"`。默认模板 `assets/config.default.toml` 中 `language` 保留为注释示例，避免新用户被硬写 `zh-CN` 而遮蔽 `LANG` 推断。

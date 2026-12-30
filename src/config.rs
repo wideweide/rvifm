@@ -355,6 +355,10 @@ pub struct UiConfig {
     /// DOCKER-UI-3（§10.3）：容器列表 `yc` 复制完整 64 位 ID（false=默认短 ID）。
     #[serde(default)]
     pub docker_full_id: bool,
+    /// I18N-RT-1：`[ui] language` 界面语言（如 `"zh-CN"` / `"en-US"`）。
+    /// `None` = 未显式配置，启动按 `LANG`/`LC_ALL` 推断，推断失败回退 `"zh-CN"`。
+    #[serde(default)]
+    pub language: Option<String>,
 }
 
 /// M39-6：主区布局模式——`[ui] layout`。
@@ -402,6 +406,11 @@ impl UiConfig {
             .and_then(LayoutMode::parse)
             .unwrap_or_default()
     }
+
+    /// I18N-RT-1：未配置语言时的默认回退值（中文为默认与唯一事实源）。
+    pub fn language_or_default(&self) -> &str {
+        self.language.as_deref().unwrap_or("zh-CN")
+    }
 }
 
 impl Default for UiConfig {
@@ -428,6 +437,7 @@ impl Default for UiConfig {
             preview_debounce_ms: 100,
             command_mode_force_ascii: true,
             docker_full_id: false,
+            language: None,
         }
     }
 }
@@ -1086,6 +1096,21 @@ fn default_narrow_list_mode() -> String {
 mod tests {
     use super::*;
     use tempfile::TempDir;
+
+    #[test]
+    fn i18n_rt_1_language_defaults_to_zh_cn() {
+        let parsed: Config = toml::from_str("[ui]\nicons = true\n").unwrap();
+        assert_eq!(parsed.ui.language, None);
+        assert_eq!(parsed.ui.language_or_default(), "zh-CN");
+        assert_eq!(Config::default().ui.language_or_default(), "zh-CN");
+    }
+
+    #[test]
+    fn i18n_rt_1_language_parses_explicit_value() {
+        let parsed: Config = toml::from_str("[ui]\nlanguage = \"en-US\"\n").unwrap();
+        assert_eq!(parsed.ui.language.as_deref(), Some("en-US"));
+        assert_eq!(parsed.ui.language_or_default(), "en-US");
+    }
 
     #[test]
     fn missing_file_yields_default() {
