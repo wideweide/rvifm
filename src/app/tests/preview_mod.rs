@@ -5464,3 +5464,78 @@ fn docker_ui_9_rapid_scroll_final_preview_matches_highlight() {
     assert!(!all.contains("docs/"), "不残留旧目录条目: {all}");
     crate::app::exec::cleanup_temp_opens(&mut state);
 }
+
+#[test]
+fn fix_long_line_perf_1_single_lowercase_and_wrap_chunks() {
+    // 超大单行（200KB）多匹配：单次 lowercasing 扫描，不再每匹配重扫剩余整行。
+    let line = "abcd needle ".repeat(16_000);
+    let ranges = crate::tab::line_match_ranges(&line, "needle");
+    assert_eq!(ranges.len(), 16_000, "所有出现次数都应命中");
+    assert_eq!(&line[ranges[0].0..ranges[0].1], "needle");
+
+    // 软换行：逻辑行不变，显示行按内容宽度切分并携带 (物理行, 段序号) 映射。
+    let (disp, map) = crate::app::wrap_plain_lines(&["abcdefghij".to_owned(), "xy".to_owned()], 4);
+    assert_eq!(disp, vec!["abcd", "efgh", "ij", "xy"]);
+    assert_eq!(map, vec![(0, 0), (0, 1), (0, 2), (1, 0)]);
+}
+
+#[test]
+fn fix_long_line_wrap_1_render_second_chunk_on_scroll() {
+    let tmp = TempDir::new().unwrap();
+    let path = tmp.path().join("long.html");
+    let long = format!("<script>var x = '{}';</script>", "A".repeat(260));
+    fs::write(&path, &long).unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.active_tab_mut().view_mode = true;
+    state.active_tab_mut().preview_focus = true;
+    state.active_tab_mut().viewer = Some(crate::tab::ViewerState::default());
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 24)).unwrap();
+    terminal
+        .draw(|f| {
+            crate::app::preview::render_view_path(
+                f,
+                &state,
+                &path,
+                ratatui::layout::Rect::new(0, 0, 50, 20),
+                None,
+            )
+        })
+        .unwrap();
+
+    // 默认 wrap_lines=true：应有多个显示行（含续行），滚动到第二显示行可见后半段。
+    assert!(state.ensure_preview_wrap(&path, 42));
+    let guard = state.preview_wrap.borrow();
+    let (_, _, disp, _) = guard.as_ref().unwrap();
+    assert!(
+        disp.len() >= 6,
+        "超长单行应软换行为多个显示行: {}",
+        disp.len()
+    );
+    assert!(
+        state
+            .preview_focus_lines()
+            .is_some_and(|l| l.len() == disp.len())
+    );
+    drop(guard);
+
+    state.active_tab_mut().viewer.as_mut().unwrap().scroll = 2;
+    terminal
+        .draw(|f| {
+            crate::app::preview::render_view_path(
+                f,
+                &state,
+                &path,
+                ratatui::layout::Rect::new(0, 0, 50, 20),
+                None,
+            )
+        })
+        .unwrap();
+    let buf = terminal.backend().buffer().clone();
+    let mut screen = String::new();
+    for y in 0..20u16 {
+        for x in 0..50u16 {
+            screen.push_str(buf[(x, y)].symbol());
+        }
+    }
+    assert!(screen.contains('A'), "滚动到续行应可见超长行右侧内容");
+}

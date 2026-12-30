@@ -5629,3 +5629,17 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 **SEARCH-COUNT-N（数字前缀 n/N）**：当前目录 `run_search`、查看器 `n/N` 拦截、查看器搜索输入 `n/N`、Docker 列表 `n/N`、帮助视图 `n/N` 均未消费数字前缀；LiveFind S2 与 `o` 列表 Normal 未绑定列表级 `n/N`。统一为 `Nn`/`NN` 重复对应次数（vim/vifm 习惯），覆盖目录、o、O/:find/:grep、Docker 列表、查看器与帮助视图。
 
 **2026-12-30 人工验证登记**：右栏 `gc` 关闭标签、短路径标签（未命名 basename / 同名 `parent/basename` 消歧、`:tabnew`/`gn` 不继承 tabname）、粘贴冲突 `r` 交互式人工命名与 `n` 自动数字序号重命名均人工验证通过（FIX-TAB-CLOSE-PANIC-1 / TAB-UX-1 / PASTE-RENAME-1）；仅登记文档，无代码或测试变更。
+
+### 2026-12-30 FIX-INCSEARCH-FIRST-1 / FIX-LONG-LINE-PERF-1 / FIX-LONG-LINE-WRAP-1
+
+**人工反馈**：
+1. `/home/dlt/Downloads` 执行 `SM`（mtime 倒序）后 `test/` 排第一；输入 `/test` 时 CurSearch 高亮非首个匹配、状态栏 `2/12`、回车定位第 2 项（预期 `1/12` 与首个 `test/`）。
+2. 大文件 `yzw-login.html`（含超大单行 JS）`w` 等待数秒、Tab 入预览后 `j/k/gg/G` 与 `/`+`n/N` 慢甚至卡死；更大的 `ACCEPTANCE.md` 无此问题。另：长行不换行，右侧视口外内容不可见，建议对齐 vim/viewer 自动换行。
+
+**复现与根因**：
+1. **incsearch 跳过当前匹配**：`src/app/exec.rs::live_search_jump` 使用 `find_match_in(entries, query, origin + 1, true)`；光标已在 `origin=0`（`test/`）时从 1 开始环绕，落到第 2 个匹配（`2/12`）。`submit_search` 已有 `on_match` 保留逻辑，但输入期已跳走。改为从 `origin`（含当前项）起查找，对齐 vifm 习惯。
+2. **超大单行性能**：
+   - `src/tab.rs::line_match_ranges` 在 while 循环中每次对 `&line[offset..]` 调 `match_range`（内部 `to_lowercase()`），单行 N 个匹配 → O(N × 行长度) 反复分配；超大单行 JS 命中多时每帧数 GB 分配，直接卡死。
+   - `src/app/preview.rs::render_view_path` 文本分支每帧对**全文件所有行**调用 `all_match_occurrences`；`render_text_viewer_lines` 对可见行调 `Highlighter::highlight_line(line)`，syntect 处理整条超大单行而非仅视口宽度内容；`Tab::viewer_lines()` 在查看区 `n/N` 时每次全量 `std::fs::read`。
+   - MD 文件行短、匹配稀疏，故无此现象——根因是**单行长度 × 每匹配重复 lowercasing / 全行 syntect**，而非 HTML 文件类型本身。
+3. **长行不可见**：`render_text_viewer_lines` 把 `display` 截为 `width` 字符且无软换行，右侧内容无法通过滚动查看（仅搜索命中时有水平窗口）。对齐 vim/viewer 增加自动换行（软换行，逻辑行不变、显示行可滚动）。

@@ -96,6 +96,8 @@ fn fix_curseatch_view_2_long_line_match_shifted_into_viewport() {
     fs::write(&path, &long).unwrap();
     let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
     state.config.ui.layout = Some("single".to_owned());
+    // FIX-LONG-LINE-WRAP-1：本用例验证 nowrap 水平窗口；wrap 默认开启时改走软换行显示。
+    state.config.preview.wrap_lines = false;
     state.active_tab_mut().viewer = Some(crate::tab::ViewerState {
         path: Some(path.clone()),
         query: Some("NEEDLE".to_owned()),

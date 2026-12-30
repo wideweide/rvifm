@@ -3030,3 +3030,9 @@
 - [x] STA-1 目录/o/O/:find/:grep/查看器/Docker/帮助视图统一 `search`/`cur_search` 两级样式（`search_token_all_cur_search_distinct_from_search`；2026-12-30 完成）。
 - [x] SCN-1 上述场景 `3n`/`3N` 按数字前缀重复跳转，语义与 vim/vifm 一致（`search_count_n_directory_three_steps`、`search_count_n_live_find_and_docker`；2026-12-30 完成；真实终端复验 deferred SCN-M）。
 - [x] STA/SCN-2 回归与契约/文档同步，L0 全过（2026-12-30）；真实终端复验人工 deferred（SCN-M）。
+
+## 293. FIX-INCSEARCH-FIRST-1 / FIX-LONG-LINE-PERF-1 / FIX-LONG-LINE-WRAP-1 — 搜索首匹配与超大单行预览优化（见 SPEC 同名节 / VIEW-CONTRACT）
+
+- [x] ISF-1 `/` incsearch 从当前条目起含当前项查找，`test/` 首项命中显示 `1/N`、回车定位首项（`fix_incsearch_first_1_current_entry_is_first_match`；2026-12-30 完成）。
+- [x] LLP-1 超大单行多匹配不再 O(N×长度)，预览 occurrence 与 syntect 仅覆盖可见行/可见窗口（`fix_long_line_perf_1_single_lowercase_and_wrap_chunks`；2026-12-30 完成）。
+- [x] LLW-1 文本预览默认软换行，续行可经 `j/k/gg/G` 与 `/`+`n/N` 滚动查看；`[preview] wrap_lines=false` 可关闭（`fix_long_line_wrap_1_render_second_chunk_on_scroll`；2026-12-30 完成）。

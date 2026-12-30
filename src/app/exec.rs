@@ -6243,7 +6243,9 @@ pub(crate) fn live_search_jump(
         *msg = None;
         return;
     }
-    match crate::tab::find_match_in(entries, query, origin + 1, true) {
+    // FIX-INCSEARCH-FIRST-1：从 origin（含当前条目）起环绕，避免光标已在首匹配时
+    // 跳过它落到第 2 项（vifm 习惯，状态栏计数与 CurSearch 一致为 1/N）。
+    match crate::tab::find_match_in(entries, query, origin, true) {
         Some(idx) => {
             match tab.focus {
                 crate::tab::Focus::Right => tab.right.cursor = idx,

@@ -2819,3 +2819,10 @@
 - [x] SEARCH-TOKEN-ALL-1 核对并统一目录/o/O/:find/:grep/查看器/Docker/帮助视图的 `search`/`cur_search` 两级匹配样式与契约矩阵（见 SPEC STA-1；2026-12-30 完成：`query_match_style` 已全局共用，契约矩阵同步）。
 - [x] SEARCH-COUNT-N-1 所有搜索跳转场景支持 `Nn`/`NN` 数字前缀重复跳转（见 SPEC SCN-1；2026-12-30 完成：目录 `run_search_with_count`、`o` 预览 `PreviewNav`、LiveFind S2 `find_result_match`、Docker、查看器、帮助视图）。
 - [x] SEARCH-TOKEN-ALL/COUNT-N-2 回归与契约/文档同步，L0 全过（`search_token_all_cur_search_distinct_from_search`、`search_count_n_directory_three_steps`、`search_count_n_live_find_and_docker`）；真实终端复验人工 deferred（SCN-M）。
+
+## FIX-INCSEARCH-FIRST-1 + FIX-LONG-LINE-PERF-1/WRAP-1 — 搜索首匹配与超大单行预览优化（2026-12-30；见 SPEC / NOTES 同名节）
+
+- [x] FIX-INCSEARCH-FIRST-1-1 `live_search_jump` 从 `origin` 含当前项查找，修正 `/test` 落到第 2 项（见 SPEC ISF-1；2026-12-30 完成：`fix_incsearch_first_1_current_entry_is_first_match`）。
+- [x] FIX-LONG-LINE-PERF-1-1 `line_match_ranges` 单次 lowercasing + 可见行 occurrence + 视口内 syntect（见 SPEC LLP-1；2026-12-30 完成：`fix_long_line_perf_1_single_lowercase_and_wrap_chunks`）。
+- [x] FIX-LONG-LINE-WRAP-1-1 文本预览默认软换行与显示行导航，配置 `[preview] wrap_lines`（见 SPEC LLW-1；2026-12-30 完成：`fix_long_line_wrap_1_render_second_chunk_on_scroll`）。
+- [x] FIX-LONG-LINE-2 回归与 VIEW-CONTRACT/SPEC/ACCEPTANCE §293/GUIDE/help/NOTES/TASKS/STATE/PLAN 同步，L0 全过（2026-12-30）。

@@ -3440,11 +3440,28 @@ pub fn match_range(name: &str, query: &str) -> Option<(usize, usize)> {
     (lower_name.len() == name.len()).then_some((pos, pos + lower_query.len()))
 }
 
-/// FIX-CURSEARCH-OCC：一行内所有匹配出现次数的 byte range（smart-case 同源）。
+/// FIX-CURSEARCH-OCC / FIX-LONG-LINE-PERF-1：一行内所有匹配出现次数的 byte range
+/// （smart-case 同源）。单次 lowercasing + 一次 `match_indices` 扫描，
+/// 避免超大单行多匹配时每次命中都对剩余整行重复分配小写副本。
 pub(crate) fn line_match_ranges(line: &str, query: &str) -> Vec<(usize, usize)> {
     if query.is_empty() {
         return Vec::new();
     }
+    if query.chars().any(char::is_uppercase) {
+        return line
+            .match_indices(query)
+            .map(|(s, m)| (s, s + m.len()))
+            .collect();
+    }
+    let lower_query = query.to_lowercase();
+    let lower = line.to_lowercase();
+    if lower.len() == line.len() {
+        return lower
+            .match_indices(&lower_query)
+            .map(|(s, m)| (s, s + m.len()))
+            .collect();
+    }
+    // 非等长 Unicode 大小写映射：回退逐段扫描保持 byte range 与原行对齐。
     let mut out = Vec::new();
     let mut offset = 0usize;
     while offset < line.len() {
@@ -3459,16 +3476,25 @@ pub(crate) fn line_match_ranges(line: &str, query: &str) -> Vec<(usize, usize)> 
     out
 }
 
-/// FIX-CURSEARCH-OCC：全部行的匹配出现列表 `(行号, byte_start, byte_end)`。
-/// 计数与导航统一以「出现次数」为单位，同行多个匹配分别计数。
-pub(crate) fn all_match_occurrences(lines: &[String], query: &str) -> Vec<(usize, usize, usize)> {
+/// FIX-CURSEARCH-OCC / FIX-LONG-LINE-PERF-1：从 `base` 行号起计算匹配出现列表
+/// `(全局行号, byte_start, byte_end)`，供仅扫描可见行窗口使用。
+pub(crate) fn all_match_occurrences_with_base(
+    lines: &[String],
+    query: &str,
+    base: usize,
+) -> Vec<(usize, usize, usize)> {
     let mut out = Vec::new();
     for (line_idx, line) in lines.iter().enumerate() {
         for (s, e) in line_match_ranges(line, query) {
-            out.push((line_idx, s, e));
+            out.push((base + line_idx, s, e));
         }
     }
     out
+}
+
+/// 全部行的匹配出现列表 `(行号, byte_start, byte_end)`。
+pub(crate) fn all_match_occurrences(lines: &[String], query: &str) -> Vec<(usize, usize, usize)> {
+    all_match_occurrences_with_base(lines, query, 0)
 }
 
 /// 简单 glob 匹配（M4-2）：支持 `*`（任意序列）与 `?`（单字符），不区分大小写。

@@ -419,7 +419,11 @@ fn render_pdf_waiting(
             .saturating_add(inner.height.max(1) as usize)
             .min(lines.len());
         let slice = lines[scroll..end].to_vec();
-        let occ = crate::tab::all_match_occurrences(lines, viewer.query.as_deref().unwrap_or(""));
+        let occ = crate::tab::all_match_occurrences_with_base(
+            &slice,
+            viewer.query.as_deref().unwrap_or(""),
+            scroll,
+        );
         render_text_viewer_lines(
             frame,
             std::path::Path::new("preview.md"),
@@ -428,6 +432,7 @@ fn render_pdf_waiting(
             viewer,
             inner,
             &occ,
+            None,
         );
         return;
     }
@@ -467,6 +472,7 @@ fn render_pdf_fallback(
                 viewer,
                 inner,
                 &occ,
+                None,
             );
             return;
         }
@@ -766,7 +772,7 @@ pub(crate) fn render_view_path(
                 .saturating_add(inner.height.max(1) as usize)
                 .min(plain_all.len());
             let slice = plain_all[scroll..end].to_vec();
-            render_text_viewer_lines(frame, &path, &slice, scroll, &viewer, inner, &occ);
+            render_text_viewer_lines(frame, &path, &slice, scroll, &viewer, inner, &occ, None);
         } else {
             crate::app::metadata_panel::render_metadata_panel(
                 frame, state, &path, inner, show_path,
@@ -1020,9 +1026,46 @@ pub(crate) fn render_view_path(
             // 只拷贝当前视口行（最多 height 行），不再整文件 clone。
             let start = viewer.scroll.min(parsed.len());
             let end = start.saturating_add(height).min(parsed.len());
-            let occ = crate::tab::all_match_occurrences(&parsed, query);
-            (parsed[start..end].to_vec(), viewer.scroll, occ)
+            // FIX-LONG-LINE-PERF-1：仅扫描可见行窗口（带全局行号偏移），
+            // 不再每帧对全文件（含超大单行）计算 occurrence。
+            let occ =
+                crate::tab::all_match_occurrences_with_base(&parsed[start..end], query, start);
+            (parsed[start..end].to_vec(), start, occ)
         };
+    // FIX-LONG-LINE-WRAP-1：软换行模式下使用显示行（含续行）与物理行号前缀，
+    // 导航/搜索按显示行进行，可滚到超大单行的右侧内容。
+    let content_width = width.saturating_sub(7).max(1) as u16;
+    if state.ensure_preview_wrap(&path, content_width)
+        && state.viewport_text.as_ref().map(|v| v.path()) != Some(path.as_path())
+        && let Ok(guard) = state.preview_wrap.try_borrow()
+        && let Some((_, _, disp, map)) = guard.as_ref()
+    {
+        let start = viewer.scroll.min(disp.len());
+        let end = start.saturating_add(height).min(disp.len());
+        let lines = disp[start..end].to_vec();
+        let prefixes: Vec<String> = map[start..end]
+            .iter()
+            .map(|&(phys, chunk)| {
+                if chunk == 0 {
+                    format!("{:>4} ", phys + 1)
+                } else {
+                    "     ".to_owned()
+                }
+            })
+            .collect();
+        let occ = crate::tab::all_match_occurrences_with_base(&lines, query, start);
+        render_text_viewer_lines(
+            frame,
+            &path,
+            &lines,
+            start,
+            &viewer,
+            inner,
+            &occ,
+            Some(&prefixes),
+        );
+        return;
+    }
     render_text_viewer_lines(
         frame,
         &path,
@@ -1031,6 +1074,7 @@ pub(crate) fn render_view_path(
         &viewer,
         inner,
         &occurrences,
+        None,
     );
 }
 
@@ -1103,11 +1147,36 @@ fn overlay_match_spans(
     out
 }
 
+/// FIX-LONG-LINE-WRAP-1：把逻辑行按内容宽度软换行为显示行，返回
+/// `(显示行文本, 每个显示行对应的 (物理行号, 段序号))`；逻辑行号不变。
+pub(crate) fn wrap_plain_lines(
+    lines: &[String],
+    content_width: usize,
+) -> (Vec<String>, Vec<(usize, usize)>) {
+    let width = content_width.max(1);
+    let mut display = Vec::new();
+    let mut map = Vec::new();
+    for (phys, line) in lines.iter().enumerate() {
+        let chars: Vec<char> = line.chars().collect();
+        if chars.len() <= width {
+            display.push(line.clone());
+            map.push((phys, 0));
+            continue;
+        }
+        for (chunk, slice) in chars.chunks(width).enumerate() {
+            display.push(slice.iter().collect());
+            map.push((phys, chunk));
+        }
+    }
+    (display, map)
+}
+
 /// FIX-PDF-UNIFY-1 / FIX-CURSEARCH-OCC：统一文本查看器行渲染（行号 gutter +
 /// 当前 occurrence `▶` + `Highlighter::for_path` 自动语法 + 逐 occurrence 的
 /// Search/CurSearch 两级叠加），供普通文本、`.md` 与 PDF 文本回退共用。
 /// `occurrences` 为 `(全局行号, byte_start, byte_end)` 出现列表，`match_line`
 /// 为当前 occurrence 序号。
+#[allow(clippy::too_many_arguments)] // 统一文本查看器渲染参数（含软换行 gutter 前缀）
 fn render_text_viewer_lines(
     frame: &mut Frame,
     path_for_syntax: &std::path::Path,
@@ -1116,6 +1185,7 @@ fn render_text_viewer_lines(
     viewer: &crate::tab::ViewerState,
     inner: ratatui::layout::Rect,
     occurrences: &[(usize, usize, usize)],
+    gutter_prefixes: Option<&[String]>,
 ) {
     let height = inner.height as usize;
     let width = inner.width as usize;
@@ -1132,10 +1202,15 @@ fn render_text_viewer_lines(
             .filter(|(_, (l, _, _))| *l == lineno)
             .map(|(ord, (_, s, e))| (ord, *s, *e, ord == viewer.match_line))
             .collect();
+        // FIX-LONG-LINE-WRAP-1：软换行续行使用空白行号前缀，首段显示物理行号。
+        let prefix = gutter_prefixes
+            .and_then(|p| p.get(i))
+            .cloned()
+            .unwrap_or_else(|| format!("{gutter_no:>4} "));
         let gutter = if line_occs.iter().any(|&(_, _, _, cur)| cur) {
-            format!("{gutter_no:>4} ▶ ")
+            format!("{prefix}▶ ")
         } else {
-            format!("{gutter_no:>4} │ ")
+            format!("{prefix}│ ")
         };
         let mut spans = vec![Span::styled(
             gutter,
@@ -1147,27 +1222,32 @@ fn render_text_viewer_lines(
             .find(|&&(_, _, _, cur)| cur)
             .map(|&(_, s, _, _)| s)
             .or_else(|| line_occs.first().map(|&(_, s, _, _)| s));
-        let (h_offset, h_byte) = anchor
+        let h_byte = anchor
             .map(|s| {
                 let safe = s.min(line.len());
                 let col = line[..safe].chars().count();
                 let h_offset = col.saturating_sub(width.saturating_div(3));
-                let h_byte = line
-                    .char_indices()
+                line.char_indices()
                     .nth(h_offset)
                     .map(|(b, _)| b)
-                    .unwrap_or(line.len());
-                (h_offset, h_byte)
+                    .unwrap_or(line.len())
             })
-            .unwrap_or((0, 0));
+            .unwrap_or(0);
         let display: String = line[h_byte..].chars().take(width).collect();
+        // FIX-LONG-LINE-PERF-1：仅把视口可见字符窗口（加少量上下文）交给 syntect，
+        // 不再对超大单行整行做语法高亮（否则每帧 O(行长度) 卡死）。
+        let visible_end = line[h_byte..]
+            .char_indices()
+            .nth(width.saturating_add(32))
+            .map(|(b, _)| h_byte + b)
+            .unwrap_or(line.len());
         let mut content_spans: Vec<Span<'static>> = match highlighter.as_mut() {
             Some(h) => {
-                let toks = h.highlight_line(line.as_str());
+                let toks = h.highlight_line(&line[h_byte..visible_end]);
                 if toks.is_empty() {
                     vec![Span::from(display.clone())]
                 } else {
-                    slice_styled_tokens(toks, h_offset, width)
+                    slice_styled_tokens(toks, 0, width)
                 }
             }
             None => vec![Span::from(display.clone())],

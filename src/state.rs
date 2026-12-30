@@ -797,6 +797,9 @@ pub struct RemotePreviewResult {
     pub(crate) reconnected: Option<std::sync::Arc<dyn crate::remote::RemoteFs>>,
 }
 
+/// FIX-LONG-LINE-WRAP-1：软换行缓存 = (文本缓存键, 内容宽度, 显示行, (物理行, 段序号) 映射)。
+pub(crate) type PreviewWrapCache = (HighlightCacheKey, u16, Vec<String>, Vec<(usize, usize)>);
+
 pub struct AppState {
     pub tabs: Vec<Tab>,
     pub active: usize,
@@ -968,6 +971,9 @@ pub struct AppState {
     /// 只克隆指针，避免每帧整文件 `Vec<String>` 拷贝。
     pub text_preview_cache:
         std::cell::RefCell<PreviewCache<HighlightCacheKey, std::sync::Arc<Vec<String>>>>,
+    /// FIX-LONG-LINE-WRAP-1：文本预览软换行显示行及 (物理行, 段序号) 映射，
+    /// 缓存键含 (path, mtime, size, 内容宽度)，仅在目标/宽度变化时重建。
+    pub(crate) preview_wrap: std::cell::RefCell<Option<PreviewWrapCache>>,
     /// M21-F5：外部变更监听——watcher 持有监听目标（活动 tab 的物理目录），
     /// rx 承接事件。归档/远端视图不监听（None）；监听失败静默降级。
     pub watcher: Option<(Vec<std::path::PathBuf>, notify::RecommendedWatcher)>,
@@ -1938,14 +1944,80 @@ impl AppState {
         ImagePreviewStatus::Decoding
     }
 
+    /// FIX-LONG-LINE-WRAP-1：文本预览缓存键（path + mtime + size）。
+    pub(crate) fn text_preview_key(path: &std::path::Path) -> HighlightCacheKey {
+        let meta = std::fs::metadata(path).ok();
+        (
+            path.to_path_buf(),
+            meta.as_ref()
+                .and_then(|m| m.modified().ok())
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_secs())
+                .unwrap_or(0),
+            meta.as_ref().map(|m| m.len()).unwrap_or(0),
+        )
+    }
+
+    /// FIX-LONG-LINE-WRAP-1：按当前宽与文本缓存构建/命中软换行显示行。
+    pub(crate) fn ensure_preview_wrap(&self, path: &std::path::Path, content_width: u16) -> bool {
+        if !self.config.preview.wrap_lines {
+            if let Ok(mut guard) = self.preview_wrap.try_borrow_mut() {
+                *guard = None;
+            }
+            return false;
+        }
+        let key = Self::text_preview_key(path);
+        if let Ok(guard) = self.preview_wrap.try_borrow()
+            && guard
+                .as_ref()
+                .is_some_and(|(k, w, _, _)| *k == key && *w == content_width)
+        {
+            return true;
+        }
+        let Some(lines) = self
+            .text_preview_cache
+            .try_borrow_mut()
+            .ok()
+            .and_then(|mut c| c.get_cloned(&key))
+        else {
+            return false;
+        };
+        let (display, map) = crate::app::wrap_plain_lines(&lines, content_width as usize);
+        if let Ok(mut guard) = self.preview_wrap.try_borrow_mut() {
+            *guard = Some((key, content_width, display, map));
+        }
+        true
+    }
+
     /// M121：当前预览焦点下的显示行（Markdown 用缓存样式行去样式）。
     pub(crate) fn preview_focus_lines(&self) -> Option<Vec<String>> {
         let tab = self.active_tab();
         if tab.viewer.is_some() && tab.preview_focus {
-            return Some(
-                self.markdown_viewer_lines()
-                    .unwrap_or_else(|| tab.viewer_lines().map(|(l, _)| l).unwrap_or_default()),
-            );
+            // FIX-LONG-LINE-PERF-1：优先命中文本预览缓存（含超大单行 HTML），
+            // 避免每次 n/N 都重新整文件读取+解码。
+            if let Some(md) = self.markdown_viewer_lines() {
+                return Some(md);
+            }
+            // FIX-LONG-LINE-WRAP-1：软换行模式下导航/搜索按显示行进行。
+            if self.config.preview.wrap_lines
+                && let Some(path) = tab.preview_target()
+                && let Ok(guard) = self.preview_wrap.try_borrow()
+                && let Some((_, _, disp, _)) = guard.as_ref()
+                && guard
+                    .as_ref()
+                    .is_some_and(|(k, _, _, _)| *k == Self::text_preview_key(&path))
+            {
+                return Some(disp.clone());
+            }
+            if let Some(path) = tab.preview_target() {
+                let key = Self::text_preview_key(&path);
+                if let Ok(mut cache) = self.text_preview_cache.try_borrow_mut()
+                    && let Some(hit) = cache.get_cloned(&key)
+                {
+                    return Some((*hit).clone());
+                }
+            }
+            return Some(tab.viewer_lines().map(|(l, _)| l).unwrap_or_default());
         }
         if tab.pane_frecency.as_ref().is_some_and(|p| p.preview_focus) {
             let pane = tab.pane_frecency.as_ref()?;
@@ -3615,6 +3687,7 @@ impl AppState {
             pdf_visual_nav_since: None,
             preview_cancel: crate::preview::new_preview_cancel_token(),
             text_preview_cache: std::cell::RefCell::new(PreviewCache::new(16)),
+            preview_wrap: std::cell::RefCell::new(None),
             watcher: None,
             watch_rx: None,
             live_recorded: std::collections::HashMap::new(),

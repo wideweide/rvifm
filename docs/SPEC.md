@@ -5026,3 +5026,13 @@ append_rules = [
 3. **SCN-2 回归与文档**：TestBackend/纯函数回归覆盖 `3n`/`3N` 在目录、`o`、LiveFind、查看器、Docker 列表中的重复跳转与两级匹配 token；同步契约/SPEC/ACCEPTANCE §292/NOTES/TASKS/STATE/PLAN/GUIDE/help；L0 全过。
 
 **OUT_OF_SCOPE**：改变搜索算法（smart-case/glob）、新增配置项、修改全局 `Keymap` 用户绑定。
+
+## FIX-INCSEARCH-FIRST-1 / FIX-LONG-LINE-PERF-1 / FIX-LONG-LINE-WRAP-1 — 搜索首匹配与超大单行预览优化（2026-12-30；见 VIEW-CONTRACT / NOTES 同名节）
+
+**MUST**
+1. **ISF-1 incsearch 含当前项**：目录列表 `/` 输入期 `live_search_jump` 从 `origin`（含当前条目）起环绕查找首个匹配；光标已在首匹配时状态栏显示 `1/N`、回车停在该项。
+2. **LLP-1 单行匹配 O(N)**：`line_match_ranges` 对大小写不敏感查询只 `to_lowercase` 一次并用单次 `match_indices` 扫描（不再每匹配重复 lowercasing）；预览 occurrence 计算限定当前可见行（带全局行号偏移），语法高亮仅处理视口可见字符窗口（syntect 不扫整条超大单行）。
+3. **LLW-1 预览自动换行**：文本预览默认软换行显示超长行（对齐 vim/viewer），逻辑行号不变，续行以空白 gutter 呈现，`j/k/gg/G` 与 `/`+`n/N` 按显示行平滑滚动；`[preview] wrap_lines = false` 可关闭回到水平窗口模式。
+4. **回归与文档**：TestBackend/纯函数覆盖首匹配、单行大匹配性能与换行显示；同步 VIEW-CONTRACT、SPEC、ACCEPTANCE §293、NOTES/TASKS/STATE/PLAN；L0 全过。
+
+**OUT_OF_SCOPE**：改变 `/` 的 `n/N` 环绕顺序、语法高亮引擎或 PDF 视觉探测链。

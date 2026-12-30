@@ -3380,3 +3380,31 @@ fn ux_fix_1218_grep_async_streams_results_and_rejects_bad_regex() {
         .is_err()
     );
 }
+
+#[test]
+fn fix_incsearch_first_1_current_entry_is_first_match() {
+    let tmp = TempDir::new().unwrap();
+    for name in ["test", "test2", "other", "test3"] {
+        fs::create_dir(tmp.path().join(name)).unwrap();
+    }
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    // 模拟 SM（mtime 倒序）下 test/ 排在第一项：把光标置于首个 "test" 条目。
+    let first = state
+        .active_tab()
+        .entries
+        .iter()
+        .position(|e| e.name == "test")
+        .unwrap();
+    state.active_tab_mut().cursor = first;
+    let mut msg = None;
+    live_search_jump(&mut state, first, "test", &mut msg);
+    assert_eq!(
+        state.active_tab().cursor,
+        first,
+        "含当前项查找应命中首个 test/"
+    );
+    let (cur, total) = state.active_tab().search_status("test");
+    assert_eq!((cur, total), (1, 3), "状态栏计数应为 1/3");
+    submit_search(&mut state, "test", &mut msg);
+    assert_eq!(state.active_tab().cursor, first, "回车定位在首个匹配");
+}

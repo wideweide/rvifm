@@ -217,9 +217,17 @@ pub struct PreviewConfig {
     pub image_protocol_query: bool,
     /// M97：`.md` 走完整 Markdown 渲染；false 回退纯文本近似预览。
     pub markdown_render: bool,
+    /// FIX-LONG-LINE-WRAP-1：超长单行默认软换行显示（对齐 vim/viewer）；
+    /// false 关闭并回到水平窗口模式。
+    #[serde(default = "default_wrap_lines")]
+    pub wrap_lines: bool,
     /// M98-2：外部预览 provider（glob → shell 命令，stdout 作为预览行）。
     #[serde(default)]
     pub providers: std::collections::BTreeMap<String, String>,
+}
+
+fn default_wrap_lines() -> bool {
+    true
 }
 
 impl Default for PreviewConfig {
@@ -234,6 +242,7 @@ impl Default for PreviewConfig {
             image_max_side: 1600,
             image_protocol_query: true,
             markdown_render: true,
+            wrap_lines: true,
             providers: std::collections::BTreeMap::new(),
         }
     }
