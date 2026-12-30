@@ -6,8 +6,8 @@
 - **完成口径**：任务列表清空指 `docs/TASKS.md` 中所有任务全部勾选或明确 `deferred`（AGENTS §3 停止条件 4）；此时输出收尾报告并停止，不自动 bump/tag/Release/publish（SPEC REL-8）。M0–M126 及此前维护批次已完成关闭；**v1.7.0 已发布（GitHub Release 三 musl 归档 + SHA256SUMS，2026-12-25；crates.io 仍停 1.6.0）**。
 - **当前阶段**：**ANDROID-TERMUX-1 与 I18N-RT（5/5）完成**（M0–M126 及此前维护批次已关闭，详见 TASKS / NOTES / git log）；按用户确认继续执行 **TUTOR-COVER**（三项待定裁决均采纳建议；既有 I18N-4/5 由 I18N-RT-2/3 取代关闭）。
 - **已完成**：CMD-UX-A + B1/B2/B3 及 ANDROID-TERMUX-1（4/4；NDK r27c debug/release 交叉编译与 ELF 断言实测通过；全量 L0 1361 lib + 14 CLI）；I18N-RT 1–5（`rust-i18n 4.2.4` + TOML 资源、UI 最小集、tutor 资源化、语言解析与回退、文档验收；L0 1367 lib + 14 CLI）。
-- **当前任务**：`TUTOR-AUDIT`（对照 6 份契约审计 tutor 覆盖差距并输出差距表到 NOTES，不改代码）。
-- **下一步**：按序完成 TUTOR-AUDIT → FILL → UPDATE → COMMAND-COVER → DOC；真实 Android/Termux 设备与下次 tag 产物复验（人工 deferred）；crates.io 是否发布、是否发起 I18N-TRANSLATE 由用户决定。
+- **当前任务**：`TUTOR-FILL`（按 NOTES 差距表在现有 14 模块补齐新增条目并同步严格计数测试）。
+- **下一步**：按序完成 TUTOR-FILL → UPDATE → COMMAND-COVER → DOC；真实 Android/Termux 设备与下次 tag 产物复验（人工 deferred）；crates.io 是否发布、是否发起 I18N-TRANSLATE 由用户决定。
 - **阻塞项**：无（自动化环境无真实 Docker daemon / 真实终端，相关验收按人工 deferred 记录）。
 - **预算**：控制原则见 AGENTS §3（一轮一任务、只注入相关 SPEC 片段、同一任务 3 轮不过验收即 deferred、预算不足时按 MDO 落地并暂停）。
 - **最近 L1 CI**：main run `52790110382`（`7070856`）排队/异步未核对；上一 completed run `52770683413`（`3852bf2`）失败 job：`test (windows-latest)`、`test (macos-latest)`（异步记录，不阻塞；按 §6.2 集中清理）。

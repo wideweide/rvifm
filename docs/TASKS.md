@@ -2883,7 +2883,7 @@
 
 > 来源：`https://chat.deepseek.com/share/iphgnvazrf13dlyvhx`（Goal 1）。蒸馏基线 `doc_metrics.py`：14 模块 129 项、61/67（91.0%）；M95-1 点名命令已补齐，不重复登记。顺序：TUTOR-AUDIT → TUTOR-FILL → TUTOR-UPDATE → TUTOR-COMMAND-COVER → TUTOR-DOC。编号检查：`TUTOR-COVER` 前缀在 docs/ 与 src/ 零命中，不与 TUTOR-ANIM/TUTOR-BADGE 冲突。
 
-- [ ] TUTOR-AUDIT 对照 6 份契约审计 tutor 覆盖差距并输出差距表到 NOTES（不改代码；见 SPEC TUTOR-COVER 1）
+- [x] TUTOR-AUDIT 对照 6 份契约审计 tutor 覆盖差距并输出差距表到 NOTES（不改代码；见 SPEC TUTOR-COVER 1；2026-12-31 完成：NOTES 差距表，新增 18 / 更新 5 / 命令缺口 `:docker`·`:thumbs` 2 条，确认 `ftp`/`webdav`/`left`/`right` 非独立命令）
 - [ ] TUTOR-FILL 按审计建议在现有 14 模块补齐新增条目并同步严格计数测试（见 SPEC TUTOR-COVER 2）
 - [ ] TUTOR-UPDATE 修正过时条目描述并在 NOTES 记录「旧 → 新」与契约依据（见 SPEC TUTOR-COVER 3）
 - [ ] TUTOR-COMMAND-COVER 补齐未覆盖命令条目并同步 GUIDE 覆盖率数字（见 SPEC TUTOR-COVER 4）

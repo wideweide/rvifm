@@ -5753,3 +5753,47 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **已迁移（en-US 初稿，zh-CN 为源）**：UI 最小集 21 键（错误提示 `error.archive_readonly`/`archive_open_failed`、索引状态 `status.index_files_cleared`/`indexing`/`indexing_members`、确认框 `confirm.*` 5 键、帮助标题 + 12 分组名）；tutor 14 模块名/说明、`tutor_meta` 5 项 + `core_nav` 9 项 prompt/expected、`guide.*` 10 条引导文案。
 - **未迁移（TODO 后续批次，按 I18N-RT-2/3 SIMPLIFIED 裁剪）**：其余 115 条 tutor 条目正文（缺译回退中文源，追加资源键即可补全）、`help.txt` 正文全文翻译、其它散落硬编码 UI 字符串（错误/状态/菜单提示等）；不阻塞本批验收，不翻译 harness 文档。
 - **文档一致性**：GUIDE §11「语言设置」含配置项/支持语言/环境变量推断/缺译回退/贡献翻译步骤，并明确 `README.en.md`/`GUIDE.en.md` 为文档派生视图、与运行时 i18n 互不替代；ACCEPTANCE §307 与 TASKS I18N-RT-1..5 一致；`harness_check.py` 十六条与 L0 全过（1367 lib + 14 CLI）。
+
+### 2026-12-31 TUTOR-AUDIT — 向导覆盖差距表（仅审计，不修改代码）
+
+**基线**：14 模块 / 129 项，`doc_metrics.py` 61/67（91.0%）；M95-1 点名的 `:view`/`:grep`/`:frecency`/`:link`/`:goto`/`:gitui` 已在历史批次补齐（见 `maintenance`/`search_filter`/`marks_frecency`）。模块清单与 129 项 ID 从 `assets/tutor/*.toml` 全量盘点；对照六份契约（COMMAND / SEARCH / VIEW / ARCHIVE / LIST / FRECENCY）+ STATUSLINE 模式名映射的状态 × 按键矩阵。
+
+**a. 契约已定义但 tutor 未覆盖（建议新增条目）**
+
+| 功能/命令 | 所属契约 | 当前覆盖状态 | 建议归属模块 |
+|---|---|---|---|
+| 搜索结果视图 S1/S2/S3 状态与键位隔离（`:` 屏蔽、Esc 两段式、`:replace` 快捷 `R`） | SEARCH §3/§6/§7 | 仅 `cmd_find`/`cmd_grep` 教入口，无状态机 | `search_filter` |
+| `zc` 折叠（仅 `:grep`，相对根路径显示；`yy` 折叠复制路径/展开复制行） | SEARCH §4.5/§4.6 | 未覆盖 | `search_filter` |
+| 搜索结果鼠标单击未聚焦高亮/再次单击或双击跳转 | SEARCH §4.7 | 未覆盖 | `search_filter` |
+| 搜索结果多选 `v`/`t`/`J`/`K` 与批量删除定位（grep 只读提示） | SEARCH §4.6–§4.7c / LIST §3–§7 | 未覆盖 | `search_filter` / `visual_tag` |
+| 命令模式 S4 参数面板（`COMMAND ARGS`、`Enter` 填充/无候选执行、`Ctrl-Enter` 直接执行） | COMMAND §3.5/§13 | 未覆盖（仅 `cmd_complete`/`cmd_history`） | `command_line` |
+| 内置变量 `%f`/`%F`/`%d`/`%D` 与引号变体 | COMMAND §6 | 未覆盖 | `command_line` |
+| `zd`/`zf` 类型过滤与 Esc 两段式清除（含 `/` 提交高亮清除） | COMMAND §3.7 | 未覆盖（`search_filter` 仅 `=`/`/`） | `search_filter` |
+| Visual 选区双 token 高亮与计数、`Nj`/`Nk`/`Ctrl-d`/`Ctrl-u`/`gg`/`G`/`NG` 扩展 | LIST §3.1–§3.2 | 仅 `visual_enter`/`visual_row` 各一句 | `visual_tag` |
+| Visual 下 `t` 提交选区为 tags（退出 Visual、不清光标） | LIST §4 | 未覆盖（`tag_mark` 仅 Normal `t`） | `visual_tag` |
+| `J`/`K` 连续选择与删除/粘贴后光标定位（LIST-CURSOR-1） | LIST §5/§7、COMMAND §3.6 | 未覆盖 | `visual_tag` / `file_ops` |
+| 归档索引状态列 `○/…/✓/!`、排队等待提示与失败分类 | ARCHIVE §2/§4/§7 | 未覆盖 | `archive_ops` |
+| 非运行容器只读与 `:docker` 容器列表/操作状态列 | DOCKER §7/§10 | 未覆盖 | `maintenance` |
+| `M` 键切换 `Frecency ↔ Recent`（仅 S2）与 `RECENT *` 模式名 | FRECENCY §10、STATUSLINE §3 | `recent_view` 只教 `:recent` 入口 | `marks_frecency` |
+| `o` 面板 `e`/`s`/`gi` 外部动作与两段式 `Esc` 多选清理 | FRECENCY §11 | `selector_delete`/`selector_readonly` 未提 | `marks_frecency` |
+| 查看器鼠标拖选（M126）与文本软换行/超大单行表现 | VIEW §3.6/§12 | 未覆盖 | `panes_sort` |
+| 状态栏模式名映射（`NORMAL`/`VISUAL`/`FIND *`/`COMMAND ARGS`/`RECENT *` 等） | STATUSLINE §3 | 向导全程未教模式名语义 | `tutor_meta` |
+| `:thumbs` 缩略图网格（S4） | VIEW §2/§3.5、COMMAND_NAMES | 未覆盖（命令覆盖缺口） | `panes_sort` |
+| `:docker` 容器管理命令族 | DOCKER §7/§10、COMMAND_NAMES | 未覆盖（命令覆盖缺口） | `maintenance` |
+
+**b. 已覆盖但条目描述过时或需更新（建议更新条目）**
+
+| 功能/命令 | 所属契约 | 当前覆盖状态 | 建议归属模块 |
+|---|---|---|---|
+| `archive_ops.archive_index` | ARCHIVE §2/§4/§7 | 只提 `status`/`clear`，缺 `cancel`/`delete`/`retry`、状态列与失败后顺序回退 | `archive_ops` |
+| `search_frecency.selector_readonly` | LIST §3.5、FRECENCY §11 | 描述为「Esc 回 Normal 保留过滤，再 Esc 关闭」，未说明两段式清空 visual/tags | `search_frecency` |
+| `marks_frecency.recent_view` / `search_frecency.recent_view` | FRECENCY §10 | 仅描述 `:recent` 打开，未说明与 `o` 同面板及 `M` 切换 | `marks_frecency` / `search_frecency` |
+| `visual_tag.visual_enter` / `tag_mark` | LIST §3.1/§4 | 只说「观察状态栏」「按 t 标记」，与 Visual 双 token、`t` 提交选区口径不完整 | `visual_tag` |
+| `core_nav.focus_switch` / `focus_switch_space` | VIEW §2、STATUSLINE §3 | 未提焦点与模式 badge 联动 | `core_nav` |
+
+**c. 命令覆盖率缺口（`doc_metrics.py` 口径 61/67）**
+
+- 未覆盖 6 项：`docker`、`thumbs`、`ftp`、`webdav`、`left`、`right`。
+- 核实：`ftp` / `webdav` 是 `:remote <name>` 的 `protocol` 取值（`exec.rs:5401/5416`），`left` / `right` 是 `:archive left|right` 的目标栏参数（`exec.rs:3606/3607`），均非独立教学命令；真正缺口为 **`:docker` 与 `:thumbs` 2 条**（补 2 条后 63/67=94.0%）。勿为凑 100% 教学不存在的命令或参数别名。
+
+**建议新增条目合计**：约 18 条（上表 a）；**建议更新条目合计**：5 条（上表 b）；**命令补齐**：2 条（`:docker`/`:thumbs`）。均分配至现有 14 模块，不新增模块、不改判定逻辑/持久化/快捷键/境界体系；严格计数测试与 GUIDE/ACCEPTANCE 数字随 TUTOR-FILL 同步。
