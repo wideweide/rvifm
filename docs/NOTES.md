@@ -5627,3 +5627,5 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 **SEARCH-TOKEN-ALL**：核对 `query_match_style` 已覆盖目录列表（`query_match_style(!tab.on_parent_row && idx == tab.cursor)`）、`o` 面板（`highlight_query_spans_styled(..., idx == sel_idx)`）、`O`/`:find`/`:grep` 结果、查看器文本/`.md`/PDF 文本、Docker 列表与帮助视图；补统一契约矩阵与回归。
 
 **SEARCH-COUNT-N（数字前缀 n/N）**：当前目录 `run_search`、查看器 `n/N` 拦截、查看器搜索输入 `n/N`、Docker 列表 `n/N`、帮助视图 `n/N` 均未消费数字前缀；LiveFind S2 与 `o` 列表 Normal 未绑定列表级 `n/N`。统一为 `Nn`/`NN` 重复对应次数（vim/vifm 习惯），覆盖目录、o、O/:find/:grep、Docker 列表、查看器与帮助视图。
+
+**2026-12-30 人工验证登记**：右栏 `gc` 关闭标签、短路径标签（未命名 basename / 同名 `parent/basename` 消歧、`:tabnew`/`gn` 不继承 tabname）、粘贴冲突 `r` 交互式人工命名与 `n` 自动数字序号重命名均人工验证通过（FIX-TAB-CLOSE-PANIC-1 / TAB-UX-1 / PASTE-RENAME-1）；仅登记文档，无代码或测试变更。
