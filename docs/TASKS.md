@@ -2885,7 +2885,7 @@
 
 - [x] TUTOR-AUDIT 对照 6 份契约审计 tutor 覆盖差距并输出差距表到 NOTES（不改代码；见 SPEC TUTOR-COVER 1；2026-12-31 完成：NOTES 差距表，新增 18 / 更新 5 / 命令缺口 `:docker`·`:thumbs` 2 条，确认 `ftp`/`webdav`/`left`/`right` 非独立命令）
 - [x] TUTOR-FILL 按审计建议在现有 14 模块补齐新增条目并同步严格计数测试（见 SPEC TUTOR-COVER 2；2026-12-31 完成：新增 18 条覆盖搜索视图 S1/S2/S3·`zc`·鼠标·多选、命令 S4·内置变量·`zd`/`zf`、Visual/JK/删除定位、归档状态列、Recent `M`、查看器拖选/软换行、模式名；129→147 项，严格计数与 README/GUIDE/COMPARISON 同步；L0 1367 lib + 14 CLI）
-- [ ] TUTOR-UPDATE 修正过时条目描述并在 NOTES 记录「旧 → 新」与契约依据（见 SPEC TUTOR-COVER 3）
+- [x] TUTOR-UPDATE 修正过时条目描述并在 NOTES 记录「旧 → 新」与契约依据（见 SPEC TUTOR-COVER 3；2026-12-31 完成：5 条旧→新对照，核实 5 条已对齐；L0 1367 lib + 14 CLI）
 - [ ] TUTOR-COMMAND-COVER 补齐未覆盖命令条目并同步 GUIDE 覆盖率数字（见 SPEC TUTOR-COVER 4）
 - [ ] TUTOR-DOC 同步 GUIDE / ACCEPTANCE / NOTES 与文档计数门禁（见 SPEC TUTOR-COVER 5）
 

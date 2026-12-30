@@ -11,8 +11,8 @@ description = "掌握 : 命令模式、历史、补全与常用命令"
 
 [[items]]
 id = "cmd_enter_quit"
-prompt = "按 `:` 进入命令模式，输入 `q` 回车前的想法先按 Esc。"
-expected = "Esc 取消命令行回到 Normal；`:` 后空命令回车无副作用。"
+prompt = "按 `:` 进入命令模式（S1），输入命令片段后按 `Esc` 切到 S2，再按 `Esc` 返回 Normal。"
+expected = "S1 按 `Esc` 进 S2（输入框隐藏、filter 保留为只读），S2 再按 `Esc` 退出命令模式且 filter 内容填入输入行；`Ctrl-C` 直接取消不保留；`:` 后空命令回车无副作用。"
 
 [[items]]
 id = "cmd_history"

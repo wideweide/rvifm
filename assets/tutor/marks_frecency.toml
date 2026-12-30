@@ -26,7 +26,7 @@ expected = "打开同一 o 面板的 Recent 排序模式：条目按最后访问
 [[items]]
 id = "selector_delete"
 prompt = "在 `o` 搜索区按 Esc 切到 Normal，把光标移到不需要的条目按 `dd`，再按 `u`。"
-expected = "`dd` 删除该 frecency 记录（不是文件）；`u` 恢复记录。单键 `d` 不再删除。`yf/yn/yc` 可复制路径/名称/内容而不跳转，`gi` 打开该条目所在 git 仓库的交互工具。"
+expected = "`dd` 删除该 frecency 记录（不是文件）；`u` 恢复记录。单键 `d` 不再删除。`yf/yn/yc/yC` 可复制全路径/名称/文件对象/内容而不跳转，`e`/`s`/`gi` 分别编辑/启 shell/打开 git TUI 且不关闭面板。"
 
 [[items]]
 id = "mark_set_jump"

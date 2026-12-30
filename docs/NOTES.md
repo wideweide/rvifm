@@ -5797,3 +5797,15 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - 核实：`ftp` / `webdav` 是 `:remote <name>` 的 `protocol` 取值（`exec.rs:5401/5416`），`left` / `right` 是 `:archive left|right` 的目标栏参数（`exec.rs:3606/3607`），均非独立教学命令；真正缺口为 **`:docker` 与 `:thumbs` 2 条**（补 2 条后 63/67=94.0%）。勿为凑 100% 教学不存在的命令或参数别名。
 
 **建议新增条目合计**：约 18 条（上表 a）；**建议更新条目合计**：5 条（上表 b）；**命令补齐**：2 条（`:docker`/`:thumbs`）。均分配至现有 14 模块，不新增模块、不改判定逻辑/持久化/快捷键/境界体系；严格计数测试与 GUIDE/ACCEPTANCE 数字随 TUTOR-FILL 同步。
+
+### 2026-12-31 TUTOR-UPDATE — 过时条目「旧 → 新」与契约依据
+
+| 模块 / 稳定 ID | 旧描述要点 | 新描述要点 | 契约依据 |
+|---|---|---|---|
+| `command_line.cmd_enter_quit` | 「输入 `q` 回车前的想法先按 Esc」；「Esc 取消命令行回到 Normal」 | 明确 S1 `Esc` → S2（filter 只读）、S2 `Esc` → S0（filter 填入输入行）、`Ctrl-C` 不保留 | COMMAND-CONTRACT §3.1 状态转换 |
+| `search_frecency.selector_readonly` | 「按 Esc 回 Normal 保留过滤，再按 Esc 关闭面板；回到原列表」 | 补 Normal 态存在 Visual/tags 时第一下 `Esc` 仅清空、再按才关闭并清零多选状态 | LIST-CONTRACT §3.5、FRECENCY-CONTRACT §11 |
+| `visual_tag.visual_enter` | 「状态栏出现 VISUAL 计数（选中区间加亮）；Esc 退出选择」 | badge `VISUAL` + 中段 `已选中 N 个文件`、`visual_cursor`/`visual_selected` 双 token；`v`/`Esc` 仅清选区不清 tags | LIST-CONTRACT §3.1/§3.4 |
+| `visual_tag.tag_mark` | 「两个文件加标记（状态栏 2 tagged）；再按 `t` 取消」 | 中段显示 `已标记 2 项`（与实现文案一致）、`t` 不移动光标 | LIST-CONTRACT §4 |
+| `marks_frecency.selector_delete` | `yf/yn/yc` 复制路径/名称/内容，`gi` 打开 git TUI | 补 `yC` 复制文件内容与 `e`/`s`/`gi` 外部动作且不关闭面板 | LIST-CONTRACT §6、FRECENCY-CONTRACT §11 |
+
+**核实已对齐、无需更新**：`archive_ops.archive_index`（已在 ARCHIVE-DOC 覆盖 `cancel`/`delete`/`retry`、`clear` 后刷新与 `!` 失败态；状态列 `○/…/✓/!` 由 TUTOR-FILL 新条目 `archive_index_status_col` 补足）、`marks_frecency.recent_view` 与 `search_frecency.recent_view`（已写明 `M` 切回 `Frecency`）、`core_nav.focus_switch`/`focus_switch_space`（语义与 VIEW-CONTRACT 一致，模式名由 `tutor_meta.tutor_mode_names` 补足）。

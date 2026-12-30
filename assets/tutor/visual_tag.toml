@@ -9,8 +9,8 @@ description = "掌握可视选择、标记与批量操作"
 
 [[items]]
 id = "visual_enter"
-prompt = "按 `v` 进入可视选择，按 `j`/`k` 扩选，观察状态栏。"
-expected = "状态栏出现 VISUAL 计数（选中区间加亮）；Esc 退出选择。"
+prompt = "按 `v` 进入可视选择，按 `j`/`k` 扩选，观察状态栏与选区高亮。"
+expected = "锚点+范围模型：状态栏 badge 含 `VISUAL`、中段显示 `已选中 N 个文件`，起点与范围分别用 `visual_cursor`/`visual_selected` 着色；`v`/`Esc` 退出只清选区、不清已提交 tags。"
 
 [[items]]
 id = "visual_row"
@@ -30,7 +30,7 @@ expected = "选中项的全路径复制到剪贴板（状态栏提示 copied 项
 [[items]]
 id = "tag_mark"
 prompt = "光标停在文件上按 `t` 标记，再对另一文件按 `t`。"
-expected = "两个文件加标记（状态栏 2 tagged）；再按 `t` 取消同一文件标记。"
+expected = "两个文件加入 tags 集合，状态栏中段显示 `已标记 2 项`；再按 `t` 取消同一文件标记；`t` 不移动光标。"
 
 [[items]]
 id = "select_pattern"

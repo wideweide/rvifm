@@ -39,8 +39,8 @@ expected = "打开同一 o 面板的 Recent 排序模式：条目按最后访问
 
 [[items]]
 id = "selector_readonly"
-prompt = "在搜索区按 Esc 回到 Normal（保留过滤），再按 Esc 关闭面板。"
-expected = "回到原列表；搜索区全程只读，不写入访问记录。"
+prompt = "在 `o` 搜索区按 `Esc` 回到 Normal（保留过滤），有 tags 时再按 `Esc` 观察两段式退出。"
+expected = "Normal 态存在 Visual 选区或 tags 时第一下 `Esc` 仅清空它们（留在面板），再按 `Esc` 才关闭面板并清零多选状态；搜索区全程只读，不写入访问记录。"
 
 [[items]]
 id = "frecency_status_names"
