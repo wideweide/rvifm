@@ -711,7 +711,7 @@ rvifm 只**检测并提示**，不会替你修改 tmux 状态、执行 `tmux set
 | 图片/PDF（S2） | 图片序列 `j/k/h/l` `↑↓←→` `gg/G` `Enter`；翻页 `J/K` `,/.` `[ ]`（`N` 前缀跳页）；`O` 外部打开 |
 | 搜索 | `/` `n/N` `={glob}` `f/F{字符}` `:find` `:grep` |
 | 选择/批量 | `v` `t` `:select` `:unselect` `:tag` |
-| 粘贴冲突 | 同名时弹选项：同路径 rename/skip/skip all；异路径另加 append the tail/overwrite/overwrite all |
+| 粘贴冲突 | 同名时弹选项：`r`=交互式人工命名（vifm 风格）、`n`=自动数字序号重命名、`s`/`S`=skip/skip all；异路径另加 `a`=append tail、`o`/`O`=overwrite/overwrite all |
 | 多选模型 | `v` 选连续区间 → `t` 提交为持久标记；`J`/`K` 标记当前并移动（count=N+1） |
 | 文件操作 | `yy` `p/P` `dd` `DD` `u` `cw` `:rename` `:replace` `:copy` `:move` `:link` `:mkdir` `:touch` `:mk` `y/yn/yf/yc/yC` |
 | 跳转 | `o` `:j/:J` `:recent`（Recent 模式） `M`（切换排序） `'{字符}` `m{字符}` `:bmark` 族 `:cmdmark` |

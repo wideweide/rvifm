@@ -168,6 +168,15 @@ impl InputState {
     }
 }
 
+/// PASTE-RENAME-1：粘贴冲突交互式手动重命名上下文（一次处理一个冲突）。
+#[derive(Debug)]
+pub(crate) struct PasteRenameContext {
+    pub src: PathBuf,
+    pub dest: PathBuf,
+    pub move_mode: bool,
+    pub remaining: Vec<(PathBuf, PathBuf)>,
+}
+
 /// Normal 模式按键的处理结果。
 #[derive(Debug, PartialEq)]
 pub(crate) enum Outcome {
@@ -224,6 +233,20 @@ pub(crate) enum Outcome {
     EditFile { path: PathBuf },
     /// REPLACE-3：keymap `replace` 已建立流程（`AppState.replace`），进入对应输入模式。
     EnterReplace,
+}
+
+/// PASTE-RENAME-1：冲突选择 `rename` 进入交互式手动命名，其余走原策略。
+fn apply_conflict_choice_with_mode(
+    state: &mut AppState,
+    msg: &mut Option<String>,
+    choice: &str,
+) -> InputMode {
+    if choice == "rename" {
+        crate::app::exec::begin_paste_conflict_rename(state, msg).unwrap_or(InputMode::Normal)
+    } else {
+        crate::app::exec::apply_paste_conflict_choice(state, msg, choice);
+        InputMode::Normal
+    }
 }
 
 /// FIX-GREP-PERF-2：任意路径切标签后，暂存旧标签的搜索视图与模式，
@@ -545,6 +568,8 @@ pub(crate) enum InputMode {
         input: String,
         pos: usize,
     },
+    /// PASTE-RENAME-1：粘贴冲突的交互式手动重命名（vifm r）。
+    PasteConflictRename { input: String, pos: usize },
     /// 远端口令输入（M22-3）：masked 渲染；Enter 连接，Esc 干净取消。
     RemotePass {
         name: String,
@@ -683,6 +708,7 @@ fn ime_editable_mode(mode: &InputMode) -> bool {
             | InputMode::ViewerSearch { .. }
             | InputMode::ArchiveDialog { .. }
             | InputMode::Rename { .. }
+            | InputMode::PasteConflictRename { .. }
             | InputMode::RemotePass { .. }
             | InputMode::FrecencyPreviewSearch { .. }
             | InputMode::TutorListSearch { .. }
@@ -5184,20 +5210,19 @@ fn run_with_initial_mode(
                                 let options = state.paste_conflict_options();
                                 let choice =
                                     options.get(*cursor).copied().unwrap_or("overwrite all");
-                                mode = InputMode::Normal;
-                                crate::app::exec::apply_paste_conflict_choice(
-                                    &mut state, &mut msg, choice,
-                                );
+                                mode =
+                                    apply_conflict_choice_with_mode(&mut state, &mut msg, choice);
                             }
-                            // M118-18：vifm 风格单键选择 [r]/[s]/[S]/[a]/[o]/[O]。
-                            KeyCode::Char(c @ ('r' | 's' | 'S' | 'a' | 'o' | 'O')) => {
+                            // M118-18 / PASTE-RENAME-1：vifm 风格单键选择
+                            // [r]ename / [n]umbered / [s]kip / [S]kip all /
+                            // [a]ppend / [o]verwrite / [O]verwrite all。
+                            KeyCode::Char(c @ ('r' | 'n' | 's' | 'S' | 'a' | 'o' | 'O')) => {
                                 let choice =
                                     state.paste_conflict_options().into_iter().find(|opt| {
                                         crate::app::exec::paste_conflict_hotkey(opt) == Some(c)
                                     });
                                 if let Some(choice) = choice {
-                                    mode = InputMode::Normal;
-                                    crate::app::exec::apply_paste_conflict_choice(
+                                    mode = apply_conflict_choice_with_mode(
                                         &mut state, &mut msg, choice,
                                     );
                                 }
@@ -5578,6 +5603,51 @@ fn run_with_initial_mode(
                         Outcome::EnterReplace => {
                             // REPLACE-3：keymap `replace` → :replace 流程。
                             mode = crate::app::replace::mode_for(&state);
+                        }
+                    }
+                }
+                InputMode::PasteConflictRename { input, pos } => {
+                    // PASTE-RENAME-1：内联人工命名（vifm 风格冲突 r）。
+                    if key.kind == KeyEventKind::Press {
+                        let mut chars: Vec<char> = input.chars().collect();
+                        match key.code {
+                            KeyCode::Enter => {
+                                let name = input.clone();
+                                *pos = 0;
+                                if let Some(next) = crate::app::exec::apply_paste_rename_input(
+                                    &mut state, &mut msg, &name,
+                                ) {
+                                    mode = next;
+                                } else {
+                                    mode = InputMode::Normal;
+                                }
+                            }
+                            KeyCode::Esc => {
+                                mode = InputMode::Normal;
+                                cancel_paste_conflicts(&mut state, &mut msg);
+                            }
+                            KeyCode::Backspace if *pos > 0 => {
+                                chars.remove(*pos - 1);
+                                *pos -= 1;
+                                *input = chars.into_iter().collect();
+                            }
+                            KeyCode::Delete if *pos < chars.len() => {
+                                chars.remove(*pos);
+                                *input = chars.into_iter().collect();
+                            }
+                            KeyCode::Left => *pos = pos.saturating_sub(1),
+                            KeyCode::Right => *pos = (*pos + 1).min(chars.len()),
+                            KeyCode::Home => *pos = 0,
+                            KeyCode::End => *pos = chars.len(),
+                            KeyCode::Char(c)
+                                if key.modifiers.is_empty()
+                                    || key.modifiers == KeyModifiers::SHIFT =>
+                            {
+                                chars.insert(*pos, c);
+                                *pos += 1;
+                                *input = chars.into_iter().collect();
+                            }
+                            _ => {}
                         }
                     }
                 }

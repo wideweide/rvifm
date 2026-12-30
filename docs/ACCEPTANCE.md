@@ -3017,4 +3017,4 @@
 
 - [x] TC-1 右栏焦点在最后/中间 tab 按 `gc` 不 panic、不污染接替 tab 左右栏（`fix_tab_close_panic_1_right_pane_gc_closes_last_tab_safely` + `fix_tab_close_panic_1_right_pane_gc_middle_tab_preserves_successor`；2026-12-30 完成）。
 - [x] TU-1 `:tabnew`/`gn` 新标签不复用源 tabname；TU-2 未命名标签短路径显示、同名 basename 以 `parent/basename` 消歧（`tab_ux_1_short_path_disambiguation_and_new_tab_drops_name`；2026-12-30 完成）。
-- [ ] PR-1 粘贴冲突 `r` 交互式手动命名、`n` 自动数字序号重命名（待验）。
+- [x] PR-1 粘贴冲突 `r` 交互式手动命名、`n` 自动数字序号重命名（`paste_rename_1_manual_rename_and_numbered_rename`；2026-12-30 完成）。

@@ -411,3 +411,4 @@
 | MULTI-AGENT-1 + FIX-FRECENCY-DEV-1 + FIX-DOCKER-MERGE-1 | 多 Agent 同步协议与两项人工反馈修复（2026-12-29） | 3 项：执行前同步上游提交 · debug frecency 存储隔离 · docker merge 按 Id 去重 | SPEC FIX-FRECENCY-DEV-1 / FIX-DOCKER-MERGE-1 / AGENTS §3 / DOCKER-CONTRACT §10.9 / FRECENCY-CONTRACT §8 | ✅ 完成（3/3；L0 全过；真实 daemon 复验 DUI-MERGE-M 人工 deferred） | **不发布** |
 | FIX-GREP-PERF-1 | 大目录 grep 响应性与鼠标行对齐（2026-12-29 人工反馈） | 3 项：grep 可见行渲染 · 鼠标点击行映射同源 · 扫描期切标签 | SPEC FIX-GREP-PERF-1 / SEARCH-CONTRACT §3.1/§4.7 | ✅ 完成（3/3；L0 全过） | **不发布** |
 | FIX-GREP-PERF-2 | 切标签 / tmux 切窗口保持搜索状态（2026-12-30 人工反馈） | 3 项：按标签暂存/恢复搜索视图 · 后台持续收割与关闭清理 · 回归/文档 | SPEC FIX-GREP-PERF-2 / SEARCH-CONTRACT §3.1 | ✅ 完成（3/3；L0 全过） | **不发布** |
+| FIX-TAB-CLOSE-PANIC-1 + TAB-UX-1 + PASTE-RENAME-1 | 崩溃修复与三项体验优化（2026-12-30） | 4 项：右栏投影关 tab 防 panic · 新 tab 不继承 tabname · 短路径标签 · 冲突 r 手动命名/n 自动序号 | SPEC 同名节 / GUIDE / help.txt | ✅ 完成（4/4；L0 全过） | **不发布** |

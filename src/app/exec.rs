@@ -7016,6 +7016,7 @@ pub(crate) fn confirm_paste_conflicts(state: &mut AppState, msg: &mut Option<Str
 pub(crate) fn paste_conflict_hotkey(choice: &str) -> Option<char> {
     match choice {
         "rename" => Some('r'),
+        "numbered rename" => Some('n'),
         "skip" => Some('s'),
         "skip all" => Some('S'),
         "append the tail" => Some('a'),
@@ -7067,7 +7068,9 @@ pub(crate) fn apply_paste_conflict_choice(
     let move_mode = state.pending_paste_move;
     let saved = state.config.transfer.conflict_policy.clone();
     match choice {
-        "rename" => state.config.transfer.conflict_policy = "rename".to_owned(),
+        // PASTE-RENAME-1：r = 交互式手动命名（由 begin_paste_conflict_rename 接管，
+        // 不会走到本函数）；n = 自动数字序号重命名（保留原行为）。
+        "rename" | "numbered rename" => state.config.transfer.conflict_policy = "rename".to_owned(),
         "skip" | "skip all" => state.config.transfer.conflict_policy = "skip".to_owned(),
         "overwrite" | "overwrite all" => {
             state.config.transfer.conflict_policy = "overwrite".to_owned()
@@ -7102,9 +7105,125 @@ pub(crate) fn apply_paste_conflict_choice(
     state.pending_paste_same_dir = false;
 }
 
+/// PASTE-RENAME-1：把冲突目标与 yank 源按文件名配对，供交互式手动重命名逐条消费。
+fn conflict_source_pairs(state: &AppState) -> Vec<(std::path::PathBuf, std::path::PathBuf)> {
+    let sources = state
+        .yank
+        .as_ref()
+        .map(|b| b.paths.clone())
+        .unwrap_or_default();
+    state
+        .pending_paste_conflicts
+        .iter()
+        .filter_map(|dest| {
+            let name = dest.file_name()?;
+            let src = sources
+                .iter()
+                .find(|p| p.file_name() == Some(name))?
+                .clone();
+            Some((src, dest.clone()))
+        })
+        .collect()
+}
+
+/// PASTE-RENAME-1：开始 vifm 风格交互式手动重命名（冲突对话框 r）。
+pub(crate) fn begin_paste_conflict_rename(
+    state: &mut AppState,
+    msg: &mut Option<String>,
+) -> Option<crate::app::InputMode> {
+    let mut pairs = conflict_source_pairs(state).into_iter();
+    let (src, dest) = pairs.next()?;
+    let name = dest.file_name()?.to_string_lossy().into_owned();
+    state.pending_paste_rename = Some(crate::app::PasteRenameContext {
+        src,
+        dest,
+        move_mode: state.pending_paste_move,
+        remaining: pairs.collect(),
+    });
+    *msg = Some("粘贴冲突：输入新名称（Enter 应用 / Esc 取消）".to_owned());
+    Some(crate::app::InputMode::PasteConflictRename {
+        pos: name.chars().count(),
+        input: name,
+    })
+}
+
+/// PASTE-RENAME-1：用人工命名结果执行本次冲突粘贴；若还有冲突则返回下一次命名模式。
+pub(crate) fn apply_paste_rename_input(
+    state: &mut AppState,
+    msg: &mut Option<String>,
+    input: &str,
+) -> Option<crate::app::InputMode> {
+    let ctx = state.pending_paste_rename.take()?;
+    let retry = |state: &mut AppState,
+                 ctx: crate::app::PasteRenameContext,
+                 input: &str|
+     -> crate::app::InputMode {
+        state.pending_paste_rename = Some(ctx);
+        crate::app::InputMode::PasteConflictRename {
+            input: input.to_owned(),
+            pos: input.chars().count(),
+        }
+    };
+    let name = input.trim();
+    if name.is_empty() || name == "." || name == ".." || name.contains('/') || name.contains('\\') {
+        *msg = Some("新名称非法（不能为空、含路径分隔符或 . / ..）".to_owned());
+        return Some(retry(state, ctx, input));
+    }
+    let Some(parent) = ctx.dest.parent() else {
+        *msg = Some("无法确定粘贴目标目录".to_owned());
+        return Some(retry(state, ctx, input));
+    };
+    let target = parent.join(name);
+    if target.exists() {
+        *msg = Some("目标名称已存在，请另取新名".to_owned());
+        return Some(retry(state, ctx, input));
+    }
+    let result = if ctx.move_mode {
+        crate::ops::move_to_resolved(state.active, &ctx.src, &target)
+    } else {
+        crate::ops::copy_to_resolved(state.active, &ctx.src, &target)
+    };
+    match result {
+        Ok(op) => {
+            state.undo_stack.push(op);
+            if let Some(tab) = state.tabs.get_mut(state.active) {
+                if tab.focus == crate::tab::Focus::Right {
+                    tab.right.pending_focus_name = Some(name.to_owned());
+                } else {
+                    tab.pending_focus_name = Some(name.to_owned());
+                }
+            }
+            crate::app::jobs::refresh_tab_panes(state, state.active);
+            *msg = Some(format!("已按新名称粘贴: {name}"));
+        }
+        Err(e) => {
+            *msg = Some(format!("重命名粘贴失败: {e}"));
+            return Some(retry(state, ctx, input));
+        }
+    }
+    let mut remaining = ctx.remaining;
+    if remaining.is_empty() {
+        state.pending_paste_conflicts.clear();
+        return None;
+    }
+    let (src, dest) = remaining.remove(0);
+    let next_name = dest.file_name()?.to_string_lossy().into_owned();
+    state.pending_paste_rename = Some(crate::app::PasteRenameContext {
+        src,
+        dest,
+        move_mode: ctx.move_mode,
+        remaining,
+    });
+    Some(crate::app::InputMode::PasteConflictRename {
+        pos: next_name.chars().count(),
+        input: next_name,
+    })
+}
+
 /// M48-5：取消粘贴冲突——丢弃请求，不改动任何文件。
 pub(crate) fn cancel_paste_conflicts(state: &mut AppState, msg: &mut Option<String>) {
     state.pending_paste_conflicts.clear();
+    state.pending_paste_rename = None;
     *msg = Some("已取消粘贴".to_owned());
 }
 

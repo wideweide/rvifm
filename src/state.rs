@@ -854,6 +854,8 @@ pub struct AppState {
     pub viewer_goto_line: Option<String>,
     /// M55-2：`O` 实时递归查找会话（仅内存，退出即丢弃）。
     pub live_find: Option<crate::state::LiveFindState>,
+    /// PASTE-RENAME-1：粘贴冲突交互式手动重命名上下文（当前冲突 + 后续冲突）。
+    pub(crate) pending_paste_rename: Option<crate::app::PasteRenameContext>,
     /// FIX-GREP-PERF-2：非活动标签暂存的搜索视图（按 tab 下标），
     /// 切走标签不停止后台扫描，切回时原样恢复结果与模式。
     pub(crate) live_find_stashes:
@@ -2971,14 +2973,16 @@ impl AppState {
         progress
     }
 
-    /// M86-8：粘贴冲突选项——同路径（原地粘贴）只给 rename/skip/skip all；
+    /// M86-8 / PASTE-RENAME-1：粘贴冲突选项——同路径（原地粘贴）给
+    /// rename（手动命名）/ numbered rename（自动数字序号）/ skip / skip all；
     /// 跨路径追加 append the tail / overwrite / overwrite all。
     pub fn paste_conflict_options(&self) -> Vec<&'static str> {
         if self.pending_paste_same_dir {
-            vec!["rename", "skip", "skip all"]
+            vec!["rename", "numbered rename", "skip", "skip all"]
         } else {
             vec![
                 "rename",
+                "numbered rename",
                 "skip",
                 "skip all",
                 "append the tail",
@@ -3516,6 +3520,7 @@ impl AppState {
             viewer_goto_line: None,
             live_find: None,
             live_find_stashes: std::collections::HashMap::new(),
+            pending_paste_rename: None,
             tab_close_gen: 0,
             replace: None,
             preview_tx: preview_channel.0,

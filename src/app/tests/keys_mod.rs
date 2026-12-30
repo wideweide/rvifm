@@ -3121,6 +3121,7 @@ fn m118_esc_clears_focused_selection() {
 fn m118_paste_conflict_hotkeys() {
     for (name, key) in [
         ("rename", 'r'),
+        ("numbered rename", 'n'),
         ("skip", 's'),
         ("skip all", 'S'),
         ("append the tail", 'a'),

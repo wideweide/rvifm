@@ -2747,21 +2747,22 @@ fn m868_paste_conflict_option_sets_by_path() {
     state.pending_paste_same_dir = true;
     assert_eq!(
         state.paste_conflict_options(),
-        vec!["rename", "skip", "skip all"],
-        "同路径仅三项"
+        vec!["rename", "numbered rename", "skip", "skip all"],
+        "同路径四项（手动 rename + 自动序号 numbered rename）"
     );
     state.pending_paste_same_dir = false;
     assert_eq!(
         state.paste_conflict_options(),
         vec![
             "rename",
+            "numbered rename",
             "skip",
             "skip all",
             "append the tail",
             "overwrite",
             "overwrite all"
         ],
-        "异路径六项"
+        "异路径七项"
     );
 }
 
@@ -3171,4 +3172,60 @@ fn ux_fix_1219_tag_delete_syncs_frecency() {
     let restored = crate::frecency::path_scores_at(&db);
     assert!(restored.contains_key(&("file".to_owned(), a_s)));
     assert!(restored.contains_key(&("file".to_owned(), b_s)));
+}
+
+#[test]
+fn paste_rename_1_manual_rename_and_numbered_rename() {
+    use crate::app::exec::{
+        apply_paste_conflict_choice, apply_paste_rename_input, begin_paste_conflict_rename,
+        paste_conflict_hotkey,
+    };
+    use crate::state::{YankBuffer, YankSource};
+
+    let src_dir = TempDir::new().unwrap();
+    let dest_dir = TempDir::new().unwrap();
+    let src = src_dir.path().join("src.txt");
+    let dest = dest_dir.path().join("src.txt");
+    fs::write(&src, "SRC").unwrap();
+    fs::write(&dest, "DEST").unwrap();
+    let mut state = AppState::new(Tab::from_physical(dest_dir.path(), Config::default()).unwrap());
+    state.yank = Some(YankBuffer {
+        paths: vec![src.clone()],
+        cut: false,
+        source: YankSource::Local,
+    });
+    state.pending_paste_conflicts = vec![dest.clone()];
+    state.pending_paste_move = false;
+    state.pending_paste_same_dir = false;
+    assert_eq!(paste_conflict_hotkey("rename"), Some('r'));
+    assert_eq!(paste_conflict_hotkey("numbered rename"), Some('n'));
+    assert_eq!(state.paste_conflict_options()[0], "rename");
+    assert_eq!(state.paste_conflict_options()[1], "numbered rename");
+
+    // r：交互式人工命名，使用用户输入的新名粘贴，原冲突文件不被覆盖。
+    let mut msg = None;
+    let mode = begin_paste_conflict_rename(&mut state, &mut msg);
+    assert_eq!(
+        mode,
+        Some(InputMode::PasteConflictRename {
+            input: "src.txt".to_owned(),
+            pos: 7
+        })
+    );
+    assert!(apply_paste_rename_input(&mut state, &mut msg, "renamed.txt").is_none());
+    assert_eq!(
+        fs::read_to_string(dest_dir.path().join("renamed.txt")).unwrap(),
+        "SRC"
+    );
+    assert_eq!(fs::read_to_string(&dest).unwrap(), "DEST");
+
+    // n：保留自动数字序号重命名。
+    state.pending_paste_conflicts = vec![dest.clone()];
+    apply_paste_conflict_choice(&mut state, &mut msg, "numbered rename");
+    assert_eq!(
+        fs::read_to_string(dest_dir.path().join("src (1).txt")).unwrap(),
+        "SRC"
+    );
+    assert!(state.pending_paste_conflicts.is_empty());
+    assert!(state.pending_paste_rename.is_none());
 }

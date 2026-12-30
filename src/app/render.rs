@@ -5374,6 +5374,24 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                 vec![Span::from(format!("重命名: {s} [Enter=应用 Esc=取消]"))],
             )
         }
+        InputMode::PasteConflictRename { input, pos } => {
+            // PASTE-RENAME-1：复用内联重命名光标可视化。
+            let chars: Vec<char> = input.chars().collect();
+            let mut s = String::new();
+            for (i, c) in chars.iter().enumerate() {
+                if i == *pos {
+                    s.push('▏');
+                }
+                s.push(*c);
+            }
+            if *pos >= chars.len() {
+                s.push('▏');
+            }
+            (
+                "CONFLICT RENAME".to_owned(),
+                vec![Span::from(format!("粘贴新名称: {s} [Enter=应用 Esc=取消]"))],
+            )
+        }
         InputMode::SortDialog { .. } => (String::new(), Vec::new()), // 提前 return，不可达
         InputMode::DockerSortDialog { .. } => (String::new(), Vec::new()), // 覆盖层提前 return
         InputMode::ContextMenu { .. } => (String::new(), Vec::new()), // 覆盖层提前 return

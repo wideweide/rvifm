@@ -2635,7 +2635,7 @@ append_rules = [
 15. **补全匹配语义**：外部命令带路径/参数时不保留伪匹配，允许“无匹配直接执行”；支持内建变量（如 `%f` → 当前焦点文件），例 `!chmod +x %f`；外部命令在焦点栏当前路径执行。
 16. **tutor**：进度等级图标按等级着色；底部快捷键提示移到进度标题下一行；弹窗边框使用主题焦点/强调色；导航栏竖线与边框同色并连通；右侧信息四行（掌握进度、Ctrl+Y 掌握、Ctrl+N 未掌握、Ctrl+Q 退出）。
 17. **:archive 对侧生成**：左栏执行生成到右栏，右栏执行生成到左栏。
-18. **粘贴冲突键位**：对齐 vifm，支持 `r`ename / `s`kip / `S`kip all / `a`ppend tail / `o`verwrite / `O`verwrite all。
+18. **粘贴冲突键位**（PASTE-RENAME-1 更新）：对齐 vifm，支持 `r`ename（交互式人工命名）/ `n`umbered rename（自动数字序号）/ `s`kip / `S`kip all / `a`ppend tail / `o`verwrite / `O`verwrite all。
 19. **补全 Normal 外部命令删除**：`dd` 弹出与文件删除一致的确认层并列出被删项；评估 shell 历史增量写入；若同时写入 frecency，删除时同步移除 shell 历史文件中的对应记录。
 
 **OUT_OF_SCOPE**

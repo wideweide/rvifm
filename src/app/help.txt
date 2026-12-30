@@ -355,8 +355,9 @@ M82–M85（git diff 体验 / 文本预览 / 归档打开 / 图片流水线；`:
 M88 长文件名：名称列按 Unicode 宽度以 `…` 中间省略并保留尾部扩展名链（如 …B5.pdf.md5），
   大小/时间列固定不被文件名挤压。
 
-粘贴冲突：同名时弹出选项——同路径 rename/skip/skip all，
-  异路径另加 append the tail/overwrite/overwrite all；j/k 选择，y/Enter 应用，Esc 取消。
+粘贴冲突：同名时弹出选项——r=rename（交互式人工命名，vifm 风格）/
+  n=numbered rename（自动数字序号）/s=skip/S=skip all，
+  异路径另加 a=append the tail/o=overwrite/O=overwrite all；j/k 选择，y/Enter 应用，Esc 取消。
 
 M89 多选模型：v 选连续区间 → t 提交为持久标记（与 v 同背景高亮）；
   J/K 标记当前并移动，count=N+1；d/D 删除标记文件，:unselect 仅清标记。
