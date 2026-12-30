@@ -5809,3 +5809,10 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 | `marks_frecency.selector_delete` | `yf/yn/yc` 复制路径/名称/内容，`gi` 打开 git TUI | 补 `yC` 复制文件内容与 `e`/`s`/`gi` 外部动作且不关闭面板 | LIST-CONTRACT §6、FRECENCY-CONTRACT §11 |
 
 **核实已对齐、无需更新**：`archive_ops.archive_index`（已在 ARCHIVE-DOC 覆盖 `cancel`/`delete`/`retry`、`clear` 后刷新与 `!` 失败态；状态列 `○/…/✓/!` 由 TUTOR-FILL 新条目 `archive_index_status_col` 补足）、`marks_frecency.recent_view` 与 `search_frecency.recent_view`（已写明 `M` 切回 `Frecency`）、`core_nav.focus_switch`/`focus_switch_space`（语义与 VIEW-CONTRACT 一致，模式名由 `tutor_meta.tutor_mode_names` 补足）。
+
+### 2026-12-31 TUTOR-DOC — 批次收尾
+
+- **审计结论**：14 模块 129 项基线对照六份契约 + STATUSLINE，识别 18 条新增行为、5 条过时描述、2 条真实命令缺口；`ftp`/`webdav`/`left`/`right` 核实为 `:remote` protocol 与 `:archive` 目标栏参数，非独立命令，不教学不存在的命令。
+- **条目变化**：129 → 147（TUTOR-FILL +18）→ 149（TUTOR-COMMAND-COVER +2）；模块数保持 14，稳定 ID、`requires`、判定逻辑、进度持久化、快捷键与修仙境界体系均不变。
+- **命令覆盖率变化**：61/67（91.0%）→ 63/67（94.0%）；剩余 `ftp`/`webdav`/`left`/`right` 属 `doc_metrics.py` 正则把参数字面量计入分母的口径，不追求虚高 100%。
+- **文档一致性**：README / GUIDE / COMPARISON 数字统一为 14 模块 149 项、63/67（94.0%）；ACCEPTANCE §306 与 TASKS TUTOR-AUDIT..DOC 全勾；`builtin_modules_count_is_current` 与 `harness_check.py` 十六条全绿；L0 1367 lib + 14 CLI。

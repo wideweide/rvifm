@@ -2887,7 +2887,7 @@
 - [x] TUTOR-FILL 按审计建议在现有 14 模块补齐新增条目并同步严格计数测试（见 SPEC TUTOR-COVER 2；2026-12-31 完成：新增 18 条覆盖搜索视图 S1/S2/S3·`zc`·鼠标·多选、命令 S4·内置变量·`zd`/`zf`、Visual/JK/删除定位、归档状态列、Recent `M`、查看器拖选/软换行、模式名；129→147 项，严格计数与 README/GUIDE/COMPARISON 同步；L0 1367 lib + 14 CLI）
 - [x] TUTOR-UPDATE 修正过时条目描述并在 NOTES 记录「旧 → 新」与契约依据（见 SPEC TUTOR-COVER 3；2026-12-31 完成：5 条旧→新对照，核实 5 条已对齐；L0 1367 lib + 14 CLI）
 - [x] TUTOR-COMMAND-COVER 补齐未覆盖命令条目并同步 GUIDE 覆盖率数字（见 SPEC TUTOR-COVER 4；2026-12-31 完成：补 `:docker`/`:thumbs` 2 条真实命令缺口，147→149 项、覆盖率 61/67→63/67（94.0%），README/GUIDE/COMPARISON 与 `doc_metrics.py` 同步）
-- [ ] TUTOR-DOC 同步 GUIDE / ACCEPTANCE / NOTES 与文档计数门禁（见 SPEC TUTOR-COVER 5）
+- [x] TUTOR-DOC 同步 GUIDE / ACCEPTANCE / NOTES 与文档计数门禁（见 SPEC TUTOR-COVER 5；2026-12-31 完成：14 模块 149 项、63/67（94.0%），严格计数与 harness 十六条全绿）
 
 ## I18N-RT — TUI 运行时多语言框架（2026-12-31 DeepSeek 分享讨论蒸馏；见 SPEC I18N-RT 节，待确认）
 
