@@ -2,12 +2,12 @@
 
 > 本文件是中断恢复的锚点：只回答“现在跑到哪、下一步是什么”。需求定义见 [SPEC.md](SPEC.md)，任务清单见 [TASKS.md](TASKS.md)，决策理由见 [NOTES.md](NOTES.md)，评估结论见 [REVIEW.md](REVIEW.md)。历史批次详情见 TASKS / NOTES 与 git log，本文件不累积流水账。
 
-- **更新时间**：2026-12-31（I18N-RT 5/5 完成，TUTOR-COVER 审计/补齐完成；已按最新 HEAD 同步上游）
+- **更新时间**：2026-12-31（I18N-RT / TUTOR-COVER / I18N-NAV 完成，任务列表清空；已按最新 HEAD 同步上游）
 - **完成口径**：任务列表清空指 `docs/TASKS.md` 中所有任务全部勾选或明确 `deferred`（AGENTS §3 停止条件 4）；此时输出收尾报告并停止，不自动 bump/tag/Release/publish（SPEC REL-8）。M0–M126 及此前维护批次已完成关闭；**v1.7.0 已发布（GitHub Release 三 musl 归档 + SHA256SUMS，2026-12-25；crates.io 仍停 1.6.0）**。
 - **当前阶段**：**ANDROID-TERMUX-1、I18N-RT（5/5）与 TUTOR-COVER（5/5）完成**（M0–M126 及此前维护批次已关闭，详见 TASKS / NOTES / git log）；三项待定裁决均采纳建议，既有 I18N-4/5 由 I18N-RT-2/3 取代关闭。
 - **已完成**：CMD-UX-A + B1/B2/B3 及 ANDROID-TERMUX-1（4/4；NDK r27c debug/release 交叉编译与 ELF 断言实测通过；全量 L0 1361 lib + 14 CLI）；I18N-RT 1–5（`rust-i18n 4.2.4` + TOML 资源、UI 最小集、tutor 资源化、语言解析与回退、文档验收）；TUTOR-COVER 1–5（14 模块 147→149 项、命令覆盖 61/67→63/67（94.0%））；最近全量 L0 1367 lib + 14 CLI。
-- **当前任务**：无自动可执行任务（本次两个新批次全部完成并勾选）。
-- **下一步**：按 AGENTS §3 停止条件 4 输出收尾报告并停止，不发版；真实 Android/Termux 设备与下次 tag 产物复验（人工 deferred）；crates.io 是否发布、是否发起 I18N-TRANSLATE 由用户决定。
+- **当前任务**：无自动可执行任务（TASKS 全部勾选或明确 deferred）。
+- **下一步**：按 AGENTS §3 停止条件 4 输出收尾报告并停止，不发版；真实 Android/Termux 设备与下次 tag 产物复验（人工 deferred）；英文文档基线滞后提醒见 NOTES「I18N-NAV」，是否发起 I18N-TRANSLATE、crates.io 是否发布由用户决定。
 - **阻塞项**：无（自动化环境无真实 Docker daemon / 真实终端，相关验收按人工 deferred 记录）。
 - **预算**：控制原则见 AGENTS §3（一轮一任务、只注入相关 SPEC 片段、同一任务 3 轮不过验收即 deferred、预算不足时按 MDO 落地并暂停）。
 - **最近 L1 CI**：main run `52811564704`（`fff26cb`）排队/异步未核对（按 §6.2 异步记录，不阻塞）。

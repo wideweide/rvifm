@@ -3112,3 +3112,7 @@
 - [x] I18N-RT-3 tutor 在 zh-CN/en-US 下均可渲染判定、切换语言进度不丢失、稳定 ID 不变（2026-12-31 完成：`i18n_rt_3_tutor_localization_keeps_stable_ids_and_falls_back`；首批英译覆盖 14 模块名/说明 + tutor_meta/core_nav 正文 + 引导文案，其余缺译回退中文）
 - [x] I18N-RT-4 `[ui] language = "en-US"` 与 `LANG=en_US.UTF-8` 推断均生效、无匹配回退中文、不 panic（2026-12-31 完成：`i18n_rt_4_config_env_and_fallback_resolution`）
 - [x] I18N-RT-5 GUIDE 语言设置章节与 ACCEPTANCE / NOTES 一致；明确新增语言=新增资源文件不改代码、`README.en.md` 为文档派生视图（2026-12-31 完成；L0 1367 lib + 14 CLI）
+
+## 308. I18N-NAV — README 顶部多语言导航（见 SPEC I18N 7）
+
+- [x] I18N-NAV-1 `README.md` 与 `README.en.md` 顶部双向语言导航链接可见、目标文件存在；`README.en.md` 基线注释仍在头部 6 行内，`harness_check.py` 十六条绿（2026-12-31 完成）

@@ -1,5 +1,7 @@
 # rvifm
- 
+
+[中文](README.md) · [English](README.en.md) ｜ [用户手册](docs/GUIDE.md) · [User Guide (EN)](docs/GUIDE.en.md)
+
 > 用 Rust 编写的 vim 风格 TUI 文件管理器。以 vifm 的交互范式为最重要的参考，但不是 fork，也不追求行为级兼容或替代——它是一次用现代 Rust 生态重新思考“文件管理器应该内建什么”的尝试：把本该由应用自己解决的问题，从用户手里拿回来。目标是**零配置就能好用，定制只是加分项**。
 
 > 🧘 **人类历史上第一个支持修仙的文件管理系统。**

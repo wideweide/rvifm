@@ -2898,3 +2898,7 @@
 - [x] I18N-RT-3 tutor 模块名与条目内容多语言化且稳定 ID 进度不变（见 SPEC I18N-RT 3；2026-12-31 完成：`localized_modules` 稳定 ID 叠加、14 模块名/说明 + tutor_meta/core_nav 14 项正文 + 引导文案英译，其余缺译回退中文源；L0 1366 lib + 14 CLI）
 - [x] I18N-RT-4 语言解析、缺译回退与 GUIDE 语言设置说明（见 SPEC I18N-RT 4；2026-12-31 完成：`init_with_env` + `SUPPORTED_LOCALES` + 缺失资源 stderr 一行诊断，`i18n_rt_4_config_env_and_fallback_resolution`，GUIDE 支持语言与切换规则；L0 1367 lib + 14 CLI）
 - [x] I18N-RT-5 文档与验收同步，明确与 `README.en.md` 派生视图互不替代（见 SPEC I18N-RT 5；2026-12-31 完成：GUIDE 语言设置/贡献翻译、ACCEPTANCE §307、NOTES 已迁移/未迁移清单；L0 1367 lib + 14 CLI）
+
+## I18N-NAV — README 顶部多语言导航（2026-12-31 用户指令；见 SPEC I18N 7）
+
+- [x] I18N-NAV-1 `README.md` / `README.en.md` 顶部添加中英双语导航链接并保持英文档基线注释（见 SPEC I18N 7；2026-12-31 完成）

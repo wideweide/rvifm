@@ -1,5 +1,7 @@
 <!-- Translated from README.md @ 335bb54, version 1.7.0 -->
 
+[中文](README.md) · [English](README.en.md) ｜ [用户手册](docs/GUIDE.md) · [User Guide (EN)](docs/GUIDE.en.md)
+
 # rvifm
 
 > A vim-style, dual-pane terminal file manager written in Rust. Inspired by vifm's interaction model — not a fork, and not behaviorally compatible. Goal: **useful with zero configuration; customization is a bonus**.
