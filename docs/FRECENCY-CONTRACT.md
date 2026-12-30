@@ -123,7 +123,7 @@ ScoredEntry (运行时排序用)
 | 数据源 | `~/.bash_history` / `~/.zsh_history` / fish 历史（经 `shell_history::read_all_commands`） |
 | 评分 | 按命令名（首词）在 cmd topic 的 frecency 分数排序 |
 | stdout 非 TTY | 输出全部命中命令行（按 score 降序）；无匹配退出 1 |
-| stdout 为 TTY | 进 `pick_interactive` |
+| stdout 为 TTY | 进 `pick_interactive`（命令历史态 badge `CMD SEARCH/NORMAL/VISUAL`；交互态 `M`（NORMAL）/`Ctrl-R`（任意模式）切换 Frecency ↔ 时间倒序，预览显示完整命令行、Frecency 评分、最近使用与记录状态；不写 redb） |
 | **红线** | 纯只读：不写 redb、不更新 `global_tick` |
 
 ### 3.5 `rvifm maintenance compact`

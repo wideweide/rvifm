@@ -3086,3 +3086,7 @@
 ## 303. FEAT-SHELL-JR-1 — `jr` 入口与键冲突检测（见 SPEC JR-1 / FRECENCY-CONTRACT §10）
 
 - [x] JR-1 四 shell 输出 `jr`（`rvifm cmd` 选历史并插回输入行）；`Ctrl-T` 已绑定非 rvifm 时提示并跳过，`RVIFM_BIND_CTRL_R=1` 显式覆盖 Ctrl-R（`fix_shell_jr_1_all_shells_expose_jr_and_guard_bindings`；2026-12-30 完成）。
+
+## 304. FEAT-CMD-SORT-TOGGLE-1 — cmd 排序切换与预览（见 SPEC CST-1 / FRECENCY-CONTRACT §3.4/§10）
+
+- [x] CST-1 `rvifm cmd` 交互态 `M`/`Ctrl-R` 切 frecency ↔ 时间倒序，预览完整命令行与统计（`fix_cmd_sort_toggle_1_switches_frecency_and_time`；2026-12-30 完成）。

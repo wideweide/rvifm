@@ -2161,7 +2161,22 @@ pub fn cmd_cmd(args: Vec<String>) -> std::io::Result<()> {
         }
         return Ok(());
     }
-    pick_interactive(&candidates, &query)
+    // FIX-CMD-SORT-TOGGLE-1：构造时间权重（fish when: / 文件倒序）与已记录集合。
+    let with_time = crate::shell_history::read_all_commands_with_time();
+    let total = with_time.len();
+    let mut time_rank: std::collections::HashMap<String, u64> = std::collections::HashMap::new();
+    for (idx, (line, when)) in with_time.iter().enumerate() {
+        let rank = when.unwrap_or(total.saturating_sub(idx) as u64);
+        time_rank
+            .entry(line.clone())
+            .and_modify(|v| *v = (*v).max(rank))
+            .or_insert(rank);
+    }
+    let opts = CmdPickOptions {
+        time_rank,
+        recorded: cmd_full_lines(),
+    };
+    pick_interactive_with_cmd_opts(&candidates, &query, Some(opts))
 }
 
 /// 交互式选择器结果。
@@ -2189,6 +2204,15 @@ enum PickAction {
     NoMatch,
 }
 
+/// FIX-CMD-SORT-TOGGLE-1：`rvifm cmd` 交互态选项（时间倒序权重与记录状态）。
+#[derive(Clone, Default)]
+struct CmdPickOptions {
+    /// 行 → 时间权重（fish `when:` 或历史文件倒序位置），越大越新。
+    time_rank: std::collections::HashMap<String, u64>,
+    /// 已写入 frecency cmd topic 的完整命令行。
+    recorded: std::collections::HashSet<String>,
+}
+
 /// 终端选择器状态（纯内存；只读红线——不含任何 redb/事件写入操作）。
 struct PickState {
     query: String,
@@ -2207,6 +2231,10 @@ struct PickState {
     /// VISUAL `t` 提交的内存标记（按路径记录，过滤变化不串项）。
     tags: BTreeSet<String>,
     message: Option<String>,
+    /// FIX-CMD-SORT-TOGGLE-1：命令历史选择态（None = 普通路径 pick）。
+    cmd_opts: Option<CmdPickOptions>,
+    /// 当前排序：false = frecency 评分，true = 时间倒序。
+    sort_by_time: bool,
 }
 
 impl PickState {
@@ -2223,7 +2251,14 @@ impl PickState {
             y_pending: false,
             tags: BTreeSet::new(),
             message: None,
+            cmd_opts: None,
+            sort_by_time: false,
         }
+    }
+
+    fn with_cmd_opts(mut self, opts: Option<CmdPickOptions>) -> Self {
+        self.cmd_opts = opts;
+        self
     }
 
     fn effective_cursor(&self, len: usize) -> usize {
@@ -2339,6 +2374,20 @@ impl PickState {
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
         if ctrl && matches!(key.code, KeyCode::Char('c') | KeyCode::Char('C')) {
             return PickAction::Cancelled;
+        }
+        // FIX-CMD-SORT-TOGGLE-1：命令历史态 Ctrl-R（任意模式）/ M（非输入态）
+        // 切换 frecency ↔ 时间倒序，对齐 fzf Ctrl+R 的 toggle-sort。
+        if self.cmd_opts.is_some()
+            && ((ctrl && key.code == KeyCode::Char('r'))
+                || (self.mode != PickMode::Search && key.code == KeyCode::Char('M')))
+        {
+            self.sort_by_time = !self.sort_by_time;
+            self.message = Some(if self.sort_by_time {
+                "排序: 时间倒序".to_owned()
+            } else {
+                "排序: Frecency".to_owned()
+            });
+            return PickAction::Continue;
         }
         match self.mode {
             PickMode::Search => self.handle_search(key, hits),
@@ -2606,6 +2655,36 @@ fn pick_matches(
     q: &str,
     candidates: &[(String, String, f64, String)],
 ) -> Vec<(String, String, f64, String)> {
+    pick_matches_with_state(q, candidates, &PickState::new(q))
+}
+
+fn pick_matches_with_state(
+    q: &str,
+    candidates: &[(String, String, f64, String)],
+    state: &PickState,
+) -> Vec<(String, String, f64, String)> {
+    // FIX-CMD-SORT-TOGGLE-1：时间倒序模式按子串过滤并以时间权重降序排列。
+    if state.sort_by_time {
+        let time_rank = state
+            .cmd_opts
+            .as_ref()
+            .map(|o| &o.time_rank)
+            .unwrap_or(&EMPTY_TIME_RANK);
+        type IndexedCandidate<'a> = (usize, &'a (String, String, f64, String));
+        let mut indexed: Vec<IndexedCandidate<'_>> = candidates
+            .iter()
+            .enumerate()
+            .filter(|(_, (line, _, _, _))| q.trim().is_empty() || ci_contains(line, q.trim()))
+            .collect();
+        indexed.sort_by(|(ia, a), (ib, b)| {
+            let ta = time_rank.get(&a.0).copied().unwrap_or(0);
+            let tb = time_rank.get(&b.0).copied().unwrap_or(0);
+            tb.cmp(&ta)
+                .then_with(|| a.2.total_cmp(&b.2))
+                .then_with(|| ia.cmp(ib))
+        });
+        return indexed.into_iter().map(|(_, c)| c.clone()).collect();
+    }
     let mut entries: Vec<ScoredEntry> = candidates
         .iter()
         .map(|(path, topic, score, keyword)| ScoredEntry {
@@ -2629,6 +2708,9 @@ fn pick_matches(
         .collect()
 }
 
+static EMPTY_TIME_RANK: std::sync::LazyLock<std::collections::HashMap<String, u64>> =
+    std::sync::LazyLock::new(std::collections::HashMap::new);
+
 /// 交互选择主循环（与终端后端解耦：stdout TTY 与 /dev/tty 分支共用）。
 fn run_pick_loop<B: ratatui::backend::Backend>(
     terminal: &mut ratatui::Terminal<B>,
@@ -2637,13 +2719,14 @@ fn run_pick_loop<B: ratatui::backend::Backend>(
     icons_enabled: bool,
     preview_default: bool,
     fixed_viewport: bool,
+    cmd_opts: Option<CmdPickOptions>,
 ) -> PickOutcome {
-    let mut state = PickState::new(initial_query);
+    let mut state = PickState::new(initial_query).with_cmd_opts(cmd_opts);
     state.preview = preview_default;
     // AUDIT-3：预览与 TUI 同源——图像经 ImageEngine（与 TUI 预览一致）。
     let mut image_engine = crate::image::ImageEngine::detect();
     loop {
-        let hits = pick_matches(&state.query, candidates);
+        let hits = pick_matches_with_state(&state.query, candidates, &state);
         state.clamp_cursor(hits.len());
         let draw_result = terminal.draw(|frame| {
             if fixed_viewport {
@@ -2686,6 +2769,7 @@ fn run_pick_on_tty(
     initial_query: &str,
     icons_enabled: bool,
     preview_default: bool,
+    cmd_opts: Option<CmdPickOptions>,
 ) -> std::io::Result<PickOutcome> {
     use ratatui::backend::CrosstermBackend;
     use ratatui::crossterm::cursor::{RestorePosition, SavePosition};
@@ -2734,6 +2818,7 @@ fn run_pick_on_tty(
         icons_enabled,
         preview_default,
         true,
+        cmd_opts.clone(),
     );
     // 仅清弹窗区域并回原光标，不切备用屏、不清整屏。
     let _ = terminal.draw(|frame| {
@@ -2753,6 +2838,15 @@ fn run_pick_on_tty(
 fn pick_interactive(
     candidates: &[(String, String, f64, String)],
     initial_query: &str,
+) -> std::io::Result<()> {
+    pick_interactive_with_cmd_opts(candidates, initial_query, None)
+}
+
+/// FIX-CMD-SORT-TOGGLE-1：命令历史交互态（附时间权重与记录状态），复用同一选择器 UI。
+fn pick_interactive_with_cmd_opts(
+    candidates: &[(String, String, f64, String)],
+    initial_query: &str,
+    cmd_opts: Option<CmdPickOptions>,
 ) -> std::io::Result<()> {
     // 与 TUI 对齐：读取用户配置的主题/图标选项（只读，不创建/不写配置）。
     let cfg = crate::config::load().unwrap_or_default();
@@ -2794,6 +2888,7 @@ fn pick_interactive(
             icons_enabled,
             preview_default,
             true,
+            cmd_opts,
         );
         let _ = terminal.draw(|frame| {
             frame.render_widget(ratatui::widgets::Clear, frame.area());
@@ -2803,7 +2898,13 @@ fn pick_interactive(
         let _ = disable_raw_mode();
         outcome
     } else {
-        run_pick_on_tty(candidates, initial_query, icons_enabled, preview_default)?
+        run_pick_on_tty(
+            candidates,
+            initial_query,
+            icons_enabled,
+            preview_default,
+            cmd_opts,
+        )?
     };
     match outcome {
         PickOutcome::Selected(path) => {
@@ -3000,7 +3101,55 @@ fn draw_pick_ui_at(
     if preview_area.width > 0 && preview_area.height > 0 {
         let preview_box = preview_area;
         let current = hits.get(sel_idx);
-        if let Some((path, topic, _, _)) = current {
+        // FIX-CMD-SORT-TOGGLE-1：命令历史预览显示完整命令行与使用统计（不把命令当路径预览）。
+        if state.cmd_opts.is_some() {
+            let pane = Block::bordered()
+                .border_type(BorderType::Rounded)
+                .border_style(crate::app::pane_border_style(true));
+            let preview_inner = pane.inner(preview_box);
+            frame.render_widget(
+                Paragraph::new(Line::from("命令历史")).style(crate::app::vifm_style("TopLineSel")),
+                right_title,
+            );
+            frame.render_widget(pane, preview_box);
+            let lines: Vec<Line<'static>> = if let Some((path, _, score, _)) = current {
+                let opts = state.cmd_opts.as_ref();
+                let when = opts.and_then(|o| o.time_rank.get(path).copied());
+                let recorded = opts.is_some_and(|o| o.recorded.contains(path));
+                let mut out = vec![
+                    Line::from("完整命令行:"),
+                    Line::from(path.clone()),
+                    Line::from(String::new()),
+                    Line::from(format!("Frecency 评分: {score:.4}")),
+                    Line::from(format!(
+                        "最近使用(Unix 秒): {}",
+                        when.map(|w| w.to_string())
+                            .unwrap_or_else(|| "未知".to_owned())
+                    )),
+                    Line::from(if recorded {
+                        "已记录(已入 frecency)"
+                    } else {
+                        "未记录"
+                    }),
+                    Line::from(format!(
+                        "排序: {}",
+                        if state.sort_by_time {
+                            "时间倒序"
+                        } else {
+                            "Frecency"
+                        }
+                    )),
+                ];
+                out.push(Line::from("M / Ctrl-R 切换排序"));
+                out
+            } else {
+                vec![Line::from("（无候选）")]
+            };
+            frame.render_widget(
+                Paragraph::new(lines).wrap(ratatui::widgets::Wrap { trim: false }),
+                preview_inner,
+            );
+        } else if let Some((path, topic, _, _)) = current {
             let shown = path.replace('\\', "/");
             let show_path = {
                 use unicode_width::UnicodeWidthStr;
@@ -3080,10 +3229,13 @@ fn draw_pick_ui_at(
     }
 
     // 底部三段式状态栏：左段模式 badge、中段 Visual/只读提示、右段 N/M。
-    let badge_name = match state.mode {
-        PickMode::Search => "FRECENCY SEARCH",
-        PickMode::Normal => "FRECENCY NORMAL",
-        PickMode::Visual => "FRECENCY VISUAL",
+    let badge_name = match (state.cmd_opts.is_some(), state.mode) {
+        (true, PickMode::Search) => "CMD SEARCH",
+        (true, PickMode::Normal) => "CMD NORMAL",
+        (true, PickMode::Visual) => "CMD VISUAL",
+        (false, PickMode::Search) => "FRECENCY SEARCH",
+        (false, PickMode::Normal) => "FRECENCY NORMAL",
+        (false, PickMode::Visual) => "FRECENCY VISUAL",
     };
     let mut spans = vec![Span::styled(
         format!(" {badge_name} "),
@@ -3104,6 +3256,16 @@ fn draw_pick_ui_at(
     }
     if !state.tags.is_empty() {
         spans.push(Span::from(format!("  已标记 {} 项", state.tags.len())));
+    }
+    if state.cmd_opts.is_some() {
+        spans.push(Span::from(format!(
+            "  {} · M/Ctrl-R 排序",
+            if state.sort_by_time {
+                "时间倒序"
+            } else {
+                "Frecency"
+            }
+        )));
     }
     if let Some(m) = state.message.as_deref().filter(|m| !m.is_empty()) {
         spans.push(Span::styled(
@@ -5280,6 +5442,70 @@ mod tests {
         assert!(
             old_file_score_after_compact > 0.0,
             "旧 holder 清除后分数仍保留"
+        );
+    }
+}
+
+#[cfg(test)]
+mod cmd_sort_toggle_tests {
+    use super::*;
+
+    #[test]
+    fn fix_cmd_sort_toggle_1_switches_frecency_and_time() {
+        let cands = vec![
+            (
+                "old frequent".to_owned(),
+                "cmd".to_owned(),
+                9.0,
+                String::new(),
+            ),
+            ("new rare".to_owned(), "cmd".to_owned(), 1.0, String::new()),
+        ];
+        let mut time_rank = std::collections::HashMap::new();
+        time_rank.insert("old frequent".to_owned(), 100);
+        time_rank.insert("new rare".to_owned(), 200);
+        let mut recorded = std::collections::HashSet::new();
+        recorded.insert("old frequent".to_owned());
+        let mut state = PickState::new("").with_cmd_opts(Some(CmdPickOptions {
+            time_rank,
+            recorded,
+        }));
+        assert_eq!(
+            pick_matches_with_state("", &cands, &state)[0].0,
+            "old frequent"
+        );
+        // Ctrl-R 任意模式切换
+        let hits = pick_matches_with_state("", &cands, &state);
+        assert_eq!(
+            state.handle_key(
+                KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL),
+                &hits
+            ),
+            PickAction::Continue
+        );
+        assert!(state.sort_by_time);
+        assert_eq!(pick_matches_with_state("", &cands, &state)[0].0, "new rare");
+        // 时间倒序仍按子串过滤
+        assert_eq!(
+            pick_matches_with_state("old", &cands, &state)[0].0,
+            "old frequent"
+        );
+        // Esc → NORMAL 后 M 再切回 Frecency
+        let hits = pick_matches_with_state("", &cands, &state);
+        assert_eq!(
+            state.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE), &hits),
+            PickAction::Continue
+        );
+        assert_eq!(state.mode, PickMode::Normal);
+        let hits = pick_matches_with_state("", &cands, &state);
+        assert_eq!(
+            state.handle_key(KeyEvent::new(KeyCode::Char('M'), KeyModifiers::NONE), &hits),
+            PickAction::Continue
+        );
+        assert!(!state.sort_by_time);
+        assert_eq!(
+            pick_matches_with_state("", &cands, &state)[0].0,
+            "old frequent"
         );
     }
 }

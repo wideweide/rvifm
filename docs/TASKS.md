@@ -2870,4 +2870,4 @@
 - [x] FIX-CMD-SPEC-CLARIFY-1 契约明确补全与历史导航同源使用 cmd frecency 评分（见 SPEC CLARIFY-1 / COMMAND-CONTRACT §5/§13；纯文档，2026-12-30 完成）。
 - [x] FEAT-FISH-HISTORY-1 解析 `~/.local/share/fish/fish_history`（`when:` 时间戳），接入 `read_all_commands`/`record_new_commands`/`rvifm cmd` 实时读取（见 SPEC FH-1 / FRECENCY-CONTRACT §10；2026-12-30 完成：`fix_fish_history_1_parses_cmd_and_when`）。
 - [x] FEAT-SHELL-JR-1 `rvifm init` 增 `jr` 函数 + `Ctrl-T`/可选 `Ctrl-R` 已绑定检测提示（见 SPEC JR-1 / FRECENCY-CONTRACT §10；2026-12-30 完成：`fix_shell_jr_1_all_shells_expose_jr_and_guard_bindings`，bash/fish 脚本语法与冲突提示实机验证）。
-- [ ] FEAT-CMD-SORT-TOGGLE-1 `rvifm cmd` 交互态 `M`/`Ctrl-R` 切 frecency ↔ 时间倒序 + 预览完整命令行/统计（见 SPEC CST-1 / FRECENCY-CONTRACT §10）。
+- [x] FEAT-CMD-SORT-TOGGLE-1 `rvifm cmd` 交互态 `M`/`Ctrl-R` 切 frecency ↔ 时间倒序 + 预览完整命令行/统计（见 SPEC CST-1 / FRECENCY-CONTRACT §3.4/§10；2026-12-30 完成：`fix_cmd_sort_toggle_1_switches_frecency_and_time`）。
