@@ -29,6 +29,8 @@
 | [docs/REVIEW.md](docs/REVIEW.md) | 全面评估报告（合规、缺陷、优化点与整改建议） |
 | [docs/COMPARISON.md](docs/COMPARISON.md) | 功能覆盖自评（rvifm 侧盘点；非竞品基准，不列竞品评级） |
 | [CONTRIBUTING.md](CONTRIBUTING.md) / [CONTRIBUTING.en.md](CONTRIBUTING.en.md) | 贡献者入口（开发环境 / L0 门禁 / 任务流程 / 硬约束） |
+| [CHANGELOG.en.md](CHANGELOG.en.md) / [docs/COMPARISON.en.md](docs/COMPARISON.en.md) | 变更日志与功能覆盖自评英译（派生视图） |
+| [docs/SPEC.en.md](docs/SPEC.en.md) / [docs/CONTRACT-MATRICES.en.md](docs/CONTRACT-MATRICES.en.md) | 规格摘要与契约矩阵英译（派生视图，中文唯一事实源） |
 | [README.en.md](README.en.md) | English overview（派生视图；中文为唯一事实源） |
 
 ## 为什么做这个

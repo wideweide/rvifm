@@ -5872,3 +5872,5 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 **若要执行，需配套调整（待确认）**：SPEC I18N 分层表把 L0「不译」细化为「执行协议不译、面向贡献者的派生译本允许」，并规定英译本不作为验收依据、不进 `doc_metrics` 扫描、头部标 `Translated from @ <hash>, version <x.y.z>`；`harness_check.py` R16 同步校验新增英文档基线；中文先对齐再翻译，避免把缺口一并译入英文。
 
 **用户确认（2026-12-31）**：接受全部建议，含 `CONTRIBUTING.md` 与 SPEC/契约矩阵部分英译，登记 `I18N-EXPAND` 1–6 并按序执行；SPEC I18N 分层与 R16 泛化已同步落笔。
+
+**I18N-EXPAND 执行结果（2026-12-31）**：6/6 完成。中文同步补齐 `CHANGELOG.md [Unreleased]`、`README.md`/`help.txt` 的 `[ui] language`；`harness_check.py` R16 泛化为校验全部 `*.en.md` 头部 6 行基线与版本；`README.en.md`/`GUIDE.en.md` 对齐至 `@ 92d0630`；新增 `CHANGELOG.en.md`、`docs/COMPARISON.en.md`、双语 `CONTRIBUTING.md`/`CONTRIBUTING.en.md`、`docs/SPEC.en.md`（目录 + 核心 MUST 摘要）、`docs/CONTRACT-MATRICES.en.md`（9 份契约状态×按键矩阵）。全部英译本均声明「中文唯一事实源、不作为验收依据、不进 `doc_metrics` 扫描」；L0 1367 lib + 14 CLI + 十六条全绿；不自动发版。

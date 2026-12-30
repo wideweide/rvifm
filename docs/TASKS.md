@@ -2905,9 +2905,9 @@
 
 ## I18N-EXPAND — 中文同步对齐与面向贡献者的派生英译（2026-12-31 用户确认；见 SPEC I18N-EXPAND）
 
-- [ ] I18N-EXPAND-1 中文同步对齐（CHANGELOG `[Unreleased]` / README 与 help 语言设置）+ harness R16 泛化校验全部 `*.en.md` 基线（见 SPEC I18N-EXPAND 1）
-- [ ] I18N-EXPAND-2 `README.en.md` / `docs/GUIDE.en.md` 全量对齐当前中文与代码并更新基线（见 SPEC I18N-EXPAND 2）
-- [ ] I18N-EXPAND-3 新增 `CHANGELOG.en.md` 与 `docs/COMPARISON.en.md` 派生英译（见 SPEC I18N-EXPAND 3）
-- [ ] I18N-EXPAND-4 新增双语 `CONTRIBUTING.md` / `CONTRIBUTING.en.md` 贡献者入口（见 SPEC I18N-EXPAND 4）
-- [ ] I18N-EXPAND-5 新增 `docs/SPEC.en.md` 目录与核心 MUST 边界摘要英译（见 SPEC I18N-EXPAND 5）
-- [ ] I18N-EXPAND-6 新增 `docs/CONTRACT-MATRICES.en.md` 9 份契约状态×按键矩阵英译（见 SPEC I18N-EXPAND 6）
+- [x] I18N-EXPAND-1 中文同步对齐（CHANGELOG `[Unreleased]` / README 与 help 语言设置）+ harness R16 泛化校验全部 `*.en.md` 基线（见 SPEC I18N-EXPAND 1；2026-12-31 完成）
+- [x] I18N-EXPAND-2 `README.en.md` / `docs/GUIDE.en.md` 全量对齐当前中文与代码并更新基线（见 SPEC I18N-EXPAND 2；2026-12-31 完成）
+- [x] I18N-EXPAND-3 新增 `CHANGELOG.en.md` 与 `docs/COMPARISON.en.md` 派生英译（见 SPEC I18N-EXPAND 3；2026-12-31 完成）
+- [x] I18N-EXPAND-4 新增双语 `CONTRIBUTING.md` / `CONTRIBUTING.en.md` 贡献者入口（见 SPEC I18N-EXPAND 4；2026-12-31 完成）
+- [x] I18N-EXPAND-5 新增 `docs/SPEC.en.md` 目录与核心 MUST 边界摘要英译（见 SPEC I18N-EXPAND 5；2026-12-31 完成）
+- [x] I18N-EXPAND-6 新增 `docs/CONTRACT-MATRICES.en.md` 9 份契约状态×按键矩阵英译（见 SPEC I18N-EXPAND 6；2026-12-31 完成）

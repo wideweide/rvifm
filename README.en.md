@@ -71,6 +71,8 @@ No Vim script engine, no plugin system, no FUSE or `archivemount`, no fzf or SQL
 - [AGENTS.md](AGENTS.md) — execution protocol (Chinese)
 - [docs/SPEC.md](docs/SPEC.md) / [docs/COMPARISON.md](docs/COMPARISON.md) / [docs/COMPARISON.en.md](docs/COMPARISON.en.md) — requirements and capability self-assessment
 - [CONTRIBUTING.md](CONTRIBUTING.md) / [CONTRIBUTING.en.md](CONTRIBUTING.en.md) — contributor entry (dev setup, L0 gate, workflow, hard constraints)
+- [CHANGELOG.en.md](CHANGELOG.en.md) / [docs/COMPARISON.en.md](docs/COMPARISON.en.md) — derived English changelog and capability self-assessment
+- [docs/SPEC.en.md](docs/SPEC.en.md) / [docs/CONTRACT-MATRICES.en.md](docs/CONTRACT-MATRICES.en.md) — derived English SPEC summary and contract state × key matrices (Chinese canonical)
 
 ## License
 
