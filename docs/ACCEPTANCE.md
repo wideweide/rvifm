@@ -3006,3 +3006,9 @@
 - [x] FMT-1/FMT-2 无任务不显示 `▸ …`；归档索引/预览在途显示 `▸ ⠋ <进度>`；无文本 PDF 视觉首帧在元数据尾部提示，翻页直显盲文加载（`fix_meta_tail_pdf_first_frame_shows_loading_under_metadata`、`pview_metadata_lines_are_stat_only_and_fixed_fields`；2026-12-29 完成）。
 - [x] FVH-1 长文档 `/` 搜索后连续 `n/N` 的每个 occurrence 均滚入真实内容视口可见（`fix_curseatch_occ_real_readme_and_agents_sequence`；2026-12-29 完成）。
 - [x] FVH-2 回归与文档同步，L0 全过（2026-12-29）；真实复验人工 deferred（PO1-M）。
+
+## 289. FIX-GREP-PERF-2 — 切标签 / tmux 切窗口保持搜索状态（见 SPEC FIX-GREP-PERF-2 / SEARCH-CONTRACT §3.1）
+
+- [x] FGP2-1 切到其它 tab 后原 tab 的 `:grep` 搜索视图（含模式、结果列表、光标）不销毁，切回原样恢复（`fix_grep_perf_2_tab_switch_preserves_search_state_and_stash_cleanup`；2026-12-30 完成）。
+- [x] FGP2-2 切走/tmux 失焦期间后台 grep 持续 `drain`，关闭标签时停止并清理其暂存会话（2026-12-30 完成）。
+- [x] FGP2-3 回归与文档同步，L0 全过（2026-12-30）。

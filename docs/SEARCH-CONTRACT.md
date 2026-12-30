@@ -64,7 +64,7 @@
 | S2 / S3 | `R` | 交互式 `:replace` | SEARCH-UX-6：默认键，与 frecency 面板 Normal 态同一个键；grep 结果复用 grep pattern；keymap 可改绑 |
 | S2 | `Esc` | S2（有 Visual/tags 时）→ S0（无选区时） | SA1-FOLLOWUP-1：与目录列表 Normal `Esc` 对齐——存在 Visual 选区或 tags 时第一下仅清空它们（留在 S2），再按 `Esc` 才退出；`Ctrl-C` 仍直接退出 |
 | S2 | `Ctrl-C` | S0 | 直接取消，同 Esc |
-| LiveFind（含后台搜索中） | `gt` / `gT` / `Ngt` 或鼠标点击标签栏 | S0（目标标签 Normal） | FIX-GREP-PERF-1：切走即停止后台搜索并退出搜索视图；`Esc` 取消仍直接退出 |
+| LiveFind（含后台搜索中） | `gt` / `gT` / `Ngt` 或鼠标点击标签栏 | 目标标签的搜索视图（有暂存时）或 S0 Normal | FIX-GREP-PERF-1 + FIX-GREP-PERF-2：切走即**暂存**当前标签的 `LiveFind` 与模式（不停止后台扫描），切回原标签时原样恢复结果与模式；tmux 切窗口/回焦不改变搜索状态；`Esc` 取消仍直接退出 |
 
 **`Esc` 行为（FIND-UNIFY）**：S1 Esc → S2（列表浏览，不退出搜索视图）；S2 Esc → S0（退出搜索视图）。与 frecency 的"S1 → S2 → S0"两级退出一致；S1 Enter 直接跳转高亮项并退出（不再先进 S2）。理由见 NOTES 2026-12-07 FIND-UNIFY。
 
@@ -279,7 +279,7 @@ grep 结果列表分层渲染（只改渲染/交互层，不改搜索结果数�
 |---|---|
 | 左键单击结果行 | 高亮该行（移光标 + 预览跟随） |
 | 已聚焦行再次单击（含双击第二击） | 执行跳转（同 `l`/Enter）并**退出搜索视图回 S0**（FIX-SA1-1：不得仅显示「定位…」而停留在搜索面板；点击行映射与渲染行同源，grep 文件层标题不再致下方错位，FIX-GREP-PERF-1） |
-| 标签栏点击（含后台搜索中） | 切到目标标签并停止后台搜索、退出搜索视图（FIX-GREP-PERF-1） |
+| 标签栏点击（含后台扫描中） | 切到目标标签并暂存来源标签搜索视图（不停止后台搜索），切回原标签原样恢复（FIX-GREP-PERF-1 / FIX-GREP-PERF-2） |
 | 滚轮（指针在结果列表区） | 移动结果光标并让预览跟随（与 `j/k` 同；UX-FIX-1219） |
 | 滚轮（指针在预览区） | 滚动查看内容（`lf.preview.scroll`，按行钳制；UX-FIX-1219） |
 | 滚轮（指针不在可滚区域） | 回退焦点区域：焦点在浏览区滚预览，否则滚结果列表 |

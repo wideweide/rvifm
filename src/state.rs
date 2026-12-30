@@ -851,6 +851,10 @@ pub struct AppState {
     pub viewer_goto_line: Option<String>,
     /// M55-2：`O` 实时递归查找会话（仅内存，退出即丢弃）。
     pub live_find: Option<crate::state::LiveFindState>,
+    /// FIX-GREP-PERF-2：非活动标签暂存的搜索视图（按 tab 下标），
+    /// 切走标签不停止后台扫描，切回时原样恢复结果与模式。
+    pub(crate) live_find_stashes:
+        std::collections::HashMap<usize, (crate::state::LiveFindState, crate::app::InputMode)>,
     /// REPLACE-3：进行中的 `:replace` 流程（交互输入 / 逐一确认；仅内存）。
     pub replace: Option<crate::app::replace::ReplaceFlow>,
     /// M60-1：预览后台 worker 回传通道 + 代次（只接受当前代次的结果）。
@@ -3508,6 +3512,7 @@ impl AppState {
             frecency_db_override: None,
             viewer_goto_line: None,
             live_find: None,
+            live_find_stashes: std::collections::HashMap::new(),
             replace: None,
             preview_tx: preview_channel.0,
             preview_rx: preview_channel.1,
@@ -3718,6 +3723,18 @@ impl AppState {
 
     /// 关闭当前 tab；若关闭的是最后一个 tab 返回 `true`（调用方退出应用）。
     pub fn close_tab(&mut self) -> bool {
+        // FIX-GREP-PERF-2：停止并移除被关闭标签的活动/暂存搜索会话，重映射后续下标。
+        if let Some(lf) = self.live_find.take() {
+            lf.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+        if let Some((lf, _)) = self.live_find_stashes.remove(&self.active) {
+            lf.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+        let mut remapped = std::collections::HashMap::new();
+        for (idx, stash) in self.live_find_stashes.drain() {
+            remapped.insert(if idx > self.active { idx - 1 } else { idx }, stash);
+        }
+        self.live_find_stashes = remapped;
         self.tabs.remove(self.active);
         if self.tabs.is_empty() {
             return true;

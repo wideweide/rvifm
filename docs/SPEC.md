@@ -4988,3 +4988,14 @@ append_rules = [
 2. **FMT-2 无文本 PDF 视觉首帧**：首帧等待在元数据面板尾部 `▸ ⠋ 加载中…` 直接提示，不另起纯加载过渡页；多页翻页等待仍直接显示独立盲文 `⠋ 加载中…`。
 3. **FVH-1 查看器 `n/N` 真实内容高度**：使用 `viewer_content_height(state, viewport_h)`（与 `G` 同源）判定目标 occurrence 是否在视口内；视口外跳转按 `target - h/3` 定位视口首行（目标落在上 1/3，带上下文），确保长文档第 11+ 与第 20+ 匹配均可见。
 4. **FVH-2 回归与文档**：TestBackend 回归覆盖无任务无尾部/有任务盲文进度、PDF 首帧尾部提示、README/AGENTS 全量 occurrence 视口可见；同步 VIEW-CONTRACT/SPEC/ACCEPTANCE §288/NOTES/TASKS/STATE/PLAN；L0 全过。
+
+## FIX-GREP-PERF-2 — 切标签 / tmux 切窗口保持搜索状态（2026-12-30 人工反馈；见 SEARCH-CONTRACT §3.1）
+
+**MUST**
+1. **FGP2-1 按标签暂存/恢复**：切换 rvifm 标签时不停止也不销毁当前标签的 `LiveFind` 会话（含 `:grep` 后台扫描）；按旧标签下标暂存 `(LiveFindState, InputMode)`，切回该标签时原样恢复搜索视图、光标、滚动与已收集结果。
+2. **FGP2-2 后台持续收割**：切走标签或 tmux 失焦期间，所有暂存的 `LiveFindState` 每帧继续限量 `drain(256)`，后台 grep 不中断；关闭标签时停止并移除其暂存会话、重映射下标。
+3. **FGP2-3 回归与文档**：TestBackend/状态回归覆盖切走暂存、切回恢复、后台 drain 与关闭标签清理；同步 SEARCH-CONTRACT / SPEC / ACCEPTANCE §289 / NOTES / TASKS / STATE / PLAN；L0 全过。
+
+**SIMPLIFIED**：`state.live_find` 仍为活动标签的当前视图，非活动标签存于 `AppState.live_find_stashes`（不迁移到 `Tab` 以保留其 `Clone`/`Debug` 派生）。
+
+**OUT_OF_SCOPE**：改变 `Esc` 取消、搜索结果只读边界或后台 grep 检索算法。

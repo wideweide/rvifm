@@ -5590,3 +5590,11 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 **FIX-VIEWPORT-H（README/AGENTS 第 11+ 匹配不跳转可见）**：
 - 复现/根因：README.md `/docs` 共 15 个 occurrence，前 10 个落在文件前 40 行（初始视口内），第 11 个跳到行 168；`src/app/keys.rs:4072` 使用 `real_h = viewport_h - 3`，但 `viewer_content_height(state, viewport_h)`（同一文件第 4660 行、供 `G` 使用）为 `viewport_h - 1 - 3 = viewport_h - 4`。高估 1 行导致最小滚动把目标精确放在**视口最后一行之外**（row == h），于是第 11+ 个匹配全部不可见；AGENTS.md 第 20 项起同理。
 - 修复：`n/N` 采用 `viewer_content_height(state, viewport_h)` 作为真实内容高度；视口外跳转以 `target - h/3` 为目标视口首行（目标落在视口上 1/3，带上下文），保证目标行可见。
+
+### 2026-12-30 FIX-GREP-PERF-2 — 切标签 / tmux 切窗口后保持 `:grep` 搜索状态
+
+**人工反馈**：FIX-GREP-PERF-1 两项（扫描期切标签、鼠标点击行对齐）已修复；新问题是「切换到其它 tab 或 tmux 其它窗口，再返回 rvifm 正在执行 `:grep` 的 tab，搜索状态及列表未保持」。
+
+**根因**：FIX-GREP-PERF-1 的 SIMPLIFIED 选择是全局单份 `state.live_find` + 切走即 `take()` 并置 `stop=true`、mode→Normal；因此切到别的 tab（或回焦后点击标签栏）直接销毁了正在后台 streaming 的 grep 会话与已收集结果。tmux 窗口切换本身不清除 `live_find`，但用户返回后切标签会触发上述销毁路径。AGENTS §5.2 要求每个 tab 独立持有搜索状态，全局单份模型与之相悖。
+
+**决策与修复**：在 `AppState` 增 `live_find_stashes: HashMap<usize, (LiveFindState, InputMode)>`（以 tab 下标为键）；主循环检测 `state.active` 变化时，自动把原活动标签的 `live_find` + 模式暂存到旧下标、并恢复目标标签的暂存视图（含模式）；每帧同时 `drain(256)` 所有暂存的 `LiveFindState`，后台 grep 在切走/失焦期间继续累积结果；关闭标签时停止并移除其暂存后台线程、重映射后续下标。不改 `Tab` 的 Clone/Debug 派生，也不做全量 `live_find` 迁移到 `Tab` 的高风险重构。

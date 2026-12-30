@@ -751,3 +751,104 @@ fn fix_grep_perf_3_tab_switch_during_scan() {
         "后台搜索中鼠标点标签栏应可切标签"
     );
 }
+
+#[test]
+fn fix_grep_perf_2_tab_switch_preserves_search_state_and_stash_cleanup() {
+    use std::sync::atomic::Ordering::Relaxed;
+
+    let tmp = TempDir::new().unwrap();
+    let a = tmp.path().join("a.txt");
+    fs::write(&a, "needle one\nneedle two\n").unwrap();
+    let items = (1..=2)
+        .map(|ln| crate::search::ResultItem {
+            path: a.clone(),
+            line: Some(ln),
+            text: format!("needle {ln}"),
+            size: 0,
+        })
+        .collect();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state
+        .tabs
+        .push(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let mut lf = crate::state::LiveFindState::new_grep_with(
+        tmp.path().to_path_buf(),
+        "needle".to_owned(),
+        items,
+        false,
+    );
+    lf.scanning = true;
+    lf.cursor = 1;
+    state.live_find = Some(lf);
+    let mut mode = crate::app::InputMode::LiveFind {
+        normal: true,
+        focus_viewer: false,
+    };
+
+    // 切到 tab 2：暂存 tab 1 的搜索视图与模式，后台 stop 不被置位。
+    let before = state.active;
+    state.goto_tab(2);
+    crate::app::sync_live_find_across_tab_switch(&mut state, before, &mut mode);
+    assert!(state.live_find.is_none());
+    assert_eq!(mode, crate::app::InputMode::Normal);
+    let stash = state
+        .live_find_stashes
+        .get(&0)
+        .expect("tab 1 搜索状态已暂存");
+    assert!(!stash.0.stop.load(Relaxed), "后台扫描不应被停止");
+    assert_eq!(stash.0.cursor, 1);
+    assert_eq!(
+        stash.1,
+        crate::app::InputMode::LiveFind {
+            normal: true,
+            focus_viewer: false
+        }
+    );
+
+    // 切回 tab 1：结果列表、光标与模式原样恢复。
+    let before = state.active;
+    state.goto_tab(1);
+    crate::app::sync_live_find_across_tab_switch(&mut state, before, &mut mode);
+    let lf = state.live_find.as_ref().expect("搜索视图已恢复");
+    assert_eq!(lf.all.len(), 2);
+    assert_eq!(lf.cursor, 1);
+    assert_eq!(
+        mode,
+        crate::app::InputMode::LiveFind {
+            normal: true,
+            focus_viewer: false
+        }
+    );
+    assert!(state.live_find_stashes.is_empty());
+
+    // 关闭其它标签不误停本标签暂存；关闭拥有搜索会话的标签时停止后台扫描。
+    let lf2 = crate::state::LiveFindState::new_grep_with(
+        tmp.path().to_path_buf(),
+        "needle".to_owned(),
+        vec![],
+        false,
+    );
+    let stop_flag = lf2.stop.clone();
+    state.live_find = Some(lf2);
+    mode = crate::app::InputMode::LiveFind {
+        normal: true,
+        focus_viewer: false,
+    };
+    let before = state.active;
+    state.goto_tab(2);
+    crate::app::sync_live_find_across_tab_switch(&mut state, before, &mut mode);
+    assert!(state.live_find_stashes.contains_key(&0));
+    assert!(!state.close_tab(), "关闭 tab 2 不应退出应用");
+    assert!(state.live_find_stashes.contains_key(&0), "tab 1 暂存保留");
+    assert!(!stop_flag.load(Relaxed), "后台扫描不应被误停");
+
+    // close_tab 后 active 自动回退到下标 0；模拟主循环用关闭前的 active_before=1 触发恢复。
+    crate::app::sync_live_find_across_tab_switch(&mut state, 1, &mut mode);
+    assert!(state.live_find.is_some(), "tab 1 搜索会话恢复");
+    assert!(state.close_tab(), "关闭最后一个标签 → 退出应用");
+    assert!(
+        stop_flag.load(Relaxed),
+        "关闭持有搜索会话的标签应停止后台扫描"
+    );
+    assert!(state.live_find_stashes.is_empty());
+}

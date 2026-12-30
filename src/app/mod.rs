@@ -226,6 +226,28 @@ pub(crate) enum Outcome {
     EnterReplace,
 }
 
+/// FIX-GREP-PERF-2：任意路径切标签后，暂存旧标签的搜索视图与模式，
+/// 恢复目标标签的暂存搜索视图；后台扫描线程不停止，切回时结果与模式原样保持。
+pub(crate) fn sync_live_find_across_tab_switch(
+    state: &mut AppState,
+    active_before: usize,
+    mode: &mut InputMode,
+) {
+    if state.active == active_before {
+        return;
+    }
+    if let Some(lf) = state.live_find.take() {
+        let saved_mode = std::mem::replace(mode, InputMode::Normal);
+        state
+            .live_find_stashes
+            .insert(active_before, (lf, saved_mode));
+    }
+    if let Some((lf, saved_mode)) = state.live_find_stashes.remove(&state.active) {
+        state.live_find = Some(lf);
+        *mode = saved_mode;
+    }
+}
+
 /// 跳转选择器视角（M8-12）：Unified = 合一表 + 全局统一时钟；Dir/File =
 /// 仅目录/仅文件 + 独立类型时钟。`o` 用 Unified，`:j`/`:J` 用 Dir/File。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -2719,6 +2741,10 @@ fn run_with_initial_mode(
         if let Some(m) = grep_done_msg {
             msg = Some(m);
         }
+        // FIX-GREP-PERF-2：非活动标签的后台 grep 也持续收割，切走/tmux 失焦不中断。
+        for (lf, _) in state.live_find_stashes.values_mut() {
+            lf.drain(256);
+        }
         // AUDIT-6：待决序列超时——poll 预算按截止时刻收缩；到期清空 seq
         // （下一次按键按全新序列解析，不被旧前缀吞掉）。
         let now = std::time::Instant::now();
@@ -3004,6 +3030,8 @@ fn run_with_initial_mode(
         // 有待决序列时预算收缩到超时余量（AUDIT-6）。
         // PERF-OBS-5：单独计时——若按住 j 时该 span 出现 100ms，说明事件
         // 队列短暂空档导致 poll 阻塞，而非渲染慢。
+        // FIX-GREP-PERF-2：记录本轮事件前的活动标签，用于检测切标签并暂存/恢复搜索视图。
+        let active_before = state.active;
         let _poll_span = crate::perf_log::Span::new("poll_wait");
         let mut polled = event::poll(std::time::Duration::from_millis(poll_ms))?;
         drop(_poll_span);
@@ -5202,10 +5230,8 @@ fn run_with_initial_mode(
                         )
                     {
                         input.count = None;
-                        if let Some(lf) = state.live_find.take() {
-                            lf.stop.store(true, std::sync::atomic::Ordering::Relaxed);
-                        }
-                        mode = InputMode::Normal;
+                        // FIX-GREP-PERF-2：切标签后由下方统一钩子暂存/恢复搜索视图，
+                        // 不再停止后台扫描；此处不 take/stop live_find。
                     }
                     // SEARCH-UX-6：S2 / S3（列表焦点）的替换入口先于内建按键判定——
                     // 默认 R、keymap 可改绑；命中后直接切到 :replace 流程。
@@ -6154,17 +6180,15 @@ fn run_with_initial_mode(
                         mode = InputMode::Normal;
                     }
                     crate::app::keys::MouseOutcome::SwitchTab(idx) => {
-                        // FIX-GREP-PERF-1：后台搜索中鼠标点标签栏切走即停扫描。
-                        if let Some(lf) = state.live_find.take() {
-                            lf.stop.store(true, std::sync::atomic::Ordering::Relaxed);
-                        }
+                        // FIX-GREP-PERF-2：切标签不销毁后台搜索，由下方统一钩子暂存/恢复。
                         state.goto_tab(idx);
-                        mode = InputMode::Normal;
                     }
                     crate::app::keys::MouseOutcome::Continue => {}
                 }
             }
         } // if event::poll && let Event::Key
+        // FIX-GREP-PERF-2：任意路径切标签后统一暂存旧标签搜索视图、恢复目标标签搜索视图。
+        sync_live_find_across_tab_switch(&mut state, active_before, &mut mode);
         // DOCKER-UI-7：焦点经 Tab/Space（或鼠标/标签切换）回到锚定栏时恢复容器列表。
         restore_docker_dormant_if_focused(&mut state, &mut mode);
         // PENDING-KEYS：按键处理后再投影一次——触发/丢弃后归 None，下一帧
