@@ -114,3 +114,8 @@ expected = "按分块顺序合并回原文件；计划确认后执行，可用 `
 id = "cmd_undolist_ext"
 prompt = "输入 `:undolist` 查看撤销栈。"
 expected = "列出全局撤销操作（含所属 tab/路径），`u` 仍按栈顶撤销；跨 tab 可定位。"
+
+[[items]]
+id = "cmd_docker"
+prompt = "输入 `:docker` 列出本机容器；有 Docker/Podman 环境时再试 `:docker merge` 或 `:docker attach <容器名>`（无环境可 Ctrl+N 跳过）。"
+expected = "`:docker [regular|sudo|merge]` 在焦点栏打开容器列表（状态列 `●` 运行中/`○` 已停止、`U` 常规/`S` sudo；非运行容器只读）；`:docker attach <容器名>` 进入容器内浏览；无守护进程给可读错误。"

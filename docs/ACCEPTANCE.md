@@ -3102,7 +3102,7 @@
 - [x] TUTOR-AUDIT NOTES 含完整差距表（功能/命令 × 契约 × 覆盖状态 × 归属模块）并区分新增/更新两类（2026-12-31 完成）
 - [x] TUTOR-FILL 新增条目在 tutor 可渲染判定、键位与对应契约一致、严格计数测试通过（2026-12-31 完成：+18 条、14 模块 147 项，`builtin_modules_count_is_current` 与 harness R16 全绿）
 - [x] TUTOR-UPDATE 过时条目全部更新且无与现行契约矛盾的条目（2026-12-31 完成：5 条旧→新对照见 NOTES）
-- [ ] TUTOR-COMMAND-COVER 命令覆盖率 ≥91.0% 基线且 GUIDE 数字与 `doc_metrics.py` 一致（待确认执行）
+- [x] TUTOR-COMMAND-COVER 命令覆盖率 ≥91.0% 基线且 GUIDE 数字与 `doc_metrics.py` 一致（2026-12-31 完成：63/67=94.0%，14 模块 149 项，`ftp`/`webdav`/`left`/`right` 为非独立命令参数）
 - [ ] TUTOR-DOC GUIDE / ACCEPTANCE / NOTES 一致，`harness_check.py` 十六条绿（待确认执行）
 
 ## 307. I18N-RT — TUI 运行时多语言框架（见 SPEC I18N-RT / STATUSLINE-CONTRACT；待确认执行）
