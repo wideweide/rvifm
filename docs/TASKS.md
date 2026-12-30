@@ -2865,7 +2865,7 @@
 
 ## CMD-UX-A + B1 + B2 + B3 — 命令输入、fish 历史、jr 与 cmd 排序（2026-12-30 用户确认；见 SPEC / NOTES 同名节；B4 明确不做）
 
-- [ ] FIX-CMD-SCORES-CACHE-1 `AppState` 缓存只读 cmd 分数快照，消除每键 redb 重放（见 SPEC FCSC-1 / COMMAND-CONTRACT §13）。
+- [x] FIX-CMD-SCORES-CACHE-1 `AppState` 缓存只读 cmd 分数快照，消除每键 redb 重放（见 SPEC FCSC-1 / COMMAND-CONTRACT §13；2026-12-30 完成：`fix_cmd_scores_cache_1_filters_from_memory_snapshot`）。
 - [ ] FIX-CMD-S4-EXEC-1 S4 `Enter` 无参数候选执行原文 + S4 `Ctrl-Enter` 放行直接执行（见 SPEC S4E-1 / COMMAND-CONTRACT §13）。
 - [ ] FIX-CMD-SPEC-CLARIFY-1 契约明确补全与历史导航同源使用 cmd frecency 评分（见 SPEC CLARIFY-1，纯文档）。
 - [ ] FEAT-FISH-HISTORY-1 解析 `~/.local/share/fish/fish_history`（`when:` 时间戳），接入 `read_all_commands`/`record_new_commands`/`rvifm cmd` 实时读取（见 SPEC FH-1 / FRECENCY-CONTRACT §10）。

@@ -1068,7 +1068,7 @@ pub(crate) fn command_completion_candidates(
             infos.into_iter().map(|(_, d)| d).collect(),
         );
     }
-    let scores = crate::frecency::cmd_scores();
+    let scores = state.cmd_scores_snapshot();
     if external {
         // M118-15：按完整输入前缀匹配（含参数/路径），避免 `!ls /no/such`
         // 仅凭首词保留一条伪匹配、挡住直接执行。

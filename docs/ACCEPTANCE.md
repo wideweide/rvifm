@@ -3070,3 +3070,7 @@
 - [x] GT-2 三条 `gi` 路径标题为 `<git TUI>-<git 根 basename>`（`/home/dlt/Source/yzw/docs/docs/ops` → `ziggity-yzw`；`external_title_2_git_tui_title_uses_git_root_basename`；2026-12-30 完成）。
 - [x] SSC-1 滚动命中增量语法状态缓存，不再每帧重复预热 69KB 压缩 JS 行（`fix_syntax_state_cache_3_scroll_reuses_state_without_rewarm`；2026-12-30 完成）。
 
+
+## 300. FIX-CMD-SCORES-CACHE-1 — cmd 分数内存快照（见 SPEC FCSC-1 / COMMAND-CONTRACT §13）
+
+- [x] FCSC-1 进入命令模式与命令执行后刷新只读快照，每键过滤不读 redb（`fix_cmd_scores_cache_1_filters_from_memory_snapshot`；2026-12-30 完成）。

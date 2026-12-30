@@ -3726,6 +3726,8 @@ fn run_with_initial_mode(
                                 let patterns = state.config.frecency.ignore_patterns.clone();
                                 state.record_cmd_history(&line);
                                 crate::frecency::record_command_line_now(&line, &patterns);
+                                // FIX-CMD-SCORES-CACHE-1：命令成功后刷新只读分数快照。
+                                state.refresh_cmd_scores();
                             }
                             if result.is_ok() {
                                 let cfg = state.config.clone();
@@ -5452,6 +5454,7 @@ fn run_with_initial_mode(
                             return Ok(());
                         }
                         Outcome::EnterCommand => {
+                            state.refresh_cmd_scores();
                             let comp = crate::app::exec::build_command_list_comp(&state, "");
                             mode = InputMode::Command {
                                 input: String::new(),
@@ -5467,6 +5470,7 @@ fn run_with_initial_mode(
                         }
                         Outcome::EnterExternalCommandLine => {
                             // M50-4：预填 `!`，用户可直接输入外部命令（无默认键位）。
+                            state.refresh_cmd_scores();
                             let comp = crate::app::exec::build_command_list_comp(&state, "!");
                             mode = InputMode::Command {
                                 input: "!".to_owned(),

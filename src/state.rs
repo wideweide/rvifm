@@ -848,6 +848,9 @@ pub struct AppState {
     pub transfer_queue: Vec<TransferQueueEntry>,
     /// M50-3：shell 历史完整命令行（仅内存补全候选，不入库）。
     pub history_commands: Vec<String>,
+    /// FIX-CMD-SCORES-CACHE-1：命令模式只读 cmd 分数快照（None = 未初始化，
+    /// 直接调用方按需只读重放；进入命令模式/命令执行成功后刷新）。
+    pub cmd_scores_cache: Option<std::collections::HashMap<String, f64>>,
     /// M54 ZKEY-3：zR 保存的会话内过滤器快照（不写配置、退出不保留）。
     pub filter_snapshot: Option<crate::state::FilterSnapshot>,
     /// 测试注入：frecency 数据库路径（None = 平台默认；生产恒 None）。
@@ -3734,6 +3737,7 @@ impl AppState {
             remote_sessions: std::collections::BTreeMap::new(),
             transfer_queue: Vec::new(),
             history_commands: Vec::new(),
+            cmd_scores_cache: None,
             filter_snapshot: None,
             frecency_db_override: None,
             viewer_goto_line: None,
@@ -3816,6 +3820,18 @@ impl AppState {
             tutor_progress,
             archive_preview_cache: std::cell::RefCell::new(std::collections::HashMap::new()),
         }
+    }
+
+    /// FIX-CMD-SCORES-CACHE-1：刷新只读 cmd 分数快照（不得写 redb）。
+    pub fn refresh_cmd_scores(&mut self) {
+        self.cmd_scores_cache = Some(crate::frecency::cmd_scores());
+    }
+
+    /// FIX-CMD-SCORES-CACHE-1：命中缓存时返回内存快照，未初始化才只读重放。
+    pub fn cmd_scores_snapshot(&self) -> std::collections::HashMap<String, f64> {
+        self.cmd_scores_cache
+            .clone()
+            .unwrap_or_else(crate::frecency::cmd_scores)
     }
 
     /// M24-6：记录成功执行的命令行（去首尾空白；空命令不记；超上限淘汰最旧）。

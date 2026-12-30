@@ -2463,3 +2463,22 @@ fn docker_ui_10_dormant_preserves_mode_and_sources() {
     assert_eq!(dormant.list.containers[0].source, ContainerSource::Regular);
     assert_eq!(dormant.list.containers[1].source, ContainerSource::Sudo);
 }
+
+#[test]
+fn fix_cmd_scores_cache_1_filters_from_memory_snapshot() {
+    let (_tmp, mut state) = make_state(1);
+    // 注入快照而非写 redb：证明每键过滤不再触发 redb 重放。
+    let mut scores = std::collections::HashMap::new();
+    scores.insert("archive".to_owned(), 9.0);
+    scores.insert("about".to_owned(), 1.0);
+    state.cmd_scores_cache = Some(scores);
+    assert_eq!(state.cmd_scores_snapshot().get("archive"), Some(&9.0));
+    let (cands, _) = crate::app::exec::command_completion_candidates("a", &state);
+    assert_eq!(cands.first().map(String::as_str), Some("archive"));
+    // 快照未失效时保持稳定，不随每次过滤重新读库。
+    let (again, _) = crate::app::exec::command_completion_candidates("a", &state);
+    assert_eq!(cands, again);
+    assert!(state.cmd_scores_cache.is_some());
+    state.refresh_cmd_scores();
+    assert!(state.cmd_scores_cache.is_some());
+}
