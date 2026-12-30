@@ -3078,3 +3078,7 @@
 ## 301. FIX-CMD-S4-EXEC-1 / FIX-CMD-SPEC-CLARIFY-1 — S4 直接执行与契约澄清（见 SPEC S4E-1/CLARIFY-1 / COMMAND-CONTRACT §13）
 
 - [x] S4E-1 S4 `Enter` 无参数候选直接执行原文、`Ctrl-Enter` 放行；CLARIFY-1 契约明确补全同源 cmd 评分（`fix_cmd_s4_exec_1_enter_without_candidate_submits`；2026-12-30 完成）。
+
+## 302. FEAT-FISH-HISTORY-1 — fish 历史实时接入（见 SPEC FH-1 / FRECENCY-CONTRACT §10）
+
+- [x] FH-1 解析 `fish_history`（`- cmd:`/`when:`），`rvifm cmd` 与 TUI 补全/历史同源实时读取（`fix_fish_history_1_parses_cmd_and_when`；2026-12-30 完成）。

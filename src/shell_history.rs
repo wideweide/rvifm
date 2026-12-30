@@ -29,16 +29,60 @@ fn home_dir() -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
-/// 历史文件路径（bash / zsh）；缺失或不存在的路径可安全忽略。
+/// 历史文件路径（bash / zsh / fish）；缺失或不存在的路径可安全忽略。
+/// FIX-FISH-HISTORY-1：fish 历史位于 `$XDG_DATA_HOME/fish/fish_history`
+/// （缺省 `~/.local/share/fish/fish_history`）。
 pub fn history_paths() -> Vec<PathBuf> {
     let Some(home) = home_dir() else {
         return Vec::new();
     };
-    [".bash_history", ".zsh_history"]
+    let mut paths: Vec<PathBuf> = [".bash_history", ".zsh_history"]
         .iter()
         .map(|name| home.join(name))
         .filter(|p| p.exists())
-        .collect()
+        .collect();
+    let fish = std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home.join(".local/share"))
+        .join("fish/fish_history");
+    if fish.exists() {
+        paths.push(fish);
+    }
+    paths
+}
+
+fn is_fish_path(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(|n| n.contains("fish"))
+}
+
+/// fish 历史条目：`- cmd: <命令行>` + 后续 `  when: <epoch>` / `  paths:` 元数据。
+/// 返回 `(命令行, when 时间戳)`；时间戳供 `rvifm cmd` 时间倒序排序使用。
+pub fn parse_fish_entries(text: &str) -> Vec<(String, Option<u64>)> {
+    fn flush(out: &mut Vec<(String, Option<u64>)>, cmd: Option<String>, when: Option<u64>) {
+        if let Some(cmd) = cmd {
+            out.push((cmd, when));
+        }
+    }
+    let mut out: Vec<(String, Option<u64>)> = Vec::new();
+    let mut pending_cmd: Option<String> = None;
+    let mut pending_when: Option<u64> = None;
+    for line in text.lines() {
+        if let Some(cmd) = line.strip_prefix("- cmd: ") {
+            flush(&mut out, pending_cmd.take(), pending_when.take());
+            let cmd = cmd.trim();
+            if !cmd.is_empty() {
+                pending_cmd = Some(cmd.to_owned());
+            }
+        } else if let Some(rest) = line.strip_prefix("  when: ")
+            && pending_cmd.is_some()
+        {
+            pending_when = rest.trim().parse().ok();
+        }
+    }
+    flush(&mut out, pending_cmd.take(), pending_when.take());
+    out
 }
 
 /// bash 历史：逐行命令；跳过空行、注释与 zsh 扩展时间戳行。
@@ -79,30 +123,50 @@ pub fn parse_zsh(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// 读取全部候选（完整命令行，内存态；上限 5000 行防止异常大文件拖慢启动）。
-pub fn read_all_commands() -> Vec<String> {
+/// 按文件类型解析历史行，附带时间戳（仅 fish 有 `when:`）。
+pub fn parse_history_entries(path: &Path, text: &str) -> Vec<(String, Option<u64>)> {
+    if is_fish_path(path) {
+        parse_fish_entries(text)
+    } else if path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(|n| n.contains("zsh"))
+    {
+        parse_zsh(text)
+            .into_iter()
+            .map(|line| (line, None))
+            .collect()
+    } else {
+        parse_bash(text)
+            .into_iter()
+            .map(|line| (line, None))
+            .collect()
+    }
+}
+
+/// 读取全部候选及时间戳（完整命令行，内存态；上限 5000 行防止异常大文件拖慢启动）。
+pub fn read_all_commands_with_time() -> Vec<(String, Option<u64>)> {
     const MAX_CANDIDATES: usize = 5000;
     let mut out = Vec::new();
     for path in history_paths() {
         let Ok(text) = std::fs::read_to_string(&path) else {
             continue;
         };
-        let lines = if path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .is_some_and(|n| n.contains("zsh"))
-        {
-            parse_zsh(&text)
-        } else {
-            parse_bash(&text)
-        };
-        out.extend(lines);
+        out.extend(parse_history_entries(&path, &text));
         if out.len() >= MAX_CANDIDATES {
             out.truncate(MAX_CANDIDATES);
             break;
         }
     }
     out
+}
+
+/// 读取全部候选（完整命令行，内存态）。
+pub fn read_all_commands() -> Vec<String> {
+    read_all_commands_with_time()
+        .into_iter()
+        .map(|(line, _)| line)
+        .collect()
 }
 
 fn sig(path: &Path, offset: u64) -> Option<FileSig> {
@@ -132,14 +196,21 @@ fn read_new_lines(path: &Path, offset: u64) -> Option<(Vec<String>, u64)> {
         .map(|i| i + 1)
         .unwrap_or(0);
     let text = String::from_utf8_lossy(&buf[..complete]);
-    let names: Vec<String> = text
-        .lines()
-        .filter_map(|line| {
-            let line = line.trim();
-            (!line.is_empty() && !line.starts_with('#') && !is_zsh_meta(line))
-                .then(|| line.to_owned())
-        })
-        .collect();
+    let names: Vec<String> = if is_fish_path(path) {
+        // fish 条目可能跨 `- cmd:` / `  when:` 两行；从完整增量块按条目解析。
+        parse_fish_entries(&text)
+            .into_iter()
+            .map(|(cmd, _)| cmd)
+            .collect()
+    } else {
+        text.lines()
+            .filter_map(|line| {
+                let line = line.trim();
+                (!line.is_empty() && !line.starts_with('#') && !is_zsh_meta(line))
+                    .then(|| line.to_owned())
+            })
+            .collect()
+    };
     Some((names, offset + complete as u64))
 }
 
@@ -245,9 +316,29 @@ pub fn remove_commands(commands: &[String]) -> usize {
             .file_name()
             .and_then(|n| n.to_str())
             .is_some_and(|n| n.contains("zsh"));
+        let is_fish = is_fish_path(&path);
         let mut kept = Vec::new();
         let mut changed = false;
+        let mut skip_meta = false;
         for line in text.lines() {
+            if is_fish {
+                if let Some(cmd) = line.strip_prefix("- cmd: ") {
+                    let bare = cmd.trim();
+                    skip_meta = commands.iter().any(|c| c == bare);
+                    if skip_meta {
+                        removed += 1;
+                        changed = true;
+                    } else {
+                        kept.push(line);
+                    }
+                } else if skip_meta && line.starts_with("  ") {
+                    continue;
+                } else {
+                    skip_meta = false;
+                    kept.push(line);
+                }
+                continue;
+            }
             let bare = if is_zsh && is_zsh_meta(line) {
                 line.split_once(';')
                     .map(|(_, cmd)| cmd.trim())
@@ -288,5 +379,18 @@ mod tests {
     fn parse_zsh_strips_extended_history_prefix() {
         let text = ": 1700000000:0;git status\n: 1700000001:3;ls\nplain\n";
         assert_eq!(parse_zsh(text), vec!["git status", "ls", "plain"]);
+    }
+
+    #[test]
+    fn fix_fish_history_1_parses_cmd_and_when() {
+        let text =
+            "- cmd: git status\n  when: 1772263103\n- cmd: echo hi\n  when: 1772263104\n  paths:\n";
+        assert_eq!(
+            parse_history_entries(Path::new("/x/fish/fish_history"), text),
+            vec![
+                ("git status".to_owned(), Some(1772263103)),
+                ("echo hi".to_owned(), Some(1772263104)),
+            ]
+        );
     }
 }
