@@ -1,0 +1,15 @@
+# I18N-RT-3：向导引导文案（中文默认与唯一事实源）
+# 模块名/说明与条目 prompt/expected 以 assets/tutor/*.toml 为源，
+# 仅当 locales/tutor.<locale>.toml 存在对应键时覆盖；稳定 ID 与判定逻辑不变。
+
+[guide]
+dialog_title = "🎓 向导模式 (:tutor)"
+panel_title = "🎓 向导模式: %{name}%{review} (%{idx}/%{total})"
+review_tag = "（复习）"
+review_notice = "🔁 复习模式：未掌握项已排前"
+expected_prefix = "预期: "
+module_done = "模块完成！掌握 %{mastered}/%{total}，未掌握 %{skipped}。"
+hint_mastered = "[Ctrl+Y] 掌握"
+hint_not_mastered = "[Ctrl+N] 未掌握"
+hint_quit = "[Ctrl+Q] 退出"
+mastery_progress = "掌握进度 %{mastered}/%{total}"

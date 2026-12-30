@@ -193,12 +193,33 @@ pub fn parse_module(text: &str) -> Result<TutorModule, String> {
     })
 }
 
+/// I18N-RT-3：按当前语言覆盖模块名/说明与条目 prompt/expected；稳定 ID、
+/// 条目顺序与 `requires` 不变，缺译回退中文源（不显示裸 key、不 panic）。
+pub fn localized_modules(modules: Vec<TutorModule>) -> Vec<TutorModule> {
+    modules
+        .into_iter()
+        .map(|mut m| {
+            m.name = crate::i18n::tr_or(&format!("modules.{}.name", m.id), &m.name);
+            m.description =
+                crate::i18n::tr_or(&format!("modules.{}.description", m.id), &m.description);
+            for item in &mut m.items {
+                let prefix = format!("items.{}.{}", m.id, item.id);
+                item.prompt = crate::i18n::tr_or(&format!("{prefix}.prompt"), &item.prompt);
+                item.expected = crate::i18n::tr_or(&format!("{prefix}.expected"), &item.expected);
+            }
+            m
+        })
+        .collect()
+}
+
 /// 全部内嵌模块（解析失败的条目静默跳过——内嵌内容由测试固化，不 panic）。
 pub fn builtin_modules() -> Vec<TutorModule> {
-    BUILTIN_TUTOR_MODULES
-        .iter()
-        .filter_map(|(_, text)| parse_module(text).ok())
-        .collect()
+    localized_modules(
+        BUILTIN_TUTOR_MODULES
+            .iter()
+            .filter_map(|(_, text)| parse_module(text).ok())
+            .collect(),
+    )
 }
 
 /// 按模块 id 查找内嵌模块。

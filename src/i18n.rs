@@ -99,6 +99,18 @@ pub fn help_title() -> String {
     tr!("help.title")
 }
 
+/// 动态键查询（tutor 按稳定 ID 生成键）；缺译回退 `fallback`，不返回裸 key、不 panic。
+pub fn tr_or(key: &str, fallback: &str) -> String {
+    crate::_rust_i18n_try_translate(&rust_i18n::locale(), key)
+        .map(std::borrow::Cow::into_owned)
+        .unwrap_or_else(|| fallback.to_owned())
+}
+
+/// tutor 引导文案（资源键 `guide.*`，中文源在 `locales/tutor.zh-CN.toml`）。
+pub fn tutor_guide(key: &str, fallback: &str) -> String {
+    tr_or(&format!("guide.{key}"), fallback)
+}
+
 /// 帮助页分组标题本地化；未登记的分组保留中文原文（TODO：全文翻译列入后续批次）。
 pub fn help_group_line(chinese_heading: &str) -> String {
     match chinese_heading {
@@ -194,6 +206,64 @@ mod tests {
         // 未知语言缺译回退 zh-CN，不返回裸 key、不 panic。
         rust_i18n::set_locale("fr-FR");
         assert_eq!(archive_readonly(), "归档视图只读（解压后可修改）");
+
+        rust_i18n::set_locale(before.as_str());
+    }
+
+    #[test]
+    fn i18n_rt_3_tutor_localization_keeps_stable_ids_and_falls_back() {
+        use crate::tutor::{TutorProgress, localized_modules};
+        let _guard = LOCALE_LOCK.lock().unwrap();
+        let before = rust_i18n::locale().to_string();
+
+        let zh = localized_modules(crate::tutor::builtin_modules());
+        assert_eq!(zh.len(), 14);
+        assert_eq!(zh.iter().map(|m| m.items.len()).sum::<usize>(), 129);
+        let meta = zh.iter().find(|m| m.id == "tutor_meta").unwrap();
+        assert_eq!(meta.name, "向导模式用法 (Tutor Itself)");
+        assert_eq!(meta.items[0].id, "tutor_keys");
+
+        rust_i18n::set_locale("en-US");
+        let en = localized_modules(crate::tutor::builtin_modules());
+        assert_eq!(en.len(), zh.len());
+        assert_eq!(
+            en.iter().map(|m| m.items.len()).sum::<usize>(),
+            zh.iter().map(|m| m.items.len()).sum::<usize>()
+        );
+        for (a, b) in zh.iter().zip(en.iter()) {
+            assert_eq!(a.id, b.id, "模块稳定 ID 不随语言变化");
+            assert_eq!(
+                a.items.iter().map(|i| i.id.as_str()).collect::<Vec<_>>(),
+                b.items.iter().map(|i| i.id.as_str()).collect::<Vec<_>>()
+            );
+        }
+        let meta_en = en.iter().find(|m| m.id == "tutor_meta").unwrap();
+        assert_eq!(meta_en.name, "Tutor Mode (Tutor Itself)");
+        assert_eq!(meta_en.items[0].id, "tutor_keys");
+        assert!(
+            meta_en.items[0]
+                .prompt
+                .starts_with("Important, said three times (1/3):")
+        );
+        assert_eq!(
+            tutor_guide("dialog_title", "🎓 向导模式 (:tutor)"),
+            "🎓 Tutor Mode (:tutor)"
+        );
+        // 未译条目回退中文源，不显示裸 key。
+        let maint = en.iter().find(|m| m.id == "maintenance").unwrap();
+        assert!(!maint.items[0].prompt.contains("items.maintenance"));
+
+        // 进度按稳定 ID 存储，切换语言不影响判定。
+        let progress = crate::tutor::merge_session(
+            TutorProgress::default(),
+            "tutor_meta",
+            &[("tutor_keys".to_owned(), true)],
+        );
+        assert!(
+            progress
+                .get("tutor_meta")
+                .is_some_and(|e| e.mastered.iter().any(|id| id == "tutor_keys"))
+        );
 
         rust_i18n::set_locale(before.as_str());
     }

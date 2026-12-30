@@ -3065,7 +3065,10 @@ fn render_tutor_list(
     let block = ratatui::widgets::Block::bordered()
         .style(tutor_surface_style())
         .border_style(pane_border_style(true))
-        .title("🎓 向导模式 (:tutor)");
+        .title(crate::i18n::tutor_guide(
+            "dialog_title",
+            "🎓 向导模式 (:tutor)",
+        ));
     let inner = block.inner(dialog);
     frame.render_widget(block, dialog);
     // TUTOR-BADGE-2：进度区高度 = 徽章条实际行数 + 信息行 1 + 快捷键行 1
@@ -5247,13 +5250,19 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
             })
             .map(|p| p + 1)
             .unwrap_or_else(|| (*idx + 1).min(display_total));
-        let title = format!(
-            "🎓 向导模式: {}{review} ({}/{})",
-            module.name,
-            display_idx,
-            display_total,
-            review = if *review { "（复习）" } else { "" }
-        );
+        let review_tag = if *review {
+            crate::i18n::tutor_guide("review_tag", "（复习）")
+        } else {
+            String::new()
+        };
+        let title = crate::i18n::tutor_guide(
+            "panel_title",
+            "🎓 向导模式: %{name}%{review} (%{idx}/%{total})",
+        )
+        .replace("%{name}", &module.name)
+        .replace("%{review}", &review_tag)
+        .replace("%{idx}", &display_idx.to_string())
+        .replace("%{total}", &display_total.to_string());
         // M86-4：tutor 面板外框统一用焦点样式（与其它 pane 同源）。
         // TUTOR-BADGE-3：Clear 后用主题 surface/bg 铺满面板，内容不透出。
         let block = ratatui::widgets::Block::bordered()
@@ -5262,9 +5271,15 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
             .border_style(pane_border_style(true));
         if *done {
             let lines = vec![
-                Line::from(format!(
-                    "模块完成！掌握 {mastered}/{total}，未掌握 {skipped}。"
-                )),
+                Line::from(
+                    crate::i18n::tutor_guide(
+                        "module_done",
+                        "模块完成！掌握 %{mastered}/%{total}，未掌握 %{skipped}。",
+                    )
+                    .replace("%{mastered}", &mastered.to_string())
+                    .replace("%{total}", &total.to_string())
+                    .replace("%{skipped}", &skipped.to_string()),
+                ),
                 Line::from("未掌握项已记录（M42-2 起本地持久化，下次进入优先复习）。"),
                 Line::from(if narrow {
                     "Enter=其它模块  Ctrl+Q 退出（已保存）"
@@ -5299,10 +5314,17 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                     Style::new().add_modifier(Modifier::BOLD),
                 )),
                 Line::from(String::new()),
-                Line::from(format!("预期: {}", item.expected)),
+                Line::from(format!(
+                    "{}{}",
+                    crate::i18n::tutor_guide("expected_prefix", "预期: "),
+                    item.expected
+                )),
             ];
             if *review {
-                left_lines.push(Line::from("🔁 复习模式：未掌握项已排前"));
+                left_lines.push(Line::from(crate::i18n::tutor_guide(
+                    "review_notice",
+                    "🔁 复习模式：未掌握项已排前",
+                )));
             }
             if let Some(req) = &item.requires {
                 left_lines.push(Line::from(format!(
@@ -5317,12 +5339,23 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                 .unwrap_or(Color::DarkGray);
             let hint_style = Style::new().fg(muted_fg);
             let hint_lines = [
-                Line::from(Span::styled("[Ctrl+Y] 掌握", hint_style)),
-                Line::from(Span::styled("[Ctrl+N] 未掌握", hint_style)),
-                Line::from(Span::styled("[Ctrl+Q] 退出", hint_style)),
+                Line::from(Span::styled(
+                    crate::i18n::tutor_guide("hint_mastered", "[Ctrl+Y] 掌握"),
+                    hint_style,
+                )),
+                Line::from(Span::styled(
+                    crate::i18n::tutor_guide("hint_not_mastered", "[Ctrl+N] 未掌握"),
+                    hint_style,
+                )),
+                Line::from(Span::styled(
+                    crate::i18n::tutor_guide("hint_quit", "[Ctrl+Q] 退出"),
+                    hint_style,
+                )),
             ];
             let mut right_lines = vec![Line::from(Span::styled(
-                format!("掌握进度 {mastered}/{total}"),
+                crate::i18n::tutor_guide("mastery_progress", "掌握进度 %{mastered}/%{total}")
+                    .replace("%{mastered}", &mastered.to_string())
+                    .replace("%{total}", &total.to_string()),
                 hint_style,
             ))];
             right_lines.extend(hint_lines.iter().cloned());

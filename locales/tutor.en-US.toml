@@ -1,0 +1,126 @@
+# I18N-RT-3：英文向导内容初稿（派生资源；缺译回退中文源，不显示裸 key）
+# 键按稳定模块 ID / 条目 ID 组织；新增语言只需新增 tutor.<locale>.toml。
+
+[guide]
+dialog_title = "🎓 Tutor Mode (:tutor)"
+panel_title = "🎓 Tutor Mode: %{name}%{review} (%{idx}/%{total})"
+review_tag = " (Review)"
+review_notice = "🔁 Review mode: missed items are shown first"
+expected_prefix = "Expected: "
+module_done = "Module complete! Mastered %{mastered}/%{total}, missed %{skipped}."
+hint_mastered = "[Ctrl+Y] Mastered"
+hint_not_mastered = "[Ctrl+N] Missed"
+hint_quit = "[Ctrl+Q] Quit"
+mastery_progress = "Mastery %{mastered}/%{total}"
+
+[modules.tutor_meta]
+name = "Tutor Mode (Tutor Itself)"
+description = "Keys, safety reminders, mistake notebook and reset"
+
+[modules.core_nav]
+name = "Core Navigation"
+description = "Basic movement and directory switching"
+
+[modules.file_ops]
+name = "File Operations"
+description = "Copy, paste, delete and undo essentials"
+
+[modules.search_frecency]
+name = "Search & Frecency"
+description = "Search, filter and quick jumps to frequent locations"
+
+[modules.search_filter]
+name = "Search & Filter"
+description = "Live search, match navigation and glob filtering"
+
+[modules.visual_tag]
+name = "Selection & Tags"
+description = "Visual selection, tagging and batch operations"
+
+[modules.marks_frecency]
+name = "Marks & Frecency"
+description = "Frequent directory jumps, marks and bookmarks"
+
+[modules.tabs_history]
+name = "Tabs & History"
+description = "Tab management, directory history and cross-tab undo"
+
+[modules.panes_sort]
+name = "Panes, Sort & Compare"
+description = "Preview viewer, sort dialog and directory compare"
+
+[modules.archive_ops]
+name = "Archives"
+description = "Browse, create and extract archives"
+
+[modules.maintenance]
+name = "Maintenance"
+description = "Permissions, disk usage, duplicates, sync and jobs"
+
+[modules.command_line]
+name = "Command-line"
+description = "The : prompt, history, completion and common commands"
+
+[modules.clipboard_git]
+name = "Clipboard & Git"
+description = "Copy sequences and git integration (environment-dependent items can be skipped)"
+
+[modules.remote_sftp]
+name = "Remote SFTP"
+description = "SFTP browsing, writes and transfers (needs a reachable SSH host)"
+
+[items.tutor_meta.tutor_keys]
+prompt = "Important, said three times (1/3): file operations during tutoring are REAL operations, practice carefully! Press `Ctrl+Y` to mark mastered, then `Ctrl+N` to record a miss."
+expected = "Ctrl+Y marks mastered, Ctrl+N records a miss; answers are saved immediately and advance automatically. All other keys operate on files as usual (practice keys are not intercepted). Remember reminder 1/3: these are real operations."
+
+[items.tutor_meta.tutor_passthrough]
+prompt = "Important, said three times (2/3): the tutor prepares practice files in a temporary sandbox, but keys and commands are REAL and will modify the current directory! Press `j` to move the cursor or `:` to run a command."
+expected = "The exercise runs normally and the panel stays visible; entering command/help modes does not lose progress. Reminder 2/3: the sandbox is only the practice location — the operations really take effect, so be careful."
+
+[items.tutor_meta.tutor_exit]
+prompt = "Important, said three times (3/3): practice really modifies files, so be careful! Press `Ctrl+Q` to exit the tutor panel."
+expected = "The panel closes and every answer has already been saved (saved per step, never lost on exit or app shutdown). Re-enter any time with `:tutor`; after finishing a module, `Enter` also returns to the module list."
+
+[items.tutor_meta.tutor_review]
+prompt = "Re-enter a module that has saved progress."
+expected = "Only missed (skipped) items are shown, keeping their original numbering; answer with Ctrl+Y/Ctrl+N; press Enter to return to the module list when done. Progress is stored by stable ID and unknown items are ignored across versions."
+
+[items.tutor_meta.tutor_reset]
+prompt = "Run `:tutor reset core_nav` to clear that module's progress."
+expected = "The module's mistake notebook and mastery records are cleared and it restarts from the beginning; moving the cursor to a module in the list and pressing `d` also resets and refreshes progress immediately. The progress file is tutor_progress.toml in the data directory (deleting it is equivalent to a reset). On first launch a commented config.toml plus keymap/opener examples are generated in the config directory without overwriting existing files. Press `/` in the list to search module names; modules with records show only missed items."
+
+[items.core_nav.move_down]
+prompt = "Press `j` to move the cursor down."
+expected = "The cursor moves down one row (pressing again at the last row wraps to the first)."
+
+[items.core_nav.move_up]
+prompt = "Press `k` to move the cursor up."
+expected = "The cursor moves up one row."
+
+[items.core_nav.enter_dir]
+prompt = "With the cursor on a directory, press `l` or Enter to enter it."
+expected = "The directory is opened and the path line at the top of the pane updates."
+
+[items.core_nav.parent_dir]
+prompt = "Press `h` to go to the parent directory."
+expected = "Returns to the parent with the cursor on the subdirectory just entered; pressing `l` again restores the last cursor position inside it (not the `..` row)."
+
+[items.core_nav.jump_top]
+prompt = "Press `gg` (g twice) to jump to the top of the list."
+expected = "The cursor moves to the first row."
+
+[items.core_nav.jump_bottom]
+prompt = "Press `G` to jump to the bottom of the list."
+expected = "The cursor moves to the last row."
+
+[items.core_nav.focus_switch]
+prompt = "Press `Tab` to switch focus between the left and right panes, then again to switch back."
+expected = "Focus moves to the other side (current-row highlight follows focus) and the preview follows the focused pane."
+
+[items.core_nav.focus_switch_space]
+prompt = "Press `Space` to switch the active pane."
+expected = "Switches panes like Tab (vifm semantics; both keys coexist)."
+
+[items.core_nav.cmd_quit]
+prompt = "Type `:quit` or press `q` (just try it)."
+expected = "Exits rvifm; sessions and undo state are saved before exit and temporary copies are cleaned up. Matches the `q` alias in command mode."
