@@ -347,7 +347,7 @@ M53 标签栏对齐与预览提升：
   归档虚拟目录内 `w` 可预览；`l`/Enter 解临时只读副本交系统 opener（不写归档内）。
   frecency NORMAL 提示列出全部键位；`r` 删除当前条目的 frecency 书签/mark 记录（`u` 可恢复）。
   文本按视口渲染+始终高亮（M83）；行缓存按 (path,mtime,size) 失效；快速 j/k 150ms 防抖。
-  图片协议查询用 `[preview] image_protocol_query`（false 直接 halfblocks）或 RVIFM_IMAGE_PROTOCOL_QUERY=0 关闭；`.deb` 用 dpkg-deb -c 列成员。
+  图片协议查询用 `[preview] image_protocol_query`（false 直接 halfblocks）或 RVIFM_IMAGE_PROTOCOL_QUERY=0 关闭；Android/Termux 默认直接 halfblocks（RVIFM_IMAGE_PROTOCOL_QUERY=1 可显式开启）；`.deb` 用 dpkg-deb -c 列成员。
 
 M82–M85（git diff 体验 / 文本预览 / 归档打开 / 图片流水线；`:diff` 已于 M109 移除）：
   文本预览始终高亮、`/` 黄底叠加、缺失文件首行「文件不存在」；

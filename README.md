@@ -183,7 +183,16 @@ cargo build --release
 
 ### 平台支持
 
-Linux 与 Windows 为优先目标，macOS 尽力支持。Rust 对 `x86_64-pc-windows-msvc` 和 `x86_64-unknown-linux-gnu` 提供一级支持；GitHub Actions 在 tag 推送时自动构建并发布 Linux / Windows 产物。
+Linux 与 Windows 为优先目标，macOS 尽力支持；**Android/Termux（aarch64）原生支持**：GitHub Release 提供 `rvifm-<版本>-android-aarch64.tar.gz`（Android NDK API 24+ 构建的 PIE 二进制，兼容 Android 10+ linker64 与 16KB 页内核）。Rust 对 `x86_64-pc-windows-msvc` 和 `x86_64-unknown-linux-gnu` 提供一级支持；GitHub Actions 在 tag 推送时自动构建并发布 Linux / Windows / Android 产物。
+
+**Termux 旧版归档兼容**：v1.7.0 及更早的 `linux-aarch64-musl` 归档是静态非 PIE（ET_EXEC），Android 10+ 直接执行会报 `unexpected e_type: 2`（linker64 拒绝 ET_EXEC）。可用 `qemu-aarch64` wrapper 运行：
+
+```sh
+#!/data/data/com.termux/files/usr/bin/sh
+exec /data/data/com.termux/files/usr/bin/qemu-aarch64 /path/to/rvifm "$@"
+```
+
+旧版在 qemu + tmux 下若首次按键被图片协议探测吞掉，设 `RVIFM_IMAGE_PROTOCOL_QUERY=0`（或 `[preview] image_protocol_query = false`）；Android aarch64 归档默认直接走 halfblocks，无需设置。`termux-open` opener 规则仍为可选（见 `opener.example.toml`）。
 
 ### 运行时依赖说明
 

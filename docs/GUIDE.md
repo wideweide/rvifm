@@ -21,6 +21,7 @@ rvifm --help                 # 命令行帮助
 - 建议终端：支持 Nerd Font 的终端可显示文件图标；不支持的终端自动降级为
   纯文本，功能不受影响。
 - 退出会话（tabs/位置）默认自动保存并在下次启动恢复（`[ui] session_restore`）。
+- Android/Termux（aarch64）：下载 `rvifm-<版本>-android-aarch64.tar.gz` 解压即可直接运行（API 24+ PIE，兼容 Android 10+ linker64）；v1.7.0 及更早 `linux-aarch64-musl` 归档报 `unexpected e_type: 2` 时可用 `qemu-aarch64` wrapper（示例见 README「平台支持」）并设置 `RVIFM_IMAGE_PROTOCOL_QUERY=0` 避免首次按键被图片协议探测吞掉。
 
 ## 2. 快速上手（5 分钟）
 

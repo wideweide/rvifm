@@ -5703,3 +5703,5 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - 不为 Termux 写终端分支关闭协议查询：`cfg(target_os = "android")` 与 `$TERMUX_VERSION` 属平台默认值，显式 `RVIFM_IMAGE_PROTOCOL_QUERY=1|true|on` 可覆盖，其余终端行为与协议差异仍由 `ratatui-image` 决定（符合 AGENTS §5.5 红线）。
 - 保留最低限度兼容路径：README/GUIDE/help 记录旧版 musl aarch64 归档的 `qemu-aarch64` wrapper 与 `RVIFM_IMAGE_PROTOCOL_QUERY=0`。
 - 编号检查：TASKS 已有 `M99` Termux 窄屏适配，本批取空闲号 `ANDROID-TERMUX-1`（无 M 编号冲突，STATE 阶段上界仍为 M126）。
+
+**本地交叉编译验证（NDK r27c + `aarch64-linux-android` target，API 24）**：`CARGO_INCREMENTAL=0 cargo build -j 4 --locked --target aarch64-linux-android` 成功（含 `aws-lc-sys` cmake/Android NDK 链）；产物 `file` 为 `ELF 64-bit LSB pie executable, ARM aarch64, dynamically linked, interpreter /system/bin/linker64`；`LC_ALL=C readelf -h` 为 `DYN (Position-Independent Executable file)`，`readelf -lW` 含 `INTERP` 与 4 个 `0x4000`（16KB）对齐 LOAD 段，`NEEDED` 仅 `libdl.so`/`libm.so`/`libc.so`。CI 断言显式加 `LC_ALL=C` 以避免非英文 locale 下 `类型:` 标签导致误判；同口径 `--release` 构建（9m29s，thin LTO + strip）产物 43MB，`file` / `DYN` / `INTERP` / `0x4000` 四项断言全部通过。
