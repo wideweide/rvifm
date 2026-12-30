@@ -1550,6 +1550,14 @@ fn draw_and_snapshot<B: ratatui::backend::Backend>(
     mode: &InputMode,
     msg: Option<&str>,
 ) -> Result<(), B::Error> {
+    // FIX-GREP-FOCUS-1：同步 LiveFind 查看区焦点态（列表态 vs Tab 进入预览态）。
+    state.live_find_focus_viewer = matches!(
+        mode,
+        InputMode::LiveFind {
+            focus_viewer: true,
+            ..
+        }
+    ) || crate::app::replace::viewer_in_live_find(state);
     // SCROLL-PERF：每帧渲染耗时 span（disabled 时 None，零开销）。
     let _render_span = crate::perf_log::Span::new("frame");
     // PERF-OBS：拆分 terminal.draw（widget 渲染）与 buffer clone。
@@ -2239,6 +2247,7 @@ fn run_with_initial_mode(
         // M115：md 若已命中缓存，不会再发异步渲染结果；必须在此按缓存校正
         // 查看器行数，否则 `G`/`j` 用源文件行数滚动，停在文件中段。
         state.sync_markdown_viewer_line_count(markdown_width);
+        state.sync_viewer_wrap_line_count();
         // M61：大文件映射视口读取器（mmap 是 O(1)，不读内容）。
         let virtual_threshold = state.config.preview.virtual_text_threshold;
         if let Some(path) = state.active_tab().preview_target()

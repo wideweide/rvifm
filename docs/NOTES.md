@@ -5643,3 +5643,13 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
    - `src/app/preview.rs::render_view_path` 文本分支每帧对**全文件所有行**调用 `all_match_occurrences`；`render_text_viewer_lines` 对可见行调 `Highlighter::highlight_line(line)`，syntect 处理整条超大单行而非仅视口宽度内容；`Tab::viewer_lines()` 在查看区 `n/N` 时每次全量 `std::fs::read`。
    - MD 文件行短、匹配稀疏，故无此现象——根因是**单行长度 × 每匹配重复 lowercasing / 全行 syntect**，而非 HTML 文件类型本身。
 3. **长行不可见**：`render_text_viewer_lines` 把 `display` 截为 `width` 字符且无软换行，右侧内容无法通过滚动查看（仅搜索命中时有水平窗口）。对齐 vim/viewer 增加自动换行（软换行，逻辑行不变、显示行可滚动）。
+
+### 2026-12-30 FIX-RIGHT-INCSEARCH-1 / FIX-WRAP-LINECOUNT-1 / FIX-GREP-FOCUS-1 + 人工复验登记
+
+**人工复验登记**：PO1-M（PDF 首帧单态/闪烁已修、元数据正确）与 SCN-M（`3n`/`3N` 等数字前缀 n/N 在目录列表/o/O/:find/:grep 对齐 vim/vifm）验证通过；左栏 `/test` 首项修复验证通过；超大单行 HTML 不卡。
+
+**新复现与根因**：
+1. **右栏 `/` 搜索未定位到首个匹配**：`live_search_jump`/`submit_search` 只对左栏清 `tab.on_parent_row = false`；右栏光标停在 `..` 行（`tab.right.on_parent_row = true`）时，即使 `right.cursor` 已移到首个 `test/` 条目，渲染仍高亮 `..` 行，表现为「没有定位到第一个匹配」。修复：左右两栏各自清除 `on_parent_row`。
+2. **HTML 软换行后行数 1426 ≠ vim 449、G 到不了末行**：软换行缓存把 449 物理行折成 1426 显示行，`preview_status_counts` 直接返回 `lines.len()`=1426；而 `v.line_count` 仍为物理 449，`G`/滚动钳制在 449 附近，显示行导航与状态栏口径分叉。修复：状态栏无搜索时经 `wrap_status_counts()` 返回 **vim 口径物理行号/总行数**（1/449…449/449），`sync_viewer_wrap_line_count()` 把 `v.line_count` 同步为显示行数使 `G`/`j/k` 到末行，`NG`/`:N` 经 `wrap_phys_to_display_row()` 按物理行号换算显示行。
+3. **`:grep` 预览区始终高亮**：`preview_pane_focused()` 对 `state.live_find.is_some()` 直接返回 `viewer_state.is_some()`，而 `render_live_find` 总是传入 Some，导致列表态预览标题/边框也高亮。修复：`AppState.live_find_focus_viewer` 由 `mode` 的 `focus_viewer`（或 `:replace` 查看区接管）同步，默认 false=列表高亮、Tab 进预览才高亮预览。
+4. **CONFIRM — Search/CurSearch 在目录列表与文本/md 观感不一致**：二者均调用同一 `query_match_style(is_current)`（Search 黄底黑字、CurSearch 橙底黑字+BOLD+UNDERLINED），token 已统一；差异来自目录列表当前行整行 `REVERSED` 与匹配 span 叠色、文本查看器无整行反显，属**设计行为**（行上下文不同），非契约未落地。暂不改动，若需完全一致可再调整目录列表焦点行反显策略（需用户确认）。

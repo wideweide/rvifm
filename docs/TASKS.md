@@ -2826,3 +2826,10 @@
 - [x] FIX-LONG-LINE-PERF-1-1 `line_match_ranges` 单次 lowercasing + 可见行 occurrence + 视口内 syntect（见 SPEC LLP-1；2026-12-30 完成：`fix_long_line_perf_1_single_lowercase_and_wrap_chunks`）。
 - [x] FIX-LONG-LINE-WRAP-1-1 文本预览默认软换行与显示行导航，配置 `[preview] wrap_lines`（见 SPEC LLW-1；2026-12-30 完成：`fix_long_line_wrap_1_render_second_chunk_on_scroll`）。
 - [x] FIX-LONG-LINE-2 回归与 VIEW-CONTRACT/SPEC/ACCEPTANCE §293/GUIDE/help/NOTES/TASKS/STATE/PLAN 同步，L0 全过（2026-12-30）。
+
+## FIX-RIGHT-INCSEARCH-1 + FIX-WRAP-LINECOUNT-1 + FIX-GREP-FOCUS-1 — 复验整改（2026-12-30；见 SPEC / NOTES 同名节）
+
+- [x] FIX-RIGHT-INCSEARCH-1-1 左右栏 incsearch/submit 各自清 `on_parent_row`（见 SPEC RI-1；2026-12-30 完成：`fix_right_incsearch_1_clears_right_parent_row`）。
+- [x] FIX-WRAP-LINECOUNT-1-1 软换行状态栏物理行口径 + `v.line_count` 显示行同步 + `NG`/`:N` 行号换算（见 SPEC WL-1；2026-12-30 完成：`fix_wrap_linecount_1_physical_status_and_display_scroll`）。
+- [x] FIX-GREP-FOCUS-1-1 `live_find_focus_viewer` 同步 mode，列表态与预览态焦点高亮分离（见 SPEC GF-1；2026-12-30 完成：`fix_grep_focus_1_preview_follows_focus_viewer`）。
+- [x] FIX-RIGHT-INCSEARCH-2 回归与 SEARCH/VIEW-CONTRACT/SPEC/ACCEPTANCE §294/NOTES/TASKS/STATE/PLAN 同步，L0 全过（2026-12-30）。

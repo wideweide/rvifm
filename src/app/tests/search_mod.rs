@@ -3408,3 +3408,47 @@ fn fix_incsearch_first_1_current_entry_is_first_match() {
     submit_search(&mut state, "test", &mut msg);
     assert_eq!(state.active_tab().cursor, first, "回车定位在首个匹配");
 }
+
+#[test]
+fn fix_incsearch_first_1_right_pane_matches_left() {
+    let tmp = TempDir::new().unwrap();
+    for name in ["test", "test2", "other", "test3"] {
+        fs::create_dir(tmp.path().join(name)).unwrap();
+    }
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let right_entries = state.active_tab().right.entries.clone();
+    let first = right_entries.iter().position(|e| e.name == "test").unwrap();
+    state.active_tab_mut().focus = crate::tab::Focus::Right;
+    state.active_tab_mut().right.cursor = first;
+    let mut msg = None;
+    live_search_jump(&mut state, first, "test", &mut msg);
+    assert_eq!(
+        state.active_tab().right.cursor,
+        first,
+        "右栏 incsearch 应命中首个匹配"
+    );
+    assert_eq!(state.active_tab().search_status("test"), (1, 3));
+    submit_search(&mut state, "test", &mut msg);
+    assert_eq!(state.active_tab().right.cursor, first);
+}
+
+#[test]
+fn fix_right_incsearch_1_clears_right_parent_row() {
+    let tmp = TempDir::new().unwrap();
+    for name in ["test", "test2", "other"] {
+        fs::create_dir(tmp.path().join(name)).unwrap();
+    }
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.active_tab_mut().focus = crate::tab::Focus::Right;
+    state.active_tab_mut().right.on_parent_row = true;
+    state.active_tab_mut().right.cursor = 0;
+    let mut msg = None;
+    live_search_jump(&mut state, 0, "test", &mut msg);
+    assert!(
+        !state.active_tab().right.on_parent_row,
+        "右栏 incsearch 应离开 `..` 行"
+    );
+    assert_eq!(state.active_tab().search_status("test").0, 1);
+    submit_search(&mut state, "test", &mut msg);
+    assert!(!state.active_tab().right.on_parent_row);
+}

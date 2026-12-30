@@ -3036,3 +3036,10 @@
 - [x] ISF-1 `/` incsearch 从当前条目起含当前项查找，`test/` 首项命中显示 `1/N`、回车定位首项（`fix_incsearch_first_1_current_entry_is_first_match`；2026-12-30 完成）。
 - [x] LLP-1 超大单行多匹配不再 O(N×长度)，预览 occurrence 与 syntect 仅覆盖可见行/可见窗口（`fix_long_line_perf_1_single_lowercase_and_wrap_chunks`；2026-12-30 完成）。
 - [x] LLW-1 文本预览默认软换行，续行可经 `j/k/gg/G` 与 `/`+`n/N` 滚动查看；`[preview] wrap_lines=false` 可关闭（`fix_long_line_wrap_1_render_second_chunk_on_scroll`；2026-12-30 完成）。
+
+## 294. FIX-RIGHT-INCSEARCH-1 / FIX-WRAP-LINECOUNT-1 / FIX-GREP-FOCUS-1 — 右栏搜索/软换行行数/`:grep` 焦点（见 SPEC 同名节 / VIEW-CONTRACT §12）
+
+- [x] RI-1 右栏 `/` incsearch 清除 `..` 行状态，首条匹配高亮与计数与左栏一致（`fix_right_incsearch_1_clears_right_parent_row`；2026-12-30 完成）。
+- [x] WL-1 软换行状态栏显示物理行号/总行数（vim 口径），`G`/`NG`/`:N` 可达末行（`fix_wrap_linecount_1_physical_status_and_display_scroll`；2026-12-30 完成）。
+- [x] GF-1 `:grep` 默认高亮结果列表，`Tab` 进入查看区才高亮预览标题/边框（`fix_grep_focus_1_preview_follows_focus_viewer`；2026-12-30 完成）。
+- [x] PO1-M / SCN-M 人工复验通过：PDF 首帧单态/元数据正确、各视图 `3n`/`3N` 对齐 vim/vifm（2026-12-30 登记）。

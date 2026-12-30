@@ -6185,8 +6185,9 @@ pub(crate) fn submit_search(state: &mut AppState, line: &str, msg: &mut Option<S
         return;
     }
     let tab = state.active_tab_mut();
-    if tab.focus == crate::tab::Focus::Left {
-        tab.on_parent_row = false; // FEAT-2：搜索交互离开 `..` 行（右 pane 无该行）。
+    match tab.focus {
+        crate::tab::Focus::Left => tab.on_parent_row = false,
+        crate::tab::Focus::Right => tab.right.on_parent_row = false,
     }
     let (entries, cursor) = match tab.focus {
         crate::tab::Focus::Right => (&tab.right.entries, &tab.right.cursor),
@@ -6227,8 +6228,10 @@ pub(crate) fn live_search_jump(
 ) {
     let query = input.trim();
     let tab = state.active_tab_mut();
-    if tab.focus == crate::tab::Focus::Left {
-        tab.on_parent_row = false; // FEAT-2：搜索交互离开 `..` 行（右 pane 无该行）。
+    // FEAT-2：搜索交互离开 `..` 行（左右 pane 各自独立）。
+    match tab.focus {
+        crate::tab::Focus::Left => tab.on_parent_row = false,
+        crate::tab::Focus::Right => tab.right.on_parent_row = false,
     }
     let entries = match tab.focus {
         crate::tab::Focus::Right => &tab.right.entries,

@@ -5539,3 +5539,85 @@ fn fix_long_line_wrap_1_render_second_chunk_on_scroll() {
     }
     assert!(screen.contains('A'), "滚动到续行应可见超长行右侧内容");
 }
+
+#[test]
+fn fix_wrap_linecount_1_physical_status_and_display_scroll() {
+    let tmp = TempDir::new().unwrap();
+    let path = tmp.path().join("long.html");
+    let long = format!("<script>{}</script>\n<span>tail</span>", "A".repeat(300));
+    fs::write(&path, &long).unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.active_tab_mut().view_mode = true;
+    state.active_tab_mut().preview_focus = true;
+    state.active_tab_mut().viewer = Some(crate::tab::ViewerState {
+        path: Some(path.clone()),
+        line_count: 2,
+        total_lines: 2,
+        ..Default::default()
+    });
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 24)).unwrap();
+    terminal
+        .draw(|f| {
+            crate::app::preview::render_view_path(
+                f,
+                &state,
+                &path,
+                ratatui::layout::Rect::new(0, 0, 50, 20),
+                None,
+            )
+        })
+        .unwrap();
+    state.sync_viewer_wrap_line_count();
+    let v = state.active_tab().viewer.as_ref().unwrap();
+    assert!(v.line_count > 2, "line_count 应同步为软换行显示行数");
+    assert_eq!(
+        state.wrap_status_counts(),
+        Some((1, 2)),
+        "状态栏按 vim 物理行口径"
+    );
+    let last_phys_row = state.wrap_phys_to_display_row(2).unwrap();
+    assert!(last_phys_row > 0);
+    state.active_tab_mut().viewer.as_mut().unwrap().scroll = last_phys_row;
+    assert_eq!(
+        state.wrap_status_counts(),
+        Some((2, 2)),
+        "滚到末物理行显示 2/2"
+    );
+}
+
+#[test]
+fn fix_grep_focus_1_preview_follows_focus_viewer() {
+    let tmp = TempDir::new().unwrap();
+    let path = tmp.path().join("a.txt");
+    fs::write(&path, "hello").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.active_tab_mut().view_mode = true;
+    state.live_find = Some(crate::state::LiveFindState::new_grep_with(
+        tmp.path().to_path_buf(),
+        "hello".to_owned(),
+        vec![crate::search::ResultItem {
+            path: path.clone(),
+            line: Some(1),
+            text: "hello".to_owned(),
+            size: 5,
+        }],
+        false,
+    ));
+    let area = ratatui::layout::Rect::new(0, 0, 80, 20);
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 20)).unwrap();
+    let mut render_styles = |state: &AppState| -> Vec<ratatui::style::Style> {
+        terminal
+            .draw(|f| crate::app::preview::render_view_path(f, state, &path, area, None))
+            .unwrap();
+        let buf = terminal.backend().buffer();
+        (40..70u16).map(|x| buf[(x, 0)].style()).collect()
+    };
+    state.live_find_focus_viewer = false;
+    let list_focus = render_styles(&state);
+    state.live_find_focus_viewer = true;
+    let preview_focus = render_styles(&state);
+    assert_ne!(
+        list_focus, preview_focus,
+        "列表态与 Tab 进入预览态的标题/边框焦点样式应不同"
+    );
+}

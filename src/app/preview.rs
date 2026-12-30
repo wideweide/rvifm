@@ -157,7 +157,10 @@ fn preview_pane_focused(
 ) -> bool {
     let quick = !tab.preview_focus && tab.pane_frecency.as_ref().is_none_or(|p| !p.preview_focus);
     if state.live_find.is_some() {
-        viewer_state.is_some()
+        // FIX-GREP-FOCUS-1：LiveFind（`:grep`）默认焦点在结果列表，
+        // 仅 Tab 进入查看区（或 :replace 查看区接管）时才高亮预览标题/边框。
+        let _ = viewer_state;
+        state.live_find_focus_viewer
     } else {
         !quick
     }

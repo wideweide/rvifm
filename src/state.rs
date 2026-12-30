@@ -857,6 +857,9 @@ pub struct AppState {
     pub viewer_goto_line: Option<String>,
     /// M55-2：`O` 实时递归查找会话（仅内存，退出即丢弃）。
     pub live_find: Option<crate::state::LiveFindState>,
+    /// FIX-GREP-FOCUS-1：LiveFind/`:grep` 查看区是否获焦（Tab 进入），
+    /// 供预览标题/边框焦点样式与列表态一致判定。
+    pub(crate) live_find_focus_viewer: bool,
     /// PASTE-RENAME-1：粘贴冲突交互式手动重命名上下文（当前冲突 + 后续冲突）。
     pub(crate) pending_paste_rename: Option<crate::app::PasteRenameContext>,
     /// FIX-GREP-PERF-2：非活动标签暂存的搜索视图（按 tab 下标），
@@ -2054,6 +2057,70 @@ impl AppState {
         None
     }
 
+    /// FIX-LONG-LINE-WRAP-1：软换行模式下把物理行号换算为显示行下标（`G` / `:N` 用）。
+    pub(crate) fn wrap_phys_to_display_row(&self, phys_line: usize) -> Option<usize> {
+        let tab = self.active_tab();
+        tab.preview_target()?;
+        if !self.config.preview.wrap_lines {
+            return None;
+        }
+        let guard = self.preview_wrap.try_borrow().ok()?;
+        let (_, _, _, map) = guard.as_ref()?;
+        let target = phys_line.saturating_sub(1);
+        map.iter()
+            .position(|&(phys, chunk)| phys == target && chunk == 0)
+    }
+
+    /// FIX-LONG-LINE-WRAP-1：软换行显示行数与物理行数的状态栏口径同步。
+    /// 返回 `(当前物理行号, 物理总行数)`（vim 口径），None = 未启用软换行。
+    pub(crate) fn wrap_status_counts(&self) -> Option<(usize, usize)> {
+        let tab = self.active_tab();
+        if !tab.preview_focus || !self.config.preview.wrap_lines {
+            return None;
+        }
+        let path = tab.preview_target()?;
+        let v = tab.viewer.as_ref()?;
+        let guard = self.preview_wrap.try_borrow().ok()?;
+        let (_, _, disp, map) = guard.as_ref()?;
+        if !guard
+            .as_ref()
+            .is_some_and(|(k, _, _, _)| *k == Self::text_preview_key(&path))
+        {
+            return None;
+        }
+        if disp.is_empty() || map.is_empty() {
+            return None;
+        }
+        let idx = v.scroll.min(map.len() - 1);
+        let physical_total = map.iter().map(|&(phys, _)| phys).max().unwrap_or(0) + 1;
+        Some((map[idx].0 + 1, physical_total))
+    }
+
+    /// FIX-LONG-LINE-WRAP-1：把预览查看器的 `line_count` 同步为软换行显示行数，
+    /// 避免 `G`/`j/k` 与滚动钳制仍使用物理行数（导致到不了末行）。
+    pub(crate) fn sync_viewer_wrap_line_count(&mut self) {
+        if let Some((cur, total)) = self.wrap_status_counts() {
+            let _ = (cur, total);
+        }
+        let tab = self.active_tab();
+        if !tab.preview_focus || !self.config.preview.wrap_lines {
+            return;
+        }
+        let Some(path) = tab.preview_target() else {
+            return;
+        };
+        let display_len = self.preview_wrap.try_borrow().ok().and_then(|g| {
+            g.as_ref()
+                .filter(|(k, _, _, _)| *k == Self::text_preview_key(&path))
+                .map(|(_, _, d, _)| d.len())
+        });
+        if let Some(len) = display_len
+            && let Some(v) = self.active_tab_mut().viewer.as_mut()
+        {
+            v.line_count = len;
+        }
+    }
+
     /// M121：`N/M` 三态——预览焦点时返回 (当前, 总数, 是否匹配计数)。
     pub(crate) fn preview_status_counts(&self) -> Option<(usize, usize, bool)> {
         let tab = self.active_tab();
@@ -2084,6 +2151,10 @@ impl AppState {
             }
         }
         if let Some((cur, total)) = self.preview_page_counts() {
+            return Some((cur, total, false));
+        }
+        // FIX-LONG-LINE-WRAP-1：无搜索时状态栏显示 vim 口径物理行号/总行数。
+        if let Some((cur, total)) = self.wrap_status_counts() {
             return Some((cur, total, false));
         }
         Some((
@@ -3631,6 +3702,7 @@ impl AppState {
             live_find: None,
             live_find_stashes: std::collections::HashMap::new(),
             pending_paste_rename: None,
+            live_find_focus_viewer: false,
             tab_close_gen: 0,
             replace: None,
             preview_tx: preview_channel.0,

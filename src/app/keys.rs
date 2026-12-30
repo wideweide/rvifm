@@ -2059,6 +2059,12 @@ pub(crate) fn frec_pane_key(
                 return Outcome::Continue;
             }
             super::preview_nav::PreviewOutcome::GotoLine { n, clamped } => {
+                // FIX-LONG-LINE-WRAP-1：软换行下 `:N` 按 vim 物理行号跳到该行首段。
+                if let Some(row) = state.wrap_phys_to_display_row(n)
+                    && let Some(v) = state.active_tab_mut().viewer.as_mut()
+                {
+                    v.scroll = row;
+                }
                 *msg = Some(if clamped {
                     "行号超出范围，已跳到末行".to_owned()
                 } else {
@@ -3996,9 +4002,13 @@ pub(crate) fn handle_key(
             let count = input.count.take();
             let bottom_h = viewer_content_height(state, viewport_h);
             if let Some(n) = count {
+                // FIX-LONG-LINE-WRAP-1：软换行下 NG 按物理行号换算显示行。
+                let target = state
+                    .wrap_phys_to_display_row(n)
+                    .unwrap_or_else(|| n.saturating_sub(1));
                 if let Some(v) = state.active_tab_mut().viewer.as_mut() {
                     v.g_pending = None;
-                    v.scroll = n.saturating_sub(1).min(v.line_count.saturating_sub(1));
+                    v.scroll = target.min(v.line_count.saturating_sub(1));
                 }
             } else {
                 let tab = state.active_tab_mut();
@@ -4161,6 +4171,12 @@ pub(crate) fn handle_key(
                 return Outcome::Continue;
             }
             super::preview_nav::PreviewOutcome::GotoLine { n, clamped } => {
+                // FIX-LONG-LINE-WRAP-1：软换行下 `:N` 按 vim 物理行号跳到该行首段。
+                if let Some(row) = state.wrap_phys_to_display_row(n)
+                    && let Some(v) = state.active_tab_mut().viewer.as_mut()
+                {
+                    v.scroll = row;
+                }
                 *msg = Some(if clamped {
                     "行号超出范围，已跳到末行".to_owned()
                 } else {

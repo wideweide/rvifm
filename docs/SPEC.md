@@ -5036,3 +5036,13 @@ append_rules = [
 4. **回归与文档**：TestBackend/纯函数覆盖首匹配、单行大匹配性能与换行显示；同步 VIEW-CONTRACT、SPEC、ACCEPTANCE §293、NOTES/TASKS/STATE/PLAN；L0 全过。
 
 **OUT_OF_SCOPE**：改变 `/` 的 `n/N` 环绕顺序、语法高亮引擎或 PDF 视觉探测链。
+
+## FIX-RIGHT-INCSEARCH-1 / FIX-WRAP-LINECOUNT-1 / FIX-GREP-FOCUS-1 — 右栏搜索/软换行行数/`:grep` 焦点修复（2026-12-30；见 VIEW-CONTRACT §12 / SEARCH-CONTRACT §4.2）
+
+**MUST**
+1. **RI-1 右栏 incsearch 与左栏一致**：`live_search_jump` 与 `submit_search` 在右栏聚焦时清除 `tab.right.on_parent_row`，使 `/` 命中首条匹配时高亮与计数均为该匹配而非 `..` 行。
+2. **WL-1 软换行行数与导航 vim 对齐**：状态栏无搜索时显示物理行号/物理总行数（与 vim 一致，如 1/449），显示行导航 `j/k/G` 与滚动钳制使用软换行显示行数，`NG`/`:N` 按物理行号换算到该行首段，确保 `G` 可达最后一行。
+3. **GF-1 `:grep` 默认焦点在结果列表**：列表态高亮标题与条目，仅 `Tab` 进入查看区（或 `:replace` 接管）才高亮预览标题/边框。
+4. **回归与文档**：TestBackend/状态回归覆盖以上三项；同步 SEARCH/VIEW-CONTRACT、SPEC、ACCEPTANCE §294、NOTES/TASKS/STATE/PLAN；L0 全过。
+
+**OUT_OF_SCOPE**：改变 Search/CurSearch 主题 token（CONFIRM 判定为设计行为差异）、`wrap_lines` 默认值或 `:grep` 只读边界。
