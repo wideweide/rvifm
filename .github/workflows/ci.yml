@@ -226,6 +226,13 @@ jobs:
             target: aarch64-unknown-linux-musl
             archive: rvifm-${{ github.ref_name }}-linux-aarch64-musl.tar.gz
             binaries: rvifm
+          # ANDROID-TERMUX-1：Android/Termux 原生 PIE 产物（API 24+）。
+          # Android 10+ 的 linker64 拒绝 musl aarch64 的 ET_EXEC
+          # （`unexpected e_type: 2`）；NDK 构建产出 ET_DYN + INTERP。
+          - os: ubuntu-latest
+            target: aarch64-linux-android
+            archive: rvifm-${{ github.ref_name }}-android-aarch64.tar.gz
+            binaries: rvifm
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -258,6 +265,28 @@ jobs:
           tar -xf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/zig-x86_64-linux-${ZIG_VER}" >> "$GITHUB_PATH"
           cargo install cargo-zigbuild --locked
+      # ANDROID-TERMUX-1：NDK r27c 交叉链（aws-lc-sys 的 cmake builder
+      # 读取 ANDROID_NDK_ROOT；16KB 页对齐兼容 Android 15/16 内核）。
+      - name: install Android NDK (aarch64-linux-android)
+        if: matrix.target == 'aarch64-linux-android'
+        shell: bash
+        run: |
+          set -euo pipefail
+          NDK_VER=r27c
+          curl -fsSL "https://dl.google.com/android/repository/android-ndk-${NDK_VER}-linux.zip" -o "$RUNNER_TEMP/ndk.zip"
+          unzip -q "$RUNNER_TEMP/ndk.zip" -d "$RUNNER_TEMP"
+          NDK="$RUNNER_TEMP/android-ndk-${NDK_VER}"
+          BIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          {
+            echo "ANDROID_NDK=$NDK"
+            echo "ANDROID_NDK_ROOT=$NDK"
+            echo "CC_aarch64_linux_android=$BIN/aarch64-linux-android24-clang"
+            echo "CXX_aarch64_linux_android=$BIN/aarch64-linux-android24-clang++"
+            echo "AR_aarch64_linux_android=$BIN/llvm-ar"
+            echo "RANLIB_aarch64_linux_android=$BIN/llvm-ranlib"
+            echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$BIN/aarch64-linux-android24-clang"
+            echo "RUSTFLAGS=-C link-arg=-Wl,-z,max-page-size=16384"
+          } >> "$GITHUB_ENV"
       - name: build --release
         shell: bash
         # 2026-11-22：tee + grep 注解（同 clippy/test 模式）——release 腿失败时
@@ -291,6 +320,14 @@ jobs:
             file "$bin" | grep -q "ARM aarch64"
             file "$bin" | grep -q "statically linked"
             echo "aarch64 musl ELF 架构与静态链接断言通过"
+          elif [[ "${{ matrix.target }}" == aarch64-linux-android ]]; then
+            bin=./target/aarch64-linux-android/release/rvifm
+            test -x "$bin"
+            file "$bin" | grep -q "ARM aarch64"
+            LC_ALL=C readelf -h "$bin" | grep -q "Type:.*DYN"
+            LC_ALL=C readelf -lW "$bin" | grep -q "INTERP"
+            LC_ALL=C readelf -lW "$bin" | grep -qE " 0x0*4000\b"
+            echo "aarch64-linux-android ELF PIE/INTERP/16KB 页对齐断言通过"
           else
             cargo run --release --locked --target ${{ matrix.target }} --bin rvifm -- --version
           fi
@@ -343,8 +380,9 @@ jobs:
           cd dist
           n=$(find . -maxdepth 1 -name '*.tar.gz' | wc -l)
           echo "归档数: $n"
-          # 数量守卫：REL-4 起 musl-only 共 3 个归档（x64-musl/aarch64-musl/windows）
-          test "$n" -eq 3 || { echo "::error::期望 3 个归档，实得 $n"; exit 1; }
+          # 数量守卫：ANDROID-TERMUX-1 起共 4 个归档
+          # （x64-musl/aarch64-musl/windows/android-aarch64）
+          test "$n" -eq 4 || { echo "::error::期望 4 个归档，实得 $n"; exit 1; }
       - name: sha256 checksums (REL-3)
         shell: bash
         run: |

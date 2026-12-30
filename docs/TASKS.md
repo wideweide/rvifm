@@ -2876,5 +2876,5 @@
 
 - [x] ANDROID-TERMUX-1-1 文档先行：SPEC/VIEW-CONTRACT/ACCEPTANCE §305/PLAN/NOTES 登记与决策（见 SPEC AT-1..4；2026-12-30 完成）。
 - [x] ANDROID-TERMUX-1-2 Android/Termux 图片协议查询默认 halfblocks + 显式 env 覆盖与回归（见 SPEC AT-2；2026-12-30 完成：`android_termux_protocol_query_defaults_off_with_opt_in`）。
-- [ ] ANDROID-TERMUX-1-3 release CI 新增 `aarch64-linux-android` PIE 目标、ELF 断言与归档数 4（见 SPEC AT-1）。
-- [ ] ANDROID-TERMUX-1-4 README/GUIDE/help Termux 原生与 `qemu-aarch64` wrapper 说明 + 文档同步（见 SPEC AT-3/AT-4）。
+- [x] ANDROID-TERMUX-1-3 release CI 新增 `aarch64-linux-android` PIE 目标、ELF 断言与归档数 4（见 SPEC AT-1；2026-12-30/31 完成：NDK r27c 本地 debug/release 交叉编译 + `DYN`/`INTERP`/`0x4000` 断言实测通过）。
+- [x] ANDROID-TERMUX-1-4 README/GUIDE/help Termux 原生与 `qemu-aarch64` wrapper 说明 + 文档同步（见 SPEC AT-3/AT-4；2026-12-31 完成）。
