@@ -3082,3 +3082,7 @@
 ## 302. FEAT-FISH-HISTORY-1 — fish 历史实时接入（见 SPEC FH-1 / FRECENCY-CONTRACT §10）
 
 - [x] FH-1 解析 `fish_history`（`- cmd:`/`when:`），`rvifm cmd` 与 TUI 补全/历史同源实时读取（`fix_fish_history_1_parses_cmd_and_when`；2026-12-30 完成）。
+
+## 303. FEAT-SHELL-JR-1 — `jr` 入口与键冲突检测（见 SPEC JR-1 / FRECENCY-CONTRACT §10）
+
+- [x] JR-1 四 shell 输出 `jr`（`rvifm cmd` 选历史并插回输入行）；`Ctrl-T` 已绑定非 rvifm 时提示并跳过，`RVIFM_BIND_CTRL_R=1` 显式覆盖 Ctrl-R（`fix_shell_jr_1_all_shells_expose_jr_and_guard_bindings`；2026-12-30 完成）。

@@ -421,5 +421,5 @@
 | FIX-GI-TITLE-2 + FIX-SYNTAX-STATE-CACHE-1 | gi 标题取 git 根与增量语法状态缓存（2026-12-30 实测再整改） | 2 项：git 根 basename · SyntaxState 增量缓存 + 状态栏免克隆 | SPEC 同名节 / VIEW-CONTRACT §15 | ✅ 完成（L0 全过；热帧 ~2.5ms） | **不发布** |
 | CMD-UX-A | 命令分数快照 + S4 直接执行 + 契约澄清（2026-12-30 用户确认） | 3 项：cmd_scores 内存快照 · S4 Enter/Ctrl-Enter · 契约同源评分 | SPEC CMD-UX-A / COMMAND-CONTRACT §13 | ✅ 完成（3/3；L0 全过） | **不发布** |
 | CMD-UX-B1 | fish 历史实时接入（2026-12-30 用户确认） | 1 项：fish_history 解析 + cmd 实时读取/评分 | SPEC FH-1 / FRECENCY-CONTRACT §10 | ✅ 完成（L0 全过） | **不发布** |
-| CMD-UX-B2 | `jr` 入口与键冲突检测（2026-12-30 用户确认） | 1 项：四 shell `jr` + Ctrl-T/Ctrl-R 冲突提示 | SPEC JR-1 / FRECENCY-CONTRACT §10 | ⏳ 待执行 | **不发布** |
+| CMD-UX-B2 | `jr` 入口与键冲突检测（2026-12-30 用户确认） | 1 项：四 shell `jr` + Ctrl-T/Ctrl-R 冲突提示 | SPEC JR-1 / FRECENCY-CONTRACT §10 | ✅ 完成（L0 全过） | **不发布** |
 | CMD-UX-B3 | `rvifm cmd` 排序切换与预览（2026-12-30 用户确认） | 1 项：M/Ctrl-R 切排序 + 完整命令行/统计预览 | SPEC CST-1 / FRECENCY-CONTRACT §10 | ⏳ 待执行 | **不发布** |

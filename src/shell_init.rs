@@ -30,7 +30,14 @@ __rvifm_pick() {
     READLINE_LINE="${sel%%$'\n'*}"
     READLINE_POINT=${#READLINE_LINE}
 }
-bind -x '"\C-t": __rvifm_pick'
+# FIX-SHELL-JR-1：Ctrl-T 已被其它工具（如 fzf）绑定时仅提示并跳过，不静默覆盖。
+if bind -p '"\C-t"' 2>/dev/null | grep -q '__rvifm_pick'; then
+    :
+elif bind -p '"\C-t"' 2>/dev/null | grep -q '"\C-t"'; then
+    printf 'rvifm: Ctrl-T 已绑定其它命令，保留原绑定（可用 jr）\n' >&2
+else
+    bind -x '"\C-t": __rvifm_pick'
+fi
 __rvifm_emit_path() {
     local path=$1
     case "$path" in
@@ -115,6 +122,26 @@ M() {
     fi
     command rvifm record --topic dir --keyword "$1" "$PWD"
 }
+
+# FIX-SHELL-JR-1：jr（jump to run）——rvifm cmd 交互选历史命令，选中项插入当前输入行。
+__rvifm_cmd_widget() {
+    local q="${1:-$READLINE_LINE}"
+    local sel
+    sel=$(command rvifm cmd "$q") || return
+    [ -n "$sel" ] || return
+    READLINE_LINE="${sel%%$'\n'*}"
+    READLINE_POINT=${#READLINE_LINE}
+}
+jr() {
+    local sel
+    sel=$(command rvifm cmd "$*") || return
+    [ -n "$sel" ] || return
+    printf '%s\n' "${sel%%$'\n'*}"
+}
+bind -x '"\ej": __rvifm_cmd_widget'
+if [ "${RVIFM_BIND_CTRL_R:-}" = 1 ]; then
+    bind -x '"\C-r": __rvifm_cmd_widget'
+fi
 "#
         }
         "zsh" => {
@@ -135,7 +162,12 @@ __rvifm_pick() {
     CURSOR=${#BUFFER}
 }
 zle -N __rvifm_pick
-bindkey '^T' __rvifm_pick
+# FIX-SHELL-JR-1：Ctrl-T 已被其它工具（如 fzf）绑定时仅提示并跳过。
+case "$(bindkey '^T' 2>/dev/null)" in
+    *__rvifm_pick*) ;;
+    '') bindkey '^T' __rvifm_pick ;;
+    *) printf 'rvifm: Ctrl-T 已绑定其它命令，保留原绑定（可用 jr）\n' >&2 ;;
+esac
 __rvifm_emit_path() {
     local path=$1
     case "$path" in
@@ -218,6 +250,28 @@ M() {
     fi
     command rvifm record --topic dir --keyword "$1" "$PWD"
 }
+
+# FIX-SHELL-JR-1：jr（jump to run）——rvifm cmd 交互选历史命令，选中项插入当前输入行。
+__rvifm_cmd_widget() {
+    local q="${1:-$BUFFER}"
+    local sel
+    sel=$(command rvifm cmd "$q") || return
+    [ -n "$sel" ] || return
+    BUFFER="${sel%%$'\n'*}"
+    CURSOR=${#BUFFER}
+    zle reset-prompt
+}
+zle -N __rvifm_cmd_widget
+bindkey '^[j' __rvifm_cmd_widget
+jr() {
+    local sel
+    sel=$(command rvifm cmd "$*") || return
+    [ -n "$sel" ] || return
+    printf '%s\n' "${sel%%$'\n'*}"
+}
+if [ "${RVIFM_BIND_CTRL_R:-}" = 1 ]; then
+    bindkey '^R' __rvifm_cmd_widget
+fi
 "#
         }
         "fish" => {
@@ -236,7 +290,16 @@ function __rvifm_pick
         commandline -r -- "$sel[1]"
     end
 end
-bind \ct __rvifm_pick
+# FIX-SHELL-JR-1：Ctrl-T 已被其它工具（如 fzf）绑定时仅提示并跳过。
+function __rvifm_bind_if_free
+    set -l current (bind $argv[1] 2>/dev/null)
+    if test -n "$current"; and not string match -q '*__rvifm_*' -- "$current"
+        echo "rvifm: $argv[3] 已绑定 $current，保留原绑定（可用 jr）" >&2
+        return 0
+    end
+    bind $argv[1] $argv[2]
+end
+__rvifm_bind_if_free \ct __rvifm_pick 'Ctrl-T'
 function __rvifm_emit_path
     set -l path $argv[1]
     if not string match -q '/*' -- "$path"
@@ -328,6 +391,29 @@ function M
     end
     command rvifm record --topic dir --keyword $argv[1] "$PWD"
 end
+
+# FIX-SHELL-JR-1：jr（jump to run）——rvifm cmd 交互选历史命令，选中项插入当前输入行。
+function __rvifm_cmd_widget
+    set -l q (string join ' ' -- $argv)
+    if test -z "$q"
+        set q (commandline -b)
+    end
+    set -l sel (command rvifm cmd "$q")
+    test $status -eq 0; or return
+    test -n "$sel"; or return
+    commandline -r -- "$sel[1]"
+    commandline -f repaint
+end
+function jr
+    __rvifm_cmd_widget $argv
+end
+if set -q RVIFM_BIND_CTRL_R
+    set -l current (bind \cr 2>/dev/null)
+    if test -n "$current"; and not string match -q '*__rvifm_*' -- "$current"
+        echo "rvifm: Ctrl-R 已绑定 $current，按 RVIFM_BIND_CTRL_R 覆盖" >&2
+    end
+    bind \cr __rvifm_cmd_widget
+end
 "#
         }
         "powershell" => {
@@ -337,8 +423,31 @@ function prompt {
     "PS $PWD> "
 }
 if (Get-Module -ListAvailable PSReadLine) {
-    Set-PSReadLineKeyHandler -Chord Ctrl+t -ScriptBlock {
-        $sel = command rvifm list --topic dir --interactive 2>$null | Select-Object -First 1
+    $existing = Get-PSReadLineKeyHandler -Chord Ctrl+t -ErrorAction SilentlyContinue
+    if ($existing -and $existing.FunctionDescription -notmatch 'rvifm') {
+        Write-Warning 'rvifm: Ctrl-T 已绑定其它命令，保留原绑定（可用 jr）'
+    } else {
+        Set-PSReadLineKeyHandler -Chord Ctrl+t -ScriptBlock {
+            $sel = command rvifm list --topic dir --interactive 2>$null | Select-Object -First 1
+            if ($sel) { [Microsoft.PowerShell.PSConsoleReadLine]::Insert("$sel") }
+        }
+    }
+}
+# FIX-SHELL-JR-1：jr（jump to run）——rvifm cmd 交互选历史命令，插入当前输入行。
+function jr {
+    $q = ($args -join ' ')
+    $sel = command rvifm cmd $q 2>$null | Select-Object -First 1
+    if ($sel) {
+        if (Get-Module -ListAvailable PSReadLine) {
+            [Microsoft.PowerShell.PSConsoleReadLine]::Insert("$sel")
+        } else {
+            Write-Output $sel
+        }
+    }
+}
+if ($env:RVIFM_BIND_CTRL_R -eq '1' -and (Get-Module -ListAvailable PSReadLine)) {
+    Set-PSReadLineKeyHandler -Chord Ctrl+r -ScriptBlock {
+        $sel = command rvifm cmd 2>$null | Select-Object -First 1
         if ($sel) { [Microsoft.PowerShell.PSConsoleReadLine]::Insert("$sel") }
     }
 }
@@ -428,5 +537,33 @@ mod tests {
     #[test]
     fn init_unknown_shell_is_empty() {
         assert_eq!(script("tcsh"), "");
+    }
+}
+
+#[cfg(test)]
+mod jr_tests {
+    use super::script;
+
+    #[test]
+    fn fix_shell_jr_1_all_shells_expose_jr_and_guard_bindings() {
+        for shell in ["bash", "zsh", "fish", "powershell"] {
+            let s = script(shell);
+            assert!(s.contains("jr"), "{shell}: 应提供 jr 函数");
+            assert!(s.contains("rvifm cmd"), "{shell}: jr 应调用 rvifm cmd");
+            assert!(
+                s.contains("Ctrl-T") || s.contains("Ctrl+t"),
+                "{shell}: Ctrl-T 冲突提示"
+            );
+            assert!(s.contains("RVIFM_BIND_CTRL_R"), "{shell}: Ctrl-R 显式开关");
+        }
+        assert!(
+            script("fish").contains("commandline -r"),
+            "fish jr 插回输入行"
+        );
+        assert!(script("zsh").contains("BUFFER="), "zsh widget 插回输入行");
+        assert!(
+            script("bash").contains("READLINE_LINE="),
+            "bash widget 插回输入行"
+        );
     }
 }
