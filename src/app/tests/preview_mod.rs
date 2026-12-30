@@ -5673,7 +5673,7 @@ fn fix_syntax_warmup_1_html_js_state_after_scroll() {
 
 #[test]
 fn fix_syntax_warmup_2_huge_line_budget_and_cached_frames() {
-    use crate::app::preview::syntax_warmup;
+    use crate::app::preview::syntax_warmup_lines;
     let _guard = crate::theme::TEST_LOCK
         .lock()
         .unwrap_or_else(|e| e.into_inner());
@@ -5686,13 +5686,13 @@ fn fix_syntax_warmup_2_huge_line_budget_and_cached_frames() {
     }
     body.push_str("</script>\n</html>\n");
     let lines: Vec<String> = body.lines().map(str::to_owned).collect();
-    let warm = syntax_warmup(&lines, 10);
+    let warm = syntax_warmup_lines(&lines, 10);
     assert!(
         warm.iter().all(|l| l.chars().count() <= 4096),
         "单行预热须有上限"
     );
     let total: usize = warm.iter().map(|l| l.len()).sum();
-    assert!(total <= 16384 + 4096, "预热总字符须有上限: {total}");
+    assert!(total <= 8192 + 4096, "预热总字符须有上限: {total}");
 
     let tmp = TempDir::new().unwrap();
     let path = tmp.path().join("big.html");
@@ -5725,4 +5725,30 @@ fn fix_syntax_warmup_2_huge_line_budget_and_cached_frames() {
         colors.len() >= 2 && !colors.contains("None"),
         "有界预热后仍应保留 HTML/JS 语法高亮: {colors:?}"
     );
+}
+
+#[test]
+fn fix_syntax_state_cache_3_scroll_reuses_state_without_rewarm() {
+    use crate::app::preview::{syntax_warmup_lines, syntax_warmup_state};
+    let _guard = crate::theme::TEST_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    crate::theme::reset_active();
+    let mut body = String::from("<!DOCTYPE html>\n<html>\n<script>\n");
+    body.push_str(&"const x=1;".repeat(7000));
+    body.push('\n');
+    for i in 0..20 {
+        body.push_str(&format!("const var_{i} = 'value_{i}';\n"));
+    }
+    body.push_str("</script>\n</html>\n");
+    let lines: Vec<String> = body.lines().map(str::to_owned).collect();
+    let path = std::path::Path::new("/tmp/state-cache.html");
+    let first = syntax_warmup_state(path, &lines, 10);
+    assert!(!first.lines.is_empty(), "首次预热需提供有限行");
+    assert!(first.state.is_some(), "首次预热需缓存解析状态");
+    // 同一 69KB 长行内滚动：直接从缓存状态增量推进，不再喂入整段长行。
+    let next = syntax_warmup_state(path, &lines, 11);
+    assert!(next.lines.is_empty(), "增量命中后不应重复预热行");
+    assert!(next.state.is_some());
+    assert_eq!(syntax_warmup_lines(&lines, 10).len(), first.lines.len());
 }

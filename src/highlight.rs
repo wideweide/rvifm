@@ -12,8 +12,11 @@ use std::sync::OnceLock;
 
 use ratatui::style::{Color as RtColor, Modifier as RtModifier, Style as RtStyle};
 use syntect::easy::HighlightLines;
-use syntect::highlighting::{FontStyle, Theme, ThemeSet};
-use syntect::parsing::{SyntaxReference, SyntaxSet};
+use syntect::highlighting::{FontStyle, HighlightState, Theme, ThemeSet};
+use syntect::parsing::{ParseState, SyntaxReference, SyntaxSet};
+
+/// FIX-SYNTAX-STATE-CACHE：可克隆的 syntect 解析/着色状态，用于跨帧增量恢复。
+pub type SyntaxState = (HighlightState, ParseState);
 
 static SYNTAX: OnceLock<SyntaxSet> = OnceLock::new();
 static THEMES: OnceLock<ThemeSet> = OnceLock::new();
@@ -77,6 +80,24 @@ impl Highlighter {
         Some(Self {
             hl: HighlightLines::new(syntax, theme(dark)),
         })
+    }
+
+    /// FIX-SYNTAX-STATE-CACHE：从缓存的跨行解析状态恢复高亮器（无语法时 None）。
+    pub fn for_path_with_state(
+        path: &Path,
+        first_line: &str,
+        dark: bool,
+        state: SyntaxState,
+    ) -> Option<Self> {
+        find_syntax(path, first_line)?;
+        Some(Self {
+            hl: HighlightLines::from_state(theme(dark), state.0, state.1),
+        })
+    }
+
+    /// FIX-SYNTAX-STATE-CACHE：导出当前状态供下帧复用。
+    pub fn into_state(self) -> SyntaxState {
+        self.hl.state()
     }
 
     /// 高亮一行 → (片段文本, ratatui Style) 列表。行内容不含行尾换行

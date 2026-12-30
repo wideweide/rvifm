@@ -3064,3 +3064,8 @@
 
 - [x] GT-1 三条 `gi` 路径统一 `<git TUI>-<起点 basename>`（`external_title_2_git_tui_title_uses_basename`；2026-12-30 完成）。
 - [x] SW-2 70KB 压缩 JS 行预热字符有界且帧缓存复用，滚动后仍保留语法高亮（`fix_syntax_warmup_2_huge_line_budget_and_cached_frames`；2026-12-30 完成）。
+
+## 299. FIX-GI-TITLE-2 / FIX-SYNTAX-STATE-CACHE-1 — gi 标题取 git 根与增量语法状态（见 SPEC 同名节 / VIEW-CONTRACT §15）
+
+- [x] GT-2 三条 `gi` 路径标题为 `<git TUI>-<git 根 basename>`（`/home/dlt/Source/yzw/docs/docs/ops` → `ziggity-yzw`；`external_title_2_git_tui_title_uses_git_root_basename`；2026-12-30 完成）。
+- [x] SSC-1 滚动命中增量语法状态缓存，不再每帧重复预热 69KB 压缩 JS 行（`fix_syntax_state_cache_3_scroll_reuses_state_without_rewarm`；2026-12-30 完成）。

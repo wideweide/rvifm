@@ -418,3 +418,4 @@
 | FIX-RIGHT-CURMATCH-1 + FIX-PATH-MATCH-FIT-1 | 右栏当前匹配与 o/O 路径裁剪保命中（2026-12-30 实测反馈） | 2 项：右栏 CurSearch BOLD/UNDERLINED · 长路径裁剪保留 yzw 命中 | SPEC 同名节 / VIEW-CONTRACT §14 | ✅ 完成（L0 全过） | **不发布** |
 | EXTERNAL-TITLE-2 + FIX-SYNTAX-WARMUP-1 | 通用外部窗口标题与视口语法状态预热（2026-12-30 人工反馈） | 3 项：通用 `<程序>-<目标名>` 标题/40 字符截断 · `gi`/`e`/`:!` 标题先行 · 视口前 ≤2000 行语法预热 | SPEC 同名节 / VIEW-CONTRACT §15 | ✅ 完成（L0 全过） | **不发布** |
 | FIX-GI-TITLE-1 + FIX-SYNTAX-WARMUP-2 | gi 标题统一与有界语法预热缓存（2026-12-30 实测整改） | 2 项：三条 gi 路径统一 `<git TUI>-<basename>` · 预热 16KB 预算 + 单帧缓存 | SPEC 同名节 / VIEW-CONTRACT §15 | ✅ 完成（L0 全过） | **不发布** |
+| FIX-GI-TITLE-2 + FIX-SYNTAX-STATE-CACHE-1 | gi 标题取 git 根与增量语法状态缓存（2026-12-30 实测再整改） | 2 项：git 根 basename · SyntaxState 增量缓存 + 状态栏免克隆 | SPEC 同名节 / VIEW-CONTRACT §15 | ✅ 完成（L0 全过；热帧 ~2.5ms） | **不发布** |

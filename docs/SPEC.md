@@ -5074,3 +5074,10 @@ append_rules = [
 1. **GT-1 统一 `gi` 标题**：普通模式 `gi`、`o` frecency `gi` 与 `git_tui_for_dir` 全部使用 `exec::git_tui_title(bin, dir)` 生成 `<实际 git TUI>-<起点 basename>`（40 字符截断），与 `:!` 标题一致；不得留裸 `Some(bin)` 分支。
 2. **SW-2 有界预热与帧缓存**：`syntax_warmup` 从视口前向最近行收集，单行最多 4096 字符、累计最多 16384 字符（+ 最近一行保底）；视口语法着色按 `(path, dark, base_line, width, displays, h_bytes, warmup)` 在每线程单帧缓存，未变化时零 syntect 重算。流畅性优先于超长距离跨行语法完备性。
 3. **回归与文档**：覆盖 `git_tui_title` 与 70KB 压缩 JS 行的预热预算/缓存渲染；同步 VIEW/SPEC/ACCEPTANCE §298/NOTES/TASKS/STATE/PLAN；L0 全过。
+
+## FIX-GI-TITLE-2 / FIX-SYNTAX-STATE-CACHE-1 — gi 标题取 git 根与增量语法状态缓存（2026-12-30 实测再整改；见 VIEW-CONTRACT §15）
+
+**MUST**
+1. **GT-2 `gi` 标题取 git 根**：`git_tui_title(bin, dir)` 以 `git_root_of(dir)` 的 basename 构造 `<git TUI>-<git 根名>`（40 字符截断），非 git 仓库回退起点目录 basename；如 `/home/dlt/Source/yzw/docs/docs/ops` → `ziggity-yzw`。
+2. **SSC-1 增量语法状态缓存**：`highlight::SyntaxState` 导出/恢复 `HighlightLines` 跨行状态；`syntax_warmup_state` 按 `(path, dark, base_phys)` 缓存状态并增量推进（≤8192 字符、单行 ≤4096 字符）；视口语法着色帧缓存键纳入 `SyntaxWarmup` 状态，滚动时不再每帧重解析前置长行；`preview_status_counts` 在无搜索查询时免克隆软换行显示行集合。
+3. **回归与文档**：覆盖 git 根 basename 与状态缓存增量命中；同步 VIEW/SPEC/ACCEPTANCE §299/NOTES/TASKS/STATE/PLAN；L0 全过。

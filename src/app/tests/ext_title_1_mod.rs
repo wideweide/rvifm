@@ -40,16 +40,29 @@ fn external_title_2_generic_inference_and_truncation() {
 }
 
 #[test]
-fn external_title_2_git_tui_title_uses_basename() {
-    let title = crate::app::exec::git_tui_title(
-        "ziggity",
-        std::path::Path::new("/home/dlt/Source/micro-upms-refactor"),
+fn external_title_2_git_tui_title_uses_git_root_basename() {
+    let tmp = tempfile::TempDir::new().unwrap();
+    let root = tmp.path().join("yzw");
+    let nested = root.join("docs/docs/ops");
+    std::fs::create_dir_all(root.join(".git")).unwrap();
+    std::fs::create_dir_all(&nested).unwrap();
+    assert_eq!(
+        crate::app::exec::git_tui_title("ziggity", &nested),
+        "ziggity-yzw",
+        "gi 标题应取 git 根 basename 而非当前子目录"
     );
-    assert_eq!(title, "ziggity-micro-upms-refactor");
-    let long = crate::app::exec::git_tui_title(
-        "ziggity",
-        std::path::Path::new("/home/dlt/very/long/repository/name/that/exceeds/window/title/limit"),
-    );
+    let long_root = tmp
+        .path()
+        .join("very-long-repository-name-that-exceeds-the-window-title-limit");
+    std::fs::create_dir_all(long_root.join(".git")).unwrap();
+    let long = crate::app::exec::git_tui_title("ziggity", &long_root);
     assert!(long.starts_with("ziggity-"), "{long}");
     assert!(long.chars().count() <= 40, "{long}");
+    // 非 git 仓库回退起点目录 basename
+    let plain = tmp.path().join("plain-dir");
+    std::fs::create_dir_all(&plain).unwrap();
+    assert_eq!(
+        crate::app::exec::git_tui_title("ziggity", &plain),
+        "ziggity-plain-dir"
+    );
 }

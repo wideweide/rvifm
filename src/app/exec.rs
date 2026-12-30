@@ -121,9 +121,12 @@ pub(crate) fn infer_external_title(cmd: &str, dir: &std::path::Path) -> String {
     clip_external_title(title)
 }
 
-/// EXTERNAL-TITLE-2：`gi` 标题 `<实际 git TUI>-<起点 basename>`（过长截断）。
+/// EXTERNAL-TITLE-2 / FIX-GI-TITLE-2：`gi` 标题 `<实际 git TUI>-<git 根 basename>`
+/// （过长截断；非 git 仓库回退起点目录 basename）。例：`/home/dlt/Source/yzw/docs/docs/ops`
+/// → `ziggity-yzw`。
 pub(crate) fn git_tui_title(bin: &str, dir: &std::path::Path) -> String {
-    let tail = dir
+    let root = git_root_of(dir).unwrap_or_else(|| dir.to_path_buf());
+    let tail = root
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();

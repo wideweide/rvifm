@@ -2856,3 +2856,9 @@
 - [x] FIX-GI-TITLE-1-1 抽出 `git_tui_title` 并统一三条 `gi` 路径（见 SPEC GT-1；2026-12-30 完成：`external_title_2_git_tui_title_uses_basename`）。
 - [x] FIX-SYNTAX-WARMUP-2-1 预热单行 4096/总计 16384 字符预算 + 单帧语法着色缓存（见 SPEC SW-2；2026-12-30 完成：`fix_syntax_warmup_2_huge_line_budget_and_cached_frames`）。
 - [x] FIX-GI-TITLE/SYNTAX-WARMUP-2 回归与 VIEW-CONTRACT/SPEC/ACCEPTANCE §298/NOTES/TASKS/STATE/PLAN 同步，L0 全过（2026-12-30）。
+
+## FIX-GI-TITLE-2 + FIX-SYNTAX-STATE-CACHE-1 — gi 标题取 git 根与增量语法状态（2026-12-30；见 SPEC / NOTES 同名节）
+
+- [x] FIX-GI-TITLE-2-1 `git_tui_title` 取 `git_root_of` basename（见 SPEC GT-2；2026-12-30 完成：`external_title_2_git_tui_title_uses_git_root_basename`）。
+- [x] FIX-SYNTAX-STATE-CACHE-1-1 `SyntaxState` 导出/恢复 + `SyntaxStateCache` 增量推进 + 状态栏免克隆（见 SPEC SSC-1；2026-12-30 完成：`fix_syntax_state_cache_3_scroll_reuses_state_without_rewarm`）。
+- [x] FIX-GI-TITLE-2/SYNTAX-STATE-CACHE-1-2 回归与 VIEW-CONTRACT/SPEC/ACCEPTANCE §299/NOTES/TASKS/STATE/PLAN 同步，L0 全过（2026-12-30）。

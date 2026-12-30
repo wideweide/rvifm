@@ -2124,19 +2124,22 @@ impl AppState {
     /// M121：`N/M` 三态——预览焦点时返回 (当前, 总数, 是否匹配计数)。
     pub(crate) fn preview_status_counts(&self) -> Option<(usize, usize, bool)> {
         let tab = self.active_tab();
-        let lines = self.preview_focus_lines()?;
         let (scroll, query, match_index) = if tab.preview_focus {
             let v = tab.viewer.as_ref()?;
-            (v.scroll, v.query.clone(), v.match_line)
+            (v.scroll, v.query.as_deref(), v.match_line)
         } else {
             let p = tab.pane_frecency.as_ref()?;
-            (p.preview_scroll, p.preview_query.clone(), p.preview_match)
+            (
+                p.preview_scroll,
+                p.preview_query.as_deref(),
+                p.preview_match,
+            )
         };
-        if let Some(q) = query
-            && !q.is_empty()
-        {
+        // FIX-SYNTAX-STATE-CACHE：无搜索查询时无需克隆整个软换行显示行集合。
+        if let Some(q) = query.filter(|q| !q.is_empty()) {
+            let lines = self.preview_focus_lines()?;
             // FIX-CURSEARCH-OCC：按出现次数计数（同行多个匹配分别计数）。
-            let occ = crate::tab::all_match_occurrences(&lines, &q);
+            let occ = crate::tab::all_match_occurrences(&lines, q);
             if !occ.is_empty() {
                 let cur = if tab.preview_focus {
                     match_index.min(occ.len() - 1) + 1
@@ -2157,11 +2160,46 @@ impl AppState {
         if let Some((cur, total)) = self.wrap_status_counts() {
             return Some((cur, total, false));
         }
-        Some((
-            scroll.saturating_add(1).min(lines.len().max(1)),
-            lines.len(),
-            false,
-        ))
+        // 预览焦点可免克隆取总行数；frecency 面板预览仍沿用 preview_focus_lines 口径。
+        let total = if tab.preview_focus {
+            self.preview_focus_line_count().unwrap_or(1)
+        } else {
+            self.preview_focus_lines()?.len()
+        };
+        Some((scroll.saturating_add(1).min(total), total, false))
+    }
+
+    /// FIX-SYNTAX-STATE-CACHE：不克隆显示行集合的轻量总行数（默认状态栏用）。
+    fn preview_focus_line_count(&self) -> Option<usize> {
+        let tab = self.active_tab();
+        if tab.viewer.is_some() && tab.preview_focus {
+            if let Some(md) = self.markdown_viewer_lines() {
+                return Some(md.len());
+            }
+            if self.config.preview.wrap_lines
+                && let Some(path) = tab.preview_target()
+                && let Ok(guard) = self.preview_wrap.try_borrow()
+                && let Some((_, _, disp, _)) = guard.as_ref()
+                && guard
+                    .as_ref()
+                    .is_some_and(|(k, _, _, _)| *k == Self::text_preview_key(&path))
+            {
+                return Some(disp.len());
+            }
+            if let Some(path) = tab.preview_target() {
+                let key = Self::text_preview_key(&path);
+                if let Some(hit) = self
+                    .text_preview_cache
+                    .try_borrow_mut()
+                    .ok()
+                    .and_then(|mut c| c.get_cloned(&key))
+                {
+                    return Some(hit.len());
+                }
+            }
+            return Some(tab.viewer_lines().map(|(l, _)| l).unwrap_or_default().len());
+        }
+        None
     }
 
     /// IMGUX：S2 图片多页/PDF 视觉页的 `(当前页 1-based, 总页数)`；

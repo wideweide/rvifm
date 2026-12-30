@@ -5674,3 +5674,10 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 **FIX-GI-TITLE-1（复现与根因）**：`gi` 窗口标题只显示 `ziggity`，而 `:!ziggity` 显示 `ziggity-<basename>`。根因：普通模式 `gi`（`src/app/keys.rs` `Action::GitUi`）仍直接传 `Some(bin)`，绕过了 `EXTERNAL-TITLE-2` 的 `<git TUI>-<起点 basename>` 标题构造（仅 `frecency`/`o` 分支与 `git_tui_for_dir` 使用了新标题）。修复：抽出 `exec::git_tui_title(bin, dir)`，三处 `gi` 路径统一调用。
 
 **FIX-SYNTAX-WARMUP-2（复现与根因）**：`yzw-login.html` 滚动后高亮恢复但访问卡顿。根因：第 8 行是约 69KB 压缩 JS，`syntax_warmup` 每帧把整行与最多 2000 行全量喂入 syntect 正则引擎（且未缓存）。修复（流畅性优先）：预热按「最近行优先」限制总字符预算 16384、单行 4096 字符（超限即停止），并新增每线程单帧 `SyntaxSpanCache`，视口/内容/宽度/预热序列未变时直接复用着色结果；超大单行可见窗口仍保持 4096 字符上限。代价：若跨行语法块起点距视口超过 ~16KB，跨行状态可能不完整。
+
+### 2026-12-30 FIX-GI-TITLE-2 / FIX-SYNTAX-STATE-CACHE-1（实测再整改）
+
+**人工反馈与根因**：
+1. `gi` 用当前目录 basename 不理想（`/home/dlt/Source/yzw/docs/docs/ops` 期望 `ziggity-yzw`）：改为 `git_tui_title` 先取 `git_root_of(dir)` 的 basename，非 git 仓库回退起点目录 basename。
+2. `yzw-login.html` 仍有 `jk` 卡顿而更大的 `SPEC.md` 流畅：上轮 `SyntaxSpanCache` 以视口显示行下标为键，`j`/`k` 每次移动即失效，反复预热含 69KB 压缩 JS 行的前置内容（实测旧版约 45ms/帧，SPEC.md 约 1.3ms/帧）。新增 `highlight::SyntaxState`（`HighlightLines::state()` / `from_state()`）与线程局部 `SyntaxStateCache`，按 `(path, dark, base_phys)` 缓存可克隆解析/着色状态，滚动时仅增量推进 ≤8192 字符，不再每帧重解析前置长行；`preview_status_counts` 无查询时免克隆整个软换行行集合。
+3. **实测（同机 debug opt1，20 帧滚动）**：优化后 `yzw-login.html` 热帧 ~2.5ms/帧（首帧 syntect 语法集冷加载 ~840ms 为一次性开销；跨物理行边界 ~5ms），与 `SPEC.md` ~1.2ms/帧同量级；release 构建还会进一步减少语法解析耗时。单行 69KB 仍是一次性/跨行边界成本，非每帧成本。

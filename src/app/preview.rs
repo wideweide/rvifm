@@ -427,7 +427,7 @@ fn render_pdf_waiting(
             viewer.query.as_deref().unwrap_or(""),
             scroll,
         );
-        let warmup = syntax_warmup(lines, scroll);
+        let warmup = syntax_warmup_state(std::path::Path::new("preview.md"), lines, scroll);
         render_text_viewer_lines(
             frame,
             std::path::Path::new("preview.md"),
@@ -469,7 +469,7 @@ fn render_pdf_fallback(
             let slice = lines[scroll..end].to_vec();
             let occ =
                 crate::tab::all_match_occurrences(lines, viewer.query.as_deref().unwrap_or(""));
-            let warmup = syntax_warmup(lines, scroll);
+            let warmup = syntax_warmup_state(std::path::Path::new("preview.md"), lines, scroll);
             render_text_viewer_lines(
                 frame,
                 std::path::Path::new("preview.md"),
@@ -788,7 +788,7 @@ pub(crate) fn render_view_path(
                 inner,
                 &occ,
                 None,
-                &[],
+                &SyntaxWarmup::empty(),
             );
         } else {
             crate::app::metadata_panel::render_metadata_panel(
@@ -1073,17 +1073,20 @@ pub(crate) fn render_view_path(
             .collect();
         let occ = crate::tab::all_match_occurrences_with_base(&lines, query, start);
         let base_phys = map.get(start).map(|(p, _)| *p).unwrap_or(start);
-        let warmup_owned: Vec<String> = if let Some(full) = cached_full.as_deref() {
-            syntax_warmup(full, base_phys)
+        let warmup_owned: SyntaxWarmup = if let Some(full) = cached_full.as_deref() {
+            syntax_warmup_state(&path, full, base_phys)
         } else if let Some(view) = state
             .viewport_text
             .as_ref()
             .filter(|v| v.path() == path.as_path())
         {
             let wstart = base_phys.saturating_sub(SYNTAX_WARMUP_LIMIT);
-            view.lines(wstart, base_phys - wstart, 4096)
+            SyntaxWarmup {
+                lines: view.lines(wstart, base_phys - wstart, 4096),
+                state: None,
+            }
         } else {
-            Vec::new()
+            SyntaxWarmup::empty()
         };
         render_text_viewer_lines(
             frame,
@@ -1098,9 +1101,9 @@ pub(crate) fn render_view_path(
         );
         return;
     }
-    let warmup: Vec<String> = cached_full
+    let warmup: SyntaxWarmup = cached_full
         .as_deref()
-        .map(|full| syntax_warmup(full, base_line))
+        .map(|full| syntax_warmup_state(&path, full, base_line))
         .unwrap_or_default();
     render_text_viewer_lines(
         frame,
@@ -1214,13 +1217,27 @@ pub(crate) fn wrap_plain_lines(
 /// `occurrences` 为 `(全局行号, byte_start, byte_end)` 出现列表，`match_line`
 /// 为当前 occurrence 序号。
 /// FIX-SYNTAX-WARMUP-1：HTML `<script>` 等跨行语法状态需从视口前有限行推进；
-/// FIX-SYNTAX-WARMUP-2：严格限制预热总字符/单行字符预算，避免 70KB 压缩 JS 行
-/// 每帧全量正则解析导致卡顿（流畅性优先于极长距离跨行状态的完备性）。
+/// FIX-SYNTAX-WARMUP-2/3：严格限制预热字符预算并缓存可克隆 syntect 状态，
+/// 使 `j`/`k` 滚动时无需每帧重新解析前置长行（流畅性优先）。
 const SYNTAX_WARMUP_LIMIT: usize = 2000;
 const SYNTAX_WARMUP_LINE_CHARS: usize = 4096;
-const SYNTAX_WARMUP_CHAR_BUDGET: usize = 16384;
+const SYNTAX_WARMUP_CHAR_BUDGET: usize = 8192;
 
-pub(crate) fn syntax_warmup(full: &[String], base: usize) -> Vec<String> {
+#[derive(Default)]
+pub(crate) struct SyntaxWarmup {
+    /// 尚未喂入 state 的预热行（缓存命中时为空）。
+    pub(crate) lines: Vec<String>,
+    /// 预热后的 syntect 状态（缓存命中时直接使用）。
+    pub(crate) state: Option<crate::highlight::SyntaxState>,
+}
+
+impl SyntaxWarmup {
+    pub(crate) fn empty() -> Self {
+        Self::default()
+    }
+}
+
+pub(crate) fn syntax_warmup_lines(full: &[String], base: usize) -> Vec<String> {
     let end = base.min(full.len());
     let start = end.saturating_sub(SYNTAX_WARMUP_LIMIT);
     let mut out: Vec<String> = Vec::new();
@@ -1238,8 +1255,97 @@ pub(crate) fn syntax_warmup(full: &[String], base: usize) -> Vec<String> {
     out
 }
 
+struct SyntaxStateCache {
+    path: std::path::PathBuf,
+    dark: bool,
+    base: usize,
+    state: Option<crate::highlight::SyntaxState>,
+}
+
+std::thread_local! {
+    static SYNTAX_STATE_CACHE: std::cell::RefCell<Option<SyntaxStateCache>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// 返回视口前的语法状态：同文件同主题滚动时从缓存位置增量推进；未命中时
+/// 用有界预热行重建并缓存状态（含「无语法」的 None 缓存）。
+pub(crate) fn syntax_warmup_state(
+    path: &std::path::Path,
+    full: &[String],
+    base: usize,
+) -> SyntaxWarmup {
+    let dark = crate::theme::active_variant() != opaline::schema::ThemeVariant::Light;
+    SYNTAX_STATE_CACHE.with(|cell| {
+        let mut guard = cell.borrow_mut();
+        let first = full.first().map(String::as_str).unwrap_or("");
+        if let Some(c) = guard.as_ref()
+            && c.path == path
+            && c.dark == dark
+            && c.state.is_none()
+        {
+            return SyntaxWarmup::empty();
+        }
+        if let Some(c) = guard.as_ref()
+            && c.path == path
+            && c.dark == dark
+            && c.base <= base
+            && base.saturating_sub(c.base) <= SYNTAX_WARMUP_LIMIT
+        {
+            let mut h = crate::highlight::Highlighter::for_path_with_state(
+                path,
+                first,
+                dark,
+                c.state.clone().unwrap(),
+            );
+            let mut used = 0usize;
+            let mut pos = c.base;
+            let end = base.min(full.len());
+            while pos < end {
+                let clipped: String = full[pos].chars().take(SYNTAX_WARMUP_LINE_CHARS).collect();
+                let len = clipped.len();
+                if used + len > SYNTAX_WARMUP_CHAR_BUDGET {
+                    break;
+                }
+                if let Some(hh) = h.as_mut() {
+                    let _ = hh.highlight_line(&clipped);
+                }
+                used += len;
+                pos += 1;
+            }
+            if pos == base || (pos == full.len() && base >= full.len()) {
+                let state = h.map(crate::highlight::Highlighter::into_state);
+                *guard = Some(SyntaxStateCache {
+                    path: path.to_path_buf(),
+                    dark,
+                    base,
+                    state: state.clone(),
+                });
+                return SyntaxWarmup {
+                    lines: Vec::new(),
+                    state,
+                };
+            }
+        }
+        let lines = syntax_warmup_lines(full, base);
+        let mut h = crate::highlight::Highlighter::for_path(path, first, dark);
+        if let Some(hh) = h.as_mut() {
+            for line in &lines {
+                let _ = hh.highlight_line(line);
+            }
+        }
+        let state = h.map(crate::highlight::Highlighter::into_state);
+        *guard = Some(SyntaxStateCache {
+            path: path.to_path_buf(),
+            dark,
+            base,
+            state: state.clone(),
+        });
+        SyntaxWarmup { lines, state }
+    })
+}
+
 /// FIX-SYNTAX-WARMUP-2：同一视口的语法着色结果按帧缓存，避免无内容变化时
-/// 反复预热；仅保留最近一帧，内存有界。
+/// 反复着色；仅保留最近一帧，内存有界。
 struct SyntaxSpanCache {
     path: std::path::PathBuf,
     dark: bool,
@@ -1247,7 +1353,8 @@ struct SyntaxSpanCache {
     width: usize,
     displays: Vec<String>,
     h_bytes: Vec<usize>,
-    warmup: Vec<String>,
+    warmup_lines: Vec<String>,
+    warmup_state: Option<crate::highlight::SyntaxState>,
     rows: Vec<Vec<Span<'static>>>,
 }
 
@@ -1264,7 +1371,7 @@ fn cached_syntax_rows(
     width: usize,
     displays: &[String],
     h_bytes: &[usize],
-    warmup_lines: &[String],
+    warmup: &SyntaxWarmup,
     lines: &[String],
 ) -> Vec<Vec<Span<'static>>> {
     SYNTAX_SPAN_CACHE.with(|cell| {
@@ -1276,14 +1383,23 @@ fn cached_syntax_rows(
             && entry.width == width
             && entry.displays == displays
             && entry.h_bytes == h_bytes
-            && entry.warmup == warmup_lines
+            && entry.warmup_lines == warmup.lines
+            && entry.warmup_state == warmup.state
         {
             return entry.rows.clone();
         }
         let first = lines.first().map(String::as_str).unwrap_or("");
-        let mut highlighter = crate::highlight::Highlighter::for_path(path_for_syntax, first, dark);
+        let mut highlighter = match warmup.state.clone() {
+            Some(state) => crate::highlight::Highlighter::for_path_with_state(
+                path_for_syntax,
+                first,
+                dark,
+                state,
+            ),
+            None => crate::highlight::Highlighter::for_path(path_for_syntax, first, dark),
+        };
         if let Some(h) = highlighter.as_mut() {
-            for line in warmup_lines {
+            for line in &warmup.lines {
                 let _ = h.highlight_line(line);
             }
         }
@@ -1317,7 +1433,8 @@ fn cached_syntax_rows(
             width,
             displays: displays.to_vec(),
             h_bytes: h_bytes.to_vec(),
-            warmup: warmup_lines.to_vec(),
+            warmup_lines: warmup.lines.clone(),
+            warmup_state: warmup.state.clone(),
             rows: rows.clone(),
         });
         rows
@@ -1334,7 +1451,7 @@ fn render_text_viewer_lines(
     inner: ratatui::layout::Rect,
     occurrences: &[(usize, usize, usize)],
     gutter_prefixes: Option<&[String]>,
-    warmup_lines: &[String],
+    warmup: &SyntaxWarmup,
 ) {
     let height = inner.height as usize;
     let width = inner.width as usize;
@@ -1379,7 +1496,7 @@ fn render_text_viewer_lines(
         width,
         &displays,
         &h_bytes,
-        warmup_lines,
+        warmup,
         visible_lines,
     );
     let mut out: Vec<Line> = Vec::with_capacity(height);
