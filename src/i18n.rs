@@ -241,7 +241,7 @@ mod tests {
 
         let zh = localized_modules(crate::tutor::builtin_modules());
         assert_eq!(zh.len(), 14);
-        assert_eq!(zh.iter().map(|m| m.items.len()).sum::<usize>(), 129);
+        assert_eq!(zh.iter().map(|m| m.items.len()).sum::<usize>(), 147);
         let meta = zh.iter().find(|m| m.id == "tutor_meta").unwrap();
         assert_eq!(meta.name, "向导模式用法 (Tutor Itself)");
         assert_eq!(meta.items[0].id, "tutor_keys");

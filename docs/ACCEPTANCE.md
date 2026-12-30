@@ -3100,7 +3100,7 @@
 ## 306. TUTOR-COVER — 向导全面覆盖最新功能（见 SPEC TUTOR-COVER / `doc_metrics.py`；待确认执行）
 
 - [x] TUTOR-AUDIT NOTES 含完整差距表（功能/命令 × 契约 × 覆盖状态 × 归属模块）并区分新增/更新两类（2026-12-31 完成）
-- [ ] TUTOR-FILL 新增条目在 tutor 可渲染判定、键位与对应契约一致、严格计数测试通过（待确认执行）
+- [x] TUTOR-FILL 新增条目在 tutor 可渲染判定、键位与对应契约一致、严格计数测试通过（2026-12-31 完成：+18 条、14 模块 147 项，`builtin_modules_count_is_current` 与 harness R16 全绿）
 - [ ] TUTOR-UPDATE 过时条目全部更新且无与现行契约矛盾的条目（待确认执行）
 - [ ] TUTOR-COMMAND-COVER 命令覆盖率 ≥91.0% 基线且 GUIDE 数字与 `doc_metrics.py` 一致（待确认执行）
 - [ ] TUTOR-DOC GUIDE / ACCEPTANCE / NOTES 一致，`harness_check.py` 十六条绿（待确认执行）

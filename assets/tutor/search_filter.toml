@@ -66,3 +66,28 @@ expected = "进入逐一确认：状态栏显示 `替换 N/M · file:line · y/n
 id = "cmd_goto"
 prompt = "对二进制样例按 `w` 进入 hex 查看器，再输入 `:goto 0x10`."
 expected = "hex 查看器按字节偏移跳转（如 `0x10`），行号为 offset/16；非 hex 查看器会给出可读提示。"
+
+[[items]]
+id = "search_view_states"
+prompt = "按 `O` 输入文件名片段回车进入结果列表，按 `v` 进 Visual、`Esc` 退出，再按 `R`。"
+expected = "S1 输入/S2 结果列表/S3 Visual 状态隔离；结果列表屏蔽 `:`（不进入命令模式），`R` 进入 `:replace` 交互替换；`Esc` 两段式清空选区/tags 后再退出视图。"
+
+[[items]]
+id = "grep_fold_zc"
+prompt = "输入 `:grep <关键字>` 回车后按 `zc` 折叠，再按 `zc` 展开。"
+expected = "折叠仅显示文件层（文件名显示相对搜索根的路径），展开同时显示文件层与匹配行层；折叠态 `yy` 复制文件路径、展开态复制匹配行文本；`:find` 结果不响应 `zc`。"
+
+[[items]]
+id = "search_mouse"
+prompt = "在 `O`/`:find` 结果列表左键单击未聚焦的结果行，再单击同一行。"
+expected = "第一击仅高亮并同步预览，再次单击（或双击第二击）执行跳转并退出结果视图；对侧栏与预览区点击无操作，面板内不触发拖选与右键菜单。"
+
+[[items]]
+id = "search_multiselect"
+prompt = "在 `O`/`:find` 结果列表按 `v` 选区、`t` 标记、`J`/`K` 连续选择后按 `dd`；再到 `:grep` 结果列表按 `dd`。"
+expected = "Visual/tags 并集生效；`:find` 可删除命中文件且 `u` 一次撤销全部；`:grep` 结果条目结构只读，`dd`/`d` 给出「grep 结果只读」提示。"
+
+[[items]]
+id = "type_filter_zdzf"
+prompt = "在目录列表依次按 `zd`、`zf`、`Esc`。"
+expected = "`zd` 仅显示目录、`zf` 仅显示文件（互斥、每 pane 独立），状态栏左段追加 ` · 仅目录`/` · 仅文件`；`Esc` 一并清除类型过滤、`=` 过滤与已提交 `/` 搜索高亮并按条目名重定位光标。"

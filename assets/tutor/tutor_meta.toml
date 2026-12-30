@@ -30,3 +30,8 @@ expected = "只显示错题（skipped）条目且编号与原模块保持一致�
 id = "tutor_reset"
 prompt = "输入 `:tutor reset core_nav` 清空该模块进度。"
 expected = "该模块错题本与掌握记录清空，下次进入从头开始；向导列表内把光标移到模块按 `d` 也可重置并即时刷新进度。进度文件在数据目录 tutor_progress.toml（删文件等效重置）。首次启动还会在配置目录生成带注释的 config.toml 与键位/opener 示例，不覆盖已有文件。列表内 `/` 可按模块名搜索跳转；有记录的模块进入后只显示错题。"
+
+[[items]]
+id = "tutor_mode_names"
+prompt = "在目录列表 Normal、Visual（`v`）、搜索（`/`）、命令（`:`）与查看器（`w`）间切换，观察状态栏左段。"
+expected = "模式名保持英文大写（`NORMAL`/`VISUAL`/`SEARCH`/`COMMAND`/`VIEW`，各视图的完整映射见 STATUSLINE-CONTRACT §3），不随界面语言翻译；类型过滤时追加 ` · 仅目录`/` · 仅文件` 标签。"

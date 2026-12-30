@@ -41,3 +41,23 @@ expected = "所有匹配通配符的条目被打上标记；`:unselect *.txt` �
 id = "tag_batch_copy"
 prompt = "标记 2 个文件后输入 `:tag copy sub`（子目录名）回车。"
 expected = "批量复制到 sub/（后台作业化，:jobs 可见）；完成后标记自动清空。"
+
+[[items]]
+id = "visual_extend"
+prompt = "按 `v` 进入可视态后依次按 `3j`、`Ctrl-d`、`gg`、`G`。"
+expected = "按锚点+范围模型扩展/收缩选区；中段实时显示 `已选中 N 个文件`，badge 含 `VISUAL`；`v`/`Esc` 清选区但不清已提交 tags。"
+
+[[items]]
+id = "visual_t_commit"
+prompt = "按 `v` 选中两个文件后按 `t`。"
+expected = "退出 Visual，选区范围提交为 tags（与已有标记合并去重），状态栏显示 `已标记 N 项`，光标不移动。"
+
+[[items]]
+id = "jk_continuous"
+prompt = "光标停在文件上按 `J`，再按 `K`。"
+expected = "连续把当前及下一条/上一条加入 tags 集合并累计，光标相应下移/上移（J/K = 标记，非隐式 Visual）。"
+
+[[items]]
+id = "delete_cursor_pos"
+prompt = "用 `t` 标记或 `v` 选中多个文件后按 `d` 删除，再按 `u`。"
+expected = "删除后光标定位到被删区块之后的下一个条目（下方无条目则取上方第一个）；批量删除只生成一条撤销记录，`u` 一次恢复全部。"

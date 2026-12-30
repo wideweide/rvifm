@@ -47,3 +47,8 @@ expected = "成员解到临时只读副本再交 opener；文本成员在 `termi
 id = "archive_index"
 prompt = "输入 `:archive-index status` 回车，再输入 `:archive-index clear` 回车。"
 expected = "status 列出构建中/失败任务与已缓存索引（文件名/大小/时间）；clear 删除全部缓存并立即刷新所有标签/栏，状态列 `✓` 当场回到未索引，无需退出重进。单条操作用 `cancel <路径>`（取消构建）、`delete <路径>`（删该缓存）、`retry <路径>`（失败后重试）；索引失败显示红色 `!` 并提示原因，读取回退顺序解压。"
+
+[[items]]
+id = "archive_index_status_col"
+prompt = "打开一个流式归档（如 `.tar.gz` / `.deb`），观察 `..` 行与列表状态列。"
+expected = "状态列左字符为 `○` 未索引 / `…` 索引中 / `✓` 已索引 / `!` 失败；排队时在 `..` 行与状态栏显示「排队等待 i/N」，轮到后显示「索引中 N% · 成员 M」，完成后列表整体刷新；失败按诊断分类给可读提示并回退顺序解压。"

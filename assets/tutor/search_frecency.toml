@@ -41,3 +41,8 @@ expected = "打开同一 o 面板的 Recent 排序模式：条目按最后访问
 id = "selector_readonly"
 prompt = "在搜索区按 Esc 回到 Normal（保留过滤），再按 Esc 关闭面板。"
 expected = "回到原列表；搜索区全程只读，不写入访问记录。"
+
+[[items]]
+id = "frecency_status_names"
+prompt = "在 `o` 面板依次切换搜索输入、Normal、Visual（`v`）与预览焦点（`Tab`），观察状态栏左段。"
+expected = "模式名保持英文大写：`FRECENCY SEARCH` / `FRECENCY NORMAL` / `FRECENCY VISUAL` / `FRECENCY VIEW`；`:recent` 打开的 Recent 模式对应 `RECENT *`。模式名不随界面语言翻译。"

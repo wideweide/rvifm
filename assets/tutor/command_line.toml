@@ -63,3 +63,13 @@ expected = "Normal 自动切到英文；切回窗口或在 Normal 再按 Esc 也
 id = "cmd_doctor"
 prompt = "在终端执行 `rvifm doctor`。"
 expected = "输出版本、配置路径、主题与远端依赖诊断快照；只读，不修改任何文件。"
+
+[[items]]
+id = "cmd_args_s4"
+prompt = "按 `:` 输入 `:archive` 后回车进入 S4 参数面板，按 `j/k` 浏览参数候选，最后按 `Ctrl-Enter`。"
+expected = "S4 上方显示命令说明、下方显示参数候选，状态栏 badge 为 `COMMAND ARGS`；`Enter` 填充选中参数并留一个空格（无候选时直接执行原文），`Ctrl-Enter` 直接执行输入行/选中项。"
+
+[[items]]
+id = "cmd_builtin_vars"
+prompt = "按 `:` 输入 `:!printf '%s\\n' %f %d` 回车（了解即可）。"
+expected = "内部与外部命令都展开 `%f`/`%F`/`%d`/`%D`（当前文件/全路径/当前目录/父目录）；`%\"f` 等引号变体自动包围双引号，外部命令在焦点栏当前目录执行。"

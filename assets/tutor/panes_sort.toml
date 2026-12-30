@@ -57,3 +57,13 @@ expected = "跳到末屏（不是末行置顶只剩一行）；文本始终语�
 id = "sort_dialog_keys"
 prompt = "按 `S` 打开排序对话框后，尝试 `:asc` / `:desc` / `:clear` / `:confirm` 语义对应的按键（了解即可）。"
 expected = "对话框内小写字段=升序、大写=降序（`asc`/`desc`），空格切换待定方向，`clear` 清空待定、回车 `confirm` 应用；Esc 取消。"
+
+[[items]]
+id = "viewer_mouse_wrap"
+prompt = "按 `w` 进入文本查看器，用鼠标拖选一段文本并滚动滚轮。"
+expected = "M126 鼠标拖选按终端单元格复制文本（不重复计宽字符），滚轮按指针所在区域滚动，焦点与光标不被意外切换。"
+
+[[items]]
+id = "viewer_soft_wrap"
+prompt = "打开一个含超长单行（如压缩 JS/日志）的文本文件并按 `w` 预览、用 `j` 滚动。"
+expected = "文本预览按窗格宽度软换行显示，超大单行仅对前 4096 字符做语法高亮，滚动不卡顿。"
