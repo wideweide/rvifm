@@ -3049,3 +3049,8 @@
 - [x] SO-1 目录列表/o/O/:find/:grep 的当前/其它匹配片段在反显行上保持 Search/CurSearch 原底色且不含 REVERSED，非匹配部分保持整行反显（`fix_search_overlay_1_match_overrides_row_reversed` + `fix_search_overlay_1_directory_list_cursor_match_not_reversed`；2026-12-30 完成）。
 - [x] SO-2 文档同步与 L0 全过（2026-12-30）。
 - [x] 人工复验通过：右栏 incsearch、软换行 vim 行数/G 末行、`:grep` 列表/预览焦点（RI-1 / WL-1 / GF-1，2026-12-30 登记）。
+
+## 296. FIX-RIGHT-CURMATCH-1 / FIX-PATH-MATCH-FIT-1 — 右栏当前匹配与 o/O 路径裁剪（见 SPEC 同名节 / VIEW-CONTRACT §13）
+
+- [x] RCM-1 右栏目录列表当前匹配 CurSearch + BOLD + UNDERLINED，与左栏一致（`fix_right_pane_current_match_is_bold_underlined`；2026-12-30 完成）。
+- [x] PMF-1 `o`/`O` 长路径裁剪保留命中片段并能高亮（`fix_path_match_fit_keeps_tail_match_visible`；2026-12-30 完成）。

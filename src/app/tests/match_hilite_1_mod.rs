@@ -248,3 +248,51 @@ fn fix_search_overlay_1_directory_list_cursor_match_not_reversed() {
         "目录列表匹配片段应移除行级 REVERSED"
     );
 }
+
+#[test]
+fn fix_right_pane_current_match_is_bold_underlined() {
+    let _guard = crate::theme::TEST_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    crate::theme::reset_active();
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("target.txt"), "").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.active_tab_mut().focus = crate::tab::Focus::Right;
+    state.active_tab_mut().right.cursor = 0;
+    let mode = InputMode::Search {
+        input: "target".to_owned(),
+        origin: 0,
+    };
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 10)).unwrap();
+    terminal.draw(|f| render(f, &state, &mode, None)).unwrap();
+    let buf = terminal.backend().buffer();
+    let cur = query_match_style(true);
+    let match_style = (0..10u16)
+        .flat_map(|y| (40..80u16).map(move |x| (x, y)))
+        .map(|(x, y)| buf[(x, y)].style())
+        .find(|s| s.bg == cur.bg)
+        .expect("右栏当前匹配应保持 CurSearch 底色");
+    assert!(
+        match_style
+            .add_modifier
+            .contains(Modifier::BOLD | Modifier::UNDERLINED),
+        "右栏当前匹配应 BOLD + UNDERLINED（与左栏一致）"
+    );
+}
+
+#[test]
+fn fix_path_match_fit_keeps_tail_match_visible() {
+    let path = "/home/dlt/Source/micro-upms-refactor/micro-upms-client/src/main/resources/templates/yzw-login.html";
+    let shown = path_match_fit(path, "yzw", 40);
+    assert!(shown.starts_with("..."), "{shown}");
+    assert!(shown.contains("yzw"), "命中片段不得被裁剪: {shown}");
+    assert!(shown.contains("yzw-login.html"), "{shown}");
+    let spans = highlight_query_spans_styled(&shown, "yzw", Style::new(), true);
+    assert!(
+        spans
+            .iter()
+            .any(|s| s.style.bg == query_match_style(true).bg),
+        "裁剪后仍应能高亮命中片段: {shown}"
+    );
+}

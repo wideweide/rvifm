@@ -1552,7 +1552,9 @@ pub(crate) fn render_right_pane(
                     }
                     spans.push(Span::styled(
                         display_name[start..end].to_owned(),
-                        crate::app::render::query_match_style(false),
+                        crate::app::render::query_match_style(
+                            !tab.right.on_parent_row && idx == tab.right.cursor,
+                        ),
                     ));
                     let after = &display_name[end..];
                     let suffix = if item.is_dir {

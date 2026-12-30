@@ -5655,3 +5655,9 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 4. **CONFIRM — Search/CurSearch 在目录列表与文本/md 观感不一致**：二者均调用同一 `query_match_style(is_current)`（Search 黄底黑字、CurSearch 橙底黑字+BOLD+UNDERLINED），token 已统一；差异来自目录列表当前行整行 `REVERSED` 与匹配 span 叠色、文本查看器无整行反显，属**设计行为**（行上下文不同），非契约未落地。暂不改动，若需完全一致可再调整目录列表焦点行反显策略（需用户确认）。
 
 **2026-12-30 人工复验与 CONFIRM 裁决更新**：右栏 incsearch（RI-1）、软换行 vim 行数与末行导航（WL-1）、`:grep` 列表/预览焦点分离（GF-1）均人工验证通过。此前 CONFIRM 判定为「设计行为」的 Search/CurSearch 在反显行上被反转问题，用户决定**修改**（FIX-SEARCH-OVERLAY-1）：方案为渲染匹配片段时用绝对样式覆盖行级 `REVERSED`（`query_match_style` 增 `remove_modifier(REVERSED)`），并把目录列表/O/:find/:grep/o 的行级反显前置到 `ListItem` 样式、`List::highlight_style` 置空（因 ratatui 的 `highlight_style` 在 span 渲染之后应用，会重新加回 REVERSED），使整行反显保留而匹配片段保持 Search/CurSearch 原始橙底/黄底。
+
+### 2026-12-30 FIX-RIGHT-CURMATCH-1 / FIX-PATH-MATCH-FIT-1
+
+**人工反馈与根因**：
+1. 右栏目录列表当前匹配未 BOLD/UNDERLINED：`src/app/preview.rs` 右栏渲染硬编码 `query_match_style(false)`，左栏则用 `query_match_style(!tab.on_parent_row && idx == tab.cursor)`。改为与左栏同源条件。
+2. `o`/`O` 搜索 `yzw` 命中长路径 `.../templates/yzw-login.html` 时高亮 `yzw` 被裁掉：frecency 列表与 LiveFind find 分支先用 `clip_name`  middle 截断路径再 `highlight_query_spans_styled`，尾部命中被截。新增 `path_match_fit(path, query, budget)`（smart-case 同 `match_range`）：按预算窗口保留完整命中片段并在行首补 `...`，无命中回退 `clip_name`；`o` 与 `O` 共用。

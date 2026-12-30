@@ -5052,3 +5052,10 @@ append_rules = [
 **MUST**
 1. **SO-1 绝对样式覆盖**：`query_match_style(is_current)` 返回明确 fg/bg 并 `remove_modifier(Modifier::REVERSED)`；目录列表、`o`/frecency、`O`/`:find`/`:grep` 结果列表的选中行反显前置到 `ListItem` 样式、`List::highlight_style` 置空，使整行反显保留（光标行一眼可辨），但匹配片段维持 Search 黄底黑字、CurSearch 橙底黑字+BOLD+UNDERLINED，不被反转为黑底橙字。
 2. **SO-2 回归与文档**：TestBackend 断言反显行上匹配片段 bg=CurSearch 且不含 REVERSED、非匹配片段仍 REVERSED；同步 VIEW/LIST-CONTRACT、SPEC、ACCEPTANCE §295、NOTES/TASKS/STATE/PLAN；L0 全过。
+
+## FIX-RIGHT-CURMATCH-1 / FIX-PATH-MATCH-FIT-1 — 右栏当前匹配与 o/O 路径裁剪保命中（2026-12-30；见 VIEW-CONTRACT §13 / SEARCH-CONTRACT §4.7）
+
+**MUST**
+1. **RCM-1 右栏当前匹配两级样式**：右栏目录列表当前匹配使用 `query_match_style(true)`（CurSearch 橙底黑字+BOLD+UNDERLINED），其它匹配用 `query_match_style(false)`，与左栏一致。
+2. **PMF-1 长路径裁剪保命中**：`o`/frecency 与 `O`/`:find` 结果长路径按预算截断时用 `path_match_fit`（smart-case 命中范围完整可见，行首补 `...`；无命中回退 `clip_name`），避免末尾 `yzw-login.html` 的 `yzw` 被裁掉且无法高亮。
+3. **回归与文档**：TestBackend/纯函数覆盖右栏 BOLD|UNDERLINED 与长路径命中可见；同步 VIEW/SEARCH-CONTRACT、SPEC、ACCEPTANCE §296、NOTES/TASKS/STATE/PLAN；L0 全过。

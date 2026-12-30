@@ -2838,3 +2838,9 @@
 
 - [x] FIX-SEARCH-OVERLAY-1-1 `query_match_style` 移除 REVERSED，列表选中行反显前置到 item 样式、highlight_style 置空（见 SPEC SO-1；2026-12-30 完成：`fix_search_overlay_1_match_overrides_row_reversed` + `fix_search_overlay_1_directory_list_cursor_match_not_reversed`）。
 - [x] FIX-SEARCH-OVERLAY-1-2 回归与 VIEW/LIST-CONTRACT/SPEC/ACCEPTANCE §295/NOTES/TASKS/STATE/PLAN 同步，L0 全过（2026-12-30）。
+
+## FIX-RIGHT-CURMATCH-1 + FIX-PATH-MATCH-FIT-1 — 右栏当前匹配与 o/O 路径裁剪（2026-12-30；见 SPEC / NOTES 同名节）
+
+- [x] FIX-RIGHT-CURMATCH-1-1 右栏当前匹配改用 `query_match_style(is_current)`（见 SPEC RCM-1；2026-12-30 完成：`fix_right_pane_current_match_is_bold_underlined`）。
+- [x] FIX-PATH-MATCH-FIT-1-1 `path_match_fit` 用于 `o`/`O` 长路径裁剪保留命中（见 SPEC PMF-1；2026-12-30 完成：`fix_path_match_fit_keeps_tail_match_visible`）。
+- [x] FIX-RIGHT-CURMATCH-2 回归与 VIEW/SEARCH-CONTRACT/SPEC/ACCEPTANCE §296/NOTES/TASKS/STATE/PLAN 同步，L0 全过（2026-12-30）。

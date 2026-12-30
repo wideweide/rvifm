@@ -388,3 +388,8 @@
 ## 13. 反显行匹配片段绝对样式覆盖（FIX-SEARCH-OVERLAY-1，2026-12-30）
 
 - 目录列表、`o`/frecency、`O`/`:find`/`:grep` 结果列表的选中行/Visual 行保持整行反显（光标行一眼可辨），但匹配片段使用 `query_match_style(is_current)` 的**绝对样式**（明确 fg/bg + `remove_modifier(REVERSED)`）：Search 黄底黑字、CurSearch 橙底黑字+BOLD+UNDERLINED，不被行级反显翻成黑底橙字；行级反显前置到 `ListItem` 样式（`highlight_style` 置空），保证 span 覆盖生效。
+
+## 14. 右栏当前匹配与长路径裁剪保命中（FIX-RIGHT-CURMATCH-1 / FIX-PATH-MATCH-FIT-1，2026-12-30）
+
+- 右栏目录列表当前匹配使用与左栏同源的 `query_match_style(is_current)`（CurSearch 橙底黑字+BOLD+UNDERLINED），其它匹配用 Search 黄底黑字。
+- `o`/frecency 与 `O`/`:find` 的长路径按显示预算截断时须保证查询命中片段完整可见（行首 `...`、smart-case 同 `match_range`），无命中回退 `clip_name`。

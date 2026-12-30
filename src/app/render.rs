@@ -2313,6 +2313,46 @@ pub(crate) fn highlight_query_spans_styled(
     spans
 }
 
+/// FIX-PATH-MATCH-FIT：按显示预算裁剪长路径时保证查询命中片段完整可见
+/// （smart-case 同 `match_range`），行首补 `...`；无命中回退 `clip_name`。
+pub(crate) fn path_match_fit(path: &str, query: &str, budget: usize) -> String {
+    if budget == 0 {
+        return String::new();
+    }
+    let chars: Vec<char> = path.chars().collect();
+    if chars.len() <= budget {
+        return path.to_owned();
+    }
+    let Some((byte_s, byte_e)) = crate::tab::match_range(path, query) else {
+        return clip_name(path, budget);
+    };
+    let ms = path[..byte_s].chars().count();
+    let me = path[..byte_e].chars().count();
+    let mlen = me.saturating_sub(ms);
+    let prefix = "...";
+    if mlen + prefix.chars().count() >= budget {
+        return format!(
+            "{prefix}{}",
+            chars[ms..]
+                .iter()
+                .take(budget.saturating_sub(3))
+                .collect::<String>()
+        );
+    }
+    let content = budget - prefix.chars().count();
+    let mut start = ms.saturating_sub(content / 3);
+    if start + content < me {
+        start = me.saturating_sub(content);
+    }
+    start = start.min(ms);
+    let end = start.saturating_add(content).min(chars.len());
+    format!(
+        "{}{}",
+        if start > 0 { prefix } else { "" },
+        chars[start..end].iter().collect::<String>()
+    )
+}
+
 /// M55-2：`O` 实时递归查找渲染——复用 frecency 的列表几何/图标/高亮。
 /// SEARCH-UX-3：改为与 frecency 同一模型的「栏内结果面板」——列表占焦点栏、
 /// 预览占对侧栏；标签栏与状态栏由主渲染照常绘制，对侧目录 pane 保持可见。
@@ -2562,7 +2602,8 @@ pub(crate) fn render_live_find(
                     .unwrap_or(&item.path)
                     .to_string_lossy()
                     .replace('\\', "/");
-                let display = clip_name(&shown, row_budget);
+                // FIX-PATH-MATCH-FIT：长路径裁剪保留命中片段（如末尾 yzw-login.html）。
+                let display = path_match_fit(&shown, &lf.query, row_budget);
                 // UX-FIX-1219：O/:find 名称与目录列表同源类型着色；选中行
                 // 由整行反显接管，不叠前景色。
                 let selected_row = (*i == lf.cursor && !focus_viewer)
@@ -2814,7 +2855,8 @@ pub(crate) fn render_frecency_panes_with_msg(
                 + score_text.len()
                 + 1;
             let budget = (inner.width as usize).saturating_sub(used).max(4);
-            let path_text = clip_name(&e.path, budget);
+            // FIX-PATH-MATCH-FIT：长路径裁剪保留查询命中片段，避免 yzw 被截断。
+            let path_text = path_match_fit(&e.path, &pane.query, budget);
             // M75-3：v 可视选择范围与当前光标同样反显。
             let in_visual = pane
                 .visual

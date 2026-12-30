@@ -415,3 +415,4 @@
 | FIX-INCSEARCH-FIRST-1 + FIX-LONG-LINE-PERF/WRAP-1 | 搜索首匹配与超大单行预览优化（2026-12-30 人工反馈） | 4 项：incsearch 含当前项 · 单次 lowercasing/可见窗口高亮 · 文本预览默认软换行 · 回归/文档 | SPEC 同名节 / VIEW-CONTRACT §12 | ✅ 完成（4/4；L0 全过） | **不发布** |
 | FIX-RIGHT-INCSEARCH-1 + FIX-WRAP-LINECOUNT-1 + FIX-GREP-FOCUS-1 | 复验整改：右栏 incsearch / 软换行行数 / `:grep` 焦点（2026-12-30） | 3 项：右栏清 `..` 行 · 状态栏物理行与显示行导航分离 · grep 列表/预览焦点分离 | SPEC 同名节 / VIEW-CONTRACT §12 / SEARCH-CONTRACT §4.2 | ✅ 完成（L0 全过） | **不发布** |
 | FIX-SEARCH-OVERLAY-1 | 反显行匹配片段绝对样式覆盖（2026-12-30 用户裁决） | 2 项：query_match_style 移除 REVERSED + 列表行级反显前置 · 回归/文档 | SPEC FIX-SEARCH-OVERLAY-1 / VIEW-CONTRACT §13 | ✅ 完成（2/2；L0 全过；RI-1/WL-1/GF-1 人工通过） | **不发布** |
+| FIX-RIGHT-CURMATCH-1 + FIX-PATH-MATCH-FIT-1 | 右栏当前匹配与 o/O 路径裁剪保命中（2026-12-30 实测反馈） | 2 项：右栏 CurSearch BOLD/UNDERLINED · 长路径裁剪保留 yzw 命中 | SPEC 同名节 / VIEW-CONTRACT §14 | ✅ 完成（L0 全过） | **不发布** |
