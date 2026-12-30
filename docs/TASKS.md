@@ -2833,3 +2833,8 @@
 - [x] FIX-WRAP-LINECOUNT-1-1 软换行状态栏物理行口径 + `v.line_count` 显示行同步 + `NG`/`:N` 行号换算（见 SPEC WL-1；2026-12-30 完成：`fix_wrap_linecount_1_physical_status_and_display_scroll`）。
 - [x] FIX-GREP-FOCUS-1-1 `live_find_focus_viewer` 同步 mode，列表态与预览态焦点高亮分离（见 SPEC GF-1；2026-12-30 完成：`fix_grep_focus_1_preview_follows_focus_viewer`）。
 - [x] FIX-RIGHT-INCSEARCH-2 回归与 SEARCH/VIEW-CONTRACT/SPEC/ACCEPTANCE §294/NOTES/TASKS/STATE/PLAN 同步，L0 全过（2026-12-30）。
+
+## FIX-SEARCH-OVERLAY-1 — 反显行匹配片段绝对样式覆盖（2026-12-30 用户裁决；见 SPEC / NOTES 同名节）
+
+- [x] FIX-SEARCH-OVERLAY-1-1 `query_match_style` 移除 REVERSED，列表选中行反显前置到 item 样式、highlight_style 置空（见 SPEC SO-1；2026-12-30 完成：`fix_search_overlay_1_match_overrides_row_reversed` + `fix_search_overlay_1_directory_list_cursor_match_not_reversed`）。
+- [x] FIX-SEARCH-OVERLAY-1-2 回归与 VIEW/LIST-CONTRACT/SPEC/ACCEPTANCE §295/NOTES/TASKS/STATE/PLAN 同步，L0 全过（2026-12-30）。

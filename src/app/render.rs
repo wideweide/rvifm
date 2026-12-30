@@ -2236,7 +2236,10 @@ pub(crate) fn query_match_style(is_current: bool) -> Style {
     } else {
         base
     };
+    // FIX-SEARCH-OVERLAY-1：以绝对样式覆盖行级 REVERSED（光标/Visual 反显行仍
+    // 一眼可辨，但匹配片段保持 Search/CurSearch 的原始 fg/bg，不被反转成黑底橙字）。
     base.fg(base.fg.unwrap_or(Color::Black))
+        .remove_modifier(Modifier::REVERSED)
 }
 
 /// FIX-8：按 frecency 搜索词分段高亮所有路径匹配，复用文件列表搜索的
@@ -2419,14 +2422,26 @@ pub(crate) fn render_live_find(
     // FIX-A4-3：frecency/O/grep 的 Visual 选区与目录列表共用 visual_cursor /
     // visual_selected token（C02），锚点行与选区行样式可区分。
     let visual_range = lf.visual.map(|a| (a.min(lf.cursor), a.max(lf.cursor)));
-    let visual_style_for = |fi: Option<usize>| -> Style {
-        match fi {
+    // FIX-SEARCH-OVERLAY-1：光标行高亮前置到 item 样式（先于 span 渲染），
+    // 使匹配片段的 query_match_style 可移除 REVERSED 保持 Search/CurSearch 原底色。
+    let list_highlight = if focus_viewer {
+        Style::new().add_modifier(Modifier::DIM)
+    } else {
+        Style::new().add_modifier(Modifier::REVERSED)
+    };
+    let visual_style_for = |fi: Option<usize>, selected: bool| -> Style {
+        let base = match fi {
             Some(i) if lf.visual == Some(i) => visual_cursor_style(true),
             Some(i) if visual_range.is_some_and(|(lo, hi)| i >= lo && i <= hi) => {
                 visual_selected_style(true)
             }
             Some(i) if lf.tags.contains(&i) => selected_row_style(true),
             _ => Style::new(),
+        };
+        if selected {
+            base.patch(list_highlight)
+        } else {
+            base
         }
     };
     // GREP-LAYER：grep 结果分层渲染；find 沿用单行路径列表。
@@ -2494,7 +2509,10 @@ pub(crate) fn render_live_find(
                 ));
                 spans.push(Span::styled(count_label, count_style));
                 spans.push(Span::from(" "));
-                items.push(ListItem::new(Line::from(spans)).style(visual_style_for(first_fi)));
+                items.push(ListItem::new(Line::from(spans)).style(visual_style_for(
+                    first_fi,
+                    (lf.folded && idxs.contains(&lf.cursor)) || first_fi == Some(lf.cursor),
+                )));
             }
             row_idx += 1;
             if !lf.folded {
@@ -2518,7 +2536,8 @@ pub(crate) fn render_live_find(
                             fi == lf.cursor,
                         ));
                         items.push(
-                            ListItem::new(Line::from(line_spans)).style(visual_style_for(Some(fi))),
+                            ListItem::new(Line::from(line_spans))
+                                .style(visual_style_for(Some(fi), fi == lf.cursor)),
                         );
                     }
                     row_idx += 1;
@@ -2566,7 +2585,7 @@ pub(crate) fn render_live_find(
                     path_style,
                     *i == lf.cursor,
                 ));
-                ListItem::new(Line::from(spans)).style(visual_style_for(Some(*i)))
+                ListItem::new(Line::from(spans)).style(visual_style_for(Some(*i), *i == lf.cursor))
             })
             .collect();
         (items, lf.cursor.saturating_sub(start))
@@ -2575,14 +2594,9 @@ pub(crate) fn render_live_find(
     let mut list_state = ListState::default()
         .with_selected((!items.is_empty()).then_some(selected_row))
         .with_offset(0);
-    // FIX-FOCUS：焦点在列表时当前项高亮（REVERSED）；焦点在浏览区时列表当前项降亮（DIM）。
-    let list_highlight = if focus_viewer {
-        Style::new().add_modifier(Modifier::DIM)
-    } else {
-        Style::new().add_modifier(Modifier::REVERSED)
-    };
+    // FIX-SEARCH-OVERLAY-1：光标行高亮已前置到 item 样式（DIM/REVERSED）。
     frame.render_stateful_widget(
-        List::new(items).highlight_style(list_highlight),
+        List::new(items).highlight_style(Style::new()),
         inner,
         &mut list_state,
     );
@@ -2851,7 +2865,14 @@ pub(crate) fn render_frecency_panes_with_msg(
             } else {
                 Style::new()
             };
-            ListItem::new(Line::from(spans)).style(visual_row_style)
+            // FIX-SEARCH-OVERLAY-1：选中行反显前置到 item 样式（先于 span 渲染），
+            // 匹配片段的 query_match_style 可移除 REVERSED 保持 CurSearch 原底色。
+            let row_style = if selected {
+                visual_row_style.patch(Style::new().add_modifier(Modifier::REVERSED))
+            } else {
+                visual_row_style
+            };
+            ListItem::new(Line::from(spans)).style(row_style)
         })
         .collect();
     let list_offset = frecency_list_offset(pane.cursor, inner.height as usize);
@@ -2859,8 +2880,7 @@ pub(crate) fn render_frecency_panes_with_msg(
         .with_selected(Some(pane.cursor))
         .with_offset(list_offset);
     frame.render_stateful_widget(
-        ratatui::widgets::List::new(frec_items)
-            .highlight_style(Style::new().add_modifier(Modifier::REVERSED)),
+        ratatui::widgets::List::new(frec_items),
         inner,
         &mut list_state,
     );
@@ -4084,13 +4104,20 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                 // C02：Visual 锚点（visual_cursor）/ 选区范围（visual_selected）/
                 // t 标记（selected_row_style）三者独立 token，主题缺失时均回退选中项样式
                 // （保留 M89-3 的「临时选择 → t 提交」不跳变）。
+                let mut row_style = crate::theme::style("file_icon");
                 if tab.visual == Some(idx) {
-                    li = li.style(visual_cursor_style(left_focused));
+                    row_style = visual_cursor_style(left_focused);
                 } else if visual_range.is_some_and(|(lo, hi)| idx >= lo && idx <= hi) {
-                    li = li.style(visual_selected_style(left_focused));
+                    row_style = visual_selected_style(left_focused);
                 } else if tab.tags.contains(&item.name) {
-                    li = li.style(selected_row_style(left_focused));
+                    row_style = selected_row_style(left_focused);
                 }
+                // FIX-SEARCH-OVERLAY-1：光标行反显前置到 item 样式（先于 span 渲染），
+                // 匹配片段的 query_match_style 可移除 REVERSED 保持 CurSearch 原底色。
+                if !tab.on_parent_row && idx == tab.cursor {
+                    row_style = row_style.patch(selected_row_style(left_focused));
+                }
+                li = li.style(row_style);
                 li
             })
             .collect();
@@ -4104,12 +4131,10 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         {
             list_state = list_state.with_selected(Some(tab.cursor - vis_start));
         }
+        // FIX-SEARCH-OVERLAY-1：光标行反显已在 item 样式前置，highlight_style 置空。
+        // M21-F2：焦点 pane 当前行反显，非焦点侧当前行 DIM 灰化（vifm TopLineSel/TopLine）。
         frame.render_stateful_widget(
-            List::new(list_items).highlight_style(
-                // M21-F2：焦点 pane 当前行反显，非焦点侧当前行 DIM 灰化
-                // （vifm TopLineSel/TopLine 语义）。
-                selected_row_style(left_focused),
-            ),
+            List::new(list_items).highlight_style(Style::new()),
             parent_area,
             &mut list_state,
         );

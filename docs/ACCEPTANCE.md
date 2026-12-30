@@ -3043,3 +3043,9 @@
 - [x] WL-1 软换行状态栏显示物理行号/总行数（vim 口径），`G`/`NG`/`:N` 可达末行（`fix_wrap_linecount_1_physical_status_and_display_scroll`；2026-12-30 完成）。
 - [x] GF-1 `:grep` 默认高亮结果列表，`Tab` 进入查看区才高亮预览标题/边框（`fix_grep_focus_1_preview_follows_focus_viewer`；2026-12-30 完成）。
 - [x] PO1-M / SCN-M 人工复验通过：PDF 首帧单态/元数据正确、各视图 `3n`/`3N` 对齐 vim/vifm（2026-12-30 登记）。
+
+## 295. FIX-SEARCH-OVERLAY-1 — 反显行匹配片段绝对样式覆盖（见 SPEC FIX-SEARCH-OVERLAY-1 / VIEW-CONTRACT §3.3）
+
+- [x] SO-1 目录列表/o/O/:find/:grep 的当前/其它匹配片段在反显行上保持 Search/CurSearch 原底色且不含 REVERSED，非匹配部分保持整行反显（`fix_search_overlay_1_match_overrides_row_reversed` + `fix_search_overlay_1_directory_list_cursor_match_not_reversed`；2026-12-30 完成）。
+- [x] SO-2 文档同步与 L0 全过（2026-12-30）。
+- [x] 人工复验通过：右栏 incsearch、软换行 vim 行数/G 末行、`:grep` 列表/预览焦点（RI-1 / WL-1 / GF-1，2026-12-30 登记）。

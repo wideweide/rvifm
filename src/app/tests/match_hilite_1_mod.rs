@@ -168,3 +168,83 @@ fn match_hilite_2_n_jump_moves_cur_search_style() {
             .contains(Modifier::BOLD | Modifier::UNDERLINED)
     );
 }
+
+#[test]
+fn fix_search_overlay_1_match_overrides_row_reversed() {
+    let _guard = crate::theme::TEST_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    crate::theme::reset_active();
+    let cur = crate::app::render::query_match_style(true);
+    let row_reversed = Style::new().add_modifier(Modifier::REVERSED);
+    let item = ListItem::new(Line::from(vec![
+        Span::from("pre "),
+        Span::styled("needle", cur),
+        Span::from(" post"),
+    ]))
+    .style(row_reversed);
+    let mut state = ListState::default().with_selected(Some(0));
+    let items = vec![item];
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(20, 3)).unwrap();
+    terminal
+        .draw(|f| {
+            f.render_stateful_widget(
+                List::new(items).highlight_style(Style::new()),
+                ratatui::layout::Rect::new(0, 0, 20, 3),
+                &mut state,
+            )
+        })
+        .unwrap();
+    let buf = terminal.backend().buffer();
+    let match_cell = buf[(5, 0)].style();
+    let plain_cell = buf[(1, 0)].style();
+    assert_eq!(
+        match_cell.bg, cur.bg,
+        "反显行上的匹配片段应保持 CurSearch 原底色"
+    );
+    assert!(
+        !match_cell.add_modifier.contains(Modifier::REVERSED),
+        "匹配片段应移除行级 REVERSED"
+    );
+    assert!(
+        plain_cell.add_modifier.contains(Modifier::REVERSED),
+        "整行反显仍应保留（非匹配片段）"
+    );
+}
+
+#[test]
+fn fix_search_overlay_1_directory_list_cursor_match_not_reversed() {
+    let _guard = crate::theme::TEST_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    crate::theme::reset_active();
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("target.txt"), "").unwrap();
+    let state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let mode = InputMode::Search {
+        input: "target".to_owned(),
+        origin: 0,
+    };
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 10)).unwrap();
+    terminal.draw(|f| render(f, &state, &mode, None)).unwrap();
+    let buf = terminal.backend().buffer();
+    let cur = query_match_style(true);
+    let mut found = None;
+    for y in 0..10u16 {
+        for x in 0..80u16 {
+            let cell = &buf[(x, y)];
+            if cell.symbol() == "t" && cell.style().bg == cur.bg {
+                found = Some(cell.style());
+                break;
+            }
+        }
+        if found.is_some() {
+            break;
+        }
+    }
+    let style = found.expect("目录列表当前匹配片段应保留 CurSearch 底色");
+    assert!(
+        !style.add_modifier.contains(Modifier::REVERSED),
+        "目录列表匹配片段应移除行级 REVERSED"
+    );
+}

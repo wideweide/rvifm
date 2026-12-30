@@ -384,3 +384,7 @@
 | 软换行 | `[preview] wrap_lines` 默认 `true`：文本预览将超长逻辑行按内容宽度软换行为多个显示行（续行空白 gutter），`j/k/gg/G` 与 `/`+`n/N` 按显示行滚动/搜索，右侧视口外内容可达；`wrap_lines = false` 回到水平窗口模式（匹配时水平移入视口） |
 | 性能边界 | `line_match_ranges` 大小写不敏感查询只 lowercasing 一次并单次 `match_indices` 扫描；预览 occurrence 与语法高亮仅覆盖可见行/可见字符窗口，不因超大单行（如压缩 HTML/JS）整行 lowercasing 或 syntect 卡死 UI |
 | 导航计数 | 软换行模式下状态栏 `N/M` 与 `当前匹配/总匹配` 以显示行为单位，逻辑行号仍显示在各首段 gutter |
+
+## 13. 反显行匹配片段绝对样式覆盖（FIX-SEARCH-OVERLAY-1，2026-12-30）
+
+- 目录列表、`o`/frecency、`O`/`:find`/`:grep` 结果列表的选中行/Visual 行保持整行反显（光标行一眼可辨），但匹配片段使用 `query_match_style(is_current)` 的**绝对样式**（明确 fg/bg + `remove_modifier(REVERSED)`）：Search 黄底黑字、CurSearch 橙底黑字+BOLD+UNDERLINED，不被行级反显翻成黑底橙字；行级反显前置到 `ListItem` 样式（`highlight_style` 置空），保证 span 覆盖生效。
