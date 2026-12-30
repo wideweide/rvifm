@@ -1237,6 +1237,36 @@ pub(crate) fn live_find_key(
 
         // S2 Normal（非 Visual）按键处理。
         match key.code {
+            // SEARCH-COUNT-N：`Nn`/`NN` 在结果列表中环绕跳转对应次数。
+            KeyCode::Char('n') | KeyCode::Char('N') if !ctrl && !lf.y_pending => {
+                let n = count.unwrap_or(1).max(1);
+                let forward = key.code == KeyCode::Char('n');
+                let query = lf.query.trim().to_owned();
+                if query.is_empty() {
+                    *msg = Some("未设置搜索词（先用 / 搜索）".to_owned());
+                } else {
+                    let len = lf.filtered.len();
+                    let mut ok = len > 0;
+                    for _ in 0..n {
+                        let start = if forward {
+                            lf.cursor.saturating_add(1)
+                        } else {
+                            (lf.cursor + len.saturating_sub(1)).max(1) % len.max(1)
+                        };
+                        if let Some(pos) = lf.find_result_match(&query, start, forward) {
+                            lf.cursor = pos;
+                        } else {
+                            ok = false;
+                            break;
+                        }
+                    }
+                    if !ok {
+                        *msg = Some("无匹配".to_owned());
+                    }
+                }
+                lf.sync_preview_to_selection();
+                return LiveFindOutcome::Stay((None, None));
+            }
             // SEARCH-UX-1：Esc 与 Ctrl-C 分开写——此前合成一个或模式并挂 `if ctrl`
             // 守卫，守卫覆盖整个或模式，Esc 永远匹配不上、落到默认分支被忽略。
             KeyCode::Esc => {
@@ -4075,9 +4105,11 @@ pub(crate) fn handle_key(
         {
             let forward = key.code == KeyCode::Char('n');
             let real_h = viewer_content_height(state, viewport_h);
-            state
-                .active_tab_mut()
-                .viewer_jump_match_lines_with_viewport(forward, &query, &lines, real_h);
+            for _ in 0..count.unwrap_or(1).max(1) {
+                state
+                    .active_tab_mut()
+                    .viewer_jump_match_lines_with_viewport(forward, &query, &lines, real_h);
+            }
             return Outcome::Continue;
         }
         let lines = state.preview_focus_lines().unwrap_or_default();
@@ -4174,13 +4206,13 @@ pub(crate) fn handle_key(
                 return Outcome::Continue;
             }
             KeyCode::Char('n') if !ctrl => {
-                input.count = None;
-                run_search(state, msg, true);
+                let n = input.count.take().unwrap_or(1);
+                run_search_with_count(state, msg, true, n);
                 return Outcome::Continue;
             }
             KeyCode::Char('N') if !ctrl => {
-                input.count = None;
-                run_search(state, msg, false);
+                let n = input.count.take().unwrap_or(1);
+                run_search_with_count(state, msg, false, n);
                 return Outcome::Continue;
             }
             _ => {}
@@ -4541,12 +4573,12 @@ pub(crate) fn handle_key(
             return Outcome::EnterFilter;
         }
         KeyCode::Char('n') => {
-            input.count = None;
-            run_search(state, msg, true);
+            let n = input.count.take().unwrap_or(1);
+            run_search_with_count(state, msg, true, n);
         }
         KeyCode::Char('N') => {
-            input.count = None;
-            run_search(state, msg, false);
+            let n = input.count.take().unwrap_or(1);
+            run_search_with_count(state, msg, false, n);
         }
         KeyCode::Char(':') => {
             input.count = None;

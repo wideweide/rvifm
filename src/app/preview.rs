@@ -399,8 +399,9 @@ fn new_thread_preview(
 
 /// PREVIEW-FIX：PDF 视觉页未就绪/失败时的回退——待定只显示元数据面板
 /// （避免空白帧），失败/不可用优先显示后台文本回退行，否则仍元数据面板。
-/// FIX-PDF-VISUAL-WAIT：PDF 视觉页等待/翻页期——有真实文本立即用统一文本组件
-/// 渲染，无文本直接显示盲文加载，不经过元数据/「二进制/不可读预览」过渡层。
+/// FIX-PDF-VISUAL-WAIT / FIX-PDF-FIRST-FRAME：PDF 视觉等待统一在标题+方框内呈现，
+/// 首帧与等待期直接显示元数据面板 + 尾部 `▸ ⠋ 加载中…`，翻页显示方框内盲文加载；
+/// 不再出现纯加载页与元数据/路径重复之间的闪烁。
 fn render_pdf_waiting(
     frame: &mut Frame,
     state: &AppState,
@@ -408,21 +409,7 @@ fn render_pdf_waiting(
     page: u32,
     inner: ratatui::layout::Rect,
 ) {
-    // FIX-META-TAIL：视觉首帧等待直接复用元数据面板尾部 `▸ ⠋ 加载中…`，
-    // 避免额外切一层纯加载页；多页翻页等待仍直显盲文加载。
-    if page == 0
-        && state
-            .pdf_page_pending
-            .as_ref()
-            .is_some_and(|(p, _)| p == path)
-        && state
-            .special_preview
-            .peek(&path.to_path_buf())
-            .is_none_or(|(_, l)| l.is_empty())
-    {
-        crate::app::metadata_panel::render_metadata_panel(frame, state, path, inner, true);
-        return;
-    }
+    // 有真实文本层（有文本 PDF）→ 统一文本查看器
     if let Some((_, lines)) = state.special_preview.peek(&path.to_path_buf())
         && !lines.is_empty()
         && let Some(viewer) = state.active_tab().viewer.as_ref()
@@ -444,6 +431,12 @@ fn render_pdf_waiting(
         );
         return;
     }
+    if page == 0 {
+        // 首帧等待（无论 pdf_page_pending 瞬时是否置位）：统一元数据 + 尾部盲文加载
+        crate::app::metadata_panel::render_metadata_panel(frame, state, path, inner, false);
+        return;
+    }
+    // 多页翻页等待：同一方框内直接盲文加载，不另起无边框纯加载页
     frame.render_widget(Paragraph::new(preview_loading_label(state, "")), inner);
 }
 

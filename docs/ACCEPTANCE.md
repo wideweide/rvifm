@@ -3018,3 +3018,15 @@
 - [x] TC-1 右栏焦点在最后/中间 tab 按 `gc` 不 panic、不污染接替 tab 左右栏（`fix_tab_close_panic_1_right_pane_gc_closes_last_tab_safely` + `fix_tab_close_panic_1_right_pane_gc_middle_tab_preserves_successor`；2026-12-30 完成）。
 - [x] TU-1 `:tabnew`/`gn` 新标签不复用源 tabname；TU-2 未命名标签短路径显示、同名 basename 以 `parent/basename` 消歧（`tab_ux_1_short_path_disambiguation_and_new_tab_drops_name`；2026-12-30 完成）。
 - [x] PR-1 粘贴冲突 `r` 交互式手动命名、`n` 自动数字序号重命名（`paste_rename_1_manual_rename_and_numbered_rename`；2026-12-30 完成）。
+
+## 291. FIX-PDF-FIRST-FRAME — PDF 首帧统一与路径不重复（见 SPEC FIX-PDF-FIRST-FRAME / VIEW-CONTRACT §9）
+
+- [x] FPF-1 元数据区不重复渲染标题已显示的全路径，不同文件无路径出现/消失抖动（2026-12-30 完成）。
+- [x] FPF-2 无文本 PDF 首帧仅单一元数据 + `▸ ⠋ 加载中…` 态，无另起纯加载页；多页翻页仍方框内盲文加载（`fix_meta_tail_pdf_first_frame_shows_loading_under_metadata`；2026-12-30 完成）。
+- [x] FPF-3 回归与文档同步，L0 全过（2026-12-30）。
+
+## 292. SEARCH-TOKEN-ALL + SEARCH-COUNT-N — 全局两级匹配与数字前缀（见 SPEC 同名节）
+
+- [x] STA-1 目录/o/O/:find/:grep/查看器/Docker/帮助视图统一 `search`/`cur_search` 两级样式（`search_token_all_cur_search_distinct_from_search`；2026-12-30 完成）。
+- [x] SCN-1 上述场景 `3n`/`3N` 按数字前缀重复跳转，语义与 vim/vifm 一致（`search_count_n_directory_three_steps`、`search_count_n_live_find_and_docker`；2026-12-30 完成；真实终端复验 deferred SCN-M）。
+- [x] STA/SCN-2 回归与契约/文档同步，L0 全过（2026-12-30）；真实终端复验人工 deferred（SCN-M）。

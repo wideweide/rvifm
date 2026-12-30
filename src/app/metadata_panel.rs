@@ -463,8 +463,9 @@ pub(crate) fn render_metadata_panel(
     area: ratatui::layout::Rect,
     show_path: bool,
 ) {
+    let _ = show_path; // FIX-PDF-FIRST-FRAME：路径只在标题栏显示，元数据区统一不重复
     let tail = active_task_tail(state, path);
-    let lines = metadata_lines_with_tail(path, area.width, show_path, tail);
+    let lines = metadata_lines_with_tail(path, area.width, false, tail);
     frame.render_widget(Paragraph::new(lines), area);
 }
 

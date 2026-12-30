@@ -6131,12 +6131,27 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
 }
 
 /// `n`/`N`：沿当前方向移动到下一个匹配；未设置搜索词时提示（M1-7）。
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn run_search(state: &mut AppState, msg: &mut Option<String>, forward: bool) {
+    run_search_with_count(state, msg, forward, 1);
+}
+
+/// SEARCH-COUNT-N：数字前缀 `Nn`/`NN` 重复跳转对应次数（vim/vifm 习惯）。
+pub(crate) fn run_search_with_count(
+    state: &mut AppState,
+    msg: &mut Option<String>,
+    forward: bool,
+    count: usize,
+) {
     let Some(query) = state.active_tab().search.as_ref().map(|s| s.query.clone()) else {
         *msg = Some("未设置搜索词（先用 / 搜索）".to_owned());
         return;
     };
-    if state.active_tab_mut().search_move(&query, forward) {
+    let mut ok = true;
+    for _ in 0..count.max(1) {
+        ok &= state.active_tab_mut().search_move(&query, forward);
+    }
+    if ok {
         *msg = None;
     } else {
         *msg = Some("无匹配".to_owned());

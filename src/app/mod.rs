@@ -806,7 +806,12 @@ pub(crate) enum CmdInput {
 ///   同步 `current` 当前匹配行。
 /// - HelpSearch：输入期仅改 input（渲染按 input.trim() 实时高亮，不触碰
 ///   tab.viewer）；Enter 提交定位首个匹配；Esc / 空查询清除搜索态与高亮。
-pub(crate) fn help_mode_key(mode: &mut InputMode, key: KeyEvent, viewport_h: u16) -> bool {
+pub(crate) fn help_mode_key(
+    mode: &mut InputMode,
+    key: KeyEvent,
+    viewport_h: u16,
+    count: &mut Option<usize>,
+) -> bool {
     match mode {
         InputMode::HelpView {
             scroll,
@@ -833,6 +838,12 @@ pub(crate) fn help_mode_key(mode: &mut InputMode, key: KeyEvent, viewport_h: u16
             } else if key.code == KeyCode::Char('g') {
                 *g_pending = true;
                 return true;
+            } else if let KeyCode::Char(c) = key.code
+                && c.is_ascii_digit()
+            {
+                let digit = c.to_digit(10).unwrap_or(0) as usize;
+                *count = Some(count.unwrap_or(0).saturating_mul(10).saturating_add(digit));
+                return true;
             }
             match key.code {
                 KeyCode::Char('q') => *mode = InputMode::Normal,
@@ -858,23 +869,25 @@ pub(crate) fn help_mode_key(mode: &mut InputMode, key: KeyEvent, viewport_h: u16
                         scroll: *scroll,
                     };
                 }
-                KeyCode::Char('n') => {
+                KeyCode::Char('n') | KeyCode::Char('N') => {
+                    // SEARCH-COUNT-N：`Nn`/`NN` 重复跳转对应次数
+                    let n = count.take().unwrap_or(1).max(1);
+                    let forward = key.code == KeyCode::Char('n');
                     if let Some(q) = search.as_deref().filter(|q| !q.is_empty()) {
-                        let start = current.map(|c| c + 1).unwrap_or(*scroll + 1);
-                        if let Some(idx) = help_find_match(&lines, q, start, true) {
-                            *scroll = idx;
-                            *current = Some(idx);
-                        }
-                    }
-                }
-                KeyCode::Char('N') => {
-                    if let Some(q) = search.as_deref().filter(|q| !q.is_empty()) {
-                        let start = current
-                            .unwrap_or(*scroll)
-                            .saturating_add(lines.len().saturating_sub(1));
-                        if let Some(idx) = help_find_match(&lines, q, start, false) {
-                            *scroll = idx;
-                            *current = Some(idx);
+                        for _ in 0..n {
+                            let start = if forward {
+                                current.map(|c| c + 1).unwrap_or(*scroll + 1)
+                            } else {
+                                current
+                                    .unwrap_or(*scroll)
+                                    .saturating_add(lines.len().saturating_sub(1))
+                            };
+                            if let Some(idx) = help_find_match(&lines, q, start, forward) {
+                                *scroll = idx;
+                                *current = Some(idx);
+                            } else {
+                                break;
+                            }
                         }
                     }
                 }
@@ -937,7 +950,17 @@ pub(crate) fn viewer_search_input_key(
     state: &mut AppState,
     input: &mut String,
     key: KeyEvent,
+    count: &mut Option<usize>,
 ) -> CmdInput {
+    // SEARCH-COUNT-N：输入态数字前缀累积（n/N 跳转次数）。
+    if key.kind == KeyEventKind::Press
+        && let KeyCode::Char(c) = key.code
+        && c.is_ascii_digit()
+    {
+        let digit = c.to_digit(10).unwrap_or(0) as usize;
+        *count = Some(count.unwrap_or(0).saturating_mul(10).saturating_add(digit));
+        return CmdInput::Continue;
+    }
     // n/N 仅在已有查询时作为跳转键；无查询时仍可正常键入（如新查询以 n 开头）。
     let nav_query = state
         .active_tab()
@@ -951,10 +974,13 @@ pub(crate) fn viewer_search_input_key(
         && !key.modifiers.contains(KeyModifiers::ALT)
     {
         let forward = key.code == KeyCode::Char('n');
+        let n = count.take().unwrap_or(1);
         if let Some(lines) = state.preview_focus_lines() {
-            state
-                .active_tab_mut()
-                .viewer_jump_match_lines(forward, &query, &lines);
+            for _ in 0..n.max(1) {
+                state
+                    .active_tab_mut()
+                    .viewer_jump_match_lines(forward, &query, &lines);
+            }
         }
         return CmdInput::Continue;
     }
@@ -4435,9 +4461,10 @@ fn run_with_initial_mode(
                                         msg = None;
                                     }
                                     KeyCode::Char('n') | KeyCode::Char('N') if !ctrl => {
+                                        // SEARCH-COUNT-N：`Nn`/`NN` 重复跳转对应次数
+                                        let n = list.count.take().unwrap_or(1);
                                         list.g_pending = false;
                                         list.d_pending = false;
-                                        list.count = None;
                                         if let Some(query) = list
                                             .search_query()
                                             .map(str::trim)
@@ -4446,22 +4473,26 @@ fn run_with_initial_mode(
                                         {
                                             let len = list.containers.len();
                                             let forward = key.code == KeyCode::Char('n');
-                                            let start = if forward {
-                                                list.cursor.saturating_add(1)
-                                            } else {
-                                                (list.cursor + len.saturating_sub(1)).max(1)
-                                                    % len.max(1)
-                                            };
-                                            if len > 0
-                                                && let Some(idx) =
-                                                    list.find_search_match(&query, start, forward)
-                                            {
-                                                list.cursor = idx;
-                                                list.adjust_scroll(vh);
-                                                msg = None;
-                                            } else {
-                                                msg = Some("无匹配".to_owned());
+                                            let mut ok = len > 0;
+                                            for _ in 0..n.max(1) {
+                                                let start = if forward {
+                                                    list.cursor.saturating_add(1)
+                                                } else {
+                                                    (list.cursor + len.saturating_sub(1)).max(1)
+                                                        % len.max(1)
+                                                };
+                                                if len > 0
+                                                    && let Some(idx) = list
+                                                        .find_search_match(&query, start, forward)
+                                                {
+                                                    list.cursor = idx;
+                                                } else {
+                                                    ok = false;
+                                                    break;
+                                                }
                                             }
+                                            list.adjust_scroll(vh);
+                                            msg = (!ok).then(|| "无匹配".to_owned());
                                         } else {
                                             msg = Some("未设置搜索词（先用 / 搜索）".to_owned());
                                         }
@@ -4979,7 +5010,7 @@ fn run_with_initial_mode(
                 }
                 InputMode::HelpView { .. } | InputMode::HelpSearch { .. } => {
                     // FEAT-4/HELP-UX-4/HELP-VIM：帮助视图与搜索按键统一走可测状态机。
-                    let _ = help_mode_key(&mut mode, key, viewport_h);
+                    let _ = help_mode_key(&mut mode, key, viewport_h, &mut input.count);
                 }
                 InputMode::AskPass { input, op } => {
                     // M12-3/M12-4：sudo 密码输入。Enter=提权重试；Esc=干净中止
@@ -5976,10 +6007,12 @@ fn run_with_initial_mode(
                         }
                     }
                 }
-                InputMode::ViewerSearch { input } => {
+                InputMode::ViewerSearch {
+                    input: search_input,
+                } => {
                     // M17 VIEW-1 + V5-2/V5-3：输入期即时过滤/高亮，n/N 跳匹配，
                     // Enter 提交定位，Esc 取消。
-                    match viewer_search_input_key(&mut state, input, key) {
+                    match viewer_search_input_key(&mut state, search_input, key, &mut input.count) {
                         CmdInput::Continue => {}
                         CmdInput::Cancel => {
                             // M121：Esc 退出搜索，清除查询以恢复滚动位置显示。
@@ -5990,7 +6023,7 @@ fn run_with_initial_mode(
                             mode = InputMode::Normal;
                         }
                         CmdInput::Submit => {
-                            let query = std::mem::take(input);
+                            let query = std::mem::take(search_input);
                             mode = InputMode::Normal;
                             let query = query.trim().to_owned();
                             if let Some(lines) = state.markdown_viewer_lines() {

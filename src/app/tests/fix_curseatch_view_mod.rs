@@ -117,7 +117,9 @@ fn fix_curseatch_view_2_long_line_match_shifted_into_viewport() {
         .find(|(x, y)| buf[(*x, *y)].symbol() == "N")
         .unwrap_or_else(|| panic!("匹配应在内容行可见: {all}"));
     let style = buf[(x, y)].style();
-    assert_eq!(style.bg, crate::app::render::query_match_style(true).bg);
+    // 与同文字背景（非匹配片段）对比，主题无关地验证 CurSearch 底色强区分
+    let plain_bg = buf[(x - 1, y)].style().bg;
+    assert_ne!(style.bg, plain_bg, "CurSearch 底色应区别于普通文本: {all}");
     assert_ne!(
         crate::app::render::query_match_style(true).bg,
         crate::app::render::query_match_style(false).bg

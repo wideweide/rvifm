@@ -2808,3 +2808,14 @@
 - [x] TAB-UX-1-1 `:tabnew`/`gn` 不复用 tabname、未命名标签短路径+basename 消歧（见 SPEC TU-1/TU-2；2026-12-30 完成：`tab_ux_1_short_path_disambiguation_and_new_tab_drops_name`）。
 - [x] PASTE-RENAME-1-1 粘贴冲突 `r` 交互式手动重命名、`n` 自动数字序号重命名（见 SPEC PR-1；2026-12-30 完成：`paste_rename_1_manual_rename_and_numbered_rename`）。
 - [x] FIX-TAB-CLOSE-PANIC-1-2 回归与契约/文档同步（GUIDE/help.txt/SPEC/ACCEPTANCE §290/NOTES/TASKS/STATE/PLAN），L0 全过（2026-12-30）。
+
+## FIX-PDF-FIRST-FRAME — PDF 首帧统一与路径不重复（2026-12-30；见 SPEC 同名节 / NOTES）
+
+- [x] FIX-PDF-FIRST-FRAME-1 元数据区统一不重复全路径、PDF 首帧单一元数据+尾部盲文态，消除多次闪烁（见 SPEC FPF-1/2；2026-12-30 完成：`render_metadata_panel` 固定 `show_path=false`、`render_pdf_waiting` 首帧单态）。
+- [x] FIX-PDF-FIRST-FRAME-2 回归与 VIEW-CONTRACT/SPEC/ACCEPTANCE §291/NOTES/TASKS/STATE/PLAN 同步，L0 全过（`fix_meta_tail_pdf_first_frame_shows_loading_under_metadata`）。
+
+## SEARCH-TOKEN-ALL + SEARCH-COUNT-N — 全局两级主题与数字前缀 n/N（2026-12-30；见 SPEC 同名节 / NOTES）
+
+- [x] SEARCH-TOKEN-ALL-1 核对并统一目录/o/O/:find/:grep/查看器/Docker/帮助视图的 `search`/`cur_search` 两级匹配样式与契约矩阵（见 SPEC STA-1；2026-12-30 完成：`query_match_style` 已全局共用，契约矩阵同步）。
+- [x] SEARCH-COUNT-N-1 所有搜索跳转场景支持 `Nn`/`NN` 数字前缀重复跳转（见 SPEC SCN-1；2026-12-30 完成：目录 `run_search_with_count`、`o` 预览 `PreviewNav`、LiveFind S2 `find_result_match`、Docker、查看器、帮助视图）。
+- [x] SEARCH-TOKEN-ALL/COUNT-N-2 回归与契约/文档同步，L0 全过（`search_token_all_cur_search_distinct_from_search`、`search_count_n_directory_three_steps`、`search_count_n_live_find_and_docker`）；真实终端复验人工 deferred（SCN-M）。

@@ -1090,6 +1090,44 @@ fn next_live_find_id() -> u64 {
 }
 
 impl LiveFindState {
+    /// SEARCH-COUNT-N：在可见结果 `filtered` 中环绕查找下一个/上一个 query 匹配位置
+    /// （路径 + grep 行文本，smart-case 子串）。返回 `filtered` 下标。
+    pub(crate) fn find_result_match(
+        &self,
+        query: &str,
+        start: usize,
+        forward: bool,
+    ) -> Option<usize> {
+        let len = self.filtered.len();
+        if len == 0 || query.is_empty() {
+            return None;
+        }
+        let upper = query.chars().any(char::is_uppercase);
+        let matches = |pos: usize| -> bool {
+            let Some(item) = self.filtered.get(pos).and_then(|&i| self.all.get(i)) else {
+                return false;
+            };
+            let path = item.path.to_string_lossy();
+            let text = format!("{path}\n{}", item.text);
+            if upper {
+                text.contains(query)
+            } else {
+                text.to_lowercase().contains(&query.to_lowercase())
+            }
+        };
+        for step in 0..len {
+            let pos = if forward {
+                (start + step) % len
+            } else {
+                (start + len - (step % len)) % len
+            };
+            if matches(pos) {
+                return Some(pos);
+            }
+        }
+        None
+    }
+
     /// SEARCH-2：启动后台扫描（O 键触发），初始 query 为空 = 全部文件。
     pub fn new_find(root: PathBuf, show_hidden: bool) -> Self {
         let (tx, rx) = std::sync::mpsc::channel();

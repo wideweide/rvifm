@@ -2,16 +2,16 @@
 
 > 本文件是中断恢复的锚点：只回答“现在跑到哪、下一步是什么”。需求定义见 [SPEC.md](SPEC.md)，任务清单见 [TASKS.md](TASKS.md)，决策理由见 [NOTES.md](NOTES.md)，评估结论见 [REVIEW.md](REVIEW.md)。历史批次详情见 TASKS / NOTES 与 git log，本文件不累积流水账。
 
-- **更新时间**：2026-12-30（FIX-TAB-CLOSE-PANIC-1 + TAB-UX-1 + PASTE-RENAME-1 完成；已按最新 HEAD 同步上游）
+- **更新时间**：2026-12-30（FIX-PDF-FIRST-FRAME + SEARCH-TOKEN-ALL/COUNT-N 完成；已按最新 HEAD 同步上游）
 - **完成口径**：任务列表清空指 `docs/TASKS.md` 中所有任务全部勾选或明确 `deferred`（AGENTS §3 停止条件 4）；此时输出收尾报告并停止，不自动 bump/tag/Release/publish（SPEC REL-8）。M0–M126 及此前维护批次已完成关闭；**v1.7.0 已发布（GitHub Release 三 musl 归档 + SHA256SUMS，2026-12-25；crates.io 仍停 1.6.0）**。
-- **当前阶段**：**FIX-TAB-CLOSE-PANIC-1 + TAB-UX-1 + PASTE-RENAME-1 完成**（右栏焦点 `gc` 关 tab 防 panic、新 tab 不继承 tabname、未命名标签短路径、冲突 `r` 人工命名/`n` 自动序号）；FIX-GREP-PERF-2（切标签/tmux 保持 `:grep` 状态，人工复验通过）、FIX-META-TAIL + FIX-VIEWPORT-H、FIX-GREP-PERF-1 等均完成，L0 全过；M0–M126 及此前维护批次已关闭（详见 TASKS / NOTES / git log）。
-- **已完成**：FIX-TAB-CLOSE-PANIC-1-1..2、TAB-UX-1-1、PASTE-RENAME-1-1、FIX-GREP-PERF-2-1..3（人工通过）、FIX-META-TAIL-1、FIX-VIEWPORT-H-1、FIX-META-TAIL/VIEWPORT-H-2、FIX-GREP-PERF-1-1..3（人工通过）、FIX-CURSEARCH-OCC-1..2、FIX-PDF-VISUAL-WAIT-1..2、MULTI-AGENT-1、FIX-FRECENCY-DEV-1、FIX-DOCKER-MERGE-1、FIX-CURSEARCH-VIEW-1..3、FIX-PDF-HINT-1、SA1-FOLLOWUP-1-1..3（人工通过）、FIX-PREVIEW-NAV-1-1..2、FIX-PDF-STABLE-1-1、FIX-PDF-UNIFY-1-1..2（人工通过）、SA1-4、FIX-SA1-4、FIX-SA1-3、FIX-SA1-2、FIX-SA1-1、SA1-3、MATCH-HILITE-2-1..2、FIX-PDF-TEXT-1..2、PDF-OPT-1-1..4、EXT-TITLE-1-1..2（ET1-M 人工通过）、SEARCH-ALIGN-1-1..2、MATCH-HILITE-1-1..2、DOCKER-UI-17-1..2（DUI17-M 人工通过）、DOCKER-HARDEN-1-1..2、DOCKER-UI-16-1..3、BUILD-OPT-1..3；历史批次见 TASKS / NOTES / git log。
+- **当前阶段**：**FIX-PDF-FIRST-FRAME + SEARCH-TOKEN-ALL/COUNT-N 完成**（PDF 首帧单态与路径唯一、全局 Search/CurSearch 与数字前缀 `Nn`/`NN`）；**FIX-TAB-CLOSE-PANIC-1 + TAB-UX-1 + PASTE-RENAME-1 完成**（右栏焦点 `gc` 关 tab 防 panic、新 tab 不继承 tabname、未命名标签短路径、冲突 `r` 人工命名/`n` 自动序号）；FIX-GREP-PERF-2（切标签/tmux 保持 `:grep` 状态，人工复验通过）、FIX-META-TAIL + FIX-VIEWPORT-H、FIX-GREP-PERF-1 等均完成，L0 全过；M0–M126 及此前维护批次已关闭（详见 TASKS / NOTES / git log）。
+- **已完成**：FIX-PDF-FIRST-FRAME-1..2、SEARCH-TOKEN-ALL-1、SEARCH-COUNT-N-1、STA/SCN-2、FIX-TAB-CLOSE-PANIC-1-1..2、TAB-UX-1-1、PASTE-RENAME-1-1、FIX-GREP-PERF-2-1..3（人工通过）、FIX-META-TAIL-1、FIX-VIEWPORT-H-1、FIX-META-TAIL/VIEWPORT-H-2、FIX-GREP-PERF-1-1..3（人工通过）、FIX-CURSEARCH-OCC-1..2、FIX-PDF-VISUAL-WAIT-1..2、MULTI-AGENT-1、FIX-FRECENCY-DEV-1、FIX-DOCKER-MERGE-1、FIX-CURSEARCH-VIEW-1..3、FIX-PDF-HINT-1、SA1-FOLLOWUP-1-1..3（人工通过）、FIX-PREVIEW-NAV-1-1..2、FIX-PDF-STABLE-1-1、FIX-PDF-UNIFY-1-1..2（人工通过）、SA1-4、FIX-SA1-4、FIX-SA1-3、FIX-SA1-2、FIX-SA1-1、SA1-3、MATCH-HILITE-2-1..2、FIX-PDF-TEXT-1..2、PDF-OPT-1-1..4、EXT-TITLE-1-1..2（ET1-M 人工通过）、SEARCH-ALIGN-1-1..2、MATCH-HILITE-1-1..2、DOCKER-UI-17-1..2（DUI17-M 人工通过）、DOCKER-HARDEN-1-1..2、DOCKER-UI-16-1..3、BUILD-OPT-1..3；历史批次见 TASKS / NOTES / git log。
 - **当前任务**：无自动可执行任务（`docs/TASKS.md` 全部勾选或明确 deferred）。
-- **下一步**：人工复验右栏 `gc` 关 tab、短路径标签与冲突 `r`/`n` 重命名、DUI-MERGE-M、PO1-M；crates.io 是否发布、是否发起 I18N-TRANSLATE 由用户决定。
+- **下一步**：人工复验右栏 `gc` 关 tab、短路径标签与冲突 `r`/`n` 重命名、DUI-MERGE-M、PO1-M、SCN-M（数字前缀 `Nn`/`NN`）；crates.io 是否发布、是否发起 I18N-TRANSLATE 由用户决定。
 - **阻塞项**：无（自动化环境无真实 Docker daemon / 真实终端，相关验收按人工 deferred 记录）。
 - **预算**：控制原则见 AGENTS §3（一轮一任务、只注入相关 SPEC 片段、同一任务 3 轮不过验收即 deferred、预算不足时按 MDO 落地并暂停）。
 - **最近 L1 CI**：DOCKER-UI-14 push 的 L1 结论未核对（异步，不阻塞）；此前 tag run `51702702362`（`v1.7.0`）与 main run `51701600110`（`608230c`）全绿。
-- **L0 本地门禁**：`scripts/l0.sh --bg` + `--status`（fmt / clippy -j 4 / build -j 4 / `CARGO_INCREMENTAL=0 cargo test -j 4 -- --test-threads=1`：1331 lib + 14 CLI / `--version`·`--help` / harness 十六条）全过（FIX-META-TAIL + FIX-VIEWPORT-H 提交前）；后台与纯文档例外见 AGENTS §6.1。
+- **L0 本地门禁**：`scripts/l0.sh --bg` + `--status`（fmt / clippy -j 4 / build -j 4 / `CARGO_INCREMENTAL=0 cargo test -j 4 -- --test-threads=1`：1339 lib + 14 CLI / `--version`·`--help` / harness 十六条）全过（FIX-PDF-FIRST-FRAME + SEARCH-TOKEN-ALL/COUNT-N 提交前）；后台与纯文档例外见 AGENTS §6.1。
 
 ## 人工 deferred（不阻塞，可随时补验）
 

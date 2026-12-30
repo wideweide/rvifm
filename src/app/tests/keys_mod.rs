@@ -2274,6 +2274,7 @@ fn feat4_help_find_match_wraps_and_case_insensitive() {
 
 #[test]
 fn help_ux_4_search_live_submit_cycle_and_clear() {
+    let mut count = None;
     let (_tmp, mut state) = make_state(2);
     state.active_tab_mut().viewer = Some(crate::tab::ViewerState {
         query: Some("keep".to_owned()),
@@ -2288,10 +2289,20 @@ fn help_ux_4_search_live_submit_cycle_and_clear() {
         g_pending: false,
     };
     // `/` 进入 HelpSearch；输入期只改 input，不触碰底层 tab.viewer。
-    assert!(help_mode_key(&mut mode, key(KeyCode::Char('/')), 10));
+    assert!(help_mode_key(
+        &mut mode,
+        key(KeyCode::Char('/')),
+        10,
+        &mut count
+    ));
     assert!(matches!(mode, InputMode::HelpSearch { .. }));
     for ch in "导航".chars() {
-        assert!(help_mode_key(&mut mode, key(KeyCode::Char(ch)), 10));
+        assert!(help_mode_key(
+            &mut mode,
+            key(KeyCode::Char(ch)),
+            10,
+            &mut count
+        ));
     }
     match &mode {
         InputMode::HelpSearch { input, scroll } => {
@@ -2309,7 +2320,12 @@ fn help_ux_4_search_live_submit_cycle_and_clear() {
     assert_eq!(viewer.match_line, 7, "不得误写 viewer.match_line");
 
     // Enter 提交：定位首个匹配行并记录 current。
-    assert!(help_mode_key(&mut mode, key(KeyCode::Enter), 10));
+    assert!(help_mode_key(
+        &mut mode,
+        key(KeyCode::Enter),
+        10,
+        &mut count
+    ));
     let first = match &mode {
         InputMode::HelpView {
             scroll,
@@ -2331,7 +2347,7 @@ fn help_ux_4_search_live_submit_cycle_and_clear() {
         InputMode::HelpView { scroll, .. } => *scroll,
         _ => unreachable!(),
     };
-    help_mode_key(&mut mode, key(KeyCode::Char('j')), 10);
+    help_mode_key(&mut mode, key(KeyCode::Char('j')), 10, &mut count);
     match &mode {
         InputMode::HelpView {
             scroll,
@@ -2347,7 +2363,7 @@ fn help_ux_4_search_live_submit_cycle_and_clear() {
     }
 
     // n 循环到下一个匹配并同步 current；N 回到上一个。
-    help_mode_key(&mut mode, key(KeyCode::Char('n')), 10);
+    help_mode_key(&mut mode, key(KeyCode::Char('n')), 10, &mut count);
     let next = match &mode {
         InputMode::HelpView {
             scroll, current, ..
@@ -2359,7 +2375,7 @@ fn help_ux_4_search_live_submit_cycle_and_clear() {
     };
     assert_ne!(next, first, "help.txt 中 导航 有多个匹配行");
     assert!(help_lines()[next].contains("导航"));
-    help_mode_key(&mut mode, key(KeyCode::Char('N')), 10);
+    help_mode_key(&mut mode, key(KeyCode::Char('N')), 10, &mut count);
     match &mode {
         InputMode::HelpView {
             scroll, current, ..
@@ -2371,11 +2387,11 @@ fn help_ux_4_search_live_submit_cycle_and_clear() {
     }
 
     // Esc 从 HelpSearch 返回并清除搜索态/高亮。
-    help_mode_key(&mut mode, key(KeyCode::Char('/')), 10);
+    help_mode_key(&mut mode, key(KeyCode::Char('/')), 10, &mut count);
     for ch in "zzz".chars() {
-        help_mode_key(&mut mode, key(KeyCode::Char(ch)), 10);
+        help_mode_key(&mut mode, key(KeyCode::Char(ch)), 10, &mut count);
     }
-    help_mode_key(&mut mode, key(KeyCode::Esc), 10);
+    help_mode_key(&mut mode, key(KeyCode::Esc), 10, &mut count);
     assert!(matches!(
         mode,
         InputMode::HelpView {
@@ -2386,9 +2402,9 @@ fn help_ux_4_search_live_submit_cycle_and_clear() {
     ));
 
     // 空查询提交同样清除搜索态。
-    help_mode_key(&mut mode, key(KeyCode::Char('/')), 10);
-    help_mode_key(&mut mode, key(KeyCode::Char(' ')), 10);
-    help_mode_key(&mut mode, key(KeyCode::Enter), 10);
+    help_mode_key(&mut mode, key(KeyCode::Char('/')), 10, &mut count);
+    help_mode_key(&mut mode, key(KeyCode::Char(' ')), 10, &mut count);
+    help_mode_key(&mut mode, key(KeyCode::Enter), 10, &mut count);
     assert!(matches!(
         mode,
         InputMode::HelpView {
@@ -2399,7 +2415,7 @@ fn help_ux_4_search_live_submit_cycle_and_clear() {
     ));
 
     // q 关闭帮助回 Normal。
-    help_mode_key(&mut mode, key(KeyCode::Char('q')), 10);
+    help_mode_key(&mut mode, key(KeyCode::Char('q')), 10, &mut count);
     assert!(matches!(mode, InputMode::Normal));
 }
 
@@ -2420,6 +2436,7 @@ fn help_ux_4_match_ranges_case_insensitive_and_unicode() {
 
 #[test]
 fn help_vim_1_gg_and_g_navigate_top_bottom() {
+    let mut count = None;
     let key = |code: KeyCode| KeyEvent::new(code, KeyModifiers::NONE);
     let total = help_lines().len();
     let mut mode = InputMode::HelpView {
@@ -2429,7 +2446,7 @@ fn help_vim_1_gg_and_g_navigate_top_bottom() {
         g_pending: false,
     };
     // 单个 g 待决，不移动。
-    help_mode_key(&mut mode, key(KeyCode::Char('g')), 10);
+    help_mode_key(&mut mode, key(KeyCode::Char('g')), 10, &mut count);
     match &mode {
         InputMode::HelpView {
             scroll, g_pending, ..
@@ -2440,7 +2457,7 @@ fn help_vim_1_gg_and_g_navigate_top_bottom() {
         _ => panic!("应仍在 HelpView"),
     }
     // 其它键取消待决并按原语义执行（j 下移 1）。
-    help_mode_key(&mut mode, key(KeyCode::Char('j')), 10);
+    help_mode_key(&mut mode, key(KeyCode::Char('j')), 10, &mut count);
     match &mode {
         InputMode::HelpView {
             scroll, g_pending, ..
@@ -2451,14 +2468,14 @@ fn help_vim_1_gg_and_g_navigate_top_bottom() {
         _ => panic!("应仍在 HelpView"),
     }
     // gg 到顶部。
-    help_mode_key(&mut mode, key(KeyCode::Char('g')), 10);
-    help_mode_key(&mut mode, key(KeyCode::Char('g')), 10);
+    help_mode_key(&mut mode, key(KeyCode::Char('g')), 10, &mut count);
+    help_mode_key(&mut mode, key(KeyCode::Char('g')), 10, &mut count);
     match &mode {
         InputMode::HelpView { scroll, .. } => assert_eq!(*scroll, 0, "gg 到顶"),
         _ => panic!("应仍在 HelpView"),
     }
     // G 到底屏：总行数 - 视口高度（末行可见）。
-    help_mode_key(&mut mode, key(KeyCode::Char('G')), 10);
+    help_mode_key(&mut mode, key(KeyCode::Char('G')), 10, &mut count);
     match &mode {
         InputMode::HelpView { scroll, .. } => {
             assert_eq!(*scroll, total - 10, "G 到底屏")
@@ -2466,14 +2483,14 @@ fn help_vim_1_gg_and_g_navigate_top_bottom() {
         _ => panic!("应仍在 HelpView"),
     }
     // 视口大于总行数：钳到 0。
-    help_mode_key(&mut mode, key(KeyCode::Char('G')), 10000);
+    help_mode_key(&mut mode, key(KeyCode::Char('G')), 10000, &mut count);
     match &mode {
         InputMode::HelpView { scroll, .. } => assert_eq!(*scroll, 0),
         _ => panic!("应仍在 HelpView"),
     }
     // g 待决时 Esc 仅取消待决，不退出帮助。
-    help_mode_key(&mut mode, key(KeyCode::Char('g')), 10);
-    help_mode_key(&mut mode, key(KeyCode::Esc), 10);
+    help_mode_key(&mut mode, key(KeyCode::Char('g')), 10, &mut count);
+    help_mode_key(&mut mode, key(KeyCode::Esc), 10, &mut count);
     match &mode {
         InputMode::HelpView { g_pending, .. } => assert!(!*g_pending),
         _ => panic!("Esc 在 g 待决时应只取消待决"),
@@ -2482,6 +2499,7 @@ fn help_vim_1_gg_and_g_navigate_top_bottom() {
 
 #[test]
 fn help_vim_3_esc_clears_search_then_exits() {
+    let mut count = None;
     let key = |code: KeyCode| KeyEvent::new(code, KeyModifiers::NONE);
     let mut mode = InputMode::HelpView {
         scroll: 5,
@@ -2490,7 +2508,7 @@ fn help_vim_3_esc_clears_search_then_exits() {
         g_pending: false,
     };
     // 第一段 Esc：清搜索/当前匹配，保留滚动，仍在帮助。
-    help_mode_key(&mut mode, key(KeyCode::Esc), 10);
+    help_mode_key(&mut mode, key(KeyCode::Esc), 10, &mut count);
     match &mode {
         InputMode::HelpView {
             scroll,
@@ -2505,7 +2523,7 @@ fn help_vim_3_esc_clears_search_then_exits() {
         _ => panic!("第一次 Esc 不应退出帮助"),
     }
     // 第二段 Esc：返回列表。
-    help_mode_key(&mut mode, key(KeyCode::Esc), 10);
+    help_mode_key(&mut mode, key(KeyCode::Esc), 10, &mut count);
     assert!(matches!(mode, InputMode::Normal));
     // q 在有搜索时仍直接返回。
     let mut mode = InputMode::HelpView {
@@ -2514,14 +2532,14 @@ fn help_vim_3_esc_clears_search_then_exits() {
         current: Some(8),
         g_pending: false,
     };
-    help_mode_key(&mut mode, key(KeyCode::Char('q')), 10);
+    help_mode_key(&mut mode, key(KeyCode::Char('q')), 10, &mut count);
     assert!(matches!(mode, InputMode::Normal));
     // HelpSearch 的 Esc 取消输入并清搜索态。
     let mut mode = InputMode::HelpSearch {
         input: "abc".to_owned(),
         scroll: 2,
     };
-    help_mode_key(&mut mode, key(KeyCode::Esc), 10);
+    help_mode_key(&mut mode, key(KeyCode::Esc), 10, &mut count);
     match &mode {
         InputMode::HelpView {
             scroll,

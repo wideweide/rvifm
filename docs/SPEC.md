@@ -5010,3 +5010,19 @@ append_rules = [
 5. **回归与文档**：TestBackend/状态回归覆盖以上四项；同步对应契约、SPEC、ACCEPTANCE §290、NOTES/TASKS/STATE/PLAN；L0 全过。
 
 **OUT_OF_SCOPE**：改变 `gc`/`gn`/`:tabnew` 键位绑定、粘贴撤销粒度或自动序号命名算法。
+
+## FIX-PDF-FIRST-FRAME — PDF 首帧统一元数据与路径不重复（2026-12-30 人工复验整改；见 VIEW-CONTRACT §9、NOTES 同名节）
+
+**MUST**
+1. **FPF-1 路径唯一**：预览标题栏显示路径，元数据渲染区**统一不重复全路径**（`render_metadata_panel` 固定 `show_path=false`，与 `/home/dlt/Downloads/d4s` 参考一致），消除不同文件因标题截断宽度差异导致的路径出现/消失抖动。
+2. **FPF-2 首帧单一渲染态**：无文本/视觉等待 PDF 首帧（`page==0`）无论 `pdf_page_pending` 瞬时状态一律渲染同一元数据面板 + 尾部 `▸ ⠋ 加载中…`，不再出现「带路径元数据+加载 → 无路径元数据+加载 → 另起纯加载页」多次闪烁；多页翻页等待保持方框内盲文加载。
+3. **FPF-3 回归与文档**：TestBackend 覆盖相同 `show_path` 无关性、首帧单渲染态与翻页盲文；同步 VIEW-CONTRACT/SPEC/ACCEPTANCE §291/NOTES/TASKS/STATE/PLAN；L0 全过。
+
+## SEARCH-TOKEN-ALL + SEARCH-COUNT-N — 全局 Search/CurSearch 与数字前缀 n/N（2026-12-30 用户追加；见 VIEW/SEARCH-CONTRACT、NOTES 同名节）
+
+**MUST**
+1. **STA-1 全局独立主题**：目录列表、`o` frecency 面板、`O`/`:find`/`:grep` 结果、查看器文本/`.md`/PDF 文本、Docker 列表、帮助视图的搜索匹配统一使用 `search` / `cur_search` 独立主题 token 与 `query_match_style(is_current)`；当前焦点匹配在底色/修饰上明显区别于其它匹配；VIEW/SEARCH-CONTRACT 状态 × 按键矩阵同步。
+2. **SCN-1 数字前缀 `Nn`/`NN`**：目录列表 `/` 搜索、`o` 面板预览搜索、`O`/`:find`/`:grep` 结果列表（含匹配行层）、Docker 列表 `/` 搜索、查看器文本/`.md`/PDF 文本与帮助视图的 `n`/`N` 均支持数字前缀重复对应次数（如 `3n` 前进 3 个匹配、`3N` 后退 3 个），对齐 vim/vifm；无数字前缀 = 1；环绕与视口滚动语义不变。
+3. **SCN-2 回归与文档**：TestBackend/纯函数回归覆盖 `3n`/`3N` 在目录、`o`、LiveFind、查看器、Docker 列表中的重复跳转与两级匹配 token；同步契约/SPEC/ACCEPTANCE §292/NOTES/TASKS/STATE/PLAN/GUIDE/help；L0 全过。
+
+**OUT_OF_SCOPE**：改变搜索算法（smart-case/glob）、新增配置项、修改全局 `Keymap` 用户绑定。

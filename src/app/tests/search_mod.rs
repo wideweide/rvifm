@@ -2190,11 +2190,13 @@ fn v52_v53_viewer_search_input_live_filter_and_jump() {
     state.md_preview.insert(path.clone(), (path, 56, rendered));
 
     let mut input = String::new();
+    let mut count = None;
     for c in "target".chars() {
         let cmd = viewer_search_input_key(
             &mut state,
             &mut input,
             KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE),
+            &mut count,
         );
         assert_eq!(cmd, CmdInput::Continue);
     }
@@ -2209,6 +2211,7 @@ fn v52_v53_viewer_search_input_live_filter_and_jump() {
         &mut state,
         &mut input,
         KeyEvent::new(KeyCode::Char('n'), KeyModifiers::NONE),
+        &mut count,
     );
     assert_eq!(cmd, CmdInput::Continue);
     assert_eq!(input, "target");
@@ -2217,6 +2220,7 @@ fn v52_v53_viewer_search_input_live_filter_and_jump() {
         &mut state,
         &mut input,
         KeyEvent::new(KeyCode::Char('N'), KeyModifiers::NONE),
+        &mut count,
     );
     assert_eq!(state.active_tab().viewer.as_ref().unwrap().match_line, 0);
     assert_eq!(input, "target");
@@ -2226,6 +2230,7 @@ fn v52_v53_viewer_search_input_live_filter_and_jump() {
             &mut state,
             &mut input,
             KeyEvent::new(KeyCode::Backspace, KeyModifiers::NONE),
+            &mut count,
         );
     }
     assert!(input.is_empty());

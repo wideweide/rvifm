@@ -5612,3 +5612,18 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
    - 未命名标签改用主流短路径显示：默认取焦点目录 **basename**；多个标签 basename 重复时升级为 **末两级 `parent/basename`** 消歧；超长单段仍按 `clip_name` 截断。替代旧 M53-1「焦点栏全路径」口径，同步契约与测试。
 3. **PASTE-RENAME-1（FEAT 决策）**：
    - 对齐 vifm：粘贴冲突对话框 `r` = **交互式手动重命名**（弹出内联命名输入，使用人工命名结果粘贴）；原自动数字序号重命名保留为 `n`（"numbered rename"）选项；其余 `s`/`S`/`a`/`o`/`O` 与 j/k/Enter 选择保持不变，Esc 取消。同步帮助与契约。
+
+### 2026-12-30 复验整改 — FIX-PDF-FIRST-FRAME / SEARCH-TOKEN-ALL / SEARCH-COUNT-N
+
+**同步说明**：按 AGENTS §3 步骤 0 执行 `git status --short` / `git log -5` / `git fetch`（与 origin/main 一致、工作树干净），基于最新 HEAD `417fa0c` 重读 STATE/TASKS/契约与代码；保留并行会话 `FIX-TAB-CLOSE-PANIC-1`/`TAB-UX-1`/`PASTE-RENAME-1`/`FIX-GREP-PERF-2` 改动。
+
+**人工复验结果**：`▸ …` 消失/盲文进度通过；长文档第 11+/20+ 匹配滚入视口通过；无文本 PDF 视觉首帧仍闪烁且不一致。
+
+**FIX-PDF-FIRST-FRAME（首帧多状态闪烁与路径重复）**：
+- 根因 1（路径重复）：`render_preview_title_row` 按标题是否截断算 `show_path`，并传给 `render_metadata_panel`；`FIX-META-TAIL` 中 `render_pdf_waiting` 首帧分支硬编码 `show_path=true`。标题已显示路径的短/中路径文件被元数据区再次渲染全路径，长路径文件因标题截断又显示一次，随布局宽度变化在帧间抖动。契约 `VIEW-CONTRACT §9` 与 `UX-FIX-1218` 规定「标题完整显示路径时元数据区省略路径」。
+- 根因 2（多次闪烁/纯加载页）：`w` → 视觉首帧期间存在多个互斥渲染分支——S1 元数据面板（`s1_visual=false`）、`render_pdf_waiting` 首帧元数据+尾部（`page==0 && pdf_page_pending`）、`render_pdf_waiting` 尾部裸 `Paragraph(preview_loading_label)`（`pdf_page_pending` 瞬时为 None 或 `page>0`）。`pdf_page_pending` 在帧间置位/复位使同一文件在「带全路径元数据+加载」「无路径元数据+加载」「另起纯加载页」之间来回跳。
+- 修复：路径只在标题栏显示，元数据区**统一不重复全路径**（`render_metadata_panel` 始终 `show_path=false`，与 `/home/dlt/Downloads/d4s` 参考一致）；`render_pdf_waiting` 首帧（`page==0`）无论 `pdf_page_pending` 瞬时状态一律渲染同一元数据面板 + 尾部 `▸ ⠋ 加载中…`，消除纯加载页；多页翻页（`page>0`）保留方框内盲文加载。
+
+**SEARCH-TOKEN-ALL**：核对 `query_match_style` 已覆盖目录列表（`query_match_style(!tab.on_parent_row && idx == tab.cursor)`）、`o` 面板（`highlight_query_spans_styled(..., idx == sel_idx)`）、`O`/`:find`/`:grep` 结果、查看器文本/`.md`/PDF 文本、Docker 列表与帮助视图；补统一契约矩阵与回归。
+
+**SEARCH-COUNT-N（数字前缀 n/N）**：当前目录 `run_search`、查看器 `n/N` 拦截、查看器搜索输入 `n/N`、Docker 列表 `n/N`、帮助视图 `n/N` 均未消费数字前缀；LiveFind S2 与 `o` 列表 Normal 未绑定列表级 `n/N`。统一为 `Nn`/`NN` 重复对应次数（vim/vifm 习惯），覆盖目录、o、O/:find/:grep、Docker 列表、查看器与帮助视图。
