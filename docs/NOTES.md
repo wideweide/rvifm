@@ -5846,3 +5846,27 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 | 修仙境界名 | 保留中文专有名词 | 用户 2026-12-31 裁决 |
 
 **WHY / 实现**：按用户「很多项目都会在 README 顶部提供语言导航」的指令，在 `README.md` 与 `README.en.md` 顶部加双向 `[中文]`/`[English]` 及对应语言用户手册链接；`README.en.md` 基线注释保留在首行（harness R16 头部 6 行校验不变）。本次仅加导航，不自动翻译滞后英文档，不改动 help 正文与 tutor 数据。
+
+### 2026-12-31 CONFIRM — 中文同步对齐与 harness 文档英译评估（待用户确认，未登记执行）
+
+**判定：需用户决策**（涉及翻译政策与 SPEC I18N「L0 不译」边界调整）；本轮仅出评估结论，不改代码/译文、不登记任务。
+
+**中文文档 ↔ 当前代码同步缺口（翻译前应先补齐）**：
+1. `CHANGELOG.md` 缺 `[Unreleased]` 段：未记 ANDROID-TERMUX-1、CMD-UX-A/B1/B2/B3、I18N-RT 1–5、TUTOR-COVER 1–5、I18N-NAV（最新条目停在 1.7.0 / 2026-12-25）。
+2. `README.md` 配置哲学与特性段未提 `[ui] language` 与运行时 i18n（仅 `docs/GUIDE.md` §11 与 `assets/config.default.toml` 有）。
+3. `src/app/help.txt` 已含 `:docker`/`:thumbs`/Android 说明，但未提 `[ui] language` 与 `zh-CN`/`en-US`。
+4. `README.en.md` / `docs/GUIDE.en.md` 基线滞后（`@ 335bb54`、`@ 5950253`，均标 1.7.0），缺 Android 原生 PIE、i18n、14 模块 149 项 / 63/67（94.0%）等新内容；`README.en.md` 现有 72 行是「分享最小集」而非全译，`GUIDE.en.md` 438 行 vs `GUIDE.md` 954 行。
+
+**harness 文档英译价值分层建议**（目标：方便更多用户/贡献者参与）：
+| 梯队 | 文档 | 建议 | 理由 |
+|---|---|---|---|
+| 1（推荐） | `CHANGELOG.md`（694 行） | 补 `[Unreleased]` 后译 `CHANGELOG.en.md` | 用户可见变更，更新频率低于代码，翻译收益高 |
+| 1（推荐） | `docs/COMPARISON.md`（334 行） | 译 `docs/COMPARISON.en.md` | 能力自评与边界，帮助潜在贡献者定位可参与方向 |
+| 1（推荐） | 新建双语 `CONTRIBUTING.md` | 从 AGENTS §3/§5/§6 + 本地 L0 口径提炼，非逐行译 harness | 目前无贡献者入口；直接服务「更多用户参与」 |
+| 2（部分译） | `docs/SPEC.md`（5166 行） | 仅译目录/核心 MUST 边界摘要，不全文译 | 唯一需求源且变动频繁，全译必漂移且成本高 |
+| 2（部分译） | 9 份 `*-CONTRACT.md`（约 2400 行） | 仅译「状态 × 按键矩阵」表 | 服务外部实现/测试贡献者；中文契约仍是唯一行为事实源 |
+| 不译 | `AGENTS.md` / `STATE.md` / `TASKS.md` / `NOTES.md` / `PLAN.md` / `ACCEPTANCE.md` / `REVIEW.md` | 维持中文单源 | Agent 执行协议与每轮变动的进度/流水；译本必漂移并制造双事实源（AGENTS §2「L0 不译」初衷） |
+| 不纳入 | `docs/JOURNEY.md` / `docs/AI-COST-CASE.md` | 不读不改不译 | AGENTS §2 明确不在 Agent 读写范围 |
+| 不译 | `docs/research-*`、`bench.md`、`design-tokens.md`、`templates/` | 维持中文 | 内部调研/模板，受众窄 |
+
+**若要执行，需配套调整（待确认）**：SPEC I18N 分层表把 L0「不译」细化为「执行协议不译、面向贡献者的派生译本允许」，并规定英译本不作为验收依据、不进 `doc_metrics` 扫描、头部标 `Translated from @ <hash>, version <x.y.z>`；`harness_check.py` R16 同步校验新增英文档基线；中文先对齐再翻译，避免把缺口一并译入英文。
