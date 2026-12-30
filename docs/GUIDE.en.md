@@ -1,4 +1,4 @@
-<!-- Translated from docs/GUIDE.md @ 5950253, version 1.7.0 -->
+<!-- Translated from docs/GUIDE.md @ 92d0630, version 1.7.0 -->
 
 # rvifm User Guide
 
@@ -6,7 +6,7 @@
 
 ## 1. Install and launch
 
-> Recommended: install a GitHub Release archive (v1.6.0, with `rvifm` and SHA256SUMS); `cargo install rvifm` matches crates.io 1.6.0. Only `rvifm` is shipped; create a local `rv` alias as described in the in-app `:help` ("Short alias (optional)").
+> Recommended: download the **v1.7.0** GitHub Release archive (with `rvifm` and SHA256SUMS); crates.io is still at 1.6.0 (`cargo install rvifm`). Only `rvifm` is shipped; create a local `rv` alias as described in the in-app `:help` ("Short alias (optional)").
 
 ```bash
 cargo install rvifm          # crates.io 1.6.0; installs rvifm only
@@ -14,15 +14,16 @@ rvifm                        # launch
 rvifm --help                 # CLI help
 ```
 
+- Linux and Windows are primary targets, macOS best-effort, and **Android/Termux (aarch64) is natively supported** via the NDK-built PIE release archive (`rvifm-<version>-android-aarch64.tar.gz`, Android 10+, 16KB-page kernels). Older `linux-aarch64-musl` static non-PIE archives can be run via a `qemu-aarch64` wrapper; see the Chinese README/GUIDE for the wrapper snippet and `RVIFM_IMAGE_PROTOCOL_QUERY=0`.
 - Works with zero configuration on first launch: default theme `gruvbox-dark` (39 built-in themes plus bundled light `snowwhite`; see §11).
 - Recommended terminal: Nerd Font displays file icons; without it icons degrade to plain text with no loss of function.
 - Session state (tabs and locations) is saved on exit and restored on next launch (`[ui] session_restore`).
 
 ## 2. Five-minute quick start
 
-> Both crates.io and GitHub Release are at 1.6.0; either channel works.
+> crates.io is at 1.6.0; GitHub Release has the latest v1.7.0 archives.
 
-> **New users**: type `:tutor` to enter the guided tutor — 14 modules / 126 exercises covering 60 of 62 commands (96.8%) (navigation / file ops / search / selection / marks / tabs & history / view & sort / archives / maintenance / command line / clipboard & git / remote). Practice keys stay active while the panel is shown: **Ctrl+Y** = mastered, **Ctrl+N** = not mastered (reviewed first next time), **Ctrl+Q** = exit. Progress is saved locally by stable ID, so removing or renaming items in later versions does not lose your place. On a first launch with no config, the tutor opens automatically. The module list is a full-width welcome dialog (80% height, full screen on tiny terminals). The progress area adapts its height: rank badge strip + info line + key hints. `:tutor reset <module>` resets a module; modules with history show only missed items with original numbering; `Enter` returns to the list after finishing a module. Practice runs in a temporary sandbox (`left/`, `right/`) — operations really happen but are not written to frecency. The first item of each module teaches how to use the tutor itself. The progress area shows eleven cultivation ranks with badges (Beginner → ... → True Immortal) and four sub-stages; the tutor is both an interactive course and a pre-release self-check list.
+> **New users**: type `:tutor` to enter the guided tutor — 14 modules / 149 exercises covering 63 of 67 commands (94.0%) (navigation / file ops / search / selection / marks / tabs & history / view & sort / archives / maintenance / command line / clipboard & git / remote). Practice keys stay active while the panel is shown: **Ctrl+Y** = mastered, **Ctrl+N** = not mastered (reviewed first next time), **Ctrl+Q** = exit. Progress is saved locally by stable ID, so removing or renaming items in later versions does not lose your place. On a first launch with no config, the tutor opens automatically. The module list is a full-width welcome dialog (80% height, full screen on tiny terminals). The progress area adapts its height: rank badge strip + info line + key hints. `:tutor reset <module>` resets a module; modules with history show only missed items with original numbering; `Enter` returns to the list after finishing a module. Practice runs in a temporary sandbox (`left/`, `right/`) — operations really happen but are not written to frecency. The first item of each module teaches how to use the tutor itself. The progress area shows eleven cultivation ranks with badges (Beginner → ... → True Immortal) and four sub-stages; the tutor is both an interactive course and a pre-release self-check list.
 
 ### 2.1 Browsing
 
@@ -284,6 +285,17 @@ ibus_english_engine = "xkb:us::eng" # IBus English keyboard engine fallback
 
 On Linux, entering Normal mode saves the current IME state and switches to English; re-entering a text-input mode (command, search, filter, rename) restores it. Fcitx/Fcitx5 deactivate the current state to preserve the engine; IBus uses the configured English engine. Defensive switching also happens on terminal FocusGained or `Esc` in Normal (250 ms throttle). The existing `s` shell/new-window path and FocusLost pause force-English-switching to avoid interfering with vim/Chinese input inside windows. It calls existing system commands (`fcitx5-remote`, `fcitx-remote`, `ibus`) with no new compile dependencies; `[ime] enabled = false` disables it.
 
+### Language setting (`[ui] language`)
+
+Supported locales: `zh-CN` (default and canonical source of truth) and `en-US` (first derived locale). Resolution priority: `[ui] language` > `LC_ALL` > `LANG` > `zh-CN` (`C`/`POSIX` count as no match). Changing the config takes effect on the **next session** (hot switching is not required):
+
+```toml
+[ui]
+language = "en-US"   # or "zh-CN"; unset infers from LC_ALL/LANG, falling back to zh-CN
+```
+
+Missing translations fall back to `zh-CN` — no bare keys and no panics. Configuring a locale without resources prints one readable stderr diagnostic at startup and falls back to Chinese. Statusline mode names stay uppercase English (`STATUSLINE-CONTRACT`), and the eleven cultivation-realm names stay in Chinese as proper nouns. Resources live in `locales/<domain>.<locale>.toml` (`ui.zh-CN.toml`, `ui.en-US.toml`, `tutor.zh-CN.toml`, `tutor.en-US.toml`); to contribute a translation, copy the `en-US` files to `<locale>`, keep all keys (including stable tutor module/item IDs) unchanged, and translate values only — no Rust code changes are needed. `README.en.md` / `GUIDE.en.md` are derived documentation views, separate from runtime UI localization.
+
 ## 11.5 Command completion (M50 / M87 fzf alignment)
 
 Typing `:` opens a bottom completion overlay (full width, two columns: command | description). M87: `:` enters completion mode (SEARCH state, 560 ms blinking cursor); `Esc` enters Normal, another `Esc` exits. Data source: `!` uses external shell history, otherwise internal commands. SEARCH input filters live and defaults to the first match.
@@ -436,3 +448,10 @@ All tutor module reset-confirmation dialogs and tutor lists/panels/status bars c
 ---
 
 For full behavior matrices see `VIEW-CONTRACT.md`, `SEARCH-CONTRACT.md`, `COMMAND-CONTRACT.md` and `STATUSLINE-CONTRACT.md` (Chinese canonical). Rationale lives in `NOTES.md`.
+
+## Recent additions (v1.7.0+)
+
+- **Android/Termux native PIE**: the `aarch64-linux-android` release target produces an ET_DYN/INTERP binary with 16KB-page alignment; Android/Termux defaults to halfblocks image preview (`RVIFM_IMAGE_PROTOCOL_QUERY=1` opts back into protocol query).
+- **Command-line UX**: in-memory cmd-frecency snapshot (no redb replay per keystroke); S4 `Enter` executes the typed line when no argument candidate is selected, and `Ctrl-Enter` always executes; `fish_history` is read live; `rvifm init` exposes `jr` with `Ctrl-T`/`Ctrl-R` binding-conflict warnings; `rvifm cmd` toggles frecency ↔ reverse-chronological order with `M`/`Ctrl-R`.
+- **Runtime i18n (I18N-RT)**: `rust-i18n 4.2.4` embeds TOML locale resources; `[ui] language`, env inference, and Chinese fallback as described in §11.
+- **Tutor coverage (TUTOR-COVER)**: 14 modules / 149 items, 63/67 commands (94.0%); newly taught behaviors include search-view states, `zc` folding, mouse and multiselect, command S4 args and built-in variables, Visual/tag/J/K and post-delete cursor positioning, archive index status columns, Recent `M` sorting, viewer drag-select/soft-wrap, mode-name meanings, `:docker` and `:thumbs`.
