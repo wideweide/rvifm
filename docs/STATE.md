@@ -2,19 +2,20 @@
 
 > 本文件是中断恢复的锚点：只回答“现在跑到哪、下一步是什么”。需求定义见 [SPEC.md](SPEC.md)，任务清单见 [TASKS.md](TASKS.md)，决策理由见 [NOTES.md](NOTES.md)，评估结论见 [REVIEW.md](REVIEW.md)。历史批次详情见 TASKS / NOTES 与 git log，本文件不累积流水账。
 
-- **更新时间**：2026-12-30（CMD-UX-A + B1 + B2 + B3 全部完成；已按最新 HEAD 同步上游）
+- **更新时间**：2026-12-30（ANDROID-TERMUX-1 蒸馏启动；已按最新 HEAD 同步上游）
 - **完成口径**：任务列表清空指 `docs/TASKS.md` 中所有任务全部勾选或明确 `deferred`（AGENTS §3 停止条件 4）；此时输出收尾报告并停止，不自动 bump/tag/Release/publish（SPEC REL-8）。M0–M126 及此前维护批次已完成关闭；**v1.7.0 已发布（GitHub Release 三 musl 归档 + SHA256SUMS，2026-12-25；crates.io 仍停 1.6.0）**。
-- **当前阶段**：**CMD-UX-A + B1 + B2 + B3 完成**（命令模式 cmd 分数快照/S4 执行、fish 历史实时接入、`jr` 与键冲突提示、`rvifm cmd` 排序切换与统计预览；B4 明确不做）；M0–M126 及其后维护批次已关闭，详见 TASKS / NOTES / git log。
-- **已完成**：CMD-UX-A（3/3）、CMD-UX-B1/B2/B3（3/3）；L0 全过（1360 lib + 14 CLI）。
-- **当前任务**：无自动可执行任务（`docs/TASKS.md` 全部勾选或明确 deferred）。
+- **当前阶段**：**ANDROID-TERMUX-1 执行中**（Android/Termux 原生 PIE 发布目标、协议查询平台默认关闭、旧版 qemu wrapper 说明）；M0–M126 及此前维护批次已关闭，详见 TASKS / NOTES / git log。
+- **已完成**：CMD-UX-A + B1/B2/B3 完成；ANDROID-TERMUX-1-1 文档先行完成（L0 DOC-ONLY）。
+- **当前任务**：ANDROID-TERMUX-1-2（Android/Termux 图片协议查询默认 halfblocks + 回归）。
 - **下一步**：右栏 `gc`、短路径标签、冲突 `r`/`n`、PO1-M、SCN-M 已人工验证通过；剩余人工项 DUI-MERGE-M；crates.io 是否发布、是否发起 I18N-TRANSLATE 由用户决定。
 - **阻塞项**：无（自动化环境无真实 Docker daemon / 真实终端，相关验收按人工 deferred 记录）。
 - **预算**：控制原则见 AGENTS §3（一轮一任务、只注入相关 SPEC 片段、同一任务 3 轮不过验收即 deferred、预算不足时按 MDO 落地并暂停）。
-- **最近 L1 CI**：DOCKER-UI-14 push 的 L1 结论未核对（异步，不阻塞）；此前 tag run `51702702362`（`v1.7.0`）与 main run `51701600110`（`608230c`）全绿。
+- **最近 L1 CI**：main run `52764637334`（`e4f1989`）失败 job：`test (macos-latest)`、`test (windows-latest)`、`harness consistency`（异步记录，不阻塞；按 §6.2 集中清理）。
 - **L0 本地门禁**：`scripts/l0.sh --bg` + `--status`（fmt / clippy -j 4 / build -j 4 / `CARGO_INCREMENTAL=0 cargo test -j 4 -- --test-threads=1`：1360 lib + 14 CLI / `--version`·`--help` / harness 十六条）全过（FEAT-CMD-SORT-TOGGLE-1 提交前）；后台与纯文档例外见 AGENTS §6.1。
 
 ## 人工 deferred（不阻塞，可随时补验）
 
+- 本批次：ANDROID-TERMUX-1 真实 Android/Termux 设备运行与下次 tag 发布 `aarch64-linux-android` 产物 ELF 断言/实机复验（人工验收 deferred）。
 - 最近批次：**DUI-MERGE-M** 真实 Docker/Podman daemon `:docker merge` 去重复验；**SA1-M** 真实终端鼠标/多选确认/新窗口外部动作/大目录滚动复验（FIX-SA1-1..4、SA1-FOLLOWUP-1、`gi` 已人工通过）；**DUI17-M** 真实终端配色复验；**DH1-M** 真实容器复验 dd 读取与截断提示；**DUI16-M** 默认排序与名称层次显示；**DUI15-M** 容器列表状态栏信息（人工验收 deferred）；**DPA-M** 等待期元数据面板与远端目录加载提示；**DUI11-M** podman rootless/rootful 与 sudo 授权复验；**DUI10-M** `:docker sudo`/`merge` 与 AskPass；**DUI9-M** 远端预览后台加载与键一致；**DUI8-M** 容器目录/文件 `w` 预览对齐；更早 DUI6/7-M、DOCKER-ASYNC-M、DU3..5-M、ZM-M 等详见 TASKS `[deferred]` 与 ACCEPTANCE 未勾项。
 - 长期项（TASKS 仍 deferred）：M91-6、M94-3、I18N-4 / I18N-5、IME-FOCUS-4。
 - 详细条目与实际状态以 `docs/TASKS.md` 中 `[deferred]` 与 `docs/ACCEPTANCE.md` 未勾项为准。

@@ -5690,3 +5690,16 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - shell 历史已在 TUI 启动时由 `record_new_commands` 批量导入 cmd topic，但 `history_paths()` 只读 bash/zsh，**不读 fish 历史**；`rvifm cmd` 不触发增量导入。fzf 的做法是每次 Ctrl+R 实时 `builtin history` + `builtin history merge`，无外部 DB；故 B1 让 fish 历史在每次 `rvifm cmd` 调用时实时读取并用 cmd 分数加权。
 - 键绑定后绑覆盖先绑；`rvifm init` 不静默抢 fzf 的 Ctrl-R/Ctrl-T，改为 `jr` 短命令 + 冲突检测提示（stderr，不阻塞交互），`RVIFM_BIND_CTRL_R=1` 显式覆盖。
 - **B4 明确不做**：不加 shell `preexec` 实时 `record --topic cmd` hook（B1 已让历史实时可读，hook 仅剩评分立即更新且每条命令多一次 fork）。
+
+### 2026-12-30 ANDROID-TERMUX-1 蒸馏决策（Android/Termux 原生运行）
+
+**复现与根因（用户实测，Android 16 API 36 / Termux googleplay.2026.10.09）**：
+- `./rvifm --version`（v1.7.0 `rvifm-v1.7.0-linux-aarch64-musl.tar.gz`，SHA-256 校验通过）→ `error: "./rvifm" has unexpected e_type: 2`；`readelf -h` 为 `EXEC (Executable file)`、`readelf -l` 无 `INTERP`。Android 10+ 的 `/system/bin/linker64` 仅加载 PIE（ET_DYN），拒绝静态非 PIE ET_EXEC。
+- PRoot workaround 下 `--version` 可用，TUI 进入备用屏后即报 `Os { code: 38, kind: Unsupported }`（疑似 crossterm/mio syscall 与 PRoot seccomp 交互，非项目可控，不修）。
+- `qemu-aarch64` wrapper 下 TUI/子命令可用，但 TCG 有性能损耗；且默认 `[preview] image_protocol_query = true` 时 `ratatui-image::Picker::from_query_stdio()` 在 tmux + qemu 下吞掉首次按键（设 `false` 或 `RVIFM_IMAGE_PROTOCOL_QUERY=0` 即正常）。
+
+**WHY / 方案选择**：
+- 首选 NDK `aarch64-linux-android` 发布目标而非 static-pie musl：Android linkers 对 static-pie 的接受度未实测；NDK 动态 Bionic（API 24+）产出的 ET_DYN + `INTERP` 是 Termux 与 Android 10+ 的原生契约，性能优于 qemu TCG。NDK r27c clang/ld.lld 配置 `-Wl,-z,max-page-size=16384` 兼容 Android 15/16 的 16KB 页内核。`aws-lc-sys`（russh → aws-lc-rs 传递依赖）的 builder 已显式支持 `aarch64-linux-android` 并通过 `ANDROID_NDK_ROOT` 配置 cmake，故无需改依赖树。
+- 不为 Termux 写终端分支关闭协议查询：`cfg(target_os = "android")` 与 `$TERMUX_VERSION` 属平台默认值，显式 `RVIFM_IMAGE_PROTOCOL_QUERY=1|true|on` 可覆盖，其余终端行为与协议差异仍由 `ratatui-image` 决定（符合 AGENTS §5.5 红线）。
+- 保留最低限度兼容路径：README/GUIDE/help 记录旧版 musl aarch64 归档的 `qemu-aarch64` wrapper 与 `RVIFM_IMAGE_PROTOCOL_QUERY=0`。
+- 编号检查：TASKS 已有 `M99` Termux 窄屏适配，本批取空闲号 `ANDROID-TERMUX-1`（无 M 编号冲突，STATE 阶段上界仍为 M126）。

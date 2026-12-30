@@ -169,6 +169,7 @@
 | S4（缩略图网格） | 网格小图解码按网格逻辑 | 不适用 |
 | frecency 预览（`w`） | 只显示元数据（尺寸、格式），不渲染本体 | 后台解析 |
 
+- **Android/Termux 协议查询默认关闭（ANDROID-TERMUX-1 / AT-2）**：`cfg(target_os = "android")` 或 `$TERMUX_VERSION` 存在时不发起 `ratatui-image` 的 `Picker::from_query_stdio()` 探测，直接进入 halfblocks（避免 qemu/tmux 下吞掉首次按键；图片仍可正常 halfblocks 预览）；`RVIFM_IMAGE_PROTOCOL_QUERY=1|true|on` 可显式重新开启，`[preview] image_protocol_query=false` 或 env `0|false|off` 始终关闭。其余平台保持「默认查询一次 → halfblocks 回退」不变，不按终端硬编码协议分支。
 - S1 快速滚动时 preview worker 并发限流 ≤2（`PreviewSlot`），超限跳过本次 spawn，停下后下一帧补触发；旧请求 generation 不匹配即丢弃（§7）。
 - 流式压缩归档（tar.gz/xz/bz2/zst/deb）预览按 ARCHIVE-CONTRACT §8 分流：有索引（.idx/.bz2list）→ 成员列表；无索引 → 仅元数据，不解压（原 >64MB「归档较大」提示仅保留给非流式路径的同名护栏场景）。
 - 图片几何单元必须使用终端实际物理 cell 像素：优先 `TIOCGWINSZ`/`crossterm::terminal::window_size()` 的 `(ws_xpixel/cols, ws_ypixel/rows)`（tmux 下为 pane pty 的 window cell），不可用时回退 `Picker::font_size`；不得仅信 `CSI 16 t` 上报值（foot ≤1.16.2 在 Wayland 缩放下返回 `cell/scale`，foot 1.17 起改为未缩放）。终端缩放/缩放改变 cell 像素尺度后须失效图片/PDF `ThreadPreview` 缓存并按新尺度重编码；小图不放大居中、大图等比完整适配视口不变。

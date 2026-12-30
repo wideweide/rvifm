@@ -2871,3 +2871,10 @@
 - [x] FEAT-FISH-HISTORY-1 解析 `~/.local/share/fish/fish_history`（`when:` 时间戳），接入 `read_all_commands`/`record_new_commands`/`rvifm cmd` 实时读取（见 SPEC FH-1 / FRECENCY-CONTRACT §10；2026-12-30 完成：`fix_fish_history_1_parses_cmd_and_when`）。
 - [x] FEAT-SHELL-JR-1 `rvifm init` 增 `jr` 函数 + `Ctrl-T`/可选 `Ctrl-R` 已绑定检测提示（见 SPEC JR-1 / FRECENCY-CONTRACT §10；2026-12-30 完成：`fix_shell_jr_1_all_shells_expose_jr_and_guard_bindings`，bash/fish 脚本语法与冲突提示实机验证）。
 - [x] FEAT-CMD-SORT-TOGGLE-1 `rvifm cmd` 交互态 `M`/`Ctrl-R` 切 frecency ↔ 时间倒序 + 预览完整命令行/统计（见 SPEC CST-1 / FRECENCY-CONTRACT §3.4/§10；2026-12-30 完成：`fix_cmd_sort_toggle_1_switches_frecency_and_time`）。
+
+## ANDROID-TERMUX-1 — Android/Termux 原生运行（2026-12-30 用户实测蒸馏；见 SPEC / NOTES 同名节）
+
+- [x] ANDROID-TERMUX-1-1 文档先行：SPEC/VIEW-CONTRACT/ACCEPTANCE §305/PLAN/NOTES 登记与决策（见 SPEC AT-1..4；2026-12-30 完成）。
+- [ ] ANDROID-TERMUX-1-2 Android/Termux 图片协议查询默认 halfblocks + 显式 env 覆盖与回归（见 SPEC AT-2）。
+- [ ] ANDROID-TERMUX-1-3 release CI 新增 `aarch64-linux-android` PIE 目标、ELF 断言与归档数 4（见 SPEC AT-1）。
+- [ ] ANDROID-TERMUX-1-4 README/GUIDE/help Termux 原生与 `qemu-aarch64` wrapper 说明 + 文档同步（见 SPEC AT-3/AT-4）。

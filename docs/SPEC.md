@@ -5095,3 +5095,19 @@ append_rules = [
 **OUT_OF_SCOPE**
 - **B4（用户裁决，2026-12-30）**：不新增 shell `preexec` 实时 `record --topic cmd` hook；保持 `record` 唯一写入入口与既有 TUI/CLI 写入语义不变。
 - 不为命令模式引入 100–150ms 防抖定时器或后台查询线程；不给 `pick` 增加 `--topic cmd`。
+
+## ANDROID-TERMUX-1 — Android/Termux 原生运行（2026-12-30 用户实测蒸馏；见 NOTES 同名节）
+
+**背景**：Android 16（API 36）/ Termux 下 Release 的 `aarch64-unknown-linux-musl` 静态二进制为 ET_EXEC（无 `INTERP`），Android 10+ 的 `/system/bin/linker64` 拒绝加载（`./rvifm --version` → `unexpected e_type: 2`）。PRoot 下 TUI 报 `Os { code: 38, Unsupported }`；`qemu-aarch64` wrapper 可运行但 TCG 有性能损耗，且默认 `[preview] image_protocol_query = true` 时 `ratatui-image` 的 `Picker::from_query_stdio()` 在 qemu + tmux 下吞掉首次按键。
+
+**MUST**
+1. **AT-1 `aarch64-linux-android` 发布目标**：release CI 新增 Android aarch64 matrix 腿，用 Android NDK（API 24+）交叉编译，产出 PIE（ET_DYN + `INTERP`）归档 `rvifm-<tag>-android-aarch64.tar.gz`；ELF 断言检查 ARM aarch64、ET_DYN、16KB 页对齐（兼容 Android 15/16 内核）；`release-checksums` 归档数 3 → 4。发布摘要/README 说明 Android/Termux 直接运行方式。
+2. **AT-2 Android/Termux 图片协议查询默认关闭**：`cfg(target_os = "android")` 或 `TERMUX_VERSION` 存在时，`ImageEngine::detect_deferred` 默认直接 halfblocks，避免协议查询吞掉首次按键；显式 `RVIFM_IMAGE_PROTOCOL_QUERY=1|true|on` 可重新开启，配置 `image_protocol_query=false` 或 env `0|false|off` 始终关闭，普通平台默认行为不变；VIEW-CONTRACT §4 同步。
+3. **AT-3 Termux 兼容说明**：README/GUIDE/help 记录 v1.7.0 及更早 musl aarch64 归档的 `qemu-aarch64` wrapper 用法与 `RVIFM_IMAGE_PROTOCOL_QUERY=0` 规避方式；现有 `termux-open` opener 示例保持可选。
+4. **AT-4 回归与文档**：纯函数覆盖平台默认关闭、显式 env 开启、配置与 env 关闭优先级；同步 VIEW-CONTRACT/SPEC/ACCEPTANCE §305/NOTES/TASKS/STATE/PLAN；L0 全过；真实 Android/Termux 设备验证与下次 tag 发布 ELF 断言列为人工 deferred。
+
+**OUT_OF_SCOPE**
+- 不修复 PRoot 下的 ENOSYS（疑似 crossterm/mio syscall 与 PRoot seccomp 交互，非项目可控）。
+- 不把现有 musl aarch64 静态构建改为 static-pie（Android linker 接受度需真机实测，留后续评估）。
+- 不为特定终端写硬编码图形协议分支；协议差异仍由 `ratatui-image` 决定，本批仅调整「是否发起查询」的平台默认值。
+- 不把 Android NDK / `cargo-ndk` 加入编译期或运行期依赖（仅 CI 发布工具链）。

@@ -3090,3 +3090,9 @@
 ## 304. FEAT-CMD-SORT-TOGGLE-1 — cmd 排序切换与预览（见 SPEC CST-1 / FRECENCY-CONTRACT §3.4/§10）
 
 - [x] CST-1 `rvifm cmd` 交互态 `M`/`Ctrl-R` 切 frecency ↔ 时间倒序，预览完整命令行与统计（`fix_cmd_sort_toggle_1_switches_frecency_and_time`；2026-12-30 完成）。
+
+## 305. ANDROID-TERMUX-1 — Android/Termux 原生运行（见 SPEC ANDROID-TERMUX-1 / VIEW-CONTRACT §4）
+
+- [x] AT-2 Android/Termux 默认不做图片协议查询、直接 halfblocks；`RVIFM_IMAGE_PROTOCOL_QUERY=1|true|on` 显式开启，`image_protocol_query=false` 与 `0|false|off` 始终关闭，其余平台默认不变（纯函数回归）。
+- [x] AT-3 README 平台支持、GUIDE 安装与 `:help` 记录 Android aarch64 归档原生运行及旧版 musl 归档的 `qemu-aarch64` wrapper、`RVIFM_IMAGE_PROTOCOL_QUERY=0` 用法。
+- [x] AT-1/AT-4 release CI 增加 `aarch64-linux-android` PIE（ET_DYN + INTERP + 16KB 页对齐）腿、ELF 断言与 4 归档校验；**真实 Android/Termux 设备执行与下次 tag 发布产物核验为人工验收 deferred**。
