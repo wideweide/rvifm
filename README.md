@@ -28,6 +28,7 @@
 | [docs/NOTES.md](docs/NOTES.md) | 关键决策、取舍、已放弃方案与待定事项 |
 | [docs/REVIEW.md](docs/REVIEW.md) | 全面评估报告（合规、缺陷、优化点与整改建议） |
 | [docs/COMPARISON.md](docs/COMPARISON.md) | 功能覆盖自评（rvifm 侧盘点；非竞品基准，不列竞品评级） |
+| [CONTRIBUTING.md](CONTRIBUTING.md) / [CONTRIBUTING.en.md](CONTRIBUTING.en.md) | 贡献者入口（开发环境 / L0 门禁 / 任务流程 / 硬约束） |
 | [README.en.md](README.en.md) | English overview（派生视图；中文为唯一事实源） |
 
 ## 为什么做这个

@@ -69,7 +69,8 @@ No Vim script engine, no plugin system, no FUSE or `archivemount`, no fzf or SQL
 - [README.md](README.md) — Chinese canonical overview
 - [docs/GUIDE.md](docs/GUIDE.md) / [docs/GUIDE.en.md](docs/GUIDE.en.md) — user manual
 - [AGENTS.md](AGENTS.md) — execution protocol (Chinese)
-- [docs/SPEC.md](docs/SPEC.md) / [docs/COMPARISON.md](docs/COMPARISON.md) — requirements and capability self-assessment
+- [docs/SPEC.md](docs/SPEC.md) / [docs/COMPARISON.md](docs/COMPARISON.md) / [docs/COMPARISON.en.md](docs/COMPARISON.en.md) — requirements and capability self-assessment
+- [CONTRIBUTING.md](CONTRIBUTING.md) / [CONTRIBUTING.en.md](CONTRIBUTING.en.md) — contributor entry (dev setup, L0 gate, workflow, hard constraints)
 
 ## License
 
