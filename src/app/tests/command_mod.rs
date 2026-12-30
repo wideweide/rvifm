@@ -2482,3 +2482,18 @@ fn fix_cmd_scores_cache_1_filters_from_memory_snapshot() {
     state.refresh_cmd_scores();
     assert!(state.cmd_scores_cache.is_some());
 }
+
+#[test]
+fn fix_cmd_s4_exec_1_enter_without_candidate_submits() {
+    use crate::app::{CmdInput, s4_enter_decision};
+    assert_eq!(s4_enter_decision(None, false), (None, CmdInput::Submit));
+    assert_eq!(s4_enter_decision(None, true), (None, CmdInput::Submit));
+    assert_eq!(
+        s4_enter_decision(Some("--dry-run"), false),
+        (Some("--dry-run ".to_owned()), CmdInput::Continue)
+    );
+    assert_eq!(
+        s4_enter_decision(Some("--dry-run"), true),
+        (None, CmdInput::Submit)
+    );
+}

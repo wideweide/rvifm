@@ -738,6 +738,18 @@ pub(crate) fn command_enter_decision(
     (filled, enter_s4, ctrl)
 }
 
+/// FIX-CMD-S4-EXEC-1：S4 `Enter` 纯决策——有选中参数则填充（尾随空格）并继续编辑，
+/// 无选中候选则直接执行输入行；`Ctrl-Enter` 始终直接执行。
+pub(crate) fn s4_enter_decision(selected: Option<&str>, ctrl: bool) -> (Option<String>, CmdInput) {
+    if ctrl {
+        return (None, CmdInput::Submit);
+    }
+    match selected {
+        Some(value) => (Some(format!("{value} ")), CmdInput::Continue),
+        None => (None, CmdInput::Submit),
+    }
+}
+
 /// 输入行在命令名之后已有参数文本（首词之后还存在非空白字符）。纯函数便于测试。
 pub(crate) fn command_line_has_args(input: &str) -> bool {
     input
@@ -3319,15 +3331,17 @@ fn run_with_initial_mode(
                                     arg.navigate(true);
                                     Some(CmdInput::Continue)
                                 }
+                                // FIX-CMD-S4-EXEC-1：Ctrl-Enter 直接执行；普通 Enter 在
+                                // 无选中参数候选时直接执行当前输入行（Vim 直觉：不强制填参数）。
                                 KeyCode::Enter => {
-                                    if let Some(value) = arg.selected().map(str::to_owned) {
+                                    let (fill, action) = s4_enter_decision(arg.selected(), ctrl);
+                                    if let Some(value) = fill {
                                         input.push_str(&value);
-                                        input.push(' ');
                                     }
                                     if let Some(c) = comp.as_mut() {
                                         c.arg = None;
                                     }
-                                    Some(CmdInput::Continue)
+                                    Some(action)
                                 }
                                 KeyCode::Esc => {
                                     if let Some(c) = comp.as_mut() {

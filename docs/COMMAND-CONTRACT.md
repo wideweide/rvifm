@@ -156,7 +156,7 @@
 （独立覆盖层，`Clear` 其区域并铺满 surface，使用底栏承载，STATUSLINE-CONTRACT 不
 渲染此覆盖层的三段式状态栏）。S4 允许的提示条目：
 
-> `↑↓/j/k 选择参数 · Enter 填充 · Esc 返回 · Ctrl-C 取消`
+> `↑↓/j/k 选择参数 · Enter 填充/无候选执行 · Ctrl-Enter 执行 · Esc 返回 · Ctrl-C 取消`
 
 其它状态的操作提示（Enter 填充/直接执行、Esc 进入 Normal 等）不在状态栏中段展示，
 由 SPEC 的键位定义直接描述，用户通过试错或 tutor 掌握。

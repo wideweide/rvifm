@@ -3074,3 +3074,7 @@
 ## 300. FIX-CMD-SCORES-CACHE-1 — cmd 分数内存快照（见 SPEC FCSC-1 / COMMAND-CONTRACT §13）
 
 - [x] FCSC-1 进入命令模式与命令执行后刷新只读快照，每键过滤不读 redb（`fix_cmd_scores_cache_1_filters_from_memory_snapshot`；2026-12-30 完成）。
+
+## 301. FIX-CMD-S4-EXEC-1 / FIX-CMD-SPEC-CLARIFY-1 — S4 直接执行与契约澄清（见 SPEC S4E-1/CLARIFY-1 / COMMAND-CONTRACT §13）
+
+- [x] S4E-1 S4 `Enter` 无参数候选直接执行原文、`Ctrl-Enter` 放行；CLARIFY-1 契约明确补全同源 cmd 评分（`fix_cmd_s4_exec_1_enter_without_candidate_submits`；2026-12-30 完成）。

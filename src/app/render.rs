@@ -5479,7 +5479,7 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                 Some(c) if c.arg.is_some() => (
                     "COMMAND ARGS",
                     ":",
-                    " ↑↓/j/k 选择参数 · Enter 填充 · Esc 返回 · Ctrl-C 取消",
+                    " ↑↓/j/k 选择参数 · Enter 填充/无候选执行 · Ctrl-Enter 执行 · Esc 返回 · Ctrl-C 取消",
                 ),
                 Some(c) if c.normal => {
                     let visual = c.visual.is_some() || !c.tags.is_empty();
