@@ -393,3 +393,7 @@
 
 - 右栏目录列表当前匹配使用与左栏同源的 `query_match_style(is_current)`（CurSearch 橙底黑字+BOLD+UNDERLINED），其它匹配用 Search 黄底黑字。
 - `o`/frecency 与 `O`/`:find` 的长路径按显示预算截断时须保证查询命中片段完整可见（行首 `...`、smart-case 同 `match_range`），无命中回退 `clip_name`。
+
+## 15. 视口语法状态预热（FIX-SYNTAX-WARMUP-1，2026-12-30）
+
+- 文本查看器滚动后视口首行非第 1 行时，须用视口前最多 2000 行推进 syntect 跨行状态（HTML `<script>` → 内嵌 JS 等），再渲染可见行，保证滚动后语法高亮不消失；缓存全文缺失时回退 `ViewportText` 有限读取；超大单行仍仅高亮可见窗口（上限 4096 字符）。

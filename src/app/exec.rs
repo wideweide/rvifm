@@ -48,6 +48,88 @@ pub(crate) fn tmux_window_args_with_dir(cmd: &str, dir: &std::path::Path) -> Vec
     tmux_window_args_with_title(cmd, dir, None)
 }
 
+/// EXTERNAL-TITLE-2：通用新窗口标题推断——从命令字符串解析实际程序与目标名，
+/// 生成 `<程序>-<目标名>`（过长截断），无需为 opencode/vim/pi 等逐个硬编码。
+/// 例：`opencode` → `opencode-<目录名>`；`vim a/b/yzw-login.html` → `vim-yzw-login.html`；
+/// `sh -c 'pi'` → `pi-<目录名>`；`sudo -n docker ps` → `docker-<目录名>`。
+pub(crate) fn infer_external_title(cmd: &str, dir: &std::path::Path) -> String {
+    let mut tokens: Vec<String> = cmd
+        .split_whitespace()
+        .map(|s| s.trim_matches(|c| c == '\'' || c == '"').to_owned())
+        .filter(|s| !s.is_empty())
+        .collect();
+    // 跳过前导环境变量赋值（FOO=bar）与 sudo 及其选项。
+    while tokens
+        .first()
+        .is_some_and(|t| t.contains('=') && !t.starts_with('-'))
+    {
+        tokens.remove(0);
+    }
+    if tokens.first().is_some_and(|t| t == "sudo") {
+        tokens.remove(0);
+        while tokens.first().is_some_and(|t| t.starts_with('-')) {
+            tokens.remove(0);
+        }
+    }
+    // 解开 sh/bash/zsh/fish -c '<inner>' 包装，取内部真实命令。
+    if tokens.len() >= 3
+        && matches!(tokens[0].as_str(), "sh" | "bash" | "zsh" | "fish" | "dash")
+        && tokens[1] == "-c"
+    {
+        tokens = tokens[2..]
+            .join(" ")
+            .split_whitespace()
+            .map(|s| s.trim_matches(|c| c == '\'' || c == '"').to_owned())
+            .filter(|s| !s.is_empty())
+            .collect();
+    }
+    let Some(first) = tokens.first() else {
+        let fallback = dir
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "rvifm".to_owned());
+        return clip_external_title(fallback);
+    };
+    let program = first
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or(first)
+        .trim_end_matches(".exe")
+        .to_owned();
+    let target = tokens[1..].iter().find_map(|arg| {
+        // 仅路径/文件名形态的参数作为目标名（避免把 `docker ps` 的 `ps` 当文件名）。
+        if arg.starts_with('-')
+            || arg.contains('=')
+            || !(arg.contains('/') || arg.contains('\\') || arg.contains('.'))
+        {
+            return None;
+        }
+        std::path::Path::new(arg)
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+    });
+    let tail = target.unwrap_or_else(|| {
+        dir.file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    });
+    let title = if tail.is_empty() {
+        program
+    } else {
+        format!("{program}-{tail}")
+    };
+    clip_external_title(title)
+}
+
+pub(crate) fn clip_external_title(title: String) -> String {
+    let chars: Vec<char> = title.chars().collect();
+    if chars.len() <= 40 {
+        title
+    } else {
+        chars[..40].iter().collect()
+    }
+}
+
 /// EXT-TITLE-1：带标题的 tmux 新窗口参数——`-n <title>` 先于 `sh -c` 生效。
 pub(crate) fn tmux_window_args_with_title(
     cmd: &str,
@@ -111,7 +193,24 @@ pub(crate) fn git_tui_for_dir(
         return Err("gitui: 当前目录不在 git 仓库中".to_owned());
     }
     match crate::git::find_git_tui() {
-        Some(bin) => Ok(run_external_target_with_dir_title(ui, bin, &dir, Some(bin))),
+        Some(bin) => {
+            // EXTERNAL-TITLE-2：`gi` 标题为 `<实际 git TUI>-<起点 basename>`。
+            let tail = dir
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let title = if tail.is_empty() {
+                bin.to_owned()
+            } else {
+                clip_external_title(format!("{bin}-{tail}"))
+            };
+            Ok(run_external_target_with_dir_title(
+                ui,
+                bin,
+                &dir,
+                Some(&title),
+            ))
+        }
         None => {
             Err("gitui: 未找到 git TUI（PATH 探测 gitui / ziggity / lazygit 均失败）".to_owned())
         }
@@ -168,6 +267,12 @@ fn run_external_target_with_and_dir_title(
     }
     let dir = safe_external_dir(dir);
     let dir = dir.as_path();
+    // EXTERNAL-TITLE-2：未显式指定标题时按命令通用推断 <程序>-<目标名>，
+    // 先于 shell/fish 启动生效，避免新窗口停留在 "fish" 等通用标题。
+    let derived = title
+        .map(str::to_owned)
+        .unwrap_or_else(|| infer_external_title(cmd, dir));
+    let title = Some(derived.as_str());
     if cfg.terminal_in_new_window {
         match mux {
             Some(MuxKind::Tmux) => {
@@ -192,15 +297,7 @@ fn run_external_target_with_and_dir_title(
                 // M48-1：screen 新窗口先 cd 到焦点目录，再切到下一个窗口激活。
                 let wrapped = format!("cd {} && {cmd}", shell_quote(&dir.to_string_lossy()));
                 let out = std::process::Command::new("screen")
-                    .args([
-                        "-X",
-                        "screen",
-                        "-t",
-                        title.unwrap_or("rvifm"),
-                        "sh",
-                        "-c",
-                        &wrapped,
-                    ])
+                    .args(["-X", "screen", "-t", derived.as_str(), "sh", "-c", &wrapped])
                     .stdout(std::process::Stdio::null())
                     .stderr(std::process::Stdio::null())
                     .status();
@@ -240,6 +337,37 @@ pub(crate) fn run_external_current_result(
     }
 }
 
+/// EXTERNAL-TITLE-2：当前 pane 执行 `:!` / 外部命令前，由 rvifm 主动设置复用器
+/// 窗口标题（`<程序>-<目标名>`），避免依赖 fish 等 shell 的 OSC 标题回写。
+/// 单测不触碰宿主 tmux/screen 状态。
+fn set_current_pane_title(cmd: &str, dir: &std::path::Path) {
+    #[cfg(not(test))]
+    {
+        let title = infer_external_title(cmd, dir);
+        match detect_mux() {
+            Some(MuxKind::Tmux) => {
+                let _ = std::process::Command::new("tmux")
+                    .args(["rename-window", &title])
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null())
+                    .status();
+            }
+            Some(MuxKind::Screen) => {
+                let _ = std::process::Command::new("screen")
+                    .args(["-X", "title", &title])
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null())
+                    .status();
+            }
+            None => {}
+        }
+    }
+    #[cfg(test)]
+    {
+        let _ = (cmd, dir);
+    }
+}
+
 /// AUDIT-7：挂起 TUI 执行外部命令并恢复（`:!` 当前 pane 与 block=true
 /// opener 共用）。`ratatui::init()` 重建终端（旧终端随 restore 弃用），
 /// 返回新终端与新状态栏消息。
@@ -248,6 +376,7 @@ pub(crate) fn suspend_execute(
     dir: &std::path::Path,
     mouse_capture: bool,
 ) -> (ratatui::DefaultTerminal, Option<String>) {
+    set_current_pane_title(cmd, dir);
     ratatui::restore();
     // M118-15：外部命令在焦点栏当前目录执行（此前继承进程启动目录）。
     #[cfg(unix)]
@@ -284,7 +413,17 @@ pub(crate) fn edit_file_external(
         "{editor} {}",
         crate::opener::shell_quote(&path.to_string_lossy())
     );
-    match run_external_target_with_dir_title(ui, &cmd, &dir, Some(&editor)) {
+    // EXTERNAL-TITLE-2：编辑标题 `<编辑器>-<文件名>`（过长截断）。
+    let file_tail = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let title = if file_tail.is_empty() {
+        editor.clone()
+    } else {
+        clip_external_title(format!("{editor}-{file_tail}"))
+    };
+    match run_external_target_with_dir_title(ui, &cmd, &dir, Some(&title)) {
         ExternalRun::Multiplexer(m) => Some(if m.is_empty() {
             format!("已在新窗口编辑 {}", path.display())
         } else {

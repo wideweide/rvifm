@@ -2529,7 +2529,17 @@ pub(crate) fn frec_pane_key(
                         *msg = Some("gi: 该条目不在 git 仓库中".to_owned());
                     } else if let Some(bin) = crate::git::find_git_tui() {
                         let cfg = state.config.ui.clone();
-                        match run_external_target_with_dir_title(&cfg, bin, &probe, Some(bin)) {
+                        // EXTERNAL-TITLE-2：`gi` 标题 `<git TUI>-<basename>`。
+                        let tail = probe
+                            .file_name()
+                            .map(|n| n.to_string_lossy().into_owned())
+                            .unwrap_or_default();
+                        let title = if tail.is_empty() {
+                            bin.to_owned()
+                        } else {
+                            crate::app::exec::clip_external_title(format!("{bin}-{tail}"))
+                        };
+                        match run_external_target_with_dir_title(&cfg, bin, &probe, Some(&title)) {
                             ExternalRun::Multiplexer(m) => {
                                 if !m.is_empty() {
                                     *msg = Some(m);

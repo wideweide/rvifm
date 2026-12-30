@@ -2844,3 +2844,9 @@
 - [x] FIX-RIGHT-CURMATCH-1-1 右栏当前匹配改用 `query_match_style(is_current)`（见 SPEC RCM-1；2026-12-30 完成：`fix_right_pane_current_match_is_bold_underlined`）。
 - [x] FIX-PATH-MATCH-FIT-1-1 `path_match_fit` 用于 `o`/`O` 长路径裁剪保留命中（见 SPEC PMF-1；2026-12-30 完成：`fix_path_match_fit_keeps_tail_match_visible`）。
 - [x] FIX-RIGHT-CURMATCH-2 回归与 VIEW/SEARCH-CONTRACT/SPEC/ACCEPTANCE §296/NOTES/TASKS/STATE/PLAN 同步，L0 全过（2026-12-30）。
+
+## EXTERNAL-TITLE-2 + FIX-SYNTAX-WARMUP-1 — 通用外部标题与视口语法状态预热（2026-12-30；见 SPEC / NOTES 同名节）
+
+- [x] EXTERNAL-TITLE-2-1 `infer_external_title` 通用解析 + 40 字符截断，`gi`/`e`/`:!`/新窗口标题先行（见 SPEC ET2-1/2；2026-12-30 完成：`external_title_2_generic_inference_and_truncation`）。
+- [x] FIX-SYNTAX-WARMUP-1-1 视口前 ≤2000 行预热 syntect 跨行状态（见 SPEC SW-1；2026-12-30 完成：`fix_syntax_warmup_1_html_js_state_after_scroll`）。
+- [x] EXTERNAL-TITLE-2-2 回归与 VIEW-CONTRACT/SPEC/ACCEPTANCE §297/NOTES/TASKS/STATE/PLAN 同步，L0 全过（2026-12-30）。

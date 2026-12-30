@@ -16,3 +16,25 @@ fn ext_title_1_tmux_screen_title_before_command() {
         crate::app::exec::tmux_window_args_with_dir("pwd", std::path::Path::new("/tmp/repo"));
     assert_eq!(no_title[1], "-c", "未指定标题时保持原参数形态");
 }
+
+#[test]
+fn external_title_2_generic_inference_and_truncation() {
+    use crate::app::exec::infer_external_title;
+    let dir = std::path::Path::new("/home/dlt/Source/rvifm");
+    assert_eq!(infer_external_title("opencode", dir), "opencode-rvifm");
+    assert_eq!(
+        infer_external_title("vim src/main/resources/templates/yzw-login.html", dir),
+        "vim-yzw-login.html"
+    );
+    assert_eq!(infer_external_title("sh -c 'pi'", dir), "pi-rvifm");
+    assert_eq!(
+        infer_external_title("FOO=1 sudo -n docker ps", dir),
+        "docker-rvifm"
+    );
+    let long = infer_external_title(
+        "opencode /very/long/path/with/many/segments/that/exceeds/the/window/title/limit/file.txt",
+        dir,
+    );
+    assert!(long.chars().count() <= 40, "{long}");
+    assert!(long.starts_with("opencode-"), "{long}");
+}

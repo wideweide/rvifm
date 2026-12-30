@@ -3054,3 +3054,8 @@
 
 - [x] RCM-1 右栏目录列表当前匹配 CurSearch + BOLD + UNDERLINED，与左栏一致（`fix_right_pane_current_match_is_bold_underlined`；2026-12-30 完成）。
 - [x] PMF-1 `o`/`O` 长路径裁剪保留命中片段并能高亮（`fix_path_match_fit_keeps_tail_match_visible`；2026-12-30 完成）。
+
+## 297. EXTERNAL-TITLE-2 / FIX-SYNTAX-WARMUP-1 — 通用外部标题与语法状态预热（见 SPEC 同名节 / VIEW-CONTRACT §15）
+
+- [x] ET2-1/2 `infer_external_title` 覆盖 `opencode`/`vim <path>`/`sh -c 'pi'`/`sudo` 与超长截取，`gi`/`:!`/新窗口标题先行（`external_title_2_generic_inference_and_truncation`；2026-12-30 完成）。
+- [x] SW-1 HTML `<script>` 跨行状态在视口首行第 11 行仍保留语法高亮（`fix_syntax_warmup_1_html_js_state_after_scroll`；2026-12-30 完成）。

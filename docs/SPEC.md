@@ -5059,3 +5059,11 @@ append_rules = [
 1. **RCM-1 右栏当前匹配两级样式**：右栏目录列表当前匹配使用 `query_match_style(true)`（CurSearch 橙底黑字+BOLD+UNDERLINED），其它匹配用 `query_match_style(false)`，与左栏一致。
 2. **PMF-1 长路径裁剪保命中**：`o`/frecency 与 `O`/`:find` 结果长路径按预算截断时用 `path_match_fit`（smart-case 命中范围完整可见，行首补 `...`；无命中回退 `clip_name`），避免末尾 `yzw-login.html` 的 `yzw` 被裁掉且无法高亮。
 3. **回归与文档**：TestBackend/纯函数覆盖右栏 BOLD|UNDERLINED 与长路径命中可见；同步 VIEW/SEARCH-CONTRACT、SPEC、ACCEPTANCE §296、NOTES/TASKS/STATE/PLAN；L0 全过。
+
+## EXTERNAL-TITLE-2 / FIX-SYNTAX-WARMUP-1 — 通用外部窗口标题与视口语法状态预热（2026-12-30）
+
+**MUST**
+1. **ET2-1 通用标题推断**：`infer_external_title(cmd, dir)` 从命令解析实际程序与目标名生成 `<程序>-<目标名>`（跳过环境变量赋值与 sudo、解开 `sh/bash/zsh/fish -c`，目标名仅取路径/文件名形态参数，否则回退起始目录 basename），超过 40 字符截断；禁止为 opencode/vim/pi/ziggity 等逐个硬编码。
+2. **ET2-2 标题先行**：新窗口沿用 `tmux new-window -n` / `screen -X screen -t` 在命令前生效；`:!` 挂起当前 pane 前调用 `tmux rename-window` / `screen -X title` 提前设置窗口标题；`gi` 使用 `<实际 git TUI>-<起点 basename>`，`e` 使用 `<编辑器>-<文件名>`。
+3. **SW-1 语法状态预热**：文本查看器视口起点非第 1 行时，先用视口前有限行（`SYNTAX_WARMUP_LIMIT = 2000`）推进 syntect 跨行状态（如 HTML `<script>` → JS），再渲染可见行；缓存全文缺失时回退 `ViewportText` 读取；超大单行仅渲染/高亮可见窗口（FIX-LONG-LINE-PERF-1 上限保持不变）。
+4. **回归与文档**：覆盖通用标题推断与截断、滚动后多 token 语法高亮；同步 VIEW/SPEC/ACCEPTANCE §297/NOTES/TASKS/STATE/PLAN；L0 全过。

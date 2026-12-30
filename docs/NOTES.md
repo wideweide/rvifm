@@ -5661,3 +5661,10 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 **人工反馈与根因**：
 1. 右栏目录列表当前匹配未 BOLD/UNDERLINED：`src/app/preview.rs` 右栏渲染硬编码 `query_match_style(false)`，左栏则用 `query_match_style(!tab.on_parent_row && idx == tab.cursor)`。改为与左栏同源条件。
 2. `o`/`O` 搜索 `yzw` 命中长路径 `.../templates/yzw-login.html` 时高亮 `yzw` 被裁掉：frecency 列表与 LiveFind find 分支先用 `clip_name`  middle 截断路径再 `highlight_query_spans_styled`，尾部命中被截。新增 `path_match_fit(path, query, budget)`（smart-case 同 `match_range`）：按预算窗口保留完整命中片段并在行首补 `...`，无命中回退 `clip_name`；`o` 与 `O` 共用。
+
+### 2026-12-30 EXTERNAL-TITLE-2 / FIX-SYNTAX-WARMUP-1
+
+**用户反馈与方案**：
+1. `gi` 标题应体现实际 git TUI（如 `ziggity`）与起点目录名；`!` 执行外部命令时 fish 等 shell 的 OSC 标题会把 tmux 窗口改回 `fish`，而 rvifm 未提前设标题。
+   - **通用方案（不硬编码程序）**：`infer_external_title(cmd, dir)` 从命令字符串解析「实际程序 + 目标文件名/路径 basename」，跳过前导 `FOO=bar` 与 `sudo`，解开 `sh/bash/zsh/fish -c` 包装；`opencode` → `opencode-<basename>`、`vim a/b/yzw-login.html` → `vim-yzw-login.html`、`sh -c 'pi'` → `pi-<basename>`；总长超过 40 字符截断，避免长命令撑爆窗口标题。新窗口 `tmux new-window -n <title>` / `screen -X screen -t <title>` 先行生效；`:!` 挂起前调用 `tmux rename-window` / `screen -X title` 提前设置当前 pane 标题；`gi` 显式传 `<实际 git TUI>-<起点 basename>`，`e` 显式传 `<编辑器>-<文件名>`。
+2. `yzw-login.html` 按 `j` 滚动到视口首行第 11 行时语法高亮消失：**并非虚拟显示不可解**，根因是 `render_text_viewer_lines` 仅用视口内首行初始化 `Highlighter::for_path`，丢失 HTML `<script>` → 内嵌 JS 的跨行 parse 状态。修复：从缓存全文（或 `ViewportText`）取视口前最多 2000 行喂入 highlighter 预热状态，限制上限避免大文件每帧 O(N)；超大单行仍按 FIX-LONG-LINE-PERF-1 限制至多 4096 字符高亮，不牺牲性能。

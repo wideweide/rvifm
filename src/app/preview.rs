@@ -436,6 +436,7 @@ fn render_pdf_waiting(
             inner,
             &occ,
             None,
+            syntax_warmup(lines, scroll),
         );
         return;
     }
@@ -476,6 +477,7 @@ fn render_pdf_fallback(
                 inner,
                 &occ,
                 None,
+                syntax_warmup(lines, scroll),
             );
             return;
         }
@@ -775,7 +777,17 @@ pub(crate) fn render_view_path(
                 .saturating_add(inner.height.max(1) as usize)
                 .min(plain_all.len());
             let slice = plain_all[scroll..end].to_vec();
-            render_text_viewer_lines(frame, &path, &slice, scroll, &viewer, inner, &occ, None);
+            render_text_viewer_lines(
+                frame,
+                &path,
+                &slice,
+                scroll,
+                &viewer,
+                inner,
+                &occ,
+                None,
+                &[],
+            );
         } else {
             crate::app::metadata_panel::render_metadata_panel(
                 frame, state, &path, inner, show_path,
@@ -984,6 +996,12 @@ pub(crate) fn render_view_path(
             .unwrap_or(0),
         meta.as_ref().map(|m| m.len()).unwrap_or(0),
     );
+    // FIX-SYNTAX-WARMUP-1：缓存全文行用于语法状态预热（不参与视口行拷贝）。
+    let cached_full: Option<std::sync::Arc<Vec<String>>> = state
+        .text_preview_cache
+        .try_borrow_mut()
+        .ok()
+        .and_then(|mut cache| cache.get_cloned(&key));
     // M83-1：文本一律视口渲染，不再「快速截断 → 获焦全量」。
     let query = viewer.query.as_deref().unwrap_or("");
     let (lines, base_line, occurrences): (Vec<String>, usize, Vec<(usize, usize, usize)>) =
@@ -1000,12 +1018,7 @@ pub(crate) fn render_view_path(
                 .collect();
             (view_lines, base, occ)
         } else {
-            let cached: Option<std::sync::Arc<Vec<String>>> = state
-                .text_preview_cache
-                .try_borrow_mut()
-                .ok()
-                .and_then(|mut cache| cache.get_cloned(&key));
-            let parsed = if let Some(hit) = cached {
+            let parsed = if let Some(hit) = cached_full.clone() {
                 hit
             } else {
                 let text = std::fs::read(&path)
@@ -1057,6 +1070,19 @@ pub(crate) fn render_view_path(
             })
             .collect();
         let occ = crate::tab::all_match_occurrences_with_base(&lines, query, start);
+        let base_phys = map.get(start).map(|(p, _)| *p).unwrap_or(start);
+        let warmup_owned: Vec<String> = if let Some(full) = cached_full.as_deref() {
+            syntax_warmup(full, base_phys).to_vec()
+        } else if let Some(view) = state
+            .viewport_text
+            .as_ref()
+            .filter(|v| v.path() == path.as_path())
+        {
+            let wstart = base_phys.saturating_sub(SYNTAX_WARMUP_LIMIT);
+            view.lines(wstart, base_phys - wstart, 4096)
+        } else {
+            Vec::new()
+        };
         render_text_viewer_lines(
             frame,
             &path,
@@ -1066,9 +1092,14 @@ pub(crate) fn render_view_path(
             inner,
             &occ,
             Some(&prefixes),
+            &warmup_owned,
         );
         return;
     }
+    let warmup: &[String] = cached_full
+        .as_deref()
+        .map(|full| syntax_warmup(full, base_line))
+        .unwrap_or(&[]);
     render_text_viewer_lines(
         frame,
         &path,
@@ -1078,6 +1109,7 @@ pub(crate) fn render_view_path(
         inner,
         &occurrences,
         None,
+        warmup,
     );
 }
 
@@ -1179,7 +1211,16 @@ pub(crate) fn wrap_plain_lines(
 /// Search/CurSearch 两级叠加），供普通文本、`.md` 与 PDF 文本回退共用。
 /// `occurrences` 为 `(全局行号, byte_start, byte_end)` 出现列表，`match_line`
 /// 为当前 occurrence 序号。
-#[allow(clippy::too_many_arguments)] // 统一文本查看器渲染参数（含软换行 gutter 前缀）
+/// FIX-SYNTAX-WARMUP-1：HTML `<script>` 等跨行语法状态需从视口前有限行推进；
+/// 限制预热行数避免大文件每帧 O(N)。
+const SYNTAX_WARMUP_LIMIT: usize = 2000;
+
+fn syntax_warmup(full: &[String], base: usize) -> &[String] {
+    let end = base.min(full.len());
+    &full[end.saturating_sub(SYNTAX_WARMUP_LIMIT)..end]
+}
+
+#[allow(clippy::too_many_arguments)] // 统一文本查看器渲染参数（含软换行 gutter 前缀与预热行）
 fn render_text_viewer_lines(
     frame: &mut Frame,
     path_for_syntax: &std::path::Path,
@@ -1189,12 +1230,18 @@ fn render_text_viewer_lines(
     inner: ratatui::layout::Rect,
     occurrences: &[(usize, usize, usize)],
     gutter_prefixes: Option<&[String]>,
+    warmup_lines: &[String],
 ) {
     let height = inner.height as usize;
     let width = inner.width as usize;
     let dark = crate::theme::active_variant() != opaline::schema::ThemeVariant::Light;
     let first = lines.first().map(String::as_str).unwrap_or("");
     let mut highlighter = crate::highlight::Highlighter::for_path(path_for_syntax, first, dark);
+    if let Some(h) = highlighter.as_mut() {
+        for line in warmup_lines {
+            let _ = h.highlight_line(line);
+        }
+    }
     let mut out: Vec<Line> = Vec::with_capacity(height);
     for (i, line) in lines.iter().take(height).enumerate() {
         let lineno = base_line + i;
@@ -1239,9 +1286,10 @@ fn render_text_viewer_lines(
         let display: String = line[h_byte..].chars().take(width).collect();
         // FIX-LONG-LINE-PERF-1：仅把视口可见字符窗口（加少量上下文）交给 syntect，
         // 不再对超大单行整行做语法高亮（否则每帧 O(行长度) 卡死）。
+        let hl_chars = width.saturating_add(32).clamp(512, 4096);
         let visible_end = line[h_byte..]
             .char_indices()
-            .nth(width.saturating_add(32))
+            .nth(hl_chars)
             .map(|(b, _)| h_byte + b)
             .unwrap_or(line.len());
         let mut content_spans: Vec<Span<'static>> = match highlighter.as_mut() {

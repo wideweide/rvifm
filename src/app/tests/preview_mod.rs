@@ -5621,3 +5621,52 @@ fn fix_grep_focus_1_preview_follows_focus_viewer() {
         "列表态与 Tab 进入预览态的标题/边框焦点样式应不同"
     );
 }
+
+#[test]
+fn fix_syntax_warmup_1_html_js_state_after_scroll() {
+    let _guard = crate::theme::TEST_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    crate::theme::reset_active();
+    let tmp = TempDir::new().unwrap();
+    let path = tmp.path().join("state.html");
+    let mut body = String::from("<!DOCTYPE html>\n<html>\n<script>\n");
+    for i in 0..30 {
+        body.push_str(&format!("const var_{i} = 'value_{i}';\n"));
+    }
+    body.push_str("</script>\n</html>\n");
+    fs::write(&path, &body).unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.config.preview.wrap_lines = false;
+    state.active_tab_mut().view_mode = true;
+    state.active_tab_mut().preview_focus = true;
+    state.active_tab_mut().viewer = Some(crate::tab::ViewerState {
+        path: Some(path.clone()),
+        scroll: 10, // 视口首行 = 第 11 行，纯视口起点会丢失 HTML/JS 跨行状态
+        line_count: 34,
+        total_lines: 34,
+        ..Default::default()
+    });
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 15)).unwrap();
+    terminal
+        .draw(|f| {
+            crate::app::preview::render_view_path(
+                f,
+                &state,
+                &path,
+                ratatui::layout::Rect::new(0, 0, 100, 15),
+                None,
+            )
+        })
+        .unwrap();
+    let buf = terminal.backend().buffer();
+    let colors: std::collections::HashSet<String> = (0..15u16)
+        .flat_map(|y| (8..95u16).map(move |x| (x, y)))
+        .filter(|(x, y)| buf[(*x, *y)].symbol() != " ")
+        .map(|(x, y)| format!("{:?}", buf[(x, y)].style().fg))
+        .collect();
+    assert!(
+        colors.len() >= 2 && !colors.contains("None"),
+        "滚动到第 11 行后应恢复 HTML/JS 语法高亮（多 token 着色）: {colors:?}"
+    );
+}
