@@ -261,3 +261,13 @@ ScoredEntry (运行时排序用)
 | `gi`（Normal） | 保持既有语义：基于当前结果目录向上查找 git 仓库并启动探测到的 git TUI（新窗口优先） |
 | `Esc`（Normal） | 两段式：存在 Visual 选区或 `state.frecency_tags` 时第一下仅清空它们（留在面板），再按 `Esc` 关闭面板；Visual 态 `v`/`Esc` 仅清 Visual、不清已提交 tags |
 | 关闭与新开 | Esc / Enter / `l` / 鼠标两击关闭面板及新开 `o`/`:recent`/`:j`/`:J` 面板均清零 `state.frecency_tags`，多选状态不跨会话残留 |
+
+## 10. CMD-UX-B1/B2/B3 — fish 历史、`jr` 与 `cmd` 排序切换（2026-12-30；见 SPEC FH-1/JR-1/CST-1）
+
+| 项 | 契约 |
+|---|---|
+| `§3.4 rvifm cmd` 数据源 | 实时读取 bash / zsh / fish 历史文件（fish：`~/.local/share/fish/fish_history`，`- cmd:` / `when:`），按 cmd topic frecency 分数加权；不依赖 TUI 启动批量导入；交互态 `M` / `Ctrl-R` 切换 frecency ↔ 时间倒序，预览显示完整命令行与 cmd 使用统计 |
+| `§3.6 rvifm init` 函数 | 新增 `jr [query]`：`rvifm cmd` 交互选择并把选中命令行插入当前输入行（不直接执行） |
+| `§3.6` 键绑定冲突 | `Ctrl-T` 与可选 `Ctrl-R`（`RVIFM_BIND_CTRL_R=1` 显式启用）绑定前检测当前绑定：已绑到非 rvifm 函数则 stderr 提示并跳过，不静默覆盖 fzf；脚本只输出、不写 rc、不交互阻塞 |
+| `§4` 函数表 | 追加 `jr [query]` |
+| 红线补充 | B4 明确不做：不新增 shell `preexec` 实时 `record --topic cmd` hook；`record` 仍是唯一写入入口，`pick`/`cmd` 纯只读不写 |

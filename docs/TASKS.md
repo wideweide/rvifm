@@ -2862,3 +2862,12 @@
 - [x] FIX-GI-TITLE-2-1 `git_tui_title` 取 `git_root_of` basename（见 SPEC GT-2；2026-12-30 完成：`external_title_2_git_tui_title_uses_git_root_basename`）。
 - [x] FIX-SYNTAX-STATE-CACHE-1-1 `SyntaxState` 导出/恢复 + `SyntaxStateCache` 增量推进 + 状态栏免克隆（见 SPEC SSC-1；2026-12-30 完成：`fix_syntax_state_cache_3_scroll_reuses_state_without_rewarm`）。
 - [x] FIX-GI-TITLE-2/SYNTAX-STATE-CACHE-1-2 回归与 VIEW-CONTRACT/SPEC/ACCEPTANCE §299/NOTES/TASKS/STATE/PLAN 同步，L0 全过（2026-12-30）。
+
+## CMD-UX-A + B1 + B2 + B3 — 命令输入、fish 历史、jr 与 cmd 排序（2026-12-30 用户确认；见 SPEC / NOTES 同名节；B4 明确不做）
+
+- [ ] FIX-CMD-SCORES-CACHE-1 `AppState` 缓存只读 cmd 分数快照，消除每键 redb 重放（见 SPEC FCSC-1 / COMMAND-CONTRACT §13）。
+- [ ] FIX-CMD-S4-EXEC-1 S4 `Enter` 无参数候选执行原文 + S4 `Ctrl-Enter` 放行直接执行（见 SPEC S4E-1 / COMMAND-CONTRACT §13）。
+- [ ] FIX-CMD-SPEC-CLARIFY-1 契约明确补全与历史导航同源使用 cmd frecency 评分（见 SPEC CLARIFY-1，纯文档）。
+- [ ] FEAT-FISH-HISTORY-1 解析 `~/.local/share/fish/fish_history`（`when:` 时间戳），接入 `read_all_commands`/`record_new_commands`/`rvifm cmd` 实时读取（见 SPEC FH-1 / FRECENCY-CONTRACT §10）。
+- [ ] FEAT-SHELL-JR-1 `rvifm init` 增 `jr` 函数 + `Ctrl-T`/可选 `Ctrl-R` 已绑定检测提示（见 SPEC JR-1 / FRECENCY-CONTRACT §10）。
+- [ ] FEAT-CMD-SORT-TOGGLE-1 `rvifm cmd` 交互态 `M`/`Ctrl-R` 切 frecency ↔ 时间倒序 + 预览完整命令行/统计（见 SPEC CST-1 / FRECENCY-CONTRACT §10）。

@@ -5681,3 +5681,12 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 1. `gi` 用当前目录 basename 不理想（`/home/dlt/Source/yzw/docs/docs/ops` 期望 `ziggity-yzw`）：改为 `git_tui_title` 先取 `git_root_of(dir)` 的 basename，非 git 仓库回退起点目录 basename。
 2. `yzw-login.html` 仍有 `jk` 卡顿而更大的 `SPEC.md` 流畅：上轮 `SyntaxSpanCache` 以视口显示行下标为键，`j`/`k` 每次移动即失效，反复预热含 69KB 压缩 JS 行的前置内容（实测旧版约 45ms/帧，SPEC.md 约 1.3ms/帧）。新增 `highlight::SyntaxState`（`HighlightLines::state()` / `from_state()`）与线程局部 `SyntaxStateCache`，按 `(path, dark, base_phys)` 缓存可克隆解析/着色状态，滚动时仅增量推进 ≤8192 字符，不再每帧重解析前置长行；`preview_status_counts` 无查询时免克隆整个软换行行集合。
 3. **实测（同机 debug opt1，20 帧滚动）**：优化后 `yzw-login.html` 热帧 ~2.5ms/帧（首帧 syntect 语法集冷加载 ~840ms 为一次性开销；跨物理行边界 ~5ms），与 `SPEC.md` ~1.2ms/帧同量级；release 构建还会进一步减少语法解析耗时。单行 69KB 仍是一次性/跨行边界成本，非每帧成本。
+
+### 2026-12-30 命令模式与 Ctrl+R 替代批次蒸馏决策（用户确认 A+B1+B2+B3，B4 不做）
+
+**评估纠偏**（对照 HEAD `5b0a406` 而非外部旧资料）：
+- 命令补全**已用** `frecency::cmd_scores()` 按「前缀 → frecency 降序 → 字母序」排序（`command_completion_candidates`），外部 `!` 已有完整前缀匹配/100 条上限/「已记录」描述区分，不必重做。
+- 输入卡顿根因是每键 `cmd_scores()` 打开 redb + snapshot + replay，而非全量同步过滤本身；采用 `AppState` 内存只读快照（零延迟），**不引入防抖定时器/后台查询线程**（契合「无后台守护进程/无定时器」红线）。
+- shell 历史已在 TUI 启动时由 `record_new_commands` 批量导入 cmd topic，但 `history_paths()` 只读 bash/zsh，**不读 fish 历史**；`rvifm cmd` 不触发增量导入。fzf 的做法是每次 Ctrl+R 实时 `builtin history` + `builtin history merge`，无外部 DB；故 B1 让 fish 历史在每次 `rvifm cmd` 调用时实时读取并用 cmd 分数加权。
+- 键绑定后绑覆盖先绑；`rvifm init` 不静默抢 fzf 的 Ctrl-R/Ctrl-T，改为 `jr` 短命令 + 冲突检测提示（stderr，不阻塞交互），`RVIFM_BIND_CTRL_R=1` 显式覆盖。
+- **B4 明确不做**：不加 shell `preexec` 实时 `record --topic cmd` hook（B1 已让历史实时可读，hook 仅剩评分立即更新且每条命令多一次 fork）。

@@ -286,3 +286,15 @@ CMD-EXT 批次文档同步范围：本文 §2/§3/§5/§7/§9、`STATUSLINE-CONT
 | 目录列表 Normal Esc | 清除已提交 `/` 搜索 `tab.search`，与 visual/tag/`=`/类型过滤清理一并生效；有清理发生时保留预览 |
 | 预览内搜索 Esc | `:view`/frecency 预览焦点/LiveFind 查看区显式搜索先清 query/高亮并保留预览，再次 Esc 走既有返回/关闭；`:grep` 自动命中高亮例外按 SEARCH-CONTRACT 处理 |
 | 外部 picker 弹窗 | 不切备用屏、固定区域叠加，边框外保留终端底层；标题左右同行对齐（详见 FRECENCY-CONTRACT §9） |
+
+## 13. CMD-UX-A — 分数快照与 S4 执行（2026-12-30；见 SPEC FCSC-1 / S4E-1 / CLARIFY-1）
+
+| 状态 × 键 | 行为 |
+|---|---|
+| S1/S2 字符输入 | 每键过滤仅使用 `AppState` 内存中的 cmd 分数快照；进入命令模式刷新，命令执行成功后更新；不每键读 redb |
+| S4 `Enter`（无选中参数候选） | 直接执行当前输入行原文（不进编辑停留） |
+| S4 `Enter`（有选中参数候选） | 原语义：填充选中参数 + 尾随一个空格，回编辑 |
+| S4 `Ctrl-Enter` | 直接执行当前输入行/选中项（与 S1/S2/S3 一致，不再被吞） |
+
+- `:` 内部命令补全、`:!` 外部历史补全与 `↑/↓` 历史导航**同源使用 cmd topic frecency 评分**（前缀 → 分数降序 → 字母序）。
+- S4 底栏提示同步为：`↑↓/j/k 选择参数 · Enter 填充/无候选执行 · Ctrl-Enter 执行 · Esc 返回 · Ctrl-C 取消`。
