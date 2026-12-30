@@ -218,3 +218,38 @@ fn fix_pdf_visual_wait_shows_braille_not_metadata() {
         "不得显示元数据过渡层: {all}"
     );
 }
+
+#[test]
+fn fix_meta_tail_pdf_first_frame_shows_loading_under_metadata() {
+    let _guard = crate::theme::TEST_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    crate::theme::reset_active();
+    let tmp = TempDir::new().unwrap();
+    let p = tmp.path().join("scan.pdf");
+    fs::write(&p, b"%PDF-1.4\n").unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.config.ui.layout = Some("single".to_owned());
+    state.active_tab_mut().preview_focus = true;
+    state.active_tab_mut().viewer = Some(crate::tab::ViewerState {
+        path: Some(p.clone()),
+        page: 0,
+        ..Default::default()
+    });
+    state.pdf_page_pending = Some((p.clone(), 0));
+    let area = ratatui::layout::Rect::new(0, 0, 60, 13);
+    let mut t = ratatui::Terminal::new(ratatui::backend::TestBackend::new(60, 13)).unwrap();
+    t.draw(|f| crate::app::preview::render_view_content(f, &state, area))
+        .unwrap();
+    let buf = t.backend().buffer();
+    let all = (0..13u16)
+        .map(|y| (0..60u16).map(|x| buf[(x, y)].symbol()).collect::<String>())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(all.contains("Size"), "首帧保留元数据字段: {all}");
+    assert!(
+        all.replace(' ', "").contains("▸⠋加载中") || all.replace(' ', "").contains("▸[⋯]加载中"),
+        "首帧在元数据尾部显示盲文加载: {all}"
+    );
+    assert!(!all.contains("▸ …"), "不得显示静态占位: {all}");
+}

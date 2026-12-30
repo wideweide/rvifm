@@ -405,8 +405,24 @@ fn render_pdf_waiting(
     frame: &mut Frame,
     state: &AppState,
     path: &std::path::Path,
+    page: u32,
     inner: ratatui::layout::Rect,
 ) {
+    // FIX-META-TAIL：视觉首帧等待直接复用元数据面板尾部 `▸ ⠋ 加载中…`，
+    // 避免额外切一层纯加载页；多页翻页等待仍直显盲文加载。
+    if page == 0
+        && state
+            .pdf_page_pending
+            .as_ref()
+            .is_some_and(|(p, _)| p == path)
+        && state
+            .special_preview
+            .peek(&path.to_path_buf())
+            .is_none_or(|(_, l)| l.is_empty())
+    {
+        crate::app::metadata_panel::render_metadata_panel(frame, state, path, inner, true);
+        return;
+    }
     if let Some((_, lines)) = state.special_preview.peek(&path.to_path_buf())
         && !lines.is_empty()
         && let Some(viewer) = state.active_tab().viewer.as_ref()
@@ -880,7 +896,7 @@ pub(crate) fn render_view_path(
                     if let Some(preview_state) = guard.as_mut() {
                         if preview_state.retry_after.is_some_and(|t| t > now) {
                             preview_state.pending = true;
-                            render_pdf_waiting(frame, state, &path, inner);
+                            render_pdf_waiting(frame, state, &path, page, inner);
                         } else {
                             // M117：按协议实际 cell 尺寸横纵双向居中；小图保持实际大小。
                             // IMGUX-FIX3：Sixel 超限时按当前 scale 缩小最大可用矩形。
@@ -919,12 +935,12 @@ pub(crate) fn render_view_path(
                                 !had_inner || preview_state.proto.protocol_type().is_none();
                             preview_state.pending = pending_now;
                             if pending_now {
-                                render_pdf_waiting(frame, state, &path, inner);
+                                render_pdf_waiting(frame, state, &path, page, inner);
                             }
                         }
                     }
                 } else if state.pdf_page_pending.as_ref() == Some(&(path.clone(), page)) {
-                    render_pdf_waiting(frame, state, &path, inner);
+                    render_pdf_waiting(frame, state, &path, page, inner);
                 } else {
                     // 视觉失败/不可用（文本层足够且无 prefer / 解码失败）→ 文本回退。
                     render_pdf_fallback(frame, state, &path, inner, true, show_path);

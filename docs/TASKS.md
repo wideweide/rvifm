@@ -2789,3 +2789,9 @@
 - [x] FIX-GREP-PERF-1-1 抽 `live_find_row_map` + `live_find_click_index`，grep/find 仅构造可见行并修正鼠标点击错位（见 SPEC FGP-1/2；2026-12-29 完成：`fix_grep_perf_1_visible_rows_and_click_alignment`）。
 - [x] FIX-GREP-PERF-1-2 扫描中允许 `gt`/`gT`/`Ngt` 与鼠标点击标签栏切标签（切走停止后台搜索并退出搜索视图；见 SPEC FGP-3；2026-12-29 完成：`fix_grep_perf_3_tab_switch_during_scan`）。
 - [x] FIX-GREP-PERF-1-3 回归与 SEARCH-CONTRACT/GUIDE/help/SPEC/ACCEPTANCE §287/NOTES/TASKS/STATE/PLAN 同步，L0 全过（2026-12-29）。
+
+## FIX-META-TAIL + FIX-VIEWPORT-H — 复验整改（2026-12-29；见 SPEC 同名节 / NOTES）
+
+- [x] FIX-META-TAIL-1 元数据尾部仅在有执行中任务时显示 `▸ ⠋ <进度/加载中>`，无任务不显示；PDF 视觉首帧在元数据尾部直接提示（见 SPEC FMT-1/2；2026-12-29 完成：`active_task_tail` + `render_pdf_waiting` 首帧分支）。
+- [x] FIX-VIEWPORT-H-1 查看器 `n/N` 使用 `viewer_content_height` 与 1/3 上下文定位，长文档全部 occurrence 可见（见 SPEC FVH-1；2026-12-29 完成：`fix_curseatch_occ_real_readme_and_agents_sequence` 覆盖 README/AGENTS 全量 occurrence）。
+- [x] FIX-META-TAIL/VIEWPORT-H-2 回归与文档同步，L0 全过（`fix_meta_tail_pdf_first_frame_shows_loading_under_metadata`、`pview_metadata_lines_are_stat_only_and_fixed_fields`）；真实终端/无文本 PDF 复验人工 deferred（PO1-M）。

@@ -252,16 +252,58 @@ fn push_path_lines(out: &mut Vec<Line<'static>>, path: &Path, w: usize, show_pat
     )));
 }
 
-/// 元数据字段区三段布局的公共尾部（分隔线 + `▸ …`）。
-fn push_metadata_tail(out: &mut Vec<Line<'static>>, w: usize) {
+/// FIX-META-TAIL：元数据字段区尾部仅在存在执行中任务时显示 `▸ ⠋ <进度>`，
+/// 无任务不显示该行（不再无条件输出 `▸ …` 静态占位）。
+fn push_metadata_tail(out: &mut Vec<Line<'static>>, w: usize, tail: Option<String>) {
     out.push(Line::from(Span::styled(
         "─".repeat(w),
         Style::default().fg(Color::DarkGray),
     )));
-    out.push(Line::from(Span::styled(
-        "  ▸ …",
-        Style::default().fg(Color::DarkGray),
-    )));
+    if let Some(text) = tail {
+        out.push(Line::from(Span::styled(
+            format!("  ▸ {text}"),
+            Style::default().fg(Color::Cyan),
+        )));
+    }
+}
+
+/// 当前预览目标的执行中任务提示（盲文 + 具体进度），无任务返回 None。
+fn active_task_tail(state: &crate::state::AppState, path: &Path) -> Option<String> {
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy())
+        .unwrap_or_default();
+    if crate::archive::needs_index_badge(&name)
+        && let Some(msg) = crate::archive::indexing_hint(path)
+    {
+        let spin = if state.config.ui.animations && std::env::var_os("NO_COLOR").is_none() {
+            crate::app::preview::braille_spinner(crate::app::render::anim_elapsed_ms())
+        } else {
+            "[⋯]"
+        };
+        return Some(format!("{spin} {msg}"));
+    }
+    let active = state
+        .active_tab()
+        .viewer_pending
+        .as_ref()
+        .is_some_and(|(p, _)| p == path)
+        || state.special_pending.as_deref() == Some(path)
+        || state
+            .pdf_page_pending
+            .as_ref()
+            .is_some_and(|(p, _)| p == path);
+    active.then(|| crate::app::preview::preview_loading_label(state, ""))
+}
+
+/// FIX-META-TAIL：允许调用方注入尾部任务提示。
+pub(crate) fn metadata_lines_with_tail(
+    path: &Path,
+    pane_width: u16,
+    show_path: bool,
+    tail: Option<String>,
+) -> Vec<Line<'static>> {
+    metadata_lines_with_path_inner(path, pane_width, show_path, tail)
 }
 
 /// UX-FIX-1218：`show_path=false` 时省略路径段（预览标题栏已完整显示路径）；
@@ -270,6 +312,15 @@ pub(crate) fn metadata_lines_with_path(
     path: &Path,
     pane_width: u16,
     show_path: bool,
+) -> Vec<Line<'static>> {
+    metadata_lines_with_path_inner(path, pane_width, show_path, None)
+}
+
+fn metadata_lines_with_path_inner(
+    path: &Path,
+    pane_width: u16,
+    show_path: bool,
+    tail: Option<String>,
 ) -> Vec<Line<'static>> {
     let w = (pane_width.max(8) as usize).saturating_sub(4).max(8);
     let meta = std::fs::metadata(path).ok();
@@ -332,7 +383,7 @@ pub(crate) fn metadata_lines_with_path(
         }
     }
     // 尾部摘要占位：行数/尺寸等需读文件头的信息留到 LOADING 态回填。
-    push_metadata_tail(&mut out, w);
+    push_metadata_tail(&mut out, w, tail);
     out
 }
 
@@ -400,19 +451,20 @@ pub(crate) fn render_entry_metadata_panel(
         ),
         value_style,
     ));
-    push_metadata_tail(&mut out, w);
+    push_metadata_tail(&mut out, w, None);
     frame.render_widget(Paragraph::new(out), area);
 }
 
 /// 在预览区渲染元数据面板。
 pub(crate) fn render_metadata_panel(
     frame: &mut Frame,
-    _state: &AppState,
+    state: &AppState,
     path: &Path,
     area: ratatui::layout::Rect,
     show_path: bool,
 ) {
-    let lines = metadata_lines_with_path(path, area.width, show_path);
+    let tail = active_task_tail(state, path);
+    let lines = metadata_lines_with_tail(path, area.width, show_path, tail);
     frame.render_widget(Paragraph::new(lines), area);
 }
 
@@ -469,7 +521,8 @@ mod tests {
         assert!(text.iter().any(|l| l.contains("Permissions")));
         assert!(text.iter().any(|l| l.contains("Owner")));
         assert!(text.iter().any(|l| l.contains("MIME")));
-        assert!(text.iter().any(|l| l.contains("▸ …")));
+        // FIX-META-TAIL：无执行中任务时不显示 ▸ … 尾部占位
+        assert!(!text.iter().any(|l| l.contains("▸ …")));
         assert!(!text.iter().any(|l| l.contains("加载中")));
     }
 

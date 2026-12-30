@@ -4074,7 +4074,7 @@ pub(crate) fn handle_key(
             && let Some(lines) = state.preview_focus_lines()
         {
             let forward = key.code == KeyCode::Char('n');
-            let real_h = viewport_h.saturating_sub(3).max(1) as usize;
+            let real_h = viewer_content_height(state, viewport_h);
             state
                 .active_tab_mut()
                 .viewer_jump_match_lines_with_viewport(forward, &query, &lines, real_h);

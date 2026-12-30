@@ -5578,3 +5578,15 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 **决策与修复**：
 - 抽 `live_find_row_map(lf)`（渲染行 → filtered 下标，文件层为 `None`），render 与鼠标点击共用；grep 分支仅构造可见窗口内的行，鼠标点击先由 `selected_row` 算窗口起点再映射到 filtered 下标（Find 模式坐标一致同样受益）。
 - LiveFind（含扫描中）允许 `gt`/`gT`/`Ngt` 与鼠标点击标签栏切换标签：切走即停止并退出当前搜索视图回目标 tab 的 Normal（与全局单份 `state.live_find` 模型一致，不做 per-tab live_find 大重构）；`Esc` 取消仍直接退出。
+
+### 2026-12-29 复验缺陷根因（FIX-META-TAIL / FIX-VIEWPORT-H）
+
+**同步说明**：按 AGENTS §3 步骤 0 执行 `git status --short` / `git log -5` / `git fetch`（与 origin/main 一致，工作树干净），基于最新 HEAD `b081e23` 排查；保留并行会话 `FIX-GREP-PERF-1` 等改动。
+
+**FIX-META-TAIL（`▸ …` 与 PDF 首帧过渡层）**：
+- 契约与代码核对：`docs/VIEW-CONTRACT.md:322,336` 与 `SPEC:4056` 定义 `▸ …` 为「元数据态尾部类型摘要占位（不探测内容）」；`src/app/metadata_panel.rs:256 push_metadata_tail` 无条件追加 `"  ▸ …"`，**不是归档索引进度指示**，没有任何后台任务与之关联（如 `d4s` 等普通文件也显示，属于无意义占位）。真正进行中的任务信息在 `crate::archive::indexing_hint`（`⠋ 索引中 N% · 成员 M`）、`viewer_pending` / `special_pending` / `pdf_page_pending`。
+- 修复：`push_metadata_tail` 仅在存在对应执行中任务时显示 `  ▸ ⠋ <具体进度/加载中>`，否则不显示该行；`render_metadata_panel` 启用 `_state` 检测当前预览目标的任务态。无文本 PDF **视觉首帧**在元数据面板尾部 `▸ ⠋ 加载中…` 直接提示（不再额外切换一层纯加载页）；多页翻页等待保持独立的 `⠋ 加载中…` 盲文态。
+
+**FIX-VIEWPORT-H（README/AGENTS 第 11+ 匹配不跳转可见）**：
+- 复现/根因：README.md `/docs` 共 15 个 occurrence，前 10 个落在文件前 40 行（初始视口内），第 11 个跳到行 168；`src/app/keys.rs:4072` 使用 `real_h = viewport_h - 3`，但 `viewer_content_height(state, viewport_h)`（同一文件第 4660 行、供 `G` 使用）为 `viewport_h - 1 - 3 = viewport_h - 4`。高估 1 行导致最小滚动把目标精确放在**视口最后一行之外**（row == h），于是第 11+ 个匹配全部不可见；AGENTS.md 第 20 项起同理。
+- 修复：`n/N` 采用 `viewer_content_height(state, viewport_h)` 作为真实内容高度；视口外跳转以 `target - h/3` 为目标视口首行（目标落在视口上 1/3，带上下文），保证目标行可见。

@@ -2917,7 +2917,8 @@ impl Tab {
         let scroll = if target_line < v.scroll {
             target_line
         } else if target_line >= v.scroll.saturating_add(h) {
-            target_line + 1 - h
+            // FIX-VIEWPORT-H：目标落在视口上 1/3，带上下文，避免精确贴底越界。
+            target_line.saturating_sub(h.saturating_div(3))
         } else {
             v.scroll
         };

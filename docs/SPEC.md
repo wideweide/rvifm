@@ -4980,3 +4980,11 @@ append_rules = [
 **SIMPLIFIED**：`state.live_find` 仍为全局单份（不做 per-tab live_find 重构）；切走标签即结束当前搜索视图。
 
 **OUT_OF_SCOPE**：改变 `:grep` 后台检索算法/上限、`Esc` 取消语义或 grep 只读边界。
+
+## FIX-META-TAIL + FIX-VIEWPORT-H — 元数据尾部任务提示与查看器真实高度（2026-12-29 复验整改；见 VIEW-CONTRACT §9、NOTES 同名节）
+
+**MUST**
+1. **FMT-1 `▸ …` 尾部**：元数据段尾不再无条件显示 `▸ …` 静态占位；仅当当前预览目标存在执行中任务时显示 `▸ ⠋ <具体进度>`——归档索引用 `archive::indexing_hint`（如 `索引中 N% · 成员 M`），其它在途预览（viewer/special/pdf_page）显示 `⠋ 加载中…`；无任务时不显示尾部行。
+2. **FMT-2 无文本 PDF 视觉首帧**：首帧等待在元数据面板尾部 `▸ ⠋ 加载中…` 直接提示，不另起纯加载过渡页；多页翻页等待仍直接显示独立盲文 `⠋ 加载中…`。
+3. **FVH-1 查看器 `n/N` 真实内容高度**：使用 `viewer_content_height(state, viewport_h)`（与 `G` 同源）判定目标 occurrence 是否在视口内；视口外跳转按 `target - h/3` 定位视口首行（目标落在上 1/3，带上下文），确保长文档第 11+ 与第 20+ 匹配均可见。
+4. **FVH-2 回归与文档**：TestBackend 回归覆盖无任务无尾部/有任务盲文进度、PDF 首帧尾部提示、README/AGENTS 全量 occurrence 视口可见；同步 VIEW-CONTRACT/SPEC/ACCEPTANCE §288/NOTES/TASKS/STATE/PLAN；L0 全过。

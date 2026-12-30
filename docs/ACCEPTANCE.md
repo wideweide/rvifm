@@ -3000,3 +3000,9 @@
 - [x] FGP-2 鼠标点击匹配项激活被点击行，grep 文件层标题不再导致向下错位（`live_find_click_index` 与 `live_find_row_map` 同源；2026-12-29 完成）。
 - [x] FGP-3 后台搜索中 `Ngt`/`gT` 与鼠标标签栏点击可切换标签并退出搜索视图（`fix_grep_perf_3_tab_switch_during_scan`；2026-12-29 完成）。
 - [ ] FGP-4 回归与 SEARCH/LIST-CONTRACT、GUIDE/help 同步，L0 全过（待验）。
+
+## 288. FIX-META-TAIL + FIX-VIEWPORT-H — 元数据尾部与查看器真实高度（见 SPEC 同名节 / VIEW-CONTRACT §9）
+
+- [x] FMT-1/FMT-2 无任务不显示 `▸ …`；归档索引/预览在途显示 `▸ ⠋ <进度>`；无文本 PDF 视觉首帧在元数据尾部提示，翻页直显盲文加载（`fix_meta_tail_pdf_first_frame_shows_loading_under_metadata`、`pview_metadata_lines_are_stat_only_and_fixed_fields`；2026-12-29 完成）。
+- [x] FVH-1 长文档 `/` 搜索后连续 `n/N` 的每个 occurrence 均滚入真实内容视口可见（`fix_curseatch_occ_real_readme_and_agents_sequence`；2026-12-29 完成）。
+- [x] FVH-2 回归与文档同步，L0 全过（2026-12-29）；真实复验人工 deferred（PO1-M）。

@@ -155,24 +155,28 @@ fn fix_curseatch_occ_real_readme_and_agents_sequence() {
         state
             .active_tab_mut()
             .viewer_search_commit_lines("docs", &lines);
+        // 模拟真实终端 24 行：viewport_h=23，viewer_content_height=19
+        let content_h = 23u16.saturating_sub(1).saturating_sub(3) as usize;
         let mut seq = Vec::new();
-        for _ in 0..10 {
-            let v = state.active_tab().viewer.as_ref().unwrap();
-            let ord = v.match_line;
-            let target_line = occ[ord].0;
-            // 真实视口 20 行内目标必须可见
-            assert!(
-                target_line >= v.scroll && target_line < v.scroll + 20,
-                "{name} occurrence {} 行 {} 不在视口 {:?}",
-                ord + 1,
-                target_line,
-                v.scroll
-            );
-            seq.push(ord + 1);
+        for _ in 0..occ.len() {
             state
                 .active_tab_mut()
-                .viewer_jump_match_lines_with_viewport(true, "docs", &lines, 20);
+                .viewer_jump_match_lines_with_viewport(true, "docs", &lines, content_h);
+            let v = state.active_tab().viewer.as_ref().unwrap();
+            let cur_ord = v.match_line;
+            let target_line = occ[cur_ord].0;
+            assert!(
+                target_line >= v.scroll && target_line < v.scroll + content_h,
+                "{name} occurrence {} 行 {} 不在视口 [{}..{})",
+                cur_ord + 1,
+                target_line,
+                v.scroll,
+                v.scroll + content_h
+            );
+            seq.push(cur_ord + 1);
         }
-        assert_eq!(seq, (1..=10).collect::<Vec<_>>(), "{name} n 顺序应为 1..10");
+        let mut expected: Vec<usize> = (2..=occ.len()).collect();
+        expected.push(1);
+        assert_eq!(seq, expected, "{name} n 顺序应连续覆盖全部 occurrence");
     }
 }
