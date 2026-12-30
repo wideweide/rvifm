@@ -10,7 +10,7 @@
 - **下一步**：真实 Android/Termux 设备与下次 tag 产物复验（人工 deferred）；右栏 `gc`、短路径标签、冲突 `r`/`n`、PO1-M、SCN-M 已人工验证通过；剩余人工项 DUI-MERGE-M；crates.io 是否发布、是否发起 I18N-TRANSLATE 由用户决定。
 - **阻塞项**：无（自动化环境无真实 Docker daemon / 真实终端，相关验收按人工 deferred 记录）。
 - **预算**：控制原则见 AGENTS §3（一轮一任务、只注入相关 SPEC 片段、同一任务 3 轮不过验收即 deferred、预算不足时按 MDO 落地并暂停）。
-- **最近 L1 CI**：main run `52764637334`（`e4f1989`）失败 job：`test (macos-latest)`、`test (windows-latest)`、`harness consistency`（异步记录，不阻塞；按 §6.2 集中清理）。
+- **最近 L1 CI**：main run `52790110382`（`7070856`）排队/异步未核对；上一 completed run `52770683413`（`3852bf2`）失败 job：`test (windows-latest)`、`test (macos-latest)`（异步记录，不阻塞；按 §6.2 集中清理）。
 - **L0 本地门禁**：`scripts/l0.sh --bg` + `--status`（fmt / clippy -j 4 / build -j 4 / `CARGO_INCREMENTAL=0 cargo test -j 4 -- --test-threads=1`：1361 lib + 14 CLI / `--version`·`--help` / harness 十六条）全过（ANDROID-TERMUX-1 提交前）；后台与纯文档例外见 AGENTS §6.1。
 
 ## 人工 deferred（不阻塞，可随时补验）
