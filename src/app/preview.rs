@@ -427,6 +427,7 @@ fn render_pdf_waiting(
             viewer.query.as_deref().unwrap_or(""),
             scroll,
         );
+        let warmup = syntax_warmup(lines, scroll);
         render_text_viewer_lines(
             frame,
             std::path::Path::new("preview.md"),
@@ -436,7 +437,7 @@ fn render_pdf_waiting(
             inner,
             &occ,
             None,
-            syntax_warmup(lines, scroll),
+            &warmup,
         );
         return;
     }
@@ -468,6 +469,7 @@ fn render_pdf_fallback(
             let slice = lines[scroll..end].to_vec();
             let occ =
                 crate::tab::all_match_occurrences(lines, viewer.query.as_deref().unwrap_or(""));
+            let warmup = syntax_warmup(lines, scroll);
             render_text_viewer_lines(
                 frame,
                 std::path::Path::new("preview.md"),
@@ -477,7 +479,7 @@ fn render_pdf_fallback(
                 inner,
                 &occ,
                 None,
-                syntax_warmup(lines, scroll),
+                &warmup,
             );
             return;
         }
@@ -1072,7 +1074,7 @@ pub(crate) fn render_view_path(
         let occ = crate::tab::all_match_occurrences_with_base(&lines, query, start);
         let base_phys = map.get(start).map(|(p, _)| *p).unwrap_or(start);
         let warmup_owned: Vec<String> = if let Some(full) = cached_full.as_deref() {
-            syntax_warmup(full, base_phys).to_vec()
+            syntax_warmup(full, base_phys)
         } else if let Some(view) = state
             .viewport_text
             .as_ref()
@@ -1096,10 +1098,10 @@ pub(crate) fn render_view_path(
         );
         return;
     }
-    let warmup: &[String] = cached_full
+    let warmup: Vec<String> = cached_full
         .as_deref()
         .map(|full| syntax_warmup(full, base_line))
-        .unwrap_or(&[]);
+        .unwrap_or_default();
     render_text_viewer_lines(
         frame,
         &path,
@@ -1109,7 +1111,7 @@ pub(crate) fn render_view_path(
         inner,
         &occurrences,
         None,
-        warmup,
+        &warmup,
     );
 }
 
@@ -1212,12 +1214,114 @@ pub(crate) fn wrap_plain_lines(
 /// `occurrences` 为 `(全局行号, byte_start, byte_end)` 出现列表，`match_line`
 /// 为当前 occurrence 序号。
 /// FIX-SYNTAX-WARMUP-1：HTML `<script>` 等跨行语法状态需从视口前有限行推进；
-/// 限制预热行数避免大文件每帧 O(N)。
+/// FIX-SYNTAX-WARMUP-2：严格限制预热总字符/单行字符预算，避免 70KB 压缩 JS 行
+/// 每帧全量正则解析导致卡顿（流畅性优先于极长距离跨行状态的完备性）。
 const SYNTAX_WARMUP_LIMIT: usize = 2000;
+const SYNTAX_WARMUP_LINE_CHARS: usize = 4096;
+const SYNTAX_WARMUP_CHAR_BUDGET: usize = 16384;
 
-fn syntax_warmup(full: &[String], base: usize) -> &[String] {
+pub(crate) fn syntax_warmup(full: &[String], base: usize) -> Vec<String> {
     let end = base.min(full.len());
-    &full[end.saturating_sub(SYNTAX_WARMUP_LIMIT)..end]
+    let start = end.saturating_sub(SYNTAX_WARMUP_LIMIT);
+    let mut out: Vec<String> = Vec::new();
+    let mut used = 0usize;
+    for line in full[start..end].iter().rev() {
+        let clipped: String = line.chars().take(SYNTAX_WARMUP_LINE_CHARS).collect();
+        let len = clipped.len();
+        if used + len > SYNTAX_WARMUP_CHAR_BUDGET && !out.is_empty() {
+            break;
+        }
+        used += len;
+        out.push(clipped);
+    }
+    out.reverse();
+    out
+}
+
+/// FIX-SYNTAX-WARMUP-2：同一视口的语法着色结果按帧缓存，避免无内容变化时
+/// 反复预热；仅保留最近一帧，内存有界。
+struct SyntaxSpanCache {
+    path: std::path::PathBuf,
+    dark: bool,
+    base_line: usize,
+    width: usize,
+    displays: Vec<String>,
+    h_bytes: Vec<usize>,
+    warmup: Vec<String>,
+    rows: Vec<Vec<Span<'static>>>,
+}
+
+std::thread_local! {
+    static SYNTAX_SPAN_CACHE: std::cell::RefCell<Option<SyntaxSpanCache>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+#[allow(clippy::too_many_arguments)] // 视口语法缓存键与输入行集合
+fn cached_syntax_rows(
+    path_for_syntax: &std::path::Path,
+    dark: bool,
+    base_line: usize,
+    width: usize,
+    displays: &[String],
+    h_bytes: &[usize],
+    warmup_lines: &[String],
+    lines: &[String],
+) -> Vec<Vec<Span<'static>>> {
+    SYNTAX_SPAN_CACHE.with(|cell| {
+        let mut guard = cell.borrow_mut();
+        if let Some(entry) = guard.as_ref()
+            && entry.path == path_for_syntax
+            && entry.dark == dark
+            && entry.base_line == base_line
+            && entry.width == width
+            && entry.displays == displays
+            && entry.h_bytes == h_bytes
+            && entry.warmup == warmup_lines
+        {
+            return entry.rows.clone();
+        }
+        let first = lines.first().map(String::as_str).unwrap_or("");
+        let mut highlighter = crate::highlight::Highlighter::for_path(path_for_syntax, first, dark);
+        if let Some(h) = highlighter.as_mut() {
+            for line in warmup_lines {
+                let _ = h.highlight_line(line);
+            }
+        }
+        // FIX-LONG-LINE-PERF-1：仅把视口可见字符窗口（加少量上下文）交给 syntect。
+        let hl_chars = width.saturating_add(32).clamp(512, 4096);
+        let rows: Vec<Vec<Span<'static>>> = lines
+            .iter()
+            .zip(h_bytes.iter())
+            .zip(displays.iter())
+            .map(|((line, &h_byte), display)| match highlighter.as_mut() {
+                Some(h) => {
+                    let visible_end = line[h_byte..]
+                        .char_indices()
+                        .nth(hl_chars)
+                        .map(|(b, _)| h_byte + b)
+                        .unwrap_or(line.len());
+                    let toks = h.highlight_line(&line[h_byte..visible_end]);
+                    if toks.is_empty() {
+                        vec![Span::from(display.clone())]
+                    } else {
+                        slice_styled_tokens(toks, 0, width)
+                    }
+                }
+                None => vec![Span::from(display.clone())],
+            })
+            .collect();
+        *guard = Some(SyntaxSpanCache {
+            path: path_for_syntax.to_path_buf(),
+            dark,
+            base_line,
+            width,
+            displays: displays.to_vec(),
+            h_bytes: h_bytes.to_vec(),
+            warmup: warmup_lines.to_vec(),
+            rows: rows.clone(),
+        });
+        rows
+    })
 }
 
 #[allow(clippy::too_many_arguments)] // 统一文本查看器渲染参数（含软换行 gutter 前缀与预热行）
@@ -1235,38 +1339,19 @@ fn render_text_viewer_lines(
     let height = inner.height as usize;
     let width = inner.width as usize;
     let dark = crate::theme::active_variant() != opaline::schema::ThemeVariant::Light;
-    let first = lines.first().map(String::as_str).unwrap_or("");
-    let mut highlighter = crate::highlight::Highlighter::for_path(path_for_syntax, first, dark);
-    if let Some(h) = highlighter.as_mut() {
-        for line in warmup_lines {
-            let _ = h.highlight_line(line);
-        }
-    }
-    let mut out: Vec<Line> = Vec::with_capacity(height);
-    for (i, line) in lines.iter().take(height).enumerate() {
+    let visible_lines = &lines[..lines.len().min(height)];
+    let mut displays: Vec<String> = Vec::with_capacity(visible_lines.len());
+    let mut h_bytes: Vec<usize> = Vec::with_capacity(visible_lines.len());
+    let mut occs_per_line: Vec<Vec<(usize, usize, usize, bool)>> =
+        Vec::with_capacity(visible_lines.len());
+    for (i, line) in visible_lines.iter().enumerate() {
         let lineno = base_line + i;
-        let gutter_no = lineno + 1;
         let line_occs: Vec<(usize, usize, usize, bool)> = occurrences
             .iter()
             .enumerate()
             .filter(|(_, (l, _, _))| *l == lineno)
             .map(|(ord, (_, s, e))| (ord, *s, *e, ord == viewer.match_line))
             .collect();
-        // FIX-LONG-LINE-WRAP-1：软换行续行使用空白行号前缀，首段显示物理行号。
-        let prefix = gutter_prefixes
-            .and_then(|p| p.get(i))
-            .cloned()
-            .unwrap_or_else(|| format!("{gutter_no:>4} "));
-        let gutter = if line_occs.iter().any(|&(_, _, _, cur)| cur) {
-            format!("{prefix}▶ ")
-        } else {
-            format!("{prefix}│ ")
-        };
-        let mut spans = vec![Span::styled(
-            gutter,
-            Style::new().add_modifier(Modifier::DIM),
-        )];
-        // 水平窗口锚定当前 occurrence（同行无当前项则锚定首个 occurrence）。
         let anchor = line_occs
             .iter()
             .find(|&&(_, _, _, cur)| cur)
@@ -1283,26 +1368,40 @@ fn render_text_viewer_lines(
                     .unwrap_or(line.len())
             })
             .unwrap_or(0);
-        let display: String = line[h_byte..].chars().take(width).collect();
-        // FIX-LONG-LINE-PERF-1：仅把视口可见字符窗口（加少量上下文）交给 syntect，
-        // 不再对超大单行整行做语法高亮（否则每帧 O(行长度) 卡死）。
-        let hl_chars = width.saturating_add(32).clamp(512, 4096);
-        let visible_end = line[h_byte..]
-            .char_indices()
-            .nth(hl_chars)
-            .map(|(b, _)| h_byte + b)
-            .unwrap_or(line.len());
-        let mut content_spans: Vec<Span<'static>> = match highlighter.as_mut() {
-            Some(h) => {
-                let toks = h.highlight_line(&line[h_byte..visible_end]);
-                if toks.is_empty() {
-                    vec![Span::from(display.clone())]
-                } else {
-                    slice_styled_tokens(toks, 0, width)
-                }
-            }
-            None => vec![Span::from(display.clone())],
+        displays.push(line[h_byte..].chars().take(width).collect());
+        h_bytes.push(h_byte);
+        occs_per_line.push(line_occs);
+    }
+    let syntax_rows = cached_syntax_rows(
+        path_for_syntax,
+        dark,
+        base_line,
+        width,
+        &displays,
+        &h_bytes,
+        warmup_lines,
+        visible_lines,
+    );
+    let mut out: Vec<Line> = Vec::with_capacity(height);
+    for (i, line_occs) in occs_per_line.iter().enumerate() {
+        let gutter_no = base_line + i + 1;
+        // FIX-LONG-LINE-WRAP-1：软换行续行使用空白行号前缀，首段显示物理行号。
+        let prefix = gutter_prefixes
+            .and_then(|p| p.get(i))
+            .cloned()
+            .unwrap_or_else(|| format!("{gutter_no:>4} "));
+        let gutter = if line_occs.iter().any(|&(_, _, _, cur)| cur) {
+            format!("{prefix}▶ ")
+        } else {
+            format!("{prefix}│ ")
         };
+        let mut spans = vec![Span::styled(
+            gutter,
+            Style::new().add_modifier(Modifier::DIM),
+        )];
+        let h_byte = h_bytes[i];
+        let display = &displays[i];
+        let mut content_spans = syntax_rows.get(i).cloned().unwrap_or_default();
         let ranges: Vec<(usize, usize, Style)> = line_occs
             .iter()
             .filter_map(|&(_, s, e, cur)| {

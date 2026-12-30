@@ -5067,3 +5067,10 @@ append_rules = [
 2. **ET2-2 标题先行**：新窗口沿用 `tmux new-window -n` / `screen -X screen -t` 在命令前生效；`:!` 挂起当前 pane 前调用 `tmux rename-window` / `screen -X title` 提前设置窗口标题；`gi` 使用 `<实际 git TUI>-<起点 basename>`，`e` 使用 `<编辑器>-<文件名>`。
 3. **SW-1 语法状态预热**：文本查看器视口起点非第 1 行时，先用视口前有限行（`SYNTAX_WARMUP_LIMIT = 2000`）推进 syntect 跨行状态（如 HTML `<script>` → JS），再渲染可见行；缓存全文缺失时回退 `ViewportText` 读取；超大单行仅渲染/高亮可见窗口（FIX-LONG-LINE-PERF-1 上限保持不变）。
 4. **回归与文档**：覆盖通用标题推断与截断、滚动后多 token 语法高亮；同步 VIEW/SPEC/ACCEPTANCE §297/NOTES/TASKS/STATE/PLAN；L0 全过。
+
+## FIX-GI-TITLE-1 / FIX-SYNTAX-WARMUP-2 — gi 标题统一与有界语法预热缓存（2026-12-30 人工复验整改；见 VIEW-CONTRACT §15）
+
+**MUST**
+1. **GT-1 统一 `gi` 标题**：普通模式 `gi`、`o` frecency `gi` 与 `git_tui_for_dir` 全部使用 `exec::git_tui_title(bin, dir)` 生成 `<实际 git TUI>-<起点 basename>`（40 字符截断），与 `:!` 标题一致；不得留裸 `Some(bin)` 分支。
+2. **SW-2 有界预热与帧缓存**：`syntax_warmup` 从视口前向最近行收集，单行最多 4096 字符、累计最多 16384 字符（+ 最近一行保底）；视口语法着色按 `(path, dark, base_line, width, displays, h_bytes, warmup)` 在每线程单帧缓存，未变化时零 syntect 重算。流畅性优先于超长距离跨行语法完备性。
+3. **回归与文档**：覆盖 `git_tui_title` 与 70KB 压缩 JS 行的预热预算/缓存渲染；同步 VIEW/SPEC/ACCEPTANCE §298/NOTES/TASKS/STATE/PLAN；L0 全过。

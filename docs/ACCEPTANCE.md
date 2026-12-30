@@ -3059,3 +3059,8 @@
 
 - [x] ET2-1/2 `infer_external_title` 覆盖 `opencode`/`vim <path>`/`sh -c 'pi'`/`sudo` 与超长截取，`gi`/`:!`/新窗口标题先行（`external_title_2_generic_inference_and_truncation`；2026-12-30 完成）。
 - [x] SW-1 HTML `<script>` 跨行状态在视口首行第 11 行仍保留语法高亮（`fix_syntax_warmup_1_html_js_state_after_scroll`；2026-12-30 完成）。
+
+## 298. FIX-GI-TITLE-1 / FIX-SYNTAX-WARMUP-2 — gi 标题与有界语法预热（见 SPEC 同名节 / VIEW-CONTRACT §15）
+
+- [x] GT-1 三条 `gi` 路径统一 `<git TUI>-<起点 basename>`（`external_title_2_git_tui_title_uses_basename`；2026-12-30 完成）。
+- [x] SW-2 70KB 压缩 JS 行预热字符有界且帧缓存复用，滚动后仍保留语法高亮（`fix_syntax_warmup_2_huge_line_budget_and_cached_frames`；2026-12-30 完成）。

@@ -38,3 +38,18 @@ fn external_title_2_generic_inference_and_truncation() {
     assert!(long.chars().count() <= 40, "{long}");
     assert!(long.starts_with("opencode-"), "{long}");
 }
+
+#[test]
+fn external_title_2_git_tui_title_uses_basename() {
+    let title = crate::app::exec::git_tui_title(
+        "ziggity",
+        std::path::Path::new("/home/dlt/Source/micro-upms-refactor"),
+    );
+    assert_eq!(title, "ziggity-micro-upms-refactor");
+    let long = crate::app::exec::git_tui_title(
+        "ziggity",
+        std::path::Path::new("/home/dlt/very/long/repository/name/that/exceeds/window/title/limit"),
+    );
+    assert!(long.starts_with("ziggity-"), "{long}");
+    assert!(long.chars().count() <= 40, "{long}");
+}

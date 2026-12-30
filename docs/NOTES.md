@@ -5668,3 +5668,9 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 1. `gi` 标题应体现实际 git TUI（如 `ziggity`）与起点目录名；`!` 执行外部命令时 fish 等 shell 的 OSC 标题会把 tmux 窗口改回 `fish`，而 rvifm 未提前设标题。
    - **通用方案（不硬编码程序）**：`infer_external_title(cmd, dir)` 从命令字符串解析「实际程序 + 目标文件名/路径 basename」，跳过前导 `FOO=bar` 与 `sudo`，解开 `sh/bash/zsh/fish -c` 包装；`opencode` → `opencode-<basename>`、`vim a/b/yzw-login.html` → `vim-yzw-login.html`、`sh -c 'pi'` → `pi-<basename>`；总长超过 40 字符截断，避免长命令撑爆窗口标题。新窗口 `tmux new-window -n <title>` / `screen -X screen -t <title>` 先行生效；`:!` 挂起前调用 `tmux rename-window` / `screen -X title` 提前设置当前 pane 标题；`gi` 显式传 `<实际 git TUI>-<起点 basename>`，`e` 显式传 `<编辑器>-<文件名>`。
 2. `yzw-login.html` 按 `j` 滚动到视口首行第 11 行时语法高亮消失：**并非虚拟显示不可解**，根因是 `render_text_viewer_lines` 仅用视口内首行初始化 `Highlighter::for_path`，丢失 HTML `<script>` → 内嵌 JS 的跨行 parse 状态。修复：从缓存全文（或 `ViewportText`）取视口前最多 2000 行喂入 highlighter 预热状态，限制上限避免大文件每帧 O(N)；超大单行仍按 FIX-LONG-LINE-PERF-1 限制至多 4096 字符高亮，不牺牲性能。
+
+### 2026-12-30 FIX-GI-TITLE-1 / FIX-SYNTAX-WARMUP-2（人工复验整改）
+
+**FIX-GI-TITLE-1（复现与根因）**：`gi` 窗口标题只显示 `ziggity`，而 `:!ziggity` 显示 `ziggity-<basename>`。根因：普通模式 `gi`（`src/app/keys.rs` `Action::GitUi`）仍直接传 `Some(bin)`，绕过了 `EXTERNAL-TITLE-2` 的 `<git TUI>-<起点 basename>` 标题构造（仅 `frecency`/`o` 分支与 `git_tui_for_dir` 使用了新标题）。修复：抽出 `exec::git_tui_title(bin, dir)`，三处 `gi` 路径统一调用。
+
+**FIX-SYNTAX-WARMUP-2（复现与根因）**：`yzw-login.html` 滚动后高亮恢复但访问卡顿。根因：第 8 行是约 69KB 压缩 JS，`syntax_warmup` 每帧把整行与最多 2000 行全量喂入 syntect 正则引擎（且未缓存）。修复（流畅性优先）：预热按「最近行优先」限制总字符预算 16384、单行 4096 字符（超限即停止），并新增每线程单帧 `SyntaxSpanCache`，视口/内容/宽度/预热序列未变时直接复用着色结果；超大单行可见窗口仍保持 4096 字符上限。代价：若跨行语法块起点距视口超过 ~16KB，跨行状态可能不完整。

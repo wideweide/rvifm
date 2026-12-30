@@ -5670,3 +5670,59 @@ fn fix_syntax_warmup_1_html_js_state_after_scroll() {
         "滚动到第 11 行后应恢复 HTML/JS 语法高亮（多 token 着色）: {colors:?}"
     );
 }
+
+#[test]
+fn fix_syntax_warmup_2_huge_line_budget_and_cached_frames() {
+    use crate::app::preview::syntax_warmup;
+    let _guard = crate::theme::TEST_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    crate::theme::reset_active();
+    let mut body = String::from("<!DOCTYPE html>\n<html>\n<script>\n");
+    body.push_str(&"const x=1;".repeat(7000)); // ~70KB 压缩 JS 行
+    body.push('\n');
+    for i in 0..20 {
+        body.push_str(&format!("const var_{i} = 'value_{i}';\n"));
+    }
+    body.push_str("</script>\n</html>\n");
+    let lines: Vec<String> = body.lines().map(str::to_owned).collect();
+    let warm = syntax_warmup(&lines, 10);
+    assert!(
+        warm.iter().all(|l| l.chars().count() <= 4096),
+        "单行预热须有上限"
+    );
+    let total: usize = warm.iter().map(|l| l.len()).sum();
+    assert!(total <= 16384 + 4096, "预热总字符须有上限: {total}");
+
+    let tmp = TempDir::new().unwrap();
+    let path = tmp.path().join("big.html");
+    fs::write(&path, &body).unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.config.preview.wrap_lines = false;
+    state.active_tab_mut().view_mode = true;
+    state.active_tab_mut().preview_focus = true;
+    state.active_tab_mut().viewer = Some(crate::tab::ViewerState {
+        path: Some(path.clone()),
+        scroll: 10,
+        line_count: lines.len(),
+        total_lines: lines.len(),
+        ..Default::default()
+    });
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 15)).unwrap();
+    let rect = ratatui::layout::Rect::new(0, 0, 100, 15);
+    for _ in 0..2 {
+        terminal
+            .draw(|f| crate::app::preview::render_view_path(f, &state, &path, rect, None))
+            .unwrap();
+    }
+    let buf = terminal.backend().buffer();
+    let colors: std::collections::HashSet<String> = (0..15u16)
+        .flat_map(|y| (8..95u16).map(move |x| (x, y)))
+        .filter(|(x, y)| buf[(*x, *y)].symbol() != " ")
+        .map(|(x, y)| format!("{:?}", buf[(x, y)].style().fg))
+        .collect();
+    assert!(
+        colors.len() >= 2 && !colors.contains("None"),
+        "有界预热后仍应保留 HTML/JS 语法高亮: {colors:?}"
+    );
+}

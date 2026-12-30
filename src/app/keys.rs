@@ -2530,15 +2530,7 @@ pub(crate) fn frec_pane_key(
                     } else if let Some(bin) = crate::git::find_git_tui() {
                         let cfg = state.config.ui.clone();
                         // EXTERNAL-TITLE-2：`gi` 标题 `<git TUI>-<basename>`。
-                        let tail = probe
-                            .file_name()
-                            .map(|n| n.to_string_lossy().into_owned())
-                            .unwrap_or_default();
-                        let title = if tail.is_empty() {
-                            bin.to_owned()
-                        } else {
-                            crate::app::exec::clip_external_title(format!("{bin}-{tail}"))
-                        };
+                        let title = crate::app::exec::git_tui_title(bin, &probe);
                         match run_external_target_with_dir_title(&cfg, bin, &probe, Some(&title)) {
                             ExternalRun::Multiplexer(m) => {
                                 if !m.is_empty() {
@@ -3523,11 +3515,13 @@ pub(crate) fn handle_key(
                     Some(bin) => {
                         let ui = state.config.ui.clone();
                         let run_dir = state.active_tab().focus_base().to_path_buf();
+                        // EXTERNAL-TITLE-2：`gi` 标题 `<实际 git TUI>-<起点 basename>`。
+                        let title = crate::app::exec::git_tui_title(bin, &run_dir);
                         match crate::app::exec::run_external_target_with_dir_title(
                             &ui,
                             bin,
                             &run_dir,
-                            Some(bin),
+                            Some(&title),
                         ) {
                             ExternalRun::Multiplexer(m) => {
                                 if !m.is_empty() {

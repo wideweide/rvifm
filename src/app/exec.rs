@@ -121,6 +121,19 @@ pub(crate) fn infer_external_title(cmd: &str, dir: &std::path::Path) -> String {
     clip_external_title(title)
 }
 
+/// EXTERNAL-TITLE-2：`gi` 标题 `<实际 git TUI>-<起点 basename>`（过长截断）。
+pub(crate) fn git_tui_title(bin: &str, dir: &std::path::Path) -> String {
+    let tail = dir
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    if tail.is_empty() {
+        bin.to_owned()
+    } else {
+        clip_external_title(format!("{bin}-{tail}"))
+    }
+}
+
 pub(crate) fn clip_external_title(title: String) -> String {
     let chars: Vec<char> = title.chars().collect();
     if chars.len() <= 40 {
@@ -194,16 +207,7 @@ pub(crate) fn git_tui_for_dir(
     }
     match crate::git::find_git_tui() {
         Some(bin) => {
-            // EXTERNAL-TITLE-2：`gi` 标题为 `<实际 git TUI>-<起点 basename>`。
-            let tail = dir
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            let title = if tail.is_empty() {
-                bin.to_owned()
-            } else {
-                clip_external_title(format!("{bin}-{tail}"))
-            };
+            let title = git_tui_title(bin, &dir);
             Ok(run_external_target_with_dir_title(
                 ui,
                 bin,
