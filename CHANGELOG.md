@@ -3,6 +3,19 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)；
 版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased]
+
+### 多语言与向导覆盖（2026-12-31）
+
+- **I18N-RT 运行时多语言**：引入 `rust-i18n =4.2.4`（MIT，纯 Rust 编译期 codegen）与 `locales/<域>.<语言>.toml` 资源；`[ui] language` > `LC_ALL`/`LANG` > `zh-CN`，缺译回退中文、不显示裸 key、不 panic；UI 最小集 21 键与 tutor 14 模块名/说明、`tutor_meta`/`core_nav` 正文及引导文案英译，其它 tutor 条目按需追加资源键即可补全；状态栏模式名与修仙境界名不翻译。
+- **TUTOR-COVER 向导全面对齐**：对照六份契约审计并补 20 条、更新 5 条过时描述；14 模块 129 → 149 项，命令覆盖 61/67（91.0%）→ 63/67（94.0%），补 `:docker`/`:thumbs` 教学；稳定 ID、判定逻辑、进度持久化与 11 段境界体系不变。
+- **I18N-NAV / I18N-EXPAND**：`README.md` / `README.en.md` 顶部添加中英双语导航；中文用户文档与代码同步对齐后提供双语贡献者入口与派生英译（英译本不作为验收依据，中文为唯一事实源）。
+
+### 命令输入、fish 历史与 Android/Termux（2026-12-30 ~ 31）
+
+- **CMD-UX-A/B1/B2/B3**：`AppState` 命令分数内存快照（消除每键 redb 重放）；S4 `Enter` 无参数候选直接执行原文、`Ctrl-Enter` 直接执行；解析 `~/.local/share/fish/fish_history` 并接入 `rvifm cmd` 与 TUI 补全；`rvifm init` 输出 `jr` 函数并对已绑定 `Ctrl-T`/`Ctrl-R` 做冲突提示；`rvifm cmd` 交互态 `M`/`Ctrl-R` 切 frecency ↔ 时间倒序。
+- **ANDROID-TERMUX-1**：release CI 新增 `aarch64-linux-android`（NDK API 24+ PIE / 16KB 页对齐）发布目标与第四归档；Android/Termux 默认直接 halfblocks（显式 `RVIFM_IMAGE_PROTOCOL_QUERY=1` 可开启查询）；README/GUIDE/help 记录旧版 musl 归档的 `qemu-aarch64` wrapper 用法。
+
 ## [1.7.0] - 2026-12-25
 
 ### 本版概览（2026-11-28 ~ 2026-12-25）

@@ -3040,10 +3040,10 @@ append_rules = [
 
 | 层 | 内容 | 处理 |
 |---|---|---|
-| L0 | AGENTS / SPEC / PLAN / TASKS / ACCEPTANCE / STATE / NOTES / REVIEW / 5 份契约 | 不译；英文档不作为验收依据 |
+| L0 | AGENTS / PLAN / TASKS / ACCEPTANCE / STATE / NOTES / REVIEW | 不译（Agent 执行协议与每轮流水；英文档不作为验收依据） |
 | L1（第一梯队，发布前更新） | `README.en.md`、`GUIDE.en.md`、tutor 界面文字（导航提示 / 按钮 / 状态栏） | 手动发起翻译；头部标 commit 基线；不进指标扫描 |
-| L2（第二梯队，稳定后翻译） | tutor 126 项条目内容英文版 | 等 L1 稳定且有国际用户反馈后再做 |
-| L3（暂不做） | TUI 其他界面文字（`help.txt` / 状态消息）全量 i18n | 另立里程碑，与文档翻译分开 |
+| L2（第二梯队，派生译本，2026-12-31 裁决） | `CHANGELOG.en.md`、`COMPARISON.en.md`、双语 `CONTRIBUTING.md`、部分译 `SPEC.en.md`（目录/核心 MUST 边界摘要）、`CONTRACT-MATRICES.en.md`（9 份契约状态×按键矩阵摘要） | 面向用户/贡献者的派生译本；中文为唯一事实源，英译本不作为验收依据、不进 `doc_metrics` 扫描、头部标基线 |
+| L3（部分落地） | TUI 其他界面文字（`help.txt` / 状态消息）全量 i18n | 已由 `I18N-RT-2/3` 最小集与 tutor 分批英译部分落地，其余硬编码标 TODO 后续批次 |
 
 **MUST**
 
@@ -3067,6 +3067,24 @@ append_rules = [
 - 英文文档不作为验收依据；行为变更以中文契约 / SPEC 为准。
 
 **门禁**：`harness_check` 十六条规则全绿；`--version` 冒烟；英文档头部基线可解析；不触发版本发布。
+
+## I18N-EXPAND — 中文同步对齐与面向贡献者的派生英译（2026-12-31 用户确认；见 NOTES 同名节）
+
+**MUST**
+
+1. **I18N-EXPAND-1 中文同步 + 门禁扩展**：补 `CHANGELOG.md` `[Unreleased]`（ANDROID-TERMUX-1 / CMD-UX-A·B1·B2·B3 / I18N-RT / TUTOR-COVER / I18N-NAV）、`README.md` `[ui] language` 与 i18n 说明、`src/app/help.txt` 语言设置行；`harness_check.py` R16 泛化为校验所有 `*.en.md` 的头 6 行基线注释与版本号，仍保留 README.en/GUIDE.en 过期数字与入口链接检查。
+2. **I18N-EXPAND-2 既有英文档全量对齐**：`README.en.md` / `docs/GUIDE.en.md` 对齐当前中文与代码（Android/Termux 原生 PIE、i18n `[ui] language`、14 模块 149 项 / 63/67（94.0%）、导航链接），更新基线 hash 至本批起点。
+3. **I18N-EXPAND-3 新增用户向英译**：`CHANGELOG.en.md`、`docs/COMPARISON.en.md`（头 6 行基线注释 + 中英导航链接）。
+4. **I18N-EXPAND-4 双语贡献者入口**：新增 `CONTRIBUTING.md` 与 `CONTRIBUTING.en.md`（开发环境、L0 门禁、提交格式、任务与蒸馏流程、硬约束摘要、互链与基线注释），非逐行翻译 AGENTS。
+5. **I18N-EXPAND-5 SPEC 部分英译**：新增 `docs/SPEC.en.md`，只译目录与核心 MUST 边界摘要，显式声明「非全文、行为以中文 SPEC 为准」，头部标基线。
+6. **I18N-EXPAND-6 契约矩阵部分英译**：新增 `docs/CONTRACT-MATRICES.en.md`，汇总 9 份 `*-CONTRACT.md` 的状态 × 按键矩阵英译，显式声明「中文契约是唯一行为事实源」，头部标基线。
+
+**OUT_OF_SCOPE**
+
+- 不全文翻译 `SPEC.md`、9 份契约、`ACCEPTANCE.md`、`PLAN.md`、`STATE.md`、`TASKS.md`、`NOTES.md`、`AGENTS.md`、`REVIEW.md`。
+- 不改动 `docs/JOURNEY.md` / `docs/AI-COST-CASE.md`（AGENTS §2 不在读写范围）；不自动发版、不自动翻译后续中文变更。
+
+**门禁**：每轮 L0 全过；`harness_check.py` R16 对所有 `*.en.md` 基线与版本校验通过；英译本不作为验收依据。
 
 ## SORT — 排序弹窗、归档返回保持与每 pane 持久化（2026-12-03 蒸馏；优先批次）
 

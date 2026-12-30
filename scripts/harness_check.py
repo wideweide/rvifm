@@ -259,21 +259,19 @@ try:
             check("R16-TUTOR-PCT", False,
                   f"{_doc} 仍写覆盖 100%，实际 {metrics['coverage_pct']}%")
 
-    # I18N-2：英文档头部基线 + 版本号；英文档不进指标扫描（只校验头部注释）。
-    for _en, _src in (("README.en.md", "README.md"), ("docs/GUIDE.en.md", "docs/GUIDE.md")):
-        if not (root / _en).exists():
-            continue
+    # I18N-2 / I18N-EXPAND-1：全部 *.en.md 头部基线 + 版本号；英文档不进指标扫描。
+    for _en_path in sorted(root.glob("*.en.md")) + sorted((root / "docs").glob("*.en.md")):
+        _en = str(_en_path.relative_to(root))
         _en_text = read(_en)
         _en_head = "\n".join(_en_text.splitlines()[:6])
-        _bm = re.search(
-            r"Translated from " + re.escape(_src) + r" @ ([0-9a-f]+), version ([0-9.]+)", _en_head
-        )
+        _bm = re.search(r"Translated from .+ @ ([0-9a-f]+), version ([0-9.]+)", _en_head)
         check("R16-EN-BASELINE", bool(_bm), f"{_en} 缺 Translated from @ <hash>, version <x.y.z> 基线注释" if not _bm else "")
         if _bm:
             check("R16-EN-VER", _bm.group(2) == metrics["version"],
                   f"{_en} 版本 {_bm.group(2)} ≠ Cargo.toml {metrics['version']}")
-        check("R16-EN-STALE", not re.search(r"127\s+items|100%\s+coverage|14\s+modules\s+127", _en_text),
-              f"{_en} 仍含过期统计（127 项 / 100% 覆盖）")
+        if _en in ("README.en.md", "docs/GUIDE.en.md"):
+            check("R16-EN-STALE", not re.search(r"127\s+items|100%\s+coverage|14\s+modules\s+127", _en_text),
+                  f"{_en} 仍含过期统计（127 项 / 100% 覆盖）")
     check("R16-EN-LINK", "README.en.md" in readme,
           "中文 README 缺 README.en.md 英文入口")
 

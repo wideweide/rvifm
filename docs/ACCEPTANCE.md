@@ -3116,3 +3116,12 @@
 ## 308. I18N-NAV — README 顶部多语言导航（见 SPEC I18N 7）
 
 - [x] I18N-NAV-1 `README.md` 与 `README.en.md` 顶部双向语言导航链接可见、目标文件存在；`README.en.md` 基线注释仍在头部 6 行内，`harness_check.py` 十六条绿（2026-12-31 完成）
+
+## 309. I18N-EXPAND — 中文同步对齐与派生英译（见 SPEC I18N-EXPAND）
+
+- [ ] I18N-EXPAND-1 `CHANGELOG.md` 补 `[Unreleased]`、`README.md` 与 `src/app/help.txt` 补 `[ui] language`；R16 校验全部 `*.en.md` 基线/版本（待确认执行）
+- [ ] I18N-EXPAND-2 `README.en.md` / `GUIDE.en.md` 含 Android/Termux 原生 PIE、i18n、149 项 / 63/67（94.0%）且基线更新（待确认执行）
+- [ ] I18N-EXPAND-3 `CHANGELOG.en.md` / `COMPARISON.en.md` 有基线注释与导航链接，内容与中文一致（待确认执行）
+- [ ] I18N-EXPAND-4 `CONTRIBUTING.md` / `CONTRIBUTING.en.md` 互链并覆盖开发/L0/提交/蒸馏/硬约束（待确认执行）
+- [ ] I18N-EXPAND-5 `SPEC.en.md` 仅目录与核心 MUST 摘要，声明中文唯一事实源且有基线（待确认执行）
+- [ ] I18N-EXPAND-6 `CONTRACT-MATRICES.en.md` 覆盖 9 份契约状态×按键矩阵，声明中文唯一事实源且有基线（待确认执行）

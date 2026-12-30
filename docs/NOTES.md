@@ -5870,3 +5870,5 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 | 不译 | `docs/research-*`、`bench.md`、`design-tokens.md`、`templates/` | 维持中文 | 内部调研/模板，受众窄 |
 
 **若要执行，需配套调整（待确认）**：SPEC I18N 分层表把 L0「不译」细化为「执行协议不译、面向贡献者的派生译本允许」，并规定英译本不作为验收依据、不进 `doc_metrics` 扫描、头部标 `Translated from @ <hash>, version <x.y.z>`；`harness_check.py` R16 同步校验新增英文档基线；中文先对齐再翻译，避免把缺口一并译入英文。
+
+**用户确认（2026-12-31）**：接受全部建议，含 `CONTRIBUTING.md` 与 SPEC/契约矩阵部分英译，登记 `I18N-EXPAND` 1–6 并按序执行；SPEC I18N 分层与 R16 泛化已同步落笔。

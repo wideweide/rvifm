@@ -208,6 +208,10 @@ exec /data/data/com.termux/files/usr/bin/qemu-aarch64 /path/to/rvifm "$@"
 
 ```toml
 # ~/.config/rvifm/config.toml
+[ui]
+# 界面语言：zh-CN（默认与唯一事实源）| en-US；不设置按 LANG/LC_ALL 推断，失败回退 zh-CN
+language = "en-US"
+
 [normal]
 prepend_keymap = [
     { on = "P", run = "put_move" },      # 覆盖默认
@@ -236,7 +240,7 @@ enabled = true
 ibus_english_engine = "xkb:us::eng" # 仅 IBus 英文引擎回退使用
 ```
 
-**普通用户不需要写任何配置。** 定制是让已经好用的东西变得更好用，而不是使用的前提。
+**普通用户不需要写任何配置。** 定制是让已经好用的东西变得更好用，而不是使用的前提。界面语言默认 `zh-CN`，设 `[ui] language = "en-US"` 后新会话切换英文；缺译回退中文，状态栏模式名与修仙境界名不随语言翻译（详见 [GUIDE §11](docs/GUIDE.md)）。
 
 Linux 下进入 Normal（包括启动和从文本输入模式按 Esc 返回）时，rvifm 会保存当前
 输入法状态并切到英文；进入命令、搜索、过滤、重命名等文本输入模式时恢复先前状态。
