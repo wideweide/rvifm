@@ -12,34 +12,55 @@ fn m683_filter_marker_survives_long_paths() {
 }
 
 #[test]
-fn m531_tab_label_is_focus_aware_full_path() {
-    // M53-1：标签标题 `[N:焦点栏全路径]`，焦点切换同步更新。
+fn m531_tab_label_is_focus_aware_short_path() {
+    // TAB-UX-1：未命名标签显示焦点目录 basename（短路径），焦点切换同步更新。
     let left = TempDir::new().unwrap();
     let right = TempDir::new().unwrap();
     let mut state = AppState::new(Tab::from_physical(left.path(), Config::default()).unwrap());
     state.active_tab_mut().right =
         crate::tab::Pane::from_physical(right.path(), Config::default()).unwrap();
+    let left_base = left.path().file_name().unwrap().to_string_lossy();
+    let right_base = right.path().file_name().unwrap().to_string_lossy();
     let (labels, _) = crate::app::render::tab_bar_labels_and_visible(&state, 120);
-    // M65-补：标签内部统一用 `/`，Windows 测试需归一化反斜杠。
     assert!(
-        labels[0].contains(&format!(
-            "[1:{}",
-            left.path().display().to_string().replace('\\', "/")
-        )),
+        labels[0].contains(&format!("[1:{left_base}]")),
         "{labels:?}"
+    );
+    assert!(
+        !labels[0].contains(&left.path().display().to_string()),
+        "不显示全路径"
     );
 
     state.active_tab_mut().focus = crate::tab::Focus::Right;
     let (labels, _) = crate::app::render::tab_bar_labels_and_visible(&state, 120);
     assert!(
-        labels[0].contains(&format!(
-            "[1:{}",
-            right.path().display().to_string().replace('\\', "/")
-        )),
+        labels[0].contains(&format!("[1:{right_base}]")),
         "{labels:?}"
     );
     let label = labels[0].trim_end();
     assert!(label.starts_with("[1:") && label.ends_with(']'), "{label}");
+}
+
+#[test]
+fn tab_ux_1_short_path_disambiguation_and_new_tab_drops_name() {
+    let a = TempDir::new().unwrap();
+    let b = TempDir::new().unwrap();
+    let same_a = a.path().join("same");
+    let same_b = b.path().join("same");
+    fs::create_dir(&same_a).unwrap();
+    fs::create_dir(&same_b).unwrap();
+    let mut state = AppState::new(Tab::from_physical(&same_a, Config::default()).unwrap());
+    state.push_tab(Tab::from_physical(&same_b, Config::default()).unwrap());
+    let (labels, _) = crate::app::render::tab_bar_labels_and_visible(&state, 200);
+    let a_base = a.path().file_name().unwrap().to_string_lossy();
+    let b_base = b.path().file_name().unwrap().to_string_lossy();
+    assert!(labels[0].contains(&format!("{a_base}/same")), "{labels:?}");
+    assert!(labels[1].contains(&format!("{b_base}/same")), "{labels:?}");
+
+    // :tabnew / gn 不复用源 tabname
+    state.active_tab_mut().name = Some("工作".to_owned());
+    assert!(state.new_tab_here());
+    assert!(state.active_tab().name.is_none(), "新标签不应继承 tabname");
 }
 
 #[test]

@@ -451,7 +451,7 @@ shell 端 remove/undo 不实现——用 TUI 内 `d` 键）。
 
 ```
 :tabnew / :tabclose / gt / gT / {N}gt / :tabmove   多标签
-:tabname <名>    命名当前标签（无参清除；会话持久化，重启后保持）；标签显示 [序号:焦点栏全路径]，溢出自动滚动（‹ ›）
+:tabname <名>    命名当前标签（无参清除；会话持久化，重启后保持）；未命名标签显示 [序号:焦点目录短路径]（basename，同名时 parent/basename 消歧），溢出自动滚动（‹ ›）；:tabnew/gn 不继承源 tabname
 S                排序对话框；:sort 字段,... 多字段排序
 :tree [depth]    树视图（只读快照）
 :compare [byname|bycontents]   左右 pane 目录对比；dp/do 同步（只读边界内可逆）
@@ -668,7 +668,7 @@ rvifm 只**检测并提示**，不会替你修改 tmux 状态、执行 `tmux set
 > `:archive` 无参直接执行、`-i` 交互；Normal 模式每 1s 周期切英文；`:tutor` 列表 `/` 搜索 / `d` 重置 /
 > 有记录模块只显示错题 / 模块结束 `Ctrl+N` 回列表；删除确认框内状态栏与滚动条；`:help` 为应用内可搜索查看器。
 >
-> 最近批次（M53）的用户可见变化：标签栏 `[序号:焦点栏全路径]` 且随焦点变，`:tabname` 与右栏活动项
+> 最近批次（M53 / TAB-UX-1）的用户可见变化：标签栏 `[序号:焦点目录短路径]` 且随焦点变，`:tabname` 与右栏活动项
 > 重启后保持；归档成员 `w` 预览可 j/k/Tab（临时副本保留扩展名与高亮），`l`/Enter 走配置的 opener；
 > frecency `r`→y 两键确认仅清 bookmark（保留条目/分数）、`u` 连 keyword 恢复；`Tab` 进预览/`Shift+Tab` 切栏；
 > 文本按视口渲染 + 始终高亮 + 可配置防抖（默认 100ms）（M83）；加载显示盲文 spinner（`[ui] animations=false`/`NO_COLOR` 静态）；预览获焦与目录栏同源边框（M80/M81）；图片协议查询可配（M85）；

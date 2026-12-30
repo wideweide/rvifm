@@ -1423,6 +1423,8 @@ impl Tab {
         tab.hist_pos = 0;
         tab.right.history = vec![tab.right.location.clone()];
         tab.right.hist_pos = 0;
+        // TAB-UX-1：新标签不复用源标签的 :tabname（常规使用习惯）。
+        tab.name = None;
         tab.search = None;
         tab.visual = None;
         tab.docker_dormant = None;

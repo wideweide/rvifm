@@ -2805,6 +2805,6 @@
 ## FIX-TAB-CLOSE-PANIC-1 + TAB-UX-1 + PASTE-RENAME-1 — 崩溃修复与三项体验优化（2026-12-30；见 SPEC / NOTES 同名节）
 
 - [x] FIX-TAB-CLOSE-PANIC-1-1 `dispatch_right_pane` 用 `tab_close_gen` 守卫 swap-back，修复右栏焦点 `gc` 关闭标签崩溃（见 SPEC TC-1 / NOTES 根因；2026-12-30 完成：`fix_tab_close_panic_1_right_pane_gc_closes_last_tab_safely` + `fix_tab_close_panic_1_right_pane_gc_middle_tab_preserves_successor`）。
-- [ ] TAB-UX-1-1 `:tabnew`/`gn` 不复用 tabname、未命名标签短路径+basename 消歧（见 SPEC TU-1/TU-2；待验）。
+- [x] TAB-UX-1-1 `:tabnew`/`gn` 不复用 tabname、未命名标签短路径+basename 消歧（见 SPEC TU-1/TU-2；2026-12-30 完成：`tab_ux_1_short_path_disambiguation_and_new_tab_drops_name`）。
 - [ ] PASTE-RENAME-1-1 粘贴冲突 `r` 交互式手动重命名、`n` 自动数字序号重命名（见 SPEC PR-1；待验）。
 - [ ] FIX-TAB-CLOSE-PANIC-1-2 回归与契约/文档同步，L0 全过（待验）。

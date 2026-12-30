@@ -205,25 +205,53 @@ pub(crate) fn tab_label_style(active: bool, borders: bool) -> Style {
     }
 }
 
+/// TAB-UX-1：单个标签显示名——具名显示 `:tabname`；未命名显示焦点目录短路径
+/// （basename，多个标签同名时升级为 `parent/basename` 消歧，超长截断）。
+pub(crate) fn tab_display_name(state: &AppState, idx: usize) -> String {
+    let t = &state.tabs[idx];
+    if let Some(name) = &t.name {
+        return name.clone();
+    }
+    let focused_path = |tab: &crate::tab::Tab| -> String {
+        match tab.focused_location() {
+            crate::tab::Location::Physical(p) => p.to_string_lossy().replace('\\', "/"),
+            other => other.display_path().replace('\\', "/"),
+        }
+    };
+    fn base(s: &str) -> &str {
+        s.trim_end_matches('/').rsplit('/').next().unwrap_or(s)
+    }
+    let path = focused_path(t);
+    let leaf = base(&path);
+    let dup =
+        state.tabs.iter().enumerate().any(|(i, other)| {
+            i != idx && other.name.is_none() && base(&focused_path(other)) == leaf
+        });
+    let shown = if dup {
+        path.rsplit_once('/')
+            .map(|(parent, name)| {
+                let p = base(parent);
+                if p.is_empty() || p == "/" {
+                    name.to_owned()
+                } else {
+                    format!("{p}/{name}")
+                }
+            })
+            .unwrap_or_else(|| leaf.to_owned())
+    } else {
+        leaf.to_owned()
+    };
+    clip_name(&shown, 24)
+}
+
 /// M45-1b：标签栏文本与可见窗口——render 与鼠标命中共用（同源，避免分叉）。
 /// 返回 (labels, visible)；宽按字符数近似，CJK 全宽忽略（SIMPLIFIED，同 M39-6）。
 pub(crate) fn tab_bar_labels_and_visible(
     state: &AppState,
     width: u16,
 ) -> (Vec<String>, Vec<usize>) {
-    let labels: Vec<String> = state
-        .tabs
-        .iter()
-        .enumerate()
-        .map(|(idx, t)| {
-            // M53-1：标签显示**焦点栏全路径**，中括号包裹；随焦点切换同步变化。
-            let path = match t.focused_location() {
-                crate::tab::Location::Physical(p) => p.to_string_lossy().replace('\\', "/"),
-                other => other.display_path().replace('\\', "/"),
-            };
-            let label = t.name.clone().unwrap_or(path);
-            format!("[{}:{}] ", idx + 1, label)
-        })
+    let labels: Vec<String> = (0..state.tabs.len())
+        .map(|idx| format!("[{}:{}] ", idx + 1, tab_display_name(state, idx)))
         .collect();
     let widths: Vec<usize> = labels.iter().map(|l| l.chars().count()).collect();
     let total: usize = widths.iter().sum();

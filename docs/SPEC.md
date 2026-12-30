@@ -1820,7 +1820,7 @@ append_rules = [
 > ② 归档内 `l`/Enter 允许系统 opener 打开**临时只读副本**。沿用「不 bump / 不 tag / 不 Release」。
 
 **MUST**
-- **M53-1 标签栏全路径**：标签标题改为 `[序号:焦点栏全路径]`（如 `[1:/etc]`），随焦点切换同步更新；路径用 `/` 分隔，归档/远端用既有 `host:inner` / `remote:path` 显示；溢出滚动沿用同一几何。
+- **M53-1 标签栏全路径**（TAB-UX-1 起未命名标签改为短路径：basename / 同名 `parent/basename` 消歧；具名仍显示 `:tabname`）：标签标题 `[序号:名称]`，随焦点切换同步更新；路径用 `/` 分隔，归档/远端用既有 `host:inner` / `remote:path` 显示；溢出滚动沿用同一几何。
 - **M53-2 标签状态持久化**：`:tabname <名>` 修改的标签名**持久化到会话**并在重启后保持（无参清除）；各标签**右侧 pane 的当前活动项（location + cursor）**记录并在重启后恢复；会话结构增字段须 `#[serde(default)]` 保持向后兼容。
 - **M53-3 归档 VFS 预览/打开**：归档虚拟目录内文件支持 `w` 预览；`l`/Enter 将该成员解到**临时只读副本**并交系统 opener 打开；不写归档内，临时副本登记清理（复用 temp_opens），大成员沿用 64MB 护栏。
 - **M53-4 frecency NORMAL 提示与 r 键**：NORMAL 底部提示显示**全部**可用键位及说明（至少 `dd`/`u`/`yf`/`yn`/`yc`/`gi`/`e`/`w`/`l`/`Tab`/`Esc`）；新增 `r` 删除当前光标条目的 frecency bookmark/mark 记录（与 `dd` 同源 Remove 墓碑），不删对应文件。
