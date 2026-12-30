@@ -5816,3 +5816,19 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **条目变化**：129 → 147（TUTOR-FILL +18）→ 149（TUTOR-COMMAND-COVER +2）；模块数保持 14，稳定 ID、`requires`、判定逻辑、进度持久化、快捷键与修仙境界体系均不变。
 - **命令覆盖率变化**：61/67（91.0%）→ 63/67（94.0%）；剩余 `ftp`/`webdav`/`left`/`right` 属 `doc_metrics.py` 正则把参数字面量计入分母的口径，不追求虚高 100%。
 - **文档一致性**：README / GUIDE / COMPARISON 数字统一为 14 模块 149 项、63/67（94.0%）；ACCEPTANCE §306 与 TASKS TUTOR-AUDIT..DOC 全勾；`builtin_modules_count_is_current` 与 `harness_check.py` 十六条全绿；L0 1367 lib + 14 CLI。
+
+### 2026-12-31 CONFIRM — 「保持 14 模块」约束溯源与合理性评估
+
+**判定：设计行为（非 bug），作为默认约束合理；应理解为「默认不新增模块」而非绝对禁令，变更模块结构须用户决策。**
+
+**溯源（纠正分享稿的归因）**：
+- **M95-1 本身是「行为冻结政策」**（SPEC M95）：自 1.5 起键位/布局类变更需保留至少一个版本的兼容别名或显式迁移提示，CHANGELOG 增「行为变更」小节；它不规定 tutor 模块数。
+- **「保持 14 模块结构」实际出自 SPEC M95-3**（「补 6 个命令到 maintenance/search_filter 模块（保持 14 模块结构，条目数随之增长并更新严格计数测试）」），其底层机制是 **M56-10**（NOTES「TUTOR-ACCEPTANCE-MAP」14 模块 ↔ ACCEPTANCE 章节映射）+ `harness_check.py` R8 + `tutor::tests::builtin_modules_count_is_current` 严格计数。分享稿写作「M95-1 约束」属归因偏移。
+- 若真要新增第 15 模块，会同时触发 M95-1（`:tutor <module_id>` 入口/`:tutor reset` 语义属行为变更，需迁移说明）、M56-10/R8 映射表与严格计数测试三项联动。
+
+**合理性证据**：
+- 14 模块自 M56 稳定至今，条目 105 → 114 → 127 → 126 → 129 → 147 → 149，历次新功能（含 TUTOR-COVER 20 条新条目与 `:docker`/`:thumbs`）均按领域归入现有模块，无「完全无归属」类别（TUTOR-AUDIT 已核实），证明结构具备容纳力。
+- 稳定性价值：进度 `tutor_progress.toml` 按模块 ID + 稳定条目 ID 存储，`:tutor <id>` 入口、错题本与 `:tutor reset <id>` 均依赖模块 ID；拆分/改名会让存量用户进度与 muscle memory 失效。
+- 成本可控：`maintenance` 22 项、`search_filter` 17 项属偏密模块，但模块列表支持 `/` 搜索且有进度显示，可发现性损失有限；拆出独立 Docker 模块只为解决密度问题会破坏上述稳定性。
+
+**边界与建议**：维持「默认 14 模块 + 新增条目优先归入现有模块」；仅当未来出现体量与独立性都远超现有 14 类、确实无归属的全新功能域时，才由用户确认后新增模块并同步 M95-1 迁移说明、M56-10/R8 映射与严格计数测试。本评估不改动 tutor 数据或代码。
