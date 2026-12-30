@@ -3012,3 +3012,9 @@
 - [x] FGP2-1 切到其它 tab 后原 tab 的 `:grep` 搜索视图（含模式、结果列表、光标）不销毁，切回原样恢复（`fix_grep_perf_2_tab_switch_preserves_search_state_and_stash_cleanup`；2026-12-30 完成）。
 - [x] FGP2-2 切走/tmux 失焦期间后台 grep 持续 `drain`，关闭标签时停止并清理其暂存会话（2026-12-30 完成）。
 - [x] FGP2-3 回归与文档同步，L0 全过（2026-12-30）。
+
+## 290. FIX-TAB-CLOSE-PANIC-1 / TAB-UX-1 / PASTE-RENAME-1 — 崩溃修复与三项体验优化（见 SPEC 同名节）
+
+- [x] TC-1 右栏焦点在最后/中间 tab 按 `gc` 不 panic、不污染接替 tab 左右栏（`fix_tab_close_panic_1_right_pane_gc_closes_last_tab_safely` + `fix_tab_close_panic_1_right_pane_gc_middle_tab_preserves_successor`；2026-12-30 完成）。
+- [ ] TU-1 `:tabnew`/`gn` 新标签不复用源 tabname；TU-2 未命名标签短路径显示、同名 basename 以 `parent/basename` 消歧（待验）。
+- [ ] PR-1 粘贴冲突 `r` 交互式手动命名、`n` 自动数字序号重命名（待验）。

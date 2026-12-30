@@ -2801,3 +2801,10 @@
 - [x] FIX-GREP-PERF-2-1 `AppState.live_find_stashes` 按标签暂存/恢复搜索视图与模式，切标签不停止后台扫描（见 SPEC FGP2-1；2026-12-30 完成：`fix_grep_perf_2_tab_switch_preserves_search_state_and_stash_cleanup`）。
 - [x] FIX-GREP-PERF-2-2 每帧收割所有暂存会话、关闭标签停止并清理暂存与下标重映射（见 SPEC FGP2-2；2026-12-30 完成）。
 - [x] FIX-GREP-PERF-2-3 回归与 SEARCH-CONTRACT/SPEC/ACCEPTANCE §289/NOTES/TASKS/STATE/PLAN 同步，L0 全过（2026-12-30）。
+
+## FIX-TAB-CLOSE-PANIC-1 + TAB-UX-1 + PASTE-RENAME-1 — 崩溃修复与三项体验优化（2026-12-30；见 SPEC / NOTES 同名节）
+
+- [x] FIX-TAB-CLOSE-PANIC-1-1 `dispatch_right_pane` 用 `tab_close_gen` 守卫 swap-back，修复右栏焦点 `gc` 关闭标签崩溃（见 SPEC TC-1 / NOTES 根因；2026-12-30 完成：`fix_tab_close_panic_1_right_pane_gc_closes_last_tab_safely` + `fix_tab_close_panic_1_right_pane_gc_middle_tab_preserves_successor`）。
+- [ ] TAB-UX-1-1 `:tabnew`/`gn` 不复用 tabname、未命名标签短路径+basename 消歧（见 SPEC TU-1/TU-2；待验）。
+- [ ] PASTE-RENAME-1-1 粘贴冲突 `r` 交互式手动重命名、`n` 自动数字序号重命名（见 SPEC PR-1；待验）。
+- [ ] FIX-TAB-CLOSE-PANIC-1-2 回归与契约/文档同步，L0 全过（待验）。

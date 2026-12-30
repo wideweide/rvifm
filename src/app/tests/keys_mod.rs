@@ -4100,3 +4100,48 @@ fn frecency_numeric_jump_and_gg_not_stuck() {
     press(&mut state, &mut input, &mut msg, 'G');
     assert_eq!(state.active_tab().pane_frecency.as_ref().unwrap().cursor, 5);
 }
+
+#[test]
+fn fix_tab_close_panic_1_right_pane_gc_closes_last_tab_safely() {
+    use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+    let tmp = TempDir::new().unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.push_tab(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.active_tab_mut().focus = crate::tab::Focus::Right;
+    state.active_tab_mut().name = Some("yzw".to_owned());
+    let mut input = InputState::with_keymap(crate::keymap::Keymap::default_map());
+    let mut msg = None;
+    let key = |c: char| KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE);
+    let _ = handle_key(&mut state, &mut input, &mut msg, key('g'), 24);
+    let _ = handle_key(&mut state, &mut input, &mut msg, key('c'), 24);
+    assert_eq!(state.tabs.len(), 1, "gc 应关闭最后一个标签而不 panic");
+    assert_eq!(state.active, 0);
+}
+
+#[test]
+fn fix_tab_close_panic_1_right_pane_gc_middle_tab_preserves_successor() {
+    use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+    let a = TempDir::new().unwrap();
+    let b = TempDir::new().unwrap();
+    let c = TempDir::new().unwrap();
+    let mut state = AppState::new(Tab::from_physical(a.path(), Config::default()).unwrap());
+    state.push_tab(Tab::from_physical(b.path(), Config::default()).unwrap());
+    state.push_tab(Tab::from_physical(c.path(), Config::default()).unwrap());
+    state.active = 1;
+    state.active_tab_mut().focus = crate::tab::Focus::Right;
+    let mut input = InputState::with_keymap(crate::keymap::Keymap::default_map());
+    let mut msg = None;
+    let key = |c: char| KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE);
+    let _ = handle_key(&mut state, &mut input, &mut msg, key('g'), 24);
+    let _ = handle_key(&mut state, &mut input, &mut msg, key('c'), 24);
+    assert_eq!(state.tabs.len(), 2);
+    assert_eq!(state.active, 1);
+    let successor = state.active_tab();
+    assert_eq!(
+        successor.location.base_dir(),
+        c.path(),
+        "接替标签左栏路径不被已关闭标签的右栏投影污染"
+    );
+}

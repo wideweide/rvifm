@@ -4999,3 +4999,14 @@ append_rules = [
 **SIMPLIFIED**：`state.live_find` 仍为活动标签的当前视图，非活动标签存于 `AppState.live_find_stashes`（不迁移到 `Tab` 以保留其 `Clone`/`Debug` 派生）。
 
 **OUT_OF_SCOPE**：改变 `Esc` 取消、搜索结果只读边界或后台 grep 检索算法。
+
+## FIX-TAB-CLOSE-PANIC-1 / TAB-UX-1 / PASTE-RENAME-1 — 崩溃修复与三项体验优化（2026-12-30；见 NOTES 同名节）
+
+**MUST**
+1. **TC-1 右栏投影关闭标签不 panic**：`dispatch_right_pane` 在 `handle_key` 期间若发生 tab 移除（generation 变化），跳过 swap-back；关闭最后一个或中间标签均不越界、不污染接替标签的左右栏。
+2. **TU-1 新标签不复用 tabname**：`:tabnew` / `gn` 通过 `Tab::cloned_view()` 创建的新标签 `name = None`。
+3. **TU-2 短路径标签**：未命名标签显示焦点目录 basename；多标签 basename 冲突时显示 `parent/basename` 消歧；超长按 `clip_name` 截断。具名标签仍显示 `:tabname` 名称。
+4. **PR-1 冲突 rename 对齐 vifm**：粘贴冲突选项 `r` = 交互式手动命名（内联输入新名并使用该结果粘贴），自动数字序号重命名保留为 `n`；`s`/`S`/`a`/`o`/`O` 与 j/k/Enter/Esc 不变。
+5. **回归与文档**：TestBackend/状态回归覆盖以上四项；同步对应契约、SPEC、ACCEPTANCE §290、NOTES/TASKS/STATE/PLAN；L0 全过。
+
+**OUT_OF_SCOPE**：改变 `gc`/`gn`/`:tabnew` 键位绑定、粘贴撤销粒度或自动序号命名算法。

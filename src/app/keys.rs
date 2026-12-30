@@ -4676,6 +4676,7 @@ fn dispatch_right_pane(
     viewport_h: u16,
 ) -> Outcome {
     let tab_id = state.active;
+    let tab_close_gen = state.tab_close_gen;
     {
         let tab = &mut state.tabs[tab_id];
         std::mem::swap(&mut tab.location, &mut tab.right.location);
@@ -4711,6 +4712,11 @@ fn dispatch_right_pane(
     state.in_right_projection = true;
     let outcome = handle_key(state, input, msg, key, viewport_h);
     state.in_right_projection = was_in_projection;
+    // FIX-TAB-CLOSE-PANIC-1：若 handle_key 关闭了标签（如右栏焦点按 gc），
+    // 原 tab_id 已失效或已被其它标签占用，必须跳过 swap-back。
+    if state.tab_close_gen != tab_close_gen {
+        return outcome;
+    }
     {
         let tab = &mut state.tabs[tab_id];
         std::mem::swap(&mut tab.location, &mut tab.right.location);

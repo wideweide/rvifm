@@ -5598,3 +5598,17 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 **根因**：FIX-GREP-PERF-1 的 SIMPLIFIED 选择是全局单份 `state.live_find` + 切走即 `take()` 并置 `stop=true`、mode→Normal；因此切到别的 tab（或回焦后点击标签栏）直接销毁了正在后台 streaming 的 grep 会话与已收集结果。tmux 窗口切换本身不清除 `live_find`，但用户返回后切标签会触发上述销毁路径。AGENTS §5.2 要求每个 tab 独立持有搜索状态，全局单份模型与之相悖。
 
 **决策与修复**：在 `AppState` 增 `live_find_stashes: HashMap<usize, (LiveFindState, InputMode)>`（以 tab 下标为键）；主循环检测 `state.active` 变化时，自动把原活动标签的 `live_find` + 模式暂存到旧下标、并恢复目标标签的暂存视图（含模式）；每帧同时 `drain(256)` 所有暂存的 `LiveFindState`，后台 grep 在切走/失焦期间继续累积结果；关闭标签时停止并移除其暂存后台线程、重映射后续下标。不改 `Tab` 的 Clone/Debug 派生，也不做全量 `live_find` 迁移到 `Tab` 的高风险重构。
+
+### 2026-12-30 FIX-TAB-CLOSE-PANIC-1 / TAB-UX-1 / PASTE-RENAME-1
+
+**人工反馈**：`:grep` 状态保持复验通过。新报高优崩溃 + 三项体验优化。
+
+1. **FIX-TAB-CLOSE-PANIC-1（FIX，复现与根因）**：
+   - 复现：切到最后一个 tab → `:tabname yzw`（非必须）→ `:tabnew` → 右栏焦点下按 `gc`（`Action::TabClose`）关闭 tab，高概率 panic `src/app/keys.rs:4715:34: index out of bounds: the len is 4 but the index is 4`。
+   - 根因：`dispatch_right_pane` 在投影左右栏前记录 `tab_id = state.active`，调用 `handle_key` 后无条件 `&mut state.tabs[tab_id]` 做 swap-back；当按键关闭当前（最后一个）tab 时 `state.close_tab()` 已移除 `tabs[tab_id]`，旧下标越界（关闭非末尾 tab 时还会把已关闭 tab 的右栏数据误 swap 到接替它的新 tab）。
+   - 修复：`AppState` 增 `tab_close_gen: u64`（在 `close_tab` 递增）；`dispatch_right_pane` 记录 generation，仅当未发生 tab 移除时才 swap-back，否则跳过（原 tab 已销毁）。
+2. **TAB-UX-1（FEAT 决策）**：
+   - `:tabnew`/`gn` 新标签不复用源 `tabname`：`Tab::cloned_view()` 清 `name = None`。
+   - 未命名标签改用主流短路径显示：默认取焦点目录 **basename**；多个标签 basename 重复时升级为 **末两级 `parent/basename`** 消歧；超长单段仍按 `clip_name` 截断。替代旧 M53-1「焦点栏全路径」口径，同步契约与测试。
+3. **PASTE-RENAME-1（FEAT 决策）**：
+   - 对齐 vifm：粘贴冲突对话框 `r` = **交互式手动重命名**（弹出内联命名输入，使用人工命名结果粘贴）；原自动数字序号重命名保留为 `n`（"numbered rename"）选项；其余 `s`/`S`/`a`/`o`/`O` 与 j/k/Enter 选择保持不变，Esc 取消。同步帮助与契约。

@@ -800,6 +800,9 @@ pub struct RemotePreviewResult {
 pub struct AppState {
     pub tabs: Vec<Tab>,
     pub active: usize,
+    /// FIX-TAB-CLOSE-PANIC-1：每次关闭/移除 tab 递增；右栏投影借此判定
+    /// `handle_key` 期间是否销毁了当前标签，避免 swap-back 越界或污染接替标签。
+    pub(crate) tab_close_gen: u64,
     /// 写入（操作完成后记录）与读取（`u` 撤销）在 M2-2 起接入。
     #[allow(dead_code)]
     pub undo_stack: UndoStack,
@@ -3513,6 +3516,7 @@ impl AppState {
             viewer_goto_line: None,
             live_find: None,
             live_find_stashes: std::collections::HashMap::new(),
+            tab_close_gen: 0,
             replace: None,
             preview_tx: preview_channel.0,
             preview_rx: preview_channel.1,
@@ -3723,6 +3727,7 @@ impl AppState {
 
     /// 关闭当前 tab；若关闭的是最后一个 tab 返回 `true`（调用方退出应用）。
     pub fn close_tab(&mut self) -> bool {
+        self.tab_close_gen = self.tab_close_gen.wrapping_add(1);
         // FIX-GREP-PERF-2：停止并移除被关闭标签的活动/暂存搜索会话，重映射后续下标。
         if let Some(lf) = self.live_find.take() {
             lf.stop.store(true, std::sync::atomic::Ordering::Relaxed);
