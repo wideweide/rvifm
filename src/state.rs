@@ -820,6 +820,10 @@ pub struct AppState {
     /// FIX-A4-4：frecency 面板 Visual `t` 提交的标记集合（按可见结果下标）。
     pub frecency_tags: std::collections::BTreeSet<usize>,
     pub yank: Option<YankBuffer>,
+    /// REMOTE-CONTRACT §6.1：远端列表内部配置缓冲（与文件 yank 隔离，会话内跨 tab）。
+    pub(crate) remote_yank: Option<crate::app::remote_list::RemoteYankBuffer>,
+    /// REMOTE-CONTRACT §9：会话内临时连接（`:remote user@ip` 登记，不持久化）。
+    pub(crate) remote_temp_entries: Vec<(String, crate::remote::config::RemoteEntry)>,
     /// ARCHIVE-OP：索引未完成时暂存的读取操作（完成后自动执行；Esc 取消）。
     pub pending_archive: Option<PendingArchiveAction>,
     /// M48-5：粘贴同名冲突的阻塞确认请求（冲突目标 + 是否移动）。
@@ -3724,6 +3728,8 @@ impl AppState {
             // FrecencyPane 无 tags 字段，标记状态挂 AppState，避免改动 30+ 构造点。
             frecency_tags: std::collections::BTreeSet::new(),
             yank: None,
+            remote_yank: None,
+            remote_temp_entries: Vec::new(),
             pending_archive: None,
             pending_paste_conflicts: Vec::new(),
             pending_paste_move: false,

@@ -3409,7 +3409,22 @@ fn statusline_remote_info_span(
     if !name_part.is_empty() {
         parts.push(name_part);
     }
-    parts.push(format!("{} {cur}/{total}", list.sort.indicator()));
+    let position = if list.preview.focused {
+        let lines = list
+            .selected()
+            .map(crate::app::remote_list::RemoteListState::detail_lines)
+            .unwrap_or_default();
+        let total_lines = lines.len();
+        let cur_line = if total_lines == 0 {
+            0
+        } else {
+            list.preview.scroll.saturating_add(1).min(total_lines)
+        };
+        format!("{cur_line}/{total_lines}")
+    } else {
+        format!("{} {cur}/{total}", list.sort.indicator())
+    };
+    parts.push(position);
     Span::styled(
         format!(" {} ", parts.join(" ")),
         Style::new().add_modifier(Modifier::DIM),
@@ -3864,6 +3879,10 @@ pub(crate) fn render_remote_list(
                 continue;
             };
             let is_cursor = pos == list.cursor;
+            let in_visual = list
+                .visual_range()
+                .is_some_and(|(lo, hi)| pos >= lo && pos <= hi);
+            let is_tagged = list.tags.contains(&it.name);
             let name = clip_name(it.display_name(), name_w);
             let source = format!("{:<source_w$}", it.source.label());
             let ip = clip_name(&it.host, ip_w);
@@ -3875,7 +3894,16 @@ pub(crate) fn render_remote_list(
             let mut spans: Vec<Span<'static>> = vec![
                 Span::from(LIST_LEADING_BLANK),
                 Span::from(format!("{REMOTE_ICON} ")),
-                Span::from(format!("{name:<name_w$}")),
+                Span::styled(
+                    format!("{name:<name_w$}"),
+                    if is_tagged {
+                        Style::new()
+                            .fg(Color::Cyan)
+                            .add_modifier(Modifier::UNDERLINED)
+                    } else {
+                        Style::default()
+                    },
+                ),
                 Span::from(" "),
                 Span::styled(source, Style::new().fg(source_color)),
                 Span::from(" "),
@@ -3884,8 +3912,14 @@ pub(crate) fn render_remote_list(
                     Style::new().add_modifier(Modifier::DIM),
                 ),
             ];
-            if is_cursor {
-                let rev = Style::new().add_modifier(Modifier::REVERSED);
+            if is_cursor || in_visual {
+                let rev = if is_cursor && in_visual {
+                    Style::new()
+                        .bg(Color::DarkGray)
+                        .add_modifier(Modifier::BOLD)
+                } else {
+                    Style::new().add_modifier(Modifier::REVERSED)
+                };
                 for s in &mut spans {
                     s.style = s.style.patch(rev);
                 }
@@ -3898,6 +3932,55 @@ pub(crate) fn render_remote_list(
         }
     }
     frame.render_widget(Paragraph::new(lines), list_area);
+}
+
+/// REMOTE-CONTRACT §5.5：对侧只读配置详情区（复用 `render_view_box` 与 `PreviewNav`）。
+fn render_remote_preview_pane(
+    frame: &mut Frame,
+    list: &crate::app::remote_list::RemoteListState,
+    area: ratatui::layout::Rect,
+) {
+    let Some(item) = list.selected() else { return };
+    let title = format!("{} · 预览", item.display_name());
+    let (_, inner) =
+        crate::app::preview::render_view_box(frame, area, &title, list.preview.focused);
+    if inner.height == 0 || inner.width == 0 {
+        return;
+    }
+    let lines = crate::app::remote_list::RemoteListState::detail_lines(item);
+    let h = inner.height as usize;
+    let start = list.preview.scroll.min(lines.len().saturating_sub(1));
+    let needle = list
+        .preview
+        .query
+        .as_deref()
+        .map(str::trim)
+        .filter(|q| !q.is_empty());
+    let rows: Vec<Line<'static>> = lines
+        .iter()
+        .skip(start)
+        .take(h)
+        .map(|l| {
+            let mut spans = vec![Span::from(l.clone())];
+            if let Some(q) = needle
+                && let Some((s, e)) = crate::tab::match_range(l, q)
+            {
+                spans = vec![
+                    Span::from(l[..s].to_owned()),
+                    Span::styled(
+                        l[s..e].to_owned(),
+                        Style::new()
+                            .bg(Color::Yellow)
+                            .fg(Color::Black)
+                            .add_modifier(Modifier::BOLD),
+                    ),
+                    Span::from(l[e..].to_owned()),
+                ];
+            }
+            Line::from(spans)
+        })
+        .collect();
+    frame.render_widget(Paragraph::new(rows), inner);
 }
 
 pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg: Option<&str>) {
@@ -5166,6 +5249,44 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         if pane_area.width > 0 && pane_area.height > 0 {
             render_remote_list(frame, state, list, pane_area, true);
         }
+        if list.preview.open {
+            let [_, left, right, _] = pane_layout(frame.area(), state.config.ui.layout(), false);
+            let preview_area = if pane_area == left { right } else { left };
+            if preview_area != pane_area && preview_area.width > 0 && preview_area.height > 0 {
+                render_remote_preview_pane(frame, list, preview_area);
+            }
+        }
+    }
+    if let InputMode::RemotePreviewSearch { input, list } = mode {
+        let pane_area = remote_select_pane_area(frame.area(), state);
+        if pane_area.width > 0 && pane_area.height > 0 {
+            render_remote_list(frame, state, list, pane_area, false);
+        }
+        let [_, left, right, _] = pane_layout(frame.area(), state.config.ui.layout(), false);
+        let preview_area = if pane_area == left { right } else { left };
+        if preview_area.width > 0 && preview_area.height > 0 {
+            let search_style = if list.preview.focused {
+                vifm_style("TopLineSel")
+            } else {
+                vifm_style("TopLine")
+            };
+            let title_area = ratatui::layout::Rect {
+                height: 1,
+                ..preview_area
+            };
+            frame.render_widget(
+                Paragraph::new(Line::from(search_input_spans(input, title_area.width)))
+                    .style(search_style),
+                title_area,
+            );
+            let body = ratatui::layout::Rect {
+                y: preview_area.y + 1,
+                height: preview_area.height - 1,
+                ..preview_area
+            };
+            render_remote_preview_pane(frame, list, body);
+        }
+        return;
     }
     if let InputMode::RemoteSortDialog { cursor, desc, list } = mode {
         let pane_area = remote_select_pane_area(frame.area(), state);
@@ -5744,26 +5865,42 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         InputMode::HelpSearch { .. } => (String::new(), Vec::new()), // 同上，保持语义一致
         InputMode::RemoteSelect(list) => {
             let (cur, total) = list.search_status();
-            let badge = match &list.search {
-                crate::app::remote_list::RemoteSearchState::Input { .. } => "REMOTE SEARCH",
-                _ => "REMOTE NORMAL",
+            let badge = if list.preview.focused {
+                "REMOTE VIEW"
+            } else if list.visual.is_some() {
+                "REMOTE VISUAL"
+            } else if list.search.is_input() {
+                "REMOTE SEARCH"
+            } else {
+                "REMOTE NORMAL"
             };
-            let text = match &list.search {
-                crate::app::remote_list::RemoteSearchState::Input { query }
-                | crate::app::remote_list::RemoteSearchState::Normal { query }
-                    if !query.trim().is_empty() =>
-                {
-                    if total == 0 {
-                        format!("/{query}  [0/0] 无匹配")
-                    } else {
-                        format!("/{query}  [{cur}/{total}]")
+            let text = if list.visual.is_some() {
+                format!(
+                    "已选中 {} 项",
+                    list.visual_range().map_or(0, |(lo, hi)| hi - lo + 1)
+                )
+            } else if !list.tags.is_empty() {
+                format!("已标记 {} 项", list.tags.len())
+            } else {
+                match &list.search {
+                    crate::app::remote_list::RemoteSearchState::Input { query }
+                    | crate::app::remote_list::RemoteSearchState::Normal { query }
+                        if !query.trim().is_empty() =>
+                    {
+                        if total == 0 {
+                            format!("/{query}  [0/0] 无匹配")
+                        } else {
+                            format!("/{query}  [{cur}/{total}]")
+                        }
                     }
+                    _ => String::new(),
                 }
-                _ => String::new(),
             };
             (badge.to_owned(), vec![Span::from(text)])
         }
-        InputMode::RemoteSortDialog { .. } => (String::new(), Vec::new()),
+        InputMode::RemoteSortDialog { .. } | InputMode::RemotePreviewSearch { .. } => {
+            (String::new(), Vec::new())
+        }
         InputMode::DockerSelect(list) => {
             let total = list.visible_len();
             let text = match &list.search {

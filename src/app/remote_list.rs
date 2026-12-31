@@ -1,8 +1,10 @@
 //! REMOTE-CONTRACT：远端列表（`:remote` 配置管理视图）的状态、过滤与排序。
 //! 纯状态/纯函数，便于 TestBackend 与确定性单测覆盖。
 
-use crate::remote::config::RemoteListItem;
+use crate::remote::config::{RemoteListItem, RemoteSource};
+use crate::state::AppState;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use std::collections::BTreeSet;
 
 /// 远端列表搜索状态（对齐 SEARCH-CONTRACT S1/S2 与 FIND-UNIFY）。
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -170,6 +172,41 @@ pub(crate) fn handle_remote_sort_dialog_key(
     }
 }
 
+/// REMOTE-CONTRACT §6.1：`yy` 内部配置快照缓冲（会话内跨 tab，不持久化）。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct RemoteYankBuffer {
+    pub items: Vec<RemoteListItem>,
+    /// 缓冲中出现的持久来源集合（不含 `temp`），供 `p` 预选保存目标。
+    pub sources: BTreeSet<RemoteSource>,
+}
+
+impl RemoteYankBuffer {
+    pub fn from_items(items: Vec<RemoteListItem>) -> Self {
+        let sources = items
+            .iter()
+            .map(|i| i.source)
+            .filter(|s| *s != RemoteSource::Temp)
+            .collect();
+        Self { items, sources }
+    }
+}
+
+/// REMOTE-CONTRACT §5.5：对侧只读配置详情查看区状态（复用 `PreviewNav`）。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct RemotePreviewState {
+    pub open: bool,
+    pub focused: bool,
+    pub scroll: usize,
+    pub query: Option<String>,
+    pub match_index: usize,
+    pub visual: Option<usize>,
+    pub y_pending: bool,
+    pub g_pending: Option<usize>,
+    pub z_pending: bool,
+    pub zoom: bool,
+    pub goto_line: Option<String>,
+}
+
 /// REMOTE-CONTRACT §4：远端列表状态。
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct RemoteListState {
@@ -180,6 +217,13 @@ pub(crate) struct RemoteListState {
     pub sort: RemoteSortSpec,
     pub count: Option<usize>,
     pub g_pending: bool,
+    /// Visual 锚点（visible index 坐标）。
+    pub visual: Option<usize>,
+    /// `t` / `J` / `K` 标记（按条目名称）。
+    pub tags: BTreeSet<String>,
+    /// `y` 两键前缀。
+    pub y_pending: bool,
+    pub preview: RemotePreviewState,
 }
 
 impl RemoteListState {
@@ -259,6 +303,144 @@ impl RemoteListState {
         }
         self.clamp_cursor();
     }
+
+    /// Visual 锚点到光标的可见下标范围。
+    pub(crate) fn visual_range(&self) -> Option<(usize, usize)> {
+        self.visual
+            .map(|anchor| (anchor.min(self.cursor), anchor.max(self.cursor)))
+    }
+
+    /// Visual ∪ tags 选集（去重，Visual 在前，对齐 LIST-CONTRACT SELECT-UNION）。
+    pub(crate) fn selected_indices(&self, count: usize) -> Vec<usize> {
+        let visible = self.visible_indices();
+        let mut out: Vec<usize> = Vec::new();
+        if let Some((lo, hi)) = self.visual_range() {
+            for &pos in visible.iter().take(hi.saturating_add(1)).skip(lo) {
+                if !out.contains(&pos) {
+                    out.push(pos);
+                }
+            }
+        }
+        let tagged: Vec<usize> = visible
+            .iter()
+            .copied()
+            .filter(|&idx| {
+                self.items
+                    .get(idx)
+                    .is_some_and(|it| self.tags.contains(&it.name))
+            })
+            .collect();
+        for pos in tagged {
+            if !out.contains(&pos) {
+                out.push(pos);
+            }
+        }
+        if out.is_empty() && count > 0 && !visible.is_empty() {
+            out.extend(visible.iter().copied().skip(self.cursor).take(count));
+        }
+        out
+    }
+
+    pub(crate) fn selected_items(&self, count: usize) -> Vec<RemoteListItem> {
+        let visible = self.visible_indices();
+        self.selected_indices(count)
+            .into_iter()
+            .filter_map(|pos| {
+                visible
+                    .get(pos)
+                    .and_then(|&idx| self.items.get(idx))
+                    .cloned()
+            })
+            .collect()
+    }
+
+    pub(crate) fn clear_selection(&mut self) {
+        self.visual = None;
+        self.tags.clear();
+    }
+
+    pub(crate) fn selection_count(&self) -> usize {
+        self.visual_range()
+            .map_or(0, |(lo, hi)| hi - lo + 1)
+            .saturating_add(self.tags.len())
+    }
+
+    /// 只读配置详情文本行（契约 §5.5）。
+    pub(crate) fn detail_lines(item: &RemoteListItem) -> Vec<String> {
+        vec![
+            format!("name: {}", item.display_name()),
+            format!("source: {}", item.source.label()),
+            format!("ip: {}", item.host),
+            format!(
+                "port: {}",
+                item.entry
+                    .port
+                    .map_or_else(|| "—".to_owned(), |p| p.to_string())
+            ),
+            format!("user: {}", item.user.as_deref().unwrap_or("—")),
+            format!(
+                "key: {}",
+                item.entry
+                    .key
+                    .as_ref()
+                    .map_or_else(|| "—".to_owned(), |p| p.display().to_string())
+            ),
+            format!(
+                "root: {}",
+                item.entry
+                    .root
+                    .as_ref()
+                    .map_or_else(|| "—".to_owned(), |p| p.display().to_string())
+            ),
+            format!(
+                "protocol: {}",
+                item.entry.protocol.as_deref().unwrap_or("sftp")
+            ),
+            format!(
+                "strict_host_key: {}",
+                item.entry.strict_host_key.as_deref().unwrap_or("—")
+            ),
+            format!(
+                "proxy_jump: {}",
+                item.entry.proxy_jump.as_deref().unwrap_or("—")
+            ),
+        ]
+    }
+
+    /// REMOTE-CONTRACT §6.2：按条目 protocol 生成完整链接。
+    pub(crate) fn url_for_item(item: &RemoteListItem) -> Result<String, String> {
+        let (scheme, default_port) = match item.entry.protocol.as_deref().unwrap_or("sftp") {
+            "sftp" | "" => ("sftp", 22),
+            "ftp" => ("ftp", 21),
+            "webdav" => ("webdav", 80),
+            other => {
+                if other.bytes().all(|b| {
+                    b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'+' | b'-' | b'.')
+                }) {
+                    (other, 0)
+                } else {
+                    return Err(format!("remote: 非法协议 `{other}`"));
+                }
+            }
+        };
+        let mut url = format!("{scheme}://");
+        if let Some(user) = item.user.as_deref().filter(|u| !u.is_empty()) {
+            url.push_str(user);
+            url.push('@');
+        }
+        url.push_str(&item.host);
+        if let Some(port) = item.port.filter(|p| *p != default_port) {
+            url.push(':');
+            url.push_str(&port.to_string());
+        }
+        if let Some(root) = item.entry.root.as_deref() {
+            let root = root.to_string_lossy();
+            if root != "/" && !root.is_empty() {
+                url.push_str(&root);
+            }
+        }
+        Ok(url)
+    }
 }
 
 /// 远端列表按键结果（由 mod.rs 执行需要 AppState 的进入远端动作）。
@@ -268,6 +450,7 @@ pub(crate) enum RemoteKeyOutcome {
     Close,
     EnterSortDialog,
     EnterRemote(String),
+    EnterPreviewSearch,
 }
 
 fn move_cursor(list: &mut RemoteListState, delta: isize) {
@@ -296,17 +479,76 @@ fn jump_to(list: &mut RemoteListState, index: usize, viewport_h: u16) {
     }
 }
 
-/// REMOTE-CONTRACT §5.2/§5.3：S1 输入态与 S2 Normal 导航键位。
+/// REMOTE-CONTRACT §5.2/§5.3：S1/S2/S3/S2' 键位处理（含 yy/yf/Visual/tags/详情区）。
 pub(crate) fn remote_select_key(
+    state: &mut AppState,
     list: &mut RemoteListState,
     msg: &mut Option<String>,
     key: KeyEvent,
     viewport_h: u16,
 ) -> RemoteKeyOutcome {
+    use crate::app::preview_nav::{PreviewNav, PreviewOutcome};
     let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
     if key.kind != KeyEventKind::Press {
         return RemoteKeyOutcome::None;
     }
+    // S2'/S3'：详情区复用共享 PreviewNav（对齐 VIEW-CONTRACT §3.3/§3.4）。
+    if list.preview.focused {
+        let lines = list
+            .selected()
+            .map(RemoteListState::detail_lines)
+            .unwrap_or_default();
+        let p = &mut list.preview;
+        let mut nav = PreviewNav {
+            scroll: &mut p.scroll,
+            line_count: lines.len(),
+            query: &mut p.query,
+            match_index: &mut p.match_index,
+            visual: &mut p.visual,
+            y_pending: &mut p.y_pending,
+            g_pending: &mut p.g_pending,
+            z_pending: &mut p.z_pending,
+            zoom: &mut p.zoom,
+            goto_line: &mut p.goto_line,
+        };
+        match nav.handle_key(key.code, ctrl, list.count, viewport_h as usize, &lines) {
+            PreviewOutcome::Continue => return RemoteKeyOutcome::None,
+            PreviewOutcome::BackToList => {
+                list.preview.focused = false;
+                return RemoteKeyOutcome::None;
+            }
+            PreviewOutcome::Close => {
+                list.preview.open = false;
+                list.preview.focused = false;
+                return RemoteKeyOutcome::None;
+            }
+            PreviewOutcome::Search => {
+                list.preview.query = Some(String::new());
+                return RemoteKeyOutcome::EnterPreviewSearch;
+            }
+            PreviewOutcome::GotoLineInput(buf) => {
+                *msg = Some(format!("remote: 跳至行 {buf}（Enter 确认）"));
+                return RemoteKeyOutcome::None;
+            }
+            PreviewOutcome::GotoLine { n, clamped } => {
+                *msg = (clamped).then(|| format!("remote: 第 {n} 行超出范围，已跳末行"));
+                return RemoteKeyOutcome::None;
+            }
+            PreviewOutcome::GotoLineCancel => {
+                *msg = None;
+                return RemoteKeyOutcome::None;
+            }
+            PreviewOutcome::Copy(text) => {
+                if crate::app::exec::copy_to_clipboard(&text) {
+                    *msg = Some("已复制详情内容".to_owned());
+                } else {
+                    *msg = Some("复制详情内容失败".to_owned());
+                }
+                return RemoteKeyOutcome::None;
+            }
+        }
+    }
+    // S1：输入态（所有可打印字符均作查询输入，含 j/k）。
     if list.search.is_input() {
         match key.code {
             KeyCode::Esc => {
@@ -322,14 +564,6 @@ pub(crate) fn remote_select_key(
                 }
                 list.cursor = 0;
                 list.scroll = 0;
-                return RemoteKeyOutcome::None;
-            }
-            KeyCode::Up | KeyCode::Char('k') if ctrl => {
-                move_cursor(list, -1);
-                return RemoteKeyOutcome::None;
-            }
-            KeyCode::Down | KeyCode::Char('j') if ctrl => {
-                move_cursor(list, 1);
                 return RemoteKeyOutcome::None;
             }
             KeyCode::Up | KeyCode::BackTab => {
@@ -360,13 +594,11 @@ pub(crate) fn remote_select_key(
             _ => return RemoteKeyOutcome::None,
         }
     }
-    // S2：数字前缀 / g 前缀与目录列表同源。
+    // 数字前缀 / g 前缀（S2/S3 共享）。
     if let KeyCode::Char(c @ '0'..='9') = key.code
         && !ctrl
     {
-        if list.g_pending {
-            list.g_pending = false;
-        }
+        list.g_pending = false;
         let digit = (c as u8 - b'0') as usize;
         list.count = Some(
             list.count
@@ -377,6 +609,40 @@ pub(crate) fn remote_select_key(
         return RemoteKeyOutcome::None;
     }
     let count = list.count.take().unwrap_or(1).max(1);
+    let in_visual = list.visual.is_some();
+    // `y` 两键前缀（yy / yf，对齐 SELECT-UNION 选集）。
+    if list.y_pending {
+        list.y_pending = false;
+        if let KeyCode::Char(k @ ('y' | 'f')) = key.code
+            && !ctrl
+        {
+            let items = list.selected_items(count);
+            if items.is_empty() {
+                *msg = Some("remote: 当前无选中条目".to_owned());
+            } else if k == 'y' {
+                state.remote_yank = Some(RemoteYankBuffer::from_items(items.clone()));
+                let names: Vec<&str> = items.iter().map(|i| i.display_name()).collect();
+                *msg = Some(format!("已复制远端配置: {}", names.join(", ")));
+            } else {
+                let urls: Result<Vec<String>, String> =
+                    items.iter().map(RemoteListState::url_for_item).collect();
+                match urls {
+                    Ok(urls) => {
+                        let text = urls.join("\n");
+                        let clean = crate::remote::docker::sanitize_clipboard_text(&text);
+                        if crate::app::exec::copy_to_clipboard(&clean) {
+                            *msg = Some(format!("已复制完整链接: {clean}"));
+                        } else {
+                            *msg = Some("复制完整链接失败".to_owned());
+                        }
+                    }
+                    Err(e) => *msg = Some(e),
+                }
+            }
+            return RemoteKeyOutcome::None;
+        }
+        list.count = None;
+    }
     match key.code {
         KeyCode::Char('j') | KeyCode::Down => {
             move_cursor(list, count as isize);
@@ -402,11 +668,61 @@ pub(crate) fn remote_select_key(
             let half = (viewport_h.saturating_sub(1) / 2).max(1) as isize;
             move_cursor(list, -half);
         }
+        KeyCode::Char('v') if !ctrl && !in_visual => {
+            list.visual = Some(list.cursor);
+            list.count = None;
+        }
+        KeyCode::Char('v') | KeyCode::Esc if in_visual => {
+            list.visual = None;
+            list.count = None;
+        }
+        KeyCode::Char('t') if !ctrl => {
+            if let Some((lo, hi)) = list.visual_range() {
+                let visible = list.visible_indices();
+                for &pos in &visible[lo..=hi.min(visible.len().saturating_sub(1))] {
+                    if let Some(it) = list.items.get(pos) {
+                        list.tags.insert(it.name.clone());
+                    }
+                }
+                list.visual = None;
+            } else {
+                let name = list.selected().map(|it| it.name.clone());
+                if let Some(name) = name
+                    && !list.tags.remove(&name)
+                {
+                    list.tags.insert(name);
+                }
+            }
+            list.count = None;
+        }
+        KeyCode::Char('J') | KeyCode::Char('K') if !ctrl => {
+            let forward = key.code == KeyCode::Char('J');
+            let visible = list.visible_indices();
+            for _ in 0..count {
+                if let Some(&idx) = visible.get(list.cursor)
+                    && let Some(it) = list.items.get(idx)
+                {
+                    list.tags.insert(it.name.clone());
+                }
+                move_cursor(list, if forward { 1 } else { -1 });
+                if let Some(&idx) = visible.get(list.cursor)
+                    && let Some(it) = list.items.get(idx)
+                {
+                    list.tags.insert(it.name.clone());
+                }
+            }
+            list.count = None;
+        }
+        KeyCode::Char('y') if !ctrl => {
+            list.y_pending = true;
+            list.count = None;
+        }
         KeyCode::Char('/') if !ctrl => {
             let query = list.search.query().unwrap_or("").to_owned();
             list.search = RemoteSearchState::Input { query };
             list.cursor = 0;
             list.scroll = 0;
+            list.visual = None;
         }
         KeyCode::Char('n') | KeyCode::Char('N') if !ctrl => {
             let total = list.visible_indices().len();
@@ -414,12 +730,23 @@ pub(crate) fn remote_select_key(
                 let forward = key.code == KeyCode::Char('n');
                 let step = count as isize * if forward { 1 } else { -1 };
                 list.cursor = ((list.cursor as isize + step).rem_euclid(total as isize)) as usize;
-            } else {
-                *msg = Some("remote: 未设置搜索词（先用 / 搜索）".to_owned());
+            }
+        }
+        KeyCode::Char('w') if !ctrl && !in_visual => {
+            list.preview.open = !list.preview.open;
+            if !list.preview.open {
+                list.preview.focused = false;
+            }
+            list.preview.scroll = 0;
+            list.preview.query = None;
+        }
+        KeyCode::Tab if !in_visual => {
+            if list.preview.open {
+                list.preview.focused = true;
             }
         }
         KeyCode::Char('S') if !ctrl => return RemoteKeyOutcome::EnterSortDialog,
-        KeyCode::Char('l') | KeyCode::Enter => {
+        KeyCode::Char('l') | KeyCode::Enter if !in_visual => {
             return list
                 .selected()
                 .map(|it| RemoteKeyOutcome::EnterRemote(it.name.clone()))
@@ -428,8 +755,20 @@ pub(crate) fn remote_select_key(
         KeyCode::Char(':') if !ctrl => {
             *msg = Some("remote: 已忽略 : 命令，请先 Esc 退出远端列表".to_owned());
         }
-        KeyCode::Char('c') if ctrl => return RemoteKeyOutcome::Close,
-        KeyCode::Char('h') | KeyCode::Left | KeyCode::Esc => return RemoteKeyOutcome::Close,
+        KeyCode::Esc => {
+            if in_visual {
+                list.visual = None;
+            } else if list.selection_count() > 0 {
+                list.clear_selection();
+            } else {
+                return RemoteKeyOutcome::Close;
+            }
+        }
+        KeyCode::Char('c') if ctrl => {
+            list.clear_selection();
+            return RemoteKeyOutcome::Close;
+        }
+        KeyCode::Char('h') | KeyCode::Left => return RemoteKeyOutcome::Close,
         _ => {}
     }
     RemoteKeyOutcome::None

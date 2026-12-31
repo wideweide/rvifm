@@ -488,6 +488,11 @@ pub(crate) enum InputMode {
         desc: bool,
         list: remote_list::RemoteListState,
     },
+    /// REMOTE-CONTRACT §5.5：远端列表详情查看区搜索输入（S3'）。
+    RemotePreviewSearch {
+        input: String,
+        list: remote_list::RemoteListState,
+    },
     /// DOCKER-UI-3：容器操作确认（`dd`/`S`/`R`）；取消恢复原列表状态。
     DockerConfirm {
         action: docker_ui::DockerConfirmAction,
@@ -726,6 +731,7 @@ fn ime_editable_mode(mode: &InputMode) -> bool {
                 search: remote_list::RemoteSearchState::Input { .. },
                 ..
             })
+            | InputMode::RemotePreviewSearch { .. }
     )
 }
 
@@ -4286,8 +4292,38 @@ fn run_with_initial_mode(
                         }
                     }
                 }
+                InputMode::RemotePreviewSearch { input, list } => {
+                    let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+                    if key.kind == KeyEventKind::Press {
+                        match key.code {
+                            KeyCode::Esc => {
+                                list.preview.query = None;
+                                mode = InputMode::RemoteSelect(list.clone());
+                            }
+                            KeyCode::Char('c') if ctrl => {
+                                list.preview.query = None;
+                                mode = InputMode::RemoteSelect(list.clone());
+                            }
+                            KeyCode::Enter => {
+                                list.preview.query = Some(input.clone());
+                                list.preview.match_index = 0;
+                                mode = InputMode::RemoteSelect(list.clone());
+                            }
+                            KeyCode::Backspace => {
+                                input.pop();
+                                list.preview.query = Some(input.clone());
+                            }
+                            KeyCode::Char(c) if !ctrl => {
+                                input.push(c);
+                                list.preview.query = Some(input.clone());
+                            }
+                            _ => {}
+                        }
+                    }
+                }
                 InputMode::RemoteSelect(list) => {
-                    let outcome = remote_list::remote_select_key(list, &mut msg, key, viewport_h);
+                    let outcome =
+                        remote_list::remote_select_key(&mut state, list, &mut msg, key, viewport_h);
                     match outcome {
                         remote_list::RemoteKeyOutcome::None => {}
                         remote_list::RemoteKeyOutcome::Close => mode = InputMode::Normal,
@@ -4295,6 +4331,12 @@ fn run_with_initial_mode(
                             mode = InputMode::RemoteSortDialog {
                                 cursor: 0,
                                 desc: false,
+                                list: list.clone(),
+                            };
+                        }
+                        remote_list::RemoteKeyOutcome::EnterPreviewSearch => {
+                            mode = InputMode::RemotePreviewSearch {
+                                input: String::new(),
                                 list: list.clone(),
                             };
                         }

@@ -5440,7 +5440,7 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
                 items: crate::remote::config::resolve_all_items(
                     &config::data_dir().join("remotes.toml"),
                     &config::ssh_config_path(),
-                    &[],
+                    &state.remote_temp_entries,
                 ),
             }),
             Some(name) => enter_remote_by_name(state, name),

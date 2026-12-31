@@ -1,7 +1,7 @@
 //! REMOTE-CONTRACT §1–§3：远端列表渲染、列映射、状态栏与 S 排序弹窗回归。
 
 use super::*;
-use crate::app::remote_list::{RemoteListState, RemoteSearchState};
+use crate::app::remote_list::{RemoteListState, RemotePreviewState, RemoteSearchState};
 use crate::app::render::render;
 use crate::remote::config::{RemoteEntry, RemoteListItem, RemoteSource};
 
@@ -118,4 +118,125 @@ fn remote_list_exec_colon_opens_list_state() {
         outcome,
         crate::app::ExecOutcome::EnterRemoteList { .. }
     ));
+}
+
+fn key(code: KeyCode) -> KeyEvent {
+    KeyEvent::new(code, KeyModifiers::NONE)
+}
+
+fn prod_item() -> RemoteListItem {
+    let mut it = item("prod", "10.0.0.1", RemoteSource::Toml);
+    it.port = Some(2222);
+    it.user = Some("deploy".to_owned());
+    it.entry.port = Some(2222);
+    it.entry.user = Some("deploy".to_owned());
+    it.entry.protocol = Some("ftp".to_owned());
+    it
+}
+
+#[test]
+fn remote_list_yy_and_yf_respect_visual_tags_and_protocol() {
+    let tmp = TempDir::new().unwrap();
+    let mut state = crate::state::AppState::new(
+        crate::tab::Tab::from_physical(tmp.path(), Config::default()).unwrap(),
+    );
+    let mut list = RemoteListState::new(vec![
+        prod_item(),
+        item("dev", "10.0.0.2", RemoteSource::Ssh),
+    ]);
+    let mut msg = None;
+    // v + j 选两行 + yy 复制配置快照到会话缓冲
+    assert_eq!(
+        crate::app::remote_list::remote_select_key(
+            &mut state,
+            &mut list,
+            &mut msg,
+            key(KeyCode::Char('v')),
+            10
+        ),
+        crate::app::remote_list::RemoteKeyOutcome::None
+    );
+    crate::app::remote_list::remote_select_key(
+        &mut state,
+        &mut list,
+        &mut msg,
+        key(KeyCode::Char('j')),
+        10,
+    );
+    crate::app::remote_list::remote_select_key(
+        &mut state,
+        &mut list,
+        &mut msg,
+        key(KeyCode::Char('y')),
+        10,
+    );
+    crate::app::remote_list::remote_select_key(
+        &mut state,
+        &mut list,
+        &mut msg,
+        key(KeyCode::Char('y')),
+        10,
+    );
+    let buf = state.remote_yank.as_ref().unwrap();
+    assert_eq!(buf.items.len(), 2);
+    assert!(buf.sources.contains(&RemoteSource::Toml));
+    assert!(buf.sources.contains(&RemoteSource::Ssh));
+    assert!(!state.yank.is_some(), "不得污染目录文件 yank 缓冲");
+
+    // yf 按 protocol 生成 ftp:// URL
+    list.visual = None;
+    list.cursor = 1; // prod（name↑: dev, prod）
+    crate::app::remote_list::remote_select_key(
+        &mut state,
+        &mut list,
+        &mut msg,
+        key(KeyCode::Char('y')),
+        10,
+    );
+    crate::app::remote_list::remote_select_key(
+        &mut state,
+        &mut list,
+        &mut msg,
+        key(KeyCode::Char('f')),
+        10,
+    );
+    assert!(
+        msg.as_deref()
+            .unwrap_or("")
+            .contains("ftp://deploy@10.0.0.1:2222"),
+        "{msg:?}"
+    );
+    assert_eq!(
+        RemoteListState::url_for_item(&item("10.0.0.3", "10.0.0.3", RemoteSource::Temp)).unwrap(),
+        "sftp://10.0.0.3"
+    );
+}
+
+#[test]
+fn remote_list_preview_pane_renders_detail_and_visual_statusline() {
+    let tmp = TempDir::new().unwrap();
+    let state = crate::state::AppState::new(
+        crate::tab::Tab::from_physical(tmp.path(), Config::default()).unwrap(),
+    );
+    let mut list = RemoteListState::new(vec![
+        prod_item(),
+        item("dev", "10.0.0.2", RemoteSource::Ssh),
+    ]);
+    list.preview = RemotePreviewState {
+        open: true,
+        ..RemotePreviewState::default()
+    };
+    let mode = crate::app::InputMode::RemoteSelect(list.clone());
+    let rows = draw_rows(&state, &mode, 100, 12);
+    assert!(rows[11].contains("REMOTE NORMAL"), "{:?}", rows[11]);
+    assert!(rows[1].contains("dev ·"), "{:?}", rows[1]);
+    assert!(RemoteListState::detail_lines(&prod_item()).contains(&"protocol: ftp".to_owned()));
+    assert!(rows.join("\n").contains("name: dev"), "{}", rows.join("\n"));
+
+    list.visual = Some(0);
+    list.cursor = 1;
+    let mode = crate::app::InputMode::RemoteSelect(list);
+    let rows = draw_rows(&state, &mode, 100, 12);
+    assert!(rows[11].contains("REMOTE VISUAL"), "{:?}", rows[11]);
+    assert!(rows[11].contains("2 项"), "{:?}", rows[11]);
 }
