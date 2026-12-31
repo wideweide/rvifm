@@ -5912,3 +5912,22 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 **REMOTE-LIST-4 落地（2026-12-31）**：`remote::config::parse_temp_remote_spec` 解析 `user@host[:port]`、`[ipv6]:port` 与 `host[:port]`（含 `@` 一律临时连接；无 `@` 仅在无同名持久条目时临时连接）；`AppState::remote_temp_entries` 保存会话内临时条目，`:remote` 列表合并时 `temp` 优先级最低且同名仅标 `temp_connected`；失败连接回滚临时条目，提升复用 `e`/`p` 表单；L0 1394 lib + 14 CLI + harness 十六条全绿。
 
 **REMOTE-LIST-5 i18n/tutor/手册审计与同步（2026-12-31）**：审计发现 `assets/tutor/remote_sftp.toml` 的 `remote_list` 条目仍描述旧「打印名字清单」、`src/app/help.txt` 与 `docs/GUIDE.md` 未覆盖远端列表。已更新过时条目并新增 5 项（排序/表单/yy·yf·p/删除撤销/临时连接），14 模块 149→154 项（`src/i18n.rs`、`src/tutor.rs` 断言与 README/GUIDE/COMPARISON/help.txt 数字同步；命令覆盖仍 63/67=94.0%）；`ui.*.toml` 23 键无需新增（新提示为动态文案，沿用中文唯一事实源与缺译回退）；`tutor.en-US.toml` 仍为 15/134 派生英译，新增 5 项缺译按设计回退中文源，不自动翻译；英文派生文档基线滞后只输出提醒。L0 1394 lib + 14 CLI + harness 十六条全绿。
+
+### 2026-12-31 CONFIRM — `zl` 单栏下 `o`/`O`/`:find`/`:grep` 适配方案评估（待用户确认，未实现）
+
+**分类**：设计行为 + 需用户决策（非 bug；`docs/SEARCH-CONTRACT.md` §4.2 明确「几何与 frecency 面板同源（忽略 `[ui] layout`；Single / 窄屏同口径）」，属已定义的既有行为）。
+
+**复现与根因**：`pane_layout` (`src/app/render.rs:82`) 在 `LayoutMode::Single` 下已让左栏全宽，但 `render_frecency_panes_with_msg` (`render.rs:2784-2787`)、`render_live_find` (`render.rs:2392-2394`) 与 `preview_layout_areas` (`render.rs:130-141`) 固定传 `LayoutMode::Dual`，故 `zl` 切单栏后搜索视图仍左右半屏；鼠标命中 `live_find_click_index` (`render.rs:2163`)、`frecency_click_index` 与滚轮分派 (`keys.rs:5184`) 复用同一 Dual 几何。
+
+**方案评估**：
+- **A 自动切双栏预览**：须临时覆写或写回 `[ui] layout`，与 `zl` 持久化语义冲突（何时恢复？）；半屏预览在窄屏仍拥挤。放弃。
+- **B 自动切双栏 + 自动横屏**：TUI 无可靠旋转控制（Termux 需外部工具/系统设置），且输入法面板弹出后可视高度更小。放弃。
+- **C 单栏全宽列表 ↔ 单栏全宽预览（`w`/`Esc` 返回）（推荐）**：与目录列表既有 `single_viewer` (`render.rs:4184`) 同源，不改 `[ui] layout`、不依赖旋转，全宽给列表/预览各自全部空间，兼顾窄屏与 IME。
+
+**推荐细化的契约语义（仅 `LayoutMode::Single`，其它布局零变化）**：
+1. 抽出共享 `search_layout_areas(area, layout, focus, fixed_side, preview_active)`：Single + 预览关 = 主区全宽列表；Single + 预览开 = 主区全宽预览（列表隐藏、焦点在预览）；渲染与鼠标点击/滚轮/命中测试共用，避免几何漂移。Dual / PreviewRight / PreviewBottom 保持现状。
+2. `o`/`O`/`:find`：`w` 直接开启全宽预览并聚焦查看区（省去 `Tab`，`o` 图片跳过「仅元数据」中间态），`w`/`Esc` 返回全宽列表。
+3. `:grep`：Single 下进入时结果列表全宽（覆盖原「`:grep` 默认预览开」）；单击另一行仅移动光标，再次单击已聚焦行或 `l`/`Enter` 打开全宽内容预览并定位命中行，`w`/`Esc` 返回列表；预览态 `Enter` 执行原 `jump_to` 跳转并退出搜索视图（待确认）。
+4. 同步 `SEARCH-CONTRACT §3.1/§3.3/§4.1/§4.2`、`VIEW-CONTRACT §4` 的状态 × 按键矩阵及 SPEC/TASKS/ACCEPTANCE/PLAN/STATE；TestBackend 覆盖单栏几何与鼠标命中。
+
+**待用户拍板**：① 采用 C 是否确认；② 单栏 `:grep` 预览态 `Enter` 是否执行跳转（推荐是，与 `w`/`Esc` 返回列表区分）；③ 单栏 `o` 图片 `w` 是否直接全宽显示内容（推荐是）。
