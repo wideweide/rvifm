@@ -5163,16 +5163,16 @@ append_rules = [
 
 **MUST**
 
-1. **I18N-RT-1 选型与资源结构**：在 NOTES 记录 fluent-rs vs rust-i18n（或其它纯 Rust 方案）的选型理由、许可证、维护状态与 ratatui/TUI 兼容性，不自行实现翻译引擎、不引入 gettext 运行时；**已选定 `rust-i18n 4.2.4`（MIT，纯 Rust 编译期 codegen，`t!` + `set_locale()` + `fallback`）与 TOML 资源格式**，资源目录 `locales/<domain>.<locale>.toml`（`ui`/`tutor` × `zh-CN`/`en-US`，新增语言只加资源文件不改代码）；语言检测优先级 `[ui] language`（`UiConfig::language: Option<String>`，缺省 `None`）> `LANG`/`LC_ALL` > `zh-CN`；GUIDE 说明 `[ui] language` 配置与默认回退 `"zh-CN"`。
+1. **I18N-RT-1 选型与资源结构**：在 NOTES 记录 fluent-rs vs rust-i18n（或其它纯 Rust 方案）的选型理由、许可证、维护状态与 ratatui/TUI 兼容性，不自行实现翻译引擎、不引入 gettext 运行时；**已选定 `rust-i18n 4.2.4`（MIT，纯 Rust 编译期 codegen，`t!` + `set_locale()` + `fallback`）与 TOML 资源格式**，资源目录 `locales/<domain>.<locale>.toml`（`ui`/`tutor` × `zh-CN`/`en-US`，新增语言只加资源文件不改代码）；语言检测优先级 `[ui] language`（`UiConfig::language: Option<String>`，缺省 `None`）> `LC_ALL`/`LANG` > `zh-CN`；GUIDE 说明 `[ui] language` 配置与默认回退 `"zh-CN"`。
 2. **I18N-RT-2 UI 字符串外置（最小集）**：错误提示、状态栏提示、帮助页关键标题与分组名、确认框按钮/提示迁出渲染代码至 zh-CN（源）/ en-US（初稿）资源，渲染代码经资源键获取；未迁移硬编码标 TODO 列入后续批次。
 3. **I18N-RT-3 Tutor 内容多语言**：模块名、条目标题、操作说明、预期结果与引导文案从资源文件加载；稳定 ID 不随语言变化，进度按 ID 持久化不受语言切换影响；修仙境界名翻译策略（保留中文专有名词或提供英文翻译）在 NOTES 记录用户选择。
-4. **I18N-RT-4 语言解析与回退**：启动读 `[ui] language`，未设按 `LANG`/`LC_ALL` 推断，失败回退 `zh-CN`；缺译回退 `当前语言 → zh-CN`，不得 panic、不显示裸 key（讨论稿回退链末端「显示 key」与硬约束冲突，见 NOTES 待定事项）；修改配置在新会话生效，不要求热切换；GUIDE 说明切换方式、支持语言与回退规则。
+4. **I18N-RT-4 语言解析与回退**：启动读 `[ui] language`，未设按 `LC_ALL`/`LANG` 推断，失败回退 `zh-CN`；缺译回退 `当前语言 → zh-CN`，不得 panic、不显示裸 key（讨论稿回退链末端「显示 key」与硬约束冲突，见 NOTES 待定事项）；修改配置在新会话生效，不要求热切换；GUIDE 说明切换方式、支持语言与回退规则。
 5. **I18N-RT-5 文档与验收同步**：GUIDE 增「语言设置」（配置项/支持语言/回退规则/新增语言=新增资源目录不改代码），ACCEPTANCE 补 I18N-RT-1..4 验收，NOTES 记录选型、资源结构、境界名决策与已迁移/未迁移清单；明确 `README.en.md`/`GUIDE.en.md` 是文档派生视图，与运行时 i18n 互不替代。
 
 **SIMPLIFIED**
 
 - 英文翻译由 Agent 生成初稿、用户审阅修正；帮助页全文翻译 deferred。
-- tutor 条目量大时可先迁移「模块名 + 条目标题」，操作说明/预期结果分批补；首批英译覆盖 14 模块名/说明、`tutor_meta` 与 `core_nav` 全部条目正文及引导文案，其余 115 项缺译回退中文源，后续仅加 `locales/tutor.en-US.toml` 键即可扩充，不改代码。
+- tutor 条目量大时可先迁移「模块名 + 条目标题」，操作说明/预期结果分批补；首批英译覆盖 14 模块名/说明、`tutor_meta`（6 项）与 `core_nav`（9 项）全部条目正文及引导文案，其余 134 项缺译回退中文源，后续仅加 `locales/tutor.en-US.toml` 键即可扩充，不改代码。
 - 不要求运行期热切换语言。
 
 **OUT_OF_SCOPE**
@@ -5182,3 +5182,17 @@ append_rules = [
 - 不引入重量级框架（gettext 运行时）；不自动发版。
 
 **门禁**：每轮 L0 必过、L1 异步记录；`harness_check.py` 十六条全绿；`[ui] language` 默认解析 `"zh-CN"`，语言推断、缺译回退与切换有自动化测试。
+
+## I18N-AUDIT — i18n 与 tutor 对齐审计整改（2026-12-31 用户接受全部建议）
+
+**背景**：2026-12-31 对 I18N-RT / TUTOR-COVER / I18N-NAV / I18N-EXPAND 的只读审计发现文档计数、英文资源覆盖、语言资源诊断、注释/顺序与英文基线元数据不一致；用户接受全部建议，登记 `I18N-AUDIT-1`。
+
+**MUST**
+
+1. 帮助页与文档计数纠正：`src/app/help.txt` 向导行改为 14 模块 149 项、覆盖 63/67 条命令；所有当前口径的 UI 最小集改为 23 键（2 error + 3 status + 5 confirm + 1 help title + 12 group）；tutor 覆盖口径改为 `tutor_meta` 6 项 + `core_nav` 9 项 = 15 项英译、其余 134 项缺译回退；历史条目仅注明当时基线差异。
+2. `locales/tutor.en-US.toml` 补 `items.tutor_meta.tutor_mode_names` 的 prompt/expected 英译，稳定 ID 不变；回归测试断言该条目英文生效。
+3. 新增语言不改代码：移除硬编码 `SUPPORTED_LOCALES`，改为从 `rust_i18n` 编译嵌入的可用 locale 列表（`_rust_i18n_available_locales()`）检测资源是否存在，未知 locale 仍输出一行 stderr 诊断并回退中文；新增 `build.rs` 监听 `locales/` 目录变化，新增/修改资源文件后重新编译即可嵌入，无需触碰源文件；GUIDE 同步说明。
+4. 修正命名注释与顺序：资源命名统一 `<domain>.<locale>.toml`；语言优先级统一 `[ui] language` > `LC_ALL` > `LANG` > `zh-CN`；`README.en.md` 去掉重复的 `COMPARISON.en.md` 链接；修正 TASKS 历史命名笔误。
+5. 英文基线元数据与门禁：`README.en.md` 基线更新至 `6bdcebb`（README.md 最近改动），`CONTRIBUTING.en.md` 更新至 `262902c`（CONTRIBUTING.md 创建/最近改动），本批改动的英文档基线同步至本批起点 `6bdcebb`；R16 增加基线 hash 存在/可达校验（完整 Git 历史下 `git cat-file -e` + `merge-base --is-ancestor`，浅克隆/非仓库降级跳过）及 `src/app/help.txt` 向导计数校验，避免再次出现 127 项漂移。
+
+**门禁**：L0 全过；`harness_check.py` 十六条（含扩展子检查）全绿；`scripts/doc_metrics.py` 仍为 14 模块 149 项 / 63/67（94.0%）；不自动发版。

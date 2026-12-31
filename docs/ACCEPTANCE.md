@@ -3109,9 +3109,9 @@
 
 - [x] I18N-RT-1 NOTES 有选型（rust-i18n 4.2.4 / MIT / 维护 / 兼容性）、TOML 资源目录结构与检测优先级记录；`[ui] language` 可解析且缺省 `None` 回退 `"zh-CN"`；GUIDE 说明配置（2026-12-31 完成）
 - [x] I18N-RT-2 错误提示/状态栏/确认框/帮助关键标题从 zh-CN 与 en-US 资源读取，切 `[ui] language` 新会话生效，缺译回退中文（2026-12-31 完成：`i18n_rt_2_zh_and_en_resources_and_fallback`）
-- [x] I18N-RT-3 tutor 在 zh-CN/en-US 下均可渲染判定、切换语言进度不丢失、稳定 ID 不变（2026-12-31 完成：`i18n_rt_3_tutor_localization_keeps_stable_ids_and_falls_back`；首批英译覆盖 14 模块名/说明 + tutor_meta/core_nav 正文 + 引导文案，其余缺译回退中文）
+- [x] I18N-RT-3 tutor 在 zh-CN/en-US 下均可渲染判定、切换语言进度不丢失、稳定 ID 不变（2026-12-31 完成：`i18n_rt_3_tutor_localization_keeps_stable_ids_and_falls_back`；首批英译覆盖 14 模块名/说明 + tutor_meta 6 项/core_nav 9 项（15 项）正文 + 引导文案，其余 134 项缺译回退中文）
 - [x] I18N-RT-4 `[ui] language = "en-US"` 与 `LANG=en_US.UTF-8` 推断均生效、无匹配回退中文、不 panic（2026-12-31 完成：`i18n_rt_4_config_env_and_fallback_resolution`）
-- [x] I18N-RT-5 GUIDE 语言设置章节与 ACCEPTANCE / NOTES 一致；明确新增语言=新增资源文件不改代码、`README.en.md` 为文档派生视图（2026-12-31 完成；L0 1367 lib + 14 CLI）
+- [x] I18N-RT-5 GUIDE 语言设置章节与 ACCEPTANCE / NOTES 一致；明确新增语言=新增资源文件不改代码（可用资源列表检测 + `build.rs` 监听 `locales/`）、`README.en.md` 为文档派生视图（2026-12-31 完成；L0 1367 lib + 14 CLI）
 
 ## 308. I18N-NAV — README 顶部多语言导航（见 SPEC I18N 7）
 
@@ -3125,3 +3125,7 @@
 - [x] I18N-EXPAND-4 `CONTRIBUTING.md` / `CONTRIBUTING.en.md` 互链并覆盖开发/L0/提交/蒸馏/硬约束（2026-12-31 完成）
 - [x] I18N-EXPAND-5 `SPEC.en.md` 仅目录与核心 MUST 摘要，声明中文唯一事实源且有基线（2026-12-31 完成）
 - [x] I18N-EXPAND-6 `CONTRACT-MATRICES.en.md` 覆盖 9 份契约状态×按键矩阵，声明中文唯一事实源且有基线（2026-12-31 完成）
+
+## 310. I18N-AUDIT — i18n 与 tutor 对齐审计整改（见 SPEC I18N-AUDIT）
+
+- [x] I18N-AUDIT-1 帮助页/文档计数与命名注释修正、`tutor_mode_names` 英译、语言可用性检测 + `build.rs`、英文基线头更新与 R16 扩展（见 SPEC I18N-AUDIT；2026-12-31 完成：help GATE 14 模块 149 项/63-67、UI 23 键、tutor 15/134；`available_locales()` + `build.rs`；7 份 `*.en.md` 基线更新；R16 增 `R16-EN-HASH` 与 `R16-HELP-TUTOR-COUNT`；L0 1367 lib + 14 CLI + harness 十六条）

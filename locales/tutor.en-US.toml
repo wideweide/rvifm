@@ -89,6 +89,10 @@ expected = "Only missed (skipped) items are shown, keeping their original number
 prompt = "Run `:tutor reset core_nav` to clear that module's progress."
 expected = "The module's mistake notebook and mastery records are cleared and it restarts from the beginning; moving the cursor to a module in the list and pressing `d` also resets and refreshes progress immediately. The progress file is tutor_progress.toml in the data directory (deleting it is equivalent to a reset). On first launch a commented config.toml plus keymap/opener examples are generated in the config directory without overwriting existing files. Press `/` in the list to search module names; modules with records show only missed items."
 
+[items.tutor_meta.tutor_mode_names]
+prompt = "Switch between directory-list Normal, Visual (`v`), search (`/`), command (`:`), and viewer (`w`) modes, and watch the left side of the statusline."
+expected = "Mode names stay uppercase English (`NORMAL`/`VISUAL`/`SEARCH`/`COMMAND`/`VIEW`; see STATUSLINE-CONTRACT §3 for the full mapping per view) and do not translate with the interface language; type filters append ` · 仅目录`/` · 仅文件` labels."
+
 [items.core_nav.move_down]
 prompt = "Press `j` to move the cursor down."
 expected = "The cursor moves down one row (pressing again at the last row wraps to the first)."

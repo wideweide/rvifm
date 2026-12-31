@@ -2893,10 +2893,10 @@
 
 > 来源：`https://chat.deepseek.com/share/iphgnvazrf13dlyvhx`（Goal 2）。编号冲突检查：讨论稿 I18N-1..5 与既有 I18N 批次（英文文档分层）重号，改取空闲前缀 `I18N-RT`；与既有 `[deferred]` 的 I18N-4/I18N-5 重叠待确认执行时一并裁决。两批独立，若均执行建议先 I18N-RT 后 TUTOR-COVER（新增 tutor 条目直接用资源键，避免二次迁移）。顺序：I18N-RT-1 → 2 → 3 → 4 → 5。
 
-- [x] I18N-RT-1 i18n crate 选型、资源目录结构与 `[ui] language` 检测优先级登记（见 SPEC I18N-RT 1；2026-12-31 完成：选定 rust-i18n 4.2.4 + TOML `<locale>.<domain>.toml`，`UiConfig::language: Option<String>` 与默认回退 `"zh-CN"`、GUIDE 语言设置段，回归 2 项）
-- [x] I18N-RT-2 错误提示/状态栏/帮助标题/确认框 UI 文案外置到 zh-CN/en-US 资源（见 SPEC I18N-RT 2；2026-12-31 完成：rust-i18n 4.2.4 接线 + `src/i18n.rs` 最小集 21 键、zh-CN/en-US TOML 资源、启动 `init(&config)`，1365 lib + 14 CLI）
-- [x] I18N-RT-3 tutor 模块名与条目内容多语言化且稳定 ID 进度不变（见 SPEC I18N-RT 3；2026-12-31 完成：`localized_modules` 稳定 ID 叠加、14 模块名/说明 + tutor_meta/core_nav 14 项正文 + 引导文案英译，其余缺译回退中文源；L0 1366 lib + 14 CLI）
-- [x] I18N-RT-4 语言解析、缺译回退与 GUIDE 语言设置说明（见 SPEC I18N-RT 4；2026-12-31 完成：`init_with_env` + `SUPPORTED_LOCALES` + 缺失资源 stderr 一行诊断，`i18n_rt_4_config_env_and_fallback_resolution`，GUIDE 支持语言与切换规则；L0 1367 lib + 14 CLI）
+- [x] I18N-RT-1 i18n crate 选型、资源目录结构与 `[ui] language` 检测优先级登记（见 SPEC I18N-RT 1；2026-12-31 完成：选定 rust-i18n 4.2.4 + TOML `<domain>.<locale>.toml`，`UiConfig::language: Option<String>` 与默认回退 `"zh-CN"`、GUIDE 语言设置段，回归 2 项）
+- [x] I18N-RT-2 错误提示/状态栏/帮助标题/确认框 UI 文案外置到 zh-CN/en-US 资源（见 SPEC I18N-RT 2；2026-12-31 完成：rust-i18n 4.2.4 接线 + `src/i18n.rs` 最小集 23 键、zh-CN/en-US TOML 资源、启动 `init(&config)`，1365 lib + 14 CLI）
+- [x] I18N-RT-3 tutor 模块名与条目内容多语言化且稳定 ID 进度不变（见 SPEC I18N-RT 3；2026-12-31 完成：`localized_modules` 稳定 ID 叠加、14 模块名/说明 + tutor_meta/core_nav 15 项正文（I18N-AUDIT 补 tutor_mode_names）+ 引导文案英译，其余缺译回退中文源；L0 1366 lib + 14 CLI）
+- [x] I18N-RT-4 语言解析、缺译回退与 GUIDE 语言设置说明（见 SPEC I18N-RT 4；2026-12-31 完成：`init_with_env` + 可用资源列表检测 + 缺失资源 stderr 一行诊断，`i18n_rt_4_config_env_and_fallback_resolution`，GUIDE 支持语言与切换规则；L0 1367 lib + 14 CLI）
 - [x] I18N-RT-5 文档与验收同步，明确与 `README.en.md` 派生视图互不替代（见 SPEC I18N-RT 5；2026-12-31 完成：GUIDE 语言设置/贡献翻译、ACCEPTANCE §307、NOTES 已迁移/未迁移清单；L0 1367 lib + 14 CLI）
 
 ## I18N-NAV — README 顶部多语言导航（2026-12-31 用户指令；见 SPEC I18N 7）
@@ -2911,3 +2911,7 @@
 - [x] I18N-EXPAND-4 新增双语 `CONTRIBUTING.md` / `CONTRIBUTING.en.md` 贡献者入口（见 SPEC I18N-EXPAND 4；2026-12-31 完成）
 - [x] I18N-EXPAND-5 新增 `docs/SPEC.en.md` 目录与核心 MUST 边界摘要英译（见 SPEC I18N-EXPAND 5；2026-12-31 完成）
 - [x] I18N-EXPAND-6 新增 `docs/CONTRACT-MATRICES.en.md` 9 份契约状态×按键矩阵英译（见 SPEC I18N-EXPAND 6；2026-12-31 完成）
+
+## I18N-AUDIT — i18n 与 tutor 对齐审计整改（2026-12-31 用户接受全部建议；见 SPEC I18N-AUDIT）
+
+- [x] I18N-AUDIT-1 修正帮助页/文档计数与命名注释、补 `tutor_mode_names` 英译、语言检测改可用资源列表 + `build.rs`、更新英文基线并扩展 R16（见 SPEC I18N-AUDIT；2026-12-31 完成：help 149 项·63/67、UI 23 键、tutor 15/134、`available_locales()` + `build.rs`、7 份英文基线 + R16-EN-HASH/R16-HELP-TUTOR-COUNT，L0 1367 lib + 14 CLI + harness 十六条）

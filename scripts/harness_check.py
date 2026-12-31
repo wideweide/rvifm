@@ -5,6 +5,7 @@ CI（required check）与本地 pre-commit 共用。退出码非 0 = 存在漂�
 用法：python3 scripts/harness_check.py [repo_root]
 """
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -259,6 +260,35 @@ try:
             check("R16-TUTOR-PCT", False,
                   f"{_doc} 仍写覆盖 100%，实际 {metrics['coverage_pct']}%")
 
+    # I18N-AUDIT：完整 Git 历史下校验英文档基线 hash 存在且是 HEAD 祖先；浅克隆/非仓库跳过。
+    def _baseline_ok(h: str) -> bool:
+        try:
+            repo = subprocess.run(
+                ["git", "-C", str(root), "rev-parse", "--git-dir"],
+                capture_output=True, text=True,
+            )
+            if repo.returncode != 0:
+                return True
+            shallow = subprocess.run(
+                ["git", "-C", str(root), "rev-parse", "--is-shallow-repository"],
+                capture_output=True, text=True,
+            )
+            if shallow.returncode == 0 and shallow.stdout.strip() == "true":
+                return True
+            exists = subprocess.run(
+                ["git", "-C", str(root), "cat-file", "-e", f"{h}^{{commit}}"],
+                capture_output=True,
+            )
+            if exists.returncode != 0:
+                return False
+            ancestor = subprocess.run(
+                ["git", "-C", str(root), "merge-base", "--is-ancestor", h, "HEAD"],
+                capture_output=True,
+            )
+            return ancestor.returncode == 0
+        except OSError:
+            return True
+
     # I18N-2 / I18N-EXPAND-1：全部 *.en.md 头部基线 + 版本号；英文档不进指标扫描。
     for _en_path in sorted(root.glob("*.en.md")) + sorted((root / "docs").glob("*.en.md")):
         _en = str(_en_path.relative_to(root))
@@ -269,11 +299,17 @@ try:
         if _bm:
             check("R16-EN-VER", _bm.group(2) == metrics["version"],
                   f"{_en} 版本 {_bm.group(2)} ≠ Cargo.toml {metrics['version']}")
+            check("R16-EN-HASH", _baseline_ok(_bm.group(1)),
+                  f"{_en} 基线 hash {_bm.group(1)} 不存在或不是 HEAD 祖先")
         if _en in ("README.en.md", "docs/GUIDE.en.md"):
             check("R16-EN-STALE", not re.search(r"127\s+items|100%\s+coverage|14\s+modules\s+127", _en_text),
                   f"{_en} 仍含过期统计（127 项 / 100% 覆盖）")
     check("R16-EN-LINK", "README.en.md" in readme,
           "中文 README 缺 README.en.md 英文入口")
+    # I18N-AUDIT：内嵌 help.txt 向导计数与 doc_metrics 同源。
+    for _m in re.finditer(r"14\s*(?:个)?模块\s*(\d+)\s*项", read("src", "app", "help.txt")):
+        check("R16-HELP-TUTOR-COUNT", int(_m.group(1)) == metrics["tutor_items"],
+              f"src/app/help.txt 写 {_m.group(1)} 项，实际 {metrics['tutor_items']}")
 
     # DOC-METRICS-EXT：STATE 状态行测试计数与 doc_metrics.py 一致（单一事实源）。
     for _line in state.splitlines():

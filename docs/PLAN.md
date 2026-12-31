@@ -427,3 +427,4 @@
 | I18N-RT | TUI 运行时多语言框架（2026-12-31 DeepSeek 分享蒸馏；先于 TUTOR-COVER） | 5 项：选型与资源结构 · UI 文案外置 · tutor 多语言 · 语言解析与回退 · 文档验收 | SPEC I18N-RT / STATUSLINE-CONTRACT | ✅ 完成（5/5；rust-i18n 4.2.4 + TOML 资源；取代关闭 I18N-4/5；L0 1367 lib + 14 CLI） | **不发布** |
 | TUTOR-COVER | 向导全面覆盖最新功能（2026-12-31 DeepSeek 分享蒸馏） | 5 项：差距审计 · 补条目 · 更新过时条目 · 命令覆盖 · 文档验收 | SPEC TUTOR-COVER / 六份契约 | ✅ 完成（5/5；14 模块 149 项、63/67=94.0%；L0 1367 lib + 14 CLI） | **不发布** |
 | I18N-EXPAND | 中文同步对齐与面向贡献者的派生英译（2026-12-31 用户确认） | 6 项：中文同步+R16 · README/GUIDE.en 对齐 · CHANGELOG/COMPARISON.en · 双语 CONTRIBUTING · SPEC.en 摘要 · 契约矩阵英译 | SPEC I18N-EXPAND / SPEC I18N | ✅ 完成（6/6；7 份 `*.en.md` 基线全过 R16；L0 1367 lib + 14 CLI） | **不发布** |
+| I18N-AUDIT | i18n 与 tutor 对齐审计整改（2026-12-31 用户接受全部建议） | 1 项：计数/英译/语言检测/注释基线/R16 校验 | SPEC I18N-AUDIT | ✅ 完成（1/1；L0 1367 lib + 14 CLI + harness 十六条；不发布） | **不发布** |

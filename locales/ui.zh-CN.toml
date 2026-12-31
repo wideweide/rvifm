@@ -1,5 +1,5 @@
 # I18N-RT-2：中文 UI 文案（默认语言与唯一事实源；由 rust-i18n 编译期嵌入）
-# 资源键名与 en-US.ui.toml 一一对应；缺译 fallback = "zh-CN"。
+# 资源键名与 ui.en-US.toml 一一对应；缺译 fallback = "zh-CN"。
 
 [error]
 archive_readonly = "归档视图只读（解压后可修改）"

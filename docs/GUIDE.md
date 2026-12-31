@@ -622,6 +622,7 @@ language = "en-US"   # 或 "zh-CN"；不配置时按 LANG/LC_ALL 推断，推断
 资源文件位于仓库 `locales/`（TOML，按 `<域>.<语言>.toml` 命名，如
 `locales/ui.zh-CN.toml` / `locales/ui.en-US.toml` / `locales/tutor.zh-CN.toml`
 / `locales/tutor.en-US.toml`）；新增语言只需新增对应语言的两个资源文件，不改代码。
+新增或修改 `locales/` 下资源后重新编译即可生效（`build.rs` 监听该目录变化，无需改动源码）。
 `README.en.md` / `GUIDE.en.md` 是文档派生视图，与运行时界面语言互不替代。
 
 **如何贡献翻译**：复制 `locales/ui.en-US.toml` 与 `locales/tutor.en-US.toml` 为

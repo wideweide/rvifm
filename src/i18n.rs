@@ -1,6 +1,6 @@
 //! I18N-RT：TUI 运行时多语言（中文默认与唯一事实源，英文首译，缺译回退中文）。
 //!
-//! 资源由 `rust-i18n` 编译期嵌入 `locales/<locale>.<domain>.toml`；
+//! 资源由 `rust-i18n` 编译期嵌入 `locales/<domain>.<locale>.toml`；
 //! 语言检测优先级 `[ui] language` > `LC_ALL`/`LANG` > `zh-CN`。
 //! 状态栏模式名保持英文大写（STATUSLINE-CONTRACT），不参与翻译。
 
@@ -47,8 +47,14 @@ pub fn normalize_locale(raw: &str) -> String {
     tag
 }
 
-/// I18N-RT-4：随二进制编译嵌入的支持语言列表（新增语言 = 新增资源文件）。
-pub const SUPPORTED_LOCALES: &[&str] = &["zh-CN", "en-US"];
+/// I18N-RT-4：当前二进制编译嵌入的可用 locale 列表（由 rust-i18n 生成；
+/// 新增语言 = 新增资源文件并重新编译，无需改动源码）。
+pub fn available_locales() -> Vec<String> {
+    crate::_rust_i18n_available_locales()
+        .into_iter()
+        .map(std::borrow::Cow::into_owned)
+        .collect()
+}
 
 /// 启动时设置全局语言并返回生效语言；`env` 注入以便测试隔离宿主环境（AGENTS §7），
 /// 未在资源中的语言由 `fallback = "zh-CN"` 回退，且仅通过 `warn` 输出可读诊断。
@@ -58,7 +64,7 @@ pub fn init_with_env<E: Fn(&str) -> Option<String>, F: FnMut(&str)>(
     mut warn: F,
 ) -> String {
     let locale = detect_locale(config, env);
-    if !SUPPORTED_LOCALES.contains(&locale.as_str()) {
+    if !available_locales().iter().any(|l| l == &locale) {
         warn(&format!(
             "rvifm: 未找到语言资源 '{locale}'，界面文案回退中文（zh-CN）"
         ));
@@ -268,6 +274,14 @@ mod tests {
                 .prompt
                 .starts_with("Important, said three times (1/3):")
         );
+        assert_eq!(meta_en.items.len(), 6);
+        let mode_names = meta_en
+            .items
+            .iter()
+            .find(|i| i.id == "tutor_mode_names")
+            .expect("tutor_meta 应包含 tutor_mode_names");
+        assert!(mode_names.prompt.starts_with("Switch between"));
+        assert!(mode_names.expected.contains("STATUSLINE-CONTRACT"));
         assert_eq!(
             tutor_guide("dialog_title", "🎓 向导模式 (:tutor)"),
             "🎓 Tutor Mode (:tutor)"
@@ -295,6 +309,10 @@ mod tests {
     fn i18n_rt_4_config_env_and_fallback_resolution() {
         let _guard = LOCALE_LOCK.lock().unwrap();
         let before = rust_i18n::locale().to_string();
+
+        let locales = available_locales();
+        assert!(locales.iter().any(|l| l == "zh-CN"));
+        assert!(locales.iter().any(|l| l == "en-US"));
 
         let en_cfg: Config = toml::from_str("[ui]\nlanguage = \"en-US\"\n").unwrap();
         let zh_env = |key: &str| (key == "LANG").then(|| "zh_CN.UTF-8".to_owned());

@@ -1,4 +1,4 @@
-<!-- Translated from README.md @ 92d0630, version 1.7.0 -->
+<!-- Translated from README.md @ 6bdcebb, version 1.7.0 -->
 
 [中文](README.md) · [English](README.en.md) ｜ [用户手册](docs/GUIDE.md) · [User Guide (EN)](docs/GUIDE.en.md)
 
@@ -69,7 +69,7 @@ No Vim script engine, no plugin system, no FUSE or `archivemount`, no fzf or SQL
 - [README.md](README.md) — Chinese canonical overview
 - [docs/GUIDE.md](docs/GUIDE.md) / [docs/GUIDE.en.md](docs/GUIDE.en.md) — user manual
 - [AGENTS.md](AGENTS.md) — execution protocol (Chinese)
-- [docs/SPEC.md](docs/SPEC.md) / [docs/COMPARISON.md](docs/COMPARISON.md) / [docs/COMPARISON.en.md](docs/COMPARISON.en.md) — requirements and capability self-assessment
+- [docs/SPEC.md](docs/SPEC.md) / [docs/COMPARISON.md](docs/COMPARISON.md) — requirements and capability self-assessment
 - [CONTRIBUTING.md](CONTRIBUTING.md) / [CONTRIBUTING.en.md](CONTRIBUTING.en.md) — contributor entry (dev setup, L0 gate, workflow, hard constraints)
 - [CHANGELOG.en.md](CHANGELOG.en.md) / [docs/COMPARISON.en.md](docs/COMPARISON.en.md) — derived English changelog and capability self-assessment
 - [docs/SPEC.en.md](docs/SPEC.en.md) / [docs/CONTRACT-MATRICES.en.md](docs/CONTRACT-MATRICES.en.md) — derived English SPEC summary and contract state × key matrices (Chinese canonical)

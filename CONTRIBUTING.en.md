@@ -1,4 +1,4 @@
-<!-- Translated from CONTRIBUTING.md @ 92d0630, version 1.7.0 -->
+<!-- Translated from CONTRIBUTING.md @ 262902c, version 1.7.0 -->
 
 [中文](CONTRIBUTING.md) · [English](CONTRIBUTING.en.md) ｜ [README](README.en.md) · [User Guide (EN)](docs/GUIDE.en.md)
 

@@ -1,4 +1,4 @@
-<!-- Translated from CHANGELOG.md @ 92d0630, version 1.7.0 -->
+<!-- Translated from CHANGELOG.md @ 6bdcebb, version 1.7.0 -->
 
 [中文](CHANGELOG.md) · [English](CHANGELOG.en.md) ｜ [用户手册](docs/GUIDE.md) · [User Guide (EN)](docs/GUIDE.en.md)
 
@@ -12,9 +12,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ### i18n and tutor coverage (2026-12-31)
 
-- **I18N-RT runtime localization**: `rust-i18n =4.2.4` (MIT, pure Rust compile-time codegen) with `locales/<domain>.<locale>.toml` resources. Priority `[ui] language` > `LC_ALL`/`LANG` > `zh-CN`; missing translations fall back to Chinese with no bare keys or panics. Minimal UI set of 21 keys plus English tutor module names/descriptions, `tutor_meta`/`core_nav` item bodies, and guide copy; other tutor items can be translated by adding resource keys with no code changes. Statusline mode names and cultivation-realm names are not translated.
+- **I18N-RT runtime localization**: `rust-i18n =4.2.4` (MIT, pure Rust compile-time codegen) with `locales/<domain>.<locale>.toml` resources. Priority `[ui] language` > `LC_ALL`/`LANG` > `zh-CN`; missing translations fall back to Chinese with no bare keys or panics. Minimal UI set of 23 keys plus English tutor module names/descriptions, all `tutor_meta`/`core_nav` item bodies, and guide copy; other tutor items can be translated by adding resource keys with no code changes. Statusline mode names and cultivation-realm names are not translated.
 - **TUTOR-COVER**: audited tutor coverage against six contracts, added 20 items and updated 5 outdated descriptions; 14 modules / 129 → 149 items, command coverage 61/67 (91.0%) → 63/67 (94.0%), adding `:docker` and `:thumbs`. Stable IDs, judging logic, progress persistence and 11 realm ranks unchanged.
 - **I18N-NAV / I18N-EXPAND**: bilingual navigation links atop `README.md`/`README.en.md`; after aligning Chinese docs with code, added a bilingual contributor entry and derived English translations (English is not an acceptance basis; Chinese is canonical).
+- **I18N-AUDIT**: corrected help/doc counts (149 items, 23 keys, 15/134 tutor translation coverage); added English `tutor_mode_names`; locale availability now comes from the embedded resource list plus a `build.rs` watcher for `locales/`; refreshed English baselines and extended R16 (help counts and baseline-hash validation).
 
 ### Command input, fish history and Android/Termux (2026-12-30 ~ 31)
 

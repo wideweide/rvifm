@@ -1,4 +1,4 @@
-<!-- Translated from docs/GUIDE.md @ 92d0630, version 1.7.0 -->
+<!-- Translated from docs/GUIDE.md @ 6bdcebb, version 1.7.0 -->
 
 # rvifm User Guide
 
@@ -294,7 +294,7 @@ Supported locales: `zh-CN` (default and canonical source of truth) and `en-US` (
 language = "en-US"   # or "zh-CN"; unset infers from LC_ALL/LANG, falling back to zh-CN
 ```
 
-Missing translations fall back to `zh-CN` — no bare keys and no panics. Configuring a locale without resources prints one readable stderr diagnostic at startup and falls back to Chinese. Statusline mode names stay uppercase English (`STATUSLINE-CONTRACT`), and the eleven cultivation-realm names stay in Chinese as proper nouns. Resources live in `locales/<domain>.<locale>.toml` (`ui.zh-CN.toml`, `ui.en-US.toml`, `tutor.zh-CN.toml`, `tutor.en-US.toml`); to contribute a translation, copy the `en-US` files to `<locale>`, keep all keys (including stable tutor module/item IDs) unchanged, and translate values only — no Rust code changes are needed. `README.en.md` / `GUIDE.en.md` are derived documentation views, separate from runtime UI localization.
+Missing translations fall back to `zh-CN` — no bare keys and no panics. Configuring a locale without resources prints one readable stderr diagnostic at startup and falls back to Chinese. Statusline mode names stay uppercase English (`STATUSLINE-CONTRACT`), and the eleven cultivation-realm names stay in Chinese as proper nouns. Resources live in `locales/<domain>.<locale>.toml` (`ui.zh-CN.toml`, `ui.en-US.toml`, `tutor.zh-CN.toml`, `tutor.en-US.toml`); to contribute a translation, copy the `en-US` files to `<locale>`, keep all keys (including stable tutor module/item IDs) unchanged, and translate values only — no Rust code changes are needed. Rebuild after adding or editing files under `locales/`; `build.rs` watches the directory, so the resources are re-embedded without touching source files. `README.en.md` / `GUIDE.en.md` are derived documentation views, separate from runtime UI localization.
 
 ## 11.5 Command completion (M50 / M87 fzf alignment)
 
