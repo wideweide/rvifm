@@ -2919,3 +2919,12 @@
 ## TOML-HL — `.toml` 预览语法高亮（2026-12-31 用户反馈；见 SPEC TOML-HL）
 
 - [x] TOML-HL-1 内嵌 TOML `.sublime-syntax` 并在 `syntect` `SyntaxSet` 初始化合并，使 `.toml` 预览（TUI / `pick` 同源）显示注释/表头/键/字符串/数字/布尔着色与回归测试（见 SPEC TOML-HL；2026-12-31 完成：`assets/syntaxes/TOML.sublime-syntax` + `syntax_set()` 合并，`toml_hl_syntax_registered_and_colors_tokens` 与 `toml_hl_1_view_preview_renders_syntax_colors`，L0 1369 lib + 14 CLI）
+
+## REMOTE-LIST — 远端列表配置管理（2026-12-31 用户提案；见 REMOTE-CONTRACT，实现待确认）
+
+- [x] REMOTE-CONTRACT-0 形成 `docs/REMOTE-CONTRACT.md`，定义远端列表 S1/S2/S3 状态机、三来源合并、字段映射、复制/表单与临时连接（见 REMOTE-CONTRACT；2026-12-31 完成，实现待用户确认 §13 待裁决项）
+- [ ] REMOTE-LIST-1 实现远端列表视图与 `toml`/`ssh`/`temp` 三来源合并、列渲染（见 REMOTE-CONTRACT §1–§3；待确认）
+- [ ] REMOTE-LIST-2 实现 S1/S2/S3 状态机、列表导航/搜索/Visual 与 `yy`/`yf`/`p`/`e` 键位隔离（见 REMOTE-CONTRACT §4–§6、§10；待确认）
+- [ ] REMOTE-LIST-3 实现 F1 居中表单、保存目标多选（只追加或修改不删除）与保存后定位（见 REMOTE-CONTRACT §7；待确认）
+- [ ] REMOTE-LIST-4 实现 `:remote user@ip` 临时连接、列表 `temp` 条目与提升为持久配置（见 REMOTE-CONTRACT §9；待确认）
+- [ ] REMOTE-LIST-5 同步 STATUSLINE/SPEC/GUIDE/ACCEPTANCE/AGENTS/help 与 L0 回归（见 REMOTE-CONTRACT §12；待确认）

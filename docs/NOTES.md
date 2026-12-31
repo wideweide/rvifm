@@ -5891,3 +5891,12 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **方案**：在项目内原创新增 `assets/syntaxes/TOML.sublime-syntax`（TOML 1.0 常用语法：注释、表头/数组表头、裸键与引号键、赋值、基本/字面/多行字符串与转义、布尔、整数/浮点/日期时间、数组与内联表标点），在 `src/highlight.rs::syntax_set()` 中以 `SyntaxSet::load_defaults_newlines().into_builder()` + `SyntaxDefinition::load_from_str(..., true, Some("TOML"))` + `builder.build()` 合并进进程级 `OnceLock<SyntaxSet>`；`lines_include_newline=true` 与现有 `Highlighter::highlight_line` 补 `\n` 的口径一致。
 - **取舍**：不新增 crate、不引入外部语法包、不改 `Cargo.toml`；只对 `.toml`/`.tml` 生效，其它扩展名与 shebang 推断优先顺序不变；既有的视口语法预热与跨行状态缓存 (`SyntaxState`) 自动生效；`pick` 与 TUI 共用 `highlight.rs`，无需双份实现。
 - **验证（2026-12-31）**：`toml_hl_syntax_registered_and_colors_tokens` 断言 `.toml`/`.tml` 命中 TOML 语法、注释/表头/键/字符串/常量（布尔·数字·日期）分别着色、多行字符串上下文退出后不泄漏、明暗主题均多色；`toml_hl_1_view_preview_renders_syntax_colors` 以 `TestBackend` 断言 `:view` 预览键/值/注释不同色；L0 全过（1369 lib + 14 CLI + harness 十六条），`Cargo.toml` 未增依赖。
+
+### 2026-12-31 REMOTE-CONTRACT — 远端列表契约先行（待确认后实现）
+
+- **来源**：用户要求把「配置管理」从「连接后浏览」分离，做可导航、可编辑的远端列表，先出 `docs/REMOTE-CONTRACT.md`，确认后再实现；参考 DeepSeek 分享 `https://chat.deepseek.com/share/yh4y8pgg736o77vtwf`（已读取其 `RESPONSE` 全文）。
+- **WHY**：`:remote` 无参当前只在状态栏打印一行名字清单（`src/app/exec.rs`），而 `resolve_all`（`src/remote/config.rs`）已具备 TOML/ssh config 合并能力，具备收敛为列表视图的基础；沿用 `SEARCH-CONTRACT` 的 S1/S2/S3 与 `LIST-CONTRACT` 的共享语义可避免再造一套列表交互。
+- **采纳 DeepSeek 评估**：状态机对齐 SEARCH、来源列（而非状态栏 badge）标注出处、`yy` 快照与 `p` 从缓冲预填、`:` / `yy` / `p` 上下文隔离、`temp` 可被 `e`/`yy`+`p` 提升；其建议的「出处放来源列」与用户「大小列→来源列、日期列→IP 列」一致。
+- **不采纳 DeepSeek 建议**：其提出 `d`/`dd` 删除配置条目与「别名/连接地址/来源/状态」四字段——用户明确要求新增/编辑「只追加或修改，不删除」，且字段须为「名称（别名或 IP）+ 来源 + IP」；故契约写死 `d`/`dd` 不删除配置、配置变更不入撤销栈，不新增状态列。
+- **待用户拍板**：`REMOTE-CONTRACT.md` §13 列出 10 项默认口径（S1 Enter、`yf` URL 格式、`yy` 缓冲寿命、`w` 详情区、IP 列端口、`:` 屏蔽、temp 同名、`p` 预选目标、表单多选键位、无 `@` 临时连接形式）；按用户「待确认后再实现」暂停在契约阶段，不修改代码。
+- **待同步（实现时）**：`STATUSLINE-CONTRACT` §3 映射行、`AGENTS.md` §1 必读清单、`SPEC.md` / `GUIDE.md` / `src/app/help.txt` / `ACCEPTANCE.md`；R15 要求新契约文档在 ACCEPTANCE 有引用，已在 §312 登记。

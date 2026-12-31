@@ -3134,3 +3134,8 @@
 
 - [x] TOML-HL-1 `.toml`（含 `config.toml` / `*.example.toml` / `assets/tutor/*.toml`）在 `:view` / `w` 预览中显示语法着色：注释、表头（`[section]` / `[[array_of_tables]]`）、键名、赋值、基本/字面/多行字符串、布尔、整数/浮点/日期时间、数组与内联表标点；键/值/注释/表头颜色可区分（TestBackend 断言 `toml_hl_1_view_preview_renders_syntax_colors`，2026-12-31 完成）。
 - [x] TUI 查看器与独立 `pick` 预览共用 `src/highlight.rs` 同一着色入口（`styled_lines` / `Highlighter`），明暗主题均可用，文本拼接还原原文，多行字符串结束后上下文不泄漏；既有扩展名/shebang 推断与视口语法预热不回归（L0 1369 lib + 14 CLI 全过，2026-12-31 完成）。
+
+## 312. REMOTE-LIST — 远端列表配置管理（见 REMOTE-CONTRACT；契约待确认后实现）
+
+- [x] RL-0 `docs/REMOTE-CONTRACT.md` 已定义入口分离、三来源合并优先级、字段映射、S1/S2/S3 状态机、`yy`/`yf`/`p`/`e`、F1 居中表单与只追加/修改不删除、`:remote user@ip` 临时连接与红线；§13 待确认项已列明（2026-12-31 完成）
+- [ ] RL-1..5 按 `REMOTE-CONTRACT` §1–§12 实现并以 TestBackend 回归覆盖 S1/S2/S3、合并优先级、来源/IP 列、表单多选保存与定位、临时连接提升，同步契约/状态栏映射/GUIDE/help 与 L0 全过（待确认：先裁决 REMOTE-CONTRACT §13 的 10 项默认口径）
