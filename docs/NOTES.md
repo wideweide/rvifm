@@ -6032,3 +6032,5 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **最新进度核对（HEAD `b5b7cf0`）**：`locales/ui.zh-CN.toml` / `ui.en-US.toml` 各 27 键一致，但中文 `help.txt` 远端分组已改为「远端（SFTP / 手机 adb / MTP）」需同步；`locales/tutor.en-US.toml` 仅 15/134（现 154 项），缺译回退中文；7 份 `*.en.md` 基线滞后（`6bdcebb` / `92d0630` / `262902c`），且 `README.en.md` 仍写 `[ui] language`、149 项/63/67 与无手机远端；`docs/GUIDE.en.md` §10 仍为 SFTP-only。
 - **WHY 基线取 `b5b7cf0`**：本任务起点 HEAD，且 R16 要求基线 hash 为 HEAD 祖先；本批翻译与中文源同步在同一提交内完成，基线指向翻译前中文事实源。
 - **范围与边界**：英译本为派生视图、不作为验收依据；agent 出初稿、用户审校后合并；harness 文档与其它禁用目录不译；中文唯一事实源不变。
+
+**I18N-TRANSLATE-2 落地（2026-12-31）**：`locales/tutor.en-US.toml` 从 15/134 补至 14 模块 + 10 guide 键 + **154/154 项** `prompt`/`expected` 全量英译，稳定 ID、顺序与 `requires` 不变，缺译回退链保留。`locales/ui.zh-CN.toml` / `ui.en-US.toml` 同步新远端帮助分组（27 键一致），`src/i18n.rs::help_group_line` 兼容旧/新中文标题并新增 `i18n_rt_3` 全量覆盖断言（逐项断言 `en != zh` 且不含裸 key）。踩坑：追加模块段前原文件已有 14 个 `[modules.*]` 块，重复声明导致 TOML 解析失败；应在 `[items.*]` 段只追加条目块。L0 1424 lib + 14 CLI + harness 十六条全绿。

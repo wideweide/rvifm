@@ -2,17 +2,17 @@
 
 > 本文件是中断恢复的锚点：只回答“现在跑到哪、下一步是什么”。需求定义见 [SPEC.md](SPEC.md)，任务清单见 [TASKS.md](TASKS.md)，决策理由见 [NOTES.md](NOTES.md)，评估结论见 [REVIEW.md](REVIEW.md)。历史批次详情见 TASKS / NOTES 与 git log，本文件不累积流水账。
 
-- **更新时间**：2026-12-31（PHONE-REMOTE 自动部分 4/4 + PR-M 人工 deferred 完成）
+- **更新时间**：2026-12-31（I18N-TRANSLATE-1/2 完成，3 待续）
 - **完成口径**：任务列表清空指 `docs/TASKS.md` 中全部任务勾选或明确 `deferred`（AGENTS §3 停止条件 4）；此时输出收尾报告并停止，不自动 bump/tag/Release/publish（SPEC REL-8）。M0–M126 及此前维护批次已完成关闭；**v1.7.0 已发布（GitHub Release 三 musl 归档 + SHA256SUMS，2026-12-25；crates.io 仍停 1.6.0）**。
-- **当前阶段**：**PHONE-REMOTE 自动部分完成（4/4）+ PR-M 人工 deferred**（此前 REMOTE-UX-POLISH / SORT-HINT-CLEAN-1 / I18N-LANG-ARGS / MSG-TTL / GREP-PARENT-1 / I18N-CMD 与 M0–M126 均已关闭，详见 TASKS / NOTES / git log）。
+- **当前阶段**：**I18N-TRANSLATE 进行中（2/3 自动任务完成）**（PHONE-REMOTE 4/4 + PR-M deferred、REMOTE-UX-POLISH / SORT-HINT-CLEAN-1 / I18N-LANG-ARGS / MSG-TTL / GREP-PARENT-1 / I18N-CMD 与 M0–M126 均已关闭，详见 TASKS / NOTES / git log）。
 - **已完成**：PHONE-REMOTE-1..4（`adb` 来源与 `AdbFs` VFS 含 `adb push` 写入、Linux GVfs MTP 自动发现与物理目录进入、表单/持久化/`yf`/排序与文档同步）；SORT-HINT-CLEAN-1、I18N-LANG-ARGS、MSG-TTL、GREP-PARENT-1、I18N-CMD 已关闭；最近全量 L0 见本文件门禁行。
-- **当前任务**：无自动可执行任务（TASKS 全部勾选或明确 deferred）。
-- **下一步**：按 AGENTS §3 停止条件 4 输出收尾报告并停止，不发版；PR-M 真实手机与终端人工复验可随时补做；英文派生文档滞后提醒见下。
+- **当前任务**：`I18N-TRANSLATE-2` 已完成；下一个为 `I18N-TRANSLATE-3`（7 份 `*.en.md` 派生文档同步与基线更新）。
+- **下一步**：更新英文派生文档至最新中文/代码与基线 `b5b7cf0`，跑 R16 与 L0；之后按停止条件 4 收尾（IT-M 用户审校 deferred）。
 - **阻塞项**：无需求阻塞；自动化环境无真实 Docker daemon / 真实终端，相关验收按人工 deferred 记录。
 - **预算**：控制原则见 AGENTS §3（一轮一任务、只注入相关 SPEC 片段、同一任务 3 轮不过验收即 deferred、预算不足时按 MDO 落地并暂停）。
 - **最近 L1 CI**：main run `52982698475` 排队中/未核对（按 §6.2 异步记录，不阻塞）。
 - **L0 本地门禁**：`scripts/l0.sh` 全过（fmt / clippy -j 4 / build -j 4 / `CARGO_INCREMENTAL=0 cargo test -j 4 -- --test-threads=1`：1424 lib + 14 CLI / `--version`·`--help` / harness 十六条；`doc_metrics.py` 14 模块 154 项、64/68=94.1%）；后台与纯文档例外见 AGENTS §6.1。
-- **英文派生文档提醒**：`README.en.md` / `GUIDE.en.md` 等基线 `6bdcebb` 落后于当前 HEAD，中文侧新增远端列表与 154 项 tutor；按 AGENTS §「发布前检查」未自动翻译——英文文档滞后于当前 HEAD，是否发起 I18N-TRANSLATE 任务？
+- **英文派生文档提醒**：用户已发起 `I18N-TRANSLATE`；tutor 英译 154/154 已落地，7 份 `*.en.md` 基线同步见 `I18N-TRANSLATE-3`。
 
 ## 人工 deferred（不阻塞，可随时补验）
 

@@ -3204,6 +3204,6 @@
 ## 322. I18N-TRANSLATE — 用户发起的 i18n 资源与 tutor 英译同步（见 SPEC I18N-TRANSLATE / NOTES 同名节）
 
 - [x] IT-1 文档先行：范围、基线 `b5b7cf0` 与用户审校口径已登记（2026-12-31 完成）
-- [ ] IT-2 `locales/tutor.en-US.toml` 覆盖 14 模块名/说明、10 guide 键与全部 154 项 `prompt`/`expected`，稳定 ID/顺序不变、无裸 key；`locales/ui.*.toml` 27 键与最新 `help.txt` 远端分组一致，补英译覆盖断言（待确认）
+- [x] IT-2 `locales/tutor.en-US.toml` 覆盖 14 模块名/说明、10 guide 键与全部 154 项 `prompt`/`expected`，稳定 ID/顺序不变、无裸 key；`locales/ui.*.toml` 27 键与最新 `help.txt` 远端分组一致，`help_group_line` 兼容新分组，补英译覆盖断言（2026-12-31 完成，L0 1424 lib + 14 CLI）
 - [ ] IT-3 `README.en.md` / `docs/GUIDE.en.md` / `CHANGELOG.en.md` / `docs/COMPARISON.en.md` / `docs/CONTRACT-MATRICES.en.md` / `docs/SPEC.en.md` / `CONTRIBUTING.en.md` 对齐最新中文与代码（`:lang`、远端列表、手机 adb/MTP、排序/提示清理等），基线统一 `b5b7cf0`、版本 `1.7.0`；R16 与 L0 全过（待确认）
 - [ ] IT-M 英文译文用户审校人工 deferred

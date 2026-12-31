@@ -128,3 +128,559 @@ expected = "Switches panes like Tab (vifm semantics; both keys coexist)."
 [items.core_nav.cmd_quit]
 prompt = "Type `:quit` or press `q` (just try it)."
 expected = "Exits rvifm; sessions and undo state are saved before exit and temporary copies are cleaned up. Matches the `q` alias in command mode."
+
+[items.search_filter.search_incsearch]
+prompt = "Press `/` and type a filename fragment (e.g. `f0`), watching the list as you type."
+expected = "Jumps to and highlights the first match as you type (only in the focused pane); the statusline shows an `i/N` count; Esc clears the query and restores the cursor."
+
+[items.search_filter.search_next_prev]
+prompt = "In search mode, press `n` and `N` to jump between matches."
+expected = "`n` goes to the next match, `N` to the previous one (wrapping at the list ends); Esc exits search mode and clears all highlights."
+
+[items.search_filter.search_right_pane]
+prompt = "Press `Tab` to move focus to the right pane, then press `/` to search."
+expected = "Search affects only the right pane's list and highlights (focus-aware); switching back to the left pane makes `/` apply only to the left pane — both panes are never highlighted at once."
+
+[items.search_filter.filter_glob]
+prompt = "Press `=` and enter a glob pattern (e.g. `*.txt`)."
+expected = "Only matching entries remain in the focused pane, `[filter: …]` appears in that pane's top path line; Esc clears the filter and restores the full list."
+
+[items.search_filter.filter_substring]
+prompt = "Press `=` and enter a plain fragment without glob characters (e.g. `read`)."
+expected = "Matches implicitly as `*read*` substring (equivalent to typing `*read*`)."
+
+[items.search_filter.find_char_forward]
+prompt = "Press `f` then a letter (e.g. `f` followed by `e`)."
+expected = "The cursor jumps to the first entry after the current line starting with that letter (case-sensitive)."
+
+[items.search_filter.find_char_repeat]
+prompt = "Press `;` to repeat the same-direction first-letter search and `,` to repeat in reverse."
+expected = "Continues jumping in the direction of the last f/F; `;` same direction, `,` opposite direction (wrapping at list ends)."
+
+[items.search_filter.cmd_find]
+prompt = "Type `:find` and press Enter (in the sample directory)."
+expected = "Opens a search-results panel inside the focused pane (the opposite pane's directory stays visible); `l` jumps, `w` opens preview, Esc exits. `:` is ignored inside the panel — press Esc first for commands such as `:view`."
+
+[items.search_filter.cmd_grep]
+prompt = "Type `:grep <keyword>` and press Enter (in the sample directory)."
+expected = "Recursively searches file contents and opens the results panel; hit lines show line numbers, preview follows the cursor, `l` jumps to the file and viewer plus `n/N` navigate between hits; `R` enters interactive replace reusing the grep pattern."
+
+[items.search_filter.cmd_grep_scope]
+prompt = "In the left pane press `t` to tag `notes.txt`, then type `:grep a` and press Enter."
+expected = "Searches only tagged entries: the statusline shows `grep: 1 result (1 selected)` and readme.md is absent; with nothing selected, `:grep` searches the current directory and subdirectories, and a tagged directory is searched recursively."
+
+[items.search_filter.cmd_replace]
+prompt = "Press `=` to filter `*.txt`, then type `:replace /sandbox/playground/`."
+expected = "Enter per-match confirmation: the statusline shows `replace N/M · file:line · y/n/l/a/q/u`, and the opposite viewer locates and highlights the match; `y` replaces and advances, `n` skips, `l` replaces and exits, `a` replaces all after a second confirmation, `q` quits, `u` undoes the last replacement; after the flow finishes, one `u` undoes the entire session."
+
+[items.search_filter.cmd_goto]
+prompt = "Press `w` on the binary sample to open the hex viewer, then type `:goto 0x10`."
+expected = "The hex viewer jumps to the byte offset (e.g. `0x10`); line numbers are offset/16; other viewers show a readable hint."
+
+[items.search_filter.search_view_states]
+prompt = "Press `O`, type a filename fragment and Enter to open the results list, press `v` for Visual and Esc to exit, then press `R`."
+expected = "S1 input / S2 results list / S3 Visual states are isolated; `:` is blocked in the results list (no command mode); `R` enters `:replace` interactive substitution; two-stage `Esc` clears selection/tags before exiting the view."
+
+[items.search_filter.grep_fold_zc]
+prompt = "Type `:grep <keyword>` and Enter, press `zc` to fold, then `zc` again to unfold."
+expected = "Folded view shows only the file level (file names display paths relative to the search root); unfolded shows files plus matching lines; `yy` in folded view copies the file path, in unfolded view copies the matched line text; `zc` does nothing in `:find` results."
+
+[items.search_filter.search_mouse]
+prompt = "In an `O`/`:find` results list, left-click an unfocused result row, then click the same row again."
+expected = "The first click only highlights the row and syncs the preview; clicking again (or the second click of a double-click) jumps and exits the results view; clicks on the opposite pane or preview do nothing, and drag-select or context menu are not triggered inside the panel."
+
+[items.search_filter.search_multiselect]
+prompt = "In an `O`/`:find` results list press `v` for Visual, `t` to tag, `J`/`K` for continuous selection, then `dd`; then press `dd` in a `:grep` results list."
+expected = "Visual ∪ tags union applies; `:find` deletes hit files and one `u` undoes them all; `:grep` result entries are structurally read-only and `dd`/`d` show a 'grep results are read-only' hint."
+
+[items.search_filter.type_filter_zdzf]
+prompt = "In the directory list press `zd`, `zf`, then `Esc` in sequence."
+expected = "`zd` shows directories only, `zf` shows files only (mutually exclusive, independent per pane), and the left statusline appends ` · 仅目录`/` · 仅文件`; `Esc` clears type filter, `=` filter and submitted `/` search highlight together and repositions the cursor by entry name."
+
+[items.visual_tag.visual_enter]
+prompt = "Press `v` to enter Visual selection, extend with `j`/`k`, and watch the statusline and selection highlight."
+expected = "Anchor + range model: the statusline badge includes `VISUAL`, the middle shows `已选中 N 个文件`, and the anchor and range use `visual_cursor`/`visual_selected` styles; `v`/`Esc` exits clearing only the selection, not committed tags."
+
+[items.visual_tag.visual_row]
+prompt = "Press `V` to enter line-Visual mode."
+expected = "Selects whole rows (mutually exclusive with `v` character-style selection; pressing again toggles)."
+
+[items.visual_tag.visual_delete]
+prompt = "Select two files with `v`, then press `d`."
+expected = "Opens batch delete confirmation (same pipeline as tag batch); `y` confirms and moves files to the staging area, `u` undoes the whole batch."
+
+[items.visual_tag.visual_yank_paths]
+prompt = "Select a file with `v`, then press `y`."
+expected = "Copies the full paths of selected items to the clipboard (statusline reports the number of copied items)."
+
+[items.visual_tag.tag_mark]
+prompt = "With the cursor on a file press `t`, then press `t` on another file."
+expected = "Both files join the tags set and the statusline middle shows `已标记 2 项`; pressing `t` again on the same file untags it; `t` does not move the cursor."
+
+[items.visual_tag.select_pattern]
+prompt = "Type `:select *.txt` and press Enter."
+expected = "All entries matching the glob are tagged; `:unselect *.txt` removes them."
+
+[items.visual_tag.tag_batch_copy]
+prompt = "Tag 2 files, then type `:tag copy sub` (a subdirectory name) and press Enter."
+expected = "Batch-copies into sub/ (run as a background job, visible in `:jobs`); tags are cleared automatically when finished."
+
+[items.visual_tag.visual_extend]
+prompt = "Press `v` for Visual, then `3j`, `Ctrl-d`, `gg`, and `G` in sequence."
+expected = "Extends/shrinks the selection under the anchor + range model; the middle shows `已选中 N 个文件` live and the badge includes `VISUAL`; `v`/`Esc` clears the selection but keeps committed tags."
+
+[items.visual_tag.visual_t_commit]
+prompt = "Select two files with `v`, then press `t`."
+expected = "Exits Visual and commits the range as tags (merged and deduplicated with existing tags); the statusline shows `已标记 N 项` and the cursor does not move."
+
+[items.visual_tag.jk_continuous]
+prompt = "With the cursor on a file press `J`, then `K`."
+expected = "Continuously adds the current and next/previous entry to the tags set and accumulates them, moving the cursor down/up accordingly (`J`/`K` = mark, not implicit Visual)."
+
+[items.visual_tag.delete_cursor_pos]
+prompt = "Tag with `t` or select several files with `v`, press `d` to delete, then `u`."
+expected = "After deletion the cursor lands on the next entry after the removed block (or the first one above if none below); batch delete produces a single undo record and `u` restores all of them at once."
+
+[items.marks_frecency.jump_selector]
+prompt = "Visit 2–3 directories (enter with `l`), then press `o` to open the frecency search area in the focused pane."
+expected = "A borderless panel blended with the focused pane style, titled 'Frecency - High-frequency directory/file search - Normal mode'; lists mixed high-frequency directories/files (full-path icon rows, ✦keyword marks, bottom /query echo); typing filters, Enter jumps."
+
+[items.marks_frecency.jump_kind]
+prompt = "Run `:j` and `:J` respectively and observe the type filter in the focused pane's search area."
+expected = "`:j` shows directories only (separate directory clock ranking), `:J` shows files only; both share the focused pane search area and opposite-pane preview with `o`."
+
+[items.marks_frecency.recent_view]
+prompt = "Type `:recent` and press Enter."
+expected = "Opens the Recent sort mode of the same `o` panel: entries ordered by last access time descending (including in-session merges); in Normal mode press `M` to switch back to Frecency."
+
+[items.marks_frecency.selector_delete]
+prompt = "In the `o` search area press Esc for Normal, move the cursor to an unwanted entry and press `dd`, then `u`."
+expected = "`dd` deletes that frecency record (not the file) and `u` restores it. Single-key `d` no longer deletes. `yf/yn/yc/yC` copy full path/name/file object/contents without jumping, and `e`/`s`/`gi` edit/start a shell/open a git TUI without closing the panel."
+
+[items.marks_frecency.mark_set_jump]
+prompt = "With the cursor on a frequent directory press `m` then a letter (e.g. `ma`); switch to another directory and press `'a`."
+expected = "`'a` jumps back to that directory (top-ranked frecency keyword entry jumps straight to cd)."
+
+[items.marks_frecency.bmark_family]
+prompt = "Run `:bmark proj`, `:bmarks`, and `:bmgo proj` in sequence."
+expected = "`:bmark` writes a bookmark (frecency keyword event), `:bmarks` lists them, `:bmgo` jumps; `:delbmarks` clears them while keeping accumulated history."
+
+[items.marks_frecency.cmd_bookmark]
+prompt = "Type `:cmdmark mk` to mark the mkdir command as `mk`; then type `'mk` after `:`."
+expected = "`'mk` in the command line expands to the full marked command text (press Enter to run it)."
+
+[items.marks_frecency.keyword_entry]
+prompt = "For the current directory (the `..` row or a directory under the cursor), type `:bmark work` to set a multi-character keyword."
+expected = "That directory gets top-priority matching when typing `work` in the `o`/`:j` search area (single-character marks navigation shares the same data); clear it with `:delbmarks work`."
+
+[items.marks_frecency.recent_sort_toggle]
+prompt = "Press `o` to open the frecency panel, then press `M` in Normal mode."
+expected = "In S2 (Normal), `M` toggles `Frecency ↔ Recent` (descending last access), keeping the cursor on the same path where possible; statusline badge is `FRECENCY *` / `RECENT *`; in search-input mode `M` is still a literal character."
+
+[items.marks_frecency.frecency_external_actions]
+prompt = "In the `o` panel in Normal mode press `e` (on a file), `s`, `gi`, and `Esc` when tags exist."
+expected = "`e` edits the current file, `s` starts a shell in the results directory, `gi` starts a git TUI — none close the panel; two-stage `Esc`: the first press only clears Visual/tags, the next closes the panel and resets multi-select state."
+
+[items.tabs_history.tab_new_close]
+prompt = "Type `:tabnew` to create a tab, then `:tabclose` to close it."
+expected = "The top tab bar updates immediately (`N:dirname` list, current tab reversed and bold)."
+
+[items.tabs_history.tab_switch]
+prompt = "Between two tabs press `gt` (next) and `gT` (previous); try `2gt`."
+expected = "Switches tabs with highlight following; `2gt` jumps directly to the second tab. Also works when the right pane has focus."
+
+[items.tabs_history.tab_move]
+prompt = "With three tabs, type `:tabmove 0`."
+expected = "Moves the current tab to the first position (tab bar order updates immediately)."
+
+[items.tabs_history.tab_name]
+prompt = "Type `:tabname Workspace` to name the current tab."
+expected = "The tab bar shows the custom name (in-memory for this session only); `:tabname` without arguments clears it."
+
+[items.tabs_history.tab_independent]
+prompt = "Browse different directories in two tabs and switch back and forth."
+expected = "Directory, cursor, scroll and search states are kept independently per tab."
+
+[items.tabs_history.hist_navigate]
+prompt = "After entering several directories run `:histprev`, then `:histnext`."
+expected = "Moves backward/forward through directory history; a new navigation after going back truncates the forward branch (Vim semantics)."
+
+[items.tabs_history.hist_menu]
+prompt = "Type `:history` to open the history menu."
+expected = "Lists history entries for the current tab (`j/k` move, `Enter`/`l` jump, `dd` remove an entry, `Esc`/`q` close)."
+
+[items.tabs_history.cross_tab_undo]
+prompt = "In tab A press `yy`, switch to tab B and press `p`, then return to tab A and press `u`."
+expected = "Undo correctly targets the paste in tab B (the undo stack is global; undo goes to whichever tab the operation occurred in)."
+
+[items.panes_sort.view_mode]
+prompt = "With the cursor on a text file press `w` to open the viewer, scroll with `j/k`, then press `w` to return."
+expected = "The viewer occupies the opposite pane (line numbers + scrollable full content); when the right pane has focus, the viewer is in the left pane."
+
+[items.panes_sort.viewer_search]
+prompt = "Inside the viewer press `/`, type a fragment and press Enter."
+expected = "Jumps to and highlights the first matching line; `n`/`N` navigate between matches. Image previews are strictly confined to the preview area; archive `w` previews are cached, with a 'press l to browse' hint for large archives."
+
+[items.panes_sort.sort_dialog]
+prompt = "Press `S` to open the sort dialog, then press `s` (sort by size ascending) to apply immediately."
+expected = "The dialog lists fields and current state; lowercase = ascending, uppercase = descending, applied and closed immediately; Space toggles a pending direction, Enter applies it."
+
+[items.panes_sort.sort_multi]
+prompt = "Type `:sort name,size desc` and press Enter."
+expected = "Multi-field sort by name ascending then size descending (comma-separated); numeric file names use natural order (`a2` before `a10`)."
+
+[items.panes_sort.compare_byname]
+prompt = "Put similar directories in the left and right panes, then type `:compare` and press Enter."
+expected = "Opens a virtual compare-results directory (prefixes `=` same / `!` different / `<` left only / `>` right only)."
+
+[items.panes_sort.compare_contents]
+prompt = "Type `:compare bycontents` and press Enter."
+expected = "Files with the same name are compared by SHA-256 contents (files >64 MB skip content comparison and use size)."
+
+[items.panes_sort.diff_put_obtain]
+prompt = "In the compare-results view move the cursor to a difference and press `dp` (or `do`)."
+expected = "`dp` = overwrite the current side from the other side, `do` = remove the extra item on the current side (recoverable delete, reversible with `u`); the comparison rebuilds automatically afterwards."
+
+[items.panes_sort.tree_view]
+prompt = "Type `:tree` to enter tree view."
+expected = "Read-only static snapshot browsing (directories first, indented, capped at 10,000 entries); write and navigation commands are rejected; run `:tree` again to return to flat view."
+
+[items.panes_sort.viewer_end_screen]
+prompt = "Press `G` in the viewer."
+expected = "Jumps to the last screen (not last line pinned to the top with only one line left); syntax highlighting always stays active, and `/` match highlights overlay yellow without disabling highlighting."
+
+[items.panes_sort.sort_dialog_keys]
+prompt = "Press `S` to open the sort dialog, then try the keys corresponding to `:asc` / `:desc` / `:clear` / `:confirm` (just to learn)."
+expected = "In the dialog a lowercase field = ascending, uppercase = descending (`asc`/`desc`); Space toggles a pending direction, `clear` clears it, Enter `confirm` applies; Esc cancels."
+
+[items.panes_sort.viewer_mouse_wrap]
+prompt = "Press `w` to open a text viewer, drag-select text with the mouse and scroll the wheel."
+expected = "M126 mouse drag-select copies text by terminal cells (wide characters are not double-counted); the wheel scrolls the region under the pointer without unexpectedly changing focus or cursor."
+
+[items.panes_sort.viewer_soft_wrap]
+prompt = "Open a text file containing a very long single line (e.g. minified JS/log), preview with `w` and scroll with `j`."
+expected = "Text preview soft-wraps to the pane width; syntax highlighting runs only on the first 4096 characters of an oversized single line, so scrolling stays smooth."
+
+[items.panes_sort.cmd_thumbs]
+prompt = "In a directory with images press `w` to preview, then type `:thumbs` (or press `Enter` while previewing an image in S2)."
+expected = "Opens the S4 thumbnail grid (14×10 cells, focused name bold+underlined, async loading); `h/j/k/l` moves focus, `Enter` opens the focused image in S2 preview, `Esc`/`:thumbs` exits the grid back to S1; no images gives a readable error."
+
+[items.archive_ops.archive_enter]
+prompt = "With the cursor on `demo.zip` (or .tar.gz/.7z/.jar/.apk/.deb/.rar) press `l`."
+expected = "Enters a read-only virtual directory (.deb includes a virtual data/ directory; .rar needs system bsdtar/unrar/7z), showing `archive:/inner/path`; writes are rejected; `h` returns to the physical directory."
+
+[items.archive_ops.archive_create]
+prompt = "Select a few files in the focused pane, then type `:archive zip bundle.zip` and press Enter."
+expected = "Sources are the selected files in the focused pane, output lands in the opposite pane; creation runs as a background job (UI stays responsive, visible/cancellable in `:jobs`) and enters the undo stack — `u` removes the archive reversibly."
+
+[items.archive_ops.archive_checksum]
+prompt = "Type `:archive zip bundle.zip checksum=sha256` and press Enter."
+expected = "Creates the archive and a checksum file (default md5; sha256/none also supported)."
+
+[items.archive_ops.archive_7z]
+prompt = "Type `:archive 7z bundle.7z` and press Enter."
+expected = "Built-in 7z creation (sevenz-rust2); rar/cab/lzh/tar.xz etc. use external CLIs with a readable hint when missing."
+
+[items.archive_ops.extract]
+prompt = "With the cursor on `bundle.zip` in the focused pane, type `:extract` and press Enter."
+expected = "Source is the focused pane's archive; default destination is the **opposite pane's** physical directory (`left`/`right`/`current`/`other`/path also accepted); the target pane refreshes immediately; zip-slip protection; each member is undoable with `u`."
+
+[items.archive_ops.archive_member_paste]
+prompt = "Enter an archive virtual directory, `yy` a member, switch to the opposite physical directory and press `p`."
+expected = "Extracts that member into the focused pane's physical directory (never writes inside the archive); undoable per member with `u`."
+
+[items.archive_ops.archive_member_open]
+prompt = "Enter an archive virtual directory, place the cursor on a `.md`/`.txt` member and press `l`/Enter."
+expected = "The member is extracted to a temporary read-only copy before being handed to the opener; with `terminal_in_new_window=true`, text members prefer a new terminal window and record one visit, while the archive itself is never modified."
+
+[items.archive_ops.archive_index]
+prompt = "Type `:archive-index status` and press Enter, then `:archive-index clear` and press Enter."
+expected = "`status` lists in-progress/failed jobs and cached indexes (name/size/time); `clear` deletes all caches and refreshes all tabs/panes immediately so the `✓` status mark returns to unindexed without restarting. Single entries use `cancel <path>`, `delete <path>`, `retry <path>`; failures show a red `!` with a readable reason and fall back to sequential extraction."
+
+[items.archive_ops.archive_index_status_col]
+prompt = "Open a streaming archive (e.g. `.tar.gz` / `.deb`) and watch the `..` row and list status column."
+expected = "The status column's left char is `○` unindexed / `…` indexing / `✓` indexed / `!` failed; while queued the `..` row and statusline show 'queued i/N', then 'indexing N% · M entries', and the list refreshes when done; failures give a classified readable hint and fall back to sequential extraction."
+
+[items.command_line.cmd_enter_quit]
+prompt = "Press `:` to enter command mode (S1), type a command fragment then press `Esc` to switch to S2, and `Esc` again to return to Normal."
+expected = "S1 `Esc` enters S2 (input line hidden, filter kept read-only); S2 `Esc` exits command mode and fills the filter into the input line; `Ctrl-C` cancels without keeping it; pressing Enter on an empty `:` has no side effects."
+
+[items.command_line.cmd_history]
+prompt = "After running a few commands, press `:` then `↑`/`↓`."
+expected = "Browses command history (ordered by cross-session frecency, frequent first); Enter re-runs the selected command."
+
+[items.command_line.cmd_complete]
+prompt = "Press `:` and type a prefix starting with `:mk`, then press Tab."
+expected = "Completes command arguments from entries in the current directory (cycles through prefixes; ranked by frecency score)."
+
+[items.command_line.cmd_cd]
+prompt = "Type `:cd sub` (a subdirectory name) and press Enter."
+expected = "Relative paths are anchored to the current tab's directory; also supported in remote views; failures do not change location."
+
+[items.command_line.cmd_mkdir_touch]
+prompt = "Type `:mkdir d1` and Enter, then `:touch f1` and Enter."
+expected = "Creates the directory/file, each undoable with `u`; `:mk d2` creates and enters it directly."
+
+[items.command_line.cmd_copy_move]
+prompt = "Type `:copy f1 sub` (destination directory) and Enter, then `:move f1 sub` to move it back."
+expected = "Copies/moves a single file to the destination (the tags set takes precedence over the cursor entry); both are undoable."
+
+[items.command_line.file_info]
+prompt = "With the cursor on a file press Ctrl-G (or type `:file`)."
+expected = "An info overlay shows name/type/size/mtime/permissions/path; any key closes it."
+
+[items.command_line.cmd_theme]
+prompt = "Type `:theme` and Enter to see the list, then `:theme snowwhite` to switch."
+expected = "Lists available themes (built-in + bundled + user); switching takes effect immediately with icon light/dark sync; `:theme gruvbox-dark` returns to the default."
+
+[items.command_line.cmd_help]
+prompt = "Type `:help` to open full-screen help."
+expected = "The help page is opaque with `j/k` scrolling, `/` search (`n/N` jumps), and `q`/`Esc` to close; under tmux/screen it opens in a new window by default (`[ui] help_in_new_window`), and `rvifm help` prints the text standalone."
+
+[items.command_line.ime_normal_mode]
+prompt = "With a Linux Chinese IME enabled, press `:` to enter command mode, then Esc to return to Normal."
+expected = "Normal mode automatically switches to English input; refocusing the window or pressing Esc again in Normal also switches defensively to English (without overwriting saved state); re-entering text-input mode restores the previous IME state. Missing IBus/Fcitx does not affect shortcuts."
+
+[items.command_line.cmd_doctor]
+prompt = "Run `rvifm doctor` in a terminal."
+expected = "Prints a read-only diagnostic snapshot of version, config paths, themes and remote dependencies; modifies no files."
+
+[items.command_line.cmd_args_s4]
+prompt = "Press `:` and type `:archive`, then Enter to open the S4 argument panel; browse candidates with `j/k` and finish with `Ctrl-Enter`."
+expected = "S4 shows the command description above and argument candidates below, with a `COMMAND ARGS` statusline badge; `Enter` fills the selected argument plus a space (or runs the literal line when there are no candidates), `Ctrl-Enter` executes the input line / selected item directly."
+
+[items.command_line.cmd_builtin_vars]
+prompt = "Press `:` and type `:!printf '%s\\n' %f %d` and Enter (just to learn)."
+expected = "Both internal and external commands expand `%f`/`%F`/`%d`/`%D` (current file / full path / current directory / parent directory); quoted variants like `%\"f` add double quotes automatically, and external commands run in the focused pane's current directory."
+
+[items.maintenance.sandbox_setup]
+prompt = "Type `:mkdir tutor-sandbox` and Enter, enter that directory and practice this module there (to avoid touching real files)."
+expected = "Creates and enters the practice directory (an accidental creation is undoable with `u`)."
+
+[items.maintenance.chmod]
+prompt = "In the sandbox run `:chmod 600 <file>` (or `:chmod u+x <file>`) and Enter."
+expected = "Permission changes take effect (verify with `ls -l`); `:chmod -R` recurses into subdirectories. POSIX only (no such command on Windows)."
+
+[items.maintenance.du]
+prompt = "Return to a location with subdirectories, then type `:du` and Enter."
+expected = "Statusline shows the top-5 recursive sizes plus total for the current directory (capped at 10,000 entries)."
+
+[items.maintenance.dup]
+prompt = "Copy the same file twice, then type `:dup` and Enter."
+expected = "Finds duplicates by SHA-256 content and reports groups (same name with different content is not a duplicate)."
+
+[items.maintenance.checksum]
+prompt = "Tag (`t`) two files, then type `:checksum` and Enter."
+expected = "Generates `<file>.md5` sidecar files (compatible with `md5sum -c`)."
+
+[items.maintenance.sync_dryrun]
+prompt = "Type `:sync l2r` and Enter (put a directory in each pane)."
+expected = "Defaults to dry-run: lists the sync plan without writing; add `--apply` to execute, and `--delete` explicitly for mirror deletions."
+
+[items.maintenance.trash_manage]
+prompt = "Type `:trash` to open the staging-area menu (Enter restores an entry)."
+expected = "The staging list can restore items; `:trash clear` empties it and `:trash purge --before=<days>` cleans by age — both are irreversible, so just learn the semantics and do not run them on real data."
+
+[items.maintenance.jobs_view]
+prompt = "Start a `:tag copy` batch job, then type `:jobs`."
+expected = "Job list (`j/k` select, `x` cancel, `p` pause/resume, `Enter` details — progress/rate/duration)."
+
+[items.maintenance.queue_view]
+prompt = "After a large remote paste creates a queue, type `:queue` (press Ctrl+N to skip if you have no remote environment)."
+expected = "Transfer queue overlay (`j/k` select, `x` cancel entry, `Esc` close); the head item's upload is consumed by the run loop."
+
+[items.maintenance.cmd_frecency_admin]
+prompt = "Type `:frecency stats`, `:frecency export`, `:frecency purge` or `:frecency prune` (just to learn)."
+expected = "Data management commands: statistics, export, purge and capacity pruning; `purge`/`prune` are maintenance operations — understand their semantics on sample data before using them on real data."
+
+[items.maintenance.cmd_link]
+prompt = "On a sample file type `:link snapshot.txt` to create a link (just to learn)."
+expected = "Creates a symbolic link; on Windows directory links fall back to junctions, reversible with `u`; the link target resolves relative to the focused pane."
+
+[items.maintenance.cmd_view]
+prompt = "With the cursor on sample text type `:view`."
+expected = "Opens/closes the viewer (same semantics as `w`); `j/k` scroll, `/` search, `n/N` jump, `G` to last screen; Tab focuses the preview."
+
+[items.maintenance.cmd_gitui]
+prompt = "Inside a git repository type `:gitui` (just to learn)."
+expected = "Probes external git TUIs in priority order gitui→ziggity→lazygit and suspends rvifm; shows a readable error if none are installed, without changing repository state."
+
+[items.maintenance.cmd_export_ext]
+prompt = "In the sample directory type `:export` (just to learn)."
+expected = "Exports the current listing to text; source files are untouched — try it in a small directory first to understand the output format."
+
+[items.maintenance.cmd_prune_ext]
+prompt = "In the sample directory type `:prune` (just to learn)."
+expected = "Prunes redundant entries by rule and shows the plan before execution; confirm carefully on real data."
+
+[items.maintenance.cmd_purge_ext]
+prompt = "Type `:purge --before=7` (just to learn)."
+expected = "Cleans staging/caches by age; unrecoverable — review the scope before confirming."
+
+[items.maintenance.cmd_stats_ext]
+prompt = "Type `:stats`."
+expected = "Shows entry/size statistics for the current directory; read-only."
+
+[items.maintenance.cmd_colorscheme_ext]
+prompt = "Type `:colorscheme` to see theme groups, then `:colorscheme snowwhite`."
+expected = "With no arguments, lists built-in/bundled/user themes in groups; with an argument, switches immediately; `--save` persists to config. Switch UI language with `:lang [zh-CN|en-US|auto]`; no argument or `auto` returns to automatic system-language detection."
+
+[items.maintenance.cmd_split_ext]
+prompt = "On a large sample file type `:split` (just to learn)."
+expected = "Builds and previews a size-based split plan; writes only after confirmation, undoable with `u`."
+
+[items.maintenance.cmd_join_ext]
+prompt = "On chunks produced by `:split` type `:join` (just to learn)."
+expected = "Merges chunks back into the original file in order; executes after plan confirmation, undoable with `u`."
+
+[items.maintenance.cmd_undolist_ext]
+prompt = "Type `:undolist` to view the undo stack."
+expected = "Lists global undo operations (including their tab/path); `u` still pops the top entry and can target other tabs."
+
+[items.maintenance.cmd_docker]
+prompt = "Type `:docker` to list local containers; with Docker/Podman available also try `:docker merge` or `:docker attach <container>` (press Ctrl+N to skip without a daemon)."
+expected = "`:docker [regular|sudo|merge]` opens the container list in the focused pane (status column `●` running / `○` stopped, `U` regular / `S` sudo; stopped containers are read-only); `:docker attach <container>` enters the container to browse; a missing daemon gives a readable error."
+
+[items.clipboard_git.yank_name]
+prompt = "With the cursor on a file press `yn`."
+expected = "Copies the file name to the system clipboard / OSC52 (statusline hint; the terminal must support clipboard synchronization)."
+
+[items.clipboard_git.yank_path]
+prompt = "Press `yf`."
+expected = "Copies the full path (normalized to forward slashes) to the clipboard."
+
+[items.clipboard_git.yank_content]
+prompt = "With the cursor on a text file press `yc`."
+expected = "Copies file contents to the clipboard (OSC52 escape sequence; shows a fallback hint if unsupported by the terminal)."
+
+[items.clipboard_git.git_column]
+prompt = "cd into a git repository and launch rvifm."
+expected = "An async git status column appears in the file list (M/A/?? colored) and the statusline shows the branch and diff summary."
+
+[items.clipboard_git.git_ui]
+prompt = "Inside a repository press `gi` (or type `:gi`)."
+expected = "Probes gitui→ziggity→lazygit in order, suspends the TUI and launches the external git TUI; shows a readable hint if none are installed."
+
+[items.clipboard_git.git_log]
+prompt = "Inside a git repository type `:log`."
+expected = "Shows a read-only commit history list; non-git directories give a readable hint and the repository is never modified."
+
+[items.clipboard_git.git_blame]
+prompt = "With the cursor on a version-controlled file type `:blame`."
+expected = "Shows line-by-line commit attribution (author/commit hash), read-only; a readable hint is shown outside git repositories."
+
+[items.clipboard_git.git_stash]
+prompt = "Inside a git repository type `:stash` (just to learn)."
+expected = "Lists/applies stashes; write operations require confirmation and never rewrite the working tree automatically."
+
+[items.clipboard_git.git_branch]
+prompt = "Inside a git repository type `:branch`."
+expected = "Read-only listing of local branches with the current branch marked; no branch switching is performed."
+
+[items.remote_sftp.remote_list]
+prompt = "Type `:remote` and press Enter."
+expected = "Opens the remote configuration list (in-pane panel): merges remotes.toml / ~/.ssh/config Host / in-session temp, with TOML overriding same-name ssh and temp lowest priority; columns are Name (alias or IP) / Source / IP; `/` is visible-column incsearch highlighting without shrinking the list, `=` filters on the same columns, with REMOTE SEARCH/FILTER/NORMAL/VISUAL statusline badges."
+
+[items.remote_sftp.remote_enter]
+prompt = "Type `:remote <name>` to enter the remote view."
+expected = "Breadcrumb shows `name:/path`; browsing/sorting/search/preview reuse local semantics; first connection asks to confirm the fingerprint (`y` accepts and writes known_hosts)."
+
+[items.remote_sftp.remote_write]
+prompt = "In the remote view press `dd`/`yy`+`p` on a file, or run `:mkdir d`, `:mk d`."
+expected = "Remote writes use the same keys as local; deletes go through a recoverable remote path or an explicit hint; `u` reverses via the undo stack."
+
+[items.remote_sftp.cross_vfs_copy]
+prompt = "Yank a local file with `yy`, enter the remote view and press `p` (and vice versa)."
+expected = "Cross-VFS copies show progress (large files visible in `:jobs`/`:queue`); failures clean up partial files."
+
+[items.remote_sftp.remote_resume]
+prompt = "Re-paste the same file after a network drop/interruption mid-transfer."
+expected = "Connection-class errors trigger one automatic reconnect; `.part` state is kept for offset resume; cancellation cleans up."
+
+[items.remote_sftp.remote_list_sort]
+prompt = "Type `:remote` to open the list, press `S`, then `i` (or `P`)."
+expected = "Opens the sort dialog and applies IP ascending (or port descending): `n/N` name, `i/I` IP, `p/P` port, `s/S` source, lowercase ascending / uppercase descending; default `name↑`, with the sort indicator in the right statusline."
+
+[items.remote_sftp.remote_list_edit_save]
+prompt = "In the remote list press `e`, move to the save-target rows with `j/k` in Normal mode and toggle with `Space`; press `k` back to the alias row, `i` to enter an alias containing j/k, then `Esc` to Normal and `Enter`."
+expected = "A centered table-line form (Normal/Insert layers, highlight and blinking cursor only in the input cell, two-line footer hints); remotes.toml and ~/.ssh/config can both be selected; saving refreshes the list and locates the new entry, changing only local config."
+
+[items.remote_sftp.remote_list_yank_p]
+prompt = "Press `yy` in the remote list, then `p` to open the add form, modify and save; also try `yf`."
+expected = "`yy` copies a config snapshot into the in-session buffer (without polluting file yank); `p` pre-fills an add form with targets preselected by original source; `yf` copies a complete `sftp://` / `ftp://` / `webdav://` link by entry protocol."
+
+[items.remote_sftp.remote_list_delete_undo]
+prompt = "Press `dd` in the remote list to delete the current entry; or select multiple with `v` and press `d`, confirm with `y`, then `u`."
+expected = "`dd` deletes one item, `d` deletes the selection, sharing the directory-list confirm dialog; only the local config entry is deleted (remote server files are untouched), batch delete creates one undo record; `u` reverses in order and restores the source file and list."
+
+[items.remote_sftp.remote_temp_connect]
+prompt = "Type `:remote <user>@<ip>` for a temporary connection, then type `:remote` after exiting to see the list."
+expected = "Immediately enters a non-modal inline transition (top title `name:/`, first row alias + braille spinner + 'connecting…'), background connect does not block `gt`/`Tab`, and on success loads the remote VFS and registers an in-session `temp` entry (name shows IP, not persisted); press `e` on that entry and choose a save target to promote it to persistent config."
+
+[items.file_ops.yank]
+prompt = "With the cursor on a file press `yy` to yank it into the buffer."
+expected = "Statusline confirms the yank; the file itself is unchanged."
+
+[items.file_ops.put_copy]
+prompt = "Press `p` to paste (copy) the yanked file into the current directory."
+expected = "A copy appears in the current directory (name collisions report an error instead of overwriting)."
+
+[items.file_ops.put_move]
+prompt = "Press `yy` again, then `P` to move (cut-and-paste) the file to the current directory."
+expected = "The file disappears from its original location and appears here — `P` moves, `p` copies."
+
+[items.file_ops.delete]
+prompt = "With the cursor on a file press `dd`, then `y` in the centered confirm dialog (`j`/`k` inspect the pending file list)."
+expected = "The dialog title shows 'Delete N selected file(s)' with an icon and file list; on confirm the file moves to the in-app staging area (not permanently deleted), and `u` restores it."
+
+[items.file_ops.undo]
+prompt = "Press `u` to undo the last operation."
+expected = "The deleted file returns to its original location; repeated `u` reverses multiple steps in order."
+
+[items.file_ops.rename_single]
+prompt = "With the cursor on a file type `:rename <newname>` and press Enter."
+expected = "The file is renamed; press `u` to undo and restore the original name."
+
+[items.file_ops.rename_structured]
+prompt = "Type `:rename s/old/new/` (regex batch) and press Enter."
+expected = "Opens a rename-preview virtual directory (`y` applies / Esc cancels); the whole batch is undoable."
+
+[items.file_ops.rename_editor]
+prompt = "Type `:rename` (no arguments) and press Enter."
+expected = "Suspends the TUI to edit the name list in $EDITOR (same pipeline as `cw`/`R`); the whole batch is undoable."
+
+[items.file_ops.undo_order]
+prompt = "Perform two operations in a row (e.g. copy + delete), then press `u` twice."
+expected = "Operations are undone step by step in reverse order (the most recent is undone first)."
+
+[items.search_frecency.search]
+prompt = "Press `/` and type a filename fragment (e.g. `f0`), watching the live jump."
+expected = "Jumps to and highlights the first match as you type, with a count in the statusline; Esc clears and restores."
+
+[items.search_frecency.search_next]
+prompt = "Press `n` and `N` to jump between matches."
+expected = "`n` goes to the next match, `N` to the previous one (wrapping at list ends)."
+
+[items.search_frecency.filter]
+prompt = "Press `=` and enter a glob pattern (e.g. `*.txt`)."
+expected = "Only matching entries remain in the focused pane and `[filter: …]` appears in its top path line; in the frecency view Esc returns to NORMAL while keeping the filter (Ctrl+U clears it)."
+
+[items.search_frecency.jump_selector]
+prompt = "Press `o` to open the frecency search area in the focused pane, type a directory fragment and press Enter."
+expected = "Candidates are ranked by visit frequency; the matched path is highlighted and previewed in the opposite pane; Enter cds to the chosen directory."
+
+[items.search_frecency.mark_directory]
+prompt = "Visit a few frequent directories (enter with `l`), then press `o` and observe."
+expected = "Recently visited directories rise in rank (frecency ranks by frequency + recency)."
+
+[items.search_frecency.recent_view]
+prompt = "Type `:recent` and press Enter."
+expected = "Opens the Recent sort mode of the same `o` panel: entries ordered by last access time descending; press `M` in Normal mode to switch back to Frecency."
+
+[items.search_frecency.selector_readonly]
+prompt = "In the `o` search area press `Esc` for Normal (keeping the filter), then press `Esc` again when tags exist to see the two-stage exit."
+expected = "In Normal mode with a Visual selection or tags the first `Esc` only clears them (staying in the panel); the next `Esc` closes the panel and resets multi-select state; the search area is read-only throughout and never records visits."
+
+[items.search_frecency.frecency_status_names]
+prompt = "In the `o` panel switch through search input, Normal, Visual (`v`) and preview focus (`Tab`), watching the left statusline."
+expected = "Mode names stay uppercase English: `FRECENCY SEARCH` / `FRECENCY NORMAL` / `FRECENCY VISUAL` / `FRECENCY VIEW`; `:recent` uses `RECENT *`. Mode names do not translate with the interface language."

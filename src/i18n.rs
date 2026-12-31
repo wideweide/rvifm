@@ -273,7 +273,9 @@ pub fn help_group_line(chinese_heading: &str) -> String {
         "== 文件操作 ==" => tr!("help.group.file_ops"),
         "== 多标签 ==" => tr!("help.group.tabs"),
         "== 视图 ==" => tr!("help.group.view"),
-        "== 远端（SFTP） ==" => tr!("help.group.remote"),
+        "== 远端（SFTP） ==" | "== 远端（SFTP / 手机 adb / MTP） ==" => {
+            tr!("help.group.remote")
+        }
         "== 鼠标 ==" => tr!("help.group.mouse"),
         "== 历史 ==" => tr!("help.group.history"),
         "== 其他 ==" => tr!("help.group.other"),
@@ -337,6 +339,10 @@ mod tests {
         assert_eq!(index_files_cleared(5), "已清理 5 个索引文件");
         assert_eq!(indexing(42, 834), "索引中 42% · 成员 834");
         assert_eq!(help_group_line("== 导航 =="), "== 导航 ==");
+        assert_eq!(
+            help_group_line("== 远端（SFTP / 手机 adb / MTP） =="),
+            "== 远端（SFTP / 手机 adb / MTP） =="
+        );
 
         rust_i18n::set_locale("en-US");
         assert_eq!(
@@ -349,6 +355,10 @@ mod tests {
         );
         assert_eq!(index_files_cleared(5), "Cleared 5 index files");
         assert_eq!(help_group_line("== 导航 =="), "== Navigation ==");
+        assert_eq!(
+            help_group_line("== 远端（SFTP / 手机 adb / MTP） =="),
+            "== Remote (SFTP / Phone adb / MTP) =="
+        );
         assert_eq!(
             help_display_lines()[0],
             "rvifm Help (Vim-style File Manager)"
@@ -408,7 +418,22 @@ mod tests {
             tutor_guide("dialog_title", "🎓 向导模式 (:tutor)"),
             "🎓 Tutor Mode (:tutor)"
         );
-        // 未译条目回退中文源，不显示裸 key。
+        // I18N-TRANSLATE：en-US 覆盖全部 154 项，不显示裸 key、不残留中文源。
+        for (zm, em) in zh.iter().zip(en.iter()) {
+            assert_ne!(zm.name, em.name, "模块名未译为英文: {}", zm.id);
+            assert_ne!(
+                zm.description, em.description,
+                "模块说明未译为英文: {}",
+                zm.id
+            );
+            for (zi, ei) in zm.items.iter().zip(em.items.iter()) {
+                let prefix = format!("items.{}.{}", zm.id, zi.id);
+                assert!(!ei.prompt.contains(&prefix), "裸 key: {prefix}.prompt");
+                assert!(!ei.expected.contains(&prefix), "裸 key: {prefix}.expected");
+                assert_ne!(zi.prompt, ei.prompt, "prompt 未译为英文: {prefix}");
+                assert_ne!(zi.expected, ei.expected, "expected 未译为英文: {prefix}");
+            }
+        }
         let maint = en.iter().find(|m| m.id == "maintenance").unwrap();
         assert!(!maint.items[0].prompt.contains("items.maintenance"));
 
