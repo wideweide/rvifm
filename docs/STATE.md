@@ -4,10 +4,10 @@
 
 - **更新时间**：2026-12-31（I18N-LANG-ARGS-1/2、SORT-HINT-CLEAN-1 1–2 完成；TASKS 清空）
 - **完成口径**：任务列表清空指 `docs/TASKS.md` 中全部任务勾选或明确 `deferred`（AGENTS §3 停止条件 4）；此时输出收尾报告并停止，不自动 bump/tag/Release/publish（SPEC REL-8）。M0–M126 及此前维护批次已完成关闭；**v1.7.0 已发布（GitHub Release 三 musl 归档 + SHA256SUMS，2026-12-25；crates.io 仍停 1.6.0）**。
-- **当前阶段**：**SORT-HINT-CLEAN-1 / I18N-LANG-ARGS 全部完成**（MSG-TTL、GREP-PARENT-1、I18N-CMD、REMOTE-UX 6/6、SINGLE-SEARCH-1、M0–M126 及此前批次均已关闭，详见 TASKS / NOTES / git log）。
+- **当前阶段**：**REMOTE-UX-POLISH 进行中（2/4）**（`REMOTE-UX-7` 可见列检索高亮、`REMOTE-UX-8` 内联连接过渡已落地；SORT-HINT-CLEAN-1、I18N-LANG-ARGS、MSG-TTL、GREP-PARENT-1、I18N-CMD、REMOTE-UX 6/6、SINGLE-SEARCH-1、M0–M126 及此前批次均已关闭，详见 TASKS / NOTES / git log）。
 - **已完成**：SORT-HINT-CLEAN-1-1/2（移除中段 `[sort: ...]`、右段焦点栏多字段排序）；I18N-LANG-ARGS-1/2（`:lang` S4 三候选与描述）；MSG-TTL-1/2；GREP-PARENT-1-1/2；I18N-CMD-1/2（14 模块 154 项、64/68=94.1%）；最近全量 L0 见本文件门禁行。
-- **当前任务**：无自动可执行任务（TASKS 全部勾选或明确 deferred）。
-- **下一步**：按 AGENTS §3 停止条件 4 输出收尾报告并停止，不发版；真实终端/TUI 人工复验可随时补做；英文派生文档滞后提醒见下。
+- **当前任务**：`REMOTE-UX-9` 通用表单视觉与鼠标交互修复（灰色细闭合表格线、统一属性色、焦点/非焦点输入框背景、保存目标两行、鼠标点击激活/勾选、两行底栏提示）。
+- **下一步**：完成 `REMOTE-UX-9` → `10` 文档同步与 L0 全过；英文派生文档滞后提醒见下。
 - **阻塞项**：无需求阻塞；自动化环境无真实 Docker daemon / 真实终端，相关验收按人工 deferred 记录。
 - **预算**：控制原则见 AGENTS §3（一轮一任务、只注入相关 SPEC 片段、同一任务 3 轮不过验收即 deferred、预算不足时按 MDO 落地并暂停）。
 - **最近 L1 CI**：未核对（最近 push 后异步运行；按 §6.2 记录，不阻塞）。

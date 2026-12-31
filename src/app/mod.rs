@@ -508,13 +508,6 @@ pub(crate) enum InputMode {
         cursor: usize,
         scroll: usize,
     },
-    /// REMOTE-UX-5：连接过渡界面（别名 + spinner + 连接中…/失败提示）。
-    RemoteConnecting {
-        name: String,
-        params: crate::remote::sftp::SftpParams,
-        list: remote_list::RemoteListState,
-        error: Option<String>,
-    },
     /// DOCKER-UI-3：容器操作确认（`dd`/`S`/`R`）；取消恢复原列表状态。
     DockerConfirm {
         action: docker_ui::DockerConfirmAction,
@@ -1745,6 +1738,67 @@ pub(crate) fn enable_mouse_capture(enabled: bool) {
 }
 
 /// 事件循环：进入时终端已由 `ratatui::init` 处于 raw mode + 备用屏。
+/// REMOTE-UX-8：每轮事件循环轮询后台连接结果；返回需要切换的模式（指纹/口令确认）。
+fn poll_remote_connecting(state: &mut AppState, msg: &mut Option<String>) -> Option<InputMode> {
+    use remote_list::RemoteConnectResult;
+    let is_anchor_active = state
+        .remote_connecting
+        .as_ref()
+        .is_some_and(|c| state.active == c.tab_id && state.active_tab().focus == c.anchor);
+    let conn = state.remote_connecting.as_mut()?;
+    if conn.pending_result.is_none()
+        && let Ok(res) = conn.rx.try_recv()
+    {
+        conn.pending_result = Some(res);
+    }
+    if !is_anchor_active {
+        return None;
+    }
+    let res = conn.pending_result.take()?;
+    let name = conn.name.clone();
+    let params = conn.params.clone();
+    let root = conn.root.clone();
+    let tab_id = conn.tab_id;
+    let anchor = conn.anchor;
+    match res {
+        RemoteConnectResult::Connected(be) => {
+            state.remote_connecting = None;
+            let saved_active = state.active;
+            let saved_focus = state.active_tab().focus;
+            state.active = tab_id;
+            state.active_tab_mut().focus = anchor;
+            exec::register_remote_session(state, &name, be);
+            let result = exec::remote_enter(state, &name, &root);
+            state.active_tab_mut().focus = saved_focus;
+            state.active = saved_active;
+            match result {
+                Ok(()) => *msg = Some(format!("remote: 已进入 {name}（h 返回本地目录）")),
+                Err(e) => *msg = Some(e),
+            }
+            None
+        }
+        RemoteConnectResult::Fingerprint(fp) => {
+            state.remote_connecting = None;
+            Some(InputMode::RemoteFingerprint { name, params, fp })
+        }
+        RemoteConnectResult::Auth => {
+            state.remote_connecting = None;
+            Some(InputMode::RemotePass {
+                name,
+                params,
+                input: String::new(),
+            })
+        }
+        RemoteConnectResult::Err(e) => {
+            if let Some(c) = state.remote_connecting.as_mut() {
+                c.error = Some(e.clone());
+            }
+            *msg = Some(e);
+            None
+        }
+    }
+}
+
 pub fn run(terminal: ratatui::DefaultTerminal) -> std::io::Result<()> {
     // 必须在 `ensure_default_config()` 生成默认配置之前判断。
     let first_run = !crate::config::config_path().exists();
@@ -3188,6 +3242,13 @@ fn run_with_initial_mode(
             first
         });
         prev_polled = polled;
+        // REMOTE-UX-8：轮询后台连接 + 强制动画重绘（否则 idle_skip 使 braille spinner 静止）。
+        if state.remote_connecting.is_some() {
+            force_redraw = true;
+            if let Some(next_mode) = poll_remote_connecting(&mut state, &mut msg) {
+                mode = next_mode;
+            }
+        }
         // 启动后空闲时延迟探测图片协议（避免阻塞启动）；首次图片渲染前
         // 仍有 lazy probe 兜底（见 ImageEngine::encode_for_area）。
         if !polled && state.image_engine.needs_probe() {
@@ -4432,68 +4493,6 @@ fn run_with_initial_mode(
                         }
                     }
                 }
-                InputMode::RemoteConnecting {
-                    name,
-                    params,
-                    list,
-                    error,
-                } => {
-                    let mut next_mode: Option<InputMode> = None;
-                    if error.is_some()
-                        && key.kind == KeyEventKind::Press
-                        && matches!(key.code, KeyCode::Enter | KeyCode::Esc | KeyCode::Char('h'))
-                    {
-                        next_mode = Some(InputMode::RemoteSelect(list.clone()));
-                        msg = None;
-                    } else if let Some(rx) = state.remote_connect_rx.take() {
-                        use std::sync::mpsc::TryRecvError;
-                        match rx.try_recv() {
-                            Ok(remote_list::RemoteConnectResult::Connected(be)) => {
-                                let root = list
-                                    .items
-                                    .iter()
-                                    .find(|i| i.name == *name)
-                                    .and_then(|i| i.entry.root.clone())
-                                    .unwrap_or_else(|| PathBuf::from("/"));
-                                exec::register_remote_session(&mut state, name, be);
-                                match exec::remote_enter(&mut state, name, &root) {
-                                    Ok(()) => {
-                                        next_mode = Some(InputMode::Normal);
-                                        msg = Some(format!(
-                                            "remote: 已进入 {name}（h 返回本地目录）"
-                                        ));
-                                    }
-                                    Err(e) => {
-                                        *error = Some(e);
-                                        state.remote_connect_rx = Some(rx);
-                                    }
-                                }
-                            }
-                            Ok(remote_list::RemoteConnectResult::Fingerprint(fp)) => {
-                                next_mode = Some(InputMode::RemoteFingerprint {
-                                    name: name.clone(),
-                                    params: params.clone(),
-                                    fp,
-                                });
-                            }
-                            Ok(remote_list::RemoteConnectResult::Auth) => {
-                                next_mode = Some(InputMode::RemotePass {
-                                    name: name.clone(),
-                                    params: params.clone(),
-                                    input: String::new(),
-                                });
-                            }
-                            Ok(remote_list::RemoteConnectResult::Err(e)) => *error = Some(e),
-                            Err(TryRecvError::Empty) => state.remote_connect_rx = Some(rx),
-                            Err(TryRecvError::Disconnected) => {
-                                *error = Some("remote: 连接线程异常退出".to_owned());
-                            }
-                        }
-                    }
-                    if let Some(m) = next_mode {
-                        mode = m;
-                    }
-                }
                 InputMode::RemotePreviewSearch { input, list } => {
                     let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
                     if key.kind == KeyEventKind::Press {
@@ -4524,6 +4523,63 @@ fn run_with_initial_mode(
                     }
                 }
                 InputMode::RemoteSelect(list) => {
+                    // REMOTE-UX-8：连接期间允许 Tab 切对侧栏、gt/gT 切标签、Esc/h 取消；
+                    // 失败态 Enter 退回列表；其余按键照常由列表处理。
+                    let conn_on_anchor = state.remote_connecting.as_ref().is_some_and(|c| {
+                        state.active == c.tab_id && state.active_tab().focus == c.anchor
+                    });
+                    if conn_on_anchor && key.kind == KeyEventKind::Press {
+                        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+                        let is_err = state
+                            .remote_connecting
+                            .as_ref()
+                            .is_some_and(|c| c.error.is_some());
+                        match key.code {
+                            KeyCode::Tab => {
+                                let tab = state.active_tab_mut();
+                                tab.focus = if tab.focus == crate::tab::Focus::Left {
+                                    crate::tab::Focus::Right
+                                } else {
+                                    crate::tab::Focus::Left
+                                };
+                                continue;
+                            }
+                            KeyCode::Char('g') if !ctrl => {
+                                if let Some(c) = state.remote_connecting.as_mut() {
+                                    c.gt_pending = true;
+                                }
+                                continue;
+                            }
+                            KeyCode::Char('t') | KeyCode::Char('T')
+                                if !ctrl
+                                    && state
+                                        .remote_connecting
+                                        .as_ref()
+                                        .is_some_and(|c| c.gt_pending) =>
+                            {
+                                if let Some(c) = state.remote_connecting.as_mut() {
+                                    c.gt_pending = false;
+                                }
+                                if key.code == KeyCode::Char('t') {
+                                    state.next_tab();
+                                } else {
+                                    state.prev_tab();
+                                }
+                                continue;
+                            }
+                            KeyCode::Esc | KeyCode::Char('h') if !ctrl => {
+                                state.remote_connecting = None;
+                                msg = Some("remote: 已取消连接".to_owned());
+                                continue;
+                            }
+                            KeyCode::Enter if is_err => {
+                                state.remote_connecting = None;
+                                msg = None;
+                                continue;
+                            }
+                            _ => {}
+                        }
+                    }
                     let outcome =
                         remote_list::remote_select_key(&mut state, list, &mut msg, key, viewport_h);
                     match outcome {
@@ -4596,16 +4652,25 @@ fn run_with_initial_mode(
                             } else if let Some(item) = list.items.iter().find(|i| i.name == name)
                                 && item.entry.protocol.as_deref().is_none_or(|p| p == "sftp")
                             {
-                                // REMOTE-UX-5：立即显示过渡界面，后台线程连接。
+                                // REMOTE-UX-8：非弹出式内联过渡，后台线程连接，不阻塞切标签/切栏。
                                 let params = item.entry.to_params(&name);
-                                state.remote_connect_rx =
-                                    Some(remote_list::spawn_remote_connect(params.clone()));
-                                mode = InputMode::RemoteConnecting {
-                                    name,
-                                    params,
-                                    list: list.clone(),
-                                    error: None,
-                                };
+                                let rx = remote_list::spawn_remote_connect(params.clone());
+                                state.remote_connecting =
+                                    Some(remote_list::RemoteConnectingState {
+                                        tab_id: state.active,
+                                        anchor: state.active_tab().focus,
+                                        name: name.clone(),
+                                        params,
+                                        root: item
+                                            .entry
+                                            .root
+                                            .clone()
+                                            .unwrap_or_else(|| PathBuf::from("/")),
+                                        rx,
+                                        error: None,
+                                        pending_result: None,
+                                        gt_pending: false,
+                                    });
                             } else {
                                 match exec::enter_remote_by_name(&mut state, &name) {
                                     Ok(ExecOutcome::Done { msg: m }) => {

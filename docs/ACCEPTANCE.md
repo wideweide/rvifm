@@ -3185,3 +3185,9 @@
 
 - [x] SHC-1 Normal 模式中段不再常驻 `[sort: ...]`，`SM`/`:sort` 结果反馈仍按 MSG-TTL 3 秒消失（`sort_hint_clean_1_multi_field_right_prefix_and_no_middle_sort_body`；2026-12-31 完成）
 - [x] SHC-2 状态栏右段按焦点栏显示紧凑多字段排序（如 `name↑,ext↓`），无显式排序 `name↑`，frecency/recent 与 pane 标题栏不变；回归与 L0 全过（1401 lib + 14 CLI；2026-12-31 完成）
+
+## 320. REMOTE-UX-POLISH — 远端列表二次优化（见 REMOTE-CONTRACT §5.2/§5.1/§7.2）
+
+- [x] REMOTE-UX-7 `/` 与 `=` 统一仅检索可见列（名称/来源/IP，不含隐藏 user 字段），匹配关键词在对应列以 `search`/`cur_search` 两级 token 高亮（2026-12-31 完成）
+- [x] REMOTE-UX-8 内联连接过渡（顶部标题立即 `name:/`、`../` 首行 spinner + 别名 + 连接中…、失败状态栏与首行提示），后台连接不阻塞 `gt`/`Tab` 切标签/切栏，动画刷新（2026-12-31 完成）
+- [ ] REMOTE-UX-9/10 表单视觉与鼠标、同步契约/tutor/GUIDE/help/验收与 L0 全过（待验）

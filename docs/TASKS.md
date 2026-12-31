@@ -2944,6 +2944,13 @@
 - [x] REMOTE-UX-5 `l`/`Enter` 立即进入 `RemoteConnecting` 过渡界面（别名 + braille spinner + 连接中…），异步连接、失败可读提示与 `Enter`/`Esc`/`h` 退回列表（见 REMOTE-CONTRACT §5.1；2026-12-31 完成：后台 SFTP 连接通道、`RemoteFingerprint`/`RemotePass` 复用既有居中弹窗，TestBackend + L0 全过）
 - [x] REMOTE-UX-6 同步 REMOTE-CONTRACT / STATUSLINE / LIST / tutor / GUIDE / help.txt / ACCEPTANCE 与 L0 全过（见 REMOTE-CONTRACT §12；2026-12-31 完成：tutor 4 条过时描述更新且保持 14 模块 154 项、GUIDE §10 与 help.txt 全面对齐，L0 全过）
 
+## REMOTE-UX-POLISH — 远端列表二次优化（2026-12-31 用户实测反馈；见 REMOTE-CONTRACT）
+
+- [x] REMOTE-UX-7 `/` 与 `=` 仅检索可见列（名称/来源/IP）并在对应列高亮匹配关键词（见 REMOTE-CONTRACT §5.2/§5.3；2026-12-31 完成：三级列分别高亮 `search`/`cur_search` token，隐藏 user 字段不参与检索）
+- [x] REMOTE-UX-8 `RemoteConnecting` 改非弹出式内联过渡（顶部标题 `name:/`、`../` 首行 spinner+连接中、后台连接不阻塞 `gt`/`Tab`、动画刷新、失败状态栏+首行提示）（见 REMOTE-CONTRACT §4/§5.1；2026-12-31 完成：过渡状态挂 `AppState`，`force_redraw` 驱动 braille spinner，成功在锚定 tab 加载 VFS）
+- [ ] REMOTE-UX-9 通用表单视觉与鼠标（灰色细闭合表格线、统一属性色、焦点/非焦点输入框背景、保存目标两行、鼠标点击激活/勾选、两行底栏提示）（见 REMOTE-CONTRACT §7.2）
+- [ ] REMOTE-UX-10 同步契约/tutor/GUIDE/help/验收与 L0 全过
+
 ## I18N-CMD — 运行时语言切换命令与持久化（2026-12-31 用户提问蒸馏；待确认，见 SPEC I18N-CMD）
 
 - [x] I18N-CMD-1 文档先行：`:lang [zh-CN|en-US|auto]` 热切换 + 独立 `locale.toml` 持久化、移除 `[ui] language` 配置项，同步 SPEC/COMMAND-CONTRACT/GUIDE/README/help.txt/tutor/NOTES/ACCEPTANCE（见 SPEC I18N-CMD 1；2026-12-31 完成）

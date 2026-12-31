@@ -92,6 +92,19 @@ fn remote_list_s1_search_and_s4_sort_dialog_render() {
     assert!(rows[9].contains("1/1"), "{:?}", rows[9]);
     assert!(rows.join("\n").contains("dev"), "{:?}", rows[2]);
 
+    // `/` 与 `=` 仅检索可见列（名称/来源/IP），隐藏字段 user 不参与匹配。
+    let mut user_item = prod_item();
+    user_item.name = "alpha".to_owned();
+    user_item.alias = Some("alpha".to_owned());
+    user_item.entry.protocol = None;
+    let st = RemoteListState::new(vec![user_item]);
+    assert!(!RemoteListState::query_matches_item("deploy", &st.items[0]));
+    assert!(RemoteListState::query_matches_item("toml", &st.items[0]));
+    assert!(RemoteListState::query_matches_item(
+        "10.0.0.1",
+        &st.items[0]
+    ));
+
     list.search = RemoteSearchState::FilterInput {
         query: "prod".to_owned(),
     };
@@ -426,9 +439,9 @@ fn remote_fingerprint_overlay_preserves_tab_bar_and_statusline() {
 }
 
 #[test]
-fn remote_connecting_overlay_shows_spinner_and_error_hint() {
+fn remote_connecting_inline_transition_shows_title_spinner_and_error() {
     let tmp = TempDir::new().unwrap();
-    let state = crate::state::AppState::new(
+    let mut state = crate::state::AppState::new(
         crate::tab::Tab::from_physical(tmp.path(), Config::default()).unwrap(),
     );
     let params = crate::remote::sftp::SftpParams {
@@ -444,28 +457,29 @@ fn remote_connecting_overlay_shows_spinner_and_error_hint() {
         accept_new_host_key: false,
         proxy_jump: None,
     };
-    let mode = crate::app::InputMode::RemoteConnecting {
-        name: "dlt@127.0.0.1".to_owned(),
-        params: params.clone(),
-        list: RemoteListState::default(),
-        error: None,
-    };
-    let rows = draw_rows(&state, &mode, 100, 14);
-    assert!(rows[0].contains("[1:"), "{:?}", rows[0]);
-    assert!(
-        rows.join("\n").contains("dlt@127.0.0.1"),
-        "{}",
-        rows.join("\n")
-    );
-
-    let err_mode = crate::app::InputMode::RemoteConnecting {
+    let (_, rx) = std::sync::mpsc::channel();
+    let conn = crate::app::remote_list::RemoteConnectingState {
+        tab_id: 0,
+        anchor: state.active_tab().focus,
         name: "dlt@127.0.0.1".to_owned(),
         params,
-        list: RemoteListState::default(),
-        error: Some("remote: 连接超时".to_owned()),
+        root: std::path::PathBuf::from("/"),
+        rx,
+        error: None,
+        pending_result: None,
+        gt_pending: false,
     };
-    let rows = draw_rows(&state, &err_mode, 100, 14);
-    let joined = rows.join("\n");
-    assert!(joined.contains("remote:"), "{joined}");
-    assert!(joined.contains("Enter / Esc / h"), "{joined}");
+    let mode = crate::app::InputMode::RemoteSelect(RemoteListState::default());
+    state.remote_connecting = Some(crate::app::remote_list::RemoteConnectingState {
+        error: None,
+        ..conn
+    });
+    let rows = draw_rows(&state, &mode, 100, 14);
+    assert!(rows[0].contains("[1:"), "{:?}", rows[0]);
+    assert!(rows[1].contains("dlt@127.0.0.1:/"), "{:?}", rows[1]);
+    assert!(rows[2].contains("dlt@127.0.0.1"), "{:?}", rows[2]);
+
+    state.remote_connecting.as_mut().unwrap().error = Some("remote: 连接超时".to_owned());
+    let rows = draw_rows(&state, &mode, 100, 14);
+    assert!(rows[2].contains("remote:"), "{:?}", rows[2]);
 }

@@ -260,6 +260,11 @@ impl RemoteListState {
         }
     }
 
+    /// `/` 搜索与 `=` 过滤的共同查找范围：仅条目上可见的 名称 + 来源 + IP。
+    pub(crate) fn visible_fields(it: &RemoteListItem) -> [&str; 3] {
+        [it.display_name(), it.source.label(), &it.host]
+    }
+
     /// `=` 模式过滤才缩减列表；`/` 搜索仅高亮，不缩减（对齐目录列表）。
     pub(crate) fn visible_indices(&self) -> Vec<usize> {
         let q = self
@@ -274,27 +279,20 @@ impl RemoteListState {
             .iter()
             .enumerate()
             .filter(|(_, it)| {
-                crate::tab::filter_matches(q, it.display_name())
-                    || crate::tab::filter_matches(q, &it.host)
-                    || crate::tab::filter_matches(q, it.source.label())
-                    || it
-                        .user
-                        .as_deref()
-                        .is_some_and(|u| crate::tab::filter_matches(q, u))
+                Self::visible_fields(it)
+                    .iter()
+                    .any(|field| crate::tab::filter_matches(q, field))
             })
             .map(|(i, _)| i)
             .collect()
     }
 
-    /// 行文本（用于 `/` 搜索匹配与高亮）。
-    pub(crate) fn row_text(it: &RemoteListItem) -> String {
-        format!(
-            "{} {} {} {}",
-            it.display_name(),
-            it.host,
-            it.source.label(),
-            it.user.as_deref().unwrap_or("")
-        )
+    /// `/` 搜索按 smart-case 子串匹配可见列（与 `=` 同源范围）。
+    pub(crate) fn query_matches_item(q: &str, it: &RemoteListItem) -> bool {
+        let q = q.to_lowercase();
+        Self::visible_fields(it)
+            .iter()
+            .any(|field| field.to_lowercase().contains(&q))
     }
 
     /// `/` 搜索在可见列表中的匹配位置（visible 下标）。
@@ -302,7 +300,6 @@ impl RemoteListState {
         let Some(q) = self.search.query().map(str::trim).filter(|q| !q.is_empty()) else {
             return Vec::new();
         };
-        let q = q.to_lowercase();
         let visible = self.visible_indices();
         visible
             .iter()
@@ -310,7 +307,7 @@ impl RemoteListState {
             .filter(|&(_, idx)| {
                 self.items
                     .get(*idx)
-                    .is_some_and(|it| Self::row_text(it).to_lowercase().contains(&q))
+                    .is_some_and(|it| Self::query_matches_item(q, it))
             })
             .map(|(pos, _)| pos)
             .collect()
@@ -510,6 +507,46 @@ impl RemoteListState {
         }
         Ok(url)
     }
+}
+
+/// REMOTE-UX-8：非弹出式内联连接过渡状态（挂 AppState，后台连接不阻塞切标签/切栏）。
+pub(crate) struct RemoteConnectingState {
+    pub tab_id: usize,
+    pub anchor: crate::tab::Focus,
+    pub name: String,
+    pub params: crate::remote::sftp::SftpParams,
+    pub root: std::path::PathBuf,
+    pub rx: std::sync::mpsc::Receiver<RemoteConnectResult>,
+    pub error: Option<String>,
+    /// 切走标签期间到达的连接结果，切回本标签后处理。
+    pub pending_result: Option<RemoteConnectResult>,
+    /// `g` 前缀（用于 `gt`/`gT` 在连接期间切标签）。
+    pub gt_pending: bool,
+}
+
+/// `../` 首行的连接信息（借鉴归档进入样式：`braille_spinner` + 别名 + 连接中…）。
+pub(crate) fn connecting_line(name: &str, error: Option<&str>) -> ratatui::text::Line<'static> {
+    if let Some(e) = error {
+        return ratatui::text::Line::from(vec![
+            ratatui::text::Span::from("✗ "),
+            ratatui::text::Span::styled(
+                format!("{name} 连接失败: {e}"),
+                ratatui::style::Style::new().fg(ratatui::style::Color::Red),
+            ),
+        ]);
+    }
+    let spinner = if std::env::var_os("NO_COLOR").is_none() {
+        crate::app::preview::braille_spinner(crate::app::render::anim_elapsed_ms())
+    } else {
+        "⋯"
+    };
+    ratatui::text::Line::from(vec![
+        ratatui::text::Span::from(format!("{spinner} ")),
+        ratatui::text::Span::styled(
+            format!("{name} 连接中…"),
+            ratatui::style::Style::new().fg(ratatui::style::Color::Cyan),
+        ),
+    ])
 }
 
 /// 后台连接结果（跨线程传输；`RemoteFs: Send + Sync`）。

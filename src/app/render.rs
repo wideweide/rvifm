@@ -3916,9 +3916,50 @@ fn remote_select_pane_area(area: ratatui::layout::Rect, state: &AppState) -> rat
     }
 }
 
+/// 在列单元格内对匹配关键词做两级高亮，返回高亮 span 的下标（供反显行覆盖）。
+fn push_match_cell(
+    spans: &mut Vec<Span<'static>>,
+    text: &str,
+    width: usize,
+    right: bool,
+    base: Style,
+    query: Option<&str>,
+    is_cur: bool,
+) -> Option<usize> {
+    let pad = width.saturating_sub(text.chars().count());
+    let range = query.and_then(|q| crate::tab::match_range(text, q));
+    let Some((s, e)) = range else {
+        let cell = if right {
+            format!("{}{}", " ".repeat(pad), text)
+        } else {
+            format!("{}{}", text, " ".repeat(pad))
+        };
+        spans.push(Span::styled(cell, base));
+        return None;
+    };
+    let idx = spans.len();
+    let before = &text[..s];
+    let hit = &text[s..e];
+    let after = &text[e..];
+    if right {
+        spans.push(Span::styled(" ".repeat(pad), base));
+    }
+    if !before.is_empty() {
+        spans.push(Span::styled(before.to_owned(), base));
+    }
+    spans.push(Span::styled(hit.to_owned(), query_match_style(is_cur)));
+    if !after.is_empty() {
+        spans.push(Span::styled(after.to_owned(), base));
+    }
+    if !right {
+        spans.push(Span::styled(" ".repeat(pad), base));
+    }
+    Some(idx + usize::from(right) + usize::from(!before.is_empty()))
+}
+
 pub(crate) fn render_remote_list(
     frame: &mut Frame,
-    _state: &AppState,
+    state: &AppState,
     list: &crate::app::remote_list::RemoteListState,
     pane_area: ratatui::layout::Rect,
     focused: bool,
@@ -3933,6 +3974,31 @@ pub(crate) fn render_remote_list(
     } else {
         vifm_style("TopLine")
     };
+    // REMOTE-UX-8：内联连接过渡（顶部标题路径 + `../` 首行连接信息，非弹出式）。
+    if focused
+        && let Some(conn) = state.remote_connecting.as_ref()
+        && conn.tab_id == state.active
+        && conn.anchor == state.active_tab().focus
+    {
+        frame.render_widget(
+            Paragraph::new(Line::from(format!("{}:/", conn.name))).style(title_style),
+            title_area,
+        );
+        if pane_area.height > 1 {
+            let body_area = ratatui::layout::Rect {
+                y: pane_area.y + 1,
+                height: pane_area.height - 1,
+                ..pane_area
+            };
+            let mut lines = vec![crate::app::remote_list::connecting_line(
+                &conn.name,
+                conn.error.as_deref(),
+            )];
+            lines.extend((1..body_area.height as usize).map(|_| Line::from(String::new())));
+            frame.render_widget(Paragraph::new(lines), body_area);
+        }
+        return;
+    }
     match &list.search {
         crate::app::remote_list::RemoteSearchState::Input { query } => {
             render_search_input_line(frame, title_area, query, title_style);
@@ -3995,7 +4061,6 @@ pub(crate) fn render_remote_list(
                 .is_some_and(|(lo, hi)| pos >= lo && pos <= hi);
             let is_tagged = list.tags.contains(&it.name);
             let name = clip_name(it.display_name(), name_w);
-            let source = format!("{:<source_w$}", it.source.label());
             let ip = clip_name(&it.host, ip_w);
             let source_color = match it.source {
                 crate::remote::config::RemoteSource::Toml => Color::Cyan,
@@ -4006,34 +4071,45 @@ pub(crate) fn render_remote_list(
                 Span::from(LIST_LEADING_BLANK),
                 Span::from(format!("{REMOTE_ICON} ")),
             ];
-            // `/` incsearch 两级匹配高亮（search / cur_search），不缩减列表。
+            // `/` incsearch：只在可见列（名称/来源/IP）检索并高亮匹配关键词。
             let match_q = list.search.query().map(str::trim).filter(|q| !q.is_empty());
             let is_cur_match = list.current_match_pos() == Some(pos);
-            let match_span_idx = match_q.and_then(|q| crate::tab::match_range(&name, q));
-            if let Some((s, e)) = match_span_idx {
-                spans.push(Span::from(name[..s].to_owned()));
-                spans.push(Span::styled(
-                    name[s..e].to_owned(),
-                    query_match_style(is_cur_match),
-                ));
-                let tail = format!(
-                    "{}{}",
-                    &name[e..],
-                    " ".repeat(name_w.saturating_sub(name.len()))
-                );
-                spans.push(Span::from(tail));
-            } else {
-                spans.push(Span::from(format!("{name:<name_w$}")));
+            let mut match_indices: Vec<usize> = Vec::new();
+            if let Some(idx) = push_match_cell(
+                &mut spans,
+                &name,
+                name_w,
+                false,
+                Style::default(),
+                match_q,
+                is_cur_match,
+            ) {
+                match_indices.push(idx);
             }
-            spans.extend([
-                Span::from(" "),
-                Span::styled(source, Style::new().fg(source_color)),
-                Span::from(" "),
-                Span::styled(
-                    format!("{ip:>ip_w$}"),
-                    Style::new().add_modifier(Modifier::DIM),
-                ),
-            ]);
+            spans.push(Span::from(" "));
+            if let Some(idx) = push_match_cell(
+                &mut spans,
+                it.source.label(),
+                source_w,
+                false,
+                Style::new().fg(source_color),
+                match_q,
+                is_cur_match,
+            ) {
+                match_indices.push(idx);
+            }
+            spans.push(Span::from(" "));
+            if let Some(idx) = push_match_cell(
+                &mut spans,
+                &ip,
+                ip_w,
+                true,
+                Style::new().add_modifier(Modifier::DIM),
+                match_q,
+                is_cur_match,
+            ) {
+                match_indices.push(idx);
+            }
             // C02 / LIST-CONTRACT：t 标记复用目录列表 selected_row_style 整行 token。
             if is_tagged {
                 let tag_style = selected_row_style(focused);
@@ -4057,9 +4133,11 @@ pub(crate) fn render_remote_list(
                     s.style = s.style.patch(Style::new().add_modifier(Modifier::DIM));
                 }
             }
-            // FIX-SEARCH-OVERLAY-1：反显行匹配片段以 CurSearch/Search 原底色覆盖，不被吞成黑块。
-            if let Some((_, _)) = match_span_idx {
-                spans[3].style = query_match_style(is_cur_match);
+            // FIX-SEARCH-OVERLAY-1：反显行匹配片段以 CurSearch/Search 原底色覆盖。
+            for idx in match_indices {
+                if let Some(s) = spans.get_mut(idx) {
+                    s.style = query_match_style(is_cur_match);
+                }
             }
             lines.push(Line::from(spans));
         }
@@ -4231,41 +4309,6 @@ fn render_remote_pass_overlay(frame: &mut Frame, name: &str, input: &str) {
                 .style(surface)
                 .border_style(pane_border_style(true))
                 .title("远端口令"),
-        ),
-        popup,
-    );
-}
-
-/// REMOTE-UX-5：连接过渡界面（braille spinner + 别名 + 连接中…/失败提示）。
-fn render_remote_connecting(frame: &mut Frame, name: &str, error: Option<&str>) {
-    const SPINNER: [char; 10] = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
-    use std::sync::OnceLock;
-    use std::time::Instant;
-    static ORIGIN: OnceLock<Instant> = OnceLock::new();
-    let origin = ORIGIN.get_or_init(Instant::now);
-    let spinner = SPINNER[(origin.elapsed().as_millis() / 80) as usize % SPINNER.len()];
-    let popup = confirm_rect(frame.area(), 7);
-    let surface = tutor_surface_style();
-    frame.render_widget(ratatui::widgets::Clear, popup);
-    frame.render_widget(ratatui::widgets::Block::new().style(surface), popup);
-    let mut lines = vec![
-        Line::from(format!("远端: {name}")),
-        Line::from(match error {
-            Some(e) => format!("✗ 连接失败: {e}"),
-            None => format!("{spinner} 连接中… {name}"),
-        }),
-    ];
-    if error.is_some() {
-        lines.push(Line::from(""));
-        lines.push(Line::from(" Enter / Esc / h 返回远端列表 "));
-    }
-    frame.render_widget(
-        Paragraph::new(lines).style(surface).block(
-            ratatui::widgets::Block::bordered()
-                .border_type(ratatui::widgets::BorderType::Rounded)
-                .style(surface)
-                .border_style(pane_border_style(true))
-                .title("连接远端"),
         ),
         popup,
     );
@@ -6263,8 +6306,7 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         InputMode::RemoteSortDialog { .. }
         | InputMode::RemotePreviewSearch { .. }
         | InputMode::RemoteForm { .. }
-        | InputMode::RemoteDeleteConfirm { .. }
-        | InputMode::RemoteConnecting { .. } => (String::new(), Vec::new()),
+        | InputMode::RemoteDeleteConfirm { .. } => (String::new(), Vec::new()),
         InputMode::DockerSelect(list) => {
             let total = list.visible_len();
             let text = match &list.search {
@@ -6376,9 +6418,6 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
     }
     if let InputMode::RemotePass { name, input, .. } = mode {
         render_remote_pass_overlay(frame, name, input);
-    }
-    if let InputMode::RemoteConnecting { name, error, .. } = mode {
-        render_remote_connecting(frame, name, error.as_deref());
     }
     // M86-2：frecency 覆盖层最后绘制——对侧目录面板保持原样，不被空白遮罩覆盖；
     // 焦点栏由搜索 UI 接管，popup 始终置顶。
