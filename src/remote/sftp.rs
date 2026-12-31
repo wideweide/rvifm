@@ -980,21 +980,11 @@ impl client::Handler for ClientHandler {
                     }
                     return Ok(false);
                 }
+                // REMOTE-UX-3：TUI 备用屏运行期间禁止写 stderr（会顶掉标签栏与列表）；
+                // 首连结果由上层状态栏提示呈现。
                 match crate::remote::known_hosts::append(path, &self.host, self.port, &key_str) {
-                    Ok(()) => {
-                        eprintln!(
-                            "rvifm: 首连 {}:{}，主机密钥已写入 known_hosts（指纹 {}）",
-                            self.host, self.port, fp
-                        );
-                        Ok(true)
-                    }
-                    Err(e) => {
-                        eprintln!(
-                            "rvifm: 首连 {}:{} 指纹 {}（known_hosts 写入失败: {e}，本次接受）",
-                            self.host, self.port, fp
-                        );
-                        Ok(true)
-                    }
+                    Ok(()) => Ok(true),
+                    Err(_) => Ok(true),
                 }
             }
             crate::remote::known_hosts::KeyVerdict::Mismatch { existing } => {
@@ -1005,7 +995,7 @@ impl client::Handler for ClientHandler {
                     existing.join(" | "),
                     fp
                 );
-                eprintln!("rvifm: {msg}");
+                // REMOTE-UX-3：多行诊断经 `key_error` 移交 TUI 可读提示，不写 stderr。
                 if let Ok(mut g) = self.key_error.lock() {
                     *g = Some(msg);
                 }

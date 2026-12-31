@@ -3151,3 +3151,8 @@
 - [x] RL-3 F1 居中表单（文本输入优先，`j/k` 仅目标区、`Space` 勾选）与 `p`/`e` 入口；`remotes.toml` + `~/.ssh/config` 多选保存（行级编辑保留其它条目与注释）、保存后定位新条目；`d`/`dd` 删除配置（确认框，仅本地配置）与 `u` 逆序撤销（全局撤销栈，批量删除/双目标保存各一条记录）（TestBackend + L0 1393 lib + 14 CLI，2026-12-31 完成）
 - [x] RL-4 `:remote <user>@<host>[:<port>]` 直接进入远端 VFS 并登记会话内 `temp` 条目（名称显示 host、不持久化）；`:remote <host>[:port]` 仅在无同名持久条目时按临时连接；`temp` 可通过 `e` 或 `yy`→`p` 提升为持久配置（TestBackend + L0 1394 lib + 14 CLI，2026-12-31 完成）
 - [x] RL-5 i18n/tutor/手册同步：`assets/tutor/remote_sftp.toml` 更新过时 `remote_list` 并补排序/表单/复制/删除撤销/临时连接 5 项（14 模块 154 项，`src/i18n.rs` 与 `src/tutor.rs` 断言同步）；`src/app/help.txt`、`docs/GUIDE.md` §10 与键位/命令速查表、`README.md`、`docs/COMPARISON.md` 已补远端列表；`STATUSLINE-CONTRACT` §3、`AGENTS.md` §1/§2、`SPEC` REMOTE-LIST 段、L0 全过（2026-12-31 完成）
+
+## 314. REMOTE-UX — 远端列表实测调整（见 REMOTE-CONTRACT §13.2）
+
+- [x] REMOTE-UX-3 首连指纹确认按 `y` 后布局损坏修复：`sftp.rs` 生产路径不再写 stderr；`RemoteFingerprint`/`RemotePass` 为居中圆角覆盖层，标签栏/双栏/状态栏保持可见（TestBackend 回归，2026-12-31 完成）
+- [ ] REMOTE-UX-1/2/4/5/6 `/` incsearch 与 `=` 过滤、t 标记整行与 `dd`/`d` 共享对话框、通用表单组件 Normal/Insert、连接过渡界面与文档同步（待验）

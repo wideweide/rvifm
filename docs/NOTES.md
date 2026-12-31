@@ -5914,6 +5914,12 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 
 **REMOTE-LIST-5 i18n/tutor/手册审计与同步（2026-12-31）**：审计发现 `assets/tutor/remote_sftp.toml` 的 `remote_list` 条目仍描述旧「打印名字清单」、`src/app/help.txt` 与 `docs/GUIDE.md` 未覆盖远端列表。已更新过时条目并新增 5 项（排序/表单/yy·yf·p/删除撤销/临时连接），14 模块 149→154 项（`src/i18n.rs`、`src/tutor.rs` 断言与 README/GUIDE/COMPARISON/help.txt 数字同步；命令覆盖仍 63/67=94.0%）；`ui.*.toml` 23 键无需新增（新提示为动态文案，沿用中文唯一事实源与缺译回退）；`tutor.en-US.toml` 仍为 15/134 派生英译，新增 5 项缺译按设计回退中文源，不自动翻译；英文派生文档基线滞后只输出提醒。L0 1394 lib + 14 CLI + harness 十六条全绿。
 
+### 2026-12-31 REMOTE-UX — 实测反馈裁决与 FIX 根因
+
+**用户实测裁决**：`/` 改目录列表 incsearch（不缩减列表）、`=` 过滤；t 标记整行高亮与并集计数；`dd` 单项/`d` 多选共用 `render_confirm`；表单改 vim Normal/Insert 分层（`i`/`c`/`d`/`x`、仅输入区最小宽高亮、Insert 闪烁光标、弹窗底栏提示、表格线、通用组件），取消键选 A（两段式 Esc + Ctrl-C）；`l`/`Enter` 立即进连接过渡界面；修复首连指纹后布局损坏。`docs/REMOTE-CONTRACT.md` 已先行按裁决更新。
+
+**REMOTE-UX-3 FIX 复现与根因（FIX 类文档先行）**：复现——`:remote dlt@127.0.0.1` 首连出现主机指纹提示，按 `y` 接受后连接成功但 TUI 整体布局错乱、上方标签栏消失。根因——`src/remote/sftp.rs:985/992/1008` 在 TUI 备用屏（`ratatui::init()` 已 `EnterAlternateScreen`）运行期间直接 `eprintln!` 写 stderr；首连写 known_hosts 的成功信息与多行主机密钥不匹配提示（`:1002` 含 `\n`）直接绘制/滚动备用屏缓冲，顶掉标签栏与列表。叠加：`InputMode::RemoteFingerprint` / `RemotePass` 无独立居中弹窗渲染（`render.rs:5990` 仅状态栏一行提示）。修复方向：移除生产路径 `eprintln!`，改为 `RemoteError` 携带可读消息由状态栏/弹窗呈现；指纹/口令改居中覆盖层（OV-1/2/4）。
+
 ### 2026-12-31 CONFIRM — `zl` 单栏下 `o`/`O`/`:find`/`:grep` 适配方案评估（待用户确认，未实现）
 
 **分类**：设计行为 + 需用户决策（非 bug；`docs/SEARCH-CONTRACT.md` §4.2 明确「几何与 frecency 面板同源（忽略 `[ui] layout`；Single / 窄屏同口径）」，属已定义的既有行为）。

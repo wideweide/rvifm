@@ -4204,6 +4204,72 @@ fn render_remote_delete_confirm(
     );
 }
 
+/// REMOTE-UX-3：首连指纹确认居中弹窗（OV-1/2/4，只清自身矩形）。
+fn render_remote_fingerprint_overlay(frame: &mut Frame, name: &str, fp: &str) {
+    let popup = confirm_rect(frame.area(), 6);
+    let surface = tutor_surface_style();
+    frame.render_widget(ratatui::widgets::Clear, popup);
+    frame.render_widget(ratatui::widgets::Block::new().style(surface), popup);
+    let key_y = Span::styled(
+        " y ",
+        Style::new().add_modifier(Modifier::REVERSED | Modifier::BOLD),
+    );
+    let key_n = Span::styled(" n / Esc ", Style::new().add_modifier(Modifier::REVERSED));
+    let lines = vec![
+        Line::from(format!("远端: {name}")),
+        Line::from(format!("主机指纹: {fp}")),
+        Line::from(""),
+        Line::from(vec![
+            key_y,
+            Span::from(" 接受并写入 known_hosts   "),
+            key_n,
+            Span::from(" 拒绝"),
+        ]),
+    ];
+    frame.render_widget(
+        Paragraph::new(lines).style(surface).block(
+            ratatui::widgets::Block::bordered()
+                .border_type(ratatui::widgets::BorderType::Rounded)
+                .style(surface)
+                .border_style(pane_border_style(true))
+                .title("主机指纹确认"),
+        ),
+        popup,
+    );
+}
+
+/// REMOTE-UX-3：远端口令输入居中弹窗（masked 显示，OV-1/2/4）。
+fn render_remote_pass_overlay(frame: &mut Frame, name: &str, input: &str) {
+    let popup = confirm_rect(frame.area(), 6);
+    let surface = tutor_surface_style();
+    frame.render_widget(ratatui::widgets::Clear, popup);
+    frame.render_widget(ratatui::widgets::Block::new().style(surface), popup);
+    let masked = "*".repeat(input.chars().count());
+    let key_enter = Span::styled(" Enter ", Style::new().add_modifier(Modifier::REVERSED));
+    let key_esc = Span::styled(" Esc ", Style::new().add_modifier(Modifier::REVERSED));
+    let lines = vec![
+        Line::from(format!("远端: {name}")),
+        Line::from(format!("口令: {masked}▋")),
+        Line::from(""),
+        Line::from(vec![
+            key_enter,
+            Span::from(" 连接   "),
+            key_esc,
+            Span::from(" 取消（口令不落盘）"),
+        ]),
+    ];
+    frame.render_widget(
+        Paragraph::new(lines).style(surface).block(
+            ratatui::widgets::Block::bordered()
+                .border_type(ratatui::widgets::BorderType::Rounded)
+                .style(surface)
+                .border_style(pane_border_style(true))
+                .title("远端口令"),
+        ),
+        popup,
+    );
+}
+
 pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg: Option<&str>) {
     // M99-3：极小终端直接给出可读提示，不渲染破碎布局。
     if frame.area().width < 30 || frame.area().height < 6 {
@@ -6298,6 +6364,13 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         Paragraph::new(status).style(vifm_style("StatusLine"))
     };
     frame.render_widget(status_para, status_area);
+    // REMOTE-UX-3：首连指纹/口令居中弹窗——只清自身矩形，标签栏与状态栏保持可见。
+    if let InputMode::RemoteFingerprint { name, fp, .. } = mode {
+        render_remote_fingerprint_overlay(frame, name, fp);
+    }
+    if let InputMode::RemotePass { name, input, .. } = mode {
+        render_remote_pass_overlay(frame, name, input);
+    }
     // M86-2：frecency 覆盖层最后绘制——对侧目录面板保持原样，不被空白遮罩覆盖；
     // 焦点栏由搜索 UI 接管，popup 始终置顶。
     if state.active_tab().pane_frecency.is_some() {

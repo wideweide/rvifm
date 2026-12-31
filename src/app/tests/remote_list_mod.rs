@@ -311,3 +311,34 @@ fn remote_list_refresh_preserving_locates_saved_entry() {
     );
     assert_eq!(next.selected().unwrap().name, "prod");
 }
+
+#[test]
+fn remote_fingerprint_overlay_preserves_tab_bar_and_statusline() {
+    let tmp = TempDir::new().unwrap();
+    let state = crate::state::AppState::new(
+        crate::tab::Tab::from_physical(tmp.path(), Config::default()).unwrap(),
+    );
+    let mode = crate::app::InputMode::RemoteFingerprint {
+        name: "dlt@127.0.0.1".to_owned(),
+        params: crate::remote::sftp::SftpParams {
+            host: "127.0.0.1".to_owned(),
+            port: 22,
+            user: "dlt".to_owned(),
+            key_path: None,
+            key_path_raw: None,
+            name: "dlt@127.0.0.1".to_owned(),
+            root: None,
+            skip_host_key_check: false,
+            strict_host_key: crate::remote::sftp::StrictHostKey::Ask,
+            accept_new_host_key: false,
+            proxy_jump: None,
+        },
+        fp: "SHA256:ABCDEF123456".to_owned(),
+    };
+    let rows = draw_rows(&state, &mode, 100, 14);
+    assert!(rows[0].contains("[1:"), "{:?}", rows[0]);
+    let joined = rows.join("\n");
+    assert!(joined.contains("REMOTE FINGERPRINT"), "{joined}");
+    assert!(joined.contains("SHA256:ABCDEF123456"), "{joined}");
+    assert!(joined.contains("known_hosts"), "{joined}");
+}

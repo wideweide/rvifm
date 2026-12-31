@@ -2934,3 +2934,12 @@
 - [x] REMOTE-LIST-3 实现 F1 居中表单、`p`/`e` 入口、保存目标多选、保存后定位与 `d`/`dd` 删除 + `u` 撤销（见 REMOTE-CONTRACT §7、§10；2026-12-31 完成：文本输入优先 9 字段表单、行级 TOML/ssh config 写入/删除、全局撤销栈 `UndoableOp::RemoteConfig`，1393 lib + 14 CLI）
 - [x] REMOTE-LIST-4 实现 `:remote user@ip` 临时连接、列表 `temp` 条目与提升为持久配置（见 REMOTE-CONTRACT §9；2026-12-31 完成：`parse_temp_remote_spec` 解析 `user@host[:port]`/`[ipv6]:port`，会话内 `remote_temp_entries` 不持久化，`e`/`yy`→`p` 提升复用表单；1394 lib + 14 CLI）
 - [x] REMOTE-LIST-5 同步 i18n/tutor（14 模块 154 项）、GUIDE/help.txt/README/COMPARISON 与验收文档（见 REMOTE-CONTRACT §12；2026-12-31 完成：更新过时 `remote_list` 教程并补 5 项远端列表条目、状态栏映射与 AGENTS §1/§2 已先行同步，L0 全过）
+
+## REMOTE-UX — 远端列表实测调整（2026-12-31 用户实测裁决；见 REMOTE-CONTRACT，按序执行）
+
+- [x] REMOTE-UX-3 修复首连指纹确认后布局损坏：移除 `src/remote/sftp.rs` 生产路径 `eprintln!`，指纹/口令改居中覆盖层（FIX，复现与根因入 NOTES；见 REMOTE-CONTRACT §5.1/§9；2026-12-31 完成：stderr 诊断改经 `RemoteError`/状态栏，`RemoteFingerprint`/`RemotePass` 居中圆角弹窗保留标签栏与状态栏，回归 `remote_fingerprint_overlay_preserves_tab_bar_and_statusline`）
+- [ ] REMOTE-UX-1 `/` 改目录列表 incsearch + `n/N`（不缩减列表）、`=` 模式过滤、两级匹配高亮与 `Esc` 分层清理（见 REMOTE-CONTRACT §5.2/§5.3）
+- [ ] REMOTE-UX-2 t 标记整行 `selected_row_style` 与并集计数；`dd` 单项 / `d` 多选并复用共享 `render_confirm`（见 REMOTE-CONTRACT §5.3/§5.4/§7.4）
+- [ ] REMOTE-UX-4 提取通用表单组件 `src/app/form.rs`（表格线布局、Normal/Insert 分层、`i`/`c`/`d`/`x`、空值最小宽焦点、闪烁光标、底栏按键提示、两段式 Esc/Ctrl-C 取消）（见 REMOTE-CONTRACT §7.2）
+- [ ] REMOTE-UX-5 `l`/`Enter` 立即进入 `RemoteConnecting` 过渡界面（别名 + braille spinner + 连接中…），异步连接、失败可读提示与 `Enter`/`Esc`/`h` 退回列表（见 REMOTE-CONTRACT §5.1）
+- [ ] REMOTE-UX-6 同步 REMOTE-CONTRACT / STATUSLINE / LIST / tutor / GUIDE / help.txt / ACCEPTANCE 与 L0 全过（见 REMOTE-CONTRACT §12）
