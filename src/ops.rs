@@ -1257,6 +1257,11 @@ pub fn undo_op(op: &UndoableOp) -> std::io::Result<()> {
         // REPLACE-4：`:replace` 会话——逐文件写回原始内容。文件已不存在 = 等同
         // 已撤销（跳过，不复活用户之后删掉的文件）；任一写入失败即返回错误，
         // 已还原的文件重试时幂等。
+        UndoableOp::RemoteConfig { files, .. } => {
+            crate::remote::config_write::restore_original_files(&files.0)
+                .map_err(std::io::Error::other)?;
+            Ok(())
+        }
         UndoableOp::ReplaceSession { files, .. } => {
             for (path, original) in &files.0 {
                 if !path.exists() {

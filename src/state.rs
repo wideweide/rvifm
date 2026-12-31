@@ -354,6 +354,12 @@ pub enum UndoableOp {
         remote: String,
         kind: RemoteUndo,
     },
+    /// REMOTE-CONTRACT §7.4：远端配置保存/删除的原始文件快照（`u` 逆序还原）。
+    RemoteConfig {
+        tab_id: usize,
+        primary: PathBuf,
+        files: RemoteConfigFiles,
+    },
     /// REPLACE-4：一次 `:replace` 会话的全部替换作为**一个**撤销单元
     /// （undo = 逐文件写回进入会话时的原始内容）。`path` 为首个被改文件。
     ReplaceSession {
@@ -368,6 +374,22 @@ pub enum UndoableOp {
         /// （撤销时列表仍开着则一并恢复）。
         grep: Option<ReplaceGrepUndo>,
     },
+}
+
+/// REMOTE-CONTRACT §7.4：远端配置文件原始字节（`None` = 原本不存在）。
+/// Debug 只打印路径，避免 `:undolist` 倾倒配置内容。
+#[derive(Clone, PartialEq, Eq)]
+pub struct RemoteConfigFiles(pub Vec<(PathBuf, Option<Vec<u8>>)>);
+
+impl std::fmt::Debug for RemoteConfigFiles {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let list: Vec<String> = self
+            .0
+            .iter()
+            .map(|(p, _)| p.display().to_string())
+            .collect();
+        f.debug_tuple("RemoteConfigFiles").field(&list).finish()
+    }
 }
 
 /// REPLACE-4：被 `:replace` 改动的文件及其原始字节（撤销还原用）。
@@ -417,6 +439,7 @@ impl UndoableOp {
             | UndoableOp::Move { tab_id, .. }
             | UndoableOp::Create { tab_id, .. }
             | UndoableOp::Remote { tab_id, .. }
+            | UndoableOp::RemoteConfig { tab_id, .. }
             | UndoableOp::ReplaceSession { tab_id, .. } => *tab_id,
         }
     }
@@ -427,6 +450,7 @@ impl UndoableOp {
             UndoableOp::Delete { path, .. } | UndoableOp::Create { path, .. } => path,
             UndoableOp::Rename { from, .. } | UndoableOp::Move { from, .. } => from,
             UndoableOp::ReplaceSession { path, .. } => path,
+            UndoableOp::RemoteConfig { primary, .. } => primary,
             UndoableOp::Remote { kind, .. } => match kind {
                 RemoteUndo::Delete { path, .. } | RemoteUndo::Create { path, .. } => path,
                 RemoteUndo::Rename { from, .. } => from,
@@ -447,6 +471,13 @@ impl UndoableOp {
             UndoableOp::Create { path, .. } => format!("新建 {}", path.display()),
             UndoableOp::ReplaceSession { count, files, .. } => {
                 format!("替换 {} 处（{} 个文件）", count, files.0.len())
+            }
+            UndoableOp::RemoteConfig { primary, files, .. } => {
+                format!(
+                    "远端配置变更 {}（{} 个文件）",
+                    primary.display(),
+                    files.0.len()
+                )
             }
             UndoableOp::Remote { remote, kind, .. } => match kind {
                 RemoteUndo::Delete { path, .. } => {

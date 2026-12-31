@@ -2925,6 +2925,6 @@
 - [x] REMOTE-CONTRACT-0 形成 `docs/REMOTE-CONTRACT.md`，定义远端列表 S1/S2/S3、三来源合并、字段/排序、复制/表单/删除撤销与临时连接（见 REMOTE-CONTRACT；2026-12-31 完成，用户全部裁决已定稿：`A` 屏蔽 `:` + 文本输入优先）
 - [x] REMOTE-LIST-1 实现远端列表视图、三来源合并、列渲染与 `S` 排序弹窗（见 REMOTE-CONTRACT §1–§3；2026-12-31 完成：`:remote` 无参进 `RemoteSelect`，`resolve_all_items` 三来源合并，名称/来源/IP 列，S1 搜索、`S` 排序弹窗与 `l`/`Enter` 进入 VFS，1377 lib + 14 CLI）
 - [x] REMOTE-LIST-2 实现 S1/S2/S3/S2' 状态机、列表导航/搜索/Visual/tags、`w` 详情查看区与 `yy`/`yf`（见 REMOTE-CONTRACT §4–§6；2026-12-31 完成：`PreviewNav` 同源详情区、`yy` 会话内跨 tab 缓冲、`yf` 按 protocol；`p`/`e` 随 F1 表单在 REMOTE-LIST-3 落地，1385 lib + 14 CLI）
-- [ ] REMOTE-LIST-3 实现 F1 居中表单、`p`/`e` 入口、保存目标多选、保存后定位与 `d`/`dd` 删除 + `u` 撤销（见 REMOTE-CONTRACT §7、§10）
+- [x] REMOTE-LIST-3 实现 F1 居中表单、`p`/`e` 入口、保存目标多选、保存后定位与 `d`/`dd` 删除 + `u` 撤销（见 REMOTE-CONTRACT §7、§10；2026-12-31 完成：文本输入优先 9 字段表单、行级 TOML/ssh config 写入/删除、全局撤销栈 `UndoableOp::RemoteConfig`，1393 lib + 14 CLI）
 - [ ] REMOTE-LIST-4 实现 `:remote user@ip` 临时连接、列表 `temp` 条目与提升为持久配置（见 REMOTE-CONTRACT §9）
 - [ ] REMOTE-LIST-5 同步 STATUSLINE/SPEC/GUIDE/ACCEPTANCE/AGENTS/help 与 L0 回归（见 REMOTE-CONTRACT §12）

@@ -3983,6 +3983,131 @@ fn render_remote_preview_pane(
     frame.render_widget(Paragraph::new(rows), inner);
 }
 
+/// REMOTE-CONTRACT §7：居中表单弹窗（圆角焦点边框，只清自身矩形）。
+fn render_remote_form(
+    frame: &mut Frame,
+    state: &AppState,
+    form: &crate::app::remote_form::RemoteFormState,
+    list: &crate::app::remote_list::RemoteListState,
+) {
+    let pane_area = remote_select_pane_area(frame.area(), state);
+    if pane_area.width > 0 && pane_area.height > 0 {
+        render_remote_list(frame, state, list, pane_area, false);
+    }
+    let popup = confirm_rect(frame.area(), 16);
+    let surface = tutor_surface_style();
+    frame.render_widget(ratatui::widgets::Clear, popup);
+    frame.render_widget(ratatui::widgets::Block::new().style(surface), popup);
+    let mut lines: Vec<Line<'static>> = Vec::new();
+    let title = match form.mode {
+        crate::app::remote_form::FormMode::Add => "新增远端",
+        crate::app::remote_form::FormMode::Edit => "编辑远端",
+    };
+    lines.push(Line::from(format!(
+        "{title}  (↑↓/Tab 切换，Enter 保存，Esc 取消)"
+    )));
+    lines.push(Line::from(String::new()));
+    let w = popup.width.saturating_sub(6).max(10) as usize;
+    for (i, label) in crate::app::remote_form::FIELD_LABELS.iter().enumerate() {
+        let val = &form.fields[i];
+        let cursor_mark = if !form.target_focus && form.field_cursor == i {
+            "▋"
+        } else {
+            ""
+        };
+        let text = format!("{label:<10}: {val}{cursor_mark}");
+        let clipped = clip_name(&text, w);
+        let line = if !form.target_focus && form.field_cursor == i {
+            Line::from(clipped).style(Style::new().add_modifier(Modifier::REVERSED))
+        } else {
+            Line::from(clipped)
+        };
+        lines.push(line);
+    }
+    lines.push(Line::from(String::new()));
+    lines.push(Line::from("保存目标（j/k 移动，Space 勾选）"));
+    for (i, target) in crate::app::remote_form::TARGETS.iter().enumerate() {
+        let checked = form.targets.contains(target);
+        let marker = if checked { "[x]" } else { "[ ]" };
+        let focus = if form.target_focus && form.target_cursor == i {
+            "▸"
+        } else {
+            " "
+        };
+        let text = format!(
+            "{focus} {marker} {}",
+            crate::app::remote_form::TARGET_LABELS[i]
+        );
+        let line = if form.target_focus && form.target_cursor == i {
+            Line::from(text).style(Style::new().add_modifier(Modifier::REVERSED))
+        } else {
+            Line::from(text)
+        };
+        lines.push(line);
+    }
+    frame.render_widget(
+        Paragraph::new(lines).style(surface).block(
+            ratatui::widgets::Block::bordered()
+                .border_type(ratatui::widgets::BorderType::Rounded)
+                .style(surface)
+                .border_style(pane_border_style(true))
+                .title(title),
+        ),
+        popup,
+    );
+}
+
+/// REMOTE-CONTRACT §7.4：删除配置确认框（底层列表保持可见）。
+fn render_remote_delete_confirm(
+    frame: &mut Frame,
+    state: &AppState,
+    list: &crate::app::remote_list::RemoteListState,
+    indices: &[usize],
+    cursor: usize,
+    scroll: usize,
+) {
+    let pane_area = remote_select_pane_area(frame.area(), state);
+    if pane_area.width > 0 && pane_area.height > 0 {
+        render_remote_list(frame, state, list, pane_area, false);
+    }
+    let visible = list.visible_indices();
+    let items: Vec<String> = indices
+        .iter()
+        .filter_map(|&pos| visible.get(pos))
+        .filter_map(|&idx| list.items.get(idx))
+        .map(|it| format!("{} [{}] {}", it.display_name(), it.source.label(), it.host))
+        .collect();
+    let title = format!("⚠ 是否删除选定的 {} 条远端配置", items.len());
+    let popup = confirm_rect(frame.area(), 8);
+    let surface = tutor_surface_style();
+    frame.render_widget(ratatui::widgets::Clear, popup);
+    frame.render_widget(ratatui::widgets::Block::new().style(surface), popup);
+    let inner_h = popup.height.saturating_sub(4).max(1) as usize;
+    let start = scroll.min(items.len().saturating_sub(1));
+    let mut lines: Vec<Line<'static>> = vec![
+        Line::from(title),
+        Line::from("仅删除本地配置，不影响远端服务器文件"),
+    ];
+    for (i, text) in items.iter().skip(start).take(inner_h).enumerate() {
+        let style = if start + i == cursor {
+            Style::new().add_modifier(Modifier::REVERSED)
+        } else {
+            Style::default()
+        };
+        lines.push(Line::from(text.clone()).style(style));
+    }
+    lines.push(Line::from(" y/Enter 确认   n/Esc 取消 "));
+    frame.render_widget(
+        Paragraph::new(lines).style(surface).block(
+            ratatui::widgets::Block::bordered()
+                .style(surface)
+                .border_style(pane_border_style(true))
+                .title("删除远端配置"),
+        ),
+        popup,
+    );
+}
+
 pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg: Option<&str>) {
     // M99-3：极小终端直接给出可读提示，不渲染破碎布局。
     if frame.area().width < 30 || frame.area().height < 6 {
@@ -5288,6 +5413,20 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         }
         return;
     }
+    if let InputMode::RemoteForm { form, list } = mode {
+        render_remote_form(frame, state, form, list);
+        return;
+    }
+    if let InputMode::RemoteDeleteConfirm {
+        list,
+        indices,
+        cursor,
+        scroll,
+    } = mode
+    {
+        render_remote_delete_confirm(frame, state, list, indices, *cursor, *scroll);
+        return;
+    }
     if let InputMode::RemoteSortDialog { cursor, desc, list } = mode {
         let pane_area = remote_select_pane_area(frame.area(), state);
         if pane_area.width > 0 && pane_area.height > 0 {
@@ -5898,9 +6037,10 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
             };
             (badge.to_owned(), vec![Span::from(text)])
         }
-        InputMode::RemoteSortDialog { .. } | InputMode::RemotePreviewSearch { .. } => {
-            (String::new(), Vec::new())
-        }
+        InputMode::RemoteSortDialog { .. }
+        | InputMode::RemotePreviewSearch { .. }
+        | InputMode::RemoteForm { .. }
+        | InputMode::RemoteDeleteConfirm { .. } => (String::new(), Vec::new()),
         InputMode::DockerSelect(list) => {
             let total = list.visible_len();
             let text = match &list.search {

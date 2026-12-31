@@ -240,3 +240,74 @@ fn remote_list_preview_pane_renders_detail_and_visual_statusline() {
     assert!(rows[11].contains("REMOTE VISUAL"), "{:?}", rows[11]);
     assert!(rows[11].contains("2 项"), "{:?}", rows[11]);
 }
+
+#[test]
+fn remote_list_form_and_delete_confirm_render_as_centered_overlays() {
+    let tmp = TempDir::new().unwrap();
+    let state = crate::state::AppState::new(
+        crate::tab::Tab::from_physical(tmp.path(), Config::default()).unwrap(),
+    );
+    let list = RemoteListState::new(vec![
+        prod_item(),
+        item("dev", "10.0.0.2", RemoteSource::Ssh),
+    ]);
+    let mut form = crate::app::remote_form::RemoteFormState::from_item(&list.items[0]);
+    let mode = crate::app::InputMode::RemoteForm {
+        form: form.clone(),
+        list: list.clone(),
+    };
+    let rows = draw_rows(&state, &mode, 100, 20);
+    let joined = rows.join("\n");
+    assert!(joined.contains("编 辑 远 端"), "{joined}");
+    assert!(
+        joined.contains("remotes.toml") && joined.contains("~/.ssh/config"),
+        "{joined}"
+    );
+    assert!(joined.contains("10.0.0.2"), "{joined}");
+
+    let mut msg = None;
+    for c in "j/k".chars() {
+        form.handle_key(key(KeyCode::Char(c)), &mut msg);
+    }
+    assert_eq!(form.fields[0], "devj/k", "文本输入优先，别名可含 j/k");
+
+    let confirm = crate::app::InputMode::RemoteDeleteConfirm {
+        list: list.clone(),
+        indices: vec![0],
+        cursor: 0,
+        scroll: 0,
+    };
+    let rows = draw_rows(&state, &confirm, 100, 12);
+    let joined = rows.join("\n");
+    assert!(joined.contains("y/Enter"), "{joined}");
+    assert!(joined.contains("dev [ssh] 10.0.0.2"), "{joined}");
+}
+
+#[test]
+fn remote_list_yank_preselects_persistent_sources() {
+    let buf = crate::app::remote_list::RemoteYankBuffer::from_items(vec![
+        item("temp", "10.0.0.9", RemoteSource::Temp),
+        item("dev", "10.0.0.2", RemoteSource::Ssh),
+    ]);
+    let form = crate::app::remote_form::RemoteFormState::from_yank(Some(&buf));
+    assert!(
+        form.targets
+            .contains(&crate::remote::config_write::SaveTarget::Ssh)
+    );
+    assert!(
+        !form
+            .targets
+            .contains(&crate::remote::config_write::SaveTarget::Toml)
+    );
+}
+
+#[test]
+fn remote_list_refresh_preserving_locates_saved_entry() {
+    let prev = RemoteListState::default();
+    let next = crate::app::remote_list::refresh_from_items(
+        &prev,
+        vec![prod_item(), item("dev", "10.0.0.2", RemoteSource::Ssh)],
+        Some(("prod", None)),
+    );
+    assert_eq!(next.selected().unwrap().name, "prod");
+}

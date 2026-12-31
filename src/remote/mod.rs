@@ -6,6 +6,8 @@
 
 use std::path::{Path, PathBuf};
 
+pub mod config_write;
+
 /// 远端操作错误（M19-1：可分类，UI 据此给出针对性提示）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RemoteError {

@@ -75,6 +75,7 @@ mod keys;
 pub(crate) mod metadata_panel;
 mod preview;
 mod preview_nav;
+pub(crate) mod remote_form;
 pub(crate) mod remote_list;
 mod render;
 pub(crate) mod replace;
@@ -493,6 +494,18 @@ pub(crate) enum InputMode {
         input: String,
         list: remote_list::RemoteListState,
     },
+    /// REMOTE-CONTRACT §7：远端新增/编辑表单（居中弹窗，文本输入优先）。
+    RemoteForm {
+        form: remote_form::RemoteFormState,
+        list: remote_list::RemoteListState,
+    },
+    /// REMOTE-CONTRACT §7.4：远端配置删除确认对话框。
+    RemoteDeleteConfirm {
+        list: remote_list::RemoteListState,
+        indices: Vec<usize>,
+        cursor: usize,
+        scroll: usize,
+    },
     /// DOCKER-UI-3：容器操作确认（`dd`/`S`/`R`）；取消恢复原列表状态。
     DockerConfirm {
         action: docker_ui::DockerConfirmAction,
@@ -732,6 +745,7 @@ fn ime_editable_mode(mode: &InputMode) -> bool {
                 ..
             })
             | InputMode::RemotePreviewSearch { .. }
+            | InputMode::RemoteForm { .. }
     )
 }
 
@@ -4292,6 +4306,106 @@ fn run_with_initial_mode(
                         }
                     }
                 }
+                InputMode::RemoteForm { form, list } => {
+                    let mut next_mode: Option<InputMode> = None;
+                    match form.handle_key(key, &mut msg) {
+                        remote_form::FormOutcome::Stay => {}
+                        remote_form::FormOutcome::Cancel => {
+                            next_mode = Some(InputMode::RemoteSelect(list.clone()));
+                        }
+                        remote_form::FormOutcome::Submit(edit) => {
+                            let toml = config::data_dir().join("remotes.toml");
+                            let ssh = config::ssh_config_path();
+                            match crate::remote::config_write::write_remote_config(
+                                &toml, &ssh, &edit,
+                            ) {
+                                Ok(originals) => {
+                                    state
+                                        .undo_stack
+                                        .push(crate::state::UndoableOp::RemoteConfig {
+                                            tab_id: state.active,
+                                            primary: toml.clone(),
+                                            files: crate::state::RemoteConfigFiles(originals),
+                                        });
+                                    let next = remote_list::refresh_preserving(
+                                        list,
+                                        &state,
+                                        Some((&edit.name, None)),
+                                    );
+                                    msg = Some(format!("已保存远端配置: {}", edit.name));
+                                    next_mode = Some(InputMode::RemoteSelect(next));
+                                }
+                                Err(e) => msg = Some(e),
+                            }
+                        }
+                    }
+                    if let Some(m) = next_mode {
+                        mode = m;
+                    }
+                }
+                InputMode::RemoteDeleteConfirm {
+                    list,
+                    indices,
+                    cursor,
+                    scroll: _scroll,
+                } => {
+                    if key.kind == KeyEventKind::Press {
+                        let mut next_mode: Option<InputMode> = None;
+                        match key.code {
+                            KeyCode::Char('j') | KeyCode::Down => {
+                                *cursor = (*cursor + 1).min(indices.len().saturating_sub(1));
+                            }
+                            KeyCode::Char('k') | KeyCode::Up => {
+                                *cursor = cursor.saturating_sub(1);
+                            }
+                            KeyCode::Char('y') | KeyCode::Enter => {
+                                let visible = list.visible_indices();
+                                let items: Vec<_> = indices
+                                    .iter()
+                                    .filter_map(|&pos| visible.get(pos))
+                                    .filter_map(|&idx| list.items.get(idx).cloned())
+                                    .collect();
+                                let toml = config::data_dir().join("remotes.toml");
+                                let ssh = config::ssh_config_path();
+                                match crate::remote::config_write::delete_remote_config(
+                                    &toml, &ssh, &items,
+                                ) {
+                                    Ok(originals) => {
+                                        if !originals.is_empty() {
+                                            state.undo_stack.push(
+                                                crate::state::UndoableOp::RemoteConfig {
+                                                    tab_id: state.active,
+                                                    primary: toml.clone(),
+                                                    files: crate::state::RemoteConfigFiles(
+                                                        originals,
+                                                    ),
+                                                },
+                                            );
+                                        }
+                                        for it in &items {
+                                            state
+                                                .remote_temp_entries
+                                                .retain(|(k, _)| k != &it.name);
+                                        }
+                                        let mut next =
+                                            remote_list::refresh_preserving(list, &state, None);
+                                        next.clear_selection();
+                                        msg = Some(format!("已删除 {} 条远端配置", items.len()));
+                                        next_mode = Some(InputMode::RemoteSelect(next));
+                                    }
+                                    Err(e) => msg = Some(e),
+                                }
+                            }
+                            KeyCode::Char('n') | KeyCode::Esc => {
+                                next_mode = Some(InputMode::RemoteSelect(list.clone()));
+                            }
+                            _ => {}
+                        }
+                        if let Some(m) = next_mode {
+                            mode = m;
+                        }
+                    }
+                }
                 InputMode::RemotePreviewSearch { input, list } => {
                     let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
                     if key.kind == KeyEventKind::Press {
@@ -4339,6 +4453,40 @@ fn run_with_initial_mode(
                                 input: String::new(),
                                 list: list.clone(),
                             };
+                        }
+                        remote_list::RemoteKeyOutcome::OpenForm(form_mode) => {
+                            let form = match form_mode {
+                                remote_form::FormMode::Add => {
+                                    remote_form::RemoteFormState::from_yank(
+                                        state.remote_yank.as_ref(),
+                                    )
+                                }
+                                remote_form::FormMode::Edit => list
+                                    .selected()
+                                    .map(remote_form::RemoteFormState::from_item)
+                                    .unwrap_or_else(remote_form::RemoteFormState::blank),
+                            };
+                            mode = InputMode::RemoteForm {
+                                form,
+                                list: list.clone(),
+                            };
+                        }
+                        remote_list::RemoteKeyOutcome::DeleteIndices(indices) => {
+                            mode = InputMode::RemoteDeleteConfirm {
+                                list: list.clone(),
+                                indices,
+                                cursor: 0,
+                                scroll: 0,
+                            };
+                        }
+                        remote_list::RemoteKeyOutcome::Undo => {
+                            let before = state.undo_stack.len();
+                            exec::undo_last(&mut state, &mut msg);
+                            if state.undo_stack.len() < before {
+                                let mut next = remote_list::refresh_preserving(list, &state, None);
+                                next.clear_selection();
+                                mode = InputMode::RemoteSelect(next);
+                            }
                         }
                         remote_list::RemoteKeyOutcome::EnterRemote(name) => {
                             match exec::enter_remote_by_name(&mut state, &name) {

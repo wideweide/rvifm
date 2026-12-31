@@ -443,7 +443,7 @@ impl RemoteListState {
     }
 }
 
-/// 远端列表按键结果（由 mod.rs 执行需要 AppState 的进入远端动作）。
+/// 远端列表按键结果（由 mod.rs 执行需要 AppState 的动作）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum RemoteKeyOutcome {
     None,
@@ -451,6 +451,62 @@ pub(crate) enum RemoteKeyOutcome {
     EnterSortDialog,
     EnterRemote(String),
     EnterPreviewSearch,
+    OpenForm(crate::app::remote_form::FormMode),
+    DeleteIndices(Vec<usize>),
+    Undo,
+}
+
+/// 重新合并三来源，保留列表的排序/搜索/详情开关，并尽量定位到指定条目。
+pub(crate) fn refresh_preserving(
+    prev: &RemoteListState,
+    state: &AppState,
+    locate: Option<(&str, Option<RemoteSource>)>,
+) -> RemoteListState {
+    let items = crate::remote::config::resolve_all_items(
+        &crate::config::data_dir().join("remotes.toml"),
+        &crate::config::ssh_config_path(),
+        &state.remote_temp_entries,
+    );
+    refresh_from_items(prev, items, locate)
+}
+
+/// 纯函数版本：按给定条目重建列表并定位，便于无环境变量副作用的测试。
+pub(crate) fn refresh_from_items(
+    prev: &RemoteListState,
+    items: Vec<crate::remote::config::RemoteListItem>,
+    locate: Option<(&str, Option<RemoteSource>)>,
+) -> RemoteListState {
+    let mut next = RemoteListState::new(items);
+    next.sort = prev.sort;
+    next.search = prev.search.clone();
+    next.preview = prev.preview.clone();
+    next.apply_sort(prev.sort);
+    let visible = next.visible_indices();
+    if let Some((name, prefer)) = locate {
+        let pos = visible.iter().position(|&idx| {
+            let it = &next.items[idx];
+            it.name == name || it.display_name() == name
+        });
+        if let Some(pos) = pos {
+            next.cursor = pos;
+        } else if let Some(src) = prefer {
+            let pos = visible.iter().position(|&idx| {
+                let it = &next.items[idx];
+                it.source == src && (it.name == name || it.display_name() == name)
+            });
+            if let Some(pos) = pos {
+                next.cursor = pos;
+            }
+        }
+    } else if let Some(cur) = prev.selected().map(|it| it.display_name().to_owned())
+        && let Some(pos) = visible
+            .iter()
+            .position(|&idx| next.items[idx].display_name() == cur)
+    {
+        next.cursor = pos;
+    }
+    next.clamp_cursor();
+    next
 }
 
 fn move_cursor(list: &mut RemoteListState, delta: isize) {
@@ -746,6 +802,21 @@ pub(crate) fn remote_select_key(
             }
         }
         KeyCode::Char('S') if !ctrl => return RemoteKeyOutcome::EnterSortDialog,
+        KeyCode::Char('p') if !ctrl && !in_visual => {
+            return RemoteKeyOutcome::OpenForm(crate::app::remote_form::FormMode::Add);
+        }
+        KeyCode::Char('e') if !ctrl && !in_visual => {
+            if list.selected().is_some() {
+                return RemoteKeyOutcome::OpenForm(crate::app::remote_form::FormMode::Edit);
+            }
+        }
+        KeyCode::Char('d') if !ctrl => {
+            let indices = list.selected_indices(count);
+            if !indices.is_empty() {
+                return RemoteKeyOutcome::DeleteIndices(indices);
+            }
+        }
+        KeyCode::Char('u') if !ctrl => return RemoteKeyOutcome::Undo,
         KeyCode::Char('l') | KeyCode::Enter if !in_visual => {
             return list
                 .selected()

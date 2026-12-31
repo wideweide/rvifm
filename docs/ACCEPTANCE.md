@@ -3140,4 +3140,5 @@
 - [x] RL-0 `docs/REMOTE-CONTRACT.md` 已按用户全部裁决定稿：入口分离、三来源合并、字段与 `S` 排序、S1/S2/S3/S2'（查看区对齐 VIEW-CONTRACT）、`yy`/`yf`（按 protocol）/ `p`（按缓冲原来源预选）/ `e`、`d`/`dd` 删除配置 + `u` 全局撤销、F1 居中表单（文本输入优先）、`:` 屏蔽（A）与 `:remote user@ip` 临时连接（2026-12-31 完成）
 - [x] RL-1 `:remote` 无参进入远端列表，三来源合并 `toml > ssh > temp` 同名去重；列显示名称（别名或 IP）/来源/IP，无大小与日期；默认 `name↑`，`S` 排序弹窗 `n/N`/`i/I`/`p/P`/`s/S` 小写升序大写降序，状态栏 `REMOTE SEARCH`/`REMOTE NORMAL` 与右段排序指示/位置计数（TestBackend + L0 1377 lib + 14 CLI，2026-12-31 完成）
 - [x] RL-2 S2 Normal / S3 Visual / S2' 详情查看区对齐：`v` Visual、`t` 标记、`J`/`K`、两段式 `Esc`、`w` 开关与 `Tab` 切焦（`PreviewNav` 同源 `/` 搜索、`n/N`、`:N`、`yy`/`v`+`y`、`z M`/`zz`）；`yy` 会话内跨 tab 缓冲、`yf` 按 protocol 生成 URL；状态栏 `REMOTE VISUAL` / `REMOTE VIEW` 与选中/标记反馈（TestBackend + L0 1385 lib + 14 CLI，2026-12-31 完成）
-- [ ] RL-3..5 按 `REMOTE-CONTRACT` §7、§9–§12 实现 F1 表单与 `p`/`e`、保存目标多选/定位、`d`/`dd` 删除与 `u` 撤销、临时连接提升，同步 GUIDE/help 与 L0 全过（待验）
+- [x] RL-3 F1 居中表单（文本输入优先，`j/k` 仅目标区、`Space` 勾选）与 `p`/`e` 入口；`remotes.toml` + `~/.ssh/config` 多选保存（行级编辑保留其它条目与注释）、保存后定位新条目；`d`/`dd` 删除配置（确认框，仅本地配置）与 `u` 逆序撤销（全局撤销栈，批量删除/双目标保存各一条记录）（TestBackend + L0 1393 lib + 14 CLI，2026-12-31 完成）
+- [ ] RL-4..5 按 `REMOTE-CONTRACT` §9–§12 实现 `:remote user@ip` 临时连接、`temp` 条目与提升，同步 GUIDE/help 与 L0 全过（待验）
