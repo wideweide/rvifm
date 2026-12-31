@@ -288,6 +288,11 @@ fn remote_list_form_and_delete_confirm_render_as_centered_overlays() {
         "{joined}"
     );
     assert!(joined.contains("10.0.0.2"), "{joined}");
+    assert!(
+        joined.contains("remotes.toml") && joined.contains("~/.ssh/config"),
+        "{joined}"
+    );
+    assert!(joined.contains("├") && joined.contains("┴"), "{joined}");
 
     let mut msg = None;
     assert_eq!(
@@ -370,6 +375,57 @@ fn remote_list_selection_union_and_dd_vs_d_semantics() {
 }
 
 #[test]
+fn generic_form_mouse_hit_and_two_line_footer() {
+    let area = ratatui::layout::Rect::new(0, 0, 100, 30);
+    let mut f = crate::app::remote_form::RemoteFormState::blank();
+    let rows = f.form.rows.len();
+    let popup = crate::app::form::form_popup_rect(area, rows);
+    let inner = ratatui::widgets::Block::bordered()
+        .border_type(ratatui::widgets::BorderType::Rounded)
+        .inner(popup);
+    // 第一行输入区点击 → 激活焦点并进入 Insert
+    assert_eq!(
+        crate::app::form::form_hit(area, &f.form, inner.x + 20, inner.y),
+        Some(crate::app::form::FormMouseHit::Input(0))
+    );
+    // 两个保存目标各占一行，j/k 可分别命中
+    let first_target = crate::app::remote_form::FIELD_COUNT;
+    assert_eq!(
+        crate::app::form::form_hit(
+            area,
+            &f.form,
+            inner.x + 20,
+            inner.y + 2 * first_target as u16
+        ),
+        Some(crate::app::form::FormMouseHit::Toggle(first_target))
+    );
+    assert_eq!(
+        crate::app::form::form_hit(
+            area,
+            &f.form,
+            inner.x + 20,
+            inner.y + 2 * (first_target + 1) as u16
+        ),
+        Some(crate::app::form::FormMouseHit::Toggle(first_target + 1))
+    );
+    f.form.focus_input(0);
+    assert!(f.form.insert);
+    f.form.toggle(first_target + 1);
+    assert!(f.form.checked(first_target + 1));
+
+    let mut t = ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 30)).unwrap();
+    t.draw(|frame| crate::app::form::render_form(frame, "表单 [INSERT]", &f.form))
+        .unwrap();
+    let b = t.backend().buffer();
+    let text: String = (0..30)
+        .map(|y| (0..100).map(|x| b[(x, y)].symbol()).collect::<String>())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(text.contains("Normal:"), "{text}");
+    assert!(text.contains("Insert:"), "{text}");
+}
+
+#[test]
 fn remote_list_yank_preselects_persistent_sources() {
     let buf = crate::app::remote_list::RemoteYankBuffer::from_items(vec![
         item("temp", "10.0.0.9", RemoteSource::Temp),
@@ -378,20 +434,20 @@ fn remote_list_yank_preselects_persistent_sources() {
     let form = crate::app::remote_form::RemoteFormState::from_yank(Some(&buf));
     assert!(
         form.form.checked(
-            crate::app::remote_form::FIELD_COUNT,
-            crate::app::remote_form::TARGETS
-                .iter()
-                .position(|t| *t == crate::remote::config_write::SaveTarget::Ssh)
-                .unwrap()
+            crate::app::remote_form::FIELD_COUNT
+                + crate::app::remote_form::TARGETS
+                    .iter()
+                    .position(|t| *t == crate::remote::config_write::SaveTarget::Ssh)
+                    .unwrap()
         )
     );
     assert!(
         !form.form.checked(
-            crate::app::remote_form::FIELD_COUNT,
-            crate::app::remote_form::TARGETS
-                .iter()
-                .position(|t| *t == crate::remote::config_write::SaveTarget::Toml)
-                .unwrap()
+            crate::app::remote_form::FIELD_COUNT
+                + crate::app::remote_form::TARGETS
+                    .iter()
+                    .position(|t| *t == crate::remote::config_write::SaveTarget::Toml)
+                    .unwrap()
         )
     );
 }

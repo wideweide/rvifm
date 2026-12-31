@@ -61,22 +61,19 @@ impl RemoteFormState {
             .zip(fields)
             .map(|(label, value)| FormRow::Input { label, value })
             .collect();
-        rows.push(FormRow::Checkboxes {
-            label: "保存目标",
-            options: TARGET_LABELS.to_vec(),
-            selected: TARGETS
-                .iter()
-                .map(|t| {
-                    sources.iter().any(|s| {
-                        matches!(
-                            (s, t),
-                            (RemoteSource::Toml, SaveTarget::Toml)
-                                | (RemoteSource::Ssh, SaveTarget::Ssh)
-                        )
-                    })
-                })
-                .collect(),
-        });
+        for (i, target) in TARGETS.iter().enumerate() {
+            rows.push(FormRow::Toggle {
+                label: if i == 0 { "保存目标" } else { "" },
+                text: TARGET_LABELS[i],
+                checked: sources.iter().any(|s| {
+                    matches!(
+                        (s, target),
+                        (RemoteSource::Toml, SaveTarget::Toml)
+                            | (RemoteSource::Ssh, SaveTarget::Ssh)
+                    )
+                }),
+            });
+        }
         let mut form = FormState::new(rows);
         form.pos = initial_pos; // 打开表单时光标在别名末尾
         Self {
@@ -169,7 +166,7 @@ impl RemoteFormState {
         let targets: std::collections::BTreeSet<SaveTarget> = TARGETS
             .iter()
             .enumerate()
-            .filter(|(i, _)| self.form.checked(FIELD_COUNT, *i))
+            .filter(|(i, _)| self.form.checked(FIELD_COUNT + i))
             .map(|(_, t)| *t)
             .collect();
         if targets.is_empty() {

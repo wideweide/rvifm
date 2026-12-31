@@ -12,7 +12,7 @@ description = "SFTP 浏览、写操作与传输（需可达 SSH 主机）"
 id = "remote_list"
 prompt = "输入 `:remote` 回车。"
 requires = "sftp"
-expected = "打开远端配置列表（栏内面板）：合并 remotes.toml / ~/.ssh/config Host / 会话内 temp，同名 TOML 覆盖 ssh、temp 优先级最低；列为 名称（别名或 IP）/来源/IP；`/` 为 incsearch 高亮不缩减列表、`=` 为模式过滤，状态栏 REMOTE SEARCH/FILTER/NORMAL/VISUAL。"
+expected = "打开远端配置列表（栏内面板）：合并 remotes.toml / ~/.ssh/config Host / 会话内 temp，同名 TOML 覆盖 ssh、temp 优先级最低；列为 名称（别名或 IP）/来源/IP；`/` 为仅可见列 incsearch 高亮不缩减列表、`=` 为同范围模式过滤，状态栏 REMOTE SEARCH/FILTER/NORMAL/VISUAL。"
 
 [[items]]
 id = "remote_enter"
@@ -66,4 +66,4 @@ expected = "dd 单项、d 多选，复用目录列表共享确认框；删除的
 id = "remote_temp_connect"
 prompt = "输入 `:remote <user>@<ip>` 临时连接，退出后输入 `:remote` 查看列表。"
 requires = "sftp"
-expected = "立即显示连接过渡界面（别名 + braille spinner + 连接中…），后台连接成功后进入远端 VFS 并登记来源 temp 的会话内条目（名称显示 IP，不持久化）；对该条目按 `e` 选择保存目标即可提升为持久配置。"
+expected = "立即进入非弹出式内联过渡（顶部标题 name:/、首行别名 + braille spinner + 连接中…），后台连接不阻塞 gt/Tab，成功后进入远端 VFS 并登记来源 temp 的会话内条目（名称显示 IP，不持久化）；对该条目按 `e` 选择保存目标即可提升为持久配置。"

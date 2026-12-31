@@ -4214,12 +4214,7 @@ fn render_remote_form(
     } else {
         " [NORMAL]"
     };
-    crate::app::form::render_form(
-        frame,
-        &format!("{title}{mode_hint}"),
-        &form.form,
-        crate::app::form::footer_hints(),
-    );
+    crate::app::form::render_form(frame, &format!("{title}{mode_hint}"), &form.form);
 }
 
 /// REMOTE-CONTRACT §7.4：删除配置确认框（与目录列表共享 `confirm_text_lines` / `render_confirm_box`）。

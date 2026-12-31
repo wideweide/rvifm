@@ -1,19 +1,24 @@
-//! 通用表单编辑组件（REMOTE-UX-4）：表格线布局、vim Normal/Insert 分层、
-//! 仅输入区高亮（最小宽度）、Insert 闪烁光标与弹窗底栏按键提示。
+//! 通用表单编辑组件（REMOTE-UX-4 / REMOTE-UX-9）：灰色细闭合表格线、统一属性色、
+//! 输入框样式（焦点/非焦点背景）、vim Normal/Insert 分层、闪烁光标、两行底栏提示与鼠标点击。
 //!
 //! 供远端列表新增/编辑表单及未来其它表单对话框复用；不耦合具体业务字段。
 
 use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
-use ratatui::layout::Constraint;
-use ratatui::style::{Modifier, Style};
+use ratatui::layout::{Constraint, Rect};
+use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, BorderType, Clear, Paragraph};
 
-use crate::app::render::{pane_border_style, tutor_surface_style};
+use crate::app::render::{selected_row_style, tutor_surface_style};
 
 pub(crate) const MIN_INPUT_WIDTH: usize = 24;
 pub(crate) const LABEL_WIDTH: usize = 14;
+
+pub(crate) const FOOTER_HINTS: [&str; 2] = [
+    " Normal: j/k 移动  i 编辑  c 清空并编辑  d 清空字段  x 删光标字符  Space 勾选 ",
+    " Insert: 直接输入  Esc 回 Normal | Normal Esc / Ctrl-C 取消 | Enter 保存 ",
+];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum FormRow {
@@ -21,10 +26,10 @@ pub(crate) enum FormRow {
         label: &'static str,
         value: String,
     },
-    Checkboxes {
+    Toggle {
         label: &'static str,
-        options: Vec<&'static str>,
-        selected: Vec<bool>,
+        text: &'static str,
+        checked: bool,
     },
 }
 
@@ -39,14 +44,18 @@ pub(crate) enum FormOutcome {
     Submit,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FormMouseHit {
+    Input(usize),
+    Toggle(usize),
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct FormState {
     pub rows: Vec<FormRow>,
     pub cursor: usize,
     /// Input 行内文本光标（字符位置）。
     pub pos: usize,
-    /// Checkboxes 行内选项光标。
-    pub sub_cursor: usize,
     pub insert: bool,
 }
 
@@ -56,7 +65,6 @@ impl FormState {
             rows,
             cursor: 0,
             pos: 0,
-            sub_cursor: 0,
             insert: false,
         }
     }
@@ -75,11 +83,27 @@ impl FormState {
         }
     }
 
-    pub(crate) fn checked(&self, idx: usize, option: usize) -> bool {
+    pub(crate) fn checked(&self, idx: usize) -> bool {
         matches!(
             self.rows.get(idx),
-            Some(FormRow::Checkboxes { selected, .. }) if selected.get(option).copied().unwrap_or(false)
+            Some(FormRow::Toggle { checked: true, .. })
         )
+    }
+
+    pub(crate) fn toggle(&mut self, idx: usize) {
+        if let Some(FormRow::Toggle { checked, .. }) = self.rows.get_mut(idx) {
+            *checked = !*checked;
+            self.cursor = idx;
+            self.insert = false;
+        }
+    }
+
+    pub(crate) fn focus_input(&mut self, idx: usize) {
+        if let Some(FormRow::Input { value, .. }) = self.rows.get(idx) {
+            self.cursor = idx;
+            self.pos = value.chars().count();
+            self.insert = true;
+        }
     }
 
     fn clamp_cursors(&mut self) {
@@ -89,13 +113,7 @@ impl FormState {
             self.cursor = self.cursor.min(self.rows.len() - 1);
         }
         if let Some(text) = self.input() {
-            let len = text.chars().count();
-            self.pos = self.pos.min(len);
-        }
-        if let Some(FormRow::Checkboxes { options, .. }) = self.rows.get(self.cursor)
-            && !options.is_empty()
-        {
-            self.sub_cursor = self.sub_cursor.min(options.len() - 1);
+            self.pos = self.pos.min(text.chars().count());
         }
     }
 
@@ -233,11 +251,7 @@ impl FormState {
                 FormOutcome::None
             }
             KeyCode::Char(' ') => {
-                if let Some(FormRow::Checkboxes { selected, .. }) = self.rows.get_mut(self.cursor)
-                    && let Some(v) = selected.get_mut(self.sub_cursor)
-                {
-                    *v = !*v;
-                }
+                self.toggle(self.cursor);
                 FormOutcome::None
             }
             _ => FormOutcome::None,
@@ -245,7 +259,7 @@ impl FormState {
     }
 }
 
-/// Insert 态闪烁光标（约 530ms 亮 / 470ms 灭），无需事件循环额外字段。
+/// Insert 态闪烁光标（约 530ms 亮 / 470ms 灭）。
 fn cursor_visible() -> bool {
     use std::sync::OnceLock;
     use std::time::Instant;
@@ -254,114 +268,117 @@ fn cursor_visible() -> bool {
     origin.elapsed().as_millis() % 1000 < 530
 }
 
-/// 居中表格线表单弹窗（OV-1/2/4）：仅输入单元格高亮，底栏显示按键提示。
-pub(crate) fn render_form(frame: &mut Frame, title: &str, form: &FormState, hints: &str) {
-    let height = (form.rows.len() * 2 + 3)
-        .min(frame.area().height as usize)
-        .max(6) as u16;
-    let popup = crate::app::render::confirm_rect(frame.area(), height as usize);
+/// 渲染与鼠标命中共用的唯一弹窗几何（OVERLAY-CONTRACT OV-3）。
+pub(crate) fn form_popup_rect(area: Rect, row_count: usize) -> Rect {
+    let height = (row_count * 2 + 5).min(area.height as usize).max(6) as u16;
+    crate::app::render::confirm_rect(area, height as usize)
+}
+
+fn form_columns(inner_w: usize) -> (usize, usize) {
+    let left_w = LABEL_WIDTH
+        .min(inner_w.saturating_sub(MIN_INPUT_WIDTH + 3).max(4))
+        .max(4);
+    let right_w = inner_w.saturating_sub(left_w + 3).max(4);
+    (left_w, right_w)
+}
+
+/// 鼠标点击 → 命中输入行或保存目标行（与渲染同源几何）。
+pub(crate) fn form_hit(area: Rect, form: &FormState, col: u16, row: u16) -> Option<FormMouseHit> {
+    let popup = form_popup_rect(area, form.rows.len());
+    let block = Block::bordered()
+        .border_type(BorderType::Rounded)
+        .style(tutor_surface_style());
+    let inner = block.inner(popup);
+    let (left_w, _) = form_columns(inner.width as usize);
+    let y = row.checked_sub(inner.y)?;
+    if y % 2 != 0 {
+        return None;
+    }
+    let idx = (y / 2) as usize;
+    let row_spec = form.rows.get(idx)?;
+    // 点击输入区列（或行内非标签位置）均激活该行；保存目标行直接切换勾选。
+    let _ = col.checked_sub(inner.x + 1 + left_w as u16);
+    match row_spec {
+        FormRow::Input { .. } => Some(FormMouseHit::Input(idx)),
+        FormRow::Toggle { .. } => Some(FormMouseHit::Toggle(idx)),
+    }
+}
+
+/// 居中表格线表单弹窗（灰色细线闭合、统一属性色、输入框样式、两行底栏提示）。
+pub(crate) fn render_form(frame: &mut Frame, title: &str, form: &FormState) {
+    let popup = form_popup_rect(frame.area(), form.rows.len());
     let surface = tutor_surface_style();
-    let border = pane_border_style(true);
+    let thin_gray = Style::new().fg(Color::DarkGray);
     frame.render_widget(Clear, popup);
     frame.render_widget(Block::new().style(surface), popup);
 
     let block = Block::bordered()
         .border_type(BorderType::Rounded)
         .style(surface)
-        .border_style(border)
+        .border_style(thin_gray)
         .title(title.to_owned());
     let inner = block.inner(popup);
     frame.render_widget(block, popup);
     let [body, footer] =
-        ratatui::layout::Layout::vertical([Constraint::Min(1), Constraint::Length(1)]).areas(inner);
+        ratatui::layout::Layout::vertical([Constraint::Min(1), Constraint::Length(2)]).areas(inner);
 
-    let table_w = body.width as usize;
-    let label_w = LABEL_WIDTH.min(table_w.saturating_sub(MIN_INPUT_WIDTH + 4).max(4));
-    let value_w = table_w
-        .saturating_sub(label_w + 5)
-        .max(MIN_INPUT_WIDTH.min(table_w));
+    let (left_w, right_w) = form_columns(body.width as usize);
+    let cell_w = right_w.saturating_sub(2).max(1);
+    let sep = format!("├{}┼{}┤", "─".repeat(left_w), "─".repeat(right_w));
+    let close = format!("└{}┴{}┘", "─".repeat(left_w), "─".repeat(right_w));
+    let label_style = Style::new().fg(Color::Gray);
+
     let mut lines: Vec<Line<'static>> = Vec::new();
-    let sep = format!("├{}┼{}┤", "─".repeat(label_w + 2), "─".repeat(value_w + 2));
-
     for (idx, row) in form.rows.iter().enumerate() {
         let focused = idx == form.cursor;
-        let label = match row {
-            FormRow::Input { label, .. } | FormRow::Checkboxes { label, .. } => *label,
-        };
-        let label_cell = format!(" {label:<label_w$} ");
-        let (value_cell, value_style) = match row {
-            FormRow::Input { value, .. } => {
-                let chars: Vec<char> = value.chars().collect();
-                let mut shown: String = chars.iter().collect();
+        let (label, cell_text) = match row {
+            FormRow::Input { label, value } => {
+                let mut chars: Vec<char> = value.chars().collect();
                 if focused && form.insert && cursor_visible() {
-                    shown.insert(form.pos.min(chars.len()), '▋');
-                }
-                let pad = value_w.saturating_sub(shown.chars().count());
-                let cell = format!("{shown}{}", " ".repeat(pad));
-                let style = if focused {
-                    if form.insert {
-                        Style::new().add_modifier(Modifier::REVERSED | Modifier::BOLD)
+                    if form.pos < chars.len() {
+                        chars[form.pos] = '▋';
                     } else {
-                        Style::new().add_modifier(Modifier::UNDERLINED | Modifier::BOLD)
+                        chars.push('▋');
                     }
-                } else {
-                    Style::default()
-                };
-                (cell, style)
+                }
+                (*label, chars.into_iter().collect::<String>())
             }
-            FormRow::Checkboxes {
-                options, selected, ..
+            FormRow::Toggle {
+                label,
+                text,
+                checked,
             } => {
-                let parts: Vec<String> = options
-                    .iter()
-                    .enumerate()
-                    .map(|(i, opt)| {
-                        let mark = if selected.get(i).copied().unwrap_or(false) {
-                            "[x]"
-                        } else {
-                            "[ ]"
-                        };
-                        let arrow = if focused && i == form.sub_cursor {
-                            "▸"
-                        } else {
-                            " "
-                        };
-                        format!("{arrow}{mark} {opt}")
-                    })
-                    .collect();
-                let text = parts.join("  ");
-                let pad = value_w.saturating_sub(text.chars().count());
-                (
-                    format!("{text}{}", " ".repeat(pad)),
-                    if focused {
-                        Style::new().add_modifier(Modifier::UNDERLINED | Modifier::BOLD)
-                    } else {
-                        Style::default()
-                    },
-                )
+                let marker = if *checked { "[x]" } else { "[ ]" };
+                let arrow = if focused { "▸" } else { " " };
+                (*label, format!("{arrow} {marker} {text}"))
             }
         };
+        let pad = cell_w.saturating_sub(cell_text.chars().count());
+        let cell = format!(" {}{} ", cell_text, " ".repeat(pad));
+        // 焦点/非焦点输入区背景分别复用焦点栏/非焦点栏选中项样式。
+        let input_style = selected_row_style(focused);
         lines.push(Line::from(vec![
-            Span::from(format!("│{label_cell}│")),
-            Span::styled(value_cell, value_style),
-            Span::from("│"),
+            Span::styled("│", thin_gray),
+            Span::styled(format!(" {label:<left_w$} "), label_style),
+            Span::styled("│", thin_gray),
+            Span::styled(cell, input_style),
+            Span::styled("│", thin_gray),
         ]));
         if idx + 1 < form.rows.len() {
-            lines.push(Line::from(sep.clone()));
+            lines.push(Line::from(Span::styled(sep.clone(), thin_gray)));
+        } else {
+            lines.push(Line::from(Span::styled(close.clone(), thin_gray)));
         }
     }
     frame.render_widget(Paragraph::new(lines).style(surface), body);
-    frame.render_widget(
-        Paragraph::new(Line::from(hints.to_owned())).style(
-            Style::new()
-                .bg(ratatui::style::Color::DarkGray)
-                .fg(ratatui::style::Color::White),
-        ),
-        footer,
-    );
-}
-
-/// 供调用方构造底部按键提示（统一文案）。
-pub(crate) fn footer_hints() -> &'static str {
-    " Normal: j/k 移动  i 编辑  c 清空并编辑  d 清空字段  x 删光标字符  Space 勾选 | Insert: Esc 返回 | Enter 保存 | Esc/Ctrl-C 取消 "
+    let hints: Vec<Line<'static>> = FOOTER_HINTS
+        .iter()
+        .map(|h| {
+            Line::from(Span::styled(
+                crate::app::render::clip_name(h, footer.width as usize),
+                Style::new().bg(Color::DarkGray).fg(Color::White),
+            ))
+        })
+        .collect();
+    frame.render_widget(Paragraph::new(hints), footer);
 }

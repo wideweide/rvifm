@@ -6737,6 +6737,18 @@ fn run_with_initial_mode(
                         Err(e) => msg = Some(e),
                     }
                 }
+            } else if let InputMode::RemoteForm { form, .. } = &mut mode
+                && mouse.kind == MouseEventKind::Down(MouseButton::Left)
+            {
+                // REMOTE-UX-9：点击输入区激活焦点并进入 Insert，点击保存目标切换勾选。
+                if let Some(hit) =
+                    crate::app::form::form_hit(area, &form.form, mouse.column, mouse.row)
+                {
+                    match hit {
+                        crate::app::form::FormMouseHit::Input(idx) => form.form.focus_input(idx),
+                        crate::app::form::FormMouseHit::Toggle(idx) => form.form.toggle(idx),
+                    }
+                }
             } else if matches!(mode, InputMode::OpenMenu { .. }) {
                 // UX-FIX-1218：打开方式菜单覆盖层消费鼠标，不穿透到底层列表。
             } else if mouse.kind == MouseEventKind::Down(MouseButton::Right)

@@ -183,13 +183,14 @@ rvifm 帮助（vim 风格文件管理器）
                   合并 remotes.toml、~/.ssh/config Host 与会话内 temp，
                   TOML 覆盖同名 ssh，temp 优先级最低且不持久化）；
                   列为 名称（别名或 IP）/来源/IP，默认 name↑；
-                  列表键：j/k/gg/G/数字前缀、/ incsearch 高亮+n/N、
-                  = 模式过滤、v/t/J/K（t 整行标记）、w 详情+Tab
+                  列表键：j/k/gg/G/数字前缀、/ incsearch 仅可见列高亮+n/N、
+                  = 同范围模式过滤、v/t/J/K（t 整行标记）、w 详情+Tab
                   切焦（详情区对齐 VIEW 查看区）、S 排序（n/N 名称、i/I IP、
-                  p/P 端口、s/S 来源；小写升序大写降序）、l/Enter 连接过渡
-                  界面（braille spinner+连接中…，成功后进 VFS）、
-                  e 编辑/p 新增（Normal/Insert 分层表单：i/c/d/x、
-                  Esc 回 Normal 再 Esc 取消）、yy 内部复制配置、
+                  p/P 端口、s/S 来源；小写升序大写降序）、l/Enter 内联连接
+                  过渡（标题 name:/，首行 spinner+连接中…，不阻塞 gt/Tab）、
+                  e 编辑/p 新增（表格线 Normal/Insert 表单：j/k、
+                  i/c/d/x、Space 勾选两行目标、鼠标点击、Esc 回 Normal
+                  再 Esc 取消、底栏两行提示）、yy 内部复制配置、
                   yf 按 protocol 复制链接、dd 单项/d 多选删除本地配置
                   （共享确认框）、u 撤销、h/Esc 退出；: 在列表内屏蔽
   :remote <名>    进入已配置远端（~/.ssh/config 别名 + remotes.toml 覆盖）
