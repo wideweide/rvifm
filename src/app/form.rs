@@ -16,8 +16,8 @@ pub(crate) const MIN_INPUT_WIDTH: usize = 24;
 pub(crate) const LABEL_WIDTH: usize = 14;
 
 pub(crate) const FOOTER_HINTS: [&str; 2] = [
-    " Normal: j/k 移动  i 编辑  c 清空并编辑  d 清空字段  x 删光标字符  Space 勾选 ",
-    " Insert: 直接输入  Esc 回 Normal | Normal Esc / Ctrl-C 取消 | Enter 保存 ",
+    " Normal: j/k move  i edit  c clear+edit  d clear field  x delete char  Space toggle ",
+    " Insert: type  Esc -> Normal | Normal Esc / Ctrl-C cancel | Enter save ",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -270,16 +270,28 @@ fn cursor_visible() -> bool {
 
 /// 渲染与鼠标命中共用的唯一弹窗几何（OVERLAY-CONTRACT OV-3）。
 pub(crate) fn form_popup_rect(area: Rect, row_count: usize) -> Rect {
-    let height = (row_count * 2 + 5).min(area.height as usize).max(6) as u16;
-    crate::app::render::confirm_rect(area, height as usize)
+    let w = area.width.saturating_sub(4).clamp(24, 96);
+    let h = (row_count * 2 + 6).min(area.height as usize).max(6) as u16;
+    Rect {
+        x: area.x + area.width.saturating_sub(w) / 2,
+        y: area.y + area.height.saturating_sub(h) / 2,
+        width: w,
+        height: h,
+    }
 }
 
 fn form_columns(inner_w: usize) -> (usize, usize) {
+    // 行总宽 = 1(│) + (left_w+2) + 1(│) + (right_w+2) + 1(│) = left_w + right_w + 7
     let left_w = LABEL_WIDTH
-        .min(inner_w.saturating_sub(MIN_INPUT_WIDTH + 3).max(4))
+        .min(inner_w.saturating_sub(MIN_INPUT_WIDTH + 7).max(4))
         .max(4);
-    let right_w = inner_w.saturating_sub(left_w + 3).max(4);
+    let right_w = inner_w.saturating_sub(left_w + 7).max(4);
     (left_w, right_w)
+}
+
+fn pad_display(s: &str, width: usize) -> String {
+    let w = unicode_width::UnicodeWidthStr::width(s);
+    format!("{}{}", s, " ".repeat(width.saturating_sub(w)))
 }
 
 /// 鼠标点击 → 命中输入行或保存目标行（与渲染同源几何）。
@@ -290,7 +302,7 @@ pub(crate) fn form_hit(area: Rect, form: &FormState, col: u16, row: u16) -> Opti
         .style(tutor_surface_style());
     let inner = block.inner(popup);
     let (left_w, _) = form_columns(inner.width as usize);
-    let y = row.checked_sub(inner.y)?;
+    let y = row.checked_sub(inner.y + 2)?; // 跳过顶部空行 + 分隔线
     if y % 2 != 0 {
         return None;
     }
@@ -304,7 +316,7 @@ pub(crate) fn form_hit(area: Rect, form: &FormState, col: u16, row: u16) -> Opti
     }
 }
 
-/// 居中表格线表单弹窗（灰色细线闭合、统一属性色、输入框样式、两行底栏提示）。
+/// 居中表格线表单弹窗（灰色细闭合表格线、顶部空行、统一属性色、输入框样式、两行底栏）。
 pub(crate) fn render_form(frame: &mut Frame, title: &str, form: &FormState) {
     let popup = form_popup_rect(frame.area(), form.rows.len());
     let surface = tutor_surface_style();
@@ -323,23 +335,31 @@ pub(crate) fn render_form(frame: &mut Frame, title: &str, form: &FormState) {
         ratatui::layout::Layout::vertical([Constraint::Min(1), Constraint::Length(2)]).areas(inner);
 
     let (left_w, right_w) = form_columns(body.width as usize);
-    let cell_w = right_w.saturating_sub(2).max(1);
-    let sep = format!("├{}┼{}┤", "─".repeat(left_w), "─".repeat(right_w));
-    let close = format!("└{}┴{}┘", "─".repeat(left_w), "─".repeat(right_w));
+    let lcell = left_w + 2;
+    let rcell = right_w + 2;
+    let cell_w = right_w;
+    let sep = format!("├{}┼{}┤", "─".repeat(lcell), "─".repeat(rcell));
+    let close = format!("└{}┴{}┘", "─".repeat(lcell), "─".repeat(rcell));
     let label_style = Style::new().fg(Color::Gray);
 
     let mut lines: Vec<Line<'static>> = Vec::new();
+    // 顶部空行（带竖线），确保上方表格线与竖线闭合对齐。
+    lines.push(Line::from(vec![
+        Span::styled("│", thin_gray),
+        Span::styled(" ".repeat(lcell), thin_gray),
+        Span::styled("│", thin_gray),
+        Span::styled(" ".repeat(rcell), thin_gray),
+        Span::styled("│", thin_gray),
+    ]));
+    lines.push(Line::from(Span::styled(sep.clone(), thin_gray)));
     for (idx, row) in form.rows.iter().enumerate() {
         let focused = idx == form.cursor;
         let (label, cell_text) = match row {
             FormRow::Input { label, value } => {
                 let mut chars: Vec<char> = value.chars().collect();
+                // Insert 态以细光标 ▏ 插在字符前，不覆盖/遮挡已有字符。
                 if focused && form.insert && cursor_visible() {
-                    if form.pos < chars.len() {
-                        chars[form.pos] = '▋';
-                    } else {
-                        chars.push('▋');
-                    }
+                    chars.insert(form.pos.min(chars.len()), '▏');
                 }
                 (*label, chars.into_iter().collect::<String>())
             }
@@ -353,29 +373,55 @@ pub(crate) fn render_form(frame: &mut Frame, title: &str, form: &FormState) {
                 (*label, format!("{arrow} {marker} {text}"))
             }
         };
-        let pad = cell_w.saturating_sub(cell_text.chars().count());
-        let cell = format!(" {}{} ", cell_text, " ".repeat(pad));
-        // 焦点/非焦点输入区背景分别复用焦点栏/非焦点栏选中项样式。
+        let cell = format!(" {} ", pad_display(&cell_text, cell_w));
+        // 焦点/非焦点输入区背景复用焦点栏/非焦点栏选中项样式。
         let input_style = selected_row_style(focused);
         lines.push(Line::from(vec![
             Span::styled("│", thin_gray),
-            Span::styled(format!(" {label:<left_w$} "), label_style),
+            Span::styled(format!(" {} ", pad_display(label, left_w)), label_style),
             Span::styled("│", thin_gray),
             Span::styled(cell, input_style),
             Span::styled("│", thin_gray),
         ]));
-        if idx + 1 < form.rows.len() {
-            lines.push(Line::from(Span::styled(sep.clone(), thin_gray)));
-        } else {
-            lines.push(Line::from(Span::styled(close.clone(), thin_gray)));
-        }
+        lines.push(Line::from(Span::styled(
+            if idx + 1 == form.rows.len() {
+                close.clone()
+            } else {
+                sep.clone()
+            },
+            thin_gray,
+        )));
     }
     frame.render_widget(Paragraph::new(lines).style(surface), body);
+    let footer_w = footer.width as usize;
     let hints: Vec<Line<'static>> = FOOTER_HINTS
         .iter()
         .map(|h| {
+            let clipped = if unicode_width::UnicodeWidthStr::width(*h) <= footer_w {
+                (*h).to_owned()
+            } else {
+                let mut out = String::new();
+                let mut w = 0usize;
+                for c in h.chars() {
+                    let cw = unicode_width::UnicodeWidthChar::width(c).unwrap_or(0);
+                    if w + cw > footer_w {
+                        break;
+                    }
+                    out.push(c);
+                    w += cw;
+                }
+                out
+            };
             Line::from(Span::styled(
-                crate::app::render::clip_name(h, footer.width as usize),
+                format!(
+                    "{}{}",
+                    clipped,
+                    " ".repeat(
+                        footer_w.saturating_sub(unicode_width::UnicodeWidthStr::width(
+                            clipped.as_str()
+                        ))
+                    )
+                ),
                 Style::new().bg(Color::DarkGray).fg(Color::White),
             ))
         })

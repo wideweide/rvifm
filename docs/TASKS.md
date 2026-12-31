@@ -2995,3 +2995,8 @@
 
 - [x] FIX-ATTRS-PROGRESS-1-1 文档先行：SPEC / TASKS / ACCEPTANCE §323 登记仅挂起排序显示进度与完成清残留（见 SPEC FAP-1/2；2027-01-01 完成）
 - [x] FIX-ATTRS-PROGRESS-1-2 `drain_attrs_prefetch` 按 `pending_sort` 门控进度、完成清残留，补回归与 L0（见 SPEC FAP-1/2；2027-01-01 完成：1419 lib + 14 CLI）
+
+## FIX-REMOTE-UX-1 — 内联连接提示清理与表单视觉修正（2027-01-01 用户实测反馈；见 REMOTE-CONTRACT §5.1/§7.2）
+
+- [x] FIX-REMOTE-UX-1-1 内联连接成功/失败/取消时及时清理 `msg`，避免残留提示干扰目录浏览或退回 `:remote` 列表（FIX：根因 `is_persistent_status_msg` 将含「连接中/失败」的消息豁免 TTL 且旧消息未清；见 REMOTE-CONTRACT §5.1）
+- [x] FIX-REMOTE-UX-1-2 表单修正：顶部增加空行、按显示宽度对齐表格线、Insert 用细光标 `▏` 不覆盖字符、加宽弹窗与精简两行底栏提示（见 REMOTE-CONTRACT §7.2；2027-01-01 完成：L0 全过）

@@ -1771,16 +1771,17 @@ fn poll_remote_connecting(state: &mut AppState, msg: &mut Option<String>) -> Opt
             let result = exec::remote_enter(state, &name, &root);
             state.active_tab_mut().focus = saved_focus;
             state.active = saved_active;
-            match result {
-                Ok(()) => *msg = Some(format!("remote: 已进入 {name}（h 返回本地目录）")),
-                Err(e) => *msg = Some(e),
-            }
+            // REMOTE-UX-8：连接成功后立即清理进度提示，避免残留干扰目录浏览。
+            *msg = result.err();
             None
         }
         RemoteConnectResult::Fingerprint(fp) => {
             state.remote_connecting = None;
             match params {
-                Some(params) => Some(InputMode::RemoteFingerprint { name, params, fp }),
+                Some(params) => {
+                    *msg = None;
+                    Some(InputMode::RemoteFingerprint { name, params, fp })
+                }
                 None => {
                     *msg = Some(format!("remote: {fp}"));
                     None
@@ -1790,11 +1791,14 @@ fn poll_remote_connecting(state: &mut AppState, msg: &mut Option<String>) -> Opt
         RemoteConnectResult::Auth => {
             state.remote_connecting = None;
             match params {
-                Some(params) => Some(InputMode::RemotePass {
-                    name,
-                    params,
-                    input: String::new(),
-                }),
+                Some(params) => {
+                    *msg = None;
+                    Some(InputMode::RemotePass {
+                        name,
+                        params,
+                        input: String::new(),
+                    })
+                }
                 None => {
                     *msg = Some(format!("remote: 手机 {name} 未授权 USB 调试"));
                     None
@@ -4581,7 +4585,7 @@ fn run_with_initial_mode(
                             }
                             KeyCode::Esc | KeyCode::Char('h') if !ctrl => {
                                 state.remote_connecting = None;
-                                msg = Some("remote: 已取消连接".to_owned());
+                                msg = None;
                                 continue;
                             }
                             KeyCode::Enter if is_err => {
@@ -4596,7 +4600,11 @@ fn run_with_initial_mode(
                         remote_list::remote_select_key(&mut state, list, &mut msg, key, viewport_h);
                     match outcome {
                         remote_list::RemoteKeyOutcome::None => {}
-                        remote_list::RemoteKeyOutcome::Close => mode = InputMode::Normal,
+                        remote_list::RemoteKeyOutcome::Close => {
+                            state.remote_connecting = None;
+                            msg = None;
+                            mode = InputMode::Normal;
+                        }
                         remote_list::RemoteKeyOutcome::EnterSortDialog => {
                             mode = InputMode::RemoteSortDialog {
                                 cursor: 0,
@@ -4645,6 +4653,8 @@ fn run_with_initial_mode(
                             }
                         }
                         remote_list::RemoteKeyOutcome::EnterRemote(name) => {
+                            // REMOTE-UX-8：进入远端前清理旧进度/错误提示，杜绝残留干扰。
+                            msg = None;
                             if state.remote_sessions.contains_key(&name) {
                                 let root = list
                                     .items

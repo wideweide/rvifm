@@ -3212,3 +3212,8 @@
 
 - [x] FAP-1 常规目录加载（含 `dd` 删除后刷新）触发的后台元数据补齐不再显示「补齐元数据 k/n」或残留进度，条目元数据仍正常补齐（`fix_attrs_progress_1_silent_without_pending_sort`；2027-01-01 完成）
 - [x] FAP-2 `:sort size/mtime` 挂起排序的进度与「元数据补齐完成，已自动排序」不受影响；补回归与 L0 全过（`sort_prefetch_pending_sort_applied_after_background_fill`，1419 lib + 14 CLI；2027-01-01 完成）
+
+## 324. FIX-REMOTE-UX-1 — 内联连接提示清理与表单视觉修正（见 REMOTE-CONTRACT §5.1/§7.2）
+
+- [x] FIX-REMOTE-UX-1-1 连接成功、进入指纹/口令弹窗、失败退回与取消连接时清 `msg`，无「连接中/失败/已进入」残留干扰目录或 `:remote` 列表（2027-01-01 完成）
+- [x] FIX-REMOTE-UX-1-2 表单顶部空行、灰色细表格线按显示宽度闭合对齐、输入区与竖线间留 1 空格、Insert `▏` 细光标不覆盖字符、弹窗加宽且两行底栏提示完整显示（2027-01-01 完成）

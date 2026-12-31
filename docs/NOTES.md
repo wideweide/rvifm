@@ -5920,6 +5920,12 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 
 **REMOTE-UX-3 FIX 复现与根因（FIX 类文档先行）**：复现——`:remote dlt@127.0.0.1` 首连出现主机指纹提示，按 `y` 接受后连接成功但 TUI 整体布局错乱、上方标签栏消失。根因——`src/remote/sftp.rs:985/992/1008` 在 TUI 备用屏（`ratatui::init()` 已 `EnterAlternateScreen`）运行期间直接 `eprintln!` 写 stderr；首连写 known_hosts 的成功信息与多行主机密钥不匹配提示（`:1002` 含 `\n`）直接绘制/滚动备用屏缓冲，顶掉标签栏与列表。叠加：`InputMode::RemoteFingerprint` / `RemotePass` 无独立居中弹窗渲染（`render.rs:5990` 仅状态栏一行提示）。修复方向：移除生产路径 `eprintln!`，改为 `RemoteError` 携带可读消息由状态栏/弹窗呈现；指纹/口令改居中覆盖层（OV-1/2/4）。
 
+### 2027-01-01 FIX-REMOTE-UX-1 — 内联连接提示清理与表单视觉修正
+
+- **根因（FIX）**：`src/app/status_msg.rs::is_persistent_status_msg` 将含「连接中/失败」的消息豁免 3 秒 TTL；内联连接成功/失败后 `poll_remote_connecting` 与退回分支未清 `msg`（且取消时设置「已取消连接」），导致加载远端目录或退回 `:remote` 列表时残留提示。
+- **修复**：开始连接、连接成功、切指纹/口令弹窗、失败退回（`Enter`/`Esc`/`h`）、取消与退出远端列表均清 `msg = None`。
+- **表单视觉根因与修复**：CJK 标签用字符数而非显示宽度补白导致 `│` 右偏且输入背景越出右边框；Insert 光标 `▋` 覆盖光标处字符；`confirm_rect` 宽度上限 72 导致两行底栏截断。改为 `unicode_width` 显示宽度补白、顶部增加带竖线空行、输入区两侧各留 1 空格、Insert `▏` 细光标插入不覆盖字符、表单专属弹窗宽度 ≤96 且底栏改为精简 ASCII 两行。
+
 **REMOTE-UX-POLISH-7..10 落地（2026-12-31）**：`/` 与 `=` 统一仅检索可见列（名称/来源/IP，不含隐藏 user），匹配关键词在对应列以 `search`/`cur_search` 两级 token 高亮；连接过渡由弹出层改为非弹出式内联（顶部标题 `name:/`、`../` 首行 `braille_spinner(anim_elapsed_ms())` + 别名 + 连接中…），状态挂 `AppState::remote_connecting`，`force_redraw` 驱动动画，后台连接期间允许 `gt`/`Tab` 切标签/切栏且完成后在锚定 tab 加载 VFS；通用表单 `src/app/form.rs` 改灰色细闭合表格线、统一属性色、输入框复用 `selected_row_style(false/true)` 背景、保存目标每项一行、`form_popup_rect`/`form_hit` 单几何鼠标命中、两行底栏提示；L0 全过。
 
 **REMOTE-UX-1..6 落地（2026-12-31）**：`/` 改目录列表 incsearch（不缩减列表、两级 `search`/`cur_search` token、`n/N` occurrence 跳转），`=` 引入模式过滤与 `REMOTE FILTER` badge；t 标记整行 `selected_row_style`、并集去重计数，`dd` 单项/`d` 多选复用 `confirm_text_lines`/`render_confirm_box`；提取通用表单组件 `src/app/form.rs`（表格线、仅输入区最小宽高亮、Insert 闪烁光标、底栏提示、Normal/Insert 分层 `i`/`c`/`d`/`x`、两段式 Esc + Ctrl-C）；`RemoteConnecting` 过渡界面 + 后台 SFTP 连接通道；tutor 4 条过时描述同步（154 项不变）、GUIDE/help/STATUSLINE 同步；L0 全过。
