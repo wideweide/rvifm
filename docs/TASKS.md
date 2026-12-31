@@ -2958,3 +2958,8 @@
 
 - [x] MSG-TTL-1 文档先行：3 秒直接清空 + 焦点/标签切换即清 + 持续提示豁免，同步 STATUSLINE-CONTRACT §5 / SPEC SCROLL-FIX / LIST / SEARCH / COMMAND / NOTES / ACCEPTANCE（见 SPEC MSG-TTL 1；2026-12-31 完成）
 - [x] MSG-TTL-2 实现 3 秒直接清空、焦点/标签切换清瞬时提示与持续豁免，补 3 项回归与 L0（见 SPEC MSG-TTL 2；2026-12-31 完成：1399 lib + 14 CLI）
+
+## I18N-LANG-ARGS-1 — `:lang` 三参数候选与描述（2026-12-31 用户指令；见 SPEC / COMMAND-CONTRACT §5）
+
+- [x] I18N-LANG-ARGS-1 文档先行：SPEC / COMMAND-CONTRACT §5 登记 `zh-CN` / `en-US` / `auto` 三候选与描述，并在 NOTES 记录 CONFIRM 结论（见 SPEC I18N-LANG-ARGS-1；2026-12-31 完成）
+- [ ] I18N-LANG-ARGS-2 `CMD_ARG_SCHEMAS` 补 `lang` 三参数及描述、S4 回归与 L0（见 SPEC I18N-LANG-ARGS-1；待执行）

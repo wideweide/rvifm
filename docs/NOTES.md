@@ -5973,6 +5973,16 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **`..` 行搜索**：放行 `:grep` + `:find`（推荐方案），`..` 虚拟行与写操作/`replace` 守卫不变。
 - **状态栏提示**：约 3 秒**直接清空**（推荐方案），并触发一次重绘；焦点/标签切换清除瞬时提示；进度/错误等持续提示豁免；复用主循环 `Instant`，不引入定时器框架。
 
+### 2026-12-31 `:lang` 参数候选与 `[sort: ...]` 提示核查（CONFIRM，未改代码）
+
+**`:lang` 参数候选（FEAT，用户指令）**：`src/app/exec.rs:3366` `CMD_ARG_SCHEMAS` 现覆盖 8 个内部命令，`:lang` 缺项导致 S4 参数面板显示「无参数信息」；按指令补 `lang` 的 `zh-CN` / `en-US` / `auto` 三个候选及描述，文档先行登记 SPEC I18N-LANG-ARGS-1、COMMAND-CONTRACT §5、TASKS / ACCEPTANCE §318。
+
+**`[sort: ext asc]` 提示（CONFIRM：bug，建议去除，待用户确认）**：
+- 复现：`gt` 切到含左栏 `ext asc` 排序的标签后，状态栏模式 badge 后方常驻 `[sort: ext asc]`。
+- 根因：`src/app/render.rs:6311-6323` Normal 模式中段直接渲染 `&tab.sort`（**恒为左 pane** 的排序 spec，与 `tab.focus` 无关），且它不属于 `msg`，MSG-TTL 3 秒过期对其无效。而状态栏右段 `statusline_file_info_span`（`render.rs:3457` → `statusline_sort_prefix`，`:3573-3598`）已通过 `tab.focused_sort()` 按**焦点 pane** 统一显示首个排序字段与方向（如 `ext↑ 3/12`）；pane 标题栏也显示 `name↑`（STATUSLINE-CONTRACT §2）。
+- 文档核对：`STATUS-HINT-AUDIT`（`b40a2d2`）曾把 `[sort: name asc]` 归类为「保留：状态/筛选/排序反馈」，当时尚无 MSG-TTL，也未发现它固定取左栏；现行 `STATUSLINE-CONTRACT` §5 中段优先级表与 `SPEC` 均未要求该段，属无契约依据的残留。
+- 意见：**可去除**，且建议去除——它对右栏聚焦时给出错误排序、切标签后与焦点栏不一致、且永久常驻，正是用户指出的冗余/误导。唯一损失是多字段排序（`:sort name,size desc`）在右段只显示首个字段；若需要保留完整多字段信息，可把 `statusline_sort_prefix` 扩展为紧凑多字段（如 `name↑,size↓`）或改为 `:sort` 后的 3 秒瞬时 `msg`（纳入 MSG-TTL），二者都不必恢复中段常驻 `[sort: ...]`。等用户拍板后再决定是否实施及是否补多字段显示。
+
 **MSG-TTL 落地（2026-12-31）**：新增 `src/app/status_msg.rs` 的 `StatusMessageState`（纯逻辑、测试以 `Instant` 注入，无需终端）：3 秒直接清空，到期使 `msg` 变化从而经既有 `msg_changed`/`idle_skip` 恰触发一次重绘；焦点/标签上下文变化立即清除瞬时提示、保留持续提示；命令错误分支显式 `mark_persistent()`，其余按 `is_persistent_status_msg` 文本谓词豁免（归档状态、后台搜索/索引/连接/传输、失败/错误/不支持/未知/只读/仅导航/用法/替换进度）。既有 `LIST`/`SEARCH`/`COMMAND` 契约中未落地的 1.5s / 下一次按键清除文案统一到 STATUSLINE-CONTRACT §5 的 3 秒 TTL；L0 1399 lib + 14 CLI 全绿。
 
 **GREP-PARENT-1 落地（2026-12-31）**：`src/app/exec.rs:4007-4021` 守卫白名单加入 `grep`/`find`（只读搜索），`src/app/scope.rs` 普通目录列表分支按焦点 pane 的 `on_parent_row` 提前返回 `GrepScope::Dir(base)`，避免既有 `visual`/`tags` 在 `..` 行误把选区当检索根；`scope1_grep_parent_row_is_never_a_search_root` 改写为 `grep_parent_1_readonly_search_on_parent_row_uses_current_dir`，断言结果全部落在当前目录内、`:find` 放行而 `:replace` 仍拒。L0 1396 lib + 14 CLI 全绿。

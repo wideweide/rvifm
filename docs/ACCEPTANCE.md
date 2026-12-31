@@ -3175,3 +3175,8 @@
 
 - [x] MT-1 `SM`「已排序: 修改时间 desc」等瞬时提示约 3 秒后直接清空并触发一次重绘；`Tab`/`Space`/`gt` 切换后立即清除瞬时提示（`msg_ttl_expires_after_three_seconds_and_clears_once`、`msg_ttl_new_message_restarts_timer_and_context_switch_clears_transient`；2026-12-31 完成）
 - [x] MT-2 归档索引/后台搜索/进度/错误等持续提示豁免；新提示立即覆盖并重计 TTL；不引入定时器框架、不改三段式布局与 `[ui] statusline_cmd`；契约 TTL 文案统一、回归与 L0 全过（`msg_ttl_persistent_messages_survive_timeout_and_context_switch`，1399 lib + 14 CLI；2026-12-31 完成）
+
+## 318. I18N-LANG-ARGS-1 — `:lang` 三参数候选与描述（见 SPEC I18N-LANG-ARGS-1 / COMMAND-CONTRACT §5）
+
+- [ ] I18N-LANG-ARGS-1 `:lang` 的 S4 参数面板直接列出 `zh-CN` / `en-US` / `auto` 三项及各自描述，无外部 `--help` 依赖，不改变热切换与持久化（待验）
+- [ ] I18N-LANG-ARGS-2 静态 Schema 与 `build_arg_state("lang", false)` 回归通过，L0 全过（待验）

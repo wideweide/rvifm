@@ -5253,13 +5253,19 @@ append_rules = [
 
 **MUST**
 
-1. **IC-1 内部命令与热切换**：新增 `:lang [zh-CN|en-US|auto]`（无参等同 `auto`），全局命令，不受 `..` 行 / 结果视图 / 树视图守卫限制；参数为可用 locale 时立即 `rust_i18n::set_locale` 热切换并刷新文案，状态栏给出可读反馈；`auto` 或无参清除显式选择并回到 `LC_ALL` > `LANG` > `zh-CN` 自动选择；未知 locale 给可读错误（列出可用语言），不 panic、不改当前语言；同步 `COMMAND-CONTRACT.md` §5、GUIDE、README、`src/app/help.txt` 与 tutor 覆盖。
+1. **IC-1 内部命令与热切换**：新增 `:lang [zh-CN|en-US|auto]`（无参等同 `auto`），全局命令，不受 `..` 行 / 结果视图 / 树视图守卫限制；S4 参数面板（`CMD_ARG_SCHEMAS`）直接给出 3 个可选参数及描述（`zh-CN` 中文、`en-US` 英文、`auto` 回到系统语言自动选择，见 I18N-LANG-ARGS-1）；参数为可用 locale 时立即 `rust_i18n::set_locale` 热切换并刷新文案，状态栏给出可读反馈；`auto` 或无参清除显式选择并回到 `LC_ALL` > `LANG` > `zh-CN` 自动选择；未知 locale 给可读错误（列出可用语言），不 panic、不改当前语言；同步 `COMMAND-CONTRACT.md` §5、GUIDE、README、`src/app/help.txt` 与 tutor 覆盖。
 2. **IC-2 移除配置项与持久化**：移除 `UiConfig::language`、`language_or_default()`、`assets/config.default.toml` 中的 `language` 行及相关文档说明；命令显式选择的语言持久化在配置目录独立 `locale.toml`（`language = "<tag>"`，仅存命令选择，不写回 `config.toml`），`auto`/无参删除该文件；启动按「`locale.toml` 显式选择 > `LC_ALL` > `LANG` > `zh-CN`」解析，新会话沿用；缺译回退链与状态栏英文大写模式名不变。
 3. **IC-3 回归与门禁**：覆盖语言解析、热切换、持久化/自动回退、错误分支与 `[ui] language` 忽略的自动化测试；`COMMAND_NAMES` 与 `doc_metrics.py` 命令覆盖计数同步；L0 全过。
 
 **SIMPLIFIED**：仅热切换已外置的 UI / tutor 文案，未迁移硬编码文案仍按既有回退策略；新增语言仍=新增 `locales/*.toml` 资源并重编译。
 
 **OUT_OF_SCOPE**：不引入 gettext 运行时或自动翻译未迁移 UI 文案；不把英文派生文档作为验收依据；不改变键位与状态栏模式名映射；不在 `config.toml` 保留 `[ui] language` 兼容开关。
+
+## I18N-LANG-ARGS-1 — `:lang` 三参数候选与描述（2026-12-31 用户指令；见 COMMAND-CONTRACT §5）
+
+**MUST**：在 `CMD_ARG_SCHEMAS` 登记 `lang`，S4 参数面板直接给出 3 个可选参数及描述：`zh-CN`（中文，默认与唯一事实源）、`en-US`（英文，派生初稿）、`auto`（回到系统语言自动选择，与无参同义）；`Enter` 填充选中值并留空格、再次回车执行；补静态 Schema 与 `build_arg_state` 回归，L0 全过。
+
+**OUT_OF_SCOPE**：不新增运行时动态语言枚举或外部 `--help` 解析；不改变 `:lang` 热切换与持久化语义。
 
 ## GREP-PARENT-1 — `..` 行允许只读搜索（2026-12-31 用户反馈蒸馏；待确认）
 
