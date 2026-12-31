@@ -107,7 +107,7 @@
 |---|---|---|---|
 | S0 | `:remote` | S1 | 打开远端列表；首次进入 query 为空（不自动进入 S2） |
 | S0 | `:remote <name>` / `:remote user@ip` | S0（远端 VFS） | 直接进入远端浏览，不打开列表（`user@ip` 同时登记 `temp` 行，§9） |
-| S1 | `Enter` | T1 | 对当前高亮条目进入连接过渡界面（§5.1 T1）；搜索高亮不缩减列表 |
+| S1 | `Enter` | S2 | 提交 query 并保留当前匹配位置（目录列表 `/` 语义；搜索不缩减列表）；进入 VFS 仍用 S2 `l`/`Enter` |
 | S1 | `Esc` | S2 | 保留 query 进入列表浏览（FIND-UNIFY：`SEARCH-CONTRACT` §3.1） |
 | S1 | `Ctrl-C` | S0 | 取消并退出远端列表 |
 | S2 | `/` | S1 | 回到输入态，保留上次 query 可编辑 |
@@ -117,7 +117,7 @@
 | S2' | `Tab` | S2 | 焦点切回远端列表；Visual 选区保留 |
 | S2' | `Esc` / `w` | S2 | 关闭详情区，焦点回列表（显式查看内搜索已提交 query 时 `Esc` 先清 query/高亮并保留查看区，再次 `Esc` 关闭，对齐 `VIEW-CONTRACT` §3.3） |
 | S3 | `v` / `Esc` | S2 | 退出 Visual，清空选区，tags 保留（`LIST-CONTRACT` §3.1） |
-| S2 | `Esc` | S2（有 Visual/tags 时）→ S0（无选区时） | 两段式退出，对齐 `SA1-FOLLOWUP-1` / `LIST-CONTRACT` §3.5 |
+| S2 | `Esc` | S2（有 Visual/tags/搜索/过滤时清空）→ S0（无上述状态时） | 两段式退出，清空 Visual/tags/搜索高亮与 `=` 过滤，对齐 `UX-FIX-1218/1219` / `LIST-CONTRACT` §3.5 |
 | S2 / S3 | `Ctrl-C` | S0 | 直接取消并退出，清临时选区/tags/query |
 | S2 | `S` | S4 | 打开排序弹窗（§3.1） |
 | S4 | 单键 / `Enter` | S2 | 应用排序规格并关闭弹窗 |
@@ -139,7 +139,7 @@
 |---|---|
 | 可打印字符 / 退格 | 实时按 smart-case 子串匹配 **名称 + IP + 来源 + user** 并高亮所有匹配（`search` / `cur_search` 两级 token，**不缩减列表**）；从当前位置环绕定位首个匹配并 sticky 滚入视口 |
 | `↑` / `↓` / `Ctrl-J` / `Ctrl-K` / `Tab` / `Shift-Tab` | 在完整列表中上下移动高亮，不改变输入 |
-| `Enter` | 进入当前高亮条目 VFS 的过渡界面（§5.1、T1）；无匹配时仍进入当前高亮条目（与目录列表一致，搜索高亮不缩减列表） |
+| `Enter` | 提交 query 回 S2（保留高亮与当前位置，对齐目录列表 `/`；进入 VFS 在 S2 用 `l`/`Enter`） |
 | `Esc` | 进入 S2，保留 query 与当前匹配位置（已提交搜索高亮保留，下一次 Normal `Esc` 清除） |
 | `Ctrl-C` | 清空搜索并退出回 S0 |
 

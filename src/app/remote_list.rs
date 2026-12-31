@@ -17,17 +17,37 @@ pub(crate) enum RemoteSearchState {
     Normal {
         query: String,
     },
+    FilterInput {
+        query: String,
+    },
+    Filtered {
+        query: String,
+    },
 }
 
 impl RemoteSearchState {
     pub(crate) fn is_input(&self) -> bool {
-        matches!(self, Self::Input { .. })
+        matches!(self, Self::Input { .. } | Self::FilterInput { .. })
     }
 
+    pub(crate) fn is_search(&self) -> bool {
+        matches!(self, Self::Input { .. } | Self::Normal { .. })
+    }
+
+    /// 当前 `/` 搜索 query（incsearch，不缩减列表）。
     pub(crate) fn query(&self) -> Option<&str> {
         match self {
             Self::Off => None,
             Self::Input { query } | Self::Normal { query } => Some(query),
+            Self::FilterInput { .. } | Self::Filtered { .. } => None,
+        }
+    }
+
+    /// 当前 `=` 模式过滤 query（缩减列表）。
+    pub(crate) fn filter_query(&self) -> Option<&str> {
+        match self {
+            Self::FilterInput { query } | Self::Filtered { query } => Some(query),
+            _ => None,
         }
     }
 }
@@ -223,6 +243,8 @@ pub(crate) struct RemoteListState {
     pub tags: BTreeSet<String>,
     /// `y` 两键前缀。
     pub y_pending: bool,
+    /// 当前 `/` 搜索匹配序号（visible 下标集合中的位置）。
+    pub search_match_index: usize,
     pub preview: RemotePreviewState,
 }
 
@@ -236,13 +258,13 @@ impl RemoteListState {
         }
     }
 
+    /// `=` 模式过滤才缩减列表；`/` 搜索仅高亮，不缩减（对齐目录列表）。
     pub(crate) fn visible_indices(&self) -> Vec<usize> {
         let q = self
             .search
-            .query()
+            .filter_query()
             .map(str::trim)
-            .filter(|q| !q.is_empty())
-            .map(|q| q.to_lowercase());
+            .filter(|q| !q.is_empty());
         let Some(q) = q else {
             return (0..self.items.len()).collect();
         };
@@ -250,27 +272,73 @@ impl RemoteListState {
             .iter()
             .enumerate()
             .filter(|(_, it)| {
-                let hay = format!(
-                    "{} {} {} {}",
-                    it.display_name(),
-                    it.host,
-                    it.source.label(),
-                    it.user.as_deref().unwrap_or("")
-                )
-                .to_lowercase();
-                hay.contains(&q)
+                crate::tab::filter_matches(q, it.display_name())
+                    || crate::tab::filter_matches(q, &it.host)
+                    || crate::tab::filter_matches(q, it.source.label())
+                    || it
+                        .user
+                        .as_deref()
+                        .is_some_and(|u| crate::tab::filter_matches(q, u))
             })
             .map(|(i, _)| i)
             .collect()
     }
 
+    /// 行文本（用于 `/` 搜索匹配与高亮）。
+    pub(crate) fn row_text(it: &RemoteListItem) -> String {
+        format!(
+            "{} {} {} {}",
+            it.display_name(),
+            it.host,
+            it.source.label(),
+            it.user.as_deref().unwrap_or("")
+        )
+    }
+
+    /// `/` 搜索在可见列表中的匹配位置（visible 下标）。
+    pub(crate) fn search_matches(&self) -> Vec<usize> {
+        let Some(q) = self.search.query().map(str::trim).filter(|q| !q.is_empty()) else {
+            return Vec::new();
+        };
+        let q = q.to_lowercase();
+        let visible = self.visible_indices();
+        visible
+            .iter()
+            .enumerate()
+            .filter(|&(_, idx)| {
+                self.items
+                    .get(*idx)
+                    .is_some_and(|it| Self::row_text(it).to_lowercase().contains(&q))
+            })
+            .map(|(pos, _)| pos)
+            .collect()
+    }
+
     pub(crate) fn search_status(&self) -> (usize, usize) {
-        let total = self.visible_indices().len();
-        if total == 0 {
-            (0, 0)
-        } else {
-            (self.cursor.saturating_add(1).min(total), total)
+        if self.search.filter_query().is_some() {
+            let total = self.visible_indices().len();
+            return if total == 0 {
+                (0, 0)
+            } else {
+                (self.cursor.saturating_add(1).min(total), total)
+            };
         }
+        if self.search.query().is_some() {
+            let matches = self.search_matches();
+            let total = matches.len();
+            return if total == 0 {
+                (0, 0)
+            } else {
+                (self.search_match_index.saturating_add(1).min(total), total)
+            };
+        }
+        (0, 0)
+    }
+
+    /// 当前光标是否处于 `/` 搜索的当前匹配（两级高亮 `cur_search`）。
+    pub(crate) fn current_match_pos(&self) -> Option<usize> {
+        let matches = self.search_matches();
+        matches.get(self.search_match_index).copied()
     }
 
     pub(crate) fn selected(&self) -> Option<&RemoteListItem> {
@@ -535,6 +603,35 @@ fn jump_to(list: &mut RemoteListState, index: usize, viewport_h: u16) {
     }
 }
 
+/// `/` incsearch：从当前光标环绕定位首个匹配，并设 `search_match_index`。
+fn incsearch_jump(list: &mut RemoteListState, viewport_h: u16) {
+    let matches = list.search_matches();
+    if matches.is_empty() {
+        list.search_match_index = 0;
+        return;
+    }
+    let pos = matches.iter().position(|&p| p >= list.cursor).unwrap_or(0);
+    list.search_match_index = pos;
+    jump_to(list, matches[pos], viewport_h);
+}
+
+/// `n`/`N` 按 occurrence 跳转（sticky 视口，支持数字前缀）。
+fn jump_match(list: &mut RemoteListState, forward: bool, count: usize, viewport_h: u16) {
+    let matches = list.search_matches();
+    if matches.is_empty() {
+        return;
+    }
+    let len = matches.len();
+    let cur = list.search_match_index.min(len - 1);
+    let next = if forward {
+        (cur + count).rem_euclid(len)
+    } else {
+        (cur as isize - count as isize).rem_euclid(len as isize) as usize
+    };
+    list.search_match_index = next;
+    jump_to(list, matches[next], viewport_h);
+}
+
 /// REMOTE-CONTRACT §5.2/§5.3：S1/S2/S3/S2' 键位处理（含 yy/yf/Visual/tags/详情区）。
 pub(crate) fn remote_select_key(
     state: &mut AppState,
@@ -604,22 +701,45 @@ pub(crate) fn remote_select_key(
             }
         }
     }
-    // S1：输入态（所有可打印字符均作查询输入，含 j/k）。
+    // S1（`/` incsearch）/ F1'（`=` 模式过滤）输入态。
     if list.search.is_input() {
+        let is_filter = matches!(list.search, RemoteSearchState::FilterInput { .. });
         match key.code {
             KeyCode::Esc => {
-                list.search = RemoteSearchState::Normal {
-                    query: list.search.query().unwrap_or("").to_owned(),
-                };
+                if is_filter {
+                    let prev = list.selected().map(|it| it.name.clone());
+                    list.search = RemoteSearchState::Off;
+                    list.clamp_cursor();
+                    if let Some(name) = prev
+                        && let Some(pos) = list
+                            .visible_indices()
+                            .iter()
+                            .position(|&idx| list.items[idx].name == name)
+                    {
+                        list.cursor = pos;
+                    }
+                } else {
+                    list.search = RemoteSearchState::Normal {
+                        query: list.search.query().unwrap_or("").to_owned(),
+                    };
+                }
                 return RemoteKeyOutcome::None;
             }
             KeyCode::Char('c') if ctrl => return RemoteKeyOutcome::Close,
             KeyCode::Backspace => {
-                if let RemoteSearchState::Input { query } = &mut list.search {
-                    query.pop();
+                match &mut list.search {
+                    RemoteSearchState::Input { query }
+                    | RemoteSearchState::FilterInput { query } => {
+                        query.pop();
+                    }
+                    _ => {}
                 }
-                list.cursor = 0;
-                list.scroll = 0;
+                if is_filter {
+                    list.cursor = 0;
+                    list.scroll = 0;
+                } else {
+                    incsearch_jump(list, viewport_h);
+                }
                 return RemoteKeyOutcome::None;
             }
             KeyCode::Up | KeyCode::BackTab => {
@@ -631,20 +751,32 @@ pub(crate) fn remote_select_key(
                 return RemoteKeyOutcome::None;
             }
             KeyCode::Enter => {
-                return list
-                    .selected()
-                    .map(|it| RemoteKeyOutcome::EnterRemote(it.name.clone()))
-                    .unwrap_or_else(|| {
-                        *msg = Some("remote: 无匹配条目".to_owned());
-                        RemoteKeyOutcome::None
-                    });
+                list.search = if is_filter {
+                    RemoteSearchState::Filtered {
+                        query: list.search.filter_query().unwrap_or("").to_owned(),
+                    }
+                } else {
+                    RemoteSearchState::Normal {
+                        query: list.search.query().unwrap_or("").to_owned(),
+                    }
+                };
+                list.clamp_cursor();
+                return RemoteKeyOutcome::None;
             }
             KeyCode::Char(c) if !ctrl => {
-                if let RemoteSearchState::Input { query } = &mut list.search {
-                    query.push(c);
+                match &mut list.search {
+                    RemoteSearchState::Input { query }
+                    | RemoteSearchState::FilterInput { query } => {
+                        query.push(c);
+                    }
+                    _ => {}
                 }
-                list.cursor = 0;
-                list.scroll = 0;
+                if is_filter {
+                    list.cursor = 0;
+                    list.scroll = 0;
+                } else {
+                    incsearch_jump(list, viewport_h);
+                }
                 return RemoteKeyOutcome::None;
             }
             _ => return RemoteKeyOutcome::None,
@@ -776,16 +908,23 @@ pub(crate) fn remote_select_key(
         KeyCode::Char('/') if !ctrl => {
             let query = list.search.query().unwrap_or("").to_owned();
             list.search = RemoteSearchState::Input { query };
+            list.visual = None;
+            if list.search.query().is_some_and(|q| !q.trim().is_empty()) {
+                incsearch_jump(list, viewport_h);
+            }
+        }
+        KeyCode::Char('=') if !ctrl => {
+            let query = list.search.filter_query().unwrap_or("").to_owned();
+            list.search = RemoteSearchState::FilterInput { query };
             list.cursor = 0;
             list.scroll = 0;
             list.visual = None;
         }
         KeyCode::Char('n') | KeyCode::Char('N') if !ctrl => {
-            let total = list.visible_indices().len();
-            if total > 0 {
-                let forward = key.code == KeyCode::Char('n');
-                let step = count as isize * if forward { 1 } else { -1 };
-                list.cursor = ((list.cursor as isize + step).rem_euclid(total as isize)) as usize;
+            if list.search.is_search() {
+                jump_match(list, key.code == KeyCode::Char('n'), count, viewport_h);
+            } else {
+                *msg = Some("remote: 未设置搜索词（先用 / 搜索）".to_owned());
             }
         }
         KeyCode::Char('w') if !ctrl && !in_visual => {
@@ -827,10 +966,20 @@ pub(crate) fn remote_select_key(
             *msg = Some("remote: 已忽略 : 命令，请先 Esc 退出远端列表".to_owned());
         }
         KeyCode::Esc => {
+            let has_query = list.search.query().is_some()
+                || list
+                    .search
+                    .filter_query()
+                    .is_some_and(|q| !q.trim().is_empty());
             if in_visual {
                 list.visual = None;
-            } else if list.selection_count() > 0 {
+            } else if list.selection_count() > 0 || has_query {
                 list.clear_selection();
+                if has_query {
+                    list.search = RemoteSearchState::Off;
+                    list.search_match_index = 0;
+                    list.clamp_cursor();
+                }
             } else {
                 return RemoteKeyOutcome::Close;
             }
@@ -966,7 +1115,7 @@ mod tests {
     }
 
     #[test]
-    fn remote_list_search_filters_name_ip_source_user() {
+    fn remote_list_slash_incsearch_does_not_shrink_and_equals_filter_does() {
         let mut st = RemoteListState::new(vec![
             item("prod", "10.0.0.1", None, RemoteSource::Toml),
             item("10.0.0.2", "10.0.0.2", None, RemoteSource::Temp),
@@ -974,9 +1123,15 @@ mod tests {
         st.search = RemoteSearchState::Input {
             query: "temp".to_owned(),
         };
+        // `/` 搜索仅高亮匹配，不缩减列表；temp 条目 index=0。
+        assert_eq!(st.visible_indices(), vec![0, 1]);
+        assert_eq!(st.search_matches(), vec![0]);
+        st.search = RemoteSearchState::FilterInput {
+            query: "temp".to_owned(),
+        };
         assert_eq!(st.visible_indices(), vec![0]);
-        st.search = RemoteSearchState::Input {
-            query: "10.0.0.1".to_owned(),
+        st.search = RemoteSearchState::FilterInput {
+            query: "prod*".to_owned(),
         };
         assert_eq!(st.visible_indices(), vec![1]);
     }

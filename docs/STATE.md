@@ -4,10 +4,10 @@
 
 - **更新时间**：2026-12-31（SINGLE-SEARCH-1 3/3 完成；已同步上游 REMOTE-LIST 1–5；补记 TOML-HL-1 真实终端人工验证通过）
 - **完成口径**：任务列表清空指 `docs/TASKS.md` 中全部任务勾选或明确 `deferred`（AGENTS §3 停止条件 4）；此时输出收尾报告并停止，不自动 bump/tag/Release/publish（SPEC REL-8）。M0–M126 及此前维护批次已完成关闭；**v1.7.0 已发布（GitHub Release 三 musl 归档 + SHA256SUMS，2026-12-25；crates.io 仍停 1.6.0）**。
-- **当前阶段**：**REMOTE-UX 实测调整中（1/6）**（`REMOTE-UX-3` 指纹确认布局修复已落地；SINGLE-SEARCH-1、REMOTE-LIST 1 契约 + 5 实现、M0–M126 及此前批次均已关闭，详见 TASKS / NOTES / git log）。
+- **当前阶段**：**REMOTE-UX 实测调整中（2/6）**（`REMOTE-UX-3` 布局修复、`REMOTE-UX-1` `/` incsearch 与 `=` 过滤已落地；SINGLE-SEARCH-1、REMOTE-LIST 1 契约 + 5 实现、M0–M126 及此前批次均已关闭，详见 TASKS / NOTES / git log）。
 - **已完成**：REMOTE-CONTRACT-0、REMOTE-LIST-1…5（远端列表全流程 + i18n/tutor/手册同步，14 模块 154 项、63/67=94.0%）；SINGLE-SEARCH-1（3/3，5 项单栏/双栏回归）；此前 TOML-HL-1、CMD-UX-A + B1/B2/B3、ANDROID-TERMUX-1、I18N-RT 1–5、TUTOR-COVER 1–5 等；最近全量 L0 见本文件门禁行。
-- **当前任务**：`REMOTE-UX-1` `/` 目录列表 incsearch（不缩减列表）+ `=` 模式过滤与两级匹配高亮（见 REMOTE-CONTRACT §5.2/§5.3）。
-- **下一步**：按 `REMOTE-UX-1` → `2` → `4` → `5` → `6` 顺序落地并同步文档；英文派生文档滞后提醒见下。
+- **当前任务**：`REMOTE-UX-2` t 标记整行 `selected_row_style`、并集计数与 `dd` 单项 / `d` 多选复用 `render_confirm`（见 REMOTE-CONTRACT §5.3/§5.4/§7.4）。
+- **下一步**：按 `REMOTE-UX-2` → `4` → `5` → `6` 顺序落地并同步文档；英文派生文档滞后提醒见下。
 - **阻塞项**：无需求阻塞；自动化环境无真实 Docker daemon / 真实终端，相关验收按人工 deferred 记录。
 - **预算**：控制原则见 AGENTS §3（一轮一任务、只注入相关 SPEC 片段、同一任务 3 轮不过验收即 deferred、预算不足时按 MDO 落地并暂停）。
 - **最近 L1 CI**：main run `52929905441`（`650cb97`）排队/异步未核对；上一 completed run `52919232015`（`4fe609a`）失败 job：`test (macos-latest)`、`test (windows-latest)`（按 §6.2 异步记录，不阻塞）。

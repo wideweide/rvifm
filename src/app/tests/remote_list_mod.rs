@@ -88,6 +88,17 @@ fn remote_list_s1_search_and_s4_sort_dialog_render() {
     let rows = draw_rows(&state, &mode, 100, 10);
     assert!(rows[1].contains("prod"), "{:?}", rows[1]);
     assert!(rows[9].contains("REMOTE SEARCH"), "{:?}", rows[9]);
+    // `/` incsearch 不缩减列表：两项均在，匹配计数 1/1。
+    assert!(rows[9].contains("1/1"), "{:?}", rows[9]);
+    assert!(rows.join("\n").contains("dev"), "{:?}", rows[2]);
+
+    list.search = RemoteSearchState::FilterInput {
+        query: "prod".to_owned(),
+    };
+    let mode = crate::app::InputMode::RemoteSelect(list.clone());
+    let rows = draw_rows(&state, &mode, 100, 10);
+    assert!(rows[1].contains("[filter: prod]"), "{:?}", rows[1]);
+    assert!(rows[9].contains("REMOTE FILTER"), "{:?}", rows[9]);
     assert!(rows[9].contains("1/1"), "{:?}", rows[9]);
 
     let sort_mode = crate::app::InputMode::RemoteSortDialog {

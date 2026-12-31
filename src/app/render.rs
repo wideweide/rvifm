@@ -3930,6 +3930,14 @@ pub(crate) fn render_remote_list(
         crate::app::remote_list::RemoteSearchState::Input { query } => {
             render_search_input_line(frame, title_area, query, title_style);
         }
+        crate::app::remote_list::RemoteSearchState::FilterInput { query }
+        | crate::app::remote_list::RemoteSearchState::Filtered { query } => {
+            let line = path_line_text_fit("remote://".to_owned(), Some(query), title_area.width);
+            frame.render_widget(
+                Paragraph::new(Line::from(line)).style(title_style),
+                title_area,
+            );
+        }
         _ => frame.render_widget(
             Paragraph::new(Line::from("remote://")).style(title_style),
             title_area,
@@ -3990,7 +3998,25 @@ pub(crate) fn render_remote_list(
             let mut spans: Vec<Span<'static>> = vec![
                 Span::from(LIST_LEADING_BLANK),
                 Span::from(format!("{REMOTE_ICON} ")),
-                Span::styled(
+            ];
+            // `/` incsearch 两级匹配高亮（search / cur_search），不缩减列表。
+            let match_q = list.search.query().map(str::trim).filter(|q| !q.is_empty());
+            let is_cur_match = list.current_match_pos() == Some(pos);
+            let match_span_idx = match_q.and_then(|q| crate::tab::match_range(&name, q));
+            if let Some((s, e)) = match_span_idx {
+                spans.push(Span::from(name[..s].to_owned()));
+                spans.push(Span::styled(
+                    name[s..e].to_owned(),
+                    query_match_style(is_cur_match),
+                ));
+                let tail = format!(
+                    "{}{}",
+                    &name[e..],
+                    " ".repeat(name_w.saturating_sub(name.len()))
+                );
+                spans.push(Span::from(tail));
+            } else {
+                spans.push(Span::styled(
                     format!("{name:<name_w$}"),
                     if is_tagged {
                         Style::new()
@@ -3999,7 +4025,9 @@ pub(crate) fn render_remote_list(
                     } else {
                         Style::default()
                     },
-                ),
+                ));
+            }
+            spans.extend([
                 Span::from(" "),
                 Span::styled(source, Style::new().fg(source_color)),
                 Span::from(" "),
@@ -4007,7 +4035,7 @@ pub(crate) fn render_remote_list(
                     format!("{ip:>ip_w$}"),
                     Style::new().add_modifier(Modifier::DIM),
                 ),
-            ];
+            ]);
             if is_cursor || in_visual {
                 let rev = if is_cursor && in_visual {
                     Style::new()
@@ -4023,6 +4051,10 @@ pub(crate) fn render_remote_list(
                 for s in &mut spans {
                     s.style = s.style.patch(Style::new().add_modifier(Modifier::DIM));
                 }
+            }
+            // FIX-SEARCH-OVERLAY-1：反显行匹配片段以 CurSearch/Search 原底色覆盖，不被吞成黑块。
+            if let Some((_, _)) = match_span_idx {
+                spans[3].style = query_match_style(is_cur_match);
             }
             lines.push(Line::from(spans));
         }
@@ -6170,6 +6202,12 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                 "REMOTE VIEW"
             } else if list.visual.is_some() {
                 "REMOTE VISUAL"
+            } else if matches!(
+                list.search,
+                crate::app::remote_list::RemoteSearchState::FilterInput { .. }
+                    | crate::app::remote_list::RemoteSearchState::Filtered { .. }
+            ) {
+                "REMOTE FILTER"
             } else if list.search.is_input() {
                 "REMOTE SEARCH"
             } else {
@@ -6192,6 +6230,16 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                             format!("/{query}  [0/0] 无匹配")
                         } else {
                             format!("/{query}  [{cur}/{total}]")
+                        }
+                    }
+                    crate::app::remote_list::RemoteSearchState::FilterInput { query }
+                    | crate::app::remote_list::RemoteSearchState::Filtered { query }
+                        if !query.trim().is_empty() =>
+                    {
+                        if total == 0 {
+                            format!("={query}  [0/0] 无匹配")
+                        } else {
+                            format!("={query}  [{cur}/{total}]")
                         }
                     }
                     _ => String::new(),

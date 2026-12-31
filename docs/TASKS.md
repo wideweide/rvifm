@@ -2938,7 +2938,7 @@
 ## REMOTE-UX — 远端列表实测调整（2026-12-31 用户实测裁决；见 REMOTE-CONTRACT，按序执行）
 
 - [x] REMOTE-UX-3 修复首连指纹确认后布局损坏：移除 `src/remote/sftp.rs` 生产路径 `eprintln!`，指纹/口令改居中覆盖层（FIX，复现与根因入 NOTES；见 REMOTE-CONTRACT §5.1/§9；2026-12-31 完成：stderr 诊断改经 `RemoteError`/状态栏，`RemoteFingerprint`/`RemotePass` 居中圆角弹窗保留标签栏与状态栏，回归 `remote_fingerprint_overlay_preserves_tab_bar_and_statusline`）
-- [ ] REMOTE-UX-1 `/` 改目录列表 incsearch + `n/N`（不缩减列表）、`=` 模式过滤、两级匹配高亮与 `Esc` 分层清理（见 REMOTE-CONTRACT §5.2/§5.3）
+- [x] REMOTE-UX-1 `/` 改目录列表 incsearch + `n/N`（不缩减列表）、`=` 模式过滤、两级匹配高亮与 `Esc` 分层清理（见 REMOTE-CONTRACT §5.2/§5.3；2026-12-31 完成：`REMOTE FILTER` 模式名同步 STATUSLINE §3，TestBackend + L0 全过）
 - [ ] REMOTE-UX-2 t 标记整行 `selected_row_style` 与并集计数；`dd` 单项 / `d` 多选并复用共享 `render_confirm`（见 REMOTE-CONTRACT §5.3/§5.4/§7.4）
 - [ ] REMOTE-UX-4 提取通用表单组件 `src/app/form.rs`（表格线布局、Normal/Insert 分层、`i`/`c`/`d`/`x`、空值最小宽焦点、闪烁光标、底栏按键提示、两段式 Esc/Ctrl-C 取消）（见 REMOTE-CONTRACT §7.2）
 - [ ] REMOTE-UX-5 `l`/`Enter` 立即进入 `RemoteConnecting` 过渡界面（别名 + braille spinner + 连接中…），异步连接、失败可读提示与 `Enter`/`Esc`/`h` 退回列表（见 REMOTE-CONTRACT §5.1）

@@ -76,6 +76,7 @@
 | DOCKER-UI-13 | 容器列表 `/` 搜索输入中 | `DOCKER SEARCH` |
 | DOCKER-UI-13 | 容器列表 `=` 过滤输入/过滤态 | `DOCKER FILTER` |
 | REMOTE-CONTRACT | 远端列表 S1 Search 输入中 | `REMOTE SEARCH` |
+| REMOTE-CONTRACT | 远端列表 `=` 过滤输入/过滤态 | `REMOTE FILTER` |
 | REMOTE-CONTRACT | 远端列表 S2 Normal 导航 | `REMOTE NORMAL` |
 | REMOTE-CONTRACT | 远端列表 S3 Visual 选择 | `REMOTE VISUAL` |
 | REMOTE-CONTRACT | 远端列表 S2'/S3' 焦点在只读配置详情区 | `REMOTE VIEW` |
