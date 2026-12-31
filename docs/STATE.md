@@ -4,11 +4,11 @@
 
 - **更新时间**：2026-12-31（新增 `docs/REMOTE-CONTRACT.md` 远端列表契约，待用户确认 §13 后实现）
 - **完成口径**：任务列表清空指 `docs/TASKS.md` 中全部任务勾选或明确 `deferred`（AGENTS §3 停止条件 4）；此时输出收尾报告并停止，不自动 bump/tag/Release/publish（SPEC REL-8）。M0–M126 及此前维护批次已完成关闭；**v1.7.0 已发布（GitHub Release 三 musl 归档 + SHA256SUMS，2026-12-25；crates.io 仍停 1.6.0）**。
-- **当前阶段**：**REMOTE-LIST 契约待确认**（M0–M126、TOML-HL、I18N-RT 5/5、TUTOR-COVER 5/5、I18N-NAV、I18N-EXPAND 6/6、I18N-AUDIT 1/1 均已关闭，详见 TASKS / NOTES / git log）。
-- **已完成**：REMOTE-CONTRACT-0（`docs/REMOTE-CONTRACT.md`：入口分离、三来源合并、字段映射、S1/S2/S3、yy/yf/p/e、F1 表单、临时连接）；此前 TOML-HL-1、CMD-UX-A + B1/B2/B3、ANDROID-TERMUX-1、I18N-RT 1–5、TUTOR-COVER 1–5（14 模块 149 项、63/67=94.0%）、I18N-NAV、I18N-EXPAND 1–6、I18N-AUDIT-1；最近全量 L0 1369 lib + 14 CLI + harness 十六条。
-- **当前任务**：等待用户确认 `docs/REMOTE-CONTRACT.md` §13 的 10 项待裁决口径（用户明确「待确认后再实现」，故暂停在契约阶段）。
-- **下一步**：用户确认后按 `REMOTE-LIST-1` → `2` → `3` → `4` → `5` 顺序实现并同步 STATUSLINE/AGENTS/SPEC/GUIDE/help/ACCEPTANCE；未确认前不改代码。
-- **阻塞项**：实现待用户确认（REMOTE-CONTRACT §13）；自动化环境无真实 Docker daemon / 真实终端，相关验收按人工 deferred 记录。
+- **当前阶段**：**REMOTE-LIST 契约已裁决、待澄清 `:` 口径**（M0–M126、TOML-HL、I18N-RT 5/5、TUTOR-COVER 5/5、I18N-NAV、I18N-EXPAND 6/6、I18N-AUDIT 1/1 均已关闭，详见 TASKS / NOTES / git log）。
+- **已完成**：REMOTE-CONTRACT-0（`docs/REMOTE-CONTRACT.md` 按 2026-12-31 用户裁决更新：S1 确认、`yf` 按 protocol、yy 缓冲、w 详情对齐预览、IP 列、temp 同名、p 原来源预选、表单键位、无 @ 临时连接、`S` 排序、删除与撤销）；此前 TOML-HL-1、CMD-UX-A + B1/B2/B3、ANDROID-TERMUX-1、I18N-RT 1–5、TUTOR-COVER 1–5（14 模块 149 项、63/67=94.0%）、I18N-NAV、I18N-EXPAND 1–6、I18N-AUDIT-1；最近全量 L0 1369 lib + 14 CLI + harness 十六条。
+- **当前任务**：仅澄清 `REMOTE-CONTRACT.md` §13-6：S2/S3 的 `:` 是屏蔽进入命令模式（A），还是允许进入命令模式（B）；S2 Normal 与 S3 Visual 均完整提供。
+- **下一步**：用户选定 A/B 后按 `REMOTE-LIST-1` → `2` → `3` → `4` → `5` 顺序实现并同步 STATUSLINE/AGENTS/SPEC/GUIDE/help/ACCEPTANCE；未确认前不改代码。
+- **阻塞项**：实现待 §13-6 裁决；自动化环境无真实 Docker daemon / 真实终端，相关验收按人工 deferred 记录。
 - **预算**：控制原则见 AGENTS §3（一轮一任务、只注入相关 SPEC 片段、同一任务 3 轮不过验收即 deferred、预算不足时按 MDO 落地并暂停）。
 - **最近 L1 CI**：main run `52882903194`（`3a0ae5f`）排队/未核对；此前 `52879458873` 的 `test (windows-latest)` / `test (macos-latest)` 失败（按 §6.2 异步记录，不阻塞）。
 - **L0 本地门禁**：本轮仅改 `docs/*.md`，走 `scripts/l0.sh --doc-only`（复用 `32c1425` 全量 L0：fmt / clippy / build / 1369 lib + 14 CLI / `--version`·`--help` / harness 十六条）；后台与纯文档例外见 AGENTS §6.1。
