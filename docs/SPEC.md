@@ -4135,11 +4135,11 @@ append_rules = [
 
 1. **目录渲染热路径 O(1) 索引状态探测**：列表状态列（`badge_for`）、预览分流就绪判定（`index_ready`）与浏览预热（`preindex_entries`）只允许做 O(1) 的缓存文件存在性/头 magic 检查；禁止在渲染线程或每帧路径上整文件读取/反序列化 `.idx`（大索引 68MB 级时单帧可达 ~200ms）。状态列语义（`○`/`…`/`✓`/`!`）与 ARCHIVE-CONTRACT §4/§7/§8 不变；真实打开/预览解析索引仍走既有 `read_cached` 完整校验。
 2. **special 预览与通用 Viewer worker 互不取消**：Office/归档等由 `special_preview` 后台 worker 负责的目标，`refresh_viewer_async` 不得为其投递通用文本 Viewer 载荷、不得递增共享 `preview_generation`、不得残留 `viewer_pending`；`special_pending` 在结果到达/目标变更时必须收敛清空，禁止空闲后反复 spawn 或 `has_pending_background_work` 永真。
-3. **空闲不因静态状态栏消息持续重绘**：`idle skip` 以状态栏消息是否较上一已绘制帧发生变化（或仍有后台工作/归档索引 spinner 动画）为条件，不因静态 `msg` 常驻而无限循环绘制；按键触发的新消息仍必须立即绘制。
+3. **空闲不因静态状态栏消息持续重绘**：`idle skip` 以状态栏消息是否较上一已绘制帧发生变化（或仍有后台工作/归档索引 spinner 动画）为条件，不因静态 `msg` 常驻而无限循环绘制；按键触发的新消息仍必须立即绘制，MSG-TTL 的 3 秒到期清空恰产生一次重绘后立即恢复 `idle skip`。
 4. **滚动输入不积压**：无预览与 `w` 预览两种场景下，常规目录滚动帧耗时不再被状态列索引解析拖到百毫秒级；连续按键松手后无残余按键积压导致光标继续移动；自动验证以 `RVIFM_PERF_LOG` / pty 光标变化为准。
 5. **约束**：不引入新 crate、不新增配置项、不改 tmux 配置、不改归档缓存格式与状态列契约语义、不自动发版；不顺手重构无关预览加载路径。
 
-**SIMPLIFIED**：头 magic 探测只校验 iluvatar 索引前缀（`STRIDX\0`）与文件可读；损坏缓存仍由真正打开时的 `read_cached` 校验并删除重建；`msg` 变化追踪在主循环内以轻量比较完成，不引入定时器框架。
+**SIMPLIFIED**：头 magic 探测只校验 iluvatar 索引前缀（`STRIDX\0`）与文件可读；损坏缓存仍由真正打开时的 `read_cached` 校验并删除重建；`msg` 变化追踪与 MSG-TTL 过期在主循环内以轻量 `Instant` 比较完成，不引入定时器框架。
 
 **OUT_OF_SCOPE**：不改归档索引构建/LRU/失败语义；不改 PDF 视觉页渲染路径；不优化 ratatui diff/终端输出；不做按键队列合并丢弃（修复帧耗时后自然不积压）。
 
@@ -5274,18 +5274,16 @@ append_rules = [
 
 **OUT_OF_SCOPE**：不改变 `..` 的虚拟行语义与写操作限制；不递归上级目录；不恢复「右栏仅导航」。
 
-## MSG-TTL — 状态栏瞬时提示过期自动消失（2026-12-31 用户反馈蒸馏；待确认）
+## MSG-TTL — 状态栏瞬时提示过期自动消失（2026-12-31 用户裁决；见 STATUSLINE-CONTRACT §5 / NOTES）
 
-**背景（现状核对）**：瞬时提示是 TUI `run()` 循环的局部变量 `msg: Option<String>`（`src/app/mod.rs:2094`），无时间戳/TTL/定时器（`SPEC` SCROLL-FIX MUST 3 / SIMPLIFIED 明确「不引入定时器框架」「静态 `msg` 常驻不无限重绘」）。`SM` 排序提示「已排序: 修改时间 desc」（`src/app/mod.rs:6369-6377`）、焦点切换 `Tab`/`Space`（`src/app/keys.rs:4400-4408`、`:2979-2984`）与 `gt` 标签切换（`src/app/keys.rs:3214-3227`）都不清空 `msg`，导致失效提示跨操作与跨标签常驻。`LIST-CONTRACT.md:45`、`SEARCH-CONTRACT.md:318`、`COMMAND-CONTRACT.md:248` 已有「1.5s / 下一次按键清除」文字但未实现。
+**背景（现状核对）**：瞬时提示是 TUI `run()` 循环的局部变量 `msg: Option<String>`（`src/app/mod.rs:2094`），无时间戳/TTL/定时器。`SM` 排序提示「已排序: 修改时间 desc」（`src/app/mod.rs:6369-6377`）、焦点切换 `Tab`/`Space` 与 `gt` 标签切换都不清空 `msg`，导致失效提示跨操作与跨标签常驻。用户裁决：**约 3 秒后直接清空**（不闪烁），焦点/标签切换时立即清除瞬时提示，后台进度与错误等持续提示豁免。
 
-**MUST（待用户确认后执行）**
+**MUST**
 
-1. **MT-1 轻量过期机制**：复用主循环既有 `Instant` 与 `last_drawn_msg` / `idle_skip` 变更检测（不引入定时器框架），给瞬时提示附过期时刻（约 3 秒），到点自动清空并触发一次重绘；按键产生的新提示立即覆盖并显示。过期表现方式待确认（推荐直接清空；备选先闪烁再清空）。
-2. **MT-2 消息分类与上下文切换**：瞬时反馈（排序结果、复制/删除/搜索完成、边界提示等）自动过期；持续信息（后台进度/spinner、`后台搜索中…`、错误或待按键提示）保持至完成或被覆盖，不由 TTL 误清；焦点切换（`Tab`/`Space`）与标签切换（`gt`/`gT`）清除或提前过期瞬时提示（具体口径待确认）。
-3. **MT-3 契约与回归同步**：先行更新 `STATUSLINE-CONTRACT.md` §5，修订 `SPEC` SCROLL-FIX MUST 3 / SIMPLIFIED，并将 `LIST` / `SEARCH` / `COMMAND` 契约中未落地的 1.5s / 下一次按键清除文案统一到本机制；补主循环级过期、切换清空与豁免回归测试，同步 ACCEPTANCE/NOTES/TASKS/STATE；L0 全过。
+1. **MT-1 轻量过期机制**：复用主循环既有 `Instant` 与 `last_drawn_msg` / `idle_skip` 变更检测（不引入定时器框架），给瞬时提示附 3 秒过期时刻，到点直接清空并触发一次重绘；新提示立即覆盖旧提示并重计 TTL。
+2. **MT-2 消息分类与上下文切换**：瞬时反馈（排序结果、复制/删除/搜索完成、边界提示等）自动过期；持续信息（归档索引进度、后台搜索/索引/连接/传输中、命令错误与失败/不支持/未知/只读/用法类报错、`:replace` 确认进度）豁免；焦点切换（`Tab`/`Space`）与标签切换（`gt`/`gT`）立即清除瞬时提示、保留持续提示。
+3. **MT-3 契约与回归同步**：`STATUSLINE-CONTRACT.md` §5 定义 TTL 与豁免；修订 `SPEC` SCROLL-FIX MUST 3 / SIMPLIFIED（轻量化变更追踪与 3 秒过期并存）；将 `LIST` / `SEARCH` / `COMMAND` 契约中未落地的 1.5s / 下一次按键清除文案统一到本机制；补过期、切换清空与豁免回归测试，同步 ACCEPTANCE/NOTES/TASKS/STATE；L0 全过。
 
 **SIMPLIFIED**：不引入定时器框架，仅在主循环事件/空闲检查中比较 `Instant`；不改变三段式布局与 `[ui] statusline_cmd` 的持久状态栏文本（与瞬时 `msg` 不同源）。
 
-**待确认项**：① 约 3 秒后「直接清空」（推荐）还是「闪烁后清空」；② 是否在焦点/标签切换时立即清除瞬时提示（推荐是）+ 3 秒兜底；③ 豁免消息集合（进度/错误/待按键）。
-
-**OUT_OF_SCOPE**：改变状态栏三段式结构与模式名映射；清除 `[ui] statusline_cmd` 外部生成器文本；引入独立定时器或后台线程。
+**OUT_OF_SCOPE**：闪烁后再清空；改变状态栏三段式结构与模式名映射；清除 `[ui] statusline_cmd` 外部生成器文本；引入独立定时器或后台线程。

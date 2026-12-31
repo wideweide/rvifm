@@ -2956,5 +2956,5 @@
 
 ## MSG-TTL — 状态栏瞬时提示过期自动消失（2026-12-31 用户反馈蒸馏；待确认，见 SPEC MSG-TTL）
 
-- [ ] MSG-TTL-1 文档先行：确认过期方式（直接清空/闪烁/切换即清）与豁免集合并同步 STATUSLINE-CONTRACT §5 / SPEC SCROLL-FIX / 各契约 TTL 文案（见 SPEC MSG-TTL 1；待确认）
+- [x] MSG-TTL-1 文档先行：3 秒直接清空 + 焦点/标签切换即清 + 持续提示豁免，同步 STATUSLINE-CONTRACT §5 / SPEC SCROLL-FIX / LIST / SEARCH / COMMAND / NOTES / ACCEPTANCE（见 SPEC MSG-TTL 1；2026-12-31 完成）
 - [ ] MSG-TTL-2 主循环实现提示过期、重绘与消息分类，补回归与 L0（见 SPEC MSG-TTL 2；待确认）
