@@ -4311,6 +4311,60 @@ fn render_remote_pass_overlay(frame: &mut Frame, name: &str, input: &str) {
     );
 }
 
+/// MSGLOG：`:messages` 进程内操作日志只读视图（复用 render_view_box 文本预览框体）。
+fn render_messages_overlay(frame: &mut Frame, state: &AppState, mode: &InputMode) {
+    use ratatui::widgets::{Paragraph, Wrap};
+    let area = frame.area();
+    if area.height < 3 {
+        return;
+    }
+    let [body_area, status_area] = ratatui::layout::Layout::vertical([
+        ratatui::layout::Constraint::Min(1),
+        ratatui::layout::Constraint::Length(1),
+    ])
+    .areas(area);
+    let lines = state.messages.lines();
+    let scroll = match mode {
+        InputMode::MessagesView { scroll, .. } | InputMode::MessagesSearch { scroll, .. } => {
+            *scroll
+        }
+        _ => 0,
+    };
+    let (_, inner) = crate::app::preview::render_view_box(
+        frame,
+        body_area,
+        "操作日志（:messages，q 返回）",
+        true,
+    );
+    let visible: Vec<Line<'static>> = lines
+        .iter()
+        .skip(scroll)
+        .take(inner.height as usize)
+        .cloned()
+        .map(Line::from)
+        .collect();
+    frame.render_widget(Paragraph::new(visible).wrap(Wrap { trim: false }), inner);
+    let badge = match mode {
+        InputMode::MessagesSearch { .. } => "MESSAGES SEARCH",
+        _ => "MESSAGES",
+    };
+    let status = statusline_three_segments(
+        state,
+        status_area.width,
+        badge,
+        vec![Span::from(format!(
+            "操作日志 {} 条（j/k 滚动  / 搜索  q 返回）",
+            lines.len()
+        ))],
+        None,
+        None,
+    );
+    frame.render_widget(
+        Paragraph::new(status).style(vifm_style("StatusLine")),
+        status_area,
+    );
+}
+
 /// SORT-HINT-CLEAN-1：Normal 模式中段内容（不再常驻渲染 `[sort: ...]`；
 /// 焦点栏排序在右段位置计数前显示，排序结果反馈走 MSG-TTL 瞬时 msg）。
 pub(crate) fn normal_status_body(state: &AppState) -> Vec<Span<'static>> {
@@ -4918,6 +4972,14 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
     }
     if let InputMode::HelpSearch { input, scroll } = mode {
         render_help_overlay(frame, *scroll, None, None, Some(input));
+        crate::app::selection::render_overlay(frame, state);
+        return;
+    }
+    if matches!(
+        mode,
+        InputMode::MessagesView { .. } | InputMode::MessagesSearch { .. }
+    ) {
+        render_messages_overlay(frame, state, mode);
         crate::app::selection::render_overlay(frame, state);
         return;
     }
@@ -6247,7 +6309,9 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                 vec![Span::from(format!("/{input}  [{cur}/{total}]"))],
             )
         }
-        InputMode::HelpView { .. } => (String::new(), Vec::new()), // 覆盖层提前 return
+        InputMode::HelpView { .. }
+        | InputMode::MessagesView { .. }
+        | InputMode::MessagesSearch { .. } => (String::new(), Vec::new()), // 覆盖层提前 return
         InputMode::HelpSearch { .. } => (String::new(), Vec::new()), // 同上，保持语义一致
         InputMode::RemoteSelect(list) => {
             let (cur, total) = list.search_status();

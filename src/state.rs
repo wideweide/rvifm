@@ -991,6 +991,8 @@ pub struct AppState {
     pub special_preview: PreviewCache<PathBuf, (PathBuf, Vec<String>)>,
     /// M97：Markdown 样式行后台渲染结果（与 viewer 同源导航）。
     pub md_preview: PreviewCache<PathBuf, (PathBuf, u16, Vec<ratatui::text::Line<'static>>)>,
+    /// MSGLOG：进程内操作日志（内存环形缓冲，绝不落盘；退出即失）。
+    pub(crate) messages: crate::app::message_log::MessageLog,
     /// M98-2：外部 statusline 生成器结果与通道（异步、不阻塞绘制）。
     pub statusline_text: Option<String>,
     pub statusline_tx: std::sync::mpsc::Sender<String>,
@@ -3835,6 +3837,9 @@ impl AppState {
             thumb_pending: std::collections::HashSet::new(),
             thumb_generation: 0,
             special_preview: PreviewCache::new(8),
+            messages: crate::app::message_log::MessageLog::new(
+                crate::app::message_log::DEFAULT_MESSAGES_LIMIT,
+            ),
             statusline_text: None,
             statusline_tx,
             statusline_rx,

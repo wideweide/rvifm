@@ -73,6 +73,7 @@ pub mod exec;
 pub(crate) mod form;
 mod jobs;
 mod keys;
+pub(crate) mod message_log;
 pub(crate) mod metadata_panel;
 mod preview;
 mod preview_nav;
@@ -464,6 +465,18 @@ pub(crate) enum InputMode {
     /// 帮助搜索输入（FEAT-4/HELP-UX-4）：输入期按 input.trim() 实时高亮，
     /// Enter 提交回视图，Esc 清除搜索态。
     HelpSearch { input: String, scroll: usize },
+    /// MSGLOG：`:messages` 进程内操作日志视图（复用 PreviewNav 文本预览）。
+    MessagesView {
+        scroll: usize,
+        query: Option<String>,
+        match_index: usize,
+        visual: Option<usize>,
+        y_pending: bool,
+        g_pending: Option<usize>,
+        zoom: bool,
+    },
+    /// MSGLOG：日志视图 `/` 搜索输入态。
+    MessagesSearch { input: String, scroll: usize },
     /// sudo 密码输入模式（M12-3）：写操作 EACCES 后原地重试。
     /// Enter=确认提权，Esc=干净中止（M12-4）。密码 masked 渲染。
     AskPass {
@@ -1285,6 +1298,8 @@ pub(crate) enum ExecOutcome {
     EnterRemoteList {
         items: Vec<crate::remote::config::RemoteListItem>,
     },
+    /// MSGLOG：`:messages` 无参 → 打开进程内操作日志视图。
+    EnterMessages,
 }
 
 /// M42-1：向导模式模块列表按键结果。
@@ -2210,6 +2225,14 @@ fn run_with_initial_mode(
     crate::archive::set_preindex_on_browse(config.archive.preindex_on_browse);
     crate::archive::configure_archive_cache(config.archive.index_cache);
     state.config = config;
+    // MSGLOG：仅按配置读取容量，进程内缓存、绝不落盘。
+    state.messages = crate::app::message_log::MessageLog::new(
+        state
+            .config
+            .ui
+            .messages_limit
+            .unwrap_or(crate::app::message_log::DEFAULT_MESSAGES_LIMIT),
+    );
     // M85：构造期已按配置关闭查询；这里再次兜底（含运行时配置重载路径）。
     if !state.config.preview.image_protocol_query {
         state.image_engine.force_halfblocks();
@@ -2702,9 +2725,11 @@ fn run_with_initial_mode(
         }
         // MSG-TTL：到期清空或上下文切换清理瞬时提示；清空后 msg_changed 成立，
         // 恰触发一次重绘并恢复 idle_skip（STATUSLINE-CONTRACT §5）。
+        let status_context = (state.active, state.active_tab().focus);
         status_msg.tick(
             &mut msg,
-            (state.active, state.active_tab().focus),
+            &mut state.messages,
+            status_context,
             std::time::Instant::now(),
         );
         let msg_changed = msg != last_drawn_msg;
@@ -3906,6 +3931,9 @@ fn run_with_initial_mode(
                                         current: None,
                                         g_pending: false,
                                     };
+                                }
+                                Ok(ExecOutcome::EnterMessages) => {
+                                    mode = crate::app::message_log::messages_view_mode();
                                 }
                                 Ok(ExecOutcome::Done { msg: m }) => msg = m,
                                 Ok(ExecOutcome::ConfirmTagDelete) => {
@@ -5562,6 +5590,15 @@ fn run_with_initial_mode(
                 InputMode::HelpView { .. } | InputMode::HelpSearch { .. } => {
                     // FEAT-4/HELP-UX-4/HELP-VIM：帮助视图与搜索按键统一走可测状态机。
                     let _ = help_mode_key(&mut mode, key, viewport_h, &mut input.count);
+                }
+                InputMode::MessagesView { .. } | InputMode::MessagesSearch { .. } => {
+                    let _ = crate::app::message_log::messages_mode_key(
+                        &mut mode,
+                        key,
+                        viewport_h,
+                        &mut input.count,
+                        &state.messages,
+                    );
                 }
                 InputMode::AskPass { input, op } => {
                     // M12-3/M12-4：sudo 密码输入。Enter=提权重试；Esc=干净中止

@@ -34,11 +34,13 @@ impl StatusMessageState {
         self.persistent = true;
     }
 
-    /// 绘制决策前调用：先处理焦点/标签切换，再处理新消息计时或到期清空。
+    /// 绘制决策前调用：先处理焦点/标签切换，再处理新消息计时或到期清空，
+    /// 同时在 MSGLOG 内存环形缓冲中记录新消息（不落盘）。
     /// 返回是否因 TTL 或上下文切换清空了消息。
     pub(crate) fn tick(
         &mut self,
         msg: &mut Option<String>,
+        log: &mut crate::app::message_log::MessageLog,
         context: (usize, Focus),
         now: Instant,
     ) -> bool {
@@ -63,6 +65,7 @@ impl StatusMessageState {
                 if self.tracked.as_deref() != Some(text) || self.persistent {
                     let keep = self.persistent || is_persistent_status_msg(text);
                     self.deadline = if keep { None } else { Some(now + MSG_TTL) };
+                    log.push(text.to_owned(), classify_kind(text, self.persistent));
                     self.tracked = Some(text.to_owned());
                     self.persistent = false;
                     false
@@ -77,6 +80,25 @@ impl StatusMessageState {
             }
         }
     }
+}
+
+/// MSGLOG：根据文案与错误分支标记分类日志条目。
+fn classify_kind(text: &str, error_marked: bool) -> crate::app::message_log::MessageKind {
+    use crate::app::message_log::MessageKind;
+    if error_marked
+        || ["失败", "错误", "不支持", "未知", "只读", "仅导航", "用法"]
+            .iter()
+            .any(|t| text.contains(t))
+    {
+        return MessageKind::Error;
+    }
+    if ["后台", "索引中", "连接中", "传输中", "替换 "]
+        .iter()
+        .any(|t| text.contains(t))
+    {
+        return MessageKind::Progress;
+    }
+    MessageKind::Info
 }
 
 /// 持续提示豁免集合（归档进度、后台任务、错误与流程进度）。
@@ -108,41 +130,89 @@ mod tests {
     #[test]
     fn msg_ttl_expires_after_three_seconds_and_clears_once() {
         let start = Instant::now();
+        let mut log = crate::app::message_log::MessageLog::new(100);
         let mut status = StatusMessageState::new((0, Focus::Left));
         let mut msg = Some("已排序: 修改时间 desc".to_owned());
-        assert!(!status.tick(&mut msg, (0, Focus::Left), start));
+        assert!(!status.tick(&mut msg, &mut log, (0, Focus::Left), start));
         assert_eq!(msg.as_deref(), Some("已排序: 修改时间 desc"));
-        assert!(!status.tick(&mut msg, (0, Focus::Left), start + Duration::from_secs(2)));
-        assert!(status.tick(&mut msg, (0, Focus::Left), start + Duration::from_secs(4)));
+        assert!(!status.tick(
+            &mut msg,
+            &mut log,
+            (0, Focus::Left),
+            start + Duration::from_secs(2)
+        ));
+        assert!(status.tick(
+            &mut msg,
+            &mut log,
+            (0, Focus::Left),
+            start + Duration::from_secs(4)
+        ));
         assert_eq!(msg, None);
         // 已清空后不再重复清空（避免空闲期持续重绘）。
-        assert!(!status.tick(&mut msg, (0, Focus::Left), start + Duration::from_secs(5)));
+        assert!(!status.tick(
+            &mut msg,
+            &mut log,
+            (0, Focus::Left),
+            start + Duration::from_secs(5)
+        ));
     }
 
     #[test]
     fn msg_ttl_new_message_restarts_timer_and_context_switch_clears_transient() {
         let start = Instant::now();
+        let mut log = crate::app::message_log::MessageLog::new(100);
         let mut status = StatusMessageState::new((0, Focus::Left));
         let mut msg = Some("已排序: 修改时间 desc".to_owned());
-        status.tick(&mut msg, (0, Focus::Left), start);
-        status.tick(&mut msg, (0, Focus::Left), start + Duration::from_secs(2));
+        status.tick(&mut msg, &mut log, (0, Focus::Left), start);
+        status.tick(
+            &mut msg,
+            &mut log,
+            (0, Focus::Left),
+            start + Duration::from_secs(2),
+        );
         msg = Some("已复制 2 项".to_owned());
-        status.tick(&mut msg, (0, Focus::Left), start + Duration::from_secs(2));
-        assert!(!status.tick(&mut msg, (0, Focus::Left), start + Duration::from_secs(4)));
+        status.tick(
+            &mut msg,
+            &mut log,
+            (0, Focus::Left),
+            start + Duration::from_secs(2),
+        );
+        assert!(!status.tick(
+            &mut msg,
+            &mut log,
+            (0, Focus::Left),
+            start + Duration::from_secs(4)
+        ));
         assert_eq!(msg.as_deref(), Some("已复制 2 项"));
         // 切对侧栏：立即清除瞬时提示。
-        assert!(status.tick(&mut msg, (0, Focus::Right), start + Duration::from_secs(4)));
+        assert!(status.tick(
+            &mut msg,
+            &mut log,
+            (0, Focus::Right),
+            start + Duration::from_secs(4)
+        ));
         assert_eq!(msg, None);
         // 切标签：同样清除瞬时提示。
         msg = Some("已排序: 名称 asc".to_owned());
-        status.tick(&mut msg, (0, Focus::Right), start + Duration::from_secs(4));
-        assert!(status.tick(&mut msg, (1, Focus::Right), start + Duration::from_secs(4)));
+        status.tick(
+            &mut msg,
+            &mut log,
+            (0, Focus::Right),
+            start + Duration::from_secs(4),
+        );
+        assert!(status.tick(
+            &mut msg,
+            &mut log,
+            (1, Focus::Right),
+            start + Duration::from_secs(4)
+        ));
         assert_eq!(msg, None);
     }
 
     #[test]
     fn msg_ttl_persistent_messages_survive_timeout_and_context_switch() {
         let start = Instant::now();
+        let mut log = crate::app::message_log::MessageLog::new(100);
         let mut status = StatusMessageState::new((0, Focus::Left));
         for text in [
             "索引中 42% · 成员 834",
@@ -152,21 +222,66 @@ mod tests {
             "替换 2/5 · file:3 · y/n/l/a/q/u",
         ] {
             let mut msg = Some(text.to_owned());
-            status.tick(&mut msg, (0, Focus::Left), start);
-            assert!(!status.tick(&mut msg, (0, Focus::Left), start + Duration::from_secs(10)));
+            status.tick(&mut msg, &mut log, (0, Focus::Left), start);
+            assert!(!status.tick(
+                &mut msg,
+                &mut log,
+                (0, Focus::Left),
+                start + Duration::from_secs(10)
+            ));
             assert_eq!(
                 msg.as_deref(),
                 Some(text),
                 "持续提示不应被 TTL 清除: {text}"
             );
-            assert!(!status.tick(&mut msg, (1, Focus::Right), start + Duration::from_secs(10)));
+            assert!(!status.tick(
+                &mut msg,
+                &mut log,
+                (1, Focus::Right),
+                start + Duration::from_secs(10)
+            ));
             assert_eq!(msg.as_deref(), Some(text), "持续提示不应被切换清除: {text}");
         }
         // 命令错误分支显式标记的未知文案同样豁免。
         let mut msg = Some("custom error".to_owned());
         status.mark_persistent();
-        status.tick(&mut msg, (1, Focus::Right), start);
-        assert!(!status.tick(&mut msg, (1, Focus::Right), start + Duration::from_secs(10)));
+        status.tick(&mut msg, &mut log, (1, Focus::Right), start);
+        assert!(!status.tick(
+            &mut msg,
+            &mut log,
+            (1, Focus::Right),
+            start + Duration::from_secs(10)
+        ));
         assert_eq!(msg.as_deref(), Some("custom error"));
+    }
+
+    #[test]
+    fn msg_ttl_records_messages_in_log_without_clearing_on_expiry() {
+        use crate::app::message_log::MessageKind;
+        let start = Instant::now();
+        let mut log = crate::app::message_log::MessageLog::new(100);
+        let mut status = StatusMessageState::new((0, Focus::Left));
+        let mut msg = Some("已排序: 修改时间 desc".to_owned());
+        assert!(!status.tick(&mut msg, &mut log, (0, Focus::Left), start));
+        assert_eq!(log.len(), 1);
+        assert_eq!(log.entries()[0].kind, MessageKind::Info);
+        assert!(status.tick(
+            &mut msg,
+            &mut log,
+            (0, Focus::Left),
+            start + Duration::from_secs(4)
+        ));
+        assert_eq!(msg, None);
+        assert_eq!(log.len(), 1, "TTL 过期不清日志");
+        msg = Some("custom command error".to_owned());
+        status.mark_persistent();
+        status.tick(
+            &mut msg,
+            &mut log,
+            (0, Focus::Left),
+            start + Duration::from_secs(5),
+        );
+        assert_eq!(log.len(), 2);
+        assert_eq!(log.entries()[1].kind, MessageKind::Error);
     }
 }

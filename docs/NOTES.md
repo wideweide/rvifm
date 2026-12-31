@@ -6011,6 +6011,7 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 ### 2027-01-01 用户裁决 — 单 `dd` 反馈与 `:messages` 进程内操作日志
 
 - **单 `dd` 提示（CONFIRM → FIX，推荐方案）**：`execute_delete` 可恢复分支显式 `*msg = None` 导致单文件 `dd` 无反馈，补「已删除 <name>（u 撤销）」瞬时提示（MSG-TTL 3 秒消失），与 `DD` / `tag delete` / 远端 `dd` 口径一致；登记 `FIX-DD-MSG-1`。
+- **MSGLOG-2 落地（2027-01-01）**：新增 `src/app/message_log.rs`（`MessageLog` 环形缓冲默认 100、上限 1000，`[ui] messages_limit` 仅读取不写回；连续重复去重、高频进度折叠、UTC `[HH:MM:SS] [INFO|ERR |PROG]` 行渲染；全程无任何文件写入）；`StatusMessageState::tick` 作为唯一采集点在 `msg` 转为新文本时入日志，TTL 过期/焦点切换不清日志；`COMMAND_NAMES` + `CMD_ARG_SCHEMAS` + `:messages [clear]`、`ExecOutcome::EnterMessages`、`InputMode::MessagesView`/`MessagesSearch`、最小 `render_messages_overlay` 与 `render_view_box` 框体、状态栏 `MESSAGES` badge；tutor 补 `:messages` 覆盖使 `doc_metrics` 为 65/69（94.2%）。L0 1425 lib + 14 CLI 全绿。
 - **FIX-DD-MSG-1 落地踩坑**：最初在 `execute_delete` 可恢复成功分支直接 `*msg = Some(...)` 导致 3 个 sync/do 回归失败——`sync --apply --delete` 与 `compare_sync` `do` 把 `execute_delete` 的 `&mut msg` 当作**错误通道**（`m.is_none()` 判成功），且 `do` 自身已有「已删除当前侧 ...」成功文案。改为保持 `execute_delete` 成功时 `*msg = None`，由删除确认入口 `src/app/mod.rs` 调用纯函数 `single_delete_feedback(name, permanent, remote, current_msg)` 生成「已删除 <name>（u 撤销）」；`DD`、远端删除与既有错误提示不受影响。L0 1421 lib + 14 CLI 全绿。
 - **操作日志（FEAT，推荐方案）**：进程内 `VecDeque` 环形缓存最近 100 条状态提示（可由 `[ui] messages_limit` 读取但不写回配置），唯一采集点 `StatusMessageState::tick`，去重与高频进度折叠，**绝不落盘**；`:messages [clear]` 打开复用 `PreviewNav` + `render_view_box` + 鼠标拖选复制的只读日志视图；命令名避开已占用的 `:log`（git 日志）；登记 `MSGLOG-1..4`。
 

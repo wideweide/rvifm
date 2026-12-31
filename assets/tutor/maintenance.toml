@@ -93,7 +93,7 @@ expected = "按时间清理暂存/缓存，属于不可恢复操作，须先看�
 [[items]]
 id = "cmd_stats_ext"
 prompt = "输入 `:stats`。"
-expected = "显示当前目录条目/大小统计，只读。"
+expected = "显示当前目录条目/大小统计，只读。状态栏 3 秒提示可用 `:messages` 查看（进程内缓存，不落盘）。"
 
 [[items]]
 id = "cmd_colorscheme_ext"

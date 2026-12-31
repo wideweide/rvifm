@@ -3490,6 +3490,11 @@ pub(crate) static CMD_ARG_SCHEMAS: &[ArgSchema] = &[
             ("auto", "回到系统语言自动选择（无参同义）"),
         ],
     ),
+    (
+        "messages",
+        ":messages [clear] — 查看进程内操作日志（内存缓存，不落盘）",
+        &[("clear", "清空内存操作日志")],
+    ),
 ];
 
 /// CMD-EXT-2：查询内部命令的参数信息（说明 + 候选）。
@@ -3686,6 +3691,7 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "mk",
     "mkdir",
     "move",
+    "messages",
     "prune",
     "purge",
     "q",
@@ -4069,6 +4075,19 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
     }
     let mut parts = expanded.split_whitespace();
     let cmd_head = parts.next();
+    // MSGLOG：`:messages [clear]` 为全局只读命令（内存日志，不落盘）。
+    if cmd_head == Some("messages") {
+        return match parts.collect::<Vec<_>>().as_slice() {
+            [] => Ok(ExecOutcome::EnterMessages),
+            ["clear"] => {
+                state.messages.clear();
+                Ok(ExecOutcome::Done {
+                    msg: Some("操作日志已清空".to_owned()),
+                })
+            }
+            _ => Err("用法: :messages [clear]".to_owned()),
+        };
+    }
     // I18N-CMD：`:lang [zh-CN|en-US|auto]` 为全局命令（无参=auto），
     // 不受 `..` 行 / 结果视图 / 树视图守卫限制。
     if cmd_head == Some("lang") {

@@ -3215,8 +3215,8 @@
 
 ## 327. MSGLOG — 进程内操作日志 `:messages`（见 SPEC MSGLOG / COMMAND-CONTRACT §5 / STATUSLINE-CONTRACT §3 / VIEW-CONTRACT）
 
-- [ ] ML-1 进程内环形缓存最近 100 条状态提示（可配容量），连续重复去重、高频进度折叠、退出即清空且**绝不落盘**；MSG-TTL 过期不清日志（待验）
-- [ ] ML-2 `:messages` 打开日志视图、`:messages clear` 清空缓存，命令补全与文档计数同步（待验）
+- [x] ML-1 进程内环形缓存最近 100 条状态提示（可配容量），连续重复去重、高频进度折叠、退出即清空且**绝不落盘**；MSG-TTL 过期不清日志（`msglog_ring_dedupe_progress_fold_and_clear`、`msg_ttl_records_messages_in_log_without_clearing_on_expiry`、`msglog_messages_limit_parses_from_config`；2027-01-01 完成）
+- [x] ML-2 `:messages` 打开日志视图、`:messages clear` 清空缓存，命令补全与文档计数同步（65/69=94.2%；2027-01-01 完成）
 - [ ] ML-3 复用 `PreviewNav` / `render_view_box`，支持搜索、滚动、`v` 选区、`y`/`yy` 复制、鼠标拖选复制、`STATUSLINE-CONTRACT` §3 `MESSAGES` 映射（待验）
 - [ ] ML-4 回归、GUIDE/help/tutor 同步与 L0 全过（待验）
 

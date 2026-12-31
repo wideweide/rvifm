@@ -355,6 +355,9 @@ pub struct UiConfig {
     /// DOCKER-UI-3（§10.3）：容器列表 `yc` 复制完整 64 位 ID（false=默认短 ID）。
     #[serde(default)]
     pub docker_full_id: bool,
+    /// MSGLOG：进程内操作日志容量（默认 100，上限 1000）；仅读取，绝不写回配置。
+    #[serde(default)]
+    pub messages_limit: Option<usize>,
 }
 
 /// M39-6：主区布局模式——`[ui] layout`。
@@ -428,6 +431,7 @@ impl Default for UiConfig {
             preview_debounce_ms: 100,
             command_mode_force_ascii: true,
             docker_full_id: false,
+            messages_limit: None,
         }
     }
 }
@@ -1086,6 +1090,13 @@ fn default_narrow_list_mode() -> String {
 mod tests {
     use super::*;
     use tempfile::TempDir;
+
+    #[test]
+    fn msglog_messages_limit_parses_from_config() {
+        let parsed: Config = toml::from_str("[ui]\nmessages_limit = 25\n").unwrap();
+        assert_eq!(parsed.ui.messages_limit, Some(25));
+        assert_eq!(Config::default().ui.messages_limit, None);
+    }
 
     #[test]
     fn i18n_cmd_legacy_ui_language_key_is_ignored() {
