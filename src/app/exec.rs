@@ -4028,7 +4028,9 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
             Some(
                 "cd" | "q" | "quit" | "help" | "histprev" | "histnext" | "history" | "his"
                 | "compare" | "sync" | "colorscheme" | "bmark" | "bmarks" | "bmgo" | "delbmarks"
-                | "queue" | "tutor" | "archive-index",
+                | "queue" | "tutor" | "archive-index"
+                // GREP-PARENT-1：只读搜索按当前目录递归，不展开 `..` 上级树。
+                | "grep" | "find",
             ) => {}
             Some(other) => return Err(format!("`..` 行仅导航（j 向下离开）: {other}")),
             None => return Ok(ExecOutcome::Done { msg: None }),

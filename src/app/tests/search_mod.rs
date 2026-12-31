@@ -2588,10 +2588,10 @@ fn scope1_grep_tags_take_precedence_over_visual_range() {
 }
 
 #[test]
-fn scope1_grep_parent_row_is_never_a_search_root() {
-    let (_tmp, mut state) = scope1_fixture();
+fn grep_parent_1_readonly_search_on_parent_row_uses_current_dir() {
+    let (tmp, mut state) = scope1_fixture();
     // `..` 行不是 entries 里的条目（由 on_parent_row 单独表示）——选区与标记按条目
-    // 下标 / 名字记录，覆盖不到它；光标停在 `..` 行时命令本身被既有守卫拒绝。
+    // 下标 / 名字记录，覆盖不到它；GREP-PARENT-1 起只读搜索按当前目录递归。
     assert!(
         state.active_tab().entries.iter().all(|i| i.name != ".."),
         "entries 里没有 .. 行"
@@ -2601,11 +2601,33 @@ fn scope1_grep_parent_row_is_never_a_search_root() {
     tab.visual = Some(last);
     tab.on_parent_row = true;
     tab.cursor = 0;
-    assert_eq!(
-        exec_command_impl(&mut state, "grep needle").unwrap_err(),
-        "`..` 行仅导航（j 向下离开）: grep"
+
+    let msg = scope1_grep(&mut state, "needle");
+    assert!(!msg.contains("仅导航"), "实际: {msg}");
+    let lf = state.live_find.as_ref().expect("应产生检索结果");
+    assert_eq!(lf.root, tmp.path());
+    assert!(
+        lf.all
+            .iter()
+            .all(|it| it.path.starts_with(tmp.path()) && it.path != tmp.path()),
+        "`..` 永不作为检索根展开上级目录"
     );
-    assert!(state.live_find.is_none(), "被拒绝时不产生检索结果");
+    assert!(
+        scope1_hits(&state).iter().any(|(n, _)| n == "root.txt"),
+        "当前目录文件应被检索到"
+    );
+
+    // `:find` 同样放行；写操作（如 `:replace`）仍被 `..` 行守卫拒绝。
+    state.live_find = None;
+    assert!(
+        exec_command_impl(&mut state, "find needle").is_ok(),
+        "`:find` 在 `..` 行按当前目录递归"
+    );
+    state.live_find = None;
+    assert_eq!(
+        exec_command_impl(&mut state, "replace needle X").unwrap_err(),
+        "`..` 行仅导航（j 向下离开）: replace"
+    );
 }
 
 #[cfg(unix)]

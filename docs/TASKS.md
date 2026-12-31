@@ -2952,7 +2952,7 @@
 ## GREP-PARENT-1 — `..` 行允许只读搜索（2026-12-31 用户反馈蒸馏；待确认，见 SPEC GREP-PARENT-1）
 
 - [x] GREP-PARENT-1-1 文档先行：裁决放行 `:grep` + `:find`，同步 SEARCH-CONTRACT §1.1 / SPEC SCOPE-1 / ACCEPTANCE SC-5 / NOTES（见 SPEC GREP-PARENT-1 1；2026-12-31 完成）
-- [ ] GREP-PARENT-1-2 调整 `..` 守卫白名单、改写回归测试并跑 L0（见 SPEC GREP-PARENT-1 2；待确认）
+- [x] GREP-PARENT-1-2 `..` 守卫放行 `grep`/`find`、`scope.rs` 在 `..` 行按当前目录递归、改写回归并跑 L0（见 SPEC GREP-PARENT-1 2；2026-12-31 完成：1396 lib + 14 CLI）
 
 ## MSG-TTL — 状态栏瞬时提示过期自动消失（2026-12-31 用户反馈蒸馏；待确认，见 SPEC MSG-TTL）
 

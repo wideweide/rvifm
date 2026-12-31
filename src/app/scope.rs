@@ -62,7 +62,15 @@ pub(crate) fn grep_scope(state: &AppState) -> Result<(GrepScope, ScopeNote), Str
         }));
     }
     // 普通目录列表：无选中 → 整目录递归（不看 `=` 过滤）。
+    // GREP-PARENT-1：光标停在 `..` 行时 `..` 不参与选区/标记，按当前目录递归。
     let base = base(state)?;
+    let on_parent_row = match tab.focus {
+        crate::tab::Focus::Right => tab.right.on_parent_row,
+        crate::tab::Focus::Left => tab.on_parent_row,
+    };
+    if on_parent_row {
+        return Ok((GrepScope::Dir(base), ScopeNote::default()));
+    }
     let entries = tab.focused_entries();
     let Some(indices) =
         super::replace::selection_indices(tab.focused_tags(), entries, tab.focused_visual_range())

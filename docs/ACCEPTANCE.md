@@ -3168,8 +3168,8 @@
 
 ## 316. GREP-PARENT-1 — `..` 行允许只读搜索（见 SPEC GREP-PARENT-1 / SEARCH-CONTRACT §1.1）
 
-- [ ] GP-1 光标位于 `..` 行执行 `:grep xxx` / `:find xxx` 按当前目录递归检索，不出现 `` `..` 行仅导航（j 向下离开）: grep ``，且绝不递归上级、`..` 仍不进 entries/选区/标记集合（待验）
-- [ ] GP-2 写操作与 `:replace` 等既有守卫不变；SEARCH-CONTRACT §1.1 / ACCEPTANCE SC-5 / 测试 `scope1_grep_parent_row_is_never_a_search_root` 与 L0 同步（待验）
+- [x] GP-1 光标位于 `..` 行执行 `:grep xxx` / `:find xxx` 按当前目录递归检索，不出现 `` `..` 行仅导航（j 向下离开）: grep ``，且绝不递归上级、`..` 仍不进 entries/选区/标记集合（`grep_parent_1_readonly_search_on_parent_row_uses_current_dir`；2026-12-31 完成）
+- [x] GP-2 写操作与 `:replace` 等既有守卫不变；SEARCH-CONTRACT §1.1 / ACCEPTANCE SC-5 / NOTES 与 L0 同步（2026-12-31 完成：1396 lib + 14 CLI，harness 十六条全绿）
 
 ## 317. MSG-TTL — 状态栏瞬时提示过期自动消失（见 SPEC MSG-TTL / STATUSLINE-CONTRACT §5）
 
