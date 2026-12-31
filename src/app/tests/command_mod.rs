@@ -1477,6 +1477,23 @@ fn cmdext3_all_required_internal_commands_have_arg_schemas() {
 }
 
 #[test]
+fn i18n_lang_args_1_s4_schema_lists_three_options() {
+    let (help, args) = crate::app::exec::internal_arg_info("lang").expect("lang 参数 Schema");
+    assert!(help.contains(":lang"), "{help}");
+    assert_eq!(args.len(), 3);
+    assert_eq!(
+        args.iter().map(|(v, _)| v.as_str()).collect::<Vec<_>>(),
+        vec!["zh-CN", "en-US", "auto"]
+    );
+    for (value, desc) in &args {
+        assert!(!value.is_empty() && !desc.is_empty(), "候选与描述应完整");
+    }
+    let arg = build_arg_state("lang", false);
+    assert_eq!(arg.args, args);
+    assert_eq!(arg.selected(), Some("zh-CN"));
+}
+
+#[test]
 fn cmdext3_sync_schema_shows_l2r_r2l() {
     let mut arg = build_arg_state("sync", false);
     let values: Vec<&str> = arg.args.iter().map(|(v, _)| v.as_str()).collect();

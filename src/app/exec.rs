@@ -3426,6 +3426,15 @@ pub(crate) static CMD_ARG_SCHEMAS: &[ArgSchema] = &[
         ":dup — 查重（SHA-256 精确比对）",
         &[("--min-size=", "仅比较大于等于指定大小的条目")],
     ),
+    (
+        "lang",
+        ":lang [zh-CN|en-US|auto] — 热切换界面语言（无参=auto）",
+        &[
+            ("zh-CN", "中文（默认与唯一事实源）"),
+            ("en-US", "英文（派生初稿）"),
+            ("auto", "回到系统语言自动选择（无参同义）"),
+        ],
+    ),
 ];
 
 /// CMD-EXT-2：查询内部命令的参数信息（说明 + 候选）。

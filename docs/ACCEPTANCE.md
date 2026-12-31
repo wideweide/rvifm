@@ -3178,5 +3178,5 @@
 
 ## 318. I18N-LANG-ARGS-1 — `:lang` 三参数候选与描述（见 SPEC I18N-LANG-ARGS-1 / COMMAND-CONTRACT §5）
 
-- [ ] I18N-LANG-ARGS-1 `:lang` 的 S4 参数面板直接列出 `zh-CN` / `en-US` / `auto` 三项及各自描述，无外部 `--help` 依赖，不改变热切换与持久化（待验）
-- [ ] I18N-LANG-ARGS-2 静态 Schema 与 `build_arg_state("lang", false)` 回归通过，L0 全过（待验）
+- [x] I18N-LANG-ARGS-1 `:lang` 的 S4 参数面板直接列出 `zh-CN` / `en-US` / `auto` 三项及各自描述，无外部 `--help` 依赖，不改变热切换与持久化（`i18n_lang_args_1_s4_schema_lists_three_options`；2026-12-31 完成）
+- [x] I18N-LANG-ARGS-2 静态 Schema 与 `build_arg_state("lang", false)` 回归通过，L0 全过（1400 lib + 14 CLI；2026-12-31 完成）
