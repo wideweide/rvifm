@@ -267,7 +267,7 @@ fn remote_list_form_and_delete_confirm_render_as_centered_overlays() {
         form: form.clone(),
         list: list.clone(),
     };
-    let rows = draw_rows(&state, &mode, 100, 20);
+    let rows = draw_rows(&state, &mode, 100, 30);
     let joined = rows.join("\n");
     assert!(joined.contains("编 辑 远 端"), "{joined}");
     assert!(
@@ -277,10 +277,22 @@ fn remote_list_form_and_delete_confirm_render_as_centered_overlays() {
     assert!(joined.contains("10.0.0.2"), "{joined}");
 
     let mut msg = None;
+    assert_eq!(
+        form.handle_key(key(KeyCode::Char('i')), &mut msg),
+        crate::app::form::FormOutcome::None
+    );
     for c in "j/k".chars() {
         form.handle_key(key(KeyCode::Char(c)), &mut msg);
     }
-    assert_eq!(form.fields[0], "devj/k", "文本输入优先，别名可含 j/k");
+    assert_eq!(form.field(0), "devj/k", "Insert 态 j/k 为字面输入");
+    assert_eq!(
+        form.handle_key(key(KeyCode::Esc), &mut msg),
+        crate::app::form::FormOutcome::ExitInsert
+    );
+    assert_eq!(
+        form.handle_key(key(KeyCode::Esc), &mut msg),
+        crate::app::form::FormOutcome::Cancel
+    );
 
     let confirm = crate::app::InputMode::RemoteDeleteConfirm {
         list: list.clone(),
@@ -352,13 +364,22 @@ fn remote_list_yank_preselects_persistent_sources() {
     ]);
     let form = crate::app::remote_form::RemoteFormState::from_yank(Some(&buf));
     assert!(
-        form.targets
-            .contains(&crate::remote::config_write::SaveTarget::Ssh)
+        form.form.checked(
+            crate::app::remote_form::FIELD_COUNT,
+            crate::app::remote_form::TARGETS
+                .iter()
+                .position(|t| *t == crate::remote::config_write::SaveTarget::Ssh)
+                .unwrap()
+        )
     );
     assert!(
-        !form
-            .targets
-            .contains(&crate::remote::config_write::SaveTarget::Toml)
+        !form.form.checked(
+            crate::app::remote_form::FIELD_COUNT,
+            crate::app::remote_form::TARGETS
+                .iter()
+                .position(|t| *t == crate::remote::config_write::SaveTarget::Toml)
+                .unwrap()
+        )
     );
 }
 

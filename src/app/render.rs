@@ -4109,7 +4109,7 @@ fn render_remote_preview_pane(
     frame.render_widget(Paragraph::new(rows), inner);
 }
 
-/// REMOTE-CONTRACT §7：居中表单弹窗（圆角焦点边框，只清自身矩形）。
+/// REMOTE-CONTRACT §7 / REMOTE-UX-4：委托通用表单组件渲染（表格线 + 底栏按键提示）。
 fn render_remote_form(
     frame: &mut Frame,
     state: &AppState,
@@ -4120,66 +4120,20 @@ fn render_remote_form(
     if pane_area.width > 0 && pane_area.height > 0 {
         render_remote_list(frame, state, list, pane_area, false);
     }
-    let popup = confirm_rect(frame.area(), 16);
-    let surface = tutor_surface_style();
-    frame.render_widget(ratatui::widgets::Clear, popup);
-    frame.render_widget(ratatui::widgets::Block::new().style(surface), popup);
-    let mut lines: Vec<Line<'static>> = Vec::new();
     let title = match form.mode {
         crate::app::remote_form::FormMode::Add => "新增远端",
         crate::app::remote_form::FormMode::Edit => "编辑远端",
     };
-    lines.push(Line::from(format!(
-        "{title}  (↑↓/Tab 切换，Enter 保存，Esc 取消)"
-    )));
-    lines.push(Line::from(String::new()));
-    let w = popup.width.saturating_sub(6).max(10) as usize;
-    for (i, label) in crate::app::remote_form::FIELD_LABELS.iter().enumerate() {
-        let val = &form.fields[i];
-        let cursor_mark = if !form.target_focus && form.field_cursor == i {
-            "▋"
-        } else {
-            ""
-        };
-        let text = format!("{label:<10}: {val}{cursor_mark}");
-        let clipped = clip_name(&text, w);
-        let line = if !form.target_focus && form.field_cursor == i {
-            Line::from(clipped).style(Style::new().add_modifier(Modifier::REVERSED))
-        } else {
-            Line::from(clipped)
-        };
-        lines.push(line);
-    }
-    lines.push(Line::from(String::new()));
-    lines.push(Line::from("保存目标（j/k 移动，Space 勾选）"));
-    for (i, target) in crate::app::remote_form::TARGETS.iter().enumerate() {
-        let checked = form.targets.contains(target);
-        let marker = if checked { "[x]" } else { "[ ]" };
-        let focus = if form.target_focus && form.target_cursor == i {
-            "▸"
-        } else {
-            " "
-        };
-        let text = format!(
-            "{focus} {marker} {}",
-            crate::app::remote_form::TARGET_LABELS[i]
-        );
-        let line = if form.target_focus && form.target_cursor == i {
-            Line::from(text).style(Style::new().add_modifier(Modifier::REVERSED))
-        } else {
-            Line::from(text)
-        };
-        lines.push(line);
-    }
-    frame.render_widget(
-        Paragraph::new(lines).style(surface).block(
-            ratatui::widgets::Block::bordered()
-                .border_type(ratatui::widgets::BorderType::Rounded)
-                .style(surface)
-                .border_style(pane_border_style(true))
-                .title(title),
-        ),
-        popup,
+    let mode_hint = if form.form.insert {
+        " [INSERT]"
+    } else {
+        " [NORMAL]"
+    };
+    crate::app::form::render_form(
+        frame,
+        &format!("{title}{mode_hint}"),
+        &form.form,
+        crate::app::form::footer_hints(),
     );
 }
 

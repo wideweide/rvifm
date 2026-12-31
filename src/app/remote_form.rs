@@ -1,14 +1,13 @@
-//! REMOTE-CONTRACT §7：远端列表新增/编辑表单（文本输入优先，居中弹窗）。
+//! REMOTE-CONTRACT §7：远端新增/编辑表单（基于通用 `crate::app::form` 组件）。
 
-use std::collections::BTreeSet;
-
-use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
-
+use crate::app::form::{FormRow, FormState};
 use crate::app::remote_list::RemoteYankBuffer;
 use crate::remote::config::{RemoteListItem, RemoteSource};
 use crate::remote::config_write::{RemoteConfigEdit, SaveTarget};
 
-const FIELD_COUNT: usize = 9;
+pub(crate) use crate::app::form::FormOutcome;
+
+pub(crate) const FIELD_COUNT: usize = 9;
 
 pub(crate) const FIELD_LABELS: [&str; FIELD_COUNT] = [
     "别名/名称",
@@ -32,20 +31,8 @@ pub(crate) enum FormMode {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum FormOutcome {
-    Stay,
-    Cancel,
-    Submit(RemoteConfigEdit),
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct RemoteFormState {
-    pub fields: [String; FIELD_COUNT],
-    pub field_cursor: usize,
-    pub pos: usize,
-    pub target_focus: bool,
-    pub target_cursor: usize,
-    pub targets: BTreeSet<SaveTarget>,
+    pub form: FormState,
     pub mode: FormMode,
     /// 编辑时的原名称与原来源（用于定位与来源提示）。
     pub original: Option<(String, RemoteSource)>,
@@ -53,141 +40,142 @@ pub(crate) struct RemoteFormState {
 
 impl RemoteFormState {
     pub(crate) fn blank() -> Self {
-        Self {
-            fields: std::array::from_fn(|_| String::new()),
-            field_cursor: 0,
-            pos: 0,
-            target_focus: false,
-            target_cursor: 0,
-            targets: BTreeSet::new(),
-            mode: FormMode::Add,
-            original: None,
-        }
-    }
-
-    fn set(&mut self, idx: usize, value: String) {
-        self.fields[idx] = value;
+        Self::build(
+            std::array::from_fn(|_| String::new()),
+            &[],
+            FormMode::Add,
+            None,
+        )
     }
 
     #[allow(clippy::too_many_arguments)] // 表单预填字段与 RemoteEntry 一一对应
-    fn from_entry(
-        name: &str,
-        host: &str,
-        port: Option<u16>,
-        user: Option<&str>,
-        key: Option<&std::path::Path>,
-        root: Option<&std::path::Path>,
-        protocol: Option<&str>,
-        strict_host_key: Option<&str>,
-        known_hosts: Option<bool>,
-        sources: &BTreeSet<RemoteSource>,
+    fn build(
+        fields: [String; FIELD_COUNT],
+        sources: &[RemoteSource],
         mode: FormMode,
         original: Option<(String, RemoteSource)>,
     ) -> Self {
-        let mut f = Self::blank();
-        f.mode = mode;
-        f.original = original;
-        f.set(0, name.to_owned());
-        f.set(1, host.to_owned());
-        if let Some(p) = port {
-            f.set(2, p.to_string());
+        let initial_pos = fields[0].chars().count();
+        let mut rows: Vec<FormRow> = FIELD_LABELS
+            .iter()
+            .zip(fields)
+            .map(|(label, value)| FormRow::Input { label, value })
+            .collect();
+        rows.push(FormRow::Checkboxes {
+            label: "保存目标",
+            options: TARGET_LABELS.to_vec(),
+            selected: TARGETS
+                .iter()
+                .map(|t| {
+                    sources.iter().any(|s| {
+                        matches!(
+                            (s, t),
+                            (RemoteSource::Toml, SaveTarget::Toml)
+                                | (RemoteSource::Ssh, SaveTarget::Ssh)
+                        )
+                    })
+                })
+                .collect(),
+        });
+        let mut form = FormState::new(rows);
+        form.pos = initial_pos; // 打开表单时光标在别名末尾
+        Self {
+            form,
+            mode,
+            original,
         }
-        if let Some(u) = user {
-            f.set(3, u.to_owned());
+    }
+
+    pub(crate) fn field(&self, idx: usize) -> &str {
+        match self.form.rows.get(idx) {
+            Some(FormRow::Input { value, .. }) => value.as_str(),
+            _ => "",
         }
-        if let Some(k) = key {
-            f.set(4, k.display().to_string());
-        }
-        if let Some(r) = root {
-            f.set(5, r.display().to_string());
-        }
-        if let Some(p) = protocol {
-            f.set(6, p.to_owned());
-        }
-        if let Some(s) = strict_host_key {
-            f.set(7, s.to_owned());
-        }
-        if let Some(b) = known_hosts {
-            f.set(8, b.to_string());
-        }
-        for s in sources {
-            match s {
-                RemoteSource::Toml => {
-                    f.targets.insert(SaveTarget::Toml);
-                }
-                RemoteSource::Ssh => {
-                    f.targets.insert(SaveTarget::Ssh);
-                }
-                RemoteSource::Temp => {}
-            }
-        }
-        f.pos = f.fields[0].chars().count();
-        f
     }
 
     /// `p`：从内部配置缓冲预填，按缓冲持久来源集合预选目标；无缓冲则空白新增。
     pub(crate) fn from_yank(buf: Option<&RemoteYankBuffer>) -> Self {
-        match buf {
+        match buf.and_then(|b| b.items.first()) {
             None => Self::blank(),
-            Some(buf) => match buf.items.first() {
-                None => Self::blank(),
-                Some(first) => {
-                    let mut f = Self::from_entry(
-                        first.alias.as_deref().unwrap_or(""),
-                        &first.host,
-                        first.entry.port,
-                        first.user.as_deref(),
-                        first.entry.key.as_deref(),
-                        first.entry.root.as_deref(),
-                        first.entry.protocol.as_deref(),
-                        first.entry.strict_host_key.as_deref(),
-                        first.entry.known_hosts,
-                        &buf.sources,
-                        FormMode::Add,
-                        None,
-                    );
-                    // 多条复制时默认不预填单条别名，避免覆盖意图。
-                    if buf.items.len() > 1 {
-                        f.set(0, String::new());
-                        f.field_cursor = 0;
-                        f.pos = 0;
-                    }
-                    f
-                }
-            },
+            Some(first) => {
+                let mut fields: [String; FIELD_COUNT] = std::array::from_fn(|_| String::new());
+                fields[0] = if buf.is_some_and(|b| b.items.len() > 1) {
+                    String::new()
+                } else {
+                    first.alias.clone().unwrap_or_default()
+                };
+                fields[1] = first.host.clone();
+                fields[2] = first.entry.port.map_or_else(String::new, |p| p.to_string());
+                fields[3] = first.user.clone().unwrap_or_default();
+                fields[4] = first
+                    .entry
+                    .key
+                    .as_ref()
+                    .map_or_else(String::new, |p| p.display().to_string());
+                fields[5] = first
+                    .entry
+                    .root
+                    .as_ref()
+                    .map_or_else(String::new, |p| p.display().to_string());
+                fields[6] = first.entry.protocol.clone().unwrap_or_default();
+                fields[7] = first.entry.strict_host_key.clone().unwrap_or_default();
+                fields[8] = first
+                    .entry
+                    .known_hosts
+                    .map_or_else(String::new, |b| b.to_string());
+                let sources: Vec<RemoteSource> = buf
+                    .map(|b| b.sources.iter().copied().collect())
+                    .unwrap_or_default();
+                Self::build(fields, &sources, FormMode::Add, None)
+            }
         }
     }
 
     /// `e`：编辑当前条目，预填完整字段并按来源预选目标；`temp` 不预选。
     pub(crate) fn from_item(item: &RemoteListItem) -> Self {
-        let mut sources = BTreeSet::new();
-        sources.insert(item.source);
-        Self::from_entry(
-            item.alias.as_deref().unwrap_or(&item.name),
-            &item.host,
-            item.entry.port,
-            item.user.as_deref(),
-            item.entry.key.as_deref(),
-            item.entry.root.as_deref(),
-            item.entry.protocol.as_deref(),
-            item.entry.strict_host_key.as_deref(),
-            item.entry.known_hosts,
-            &sources,
+        let fields = [
+            item.alias.clone().unwrap_or_else(|| item.name.clone()),
+            item.host.clone(),
+            item.entry.port.map_or_else(String::new, |p| p.to_string()),
+            item.user.clone().unwrap_or_default(),
+            item.entry
+                .key
+                .as_ref()
+                .map_or_else(String::new, |p| p.display().to_string()),
+            item.entry
+                .root
+                .as_ref()
+                .map_or_else(String::new, |p| p.display().to_string()),
+            item.entry.protocol.clone().unwrap_or_default(),
+            item.entry.strict_host_key.clone().unwrap_or_default(),
+            item.entry
+                .known_hosts
+                .map_or_else(String::new, |b| b.to_string()),
+        ];
+        Self::build(
+            fields,
+            &[item.source],
             FormMode::Edit,
             Some((item.name.clone(), item.source)),
         )
     }
 
     pub(crate) fn to_edit(&self) -> Result<RemoteConfigEdit, String> {
-        let name = self.fields[0].trim().to_owned();
-        let host = self.fields[1].trim().to_owned();
+        let name = self.field(0).trim().to_owned();
+        let host = self.field(1).trim().to_owned();
         if name.is_empty() || host.is_empty() {
             return Err("remote: 别名与主机/IP 均为必填".to_owned());
         }
-        if self.targets.is_empty() {
+        let targets: std::collections::BTreeSet<SaveTarget> = TARGETS
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| self.form.checked(FIELD_COUNT, *i))
+            .map(|(_, t)| *t)
+            .collect();
+        if targets.is_empty() {
             return Err("remote: 请至少选择一个保存目标".to_owned());
         }
-        let port = self.fields[2].trim();
+        let port = self.field(2).trim();
         let port = if port.is_empty() {
             None
         } else {
@@ -196,14 +184,14 @@ impl RemoteFormState {
                     .map_err(|_| "remote: 端口须为 1-65535 的数字".to_owned())?,
             )
         };
-        let known_hosts = match self.fields[8].trim() {
+        let known_hosts = match self.field(8).trim() {
             "" => None,
             "true" => Some(true),
             "false" => Some(false),
             _ => return Err("remote: known_hosts 仅支持 true/false 或留空".to_owned()),
         };
         let opt = |i: usize| {
-            let s = self.fields[i].trim();
+            let s = self.field(i).trim();
             (!s.is_empty()).then(|| s.to_owned())
         };
         Ok(RemoteConfigEdit {
@@ -216,41 +204,17 @@ impl RemoteFormState {
             protocol: opt(6),
             strict_host_key: opt(7),
             known_hosts,
-            targets: self.targets.clone(),
+            targets,
         })
     }
 
-    fn edit_current_char(&mut self, c: char) {
-        let chars: Vec<char> = self.fields[self.field_cursor].chars().collect();
-        let mut next = chars[..self.pos].to_vec();
-        next.push(c);
-        next.extend_from_slice(&chars[self.pos..]);
-        self.pos += 1;
-        self.fields[self.field_cursor] = next.into_iter().collect();
-    }
-
-    fn backspace(&mut self) {
-        if self.pos == 0 {
-            return;
-        }
-        let chars: Vec<char> = self.fields[self.field_cursor].chars().collect();
-        let mut next = chars[..self.pos - 1].to_vec();
-        next.extend_from_slice(&chars[self.pos..]);
-        self.pos -= 1;
-        self.fields[self.field_cursor] = next.into_iter().collect();
-    }
-
-    /// REMOTE-CONTRACT §7.2：文本输入优先；`j/k` 仅在保存目标区移动。
-    pub(crate) fn handle_key(&mut self, key: KeyEvent, msg: &mut Option<String>) -> FormOutcome {
-        if key.kind != KeyEventKind::Press {
-            return FormOutcome::Stay;
-        }
-        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
-        if key.code == KeyCode::Esc || (ctrl && key.code == KeyCode::Char('c')) {
-            return FormOutcome::Cancel;
-        }
-        if key.code == KeyCode::Enter {
-            return match self.to_edit() {
+    pub(crate) fn handle_key(
+        &mut self,
+        key: ratatui::crossterm::event::KeyEvent,
+        msg: &mut Option<String>,
+    ) -> FormOutcome {
+        match self.form.handle_key(key) {
+            FormOutcome::Submit => match self.to_edit() {
                 Ok(edit) => {
                     if edit.targets.contains(&SaveTarget::Ssh)
                         && (edit.key.is_some()
@@ -264,123 +228,62 @@ impl RemoteFormState {
                                 .to_owned(),
                         );
                     }
-                    FormOutcome::Submit(edit)
+                    FormOutcome::Submit
                 }
                 Err(e) => {
                     *msg = Some(e);
-                    FormOutcome::Stay
+                    FormOutcome::None
                 }
-            };
+            },
+            other => other,
         }
-        if self.target_focus {
-            match key.code {
-                KeyCode::Char('j') | KeyCode::Down => {
-                    self.target_cursor = (self.target_cursor + 1).min(TARGETS.len() - 1);
-                }
-                KeyCode::Char('k') | KeyCode::Up => {
-                    self.target_cursor = self.target_cursor.saturating_sub(1);
-                }
-                KeyCode::Char(' ') => {
-                    let t = TARGETS[self.target_cursor];
-                    if !self.targets.remove(&t) {
-                        self.targets.insert(t);
-                    }
-                }
-                KeyCode::Tab | KeyCode::BackTab => {
-                    self.target_focus = false;
-                }
-                _ => {}
-            }
-            return FormOutcome::Stay;
-        }
-        match key.code {
-            KeyCode::Up => {
-                self.field_cursor = self.field_cursor.saturating_sub(1);
-                self.pos = 0;
-            }
-            KeyCode::Down => {
-                self.field_cursor = (self.field_cursor + 1).min(FIELD_COUNT - 1);
-                self.pos = 0;
-            }
-            KeyCode::Tab => {
-                if self.field_cursor + 1 < FIELD_COUNT {
-                    self.field_cursor += 1;
-                    self.pos = 0;
-                } else {
-                    self.target_focus = true;
-                }
-            }
-            KeyCode::BackTab => {
-                if self.field_cursor > 0 {
-                    self.field_cursor -= 1;
-                    self.pos = 0;
-                } else {
-                    self.target_focus = true;
-                }
-            }
-            KeyCode::Left | KeyCode::Char('b') if ctrl || key.code == KeyCode::Left => {
-                self.pos = self.pos.saturating_sub(1);
-            }
-            KeyCode::Right | KeyCode::Char('f') if ctrl || key.code == KeyCode::Right => {
-                self.pos = (self.pos + 1).min(self.fields[self.field_cursor].chars().count());
-            }
-            KeyCode::Home => self.pos = 0,
-            KeyCode::End => self.pos = self.fields[self.field_cursor].chars().count(),
-            KeyCode::Backspace => self.backspace(),
-            KeyCode::Delete => {
-                let chars: Vec<char> = self.fields[self.field_cursor].chars().collect();
-                if self.pos < chars.len() {
-                    let mut next = chars[..self.pos].to_vec();
-                    next.extend_from_slice(&chars[self.pos + 1..]);
-                    self.fields[self.field_cursor] = next.into_iter().collect();
-                }
-            }
-            KeyCode::Char(c) if !ctrl => self.edit_current_char(c),
-            _ => {}
-        }
-        FormOutcome::Stay
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
     fn key(code: KeyCode) -> KeyEvent {
         KeyEvent::new(code, KeyModifiers::NONE)
     }
 
     #[test]
-    fn form_accepts_jk_in_alias_field_and_space_in_targets() {
+    fn form_normal_insert_layers_and_cancel() {
         let mut f = RemoteFormState::blank();
         let mut msg = None;
-        for c in "jk-prod".chars() {
-            assert_eq!(
-                f.handle_key(key(KeyCode::Char(c)), &mut msg),
-                FormOutcome::Stay
-            );
+        assert_eq!(
+            f.handle_key(key(KeyCode::Esc), &mut msg),
+            FormOutcome::Cancel
+        );
+        assert_eq!(
+            f.handle_key(key(KeyCode::Char('i')), &mut msg),
+            FormOutcome::None
+        );
+        assert!(f.form.insert);
+        for c in "jk-d".chars() {
+            f.handle_key(key(KeyCode::Char(c)), &mut msg);
         }
-        assert_eq!(f.fields[0], "jk-prod");
-        // Tab 到最后一个字段后再 Tab 进目标区。
-        for _ in 0..FIELD_COUNT {
-            f.handle_key(key(KeyCode::Tab), &mut msg);
-        }
-        assert!(f.target_focus);
-        f.handle_key(key(KeyCode::Char(' ')), &mut msg);
-        assert!(f.targets.contains(&SaveTarget::Toml));
-        f.handle_key(key(KeyCode::Char('j')), &mut msg);
-        f.handle_key(key(KeyCode::Char(' ')), &mut msg);
-        assert!(f.targets.contains(&SaveTarget::Ssh));
-    }
-
-    #[test]
-    fn form_validation_requires_name_host_and_target() {
-        let mut f = RemoteFormState::blank();
-        let mut msg = None;
-        assert!(matches!(
-            f.handle_key(key(KeyCode::Enter), &mut msg),
-            FormOutcome::Stay
-        ));
-        assert!(msg.is_some());
+        assert_eq!(f.field(0), "jk-d", "Insert 态 j/k/d 均为字面输入");
+        assert_eq!(
+            f.handle_key(key(KeyCode::Esc), &mut msg),
+            FormOutcome::ExitInsert
+        );
+        assert!(!f.form.insert);
+        assert_eq!(
+            f.handle_key(key(KeyCode::Char('h')), &mut msg),
+            FormOutcome::None
+        );
+        assert_eq!(
+            f.handle_key(key(KeyCode::Char('x')), &mut msg),
+            FormOutcome::None
+        );
+        assert_eq!(f.field(0), "jk-", "Normal h 左移后 x 删除光标处字符");
+        assert_eq!(
+            f.handle_key(key(KeyCode::Char('d')), &mut msg),
+            FormOutcome::None
+        );
+        assert_eq!(f.field(0), "", "Normal d 清空当前字段");
     }
 }

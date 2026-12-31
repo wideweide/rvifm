@@ -70,6 +70,7 @@ pub(crate) mod docker_ui;
 // 例外：exec pub 化（M40-2 fuzz 靶引用 normalize_lexical；模块内其余项
 // 均 pub(crate)，对外实际仅暴露该函数）。
 pub mod exec;
+pub(crate) mod form;
 mod jobs;
 mod keys;
 pub(crate) mod metadata_panel;
@@ -4309,11 +4310,15 @@ fn run_with_initial_mode(
                 InputMode::RemoteForm { form, list } => {
                     let mut next_mode: Option<InputMode> = None;
                     match form.handle_key(key, &mut msg) {
-                        remote_form::FormOutcome::Stay => {}
+                        remote_form::FormOutcome::None | remote_form::FormOutcome::ExitInsert => {}
                         remote_form::FormOutcome::Cancel => {
                             next_mode = Some(InputMode::RemoteSelect(list.clone()));
                         }
-                        remote_form::FormOutcome::Submit(edit) => {
+                        remote_form::FormOutcome::Submit => {
+                            let Ok(edit) = form.to_edit() else {
+                                msg = Some("remote: 表单校验失败".to_owned());
+                                continue;
+                            };
                             let toml = config::data_dir().join("remotes.toml");
                             let ssh = config::ssh_config_path();
                             match crate::remote::config_write::write_remote_config(
