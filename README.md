@@ -99,7 +99,7 @@ vifm 是一个成熟、强大的双栏文件管理器，但它的许多核心能
 
 ## 核心特性
 
-- **向导模式**：`:tutor` 交互式教程+自验清单——**14 个模块 154 项，覆盖 63/67 条命令（94.0%）**（透明放行边学边练：Ctrl+Y 掌握 / Ctrl+N 记错题本 / Ctrl+Q 退出后可 `:tutor` 重进 / 模块完成 Enter 回列表；有记录模块只显示错题且编号不变；进度按稳定 ID 持久化、`:tutor reset <模块>` 重置）。首次无配置自动进入，模块首项为「向导模式用法」；练习在临时沙箱 `left/`、`right/` 目录进行，操作真实生效但不会写入 frecency。学习进度栏显示修仙境界（入门 ○ → 真仙 ★），新手上手与发布前自验两用
+- **向导模式**：`:tutor` 交互式教程+自验清单——**14 个模块 154 项，覆盖 64/68 条命令（94.1%）**（透明放行边学边练：Ctrl+Y 掌握 / Ctrl+N 记错题本 / Ctrl+Q 退出后可 `:tutor` 重进 / 模块完成 Enter 回列表；有记录模块只显示错题且编号不变；进度按稳定 ID 持久化、`:tutor reset <模块>` 重置）。首次无配置自动进入，模块首项为「向导模式用法」；练习在临时沙箱 `left/`、`right/` 目录进行，操作真实生效但不会写入 frecency。学习进度栏显示修仙境界（入门 ○ → 真仙 ★），新手上手与发布前自验两用
 - **多标签**：`:tabnew` / `:tabclose` / `gt` / `gT` / `N gt` / `:tabmove`，每个 tab 独立状态
 - **三种搜索入口，各司其职**：`o` 按访问频率跳转（frecency），`O` 递归查找文件名，`:grep` 搜索文件内容；三者结果都可作为虚拟列表继续导航、预览、批量操作，`:grep` 结果可直接 `:replace` 交互式替换
 - **vim 风格浏览**：`j/k/h/l`、`gg/G`、`Ctrl-u/Ctrl-d`、`/` 搜索（smart-case）、`n/N`、`=` glob 过滤（作用于焦点 pane，状态显示在该栏顶部路径，Esc 清除）
@@ -213,9 +213,6 @@ exec /data/data/com.termux/files/usr/bin/qemu-aarch64 /path/to/rvifm "$@"
 ```toml
 # ~/.config/rvifm/config.toml
 [ui]
-# 界面语言：zh-CN（默认与唯一事实源）| en-US；不设置按 LANG/LC_ALL 推断，失败回退 zh-CN
-language = "en-US"
-
 [normal]
 prepend_keymap = [
     { on = "P", run = "put_move" },      # 覆盖默认
@@ -244,7 +241,7 @@ enabled = true
 ibus_english_engine = "xkb:us::eng" # 仅 IBus 英文引擎回退使用
 ```
 
-**普通用户不需要写任何配置。** 定制是让已经好用的东西变得更好用，而不是使用的前提。界面语言默认 `zh-CN`，设 `[ui] language = "en-US"` 后新会话切换英文；缺译回退中文，状态栏模式名与修仙境界名不随语言翻译（详见 [GUIDE §11](docs/GUIDE.md)）。
+**普通用户不需要写任何配置。** 定制是让已经好用的东西变得更好用，而不是使用的前提。界面语言默认按 `LC_ALL`/`LANG` 自动选择（失败回退 `zh-CN`），运行时用 `:lang [zh-CN|en-US|auto]` 热切换或回到自动模式；缺译回退中文，状态栏模式名与修仙境界名不随语言翻译（详见 [GUIDE §11](docs/GUIDE.md)）。
 
 Linux 下进入 Normal（包括启动和从文本输入模式按 Esc 返回）时，rvifm 会保存当前
 输入法状态并切到英文；进入命令、搜索、过滤、重命名等文本输入模式时恢复先前状态。

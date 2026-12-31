@@ -5246,3 +5246,46 @@ append_rules = [
 3. **SS1-3 回归与文档**：TestBackend 覆盖单栏全宽列表/预览几何、鼠标命中与 `w`/`Esc`/`Enter` 状态转换，以及双栏零变化；同步 SPEC/SEARCH/VIEW-CONTRACT/ACCEPTANCE §313/NOTES/TASKS/STATE/PLAN；L0 全过。
 
 **OUT_OF_SCOPE**：方案 A（自动切双栏）与方案 B（自动横屏）；改变双栏下 `o`/`O`/`:find`/`:grep` 任何行为；修改 `[ui] layout` 持久化或 `zl` 键位；引入屏幕旋转/IME 控制。
+
+## I18N-CMD — 运行时语言切换命令与自动选择回归（2026-12-31 用户裁决；见 COMMAND-CONTRACT §5 / NOTES）
+
+**背景（现状核对）**：I18N-RT 已实现按 `LC_ALL`/`LANG` > `zh-CN` 自动推断系统语言（`src/i18n.rs`、`src/app/mod.rs`），可用语言来自编译嵌入的 `locales/<domain>.<locale>.toml` 资源，缺译回退 `zh-CN`；但 `[ui] language` 配置项与运行时切换命令并存且语义割裂。用户裁决：**新增 `:lang` 热切换命令、支持 `auto` / 无参回到系统语言自动选择、移除 `[ui] language` 配置项**。I18N-RT / I18N-AUDIT 中的 `[ui] language` 检测优先级为历史基线，由本批取代；旧 `config.toml` 中的 `[ui] language` 因 serde 忽略未知字段而静默失效，不破坏既有配置。
+
+**MUST**
+
+1. **IC-1 内部命令与热切换**：新增 `:lang [zh-CN|en-US|auto]`（无参等同 `auto`），全局命令，不受 `..` 行 / 结果视图 / 树视图守卫限制；参数为可用 locale 时立即 `rust_i18n::set_locale` 热切换并刷新文案，状态栏给出可读反馈；`auto` 或无参清除显式选择并回到 `LC_ALL` > `LANG` > `zh-CN` 自动选择；未知 locale 给可读错误（列出可用语言），不 panic、不改当前语言；同步 `COMMAND-CONTRACT.md` §5、GUIDE、README、`src/app/help.txt` 与 tutor 覆盖。
+2. **IC-2 移除配置项与持久化**：移除 `UiConfig::language`、`language_or_default()`、`assets/config.default.toml` 中的 `language` 行及相关文档说明；命令显式选择的语言持久化在配置目录独立 `locale.toml`（`language = "<tag>"`，仅存命令选择，不写回 `config.toml`），`auto`/无参删除该文件；启动按「`locale.toml` 显式选择 > `LC_ALL` > `LANG` > `zh-CN`」解析，新会话沿用；缺译回退链与状态栏英文大写模式名不变。
+3. **IC-3 回归与门禁**：覆盖语言解析、热切换、持久化/自动回退、错误分支与 `[ui] language` 忽略的自动化测试；`COMMAND_NAMES` 与 `doc_metrics.py` 命令覆盖计数同步；L0 全过。
+
+**SIMPLIFIED**：仅热切换已外置的 UI / tutor 文案，未迁移硬编码文案仍按既有回退策略；新增语言仍=新增 `locales/*.toml` 资源并重编译。
+
+**OUT_OF_SCOPE**：不引入 gettext 运行时或自动翻译未迁移 UI 文案；不把英文派生文档作为验收依据；不改变键位与状态栏模式名映射；不在 `config.toml` 保留 `[ui] language` 兼容开关。
+
+## GREP-PARENT-1 — `..` 行允许只读搜索（2026-12-31 用户反馈蒸馏；待确认）
+
+**背景（现状核对）**：`src/app/exec.rs:4007-4021` 的 `..` 行统一守卫在命令分派前拒绝 `grep`/`find` 等未列入白名单的命令，产生 `` `..` 行仅导航（j 向下离开）: grep ``；而实际检索根 `physical_base` / `scope::grep_scope` (`src/app/exec.rs:2652-2666`、`src/app/scope.rs:64-82`) 本就指向焦点栏**当前目录**，不会递归上级。既有契约 `SEARCH-CONTRACT.md` §1.1、`SPEC` SCOPE-1 / FEAT-2、`ACCEPTANCE` SC-5 与测试 `scope1_grep_parent_row_is_never_a_search_root` 明确固化了「`..` 行拒绝 `:grep`」。
+
+**MUST（待用户确认后执行）**
+
+1. **GP-1 守卫白名单放行**：允许光标位于 `..` 行时执行 `:grep`（推荐同时放行只读 `:find`，待确认），按当前目录递归检索，不再出现 `` `..` 行仅导航（j 向下离开）: grep `` 提示；`..` 仍为渲染层虚拟行，不进入 entries / 选区 / 标记集合，永不作为检索根展开上级树；写操作、`:replace`、`:archive-index` 等既有 `..` 守卫不变。
+2. **GP-2 契约与测试同步**：先行更新 `SEARCH-CONTRACT.md` §1.1、`SPEC` SCOPE-1/FEAT-2 注记、`ACCEPTANCE` SC-5、`NOTES.md`（含 SCOPE 决策修订）；改写 `scope1_grep_parent_row_is_never_a_search_root` 为「`..` 行 `:grep` 检索当前目录、不递归上级」并补 `:find` 口径回归；L0 全过。
+
+**待确认项**：① 放行范围仅 `:grep` 还是 `:grep` + `:find`（推荐两者）；② 其余命令保留原 `` `..` 行仅导航（j 向下离开）`` 提示还是改为中性措辞（用户提出「不能鄙视 `../`」）。
+
+**OUT_OF_SCOPE**：不改变 `..` 的虚拟行语义与写操作限制；不递归上级目录；不恢复「右栏仅导航」。
+
+## MSG-TTL — 状态栏瞬时提示过期自动消失（2026-12-31 用户反馈蒸馏；待确认）
+
+**背景（现状核对）**：瞬时提示是 TUI `run()` 循环的局部变量 `msg: Option<String>`（`src/app/mod.rs:2094`），无时间戳/TTL/定时器（`SPEC` SCROLL-FIX MUST 3 / SIMPLIFIED 明确「不引入定时器框架」「静态 `msg` 常驻不无限重绘」）。`SM` 排序提示「已排序: 修改时间 desc」（`src/app/mod.rs:6369-6377`）、焦点切换 `Tab`/`Space`（`src/app/keys.rs:4400-4408`、`:2979-2984`）与 `gt` 标签切换（`src/app/keys.rs:3214-3227`）都不清空 `msg`，导致失效提示跨操作与跨标签常驻。`LIST-CONTRACT.md:45`、`SEARCH-CONTRACT.md:318`、`COMMAND-CONTRACT.md:248` 已有「1.5s / 下一次按键清除」文字但未实现。
+
+**MUST（待用户确认后执行）**
+
+1. **MT-1 轻量过期机制**：复用主循环既有 `Instant` 与 `last_drawn_msg` / `idle_skip` 变更检测（不引入定时器框架），给瞬时提示附过期时刻（约 3 秒），到点自动清空并触发一次重绘；按键产生的新提示立即覆盖并显示。过期表现方式待确认（推荐直接清空；备选先闪烁再清空）。
+2. **MT-2 消息分类与上下文切换**：瞬时反馈（排序结果、复制/删除/搜索完成、边界提示等）自动过期；持续信息（后台进度/spinner、`后台搜索中…`、错误或待按键提示）保持至完成或被覆盖，不由 TTL 误清；焦点切换（`Tab`/`Space`）与标签切换（`gt`/`gT`）清除或提前过期瞬时提示（具体口径待确认）。
+3. **MT-3 契约与回归同步**：先行更新 `STATUSLINE-CONTRACT.md` §5，修订 `SPEC` SCROLL-FIX MUST 3 / SIMPLIFIED，并将 `LIST` / `SEARCH` / `COMMAND` 契约中未落地的 1.5s / 下一次按键清除文案统一到本机制；补主循环级过期、切换清空与豁免回归测试，同步 ACCEPTANCE/NOTES/TASKS/STATE；L0 全过。
+
+**SIMPLIFIED**：不引入定时器框架，仅在主循环事件/空闲检查中比较 `Instant`；不改变三段式布局与 `[ui] statusline_cmd` 的持久状态栏文本（与瞬时 `msg` 不同源）。
+
+**待确认项**：① 约 3 秒后「直接清空」（推荐）还是「闪烁后清空」；② 是否在焦点/标签切换时立即清除瞬时提示（推荐是）+ 3 秒兜底；③ 豁免消息集合（进度/错误/待按键）。
+
+**OUT_OF_SCOPE**：改变状态栏三段式结构与模式名映射；清除 `[ui] statusline_cmd` 外部生成器文本；引入独立定时器或后台线程。

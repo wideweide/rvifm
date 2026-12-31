@@ -98,7 +98,7 @@ expected = "显示当前目录条目/大小统计，只读。"
 [[items]]
 id = "cmd_colorscheme_ext"
 prompt = "输入 `:colorscheme` 查看主题分组，再输入 `:colorscheme snowwhite`。"
-expected = "无参分组列出内置/捆绑/用户主题；带参立即切换；`--save` 写回配置。"
+expected = "无参分组列出内置/捆绑/用户主题；带参立即切换；`--save` 写回配置。界面语言用 `:lang [zh-CN|en-US|auto]`，无参/`auto` 回到系统语言自动选择。"
 
 [[items]]
 id = "cmd_split_ext"

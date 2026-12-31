@@ -27,7 +27,7 @@ rvifm --help                 # 命令行帮助
 
 > 安装提示：GitHub Release 为 1.7.0；crates.io 版本滞后（1.6.0），最新功能请用 Release 归档。
 
-> **新手推荐**：直接输入 `:tutor` 进入向导模式——**14 个模块 154 项，覆盖 63/67 条命令（94.0%）**（核心导航/文件操作/搜索/选择批量/marks/标签历史/视图排序/
+> **新手推荐**：直接输入 `:tutor` 进入向导模式——**14 个模块 154 项，覆盖 64/68 条命令（94.1%）**（核心导航/文件操作/搜索/选择批量/marks/标签历史/视图排序/
 > 归档/运维/命令行/剪贴板 git/远端）。面板显示期间练习键照常可用（透明放行）：
 > **Ctrl+Y**=掌握、**Ctrl+N**=未掌握（错题本下次优先复习）、**Ctrl+Q**=退出。
 > 进度保存在本地（按稳定 ID，忽略版本变更中移除/改名的条目）；首次打开且未读取到
@@ -623,20 +623,23 @@ ibus_english_engine = "xkb:us::eng" # IBus 英文键盘引擎回退标识
 probe = "focused"              # 周期探测策略：focused（默认）/ always / off
 ```
 
-### 语言设置（`[ui] language`）
+### 语言设置（`:lang`）
 
 支持语言：`zh-CN`（默认与唯一事实源）、`en-US`（首个派生语言）。
-界面语言优先级：`[ui] language` > 环境变量 `LC_ALL` > `LANG` > 默认 `zh-CN`；
-`C` / `POSIX` 视为无匹配。修改配置后**新会话生效**（不要求热切换）：
+默认按环境变量 `LC_ALL` > `LANG` > `zh-CN` 自动选择系统语言（`C` / `POSIX` 视为无匹配），
+`config.toml` 不再提供 `[ui] language` 配置项（旧配置中的该键静默忽略）。
 
-```toml
-[ui]
-language = "en-US"   # 或 "zh-CN"；不配置时按 LANG/LC_ALL 推断，推断失败回退 zh-CN
+运行时用内部命令热切换，选择持久化在配置目录独立 `locale.toml`（不写 `config.toml`）：
+
+```vim
+:lang en-US    " 立即切英文，写入 locale.toml，下次启动沿用
+:lang zh-CN    " 立即切中文，写入 locale.toml
+:lang auto     " 或无参：删除 locale.toml，回到系统语言自动选择
 ```
 
-缺译回退链为「当前语言 → `zh-CN`」，不显示裸 key、不 panic；若配置了尚未提供资源的
-语言（如 `fr-FR`），启动时仅在 stderr 输出一行可读诊断并回退中文。修仙境界名保留中文
-专有名词；状态栏模式名保持英文大写（见 `STATUSLINE-CONTRACT`），不随语言切换。
+参数为未知/不可用语言时给可读错误（列出可用语言），不 panic、不改当前语言。
+缺译回退链为「当前语言 → `zh-CN`」，不显示裸 key；修仙境界名保留中文专有名词；
+状态栏模式名保持英文大写（见 `STATUSLINE-CONTRACT`），不随语言切换。
 
 资源文件位于仓库 `locales/`（TOML，按 `<域>.<语言>.toml` 命名，如
 `locales/ui.zh-CN.toml` / `locales/ui.en-US.toml` / `locales/tutor.zh-CN.toml`
@@ -646,8 +649,8 @@ language = "en-US"   # 或 "zh-CN"；不配置时按 LANG/LC_ALL 推断，推断
 
 **如何贡献翻译**：复制 `locales/ui.en-US.toml` 与 `locales/tutor.en-US.toml` 为
 `locales/ui.<语言>.toml`、`locales/tutor.<语言>.toml`，保持键名（含 tutor 模块/条目
-稳定 ID）不变、只翻译值，然后在 `[ui] language` 填入该语言标签即可；未翻译的键自动
-回退中文，无需改动任何 Rust 代码，也无需更新 tutor 计数测试。`README.en.md` /
+稳定 ID）不变、只翻译值，再用 `:lang <语言标签>` 即可；未翻译的键自动回退中文，
+无需改动任何 Rust 代码，也无需更新 tutor 计数测试。`README.en.md` /
 `GUIDE.en.md` 仍按文档翻译流程单独维护（头部标注基线 hash 与版本），不与运行时语言混用。
 
 Linux 下离开文本输入模式进入 Normal 时，rvifm 会保存当前输入法状态并切到英文；
