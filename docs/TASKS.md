@@ -3005,3 +3005,15 @@
 
 - [x] FIX-REMOTE-UX-2-1 修复 `:remote` 列表 `G` 无前缀跳末项（此前误跳首项）、连接慢但成功时残留连接信息、远端根 `../` 首行 `l`/Enter 退出服务器（FIX，根因与修复入 NOTES；2027-01-01 完成）
 - [x] FIX-REMOTE-UX-2-2 表单终修：去多余空行并顶部封口、消除双重竖线、Insert 反显当前字符不插空隙、保存目标行合并单元格（2027-01-01 完成：L0 全过）
+
+## FIX-DD-MSG-1 — 单文件 `dd` 成功反馈（2027-01-01 用户裁决；见 SPEC / NOTES CONFIRM）
+
+- [x] FIX-DD-MSG-1-1 文档先行：SPEC / TASKS / ACCEPTANCE §326 / NOTES 登记「已删除 <name>（u 撤销）」（见 SPEC FDM-1/2；2027-01-01 完成）
+- [ ] FIX-DD-MSG-1-2 `execute_delete` 补成功反馈与回归、L0（见 SPEC FDM-1/2；待执行）
+
+## MSGLOG — 进程内操作日志 `:messages`（2027-01-01 用户裁决；见 SPEC / COMMAND-CONTRACT §5 / STATUSLINE-CONTRACT §3）
+
+- [x] MSGLOG-1 文档先行：SPEC / COMMAND-CONTRACT §5 / STATUSLINE-CONTRACT §3 / VIEW-CONTRACT / TASKS / ACCEPTANCE §327 / NOTES（见 SPEC ML-1..4；2027-01-01 完成）
+- [ ] MSGLOG-2 `AppState` 内存环形缓冲（100 条、不落盘）+ `StatusMessageState` 单点采集 + `:messages [clear]` 命令（见 SPEC ML-1/2；待执行）
+- [ ] MSGLOG-3 日志视图复用 `PreviewNav` / `render_view_box` 与鼠标拖选复制，补回归与 L0（见 SPEC ML-3/4；待执行）
+- [ ] MSGLOG-4 同步 GUIDE / help.txt / tutor 与文档计数、L0（见 SPEC ML-2/4；待执行）

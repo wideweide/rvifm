@@ -6008,6 +6008,11 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 
 **意见与建议方案（待用户确认后再修）**：推荐 **A「无挂起排序时静默 + 完成清进度」**——`drain_attrs_prefetch` 在 `chunk.done` 且无 `pending_sort` 时置 `progress = None`，并且仅当该 pane 存在 `pending_sort` 时才返回「补齐元数据 k/n」进度；挂起排序的进度/「元数据补齐完成，已自动排序」保持现状（`remote_mod.rs:503-520` 回归仍覆盖）。备选 **B**：保留所有预取进度但完成时改为一次性「元数据补齐完成」瞬时提示（仍会在 `dd` 后出现无关提示，不推荐）。按 CONFIRM 规则本次只记结论，不修代码。
 
+### 2027-01-01 用户裁决 — 单 `dd` 反馈与 `:messages` 进程内操作日志
+
+- **单 `dd` 提示（CONFIRM → FIX，推荐方案）**：`execute_delete` 可恢复分支显式 `*msg = None` 导致单文件 `dd` 无反馈，补「已删除 <name>（u 撤销）」瞬时提示（MSG-TTL 3 秒消失），与 `DD` / `tag delete` / 远端 `dd` 口径一致；登记 `FIX-DD-MSG-1`。
+- **操作日志（FEAT，推荐方案）**：进程内 `VecDeque` 环形缓存最近 100 条状态提示（可由 `[ui] messages_limit` 读取但不写回配置），唯一采集点 `StatusMessageState::tick`，去重与高频进度折叠，**绝不落盘**；`:messages [clear]` 打开复用 `PreviewNav` + `render_view_box` + 鼠标拖选复制的只读日志视图；命令名避开已占用的 `:log`（git 日志）；登记 `MSGLOG-1..4`。
+
 **用户裁决与落地（2027-01-01）**：采用方案 A。`src/state.rs` `drain_attrs_prefetch` 仅当 chunk 所属 pane 有 `pending_sort` 时返回「补齐元数据 k/n」；`chunk.done` 时若有挂起排序则应用并返回「元数据补齐完成，已自动排序」，否则把残留 `progress` 置 `None`（且不覆盖其它 pane 的排序完成提示）。新增 `fix_attrs_progress_1_silent_without_pending_sort` 断言常规目录加载触发的预取全程无进度且元数据仍补齐；L0 1419 lib + 14 CLI + harness 十六条全绿。
 
 **SORT-HINT-CLEAN-1 落地（2026-12-31）**：`src/app/render.rs` 抽出 `normal_status_body(state)` 并删除其中段 `[sort: ...]` 常驻段；`statusline_sort_prefix` 由「首字段」改为按 `tab.focused_sort()` 的全部字段紧凑连接（`name↑,ext↓`，无显式排序仍 `name↑`），frecency/recent 指示与 pane 标题栏首字段不变。回归 `sort_hint_clean_1_multi_field_right_prefix_and_no_middle_sort_body` 断言左右栏聚焦切换时的多字段显示与中段无 `[sort:`；L0 1401 lib + 14 CLI + harness 十六条全绿。

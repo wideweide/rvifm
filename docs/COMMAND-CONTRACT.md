@@ -144,6 +144,7 @@
 - 命令书签与内置变量：两者都支持。
 - 参数候选（CMD-EXT）：内部命令来自静态 Schema（`CMD_ARG_SCHEMAS`，含参数名/候选值/说明，覆盖 `archive`/`sync`/`extract`/`find`/`grep`/`chmod`/`du`/`dup`/`lang`）；外部命令来自 `<cmd> --help`（或 `-h`）轻量提取 `-` 开头参数行，按命令名缓存、失败显示“无参数信息”，不集成全量补全引擎。
 - **I18N-LANG-ARGS-1**：`:lang` 的 S4 参数面板直接给出 3 个可选参数及描述——`zh-CN`（中文，默认与唯一事实源）、`en-US`（英文，派生初稿）、`auto`（回到系统语言自动选择，与无参同义）；`Enter` 填充选中值并保留命令行，直接回车执行。
+- **MSGLOG 操作日志（内存、不落盘）**：`:messages [clear]` 无参打开进程内操作日志视图（复用 VIEW-CONTRACT/PreviewNav 文本预览，状态栏 badge `MESSAGES`）；`clear` 清空最近 100 条内存缓存并给瞬时反馈。日志仅采集 3 秒瞬时状态提示与命令错误，连续重复去重、高频进度折叠，进程退出即失，**任何分支不写磁盘**（`:log` 仍为 git 日志命令）。
 - **I18N-CMD 运行时语言切换**：`:lang [zh-CN|en-US|auto]` 为全局内部命令（`COMMAND_NAMES` 含 `lang`），无参等同 `auto`；不受 `..` 行 / 结果视图 / 树视图守卫限制。参数为可用语言时立即热切换 `rust_i18n::set_locale` 并持久化到配置目录独立 `locale.toml`；`auto`/无参删除该文件并回到 `LC_ALL` > `LANG` > `zh-CN` 自动选择。未知语言给可读错误（含可用语言列表），不 panic、不改当前语言。`config.toml` 不设 `[ui] language` 配置项（旧键静默忽略）；状态栏模式名不随语言翻译（STATUSLINE-CONTRACT §2）。
 
 ## 6. 内置变量

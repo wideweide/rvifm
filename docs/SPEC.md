@@ -5370,3 +5370,29 @@ macOS MTP 挂载、手机端 root/提权、在 MTP 自动挂载点之外写 FUSE
 2. **FAP-2 回归与门禁**：补「目录加载触发预取但无挂起排序时 `drain_attrs_prefetch` 恒不返回进度、元数据仍补齐」回归；挂起排序自动应用与进度回归不变；L0 全过。
 
 **OUT_OF_SCOPE**：不改变 `lazy_attrs` 后台补齐本身与 `drain_dir_loads` 触发条件；不改变 `pending_sort` 的排序应用语义。
+
+## FIX-DD-MSG-1 — 单文件 `dd` 成功反馈（2027-01-01 用户裁决；见 NOTES CONFIRM）
+
+**背景**：`execute_delete` 可恢复 `dd`（`ops::delete_to_trash` 成功）分支显式 `*msg = None`（`src/app/exec.rs:8550`），而 `DD` 永久删除、`tag delete`、远端 `dd` 均有成功提示；删除后状态栏直接空白，易被后台进度误认为删除反馈。用户裁决补「已删除 <name>（u 撤销）」3 秒瞬时提示（MSG-TTL 自动消失）。
+
+**MUST**
+
+1. **FDM-1 单删反馈**：本地可恢复 `dd` 成功后设 `*msg = Some(format!("已删除 {}（u 撤销）", name))`，其中 `name` 为文件/目录名；不改变 `DD` 永久删除、远端删除、`tag delete` 及权限提权分支既有文案与语义；提示纳入 MSG-TTL 3 秒过期并进入操作日志（MSGLOG）。
+2. **FDM-2 回归与门禁**：补 `execute_delete` 成功反馈回归（含子路径名、撤销栈入栈、`msg` 文案），L0 全过。
+
+**OUT_OF_SCOPE**：不改变删除走暂存与 `u` 撤销语义；不为批量/tag 删除改文案。
+
+## MSGLOG — 进程内操作日志 `:messages`（2027-01-01 用户裁决；见 COMMAND-CONTRACT §5 / STATUSLINE-CONTRACT §3 / VIEW-CONTRACT）
+
+**背景**：MSG-TTL 让 3 秒瞬时提示自动消失，用户希望可在进程内回看这些反馈；出于隐私，默认**绝不落盘**，仅进程内存缓存最近 100 条（可配置容量，但不写回配置文件），通过内部命令查看并复用文本预览组件。
+
+**MUST**
+
+1. **ML-1 内存环形缓冲**：`AppState` 持有 `VecDeque<MessageLogEntry>`（文本、时间、`kind`: info/error/progress），默认容量 100（`[ui] messages_limit` 读取，上限护栏如 1000）；唯一采集点在 `src/app/status_msg.rs` `StatusMessageState::tick`（`msg` 转为新的非空文本时记录，含 `Err` 分支 `mark_persistent()` 的错误提示）；连续重复文本去重、高频进度折叠为单条、多行消息按一条存储、日志视图自身提示不入日志；进程退出即清空，**任何分支均不写磁盘**。
+2. **ML-2 内部命令**：新增 `:messages [clear]`（`:log` 已占用于 git 日志，故取 `:messages`），无参打开日志视图，`clear` 清空内存缓冲并给瞬时反馈；同步 `COMMAND_NAMES`、S4 参数 Schema、GUIDE / `src/app/help.txt` / tutor 覆盖与 `doc_metrics.py` 计数。
+3. **ML-3 复用文本预览组件**：日志视图复用 `src/app/preview_nav.rs` `PreviewNav`（j/k 滚动、`gg`/`G`、`/` 搜索高亮、`n/N` 跳转、`v` 选区、`y`/`yy` 复制、`:N` 行号）与 `src/app/preview.rs` `render_view_box`，并接入 `handle_mouse` 滚轮、拖选与复制到剪贴板；`STATUSLINE-CONTRACT.md` §3 增 `MESSAGES` / `MESSAGES SEARCH` 映射与 `VIEW-CONTRACT.md` 只读行为说明。
+4. **ML-4 回归与门禁**：覆盖环形上限/去重/进度折叠/无磁盘写入、`:messages` 开关与文本预览键位/鼠标复制、MSG-TTL 不清日志；L0 全过。
+
+**SIMPLIFIED**：不提供按级别过滤、导出文件或跨进程复用；不新增 crate。
+
+**OUT_OF_SCOPE**：任何形式的磁盘持久化（含配置开启落盘、临时文件、崩溃转储）；改动 `:log` git 命令或删除提示既有文案；改变 `PreviewNav` 既有键位。
