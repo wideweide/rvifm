@@ -13,16 +13,28 @@ use std::sync::OnceLock;
 use ratatui::style::{Color as RtColor, Modifier as RtModifier, Style as RtStyle};
 use syntect::easy::HighlightLines;
 use syntect::highlighting::{FontStyle, HighlightState, Theme, ThemeSet};
-use syntect::parsing::{ParseState, SyntaxReference, SyntaxSet};
+use syntect::parsing::{ParseState, SyntaxDefinition, SyntaxReference, SyntaxSet};
 
 /// FIX-SYNTAX-STATE-CACHE：可克隆的 syntect 解析/着色状态，用于跨帧增量恢复。
 pub type SyntaxState = (HighlightState, ParseState);
+
+/// TOML-HL-1：syntect 5.3 默认语法集不含 TOML；内嵌原创建议语法（零新依赖、
+/// 不读外部文件），在进程级 SyntaxSet 初始化时合并，TUI/pick 同源生效。
+const TOML_SYNTAX: &str = include_str!("../assets/syntaxes/TOML.sublime-syntax");
 
 static SYNTAX: OnceLock<SyntaxSet> = OnceLock::new();
 static THEMES: OnceLock<ThemeSet> = OnceLock::new();
 
 fn syntax_set() -> &'static SyntaxSet {
-    SYNTAX.get_or_init(SyntaxSet::load_defaults_newlines)
+    SYNTAX.get_or_init(|| {
+        let mut builder = SyntaxSet::load_defaults_newlines().into_builder();
+        // lines_include_newline=true 与 Highlighter::highlight_line 补 `\n` 的口径一致；
+        // 解析失败时仅缺 TOML 语法，其余默认语法不受影响。
+        if let Ok(toml) = SyntaxDefinition::load_from_str(TOML_SYNTAX, true, Some("TOML")) {
+            builder.add(toml);
+        }
+        builder.build()
+    })
 }
 
 fn theme_set() -> &'static ThemeSet {
@@ -208,5 +220,72 @@ mod tests {
         assert!(!spans.is_empty());
         let spans = hl.highlight_line("end */ fn a() {}");
         assert!(!spans.is_empty());
+    }
+
+    #[test]
+    fn toml_hl_syntax_registered_and_colors_tokens() {
+        for name in ["config.toml", "keymap.example.toml", "data.tml"] {
+            let syn = find_syntax(Path::new(name), "")
+                .unwrap_or_else(|| panic!("{name} 应命中 TOML 语法，不降级纯文本"));
+            assert_eq!(syn.name, "TOML");
+            assert!(syn.file_extensions.iter().any(|e| e == "toml"));
+        }
+
+        let lines = vec![
+            "# 配置文件".to_owned(),
+            "[ui]".to_owned(),
+            "[[tabs]]".to_owned(),
+            "language = \"en-US\"".to_owned(),
+            "enabled = true".to_owned(),
+            "timeout = 500".to_owned(),
+            "ratio = 0.25".to_owned(),
+            "when = 2026-12-31T12:00:00Z".to_owned(),
+            "list = [1, 2]".to_owned(),
+            "desc = 'literal'".to_owned(),
+            "block = \"\"\"".to_owned(),
+            "multi line".to_owned(),
+            "\"\"\"".to_owned(),
+            "after = 42".to_owned(),
+        ];
+        let styled =
+            styled_lines(Path::new("config.toml"), &lines, true).expect("TOML 着色入口应返回 Some");
+        assert_eq!(styled.len(), lines.len());
+        // 拼接还原原文（无换行残留、无丢字）。
+        for (row, original) in styled.iter().zip(&lines) {
+            let text: String = row.spans.iter().map(|s| s.content.as_ref()).collect();
+            assert_eq!(text, *original);
+        }
+        let fg = |line: usize, token: &str| {
+            styled[line]
+                .spans
+                .iter()
+                .find(|s| s.content == token)
+                .and_then(|s| s.style.fg)
+                .unwrap_or_else(|| panic!("第 {line} 行应含片段 {token:?}"))
+        };
+        let comment = fg(0, "# 配置文件");
+        let section = fg(1, "ui");
+        let key = fg(3, "language");
+        let string = fg(3, "en-US");
+        let boolean = fg(4, "true");
+        let number = fg(5, "500");
+        let date = fg(7, "2026-12-31T12:00:00Z");
+        assert_ne!(comment, key, "注释与键名应不同色");
+        assert_ne!(section, key, "表头与键名应不同色");
+        assert_ne!(key, string, "键名与字符串应不同色");
+        assert_ne!(string, boolean, "字符串与布尔应不同色");
+        assert_eq!(boolean, number, "布尔/数字同为常量色");
+        assert_eq!(date, number, "日期时间同为常量色");
+        // 多行字符串结束后上下文正常退出，后续键仍着色（不泄漏）。
+        assert_eq!(fg(13, "after"), key);
+        assert_eq!(fg(13, "42"), number);
+        // 明暗主题均可用（不 panic、仍产生多色）。
+        let light = styled_lines(Path::new("config.toml"), &lines, false).expect("浅色主题命中");
+        let light_colors: std::collections::HashSet<_> = light
+            .iter()
+            .flat_map(|row| row.spans.iter())
+            .filter_map(|s| s.style.fg)
+            .collect();
+        assert!(light_colors.len() >= 4, "浅色主题下也应多色着色");
     }
 }

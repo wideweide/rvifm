@@ -2,16 +2,16 @@
 
 > 本文件是中断恢复的锚点：只回答“现在跑到哪、下一步是什么”。需求定义见 [SPEC.md](SPEC.md)，任务清单见 [TASKS.md](TASKS.md)，决策理由见 [NOTES.md](NOTES.md)，评估结论见 [REVIEW.md](REVIEW.md)。历史批次详情见 TASKS / NOTES 与 git log，本文件不累积流水账。
 
-- **更新时间**：2026-12-31（I18N-AUDIT 审计整改完成，任务列表清空；已按最新 HEAD 同步上游）
+- **更新时间**：2026-12-31（新增 TOML-HL-1：`.toml` 预览语法高亮；已按最新 HEAD 同步上游）
 - **完成口径**：任务列表清空指 `docs/TASKS.md` 中所有任务全部勾选或明确 `deferred`（AGENTS §3 停止条件 4）；此时输出收尾报告并停止，不自动 bump/tag/Release/publish（SPEC REL-8）。M0–M126 及此前维护批次已完成关闭；**v1.7.0 已发布（GitHub Release 三 musl 归档 + SHA256SUMS，2026-12-25；crates.io 仍停 1.6.0）**。
-- **当前阶段**：**ANDROID-TERMUX-1、I18N-RT（5/5）、TUTOR-COVER（5/5）、I18N-NAV、I18N-EXPAND（6/6）与 I18N-AUDIT（1/1）完成**（M0–M126 及此前维护批次已关闭，详见 TASKS / NOTES / git log）；既有 I18N-4/5 由 I18N-RT-2/3 取代关闭。
-- **已完成**：CMD-UX-A + B1/B2/B3 及 ANDROID-TERMUX-1（4/4）；I18N-RT 1–5、TUTOR-COVER 1–5（14 模块 149 项、63/67=94.0%）、I18N-NAV、I18N-EXPAND 1–6（中文同步 + 7 份派生 `*.en.md` + 双语 CONTRIBUTING）、I18N-AUDIT-1（help 149 项/63-67、UI 23 键、tutor 15/134 英译、`available_locales()` + `build.rs`、英文基线更新与 R16 扩展）；最近全量 L0 1367 lib + 14 CLI + harness 十六条。
+- **当前阶段**：**TOML-HL（1/1）完成**（ANDROID-TERMUX-1、I18N-RT 5/5、TUTOR-COVER 5/5、I18N-NAV、I18N-EXPAND 6/6、I18N-AUDIT 1/1 及 M0–M126 均已关闭，详见 TASKS / NOTES / git log）；既有 I18N-4/5 由 I18N-RT-2/3 取代关闭。
+- **已完成**：TOML-HL-1（内嵌 TOML `.sublime-syntax`，`.toml` 预览语法高亮 TUI/`pick` 同源）；此前 CMD-UX-A + B1/B2/B3、ANDROID-TERMUX-1、I18N-RT 1–5、TUTOR-COVER 1–5（14 模块 149 项、63/67=94.0%）、I18N-NAV、I18N-EXPAND 1–6、I18N-AUDIT-1；最近全量 L0 1369 lib + 14 CLI + harness 十六条。
 - **当前任务**：无自动可执行任务（TASKS 全部勾选或明确 deferred）。
 - **下一步**：按 AGENTS §3 停止条件 4 输出收尾报告并停止，不发版；真实 Android/Termux 设备与下次 tag 产物复验（人工 deferred）；crates.io 是否发布由用户决定。
 - **阻塞项**：无（自动化环境无真实 Docker daemon / 真实终端，相关验收按人工 deferred 记录）。
 - **预算**：控制原则见 AGENTS §3（一轮一任务、只注入相关 SPEC 片段、同一任务 3 轮不过验收即 deferred、预算不足时按 MDO 落地并暂停）。
 - **最近 L1 CI**：main run `52861475994`（`fe439e4`）异步未核对；本轮推送后的新 run 待异步核对（按 §6.2 异步记录，不阻塞）。
-- **L0 本地门禁**：`scripts/l0.sh`（fmt / clippy -j 4 / build -j 4 / `CARGO_INCREMENTAL=0 cargo test -j 4 -- --test-threads=1`：1367 lib + 14 CLI / `--version`·`--help` / harness 十六条）全过（I18N-AUDIT 提交前）；后台与纯文档例外见 AGENTS §6.1。
+- **L0 本地门禁**：`scripts/l0.sh`（fmt / clippy -j 4 / build -j 4 / `CARGO_INCREMENTAL=0 cargo test -j 4 -- --test-threads=1`：1369 lib + 14 CLI / `--version`·`--help` / harness 十六条）全过（TOML-HL-1 提交前）；后台与纯文档例外见 AGENTS §6.1。
 
 ## 人工 deferred（不阻塞，可随时补验）
 

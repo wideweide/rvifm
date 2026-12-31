@@ -5196,3 +5196,24 @@ append_rules = [
 5. 英文基线元数据与门禁：`README.en.md` 基线更新至 `6bdcebb`（README.md 最近改动），`CONTRIBUTING.en.md` 更新至 `262902c`（CONTRIBUTING.md 创建/最近改动），本批改动的英文档基线同步至本批起点 `6bdcebb`；R16 增加基线 hash 存在/可达校验（完整 Git 历史下 `git cat-file -e` + `merge-base --is-ancestor`，浅克隆/非仓库降级跳过）及 `src/app/help.txt` 向导计数校验，避免再次出现 127 项漂移。
 
 **门禁**：L0 全过；`harness_check.py` 十六条（含扩展子检查）全绿；`scripts/doc_metrics.py` 仍为 14 模块 149 项 / 63/67（94.0%）；不自动发版。
+
+## TOML-HL — `.toml` 预览语法高亮（2026-12-31 用户反馈）
+
+**背景**：rvifm 配置文件为 TOML，但 `syntect` 5.3 默认语法集不含 TOML 语法，`.toml` 预览退化为纯文本无着色。
+
+**MUST**
+
+1. **TOML-HL-1 `.toml` 语法高亮**：预览中 `.toml` 文件（含 `config.toml` / `keymap.example.toml` / `opener.example.toml` / `assets/tutor/*.toml` 与用户 TOML）显示语法着色，覆盖注释、表头（`[section]` / `[[array_of_tables]]`）、键名、赋值 `=`、基本/字面/多行字符串与转义、布尔、整数/浮点/日期时间、数组与内联表标点。
+2. **同源与零新依赖**：语法定义以项目内嵌 `.sublime-syntax` 资源提供，在既有 `syntect` 的 `SyntaxSet` 初始化时合并（复用 `SyntaxSetBuilder` + `yaml-load` feature，不新增 crate、不读取外部语法文件）；TUI 查看器、`:view`、`o`/`:j` 对侧预览、独立 `pick` 预览与 `:replace` 确认查看区共用 `src/highlight.rs` 同一入口，高亮结果一致。
+3. **降级与不回归**：语法解析失败或未知扩展名仍按既有纯文本降级，不 panic；既有 `.rs`/`.py`/`.md`/shebang 推断与视口预热/跨行状态缓存语义不变；查询匹配高亮仍叠加在语法着色之上。
+
+**SIMPLIFIED**
+
+- 内嵌语法定义覆盖 TOML 1.0 常用语法，不追求 Sublime Text 全量上下文精确性；多行字符串与转义按行内上下文处理。
+
+**OUT_OF_SCOPE**
+
+- 不引入新高亮引擎、不替换 `syntect`、不改动配置格式与键位/状态×按键矩阵。
+- 不为其它缺失语法（INI / properties 等）批量补定义。
+
+**门禁**：L0 全过；`.toml` 语法命中与多 token 着色有自动化测试；VIEW-CONTRACT §15、ACCEPTANCE、NOTES、TASKS、STATE 同步；不自动发版。

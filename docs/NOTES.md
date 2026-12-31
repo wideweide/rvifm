@@ -5884,3 +5884,10 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **注释与顺序**：资源命名注释统一 `<domain>.<locale>.toml`（修 `src/i18n.rs:3`、`locales/ui.zh-CN.toml:2`、`docs/TASKS.md` 历史笔误）；SPEC I18N-RT 优先级统一 `LC_ALL > LANG`；`README.en.md` 去掉重复的 `docs/COMPARISON.en.md` 链接。
 - **英文基线与 R16**：`README.en.md @ 6bdcebb`、`CONTRIBUTING.en.md @ 262902c`、本批改动的 `CHANGELOG.en.md` / `GUIDE.en.md` 基线更新至本批起点 `6bdcebb`；R16 增加 `R16-EN-HASH`（完整 Git 历史下校验基线 hash 存在且为 HEAD 祖先；浅克隆/非仓库跳过）与 `R16-HELP-TUTOR-COUNT`（校验 `help.txt` 14 模块 N 项与 `doc_metrics.py` 一致）。
 - **验证**：L0 全过（1367 lib + 14 CLI，`--version` / `--help`，harness 十六条）；`doc_metrics.py` 14 模块 149 项、63/67（94.0%）；不自动发版。
+
+### 2026-12-31 TOML-HL — `.toml` 预览语法高亮决策
+
+- **根因**：`syntect 5.3.0` 自带的 `default_newlines.packdump` 不含 TOML `.sublime-syntax`（`default-fancy` 已开 `yaml-load`），故 `find_syntax` 对 `.toml` 返回 `None`，文本预览退化为纯文本无色。
+- **方案**：在项目内原创新增 `assets/syntaxes/TOML.sublime-syntax`（TOML 1.0 常用语法：注释、表头/数组表头、裸键与引号键、赋值、基本/字面/多行字符串与转义、布尔、整数/浮点/日期时间、数组与内联表标点），在 `src/highlight.rs::syntax_set()` 中以 `SyntaxSet::load_defaults_newlines().into_builder()` + `SyntaxDefinition::load_from_str(..., true, Some("TOML"))` + `builder.build()` 合并进进程级 `OnceLock<SyntaxSet>`；`lines_include_newline=true` 与现有 `Highlighter::highlight_line` 补 `\n` 的口径一致。
+- **取舍**：不新增 crate、不引入外部语法包、不改 `Cargo.toml`；只对 `.toml`/`.tml` 生效，其它扩展名与 shebang 推断优先顺序不变；既有的视口语法预热与跨行状态缓存 (`SyntaxState`) 自动生效；`pick` 与 TUI 共用 `highlight.rs`，无需双份实现。
+- **验证（2026-12-31）**：`toml_hl_syntax_registered_and_colors_tokens` 断言 `.toml`/`.tml` 命中 TOML 语法、注释/表头/键/字符串/常量（布尔·数字·日期）分别着色、多行字符串上下文退出后不泄漏、明暗主题均多色；`toml_hl_1_view_preview_renders_syntax_colors` 以 `TestBackend` 断言 `:view` 预览键/值/注释不同色；L0 全过（1369 lib + 14 CLI + harness 十六条），`Cargo.toml` 未增依赖。

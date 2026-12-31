@@ -5752,3 +5752,45 @@ fn fix_syntax_state_cache_3_scroll_reuses_state_without_rewarm() {
     assert!(next.state.is_some());
     assert_eq!(syntax_warmup_lines(&lines, 10).len(), first.lines.len());
 }
+
+#[test]
+fn toml_hl_1_view_preview_renders_syntax_colors() {
+    // TOML-HL-1：`.toml` 文本预览走内嵌 TOML 语法高亮，键/值/注释着色可见。
+    let tmp = TempDir::new().unwrap();
+    fs::write(
+        tmp.path().join("config.toml"),
+        "# rvifm config\n[ui]\nlanguage = \"en-US\"\nenabled = true\n",
+    )
+    .unwrap();
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    state.active_tab_mut().view_mode = true;
+    let backend = ratatui::backend::TestBackend::new(100, 20);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal
+        .draw(|frame| render(frame, &state, &InputMode::Normal, None))
+        .unwrap();
+    let buf = terminal.backend().buffer().clone();
+    let row_of = |needle: &str| -> Option<u16> {
+        (1..19).find(|&y| {
+            let line: String = (41..100).map(|x| buf[(x, y)].symbol()).collect();
+            line.contains(needle)
+        })
+    };
+    let row = row_of("language = \"en-US\"").expect("TOML 预览应显示键行");
+    let key_color = (41..100)
+        .find(|&x| buf[(x, row)].symbol() == "l")
+        .map(|x| buf[(x, row)].fg)
+        .expect("应找到键 language 首字符");
+    let val_color = (41..100)
+        .find(|&x| buf[(x, row)].symbol() == "e" && buf[(x + 1, row)].symbol() == "n")
+        .map(|x| buf[(x, row)].fg)
+        .expect("应找到值 en-US 首字符");
+    assert_ne!(key_color, val_color, "键名与字符串值应不同色");
+    let comment_row = row_of("# rvifm config").expect("TOML 预览应显示注释行");
+    let comment_color = (41..100)
+        .find(|&x| buf[(x, comment_row)].symbol() == "#")
+        .map(|x| buf[(x, comment_row)].fg)
+        .expect("应找到注释 #");
+    assert_ne!(comment_color, key_color, "注释与键名应不同色");
+    assert_ne!(comment_color, val_color, "注释与字符串值应不同色");
+}

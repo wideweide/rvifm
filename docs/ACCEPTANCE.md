@@ -3129,3 +3129,8 @@
 ## 310. I18N-AUDIT — i18n 与 tutor 对齐审计整改（见 SPEC I18N-AUDIT）
 
 - [x] I18N-AUDIT-1 帮助页/文档计数与命名注释修正、`tutor_mode_names` 英译、语言可用性检测 + `build.rs`、英文基线头更新与 R16 扩展（见 SPEC I18N-AUDIT；2026-12-31 完成：help GATE 14 模块 149 项/63-67、UI 23 键、tutor 15/134；`available_locales()` + `build.rs`；7 份 `*.en.md` 基线更新；R16 增 `R16-EN-HASH` 与 `R16-HELP-TUTOR-COUNT`；L0 1367 lib + 14 CLI + harness 十六条）
+
+## 311. TOML-HL — `.toml` 预览语法高亮（见 SPEC TOML-HL / VIEW-CONTRACT §15）
+
+- [x] TOML-HL-1 `.toml`（含 `config.toml` / `*.example.toml` / `assets/tutor/*.toml`）在 `:view` / `w` 预览中显示语法着色：注释、表头（`[section]` / `[[array_of_tables]]`）、键名、赋值、基本/字面/多行字符串、布尔、整数/浮点/日期时间、数组与内联表标点；键/值/注释/表头颜色可区分（TestBackend 断言 `toml_hl_1_view_preview_renders_syntax_colors`，2026-12-31 完成）。
+- [x] TUI 查看器与独立 `pick` 预览共用 `src/highlight.rs` 同一着色入口（`styled_lines` / `Highlighter`），明暗主题均可用，文本拼接还原原文，多行字符串结束后上下文不泄漏；既有扩展名/shebang 推断与视口语法预热不回归（L0 1369 lib + 14 CLI 全过，2026-12-31 完成）。

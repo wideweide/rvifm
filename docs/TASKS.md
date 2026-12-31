@@ -2915,3 +2915,7 @@
 ## I18N-AUDIT — i18n 与 tutor 对齐审计整改（2026-12-31 用户接受全部建议；见 SPEC I18N-AUDIT）
 
 - [x] I18N-AUDIT-1 修正帮助页/文档计数与命名注释、补 `tutor_mode_names` 英译、语言检测改可用资源列表 + `build.rs`、更新英文基线并扩展 R16（见 SPEC I18N-AUDIT；2026-12-31 完成：help 149 项·63/67、UI 23 键、tutor 15/134、`available_locales()` + `build.rs`、7 份英文基线 + R16-EN-HASH/R16-HELP-TUTOR-COUNT，L0 1367 lib + 14 CLI + harness 十六条）
+
+## TOML-HL — `.toml` 预览语法高亮（2026-12-31 用户反馈；见 SPEC TOML-HL）
+
+- [x] TOML-HL-1 内嵌 TOML `.sublime-syntax` 并在 `syntect` `SyntaxSet` 初始化合并，使 `.toml` 预览（TUI / `pick` 同源）显示注释/表头/键/字符串/数字/布尔着色与回归测试（见 SPEC TOML-HL；2026-12-31 完成：`assets/syntaxes/TOML.sublime-syntax` + `syntax_set()` 合并，`toml_hl_syntax_registered_and_colors_tokens` 与 `toml_hl_1_view_preview_renders_syntax_colors`，L0 1369 lib + 14 CLI）
