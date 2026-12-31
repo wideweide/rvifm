@@ -518,7 +518,7 @@ fn remote_connecting_inline_transition_shows_title_spinner_and_error() {
         tab_id: 0,
         anchor: state.active_tab().focus,
         name: "dlt@127.0.0.1".to_owned(),
-        params,
+        params: Some(params),
         root: std::path::PathBuf::from("/"),
         rx,
         error: None,
@@ -538,4 +538,58 @@ fn remote_connecting_inline_transition_shows_title_spinner_and_error() {
     state.remote_connecting.as_mut().unwrap().error = Some("remote: 连接超时".to_owned());
     let rows = draw_rows(&state, &mode, 100, 14);
     assert!(rows[2].contains("remote:"), "{:?}", rows[2]);
+}
+
+#[test]
+fn phone_remote_2_adb_item_renders_and_is_not_deletable() {
+    let tmp = TempDir::new().unwrap();
+    let state = crate::state::AppState::new(
+        crate::tab::Tab::from_physical(tmp.path(), Config::default()).unwrap(),
+    );
+    let mut phone = item("adb:emulator-5554", "emulator-5554", RemoteSource::Adb);
+    phone.alias = Some("Pixel 7".to_owned());
+    phone.entry.protocol = Some("adb".to_owned());
+    phone.entry.root = Some(std::path::PathBuf::from("/sdcard"));
+    let mut items = vec![phone, item("prod", "10.0.0.1", RemoteSource::Toml)];
+    let sort = crate::app::remote_list::RemoteSortSpec {
+        field: crate::app::remote_list::RemoteSortField::Source,
+        desc: false,
+    };
+    crate::app::remote_list::sort_remote_items(&mut items, sort);
+    let mut list = RemoteListState::new(items);
+    list.sort = sort;
+    let mode = crate::app::InputMode::RemoteSelect(list);
+    let rows = draw_rows(&state, &mode, 100, 12);
+    let joined = rows.join("\n");
+    assert!(joined.contains("Pixel 7"), "{joined}");
+    assert!(joined.contains("adb"), "{joined}");
+    assert!(joined.contains("emulator-5554"), "{joined}");
+
+    // 自动发现设备不对应本地配置，dd 应拒绝并给可读提示。
+    let mut st = crate::state::AppState::new(
+        crate::tab::Tab::from_physical(tmp.path(), Config::default()).unwrap(),
+    );
+    let mut list = match mode {
+        crate::app::InputMode::RemoteSelect(l) => l,
+        _ => unreachable!(),
+    };
+    list.cursor = 0;
+    let key = |c| {
+        ratatui::crossterm::event::KeyEvent::new(
+            ratatui::crossterm::event::KeyCode::Char(c),
+            ratatui::crossterm::event::KeyModifiers::NONE,
+        )
+    };
+    let mut msg = None;
+    let first =
+        crate::app::remote_list::remote_select_key(&mut st, &mut list, &mut msg, key('d'), 10);
+    assert_eq!(first, crate::app::remote_list::RemoteKeyOutcome::None);
+    let second =
+        crate::app::remote_list::remote_select_key(&mut st, &mut list, &mut msg, key('d'), 10);
+    assert_eq!(second, crate::app::remote_list::RemoteKeyOutcome::None);
+    assert!(
+        msg.as_deref()
+            .is_some_and(|s| s.contains("自动发现的设备不可删除配置")),
+        "{msg:?}"
+    );
 }

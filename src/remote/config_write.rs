@@ -340,7 +340,7 @@ pub fn delete_remote_config(
                 next_ssh = remove_ssh_block(&next_ssh, &it.name);
                 touched_ssh = true;
             }
-            RemoteSource::Temp => {}
+            RemoteSource::Temp | RemoteSource::Adb | RemoteSource::Mtp => {}
         }
     }
     let mut originals = Vec::new();

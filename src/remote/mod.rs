@@ -183,10 +183,12 @@ pub trait RemoteFs: Send + Sync {
     }
 }
 
+pub mod adb;
 pub mod config;
 pub mod docker;
 pub mod ftp;
 pub mod known_hosts;
+pub mod phone;
 pub mod sftp;
 #[cfg(all(test, unix))]
 mod sftp_test_server;

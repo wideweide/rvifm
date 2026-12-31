@@ -268,12 +268,15 @@ pub fn resolve_all(remotes_path: &Path, ssh_config_path: &Path) -> BTreeMap<Stri
     out
 }
 
-/// REMOTE-CONTRACT §2：远端列表条目的来源（优先级 `Toml > Ssh > Temp`）。
+/// REMOTE-CONTRACT §2/§14：远端列表条目的来源
+/// （优先级 `Toml > Ssh > Temp > Adb > Mtp`）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum RemoteSource {
     Toml,
     Ssh,
     Temp,
+    Adb,
+    Mtp,
 }
 
 impl RemoteSource {
@@ -282,16 +285,25 @@ impl RemoteSource {
             Self::Toml => "toml",
             Self::Ssh => "ssh",
             Self::Temp => "temp",
+            Self::Adb => "adb",
+            Self::Mtp => "mtp",
         }
     }
 
-    /// 来源排序键（对应契约 §3.1 `toml < ssh < temp`）。
+    /// 来源排序键（对应契约 §3.1 / §14.1）。
     pub fn rank(self) -> u8 {
         match self {
             Self::Toml => 0,
             Self::Ssh => 1,
             Self::Temp => 2,
+            Self::Adb => 3,
+            Self::Mtp => 4,
         }
+    }
+
+    /// 是否为可持久化的配置文件来源（`yy` 缓冲与表单预选目标口径）。
+    pub fn is_persistent(self) -> bool {
+        matches!(self, Self::Toml | Self::Ssh)
     }
 }
 
@@ -330,6 +342,7 @@ pub fn resolve_all_items(
     remotes_path: &Path,
     ssh_config_path: &Path,
     temps: &[(String, RemoteEntry)],
+    phones: &[RemoteListItem],
 ) -> Vec<RemoteListItem> {
     let mut out: Vec<RemoteListItem> = Vec::new();
     let toml_entries = load_remotes_toml(remotes_path);
@@ -394,6 +407,16 @@ pub fn resolve_all_items(
             entry: entry.clone(),
             temp_connected: true,
         });
+    }
+    // PHONE-REMOTE：自动发现的 adb / mtp 条目优先级最低；与已有配置同名或同 host 时不重复。
+    for phone in phones {
+        if out
+            .iter()
+            .any(|x| x.name == phone.name || x.host == phone.host)
+        {
+            continue;
+        }
+        out.push(phone.clone());
     }
     out.sort_by(|a, b| {
         a.display_name()
@@ -510,7 +533,7 @@ mod tests {
                 },
             ),
         ];
-        let items = resolve_all_items(&remotes, &ssh, &temps);
+        let items = resolve_all_items(&remotes, &ssh, &temps, &[]);
         assert_eq!(items.len(), 4);
         let prod = items.iter().find(|i| i.name == "prod").unwrap();
         assert_eq!(prod.source, RemoteSource::Toml);
@@ -669,4 +692,49 @@ host = "10.0.0.7"
         assert_eq!(f.proxy_jump.as_deref(), Some("bastion.example.com:2222"));
         assert!(ssh_config_host_fields(&ssh, "absent").is_none());
     }
+}
+
+#[test]
+fn phone_remote_2_resolve_all_items_dedupes_and_orders_phone_sources() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let remotes = dir.path().join("remotes.toml");
+    let ssh = dir.path().join("ssh_config");
+    std::fs::write(&remotes, "[prod]\nhost = \"10.0.0.1\"\n").unwrap();
+    std::fs::write(&ssh, "").unwrap();
+    let phone = |name: &str, host: &str, source: RemoteSource| RemoteListItem {
+        name: name.to_owned(),
+        alias: Some("Pixel 7".to_owned()),
+        host: host.to_owned(),
+        port: None,
+        user: None,
+        source,
+        entry: RemoteEntry {
+            host: host.to_owned(),
+            protocol: Some("adb".to_owned()),
+            ..Default::default()
+        },
+        temp_connected: false,
+    };
+    let items = resolve_all_items(
+        &remotes,
+        &ssh,
+        &[],
+        &[
+            phone("adb:emu-5554", "emu-5554", RemoteSource::Adb),
+            phone("mtp:host=Pixel_7", "mtp:host=Pixel_7", RemoteSource::Mtp),
+            phone("adb:10.0.0.1", "10.0.0.1", RemoteSource::Adb),
+        ],
+    );
+    assert_eq!(items.len(), 3, "同 host 的 adb 自动条目被 toml 覆盖去重");
+    assert!(items.iter().all(|i| i.name != "adb:10.0.0.1"));
+    let sources: Vec<RemoteSource> = items
+        .iter()
+        .filter(|i| i.source != RemoteSource::Toml)
+        .map(|i| i.source)
+        .collect();
+    assert_eq!(sources, vec![RemoteSource::Adb, RemoteSource::Mtp]);
+    assert_eq!(RemoteSource::Adb.rank(), 3);
+    assert_eq!(RemoteSource::Mtp.rank(), 4);
+    assert!(!RemoteSource::Adb.is_persistent());
+    assert!(RemoteSource::Toml.is_persistent());
 }

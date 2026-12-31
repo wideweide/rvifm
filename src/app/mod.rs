@@ -1779,15 +1779,27 @@ fn poll_remote_connecting(state: &mut AppState, msg: &mut Option<String>) -> Opt
         }
         RemoteConnectResult::Fingerprint(fp) => {
             state.remote_connecting = None;
-            Some(InputMode::RemoteFingerprint { name, params, fp })
+            match params {
+                Some(params) => Some(InputMode::RemoteFingerprint { name, params, fp }),
+                None => {
+                    *msg = Some(format!("remote: {fp}"));
+                    None
+                }
+            }
         }
         RemoteConnectResult::Auth => {
             state.remote_connecting = None;
-            Some(InputMode::RemotePass {
-                name,
-                params,
-                input: String::new(),
-            })
+            match params {
+                Some(params) => Some(InputMode::RemotePass {
+                    name,
+                    params,
+                    input: String::new(),
+                }),
+                None => {
+                    *msg = Some(format!("remote: 手机 {name} 未授权 USB 调试"));
+                    None
+                }
+            }
         }
         RemoteConnectResult::Err(e) => {
             if let Some(c) = state.remote_connecting.as_mut() {
@@ -4650,6 +4662,31 @@ fn run_with_initial_mode(
                                     Err(e) => msg = Some(e),
                                 }
                             } else if let Some(item) = list.items.iter().find(|i| i.name == name)
+                                && item.entry.protocol.as_deref() == Some("adb")
+                            {
+                                // PHONE-REMOTE：adb 手机走同一内联 T1 过渡，后台连接不阻塞 TUI。
+                                let root = item
+                                    .entry
+                                    .root
+                                    .clone()
+                                    .unwrap_or_else(|| PathBuf::from("/sdcard"));
+                                let rx = remote_list::spawn_adb_connect(
+                                    item.host.clone(),
+                                    Some(root.clone()),
+                                );
+                                state.remote_connecting =
+                                    Some(remote_list::RemoteConnectingState {
+                                        tab_id: state.active,
+                                        anchor: state.active_tab().focus,
+                                        name: name.clone(),
+                                        params: None,
+                                        root,
+                                        rx,
+                                        error: None,
+                                        pending_result: None,
+                                        gt_pending: false,
+                                    });
+                            } else if let Some(item) = list.items.iter().find(|i| i.name == name)
                                 && item.entry.protocol.as_deref().is_none_or(|p| p == "sftp")
                             {
                                 // REMOTE-UX-8：非弹出式内联过渡，后台线程连接，不阻塞切标签/切栏。
@@ -4660,7 +4697,7 @@ fn run_with_initial_mode(
                                         tab_id: state.active,
                                         anchor: state.active_tab().focus,
                                         name: name.clone(),
-                                        params,
+                                        params: Some(params),
                                         root: item
                                             .entry
                                             .root

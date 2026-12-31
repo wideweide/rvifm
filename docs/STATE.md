@@ -2,16 +2,16 @@
 
 > 本文件是中断恢复的锚点：只回答“现在跑到哪、下一步是什么”。需求定义见 [SPEC.md](SPEC.md)，任务清单见 [TASKS.md](TASKS.md)，决策理由见 [NOTES.md](NOTES.md)，评估结论见 [REVIEW.md](REVIEW.md)。历史批次详情见 TASKS / NOTES 与 git log，本文件不累积流水账。
 
-- **更新时间**：2026-12-31（I18N-LANG-ARGS-1/2、SORT-HINT-CLEAN-1 1–2 完成；TASKS 清空）
+- **更新时间**：2026-12-31（PHONE-REMOTE-2 adb 远端 VFS 完成；3/4 待续）
 - **完成口径**：任务列表清空指 `docs/TASKS.md` 中全部任务勾选或明确 `deferred`（AGENTS §3 停止条件 4）；此时输出收尾报告并停止，不自动 bump/tag/Release/publish（SPEC REL-8）。M0–M126 及此前维护批次已完成关闭；**v1.7.0 已发布（GitHub Release 三 musl 归档 + SHA256SUMS，2026-12-25；crates.io 仍停 1.6.0）**。
 - **当前阶段**：**REMOTE-UX-POLISH 全部完成（4/4）**（SORT-HINT-CLEAN-1、I18N-LANG-ARGS、MSG-TTL、GREP-PARENT-1、I18N-CMD、REMOTE-UX 6/6、SINGLE-SEARCH-1、M0–M126 及此前批次均已关闭，详见 TASKS / NOTES / git log）。
 - **已完成**：SORT-HINT-CLEAN-1-1/2（移除中段 `[sort: ...]`、右段焦点栏多字段排序）；I18N-LANG-ARGS-1/2（`:lang` S4 三候选与描述）；MSG-TTL-1/2；GREP-PARENT-1-1/2；I18N-CMD-1/2（14 模块 154 项、64/68=94.1%）；最近全量 L0 见本文件门禁行。
-- **当前任务**：无自动可执行任务（TASKS 全部勾选或明确 deferred）。
-- **下一步**：按 AGENTS §3 停止条件 4 输出收尾报告并停止，不发版；真实终端/TUI 人工复验可随时补做；英文派生文档滞后提醒见下。
+- **当前任务**：`PHONE-REMOTE-2` 已完成；下一个为 `PHONE-REMOTE-3`（Linux GVfs MTP 自动发现与友好别名）。
+- **下一步**：按 `PHONE-REMOTE-3 → 4` 继续实现并跑 L0；真实手机验收 deferred 见 PR-M；英文派生文档滞后提醒见下。
 - **阻塞项**：无需求阻塞；自动化环境无真实 Docker daemon / 真实终端，相关验收按人工 deferred 记录。
 - **预算**：控制原则见 AGENTS §3（一轮一任务、只注入相关 SPEC 片段、同一任务 3 轮不过验收即 deferred、预算不足时按 MDO 落地并暂停）。
 - **最近 L1 CI**：main run `52969243136` 进行中/未核对；上一 completed run `52965453473` 失败 job：`test (windows-latest)`（按 §6.2 异步记录，不阻塞）。
-- **L0 本地门禁**：`scripts/l0.sh` 全过（fmt / clippy -j 4 / build -j 4 / `CARGO_INCREMENTAL=0 cargo test -j 4 -- --test-threads=1`：1408 lib + 14 CLI / `--version`·`--help` / harness 十六条；`doc_metrics.py` 14 模块 154 项、64/68=94.1%）；后台与纯文档例外见 AGENTS §6.1。
+- **L0 本地门禁**：`scripts/l0.sh` 全过（fmt / clippy -j 4 / build -j 4 / `CARGO_INCREMENTAL=0 cargo test -j 4 -- --test-threads=1`：1418 lib + 14 CLI / `--version`·`--help` / harness 十六条；`doc_metrics.py` 14 模块 154 项、64/68=94.1%）；后台与纯文档例外见 AGENTS §6.1。
 - **英文派生文档提醒**：`README.en.md` / `GUIDE.en.md` 等基线 `6bdcebb` 落后于当前 HEAD，中文侧新增远端列表与 154 项 tutor；按 AGENTS §「发布前检查」未自动翻译——英文文档滞后于当前 HEAD，是否发起 I18N-TRANSLATE 任务？
 
 ## 人工 deferred（不阻塞，可随时补验）

@@ -205,7 +205,7 @@ impl RemoteYankBuffer {
         let sources = items
             .iter()
             .map(|i| i.source)
-            .filter(|s| *s != RemoteSource::Temp)
+            .filter(|s| s.is_persistent())
             .collect();
         Self { items, sources }
     }
@@ -514,7 +514,8 @@ pub(crate) struct RemoteConnectingState {
     pub tab_id: usize,
     pub anchor: crate::tab::Focus,
     pub name: String,
-    pub params: crate::remote::sftp::SftpParams,
+    /// 仅 SFTP 连接需要指纹/口令确认；adb 等直连后端为 None。
+    pub params: Option<crate::remote::sftp::SftpParams>,
     pub root: std::path::PathBuf,
     pub rx: std::sync::mpsc::Receiver<RemoteConnectResult>,
     pub error: Option<String>,
@@ -576,6 +577,22 @@ pub(crate) fn spawn_remote_connect(
     rx
 }
 
+/// PHONE-REMOTE：在后台线程连接 adb 设备，复用 T1 内联过渡界面。
+pub(crate) fn spawn_adb_connect(
+    serial: String,
+    root: Option<std::path::PathBuf>,
+) -> std::sync::mpsc::Receiver<RemoteConnectResult> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let res = match crate::remote::adb::AdbFs::connect(&serial, root) {
+            Ok(be) => RemoteConnectResult::Connected(Box::new(be)),
+            Err(e) => RemoteConnectResult::Err(format!("remote: 手机 adb 连接失败: {e}")),
+        };
+        let _ = tx.send(res);
+    });
+    rx
+}
+
 /// 远端列表按键结果（由 mod.rs 执行需要 AppState 的动作）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum RemoteKeyOutcome {
@@ -599,6 +616,7 @@ pub(crate) fn refresh_preserving(
         &crate::config::data_dir().join("remotes.toml"),
         &crate::config::ssh_config_path(),
         &state.remote_temp_entries,
+        &crate::remote::phone::discover_items(),
     );
     refresh_from_items(prev, items, locate)
 }
@@ -698,6 +716,33 @@ fn jump_match(list: &mut RemoteListState, forward: bool, count: usize, viewport_
 }
 
 /// REMOTE-CONTRACT §5.2/§5.3：S1/S2/S3/S2' 键位处理（含 yy/yf/Visual/tags/详情区）。
+/// PHONE-REMOTE：自动发现的 adb / mtp 设备不对应本地配置，删除请求给出可读提示。
+fn deletable_indices(
+    list: &RemoteListState,
+    indices: Vec<usize>,
+    msg: &mut Option<String>,
+) -> Vec<usize> {
+    let visible = list.visible_indices();
+    let mut skipped = false;
+    let out: Vec<usize> = indices
+        .into_iter()
+        .filter(|&pos| {
+            let ok = visible
+                .get(pos)
+                .and_then(|&idx| list.items.get(idx))
+                .is_some_and(|it| !matches!(it.source, RemoteSource::Adb | RemoteSource::Mtp));
+            if !ok {
+                skipped = true;
+            }
+            ok
+        })
+        .collect();
+    if skipped {
+        *msg = Some("remote: 自动发现的设备不可删除配置，可在 remotes.toml 手工登记".to_owned());
+    }
+    out
+}
+
 pub(crate) fn remote_select_key(
     state: &mut AppState,
     list: &mut RemoteListState,
@@ -869,7 +914,10 @@ pub(crate) fn remote_select_key(
         if key.code == KeyCode::Char('d') && !ctrl {
             let visible = list.visible_indices();
             if visible.get(list.cursor).is_some() {
-                return RemoteKeyOutcome::DeleteIndices(vec![list.cursor]);
+                let indices = deletable_indices(list, vec![list.cursor], msg);
+                if !indices.is_empty() {
+                    return RemoteKeyOutcome::DeleteIndices(indices);
+                }
             }
         }
     }
@@ -1029,6 +1077,7 @@ pub(crate) fn remote_select_key(
         KeyCode::Char('d') if !ctrl => {
             if in_visual || !list.tags.is_empty() {
                 let indices = list.selected_indices(0);
+                let indices = deletable_indices(list, indices, msg);
                 if !indices.is_empty() {
                     list.d_pending = false;
                     return RemoteKeyOutcome::DeleteIndices(indices);

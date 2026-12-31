@@ -4066,6 +4066,8 @@ pub(crate) fn render_remote_list(
                 crate::remote::config::RemoteSource::Toml => Color::Cyan,
                 crate::remote::config::RemoteSource::Ssh => Color::Yellow,
                 crate::remote::config::RemoteSource::Temp => Color::DarkGray,
+                crate::remote::config::RemoteSource::Adb => Color::Green,
+                crate::remote::config::RemoteSource::Mtp => Color::Magenta,
             };
             let mut spans: Vec<Span<'static>> = vec![
                 Span::from(LIST_LEADING_BLANK),

@@ -2244,6 +2244,22 @@ pub(crate) fn enter_remote_by_name(
             .ok_or_else(|| format!("remote: 未配置 `{name}`（:remote 无参查看）"))?;
         let root = entry.root.clone().unwrap_or_else(|| PathBuf::from("/"));
         match entry.protocol.as_deref() {
+            Some(p) if p == crate::remote::adb::PROTOCOL_ADB => {
+                let root = entry
+                    .root
+                    .clone()
+                    .unwrap_or_else(|| PathBuf::from("/sdcard"));
+                match crate::remote::adb::AdbFs::connect(&entry.host, Some(root.clone())) {
+                    Ok(be) => {
+                        register_remote_session(state, name, Box::new(be));
+                        remote_enter(state, name, &root)?;
+                        return Ok(ExecOutcome::Done {
+                            msg: Some(format!("remote: 已进入手机 {name}（adb；h 返回本地目录）")),
+                        });
+                    }
+                    Err(e) => return Err(format!("remote: 手机 adb 连接失败: {e}")),
+                }
+            }
             Some("ftp") => match crate::remote::ftp::FtpBackend::connect(entry.to_ftp_params()) {
                 Ok(backend) => {
                     register_remote_session(state, name, Box::new(backend));
@@ -5467,6 +5483,7 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
                     &config::data_dir().join("remotes.toml"),
                     &config::ssh_config_path(),
                     &state.remote_temp_entries,
+                    &crate::remote::phone::discover_items(),
                 ),
             }),
             Some(arg) => {

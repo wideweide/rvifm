@@ -5996,3 +5996,18 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 **GREP-PARENT-1 落地（2026-12-31）**：`src/app/exec.rs:4007-4021` 守卫白名单加入 `grep`/`find`（只读搜索），`src/app/scope.rs` 普通目录列表分支按焦点 pane 的 `on_parent_row` 提前返回 `GrepScope::Dir(base)`，避免既有 `visual`/`tags` 在 `..` 行误把选区当检索根；`scope1_grep_parent_row_is_never_a_search_root` 改写为 `grep_parent_1_readonly_search_on_parent_row_uses_current_dir`，断言结果全部落在当前目录内、`:find` 放行而 `:replace` 仍拒。L0 1396 lib + 14 CLI 全绿。
 
 **I18N-CMD 落地（2026-12-31）**：`src/i18n.rs` 改由 `locale.toml`（配置目录，测试期 `#[cfg(test)]` 路径覆写避免污染真实配置）> `LC_ALL` > `LANG` > `zh-CN` 解析，新增 `parse_lang_arg` / `apply_language_with` / `locale_path` / `load_persisted_locale_from` / `save_persisted_locale_to` 与 4 条状态/错误文案（`ui.*.toml` 23→27 键）；踩坑：`rust_i18n::t!` 中 `locale = ...` 是保留参数（覆盖目标 locale）而非插值变量，插值名改 `lang` 后正常替换，否则原样输出 `%{locale}`。`src/config.rs` 移除 `UiConfig::language` / `language_or_default()`，旧键因无 `deny_unknown_fields` 静默忽略；`src/app/exec.rs` 将 `:lang` 置于守卫之前作为全局命令并加入 `COMMAND_NAMES`，tutor 既有条目补 `:lang` 覆盖使 `doc_metrics` 为 64/68（94.1%）；L0 1396 lib + 14 CLI + harness 十六条全绿。
+
+### 2026-12-31 PHONE-REMOTE — 手机连接远端支持的可行性蒸馏（CONFIRM，待用户确认后实现）
+
+**用户提问与诉求**：① 通过 scrcpy 或 adb 连接的手机能否作为 remote 连接对象、视为 VFS 访问；② 已开启 USB 文件传输（MTP）的手机如何在 rvifm 访问，其路径很长、普通文件管理器可自行识别；要求在远端列表添加这两项并在 `l`/`Enter` 后打开对应目录列表。
+
+**技术结论（分类：FEAT + 需用户确认的口径）**：
+- **scrcpy 不提供文件协议**：scrcpy 是经 adb 做投屏/控制的工具；scrcpy 可见设备（含无线 `adb connect <ip>:5555`）统一出现在 `adb devices`。故「scrcpy 或 adb 连接的手机」的落点是同一个：以 `adb` CLI 为传输层，新增 `AdbFs` 实现 `src/remote/mod.rs::RemoteFs`（与 `DockerFs` 外部命令后端同构，不新增 Rust crate 依赖），复用 `Location::Remote { remote, path }` 与 `remote_sessions`，`l`/`Enter` 后走既有远端 VFS 目录/预览/传输链路。发送 `adb shell` 时须按单引号转义路径，避免 shell 注入；`adb exec-out cat` 规避 `\r\n` 转换。
+- **MTP 不是网络协议，也没有稳定的跨平台路径**：Linux 上 GVfs 自动挂载到 `/run/user/<uid>/gvfs/mtp:host=<厂商>_<型号>_<序列号>`（或 `$XDG_RUNTIME_DIR/gvfs`、`~/.gvfs`），路径长且含转义字符；文件管理器靠 GIO/GVfs 显示名自动识别。rvifm 应自动扫描这些挂载点、从目录名或 `gio info -a standard::display-name` 取友好别名，列表显示短路径、`w` 详情区显示完整路径，`l`/`Enter` 直接按 `Location::Physical(mount_path)` 打开——因已挂载为普通目录，本地浏览/预览/复制/删除/撤销全链路直接可用，无需新 VFS 后端。Windows MTP 仅存在于 Shell 命名空间（`This PC\Phone\...`，无普通 Win32 路径），macOS 无原生 MTP，均不自动发现，仅支持表单手工填已挂载路径或改用 adb（Android 上 MTP 与 USB 调试可并存）。
+- **WHY 不引入 libmtp / FUSE / adb crate**：AGENTS §5.1 明确不做 FUSE、不把外部工具作为编译期必需依赖；既有 `DockerFs` / `gio open` / `sudo_prompt` 已确立「可选外部 CLI + 优雅降级」模式，跨 Windows/Linux 编译与供应链成本最低。
+
+**已蒸馏**：`SPEC.md` PHONE-REMOTE（PR-1..4）、`REMOTE-CONTRACT.md` §14、`TASKS.md` PHONE-REMOTE-1..4/M、`ACCEPTANCE.md` §321。
+
+**用户裁决（2026-12-31）**：① `AdbFs` **开放 `adb push` 写入**（含 `create_dir`/`remove`/`rename`，纳入既有远端写/撤销链路，不做只读降级）；② MTP 采用 **Linux GVfs 自动发现 + F1 表单手工路径**；③ 确认后按 `PHONE-REMOTE-2 → 3 → 4` 立即实现。WHY：用户要求手机与远端 VFS 具备等价的目录访问能力，且 GVfs 自动识别是「路径很长但文件管理器可自行识别」的核心体验。
+
+**PHONE-REMOTE-2 落地（2026-12-31）**：新增 `src/remote/adb.rs`——`parse_adb_devices` / `discover_devices`（`adb devices` + `getprop ro.product.model`）/ `discover_items`（来源 `adb`、名称取型号或 serial、host 取 serial、root `/sdcard`）、`AdbFs` 实现 `RemoteFs`（`list` 按 toybox shell TSV 输出并去重/上限 1 万条、`metadata`/`read` 经 `exec-out cat`、`write` 经临时文件 + `adb push`、`create_dir`/`remove`/`remove_dir`/`rename`/`move_to_trash`/`restore_from_trash` 经 `adb shell`，`shell_quote` 单参数转义防注入、`classify_adb_error` 分类 unauthorized/offline/权限/不存在）。`RemoteSource` 扩 `Adb`/`Mtp`（rank 3/4、非持久来源），`resolve_all_items` 增 `phones` 参数并按 name/host 去重，自动发现条目 `d`/`dd` 拒绝删除并提示；`RemoteConnectingState.params` 改 `Option<SftpParams>` 并新增 `spawn_adb_connect`，复用 T1 内联过渡。踩坑：`doc_metrics.py` 以 `src/app/exec.rs` 中 `Some("<lower>")` 字面量统计命令数，`Some("adb")` 会误计为第 69 条内部命令，故用常量 `PROTOCOL_ADB` 规避。9 项回归，L0 1418 lib + 14 CLI + harness 十六条全绿。

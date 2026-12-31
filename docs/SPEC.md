@@ -5305,3 +5305,35 @@ append_rules = [
 **SIMPLIFIED**：不引入定时器框架，仅在主循环事件/空闲检查中比较 `Instant`；不改变三段式布局与 `[ui] statusline_cmd` 的持久状态栏文本（与瞬时 `msg` 不同源）。
 
 **OUT_OF_SCOPE**：闪烁后再清空；改变状态栏三段式结构与模式名映射；清除 `[ui] statusline_cmd` 外部生成器文本；引入独立定时器或后台线程。
+
+## PHONE-REMOTE — 连接手机的远端支持（2026-12-31 用户提案与裁决；见 REMOTE-CONTRACT §14 / NOTES）
+
+**背景与可行性结论**：远端列表现有三来源 `toml` / `ssh` / `temp` 均为 SSH 系协议，未覆盖手机。两条用户提问的结论：
+① **scrcpy 本身不是文件协议**，它只是经 adb 做投屏与控制；scrcpy 可见的设备（含无线 `adb connect IP:5555`）都出现在 `adb devices` 中，
+故手机接入以 **adb 为传输层**、新增 `AdbFs` 实现既有 `RemoteFs` trait，与 `Location::Remote` / `remote_sessions` 同构，
+可作为远端列表条目并在 `l`/`Enter` 后进入 VFS 目录列表。
+② **USB 文件传输（MTP）在 Linux 由 GVfs 自动挂载为长路径目录**（`/run/user/<uid>/gvfs/mtp:host=<厂商>_<型号>_<序列号>`），
+文件管理器凭 GIO 显示名自动识别；rvifm 自动发现该挂载点并以友好别名列入远端列表，`l`/`Enter` 直接按 `Location::Physical` 打开，
+复用本地浏览/复制/删除/撤销全链路；Windows/macOS 无通用 MTP 挂载路径，不自动发现，可手动填入已挂载路径。
+
+**MUST**
+
+1. **PR-1 `adb` 来源与 VFS**：远端列表新增来源 `adb`（自动解析 `adb devices` 的 serial 与状态；`unauthorized`/`offline` 仍在列表显示但进入时给可读提示），
+   来源列 `adb`、IP/主机列显示设备 serial；`l`/`Enter` 经内联连接过渡进入 `Location::Remote`，由 `AdbFs`（调用外部 `adb` CLI，不新增 Rust crate 依赖）
+   实现 `list`/`read`/`metadata` 及 **写操作（`write` 经 `adb push`、`create_dir`/`remove`/`rename` 经 `adb shell`）**，默认根 `/sdcard`（不存在回退 `/storage/emulated/0`）；
+   进入后浏览/预览/写操作/撤销沿用既有远端链路（用户 2026-12-31 裁决：开放 `adb push` 写入，非只读）。
+2. **PR-2 `mtp` 来源与长路径识别**：远端列表新增来源 `mtp`，在 Linux 扫描 `$XDG_RUNTIME_DIR/gvfs`、`/run/user/<uid>/gvfs`、`~/.gvfs` 下的 `mtp:host=*` 挂载点，
+   名称取解码后的设备友好名（去掉 `mtp:host=` 与序列号尾巴，或 `gio info -a standard::display-name` 可用时取显示名），IP/主机列显示挂载点短路径（完整路径在 `w` 详情区可见）；
+   `l`/`Enter` 直接以 `Location::Physical(挂载路径)` 打开，不另造 VFS 后端。
+3. **PR-3 表单与持久化**：`remotes.toml` 的 `protocol` 扩展 `"adb"`（按 serial 连接、可选 `root`）与 `"mtp"`（`root` = 挂载绝对路径），
+   F1 表单可手工填写手机条目一次并保存；`e`/`p`/`d`/`dd`/`u`、排序 `s/S` 来源序、S1/S2/S3 与详情区全部沿用 `REMOTE-CONTRACT` 既有语义。
+4. **PR-4 契约与回归**：`REMOTE-CONTRACT.md` §14 定义两来源的状态 × 按键与列规则；`STATUSLINE-CONTRACT` / `GUIDE.md` / `help.txt` / `ACCEPTANCE.md` 同步；
+   用可注入的假 `adb` 设备输出与假 GVfs 目录覆盖发现、排序、进入 VFS 与错误分支；真实手机人工验收 deferred；L0 全过。
+
+**SIMPLIFIED**：不依赖 scrcpy 进程存在（只依赖 `adb`）；不解析 Android 非 `/sdcard` 权限模型，访问受限目录给可读错误；
+MTP 仅自动发现 GVfs 已挂载目录，不自行调用 `gio mount` / FUSE / `libmtp`；来源排序扩展为 `toml < ssh < temp < adb < mtp`（按既有 §3.1 平局规则）。
+
+**OUT_OF_SCOPE**：内建 adb 协议实现（不引入 Rust adb crate）、把 scrcpy 作为独立协议、Windows Shell MTP COM 命名空间解析、
+macOS MTP 挂载、手机端 root/提权、在 MTP 自动挂载点之外写 FUSE 守护进程、改变既有 `toml`/`ssh`/`temp` 连接语义。
+
+**门禁**：L0 全过；`REMOTE-CONTRACT` §14 有 TestBackend/纯函数回归；不自动发版。

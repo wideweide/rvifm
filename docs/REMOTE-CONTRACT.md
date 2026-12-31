@@ -413,3 +413,47 @@ Insert 态显示闪烁光标），并设最小宽度避免空内容失去焦点�
 Insert 闪烁光标、弹窗底栏按键提示、表格线布局、提取通用表单组件）；取消键选 A（Insert `Esc`→Normal、
 Normal `Esc` 取消、`Ctrl-C` 任意态直接取消）；⑤ `l`/`Enter` 立即进入连接过渡界面；⑥ 修复首连指纹确认后
 `eprintln!` 破坏备用屏布局并改居中确认弹窗。对应 `REMOTE-UX-3 → 1 → 2 → 4 → 5 → 6` 逐项落地。
+
+## 14. 手机连接远端（adb / USB MTP；2026-12-31 用户提案与裁决）
+
+本节扩展 §2 三来源与 §5.1 状态转换，定义手机作为远端连接对象的行为；未提及部分全部沿用 §1–§13。
+
+### 14.1 来源与列规则
+
+| 来源列值 | 发现方式 | 名称列 | IP / 主机列 | 持久化 | VFS 进入方式 |
+|---|---|---|---|---|---|
+| `adb` | 外部 `adb devices` 输出（serial + `device`/`unauthorized`/`offline` 状态） | 设备型号（`adb shell getprop ro.product.model` 可得时）或 serial | 设备 serial（含 `host:port` 无线地址） | 自动发现不持久化；保存至 `remotes.toml` 后来源列 `toml` | `Location::Remote { remote, path }` + `AdbFs`（`RemoteFs` 实现） |
+| `mtp` | Linux GVfs 挂载点 `$XDG_RUNTIME_DIR/gvfs`、`/run/user/<uid>/gvfs`、`~/.gvfs` 下 `mtp:host=*` | 解码后的设备友好名（`gio info -a standard::display-name` 可用时优先） | 挂载目录名短路径（完整挂载路径在 `w` 详情区与表单可见） | 自动发现不持久化；保存至 `remotes.toml`（`protocol = "mtp"` + `root`）后来源列 `toml` | `Location::Physical(挂载路径)`（GVfs 已挂载为普通目录） |
+
+- 来源排序扩展为 `toml < ssh < temp < adb < mtp`；`s/S` 来源排序与既有平局规则同源。
+- `adb` 设备状态 `unauthorized` / `offline` 不隐藏，仍列出并在进入时给可读提示（如「设备未授权 USB 调试，请在手机上允许」）；
+  `adb` 命令不存在时列表不报错、仅无 `adb` 来源条目。
+- scrcpy 不作为独立来源或协议：scrcpy 已连接的设备经 `adb devices` 呈现，无线 adb（`adb connect`）同理。
+- `mtp` 挂载点的长路径由发现逻辑自动识别，用户无需手输；若自动发现不可用（Windows / macOS / 非 GVfs 环境），
+  可通过 F1 表单以 `protocol = "mtp"` + `root = <已挂载绝对路径>` 手工登记（仅当路径存在且为目录时允许进入）。
+
+### 14.2 状态 × 按键（扩展 §5.1）
+
+| 当前状态 | 按键 | 结果 | 说明 |
+|---|---|---|---|
+| S2 / S3 | `l` / `Enter`（`adb` 条目） | T1 → 远端 VFS | 复用既有内联连接过渡；后台构造 `AdbFs`，成功进入 `Location::Remote`，失败在 T1 首行/状态栏显示可读错误并 `Enter`/`Esc`/`h` 退回 S2 |
+| S2 / S3 | `l` / `Enter`（`mtp` 条目） | `Location::Physical` 目录 | 直接切入挂载路径（无网络握手，无需 T1 spinner）；路径失效给可读错误并留在 S2 |
+| T1（失败） | `Enter` / `Esc` / `h` | S2 | 与既有 T1 失败退回语义一致 |
+
+- `AdbFs` 的默认根为 `/sdcard`（不存在回退 `/storage/emulated/0`）；`list` / `read` / `metadata` 走 `adb -s <serial> shell|exec-out`，
+  `write` 走 `adb -s <serial> push`，`create_dir` / `remove` / `rename` 走 `adb -s <serial> shell`（用户 2026-12-31 裁决：开放写操作，纳入既有远端写/撤销链路）。
+  路径参数统一按单个 shell 参数转义（单引号包裹并转义内嵌单引号），防止路径含空格或 shell 元字符时注入；失败按 `RemoteError` 分类并给可读提示，不留半完成状态。
+- `mtp` 因走本地目录链路，浏览、预览、复制、删除与 `u` 撤销完全沿用本地目录行为（回收站/应用内暂存口径按当前平台）。
+
+### 14.3 表单与复制（扩展 §7.1 / §6.2）
+
+- F1 协议字段新增 `adb` / `mtp`：`adb` 的 `host` 填 serial（`user`/`port`/`key`/`strict_host_key`/`proxy_jump` 不适用，写入时忽略），
+  `root` 可选；`mtp` 的 `root` 填挂载绝对路径（`host`/`port`/`user`/`key` 等不适用，写入时忽略）。
+- 仅保存至 `remotes.toml`；勾选 `~/.ssh/config` 时提示该来源不支持手机协议。
+- `yf` 对 `adb` 生成 `adb://<serial>`、对 `mtp` 生成 `mtp://<挂载路径>`，沿用 clipboard 净化逻辑。
+
+### 14.4 边界与人工验收
+
+- 不引入 adb/MTP 的编译期 Rust 依赖；`adb` 与 `gio` 均为可选运行时外部工具，缺失时功能优雅降级。
+- 不把手机端点视为可提权对象，不读写 Android 受权限保护的系统目录，不做嵌套设备/VFS 递归。
+- 真实 Android 手机（USB adb、无线 adb、scrcpy 会话、MTP 文件传输）与 Windows/macOS 挂载差异属人工验收 deferred。
