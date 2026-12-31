@@ -4913,6 +4913,13 @@ fn mouse_text_selection_clip(
     }
     if matches!(
         mode,
+        InputMode::MessagesView { .. } | InputMode::MessagesSearch { .. }
+    ) {
+        // MSGLOG：日志正文区（render_view_box 内区，状态栏上方）。
+        return Some(crate::app::render::messages_content_rect(area));
+    }
+    if matches!(
+        mode,
         InputMode::TutorList { .. } | InputMode::TutorListSearch { .. }
     ) {
         // 向导模块列表：80% 居中对话框 + 边框，与 render_tutor_list 同源。
@@ -5208,6 +5215,8 @@ pub(crate) enum MouseOutcome {
     EnterLiveFindPreview,
     /// FIX-GREP-PERF-1：LiveFind（含后台扫描中）鼠标点击标签栏切标签。
     SwitchTab(usize),
+    /// MSGLOG：日志视图滚轮滚动（行数增量，正负表示上/下）。
+    ScrollMessages(i32),
 }
 
 pub(crate) fn handle_mouse(
@@ -5449,6 +5458,14 @@ pub(crate) fn handle_mouse(
         _ => {
             state.text_selection = None;
         }
+    }
+    if matches!(mode, InputMode::MessagesView { .. }) {
+        // MSGLOG：滚轮滚动日志正文（拖选复制已由上面的通用文本选区处理）。
+        return match mouse.kind {
+            MouseEventKind::ScrollUp => MouseOutcome::ScrollMessages(-3),
+            MouseEventKind::ScrollDown => MouseOutcome::ScrollMessages(3),
+            _ => MouseOutcome::Continue,
+        };
     }
     if !matches!(mode, InputMode::Normal) {
         return MouseOutcome::Continue; // Command/Search 等输入模式忽略鼠标（SPEC M15 SIMPLIFIED）。

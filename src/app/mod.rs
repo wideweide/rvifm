@@ -473,7 +473,9 @@ pub(crate) enum InputMode {
         visual: Option<usize>,
         y_pending: bool,
         g_pending: Option<usize>,
+        z_pending: bool,
         zoom: bool,
+        goto_line: Option<String>,
     },
     /// MSGLOG：日志视图 `/` 搜索输入态。
     MessagesSearch { input: String, scroll: usize },
@@ -5598,6 +5600,7 @@ fn run_with_initial_mode(
                         viewport_h,
                         &mut input.count,
                         &state.messages,
+                        &mut msg,
                     );
                 }
                 InputMode::AskPass { input, op } => {
@@ -6893,6 +6896,16 @@ fn run_with_initial_mode(
                     crate::app::keys::MouseOutcome::SwitchTab(idx) => {
                         // FIX-GREP-PERF-2：切标签不销毁后台搜索，由下方统一钩子暂存/恢复。
                         state.goto_tab(idx);
+                    }
+                    crate::app::keys::MouseOutcome::ScrollMessages(delta) => {
+                        if let InputMode::MessagesView { scroll, .. } = &mut mode {
+                            if delta < 0 {
+                                *scroll = scroll.saturating_sub(delta.unsigned_abs() as usize);
+                            } else {
+                                *scroll = (*scroll + delta as usize)
+                                    .min(state.messages.len().saturating_sub(1));
+                            }
+                        }
                     }
                     crate::app::keys::MouseOutcome::Continue => {}
                 }

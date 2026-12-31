@@ -3217,7 +3217,7 @@
 
 - [x] ML-1 进程内环形缓存最近 100 条状态提示（可配容量），连续重复去重、高频进度折叠、退出即清空且**绝不落盘**；MSG-TTL 过期不清日志（`msglog_ring_dedupe_progress_fold_and_clear`、`msg_ttl_records_messages_in_log_without_clearing_on_expiry`、`msglog_messages_limit_parses_from_config`；2027-01-01 完成）
 - [x] ML-2 `:messages` 打开日志视图、`:messages clear` 清空缓存，命令补全与文档计数同步（65/69=94.2%；2027-01-01 完成）
-- [ ] ML-3 复用 `PreviewNav` / `render_view_box`，支持搜索、滚动、`v` 选区、`y`/`yy` 复制、鼠标拖选复制、`STATUSLINE-CONTRACT` §3 `MESSAGES` 映射（待验）
+- [x] ML-3 复用 `PreviewNav` / `render_view_box`，支持搜索、滚动、`v` 选区、`y`/`yy` 复制、鼠标拖选复制、`STATUSLINE-CONTRACT` §3 `MESSAGES` 映射（`msglog_3_preview_nav_search_visual_copy_and_goto`、`msglog_3_mouse_wheel_scrolls_messages_view`；2027-01-01 完成）
 - [ ] ML-4 回归、GUIDE/help/tutor 同步与 L0 全过（待验）
 
 ## 323. FIX-ATTRS-PROGRESS-1 — 无挂起排序时后台元数据补齐静默（见 SPEC FIX-ATTRS-PROGRESS-1 / NOTES CONFIRM）

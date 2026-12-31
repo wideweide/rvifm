@@ -125,43 +125,128 @@ pub(crate) fn messages_view_mode() -> crate::app::InputMode {
         visual: None,
         y_pending: false,
         g_pending: None,
+        z_pending: false,
         zoom: false,
+        goto_line: None,
     }
 }
 
-/// MSGLOG 模式按键状态机（MSGLOG-3 将扩展为 PreviewNav 搜索/选区/复制）。
+/// 从搜索输入态提交回到日志视图并定位首个命中。
+fn messages_view_from_search(
+    input: &str,
+    scroll: usize,
+    lines: &[String],
+) -> crate::app::InputMode {
+    let q = input.trim();
+    let query = (!q.is_empty()).then(|| q.to_owned());
+    let match_index = query
+        .as_ref()
+        .and_then(|q| {
+            let needle = q.to_lowercase();
+            lines
+                .iter()
+                .position(|l| l.to_lowercase().contains(&needle))
+        })
+        .unwrap_or(scroll);
+    crate::app::InputMode::MessagesView {
+        scroll: match_index,
+        query,
+        match_index,
+        visual: None,
+        y_pending: false,
+        g_pending: None,
+        z_pending: false,
+        zoom: false,
+        goto_line: None,
+    }
+}
+
+/// MSGLOG 模式按键状态机：复用 `PreviewNav`（j/k、`gg`/`G`、`/` 搜索、
+/// `n/N`、`v` 选区、`y`/`yy` 复制、`:N` 行号）。
 pub(crate) fn messages_mode_key(
     mode: &mut crate::app::InputMode,
     key: ratatui::crossterm::event::KeyEvent,
-    _viewport_h: u16,
-    _count: &mut Option<usize>,
+    viewport_h: u16,
+    count: &mut Option<usize>,
     log: &MessageLog,
+    msg: &mut Option<String>,
 ) -> bool {
-    use ratatui::crossterm::event::{KeyCode, KeyEventKind};
-    if key.kind != KeyEventKind::Press {
-        return true;
-    }
-    let len = log.len();
-    if let crate::app::InputMode::MessagesView { scroll, .. } = mode {
-        match key.code {
-            KeyCode::Char('q') | KeyCode::Esc => *mode = crate::app::InputMode::Normal,
-            KeyCode::Char('j') | KeyCode::Down => {
-                *scroll = (*scroll + 1).min(len.saturating_sub(1))
+    use crate::app::preview_nav::{PreviewNav, PreviewOutcome};
+    use ratatui::crossterm::event::{KeyEventKind, KeyModifiers};
+    let lines = log.lines();
+    match mode {
+        crate::app::InputMode::MessagesView {
+            scroll,
+            query,
+            match_index,
+            visual,
+            y_pending,
+            g_pending,
+            z_pending,
+            zoom,
+            goto_line,
+        } => {
+            if key.kind != KeyEventKind::Press {
+                return true;
             }
-            KeyCode::Char('k') | KeyCode::Up => *scroll = scroll.saturating_sub(1),
-            KeyCode::Char('G') => *scroll = len.saturating_sub(1),
-            KeyCode::Char('/') => {
-                *mode = crate::app::InputMode::MessagesSearch {
-                    input: String::new(),
-                    scroll: *scroll,
-                };
+            let mut nav = PreviewNav {
+                scroll,
+                line_count: lines.len(),
+                query,
+                match_index,
+                visual,
+                y_pending,
+                g_pending,
+                z_pending,
+                zoom,
+                goto_line,
+            };
+            let outcome = nav.handle_key(
+                key.code,
+                key.modifiers.contains(KeyModifiers::CONTROL),
+                count.take(),
+                viewport_h as usize,
+                &lines,
+            );
+            match outcome {
+                PreviewOutcome::Close => *mode = crate::app::InputMode::Normal,
+                PreviewOutcome::BackToList => {}
+                PreviewOutcome::Search => {
+                    *mode = crate::app::InputMode::MessagesSearch {
+                        input: String::new(),
+                        scroll: *scroll,
+                    };
+                }
+                PreviewOutcome::Copy(text) => {
+                    if crate::app::exec::copy_to_clipboard(&text) {
+                        *msg = Some(format!("已复制 {} 行", text.lines().count()));
+                    } else {
+                        *msg = Some("复制失败：剪贴板不可用".to_owned());
+                    }
+                }
+                PreviewOutcome::GotoLineInput(buf) => *msg = Some(format!(":{buf}")),
+                PreviewOutcome::GotoLine { n, clamped } => {
+                    *msg = Some(if clamped {
+                        "行号超出范围，已跳到末行".to_owned()
+                    } else {
+                        format!("已跳到第 {n} 行")
+                    });
+                }
+                PreviewOutcome::GotoLineCancel => *msg = None,
+                _ => {}
             }
-            _ => {}
         }
-    } else if matches!(mode, crate::app::InputMode::MessagesSearch { .. })
-        && key.code == KeyCode::Esc
-    {
-        *mode = messages_view_mode();
+        crate::app::InputMode::MessagesSearch { input, scroll } => {
+            let action = crate::app::command_input(input, key);
+            match action {
+                crate::app::CmdInput::Continue => {}
+                crate::app::CmdInput::Cancel => *mode = messages_view_mode(),
+                crate::app::CmdInput::Submit => {
+                    *mode = messages_view_from_search(input, *scroll, &lines);
+                }
+            }
+        }
+        _ => {}
     }
     true
 }

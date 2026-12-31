@@ -4311,49 +4311,154 @@ fn render_remote_pass_overlay(frame: &mut Frame, name: &str, input: &str) {
     );
 }
 
+/// MSGLOG：日志正文内容区矩形（与 render_view_box 标题 1 行 + 边框 1 行同源），
+/// 供鼠标拖选复制裁剪。
+pub(crate) fn messages_content_rect(area: ratatui::layout::Rect) -> ratatui::layout::Rect {
+    use ratatui::layout::{Constraint, Layout};
+    let [body_area, _] = Layout::vertical([Constraint::Min(1), Constraint::Length(1)]).areas(area);
+    ratatui::layout::Rect {
+        x: body_area.x.saturating_add(1),
+        y: body_area.y.saturating_add(2),
+        width: body_area.width.saturating_sub(2),
+        height: body_area.height.saturating_sub(4),
+    }
+}
+
+fn message_body_line(
+    line: &str,
+    query: Option<&str>,
+    current: bool,
+    selected: bool,
+) -> Line<'static> {
+    let mut spans = vec![Span::from(line.to_owned())];
+    if let Some(q) = query {
+        for (start, end) in help_match_ranges(line, q) {
+            spans = if current {
+                crate::app::preview::overlay_query_spans_bold(spans, start, end)
+            } else {
+                crate::app::preview::overlay_query_spans(spans, start, end)
+            };
+        }
+    }
+    if selected {
+        spans = spans
+            .into_iter()
+            .map(|s| Span::styled(s.content, s.style.add_modifier(Modifier::REVERSED)))
+            .collect();
+    }
+    Line::from(spans)
+}
+
 /// MSGLOG：`:messages` 进程内操作日志只读视图（复用 render_view_box 文本预览框体）。
 fn render_messages_overlay(frame: &mut Frame, state: &AppState, mode: &InputMode) {
-    use ratatui::widgets::{Paragraph, Wrap};
+    use ratatui::widgets::Paragraph;
     let area = frame.area();
-    if area.height < 3 {
+    if area.height < 4 {
         return;
     }
+    frame.render_widget(ratatui::widgets::Clear, area);
     let [body_area, status_area] = ratatui::layout::Layout::vertical([
         ratatui::layout::Constraint::Min(1),
         ratatui::layout::Constraint::Length(1),
     ])
     .areas(area);
     let lines = state.messages.lines();
-    let scroll = match mode {
-        InputMode::MessagesView { scroll, .. } | InputMode::MessagesSearch { scroll, .. } => {
-            *scroll
-        }
-        _ => 0,
+    let input = match mode {
+        InputMode::MessagesSearch { input, .. } => Some(input.as_str()),
+        _ => None,
     };
-    let (_, inner) = crate::app::preview::render_view_box(
+    let (scroll, query, match_index, visual, sel_start, sel_end) = match mode {
+        InputMode::MessagesView {
+            scroll,
+            query,
+            match_index,
+            visual,
+            ..
+        } => {
+            let (a, b) = match visual {
+                Some(anchor) => (
+                    (*anchor).min(lines.len().saturating_sub(1)),
+                    (*scroll).min(lines.len().saturating_sub(1)),
+                ),
+                None => (usize::MAX, usize::MAX),
+            };
+            (
+                *scroll,
+                query.as_deref(),
+                *match_index,
+                visual.is_some(),
+                a.min(b),
+                a.max(b),
+            )
+        }
+        InputMode::MessagesSearch { scroll, .. } => {
+            (*scroll, None, 0, false, usize::MAX, usize::MAX)
+        }
+        _ => (0, None, 0, false, usize::MAX, usize::MAX),
+    };
+    let (_, box_inner) = crate::app::preview::render_view_box(
         frame,
         body_area,
         "操作日志（:messages，q 返回）",
         true,
     );
+    let input_h = if input.is_some() { 1 } else { 0 };
+    let content_area = ratatui::layout::Rect {
+        height: box_inner.height.saturating_sub(input_h),
+        ..box_inner
+    };
+    let live_query = input
+        .map(str::trim)
+        .filter(|q| !q.is_empty())
+        .or_else(|| query.or(input).map(str::trim).filter(|q| !q.is_empty()));
     let visible: Vec<Line<'static>> = lines
         .iter()
+        .enumerate()
         .skip(scroll)
-        .take(inner.height as usize)
-        .cloned()
-        .map(Line::from)
+        .take(content_area.height as usize)
+        .map(|(idx, l)| {
+            message_body_line(
+                l,
+                live_query,
+                if input.is_some() {
+                    false
+                } else {
+                    match_index == idx
+                },
+                visual && idx >= sel_start && idx <= sel_end,
+            )
+        })
         .collect();
-    frame.render_widget(Paragraph::new(visible).wrap(Wrap { trim: false }), inner);
-    let badge = match mode {
-        InputMode::MessagesSearch { .. } => "MESSAGES SEARCH",
-        _ => "MESSAGES",
+    frame.render_widget(
+        Paragraph::new(visible).wrap(ratatui::widgets::Wrap { trim: false }),
+        content_area,
+    );
+    if let Some(q) = input {
+        let input_area = ratatui::layout::Rect {
+            y: content_area.y + content_area.height,
+            height: 1,
+            ..content_area
+        };
+        frame.render_widget(
+            Paragraph::new(Line::from(vec![
+                Span::styled("/".to_owned(), Style::new().fg(Color::Yellow)),
+                Span::from(q.to_owned()),
+                Span::from("█".to_owned()),
+            ])),
+            input_area,
+        );
+    }
+    let badge = if input.is_some() {
+        "MESSAGES SEARCH"
+    } else {
+        "MESSAGES"
     };
     let status = statusline_three_segments(
         state,
         status_area.width,
         badge,
         vec![Span::from(format!(
-            "操作日志 {} 条（j/k 滚动  / 搜索  q 返回）",
+            "操作日志 {} 条（j/k 滚动  / 搜索  n/N 跳转  v 选区  y 复制  q 返回）",
             lines.len()
         ))],
         None,

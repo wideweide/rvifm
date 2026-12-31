@@ -549,6 +549,7 @@ mod frecency_mod;
 mod git_mod;
 mod keys_mod;
 mod match_hilite_1_mod;
+mod message_log_mod;
 mod misc_mod;
 mod ops_mod;
 mod pdf_opt_1_mod;
