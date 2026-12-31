@@ -4,11 +4,15 @@
 [error]
 archive_readonly = "Archive view is read-only (extract to modify)"
 archive_open_failed = "Failed to open archive: %{err}"
+lang_unavailable = "Unsupported language: %{lang} (available: %{available})"
+lang_save_failed = "Failed to save language setting: %{err}"
 
 [status]
 index_files_cleared = "Cleared %{n} index files"
 indexing = "Indexing %{pct}% · %{members} entries"
 indexing_members = "Indexing · %{members} entries"
+lang_switched = "UI language: %{lang}"
+lang_auto = "UI language: auto (%{lang})"
 
 [confirm]
 delete_title = "⚠ Delete %{n} selected file(s)?"

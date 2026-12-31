@@ -5944,3 +5944,33 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 **用户裁决（2026-12-31）**：三项均确认推荐方案——采用 C（全宽列表 ↔ 全宽预览，`w`/`Esc` 返回，不改 `[ui] layout`、不自动旋转）；单栏 `:grep` 预览态 `Enter` 执行 `jump_to` 并退出搜索视图；单栏 `o` 图片 `w` 直接全宽显示内容（跳过元数据态）。编号取空闲批次 `SINGLE-SEARCH-1`（无既有冲突）；已先行同步 SPEC / SEARCH-CONTRACT §3.1/§4.1/§4.2 / VIEW-CONTRACT §4 / ACCEPTANCE §313 / TASKS / PLAN，随后进入实现。
 
 **SINGLE-SEARCH-1 落地（2026-12-31，3/3）**：`render::search_layout_areas` 成为搜索视图唯一几何推导（Single：预览关全宽列表、预览开全宽预览；其它布局回退 `preview_layout_areas`），`render_live_find` / `render_frecency_panes_with_msg` 与点击/滚轮命中 `live_find_click_index_with` / `frecency_click_index_with` 共用；`keys::live_find_key` 单栏 `w` 直开并聚焦、`:grep` `l`/`Enter` 开全宽预览、预览态 `Enter` 执行 `jump_to`；`frec_pane_key` 单栏 `w` 跳过图片元数据态直开内容预览；`MouseOutcome::EnterLiveFindPreview` 支持单栏 `:grep` 二次点击已聚焦行开预览。测试 `single_search_1_mod` 5 项全过，双栏回归不变；GUIDE/help 同步，真实窄屏/IME 复验 SS1-M 人工 deferred。
+
+### 2026-12-31 用户三项提问蒸馏（待确认，未实现）
+
+按 AGENTS §8.3 先蒸馏到 SPEC / TASKS / ACCEPTANCE / NOTES 并汇报待确认，用户裁决后再按 §3 文档先行（契约矩阵同步）→ 实现 → L0 执行。编号冲突检查：`I18N-CMD`、`GREP-PARENT-1`、`MSG-TTL` 在 `docs/` 与 `src/` 均零命中。
+
+**① i18n 现状核对（CONFIRM：设计行为 + 需用户决策）**
+- 现状：启动时按 `[ui] language` > `LC_ALL` > `LANG` > `zh-CN` 自动推断系统语言（`src/i18n.rs:19-48`、`src/config.rs:358-361`、`src/app/mod.rs:2095-2103`），可用语言由编译嵌入的 `locales/*.toml` 决定（`src/i18n.rs:50-57`、`build.rs`），`en_US.UTF-8` → `en-US`、`zh_CN.UTF-8` → `zh-CN`，`C`/`POSIX` 与未知语言回退中文并输出一行 stderr 诊断；不考虑 `LC_MESSAGES`/`LANGUAGE`。
+- **没有内部切换命令**：`COMMAND_NAMES` (`src/app/exec.rs:3580-3651`) 无 `lang`/`language`/`locale`；`rust_i18n::set_locale` 仅在启动与单测调用。
+- **没有运行期持久化**：只能手工编辑 `config.toml` 的 `[ui] language` 并在新会话生效（SPEC I18N-RT MUST 4 / SIMPLIFIED 明确「不要求热切换」；`persist_ui_layout` 与 `session.toml` 均不存语言）；`assets/config.default.toml` 注释掉 `language` 以避免遮蔽 `LANG` 推断（既有决策）。
+- 待用户确认：命令名（推荐 `:lang [zh-CN|en-US]`）、是否热切换（推荐是）、是否写回 `config.toml` 持久化（推荐是，则需修订 I18N-RT 的「不要求热切换」与 OUT_OF_SCOPE「不改变持久化格式」）。
+
+**② `..` 行 `:grep`（CONFIRM：设计行为变更，需用户决策）**
+- 复现：目录列表高亮 `..` 行执行 `:grep xxx`，`src/app/exec.rs:4007-4021` 统一守卫在命令分派前返回 `` `..` 行仅导航（j 向下离开）: grep ``，`state.live_find` 保持 `None`；`:find` 同样被拒。测试 `src/app/tests/search_mod.rs:2591-2609` `scope1_grep_parent_row_is_never_a_search_root` 与 `SEARCH-CONTRACT §1.1`、`ACCEPTANCE` SC-5 固化了该行为。
+- 根因：守卫白名单过宽泛地排除了只读搜索，而实际检索根 `physical_base` / `scope::grep_scope` (`exec.rs:2652-2666`、`scope.rs:64-82`) 本来就指当前目录，不存在递归上级风险（`..` 不在 `entries`、`scope.rs:74` 过滤 `item.name != ".."`）。SCOPE 决策（`NOTES`「`..` 行永不展开」）的本意是防止把 `..` 当成显式检索根展开上级树，而非禁止在当前目录搜索。
+- 建议：在 `..` 守卫白名单放行 `grep`（并建议同时放行只读 `find`），保留 `..` 虚拟行与写操作/`replace` 限制；待确认放行范围与其余命令提示是否改中性措辞（「不能鄙视 `../`」）。
+
+**③ 状态栏提示过期（CONFIRM：设计行为 + 需用户决策）**
+- 复现：`SM` 在排序弹窗按 `M` 由 `src/app/mod.rs:6369-6377` 设 `msg = Some("已排序: 修改时间 desc")`；`Tab`/`Space` 切焦点（`keys.rs:4400-4408`、`:2979-2984`）与 `gt` 切标签（`keys.rs:3214-3227`）均不触碰 `msg`，提示一直常驻直到某次按键覆盖/清空。
+- 根因：瞬时提示是 `run()` 循环局部变量 `msg: Option<String>`（`mod.rs:2094`），无 TTL、无过期时刻；`SPEC` SCROLL-FIX MUST 3/SIMPLIFIED 反而明确「静态 `msg` 常驻不无限重绘、不引入定时器框架」。另查明 `LIST-CONTRACT.md:45`、`SEARCH-CONTRACT.md:318`、`COMMAND-CONTRACT.md:248` 的「1.5s / 下一次按键清除」文字从未实现，属既有文档/代码漂移。
+- 建议口径：复用主循环既有 `Instant` 与 `last_drawn_msg`/`idle_skip` 变更检测（不引入定时器框架），瞬时提示约 3 秒后直接清空并触发一次重绘，焦点/标签切换时提前清除；后台进度、spinner、错误等持续提示豁免。窗口期约 3 秒且无新增操作时直接清空优于闪烁（闪烁需额外周期重绘与视觉干扰）。待用户确认：直接清空 vs 闪烁后清空、切换即清与否、豁免集合。
+
+**WHY（范围边界）**：三项均为交互体验调整，不恢复「右栏仅导航」，不改变 `..` 虚拟行语义、状态栏三段式布局与模式名映射；英文派生文档基线滞后提醒仍按发布前检查单独输出，不混入本批。
+
+### 2026-12-31 用户裁决与持久化决策（I18N-CMD / GREP-PARENT-1 / MSG-TTL）
+
+- **i18n**：在推荐方案（`:lang` 热切换 + 持久化）基础上，支持 `:lang auto` 与无参回到「当前系统语言自动选择」，**移除 `[ui] language` 配置项**。WHY：配置项与命令并存会造成优先级割裂，自动检测应始终是默认体验。持久化落点自行决策为配置目录独立 `locale.toml`（`language = "<tag>"`，仅由 `:lang <tag>` 写入、`auto`/无参删除；不写 `config.toml`），启动优先级 `locale.toml` > `LC_ALL` > `LANG` > `zh-CN`；旧 `config.toml` 的 `[ui] language` 因 serde 忽略未知字段而静默失效，不破坏老配置。需修订 SPEC I18N-RT「不要求热切换」与 OUT_OF_SCOPE「不改变持久化格式」（历史条目保留当时基线说明，由 I18N-CMD 取代）。
+- **`..` 行搜索**：放行 `:grep` + `:find`（推荐方案），`..` 虚拟行与写操作/`replace` 守卫不变。
+- **状态栏提示**：约 3 秒**直接清空**（推荐方案），并触发一次重绘；焦点/标签切换清除瞬时提示；进度/错误等持续提示豁免；复用主循环 `Instant`，不引入定时器框架。
+
+**I18N-CMD 落地（2026-12-31）**：`src/i18n.rs` 改由 `locale.toml`（配置目录，测试期 `#[cfg(test)]` 路径覆写避免污染真实配置）> `LC_ALL` > `LANG` > `zh-CN` 解析，新增 `parse_lang_arg` / `apply_language_with` / `locale_path` / `load_persisted_locale_from` / `save_persisted_locale_to` 与 4 条状态/错误文案（`ui.*.toml` 23→27 键）；踩坑：`rust_i18n::t!` 中 `locale = ...` 是保留参数（覆盖目标 locale）而非插值变量，插值名改 `lang` 后正常替换，否则原样输出 `%{locale}`。`src/config.rs` 移除 `UiConfig::language` / `language_or_default()`，旧键因无 `deny_unknown_fields` 静默忽略；`src/app/exec.rs` 将 `:lang` 置于守卫之前作为全局命令并加入 `COMMAND_NAMES`，tutor 既有条目补 `:lang` 覆盖使 `doc_metrics` 为 64/68（94.1%）；L0 1396 lib + 14 CLI + harness 十六条全绿。

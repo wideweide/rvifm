@@ -1,10 +1,12 @@
-//! I18N-RT：TUI 运行时多语言（中文默认与唯一事实源，英文首译，缺译回退中文）。
+//! I18N-RT / I18N-CMD：TUI 运行时多语言（中文默认与唯一事实源，英文首译，缺译回退中文）。
 //!
 //! 资源由 `rust-i18n` 编译期嵌入 `locales/<domain>.<locale>.toml`；
-//! 语言检测优先级 `[ui] language` > `LC_ALL`/`LANG` > `zh-CN`。
+//! 语言检测优先级 `locale.toml`（`:lang` 显式选择）> `LC_ALL`/`LANG` > `zh-CN`。
 //! 状态栏模式名保持英文大写（STATUSLINE-CONTRACT），不参与翻译。
 
-use crate::config::Config;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
 
 /// `t!` 返回 `Cow<str>`；本模块统一输出拥有所有权的 `String`。
 macro_rules! tr {
@@ -13,15 +15,75 @@ macro_rules! tr {
     };
 }
 
-/// 缺省与缺译回退语言。
+/// 缺省、自动模式与缺译回退语言。
 pub const DEFAULT_LOCALE: &str = "zh-CN";
+pub const AUTO_LOCALE: &str = "auto";
 
-/// 解析生效语言标签；`env` 由调用方注入以便测试隔离宿主环境（AGENTS §7）。
-///
-/// 显式 `[ui] language` 优先；未配置时依次查 `LC_ALL`、`LANG`，
-/// `C`/`POSIX`/空值视为无匹配并回退 `zh-CN`。
-pub fn detect_locale<F: Fn(&str) -> Option<String>>(config: &Config, env: F) -> String {
-    if let Some(lang) = config.ui.language.as_deref()
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct LocaleFile {
+    language: Option<String>,
+}
+
+/// 测试隔离：`locale.toml` 路径覆写，避免 `cargo test` 写真实配置目录。
+#[cfg(test)]
+static LOCALE_PATH_OVERRIDE: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);
+
+#[cfg(test)]
+pub(crate) fn set_locale_path_override(path: Option<PathBuf>) {
+    *LOCALE_PATH_OVERRIDE.lock().unwrap() = path;
+}
+
+/// I18N-CMD：显式语言选择持久化文件（配置目录 `locale.toml`，不写 `config.toml`）。
+pub fn locale_path() -> PathBuf {
+    #[cfg(test)]
+    if let Some(path) = LOCALE_PATH_OVERRIDE.lock().unwrap().clone() {
+        return path;
+    }
+    let cfg = crate::config::config_path();
+    match cfg.parent() {
+        Some(dir) => dir.join("locale.toml"),
+        None => PathBuf::from("locale.toml"),
+    }
+}
+
+/// 读取并校验持久化语言；文件缺失/损坏/资源不可用 → `None`（自动选择）。
+pub fn load_persisted_locale_from(path: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(path).ok()?;
+    let file: LocaleFile = toml::from_str(&text).ok()?;
+    let raw = file.language?;
+    let tag = raw.trim();
+    if tag.is_empty() || tag.eq_ignore_ascii_case(AUTO_LOCALE) {
+        return None;
+    }
+    available_locales()
+        .into_iter()
+        .find(|l| l.eq_ignore_ascii_case(tag))
+}
+
+/// 写入显式语言或删除文件以回到自动选择；写前创建父目录，删除不存在视作成功。
+pub fn save_persisted_locale_to(path: &Path, choice: Option<&str>) -> std::io::Result<()> {
+    if let Some(tag) = choice {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        let body = toml::to_string(&LocaleFile {
+            language: Some(tag.to_owned()),
+        })
+        .unwrap_or_default();
+        std::fs::write(path, body)
+    } else {
+        match std::fs::remove_file(path) {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(e),
+        }
+    }
+}
+
+/// 解析生效语言标签；`persisted`（`:lang` 显式选择）优先，其次 `LC_ALL`/`LANG`，
+/// `C`/`POSIX`/空值视为无匹配并回退 `zh-CN`。`env` 由调用方注入以便测试隔离宿主环境（AGENTS §7）。
+pub fn detect_locale<F: Fn(&str) -> Option<String>>(persisted: Option<&str>, env: F) -> String {
+    if let Some(lang) = persisted
         && !lang.trim().is_empty()
     {
         return lang.trim().to_owned();
@@ -59,11 +121,11 @@ pub fn available_locales() -> Vec<String> {
 /// 启动时设置全局语言并返回生效语言；`env` 注入以便测试隔离宿主环境（AGENTS §7），
 /// 未在资源中的语言由 `fallback = "zh-CN"` 回退，且仅通过 `warn` 输出可读诊断。
 pub fn init_with_env<E: Fn(&str) -> Option<String>, F: FnMut(&str)>(
-    config: &Config,
+    persisted: Option<&str>,
     env: E,
     mut warn: F,
 ) -> String {
-    let locale = detect_locale(config, env);
+    let locale = detect_locale(persisted, env);
     if !available_locales().iter().any(|l| l == &locale) {
         warn(&format!(
             "rvifm: 未找到语言资源 '{locale}'，界面文案回退中文（zh-CN）"
@@ -73,13 +135,54 @@ pub fn init_with_env<E: Fn(&str) -> Option<String>, F: FnMut(&str)>(
     locale
 }
 
-/// TUI 启动入口：缺失语言资源仅向 stderr 输出一行诊断。
-pub fn init(config: &Config) -> String {
+/// TUI 启动入口：读 `locale.toml`，缺失语言资源仅向 stderr 输出一行诊断。
+pub fn init() -> String {
+    let persisted = load_persisted_locale_from(&locale_path());
     init_with_env(
-        config,
+        persisted.as_deref(),
         |key| std::env::var(key).ok(),
         |msg| eprintln!("{msg}"),
     )
+}
+
+/// `:lang` 参数解析：`None` / `auto` → `Ok(None)`；可用资源标签（忽略大小写）→ 规范标签；
+/// 未知语言 → 可读错误（含可用语言列表）。
+pub fn parse_lang_arg(arg: Option<&str>) -> Result<Option<String>, String> {
+    let Some(trimmed) = arg.map(str::trim).filter(|s| !s.is_empty()) else {
+        return Ok(None);
+    };
+    if trimmed.eq_ignore_ascii_case(AUTO_LOCALE) {
+        return Ok(None);
+    }
+    available_locales()
+        .into_iter()
+        .find(|l| l.eq_ignore_ascii_case(trimmed))
+        .map(Some)
+        .ok_or_else(|| lang_unavailable(trimmed))
+}
+
+/// 热切换语言并持久化选择（或清除以回到自动选择），返回状态栏反馈文本。
+pub fn apply_language_with<E: Fn(&str) -> Option<String>>(
+    arg: Option<&str>,
+    path: &Path,
+    env: E,
+) -> Result<String, String> {
+    let choice = parse_lang_arg(arg)?;
+    let locale = detect_locale(choice.as_deref(), env);
+    if let Err(e) = save_persisted_locale_to(path, choice.as_deref()) {
+        return Err(lang_save_failed(&e.to_string()));
+    }
+    rust_i18n::set_locale(locale.as_str());
+    Ok(if choice.is_some() {
+        lang_switched(&locale)
+    } else {
+        lang_auto(&locale)
+    })
+}
+
+/// 生产入口：`apply_language_with` + 默认 `locale.toml` 与宿主环境。
+pub fn apply_language(arg: Option<&str>) -> Result<String, String> {
+    apply_language_with(arg, &locale_path(), |key| std::env::var(key).ok())
 }
 
 // I18N-RT-2：最小集 UI 文案入口（中文为源，英文初稿；其余硬编码标 TODO 后续批次迁移）。
@@ -122,6 +225,26 @@ pub fn confirm_footer_cancel() -> String {
 
 pub fn overwrite_prompt(n: usize) -> String {
     tr!("confirm.overwrite_prompt", n = n)
+}
+
+pub fn lang_switched(locale: &str) -> String {
+    tr!("status.lang_switched", lang = locale)
+}
+
+pub fn lang_auto(locale: &str) -> String {
+    tr!("status.lang_auto", lang = locale)
+}
+
+pub fn lang_unavailable(locale: &str) -> String {
+    tr!(
+        "error.lang_unavailable",
+        lang = locale,
+        available = available_locales().join(" / ")
+    )
+}
+
+pub fn lang_save_failed(err: &str) -> String {
+    tr!("error.lang_save_failed", err = err)
 }
 
 pub fn help_title() -> String {
@@ -176,32 +299,31 @@ pub fn help_display_lines() -> Vec<String> {
         .collect()
 }
 
+// rust-i18n 全局 locale 是进程级状态；串行化切换以免测试互相污染。
+#[cfg(test)]
+pub(crate) static LOCALE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::Mutex;
-
-    // rust-i18n 全局 locale 是进程级状态；串行化切换以免测试互相污染。
-    static LOCALE_LOCK: Mutex<()> = Mutex::new(());
 
     #[test]
     fn i18n_rt_2_detect_locale_priority_and_env_isolation() {
-        let cfg = Config::default();
         let env = |key: &str| match key {
             "LC_ALL" => Some("en_US.UTF-8".to_owned()),
             "LANG" => Some("zh_CN.UTF-8".to_owned()),
             _ => None,
         };
-        assert_eq!(detect_locale(&cfg, env), "en-US");
+        assert_eq!(detect_locale(None, env), "en-US");
+        assert_eq!(detect_locale(Some("zh-CN"), env), "zh-CN");
 
-        let explicit: Config = toml::from_str("[ui]\nlanguage = \"en-US\"\n").unwrap();
         let c_locale = |key: &str| match key {
             "LC_ALL" => Some("C".to_owned()),
             "LANG" => Some("POSIX".to_owned()),
             _ => None,
         };
-        assert_eq!(detect_locale(&explicit, c_locale), "en-US");
-        assert_eq!(detect_locale(&cfg, c_locale), DEFAULT_LOCALE);
+        assert_eq!(detect_locale(Some("en-US"), c_locale), "en-US");
+        assert_eq!(detect_locale(None, c_locale), DEFAULT_LOCALE);
     }
 
     #[test]
@@ -314,14 +436,12 @@ mod tests {
         assert!(locales.iter().any(|l| l == "zh-CN"));
         assert!(locales.iter().any(|l| l == "en-US"));
 
-        let en_cfg: Config = toml::from_str("[ui]\nlanguage = \"en-US\"\n").unwrap();
         let zh_env = |key: &str| (key == "LANG").then(|| "zh_CN.UTF-8".to_owned());
-        assert_eq!(detect_locale(&en_cfg, zh_env), "en-US");
+        assert_eq!(detect_locale(Some("en-US"), zh_env), "en-US");
 
-        let unset = Config::default();
         let lang_en = |key: &str| (key == "LANG").then(|| "en_US.UTF-8".to_owned());
         assert_eq!(
-            init_with_env(&unset, lang_en, |_| panic!("不应告警")),
+            init_with_env(None, lang_en, |_| panic!("不应告警")),
             "en-US"
         );
         assert_eq!(
@@ -334,19 +454,64 @@ mod tests {
             "LANG" => Some("en_US.UTF-8".to_owned()),
             _ => None,
         };
-        assert_eq!(detect_locale(&unset, c_all), "en-US");
+        assert_eq!(detect_locale(None, c_all), "en-US");
 
         let none = |_: &str| None::<String>;
-        assert_eq!(detect_locale(&unset, none), "zh-CN");
+        assert_eq!(detect_locale(None, none), "zh-CN");
 
-        // 不支持的语言：一行 stderr 诊断 + 文案缺译回退中文，不显示裸 key、不 panic。
-        let fr_cfg: Config = toml::from_str("[ui]\nlanguage = \"fr-FR\"\n").unwrap();
+        // 不支持的语言：一行诊断 + 文案缺译回退中文，不显示裸 key、不 panic。
         let mut warns = Vec::new();
-        let effective = init_with_env(&fr_cfg, none, |msg| warns.push(msg.to_owned()));
+        let effective = init_with_env(Some("fr-FR"), none, |msg| warns.push(msg.to_owned()));
         assert_eq!(effective, "fr-FR");
         assert_eq!(warns.len(), 1);
         assert!(warns[0].contains("fr-FR") && warns[0].contains("zh-CN"));
         assert_eq!(archive_readonly(), "归档视图只读（解压后可修改）");
+
+        rust_i18n::set_locale(before.as_str());
+    }
+
+    #[test]
+    fn i18n_cmd_lang_apply_persist_and_auto() {
+        use tempfile::TempDir;
+        let _guard = LOCALE_LOCK.lock().unwrap();
+        let before = rust_i18n::locale().to_string();
+        let tmp = TempDir::new().unwrap();
+        let path = tmp.path().join("rvifm").join("locale.toml");
+        let env = |key: &str| match key {
+            "LANG" => Some("zh_CN.UTF-8".to_owned()),
+            _ => None,
+        };
+
+        assert_eq!(parse_lang_arg(None), Ok(None));
+        assert_eq!(parse_lang_arg(Some("auto")), Ok(None));
+        assert_eq!(parse_lang_arg(Some("en-us")), Ok(Some("en-US".to_owned())));
+        assert!(parse_lang_arg(Some("fr-FR")).unwrap_err().contains("en-US"));
+
+        // 显式选择：热切换 + 持久化，新会话 load 生效。
+        let msg = apply_language_with(Some("en-US"), &path, env).unwrap();
+        assert_eq!(msg, "UI language: en-US");
+        assert_eq!(rust_i18n::locale().to_string(), "en-US");
+        assert_eq!(load_persisted_locale_from(&path).as_deref(), Some("en-US"));
+        assert_eq!(
+            init_with_env(load_persisted_locale_from(&path).as_deref(), env, |_| {}),
+            "en-US"
+        );
+
+        // 无参 / auto：删除持久化文件并回到自动选择。
+        let msg = apply_language_with(None, &path, env).unwrap();
+        assert_eq!(msg, "界面语言: 自动选择（zh-CN）");
+        assert_eq!(rust_i18n::locale().to_string(), "zh-CN");
+        assert!(!path.exists());
+        assert_eq!(load_persisted_locale_from(&path), None);
+
+        let msg = apply_language_with(Some("auto"), &path, env).unwrap();
+        assert!(msg.contains("自动选择"));
+        assert!(!path.exists());
+
+        // 未知语言：不改当前语言、不写文件。
+        assert!(apply_language_with(Some("xx-XX"), &path, env).is_err());
+        assert_eq!(rust_i18n::locale().to_string(), "zh-CN");
+        assert!(!path.exists());
 
         rust_i18n::set_locale(before.as_str());
     }

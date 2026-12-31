@@ -2943,3 +2943,18 @@
 - [x] REMOTE-UX-4 提取通用表单组件 `src/app/form.rs`（表格线布局、Normal/Insert 分层、`i`/`c`/`d`/`x`、空值最小宽焦点、闪烁光标、底栏按键提示、两段式 Esc/Ctrl-C 取消）（见 REMOTE-CONTRACT §7.2；2026-12-31 完成：`RemoteFormState` 迁移到通用组件，TestBackend + L0 全过）
 - [x] REMOTE-UX-5 `l`/`Enter` 立即进入 `RemoteConnecting` 过渡界面（别名 + braille spinner + 连接中…），异步连接、失败可读提示与 `Enter`/`Esc`/`h` 退回列表（见 REMOTE-CONTRACT §5.1；2026-12-31 完成：后台 SFTP 连接通道、`RemoteFingerprint`/`RemotePass` 复用既有居中弹窗，TestBackend + L0 全过）
 - [x] REMOTE-UX-6 同步 REMOTE-CONTRACT / STATUSLINE / LIST / tutor / GUIDE / help.txt / ACCEPTANCE 与 L0 全过（见 REMOTE-CONTRACT §12；2026-12-31 完成：tutor 4 条过时描述更新且保持 14 模块 154 项、GUIDE §10 与 help.txt 全面对齐，L0 全过）
+
+## I18N-CMD — 运行时语言切换命令与持久化（2026-12-31 用户提问蒸馏；待确认，见 SPEC I18N-CMD）
+
+- [x] I18N-CMD-1 文档先行：`:lang [zh-CN|en-US|auto]` 热切换 + 独立 `locale.toml` 持久化、移除 `[ui] language` 配置项，同步 SPEC/COMMAND-CONTRACT/GUIDE/README/help.txt/tutor/NOTES/ACCEPTANCE（见 SPEC I18N-CMD 1；2026-12-31 完成）
+- [x] I18N-CMD-2 实现 `:lang` 热切换与 `locale.toml` 持久化、移除 `[ui] language`，补 3 项回归与 L0（见 SPEC I18N-CMD 2；2026-12-31 完成：1396 lib + 14 CLI，64/68=94.1%）
+
+## GREP-PARENT-1 — `..` 行允许只读搜索（2026-12-31 用户反馈蒸馏；待确认，见 SPEC GREP-PARENT-1）
+
+- [ ] GREP-PARENT-1-1 文档先行：确认放行范围并同步 SEARCH-CONTRACT §1.1 / SPEC SCOPE-1 / ACCEPTANCE SC-5 / NOTES（见 SPEC GREP-PARENT-1 1；待确认）
+- [ ] GREP-PARENT-1-2 调整 `..` 守卫白名单、改写回归测试并跑 L0（见 SPEC GREP-PARENT-1 2；待确认）
+
+## MSG-TTL — 状态栏瞬时提示过期自动消失（2026-12-31 用户反馈蒸馏；待确认，见 SPEC MSG-TTL）
+
+- [ ] MSG-TTL-1 文档先行：确认过期方式（直接清空/闪烁/切换即清）与豁免集合并同步 STATUSLINE-CONTRACT §5 / SPEC SCROLL-FIX / 各契约 TTL 文案（见 SPEC MSG-TTL 1；待确认）
+- [ ] MSG-TTL-2 主循环实现提示过期、重绘与消息分类，补回归与 L0（见 SPEC MSG-TTL 2；待确认）

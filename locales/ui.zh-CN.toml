@@ -4,11 +4,15 @@
 [error]
 archive_readonly = "归档视图只读（解压后可修改）"
 archive_open_failed = "归档打开失败: %{err}"
+lang_unavailable = "不支持的语言: %{lang}（可用: %{available}）"
+lang_save_failed = "语言设置保存失败: %{err}"
 
 [status]
 index_files_cleared = "已清理 %{n} 个索引文件"
 indexing = "索引中 %{pct}% · 成员 %{members}"
 indexing_members = "索引中 · 成员 %{members}"
+lang_switched = "界面语言: %{lang}"
+lang_auto = "界面语言: 自动选择（%{lang}）"
 
 [confirm]
 delete_title = "⚠ 是否删除选定的 %{n} 个文件"

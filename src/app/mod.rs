@@ -2099,8 +2099,8 @@ fn run_with_initial_mode(
             config::Config::default()
         }
     };
-    // I18N-RT-2：按 [ui] language > LC_ALL/LANG > zh-CN 设置启动时界面语言。
-    crate::i18n::init(&config);
+    // I18N-CMD：按 locale.toml > LC_ALL/LANG > zh-CN 设置启动时界面语言。
+    crate::i18n::init();
     // M126-5：鼠标捕获按 `[ui] mouse_capture` 门控（默认启用；禁用时终端
     // 原生选择生效）。禁用在 main 的 restore 后统一执行。
     enable_mouse_capture(config.ui.mouse_capture);

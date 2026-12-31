@@ -3615,6 +3615,7 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "histprev",
     "history",
     "join",
+    "lang",
     "log",
     "jobs",
     "link",
@@ -4004,6 +4005,20 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
     }
     let mut parts = expanded.split_whitespace();
     let cmd_head = parts.next();
+    // I18N-CMD：`:lang [zh-CN|en-US|auto]` 为全局命令（无参=auto），
+    // 不受 `..` 行 / 结果视图 / 树视图守卫限制。
+    if cmd_head == Some("lang") {
+        let args: Vec<&str> = parts.collect();
+        return match args.as_slice() {
+            [] | ["auto"] => Ok(ExecOutcome::Done {
+                msg: Some(crate::i18n::apply_language(None)?),
+            }),
+            [tag] => Ok(ExecOutcome::Done {
+                msg: Some(crate::i18n::apply_language(Some(tag))?),
+            }),
+            _ => Err("用法: :lang [zh-CN|en-US|auto]".to_owned()),
+        };
+    }
     // FEAT-2：`..` 行仅导航——写操作与详情命令拒绝（cd/q/help/tree 例外）。
     // REPLACE-2：搜索结果视图内按 `:` 执行命令时，底层目录列表的光标行 /
     // 树视图状态与当前列表无关，不参与这两条守卫。

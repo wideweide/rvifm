@@ -3160,3 +3160,18 @@
 - [x] REMOTE-UX-4 通用表单组件 `src/app/form.rs`（表格线、仅输入区最小宽高亮、Insert 闪烁光标、弹窗底栏提示）；Normal `j/k` 移动 / `i` 进入编辑 / `c` 清空并编辑 / `d` 清空当前字段 / `x` 删光标处字符 / `Space` 勾选；两段式 Esc（Insert→Normal→取消）与 Ctrl-C 直接取消（2026-12-31 完成）
 - [x] REMOTE-UX-5 `l`/`Enter` 立即进入连接过渡界面（别名 + braille spinner + 连接中…）；SFTP 后台线程连接，成功切换服务器文件列表，指纹/口令走居中弹窗，失败在过渡界面显示可读错误并 `Enter`/`Esc`/`h` 退回列表（2026-12-31 完成）
 - [x] REMOTE-UX-6 tutor（4 条过时描述更新、保持 154 项）、GUIDE §10、help.txt、STATUSLINE-CONTRACT、REMOTE-CONTRACT 与 L0 全过（2026-12-31 完成）
+
+## 315. I18N-CMD — 运行时语言切换命令与自动选择（见 SPEC I18N-CMD / COMMAND-CONTRACT §5）
+
+- [x] IC-1 `:lang [zh-CN|en-US|auto]`（无参=auto）热切换生效并给可读反馈；未知语言可读报错且不 panic、不改当前语言；`..` 行/结果视图/树视图均可执行；不设 `[ui] language` 配置项（`i18n_cmd_lang_apply_persist_and_auto`、`i18n_cmd_lang_global_hot_switch_and_auto`、`i18n_cmd_legacy_ui_language_key_is_ignored`；2026-12-31 完成）
+- [x] IC-2 显式语言持久化至配置目录 `locale.toml` 且新会话沿用，`auto`/无参删除并回到 `LC_ALL` > `LANG` > `zh-CN`；缺译回退 `zh-CN`、状态栏英文大写模式名不变；GUIDE/README/help.txt/tutor 覆盖与回归测试、L0 全过（2026-12-31 完成：1396 lib + 14 CLI，harness 十六条全绿）
+
+## 316. GREP-PARENT-1 — `..` 行允许只读搜索（见 SPEC GREP-PARENT-1 / SEARCH-CONTRACT §1.1）
+
+- [ ] GP-1 光标位于 `..` 行执行 `:grep xxx` / `:find xxx` 按当前目录递归检索，不出现 `` `..` 行仅导航（j 向下离开）: grep ``，且绝不递归上级、`..` 仍不进 entries/选区/标记集合（待验）
+- [ ] GP-2 写操作与 `:replace` 等既有守卫不变；SEARCH-CONTRACT §1.1 / ACCEPTANCE SC-5 / 测试 `scope1_grep_parent_row_is_never_a_search_root` 与 L0 同步（待验）
+
+## 317. MSG-TTL — 状态栏瞬时提示过期自动消失（见 SPEC MSG-TTL / STATUSLINE-CONTRACT §5）
+
+- [ ] MT-1 `SM`「已排序: 修改时间 desc」等瞬时提示约 3 秒后直接清空并触发一次重绘；`Tab`/`Space`/`gt` 切换后不残留过期提示（待验）
+- [ ] MT-2 后台进度/spinner/错误等待续提示不被误清；新提示立即覆盖；不引入定时器框架、不改三段式布局与 `[ui] statusline_cmd`；契约 TTL 文案统一、回归与 L0 全过（待验）
