@@ -6573,6 +6573,12 @@ fn run_with_initial_mode(
                         }
                         mode = InputMode::Normal;
                     }
+                    crate::app::keys::MouseOutcome::EnterLiveFindPreview => {
+                        // SINGLE-SEARCH-1：单栏 :grep 再次单击已聚焦行 → 全宽预览并聚焦。
+                        if let InputMode::LiveFind { focus_viewer, .. } = &mut mode {
+                            *focus_viewer = true;
+                        }
+                    }
                     crate::app::keys::MouseOutcome::SwitchTab(idx) => {
                         // FIX-GREP-PERF-2：切标签不销毁后台搜索，由下方统一钩子暂存/恢复。
                         state.goto_tab(idx);

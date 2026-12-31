@@ -560,5 +560,6 @@ mod replace_mod;
 mod search_align_1_mod;
 mod search_mod;
 mod search_token_count_mod;
+mod single_search_1_mod;
 mod tutor_mod;
 mod visual_mod;

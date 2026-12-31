@@ -140,6 +140,39 @@ pub(crate) fn preview_layout_areas(
     }
 }
 
+/// SINGLE-SEARCH-1：搜索视图（frecency / live_find）共享几何。
+/// `LayoutMode::Single` 下预览关 = 全宽列表、预览开 = 全宽预览（列表零宽），
+/// 与目录列表 `single_viewer` 同源；其余布局沿用 `preview_layout_areas` 零变化。
+/// 渲染、鼠标点击与滚轮命中测试共用本函数，避免几何漂移。
+pub(crate) fn search_layout_areas(
+    area: ratatui::layout::Rect,
+    layout: crate::config::LayoutMode,
+    focus: crate::tab::Focus,
+    fixed_side: bool,
+    preview_active: bool,
+) -> (ratatui::layout::Rect, ratatui::layout::Rect) {
+    if layout == crate::config::LayoutMode::Single {
+        let [_, main, _] = Layout::vertical([
+            Constraint::Length(1),
+            Constraint::Min(0),
+            Constraint::Length(1),
+        ])
+        .areas(area);
+        let empty = ratatui::layout::Rect {
+            x: main.x + main.width,
+            y: main.y,
+            width: 0,
+            height: main.height,
+        };
+        return if preview_active {
+            (empty, main)
+        } else {
+            (main, empty)
+        };
+    }
+    preview_layout_areas(area, focus, fixed_side)
+}
+
 /// M39-6 / M46-1：view 模式查看器占位（Single = 全宽主区 / PreviewBottom =
 /// 主区下半；Dual/PreviewRight 经 pane 分派，返回 None）。参数 `main` 必须是
 /// `pane_layout` 产出的主区（左右 pane 的并集），与列表区同源——避免再用
@@ -2153,6 +2186,7 @@ pub(crate) fn live_find_row_map(lf: &crate::state::LiveFindState) -> Vec<Option<
 }
 
 /// FIX-GREP-PERF-1：鼠标点击 → `filtered` 下标（与 `render_live_find` 可见窗口同源）。
+#[cfg(test)]
 pub(crate) fn live_find_click_index(
     lf: &crate::state::LiveFindState,
     area: ratatui::layout::Rect,
@@ -2160,7 +2194,28 @@ pub(crate) fn live_find_click_index(
     col: u16,
     row: u16,
 ) -> Option<usize> {
-    let (focused, _) = preview_layout_areas(area, focus, false);
+    live_find_click_index_with(
+        lf,
+        area,
+        crate::config::LayoutMode::Dual,
+        focus,
+        false,
+        col,
+        row,
+    )
+}
+
+/// SINGLE-SEARCH-1：与 `search_layout_areas` 同源的鼠标行映射。
+pub(crate) fn live_find_click_index_with(
+    lf: &crate::state::LiveFindState,
+    area: ratatui::layout::Rect,
+    layout: crate::config::LayoutMode,
+    focus: crate::tab::Focus,
+    preview_active: bool,
+    col: u16,
+    row: u16,
+) -> Option<usize> {
+    let (focused, _) = search_layout_areas(area, layout, focus, false, preview_active);
     let list = left_list_area(false, focused);
     if col < list.x
         || col >= list.x.saturating_add(list.width)
@@ -2176,6 +2231,7 @@ pub(crate) fn live_find_click_index(
     map.get(abs_row).copied().flatten()
 }
 
+#[cfg(test)]
 pub(crate) fn frecency_click_index(
     area: ratatui::layout::Rect,
     focus: crate::tab::Focus,
@@ -2184,8 +2240,31 @@ pub(crate) fn frecency_click_index(
     col: u16,
     row: u16,
 ) -> Option<usize> {
-    let (focused, _) = preview_layout_areas(area, focus, fixed_side);
-    let _ = (focus, fixed_side);
+    frecency_click_index_with(
+        area,
+        crate::config::LayoutMode::Dual,
+        focus,
+        fixed_side,
+        false,
+        cursor,
+        col,
+        row,
+    )
+}
+
+/// SINGLE-SEARCH-1：与 `search_layout_areas` 同源的 frecency 面板鼠标行映射。
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn frecency_click_index_with(
+    area: ratatui::layout::Rect,
+    layout: crate::config::LayoutMode,
+    focus: crate::tab::Focus,
+    fixed_side: bool,
+    preview_active: bool,
+    cursor: usize,
+    col: u16,
+    row: u16,
+) -> Option<usize> {
+    let (focused, _) = search_layout_areas(area, layout, focus, fixed_side, preview_active);
     // M47-5：frecency 面板与焦点栏目录区同几何（无边框，顶部 1 行路径/标题）。
     let list = left_list_area(false, focused);
     if col < list.x
@@ -2388,19 +2467,26 @@ pub(crate) fn render_live_find(
         return;
     };
     let focus = state.active_tab().focus;
-    // SEARCH-CONTRACT §9：与 frecency 同几何（忽略 [ui] layout），列表焦点栏、预览对侧。
-    let [tab_bar_area, _left, _right, status_area] =
-        pane_layout(frame.area(), crate::config::LayoutMode::Dual, false);
-    let (list_area, preview_area) = preview_layout_areas(frame.area(), focus, false);
-    // 只清焦点栏：对侧目录 pane 保持可见（不可交互）。
+    // SEARCH-CONTRACT §4.2 + SINGLE-SEARCH-1：双栏与 frecency 同几何（忽略 layout）；
+    // 单栏改用 search_layout_areas——列表/预览各自独占全宽主区。
+    let layout = state.config.ui.layout();
+    let single = layout == crate::config::LayoutMode::Single;
+    let replace_viewer = crate::app::replace::viewer_in_live_find(state);
+    let preview_active = if single {
+        replace_viewer || (lf.preview_open && focus_viewer)
+    } else {
+        lf.preview_open || replace_viewer
+    };
+    let [tab_bar_area, _left, _right, status_area] = pane_layout(frame.area(), layout, false);
+    let (list_area, preview_area) =
+        search_layout_areas(frame.area(), layout, focus, false, preview_active);
+    // 只清焦点栏：双栏对侧目录 pane 保持可见（不可交互）；单栏预览态列表零宽。
     frame.render_widget(ratatui::widgets::Clear, list_area);
     let tab_spans = tab_bar_spans(state, tab_bar_area.width, false);
     frame.render_widget(Paragraph::new(Line::from(tab_spans)), tab_bar_area);
 
-    let replace_viewer = crate::app::replace::viewer_in_live_find(state);
-
     // SEARCH-CONTRACT：S2/S2' 画预览 pane（位置由 focus 决定；浏览未开启时无 pane）。
-    if normal && (lf.preview_open || replace_viewer) {
+    if normal && preview_active {
         frame.render_widget(ratatui::widgets::Clear, preview_area);
         if replace_viewer {
             // REPLACE-3：会话内存中的当前文件（自绘标题「· 替换确认」）。
@@ -2781,11 +2867,24 @@ pub(crate) fn render_frecency_panes_with_msg(
         None => return,
     };
     // M49-1：预览固定右侧（默认）；动态对侧仅在 fixed_side=false 时保留。
-    let [tab_bar_area, _left, _right, status_area] =
-        pane_layout(frame.area(), crate::config::LayoutMode::Dual, false);
-    let (frec_area, preview_area) =
-        preview_layout_areas(frame.area(), tab.focus, state.config.preview.fixed_side);
-    let preview_area = if pane.preview_zoom {
+    // SINGLE-SEARCH-1：单栏下列表/预览互斥占满主区，与目录列表 single_viewer 同源。
+    let layout = state.config.ui.layout();
+    let single = layout == crate::config::LayoutMode::Single;
+    let replace_viewer = crate::app::replace::viewer_in_frecency(state);
+    let preview_active = if single {
+        replace_viewer || (pane.preview_open && pane.preview_focus)
+    } else {
+        state.config.preview.frecency_preview || pane.preview_open || replace_viewer
+    };
+    let [tab_bar_area, _left, _right, status_area] = pane_layout(frame.area(), layout, false);
+    let (frec_area, preview_area) = search_layout_areas(
+        frame.area(),
+        layout,
+        tab.focus,
+        state.config.preview.fixed_side,
+        preview_active,
+    );
+    let preview_area = if !single && pane.preview_zoom {
         zoomed_preview_area(frame.area())
     } else {
         preview_area
@@ -2925,10 +3024,7 @@ pub(crate) fn render_frecency_panes_with_msg(
 
     // M76-3：默认不启动 frecency 预览，仅 w 开启后渲染。
     // REPLACE-3：:replace 确认流程期间对侧必定显示当前文件（定位到匹配处）。
-    let replace_viewer = crate::app::replace::viewer_in_frecency(state);
-    if (state.config.preview.frecency_preview || pane.preview_open || replace_viewer)
-        && let Some(entry) = visible.get(pane.cursor)
-    {
+    if preview_active && let Some(entry) = visible.get(pane.cursor) {
         // M105-1：预览区完整覆盖对侧（含原 pane 高亮），不留透明缝隙。
         frame.render_widget(ratatui::widgets::Clear, preview_area);
         let path = std::path::PathBuf::from(&entry.path);

@@ -2,12 +2,12 @@
 
 > 本文件是中断恢复的锚点：只回答“现在跑到哪、下一步是什么”。需求定义见 [SPEC.md](SPEC.md)，任务清单见 [TASKS.md](TASKS.md)，决策理由见 [NOTES.md](NOTES.md)，评估结论见 [REVIEW.md](REVIEW.md)。历史批次详情见 TASKS / NOTES 与 git log，本文件不累积流水账。
 
-- **更新时间**：2026-12-31（SINGLE-SEARCH-1 方案 C 已确认并文档先行；已同步上游 REMOTE-LIST 1–5）
+- **更新时间**：2026-12-31（SINGLE-SEARCH-1 3/3 完成；已同步上游 REMOTE-LIST 1–5）
 - **完成口径**：任务列表清空指 `docs/TASKS.md` 中全部任务勾选或明确 `deferred`（AGENTS §3 停止条件 4）；此时输出收尾报告并停止，不自动 bump/tag/Release/publish（SPEC REL-8）。M0–M126 及此前维护批次已完成关闭；**v1.7.0 已发布（GitHub Release 三 musl 归档 + SHA256SUMS，2026-12-25；crates.io 仍停 1.6.0）**。
-- **当前阶段**：**SINGLE-SEARCH-1 执行中**（`zl` 单栏下 o/O/:find/:grep 全宽适配，方案 C 已确认）；REMOTE-LIST 全部完成（1 契约 + 5 实现任务），M0–M126 及此前批次均已关闭，详见 TASKS / NOTES / git log。
-- **已完成**：REMOTE-CONTRACT-0、REMOTE-LIST-1…5（远端列表全流程 + i18n/tutor/手册同步，14 模块 154 项、63/67=94.0%）；SINGLE-SEARCH-1-1 文档先行完成；此前 TOML-HL-1、CMD-UX-A + B1/B2/B3、ANDROID-TERMUX-1、I18N-RT 1–5、TUTOR-COVER 1–5 等；最近全量 L0 见本文件门禁行。
-- **当前任务**：SINGLE-SEARCH-1-2（共享 `search_layout_areas` 与单栏状态 × 按键）。
-- **下一步**：完成 SINGLE-SEARCH-1-2/3 后按 AGENTS §3 停止条件 4 收尾；真实终端/TUI 人工复验可随时补做；英文派生文档滞后提醒见下。
+- **当前阶段**：**SINGLE-SEARCH-1 完成**（`zl` 单栏下 o/O/:find/:grep 全宽列表 ↔ 全宽预览，方案 C）；REMOTE-LIST 全部完成（1 契约 + 5 实现任务），M0–M126 及此前批次均已关闭，详见 TASKS / NOTES / git log。
+- **已完成**：REMOTE-CONTRACT-0、REMOTE-LIST-1…5（远端列表全流程 + i18n/tutor/手册同步，14 模块 154 项、63/67=94.0%）；SINGLE-SEARCH-1（3/3，5 项单栏/双栏回归）；此前 TOML-HL-1、CMD-UX-A + B1/B2/B3、ANDROID-TERMUX-1、I18N-RT 1–5、TUTOR-COVER 1–5 等；最近全量 L0 见本文件门禁行。
+- **当前任务**：无自动可执行任务（TASKS 全部勾选或明确 deferred）。
+- **下一步**：按 AGENTS §3 停止条件 4 收尾，不发版；真实终端/TUI 人工复验可随时补做；英文派生文档滞后提醒见下。
 - **阻塞项**：无需求阻塞；自动化环境无真实 Docker daemon / 真实终端，相关验收按人工 deferred 记录。
 - **预算**：控制原则见 AGENTS §3（一轮一任务、只注入相关 SPEC 片段、同一任务 3 轮不过验收即 deferred、预算不足时按 MDO 落地并暂停）。
 - **最近 L1 CI**：main run `52908386606`（`f16d1f3`）进行中/未核对；此前 `52903588273` 的 `test (windows-latest)` / `test (macos-latest)` 失败（按 §6.2 异步记录，不阻塞）。
@@ -16,7 +16,7 @@
 
 ## 人工 deferred（不阻塞，可随时补验）
 
-- 本批次：ANDROID-TERMUX-1 真实 Android/Termux 设备运行与下次 tag 发布 `aarch64-linux-android` 产物 ELF 断言/实机复验（人工验收 deferred）。
+- 本批次：SINGLE-SEARCH-1 真实 Android/Termux/窄屏终端全宽手势、点击与 IME 弹出复验（SS1-M，人工验收 deferred）；ANDROID-TERMUX-1 真实 Android/Termux 设备运行与下次 tag 发布 `aarch64-linux-android` 产物 ELF 断言/实机复验（人工验收 deferred）。
 - 最近批次：**DUI-MERGE-M** 真实 Docker/Podman daemon `:docker merge` 去重复验；**SA1-M** 真实终端鼠标/多选确认/新窗口外部动作/大目录滚动复验（FIX-SA1-1..4、SA1-FOLLOWUP-1、`gi` 已人工通过）；**DUI17-M** 真实终端配色复验；**DH1-M** 真实容器复验 dd 读取与截断提示；**DUI16-M** 默认排序与名称层次显示；**DUI15-M** 容器列表状态栏信息（人工验收 deferred）；**DPA-M** 等待期元数据面板与远端目录加载提示；**DUI11-M** podman rootless/rootful 与 sudo 授权复验；**DUI10-M** `:docker sudo`/`merge` 与 AskPass；**DUI9-M** 远端预览后台加载与键一致；**DUI8-M** 容器目录/文件 `w` 预览对齐；更早 DUI6/7-M、DOCKER-ASYNC-M、DU3..5-M、ZM-M 等详见 TASKS `[deferred]` 与 ACCEPTANCE 未勾项。
 - 长期项（TASKS 仍 deferred）：M91-6、M94-3、I18N-4 / I18N-5、IME-FOCUS-4。
 - 详细条目与实际状态以 `docs/TASKS.md` 中 `[deferred]` 与 `docs/ACCEPTANCE.md` 未勾项为准。

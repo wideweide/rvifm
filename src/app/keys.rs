@@ -814,6 +814,8 @@ pub(crate) fn live_find_key(
     if key.kind != KeyEventKind::Press {
         return LiveFindOutcome::Stay((None, None));
     }
+    // SINGLE-SEARCH-1：单栏态在按键入口一次判定，全程不重复读布局。
+    let single = state.config.ui.layout() == crate::config::LayoutMode::Single;
     let Some(lf) = state.live_find.as_mut() else {
         return LiveFindOutcome::Exit;
     };
@@ -943,6 +945,27 @@ pub(crate) fn live_find_key(
                 lf.preview.match_line = 0;
                 return LiveFindOutcome::Stay((None, None));
             }
+        }
+        // SINGLE-SEARCH-1（用户裁决）：单栏全宽预览态 Enter 执行原 jump_to 并退出
+        // 搜索视图，与 w/Esc（仅返回全宽列表）区分；查看区搜索输入态 Enter 已先行处理。
+        if single && key.code == KeyCode::Enter {
+            let Some(item) = lf.selected().cloned() else {
+                *msg = Some("无匹配条目".to_owned());
+                return LiveFindOutcome::Stay((None, None));
+            };
+            let entry = crate::frecency::ScoredEntry {
+                path: item.path.to_string_lossy().replace('\\', "/"),
+                topic: "file".to_owned(),
+                keyword: String::new(),
+                score: 0.0,
+                grade: crate::frecency::Grade::None,
+                last_visit: 0,
+            };
+            *msg = Some(match crate::app::exec::jump_to(state, &entry) {
+                Ok(m) => m,
+                Err(e) => e,
+            });
+            return LiveFindOutcome::Exit;
         }
         // 退出/切回列表。
         match key.code {
@@ -1321,6 +1344,14 @@ pub(crate) fn live_find_key(
                 return LiveFindOutcome::Stay((None, Some(true)));
             }
             KeyCode::Char('w') => {
+                // SINGLE-SEARCH-1：单栏下 w 直接开启全宽预览并聚焦（省去 Tab；
+                // :grep 进入时虽 preview_open=true 但焦点在列表，w 仍进全宽预览）。
+                if single {
+                    lf.preview_open = true;
+                    lf.sync_preview_to_selection();
+                    *msg = Some("已打开全宽预览（w/Esc 返回列表）".to_owned());
+                    return LiveFindOutcome::Stay((None, Some(true)));
+                }
                 // FIX-19：w 开启/关闭浏览 pane（对齐 VIEW-CONTRACT S0→S1；
                 // :find 默认关、:grep 默认开，此处为切换）。
                 lf.preview_open = !lf.preview_open;
@@ -1564,6 +1595,14 @@ pub(crate) fn live_find_key(
                 }
             }
             KeyCode::Char('l') | KeyCode::Enter => {
+                // SINGLE-SEARCH-1：单栏 :grep 下 l/Enter 打开全宽内容预览并定位命中行，
+                // 不退出搜索视图；预览态 Enter 才执行 jump_to。
+                if single && lf.mode == crate::search::SearchKind::Grep {
+                    lf.preview_open = true;
+                    lf.sync_preview_to_selection();
+                    *msg = Some("已打开全宽预览（w/Esc 返回列表）".to_owned());
+                    return LiveFindOutcome::Stay((None, Some(true)));
+                }
                 // 执行跳转（同 M55-2 Enter 逻辑）。
                 let Some(item) = lf.selected().cloned() else {
                     *msg = Some("无匹配条目".to_owned());
@@ -1853,6 +1892,7 @@ pub(crate) fn frec_pane_key(
 ) -> Outcome {
     let _fixed_side = state.config.preview.fixed_side;
     let preview_cfg = state.config.preview.frecency_preview;
+    let single = state.config.ui.layout() == crate::config::LayoutMode::Single;
     // M121：预览焦点行数据在借用 pane 之前算好，避免借用冲突。
     let preview_focused = state
         .active_tab()
@@ -2547,6 +2587,14 @@ pub(crate) fn frec_pane_key(
                 }
             }
             KeyCode::Char('w') => {
+                // SINGLE-SEARCH-1：单栏下 w 直接全宽显示内容并聚焦，跳过图片元数据态。
+                if single {
+                    pane.preview_open = true;
+                    pane.preview_focus = true;
+                    pane.preview_metadata_only = false;
+                    *msg = Some("已打开全宽预览（w/Esc 返回列表）".to_owned());
+                    return Outcome::Continue;
+                }
                 // M122：S1 再按 w 关闭预览（契约 §3.1）。
                 if pane.preview_open && !pane.preview_focus {
                     pane.preview_open = false;
@@ -5132,6 +5180,8 @@ pub(crate) fn right_click_context_menu(
 pub(crate) enum MouseOutcome {
     Continue,
     ExitLiveFind,
+    /// SINGLE-SEARCH-1：单栏 :grep 再次单击已聚焦行 → 打开全宽预览并聚焦查看区。
+    EnterLiveFindPreview,
     /// FIX-GREP-PERF-1：LiveFind（含后台扫描中）鼠标点击标签栏切标签。
     SwitchTab(usize),
 }
@@ -5180,14 +5230,26 @@ pub(crate) fn handle_mouse(
             let Some(lf) = state.live_find.as_ref() else {
                 return MouseOutcome::Continue;
             };
-            let preview_open = lf.preview_open || crate::app::replace::viewer_in_live_find(state);
-            let (list_rect, preview_rect) =
-                crate::app::render::preview_layout_areas(area, state.active_tab().focus, false);
+            let layout = state.config.ui.layout();
+            let single = layout == crate::config::LayoutMode::Single;
+            let replace_viewer = crate::app::replace::viewer_in_live_find(state);
+            let preview_active = if single {
+                replace_viewer || (lf.preview_open && focus_viewer)
+            } else {
+                lf.preview_open || replace_viewer
+            };
+            let (list_rect, preview_rect) = crate::app::render::search_layout_areas(
+                area,
+                layout,
+                state.active_tab().focus,
+                false,
+                preview_active,
+            );
             let list_inner = crate::app::render::left_list_area(false, list_rect);
             let in_preview = mouse_in_rect(preview_rect, mouse.column, mouse.row);
             let in_list = mouse_in_rect(list_inner, mouse.column, mouse.row);
             let use_preview = if normal {
-                if preview_open && in_preview {
+                if preview_active && in_preview {
                     true
                 } else if in_list {
                     false
@@ -5229,12 +5291,41 @@ pub(crate) fn handle_mouse(
         };
         let focus = state.active_tab().focus;
         let cursor = lf.cursor;
-        // FIX-GREP-PERF-1：与 render_live_find 共用行映射（grep 含文件层标题），
-        // 点击位置不再错位到下方条目。
-        if let Some(index) =
-            crate::app::render::live_find_click_index(lf, area, focus, mouse.column, mouse.row)
-            && index < lf.filtered.len()
+        let layout = state.config.ui.layout();
+        let single = layout == crate::config::LayoutMode::Single;
+        let focus_viewer = matches!(
+            mode,
+            InputMode::LiveFind {
+                focus_viewer: true,
+                ..
+            }
+        );
+        let replace_viewer = crate::app::replace::viewer_in_live_find(state);
+        let preview_active = if single {
+            replace_viewer || (lf.preview_open && focus_viewer)
+        } else {
+            lf.preview_open || replace_viewer
+        };
+        // FIX-GREP-PERF-1 + SINGLE-SEARCH-1：与 render_live_find 共用行映射
+        // （grep 含文件层标题；单栏预览态列表零宽），点击位置不错位。
+        if let Some(index) = crate::app::render::live_find_click_index_with(
+            lf,
+            area,
+            layout,
+            focus,
+            preview_active,
+            mouse.column,
+            mouse.row,
+        ) && index < lf.filtered.len()
         {
+            if index == cursor && single && lf.mode == crate::search::SearchKind::Grep {
+                // SINGLE-SEARCH-1：单栏 :grep 再次单击已聚焦行 → 全宽内容预览。
+                let lf = state.live_find.as_mut().expect("live find checked above");
+                lf.preview_open = true;
+                lf.sync_preview_to_selection();
+                *msg = Some("已打开全宽预览（w/Esc 返回列表）".to_owned());
+                return MouseOutcome::EnterLiveFindPreview;
+            }
             if index == cursor {
                 // FIND-MOUSE：已聚焦行再次单击（含双击第二击）→ 跳转（同 l/Enter）。
                 // 先取路径（lf 不可变借用），再调 jump_to（&mut state）。
@@ -5350,17 +5441,24 @@ pub(crate) fn handle_mouse(
                 .as_ref()
                 .expect("frecency pane checked");
             let visible = crate::app::exec::filter_frecency_pane(pane);
-            let preview_visible = (state.config.preview.frecency_preview
-                || pane.preview_open
-                || crate::app::replace::viewer_in_frecency(state))
-                && !visible.is_empty();
+            let layout = state.config.ui.layout();
+            let single = layout == crate::config::LayoutMode::Single;
+            let replace_viewer = crate::app::replace::viewer_in_frecency(state);
+            let preview_active = if single {
+                replace_viewer || (pane.preview_open && pane.preview_focus)
+            } else {
+                state.config.preview.frecency_preview || pane.preview_open || replace_viewer
+            };
+            let preview_visible = preview_active && !visible.is_empty();
             let fixed_side = state.config.preview.fixed_side;
-            let (frec_area, base_preview) = crate::app::render::preview_layout_areas(
+            let (frec_area, base_preview) = crate::app::render::search_layout_areas(
                 area,
+                layout,
                 state.active_tab().focus,
                 fixed_side,
+                preview_active,
             );
-            let preview_area = if pane.preview_zoom {
+            let preview_area = if !single && pane.preview_zoom {
                 crate::app::render::zoomed_preview_area(area)
             } else {
                 base_preview
@@ -5419,10 +5517,25 @@ pub(crate) fn handle_mouse(
                         .unwrap_or(0),
                 )
             };
-            if let Some(index) = crate::app::render::frecency_click_index(
+            let layout = state.config.ui.layout();
+            let single = layout == crate::config::LayoutMode::Single;
+            let replace_viewer = crate::app::replace::viewer_in_frecency(state);
+            let preview_active = if single {
+                replace_viewer
+                    || state
+                        .active_tab()
+                        .pane_frecency
+                        .as_ref()
+                        .is_some_and(|p| p.preview_open && p.preview_focus)
+            } else {
+                false
+            };
+            if let Some(index) = crate::app::render::frecency_click_index_with(
                 area,
+                layout,
                 focus,
                 state.config.preview.fixed_side,
+                preview_active,
                 cursor,
                 mouse.column,
                 mouse.row,
