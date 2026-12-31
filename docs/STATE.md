@@ -4,14 +4,14 @@
 
 - **更新时间**：2027-01-01（FIX-ATTRS-PROGRESS-1 1–2 完成；I18N-TRANSLATE 自动部分 3/3 + IT-M deferred）
 - **完成口径**：任务列表清空指 `docs/TASKS.md` 中全部任务勾选或明确 `deferred`（AGENTS §3 停止条件 4）；此时输出收尾报告并停止，不自动 bump/tag/Release/publish（SPEC REL-8）。M0–M126 及此前维护批次已完成关闭；**v1.7.0 已发布（GitHub Release 三 musl 归档 + SHA256SUMS，2026-12-25；crates.io 仍停 1.6.0）**。
-- **当前阶段**：**FIX-REMOTE-UX-1 完成**（FIX-ATTRS-PROGRESS-1、I18N-TRANSLATE 自动 3/3 + IT-M deferred、PHONE-REMOTE 4/4 + PR-M deferred、REMOTE-UX-POLISH / SORT-HINT-CLEAN-1 / I18N-LANG-ARGS / MSG-TTL / GREP-PARENT-1 / I18N-CMD 与 M0–M126 均已关闭，详见 TASKS / NOTES / git log）。
-- **已完成**：FIX-REMOTE-UX-1-1/2（内联连接提示及时清理、表单顶部空行/显示宽度对齐/细光标/两行底栏）；此前 FIX-ATTRS-PROGRESS-1-1/2、PHONE-REMOTE-1..4、SORT-HINT-CLEAN-1、I18N-LANG-ARGS、MSG-TTL 等；最近全量 L0 见本文件门禁行。
+- **当前阶段**：**FIX-REMOTE-UX-2 完成**（FIX-REMOTE-UX-1、FIX-ATTRS-PROGRESS-1、I18N-TRANSLATE 自动 3/3 + IT-M deferred、PHONE-REMOTE 4/4 + PR-M deferred 及此前批次均已关闭，详见 TASKS / NOTES / git log）。（FIX-ATTRS-PROGRESS-1、I18N-TRANSLATE 自动 3/3 + IT-M deferred、PHONE-REMOTE 4/4 + PR-M deferred、REMOTE-UX-POLISH / SORT-HINT-CLEAN-1 / I18N-LANG-ARGS / MSG-TTL / GREP-PARENT-1 / I18N-CMD 与 M0–M126 均已关闭，详见 TASKS / NOTES / git log）。
+- **已完成**：FIX-REMOTE-UX-2-1/2（`G` 跳末项、慢连接成功清残留、远端 `../` 退出服务器、表单封口/单竖线/反显光标/合并目标单元格）；此前 FIX-REMOTE-UX-1-1/2、FIX-ATTRS-PROGRESS-1-1/2、PHONE-REMOTE-1..4、SORT-HINT-CLEAN-1、I18N-LANG-ARGS 等；最近全量 L0 见本文件门禁行。
 - **当前任务**：无自动可执行任务（TASKS 全部勾选或明确 deferred）。
 - **下一步**：按 AGENTS §3 停止条件 4 输出收尾报告并停止，不发版；IT-M 英文译文用户审校与 PR-M 真实手机复验可随时补做。
 - **阻塞项**：无需求阻塞；自动化环境无真实 Docker daemon / 真实终端，相关验收按人工 deferred 记录。
 - **预算**：控制原则见 AGENTS §3（一轮一任务、只注入相关 SPEC 片段、同一任务 3 轮不过验收即 deferred、预算不足时按 MDO 落地并暂停）。
 - **最近 L1 CI**：main run `52994391218` 排队中/未核对（按 §6.2 异步记录，不阻塞）。
-- **L0 本地门禁**：`scripts/l0.sh` 全过（fmt / clippy -j 4 / build -j 4 / `CARGO_INCREMENTAL=0 cargo test -j 4 -- --test-threads=1`：1425 lib + 14 CLI / `--version`·`--help` / harness 十六条；`doc_metrics.py` 14 模块 154 项、64/68=94.1%）；后台与纯文档例外见 AGENTS §6.1。
+- **L0 本地门禁**：`scripts/l0.sh` 全过（fmt / clippy -j 4 / build -j 4 / `CARGO_INCREMENTAL=0 cargo test -j 4 -- --test-threads=1`：1426 lib + 14 CLI / `--version`·`--help` / harness 十六条；`doc_metrics.py` 14 模块 154 项、64/68=94.1%）；后台与纯文档例外见 AGENTS §6.1。
 - **英文派生文档基线**：7 份 `*.en.md` 已统一对齐 `b5b7cf0`、版本 `1.7.0`（R16 全过）；`en-US` tutor 154/154 覆盖；英文译文待用户审校（IT-M deferred）。
 
 ## 人工 deferred（不阻塞，可随时补验）

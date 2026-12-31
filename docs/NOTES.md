@@ -5920,6 +5920,11 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 
 **REMOTE-UX-3 FIX 复现与根因（FIX 类文档先行）**：复现——`:remote dlt@127.0.0.1` 首连出现主机指纹提示，按 `y` 接受后连接成功但 TUI 整体布局错乱、上方标签栏消失。根因——`src/remote/sftp.rs:985/992/1008` 在 TUI 备用屏（`ratatui::init()` 已 `EnterAlternateScreen`）运行期间直接 `eprintln!` 写 stderr；首连写 known_hosts 的成功信息与多行主机密钥不匹配提示（`:1002` 含 `\n`）直接绘制/滚动备用屏缓冲，顶掉标签栏与列表。叠加：`InputMode::RemoteFingerprint` / `RemotePass` 无独立居中弹窗渲染（`render.rs:5990` 仅状态栏一行提示）。修复方向：移除生产路径 `eprintln!`，改为 `RemoteError` 携带可读消息由状态栏/弹窗呈现；指纹/口令改居中覆盖层（OV-1/2/4）。
 
+### 2027-01-01 FIX-REMOTE-UX-2 — `G` 跳转、慢连接残留、远端 `../` 与表单终修
+
+- **根因（FIX）**：① `remote_select_key` 将 `count = list.count.take().unwrap_or(1)` 直接用于 `G`，无前缀时 `count=1` 导致 `G` 跳到第 1 项而非末项；改为 `count_opt` 区分「无前缀跳末项 / `NG` 跳第 N 项」，同步修正 `Ngg`。② 慢连接指纹/口令确认成功及活动会话/MTP 进入 VFS 的分支仍写「已进入」提示，叠加 `is_persistent_status_msg` 对「连接中/失败」的 TTL 豁免造成目录列表残留；全部成功路径改 `msg = None`。③ `Tab::return_parent` / `Pane::return_parent` 对 `Location::Remote` 为 no-op，远端 `../` 首行 `l`/Enter 未退出服务器；在左栏远端分支与右栏分支显式调用 `remote_up`（根退出服务器、子目录上溯）。
+- **表单终修**：去顶部空行改顶部封口线；外层圆角边框兼作左右边消除双重竖线；Insert 改为反显光标处字符（行尾才显示 `▏`），不插字符间空隙；连续两行保存目标之间及末行下方不画分隔线形成合并单元格。L0 全过。
+
 ### 2027-01-01 FIX-REMOTE-UX-1 — 内联连接提示清理与表单视觉修正
 
 - **根因（FIX）**：`src/app/status_msg.rs::is_persistent_status_msg` 将含「连接中/失败」的消息豁免 3 秒 TTL；内联连接成功/失败后 `poll_remote_connecting` 与退回分支未清 `msg`（且取消时设置「已取消连接」），导致加载远端目录或退回 `:remote` 列表时残留提示。

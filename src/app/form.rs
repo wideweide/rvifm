@@ -6,7 +6,7 @@
 use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use ratatui::layout::{Constraint, Rect};
-use ratatui::style::{Color, Style};
+use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, BorderType, Clear, Paragraph};
 
@@ -281,11 +281,12 @@ pub(crate) fn form_popup_rect(area: Rect, row_count: usize) -> Rect {
 }
 
 fn form_columns(inner_w: usize) -> (usize, usize) {
-    // 行总宽 = 1(│) + (left_w+2) + 1(│) + (right_w+2) + 1(│) = left_w + right_w + 7
+    // 外层圆角边框即表格左右边；内部仅一条竖线分隔标签与输入区：
+    // 行总宽 = (left_w+2) + 1(│) + (right_w+2) = left_w + right_w + 5
     let left_w = LABEL_WIDTH
-        .min(inner_w.saturating_sub(MIN_INPUT_WIDTH + 7).max(4))
+        .min(inner_w.saturating_sub(MIN_INPUT_WIDTH + 5).max(4))
         .max(4);
-    let right_w = inner_w.saturating_sub(left_w + 7).max(4);
+    let right_w = inner_w.saturating_sub(left_w + 5).max(4);
     (left_w, right_w)
 }
 
@@ -302,7 +303,7 @@ pub(crate) fn form_hit(area: Rect, form: &FormState, col: u16, row: u16) -> Opti
         .style(tutor_surface_style());
     let inner = block.inner(popup);
     let (left_w, _) = form_columns(inner.width as usize);
-    let y = row.checked_sub(inner.y + 2)?; // 跳过顶部空行 + 分隔线
+    let y = row.checked_sub(inner.y + 1)?; // 跳过顶部封口线
     if y % 2 != 0 {
         return None;
     }
@@ -316,7 +317,7 @@ pub(crate) fn form_hit(area: Rect, form: &FormState, col: u16, row: u16) -> Opti
     }
 }
 
-/// 居中表格线表单弹窗（灰色细闭合表格线、顶部空行、统一属性色、输入框样式、两行底栏）。
+/// 居中表格线表单弹窗（顶部封口、灰色细线、统一属性色、输入框样式、合并目标单元格）。
 pub(crate) fn render_form(frame: &mut Frame, title: &str, form: &FormState) {
     let popup = form_popup_rect(frame.area(), form.rows.len());
     let surface = tutor_surface_style();
@@ -337,31 +338,41 @@ pub(crate) fn render_form(frame: &mut Frame, title: &str, form: &FormState) {
     let (left_w, right_w) = form_columns(body.width as usize);
     let lcell = left_w + 2;
     let rcell = right_w + 2;
-    let cell_w = right_w;
-    let sep = format!("├{}┼{}┤", "─".repeat(lcell), "─".repeat(rcell));
-    let close = format!("└{}┴{}┘", "─".repeat(lcell), "─".repeat(rcell));
+    let top = format!("{}┬{}", "─".repeat(lcell), "─".repeat(rcell));
+    let sep = format!("{}┼{}", "─".repeat(lcell), "─".repeat(rcell));
+    let close = format!("{}┴{}", "─".repeat(lcell), "─".repeat(rcell));
     let label_style = Style::new().fg(Color::Gray);
 
-    let mut lines: Vec<Line<'static>> = Vec::new();
-    // 顶部空行（带竖线），确保上方表格线与竖线闭合对齐。
-    lines.push(Line::from(vec![
-        Span::styled("│", thin_gray),
-        Span::styled(" ".repeat(lcell), thin_gray),
-        Span::styled("│", thin_gray),
-        Span::styled(" ".repeat(rcell), thin_gray),
-        Span::styled("│", thin_gray),
-    ]));
-    lines.push(Line::from(Span::styled(sep.clone(), thin_gray)));
+    let mut lines: Vec<Line<'static>> = vec![Line::from(Span::styled(top, thin_gray))];
     for (idx, row) in form.rows.iter().enumerate() {
         let focused = idx == form.cursor;
-        let (label, cell_text) = match row {
+        let input_style = selected_row_style(focused);
+        let next_is_toggle = matches!(form.rows.get(idx + 1), Some(FormRow::Toggle { .. }));
+        let mut spans: Vec<Span<'static>> = Vec::new();
+        let mut cell_spans: Vec<Span<'static>> = Vec::new();
+        let label = match row {
             FormRow::Input { label, value } => {
-                let mut chars: Vec<char> = value.chars().collect();
-                // Insert 态以细光标 ▏ 插在字符前，不覆盖/遮挡已有字符。
-                if focused && form.insert && cursor_visible() {
-                    chars.insert(form.pos.min(chars.len()), '▏');
+                let chars: Vec<char> = value.chars().collect();
+                let show_cursor = focused && form.insert && cursor_visible();
+                let pos = form.pos.min(chars.len());
+                for (idx_c, ch) in chars.iter().enumerate() {
+                    let is_cursor = show_cursor && idx_c == pos;
+                    let style = if is_cursor {
+                        input_style
+                            .patch(Style::new().add_modifier(Modifier::REVERSED | Modifier::BOLD))
+                    } else {
+                        input_style
+                    };
+                    cell_spans.push(Span::styled(ch.to_string(), style));
                 }
-                (*label, chars.into_iter().collect::<String>())
+                // 行尾插入细光标，不在字符中间制造空隙。
+                if show_cursor && pos == chars.len() {
+                    cell_spans.push(Span::styled(
+                        "▏".to_owned(),
+                        input_style.patch(Style::new().add_modifier(Modifier::BOLD)),
+                    ));
+                }
+                *label
             }
             FormRow::Toggle {
                 label,
@@ -370,27 +381,39 @@ pub(crate) fn render_form(frame: &mut Frame, title: &str, form: &FormState) {
             } => {
                 let marker = if *checked { "[x]" } else { "[ ]" };
                 let arrow = if focused { "▸" } else { " " };
-                (*label, format!("{arrow} {marker} {text}"))
+                cell_spans.push(Span::styled(
+                    format!("{arrow} {marker} {text}"),
+                    input_style,
+                ));
+                *label
             }
         };
-        let cell = format!(" {} ", pad_display(&cell_text, cell_w));
-        // 焦点/非焦点输入区背景复用焦点栏/非焦点栏选中项样式。
-        let input_style = selected_row_style(focused);
-        lines.push(Line::from(vec![
-            Span::styled("│", thin_gray),
-            Span::styled(format!(" {} ", pad_display(label, left_w)), label_style),
-            Span::styled("│", thin_gray),
-            Span::styled(cell, input_style),
-            Span::styled("│", thin_gray),
-        ]));
-        lines.push(Line::from(Span::styled(
-            if idx + 1 == form.rows.len() {
-                close.clone()
-            } else {
-                sep.clone()
-            },
-            thin_gray,
-        )));
+        let used: usize = cell_spans
+            .iter()
+            .map(|s| unicode_width::UnicodeWidthStr::width(s.content.as_ref()))
+            .sum();
+        cell_spans.push(Span::styled(
+            " ".repeat(rcell.saturating_sub(2).saturating_sub(used)),
+            input_style,
+        ));
+        spans.push(Span::styled(
+            format!(" {} ", pad_display(label, left_w)),
+            label_style,
+        ));
+        spans.push(Span::styled("│", thin_gray));
+        spans.push(Span::from(" "));
+        spans.extend(cell_spans);
+        spans.push(Span::from(" "));
+        lines.push(Line::from(spans));
+        // 连续保存目标行之间不画分隔线，形成合并单元格效果；末目标行不封底。
+        let is_toggle = matches!(row, FormRow::Toggle { .. });
+        if idx + 1 < form.rows.len() {
+            if !(is_toggle && next_is_toggle) {
+                lines.push(Line::from(Span::styled(sep.clone(), thin_gray)));
+            }
+        } else if !is_toggle {
+            lines.push(Line::from(Span::styled(close.clone(), thin_gray)));
+        }
     }
     frame.render_widget(Paragraph::new(lines).style(surface), body);
     let footer_w = footer.width as usize;

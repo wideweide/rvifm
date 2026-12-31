@@ -292,7 +292,7 @@ fn remote_list_form_and_delete_confirm_render_as_centered_overlays() {
         joined.contains("remotes.toml") && joined.contains("~/.ssh/config"),
         "{joined}"
     );
-    assert!(joined.contains("├") && joined.contains("┴"), "{joined}");
+    assert!(joined.contains("┬") && joined.contains("┼"), "{joined}");
 
     let mut msg = None;
     assert_eq!(
@@ -385,7 +385,7 @@ fn generic_form_mouse_hit_and_two_line_footer() {
         .inner(popup);
     // 第一行输入区点击 → 激活焦点并进入 Insert
     assert_eq!(
-        crate::app::form::form_hit(area, &f.form, inner.x + 20, inner.y + 2),
+        crate::app::form::form_hit(area, &f.form, inner.x + 20, inner.y + 1),
         Some(crate::app::form::FormMouseHit::Input(0))
     );
     // 两个保存目标各占一行，j/k 可分别命中
@@ -395,7 +395,7 @@ fn generic_form_mouse_hit_and_two_line_footer() {
             area,
             &f.form,
             inner.x + 20,
-            inner.y + 2 + 2 * first_target as u16
+            inner.y + 1 + 2 * first_target as u16
         ),
         Some(crate::app::form::FormMouseHit::Toggle(first_target))
     );
@@ -404,7 +404,7 @@ fn generic_form_mouse_hit_and_two_line_footer() {
             area,
             &f.form,
             inner.x + 20,
-            inner.y + 2 + 2 * (first_target + 1) as u16
+            inner.y + 1 + 2 * (first_target + 1) as u16
         ),
         Some(crate::app::form::FormMouseHit::Toggle(first_target + 1))
     );

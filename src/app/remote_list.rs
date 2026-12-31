@@ -918,7 +918,8 @@ pub(crate) fn remote_select_key(
         );
         return RemoteKeyOutcome::None;
     }
-    let count = list.count.take().unwrap_or(1).max(1);
+    let count_opt = list.count.take();
+    let count = count_opt.unwrap_or(1).max(1);
     let in_visual = list.visual.is_some();
     // `dd`：两键删除当前单条（与目录列表一致，不受 tags 影响）。
     if list.d_pending {
@@ -978,13 +979,25 @@ pub(crate) fn remote_select_key(
         KeyCode::Char('g') if !ctrl => {
             if list.g_pending {
                 list.g_pending = false;
-                jump_to(list, count.saturating_sub(1), viewport_h);
+                // gg 跳首项；Ngg 跳第 N 项（1-based）。
+                jump_to(
+                    list,
+                    count_opt.map_or(0, |n| n.saturating_sub(1)),
+                    viewport_h,
+                );
             } else {
                 list.g_pending = true;
                 list.count = None;
             }
         }
-        KeyCode::Char('G') if !ctrl => jump_to(list, count.saturating_sub(1), viewport_h),
+        // G 无数字前缀跳末项；NG 跳第 N 项（1-based，对齐 LIST-CONTRACT §2.2）。
+        KeyCode::Char('G') if !ctrl => {
+            let target = count_opt.map_or_else(
+                || list.visible_indices().len().saturating_sub(1),
+                |n| n.saturating_sub(1),
+            );
+            jump_to(list, target, viewport_h);
+        }
         KeyCode::Char('d') if ctrl => {
             let half = (viewport_h.saturating_sub(1) / 2).max(1) as isize;
             move_cursor(list, half);
@@ -1255,6 +1268,37 @@ mod tests {
             ),
             RemoteSortOutcome::Close
         );
+    }
+
+    #[test]
+    fn remote_list_g_jumps_last_without_count_and_ngg_jumps_nth() {
+        use crate::app::remote_list::{RemoteKeyOutcome, remote_select_key};
+        use ratatui::crossterm::event::{KeyEvent, KeyModifiers};
+        let key = |c| KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE);
+        let mut state = AppState::new(
+            crate::tab::Tab::from_physical(
+                std::env::temp_dir().as_path(),
+                crate::config::Config::default(),
+            )
+            .unwrap(),
+        );
+        let mut st = RemoteListState::new(vec![
+            item("a", "10.0.0.1", None, RemoteSource::Toml),
+            item("b", "10.0.0.2", None, RemoteSource::Ssh),
+            item("c", "10.0.0.3", None, RemoteSource::Toml),
+        ]);
+        let mut msg = None;
+        assert_eq!(
+            remote_select_key(&mut state, &mut st, &mut msg, key('G'), 10),
+            RemoteKeyOutcome::None
+        );
+        assert_eq!(st.selected().unwrap().name, "c");
+        remote_select_key(&mut state, &mut st, &mut msg, key('g'), 10);
+        remote_select_key(&mut state, &mut st, &mut msg, key('g'), 10);
+        assert_eq!(st.selected().unwrap().name, "a");
+        remote_select_key(&mut state, &mut st, &mut msg, key('2'), 10);
+        remote_select_key(&mut state, &mut st, &mut msg, key('G'), 10);
+        assert_eq!(st.selected().unwrap().name, "b");
     }
 
     #[test]

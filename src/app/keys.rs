@@ -451,6 +451,21 @@ pub(crate) fn handle_right_key(
         return Outcome::Continue;
     }
     let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+    // REMOTE-UX-8：右栏远端 `../` 首行走 remote_up（根退出服务器、子目录上溯）。
+    if matches!(
+        key.code,
+        KeyCode::Enter | KeyCode::Char('l') | KeyCode::Right
+    ) && !ctrl
+        && state.active_tab().right.on_parent_row
+        && matches!(state.active_tab().right.location, Location::Remote { .. })
+    {
+        if let Err(e) = remote_up(state) {
+            *msg = Some(e);
+        } else {
+            *msg = None;
+        }
+        return Outcome::Continue;
+    }
     let cfg = state.config.clone();
     let tab = state.active_tab_mut();
     let half = 8isize; // 右 pane 半页步进（固定近似值，视口高度不可得）
@@ -4302,6 +4317,15 @@ pub(crate) fn handle_key(
             }
             KeyCode::Char('l') | KeyCode::Enter if !ctrl => {
                 input.count = None;
+                // `../` 行在远端根退出服务器（回到进入前本地目录），子目录上溯一层。
+                if state.active_tab().on_parent_row {
+                    if let Err(e) = remote_up(state) {
+                        *msg = Some(e);
+                    } else {
+                        *msg = None;
+                    }
+                    return Outcome::Continue;
+                }
                 let tab = state.active_tab();
                 let (path, is_dir, name) = match (&tab.location, tab.entries.get(tab.cursor)) {
                     (Location::Remote { path, .. }, Some(item)) => {

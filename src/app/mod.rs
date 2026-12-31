@@ -4311,9 +4311,9 @@ fn run_with_initial_mode(
                                 let params = params.clone();
                                 let fp = fp.clone();
                                 match remote_confirm_and_enter(&mut state, &name, &params) {
-                                    Ok(m) => {
+                                    Ok(_) => {
                                         mode = InputMode::Normal;
-                                        msg = Some(m);
+                                        msg = None;
                                     }
                                     Err(e) => {
                                         mode = InputMode::Normal;
@@ -4343,9 +4343,9 @@ fn run_with_initial_mode(
                                 let params = params.clone();
                                 let password = std::mem::take(input);
                                 match remote_pass_apply(&mut state, &name, &params, &password) {
-                                    Ok(m) => {
+                                    Ok(_) => {
                                         mode = InputMode::Normal;
-                                        msg = Some(m);
+                                        msg = None;
                                     }
                                     Err(e) => {
                                         msg = Some(e);
@@ -4665,9 +4665,7 @@ fn run_with_initial_mode(
                                 match exec::remote_enter(&mut state, &name, &root) {
                                     Ok(()) => {
                                         mode = InputMode::Normal;
-                                        msg = Some(format!(
-                                            "remote: 已进入 {name}（h 返回本地目录）"
-                                        ));
+                                        msg = None;
                                     }
                                     Err(e) => msg = Some(e),
                                 }
@@ -4681,13 +4679,10 @@ fn run_with_initial_mode(
                                     .root
                                     .clone()
                                     .unwrap_or_else(|| PathBuf::from(&item.host));
-                                let label = item.display_name().to_owned();
                                 match exec::enter_mtp_physical(&mut state, &path) {
                                     Ok(()) => {
                                         mode = InputMode::Normal;
-                                        msg = Some(format!(
-                                            "remote: 已进入手机 MTP 目录 {label}（h 返回上级）"
-                                        ));
+                                        msg = None;
                                     }
                                     Err(e) => msg = Some(e),
                                 }
