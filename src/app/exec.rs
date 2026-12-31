@@ -8378,6 +8378,20 @@ pub(crate) fn archive_plan_with_dest(
     Ok((op, names, target, base))
 }
 
+/// FIX-DD-MSG-1：交互式单文件 `dd` 确认后的瞬时反馈（仅本地可恢复删除且无既有消息）。
+/// `execute_delete` 的 `msg` 亦作 sync/do 的错误通道，故成功反馈由确认入口单独生成。
+pub(crate) fn single_delete_feedback(
+    name: &str,
+    permanent: bool,
+    remote: bool,
+    current_msg: Option<&str>,
+) -> Option<String> {
+    if permanent || remote || current_msg.is_some() {
+        return None;
+    }
+    Some(format!("已删除 {name}（u 撤销）"))
+}
+
 /// 执行确认后的删除（M2-2）：移入应用内暂存、记录撤销栈、刷新所在 tab。
 /// `permanent = true`（M13-3，`DD`）：**跳过暂存直接删除**，不进撤销栈
 /// （不可逆——确认提示已强警示）。

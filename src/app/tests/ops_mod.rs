@@ -1403,6 +1403,27 @@ fn dd_requests_confirm_and_discards_other_second_key() {
 }
 
 #[test]
+fn fix_dd_msg_1_single_delete_feedback_scope() {
+    assert_eq!(
+        crate::app::exec::single_delete_feedback("t.log", false, false, None),
+        Some("已删除 t.log（u 撤销）".to_owned())
+    );
+    // DD 永久删除、远端删除与既有错误提示不覆盖。
+    assert_eq!(
+        crate::app::exec::single_delete_feedback("t.log", true, false, None),
+        None
+    );
+    assert_eq!(
+        crate::app::exec::single_delete_feedback("t.log", false, true, None),
+        None
+    );
+    assert_eq!(
+        crate::app::exec::single_delete_feedback("t.log", false, false, Some("刷新失败: x")),
+        None
+    );
+}
+
+#[test]
 fn execute_delete_then_undo_restores() {
     // 与其它暂存测试共享真实 trash 索引——串行化避免 clear/undo 互踩。
     let _guard = TRASH_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());

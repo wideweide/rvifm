@@ -3210,8 +3210,8 @@
 
 ## 326. FIX-DD-MSG-1 — 单文件 `dd` 成功反馈（见 SPEC FIX-DD-MSG-1 / NOTES CONFIRM）
 
-- [ ] FDM-1 本地可恢复 `dd` 成功显示「已删除 <name>（u 撤销）」3 秒瞬时提示，`DD` / 远端 / `tag delete` 文案不变，`u` 可撤销（待验）
-- [ ] FDM-2 回归与 L0 全过（待验）
+- [x] FDM-1 本地可恢复 `dd` 成功显示「已删除 <name>（u 撤销）」3 秒瞬时提示，`DD` / 远端 / `tag delete` 文案不变，`u` 可撤销（`fix_dd_msg_1_single_delete_feedback_scope`；2027-01-01 完成）
+- [x] FDM-2 回归与 L0 全过（`execute_delete` 保持 `msg` 作 sync/do 错误通道；1421 lib + 14 CLI；2027-01-01 完成）
 
 ## 327. MSGLOG — 进程内操作日志 `:messages`（见 SPEC MSGLOG / COMMAND-CONTRACT §5 / STATUSLINE-CONTRACT §3 / VIEW-CONTRACT）
 

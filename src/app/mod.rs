@@ -4389,6 +4389,12 @@ fn run_with_initial_mode(
                             KeyCode::Char('y') | KeyCode::Enter => {
                                 let path = std::mem::take(path);
                                 let permanent = *permanent;
+                                let has_remote = remote.is_some();
+                                let name = path
+                                    .file_name()
+                                    .and_then(|s| s.to_str())
+                                    .unwrap_or("条目")
+                                    .to_owned();
                                 let remote = remote.clone();
                                 mode = InputMode::Normal;
                                 if let Some(op) =
@@ -4399,6 +4405,15 @@ fn run_with_initial_mode(
                                         input: String::new(),
                                         op,
                                     };
+                                } else if let Some(feedback) =
+                                    crate::app::exec::single_delete_feedback(
+                                        &name,
+                                        permanent,
+                                        has_remote,
+                                        msg.as_deref(),
+                                    )
+                                {
+                                    msg = Some(feedback);
                                 }
                             }
                             _ => mode = InputMode::Normal,

@@ -3009,7 +3009,7 @@
 ## FIX-DD-MSG-1 — 单文件 `dd` 成功反馈（2027-01-01 用户裁决；见 SPEC / NOTES CONFIRM）
 
 - [x] FIX-DD-MSG-1-1 文档先行：SPEC / TASKS / ACCEPTANCE §326 / NOTES 登记「已删除 <name>（u 撤销）」（见 SPEC FDM-1/2；2027-01-01 完成）
-- [ ] FIX-DD-MSG-1-2 `execute_delete` 补成功反馈与回归、L0（见 SPEC FDM-1/2；待执行）
+- [x] FIX-DD-MSG-1-2 确认入口补「已删除 <name>（u 撤销）」瞬时反馈与回归、L0（见 SPEC FDM-1/2；2027-01-01 完成：1421 lib + 14 CLI）
 
 ## MSGLOG — 进程内操作日志 `:messages`（2027-01-01 用户裁决；见 SPEC / COMMAND-CONTRACT §5 / STATUSLINE-CONTRACT §3）
 
