@@ -3183,5 +3183,5 @@
 
 ## 319. SORT-HINT-CLEAN-1 — 移除中段 `[sort: ...]` 并右段补多字段（见 SPEC SORT-HINT-CLEAN-1 / STATUSLINE-CONTRACT §5）
 
-- [ ] SHC-1 Normal 模式中段不再常驻 `[sort: ...]`，`SM`/`:sort` 结果反馈仍按 MSG-TTL 3 秒消失（待验）
-- [ ] SHC-2 状态栏右段按焦点栏显示紧凑多字段排序（如 `name↑,ext↓`），无显式排序 `name↑`，frecency/recent 与 pane 标题栏不变；回归与 L0 全过（待验）
+- [x] SHC-1 Normal 模式中段不再常驻 `[sort: ...]`，`SM`/`:sort` 结果反馈仍按 MSG-TTL 3 秒消失（`sort_hint_clean_1_multi_field_right_prefix_and_no_middle_sort_body`；2026-12-31 完成）
+- [x] SHC-2 状态栏右段按焦点栏显示紧凑多字段排序（如 `name↑,ext↓`），无显式排序 `name↑`，frecency/recent 与 pane 标题栏不变；回归与 L0 全过（1401 lib + 14 CLI；2026-12-31 完成）

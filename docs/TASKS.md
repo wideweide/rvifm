@@ -2967,4 +2967,4 @@
 ## SORT-HINT-CLEAN-1 — 移除中段 `[sort: ...]` 并右段补多字段（2026-12-31 用户裁决；见 SPEC / STATUSLINE-CONTRACT §5）
 
 - [x] SORT-HINT-CLEAN-1-1 文档先行：SPEC / STATUSLINE-CONTRACT §5 / NOTES / ACCEPTANCE 登记去除中段常驻与右段多字段（见 SPEC SHC-1..3；2026-12-31 完成）
-- [ ] SORT-HINT-CLEAN-1-2 删除中段 `[sort: ...]`、扩展 `statusline_sort_prefix` 为多字段并补回归与 L0（见 SPEC SHC-1..3；待执行）
+- [x] SORT-HINT-CLEAN-1-2 删除中段 `[sort: ...]`、右段 `statusline_sort_prefix` 扩展为焦点栏多字段并补回归与 L0（见 SPEC SHC-1..3；2026-12-31 完成：1401 lib + 14 CLI）

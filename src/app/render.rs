@@ -3581,20 +3581,27 @@ fn statusline_sort_prefix(state: &AppState, tab: &crate::tab::Tab) -> Option<Str
             crate::tab::FrecencySortMode::Recent => "recent↓".to_owned(),
         });
     }
-    // 目录列表首个排序字段；无显式排序 = 默认名称升序（name↑）。
+    // 目录列表焦点栏全部排序字段（SORT-HINT-CLEAN-1）；无显式排序 = 默认名称升序（name↑）。
     let specs = tab.focused_sort().unwrap_or_default();
-    let spec = match specs.first() {
-        Some(s) => s,
-        None => return Some("name↑".to_owned()),
-    };
-    let field = match spec.field {
-        SortField::Name => "name",
-        SortField::Natural => "natural",
-        SortField::Mtime => "mtime",
-        SortField::Size => "size",
-        SortField::Ext => "ext",
-    };
-    Some(format!("{}{}", field, if spec.desc { "↓" } else { "↑" }))
+    if specs.is_empty() {
+        return Some("name↑".to_owned());
+    }
+    Some(
+        specs
+            .iter()
+            .map(|s| {
+                let field = match s.field {
+                    SortField::Name => "name",
+                    SortField::Natural => "natural",
+                    SortField::Mtime => "mtime",
+                    SortField::Size => "size",
+                    SortField::Ext => "ext",
+                };
+                format!("{}{}", field, if s.desc { "↓" } else { "↑" })
+            })
+            .collect::<Vec<_>>()
+            .join(","),
+    )
 }
 
 /// STATUSLINE-CONTRACT §1/§2/§4：所有模式共用的三段式状态栏——
@@ -4262,6 +4269,50 @@ fn render_remote_connecting(frame: &mut Frame, name: &str, error: Option<&str>) 
         ),
         popup,
     );
+}
+
+/// SORT-HINT-CLEAN-1：Normal 模式中段内容（不再常驻渲染 `[sort: ...]`；
+/// 焦点栏排序在右段位置计数前显示，排序结果反馈走 MSG-TTL 瞬时 msg）。
+pub(crate) fn normal_status_body(state: &AppState) -> Vec<Span<'static>> {
+    let tab = state.active_tab();
+    let mut spans: Vec<Span<'static>> = Vec::new();
+    if let Some(text) = &state.statusline_text {
+        spans.push(Span::from(format!("{text} | ")));
+    }
+    if let Some(r) = &tab.results {
+        let kind = match r.kind {
+            crate::search::SearchKind::Find => "find",
+            crate::search::SearchKind::Grep => "grep",
+            crate::search::SearchKind::Compare => "compare",
+            crate::search::SearchKind::RenamePreview => "rename-preview",
+        };
+        spans.push(Span::from(format!(
+            "  [{}: {} 项{}]",
+            kind,
+            r.items.len(),
+            if r.truncated { " 已截断" } else { "" }
+        )));
+    }
+    if let Some(sq) = &tab.search {
+        let (cur, total) = tab.search_status(&sq.query);
+        spans.push(Span::from(format!("  /{}  [{cur}/{total}]", sq.query)));
+    }
+    if let Some((lo, hi)) = tab.focused_visual_range() {
+        spans.push(Span::from(format!("  已选中 {} 个文件", hi - lo + 1)));
+    }
+    let tagged = tab.tagged_count_focused();
+    if tagged > 0 {
+        spans.push(Span::from(format!("  已标记 {tagged} 项")));
+    }
+    // IMGUX：S2 图片序列位置（按 S1 焦点栏排序/过滤后的图片序列）。
+    if tab.preview_focus
+        && let Some(path) = tab.viewer.as_ref().and_then(|v| v.path.as_deref())
+        && crate::preview::preview_kind(path) == crate::preview::PreviewKind::Image
+        && let Some((idx, total)) = tab.image_sequence_position(path)
+    {
+        spans.push(Span::from(format!("  图片 {idx}/{total}")));
+    }
+    spans
 }
 
 pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg: Option<&str>) {
@@ -6282,66 +6333,10 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                 ))],
             )
         }
-        InputMode::Normal => {
-            let mut spans: Vec<Span<'static>> = Vec::new();
-            if let Some(text) = &state.statusline_text {
-                spans.push(Span::from(format!("{text} | ")));
-            }
-            if let Some(r) = &tab.results {
-                let kind = match r.kind {
-                    crate::search::SearchKind::Find => "find",
-                    crate::search::SearchKind::Grep => "grep",
-                    crate::search::SearchKind::Compare => "compare",
-                    crate::search::SearchKind::RenamePreview => "rename-preview",
-                };
-                spans.push(Span::from(format!(
-                    "  [{}: {} 项{}]",
-                    kind,
-                    r.items.len(),
-                    if r.truncated { " 已截断" } else { "" }
-                )));
-            }
-            if let Some(specs) = &tab.sort {
-                let text = specs
-                    .iter()
-                    .map(|s| {
-                        format!(
-                            "{} {}",
-                            match s.field {
-                                crate::tab::SortField::Name => "name",
-                                crate::tab::SortField::Natural => "natural",
-                                crate::tab::SortField::Mtime => "mtime",
-                                crate::tab::SortField::Size => "size",
-                                crate::tab::SortField::Ext => "ext",
-                            },
-                            if s.desc { "desc" } else { "asc" }
-                        )
-                    })
-                    .collect::<Vec<_>>()
-                    .join(",");
-                spans.push(Span::from(format!("  [sort: {text}]")));
-            }
-            if let Some(sq) = &tab.search {
-                let (cur, total) = tab.search_status(&sq.query);
-                spans.push(Span::from(format!("  /{}  [{cur}/{total}]", sq.query)));
-            }
-            if let Some((lo, hi)) = tab.focused_visual_range() {
-                spans.push(Span::from(format!("  已选中 {} 个文件", hi - lo + 1)));
-            }
-            let tagged = tab.tagged_count_focused();
-            if tagged > 0 {
-                spans.push(Span::from(format!("  已标记 {tagged} 项")));
-            }
-            // IMGUX：S2 图片序列位置（按 S1 焦点栏排序/过滤后的图片序列）。
-            if tab.preview_focus
-                && let Some(path) = tab.viewer.as_ref().and_then(|v| v.path.as_deref())
-                && crate::preview::preview_kind(path) == crate::preview::PreviewKind::Image
-                && let Some((idx, total)) = tab.image_sequence_position(path)
-            {
-                spans.push(Span::from(format!("  图片 {idx}/{total}")));
-            }
-            (statusline_mode_name(tab).to_owned(), spans)
-        }
+        InputMode::Normal => (
+            statusline_mode_name(tab).to_owned(),
+            normal_status_body(state),
+        ),
     };
     // REPLACE-3：:replace 流程期间不叠加旧消息，状态栏中段只留输入行 / 进度提示。
     let msg = if crate::app::replace::is_replace_mode(mode) {

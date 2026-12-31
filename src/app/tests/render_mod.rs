@@ -1924,6 +1924,63 @@ fn pending_keys_rendered_at_right_edge_and_clears() {
 }
 
 #[test]
+fn sort_hint_clean_1_multi_field_right_prefix_and_no_middle_sort_body() {
+    use crate::tab::{Focus, SortField, SortSpec};
+    let (_tmp, mut state) = make_state(1);
+    let tab = state.active_tab_mut();
+    tab.sort = Some(vec![
+        SortSpec {
+            field: SortField::Name,
+            desc: false,
+        },
+        SortSpec {
+            field: SortField::Ext,
+            desc: true,
+        },
+    ]);
+    tab.right.sort = Some(vec![
+        SortSpec {
+            field: SortField::Size,
+            desc: true,
+        },
+        SortSpec {
+            field: SortField::Mtime,
+            desc: false,
+        },
+    ]);
+    let line_text = |state: &AppState| {
+        crate::app::render::statusline_three_segments(
+            state,
+            120,
+            "NORMAL",
+            crate::app::render::normal_status_body(state),
+            None,
+            None,
+        )
+        .spans
+        .iter()
+        .map(|s| s.content.as_ref())
+        .collect::<String>()
+    };
+    let left = line_text(&state);
+    assert!(!left.contains("[sort:"), "中段不应常驻排序: {left}");
+    assert!(
+        left.contains("name↑,ext↓"),
+        "右段应显示焦点栏多字段: {left}"
+    );
+    assert!(!left.contains("size↓"), "非焦点栏排序不应出现: {left}");
+
+    state.active_tab_mut().focus = Focus::Right;
+    let right = line_text(&state);
+    assert!(!right.contains("[sort:"), "{right}");
+    assert!(
+        right.contains("size↓,mtime↑"),
+        "右栏聚焦显示其排序: {right}"
+    );
+    assert!(!right.contains("name↑"), "左栏排序不应残留: {right}");
+}
+
+#[test]
 fn contract3_statusline_badge_rendered_no_legacy_text() {
     let tmp = TempDir::new().unwrap();
     fs::write(tmp.path().join("a.txt"), "").unwrap();

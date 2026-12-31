@@ -5985,6 +5985,8 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 
 **用户裁决（2026-12-31）**：采用「去除 + 右段补多字段」——删除中段常驻 `[sort: ...]`，并把 `statusline_sort_prefix` 扩展为按焦点栏的紧凑多字段（如 `name↑,ext↓`），保留 pane 标题栏首字段与 `SM`/`:sort` 的 MSG-TTL 瞬时反馈；登记 `SORT-HINT-CLEAN-1`，先同步 SPEC / STATUSLINE-CONTRACT §5 / TASKS / ACCEPTANCE 再实现。
 
+**SORT-HINT-CLEAN-1 落地（2026-12-31）**：`src/app/render.rs` 抽出 `normal_status_body(state)` 并删除其中段 `[sort: ...]` 常驻段；`statusline_sort_prefix` 由「首字段」改为按 `tab.focused_sort()` 的全部字段紧凑连接（`name↑,ext↓`，无显式排序仍 `name↑`），frecency/recent 指示与 pane 标题栏首字段不变。回归 `sort_hint_clean_1_multi_field_right_prefix_and_no_middle_sort_body` 断言左右栏聚焦切换时的多字段显示与中段无 `[sort:`；L0 1401 lib + 14 CLI + harness 十六条全绿。
+
 **I18N-LANG-ARGS-2 落地（2026-12-31）**：`src/app/exec.rs` `CMD_ARG_SCHEMAS` 增 `lang` 条目（`:lang [zh-CN|en-US|auto] — 热切换界面语言（无参=auto）`；三个候选及描述）；回归 `i18n_lang_args_1_s4_schema_lists_three_options` 断言 S4 `build_arg_state("lang", false)` 与 Schema 一致；L0 1400 lib + 14 CLI + harness 十六条全绿。
 
 **MSG-TTL 落地（2026-12-31）**：新增 `src/app/status_msg.rs` 的 `StatusMessageState`（纯逻辑、测试以 `Instant` 注入，无需终端）：3 秒直接清空，到期使 `msg` 变化从而经既有 `msg_changed`/`idle_skip` 恰触发一次重绘；焦点/标签上下文变化立即清除瞬时提示、保留持续提示；命令错误分支显式 `mark_persistent()`，其余按 `is_persistent_status_msg` 文本谓词豁免（归档状态、后台搜索/索引/连接/传输、失败/错误/不支持/未知/只读/仅导航/用法/替换进度）。既有 `LIST`/`SEARCH`/`COMMAND` 契约中未落地的 1.5s / 下一次按键清除文案统一到 STATUSLINE-CONTRACT §5 的 3 秒 TTL；L0 1399 lib + 14 CLI 全绿。
