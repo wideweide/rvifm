@@ -10,7 +10,7 @@
 - **下一步**：用户确认后按 `REMOTE-LIST-1` → `2` → `3` → `4` → `5` 顺序实现并同步 STATUSLINE/AGENTS/SPEC/GUIDE/help/ACCEPTANCE；未确认前不改代码。
 - **阻塞项**：实现待用户确认（REMOTE-CONTRACT §13）；自动化环境无真实 Docker daemon / 真实终端，相关验收按人工 deferred 记录。
 - **预算**：控制原则见 AGENTS §3（一轮一任务、只注入相关 SPEC 片段、同一任务 3 轮不过验收即 deferred、预算不足时按 MDO 落地并暂停）。
-- **最近 L1 CI**：main run `52861475994`（`fe439e4`）异步未核对；本轮推送后的新 run 待异步核对（按 §6.2 异步记录，不阻塞）。
+- **最近 L1 CI**：main run `52882903194`（`3a0ae5f`）排队/未核对；此前 `52879458873` 的 `test (windows-latest)` / `test (macos-latest)` 失败（按 §6.2 异步记录，不阻塞）。
 - **L0 本地门禁**：本轮仅改 `docs/*.md`，走 `scripts/l0.sh --doc-only`（复用 `32c1425` 全量 L0：fmt / clippy / build / 1369 lib + 14 CLI / `--version`·`--help` / harness 十六条）；后台与纯文档例外见 AGENTS §6.1。
 
 ## 人工 deferred（不阻塞，可随时补验）
