@@ -2923,7 +2923,7 @@
 ## REMOTE-LIST — 远端列表配置管理（2026-12-31 用户提案；见 REMOTE-CONTRACT，实现待确认）
 
 - [x] REMOTE-CONTRACT-0 形成 `docs/REMOTE-CONTRACT.md`，定义远端列表 S1/S2/S3、三来源合并、字段/排序、复制/表单/删除撤销与临时连接（见 REMOTE-CONTRACT；2026-12-31 完成，用户全部裁决已定稿：`A` 屏蔽 `:` + 文本输入优先）
-- [ ] REMOTE-LIST-1 实现远端列表视图、三来源合并、列渲染与 `S` 排序弹窗（见 REMOTE-CONTRACT §1–§3）
+- [x] REMOTE-LIST-1 实现远端列表视图、三来源合并、列渲染与 `S` 排序弹窗（见 REMOTE-CONTRACT §1–§3；2026-12-31 完成：`:remote` 无参进 `RemoteSelect`，`resolve_all_items` 三来源合并，名称/来源/IP 列，S1 搜索、`S` 排序弹窗与 `l`/`Enter` 进入 VFS，1377 lib + 14 CLI）
 - [ ] REMOTE-LIST-2 实现 S1/S2/S3/S2' 状态机、列表导航/搜索/Visual 与 `yy`/`yf`/`p`/`e` 键位隔离（见 REMOTE-CONTRACT §4–§6、§10）
 - [ ] REMOTE-LIST-3 实现 F1 居中表单、保存目标多选、保存后定位与 `d`/`dd` 删除 + `u` 撤销（见 REMOTE-CONTRACT §7）
 - [ ] REMOTE-LIST-4 实现 `:remote user@ip` 临时连接、列表 `temp` 条目与提升为持久配置（见 REMOTE-CONTRACT §9）

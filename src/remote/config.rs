@@ -268,9 +268,192 @@ pub fn resolve_all(remotes_path: &Path, ssh_config_path: &Path) -> BTreeMap<Stri
     out
 }
 
+/// REMOTE-CONTRACT §2：远端列表条目的来源（优先级 `Toml > Ssh > Temp`）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum RemoteSource {
+    Toml,
+    Ssh,
+    Temp,
+}
+
+impl RemoteSource {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Toml => "toml",
+            Self::Ssh => "ssh",
+            Self::Temp => "temp",
+        }
+    }
+
+    /// 来源排序键（对应契约 §3.1 `toml < ssh < temp`）。
+    pub fn rank(self) -> u8 {
+        match self {
+            Self::Toml => 0,
+            Self::Ssh => 1,
+            Self::Temp => 2,
+        }
+    }
+}
+
+/// REMOTE-CONTRACT §2/§3：远端列表中的一条配置记录。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RemoteListItem {
+    pub name: String,
+    pub alias: Option<String>,
+    pub host: String,
+    pub port: Option<u16>,
+    pub user: Option<String>,
+    pub source: RemoteSource,
+    pub entry: RemoteEntry,
+    /// 会话内临时连接是否与本条持久配置同名（仅标记，不新增重复行）。
+    pub temp_connected: bool,
+}
+
+impl RemoteListItem {
+    pub fn display_name(&self) -> &str {
+        self.alias.as_deref().unwrap_or(&self.host)
+    }
+
+    /// 契约 §3.1 端口比较用有效端口（缺省按协议默认）。
+    pub fn effective_port(&self) -> u16 {
+        self.port.unwrap_or(match self.entry.protocol.as_deref() {
+            Some("ftp") => 21,
+            Some("webdav") => 80,
+            _ => 22,
+        })
+    }
+}
+
+/// 合并三来源为远端列表条目：`toml` > `ssh` > `temp`，同名去重；
+/// `temps` 为会话内 `:remote user@ip` 产生的临时连接（name 为临时键）。
+pub fn resolve_all_items(
+    remotes_path: &Path,
+    ssh_config_path: &Path,
+    temps: &[(String, RemoteEntry)],
+) -> Vec<RemoteListItem> {
+    let mut out: Vec<RemoteListItem> = Vec::new();
+    let toml_entries = load_remotes_toml(remotes_path);
+    for (name, entry) in &toml_entries {
+        out.push(RemoteListItem {
+            name: name.clone(),
+            alias: Some(name.clone()),
+            host: entry.host.clone(),
+            port: entry.port,
+            user: entry.user.clone(),
+            source: RemoteSource::Toml,
+            entry: entry.clone(),
+            temp_connected: false,
+        });
+    }
+    for alias in parse_ssh_config_aliases(ssh_config_path) {
+        if toml_entries.contains_key(&alias) {
+            continue;
+        }
+        let f = ssh_config_host_fields(ssh_config_path, &alias);
+        let host = f
+            .as_ref()
+            .and_then(|x| x.hostname.clone())
+            .unwrap_or_else(|| alias.clone());
+        let entry = RemoteEntry {
+            host: host.clone(),
+            port: f.as_ref().and_then(|x| x.port),
+            user: f.as_ref().and_then(|x| x.user.clone()),
+            key: None,
+            root: None,
+            known_hosts: None,
+            strict_host_key: None,
+            proxy_jump: f.and_then(|x| x.proxy_jump),
+            protocol: None,
+        };
+        out.push(RemoteListItem {
+            name: alias.clone(),
+            alias: Some(alias),
+            host,
+            port: entry.port,
+            user: entry.user.clone(),
+            source: RemoteSource::Ssh,
+            entry,
+            temp_connected: false,
+        });
+    }
+    for (name, entry) in temps {
+        if let Some(existing) = out
+            .iter_mut()
+            .find(|x| x.name == *name || x.host == entry.host)
+        {
+            existing.temp_connected = true;
+            continue;
+        }
+        out.push(RemoteListItem {
+            name: name.clone(),
+            alias: None,
+            host: entry.host.clone(),
+            port: entry.port,
+            user: entry.user.clone(),
+            source: RemoteSource::Temp,
+            entry: entry.clone(),
+            temp_connected: true,
+        });
+    }
+    out.sort_by(|a, b| {
+        a.display_name()
+            .to_lowercase()
+            .cmp(&b.display_name().to_lowercase())
+    });
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn resolve_all_items_merges_three_sources_with_priority() {
+        let tmp = tempfile::tempdir().unwrap();
+        let remotes = tmp.path().join("remotes.toml");
+        let ssh = tmp.path().join("ssh_config");
+        std::fs::write(
+            &remotes,
+            "[prod]\nhost = \"10.0.0.1\"\nport = 2222\n[toml_only]\nhost = \"10.0.0.9\"\n",
+        )
+        .unwrap();
+        std::fs::write(
+            &ssh,
+            "Host prod\n  HostName 10.0.0.99\n  User admin\nHost dev\n  HostName 10.0.0.2\n  Port 2200\n",
+        )
+        .unwrap();
+        let temps = vec![
+            (
+                "10.0.0.3".to_owned(),
+                RemoteEntry {
+                    host: "10.0.0.3".to_owned(),
+                    ..RemoteEntry::default()
+                },
+            ),
+            (
+                "prod".to_owned(),
+                RemoteEntry {
+                    host: "10.0.0.1".to_owned(),
+                    ..RemoteEntry::default()
+                },
+            ),
+        ];
+        let items = resolve_all_items(&remotes, &ssh, &temps);
+        assert_eq!(items.len(), 4);
+        let prod = items.iter().find(|i| i.name == "prod").unwrap();
+        assert_eq!(prod.source, RemoteSource::Toml);
+        assert_eq!(prod.host, "10.0.0.1");
+        assert!(prod.temp_connected);
+        let dev = items.iter().find(|i| i.name == "dev").unwrap();
+        assert_eq!(dev.source, RemoteSource::Ssh);
+        assert_eq!(dev.host, "10.0.0.2");
+        let tmp_item = items
+            .iter()
+            .find(|i| i.source == RemoteSource::Temp)
+            .unwrap();
+        assert_eq!(tmp_item.name, "10.0.0.3");
+        assert_eq!(tmp_item.alias, None);
+    }
 
     #[test]
     fn remotes_toml_full_entry() {

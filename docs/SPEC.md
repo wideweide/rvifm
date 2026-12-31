@@ -5217,3 +5217,21 @@ append_rules = [
 - 不为其它缺失语法（INI / properties 等）批量补定义。
 
 **门禁**：L0 全过；`.toml` 语法命中与多 token 着色有自动化测试；VIEW-CONTRACT §15、ACCEPTANCE、NOTES、TASKS、STATE 同步；不自动发版。
+
+## REMOTE-LIST — 远端列表配置管理（2026-12-31 用户提案与裁决）
+
+**背景**：`:remote` 无参当前仅打印名字清单；配置管理需要与连接后浏览分离，成为可导航、可编辑、可排序、可撤销的列表视图。行为契约以 `docs/REMOTE-CONTRACT.md` 为唯一事实源。
+
+**MUST**
+
+1. **REMOTE-LIST-1 入口与列表**：`:remote` 无参进入远端列表（焦点栏内栏内面板，锚定栏驻留）；合并 `remotes.toml`（`toml`）、`~/.ssh/config` 裸 `Host`（`ssh`）与 `:remote user@ip` 会话内临时连接（`temp`），优先级 `toml > ssh > temp`，同名去重且 `temp` 不持久化；列对齐目录列表：名称（别名，无别名显示 IP）、来源列（原大小列）、IP 列（原日期列），不显示大小/日期；默认 `name↑`，`S` 排序弹窗支持 `n/N` name、`i/I` ip、`p/P` port、`s/S` source，小写升序大写降序。
+2. **REMOTE-LIST-2 状态机与键位**：对齐 `SEARCH-CONTRACT` 的 S1（Search 实时过滤）/ S2（Normal）/ S3（Visual），以及 S2'/S3' 查看区对齐 `VIEW-CONTRACT` 预览导航；复用 `LIST-CONTRACT` 导航/Visual/tags/`J`/`K`/光标定位；`l`/`Enter` 进入远端 VFS；`yy` 内部配置快照缓冲（会话内跨 tab）；`yf` 按条目 `protocol` 生成 `sftp://`/`ftp://`/`webdav://` 链接；`p` 用缓冲预填新增并按原来源预选目标；`:` 屏蔽（SEARCH-UX-6）。
+3. **REMOTE-LIST-3 F1 表单与删除/撤销**：居中表单（文本输入优先，`j/k` 仅目标区移动、`Space` 勾选、`↑↓`/`Tab` 切字段）；保存目标可多选 `remotes.toml` 与 `~/.ssh/config`，保存后定位到新条目；`d`/`dd` 删除来源配置条目（确认框，仅影响本地配置），保存与删除入全局撤销栈，`u` 逆序撤销（批量删除/双目标保存各一条记录）。
+4. **REMOTE-LIST-4 临时连接**：`:remote user@ip[:port]` 直接进入 VFS 并登记 `temp` 行（不持久化），可经 `e` 或 `yy`→`p` 提升为持久配置；`:remote <host>[:port]` 仅在无同名持久条目时按临时连接处理。
+5. **REMOTE-LIST-5 文档与门禁**：同步 `STATUSLINE-CONTRACT` §3（`REMOTE SEARCH`/`NORMAL`/`VISUAL`/`VIEW`）、`AGENTS.md` §1、`GUIDE.md`、`src/app/help.txt`、`ACCEPTANCE.md`；L0 全过。
+
+**SIMPLIFIED**：`~/.ssh/config` 不解析 `Match` / `Include` / `ProxyCommand`，`ProxyJump` 仅透传；口令不入表单、不入配置与日志；`temp` 删除不强制断开已建立连接。
+
+**OUT_OF_SCOPE**：在远端列表列远端服务器文件；把 `d`/`dd` 解释为删除远端服务器文件；改变 `Location::Remote` / `RemoteFs` 连接后浏览语义。
+
+**门禁**：L0 全过；`REMOTE-CONTRACT` §1–§12 有 TestBackend 回归；不自动发版。

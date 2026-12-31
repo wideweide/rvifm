@@ -75,6 +75,10 @@
 | DOCKER-UI-13 | 容器列表常规导航 | `DOCKER NORMAL` |
 | DOCKER-UI-13 | 容器列表 `/` 搜索输入中 | `DOCKER SEARCH` |
 | DOCKER-UI-13 | 容器列表 `=` 过滤输入/过滤态 | `DOCKER FILTER` |
+| REMOTE-CONTRACT | 远端列表 S1 Search 输入中 | `REMOTE SEARCH` |
+| REMOTE-CONTRACT | 远端列表 S2 Normal 导航 | `REMOTE NORMAL` |
+| REMOTE-CONTRACT | 远端列表 S3 Visual 选择 | `REMOTE VISUAL` |
+| REMOTE-CONTRACT | 远端列表 S2'/S3' 焦点在只读配置详情区 | `REMOTE VIEW` |
 | SPEC HELP-UX | 帮助视图（`:help`：HelpView / HelpSearch） | `HELP` |
 
 **全屏覆盖层豁免**：确认框、菜单、向导、归档对话框、作业菜单/详情（`:jobs`）、暂存区菜单（`:trash`）、传输队列与 `:du`/`:dup` 结果视图等全屏/居中弹窗在绘制前 `Clear` 其区域并以主题 surface/bg 铺满，使用标题或底栏承载按键提示，**不渲染本契约的三段式状态栏**（见 SPEC STATUSLINE-3SEG SIMPLIFIED 与 OVERLAY-OPAQUE）。因此 `TUTOR` / `ARCHIVE` 等覆盖层不进入上表映射；若未来需要为覆盖层增加状态栏，须先在本表加映射行并同步实现。

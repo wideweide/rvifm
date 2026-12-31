@@ -14,7 +14,7 @@
 6. [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md) 中对应阶段的验收标准。
 7. 需要理解“为什么”时再读 [docs/NOTES.md](docs/NOTES.md)。
 
-修改**查看模式（预览区）**相关代码前，必须先读 [docs/VIEW-CONTRACT.md](docs/VIEW-CONTRACT.md)；修改**命令模式**相关代码前，必须先读 [docs/COMMAND-CONTRACT.md](docs/COMMAND-CONTRACT.md)；修改**状态栏渲染**相关代码前，必须先读 [docs/STATUSLINE-CONTRACT.md](docs/STATUSLINE-CONTRACT.md)；修改**归档打开/索引/成员操作/状态列**相关代码前，必须先读 [docs/ARCHIVE-CONTRACT.md](docs/ARCHIVE-CONTRACT.md)；修改**搜索结果视图**（O / `:find` / `:grep`）相关代码前，必须先读 [docs/SEARCH-CONTRACT.md](docs/SEARCH-CONTRACT.md)；修改**列表类视图通用行为**（Visual 选区 / `t` 标记 / `J`/`K` 连续选择 / 复制 / 删除光标定位）相关代码前，必须先读 [docs/LIST-CONTRACT.md](docs/LIST-CONTRACT.md)；修改 **frecency 模块**（redb 存储、CLI 子命令、shell 集成、Neovim 集成）相关代码前，必须先读 [docs/FRECENCY-CONTRACT.md](docs/FRECENCY-CONTRACT.md)。行为变更须同步更新对应契约的状态 × 按键矩阵（或模式名映射表），而不是只改代码。
+修改**查看模式（预览区）**相关代码前，必须先读 [docs/VIEW-CONTRACT.md](docs/VIEW-CONTRACT.md)；修改**命令模式**相关代码前，必须先读 [docs/COMMAND-CONTRACT.md](docs/COMMAND-CONTRACT.md)；修改**状态栏渲染**相关代码前，必须先读 [docs/STATUSLINE-CONTRACT.md](docs/STATUSLINE-CONTRACT.md)；修改**归档打开/索引/成员操作/状态列**相关代码前，必须先读 [docs/ARCHIVE-CONTRACT.md](docs/ARCHIVE-CONTRACT.md)；修改**搜索结果视图**（O / `:find` / `:grep`）相关代码前，必须先读 [docs/SEARCH-CONTRACT.md](docs/SEARCH-CONTRACT.md)；修改**列表类视图通用行为**（Visual 选区 / `t` 标记 / `J`/`K` 连续选择 / 复制 / 删除光标定位）相关代码前，必须先读 [docs/LIST-CONTRACT.md](docs/LIST-CONTRACT.md)；修改 **frecency 模块**（redb 存储、CLI 子命令、shell 集成、Neovim 集成）相关代码前，必须先读 [docs/FRECENCY-CONTRACT.md](docs/FRECENCY-CONTRACT.md)；修改**远端列表**（`:remote` 配置管理视图）相关代码前，必须先读 [docs/REMOTE-CONTRACT.md](docs/REMOTE-CONTRACT.md)。行为变更须同步更新对应契约的状态 × 按键矩阵（或模式名映射表），而不是只改代码。
 
 ## 2. 文档职责边界
 
@@ -36,6 +36,7 @@
 | `docs/ARCHIVE-CONTRACT.md` | 归档打开、索引/缓存、成员操作等待、状态列与格式边界 | 实现细节、设计理由、任务进度 |
 | `docs/LIST-CONTRACT.md` | 列表类视图通用行为（Visual 选区 / `t` 标记 / `J`/`K` 连续选择 / 复制 / 删除光标定位）的状态 × 按键 × 结果行为契约 | 实现细节、设计理由、任务进度 |
 | `docs/FRECENCY-CONTRACT.md` | frecency 模块（redb 存储、CLI 子命令、shell/Neovim 集成）的行为契约与红线 | 实现细节、设计理由、任务进度 |
+| `docs/REMOTE-CONTRACT.md` | 远端列表（`:remote` 配置管理视图）的多来源合并、状态 × 按键矩阵、表单与删除/撤销契约 | 实现细节、设计理由、任务进度 |
 
 **文档先行是断网/换模型后可续传的前提；实现前必须有可执行的 TASKS 条目和对应的行为定义。**
 

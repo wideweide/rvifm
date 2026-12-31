@@ -75,6 +75,7 @@ mod keys;
 pub(crate) mod metadata_panel;
 mod preview;
 mod preview_nav;
+pub(crate) mod remote_list;
 mod render;
 pub(crate) mod replace;
 pub(crate) mod scope;
@@ -479,6 +480,14 @@ pub(crate) enum InputMode {
     },
     /// DOCKER-UI-3：`:docker` 焦点栏容器列表（运行中 + 已停止）。
     DockerSelect(docker_ui::DockerListState),
+    /// REMOTE-CONTRACT：`:remote` 焦点栏远端配置列表（S1/S2/S3）。
+    RemoteSelect(remote_list::RemoteListState),
+    /// REMOTE-CONTRACT §3.1：远端列表排序弹窗（S4）。
+    RemoteSortDialog {
+        cursor: usize,
+        desc: bool,
+        list: remote_list::RemoteListState,
+    },
     /// DOCKER-UI-3：容器操作确认（`dd`/`S`/`R`）；取消恢复原列表状态。
     DockerConfirm {
         action: docker_ui::DockerConfirmAction,
@@ -713,6 +722,10 @@ fn ime_editable_mode(mode: &InputMode) -> bool {
             | InputMode::FrecencyPreviewSearch { .. }
             | InputMode::TutorListSearch { .. }
             | InputMode::ReplaceInput
+            | InputMode::RemoteSelect(remote_list::RemoteListState {
+                search: remote_list::RemoteSearchState::Input { .. },
+                ..
+            })
     )
 }
 
@@ -1246,6 +1259,10 @@ pub(crate) enum ExecOutcome {
     /// REPLACE-3：`:replace` 已建立流程（`AppState.replace`），进入交互输入 /
     /// 逐一确认（COMMAND-CONTRACT §10）。
     EnterReplace,
+    /// REMOTE-CONTRACT：`:remote` 无参 → 打开远端配置列表。
+    EnterRemoteList {
+        items: Vec<crate::remote::config::RemoteListItem>,
+    },
 }
 
 /// M42-1：向导模式模块列表按键结果。
@@ -3987,6 +4004,12 @@ fn run_with_initial_mode(
                                     // （模式由流程阶段决定）。
                                     mode = crate::app::replace::mode_for(&state);
                                 }
+                                Ok(ExecOutcome::EnterRemoteList { items }) => {
+                                    // REMOTE-CONTRACT §1/§3：打开远端配置列表（S1）。
+                                    mode = InputMode::RemoteSelect(
+                                        remote_list::RemoteListState::new(items),
+                                    );
+                                }
                                 Ok(ExecOutcome::BatchRename { base, names }) => {
                                     // M21-E4：:rename 无参 → 与 cw/R 同管线。
                                     ratatui::restore();
@@ -4260,6 +4283,55 @@ fn run_with_initial_mode(
                                 }
                             }
                             _ => mode = InputMode::Normal,
+                        }
+                    }
+                }
+                InputMode::RemoteSelect(list) => {
+                    let outcome = remote_list::remote_select_key(list, &mut msg, key, viewport_h);
+                    match outcome {
+                        remote_list::RemoteKeyOutcome::None => {}
+                        remote_list::RemoteKeyOutcome::Close => mode = InputMode::Normal,
+                        remote_list::RemoteKeyOutcome::EnterSortDialog => {
+                            mode = InputMode::RemoteSortDialog {
+                                cursor: 0,
+                                desc: false,
+                                list: list.clone(),
+                            };
+                        }
+                        remote_list::RemoteKeyOutcome::EnterRemote(name) => {
+                            match exec::enter_remote_by_name(&mut state, &name) {
+                                Ok(ExecOutcome::Done { msg: m }) => {
+                                    mode = InputMode::Normal;
+                                    if let Some(m) = m {
+                                        msg = Some(m);
+                                    }
+                                }
+                                Ok(ExecOutcome::RemoteFingerprint { name, params, fp }) => {
+                                    mode = InputMode::RemoteFingerprint { name, params, fp };
+                                }
+                                Ok(ExecOutcome::RemotePass { name, params }) => {
+                                    mode = InputMode::RemotePass {
+                                        name,
+                                        params,
+                                        input: String::new(),
+                                    };
+                                }
+                                Ok(_) => mode = InputMode::Normal,
+                                Err(e) => msg = Some(e),
+                            }
+                        }
+                    }
+                }
+                InputMode::RemoteSortDialog { cursor, desc, list } => {
+                    match remote_list::handle_remote_sort_dialog_key(key, cursor, desc) {
+                        remote_list::RemoteSortOutcome::None => {}
+                        remote_list::RemoteSortOutcome::Close => {
+                            mode = InputMode::RemoteSelect(list.clone());
+                        }
+                        remote_list::RemoteSortOutcome::Apply(spec) => {
+                            let mut next = list.clone();
+                            next.apply_sort(spec);
+                            mode = InputMode::RemoteSelect(next);
                         }
                     }
                 }

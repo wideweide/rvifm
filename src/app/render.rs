@@ -3392,6 +3392,30 @@ fn statusline_file_info_span(
 
 /// DOCKER-UI-15 / STATUSLINE-CONTRACT §4：容器列表状态栏右段——
 /// 显示当前高亮容器信息与容器排序指示，不读取加载前目录列表条目。
+fn statusline_remote_info_span(
+    list: &crate::app::remote_list::RemoteListState,
+    width: usize,
+) -> Span<'static> {
+    let total = list.visible_indices().len();
+    let cur = if total == 0 { 0 } else { list.cursor + 1 };
+    let name_part = match list.selected() {
+        Some(it) => {
+            let shown = clip_name(it.display_name(), width.saturating_sub(30).max(10));
+            format!("{shown} {} {}", it.source.label(), it.host)
+        }
+        None => String::new(),
+    };
+    let mut parts = Vec::new();
+    if !name_part.is_empty() {
+        parts.push(name_part);
+    }
+    parts.push(format!("{} {cur}/{total}", list.sort.indicator()));
+    Span::styled(
+        format!(" {} ", parts.join(" ")),
+        Style::new().add_modifier(Modifier::DIM),
+    )
+}
+
 fn statusline_docker_info_span(
     list: &crate::app::docker_ui::DockerListState,
     width: usize,
@@ -3760,6 +3784,118 @@ pub(crate) fn render_docker_select_list(
             text,
             Style::new().add_modifier(Modifier::DIM),
         )));
+    }
+    frame.render_widget(Paragraph::new(lines), list_area);
+}
+
+/// REMOTE-CONTRACT §3：远端列表锚定栏区域与渲染（栏内面板，标题 TopLineSel/TopLine）。
+fn remote_select_pane_area(area: ratatui::layout::Rect, state: &AppState) -> ratatui::layout::Rect {
+    let [_, left, right, _] = pane_layout(area, state.config.ui.layout(), false);
+    if state.active_tab().focus == crate::tab::Focus::Right {
+        right
+    } else {
+        left
+    }
+}
+
+pub(crate) fn render_remote_list(
+    frame: &mut Frame,
+    _state: &AppState,
+    list: &crate::app::remote_list::RemoteListState,
+    pane_area: ratatui::layout::Rect,
+    focused: bool,
+) {
+    frame.render_widget(ratatui::widgets::Clear, pane_area);
+    let title_area = ratatui::layout::Rect {
+        height: 1,
+        ..pane_area
+    };
+    let title_style = if focused {
+        vifm_style("TopLineSel")
+    } else {
+        vifm_style("TopLine")
+    };
+    match &list.search {
+        crate::app::remote_list::RemoteSearchState::Input { query } => {
+            render_search_input_line(frame, title_area, query, title_style);
+        }
+        _ => frame.render_widget(
+            Paragraph::new(Line::from("remote://")).style(title_style),
+            title_area,
+        ),
+    }
+    if pane_area.height <= 1 {
+        return;
+    }
+    let list_area = ratatui::layout::Rect {
+        y: pane_area.y + 1,
+        height: pane_area.height - 1,
+        ..pane_area
+    };
+    let inner_w = list_area.width as usize;
+    let visible = list.visible_indices();
+    const REMOTE_ICON: char = '\u{f233}';
+    let prefix_w = LIST_LEADING_BLANK.len() + 2; // 留白 + 图标 + 空格
+    let source_w = 4; // toml / ssh / temp 左对齐固定宽
+    let gap = 2; // 来源列与 IP 列各 1 空格
+    let ip_w = (inner_w / 3)
+        .clamp(8, 16)
+        .min(inner_w.saturating_sub(prefix_w + source_w + gap + 6))
+        .max(1);
+    let name_w = inner_w
+        .saturating_sub(prefix_w + source_w + gap + ip_w)
+        .max(1);
+    let view_h = list_area.height as usize;
+    let total = visible.len();
+    let mut start = list.scroll;
+    if list.cursor < start {
+        start = list.cursor;
+    }
+    if list.cursor >= start.saturating_add(view_h) && view_h > 0 {
+        start = list.cursor + 1 - view_h;
+    }
+    start = start.min(total.saturating_sub(view_h));
+    let mut lines: Vec<Line<'static>> = Vec::new();
+    if total == 0 {
+        lines.push(Line::from("  无已配置远端（:remote user@ip 临时连接）"));
+    } else {
+        for (pos, &idx) in visible.iter().enumerate().skip(start).take(view_h) {
+            let Some(it) = list.items.get(idx) else {
+                continue;
+            };
+            let is_cursor = pos == list.cursor;
+            let name = clip_name(it.display_name(), name_w);
+            let source = format!("{:<source_w$}", it.source.label());
+            let ip = clip_name(&it.host, ip_w);
+            let source_color = match it.source {
+                crate::remote::config::RemoteSource::Toml => Color::Cyan,
+                crate::remote::config::RemoteSource::Ssh => Color::Yellow,
+                crate::remote::config::RemoteSource::Temp => Color::DarkGray,
+            };
+            let mut spans: Vec<Span<'static>> = vec![
+                Span::from(LIST_LEADING_BLANK),
+                Span::from(format!("{REMOTE_ICON} ")),
+                Span::from(format!("{name:<name_w$}")),
+                Span::from(" "),
+                Span::styled(source, Style::new().fg(source_color)),
+                Span::from(" "),
+                Span::styled(
+                    format!("{ip:>ip_w$}"),
+                    Style::new().add_modifier(Modifier::DIM),
+                ),
+            ];
+            if is_cursor {
+                let rev = Style::new().add_modifier(Modifier::REVERSED);
+                for s in &mut spans {
+                    s.style = s.style.patch(rev);
+                }
+            } else if !focused {
+                for s in &mut spans {
+                    s.style = s.style.patch(Style::new().add_modifier(Modifier::DIM));
+                }
+            }
+            lines.push(Line::from(spans));
+        }
     }
     frame.render_widget(Paragraph::new(lines), list_area);
 }
@@ -5025,6 +5161,58 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
             render_docker_select_list(frame, state, list, pane_area, true);
         }
     }
+    if let InputMode::RemoteSelect(list) = mode {
+        let pane_area = remote_select_pane_area(frame.area(), state);
+        if pane_area.width > 0 && pane_area.height > 0 {
+            render_remote_list(frame, state, list, pane_area, true);
+        }
+    }
+    if let InputMode::RemoteSortDialog { cursor, desc, list } = mode {
+        let pane_area = remote_select_pane_area(frame.area(), state);
+        if pane_area.width > 0 && pane_area.height > 0 {
+            render_remote_list(frame, state, list, pane_area, true);
+        }
+        let popup = sort_dialog_rect(frame.area());
+        let surface = tutor_surface_style();
+        frame.render_widget(ratatui::widgets::Clear, popup);
+        frame.render_widget(ratatui::widgets::Block::new().style(surface), popup);
+        let mut lines: Vec<Line> = crate::app::remote_list::REMOTE_SORT_FIELDS
+            .iter()
+            .enumerate()
+            .map(|(idx, (_lo, _hi, label, field))| {
+                let current = (list.sort.field == *field).then_some(if list.sort.desc {
+                    "desc"
+                } else {
+                    "asc"
+                });
+                let pending = (idx == *cursor).then_some(if *desc { "desc" } else { "asc" });
+                let text = match (current, pending) {
+                    (Some(cur), Some(pend)) => format!("{label}  [{cur} → {pend}]"),
+                    (Some(cur), None) => format!("{label}  [{cur}]"),
+                    (None, Some(pend)) => format!("{label}  [→ {pend}]"),
+                    (None, None) => (*label).to_owned(),
+                };
+                if idx == *cursor {
+                    Line::from(text).style(Style::new().add_modifier(Modifier::REVERSED))
+                } else {
+                    Line::from(text)
+                }
+            })
+            .collect();
+        lines.push(Line::from(""));
+        lines.push(Line::from(SORT_HINT_NAV));
+        lines.push(Line::from("首字母直接应用；小写升序，大写降序"));
+        frame.render_widget(
+            Paragraph::new(lines).style(surface).block(
+                ratatui::widgets::Block::bordered()
+                    .style(surface)
+                    .border_style(pane_border_style(true))
+                    .title("排序（远端）"),
+            ),
+            popup,
+        );
+        return;
+    }
     // DOCKER-UI-7：驻留的容器列表固定绘在原锚定栏，焦点在对侧时用失焦样式；
     // 不随 tab.focus 搬家，也不遮住对侧目录。
     if !matches!(
@@ -5554,6 +5742,28 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         }
         InputMode::HelpView { .. } => (String::new(), Vec::new()), // 覆盖层提前 return
         InputMode::HelpSearch { .. } => (String::new(), Vec::new()), // 同上，保持语义一致
+        InputMode::RemoteSelect(list) => {
+            let (cur, total) = list.search_status();
+            let badge = match &list.search {
+                crate::app::remote_list::RemoteSearchState::Input { .. } => "REMOTE SEARCH",
+                _ => "REMOTE NORMAL",
+            };
+            let text = match &list.search {
+                crate::app::remote_list::RemoteSearchState::Input { query }
+                | crate::app::remote_list::RemoteSearchState::Normal { query }
+                    if !query.trim().is_empty() =>
+                {
+                    if total == 0 {
+                        format!("/{query}  [0/0] 无匹配")
+                    } else {
+                        format!("/{query}  [{cur}/{total}]")
+                    }
+                }
+                _ => String::new(),
+            };
+            (badge.to_owned(), vec![Span::from(text)])
+        }
+        InputMode::RemoteSortDialog { .. } => (String::new(), Vec::new()),
         InputMode::DockerSelect(list) => {
             let total = list.visible_len();
             let text = match &list.search {
@@ -5695,6 +5905,11 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         .map_or(0, |p| unicode_width::UnicodeWidthStr::width(p.as_str()) + 1);
     let right_override = if let InputMode::DockerSelect(list) = mode {
         Some(statusline_docker_info_span(
+            list,
+            (status_area.width as usize).saturating_sub(pending_w),
+        ))
+    } else if let InputMode::RemoteSelect(list) = mode {
+        Some(statusline_remote_info_span(
             list,
             (status_area.width as usize).saturating_sub(pending_w),
         ))

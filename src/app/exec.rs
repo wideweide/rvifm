@@ -2218,6 +2218,86 @@ pub(crate) fn docker_attach_sudo(
     })
 }
 
+/// REMOTE-CONTRACT §1：按名称连接并进入远端 VFS（`:remote <name>` 与列表 `l`/`Enter` 共用）。
+pub(crate) fn enter_remote_by_name(
+    state: &mut AppState,
+    name: &str,
+) -> Result<ExecOutcome, String> {
+    // DOCKER-2：`:remote docker://<name>` 与 `:docker attach` 等价。
+    if let Some(container) = name.strip_prefix("docker://") {
+        if container.trim().is_empty() {
+            return Err(
+                "remote: 用法 :remote docker://<容器名>（:docker 无参列出容器）".to_owned(),
+            );
+        }
+        let m = docker_attach(state, container)?;
+        return Ok(ExecOutcome::Done { msg: Some(m) });
+    }
+    // 已有活动会话直接进入（避免重复连接）。
+    if !state.remote_sessions.contains_key(name) {
+        let all = crate::remote::config::resolve_all(
+            &config::data_dir().join("remotes.toml"),
+            &config::ssh_config_path(),
+        );
+        let entry = all
+            .get(name)
+            .ok_or_else(|| format!("remote: 未配置 `{name}`（:remote 无参查看）"))?;
+        let root = entry.root.clone().unwrap_or_else(|| PathBuf::from("/"));
+        match entry.protocol.as_deref() {
+            Some("ftp") => match crate::remote::ftp::FtpBackend::connect(entry.to_ftp_params()) {
+                Ok(backend) => {
+                    register_remote_session(state, name, Box::new(backend));
+                    remote_enter(state, name, &root)?;
+                    return Ok(ExecOutcome::Done {
+                        msg: Some(format!("remote: 已进入 {name}（FTP；h 返回本地目录）")),
+                    });
+                }
+                Err(e) => return Err(format!("remote: FTP 连接失败: {e}")),
+            },
+            Some("webdav") => {
+                match crate::remote::webdav::WebDavBackend::connect(entry.to_webdav_params(name)) {
+                    Ok(backend) => {
+                        register_remote_session(state, name, Box::new(backend));
+                        remote_enter(state, name, &root)?;
+                        return Ok(ExecOutcome::Done {
+                            msg: Some(format!("remote: 已进入 {name}（WebDAV；h 返回本地目录）")),
+                        });
+                    }
+                    Err(e) => return Err(format!("remote: WebDAV 连接失败: {e}")),
+                }
+            }
+            _ => {
+                let params = entry.to_params(name);
+                match remote_connect_enter(state, name, params) {
+                    Ok(m) => return Ok(ExecOutcome::Done { msg: Some(m) }),
+                    Err(RemoteConnectErr::Fingerprint { name, params, fp }) => {
+                        return Ok(ExecOutcome::RemoteFingerprint {
+                            name,
+                            params: *params,
+                            fp,
+                        });
+                    }
+                    Err(RemoteConnectErr::Auth { name, params }) => {
+                        return Ok(ExecOutcome::RemotePass {
+                            name,
+                            params: *params,
+                        });
+                    }
+                    Err(RemoteConnectErr::Other(e)) => return Err(e),
+                }
+            }
+        }
+    }
+    let root = crate::remote::config::load_remotes_toml(&config::data_dir().join("remotes.toml"))
+        .get(name)
+        .and_then(|e| e.root.clone())
+        .unwrap_or_else(|| PathBuf::from("/"));
+    remote_enter(state, name, &root)?;
+    Ok(ExecOutcome::Done {
+        msg: Some(format!("remote: 已进入 {name}（h 返回本地目录）")),
+    })
+}
+
 /// 进入远端会话根目录（`:remote <name>`）：list 根目录 → 条目列表；
 /// 记录 pre_remote（h 在远端根返回本地）。会话不存在 → 可读错误。
 pub(crate) fn remote_enter(
@@ -5354,116 +5434,17 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
                 }
             }
         }
-        Some("remote") => {
-            // M19-4：进入远端（remotes.toml 覆盖 ssh config 别名）；无参列出。
-            match parts.next() {
-                None => {
-                    let all = crate::remote::config::resolve_all(
-                        &config::data_dir().join("remotes.toml"),
-                        &config::ssh_config_path(),
-                    );
-                    if all.is_empty() {
-                        Ok(ExecOutcome::Done {
-                            msg: Some(
-                                "remote: 无已配置远端（remotes.toml / ~/.ssh/config）".to_owned(),
-                            ),
-                        })
-                    } else {
-                        let names: Vec<String> = all.keys().cloned().collect();
-                        Ok(ExecOutcome::Done {
-                            msg: Some(format!("remote: {}（:remote <名> 进入）", names.join(", "))),
-                        })
-                    }
-                }
-                Some(name) => {
-                    // DOCKER-2：`:remote docker://<name>` 与 `:docker attach` 等价。
-                    if let Some(container) = name.strip_prefix("docker://") {
-                        if container.trim().is_empty() {
-                            return Err(
-                                "remote: 用法 :remote docker://<容器名>（:docker 无参列出容器）"
-                                    .to_owned(),
-                            );
-                        }
-                        let m = docker_attach(state, container)?;
-                        return Ok(ExecOutcome::Done { msg: Some(m) });
-                    }
-                    // 已有活动会话直接进入（避免重复连接）。
-                    if !state.remote_sessions.contains_key(name) {
-                        let all = crate::remote::config::resolve_all(
-                            &config::data_dir().join("remotes.toml"),
-                            &config::ssh_config_path(),
-                        );
-                        let entry = all.get(name).ok_or_else(|| {
-                            format!("remote: 未配置 `{name}`（:remote 无参查看）")
-                        })?;
-                        let root = entry.root.clone().unwrap_or_else(|| PathBuf::from("/"));
-                        match entry.protocol.as_deref() {
-                            Some("ftp") => {
-                                match crate::remote::ftp::FtpBackend::connect(entry.to_ftp_params())
-                                {
-                                    Ok(backend) => {
-                                        register_remote_session(state, name, Box::new(backend));
-                                        remote_enter(state, name, &root)?;
-                                        return Ok(ExecOutcome::Done {
-                                            msg: Some(format!(
-                                                "remote: 已进入 {name}（FTP；h 返回本地目录）"
-                                            )),
-                                        });
-                                    }
-                                    Err(e) => return Err(format!("remote: FTP 连接失败: {e}")),
-                                }
-                            }
-                            Some("webdav") => match crate::remote::webdav::WebDavBackend::connect(
-                                entry.to_webdav_params(name),
-                            ) {
-                                Ok(backend) => {
-                                    register_remote_session(state, name, Box::new(backend));
-                                    remote_enter(state, name, &root)?;
-                                    return Ok(ExecOutcome::Done {
-                                        msg: Some(format!(
-                                            "remote: 已进入 {name}（WebDAV；h 返回本地目录）"
-                                        )),
-                                    });
-                                }
-                                Err(e) => return Err(format!("remote: WebDAV 连接失败: {e}")),
-                            },
-                            _ => {
-                                let params = entry.to_params(name);
-                                match remote_connect_enter(state, name, params) {
-                                    Ok(m) => return Ok(ExecOutcome::Done { msg: Some(m) }),
-                                    Err(RemoteConnectErr::Fingerprint { name, params, fp }) => {
-                                        // M39-4：ask 首连 → 指纹确认覆盖层。
-                                        return Ok(ExecOutcome::RemoteFingerprint {
-                                            name,
-                                            params: *params,
-                                            fp,
-                                        });
-                                    }
-                                    Err(RemoteConnectErr::Auth { name, params }) => {
-                                        // M22-3：公钥认证失败 → 口令输入（不落盘）。
-                                        return Ok(ExecOutcome::RemotePass {
-                                            name,
-                                            params: *params,
-                                        });
-                                    }
-                                    Err(RemoteConnectErr::Other(e)) => return Err(e),
-                                }
-                            }
-                        }
-                    }
-                    let root = crate::remote::config::load_remotes_toml(
-                        &config::data_dir().join("remotes.toml"),
-                    )
-                    .get(name)
-                    .and_then(|e| e.root.clone())
-                    .unwrap_or_else(|| PathBuf::from("/"));
-                    remote_enter(state, name, &root)?;
-                    Ok(ExecOutcome::Done {
-                        msg: Some(format!("remote: 已进入 {name}（h 返回本地目录）")),
-                    })
-                }
-            }
-        }
+        Some("remote") => match parts.next() {
+            // REMOTE-CONTRACT §1：无参进入远端配置列表。
+            None => Ok(ExecOutcome::EnterRemoteList {
+                items: crate::remote::config::resolve_all_items(
+                    &config::data_dir().join("remotes.toml"),
+                    &config::ssh_config_path(),
+                    &[],
+                ),
+            }),
+            Some(name) => enter_remote_by_name(state, name),
+        },
         Some("recent") => {
             // M16 NAV-4：近期视角——全部条目按最后访问时间倒序（含会话合并）。
             // M45-5a：cmd topic 不可跳转，从选择器剔除（':cmdmark' 书签另走 `'` 展开）。
