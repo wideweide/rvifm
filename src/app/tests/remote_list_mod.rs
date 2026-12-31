@@ -290,8 +290,58 @@ fn remote_list_form_and_delete_confirm_render_as_centered_overlays() {
     };
     let rows = draw_rows(&state, &confirm, 100, 12);
     let joined = rows.join("\n");
-    assert!(joined.contains("y/Enter"), "{joined}");
+    assert!(joined.contains("n / Esc"), "{joined}");
     assert!(joined.contains("dev [ssh] 10.0.0.2"), "{joined}");
+}
+
+#[test]
+fn remote_list_selection_union_and_dd_vs_d_semantics() {
+    let tmp = TempDir::new().unwrap();
+    let mut state = crate::state::AppState::new(
+        crate::tab::Tab::from_physical(tmp.path(), Config::default()).unwrap(),
+    );
+    let mut list = RemoteListState::new(vec![
+        prod_item(),
+        item("dev", "10.0.0.2", RemoteSource::Ssh),
+    ]);
+    let mut msg = None;
+    // 无选集时单键 d 仅挂起待决，不删除；再按 d 删除当前单条。
+    assert_eq!(
+        crate::app::remote_list::remote_select_key(
+            &mut state,
+            &mut list,
+            &mut msg,
+            key(KeyCode::Char('d')),
+            10
+        ),
+        crate::app::remote_list::RemoteKeyOutcome::None
+    );
+    assert!(list.d_pending);
+    assert_eq!(
+        crate::app::remote_list::remote_select_key(
+            &mut state,
+            &mut list,
+            &mut msg,
+            key(KeyCode::Char('d')),
+            10
+        ),
+        crate::app::remote_list::RemoteKeyOutcome::DeleteIndices(vec![0])
+    );
+    // Visual ∪ tags 去重计数与批量删除。
+    list.visual = Some(0);
+    list.cursor = 1;
+    list.tags.insert("prod".to_owned()); // prod 与 Visual 重叠，并集仍为 2
+    assert_eq!(list.selection_count(), 2);
+    assert_eq!(
+        crate::app::remote_list::remote_select_key(
+            &mut state,
+            &mut list,
+            &mut msg,
+            key(KeyCode::Char('d')),
+            10
+        ),
+        crate::app::remote_list::RemoteKeyOutcome::DeleteIndices(vec![0, 1])
+    );
 }
 
 #[test]

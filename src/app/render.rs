@@ -4016,16 +4016,7 @@ pub(crate) fn render_remote_list(
                 );
                 spans.push(Span::from(tail));
             } else {
-                spans.push(Span::styled(
-                    format!("{name:<name_w$}"),
-                    if is_tagged {
-                        Style::new()
-                            .fg(Color::Cyan)
-                            .add_modifier(Modifier::UNDERLINED)
-                    } else {
-                        Style::default()
-                    },
-                ));
+                spans.push(Span::from(format!("{name:<name_w$}")));
             }
             spans.extend([
                 Span::from(" "),
@@ -4036,6 +4027,13 @@ pub(crate) fn render_remote_list(
                     Style::new().add_modifier(Modifier::DIM),
                 ),
             ]);
+            // C02 / LIST-CONTRACT：t 标记复用目录列表 selected_row_style 整行 token。
+            if is_tagged {
+                let tag_style = selected_row_style(focused);
+                for s in &mut spans {
+                    s.style = s.style.patch(tag_style);
+                }
+            }
             if is_cursor || in_visual {
                 let rev = if is_cursor && in_visual {
                     Style::new()
@@ -4185,7 +4183,7 @@ fn render_remote_form(
     );
 }
 
-/// REMOTE-CONTRACT §7.4：删除配置确认框（底层列表保持可见）。
+/// REMOTE-CONTRACT §7.4：删除配置确认框（与目录列表共享 `confirm_text_lines` / `render_confirm_box`）。
 fn render_remote_delete_confirm(
     frame: &mut Frame,
     state: &AppState,
@@ -4199,41 +4197,16 @@ fn render_remote_delete_confirm(
         render_remote_list(frame, state, list, pane_area, false);
     }
     let visible = list.visible_indices();
-    let items: Vec<String> = indices
+    let texts: Vec<String> = indices
         .iter()
         .filter_map(|&pos| visible.get(pos))
         .filter_map(|&idx| list.items.get(idx))
         .map(|it| format!("{} [{}] {}", it.display_name(), it.source.label(), it.host))
         .collect();
-    let title = format!("⚠ 是否删除选定的 {} 条远端配置", items.len());
-    let popup = confirm_rect(frame.area(), 8);
-    let surface = tutor_surface_style();
-    frame.render_widget(ratatui::widgets::Clear, popup);
-    frame.render_widget(ratatui::widgets::Block::new().style(surface), popup);
-    let inner_h = popup.height.saturating_sub(4).max(1) as usize;
-    let start = scroll.min(items.len().saturating_sub(1));
-    let mut lines: Vec<Line<'static>> = vec![
-        Line::from(title),
-        Line::from("仅删除本地配置，不影响远端服务器文件"),
-    ];
-    for (i, text) in items.iter().skip(start).take(inner_h).enumerate() {
-        let style = if start + i == cursor {
-            Style::new().add_modifier(Modifier::REVERSED)
-        } else {
-            Style::default()
-        };
-        lines.push(Line::from(text.clone()).style(style));
-    }
-    lines.push(Line::from(" y/Enter 确认   n/Esc 取消 "));
-    frame.render_widget(
-        Paragraph::new(lines).style(surface).block(
-            ratatui::widgets::Block::bordered()
-                .style(surface)
-                .border_style(pane_border_style(true))
-                .title("删除远端配置"),
-        ),
-        popup,
-    );
+    let rect = confirm_rect(frame.area(), CONFIRM_LIST_HEIGHT + 3);
+    let lines = confirm_text_lines(&texts, cursor, scroll, rect.width);
+    let title = format!("⚠ 是否删除选定的 {} 条远端配置（仅本地）", texts.len());
+    render_confirm_box(frame, title, lines);
 }
 
 /// REMOTE-UX-3：首连指纹确认居中弹窗（OV-1/2/4，只清自身矩形）。

@@ -243,6 +243,8 @@ pub(crate) struct RemoteListState {
     pub tags: BTreeSet<String>,
     /// `y` 两键前缀。
     pub y_pending: bool,
+    /// `d` 两键前缀（`dd` 单项删除）。
+    pub d_pending: bool,
     /// 当前 `/` 搜索匹配序号（visible 下标集合中的位置）。
     pub search_match_index: usize,
     pub preview: RemotePreviewState,
@@ -427,10 +429,9 @@ impl RemoteListState {
         self.tags.clear();
     }
 
+    /// Visual ∪ tags 并集去重后的选中数（与 `selected_indices(0)` 同源）。
     pub(crate) fn selection_count(&self) -> usize {
-        self.visual_range()
-            .map_or(0, |(lo, hi)| hi - lo + 1)
-            .saturating_add(self.tags.len())
+        self.selected_indices(0).len()
     }
 
     /// 只读配置详情文本行（契约 §5.5）。
@@ -798,6 +799,18 @@ pub(crate) fn remote_select_key(
     }
     let count = list.count.take().unwrap_or(1).max(1);
     let in_visual = list.visual.is_some();
+    // `dd`：两键删除当前单条（与目录列表一致，不受 tags 影响）。
+    if list.d_pending {
+        list.d_pending = false;
+        if key.code == KeyCode::Char('d') && !ctrl {
+            let visible = list.visible_indices();
+            if visible.get(list.cursor).is_some() {
+                return RemoteKeyOutcome::DeleteIndices(vec![list.cursor]);
+            }
+        }
+    }
+    // 非第二个 `d` 的任意键均取消 dd 待决。
+    list.d_pending = false;
     // `y` 两键前缀（yy / yf，对齐 SELECT-UNION 选集）。
     if list.y_pending {
         list.y_pending = false;
@@ -950,9 +963,14 @@ pub(crate) fn remote_select_key(
             }
         }
         KeyCode::Char('d') if !ctrl => {
-            let indices = list.selected_indices(count);
-            if !indices.is_empty() {
-                return RemoteKeyOutcome::DeleteIndices(indices);
+            if in_visual || !list.tags.is_empty() {
+                let indices = list.selected_indices(0);
+                if !indices.is_empty() {
+                    list.d_pending = false;
+                    return RemoteKeyOutcome::DeleteIndices(indices);
+                }
+            } else {
+                list.d_pending = true;
             }
         }
         KeyCode::Char('u') if !ctrl => return RemoteKeyOutcome::Undo,

@@ -3156,4 +3156,5 @@
 
 - [x] REMOTE-UX-3 首连指纹确认按 `y` 后布局损坏修复：`sftp.rs` 生产路径不再写 stderr；`RemoteFingerprint`/`RemotePass` 为居中圆角覆盖层，标签栏/双栏/状态栏保持可见（TestBackend 回归，2026-12-31 完成）
 - [x] REMOTE-UX-1 `/` incsearch 高亮不缩减列表、`n/N` occurrence 跳转、两级 `search`/`cur_search` token；`=` 模式过滤缩减列表并附 `[filter: query]`、`REMOTE FILTER` badge；`Esc` 分层清理搜索/过滤/选区（2026-12-31 完成）
-- [ ] REMOTE-UX-2/4/5/6 t 标记整行与 `dd`/`d` 共享对话框、通用表单组件 Normal/Insert、连接过渡界面与文档同步（待验）
+- [x] REMOTE-UX-2 t 标记整行 `selected_row_style` token、Visual∪tags 并集去重计数；`dd` 删当前单条、`d` 多选删 Visual∪tags，复用共享 `confirm_text_lines`/`render_confirm_box` 删除确认框（2026-12-31 完成）
+- [ ] REMOTE-UX-4/5/6 通用表单组件 Normal/Insert、连接过渡界面与文档同步（待验）
