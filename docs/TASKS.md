@@ -2942,4 +2942,4 @@
 - [x] REMOTE-UX-2 t 标记整行 `selected_row_style` 与并集计数；`dd` 单项 / `d` 多选并复用共享 `render_confirm`（见 REMOTE-CONTRACT §5.3/§5.4/§7.4；2026-12-31 完成：复用 `confirm_text_lines`/`render_confirm_box`，回归 `remote_list_selection_union_and_dd_vs_d_semantics`）
 - [x] REMOTE-UX-4 提取通用表单组件 `src/app/form.rs`（表格线布局、Normal/Insert 分层、`i`/`c`/`d`/`x`、空值最小宽焦点、闪烁光标、底栏按键提示、两段式 Esc/Ctrl-C 取消）（见 REMOTE-CONTRACT §7.2；2026-12-31 完成：`RemoteFormState` 迁移到通用组件，TestBackend + L0 全过）
 - [x] REMOTE-UX-5 `l`/`Enter` 立即进入 `RemoteConnecting` 过渡界面（别名 + braille spinner + 连接中…），异步连接、失败可读提示与 `Enter`/`Esc`/`h` 退回列表（见 REMOTE-CONTRACT §5.1；2026-12-31 完成：后台 SFTP 连接通道、`RemoteFingerprint`/`RemotePass` 复用既有居中弹窗，TestBackend + L0 全过）
-- [ ] REMOTE-UX-6 同步 REMOTE-CONTRACT / STATUSLINE / LIST / tutor / GUIDE / help.txt / ACCEPTANCE 与 L0 全过（见 REMOTE-CONTRACT §12）
+- [x] REMOTE-UX-6 同步 REMOTE-CONTRACT / STATUSLINE / LIST / tutor / GUIDE / help.txt / ACCEPTANCE 与 L0 全过（见 REMOTE-CONTRACT §12；2026-12-31 完成：tutor 4 条过时描述更新且保持 14 模块 154 项、GUIDE §10 与 help.txt 全面对齐，L0 全过）

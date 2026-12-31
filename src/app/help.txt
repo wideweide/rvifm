@@ -182,12 +182,15 @@ rvifm 帮助（vim 风格文件管理器）
                   合并 remotes.toml、~/.ssh/config Host 与会话内 temp，
                   TOML 覆盖同名 ssh，temp 优先级最低且不持久化）；
                   列为 名称（别名或 IP）/来源/IP，默认 name↑；
-                  列表键：j/k/gg/G/数字前缀、/ 搜索、v/t/J/K、w 详情+Tab
+                  列表键：j/k/gg/G/数字前缀、/ incsearch 高亮+n/N、
+                  = 模式过滤、v/t/J/K（t 整行标记）、w 详情+Tab
                   切焦（详情区对齐 VIEW 查看区）、S 排序（n/N 名称、i/I IP、
-                  p/P 端口、s/S 来源；小写升序大写降序）、l/Enter 进入 VFS、
-                  e 编辑、yy 内部复制配置、yf 按 protocol 复制链接、
-                  p 按缓冲预填新增、d/dd 删除本地配置（确认）、u 撤销、
-                  h/Esc 退出；: 在列表内屏蔽
+                  p/P 端口、s/S 来源；小写升序大写降序）、l/Enter 连接过渡
+                  界面（braille spinner+连接中…，成功后进 VFS）、
+                  e 编辑/p 新增（Normal/Insert 分层表单：i/c/d/x、
+                  Esc 回 Normal 再 Esc 取消）、yy 内部复制配置、
+                  yf 按 protocol 复制链接、dd 单项/d 多选删除本地配置
+                  （共享确认框）、u 撤销、h/Esc 退出；: 在列表内屏蔽
   :remote <名>    进入已配置远端（~/.ssh/config 别名 + remotes.toml 覆盖）
   :remote <user>@<ip>[:port]  临时连接并直接进入远端 VFS（登记会话内 temp；
                   可在远端列表按 e 选择保存目标提升为持久配置）

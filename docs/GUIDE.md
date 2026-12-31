@@ -529,12 +529,12 @@ j/k/↑/↓=导航  space=切换升降序  enter=应用排序
 
 | 状态/操作 | 按键与结果 |
 |---|---|
-| S1 Search | `/` 输入 query 实时过滤（名称/IP/来源/user），`↑↓` 导航，`Enter` 进入高亮远端 VFS，`Esc` 保留 query 进 S2，`Ctrl-C` 退出 |
-| S2 Normal | `j/k`/`gg/G`/`Ctrl-d`/`Ctrl-u`/数字前缀导航；`v` 进 S3 Visual、`t` 标记、`J/K` 连续标记；`S` 排序弹窗（`n/N` 名称、`i/I` IP、`p/P` 端口、`s/S` 来源，小写升序大写降序，默认 `name↑`）；`w` 开关只读配置详情、`Tab` 切进详情区（对齐 VIEW 查看区：`/` 详情内搜索、`n/N`、`:N`、`yy`/`v`+`y`、`z M`/`zz`）；`l`/`Enter` 进入远端 VFS；`h`/`Esc` 退出（有选区时 `Esc` 先清选区） |
+| S1 Search | `/` 输入 query **incsearch 两级高亮、不缩减列表**（名称/IP/来源/user），`↑↓` 导航，`n/N` 按匹配 occurrence 跳转，`Enter` 提交查询回 S2，`Esc` 保留 query 进 S2，`Ctrl-C` 退出；`=` 进入**模式过滤**缩减列表（标题 `[filter: query]`、`REMOTE FILTER` badge） |
+| S2 Normal | `j/k`/`gg/G`/`Ctrl-d`/`Ctrl-u`/数字前缀导航；`v` 进 S3 Visual、`t` 标记（整行 `selected_row_style` 高亮）、`J/K` 连续标记；`S` 排序弹窗（`n/N` 名称、`i/I` IP、`p/P` 端口、`s/S` 来源，小写升序大写降序，默认 `name↑`）；`w` 开关只读配置详情、`Tab` 切进详情区（对齐 VIEW 查看区：`/` 详情内搜索、`n/N`、`:N`、`yy`/`v`+`y`、`z M`/`zz`）；`l`/`Enter` 进入连接过渡界面；`h`/`Esc` 退出（有选区/搜索/过滤时 `Esc` 先清） |
 | 复制与新增 | `yy` 内部复制配置快照（会话内跨 tab，不污染文件 yank）；`yf` 按条目 `protocol` 复制 `sftp://`/`ftp://`/`webdav://` 完整链接；`p` 打开居中新增表单（有缓冲则预填并按原来源预选目标，否则空白新增） |
-| 编辑与保存 | `e` 编辑当前条目。表单**文本输入优先**：字段区所有字符（含 `j/k`）直接输入，`↑↓`/`Tab` 切字段、`←→` 移文本光标；`Tab` 到目标区后 `j/k` 移动、`Space` 勾选 `remotes.toml` 与/或 `~/.ssh/config`（可多选）；`Enter` 保存并定位到新条目，`Esc` 取消；口令不写入配置 |
-| 删除与撤销 | `d`/`dd`（含 Visual/tags 选集）打开确认框删除**本地配置条目**（不影响远端服务器文件）；保存与删除均入全局撤销栈，`u` 逆序撤销（批量删除/双目标保存各一条记录） |
-| 临时连接 | `:remote <user>@<ip>[:port]` 直接连接并登记 `temp` 行（名称显示 IP、不持久化），按 `e` 选择保存目标即可提升为持久配置；`:` 在远端列表内屏蔽 |
+| 编辑与保存 | `e` 编辑当前条目。表单基于通用表单组件（表格线布局、仅输入区最小宽高亮、Insert 闪烁光标、弹窗底栏按键提示），**vim Normal/Insert 分层**：Normal `j/k` 移动、`i` 进入编辑、`c` 清空并编辑、`d` 清空当前字段、`x` 删光标处字符、`Space` 勾选 `remotes.toml` 与/或 `~/.ssh/config`（可多选）；Insert `Esc` 回 Normal，Normal `Esc` 或 `Ctrl-C` 取消；`Enter` 保存并定位到新条目；口令不写入配置 |
+| 删除与撤销 | `dd` 删除当前单条配置，`d`（Visual/tags 选集）批量删除，复用目录列表共享确认框；**仅删本地配置，不影响远端服务器文件**；保存与删除均入全局撤销栈，`u` 逆序撤销（批量删除/双目标保存各一条记录） |
+| 连接与临时连接 | `l`/`Enter` 立即显示连接过渡界面（别名 + braille spinner +「连接中…」），SFTP 后台连接、成功切换服务器文件列表，失败显示可读错误并 `Enter`/`Esc`/`h` 退回；首连指纹/口令为居中弹窗，诊断不写 stderr；`:remote <user>@<ip>[:port]` 直接连接并登记 `temp` 行（名称显示 IP、不持久化），按 `e` 提升为持久配置；`:` 在远端列表内屏蔽 |
 
 远端协议由 `remotes.toml` 的 `protocol` 字段决定：`"sftp"`（缺省）、`"ftp"`、`"webdav"`。
 FTP/WebDAV 纯 std 实现，口令经 AskPass 注入不落盘。

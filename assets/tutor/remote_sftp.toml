@@ -12,7 +12,7 @@ description = "SFTP 浏览、写操作与传输（需可达 SSH 主机）"
 id = "remote_list"
 prompt = "输入 `:remote` 回车。"
 requires = "sftp"
-expected = "打开远端配置列表（栏内面板）：合并 remotes.toml / ~/.ssh/config Host / 会话内 temp，同名 TOML 覆盖 ssh、temp 优先级最低；列为 名称（别名或 IP）/来源/IP，状态栏 REMOTE SEARCH/NORMAL/VISUAL。"
+expected = "打开远端配置列表（栏内面板）：合并 remotes.toml / ~/.ssh/config Host / 会话内 temp，同名 TOML 覆盖 ssh、temp 优先级最低；列为 名称（别名或 IP）/来源/IP；`/` 为 incsearch 高亮不缩减列表、`=` 为模式过滤，状态栏 REMOTE SEARCH/FILTER/NORMAL/VISUAL。"
 
 [[items]]
 id = "remote_enter"
@@ -46,9 +46,9 @@ expected = "打开排序弹窗并应用 IP 升序（或端口降序）：n/N 名
 
 [[items]]
 id = "remote_list_edit_save"
-prompt = "在远端列表光标处按 `e`，用 `↑↓`/`Tab` 切字段并输入含 j/k 的别名，在目标区按 `Space` 勾选保存目标后按 `Enter`。"
+prompt = "在远端列表光标处按 `e`，Normal 态按 `j/k` 移到保存目标行按 `Space` 勾选；按 `k` 回别名行按 `i` 输入含 j/k 的别名，Insert 态按 `Esc` 回 Normal 后按 `Enter`。"
 requires = "sftp"
-expected = "居中表单文本输入优先（j/k 在别名区直接输入）；可多选 remotes.toml 与 ~/.ssh/config；保存后列表刷新并定位到新条目，仅改本地配置。"
+expected = "居中表格线表单（Normal/Insert 分层，仅输入区高亮与闪烁光标，底栏按键提示）；可多选 remotes.toml 与 ~/.ssh/config；保存后列表刷新并定位到新条目，仅改本地配置。"
 
 [[items]]
 id = "remote_list_yank_p"
@@ -58,12 +58,12 @@ expected = "yy 复制配置快照到会话内缓冲（不污染文件 yank），
 
 [[items]]
 id = "remote_list_delete_undo"
-prompt = "在远端列表按 `d`（或 Visual/tags 多选后按 `d`），确认框按 `y` 删除，再按 `u`。"
+prompt = "在远端列表按 `dd` 删除当前条目；或 `v` 多选后按 `d`，确认框按 `y` 删除，再按 `u`。"
 requires = "sftp"
-expected = "d/dd 删除的是本地配置条目（不改远端服务器文件），批量删除一条撤销记录；u 逆序撤销并恢复来源文件与列表。"
+expected = "dd 单项、d 多选，复用目录列表共享确认框；删除的是本地配置条目（不改远端服务器文件），批量删除一条撤销记录；u 逆序撤销并恢复来源文件与列表。"
 
 [[items]]
 id = "remote_temp_connect"
 prompt = "输入 `:remote <user>@<ip>` 临时连接，退出后输入 `:remote` 查看列表。"
 requires = "sftp"
-expected = "直接进入远端 VFS 并在列表登记来源 temp 的会话内条目（名称显示 IP，不持久化）；对该条目按 `e` 选择保存目标即可提升为持久配置。"
+expected = "立即显示连接过渡界面（别名 + braille spinner + 连接中…），后台连接成功后进入远端 VFS 并登记来源 temp 的会话内条目（名称显示 IP，不持久化）；对该条目按 `e` 选择保存目标即可提升为持久配置。"

@@ -5920,6 +5920,8 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 
 **REMOTE-UX-3 FIX 复现与根因（FIX 类文档先行）**：复现——`:remote dlt@127.0.0.1` 首连出现主机指纹提示，按 `y` 接受后连接成功但 TUI 整体布局错乱、上方标签栏消失。根因——`src/remote/sftp.rs:985/992/1008` 在 TUI 备用屏（`ratatui::init()` 已 `EnterAlternateScreen`）运行期间直接 `eprintln!` 写 stderr；首连写 known_hosts 的成功信息与多行主机密钥不匹配提示（`:1002` 含 `\n`）直接绘制/滚动备用屏缓冲，顶掉标签栏与列表。叠加：`InputMode::RemoteFingerprint` / `RemotePass` 无独立居中弹窗渲染（`render.rs:5990` 仅状态栏一行提示）。修复方向：移除生产路径 `eprintln!`，改为 `RemoteError` 携带可读消息由状态栏/弹窗呈现；指纹/口令改居中覆盖层（OV-1/2/4）。
 
+**REMOTE-UX-1..6 落地（2026-12-31）**：`/` 改目录列表 incsearch（不缩减列表、两级 `search`/`cur_search` token、`n/N` occurrence 跳转），`=` 引入模式过滤与 `REMOTE FILTER` badge；t 标记整行 `selected_row_style`、并集去重计数，`dd` 单项/`d` 多选复用 `confirm_text_lines`/`render_confirm_box`；提取通用表单组件 `src/app/form.rs`（表格线、仅输入区最小宽高亮、Insert 闪烁光标、底栏提示、Normal/Insert 分层 `i`/`c`/`d`/`x`、两段式 Esc + Ctrl-C）；`RemoteConnecting` 过渡界面 + 后台 SFTP 连接通道；tutor 4 条过时描述同步（154 项不变）、GUIDE/help/STATUSLINE 同步；L0 全过。
+
 ### 2026-12-31 CONFIRM — `zl` 单栏下 `o`/`O`/`:find`/`:grep` 适配方案评估（待用户确认，未实现）
 
 **分类**：设计行为 + 需用户决策（非 bug；`docs/SEARCH-CONTRACT.md` §4.2 明确「几何与 frecency 面板同源（忽略 `[ui] layout`；Single / 窄屏同口径）」，属已定义的既有行为）。

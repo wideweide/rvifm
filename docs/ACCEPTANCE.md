@@ -3159,4 +3159,4 @@
 - [x] REMOTE-UX-2 t 标记整行 `selected_row_style` token、Visual∪tags 并集去重计数；`dd` 删当前单条、`d` 多选删 Visual∪tags，复用共享 `confirm_text_lines`/`render_confirm_box` 删除确认框（2026-12-31 完成）
 - [x] REMOTE-UX-4 通用表单组件 `src/app/form.rs`（表格线、仅输入区最小宽高亮、Insert 闪烁光标、弹窗底栏提示）；Normal `j/k` 移动 / `i` 进入编辑 / `c` 清空并编辑 / `d` 清空当前字段 / `x` 删光标处字符 / `Space` 勾选；两段式 Esc（Insert→Normal→取消）与 Ctrl-C 直接取消（2026-12-31 完成）
 - [x] REMOTE-UX-5 `l`/`Enter` 立即进入连接过渡界面（别名 + braille spinner + 连接中…）；SFTP 后台线程连接，成功切换服务器文件列表，指纹/口令走居中弹窗，失败在过渡界面显示可读错误并 `Enter`/`Esc`/`h` 退回列表（2026-12-31 完成）
-- [ ] REMOTE-UX-6 文档/tutor/手册同步与 L0 全过（待验）
+- [x] REMOTE-UX-6 tutor（4 条过时描述更新、保持 154 项）、GUIDE §10、help.txt、STATUSLINE-CONTRACT、REMOTE-CONTRACT 与 L0 全过（2026-12-31 完成）
