@@ -629,3 +629,42 @@ fn phone_remote_3_mtp_item_renders_short_host_and_full_root_in_detail() {
             .contains("MTP 挂载路径不存在")
     );
 }
+
+#[test]
+fn phone_remote_4_yf_urls_and_source_sort_order() {
+    let mut adb = item("adb:emulator-5554", "emulator-5554", RemoteSource::Adb);
+    adb.entry.protocol = Some(crate::remote::adb::PROTOCOL_ADB.to_owned());
+    let mut mtp = item("mtp:host=Pixel_7", "mtp:host=Pixel_7", RemoteSource::Mtp);
+    mtp.entry.protocol = Some(crate::remote::mtp::PROTOCOL_MTP.to_owned());
+    assert_eq!(
+        RemoteListState::url_for_item(&adb).unwrap(),
+        "adb://emulator-5554"
+    );
+    assert_eq!(
+        RemoteListState::url_for_item(&mtp).unwrap(),
+        "mtp://mtp:host=Pixel_7"
+    );
+    let mut items = vec![
+        mtp,
+        adb,
+        item("10.0.0.2", "10.0.0.2", RemoteSource::Temp),
+        item("dev", "10.0.0.3", RemoteSource::Ssh),
+        item("prod", "10.0.0.1", RemoteSource::Toml),
+    ];
+    let spec = crate::app::remote_list::RemoteSortSpec {
+        field: crate::app::remote_list::RemoteSortField::Source,
+        desc: false,
+    };
+    crate::app::remote_list::sort_remote_items(&mut items, spec);
+    let sources: Vec<RemoteSource> = items.iter().map(|i| i.source).collect();
+    assert_eq!(
+        sources,
+        vec![
+            RemoteSource::Toml,
+            RemoteSource::Ssh,
+            RemoteSource::Temp,
+            RemoteSource::Adb,
+            RemoteSource::Mtp,
+        ]
+    );
+}

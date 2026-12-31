@@ -178,10 +178,11 @@ rvifm 帮助（vim 风格文件管理器）
                   有记录模块只显示错题且编号不变，完成 Enter 回列表；tutor_meta 置顶先学用法；
   练习用临时沙箱 left/right 目录（真实操作、不写 frecency，可 u 撤销））
 
-== 远端（SFTP） ==
+== 远端（SFTP / 手机 adb / MTP） ==
   :remote         打开远端配置列表（S1 搜索 / S2 Normal / S3 Visual；
                   合并 remotes.toml、~/.ssh/config Host 与会话内 temp，
-                  TOML 覆盖同名 ssh，temp 优先级最低且不持久化）；
+                  并自动发现 adb 设备与 Linux GVfs MTP 挂载（来源 adb/mtp，
+                  优先级 toml > ssh > temp > adb > mtp，自动发现不持久化））；
                   列为 名称（别名或 IP）/来源/IP，默认 name↑；
                   列表键：j/k/gg/G/数字前缀、/ incsearch 仅可见列高亮+n/N、
                   = 同范围模式过滤、v/t/J/K（t 整行标记）、w 详情+Tab
@@ -191,8 +192,11 @@ rvifm 帮助（vim 风格文件管理器）
                   e 编辑/p 新增（表格线 Normal/Insert 表单：j/k、
                   i/c/d/x、Space 勾选两行目标、鼠标点击、Esc 回 Normal
                   再 Esc 取消、底栏两行提示）、yy 内部复制配置、
-                  yf 按 protocol 复制链接、dd 单项/d 多选删除本地配置
-                  （共享确认框）、u 撤销、h/Esc 退出；: 在列表内屏蔽
+                  yf 按 protocol 复制链接（含 adb:// / mtp://）、dd 单项/d
+                  多选删除本地配置（共享确认框，自动发现设备不可删）、u 撤销、
+                  h/Esc 退出；: 在列表内屏蔽；手机 adb 经 l/Enter 进 VFS
+                  （默认 /sdcard，支持 adb push 写入）；MTP 直接进 GVfs 挂载目录；
+                  remotes.toml 支持 protocol = "adb"|"mtp"（仅写 TOML）
   :remote <名>    进入已配置远端（~/.ssh/config 别名 + remotes.toml 覆盖）
   :remote <user>@<ip>[:port]  临时连接并直接进入远端 VFS（登记会话内 temp；
                   可在远端列表按 e 选择保存目标提升为持久配置）

@@ -191,6 +191,33 @@ impl RemoteFormState {
             let s = self.field(i).trim();
             (!s.is_empty()).then(|| s.to_owned())
         };
+        let protocol = opt(6);
+        let is_phone = protocol.as_deref().is_some_and(|p| {
+            matches!(
+                p,
+                crate::remote::adb::PROTOCOL_ADB | crate::remote::mtp::PROTOCOL_MTP
+            )
+        });
+        if let Some(p) = protocol.as_deref()
+            && !matches!(
+                p,
+                "sftp"
+                    | "ftp"
+                    | "webdav"
+                    | crate::remote::adb::PROTOCOL_ADB
+                    | crate::remote::mtp::PROTOCOL_MTP
+            )
+        {
+            return Err("remote: 协议仅支持 sftp / ftp / webdav / adb / mtp".to_owned());
+        }
+        if is_phone && targets.contains(&SaveTarget::Ssh) {
+            return Err("remote: 手机 adb/mtp 协议仅支持保存到 remotes.toml".to_owned());
+        }
+        if protocol.as_deref() == Some(crate::remote::mtp::PROTOCOL_MTP)
+            && self.field(5).trim().is_empty()
+        {
+            return Err("remote: MTP 条目须填写初始路径（挂载绝对路径）".to_owned());
+        }
         Ok(RemoteConfigEdit {
             name,
             host,
@@ -198,7 +225,7 @@ impl RemoteFormState {
             user: opt(3),
             key: opt(4).map(std::path::PathBuf::from),
             root: opt(5).map(std::path::PathBuf::from),
-            protocol: opt(6),
+            protocol,
             strict_host_key: opt(7),
             known_hosts,
             targets,
@@ -282,5 +309,45 @@ mod tests {
             FormOutcome::None
         );
         assert_eq!(f.field(0), "", "Normal d 清空当前字段");
+    }
+
+    #[test]
+    fn phone_remote_4_form_accepts_adb_mtp_and_rejects_ssh_target() {
+        let mut f = RemoteFormState::blank();
+        let mut msg = None;
+        // 填别名、主机、协议 adb，勾选 remotes.toml
+        for (row, text) in [(0, "Pixel"), (1, "emulator-5554"), (6, "adb")] {
+            f.form.cursor = row;
+            f.form.pos = 0;
+            f.handle_key(key(KeyCode::Char('i')), &mut msg);
+            for c in text.chars() {
+                f.handle_key(key(KeyCode::Char(c)), &mut msg);
+            }
+            f.handle_key(key(KeyCode::Esc), &mut msg);
+        }
+        f.form.toggle(FIELD_COUNT);
+        let edit = f.to_edit().unwrap();
+        assert_eq!(edit.protocol.as_deref(), Some("adb"));
+        assert_eq!(
+            edit.targets,
+            std::collections::BTreeSet::from([SaveTarget::Toml])
+        );
+
+        // 手机协议不允许写 ~/.ssh/config
+        f.form.toggle(FIELD_COUNT + 1);
+        assert!(
+            f.to_edit()
+                .unwrap_err()
+                .contains("仅支持保存到 remotes.toml")
+        );
+
+        // mtp 必须有 root 初始路径
+        f.form.toggle(FIELD_COUNT + 1);
+        f.form.cursor = 6;
+        f.handle_key(key(KeyCode::Char('c')), &mut msg);
+        for c in "mtp".chars() {
+            f.handle_key(key(KeyCode::Char(c)), &mut msg);
+        }
+        assert!(f.to_edit().unwrap_err().contains("MTP 条目须填写初始路径"));
     }
 }

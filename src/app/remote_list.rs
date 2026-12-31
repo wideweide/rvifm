@@ -475,6 +475,18 @@ impl RemoteListState {
 
     /// REMOTE-CONTRACT §6.2：按条目 protocol 生成完整链接。
     pub(crate) fn url_for_item(item: &RemoteListItem) -> Result<String, String> {
+        match item.entry.protocol.as_deref() {
+            Some(crate::remote::adb::PROTOCOL_ADB) => return Ok(format!("adb://{}", item.host)),
+            Some(crate::remote::mtp::PROTOCOL_MTP) => {
+                let path = item
+                    .entry
+                    .root
+                    .as_ref()
+                    .map_or_else(|| item.host.clone(), |p| p.display().to_string());
+                return Ok(format!("mtp://{path}"));
+            }
+            _ => {}
+        }
         let (scheme, default_port) = match item.entry.protocol.as_deref().unwrap_or("sftp") {
             "sftp" | "" => ("sftp", 22),
             "ftp" => ("ftp", 21),

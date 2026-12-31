@@ -99,12 +99,9 @@ pub fn expand_tilde(p: &Path) -> PathBuf {
     p.to_path_buf()
 }
 
-/// remotes.toml：`[<name>]` 表（host 必填；port/user/key/root 可选）。
-pub fn load_remotes_toml(path: &Path) -> BTreeMap<String, RemoteEntry> {
+/// 从 TOML 文本解析 `[<name>]` 表（纯函数便于测试）。
+pub fn parse_remotes_toml(text: &str) -> BTreeMap<String, RemoteEntry> {
     let mut out = BTreeMap::new();
-    let Ok(text) = std::fs::read_to_string(path) else {
-        return out;
-    };
     let Ok(value) = text.parse::<toml::Table>() else {
         return out;
     };
@@ -143,6 +140,13 @@ pub fn load_remotes_toml(path: &Path) -> BTreeMap<String, RemoteEntry> {
         );
     }
     out
+}
+
+/// remotes.toml：`[<name>]` 表（host 必填；port/user/key/root 可选）。
+pub fn load_remotes_toml(path: &Path) -> BTreeMap<String, RemoteEntry> {
+    std::fs::read_to_string(path)
+        .map(|text| parse_remotes_toml(&text))
+        .unwrap_or_default()
 }
 
 /// ~/.ssh/config 的 Host 别名（跳过通配模式 `*`/`?`；Match 后的 Host 行

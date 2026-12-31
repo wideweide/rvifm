@@ -84,15 +84,24 @@ pub fn apply_edit_toml(text: &str, edit: &RemoteConfigEdit) -> String {
             break;
         }
     }
+    // PHONE-REMOTE：adb/mtp 条目仅写适用字段；host 保留以兼容 load_remotes_toml。
+    let phone = edit.protocol.as_deref().is_some_and(|p| {
+        matches!(
+            p,
+            crate::remote::adb::PROTOCOL_ADB | crate::remote::mtp::PROTOCOL_MTP
+        )
+    });
     let mut body = vec![format!("host = {}", toml_quote(&edit.host))];
-    if let Some(port) = edit.port {
-        body.push(format!("port = {port}"));
-    }
-    if let Some(user) = edit.user.as_deref().filter(|s| !s.is_empty()) {
-        body.push(format!("user = {}", toml_quote(user)));
-    }
-    if let Some(key) = edit.key.as_ref() {
-        body.push(format!("key = {}", toml_quote(&key.display().to_string())));
+    if !phone {
+        if let Some(port) = edit.port {
+            body.push(format!("port = {port}"));
+        }
+        if let Some(user) = edit.user.as_deref().filter(|s| !s.is_empty()) {
+            body.push(format!("user = {}", toml_quote(user)));
+        }
+        if let Some(key) = edit.key.as_ref() {
+            body.push(format!("key = {}", toml_quote(&key.display().to_string())));
+        }
     }
     if let Some(root) = edit.root.as_ref() {
         body.push(format!(
@@ -103,11 +112,13 @@ pub fn apply_edit_toml(text: &str, edit: &RemoteConfigEdit) -> String {
     if let Some(protocol) = edit.protocol.as_deref().filter(|s| !s.is_empty()) {
         body.push(format!("protocol = {}", toml_quote(protocol)));
     }
-    if let Some(known_hosts) = edit.known_hosts {
-        body.push(format!("known_hosts = {known_hosts}"));
-    }
-    if let Some(strict) = edit.strict_host_key.as_deref().filter(|s| !s.is_empty()) {
-        body.push(format!("strict_host_key = {}", toml_quote(strict)));
+    if !phone {
+        if let Some(known_hosts) = edit.known_hosts {
+            body.push(format!("known_hosts = {known_hosts}"));
+        }
+        if let Some(strict) = edit.strict_host_key.as_deref().filter(|s| !s.is_empty()) {
+            body.push(format!("strict_host_key = {}", toml_quote(strict)));
+        }
     }
     let mut out: Vec<String> = Vec::new();
     match start {
@@ -437,5 +448,33 @@ mod tests {
         assert!(std::fs::read_to_string(&ssh).unwrap().contains("Host dev"));
         restore_original_files(&originals).unwrap();
         assert!(!toml.exists() && !ssh.exists());
+    }
+
+    #[test]
+    fn phone_remote_4_apply_edit_toml_writes_only_applicable_fields() {
+        let edit = RemoteConfigEdit {
+            name: "phone".to_owned(),
+            host: "/run/user/1000/gvfs/mtp:host=Google_Pixel_7".to_owned(),
+            root: Some(std::path::PathBuf::from(
+                "/run/user/1000/gvfs/mtp:host=Google_Pixel_7",
+            )),
+            protocol: Some("mtp".to_owned()),
+            port: Some(22),
+            user: Some("root".to_owned()),
+            known_hosts: Some(false),
+            ..Default::default()
+        };
+        let next = apply_edit_toml("", &edit);
+        assert!(next.parse::<toml::Table>().is_ok(), "{next}");
+        assert!(next.contains("protocol = \"mtp\""), "{next}");
+        assert!(next.contains("root = "), "{next}");
+        assert!(!next.contains("port ="), "{next}");
+        assert!(!next.contains("user ="), "{next}");
+        assert!(!next.contains("known_hosts ="), "{next}");
+        let parsed = crate::remote::config::parse_remotes_toml(&next);
+        assert_eq!(
+            parsed.get("phone").unwrap().protocol.as_deref(),
+            Some("mtp")
+        );
     }
 }

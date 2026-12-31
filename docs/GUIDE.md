@@ -510,7 +510,7 @@ j/k/↑/↓=导航  space=切换升降序  enter=应用排序
 补齐完成后自动生效——不再有秒级卡顿。性能口径（首屏 vs 全量 stat+排序）见
 `docs/bench.md`，两套基线不混算。
 
-## 10. 远端（SFTP / FTP / WebDAV）
+## 10. 远端（SFTP / FTP / WebDAV / 手机 adb / MTP）
 
 ```
 :remote                         打开远端配置列表（配置管理）
@@ -520,12 +520,21 @@ j/k/↑/↓=导航  space=切换升降序  enter=应用排序
 
 ### 远端列表（配置管理）
 
-`:remote` 无参进入焦点栏内的**远端配置列表**（不是连接后浏览），合并三个来源：
+`:remote` 无参进入焦点栏内的**远端配置列表**（不是连接后浏览），合并三个配置来源：
 `remotes.toml` 显式配置（`toml`）、`~/.ssh/config` 裸 `Host` 别名（`ssh`）、
-`:remote user@ip` 产生的会话内临时连接（`temp`）。同名按 `toml > ssh > temp` 去重，
-`temp` 优先级最低、不持久化；列对齐目录列表：名称（别名，无别名显示 IP）、
-来源列（原大小列）、IP 列（原日期列），不显示大小与日期。完整行为见
-[REMOTE-CONTRACT.md](REMOTE-CONTRACT.md)。
+`:remote user@ip` 产生的会话内临时连接（`temp`），并按 `toml > ssh > temp > adb > mtp` 去重；
+另自动发现手机来源：`adb`（`adb devices` 设备，scrcpy / 无线 adb 同理，名称取型号或 serial、
+来源列 `adb`、主机列 serial）与 Linux GVfs 下已挂载的 USB 文件传输（`mtp:host=*` 目录，
+自动取友好设备名、长路径在 `w` 详情区 `root` 显示）。自动发现条目不持久化、不可删除配置。
+列对齐目录列表：名称（别名，无别名显示 IP/主机）、来源列（原大小列）、IP 列（原日期列），
+不显示大小与日期。完整行为见 [REMOTE-CONTRACT.md](REMOTE-CONTRACT.md) §14。
+
+**手机访问要点**：① `adb` 条目在 `l`/`Enter` 后经内联连接过渡进入 `Location::Remote` VFS
+（默认根目录 `/sdcard`，回退 `/storage/emulated/0`；浏览/预览/下载/`adb push` 写入与撤销沿用远端链路；
+设备 `unauthorized` / `offline` 或本机无 `adb` 时给可读提示，不依赖 scrcpy 进程）；
+② MTP 条目在 `l`/`Enter` 后直接进入 GVfs 挂载的物理目录（本地浏览/预览/复制/删除/撤销全链路）；
+Windows / macOS 无自动 GVfs 挂载，可在 F1 表单以 `protocol = "mtp"` + `root = <挂载绝对路径>` 手工登记，
+或开启 USB 调试改用 `adb`（`remotes.toml` 支持 `protocol = "adb"|"mtp"`，仅写 `remotes.toml`）。
 
 | 状态/操作 | 按键与结果 |
 |---|---|

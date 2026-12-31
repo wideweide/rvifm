@@ -447,9 +447,11 @@ Normal `Esc` 取消、`Ctrl-C` 任意态直接取消）；⑤ `l`/`Enter` 立即
 
 ### 14.3 表单与复制（扩展 §7.1 / §6.2）
 
-- F1 协议字段新增 `adb` / `mtp`：`adb` 的 `host` 填 serial（`user`/`port`/`key`/`strict_host_key`/`proxy_jump` 不适用，写入时忽略），
-  `root` 可选；`mtp` 的 `root` 填挂载绝对路径（`host`/`port`/`user`/`key` 等不适用，写入时忽略）。
-- 仅保存至 `remotes.toml`；勾选 `~/.ssh/config` 时提示该来源不支持手机协议。
+- F1 协议字段新增 `adb` / `mtp`（协议仅接受 `sftp` / `ftp` / `webdav` / `adb` / `mtp`，非法值给可读错误）：
+  `adb` 的 `host` 填 serial（`user`/`port`/`key`/`strict_host_key`/`known_hosts` 不适用，写入时忽略），`root` 可选；
+  `mtp` 的 `root` 必填挂载绝对路径（`port`/`user`/`key`/`strict_host_key`/`known_hosts` 不适用，写入时忽略；
+  `host` 保留为占位以满足 remotes.toml 解析要求，连接以 `root` 为准）。
+- 仅保存至 `remotes.toml`；勾选 `~/.ssh/config` 时给可读错误「手机 adb/mtp 协议仅支持保存到 remotes.toml」。
 - `yf` 对 `adb` 生成 `adb://<serial>`、对 `mtp` 生成 `mtp://<挂载路径>`，沿用 clipboard 净化逻辑。
 
 ### 14.4 边界与人工验收
