@@ -3137,5 +3137,5 @@
 
 ## 312. REMOTE-LIST — 远端列表配置管理（见 REMOTE-CONTRACT；契约待确认后实现）
 
-- [x] RL-0 `docs/REMOTE-CONTRACT.md` 已按用户裁决更新：入口分离、三来源合并、字段与 `S` 排序、S1/S2/S3/S2'（查看区对齐 VIEW-CONTRACT）、`yy`/`yf`（按 protocol）/ `p`（按缓冲原来源预选）/ `e`、`d`/`dd` 删除配置 + `u` 全局撤销、F1 居中表单与 `:remote user@ip` 临时连接（2026-12-31 完成；仅 §13-6 `:` 口径待澄清）
-- [ ] RL-1..5 按 `REMOTE-CONTRACT` §1–§12 实现并以 TestBackend 回归覆盖 S1/S2/S3/S2'、合并优先级、来源/IP 列与排序、表单多选保存/定位、`d`/`dd` 删除与 `u` 撤销、临时连接提升，同步契约/状态栏映射/GUIDE/help 与 L0 全过（待确认：先裁决 REMOTE-CONTRACT §13-6 的 `:` 口径 A/B）
+- [x] RL-0 `docs/REMOTE-CONTRACT.md` 已按用户裁决更新：入口分离、三来源合并、字段与 `S` 排序、S1/S2/S3/S2'（查看区对齐 VIEW-CONTRACT）、`yy`/`yf`（按 protocol）/ `p`（按缓冲原来源预选）/ `e`、`d`/`dd` 删除配置 + `u` 全局撤销、F1 居中表单、`:` 屏蔽（A）与 `:remote user@ip` 临时连接（2026-12-31 完成；仅 §13-2 F1 输入键位待澄清）
+- [ ] RL-1..5 按 `REMOTE-CONTRACT` §1–§12 实现并以 TestBackend 回归覆盖 S1/S2/S3/S2'、合并优先级、来源/IP 列与排序、表单多选保存/定位、`d`/`dd` 删除与 `u` 撤销、临时连接提升，同步契约/状态栏映射/GUIDE/help 与 L0 全过（待确认：先裁决 REMOTE-CONTRACT §13-2 的 F1 文本输入键位模型）
