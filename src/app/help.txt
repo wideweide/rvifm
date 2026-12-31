@@ -170,7 +170,7 @@ rvifm 帮助（vim 风格文件管理器）
   :trash          暂存区菜单（恢复误删文件）
   :colorscheme [名]     切换主题（内置名 / 捆绑 snowwhite / 用户 TOML；默认 gruvbox-dark）
   :tutor [模块|reset <模块>]
-                  向导模式（交互教程+自验，14 模块 149 项，覆盖 63/67 条命令；
+                  向导模式（交互教程+自验，14 模块 154 项，覆盖 63/67 条命令；
                   透明放行边学边练：Ctrl+Y 掌握 Ctrl+N 记错题本 Ctrl+Q 退出；
                   进度存数据目录 tutor_progress.toml（按稳定 ID 跨版本兼容）；
                   首次无配置自动进入；80% 欢迎对话框 + 满宽背景进度条 + 修仙境界（无徽章）；
@@ -178,8 +178,20 @@ rvifm 帮助（vim 风格文件管理器）
   练习用临时沙箱 left/right 目录（真实操作、不写 frecency，可 u 撤销））
 
 == 远端（SFTP） ==
-  :remote <名>    进入远端（~/.ssh/config 别名 + remotes.toml 覆盖）
-  :remote         列出全部远端；远端内 dd/yy/p/P/:mkdir/:find/:grep 同本地
+  :remote         打开远端配置列表（S1 搜索 / S2 Normal / S3 Visual；
+                  合并 remotes.toml、~/.ssh/config Host 与会话内 temp，
+                  TOML 覆盖同名 ssh，temp 优先级最低且不持久化）；
+                  列为 名称（别名或 IP）/来源/IP，默认 name↑；
+                  列表键：j/k/gg/G/数字前缀、/ 搜索、v/t/J/K、w 详情+Tab
+                  切焦（详情区对齐 VIEW 查看区）、S 排序（n/N 名称、i/I IP、
+                  p/P 端口、s/S 来源；小写升序大写降序）、l/Enter 进入 VFS、
+                  e 编辑、yy 内部复制配置、yf 按 protocol 复制链接、
+                  p 按缓冲预填新增、d/dd 删除本地配置（确认）、u 撤销、
+                  h/Esc 退出；: 在列表内屏蔽
+  :remote <名>    进入已配置远端（~/.ssh/config 别名 + remotes.toml 覆盖）
+  :remote <user>@<ip>[:port]  临时连接并直接进入远端 VFS（登记会话内 temp；
+                  可在远端列表按 e 选择保存目标提升为持久配置）
+  远端内 dd/yy/p/P/:mkdir/:find/:grep 同本地
   :docker         列出全部 Docker 容器（常规加载，运行中 + 已停止）并选择进入
   :docker regular / --regular  常规加载当前用户上下文容器列表
   :docker sudo / --sudo        通过 sudo 读取 root 侧容器列表（需密码时提示）

@@ -27,7 +27,7 @@ rvifm --help                 # 命令行帮助
 
 > 安装提示：GitHub Release 为 1.7.0；crates.io 版本滞后（1.6.0），最新功能请用 Release 归档。
 
-> **新手推荐**：直接输入 `:tutor` 进入向导模式——**14 个模块 149 项，覆盖 63/67 条命令（94.0%）**（核心导航/文件操作/搜索/选择批量/marks/标签历史/视图排序/
+> **新手推荐**：直接输入 `:tutor` 进入向导模式——**14 个模块 154 项，覆盖 63/67 条命令（94.0%）**（核心导航/文件操作/搜索/选择批量/marks/标签历史/视图排序/
 > 归档/运维/命令行/剪贴板 git/远端）。面板显示期间练习键照常可用（透明放行）：
 > **Ctrl+Y**=掌握、**Ctrl+N**=未掌握（错题本下次优先复习）、**Ctrl+Q**=退出。
 > 进度保存在本地（按稳定 ID，忽略版本变更中移除/改名的条目）；首次打开且未读取到
@@ -513,9 +513,28 @@ j/k/↑/↓=导航  space=切换升降序  enter=应用排序
 ## 10. 远端（SFTP / FTP / WebDAV）
 
 ```
-:remote <名>     进入远端（~/.ssh/config 别名 + remotes.toml 覆盖）
-:remote          列出全部远端
+:remote                         打开远端配置列表（配置管理）
+:remote <名>                     进入已配置远端 VFS
+:remote <user>@<ip>[:port]      临时连接并直接进入远端 VFS
 ```
+
+### 远端列表（配置管理）
+
+`:remote` 无参进入焦点栏内的**远端配置列表**（不是连接后浏览），合并三个来源：
+`remotes.toml` 显式配置（`toml`）、`~/.ssh/config` 裸 `Host` 别名（`ssh`）、
+`:remote user@ip` 产生的会话内临时连接（`temp`）。同名按 `toml > ssh > temp` 去重，
+`temp` 优先级最低、不持久化；列对齐目录列表：名称（别名，无别名显示 IP）、
+来源列（原大小列）、IP 列（原日期列），不显示大小与日期。完整行为见
+[REMOTE-CONTRACT.md](REMOTE-CONTRACT.md)。
+
+| 状态/操作 | 按键与结果 |
+|---|---|
+| S1 Search | `/` 输入 query 实时过滤（名称/IP/来源/user），`↑↓` 导航，`Enter` 进入高亮远端 VFS，`Esc` 保留 query 进 S2，`Ctrl-C` 退出 |
+| S2 Normal | `j/k`/`gg/G`/`Ctrl-d`/`Ctrl-u`/数字前缀导航；`v` 进 S3 Visual、`t` 标记、`J/K` 连续标记；`S` 排序弹窗（`n/N` 名称、`i/I` IP、`p/P` 端口、`s/S` 来源，小写升序大写降序，默认 `name↑`）；`w` 开关只读配置详情、`Tab` 切进详情区（对齐 VIEW 查看区：`/` 详情内搜索、`n/N`、`:N`、`yy`/`v`+`y`、`z M`/`zz`）；`l`/`Enter` 进入远端 VFS；`h`/`Esc` 退出（有选区时 `Esc` 先清选区） |
+| 复制与新增 | `yy` 内部复制配置快照（会话内跨 tab，不污染文件 yank）；`yf` 按条目 `protocol` 复制 `sftp://`/`ftp://`/`webdav://` 完整链接；`p` 打开居中新增表单（有缓冲则预填并按原来源预选目标，否则空白新增） |
+| 编辑与保存 | `e` 编辑当前条目。表单**文本输入优先**：字段区所有字符（含 `j/k`）直接输入，`↑↓`/`Tab` 切字段、`←→` 移文本光标；`Tab` 到目标区后 `j/k` 移动、`Space` 勾选 `remotes.toml` 与/或 `~/.ssh/config`（可多选）；`Enter` 保存并定位到新条目，`Esc` 取消；口令不写入配置 |
+| 删除与撤销 | `d`/`dd`（含 Visual/tags 选集）打开确认框删除**本地配置条目**（不影响远端服务器文件）；保存与删除均入全局撤销栈，`u` 逆序撤销（批量删除/双目标保存各一条记录） |
+| 临时连接 | `:remote <user>@<ip>[:port]` 直接连接并登记 `temp` 行（名称显示 IP、不持久化），按 `e` 选择保存目标即可提升为持久配置；`:` 在远端列表内屏蔽 |
 
 远端协议由 `remotes.toml` 的 `protocol` 字段决定：`"sftp"`（缺省）、`"ftp"`、`"webdav"`。
 FTP/WebDAV 纯 std 实现，口令经 AskPass 注入不落盘。
@@ -746,7 +765,7 @@ rvifm 只**检测并提示**，不会替你修改 tmux 状态、执行 `tmux set
 | 跳转 | `o` `:j/:J` `:recent`（Recent 模式） `M`（切换排序） `'{字符}` `m{字符}` `:bmark` 族 `:cmdmark` |
 | 标签/历史 | `:tabnew` `gt/gT` `:tabmove` `:histprev` `:histnext` `:history` |
 | 归档/对比/作业 | `:archive` `:compare` `dp/do` `:jobs` `:trash` |
-| 远端 | `:remote` |
+| 远端列表 | `:remote` `S` `e` `p` `yy` `yf` `d`/`dd` `u` `w`；`:remote user@ip` 临时连接 |
 | 其他 | `s`（shell）`:!<cmd>` `gi` `:q` `:help` `Esc` |
 
 ## 13. 命令速查表
@@ -762,7 +781,7 @@ rvifm 只**检测并提示**，不会替你修改 tmux 状态、执行 `tmux set
 | `:bmark` `:bmarks` `:bmgo` `:delbmarks` | 书签族（TUI `:keyword` 已移除，路径书签统一 `:bmark`；CLI `record --keyword`/shell `M` 仍可用） |
 | `:tabnew` `:tabclose` `:tabmove` | 标签管理 |
 | `:sort` `:tree` `:view` `:colorscheme` | 视图控制 |
-| `:remote` | SFTP |
+| `:remote` | 远端列表配置管理 / `:remote <名>` 进入 VFS / `:remote user@ip` 临时连接（SFTP / FTP / WebDAV） |
 | `:jobs` `:trash` `:file` `:history` | 任务 / 暂存区 / 文件关联程序菜单（`[opener]`/`[open]`；`arg` 直执行；菜单浮窗仅覆盖自身、边框外保留原界面；详情见 Ctrl-G）/ 历史 |
 | `:binary` / `:hex` | 显式以 hex 完整视图打开当前物理文件 |
 | `:!` `s` `gi` | 外部命令 / shell / git TUI |

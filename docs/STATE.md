@@ -4,14 +4,15 @@
 
 - **更新时间**：2026-12-31（新增 `docs/REMOTE-CONTRACT.md` 远端列表契约，待用户确认 §13 后实现）
 - **完成口径**：任务列表清空指 `docs/TASKS.md` 中全部任务勾选或明确 `deferred`（AGENTS §3 停止条件 4）；此时输出收尾报告并停止，不自动 bump/tag/Release/publish（SPEC REL-8）。M0–M126 及此前维护批次已完成关闭；**v1.7.0 已发布（GitHub Release 三 musl 归档 + SHA256SUMS，2026-12-25；crates.io 仍停 1.6.0）**。
-- **当前阶段**：**REMOTE-LIST 实现中（4/5）**（M0–M126、TOML-HL、I18N-RT 5/5、TUTOR-COVER 5/5、I18N-NAV、I18N-EXPAND 6/6、I18N-AUDIT 1/1 均已关闭，详见 TASKS / NOTES / git log）。
-- **已完成**：REMOTE-CONTRACT-0、REMOTE-LIST-1（列表/三来源合并/列/`S` 排序）、REMOTE-LIST-2（S1/S2/S3/S2'、Visual/tags、`w` 详情区、`yy`/`yf`）、REMOTE-LIST-3（F1 表单、`p`/`e`、多选保存、删除与撤销）、REMOTE-LIST-4（`:remote user@ip` 临时连接与提升）；此前 TOML-HL-1、CMD-UX-A + B1/B2/B3、ANDROID-TERMUX-1、I18N-RT 1–5、TUTOR-COVER 1–5（14 模块 149 项、63/67=94.0%）、I18N-NAV、I18N-EXPAND 1–6、I18N-AUDIT-1；最近全量 L0 1394 lib + 14 CLI + harness 十六条。
-- **当前任务**：`REMOTE-LIST-5` 同步 i18n / tutor / GUIDE / help.txt / 契约与验收文档。
-- **下一步**：核对 i18n 资源、tutor 条目、GUIDE 与 help.txt 并补齐远端列表说明，跑全量 L0 后提交。
+- **当前阶段**：**REMOTE-LIST 全部完成（1 契约 + 5 实现任务）**（M0–M126、TOML-HL、I18N-RT 5/5、TUTOR-COVER 5/5、I18N-NAV、I18N-EXPAND 6/6、I18N-AUDIT 1/1 均已关闭，详见 TASKS / NOTES / git log）。
+- **已完成**：REMOTE-CONTRACT-0、REMOTE-LIST-1…5（远端列表全流程 + i18n/tutor/手册同步，14 模块 154 项、63/67=94.0%）；此前 TOML-HL-1、CMD-UX-A + B1/B2/B3、ANDROID-TERMUX-1、I18N-RT 1–5、TUTOR-COVER 1–5、I18N-NAV、I18N-EXPAND 1–6、I18N-AUDIT-1；最近全量 L0 见本文件门禁行。
+- **当前任务**：无自动可执行任务（TASKS 全部勾选或明确 deferred）。
+- **下一步**：按 AGENTS §3 停止条件 4 输出收尾报告并停止，不发版；真实终端/TUI 人工复验可随时补做；英文派生文档滞后提醒见下。
 - **阻塞项**：无需求阻塞；自动化环境无真实 Docker daemon / 真实终端，相关验收按人工 deferred 记录。
 - **预算**：控制原则见 AGENTS §3（一轮一任务、只注入相关 SPEC 片段、同一任务 3 轮不过验收即 deferred、预算不足时按 MDO 落地并暂停）。
-- **最近 L1 CI**：main run `52882903194`（`3a0ae5f`）排队/未核对；此前 `52879458873` 的 `test (windows-latest)` / `test (macos-latest)` 失败（按 §6.2 异步记录，不阻塞）。
-- **L0 本地门禁**：`scripts/l0.sh` 全过（fmt / clippy -j 4 / build -j 4 / `CARGO_INCREMENTAL=0 cargo test -j 4 -- --test-threads=1`：1394 lib + 14 CLI / `--version`·`--help` / harness 十六条）；后台与纯文档例外见 AGENTS §6.1。
+- **最近 L1 CI**：main run `52908386606`（`f16d1f3`）进行中/未核对；此前 `52903588273` 的 `test (windows-latest)` / `test (macos-latest)` 失败（按 §6.2 异步记录，不阻塞）。
+- **L0 本地门禁**：`scripts/l0.sh` 全过（fmt / clippy -j 4 / build -j 4 / `CARGO_INCREMENTAL=0 cargo test -j 4 -- --test-threads=1`：1394 lib + 14 CLI / `--version`·`--help` / harness 十六条；`doc_metrics.py` 14 模块 154 项、63/67=94.0%）；后台与纯文档例外见 AGENTS §6.1。
+- **英文派生文档提醒**：`README.en.md` / `GUIDE.en.md` 等基线 `6bdcebb` 落后于当前 HEAD，中文侧新增远端列表与 154 项 tutor；按 AGENTS §「发布前检查」未自动翻译——英文文档滞后于当前 HEAD，是否发起 I18N-TRANSLATE 任务？
 
 ## 人工 deferred（不阻塞，可随时补验）
 

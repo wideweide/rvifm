@@ -2927,4 +2927,4 @@
 - [x] REMOTE-LIST-2 实现 S1/S2/S3/S2' 状态机、列表导航/搜索/Visual/tags、`w` 详情查看区与 `yy`/`yf`（见 REMOTE-CONTRACT §4–§6；2026-12-31 完成：`PreviewNav` 同源详情区、`yy` 会话内跨 tab 缓冲、`yf` 按 protocol；`p`/`e` 随 F1 表单在 REMOTE-LIST-3 落地，1385 lib + 14 CLI）
 - [x] REMOTE-LIST-3 实现 F1 居中表单、`p`/`e` 入口、保存目标多选、保存后定位与 `d`/`dd` 删除 + `u` 撤销（见 REMOTE-CONTRACT §7、§10；2026-12-31 完成：文本输入优先 9 字段表单、行级 TOML/ssh config 写入/删除、全局撤销栈 `UndoableOp::RemoteConfig`，1393 lib + 14 CLI）
 - [x] REMOTE-LIST-4 实现 `:remote user@ip` 临时连接、列表 `temp` 条目与提升为持久配置（见 REMOTE-CONTRACT §9；2026-12-31 完成：`parse_temp_remote_spec` 解析 `user@host[:port]`/`[ipv6]:port`，会话内 `remote_temp_entries` 不持久化，`e`/`yy`→`p` 提升复用表单；1394 lib + 14 CLI）
-- [ ] REMOTE-LIST-5 同步 STATUSLINE/SPEC/GUIDE/ACCEPTANCE/AGENTS/help 与 L0 回归（见 REMOTE-CONTRACT §12）
+- [x] REMOTE-LIST-5 同步 i18n/tutor（14 模块 154 项）、GUIDE/help.txt/README/COMPARISON 与验收文档（见 REMOTE-CONTRACT §12；2026-12-31 完成：更新过时 `remote_list` 教程并补 5 项远端列表条目、状态栏映射与 AGENTS §1/§2 已先行同步，L0 全过）

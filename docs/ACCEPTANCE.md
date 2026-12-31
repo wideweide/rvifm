@@ -3142,4 +3142,4 @@
 - [x] RL-2 S2 Normal / S3 Visual / S2' 详情查看区对齐：`v` Visual、`t` 标记、`J`/`K`、两段式 `Esc`、`w` 开关与 `Tab` 切焦（`PreviewNav` 同源 `/` 搜索、`n/N`、`:N`、`yy`/`v`+`y`、`z M`/`zz`）；`yy` 会话内跨 tab 缓冲、`yf` 按 protocol 生成 URL；状态栏 `REMOTE VISUAL` / `REMOTE VIEW` 与选中/标记反馈（TestBackend + L0 1385 lib + 14 CLI，2026-12-31 完成）
 - [x] RL-3 F1 居中表单（文本输入优先，`j/k` 仅目标区、`Space` 勾选）与 `p`/`e` 入口；`remotes.toml` + `~/.ssh/config` 多选保存（行级编辑保留其它条目与注释）、保存后定位新条目；`d`/`dd` 删除配置（确认框，仅本地配置）与 `u` 逆序撤销（全局撤销栈，批量删除/双目标保存各一条记录）（TestBackend + L0 1393 lib + 14 CLI，2026-12-31 完成）
 - [x] RL-4 `:remote <user>@<host>[:<port>]` 直接进入远端 VFS 并登记会话内 `temp` 条目（名称显示 host、不持久化）；`:remote <host>[:port]` 仅在无同名持久条目时按临时连接；`temp` 可通过 `e` 或 `yy`→`p` 提升为持久配置（TestBackend + L0 1394 lib + 14 CLI，2026-12-31 完成）
-- [ ] RL-5 同步 i18n / tutor / GUIDE / help.txt / ACCEPTANCE / STATUSLINE / AGENTS / SPEC 与 L0 全过（待验）
+- [x] RL-5 i18n/tutor/手册同步：`assets/tutor/remote_sftp.toml` 更新过时 `remote_list` 并补排序/表单/复制/删除撤销/临时连接 5 项（14 模块 154 项，`src/i18n.rs` 与 `src/tutor.rs` 断言同步）；`src/app/help.txt`、`docs/GUIDE.md` §10 与键位/命令速查表、`README.md`、`docs/COMPARISON.md` 已补远端列表；`STATUSLINE-CONTRACT` §3、`AGENTS.md` §1/§2、`SPEC` REMOTE-LIST 段、L0 全过（2026-12-31 完成）

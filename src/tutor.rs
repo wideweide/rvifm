@@ -548,11 +548,12 @@ mod tests {
         // SCOPE-3：+1（search_filter 增「标记后 :grep 只检索选中项」条目）= 128；
         // ARCHIVE-DOC：+1（archive_ops 增 archive_index 查看/清理索引条目）= 129。
         // TUTOR-FILL：+18（按 TUTOR-AUDIT 差距表补齐搜索视图/命令 S4/列表通用/归档索引/Recent/查看器等）= 147。
-        // TUTOR-COMMAND-COVER：+2（`:docker`、`:thumbs` 两条真实命令缺口）= 149。
+        // TUTOR-COMMAND-COVER：+2（`:docker`、`:thumbs` 两条真实命令缺口）= 149；
+        // REMOTE-LIST-5：+5（远端列表排序/表单/复制/删除撤销/临时连接）= 154。
         let modules = builtin_modules();
         assert_eq!(modules.len(), 14, "模块数应为 14");
         let total: usize = modules.iter().map(|m| m.items.len()).sum();
-        assert_eq!(total, 149, "导师条目总数应为 149");
+        assert_eq!(total, 154, "导师条目总数应为 154");
     }
 
     #[test]
