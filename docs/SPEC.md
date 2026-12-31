@@ -5267,6 +5267,18 @@ append_rules = [
 
 **OUT_OF_SCOPE**：不新增运行时动态语言枚举或外部 `--help` 解析；不改变 `:lang` 热切换与持久化语义。
 
+## SORT-HINT-CLEAN-1 — 移除中段 `[sort: ...]` 并右段显示多字段排序（2026-12-31 用户裁决；见 STATUSLINE-CONTRACT §2/§5 / NOTES）
+
+**背景**：Normal 模式中段常驻渲染 `&tab.sort`（恒为左 pane），切标签后与焦点栏不一致、右栏聚焦时给出错误排序，且不受 MSG-TTL 过期；右段 `statusline_sort_prefix` 已按焦点栏统一显示排序，但仅含首字段。
+
+**MUST**
+
+1. **SHC-1 移除中段常驻排序**：删除 Normal 模式中段 `[sort: {field} {asc|desc}]` 渲染；不恢复为常驻左栏提示，排序结果提示仍由既有 `SM` / `:sort` 的瞬时 `msg` 承担（MSG-TTL 3 秒自动消失）。
+2. **SHC-2 右段补多字段排序**：`statusline_sort_prefix` 用 `tab.focused_sort()` 的全部字段渲染紧凑多字段（如 `name↑,ext↓`），无显式排序仍为 `name↑`；frecency/recent 面板指示不变；pane 标题栏仍显示首字段（STATUSLINE-CONTRACT §2）。
+3. **SHC-3 契约与回归**：同步 `STATUSLINE-CONTRACT.md` §5、`NOTES.md`；补右段多字段/焦点栏切换与中段无 `[sort: ...]` 回归，L0 全过。
+
+**OUT_OF_SCOPE**：不在中段恢复任何常驻排序文案；不改变排序规则、`:sort` 参数与 pane 标题栏语义。
+
 ## GREP-PARENT-1 — `..` 行允许只读搜索（2026-12-31 用户反馈蒸馏；待确认）
 
 **背景（现状核对）**：`src/app/exec.rs:4007-4021` 的 `..` 行统一守卫在命令分派前拒绝 `grep`/`find` 等未列入白名单的命令，产生 `` `..` 行仅导航（j 向下离开）: grep ``；而实际检索根 `physical_base` / `scope::grep_scope` (`src/app/exec.rs:2652-2666`、`src/app/scope.rs:64-82`) 本就指向焦点栏**当前目录**，不会递归上级。既有契约 `SEARCH-CONTRACT.md` §1.1、`SPEC` SCOPE-1 / FEAT-2、`ACCEPTANCE` SC-5 与测试 `scope1_grep_parent_row_is_never_a_search_root` 明确固化了「`..` 行拒绝 `:grep`」。

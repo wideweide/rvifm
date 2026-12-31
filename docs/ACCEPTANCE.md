@@ -3180,3 +3180,8 @@
 
 - [x] I18N-LANG-ARGS-1 `:lang` 的 S4 参数面板直接列出 `zh-CN` / `en-US` / `auto` 三项及各自描述，无外部 `--help` 依赖，不改变热切换与持久化（`i18n_lang_args_1_s4_schema_lists_three_options`；2026-12-31 完成）
 - [x] I18N-LANG-ARGS-2 静态 Schema 与 `build_arg_state("lang", false)` 回归通过，L0 全过（1400 lib + 14 CLI；2026-12-31 完成）
+
+## 319. SORT-HINT-CLEAN-1 — 移除中段 `[sort: ...]` 并右段补多字段（见 SPEC SORT-HINT-CLEAN-1 / STATUSLINE-CONTRACT §5）
+
+- [ ] SHC-1 Normal 模式中段不再常驻 `[sort: ...]`，`SM`/`:sort` 结果反馈仍按 MSG-TTL 3 秒消失（待验）
+- [ ] SHC-2 状态栏右段按焦点栏显示紧凑多字段排序（如 `name↑,ext↓`），无显式排序 `name↑`，frecency/recent 与 pane 标题栏不变；回归与 L0 全过（待验）

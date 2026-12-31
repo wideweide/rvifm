@@ -2963,3 +2963,8 @@
 
 - [x] I18N-LANG-ARGS-1 文档先行：SPEC / COMMAND-CONTRACT §5 登记 `zh-CN` / `en-US` / `auto` 三候选与描述，并在 NOTES 记录 CONFIRM 结论（见 SPEC I18N-LANG-ARGS-1；2026-12-31 完成）
 - [x] I18N-LANG-ARGS-2 `CMD_ARG_SCHEMAS` 补 `lang` 三参数及描述、S4 回归与 L0（见 SPEC I18N-LANG-ARGS-1；2026-12-31 完成：1400 lib + 14 CLI）
+
+## SORT-HINT-CLEAN-1 — 移除中段 `[sort: ...]` 并右段补多字段（2026-12-31 用户裁决；见 SPEC / STATUSLINE-CONTRACT §5）
+
+- [x] SORT-HINT-CLEAN-1-1 文档先行：SPEC / STATUSLINE-CONTRACT §5 / NOTES / ACCEPTANCE 登记去除中段常驻与右段多字段（见 SPEC SHC-1..3；2026-12-31 完成）
+- [ ] SORT-HINT-CLEAN-1-2 删除中段 `[sort: ...]`、扩展 `statusline_sort_prefix` 为多字段并补回归与 L0（见 SPEC SHC-1..3；待执行）
