@@ -5337,3 +5337,25 @@ MTP 仅自动发现 GVfs 已挂载目录，不自行调用 `gio mount` / FUSE / 
 macOS MTP 挂载、手机端 root/提权、在 MTP 自动挂载点之外写 FUSE 守护进程、改变既有 `toml`/`ssh`/`temp` 连接语义。
 
 **门禁**：L0 全过；`REMOTE-CONTRACT` §14 有 TestBackend/纯函数回归；不自动发版。
+
+## I18N-TRANSLATE — 用户发起的 i18n 资源与 tutor 英译同步（2026-12-31 用户指令；见 NOTES 同名节）
+
+**背景**：用户明确发起「同步翻译 i18n，更新 tutor，注意读取最新代码及文档进度」。当前基线 HEAD `b5b7cf0`：
+`locales/tutor.en-US.toml` 仅 15/154 项（其余缺译回退中文）、`locales/ui.en-US.toml` 与最新 `help.txt` 远端分组不一致、
+7 份 `*.en.md` 派生文档基线多数停在 `6bdcebb`/`92d0630`/`262902c`，仍含旧 `[ui] language`、旧 tutor 统计（149 项 / 63/67）且未覆盖远端列表与手机 adb/MTP 支持。
+
+**MUST**
+
+1. **IT-1 文档先行**：SPEC / NOTES / TASKS / ACCEPTANCE §322 登记任务范围、基线 `b5b7cf0` 与审校口径（见 I18N §6）。
+2. **IT-2 tutor 全量英译**：`locales/tutor.en-US.toml` 补齐 14 模块名/说明、`[guide]` 10 键与全部 **154 项** `prompt`/`expected`；
+   稳定 ID、顺序与 `requires` 不变，缺译回退链仍保留；补断言验证 `en-US` 覆盖全部 154 项且不出现裸 key。
+3. **IT-3 UI 资源与英文派生文档同步**：`locales/ui.zh-CN.toml` / `ui.en-US.toml` 同步最新 `help.txt` 远端分组与 27 键；
+   `README.en.md`、`GUIDE.en.md`、`CHANGELOG.en.md`、`docs/COMPARISON.en.md`、`docs/CONTRACT-MATRICES.en.md`、
+   `docs/SPEC.en.md`、`CONTRIBUTING.en.md` 对齐最新中文事实源与代码（含 `:lang`、远端列表、手机 adb/MTP、`SORT-HINT-CLEAN`、`MSG-TTL`、`I18N-LANG-ARGS` 等），
+   头部基线统一更新为本批起点 `b5b7cf0`，版本号保持 `1.7.0`；`harness_check` R16 与 L0 全过。
+4. **IT-M 人工审校 deferred**：英文译文由 Agent 出初稿、用户审校后合并（AGENTS §「发布前检查」）；英文派生文档不作为验收依据。
+
+**SIMPLIFIED**：`src/app/help.txt` 与硬编码状态消息仍保持中文唯一事实源，不做全量 TUI 文案外置（沿用 I18N-RT 最小集边界）。
+
+**OUT_OF_SCOPE**：不翻译 harness 文档（AGENTS / SPEC / TASKS / ACCEPTANCE / STATE / NOTES / PLAN / REVIEW / 契约全文）、
+不动 `docs/JOURNEY.md` / `docs/AI-COST-CASE.md`、不触发版本 bump/tag/Release/publish、不把英文派生文档作为行为验收依据。

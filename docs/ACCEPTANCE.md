@@ -3200,3 +3200,10 @@
 - [x] PR-3 F1 表单与 `remotes.toml` 支持 `protocol = "adb"|"mtp"` 与 `root` 手工登记（协议白名单、手机协议仅写 TOML、过滤不适用字段，mtp 必填 root）、`yf` 生成 `adb://<serial>` / `mtp://<挂载路径>`、来源排序 `toml < ssh < temp < adb < mtp`；既有 `e`/`p`/`d`/`dd`/`u` 与 S1/S2/S3 语义零变化（3 项回归 + L0 1424 lib + 14 CLI，2026-12-31 完成）
 - [x] PR-4 注入假 `adb` 传输、假 `adb devices` 输出与假 GVfs 目录的纯函数/TestBackend 回归，覆盖发现、排序、进入 VFS / 物理目录、表单写入与错误分支；同步 REMOTE-CONTRACT §14 / GUIDE §10 / help.txt；L0 全过（2026-12-31 完成，共 17 项相关回归）
 - [ ] PR-M 真实 Android 手机 USB adb / 无线 adb / scrcpy 会话 / MTP 文件传输及 Windows/macOS 差异人工验收 deferred（可自动部分已由 PR-1..4 覆盖）
+
+## 322. I18N-TRANSLATE — 用户发起的 i18n 资源与 tutor 英译同步（见 SPEC I18N-TRANSLATE / NOTES 同名节）
+
+- [x] IT-1 文档先行：范围、基线 `b5b7cf0` 与用户审校口径已登记（2026-12-31 完成）
+- [ ] IT-2 `locales/tutor.en-US.toml` 覆盖 14 模块名/说明、10 guide 键与全部 154 项 `prompt`/`expected`，稳定 ID/顺序不变、无裸 key；`locales/ui.*.toml` 27 键与最新 `help.txt` 远端分组一致，补英译覆盖断言（待确认）
+- [ ] IT-3 `README.en.md` / `docs/GUIDE.en.md` / `CHANGELOG.en.md` / `docs/COMPARISON.en.md` / `docs/CONTRACT-MATRICES.en.md` / `docs/SPEC.en.md` / `CONTRIBUTING.en.md` 对齐最新中文与代码（`:lang`、远端列表、手机 adb/MTP、排序/提示清理等），基线统一 `b5b7cf0`、版本 `1.7.0`；R16 与 L0 全过（待确认）
+- [ ] IT-M 英文译文用户审校人工 deferred

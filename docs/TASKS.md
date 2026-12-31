@@ -2983,3 +2983,10 @@
 - [x] PHONE-REMOTE-3 实现 Linux GVfs MTP 挂载点自动发现与友好别名、`mtp` 来源列与 `l`/`Enter` 直接打开 `Location::Physical`（见 SPEC PR-2 / REMOTE-CONTRACT §14.1–§14.2；2026-12-31 完成：`src/remote/mtp.rs` 扫描 `$XDG_RUNTIME_DIR/gvfs` / `/run/user/<UID>/gvfs` / `~/.gvfs` 下 `mtp:host=*`，解码友好名并优先 `gio info` 显示名，`exec::enter_mtp_physical` 直接进入挂载物理目录，3 项回归，L0 1421 lib + 14 CLI）
 - [x] PHONE-REMOTE-4 F1 表单与 `remotes.toml` 支持 `protocol = "adb"|"mtp"`、`yf` 链接与来源排序扩展，同步契约/tutor 外文档与 L0（见 SPEC PR-3/PR-4 / REMOTE-CONTRACT §14.3；2026-12-31 完成：协议白名单与手机协议仅写 TOML、`apply_edit_toml` 过滤不适用字段、`url_for_item` 生成 `adb://`/`mtp://`、来源排序 `toml<ssh<temp<adb<mtp`，GUIDE §10/help.txt 同步，3 项回归，L0 1424 lib + 14 CLI）
 - [ ] PHONE-REMOTE-M 真实 Android 手机（USB/wireless adb、scrcpy 会话、MTP 文件传输）人工验收 deferred（可自动部分已由 PHONE-REMOTE-1..4 覆盖）
+
+## I18N-TRANSLATE — 用户发起的 i18n 资源与 tutor 英译同步（2026-12-31 用户指令；见 SPEC 同名节）
+
+- [x] I18N-TRANSLATE-1 文档先行：SPEC / NOTES / TASKS / ACCEPTANCE §322 登记范围、基线 `b5b7cf0` 与审校口径（见 SPEC IT-1；2026-12-31 完成）
+- [ ] I18N-TRANSLATE-2 `locales/tutor.en-US.toml` 全量英译（14 模块 + 10 guide 键 + 154 项 prompt/expected），同步 `locales/ui.*.toml` 远端帮助分组与覆盖断言（见 SPEC IT-2/IT-3）
+- [ ] I18N-TRANSLATE-3 同步 7 份 `*.en.md` 派生文档至最新中文/代码与基线 `b5b7cf0`，R16 与 L0 全过（见 SPEC IT-3）
+- [ ] I18N-TRANSLATE-M 英文译文用户审校人工 deferred（可自动部分已由 IT-2/IT-3 覆盖）

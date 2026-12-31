@@ -6015,3 +6015,10 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 **PHONE-REMOTE-3 落地（2026-12-31）**：新增 `src/remote/mtp.rs`——扫描 `$XDG_RUNTIME_DIR/gvfs`、`/run/user/<UID>/gvfs`、`HOME`/`USERPROFILE` 下 `.gvfs` 的 `mtp:host=*` 目录，`friendly_name_from_dir` 做百分号解码并去掉末尾疑似序列号 token（≥6 字符且含数字），可选 `gio info -a standard::display-name` 优先；列表来源 `mtp`、名称友好别名、主机列短目录名、详情区 `root` 展示完整挂载路径。`exec::enter_mtp_physical` 直接 `Tab::navigate_to(Location::Physical)` 复用本地目录全链路，`enter_remote_by_name` 与远端列表 `l`/`Enter` 共用；路径失效给可读错误。跨平台未使用 `cfg(unix)`，避免平台敏感 CI 差异。3 项回归，L0 1421 lib + 14 CLI + harness 十六条全绿。
 
 **PHONE-REMOTE-4 落地与批次关闭（2026-12-31）**：`remote_form::to_edit` 增加协议白名单（`sftp`/`ftp`/`webdav`/`adb`/`mtp`）、手机协议仅允许 `remotes.toml` 目标、mtp 必填 `root`；`config_write::apply_edit_toml` 对手机协议仅写适用字段（`host` 保留占位以满足 `load_remotes_toml`），抽出纯函数 `parse_remotes_toml` 供单测；`RemoteListState::url_for_item` 为 adb/mtp 生成 `adb://<serial>` 与 `mtp://<挂载路径>`；来源排序 `toml < ssh < temp < adb < mtp` 由 `RemoteSource::rank` 统一。同步 `REMOTE-CONTRACT` §14.3、`GUIDE.md` §10、`src/app/help.txt`；踩坑：`FormState::cursor` 是行号、`pos` 是行内字符位置，写表单测试须区分二者。共 17 项相关回归，L0 1424 lib + 14 CLI + harness 十六条全绿；PR-M 真实手机与 Windows/macOS 差异人工验收 deferred。
+
+### 2026-12-31 I18N-TRANSLATE — 用户发起的 i18n 与 tutor 同步（文档先行）
+
+- **来源**：用户明确指令「同步翻译 i18n，更新 tutor：注意读取最新代码及文档进度」，属 AGENTS §「发布前检查」的手动发起翻译任务（非自动发版流程）。
+- **最新进度核对（HEAD `b5b7cf0`）**：`locales/ui.zh-CN.toml` / `ui.en-US.toml` 各 27 键一致，但中文 `help.txt` 远端分组已改为「远端（SFTP / 手机 adb / MTP）」需同步；`locales/tutor.en-US.toml` 仅 15/134（现 154 项），缺译回退中文；7 份 `*.en.md` 基线滞后（`6bdcebb` / `92d0630` / `262902c`），且 `README.en.md` 仍写 `[ui] language`、149 项/63/67 与无手机远端；`docs/GUIDE.en.md` §10 仍为 SFTP-only。
+- **WHY 基线取 `b5b7cf0`**：本任务起点 HEAD，且 R16 要求基线 hash 为 HEAD 祖先；本批翻译与中文源同步在同一提交内完成，基线指向翻译前中文事实源。
+- **范围与边界**：英译本为派生视图、不作为验收依据；agent 出初稿、用户审校后合并；harness 文档与其它禁用目录不译；中文唯一事实源不变。
