@@ -2951,7 +2951,7 @@
 
 ## GREP-PARENT-1 — `..` 行允许只读搜索（2026-12-31 用户反馈蒸馏；待确认，见 SPEC GREP-PARENT-1）
 
-- [ ] GREP-PARENT-1-1 文档先行：确认放行范围并同步 SEARCH-CONTRACT §1.1 / SPEC SCOPE-1 / ACCEPTANCE SC-5 / NOTES（见 SPEC GREP-PARENT-1 1；待确认）
+- [x] GREP-PARENT-1-1 文档先行：裁决放行 `:grep` + `:find`，同步 SEARCH-CONTRACT §1.1 / SPEC SCOPE-1 / ACCEPTANCE SC-5 / NOTES（见 SPEC GREP-PARENT-1 1；2026-12-31 完成）
 - [ ] GREP-PARENT-1-2 调整 `..` 守卫白名单、改写回归测试并跑 L0（见 SPEC GREP-PARENT-1 2；待确认）
 
 ## MSG-TTL — 状态栏瞬时提示过期自动消失（2026-12-31 用户反馈蒸馏；待确认，见 SPEC MSG-TTL）
