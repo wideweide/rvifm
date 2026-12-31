@@ -5443,7 +5443,41 @@ pub(crate) fn exec_command_impl(state: &mut AppState, line: &str) -> Result<Exec
                     &state.remote_temp_entries,
                 ),
             }),
-            Some(name) => enter_remote_by_name(state, name),
+            Some(arg) => {
+                let known = crate::remote::config::resolve_all(
+                    &config::data_dir().join("remotes.toml"),
+                    &config::ssh_config_path(),
+                );
+                if let Some((key, entry)) =
+                    crate::remote::config::parse_temp_remote_spec(arg, &known)
+                {
+                    // REMOTE-CONTRACT §9：临时连接不持久化，仅登记会话内 temp 条目。
+                    state.remote_temp_entries.retain(|(k, _)| k != &key);
+                    state.remote_temp_entries.push((key.clone(), entry.clone()));
+                    let params = entry.to_params(&key);
+                    return match remote_connect_enter(state, &key, params) {
+                        Ok(m) => Ok(ExecOutcome::Done { msg: Some(m) }),
+                        Err(RemoteConnectErr::Fingerprint { name, params, fp }) => {
+                            Ok(ExecOutcome::RemoteFingerprint {
+                                name,
+                                params: *params,
+                                fp,
+                            })
+                        }
+                        Err(RemoteConnectErr::Auth { name, params }) => {
+                            Ok(ExecOutcome::RemotePass {
+                                name,
+                                params: *params,
+                            })
+                        }
+                        Err(RemoteConnectErr::Other(e)) => {
+                            state.remote_temp_entries.retain(|(k, _)| k != &key);
+                            Err(e)
+                        }
+                    };
+                }
+                enter_remote_by_name(state, arg)
+            }
         },
         Some("recent") => {
             // M16 NAV-4：近期视角——全部条目按最后访问时间倒序（含会话合并）。

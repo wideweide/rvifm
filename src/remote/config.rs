@@ -403,9 +403,81 @@ pub fn resolve_all_items(
     out
 }
 
+/// REMOTE-CONTRACT §9：解析 `:remote <user>@<host>[:<port>]` 临时连接规格。
+/// 含 `@` 一律视为临时连接；不含 `@` 时仅当已知表中无同名持久条目才视为临时连接。
+/// 返回 `(列表键, RemoteEntry)`，列表键 = host（无别名）。
+pub fn parse_temp_remote_spec(
+    spec: &str,
+    known: &std::collections::BTreeMap<String, RemoteEntry>,
+) -> Option<(String, RemoteEntry)> {
+    let spec = spec.trim();
+    if spec.is_empty() {
+        return None;
+    }
+    let (user, hostport, explicit_user) = match spec.split_once('@') {
+        Some((u, h)) => {
+            let u = u.trim();
+            if u.is_empty() {
+                return None;
+            }
+            (Some(u.to_owned()), h.trim(), true)
+        }
+        None => (None, spec, false),
+    };
+    let (host, port) = if let Some(rest) = hostport.strip_prefix('[')
+        && let Some((inner, tail)) = rest.split_once(']')
+    {
+        let port = tail.strip_prefix(':').and_then(|p| p.parse::<u16>().ok());
+        (inner.to_owned(), port)
+    } else if let Some((h, p)) = hostport.rsplit_once(':') {
+        (h.to_owned(), p.parse::<u16>().ok())
+    } else {
+        (hostport.to_owned(), None)
+    };
+    if host.is_empty() || hostport.contains(':') && port.is_none() && !hostport.starts_with('[') {
+        return None;
+    }
+    if !explicit_user && known.contains_key(&host) {
+        return None;
+    }
+    Some((
+        host.clone(),
+        RemoteEntry {
+            host,
+            port,
+            user,
+            ..RemoteEntry::default()
+        },
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parse_temp_remote_spec_covers_user_host_port_and_collisions() {
+        let mut known = std::collections::BTreeMap::new();
+        known.insert(
+            "prod".to_owned(),
+            RemoteEntry {
+                host: "10.0.0.1".to_owned(),
+                ..RemoteEntry::default()
+            },
+        );
+        let (key, entry) = parse_temp_remote_spec("ops@10.0.0.7:2222", &known).unwrap();
+        assert_eq!(key, "10.0.0.7");
+        assert_eq!(entry.host, "10.0.0.7");
+        assert_eq!(entry.port, Some(2222));
+        assert_eq!(entry.user.as_deref(), Some("ops"));
+        let (_, entry) = parse_temp_remote_spec("[::1]:2200", &known).unwrap();
+        assert_eq!(entry.host, "::1");
+        assert_eq!(entry.port, Some(2200));
+        assert!(parse_temp_remote_spec("prod", &known).is_none());
+        assert!(parse_temp_remote_spec("ops@prod", &known).is_some());
+        // 持久条目的 host 与别名不同：按 host 连接视为临时连接（不覆盖 prod 别名）。
+        assert!(parse_temp_remote_spec("10.0.0.1", &known).is_some());
+    }
 
     #[test]
     fn resolve_all_items_merges_three_sources_with_priority() {
