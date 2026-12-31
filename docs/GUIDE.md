@@ -797,6 +797,7 @@ rvifm 只**检测并提示**，不会替你修改 tmux 状态、执行 `tmux set
 
 - 宽度 < `[ui] narrow_threshold`（默认 80，0 禁用）进入**窄屏紧凑模式**：默认仍为双栏（`[ui] layout` 缺省 dual），各 pane 只显示文件名+图标（隐藏大小/日期/权限/git/状态列）；`[ui] narrow_list_mode = "detail"` 时第二行显示 `大小 · 日期`。
 - 单栏作为可选项：`[ui] layout = "single"`，或按 `zl` 在 single/dual 间切换并写回配置；单栏下显示焦点侧内容，标题标注 `[左]`/`[右]`（双栏不显示侧别前缀），`Tab`/空格切换焦点，旋转即时生效。
+- 单栏下 `o`/`O`/`:find`/`:grep` 为**全宽列表 ↔ 全宽预览**互斥（不再半屏分栏）：`w` 打开全宽预览并聚焦查看区，`w`/`Esc` 返回全宽列表；`:grep` 也可按 `l`/`Enter` 或再次单击已聚焦行打开全宽内容预览（定位命中行），预览态 `Enter` 执行跳转并退出；双栏下搜索视图行为不变。
 - 极小终端（<30 列或 <6 行）显示可读提示；`[ui] icons = false` 把图标降级为 `[D]`/`[F]` 纯文本。
 - Termux 可选：在 `opener.example.toml` 中启用 `termux-open` 规则，让打开行为走 Android 系统流程。
 

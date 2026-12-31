@@ -5933,3 +5933,5 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 **待用户拍板**：① 采用 C 是否确认；② 单栏 `:grep` 预览态 `Enter` 是否执行跳转（推荐是，与 `w`/`Esc` 返回列表区分）；③ 单栏 `o` 图片 `w` 是否直接全宽显示内容（推荐是）。
 
 **用户裁决（2026-12-31）**：三项均确认推荐方案——采用 C（全宽列表 ↔ 全宽预览，`w`/`Esc` 返回，不改 `[ui] layout`、不自动旋转）；单栏 `:grep` 预览态 `Enter` 执行 `jump_to` 并退出搜索视图；单栏 `o` 图片 `w` 直接全宽显示内容（跳过元数据态）。编号取空闲批次 `SINGLE-SEARCH-1`（无既有冲突）；已先行同步 SPEC / SEARCH-CONTRACT §3.1/§4.1/§4.2 / VIEW-CONTRACT §4 / ACCEPTANCE §313 / TASKS / PLAN，随后进入实现。
+
+**SINGLE-SEARCH-1 落地（2026-12-31，3/3）**：`render::search_layout_areas` 成为搜索视图唯一几何推导（Single：预览关全宽列表、预览开全宽预览；其它布局回退 `preview_layout_areas`），`render_live_find` / `render_frecency_panes_with_msg` 与点击/滚轮命中 `live_find_click_index_with` / `frecency_click_index_with` 共用；`keys::live_find_key` 单栏 `w` 直开并聚焦、`:grep` `l`/`Enter` 开全宽预览、预览态 `Enter` 执行 `jump_to`；`frec_pane_key` 单栏 `w` 跳过图片元数据态直开内容预览；`MouseOutcome::EnterLiveFindPreview` 支持单栏 `:grep` 二次点击已聚焦行开预览。测试 `single_search_1_mod` 5 项全过，双栏回归不变；GUIDE/help 同步，真实窄屏/IME 复验 SS1-M 人工 deferred。

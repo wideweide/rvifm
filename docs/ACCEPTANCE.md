@@ -3139,9 +3139,10 @@
 
 ## 313. SINGLE-SEARCH-1 — `zl` 单栏下搜索视图全宽适配（见 SPEC SINGLE-SEARCH-1 / SEARCH-CONTRACT §3.1/§4.1/§4.2 / VIEW-CONTRACT §4）
 
-- [ ] SS1-1 `LayoutMode::Single` 下 `o`/`O`/`:find`/`:grep` 列表态全宽渲染，预览态全宽显示并隐藏列表；渲染与鼠标点击/滚轮命中测试共用 `search_layout_areas`，双栏几何零变化（待验：TestBackend + 鼠标命中回归）。
-- [ ] SS1-2 单栏 `w` 直开全宽预览并聚焦（`o` 图片跳过元数据态），`w`/`Esc` 回全宽列表；`:grep` `l`/`Enter`/二次点击进全宽预览并定位命中行，预览态 `Enter` 执行 `jump_to` 并退出（人工验收 deferred）。
-- [ ] SS1-3 契约/SPEC/ACCEPTANCE/NOTES/TASKS/STATE/PLAN 同步，L0 全过（待验）。
+- [x] SS1-1 `LayoutMode::Single` 下 `o`/`O`/`:find`/`:grep` 列表态全宽渲染，预览态全宽显示并隐藏列表；渲染与鼠标点击/滚轮命中测试共用 `search_layout_areas`，双栏几何零变化（`single_search_1_search_layout_areas_full_width_and_dual_unchanged`、`single_search_1_mouse_hit_matches_full_width_geometry`；2026-12-31 完成）。
+- [x] SS1-2 单栏 `w` 直开全宽预览并聚焦（`o` 图片跳过元数据态），`w`/`Esc` 回全宽列表；`:grep` `l`/`Enter` 进全宽预览并定位命中行，预览态 `Enter` 执行 `jump_to` 并退出，双栏语义不变（`single_search_1_grep_full_width_list_preview_and_enter_jump`、`single_search_1_frecency_w_content_preview_and_esc_back`、`single_search_1_dual_grep_behavior_unchanged`；2026-12-31 完成）。
+- [x] SS1-3 契约/SPEC/ACCEPTANCE/NOTES/TASKS/STATE/PLAN 同步，L0 全过（2026-12-31 完成）。
+- [ ] SS1-M 真实 Android/Termux/窄屏终端全宽手势、点击与 IME 弹出复验（人工验收 deferred）。
 
 - [x] RL-0 `docs/REMOTE-CONTRACT.md` 已按用户全部裁决定稿：入口分离、三来源合并、字段与 `S` 排序、S1/S2/S3/S2'（查看区对齐 VIEW-CONTRACT）、`yy`/`yf`（按 protocol）/ `p`（按缓冲原来源预选）/ `e`、`d`/`dd` 删除配置 + `u` 全局撤销、F1 居中表单（文本输入优先）、`:` 屏蔽（A）与 `:remote user@ip` 临时连接（2026-12-31 完成）
 - [x] RL-1 `:remote` 无参进入远端列表，三来源合并 `toml > ssh > temp` 同名去重；列显示名称（别名或 IP）/来源/IP，无大小与日期；默认 `name↑`，`S` 排序弹窗 `n/N`/`i/I`/`p/P`/`s/S` 小写升序大写降序，状态栏 `REMOTE SEARCH`/`REMOTE NORMAL` 与右段排序指示/位置计数（TestBackend + L0 1377 lib + 14 CLI，2026-12-31 完成）
