@@ -3210,5 +3210,5 @@
 
 ## 323. FIX-ATTRS-PROGRESS-1 — 无挂起排序时后台元数据补齐静默（见 SPEC FIX-ATTRS-PROGRESS-1 / NOTES CONFIRM）
 
-- [ ] FAP-1 常规目录加载（含 `dd` 删除后刷新）触发的后台元数据补齐不再显示「补齐元数据 k/n」或残留进度，条目元数据仍正常补齐（待验）
-- [ ] FAP-2 `:sort size/mtime` 挂起排序的进度与「元数据补齐完成，已自动排序」不受影响；补回归与 L0 全过（待验）
+- [x] FAP-1 常规目录加载（含 `dd` 删除后刷新）触发的后台元数据补齐不再显示「补齐元数据 k/n」或残留进度，条目元数据仍正常补齐（`fix_attrs_progress_1_silent_without_pending_sort`；2027-01-01 完成）
+- [x] FAP-2 `:sort size/mtime` 挂起排序的进度与「元数据补齐完成，已自动排序」不受影响；补回归与 L0 全过（`sort_prefetch_pending_sort_applied_after_background_fill`，1419 lib + 14 CLI；2027-01-01 完成）

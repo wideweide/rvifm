@@ -592,6 +592,61 @@ fn drain_dir_loads_triggers_attrs_prefetch() {
 }
 
 #[test]
+fn fix_attrs_progress_1_silent_without_pending_sort() {
+    let tmp = TempDir::new().unwrap();
+    for name in ["a", "b", "c"] {
+        fs::write(tmp.path().join(name), "12345").unwrap();
+    }
+    let mut cfg = Config::default();
+    cfg.ui.lazy_attrs = true;
+    let mut state = AppState::new(Tab::from_physical(tmp.path(), cfg.clone()).unwrap());
+    let loaded: Vec<crate::tab::FileItem> = state
+        .active_tab()
+        .entries
+        .iter()
+        .cloned()
+        .map(|mut e| {
+            e.size = 0;
+            e.mtime = 0;
+            e.perm.clear();
+            e
+        })
+        .collect();
+    state
+        .dir_load_tx
+        .send(crate::state::DirLoadResult {
+            generation: 0,
+            tab_id: 0,
+            right: false,
+            path: tmp.path().to_path_buf(),
+            entries: Ok(loaded),
+        })
+        .unwrap();
+    state.drain_dir_loads(&cfg);
+    assert!(state.attrs_inflight.contains(&(0, false)));
+
+    // 无挂起排序：整个补齐周期（含末块 done:false 与 done:true）都不返回进度。
+    let mut filled = false;
+    for _ in 0..200 {
+        let cfg = state.config.clone();
+        let progress = state.drain_attrs_prefetch(&cfg);
+        assert!(progress.is_none(), "常规预取不应显示补齐进度: {progress:?}");
+        if state
+            .active_tab()
+            .entries
+            .iter()
+            .all(|i| i.mtime != 0 || !i.perm.is_empty())
+        {
+            filled = true;
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert!(filled, "常规预取仍补齐全部元数据");
+    assert!(!state.attrs_inflight.contains(&(0, false)));
+}
+
+#[test]
 fn m923_fs_refresh_debounce_window() {
     let now = std::time::Instant::now();
     assert!(crate::app::fs_refresh_due(None, now));

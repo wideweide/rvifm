@@ -3180,10 +3180,11 @@ impl AppState {
     }
 
     /// SORT-PREFETCH：收割补齐分块（代次校验，过期丢弃）；完成时应用挂起
-    /// 排序。返回进度提示（mod.rs 在状态栏空闲时展示）。
+    /// 排序。仅存在挂起排序时返回进度提示（FIX-ATTRS-PROGRESS-1）。
     pub fn drain_attrs_prefetch(&mut self, config: &Config) -> Option<String> {
         let mut progress: Option<String> = None;
         let mut changed = false;
+        let mut completed_sort = false;
         while let Ok(chunk) = self.attrs_rx.try_recv() {
             let key = (chunk.tab_id, chunk.right);
             let current = self.pane_generations.get(&key).copied().unwrap_or(0);
@@ -3221,8 +3222,14 @@ impl AppState {
                     }
                     changed = true;
                     progress = Some("元数据补齐完成，已自动排序".to_owned());
+                    completed_sort = true;
+                } else if !completed_sort {
+                    // FIX-ATTRS-PROGRESS-1：无挂起排序的常规预取全程静默，
+                    // 完成时清除末块可能残留的「补齐元数据 k/n」。
+                    progress = None;
                 }
-            } else {
+            } else if tab.pending_sort.is_some() {
+                // 仅用户请求了 size/mtime 排序才展示后台补齐进度。
                 progress = Some(format!("补齐元数据 {}/{}", chunk.start + n, chunk.total));
             }
         }

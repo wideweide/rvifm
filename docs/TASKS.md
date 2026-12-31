@@ -2994,4 +2994,4 @@
 ## FIX-ATTRS-PROGRESS-1 — 无挂起排序时后台元数据补齐静默（2026-12-31 用户裁决方案 A；见 SPEC / NOTES CONFIRM）
 
 - [x] FIX-ATTRS-PROGRESS-1-1 文档先行：SPEC / TASKS / ACCEPTANCE §323 登记仅挂起排序显示进度与完成清残留（见 SPEC FAP-1/2；2027-01-01 完成）
-- [ ] FIX-ATTRS-PROGRESS-1-2 `drain_attrs_prefetch` 按 `pending_sort` 门控进度、完成清残留，补回归与 L0（见 SPEC FAP-1/2；待执行）
+- [x] FIX-ATTRS-PROGRESS-1-2 `drain_attrs_prefetch` 按 `pending_sort` 门控进度、完成清残留，补回归与 L0（见 SPEC FAP-1/2；2027-01-01 完成：1419 lib + 14 CLI）
