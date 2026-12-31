@@ -4,7 +4,7 @@
 
 - **更新时间**：2027-01-01（FIX-DD-MSG-1、MSGLOG-1..4 完成；65/69=94.2%）
 - **完成口径**：任务列表清空指 `docs/TASKS.md` 中全部任务勾选或明确 `deferred`（AGENTS §3 停止条件 4）；此时输出收尾报告并停止，不自动 bump/tag/Release/publish（SPEC REL-8）。M0–M126 及此前维护批次已完成关闭；**v1.7.0 已发布（GitHub Release 三 musl 归档 + SHA256SUMS，2026-12-25；crates.io 仍停 1.6.0）**。
-- **当前阶段**：**MSGLOG / FIX-DD-MSG-1 完成**（FIX-REMOTE-UX-1/2、FIX-ATTRS-PROGRESS-1、I18N-TRANSLATE 自动 3/3 + IT-M deferred、PHONE-REMOTE 4/4 + PR-M deferred 及此前批次均已关闭，详见 TASKS / NOTES / git log）。
+- **当前阶段**：**MSGLOG / FIX-DD-MSG-1 完成**（M0–M126、FIX-REMOTE-UX-1/2、FIX-ATTRS-PROGRESS-1、I18N-TRANSLATE 自动 3/3 + IT-M deferred、PHONE-REMOTE 4/4 + PR-M deferred 及此前批次均已关闭，详见 TASKS / NOTES / git log）。
 - **已完成**：MSGLOG-1..4（`:messages` 内存日志 100 条、不落盘，复用 `PreviewNav` 与鼠标复制）；FIX-DD-MSG-1（单 `dd` 瞬时反馈）；此前 FIX-REMOTE-UX-2、FIX-ATTRS-PROGRESS-1、PHONE-REMOTE-1..4 等；最近全量 L0 见本文件门禁行。
 - **当前任务**：无自动可执行任务（TASKS 全部勾选或明确 deferred）。
 - **下一步**：按 AGENTS §3 停止条件 4 输出收尾报告并停止，不发版；IT-M 英文译文用户审校与 PR-M 真实手机复验可随时补做。
