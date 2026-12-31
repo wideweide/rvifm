@@ -1,10 +1,10 @@
-<!-- Translated from docs/*-CONTRACT.md @ 92d0630, version 1.7.0 -->
+<!-- Translated from docs/*-CONTRACT.md @ b5b7cf0, version 1.7.0 -->
 
-[中文](STATUSLINE-CONTRACT.md) 等 9 份契约 · [English](CONTRACT-MATRICES.en.md) ｜ [SPEC 摘要](SPEC.en.md)
+[中文](STATUSLINE-CONTRACT.md) 等 10 份契约 · [English](CONTRACT-MATRICES.en.md) ｜ [SPEC 摘要](SPEC.en.md)
 
 # Contract State × Key Matrices (English Summary)
 
-> **Partial translation / navigation aid**: this file summarizes the state × key matrices of the nine Chinese `docs/*-CONTRACT.md` files (VIEW / COMMAND / STATUSLINE / SEARCH / LIST / FRECENCY / ARCHIVE / DOCKER / OVERLAY). **The Chinese contracts are the sole behavioral source of truth** (conflict priority per AGENTS §2). English is not an acceptance basis; exact wording, exceptions and update history remain in the Chinese files.
+> **Partial translation / navigation aid**: this file summarizes the state × key matrices of the ten Chinese `docs/*-CONTRACT.md` files (VIEW / COMMAND / STATUSLINE / SEARCH / LIST / FRECENCY / ARCHIVE / DOCKER / OVERLAY / REMOTE). **The Chinese contracts are the sole behavioral source of truth** (conflict priority per AGENTS §2). English is not an acceptance basis; exact wording, exceptions and update history remain in the Chinese files.
 
 ## 1. VIEW-CONTRACT (preview / viewer)
 
@@ -45,7 +45,7 @@ S2/S3 keys: `j/k/gg/G`, `v`, `t` (Visual `t` flips tags over range), `J/K`, `yy`
 
 ## 3. STATUSLINE-CONTRACT (mode-name mapping)
 
-Three segments: `[left: focus icon ◀/▶ + mode badge] [middle: elastic space + selection/progress feedback] [right: file info]`. Mode names are **uppercase English and not translated**. Notable mappings (full table in Chinese §3): `NORMAL`, `VISUAL`, `SEARCH`, `FILTER`, `RENAME`, `VIEW`, `FRECENCY SEARCH/NORMAL/VISUAL/VIEW`, `RECENT SEARCH/NORMAL/VISUAL/VIEW`, `FIND SEARCH/NORMAL/VISUAL/VIEW`, `GREP SEARCH/NORMAL/VISUAL/VIEW`, `COMMAND`, `COMMAND NORMAL/VISUAL/ARGS`, `REPLACE`, `REPLACE CONFIRM`, `ASKPASS`, `REMOTE PASS`, `REMOTE FINGERPRINT`, `DOCKER NORMAL/SEARCH/FILTER`, `HELP`. Type-filter tag appends ` · 仅目录` / ` · 仅文件` (not a new mode name). Full-screen overlays (confirm, tutor, help, jobs, trash, etc.) clear their area and do not render the three-segment statusline.
+Three segments: `[left: focus icon ◀/▶ + mode badge] [middle: elastic space + selection/progress feedback] [right: file info]`. Mode names are **uppercase English and not translated**. Notable mappings (full table in Chinese §3): `NORMAL`, `VISUAL`, `SEARCH`, `FILTER`, `RENAME`, `VIEW`, `FRECENCY SEARCH/NORMAL/VISUAL/VIEW`, `RECENT SEARCH/NORMAL/VISUAL/VIEW`, `FIND SEARCH/NORMAL/VISUAL/VIEW`, `GREP SEARCH/NORMAL/VISUAL/VIEW`, `COMMAND`, `COMMAND NORMAL/VISUAL/ARGS`, `REPLACE`, `REPLACE CONFIRM`, `ASKPASS`, `REMOTE SEARCH/FILTER/NORMAL/VISUAL/VIEW`, `REMOTE PASS`, `REMOTE FINGERPRINT`, `DOCKER NORMAL/SEARCH/FILTER`, `HELP`. Type-filter tag appends ` · 仅目录` / ` · 仅文件` (not a new mode name). Full-screen overlays (confirm, tutor, help, jobs, trash, etc.) clear their area and do not render the three-segment statusline.
 
 ## 4. SEARCH-CONTRACT (`O` / `:find` / `:grep` results)
 
@@ -97,3 +97,11 @@ S2 keys: `j/k/gg/G/Ctrl-d/Ctrl-u` + counts, `t` / `J` / `K`, `l`/`Enter` (locate
 ## 9. OVERLAY-CONTRACT (overlay geometry / opacity)
 
 Overlays use centered geometry with rounded borders and focused-color borders; popups clear their own rectangle and fill with themed surface/bg so underlying content is not obscured; full-screen overlays do not render the three-segment statusline. Confirm dialogs, tutor dialogs, `:file` menu and job/trash/queue overlays share this rule.
+
+## 10. REMOTE-CONTRACT (remote list / phone adb & MTP)
+
+- **Entry**: `:remote` opens the remote configuration list (S1/S2/S3/S4/F1/C1/T1); `:remote <name>`, `:remote docker://<name>` and `:remote <user>@<ip>[:port]` enter VFS directly (`user@ip` also registers an in-session `temp` row).
+- **Sources & priority**: `toml` (`remotes.toml`) > `ssh` (`~/.ssh/config` bare `Host`) > `temp` (in-session) > `adb` (`adb devices` auto-discovery) > `mtp` (Linux GVfs `mtp:host=*` mounts), deduplicated by name/host; phone sources are neither persisted nor deletable as config.
+- **Columns & sort**: Name (alias or IP/device name) / Source (`toml`/`ssh`/`temp`/`adb`/`mtp`) / IP (host/serial/short mount dir); default `name↑`; `S` sort dialog `n/N` name, `i/I` IP, `p/P` port, `s/S` source (lowercase ascending, uppercase descending).
+- **Keys**: `/` visible-column incsearch with two-level highlights (no shrinking), `=` filter on the same columns, `S` sort, `v`/`t`/`J`/`K` selection, `w` read-only detail (`Tab` focuses it), `e` edit / `p` add centered form (Normal/Insert layers, dual save targets; phone protocols only `remotes.toml`), `yy` config snapshot / `yf` URL, `d`/`dd` delete local config with shared confirm dialog, `u` global undo, `:` blocked in S2/S3.
+- **Enter via `l`/`Enter`**: SFTP/adb open a non-modal inline T1 transition (title `name:/`, first row spinner + alias + 'connecting…', background connect; `gt`/`Tab` remain available; failures show a readable error and `Enter`/`Esc`/`h` return to S2). `AdbFs` implements `RemoteFs` via the external `adb` CLI (default root `/sdcard`, `adb push` writes and trash undo). `mtp` entries open `Location::Physical(mount_path)` directly (no handshake); full mount path is shown in `w` detail `root`. Phone behavior is defined in Chinese `REMOTE-CONTRACT.md` §14.

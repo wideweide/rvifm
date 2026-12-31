@@ -1,4 +1,4 @@
-<!-- Translated from docs/COMPARISON.md @ 92d0630, version 1.7.0 -->
+<!-- Translated from docs/COMPARISON.md @ b5b7cf0, version 1.7.0 -->
 
 [中文](COMPARISON.md) · [English](COMPARISON.en.md) ｜ [用户手册](GUIDE.md) · [User Guide (EN)](GUIDE.en.md)
 
@@ -34,13 +34,13 @@ No percentage is computed — category weights are human-chosen and percentages 
 | Zero-config file opening | ● | AUDIT-7, M45-3 | System opener by default; TOML layering rules; executables show a hint instead of auto-executing |
 | Frecency jump and `pick` / `record` | ● | M8, AUDIT-1, AUDIT-3 | `redb` events / snapshot / meta tables; `pick` read-only, `record` sole writer; preview shared with TUI |
 | Path marks / bookmarks | ● | M25-2 | `m<char>` / `'<char>` share frecency persistence with keyword bookmarks; ranked by score |
-| Remote browsing and writes | ● | M19–M20, M22, M103, FTP-WEBDAV | SFTP + FTP / WebDAV over `RemoteFs`; ProxyJump, agent, known_hosts checks, auto-reconnect |
+| Remote browsing and writes | ● | M19–M20, M22, M103, FTP-WEBDAV, REMOTE-LIST, PHONE-REMOTE | SFTP + FTP / WebDAV over `RemoteFs`; ProxyJump, agent, known_hosts checks, auto-reconnect; remote configuration list; phone adb VFS (incl. `adb push` writes) and direct Linux GVfs MTP mount access |
 | Resumable transfers | ● | M36-6, M91-3 | `.part` + `.part.meta` (offset / total / src mtime / 4KB header SHA-256); `write_range` resume, checksum mismatch restarts, atomic rename on completion |
 | Recoverable deletes and global undo | ● | M2, AUDIT, `u` | Deletes go to in-app staging / trash; global undo stack records tab and path for cross-tab `u` |
 | Batch ops and structured rename | ● | M3, M24, M37-1, M95-5 | `v` selection / `t` tags; `:rename` multi-mode; batch chmod; `:split` / `:join` |
 | Maintenance command group | ● | M37, M92, M93 | `:chmod` / `:du` / `:dup` three-stage (size → first 64KB → full SHA-256, inode dedup + DupView) / `:checksum md5\|sha256 + verify` / `:sync` three strategies / `:extract` job |
 | Directory compare and result actions | ● | M24, M29 | `:compare` byname / bycontents (SHA-256); `dp` obtain, `do` delete (recoverable) |
-| Guided tutor (interactive self-check list) | ● | M42, M43, M56, RANK-DOC | 14 modules / 149 items; transparent passthrough, mistake notebook, stable-ID persistence, cultivation-realm progress; auto-entered on first launch with no config |
+| Guided tutor (interactive self-check list) | ● | M42, M43, M56, RANK-DOC | 14 modules / 154 items; transparent passthrough, mistake notebook, stable-ID persistence, cultivation-realm progress; auto-entered on first launch with no config |
 | Background jobs and transfer queue | ◐ | M28, M90, M103 | `:jobs` six states + pause / resume / retry; queue runs in background, but pause / cancel do not interrupt in-flight IO (`RemoteFs` ownership constraint, see NOTES M103) |
 | Git integration | ◐ | M25-6, M69–M72, M109, GI-MIGRATE | Async status column, branch / diff summary, `:gi` / `gitui` delegated to an external TUI; built-in `:diff` removed |
 | Plugin system | — | AGENTS §5.1, README "Non-goals" | Deliberately not implemented: TOML config, keybindings to built-in Actions; no Vim script engine |

@@ -1,4 +1,4 @@
-<!-- Translated from CONTRIBUTING.md @ 262902c, version 1.7.0 -->
+<!-- Translated from CONTRIBUTING.md @ b5b7cf0, version 1.7.0 -->
 
 [中文](CONTRIBUTING.md) · [English](CONTRIBUTING.en.md) ｜ [README](README.en.md) · [User Guide (EN)](docs/GUIDE.en.md)
 
@@ -51,5 +51,5 @@ After L0 passes, commit as `<task-id>: <summary>` (e.g. `I18N-NAV-1: add bilingu
 
 - **Chinese is the sole source of truth**; `README.en.md`, `GUIDE.en.md`, `CHANGELOG.en.md`, `docs/COMPARISON.en.md`, `CONTRIBUTING.en.md`, `docs/SPEC.en.md` and `docs/CONTRACT-MATRICES.en.md` are derived English translations, not acceptance bases. Each has a `Translated from @ <hash>, version <x.y.z>` header checked by `harness_check.py` R16.
 - Agent execution protocol docs (AGENTS / PLAN / TASKS / ACCEPTANCE / STATE / NOTES / REVIEW) are not translated; `docs/JOURNEY.md` and `docs/AI-COST-CASE.md` are outside Agent read/write scope.
-- Runtime UI localization uses `locales/<domain>.<locale>.toml`: `[ui] language` > `LC_ALL`/`LANG` > `zh-CN`, with missing keys falling back to Chinese. Adding a language requires only new resource files, no code changes.
+- Runtime UI localization uses `locales/<domain>.<locale>.toml`: default `LC_ALL`/`LANG` > `zh-CN`, `:lang [zh-CN|en-US|auto]` hot-switching with persistence in `locale.toml`, and missing keys falling back to Chinese. Adding a language requires only new resource files, no code changes (`en-US` currently covers all 14 modules / 154 tutor items).
 - No automatic releases: version bump, tag, GitHub Release and crates.io publish happen only on explicit user instruction.

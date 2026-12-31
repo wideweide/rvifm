@@ -5,6 +5,13 @@
 
 ## [Unreleased]
 
+### 远端列表、手机连接与界面清理（2026-12-31）
+
+- **REMOTE-LIST / REMOTE-UX**：`:remote` 无参进入可导航/可编辑的远端列表，合并 `remotes.toml`、`~/.ssh/config` Host、`temp` 临时连接；名称/来源/IP 列、`S` 排序、`/`/`=` 仅可见列搜索过滤、居中 Normal/Insert 分层表单、`yy`/`yf`/`p`/`e`/`d`/`dd`/`u` 与内联连接过渡；`:remote user@ip` 临时连接可提升为持久配置。
+- **PHONE-REMOTE**：远端列表新增 `adb`（`adb devices` 自动发现，`AdbFs` 实现 `RemoteFs`，默认 `/sdcard`，支持 `adb push` 写入与 trash 撤销；scrcpy / 无线 adb 设备同理）与 `mtp`（Linux GVfs `mtp:host=*` 挂载点自动发现友好别名，直接进入物理目录）两来源；`remotes.toml` 支持 `protocol = "adb"|"mtp"` 与 `adb://`/`mtp://` 复制链接；来源排序 `toml < ssh < temp < adb < mtp`。
+- **I18N-CMD / I18N-LANG-ARGS / I18N-TRANSLATE**：新增 `:lang [zh-CN|en-US|auto]` 热切换与 `locale.toml` 持久化，移除 `[ui] language`；S4 参数候选含三语言及描述；`en-US` tutor 资源全量补齐 14 模块与 154 项，7 份 `*.en.md` 派生文档按最新代码与文档进度对齐。
+- **SORT-HINT-CLEAN / MSG-TTL / GREP-PARENT-1**：移除中段常驻 `[sort: ...]`、右段按焦点栏显示紧凑多字段排序；瞬时提示约 3 秒自动消失且焦点/标签切换即清；`..` 行放行只读 `:grep` / `:find`（仅检索当前目录）。
+
 ### 多语言与向导覆盖（2026-12-31）
 
 - **I18N-RT 运行时多语言**：引入 `rust-i18n =4.2.4`（MIT，纯 Rust 编译期 codegen）与 `locales/<域>.<语言>.toml` 资源；`[ui] language` > `LC_ALL`/`LANG` > `zh-CN`，缺译回退中文、不显示裸 key、不 panic；UI 最小集 23 键与 tutor 14 模块名/说明、`tutor_meta`/`core_nav` 全部条目正文及引导文案英译，其它 tutor 条目按需追加资源键即可补全；状态栏模式名与修仙境界名不翻译。

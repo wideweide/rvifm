@@ -1,4 +1,4 @@
-<!-- Translated from docs/GUIDE.md @ 6bdcebb, version 1.7.0 -->
+<!-- Translated from docs/GUIDE.md @ b5b7cf0, version 1.7.0 -->
 
 # rvifm User Guide
 
@@ -23,7 +23,7 @@ rvifm --help                 # CLI help
 
 > crates.io is at 1.6.0; GitHub Release has the latest v1.7.0 archives.
 
-> **New users**: type `:tutor` to enter the guided tutor — 14 modules / 149 exercises covering 63 of 67 commands (94.0%) (navigation / file ops / search / selection / marks / tabs & history / view & sort / archives / maintenance / command line / clipboard & git / remote). Practice keys stay active while the panel is shown: **Ctrl+Y** = mastered, **Ctrl+N** = not mastered (reviewed first next time), **Ctrl+Q** = exit. Progress is saved locally by stable ID, so removing or renaming items in later versions does not lose your place. On a first launch with no config, the tutor opens automatically. The module list is a full-width welcome dialog (80% height, full screen on tiny terminals). The progress area adapts its height: rank badge strip + info line + key hints. `:tutor reset <module>` resets a module; modules with history show only missed items with original numbering; `Enter` returns to the list after finishing a module. Practice runs in a temporary sandbox (`left/`, `right/`) — operations really happen but are not written to frecency. The first item of each module teaches how to use the tutor itself. The progress area shows eleven cultivation ranks with badges (Beginner → ... → True Immortal) and four sub-stages; the tutor is both an interactive course and a pre-release self-check list.
+> **New users**: type `:tutor` to enter the guided tutor — 14 modules / 154 exercises covering 64 of 68 commands (94.1%) (navigation / file ops / search / selection / marks / tabs & history / view & sort / archives / maintenance / command line / clipboard & git / remote). Practice keys stay active while the panel is shown: **Ctrl+Y** = mastered, **Ctrl+N** = not mastered (reviewed first next time), **Ctrl+Q** = exit. Progress is saved locally by stable ID, so removing or renaming items in later versions does not lose your place. On a first launch with no config, the tutor opens automatically. The module list is a full-width welcome dialog (80% height, full screen on tiny terminals). The progress area adapts its height: rank badge strip + info line + key hints. `:tutor reset <module>` resets a module; modules with history show only missed items with original numbering; `Enter` returns to the list after finishing a module. Practice runs in a temporary sandbox (`left/`, `right/`) — operations really happen but are not written to frecency. The first item of each module teaches how to use the tutor itself. The progress area shows eleven cultivation ranks with badges (Beginner → ... → True Immortal) and four sub-stages; the tutor is both an interactive course and a pre-release self-check list.
 
 ### 2.1 Browsing
 
@@ -245,14 +245,28 @@ Leading letter applies directly; lowercase=ascending, uppercase=descending
 
 Sort state belongs to each pane of each tab and is independent of the directory: changing directories or returning from an archive with `h` keeps it (default name ascending). A new tab copies both panes' sort by value; the tabs are then independent. Sort is persisted per tab/pane in `session.toml` (legacy sessions fall back to the default); it is not written to TOML config. Multi-field `:sort name,size desc` remains command-only.
 
-## 10. Remote (SFTP)
+## 10. Remote (SFTP / FTP / WebDAV / Phone adb / MTP)
 
 ```
-:remote <name>   enter a remote (~/.ssh/config alias + remotes.toml overrides)
-:remote          list all remotes
+:remote                              open the remote configuration list
+:remote <name>                       enter a configured remote VFS
+:remote <user>@<ip>[:port]           temporary connection, also registers a `temp` row
 ```
 
-Browsing, search and file operations use the same keys as local; connection failures auto-reconnect once and a failed transfer keeps its `.part` file. First-use host key confirmation: `strict_host_key = ask|accept|no` (default **ask**: overlay shows the fingerprint, `y` accepts and writes known_hosts, `n`/Esc aborts with no state change); changed fingerprints are refused by default. Also supports ProxyJump, ssh-agent (`SSH_AUTH_SOCK`, unix) and 30 s keepalive.
+### Remote list (configuration management)
+
+`:remote` with no arguments opens the in-pane **remote configuration list** (not connection browsing), merging three configuration sources — `remotes.toml` (`toml`), bare `Host` aliases from `~/.ssh/config` (`ssh`), and in-session `:remote user@ip` connections (`temp`) — plus auto-discovered phone sources in priority `toml > ssh > temp > adb > mtp`:
+
+| Source | Discovery | Name column | Host / IP column | Enter via `l` / `Enter` |
+|---|---|---|---|---|
+| `adb` | `adb devices` (scrcpy / wireless adb devices appear here too) | device model (`ro.product.model`) or serial | device serial | `Location::Remote` VFS via `AdbFs` (default root `/sdcard`, fallback `/storage/emulated/0`) |
+| `mtp` | Linux GVfs mounts `$XDG_RUNTIME_DIR/gvfs`, `/run/user/<uid>/gvfs`, `~/.gvfs` under `mtp:host=*` | friendly device name (`gio info -a standard::display-name` preferred, else decoded dir name) | short mount dir name (full path in `w` detail `root`) | directly opens `Location::Physical(mount_path)` |
+
+Auto-discovered entries are neither persisted nor deletable as configuration; `/` incsearch highlights visible columns (Name/Source/IP) without shrinking the list, `=` filters them, `S` opens the sort dialog (`n/N` name, `i/I` IP, `p/P` port, `s/S` source; lowercase ascending, uppercase descending, default `name↑`), `w` shows read-only details, `e`/`p` opens the centered form, `yy`/`yf` copy config snapshot / protocol URL, `d`/`dd` delete local config with confirmation, `u` undoes in reverse, and `:` is blocked inside the list.
+
+**Phone access notes**: ① scrcpy itself is screen mirroring/control over adb, not a file protocol — `AdbFs` uses the external `adb` CLI for listing, reading, and `adb push` writes/trash undo; `unauthorized`/`offline` devices or a missing `adb` binary show a readable hint. ② GVfs MTP mounts are ordinary directories once mounted, so local browsing, preview, copy, delete and undo work unchanged; Windows/macOS have no automatic GVfs mount — register a path once via the F1 form with `protocol = "mtp"` + `root = <mount path>`, or enable USB debugging and use `adb` (`remotes.toml` supports `protocol = "adb"|"mtp"`, written only to `remotes.toml`). Full behavior is in `REMOTE-CONTRACT.md` §14.
+
+**SSH protocols**: `protocol` in `remotes.toml` selects `"sftp"` (default), `"ftp"`, or `"webdav"`; FTP/WebDAV use pure std implementations with passwords injected via AskPass (never stored). Browsing, search and file operations use the same keys as local; connection failures auto-reconnect once and a failed transfer keeps its `.part` file. First-use host key confirmation: `strict_host_key = ask|accept|no` (default **ask**: overlay shows the fingerprint, `y` accepts and writes known_hosts, `n`/Esc aborts with no state change); changed fingerprints are refused by default. Also supports ProxyJump, ssh-agent (`SSH_AUTH_SOCK`, unix) and 30 s keepalive.
 
 ## 11. Configuration
 
@@ -263,7 +277,8 @@ Config directory: Linux/macOS `~/.config/rvifm/`, Windows `%APPDATA%\rvifm\`. On
 | `config.toml` | layered keymaps (`[normal]`/`[visual]`/`[view]` prepend/append/replace), opener rules, `[ui]`, `[preview]`, `[frecency]`, `[keymap]`, `[command]`, Linux `[ime]` |
 | `keymap.example.toml` / `opener.example.toml` | generated examples |
 | `themes/<name>.toml` | user themes (opaline TOML) |
-| `remotes.toml` | SFTP overrides (data directory: `~/.local/share/rvifm/` or `%LOCALAPPDATA%\rvifm\`) |
+| `remotes.toml` | remote entries incl. `protocol = "adb"|"mtp"` (data directory: `~/.local/share/rvifm/` or `%LOCALAPPDATA%\rvifm\`) |
+| `locale.toml` | explicit UI language chosen by `:lang` (no argument / `auto` deletes it) |
 | `session.toml` | auto-saved session (can be disabled) |
 
 Minimal example — keybindings + theme on Linux with IME switching:
@@ -285,16 +300,19 @@ ibus_english_engine = "xkb:us::eng" # IBus English keyboard engine fallback
 
 On Linux, entering Normal mode saves the current IME state and switches to English; re-entering a text-input mode (command, search, filter, rename) restores it. Fcitx/Fcitx5 deactivate the current state to preserve the engine; IBus uses the configured English engine. Defensive switching also happens on terminal FocusGained or `Esc` in Normal (250 ms throttle). The existing `s` shell/new-window path and FocusLost pause force-English-switching to avoid interfering with vim/Chinese input inside windows. It calls existing system commands (`fcitx5-remote`, `fcitx-remote`, `ibus`) with no new compile dependencies; `[ime] enabled = false` disables it.
 
-### Language setting (`[ui] language`)
+### Language setting (`:lang`)
 
-Supported locales: `zh-CN` (default and canonical source of truth) and `en-US` (first derived locale). Resolution priority: `[ui] language` > `LC_ALL` > `LANG` > `zh-CN` (`C`/`POSIX` count as no match). Changing the config takes effect on the **next session** (hot switching is not required):
+Supported locales: `zh-CN` (default and canonical source of truth) and `en-US` (first derived locale). Default resolution: `LC_ALL` > `LANG` > `zh-CN` (`C`/`POSIX` count as no match); `config.toml` no longer offers `[ui] language` (the old key is silently ignored).
 
-```toml
-[ui]
-language = "en-US"   # or "zh-CN"; unset infers from LC_ALL/LANG, falling back to zh-CN
+Switch at runtime with the internal command; an explicit choice persists in a separate `locale.toml` in the config directory (never written to `config.toml`):
+
+```vim
+:lang en-US    " switch to English immediately and write locale.toml
+:lang zh-CN    " switch to Chinese immediately and write locale.toml
+:lang auto     " or no argument: delete locale.toml and return to system-language auto-detection
 ```
 
-Missing translations fall back to `zh-CN` — no bare keys and no panics. Configuring a locale without resources prints one readable stderr diagnostic at startup and falls back to Chinese. Statusline mode names stay uppercase English (`STATUSLINE-CONTRACT`), and the eleven cultivation-realm names stay in Chinese as proper nouns. Resources live in `locales/<domain>.<locale>.toml` (`ui.zh-CN.toml`, `ui.en-US.toml`, `tutor.zh-CN.toml`, `tutor.en-US.toml`); to contribute a translation, copy the `en-US` files to `<locale>`, keep all keys (including stable tutor module/item IDs) unchanged, and translate values only — no Rust code changes are needed. Rebuild after adding or editing files under `locales/`; `build.rs` watches the directory, so the resources are re-embedded without touching source files. `README.en.md` / `GUIDE.en.md` are derived documentation views, separate from runtime UI localization.
+Unknown/unavailable locales produce a readable error listing available languages — no panic and no language change. Missing translations fall back to `zh-CN` — no bare keys and no panics. Statusline mode names stay uppercase English (`STATUSLINE-CONTRACT`), and the eleven cultivation-realm names stay in Chinese as proper nouns. Resources live in `locales/<domain>.<locale>.toml` (`ui.zh-CN.toml`, `ui.en-US.toml`, `tutor.zh-CN.toml`, `tutor.en-US.toml`); to contribute a translation, copy the `en-US` files to `<locale>`, keep all keys (including stable tutor module/item IDs) unchanged, and translate values only — no Rust code changes are needed. Rebuild after adding or editing files under `locales/`; `build.rs` watches the directory, so the resources are re-embedded without touching source files. `README.en.md` / `GUIDE.en.md` are derived documentation views, separate from runtime UI localization.
 
 ## 11.5 Command completion (M50 / M87 fzf alignment)
 
@@ -453,5 +471,7 @@ For full behavior matrices see `VIEW-CONTRACT.md`, `SEARCH-CONTRACT.md`, `COMMAN
 
 - **Android/Termux native PIE**: the `aarch64-linux-android` release target produces an ET_DYN/INTERP binary with 16KB-page alignment; Android/Termux defaults to halfblocks image preview (`RVIFM_IMAGE_PROTOCOL_QUERY=1` opts back into protocol query).
 - **Command-line UX**: in-memory cmd-frecency snapshot (no redb replay per keystroke); S4 `Enter` executes the typed line when no argument candidate is selected, and `Ctrl-Enter` always executes; `fish_history` is read live; `rvifm init` exposes `jr` with `Ctrl-T`/`Ctrl-R` binding-conflict warnings; `rvifm cmd` toggles frecency ↔ reverse-chronological order with `M`/`Ctrl-R`.
-- **Runtime i18n (I18N-RT)**: `rust-i18n 4.2.4` embeds TOML locale resources; `[ui] language`, env inference, and Chinese fallback as described in §11.
-- **Tutor coverage (TUTOR-COVER)**: 14 modules / 149 items, 63/67 commands (94.0%); newly taught behaviors include search-view states, `zc` folding, mouse and multiselect, command S4 args and built-in variables, Visual/tag/J/K and post-delete cursor positioning, archive index status columns, Recent `M` sorting, viewer drag-select/soft-wrap, mode-name meanings, `:docker` and `:thumbs`.
+- **Runtime i18n (I18N-RT / I18N-CMD / I18N-TRANSLATE)**: `rust-i18n 4.2.4` embeds TOML locale resources; `:lang [zh-CN|en-US|auto]` hot-switching with `locale.toml` persistence, env inference and Chinese fallback as described in §11; `en-US` now covers all 14 modules / 154 tutor items.
+- **Tutor coverage (TUTOR-COVER)**: 14 modules / 154 items, 64/68 commands (94.1%); newly taught behaviors include search-view states, `zc` folding, mouse and multiselect, command S4 args and built-in variables, Visual/tag/J/K and post-delete cursor positioning, archive index status columns, Recent `M` sorting, viewer drag-select/soft-wrap, mode-name meanings, `:docker` and `:thumbs`.
+- **Remote list & phone access (REMOTE-LIST / PHONE-REMOTE)**: `:remote` configuration list with `S` sorting, centered `e`/`p` form, `yy`/`yf`/`d`/`dd`/`u`, inline connecting transition and `:remote user@ip` temp entries; auto-discovered `adb` VFS (with `adb push` writes) and Linux GVfs `mtp` mounts; see §10 and `REMOTE-CONTRACT.md` §14.
+- **Statusline & message cleanup (SORT-HINT-CLEAN / MSG-TTL)**: removed the persistent middle `[sort: ...]` hint; right statusline shows the focused pane's multi-field sort (`name↑,ext↓`), and transient messages auto-clear after ~3 seconds or on focus/tab change.

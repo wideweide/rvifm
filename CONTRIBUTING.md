@@ -51,5 +51,5 @@ L0 全过后提交并 `git push`；格式 `<task-id>: <summary>`（如 `I18N-NAV
 
 - **中文是唯一事实源**；`README.en.md` / `GUIDE.en.md` / `CHANGELOG.en.md` / `docs/COMPARISON.en.md` / `CONTRIBUTING.en.md` / `docs/SPEC.en.md` / `docs/CONTRACT-MATRICES.en.md` 均为派生英译，不作为验收依据，头部标 `Translated from @ <hash>, version <x.y.z>`，由 `harness_check.py` R16 校验。
 - harness 执行协议（AGENTS / PLAN / TASKS / ACCEPTANCE / STATE / NOTES / REVIEW）不翻译；`docs/JOURNEY.md` 与 `docs/AI-COST-CASE.md` 不在 Agent 读写范围。
-- 运行时界面语言经 `locales/<domain>.<locale>.toml` 扩展：`[ui] language` > `LC_ALL`/`LANG` > `zh-CN`，缺译回退中文。新增语言只需加资源文件，不改代码。
+- 运行时界面语言经 `locales/<domain>.<locale>.toml` 扩展：默认 `LC_ALL`/`LANG` > `zh-CN`，`:lang [zh-CN|en-US|auto]` 热切换并持久化到 `locale.toml`，缺译回退中文（当前 `en-US` 覆盖 14 模块 154 项）。新增语言只需加资源文件，不改代码。
 - 不主动发版：版本 bump、tag、GitHub Release、crates.io publish 只由用户明确指令发起。

@@ -1,4 +1,4 @@
-<!-- Translated from docs/SPEC.md @ 92d0630, version 1.7.0 -->
+<!-- Translated from docs/SPEC.md @ b5b7cf0, version 1.7.0 -->
 
 [中文](SPEC.md) · [English](SPEC.en.md) ｜ [贡献指南](CONTRIBUTING.en.md)
 
@@ -30,6 +30,8 @@
 | record | Sole subcommand writing visit events |
 | PreviewRenderer | Shared preview rendering abstraction used by the TUI and `pick` |
 | opener | File-opening rules and command configuration |
+| Remote list | `:remote` configuration management view merging `toml` / `ssh` / `temp` / `adb` / `mtp` sources |
+| AdbFs / MTP | Phone VFS via external `adb` CLI, and direct physical access to GVfs-mounted USB file-transfer devices |
 
 ## 2. General principles
 
@@ -91,6 +93,6 @@
 | §4.8 | Declarative keymaps |
 | §4.9 | Preview and file opening |
 | §4.10 | Platforms and CI |
-| §5 | Milestone specifications M0–M126 and subsequent maintenance batches (AUDIT / CONTRACT / I18N-RT / TUTOR-COVER / I18N-EXPAND / etc.) |
+| §5 | Milestone specifications M0–M126 and subsequent maintenance batches (AUDIT / CONTRACT / I18N-RT / TUTOR-COVER / I18N-EXPAND / REMOTE-LIST / PHONE-REMOTE / I18N-TRANSLATE / etc.) |
 
-Behavior rules are also specified in the Chinese `docs/*-CONTRACT.md` files (VIEW / COMMAND / STATUSLINE / SEARCH / LIST / FRECENCY / ARCHIVE / DOCKER / OVERLAY); their state × key matrices are summarized in [CONTRACT-MATRICES.en.md](CONTRACT-MATRICES.en.md). Rationale and rejected alternatives are in `docs/NOTES.md`.
+Behavior rules are also specified in the Chinese `docs/*-CONTRACT.md` files (VIEW / COMMAND / STATUSLINE / SEARCH / LIST / FRECENCY / ARCHIVE / DOCKER / OVERLAY / REMOTE); their state × key matrices are summarized in [CONTRACT-MATRICES.en.md](CONTRACT-MATRICES.en.md). Rationale and rejected alternatives are in `docs/NOTES.md`.

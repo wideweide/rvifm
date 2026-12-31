@@ -1,4 +1,4 @@
-<!-- Translated from README.md @ 6bdcebb, version 1.7.0 -->
+<!-- Translated from README.md @ b5b7cf0, version 1.7.0 -->
 
 [中文](README.md) · [English](README.en.md) ｜ [用户手册](docs/GUIDE.md) · [User Guide (EN)](docs/GUIDE.en.md)
 
@@ -24,9 +24,9 @@ rvifm compiles these abilities into the binary as default behavior while keeping
 - **Icons and themes built in.** `devicons` for glyphs, `opaline` for TOML themes (default `gruvbox-dark`, bundled light `snowwhite`, `:colorscheme` at runtime). Without Nerd Font, icons degrade to plain text rather than panicking.
 - **Zero-config file opening.** `Enter` uses the system opener (`gio open` / `xdg-open` / `open` / `start`). TOML rules (`prepend_rules` / `append_rules` / `rules`) use the same layering model as keybindings. Executables show a readable hint instead of auto-executing.
 - **Native frecency.** `rvifm pick` and `rvifm record` expose an fzf-like stdin/stdout contract backed by `redb` — no fzf, no SQLite. `pick` is strictly read-only; only a successful `cd` or file open records a visit.
-- **Interactive tutor.** `:tutor` offers **14 modules / 149 items, covering 63/67 commands (94.0%)** in a sandboxed, self-checking course; practice operations are real but do not pollute frecency. Progress and mistakes persist by stable ID; 11 cultivation-realm ranks track mastery.
-- **Runtime i18n.** Chinese (`zh-CN`) is the default and canonical language; `en-US` is the first derived locale. `[ui] language` > `LC_ALL`/`LANG` > `zh-CN`, with missing translations falling back to Chinese. Statusline mode names and cultivation-realm names are not translated.
-- **Everyday tooling.** Search/filter, marks and bookmarks, SFTP/FTP/WebDAV and Docker container VFS, background jobs, directory compare, batch operations, interactive `:replace`, and maintenance commands (`:du`, `:dup`, `:checksum`, `:sync`, `:extract`), plus a git status column and `gi` for external git TUIs.
+- **Interactive tutor.** `:tutor` offers **14 modules / 154 items, covering 64/68 commands (94.1%)** in a sandboxed, self-checking course; practice operations are real but do not pollute frecency. Progress and mistakes persist by stable ID; 11 cultivation-realm ranks track mastery.
+- **Runtime i18n.** Chinese (`zh-CN`) is the default and canonical language; `en-US` is the first derived locale. Auto-detection uses `LC_ALL`/`LANG` > `zh-CN`, with `:lang [zh-CN|en-US|auto]` hot-switching and persistence in `locale.toml`; missing translations fall back to Chinese. Statusline mode names and cultivation-realm names are not translated.
+- **Everyday tooling.** Search/filter, marks and bookmarks, SFTP/FTP/WebDAV, Docker container VFS and phone adb/MTP access, remote configuration list, background jobs, directory compare, batch operations, interactive `:replace`, and maintenance commands (`:du`, `:dup`, `:checksum`, `:sync`, `:extract`), plus a git status column and `gi` for external git TUIs.
 
 ## Install and quick start
 
@@ -45,9 +45,6 @@ Linux and Windows are primary targets; macOS is best-effort; **Android/Termux (a
 Customization lives in one `~/.config/rvifm/config.toml` and follows one three-layer model: `prepend` to override defaults, `append` to add to them, and the bare key to replace the table entirely. Keybindings, opener rules and themes use the same shape:
 
 ```toml
-[ui]
-language = "en-US"            # zh-CN (default) | en-US; unset infers from LC_ALL/LANG
-
 [normal]
 prepend_keymap = [{ on = "P", run = "put_move" }]
 
@@ -58,7 +55,7 @@ edit_text = { run = "nvim %s", block = true }
 append_rules = [{ name = "*.md", use = ["edit_text"] }]
 ```
 
-Ordinary users do not need to write any configuration at all.
+Switch language at runtime with `:lang [zh-CN|en-US|auto]` (no argument / `auto` returns to system-language auto-detection; explicit choice persists in `locale.toml`). Ordinary users do not need to write any configuration at all.
 
 ## Non-goals
 

@@ -31,7 +31,7 @@
 | 文件打开默认体验 | ● | AUDIT-7、M45-3 | 系统 opener 零配置；TOML 分层规则；可执行文件仅提示、不自动执行 |
 | frecency 跳转与 `pick` / `record` | ● | M8、AUDIT-1、AUDIT-3 | redb events / snapshot / meta 三表；`pick` 只读、`record` 唯一写入；与 TUI 预览同源 |
 | 路径 marks / bookmark | ● | M25-2 | `m<char>` / `'<char>` 与 keyword bookmark 共用 frecency 持久化；按评分排序 |
-| 远程浏览与写操作 | ● | M19–M20、M22、M103、FTP-WEBDAV | SFTP + FTP / WebDAV 复用 RemoteFs；ProxyJump、agent、known_hosts 校验、自动重连 |
+| 远程浏览与写操作 | ● | M19–M20、M22、M103、FTP-WEBDAV、REMOTE-LIST、PHONE-REMOTE | SFTP + FTP / WebDAV 复用 RemoteFs；ProxyJump、agent、known_hosts 校验、自动重连；远端列表配置管理；手机 adb VFS（含 `adb push` 写入）与 Linux GVfs MTP 挂载直接访问 |
 | 断点续传 | ● | M36-6、M91-3 | `.part` + `.part.meta`（offset / total / src mtime / 头 4KB SHA-256）；`write_range` 续写、校验不一致从头、完成原子 rename |
 | 删除可恢复与全局撤销 | ● | M2、AUDIT、`u` | 删除走应用内暂存 / 回收站；撤销栈全局，记录所属 tab 与路径，跨 tab 可定位 |
 | 批量操作与结构化重命名 | ● | M3、M24、M37-1、M95-5 | `v` 选择 / `t` 标记；`:rename` 多模式；批量 chmod；`:split` / `:join` |

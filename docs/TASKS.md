@@ -2988,5 +2988,5 @@
 
 - [x] I18N-TRANSLATE-1 文档先行：SPEC / NOTES / TASKS / ACCEPTANCE §322 登记范围、基线 `b5b7cf0` 与审校口径（见 SPEC IT-1；2026-12-31 完成）
 - [x] I18N-TRANSLATE-2 `locales/tutor.en-US.toml` 全量英译（14 模块 + 10 guide 键 + 154 项 prompt/expected），同步 `locales/ui.*.toml` 远端帮助分组与覆盖断言（见 SPEC IT-2/IT-3；2026-12-31 完成：`en-US` 154/154 覆盖断言 + `help_group_line` 新远端分组映射，L0 1424 lib + 14 CLI）
-- [ ] I18N-TRANSLATE-3 同步 7 份 `*.en.md` 派生文档至最新中文/代码与基线 `b5b7cf0`，R16 与 L0 全过（见 SPEC IT-3）
-- [ ] I18N-TRANSLATE-M 英文译文用户审校人工 deferred（可自动部分已由 IT-2/IT-3 覆盖）
+- [x] I18N-TRANSLATE-3 同步 7 份 `*.en.md` 派生文档至最新中文/代码与基线 `b5b7cf0`，R16 与 L0 全过（见 SPEC IT-3；2026-12-31 完成：`README.en.md` / `GUIDE.en.md` / `CHANGELOG.en.md` / `docs/COMPARISON.en.md` / `docs/CONTRACT-MATRICES.en.md` / `docs/SPEC.en.md` / `CONTRIBUTING.en.md` 更新 `:lang`、154 项 tutor、远端列表与手机 adb/MTP、排序/提示清理，并同步中文事实源 CHANGELOG/COMPARISON/CONTRIBUTING，L0 1424 lib + 14 CLI）
+- [deferred] I18N-TRANSLATE-M 英文译文用户审校人工 deferred（可自动部分已由 IT-2/IT-3 覆盖）
