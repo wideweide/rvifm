@@ -2244,6 +2244,16 @@ pub(crate) fn enter_remote_by_name(
             .ok_or_else(|| format!("remote: 未配置 `{name}`（:remote 无参查看）"))?;
         let root = entry.root.clone().unwrap_or_else(|| PathBuf::from("/"));
         match entry.protocol.as_deref() {
+            Some(p) if p == crate::remote::mtp::PROTOCOL_MTP => {
+                let path = entry
+                    .root
+                    .clone()
+                    .unwrap_or_else(|| PathBuf::from(&entry.host));
+                enter_mtp_physical(state, &path)?;
+                return Ok(ExecOutcome::Done {
+                    msg: Some(format!("remote: 已进入手机 MTP 目录 {name}（h 返回上级）")),
+                });
+            }
             Some(p) if p == crate::remote::adb::PROTOCOL_ADB => {
                 let root = entry
                     .root
@@ -2312,6 +2322,35 @@ pub(crate) fn enter_remote_by_name(
     Ok(ExecOutcome::Done {
         msg: Some(format!("remote: 已进入 {name}（h 返回本地目录）")),
     })
+}
+
+/// PHONE-REMOTE：进入 MTP GVfs 挂载目录（已挂载为本地物理路径，直接复用本地目录链路）。
+pub(crate) fn enter_mtp_physical(
+    state: &mut AppState,
+    path: &std::path::Path,
+) -> Result<(), String> {
+    if !path.is_dir() {
+        return Err(format!(
+            "remote: MTP 挂载路径不存在或已断开: {}",
+            path.display()
+        ));
+    }
+    let target = normalize_lexical(path);
+    let cfg = state.config.clone();
+    let tab = state.active_tab_mut();
+    match tab.focus {
+        crate::tab::Focus::Right => tab
+            .right
+            .navigate_to(Location::Physical(target), cfg)
+            .map_err(|e| format!("remote: 打开 MTP 目录失败: {e}"))?,
+        crate::tab::Focus::Left => tab
+            .navigate_to(Location::Physical(target), cfg)
+            .map_err(|e| format!("remote: 打开 MTP 目录失败: {e}"))?,
+    }
+    let tab_id = state.active;
+    let side = state.active_side();
+    record_live_visit(state, tab_id, side);
+    Ok(())
 }
 
 /// 进入远端会话根目录（`:remote <name>`）：list 根目录 → 条目列表；

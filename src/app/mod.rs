@@ -4662,7 +4662,28 @@ fn run_with_initial_mode(
                                     Err(e) => msg = Some(e),
                                 }
                             } else if let Some(item) = list.items.iter().find(|i| i.name == name)
-                                && item.entry.protocol.as_deref() == Some("adb")
+                                && item.entry.protocol.as_deref()
+                                    == Some(crate::remote::mtp::PROTOCOL_MTP)
+                            {
+                                // PHONE-REMOTE：MTP 已由 GVfs 挂为物理目录，直接进入，无 T1 握手。
+                                let path = item
+                                    .entry
+                                    .root
+                                    .clone()
+                                    .unwrap_or_else(|| PathBuf::from(&item.host));
+                                let label = item.display_name().to_owned();
+                                match exec::enter_mtp_physical(&mut state, &path) {
+                                    Ok(()) => {
+                                        mode = InputMode::Normal;
+                                        msg = Some(format!(
+                                            "remote: 已进入手机 MTP 目录 {label}（h 返回上级）"
+                                        ));
+                                    }
+                                    Err(e) => msg = Some(e),
+                                }
+                            } else if let Some(item) = list.items.iter().find(|i| i.name == name)
+                                && item.entry.protocol.as_deref()
+                                    == Some(crate::remote::adb::PROTOCOL_ADB)
                             {
                                 // PHONE-REMOTE：adb 手机走同一内联 T1 过渡，后台连接不阻塞 TUI。
                                 let root = item

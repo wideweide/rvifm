@@ -3196,7 +3196,7 @@
 ## 321. PHONE-REMOTE — 连接手机的远端支持（见 SPEC PHONE-REMOTE / REMOTE-CONTRACT §14；待用户确认后实现）
 
 - [x] PR-1 `adb` 来源自动发现（`adb devices` serial 与状态）、来源列 `adb` / IP 列 serial、`l`/`Enter` 经内联 T1 进入 `AdbFs` 远端 VFS（默认根 `/sdcard` 回退 `/storage/emulated/0`，含 `adb push` 写入与 trash 撤销）；`unauthorized`/`offline` 与 `adb` 缺失给可读提示；自动发现条目不可删除配置（9 项回归 + L0 1418 lib + 14 CLI，2026-12-31 完成；真实手机人工验收 deferred 见 PR-M）
-- [ ] PR-2 Linux GVfs MTP 挂载点（`$XDG_RUNTIME_DIR/gvfs`、`/run/user/<uid>/gvfs`、`~/.gvfs` 下 `mtp:host=*`）自动发现、友好别名、来源列 `mtp` 与 `l`/`Enter` 直接打开 `Location::Physical` 挂载路径；完整路径在 `w` 详情区可见（待确认）
+- [x] PR-2 Linux GVfs MTP 挂载点（`$XDG_RUNTIME_DIR/gvfs`、`/run/user/<uid>/gvfs`、`~/.gvfs` 下 `mtp:host=*`）自动发现、友好别名（`gio info` 优先，否则解码目录名去序列号尾巴）、来源列 `mtp` 与 `l`/`Enter` 直接打开 `Location::Physical` 挂载路径；完整路径在 `w` 详情区 `root` 可见；路径失效给可读错误（3 项回归 + L0 1421 lib + 14 CLI，2026-12-31 完成；真实 MTP 设备人工验收 deferred 见 PR-M）
 - [ ] PR-3 F1 表单与 `remotes.toml` 支持 `protocol = "adb"|"mtp"` 与 `root` 手工登记、`yf` 链接、来源排序 `toml < ssh < temp < adb < mtp`；既有 `e`/`p`/`d`/`dd`/`u` 与 S1/S2/S3 语义零变化（待确认）
 - [ ] PR-4 注入假 `adb devices` 输出与假 GVfs 目录的纯函数/TestBackend 回归，覆盖发现、排序、进入 VFS 与错误分支；同步 REMOTE-CONTRACT §14 / GUIDE / help.txt / tutor 外文档；L0 全过（待确认）
 - [ ] PR-M 真实 Android 手机 USB adb / 无线 adb / scrcpy 会话 / MTP 文件传输及 Windows/macOS 差异人工验收 deferred

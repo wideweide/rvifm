@@ -593,3 +593,39 @@ fn phone_remote_2_adb_item_renders_and_is_not_deletable() {
         "{msg:?}"
     );
 }
+
+#[test]
+fn phone_remote_3_mtp_item_renders_short_host_and_full_root_in_detail() {
+    let tmp = TempDir::new().unwrap();
+    let state = crate::state::AppState::new(
+        crate::tab::Tab::from_physical(tmp.path(), Config::default()).unwrap(),
+    );
+    let mount = tmp.path().join("mtp:host=Google_Pixel_7_35381JEC20405");
+    std::fs::create_dir_all(&mount).unwrap();
+    let mtp = crate::remote::mtp::discover_items_with(vec![crate::remote::mtp::MtpMount {
+        dir_name: "mtp:host=Google_Pixel_7_35381JEC20405".to_owned(),
+        mount_path: mount.clone(),
+        display_name: "Google Pixel 7".to_owned(),
+    }]);
+    assert_eq!(mtp.len(), 1);
+    let mode = crate::app::InputMode::RemoteSelect(RemoteListState::new(mtp.clone()));
+    let rows = draw_rows(&state, &mode, 120, 12);
+    let joined = rows.join("\n");
+    assert!(joined.contains("Google Pixel 7"), "{joined}");
+    assert!(joined.contains("mtp"), "{joined}");
+    assert!(joined.contains("mtp:host=Google_Pixel_7"), "{joined}");
+    let detail = RemoteListState::detail_lines(&mtp[0]).join("\n");
+    assert!(detail.contains(&mount.display().to_string()), "{detail}");
+
+    // 直接进入物理挂载目录（真实 GVfs 目录即普通目录）。
+    let mut st = crate::state::AppState::new(
+        crate::tab::Tab::from_physical(tmp.path(), Config::default()).unwrap(),
+    );
+    crate::app::exec::enter_mtp_physical(&mut st, &mount).unwrap();
+    assert_eq!(st.active_tab().focus_base(), mount.as_path());
+    assert!(
+        crate::app::exec::enter_mtp_physical(&mut st, &tmp.path().join("missing"))
+            .unwrap_err()
+            .contains("MTP 挂载路径不存在")
+    );
+}

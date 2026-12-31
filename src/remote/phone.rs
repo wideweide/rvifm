@@ -13,9 +13,9 @@ pub fn discover_items_with(
     out
 }
 
-/// 运行时自动发现：当前实现覆盖 `adb devices`（PR-2）；MTP 由 PR-3 接入。
+/// 运行时自动发现：`adb devices` + Linux GVfs MTP 挂载点。
 pub fn discover_items() -> Vec<RemoteListItem> {
-    discover_items_with(super::adb::discover_items(), Vec::new())
+    discover_items_with(super::adb::discover_items(), super::mtp::discover_items())
 }
 
 #[cfg(test)]

@@ -2980,6 +2980,6 @@
 
 - [x] PHONE-REMOTE-1 文档先行：SPEC / REMOTE-CONTRACT §14 / NOTES / TASKS / ACCEPTANCE §321 登记 `adb` 与 `mtp` 两来源、列规则、`l`/`Enter` VFS 语义与边界，用户裁决开放 adb push 写入 + Linux GVfs 自动发现 + 立即实现（见 SPEC PR-1..4；2026-12-31 完成）
 - [x] PHONE-REMOTE-2 实现 `adb` 设备发现与 `AdbFs`（`RemoteFs` 实现），接入远端列表 `adb` 来源、内联连接过渡与 `Location::Remote` VFS 浏览（见 SPEC PR-1 / REMOTE-CONTRACT §14.1–§14.2；2026-12-31 完成：`src/remote/adb.rs` 含 list/read/metadata/write(`adb push`)/mkdir/rm/mv/trash、shell 转义与错误分类，9 项回归，L0 1418 lib + 14 CLI）
-- [ ] PHONE-REMOTE-3 实现 Linux GVfs MTP 挂载点自动发现与友好别名、`mtp` 来源列与 `l`/`Enter` 直接打开 `Location::Physical`（见 SPEC PR-2 / REMOTE-CONTRACT §14.1–§14.2）
+- [x] PHONE-REMOTE-3 实现 Linux GVfs MTP 挂载点自动发现与友好别名、`mtp` 来源列与 `l`/`Enter` 直接打开 `Location::Physical`（见 SPEC PR-2 / REMOTE-CONTRACT §14.1–§14.2；2026-12-31 完成：`src/remote/mtp.rs` 扫描 `$XDG_RUNTIME_DIR/gvfs` / `/run/user/<UID>/gvfs` / `~/.gvfs` 下 `mtp:host=*`，解码友好名并优先 `gio info` 显示名，`exec::enter_mtp_physical` 直接进入挂载物理目录，3 项回归，L0 1421 lib + 14 CLI）
 - [ ] PHONE-REMOTE-4 F1 表单与 `remotes.toml` 支持 `protocol = "adb"|"mtp"`、`yf` 链接与来源排序扩展，同步契约/tutor 外文档与 L0（见 SPEC PR-3/PR-4 / REMOTE-CONTRACT §14.3）
 - [ ] PHONE-REMOTE-M 真实 Android 手机（USB/wireless adb、scrcpy 会话、MTP 文件传输）人工验收 deferred（可自动部分已由 PHONE-REMOTE-1..4 覆盖）

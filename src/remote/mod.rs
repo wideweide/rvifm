@@ -188,6 +188,7 @@ pub mod config;
 pub mod docker;
 pub mod ftp;
 pub mod known_hosts;
+pub mod mtp;
 pub mod phone;
 pub mod sftp;
 #[cfg(all(test, unix))]
