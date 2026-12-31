@@ -5931,3 +5931,5 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 4. 同步 `SEARCH-CONTRACT §3.1/§3.3/§4.1/§4.2`、`VIEW-CONTRACT §4` 的状态 × 按键矩阵及 SPEC/TASKS/ACCEPTANCE/PLAN/STATE；TestBackend 覆盖单栏几何与鼠标命中。
 
 **待用户拍板**：① 采用 C 是否确认；② 单栏 `:grep` 预览态 `Enter` 是否执行跳转（推荐是，与 `w`/`Esc` 返回列表区分）；③ 单栏 `o` 图片 `w` 是否直接全宽显示内容（推荐是）。
+
+**用户裁决（2026-12-31）**：三项均确认推荐方案——采用 C（全宽列表 ↔ 全宽预览，`w`/`Esc` 返回，不改 `[ui] layout`、不自动旋转）；单栏 `:grep` 预览态 `Enter` 执行 `jump_to` 并退出搜索视图；单栏 `o` 图片 `w` 直接全宽显示内容（跳过元数据态）。编号取空闲批次 `SINGLE-SEARCH-1`（无既有冲突）；已先行同步 SPEC / SEARCH-CONTRACT §3.1/§4.1/§4.2 / VIEW-CONTRACT §4 / ACCEPTANCE §313 / TASKS / PLAN，随后进入实现。

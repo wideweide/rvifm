@@ -3137,6 +3137,12 @@
 
 ## 312. REMOTE-LIST — 远端列表配置管理（见 REMOTE-CONTRACT；契约待确认后实现）
 
+## 313. SINGLE-SEARCH-1 — `zl` 单栏下搜索视图全宽适配（见 SPEC SINGLE-SEARCH-1 / SEARCH-CONTRACT §3.1/§4.1/§4.2 / VIEW-CONTRACT §4）
+
+- [ ] SS1-1 `LayoutMode::Single` 下 `o`/`O`/`:find`/`:grep` 列表态全宽渲染，预览态全宽显示并隐藏列表；渲染与鼠标点击/滚轮命中测试共用 `search_layout_areas`，双栏几何零变化（待验：TestBackend + 鼠标命中回归）。
+- [ ] SS1-2 单栏 `w` 直开全宽预览并聚焦（`o` 图片跳过元数据态），`w`/`Esc` 回全宽列表；`:grep` `l`/`Enter`/二次点击进全宽预览并定位命中行，预览态 `Enter` 执行 `jump_to` 并退出（人工验收 deferred）。
+- [ ] SS1-3 契约/SPEC/ACCEPTANCE/NOTES/TASKS/STATE/PLAN 同步，L0 全过（待验）。
+
 - [x] RL-0 `docs/REMOTE-CONTRACT.md` 已按用户全部裁决定稿：入口分离、三来源合并、字段与 `S` 排序、S1/S2/S3/S2'（查看区对齐 VIEW-CONTRACT）、`yy`/`yf`（按 protocol）/ `p`（按缓冲原来源预选）/ `e`、`d`/`dd` 删除配置 + `u` 全局撤销、F1 居中表单（文本输入优先）、`:` 屏蔽（A）与 `:remote user@ip` 临时连接（2026-12-31 完成）
 - [x] RL-1 `:remote` 无参进入远端列表，三来源合并 `toml > ssh > temp` 同名去重；列显示名称（别名或 IP）/来源/IP，无大小与日期；默认 `name↑`，`S` 排序弹窗 `n/N`/`i/I`/`p/P`/`s/S` 小写升序大写降序，状态栏 `REMOTE SEARCH`/`REMOTE NORMAL` 与右段排序指示/位置计数（TestBackend + L0 1377 lib + 14 CLI，2026-12-31 完成）
 - [x] RL-2 S2 Normal / S3 Visual / S2' 详情查看区对齐：`v` Visual、`t` 标记、`J`/`K`、两段式 `Esc`、`w` 开关与 `Tab` 切焦（`PreviewNav` 同源 `/` 搜索、`n/N`、`:N`、`yy`/`v`+`y`、`z M`/`zz`）；`yy` 会话内跨 tab 缓冲、`yf` 按 protocol 生成 URL；状态栏 `REMOTE VISUAL` / `REMOTE VIEW` 与选中/标记反馈（TestBackend + L0 1385 lib + 14 CLI，2026-12-31 完成）

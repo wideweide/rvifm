@@ -5235,3 +5235,14 @@ append_rules = [
 **OUT_OF_SCOPE**：在远端列表列远端服务器文件；把 `d`/`dd` 解释为删除远端服务器文件；改变 `Location::Remote` / `RemoteFs` 连接后浏览语义。
 
 **门禁**：L0 全过；`REMOTE-CONTRACT` §1–§12 有 TestBackend 回归；不自动发版。
+
+## SINGLE-SEARCH-1 — `zl` 单栏下搜索视图全宽适配（2026-12-31 用户确认方案 C；见 SEARCH-CONTRACT / VIEW-CONTRACT / NOTES）
+
+**背景**：`zl` 切 `[ui] layout = single` 后目录列表与查看器已全宽，但 `o`/`O`/`:find`/`:grep` 仍固定按 Dual 几何左右半屏渲染（窄屏特别拥挤，输入法弹出后更甚）。
+
+**MUST**
+1. **SS1-1 共享单栏几何**：抽出 `search_layout_areas` 并由 `render_frecency_panes_with_msg`、`render_live_find`、鼠标点击/滚轮命中测试共用；`LayoutMode::Single` 下预览关 = 全宽列表，预览开 = 全宽预览（列表隐藏、焦点在查看区）；双栏 / PreviewRight / PreviewBottom 几何与行为零变化，不改 `[ui] layout`、不自动旋转屏幕。
+2. **SS1-2 单栏状态 × 按键矩阵**：`o`/`O`/`:find`/`:grep` 进入单栏均为全宽列表；`w` 开全宽预览并直接聚焦查看区（省去 `Tab`，`o` 图片跳过「仅元数据」态），`w`/`Esc` 回全宽列表；`:grep` 单击另一行移光标、再次单击已聚焦行或 `l`/`Enter` 进全宽内容预览并定位命中行，预览态 `Enter` 执行 `jump_to` 并退出搜索视图；`SEARCH-CONTRACT §3.1/§4.1/§4.2` 与 `VIEW-CONTRACT §4` 同步。
+3. **SS1-3 回归与文档**：TestBackend 覆盖单栏全宽列表/预览几何、鼠标命中与 `w`/`Esc`/`Enter` 状态转换，以及双栏零变化；同步 SPEC/SEARCH/VIEW-CONTRACT/ACCEPTANCE §313/NOTES/TASKS/STATE/PLAN；L0 全过。
+
+**OUT_OF_SCOPE**：方案 A（自动切双栏）与方案 B（自动横屏）；改变双栏下 `o`/`O`/`:find`/`:grep` 任何行为；修改 `[ui] layout` 持久化或 `zl` 键位；引入屏幕旋转/IME 控制。
