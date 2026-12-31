@@ -4229,6 +4229,41 @@ fn render_remote_pass_overlay(frame: &mut Frame, name: &str, input: &str) {
     );
 }
 
+/// REMOTE-UX-5：连接过渡界面（braille spinner + 别名 + 连接中…/失败提示）。
+fn render_remote_connecting(frame: &mut Frame, name: &str, error: Option<&str>) {
+    const SPINNER: [char; 10] = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
+    use std::sync::OnceLock;
+    use std::time::Instant;
+    static ORIGIN: OnceLock<Instant> = OnceLock::new();
+    let origin = ORIGIN.get_or_init(Instant::now);
+    let spinner = SPINNER[(origin.elapsed().as_millis() / 80) as usize % SPINNER.len()];
+    let popup = confirm_rect(frame.area(), 7);
+    let surface = tutor_surface_style();
+    frame.render_widget(ratatui::widgets::Clear, popup);
+    frame.render_widget(ratatui::widgets::Block::new().style(surface), popup);
+    let mut lines = vec![
+        Line::from(format!("远端: {name}")),
+        Line::from(match error {
+            Some(e) => format!("✗ 连接失败: {e}"),
+            None => format!("{spinner} 连接中… {name}"),
+        }),
+    ];
+    if error.is_some() {
+        lines.push(Line::from(""));
+        lines.push(Line::from(" Enter / Esc / h 返回远端列表 "));
+    }
+    frame.render_widget(
+        Paragraph::new(lines).style(surface).block(
+            ratatui::widgets::Block::bordered()
+                .border_type(ratatui::widgets::BorderType::Rounded)
+                .style(surface)
+                .border_style(pane_border_style(true))
+                .title("连接远端"),
+        ),
+        popup,
+    );
+}
+
 pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg: Option<&str>) {
     // M99-3：极小终端直接给出可读提示，不渲染破碎布局。
     if frame.area().width < 30 || frame.area().height < 6 {
@@ -6177,7 +6212,8 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         InputMode::RemoteSortDialog { .. }
         | InputMode::RemotePreviewSearch { .. }
         | InputMode::RemoteForm { .. }
-        | InputMode::RemoteDeleteConfirm { .. } => (String::new(), Vec::new()),
+        | InputMode::RemoteDeleteConfirm { .. }
+        | InputMode::RemoteConnecting { .. } => (String::new(), Vec::new()),
         InputMode::DockerSelect(list) => {
             let total = list.visible_len();
             let text = match &list.search {
@@ -6345,6 +6381,9 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
     }
     if let InputMode::RemotePass { name, input, .. } = mode {
         render_remote_pass_overlay(frame, name, input);
+    }
+    if let InputMode::RemoteConnecting { name, error, .. } = mode {
+        render_remote_connecting(frame, name, error.as_deref());
     }
     // M86-2：frecency 覆盖层最后绘制——对侧目录面板保持原样，不被空白遮罩覆盖；
     // 焦点栏由搜索 UI 接管，popup 始终置顶。

@@ -507,6 +507,13 @@ pub(crate) enum InputMode {
         cursor: usize,
         scroll: usize,
     },
+    /// REMOTE-UX-5：连接过渡界面（别名 + spinner + 连接中…/失败提示）。
+    RemoteConnecting {
+        name: String,
+        params: crate::remote::sftp::SftpParams,
+        list: remote_list::RemoteListState,
+        error: Option<String>,
+    },
     /// DOCKER-UI-3：容器操作确认（`dd`/`S`/`R`）；取消恢复原列表状态。
     DockerConfirm {
         action: docker_ui::DockerConfirmAction,
@@ -4411,6 +4418,68 @@ fn run_with_initial_mode(
                         }
                     }
                 }
+                InputMode::RemoteConnecting {
+                    name,
+                    params,
+                    list,
+                    error,
+                } => {
+                    let mut next_mode: Option<InputMode> = None;
+                    if error.is_some()
+                        && key.kind == KeyEventKind::Press
+                        && matches!(key.code, KeyCode::Enter | KeyCode::Esc | KeyCode::Char('h'))
+                    {
+                        next_mode = Some(InputMode::RemoteSelect(list.clone()));
+                        msg = None;
+                    } else if let Some(rx) = state.remote_connect_rx.take() {
+                        use std::sync::mpsc::TryRecvError;
+                        match rx.try_recv() {
+                            Ok(remote_list::RemoteConnectResult::Connected(be)) => {
+                                let root = list
+                                    .items
+                                    .iter()
+                                    .find(|i| i.name == *name)
+                                    .and_then(|i| i.entry.root.clone())
+                                    .unwrap_or_else(|| PathBuf::from("/"));
+                                exec::register_remote_session(&mut state, name, be);
+                                match exec::remote_enter(&mut state, name, &root) {
+                                    Ok(()) => {
+                                        next_mode = Some(InputMode::Normal);
+                                        msg = Some(format!(
+                                            "remote: 已进入 {name}（h 返回本地目录）"
+                                        ));
+                                    }
+                                    Err(e) => {
+                                        *error = Some(e);
+                                        state.remote_connect_rx = Some(rx);
+                                    }
+                                }
+                            }
+                            Ok(remote_list::RemoteConnectResult::Fingerprint(fp)) => {
+                                next_mode = Some(InputMode::RemoteFingerprint {
+                                    name: name.clone(),
+                                    params: params.clone(),
+                                    fp,
+                                });
+                            }
+                            Ok(remote_list::RemoteConnectResult::Auth) => {
+                                next_mode = Some(InputMode::RemotePass {
+                                    name: name.clone(),
+                                    params: params.clone(),
+                                    input: String::new(),
+                                });
+                            }
+                            Ok(remote_list::RemoteConnectResult::Err(e)) => *error = Some(e),
+                            Err(TryRecvError::Empty) => state.remote_connect_rx = Some(rx),
+                            Err(TryRecvError::Disconnected) => {
+                                *error = Some("remote: 连接线程异常退出".to_owned());
+                            }
+                        }
+                    }
+                    if let Some(m) = next_mode {
+                        mode = m;
+                    }
+                }
                 InputMode::RemotePreviewSearch { input, list } => {
                     let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
                     if key.kind == KeyEventKind::Press {
@@ -4494,25 +4563,56 @@ fn run_with_initial_mode(
                             }
                         }
                         remote_list::RemoteKeyOutcome::EnterRemote(name) => {
-                            match exec::enter_remote_by_name(&mut state, &name) {
-                                Ok(ExecOutcome::Done { msg: m }) => {
-                                    mode = InputMode::Normal;
-                                    if let Some(m) = m {
-                                        msg = Some(m);
+                            if state.remote_sessions.contains_key(&name) {
+                                let root = list
+                                    .items
+                                    .iter()
+                                    .find(|i| i.name == name)
+                                    .and_then(|i| i.entry.root.clone())
+                                    .unwrap_or_else(|| PathBuf::from("/"));
+                                match exec::remote_enter(&mut state, &name, &root) {
+                                    Ok(()) => {
+                                        mode = InputMode::Normal;
+                                        msg = Some(format!(
+                                            "remote: 已进入 {name}（h 返回本地目录）"
+                                        ));
                                     }
+                                    Err(e) => msg = Some(e),
                                 }
-                                Ok(ExecOutcome::RemoteFingerprint { name, params, fp }) => {
-                                    mode = InputMode::RemoteFingerprint { name, params, fp };
+                            } else if let Some(item) = list.items.iter().find(|i| i.name == name)
+                                && item.entry.protocol.as_deref().is_none_or(|p| p == "sftp")
+                            {
+                                // REMOTE-UX-5：立即显示过渡界面，后台线程连接。
+                                let params = item.entry.to_params(&name);
+                                state.remote_connect_rx =
+                                    Some(remote_list::spawn_remote_connect(params.clone()));
+                                mode = InputMode::RemoteConnecting {
+                                    name,
+                                    params,
+                                    list: list.clone(),
+                                    error: None,
+                                };
+                            } else {
+                                match exec::enter_remote_by_name(&mut state, &name) {
+                                    Ok(ExecOutcome::Done { msg: m }) => {
+                                        mode = InputMode::Normal;
+                                        if let Some(m) = m {
+                                            msg = Some(m);
+                                        }
+                                    }
+                                    Ok(ExecOutcome::RemoteFingerprint { name, params, fp }) => {
+                                        mode = InputMode::RemoteFingerprint { name, params, fp };
+                                    }
+                                    Ok(ExecOutcome::RemotePass { name, params }) => {
+                                        mode = InputMode::RemotePass {
+                                            name,
+                                            params,
+                                            input: String::new(),
+                                        };
+                                    }
+                                    Ok(_) => mode = InputMode::Normal,
+                                    Err(e) => msg = Some(e),
                                 }
-                                Ok(ExecOutcome::RemotePass { name, params }) => {
-                                    mode = InputMode::RemotePass {
-                                        name,
-                                        params,
-                                        input: String::new(),
-                                    };
-                                }
-                                Ok(_) => mode = InputMode::Normal,
-                                Err(e) => msg = Some(e),
                             }
                         }
                     }

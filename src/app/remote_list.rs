@@ -512,6 +512,33 @@ impl RemoteListState {
     }
 }
 
+/// 后台连接结果（跨线程传输；`RemoteFs: Send + Sync`）。
+pub(crate) enum RemoteConnectResult {
+    Connected(Box<dyn crate::remote::RemoteFs>),
+    Fingerprint(String),
+    Auth,
+    Err(String),
+}
+
+/// 在后台线程发起 SFTP 连接，避免阻塞 TUI 事件循环（REMOTE-UX-5）。
+pub(crate) fn spawn_remote_connect(
+    params: crate::remote::sftp::SftpParams,
+) -> std::sync::mpsc::Receiver<RemoteConnectResult> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let res = match crate::remote::sftp::SftpBackend::connect(&params) {
+            Ok(be) => RemoteConnectResult::Connected(Box::new(be)),
+            Err(crate::remote::RemoteError::FingerprintConfirm { fp, .. }) => {
+                RemoteConnectResult::Fingerprint(fp)
+            }
+            Err(crate::remote::RemoteError::Auth(_)) => RemoteConnectResult::Auth,
+            Err(e) => RemoteConnectResult::Err(format!("remote: {e}")),
+        };
+        let _ = tx.send(res);
+    });
+    rx
+}
+
 /// 远端列表按键结果（由 mod.rs 执行需要 AppState 的动作）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum RemoteKeyOutcome {

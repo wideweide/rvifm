@@ -855,6 +855,9 @@ pub struct AppState {
     pub(crate) remote_yank: Option<crate::app::remote_list::RemoteYankBuffer>,
     /// REMOTE-CONTRACT §9：会话内临时连接（`:remote user@ip` 登记，不持久化）。
     pub(crate) remote_temp_entries: Vec<(String, crate::remote::config::RemoteEntry)>,
+    /// REMOTE-UX-5：后台 SFTP 连接结果通道（过渡界面消费）。
+    pub(crate) remote_connect_rx:
+        Option<std::sync::mpsc::Receiver<crate::app::remote_list::RemoteConnectResult>>,
     /// ARCHIVE-OP：索引未完成时暂存的读取操作（完成后自动执行；Esc 取消）。
     pub pending_archive: Option<PendingArchiveAction>,
     /// M48-5：粘贴同名冲突的阻塞确认请求（冲突目标 + 是否移动）。
@@ -3761,6 +3764,7 @@ impl AppState {
             yank: None,
             remote_yank: None,
             remote_temp_entries: Vec::new(),
+            remote_connect_rx: None,
             pending_archive: None,
             pending_paste_conflicts: Vec::new(),
             pending_paste_move: false,

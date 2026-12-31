@@ -424,3 +424,48 @@ fn remote_fingerprint_overlay_preserves_tab_bar_and_statusline() {
     assert!(joined.contains("SHA256:ABCDEF123456"), "{joined}");
     assert!(joined.contains("known_hosts"), "{joined}");
 }
+
+#[test]
+fn remote_connecting_overlay_shows_spinner_and_error_hint() {
+    let tmp = TempDir::new().unwrap();
+    let state = crate::state::AppState::new(
+        crate::tab::Tab::from_physical(tmp.path(), Config::default()).unwrap(),
+    );
+    let params = crate::remote::sftp::SftpParams {
+        host: "127.0.0.1".to_owned(),
+        port: 22,
+        user: "dlt".to_owned(),
+        key_path: None,
+        key_path_raw: None,
+        name: "dlt@127.0.0.1".to_owned(),
+        root: None,
+        skip_host_key_check: false,
+        strict_host_key: crate::remote::sftp::StrictHostKey::Ask,
+        accept_new_host_key: false,
+        proxy_jump: None,
+    };
+    let mode = crate::app::InputMode::RemoteConnecting {
+        name: "dlt@127.0.0.1".to_owned(),
+        params: params.clone(),
+        list: RemoteListState::default(),
+        error: None,
+    };
+    let rows = draw_rows(&state, &mode, 100, 14);
+    assert!(rows[0].contains("[1:"), "{:?}", rows[0]);
+    assert!(
+        rows.join("\n").contains("dlt@127.0.0.1"),
+        "{}",
+        rows.join("\n")
+    );
+
+    let err_mode = crate::app::InputMode::RemoteConnecting {
+        name: "dlt@127.0.0.1".to_owned(),
+        params,
+        list: RemoteListState::default(),
+        error: Some("remote: 连接超时".to_owned()),
+    };
+    let rows = draw_rows(&state, &err_mode, 100, 14);
+    let joined = rows.join("\n");
+    assert!(joined.contains("remote:"), "{joined}");
+    assert!(joined.contains("Enter / Esc / h"), "{joined}");
+}
