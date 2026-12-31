@@ -3016,4 +3016,4 @@
 - [x] MSGLOG-1 文档先行：SPEC / COMMAND-CONTRACT §5 / STATUSLINE-CONTRACT §3 / VIEW-CONTRACT / TASKS / ACCEPTANCE §327 / NOTES（见 SPEC ML-1..4；2027-01-01 完成）
 - [x] MSGLOG-2 `AppState` 内存环形缓冲（100 条、不落盘）+ `StatusMessageState` 单点采集 + `:messages [clear]` 命令与最小视图（见 SPEC ML-1/2；2027-01-01 完成：1425 lib + 14 CLI，65/69=94.2%）
 - [x] MSGLOG-3 日志视图复用 `PreviewNav` / `render_view_box` 与鼠标滚轮/拖选复制，补 3 项回归与 L0（见 SPEC ML-3/4；2027-01-01 完成：1428 lib + 14 CLI）
-- [ ] MSGLOG-4 同步 GUIDE / help.txt / tutor 与文档计数、L0（见 SPEC ML-2/4；待执行）
+- [x] MSGLOG-4 同步 GUIDE / help.txt / tutor 与文档计数（65/69=94.2%）、L0（见 SPEC ML-2/4；2027-01-01 完成：1428 lib + 14 CLI）
