@@ -10,7 +10,7 @@
 - **下一步**：按 AGENTS §3 停止条件 4 输出收尾报告并停止，不发版；PR-M 真实手机与终端人工复验可随时补做；英文派生文档滞后提醒见下。
 - **阻塞项**：无需求阻塞；自动化环境无真实 Docker daemon / 真实终端，相关验收按人工 deferred 记录。
 - **预算**：控制原则见 AGENTS §3（一轮一任务、只注入相关 SPEC 片段、同一任务 3 轮不过验收即 deferred、预算不足时按 MDO 落地并暂停）。
-- **最近 L1 CI**：main run `52979975969` 进行中/未核对；上一 completed run `52977748718` 失败 job：`test (windows-latest)`（`fix_curseatch_view_2_long_line_match_shifted_into_viewport` 与手机改动无关，按 §6.2 异步记录，不阻塞）。
+- **最近 L1 CI**：main run `52982698475` 排队中/未核对（按 §6.2 异步记录，不阻塞）。
 - **L0 本地门禁**：`scripts/l0.sh` 全过（fmt / clippy -j 4 / build -j 4 / `CARGO_INCREMENTAL=0 cargo test -j 4 -- --test-threads=1`：1424 lib + 14 CLI / `--version`·`--help` / harness 十六条；`doc_metrics.py` 14 模块 154 项、64/68=94.1%）；后台与纯文档例外见 AGENTS §6.1。
 - **英文派生文档提醒**：`README.en.md` / `GUIDE.en.md` 等基线 `6bdcebb` 落后于当前 HEAD，中文侧新增远端列表与 154 项 tutor；按 AGENTS §「发布前检查」未自动翻译——英文文档滞后于当前 HEAD，是否发起 I18N-TRANSLATE 任务？
 
