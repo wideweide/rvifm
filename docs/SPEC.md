@@ -5359,3 +5359,14 @@ macOS MTP 挂载、手机端 root/提权、在 MTP 自动挂载点之外写 FUSE
 
 **OUT_OF_SCOPE**：不翻译 harness 文档（AGENTS / SPEC / TASKS / ACCEPTANCE / STATE / NOTES / PLAN / REVIEW / 契约全文）、
 不动 `docs/JOURNEY.md` / `docs/AI-COST-CASE.md`、不触发版本 bump/tag/Release/publish、不把英文派生文档作为行为验收依据。
+
+## FIX-ATTRS-PROGRESS-1 — 无挂起排序时后台元数据补齐静默（2026-12-31 用户裁决方案 A；见 NOTES 同名 CONFIRM）
+
+**背景**：`drain_dir_loads` 在 `lazy_attrs`（默认 true）下对每次物理目录重载（含 `dd` 删除后的刷新）无条件投递后台元数据补齐；`drain_attrs_prefetch` 在末块 `done: false` 设「补齐元数据 k/n」，而后续 `done: true` 且无 `pending_sort` 时未清除，导致 `dd` 后状态栏误显示「补齐元数据 142/142」。
+
+**MUST**
+
+1. **FAP-1 仅挂起排序显示进度**：`drain_attrs_prefetch` 仅当该 pane 存在 `pending_sort`（用户请求了 size/mtime 排序）时返回「补齐元数据 k/n」进度与「元数据补齐完成，已自动排序」；无挂起排序的常规预取全程静默，`chunk.done` 时清除残留 progress，不覆盖其它 pane 的排序完成提示。
+2. **FAP-2 回归与门禁**：补「目录加载触发预取但无挂起排序时 `drain_attrs_prefetch` 恒不返回进度、元数据仍补齐」回归；挂起排序自动应用与进度回归不变；L0 全过。
+
+**OUT_OF_SCOPE**：不改变 `lazy_attrs` 后台补齐本身与 `drain_dir_loads` 触发条件；不改变 `pending_sort` 的排序应用语义。

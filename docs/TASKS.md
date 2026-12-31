@@ -2990,3 +2990,8 @@
 - [x] I18N-TRANSLATE-2 `locales/tutor.en-US.toml` 全量英译（14 模块 + 10 guide 键 + 154 项 prompt/expected），同步 `locales/ui.*.toml` 远端帮助分组与覆盖断言（见 SPEC IT-2/IT-3；2026-12-31 完成：`en-US` 154/154 覆盖断言 + `help_group_line` 新远端分组映射，L0 1424 lib + 14 CLI）
 - [x] I18N-TRANSLATE-3 同步 7 份 `*.en.md` 派生文档至最新中文/代码与基线 `b5b7cf0`，R16 与 L0 全过（见 SPEC IT-3；2026-12-31 完成：`README.en.md` / `GUIDE.en.md` / `CHANGELOG.en.md` / `docs/COMPARISON.en.md` / `docs/CONTRACT-MATRICES.en.md` / `docs/SPEC.en.md` / `CONTRIBUTING.en.md` 更新 `:lang`、154 项 tutor、远端列表与手机 adb/MTP、排序/提示清理，并同步中文事实源 CHANGELOG/COMPARISON/CONTRIBUTING，L0 1424 lib + 14 CLI）
 - [deferred] I18N-TRANSLATE-M 英文译文用户审校人工 deferred（可自动部分已由 IT-2/IT-3 覆盖）
+
+## FIX-ATTRS-PROGRESS-1 — 无挂起排序时后台元数据补齐静默（2026-12-31 用户裁决方案 A；见 SPEC / NOTES CONFIRM）
+
+- [x] FIX-ATTRS-PROGRESS-1-1 文档先行：SPEC / TASKS / ACCEPTANCE §323 登记仅挂起排序显示进度与完成清残留（见 SPEC FAP-1/2；2027-01-01 完成）
+- [ ] FIX-ATTRS-PROGRESS-1-2 `drain_attrs_prefetch` 按 `pending_sort` 门控进度、完成清残留，补回归与 L0（见 SPEC FAP-1/2；待执行）

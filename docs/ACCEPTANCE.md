@@ -3207,3 +3207,8 @@
 - [x] IT-2 `locales/tutor.en-US.toml` 覆盖 14 模块名/说明、10 guide 键与全部 154 项 `prompt`/`expected`，稳定 ID/顺序不变、无裸 key；`locales/ui.*.toml` 27 键与最新 `help.txt` 远端分组一致，`help_group_line` 兼容新分组，补英译覆盖断言（2026-12-31 完成，L0 1424 lib + 14 CLI）
 - [x] IT-3 `README.en.md` / `docs/GUIDE.en.md` / `CHANGELOG.en.md` / `docs/COMPARISON.en.md` / `docs/CONTRACT-MATRICES.en.md` / `docs/SPEC.en.md` / `CONTRIBUTING.en.md` 对齐最新中文与代码（`:lang`、154 项 tutor、远端列表、手机 adb/MTP、排序/提示清理等），基线统一 `b5b7cf0`、版本 `1.7.0`；R16 与 L0 全过（2026-12-31 完成）
 - [ ] IT-M 英文译文用户审校人工 deferred（Agent 已出初稿，按 AGENTS §「发布前检查」待用户审阅）
+
+## 323. FIX-ATTRS-PROGRESS-1 — 无挂起排序时后台元数据补齐静默（见 SPEC FIX-ATTRS-PROGRESS-1 / NOTES CONFIRM）
+
+- [ ] FAP-1 常规目录加载（含 `dd` 删除后刷新）触发的后台元数据补齐不再显示「补齐元数据 k/n」或残留进度，条目元数据仍正常补齐（待验）
+- [ ] FAP-2 `:sort size/mtime` 挂起排序的进度与「元数据补齐完成，已自动排序」不受影响；补回归与 L0 全过（待验）
