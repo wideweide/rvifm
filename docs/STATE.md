@@ -10,7 +10,7 @@
 - **下一步**：按 AGENTS §3 停止条件 4 收尾，不发版；真实终端/TUI 人工复验可随时补做；英文派生文档滞后提醒见下。
 - **阻塞项**：无需求阻塞；自动化环境无真实 Docker daemon / 真实终端，相关验收按人工 deferred 记录。
 - **预算**：控制原则见 AGENTS §3（一轮一任务、只注入相关 SPEC 片段、同一任务 3 轮不过验收即 deferred、预算不足时按 MDO 落地并暂停）。
-- **最近 L1 CI**：main run `52908386606`（`f16d1f3`）进行中/未核对；此前 `52903588273` 的 `test (windows-latest)` / `test (macos-latest)` 失败（按 §6.2 异步记录，不阻塞）。
+- **最近 L1 CI**：main run `52929905441`（`650cb97`）排队/异步未核对；上一 completed run `52919232015`（`4fe609a`）失败 job：`test (macos-latest)`、`test (windows-latest)`（按 §6.2 异步记录，不阻塞）。
 - **L0 本地门禁**：`scripts/l0.sh` 全过（fmt / clippy -j 4 / build -j 4 / `CARGO_INCREMENTAL=0 cargo test -j 4 -- --test-threads=1`：1394 lib + 14 CLI / `--version`·`--help` / harness 十六条；`doc_metrics.py` 14 模块 154 项、63/67=94.0%）；后台与纯文档例外见 AGENTS §6.1。
 - **英文派生文档提醒**：`README.en.md` / `GUIDE.en.md` 等基线 `6bdcebb` 落后于当前 HEAD，中文侧新增远端列表与 154 项 tutor；按 AGENTS §「发布前检查」未自动翻译——英文文档滞后于当前 HEAD，是否发起 I18N-TRANSLATE 任务？
 
