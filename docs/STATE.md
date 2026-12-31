@@ -10,7 +10,7 @@
 - **下一步**：按 AGENTS §3 停止条件 4 输出收尾报告并停止，不发版；IT-M 英文译文用户审校与 PR-M 真实手机复验可随时补做。
 - **阻塞项**：无需求阻塞；自动化环境无真实 Docker daemon / 真实终端，相关验收按人工 deferred 记录。
 - **预算**：控制原则见 AGENTS §3（一轮一任务、只注入相关 SPEC 片段、同一任务 3 轮不过验收即 deferred、预算不足时按 MDO 落地并暂停）。
-- **最近 L1 CI**：main run `52982698475` 排队中/未核对（按 §6.2 异步记录，不阻塞）。
+- **最近 L1 CI**：main run `52994391218` 排队中/未核对（按 §6.2 异步记录，不阻塞）。
 - **L0 本地门禁**：`scripts/l0.sh` 全过（fmt / clippy -j 4 / build -j 4 / `CARGO_INCREMENTAL=0 cargo test -j 4 -- --test-threads=1`：1424 lib + 14 CLI / `--version`·`--help` / harness 十六条；`doc_metrics.py` 14 模块 154 项、64/68=94.1%）；后台与纯文档例外见 AGENTS §6.1。
 - **英文派生文档基线**：7 份 `*.en.md` 已统一对齐 `b5b7cf0`、版本 `1.7.0`（R16 全过）；`en-US` tutor 154/154 覆盖；英文译文待用户审校（IT-M deferred）。
 
