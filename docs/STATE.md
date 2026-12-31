@@ -2,16 +2,16 @@
 
 > 本文件是中断恢复的锚点：只回答“现在跑到哪、下一步是什么”。需求定义见 [SPEC.md](SPEC.md)，任务清单见 [TASKS.md](TASKS.md)，决策理由见 [NOTES.md](NOTES.md)，评估结论见 [REVIEW.md](REVIEW.md)。历史批次详情见 TASKS / NOTES 与 git log，本文件不累积流水账。
 
-- **更新时间**：2026-12-31（I18N-CMD 1–2、GREP-PARENT-1 1–2 完成；进入 MSG-TTL）
+- **更新时间**：2026-12-31（三项用户裁决 I18N-CMD / GREP-PARENT-1 / MSG-TTL 全部落地；TASKS 清空）
 - **完成口径**：任务列表清空指 `docs/TASKS.md` 中全部任务勾选或明确 `deferred`（AGENTS §3 停止条件 4）；此时输出收尾报告并停止，不自动 bump/tag/Release/publish（SPEC REL-8）。M0–M126 及此前维护批次已完成关闭；**v1.7.0 已发布（GitHub Release 三 musl 归档 + SHA256SUMS，2026-12-25；crates.io 仍停 1.6.0）**。
-- **当前阶段**：**MSG-TTL 落地中**（I18N-CMD、GREP-PARENT-1、REMOTE-UX 6/6、SINGLE-SEARCH-1、M0–M126 及此前批次均已关闭，详见 TASKS / NOTES / git log）。
-- **已完成**：GREP-PARENT-1-1/2（`..` 行放行只读 `:grep`/`:find` 并按当前目录递归）；I18N-CMD-1/2（`:lang [zh-CN|en-US|auto]` 热切换 + `locale.toml` 持久化、移除 `[ui] language`，14 模块 154 项、64/68=94.1%）；此前 SINGLE-SEARCH-1、REMOTE-LIST 1–5、REMOTE-UX 1–6 等；最近全量 L0 见本文件门禁行。
-- **当前任务**：MSG-TTL-1（文档先行：3 秒直接清空与豁免集合，见 SPEC / STATUSLINE-CONTRACT §5）。
-- **下一步**：MSG-TTL-1 → MSG-TTL-2，逐任务 L0 与提交；英文派生文档滞后提醒见下。
+- **当前阶段**：**三项用户裁决全部完成**（MSG-TTL、GREP-PARENT-1、I18N-CMD；REMOTE-UX 6/6、SINGLE-SEARCH-1、M0–M126 及此前批次均已关闭，详见 TASKS / NOTES / git log）。
+- **已完成**：MSG-TTL-1/2（瞬时提示 3 秒直接清空 + 焦点/标签切换即清 + 持续豁免）；GREP-PARENT-1-1/2；I18N-CMD-1/2（14 模块 154 项、64/68=94.1%）；最近全量 L0 见本文件门禁行。
+- **当前任务**：无自动可执行任务（TASKS 全部勾选或明确 deferred）。
+- **下一步**：按 AGENTS §3 停止条件 4 输出收尾报告并停止，不发版；真实终端/TUI 人工复验可随时补做；英文派生文档滞后提醒见下。
 - **阻塞项**：无需求阻塞；自动化环境无真实 Docker daemon / 真实终端，相关验收按人工 deferred 记录。
 - **预算**：控制原则见 AGENTS §3（一轮一任务、只注入相关 SPEC 片段、同一任务 3 轮不过验收即 deferred、预算不足时按 MDO 落地并暂停）。
-- **最近 L1 CI**：main run `52947862174`（`375df52`）排队/异步未核对；前次 `52946103328`（`abc8c19`）进行中（按 §6.2 异步记录，不阻塞）。
-- **L0 本地门禁**：`scripts/l0.sh` 全过（fmt / clippy -j 4 / build -j 4 / `CARGO_INCREMENTAL=0 cargo test -j 4 -- --test-threads=1`：1396 lib + 14 CLI / `--version`·`--help` / harness 十六条；`doc_metrics.py` 14 模块 154 项、64/68=94.1%）；后台与纯文档例外见 AGENTS §6.1。
+- **最近 L1 CI**：未核对（最近 push 后异步运行；按 §6.2 记录，不阻塞）。
+- **L0 本地门禁**：`scripts/l0.sh` 全过（fmt / clippy -j 4 / build -j 4 / `CARGO_INCREMENTAL=0 cargo test -j 4 -- --test-threads=1`：1399 lib + 14 CLI / `--version`·`--help` / harness 十六条；`doc_metrics.py` 14 模块 154 项、64/68=94.1%）；后台与纯文档例外见 AGENTS §6.1。
 - **英文派生文档提醒**：`README.en.md` / `GUIDE.en.md` 等基线 `6bdcebb` 落后于当前 HEAD，中文侧新增远端列表与 154 项 tutor；按 AGENTS §「发布前检查」未自动翻译——英文文档滞后于当前 HEAD，是否发起 I18N-TRANSLATE 任务？
 
 ## 人工 deferred（不阻塞，可随时补验）

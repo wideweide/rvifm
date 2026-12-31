@@ -82,6 +82,7 @@ mod render;
 pub(crate) mod replace;
 pub(crate) mod scope;
 pub(crate) mod selection;
+pub(crate) mod status_msg;
 
 pub(crate) use exec::*;
 pub(crate) use jobs::*;
@@ -2202,6 +2203,9 @@ fn run_with_initial_mode(
     // 避免 `w` 等静态提示常驻时 idle_skip 永不生效、空闲仍每 100ms 重绘。
     let mut last_drawn_msg: Option<String> = None;
     let mut last_drawn_pending: Option<String> = None;
+    // MSG-TTL：瞬时提示 3 秒直接清空、焦点/标签切换即清；持续提示豁免。
+    let mut status_msg =
+        crate::app::status_msg::StatusMessageState::new((state.active, state.active_tab().focus));
     // UX-FIX-1220-7：上一帧归档索引轮询文案——仅在轮询结果变化时强制重绘，
     // 避免失败任务常驻时每 100ms 空转重绘。
     let mut last_index_poll_msg: Option<String> = None;
@@ -2626,6 +2630,13 @@ fn run_with_initial_mode(
             }
             crate::archive::preindex_entries(&state, &cfg);
         }
+        // MSG-TTL：到期清空或上下文切换清理瞬时提示；清空后 msg_changed 成立，
+        // 恰触发一次重绘并恢复 idle_skip（STATUSLINE-CONTRACT §5）。
+        status_msg.tick(
+            &mut msg,
+            (state.active, state.active_tab().focus),
+            std::time::Instant::now(),
+        );
         let msg_changed = msg != last_drawn_msg;
         // PENDING-KEYS：序列超时清空后也要重绘一次，移除已显示的 `g`/`3d` 前缀。
         let pending_changed = state.pending_keys != last_drawn_pending;
@@ -4071,7 +4082,10 @@ fn run_with_initial_mode(
                                         state.config.ui.mouse_capture,
                                     );
                                 }
-                                Err(m) => msg = Some(m),
+                                Err(m) => {
+                                    msg = Some(m);
+                                    status_msg.mark_persistent();
+                                }
                             }
                         }
                     }

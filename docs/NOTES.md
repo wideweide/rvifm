@@ -5973,6 +5973,8 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 - **`..` 行搜索**：放行 `:grep` + `:find`（推荐方案），`..` 虚拟行与写操作/`replace` 守卫不变。
 - **状态栏提示**：约 3 秒**直接清空**（推荐方案），并触发一次重绘；焦点/标签切换清除瞬时提示；进度/错误等持续提示豁免；复用主循环 `Instant`，不引入定时器框架。
 
+**MSG-TTL 落地（2026-12-31）**：新增 `src/app/status_msg.rs` 的 `StatusMessageState`（纯逻辑、测试以 `Instant` 注入，无需终端）：3 秒直接清空，到期使 `msg` 变化从而经既有 `msg_changed`/`idle_skip` 恰触发一次重绘；焦点/标签上下文变化立即清除瞬时提示、保留持续提示；命令错误分支显式 `mark_persistent()`，其余按 `is_persistent_status_msg` 文本谓词豁免（归档状态、后台搜索/索引/连接/传输、失败/错误/不支持/未知/只读/仅导航/用法/替换进度）。既有 `LIST`/`SEARCH`/`COMMAND` 契约中未落地的 1.5s / 下一次按键清除文案统一到 STATUSLINE-CONTRACT §5 的 3 秒 TTL；L0 1399 lib + 14 CLI 全绿。
+
 **GREP-PARENT-1 落地（2026-12-31）**：`src/app/exec.rs:4007-4021` 守卫白名单加入 `grep`/`find`（只读搜索），`src/app/scope.rs` 普通目录列表分支按焦点 pane 的 `on_parent_row` 提前返回 `GrepScope::Dir(base)`，避免既有 `visual`/`tags` 在 `..` 行误把选区当检索根；`scope1_grep_parent_row_is_never_a_search_root` 改写为 `grep_parent_1_readonly_search_on_parent_row_uses_current_dir`，断言结果全部落在当前目录内、`:find` 放行而 `:replace` 仍拒。L0 1396 lib + 14 CLI 全绿。
 
 **I18N-CMD 落地（2026-12-31）**：`src/i18n.rs` 改由 `locale.toml`（配置目录，测试期 `#[cfg(test)]` 路径覆写避免污染真实配置）> `LC_ALL` > `LANG` > `zh-CN` 解析，新增 `parse_lang_arg` / `apply_language_with` / `locale_path` / `load_persisted_locale_from` / `save_persisted_locale_to` 与 4 条状态/错误文案（`ui.*.toml` 23→27 键）；踩坑：`rust_i18n::t!` 中 `locale = ...` 是保留参数（覆盖目标 locale）而非插值变量，插值名改 `lang` 后正常替换，否则原样输出 `%{locale}`。`src/config.rs` 移除 `UiConfig::language` / `language_or_default()`，旧键因无 `deny_unknown_fields` 静默忽略；`src/app/exec.rs` 将 `:lang` 置于守卫之前作为全局命令并加入 `COMMAND_NAMES`，tutor 既有条目补 `:lang` 覆盖使 `doc_metrics` 为 64/68（94.1%）；L0 1396 lib + 14 CLI + harness 十六条全绿。
