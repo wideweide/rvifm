@@ -3274,3 +3274,7 @@
 ## 336. FIX-CMD-ENTER-TAB-1 — 首 Enter 回填与 Tab 参数补全（见 SPEC CET-1/CET-2 / COMMAND-CONTRACT §14）
 
 - [x] CET-1/CET-2 S1/S2 首 Enter 只回填不进 S4、Tab 专用于参数补全、S4 Enter 填充回编辑态（`fix_cmd_enter_tab_1_enter_only_fills_never_enters_s4` + `fix_cmd_enter_tab_1_s4_and_tab_decisions`；2027-01-02 完成）。
+
+## 337. FEAT-CMD-ARG-SEARCH-1 — S4 `/` 参数搜索（见 SPEC CAS-1 / COMMAND-CONTRACT §14）
+
+- [x] CAS-1 S4 `/` 搜索子态（实时过滤/导航/选中；Enter 确认、Esc 清空）与 S4 搜索行/底栏提示同步（`fix_cmd_arg_search_1_filter_navigate_and_selected`；2027-01-02 完成）。

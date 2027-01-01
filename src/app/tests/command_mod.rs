@@ -2578,3 +2578,34 @@ fn fix_fish_history_live_1_refresh_respects_scan_config() {
     state.config.command.scan_shell_history = true;
     assert!(state.config.command.scan_shell_history);
 }
+
+#[test]
+fn fix_cmd_arg_search_1_filter_navigate_and_selected() {
+    use crate::app::CmdArgState;
+    let mut arg = CmdArgState {
+        command: "archive".to_owned(),
+        help: "打包".to_owned(),
+        args: vec![
+            ("left".to_owned(), "打包左栏".to_owned()),
+            ("right".to_owned(), "打包右栏".to_owned()),
+            ("checksum=md5".to_owned(), "附加 MD5".to_owned()),
+        ],
+        index: 0,
+        external: false,
+        filter: None,
+    };
+    assert_eq!(arg.selected(), Some("left"));
+    arg.filter = Some("MD5".to_owned());
+    assert_eq!(arg.visible().len(), 1);
+    assert_eq!(arg.selected(), Some("checksum=md5"));
+    arg.navigate(true);
+    assert_eq!(arg.selected(), Some("checksum=md5"), "过滤结果只有一项");
+    arg.filter = Some("打包".to_owned());
+    assert_eq!(arg.visible().len(), 2);
+    arg.index = 0;
+    arg.navigate(true);
+    assert_eq!(arg.selected(), Some("right"));
+    arg.filter = None;
+    arg.index = 0;
+    assert_eq!(arg.selected(), Some("left"));
+}

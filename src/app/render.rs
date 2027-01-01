@@ -6393,7 +6393,11 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                 Some(c) if c.arg.is_some() => (
                     "COMMAND ARGS",
                     ":",
-                    " / 搜索 · ↑↓/j/k 选择 · Enter 填充 · Esc 返回 · Ctrl-C 取消",
+                    if c.arg.as_ref().is_some_and(|a| a.filter.is_some()) {
+                        " 输入过滤 · Enter 确认 · Esc 清空 · Ctrl-C 取消"
+                    } else {
+                        " / 搜索 · ↑↓/j/k 选择 · Enter 填充 · Esc 返回 · Ctrl-C 取消"
+                    },
                 ),
                 Some(c) if c.normal => {
                     let visual = c.visual.is_some() || !c.tags.is_empty();
@@ -6710,16 +6714,31 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         let thumb_hi =
             ((offset + visible).saturating_mul(visible) / total.max(1)).max(thumb_lo + 1);
         let lines: Vec<Line> = if let Some(arg) = comp.arg.as_ref() {
-            // CMD-EXT-2/3：上方命令说明 + 下方参数候选（选中行高亮）。
+            // CMD-EXT-2/3 + CMD-ARG-SEARCH-1：上方说明或 `/` 搜索行 + 下方参数候选。
             let mut out = vec![
-                Line::from(Span::styled(
-                    format!(" {}", arg.help),
-                    Style::new().fg(Color::LightYellow),
-                )),
+                if let Some(q) = arg.filter.as_deref() {
+                    Line::from(vec![
+                        Span::styled("/", Style::new().fg(Color::LightYellow)),
+                        Span::from(q.to_owned()),
+                        Span::styled("▋", Style::new().fg(Color::LightYellow)),
+                    ])
+                } else {
+                    Line::from(Span::styled(
+                        format!(" {}", arg.help),
+                        Style::new().fg(Color::LightYellow),
+                    ))
+                },
                 Line::from(""),
             ];
-            for (i, (value, desc)) in arg.args.iter().enumerate().skip(offset).take(visible) {
-                let style = if i == arg.index {
+            let visible_args = arg.visible();
+            let arg_offset = completion_offset(arg.index, visible_args.len(), visible.max(1));
+            for (row, (_, (value, desc))) in visible_args
+                .iter()
+                .enumerate()
+                .skip(arg_offset)
+                .take(visible)
+            {
+                let style = if row == arg.index {
                     selected_row_style(true)
                 } else {
                     Style::new()

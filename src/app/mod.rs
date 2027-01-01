@@ -837,6 +837,7 @@ pub(crate) fn build_arg_state(selected: &str, external: bool) -> CmdArgState {
         args,
         index: 0,
         external,
+        filter: None,
     }
 }
 
@@ -1122,11 +1123,30 @@ pub(crate) struct CmdArgState {
     pub(crate) index: usize,
     /// 数据源是否为外部命令。
     pub(crate) external: bool,
+    /// CMD-ARG-SEARCH-1：`/` 激活的参数过滤词（None = 普通 S4 Normal）。
+    pub(crate) filter: Option<String>,
 }
 
 impl CmdArgState {
+    /// 按当前过滤词返回可见参数及其原始下标（大小写不敏感子串匹配值/说明）。
+    pub(crate) fn visible(&self) -> Vec<(usize, &(String, String))> {
+        match self.filter.as_deref() {
+            None | Some("") => self.args.iter().enumerate().collect(),
+            Some(q) => {
+                let lq = q.to_lowercase();
+                self.args
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, (v, d))| {
+                        v.to_lowercase().contains(&lq) || d.to_lowercase().contains(&lq)
+                    })
+                    .collect()
+            }
+        }
+    }
+
     pub(crate) fn navigate(&mut self, down: bool) {
-        let n = self.args.len();
+        let n = self.visible().len();
         if n == 0 {
             return;
         }
@@ -1139,7 +1159,7 @@ impl CmdArgState {
 
     /// 当前选中参数值（S4 Enter 填充用）。
     pub(crate) fn selected(&self) -> Option<&str> {
-        self.args.get(self.index).map(|(v, _)| v.as_str())
+        self.visible().get(self.index).map(|(_, (v, _))| v.as_str())
     }
 }
 
@@ -3563,39 +3583,88 @@ fn run_with_initial_mode(
                     // CMD-EXT-2/3：S4 参数面板优先处理（不触碰 S1/S2/S3 判定）。
                     let s4_handled = if key.kind == KeyEventKind::Press {
                         if let Some(arg) = comp.as_mut().and_then(|c| c.arg.as_mut()) {
-                            match key.code {
-                                KeyCode::Up | KeyCode::Char('k') => {
-                                    arg.navigate(false);
-                                    Some(CmdInput::Continue)
-                                }
-                                KeyCode::Down | KeyCode::Char('j') => {
-                                    arg.navigate(true);
-                                    Some(CmdInput::Continue)
-                                }
-                                // CMD-ENTER-TAB-1：填充选中参数并回编辑态，不自动执行。
-                                KeyCode::Enter | KeyCode::Tab => {
-                                    if let Some(value) = s4_enter_decision(arg.selected()) {
-                                        input.push_str(&value);
+                            // CMD-ARG-SEARCH-1：S4 Search 子态（Vim `/` 语义）。
+                            if arg.filter.is_some() {
+                                match key.code {
+                                    KeyCode::Char('c') if ctrl => {
+                                        input.clear();
+                                        *comp = None;
+                                        Some(CmdInput::Cancel)
                                     }
-                                    if let Some(c) = comp.as_mut() {
-                                        c.arg = None;
+                                    KeyCode::Enter => {
+                                        // 结束搜索，保留过滤与选中回 S4 Normal。
+                                        arg.filter = None;
+                                        Some(CmdInput::Continue)
                                     }
-                                    Some(CmdInput::Continue)
-                                }
-                                KeyCode::Esc => {
-                                    if let Some(c) = comp.as_mut() {
-                                        c.arg = None;
-                                        c.normal = true;
+                                    KeyCode::Esc => {
+                                        arg.filter = None;
+                                        arg.index = 0;
+                                        Some(CmdInput::Continue)
                                     }
-                                    Some(CmdInput::Continue)
+                                    KeyCode::Backspace => {
+                                        if let Some(q) = arg.filter.as_mut() {
+                                            q.pop();
+                                        }
+                                        arg.index = 0;
+                                        Some(CmdInput::Continue)
+                                    }
+                                    KeyCode::Up | KeyCode::Char('k') => {
+                                        arg.navigate(false);
+                                        Some(CmdInput::Continue)
+                                    }
+                                    KeyCode::Down | KeyCode::Char('j') => {
+                                        arg.navigate(true);
+                                        Some(CmdInput::Continue)
+                                    }
+                                    KeyCode::Char(c) if !ctrl && !c.is_control() => {
+                                        if let Some(q) = arg.filter.as_mut() {
+                                            q.push(c);
+                                        }
+                                        arg.index = 0;
+                                        Some(CmdInput::Continue)
+                                    }
+                                    _ => Some(CmdInput::Continue),
                                 }
-                                KeyCode::Char('c') if ctrl => {
-                                    input.clear();
-                                    *comp = None;
-                                    Some(CmdInput::Cancel)
+                            } else {
+                                match key.code {
+                                    KeyCode::Char('/') => {
+                                        arg.filter = Some(String::new());
+                                        arg.index = 0;
+                                        Some(CmdInput::Continue)
+                                    }
+                                    KeyCode::Up | KeyCode::Char('k') => {
+                                        arg.navigate(false);
+                                        Some(CmdInput::Continue)
+                                    }
+                                    KeyCode::Down | KeyCode::Char('j') => {
+                                        arg.navigate(true);
+                                        Some(CmdInput::Continue)
+                                    }
+                                    // CMD-ENTER-TAB-1：填充选中参数并回编辑态，不自动执行。
+                                    KeyCode::Enter | KeyCode::Tab => {
+                                        if let Some(value) = s4_enter_decision(arg.selected()) {
+                                            input.push_str(&value);
+                                        }
+                                        if let Some(c) = comp.as_mut() {
+                                            c.arg = None;
+                                        }
+                                        Some(CmdInput::Continue)
+                                    }
+                                    KeyCode::Esc => {
+                                        if let Some(c) = comp.as_mut() {
+                                            c.arg = None;
+                                            c.normal = true;
+                                        }
+                                        Some(CmdInput::Continue)
+                                    }
+                                    KeyCode::Char('c') if ctrl => {
+                                        input.clear();
+                                        *comp = None;
+                                        Some(CmdInput::Cancel)
+                                    }
+                                    _ => Some(CmdInput::Continue),
                                 }
-                                _ => Some(CmdInput::Continue),
-                            }
+                            } // CMD-ARG-SEARCH-1: S4 Normal 分支结束
                         } else {
                             None
                         }
