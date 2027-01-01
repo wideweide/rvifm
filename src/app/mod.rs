@@ -1854,10 +1854,15 @@ fn poll_remote_connecting(
             }
         }
         RemoteConnectResult::Err(e) => {
+            // FIX-REMOTE-UX-5：失败提示只绑定 T1 的 remote_connecting.error（状态栏派生显示），
+            // 不写入独立持久 msg——h/Esc/Enter 清 T1 即同步消失；历史仍入 :messages。
             if let Some(c) = state.remote_connecting.as_mut() {
                 c.error = Some(e.clone());
             }
-            *msg = Some(e);
+            state
+                .messages
+                .push(e, crate::app::message_log::MessageKind::Error);
+            *msg = None;
             None
         }
     }

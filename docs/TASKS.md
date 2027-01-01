@@ -3040,3 +3040,7 @@
 
 - [x] FIX-REMOTE-UX-4-1 修复远端 VFS 在右栏无法 `l`/`Enter` 进目录与 `h` 返回、初始根目录非 `/` 时 `../`/`h` 未退出服务器，以及 SFTP 符号链接目录/缺 permissions 条目被当作文件读取报 `打开失败: 远端错误: I/O: Failure`（见 REMOTE-CONTRACT §1；根因见 NOTES）
 - [x] FIX-REMOTE-UX-4-2 表单 Insert 终端光标改为**竖线光标**（`SetCursorStyle::BlinkingBar`，退表单/退出恢复默认形状）；保存目标连续两行仍合并，但最后一行下方补回封口线（见 REMOTE-CONTRACT §7.2；根因见 NOTES）
+
+## FIX-REMOTE-UX-5 — 连接失败提示绑定 T1 瞬态、退出即清零（2027-01-01 用户实测反馈；FIX）
+
+- [x] FIX-REMOTE-UX-5-1 修复远端连接失败后按 `h`/`Esc`/`Enter` 退回 `:remote` 列表时失败提示残留：失败状态不再写入独立持久 `msg`，状态栏错误仅在 T1 连接过渡态由 `remote_connecting.error` 派生显示，清 T1 即消失（日志仍入 `:messages`；见 REMOTE-CONTRACT §5.1；根因见 NOTES）

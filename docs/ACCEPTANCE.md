@@ -3243,6 +3243,10 @@
 - [x] CFR-1 `cargo test` 在宿主 `LANG=en_US.UTF-8` / `LC_ALL=en_US.UTF-8` 下仍默认中文界面，`:lang` 自动选择与渲染断言不因宿主环境变量或前序用例 panic 而失败（macOS CI 与本地 L0 全过；2027-01-01 完成）
 - [x] CFR-2 `docker_async_timed_call_times_out_with_readable_error` 在无 Docker daemon 的 macOS / Linux / Windows 均可构造客户端并验证 5s 超时（2027-01-01 完成）
 
+## 333. FIX-REMOTE-UX-5 — 连接失败提示绑定 T1 瞬态（见 REMOTE-CONTRACT §5.1）
+
+- [x] FIX-REMOTE-UX-5-1 T1 连接失败时状态栏与首行同时显示错误；按 `h`/`Esc`/`Enter` 退回 `:remote` 列表后失败提示立即消失（不再写入独立持久 `msg`，由 `remote_connecting.error` 派生），失败记录仍进入 `:messages`（2027-01-01 完成）
+
 ## 332. FIX-REMOTE-UX-4 — 远端 VFS 双栏导航/根退出/目录识别与表单竖线光标/底封口（见 REMOTE-CONTRACT §1/§7.2）
 
 - [x] FIX-REMOTE-UX-4-1 远端 VFS 左右栏均可用 `l`/`Enter` 进入目录/打开文件、`../` 首行与 `h`/`←` 上溯，并在会话初始根目录（含配置初始路径/手机默认根）退出服务器回到进入前本地位置；SFTP 符号链接目录与缺 permissions 条目按 metadata 解析为目录，不再读取目录报 I/O Failure（2027-01-01 完成）

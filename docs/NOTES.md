@@ -5920,6 +5920,10 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 
 **REMOTE-UX-3 FIX 复现与根因（FIX 类文档先行）**：复现——`:remote dlt@127.0.0.1` 首连出现主机指纹提示，按 `y` 接受后连接成功但 TUI 整体布局错乱、上方标签栏消失。根因——`src/remote/sftp.rs:985/992/1008` 在 TUI 备用屏（`ratatui::init()` 已 `EnterAlternateScreen`）运行期间直接 `eprintln!` 写 stderr；首连写 known_hosts 的成功信息与多行主机密钥不匹配提示（`:1002` 含 `\n`）直接绘制/滚动备用屏缓冲，顶掉标签栏与列表。叠加：`InputMode::RemoteFingerprint` / `RemotePass` 无独立居中弹窗渲染（`render.rs:5990` 仅状态栏一行提示）。修复方向：移除生产路径 `eprintln!`，改为 `RemoteError` 携带可读消息由状态栏/弹窗呈现；指纹/口令改居中覆盖层（OV-1/2/4）。
 
+### 2027-01-01 FIX-REMOTE-UX-5 — 连接失败提示绑定 T1 瞬态
+
+- **复现与根因（FIX）**：远端连接失败后按 `h`/`Esc`/`Enter` 退回 `:remote` 列表时，失败提示仍留在状态栏。根因是 `poll_remote_connecting` 的 `Err` 分支把错误同时写入独立的持久 `msg`（含「失败」被 `is_persistent_status_msg` 豁免 TTL）与 `remote_connecting.error`，两处状态生命周期可能不同步，退出 T1 时即使清 T1 仍可能残留旧 `msg`。修复：`Err` 分支只保留 `remote_connecting.error` 作为 T1 唯一事实来源（并显式写入 `:messages` 日志），不再写入 `msg`；`render` 在 `RemoteSelect` 下用 `remote_connecting.error` 派生状态栏显示，`h`/`Esc`/`Enter` 清 T1 后提示必然同步消失。新增回归覆盖失败状态与退出后的渲染。
+
 ### 2027-01-01 FIX-REMOTE-UX-4 — 远端 VFS 导航/根退出/目录识别与表单竖线/封口
 
 - **远端 VFS 复现与根因（FIX）**：右栏远端 `l`/`Enter` 与 `h` 走 `handle_right_key` 的 `Pane::enter_selected` / `return_parent`，两者对 `Location::Remote` 均为 no-op（`tab.rs:712/767`），导致右栏无法进目录/退出；`remote_up` 的 `at_root` 仅判断文件系统 `/`（`path == "/"`），配置了初始根（如 `/home/...` 或手机默认 `/sdcard`）时 `../`/`h` 只上溯到父目录而非退出服务器；SFTP `List` 直接用 `e.metadata().is_dir()`，符号链接目录（`is_symlink`）或服务端未返回 permissions 的目录被判为普通文件，随后 `l`/`Enter` 走 `remote_open_file` 读取目录触发 `打开失败: 远端错误: I/O: Failure`。修复：`handle_right_key` 为右栏远端补 `remote_open_file`/`remote_navigate`/`remote_up`；`remote_up` 从焦点栏 history 连续 Remote 段回溯会话初始根判定退出；SFTP `List` 对 `is_symlink()` 或 `permissions.is_none()` 条目补一次 `metadata(e.path())` 跟随解析 `is_dir`/size/mtime。

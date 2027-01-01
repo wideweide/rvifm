@@ -6570,10 +6570,19 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
         ),
     };
     // REPLACE-3：:replace 流程期间不叠加旧消息，状态栏中段只留输入行 / 进度提示。
+    // FIX-REMOTE-UX-5：T1 连接失败提示由 remote_connecting.error 派生，随 T1 清理同步消失。
+    let conn_error = if matches!(mode, InputMode::RemoteSelect(_)) {
+        state
+            .remote_connecting
+            .as_ref()
+            .and_then(|c| c.error.as_deref())
+    } else {
+        None
+    };
     let msg = if crate::app::replace::is_replace_mode(mode) {
         None
     } else {
-        msg
+        msg.or(conn_error)
     };
     let pending_w = state
         .pending_keys

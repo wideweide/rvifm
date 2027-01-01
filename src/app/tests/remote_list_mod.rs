@@ -616,6 +616,74 @@ fn remote_connecting_inline_transition_shows_title_spinner_and_error() {
     state.remote_connecting.as_mut().unwrap().error = Some("remote: 连接超时".to_owned());
     let rows = draw_rows(&state, &mode, 100, 14);
     assert!(rows[2].contains("remote:"), "{:?}", rows[2]);
+    assert!(
+        rows[13].replace(' ', "").contains("连接超时"),
+        "T1 失败时状态栏派生显示错误: {:?}",
+        rows[13]
+    );
+    // FIX-REMOTE-UX-5：退出 T1（h/Esc/Enter 清 remote_connecting）后失败提示同步消失。
+    state.remote_connecting = None;
+    let rows = draw_rows(&state, &mode, 100, 14);
+    assert!(
+        !rows[13].replace(' ', "").contains("连接超时") && !rows.join("\n").contains("连接失败"),
+        "退出 T1 后失败提示不得残留:\n{}",
+        rows.join("\n")
+    );
+}
+
+#[test]
+fn remote_connect_failure_is_logged_without_persistent_msg() {
+    let tmp = TempDir::new().unwrap();
+    let mut state =
+        AppState::new(crate::tab::Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let (tx, rx) = std::sync::mpsc::channel();
+    tx.send(crate::app::remote_list::RemoteConnectResult::Err(
+        "remote: 连接失败: 测试".to_owned(),
+    ))
+    .unwrap();
+    state.remote_connecting = Some(crate::app::remote_list::RemoteConnectingState {
+        tab_id: state.active,
+        anchor: state.active_tab().focus,
+        name: "bad".to_owned(),
+        params: None,
+        root: PathBuf::from("/"),
+        rx,
+        error: None,
+        pending_result: None,
+        gt_pending: false,
+    });
+    let mode = crate::app::InputMode::RemoteSelect(RemoteListState::default());
+    let mut msg = Some("旧提示".to_owned());
+    assert!(crate::app::poll_remote_connecting(&mut state, &mut msg, &mode).is_none());
+    assert!(msg.is_none(), "连接失败不得写入独立持久 msg");
+    assert_eq!(
+        state
+            .remote_connecting
+            .as_ref()
+            .and_then(|c| c.error.as_deref()),
+        Some("remote: 连接失败: 测试")
+    );
+    assert!(
+        state
+            .messages
+            .entries()
+            .iter()
+            .any(|e| e.text == "remote: 连接失败: 测试")
+    );
+    let rows = draw_rows(&state, &mode, 100, 14);
+    assert!(
+        rows[13].replace(' ', "").contains("连接失败:测试"),
+        "{:?}",
+        rows[13]
+    );
+    // 模拟 h 清 T1 后提示必消失
+    state.remote_connecting = None;
+    let rows = draw_rows(&state, &mode, 100, 14);
+    assert!(
+        !rows[13].replace(' ', "").contains("连接失败"),
+        "{:?}",
+        rows[13]
+    );
 }
 
 #[test]
