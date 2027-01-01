@@ -301,3 +301,23 @@ CMD-EXT 批次文档同步范围：本文 §2/§3/§5/§7/§9、`STATUSLINE-CONT
 
 - `:` 内部命令补全、`:!` 外部历史补全与 `↑/↓` 历史导航**同源使用 cmd topic frecency 评分**（前缀 → 分数降序 → 字母序）。
 - S4 底栏提示同步为：`↑↓/j/k 选择参数 · Enter 填充/无候选执行 · Ctrl-Enter 执行 · Esc 返回 · Ctrl-C 取消`。
+
+## 14. CMD-ENTER-TAB / CMD-ARG-SEARCH — 命令与参数语义分离（2027-01-02 用户拍板；取代 §13 S4E-1）
+
+| 状态 × 键 | 行为 |
+|---|---|
+| S1/S2 `Enter`（输入只有命令名/尾随空格） | 回填选中具体命令名或完整历史行 + **一个空格**，停留编辑；**不再自动进入 S4** |
+| S1/S2 `Enter`（输入行已带参数文本或无选中项） | 直接执行输入行原文 |
+| S1/S2 `Tab` | 当前命令有参数候选（内部 Schema / 外部 `--help`）→ 进入 S4；无候选 → 提示「无参数信息」，不进面板 |
+| S1/S2 `Shift-Tab` / `Tab` 候选导航 | **取消**；导航保留 `↑↓`/`Ctrl-J/K` 与 S2 `j/k/gg/G` |
+| S4 Normal `Enter` / `Tab` | 填充选中参数到输入行（尾随一个空格）并**回编辑态**，不自动执行 |
+| S4 Normal `/` | 进入参数搜索子态（S4 Search） |
+| S4 Normal `Esc` / `Ctrl-C` | 返回 S1/S2 编辑态 / 退出命令模式 |
+| S4 Search 字符 / `Backspace` | 对参数名与说明做大小写不敏感子串实时过滤 |
+| S4 Search `↑↓`/`j/k` | 在过滤结果中导航 |
+| S4 Search `Enter` | 结束搜索，保留过滤与选中回 S4 Normal（Vim `/` 语义） |
+| S4 Search `Esc` / `Ctrl-C` | 清空过滤回 S4 Normal / 退出命令模式 |
+| S1/S2/S4 `Ctrl-Enter` | 若终端确实传递 CONTROL 修饰则直接执行（不作为必需路径） |
+
+- S4 底栏提示同步为：`/ 搜索 · ↑↓/j/k 选择 · Enter 填充 · Esc 返回 · Ctrl-C 取消`（Search 态提示 `输入过滤 · Enter 确认 · Esc 清空`）。
+- §13 的「S4 `Enter` 无参数候选时直接执行」条款由本节取代。

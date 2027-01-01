@@ -5409,3 +5409,14 @@ macOS MTP 挂载、手机端 root/提权、在 MTP 自动挂载点之外写 FUSE
 4. **MX-4 回归与门禁**：覆盖短内容 `j` 不滚内容、行号与日志高亮、标题与状态栏无提示、`:messages` 搜索/复制/鼠标仍可用；L0 全过。
 
 **OUT_OF_SCOPE**：新日志命令或配置；落盘；改变 `PreviewNav` 既有键位与状态栏模式名映射表。
+
+## CMD-ENTER-TAB / CMD-ARG-SEARCH — 命令与参数语义分离（2027-01-02 用户拍板；见 COMMAND-CONTRACT §3/§13）
+
+**MUST**
+1. **CET-1 命令匹配优先**：S1/S2 输入实时过滤（cmd frecency 排序，首项高亮）；首个 `Enter` 将选中命令/完整历史行回填输入行并追加一个空格，**停留编辑、不自动进入 S4**；输入行已带参数文本时直接执行原文；第二个 `Enter` 直接执行输入行。
+2. **CET-2 `Tab` 专用于参数补全**：取消 S1/S2 `Tab`/`Shift-Tab` 候选导航（保留 `↑↓`/`Ctrl-J/K` 与 S2 `j/k`）；`Tab` 在当前命令有参数候选（内部 Schema / 外部 `--help`）时进入 S4，无候选时提示「无参数信息」且不进面板；S4 `Enter` 填充选中参数（尾随一个空格）并**回到编辑态**，不自动执行；`Esc` 返回 S1/S2、`Ctrl-C` 取消。
+3. **CAS-1 S4 `/` 参数搜索**：S4 Normal 按 `/` 进入搜索子态：输入字符/退格对参数名与说明做大小写不敏感子串实时过滤，`↑↓`/`j/k` 在过滤结果中导航；`Enter` 结束搜索、保留过滤与选中回 S4 Normal（Vim `/` 语义），`Esc` 清空过滤回 S4 Normal，`Ctrl-C` 退出命令模式。
+4. **回归与文档**：纯函数与状态机测试覆盖首 Enter 只回填、Tab 激活、无候选提示、S4 `/` 过滤/导航/退出；同步 COMMAND-CONTRACT §2/§3/§5/§7/§13、GUIDE、help.txt、TASKS/ACCEPTANCE/NOTES/PLAN/STATE；L0 全过。
+
+**OUT_OF_SCOPE**
+- 第一版不做 S4 多参数槽位递进管理，也不启用 kitty keyboard 增强协议以区分 `Ctrl-Enter`。

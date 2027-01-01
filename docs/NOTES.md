@@ -6126,3 +6126,11 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 **根因**：`FEAT-FISH-HISTORY-1` 让 `shell_history::read_all_commands()` 覆盖 fish 历史，但 `AppState.history_commands` 仅在 TUI 启动加载一次（`src/app/mod.rs:2287`）；`command_completion_candidates` 外部 `!` 分支只读该内存向量，进入命令模式时未刷新。
 
 **修复**：新增 `AppState::refresh_history_commands()`（`[command] scan_shell_history` 门控），在 `Outcome::EnterCommand` / `EnterExternalCommandLine` 与 `refresh_cmd_scores()` 同步刷新，使运行中 TUI 无需重启即可看到最新 fish/bash/zsh 命令。
+
+### 2027-01-02 CMD-ENTER-TAB / CMD-ARG-SEARCH（用户拍板：A + S4 `/` 搜索）
+
+**人工复验暴露的别扭根因**：`Enter` 同时承担「确认命令」与「进入参数面板」；且 byobu/tmux 下终端把 `Ctrl-Enter` 发成普通 `Enter`（无 CONTROL 修饰），无法依赖该快捷键。用户裁决：
+1. 激活键选 **A**：`Tab` 专用于参数补全，取消 S1/S2 的 `Tab/Shift-Tab` 候选导航（导航保留 `↑↓`/`Ctrl-J/K` 与 S2 `j/k`）。
+2. 命令匹配阶段对齐 fzf `Ctrl+R`：首 `Enter` 只把选中命令/历史行回填输入行（尾随一个空格）、停留编辑、不自动进 S4；再 `Enter` 直接执行。
+3. 参数面板仅按 `Tab` 显式激活；S4 内 `Enter` 填充选中参数并回编辑态（不自动执行）；S4 内按 `/` 激活参数搜索子态（Vim `/` 语义：输入过滤、`Enter` 结束搜索保留结果、`Esc` 清空过滤回 S4 Normal），第一版不做更复杂的参数多槽位管理。
+4. 上轮「S4 `Enter` 无候选执行」与 `s4_enter_decision` 的 Submit 分支被本设计取代（不再依赖终端修饰键）。

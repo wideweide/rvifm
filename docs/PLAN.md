@@ -436,3 +436,4 @@
 | I18N-EXPAND | 中文同步对齐与面向贡献者的派生英译（2026-12-31 用户确认） | 6 项：中文同步+R16 · README/GUIDE.en 对齐 · CHANGELOG/COMPARISON.en · 双语 CONTRIBUTING · SPEC.en 摘要 · 契约矩阵英译 | SPEC I18N-EXPAND / SPEC I18N | ✅ 完成（6/6；7 份 `*.en.md` 基线全过 R16；L0 1367 lib + 14 CLI） | **不发布** |
 | I18N-AUDIT | i18n 与 tutor 对齐审计整改（2026-12-31 用户接受全部建议） | 1 项：计数/英译/语言检测/注释基线/R16 校验 | SPEC I18N-AUDIT | ✅ 完成（1/1；L0 1367 lib + 14 CLI + harness 十六条；不发布） | **不发布** |
 | TOML-HL | `.toml` 预览语法高亮（2026-12-31 用户反馈） | 1 项：内嵌 TOML `.sublime-syntax` · `SyntaxSet` 合并（TUI/`pick` 同源、零新依赖） · 回归/文档 | SPEC TOML-HL / VIEW-CONTRACT §15 | ✅ 完成（1/1；L0 1369 lib + 14 CLI + harness 十六条；真实终端人工实测通过） | **不发布** |
+| CMD-ENTER-TAB + CMD-ARG-SEARCH | 命令/参数语义分离与 S4 `/` 搜索（2027-01-02 用户拍板） | 2 项：首 Enter 回填 + Tab 参数补全 · S4 `/` 参数搜索 | SPEC 同名节 / COMMAND-CONTRACT §14 | ⏳ 待执行 | **不发布** |

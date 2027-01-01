@@ -3052,3 +3052,8 @@
 ## FIX-FISH-HISTORY-LIVE-1 — 运行中 TUI 命令模式实时刷新 shell 历史（2027-01-01 人工复验整改；见 SPEC FH-1 / NOTES 同名节）
 
 - [x] FIX-FISH-HISTORY-LIVE-1-1 `AppState::refresh_history_commands` 于 `EnterCommand`/`EnterExternalCommandLine` 刷新（`fix_fish_history_live_1_refresh_respects_scan_config`；2027-01-01 完成）。
+
+## CMD-ENTER-TAB + CMD-ARG-SEARCH — 命令/参数语义分离与 S4 `/` 搜索（2027-01-02 用户拍板；见 SPEC / NOTES 同名节）
+
+- [ ] FIX-CMD-ENTER-TAB-1 S1/S2 首 Enter 只回填不进 S4、`Tab` 专用参数补全、取消 S1 Tab/Shift-Tab 导航、S4 Enter 填充回编辑态（见 SPEC CET-1/CET-2 / COMMAND-CONTRACT §14）。
+- [ ] FEAT-CMD-ARG-SEARCH-1 S4 `/` 参数搜索子态（实时过滤/导航/Enter 确认/Esc 清空）与渲染/文档/测试（见 SPEC CAS-1 / COMMAND-CONTRACT §14）。
