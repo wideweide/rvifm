@@ -6008,6 +6008,8 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 
 **意见与建议方案（待用户确认后再修）**：推荐 **A「无挂起排序时静默 + 完成清进度」**——`drain_attrs_prefetch` 在 `chunk.done` 且无 `pending_sort` 时置 `progress = None`，并且仅当该 pane 存在 `pending_sort` 时才返回「补齐元数据 k/n」进度；挂起排序的进度/「元数据补齐完成，已自动排序」保持现状（`remote_mod.rs:503-520` 回归仍覆盖）。备选 **B**：保留所有预取进度但完成时改为一次性「元数据补齐完成」瞬时提示（仍会在 `dd` 后出现无关提示，不推荐）。按 CONFIRM 规则本次只记结论，不修代码。
 
+**用户人工验证（2027-01-01）**：本会话复验全部通过——`:lang` 三参数、GREP-PARENT-1（`:grep`/`:find` 放行 `..` 行）、MSG-TTL 3 秒清空、SORT-HINT-CLEAN-1（中段 `[sort: ...]` 去除 + 右段多字段）、FIX-ATTRS-PROGRESS-1（无挂起排序静默）、FIX-DD-MSG-1（单 `dd` 提示）、MSGLOG / MSGLOG-UX-1（`:messages` 复用 `w` 文本预览、行号/日志高亮、粘性视口、统一状态栏）。
+
 **MSGLOG-UX-1 落地（2027-01-01）**：`src/app/preview.rs` 将 `render_text_viewer_lines` 提为 `pub(crate)` 并以 `LOG_SYNTAX_PATH` 伪路径在 `cached_syntax_rows` 切换为 `src/highlight.rs::log_line_spans`（时间 `[HH:MM:SS]`、级别 `[INFO]`/`[ERR ]`/`[PROG]`、成功/失败/撤销关键字）；`render_text_viewer_lines` 同时以 `base_line + i == viewer.scroll` 标记当前行 `▶`；`render_view_path` 与 `render_messages_overlay` 统一用粘性视口 `top = scroll.min(line_count.saturating_sub(content_height))`，仅 3 行时按 j 不再滚出首行（同步修正既有 `m21e2` 旧断言）。`render_messages_overlay` 删除自建 `message_body_line`、标题改「操作日志」、状态栏中段留空且右段 `N/M` 同源，`messages_mode_key` 传入减去标题/边框/状态栏的真实内容高度。L0 1431 lib + 14 CLI 全绿。
 
 ### 2027-01-01 用户实测反馈 — `:messages` 完全复用 `w` 文本预览（MSGLOG-UX-1）

@@ -16,7 +16,7 @@
 
 ## 人工 deferred（不阻塞，可随时补验）
 
-- 本批次：IT-M 英文译文用户审校 deferred；PR-M 真实 Android 手机（USB/wireless adb、scrcpy 会话、MTP 文件传输）及 Windows/macOS 差异人工验收 deferred；SINGLE-SEARCH-1 / ANDROID-TERMUX-1 人工复验 deferred。**已人工通过**：TOML-HL-1 `.toml` 预览语法高亮（2026-12-31 用户实测）。
+- 本批次：IT-M 英文译文用户审校 deferred；PR-M 真实 Android 手机（USB/wireless adb、scrcpy 会话、MTP 文件传输）及 Windows/macOS 差异人工验收 deferred；SINGLE-SEARCH-1 / ANDROID-TERMUX-1 人工复验 deferred。**已人工通过**：TOML-HL-1 `.toml` 预览语法高亮（2026-12-31 用户实测）；本会话 `:lang` 三参数 / GREP-PARENT-1 / MSG-TTL / SORT-HINT-CLEAN-1 / FIX-ATTRS-PROGRESS-1 / FIX-DD-MSG-1 / MSGLOG-UX-1（2027-01-01 用户实测）。
 - 最近批次：**DUI-MERGE-M** 真实 Docker/Podman daemon `:docker merge` 去重复验；**SA1-M** 真实终端鼠标/多选确认/新窗口外部动作/大目录滚动复验（FIX-SA1-1..4、SA1-FOLLOWUP-1、`gi` 已人工通过）；**DUI17-M** 真实终端配色复验；**DH1-M** 真实容器复验 dd 读取与截断提示；**DUI16-M** 默认排序与名称层次显示；**DUI15-M** 容器列表状态栏信息（人工验收 deferred）；**DPA-M** 等待期元数据面板与远端目录加载提示；**DUI11-M** podman rootless/rootful 与 sudo 授权复验；**DUI10-M** `:docker sudo`/`merge` 与 AskPass；**DUI9-M** 远端预览后台加载与键一致；**DUI8-M** 容器目录/文件 `w` 预览对齐；更早 DUI6/7-M、DOCKER-ASYNC-M、DU3..5-M、ZM-M 等详见 TASKS `[deferred]` 与 ACCEPTANCE 未勾项。
 - 长期项（TASKS 仍 deferred）：M91-6、M94-3、I18N-4 / I18N-5、IME-FOCUS-4。
 - 详细条目与实际状态以 `docs/TASKS.md` 中 `[deferred]` 与 `docs/ACCEPTANCE.md` 未勾项为准。
