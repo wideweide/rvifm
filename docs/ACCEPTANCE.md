@@ -3243,6 +3243,11 @@
 - [x] CFR-1 `cargo test` 在宿主 `LANG=en_US.UTF-8` / `LC_ALL=en_US.UTF-8` 下仍默认中文界面，`:lang` 自动选择与渲染断言不因宿主环境变量或前序用例 panic 而失败（macOS CI 与本地 L0 全过；2027-01-01 完成）
 - [x] CFR-2 `docker_async_timed_call_times_out_with_readable_error` 在无 Docker daemon 的 macOS / Linux / Windows 均可构造客户端并验证 5s 超时（2027-01-01 完成）
 
+## 332. FIX-REMOTE-UX-4 — 远端 VFS 双栏导航/根退出/目录识别与表单竖线光标/底封口（见 REMOTE-CONTRACT §1/§7.2）
+
+- [x] FIX-REMOTE-UX-4-1 远端 VFS 左右栏均可用 `l`/`Enter` 进入目录/打开文件、`../` 首行与 `h`/`←` 上溯，并在会话初始根目录（含配置初始路径/手机默认根）退出服务器回到进入前本地位置；SFTP 符号链接目录与缺 permissions 条目按 metadata 解析为目录，不再读取目录报 I/O Failure（2027-01-01 完成）
+- [x] FIX-REMOTE-UX-4-2 表单 Insert 使用终端原生竖线闪烁光标（`BlinkingBar`，字符之间/行尾定位，退出表单恢复终端默认光标形状）；连续保存目标行之间保持合并无横线，最后一行目标下方显示封口线（`┴`）（2027-01-01 完成）
+
 ## 331. FIX-REMOTE-UX-3 — 慢连接成功后自动进入 VFS 与表单原生闪烁光标（见 REMOTE-CONTRACT §5.1/§7.2）
 
 - [x] FIX-REMOTE-UX-3-1 `:remote` 列表 T1 慢连接成功自动退出列表模式进入远端 VFS 目录（标题/条目立即为服务器目录，不需第二次 `l`/`Enter`），失败仍停留 T1 可退回（2027-01-01 完成）

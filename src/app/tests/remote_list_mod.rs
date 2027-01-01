@@ -412,6 +412,7 @@ fn generic_form_mouse_hit_and_two_line_footer() {
     assert!(f.form.insert);
     f.form.toggle(first_target + 1);
     assert!(f.form.checked(first_target + 1));
+    f.form.focus_input(0);
 
     let mut t = ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 30)).unwrap();
     t.draw(|frame| crate::app::form::render_form(frame, "表单 [INSERT]", &f.form))
@@ -423,6 +424,83 @@ fn generic_form_mouse_hit_and_two_line_footer() {
         .join("\n");
     assert!(text.contains("Normal:"), "{text}");
     assert!(text.contains("Insert:"), "{text}");
+    assert!(text.contains("┴"), "保存目标块下方应有封口线:\n{text}");
+    let mode_insert = crate::app::InputMode::RemoteForm {
+        form: f.clone(),
+        list: RemoteListState::default(),
+    };
+    assert!(crate::app::cursor_style_wants_bar(&mode_insert));
+    let mut normal = f.clone();
+    normal.form.insert = false;
+    let mode_normal = crate::app::InputMode::RemoteForm {
+        form: normal,
+        list: RemoteListState::default(),
+    };
+    assert!(!crate::app::cursor_style_wants_bar(&mode_normal));
+}
+
+#[test]
+fn remote_vfs_right_pane_navigation_and_session_root_exit() {
+    let (_tmp, mut state) = mock_remote_state();
+    state.active_tab_mut().focus = crate::tab::Focus::Right;
+    let local_right = state.active_tab().right.location.clone();
+    crate::app::exec::remote_enter(&mut state, "dev", Path::new("/")).unwrap();
+    assert!(matches!(
+        state.active_tab().right.location,
+        crate::tab::Location::Remote { .. }
+    ));
+    let mut input = crate::app::InputState::default();
+    let mut msg = None;
+    let docs_idx = state
+        .active_tab()
+        .right
+        .entries
+        .iter()
+        .position(|e| e.name == "docs")
+        .expect("docs 目录");
+    state.active_tab_mut().right.cursor = docs_idx;
+    let _ = crate::app::keys::handle_key(&mut state, &mut input, &mut msg, key(KeyCode::Enter), 24);
+    assert_eq!(
+        state.active_tab().right.location,
+        crate::tab::Location::Remote {
+            remote: "dev".to_owned(),
+            path: PathBuf::from("/docs"),
+        },
+        "右栏 Enter 应进入远端子目录"
+    );
+    let _ = crate::app::keys::handle_key(
+        &mut state,
+        &mut input,
+        &mut msg,
+        key(KeyCode::Char('h')),
+        24,
+    );
+    assert_eq!(
+        state.active_tab().right.location,
+        crate::tab::Location::Remote {
+            remote: "dev".to_owned(),
+            path: PathBuf::from("/"),
+        },
+        "右栏 h 应上溯远端父目录"
+    );
+    state.active_tab_mut().right.on_parent_row = true;
+    let _ = crate::app::keys::handle_key(&mut state, &mut input, &mut msg, key(KeyCode::Enter), 24);
+    assert_eq!(
+        state.active_tab().right.location,
+        local_right,
+        "右栏远端根 `../` Enter 应退出服务器回本地"
+    );
+
+    // 配置初始根（非 `/`）时，h 在初始根同样退出服务器而不是上溯文件系统。
+    state.active_tab_mut().focus = crate::tab::Focus::Left;
+    let local_left = state.active_tab().location.clone();
+    crate::app::exec::remote_enter(&mut state, "dev", Path::new("/docs")).unwrap();
+    crate::app::exec::remote_up(&mut state).unwrap();
+    assert_eq!(
+        state.active_tab().location,
+        local_left,
+        "会话初始根 `/docs` 的 h 应退出到进入前本地目录"
+    );
 }
 
 #[test]

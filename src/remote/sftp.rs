@@ -433,24 +433,36 @@ fn actor_thread(
 async fn handle_cmd(session: &SshSession, cmd: SftpCmd) {
     match cmd {
         SftpCmd::List { path, resp } => {
-            let r = tokio::time::timeout(OP_TIMEOUT, session.sftp.read_dir(&path))
-                .await
-                .map_err(|_| RemoteError::Timeout("list 超时".to_owned()))
-                .and_then(|dir| {
-                    dir.map_err(sftp_err).map(|dir| {
-                        let mut out = Vec::new();
-                        for e in dir {
-                            out.push(RemoteEntry {
-                                name: e.file_name(),
-                                is_dir: e.metadata().is_dir(),
-                                size: e.metadata().len(),
-                                mtime: mtime_of(&e.metadata()),
-                            });
+            let r = tokio::time::timeout(OP_TIMEOUT, async {
+                let dir = session.sftp.read_dir(&path).await.map_err(sftp_err)?;
+                let mut out = Vec::new();
+                for e in dir {
+                    let mut meta = e.metadata();
+                    // FIX-REMOTE-UX-4：部分服务端对目录返回 symlink 或省略 permissions，
+                    // 直接 is_dir() 会把目录当文件（随后读取目录报 I/O: Failure）；补一次
+                    // metadata 跟随解析。
+                    if meta.permissions.is_none() || meta.is_symlink() {
+                        let entry_path = e.path();
+                        if let Ok(Ok(m)) =
+                            tokio::time::timeout(OP_TIMEOUT, session.sftp.metadata(&entry_path))
+                                .await
+                        {
+                            meta = m;
                         }
-                        out.sort_by(|a, b| a.name.cmp(&b.name));
-                        out
-                    })
-                });
+                    }
+                    out.push(RemoteEntry {
+                        name: e.file_name(),
+                        is_dir: meta.is_dir(),
+                        size: meta.len(),
+                        mtime: mtime_of(&meta),
+                    });
+                }
+                out.sort_by(|a, b| a.name.cmp(&b.name));
+                Ok::<_, RemoteError>(out)
+            })
+            .await
+            .map_err(|_| RemoteError::Timeout("list 超时".to_owned()))
+            .and_then(|r| r);
             let _ = resp.send(r);
         }
         SftpCmd::Read { path, resp } => {
@@ -1268,6 +1280,15 @@ mod tests {
         assert!(names.contains(&"sub".to_owned()), "list 缺 sub: {names:?}");
         let sub_entry = entries.iter().find(|e| e.name == "sub").unwrap();
         assert!(sub_entry.is_dir);
+
+        // FIX-REMOTE-UX-4：符号链接目录在 readdir 中是 LNK，补 metadata 后应识别为目录。
+        std::os::unix::fs::symlink(tmp.path().join("sub"), tmp.path().join("linkdir")).unwrap();
+        let entries = be.list(std::path::Path::new("/")).unwrap();
+        let link = entries
+            .iter()
+            .find(|e| e.name == "linkdir")
+            .expect("linkdir 条目");
+        assert!(link.is_dir, "符号链接目录应解析为 is_dir");
 
         // metadata：大小与目录标记。
         let meta = be.metadata(std::path::Path::new("/hello.txt")).unwrap();

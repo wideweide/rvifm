@@ -450,13 +450,13 @@ pub(crate) fn render_form_inner(
         spans.extend(cell_spans);
         spans.push(Span::from(" "));
         lines.push(Line::from(spans));
-        // 连续保存目标行之间不画分隔线，形成合并单元格效果；末目标行不封底。
+        // 连续保存目标行之间不画分隔线（合并单元格），末行始终画封口线。
         let is_toggle = matches!(row, FormRow::Toggle { .. });
         if idx + 1 < form.rows.len() {
             if !(is_toggle && next_is_toggle) {
                 lines.push(Line::from(Span::styled(sep.clone(), thin_gray)));
             }
-        } else if !is_toggle {
+        } else {
             lines.push(Line::from(Span::styled(close.clone(), thin_gray)));
         }
     }

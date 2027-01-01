@@ -5920,6 +5920,11 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 
 **REMOTE-UX-3 FIX 复现与根因（FIX 类文档先行）**：复现——`:remote dlt@127.0.0.1` 首连出现主机指纹提示，按 `y` 接受后连接成功但 TUI 整体布局错乱、上方标签栏消失。根因——`src/remote/sftp.rs:985/992/1008` 在 TUI 备用屏（`ratatui::init()` 已 `EnterAlternateScreen`）运行期间直接 `eprintln!` 写 stderr；首连写 known_hosts 的成功信息与多行主机密钥不匹配提示（`:1002` 含 `\n`）直接绘制/滚动备用屏缓冲，顶掉标签栏与列表。叠加：`InputMode::RemoteFingerprint` / `RemotePass` 无独立居中弹窗渲染（`render.rs:5990` 仅状态栏一行提示）。修复方向：移除生产路径 `eprintln!`，改为 `RemoteError` 携带可读消息由状态栏/弹窗呈现；指纹/口令改居中覆盖层（OV-1/2/4）。
 
+### 2027-01-01 FIX-REMOTE-UX-4 — 远端 VFS 导航/根退出/目录识别与表单竖线/封口
+
+- **远端 VFS 复现与根因（FIX）**：右栏远端 `l`/`Enter` 与 `h` 走 `handle_right_key` 的 `Pane::enter_selected` / `return_parent`，两者对 `Location::Remote` 均为 no-op（`tab.rs:712/767`），导致右栏无法进目录/退出；`remote_up` 的 `at_root` 仅判断文件系统 `/`（`path == "/"`），配置了初始根（如 `/home/...` 或手机默认 `/sdcard`）时 `../`/`h` 只上溯到父目录而非退出服务器；SFTP `List` 直接用 `e.metadata().is_dir()`，符号链接目录（`is_symlink`）或服务端未返回 permissions 的目录被判为普通文件，随后 `l`/`Enter` 走 `remote_open_file` 读取目录触发 `打开失败: 远端错误: I/O: Failure`。修复：`handle_right_key` 为右栏远端补 `remote_open_file`/`remote_navigate`/`remote_up`；`remote_up` 从焦点栏 history 连续 Remote 段回溯会话初始根判定退出；SFTP `List` 对 `is_symlink()` 或 `permissions.is_none()` 条目补一次 `metadata(e.path())` 跟随解析 `is_dir`/size/mtime。
+- **表单复现与根因（FIX）**：预览用户终端默认光标形状为 block，原生光标移到字符间仍按块状反显当前字符，看起来像闪烁字符而非 vim 式竖线；且 `render_form` 最后一行 Toggle 跳过了 `close`，保存目标下无封口线。修复：帧渲染按模式切换 `SetCursorStyle::BlinkingBar` / `DefaultUserShape`（main 退出时恢复默认，避免污染终端），保留相位显隐；表单末行始终输出 `┴` 封口线，连续目标行仍跳过中间 `┼`。
+
 ### 2027-01-01 FIX-REMOTE-UX-3 — 慢连接成功自动进 VFS 与表单原生闪烁光标
 
 - **慢连接复现与根因（FIX）**：在 `:remote` 列表对慢连接条目按 `l`/`Enter` 后进入 T1 内联过渡；后台连接成功后 `poll_remote_connecting` 虽执行 `remote_enter` 注册会话并加载目录，但对 `RemoteConnectResult::Connected` 返回 `None`，外层 `InputMode` 仍停留在 `InputMode::RemoteSelect(list)`，于是界面退回 `:remote` 列表，须再按一次 `l`/`Enter` 才因 `remote_sessions` 命中而切 `Normal` 进入 VFS。修复：Connected 成功分支返回 `Some(InputMode::Normal)`（仅当前模式为 `RemoteSelect` 时切换，避免打断其它覆盖层），T1 成功即自动显示服务器目录。

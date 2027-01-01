@@ -466,6 +466,58 @@ pub(crate) fn handle_right_key(
         }
         return Outcome::Continue;
     }
+    // FIX-REMOTE-UX-4：右栏远端 VFS 与左栏同源——l/Enter 进目录或打开文件、h/← 上溯/退出。
+    if !ctrl
+        && matches!(
+            key.code,
+            KeyCode::Enter | KeyCode::Char('l') | KeyCode::Right
+        )
+        && matches!(state.active_tab().right.location, Location::Remote { .. })
+    {
+        let info = {
+            let right = &state.active_tab().right;
+            match &right.location {
+                Location::Remote { remote, path } => right
+                    .entries
+                    .get(right.cursor)
+                    .map(|item| (remote.clone(), path.clone(), item.is_dir, item.name.clone())),
+                _ => None,
+            }
+        };
+        if let Some((remote, path, is_dir, name)) = info {
+            let full = crate::tab::remote_child_path(&path, &name);
+            if is_dir {
+                if let Err(e) = remote_navigate(state, &full) {
+                    *msg = Some(e);
+                } else {
+                    *msg = None;
+                }
+            } else {
+                match remote_open_file(state, &remote, &full) {
+                    Ok(m) => *msg = m,
+                    Err(e) => *msg = Some(e),
+                }
+            }
+        }
+        return Outcome::Continue;
+    }
+    if !ctrl
+        && matches!(key.code, KeyCode::Char('h') | KeyCode::Left)
+        && matches!(state.active_tab().right.location, Location::Remote { .. })
+    {
+        let n = count.unwrap_or(1).max(1);
+        for _ in 0..n {
+            if !matches!(state.active_tab().right.location, Location::Remote { .. }) {
+                break;
+            }
+            if let Err(e) = remote_up(state) {
+                *msg = Some(e);
+                break;
+            }
+            *msg = None;
+        }
+        return Outcome::Continue;
+    }
     let cfg = state.config.clone();
     let tab = state.active_tab_mut();
     let half = 8isize; // 右 pane 半页步进（固定近似值，视口高度不可得）

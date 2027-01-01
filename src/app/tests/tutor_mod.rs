@@ -1104,7 +1104,14 @@ fn m1001_tutor_session_narrow_single_column() {
 fn m126_2_draw_snapshot_keeps_rendered_frame() {
     let (_tmp, mut state) = make_state(2);
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 20)).unwrap();
-    draw_and_snapshot(&mut terminal, &mut state, &InputMode::Normal, None).unwrap();
+    draw_and_snapshot(
+        &mut terminal,
+        &mut state,
+        &InputMode::Normal,
+        None,
+        &mut false,
+    )
+    .unwrap();
     let buf = state.screen_buf.as_ref().expect("应有帧快照");
     assert_eq!(buf.area, ratatui::layout::Rect::new(0, 0, 80, 20));
     let text: String = buf.content.iter().map(|c| c.symbol()).collect();
@@ -1132,7 +1139,7 @@ fn m126_2_help_drag_copies_visible_text() {
         g_pending: false,
     };
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 20)).unwrap();
-    draw_and_snapshot(&mut terminal, &mut state, &mode, None).unwrap();
+    draw_and_snapshot(&mut terminal, &mut state, &mode, None, &mut false).unwrap();
     let area = ratatui::layout::Rect::new(0, 0, 80, 20);
     let mut msg: Option<String> = None;
     let ev = |kind: MouseEventKind, column: u16, row: u16| MouseEvent {
@@ -1181,7 +1188,14 @@ fn m126_2_tutor_panel_drag_copies_prompt_text() {
         review: false,
     });
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 24)).unwrap();
-    draw_and_snapshot(&mut terminal, &mut state, &InputMode::Normal, None).unwrap();
+    draw_and_snapshot(
+        &mut terminal,
+        &mut state,
+        &InputMode::Normal,
+        None,
+        &mut false,
+    )
+    .unwrap();
     let area = ratatui::layout::Rect::new(0, 0, 80, 24);
     // 面板高度 6、其下保留 1 行状态栏 → 面板起始行 17。
     let panel_row = 18;
@@ -1297,7 +1311,7 @@ fn m126_2b_help_clip_excludes_border() {
         g_pending: false,
     };
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(40, 12)).unwrap();
-    draw_and_snapshot(&mut terminal, &mut state, &mode, None).unwrap();
+    draw_and_snapshot(&mut terminal, &mut state, &mode, None, &mut false).unwrap();
     let area = ratatui::layout::Rect::new(0, 0, 40, 12);
     let clip = crate::app::render::help_body_area(area);
     assert_eq!(

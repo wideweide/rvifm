@@ -2503,7 +2503,12 @@ pub(crate) fn remote_navigate(state: &mut AppState, path: &std::path::Path) -> R
     // M32-1：list 经重连包装（连接类错误自动重连一次后重试）。
     let (name, items) = {
         let tab = state.active_tab();
-        let Location::Remote { remote, .. } = &tab.location else {
+        let loc = if tab.focus == crate::tab::Focus::Right {
+            &tab.right.location
+        } else {
+            &tab.location
+        };
+        let Location::Remote { remote, .. } = loc else {
             return Err("remote: 非远端视图".to_owned());
         };
         let name = remote.clone();
@@ -2556,18 +2561,56 @@ pub(crate) fn remote_navigate(state: &mut AppState, path: &std::path::Path) -> R
     Ok(())
 }
 
-/// 远端 `h`：非根目录 → 上级；根目录 → 返回 pre_remote（本地目录）。
+fn remote_path_key(path: &std::path::Path) -> String {
+    let s = path.to_string_lossy().replace('\\', "/");
+    let trimmed = s.trim_end_matches('/');
+    if trimmed.is_empty() {
+        "/".to_owned()
+    } else {
+        trimmed.to_owned()
+    }
+}
+
+/// 焦点栏 history 连续 Remote 段的起点即本次远端会话初始根（含配置 root/手机默认根）。
+fn remote_root_in_history(
+    history: &[Location],
+    hist_pos: usize,
+    remote: &str,
+) -> Option<std::path::PathBuf> {
+    let mut root = None;
+    for loc in history.iter().take(hist_pos.saturating_add(1)).rev() {
+        match loc {
+            Location::Remote { remote: r, path } if r == remote => root = Some(path.clone()),
+            _ => break,
+        }
+    }
+    root
+}
+
+/// 远端 `h`：非根目录 → 上级；会话初始根目录 → 返回 pre_remote（本地目录）。
+/// FIX-REMOTE-UX-4：左右栏一致（右栏使用 right.location/history）；初始根含配置 root。
 pub(crate) fn remote_up(state: &mut AppState) -> Result<(), String> {
     let (name, parent, at_root) = {
         let tab = state.active_tab();
-        let Location::Remote { remote, path } = &tab.location else {
+        let right_focus = tab.focus == crate::tab::Focus::Right;
+        let (loc, history, hist_pos) = if right_focus {
+            (&tab.right.location, &tab.right.history, tab.right.hist_pos)
+        } else {
+            (&tab.location, &tab.history, tab.hist_pos)
+        };
+        let Location::Remote { remote, path } = loc else {
             return Err("remote: 非远端视图".to_owned());
         };
         let parent = path
             .parent()
             .map(|p| p.to_path_buf())
             .unwrap_or_else(|| PathBuf::from("/"));
-        let at_root = parent == *path || path == &PathBuf::from("/");
+        let session_root = remote_root_in_history(history, hist_pos, remote);
+        let at_root = parent == *path
+            || path == &PathBuf::from("/")
+            || session_root
+                .as_deref()
+                .is_some_and(|root| remote_path_key(root) == remote_path_key(path));
         (
             remote.clone(),
             if at_root { None } else { Some(parent) },
@@ -2583,10 +2626,6 @@ pub(crate) fn remote_up(state: &mut AppState) -> Result<(), String> {
         let cfg = state.config.clone();
         let tab = state.active_tab_mut();
         tab.pre_remote = None;
-        if tab.focus == crate::tab::Focus::Right {
-            tab.right.location = back.clone();
-            // 复用 navigate_focused? simpler: set right location and reload via remote_navigate?
-        }
         tab.navigate_focused_to(back, cfg)
             .map_err(|e| format!("remote: {e}"))?;
         return Ok(());

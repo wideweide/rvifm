@@ -1608,6 +1608,11 @@ fn initial_mode_for_startup(config_exists: bool) -> InputMode {
     }
 }
 
+/// FIX-REMOTE-UX-4：表单 Insert 活跃时需要终端竖线光标（v 式插入条）。
+fn cursor_style_wants_bar(mode: &InputMode) -> bool {
+    matches!(mode, InputMode::RemoteForm { form, .. } if form.form.has_insert_cursor())
+}
+
 /// M126：绘制一帧并快照该帧缓冲区。
 ///
 /// 必须用 `CompletedFrame::buffer`——`draw` 末尾会 `swap_buffers` 并重置新的
@@ -1617,7 +1622,20 @@ fn draw_and_snapshot<B: ratatui::backend::Backend>(
     state: &mut AppState,
     mode: &InputMode,
     msg: Option<&str>,
+    cursor_style_bar: &mut bool,
 ) -> Result<(), B::Error> {
+    // FIX-REMOTE-UX-4：Insert 时设终端竖线光标；离开 Insert/退出返回默认形状。
+    let want_bar = cursor_style_wants_bar(mode);
+    if want_bar != *cursor_style_bar {
+        use ratatui::crossterm::cursor::SetCursorStyle;
+        let style = if want_bar {
+            SetCursorStyle::BlinkingBar
+        } else {
+            SetCursorStyle::DefaultUserShape
+        };
+        let _ = ratatui::crossterm::execute!(std::io::stdout(), style);
+        *cursor_style_bar = want_bar;
+    }
     // FIX-GREP-FOCUS-1：同步 LiveFind 查看区焦点态（列表态 vs Tab 进入预览态）。
     state.live_find_focus_viewer = matches!(
         mode,
@@ -2305,6 +2323,8 @@ fn run_with_initial_mode(
     let mut seq_deadline: Option<std::time::Instant> = None;
     // PERF-IDLE：上一帧是否有事件到达——用于静止时跳过重画。
     let mut prev_polled = true;
+    // FIX-REMOTE-UX-4：当前终端光标是否已切到 BlinkingBar（仅变化时发 DECSCUSR）。
+    let mut cursor_style_bar = false;
     // FIX-1222：滚轮事件批内合并时暂存扫到的非滚轮事件，下一轮优先处理。
     let mut deferred_ev: Option<Event> = None;
     // SCROLL-FIX：上一已绘制帧的状态栏消息——仅在消息内容变化时驱动重绘，
@@ -2781,7 +2801,13 @@ fn run_with_initial_mode(
             && !archive_spinner_active
             && !state.has_pending_background_work();
         if !idle_skip {
-            draw_and_snapshot(&mut terminal, &mut state, &mode, msg.as_deref())?;
+            draw_and_snapshot(
+                &mut terminal,
+                &mut state,
+                &mode,
+                msg.as_deref(),
+                &mut cursor_style_bar,
+            )?;
             last_drawn_msg = msg.clone();
             last_drawn_pending = state.pending_keys.clone();
             state.list_dirty = false;

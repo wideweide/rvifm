@@ -136,6 +136,11 @@ fn main() -> std::io::Result<()> {
     // SCROLL-PERF：退出时 flush 累计计数器到日志文件（用户回传用）。
     rvifm::perf_log::flush_counters();
     ratatui::restore();
+    // FIX-REMOTE-UX-4：退出时恢复终端默认光标形状（表单 Insert 可能切过 BlinkingBar）。
+    let _ = ratatui::crossterm::execute!(
+        std::io::stdout(),
+        ratatui::crossterm::cursor::SetCursorStyle::DefaultUserShape
+    );
     // FEAT-1：退出时恢复鼠标捕获状态（含错误退出路径）。
     let _ = ratatui::crossterm::execute!(
         std::io::stdout(),
