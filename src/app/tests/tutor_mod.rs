@@ -1110,6 +1110,7 @@ fn m126_2_draw_snapshot_keeps_rendered_frame() {
         &InputMode::Normal,
         None,
         &mut false,
+        false,
     )
     .unwrap();
     let buf = state.screen_buf.as_ref().expect("应有帧快照");
@@ -1139,7 +1140,7 @@ fn m126_2_help_drag_copies_visible_text() {
         g_pending: false,
     };
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 20)).unwrap();
-    draw_and_snapshot(&mut terminal, &mut state, &mode, None, &mut false).unwrap();
+    draw_and_snapshot(&mut terminal, &mut state, &mode, None, &mut false, false).unwrap();
     let area = ratatui::layout::Rect::new(0, 0, 80, 20);
     let mut msg: Option<String> = None;
     let ev = |kind: MouseEventKind, column: u16, row: u16| MouseEvent {
@@ -1194,6 +1195,7 @@ fn m126_2_tutor_panel_drag_copies_prompt_text() {
         &InputMode::Normal,
         None,
         &mut false,
+        false,
     )
     .unwrap();
     let area = ratatui::layout::Rect::new(0, 0, 80, 24);
@@ -1311,7 +1313,7 @@ fn m126_2b_help_clip_excludes_border() {
         g_pending: false,
     };
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(40, 12)).unwrap();
-    draw_and_snapshot(&mut terminal, &mut state, &mode, None, &mut false).unwrap();
+    draw_and_snapshot(&mut terminal, &mut state, &mode, None, &mut false, false).unwrap();
     let area = ratatui::layout::Rect::new(0, 0, 40, 12);
     let clip = crate::app::render::help_body_area(area);
     assert_eq!(

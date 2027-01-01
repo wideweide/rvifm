@@ -1623,6 +1623,7 @@ fn draw_and_snapshot<B: ratatui::backend::Backend>(
     mode: &InputMode,
     msg: Option<&str>,
     cursor_style_bar: &mut bool,
+    force_full_repaint: bool,
 ) -> Result<(), B::Error> {
     // FIX-REMOTE-UX-4：Insert 时设终端竖线光标；离开 Insert/退出返回默认形状。
     let want_bar = cursor_style_wants_bar(mode);
@@ -1658,6 +1659,12 @@ fn draw_and_snapshot<B: ratatui::backend::Backend>(
     let draw_result = terminal.draw(|frame| {
         let _render_span = crate::perf_log::Span::new("render_closure");
         render(frame, state, mode, msg);
+        // FIX-REMOTE-UX-6：T1 退出后的首帧强制全量重写（清除默认样式 CJK 宽字符尾格鬼影）。
+        if force_full_repaint {
+            for cell in &mut frame.buffer_mut().content {
+                cell.set_diff_option(ratatui::buffer::CellDiffOption::AlwaysUpdate);
+            }
+        }
     });
     // 即使 draw 报错也要闭合同步区间，避免终端卡在同步态。
     let _ = ratatui::crossterm::execute!(std::io::stdout(), EndSynchronizedUpdate);
@@ -2330,6 +2337,8 @@ fn run_with_initial_mode(
     let mut prev_polled = true;
     // FIX-REMOTE-UX-4：当前终端光标是否已切到 BlinkingBar（仅变化时发 DECSCUSR）。
     let mut cursor_style_bar = false;
+    // FIX-REMOTE-UX-6：上一轮绘制是否处于 T1（用于 T1 退出后首帧强制全量刷新）。
+    let mut prev_remote_t1 = false;
     // FIX-1222：滚轮事件批内合并时暂存扫到的非滚轮事件，下一轮优先处理。
     let mut deferred_ev: Option<Event> = None;
     // SCROLL-FIX：上一已绘制帧的状态栏消息——仅在消息内容变化时驱动重绘，
@@ -2805,13 +2814,19 @@ fn run_with_initial_mode(
             )
             && !archive_spinner_active
             && !state.has_pending_background_work();
-        if !idle_skip {
+        // FIX-REMOTE-UX-6：T1 退出（失败退回列表/成功进 VFS/取消/指纹口令）首帧强制全量重写。
+        let remote_t1_active =
+            matches!(&mode, InputMode::RemoteSelect(_)) && state.remote_connecting.is_some();
+        let force_full_repaint = prev_remote_t1 && !remote_t1_active;
+        prev_remote_t1 = remote_t1_active;
+        if !idle_skip || force_full_repaint {
             draw_and_snapshot(
                 &mut terminal,
                 &mut state,
                 &mode,
                 msg.as_deref(),
                 &mut cursor_style_bar,
+                force_full_repaint,
             )?;
             last_drawn_msg = msg.clone();
             last_drawn_pending = state.pending_keys.clone();

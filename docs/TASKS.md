@@ -3044,3 +3044,7 @@
 ## FIX-REMOTE-UX-5 — 连接失败提示绑定 T1 瞬态、退出即清零（2027-01-01 用户实测反馈；FIX）
 
 - [x] FIX-REMOTE-UX-5-1 修复远端连接失败后按 `h`/`Esc`/`Enter` 退回 `:remote` 列表时失败提示残留：失败状态不再写入独立持久 `msg`，状态栏错误仅在 T1 连接过渡态由 `remote_connecting.error` 派生显示，清 T1 即消失（日志仍入 `:messages`；见 REMOTE-CONTRACT §5.1；根因见 NOTES）
+
+## FIX-REMOTE-UX-6 — T1 退出后首行 CJK 宽字符差异残留修复（2027-01-01 用户实测反馈；FIX）
+
+- [x] FIX-REMOTE-UX-6-1 修复连接失败 `h` 退回 `:remote` 列表时仅选中第一项正常、其余项在首行残留 `✗ ... 连接失败` 鬼影：T1 退出（失败/成功/取消）下一帧对全屏缓冲标记 `AlwaysUpdate` 强制重写，清除 ratatui 默认样式宽字符尾单元格差异遗漏（见 REMOTE-CONTRACT §5.1；根因见 NOTES）

@@ -687,6 +687,31 @@ fn remote_connect_failure_is_logged_without_persistent_msg() {
 }
 
 #[test]
+fn t1_exit_force_full_repaint_marks_all_cells_always_update() {
+    let tmp = TempDir::new().unwrap();
+    let mut state =
+        AppState::new(crate::tab::Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(20, 6)).unwrap();
+    let mut bar = false;
+    crate::app::draw_and_snapshot(
+        &mut terminal,
+        &mut state,
+        &crate::app::InputMode::Normal,
+        None,
+        &mut bar,
+        true,
+    )
+    .unwrap();
+    let cells = &state.screen_buf.as_ref().expect("帧快照").content;
+    assert!(!cells.is_empty());
+    assert!(
+        cells
+            .iter()
+            .all(|c| matches!(c.diff_option, ratatui::buffer::CellDiffOption::AlwaysUpdate))
+    );
+}
+
+#[test]
 fn phone_remote_2_adb_item_renders_and_is_not_deletable() {
     let tmp = TempDir::new().unwrap();
     let state = crate::state::AppState::new(

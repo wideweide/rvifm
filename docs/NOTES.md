@@ -5920,6 +5920,10 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 
 **REMOTE-UX-3 FIX 复现与根因（FIX 类文档先行）**：复现——`:remote dlt@127.0.0.1` 首连出现主机指纹提示，按 `y` 接受后连接成功但 TUI 整体布局错乱、上方标签栏消失。根因——`src/remote/sftp.rs:985/992/1008` 在 TUI 备用屏（`ratatui::init()` 已 `EnterAlternateScreen`）运行期间直接 `eprintln!` 写 stderr；首连写 known_hosts 的成功信息与多行主机密钥不匹配提示（`:1002` 含 `\n`）直接绘制/滚动备用屏缓冲，顶掉标签栏与列表。叠加：`InputMode::RemoteFingerprint` / `RemotePass` 无独立居中弹窗渲染（`render.rs:5990` 仅状态栏一行提示）。修复方向：移除生产路径 `eprintln!`，改为 `RemoteError` 携带可读消息由状态栏/弹窗呈现；指纹/口令改居中覆盖层（OV-1/2/4）。
 
+### 2027-01-01 FIX-REMOTE-UX-6 — T1 退出首行 CJK 宽字符鬼影
+
+- **复现与根因（FIX）**：`:remote` 多条目列表选中第 2 条及以后连接失败，按 `h` 退回列表时首行（原 T1 失败行位置）出现 `✗ ... 连接失败` 鬼影；选中第 1 条时正常（反显行样式变化触发整行重写）。根因是 T1 失败行含未带背景/可见修饰的 CJK 宽字符，ratatui `BufferDiff` 对默认样式宽字符被窄字符替换时不强制刷新尾单元格，终端保留旧宽字符残余；新列表首行非选中项为默认样式，diff 判定尾单元格相同而跳过。修复：主循环跟踪上一帧是否处于 T1（`RemoteSelect && remote_connecting.is_some()`），在 T1 退出后的首帧给整帧缓冲所有单元格设置 `CellDiffOption::AlwaysUpdate` 强制全量重写（一次性，仅 T1→非 T1 边界；成功进入 VFS / 指纹 / 口令 / 退回列表均覆盖）。
+
 ### 2027-01-01 FIX-REMOTE-UX-5 — 连接失败提示绑定 T1 瞬态
 
 - **复现与根因（FIX）**：远端连接失败后按 `h`/`Esc`/`Enter` 退回 `:remote` 列表时，失败提示仍留在状态栏。根因是 `poll_remote_connecting` 的 `Err` 分支把错误同时写入独立的持久 `msg`（含「失败」被 `is_persistent_status_msg` 豁免 TTL）与 `remote_connecting.error`，两处状态生命周期可能不同步，退出 T1 时即使清 T1 仍可能残留旧 `msg`。修复：`Err` 分支只保留 `remote_connecting.error` 作为 T1 唯一事实来源（并显式写入 `:messages` 日志），不再写入 `msg`；`render` 在 `RemoteSelect` 下用 `remote_connecting.error` 派生状态栏显示，`h`/`Esc`/`Enter` 清 T1 后提示必然同步消失。新增回归覆盖失败状态与退出后的渲染。
