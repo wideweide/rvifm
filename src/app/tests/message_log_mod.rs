@@ -187,3 +187,70 @@ fn msglog_3_mouse_wheel_scrolls_messages_view() {
     assert!(compact.contains("MESSAGES"), "{compact}");
     assert!(compact.contains("日志0"), "{compact}");
 }
+
+#[test]
+fn msglog_ux_1_shared_text_view_title_hints_line_numbers_and_short_scroll() {
+    let (_tmp, mut state) = make_state(1);
+    for text in [
+        "[12:00:00] [INFO] aaa",
+        "[12:00:01] [PROG] bbb",
+        "[12:00:02] [ERR ] ccc",
+    ] {
+        state
+            .messages
+            .push(text.to_owned(), crate::app::message_log::MessageKind::Info);
+    }
+    let mut mode = crate::app::message_log::messages_view_mode();
+    let mut msg = None;
+    let mut count = None;
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 24)).unwrap();
+    let compact = |terminal: &ratatui::Terminal<ratatui::backend::TestBackend>| -> String {
+        terminal
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .map(|c| c.symbol())
+            .collect::<String>()
+            .chars()
+            .filter(|c| !c.is_whitespace())
+            .collect()
+    };
+    terminal
+        .draw(|f| crate::app::render::render(f, &state, &mode, None))
+        .unwrap();
+    let before = compact(&terminal);
+    assert!(before.contains("操作日志"), "{before}");
+    assert!(
+        !before.contains("q返回") && !before.contains("j/k滚动"),
+        "{before}"
+    );
+    assert!(before.contains("MESSAGES"), "{before}");
+    assert!(
+        before.contains("1▶") && before.contains("aaa"),
+        "行号与日志行: {before}"
+    );
+    assert!(before.contains("3│") && before.contains("ccc"), "{before}");
+
+    // 仅 3 行：按 j 当前行下移，内容不整体上移（共享粘性视口）。
+    crate::app::message_log::messages_mode_key(
+        &mut mode,
+        key(KeyCode::Char('j')),
+        20,
+        &mut count,
+        &state.messages,
+        &mut msg,
+    );
+    terminal
+        .draw(|f| crate::app::render::render(f, &state, &mode, None))
+        .unwrap();
+    let after = compact(&terminal);
+    assert!(
+        after.contains("1│") && after.contains("aaa"),
+        "短内容不应上移: {after}"
+    );
+    assert!(
+        after.contains("2▶") && after.contains("bbb"),
+        "当前行应下移: {after}"
+    );
+}

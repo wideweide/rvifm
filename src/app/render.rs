@@ -4324,32 +4324,8 @@ pub(crate) fn messages_content_rect(area: ratatui::layout::Rect) -> ratatui::lay
     }
 }
 
-fn message_body_line(
-    line: &str,
-    query: Option<&str>,
-    current: bool,
-    selected: bool,
-) -> Line<'static> {
-    let mut spans = vec![Span::from(line.to_owned())];
-    if let Some(q) = query {
-        for (start, end) in help_match_ranges(line, q) {
-            spans = if current {
-                crate::app::preview::overlay_query_spans_bold(spans, start, end)
-            } else {
-                crate::app::preview::overlay_query_spans(spans, start, end)
-            };
-        }
-    }
-    if selected {
-        spans = spans
-            .into_iter()
-            .map(|s| Span::styled(s.content, s.style.add_modifier(Modifier::REVERSED)))
-            .collect();
-    }
-    Line::from(spans)
-}
-
-/// MSGLOG：`:messages` 进程内操作日志只读视图（复用 render_view_box 文本预览框体）。
+/// MSGLOG-UX-1：`:messages` 进程内操作日志只读视图——完全复用 `w` 文本预览的
+/// `render_text_viewer_lines`（行号 gutter、日志语法高亮、Search/CurSearch、粘性视口）。
 fn render_messages_overlay(frame: &mut Frame, state: &AppState, mode: &InputMode) {
     use ratatui::widgets::Paragraph;
     let area = frame.area();
@@ -4396,12 +4372,7 @@ fn render_messages_overlay(frame: &mut Frame, state: &AppState, mode: &InputMode
         }
         _ => (0, None, 0, false, usize::MAX, usize::MAX),
     };
-    let (_, box_inner) = crate::app::preview::render_view_box(
-        frame,
-        body_area,
-        "操作日志（:messages，q 返回）",
-        true,
-    );
+    let (_, box_inner) = crate::app::preview::render_view_box(frame, body_area, "操作日志", true);
     let input_h = if input.is_some() { 1 } else { 0 };
     let content_area = ratatui::layout::Rect {
         height: box_inner.height.saturating_sub(input_h),
@@ -4411,28 +4382,54 @@ fn render_messages_overlay(frame: &mut Frame, state: &AppState, mode: &InputMode
         .map(str::trim)
         .filter(|q| !q.is_empty())
         .or_else(|| query.or(input).map(str::trim).filter(|q| !q.is_empty()));
-    let visible: Vec<Line<'static>> = lines
-        .iter()
-        .enumerate()
-        .skip(scroll)
-        .take(content_area.height as usize)
-        .map(|(idx, l)| {
-            message_body_line(
-                l,
-                live_query,
-                if input.is_some() {
-                    false
-                } else {
-                    match_index == idx
-                },
-                visual && idx >= sel_start && idx <= sel_end,
-            )
-        })
-        .collect();
-    frame.render_widget(
-        Paragraph::new(visible).wrap(ratatui::widgets::Wrap { trim: false }),
+    // 共享粘性视口：scroll 作当前行，视口首行按内容高度钳制。
+    let content_h = content_area.height as usize;
+    let top = scroll.min(lines.len().saturating_sub(content_h));
+    let end = top.saturating_add(content_h).min(lines.len());
+    let visible = lines[top..end].to_vec();
+    let occ = crate::tab::all_match_occurrences_with_base(&visible, live_query.unwrap_or(""), top);
+    let viewer_state = crate::tab::ViewerState {
+        scroll,
+        line_count: lines.len(),
+        total_lines: lines.len(),
+        query: live_query.map(str::to_owned),
+        match_line: match_index,
+        hex: false,
+        page: 0,
+        path: None,
+        g_pending: None,
+        z_pending: false,
+        zoom: false,
+        visual: if visual { Some(scroll) } else { None },
+        y_pending: false,
+    };
+    let pseudo_path = std::path::Path::new(crate::app::preview::LOG_SYNTAX_PATH);
+    crate::app::preview::render_text_viewer_lines(
+        frame,
+        pseudo_path,
+        &visible,
+        top,
+        &viewer_state,
         content_area,
+        &occ,
+        None,
+        &crate::app::preview::SyntaxWarmup::empty(),
     );
+    if visual {
+        // 选区反显叠加在共享文本渲染结果之上（与 w 预览文本选区语义一致）。
+        let buf = frame.buffer_mut();
+        for row in 0..content_area.height {
+            let idx = top + row as usize;
+            if idx >= sel_start && idx <= sel_end {
+                let y = content_area.y + row;
+                for x in content_area.x..content_area.x.saturating_add(content_area.width) {
+                    if let Some(cell) = buf.cell_mut((x, y)) {
+                        cell.set_style(cell.style().add_modifier(Modifier::REVERSED));
+                    }
+                }
+            }
+        }
+    }
     if let Some(q) = input {
         let input_area = ratatui::layout::Rect {
             y: content_area.y + content_area.height,
@@ -4453,16 +4450,42 @@ fn render_messages_overlay(frame: &mut Frame, state: &AppState, mode: &InputMode
     } else {
         "MESSAGES"
     };
+    // 全局统一状态栏：中段留空、无自定义操作提示，右段 N/M 与 VIEW 同源。
+    let (cur, total, has_search) = if let Some(q) = live_query.filter(|q| !q.is_empty()) {
+        let occ_all = crate::tab::all_match_occurrences(&lines, q);
+        if !occ_all.is_empty() {
+            let cur = occ_all
+                .iter()
+                .position(|&(l, _, _)| l >= match_index)
+                .unwrap_or(0)
+                + 1;
+            (cur, occ_all.len(), true)
+        } else {
+            (0, 0, true)
+        }
+    } else {
+        (
+            scroll.saturating_add(1).min(lines.len()),
+            lines.len(),
+            false,
+        )
+    };
+    let right = Span::styled(
+        format!(
+            " {} {}/{} ",
+            if has_search { "匹配" } else { "行" },
+            cur,
+            total
+        ),
+        Style::new().add_modifier(Modifier::DIM),
+    );
     let status = statusline_three_segments(
         state,
         status_area.width,
         badge,
-        vec![Span::from(format!(
-            "操作日志 {} 条（j/k 滚动  / 搜索  n/N 跳转  v 选区  y 复制  q 返回）",
-            lines.len()
-        ))],
+        Vec::new(),
         None,
-        None,
+        Some(right),
     );
     frame.render_widget(
         Paragraph::new(status).style(vifm_style("StatusLine")),

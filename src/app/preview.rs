@@ -1042,7 +1042,10 @@ pub(crate) fn render_view_path(
                 parsed
             };
             // 只拷贝当前视口行（最多 height 行），不再整文件 clone。
-            let start = viewer.scroll.min(parsed.len());
+            // MSGLOG-UX-1 共享粘性视口：scroll 作当前行，视口首行按内容高度钳制，
+            // 短内容（行数 ≤ 视口高）按 j 只移当前行，内容不整体上移。
+            let max_top = parsed.len().saturating_sub(height);
+            let start = viewer.scroll.min(max_top);
             let end = start.saturating_add(height).min(parsed.len());
             // FIX-LONG-LINE-PERF-1：仅扫描可见行窗口（带全局行号偏移），
             // 不再每帧对全文件（含超大单行）计算 occurrence。
@@ -1058,7 +1061,8 @@ pub(crate) fn render_view_path(
         && let Ok(guard) = state.preview_wrap.try_borrow()
         && let Some((_, _, disp, map)) = guard.as_ref()
     {
-        let start = viewer.scroll.min(disp.len());
+        let max_top = disp.len().saturating_sub(height);
+        let start = viewer.scroll.min(max_top);
         let end = start.saturating_add(height).min(disp.len());
         let lines = disp[start..end].to_vec();
         let prefixes: Vec<String> = map[start..end]
@@ -1344,6 +1348,10 @@ pub(crate) fn syntax_warmup_state(
     })
 }
 
+/// MSGLOG-UX-1：操作日志视图借用共享文本渲染器时使用的伪路径标记，
+/// 命中后由 `cached_syntax_rows` 切换为日志专用高亮（无需磁盘路径）。
+pub(crate) const LOG_SYNTAX_PATH: &str = "<rvifm-messages-log>";
+
 /// FIX-SYNTAX-WARMUP-2：同一视口的语法着色结果按帧缓存，避免无内容变化时
 /// 反复着色；仅保留最近一帧，内存有界。
 struct SyntaxSpanCache {
@@ -1405,25 +1413,30 @@ fn cached_syntax_rows(
         }
         // FIX-LONG-LINE-PERF-1：仅把视口可见字符窗口（加少量上下文）交给 syntect。
         let hl_chars = width.saturating_add(32).clamp(512, 4096);
+        let log_mode = path_for_syntax == std::path::Path::new(LOG_SYNTAX_PATH);
         let rows: Vec<Vec<Span<'static>>> = lines
             .iter()
             .zip(h_bytes.iter())
             .zip(displays.iter())
-            .map(|((line, &h_byte), display)| match highlighter.as_mut() {
-                Some(h) => {
-                    let visible_end = line[h_byte..]
-                        .char_indices()
-                        .nth(hl_chars)
-                        .map(|(b, _)| h_byte + b)
-                        .unwrap_or(line.len());
-                    let toks = h.highlight_line(&line[h_byte..visible_end]);
-                    if toks.is_empty() {
-                        vec![Span::from(display.clone())]
-                    } else {
-                        slice_styled_tokens(toks, 0, width)
-                    }
+            .map(|((line, &h_byte), display)| {
+                let visible_end = line[h_byte..]
+                    .char_indices()
+                    .nth(hl_chars)
+                    .map(|(b, _)| h_byte + b)
+                    .unwrap_or(line.len());
+                let toks = if log_mode {
+                    crate::highlight::log_line_spans(&line[h_byte..visible_end], dark)
+                } else {
+                    highlighter
+                        .as_mut()
+                        .map(|h| h.highlight_line(&line[h_byte..visible_end]))
+                        .unwrap_or_default()
+                };
+                if toks.is_empty() {
+                    vec![Span::from(display.clone())]
+                } else {
+                    slice_styled_tokens(toks, 0, width)
                 }
-                None => vec![Span::from(display.clone())],
             })
             .collect();
         *guard = Some(SyntaxSpanCache {
@@ -1442,7 +1455,7 @@ fn cached_syntax_rows(
 }
 
 #[allow(clippy::too_many_arguments)] // 统一文本查看器渲染参数（含软换行 gutter 前缀与预热行）
-fn render_text_viewer_lines(
+pub(crate) fn render_text_viewer_lines(
     frame: &mut Frame,
     path_for_syntax: &std::path::Path,
     lines: &[String],
@@ -1507,11 +1520,12 @@ fn render_text_viewer_lines(
             .and_then(|p| p.get(i))
             .cloned()
             .unwrap_or_else(|| format!("{gutter_no:>4} "));
-        let gutter = if line_occs.iter().any(|&(_, _, _, cur)| cur) {
-            format!("{prefix}▶ ")
-        } else {
-            format!("{prefix}│ ")
-        };
+        let gutter =
+            if line_occs.iter().any(|&(_, _, _, cur)| cur) || base_line + i == viewer.scroll {
+                format!("{prefix}▶ ")
+            } else {
+                format!("{prefix}│ ")
+            };
         let mut spans = vec![Span::styled(
             gutter,
             Style::new().add_modifier(Modifier::DIM),

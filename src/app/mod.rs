@@ -5594,10 +5594,12 @@ fn run_with_initial_mode(
                     let _ = help_mode_key(&mut mode, key, viewport_h, &mut input.count);
                 }
                 InputMode::MessagesView { .. } | InputMode::MessagesSearch { .. } => {
+                    // MSGLOG-UX-1：与 w 文本预览同源减去标题(1)+边框(2)+状态栏(1)。
+                    let log_viewport_h = viewport_h.saturating_sub(4).max(1);
                     let _ = crate::app::message_log::messages_mode_key(
                         &mut mode,
                         key,
-                        viewport_h,
+                        log_viewport_h,
                         &mut input.count,
                         &state.messages,
                         &mut msg,

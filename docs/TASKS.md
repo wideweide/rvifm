@@ -3021,7 +3021,7 @@
 ## MSGLOG-UX-1 — `:messages` 完全复用 `w` 文本预览组件（2027-01-01 用户实测反馈；见 SPEC / VIEW-CONTRACT §16 / STATUSLINE-CONTRACT §3）
 
 - [x] MSGLOG-UX-1-1 文档先行：SPEC / VIEW-CONTRACT §16 / STATUSLINE-CONTRACT §3 / NOTES / ACCEPTANCE §330 登记单一文本渲染、粘性视口与状态栏统一（见 SPEC MX-1..4；2027-01-01 完成）
-- [ ] MSGLOG-UX-1-2 重构 `render_text_viewer_lines` 为共用入口（行号 + 日志语法高亮 + 粘性视口），`render_messages_overlay` 移除自建渲染、标题与提示，补回归与 L0（见 SPEC MX-1..4；待执行）
+- [x] MSGLOG-UX-1-2 `render_text_viewer_lines` 共用入口（行号 + 日志语法高亮 + 粘性视口），`:messages` 移除自建渲染、标题与提示，补回归与 L0（见 SPEC MX-1..4；2027-01-01 完成：1431 lib + 14 CLI）
 
 ## REL-CI-FIX — 发版前 Windows CI 两项测试修复（2027-01-01 用户发版指令前置检查；FIX）
 - [x] REL-CI-FIX-1 修复 `fix_curseatch_view_2_long_line_match_shifted_into_viewport` 全缓冲 `N` 搜索误命中 Windows 标题栏 `RUNNER~1`（FIX，根因见 NOTES；按内容行定位匹配字符）

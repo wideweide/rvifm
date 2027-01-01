@@ -2044,7 +2044,7 @@ fn fix8_frecency_preview_uses_view_renderer_for_images_and_text() {
                 "syntax-aware :view text appears: {output}"
             );
             assert!(
-                output.contains("1 │"),
+                (output.contains("1 ▶") || output.contains("1 │")),
                 "line number gutter is reused: {output}"
             );
         } else {
@@ -2507,7 +2507,9 @@ fn m21e2_w_preview_cycle_follows_and_restores() {
         "j 滚动查看器视口"
     );
     let buf = draw(&state);
-    assert!(!right_text(&buf).contains("line-01"), "滚动后首行移出视口");
+    // MSGLOG-UX-1 共享粘性视口：3 行内容短于视口时按 j 只移当前行，首行不滚出。
+    assert!(right_text(&buf).contains("line-01"), "短内容首行保留");
+    assert!(right_text(&buf).contains("2 ▶"), "当前行标记下移");
 
     // M42：预览窗格内 Tab 返回原 pane。
     press_msg(
