@@ -3237,3 +3237,4 @@
 
 ## 328. REL-CI-FIX — 发版前 Windows CI 两项测试修复（见 NOTES 同名节）
 - [x] RC-1 `fix_curseatch_view_2_long_line_match_shifted_into_viewport` 在 Windows 标题栏含大写 `N` 时仍于内容行定位 `NEEDLE` 并断言 CurSearch 底色区别于普通文本（Windows CI `test (windows-latest)` 与本地 L0 全过；2027-01-01 完成）
+- [x] RC-2 `phone_remote_3_mtp_item_renders_short_host_and_full_root_in_detail` 在 Windows 以合法物理目录名验证 MTP 短主机/完整 root 渲染与 `enter_mtp_physical`（Windows CI 与本地 L0 全过；2027-01-01 完成）

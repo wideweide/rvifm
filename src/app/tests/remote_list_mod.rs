@@ -600,7 +600,14 @@ fn phone_remote_3_mtp_item_renders_short_host_and_full_root_in_detail() {
     let state = crate::state::AppState::new(
         crate::tab::Tab::from_physical(tmp.path(), Config::default()).unwrap(),
     );
-    let mount = tmp.path().join("mtp:host=Google_Pixel_7_35381JEC20405");
+    // Windows 文件名禁用 ':'；dir_name 仍保持 GVfs 命名以验证短主机渲染，
+    // 仅物理挂载目录在 Windows 采用合法名（真实 GVfs 目录即普通目录）。
+    let physical_dir = if cfg!(windows) {
+        "mtp_host=Google_Pixel_7_35381JEC20405"
+    } else {
+        "mtp:host=Google_Pixel_7_35381JEC20405"
+    };
+    let mount = tmp.path().join(physical_dir);
     std::fs::create_dir_all(&mount).unwrap();
     let mtp = crate::remote::mtp::discover_items_with(vec![crate::remote::mtp::MtpMount {
         dir_name: "mtp:host=Google_Pixel_7_35381JEC20405".to_owned(),

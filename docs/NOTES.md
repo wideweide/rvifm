@@ -6063,4 +6063,6 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 **复现与根因（main run 53017531522，`test (windows-latest)` 连续两次失败；ubuntu-latest 通过）**：
 1. `app::tests::fix_curseatch_view_mod::fix_curseatch_view_2_long_line_match_shifted_into_viewport`（`src/app/tests/fix_curseatch_view_mod.rs:124`）：断言 `left: Some(White), right: Some(White)`。用例用 `(0..40, 0..4)` 全缓冲区 `find(symbol == "N")` 定位匹配字符，Windows 临时目录标题行为 `C:/Users/RUNNER~1/AppData/Local/Temp/.tmp…`，`RUNNER` 中的 `N` 先于内容行被命中；标题行 `TopLine` 为黑字白底，故匹配与非匹配单元格同为 `Some(White)`。Linux `/tmp/.tmp…` 无大写 N，因此仅在 Windows 暴露。**修复**：先按行内容 `contains("NEEDLE")` 定位内容行，再在该行内找 `N`，与行内前一普通字符比较底色。
 
-**结论**：跨平台测试构造缺陷，非产品行为回归；不加产品功能、不改契约矩阵。
+2. `app::tests::remote_list_mod::phone_remote_3_mtp_item_renders_short_host_and_full_root_in_detail`（`src/app/tests/remote_list_mod.rs:604`）：`create_dir_all` 报 `Os { code: 267, kind: NotADirectory }`。GVfs 目录名 `mtp:host=...` 含冒号，Windows 文件名禁用 `:`；该用例只需一个可进入的物理目录来验证渲染与 `enter_mtp_physical`，`dir_name` 仍保留 GVfs 命名。**修复**：创建物理目录名在 Windows 用 `mtp_host=...`（`cfg(windows)` 仅选目录名，不影响业务代码与 MTP 展示断言）。
+
+两项均为跨平台测试构造缺陷，非产品行为回归；不加产品功能、不改契约矩阵。
