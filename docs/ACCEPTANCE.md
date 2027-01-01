@@ -3234,3 +3234,6 @@
 
 - [x] FIX-REMOTE-UX-2-1 `:remote` 列表 `G` 跳末项、`Ngg`/`NG` 跳第 N 项；连接成功路径（含慢连接、指纹/口令、活动会话、MTP）清状态栏提示不残留；远端 VFS `../` 首行 `l`/Enter 在根退出服务器、子目录上溯（2027-01-01 完成）
 - [x] FIX-REMOTE-UX-2-2 表单去除多余顶部空行并以细灰线封口、外层圆角边框兼作左右边（无双重竖线）、Insert 反显光标处字符且不占位留孔隙、两行保存目标移除中间/底部线形成合并单元格（2027-01-01 完成）
+
+## 328. REL-CI-FIX — 发版前 Windows CI 两项测试修复（见 NOTES 同名节）
+- [x] RC-1 `fix_curseatch_view_2_long_line_match_shifted_into_viewport` 在 Windows 标题栏含大写 `N` 时仍于内容行定位 `NEEDLE` 并断言 CurSearch 底色区别于普通文本（Windows CI `test (windows-latest)` 与本地 L0 全过；2027-01-01 完成）

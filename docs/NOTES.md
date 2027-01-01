@@ -6057,3 +6057,10 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 **I18N-TRANSLATE-2 落地（2026-12-31）**：`locales/tutor.en-US.toml` 从 15/134 补至 14 模块 + 10 guide 键 + **154/154 项** `prompt`/`expected` 全量英译，稳定 ID、顺序与 `requires` 不变，缺译回退链保留。`locales/ui.zh-CN.toml` / `ui.en-US.toml` 同步新远端帮助分组（27 键一致），`src/i18n.rs::help_group_line` 兼容旧/新中文标题并新增 `i18n_rt_3` 全量覆盖断言（逐项断言 `en != zh` 且不含裸 key）。踩坑：追加模块段前原文件已有 14 个 `[modules.*]` 块，重复声明导致 TOML 解析失败；应在 `[items.*]` 段只追加条目块。L0 1424 lib + 14 CLI + harness 十六条全绿。
 
 **I18N-TRANSLATE-3 落地与批次关闭（2026-12-31）**：7 份 `*.en.md`（`README.en.md` / `GUIDE.en.md` / `CHANGELOG.en.md` / `docs/COMPARISON.en.md` / `docs/CONTRACT-MATRICES.en.md` / `docs/SPEC.en.md` / `CONTRIBUTING.en.md`）统一对齐 HEAD 起点 `b5b7cf0`、版本 `1.7.0`，覆盖 `:lang` + `locale.toml`、154 项 tutor / 64/68（94.1%）、远端列表、手机 adb/MTP、`SORT-HINT-CLEAN` / `MSG-TTL` / `GREP-PARENT-1` 与 REMOTE-CONTRACT §10 矩阵；同步中文事实源 `CHANGELOG.md`（新增 `[Unreleased]` 2026-12-31 小节）、`docs/COMPARISON.md`（远程行补 REMOTE-LIST/PHONE-REMOTE）与 `CONTRIBUTING.md`（语言设置行）。`harness_check` R16 七份基线全过 + L0 1424 lib + 14 CLI；IT-M 英文译文用户审校人工 deferred。
+
+### 2027-01-01 REL-CI-FIX — 发版前 main CI（Windows）两项测试失败（FIX）
+
+**复现与根因（main run 53017531522，`test (windows-latest)` 连续两次失败；ubuntu-latest 通过）**：
+1. `app::tests::fix_curseatch_view_mod::fix_curseatch_view_2_long_line_match_shifted_into_viewport`（`src/app/tests/fix_curseatch_view_mod.rs:124`）：断言 `left: Some(White), right: Some(White)`。用例用 `(0..40, 0..4)` 全缓冲区 `find(symbol == "N")` 定位匹配字符，Windows 临时目录标题行为 `C:/Users/RUNNER~1/AppData/Local/Temp/.tmp…`，`RUNNER` 中的 `N` 先于内容行被命中；标题行 `TopLine` 为黑字白底，故匹配与非匹配单元格同为 `Some(White)`。Linux `/tmp/.tmp…` 无大写 N，因此仅在 Windows 暴露。**修复**：先按行内容 `contains("NEEDLE")` 定位内容行，再在该行内找 `N`，与行内前一普通字符比较底色。
+
+**结论**：跨平台测试构造缺陷，非产品行为回归；不加产品功能、不改契约矩阵。

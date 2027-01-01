@@ -109,14 +109,18 @@ fn fix_curseatch_view_2_long_line_match_shifted_into_viewport() {
     t.draw(|f| crate::app::preview::render_view_content(f, &state, area))
         .unwrap();
     let buf = t.backend().buffer();
-    let all = (0..4u16)
+    let rows: Vec<String> = (0..4u16)
         .map(|y| (0..40u16).map(|x| buf[(x, y)].symbol()).collect::<String>())
-        .collect::<Vec<_>>()
-        .join("\n");
+        .collect();
+    let all = rows.join("\n");
     assert!(all.contains("NEEDLE"), "长行匹配应水平移入视口: {all}");
-    let (x, y) = (0..40u16)
-        .flat_map(|y| (0..40u16).map(move |x| (x, y)))
-        .find(|(x, y)| buf[(*x, *y)].symbol() == "N")
+    // Windows 临时路径标题行可能含大写 N（RUNNER~1），只在含 NEEDLE 的内容行内定位。
+    let y = rows
+        .iter()
+        .position(|r| r.contains("NEEDLE"))
+        .unwrap_or_else(|| panic!("匹配应在内容行可见: {all}")) as u16;
+    let x = (1..40u16)
+        .find(|&x| buf[(x, y)].symbol() == "N")
         .unwrap_or_else(|| panic!("匹配应在内容行可见: {all}"));
     let style = buf[(x, y)].style();
     // 与同文字背景（非匹配片段）对比，主题无关地验证 CurSearch 底色强区分
