@@ -6072,4 +6072,6 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 **复现与根因（main run 53071716824，`test (macos-latest)` 24 项失败；ubuntu/windows 全过）**：
 1. **宿主语言环境变量污染全局 locale（23 项级联失败）**：macOS runner 的 `LANG=en_US.UTF-8` 使 `app::tests::command_mod::i18n_cmd_lang_global_hot_switch_and_auto` 中 `:lang` 无参（auto）解析为 `en-US`，断言 `msg.contains("自动选择")` 失败并提前 panic；该用例未用 RAII 恢复全局 `rust_i18n` locale 与 `LOCALE_PATH_OVERRIDE`，且 `LOCALE_LOCK` 中毒，导致后续 4 个 i18n 单测 `PoisonError`、18 个中文文案渲染断言看到英文界面（违反 AGENTS §7 宿主环境隔离要求）。**修复**：`src/i18n.rs` 测试构建下 `init()` / `apply_language()` 的宿主 env 读取器 `host_env()` 返回 `None`（显式注入 env 的 `init_with_env` / `apply_language_with` 不受影响），另给该用例加 RAII 恢复守卫防止 panic 泄漏全局状态；global mutex 用 `unwrap_or_else(|e| e.into_inner())` 抗中毒。
 
-**结论**：测试环境隔离缺陷，不改产品行为与契约矩阵。
+2. **`remote::docker::tests::docker_async_timed_call_times_out_with_readable_error` 在无 Docker socket 的 macOS 上失败**：`Docker::connect_with_local_defaults()` 在 macOS 构造期即检查 `/var/run/docker.sock` 并返回 `SocketNotFoundError`。该用例只验证 `DockerClient::timed` 的未来超时语义，不需要真实 daemon。**修复**：改用 `Docker::connect_with_http("127.0.0.1:1", 5, &bollard::API_DEFAULT_VERSION)` 构造纯客户端（不发起连接），三平台一致。
+
+两项均为测试环境隔离缺陷，不改产品行为与契约矩阵。

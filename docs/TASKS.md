@@ -3024,3 +3024,4 @@
 
 ## CI-FIX-REL-2 — 发版前 macOS CI 测试隔离修复（2027-01-01；FIX）
 - [x] CI-FIX-REL-2-1 测试构建隔离宿主 `LANG`/`LC_ALL` 并对 `:lang` 用例加 RAII 全局状态恢复与 mutex 抗中毒（FIX，根因见 NOTES；AGENTS §7）
+- [x] CI-FIX-REL-2-2 `docker_async_timed_call_times_out_with_readable_error` 改用无 socket 依赖的 HTTP Docker 客户端构造（FIX，根因见 NOTES）

@@ -3176,8 +3176,11 @@ mod tests {
     #[test]
     fn docker_async_timed_call_times_out_with_readable_error() {
         // DOCKER-ASYNC-2：永不返回的 Docker future 在 5s 上限内降级为 Timeout，
-        // 不挂起调用线程（本地无 daemon 也能构造客户端做纯 future 测试）。
-        let docker = Docker::connect_with_local_defaults().expect("构造本地 Docker 客户端");
+        // 不挂起调用线程（纯 future 测试无需 daemon；macOS 上
+        // connect_with_local_defaults 会因缺少 docker.sock 在构造期失败，
+        // 故用无 socket 依赖的 HTTP 客户端句柄）。
+        let docker = Docker::connect_with_http("127.0.0.1:1", 5, bollard::API_DEFAULT_VERSION)
+            .expect("构造测试 Docker HTTP 客户端");
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
