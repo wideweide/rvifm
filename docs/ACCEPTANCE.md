@@ -3242,3 +3242,9 @@
 ## 329. CI-FIX-REL-2 — 发版前 macOS CI 测试隔离修复（见 NOTES 同名节）
 - [x] CFR-1 `cargo test` 在宿主 `LANG=en_US.UTF-8` / `LC_ALL=en_US.UTF-8` 下仍默认中文界面，`:lang` 自动选择与渲染断言不因宿主环境变量或前序用例 panic 而失败（macOS CI 与本地 L0 全过；2027-01-01 完成）
 - [x] CFR-2 `docker_async_timed_call_times_out_with_readable_error` 在无 Docker daemon 的 macOS / Linux / Windows 均可构造客户端并验证 5s 超时（2027-01-01 完成）
+
+## 330. MSGLOG-UX-1 — `:messages` 完全复用 `w` 文本预览组件（见 SPEC MSGLOG-UX-1 / VIEW-CONTRACT §16 / STATUSLINE-CONTRACT §3）
+
+- [ ] MX-1 `:messages` 标题仅「操作日志」，显示行号 gutter 与日志语法高亮（时间/级别/关键字），搜索命中复用 Search/CurSearch；删除自建 `message_body_line` 渲染（待验）
+- [ ] MX-2 共享粘性视口：仅 3 行日志按 `j` 当前行下移而内容不整体上移，`w` 文本预览同源生效，`PreviewNav` 键位与既有测试不变（待验）
+- [ ] MX-3 底部状态栏中段无自定义操作提示，模式名沿用全局映射 `MESSAGES`/`MESSAGES SEARCH`，右段 `N/M` 计数同源；搜索/复制/鼠标仍可用，回归与 L0 全过（待验）

@@ -3018,6 +3018,11 @@
 - [x] MSGLOG-3 日志视图复用 `PreviewNav` / `render_view_box` 与鼠标滚轮/拖选复制，补 3 项回归与 L0（见 SPEC ML-3/4；2027-01-01 完成：1428 lib + 14 CLI）
 - [x] MSGLOG-4 同步 GUIDE / help.txt / tutor 与文档计数（65/69=94.2%）、L0（见 SPEC ML-2/4；2027-01-01 完成：1428 lib + 14 CLI）
 
+## MSGLOG-UX-1 — `:messages` 完全复用 `w` 文本预览组件（2027-01-01 用户实测反馈；见 SPEC / VIEW-CONTRACT §16 / STATUSLINE-CONTRACT §3）
+
+- [x] MSGLOG-UX-1-1 文档先行：SPEC / VIEW-CONTRACT §16 / STATUSLINE-CONTRACT §3 / NOTES / ACCEPTANCE §330 登记单一文本渲染、粘性视口与状态栏统一（见 SPEC MX-1..4；2027-01-01 完成）
+- [ ] MSGLOG-UX-1-2 重构 `render_text_viewer_lines` 为共用入口（行号 + 日志语法高亮 + 粘性视口），`render_messages_overlay` 移除自建渲染、标题与提示，补回归与 L0（见 SPEC MX-1..4；待执行）
+
 ## REL-CI-FIX — 发版前 Windows CI 两项测试修复（2027-01-01 用户发版指令前置检查；FIX）
 - [x] REL-CI-FIX-1 修复 `fix_curseatch_view_2_long_line_match_shifted_into_viewport` 全缓冲 `N` 搜索误命中 Windows 标题栏 `RUNNER~1`（FIX，根因见 NOTES；按内容行定位匹配字符）
 - [x] REL-CI-FIX-2 修复 `phone_remote_3_mtp_item_renders_short_host_and_full_root_in_detail` 在 Windows 创建含 `:` 目录失败（FIX，根因见 NOTES；物理目录名平台安全化，GVfs `dir_name` 断言不变）

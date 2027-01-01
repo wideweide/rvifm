@@ -400,7 +400,7 @@
 
 ## 16. MSGLOG 操作日志视图（2027-01-01）
 
-`:messages` 打开的只读操作日志视图复用 `PreviewNav` 与 `render_view_box` 文本预览组件：j/k 滚动、`gg`/`G`、`/` 搜索高亮、`n/N` 跳转、`v` 选区、`y`/`yy` 复制、鼠标滚轮与拖选复制；数据来自进程内 `AppState.messages`（最近 100 条，不落盘），状态栏 badge 为 `MESSAGES`（见 STATUSLINE-CONTRACT §3），不参与目录操作与撤销栈。
+`:messages` 打开的只读操作日志视图**完全复用** `w` 文本预览的 `render_text_viewer_lines` 与 `PreviewNav`：标题仅「操作日志」，显示行号 gutter 与日志专用语法高亮（时间/级别/关键字），搜索命中复用 Search/CurSearch；j/k 滚动、`gg`/`G`、`/` 搜索高亮、`n/N` 跳转、`v` 选区、`y`/`yy` 复制、鼠标滚轮与拖选复制；短内容按 `j` 仅移动当前行、内容不整体上移（共享粘性视口，见 MSGLOG-UX-1）。数据来自进程内 `AppState.messages`（最近 100 条，不落盘），状态栏中段无自定义操作提示、模式名沿用全局映射 `MESSAGES`（见 STATUSLINE-CONTRACT §3），不参与目录操作与撤销栈。
 
 - 文本查看器滚动后视口首行非第 1 行时，须用视口前最多 2000 行推进 syntect 跨行状态（HTML `<script>` → 内嵌 JS 等），再渲染可见行，保证滚动后语法高亮不消失；缓存全文缺失时回退 `ViewportText` 有限读取；超大单行仍仅高亮可见窗口（上限 4096 字符）。
 

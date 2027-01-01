@@ -5396,3 +5396,16 @@ macOS MTP 挂载、手机端 root/提权、在 MTP 自动挂载点之外写 FUSE
 **SIMPLIFIED**：不提供按级别过滤、导出文件或跨进程复用；不新增 crate。
 
 **OUT_OF_SCOPE**：任何形式的磁盘持久化（含配置开启落盘、临时文件、崩溃转储）；改动 `:log` git 命令或删除提示既有文案；改变 `PreviewNav` 既有键位。
+
+## MSGLOG-UX-1 — `:messages` 完全复用 `w` 文本预览组件（2027-01-01 用户实测反馈；见 VIEW-CONTRACT §16 / STATUSLINE-CONTRACT §3 / NOTES）
+
+**背景（现状核对）**：`render_messages_overlay` 自建了 `message_body_line` + `Paragraph::wrap` 的独立文本渲染，导致：① 标题带「（:messages，q 返回）」冗余括号、底部状态栏带自定义操作提示；② 无行号 gutter、无日志语法高亮、无共用 Search/CurSearch 样式；③ 以 `scroll` 直接作视口首行且未按内容高度钳制，只有 3 行时按 `j` 内容整体上移（用户实测）。既有 `w` 预览的 `render_text_viewer_lines`（`src/app/preview.rs:1445`）已具备行号 gutter、语法着色、匹配高亮与水平窗口，应作为唯一文本渲染实现。
+
+**MUST**
+
+1. **MX-1 单一文本渲染组件**：`:messages` 视图删除自建文本渲染，直接调用 `w` 预览的 `render_text_viewer_lines`（经 `SyntaxSource::Log` 提供日志专用语法高亮：时间 `[HH:MM:SS]`、级别 `[INFO]`/`[ERR ]`/`[PROG]`、成功/失败/撤销等关键字），显示行号 gutter 与 Search/CurSearch 命中样式；标题仅「操作日志」。
+2. **MX-2 共享粘性视口**：在共享文本渲染（`render_view_path` 与 `render_text_viewer_lines`）按 `top = scroll.min(line_count.saturating_sub(content_height))` 推导视口首行并以 `scroll` 作当前行标记（`▶`），短内容（如仅 3 行）按 `j` 只移动当前行、内容不再整体上移；`PreviewNav` 键位与测试口径不变。
+3. **MX-3 状态栏统一**：移除 `:messages` 底部自定义操作提示，中段留空；模式名沿用 `STATUSLINE-CONTRACT` §3 全局映射（`MESSAGES` / `MESSAGES SEARCH`），右段按全局 `preview_status_counts` 同源口径显示 `N/M`（搜索时匹配序/总数），无独立按键提示。
+4. **MX-4 回归与门禁**：覆盖短内容 `j` 不滚内容、行号与日志高亮、标题与状态栏无提示、`:messages` 搜索/复制/鼠标仍可用；L0 全过。
+
+**OUT_OF_SCOPE**：新日志命令或配置；落盘；改变 `PreviewNav` 既有键位与状态栏模式名映射表。

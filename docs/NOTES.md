@@ -6008,6 +6008,12 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 
 **意见与建议方案（待用户确认后再修）**：推荐 **A「无挂起排序时静默 + 完成清进度」**——`drain_attrs_prefetch` 在 `chunk.done` 且无 `pending_sort` 时置 `progress = None`，并且仅当该 pane 存在 `pending_sort` 时才返回「补齐元数据 k/n」进度；挂起排序的进度/「元数据补齐完成，已自动排序」保持现状（`remote_mod.rs:503-520` 回归仍覆盖）。备选 **B**：保留所有预取进度但完成时改为一次性「元数据补齐完成」瞬时提示（仍会在 `dd` 后出现无关提示，不推荐）。按 CONFIRM 规则本次只记结论，不修代码。
 
+### 2027-01-01 用户实测反馈 — `:messages` 完全复用 `w` 文本预览（MSGLOG-UX-1）
+
+**复现与根因**：`render_messages_overlay` 另写 `message_body_line` + `Paragraph::wrap`，与 `w` 文本预览的 `render_text_viewer_lines`（行号 gutter、syntect 语法高亮、Search/CurSearch、水平窗口）分叉；标题含「（:messages，q 返回）」、底部状态栏塞按键提示；且 `scroll` 直接作视口首行且未按内容高度钳制（`messages_mode_key` 还把含标题/边框/状态栏的终端高度传给 `PreviewNav`），仅 3 行时按 `j` 令内容整体上移。用户明确要求「完全复用文本组件、标题仅『操作日志』、底部状态栏不需要操作提示、操作模式全局统一、显示行号、增加日志语法高亮、别重复解决问题」。
+
+**裁决与方案**：登记 `MSGLOG-UX-1`。共享 `render_text_viewer_lines` 暴露为 `pub(crate)`，增加 `SyntaxSource::Log`（日志专用高亮：时间、级别、成功/失败/撤销关键字）与当前行标记参数；`render_messages_overlay` 删除自建渲染，改调共享入口，标题仅「操作日志」，状态栏中段留空、右段 `N/M` 同源；共享粘性视口 `top = scroll.min(line_count.saturating_sub(content_height))` 同时惠及 `w` 文本预览与 `:messages`，不改 `PreviewNav` 键位与既有测试。
+
 ### 2027-01-01 用户裁决 — 单 `dd` 反馈与 `:messages` 进程内操作日志
 
 - **单 `dd` 提示（CONFIRM → FIX，推荐方案）**：`execute_delete` 可恢复分支显式 `*msg = None` 导致单文件 `dd` 无反馈，补「已删除 <name>（u 撤销）」瞬时提示（MSG-TTL 3 秒消失），与 `DD` / `tag delete` / 远端 `dd` 口径一致；登记 `FIX-DD-MSG-1`。
