@@ -141,10 +141,11 @@
 - 覆盖 M105–M126 与后续全部维护批次（REPLACE / SCOPE / SEARCH-UX / IMGUX / UX-FIX-1218…1220 / HELP-UX / DOCKER-VFS / DOCKER-UI-2…5 / ARCHIVE-META-2 / ARCHIVE-PREVIEW-2 / NUM-JUMP / PENDING-KEYS / ZOOM-FIX / RCLICK-UX 等）与 CI-FIX-12 跨平台测试修复；crates.io 仍停 1.6.0（本次未授权 publish）。
 - 按 PLAN §4「用户发起发版后的流程」执行：main run `51701600110` 全绿 → 版本 bump + CHANGELOG + README/GUIDE + `docs/release-notes/v1.7.0.md` 可读摘要 → tag `v1.7.0` → tag run `51702702362` 全绿（test×3 + fuzz + supply-chain + release×3 + release-checksums）→ GitHub Release 已发布：三 musl 归档 + SHA256SUMS 3 行，正文即摘要；`sha256sum -c` 与 x64-musl `--version = rvifm 1.7.0` 验证通过。
 
-### 1.8.0（准备发布 2027-01-01）
+### 1.8.0（已发布 2027-01-01，GitHub Release；crates.io 待发布）
 
-- 覆盖 1.7.0 之后的远端列表与手机 adb/MTP、运行时双语与向导英译、`:messages` 进程内操作日志、搜索/预览/命令输入打磨与跨平台测试修复（REL-CI-FIX-1/2）。
-- 按用户显式发版指令（SPEC REL-8）执行：版本 bump 1.8.0（Cargo.toml / Cargo.lock / CHANGELOG / README / GUIDE / 7 份英文档版本头）+ `docs/release-notes/v1.8.0.md` 可读摘要；待 main CI 结论后推 tag `v1.8.0`，tag run 全绿后由 release job 发布四归档 + SHA256SUMS，随后 crates.io publish 1.8.0。
+- 覆盖 1.7.0 之后的远端列表与手机 adb/MTP、运行时双语与向导英译、`:messages` 进程内操作日志、搜索/预览/命令输入打磨与跨平台测试修复（REL-CI-FIX-1/2、CI-FIX-REL-2）。
+- 按用户显式发版指令（SPEC REL-8）执行：main run `53074831188` 全绿 → 版本 bump 1.8.0 + `docs/release-notes/v1.8.0.md` 摘要 → tag `v1.8.0` → tag run `53077121692` 全绿；GitHub Release 已发布四归档 + SHA256SUMS，`sha256sum -c` 与 x64-musl `--version = rvifm 1.8.0` 验证通过。
+- crates.io 1.8.0 未发布：`vendor/bzip2-rs` 为本地 path fork 依赖，当前 API token 仅授权既有 `rvifm` crate（新建 fork crate 返回 403）；后续方案见 NOTES「2027-01-01 crates.io 1.8.0 阻塞」。
 
 ### 0.11.1（已发布 2026-11-21）
 

@@ -2,16 +2,16 @@
 
 > 本文件是中断恢复的锚点：只回答“现在跑到哪、下一步是什么”。需求定义见 [SPEC.md](SPEC.md)，任务清单见 [TASKS.md](TASKS.md)，决策理由见 [NOTES.md](NOTES.md)，评估结论见 [REVIEW.md](REVIEW.md)。历史批次详情见 TASKS / NOTES 与 git log，本文件不累积流水账。
 
-- **更新时间**：2027-01-01（v1.8.0 发版准备：REL-CI-FIX-1/2 修复 Windows CI 两项测试夹具；版本 bump 1.8.0、CHANGELOG、README/GUIDE、Release 摘要就绪）
-- **完成口径**：任务列表清空指 `docs/TASKS.md` 中全部任务勾选或明确 `deferred`（AGENTS §3 停止条件 4）；此时输出收尾报告并停止，不自动 bump/tag/Release/publish（SPEC REL-8）。M0–M126 及此前维护批次已完成关闭；**v1.7.0 已发布（2026-12-25，GitHub Release 四归档 + SHA256SUMS；crates.io 原停 1.6.0）**。本轮由用户显式指令发起 1.8.0 发版（GitHub Release + crates.io）。
-- **当前阶段**：**v1.8.0 发版进行中（M0–M126 与此前维护批次已关闭，详见 TASKS / NOTES / git log）**。
-- **已完成**：REL-CI-FIX-1/2（Windows CurSearch 标题栏 `N` 误命中与 MTP `:` 目录名测试夹具修复）；MSGLOG-1..4、FIX-DD-MSG-1、FIX-REMOTE-UX-1/2、FIX-ATTRS-PROGRESS-1 等；1.8.0 版本 bump、CHANGELOG、README/GUIDE 与 `docs/release-notes/v1.8.0.md` 摘要。
-- **当前任务**：等待 main CI（run `53071716824`）结论；随后提交 1.8.0 版本文档并推 tag `v1.8.0`。
-- **下一步**：main CI 绿 → 提交并推送 1.8.0 bump + 摘要 → 推 tag `v1.8.0` → tag CI 全绿、GitHub Release 四归档与 SHA256SUMS 就绪 → `cargo publish` 发布 crates.io 1.8.0 并 API 验证。
-- **阻塞项**：无需求阻塞；自动化环境无真实 Docker daemon / 真实终端，相关验收按人工 deferred 记录。
+- **更新时间**：2027-01-01（v1.8.0 GitHub Release 已发布并校验；crates.io 1.8.0 因 fork 依赖与 token 权限阻塞，待用户裁决）
+- **完成口径**：任务列表清空指 `docs/TASKS.md` 中全部任务勾选或明确 `deferred`（AGENTS §3 停止条件 4）；此时输出收尾报告并停止，不自动 bump/tag/Release/publish（SPEC REL-8）。M0–M126 及此前维护批次已完成关闭；**v1.7.0 已发布（2026-12-25）**，**v1.8.0 GitHub Release 已发布（2027-01-01，四归档 + SHA256SUMS；crates.io 仍 1.6.0）**。本轮由用户显式指令发起 1.8.0 发版。
+- **当前阶段**：**v1.8.0 发版：GitHub Release 完成、crates.io 阻塞待裁决（M0–M126 与此前维护批次已关闭，详见 TASKS / NOTES / git log）**。
+- **已完成**：REL-CI-FIX-1/2（Windows CurSearch 标题栏 `N` 误命中与 MTP `:` 目录名测试夹具修复）、CI-FIX-REL-2-1/2（macOS 宿主 `LANG` 隔离与无 socket Docker 测试）；MSGLOG-1..4、FIX-DD-MSG-1、FIX-REMOTE-UX-1/2、FIX-ATTRS-PROGRESS-1 等；1.8.0 版本 bump、CHANGELOG、README/GUIDE、Release 摘要与 GitHub Release 四归档 + SHA256SUMS 校验。
+- **当前任务**：无自动可执行任务；crates.io 1.8.0 需用户裁决（见阻塞项与 NOTES「2027-01-01 crates.io 1.8.0 阻塞」）。
+- **下一步**：按 NOTES 三选一裁决 crates.io 路径（提供可建 crate 的 token / 内嵌 fork / 保持 1.6.0）；英文文档滞后于 commit `5a687c4`，是否发起 I18N-TRANSLATE 任务？
+- **阻塞项**：`cargo publish` 需为 `vendor/bzip2-rs` 本地 fork 指定版本；试发 `rvifm-bzip2-rs 0.1.2` 返回 403（当前 token 仅授权既有 `rvifm` crate，不能创建新 crate）；crates.io 暂留 1.6.0。另：自动化环境无真实 Docker daemon / 真实终端，相关验收按人工 deferred 记录。
 - **预算**：控制原则见 AGENTS §3（一轮一任务、只注入相关 SPEC 片段、同一任务 3 轮不过验收即 deferred、预算不足时按 MDO 落地并暂停）。
-- **最近 L1 CI**：main run `53071716824` 进行中（`test (ubuntu-latest)` / `supply-chain` 已通过；上一 run `53017531522` 的 `test (windows-latest)` 两项失败已由 REL-CI-FIX-1/2 修复）。
-- **L0 本地门禁**：`scripts/l0.sh` 全过（`fmt` / `clippy -j 4` / `build -j 4` / `CARGO_INCREMENTAL=0 cargo test -j 4 -- --test-threads=1`：1428 lib + 14 CLI / `--version` = `rvifm 1.8.0`·`--help` / harness 十六条；`doc_metrics.py` 14 模块 154 项、65/69=94.2%）；后台与纯文档例外见 AGENTS §6.1。
+- **最近 L1 CI**：main run `53074831188` 全绿；tag `v1.8.0` run `53077121692` 全绿（test×3 + fuzz + supply-chain + release 四腿 + release-checksums）。
+- **L0 本地门禁**：`scripts/l0.sh` 全过（含 `LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8` 复现 macOS 环境；`fmt` / `clippy -j 4` / `build -j 4` / `CARGO_INCREMENTAL=0 cargo test -j 4 -- --test-threads=1`：1429 lib + 14 CLI / `--version` = `rvifm 1.8.0`·`--help` / harness 十六条；`doc_metrics.py` 14 模块 154 项、65/69=94.2%）；发布归档 `sha256sum -c` 四项全过。
 - **英文派生文档基线**：7 份 `*.en.md` 内容基线 `b5b7cf0`、版本头已同步 `1.8.0`（R16 通过）；`en-US` tutor 154/154 覆盖；英文译文待用户审校（IT-M deferred），中文契约/ SPEC 为唯一事实源。
 
 ## 人工 deferred（不阻塞，可随时补验）

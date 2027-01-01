@@ -8,7 +8,7 @@
 
 > **Canonical document**: [README.md](README.md) (Chinese). This English overview is a derived view — do not edit numbers by hand. Versions, baselines and metrics are checked by `scripts/harness_check.py`.
 
-> **Install**: GitHub Release v1.8.0 and crates.io 1.8.0 (`cargo install rvifm`) are aligned(https://github.com/wideweide/rvifm/releases) archives (Linux, Windows, Android aarch64 + SHA256SUMS). CI covers Linux, Windows and macOS.
+> **Install**: crates.io is still at 1.6.0 (`cargo install rvifm`); the latest features are in the [v1.8.0 GitHub Release](https://github.com/wideweide/rvifm/releases) archives(https://github.com/wideweide/rvifm/releases) archives (Linux, Windows, Android aarch64 + SHA256SUMS). CI covers Linux, Windows and macOS.
 
 ## Why rvifm
 
@@ -32,7 +32,7 @@ rvifm compiles these abilities into the binary as default behavior while keeping
 
 ```bash
 # Download the v1.8.0 archive from GitHub Releases
-cargo install rvifm            # installs crates.io 1.8.0; only `rvifm` is shipped
+cargo install rvifm            # installs crates.io 1.6.0; only `rvifm` is shipped
 rvifm
 :help                          # in-app help
 :tutor                         # interactive guided course (recommended for first run)

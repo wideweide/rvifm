@@ -6075,3 +6075,14 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 2. **`remote::docker::tests::docker_async_timed_call_times_out_with_readable_error` 在无 Docker socket 的 macOS 上失败**：`Docker::connect_with_local_defaults()` 在 macOS 构造期即检查 `/var/run/docker.sock` 并返回 `SocketNotFoundError`。该用例只验证 `DockerClient::timed` 的未来超时语义，不需要真实 daemon。**修复**：改用 `Docker::connect_with_http("127.0.0.1:1", 5, &bollard::API_DEFAULT_VERSION)` 构造纯客户端（不发起连接），三平台一致。
 
 两项均为测试环境隔离缺陷，不改产品行为与契约矩阵。
+
+### 2027-01-01 crates.io 1.8.0 阻塞（发版记录）
+
+**GitHub Release v1.8.0 已完成**：main run `53074831188`（test×3 + fuzz + supply-chain）全绿；tag `v1.8.0` run `53077121692` 全绿（含 release 四腿 + release-checksums）；4 归档（linux-x64-musl / linux-aarch64-musl / windows-x64 / android-aarch64）+ `SHA256SUMS.txt` 全部 `sha256sum -c` 通过，x64-musl `--version = rvifm 1.8.0`，Release 正文即 `docs/release-notes/v1.8.0.md` 摘要。
+
+**crates.io 阻塞根因**：`cargo publish --locked` 报 `dependency bzip2-rs does not specify a version`——`Cargo.toml` 仍引用本地 path fork `vendor/bzip2-rs`（BZ2-V2/V3 的 block 索引与并行解码依赖该 fork 的 `new_at`/`BlockSpan`，上游 crates.io `bzip2-rs 0.1.2` 不具备）。试以 `rvifm-bzip2-rs 0.1.2` 从 `vendor/bzip2-rs` 独立发布，返回 `403 Forbidden: this token does not have the required permissions to perform this action`；`~/.cargo/credentials.toml` 的令牌仅对既有 `rvifm` crate 有写权限（`/api/v1/me` 与 `/api/v1/me/tokens` 均报旧格式/无权限），无法创建新 crate。因此 crates.io 保持 1.6.0，README/GUIDE/release 摘要已如实标注滞后。
+
+**待用户裁决的可选路径**：
+1. 用户提供可创建新 crate 的 crates.io token → 发布 `rvifm-bzip2-rs 0.1.2` → 主 crate 改 `bzip2_rs = { package = "rvifm-bzip2-rs", version = "0.1.2" }` → 全套 L0/CI 后重指向 tag `v1.8.0` 并重传归档 → `cargo publish` 1.8.0。
+2. 不新建 crate：把 `vendor/bzip2-rs` 作为内部模块内嵌进 rvifm crate（保留 LICENSE/PATCHES 归属），同理重跑门禁/重指向 tag 后发布 1.8.0（代价是主 crate 体积与源码改动）。
+3. 本版只发 GitHub Release，crates.io 维持 1.6.0（与 1.7.0 口径一致）。
