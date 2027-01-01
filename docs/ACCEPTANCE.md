@@ -3270,3 +3270,7 @@
 ## 335. FIX-FISH-HISTORY-LIVE-1 — 运行中 TUI 命令模式实时刷新 shell 历史（见 SPEC FH-1）
 
 - [x] FH-1 补充：fish 新命令无需重启 rvifm 即可在 `:!` 补全中可见（`fix_fish_history_live_1_refresh_respects_scan_config`；2027-01-01 完成）。
+
+## 336. FIX-CMD-ENTER-TAB-1 — 首 Enter 回填与 Tab 参数补全（见 SPEC CET-1/CET-2 / COMMAND-CONTRACT §14）
+
+- [x] CET-1/CET-2 S1/S2 首 Enter 只回填不进 S4、Tab 专用于参数补全、S4 Enter 填充回编辑态（`fix_cmd_enter_tab_1_enter_only_fills_never_enters_s4` + `fix_cmd_enter_tab_1_s4_and_tab_decisions`；2027-01-02 完成）。

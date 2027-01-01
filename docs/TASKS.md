@@ -3055,5 +3055,5 @@
 
 ## CMD-ENTER-TAB + CMD-ARG-SEARCH — 命令/参数语义分离与 S4 `/` 搜索（2027-01-02 用户拍板；见 SPEC / NOTES 同名节）
 
-- [ ] FIX-CMD-ENTER-TAB-1 S1/S2 首 Enter 只回填不进 S4、`Tab` 专用参数补全、取消 S1 Tab/Shift-Tab 导航、S4 Enter 填充回编辑态（见 SPEC CET-1/CET-2 / COMMAND-CONTRACT §14）。
+- [x] FIX-CMD-ENTER-TAB-1 S1/S2 首 Enter 只回填不进 S4、`Tab` 专用参数补全、取消 S1 Tab/Shift-Tab 导航、S4 Enter 填充回编辑态（见 SPEC CET-1/CET-2 / COMMAND-CONTRACT §14；2027-01-02 完成：`fix_cmd_enter_tab_1_enter_only_fills_never_enters_s4` + `fix_cmd_enter_tab_1_s4_and_tab_decisions`）。
 - [ ] FEAT-CMD-ARG-SEARCH-1 S4 `/` 参数搜索子态（实时过滤/导航/Enter 确认/Esc 清空）与渲染/文档/测试（见 SPEC CAS-1 / COMMAND-CONTRACT §14）。

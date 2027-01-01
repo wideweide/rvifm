@@ -784,20 +784,34 @@ pub(crate) fn command_enter_decision(
     if exact {
         filled.push(' ');
     }
-    let enter_s4 = !ctrl && exact && crate::app::exec::command_has_arg_info(selected, external);
+    // CMD-ENTER-TAB-1：Enter 不再自动进入 S4；参数面板仅由 Tab 显式激活。
+    let enter_s4 = false;
     (filled, enter_s4, ctrl)
 }
 
-/// FIX-CMD-S4-EXEC-1：S4 `Enter` 纯决策——有选中参数则填充（尾随空格）并继续编辑，
-/// 无选中候选则直接执行输入行；`Ctrl-Enter` 始终直接执行。
-pub(crate) fn s4_enter_decision(selected: Option<&str>, ctrl: bool) -> (Option<String>, CmdInput) {
-    if ctrl {
-        return (None, CmdInput::Submit);
+/// CMD-ENTER-TAB-1：S4 `Enter`/`Tab` 填充选中参数（尾随空格）并回编辑态，不自动执行。
+pub(crate) fn s4_enter_decision(selected: Option<&str>) -> Option<String> {
+    selected.map(|value| format!("{value} "))
+}
+
+/// CMD-ENTER-TAB-1：Tab 激活参数补全的纯判定（返回用于构造 S4 的命令文本）。
+pub(crate) fn tab_arg_decision(input: &str) -> Option<(String, bool)> {
+    let line = input.trim();
+    let external = line.starts_with('!');
+    let head = line
+        .trim_start_matches('!')
+        .split_whitespace()
+        .next()
+        .unwrap_or("");
+    if head.is_empty() || !crate::app::exec::command_has_arg_info(head, external) {
+        return None;
     }
-    match selected {
-        Some(value) => (Some(format!("{value} ")), CmdInput::Continue),
-        None => (None, CmdInput::Submit),
-    }
+    let command = if external {
+        line.to_owned()
+    } else {
+        head.to_owned()
+    };
+    Some((command, external))
 }
 
 /// 输入行在命令名之后已有参数文本（首词之后还存在非空白字符）。纯函数便于测试。
@@ -3558,17 +3572,15 @@ fn run_with_initial_mode(
                                     arg.navigate(true);
                                     Some(CmdInput::Continue)
                                 }
-                                // FIX-CMD-S4-EXEC-1：Ctrl-Enter 直接执行；普通 Enter 在
-                                // 无选中参数候选时直接执行当前输入行（Vim 直觉：不强制填参数）。
-                                KeyCode::Enter => {
-                                    let (fill, action) = s4_enter_decision(arg.selected(), ctrl);
-                                    if let Some(value) = fill {
+                                // CMD-ENTER-TAB-1：填充选中参数并回编辑态，不自动执行。
+                                KeyCode::Enter | KeyCode::Tab => {
+                                    if let Some(value) = s4_enter_decision(arg.selected()) {
                                         input.push_str(&value);
                                     }
                                     if let Some(c) = comp.as_mut() {
                                         c.arg = None;
                                     }
-                                    Some(action)
+                                    Some(CmdInput::Continue)
                                 }
                                 KeyCode::Esc => {
                                     if let Some(c) = comp.as_mut() {
@@ -3631,17 +3643,23 @@ fn run_with_initial_mode(
                                 }
                                 Some(CmdInput::Continue)
                             }
-                            KeyCode::Tab
-                                if !ctrl
-                                    && comp.as_ref().is_some_and(|c| !c.candidates.is_empty()) =>
-                            {
-                                move_sel(comp, 1);
-                                Some(CmdInput::Continue)
-                            }
-                            KeyCode::BackTab
-                                if comp.as_ref().is_some_and(|c| !c.candidates.is_empty()) =>
-                            {
-                                move_sel(comp, -1);
+                            // CMD-ENTER-TAB-1：Tab 专用于参数补全（取消 S1/S2 Tab 导航）。
+                            KeyCode::Tab if !ctrl => {
+                                if let Some((command, external)) = tab_arg_decision(input)
+                                    && let arg_state = build_arg_state(&command, external)
+                                    && !arg_state.args.is_empty()
+                                {
+                                    if comp.is_none() {
+                                        *comp = Some(crate::app::exec::build_command_list_comp(
+                                            &state, input,
+                                        ));
+                                    }
+                                    if let Some(c) = comp.as_mut() {
+                                        c.arg = Some(arg_state);
+                                    }
+                                } else {
+                                    msg = Some("无参数信息".to_owned());
+                                }
                                 Some(CmdInput::Continue)
                             }
                             // M112-2：Normal 态 v 切换可视选择锚点（与文件列表一致）。

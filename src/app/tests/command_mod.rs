@@ -1321,32 +1321,32 @@ fn m123_internal_command_expands_vars() {
 }
 
 #[test]
-fn cmdext2_enter_appends_single_space_only_for_exact_command() {
-    // 具体内部命令名 → 补一个空格；模糊前缀（非精确项）→ 不补。
+fn fix_cmd_enter_tab_1_enter_only_fills_never_enters_s4() {
+    // 具体内部命令名 → 补一个空格；模糊前缀（非精确项）→ 不补；一律不自动进 S4。
     let (filled, s4, submit) = command_enter_decision("archive", false, false);
     assert_eq!(filled, "archive ");
-    assert!(s4, "archive 有参数 Schema → 进入 S4");
+    assert!(
+        !s4,
+        "首个 Enter 只回填，不自动进 S4（参数补全由 Tab 显式激活）"
+    );
     assert!(!submit);
 
     let (filled, s4, _) = command_enter_decision("arch", false, false);
     assert_eq!(filled, "arch", "模糊前缀不补空格");
     assert!(!s4);
 
-    // 无参数命令（cd 在精确表中但无 Schema）→ 补空格但不进 S4。
     let (filled, s4, _) = command_enter_decision("cd", false, false);
     assert_eq!(filled, "cd ");
     assert!(!s4);
 
-    // Ctrl-Enter：补空格且直接执行，不进 S4。
     let (filled, s4, submit) = command_enter_decision("archive", false, true);
     assert_eq!(filled, "archive ");
     assert!(!s4);
     assert!(submit);
 
-    // 外部命令历史行 → 补空格并进入 S4（CMD-EXT-4 解析）。
     let (filled, s4, _) = command_enter_decision("git status", true, false);
     assert_eq!(filled, "git status ");
-    assert!(s4);
+    assert!(!s4);
 }
 
 #[test]
@@ -2501,18 +2501,25 @@ fn fix_cmd_scores_cache_1_filters_from_memory_snapshot() {
 }
 
 #[test]
-fn fix_cmd_s4_exec_1_enter_without_candidate_submits() {
-    use crate::app::{CmdInput, s4_enter_decision};
-    assert_eq!(s4_enter_decision(None, false), (None, CmdInput::Submit));
-    assert_eq!(s4_enter_decision(None, true), (None, CmdInput::Submit));
+fn fix_cmd_enter_tab_1_s4_and_tab_decisions() {
+    use crate::app::{s4_enter_decision, tab_arg_decision};
+    assert_eq!(s4_enter_decision(None), None);
     assert_eq!(
-        s4_enter_decision(Some("--dry-run"), false),
-        (Some("--dry-run ".to_owned()), CmdInput::Continue)
+        s4_enter_decision(Some("--dry-run")),
+        Some("--dry-run ".to_owned())
     );
+    // Tab 对有参数 Schema 的内部命令与有 --help 候选的外部命令返回命令文本。
     assert_eq!(
-        s4_enter_decision(Some("--dry-run"), true),
-        (None, CmdInput::Submit)
+        tab_arg_decision("archive "),
+        Some(("archive".to_owned(), false))
     );
+    assert_eq!(tab_arg_decision("!echo "), Some(("!echo".to_owned(), true)));
+    assert_eq!(
+        tab_arg_decision("cd "),
+        None,
+        "无参数 Schema 的命令不弹面板"
+    );
+    assert_eq!(tab_arg_decision(""), None);
 }
 
 #[test]
