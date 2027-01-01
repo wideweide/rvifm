@@ -6086,3 +6086,5 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 1. 用户提供可创建新 crate 的 crates.io token → 发布 `rvifm-bzip2-rs 0.1.2` → 主 crate 改 `bzip2_rs = { package = "rvifm-bzip2-rs", version = "0.1.2" }` → 全套 L0/CI 后重指向 tag `v1.8.0` 并重传归档 → `cargo publish` 1.8.0。
 2. 不新建 crate：把 `vendor/bzip2-rs` 作为内部模块内嵌进 rvifm crate（保留 LICENSE/PATCHES 归属），同理重跑门禁/重指向 tag 后发布 1.8.0（代价是主 crate 体积与源码改动）。
 3. 本版只发 GitHub Release，crates.io 维持 1.6.0（与 1.7.0 口径一致）。
+
+**阻塞解除（2027-01-01，用户提供新 token）**：`rvifm-bzip2-rs 0.1.2`（`vendor/bzip2-rs` 原样发布，仅 package 名改 `rvifm-bzip2-rs`）已上线 crates.io；主 crate 改 `bzip2_rs = { package = "rvifm-bzip2-rs", version = "0.1.2" }`，并用 `[patch.crates-io]` 在本地/CI 保持指向 vendor fork（cargo package 自动剥离 `[patch]`，发布包只含 registry 依赖）。待 main CI 全绿后重指向 tag `v1.8.0`、重跑 tag CI 并重传四归档，随后 `cargo publish` 1.8.0。

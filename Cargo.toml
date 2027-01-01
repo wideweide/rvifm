@@ -11,6 +11,11 @@ repository = "https://github.com/wideweide/rvifm"
 [workspace]
 exclude = ["fuzz"]
 
+# 本地开发继续指向 vendor fork；发布的 crate 会忽略 [patch] 并从 crates.io
+# 取 `rvifm-bzip2-rs 0.1.2`（与 vendor 源码逐字节一致）。
+[patch.crates-io]
+rvifm-bzip2-rs = { path = "vendor/bzip2-rs" }
+
 [dependencies]
 russh = "0.65"
 russh-sftp = "3.0"
@@ -29,7 +34,7 @@ disk-core = { version = "0.3.0", default-features = false, features = ["fs"] }
 # UnRAR 许可证：只读使用合规、不可开发 RAR 压缩器，见 README/NOTICE 与 NOTES RAR）。
 unrar-rs = { version = "0.16", default-features = false, features = ["crypto-rust"] }
 tokio = { version = "1.54.1", features = ["full"] }
-bzip2-rs = { path = "vendor/bzip2-rs" }
+bzip2_rs = { package = "rvifm-bzip2-rs", version = "0.1.2" }
 # BZ2-V3：并行 block 首扫解码（每 block 一个 fork `new_at` 解码器 + rayon 归并）。
 # rayon = MIT OR Apache-2.0，纯 Rust；用途与替换成本见 NOTES「BZ2-V3 实现」。
 rayon = "1.10"

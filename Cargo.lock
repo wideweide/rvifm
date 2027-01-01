@@ -758,14 +758,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "bzip2-rs"
-version = "0.1.2"
-dependencies = [
- "crc32fast",
- "tinyvec",
-]
-
-[[package]]
 name = "cast"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5909,7 +5901,6 @@ version = "1.8.0"
 dependencies = [
  "base64ct",
  "bollard",
- "bzip2-rs",
  "criterion",
  "devicons",
  "disk-core",
@@ -5944,6 +5935,7 @@ dependencies = [
  "russh-sftp",
  "rust-i18n",
  "ruzstd",
+ "rvifm-bzip2-rs",
  "serde",
  "serde_json",
  "sevenz-rust2",
@@ -5958,6 +5950,14 @@ dependencies = [
  "unicode-width",
  "unrar-rs",
  "zip",
+]
+
+[[package]]
+name = "rvifm-bzip2-rs"
+version = "0.1.2"
+dependencies = [
+ "crc32fast",
+ "tinyvec",
 ]
 
 [[package]]
