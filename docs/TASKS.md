@@ -3048,3 +3048,7 @@
 ## FIX-REMOTE-UX-6 — T1 退出后首行 CJK 宽字符差异残留修复（2027-01-01 用户实测反馈；FIX）
 
 - [x] FIX-REMOTE-UX-6-1 修复连接失败 `h` 退回 `:remote` 列表时仅选中第一项正常、其余项在首行残留 `✗ ... 连接失败` 鬼影：T1 退出（失败/成功/取消）下一帧对全屏缓冲标记 `AlwaysUpdate` 强制重写，清除 ratatui 默认样式宽字符尾单元格差异遗漏（见 REMOTE-CONTRACT §5.1；根因见 NOTES）
+
+## FIX-FISH-HISTORY-LIVE-1 — 运行中 TUI 命令模式实时刷新 shell 历史（2027-01-01 人工复验整改；见 SPEC FH-1 / NOTES 同名节）
+
+- [x] FIX-FISH-HISTORY-LIVE-1-1 `AppState::refresh_history_commands` 于 `EnterCommand`/`EnterExternalCommandLine` 刷新（`fix_fish_history_live_1_refresh_respects_scan_config`；2027-01-01 完成）。

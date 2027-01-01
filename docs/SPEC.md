@@ -5107,7 +5107,7 @@ append_rules = [
 1. **FCSC-1（A）命令分数内存快照**：`AppState` 持有只读 `cmd_scores` 快照；进入命令模式时刷新一次，成功执行 `record_command_line_now` 后局部更新/失效；每键补全过滤只查内存，**不每键打开 redb 重放**，不引入防抖/后台查询线程。
 2. **S4E-1（A）S4 直接执行**：S4 `Enter` 在无选中参数候选时直接执行当前输入行原文（有候选仍填充）；S4 `Ctrl-Enter` 放行「直接执行选中项/输入行」，与 S1/S2/S3 一致；不新增 `Alt-Enter`。
 3. **CLARIFY-1（A，纯文档）**：`COMMAND-CONTRACT §1/§5` 明确 `:`/`:!` 补全与 `↑/↓` 历史同源使用 cmd topic frecency 评分。
-4. **FH-1（B1）fish 历史实时接入**：`shell_history` 解析 `~/.local/share/fish/fish_history`（`- cmd:` 行与 `when:` 时间戳），与 bash/zsh 合并去重；`rvifm cmd` 每次调用实时读取全部历史文件并按 cmd frecency 分数加权（无「等下次 TUI 启动入库」延迟）；TUI 启动 `record_new_commands` 与 `state.history_commands` 同源覆盖 fish。
+4. **FH-1（B1）fish 历史实时接入**：`shell_history` 解析 `~/.local/share/fish/fish_history`（`- cmd:` 行与 `when:` 时间戳），与 bash/zsh 合并去重；`rvifm cmd` 每次调用实时读取全部历史文件并按 cmd frecency 分数加权（无「等下次 TUI 启动入库」延迟）；TUI 启动 `record_new_commands` 与 `state.history_commands` 同源覆盖 fish，且**进入命令模式时同步刷新 `history_commands`**（FIX-FISH-HISTORY-LIVE-1，运行中 TUI 无需重启即可见最新 shell 命令）。
 5. **JR-1（B2）`jr` 与键冲突检测**：`rvifm init <shell>` 输出 `jr [query]` 函数（`rvifm cmd` 交互选择并把选中命令行插回当前输入行，不直接执行）；对 `Ctrl-T` 与可选 `Ctrl-R` 做运行时已绑定检测：已绑到非 rvifm 函数则 stderr 提示并跳过绑定，不静默覆盖 fzf；`RVIFM_BIND_CTRL_R=1` 显式允许绑定 Ctrl-R。脚本仍只输出、不写 rc、不交互阻塞。
 6. **CST-1（B3）`rvifm cmd` 排序切换与预览**：交互态支持 `M` / `Ctrl-R` 切换「frecency 评分」↔「时间倒序（按历史时间戳/原始顺序）」；预览区显示完整命令行与 cmd topic 使用统计（次数/最近时间/分数），复用现有预览窗格。
 

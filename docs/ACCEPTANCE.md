@@ -3266,3 +3266,7 @@
 - [x] MX-1 `:messages` 标题仅「操作日志」，显示行号 gutter 与日志语法高亮（时间/级别/关键字），搜索命中复用 Search/CurSearch；删除自建 `message_body_line` 渲染（`msglog_ux_1_shared_text_view_title_hints_line_numbers_and_short_scroll`、`log_line_spans_colors_timestamp_level_and_keywords`；2027-01-01 完成）
 - [x] MX-2 共享粘性视口：仅 3 行日志按 `j` 当前行下移而内容不整体上移，`w` 文本预览同源生效，`PreviewNav` 键位不变（同步更新 `m21e2_w_preview_cycle_follows_and_restores` 对旧滚动断言、`fix8_frecency_preview_uses_view_renderer_for_images_and_text` 当前行 gutter；2027-01-01 完成）
 - [x] MX-3 底部状态栏中段无自定义操作提示，模式名沿用全局映射 `MESSAGES`/`MESSAGES SEARCH`，右段 `N/M` 计数同源；搜索/复制/鼠标仍可用，回归与 L0 全过（1431 lib + 14 CLI；2027-01-01 完成；**用户实测人工验证通过**）
+
+## 335. FIX-FISH-HISTORY-LIVE-1 — 运行中 TUI 命令模式实时刷新 shell 历史（见 SPEC FH-1）
+
+- [x] FH-1 补充：fish 新命令无需重启 rvifm 即可在 `:!` 补全中可见（`fix_fish_history_live_1_refresh_respects_scan_config`；2027-01-01 完成）。

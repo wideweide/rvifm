@@ -6118,3 +6118,11 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 **阻塞解除（2027-01-01，用户提供新 token）**：`rvifm-bzip2-rs 0.1.2`（`vendor/bzip2-rs` 原样发布，仅 package 名改 `rvifm-bzip2-rs`）已上线 crates.io；主 crate 改 `bzip2_rs = { package = "rvifm-bzip2-rs", version = "0.1.2" }`，并用 `[patch.crates-io]` 在本地/CI 保持指向 vendor fork（cargo package 自动剥离 `[patch]`，发布包只含 registry 依赖）。待 main CI 全绿后重指向 tag `v1.8.0`、重跑 tag CI 并重传四归档，随后 `cargo publish` 1.8.0。
 
 **crates.io 1.8.0 双通道闭环（2027-01-01）**：用户提供可建 crate 的新 token 后，`rvifm-bzip2-rs 0.1.2` 与 `rvifm 1.8.0` 先后发布成功（API 验证 `rvifm 1.8.0` 未 yanked）；main run `53083179538` 与 tag `v1.8.0`（重指向 `3040775`）run `53084666972` 全绿，四归档重传并 `sha256sum -c` 全过，x64-musl `--version = rvifm 1.8.0`。README / GUIDE / CHANGELOG / PLAN / STATE / AGENTS / Release 摘要已同步双渠道对齐口径。
+
+### 2027-01-01 FIX-FISH-HISTORY-LIVE-1（人工复验整改）
+
+**复现**：fish 中新执行命令后，运行中的 rvifm TUI 按 `:!` 输入该命令前缀找不到；必须重启 rvifm 才可见（`rvifm cmd` 每次调用实时读取已通过）。
+
+**根因**：`FEAT-FISH-HISTORY-1` 让 `shell_history::read_all_commands()` 覆盖 fish 历史，但 `AppState.history_commands` 仅在 TUI 启动加载一次（`src/app/mod.rs:2287`）；`command_completion_candidates` 外部 `!` 分支只读该内存向量，进入命令模式时未刷新。
+
+**修复**：新增 `AppState::refresh_history_commands()`（`[command] scan_shell_history` 门控），在 `Outcome::EnterCommand` / `EnterExternalCommandLine` 与 `refresh_cmd_scores()` 同步刷新，使运行中 TUI 无需重启即可看到最新 fish/bash/zsh 命令。

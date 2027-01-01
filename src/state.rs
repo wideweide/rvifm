@@ -3874,6 +3874,13 @@ impl AppState {
         }
     }
 
+    /// FIX-FISH-HISTORY-LIVE-1：进入命令模式时刷新 shell 历史候选（不写 redb）。
+    pub fn refresh_history_commands(&mut self) {
+        if self.config.command.scan_shell_history {
+            self.history_commands = crate::shell_history::read_all_commands();
+        }
+    }
+
     /// FIX-CMD-SCORES-CACHE-1：刷新只读 cmd 分数快照（不得写 redb）。
     pub fn refresh_cmd_scores(&mut self) {
         self.cmd_scores_cache = Some(crate::frecency::cmd_scores());

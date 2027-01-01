@@ -6102,6 +6102,7 @@ fn run_with_initial_mode(
                         }
                         Outcome::EnterCommand => {
                             state.refresh_cmd_scores();
+                            state.refresh_history_commands();
                             let comp = crate::app::exec::build_command_list_comp(&state, "");
                             mode = InputMode::Command {
                                 input: String::new(),
@@ -6118,6 +6119,7 @@ fn run_with_initial_mode(
                         Outcome::EnterExternalCommandLine => {
                             // M50-4：预填 `!`，用户可直接输入外部命令（无默认键位）。
                             state.refresh_cmd_scores();
+                            state.refresh_history_commands();
                             let comp = crate::app::exec::build_command_list_comp(&state, "!");
                             mode = InputMode::Command {
                                 input: "!".to_owned(),

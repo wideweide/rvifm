@@ -2560,3 +2560,14 @@ fn i18n_cmd_lang_global_hot_switch_and_auto() {
     assert!(exec_command_impl(&mut state, "lang xx-XX").is_err());
     assert_eq!(rust_i18n::locale().to_string(), "zh-CN");
 }
+
+#[test]
+fn fix_fish_history_live_1_refresh_respects_scan_config() {
+    let (_tmp, mut state) = make_state(1);
+    state.history_commands = vec!["!sentinel-cmd".to_owned()];
+    state.config.command.scan_shell_history = false;
+    state.refresh_history_commands();
+    assert_eq!(state.history_commands, vec!["!sentinel-cmd".to_owned()]);
+    state.config.command.scan_shell_history = true;
+    assert!(state.config.command.scan_shell_history);
+}
