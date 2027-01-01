@@ -3,7 +3,22 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)；
 版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
-## [Unreleased]
+## [1.8.0] - 2027-01-01
+
+### 本版概览（2026-12-26 ~ 2027-01-01）
+
+- **远端列表与手机直连**：`:remote` 进入可导航/可编辑的多来源远端列表（`remotes.toml` / `~/.ssh/config` / 临时连接），新增 `adb`（`AdbFs`，含 `adb push` 写入与 trash 撤销）与 Linux GVfs `mtp` 自动发现；连接、表单、排序、过滤与 `G` 跳转持续打磨。
+- **运行时多语言与向导英译**：`:lang [zh-CN|en-US|auto]` 热切换 + `locale.toml` 持久化（取代 `[ui] language`）；`en-US` tutor 14 模块 154 项全量英译，7 份派生英文档同步。
+- **操作日志与提示清理**：`:messages [clear]` 进程内 100 条环形日志（绝不落盘，复用预览导航/搜索/复制）；瞬时提示 3 秒 TTL、移除中段常驻排序提示、单文件 `dd` 明确「（u 撤销）」反馈。
+- **搜索、预览与交互一致性**：Vim 风格 `search`/`cur_search` 两级高亮与全局 `n/N` 计数、长行水平移入视口与 PDF 首帧/文本回退统一、`:grep`/`:find` 在 `..` 行按当前目录只读检索、粘贴冲突交互式重命名、标签栏与 Docker 列表/预览/状态栏持续收敛。
+- **命令输入与平台覆盖**：命令补全接入 fish 历史与三语言参数候选、`Ctrl-Enter` 直接执行候选、`rvifm init` 输出 `jr` 函数；Android/Termux 原生 PIE 归档与跨平台测试夹具修正。
+
+### 操作日志、远端交互与提示清理（2027-01-01）
+
+- **MSGLOG**：`AppState` 进程内 `MessageLog` 环形缓冲（默认 100、上限 1000，连续重复去重与高频进度折叠，退出清空且绝不落盘）；`StatusMessageState::tick` 单点采集；`:messages [clear]` 打开复用 `PreviewNav` 与 `render_view_box` 的只读日志视图，支持搜索、`v` 选区、`y`/`yy`/鼠标拖选复制与 `MESSAGES` 状态栏映射。
+- **FIX-REMOTE-UX-1/2**：内联连接成功/失败/取消及时清 `msg`，避免残留提示；`:remote` 列表 `G`/`Ngg`/`NG` 跳转与连接提示收口，远端 VFS `../` 首行 `l`/Enter 在根退出服务器；表单去多余空行、细灰线按显示宽度封口、Insert 反显光标处字符与两行保存目标合并单元格。
+- **FIX-DD-MSG-1 / FIX-ATTRS-PROGRESS-1**：本地可恢复单 `dd` 显示「已删除 <name>（u 撤销）」3 秒提示（`DD`、远端、`:tag delete` 文案不变）；后台元数据补齐仅当有挂起 `:sort` 时显示进度与完成提示，常规加载静默补齐。
+- **REL-CI-FIX**：修复 Windows CI 两项跨平台测试夹具（标题栏含大写 `N` 时 CurSearch 底色误命中；Windows 禁用 `:` 目录名导致 MTP 测试创建目录失败），不改产品行为。
 
 ### 远端列表、手机连接与界面清理（2026-12-31）
 

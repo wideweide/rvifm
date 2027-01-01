@@ -1,4 +1,4 @@
-<!-- Translated from docs/SPEC.md @ b5b7cf0, version 1.7.0 -->
+<!-- Translated from docs/SPEC.md @ b5b7cf0, version 1.8.0 -->
 
 [中文](SPEC.md) · [English](SPEC.en.md) ｜ [贡献指南](CONTRIBUTING.en.md)
 

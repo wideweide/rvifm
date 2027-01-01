@@ -1,4 +1,4 @@
-<!-- Translated from docs/*-CONTRACT.md @ b5b7cf0, version 1.7.0 -->
+<!-- Translated from docs/*-CONTRACT.md @ b5b7cf0, version 1.8.0 -->
 
 [中文](STATUSLINE-CONTRACT.md) 等 10 份契约 · [English](CONTRACT-MATRICES.en.md) ｜ [SPEC 摘要](SPEC.en.md)
 

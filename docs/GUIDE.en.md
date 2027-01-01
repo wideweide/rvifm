@@ -1,4 +1,4 @@
-<!-- Translated from docs/GUIDE.md @ b5b7cf0, version 1.7.0 -->
+<!-- Translated from docs/GUIDE.md @ b5b7cf0, version 1.8.0 -->
 
 # rvifm User Guide
 
@@ -6,10 +6,10 @@
 
 ## 1. Install and launch
 
-> Recommended: download the **v1.7.0** GitHub Release archive (with `rvifm` and SHA256SUMS); crates.io is still at 1.6.0 (`cargo install rvifm`). Only `rvifm` is shipped; create a local `rv` alias as described in the in-app `:help` ("Short alias (optional)").
+> Recommended: GitHub Release **v1.8.0** archive (with `rvifm` and SHA256SUMS) and crates.io 1.8.0 (`cargo install rvifm`) are aligned. Only `rvifm` is shipped; create a local `rv` alias as described in the in-app `:help` ("Short alias (optional)").
 
 ```bash
-cargo install rvifm          # crates.io 1.6.0; installs rvifm only
+cargo install rvifm          # crates.io 1.8.0; installs rvifm only
 rvifm                        # launch
 rvifm --help                 # CLI help
 ```
@@ -21,7 +21,7 @@ rvifm --help                 # CLI help
 
 ## 2. Five-minute quick start
 
-> crates.io is at 1.6.0; GitHub Release has the latest v1.7.0 archives.
+> crates.io and GitHub Release are both at 1.8.0.
 
 > **New users**: type `:tutor` to enter the guided tutor — 14 modules / 154 exercises covering 64 of 68 commands (94.1%) (navigation / file ops / search / selection / marks / tabs & history / view & sort / archives / maintenance / command line / clipboard & git / remote). Practice keys stay active while the panel is shown: **Ctrl+Y** = mastered, **Ctrl+N** = not mastered (reviewed first next time), **Ctrl+Q** = exit. Progress is saved locally by stable ID, so removing or renaming items in later versions does not lose your place. On a first launch with no config, the tutor opens automatically. The module list is a full-width welcome dialog (80% height, full screen on tiny terminals). The progress area adapts its height: rank badge strip + info line + key hints. `:tutor reset <module>` resets a module; modules with history show only missed items with original numbering; `Enter` returns to the list after finishing a module. Practice runs in a temporary sandbox (`left/`, `right/`) — operations really happen but are not written to frecency. The first item of each module teaches how to use the tutor itself. The progress area shows eleven cultivation ranks with badges (Beginner → ... → True Immortal) and four sub-stages; the tutor is both an interactive course and a pre-release self-check list.
 

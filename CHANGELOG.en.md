@@ -1,4 +1,4 @@
-<!-- Translated from CHANGELOG.md @ b5b7cf0, version 1.7.0 -->
+<!-- Translated from CHANGELOG.md @ b5b7cf0, version 1.8.0 -->
 
 [中文](CHANGELOG.md) · [English](CHANGELOG.en.md) ｜ [用户手册](docs/GUIDE.md) · [User Guide (EN)](docs/GUIDE.en.md)
 

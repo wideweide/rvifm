@@ -2,17 +2,17 @@
 
 > 本文件是中断恢复的锚点：只回答“现在跑到哪、下一步是什么”。需求定义见 [SPEC.md](SPEC.md)，任务清单见 [TASKS.md](TASKS.md)，决策理由见 [NOTES.md](NOTES.md)，评估结论见 [REVIEW.md](REVIEW.md)。历史批次详情见 TASKS / NOTES 与 git log，本文件不累积流水账。
 
-- **更新时间**：2027-01-01（FIX-DD-MSG-1、MSGLOG-1..4 完成；65/69=94.2%）
-- **完成口径**：任务列表清空指 `docs/TASKS.md` 中全部任务勾选或明确 `deferred`（AGENTS §3 停止条件 4）；此时输出收尾报告并停止，不自动 bump/tag/Release/publish（SPEC REL-8）。M0–M126 及此前维护批次已完成关闭；**v1.7.0 已发布（GitHub Release 三 musl 归档 + SHA256SUMS，2026-12-25；crates.io 仍停 1.6.0）**。
-- **当前阶段**：**MSGLOG / FIX-DD-MSG-1 完成**（M0–M126、FIX-REMOTE-UX-1/2、FIX-ATTRS-PROGRESS-1、I18N-TRANSLATE 自动 3/3 + IT-M deferred、PHONE-REMOTE 4/4 + PR-M deferred 及此前批次均已关闭，详见 TASKS / NOTES / git log）。
-- **已完成**：MSGLOG-1..4（`:messages` 内存日志 100 条、不落盘，复用 `PreviewNav` 与鼠标复制）；FIX-DD-MSG-1（单 `dd` 瞬时反馈）；此前 FIX-REMOTE-UX-2、FIX-ATTRS-PROGRESS-1、PHONE-REMOTE-1..4 等；最近全量 L0 见本文件门禁行。
-- **当前任务**：无自动可执行任务（TASKS 全部勾选或明确 deferred）。
-- **下一步**：按 AGENTS §3 停止条件 4 输出收尾报告并停止，不发版；IT-M 英文译文用户审校与 PR-M 真实手机复验可随时补做。
+- **更新时间**：2027-01-01（v1.8.0 发版准备：REL-CI-FIX-1/2 修复 Windows CI 两项测试夹具；版本 bump 1.8.0、CHANGELOG、README/GUIDE、Release 摘要就绪）
+- **完成口径**：任务列表清空指 `docs/TASKS.md` 中全部任务勾选或明确 `deferred`（AGENTS §3 停止条件 4）；此时输出收尾报告并停止，不自动 bump/tag/Release/publish（SPEC REL-8）。M0–M126 及此前维护批次已完成关闭；**v1.7.0 已发布（2026-12-25，GitHub Release 四归档 + SHA256SUMS；crates.io 原停 1.6.0）**。本轮由用户显式指令发起 1.8.0 发版（GitHub Release + crates.io）。
+- **当前阶段**：**v1.8.0 发版进行中（M0–M126 与此前维护批次已关闭，详见 TASKS / NOTES / git log）**。
+- **已完成**：REL-CI-FIX-1/2（Windows CurSearch 标题栏 `N` 误命中与 MTP `:` 目录名测试夹具修复）；MSGLOG-1..4、FIX-DD-MSG-1、FIX-REMOTE-UX-1/2、FIX-ATTRS-PROGRESS-1 等；1.8.0 版本 bump、CHANGELOG、README/GUIDE 与 `docs/release-notes/v1.8.0.md` 摘要。
+- **当前任务**：等待 main CI（run `53071716824`）结论；随后提交 1.8.0 版本文档并推 tag `v1.8.0`。
+- **下一步**：main CI 绿 → 提交并推送 1.8.0 bump + 摘要 → 推 tag `v1.8.0` → tag CI 全绿、GitHub Release 四归档与 SHA256SUMS 就绪 → `cargo publish` 发布 crates.io 1.8.0 并 API 验证。
 - **阻塞项**：无需求阻塞；自动化环境无真实 Docker daemon / 真实终端，相关验收按人工 deferred 记录。
 - **预算**：控制原则见 AGENTS §3（一轮一任务、只注入相关 SPEC 片段、同一任务 3 轮不过验收即 deferred、预算不足时按 MDO 落地并暂停）。
-- **最近 L1 CI**：main run `52994391218` 排队中/未核对（按 §6.2 异步记录，不阻塞）。
-- **L0 本地门禁**：`scripts/l0.sh` 全过（fmt / clippy -j 4 / build -j 4 / `CARGO_INCREMENTAL=0 cargo test -j 4 -- --test-threads=1`：1428 lib + 14 CLI / `--version`·`--help` / harness 十六条；`doc_metrics.py` 14 模块 154 项、65/69=94.2%）；后台与纯文档例外见 AGENTS §6.1。
-- **英文派生文档基线**：7 份 `*.en.md` 已统一对齐 `b5b7cf0`、版本 `1.7.0`（R16 全过）；`en-US` tutor 154/154 覆盖；英文译文待用户审校（IT-M deferred）。
+- **最近 L1 CI**：main run `53071716824` 进行中（`test (ubuntu-latest)` / `supply-chain` 已通过；上一 run `53017531522` 的 `test (windows-latest)` 两项失败已由 REL-CI-FIX-1/2 修复）。
+- **L0 本地门禁**：`scripts/l0.sh` 全过（`fmt` / `clippy -j 4` / `build -j 4` / `CARGO_INCREMENTAL=0 cargo test -j 4 -- --test-threads=1`：1428 lib + 14 CLI / `--version` = `rvifm 1.8.0`·`--help` / harness 十六条；`doc_metrics.py` 14 模块 154 项、65/69=94.2%）；后台与纯文档例外见 AGENTS §6.1。
+- **英文派生文档基线**：7 份 `*.en.md` 内容基线 `b5b7cf0`、版本头已同步 `1.8.0`（R16 通过）；`en-US` tutor 154/154 覆盖；英文译文待用户审校（IT-M deferred），中文契约/ SPEC 为唯一事实源。
 
 ## 人工 deferred（不阻塞，可随时补验）
 

@@ -1,4 +1,4 @@
-<!-- Translated from docs/COMPARISON.md @ b5b7cf0, version 1.7.0 -->
+<!-- Translated from docs/COMPARISON.md @ b5b7cf0, version 1.8.0 -->
 
 [中文](COMPARISON.md) · [English](COMPARISON.en.md) ｜ [用户手册](GUIDE.md) · [User Guide (EN)](GUIDE.en.md)
 
