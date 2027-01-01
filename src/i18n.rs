@@ -30,13 +30,19 @@ static LOCALE_PATH_OVERRIDE: std::sync::Mutex<Option<PathBuf>> = std::sync::Mute
 
 #[cfg(test)]
 pub(crate) fn set_locale_path_override(path: Option<PathBuf>) {
-    *LOCALE_PATH_OVERRIDE.lock().unwrap() = path;
+    *LOCALE_PATH_OVERRIDE
+        .lock()
+        .unwrap_or_else(|e| e.into_inner()) = path;
 }
 
 /// I18N-CMD：显式语言选择持久化文件（配置目录 `locale.toml`，不写 `config.toml`）。
 pub fn locale_path() -> PathBuf {
     #[cfg(test)]
-    if let Some(path) = LOCALE_PATH_OVERRIDE.lock().unwrap().clone() {
+    if let Some(path) = LOCALE_PATH_OVERRIDE
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+    {
         return path;
     }
     let cfg = crate::config::config_path();
@@ -135,14 +141,22 @@ pub fn init_with_env<E: Fn(&str) -> Option<String>, F: FnMut(&str)>(
     locale
 }
 
+/// 宿主语言环境变量读取器；测试构建一律忽略 `LANG`/`LC_ALL` 等宿主变量，
+/// 避免 CI runner 的英文 locale 改变默认中文界面与渲染断言（AGENTS §7）。
+#[cfg(test)]
+fn host_env(_key: &str) -> Option<String> {
+    None
+}
+
+#[cfg(not(test))]
+fn host_env(key: &str) -> Option<String> {
+    std::env::var(key).ok()
+}
+
 /// TUI 启动入口：读 `locale.toml`，缺失语言资源仅向 stderr 输出一行诊断。
 pub fn init() -> String {
     let persisted = load_persisted_locale_from(&locale_path());
-    init_with_env(
-        persisted.as_deref(),
-        |key| std::env::var(key).ok(),
-        |msg| eprintln!("{msg}"),
-    )
+    init_with_env(persisted.as_deref(), host_env, |msg| eprintln!("{msg}"))
 }
 
 /// `:lang` 参数解析：`None` / `auto` → `Ok(None)`；可用资源标签（忽略大小写）→ 规范标签；
@@ -182,7 +196,7 @@ pub fn apply_language_with<E: Fn(&str) -> Option<String>>(
 
 /// 生产入口：`apply_language_with` + 默认 `locale.toml` 与宿主环境。
 pub fn apply_language(arg: Option<&str>) -> Result<String, String> {
-    apply_language_with(arg, &locale_path(), |key| std::env::var(key).ok())
+    apply_language_with(arg, &locale_path(), host_env)
 }
 
 // I18N-RT-2：最小集 UI 文案入口（中文为源，英文初稿；其余硬编码标 TODO 后续批次迁移）。
@@ -330,7 +344,7 @@ mod tests {
 
     #[test]
     fn i18n_rt_2_zh_and_en_resources_and_fallback() {
-        let _guard = LOCALE_LOCK.lock().unwrap();
+        let _guard = LOCALE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let before = rust_i18n::locale().to_string();
 
         rust_i18n::set_locale("zh-CN");
@@ -374,7 +388,7 @@ mod tests {
     #[test]
     fn i18n_rt_3_tutor_localization_keeps_stable_ids_and_falls_back() {
         use crate::tutor::{TutorProgress, localized_modules};
-        let _guard = LOCALE_LOCK.lock().unwrap();
+        let _guard = LOCALE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let before = rust_i18n::locale().to_string();
 
         let zh = localized_modules(crate::tutor::builtin_modules());
@@ -454,7 +468,7 @@ mod tests {
 
     #[test]
     fn i18n_rt_4_config_env_and_fallback_resolution() {
-        let _guard = LOCALE_LOCK.lock().unwrap();
+        let _guard = LOCALE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let before = rust_i18n::locale().to_string();
 
         let locales = available_locales();
@@ -498,7 +512,7 @@ mod tests {
     #[test]
     fn i18n_cmd_lang_apply_persist_and_auto() {
         use tempfile::TempDir;
-        let _guard = LOCALE_LOCK.lock().unwrap();
+        let _guard = LOCALE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let before = rust_i18n::locale().to_string();
         let tmp = TempDir::new().unwrap();
         let path = tmp.path().join("rvifm").join("locale.toml");
@@ -538,6 +552,20 @@ mod tests {
         assert_eq!(rust_i18n::locale().to_string(), "zh-CN");
         assert!(!path.exists());
 
+        rust_i18n::set_locale(before.as_str());
+    }
+
+    #[test]
+    fn i18n_test_build_ignores_host_locale_env() {
+        assert_eq!(host_env("LANG"), None);
+        assert_eq!(host_env("LC_ALL"), None);
+        let _guard = LOCALE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let before = rust_i18n::locale().to_string();
+        let tmp = tempfile::TempDir::new().unwrap();
+        set_locale_path_override(Some(tmp.path().join("locale.toml")));
+        assert_eq!(apply_language(None).unwrap(), "界面语言: 自动选择（zh-CN）");
+        assert_eq!(rust_i18n::locale().to_string(), DEFAULT_LOCALE);
+        set_locale_path_override(None);
         rust_i18n::set_locale(before.as_str());
     }
 }

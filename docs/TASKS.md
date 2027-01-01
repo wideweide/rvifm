@@ -3021,3 +3021,6 @@
 ## REL-CI-FIX — 发版前 Windows CI 两项测试修复（2027-01-01 用户发版指令前置检查；FIX）
 - [x] REL-CI-FIX-1 修复 `fix_curseatch_view_2_long_line_match_shifted_into_viewport` 全缓冲 `N` 搜索误命中 Windows 标题栏 `RUNNER~1`（FIX，根因见 NOTES；按内容行定位匹配字符）
 - [x] REL-CI-FIX-2 修复 `phone_remote_3_mtp_item_renders_short_host_and_full_root_in_detail` 在 Windows 创建含 `:` 目录失败（FIX，根因见 NOTES；物理目录名平台安全化，GVfs `dir_name` 断言不变）
+
+## CI-FIX-REL-2 — 发版前 macOS CI 测试隔离修复（2027-01-01；FIX）
+- [x] CI-FIX-REL-2-1 测试构建隔离宿主 `LANG`/`LC_ALL` 并对 `:lang` 用例加 RAII 全局状态恢复与 mutex 抗中毒（FIX，根因见 NOTES；AGENTS §7）

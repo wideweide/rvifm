@@ -2517,10 +2517,21 @@ fn fix_cmd_s4_exec_1_enter_without_candidate_submits() {
 
 #[test]
 fn i18n_cmd_lang_global_hot_switch_and_auto() {
-    let _guard = crate::i18n::LOCALE_LOCK.lock().unwrap();
+    let _guard = crate::i18n::LOCALE_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     let before = rust_i18n::locale().to_string();
     let tmp = tempfile::TempDir::new().unwrap();
     let path = tmp.path().join("locale.toml");
+    // RAII：即便中途断言失败也恢复全局 locale 与路径覆写，避免污染后续测试（AGENTS §7）。
+    struct LocaleRestore(String);
+    impl Drop for LocaleRestore {
+        fn drop(&mut self) {
+            crate::i18n::set_locale_path_override(None);
+            rust_i18n::set_locale(&self.0);
+        }
+    }
+    let _restore = LocaleRestore(before.clone());
     crate::i18n::set_locale_path_override(Some(path.clone()));
     let (_tmp_state, mut state) = make_state(1);
     state.active_tab_mut().on_parent_row = true;
@@ -2548,7 +2559,4 @@ fn i18n_cmd_lang_global_hot_switch_and_auto() {
     assert!(!path.exists());
     assert!(exec_command_impl(&mut state, "lang xx-XX").is_err());
     assert_eq!(rust_i18n::locale().to_string(), "zh-CN");
-
-    crate::i18n::set_locale_path_override(None);
-    rust_i18n::set_locale(before.as_str());
 }

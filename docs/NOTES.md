@@ -6066,3 +6066,10 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 2. `app::tests::remote_list_mod::phone_remote_3_mtp_item_renders_short_host_and_full_root_in_detail`（`src/app/tests/remote_list_mod.rs:604`）：`create_dir_all` 报 `Os { code: 267, kind: NotADirectory }`。GVfs 目录名 `mtp:host=...` 含冒号，Windows 文件名禁用 `:`；该用例只需一个可进入的物理目录来验证渲染与 `enter_mtp_physical`，`dir_name` 仍保留 GVfs 命名。**修复**：创建物理目录名在 Windows 用 `mtp_host=...`（`cfg(windows)` 仅选目录名，不影响业务代码与 MTP 展示断言）。
 
 两项均为跨平台测试构造缺陷，非产品行为回归；不加产品功能、不改契约矩阵。
+
+### 2027-01-01 CI-FIX-REL-2 — 发版前 macOS CI 测试隔离修复（FIX）
+
+**复现与根因（main run 53071716824，`test (macos-latest)` 24 项失败；ubuntu/windows 全过）**：
+1. **宿主语言环境变量污染全局 locale（23 项级联失败）**：macOS runner 的 `LANG=en_US.UTF-8` 使 `app::tests::command_mod::i18n_cmd_lang_global_hot_switch_and_auto` 中 `:lang` 无参（auto）解析为 `en-US`，断言 `msg.contains("自动选择")` 失败并提前 panic；该用例未用 RAII 恢复全局 `rust_i18n` locale 与 `LOCALE_PATH_OVERRIDE`，且 `LOCALE_LOCK` 中毒，导致后续 4 个 i18n 单测 `PoisonError`、18 个中文文案渲染断言看到英文界面（违反 AGENTS §7 宿主环境隔离要求）。**修复**：`src/i18n.rs` 测试构建下 `init()` / `apply_language()` 的宿主 env 读取器 `host_env()` 返回 `None`（显式注入 env 的 `init_with_env` / `apply_language_with` 不受影响），另给该用例加 RAII 恢复守卫防止 panic 泄漏全局状态；global mutex 用 `unwrap_or_else(|e| e.into_inner())` 抗中毒。
+
+**结论**：测试环境隔离缺陷，不改产品行为与契约矩阵。
