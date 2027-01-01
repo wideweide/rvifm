@@ -3243,6 +3243,11 @@
 - [x] CFR-1 `cargo test` 在宿主 `LANG=en_US.UTF-8` / `LC_ALL=en_US.UTF-8` 下仍默认中文界面，`:lang` 自动选择与渲染断言不因宿主环境变量或前序用例 panic 而失败（macOS CI 与本地 L0 全过；2027-01-01 完成）
 - [x] CFR-2 `docker_async_timed_call_times_out_with_readable_error` 在无 Docker daemon 的 macOS / Linux / Windows 均可构造客户端并验证 5s 超时（2027-01-01 完成）
 
+## 331. FIX-REMOTE-UX-3 — 慢连接成功后自动进入 VFS 与表单原生闪烁光标（见 REMOTE-CONTRACT §5.1/§7.2）
+
+- [x] FIX-REMOTE-UX-3-1 `:remote` 列表 T1 慢连接成功自动退出列表模式进入远端 VFS 目录（标题/条目立即为服务器目录，不需第二次 `l`/`Enter`），失败仍停留 T1 可退回（2027-01-01 完成）
+- [x] FIX-REMOTE-UX-3-2 表单 Insert 态使用终端原生光标定位文本插入点（字符之间与行尾均可显示、约 530ms 亮/470ms 灭闪烁、不占字符位且不在焦点行反显之外制造空隙）；Normal 态隐藏光标，鼠标命中与键位不变（2027-01-01 完成）
+
 ## 330. MSGLOG-UX-1 — `:messages` 完全复用 `w` 文本预览组件（见 SPEC MSGLOG-UX-1 / VIEW-CONTRACT §16 / STATUSLINE-CONTRACT §3）
 
 - [x] MX-1 `:messages` 标题仅「操作日志」，显示行号 gutter 与日志语法高亮（时间/级别/关键字），搜索命中复用 Search/CurSearch；删除自建 `message_body_line` 渲染（`msglog_ux_1_shared_text_view_title_hints_line_numbers_and_short_scroll`、`log_line_spans_colors_timestamp_level_and_keywords`；2027-01-01 完成）

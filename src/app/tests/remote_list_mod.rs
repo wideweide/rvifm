@@ -675,3 +675,119 @@ fn phone_remote_4_yf_urls_and_source_sort_order() {
         ]
     );
 }
+
+struct ConnectedMockFs;
+
+impl crate::remote::RemoteFs for ConnectedMockFs {
+    fn list(
+        &self,
+        _path: &Path,
+    ) -> Result<Vec<crate::remote::RemoteEntry>, crate::remote::RemoteError> {
+        Ok(vec![crate::remote::RemoteEntry {
+            name: "hello.txt".to_owned(),
+            is_dir: false,
+            size: 1,
+            mtime: 0,
+        }])
+    }
+    fn read(&self, path: &Path) -> Result<Vec<u8>, crate::remote::RemoteError> {
+        Err(crate::remote::RemoteError::NotFound(
+            path.display().to_string(),
+        ))
+    }
+    fn metadata(
+        &self,
+        path: &Path,
+    ) -> Result<crate::remote::RemoteMeta, crate::remote::RemoteError> {
+        Err(crate::remote::RemoteError::NotFound(
+            path.display().to_string(),
+        ))
+    }
+}
+
+#[test]
+fn remote_connecting_connected_switches_remote_list_to_vfs_normal() {
+    let tmp = TempDir::new().unwrap();
+    let mut state =
+        AppState::new(crate::tab::Tab::from_physical(tmp.path(), Config::default()).unwrap());
+    let (tx, rx) = std::sync::mpsc::channel();
+    tx.send(crate::app::remote_list::RemoteConnectResult::Connected(
+        Box::new(ConnectedMockFs),
+    ))
+    .unwrap();
+    state.remote_connecting = Some(crate::app::remote_list::RemoteConnectingState {
+        tab_id: state.active,
+        anchor: state.active_tab().focus,
+        name: "dev".to_owned(),
+        params: None,
+        root: PathBuf::from("/"),
+        rx,
+        error: None,
+        pending_result: None,
+        gt_pending: false,
+    });
+    let list_mode = crate::app::InputMode::RemoteSelect(RemoteListState::default());
+    let mut msg = Some("残留连接提示".to_owned());
+    let next = crate::app::poll_remote_connecting(&mut state, &mut msg, &list_mode);
+    assert!(matches!(next, Some(crate::app::InputMode::Normal)));
+    assert!(state.remote_connecting.is_none());
+    assert!(msg.is_none());
+    assert!(state.remote_sessions.contains_key("dev"));
+    match &state.active_tab().location {
+        crate::tab::Location::Remote { remote, path } => {
+            assert_eq!(remote, "dev");
+            assert_eq!(path, Path::new("/"));
+        }
+        other => panic!("expected remote location, got {other:?}"),
+    }
+    assert!(
+        state
+            .active_tab()
+            .entries
+            .iter()
+            .any(|e| e.name == "hello.txt")
+    );
+}
+
+#[test]
+fn generic_form_native_cursor_between_chars_and_blink_phase() {
+    use crate::app::form::{FormRow, cursor_blink_phase, form_cursor_cell, render_form_inner};
+    let area = ratatui::layout::Rect::new(0, 0, 100, 30);
+    let mut f = crate::app::remote_form::RemoteFormState::blank();
+    if let Some(FormRow::Input { value, .. }) = f.form.rows.get_mut(0) {
+        *value = "中文ab".to_owned();
+    }
+    f.form.focus_input(0);
+    f.form.pos = 0;
+    let (x0, y0) = form_cursor_cell(area, &f.form).unwrap();
+    f.form.pos = 1; // 第一个 CJK 字符之后：插入点后移 2 列
+    let (x1, y1) = form_cursor_cell(area, &f.form).unwrap();
+    f.form.pos = 2; // 第二个 CJK 字符之后
+    let (x2, y2) = form_cursor_cell(area, &f.form).unwrap();
+    assert_eq!(x1 - x0, 2);
+    assert_eq!(x2 - x1, 2);
+    assert_eq!(y0, y1);
+    assert_eq!(y1, y2);
+
+    // 保存目标行无文本光标
+    f.form.cursor = crate::app::remote_form::FIELD_COUNT;
+    assert_eq!(form_cursor_cell(area, &f.form), None);
+
+    // 固定亮相位：真实终端光标定位在字符之间
+    f.form.cursor = 0;
+    f.form.pos = 2;
+    let mut t = ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 30)).unwrap();
+    t.draw(|frame| render_form_inner(frame, "表单 [INSERT]", &f.form, true))
+        .unwrap();
+    assert!(t.backend().cursor_visible());
+    let pos = t.backend().cursor_position();
+    assert_eq!((pos.x, pos.y), (x2, y2));
+    // 暗相位 / Normal 态隐藏
+    t.draw(|frame| render_form_inner(frame, "表单 [INSERT]", &f.form, false))
+        .unwrap();
+    assert!(!t.backend().cursor_visible());
+    assert!(cursor_blink_phase(0));
+    assert!(cursor_blink_phase(529));
+    assert!(!cursor_blink_phase(530));
+    assert!(cursor_blink_phase(1000));
+}

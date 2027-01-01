@@ -3030,3 +3030,8 @@
 ## CI-FIX-REL-2 — 发版前 macOS CI 测试隔离修复（2027-01-01；FIX）
 - [x] CI-FIX-REL-2-1 测试构建隔离宿主 `LANG`/`LC_ALL` 并对 `:lang` 用例加 RAII 全局状态恢复与 mutex 抗中毒（FIX，根因见 NOTES；AGENTS §7）
 - [x] CI-FIX-REL-2-2 `docker_async_timed_call_times_out_with_readable_error` 改用无 socket 依赖的 HTTP Docker 客户端构造（FIX，根因见 NOTES）
+
+## FIX-REMOTE-UX-3 — 慢连接成功后自动进入 VFS 与表单原生闪烁光标（2027-01-01 用户实测反馈；FIX）
+
+- [x] FIX-REMOTE-UX-3-1 修复 `:remote` 慢连接成功后仍停留在 `:remote` 列表、需再次 `l`/`Enter` 才进入服务器目录的问题：T1 连接成功自动退出列表模式进入远端 VFS（见 REMOTE-CONTRACT §5.1；根因见 NOTES）
+- [x] FIX-REMOTE-UX-3-2 表单 Insert 改为终端原生光标定位字符插入点（支持字符之间与行尾、随约 530ms 节奏闪烁、不占字符位），移除反显/`▏` 占位假光标（见 REMOTE-CONTRACT §7.2；根因见 NOTES）

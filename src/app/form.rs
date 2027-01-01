@@ -6,7 +6,7 @@
 use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use ratatui::layout::{Constraint, Rect};
-use ratatui::style::{Color, Modifier, Style};
+use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, BorderType, Clear, Paragraph};
 
@@ -81,6 +81,11 @@ impl FormState {
             Some(FormRow::Input { value, .. }) => Some(value.as_str()),
             _ => None,
         }
+    }
+
+    /// 当前是否处于可输入字段的 Insert 编辑态（需要显示原生文本光标并驱动闪烁）。
+    pub(crate) fn has_insert_cursor(&self) -> bool {
+        self.insert && matches!(self.rows.get(self.cursor), Some(FormRow::Input { .. }))
     }
 
     pub(crate) fn checked(&self, idx: usize) -> bool {
@@ -259,13 +264,60 @@ impl FormState {
     }
 }
 
-/// Insert 态闪烁光标（约 530ms 亮 / 470ms 灭）。
-fn cursor_visible() -> bool {
-    use std::sync::OnceLock;
-    use std::time::Instant;
-    static ORIGIN: OnceLock<Instant> = OnceLock::new();
-    let origin = ORIGIN.get_or_init(Instant::now);
-    origin.elapsed().as_millis() % 1000 < 530
+/// Insert 态光标闪烁相位（约 530ms 亮 / 470ms 灭）。
+pub(crate) fn cursor_blink_phase(elapsed_ms: u64) -> bool {
+    elapsed_ms % 1000 < 530
+}
+
+fn cursor_blink_visible() -> bool {
+    cursor_blink_phase(crate::app::render::anim_elapsed_ms())
+}
+
+fn form_row_y(body: Rect, form: &FormState, target_idx: usize) -> u16 {
+    let mut y = 1u16;
+    for idx in 0..target_idx {
+        let is_toggle = matches!(form.rows.get(idx), Some(FormRow::Toggle { .. }));
+        let next_is_toggle = matches!(form.rows.get(idx + 1), Some(FormRow::Toggle { .. }));
+        y += 1;
+        if idx + 1 < form.rows.len() && !(is_toggle && next_is_toggle) {
+            y += 1;
+        }
+    }
+    body.y + y
+}
+
+/// 当前 Insert 光标在屏幕上的单元格坐标（字符插入点，支持宽字符与行尾）。
+pub(crate) fn form_cursor_cell(area: Rect, form: &FormState) -> Option<(u16, u16)> {
+    if !form.has_insert_cursor() {
+        return None;
+    }
+    let FormRow::Input { value, .. } = form.rows.get(form.cursor)? else {
+        return None;
+    };
+    let popup = form_popup_rect(area, form.rows.len());
+    let inner = Block::bordered()
+        .border_type(BorderType::Rounded)
+        .inner(popup);
+    let [body, _] =
+        ratatui::layout::Layout::vertical([Constraint::Min(1), Constraint::Length(2)]).areas(inner);
+    if body.width == 0 || body.height == 0 {
+        return None;
+    }
+    let y = form_row_y(body, form, form.cursor);
+    if y >= body.y + body.height {
+        return None;
+    }
+    let (left_w, _) = form_columns(body.width as usize);
+    let pos = form.pos.min(value.chars().count());
+    let prefix_w: usize = value
+        .chars()
+        .take(pos)
+        .map(|c| unicode_width::UnicodeWidthChar::width(c).unwrap_or(0))
+        .sum();
+    let x_input = body.x as usize + left_w + 4;
+    let max_x = body.x as usize + body.width.saturating_sub(1) as usize;
+    let x = (x_input + prefix_w).min(max_x) as u16;
+    Some((x, y))
 }
 
 /// 渲染与鼠标命中共用的唯一弹窗几何（OVERLAY-CONTRACT OV-3）。
@@ -319,6 +371,16 @@ pub(crate) fn form_hit(area: Rect, form: &FormState, col: u16, row: u16) -> Opti
 
 /// 居中表格线表单弹窗（顶部封口、灰色细线、统一属性色、输入框样式、合并目标单元格）。
 pub(crate) fn render_form(frame: &mut Frame, title: &str, form: &FormState) {
+    render_form_inner(frame, title, form, cursor_blink_visible());
+}
+
+/// 带显式光标相位入口（帧循环传当前闪烁相位；测试可固定相位断言原生光标）。
+pub(crate) fn render_form_inner(
+    frame: &mut Frame,
+    title: &str,
+    form: &FormState,
+    show_cursor: bool,
+) {
     let popup = form_popup_rect(frame.area(), form.rows.len());
     let surface = tutor_surface_style();
     let thin_gray = Style::new().fg(Color::DarkGray);
@@ -352,25 +414,8 @@ pub(crate) fn render_form(frame: &mut Frame, title: &str, form: &FormState) {
         let mut cell_spans: Vec<Span<'static>> = Vec::new();
         let label = match row {
             FormRow::Input { label, value } => {
-                let chars: Vec<char> = value.chars().collect();
-                let show_cursor = focused && form.insert && cursor_visible();
-                let pos = form.pos.min(chars.len());
-                for (idx_c, ch) in chars.iter().enumerate() {
-                    let is_cursor = show_cursor && idx_c == pos;
-                    let style = if is_cursor {
-                        input_style
-                            .patch(Style::new().add_modifier(Modifier::REVERSED | Modifier::BOLD))
-                    } else {
-                        input_style
-                    };
-                    cell_spans.push(Span::styled(ch.to_string(), style));
-                }
-                // 行尾插入细光标，不在字符中间制造空隙。
-                if show_cursor && pos == chars.len() {
-                    cell_spans.push(Span::styled(
-                        "▏".to_owned(),
-                        input_style.patch(Style::new().add_modifier(Modifier::BOLD)),
-                    ));
+                for ch in value.chars() {
+                    cell_spans.push(Span::styled(ch.to_string(), input_style));
                 }
                 *label
             }
@@ -450,4 +495,10 @@ pub(crate) fn render_form(frame: &mut Frame, title: &str, form: &FormState) {
         })
         .collect();
     frame.render_widget(Paragraph::new(hints), footer);
+    if show_cursor
+        && form.has_insert_cursor()
+        && let Some((x, y)) = form_cursor_cell(frame.area(), form)
+    {
+        frame.set_cursor_position((x, y));
+    }
 }

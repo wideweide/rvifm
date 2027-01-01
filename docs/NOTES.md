@@ -5920,6 +5920,11 @@ fork 约 150–250 行生产代码 + 测试，**建议实现 v2**（随机读 �
 
 **REMOTE-UX-3 FIX 复现与根因（FIX 类文档先行）**：复现——`:remote dlt@127.0.0.1` 首连出现主机指纹提示，按 `y` 接受后连接成功但 TUI 整体布局错乱、上方标签栏消失。根因——`src/remote/sftp.rs:985/992/1008` 在 TUI 备用屏（`ratatui::init()` 已 `EnterAlternateScreen`）运行期间直接 `eprintln!` 写 stderr；首连写 known_hosts 的成功信息与多行主机密钥不匹配提示（`:1002` 含 `\n`）直接绘制/滚动备用屏缓冲，顶掉标签栏与列表。叠加：`InputMode::RemoteFingerprint` / `RemotePass` 无独立居中弹窗渲染（`render.rs:5990` 仅状态栏一行提示）。修复方向：移除生产路径 `eprintln!`，改为 `RemoteError` 携带可读消息由状态栏/弹窗呈现；指纹/口令改居中覆盖层（OV-1/2/4）。
 
+### 2027-01-01 FIX-REMOTE-UX-3 — 慢连接成功自动进 VFS 与表单原生闪烁光标
+
+- **慢连接复现与根因（FIX）**：在 `:remote` 列表对慢连接条目按 `l`/`Enter` 后进入 T1 内联过渡；后台连接成功后 `poll_remote_connecting` 虽执行 `remote_enter` 注册会话并加载目录，但对 `RemoteConnectResult::Connected` 返回 `None`，外层 `InputMode` 仍停留在 `InputMode::RemoteSelect(list)`，于是界面退回 `:remote` 列表，须再按一次 `l`/`Enter` 才因 `remote_sessions` 命中而切 `Normal` 进入 VFS。修复：Connected 成功分支返回 `Some(InputMode::Normal)`（仅当前模式为 `RemoteSelect` 时切换，避免打断其它覆盖层），T1 成功即自动显示服务器目录。
+- **表单光标复现与根因（FIX）**：此前 Insert 光标用「对光标处字符叠加 `REVERSED`、行尾追加 `▏`」模拟，但焦点输入行本身即 `selected_row_style(true)`（整行 `REVERSED`），反显叠加无视觉差异；且未调用终端原生光标，字符中间无任何位置标记，也无重绘驱动闪烁。修复：移除反显/`▏` 假光标与 `cursor_visible`，改为 `Frame::set_cursor_position` 使用终端原生光标，按 `unicode_width` 计算插入点（字符之间/行尾）坐标；渲染按约 530ms 亮 / 470ms 灭的相位决定是否显示原生光标，事件循环在表单 Insert 活跃期间保持 100ms 轮询重绘以驱动闪烁（Normal 态隐藏光标）。
+
 ### 2027-01-01 FIX-REMOTE-UX-2 — `G` 跳转、慢连接残留、远端 `../` 与表单终修
 
 - **根因（FIX）**：① `remote_select_key` 将 `count = list.count.take().unwrap_or(1)` 直接用于 `G`，无前缀时 `count=1` 导致 `G` 跳到第 1 项而非末项；改为 `count_opt` 区分「无前缀跳末项 / `NG` 跳第 N 项」，同步修正 `Ngg`。② 慢连接指纹/口令确认成功及活动会话/MTP 进入 VFS 的分支仍写「已进入」提示，叠加 `is_persistent_status_msg` 对「连接中/失败」的 TTL 豁免造成目录列表残留；全部成功路径改 `msg = None`。③ `Tab::return_parent` / `Pane::return_parent` 对 `Location::Remote` 为 no-op，远端 `../` 首行 `l`/Enter 未退出服务器；在左栏远端分支与右栏分支显式调用 `remote_up`（根退出服务器、子目录上溯）。

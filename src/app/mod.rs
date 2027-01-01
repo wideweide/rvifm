@@ -1756,7 +1756,11 @@ pub(crate) fn enable_mouse_capture(enabled: bool) {
 
 /// 事件循环：进入时终端已由 `ratatui::init` 处于 raw mode + 备用屏。
 /// REMOTE-UX-8：每轮事件循环轮询后台连接结果；返回需要切换的模式（指纹/口令确认）。
-fn poll_remote_connecting(state: &mut AppState, msg: &mut Option<String>) -> Option<InputMode> {
+fn poll_remote_connecting(
+    state: &mut AppState,
+    msg: &mut Option<String>,
+    mode: &InputMode,
+) -> Option<InputMode> {
     use remote_list::RemoteConnectResult;
     let is_anchor_active = state
         .remote_connecting
@@ -1789,8 +1793,17 @@ fn poll_remote_connecting(state: &mut AppState, msg: &mut Option<String>) -> Opt
             state.active_tab_mut().focus = saved_focus;
             state.active = saved_active;
             // REMOTE-UX-8：连接成功后立即清理进度提示，避免残留干扰目录浏览。
-            *msg = result.err();
-            None
+            // FIX-REMOTE-UX-3：T1 成功须退出 `:remote` 列表模式、自动显示远端 VFS 目录。
+            match result {
+                Ok(()) => {
+                    *msg = None;
+                    matches!(mode, InputMode::RemoteSelect(_)).then_some(InputMode::Normal)
+                }
+                Err(e) => {
+                    *msg = Some(e);
+                    None
+                }
+            }
         }
         RemoteConnectResult::Fingerprint(fp) => {
             state.remote_connecting = None;
@@ -2749,12 +2762,18 @@ fn run_with_initial_mode(
         // FIX-1221：异步目录加载 / fs 刷新 / 属性预取更新列表后置 dirty，
         // 不得被 idle_skip 吞掉（否则新条目要等下一次按键/Tab 才显示）。
         let list_dirty = state.list_dirty;
+        // FIX-REMOTE-UX-3：表单 Insert 原生光标需约 100ms 轮询按相位显隐以可靠闪烁。
+        let form_cursor_active = matches!(
+            &mode,
+            InputMode::RemoteForm { form, .. } if form.form.has_insert_cursor()
+        );
         let idle_skip = !prev_polled
             && !preview_dirty
             && !msg_changed
             && !pending_changed
             && !archive_poll_changed
             && !list_dirty
+            && !form_cursor_active
             && !matches!(
                 mode,
                 InputMode::Search { .. } | InputMode::Command { .. } | InputMode::Confirm { .. }
@@ -3288,7 +3307,7 @@ fn run_with_initial_mode(
         // REMOTE-UX-8：轮询后台连接 + 强制动画重绘（否则 idle_skip 使 braille spinner 静止）。
         if state.remote_connecting.is_some() {
             force_redraw = true;
-            if let Some(next_mode) = poll_remote_connecting(&mut state, &mut msg) {
+            if let Some(next_mode) = poll_remote_connecting(&mut state, &mut msg, &mode) {
                 mode = next_mode;
             }
         }
