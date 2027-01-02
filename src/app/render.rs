@@ -6394,7 +6394,7 @@ pub(crate) fn render(frame: &mut Frame, state: &AppState, mode: &InputMode, msg:
                     "COMMAND ARGS",
                     ":",
                     if c.arg.as_ref().is_some_and(|a| a.filter.is_some()) {
-                        " 输入过滤 · Enter 确认 · Esc 清空 · Ctrl-C 取消"
+                        " 输入过滤 · Enter 填充 · Esc 清空 · Ctrl-C 取消"
                     } else {
                         " / 搜索 · ↑↓/j/k 选择 · Enter 填充 · Esc 返回 · Ctrl-C 取消"
                     },

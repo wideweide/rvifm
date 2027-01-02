@@ -159,7 +159,7 @@
 （独立覆盖层，`Clear` 其区域并铺满 surface，使用底栏承载，STATUSLINE-CONTRACT 不
 渲染此覆盖层的三段式状态栏）。S4 允许的提示条目：
 
-> `/ 搜索 · ↑↓/j/k 选择 · Enter 填充 · Esc 返回 · Ctrl-C 取消`（S4 Search：`输入过滤 · Enter 确认 · Esc 清空`）
+> `/ 搜索 · ↑↓/j/k 选择 · Enter 填充 · Esc 返回 · Ctrl-C 取消`（S4 Search：`输入过滤 · Enter 填充 · Esc 清空`）
 
 其它状态的操作提示（Enter 填充/直接执行、Esc 进入 Normal 等）不在状态栏中段展示，
 由 SPEC 的键位定义直接描述，用户通过试错或 tutor 掌握。
@@ -315,7 +315,7 @@ CMD-EXT 批次文档同步范围：本文 §2/§3/§5/§7/§9、`STATUSLINE-CONT
 | S4 Normal `Esc` / `Ctrl-C` | 返回 S1/S2 编辑态 / 退出命令模式 |
 | S4 Search 字符 / `Backspace` | 对参数名与说明做大小写不敏感子串实时过滤 |
 | S4 Search `↑↓`/`j/k` | 在过滤结果中导航 |
-| S4 Search `Enter` | 结束搜索，保留过滤与选中回 S4 Normal（Vim `/` 语义） |
+| S4 Search `Enter` | **直接确认并回填**当前选中参数到输入行（尾随一个空格），按完整输入行重建补全态并回编辑态；`Esc` 清空过滤回 S4 Normal |
 | S4 Search `Esc` / `Ctrl-C` | 清空过滤回 S4 Normal / 退出命令模式 |
 | S1/S2/S4 `Ctrl-Enter` | 若终端确实传递 CONTROL 修饰则直接执行（不作为必需路径） |
 

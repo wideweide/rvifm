@@ -794,6 +794,17 @@ pub(crate) fn s4_enter_decision(selected: Option<&str>) -> Option<String> {
     selected.map(|value| format!("{value} "))
 }
 
+/// FIX-S4-ARG-FILL-1：参数回填后按完整输入行重建补全状态，确保状态栏输入区
+/// 与候选列表同步；无候选时清掉 comp，仅保留状态栏 `:input` 显示。
+pub(crate) fn rebuild_comp_after_arg_fill(
+    state: &AppState,
+    input: &str,
+    comp: &mut Option<CmdComp>,
+) {
+    let rebuilt = crate::app::exec::build_command_list_comp(state, input);
+    *comp = (!rebuilt.candidates.is_empty()).then_some(rebuilt);
+}
+
 /// CMD-ENTER-TAB-1：Tab 激活参数补全的纯判定（返回用于构造 S4 的命令文本）。
 pub(crate) fn tab_arg_decision(input: &str) -> Option<(String, bool)> {
     let line = input.trim();
@@ -3591,9 +3602,15 @@ fn run_with_initial_mode(
                                         *comp = None;
                                         Some(CmdInput::Cancel)
                                     }
+                                    // FIX-S4-ARG-FILL-1：搜索态 Enter 直接确认并回填选中参数。
                                     KeyCode::Enter => {
-                                        // 结束搜索，保留过滤与选中回 S4 Normal。
-                                        arg.filter = None;
+                                        if let Some(value) = s4_enter_decision(arg.selected()) {
+                                            input.push_str(&value);
+                                        }
+                                        if let Some(c) = comp.as_mut() {
+                                            c.arg = None;
+                                        }
+                                        rebuild_comp_after_arg_fill(&state, input, comp);
                                         Some(CmdInput::Continue)
                                     }
                                     KeyCode::Esc => {
@@ -3640,7 +3657,8 @@ fn run_with_initial_mode(
                                         arg.navigate(true);
                                         Some(CmdInput::Continue)
                                     }
-                                    // CMD-ENTER-TAB-1：填充选中参数并回编辑态，不自动执行。
+                                    // CMD-ENTER-TAB-1 / FIX-S4-ARG-FILL-1：填充选中参数并按
+                                    // 完整输入行重建补全态，确保状态栏命令输入区同步。
                                     KeyCode::Enter | KeyCode::Tab => {
                                         if let Some(value) = s4_enter_decision(arg.selected()) {
                                             input.push_str(&value);
@@ -3648,6 +3666,7 @@ fn run_with_initial_mode(
                                         if let Some(c) = comp.as_mut() {
                                             c.arg = None;
                                         }
+                                        rebuild_comp_after_arg_fill(&state, input, comp);
                                         Some(CmdInput::Continue)
                                     }
                                     KeyCode::Esc => {

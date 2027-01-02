@@ -3278,3 +3278,7 @@
 ## 337. FEAT-CMD-ARG-SEARCH-1 — S4 `/` 参数搜索（见 SPEC CAS-1 / COMMAND-CONTRACT §14）
 
 - [x] CAS-1 S4 `/` 搜索子态（实时过滤/导航/选中；Enter 确认、Esc 清空）与 S4 搜索行/底栏提示同步（`fix_cmd_arg_search_1_filter_navigate_and_selected`；2027-01-02 完成）。
+
+## 338. FIX-S4-ARG-FILL-1 — S4 过滤回车回填与完整命令同步（见 SPEC CAS-1 / COMMAND-CONTRACT §14）
+
+- [x] FIX-S4-ARG-FILL-1 `/a` 过滤后 Enter 直接回填选中参数；回填后按完整输入行重建补全态、状态栏命令输入区同步（`fix_s4_arg_fill_1_search_enter_and_full_command_rebuild`；2027-01-02 完成）。

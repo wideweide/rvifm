@@ -2609,3 +2609,36 @@ fn fix_cmd_arg_search_1_filter_navigate_and_selected() {
     arg.index = 0;
     assert_eq!(arg.selected(), Some("left"));
 }
+
+#[test]
+fn fix_s4_arg_fill_1_search_enter_and_full_command_rebuild() {
+    use crate::app::{CmdArgState, s4_enter_decision};
+    let arg = CmdArgState {
+        command: "!ls".to_owned(),
+        help: "ls --help".to_owned(),
+        args: vec![
+            ("-l".to_owned(), "长格式".to_owned()),
+            ("-a".to_owned(), "显示隐藏".to_owned()),
+        ],
+        index: 0,
+        external: true,
+        filter: Some("a".to_owned()),
+    };
+    // /a 过滤后首项即 -a；Enter 直接回填（一段式）。
+    assert_eq!(arg.selected(), Some("-a"));
+    let mut input = "!ls ".to_owned();
+    if let Some(value) = s4_enter_decision(arg.selected()) {
+        input.push_str(&value);
+    }
+    assert_eq!(input, "!ls -a ");
+    let (_tmp, mut state) = make_state(1);
+    state.history_commands = vec!["ls -a".to_owned(), "ls -l".to_owned()];
+    let mut comp = Some(crate::app::exec::build_command_list_comp(&state, "!ls "));
+    crate::app::rebuild_comp_after_arg_fill(&state, &input, &mut comp);
+    assert!(comp.is_some(), "完整命令行有历史候选时保留补全态");
+    assert_eq!(input, "!ls -a ");
+    // 无候选时清 comp，仅状态栏显示 :input。
+    state.history_commands.clear();
+    crate::app::rebuild_comp_after_arg_fill(&state, &input, &mut comp);
+    assert!(comp.is_none());
+}
